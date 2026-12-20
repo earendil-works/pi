@@ -49,11 +49,11 @@ return workspace;
 ## For people
 - **The rail** (a sidebar on a desktop, a drawer behind the left button or a swipe on a phone) starts with
   **+ New** when you can create things. It starts a session at the rail's root. Its ⋯ offers New Project,
-  other recommended kinds and **New Thing…**. **Search** and **Inbox** each have a row below it.
+  other recommended kinds and **New Thing…**. **Search** has a row below it.
   Search opens the same menu as Cmd+K. Type to find commands, sessions across projects and local
   destinations. With Session search enabled, choose **Search messages for “…”** to search all sessions you can read.
   Session results show the containing workspace name when available. Message results show when the message was sent.
-  A blue dot on Inbox means requests are waiting for you. In the phone bar shared with Radius,
+  **Inbox** is a button in the rail's foot, left of Things; a blue dot on it means requests are waiting for you. In the phone bar shared with Radius,
   Inbox is in the menu on the right instead. A dot on the menu signals waiting requests.
   **Pinned** lists your pinned sessions by most recent activity. The tree follows, with each
   place's sessions newest first, then its places by name. The root's **Archive** lists archived places and
@@ -62,8 +62,8 @@ return workspace;
   Copy link, Share…, Disable here or Enable here (a thing from above), plugins' items, Settings, then apart Archive and
   Delete…. Each only where your role allows it.
 - **The rail's foot** has the Pi mark on the left, a link to Home, with Collapse beside it on desktop.
-  Things shows each level's things and Settings opens or closes Global settings.
-  The collapsed sidebar stacks Settings and Expand above the mark.
+  Inbox opens the Inbox, Things shows each level's things and Settings opens or closes Global settings.
+  The collapsed sidebar shows New and Search at its top and stacks Inbox, Settings and Expand above the mark.
   The sidebar's width and collapse are kept per person on the device.
 - **The start screen** ("What do you want to do?"): its Where says where the session is made and works: "Work without
   a project" (a scratch folder), "Work in <folder>", or "Work on <project>", with Change folder. Pick the model, write
@@ -85,7 +85,7 @@ return workspace;
   A lock marks a Private session. Open Share to see the full list, with the people here now first.
 - **Settings**: a place's or thing's Settings show in the app's main area, reached from a row's ⋯ Settings or Cmd+K's
   Open settings.
-- **Inbox** (its rail button, or Cmd+K's Open inbox) opens in the main area and brings together requests from your
+- **Inbox** (its button in the rail's foot, or Cmd+K's Open inbox) opens in the main area and brings together requests from your
   workspaces.
   Its row stays highlighted while open. Press it again to return to the tab you were using.
   **Waiting for me** lists requests from all workspaces together, newest first. The badge appears when at least

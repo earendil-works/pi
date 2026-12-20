@@ -104,7 +104,7 @@ export type RailRow =
 export type CodingRailSection = {
 	/** Its name: `<plugin>.<name>` (`pi.coding.pinned-section`, `pi.coding.places`, `acme.boards.recent`). */
 	readonly part: string;
-	/** Within its slot: Search 2, Inbox 4 in the header, Pinned 10, Places 50 in the body. Ties in plugin order. */
+	/** Within its slot: Search 2 in the header, Pinned 10, Places 50 in the body. Ties in plugin order. */
 	readonly order: number;
 	/** Draws the part; `root` is the place the rail is drawn from (an Opens with's place, else Pi). */
 	readonly component: ComponentType<{ readonly root: WorkspaceId; readonly model: RailModel }>;
@@ -193,7 +193,7 @@ export const RailRowView = codingWeb.component<{ readonly row: RailRow; readonly
 
 /**
  * The rail's foot below the rail, the sidebar's or the phone drawer's, over its model (`RailFootModel`: where it is
- * drawn, Pi's Settings, Inbox, the things switch); the built-in draws the Pi mark, Collapse, the things switch and ⚙.
+ * drawn, Pi's Settings, Inbox, the things switch); the built-in draws the Pi mark, Collapse, Inbox, the things switch and ⚙.
  */
 export const RailFootView = codingWeb.component<{ readonly model: RailFootModel }>("rail-foot-view");
 

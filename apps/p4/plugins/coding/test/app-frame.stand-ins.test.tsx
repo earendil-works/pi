@@ -1,5 +1,6 @@
 // The coding app's frame (`app-frame.tsx`) on page stand-ins (`coding-stand-ins.tsx`): the sidebar's collapse control in
-// the rail's foot, first button when expanded, under ⚙ when compact, its action named and state in `aria-expanded`;
+// the rail's foot, first button when expanded, under Inbox and ⚙ when compact, its action named and state in
+// `aria-expanded`; the compact rail's top holds New;
 // collapsing and opening the sidebar moves no history (neither is a step); a desktop's title bar holds no item of the
 // app, the owner's Plugins chip at its end while a plugin changed; the title bar names the session shown only while the
 // rail is out of view (a collapsed sidebar, a phone), its place under it, none for Global. The frame in a browser on the real server:
@@ -34,25 +35,29 @@ const BAR = "[data-title-bar]";
 const FOOT = "[data-coding-sidebar] [data-coding-rail-foot]";
 const COLLAPSE = `${FOOT} [data-coding-rail-collapse]`;
 const RAIL = "[data-coding-sidebar] [data-coding-rail]";
+const TOP = "[data-coding-sidebar] [data-coding-compact-top]";
 
 /** The rail foot's controls in order, by their marks. */
 function foot(): string[] {
 	return [...document.querySelectorAll<HTMLElement>(`${FOOT} > button`)].map((e) =>
 		e.dataset.codingRailCollapse !== undefined
 			? "collapse"
-			: e.dataset.codingThingsSwitch !== undefined
-				? "things"
-				: e.dataset.codingPiSettings !== undefined
-					? "⚙"
-					: e.outerHTML.slice(0, 60),
+			: e.dataset.codingInboxEntry !== undefined
+				? "inbox"
+				: e.dataset.codingThingsSwitch !== undefined
+					? "things"
+					: e.dataset.codingPiSettings !== undefined
+						? "⚙"
+						: e.outerHTML.slice(0, 60),
 	);
 }
 
 describe("the coding app's sidebar", () => {
-	it("has Collapse as the first button when expanded and Expand below Settings when compact (desktop)", async () => {
+	it("has Collapse as the first button when expanded and Expand below Inbox and Settings when compact (desktop)", async () => {
 		page = await codingStandIns({ address: at([PI, P3, DEPLOY_FIX]), viewport: DESKTOP }, context);
 		await present(`${FOOT} [data-coding-pi-settings]`);
-		assert.deepEqual(foot(), ["collapse", "things", "⚙"]);
+		assert.deepEqual(foot(), ["collapse", "inbox", "things", "⚙"]);
+		assert.ok(document.querySelector(TOP) === null, "no compact top while expanded");
 		const control = await present(COLLAPSE);
 		assert.equal(control.getAttribute("aria-expanded"), "true");
 		assert.equal(control.getAttribute("aria-label"), "Collapse sidebar");
@@ -60,7 +65,8 @@ describe("the coding app's sidebar", () => {
 		await page.user.click(control);
 		await waitFor(() => assert.equal(document.querySelector(COLLAPSE)?.getAttribute("aria-expanded"), "false"));
 		assert.equal(document.querySelector(COLLAPSE)?.getAttribute("aria-label"), "Expand sidebar");
-		assert.deepEqual(foot(), ["⚙", "collapse"]);
+		assert.deepEqual(foot(), ["inbox", "⚙", "collapse"]);
+		await present(`${TOP} [data-coding-new]`);
 		assert.ok(document.activeElement === control, "the same control keeps focus when Settings moves");
 		assert.deepEqual(page.errors, []);
 	});

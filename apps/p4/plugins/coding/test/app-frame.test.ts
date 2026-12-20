@@ -3,14 +3,15 @@
 // takes the focus from the composer behind (a phone's caret handle would float over the drawer); the desktop's sidebar
 // resizes by its border, its width kept in the browser. The window's title bar holds the chrome's end items (the
 // owner's Plugins chip while something changed, the connection only while not connected, the account) and of the app
-// only ☰ on a phone, a touch target opening the drawer with Search and Inbox below New. A desktop's bar
+// only ☰ on a phone, a touch target opening the drawer with Search below New and Inbox in its foot. A desktop's bar
 // holds no item of the app; in an app's window that row lies in the titlebar area, beside the window's controls, and
 // the phone's drawer starts its content below them. A desktop browser or Radius shell shares the window's top row
 // (`extendIntoTitleBar`): the bar lies over the app, and a browser's sidebar uses the row when free. The grid's
 // placement is covered in `title-row.test.ts`. Native windows keep a separate bar.
 // The desktop's sidebar collapses to a rail and opens again by one control in the rail's foot that keeps the focus;
-// the choice is kept per person on the device; the collapsed rail keeps its expand control between Settings and the Pi
-// mark, Settings named in a tooltip, the things switch left out, the list hidden with its scroll position and folds
+// the choice is kept per person on the device; Inbox sits left of the things switch; the collapsed rail shows New and
+// Search at its top and keeps its expand control between Inbox over Settings and the Pi mark, Settings named in a
+// tooltip, the things switch left out, the list hidden with its scroll position and folds
 // kept, the start screen's composer in place; the phone keeps its drawer. Page stand-ins cover the history, the foot's
 // button order and the owner's Plugins chip at the bar's end (`app-frame.stand-ins.test.tsx`).
 
@@ -55,7 +56,7 @@ const SEARCH = "[data-command-menu-button]";
 const INBOX = "[data-coding-inbox-entry]";
 const NEW_MORE = "[data-coding-new-more]";
 
-/** The header's rows line up with New. The footer keeps its compact icon buttons. */
+/** The header's Search row lines up with New. The footer keeps its compact icon buttons, Inbox among them. */
 async function checkRailActions(browser: Browser) {
 	assert.equal(await browser.evaluate(`document.querySelectorAll("${SEARCH}").length`), 1, "one search button");
 	const actions = await browser.box("[data-coding-rail-actions]");
@@ -64,7 +65,7 @@ async function checkRailActions(browser: Browser) {
 	const label = await browser.box("[data-coding-new-label]");
 	const color = (selector: string) =>
 		browser.evaluate<string>(`getComputedStyle(document.querySelector("${selector} svg")).color`);
-	for (const action of [SEARCH, INBOX]) {
+	for (const action of [SEARCH]) {
 		const button = await browser.box(action);
 		const icon = await browser.box(`${action} svg`);
 		const name = await browser.box(`${action} > span:last-child`);
@@ -75,7 +76,7 @@ async function checkRailActions(browser: Browser) {
 		assert.equal(icon.y + icon.height / 2, button.y + button.height / 2, action);
 		assert.equal(name.y + name.height / 2, button.y + button.height / 2, action);
 	}
-	for (const selector of ["[data-coding-things-switch]", "[data-coding-pi-settings]"]) {
+	for (const selector of [INBOX, "[data-coding-things-switch]", "[data-coding-pi-settings]"]) {
 		const button = await browser.box(selector);
 		const icon = await browser.box(`${selector} svg`);
 		assert.equal(button.width, button.height, "square target");
@@ -374,7 +375,7 @@ describe("the sidebar's collapse", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("places Collapse after the Pi mark and Expand between Settings and the mark (desktop)", async () => {
+	it("places Collapse after the Pi mark, Inbox before Things, and Expand below Inbox and Settings (desktop)", async () => {
 		const w = await codingWorld(DESKTOP);
 		try {
 			const { browser } = w.page;
@@ -386,9 +387,26 @@ describe("the sidebar's collapse", { skip: BROWSER_SKIP }, () => {
 			const glyph = await browser.box(`${MARK} svg`);
 			const open = await browser.box(COLLAPSE);
 			assert.ok(mark.x + mark.width < open.x, "Collapse to the right of the Pi mark");
+			const inbox = await browser.box(`${SIDEBAR} [data-coding-rail-foot] ${INBOX}`);
+			const things = await browser.box(`${SIDEBAR} [data-coding-things-switch]`);
+			assert.ok(
+				open.x + open.width < inbox.x && inbox.x + inbox.width <= things.x,
+				"Inbox between Collapse and Things",
+			);
 			await collapse(browser);
 			const control = await browser.box(COLLAPSE);
 			const settings = await browser.box(`${SIDEBAR} [data-coding-pi-settings]`);
+			const compactInbox = await browser.box(`${SIDEBAR} [data-coding-rail-foot] ${INBOX}`);
+			assert.ok(compactInbox.y + compactInbox.height <= settings.y, "Inbox over ⚙");
+			const top = `${SIDEBAR} [data-coding-compact-top]`;
+			await browser.wait(shown(`${top} [data-coding-new]`));
+			const create = await browser.box(`${top} [data-coding-new]`);
+			const search = await browser.box(`${top} ${SEARCH}`);
+			assert.ok(create.y + create.height <= search.y, "New over Search");
+			assert.ok(search.y + search.height < compactInbox.y, "New and Search at the top");
+			assert.equal(create.x, settings.x, "New in the foot's column");
+			assert.equal(search.x, settings.x, "Search in the foot's column");
+			await browser.screenshot(join(SHOTS, "rail-collapsed-desktop.png"));
 			const compactMark = await browser.box(MARK);
 			const compactGlyph = await browser.box(`${MARK} svg`);
 			assert.deepEqual([compactMark.x, compactMark.y], [mark.x, mark.y], "the mark's box stays in the corner");
@@ -687,26 +705,19 @@ describe("the title bar and the app's items", { skip: BROWSER_SKIP }, () => {
 				});
 				await browser.wait(shown(NEW_MORE));
 				assert.deepEqual(await browser.box("[data-coding-new]"), create, "revealing ⋯ keeps New in place");
-				// Each header row responds across its full width without highlighting its neighbour.
+				// Search's row responds across its full width.
 				const background = (selector: string) =>
 					browser.evaluate<string>(`getComputedStyle(document.querySelector("${selector}")).backgroundColor`);
-				const idle = await background(INBOX);
-				for (const [action, other] of [
-					[SEARCH, INBOX],
-					[INBOX, SEARCH],
-				] as const) {
-					const row = await browser.box(action);
-					await browser.call("Input.dispatchMouseEvent", {
-						type: "mouseMoved",
-						x: row.x + row.width - 2,
-						y: row.y + row.height / 2,
-					});
-					await browser.wait(shown(`${action}:hover`));
-					assert.notEqual(await background(action), idle);
-					assert.equal(await background(other), idle);
-					const name = action === SEARCH ? "search" : "inbox";
-					await browser.screenshot(join(SHOTS, `rail-hover-${name}-${colorScheme}.png`));
-				}
+				const idle = await background(SEARCH);
+				const row = await browser.box(SEARCH);
+				await browser.call("Input.dispatchMouseEvent", {
+					type: "mouseMoved",
+					x: row.x + row.width - 2,
+					y: row.y + row.height / 2,
+				});
+				await browser.wait(shown(`${SEARCH}:hover`));
+				assert.notEqual(await background(SEARCH), idle);
+				await browser.screenshot(join(SHOTS, `rail-hover-search-${colorScheme}.png`));
 				assert.equal(await browser.evaluate(shown(NEW_MORE)), false, "⋯ hides when the pointer leaves New");
 				await browser.evaluate('document.querySelector("[data-coding-new]").focus()');
 				await tab(browser);
@@ -747,7 +758,7 @@ describe("the title bar and the app's items", { skip: BROWSER_SKIP }, () => {
 	}
 
 	for (const colorScheme of ["light", "dark"] as const) {
-		it(`opens the drawer from ☰ with Search and Inbox below New (phone, ${colorScheme})`, async () => {
+		it(`opens the drawer from ☰ with Search below New and Inbox in its foot (phone, ${colorScheme})`, async () => {
 			const w = await codingWorld(PHONE, colorScheme);
 			try {
 				const { browser } = w.page;
@@ -780,6 +791,8 @@ describe("the title bar and the app's items", { skip: BROWSER_SKIP }, () => {
 				await checkRailActions(browser);
 				const settings = await browser.box(`${foot} [data-coding-pi-settings]`);
 				const things = await browser.box(`${foot} [data-coding-things-switch]`);
+				const inbox = await browser.box(`${foot} ${INBOX}`);
+				assert.equal(things.x - (inbox.x + inbox.width), 8, "Inbox left of the things switch");
 				const actions = await browser.box("[data-coding-rail-actions]");
 				assert.equal(actions.y, (await browser.box("[data-coding-rail-scroll]")).y);
 				assert.equal((await browser.box("[data-coding-new]")).y, actions.y);

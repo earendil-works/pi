@@ -139,10 +139,12 @@ a launcher can use `AppTiles` (`/v1/web/chrome`: the page's listed apps, `chrome
 - **Desktop and phone.** From 48rem the rail is a sidebar (Elanor's `Sidebar`); below, a left drawer that is a sheet
   ([page.md "Back and history"](page.md#back-and-history)), closed through the sheet when the viewport widens. The
   sidebar's control (`Sidebar.Trigger`) in the rail's foot collapses it to a narrow rail and opens it
-  again (its name and tooltip say what it will do, its expanded state says what is shown). The compact rail stacks
-  Settings above Expand, each named in a tooltip. The list stays mounted while hidden to preserve its folds and
-  scroll position. The main area takes the extra space without animation or a history step. In the
-  expanded sidebar and phone drawer, **+ New**, **Search** and **Inbox** each have a row, in that order.
+  again (its name and tooltip say what it will do, its expanded state says what is shown). The compact rail shows
+  **+ New** (no ⋯; named "New session" where the root makes sessions) above **Search** at its top
+  (`coding/rail-compact-top.tsx`, below the session tabs' band when they went up into the title row), and stacks Inbox
+  and Settings above Expand in its foot, each named in a tooltip. The list stays mounted while hidden to preserve its
+  folds and scroll position. The main area takes the extra space without animation or a history step. In the
+  expanded sidebar and phone drawer, **+ New** and **Search** each have a row, in that order.
   Their icons align with the root's rows and their labels with a place's name. Like the other rows, **+ New**
   shows ⋯ on hover, on keyboard focus and while the menu is open. Escape restores keyboard focus.
   Clicking outside the menu leaves focus off ⋯. On phones and devices without hover, ⋯ stays visible.
@@ -171,20 +173,22 @@ a launcher can use `AppTiles` (`/v1/web/chrome`: the page's listed apps, `chrome
   The button goes before the host's switcher.
 - **The rail's foot** (`coding/rail-foot.tsx`) keeps the Pi mark in its brand colours at the bottom left (Mario, 2026-12-20), a link to Home (`/`,
   tipped "Home"). Collapse sits to its right on an expanded desktop, Expand above it in the compact rail.
-  Things and Settings sit at the right on an expanded desktop and in the
+  Inbox, Things and Settings sit at the right on an expanded desktop and in the
   phone drawer. In the shared phone bar, open the account through Profile in the right menu. Elsewhere the account
   sits at the end of the bar.
   The things switch is an icon toggle (`LayersIcon`), pressed while the tree shows each level's things, its name and
   tooltip saying what a press does ("Show things" / "Hide things"), as the sidebar's control does; it writes the rail's
   stored switch (`coding/rail-switches.ts`) through the model (`showThings`, `setShowThings`, which the frame passes
   the foot). The collapsed sidebar's compact foot leaves it out: there is no list to fill.
-- **Inbox** (`coding/rail-inbox.tsx`) sits below Search even when the reader cannot create sessions.
-  In the phone bar shared with Radius, the right menu takes the Inbox row instead of the rail. Its menu
-  button shows a dot for waiting requests, and the row shows the count up to 99, then 99+.
-  A 6 px blue dot overlaps the icon's top right corner while requests are waiting. The button and dot disappear
-  together when the sidebar collapses. The frame's `useInbox(person)` keeps the count up to date. Screen readers
-  announce the exact count on Inbox, and **Waiting for me** shows it when at least one request is waiting.
-  Inbox opens in the main area at `~inbox`. Its row stays pressed while Inbox is open.
+- **Inbox** (`coding/rail-inbox.tsx`) is an icon button in the rail's foot, left of the things switch (in the
+  compact rail above Settings), for every reader who is a person, also one who cannot create sessions. It reaches
+  `RailFootView` through the foot's model (`inbox`), so a replaced foot draws it too. In the phone bar shared with
+  Radius, the right menu takes an Inbox row instead of the foot. Its menu button shows a dot for waiting requests,
+  and the row shows the count up to 99, then 99+.
+  A 6 px blue dot overlaps the icon's top right corner while requests are waiting, in the compact rail too. The
+  frame's `useInbox(person)` keeps the count up to date. Screen readers announce the exact count on Inbox (its
+  tooltip says "Inbox" alone), and **Waiting for me** shows it when at least one request is waiting.
+  Inbox opens in the main area at `~inbox`. Its button stays pressed while Inbox is open.
   A second press returns to the last ordinary screen, including the focused session tab, as Settings does.
   Inbox uses `TitledPage` from `/v1/web/things` for the Settings column
   and header. The page announces its name without moving focus to the title. Back returns to the previous
@@ -625,8 +629,8 @@ full ordered list in `model.sections`. The rail stays mounted even when the phon
 
 - **A header control** uses `{ slot: "header", part, order, component }`. Render an Elanor `Button` with
   `hierarchy="tertiary"`, an `iconStart` and a localized label. The rail stacks these buttons below **+ New**
-  and aligns their icons and labels. Search (`pi.coding.search`) has order 2 and Inbox (`pi.coding.inbox`)
-  has order 4. Order 3 places your button between them.
+  and aligns their icons and labels. Search (`pi.coding.search`) has order 2: order 1 places your button above it,
+  3 below. The compact rail shows no header sections.
   Search renders the commands plugin's `CommandMenuButton` with its label as children and the phone drawer's
   `close` as its `onPress`. Header contributions stay mounted while the menu is open.
 - **A group** uses `{ slot: "body", part, order, component, title? }`, below the header actions. Pinned

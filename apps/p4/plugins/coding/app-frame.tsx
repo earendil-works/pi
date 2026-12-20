@@ -65,12 +65,15 @@ export const RailHidden = createContext(false);
 export function AppFrame({
 	drawer: sheet,
 	rail,
+	compact,
 	foot,
 	children,
 }: {
 	/** The phone drawer's sheet (`rail`), the app's frame's: the rail's Archive of the shown session closes it too. */
 	readonly drawer: Sheet;
 	readonly rail: ReactNode;
+	/** What the collapsed sidebar shows at its top in the rail's place (`rail-compact-top.tsx`). */
+	readonly compact: ReactNode;
 	/** The rail's foot gets the drawer's close action or the sidebar's collapsed state. */
 	readonly foot: (frame: RailFootProps["frame"]) => ReactNode;
 	readonly children: ReactNode;
@@ -127,7 +130,15 @@ export function AppFrame({
 				openDrawer={openDrawer}
 				setCollapsed={setCollapsed}
 			/>
-			{narrow ? null : <DesktopSidebar collapsed={collapsed} setCollapsed={setCollapsed} rail={rail} foot={foot} />}
+			{narrow ? null : (
+				<DesktopSidebar
+					collapsed={collapsed}
+					compact={compact}
+					foot={foot}
+					rail={rail}
+					setCollapsed={setCollapsed}
+				/>
+			)}
 			{shared ? (
 				<SharedNavigation rail={button} />
 			) : narrow ? (
@@ -175,11 +186,13 @@ export function AppFrame({
 /** Width changes redraw only the desktop sidebar and its splitter, not the main area. */
 function DesktopSidebar({
 	rail,
+	compact,
 	foot,
 	collapsed,
 	setCollapsed,
 }: {
 	readonly rail: ReactNode;
+	readonly compact: ReactNode;
 	readonly foot: (frame: RailFootProps["frame"]) => ReactNode;
 	readonly collapsed: boolean;
 	readonly setCollapsed: (collapsed: boolean) => void;
@@ -218,6 +231,7 @@ function DesktopSidebar({
 				style={width.width === undefined ? undefined : ({ "--rail-width": `${width.width}px` } as CSSProperties)}
 			>
 				<TitleRowSpacer />
+				{collapsed ? compact : null}
 				{/* Collapsed, the rail stays mounted and only hidden (`.railContent`), so it keeps its holds, folds and
 					    scroll position for its return. */}
 				<div className={styles.railContent}>

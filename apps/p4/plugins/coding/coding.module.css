@@ -117,6 +117,12 @@
 	content-visibility: hidden;
 }
 
+/* The compact rail's New and Search, in the foot's column (`.railFoot` below). */
+.compactTop {
+	flex: none;
+	padding-block-end: var(--semantic-dimension-space-padding-medium);
+}
+
 /* The mark and collapse control get the same box as the foot's icon buttons. */
 .footMark,
 .collapse {
@@ -217,7 +223,13 @@
 	pointer-events: none;
 }
 
-/* Anchor the dot to the glyph, independent of the width of the Inbox row. */
+/* The foot's Inbox glyph: the box its dot is anchored to. */
+.inboxGlyph {
+	position: relative;
+	display: inline-flex;
+}
+
+/* Anchor the dot to the glyph's top right corner. */
 .unseen.inboxDot {
 	position: absolute;
 	inset-block-start: var(--semantic-dimension-border-width-small);
@@ -295,6 +307,11 @@
 
 .app:has([data-title-row="up"]) .sidebar[data-collapsed] > .titleRow {
 	margin-block-end: var(--semantic-dimension-space-gap-small);
+}
+
+/* In a browser the rail's own room in the row is none (`data-row-free`): New and Search start below the band. */
+.app:has([data-title-row="up"]) .sidebar[data-collapsed] > .compactTop {
+	margin-block-start: calc(var(--app-title-row) - var(--title-row-block-size, 0px));
 }
 
 /* The rail's swipe (drawer-swipe.ts): a mostly horizontal drag is the drawer's even when it cannot cancel the touch (one

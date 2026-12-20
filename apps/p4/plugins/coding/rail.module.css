@@ -249,11 +249,6 @@
 	color: var(--semantic-color-icon-secondary);
 }
 
-/* A header badge belongs to its icon. */
-.actions .lead {
-	position: relative;
-}
-
 .lead > svg,
 .leadIcon > svg,
 .chevron > svg {

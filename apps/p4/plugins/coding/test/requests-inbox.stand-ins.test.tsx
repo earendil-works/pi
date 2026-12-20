@@ -53,7 +53,7 @@ import { codingRoute } from "../app-route.ts";
 const START = at([PI, P3, DEPLOY_FIX]);
 const LIST = pathTo([PI, P3, DEPLOY_FIX], "/-/~inbox?app=pi.coding.app");
 const ENTRY = "[data-coding-inbox-entry]";
-const TOOLBAR_INBOX = `[data-coding-rail-actions] ${ENTRY}`;
+const TOOLBAR_INBOX = `[data-coding-rail-foot] ${ENTRY}`;
 const QUESTION = "Proceed?";
 const FIRST = requestId("first-request");
 const SECOND = requestId("second-request");
@@ -949,7 +949,7 @@ it("advances after a write races settlement and drops a successful write after d
 	assert.deepEqual(shown.errors, []);
 });
 
-it("opens Inbox with Space and shows requests received while collapsed only on Inbox", async () => {
+it("opens Inbox with Space and keeps it, its count and dot in the collapsed rail", async () => {
 	const world = fixture();
 	page = await world.open();
 	const shown = page;
@@ -968,16 +968,19 @@ it("opens Inbox with Space and shows requests received while collapsed only on I
 	const collapse = await present("[data-coding-rail-collapse]");
 	const before = reads();
 	await page.user.click(collapse);
-	assert.ok(document.querySelector(ENTRY) === null);
+	await waitFor(() => assert.equal(collapse.getAttribute("aria-label"), "Expand sidebar"));
+	const compact = await present(TOOLBAR_INBOX);
+	assert.equal(compact.getAttribute("aria-current"), "page");
 	assert.ok(collapse.querySelector(dot) === null);
 	world.behavior.count = () => 100;
 	world.changed([]);
 	await waitFor(() => assert.equal(document.querySelector("[data-coding-inbox-count]")?.textContent, "100"));
 	assert.ok(shown.screen.queryByText("All caught up") === null);
 	assert.equal(reads(), before + 1, "one count read for the revision, none for collapsing");
-	assert.equal(collapse.getAttribute("aria-label"), "Expand sidebar");
+	await waitFor(() => assert.equal(compact.getAttribute("aria-label"), "Inbox, 100 requests waiting"));
+	assert.equal(document.querySelectorAll(dot).length, 1, "the compact rail's Inbox shows the dot");
+	assert.ok(compact.querySelector(dot) !== null);
 	assert.equal(collapse.getAttribute("aria-description"), null);
-	assert.ok(document.querySelector(dot) === null);
 	await page.user.click(collapse);
 	const expanded = await present(TOOLBAR_INBOX);
 	await waitFor(() => assert.equal(expanded.getAttribute("aria-label"), "Inbox, 100 requests waiting"));

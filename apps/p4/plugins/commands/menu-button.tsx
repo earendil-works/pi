@@ -15,10 +15,12 @@ export function MenuButton({
 	channel,
 	children,
 	onPress,
+	tipSide,
 }: {
 	readonly channel: MenuChannel;
 	readonly children?: ReactNode;
 	readonly onPress?: (() => void) | undefined;
+	readonly tipSide?: "top" | "bottom" | "inline-start" | "inline-end" | undefined;
 }) {
 	const text = useMessageText();
 	const label = text(messages.message("searchPi"));
@@ -49,7 +51,7 @@ export function MenuButton({
 		<Tooltip.Root>
 			<Tooltip.Trigger render={button} />
 			<Tooltip.Portal>
-				<Tooltip.Positioner>
+				<Tooltip.Positioner side={tipSide}>
 					<Tooltip.Popup>
 						<Stack direction="row" align="center" gap="small">
 							{label}

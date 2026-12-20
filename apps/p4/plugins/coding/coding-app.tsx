@@ -28,6 +28,7 @@ import { useInbox } from "./inbox-data.ts";
 import { InboxDeclines } from "./inbox-declines.tsx";
 import { InboxView } from "./inbox-view.tsx";
 import { RailThingsCommands } from "./pane-commands.tsx";
+import { RailCompactTop } from "./rail-compact-top.tsx";
 import {
 	CanPinProvider,
 	RailPinsProvider,
@@ -114,6 +115,7 @@ function Frame({
 	const routedInbox = route.value.kind === "inbox";
 	const model = useRailModel(railRoot, path, routedInbox ? null : focus, startPlace, pins, drawer.close);
 	const view = useMemo(() => <RailView model={model} />, [model]);
+	const compact = useMemo(() => <RailCompactTop model={model} />, [model]);
 	const rail = (
 		<RailPinsProvider shown={pins} report={setPins}>
 			{view}
@@ -141,7 +143,7 @@ function Frame({
 				<StartPlaceProvider value={setStartPlace}>
 					<RailInboxProvider value={railInbox}>
 						<InboxDeclines inbox={inbox} />
-						<AppFrame drawer={drawer} foot={foot} rail={rail}>
+						<AppFrame compact={compact} drawer={drawer} foot={foot} rail={rail}>
 							<AppCommands focus={focus} path={path} railRoot={railRoot} route={route} />
 							<RailThingsCommands on={showThings} set={setShowThings} />
 							<InboxCommand />

@@ -7538,7 +7538,7 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
     "rail-sections", { version: 2 });                    // CodingRailRows, CodingRailActions alike, at version 1
   ```
 
-  Coding contributes Search (2) and Inbox (4) to the header, Pinned (10) and Places (50) to the body and
+  Coding contributes Search (2) to the header, Pinned (10) and Places (50) to the body and
   the look of session rows. Header components draw Elanor buttons with a leading icon and a label. Search opens Cmd+K.
   The header stays mounted while the menu is open.
   Session rows have no lead because the plugin supplies a `mark`. It shows the status mark or nothing while idle.
@@ -7551,12 +7551,13 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   the root in the coding app that the reader may make there (Pi: Session and Project, section 19), a session opening the
   start screen and another kind the add sheet on its make step (`AddThing`'s `start`), then "New Thing…", the add sheet
   at the root at Recommended (section 18 `AddThing` with `opens`; a session's pick opens the start screen there).
-  The header actions follow New, each on its own row, Search before Inbox. Then come the body sections from
+  The header actions follow New, each on its own row. Then come the body sections from
   `CodingRailSections` in order, a plugin's own under its title. A section that draws
   nothing takes no room.
 
-  **Inbox** remains available even when the reader has no New action. Its row opens `~inbox` in the main
-  area and stays pressed while it is open. A second press returns to the last ordinary screen, including its
+  **Inbox** sits in the rail's foot (`RailFootModel`'s `inbox`), left of the things switch, and in the compact
+  rail above Settings; the compact rail shows New and Search as icons at its top. Inbox remains available even when
+  the reader has no New action. Its button opens `~inbox` in the main area and stays pressed while it is open. A second press returns to the last ordinary screen, including its
   focused tab. A dot marks waiting requests on the Inbox icon. In the shared phone bar, the right menu takes
   the Inbox row instead and its button shows the dot. Requests open beside the list on desktop and in a
   bottom drawer on a phone. Back closes the detail.
@@ -10003,8 +10004,8 @@ on that page, untitled (the base hands no title). A control opens the menu on a 
 `useOpenCommandMenu()` (the commands plugin's `CommandMenuOpener`; `undefined` while the plugin is off): the location
 pill opens it on its location page. **Its button** is the token `CommandMenuButton`, placed by an app where its
 navigation is. Its children supply a visible label beside the search icon. With no children it renders an icon button.
-The coding app places a single Search button in the rail header on desktop and phone. Its desktop
-tooltip names the menu and its key. On a phone, `onPress` closes the drawer before opening the menu.
+The coding app places a single Search button in the rail header on desktop and phone, and an icon alone at the top of
+the collapsed rail. Its desktop tooltip names the menu and its key, above the button or where `tipSide` says. On a phone, `onPress` closes the drawer before opening the menu.
 **The key log** (`LogKeys`, `pi.commands.log-keys`, Cmd+K: "Log key presses") switches a line per
 press in the console on and off for the page (an attribute on the document's root holds the switch; the plugin
 contributes to `KeyLog` only while it is on, so the dispatcher builds no press's details otherwise; a press in a

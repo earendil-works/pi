@@ -594,13 +594,15 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 					await browser.click(RAIL);
 					await browser.settled(DRAWER);
 					const entry = await browser.box(ENTRY);
-					assert.equal(entry.height, 40, "Inbox has a full row's touch target on a phone");
+					const things = await browser.box("[data-coding-things-switch]");
+					assert.deepEqual([entry.width, entry.height], [things.width, things.height], "Inbox as large as Things");
 					await moved("pushState");
 				};
 				if (phone) await openDrawer();
 				const rail = phone ? DRAWER : "[data-coding-sidebar]";
 				const search = `${rail} [data-command-menu-button]`;
-				await browser.wait(visible(`${search} + ${ENTRY}`));
+				const foot = `${rail} [data-coding-rail-foot]`;
+				await browser.wait(visible(`${foot} ${ENTRY} + [data-coding-things-switch]`));
 				await browser.wait(visible(`${rail} [data-coding-archive-name]`));
 				assert.equal(
 					await browser.evaluate(
@@ -610,19 +612,18 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 					phone ? "16px" : "14px",
 				);
 				await browser.wait(visible("[data-coding-new]"));
-				assert.equal(await browser.evaluate(absent(`${rail} [data-coding-rail-foot] ${ENTRY}`)), true);
+				assert.equal(await browser.evaluate(absent(`[data-coding-rail-actions] ${ENTRY}`)), true);
 				const find = await browser.box(search);
 				const inbox = await browser.box(ENTRY);
 				const create = await browser.box("[data-coding-new]");
 				const more = await browser.box("[data-coding-new-more]");
 				assert.equal(find.y, create.y + create.height, "Search immediately follows New");
-				assert.equal(inbox.y, find.y + find.height, "Inbox immediately follows Search");
-				assert.equal(inbox.width, (await browser.box("[data-coding-rail-actions]")).width);
 				assert.ok(create.x + create.width <= more.x && create.y + create.height / 2 === more.y + more.height / 2);
 				assert.equal(await browser.evaluate(absent(`[data-title-bar] ${ENTRY}`)), true);
 				await browser.wait(label(ENTRY, "Inbox, 0 requests waiting"));
+				// The foot's icon buttons fill their square (`::before`) on hover and while pressed.
 				const entryFill = () =>
-					browser.evaluate(`getComputedStyle(document.querySelector("${ENTRY}")).backgroundColor`);
+					browser.evaluate(`getComputedStyle(document.querySelector("${ENTRY}"), "::before").backgroundColor`);
 				const idle = await entryFill();
 				await browser.click(ENTRY);
 				await browser.wait(visible(EMPTY));
@@ -671,11 +672,11 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 				await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
 				await browser.wait(visible(`${ENTRY}[aria-current="page"]`));
 				assert.notEqual(await entryFill(), idle, "Inbox stays highlighted when the pointer leaves");
-				assert.deepEqual(await browser.box(ENTRY), inbox, "Selecting Inbox leaves the row in place");
+				assert.deepEqual(await browser.box(ENTRY), inbox, "Selecting Inbox leaves the button in place");
 				if (!phone) {
 					await browser.click(COLLAPSE);
-					await browser.wait(absent(ENTRY));
-					assert.equal(await browser.evaluate(absent(BADGE)), true, "no dot on Expand with an empty Inbox");
+					await browser.wait(visible(`[data-coding-sidebar][data-collapsed] ${ENTRY}[aria-current="page"]`));
+					assert.equal(await browser.evaluate(absent(BADGE)), true, "no dot with an empty Inbox");
 					await browser.click(COLLAPSE);
 				}
 				await browser.click(`${ENTRY}[aria-pressed="true"]`);
@@ -724,12 +725,14 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 					);
 				};
 				await checkInboxDot();
-				assert.deepEqual(await browser.box(ENTRY), inbox, "A new request leaves the Inbox row in place");
+				assert.deepEqual(await browser.box(ENTRY), inbox, "A new request leaves the Inbox button in place");
 				if (!phone) {
 					await browser.click(COLLAPSE);
-					await browser.wait(absent(ENTRY));
-					assert.equal(await browser.evaluate(absent(BADGE)), true, "pending requests only mark Inbox");
+					await browser.wait(visible(`[data-coding-sidebar][data-collapsed] ${ENTRY}`));
+					// The compact rail keeps Inbox and its dot.
+					await checkInboxDot();
 					await browser.click(COLLAPSE);
+					await browser.wait(visible("[data-coding-sidebar]:not([data-collapsed]) [data-coding-things-switch]"));
 					await checkInboxDot();
 					await browser.wait(at(start));
 				}
