@@ -54,7 +54,7 @@ export function QueuedRow({ item }: { readonly item: number }) {
 		mentions,
 		images: <Images images={imagesOf(content)} />,
 		pending: true,
-		footer: shared ? undefined : labels.queued(queued.mode),
+		note: shared ? undefined : labels.queued(queued.mode),
 		// A drawn input (a page's send) shows its renderer's body, without the words its model message holds.
 		...(drawn === undefined || Render === undefined
 			? {}

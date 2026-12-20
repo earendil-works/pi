@@ -196,6 +196,12 @@ function userRows(): { align: string | null; label: string | null; sender: strin
 	}));
 }
 
+/** The note above message `row` (a queued run's), or `null`. */
+function noteOf(row: Element | undefined): string | null {
+	const note = row?.previousElementSibling;
+	return note?.matches("[data-transcript-note]") === true ? note.textContent : null;
+}
+
 describe("the transcript on page stand-ins", () => {
 	// Opus, round 1 (must 1): drawn without a composer, the transcript let go of the view after every render and lost
 	// the live change committed with a new entry.
@@ -351,8 +357,8 @@ describe("the transcript on page stand-ins", () => {
 			"each by its author, from the harness's record",
 		);
 		assert.ok(
-			[...document.querySelectorAll("[data-transcript-user]")].at(-1)?.textContent?.includes("Queued"),
-			"the queued one with its note",
+			noteOf([...document.querySelectorAll("[data-transcript-user]")].at(-1))?.includes("Queued"),
+			"the queued one with its note above it",
 		);
 		assert.deepEqual(w!.page.errors, []);
 	});
@@ -369,9 +375,7 @@ describe("the transcript on page stand-ins", () => {
 		const rows = () =>
 			[...document.querySelectorAll("[data-transcript-user]")].map((row) => ({
 				said: [...row.querySelectorAll("p")].map((p) => p.textContent).join(" "),
-				note:
-					[...row.children].find((e) => /Queued/.test(e.textContent ?? "") && e.querySelector("p") === null)
-						?.textContent ?? null,
+				note: noteOf(row),
 				align: row.getAttribute("data-align"),
 			}));
 		// Once the page knows its reader (`Me`): before, every person's message is the reader's.
@@ -383,7 +387,7 @@ describe("the transcript on page stand-ins", () => {
 				{ said: "Leo two", note: "Queued (follow-up)", align: "start" },
 				{ said: "mine", note: "Queued (follow-up)", align: "end" },
 			],
-			"a note at the end of each sender's run",
+			"a note above the last of each sender's run",
 		);
 		assert.deepEqual(w!.page.errors, []);
 	});

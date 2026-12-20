@@ -197,6 +197,24 @@
 	color: color-mix(in oklab, var(--semantic-color-text-secondary) 88%, var(--semantic-color-background-canvas));
 }
 
+/* A message with a note above it (a queued run's): the note on the message's side, in the time's look. */
+.noted {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+
+.note {
+	margin: 0;
+	padding-inline: var(--semantic-dimension-space-padding-x-large);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+}
+
+.noted[data-align="end"] > .note {
+	text-align: end;
+}
+
 /* Keeps the message's line breaks; the bubble sets the font and wraps long words. */
 .said {
 	margin: 0;
@@ -268,14 +286,37 @@
 
 /*
  * Below a finished answer, tight under its last line, at every width: Copy and Quote, small and dimmed until a pointer,
- * a press or the focus is on one, the first icon starting where the text does, and the time right after them. After
- * an answer written in, it fades in once the last letter shows (`data-arrived`).
+ * a press or the focus is on one, the first icon starting where the text does, then the time; every two the same room
+ * apart (icon to icon, the last icon to the time). After an answer written in, it fades in once the last letter shows
+ * (`data-arrived`). A queued message's Edit and Cancel under its bubble (user-row.tsx) look the same.
  */
+.answerFoot,
+.messageActions {
+	/* The room between two buttons: none on a desktop (the room around each icon in its button is enough), 8px on a
+	 * touch screen, where the icons are Elanor's own size (Mario: never 48px squares, which read huge). */
+	--action-gap: 0px;
+	color: var(--semantic-color-icon-secondary);
+}
+
+@media not (pointer: coarse) {
+	.answerFoot,
+	.messageActions {
+		--semantic-dimension-size-icon: var(--semantic-dimension-size-x-small);
+	}
+}
+
+@media (pointer: coarse) {
+	.answerFoot,
+	.messageActions {
+		--action-gap: var(--semantic-dimension-space-gap-small);
+	}
+}
+
+/* The time as far from the last icon as two icons are apart: the room around an icon in its button, then the gap. */
 .answerFoot {
 	display: flex;
 	align-items: center;
-	gap: var(--semantic-dimension-space-gap-x-small);
-	color: var(--semantic-color-icon-secondary);
+	gap: calc(var(--action-gap) + (var(--semantic-dimension-size-small) - var(--semantic-dimension-size-icon)) / 2);
 }
 
 .answerFoot[data-arrived] {
@@ -283,39 +324,31 @@
 		var(--semantic-transition-fade-content-timing-function) backwards;
 }
 
-/*
- * Each button at least Elanor's small size, the buttons touching on a desktop, its icons small there (Elanor's icon size,
- * which the buttons inside take) and at Elanor's own icon size on a touch screen (below); an answer's group pulled in by
- * half the room around an icon so the first starts where the text does. A queued message's Edit and Cancel under its
- * bubble (user-row.tsx) look the same.
- */
+/* Elanor's own sizes and margins of a footer's actions (a queued message's) give way to these. */
 .answerActions,
 .messageActions {
 	display: flex;
 	align-items: center;
-	gap: 0;
-}
-
-@media not (pointer: coarse) {
-	.answerActions,
-	.messageActions {
-		--semantic-dimension-size-icon: var(--semantic-dimension-size-x-small);
-	}
+	gap: var(--action-gap);
+	margin: 0;
 }
 
 .answerActions {
 	margin-inline-start: calc((var(--semantic-dimension-size-icon) - var(--semantic-dimension-size-small)) / 2);
 }
 
-/* Every icon at that size: Copy's sit inside spans of their own, out of reach of the icon button's own sizing. */
+/* Every icon at the row's size: Copy's sit inside spans of their own, out of reach of the icon button's own sizing. */
 :is(.answerActions, .messageActions) svg {
 	inline-size: var(--semantic-dimension-size-icon);
 	block-size: var(--semantic-dimension-size-icon);
 }
 
 :is(.answerActions, .messageActions) > * {
+	inline-size: auto;
+	block-size: auto;
 	min-inline-size: var(--semantic-dimension-size-small);
 	min-block-size: var(--semantic-dimension-size-small);
+	margin: 0;
 	transition: opacity var(--semantic-transition-fade-content-duration)
 		var(--semantic-transition-fade-content-timing-function);
 }
@@ -336,12 +369,9 @@
 }
 
 /*
- * On a touch screen the icons at Elanor's icon size, 12px apart (Mario: never 48px squares, which read huge next to
- * other chat apps'); each of an answer's is a finger's target through an unseen area around it (page.md, "Phone and
- * desktop"): 48px tall, and as wide as the room to its neighbour, so targets never overlap. The row keeps room above
- * and below for the targets' halves: the answer's text above stays the text's to press, and a row clips what reaches
- * past its end. A queued message's are Elanor's own targets (its footer's buttons 48px tall), without the margin that
- * pulls them over the bubble's text.
+ * On a touch screen each action is a finger's target through an unseen area around it (page.md, "Phone and desktop"):
+ * 48px tall, and as wide as the room to its neighbour, so targets never overlap. The row keeps room above and below for
+ * the targets' halves: the text above stays the text's to press, and a row clips what reaches past its end.
  */
 @media (pointer: coarse) {
 	.answerFoot {
@@ -349,23 +379,23 @@
 		padding-block-end: calc((var(--semantic-dimension-size-x-large) - var(--semantic-dimension-size-small)) / 2);
 	}
 
-	.answerActions {
-		gap: var(--semantic-dimension-space-gap-medium);
+	.messageActions {
+		margin-block: calc((var(--semantic-dimension-size-x-large) - var(--semantic-dimension-size-small)) / 2);
 	}
 
 	.answerActions > * {
 		position: relative;
 	}
 
-	.answerActions > *::after {
+	.messageActions > * {
+		position: relative;
+	}
+
+	:is(.answerActions, .messageActions) > *::after {
 		content: "";
 		position: absolute;
 		inset-block: calc((var(--semantic-dimension-size-x-large) - 100%) / -2);
-		inset-inline: calc(var(--semantic-dimension-space-gap-medium) / -2);
-	}
-
-	.messageActions {
-		margin-block: 0;
+		inset-inline: calc(var(--action-gap) / -2);
 	}
 }
 
