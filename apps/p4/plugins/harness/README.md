@@ -28,8 +28,8 @@ under "Agent tools") and the building blocks of a kind that switches a plugin's 
 - **Prompt sections**: `senders` (how to read the `<sender>` block each input starts with) and `where` (the session, its
   place, and the make tools the agent may use there).
 - **Tool cards** in the transcript for the things tools ("Renamed to “Release plan”", "Moved a place", a shown
-  thing's card with Open, "Set a role", "Made an invite link “for Kim”", "Made the group “Family”", "Hid a thing from
-  above"). An invite link's address is in the call's answer, which the agent passes on: a settled script's call keeps
+  thing's card with Open, "Set a role", "Made an invite link “for Kim”", "Made the group “Family”", "Disabled an
+  inherited thing here"). An invite link's address is in the call's answer, which the agent passes on: a settled script's call keeps
   only its arguments, so no card shows the address.
 
 ## For agents
@@ -49,14 +49,13 @@ the target is decides (each tool is refused, saying why, where it gives no right
   thing, into `to` (Move where it is and in `to`, and Admin of what moves: what you made). Read the preview first; when the move takes anything (things,
   people's roles), tell the person and ask before moving. A moved session keeps its location and model.
 - `archive({ workspace })` and `restore({ workspace })`: archive a place with everything in it, or bring an archived
-  one back (Move in its parent). Never your own session or a place above it. `archived({ workspace?, after? })` lists
+  one back (Move in its parent). Never your own session or a place above it. `archived({ workspace, after? })` lists
   what a restore brings back below a place, the newest first, 50 at a time (`next`).
 - `remove({ thing?, workspace? })`: deletes for good a thing (where it lives, the session by default) or a place with
   everything in it (Move). Never your own session or a place above it.
 - `hide({ thing, shown, workspace? })` and `show_things({ shown, workspace? })`: hide a thing coming down from above
   at a place (there and below) or show it again, and whether things from above show there at all (a quiet place); Hide,
-  which agents have at Admin.
-
+  which agents have at Admin. People read these as Disable here and Inherit things.
 - `ask({ question, choices?, why?, to? })`: asks people in this session a question (`choices`: 2 to 10 offered
   answers, else a written reply; `to`: eligible people, else the session's recipients) and answers a receipt
   `{ request, status }` at once. Keep working: the answer comes to this conversation, readable by anyone with Read on
@@ -76,7 +75,8 @@ changes only what it names, applied on the row as stored, so calls of one script
   from, here, owner }], offered? }` (`offered`: the plugin roles `set_role_extra` may give there, with Share);
   `candidates({ workspace?, query?, after? })`: persons and groups matching `query`, then sessions' agents 50 at a
   time (`next`): each row's `party` is what the writes take.
-- `set_role({ party, role, workspace?, thing? })` (`none`: out of here and below; the plugin roles stay),
+- `set_role({ party, role, workspace?, thing? })` (the rung only: the plugin roles stay; `none`: out of here and
+  below, its plugin roles with it, an Admin role from above still passing),
   `set_role_extra({ party, extra, on, workspace?, thing? })` (one plugin role; a party whose role comes from above gets
   a row of its own), `unset_role({ party, workspace?, thing? })` (its role from above applies again). A role for
   another session's agents outside their session makes that session Private.
@@ -85,10 +85,13 @@ changes only what it names, applied on the row as stored, so calls of one script
 - `invite({ role, workspace?, thing?, uses?, expires?, note?, group? })`: an invite link (`{ url, invite, local? }`;
   `local`: the Pi has no public address, so the link is a path on this machine); `preview_invite({ workspace? })`: the
   machines a newcomer to a session would reach through its agents (tell the person before inviting into a session);
-  `invites({ workspace? })`, `invite_link({ invite, workspace? })` (its address again) and `revoke_invite({ invite,
-  removePeople, workspace? })`.
-- `groups({ workspace? })` (the groups one may give a role there), `group({ group })` (its manager and members),
-  `make_group({ name, workspace? })`, `rename_group({ group, name })`, `remove_group({ group, workspace? })` (for good:
+  `invites({ workspace? })`, `invite_link({ invite, workspace? })` (its address again, and the people it brought, each
+  with `goes`: whether a revoke with `removePeople` removes them from this Pi) and `revoke_invite({ invite,
+  removePeople, workspace? })` (with `removePeople` it also removes the people it made whom nothing else keeps: ask
+  first).
+- `groups({ workspace?, for? })` (the groups one may give a role there; `for: "invites"`: those an invite link from
+  there may join), `group({ group })` (its manager and members), `make_group({ name, workspace? })`,
+  `rename_group({ group, name })`, `remove_group({ group })` (for good:
   its roles go, its members stay), `add_member({ group, person })`, `remove_member({ group, person })`: the agents see
   and change the groups they manage alone (Share at the group's place).
 

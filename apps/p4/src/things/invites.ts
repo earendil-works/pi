@@ -345,7 +345,7 @@ export function inviteRefusal(
 	if (group === undefined) return;
 	const row = c.groups.get({ group });
 	if (row === undefined) throw invalid("args", `things: no group ${group}`);
-	if (!usableAt(c, workspace, row.managedBy)) throw outsideSubtree({ kind: "group", group }, workspace);
+	if (!usableAt(c, workspace, row.managedBy)) throw outsideSubtree({ kind: "group", group });
 }
 
 /** Throws why link `invite` may not be revoked in `workspace`: no link of that id made there. */

@@ -58,6 +58,18 @@ describe("groups from a script", () => {
 		);
 	});
 
+	it("lists a group of a place above as one an invite may join, not as one to give a role below", async () => {
+		const team = await w.placeWithAgents("Upper", "admin");
+		const child = await w.place("Lower", team);
+		const answer = await w.script(`
+			const ws = (name) => tools["pi__things__workspace__" + name];
+			const { group } = await ws("make_group")({ workspace: "${team}", name: "Upstairs" });
+			const has = async (args) => (await ws("groups")(args)).rows.some((row) => row.group === group);
+			return { roles: await has({ workspace: "${child}" }), invites: await has({ workspace: "${child}", for: "invites" }) };
+		`);
+		assert.deepEqual(answer, { roles: false, invites: true }, "Upstairs only for an invite at Lower");
+	});
+
 	it("refuses a group a place manages where it is Editor, as one it can't see", async () => {
 		const edited = await w.placeWithAgents("Managed", "editor");
 		const crew = await w.store.makeWorkspaceGroup({ workspace: edited, name: "Crew" }, context);

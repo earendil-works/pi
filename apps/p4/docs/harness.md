@@ -821,8 +821,6 @@ Paths under `apps/p4/plugins/`.
 
 ## Planned (target-api §6, §13)
 
-- `getThingWith`'s refusal naming `pi__things__workspace__ask_role` beside "ask a person for a role there", as the things
-  tools' own refusals do (`place-with.ts`), one place for every kind's tools.
 - A sleeping worker stops ([ERNDL-1414 The waker: sleeping workers stop, the server wakes them (takes over Durable's
   sleeps)](https://linear.app/earendil/issue/ERNDL-1414)).
 - Subagents: [sessions.md](sessions.md).

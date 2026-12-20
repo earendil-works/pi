@@ -47,9 +47,6 @@ export type RoleTarget = { readonly workspace: WorkspaceId; readonly thing: Thin
 /** A party's role at a target and the plugin roles a change of one part of its row keeps (`RoleWrites.held`). */
 export type HeldRole = { readonly role: Role; readonly extras: readonly string[] };
 
-/** No role at a target, so nothing to keep. */
-const NO_ROLE_HELD: HeldRole = { role: "none", extras: [] };
-
 /** A role row as a write puts it: where, for whom, which role and plugin roles, what wrote it and who set it. */
 export type RoleRowArgs = {
 	readonly at: ThingOrWorkspaceId;
@@ -68,6 +65,9 @@ export type SystemRowOf =
 	| { readonly kind: "owner"; readonly pi: WorkspaceId; readonly person: Party & { readonly kind: "person" } }
 	| { readonly kind: "maker"; readonly at: ThingOrWorkspaceId; readonly by: Source }
 	| { readonly kind: "own-agents"; readonly session: WorkspaceId };
+
+/** No role at a target, so nothing to keep (`RoleWrites.held`). */
+const NO_ROLE_HELD: HeldRole = { role: "none", extras: [] };
 
 /** The role writes of one store object. */
 export class RoleWrites {
@@ -225,7 +225,7 @@ export function roleRowRefusal(
 	const place = at.kind === "workspace" ? at.workspace : c.places.get({ thing: at.thing })?.workspace;
 	if (party.kind === "group" && place !== undefined) {
 		const group = c.groups.get({ group: party.group });
-		if (group !== undefined && !usableAt(c, place, group.managedBy)) throw outsideSubtree(party, place);
+		if (group !== undefined && !usableAt(c, place, group.managedBy)) throw outsideSubtree(party);
 	}
 	if (
 		at.kind === "workspace" &&
@@ -298,9 +298,12 @@ export function usableAt(c: Pick<Reads, "workspaces">, workspace: WorkspaceId, m
 	return false;
 }
 
-/** The refusal of `party`, a group a workspace manages, where that workspace is not on `workspace`'s path. */
-export function outsideSubtree(party: Party, workspace: WorkspaceId): Error {
-	return invalid("args", `things: ${partyKey(party)} is managed by another workspace: not usable in ${workspace}`, {
+/**
+ * The refusal of `party`, a group a workspace manages, where that workspace is not on the path of where it would be
+ * used: naming no place, as that one may be a thing's home the caller didn't name.
+ */
+export function outsideSubtree(party: Party): Error {
+	return invalid("args", `things: ${partyKey(party)} is managed by another workspace: not usable there`, {
 		message: messages.message("groupOutsideSubtree"),
 	});
 }

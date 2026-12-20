@@ -6,9 +6,8 @@
 // and for a session's agents apart, each with its label from the kind's data (`KindView.roles`).
 
 import type { KindName, RoleValue, WorkspaceId } from "@earendil-works/p4/v1";
-import { type Audience, ThingKindsView, type Workspace } from "@earendil-works/p4/v1";
+import { type Audience, pluginRolesOf, ThingKindsView, type Workspace } from "@earendil-works/p4/v1";
 import { type Access, useHeld, useWatch, useWorkspace } from "@earendil-works/p4/v1/web";
-import { pluginRolesOf } from "@earendil-works/p4/v1/web/kit";
 import { useMemo } from "react";
 
 /**

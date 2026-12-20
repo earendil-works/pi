@@ -601,6 +601,7 @@ export {
 	ChildRow,
 	InheritedRole,
 	InviteAgents,
+	InviteLink,
 	InviteLinks,
 	InviteUses,
 	LinkPerson,
@@ -645,6 +646,8 @@ export {
 	PluginInfoRow,
 	PluginManifestFields,
 } from "../../things/plugin-info.ts";
+// The plugin roles a kind's ticks name for an audience: one rule for the server's offer, a thing's Share, the agents'.
+export { pluginRolesOf } from "../../things/plugin-roles.ts";
 // The device policy's restrictions as owners read them (target §4, "Policy").
 export { PolicyReport, PolicyReportView } from "../../things/policy-report.ts";
 export { PolicyValues } from "../../things/policy-values-report.ts";
@@ -721,7 +724,7 @@ export {
 	type ThingTextOptions,
 } from "../../things/thing-text.ts";
 export type { ThingValue, ThingValueAt, ThingValueOptions } from "../../things/thing-value.ts";
-export { NAME_MAX, Pi, Workspace, type WorkspaceKind } from "../../things/workspace.ts";
+export { InviteExpires, NAME_MAX, Pi, Workspace, type WorkspaceKind } from "../../things/workspace.ts";
 export { agentKind, agentTool, kindOfAgent, toolOfAgent } from "./shared/agent-names.ts";
 // What's new in a plugin: its CHANGELOG's entries above a version's heading.
 export { changelogSince } from "./shared/changelog.ts";

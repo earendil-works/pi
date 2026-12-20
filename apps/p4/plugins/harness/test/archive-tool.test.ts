@@ -4,7 +4,8 @@
 // session (naming the sessions plugin's tool) or a place above it (Pi), a place where their role at the parent gives no Move (Viewer), and one they have no
 // role in (one refusal, existing or not); restoring one that is live, inside an archived one, gone or never theirs (one
 // refusal for every case), and one whose parent gives them no Move. `archived` lists what a restore brings back below a
-// place, the newest first, a page of 50 at a time (`next`), and no place they have no role in. Mutation rules:
+// place, the newest first, a page of 50 at a time (`next`), and no place they have no role in (one on the way to theirs
+// included). Mutation rules:
 // `test/mutations.ts` (`ARCHIVE`).
 
 import assert from "node:assert/strict";
@@ -212,12 +213,17 @@ describe("the archived list from a script", () => {
 		for (let i = 0; i < 51; i++) made.push(await place(inner, `Old ${i}`));
 		for (const workspace of made) await setArchived(inner, workspace, true);
 		const unseen = await place(pi, "Elsewhere");
+		// A place on the way to one of the agents' only (inert there): the list would admit it, the tool doesn't.
+		const above = await place(pi, "Above");
+		const within = await place(above, "Within");
+		await store.setRole({ workspace: within, party: agents(), role: "editor", source: by(), by: by() }, context);
+		await setArchived(above, await place(above, "Gone"), true);
 		const answer = await script(`
 			const archived = tools.pi__things__workspace__archived;
 			const first = await archived({ workspace: "${shelf}" });
 			const second = await archived({ workspace: "${shelf}", after: first.next });
-			const away = await archived({ workspace: "${unseen}" }).then(() => "listed", (e) => e.message);
-			return { first, second, away };
+			const why = (call) => call.then(() => "listed", (e) => e.message);
+			return { first, second, away: await why(archived({ workspace: "${unseen}" })), inert: await why(archived({ workspace: "${above}" })) };
 		`);
 		type Page = { rows: { workspace: string; name: string; parent: string; kind: string }[]; next?: number };
 		const first = answer.first as Page;
@@ -242,5 +248,6 @@ describe("the archived list from a script", () => {
 			answer.away,
 			`${unseen} is no place you have a role in (pi__things__workspace__workspaces lists them; pi__things__workspace__ask_role asks for one)`,
 		);
+		assert.equal(answer.inert, String(answer.away).replace(unseen, above), "a place on the way refused alike");
 	});
 });

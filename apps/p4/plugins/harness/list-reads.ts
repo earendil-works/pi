@@ -1,18 +1,23 @@
-// Lists the things tools read for one call (target §6): a list followed for one look and let go (a list is sent only
-// while followed), and a page of a paged list (the archive list, the agents picker) after a number of rows, its window
-// grown with the list's `more` until it holds them; nothing stays followed after the call.
+// Lists and values the things tools read for one call (target §6): a member or a list followed for one look and let
+// go (one is sent only while followed), and a page of a paged list (the archive list, the agents picker) after a number
+// of rows, its window grown with the list's `more` until it holds them; nothing stays followed after the call.
 
 import { type Ctx, type P4Principal, until, type Watchable } from "@earendil-works/p4/v1";
+
+/** A member's value as it is now: followed for one look, then let go (a followed member is sent only while followed). */
+export async function valueOnce<T>(member: Watchable<T>, ctx: Ctx<P4Principal>): Promise<T> {
+	const watched = await member.watch(ctx);
+	const value = watched.value;
+	await watched.stop();
+	return value;
+}
 
 /** A whole list's rows as they are now: followed for one look, then let go. */
 export async function readOnce<R>(
 	list: Watchable<{ readonly rows: readonly R[] }>,
 	ctx: Ctx<P4Principal>,
 ): Promise<readonly R[]> {
-	const listed = await list.watch(ctx);
-	const rows = listed.value.rows;
-	await listed.stop();
-	return rows;
+	return (await valueOnce(list, ctx)).rows;
 }
 
 /** A paged list's reference as a page of it reads it: its window and the call growing it. */

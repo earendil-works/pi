@@ -1717,8 +1717,8 @@ See: target [§8](target-api.md#makes-and-make), [§18](target-api.md#18-reusing
 
 Share (Admin) on a workspace gives `setRole`, `setRoleExtra`, `unsetRole`, `setPrivate`, `invite`, `revokeInvite`,
 `makeGroup` and `removeGroup` (a group the caller manages) on its `Workspace`: a party (a person, a group, or one
-session's agents) given a rung here or on one thing here (`"none"` takes them out here and below; its plugin roles
-kept), a plugin role turned on or off (`setRoleExtra`), its row removed ("Use inherited"), and an invite link giving a
+session's agents) given a rung here or on one thing here (its plugin roles kept; `"none"` takes them out here and
+below, its plugin roles with it), a plugin role turned on or off (`setRoleExtra`), its row removed ("Use inherited"), and an invite link giving a
 rung, whose secret is only in its fragment. Hold the workspace as the person doing it and narrow
 by the tick.
 

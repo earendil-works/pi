@@ -22,11 +22,11 @@ export const SET_PRIVATE_TOOL = agentTool(Workspace.name, "set-private");
 /** The `preview_private` tool's installed name. */
 export const PREVIEW_PRIVATE_TOOL = agentTool(Workspace.name, "preview-private");
 
-/** The `set_role` tool's card: "Set a role", "Removed someone" for `none`. */
+/** The `set_role` tool's card: "Set a role", "Removed a role here" for `none` (an Admin role from above still passes). */
 export const SET_ROLE_CARD: ToolCard = {
 	describe: (call) => ({
 		kind: "edit",
-		verb: messages.message(argument(call, "role") === "none" ? "cardRemovedSomeone" : "cardSetRole"),
+		verb: messages.message(argument(call, "role") === "none" ? "cardRemovedRole" : "cardSetRole"),
 	}),
 	running: () => ({ kind: "edit", verb: messages.message("cardSettingRole") }),
 	summary: (count) => ({ message: messages.message("cardSetRoles", count), count }),

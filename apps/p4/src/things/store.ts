@@ -105,6 +105,7 @@ import {
 	type KeptClaim,
 	managedByKey,
 	managedByOf,
+	type Party,
 	pluginOfName,
 	sourceKey,
 	takenByRemoveMember,
@@ -170,6 +171,7 @@ import { makeFromRequest, ThingRequestForm, thingRequestKinds } from "./request-
 import { isRestoreRefusal, ThingRestores } from "./restores.ts";
 import {
 	extrasRefusal,
+	type HeldRole,
 	noRoleThere,
 	openRefusal,
 	type RoleRowArgs,
@@ -270,6 +272,11 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const personsRemovedSteps = self.registry(PersonsRemoved);
 		const groupSources = self.registry(PluginGroupSources);
 		const verifiedGroupSource = (key: ManagedByKey) => groupSources.value.get(key)?.value.kind === "verified";
+		/** Who may write a role row for `party` at `target` (`setRole`, `setRung`, `setRoleExtra`): Share there, a party offered. */
+		const roleWriteCheck =
+			({ workspace, thing }: RoleTarget, party: Party) =>
+			(c: Caller): Permission =>
+				allOf(shareCheck({ workspace, thing }, c), offerCheck({ workspace, caller: c, party }));
 		/** Why role row `row` may not be put at `target` (`setRole`, `setRoleExtra`), at the write's turn, server code's too. */
 		const roleWriteRefusal = (asks: Asks, target: RoleTarget, row: RoleRowArgs): void => {
 			// A live workspace only (an archived one is no workspace until restored).
@@ -1439,10 +1446,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				return write(
 					(tx) => roles.put(tx, row),
 					ctx,
-					guarded(
-						caller,
-						(c) => allOf(shareCheck({ workspace, thing }, c), offerCheck({ workspace, caller: c, party })),
-						(asks) => roleWriteRefusal(asks, { workspace, thing }, row),
+					guarded(caller, roleWriteCheck({ workspace, thing }, party), (asks) =>
+						roleWriteRefusal(asks, { workspace, thing }, row),
 					),
 				);
 			},
@@ -1457,18 +1462,21 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 						return roles.put(tx, row);
 					},
 					ctx,
-					guarded(
-						caller,
-						(c) => allOf(shareCheck({ workspace, thing }, c), offerCheck({ workspace, caller: c, party })),
-						(asks) => roleWriteRefusal(asks, { workspace, thing }, row!),
+					guarded(caller, roleWriteCheck({ workspace, thing }, party), (asks) =>
+						roleWriteRefusal(asks, { workspace, thing }, row!),
 					),
 				);
 			},
 			setRoleExtra: ({ caller, workspace, thing, party, extra, on, source, by }, ctx) => {
+				const target = { workspace, thing };
+				// What the write found and the row it puts (none when nothing changes), which the check reads at its turn.
+				let held: HeldRole | undefined;
 				let row: RoleRowArgs | undefined;
 				return write(
 					async (tx) => {
-						const held = await roles.held(tx, world!.rules, { workspace, thing }, party);
+						held = await roles.held(tx, world!.rules, target, party);
+						// No role to add one to (the check refuses it), or the role already as asked: no row.
+						if (held.role === "none" || held.extras.includes(extra) === on) return null;
 						const rest = held.extras.filter((name) => name !== extra);
 						row = {
 							at: thing ?? workspace,
@@ -1478,18 +1486,15 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 							source,
 							by,
 						};
-						// A party with no role there gets no row: the check refuses it.
-						return held.role === "none" ? null : roles.put(tx, row);
+						return roles.put(tx, row);
 					},
 					ctx,
-					guarded(
-						caller,
-						(c) => allOf(shareCheck({ workspace, thing }, c), offerCheck({ workspace, caller: c, party })),
-						(asks) => {
-							if (row!.role === "none") throw noRoleThere(party, thing ?? workspace);
-							roleWriteRefusal(asks, { workspace, thing }, row!);
-						},
-					),
+					guarded(caller, roleWriteCheck(target, party), (asks) => {
+						if (held!.role === "none") throw noRoleThere(party, thing ?? workspace);
+						// The role named, on or off alike: offered there, or held by the party's own row there.
+						extrasRefusal(asks, target, party, [extra]);
+						if (row !== undefined) roleWriteRefusal(asks, target, row);
+					}),
 				);
 			},
 			unsetRole: ({ caller, workspace, thing, party }, ctx) =>

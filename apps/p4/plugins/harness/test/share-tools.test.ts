@@ -9,6 +9,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, sessionOf, type WorkspaceId } from "@earendil-works/p4/v1";
+import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
 import { makeThing, Things } from "@earendil-works/p4/v1/server";
 import { KitKind } from "../../../test/plugins/agent-kit/contract.ts";
 import { OPERATOR, type ShareWorld, shareWorld } from "./share-world.ts";
@@ -63,24 +64,33 @@ describe("Share from a script", () => {
 
 	it("keeps both of a rung and a plugin role sent at once, and the plugin role through a later rung change", async () => {
 		const team = await w.placeWithAgents("Kits", "admin");
-		await w.t.host.root(
+		const kit = await w.t.host.root(
 			async (ctx) =>
-				makeThing(await ctx.get(Things, {}), KitKind, { workspace: team, name: "Kit", input: {}, by: w.by() }, ctx),
+				(
+					await makeThing(
+						await ctx.get(Things, {}),
+						KitKind,
+						{ workspace: team, name: "Kit", input: {}, by: w.by() },
+						ctx,
+					)
+				).thing,
 			context,
 		);
 		const other = { kind: "agent", session: sessionOf(await w.otherSession(team, "viewer")) };
 		const party = JSON.stringify(other);
 		const answer = await w.script(`
 			const offered = (await tools.pi__things__workspace__roles({ workspace: "${team}" })).offered;
+			const onKit = (await tools.pi__things__workspace__roles({ workspace: "${team}", thing: "${kit}" })).offered;
 			await Promise.all([
 				tools.pi__things__workspace__set_role({ workspace: "${team}", party: ${party}, role: "participant" }),
 				tools.pi__things__workspace__set_role_extra({ workspace: "${team}", party: ${party}, extra: "${OPERATOR}", on: true }),
 			]);
 			const both = await tools.pi__things__workspace__roles({ workspace: "${team}" });
 			await tools.pi__things__workspace__set_role({ workspace: "${team}", party: ${party}, role: "editor" });
-			return { offered, both, later: await tools.pi__things__workspace__roles({ workspace: "${team}" }) };
+			return { offered, onKit, both, later: await tools.pi__things__workspace__roles({ workspace: "${team}" }) };
 		`);
 		assert.deepEqual(answer.offered, { people: [], agents: [OPERATOR] }, "the kit offers Operator to agents");
+		assert.deepEqual(answer.onKit, { people: [], agents: [OPERATOR] }, "and on the kit itself, its kind's");
 		assert.deepEqual(
 			[rowOf(answer.both, other)?.role, rowOf(answer.both, other)?.extras],
 			["participant", [OPERATOR]],
@@ -114,6 +124,30 @@ describe("Share from a script", () => {
 		);
 		assert.equal(rowOf(answer.preview, leos)?.role, "viewer", "Private would stop Leo");
 		assert.equal(rowOf(answer.after, leos), undefined, "Private stopped Leo's role from above");
+	});
+
+	it("refuses a group a place manages on a thing living above it, naming no place but those given", async () => {
+		const team = await w.placeWithAgents("Homes", "admin");
+		const child = await w.place("Rooms", team);
+		const plan = await w.t.host.root(
+			async (ctx) =>
+				(
+					await makeThing(
+						await ctx.get(Things, {}),
+						DocumentKind,
+						{ workspace: team, name: "Plan", input: {}, by: w.by() },
+						ctx,
+					)
+				).thing,
+			context,
+		);
+		const crew = await w.store.makeWorkspaceGroup({ workspace: child, name: "Crew" }, context);
+		const why = await w.script(`
+			const party = { kind: "group", group: "${crew}" };
+			return { why: await tools.pi__things__workspace__set_role({ workspace: "${child}", thing: "${plan}", party, role: "viewer" }).then(() => "set", (e) => e.message) };
+		`);
+		assert.equal(why.why, `things: group/${crew} is managed by another workspace: not usable there`);
+		assert.ok(!String(why.why).includes(team), "the plan's home goes unnamed");
 	});
 
 	it("refuses Share where the agents are Editor, in their own session, and where they have no role", async () => {

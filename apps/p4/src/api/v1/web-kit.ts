@@ -64,7 +64,6 @@ export {
 	usePrivatePreview,
 } from "../../things/lists-page.ts";
 export { usePlaceAt } from "../../things/names.ts";
-export { pluginRolesOf } from "../../things/plugin-roles.ts";
 export { recommendedAt } from "../../things/recommended.ts";
 export { AskRole, ThingRequestAnswer, ThingRequestForm } from "../../things/request-builtins.ts";
 export type {

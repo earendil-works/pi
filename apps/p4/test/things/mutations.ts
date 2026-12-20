@@ -2201,7 +2201,7 @@ const REVIEW_1503: readonly Mutation[] = [
 	{
 		rule: "a thing a workspace-managed group has a row on moves only within its subtree",
 		file: "src/things/tree.ts",
-		find: "if (group !== undefined && !usableAt(c, workspace, group.managedBy)) throw outsideSubtree(party, workspace);",
+		find: "if (group !== undefined && !usableAt(c, workspace, group.managedBy)) throw outsideSubtree(party);",
 		replace: "",
 		tests: ["test/things/making-rules.test.ts"],
 	},
@@ -3587,6 +3587,38 @@ const REMOVE: readonly Mutation[] = [
 /** The agents' Share, invite, group, hide and archived-list tools (`share-tools.ts`, `place-with.ts`, `list-reads.ts`). */
 const SHARE_TOOLS: readonly Mutation[] = [
 	{
+		rule: "setRoleExtra checks the role it names, off as on",
+		file: "src/things/store.ts",
+		find: "\t\t\t\t\t\textrasRefusal(asks, target, party, [extra]);\n",
+		replace: "",
+		tests: [WORKSPACE_ROLES],
+		fails: "an unknown role turned off",
+	},
+	{
+		rule: "setRoleExtra writes nothing for a role the party already has as asked",
+		file: "src/things/store.ts",
+		find: 'if (held.role === "none" || held.extras.includes(extra) === on) return null;',
+		replace: 'if (held.role === "none") return null;',
+		tests: [WORKSPACE_ROLES],
+		fails: "no row of Kim's own at Below: her Admin stays Team's",
+	},
+	{
+		rule: "archived refuses a place the agents are only on the way through",
+		file: "plugins/harness/archive-tool.ts",
+		find: "\t\t\t\t\tawait presentPlace(at, ctx);\n",
+		replace: "",
+		tests: ["plugins/harness/test/archive-tool.test.ts"],
+		fails: "a place on the way refused alike",
+	},
+	{
+		rule: "roles offers a thing's kind's plugin roles where the agents may share it",
+		file: "plugins/harness/share-tools.ts",
+		find: "\tif (!located.row.shares) return undefined;\n\tconst view",
+		replace: "\treturn undefined;\n\tconst view",
+		tests: ["plugins/harness/test/share-tools.test.ts"],
+		fails: "and on the kit itself, its kind's",
+	},
+	{
 		rule: "the things tools' Share and Hide need that tick where they act, refused naming it",
 		file: "plugins/harness/place-with.ts",
 		find: "\tif (granted === undefined) throw mayNotAt(at, tick, doing);\n",
@@ -4951,7 +4983,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a plugin role for a party with no role there is refused",
 		file: "src/things/store.ts",
-		find: 'if (row!.role === "none") throw noRoleThere(party, thing ?? workspace);',
+		find: 'if (held!.role === "none") throw noRoleThere(party, thing ?? workspace);',
 		replace: "",
 		tests: [WORKSPACE_ROLES],
 		fails: "Missing expected rejection",

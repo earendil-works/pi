@@ -6,11 +6,14 @@
 import {
 	agentTool,
 	type Ctx,
+	described,
 	forbidden,
+	opt,
 	type P4Principal,
+	type Reference,
 	type WithTicks,
 	Workspace,
-	type WorkspaceId,
+	WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { noPlace } from "./agent-make.ts";
@@ -25,8 +28,13 @@ const TICKS = {
 /** A `Workspace` tick the things tools act through (see `TICKS`). */
 export type PlaceTick = keyof typeof TICKS;
 
-/** Where a place's id comes from, as the tools' descriptions say it. */
-export const PLACE_FROM = `a \`workspaces\` row's \`workspace\`; this session when left out`;
+/** The place a things tool acts at, as its parameters take it: the session when left out. */
+export const PlaceArg = opt(
+	described(
+		WorkspaceId,
+		`The place: a \`${agentTool(Workspace.name, "workspaces")}\` row's \`workspace\`; this session when left out.`,
+	),
+);
 
 /**
  * Place `at`'s `Workspace` with tick `tick`, held as the agents for this call; else the refusal of a place they have no
@@ -38,12 +46,17 @@ export async function placeWith<const T extends PlaceTick>(
 	doing: string,
 	ctx: Ctx<P4Principal>,
 ): Promise<WithTicks<typeof Workspace, [T]>> {
+	const granted = withTicks(await presentPlace(at, ctx), tick);
+	if (granted === undefined) throw mayNotAt(at, tick, doing);
+	return granted;
+}
+
+/** Place `at`'s `Workspace`, held as the agents for this call where they are present; else the refusal of no place. */
+export async function presentPlace(at: WorkspaceId, ctx: Ctx<P4Principal>): Promise<Reference<typeof Workspace>> {
 	const place = await unlessNotGiven(ctx.get(Workspace, { workspace: at }));
 	// Present there (`makes` is a present holder's), else no place for them, whether it exists or not.
 	if (place?.makes === undefined) throw noPlace(at);
-	const granted = withTicks(place, tick);
-	if (granted === undefined) throw mayNotAt(at, tick, doing);
-	return granted;
+	return place;
 }
 
 /** The refusal of `doing` at `at`, where the agents' role gives no `tick`. */

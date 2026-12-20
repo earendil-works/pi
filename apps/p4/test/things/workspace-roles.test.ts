@@ -359,6 +359,18 @@ describe("a role write", () => {
 		assert.deepEqual(await rowAt(team, kim), { role: "participant", extras: [Pinner.name] });
 	});
 
+	it("refuses an unknown plugin role turned off as on, and writes nothing to take off one the party lacks", async () => {
+		const { team, kim } = await teamWithKim();
+		const below = await make(team, "Below");
+		await store.setRole({ workspace: team, party: kim, role: "admin", source: BY, by: BY }, context);
+		await unknownRole(
+			asOwner(below, (share, ctx) => share.setRoleExtra({ party: kim, extra: "test.misspelling", on: false }, ctx)),
+			"an unknown role turned off",
+		);
+		await asOwner(below, (share, ctx) => share.setRoleExtra({ party: kim, extra: Pinner.name, on: false }, ctx));
+		assert.equal(await rowAt(below, kim), undefined, "no row of Kim's own at Below: her Admin stays Team's");
+	});
+
 	it("refuses a plugin role for a party with no role there, writing nothing", async () => {
 		const { team, kim } = await teamWithKim();
 		await refused(

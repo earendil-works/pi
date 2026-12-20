@@ -764,7 +764,7 @@ export function moveRefusal(c: Reads, kinds: TreeKinds, { workspace, from, thing
 	for (const { party } of c.roles.index("here").get(thing).values()) {
 		if (party.kind !== "group") continue;
 		const group = c.groups.get({ group: party.group });
-		if (group !== undefined && !usableAt(c, workspace, group.managedBy)) throw outsideSubtree(party, workspace);
+		if (group !== undefined && !usableAt(c, workspace, group.managedBy)) throw outsideSubtree(party);
 	}
 }
 

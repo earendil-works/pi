@@ -20,13 +20,14 @@ import {
 	thingsMessages as messages,
 	NAME_MAX,
 	obj,
+	oneOf,
 	opt,
 	type P4Principal,
 	PersonId,
 	PickerList,
 	str,
 	Workspace,
-	WorkspaceId,
+	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
 import { chord } from "@earendil-works/p4/v1/worker";
@@ -40,21 +41,20 @@ import {
 } from "./group-cards.ts";
 import { answered, defineTool } from "./harness-part.ts";
 import { readOnce } from "./list-reads.ts";
-import { PLACE_FROM, placeWith } from "./place-with.ts";
-
-/** The place a group tool acts at (`PLACE_FROM`). */
-const PlaceArg = opt(described(WorkspaceId, `The place: ${PLACE_FROM}.`));
+import { PlaceArg, placeWith } from "./place-with.ts";
 
 /** A group's id, as the tools take it. */
 const GroupArg = described(
 	GroupId,
-	"The group: a `groups` row's, a `make_group` answer's or a `candidates` row's party.",
+	`The group: a \`${agentTool(Workspace.name, "groups")}\` row's \`group\`, a \`${agentTool(Workspace.name, "make-group")}\` ` +
+		`answer's, or a \`${agentTool(Workspace.name, "candidates")}\` row's party's \`group\`.`,
 );
 
 /** A person's id, as the member tools take it. */
 const PersonArg = described(
 	PersonId,
-	`The person: a \`${agentTool(Workspace.name, "candidates")}\` row's party's \`person\`, or a \`group\` member's.`,
+	`The person: a \`${agentTool(Workspace.name, "candidates")}\` row's party's \`person\`, or a ` +
+		`\`${agentTool(Workspace.name, "group")}\` member's.`,
 );
 
 /** A group's name: 1 to `NAME_MAX` characters. */
@@ -70,7 +70,7 @@ export function groupTools(session: WorkspaceId) {
 		groupTool(),
 		makeGroupTool(session),
 		renameGroupTool(),
-		removeGroupTool(session),
+		removeGroupTool(),
 		addMemberTool(),
 		removeMemberTool(),
 	];
@@ -82,8 +82,17 @@ function groupsTool(session: WorkspaceId) {
 		name: agentTool(Workspace.name, "groups"),
 		description:
 			"The groups you may give a role at a place (needs Share there): those with a role there and those it " +
-			"manages. Answers `{ rows }`.",
-		parameters: obj({ workspace: PlaceArg }),
+			'manages; with `for: "invites"`, the groups an invite link from there may join instead (`invite`\'s ' +
+			"`group`). Answers `{ rows }`.",
+		parameters: obj({
+			workspace: PlaceArg,
+			for: opt(
+				described(
+					oneOf("roles", "invites"),
+					"`roles` (when left out): whom to give a role; `invites`: what an invite link may join.",
+				),
+			),
+		}),
 		structuredOutputSchema: obj({
 			rows: arr(
 				obj({
@@ -94,12 +103,14 @@ function groupsTool(session: WorkspaceId) {
 			),
 		}),
 		replay: "safe",
-		execute: async ({ workspace }, _api, context) =>
+		execute: async ({ workspace, for: use = "roles" }, _api, context) =>
 			answered(
 				await chord(async (ctx) => {
 					const at = workspace ?? session;
 					await placeWith(at, "share", "give roles", ctx);
-					const picker = await ctx.get(PickerList, { workspace: at, purpose: "people" });
+					// The pickers' own: Share's for a role, the invite sheet's for a link's group.
+					const purpose = use === "roles" ? "people" : "inviteGroup";
+					const picker = await ctx.get(PickerList, { workspace: at, purpose });
 					const rows = [];
 					for (const { party, name, members } of await readOnce(picker.list, ctx)) {
 						if (party.kind !== "group") continue;
@@ -186,21 +197,22 @@ function renameGroupTool() {
 	});
 }
 
-/** `remove_group`: a group deleted by its manager, through a place where they have Share. */
-function removeGroupTool(session: WorkspaceId) {
+/** `remove_group`: a group deleted by its manager, through its managing place. */
+function removeGroupTool() {
 	return defineTool({
 		name: REMOVE_GROUP_TOOL,
 		description:
 			"Deletes a group you manage (Share at its managing place), for good: its roles, memberships and the invite " +
-			"links joining it go; its members stay. `workspace` is its managing place when left out (else this session). " +
+			"links joining it go; its members stay. Tell the person what it takes first (`group` lists its members). " +
 			"Answers `{}`.",
-		parameters: obj({ group: GroupArg, workspace: opt(described(WorkspaceId, "A place where you have Share.")) }),
+		parameters: obj({ group: GroupArg }),
 		structuredOutputSchema: obj({}),
-		execute: async ({ group, workspace }, _api, context) => {
+		execute: async ({ group }, _api, context) => {
 			await chord(async (ctx) => {
 				const managedBy = (await groupSeen(group, ctx)).info.value.managedBy;
-				const at = workspace ?? (managedBy.kind === "workspace" ? managedBy.workspace : session);
-				await (await placeWith(at, "share", "delete groups", ctx)).removeGroup({ group }, ctx);
+				// The agents see the groups they manage alone: a place's, its Share theirs.
+				if (managedBy.kind !== "workspace") throw notManaged(group);
+				await (await placeWith(managedBy.workspace, "share", "delete groups", ctx)).removeGroup({ group }, ctx);
 			}, context);
 			return answered(DONE);
 		},
@@ -254,7 +266,11 @@ async function groupSeen(group: GroupId, ctx: Ctx<P4Principal>) {
 /** Group `group` with its change tick, as the agents; else the refusal naming who changes it. */
 async function groupChanged(group: GroupId, ctx: Ctx<P4Principal>) {
 	const change = withTicks(await groupSeen(group, ctx), "change");
-	if (change === undefined)
-		throw forbidden(`you may not change ${group}: only its manager may (Share at its managing place)`);
+	if (change === undefined) throw notManaged(group);
 	return change;
+}
+
+/** The refusal of changing `group`, which the agents may see but don't manage. */
+function notManaged(group: GroupId): Error {
+	return forbidden(`you may not change ${group}: only its manager may (Share at its managing place)`);
 }

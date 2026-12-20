@@ -212,12 +212,10 @@ export const PLACES_NAMESPACE = {
 	instructions:
 		"Ids come from reads: a place's `workspace` from `workspaces`, a thing's from `things`, a party (a person, a " +
 		"group, a session's agents) from `candidates` or `roles`, a group from `groups` or `make_group`, an invite link " +
-		"from `invite` or `invites`. A tool's `workspace` is your session when left out. Your role where a tool acts " +
-		"decides, checked at each call: you are Editor of your own session; renaming and moving need Editor, hiding and " +
-		"Share (roles, Private, invite links, groups) Admin. A refusal names what your role lacks: ask a person for the " +
-		"role, or `ask_role` for one at a place above your session. A role you give another session's agents outside " +
-		"their session makes that session Private. Before a change that takes something from someone (a move, Private, " +
-		"a group deleted, a link revoked with its people), read its preview where there is one and ask the person first.",
+		"from `invite` or `invites`; each parameter's description names its source. Where a tool's `workspace` is " +
+		"optional, it is your session when left out. Your role where a tool acts decides, checked at each call: you are " +
+		"Editor of your own session; renaming and moving need Editor, hiding and Share (roles, Private, invite links, " +
+		"groups) Admin. A refusal says what your role lacks there.",
 };
 
 /** The tools of `pi__things__workspace` for session `session`'s agents, in the order the switches list them. */
@@ -230,7 +228,7 @@ export function placesTools(session: SessionId): CodeModeTool[] {
 		removeTool(session),
 		archiveTool(session),
 		restoreTool(),
-		archivedTool(session),
+		archivedTool(),
 		moveTool(),
 		previewMoveTool(),
 		...hideTools(session),

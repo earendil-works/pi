@@ -113,6 +113,9 @@ const Name = str({ min: 1, max: NAME_MAX });
 /** A make's request over the wire: the kind (a thing kind, or a workspace kind), the name, its input. */
 const MakeArgs = obj({ kind: KindName, name: Name, input: unknown() });
 
+/** How long an invite link stays valid, in ms: a minute to 90 days (`Workspace.invite`'s `expires`). */
+export const InviteExpires = int({ min: MINUTE, max: 90 * DAY });
+
 /**
  * A workspace, held by anyone present there (target §8, §11): its info, what the caller may make here, the workspaces
  * right below (`children`: whole and live, followed only while watched: watching it is expanding the node), its row's
@@ -234,7 +237,7 @@ export const Workspace = thingsPlugin.remote("workspace", {
 				target: opt(obj({ thing: ThingId })),
 				role: Rung,
 				uses: opt(InviteUses),
-				expires: opt(int({ min: MINUTE, max: 90 * DAY })),
+				expires: opt(InviteExpires),
 				note: opt(Name),
 				group: opt(GroupId),
 			}),

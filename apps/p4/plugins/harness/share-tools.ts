@@ -15,9 +15,11 @@ import {
 	type Ctx,
 	described,
 	int,
+	Locate,
 	matchesWords,
 	NO_THING,
 	NO_WORKSPACE,
+	NOT_ASKED,
 	nul,
 	obj,
 	opt,
@@ -25,14 +27,18 @@ import {
 	Party,
 	PickerList,
 	PrivatePreview,
+	pluginRolesOf,
 	QUERY_MAX,
+	type Reference,
 	Role,
+	type RoleValue,
 	Rung,
 	ShareList,
 	type ShareRow,
 	type Static,
 	str,
 	ThingId,
+	ThingKindsView,
 	union,
 	until,
 	uuidv7,
@@ -44,8 +50,8 @@ import { chord } from "@earendil-works/p4/v1/worker";
 import { noPlace } from "./agent-make.ts";
 import { unlessNotGiven } from "./get-thing.ts";
 import { answered, defineTool } from "./harness-part.ts";
-import { pageOf, readOnce } from "./list-reads.ts";
-import { PLACE_FROM, placeWith } from "./place-with.ts";
+import { pageOf, readOnce, valueOnce } from "./list-reads.ts";
+import { PlaceArg, placeWith, presentPlace } from "./place-with.ts";
 import {
 	PREVIEW_PRIVATE_TOOL,
 	SET_PRIVATE_TOOL,
@@ -53,9 +59,6 @@ import {
 	SET_ROLE_TOOL,
 	UNSET_ROLE_TOOL,
 } from "./share-cards.ts";
-
-/** The place a Share tool acts at (`PLACE_FROM`). */
-const PlaceArg = opt(described(WorkspaceId, `The place: ${PLACE_FROM}.`));
 
 /** The thing a Share tool acts on instead of the place. */
 const ThingArg = opt(
@@ -84,24 +87,30 @@ const RoleRow = obj({
 	extras: described(arr(str()), "The plugin roles they have there besides their role."),
 	from: described(
 		union([WorkspaceId, nul()]),
-		"Where the row that decides their role is set: `null` here (on the thing, when one is asked), else the place " +
-			"above it comes from.",
+		"Where the row that decides their role is set: `null` on what you asked about (the place, or the thing), else " +
+			"the place it is set at.",
 	),
 	here: described(bool(), "Whether they have a row of their own here: what `unset_role` removes."),
 	owner: described(bool(), "An owner of this Pi: Admin everywhere, which no tool changes."),
 });
+
+/** The plugin roles offered at a place or on a thing there, by name, for each audience. */
+const Offered = obj({ people: arr(str()), agents: arr(str()) });
 
 /** What `roles` answers. */
 const Roles = obj({
 	rows: arr(RoleRow),
 	offered: opt(
 		described(
-			obj({ people: arr(str()), agents: arr(str()) }),
-			"Where you have Share at the place (no `thing` asked): the plugin roles `set_role_extra` may give there, for " +
-				"people and groups, and for sessions' agents.",
+			Offered,
+			"Where you may give roles (Share at the place; on a thing, Admin on it too): the plugin roles " +
+				"`set_role_extra` may give there, for people and groups, and for sessions' agents.",
 		),
 	),
 });
+
+/** The plugin roles offered at a place or on a thing there, by name, for each audience (see `Roles`). */
+type Offered = Static<typeof Offered>;
 
 /** A party one may give a role, as `candidates` answers it. */
 const Candidate = obj({
@@ -149,23 +158,49 @@ function rolesTool(session: WorkspaceId) {
 	});
 }
 
-/** The parties with a role at `at`, or on `thing` there, and with Share there the plugin roles offered there. */
+/** The parties with a role at `at`, or on `thing` there, and the plugin roles offered there where the agents may give them. */
 async function rolesAt(
 	at: WorkspaceId,
 	thing: ThingId | undefined,
 	ctx: Ctx<P4Principal>,
 ): Promise<Static<typeof Roles>> {
-	const place = await unlessNotGiven(ctx.get(Workspace, { workspace: at }));
-	if (place?.makes === undefined) throw noPlace(at);
+	const place = await presentPlace(at, ctx);
 	const list = await unlessNotGiven(ctx.get(ShareList, { workspace: at, thing: thing ?? NO_THING }));
 	if (list === undefined) throw noPlace(at);
 	const rows = (await readOnce(list.list, ctx)).map(roleRow);
-	const offered = thing === undefined ? withTicks(place, "share")?.roles : undefined;
-	if (offered === undefined) return { rows };
-	const listed = await offered.watch(ctx);
-	const { people, agents } = listed.value;
-	await listed.stop();
-	return { rows, offered: { people: people.map(({ name }) => name), agents: agents.map(({ name }) => name) } };
+	const offered = await offeredAt(place, at, thing, ctx);
+	return offered === undefined ? { rows } : { rows, offered };
+}
+
+/**
+ * The plugin roles `setRoleExtra` takes at `at` where the agents have Share there (`Workspace.roles`), or on `thing`
+ * there where Admin on it is theirs too (its row's `shares`): its kind's (`pluginRolesOf` over its `KindView`), as a
+ * thing's Share offers them; else none.
+ */
+async function offeredAt(
+	place: Reference<typeof Workspace>,
+	at: WorkspaceId,
+	thing: ThingId | undefined,
+	ctx: Ctx<P4Principal>,
+): Promise<Offered | undefined> {
+	const share = withTicks(place, "share");
+	if (share === undefined) return undefined;
+	if (thing === undefined) return namesOf(await valueOnce(share.roles, ctx));
+	const located = (await unlessNotGiven(ctx.get(Locate, { ...NOT_ASKED, workspace: at, thing })))?.located.value;
+	// A thing living or coming down there (a hidden one isn't shared there), with Admin on it as seen from there.
+	if (located?.kind !== "ready" || (located.placement !== "here" && located.placement !== "above")) return undefined;
+	if (!located.row.shares) return undefined;
+	const view = (await ctx.get(ThingKindsView, {})).kinds.value[located.row.kind];
+	if (view === undefined) return { people: [], agents: [] };
+	return namesOf({
+		people: pluginRolesOf(view.ticks, view.roles, "people"),
+		agents: pluginRolesOf(view.ticks, view.roles, "agents"),
+	});
+}
+
+/** Plugin roles as `roles` answers them: by name. */
+function namesOf(roles: { readonly people: readonly RoleValue[]; readonly agents: readonly RoleValue[] }): Offered {
+	return { people: roles.people.map(({ name }) => name), agents: roles.agents.map(({ name }) => name) };
 }
 
 /** A share row as `roles` answers it. */
@@ -248,9 +283,10 @@ function setRoleTool(session: WorkspaceId) {
 	return defineTool({
 		name: SET_ROLE_TOOL,
 		description:
-			"Gives a party a role at a place, or on a thing there (needs Share there), or `none` (out of here and below): " +
-			"only the role changes, the plugin roles its row there holds stay. A role for another session's agents " +
-			"outside their session makes that session Private. Answers `{}`.",
+			"Gives a party a role at a place, or on a thing there (needs Share there): only the role changes, the plugin " +
+			"roles its row there holds stay; `none` takes it out of here and below, its plugin roles with it (an Admin role " +
+			"from above still passes: `roles` says what it has then). A role for another session's agents outside their " +
+			"session makes that session Private. Answers `{}`.",
 		parameters: obj({
 			party: PartyField,
 			role: described(Role, "The role: `viewer`, `participant`, `editor`, `admin`, or `none`."),

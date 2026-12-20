@@ -37,7 +37,7 @@ import { unlessNotGiven } from "./get-thing.ts";
 import { answered, defineTool } from "./harness-part.ts";
 import { pageOf } from "./list-reads.ts";
 import { moveAt, offOwnPath, parentWithMove } from "./parent-move.ts";
-import { PLACE_FROM } from "./place-with.ts";
+import { presentPlace } from "./place-with.ts";
 
 /** The tool archiving the agents' own session once their run ends, as the descriptions name it (the sessions plugin's). */
 const SESSION_ARCHIVE = "pi__sessions__session__archive";
@@ -95,23 +95,25 @@ const Archived = obj({
 });
 
 /** `archived`: the archived places below a place that a restore brings back, a page at a time. */
-export function archivedTool(session: WorkspaceId) {
+export function archivedTool() {
 	return defineTool({
 		name: agentTool(Workspace.name, "archived"),
 		description:
-			`Archived places anywhere below a place (${PLACE_FROM}) that \`restore\` brings back (those inside an ` +
+			`Archived places anywhere below a place (\`workspace\`: a \`${agentTool(Workspace.name, "workspaces")}\` row's) ` +
+			"that `restore` brings back (those inside an " +
 			`archived one come back with it), the newest first, ${ARCHIVED_PAGE} at a time: pass \`next\` as \`after\` ` +
 			"for more. Answers `{ rows, next? }`.",
 		parameters: obj({
-			workspace: opt(described(WorkspaceId, `The place: ${PLACE_FROM}.`)),
+			workspace: described(WorkspaceId, "The place to look below: one holding places (a session holds none)."),
 			after: opt(described(int({ min: 0 }), "A page's `next`: the places from there on.")),
 		}),
 		structuredOutputSchema: Archived,
 		replay: "safe",
-		execute: async ({ workspace, after = 0 }, _api, context) =>
+		execute: async ({ workspace: at, after = 0 }, _api, context) =>
 			answered(
 				await chord(async (ctx): Promise<Static<typeof Archived>> => {
-					const at = workspace ?? session;
+					// Present there, as every things tool asks (the list admits a place on the way to theirs too).
+					await presentPlace(at, ctx);
 					// A screen of its own: the list's window is one per screen, and this call's is the call's alone.
 					const list = await unlessNotGiven(ctx.get(ArchivedList, { workspace: at, screen: uuidv7() }));
 					if (list === undefined) throw noPlace(at);
