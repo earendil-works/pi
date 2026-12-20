@@ -36,6 +36,8 @@ export const messages = chromePlugin.messages({
 		policyTitle: "Policy",
 		policyAllApplied: "All settings applied",
 		policyEmpty: "No policy set",
+		policyReadFailed: "Can't read a policy file",
+		policyUsingPrevious: "Using the last readable version of a policy file",
 		policyNotApplied: (count: number) => (count === 1 ? "1 not applied" : `${count} not applied`),
 		policyDevice: "Device policy",
 		policyOrganization: "Your organization's policy",

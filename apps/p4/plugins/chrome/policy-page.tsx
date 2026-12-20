@@ -60,7 +60,6 @@ const LAYERS: readonly ConfigLayer[] = ["admin", "organization", "pi"];
 /** The page of `values` and `report` (see the file's head). */
 function Policy({ values, report }: { readonly values: PolicyValues; readonly report: PolicyReport }) {
 	const { t } = useMessages(messages);
-	const { notApplied, pending } = standingOf(values, report);
 	return (
 		<div className={styles.page} data-chrome-policy="">
 			<div className={styles.head}>
@@ -71,14 +70,8 @@ function Policy({ values, report }: { readonly values: PolicyValues; readonly re
 					<Heading className={styles.title} level={2}>
 						{t("policyTitle")}
 					</Heading>
-					<Text className={styles.status} data-chrome-policy-status="">
-						{notApplied > 0
-							? t("policyNotApplied", notApplied)
-							: pending > 0
-								? t("policyBeingApplied")
-								: report.layers.every(({ read }) => read === "absent")
-									? t("policyEmpty")
-									: t("policyAllApplied")}
+					<Text aria-live="polite" className={styles.status} data-chrome-policy-status="">
+						{policyStatus(values, report, t)}
 					</Text>
 				</div>
 			</div>
@@ -87,6 +80,16 @@ function Policy({ values, report }: { readonly values: PolicyValues; readonly re
 			))}
 		</div>
 	);
+}
+
+/** Only a readable policy with an actual field, lock or restriction can be fully applied. */
+function policyStatus(values: PolicyValues, report: PolicyReport, t: ChromeWords): string {
+	if (report.layers.some(({ read }) => read === "unreadable")) return t("policyReadFailed");
+	if (report.layers.some(({ read }) => read === "held")) return t("policyUsingPrevious");
+	const { notApplied, pending, configured } = standingOf(values, report);
+	if (notApplied > 0) return t("policyNotApplied", notApplied);
+	if (pending > 0) return t("policyBeingApplied");
+	return configured ? t("policyAllApplied") : t("policyEmpty");
 }
 
 /** One layer's part of the page: its file, its problems, its entries, its restrictions; nothing for a layer not read. */
@@ -234,7 +237,7 @@ function lockText(lock: NonNullable<PolicyValues["entries"][number]["lock"]>, t:
 function standingOf(
 	values: PolicyValues,
 	report: PolicyReport,
-): { readonly notApplied: number; readonly pending: number } {
+): { readonly notApplied: number; readonly pending: number; readonly configured: boolean } {
 	let notApplied = 0;
 	let pending = 0;
 	// The values report's own entries, each counted there: the restrictions report names a left-out field or lock too.
@@ -252,7 +255,9 @@ function standingOf(
 	}
 	const problems = [...report.problems, ...report.kinds.flatMap(({ problems }) => problems)];
 	for (const { layer, at } of problems) if (!counted.has(`${layer} ${at}`)) notApplied++;
-	return { notApplied, pending };
+	// An empty value object still produces an entry, and a reported kind need not restrict anything.
+	const configured = counted.size > 0 || report.kinds.some(({ restriction }) => restriction !== undefined);
+	return { notApplied, pending, configured };
 }
 
 /** A JSON pointer of `segments`, each escaped (`~` as `~0`, `/` as `~1`), as the reports write theirs. */

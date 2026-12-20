@@ -195,6 +195,62 @@ describe("the owner's Policy page, on stand-ins", () => {
 		});
 	}
 
+	for (const [read, expected] of [
+		["read", "No policy set"],
+		["held", "Using the last readable version of a policy file"],
+		["unreadable", "Can't read a policy file"],
+	] as const) {
+		it(`never reports success for a file with no policy (${read})`, async () => {
+			await opened(
+				true,
+				PHONE,
+				{ ...VALUES, entries: [] },
+				{
+					...REPORT,
+					layers: REPORT.layers.map((layer) => (layer.layer === "pi" ? { ...layer, read } : layer)),
+					kinds: [],
+				},
+			);
+			const status = await shown("[data-chrome-policy-status]");
+			assert.equal(status.textContent, expected);
+			assert.equal(status.getAttribute("aria-live"), "polite");
+		});
+	}
+
+	it("does not count an empty value or a kind without a restriction as policy", async () => {
+		await opened(
+			true,
+			PHONE,
+			{
+				...VALUES,
+				entries: [{ layer: "admin", key: "pi.mcp.files", fields: [], lock: null }],
+			},
+			{ ...REPORT, kinds: [{ name: ids.kind("pi.mcp.files"), problems: [] }] },
+		);
+		assert.equal((await shown("[data-chrome-policy-status]")).textContent, "No policy set");
+	});
+
+	it("reports a restriction without fields or locks as applied", async () => {
+		await opened(true, PHONE, { ...VALUES, entries: [] });
+		assert.equal((await shown("[data-chrome-policy-status]")).textContent, "All settings applied");
+	});
+
+	it("reports a lock without fields or restrictions as applied", async () => {
+		await opened(
+			true,
+			PHONE,
+			{
+				...VALUES,
+				entries: [
+					{ layer: "admin", key: "pi.mcp.files", fields: [], lock: { kind: "inForce", fields: ["machineFile"] } },
+				],
+			},
+			{ ...REPORT, kinds: [] },
+		);
+		assert.equal((await shown("[data-chrome-policy-status]")).textContent, "All settings applied");
+		assert.match((await shown("[data-chrome-policy-lock]")).textContent ?? "", /Locked: machineFile/);
+	});
+
 	for (const viewport of [DESKTOP, PHONE]) {
 		const at = viewport === DESKTOP ? "desktop" : "phone";
 		it(`shows each layer's file, entries and restrictions, counting what isn't applied (${at})`, async () => {

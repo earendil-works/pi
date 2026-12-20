@@ -30,6 +30,8 @@ export const catalog = {
 		policyTitle: "Richtlinie",
 		policyAllApplied: "Alle Einstellungen angewendet",
 		policyEmpty: "Keine Richtlinie festgelegt",
+		policyReadFailed: "Eine Richtliniendatei ist nicht lesbar",
+		policyUsingPrevious: "Die letzte lesbare Version einer Richtliniendatei gilt",
 		policyNotApplied: (count: number) => (count === 1 ? "1 nicht angewendet" : `${count} nicht angewendet`),
 		policyDevice: "Geräterichtlinie",
 		policyOrganization: "Richtlinie deiner Organisation",
