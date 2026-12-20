@@ -46,6 +46,14 @@ export const messages = codingPlugin.messages({
 		chooseAFolder: "Choose a folder…",
 		sessionName: "Session",
 		cantStartHere: "A session can't be started here.",
+		/** The start screen where the reader's role makes no session: its heading, then why and what to do instead. */
+		cantStartTitle: "You can't start a session here",
+		cantStartWhy:
+			"Your role here doesn't let you start sessions. Open what's shared with you from the sidebar, or ask someone with access here to give you a role.",
+		/** Under the why, where the reader may start a session elsewhere: the place picker follows. */
+		cantStartElsewhere: "Or start one somewhere you can:",
+		/** The place picker's words there, no place chosen yet. */
+		choosePlace: "Choose a place",
 		chooseModelFirst: "Choose a model first.",
 		/** The start screen closed while a send waited for the place to load: nothing was made. */
 		startClosed: "The start screen closed before this message was sent.",

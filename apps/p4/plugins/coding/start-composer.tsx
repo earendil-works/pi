@@ -19,13 +19,19 @@
 //
 // With no model to start with, the person still types: Send keeps the message and only then shows the first-login ask
 // (`FirstLogin`), as a card above the composer, to sign in and send again.
+//
+// Where the reader's role makes no session (a guest of a place below, a Viewer), the screen says so instead of the
+// question and the composer (`NoStart`): why, and what to do instead; Where's place picker stays only where they may
+// start one somewhere else at or below the rail's root. Where they may start one nowhere, the rail's root opens the
+// first of their places instead (a guest of one session lands in it).
 
-import { Heading } from "@earendil-works/elanor-react";
+import { Heading, Text } from "@earendil-works/elanor-react";
 import {
 	awaitWithContext,
 	type Context,
 	type Makes,
 	mayMake,
+	type RolePlaceRow,
 	sessionOf,
 	type Workspace,
 	type WorkspaceId,
@@ -46,6 +52,7 @@ import {
 	useHost,
 	useLinks,
 	useMessages,
+	useRolePlaces,
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
@@ -74,18 +81,20 @@ import { type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRe
 import styles from "./coding.module.css";
 import type { StartComposerProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
+import { PlacePicker } from "./place-picker.tsx";
 import { useRailRoot, useStartPlace } from "./rail-data.tsx";
 import { startedIn } from "./rail-folds.ts";
 import { type StartLocation, type StartPicks, StartWhere } from "./start-where.tsx";
 
 /**
  * What a send starts the session with, as a render knows it: still loading (the place, its rights, its Defaults or the
- * models it gets), refused (the place can't be reached or makes no session for the reader, its Defaults failed), or
- * ready with the place's Make, the model shown and the location picked.
+ * models it gets), refused by the reader's role (the place can't be reached or makes no session for them), refused
+ * by an error (its Defaults or its models failed or refused), or ready with the place's Make, the model shown and the
+ * location picked.
  */
 type StartState =
 	| { readonly kind: "waiting" }
-	| { readonly kind: "refused"; readonly error: string }
+	| { readonly kind: "refused"; readonly why: "role" | "error"; readonly error: string }
 	| {
 			readonly kind: "ready";
 			readonly where: WorkspaceId;
@@ -235,6 +244,12 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 	const writes = useMemo(() => ({ workspace: where }), [where]);
 	// The composer's handle, for files dropped anywhere on the block.
 	const composer = useRef<ComposerHandle>(null);
+	if (start.kind === "refused" && start.why === "role")
+		return (
+			<TranscriptColumn>
+				<NoStart onWhere={picks.onWhere} root={root} where={where} />
+			</TranscriptColumn>
+		);
 	return (
 		<AttachDrop to={composer}>
 			<TranscriptColumn>
@@ -269,6 +284,78 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 			</TranscriptColumn>
 		</AttachDrop>
 	);
+}
+
+/** What `makes` asks the places of: where a session may be made. */
+const MAKES_SESSION = { makes: SessionWorkspace } as const;
+
+/** Every place the reader has a role in, whatever they may make there. */
+const ANY_PLACE = {} as const;
+
+/**
+ * The start screen where the reader's role makes no session at `where` (see the file's head): the mark, why, and what
+ * to do instead; Where's place picker, `onWhere` its pick, only while they may start one somewhere at or below `root`.
+ * Where they may start one nowhere, the screen at the rail's root has nothing for them: it opens the first of their
+ * places below it instead (`firstPlace`), in place of this screen in the history, so Back doesn't come back to it.
+ */
+function NoStart({
+	root,
+	where,
+	onWhere,
+}: {
+	readonly root: WorkspaceId;
+	readonly where: WorkspaceId;
+	readonly onWhere: (place: WorkspaceId) => void;
+}) {
+	const { t } = useMessages(messages);
+	const places = useRolePlaces(root, MAKES_SESSION);
+	const elsewhere = places.kind === "ready" && places.rows.length > 0;
+	const nowhere = places.kind === "ready" && places.rows.length === 0;
+	const shared = useRolePlaces(root, ANY_PLACE);
+	const first = nowhere && where === root && shared.kind === "ready" ? firstPlace(shared.rows, root) : undefined;
+	const links = useLinks();
+	useEffect(() => {
+		if (first !== undefined) links.replace({ kind: "workspace", workspace: first });
+	}, [first, links]);
+	// Nothing drawn while it may still go on to a place: no explanation flashing before it.
+	const going = where === root && (places.kind === "loading" || (nowhere && shared.kind === "loading"));
+	if (going || first !== undefined) return null;
+	return (
+		<div className={styles.startComposer} data-coding-start-denied="">
+			<div className={styles.startHead}>
+				<PiMark size={52} />
+				<Heading level={2}>{t("cantStartTitle")}</Heading>
+				<Text className={`${styles.quiet} ${styles.startWhy}`} render={<p />}>
+					{t("cantStartWhy")}
+				</Text>
+				{elsewhere ? (
+					<>
+						<Text className={`${styles.quiet} ${styles.startWhy}`} render={<p />}>
+							{t("cantStartElsewhere")}
+						</Text>
+						<PlacePicker label={t("choosePlace")} onChange={onWhere} root={root} value={where} />
+					</>
+				) : null}
+			</div>
+		</div>
+	);
+}
+
+/**
+ * The first of `rows` (places with a role, as `RolePlaces` has them) below `root`, among the topmost ones (a place
+ * inside another of them left out: a project shared whole opens as the project), by their path's names; none without
+ * one.
+ */
+function firstPlace(rows: readonly RolePlaceRow[], root: WorkspaceId): WorkspaceId | undefined {
+	const below = new Set(rows.filter((row) => row.workspace !== root).map((row) => row.workspace));
+	let first: { readonly workspace: WorkspaceId; readonly key: string } | undefined;
+	for (const row of rows) {
+		if (!below.has(row.workspace)) continue;
+		if (row.path.some((step) => step.workspace !== row.workspace && below.has(step.workspace))) continue;
+		const key = row.path.map((step) => step.name).join(" › ");
+		if (first === undefined || key.localeCompare(first.key) < 0) first = { workspace: row.workspace, key };
+	}
+	return first?.workspace;
 }
 
 /** Whether location choices `a` and `b` are the same (`null`: a scratch folder on This device), field by field. */
@@ -311,21 +398,27 @@ function startState(
 ): StartState {
 	switch (held.kind) {
 		case "unavailable":
-			return { kind: "refused", error: held.why ?? cantStart };
+			return { kind: "refused", why: "role", error: held.why ?? cantStart };
 		case "failed":
-			return { kind: "refused", error: held.error };
+			return refusedBy(held.error);
 		case "loading":
-			return nearest.kind === "failed" ? { kind: "refused", error: nearest.error } : WAITING;
+			return nearest.kind === "failed" ? refusedBy(nearest.error) : WAITING;
 	}
 	const { make, present } = held.held.can;
-	if (make === undefined || present === undefined) return { kind: "refused", error: cantStart };
-	if (makes !== undefined && !mayMake(makes, SessionWorkspace)) return { kind: "refused", error: cantStart };
-	if (nearest.kind === "failed") return { kind: "refused", error: nearest.error };
+	const role: StartState = { kind: "refused", why: "role", error: cantStart };
+	if (make === undefined || present === undefined) return role;
+	if (makes !== undefined && !mayMake(makes, SessionWorkspace)) return role;
+	if (nearest.kind === "failed") return refusedBy(nearest.error);
 	// The models refused or failed: no model to answer the first message, said rather than waited for.
-	if (offered.kind === "failed") return { kind: "refused", error: offered.error };
-	if (offered.kind === "unavailable") return { kind: "refused", error: offered.why };
+	if (offered.kind === "failed") return refusedBy(offered.error);
+	if (offered.kind === "unavailable") return refusedBy(offered.why);
 	if (makes === undefined || nearest.kind === "loading" || offered.kind === "loading") return WAITING;
 	return { kind: "ready", ...chosen, make, private: nearest.defaults?.shared === false };
+}
+
+/** A start refused by an error, `error` its words. */
+function refusedBy(error: string): StartState {
+	return { kind: "refused", why: "error", error };
 }
 
 /**

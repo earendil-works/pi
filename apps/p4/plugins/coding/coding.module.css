@@ -922,6 +922,12 @@
 	color: var(--semantic-color-text-secondary);
 }
 
+/* The start screen's lines where the reader's role makes no session (start-composer.tsx `NoStart`): readable widths. */
+.startWhy {
+	margin: 0;
+	max-inline-size: 32rem;
+}
+
 /*
  * The first-login ask once a send found no model: a card, as Home's boxes; gone while it draws nothing. Its edges are
  * the field's: it hangs out of the column with the field, by the length the column gives

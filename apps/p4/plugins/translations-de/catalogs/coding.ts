@@ -34,6 +34,11 @@ export const catalog = {
 		chooseAFolder: "Ordner wählen…",
 		sessionName: "Sitzung",
 		cantStartHere: "Hier kann keine Sitzung gestartet werden.",
+		cantStartTitle: "Hier kannst du keine Sitzung starten",
+		cantStartWhy:
+			"Deine Rolle hier erlaubt keine neuen Sitzungen. Öffne in der Seitenleiste, was mit dir geteilt ist, oder bitte jemanden mit Zugriff hier um eine Rolle.",
+		cantStartElsewhere: "Oder starte eine dort, wo du darfst:",
+		choosePlace: "Ort wählen",
 		chooseModelFirst: "Wähle zuerst ein Modell.",
 		startClosed: "Der Startbildschirm wurde geschlossen, bevor diese Nachricht gesendet wurde.",
 		notAvailable: "Nicht verfügbar",
