@@ -26,7 +26,8 @@ const TIERS = ["tiers"] as const;
 /** The prompt cache settings: see the file's head. */
 export function PromptCacheSettingsView({ provider, promptCache, set }: PromptCacheSettingsProps) {
 	const { t } = useMessages(messages);
-	const action = useAction();
+	const picking = useAction();
+	const warming = useAction();
 	const hold = useHeld(ModelProviderPromptCache, { provider }, TIERS);
 	const tiers = hold.kind === "ready" ? hold.held.data.tiers : undefined;
 	if (tiers === undefined || tiers.length === 0) return null;
@@ -43,7 +44,9 @@ export function PromptCacheSettingsView({ provider, promptCache, set }: PromptCa
 				<PickRow
 					data={{ "data-providers-cache-retention": "" }}
 					label={t("cacheRetention")}
-					onPick={set === undefined ? undefined : (retention) => action.overlap((ctx) => set({ retention }, ctx))}
+					onPick={set === undefined ? undefined : (retention) => picking.run((ctx) => set({ retention }, ctx))}
+					pending={picking.pending}
+					presentation="dropdown"
 					options={RETENTIONS.map((value) => ({ value, label: label(value) }))}
 					value={promptCache.retention}
 				/>
@@ -51,11 +54,13 @@ export function PromptCacheSettingsView({ provider, promptCache, set }: PromptCa
 					checked={promptCache.warm}
 					data={{ "data-providers-keep-warm": "" }}
 					description={t("keepWarmHint")}
+					disabled={warming.pending}
 					label={t("keepWarm")}
-					onChange={set === undefined ? undefined : (warm) => action.overlap((ctx) => set({ warm }, ctx))}
+					onChange={set === undefined ? undefined : (warm) => warming.run((ctx) => set({ warm }, ctx))}
 				/>
 			</RowList>
-			<ErrorLine text={action.error} />
+			<ErrorLine text={picking.error} />
+			<ErrorLine text={warming.error} />
 		</>
 	);
 }

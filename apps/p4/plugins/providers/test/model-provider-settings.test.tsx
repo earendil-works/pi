@@ -326,6 +326,7 @@ describe("a provider's prompt cache settings", () => {
 	const models = standInRows("cached-models", ModelRows, []);
 	/** The tiers the server read from the provider's models' definitions. */
 	const tiers = standInValue<PromptCacheTier[]>(TIERS);
+	let gate: Promise<void> | undefined;
 
 	/** The page with `kind`'s provider `thing`, its reader granted `ticks`. */
 	async function opened(
@@ -367,6 +368,7 @@ describe("a provider's prompt cache settings", () => {
 				answers: ({ method, args }) => {
 					if (method !== "setPromptCache") return undefined;
 					const change = args as Partial<PromptCache>;
+					if (change.retention !== undefined && gate !== undefined) return gate;
 					promptCache.set({ ...promptCache.value, ...change });
 					return promptCache.value;
 				},
@@ -378,6 +380,7 @@ describe("a provider's prompt cache settings", () => {
 	beforeEach(() => {
 		promptCache.set(DEFAULT_PROMPT_CACHE);
 		tiers.set(TIERS);
+		gate = undefined;
 	});
 
 	afterEach(() => page.close(context));
@@ -392,8 +395,8 @@ describe("a provider's prompt cache settings", () => {
 		page = await opened(Anthropic, ["manage", "read"]);
 		page.render(<ThingPart part="Settings" thing={ids.thing("cached", Anthropic)} workspace={pi} />);
 		await waitFor(() => assert.match(retention(), /Cache retention\s*Short \(5 minutes\)/));
-		await page.user.click(document.querySelector<HTMLElement>("[data-providers-cache-retention]")!);
-		await page.user.click(await page.screen.findByText("Long (1 hour)"));
+		await page.user.click(await page.screen.findByRole("combobox", { name: /Cache retention/ }));
+		await page.user.click(await page.screen.findByRole("option", { name: "Long (1 hour)" }));
 		await waitFor(() => assert.match(retention(), /Long \(1 hour\)/));
 		assert.equal(warm(), "true");
 		await page.user.click(document.querySelector<HTMLElement>("[data-providers-keep-warm]")!);
@@ -405,6 +408,32 @@ describe("a provider's prompt cache settings", () => {
 				["setPromptCache", { warm: false }],
 			],
 		);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("keeps the saved retention during a refused pick without blocking warming, and allows retry", async () => {
+		page = await opened(Anthropic, ["manage", "read"]);
+		page.render(<ThingPart part="Settings" thing={ids.thing("cached", Anthropic)} workspace={pi} />);
+		const waiting = Promise.withResolvers<void>();
+		gate = waiting.promise;
+		const picker = await page.screen.findByRole("combobox", { name: /Cache retention/ });
+		await page.user.click(picker);
+		await page.user.click(await page.screen.findByRole("option", { name: "Long (1 hour)" }));
+		await waitFor(() => assert.equal(page.log.calls.length, 1));
+		assert.match(retention(), /Short/);
+		await page.user.click(await page.screen.findByRole("switch"));
+		await waitFor(() => assert.equal(warm(), "false"));
+		waiting.reject(
+			new PluginError("pi.providers.config-stale", "providers: refused", {
+				message: messages.message("configStale"),
+			}),
+		);
+		await page.screen.findByText("This model's configuration changed meanwhile. Try again.");
+		assert.match(retention(), /Short/);
+		gate = undefined;
+		await page.user.click(picker);
+		await page.user.click(await page.screen.findByRole("option", { name: "Long (1 hour)" }));
+		await waitFor(() => assert.match(retention(), /Long/));
 		assert.deepEqual(page.errors, []);
 	});
 
@@ -435,7 +464,7 @@ describe("a provider's prompt cache settings", () => {
 		assert.ok(page.screen.queryByText("Prompt cache") === null, "no Prompt cache row");
 		tiers.set([{ retention: "short", seconds: 300 }]);
 		await waitFor(() => assert.match(retention(), /Cache retention\s*Short \(5 minutes\)/));
-		await page.user.click(document.querySelector<HTMLElement>("[data-providers-cache-retention]")!);
+		await page.user.click(await page.screen.findByRole("combobox", { name: /Cache retention/ }));
 		assert.ok((await page.screen.findAllByText("Long")).length > 0, "a tier no model gives: its name alone");
 		tiers.set([]);
 		await waitFor(() => assert.ok(page.screen.queryByText("Prompt cache") === null, "gone with the tiers"));
