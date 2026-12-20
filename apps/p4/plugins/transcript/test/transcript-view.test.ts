@@ -33,7 +33,6 @@ import { TranscriptProbe } from "../../../test/plugins/transcript-probe/contract
 import {
 	backToTheEnd,
 	beforeLoad,
-	COUNT_MEASURES,
 	COUNT_RENDERS,
 	EDGE_SHOWN,
 	frames,
@@ -95,7 +94,7 @@ type SessionWorld = PageWorld & {
 
 async function sessionWorld(look: (typeof LOOKS)[number]): Promise<SessionWorld> {
 	const world = await pageWorld({ plugins: [PROBE], viewport: look.viewport, colorScheme: look.scheme });
-	for (const source of [COUNT_RENDERS, COUNT_MEASURES, VISIBILITY]) await beforeLoad(world.page.browser, source);
+	for (const source of [COUNT_RENDERS, VISIBILITY]) await beforeLoad(world.page.browser, source);
 	await world.recordFrames();
 	await recordAttribute(world.page, "data-transcript-edge");
 	return {
@@ -282,7 +281,9 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await w.page.browser.screenshot(`${SHOTS}/transcript-${look.name}-${look.scheme}.png`);
 			});
 
-			it("aligns the reader's and the answer's timestamps with matching colour and tabular digits", async () => {
+			// The answer's time stands right after its Copy and Quote (3fad9c1310), no longer at the column's end: the two
+			// times match in colour and digits.
+			it("draws the reader's and the answer's timestamps in matching colour and tabular digits", async () => {
 				const session = await w.session("Timestamps");
 				await w.writer(session, async (probe) => {
 					await probe.say({ from: w.reader, text: "Did the build pass?" }, context);
@@ -304,7 +305,10 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				const answer = await time('[data-transcript-answer="final"] time');
 				await w.page.browser.screenshot(`${SHOTS}/timestamp-${look.name}-${look.scheme}.png`);
 				assert.equal(user.digits, "tabular-nums");
-				assert.deepEqual(answer, user);
+				assert.deepEqual(
+					{ color: answer.color, digits: answer.digits },
+					{ color: user.color, digits: user.digits },
+				);
 			});
 
 			// Ramiz's 0aadb2233 and c6fedb0e8 (p3), ERNDL-1485: who sent a message is the input entry's author.
@@ -1645,7 +1649,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				// The next rest at the end lets go.
 				await wheel(w.page.browser, 50);
 				await w.page.browser.wait(
-					`document.querySelectorAll("[data-transcript-scroller] [data-row-key]").length <= 30`,
+					`document.querySelectorAll('[data-transcript-scroller] [data-row-key]:not([data-row-key="edge"])').length <= 30`,
 				);
 				const end = await scrolled(w.page.browser);
 				assert.ok(end.atEnd, "still at the end");
@@ -1888,13 +1892,15 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				);
 			});
 
-			// Safari before 27 has no scroll anchoring: the list's fallback (`list/keep-row.ts`) holds earlier pages back
-			// while the reader scrolls and keeps the reader's row by one write at rest. Here Chromium's anchoring is off and
-			// every row laid out at its height, as there (a constructed style sheet: the page's CSP refuses an inline one).
-			it("without the browser's anchoring, keeps the first visible row in place as an earlier page arrives, held while a finger is down", async () => {
+			// Safari before 27 has no scroll anchoring (and drops a position written while its scroll moves): there the
+			// scroller stands on its end while nothing grows there (`list/edges.ts`), so an earlier page arriving above the
+			// reader moves nothing, with no write, also with a finger down; while a run goes on it stands on its top, and it
+			// turns at rest keeping the reader's row. Here Chromium's anchoring is off and every row laid out at its height,
+			// as there (`CSS.supports` says no anchoring; a constructed style sheet: the page's CSP refuses an inline one).
+			it("without the browser's anchoring, keeps the first visible row in place as an earlier page arrives under a finger, and as it turns for a run", async () => {
 				const style = await beforeLoad(
 					w.page.browser,
-					`(() => { const sheet = new CSSStyleSheet(); sheet.replaceSync("[data-transcript-scroller] { overflow-anchor: none !important; } [data-row-key] { content-visibility: visible !important; }"); document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]; })()`,
+					`(() => { const supports = CSS.supports.bind(CSS); CSS.supports = (property, value) => String(property).includes("overflow-anchor") ? false : value === undefined ? supports(property) : supports(property, value); const sheet = new CSSStyleSheet(); sheet.replaceSync("[data-transcript-scroller] { overflow-anchor: none !important; } [data-row-key] { content-visibility: visible !important; }"); document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet]; })()`,
 				);
 				try {
 					const long = await w.session("No anchoring");
@@ -1902,9 +1908,14 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					await w.show(long);
 					await w.shows("[data-composer]");
 					await rested(w);
+					const reversed = `document.querySelector("[data-transcript-scroller]").dataset.reversed !== undefined`;
+					assert.equal(await read<boolean>(w, reversed), true, "standing on its end");
 					await gateFrames(w.page, '"descending"');
 					await toTheLoadedStart(w);
-					await read(w, `(document.querySelector("[data-transcript-scroller]").scrollTop = 600, true)`);
+					await read(
+						w,
+						`(() => { const s = document.querySelector("[data-transcript-scroller]"); s.scrollTop = s.clientHeight - s.scrollHeight + 600; return true; })()`,
+					);
 					const before = (await rested(w)).rows.find((row) => row.key !== "edge" && row.top + row.height > 0)!;
 					await read(
 						w,
@@ -1915,23 +1926,34 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 						`document.querySelector("[data-transcript-edge]")?.dataset.transcriptEdge !== "loading"`,
 					);
 					await frames(w.page.browser, 3);
-					const held = await scrolled(w.page.browser);
-					const still = held.rows.find((row) => row.key === before.key);
+					const still = (await scrolled(w.page.browser)).rows.find((row) => row.key === before.key);
 					assert.ok(
 						still !== undefined && Math.abs(still.top - before.top) <= 1,
-						`the page held back while the finger is down (${before.top} px, then ${still?.top ?? "not drawn"})`,
+						`the page arrived above with no move while the finger is down (${before.top} px, then ${still?.top ?? "not drawn"})`,
 					);
 					await read(
 						w,
 						`document.querySelector("[data-transcript-scroller]").dispatchEvent(new Event("touchend"))`,
 					);
-					await w.page.browser.wait(
-						`document.querySelector("[data-transcript-scroller]").scrollTop > ${held.top + held.client}`,
-					);
 					const lifted = (await rested(w)).rows.find((row) => row.key === before.key);
 					assert.ok(
 						lifted !== undefined && Math.abs(lifted.top - before.top) <= 1,
 						`the first visible row kept its place once the finger lifted (${before.top} px, then ${lifted?.top ?? "not drawn"})`,
+					);
+					// A run goes on: at rest the scroller turns onto its top, the reader's row where it was.
+					await w.writer(long, (probe) => probe.busy({ on: true }, context));
+					await w.page.browser.wait(`!(${reversed})`);
+					const turned = (await rested(w)).rows.find((row) => row.key === before.key);
+					assert.ok(
+						turned !== undefined && Math.abs(turned.top - before.top) <= 1,
+						`the first visible row kept its place as it turned for the run (${before.top} px, then ${turned?.top ?? "not drawn"})`,
+					);
+					await w.writer(long, (probe) => probe.busy({ on: false }, context));
+					await w.page.browser.wait(reversed);
+					const back = (await rested(w)).rows.find((row) => row.key === before.key);
+					assert.ok(
+						back !== undefined && Math.abs(back.top - before.top) <= 1,
+						`the first visible row kept its place as it turned back (${before.top} px, then ${back?.top ?? "not drawn"})`,
 					);
 				} finally {
 					await w.page.browser.call("Page.removeScriptToEvaluateOnNewDocument", { identifier: style });
@@ -1987,7 +2009,10 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				assert.equal(edge.height, 32, `the top edge: ${JSON.stringify(heights)}`);
 			});
 
-			it("a conversation shown again lays out with its kept heights; a hidden transcript measures nothing", async () => {
+			// A row is laid out whole as it is drawn and marked seen after (`data-seen`, then skipped off screen at that
+			// height): shown again, a conversation's rows lay out at their own heights at once; drawn while hidden, a row is
+			// marked seen only once the transcript shows (laid out then), never at a height of nothing.
+			it("a conversation shown again lays out at its rows' own heights; a row drawn while hidden is seen once shown", async () => {
 				const other = await w.session("Other");
 				await w.writer(other, (probe) => probe.seed({ from: w.reader, count: 40 }, context));
 				await w.show(deploy, other);
@@ -1997,14 +2022,13 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await w.shows("[data-transcript-scroller] [data-row-key]");
 				await frames(w.page.browser, 3);
 				await w.page.browser.click("[data-probe-switch]");
-				// Shown again: its first layout already has the measured heights, so measuring changes none.
 				await w.page.browser.wait(`document.querySelector("[data-transcript-scroller] [data-row-key]") !== null`);
 				const again = await scrolled(w.page.browser);
 				await frames(w.page.browser, 3);
 				assert.equal(
 					(await scrolled(w.page.browser)).height,
 					again.height,
-					"laid out at once with the kept heights",
+					"laid out at once, no height changing after",
 				);
 				assert.deepEqual(
 					again.rows.map((row) => row.height),
@@ -2012,12 +2036,12 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				);
 				await w.page.browser.click("[data-probe-hide]");
 				await frames(w.page.browser, 2);
-				await read(w, "(window.rowMeasures = 0)");
 				await w.writer(deploy, (probe) => probe.stream({ text: LONG, deltas: 10 }, context));
 				await frames(w.page.browser, 3);
-				assert.equal(await read<number>(w, "window.rowMeasures"), 0, "no row measured while hidden");
+				const unseen = `document.querySelectorAll("[data-transcript-scroller] [data-row-key]:not([data-seen])").length`;
+				assert.ok((await read<number>(w, unseen)) > 0, "a row drawn while hidden is not marked seen");
 				await w.page.browser.click("[data-probe-hide]");
-				await w.page.browser.wait("window.rowMeasures > 0");
+				await w.page.browser.wait(`${unseen} === 0`);
 			});
 
 			it("a card's Result keeps its call and renders not at a later run's start and end", async () => {

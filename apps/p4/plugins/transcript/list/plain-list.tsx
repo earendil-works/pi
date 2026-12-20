@@ -690,8 +690,8 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 		const ours = s.programmatic !== undefined && Math.abs(element.scrollTop - s.programmatic) <= 1;
 		s.programmatic = undefined;
 		const up = s.lastTop - element.scrollTop;
-		// Back at the top from the bounce past it (Safari reports the rubber band as a negative position): rested.
-		const bouncedBack = s.lastTop < startTop(element) && element.scrollTop >= startTop(element);
+		// Back at the top from the bounce past it (Safari reports the rubber band as a position past the top): rested.
+		const bouncedBack = s.fallback && s.lastTop < startTop(element) && element.scrollTop >= startTop(element);
 		// The rubber band past the end (Safari) settling back: not a move of the reader's away from it.
 		const bounced = s.lastTop > endTop(element);
 		s.lastTop = element.scrollTop;

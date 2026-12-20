@@ -72,20 +72,6 @@ export const COUNT_RENDERS = `(() => {
 	};
 })();`;
 
-/** Counts the `ResizeObserver` callbacks about rows in `window.rowMeasures`. */
-export const COUNT_MEASURES = `(() => {
-	window.rowMeasures = 0;
-	const Native = window.ResizeObserver;
-	window.ResizeObserver = class extends Native {
-		constructor(callback) {
-			super((entries, observer) => {
-				if (entries.some((entry) => entry.target.dataset?.rowKey !== undefined)) window.rowMeasures++;
-				callback(entries, observer);
-			});
-		}
-	};
-})();`;
-
 /** The page's visibility as `window.setVisibility(state)` sets it (a visibility change event follows). */
 export const VISIBILITY = `(() => {
 	let state = "visible";
@@ -121,7 +107,9 @@ export function scrolled(browser: Browser): Promise<Scrolled> {
 			const r = e.getBoundingClientRect();
 			return { key: e.dataset.rowKey, top: r.top - box.top, height: r.height };
 		});
-		return { top: s.scrollTop, height: s.scrollHeight, client: s.clientHeight, atEnd: s.scrollHeight - s.clientHeight - s.scrollTop <= 4, rows };
+		// Standing on its end (\`data-reversed\`, without the browser's anchoring) its position is 0 at the end.
+		const fromEnd = s.dataset.reversed === undefined ? s.scrollHeight - s.clientHeight - s.scrollTop : -s.scrollTop;
+		return { top: s.scrollTop, height: s.scrollHeight, client: s.clientHeight, atEnd: fromEnd <= 4, rows };
 	})()`);
 }
 
