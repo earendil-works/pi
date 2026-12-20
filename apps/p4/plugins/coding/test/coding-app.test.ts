@@ -208,6 +208,21 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 				await browser.evaluate(`document.querySelector('${header} [data-things-name]').textContent.trim()`),
 				"Inherited plan",
 			);
+			const edit = `${drawer} [data-things-where-it-lives]`;
+			await browser.settled(edit);
+			assert.ok(
+				await browser.evaluate(`(() => {
+					const head = document.querySelector('${header}');
+					const disable = document.querySelector('${drawer} [data-things-from-line="hide"]');
+					const home = document.querySelector('${edit}').closest("ul");
+					const sharesDivider = (above, below) => {
+						const line = parseFloat(getComputedStyle(above).borderBlockEndWidth);
+						return above.getBoundingClientRect().bottom - below.getBoundingClientRect().top === line;
+					};
+					return sharesDivider(head, disable) && sharesDivider(disable, home);
+				})()`),
+				"Disable here shares a single divider with the header and Edit where it lives",
+			);
 			const note = `${drawer} [data-things-manage-note="hide"]`;
 			await browser.wait(`document.querySelector('${note}') !== null`);
 			assert.equal(await browser.text(note), "Disable here turns it off at this place and below; it stays in p3.");

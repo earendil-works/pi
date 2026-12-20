@@ -79,6 +79,7 @@ export const page = thingsPlugin.messages(
 			disabledHere: "Disabled here",
 			hiddenHere: (count: number) => `Disabled here (${count})`,
 			showHere: "Enable",
+			showHereNamed: (name: string, source: string) => `Enable: ${name} (${source})`,
 			thisPi: "This Pi",
 			ownersOnly: "owners only",
 			noneFoundHere: "Nothing matches.",

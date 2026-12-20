@@ -96,10 +96,15 @@
 	display: none;
 }
 
-/* The rows under a thing from above's lines: drawn over the face's gap, so their last line is the next list's first. */
 .fromRows {
 	display: flex;
 	flex-direction: column;
+}
+
+/* Share one divider where the drawer head, Disable here, Edit where it lives and the part's rows meet. */
+.head[data-settings-drawer-head]:has(+ [data-things-from-line="hide"]),
+[data-things-from-line="hide"]:has(+ .fromRows),
+.fromRows {
 	margin-block-end: calc(
 		-1 *
 		(var(--semantic-dimension-space-gap-x-small) + var(--semantic-dimension-border-width-small))

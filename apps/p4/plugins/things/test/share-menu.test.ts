@@ -1,5 +1,5 @@
 // A party's Role in its sheet (`share-rows.tsx`'s `PartySheet`, a `PickRow`; target §18, §20) in a browser on the real
-// store, at both widths (a menu on a desktop, a small sheet on a phone; the same choices): a rung changed here; a row
+// store, at both widths (an anchored dropdown): a rung changed here; a row
 // from above changed by writing one here; Use inherited; Remove from here (the owner's row locked and Use inherited
 // only with a row here: `share-menu.stand-ins.test.tsx`); for an owner reader Make owner and Remove as owner on a
 // person's sheet, the row turning Owner (owners first) and back, live, and nothing held for it on their own row; for
@@ -43,6 +43,14 @@ for (const [form, viewport] of [
 					await choose(w, leoKey, "inherit");
 					await reads(w, leoKey, "Editor · from Global");
 					assert.equal(await rows(w, person(leo)), "pi editor");
+					// An Admin from above wins over a local Viewer. Picking Admin must still replace that Viewer.
+					await w.role(person(leo), "viewer");
+					await w.role(person(leo), "admin", { workspace: w.pi });
+					await reads(w, leoKey, "Admin · from Global");
+					assert.equal(await rows(w, person(leo)), "pi admin, team viewer");
+					await choose(w, leoKey, "admin");
+					await reads(w, leoKey, "Admin");
+					assert.equal(await rows(w, person(leo)), "pi admin, team admin");
 					// Remove from here: a None row; Kim leaves the list.
 					await choose(w, kimKey, "remove");
 					await w.page.browser.wait(`document.querySelector(${JSON.stringify(rowOf(w.team, kimKey))}) === null`);

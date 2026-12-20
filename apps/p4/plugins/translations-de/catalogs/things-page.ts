@@ -70,6 +70,7 @@ export const catalog = {
 		disabledHere: "Hier deaktiviert",
 		hiddenHere: (count: number) => `Hier deaktiviert (${count})`,
 		showHere: "Aktivieren",
+		showHereNamed: (name: string, source: string) => `Aktivieren: ${name} (${source})`,
 		thisPi: "Dieses Pi",
 		ownersOnly: "nur Eigentümer",
 		noneFoundHere: "Nichts gefunden.",

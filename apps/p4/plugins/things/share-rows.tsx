@@ -403,6 +403,9 @@ function PartySheet({
 		INHERITED,
 	);
 	const inherit = inheritedHold.kind === "ready" ? inheritedHold.held.data.inherited : null;
+	// A group granting Admin on this same target can also mask a lower personal grant here.
+	const groupAdmin = inherit?.role === "admin" && inherit.from === (onThing ? null : workspace);
+	const selected = row.rowHere && row.from === null && row.role === row.set && !groupAdmin ? row.role : CURRENT;
 	// One write at a time (`run`: a second is busy): a plugin role's on or off is read from the row as last drawn, so a
 	// second press sent before the first's answer would ask for the same again.
 	const choose = (choice: RoleChoice) =>
@@ -461,8 +464,7 @@ function PartySheet({
 								}}
 								options={[
 									...RUNGS.map((value) => ({ value, label: t(RUNG_WORD[value]) })),
-									// An inherited rung can also be chosen explicitly here.
-									...(row.rowHere ? [] : [{ value: CURRENT, label: line } as const]),
+									...(selected === CURRENT ? [{ value: CURRENT, label: line } as const] : []),
 									...(inherit === null
 										? []
 										: [
@@ -479,7 +481,7 @@ function PartySheet({
 								]}
 								pending={action.pending}
 								presentation="dropdown"
-								value={row.rowHere ? row.role : CURRENT}
+								value={selected}
 							/>
 						) : (
 							<ValueRow label={t("roleLabel")} value={role} />
@@ -538,7 +540,11 @@ function PersonPiActs({ person, removeHere }: { readonly person: PersonId; reado
 /** The profile section of the person's own modal route: where the reader's own row leads. */
 const PROFILE = { kind: "profile" } as const;
 
-/** A role without an explicit row here, distinct from writing the same rung locally. */
+/**
+ * The dropdown ignores a pick of its selected value. A local Viewer can still be "Admin · from Global":
+ * rowHere says there is a row, not that it decides. Select the effective role as CURRENT in that case
+ * so picking "Admin" still grants it here. CURRENT itself never writes.
+ */
 const CURRENT = "current";
 
 /** Use inherited's value among the role's picks (no rung is named so). */

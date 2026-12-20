@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE, thingsStore } from "@earendil-works/p4/v1/testing";
-import { gatedFrames, gateFrames, press, recordFrames, releaseFrames } from "../../../test/page-tools.ts";
+import { gatedFrames, gateFrames, heldFrames, press, recordFrames, releaseFrames } from "../../../test/page-tools.ts";
 import { paging } from "../../../test/test-app-page.ts";
 import { eventually } from "../../../test/until.ts";
 
@@ -13,7 +13,7 @@ const TRIGGER = `${ROW} [role="combobox"]`;
 
 describe("a pick row", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [PHONE, DESKTOP]) {
-		it(`keeps Opens with anchored, restores focus, and saves a pick (${viewport.phone ? "phone" : "desktop"})`, async () => {
+		it(`keeps Opens with anchored, restores focus, and saves the latest of overlapping picks (${viewport.phone ? "phone" : "desktop"})`, async () => {
 			await paging(
 				"anna",
 				async (page, { pi, A }) => {
@@ -41,11 +41,18 @@ describe("a pick row", { skip: BROWSER_SKIP }, () => {
 					await gateFrames(page, "p4-test-app.global");
 					await press({ page }, '[data-open] [data-pick-option="app p4-test-app.global"]');
 					await gatedFrames(page);
-					await browser.wait(`document.querySelector('${TRIGGER}[aria-readonly="true"]') !== null`);
+					await browser.wait(focused);
 					assert.equal(await browser.text(TRIGGER), "App");
+					// Choose the default before the first pick can reach the store. Both calls must already be out.
+					await press({ page }, TRIGGER);
+					await press({ page }, '[data-open] [data-pick-option=""]');
+					await eventually(
+						() => heldFrames(page),
+						(frames) => frames.filter((frame) => frame.kind === "call").length === 2,
+					);
 					await releaseFrames(page);
-					await eventually(opensWith, (value) => value?.kind === "app" && value.app === "p4-test-app.global");
-					await browser.wait(`${focused} && document.activeElement.textContent.includes("Global")`);
+					await eventually(opensWith, (value) => value === null);
+					await browser.wait(`${focused} && document.activeElement.textContent.includes("Its default view")`);
 					assert.deepEqual(browser.errors, []);
 				},
 				{ viewport },

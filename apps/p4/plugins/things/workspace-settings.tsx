@@ -730,7 +730,7 @@ const HiddenHere = memo(function HiddenHere({
 											control={
 												hide === undefined ? undefined : (
 													<Button
-														aria-label={`${t("showHere")}: ${name} (${source})`}
+														aria-label={t("showHereNamed", name, source)}
 														className={styles.quiet}
 														data-things-show={row.thing}
 														density="compact"
@@ -867,7 +867,6 @@ function Manage({
 										: (next) => action.overlap((ctx) => rename.setOpensWith({ opensWith: next }, ctx))
 								}
 								opensWith={opensWith}
-								pending={action.pending}
 								target={target}
 							/>
 						) : null}
