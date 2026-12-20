@@ -30,7 +30,7 @@ import {
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import { ids, within } from "@earendil-works/p4/v1/testing";
+import { ids, refused, within } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
 import type { InviteId } from "../../src/things/people.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
@@ -486,6 +486,34 @@ describe("revoking a link: the people it made", () => {
 		);
 		assert.ok(!w.rows("persons").some((row) => row.person === redeemed.person));
 		assert.equal((await store.spendInvite({ link, person: redeemed.person }, context)).kind, "lost");
+	});
+
+	it("refuses a session's agents its people for a link no longer open, in the commit; without them it ends it", async () => {
+		// The agents revoke without a sheet: only whom `InviteLink` showed them goes, never a newcomer mid-sign-in.
+		const { ws, anna } = await family();
+		const made = await asManager(anna.principal, ws, (ref, ctx) => ref.invite!({ role: "viewer" }, ctx));
+		const redeemed = await store.redeemInvite({ link: linkOf(made.url), name: "Kim" }, context);
+		assert.ok(redeemed.kind === "made");
+		const session = ids.session("s-revoking");
+		await store.setRole(
+			{ workspace: ws, party: { kind: "agent", session }, role: "admin", source: BY, by: BY },
+			context,
+		);
+		const revoke = (removePeople: boolean) =>
+			store.revokeInvite(
+				{ workspace: ws, invite: made.invite, removePeople, caller: { kind: "agent", session } },
+				context,
+			);
+		await refused(revoke(true), "invalid", "linkNotOpen");
+		assert.ok(
+			w.rows("persons").some((row) => row.person === redeemed.person),
+			"Kim stays",
+		);
+		await revoke(false);
+		assert.ok(
+			w.rows("persons").some((row) => row.person === redeemed.person),
+			"Kim stays, the link ended",
+		);
 	});
 
 	it("without removePeople removes nobody", async () => {

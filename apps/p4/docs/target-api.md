@@ -4622,7 +4622,10 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   thing })`, the things implementing `agentsOn` (an interface's name) this place's own agents work on now (a tick there):
   a session's (its agent's machines on Share's invite sheet), none elsewhere; it doesn't depend on the link, so a sheet
   holds it once, live. `Workspace.revokeInvite({ invite, removePeople })` (Share) ends a link at once (its newcomer mid-sign-in included) and, with `removePeople`, takes back the rows it
-  wrote and the memberships it added. Making a group is `Workspace.makeGroup({ name })` (Share), managed by that
+  wrote and the memberships it added (and the persons it made whom nothing else keeps: below). A session's agents take a
+  link's people only while it is open and its people shown (`InviteLink`), checked in the commit (`linkNotOpen`): they
+  revoke without seeing a sheet, so never one expired, used up, waiting on its newcomer's sign-in or whose thing is
+  gone. Making a group is `Workspace.makeGroup({ name })` (Share), managed by that
   workspace; removing one is `Workspace.removeGroup({ group })` (Share), checked at the write's turn: Share there and
   the group's manager check (Share at a workspace-managed group's managing workspace, an owner for a people-managed
   one). The removal takes the group's memberships, every role row naming it and the invite links joining it with its

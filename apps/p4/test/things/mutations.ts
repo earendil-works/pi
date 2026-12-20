@@ -3595,11 +3595,11 @@ const SHARE_TOOLS: readonly Mutation[] = [
 		fails: "Crew not offered at B",
 	},
 	{
-		rule: "revoke_invite takes a link's people only for a link invites lists",
-		file: "plugins/harness/invite-tools.ts",
-		find: "if (removePeople && !(await openAt(at, invite, ctx))) throw notOpen(invite, at);",
-		replace: "",
-		tests: ["plugins/harness/test/invite-tools.test.ts"],
+		rule: "an agent's revoke takes a link's people only while the link is open and shown, checked in its commit",
+		file: "src/things/invites.ts",
+		find: '\tif (!removePeople || caller?.kind !== "agent") return;\n',
+		replace: "\treturn;\n",
+		tests: ["test/things/invites.test.ts", "plugins/harness/test/invite-tools.test.ts"],
 		fails: "refused with its people, revoked without",
 	},
 	{

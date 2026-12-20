@@ -164,6 +164,14 @@ export const Invites = evolveTable(InvitesV1, (t) => t.add("secret", str({ defau
 /** An invite link's target when it is the workspace itself. */
 export const NO_TARGET = "" as ThingId;
 
+/** Whether invite link `link` is still open at `now`: not expired, not used up (Share's links list shows it). */
+export function linkOpen(
+	link: { readonly expiresAt: number; readonly uses: number | "unlimited"; readonly used: number },
+	now: number,
+): boolean {
+	return link.expiresAt > now && (link.uses === "unlimited" || link.used < link.uses);
+}
+
 /** An invite link's id (`<invite>.<secret>` is the link): made by `InviteWrites.create`. */
 export type InviteId = Brand<string, "pi.things.invite">;
 

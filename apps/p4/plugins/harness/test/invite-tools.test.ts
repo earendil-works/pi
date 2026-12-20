@@ -92,9 +92,7 @@ describe("invite links from a script", () => {
 			why,
 			{
 				listed: 0,
-				withPeople:
-					`${invite} is no open invite link at ${team}: revoke it without removePeople, or ask a person to (its ` +
-					"people can't be shown first)",
+				withPeople: `things: link ${invite} is no longer open: its people can't be shown, so none are removed`,
 				without: {},
 			},
 			"refused with its people, revoked without",

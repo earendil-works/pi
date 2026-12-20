@@ -11,7 +11,6 @@ import {
 	type Ctx,
 	described,
 	EpochMs,
-	forbidden,
 	GroupId,
 	InviteAgents,
 	InviteExpires,
@@ -219,7 +218,8 @@ const LinkAnswer = obj({
 	withheld: opt(
 		described(
 			lit(true),
-			"Its address isn't yours to hand out (it joins a group you don't manage): you may still revoke it.",
+			"Its address isn't yours to hand out: you couldn't make that link now (it joins a group you don't manage, or " +
+				"gives a role on a thing you aren't Admin of). You may still see its people and revoke it.",
 		),
 	),
 	people: arr(
@@ -241,8 +241,9 @@ function inviteLinkTool(session: WorkspaceId) {
 		name: agentTool(Workspace.name, "invite-link"),
 		description:
 			"An open invite link made at a place (needs Share there): its address again, and the people it brought, each " +
-			"with whether revoking it with `removePeople` removes them from this Pi. Answers `{ url, local?, people }`; " +
-			"`url` is `null` for a link gone, used up or expired, or made before links were kept to show again.",
+			"with whether revoking it with `removePeople` removes them from this Pi. Answers `{ url, local?, withheld?, " +
+			"people }`; `url` is `null` for a link gone, used up or expired, made before links were kept to show again, " +
+			"or one whose address you may not hand out (`withheld`).",
 		parameters: obj({ invite: InviteArg, workspace: PlaceArg }),
 		structuredOutputSchema: LinkAnswer,
 		replay: "safe",
@@ -282,11 +283,8 @@ function revokeInviteTool(session: WorkspaceId) {
 		structuredOutputSchema: obj({}),
 		execute: async ({ invite, removePeople, workspace }, _api, context) => {
 			await chord(async (ctx) => {
-				const at = workspace ?? session;
-				const share = await placeWith(at, "share", "revoke invite links", ctx);
-				// Its people only where `invite_link` showed them: an open link, listed (one expired, used up, its
-				// newcomer mid-sign-in or its thing gone has no preview of whom it would remove).
-				if (removePeople && !(await openAt(at, invite, ctx))) throw notOpen(invite, at);
+				// Its people go only while the link is open and shown (the commit checks it): whom `invite_link` showed.
+				const share = await placeWith(workspace ?? session, "share", "revoke invite links", ctx);
 				await share.revokeInvite({ invite, removePeople }, ctx);
 			}, context);
 			return answered(DONE);
@@ -319,18 +317,4 @@ async function peopleOf(at: WorkspaceId, invite: InviteId, ctx: Ctx<P4Principal>
 	const brought = await unlessNotGiven(ctx.get(InviteLink, { workspace: at, invite }));
 	const rows = brought === undefined ? [] : await readOnce(brought.people, ctx);
 	return rows.map(({ person, name, goes }) => ({ person, name, goes }));
-}
-
-/** Whether `invite` is among `at`'s open links now (`InviteLinks`): one whose people `invite_link` shows. */
-async function openAt(at: WorkspaceId, invite: InviteId, ctx: Ctx<P4Principal>): Promise<boolean> {
-	const links = await ctx.get(InviteLinks, { workspace: at });
-	return (await readOnce(links.list, ctx)).some((row) => row.invite === invite);
-}
-
-/** The refusal of a revoke with its people of a link that is no open link at `at`. */
-function notOpen(invite: InviteId, at: WorkspaceId): Error {
-	return forbidden(
-		`${invite} is no open invite link at ${at}: revoke it without removePeople, or ask a person to (its people ` +
-			"can't be shown first)",
-	);
 }

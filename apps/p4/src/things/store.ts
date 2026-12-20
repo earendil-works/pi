@@ -1602,7 +1602,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					guarded(
 						caller,
 						(c) => shareCheck({ workspace: args.workspace }, c),
-						(asks) => revokeRefusal(asks.reads, args),
+						(asks) => revokeRefusal(asks, args, caller, SYSTEM_CLOCK.now()),
 					),
 				),
 			redeemInvite: ({ link, person, name }, ctx) =>

@@ -18,7 +18,7 @@ import { givenByAnother } from "./cleanup.ts";
 import { type Caller, partyKey, sourceKey } from "./contract.ts";
 import { type Here, hereOf, type ListReads, opensHere, setterOf, shareByOf } from "./list-rows.ts";
 import type { LinkPerson, LinkRow, PiLinkRow } from "./lists.ts";
-import { type InviteId, NO_TARGET } from "./people.ts";
+import { type InviteId, linkOpen, NO_TARGET } from "./people.ts";
 import type { Computed } from "./world-rows.ts";
 
 /** Which links list: whose workspace, for whom. */
@@ -36,18 +36,13 @@ export function inviteLinks(r: ListReads, { workspace, asker }: InviteLinksSourc
 	// Who made each link shown: their label's change (a rename, the reader coming to see an agent) asks it again.
 	const named = new Set<PartyKey>();
 	for (const link of r.c.invites.index("here").get(workspace).values()) {
-		if (!open(link, now)) continue;
+		if (!linkOpen(link, now)) continue;
 		if (link.target !== NO_TARGET && !here.access.things.has(link.target)) continue;
 		rows.push(linkRow(r, link, here));
 		for (const maker of setterOf(link.by)) named.add(maker);
 	}
 	// Not patched by key: asked again whole (`world.ts`).
 	return { rows, rowOf: () => undefined, named };
-}
-
-/** Whether `link` is still open at `now`: not expired, not used up. */
-function open(link: InviteLine, now: number): boolean {
-	return link.expiresAt > now && (link.uses === "unlimited" || link.used < link.uses);
 }
 
 /** `link` as Share's links list shows it to the caller of `here`. */
@@ -102,7 +97,7 @@ export function linkPeople(r: ListReads, { workspace, asker, invite }: LinkPeopl
 	const here = hereOf(r, workspace, asker);
 	if (here === undefined || !here.own.ticks.includes("share")) return NOTHING;
 	const link = r.c.invites.get({ invite });
-	if (link === undefined || link.workspace !== workspace || !open(link, r.now())) return NOTHING;
+	if (link === undefined || link.workspace !== workspace || !linkOpen(link, r.now())) return NOTHING;
 	if (link.target !== NO_TARGET && !here.access.things.has(link.target)) return NOTHING;
 	const rows = peopleOf(r, link, here);
 	// Whose role rows decide `goes`, and whose names it shows: their changes ask it again.
@@ -145,7 +140,7 @@ export function allInviteLinks(r: ListReads, { asker }: AllLinksSource): Compute
 	// One `here` per workspace with links, its links in the order the table keeps them.
 	const heres = new Map<WorkspaceId, Here | undefined>();
 	for (const link of r.c.invites.rows()) {
-		if (!open(link, now)) continue;
+		if (!linkOpen(link, now)) continue;
 		if (!heres.has(link.workspace)) heres.set(link.workspace, hereOf(r, link.workspace, asker));
 		const here = heres.get(link.workspace);
 		if (here === undefined || !here.own.ticks.includes("share")) continue;
