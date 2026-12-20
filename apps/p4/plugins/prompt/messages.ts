@@ -12,7 +12,7 @@ export const messages = promptPlugin.messages({
 		tickEdit: "Edit",
 		text: "What should agents do here?",
 		autosave: "Changes save automatically.",
-		unsaved: "Changes not saved.",
+
 		retry: "Retry",
 		empty: "No instructions yet.",
 		saving: "Saving…",

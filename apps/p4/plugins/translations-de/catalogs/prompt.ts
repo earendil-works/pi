@@ -13,7 +13,7 @@ export const catalog = {
 		tickEdit: "Bearbeiten",
 		text: "Was sollen Agenten hier tun?",
 		autosave: "Änderungen werden automatisch gespeichert.",
-		unsaved: "Änderungen nicht gespeichert.",
+
 		retry: "Erneut versuchen",
 		empty: "Noch keine Anweisungen.",
 		saving: "Wird gespeichert…",

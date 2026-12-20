@@ -174,11 +174,30 @@ describe("the instructions' editor", () => {
 		const { on, sets, text, landing } = await opened();
 		const editor = await openEditor(on, "Be brief.");
 		text.set("Be precise.");
-		await waitFor(() => assert.equal(editor.value, "Be precise.", "a clean editor follows the store"));
 		await waitFor(() => assert.equal(document.querySelector("[data-instructions-text]")?.textContent, "Be precise."));
+		const visible = editor.value;
 		await closeEditor(on);
 		for (const finish of landing) finish();
+		assert.equal(visible, "Be precise.", "a clean editor follows the store");
 		assert.deepEqual(sets, [], "leaving an untouched editor must not restore stale text");
+		assert.deepEqual(on.errors, []);
+	});
+
+	it("does not write a stale edit after undo and a live update", async () => {
+		const { on, sets, text, landing } = await opened();
+		const editor = await openEditor(on, "Be brief.");
+		await on.user.type(editor, " A");
+		await blurEditor(on);
+		await waitFor(() => assert.equal(sets.length, 1));
+		landing.shift()!();
+		await waitFor(() => assert.ok(document.querySelector('[data-instructions-saving="saved"]')));
+		await on.user.type(editor, "B{Backspace}");
+		text.set("Be precise.");
+		await waitFor(() => assert.equal(editor.value, "Be precise."));
+		await blurEditor(on);
+		await closeEditor(on);
+		for (const finish of landing) finish();
+		assert.deepEqual(sets, ["Be brief. A"]);
 		assert.deepEqual(on.errors, []);
 	});
 
@@ -201,6 +220,7 @@ describe("the instructions' editor", () => {
 		landing.shift()!();
 		await waitFor(() => assert.ok(document.querySelector('[data-instructions-saving="saved"]')));
 		assert.equal(text.value, editor.value);
+		assert.ok(document.activeElement === editor, "Retry returns focus to the editor");
 		assert.ok(document.querySelector("[data-error-line]") === null);
 		assert.deepEqual(on.errors, []);
 	});
