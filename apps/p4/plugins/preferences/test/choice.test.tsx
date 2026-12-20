@@ -1,7 +1,8 @@
 // A preference's choice (`choice.tsx`, `PreferenceChoice`) on page stand-ins at a desktop's width: a pick goes out at
 // once, and a later pick doesn't wait for it, also one back to the value shown; the latest pick's refusal alone shows
 // under the row: a pick takes the refusal before it away, an earlier pick refused after a later one says nothing, and
-// the latest one refused does.
+// the latest one refused does. The implementation is drawn from its source, not through the token: a facet's build
+// is minified, so its components' names, which `rendered` counts by, are not theirs.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -9,8 +10,8 @@ import { BACKGROUND_CONTEXT as context, invalid } from "@earendil-works/p4/v1";
 import { DESKTOP } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { RowList } from "@earendil-works/p4/v1/web";
-import { PreferenceChoice } from "@earendil-works/p4/v1/web/preferences";
 import { waitFor } from "@testing-library/dom";
+import { PreferenceChoicePart } from "../choice.tsx";
 
 /** The choice's values. */
 type Letter = "a" | "b" | "c";
@@ -28,19 +29,19 @@ let page: PageStandIns | undefined;
 afterEach(() => page?.close(context));
 
 /** Each pick's answer, held until the case settles it, by the value picked, in the order they came. */
-let picks: Map<Letter, PromiseWithResolvers<void>>;
+let picks: Map<string | number, PromiseWithResolvers<void>>;
 
 /** The choice at `a`, each pick held (`picks`). */
 async function opened(): Promise<PageStandIns> {
 	picks = new Map();
-	page = await pageStandIns({ builtIns: ["things", "preferences"], viewport: DESKTOP }, context);
+	page = await pageStandIns({ builtIns: ["things"], viewport: DESKTOP }, context);
 	page.render(
 		<RowList>
-			<PreferenceChoice
+			<PreferenceChoicePart
 				data={{ "data-test-choice": "" }}
 				description={undefined}
 				label="Letter"
-				onPick={(value: Letter) => {
+				onPick={(value) => {
 					const answer = Promise.withResolvers<void>();
 					picks.set(value, answer);
 					return answer.promise;
@@ -68,12 +69,23 @@ async function pick(on: PageStandIns, value: Letter): Promise<void> {
 	await waitFor(() => assert.ok(picks.has(value), `${value} went out`));
 }
 
-/** Refuses the pick of `value` with `message`, then waits until the choice drew its answer. */
-async function refuse(on: PageStandIns, value: Letter, message: string): Promise<void> {
+/** Settles the pick of `value` with `settle`, then waits until the choice drew its answer. */
+async function answer(
+	on: PageStandIns,
+	value: Letter,
+	settle: (answer: PromiseWithResolvers<void>) => void,
+): Promise<void> {
 	on.rendered("PreferenceChoicePart");
-	picks.get(value)!.reject(invalid("args", "test: refused", { message }));
+	settle(picks.get(value)!);
 	await waitFor(() => assert.ok(on.rendered("PreferenceChoicePart").length > 0, `${value}'s answer drawn`));
 }
+
+/** Saves the pick of `value`, then waits until the choice drew its answer. */
+const save = (on: PageStandIns, value: Letter) => answer(on, value, (pending) => pending.resolve());
+
+/** Refuses the pick of `value` with `message` (the error's own, as said), then waits until the choice drew it. */
+const refuse = (on: PageStandIns, value: Letter, message: string) =>
+	answer(on, value, (pending) => pending.reject(invalid("args", message)));
 
 /** The refusal said under the row, `null` without one. */
 const said = () => document.querySelector("[data-error-line]")?.textContent ?? null;
@@ -83,7 +95,7 @@ describe("a preference's choice", () => {
 		const on = await opened();
 		await pick(on, "b");
 		await pick(on, "c");
-		picks.get("c")!.resolve();
+		await save(on, "c");
 		await refuse(on, "b", "B not saved.");
 		assert.equal(said(), null);
 		assert.deepEqual([...picks.keys()], ["b", "c"], "both picks went out, the later not waiting");
