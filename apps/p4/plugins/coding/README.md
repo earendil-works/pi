@@ -80,7 +80,8 @@ return workspace;
   the start composer of its project (or wherever it was).
 - **A session's area**: the transcript (Chat) and the views opened beside it (Files, Terminals, things) in a pane grid
   you drag, split and resize, kept per session; on a phone one view under a strip of tabs. "+" after a pane's tabs
-  lists available views followed by the session's unopened things. Closing a tab returns its thing to the list.
+  lists available views followed by the session's unopened things, then **New…** (a canvas, a document: made in
+  the session, opening as a tab) where you may make things there. Closing a tab returns its thing to the list.
   The ⋯ lists a pane group's tabs on desktop or all open tabs on a phone, followed by close actions for the
   current tab. In a session frame with a header, **Things · N**
   opens the list of things in that session in a popover on desktop or a sheet on a phone.

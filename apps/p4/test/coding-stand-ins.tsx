@@ -95,7 +95,13 @@ function tree(more: Extras): StandInPlace {
 				makes: [SessionWorkspace.name, ...(more.p3Makes ?? [])],
 				...(more.p3OpensWith === undefined ? {} : { opensWith: more.p3OpensWith }),
 				things: more.thingsInP3 ?? [],
-				children: [sessionPlace(DEPLOY_FIX, "Deploy fix", more.thingsInDeployFix), ...(more.inP3 ?? [])],
+				children: [
+					{
+						...sessionPlace(DEPLOY_FIX, "Deploy fix", more.thingsInDeployFix),
+						...(more.deployFixMakes === undefined ? {} : { makes: more.deployFixMakes }),
+					},
+					...(more.inP3 ?? []),
+				],
 			},
 			sessionPlace(LOOSE, "Loose ends", more.thingsInLoose),
 			...(more.inPi ?? []),
@@ -130,6 +136,8 @@ export type Extras = {
 	readonly piMakes?: StandInPlace["makes"];
 	/** The kinds p3 makes besides sessions. */
 	readonly p3Makes?: readonly KindName[];
+	/** The kinds the session Deploy fix offers to make (by default none). */
+	readonly deployFixMakes?: StandInPlace["makes"];
 	/** What Pi opens with (by default the coding app; `null`: nothing). */
 	readonly piOpensWith?: OpensWith | null;
 };

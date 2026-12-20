@@ -86,7 +86,7 @@ Rules: [page.md](page.md), [apps.md](apps.md); target-api §5, §18, §21.
 | `CodingRailSections`, `CodingRailRows`, `CodingRailActions` | a labelled action below New (`"header"`) or a group of rows (`"body"`), the appearance of a kind's rows, and a row menu's item | registry |
 | `CodingScreenTitle { shows, BuiltIn }` | the title in the bar while the rail is out of view: the session or the focus | token |
 | `SessionStripView { tabs }` | a session's tabs on a phone (the strip above the view) | token |
-| `useSessionTabs()` | a session's tabs anywhere in its area (the strip, the transcript's dock, an item rendered there): views, shown, show, close, keep, entries, things, open, area | hook |
+| `useSessionTabs()` | a session's tabs anywhere in its area (the strip, the transcript's dock, an item rendered there): views, shown, show, close, keep, entries, things, open, make, area | hook |
 | `useDrawerSwipe({ side, within, enabled, open, onOpen })` | a drawer's swipe, the rail's mirrored for a drawer at the screen's end | hook |
 | `RailOpenItem` | the id of ☰, the rail's title bar item on a phone | constant |
 | `StartComposer`, `SessionFrame`, `SessionHere` | the start screen's composer; a whole session for another app's pane; who is in a session | token |

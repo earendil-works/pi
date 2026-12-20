@@ -1,8 +1,9 @@
-// The phone's "+": side entries and the session's things in one scrollable sheet.
+// The phone's "+": side entries and the session's things in one scrollable sheet, then New… where the reader may make a
+// thing in the session.
 
 import { IconButton } from "@earendil-works/elanor-react";
 import { AddIcon, ChoiceRow, ErrorLine, RowList, RowSheet, useKindIcon, useMessages } from "@earendil-works/p4/v1/web";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { type AddChoices, hasUnopened, UnopenedDot } from "./add-view.tsx";
 import type { AddPick } from "./area-moves.ts";
 import { messages } from "./messages.ts";
@@ -12,12 +13,21 @@ import styles from "./strip-picker.module.css";
 export function StripPicker({
 	entries,
 	things,
+	make,
 	onAdd,
 }: AddChoices & {
 	readonly onAdd: (pick: AddPick) => void;
 }) {
 	const { t } = useMessages(messages);
 	const [open, setOpen] = useState(false);
+	// New… asked: the add sheet opens once this sheet ended, so it takes the history entry this one leaves.
+	const making = useRef(false);
+	const ended = () => {
+		setOpen(false);
+		if (!making.current || make === undefined) return;
+		making.current = false;
+		make();
+	};
 	return (
 		<>
 			<IconButton
@@ -30,7 +40,7 @@ export function StripPicker({
 				<UnopenedDot things={things} />
 			</IconButton>
 			{open && (
-				<RowSheet Icon={AddIcon} line={null} onClose={() => setOpen(false)} title={t("add")}>
+				<RowSheet Icon={AddIcon} line={null} onClose={ended} title={t("add")}>
 					{({ close }) => (
 						<Choices
 							entries={entries}
@@ -40,6 +50,14 @@ export function StripPicker({
 								close();
 								onAdd(pick);
 							}}
+							make={
+								make === undefined
+									? undefined
+									: () => {
+											making.current = true;
+											close();
+										}
+							}
 						/>
 					)}
 				</RowSheet>
@@ -52,6 +70,7 @@ export function StripPicker({
 function Choices({
 	entries,
 	things,
+	make,
 	choose,
 }: AddChoices & {
 	readonly choose: (pick: AddPick) => void;
@@ -61,7 +80,7 @@ function Choices({
 	const choices = things.kind === "ready" ? things.rows : [];
 	return (
 		<div className={styles.choices} data-coding-add-menu="">
-			{(entries.length > 0 || choices.length > 0) && (
+			{(entries.length > 0 || choices.length > 0 || make !== undefined) && (
 				<RowList>
 					{entries.map(({ part, title, icon }) => (
 						<ChoiceRow
@@ -81,6 +100,9 @@ function Choices({
 							onChoose={() => choose({ kind: "thing", thing })}
 						/>
 					))}
+					{make === undefined ? null : (
+						<ChoiceRow data={{ "data-coding-add-new": "" }} Icon={AddIcon} name={t("newThing")} onChoose={make} />
+					)}
 				</RowList>
 			)}
 			{things.kind === "failed" && <ErrorLine text={`${t("thingsFailed")} ${things.error}`} />}

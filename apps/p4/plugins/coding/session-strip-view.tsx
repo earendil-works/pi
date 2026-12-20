@@ -72,7 +72,9 @@ export function SessionStripViewImpl({ tabs }: { readonly tabs: SessionTabs }) {
 					{views.map(tab)}
 				</div>
 			</Tabs.List>
-			{canAdd ? <StripPicker entries={tabs.entries} things={tabs.things} onAdd={tabs.open} /> : null}
+			{canAdd ? (
+				<StripPicker entries={tabs.entries} make={tabs.make} things={tabs.things} onAdd={tabs.open} />
+			) : null}
 			<PaneTabMenu
 				tabs={tabs.views}
 				shown={tabs.shown}

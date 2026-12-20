@@ -7600,7 +7600,8 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   as its header's Things · N does, nothing from above, grouped as a place's; a row opens its thing in the session's
   area (`~thing/<thing>`). An open session with none says "No things", where a thing's name would start and a step quieter, so it never reads
   as a session. Its area's "+" menu offers those without
-  an open tab.
+  an open tab, then New… where the reader may make a thing in the session (the add sheet at the session; what is made
+  opens in that group). The rail's session rows offer no New….
 
   The rail groups things that live here by kind, as the place's Settings face does. The headless model gets the
   grouping from the page's `useKindGrouping()` through `useGrouping` on its level source. `groupRows` puts groups
@@ -7870,8 +7871,9 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
     `icon`, `unseen`, `closable`, `pending`, `shown`), `shown`, `show(pane)`, `close(panes)`, `keep(pane)`, `entries`
     (`SessionTabEntry`: the side entries "+" offers, `part`, `title`, `icon`), `things` (`SessionTabThings`: the
     session's things not open, `loading`, `ready` with rows of `thing`, `kind`, `name`, or `failed`), `open(pick)` (a
-    `SessionTabPick`: `{ kind: "part", part }` or `{ kind: "thing", thing }`; it then moves into `views`) and `area`, the
-    area's element. The phone's strip is a token over it, `SessionStripView { tabs }` (`pi.coding.session-strip-view`);
+    `SessionTabPick`: `{ kind: "part", part }` or `{ kind: "thing", thing }`; it then moves into `views`), `make` (New…:
+    the add sheet making a thing in the session, what is made opening in the area; `undefined` where the reader may
+    make nothing there) and `area`, the area's element. The phone's strip is a token over it, `SessionStripView { tabs }` (`pi.coding.session-strip-view`);
     the area holds it in Elanor's `Tabs.Root` (the built-in's tabs are `Tabs.Tab`s), the views under it. A replacement
     may draw no strip and the tabs elsewhere (a title bar item, a drawer): Back from any view returns to Chat (History,
     below), so a strip-less phone still gets back to the conversation. A drawer of its own at the screen's end opens by

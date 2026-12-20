@@ -4,7 +4,8 @@
 // (`test/plugins/coding-frame-probe`) each move their own views only, never navigating (on a phone the two sheets each take a temporary step). A thing's view
 // (`ViewContent`) whose view order fails (its `Locate` hold refused) shows the failure's words, not "Not available"
 // (Astra, ERNDL-1789 milestone 2). The "+" shows a dot while it offers a thing of the session not open, at phone and
-// desktop: gone once the thing has its tab (the side entries alone show none), back once it is closed. The area in a browser on the real server: `session-area.test.ts` (ERNDL-1768).
+// desktop: gone once the thing has its tab (the side entries alone show none), back once it is closed; New… where the
+// session makes something opens the add sheet at the session, none where it makes nothing. The area in a browser on the real server: `session-area.test.ts` (ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -169,6 +170,37 @@ for (const viewport of [PHONE, DESKTOP]) {
 			assert.equal(after.getAttribute("aria-label"), "Add a view");
 			await page.user.click(await present(close));
 			await present("[data-coding-add] [data-coding-add-unopened]");
+			assert.deepEqual(page.errors, []);
+		});
+
+		it(`offers New… where the session makes something, opening its add sheet at the session (${form})`, async () => {
+			page = await codingStandIns(
+				{
+					address: pathTo([PI, P3, DEPLOY_FIX], "?app=pi.coding.app"),
+					viewport,
+					facets: [...SIDE, { name: "chrome-kinds", facet: chromeKinds }],
+					deployFixMakes: [CardKind.name],
+				},
+				context,
+			);
+			await page.user.click(await present("[data-coding-add]"));
+			await page.user.click(await present("[data-coding-add-new]"));
+			await present(`[data-things-add-thing="${DEPLOY_FIX}"]`);
+			assert.deepEqual(page.errors, []);
+		});
+
+		it(`offers no New… where the session makes nothing (${form})`, async () => {
+			page = await codingStandIns(
+				{
+					address: pathTo([PI, P3, DEPLOY_FIX], "?app=pi.coding.app"),
+					viewport,
+					facets: [...SIDE, { name: "chrome-kinds", facet: chromeKinds }],
+				},
+				context,
+			);
+			await page.user.click(await present("[data-coding-add]"));
+			await present("[data-coding-add-item]");
+			assert.ok(document.querySelector("[data-coding-add-new]") === null, "no New…");
 			assert.deepEqual(page.errors, []);
 		});
 	});

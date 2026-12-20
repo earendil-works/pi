@@ -1,8 +1,9 @@
 // A session's area (target §20, "The session frame"): under the session's header, the transcript and every view opened
 // in it (a side entry of `SessionParts`, a thing by its id), from the area's moves (`area-moves.ts`). On a desktop it
 // is the layout plugin's pane grid (`PaneLayout`): the transcript alone at first, never closable; views as tabs and
-// panes the person drags, splits and resizes, each group's tabs ending in a "+" for side entries and the session's
-// things (`add-view.tsx`). In the coding app's own session screen the grid can use the title row when the chrome shares
+// panes the person drags, splits and resizes, each group's tabs ending in a "+" for side entries, the session's
+// things and New… (`add-view.tsx`: the add sheet making a thing in the session, where the reader may; what is made
+// opens in that group). In the coding app's own session screen the grid can use the title row when the chrome shares
 // it. On a phone one view shows at a time under the session's strip (`session-strip.tsx`), with the same choices. The
 // area's tabs as a model (`session-tabs.ts`) reach everything it draws (`useSessionTabs`: the strip, the transcript's
 // dock). A side entry renders over its piece; a thing is shown where it lives where the reader is let in there, else
@@ -19,6 +20,7 @@ import { Skeleton } from "@earendil-works/elanor-react";
 import type { SessionId, ThingId } from "@earendil-works/p4/v1";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import {
+	AddThing,
 	ErrorLine,
 	HostedView,
 	NotAvailable,
@@ -28,6 +30,7 @@ import {
 	useLocate,
 	useMessages,
 	useMessageText,
+	useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import { useViewOrder } from "@earendil-works/p4/v1/web/kit";
 import { type Pane, type PaneGroupId, type PaneId, PaneLayout, usePaneShown } from "@earendil-works/p4/v1/web/layout";
@@ -128,12 +131,25 @@ export const SessionArea = memo(function SessionArea({
 	);
 	const kinds = useMemo(() => new Map(views.map(({ pane, view }) => [pane, view.kind])), [views]);
 	const area = useRef<HTMLDivElement>(null);
-	const tabs = useSessionTabsOf(panes, grid.tree, focused, kinds, offered, unopened, act, area);
+	// New…: the add sheet at the session, while the reader may make something there; `group` where it opens (none: the
+	// area's rule, a phone's).
+	const held = useWorkspace(session, MAKES);
+	const mayMake = held.kind === "ready" && held.held.data.makes.length > 0;
+	const [adding, setAdding] = useState<{ readonly group: PaneGroupId | undefined }>();
+	const make = useMemo(() => (mayMake ? () => setAdding({ group: undefined }) : undefined), [mayMake]);
+	const tabs = useSessionTabsOf(panes, grid.tree, focused, kinds, offered, unopened, act, make, area);
 	const groupEnd = useCallback(
 		(group: PaneGroupId) => (
-			<AddViewButton entries={tabs.entries} things={tabs.things} group={group} onAdd={act.add} />
+			<AddViewButton
+				entries={tabs.entries}
+				group={group}
+				make={tabs.make}
+				onAdd={act.add}
+				onMake={(at) => setAdding({ group: at })}
+				things={tabs.things}
+			/>
 		),
-		[tabs.entries, tabs.things, act],
+		[tabs.entries, tabs.things, tabs.make, act],
 	);
 	return (
 		<SessionTabsProvider value={tabs}>
@@ -167,10 +183,24 @@ export const SessionArea = memo(function SessionArea({
 						tree={grid.tree}
 					/>
 				)}
+				{adding === undefined ? null : (
+					<AddThing
+						onAdded={(added) => {
+							setAdding(undefined);
+							// A session holds no workspaces: what it makes is a thing.
+							if (added.kind === "thing") act.add({ kind: "thing", thing: added.thing }, adding.group);
+						}}
+						onClose={() => setAdding(undefined)}
+						workspace={session}
+					/>
+				)}
 			</div>
 		</SessionTabsProvider>
 	);
 });
+
+/** What New… reads of the session: what the reader may make there. */
+const MAKES = ["makes"] as const;
 
 /**
  * What the views' own components report by pane (a thing's name, from its `ThingName`; whether a thing's view keeps

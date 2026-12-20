@@ -1,4 +1,5 @@
-// The "+" at the end of a group's tabs: side entries in plugin order, then the session's unopened things.
+// The "+" at the end of a group's tabs: side entries in plugin order, then the session's unopened things, then New…
+// where the reader may make a thing in the session (its add sheet; what is made opens in the area).
 // The phone's strip-picker.tsx uses the same choices and the same dot: a "+" offering a thing not open marks it in its
 // corner (`UnopenedDot`), so the person knows something of the session is hidden behind it; side entries alone don't.
 
@@ -11,12 +12,12 @@ import type { SidePart } from "./session-parts.ts";
 import type { SessionTabs, SessionTabThings } from "./session-tabs.ts";
 import styles from "./strip-picker.module.css";
 
-/** Both menus offer the same entries and unopened things as the session's tabs model. */
-export type AddChoices = Pick<SessionTabs, "entries" | "things">;
+/** Both menus offer the same entries, unopened things and New… as the session's tabs model. */
+export type AddChoices = Pick<SessionTabs, "entries" | "things" | "make">;
 
 /** Keep the menu available on a failed listing so it can show the error. */
-export function hasAddChoices({ entries, things }: AddChoices): boolean {
-	return entries.length > 0 || hasThings(things);
+export function hasAddChoices({ entries, things, make }: AddChoices): boolean {
+	return entries.length > 0 || hasThings(things) || make !== undefined;
 }
 
 function hasThings(things: SessionTabThings): boolean {
@@ -40,15 +41,18 @@ export function addable(menu: readonly SidePart[], open: ReadonlySet<string>): r
 	return menu.filter((entry) => entry.tabs === "each" || !open.has(entry.part));
 }
 
-/** The desktop's "+" opens a view from this group. */
+/** The desktop's "+" opens a view from this group, or makes a thing that opens there (`onMake`, where `make` is). */
 export function AddViewButton({
 	group,
 	entries,
 	things,
+	make,
 	onAdd,
+	onMake,
 }: AddChoices & {
 	readonly group: PaneGroupId;
 	readonly onAdd: (pick: AddPick, group: PaneGroupId) => void;
+	readonly onMake: (group: PaneGroupId) => void;
 }) {
 	const { t } = useMessages(messages);
 	return (
@@ -68,7 +72,12 @@ export function AddViewButton({
 			<Menu.Portal>
 				<Menu.Positioner align="start" sideOffset={4}>
 					<Menu.Popup className={styles.menu} data-coding-add-menu="">
-						<MenuChoices entries={entries} things={things} choose={(pick) => onAdd(pick, group)} />
+						<MenuChoices
+							choose={(pick) => onAdd(pick, group)}
+							entries={entries}
+							make={make === undefined ? undefined : () => onMake(group)}
+							things={things}
+						/>
 					</Menu.Popup>
 				</Menu.Positioner>
 			</Menu.Portal>
@@ -80,6 +89,7 @@ export function AddViewButton({
 function MenuChoices({
 	entries,
 	things,
+	make,
 	choose,
 }: AddChoices & {
 	readonly choose: (pick: AddPick) => void;
@@ -115,6 +125,14 @@ function MenuChoices({
 						</Menu.Item>
 					);
 				})}
+			{make !== undefined && (entries.length > 0 || hasThings(things)) && (
+				<Menu.Separator className={styles.separator} />
+			)}
+			{make !== undefined && (
+				<Menu.Item data-coding-add-new="" icon={<AddIcon />} onClick={make}>
+					{t("newThing")}
+				</Menu.Item>
+			)}
 		</>
 	);
 }

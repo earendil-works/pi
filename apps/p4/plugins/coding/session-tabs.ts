@@ -1,6 +1,7 @@
 // A session's tabs as a model (`SessionTabs`, target §20 "The session frame"): the views open in its area (the
 // transcript first, then the others in the area's order), the one shown, the side entries the "+" offers and the
-// session's things not open, with the area's moves to show, close, keep and open them. The area (`session-area.tsx`)
+// session's things not open, with the area's moves to show, close, keep and open them, and New… (`make`) where the
+// reader may make a thing in the session. The area (`session-area.tsx`)
 // gathers it and provides it to everything drawn inside it, the phone's strip (`SessionStripView`) and the transcript's
 // dock among them, so a plugin draws the tabs where and how it wants (`useSessionTabs`).
 
@@ -54,7 +55,8 @@ export type SessionTabPick =
  * history step to it, as a tab's press; on a phone from the transcript to a view and back a step, from view to view a
  * replace), `close` (the views given, the transcript never; the address replaced where the focus moves), `keep` (a
  * pending view kept), `entries` and `things` to open with `open` (shown and focused, placed by the area's rule; one open
- * already is shown where it is), and `area`, the area's element, where a swipe across the session's views starts
+ * already is shown where it is), `make` (the add sheet making a thing in the session, what is made opening in the area
+ * as `open` opens it; `undefined` where the reader may make nothing there), and `area`, the area's element, where a swipe across the session's views starts
  * (`useDrawerSwipe`'s `within`).
  */
 export type SessionTabs = {
@@ -66,6 +68,7 @@ export type SessionTabs = {
 	readonly entries: readonly SessionTabEntry[];
 	readonly things: SessionTabThings;
 	readonly open: (pick: SessionTabPick) => void;
+	readonly make: (() => void) | undefined;
 	readonly area: RefObject<HTMLElement | null>;
 };
 
@@ -82,7 +85,8 @@ export function useSessionTabs(): SessionTabs | undefined {
 /**
  * The model of an area's `panes` (the transcript's and the views' the area draws) in `tree`, `focused` shown (the
  * transcript where the area draws no pane of it), its kinds by pane (`kinds`: a view's, `part` or `thing`), the "+"
- * menu's `entries` and the `things` to recall, moved by `act`, its element `area`: one object per change of them.
+ * menu's `entries` and the `things` to recall, moved by `act`, New… (`make`), its element `area`: one object per change
+ * of them.
  */
 export function useSessionTabsOf(
 	panes: readonly Pane[],
@@ -92,6 +96,7 @@ export function useSessionTabsOf(
 	entries: readonly SidePart[],
 	things: SessionTabThings,
 	act: AreaActions,
+	make: (() => void) | undefined,
 	area: RefObject<HTMLElement | null>,
 ): SessionTabs {
 	const text = useMessageText();
@@ -134,7 +139,8 @@ export function useSessionTabsOf(
 			entries: offered,
 			things,
 			open: (pick) => act.add(pick),
+			make,
 			area,
 		};
-	}, [views, offered, things, act, area]);
+	}, [views, offered, things, act, make, area]);
 }
