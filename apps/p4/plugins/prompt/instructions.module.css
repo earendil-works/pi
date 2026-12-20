@@ -1,5 +1,5 @@
 /*
- * The instructions' Settings part: the editor's text area across the sheet, its quiet save state beside the label; a
+ * The instructions' Settings part: the editor's text area across the sheet; a
  * reader's text keeps its line breaks. Elanor's tokens only.
  */
 
@@ -12,14 +12,4 @@
 	overflow-wrap: anywhere;
 	-webkit-user-select: text;
 	user-select: text;
-}
-
-.saving {
-	margin-inline-start: var(--semantic-dimension-space-gap-small);
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
-}
-
-.error {
-	color: var(--semantic-color-text-negative);
 }

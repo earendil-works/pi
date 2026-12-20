@@ -3,7 +3,7 @@
 // that outlives the editor (`instructions-saves.ts`), so the text last typed lands last, also across a close and a
 // reopen. "Saved" shows only once the store holds the text the field shows.
 
-import { Field, Stack, Text, TextArea } from "@earendil-works/elanor-react";
+import { Button, Field, Stack, Text, TextArea } from "@earendil-works/elanor-react";
 import {
 	type Access,
 	ErrorLine,
@@ -51,13 +51,13 @@ export function InstructionsSettings({ thing, held, readOnly }: ThingSettingsPro
 				<TextRow
 					data={{ "data-instructions-text": "" }}
 					empty={t("empty")}
-					onChoose={() => sheet.open(EDITOR)}
+					{...(edit === undefined && text === "" ? {} : { onChoose: () => sheet.open(EDITOR) })}
 					text={text}
 				/>
 			</RowList>
-			{sheet.isOpen(EDITOR) ? null : <ErrorLine text={saves?.error} />}
+			{sheet.isOpen(EDITOR) || edit === undefined ? null : <ErrorLine text={saves?.error} />}
 			{sheet.isOpen(EDITOR) ? (
-				<SheetFrame onClose={sheet.close} title={t("text")}>
+				<SheetFrame onClose={sheet.close} title={t("kindTitle")}>
 					{edit === undefined ? (
 						<Text className={styles.text}>{text === "" ? t("empty") : text}</Text>
 					) : (
@@ -85,19 +85,33 @@ function Editor({
 	// While an earlier opening's text isn't stored (a save out, or refused), that text: the person's last, not the
 	// store's.
 	const [draft, setDraft] = useState(() =>
-		saves !== undefined && (saves.out || saves.error !== undefined) ? saves.want : text,
+		saves !== undefined && (saves.out || saves.error !== undefined) ? saves.want : undefined,
 	);
+	// Follow live text while clean. Leaving a clean editor must never undo another person's edit.
+	const value = draft ?? text;
+	if (
+		draft !== undefined &&
+		saves?.out === false &&
+		saves.error === undefined &&
+		saves.stored === draft &&
+		draft === text
+	) {
+		setDraft(undefined);
+	}
 	// The saves landed before this opening: "Saved" once one more has.
 	const [landedBefore] = useState(() => saves?.landed ?? 0);
 	// The draft as last typed (set where it is typed): what the next save asks for.
-	const latest = useRef(draft);
+	const latest = useRef(value);
+	const dirty = useRef(false);
 	const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-	const save = () => {
+	const save = (retry = false) => {
 		clearTimeout(timer.current);
+		if (!dirty.current && !retry) return;
+		dirty.current = false;
 		askSave(queue, latest.current, text, (next) => action.run((ctx) => edit.set({ text: next }, ctx)));
 	};
 	// Leaving (the sheet closed, the page moved on): what was typed since the last save joins the queue.
-	const leave = useEffectEvent(save);
+	const leave = useEffectEvent(() => save(queue.read()?.error !== undefined));
 	useEffect(() => () => leave(), []);
 	const saving = saves?.out === true;
 	// Saved: the store holds what the field shows, by a save of this opening.
@@ -106,31 +120,38 @@ function Editor({
 		saves !== undefined &&
 		saves.landed > landedBefore &&
 		saves.error === undefined &&
-		saves.stored === draft;
+		saves.stored === value &&
+		text === value;
 	return (
 		<Stack gap="xSmall">
 			<Field.Root className={styles.field}>
-				<Field.Label>
-					{t("text")}
-					<span className={styles.saving} data-instructions-saving={saving ? "saving" : saved ? "saved" : ""}>
-						{saving ? t("saving") : saved ? t("saved") : ""}
-					</span>
-				</Field.Label>
+				<Field.Label>{t("text")}</Field.Label>
 				<TextArea
 					autoFocus
 					data-instructions-editor=""
-					onBlur={save}
+					onBlur={() => save()}
 					onValueChange={(value: string) => {
+						dirty.current = true;
 						setDraft(value);
 						latest.current = value;
 						clearTimeout(timer.current);
 						timer.current = setTimeout(save, SAVE_AFTER);
 					}}
 					rows={10}
-					value={draft}
+					value={value}
 				/>
+				<Field.Description role="status" data-instructions-saving={saving ? "saving" : saved ? "saved" : ""}>
+					{saving ? t("saving") : saved ? t("saved") : saves?.error === undefined ? t("autosave") : t("unsaved")}
+				</Field.Description>
 			</Field.Root>
-			<ErrorLine text={saves?.error} />
+			{saves?.error === undefined ? null : (
+				<Stack direction="row" align="center" gap="small" wrap="wrap">
+					<ErrorLine text={saves.error} />
+					<Button density="compact" hierarchy="secondary" onClick={() => save(true)}>
+						{t("retry")}
+					</Button>
+				</Stack>
+			)}
 		</Stack>
 	);
 }

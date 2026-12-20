@@ -170,6 +170,41 @@ describe("the instructions' editor", () => {
 		assert.deepEqual(on.errors, []);
 	});
 
+	it("keeps the preview and save queue untouched when a different editor changes clean text", async () => {
+		const { on, sets, text, landing } = await opened();
+		const editor = await openEditor(on, "Be brief.");
+		text.set("Be precise.");
+		await waitFor(() => assert.equal(editor.value, "Be precise.", "a clean editor follows the store"));
+		await waitFor(() => assert.equal(document.querySelector("[data-instructions-text]")?.textContent, "Be precise."));
+		await closeEditor(on);
+		for (const finish of landing) finish();
+		assert.deepEqual(sets, [], "leaving an untouched editor must not restore stale text");
+		assert.deepEqual(on.errors, []);
+	});
+
+	it("keeps refused text and retries it explicitly without another keystroke", async () => {
+		let refuse = true;
+		const { on, sets, landing, text } = await opened(() => refuse);
+		const editor = await openEditor(on, "Be brief.");
+		assert.equal(document.querySelector("[data-instructions-saving]")?.getAttribute("role"), "status");
+		await on.user.type(editor, " Check.");
+		await blurEditor(on);
+		await waitFor(() => assert.equal(sets.length, 1));
+		landing.shift()!();
+		await waitFor(() => assert.ok(document.querySelector("[data-error-line]")));
+		assert.equal(editor.value, "Be brief. Check.");
+		assert.equal(text.value, "Be brief.");
+		refuse = false;
+		await on.user.click(on.screen.getByRole("button", { name: "Retry" }));
+		await waitFor(() => assert.equal(sets.length, 2));
+		assert.deepEqual(sets, ["Be brief. Check.", "Be brief. Check."]);
+		landing.shift()!();
+		await waitFor(() => assert.ok(document.querySelector('[data-instructions-saving="saved"]')));
+		assert.equal(text.value, editor.value);
+		assert.ok(document.querySelector("[data-error-line]") === null);
+		assert.deepEqual(on.errors, []);
+	});
+
 	it("says Saved only for the text the store holds, not for one typed since", async () => {
 		const { on, sets, landing } = await opened();
 		const editor = await openEditor(on, "Be brief.");
@@ -288,6 +323,20 @@ describe("the instructions' part on stand-ins", () => {
 		const field = document.querySelector<HTMLTextAreaElement>("textarea[data-instructions-editor]")?.value ?? null;
 		assert.ok(field === null || field === "Use pnpm.", `no draft of another thing: ${field}`);
 		assert.ok(!sets.some((set) => set.startsWith(`${rules}:`)), "nothing saved to Project rules");
+		assert.deepEqual(on.errors, []);
+	});
+
+	it("does not offer a reader a trip to an empty sheet", async () => {
+		const { on, sets } = await things("", "", ["read"]);
+		on.render(<Shown thing={notes} />);
+		await waitFor(() =>
+			assert.equal(document.querySelector("[data-instructions-text]")?.textContent, "No instructions yet."),
+		);
+		assert.ok(
+			document.querySelector("button[data-instructions-text]") === null,
+			"empty read-only instructions have no trigger",
+		);
+		assert.deepEqual(sets, []);
 		assert.deepEqual(on.errors, []);
 	});
 
