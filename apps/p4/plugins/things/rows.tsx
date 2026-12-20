@@ -1,7 +1,7 @@
 // The rows a settings list is made of, on one grid: what the tokens of `row-tokens.ts` (`/v1/web`) draw.
 // The things plugin's own views draw these directly, and `FoldRow` and `ActRow`, which have no token.
 
-import { Checkbox, IconButton, Input, Search, Switch } from "@earendil-works/elanor-react";
+import { Checkbox, Dropdown, IconButton, Input, Search, Switch } from "@earendil-works/elanor-react";
 import { QUERY_MAX } from "@earendil-works/p4/v1";
 import {
 	CheckIcon,
@@ -36,6 +36,7 @@ import {
 	type ReactElement,
 	type ReactNode,
 	useId,
+	useLayoutEffect,
 	useRef,
 	useState,
 } from "react";
@@ -324,17 +325,27 @@ export function ActRow({
 
 /**
  * A label and the chosen value's label; a press opens `options` (the chosen one checked), a pick applies it at once
- * (`onPick`): a menu on a wide viewport, a small sheet of choices on a phone. Read only without `onPick`.
+ * (`onPick`): a menu on desktop and a sheet on a phone, or a dropdown at both widths. Read only without `onPick`.
  */
-export function PickRow<V extends string>({ label, description, options, value, onPick, data }: PickRowProps<V>) {
+export function PickRow<V extends string>({
+	label,
+	description,
+	options,
+	value,
+	onPick,
+	data,
+	presentation,
+	pending,
+}: PickRowProps<V>) {
 	const narrow = useNarrowViewport();
 	const shown = options.find((option) => option.value === value)?.label ?? "";
 	if (onPick === undefined) return <ValueRow data={data} description={description} label={label} value={shown} />;
 	const props = { label, description, options, value, onPick, shown, data };
+	if (presentation === "dropdown") return <PickDropdownRow {...props} pending={pending} />;
 	return narrow ? <PickSheetRow {...props} /> : <PickMenuRow {...props} />;
 }
 
-/** What a `PickRow`'s two forms take: its props and the chosen value's label. */
+/** What a `PickRow`'s editable forms take: its props and the chosen value's label. */
 type PickProps<V extends string> = {
 	readonly label: ReactNode;
 	readonly description: ReactNode | undefined;
@@ -363,6 +374,79 @@ function PickFace({
 				<ChevronRightIcon />
 			</span>
 		</>
+	);
+}
+
+/** A short list anchored to the value. Losing Edit unmounts this picker, dismissing the popup. */
+function PickDropdownRow<V extends string>({
+	label,
+	description,
+	options,
+	value,
+	onPick,
+	data,
+	pending,
+}: PickProps<V> & { readonly pending?: boolean }) {
+	const id = useId();
+	const popup = usePopup();
+	// A new value from another writer may remove the focused option. Dismiss the list and return focus to the trigger.
+	const [openedAt, setOpenedAt] = useState(value);
+	useLayoutEffect(() => {
+		if (popup.open && (pending || openedAt !== value)) popup.onOpenChange(false);
+	}, [popup, pending, openedAt, value]);
+	const picker = (
+		<Dropdown.Root<V>
+			items={options}
+			onOpenChange={(open) => {
+				if (open) setOpenedAt(value);
+				popup.onOpenChange(open);
+			}}
+			onValueChange={(next, details) => {
+				// While open, only an item press commits. Base UI also reports a reset to the initial
+				// value when a selected option disappears. Closed-trigger typeahead is a real pick.
+				if (popup.open && details.reason !== "item-press") return;
+				if (!pending && next !== null && next !== value) onPick(next);
+			}}
+			open={popup.open}
+			readOnly={pending}
+			value={value}
+		>
+			<Dropdown.Trigger
+				aria-describedby={description === undefined ? undefined : `${id}-description`}
+				aria-labelledby={`${id}-label ${id}-value`}
+				id={id}
+				variant="ghost"
+			>
+				<Dropdown.Value id={`${id}-value`} />
+				<Dropdown.Icon />
+			</Dropdown.Trigger>
+			<Dropdown.Portal>
+				<Dropdown.Positioner align="end">
+					<Dropdown.Popup>
+						<Dropdown.List>
+							{options.map((item) => (
+								<Dropdown.Item data-pick-option={item.value} key={item.value} value={item.value}>
+									<Dropdown.ItemText>{item.label}</Dropdown.ItemText>
+									<Dropdown.ItemIndicator />
+								</Dropdown.Item>
+							))}
+						</Dropdown.List>
+					</Dropdown.Popup>
+				</Dropdown.Positioner>
+			</Dropdown.Portal>
+		</Dropdown.Root>
+	);
+	return (
+		<ValueRow
+			control={picker}
+			data={data}
+			description={description === undefined ? undefined : <span id={`${id}-description`}>{description}</span>}
+			label={
+				<label htmlFor={id} id={`${id}-label`}>
+					{label}
+				</label>
+			}
+		/>
 	);
 }
 

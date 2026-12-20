@@ -4350,6 +4350,14 @@ const KEPT: readonly Mutation[] = [
 
 const MUTATIONS: readonly Mutation[] = [
 	{
+		rule: "pick row: a pending dropdown remains read only",
+		file: "plugins/things/rows.tsx",
+		find: "readOnly={pending}",
+		replace: "readOnly={false}",
+		tests: ["plugins/things/test/pick-row.stand-ins.test.tsx"],
+		fails: "a pending dropdown preserves a read-only trigger",
+	},
+	{
 		rule: "the World's views: a pass tells the first touched row held, its record the same or not",
 		file: "src/things/world-view.ts",
 		find: "\t\t\t\tif (!touch.swap) touchedHeld = true;\n",

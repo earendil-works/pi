@@ -11,7 +11,7 @@
 //   caller's at the end instead (a model picker's trigger); with `more`, a ⋯ of its own at the end (its one sheet)
 //   beside the row's press, which then has no ›.
 // - `PickRow`: a `ValueRow` whose press opens the values (the chosen one checked): a menu on a wide viewport, a small
-//   sheet of choices on a phone (its own history entry); `onPick` applies one.
+//   sheet of choices on a phone (its own history entry), or a dropdown at both widths. `onPick` applies one.
 // - `InputRow`: a label (a muted line under it with `description`) and a text field at the end, typed in place; Enter
 //   hands its text on (a sign-in's code, an invite's note).
 // - `TextRow`: a text of up to two lines (all of it with `whole`), muted, the whole row opening its editor (›).
@@ -132,7 +132,15 @@ export const ValueRow = thingsWeb.component<ValueRowProps>("value-row");
 export type PickOption<V extends string> = { readonly value: V; readonly label: string };
 
 /** What a `PickRow` takes: its values are `V`s. */
-export type PickRowProps<V extends string> = {
+export type PickRowProps<V extends string> = (
+	| { readonly presentation?: never; readonly pending?: never }
+	| {
+			/** A short list anchored to its value, even in a phone drawer. */
+			readonly presentation: "dropdown";
+			/** Keep the trigger for focus, but hold further picks while a write is out. */
+			readonly pending?: boolean;
+	  }
+) & {
 	readonly label: ReactNode;
 	/** A muted line under the label saying what it means. */
 	readonly description?: ReactNode;
@@ -147,7 +155,7 @@ const PickRowToken = thingsWeb.component<PickRowProps<string>>("pick-row");
 
 /**
  * A label and the chosen value's label; a press opens `options` (the chosen one checked), a pick applies it at once
- * (`onPick`): a menu on a wide viewport, a small sheet of choices on a phone. Read only without `onPick`.
+ * (`onPick`): a menu on desktop and a sheet on a phone, or a dropdown at both widths. Read only without `onPick`.
  */
 export const PickRow = PickRowToken as ComponentToken<PickRowProps<string>> &
 	// A token can't be generic; the row hands `onPick` only values of `options`, the caller's `V`s.

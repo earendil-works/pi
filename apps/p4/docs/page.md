@@ -859,6 +859,10 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
 - The standalone phone bar's account link centres a 28 px initial (`PersonInitial` with `size="small"`) in a
   44 px minimum target.
 - Elanor's `Dropdown` and `SearchableDropdown` keep their 32 px trigger and row heights.
+- For short, fixed choices that should stay in the current surface (a tool's limit inside a Settings drawer),
+  use `<PickRow presentation="dropdown" … />`. Its checked list opens beside the value at both widths, without
+  another phone sheet. Pass `pending` to keep focus on the trigger during a save; omit `onPick` for a plain value.
+  Without `presentation`, the row still opens a desktop menu or a phone sheet.
 - The coding app's phone session strip matches the desktop tab height of 36 px by default.
   Each view tab fits its label up to the strip's width limit. It reserves the close button's space even when
   inactive, so a second tap cannot land on a neighbouring tab. Its × and + buttons keep Elanor's own sizes.
