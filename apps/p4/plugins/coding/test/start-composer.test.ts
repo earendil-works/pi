@@ -6,9 +6,10 @@
 // session (never "A session can't be started here"). The session it opens shows selected in the rail, every level of its
 // path open, also one the person had folded. Page audit round 2: with no Defaults the person reads but Private
 // ones there, the session is Private (the page never sends "shared"); a place the person can't reach, and a session
-// (whose `makes` offers no session kind though its Make is there), say at once that no session starts there; the session
-// opens at once, the message shown in it on its way, and still goes when the person left it, nothing given back; a
-// host moving the token to another place starts it afresh. The handover on page stand-ins:
+// (whose `makes` offers no session kind though its Make is there), say at once why no session starts there, with no
+// composer (the screen's other cases: `coding-app.test.ts`, "the start screen where the reader's role makes no
+// session"); the session opens at once, the message shown in it on its way, and still goes when the person left it,
+// nothing given back; a host moving the token to another place starts it afresh. The handover on page stand-ins:
 // `start-handover.stand-ins.test.tsx`.
 // Its composer stands where a session's does, on a wide and a narrow desktop and a phone (the field's frame, its text
 // and the footer's), the first-login card on the field's edges; on a desktop the field's middle about 40% down the
@@ -193,14 +194,16 @@ describe("the start screen's session", { skip: BROWSER_SKIP }, () => {
 				const elsewhere = await w.store((store, ctx) =>
 					store.makeWorkspace({ kind: Place.name, workspace: w.pi, name: "Elsewhere", input: {}, by: BY }, ctx),
 				);
-				const refusal = `document.querySelector("[data-coding-start-composer] [data-error-line]")?.textContent ?? null`;
+				// Why, in place of the question and the composer (`NoStart`).
+				const denied = `document.querySelector("[data-coding-start-denied]")?.checkVisibility() === true`;
+				const noComposer = `document.querySelector("[data-composer]") === null`;
 				await w.page.open(`/-/~new/${elsewhere}?app=pi.coding.app`);
-				await browser.wait(`${refusal} !== null`);
-				// Its Where says so too, never an empty pill.
-				await browser.wait(`document.querySelector("[data-coding-where]")?.textContent === "Not available"`);
+				await browser.wait(denied);
+				assert.equal(await browser.evaluate(noComposer), true, "no composer where the place can't be reached");
 				// In a session (Deploy fix, where Leo may make documents): its Make is there, no session kind among its makes.
 				await w.page.open(`/-/~new/${w.deployFix}?app=pi.coding.app`);
-				await browser.wait(`${refusal} === "A session can't be started here."`);
+				await browser.wait(denied);
+				assert.equal(await browser.evaluate(noComposer), true, "no composer in a session");
 				assert.deepEqual(browser.errors, []);
 			} finally {
 				await w.close();
