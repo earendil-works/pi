@@ -18,7 +18,7 @@ export const catalog = {
 			"Wo eine Person sie zum Admin gemacht hat, können Agenten diese Werkzeuge ein- und ausschalten, auch die hier ausgeschalteten.",
 		placesTitle: "Orte und Dinge",
 		placesNote:
-			"Agenten können mit Orten und Dingen arbeiten, auf die sie Zugriff haben, und Personen um Hilfe bitten. Wo sie Admin sind, können sie auch Rollen, Einladungslinks und Gruppen verwalten.",
+			"Agenten können Orte und Dinge finden, umbenennen, verschieben, archivieren oder löschen. Sie können Personen in der Sitzung Dinge zeigen, Fragen stellen oder um eine Rolle bitten. Wo sie Admin sind, können sie geerbte Dinge deaktivieren, Rollen vergeben und Einladungslinks und Gruppen erstellen.",
 		placesAccess: "Rollen und Privatsphäre",
 		placesLinks: "Einladungslinks",
 		placesMembership: "Gruppen",

@@ -21,7 +21,7 @@ export const messages = harnessPlugin.messages({
 		placesTitle: "Places and things",
 		// The places and things tools' Settings (`switchesPage`): the note, what hiding it means, a row per switch.
 		placesNote:
-			"Agents can work with places and things they have access to and ask people for help. Where they are Admin, they can also manage roles, invite links and groups.",
+			"Agents can find, rename, move, archive or delete places and things. They can show things to people in the session, ask questions or request a role. Where they are Admin, they can disable inherited things, grant roles and create invite links and groups.",
 		placesAccess: "Roles and privacy",
 		placesLinks: "Invite links",
 		placesMembership: "Groups",
