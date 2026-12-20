@@ -592,7 +592,8 @@ describe("two people at one terminal", { skip: BROWSER_SKIP }, () => {
 			await ben.open(`${page.origin}${address(w.path, piece(terminal))}`);
 			await liveIn(ben, terminal);
 			await typeIn(ben, "echo ben-$((6*7))");
-			await ben.wait(`document.querySelector("[data-terminals-fit]") === null`);
+			// His Fit goes as he types, his box's size only once the resize answered: until then he still sees Anna's rows.
+			await ben.wait(`${SCALE} === 1 && document.querySelector("[data-terminals-fit]") === null`);
 			const small = await ben.evaluate<number>(ROWS);
 			await page.browser.wait(`${ROWS} === ${small} && document.querySelector("[data-terminals-fit]") !== null`);
 			await page.browser.click("[data-terminals-fit]");
