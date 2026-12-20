@@ -44,12 +44,13 @@ address. The copy icon copies that address. When the forward is public, **Copy p
 can use. A closed forward shows **Closed** without links.
 
 ## For people
-- **Settings → Things → Port forwards** (at Global, or wherever a nearer one lives): every machine the reader sees
-  there that can forward, each with its forwards (name, port, who opened it, Public), and why a machine can't forward
-  now. A forward's row opens its sheet: its address and public address (Open, Copy link), the "Anyone with the link"
-  switch and Close the forward. "Forward a port" under a machine asks for a port, an optional name and an
-  "Anyone with the link" checkbox that applies when submitted.
-- **A session's Settings** lists only the forwards that session's agents opened.
+- **Global Settings → Agent tools → Port forwards** lists each supported machine, its forwards (name, port, who
+  opened it, Public) and why it can't forward now. If the Pi needs a Radius sign-in or Remote access is off,
+  readers with access to Global's Radius connection can open its Settings directly. Expand a failure for details.
+- Under a machine, **Forward a port** submits the port, optional name and **Anyone with the link** checkbox together.
+  Open an existing forward to open or copy its links, change access immediately or close it.
+- **Session Settings → Port forwards** lists only the forwards that session's agents opened. On a phone, expand
+  **Details** in the same drawer. An inherited setting is read-only here.
 - Under **Agent tools** in the same part: a switch per tool ("List forwards", "Open forwards", "Close forwards") and
   "Agents pick their own tools"; a flip changes its own setting at once. Override here starts its checkboxes from the
   switches of the one it overrides and submits the selection with Make.

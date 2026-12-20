@@ -16,15 +16,19 @@ export const messages = portsPlugin.messages({
 		// The agents' tools' switches (Settings, under their heading, and the make form): the note above them, a row per
 		// tool.
 		toolsHeading: "Agent tools",
-		toolsNote:
-			"Agents give a dev server on the machine they work on an address of its own: they open, list and close port forwards.",
+		toolsNote: "Agents can manage forwards on the machine they work on.",
 		toolList: "List forwards",
 		toolOpen: "Open forwards",
-		toolOpenLine: "Gives a port of the session's machine an address.",
+		toolOpenLine: "Agents can make a port public to anyone with the link.",
 		toolClose: "Close forwards",
 		// The Settings part.
-		settingsNote: "Programs listening on a port of a machine, reached at an address of their own.",
-		sessionNote: "The ports this session's agents forwarded.",
+		settingsNote: "Give a local service, such as a development server, its own link.",
+		sessionNote: "Only ports forwarded by this session’s agents are shown.",
+		unsupported: "No machines here support port forwarding.",
+		details: "Details",
+		detailsOf: (name: string) => `Details for ${name}`,
+		closeHint: "Closing the forward stops access through its links.",
+		badName: (max: number) => `Use at most ${max} characters.`,
 		noForwards: "No ports forwarded.",
 		forwardPort: "Forward a port",
 		port: "Port",
@@ -33,7 +37,7 @@ export const messages = portsPlugin.messages({
 		portOf: (port: number) => `Port ${port}`,
 		publicLabel: "Anyone with the link",
 		openPublicHint: "Leave unchecked to limit access to the signed-in owner",
-		publicHint: "Anyone may open it without signing in. Off: only the owner, signed in.",
+		publicHint: "When off, only the signed-in owner can open this link.",
 		openedByPerson: "Opened by",
 		openedByAgents: "Opened by the agents of",
 		openedElsewhere: "Not opened by this Pi",

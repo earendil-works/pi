@@ -1,15 +1,15 @@
-// "Forward a port", an owner's sheet from a machine's section of the port forwards' Settings: a modal on a desktop, a
-// drawer on a phone. The access choice is submitted with the port and name.
+// The owner's Forward a port action. Port, optional name and initial access are one draft, submitted together.
 
 import { Button, Stack } from "@earendil-works/elanor-react";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import {
+	ActionRow,
 	CheckRow,
 	ErrorLine,
 	InputRow,
 	RowList,
-	RowNote,
-	SheetFrame,
+	RowSheet,
+	SettingsEthernetIcon,
 	useAction,
 	useMessages,
 } from "@earendil-works/p4/v1/web";
@@ -18,71 +18,102 @@ import { NAME_MAX } from "./contract.ts";
 import type { Managed } from "./forwards-settings.tsx";
 import { messages } from "./messages.ts";
 
-/** The sheet forwarding a port of `machine` through `manage`. */
-export function OpenSheet({
-	machine,
-	manage,
-	onClose,
-}: {
-	readonly machine: MachineId;
-	readonly manage: Managed;
-	readonly onClose: () => void;
-}) {
+type Target = { readonly machine: MachineId; readonly name: string; readonly manage: Managed };
+
+/** The draft goes away with the action if forwarding becomes unavailable or the owner loses access. */
+export function ForwardPort(props: Target) {
+	const { t } = useMessages(messages);
+	const [opening, setOpening] = useState(false);
+	return (
+		<>
+			<ActionRow
+				data={{ "data-ports-forward-port": props.machine }}
+				label={t("forwardPort")}
+				onChoose={() => setOpening(true)}
+			/>
+			{opening ? <OpenSheet {...props} onClose={() => setOpening(false)} /> : null}
+		</>
+	);
+}
+
+/** The form in the shared short drawer or desktop modal. */
+export function OpenSheet({ machine, name, manage, onClose }: Target & { readonly onClose: () => void }) {
 	const { t } = useMessages(messages);
 	const action = useAction(manage);
 	const [port, setPort] = useState("");
-	const [name, setName] = useState("");
+	const [label, setLabel] = useState("");
 	const [open, setOpen] = useState(false);
-	const [invalid, setInvalid] = useState(false);
-	const forward = async () => {
-		const number = portOf(port);
-		setInvalid(number === undefined);
-		if (number === undefined) return;
-		const named = name.trim().slice(0, NAME_MAX);
+	const [submitted, setSubmitted] = useState(false);
+	const number = portOf(port);
+	const named = label.trim();
+	const forward = async (close: () => void) => {
+		if (action.pending) return;
+		setSubmitted(true);
+		if (number === undefined || named.length > NAME_MAX) return;
 		const opened = await action.run((ctx) =>
 			manage.open({ machine, port: number, public: open, ...(named === "" ? {} : { name: named }) }, ctx),
 		);
-		if (opened.kind === "done") onClose();
+		if (opened.kind === "done") close();
 	};
-	// Enter forwards under Forward's own guard: none while a forward is under way.
-	const submit = action.pending ? undefined : forward;
 	return (
-		<SheetFrame onClose={onClose} title={t("forwardPort")}>
-			<Stack align="stretch" data-ports-open-sheet={machine} gap="medium">
-				<RowList>
-					<InputRow
-						autoFocus
-						data={{ "data-ports-port": "" }}
-						label={t("port")}
-						onChange={setPort}
-						onSubmit={submit}
-						placeholder="5173"
-						value={port}
-					/>
-					<InputRow
-						data={{ "data-ports-name": "" }}
-						label={t("name")}
-						onChange={setName}
-						onSubmit={submit}
-						placeholder={t("namePlaceholder")}
-						value={name}
-					/>
-					<CheckRow
-						checked={open}
-						data={{ "data-ports-open-public": "" }}
-						label={t("publicLabel")}
-						onChange={setOpen}
-					/>
-				</RowList>
-				<RowNote>{t("openPublicHint")}</RowNote>
-				<ErrorLine text={invalid ? t("badPort") : action.error} />
-				<Stack align="end">
-					<Button data-ports-submit="" disabled={action.pending} onClick={forward}>
-						{t("forward")}
-					</Button>
-				</Stack>
-			</Stack>
-		</SheetFrame>
+		<RowSheet
+			data={{ "data-ports-open-sheet": machine }}
+			Icon={SettingsEthernetIcon}
+			line={name}
+			onClose={onClose}
+			title={t("forwardPort")}
+		>
+			{({ close }) => {
+				const submit = () => forward(close);
+				return (
+					<Stack align="stretch" gap="medium">
+						<RowList>
+							<InputRow
+								autoFocus
+								data={{ "data-ports-port": "" }}
+								label={t("port")}
+								onChange={setPort}
+								onSubmit={submit}
+								placeholder="5173"
+								value={port}
+							/>
+							{submitted && number === undefined ? (
+								<li>
+									<ErrorLine text={t("badPort")} />
+								</li>
+							) : null}
+							<InputRow
+								data={{ "data-ports-name": "" }}
+								label={t("name")}
+								onChange={setLabel}
+								onSubmit={submit}
+								placeholder={t("namePlaceholder")}
+								value={label}
+							/>
+							{named.length > NAME_MAX ? (
+								<li>
+									<ErrorLine text={t("badName", NAME_MAX)} />
+								</li>
+							) : null}
+							<CheckRow
+								checked={open}
+								data={{ "data-ports-open-public": "" }}
+								description={t("openPublicHint")}
+								disabled={action.pending}
+								label={t("publicLabel")}
+								onChange={setOpen}
+							/>
+						</RowList>
+						<ErrorLine text={action.error} />
+						<Stack align="end">
+							<Button data-ports-submit="" pending={action.pending} onClick={submit}>
+								{t("forward")}
+							</Button>
+						</Stack>
+					</Stack>
+				);
+			}}
+		</RowSheet>
 	);
 }
 

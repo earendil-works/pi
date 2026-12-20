@@ -10,8 +10,17 @@
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context, ordered, type Static } from "@earendil-works/p4/v1";
+import {
+	allow,
+	constant,
+	BACKGROUND_CONTEXT as context,
+	ordered,
+	Pi,
+	PluginError,
+	type Static,
+} from "@earendil-works/p4/v1";
 import { type MachineId, MachineRow, Machines, MachineV1 } from "@earendil-works/p4/v1/environments";
+import { RadiusAccount, messages as radius } from "@earendil-works/p4/v1/radius";
 import { DESKTOP, ids } from "@earendil-works/p4/v1/testing";
 import {
 	type PageStandIns,
@@ -28,6 +37,7 @@ import { Forward, type ForwardStatus, ForwardsOn, PortsKind, type PortsSwitch } 
 import { ForwardsSettings } from "../forwards-settings.tsx";
 
 const pi = ids.workspace("pi");
+const account = ids.thing("account", RadiusAccount);
 const ports = ids.thing("ports", PortsKind);
 // A machine's id as the page reads it: any thing implementing the machine interface.
 const box = ids.thing("box", MachineV1) as MachineId;
@@ -209,7 +219,7 @@ function carrier() {
 			);
 		},
 	};
-	return { forwards, status, served };
+	return { forwards, status, machines, served };
 }
 
 /** The element `selector` finds, once there. */
@@ -245,12 +255,15 @@ describe("port forwards' Settings on stand-ins (desktop)", () => {
 		page = await pageStandIns(
 			{
 				as: { person: ids.person("olga"), name: "Olga", owner },
-				builtIns: ["things", "environments", "transcript", "preferences", "ports"],
+				builtIns: ["things", "environments", "transcript", "preferences", "ports", "radius"],
 				tree: {
 					workspace: pi,
-					kind: ids.kind("pi.things.pi"),
+					kind: Pi.name,
 					name: "Pi",
-					things: [{ thing: ports, kind: PortsKind.name, name: "Port forwards", ticks: ["read", "manage"] }],
+					things: [
+						{ thing: ports, kind: PortsKind.name, name: "Port forwards", ticks: ["read", "manage"] },
+						{ thing: account, kind: RadiusAccount.name, name: "Radius", ticks: ["manage"] },
+					],
 				},
 				serve: [
 					served,
@@ -324,6 +337,108 @@ describe("port forwards' Settings on stand-ins (desktop)", () => {
 			document.querySelector(`[data-ports-forward-port="${box}"]`) === null,
 			"nothing to forward while unavailable",
 		);
+	});
+
+	it("links only setup problems to Global while the account is visible, without hiding existing forwards", async () => {
+		const { status, forwards, served } = carrier();
+		forwards.set([F1]);
+		const on = await opened(served, false);
+		for (const key of ["forwardsSignedOut", "forwardsRemoteOff"] as const) {
+			status.set({ kind: "unavailable", problem: { message: radius.message(key), details: "setup" } });
+			await present(`[data-ports-unavailable="${key}"]`);
+			assert.equal((await present("[data-ports-setup]")).getAttribute("href"), `/at/w/${pi}/t/${account}/settings`);
+			await absent("[data-ports-details-toggle]");
+		}
+		on.behavior.setTicks(account, []);
+		await absent("[data-ports-setup]");
+		await present('[data-ports-forward="f1"]');
+		on.behavior.setTicks(account, ["manage"]);
+		await present("[data-ports-setup]");
+		status.set({ kind: "unavailable", problem: { message: radius.message("forwardsFailed"), details: "offline" } });
+		await absent("[data-ports-setup]");
+		await absent("[data-ports-details]");
+		await on.user.click(await present("[data-ports-details-toggle]"));
+		assert.equal((await present("[data-ports-details]")).textContent, "offline");
+		status.set({ kind: "ready" });
+		await absent("[data-ports-unavailable]");
+	});
+
+	it("ends a draft if the machine stops forwarding, and explains when no machine supports it", async () => {
+		const { status, served } = carrier();
+		const on = await opened(served, true);
+		await on.user.click(await present("[data-ports-forward-port]"));
+		await present("[data-ports-open-sheet]");
+		status.set({ kind: "none" });
+		await present("[data-ports-unsupported]");
+		await absent("[data-ports-open-sheet]");
+		status.set({ kind: "ready" });
+		await present("[data-ports-forward-port]");
+		await absent("[data-ports-unsupported], [data-ports-open-sheet]");
+	});
+
+	it("retains all three creation fields on refusal and retries only on submit", async () => {
+		const { served } = carrier();
+		let attempts = 0;
+		const on = await opened(served, true, ({ method }) => {
+			if (method !== "open") return undefined;
+			if (++attempts === 1)
+				throw new PluginError("pi.ports.refused", "refused", {
+					message: radius.message("forwardsFailed"),
+					details: "offline",
+				});
+			return F1;
+		});
+		await on.user.click(await present("[data-ports-forward-port]"));
+		await on.user.type(await present("[data-ports-port]"), "5173");
+		await on.user.type(await present("[data-ports-name]"), "Web");
+		await on.user.click(await present("[data-ports-open-public]"));
+		assert.deepEqual(called(0), []);
+		await on.user.click(await present("[data-ports-submit]"));
+		await present("[data-ports-open-sheet] [data-error-line]");
+		await on.user.click(await present("[data-ports-submit]"));
+		await absent("[data-ports-open-sheet]");
+		const request = { method: "open", args: { machine: box, port: 5173, name: "Web", public: true } };
+		assert.deepEqual(called(0), [request, request]);
+	});
+
+	it("removes management live when the owner loses Use on the machine", async () => {
+		const { machines, forwards, served } = carrier();
+		forwards.set([F1]);
+		const on = await opened(served, true);
+		await on.user.click(await present('[data-ports-forward="f1"]'));
+		await present("[data-ports-close]");
+		machines.set([{ ...BOX, access: "read" }]);
+		await absent("[data-ports-close], [data-ports-forward-port]");
+		await present("[data-ports-public-switch][data-disabled]");
+		await present("[data-ports-copy]");
+	});
+
+	it("keeps the saved access during a public switch refusal and lets the owner retry", async () => {
+		const { forwards, served } = carrier();
+		forwards.set([F1]);
+		const reply = Promise.withResolvers<void>();
+		let attempts = 0;
+		const on = await opened(served, true, async ({ method }) => {
+			if (method !== "setPublic") return undefined;
+			if (++attempts === 1) {
+				await reply.promise;
+				throw new PluginError("pi.ports.refused", "refused", { message: radius.message("noForward"), details: "" });
+			}
+			const changed = { ...F1, public: true };
+			forwards.set([changed]);
+			return changed;
+		});
+		await on.user.click(await present('[data-ports-forward="f1"]'));
+		const toggle = await present("[data-ports-public-switch]");
+		await on.user.click(toggle);
+		await present("[data-ports-public-switch][data-disabled]");
+		assert.equal(toggle.getAttribute("aria-checked"), "false");
+		reply.resolve();
+		await present("[data-ports-sheet] [data-error-line]");
+		assert.equal(toggle.getAttribute("aria-checked"), "false");
+		await on.user.click(toggle);
+		await present('[data-ports-public-switch][aria-checked="true"]');
+		await absent("[data-error-line]");
 	});
 
 	it("lets an Admin who is no owner read the forwards with nothing to press", async () => {

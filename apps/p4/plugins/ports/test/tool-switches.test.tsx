@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context, ordered } from "@earendil-works/p4/v1";
+import { allow, constant, BACKGROUND_CONTEXT as context, ordered, PluginError } from "@earendil-works/p4/v1";
 import { MachineRow, Machines } from "@earendil-works/p4/v1/environments";
 import { DESKTOP, ids } from "@earendil-works/p4/v1/testing";
 import {
@@ -19,7 +19,7 @@ import {
 } from "@earendil-works/p4/v1/testing/page";
 import { type MakeState, ThingPart } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
-import { PortsKind, type PortsSwitch } from "../contract.ts";
+import { messages, PortsKind, type PortsSwitch } from "../contract.ts";
 import { PortsMake } from "../tool-switches.tsx";
 
 const pi = ids.workspace("pi");
@@ -47,7 +47,7 @@ const NO_MACHINES: StandIn = (() => {
  * A page with Pi's port forwards switching off `off`, Anna holding them with `ticks`; a flip lands as the value takes
  * it.
  */
-async function open(off: PortsSwitch[], ticks: string[]): Promise<PageStandIns> {
+async function open(off: PortsSwitch[], ticks: string[], beforeSwitch?: () => Promise<void>): Promise<PageStandIns> {
 	const disabled = standInValue<PortsSwitch[]>(off);
 	page = await pageStandIns(
 		{
@@ -74,6 +74,7 @@ async function open(off: PortsSwitch[], ticks: string[]): Promise<PageStandIns> 
 					closePort: (args, ctx) => answer("closePort", args, ctx),
 					disabled: () => disabled.watch(self),
 					switchTool: async ({ tool, on }) => {
+						await beforeSwitch?.();
 						disabled.set(on ? disabled.value.filter((each) => each !== tool) : [...disabled.value, tool]);
 						return disabled.value;
 					},
@@ -104,11 +105,11 @@ describe("the port forward tools' switches in Settings", () => {
 		await waitFor(() => assert.equal(document.querySelectorAll("[data-switch]").length, 4, "the rows drawn"));
 		assert.match(
 			document.querySelector("[data-ports-tools]")?.textContent ?? "",
-			/^Agent toolsAgents give a dev server on the machine they work on an address of its own: they open, list and close port forwards\./,
+			/^Agent toolsAgents can manage forwards on the machine they work on\./,
 		);
 		assert.deepEqual(rows(), [
 			["list", "List forwards", true],
-			["open", "Open forwardsGives a port of the session's machine an address.", true],
+			["open", "Open forwardsAgents can make a port public to anyone with the link.", true],
 			["close", "Close forwards", false],
 			["manage", MANAGE_WORDS, true],
 		]);
@@ -123,6 +124,32 @@ describe("the port forward tools' switches in Settings", () => {
 				{ tool: "manage", on: false },
 			],
 		);
+		assert.deepEqual(p.errors, []);
+	});
+
+	it("keep the saved choice during a refused write, then apply a retry", async () => {
+		const reply = Promise.withResolvers<void>();
+		let attempts = 0;
+		const p = await open([], ["read", "edit"], async () => {
+			if (++attempts === 1) {
+				await reply.promise;
+				throw new PluginError("pi.ports.refused", "refused", {
+					message: messages.message("notLetIn"),
+					details: "",
+				});
+			}
+		});
+		p.render(<ThingPart part="Settings" readOnly={false} thing={ports} workspace={pi} />);
+		const toggle = await p.screen.findByRole("switch", { name: "List forwards" });
+		await p.user.click(toggle);
+		await waitFor(() => assert.ok(toggle.hasAttribute("data-disabled")));
+		assert.equal(toggle.getAttribute("aria-checked"), "true");
+		reply.resolve();
+		await p.screen.findByRole("alert");
+		assert.equal(toggle.getAttribute("aria-checked"), "true");
+		await p.user.click(toggle);
+		await waitFor(() => assert.equal(toggle.getAttribute("aria-checked"), "false"));
+		assert.ok(p.screen.queryByRole("alert") === null);
 		assert.deepEqual(p.errors, []);
 	});
 
@@ -141,6 +168,28 @@ describe("the port forward tools' switches in Settings", () => {
 });
 
 describe("the port forwards' make form", () => {
+	it("starts Override here from the saved tools and changes only a checkbox draft", async () => {
+		const p = await open(["close"], ["read", "edit"]);
+		const states: MakeState<{ readonly disabled?: PortsSwitch[] }>[] = [];
+		p.render(
+			<PortsMake
+				blocked={false}
+				onState={(state) => {
+					states.push(state);
+				}}
+				overrides={ports}
+				workspace={pi}
+			/>,
+		);
+		const close = await p.screen.findByRole("checkbox", { name: "Close forwards" });
+		assert.equal(close.getAttribute("aria-checked"), "false");
+		assert.deepEqual(states.at(-1), { kind: "ready", input: { disabled: ["close"] } });
+		await p.user.click(close);
+		await waitFor(() => assert.deepEqual(states.at(-1), { kind: "ready", input: { disabled: [] } }));
+		assert.equal(p.log.calls.filter((call) => call.method === "switchTool").length, 0);
+		assert.deepEqual(p.errors, []);
+	});
+
 	it("starts with every switch on and hands over the switches as flipped", async () => {
 		const p = await open([], ["read", "edit"]);
 		const states: MakeState<{ readonly disabled?: PortsSwitch[] }>[] = [];
