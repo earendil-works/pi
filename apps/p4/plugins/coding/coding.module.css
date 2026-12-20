@@ -1164,9 +1164,10 @@
 	max-inline-size: min(100%, max(50%, var(--dock-control-room)));
 }
 
-/* Share: Elanor's chip with a ghost control's fills and the model picker's type. */
+/* Share: Elanor's chip with a ghost control's fills and the model picker's type. At rest it is filled with the canvas:
+ * it stands over the rows (`.dockLine`), and its words never stand on theirs. */
 .here {
-	--chip-fill: transparent;
+	--chip-fill: var(--semantic-color-background-canvas);
 	--chip-edge: transparent;
 	--share-height: calc(1.075 * var(--semantic-dimension-size-x-small));
 	--share-padding: var(--semantic-dimension-space-padding-medium);
