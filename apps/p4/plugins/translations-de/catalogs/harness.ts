@@ -73,7 +73,7 @@ export const catalog = {
 		placesAskRole: "Um eine Rolle bitten",
 		placesAskRoleLine: "Nichts ändert sich, bis ein Admin zustimmt.",
 		placesRequest: "Personen bitten, ein Ding anzulegen",
-		placesRequestSchema: "Mögliche Angaben für eine Anfrage prüfen",
+		placesRequestSchema: "Anfragefelder prüfen",
 		placesRequests: "Bitten auflisten",
 		placesWithdraw: "Bitten zurückziehen",
 		codemodeTitle: "Code-Modus",

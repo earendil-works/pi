@@ -476,8 +476,9 @@ switchesPage(self, DocsToolsKind, {
 ```
 
 For a long list, give the first switch in each group a `heading` message alongside its `label`. Both forms use
-the same groups, with “Agents pick their own tools” in a separate group at the end. Each Settings switch saves
-independently and shows a refusal just below it. Make keeps its checkboxes fixed while the form submits.
+the same groups, with “Agents pick their own tools” in a separate group at the end. Settings shows the saved
+value and disables only the switch being saved. A refusal appears directly below that row until retry.
+Make stages all choices together and keeps its checkboxes fixed while the form submits.
 
 A tool added later is a switch more, and the switches are in the kind's schemas and its value's: the kind's next
 version (`Kind.evolve` with `switchSchemas(TOOLS)`'s `Tool` and `Disabled`: `state("disabled", Disabled)`,

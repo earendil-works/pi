@@ -76,7 +76,7 @@ export const messages = harnessPlugin.messages({
 		placesAskRole: "Ask for a role",
 		placesAskRoleLine: "Nothing changes until an Admin approves.",
 		placesRequest: "Ask people to make a thing",
-		placesRequestSchema: "Check which details a request can include",
+		placesRequestSchema: "Check request fields",
 		placesRequests: "List requests",
 		placesWithdraw: "Withdraw requests",
 		codemodeTitle: "Code mode",

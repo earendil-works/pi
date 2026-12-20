@@ -35,6 +35,7 @@ async function open(
 	enabled: boolean,
 	ticks: readonly string[],
 	manage = true,
+	beforeManage?: () => Promise<void>,
 ): Promise<PageStandIns> {
 	const value = standInValue<boolean>(enabled);
 	const off = standInValue<"manage"[]>(manage ? [] : ["manage"]);
@@ -62,6 +63,7 @@ async function open(
 						return null;
 					},
 					switchTool: async ({ on }) => {
+						await beforeManage?.();
 						const now: "manage"[] = on ? [] : ["manage"];
 						off.set(now);
 						return now;
@@ -184,6 +186,8 @@ describe("the subagent tools' page side on stand-ins", () => {
 			await p.user.click(start);
 			await switchShows(true, false);
 			assert.deepEqual(manageShown(), [true, false]);
+			assert.ok(start.matches(":disabled, [aria-disabled=true]"));
+			assert.equal(start.getAttribute("aria-checked"), "true");
 			await p.user.click(p.screen.getByRole("switch", { name: /Agents pick/ }));
 		} finally {
 			p.frames.release();
@@ -206,6 +210,32 @@ describe("the subagent tools' page side on stand-ins", () => {
 		p.render(<Part readOnly={false} />);
 		await switchShows(false, false);
 		await manageShows(true, false);
+		assert.deepEqual(p.errors, []);
+	});
+
+	it("shows a refused management change under its switch and clears it on retry", async () => {
+		const first = Promise.withResolvers<void>();
+		let attempts = 0;
+		const p = await open(DESKTOP, true, ["read", "edit"], true, async () => {
+			if (++attempts === 1) await first.promise;
+		});
+		p.render(<Part readOnly={false} />);
+		const manage = await p.screen.findByRole("switch", { name: /Agents pick/ });
+		await p.user.click(manage);
+		try {
+			await waitFor(() => assert.ok(manage.matches(":disabled, [aria-disabled=true]")));
+			assert.equal(document.querySelectorAll("[role=switch][data-disabled]").length, 1);
+			assert.equal(manage.getAttribute("aria-checked"), "true");
+		} finally {
+			first.reject(new Error("Refused"));
+		}
+		await waitFor(() => assert.ok(manage.closest("li")?.nextElementSibling?.querySelector("[data-error-line]")));
+		assert.ok(manage.hasAttribute("data-checked"));
+		assert.equal(manage.matches(":disabled, [aria-disabled=true]"), false);
+		assert.ok(p.screen.getByRole("alert").closest("li") === manage.closest("li")?.nextElementSibling);
+		await p.user.click(manage);
+		await waitFor(() => assert.ok(manage.hasAttribute("data-unchecked")));
+		assert.ok(document.querySelector("[data-error-line]") === null);
 		assert.deepEqual(p.errors, []);
 	});
 

@@ -6,6 +6,7 @@ import { Stack } from "@earendil-works/elanor-react";
 import type { ThingId } from "@earendil-works/p4/v1";
 import { MANAGE } from "@earendil-works/p4/v1/harness";
 import {
+	type Action,
 	CheckRow,
 	ErrorLine,
 	type MakeProps,
@@ -106,19 +107,15 @@ export function SubagentToolsSettings({ held, readOnly }: ThingSettingsProps<typ
 			<Switch
 				enabled={enabled}
 				off={off}
-				error={start.error}
+				start={start}
+				manageError={manage.error}
 				onManage={
 					edit === undefined || manage.pending
 						? undefined
 						: (on) => manage.run((ctx) => edit.switchTool({ tool: MANAGE, on }, ctx))
 				}
-				onSwitch={
-					edit === undefined || start.pending
-						? undefined
-						: (on) => start.run((ctx) => edit.set({ enabled: on }, ctx))
-				}
+				onSwitch={edit === undefined ? undefined : (on) => start.run((ctx) => edit.set({ enabled: on }, ctx))}
 			/>
-			<ErrorLine text={manage.error} />
 		</Stack>
 	);
 }
@@ -129,14 +126,16 @@ export function SubagentToolsSettings({ held, readOnly }: ThingSettingsProps<typ
  */
 function Switch({
 	enabled,
-	error,
+	start,
+	manageError,
 	off,
 	onSwitch,
 	onManage,
 	row: Row = SwitchRow,
 }: {
 	readonly enabled: boolean;
-	readonly error?: string;
+	readonly start?: Action;
+	readonly manageError?: string;
 	readonly off: readonly string[];
 	readonly onSwitch: ((on: boolean) => void) | undefined;
 	readonly onManage: ((on: boolean) => void) | undefined;
@@ -149,16 +148,22 @@ function Switch({
 			<RowList>
 				<Row
 					checked={enabled}
+					disabled={start?.pending}
 					data={{ "data-subagents-switch": "" }}
 					label={t("switchLabel")}
 					onChange={onSwitch}
 				/>
-				{error === undefined ? null : (
+				{start?.error === undefined ? null : (
 					<li>
-						<ErrorLine text={error} />
+						<ErrorLine text={start.error} />
 					</li>
 				)}
 				<ManageRow row={Row} off={off} onSwitch={onManage} />
+				{manageError === undefined ? null : (
+					<li>
+						<ErrorLine text={manageError} />
+					</li>
+				)}
 			</RowList>
 		</>
 	);

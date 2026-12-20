@@ -118,7 +118,6 @@ export function ModelToolsSettings({ held, readOnly }: ThingSettingsProps<typeof
 						: (tool, on) => actions[tool].run((ctx) => edit.switchTool({ tool, on }, ctx))
 				}
 			/>
-			<ErrorLine text={actions.manage.error} />
 		</Stack>
 	);
 }
@@ -150,7 +149,8 @@ function ToolSwitches({
 						data={{ "data-model-tools-switch": tool }}
 						description={t(LABELS[tool].line)}
 						label={t(LABELS[tool].label)}
-						onChange={onSwitch === undefined || actions?.[tool].pending ? undefined : (on) => onSwitch(tool, on)}
+						disabled={actions?.[tool].pending}
+						onChange={onSwitch === undefined ? undefined : (on) => onSwitch(tool, on)}
 					/>
 					{actions?.[tool].error === undefined ? null : (
 						<li>
@@ -164,6 +164,11 @@ function ToolSwitches({
 				off={off}
 				onSwitch={onSwitch === undefined || actions?.manage.pending ? undefined : (on) => onSwitch(MANAGE, on)}
 			/>
+			{actions?.manage.error === undefined ? null : (
+				<li>
+					<ErrorLine text={actions.manage.error} />
+				</li>
+			)}
 		</RowList>
 	);
 }

@@ -1,7 +1,6 @@
-// Tool switches on the page (`toolSwitches`, target §18, §20 "Override here"): a tool switches kind's page, its Settings
-// part and its make form, worded as the coding tools' are: the kind's note, one switch row per tool in plain words (a
-// line under it where there is something to know), then Agents pick their own tools (`manage`). A flip switches only its tool
-// (`switchTool`), so another person's flip meanwhile stays. One column, desktop and phone alike.
+// Tool switches (target §18, §20 "Override here"). Settings and Make share the note and groups of rows,
+// with Agents pick their own tools (`manage`) last. Each Settings switch saves independently. Make
+// collects all choices in a draft and submits them together.
 
 import { Stack } from "@earendil-works/elanor-react";
 import type { AnyKind, Context, FacetSelf, MessageData, ThingId } from "@earendil-works/p4/v1";
@@ -170,6 +169,7 @@ function switched(off: readonly string[], tool: string, on: boolean): string[] {
 	return on ? off.filter((name) => name !== tool) : [...off, tool];
 }
 
+/** Make edits a local draft until submission. Settings saves each row immediately unless shown read-only. */
 type Mode =
 	| {
 			readonly kind: "draft";
@@ -206,7 +206,7 @@ function Switches({
 	));
 }
 
-/** A live call belongs to one row: only that switch waits, and its refusal stays beside it until retry. */
+/** A live call belongs to one row: only that switch waits, and its refusal appears below it until retry. */
 function Choice({ off, mode, tool }: { readonly off: readonly string[]; readonly mode: Mode; readonly tool?: Tool }) {
 	const text = useMessageText();
 	const action = useAction(mode.kind === "live" ? mode.held : undefined);
@@ -218,15 +218,16 @@ function Choice({ off, mode, tool }: { readonly off: readonly string[]; readonly
 		if (change !== undefined) onChange = (on) => change(name, on);
 	} else {
 		const { save } = mode;
-		if (save !== undefined && !action.pending) onChange = (on) => action.run((ctx) => save({ tool: name, on }, ctx));
+		if (save !== undefined) onChange = (on) => action.run((ctx) => save({ tool: name, on }, ctx));
 	}
 	return (
 		<>
 			{tool === undefined ? (
-				<ManageRow row={Row} off={off} onSwitch={onChange} />
+				<ManageRow row={Row} off={off} onSwitch={action.pending ? undefined : onChange} />
 			) : (
 				<Row
 					checked={!off.includes(name)}
+					disabled={action.pending}
 					data={{ "data-switch": name }}
 					description={tool.line === undefined ? undefined : text(tool.line)}
 					label={text(tool.label)}

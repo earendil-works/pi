@@ -70,6 +70,8 @@ async function checkPage(
 			const rows = Array.from(list.querySelectorAll<HTMLElement>("[data-switch]"), (row) => {
 				assert.equal(row.getAttribute("role"), role);
 				assert.equal(row.hasAttribute("data-disabled"), role === "switch");
+				if (row.dataset.switch === "request_schema")
+					assert.equal(row.closest("label")?.textContent, "Check request fields");
 				return row.dataset.switch;
 			});
 			return [heading?.matches("h3") ? heading.textContent : "", rows];
