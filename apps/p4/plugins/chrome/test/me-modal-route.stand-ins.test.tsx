@@ -783,25 +783,20 @@ describe("the person's own modal route on a phone", () => {
 		]);
 	});
 
-	it("bars a section's page with Back, its title, then the close button; the rows' page with the close button", async () => {
-		await opened(at("sign-ins"), PHONE);
-		const bar = (await present("[data-me-back]")).parentElement!;
-		assert.deepEqual(
-			[...bar.children].map((child) =>
-				child.hasAttribute("data-me-back")
-					? "back"
-					: child.hasAttribute("data-me-close")
-						? "close"
-						: child.textContent,
-			),
-			["back", "Sign-ins", "close"],
-		);
-		await page!.user.click(document.querySelector<HTMLElement>("[data-me-back]")!);
+	it("uses one Back control to return to the account list and then dismiss it", async () => {
+		const page = await opened(at("sign-ins"), PHONE);
+		const back = await present("[data-me-back]");
+		const bar = back.parentElement!;
+		assert.equal(bar.children.length, 2);
+		assert.equal(bar.lastElementChild?.textContent, "Sign-ins");
+		assert.ok(bar.querySelector("[data-me-close]") === null);
+		await page.user.click(back);
 		await waitFor(() => assert.equal(shown(), ""));
-		assert.deepEqual(
-			[...bar.children].map((child) => (child.hasAttribute("data-me-close") ? "close" : "other")),
-			["close"],
-		);
+		const close = await present("[data-me-close]");
+		assert.equal(bar.children.length, 1);
+		assert.ok(bar.firstElementChild === close);
+		await page.user.click(close);
+		await waitFor(() => assert.ok(document.querySelector("[data-me]") === null));
 	});
 
 	it("offers Sign out below the sections' rows: one sign-out for two clicks, its failure said", async () => {

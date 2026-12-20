@@ -70,7 +70,9 @@ describe("the sheet's command scope", () => {
 			assert.deepEqual(handledFrom("[data-in-sheet]"), inside);
 			assert.deepEqual(handledFrom("[data-sheet-frame]"), inside, "the popup itself is the scope");
 			assert.deepEqual(handledFrom("[data-open-the-sheet]"), inside, "a press from outside starts at the sheet");
-			await page.user.click(document.querySelector<HTMLElement>("[data-sheet-close]")!);
+			const close = document.querySelector<HTMLElement>("[data-sheet-close]")!;
+			if (viewport.phone) assert.equal(close.textContent, "Close");
+			await page.user.click(close);
 			await waitFor(() => assert.ok(document.querySelector("[data-in-sheet]") === null, "the sheet closed"));
 			assert.deepEqual(handledFrom("[data-open-the-sheet]"), [], "nothing of it is left");
 			assert.deepEqual(page.errors, []);

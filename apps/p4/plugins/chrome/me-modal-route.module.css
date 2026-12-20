@@ -201,7 +201,7 @@
 	overflow-x: clip;
 }
 
-/* The bar: Back at the start, the page's title in the middle, the close button at the end, each button 48 px. */
+/* The bar: Back at the start, the page's title in the middle, and a matching inset at the end. */
 .sheetBar {
 	display: grid;
 	flex: none;
@@ -222,10 +222,6 @@
 	text-align: center;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-}
-
-.sheetClose {
-	grid-column: 3;
 }
 
 /* The list's page: the head, the groups of sections, then Sign out, the gap between groups of rows. */

@@ -2,7 +2,7 @@
 // A stand-alone act opens on mount. Home can change acts inside one opening (Models → Session defaults → Models).
 
 import { Drawer, IconButton } from "@earendil-works/elanor-react";
-import { CloseIcon, ExpandLessIcon, ExpandMoreIcon, useMessages, useNarrowViewport } from "@earendil-works/p4/v1/web";
+import { ExpandLessIcon, ExpandMoreIcon, useMessages, useNarrowViewport } from "@earendil-works/p4/v1/web";
 import { CommandScopeProvider, useDialog, useOverlayCommandScope } from "@earendil-works/p4/v1/web/kit";
 import { type ReactElement, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import styles from "./act.module.css";
@@ -173,19 +173,6 @@ function ActPopup({ name, head, sheet, children }: ActProps) {
 							{expanded ? <ExpandMoreIcon /> : <ExpandLessIcon />}
 						</IconButton>
 					) : null}
-					<Drawer.Close
-						render={
-							<IconButton
-								aria-label={t("close")}
-								className={styles.action}
-								data-sheet-close=""
-								density="default"
-								hierarchy="tertiary"
-							/>
-						}
-					>
-						<CloseIcon />
-					</Drawer.Close>
 				</div>
 				<div
 					className={styles.sheetBody}

@@ -3,7 +3,7 @@
 import { Text } from "@earendil-works/elanor-react";
 import { type ComponentProps, type ComponentType, type ReactNode, useContext } from "react";
 import type { TitledPage } from "./contract.web.ts";
-import { SettingsDrawerClose } from "./sheet-frame.tsx";
+import { SettingsDrawerHeading } from "./sheet-frame.tsx";
 import styles from "./thing-settings.module.css";
 import { TitleInPlace } from "./title-in-place.tsx";
 
@@ -29,13 +29,9 @@ export function PageHeader({
 	readonly subtitle?: string;
 	readonly children?: ReactNode;
 }) {
-	const drawerClose = useContext(SettingsDrawerClose);
+	const drawerHeading = useContext(SettingsDrawerHeading);
 	return (
-		<div
-			className={styles.head}
-			data-settings-drawer-head={drawerClose === null ? undefined : ""}
-			data-things-head=""
-		>
+		<div className={styles.head} data-settings-drawer-head={drawerHeading ? "" : undefined} data-things-head="">
 			<span aria-hidden="true" className={styles.kindIcon}>
 				<Icon />
 			</span>
@@ -44,7 +40,6 @@ export function PageHeader({
 				{subtitle === undefined ? null : <Text className={styles.line}>{subtitle}</Text>}
 				{children}
 			</div>
-			{drawerClose}
 		</div>
 	);
 }

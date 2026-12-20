@@ -718,7 +718,8 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(shown(tile("tile")));
 				if (viewport.phone) {
 					await browser.settled("[data-act-sheet]");
-					await browser.click("[data-act-sheet] [data-sheet-close]");
+					assert.equal(await browser.evaluate(present("[data-act-sheet] [data-sheet-close]")), false);
+					await browser.back();
 					await browser.wait(`!${present("[data-act-sheet]")}`);
 				}
 				assert.equal(await browser.evaluate(present(`${tile("tile")}[data-state="lit"]`)), true);

@@ -632,7 +632,7 @@ it("retries the next page from the sheet and keeps a later request selected thro
 	await present(rowSelector(SECOND));
 	assert.ok(draft.isConnected);
 	assert.equal(draft.value, "Still writing");
-	await shown.user.click(await present("[data-sheet-close]"));
+	shown.back();
 	await waitFor(() => assert.ok(!draft.isConnected));
 	await shown.user.click(await present(rowSelector(SECOND)));
 	const reopened = await shown.screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Your answer" });
@@ -1047,7 +1047,8 @@ it("takes the sidebar drawer's entry and opens a sheet over the phone Inbox", as
 		{ kind: "push", to: LIST },
 	]);
 	await page.screen.findByRole("button", { name: "Submit" });
-	await page.user.click(await present("[data-sheet-close]"));
+	assert.ok(document.querySelector("[data-sheet-frame] [data-sheet-close]") === null);
+	await page.user.keyboard("{Escape}");
 	await waitFor(() => {
 		assert.ok(document.querySelector("[data-sheet-frame]") === null);
 		assert.ok(document.activeElement === row);

@@ -29,7 +29,6 @@ export const catalog = {
 		onlyThisDevice: "Nur auf diesem Gerät",
 		comingSoon: "Kommt bald",
 		pickProvider: "Wähle einen Modellanbieter",
-		close: "Schließen",
 		signInRadius: "Bei Radius anmelden",
 		signInOpenRouter: "Mit OpenRouter anmelden",
 		radiusWhy: "Erweitere dein Pi um weitere Fähigkeiten, Kontrolle und Effizienz.",

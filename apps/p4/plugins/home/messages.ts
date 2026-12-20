@@ -28,7 +28,6 @@ export const messages = homePlugin.messages({
 		onlyThisDevice: "Only on this device",
 		comingSoon: "Coming soon",
 		pickProvider: "Pick a model provider",
-		close: "Close",
 		signInRadius: "Sign in to Radius",
 		signInOpenRouter: "Sign in with OpenRouter",
 		radiusWhy: "Extend your Pi with further capabilities, control and efficiency.",

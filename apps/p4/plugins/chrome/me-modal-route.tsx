@@ -287,8 +287,8 @@ function DesktopMe({ groups, shown, signOut, close, route }: FormProps) {
 
 /**
  * A phone's form: a sheet at the window's height in pages. Its bar: Back at its start on a section's page (in place,
- * to the list), the section's title in its middle, the close button at its end on every page, both a touch target of
- * 48 px. The list's page: the head, the groups as rows, Sign out below them; a page comes in from the side it goes to.
+ * to the list, or out of the sheet from the list), and the section's title in its middle. The list's page: the head,
+ * the groups as rows, Sign out below them; a page comes in from the side it goes to.
  */
 function PhoneMe({ groups, shown, signOut, close, route }: FormProps) {
 	const { t } = useMessages(messages);
@@ -311,7 +311,19 @@ function PhoneMe({ groups, shown, signOut, close, route }: FormProps) {
 					<Drawer.Popup className={styles.sheet} data-me="sheet" ref={scope.ref}>
 						<CommandScopeProvider scope={scope}>
 							<div className={styles.sheetBar}>
-								{shown.kind === "list" ? null : (
+								{shown.kind === "list" ? (
+									<Drawer.Close
+										render={
+											<IconButton
+												aria-label={t("close")}
+												className={`${touch.touch} ${styles.back}`}
+												data-me-close=""
+											/>
+										}
+									>
+										<ArrowBackIcon />
+									</Drawer.Close>
+								) : (
 									<IconButton
 										aria-label={t("back")}
 										className={`${touch.touch} ${styles.back}`}
@@ -326,17 +338,6 @@ function PhoneMe({ groups, shown, signOut, close, route }: FormProps) {
 										{chosen.title}
 									</Drawer.Title>
 								)}
-								<Drawer.Close
-									render={
-										<IconButton
-											aria-label={t("close")}
-											className={`${touch.touch} ${styles.sheetClose}`}
-											data-me-close=""
-										/>
-									}
-								>
-									<CloseIcon />
-								</Drawer.Close>
 							</div>
 							<div
 								className={styles.page}

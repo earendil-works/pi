@@ -78,7 +78,7 @@
 	display: flex;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-small);
-	/* Centre Close on the same axis as the trailing chevrons, opposite the mini square. */
+	/* Centre the expand control on the same axis as the trailing chevrons. */
 	margin-inline-end: calc(-1 * var(--semantic-dimension-space-padding-medium));
 	padding-block-end: var(--semantic-dimension-space-padding-small);
 }

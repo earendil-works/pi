@@ -185,6 +185,7 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 			);
 			await browser.settled(drawer);
 			const header = `${drawer} [data-settings-drawer-head]`;
+			assert.ok(await browser.evaluate(`document.querySelector('${drawer} [data-sheet-close]') === null`));
 			assert.equal(
 				await browser.evaluate(`(() => {
 					const sheet = document.querySelector('${drawer}');
@@ -229,7 +230,10 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 				`document.querySelector('${drawer} [data-coding-session-settings-drawer="manage"] [data-things-shows-things]') !== null`,
 			);
 			await browser.settled(drawer);
-			await browser.click(`${header} [data-sheet-close]`);
+			const handle = await browser.box(`${drawer} [data-things-drawer-handle]`);
+			const x = handle.x + handle.width / 2;
+			const y = handle.y + handle.height / 2;
+			await browser.swipe(x, y, x, Math.min(PHONE.height - 1, y + 280));
 			await browser.wait(
 				`document.querySelector('${drawer}') === null && document.querySelector('${notesRow}') !== null`,
 			);

@@ -57,11 +57,6 @@
 	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
 }
 
-.detailClose {
-	min-block-size: var(--semantic-dimension-size-x-large);
-	min-inline-size: var(--semantic-dimension-size-x-large);
-}
-
 .body,
 .detailBody {
 	--search-field-ring-room: var(--semantic-dimension-border-width-focus-halo) 0;
@@ -80,11 +75,4 @@
 /* The framed sheets use Elanor's default inline padding. Settings details use the row drawer's own inset. */
 [data-sheet-frame="drawer"] > .body {
 	--sheet-gutter: var(--semantic-dimension-space-padding-x-large);
-}
-
-/* Keep the icon centred on the last 2rem of content, with a larger touch target around it. */
-.drawer .close {
-	min-block-size: var(--semantic-dimension-size-x-large);
-	min-inline-size: var(--semantic-dimension-size-x-large);
-	margin-inline-end: calc(-1 * var(--semantic-dimension-space-padding-medium));
 }

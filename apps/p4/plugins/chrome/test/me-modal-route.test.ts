@@ -217,17 +217,15 @@ describe("the person's own modal route", { skip: BROWSER_SKIP }, () => {
 					await at(page, meOver(settings, "sign-ins"));
 					await shows(page, "sign-ins");
 					if (width === "phone") {
-						// Review round 2 (B): Back and the close button are touch targets of 48 px.
+						// Back is the single control in the section's bar, with a 48 px touch target.
 						assert.deepEqual(
-							await page.browser.evaluate(
-								`["[data-me-back]", "[data-me-close]"].map((at) => { const box = document.querySelector(at).getBoundingClientRect(); return [box.width, box.height]; })`,
-							),
-							[
-								[48, 48],
-								[48, 48],
-							],
+							await page.browser.evaluate(`(() => {
+								const box = document.querySelector("[data-me-back]").getBoundingClientRect();
+								return [box.width, box.height];
+							})()`),
+							[48, 48],
 						);
-						// A section's bar has Back to the sections, in place; the sections' bar has the close button.
+						assert.ok(await page.browser.evaluate(`document.querySelector("[data-me-close]") === null`));
 						await page.browser.click("[data-me-back]");
 						await at(page, meOver(settings));
 						await shows(page, "");
