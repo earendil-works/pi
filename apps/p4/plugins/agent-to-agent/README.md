@@ -80,8 +80,13 @@ server:     the kind's method decides by the rules above, on reads taken at the 
 - A session's inbox is the plugin's own object `SessionInbox { session }` on the server: read by whoever is present at
   the session, set by people at Editor and agents at Admin; the inbox row on Settings and the agents' `inbox` tool hold
   it.
+- The agent network in effect at a workspace, as the Share note shows it, is the plugin's own object
+  `NetworkInEffect { workspace }` on the server, held by whoever is present there: it follows their things list of the
+  kind there to the thing in effect, and that thing and its place to `AgentNetwork { thing, place }`, one per network
+  for every holder (its switches and its place's name, read as the server); a move or another thing coming into effect
+  holds the new network and lets go of the old. One hold, so the note costs Share no wave of its own.
 - The page: the inbox row is `switchesPage`'s `more` part; the Share note is the plugin's entry in the things plugin's
-  `ShareParts` registry (`/v1/web/things`), drawn atop Share and in an invite link's sheet.
+  `ShareParts` registry (`/v1/web/things`), drawn atop Share and in an invite link's sheet from `NetworkInEffect`.
 
 ## For plugins
 

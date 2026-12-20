@@ -2,23 +2,22 @@
 // its switches, a value per thing (written by `making` from its input, one switch flipped in the value's transaction,
 // retired with the thing by the base), and its broker methods (`broker.ts`), which act as the server; its store
 // (`store.ts`), emptied of a session removed for good (`SessionRemoved`), a session's inbox (`inbox-object.ts`, for its
-// Settings and the agents' `inbox` tool), and its Selection of a network's sessions (`list.ts`). The plugin makes no
-// thing itself but through its `seed`.
+// Settings and the agents' `inbox` tool), the agent network in effect at a workspace for the note on Share
+// (`network-object.ts`), and its Selection of a network's sessions (`list.ts`). The plugin makes no thing itself but
+// through its `seed`.
 
 import { defineFacet } from "@earendil-works/p4/v1";
-import { MANAGE, switchesValue } from "@earendil-works/p4/v1/harness";
+import { MANAGE } from "@earendil-works/p4/v1/harness";
 import { ServerRuntime, serveSelections, thingServer } from "@earendil-works/p4/v1/server";
 import { SessionRemoved } from "@earendil-works/p4/v1/server/sessions";
 import { type Broker, brokerMethods } from "./broker.ts";
 import { A2A_SWITCHES, MessagesKind } from "./contract.ts";
 import { serveSessionInbox } from "./inbox-object.ts";
 import { NetworkSessions } from "./list.ts";
+import { serveNetwork } from "./network-object.ts";
 import { A2AStore } from "./own.server.ts";
-import { agentToAgentPlugin } from "./plugin.ts";
 import { serveStore } from "./store.ts";
-
-/** Each agent to agent thing's switches off: every switch on until written. */
-const Switches = agentToAgentPlugin.thingValue(MessagesKind, "switches", switchesValue(A2A_SWITCHES));
+import { Switches } from "./switches.ts";
 
 /** The switches the kind knows among `names`, in its order (`manage` last), each once. */
 const KNOWN = [...A2A_SWITCHES, MANAGE] as const;
@@ -27,6 +26,7 @@ const inKindOrder = (names: readonly string[]) => KNOWN.filter((name) => names.i
 export default defineFacet((host, self) => {
 	serveStore(host);
 	serveSessionInbox(host);
+	serveNetwork(host);
 	// A session removed for good takes its inbox and every grant it gave or holds.
 	self.contribute(SessionRemoved, async (session, ctx) => {
 		await (await ctx.get(A2AStore, {})).forget({ session }, ctx);

@@ -2,10 +2,11 @@
 // thing and a session below it: the Settings part words its tools as a person would (the note, one row per tool, then
 // Agents pick their own tools), and at a session ends with its inbox (its default named, Private's too) that a holder
 // of Edit sets with a pick and anyone else reads, Not available where it is refused; none at a place. The note on Share
-// names the agent network (by the place its thing lives at, Pi as Global) in a session's words or a place's, says
-// nothing on a thing's Share, and goes while messaging, reading answers and stopping are all switched off (mounted so,
-// it leaves no member read and unused); Not available where the place can't be named or is refused. The tools' steps in
-// words: an inbox's as a read or a set by its arguments.
+// draws the agent network in effect as the server's `NetworkInEffect` shows it (the rules that decide it are
+// `network-object.test.ts`'s): named by its place in the reader's words (Pi as Global), in a session's words or a
+// place's; nothing on a thing's Share or while it shows none (mounted so, it leaves no member read and unused), back as
+// it shows one; Not available where it or the place is refused. The tools' steps in words: an inbox's as a read or a
+// set by its arguments.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -25,7 +26,7 @@ import { type CardCall, ToolCards } from "@earendil-works/p4/v1/web/transcript";
 import { waitFor } from "@testing-library/dom";
 import { type InboxState, MessagesKind } from "../contract.ts";
 import { messages } from "../messages.ts";
-import { SessionInbox } from "../own.ts";
+import { NetworkInEffect, type NetworkShown, SessionInbox } from "../own.ts";
 
 const pi = ids.workspace("pi");
 const webshop = ids.workspace("webshop");
@@ -35,26 +36,45 @@ const network = ids.thing("network", MessagesKind);
 let page: PageStandIns | undefined;
 afterEach(() => page?.close(context));
 
-/** The network thing's switches off, as the open page's stand-in serves them. */
-let disabled: ReturnType<typeof standInValue<Switch[]>>;
-
 /** One of the kind's switches. */
 type Switch = "send" | "answer" | "stop" | "list" | "manage";
 
-/** What a case seeds: the switches off, the session's inbox, whether the reader may set it, whether it is Private. */
+/** The network in effect as the note's stand-in shows it, at every workspace. */
+let shownNetwork: ReturnType<typeof standInValue<NetworkShown>>;
+
+/** What a case seeds: the session's inbox, whether the reader may set it, the network in effect, whether they hold it. */
 type Seed = {
-	readonly off?: Switch[];
 	readonly inbox?: InboxState;
 	readonly admits?: "edit" | "read" | "none";
+	readonly network?: NetworkShown;
+	readonly note?: "read" | "none";
 };
 
 /**
  * Pi (stored as "Root": the reader's word for it is Global) with its network thing, and webshop > deploy (a session)
- * below it, Anna holding deploy's inbox as `admits` says (Edit by default; `none`: refused).
+ * below it, Anna holding deploy's inbox as `admits` says (Edit by default; `none`: refused) and the network in effect
+ * anywhere as `network` and `note` say (Pi's, held, by default).
  */
-async function open({ off = [], inbox = DEFAULT, admits = "edit" }: Seed = {}): Promise<PageStandIns> {
-	disabled = standInValue<Switch[]>(off);
+async function open({
+	inbox = DEFAULT,
+	admits = "edit",
+	network: inEffect = GLOBAL,
+	note = "read",
+}: Seed = {}): Promise<PageStandIns> {
+	// The network thing's switches off, as its Settings shows them.
+	const off = standInValue<Switch[]>([]);
+	shownNetwork = standInValue<NetworkShown>(inEffect);
 	const shown = standInValue<InboxState>(inbox);
+	const networkInEffect: StandIn = {
+		serve: (host) =>
+			host.serve(
+				NetworkInEffect,
+				(_params, _principal, _admitted, self) => ({ network: shownNetwork.watch(self) }),
+				{
+					admit: () => constant(ADMISSIONS[note]),
+				},
+			),
+	};
 	const sessionInbox: StandIn = {
 		serve: (host, calls) =>
 			host.serve(
@@ -98,7 +118,6 @@ async function open({ off = [], inbox = DEFAULT, admits = "edit" }: Seed = {}): 
 			},
 			serve: [
 				standIn(MessagesKind, ({ self }) => {
-					const off = disabled;
 					return {
 						disabled: () => off.watch(self),
 						switchTool: async ({ tool, on }) => {
@@ -110,6 +129,7 @@ async function open({ off = [], inbox = DEFAULT, admits = "edit" }: Seed = {}): 
 					};
 				}),
 				sessionInbox,
+				networkInEffect,
 			],
 		},
 		context,
@@ -119,11 +139,20 @@ async function open({ off = [], inbox = DEFAULT, admits = "edit" }: Seed = {}): 
 
 const DEFAULT: InboxState = { inbox: "open", set: false, private: false };
 
-/** The inbox's admission by what a case seeds. */
+/** Pi's network (Pi stored as "Root"), in effect everywhere below it. */
+const GLOBAL: NetworkShown = {
+	kind: "network",
+	thing: network,
+	place: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" },
+};
+
+const NONE: NetworkShown = { kind: "none" };
+
+/** The inbox's and the note's admission by what a case seeds. */
 const ADMISSIONS = {
 	edit: allow({ granted: ["edit"] as const }),
 	read: allow({}),
-	none: deny("test: not present in this session"),
+	none: deny("test: not present here"),
 };
 
 /** A method the page never calls: refused, so a call would fail its case. */
@@ -212,10 +241,10 @@ describe("the note on Share", () => {
 		assert.deepEqual(p.errors, []);
 	});
 
-	it("mounted with messaging, answers and stopping all off, leaves no hold's member read and unused", async () => {
-		const p = await open({ off: ["send", "answer", "stop"] });
-		// Beside the thing's Settings at the session, which holds the same thing and place (one reference each per
-		// page): once its inbox row shows, the note's holds have answered too.
+	it("mounted with no network shown, leaves no hold's member read and unused", async () => {
+		const p = await open({ network: NONE });
+		// Beside the thing's Settings at the session, which holds the same place (one reference each per page): once its
+		// inbox row shows, the note's holds have answered too.
 		p.render(
 			<>
 				<SharePartsAt slot="share" workspace={deploy} />
@@ -230,11 +259,9 @@ describe("the note on Share", () => {
 		assert.deepEqual(p.errors, []);
 	});
 
-	it("says Not available where the network's place can't be named", async () => {
-		const p = await open();
+	it("says Not available where the network in effect is refused", async () => {
+		const p = await open({ note: "none" });
 		p.render(<SharePartsAt slot="share" workspace={deploy} />);
-		await p.screen.findByText(/other sessions in the agent network of Global/);
-		p.behavior.setTicks(pi, "none");
 		await waitFor(() => assert.ok(document.querySelector("[data-things-not-available]") !== null, "said"));
 		assert.ok(document.querySelector("[data-a2a-network]") === null, "no note naming nothing");
 		assert.deepEqual(p.errors, []);
@@ -249,7 +276,7 @@ describe("the note on Share", () => {
 		assert.deepEqual(p.errors, []);
 	});
 
-	it("says nothing on a thing's Share, and goes while messaging, answers and stopping are all off", async () => {
+	it("says nothing on a thing's Share, and goes while no network is shown, back as one is", async () => {
 		const p = await open();
 		p.render(
 			<>
@@ -259,10 +286,10 @@ describe("the note on Share", () => {
 		);
 		const notes = () => document.querySelectorAll("[data-a2a-network]").length;
 		await waitFor(() => assert.equal(notes(), 1, "the place's note alone, none on the thing's Share"));
-		disabled.set(["send", "answer", "stop"]);
-		await waitFor(() => assert.equal(notes(), 0, "gone while they are off"));
-		disabled.set(["send", "answer"]);
-		await waitFor(() => assert.equal(notes(), 1, "back with stopping on"));
+		shownNetwork.set(NONE);
+		await waitFor(() => assert.equal(notes(), 0, "gone while none is shown"));
+		shownNetwork.set(GLOBAL);
+		await waitFor(() => assert.equal(notes(), 1, "back as one is"));
 		assert.deepEqual(p.errors, []);
 	});
 });
