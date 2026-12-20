@@ -1,5 +1,5 @@
 // The chrome plugin's web facet: the page's root (`PageRoot`, the frame), the components and editors it offers, the
-// owner's Plugins app and the person's own modal route (and the rows of its profile, `ProfileValueRow`). Its page holds
+// owner's Plugins app and the person's own modal route. Its page holds
 // (`Me`, Pi, the owner's `pi.control.plugins`, the appearance) are held from the page's start for its life.
 
 import { defineFacet, PI_WORKSPACE, Translations } from "@earendil-works/p4/v1";
@@ -15,7 +15,7 @@ import {
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import { modalRouteView, PageRoot } from "@earendil-works/p4/v1/web/kit";
-import { ProfileValueRow, preferenceView } from "@earendil-works/p4/v1/web/preferences";
+import { preferenceView } from "@earendil-works/p4/v1/web/preferences";
 import { AppTilesPart } from "./app-tiles.tsx";
 import { ChromeCommandsHold, chromeCommands } from "./commands.tsx";
 import {
@@ -35,7 +35,6 @@ import { Frame } from "./frame.tsx";
 import { LanguagePicker } from "./language.tsx";
 import { Language } from "./language-preference.ts";
 import { MeModalRoutePart } from "./me-modal-route.tsx";
-import { ProfileValueRowPart } from "./me-profile.tsx";
 import { messages } from "./messages.ts";
 import { PersonInitialPart } from "./person-initial.tsx";
 import { chromePlugin } from "./plugin.ts";
@@ -61,7 +60,6 @@ export default defineFacet((host, self) => {
 		componentOf(TitleBarTitle, TitleBarTitlePart),
 		componentOf(AppTiles, AppTilesPart),
 		componentOf(PersonInitial, PersonInitialPart),
-		componentOf(ProfileValueRow, ProfileValueRowPart),
 	]);
 	self.contribute(Translations, messages.translations);
 	self.contribute(PiSettings, [

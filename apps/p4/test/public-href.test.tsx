@@ -1,11 +1,11 @@
-// `usePublicHref` (`src/things/public-href.ts`) on page stand-ins: `undefined` until `PublicOrigin` answered, then a
+// `usePublicHref` (`src/things/public-href.ts`) on page stand-ins: `undefined` until `PublicBase` answered, then a
 // function making a link's `href` absolute: a path after the Pi's public base (a relay's page of the Pi keeps its own
 // path), at the page's own origin where the answer is `null`; an absolute `href` (a framing host's link base) as it is,
 // either way.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, PublicOrigin } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, PublicBase } from "@earendil-works/p4/v1";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
 import { usePublicHref } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
@@ -40,12 +40,12 @@ describe("usePublicHref", () => {
 	it("answers nothing until the public base answered, then a path after that base", async () => {
 		// A relay's page of the Pi, under a path: the path goes after it, never in its place.
 		const origin = "https://relay.test/pi/example/server";
-		page = await pageStandIns({ publicOrigin: origin }, context);
-		page.frames.gate(PublicOrigin.name);
+		page = await pageStandIns({ publicBase: origin }, context);
+		page.frames.gate(PublicBase.name);
 		page.render(<Probe />);
 		await waitFor(() =>
 			assert.ok(
-				page!.frames.held().some((frame) => frame.kind === "hold" && frame.contract === PublicOrigin.name),
+				page!.frames.held().some((frame) => frame.kind === "hold" && frame.contract === PublicBase.name),
 				"the public origin's hold held back",
 			),
 		);

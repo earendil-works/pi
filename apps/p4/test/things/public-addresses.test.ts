@@ -1,6 +1,6 @@
 // This Pi's public addresses (`PublicAddresses`, `public-address-object.ts`, target §10) as a relay that is no Radius
 // and a host name contribute them (test plugins): an invite link starts at the relay's join URL with its token in the
-// path, and the page's `PublicOrigin` answers the relay's base as `base`; a host name's alone starts the link at its own
+// path, and the page's `PublicBase` answers the relay's base as `base`; a host name's alone starts the link at its own
 // invite page, the token after `#`, and its origin is `base` and `host`; with both, the relay's ranks first and the host
 // name stays `host`; with none contributed, or one withdrawn (`null`), the link is the base's invite path with the token
 // after `#` and `base` and `host` are `null`. A second contribution of a kind is reported, the first kept.
@@ -14,7 +14,7 @@ import {
 	INVITE_PATH,
 	type P4Principal,
 	type PluginFacet,
-	PublicOrigin,
+	PublicBase,
 	type Source,
 	until,
 	Workspace,
@@ -84,14 +84,14 @@ function invite(pi: WorkspaceId, principal: P4Principal): Promise<string> {
 	);
 }
 
-/** `PublicOrigin`'s `member` as `principal` reads it, once it passes `done`. */
+/** `PublicBase`'s `member` as `principal` reads it, once it passes `done`. */
 function originUntil(
 	principal: P4Principal,
 	done: (origin: string | null) => boolean,
 	member: "base" | "host" = "base",
 ): Promise<string | null> {
 	return w!.host.root(
-		async (ctx) => until((await ctx.get(PublicOrigin, {}))[member], done, within(`the public ${member}`, ctx)),
+		async (ctx) => until((await ctx.get(PublicBase, {}))[member], done, within(`the public ${member}`, ctx)),
 		context,
 		{ principal },
 	);

@@ -139,8 +139,8 @@ export async function transcriptWorld(
 		readonly storage?: Readonly<Record<string, string>>;
 		/** Holds every session's agent thing loading until it settles. */
 		readonly agentOpens?: Promise<void>;
-		/** The Pi's public origin (`PublicOrigin`; by default none: links at the page's own). */
-		readonly publicOrigin?: string;
+		/** The Pi's public origin (`PublicBase`; by default none: links at the page's own). */
+		readonly publicBase?: string;
 	},
 	context: Context,
 ): Promise<TranscriptWorld> {
@@ -196,7 +196,7 @@ export async function transcriptWorld(
 				...(options.viewport === undefined ? {} : { viewport: options.viewport }),
 				...(options.answers === undefined ? {} : { answers: options.answers }),
 				...(options.storage === undefined ? {} : { storage: options.storage }),
-				...(options.publicOrigin === undefined ? {} : { publicOrigin: options.publicOrigin }),
+				...(options.publicBase === undefined ? {} : { publicBase: options.publicBase }),
 			},
 			context,
 		);

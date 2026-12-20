@@ -641,8 +641,8 @@ export {
 // The device policy's restrictions as owners read them (target §4, "Policy").
 export { PolicyReport, PolicyReportView } from "../../things/policy-report.ts";
 export { PolicyValues } from "../../things/policy-values-report.ts";
-// This Pi's public origin, for addresses a page hands to someone else.
-export { PublicOrigin } from "../../things/public-origin.ts";
+// This Pi's public base, where addresses a page hands to someone else start.
+export { PublicBase } from "../../things/public-base.ts";
 export {
 	QuestionDelivery,
 	QuestionFields,

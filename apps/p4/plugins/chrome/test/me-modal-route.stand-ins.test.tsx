@@ -57,7 +57,6 @@ import { type OnPiece, SettingsIcon, ValueRow } from "@earendil-works/p4/v1/web"
 import {
 	type PreferenceControlProps,
 	type PreferenceSectionProps,
-	ProfileValueRow,
 	preferenceSection,
 	preferenceView,
 	profileRow,
@@ -158,7 +157,7 @@ function ProbeSection({ piece, onPiece }: PreferenceSectionProps) {
 /** A plugin's row of the profile: a linked account's, its end a link. */
 function ProbeAccountRow() {
 	return (
-		<ProfileValueRow
+		<ValueRow
 			data={{ "data-probe-account": "" }}
 			label="Probe account"
 			value={<a href="https://account.test/">Settings</a>}
@@ -560,6 +559,24 @@ describe("the person's name in their own modal route", () => {
 		await page.user.type(field, "b");
 		await waitFor(() => assert.ok(row.querySelector("[data-error-line]") === null, "the refusal gone"));
 		assert.equal(field.getAttribute("aria-invalid"), "false");
+	});
+
+	// Astra, review round 2: typing while a name was on its way was left unsaved; a refusal after Escape marked the name.
+	it("holds the field while a name is on its way; taken back meanwhile, its refusal marks nothing", async () => {
+		const page = await opened(at("profile"));
+		const answer = Promise.withResolvers<never>();
+		renamed = () => answer.promise;
+		const field = await nameField();
+		await page.user.clear(field);
+		await page.user.type(field, "Bo{Enter}");
+		await waitFor(() => assert.equal(field.readOnly, true, "read only while it is on its way"));
+		await page.user.keyboard("{Escape}");
+		await waitFor(() => assert.equal(field.value, "Anna", "the edit taken back"));
+		answer.reject(new Error("That name is taken."));
+		await waitFor(() => assert.equal(field.readOnly, false, "editable once it answered"));
+		assert.ok(field.closest("ul")!.querySelector("[data-error-line]") === null, "no refusal said");
+		assert.equal(field.getAttribute("aria-invalid"), "false");
+		assert.deepEqual(renames(), ["Bo"]);
 	});
 
 	it("takes back an edit on Escape and stops there; the next Escape closes the modal route", async () => {

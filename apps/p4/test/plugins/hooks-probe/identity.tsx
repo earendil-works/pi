@@ -359,7 +359,7 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 	usePreHold: () => usePreHold(),
 	usePreference: () => usePreference(Flag),
 	usePrivatePreview: ({ w }) => usePrivatePreview(w),
-	// `undefined` until `PublicOrigin` answered, then the function while the origin stays.
+	// `undefined` until `PublicBase` answered, then the function while the origin stays.
 	usePublicHref: () => usePublicHref(),
 	useRegistry: () => useRegistry(PageConnection),
 	useReportedList: () => useReportedList(ASKED, GROUPS, LIMITS),

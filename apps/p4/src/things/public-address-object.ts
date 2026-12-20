@@ -1,12 +1,12 @@
-// The public addresses (`PublicAddresses`: a relay's, then a host name's) and the page's view of them (`PublicOrigin`).
+// The public addresses (`PublicAddresses`: a relay's, then a host name's) and the page's view of them (`PublicBase`).
 
 import { type FacetHost, keyedEntries, type P4Principal } from "@earendil-works/p4/v1";
 import { type PublicAddress, PublicAddresses } from "./contract.server.ts";
-import { PublicOrigin } from "./public-origin.ts";
+import { PublicBase } from "./public-base.ts";
 
 /**
  * Serves `PublicAddresses` (the first contribution of each kind that is not `null`, best first; a second of a kind
- * reported) and `PublicOrigin` on `host`.
+ * reported) and `PublicBase` on `host`.
  */
 export function servePublicAddresses(host: FacetHost<P4Principal>): void {
 	host.serve(PublicAddresses, {
@@ -15,7 +15,7 @@ export function servePublicAddresses(host: FacetHost<P4Principal>): void {
 			return byKind.size === 0 ? NONE : RANK.flatMap((kind) => byKind.get(kind)?.value ?? []);
 		},
 	});
-	host.serve(PublicOrigin, (_params, _principal, self) => {
+	host.serve(PublicBase, (_params, _principal, self) => {
 		const addresses = self.registry(PublicAddresses);
 		return {
 			base: self.derive([addresses], ([now]) => (now[0] === undefined ? null : baseOf(now[0]))),

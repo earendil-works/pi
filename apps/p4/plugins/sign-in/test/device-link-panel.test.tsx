@@ -3,7 +3,7 @@
 // the page's origin and shows it in a field with Copy, until when it works and its QR code, then offers a new one,
 // which replaces it (one call each); a link on a loopback address says to open it in another browser on this device and
 // has no QR code, one at a host name doesn't; an expired link goes, a line saying so; a refusal shows its words under the button. Without a host name
-// (`PublicOrigin`'s `host`) the plugins' parts at `device` (`PublicAddressParts`) follow, in their order; with one,
+// (`PublicBase`'s `host`) the plugins' parts at `device` (`PublicAddressParts`) follow, in their order; with one,
 // none.
 
 import assert from "node:assert/strict";

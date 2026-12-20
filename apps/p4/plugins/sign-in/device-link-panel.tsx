@@ -3,13 +3,13 @@
 // opened to show one (`start: "link"`), a link made at once, once per mount. Made, the link shows in a field with Copy,
 // its QR code to scan with the other device, and until when it works; one on a loopback address says to open it in
 // another browser on this device, with no QR code. The button then makes a new one, which replaces it. Once it expired, it goes and a line says so. A refusal
-// (a page a relay serves, the Pi with no host name) shows under the button. Without a host name (`PublicOrigin`'s
+// (a page a relay serves, the Pi with no host name) shows under the button. Without a host name (`PublicBase`'s
 // `host`) a link opens only in another browser on this device, which the hint says on a loopback address, and the ways
 // other plugins offer to reach the Pi follow (`PublicAddressParts` at `device`: the relay's address to sign in at, an
 // offer of a host name).
 
 import { Button, CopyButton, Input, Stack } from "@earendil-works/elanor-react";
-import { type EpochMs, isLoopback, PublicOrigin } from "@earendil-works/p4/v1";
+import { type EpochMs, isLoopback, PublicBase } from "@earendil-works/p4/v1";
 import { MySignIns } from "@earendil-works/p4/v1/sign-in";
 import {
 	ErrorLine,
@@ -38,7 +38,7 @@ const HOST = ["host"] as const;
 /** `SignInAnotherDevice`'s implementation (see the file's head). */
 export function DeviceLinkPanel({ start = "hint" }: { readonly start?: DeviceLinkStart }) {
 	const hold = useHeld(MySignIns, {}, NO_READ);
-	const origins = useHeld(PublicOrigin, {}, HOST);
+	const origins = useHeld(PublicBase, {}, HOST);
 	// Not known yet or at all (loading, failed, unavailable): as with one, the server decides where the link opens.
 	const hosted = origins.kind !== "ready" || origins.held.data.host !== null;
 	switch (hold.kind) {

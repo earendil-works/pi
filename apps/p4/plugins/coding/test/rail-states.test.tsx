@@ -227,7 +227,7 @@ describe("the rail's menu", () => {
 });
 
 describe("the rail's Copy link", () => {
-	// Astra, review 2: a link copied before `PublicOrigin` answered named the page's own address.
+	// Astra, review 2: a link copied before `PublicBase` answered named the page's own address.
 	it("offers Copy link only once the public origin is known, in the menu open meanwhile", async () => {
 		const fixture = railFixtures.tree();
 		// The frame's acts while `usePublicHref` answers nothing, and once it answered.

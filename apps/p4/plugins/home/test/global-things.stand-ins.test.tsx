@@ -1,5 +1,5 @@
 // Home's Global things (`global-things.ts`) on page stand-ins: the public address is in effect while others reach the
-// Pi somewhere, at a public origin (`PublicOrigin`: Radius's remote access, on, or a host name of its own); with
+// Pi somewhere, at a public origin (`PublicBase`: Radius's remote access, on, or a host name of its own); with
 // neither it is muted, only on this device.
 
 import assert from "node:assert/strict";
@@ -15,10 +15,10 @@ const pi = ids.workspace("pi");
 const address = ids.thing("address", PublicAddressKind);
 
 /**
- * The page: Pi with the public address and its host names `hosts`, the Pi's public origin `publicOrigin` (by default
+ * The page: Pi with the public address and its host names `hosts`, the Pi's public origin `publicBase` (by default
  * its first host name's, as the server answers it).
  */
-function addressPage(hosts: readonly string[], publicOrigin?: string) {
+function addressPage(hosts: readonly string[], publicBase?: string) {
 	return pageStandIns(
 		{
 			builtIns: ["things"],
@@ -30,7 +30,7 @@ function addressPage(hosts: readonly string[], publicOrigin?: string) {
 				things: [{ thing: address, kind: PublicAddressKind.name, name: "Public address", ticks: ["edit"] }],
 			},
 			kinds: [PublicAddressKind],
-			...(publicOrigin === undefined ? {} : { publicOrigin }),
+			...(publicBase === undefined ? {} : { publicBase }),
 			...(hosts[0] === undefined ? {} : { publicHost: `https://${hosts[0]}` }),
 			serve: [
 				standIn(PublicAddressKind, ({ answer }) => ({

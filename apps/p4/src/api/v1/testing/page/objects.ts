@@ -3,7 +3,7 @@
 // (`ThingsList`, `ManagedThingsList`), a Selection's list (`SelectionList`, paged as the real one is), `Locate`,
 // `TargetNames`, `Me` (who the page is signed in as: their row of the Pi's people while it has one, live), `MyMarks`,
 // `DefaultApp` (Set for an owner, live), `ThingKindsView` (the kinds the test names, `kinds.ts`),
-// `FilePolicy` (the seeded kinds' locks and defaults), `PublicOrigin` (where others reach the Pi), the person's
+// `FilePolicy` (the seeded kinds' locks and defaults), `PublicBase` (where others reach the Pi), the person's
 // preferences (`MyPreferences`) and Chord's `LocaleChoice` (no pick). Each admits the person by the ticks the model
 // gives them there, live, as the things layer's admissions follow its answers, so a ticks change re-admits and the page
 // sees the grant change; a list is a Chord list over an ordered source of the model's rows, as the World's are. Every
@@ -48,7 +48,7 @@ import {
 import { Locate } from "../../../../things/locate.ts";
 import { MyMarks } from "../../../../things/marks.ts";
 import { Me, MeValue } from "../../../../things/me.ts";
-import { PublicOrigin } from "../../../../things/public-origin.ts";
+import { PublicBase } from "../../../../things/public-base.ts";
 import { SELECTION_PAGE } from "../../../../things/selection-list.ts";
 import { SelectionRowOrder } from "../../../../things/selection-spec.ts";
 import { TargetNames, TargetThingOrder, TargetWorkspaceOrder } from "../../../../things/target-names.ts";
@@ -177,7 +177,7 @@ export function serveStandIns(
 		readonly kinds: readonly AnyKind[];
 		readonly workspaceKinds: readonly WorkspaceKind[];
 		readonly filePolicy: readonly FilePolicyRow[];
-		readonly publicOrigin: string | null;
+		readonly publicBase: string | null;
 		readonly publicHost: string | null;
 	},
 ): void {
@@ -241,8 +241,8 @@ export function serveStandIns(
 		policies: constant({}),
 	}));
 	host.serve(FilePolicy, () => ({ kinds: constant([...seed.filePolicy]) }));
-	host.serve(PublicOrigin, () => ({
-		base: constant(seed.publicOrigin),
+	host.serve(PublicBase, () => ({
+		base: constant(seed.publicBase),
 		host: constant(seed.publicHost),
 	}));
 	host.serve(

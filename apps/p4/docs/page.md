@@ -326,7 +326,7 @@ list of places is counted separately: nothing drawn waits for its answer.
 
 - Page-wide data (the person, Pi, the owner's plugins) is a `pageHold(self, Hold)`: a component that holds through
   `useHeld` and renders nothing, rendered by the frame from the page's start. It goes out in the first wave.
-  The things plugin holds `PublicOrigin` this way: Copy link in a view or the coding rail reads the same live
+  The things plugin holds `PublicBase` this way: Copy link in a view or the coding rail reads the same live
   reference through `usePublicHref()` without fetching it on each open. The hook answers `undefined` until that
   answer is in, and Copy link is offered only then (the command menu, open meanwhile, offers it once it is); a drag
   carrying a link (a rail row, a sent chip) uses the page's own address until then, never held back.
@@ -899,7 +899,7 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   (a `PickRow`: a menu on a wide viewport, a small sheet on a phone, `/v1/web/preferences`), its refusal under the row.
   The profile's role and groups are `ValueRow`s, its name an Elanor `Input` at a `ValueRow`'s end (`control`), saved
   as it is left; a row a plugin adds to the profile (`profileRow`, `/v1/web/preferences`: a linked account's) draws
-  itself with `ProfileValueRow` (a `ValueRow`) or nothing. A sign-in is a `ValueRow` with its facts as its line and its
+  itself as a `ValueRow` or nothing. A sign-in is a `ValueRow` with its facts as its line and its
   Sign out at its end. An editor too big for a row is a section of its own (`preferenceSection`, the keys editor's):
   target §16.
 - Panes: `PaneLayout` (splits and tabs on a desktop, chips on a phone), a host's grid in a stored page slot of its own

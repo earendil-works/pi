@@ -3,8 +3,7 @@
 // "Linked" where the Pi knows no Radius shell of its gateway.
 
 import { Link } from "@earendil-works/elanor-react";
-import { ErrorLine, NotAvailable, useHeld, useMessages } from "@earendil-works/p4/v1/web";
-import { ProfileValueRow } from "@earendil-works/p4/v1/web/preferences";
+import { ErrorLine, NotAvailable, useHeld, useMessages, ValueRow } from "@earendil-works/p4/v1/web";
 import { messages } from "./messages.ts";
 import { MyRadiusLink } from "./own.ts";
 
@@ -22,14 +21,14 @@ export function RadiusProfileRow() {
 		case "loading":
 			return null;
 		case "unavailable":
-			return <ProfileValueRow data={ROW} label={t("profileLabel")} value={<NotAvailable />} />;
+			return <ValueRow data={ROW} label={t("profileLabel")} value={<NotAvailable />} />;
 		case "failed":
-			return <ProfileValueRow data={ROW} label={t("profileLabel")} value={<ErrorLine text={hold.error} />} />;
+			return <ValueRow data={ROW} label={t("profileLabel")} value={<ErrorLine text={hold.error} />} />;
 		case "ready": {
 			const { link } = hold.held.data;
 			if (link.kind === "none") return null;
 			return (
-				<ProfileValueRow
+				<ValueRow
 					data={ROW}
 					label={t("profileLabel")}
 					value={

@@ -127,7 +127,7 @@ async function identityOn(
 					defaults: [{ field: "models", by: "pi" }],
 				},
 			],
-			publicOrigin: "https://pi.example",
+			publicBase: "https://pi.example",
 			selections: [{ selection: Places, workspace: team, rows: [ids.workspace("p1")] }],
 			preferences: [[Flag, true]],
 			address: `/w/${pi}/${team}`,

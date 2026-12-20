@@ -108,7 +108,8 @@
 	inline-size: 100%;
 }
 
-/* A file's text as it is: its lines kept, scrolling across when long, in the code typeface. */
+/* A file's text as it is: its lines kept, scrolling across when long, in the code typeface, a tab two columns wide as
+ * everywhere code shows. */
 .text {
 	margin: 0;
 	padding-block: var(--semantic-dimension-space-padding-small);
@@ -116,6 +117,7 @@
 	font: var(--semantic-typography-code-secondary);
 	color: var(--semantic-color-text-primary);
 	white-space: pre;
+	tab-size: 2;
 }
 
 /* A text beside its line numbers: the numbers in a gutter that stays at the start as the text scrolls sideways, on the

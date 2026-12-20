@@ -156,7 +156,7 @@ Rules: target-api §18 ("Tool cards", the transcript's extension points, `Sessio
 | `CommandGroup`, `CommandItem`, `CommandMenuButton` | `/v1/web/commands` | a command menu page's choices; the menu's button |
 | `fileViewer(self, viewer)` (`FileViewers`), `FilesPane`, `FilePane`, `FolderPicker`, `FilePicker`, `FileLinksProvider` | `/v1/web/files` | how files show; the files' views; the pickers |
 | `homePart(self, part)` (`HomeParts`), the squares (`ThingSquare`, `ProviderSquare`, `Act`, `Hero`, …) | `/v1/web/home` | Home's tiles and pieces |
-| `preferenceView`, `preferenceSection`, `profileRow` (`PreferenceViews`, `PreferenceSections`, `ProfileRows`), `ProfileValueRow` | `/v1/web/preferences` | a preference's row, a section of the person's settings, a profile row |
+| `preferenceView`, `preferenceSection`, `profileRow` (`PreferenceViews`, `PreferenceSections`, `ProfileRows`) | `/v1/web/preferences` | a preference's row, a section of the person's settings, a profile row |
 | `ModelPicker`, `ProviderMark`, `ModelCommands`, `ModelChoices`, `ThinkingChoices`, `ModelsRow`, … | `/v1/web/providers` | model choice and providers' rows |
 | `MentionTypes`, `mentionType`, `thingMention` | `/v1/web/mentions` | what `@` names and how its chip draws |
 | `MachineSettingsParts` | `/v1/web/environments` | a part of every machine's Settings |

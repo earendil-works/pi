@@ -94,8 +94,8 @@ address Pi Roam hands to someone else is made from the first:
 - `Workspace.invite` answers `<join url>/<id>.<secret>` for a relay's, `<host origin>/_pi-roam/invite/#<id>.<secret>`
   for a host name's, else the relative address as before, which the page completes with `location.origin`.
 - The page's Copy link of a workspace or thing (the command and the coding rail's) starts at the Pi's public base,
-  read through `PublicOrigin` (`/v1`, one object for everyone) by `usePublicHref` (`/v1/web`); under a framing
-  host's link base the host's address is kept. `usePublicHref` answers `undefined` until `PublicOrigin` answered, and
+  read through `PublicBase` (`/v1`, one object for everyone) by `usePublicHref` (`/v1/web`); under a framing
+  host's link base the host's address is kept. `usePublicHref` answers `undefined` until `PublicBase` answered, and
   Copy link is offered only then: a link made before could name the page's loopback address on a Pi that has a
   Radius one. Only an answer of `null` (no public origin) makes it the page's own.
 - A dragged link (a coding rail row's, a sent mention chip's) takes the same public origin once `usePublicHref`
@@ -108,7 +108,7 @@ address plugin's, for its editors, how to add a host name.
 
 A device link (signing in another device of one's own, `plugins/sign-in/README.md`) never goes through the relay:
 Rule 2 counts a relayed sign-in only as the identity the relay names, which a link's isn't. It opens at the Pi's host
-name (`PublicOrigin`'s `host`) when there is one. Without one, "Sign in another device" draws the parts at `device`:
+name (`PublicBase`'s `host`) when there is one. Without one, "Sign in another device" draws the parts at `device`:
 the radius plugin's gives an owner, while remote access is online, the Pi's page in Radius (the shell's
 `/pi/<organization>/<server>`, Remote access's "Open in Radius") to open on the other device and sign in with Radius
 there, which signs in the owner identity; without it, its link to turning remote access on. Not the Pi's own origin at

@@ -24,7 +24,7 @@ import {
 	INVITE_PATH,
 	isChordError,
 	type PersonId,
-	PublicOrigin,
+	PublicBase,
 	until,
 	Workspace,
 	withTicks,
@@ -215,7 +215,7 @@ describe("the Pi's addresses at Radius", () => {
 	it("start a copied address at the Pi's page in the Radius shell, where Radius signs the reader in", async () => {
 		await w.online();
 		const base = await w.t.host.root(
-			async (ctx) => until((await ctx.get(PublicOrigin, {})).base, (now) => now !== null, within("the base", ctx)),
+			async (ctx) => until((await ctx.get(PublicBase, {})).base, (now) => now !== null, within("the base", ctx)),
 			context,
 			{ principal: await owner(w.t, context) },
 		);

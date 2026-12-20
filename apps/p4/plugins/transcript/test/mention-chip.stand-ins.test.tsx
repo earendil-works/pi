@@ -9,7 +9,7 @@
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, PublicOrigin } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, PublicBase } from "@earendil-works/p4/v1";
 import { PartyMention, thingMentionType } from "@earendil-works/p4/v1/mentions";
 import type { SendPart } from "@earendil-works/p4/v1/sessions";
 import { ids } from "@earendil-works/p4/v1/testing";
@@ -43,10 +43,10 @@ afterEach(async () => {
 
 /**
  * The probe's page on "Deploy fix", Leo among its people, the mention kind probe beside it, the Pi's public origin
- * `publicOrigin` (by default none), the frames from the first naming `gate` on held back; drawn.
+ * `publicBase` (by default none), the frames from the first naming `gate` on held back; drawn.
  */
 async function opened(
-	options: { readonly publicOrigin?: string; readonly gate?: string } = {},
+	options: { readonly publicBase?: string; readonly gate?: string } = {},
 ): Promise<TranscriptWorld> {
 	w = await transcriptWorld(
 		{
@@ -54,7 +54,7 @@ async function opened(
 			query: `?session=${DEPLOY}`,
 			facets: [{ name: "mention-kind", facet: mentionKind }],
 			answers: ANSWERS,
-			...(options.publicOrigin === undefined ? {} : { publicOrigin: options.publicOrigin }),
+			...(options.publicBase === undefined ? {} : { publicBase: options.publicBase }),
 		},
 		context,
 	);
@@ -147,12 +147,12 @@ describe("a mention's chip on stand-ins", () => {
 
 		it("carries its address at the Pi's public origin once known, the page's own before", async () => {
 			const origin = "https://pi.relay.test";
-			await opened({ publicOrigin: origin, gate: PublicOrigin.name });
+			await opened({ publicBase: origin, gate: PublicBase.name });
 			await conversation().writes.input({ author: READER, ...sent([CARD_MENTION]) }, context);
 			// Before the origin is known: the page's own address, the drag not held back.
 			const before = await dragged();
 			assert.ok(
-				w!.page.frames.held().some((frame) => frame.kind === "hold" && frame.contract === PublicOrigin.name),
+				w!.page.frames.held().some((frame) => frame.kind === "hold" && frame.contract === PublicBase.name),
 				"the public origin's hold still held back",
 			);
 			assert.equal(before.text, before.href, "the page's own address");

@@ -182,7 +182,7 @@ describe("the entry points", () => {
 			"Problem",
 			"ProblemRow",
 			"ProviderCompatSchema",
-			"PublicOrigin",
+			"PublicBase",
 			"QUERY_MAX",
 			"Question",
 			"QuestionDelivery",

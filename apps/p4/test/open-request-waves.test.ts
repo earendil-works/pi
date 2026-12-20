@@ -17,7 +17,7 @@
 // as the view goes: its last word, a call the page doesn't wait on to draw), "+ New here" 1 (the place's things
 // list an override kind's offer reads); Pi opens with nothing there, so its places draw their own views. Every built-in
 // plugin is in, the coding plugin too: the chrome reads only page-wide holds (the `Apps` registry, Pi, `DefaultApp`),
-// so it adds no wave to a reload or a typed link. Copy link's `PublicOrigin` is held once in the page's first wave,
+// so it adds no wave to a reload or a typed link. Copy link's `PublicBase` is held once in the page's first wave,
 // never again on opening either document. Counted separately: the defaults commands' one `RolePlaces` hold on Anna's
 // loads (`annasLoad`), which draws nothing and may share a wave with the view or send one of its own.
 // A place's Settings face in the coding app (its piece `~settings`, moved to in the document): a project needs its
@@ -36,7 +36,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, PublicOrigin } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, PublicBase } from "@earendil-works/p4/v1";
 import { Project } from "@earendil-works/p4/v1/coding";
 import {
 	BROWSER_SKIP,
@@ -338,8 +338,8 @@ describe("request waves per open", { skip: BROWSER_SKIP }, () => {
 			const second = pathTo([tree.pi, tree.team], `/t/${tree.documents[1]}?view=pi.markdown-documents.document`);
 			seen.second = await waves(page, moveTo(JSON.stringify(second)), drawn);
 			const held = heldPerWave(await page.browser.evaluate<Frame[]>("window.__frames"));
-			assert.ok(held[0]?.includes(PublicOrigin.name), "Copy link holds the public origin in the first wave");
-			assert.equal(held.flat().filter((name) => name === PublicOrigin.name).length, 1, "one hold across both opens");
+			assert.ok(held[0]?.includes(PublicBase.name), "Copy link holds the public origin in the first wave");
+			assert.equal(held.flat().filter((name) => name === PublicBase.name).length, 1, "one hold across both opens");
 			// The document's address names its view: a reload holds it with the page's first holds.
 			seen.reload = await annasLoad(page, drawn);
 			// An address naming no view (a typed link): `Locate` decides the view, whose hold opens the text: 3.

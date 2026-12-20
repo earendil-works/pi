@@ -1,5 +1,5 @@
 // The Radius row of the person's own profile (`profile-row.tsx`) on page stand-ins, drawn with the chrome's
-// `ProfileValueRow`, the person's link to Radius (`MyRadiusLink`) a stand-in the case sets live: no row while they are
+// the kit's `ValueRow`, the person's link to Radius (`MyRadiusLink`) a stand-in the case sets live: no row while they are
 // not linked; linked, "Radius" and a link to their account's settings at Radius, opened outside the page and sending no
 // referrer; "Linked" without a link where the Pi knows no Radius shell; the row coming as the link does.
 

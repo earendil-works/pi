@@ -142,11 +142,11 @@ export type PageStandInsOptions = {
 	 */
 	readonly filePolicy?: readonly FilePolicyRow[];
 	/**
-	 * Where the Pi's links to share start (`PublicOrigin`'s `base`: a relay's page of the Pi, an origin; by default its
+	 * Where the Pi's links to share start (`PublicBase`'s `base`: a relay's page of the Pi, an origin; by default its
 	 * host name's origin, else none: links use the page's origin).
 	 */
-	readonly publicOrigin?: string;
-	/** The Pi's host name's origin (`PublicOrigin`'s `host`; by default none). */
+	readonly publicBase?: string;
+	/** The Pi's host name's origin (`PublicBase`'s `host`; by default none). */
 	readonly publicHost?: string;
 	/** How the page's calls are answered (see `StandInAnswers`; by default none is: every call is refused). */
 	readonly answers?: StandInAnswers;
@@ -465,7 +465,7 @@ async function hosts(
 			kinds: options.kinds ?? [],
 			workspaceKinds: options.workspaceKinds ?? [],
 			filePolicy: options.filePolicy ?? [],
-			publicOrigin: options.publicOrigin ?? options.publicHost ?? null,
+			publicBase: options.publicBase ?? options.publicHost ?? null,
 			publicHost: options.publicHost ?? null,
 		});
 		servePeople(serving, model, calls, containerKinds(options.workspaceKinds ?? []));

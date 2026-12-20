@@ -5,7 +5,7 @@ import {
 	defineFacet,
 	GroupView,
 	PersonView,
-	PublicOrigin,
+	PublicBase,
 	Question,
 	type RequestId,
 	Translations,
@@ -191,7 +191,7 @@ const NO_READ = [] as const;
 
 /** Hold Copy link's origin from the first wave. Only its readers (`usePublicHref`) render when it changes. */
 function PublicOriginHold(): null {
-	useHeld(PublicOrigin, {}, NO_READ);
+	useHeld(PublicBase, {}, NO_READ);
 	return null;
 }
 

@@ -19,7 +19,7 @@
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, Locate, MyMarks, PublicOrigin, SelectionList } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, Locate, MyMarks, PublicBase, SelectionList } from "@earendil-works/p4/v1";
 import { mentionPart, WorkspaceMention } from "@earendil-works/p4/v1/mentions";
 import { SessionMention, SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { DESKTOP, ids, PHONE, Place, type Viewport } from "@earendil-works/p4/v1/testing";
@@ -95,7 +95,7 @@ describe("the rail", () => {
 
 	it("drags a row with its address at the Pi's public origin (desktop)", async () => {
 		const origin = "https://pi.relay.test";
-		page = await codingStandIns({ address: at([PI]), viewport: DESKTOP, publicOrigin: origin }, context);
+		page = await codingStandIns({ address: at([PI]), viewport: DESKTOP, publicBase: origin }, context);
 		const row = await present(`[data-coding-row='${P3}']`);
 		const own = new URL((row as HTMLAnchorElement).href);
 		const address = `${origin}${own.pathname}${own.search}`;
@@ -111,7 +111,7 @@ describe("the rail", () => {
 
 	it("drags a row with the page's own address while the public origin isn't known (desktop)", async () => {
 		page = await codingStandIns(
-			{ address: at([PI]), viewport: DESKTOP, publicOrigin: "https://pi.relay.test", failHolds: [PublicOrigin] },
+			{ address: at([PI]), viewport: DESKTOP, publicBase: "https://pi.relay.test", failHolds: [PublicBase] },
 			context,
 		);
 		const row = await present(`[data-coding-row='${P3}']`);

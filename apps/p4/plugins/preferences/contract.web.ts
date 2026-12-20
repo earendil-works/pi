@@ -1,7 +1,7 @@
 // Preferences' page contract (`@earendil-works/p4/v1/web/preferences`): bindings, the rows the person's own modal route
 // (the chrome's) puts in its Preferences section by group (`PreferenceViews`), the sections a plugin adds under
-// "Your preferences" (`PreferenceSections`), the rows a plugin adds to its profile (`ProfileRows`, drawn with
-// `ProfileValueRow`, a token the chrome implements), and the one choice row those preferences draw
+// "Your preferences" (`PreferenceSections`), the rows a plugin adds to its profile (`ProfileRows`, drawn with the kit's
+// `ValueRow`), and the one choice row those preferences draw
 // (`PreferenceChoice`, a token: its implementation comes with the plugin's web facet).
 
 import {
@@ -40,9 +40,10 @@ export type PreferenceView = {
 export type PreferenceControlProps = { readonly label: string; readonly description: string | undefined };
 
 /** The preferences' rows of the person's own modal route, in plugin and contribution order. */
+// 2: the component draws the whole row from its title and line (it drew a control named by the row's ids).
 export const PreferenceViews = preferencesPlugin.registry<readonly PreferenceView[], readonly PreferenceView[]>(
 	"views",
-	{ version: 1 },
+	{ version: 2 },
 );
 
 /** Adds the preference's row to the person's own modal route, in its group. */
@@ -84,7 +85,7 @@ export function preferenceSection(self: FacetSelf, entry: PreferenceSection): vo
 /**
  * A row a plugin adds to the profile of the person's own modal route (`slot: "profile"`), after their name, role and
  * groups (a linked account): its `part`, `<plugin>.<name>`, one row per part, and its `component`, which draws the row
- * with `ProfileValueRow` where it has something to say of the person, else nothing.
+ * as the kit's `ValueRow` (`/v1/web`) where it has something to say of the person, else nothing.
  */
 export type ProfileRow = { readonly slot: "profile"; readonly part: string; readonly component: ComponentType };
 
@@ -113,16 +114,6 @@ export type PreferenceChoiceProps<T extends string | number> = PreferenceControl
 
 /** The page's names of the preferences plugin: its component token. */
 const preferencesWeb = plugin("pi.preferences");
-
-/**
- * A row of the profile read only, as its role and groups are: `label` at its start, `value` (a text, a link) at its
- * end. The chrome implements it, with the kit's `ValueRow`.
- */
-export const ProfileValueRow = preferencesWeb.component<{
-	readonly label: ReactNode;
-	readonly value: ReactNode;
-	readonly data?: RowData;
-}>("profile-value-row");
 
 /** `PreferenceChoice`'s token, over values of either type (`PreferenceChoice` gives it its callers' value type). */
 const PreferenceChoiceToken = preferencesWeb.component<PreferenceChoiceProps<string | number>>("choice");
