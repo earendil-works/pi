@@ -1,7 +1,8 @@
 // The Files pane's tree on page stand-ins (`files-tree.tsx` over `folders.ts`), over folders the test serves
 // (`FolderListing`, the machine's reads as plain functions): a listing whose read failed is shown failed, never empty,
 // and stays failed until its Retry, which reads the folder again and shows its rows; a byte of an upload under way
-// renders its card alone, never the tree's other rows; and a file's or a folder's row drags as its mention.
+// renders its card alone, never the tree's other rows; a history step keeps the listings (the pane's own screen); and a
+// file's or a folder's row drags as its mention.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -10,12 +11,13 @@ import type { MachineId } from "@earendil-works/p4/v1/environments";
 import { mentionPart } from "@earendil-works/p4/v1/mentions";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
+import { navigate } from "@earendil-works/p4/v1/web";
 import { droppedMentions } from "@earendil-works/p4/v1/web/mentions";
 import { fireEvent, waitFor } from "@testing-library/dom";
 import { useEffect, useState } from "react";
 import { dragData } from "../../../test/drag-data.ts";
 import { entry, servedFolders } from "../../../test/folder-stand-in.ts";
-import type { FileEntry } from "../contract.ts";
+import { type FileEntry, FolderListing } from "../contract.ts";
 import { FileMention } from "../file-mention.ts";
 import { FilesTree } from "../files-tree.tsx";
 import type { Upload, UploadState, Uploads } from "../uploads.ts";
@@ -100,6 +102,22 @@ describe("the Files pane's tree", () => {
 		await page.screen.findByText("a.txt");
 		await new Promise((turn) => setTimeout(turn, 100));
 		assert.deepEqual(asked, ["entries /r", "entries /r"]);
+		assert.deepEqual(page.errors, []);
+	});
+
+	// Mario: a tab shown in another group of the session's area (a history step) drew the tree again from loading.
+	it("keeps its listings across a history step: lists as the pane's own screen, never the history entry's", async () => {
+		await open(async (path) => [entry(path, "a.txt", "file")]);
+		page.render(<Tree expanded={[]} root="/r" uploads={uploadsOf([], new Map())} />);
+		await page.screen.findByText("a.txt");
+		// A listing held anew from here waits: its rows would go to loading.
+		page.frames.gate(FolderListing.name);
+		navigate("/elsewhere");
+		await waitFor(() => assert.ok(page.history.url.endsWith("/elsewhere")));
+		await new Promise((turn) => setTimeout(turn, 100));
+		assert.deepEqual(page.frames.held(), [], "no listing held anew");
+		assert.ok(page.screen.queryByText("a.txt") !== null, "its rows kept");
+		page.frames.release();
 		assert.deepEqual(page.errors, []);
 	});
 

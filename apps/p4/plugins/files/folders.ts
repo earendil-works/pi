@@ -35,27 +35,39 @@ export type FolderView =
 export type Shown = { readonly path: string; readonly view: FolderView };
 
 /**
- * Folders `paths` of machine `machine` from `workspace` as this screen lists them (only their folders with `folders`;
- * hidden entries as the person's `ShowHidden` says), in order: one array while every listing is the same.
+ * Folders `paths` of machine `machine` from `workspace` as screen `screen` lists them (left out: this history entry's;
+ * only their folders with `folders`; hidden entries as the person's `ShowHidden` says), in order: one array while every
+ * listing is the same.
  */
 export function useListings(
 	workspace: WorkspaceId,
 	machine: MachineId,
 	paths: readonly string[],
 	folders: boolean,
+	screen?: string,
 ): readonly Shown[] {
-	const screen = useScreenId();
+	const entry = useScreenId();
+	const at = screen ?? entry;
 	const failureText = useFailureText();
 	const [hidden] = usePageSlot(ShowHidden);
 	const params = useMemo(
-		() => paths.map((path) => ({ workspace, machine, path, folders, hidden, screen })),
-		[workspace, machine, paths, folders, hidden, screen],
+		() => paths.map((path) => ({ workspace, machine, path, folders, hidden, screen: at })),
+		[workspace, machine, paths, folders, hidden, at],
 	);
 	const listings = useHeldEach(FolderListing, params, READ);
 	return useMemo(
 		() => paths.map((path, at) => ({ path, view: viewOf(listings[at] ?? LOADING, failureText) })),
 		[paths, listings, failureText],
 	);
+}
+
+/**
+ * The screen a session's Files pane lists its folders as: the pane's own, the same across the page's history steps. A
+ * history entry's would change at every step elsewhere in the session's area (a tab shown in another group is one),
+ * and every listing the pane shows would be held anew, read again and drawn from loading.
+ */
+export function paneScreen(session: WorkspaceId): string {
+	return `pi.files.pane:${session}`;
 }
 
 const LOADING = { kind: "loading" } as const;

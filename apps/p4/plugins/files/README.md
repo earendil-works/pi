@@ -8,7 +8,8 @@ with Read only the place's folders (a session's: where its conversations work) a
 ## What it adds
 - **Files pane** (a session side entry, `pi.files.pane`): one machine's folders and files, starting where the
   session's conversation works (else This device's home). Opened from a pane's "+" menu, Browse files, or a folder's
-  chip.
+  chip. Kept mounted while another view shows, and its folders listed as the pane's own screen, not the history
+  entry's: a tab shown elsewhere in the session's area (a history step) neither lists them again nor drops the scroll.
 - **File pane** (a session side entry, `pi.files.file`): one file shown by its viewers, a tab per file grouped beside
   the chat. Opened by what opens a file (the Files pane, a file's chip, a path an answer names), never by a toggle.
 - **File viewers**: Source (the text), Rendered (Markdown), Picture, Sound, Video, PDF and Page (an HTML file in a

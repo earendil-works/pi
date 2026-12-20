@@ -22,7 +22,7 @@ import {
 import { memo, useMemo } from "react";
 import type { FileEntry, FolderEntry } from "./contract.ts";
 import styles from "./files.module.css";
-import { type Shown, useListings } from "./folders.ts";
+import { paneScreen, type Shown, useListings } from "./folders.ts";
 import { messages } from "./messages.ts";
 import { UploadCard } from "./upload-card.tsx";
 import type { Sending } from "./uploads.ts";
@@ -43,7 +43,7 @@ export function FilesRows({
 	readonly onOpen: (entry: FileEntry) => void;
 }) {
 	const paths = useMemo(() => [folder], [folder]);
-	const [shown] = useListings(workspace, machine, paths, false);
+	const [shown] = useListings(workspace, machine, paths, false, paneScreen(workspace));
 	return (
 		<Stack align="stretch" data-files-rows="" gap="xxSmall">
 			{sending === undefined ? null : <Uploading folder={folder} sending={sending} />}
