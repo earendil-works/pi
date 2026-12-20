@@ -50,7 +50,7 @@ coding app's), target-api §18 (every component), §19 (registries).
 
 | Name | What | Kind |
 | --- | --- | --- |
-| `TitleBarView` | the window's title bar over its model: the page's items by `id` (`{ id, node }`), the title's place, `plugins`, `connection`, `account`, and `BuiltIn` | token |
+| `TitleBarView` | the window's title bar over its model: the page's items by `id` (`{ id, node }`), the title's place, `plugins`, `connection`, `account`, `home` (the Pi mark to Home at its start, where the app draws none), and `BuiltIn` | token |
 | `TitleBarItem { id?, children }` | a control in the bar, rendered where declared (a session's frame too); `id` lets a `TitleBarView` replacement place or drop it | token (use it) |
 | `TitleBarTitle { title, subtitle?, icon? }` | what the page shows, named in the bar; the latest mounted shows | token (use it) |
 | `AppTiles`, `PersonInitial` | the apps as a list; a person drawn small | token |

@@ -132,7 +132,14 @@ function Chrome() {
 					data-frame={page.kind}
 					data-inset={inset ? "" : undefined}
 				>
-					{whole ? null : <TitleBar chip={chip} form={bar} row={row} />}
+					{whole ? null : (
+						<TitleBar
+							chip={chip}
+							form={bar}
+							ownWay={page.kind === "app" && page.app.extendIntoTitleBar === true}
+							row={row}
+						/>
+					)}
 					<Layout.Main className={styles.main} ref={mainRef}>
 						<CommandScopeProvider scope={mainScope}>
 							<ChromeChoice.Provider value={setSaid}>

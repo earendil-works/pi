@@ -9567,7 +9567,9 @@ instead (no plugin named, the repair at the command line: `pi-roam status` and t
   that shows the item's content where it is rendered, the item still rendered where it is declared, in its context;
   an item from inside a session's frame or any screen works the same), `title` (the place `TitleBarTitle` shows in:
   left out, no title), `plugins` (the owner's Plugins chip, `null` for none), `connection`, `account` (in a phone bar
-  shared with the host: its menu) and `BuiltIn`, the built-in view. A replacement draws its own bar, or renders
+  shared with the host: its menu), `home` (the Pi mark at the bar's start, a link Home; `null` where the app draws its
+  own way there: an app sharing the top row or a phone bar shared with the host, the coding app with its rail's mark)
+  and `BuiltIn`, the built-in view. A replacement draws its own bar, or renders
   `BuiltIn` with a model of its own: items left out or moved (an entry's `node` at the end in the account's place),
   a piece dropped; the built-in row folds only the items it is given. Each entry shows in one place. In the row form
   the built-in bar places itself over the app's row and marks its slots as the chrome's region; a bar of a

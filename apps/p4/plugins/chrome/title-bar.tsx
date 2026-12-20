@@ -5,7 +5,7 @@
 // names nothing itself: no app, no title of its own.
 
 import type { PluginsStatus } from "@earendil-works/p4/v1/control";
-import { LinkBase, useRegistry } from "@earendil-works/p4/v1/web";
+import { homePath, LinkBase, PiMark, useLinkHref, useMessages, useRegistry } from "@earendil-works/p4/v1/web";
 import { createContext, type ReactNode, useCallback, useContext, useLayoutEffect, useMemo, useState } from "react";
 import { BarAccount, PhoneBarAccount } from "./account.tsx";
 import { SharedPhoneBar } from "./chrome-choice.ts";
@@ -17,9 +17,11 @@ import {
 	TitleBarView,
 	type TitleBarViewProps,
 } from "./contract.web.ts";
+import { messages } from "./messages.ts";
 import { PhoneMenu } from "./phone-bar.tsx";
 import { PluginsChip } from "./plugins-chip.tsx";
 import type { SharedRow } from "./shared-row.ts";
+import styles from "./title-bar.module.css";
 import type { BarItem } from "./title-bar-fold.ts";
 import { TitlePlace } from "./title-bar-items.tsx";
 import { TitleBarViewImpl } from "./title-bar-view.tsx";
@@ -142,16 +144,20 @@ export const BarRow = createContext<SharedRow | null>(null);
 
 /**
  * The bar in the viewport's `form`: its model (the items mounted, the title's place, the chrome's end pieces, with the
- * owner's Plugins status `chip`), drawn by `TitleBarView`. While it is mounted the page's items and title render.
+ * owner's Plugins status `chip`, and the Pi mark to Home at its start unless the app draws its own way there:
+ * `ownWay`, an app sharing the top row, whose rail has it), drawn by `TitleBarView`. While it is mounted the page's
+ * items and title render.
  */
 export function TitleBar({
 	form,
 	chip,
 	row,
+	ownWay,
 }: {
 	readonly form: BarForm;
 	readonly chip: PluginsStatus;
 	readonly row: SharedRow | null;
+	readonly ownWay: boolean;
 }) {
 	const { host, items, left, navigation, setShown } = useTitleBar();
 	useLayoutEffect(() => {
@@ -174,6 +180,7 @@ export function TitleBar({
 				BuiltIn={TitleBarViewImpl}
 				connection={CONNECTION}
 				form={form}
+				home={ownWay || form === "row" || left !== null ? null : <HomeMark />}
 				items={items}
 				plugins={plugins}
 				title={TITLE}
@@ -183,5 +190,16 @@ export function TitleBar({
 }
 
 const CONNECTION = <ConnectionStatus />;
+
+/** The Pi mark at the bar's start, a link to Home, named so. */
+function HomeMark() {
+	const { t } = useMessages(messages);
+	const href = useLinkHref();
+	return (
+		<a aria-label={t("home")} className={styles.home} data-title-bar-home="" href={href(homePath([]))}>
+			<PiMark size={20} />
+		</a>
+	);
+}
 
 const TITLE = <TitlePlace />;

@@ -349,3 +349,36 @@
 .place {
 	display: contents;
 }
+
+/* The Pi mark at the bar's start, a link to Home: the mark at the icon's size in a control's square (a finger's on a
+ * phone, as the bar's other controls). */
+.home {
+	display: grid;
+	flex: none;
+	place-items: center;
+	inline-size: var(--semantic-dimension-size-medium);
+	block-size: var(--semantic-dimension-size-medium);
+	border-radius: var(--semantic-dimension-radius-small);
+	color: var(--semantic-color-icon-primary);
+}
+
+.home > svg {
+	inline-size: var(--semantic-dimension-size-icon);
+	block-size: var(--semantic-dimension-size-icon);
+}
+
+.bar[data-top-bar="phone"] .home {
+	inline-size: var(--semantic-dimension-size-x-large);
+	block-size: var(--semantic-dimension-size-x-large);
+}
+
+@media (hover: hover) {
+	.home:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+.home:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+	outline-offset: calc(-1 * var(--semantic-dimension-border-width-focus-halo));
+}

@@ -5,7 +5,8 @@
 // with no app registered, home says there is nothing yet, the address as it is; the main area is the main command
 // scope, on its own element, whatever it shows; an app keeping the reader in (`chrome: "app"`, the chrome not said
 // shown) switches the page-level commands off, one showing the chrome doesn't; a page hold's title-bar item shows in
-// the bar on every page, after the screen's items (the browser's fold: `frame.test.ts`).
+// the bar on every page, after the screen's items (the browser's fold: `frame.test.ts`); the bar starts with the Pi
+// mark, a link Home, for an app drawing no way of its own there.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -85,6 +86,15 @@ describe("the frame on stand-ins", () => {
 		await drawn("[data-top-bar]", "the bar");
 		await drawn("[data-app] [data-items]", "the page's view");
 		assert.equal(document.querySelector<HTMLElement>("[data-frame]")?.dataset.frame, "app");
+	});
+
+	// Mario: an app with no rail of its own (Game lab) left no way back Home but ⌘K.
+	it("starts the bar with the Pi mark, a link Home, for an app with no way of its own", async () => {
+		page = await chromeStandIns({ address: `/w/${PI}/${A}/${C}?app=p4-test-app.app` }, context);
+		await drawn("[data-top-bar] [data-title-bar-home]", "the Pi mark");
+		const home = document.querySelector("[data-title-bar-home]");
+		assert.equal(home?.getAttribute("href"), "/");
+		assert.equal(home?.getAttribute("aria-label"), "Home");
 	});
 
 	it("insets the main area for a view and the chrome's own page, never for an app", async () => {
