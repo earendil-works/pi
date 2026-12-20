@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # The release's signing settings (ERNDL-1326), sourced by sign-app.sh, smoke-app.sh and dmg.sh from apps/p4-mac: two
-# settings with Xcode's names, as p4-mac-release.yml sets them from its RELEASE_TEAM and RELEASE_IDENTITY (ERNDL-1089),
-# else from an optional .env there, which git ignores:
+# settings with Xcode's names, as pi-roam-mac-release.yml sets them from its RELEASE_TEAM and RELEASE_IDENTITY
+# (ERNDL-1089), else from an optional .env there, which git ignores:
 #
 #   DEVELOPMENT_TEAM      the Team ID a release is signed by, e.g. 6R72WLY85S
 #   CODE_SIGN_IDENTITY    the kind of certificate, as Xcode names it: "Developer ID Application" for a release

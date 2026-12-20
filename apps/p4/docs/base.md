@@ -541,7 +541,7 @@ The base's own tests in `test/` add:
 | --- | --- |
 | `test/topology.ts` | server and workers as hosts in one process with the real `serverCoreFacet`, `admitRoute`, `workerCoreFacet`; `client`, `reload`, `count`. No fork, IPC or apply |
 | `test/command.test.ts` | `pi-roam` as processes on a temporary home: crashes, stale sockets, hung servers |
-| `npm run release:p4:local -- --out /tmp/pi-roam-release --force` (repository root) | the installed package, a third-party plugin on the installed API; it needs every system's pi-env daemon in `packages/env/bin/` first, prebuilt (CI's `env-daemons` artifacts, or a released pi-env's `bin/`), and refuses otherwise; CI runs it on Linux in `.github/workflows/p4-release.yml`, with daemons built from the commit |
+| `npm run release:p4:local -- --out /tmp/pi-roam-release --force` (repository root) | the installed package, a third-party plugin on the installed API; it needs every system's pi-env daemon in `packages/env/bin/` first, prebuilt (CI's `env-daemons` artifacts, or a released pi-env's `bin/`), and refuses otherwise; CI runs it on Linux in `.github/workflows/pi-roam-release.yml`, with daemons built from the commit |
 | `test/apply.test.ts` with `copyApp` (`test/copied.ts`) | a copy of Pi Roam as `pi-roam server`, its base files edited, applied |
 
 Helpers: `test/support.ts` (`PROBE`, `AGENTS_PROBE` with `letIn` and `WITHOUT_SESSIONS`, `ANN`, `launch`, `launchPi`,

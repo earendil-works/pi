@@ -9,7 +9,7 @@
 #
 #   daemons  every system's pi-env daemon, built from the commit (env-daemons.yml): what an npm release of it ships in
 #            pi-env's bin/, and what release-local.ts refuses to build without. build-binaries.yml builds them once for
-#            the whole run (its publish-npm takes the same artifacts), and p4-mac-release.yml once with its build's
+#            the whole run (its publish-npm takes the same artifacts), and pi-roam-mac-release.yml once with its build's
 #            version (the app and dl's pieces ship them); both pass `daemons-built`: none built again.
 #   release  the checkout installed with model data, the daemons in packages/env/bin/ with mode 755 again (artifacts
 #            lose it), then release:p4:local, which builds p4 and the workspace packages it ships, installs the tarballs
@@ -21,7 +21,7 @@
 # No triggers of its own but a dispatch for now; which pushes and pull requests run it, and a nightly, is p4's choice
 # later. No concurrency group: a caller's signed run must never be cancelled or queued behind another run's test.
 
-name: p4-release
+name: pi-roam-release
 
 on:
   workflow_call:
@@ -118,7 +118,7 @@ jobs:
         timeout-minutes: 25
         env:
           P4_RELEASE_ETC_PI: "1"
-        run: npm run release:p4:local -- --out "$RUNNER_TEMP/p4-release"
+        run: npm run release:p4:local -- --out "$RUNNER_TEMP/pi-roam-release"
 
       # The device policy folder that case made (it marks it), gone also when the test failed or timed out mid-case;
       # a folder the case didn't make is left alone.
@@ -133,7 +133,7 @@ jobs:
         if: ${{ inputs.keep-tarball }}
         run: |
           mkdir "$RUNNER_TEMP/keep"
-          cp "$RUNNER_TEMP"/p4-release/tarballs/earendil-works-p4-*.tgz "$RUNNER_TEMP/keep/p4.tgz"
+          cp "$RUNNER_TEMP"/pi-roam-release/tarballs/earendil-works-p4-*.tgz "$RUNNER_TEMP/keep/p4.tgz"
           echo "sha256=$(sha256sum "$RUNNER_TEMP/keep/p4.tgz" | cut -c1-64)" >> "$GITHUB_OUTPUT"
 
       - name: Upload p4's tarball

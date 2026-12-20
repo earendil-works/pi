@@ -1,23 +1,24 @@
 # Builds p4 for one commit: a run's one build, which Pi Roam, the command-line install, and the Mac app both ship
-# (apps/p4/docs/install.md, "The build"; p4-release.yml still builds its own for its release test).
+# (apps/p4/docs/install.md, "The build"; pi-roam-release.yml still builds its own for its release test).
 #
-#   p4  the Node, pi-env and Pi Roam pieces with their manifest (`pieces:p4:local`, apps/p4/scripts/install-pieces.ts),
-#       the pi-env pieces of the daemons the caller's run built from the commit (env-daemons.yml with `stamp`: artifacts
-#       named `pi-env-*`, which the caller's job calling this one waits for),
-#       tried as installed on this runner (`pieces:p4:trial`, install-trial.ts), then packed as one tar,
-#       `p4-build.tar` (the manifest and files/), checked as its takers check it, and uploaded as it is
-#       (`archive: false`) for the caller's `retention-days`. No key, no environment, no secret: it runs the commit's
-#       code and publishes nothing.
+#   pi-roam  the Node, pi-env and Pi Roam pieces with their manifest (`pieces:p4:local`,
+#            apps/p4/scripts/install-pieces.ts), the pi-env pieces of the daemons the caller's run built from the commit
+#            (env-daemons.yml with `stamp`: artifacts named `pi-env-*`, which the caller's job calling this one waits
+#            for), tried as installed on this runner (`pieces:p4:trial`, install-trial.ts), then packed as one tar,
+#            `pi-roam-build.tar` (the manifest and files/), checked as its takers check it, and uploaded as it is
+#            (`archive: false`) for the caller's `retention-days`. No key, no environment, no secret: it runs the
+#            commit's code and publishes nothing.
 #
-# p4-mac-ci.yml and p4-mac-release.yml call it with their commit; their p4-mac-build.yml job assembles the app's
-# runtime from the tar (apps/p4-mac/scripts/payload.sh). For the nightly, p4-mac-release.yml's publish-roam job uploads
-# the pieces and the manifest to dl's pi-roam. Each checks the tar (apps/p4-mac/scripts/unpack-build.sh) first.
+# pi-roam-mac-ci.yml and pi-roam-mac-release.yml call it with their commit; their pi-roam-mac-build.yml job assembles
+# the app's runtime from the tar (apps/p4-mac/scripts/payload.sh). For the nightly, pi-roam-mac-release.yml's
+# publish-roam job uploads the pieces and the manifest to dl's pi-roam. Each checks the tar
+# (apps/p4-mac/scripts/unpack-build.sh) first.
 #
 # A caller grants the job `contents: read` at least: it asks for no more, and a called workflow can't have more than its
 # caller gave. No triggers of its own; no concurrency group: a caller's signed run must never be cancelled or queued
 # behind another run's build.
 
-name: p4-build
+name: pi-roam-build
 
 on:
   workflow_call:
@@ -33,11 +34,11 @@ on:
     outputs:
       sha256:
         description: The sha256 of the build's tar, which a job checks before it unpacks it
-        value: ${{ jobs.p4.outputs.sha256 }}
+        value: ${{ jobs.pi-roam.outputs.sha256 }}
       artifact:
         description: The name of the artifact that holds the build's tar
         # The file's name, as `archive: false` names the artifact after it.
-        value: p4-build.tar
+        value: pi-roam-build.tar
 
 permissions: {}
 
@@ -46,7 +47,7 @@ defaults:
     shell: bash
 
 jobs:
-  p4:
+  pi-roam:
     # Always this runner, Linux x64: a piece's bytes depend on the system that writes it (install.md, "The pieces").
     runs-on: ubuntu-latest
     # Two release builds' worth of installs, about 400 MB of downloads and the release test: well below this.
@@ -121,9 +122,9 @@ jobs:
         id: pack
         run: |
           mkdir "$RUNNER_TEMP/out"
-          tar -cf "$RUNNER_TEMP/out/p4-build.tar" -C "$RUNNER_TEMP/pieces" manifest.json files
-          sha256="$(sha256sum "$RUNNER_TEMP/out/p4-build.tar" | cut -c1-64)"
-          apps/p4-mac/scripts/unpack-build.sh "$RUNNER_TEMP/out/p4-build.tar" "$sha256" "$RUNNER_TEMP/unpacked"
+          tar -cf "$RUNNER_TEMP/out/pi-roam-build.tar" -C "$RUNNER_TEMP/pieces" manifest.json files
+          sha256="$(sha256sum "$RUNNER_TEMP/out/pi-roam-build.tar" | cut -c1-64)"
+          apps/p4-mac/scripts/unpack-build.sh "$RUNNER_TEMP/out/pi-roam-build.tar" "$sha256" "$RUNNER_TEMP/unpacked"
           echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
           {
             echo "### Pi Roam's pieces"
@@ -138,7 +139,7 @@ jobs:
       - name: Upload the pieces
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          path: ${{ runner.temp }}/out/p4-build.tar
+          path: ${{ runner.temp }}/out/pi-roam-build.tar
           archive: false
           retention-days: ${{ inputs.retention-days }}
           if-no-files-found: error

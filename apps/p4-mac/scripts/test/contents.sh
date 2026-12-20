@@ -299,14 +299,17 @@ test_the_diff_refuses_reports_not_of_its_shape() {
 # A `gh` first on the PATH that answers the API from $scratch/gh/<name>.json through jq, logs each call to
 # $scratch/gh/calls and downloads run N's report from $scratch/gh/report-N. Every call fails while $scratch/gh/down
 # exists, a call answered from <name>.json while $scratch/gh/down-<name> does. This run is 9, started at
-# 2026-12-10T10:00:00Z. The runs, as the API lists them for each event:
-#   schedule:           8 (started after this run), 5 (with a report of each name)
-#   workflow_dispatch:  7 (a push, listed anyway), 4 (another branch), 6 (its report expired), 3 (with a
-#                       `Pi-contents` report, newer than 5: the runs of both events are taken newest first)
+# 2026-12-10T10:00:00Z. The runs, as the API lists them for each workflow file and event:
+#   pi-roam-mac-release.yml, schedule:           8 (started after this run), 5 (with a report of each name)
+#   pi-roam-mac-release.yml, workflow_dispatch:  7 (a push, listed anyway), 4 (another branch), 6 (its report expired)
+#   p4-mac-release.yml (the file's former name), schedule: none
+#   p4-mac-release.yml, workflow_dispatch:       3 (with a `Pi-contents` report, newer than 5: the runs of both files
+#                                                and events are taken newest first)
 stand_in_gh() {
 	local data="$scratch/gh"
 	mkdir -p "$scratch/bin" "$data"
-	# The runs listed for the event $1: each run's id, event, branch and start, four values a run.
+	# The runs listed for $1, the event or `former-<event>` for the former file name: each run's id, event, branch and
+	# start, four values a run.
 	runs() {
 		local event="$1" listed=()
 		shift
@@ -322,7 +325,9 @@ stand_in_gh() {
 	}
 	runs schedule 8 schedule main 2026-12-10T11:00:00Z 5 schedule main 2026-12-08T03:30:00Z
 	runs workflow_dispatch 7 push main 2026-12-09T20:00:00Z 4 workflow_dispatch other 2026-12-09T13:00:00Z \
-		6 workflow_dispatch main 2026-12-09T12:00:00Z 3 workflow_dispatch main 2026-12-09T09:00:00Z
+		6 workflow_dispatch main 2026-12-09T12:00:00Z
+	echo '{ "workflow_runs": [] }' >"$data/runs-former-schedule.json"
+	runs former-workflow_dispatch 3 workflow_dispatch main 2026-12-09T09:00:00Z
 	echo '{ "created_at": "2026-12-10T10:00:00Z" }' >"$data/run-9.json"
 	for id in 8 7 4 3; do
 		echo '{ "artifacts": [ { "name": "Pi-contents", "expired": false } ] }' >"$data/artifacts-$id.json"
@@ -350,8 +355,10 @@ stand_in_gh() {
 			shift
 		done
 		case "\$url" in
-			*/workflows/p4-mac-release.yml/runs\?*event=schedule*) file=runs-schedule ;;
-			*/workflows/p4-mac-release.yml/runs\?*event=workflow_dispatch*) file=runs-workflow_dispatch ;;
+			*/workflows/pi-roam-mac-release.yml/runs\?*event=schedule*) file=runs-schedule ;;
+			*/workflows/pi-roam-mac-release.yml/runs\?*event=workflow_dispatch*) file=runs-workflow_dispatch ;;
+			*/workflows/p4-mac-release.yml/runs\?*event=schedule*) file=runs-former-schedule ;;
+			*/workflows/p4-mac-release.yml/runs\?*event=workflow_dispatch*) file=runs-former-workflow_dispatch ;;
 			*/actions/runs/*/artifacts*) id="\${url#*/actions/runs/}"; file="artifacts-\${id%%/*}" ;;
 			*/actions/runs/*) file="run-\${url##*/}" ;;
 			*) echo "gh: unexpected \$url" >&2; exit 1 ;;
@@ -380,11 +387,15 @@ test_the_previous_report_is_one_of_the_same_name() {
 	[ "$found" = 5 ] || fail "did not pick run 5: $(cat "$scratch/gh/calls")"
 }
 
-test_a_failed_query_for_one_event_fails_the_lookup() {
-	stand_in_gh
-	touch "$scratch/gh/down-runs-schedule"
-	PATH="$scratch/bin:$PATH" GITHUB_RUN_ID=9 scripts/previous-contents.sh Pi-contents "$scratch/previous" \
-		>/dev/null 2>&1 && fail "the lookup went on without the schedule's runs"
+test_a_failed_query_for_one_file_or_event_fails_the_lookup() {
+	local query
+	for query in runs-schedule runs-former-workflow_dispatch; do
+		stand_in_gh
+		touch "$scratch/gh/down-$query"
+		PATH="$scratch/bin:$PATH" GITHUB_RUN_ID=9 scripts/previous-contents.sh Pi-contents "$scratch/previous" \
+			>/dev/null 2>&1 && fail "the lookup went on without $query"
+		rm -rf "$scratch/gh" "$scratch/previous"
+	done
 	true
 }
 
@@ -402,8 +413,8 @@ test_contents_sh_diffs_and_summarizes_even_when_a_rule_failed() {
 
 test_contents_sh_without_a_previous_report_says_so() {
 	stand_in_gh
-	rm "$scratch/gh/runs-"*.json
-	echo '{ "workflow_runs": [] }' | tee "$scratch/gh/runs-schedule.json" >"$scratch/gh/runs-workflow_dispatch.json"
+	local file
+	for file in "$scratch/gh/runs-"*.json; do echo '{ "workflow_runs": [] }' >"$file"; done
 	PATH="$scratch/bin:$PATH" scripts/contents.sh "$scratch/Pi Roam.app" "$scratch/out" Pi-contents >/dev/null 2>&1 ||
 		fail "a report within the rules failed"
 	grep -qF "no earlier signed build, of any channel, has a contents report" "$scratch/out/diff.md" ||

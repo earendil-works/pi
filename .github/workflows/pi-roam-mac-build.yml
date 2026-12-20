@@ -1,8 +1,8 @@
 # Builds the unsigned macOS app of p4 (apps/p4-mac) for one commit, with what it carries, Node and that commit's p4
-# (ERNDL-1375): the build both p4-mac-ci.yml and p4-mac-release.yml run, called by them as a job.
+# (ERNDL-1375): the build both pi-roam-mac-ci.yml and pi-roam-mac-release.yml run, called by them as a job.
 #
-#   build  the commit's p4 build (p4-build.yml's tar, which the caller ran first) checked by its sha256 and its entries
-#          and unpacked (scripts/unpack-build.sh), the payload assembled from it (payload.sh), build-app.sh: the
+#   build  the commit's p4 build (pi-roam-build.yml's tar, which the caller ran first) checked by its sha256 and its
+#          entries and unpacked (scripts/unpack-build.sh), the payload assembled from it (payload.sh), build-app.sh: the
 #          unsigned app, its contents report and diff against the last signed build, any channel (scripts/contents.sh)
 #          before it is uploaded, then the app as scripts/app-zip.sh's zip (file modes kept, GitHub's own zips drop
 #          them), uploaded as it is (`archive: false`).
@@ -15,7 +15,7 @@
 # grants the build job `contents: read` and `actions: read` at least: a called workflow can't have more than its caller
 # gave.
 
-name: p4-mac-build
+name: pi-roam-mac-build
 
 on:
   workflow_call:
@@ -24,12 +24,12 @@ on:
         description: Full SHA of the commit to build
         required: true
         type: string
-      p4-build:
-        description: The name of the artifact that holds the commit's p4 build (p4-build.yml's `artifact`)
+      pi-roam-build:
+        description: The name of the artifact that holds the commit's p4 build (pi-roam-build.yml's `artifact`)
         required: true
         type: string
-      p4-build-sha256:
-        description: The sha256 of that build's tar (p4-build.yml's `sha256`)
+      pi-roam-build-sha256:
+        description: The sha256 of that build's tar (pi-roam-build.yml's `sha256`)
         required: true
         type: string
       feed:
@@ -79,17 +79,17 @@ jobs:
       - name: Download p4's build
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: ${{ inputs.p4-build }}
+          name: ${{ inputs.pi-roam-build }}
           path: ${{ runner.temp }}/in
           skip-decompress: true
 
       - name: Build the payload
         env:
-          TAR: ${{ inputs.p4-build }}
-          SHA256: ${{ inputs.p4-build-sha256 }}
+          TAR: ${{ inputs.pi-roam-build }}
+          SHA256: ${{ inputs.pi-roam-build-sha256 }}
         run: |
-          ./scripts/unpack-build.sh "$RUNNER_TEMP/in/$TAR" "$SHA256" "$RUNNER_TEMP/p4-build"
-          ./scripts/payload.sh "$RUNNER_TEMP/p4-build"
+          ./scripts/unpack-build.sh "$RUNNER_TEMP/in/$TAR" "$SHA256" "$RUNNER_TEMP/pi-roam-build"
+          ./scripts/payload.sh "$RUNNER_TEMP/pi-roam-build"
 
       - name: Build the app, unsigned
         env:
@@ -119,8 +119,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: ./scripts/contents.sh "build/Pi Roam.app" "$RUNNER_TEMP/contents" Pi-contents-build
 
-      # Also when the report failed, so it can be read. It holds no app. Kept 90 days: a successful p4-mac-release.yml
-      # run's report is a later build's baseline (scripts/previous-contents.sh).
+      # Also when the report failed, so it can be read. It holds no app. Kept 90 days: a successful
+      # pi-roam-mac-release.yml run's report is a later build's baseline (scripts/previous-contents.sh).
       - name: Upload the contents report
         if: ${{ !cancelled() && steps.contents.outcome != 'skipped' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -1,12 +1,12 @@
 #!/bin/bash
 # Builds Pi Roam.app as it ships, locally (ERNDL-1375): this commit's p4 build (`npm run pieces:p4:local`, as CI's
-# p4-build job makes it, without its trial), the payload assembled from it, the unsigned app, its signature from the
-# inside out and the smoke test, one script each, in the order CI's jobs run them (ERNDL-1089); then the app starting
-# its own Pi end to end (the PackagedApp test plan, AppTests/LaunchTests.swift's start test, ERNDL-1198, and its start
-# of a named Pi picked in the menu bar item, ERNDL-1220: it takes the screen briefly). scripts/dmg.sh packs the result.
-# The build goes into a folder of this run's own in $TMPDIR, removed at the end; it needs what the README's "Package"
-# names, pi-env's daemons in the checkout's packages/env/bin among it (scripts/nightly-daemons.sh puts the nightly's
-# there), which the app carries and sign-app.sh checks the app's against.
+# pi-roam-build job makes it, without its trial), the payload assembled from it, the unsigned app, its signature from
+# the inside out and the smoke test, one script each, in the order CI's jobs run them (ERNDL-1089); then the app
+# starting its own Pi end to end (the PackagedApp test plan, AppTests/LaunchTests.swift's start test, ERNDL-1198, and
+# its start of a named Pi picked in the menu bar item, ERNDL-1220: it takes the screen briefly). scripts/dmg.sh packs
+# the result. The build goes into a folder of this run's own in $TMPDIR, removed at the end; it needs what the README's
+# "Package" names, pi-env's daemons in the checkout's packages/env/bin among it (scripts/nightly-daemons.sh puts the
+# nightly's there), which the app carries and sign-app.sh checks the app's against.
 #
 #   ./scripts/package-app.sh   signed by the identity scripts/release-env.sh names (the environment, else .env), ad hoc
 #                              without one

@@ -167,9 +167,9 @@ version `<version>-build.<build>`), and checks the app's against those artifacts
 by hand, and no npm release of pi-env is needed for the app or dl's pieces.
 
 Signed ad hoc by default. A release signature (ERNDL-1326) comes from two settings with Xcode's names, the Team ID and
-the kind of certificate, which `p4-mac-release.yml` sets from its `RELEASE_TEAM` and `RELEASE_IDENTITY` (ERNDL-1089)
-and a developer puts into `apps/p4-mac/.env` (git ignores it; the environment wins over it, and both set empty sign
-ad hoc), exactly so:
+the kind of certificate, which `pi-roam-mac-release.yml` sets from its `RELEASE_TEAM` and `RELEASE_IDENTITY`
+(ERNDL-1089) and a developer puts into `apps/p4-mac/.env` (git ignores it; the environment wins over it, and both set
+empty sign ad hoc), exactly so:
 
 ```sh
 DEVELOPMENT_TEAM=6R72WLY85S
@@ -192,8 +192,8 @@ The app carries its own Node and this commit's Pi Roam (ERNDL-1375) in `Contents
 builds this commit's Pi Roam, then runs four scripts, one per step of CI's jobs (ERNDL-1089), then the `PackagedApp`
 test plan ("Starting the Pi", below):
 
-- `npm run pieces:p4:local` (`apps/p4/scripts/install-pieces.ts`) builds Pi Roam as CI's `p4-build` job does, into a
-  temporary folder: the pieces of the command-line install and their manifest (`apps/p4/docs/install.md`, "The
+- `npm run pieces:p4:local` (`apps/p4/scripts/install-pieces.ts`) builds Pi Roam as CI's `pi-roam-build` job does, into
+  a temporary folder: the pieces of the command-line install and their manifest (`apps/p4/docs/install.md`, "The
   pieces"), the Pi Roam piece from `release:p4:local` built by the pinned Node. Not its trial nor the release test: the
   smoke test runs that against the app. It makes every platform's pieces, about 272 MB, where the app takes three kinds.
 - `scripts/payload.sh <build>` assembles the payload from it, each piece checked against the manifest first: Node
@@ -296,89 +296,92 @@ page, as WebKit draws nothing there: the wait fails, with the app's log, the Pi'
 ## CI
 
 Four workflows (ERNDL-1089) run these scripts in jobs of their own, each job on a fresh runner: the Mac jobs on macOS
-27 (`xcode-27`), `pick`, `p4-build` and `publish-roam` on Ubuntu.
+27 (`xcode-27`), `pick`, `pi-roam-build` and `publish-roam` on Ubuntu.
 
-- `.github/workflows/p4-mac-ci.yml` checks its run's own commit, without any key, environment or secret. `test` lints
-  the scripts, runs PiKit's tests, compiles the app, its UI tests and the packaged app's tests without running them,
-  checks `contents.ts` (`check-ts.sh`) and runs the release scripts' tests. `p4-build` (`p4-build.yml`, below) builds
-  the commit's Pi Roam beside it; `build` waits for `p4-build`; `smoke` waits for `build`, signs that app ad hoc,
-  smoke-tests it without a team and packs it (`dmg.sh`).
-- `.github/workflows/p4-build.yml` builds Pi Roam for a commit: a run's one build, which the app and Pi Roam's
-  command-line install both ship (`apps/p4/docs/install.md`, "The build"; `p4-release.yml` still builds its own for its
-  release test): the pieces and their manifest, tried as installed, as one tar, `p4-build.tar`. No key, no environment.
-- `.github/workflows/p4-mac-build.yml` is the app's build both others call (`workflow_call`) on a commit's SHA and that
-  commit's Pi Roam build: `scripts/unpack-build.sh` checks the tar by its sha256 and its names, `payload.sh` assembles
-  the payload from it, then `build-app.sh`, the contents report, and the unsigned app as `scripts/app-zip.sh`'s zip.
-  With a channel's feed and public Sparkle key (`PI_FEED_URL`, `PI_SPARKLE_PUBLIC_KEY`) the app has an updater, without
-  them none. No secret, no environment.
-- `.github/workflows/p4-mac-release.yml` signs and publishes, on main only. After `pick` (below), `p4-build` builds the
-  commit's Pi Roam and `p4-release` (`p4-release.yml`, Pi Roam's release test on the same commit, on its own runners)
-  runs beside it; `build` makes the app of `p4-build`'s tar with the channel's feed and public Sparkle key (the
-  nightly's `nightly`, a dispatch's `channel`: `nightly` or `test`). `release` waits for `build` and `p4-release`: it
-  signs the app (`sign-app.sh`), notarizes and staples it (`notarize.sh`), and packs it into a DMG that is signed
-  (`dmg.sh`), notarized and stapled in turn. `verify` waits for `release`: it checks both as Gatekeeper sees them
-  (`verify-release.sh`) and runs the smoke test with the expected team. `publish` waits for `verify` and puts the DMG
-  on its channel ("Publishing an update"). For `nightly`, `publish-roam` publishes the same build's pieces to dl's
-  `pi-roam` (`apps/p4/docs/install.md`, "The build"): neither publish waits for the other. `p4-build` and `p4-release`
-  run side by side, so the app's build does not wait for the release test, but nothing is signed or published unless
-  `p4-release` passed. A `test` dispatch publishes none of the pieces; the tar stays an artifact of about 272 MB for 30
-  days. A run that fails after the app published (`publish-roam`, say) is red, and the next contents diff skips it as
-  its baseline (`previous-contents.sh` takes only successful runs).
+- `.github/workflows/pi-roam-mac-ci.yml` checks its run's own commit, without any key, environment or secret. `test`
+  lints the scripts, runs PiKit's tests, compiles the app, its UI tests and the packaged app's tests without running
+  them, checks `contents.ts` (`check-ts.sh`) and runs the release scripts' tests. `pi-roam-build` (`pi-roam-build.yml`,
+  below) builds the commit's Pi Roam beside it; `build` waits for `pi-roam-build`; `smoke` waits for `build`, signs that
+  app ad hoc, smoke-tests it without a team and packs it (`dmg.sh`).
+- `.github/workflows/pi-roam-build.yml` builds Pi Roam for a commit: a run's one build, which the app and Pi Roam's
+  command-line install both ship (`apps/p4/docs/install.md`, "The build"; `pi-roam-release.yml` still builds its own for
+  its release test): the pieces and their manifest, tried as installed, as one tar, `pi-roam-build.tar`. No key, no
+  environment.
+- `.github/workflows/pi-roam-mac-build.yml` is the app's build both others call (`workflow_call`) on a commit's SHA and
+  that commit's Pi Roam build: `scripts/unpack-build.sh` checks the tar by its sha256 and its names, `payload.sh`
+  assembles the payload from it, then `build-app.sh`, the contents report, and the unsigned app as
+  `scripts/app-zip.sh`'s zip. With a channel's feed and public Sparkle key (`PI_FEED_URL`, `PI_SPARKLE_PUBLIC_KEY`) the
+  app has an updater, without them none. No secret, no environment.
+- `.github/workflows/pi-roam-mac-release.yml` signs and publishes, on main only. After `pick` (below), `pi-roam-build`
+  builds the commit's Pi Roam and `pi-roam-release` (`pi-roam-release.yml`, Pi Roam's release test on the same commit,
+  on its own runners) runs beside it; `build` makes the app of `pi-roam-build`'s tar with the channel's feed and public
+  Sparkle key (the nightly's `nightly`, a dispatch's `channel`: `nightly` or `test`). `release` waits for `build` and
+  `pi-roam-release`: it signs the app (`sign-app.sh`), notarizes and staples it (`notarize.sh`), and packs it into a DMG
+  that is signed (`dmg.sh`), notarized and stapled in turn. `verify` waits for `release`: it checks both as Gatekeeper
+  sees them (`verify-release.sh`) and runs the smoke test with the expected team. `publish` waits for `verify` and puts
+  the DMG on its channel ("Publishing an update"). For `nightly`, `publish-roam` publishes the same build's pieces to
+  dl's `pi-roam` (`apps/p4/docs/install.md`, "The build"): neither publish waits for the other. `pi-roam-build` and
+  `pi-roam-release` run side by side, so the app's build does not wait for the release test, but nothing is signed or
+  published unless `pi-roam-release` passed. A `test` dispatch publishes none of the pieces; the tar stays an artifact
+  of about 272 MB for 30 days. A run that fails after the app published (`publish-roam`, say) is red, and the next
+  contents diff skips it as its baseline (`previous-contents.sh` takes only successful runs).
 
-Pull requests, pushes and the nightly schedule are paused; `p4-mac-ci.yml` and `p4-mac-release.yml` run only when
-dispatched.
+Pull requests, pushes and the nightly schedule are paused; `pi-roam-mac-ci.yml` and `pi-roam-mac-release.yml` run only
+when dispatched.
 
 `pick` takes the newest commit that meets all of these, so a signed build has passed the Mac app's tests, which the
 release does not run:
 
 - main holds it (its tip or behind it);
 - its `ci.yml` run for a push to main succeeded;
-- its `p4-mac-ci.yml` run for a push or a dispatch, from any branch, succeeded (a pull request's run does not count).
+- its `pi-roam-mac-ci.yml` run for a push or a dispatch, from any branch, succeeded (a pull request's run does not
+  count).
 
 It fails when no commit meets them. A dispatch's `sha`, a full commit SHA (40 lowercase hex digits), names the commit
 instead, which must meet the same. Each query reads at most 100 runs: with a `sha`, that commit's runs; without one,
-`ci.yml`'s newest 100 successful push runs on main and `p4-mac-ci.yml`'s newest 100 successful runs, whose pull-request
-runs are left out only after that limit. Then only a commit newer than the channel's, in git's history and by its
-version (`scripts/channel.sh`), goes on: a night with nothing newer builds nothing, a dispatch of a commit not newer
-fails at once. `publish` asks `channel.sh` again under the channel's lock ("Publishing an update"), so a notarized
+`ci.yml`'s newest 100 successful push runs on main and `pi-roam-mac-ci.yml`'s newest 100 successful runs, whose
+pull-request runs are left out only after that limit. Then only a commit newer than the channel's, in git's history and
+by its version (`scripts/channel.sh`), goes on: a night with nothing newer builds nothing, a dispatch of a commit not
+newer fails at once. `publish` asks `channel.sh` again under the channel's lock ("Publishing an update"), so a notarized
 build is not always published.
 
 With the triggers paused, a signed build of one commit is two dispatches: the release signs the commit the
-`p4-mac-ci.yml` run tested, which main may have moved past by then. The commit's `ci.yml` run for its push to main must
-have passed too:
+`pi-roam-mac-ci.yml` run tested, which main may have moved past by then. The commit's `ci.yml` run for its push to main
+must have passed too:
 
 ```sh
-url=$(gh workflow run p4-mac-ci.yml --ref main) && run=${url##*/} && [ -n "$run" ] &&
+url=$(gh workflow run pi-roam-mac-ci.yml --ref main) && run=${url##*/} && [ -n "$run" ] &&
   gh run watch "$run" --exit-status &&
   sha=$(gh run view "$run" --json headSha -q .headSha) && [ -n "$sha" ] &&
-  gh workflow run p4-mac-release.yml --ref main -f sha="$sha" -f channel=test
+  gh workflow run pi-roam-mac-release.yml --ref main -f sha="$sha" -f channel=test
 ```
 
 Each step stops the chain when it fails or finds nothing: a release dispatched without `sha` would pick a commit on its
 own. `gh workflow run` prints the run's URL only when GitHub returns the run; if it prints none, find your run in the
-repository's Actions tab (or `gh run list -w p4-mac-ci.yml -e workflow_dispatch`), set `run` to its id, and continue
-from `gh run watch`.
+repository's Actions tab (or `gh run list -w pi-roam-mac-ci.yml -e workflow_dispatch`), set `run` to its id, and
+continue from `gh run watch`.
 
 `channel=test` is no dry run: it signs, notarizes and publishes to the `test` channel; `channel=nightly` ships to the
 installed nightlies.
 
 Only `release` and `publish` hold keys, both in the environment `p2-mac-release`: `release` the certificate and the
 notary key, `publish` the channel's Sparkle key and GitHub's OIDC tokens for dl. `publish-roam` runs in that environment
-too, as dl requires the token's `environment` claim, but names none of its secrets, so it gets none. They run only Apple's and Sparkle's
-tools and the checkout's scripts, nothing of the app, and refuse a commit whose `scripts/` differ from the workflow's
-own revision. The team and the kind of certificate are the workflow's (`RELEASE_TEAM`, `RELEASE_IDENTITY`), so changing
-the environment alone cannot change what is signed. dl.earendil.com takes the channels of `pi-mac-dev` only from a run
-of `p4-mac-release.yml` on main in that environment (earendil-pkg's `src/dl/config.ts`): GitHub's token names the run's
-top-level workflow, so a publish reached from any other workflow is refused.
+too, as dl requires the token's `environment` claim, but names none of its secrets, so it gets none. They run only
+Apple's and Sparkle's tools and the checkout's scripts, nothing of the app, and refuse a commit whose `scripts/` differ
+from the workflow's own revision. The team and the kind of certificate are the workflow's (`RELEASE_TEAM`,
+`RELEASE_IDENTITY`), so changing the environment alone cannot change what is signed. dl.earendil.com takes the channels
+of `pi-mac-dev` only from a run of `pi-roam-mac-release.yml` on main in that environment (earendil-pkg's
+`src/dl/config.ts`; it still takes the file's former name, `p4-mac-release.yml`, until a run under the new one has
+published): GitHub's token names the run's top-level workflow, so a publish reached from any other workflow is refused.
 
 The app moves between the jobs as `scripts/app-zip.sh`'s zip, checked by its sha256 and its names (all inside
-`Pi Roam.app/`) before it is unpacked into a fresh folder; Pi Roam's build as `p4-build.tar`, which `build` and
+`Pi Roam.app/`) before it is unpacked into a fresh folder; Pi Roam's build as `pi-roam-build.tar`, which `build` and
 `publish-roam` check the same way with `scripts/unpack-build.sh` (only the manifest and its pieces, no link); the
-signing keychain is `scripts/keychain.sh`'s. A build leaves `p4-build.tar` (7 days in Mac CI, 30 in a signed run),
-`Pi-Roam-unsigned.zip` (7 days) and `Pi-contents-build` (90 days); a signed run also `Pi-Roam.zip` (the stapled app)
-and `Pi-Roam.dmg` (30 days), `Pi-contents` (90 days) and the `daemons` job's `pi-env-*` daemons (the repository's
-default retention), which `p4-build`, the release test and `release` take. The files have no space in their names, unlike the app: dl takes none (earendil-pkg's `src/dl/names.ts`),
-and one name serves the build, CI and dl.
+signing keychain is `scripts/keychain.sh`'s. A build leaves `pi-roam-build.tar` (7 days in Mac CI, 30 in a signed run),
+`Pi-Roam-unsigned.zip` (7 days) and `Pi-contents-build` (90 days); a signed run also `Pi-Roam.zip` (the stapled app) and
+`Pi-Roam.dmg` (30 days), `Pi-contents` (90 days) and the `daemons` job's `pi-env-*` daemons (the repository's default
+retention), which `pi-roam-build`, the release test and `release` take. The files have no space in their names, unlike
+the app: dl takes none (earendil-pkg's `src/dl/names.ts`), and one name serves the build, CI and dl.
 
 ### The contents report
 
@@ -387,8 +390,9 @@ says that, file by file, and what changed since the last signed build (`scripts/
 job writes it for the unsigned app before uploading anything (`Pi-contents-build`), verify for the signed app
 (`Pi-contents`); both keep it 90 days and show it in the job's summary. Each is compared with the report of its own
 kind (signing alone adds the app's code seal and the payload's MANIFEST) from the newest successful run of
-`p4-mac-release.yml` on main created before this run whose report has not expired, of either channel
-(`scripts/previous-contents.sh`). Without such a run there is no diff.
+`pi-roam-mac-release.yml` on main created before this run whose report has not expired, of either channel
+(`scripts/previous-contents.sh`), or of the file's former name, `p4-mac-release.yml`, whose runs GitHub keeps under it.
+Without such a run there is no diff.
 
 - `files.tsv`, `packages.tsv`, `native.tsv`, `report.json` and `summary.md`, as `scripts/contents.ts`'s header
   describes them.

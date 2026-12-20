@@ -11,7 +11,7 @@ on:
 
 # A pull request checks its newest commit only. A push (main, a release tag) is never cancelled, and each push's commit
 # has a group of its own, as GitHub keeps one waiting run per group: every push's commit gets its own verdict, which
-# p4-mac-release.yml needs of a commit to sign it.
+# pi-roam-mac-release.yml needs of a commit to sign it.
 concurrency:
   group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -68,7 +68,7 @@ jobs:
   # plugin tests import only their own files and /v1* (api-surface), every mutation rule finds its line
   # (mutation-paths), no strict assert takes a DOM element (assert-operands), every built-in message has German
   # (catalogs), and the entry points export exactly what they pin (entry-points). p4 needs Node 26.
-  p4-checks:
+  pi-roam-checks:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -108,10 +108,10 @@ jobs:
           diff -r "$RUNNER_TEMP/hello" examples/hello
 
   # The test hook (`/v1/testing/register`) leans on Node's experimental `stripTypeScriptTypes` and module hooks: its
-  # test also runs on p4's floor (`engines.node`) and on the release's pinned Node (p4-release.yml's NODE_VERSION),
+  # test also runs on p4's floor (`engines.node`) and on the release's pinned Node (pi-roam-release.yml's NODE_VERSION),
   # beside the current Node 26 above.
-  p4-register-floor:
-    name: p4-register-floor (${{ matrix.node }})
+  pi-roam-register-floor:
+    name: pi-roam-register-floor (${{ matrix.node }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false

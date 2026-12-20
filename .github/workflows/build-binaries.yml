@@ -302,14 +302,14 @@ jobs:
           fi
 
   # The pi-env daemon for every remote system @earendil-works/pi-env supports; the npm package ships them all.
-  # Built once for the whole run, from the release's commit: p4-release takes the same artifacts (`daemons-built`).
+  # Built once for the whole run, from the release's commit: pi-roam-release takes the same artifacts (`daemons-built`).
   env-daemons:
-    needs: p4-commit
+    needs: pi-roam-commit
     uses: ./.github/workflows/env-daemons.yml
     permissions:
       contents: read
     with:
-      ref: ${{ needs.p4-commit.outputs.sha }}
+      ref: ${{ needs.pi-roam-commit.outputs.sha }}
 
   publish-npm:
     runs-on: ubuntu-latest
@@ -391,8 +391,8 @@ jobs:
   # The release's commit, once: the pi-env daemons and p4's release test build from it. p4 (apps/p4) goes to npm with each
   # release, at the packages' version (scripts/sync-versions.js), once they are published: its dependencies are theirs.
   # The tarball published is the one p4's release test packed, installed and tested on the release's commit
-  # (p4-release.yml), checked by its sha256; npm never packs it again here.
-  p4-commit:
+  # (pi-roam-release.yml), checked by its sha256; npm never packs it again here.
+  pi-roam-commit:
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -412,11 +412,11 @@ jobs:
         id: sha
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
-  p4-release:
-    needs: [p4-commit, env-daemons]
-    uses: ./.github/workflows/p4-release.yml # zizmor: ignore[self-repository]
+  pi-roam-release:
+    needs: [pi-roam-commit, env-daemons]
+    uses: ./.github/workflows/pi-roam-release.yml # zizmor: ignore[self-repository]
     with:
-      sha: ${{ needs.p4-commit.outputs.sha }}
+      sha: ${{ needs.pi-roam-commit.outputs.sha }}
       keep-tarball: true
       daemons-built: true
     permissions:
@@ -424,7 +424,7 @@ jobs:
 
   publish-p4:
     runs-on: ubuntu-latest
-    needs: [publish-npm, p4-release]
+    needs: [publish-npm, pi-roam-release]
     environment: npm-publish
     permissions:
       contents: read
@@ -433,7 +433,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
-          # p4's pinned Node (p4-release.yml's NODE_VERSION): p4 needs 26.3.1 or newer.
+          # p4's pinned Node (pi-roam-release.yml's NODE_VERSION): p4 needs 26.3.1 or newer.
           node-version: 26.13.1
           registry-url: 'https://registry.npmjs.org'
 
@@ -446,7 +446,7 @@ jobs:
 
       - name: Check the tarball is the tested one
         env:
-          SHA256: ${{ needs.p4-release.outputs.sha256 }}
+          SHA256: ${{ needs.pi-roam-release.outputs.sha256 }}
         run: echo "$SHA256  $RUNNER_TEMP/in/p4.tgz" | sha256sum --check --strict
 
       - name: Upgrade npm for trusted publishing
