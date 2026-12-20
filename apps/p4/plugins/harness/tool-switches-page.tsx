@@ -4,11 +4,12 @@
 // (`switchTool`), so another person's flip meanwhile stays. One column, desktop and phone alike.
 
 import { Stack } from "@earendil-works/elanor-react";
-import type { AnyKind, FacetSelf, MessageData, ThingId } from "@earendil-works/p4/v1";
+import type { AnyKind, Context, FacetSelf, MessageData, ThingId } from "@earendil-works/p4/v1";
 import {
 	type CheckRow,
 	ErrorLine,
 	type MakeProps,
+	RowHeading,
 	RowList,
 	RowNote,
 	SwitchRow,
@@ -20,12 +21,18 @@ import {
 	useOverriddenStart,
 	useWatch,
 } from "@earendil-works/p4/v1/web";
-import { type ComponentType, useState } from "react";
+import { type ComponentType, Fragment, useState } from "react";
 import { ManageRow } from "./manage-row.tsx";
+import { messages } from "./messages.ts";
 import { MANAGE } from "./tool-switches.ts";
 
 /** A switch's row: what the tool does in a person's words, and a line under it where there is something to know. */
-export type SwitchLabel = { readonly label: MessageData; readonly line?: MessageData };
+export type SwitchLabel = {
+	readonly label: MessageData;
+	readonly line?: MessageData;
+	/** Start a named group here, in both Settings and Make. */
+	readonly heading?: MessageData;
+};
 
 /**
  * What `switchesPage` takes: the kind's title and icon, its note above the switches (which tools these are), what
@@ -44,7 +51,17 @@ export type SwitchesPage<N extends string> = {
 
 /** Registers tool switches kind `Kind`'s page: configuration, no views, its make form and Settings part. */
 export function switchesPage<N extends string>(self: FacetSelf, Kind: AnyKind, page: SwitchesPage<N>): void {
-	const words: Words = { note: page.note, rows: page.switches.map((name) => ({ name, ...page.labels[name] })) };
+	const groups: Group[] = [];
+	for (const name of page.switches) {
+		const { heading, label, line } = page.labels[name];
+		if (heading !== undefined || groups.length === 0) groups.push({ heading, rows: [] });
+		groups.at(-1)!.rows.push({ name, label, line });
+	}
+	// On a grouped page the management switch applies to every group, not just the last one.
+	if (groups.some((group) => group.heading !== undefined)) {
+		groups.push({ heading: messages.message("switchesSelection"), rows: [] });
+	}
+	const words: Words = { note: page.note, groups };
 	thingPage(self, Kind, {
 		title: page.title,
 		icon: page.icon,
@@ -59,7 +76,9 @@ export function switchesPage<N extends string>(self: FacetSelf, Kind: AnyKind, p
 }
 
 /** The page's words: the kind's note and a row per switch, in order. */
-type Words = { readonly note: MessageData; readonly rows: readonly ({ readonly name: string } & SwitchLabel)[] };
+type Words = { readonly note: MessageData; readonly groups: readonly Group[] };
+type Group = { readonly heading?: MessageData; readonly rows: Tool[] };
+type Tool = { readonly name: string; readonly label: MessageData; readonly line?: MessageData };
 
 /** What the make form hands over. */
 type Props = MakeProps<{ readonly disabled: string[] }>;
@@ -100,14 +119,25 @@ function FromThing({ thing, Kind, ...props }: Props & Of & { readonly thing: Thi
 }
 
 /** The make form over the switches `start` (a Make request's suggestion first): each turn telling the frame. */
-function MakeForm({ onState, prefill, start, words, row }: Props & Of & { readonly start: readonly string[] }) {
+function MakeForm({
+	blocked,
+	onState,
+	prefill,
+	start,
+	words,
+	row,
+}: Props & Of & { readonly start: readonly string[] }) {
 	const text = useMessageText();
 	const [off, setOff] = useState(prefill?.disabled ?? start);
 	useMakeState(onState, () => ({ kind: "ready", input: { disabled: [...off] } }), [off]);
 	return (
 		<div data-switches-make>
 			<RowNote>{text(words.note)}</RowNote>
-			<Switches off={off} onSwitch={(name, on) => setOff(switched(off, name, on))} words={words} row={row} />
+			<Switches
+				off={off}
+				words={words}
+				mode={{ kind: "draft", row, change: blocked ? undefined : (name, on) => setOff(switched(off, name, on)) }}
+			/>
 		</div>
 	);
 }
@@ -121,27 +151,16 @@ function SwitchesSettings({ held, readOnly, words }: ThingSettingsProps & { read
 	// follow through a generic kind.
 	const can = held.can as {
 		readonly read?: { readonly disabled: Parameters<typeof useWatch<readonly string[]>>[0] };
-		readonly edit?: { switchTool(args: { tool: string; on: boolean }, ctx: never): Promise<unknown> };
+		readonly edit?: { switchTool(args: { tool: string; on: boolean }, ctx: Context): Promise<unknown> };
 	};
 	const off = useWatch(can.read?.disabled);
 	const edit = readOnly ? undefined : can.edit;
-	const action = useAction(held);
 	const text = useMessageText();
 	if (off === undefined) return null;
 	return (
-		<Stack aria-busy={action.pending} data-switches-settings gap="xxSmall">
+		<Stack data-switches-settings gap="xxSmall">
 			<RowNote>{text(words.note)}</RowNote>
-			<Switches
-				off={off}
-				// One flip at a time on this page; each flips only its own tool in the store's commit (`switchTool`).
-				onSwitch={
-					edit === undefined || action.pending
-						? undefined
-						: (name, on) => action.run((ctx) => edit.switchTool({ tool: name, on }, ctx as never))
-				}
-				words={words}
-			/>
-			<ErrorLine text={action.error} />
+			<Switches off={off} words={words} mode={{ kind: "live", held, save: edit?.switchTool }} />
 		</Stack>
 	);
 }
@@ -151,32 +170,74 @@ function switched(off: readonly string[], tool: string, on: boolean): string[] {
 	return on ? off.filter((name) => name !== tool) : [...off, tool];
 }
 
-/** One switch row per tool in the page's words, on unless its switch is in `off`, then `manage`'s; read-only without `onSwitch`. */
+type Mode =
+	| {
+			readonly kind: "draft";
+			readonly row?: typeof CheckRow;
+			readonly change: ((name: string, on: boolean) => void) | undefined;
+	  }
+	| {
+			readonly kind: "live";
+			readonly held: ThingSettingsProps["held"];
+			readonly save: ((args: { tool: string; on: boolean }, ctx: Context) => Promise<unknown>) | undefined;
+	  };
+
+/** Group the same rows in both forms, with the management choice last. */
 function Switches({
 	off,
-	onSwitch,
 	words,
-	row: Row = SwitchRow,
+	mode,
 }: {
 	readonly off: readonly string[];
-	readonly onSwitch: ((name: string, on: boolean) => void) | undefined;
 	readonly words: Words;
-	readonly row?: typeof CheckRow;
+	readonly mode: Mode;
 }) {
 	const text = useMessageText();
+	return words.groups.map(({ heading, rows }, index) => (
+		<Fragment key={rows[0]?.name ?? MANAGE}>
+			{heading === undefined ? null : <RowHeading>{text(heading)}</RowHeading>}
+			<RowList data={{ "data-switches": "" }}>
+				{rows.map((tool) => (
+					<Choice key={tool.name} mode={mode} off={off} tool={tool} />
+				))}
+				{index === words.groups.length - 1 ? <Choice mode={mode} off={off} /> : null}
+			</RowList>
+		</Fragment>
+	));
+}
+
+/** A live call belongs to one row: only that switch waits, and its refusal stays beside it until retry. */
+function Choice({ off, mode, tool }: { readonly off: readonly string[]; readonly mode: Mode; readonly tool?: Tool }) {
+	const text = useMessageText();
+	const action = useAction(mode.kind === "live" ? mode.held : undefined);
+	const name = tool?.name ?? MANAGE;
+	const Row = mode.kind === "draft" ? (mode.row ?? SwitchRow) : SwitchRow;
+	let onChange: ((on: boolean) => void) | undefined;
+	if (mode.kind === "draft") {
+		const { change } = mode;
+		if (change !== undefined) onChange = (on) => change(name, on);
+	} else {
+		const { save } = mode;
+		if (save !== undefined && !action.pending) onChange = (on) => action.run((ctx) => save({ tool: name, on }, ctx));
+	}
 	return (
-		<RowList data={{ "data-switches": "" }}>
-			{words.rows.map(({ name, label, line }) => (
+		<>
+			{tool === undefined ? (
+				<ManageRow row={Row} off={off} onSwitch={onChange} />
+			) : (
 				<Row
 					checked={!off.includes(name)}
 					data={{ "data-switch": name }}
-					description={line === undefined ? undefined : text(line)}
-					key={name}
-					label={text(label)}
-					onChange={onSwitch === undefined ? undefined : (on) => onSwitch(name, on)}
+					description={tool.line === undefined ? undefined : text(tool.line)}
+					label={text(tool.label)}
+					onChange={onChange}
 				/>
-			))}
-			<ManageRow row={Row} off={off} onSwitch={onSwitch === undefined ? undefined : (on) => onSwitch(MANAGE, on)} />
-		</RowList>
+			)}
+			{action.error === undefined ? null : (
+				<li>
+					<ErrorLine text={action.error} />
+				</li>
+			)}
+		</>
 	);
 }

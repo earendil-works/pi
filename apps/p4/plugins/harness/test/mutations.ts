@@ -20,6 +20,14 @@ const REQUEST_TOOLS = [`${H}/test/request-tools.test.ts`];
 /** The mutations, one per rule of the design. */
 const MUTATIONS: readonly Mutation[] = [
 	{
+		rule: "tool switches: a Make in flight keeps the submitted choices fixed",
+		file: `${H}/tool-switches-page.tsx`,
+		find: "change: blocked ? undefined : (name, on)",
+		replace: "change: (name, on)",
+		tests: ["plugins/docs/test/web.stand-ins.test.tsx"],
+		fails: "the submitted choices stay fixed",
+	},
+	{
 		rule: "limit picker: a custom limit stays in order with the presets",
 		file: `${H}/limit-row.tsx`,
 		find: "[...presets, value].sort((a, b) => a - b)",

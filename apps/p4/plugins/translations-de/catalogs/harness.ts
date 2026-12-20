@@ -12,6 +12,7 @@ export const catalog = {
 		tickSwitchesRead: "Ansehen, welche Werkzeuge aktiv sind",
 		tickSwitchesUse: "Die aktiven Werkzeuge verwenden",
 		tickSwitchesEdit: "Werkzeuge ein- und ausschalten",
+		switchesSelection: "Werkzeugauswahl",
 		switchesManage: "Agenten wählen ihre Werkzeuge selbst",
 		switchesManageLine:
 			"Wo eine Person sie zum Admin gemacht hat, können Agenten diese Werkzeuge ein- und ausschalten, auch die hier ausgeschalteten.",
