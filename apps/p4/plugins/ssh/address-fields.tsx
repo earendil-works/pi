@@ -18,10 +18,17 @@ export function addressOf(
 	draft: AddressDraft,
 ): { readonly host: string; readonly port?: number; readonly user?: string } | undefined {
 	const host = draft.host.trim();
-	const port = draft.port.trim() === "" ? undefined : Number(draft.port.trim());
-	if (host === "" || (port !== undefined && !(Number.isInteger(port) && port > 0 && port < 65_536))) return undefined;
+	const port = portOf(draft.port);
+	if (host === "" || port === null) return undefined;
 	const user = draft.user.trim();
 	return { host, ...(port === undefined ? {} : { port }), ...(user === "" ? {} : { user }) };
+}
+
+/** Empty uses SSH's default; null means the port needs correction. */
+function portOf(text: string): number | undefined | null {
+	if (text.trim() === "") return undefined;
+	const port = Number(text);
+	return Number.isInteger(port) && port > 0 && port < 65_536 ? port : null;
 }
 
 /** The fields: see the file's head. `onSettled` runs when Host or Port lose focus (the host-key check comes up). */
@@ -41,6 +48,9 @@ export function AddressFields({
 	const owner = me?.kind === "person" && me.owner;
 	const aliases = useAliases(owner);
 	const list = useId();
+	const [leftHost, setLeftHost] = useState(false);
+	const missingHost = leftHost && value.host.trim() === "";
+	const invalidPort = portOf(value.port) === null;
 	const pick = (host: string) => {
 		const alias = aliases.find((one) => one.alias === host);
 		if (alias === undefined) onChange({ ...value, host });
@@ -52,15 +62,18 @@ export function AddressFields({
 			});
 	};
 	return (
-		<Stack data-ssh-address gap="small">
-			<Field.Root>
+		<Stack align="stretch" data-ssh-address gap="small">
+			<Field.Root invalid={missingHost}>
 				<Field.Label>{t("host")}</Field.Label>
 				<Input
 					autoComplete="off"
 					data-ssh-host
 					disabled={disabled}
 					list={aliases.length === 0 ? undefined : list}
-					onBlur={onSettled}
+					onBlur={() => {
+						setLeftHost(true);
+						onSettled?.();
+					}}
 					onValueChange={(next: string) => pick(next)}
 					value={value.host}
 				/>
@@ -72,8 +85,9 @@ export function AddressFields({
 					</datalist>
 				)}
 				<Field.Description>{owner ? t("hostHintOwner") : t("hostHint")}</Field.Description>
+				{missingHost ? <Field.Error match>{t("missingHost")}</Field.Error> : null}
 			</Field.Root>
-			<Field.Root>
+			<Field.Root invalid={invalidPort}>
 				<Field.Label>{t("port")}</Field.Label>
 				<Input
 					data-ssh-port
@@ -84,6 +98,7 @@ export function AddressFields({
 					placeholder="22"
 					value={value.port}
 				/>
+				{invalidPort ? <Field.Error match>{t("invalidPort")}</Field.Error> : null}
 			</Field.Root>
 			<Field.Root>
 				<Field.Label>{t("user")}</Field.Label>

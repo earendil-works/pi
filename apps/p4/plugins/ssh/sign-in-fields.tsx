@@ -182,12 +182,12 @@ export function SignInFields({
 		if (method === "managed" && value.managed === undefined) onManaged();
 	};
 	return (
-		<Stack data-ssh-sign-in={value.method} gap="small">
+		<Stack align="stretch" data-ssh-sign-in={value.method} gap="small">
 			<Radio.Group
 				aria-label={t("signIn")}
 				data-ssh-methods
 				disabled={disabled}
-				onValueChange={(next: unknown) => choose(next as SignInMethod)}
+				onValueChange={choose}
 				value={value.method}
 			>
 				<Stack gap="xxSmall">
@@ -301,7 +301,7 @@ function MethodFields({
 					</Button>
 				</Stack>
 			) : (
-				<Stack gap="small">
+				<Stack align="stretch" gap="small">
 					<Field.Root>
 						<Field.Label>{t("privateKey")}</Field.Label>
 						<TextArea

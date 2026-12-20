@@ -3,11 +3,12 @@
 // first passes the host-key check, whose Trust saves the keys with it. Of tests that overlap, only the one started
 // last shows.
 
-import { Button, Heading, Stack, Text } from "@earendil-works/elanor-react";
+import { Button, Form, Stack, Text } from "@earendil-works/elanor-react";
 import type { Context } from "@earendil-works/p4/v1";
 import {
 	type Access,
 	ErrorLine,
+	RowHeading,
 	type ThingSettingsProps,
 	useAction,
 	useHeld,
@@ -57,7 +58,7 @@ export function SshHostSettings({ workspace, thing, readOnly, held }: ThingSetti
 
 /**
  * The part for a held host with Edit: the address as edited (else the host's own, followed), the trust and the
- * sign-in being replaced, the acts over them (a test, saving the Connection, saving or staging a sign-in), each its own
+ * sign-in being replaced, the acts over them (a test, saving the draft, staging a key), each its own
  * pending state and refusal, one at a time, the fields frozen while one is out; then its sections.
  */
 function HostSettings({
@@ -77,16 +78,16 @@ function HostSettings({
 	const drafting = useHeld(SshDraft, { workspace, machine: thing }, DRAFT);
 	const draft = drafting.kind === "ready" ? drafting.held : undefined;
 	// One per act, so each says its own: a test (the draft's calls: one out keeps the draft held), saving the
-	// Connection, saving or staging a sign-in.
+	// draft, staging a key.
 	const testing = useAction(draft);
 	// The fields' own check, automatic: an action of its own (`overlap`), so a press (Trust, Test) is never busy behind
 	// it; the newest test's ticket decides what shows.
 	const checking = useAction(draft);
 	const saving = useAction(edit);
-	const signing = useAction(edit);
+	const staging = useAction(draft);
 	// One act at a time: each stages the sign-in being replaced, or saves what another tests. A press may overtake the
 	// automatic check (`pressing`), nothing else may.
-	const pressing = testing.pending || saving.pending || signing.pending;
+	const pressing = testing.pending || saving.pending || staging.pending;
 	const busy = pressing || checking.pending;
 	// Which test started last, a press's or the fields' own check: only its refusal shows, so an older one's never
 	// masks or outlives it.
@@ -128,7 +129,9 @@ function HostSettings({
 			current?.signIn?.kind === "managed" &&
 			current.signIn.handle === replacing.managed?.handle
 		);
+	const [submitted, setSubmitted] = useState(false);
 	const changed = () => {
+		setSubmitted(false);
 		newest.current++;
 		setCurrent(undefined);
 	};
@@ -166,31 +169,33 @@ function HostSettings({
 			setLatest("press");
 			return call(ctx);
 		});
-	const saveAddress = () =>
-		saving.run(async (ctx) => {
-			if (checked === undefined) return;
+	// A replacement goes to the address on screen. Never offer a separate sign-in write to the old host.
+	const connection = addressChanged || trusted.length > 0;
+	const canSave =
+		!busy &&
+		checked !== undefined &&
+		(!moved || trusted.length > 0) &&
+		(replacing === undefined ? connection && !needsSecret : secretReady && !installs && draft !== undefined);
+	const save = () => {
+		if (!canSave || checked === undefined) return;
+		void saving.run(async (ctx) => {
+			setSubmitted(true);
 			const fresh =
-				needsSecret && replacing !== undefined && draft !== undefined
-					? await readySignIn(replacing, draft.plain, ctx)
-					: undefined;
-			const withSignIn = fresh === undefined ? {} : { signIn: fresh.choice };
-			await edit.setAddress({ address: checked, hostKeys: [...trusted], ...withSignIn }, ctx);
+				replacing !== undefined && draft !== undefined ? await readySignIn(replacing, draft.plain, ctx) : undefined;
+			if (connection) {
+				const withSignIn = fresh === undefined ? {} : { signIn: fresh.choice };
+				await edit.setAddress({ address: checked, hostKeys: [...trusted], ...withSignIn }, ctx);
+			} else if (fresh !== undefined) await edit.setSignIn({ signIn: fresh.choice }, ctx);
 			// Saved: the fields follow the host's address again (frozen while it saved, so nothing newer is lost).
 			setEdited(undefined);
 			setTrusted([]);
 			changed();
 			if (fresh !== undefined) setReplacing(undefined);
 		});
-	const saveSignIn = () =>
-		signing.run(async (ctx) => {
-			if (draft === undefined || replacing === undefined) return;
-			const prepared = await readySignIn(replacing, draft.plain, ctx);
-			await edit.setSignIn({ signIn: prepared.choice }, ctx);
-			setReplacing(undefined);
-			changed();
-		});
+	};
+	const signInOnly = replacing !== undefined && !connection;
 	const stageManaged = () =>
-		signing.run(async (ctx) => {
+		staging.run(async (ctx) => {
 			if (draft === undefined) return;
 			const managed = await draft.plain.stageManagedKey(ctx);
 			setReplacing((now) => (now === undefined || now.managed !== undefined ? now : { ...now, managed }));
@@ -199,8 +204,37 @@ function HostSettings({
 		setReplacing(next);
 		changed();
 	};
+	// A single submit after the last editable field. Cancel discards only the replacement.
+	const footer = (
+		<>
+			<ErrorLine text={submitted ? saving.error : undefined} />
+			<Stack align="end">
+				<Stack direction="row" gap="small" wrap="wrap">
+					{replacing === undefined ? null : (
+						<Button
+							data-ssh-sign-in-cancel
+							disabled={busy}
+							hierarchy="tertiary"
+							onClick={() => replace(undefined)}
+						>
+							{t("cancel")}
+						</Button>
+					)}
+					<Button
+						data-ssh-save-address={signInOnly ? undefined : ""}
+						data-ssh-save-sign-in={signInOnly ? "" : undefined}
+						disabled={!canSave}
+						pending={saving.pending}
+						type="submit"
+					>
+						{t("save")}
+					</Button>
+				</Stack>
+			</Stack>
+		</>
+	);
 	return (
-		<Stack data-ssh-settings gap="large">
+		<Stack align="stretch" data-ssh-settings gap="xxSmall">
 			<Stack align="start" gap="xSmall">
 				<StatusLines edit={edit} />
 				<TestButton
@@ -228,46 +262,55 @@ function HostSettings({
 				)}
 				<ErrorLine text={latest === "check" ? checking.error : testing.error} />
 			</Stack>
-			<Connection
-				canSave={
-					(addressChanged || trusted.length > 0) &&
-					!(moved && trusted.length === 0) &&
-					!(needsSecret && (!secretReady || installs || draft === undefined)) &&
-					!busy
-				}
-				disabled={busy}
-				error={saving.error}
-				onChange={(next) => {
-					if (next.host !== typed.host || next.port !== typed.port) setTrusted([]);
-					setEdited(next);
-					changed();
-				}}
-				onSave={saveAddress}
-				onSettled={() => {
-					// Once per address: leaving Port for a button after Host checked it starts no second check.
-					if (!moved || trusted.length > 0 || busy || settled.current === checked) return;
-					settled.current = checked;
-					void checking.overlap((ctx) => {
-						setLatest("check");
-						return testCall([], "hostKey")(ctx);
-					});
-				}}
-				secretAgain={needsSecret && !secretReady}
-				typed={typed}
-			/>
-			<SignInSection
-				busy={busy}
-				error={signing.error}
-				installs={installs}
-				onManaged={stageManaged}
-				onReplacing={replace}
-				onSave={saveSignIn}
-				replacing={replacing}
-				saveable={draft !== undefined}
-				signIn={signIn}
-				together={needsSecret}
-			/>
-			<Stack data-ssh-host-key gap="xSmall">
+			<Form aria-label={t("connection")} onFormSubmit={save}>
+				<Stack align="stretch" gap="xxSmall">
+					<Stack align="stretch" data-ssh-connection gap="small">
+						<RowHeading>{t("connection")}</RowHeading>
+						<AddressFields
+							disabled={busy}
+							value={typed}
+							onChange={(next) => {
+								if (next.host !== typed.host || next.port !== typed.port) setTrusted([]);
+								setEdited(next);
+								changed();
+							}}
+							onSettled={() => {
+								// Once per address: leaving Port for a button after Host checked it starts no second check.
+								if (!moved || trusted.length > 0 || busy || settled.current === checked) return;
+								settled.current = checked;
+								void checking.overlap((ctx) => {
+									setLatest("check");
+									return testCall([], "hostKey")(ctx);
+								});
+							}}
+						/>
+						{moved && trusted.length === 0 ? (
+							<Text>{t("scanAgain")}</Text>
+						) : needsSecret && !secretReady ? (
+							<Text data-ssh-credentials-again>{t("credentialsAgain")}</Text>
+						) : null}
+						{replacing === undefined ? footer : null}
+					</Stack>
+					<Stack align="stretch" data-ssh-sign-in-section gap="small">
+						<RowHeading>{t("signIn")}</RowHeading>
+						{replacing === undefined ? (
+							<Stack align="start" gap="xSmall">
+								<SignInSummary signIn={signIn} />
+								<Replace busy={busy} onManaged={stageManaged} onReplacing={replace} signIn={signIn} />
+							</Stack>
+						) : (
+							<>
+								<SignInFields disabled={busy} onChange={replace} onManaged={stageManaged} value={replacing} />
+								{installs ? <Text data-ssh-install-at-test>{t("installAtTest")}</Text> : null}
+								{replacing.method === "managed" ? <ErrorLine text={staging.error} /> : null}
+								{footer}
+							</>
+						)}
+					</Stack>
+				</Stack>
+			</Form>
+			<Stack align="stretch" data-ssh-host-key gap="xSmall">
+				<RowHeading>{t("hostKey")}</RowHeading>
 				<HostKeys thing={thing} workspace={workspace} />
 				<div>
 					<Button
@@ -314,73 +357,17 @@ function TestButton({
 	);
 }
 
-/**
- * The Connection section: the address fields as typed, a line when the sign-in must come again, Save and its refusal.
- */
-function Connection({
-	typed,
-	secretAgain,
-	canSave,
-	disabled,
-	error,
-	onChange,
-	onSettled,
-	onSave,
-}: {
-	readonly typed: AddressDraft;
-	readonly secretAgain: boolean;
-	readonly canSave: boolean;
-	readonly disabled: boolean;
-	readonly error: string | undefined;
-	readonly onChange: (next: AddressDraft) => void;
-	readonly onSettled: () => void;
-	readonly onSave: () => void;
-}) {
-	const { t } = useMessages(messages);
-	return (
-		<Stack data-ssh-connection gap="small">
-			<Heading level={4}>{t("connection")}</Heading>
-			<AddressFields disabled={disabled} onChange={onChange} onSettled={onSettled} value={typed} />
-			{secretAgain ? <Text data-ssh-credentials-again>{t("credentialsAgain")}</Text> : null}
-			<div>
-				<Button data-ssh-save-address disabled={!canSave} onClick={onSave}>
-					{t("save")}
-				</Button>
-			</div>
-			<ErrorLine text={error} />
-		</Stack>
-	);
-}
-
-/**
- * The Sign-in section: how the host is signed in to with Replace, or the new sign-in's fields (`replacing`) with Save
- * and Cancel, and its refusal. Replace starts from the host's method where the person may choose it, else Pi's key,
- * staged at once. A sign-in saved with the Connection (`together`: a new host, port or key needs it) has no Save of
- * its own; one installing Pi's key with a password (`installs`) saves once a test installed it; Save needs the
- * person's draft (`saveable`).
- */
-function SignInSection({
+/** Start from the host's method where the person may choose it, else Pi's key, staged at once. */
+function Replace({
 	signIn,
-	replacing,
 	busy,
-	together,
-	installs,
-	saveable,
-	error,
 	onReplacing,
 	onManaged,
-	onSave,
 }: {
 	readonly signIn: SignInView;
-	readonly replacing: SignInDraft | undefined;
 	readonly busy: boolean;
-	readonly together: boolean;
-	readonly installs: boolean;
-	readonly saveable: boolean;
-	readonly error: string | undefined;
-	readonly onReplacing: (next: SignInDraft | undefined) => void;
+	readonly onReplacing: (next: SignInDraft) => void;
 	readonly onManaged: () => void;
-	readonly onSave: () => void;
 }) {
 	const { t } = useMessages(messages);
 	const methods = useSignInMethods();
@@ -390,42 +377,9 @@ function SignInSection({
 		if (method === "managed") onManaged();
 	};
 	return (
-		<Stack data-ssh-sign-in-section gap="small">
-			<Heading level={4}>{t("signIn")}</Heading>
-			{replacing === undefined ? (
-				<Stack align="start" gap="xSmall">
-					<SignInSummary signIn={signIn} />
-					<Button data-ssh-sign-in-replace disabled={busy} hierarchy="tertiary" onClick={startReplacing}>
-						{signIn.kind === "password" ? t("replacePassword") : t("replaceKey")}
-					</Button>
-				</Stack>
-			) : (
-				<Stack gap="small">
-					<SignInFields disabled={busy} onChange={onReplacing} onManaged={onManaged} value={replacing} />
-					{installs ? <Text data-ssh-install-at-test>{t("installAtTest")}</Text> : null}
-					<Stack direction="row" gap="small" wrap="wrap">
-						{together ? null : (
-							<Button
-								data-ssh-save-sign-in
-								disabled={!signInComplete(replacing) || installs || !saveable || busy}
-								onClick={onSave}
-							>
-								{t("save")}
-							</Button>
-						)}
-						<Button
-							data-ssh-sign-in-cancel
-							disabled={busy}
-							hierarchy="tertiary"
-							onClick={() => onReplacing(undefined)}
-						>
-							{t("cancel")}
-						</Button>
-					</Stack>
-				</Stack>
-			)}
-			<ErrorLine text={error} />
-		</Stack>
+		<Button data-ssh-sign-in-replace disabled={busy} hierarchy="tertiary" onClick={startReplacing}>
+			{signIn.kind === "password" ? t("replacePassword") : t("replaceKey")}
+		</Button>
 	);
 }
 
@@ -445,12 +399,12 @@ function ReadHost({
 }) {
 	const { t } = useMessages(messages);
 	return (
-		<Stack data-ssh-settings="read" gap="large">
+		<Stack align="stretch" data-ssh-settings="read" gap="xxSmall">
 			<Stack align="start" gap="xSmall">
 				<StatusLines edit={edit} />
 			</Stack>
-			<Stack data-ssh-connection gap="xSmall">
-				<Heading level={4}>{t("connection")}</Heading>
+			<Stack align="stretch" data-ssh-connection gap="xSmall">
+				<RowHeading>{t("connection")}</RowHeading>
 				<Text data-ssh-address-host>
 					{t("host")}: {address.host}
 				</Text>
@@ -466,11 +420,11 @@ function ReadHost({
 				)}
 			</Stack>
 			<Stack align="start" data-ssh-sign-in-section gap="small">
-				<Heading level={4}>{t("signIn")}</Heading>
+				<RowHeading>{t("signIn")}</RowHeading>
 				<SignInSummary signIn={signIn} />
 			</Stack>
-			<Stack data-ssh-host-key gap="xSmall">
-				<Heading level={4}>{t("hostKey")}</Heading>
+			<Stack align="stretch" data-ssh-host-key gap="xSmall">
+				<RowHeading>{t("hostKey")}</RowHeading>
 				<HostKeys thing={thing} workspace={workspace} />
 			</Stack>
 		</Stack>

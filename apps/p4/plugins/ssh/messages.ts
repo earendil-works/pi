@@ -13,6 +13,8 @@ export const messages = sshPlugin.messages({
 		hostHintOwner: "A host name, an address or an alias of this machine's ~/.ssh/config.",
 		aliases: "From ~/.ssh/config",
 		port: "Port",
+		missingHost: "Enter a host name or address.",
+		invalidPort: "Enter a port from 1 to 65535, or leave it empty.",
 		user: "User",
 		signIn: "How Pi signs in",
 		signInPassword: "Password",

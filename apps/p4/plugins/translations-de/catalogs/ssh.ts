@@ -15,6 +15,8 @@ export const catalog = {
 		hostHintOwner: "Ein Hostname, eine Adresse oder ein Alias aus ~/.ssh/config dieses Rechners.",
 		aliases: "Aus ~/.ssh/config",
 		port: "Port",
+		missingHost: "Gib einen Hostnamen oder eine Adresse ein.",
+		invalidPort: "Gib einen Port von 1 bis 65535 ein oder lass das Feld leer.",
 		user: "Benutzer",
 		signIn: "Wie Pi sich anmeldet",
 		signInPassword: "Passwort",
