@@ -18,7 +18,7 @@ export const REMOVE_CARD: ToolCard = {
 		verb: messages.message(placeOf(call) ? "cardRemovedPlace" : "cardRemovedThing"),
 	}),
 	running: () => ({ kind: "edit", verb: messages.message("cardRemoving") }),
-	summary: (count) => ({ message: messages.message("cardRemovedTimes", count), count }),
+	summary: (count, place) => ({ message: messages.message("cardRemovedTimes", count, place), count }),
 };
 
 /**

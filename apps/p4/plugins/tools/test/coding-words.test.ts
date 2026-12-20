@@ -1,13 +1,14 @@
-// The coding tools' cards' words (`coding-words.ts`): bash's "Ran" and "Searched" (and their present tense, a command's
-// first line), its description (a failure's reason when its exit code doesn't say it, its first line, else its last
-// output line; without output, Durable's error), its word (its exit code, a timeout, an abort; a script's command's
-// from the error code mode keeps of it) and its errors apart from its output; read's, write's and edit's verbs over the
-// file's name, their descriptions (a failure's first line, a missing or refused file or a folder in their words as This
-// device and pi-env's daemon word them, never matched inside a path, else a read's lines, else the path); a write's
-// content in its language, an edit's changes (Durable's diff once done, else the replacements read as Durable's edit
-// reads its arguments, else the arguments), a failure's error; a settled script's write or edit named by its tool's
-// subject (none for one listed without), a read by its arguments; the file each acted on (`file`: a read's path, a
-// write's or an edit's as named); and each tool's summary.
+// The coding tools' cards' words (`coding-words.ts`): bash's "Ran" and "Searched" placing the command (and their present
+// tense, a command's first line), its description (a failure's reason when its exit code doesn't say it, its first
+// line, else its last output line; without output, Durable's error), its word (its exit code, a timeout, an abort; a
+// script's command's from the error code mode keeps of it) and its errors apart from its output; read's, write's and
+// edit's verbs placing the file's name (words of their own for a call naming none), their descriptions (a failure's
+// first line, a missing or refused file or a folder in their words as This device and pi-env's daemon word them, never
+// matched inside a path, else a read's lines, else the path); a write's content in its language, an edit's changes
+// (Durable's diff once done, else the replacements read as Durable's edit reads its arguments, else the arguments), a
+// failure's error; a settled script's write or edit named by its tool's subject (none for one listed without), a read
+// by its arguments; the file each acted on (`file`: a read's path, a write's or an edit's as named); and each tool's
+// summary.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -52,16 +53,22 @@ function exited(command: string, output: string, code: number): ToolCall {
 describe("bash's card", () => {
 	it("says it ran a command, or searched with a search command", () => {
 		const ran = bashWords.describe!(call("bash", { command: "npm test" }));
-		assert.deepEqual([ran.kind, ran.verb.key, ran.object], ["command", "cardRan", "npm test"]);
+		assert.deepEqual(
+			[ran.kind, ran.verb.key, ran.verb.params, ran.object],
+			["command", "cardRan", ["npm test"], "npm test"],
+		);
 		const searched = bashWords.describe!(call("bash", { command: "rg theme.css" }));
-		assert.deepEqual([searched.kind, searched.verb.key, searched.object], ["search", "cardSearched", "rg theme.css"]);
+		assert.deepEqual(
+			[searched.kind, searched.verb.key, searched.verb.params, searched.object],
+			["search", "cardSearched", ["rg theme.css"], "rg theme.css"],
+		);
 		// A word that only starts like a search command is none.
 		assert.equal(bashWords.describe!(call("bash", { command: "finder x" })).kind, "command");
 	});
 
 	it("while it runs: running or searching, the command's first line", () => {
 		const running = bashWords.running!(call("bash", { command: "cd a\nnpm test" }, "", "running"));
-		assert.deepEqual([running.verb.key, running.object], ["cardRunning", "cd a"]);
+		assert.deepEqual([running.verb.key, running.verb.params, running.object], ["cardRunning", ["cd a"], "cd a"]);
 		const searching = bashWords.running!(call("bash", { command: "  grep -r x ." }, "", "running"));
 		assert.deepEqual([searching.kind, searching.verb.key], ["search", "cardSearching"]);
 	});
@@ -105,8 +112,8 @@ describe("bash's card", () => {
 	});
 
 	it("counts commands", () => {
-		const summary = bashWords.summary!(2);
-		assert.deepEqual([summary.message.key, summary.message.params, summary.count], ["ranCommands", [2], 2]);
+		const summary = bashWords.summary!(2, "later");
+		assert.deepEqual([summary.message.key, summary.message.params, summary.count], ["ranCommands", [2, "later"], 2]);
 	});
 
 	// Opus M1, Astra must 4: a command that timed out after printing kept only its output's first line.
@@ -132,7 +139,10 @@ describe("bash's card", () => {
 describe("read's card", () => {
 	it("says it read the file's name, reading while it runs", () => {
 		const read = readWords.describe!(call("read", { path: "src/build.mjs" }));
-		assert.deepEqual([read.kind, read.verb.key, read.object], ["read", "cardRead", "build.mjs"]);
+		assert.deepEqual(
+			[read.kind, read.verb.key, read.verb.params, read.object],
+			["read", "cardRead", ["build.mjs"], "build.mjs"],
+		);
 		assert.equal(readWords.running!(call("read", { path: "a.ts" }, "", "running")).verb.key, "cardReading");
 	});
 
@@ -199,8 +209,8 @@ describe("read's card", () => {
 
 	it("shows no input, and counts files", () => {
 		assert.equal(readWords.input!(call("read", { path: "a.ts" })), null);
-		const summary = readWords.summary!(3);
-		assert.deepEqual([summary.message.key, summary.message.params], ["readFiles", [3]]);
+		const summary = readWords.summary!(3, "first");
+		assert.deepEqual([summary.message.key, summary.message.params], ["readFiles", [3, "first"]]);
 	});
 });
 
@@ -211,7 +221,7 @@ describe("write's card", () => {
 		assert.deepEqual([label.kind, label.verb.key, label.object], ["edit", "cardWrote", "a.ts"]);
 		assert.equal(writeWords.running!({ ...written, status: "running" }).verb.key, "cardWriting");
 		assert.equal(writeWords.description!(written), "src/a.ts");
-		assert.equal(writeWords.summary!(1).message.key, "wroteFiles");
+		assert.equal(writeWords.summary!(1, "first").message.key, "wroteFiles");
 	});
 
 	it("names a settled script's write by its subject's path, over its arguments; one listed without a subject by its verb", () => {
@@ -224,7 +234,8 @@ describe("write's card", () => {
 		const rewritten = { ...call("write", { path: "requested.txt", content: "x" }), subject: { path: "actual.txt" } };
 		assert.equal(writeWords.description!(rewritten), "actual.txt", "the subject over the request");
 		// A script stored before subjects existed: its list kept none, so no file is named, also with whole arguments.
-		assert.equal(writeWords.describe!({ ...cut, subject: null }).object, undefined);
+		const unnamed = writeWords.describe!({ ...cut, subject: null });
+		assert.deepEqual([unnamed.verb.key, unnamed.object], ["cardWroteNothing", undefined], "words of its own");
 		assert.equal(
 			writeWords.description!({ ...call("write", { path: "a.ts" }), subject: null }),
 			undefined,
@@ -282,7 +293,7 @@ describe("edit's card", () => {
 		assert.equal(editWords.description!(unmatched), "Could not find x");
 		const missing = failedCall("edit", { path: "src/a.ts", edits: [] }, "", "tool_error", "ENOENT: no such file");
 		assert.equal((editWords.description!(missing) as { key: string }).key, "noSuchFile");
-		assert.equal(editWords.summary!(2).message.key, "editedFiles");
+		assert.equal(editWords.summary!(2, "first").message.key, "editedFiles");
 	});
 
 	it("shows its replacements as a diff in the file's language, the single old and new text too", () => {

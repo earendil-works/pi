@@ -24,7 +24,7 @@ import {
 import { ConversationKey, type LocationInput } from "@earendil-works/p4/v1/harness";
 import { mentionsPlugin } from "./plugin.ts";
 
-// The plugin's message catalog, for translations (`translations-de`).
+// The plugin's message catalog, for translations (`translations`).
 export { messages } from "./messages.ts";
 export { type PreparedLabel, prepareLabel, rankLabel, rankPreparedLabel } from "./rank.ts";
 

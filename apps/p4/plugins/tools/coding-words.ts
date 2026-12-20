@@ -39,7 +39,7 @@ export const bashWords: CodingWords = {
 		if (TIMED_OUT.test(errors)) return messages.message("timedOut");
 		return ABORTED.test(errors) ? messages.message("cardAborted") : undefined;
 	},
-	summary: (count) => ({ message: messages.message("ranCommands", count), count }),
+	summary: (count, place) => ({ message: messages.message("ranCommands", count, place), count }),
 };
 
 /** Durable's bash's error for a nonzero exit, whole: what code mode keeps of a script's command that exited so. */
@@ -72,11 +72,11 @@ export function commandErrors(call: ToolCall): string | undefined {
  * input; its output in the file's language.
  */
 export const readWords: CodingWords = {
-	describe: (call) => fileLabel(readPath(call), "read", "cardRead"),
-	running: (call) => fileLabel(readPath(call), "read", "cardReading"),
+	describe: (call) => fileLabel(readPath(call), "read", "cardRead", "cardReadNothing"),
+	running: (call) => fileLabel(readPath(call), "read", "cardReading", "cardReadingNothing"),
 	description: (call) => fileFailure(call, readPath(call)) ?? readRangeOf(call) ?? readPath(call),
 	file: readPath,
-	summary: (count) => ({ message: messages.message("readFiles", count), count }),
+	summary: (count, place) => ({ message: messages.message("readFiles", count, place), count }),
 	// Its path is its description, what it read its output.
 	input: () => null,
 	outputLanguage: (call) => fileLanguage(readPath(call)),
@@ -87,11 +87,11 @@ export const readWords: CodingWords = {
  * (`file-details.tsx`).
  */
 export const writeWords: CodingWords = {
-	describe: (call) => fileLabel(targetOf(call), "edit", "cardWrote"),
-	running: (call) => fileLabel(targetOf(call), "edit", "cardWriting"),
+	describe: (call) => fileLabel(targetOf(call), "edit", "cardWrote", "cardWroteNothing"),
+	running: (call) => fileLabel(targetOf(call), "edit", "cardWriting", "cardWritingNothing"),
 	description: (call) => fileFailure(call, targetOf(call)) ?? targetOf(call),
 	file: targetOf,
-	summary: (count) => ({ message: messages.message("wroteFiles", count), count }),
+	summary: (count, place) => ({ message: messages.message("wroteFiles", count, place), count }),
 };
 
 /**
@@ -99,11 +99,11 @@ export const writeWords: CodingWords = {
  * (`file-details.tsx`).
  */
 export const editWords: CodingWords = {
-	describe: (call) => fileLabel(targetOf(call), "edit", "cardEdited"),
-	running: (call) => fileLabel(targetOf(call), "edit", "cardEditing"),
+	describe: (call) => fileLabel(targetOf(call), "edit", "cardEdited", "cardEditedNothing"),
+	running: (call) => fileLabel(targetOf(call), "edit", "cardEditing", "cardEditingNothing"),
 	description: (call) => fileFailure(call, targetOf(call)) ?? targetOf(call),
 	file: targetOf,
-	summary: (count) => ({ message: messages.message("editedFiles", count), count }),
+	summary: (count, place) => ({ message: messages.message("editedFiles", count, place), count }),
 };
 
 /** A write's content in the file's language (none for a file without one); none without content. */
@@ -156,15 +156,15 @@ export function errorText(call: ToolCall): string | undefined {
 /** Commands that search: they read as "Searched". */
 const SEARCH = /^\s*(rg|grep|egrep|fgrep|find|fd|ag|ack)(\s|$)/;
 
-/** `command`'s label: `verb` with it, or `search` for a search command. */
+/** `command`'s label: `verb` with it, or `search` for a search command, each placing it in its words. */
 function commandLabel(
 	command: string,
 	verb: "cardRan" | "cardRunning",
 	search: "cardSearched" | "cardSearching",
 ): Label {
 	return SEARCH.test(command)
-		? { kind: "search", verb: messages.message(search), object: command }
-		: { kind: "command", verb: messages.message(verb), object: command };
+		? { kind: "search", verb: messages.message(search, command), object: command }
+		: { kind: "command", verb: messages.message(verb, command), object: command };
 }
 
 /** Durable's bash's words for a nonzero exit, its `exit_code` diagnostic's. */
@@ -199,14 +199,26 @@ function fileFailure(call: ToolCall, path: string | undefined): MessageData | st
 	return known === undefined ? line : messages.message(known.key, path);
 }
 
-/** A file tool's label: `verb` with the file's name (its `path`'s last part). */
+/**
+ * A file tool's label: `verb` placing the file's name (its `path`'s last part), `unnamed` for a call that names no
+ * file.
+ */
 function fileLabel(
 	path: string | undefined,
 	kind: Label["kind"],
 	verb: "cardRead" | "cardReading" | "cardWrote" | "cardWriting" | "cardEdited" | "cardEditing",
+	unnamed:
+		| "cardReadNothing"
+		| "cardReadingNothing"
+		| "cardWroteNothing"
+		| "cardWritingNothing"
+		| "cardEditedNothing"
+		| "cardEditingNothing",
 ): Label {
 	const name = path === undefined ? undefined : lastName(path) || undefined;
-	return { kind, verb: messages.message(verb), ...(name === undefined ? {} : { object: name }) };
+	return name === undefined
+		? { kind, verb: messages.message(unnamed) }
+		: { kind, verb: messages.message(verb, name), object: name };
 }
 
 /** The lines a read asked for (`offset` 1-based, `limit` lines); none when it read the whole file. */

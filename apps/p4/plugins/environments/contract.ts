@@ -19,7 +19,7 @@ import {
 import { messages } from "./messages.ts";
 import { environmentsPlugin } from "./plugin.ts";
 
-// The plugin's message catalog, for translations (`translations-de`).
+// The plugin's message catalog, for translations (`translations`).
 export { messages } from "./messages.ts";
 
 /** Whether a machine can be used now. */

@@ -137,7 +137,7 @@ function Groups({ mine, heading }: { readonly mine: HeldSignIns; readonly headin
 						hierarchy="tertiary"
 						onClick={() => paging.run((ctx) => more(ctx))}
 					>
-						{t("more")}
+						{t("loadMore")}
 					</Button>
 				) : null}
 				<ErrorLine text={paging.error} />

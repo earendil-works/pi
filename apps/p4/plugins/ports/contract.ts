@@ -33,7 +33,7 @@ import { AgentToolsV1, ConversationKey, MANAGE } from "@earendil-works/p4/v1/har
 import { messages } from "./messages.ts";
 import { portsPlugin } from "./plugin.ts";
 
-// The plugin's message catalog, for translations (`translations-de`).
+// The plugin's message catalog, for translations (`translations`).
 export { messages } from "./messages.ts";
 
 /** A forward's id, its carrier's: lowercase letters and digits, 1 to 24 (Radius puts it in a DNS label). */

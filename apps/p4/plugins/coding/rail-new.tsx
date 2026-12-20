@@ -1,9 +1,10 @@
 // The rail's "+ New" row (target §20, "The rail"), and its icon alone in the compact rail (`RailNewIcon`, no ⋯): a
 // press starts a session at the rail's root (the start screen; the add sheet where the root makes no session). The ⋯
 // lists "New <kind>" for each kind the `Recommended` registry puts first at the root in the coding app (a session: the
-// start screen; another: the add sheet on its make form), then "New Thing…", the add sheet at the root. A menu on a
-// desktop (Back closes it), the row sheet on a phone. The start opener is read here alone: it changes with each move in
-// the app, and the rail around would render with it.
+// start screen; another: the add sheet on its make form), then "New Thing…", the add sheet at the root. A session and
+// a project are named by words of their own, which a language makes agree with the noun; any other kind's title goes
+// into `newKind`. A menu on a desktop (Back closes it), the row sheet on a phone. The start opener is read here alone:
+// it changes with each move in the app, and the rail around would render with it.
 
 import { Button, IconButton, Stack } from "@earendil-works/elanor-react";
 import type { KindName } from "@earendil-works/p4/v1";
@@ -24,6 +25,7 @@ import {
 	useRegistry,
 } from "@earendil-works/p4/v1/web";
 import { type ComponentType, useContext, useMemo, useRef, useState } from "react";
+import { Project } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { CodingApp } from "./plugin.ts";
 import styles from "./rail.module.css";
@@ -129,6 +131,12 @@ function useNewAction(model: RailModel) {
 	};
 }
 
+/** The kinds whose entry has words of its own: a kind's title in `newKind` can't agree with the words around it. */
+const OWN_WORDS: ReadonlyMap<KindName, "newSession" | "newProject"> = new Map([
+	[SessionWorkspace.name, "newSession"],
+	[Project.name, "newProject"],
+]);
+
 /**
  * The ⋯'s entries at the root (`root`, its facts): the kinds `Recommended` puts first there in the coding app that the
  * reader may make, in its order, then "New Thing…"; one array while they stay.
@@ -146,10 +154,12 @@ function useEntries(root: LevelFacts | undefined): readonly NewEntry[] {
 			if (entry.app === undefined || entry.app === CodingApp)
 				for (const { name } of entry.kinds)
 					if (makes?.includes(name) === true && !kinds.includes(name)) kinds.push(name);
+		const titleOf = (name: KindName) => {
+			const own = OWN_WORDS.get(name);
+			return own === undefined ? t("newKind", names.kind(name)) : t(own);
+		};
 		return [
-			...kinds.map(
-				(name): NewEntry => ({ kind: "kind", name, title: t("newKind", names.kind(name)), Icon: iconOf(name) }),
-			),
+			...kinds.map((name): NewEntry => ({ kind: "kind", name, title: titleOf(name), Icon: iconOf(name) })),
 			{ kind: "any", title: t("newAny") },
 		];
 	}, [places, kind, makes, names, iconOf, t]);

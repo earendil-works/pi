@@ -155,7 +155,7 @@ function ElevationList({
 							) : undefined
 						}
 						data={{ "data-coding-elevated-row": row.at }}
-						description={t("elevatedBy", row.by, row.until === NO_TIME ? null : row.until)}
+						description={t.render(givenLine(row))}
 						key={row.at}
 						label={t("elevatedAt", row.place)}
 					/>
@@ -173,4 +173,13 @@ function ElevationList({
 			<ErrorLine text={action.error} />
 		</>
 	);
+}
+
+/** Who gave `row` and until when, a message per shape: a giver the reader may not know (`by` ""), no end time. */
+function givenLine(row: AgentElevation) {
+	if (row.until === NO_TIME)
+		return row.by === "" ? messages.message("elevatedOpen") : messages.message("elevatedByOpen", row.by);
+	return row.by === ""
+		? messages.message("elevatedUntil", row.until)
+		: messages.message("elevatedByUntil", row.by, row.until);
 }

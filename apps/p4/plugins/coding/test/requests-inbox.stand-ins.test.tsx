@@ -401,7 +401,7 @@ it("undoes without a write, and checks for lost permission and other answers bef
 	assert.ok(document.querySelector("[data-coding-inbox-badge]") === null);
 	world.views.set(FIRST, { ...first, canAnswer: false });
 	world.views.set(SECOND, { ...second, youAnswered: true });
-	await shown.screen.findByText("Couldn’t decline the request.", {}, { timeout: 10_000 });
+	await shown.screen.findByText("Couldn't decline the request.", {}, { timeout: 10_000 });
 	await present(rowSelector(SECOND));
 	assert.ok(shown.log.calls.every(({ method }) => method !== "decline" && method !== "answer"));
 	assert.equal((await present("[data-coding-inbox-count]")).textContent, "2");
@@ -1359,7 +1359,7 @@ it("opens the role sheet, limits Where to the session path and grants only on ex
 	});
 	await card.findByText("Waiting for an answer");
 	await shown.user.click(await card.findByRole("button", { name: "Give role…" }));
-	await shown.screen.findByText(/makes this session private/);
+	await shown.screen.findByText(/makes this session Private/);
 	await checkRequestSheet("Role", "modal");
 	assert.ok(card.getByText("Waiting for an answer"));
 	const where = await shown.screen.findByRole("button", { name: /Where.*p3/ });
@@ -1411,7 +1411,7 @@ it("opens the elevation sheet: Where the asked place or one below it, Ends in an
 		place: "Root › p3",
 	});
 	await shown.user.click(await card.findByRole("button", { name: "Review…" }));
-	await shown.screen.findByText(/makes this session private/);
+	await shown.screen.findByText(/makes this session Private/);
 	await checkRequestSheet("Admin", "modal");
 	await shown.user.click(await shown.screen.findByRole("button", { name: /Where.*p3/ }));
 	await present(`[data-pick-option="${P3}"]`);
@@ -1483,7 +1483,7 @@ it("discards a broader grant when the Role sheet is dismissed", async (test) => 
 	const { shown, card, world, ready } = await openInline(
 		test,
 		{ type: AskRole.name, input, description: AskRole.describeInput(input) },
-		{ builtIns: ["translations-de"] },
+		{ builtIns: ["translations"] },
 	);
 	const open = async () => {
 		await shown.user.click(await card.findByRole("button", { name: "Give role…" }));

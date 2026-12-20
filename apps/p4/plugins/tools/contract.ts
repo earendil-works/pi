@@ -31,7 +31,7 @@ import { AgentToolsV1, MANAGE } from "@earendil-works/p4/v1/harness";
 import { messages } from "./messages.ts";
 import { toolsPlugin } from "./plugin.ts";
 
-// The plugin's message catalog, for translations (`translations-de`).
+// The plugin's message catalog, for translations (`translations`).
 export { messages } from "./messages.ts";
 
 /**

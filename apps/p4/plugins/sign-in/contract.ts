@@ -19,7 +19,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { signInPlugin } from "./plugin.ts";
 
-// The plugin's message catalog, for translations (`translations-de`).
+// The plugin's message catalog, for translations (`translations`).
 export { messages } from "./messages.ts";
 
 /**

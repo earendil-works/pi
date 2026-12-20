@@ -354,13 +354,13 @@ function markerText(span: Extract<Span, { kind: "marker" }>, t: T): string {
 			return t("otherEntry", marker.entryKind);
 		case "prompt": {
 			const { message } = marker;
-			const parts = [
-				message.sections.length > 0 ? t("sectionsSet", message.sections.join(", ")) : undefined,
-				message.removed.length > 0 ? t("sectionsRemoved", message.removed.join(", ")) : undefined,
-				message.toolsAdded.length > 0 ? t("toolsAdded", message.toolsAdded.length) : undefined,
-				message.toolsRemoved.length > 0 ? t("toolsRemoved", message.toolsRemoved.length) : undefined,
-			].filter((part) => part !== undefined);
-			return parts.length === 0 ? t("promptChanged") : t("promptChange", parts.join("; "));
+			return t(
+				"promptChange",
+				message.sections,
+				message.removed,
+				message.toolsAdded.length,
+				message.toolsRemoved.length,
+			);
 		}
 	}
 }

@@ -39,6 +39,9 @@ type ListedCall = {
 	readonly subject?: JsonObject;
 };
 
+/** Where a part of a run's summary stands (`ToolCard.summary`'s `place`). */
+type SummaryPlace = "first" | "later";
+
 /** Code mode's tool (Durable's `CODEMODE_TOOL_NAME`, a worker export the page can't import). */
 export const CODEMODE_TOOL = "codemode";
 
@@ -169,15 +172,15 @@ export function callFailed(status: CallStatus): boolean {
 
 /**
  * A run's summary of `calls`, in the order the tools were first called: each tool's summary (`cards`'), else the
- * generic words naming the tool with its count (`generic`: "used web_fetch 3 times"), joined; the first part
- * capitalized by its own words (each summary writes its own case). A call known only by its result counts under its
- * tool's name too: no card sees it.
+ * generic words naming the tool with its count (`generic`: "Used web_fetch 3 times"), joined by `join` (the reader's
+ * language's message). Each part is told its place (`first`, `later`) and written as its language wants it there: no
+ * case is changed here. A call known only by its result counts under its tool's name too: no card sees it.
  */
 export function activityWords(
 	calls: readonly Pick<CallRef, "kind" | "name">[],
 	cards: ReadonlyMap<string, TableItem<ToolCardEntry>> | undefined,
 	text: (message: MessageData) => string,
-	generic: (tool: string, count: number) => string,
+	generic: (tool: string, count: number, place: SummaryPlace) => string,
 	join: (parts: readonly string[]) => string,
 ): string {
 	const carded = new Map<string, number>();
@@ -192,7 +195,7 @@ export function activityWords(
 	const parts: string[] = [];
 	for (const tool of order) {
 		const count = carded.get(tool);
-		const summary = count === undefined ? undefined : cards?.get(tool)?.value.card.summary?.(count);
+		const summary = count === undefined ? undefined : cards?.get(tool)?.value.card.summary?.(count, placeOf(parts));
 		if (summary !== undefined)
 			parts.push(
 				text(
@@ -200,9 +203,14 @@ export function activityWords(
 				),
 			);
 		const bare = uncarded.get(tool);
-		if (bare !== undefined) parts.push(generic(tool, bare));
+		if (bare !== undefined) parts.push(generic(tool, bare, placeOf(parts)));
 	}
 	return join(parts);
+}
+
+/** The place of the part after `parts`. */
+function placeOf(parts: readonly string[]): SummaryPlace {
+	return parts.length === 0 ? "first" : "later";
 }
 
 /** How a result ended: by its last diagnostic's code, else its error flag. */

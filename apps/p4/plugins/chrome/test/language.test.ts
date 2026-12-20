@@ -89,7 +89,7 @@ async function withPage(
 	plugins = ["test/plugins/language-probe"],
 ) {
 	// Exercise the language mechanism independently of the production German catalogs.
-	const page = await openPage({ plugins, leaveOut: ["translations-de"], as: owner, viewport }, context);
+	const page = await openPage({ plugins, leaveOut: ["translations"], as: owner, viewport }, context);
 	try {
 		await run(page);
 		assertNoUnexpectedErrors(page.browser);

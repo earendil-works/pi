@@ -19,8 +19,8 @@ import {
 	useMessageText,
 } from "@earendil-works/p4/v1/web";
 import { PluginsApp } from "@earendil-works/p4/v1/web/chrome";
-import type { CardCall, ItemCall, ToolCard } from "@earendil-works/p4/v1/web/transcript";
-import type { ComponentType } from "react";
+import type { CardCall, ItemCall, Label, ToolCard } from "@earendil-works/p4/v1/web/transcript";
+import { type ComponentType, useMemo } from "react";
 import styles from "./cards.module.css";
 import { messages } from "./messages.ts";
 
@@ -28,7 +28,7 @@ import { messages } from "./messages.ts";
 export const APPLY_CARD: ToolCard = {
 	describe: (call) => ({ kind: "tool", verb: applyWords(call) }),
 	running: () => ({ kind: "tool", verb: messages.message("cardApplying") }),
-	summary: (count) => ({ message: messages.message("cardApplies", count), count }),
+	summary: (count, place) => ({ message: messages.message("cardApplies", count, place), count }),
 	standalone: true,
 	item: ({ call }) => <ApplyItem call={call} />,
 };
@@ -37,7 +37,7 @@ export const APPLY_CARD: ToolCard = {
 export const RESTART_CARD: ToolCard = {
 	describe: (call) => ({ kind: "tool", verb: restartWords(call) }),
 	running: () => ({ kind: "tool", verb: messages.message("cardRestarting") }),
-	summary: (count) => ({ message: messages.message("cardRestarts", count), count }),
+	summary: (count, place) => ({ message: messages.message("cardRestarts", count, place), count }),
 	standalone: true,
 	item: ({ call }) => <RestartItem call={call} />,
 };
@@ -46,14 +46,14 @@ export const RESTART_CARD: ToolCard = {
 export const CONFIG_CARD: ToolCard = {
 	describe: (call) => ({ kind: "tool", verb: configWords(call) }),
 	running: () => ({ kind: "tool", verb: messages.message("cardConfigReading") }),
-	summary: (count) => ({ message: messages.message("cardConfigReads", count), count }),
+	summary: (count, place) => ({ message: messages.message("cardConfigReads", count, place), count }),
 };
 
 /** The switch's card: turning plugins on or off, turned on or off, or failed (refused, not delivered everywhere). */
 export const SWITCH_CARD: ToolCard = {
-	describe: (call) => ({ kind: "tool", verb: switchWords(call) }),
-	running: (call) => ({ kind: "tool", verb: switchWords(call) }),
-	summary: (count) => ({ message: messages.message("cardSwitches", count), count }),
+	describe: (call) => switchLabel(call),
+	running: (call) => switchLabel(call),
+	summary: (count, place) => ({ message: messages.message("cardSwitches", count, place), count }),
 	standalone: true,
 	item: ({ call }) => <SwitchItem call={call} />,
 };
@@ -62,27 +62,35 @@ export const SWITCH_CARD: ToolCard = {
 export const LIST_CARD: ToolCard = {
 	describe: (call) => ({ kind: "tool", verb: listWords(call) }),
 	running: () => ({ kind: "tool", verb: messages.message("cardListing") }),
-	summary: (count) => ({ message: messages.message("cardLists", count), count }),
+	summary: (count, place) => ({ message: messages.message("cardLists", count, place), count }),
 };
 
 /** The errors tool's card: reading, read, or failed. */
 export const ERRORS_CARD: ToolCard = {
 	describe: (call) => ({ kind: "tool", verb: errorsWords(call) }),
 	running: () => ({ kind: "tool", verb: messages.message("cardErrorsReading") }),
-	summary: (count) => ({ message: messages.message("cardErrorsReads", count), count }),
+	summary: (count, place) => ({ message: messages.message("cardErrorsReads", count, place), count }),
 };
 
-/** A switch's words: which plugin (or how many) it turns on or off, then turned, or failed. */
-function switchWords(call: CardCall): MessageData {
-	if (failed(call)) return messages.message("cardSwitchFailed");
+/** A switch's words: the plugin (or how many) it turns on or off, then turned, or failed. */
+function switchLabel(call: CardCall): Label {
+	if (failed(call)) return { kind: "tool", verb: messages.message("cardSwitchFailed") };
 	const done = call.status === "done";
 	const asked = switchOf(call);
-	if (asked === undefined) return messages.message(done ? "cardSwitched" : "cardSwitching");
-	const [first = "", ...more] = asked.plugins;
-	const count = more.length + 1;
-	if (asked.on)
-		return done ? messages.message("cardTurnedOn", first, count) : messages.message("cardTurningOn", first, count);
-	return done ? messages.message("cardTurnedOff", first, count) : messages.message("cardTurningOff", first, count);
+	if (asked === undefined) return { kind: "tool", verb: messages.message(done ? "cardSwitched" : "cardSwitching") };
+	const [only, ...more] = asked.plugins;
+	if (only !== undefined && more.length === 0) {
+		const key = asked.on ? (done ? "cardTurnedOn" : "cardTurningOn") : done ? "cardTurnedOff" : "cardTurningOff";
+		return { kind: "tool", verb: messages.message(key, only), object: only };
+	}
+	const key = asked.on
+		? done
+			? "cardTurnedOnMany"
+			: "cardTurningOnMany"
+		: done
+			? "cardTurnedOffMany"
+			: "cardTurningOffMany";
+	return { kind: "tool", verb: messages.message(key, asked.plugins.length) };
 }
 
 /** The plugins a call switches and which way, from its whole arguments; `undefined` from cut ones. */
@@ -109,14 +117,14 @@ function listWords(call: CardCall): MessageData {
 
 /**
  * A plugin source tool's three words (running, done, failed) and its summary; `named`, for a tool given one source, the
- * running and done words naming it.
+ * running and done words placing it (the card's object).
  */
 type SourceWords = {
 	readonly running: MessageData;
 	readonly done: MessageData;
 	readonly failed: MessageData;
 	readonly named?: { running(source: string): MessageData; done(source: string): MessageData };
-	summary(count: number): MessageData;
+	summary(count: number, place: "first" | "later"): MessageData;
 };
 
 /**
@@ -125,20 +133,24 @@ type SourceWords = {
  */
 function sourceCard(words: SourceWords, item: false | { readonly done: MessageData | undefined }): ToolCard {
 	const { named } = words;
-	const running = (call: CardCall) => {
+	const running = (call: CardCall): Label => {
 		const source = sourceOf(call);
-		return named === undefined || source === undefined ? words.running : named.running(source);
+		return named === undefined || source === undefined
+			? { kind: "tool", verb: words.running }
+			: { kind: "tool", verb: named.running(source), object: source };
 	};
-	const said = (call: CardCall) => {
-		if (failed(call)) return words.failed;
+	const said = (call: CardCall): Label => {
+		if (failed(call)) return { kind: "tool", verb: words.failed };
 		if (call.status !== "done") return running(call);
 		const source = sourceOf(call);
-		return named === undefined || source === undefined ? words.done : named.done(source);
+		return named === undefined || source === undefined
+			? { kind: "tool", verb: words.done }
+			: { kind: "tool", verb: named.done(source), object: source };
 	};
 	return {
-		describe: (call) => ({ kind: "tool", verb: said(call) }),
-		running: (call) => ({ kind: "tool", verb: running(call) }),
-		summary: (count) => ({ message: words.summary(count), count }),
+		describe: said,
+		running,
+		summary: (count, place) => ({ message: words.summary(count, place), count }),
 		...(item === false
 			? {}
 			: {
@@ -162,7 +174,7 @@ export const SOURCES_CARD = sourceCard(
 		running: messages.message("cardSourcesReading"),
 		done: messages.message("cardSourcesRead"),
 		failed: messages.message("cardSourcesFailed"),
-		summary: (count) => messages.message("cardSourcesReads", count),
+		summary: (count, place) => messages.message("cardSourcesReads", count, place),
 	},
 	false,
 );
@@ -173,7 +185,7 @@ export const CHECK_UPDATES_CARD = sourceCard(
 		running: messages.message("cardChecking"),
 		done: messages.message("cardChecked"),
 		failed: messages.message("cardCheckFailed"),
-		summary: (count) => messages.message("cardChecks", count),
+		summary: (count, place) => messages.message("cardChecks", count, place),
 	},
 	false,
 );
@@ -188,7 +200,7 @@ export const INSTALL_CARD = sourceCard(
 			done: (source) => messages.message("cardInstalledSource", source),
 		},
 		failed: messages.message("cardInstallFailed"),
-		summary: (count) => messages.message("cardInstalls", count),
+		summary: (count, place) => messages.message("cardInstalls", count, place),
 	},
 	{ done: messages.message("itemInstalled") },
 );
@@ -203,7 +215,7 @@ export const REMOVE_CARD = sourceCard(
 			done: (source) => messages.message("cardRemovedSource", source),
 		},
 		failed: messages.message("cardRemoveFailed"),
-		summary: (count) => messages.message("cardRemovals", count),
+		summary: (count, place) => messages.message("cardRemovals", count, place),
 	},
 	{ done: messages.message("itemRemoved") },
 );
@@ -218,7 +230,7 @@ export const UPDATE_CARD = sourceCard(
 			done: (source) => messages.message("cardUpdatedSource", source),
 		},
 		failed: messages.message("cardUpdateFailed"),
-		summary: (count) => messages.message("cardUpdates", count),
+		summary: (count, place) => messages.message("cardUpdates", count, place),
 	},
 	{ done: messages.message("itemUpdated") },
 );
@@ -233,7 +245,7 @@ export const RETRY_CARD = sourceCard(
 			done: (source) => messages.message("cardRetriedSource", source),
 		},
 		failed: messages.message("cardRetryFailed"),
-		summary: (count) => messages.message("cardRetries", count),
+		summary: (count, place) => messages.message("cardRetries", count, place),
 	},
 	{ done: messages.message("itemRetried") },
 );
@@ -244,7 +256,7 @@ export const NEW_CARD = sourceCard(
 		running: messages.message("cardMaking"),
 		done: messages.message("cardMade"),
 		failed: messages.message("cardMakeFailed"),
-		summary: (count) => messages.message("cardMakes", count),
+		summary: (count, place) => messages.message("cardMakes", count, place),
 	},
 	{ done: undefined },
 );
@@ -342,13 +354,15 @@ function RestartItem({ call }: { readonly call: ItemCall }) {
 
 /** A switch's item: the plugins it switched, on or off. */
 function SwitchItem({ call }: { readonly call: ItemCall }) {
-	const { t } = useMessages(messages);
+	const { t, locale } = useMessages(messages);
 	const asked = switchOf(call);
+	// The plugins' names listed as the reader's language lists them.
+	const list = useMemo(() => new Intl.ListFormat(locale, { type: "conjunction" }), [locale]);
 	return (
 		<ControlItem
 			call={call}
 			icon={ShapesIcon}
-			title={asked === undefined ? t("itemPlugins") : asked.plugins.join(", ")}
+			title={asked === undefined ? t("itemPlugins") : list.format(asked.plugins)}
 			state={asked === undefined ? "" : t(asked.on ? "itemOn" : "itemOff")}
 		/>
 	);

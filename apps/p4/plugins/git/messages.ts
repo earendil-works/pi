@@ -6,6 +6,6 @@ import { gitPlugin } from "./plugin.ts";
 export const messages = gitPlugin.messages({
 	en: {
 		failed: (words: string) => `Git failed: ${words}`,
-		badRevision: "This range is not part of the repository's revisions now: refresh.",
+		badRevision: "This range isn't part of the repository's revisions now: refresh.",
 	},
 });

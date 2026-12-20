@@ -224,7 +224,7 @@ function PluginBody({ held, row }: { readonly held: ViewHeld; readonly row: Plug
 			{docs === undefined ? null : <Needs details={docs.details} />}
 			{failed.map(({ host, hostKey, lines }) => (
 				<Stack gap="xSmall" key={hostKey}>
-					<RowHeading>{t("failsOn", hostName(host, t))}</RowHeading>
+					<RowHeading>{failsOn(host, t)}</RowHeading>
 					<Lines lines={lines} />
 				</Stack>
 			))}
@@ -670,9 +670,9 @@ function originWords(origin: PluginOrigin, t: ChromeWords): string {
 	}
 }
 
-/** A host's kind in words. */
-function hostName(host: RunningHost, t: ChromeWords): string {
-	return host.kind === "server" ? t("hostServer") : host.kind === "web" ? t("hostPage") : t("hostSession");
+/** The heading over a host's failure lines, by its kind. */
+function failsOn(host: RunningHost, t: ChromeWords): string {
+	return host.kind === "server" ? t("failsOnServer") : host.kind === "web" ? t("failsOnPage") : t("failsOnSession");
 }
 
 /** Lines as given (Chord's failure lines, names), each on its own, wrapping. */

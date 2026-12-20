@@ -1,5 +1,5 @@
 // Radius's models in Pi on their Settings face (`models-settings.tsx`, page stand-ins): signed in through Global →
-// Radius, their models, and "Open Global → Radius" instead of a sign-in of their own, even with Manage on the provider;
+// Radius, their models, and "Open Global → Radius connection" instead of a sign-in of their own, even with Manage on the provider;
 // the row only for a reader let in on the Radius thing; why its models can't be listed while so; the status while
 // Global → Radius needs a sign-in; when the gateway's list was last fetched, live, with Refresh for Manage only, and a
 // refused Refresh saying why under the list; neither while the Pi has no usable sign-in; and its prompt cache settings,
@@ -154,8 +154,8 @@ describe("Radius's models' Settings face", () => {
 
 	it("opens Global → Radius instead of offering a sign-in, even with Manage on the provider", async () => {
 		page.render(<Provider />);
-		await page.screen.findByText("Signed in through Global → Radius");
-		const open = await page.screen.findByRole("link", { name: "Open Global → Radius" });
+		await page.screen.findByText("Signed in through Global → Radius connection");
+		const open = await page.screen.findByRole("link", { name: "Open Global → Radius connection" });
 		assert.equal(open.getAttribute("href"), `/at/w/${pi}/t/${account}/settings`);
 		await page.screen.findByText("Models");
 		assert.ok(page.screen.queryByText("Sign in again") === null);
@@ -164,10 +164,10 @@ describe("Radius's models' Settings face", () => {
 
 	it("drops the row when the reader loses access to the Radius thing, keeping the status and models", async () => {
 		page.render(<Provider />);
-		await page.screen.findByText("Open Global → Radius");
+		await page.screen.findByText("Open Global → Radius connection");
 		page.behavior.setTicks(account, []);
-		await waitFor(() => assert.ok(page.screen.queryByText("Open Global → Radius") === null));
-		page.screen.getByText("Signed in through Global → Radius");
+		await waitFor(() => assert.ok(page.screen.queryByText("Open Global → Radius connection") === null));
+		page.screen.getByText("Signed in through Global → Radius connection");
 		page.screen.getByText("Models");
 		assert.deepEqual(page.errors, []);
 	});
@@ -192,10 +192,10 @@ describe("Radius's models' Settings face", () => {
 
 	it("says Global → Radius needs a sign-in while the Pi is signed out", async () => {
 		page.render(<Provider />);
-		await page.screen.findByText("Signed in through Global → Radius");
+		await page.screen.findByText("Signed in through Global → Radius connection");
 		info.set({ ...SIGNED_IN, status: "signInAgain" });
 		rows.set([]);
-		await page.screen.findByText("Global → Radius needs a sign-in");
+		await page.screen.findByText("Global → Radius connection needs a sign-in");
 		assert.deepEqual(page.errors, []);
 	});
 
@@ -257,7 +257,7 @@ describe("when Radius's models were last refreshed", () => {
 		await page.screen.findByText("Refresh models");
 		info.set({ ...SIGNED_IN, status: "signInAgain" });
 		refreshedAt.set({ kind: "none" });
-		await page.screen.findByText("Global → Radius needs a sign-in");
+		await page.screen.findByText("Global → Radius connection needs a sign-in");
 		await waitFor(() => assert.ok(page.screen.queryByText("Models last refreshed") === null, "no time"));
 		assert.ok(page.screen.queryByText("Refresh models") === null, "no Refresh models");
 		assert.deepEqual(page.errors, []);

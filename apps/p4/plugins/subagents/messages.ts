@@ -1,6 +1,7 @@
 // The subagents plugin's texts people see: its title, the subagent tools' title, tick labels and switch, and the page's
 // words.
 
+import { formatNumber } from "@earendil-works/p4/v1";
 import { subagentsPlugin } from "./plugin.ts";
 
 /** The subagents plugin's texts, by key. */
@@ -21,7 +22,6 @@ export const messages = subagentsPlugin.messages({
 		failedCount: (count: number) => `${count} failed`,
 		// The summary's name for a screen reader: its title and its counts.
 		summaryLabel: (title: string, counts: string) => `${title}: ${counts}`,
-		closeList: "Close subagents",
 		filter: "Filter by name",
 		groupFailed: "Failed",
 		groupRunning: "Running",
@@ -45,15 +45,25 @@ export const messages = subagentsPlugin.messages({
 		// The command menu's subagent command (`conversation-commands.tsx`).
 		openSubagent: "Open subagent…",
 		// The subagent tool's card.
-		spawned: "Started subagent",
-		spawning: "Starting subagent",
+		spawned: (name: string) => `Started subagent ${name}`,
+		spawnedUnnamed: "Started a subagent",
+		spawning: (name: string) => `Starting subagent ${name}`,
+		spawningUnnamed: "Starting a subagent",
 		itemStarted: "Started",
-		calls: (count: number) => (count === 1 ? "1 subagent call" : `${count} subagent calls`),
-		messaged: "Messaged",
-		asked: "Asked",
-		updated: "Updated",
-		stoppedAgent: "Stopped",
-		archivedAgent: "Archived",
+		calls: (count: number, place: "first" | "later") =>
+			count === 1
+				? `${place === "first" ? "Called" : "called"} a subagent`
+				: `${place === "first" ? "Called" : "called"} subagents ${formatNumber(count)} times`,
+		messaged: (name: string) => `Messaged ${name}`,
+		messagedUnnamed: "Messaged a subagent",
+		readAnswer: (name: string) => `Read ${name}'s answer`,
+		readAnswerUnnamed: "Read a subagent's answer",
+		updated: (name: string) => `Updated ${name}`,
+		updatedUnnamed: "Updated a subagent",
+		stoppedAgent: (name: string) => `Stopped ${name}`,
+		stoppedUnnamed: "Stopped a subagent",
+		archivedAgent: (name: string) => `Archived ${name}`,
+		archivedUnnamed: "Archived a subagent",
 		called: "Subagent call",
 		listed: "Listed subagents",
 		openAgent: (name: string) => `Open ${name}'s transcript`,

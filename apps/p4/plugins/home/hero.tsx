@@ -8,6 +8,7 @@ import { type CSSProperties, Fragment, type Ref, type RefObject, useLayoutEffect
 import styles from "./hero.module.css";
 import { ROAM_LETTERS, SYMBOL } from "./intro-blocks.ts";
 import { messages } from "./messages.ts";
+import { slot, slotted } from "./slots.ts";
 
 /** The wordmark's box in the lettering's units (its paths' baseline at 0). */
 const WORDMARK_VIEW = "0 -579.1 2393.2 591.4";
@@ -24,8 +25,12 @@ export function Hero({ unit, heroRef }: HeroProps) {
 	const { t } = useMessages(messages);
 	const lockup = useRef<HTMLSpanElement>(null);
 	const phrases = [t("taglineCraft"), t("taglineWith"), t("taglineWhere")];
-	const label = t("heroLabel", phrases.join(" "));
-	useTaglineFit(lockup, phrases.join(" "));
+	const line = t("tagline", phrases);
+	const label = t("heroLabel", line);
+	// The phrases' places in the line, as the language joins (or orders) them: each is drawn in a box of its own.
+	const marks = phrases.map((_, index) => slot(index));
+	const parts = slotted(t("tagline", marks));
+	useTaglineFit(lockup, line);
 	return (
 		<header
 			className={styles.hero}
@@ -50,15 +55,19 @@ export function Hero({ unit, heroRef }: HeroProps) {
 						))}
 					</svg>
 					<span className={styles.tagline} data-tagline="">
-						{phrases.map((phrase, index) => (
-							// The space between two phrases sits between their boxes: inside an inline block it would collapse.
-							<Fragment key={phrase}>
-								{index === 0 ? null : " "}
-								<span className={styles.phrase} data-phrase="">
-									{phrase}
+						{parts.map((part, at) =>
+							// The words between two phrases sit between their boxes: inside an inline block a space would
+							// collapse. The parts are fixed for one text: their place is their identity.
+							part.kind === "text" ? (
+								// biome-ignore lint/suspicious/noArrayIndexKey: a text's parts never move.
+								<Fragment key={at}>{part.text}</Fragment>
+							) : (
+								// biome-ignore lint/suspicious/noArrayIndexKey: a text's parts never move.
+								<span className={styles.phrase} data-phrase="" key={at}>
+									{phrases[part.index]}
 								</span>
-							</Fragment>
-						))}
+							),
+						)}
 					</span>
 				</span>
 			</h1>

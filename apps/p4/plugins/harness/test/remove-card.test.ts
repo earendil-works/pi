@@ -1,4 +1,4 @@
-// The agents' `remove` tool's card (`remove-card.ts`): "Removed a thing" for a call naming `thing`, "Removed a place"
+// The agents' `remove` tool's card (`remove-card.ts`): "Deleted a thing" for a call naming `thing`, "Deleted a place"
 // for `workspace` alone, from whole arguments, or by how a settled script's cut text (no longer JSON) starts.
 
 import assert from "node:assert/strict";

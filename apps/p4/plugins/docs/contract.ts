@@ -6,7 +6,7 @@ import type { IdOf } from "@earendil-works/p4/v1";
 import { toolSwitches } from "@earendil-works/p4/v1/harness";
 import { docsPlugin } from "./plugin.ts";
 
-// The plugin's message catalog, for translations (`translations-de`).
+// The plugin's message catalog, for translations (`translations`).
 export { messages } from "./messages.ts";
 
 /** The docs tools' switches, in the order Settings shows them. */

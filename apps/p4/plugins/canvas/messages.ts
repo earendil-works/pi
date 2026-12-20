@@ -1,6 +1,7 @@
 // The canvas plugin's texts people see: its ticks' labels, the refusals a person can cause, the board view's words
 // and its tools' cards.
 
+import { formatNumber } from "@earendil-works/p4/v1";
 import { canvasPlugin } from "./plugin.ts";
 
 /** The canvas plugin's texts, by key. */
@@ -12,12 +13,12 @@ export const messages = canvasPlugin.messages({
 		tickWipe: "Clear the board",
 		tickSnapshot: "Keep snapshots",
 		fullItems: (max: number) =>
-			`This board is full: it holds ${max.toLocaleString("en")} items at most. Erase some items to add more.`,
+			`This board is full: it holds ${formatNumber(max)} items at most. Erase some items to add more.`,
 		fullPoints: (max: number) =>
-			`This board holds no more pencil strokes: its strokes have ${max.toLocaleString("en")} points at most together. Erase some strokes to draw more.`,
+			`This board holds no more pencil strokes: its strokes have ${formatNumber(max)} points at most together. Erase some strokes to draw more.`,
 		fullText: (max: number) =>
-			`This board holds no more text: its texts have ${max.toLocaleString("en")} characters at most together. Shorten or erase some texts first.`,
-		textTooLong: (max: number) => `A text holds ${max.toLocaleString("en")} characters at most.`,
+			`This board holds no more text: its texts have ${formatNumber(max)} characters at most together. Shorten or erase some texts first.`,
+		textTooLong: (max: number) => `A text holds ${formatNumber(max)} characters at most.`,
 		notText: "Only a text's words can be changed.",
 		view: "Board",
 		board: "Board",
@@ -25,7 +26,7 @@ export const messages = canvasPlugin.messages({
 		toolPen: "Pen",
 		toolText: "Text",
 		toolEraser: "Eraser",
-		colour: "Colour",
+		colour: "Color",
 		ink: "Ink",
 		gray: "Gray",
 		red: "Red",
@@ -68,8 +69,9 @@ export const messages = canvasPlugin.messages({
 		cardChanging: "Changing the board",
 		cardErased: "Erased from the board",
 		cardErasing: "Erasing from the board",
-		cardItems: (count: number) => (count === 1 ? "1 item" : `${count} items`),
-		cardBoardSteps: (count: number) => (count === 1 ? "1 board step" : `${count} board steps`),
+		cardItems: (count: number) => (count === 1 ? "1 item" : `${formatNumber(count)} items`),
+		// The board tools' part of a run's summary: it starts with its count, so it reads the same first or later.
+		cardBoardSteps: (count: number) => (count === 1 ? "1 board step" : `${formatNumber(count)} board steps`),
 		/** A make's item card: what the call did, and its title for a reader not let in on the board. */
 		itemMade: "Made",
 		cardMadeSomething: "Made something",

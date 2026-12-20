@@ -24,7 +24,7 @@ import { MachineV1 } from "@earendil-works/p4/v1/environments";
 import { messages } from "./messages.ts";
 import { sshPlugin } from "./plugin.ts";
 
-// The plugin's message catalog, for translations (`translations-de`).
+// The plugin's message catalog, for translations (`translations`).
 export { messages } from "./messages.ts";
 
 /** Text `ssh` takes as one word: no leading `-` (an option), no whitespace or control characters. */

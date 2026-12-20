@@ -30,13 +30,13 @@ const CASES = [
 		code: "access-denied",
 		text: "Secret access denied",
 		message: messages.message("accessDenied"),
-		personText: "You do not have access to this saved value.",
+		personText: "You don't have access to this saved value.",
 	},
 	{
 		code: "vault-failed",
 		text: "Secret vault failed",
 		message: messages.message("vaultFailed"),
-		personText: "The saved value could not be accessed. Try again.",
+		personText: "The saved value couldn't be accessed. Try again.",
 	},
 ] as const;
 

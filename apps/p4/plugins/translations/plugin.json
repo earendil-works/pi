@@ -1,0 +1,6 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "pi.translations",
+	"title": "Translations",
+	"description": "The built-in plugins' texts in other languages than English."
+}

@@ -139,7 +139,7 @@ describe("a Radius machine's state at Radius", () => {
 	it("names the machine in Remove and withdraws the question when the machine leaves Radius", async () => {
 		const machines = standInRows("machines", Rows, [row("offline")]);
 		const on = await opened(standInValue<Listing>({ kind: "listed" }), machines);
-		await on.screen.findByText(/^Last seen /);
+		await on.screen.findByText(/^Last seen .*2026/);
 		await on.user.click(await on.screen.findByRole("button", { name: "Remove from Radius" }));
 		await on.screen.findByText("Remove “Build box” from Radius?");
 		machines.set([]);

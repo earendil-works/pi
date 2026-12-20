@@ -4,7 +4,7 @@
 import { method, obj, Server, str } from "@earendil-works/p4/v1";
 import { secretsPlugin } from "./plugin.ts";
 
-// The plugin's message catalog, for translations (`translations-de`).
+// The plugin's message catalog, for translations (`translations`).
 export { messages } from "./messages.ts";
 export { VaultSettingsKind } from "./vault-settings.ts";
 

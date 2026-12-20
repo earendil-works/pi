@@ -28,7 +28,7 @@ export const messages = mcpPlugin.messages({
 		save: "Save",
 		alias: "Alias",
 		aliasPlaceholder: "Same as its name",
-		aliasLine: "Agents see this server’s tools as mcp__alias__tool.",
+		aliasLine: "Agents see this server's tools as mcp__alias__tool.",
 		reconnect: "Reconnect",
 		tools: "Tools",
 		noTools: "No tools available.",
@@ -92,7 +92,7 @@ export const messages = mcpPlugin.messages({
 		usesSettingsServer: (url: string) => `Uses the MCP server added in Settings for ${url}`,
 		fileOff: (path: string) => `${path} is there but isn't read here: its switch is off.`,
 		projectFileOff: (path: string) =>
-			`${path} is there but isn't read here: turn on "The project's file" above (Override here on the project first).`,
+			`${path} is there but isn't read here: turn on “The project's file” above (Override here on the project first).`,
 		filesNoMachine: "The agents can't work on the session's machine, so no mcp.json servers run.",
 	},
 });

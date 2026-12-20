@@ -1712,7 +1712,7 @@ switch:
   included) is one refusal, a workspace they aren't present at another, each naming no place beyond the id given; a
   place where their role gives no Move is refused as such; a call naming nothing is invalid. Answers
   `{ removed: true }`; the name, read before the remove, is the call's details (`{ name, removed: "thing" |
-  "workspace" }`). Its card is the transcript's normal one: "Removed a thing" or "Removed a place".
+  "workspace" }`). Its card is the transcript's normal one: "Deleted a thing" or "Deleted a place".
 - **`pi__things__workspace__archive({ workspace })`** and **`__restore({ workspace })`**: archive a workspace with
   everything in it, and bring an archived one back, as the agents, each through the parent's
   `Workspace.archiveWorkspace` (section 8). Their role decides (the Move tick in the parent, as a person's Archive and
@@ -2706,13 +2706,13 @@ which a watchdog kills when the worker dies without its close; on Windows only w
 - **The Radius machine** (`pi.radius.machine`, the Radius plugin; version 1): a machine running
   `pi-env agent`, enrolled with the Radius this Pi is signed in to (`RadiusAccess`, `/v1/server/radius`) and reached
   through it. It has no make: the plugin's sync makes them. While the Pi is signed in and the sync is on (the switch
-  "Show my Radius machines in Pi" in Settings → Radius, on until an owner turns it off),
+  "Show my Radius machines in Pi" in Global → Radius connection, on until an owner turns it off),
   the server lists the owner's machines at Radius (at the sign-in,
   about once a minute, right after an enrollment or a removal) and makes one in Pi for each machine new at Radius (by
   the owner, named as Radius names it), deletes the thing of one gone from Radius, and renames one renamed at Radius
   unless it was renamed in Pi since. Signed out, or with the sync off, nothing in Pi changes; a sign-in to another
   organization leaves the first one's. A thing deleted by hand isn't made again until an owner adds it back from
-  Settings → Radius, which list the machines with their state and where each is in Pi, and offer "Add a machine"
+  Global → Radius connection, which list the machines with their state and where each is in Pi, and offer "Add a machine"
   (a one-time code with the `sh` and PowerShell install commands). A machine's thing is made with its Radius server id
   as its key (section 4, "Keyed things keep their id"): made again (back in the listing, added back), it
   has the same id, and sessions working on it keep their location. Edit gives `machine` (its Radius id) and `problem`
@@ -6109,7 +6109,7 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   only to construct request-scoped authorization; no stored credential, token, ciphertext or key reaches a
   page, worker store, tool result, prompt, transcript or model context.
 - **The Pi's sign-in to Radius** (the Radius plugin): the one fixed thing in Global (`pi.radius.account`, version 5,
-  Settings → Radius) owns the credential. Manage is an Admin's; only an owner signs in, signs out or changes a switch.
+  Global → Radius connection) owns the credential. Manage is an Admin's; only an owner signs in, signs out or changes a switch.
   Settings and Home use the same `SignInForm` for pi-ai's Radius login (OAuth only, browser or device code).
   Its Auth flow is named `pi.radius.account`, not `pi.providers.radius`, so Home never resumes or adopts an
   attempt meant for a Radius model provider with its own sign-in. The owner hands the finished attempt to `signIn`.
@@ -6421,8 +6421,9 @@ preferenceSection(self, { name: "keys", title: messages.message("editorTitle"), 
   through that contract are not carried over: the preference starts from its default.
   Chord resolves the saved choice, the browser's languages, then English. A saved language whose catalog is
   unavailable is retained so it can take effect when the plugin returns. All signed-in pages of the person update
-  live; the signed-out base page still uses English. The built-in `translations-de` web plugin contributes German
-  catalogs for the built-in plugins; `npm run check:translations` in `apps/p4` lists untranslated German keys.
+  live; the signed-out base page still uses English. The built-in `translations` web plugin contributes the other
+  languages' catalogs for the built-in plugins (German); `npm run check:translations` in `apps/p4` lists each
+  language's untranslated keys.
   Other languages can be contributed the same way, without a change to the language preference.
 - **Further examples (planned):** Start in, the coding sidebar's arrangement (`pi.coding.sidebar`: order,
   collapsed groups, time windows; section 20; fixed defaults until step 5; its pins are the coding app's mark
@@ -6886,7 +6887,7 @@ At every place, the AGENTS.md files' Settings part also shows, in one row under 
 whole: in a session, its main conversation's agent, where it works now (its run's place while it runs), under
 "Files for this session"; at a project or Global, a new session's, where new sessions there start (the nearest
 Session defaults' folder, a scratch folder's machine's home, else This device's home), under "Files for new sessions". One line under the switches
-instead for "Reading…", "The AGENTS.md files could not be read." (the machine can't be reached), "No AGENTS.md files
+instead for "Reading…", "The AGENTS.md files couldn't be read." (the machine can't be reached), "No AGENTS.md files
 apply here." (none found, or every one's switch off), "A nearer AGENTS.md files setting applies here." (the thing in
 effect at the place, as the reader sees it, is another: the place's things of the kind, the last let in on and not
 disabled there), "The AGENTS.md files on this machine can't be shown." (the machine isn't given to the reader there),
@@ -6907,7 +6908,7 @@ the keeper's machines, watches anew when the keeper gave a new host (a dropped c
 its last holder. It never reads a file: a folder's file is the first of the names that is a file (a link followed),
 counted when its size is above zero; it differs from the prompt's read only for a file that can't be read and one
 holding only a byte-order mark, both listed. Only an absence (not found, no folder, no permission) means no file: any
-other failure (a lost connection) shows the list as "could not be read", never as fewer files. Nothing is stored, and holding it wakes no worker (things-decisions 247).
+other failure (a lost connection) shows the list as "couldn't be read", never as fewer files. Nothing is stored, and holding it wakes no worker (things-decisions 247).
 Skills' two switches (`user`, `project`) are given by their Read tick, as AGENTS.md files' are: people see them in the
 kind's Settings part (a note and the switches, each turn saved at once with Edit; no views), and the nearest one an
 agent holds gives one untagged section, `skills`, listing the skills found where the request's conversation works that
@@ -7035,9 +7036,13 @@ its tools cards from its page facet:
 ```tsx
 // rc-tally/web.tsx (the tally recipe): ADD_TOOL = agentTool(TallyKind.name, "add"), the installed name calls carry
 toolCard(self, ADD_TOOL, {
-  describe: (call) => ({ kind: "edit", verb: messages.message("cardCounted"),
-    object: call.args.kind === "object" ? String(call.args.value.tally) : undefined }),
-  summary: (count) => ({ message: messages.message("cardCountedTimes", count), count }),   // "Counted 3 times"
+  describe: (call) => {
+    const name = call.args.kind === "object" ? call.args.value.label : undefined;
+    return typeof name === "string"                                  // "Counted Pushups", ja "Pushups を集計"
+      ? { kind: "edit", verb: messages.message("cardCountedIn", name), object: name }
+      : { kind: "edit", verb: messages.message("cardCounted") };    // "Counted": a message of its own
+  },
+  summary: (count, place) => ({ message: messages.message("cardCountedTimes", count, place), count }), // "Counted 3 times"
   hasResult: (call) => (call.status === "done" ? "after" : false),
   result: ({ call }) => <p>{call.output}</p>,
 });
@@ -7070,7 +7075,9 @@ type NestedCall = CardCall & {
   details?: JsonValue;                  // live details() while its script runs; a settled script keeps none
 };
 
-// kind: its icon; object: a command or a search in the code typeface, else words; extra: quiet, after a middle dot
+// kind: its icon; object: a command or a search in the code typeface, else words; extra: quiet, after a middle dot.
+// verb: the line's words; a verb given the object as a parameter places it in the reader's language and the object is
+// styled where it stands; a verb not given it is followed by it after a space
 type Label = {
   kind: "command" | "search" | "read" | "edit" | "script" | "agent" | "file" | "tool";
   verb: MessageData; object?: string; extra?: MessageData;
@@ -7086,7 +7093,8 @@ type ToolCard = {
   file?(call: ToolCall): string | undefined;                        // the file it acted on, as the tool was given it
                                                                     // (a read's, an edit's): its step's chip; its
                                                                     // images that file's
-  summary?(count: number): { message: MessageData; count: number }; // "Wrote 2 notes"
+  summary?(count: number, place: "first" | "later"): { message: MessageData; count: number };
+                                                                    // "Wrote 2 notes"; place: among the run's parts
   hasResult?(call: ToolCall): "after" | "inline" | false;
   result?: ComponentType<{ call: ToolCall; inline: boolean }>;
   input?(call: ToolCall): StepCode | null;                          // its step's input; null: none to show (not asked
@@ -7116,7 +7124,9 @@ type ArrivedCall = { name: string; session: SessionId; args: JsonObject; details
 - **A turn's calls are one row:** consecutive calls with no text between them show as one activity row (a run's line,
   Max's Ticker spec) with each tool's `summary` for its calls in the order the tools came ("Ran 4 commands, edited 2
   files"; a summary message without parameters is given the count as its one), a tool without a summary by its name
-  and count ("used web_fetch 3 times"). Its steps are never rows of the transcript: pressed, the line shows the run in
+  and count ("used web_fetch 3 times"), joined by the transcript's `joined` message in the reader's language. Each
+  part is asked with its `place` (`first`, `later`) and its case is never changed: a language whose words change with
+  the place (English capitalizes the first) says so in the part's message. Its steps are never rows of the transcript: pressed, the line shows the run in
   the steps view.
 - **The steps view** (`StepsPane`, the transcript plugin's own side entry of `SessionParts`): one run on a timeline,
   each step its words (`running` while it runs, else `describe`), its title line ending, never cut, with how it failed

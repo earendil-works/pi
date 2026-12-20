@@ -22,7 +22,7 @@ import { FilePane } from "@earendil-works/p4/v1/web/files";
 import { useSessionSide } from "@earendil-works/p4/v1/web/transcript";
 import { memo, type ReactNode, use, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { placeThreads, type Thread } from "./anchors.ts";
-import { CommentForm, dedented, type Review, StaleReview, ThreadCard, useLinesText } from "./comments.tsx";
+import { CommentForm, dedented, type Review, StaleReview, ThreadCard } from "./comments.tsx";
 import {
 	type ChangedFile,
 	type CommentId,
@@ -392,7 +392,6 @@ function NewComment({
 	readonly close: () => void;
 }) {
 	const { t } = useMessages(messages);
-	const linesText = useLinesText();
 	const quote = draft.lines.slice(0, QUOTE_LINES_MAX).map((line) => line.text);
 	const anchor = {
 		path: draft.path,
@@ -411,7 +410,7 @@ function NewComment({
 				</>
 			) : null}
 			<CommentForm
-				heading={t("commentOn", linesText(draft.from, draft.to))}
+				heading={t("commentOn", draft.from, draft.to)}
 				label={t("commentLabel")}
 				review={review}
 				onClose={close}

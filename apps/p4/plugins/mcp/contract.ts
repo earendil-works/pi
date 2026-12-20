@@ -30,7 +30,7 @@ import { AttemptId } from "@earendil-works/p4/v1/auth";
 import { messages } from "./messages.ts";
 import { mcpPlugin } from "./plugin.ts";
 
-// The plugin's message catalog, for translations (`translations-de`).
+// The plugin's message catalog, for translations (`translations`).
 export { messages } from "./messages.ts";
 
 /** An MCP server's address: an `http` or `https` URL. */

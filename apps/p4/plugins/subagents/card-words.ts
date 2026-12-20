@@ -7,29 +7,55 @@ import type { CardArgs, CardCall } from "@earendil-works/p4/v1/web/transcript";
 import { messages } from "./messages.ts";
 import { SUBAGENTS_NAMESPACE } from "./names.ts";
 
-/** The card's words for a call's action, and the agent it names (none: `list`, or a call it can't read). */
+/**
+ * The card's words for a call's action once done (`verb`) and while it runs (`running`), each naming the agent it acts
+ * on where the arguments give one (`name`; none: `list`, or a call it can't read).
+ */
 export function wordsOf(call: CardCall): {
 	readonly verb: MessageData;
+	readonly running: MessageData;
 	readonly name: string | undefined;
-	readonly spawn: boolean;
 } {
 	const { name, archive } = argsOf(call.args);
+	const same = (verb: MessageData) => ({ verb, running: verb, name });
 	switch (actionOf(call.name)) {
 		case "spawn":
-			return { verb: messages.message("spawned"), name, spawn: true };
+			return {
+				verb: placed(name, "spawned", "spawnedUnnamed"),
+				running: placed(name, "spawning", "spawningUnnamed"),
+				name,
+			};
 		case "send":
-			return { verb: messages.message("messaged"), name, spawn: false };
+			return same(placed(name, "messaged", "messagedUnnamed"));
 		case "answer":
-			return { verb: messages.message("asked"), name, spawn: false };
+			return same(placed(name, "readAnswer", "readAnswerUnnamed"));
 		case "update":
-			return { verb: messages.message("updated"), name, spawn: false };
+			return same(placed(name, "updated", "updatedUnnamed"));
 		case "stop":
-			return { verb: messages.message(archive ? "archivedAgent" : "stoppedAgent"), name, spawn: false };
+			return same(
+				archive ? placed(name, "archivedAgent", "archivedUnnamed") : placed(name, "stoppedAgent", "stoppedUnnamed"),
+			);
 		case "list":
-			return { verb: messages.message("listed"), name: undefined, spawn: false };
+			return { verb: messages.message("listed"), running: messages.message("listed"), name: undefined };
 		default:
-			return { verb: messages.message("called"), name: undefined, spawn: false };
+			return { verb: messages.message("called"), running: messages.message("called"), name: undefined };
 	}
+}
+
+/** The words of `named` placing agent `name` where its language puts it; `unnamed`'s for a call naming none. */
+function placed(
+	name: string | undefined,
+	named: "spawned" | "spawning" | "messaged" | "readAnswer" | "updated" | "archivedAgent" | "stoppedAgent",
+	unnamed:
+		| "spawnedUnnamed"
+		| "spawningUnnamed"
+		| "messagedUnnamed"
+		| "readAnswerUnnamed"
+		| "updatedUnnamed"
+		| "archivedUnnamed"
+		| "stoppedUnnamed",
+): MessageData {
+	return name === undefined ? messages.message(unnamed) : messages.message(named, name);
 }
 
 /** The action of subagent tool `tool` (`pi__subagents__tools__spawn`: `spawn`). */

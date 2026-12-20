@@ -18,7 +18,7 @@ export const MOVE_CARD: ToolCard = {
 		verb: messages.message(thingOf(call) ? "cardMovedThing" : "cardMovedPlace"),
 	}),
 	running: () => ({ kind: "edit", verb: messages.message("cardMoving") }),
-	summary: (count) => ({ message: messages.message("cardMovedTimes", count), count }),
+	summary: (count, place) => ({ message: messages.message("cardMovedTimes", count, place), count }),
 };
 
 /**

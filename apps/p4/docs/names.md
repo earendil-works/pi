@@ -105,6 +105,35 @@ table, query, list) mean what `packages/chord/docs/design.md` §2 says. A new wo
 | ⋯ (the bar's) | where the title bar folds the items that don't fit: a popover on a desktop, a sheet on a phone | overflow menu, more, drawer |
 | plugin source | where plugins come from besides the Pi's plugin folders: an npm package, a git repository or a folder, added on the Plugins page ("Add plugin"), by `pi-roam plugin install`, an agent's tool, or listed in `pi.json`'s `plugins.sources` (target §21, "Plugin sources") | package, extension, repository (for the source itself) |
 
+## English on the page
+
+The page's English texts (every plugin's `messages.ts` and the base's catalog) follow the words above and these:
+
+- **Contractions**: can't, couldn't, isn't, don't, never cannot, could not, is not. A failure reads "Couldn't load the
+  Inbox." and may end "Try again."; a button repeating a failed load says Retry (a sign-in's Try again starts its
+  attempt over: `plugins/auth/README.md`).
+- **Sentence case** for labels, headings, buttons and titles ("Session settings", "New thing…"). Capitals only for
+  names: Pi, Global, the rungs, Private, the ticks, and the names of pages, panes and apps (the Inbox, the Changes pane,
+  Home, Plugins).
+- **"…"** (one character, never "...") ends a command or button that asks for more before it acts (Delete…, Move…,
+  Change model…) and a text while something runs (Loading…, Signing in…); a state in a row or badge has none (Running,
+  Failed).
+- **Delete or Remove**: Delete when it is gone for everyone, everywhere (a thing, a place, a session: an agent's card
+  says "Deleted a thing", a place "was deleted"); Remove takes it out of a list, a place, a group, Radius or a setting,
+  and it stays elsewhere.
+- **More or Load more**: More names a menu of further actions (the title bar's ⋯); a list's next page is Load more (one
+  key of its own, never the menu's); Show more opens the rest of a shortened text.
+- **A way through the page** is the path the page shows, with →, from the place: "An owner signs it in under Global →
+  Radius connection", never "Settings → Radius".
+- **Sign in** is the verb, **sign-in** the noun, also for Radius and providers: "your sign-in ended", never "your
+  session ended" (a session is a workspace) and never log in.
+- **Not user**: a person, or what the text means ("anyone on this machine", "Home folder skills" for `~/.config/pi`);
+  "user" stays only for a host's account (SSH's User) and a model's message role.
+- **Punctuation and spelling**: straight apostrophes; a name quoted in a sentence takes curly quotes (Delete “Notes”?),
+  straight double quotes only a value typed as it is ("$NAME"). American spelling: color, canceled, reorganized.
+- **Numbers** in a message go through `formatNumber`, never `toLocaleString` with a fixed tag, so they follow the
+  reader's language.
+
 ## The root on the page
 
 People read the root as no workspace at all: the level above every workspace, where what applies everywhere lives. So

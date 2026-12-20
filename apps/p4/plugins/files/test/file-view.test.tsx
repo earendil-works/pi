@@ -56,7 +56,7 @@ describe("the file card", () => {
 
 	beforeEach(async () => {
 		page = await pageStandIns(
-			{ builtIns: ["preferences", "transcript", "mentions", "files", "translations-de"], facets: [RUST_TYPE] },
+			{ builtIns: ["preferences", "transcript", "mentions", "files", "translations"], facets: [RUST_TYPE] },
 			context,
 		);
 		clicked = [];

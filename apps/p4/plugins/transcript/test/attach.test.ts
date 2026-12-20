@@ -356,7 +356,7 @@ describe("a file attached in the composer", { skip: BROWSER_SKIP }, () => {
 				);
 				const notice = "[data-coding-session] [data-upload-failed]";
 				await shows(w, notice);
-				assert.ok((await browser.text(notice)).includes("crash.log didn't upload: connection lost."));
+				assert.ok((await browser.text(notice)).includes("crash.log didn't upload: The connection was lost."));
 				await still(w, notice);
 				await shot(w, "05-upload-failed", form);
 				await browser.click("[data-coding-session] [data-composer-send]");
@@ -388,7 +388,9 @@ describe("a file attached in the composer", { skip: BROWSER_SKIP }, () => {
 				await uploadsIn(w.page.browser, mode);
 				await pasteFiles(w.page.browser, FIELD, [plainFile("crash.log", "panic at 0x0")]);
 				await shows(w, `${FIELD} [data-chip-kind="upload"][data-upload="failed"]`);
-				assert.ok((await browser.text("[data-coding-session] [data-upload-failed]")).includes("connection lost"));
+				assert.ok(
+					(await browser.text("[data-coding-session] [data-upload-failed]")).includes("The connection was lost."),
+				);
 				// The send's own failure is reported, nothing else.
 				const reported = browser.errors.map(String);
 				assert.ok(

@@ -86,7 +86,7 @@ describe("whether it forwards", () => {
 		await refused(carrier.open(machine, { port: 5173, opened: BY_PERSON }, context), "invalid", "forwardsRemoteOff");
 		await assert.rejects(
 			carrier.open(machine, { port: 5173, opened: BY_PERSON }, context),
-			/Remote access is off\. An owner turns it on at Settings → Radius/,
+			/Remote access is off\. An owner turns it on under Global → Radius connection/,
 			"an agent reads what to do",
 		);
 		await w.online();
@@ -96,7 +96,7 @@ describe("whether it forwards", () => {
 		assert.deepEqual(out.status.kind === "unavailable" && out.status.problem.message.key, "forwardsSignedOut");
 		await assert.rejects(
 			carrier.open(machine, { port: 5173, opened: BY_PERSON }, context),
-			/isn't signed in to Radius\. An owner signs it in at Settings → Radius/,
+			/isn't signed in to Radius\. An owner signs it in under Global → Radius connection/,
 		);
 		assert.deepEqual(
 			out.forwards.map((row) => row.forward),

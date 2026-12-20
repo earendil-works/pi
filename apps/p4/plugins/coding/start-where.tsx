@@ -7,7 +7,8 @@
 // pill of its own. The location page opened from either (and Change location… in the command menu) offers the
 // place's own folder first, the way back to it. Where's pill opens its place page, which offers "Choose a folder…" in every state: a folder instead
 // of a project, at Global. A × follows once either differs from where the screen starts over (the rail's root, the
-// location its Defaults give), putting both back, as "No project" on Where's page does.
+// location its Defaults give), putting both back, as "No project" on Where's page does. Each shape is one message with
+// the pills as its values (`sentence.ts`), so each language orders its words around them.
 
 import { Button, IconButton, Tooltip } from "@earendil-works/elanor-react";
 import { Pi, type WorkspaceId } from "@earendil-works/p4/v1";
@@ -17,10 +18,11 @@ import { CloseIcon, FolderIcon, useMessages, useNames, useThings, useWorkspace }
 import { useOpenCommandMenu } from "@earendil-works/p4/v1/web/commands";
 import { useMachines } from "@earendil-works/p4/v1/web/environments";
 import { LocationCommand, LocationPage, LocationPicker, type LocationPreset } from "@earendil-works/p4/v1/web/sessions";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
 import { PlacePicker } from "./place-picker.tsx";
+import { MARKS, piecesOf } from "./sentence.ts";
 
 /**
  * Where the session works, as the sentence shows it: the place's default (its Defaults' choice, none picked or the pick
@@ -107,30 +109,134 @@ export function StartWhere({
 		return (
 			<>
 				{command}
-				<span className={styles.startPart}>
-					<span className={styles.startWords}>{t("workOn")}</span>
-					<PlacePicker folder={folder} onChange={picks.onWhere} root={root} value={where} />
-				</span>
-				<ProjectLocation location={location} onLocation={picks.onLocation} preset={preset} where={where} />
+				<ProjectSentence
+					location={location}
+					onLocation={picks.onLocation}
+					place={<PlacePicker folder={folder} onChange={picks.onWhere} root={root} value={where} />}
+					preset={preset}
+					where={where}
+				/>
 				{reset}
 			</>
 		);
 	// No project (or the place still loading, refused, failed: Where says so): the location is Where's words.
 	const scratch = scratchOf(location);
 	return (
-		<span className={styles.startPart}>
+		<>
 			{command}
-			<span className={styles.startWords}>{scratch === undefined ? t("workIn") : t("work")}</span>
-			<PlacePicker
-				folder={folder}
-				label={held.kind === "ready" ? labelOf(location, scratch, where) : undefined}
-				onChange={picks.onWhere}
-				root={root}
-				value={where}
+			<Sentence
+				end={reset}
+				parts={[
+					<PlacePicker
+						folder={folder}
+						key="where"
+						label={held.kind === "ready" ? labelOf(location, scratch, where) : undefined}
+						onChange={picks.onWhere}
+						root={root}
+						value={where}
+					/>,
+				]}
+				text={scratch === undefined ? t("workIn", MARKS[0]) : t("work", MARKS[0])}
 			/>
-			{reset}
-		</span>
+		</>
 	);
+}
+
+/**
+ * The sentence at a project: "Work on <place>" while the location loads and at the place's default, a quiet "Change
+ * folder" beside it there opening the location page (the commands plugin off: nothing to open, nothing shown); once
+ * another folder is picked, "Work on <place> in <folder>", the folder a pill of its own. The location page offers
+ * `preset`, the project's own folder, first.
+ */
+function ProjectSentence({
+	where,
+	place,
+	location,
+	onLocation,
+	preset,
+}: {
+	readonly where: WorkspaceId;
+	readonly place: ReactNode;
+	readonly location: StartLocation | undefined;
+	readonly onLocation: (choice: LocationChoice) => void;
+	readonly preset: LocationPreset | undefined;
+}) {
+	const { t } = useMessages(messages);
+	const open = useOpenCommandMenu();
+	// One tree for both shapes: Where's pill stays mounted when a folder is picked or let go.
+	return (
+		<>
+			{location?.kind === "picked" ? (
+				<Sentence
+					parts={[
+						place,
+						<LocationPicker
+							key="folder"
+							look="phrase"
+							onChange={onLocation}
+							preset={preset}
+							takes="choice"
+							value={location.value}
+							workspace={where}
+						/>,
+					]}
+					text={t("workOnIn", MARKS[0], MARKS[1])}
+				/>
+			) : (
+				<Sentence parts={[place]} text={t("workOn", MARKS[0])} />
+			)}
+			{location?.kind !== "default" || open === undefined ? null : (
+				<ChangeFolder
+					onPress={() =>
+						open({
+							title: t("changeFolder"),
+							page: (
+								<LocationPage onChange={onLocation} preset={preset} value={location.value} workspace={where} />
+							),
+						})
+					}
+					tip={<LocationPicker look="line" takes="choice" value={location.value} workspace={where} />}
+				/>
+			)}
+		</>
+	);
+}
+
+/**
+ * `text` (a message rendered with `MARKS`) with `parts` in their marks' places: each part a group with the words before
+ * it, which never wraps; the words after the last part, then `end`, join the last group. The words are trimmed: the
+ * group's gap sets them apart from the parts.
+ */
+function Sentence({
+	text,
+	parts,
+	end,
+}: {
+	readonly text: string;
+	readonly parts: readonly ReactNode[];
+	readonly end?: ReactNode;
+}) {
+	const groups: ReactNode[][] = [];
+	let words: ReactNode[] = [];
+	for (const [at, piece] of piecesOf(text).entries()) {
+		if (piece.kind === "part") {
+			// Keyed by its value, a part stays mounted when the sentence changes shape around it.
+			groups.push([...words, <Fragment key={`part-${piece.index}`}>{parts[piece.index]}</Fragment>]);
+			words = [];
+		} else if (piece.text.trim() !== "")
+			words.push(
+				<span className={styles.startWords} key={`words-${at}`}>
+					{piece.text.trim()}
+				</span>,
+			);
+	}
+	groups.at(-1)?.push(...words, <Fragment key="end">{end}</Fragment>);
+	return groups.map((group, at) => (
+		// biome-ignore lint/suspicious/noArrayIndexKey: the groups are the message's, in its order; a place keeps its group.
+		<span className={styles.startPart} key={at}>
+			{group}
+		</span>
+	));
 }
 
 /** A scratch folder's machine (`null`: This device), the one `location` chooses; none for a folder or nothing yet. */
@@ -146,67 +252,6 @@ function labelOf(location: StartLocation | undefined, scratch: MachineId | null 
 	if (scratch !== undefined) return <WithoutProject machine={scratch} workspace={where} />;
 	if (location === undefined) return "";
 	return <LocationPicker look="phrase" takes="choice" value={location.value} workspace={where} />;
-}
-
-/**
- * The location at a project: nothing while it loads; its default, a quiet "Change folder" opening the location page
- * (the commands plugin off: nothing to open, nothing shown); a pick, "in <folder>", its pill. The location page offers
- * `preset`, the project's own folder, first.
- */
-function ProjectLocation({
-	where,
-	location,
-	onLocation,
-	preset,
-}: {
-	readonly where: WorkspaceId;
-	readonly location: StartLocation | undefined;
-	readonly onLocation: (choice: LocationChoice) => void;
-	readonly preset: LocationPreset | undefined;
-}) {
-	const { t } = useMessages(messages);
-	const open = useOpenCommandMenu();
-	if (location === undefined) return null;
-	switch (location.kind) {
-		case "default":
-			return open === undefined ? null : (
-				<ChangeFolder
-					onPress={() =>
-						open({
-							title: t("changeFolder"),
-							page: (
-								<LocationPage onChange={onLocation} preset={preset} value={location.value} workspace={where} />
-							),
-						})
-					}
-					tip={<LocationPicker look="line" takes="choice" value={location.value} workspace={where} />}
-				/>
-			);
-		case "picked":
-			return (
-				<InFolder>
-					<LocationPicker
-						look="phrase"
-						onChange={onLocation}
-						preset={preset}
-						takes="choice"
-						value={location.value}
-						workspace={where}
-					/>
-				</InFolder>
-			);
-	}
-}
-
-/** "in <folder>": the sentence's part naming a folder at a project. */
-function InFolder({ children }: { readonly children: ReactNode }) {
-	const { t } = useMessages(messages);
-	return (
-		<span className={styles.startPart}>
-			<span className={styles.startWords}>{t("workOnIn")}</span>
-			{children}
-		</span>
-	);
 }
 
 /** The quiet "Change folder" beside a project at its default folder, `tip` (where it works now) its tooltip. */
@@ -238,8 +283,8 @@ function ChangeFolder({ onPress, tip }: { readonly onPress: () => void; readonly
 }
 
 /**
- * "without a project", "at <machine>" added for a scratch folder off This device (`machine` `null`: This device), named
- * once the machines are known.
+ * "without a project" for a scratch folder, "without a project at <machine>" off This device (`machine` `null`: This
+ * device) once the machines are known, the message's own words quiet.
  */
 function WithoutProject({
 	workspace,
@@ -258,9 +303,19 @@ function WithoutProject({
 			? undefined
 			: machines.rows.find((row) => row.machine === machine)?.name;
 	if (name === undefined) return <span data-coding-start-scratch="">{t("withoutProject")}</span>;
+	const parts = [t("withoutProject"), name];
 	return (
 		<span data-coding-start-scratch="">
-			{t("withoutProject")} <span className={styles.startJoiner}>{t("atMachine")}</span> {name}
+			{piecesOf(t("withoutProjectAt", MARKS[0], MARKS[1])).map((piece, at) =>
+				piece.kind === "part" ? (
+					parts[piece.index]
+				) : (
+					// biome-ignore lint/suspicious/noArrayIndexKey: the message's pieces, in its order.
+					<span className={styles.startJoiner} key={at}>
+						{piece.text}
+					</span>
+				),
+			)}
 		</span>
 	);
 }

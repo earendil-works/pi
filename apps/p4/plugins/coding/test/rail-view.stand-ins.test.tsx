@@ -255,6 +255,13 @@ for (const viewport of [DESKTOP, PHONE]) {
 				),
 				["pi.sessions.session", "pi.coding.project", "any"],
 			);
+			// A session and a project by their own words, which a language can make agree with the noun.
+			assert.deepEqual(
+				[...document.querySelectorAll<HTMLElement>("[data-coding-new-menu] [data-coding-new-entry]")].map((e) =>
+					e.textContent?.trim(),
+				),
+				["New session", "New project…", "New thing…"],
+			);
 			await page.user.click(await present("[data-coding-new-menu] [data-coding-new-entry='any']"));
 			await present(`[data-things-add-thing='${PI}'] [data-things-recommended]`);
 			page.back();

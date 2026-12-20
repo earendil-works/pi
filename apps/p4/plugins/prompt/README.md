@@ -12,9 +12,9 @@ of a message. Each is a configuration a place sets for the sessions below it.
 - **AGENTS.md files** (`pi.prompt.agents-files`, a configuration): three switches, all on unless set, for which files
   reach the prompt: This Pi's machine (global), the session's machine (global), and Working folder and parents. Pi has
   one, seeded at Global (fixed there); a nearer one replaces it for its subtree (Override here).
-- **Skills** (`pi.prompt.skills`, a configuration): two switches, User skills and Project skills, for the skills offered
+- **Skills** (`pi.prompt.skills`, a configuration): two switches, Home folder skills and Project skills, for the skills offered
   to the agents. Seeded at Global; Override here.
-- **Prompt templates** (`pi.prompt.templates`, a configuration): two switches, User templates and Project templates,
+- **Prompt templates** (`pi.prompt.templates`, a configuration): two switches, Home folder templates and Project templates,
   for the templates a person picks with `/`. Seeded at Global; Override here. Templates never reach the agents' prompt.
 - **Skill mentions** (mention type `pi.prompt.skill`): `@` names a skill in a message, and the agent gets the skill's
   text with it.
@@ -45,7 +45,7 @@ The files you can write for this, on the machine you work on:
 - AGENTS.md: in `~/.config/pi` (the global file) and in each folder from `/` down to the working folder, the first of
   `AGENTS.override.md`, `AGENTS.md`, `AGENTS.MD`, `CLAUDE.md`, `CLAUDE.MD`.
 - Skills: a folder holding a `SKILL.md` (frontmatter `name`, else the folder's name; `description`, required;
-  `disable-model-invocation: true` offers it only when mentioned). User skills in `~/.config/pi/skills` and
+  `disable-model-invocation: true` offers it only when mentioned). Home folder skills in `~/.config/pi/skills` and
   `~/.agents/skills`; project skills in the working folder's `.pi/skills`, and `.agents/skills` in it and each folder
   above it up to the git root. Project ones come first; of one name the first is kept.
 - Prompt templates: the direct `.md` files of `~/.config/pi/prompts` (user) and the working folder's `.pi/prompts`

@@ -7,7 +7,7 @@ import { CopyButton, FileCard, IconButton, Stack, Tooltip } from "@earendil-work
 import { idOf, type WorkspaceId } from "@earendil-works/p4/v1";
 import { ErrorLine, LanIcon, OpenInNewIcon, useHeldEach, useMessages, useThings } from "@earendil-works/p4/v1/web";
 import { useMachines } from "@earendil-works/p4/v1/web/environments";
-import type { CardCall, ToolCard } from "@earendil-works/p4/v1/web/transcript";
+import type { CardCall, Label, ToolCard } from "@earendil-works/p4/v1/web/transcript";
 import { Fragment, useMemo } from "react";
 import { type Forward, ForwardsOn, PortsKind } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -19,9 +19,9 @@ export const PORT_CARDS: readonly { readonly tool: string; readonly card: ToolCa
 	{
 		tool: OPEN_TOOL,
 		card: {
-			describe: (call) => ({ kind: "tool", verb: messages.message("cardForwarded"), object: portOf(call) }),
-			running: (call) => ({ kind: "tool", verb: messages.message("cardForwarding"), object: portOf(call) }),
-			summary: (count) => ({ message: messages.message("cardRuns", count), count }),
+			describe: (call) => portLabel(call, "cardForwarded", "cardForwardedNothing"),
+			running: (call) => portLabel(call, "cardForwarding", "cardForwardingNothing"),
+			summary: (count, place) => ({ message: messages.message("cardRuns", count, place), count }),
 			callDetail: ({ call }) => (call.status === "done" ? <Forwards call={call} port={portArgument(call)} /> : null),
 			standalone: true,
 			item: ({ call }) => (call.status === "done" ? <Forwards call={call} port={portArgument(call)} /> : null),
@@ -30,15 +30,15 @@ export const PORT_CARDS: readonly { readonly tool: string; readonly card: ToolCa
 	{
 		tool: LIST_TOOL,
 		card: {
-			describe: () => ({ kind: "tool", verb: messages.message("cardListed"), object: undefined }),
+			describe: () => ({ kind: "tool", verb: messages.message("cardListed") }),
 			running: () => ({ kind: "tool", verb: messages.message("cardListing") }),
 		},
 	},
 	{
 		tool: CLOSE_TOOL,
 		card: {
-			describe: (call) => ({ kind: "tool", verb: messages.message("cardClosed"), object: portOf(call) }),
-			running: (call) => ({ kind: "tool", verb: messages.message("cardClosing"), object: portOf(call) }),
+			describe: (call) => portLabel(call, "cardClosed", "cardClosedNothing"),
+			running: (call) => portLabel(call, "cardClosing", "cardClosingNothing"),
 		},
 	},
 ];
@@ -57,10 +57,19 @@ function nameArgument(call: CardCall): string {
 	return typeof name === "string" ? name : "";
 }
 
-/** "port 5173", from a call's arguments. */
-function portOf(call: CardCall): string | undefined {
+/**
+ * A call's label: `verb` placing its port ("Forwarded port 5173", the number its object), `unnamed` for a call whose
+ * arguments name none.
+ */
+function portLabel(
+	call: CardCall,
+	verb: "cardForwarded" | "cardForwarding" | "cardClosed" | "cardClosing",
+	unnamed: "cardForwardedNothing" | "cardForwardingNothing" | "cardClosedNothing" | "cardClosingNothing",
+): Label {
 	const port = portArgument(call);
-	return port === undefined ? undefined : `port ${port}`;
+	if (port === undefined) return { kind: "tool", verb: messages.message(unnamed) };
+	const object = String(port);
+	return { kind: "tool", verb: messages.message(verb, object), object };
 }
 
 /**

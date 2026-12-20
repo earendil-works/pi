@@ -30,7 +30,7 @@ import { ANSWER_ENTRIES_MAX, ControlAnswer, SAID_MAX } from "@earendil-works/p4/
 import { messages } from "./messages.ts";
 import { agentToAgentPlugin } from "./plugin.ts";
 
-// The plugin's message catalog, for translations (`translations-de`).
+// The plugin's message catalog, for translations (`translations`).
 export { messages } from "./messages.ts";
 
 /** The agent to agent tools' switches, in the order Settings shows them (each the last part of its tool's name). */

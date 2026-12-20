@@ -11,18 +11,21 @@ export type RoleChoice =
 	| { readonly kind: "inherit" }
 	| { readonly kind: "remove" };
 
-/** A row's role in words: its rung (`rung`, worded), then the plugin roles its row adds, by their labels. */
-export function roleText(
+/**
+ * A row's role, part by part: its rung (`rung`, worded), then the plugin roles its row adds, by their labels (the
+ * page's `roleList` joins them in the reader's language).
+ */
+export function roleParts(
 	row: Pick<ShareRow, "extras">,
 	roles: readonly RoleValue[],
 	rung: string,
 	text: ReturnType<typeof useMessageText>,
-): string {
+): readonly string[] {
 	const extras = row.extras.map((name) => {
 		const role = roles.find((each) => each.name === name);
 		return role === undefined ? name : text(role.label);
 	});
-	return [rung, ...extras].join(", ");
+	return [rung, ...extras];
 }
 
 /**

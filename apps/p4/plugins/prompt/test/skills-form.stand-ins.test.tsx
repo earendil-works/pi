@@ -142,7 +142,7 @@ describe("the skills a place's Settings list, on the page", () => {
 			[...document.querySelectorAll("[data-skills-skipped]")].map((row) => row.textContent),
 			[
 				`Project skills · ${entry.path}\nIts name is too long to mention with @.`,
-				`User skills · ${duplicate.path}\nIts name is taken by ${entry.path}.`,
+				`Home folder skills · ${duplicate.path}\nIts name is taken by ${entry.path}.`,
 			],
 		);
 		assert.deepEqual(page.errors, []);
@@ -285,7 +285,7 @@ describe("the skills a place's Settings list, at each place, on stand-ins", () =
 			REVIEW,
 		]);
 		assert.deepEqual(await rowLines('[data-skills-skill="commit"]'), [
-			"@commit · User skills",
+			"@commit · Home folder skills",
 			"Writes commits.",
 			COMMIT,
 		]);

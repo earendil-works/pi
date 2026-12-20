@@ -124,9 +124,9 @@ describe("the session's elevations in its dock", () => {
 		await present("[data-coding-elevated-popup]");
 		const rows = [...document.querySelectorAll("[data-coding-elevated-row]")].map((row) => row.textContent);
 		assert.equal(rows.length, 3);
-		assert.match(rows[0]!, /^Ops.*by Anna, until /, "Ops first, by name, until its end");
-		assert.match(rows[1]!, /^Webshop.*by Mario, until taken back/, "Webshop until taken back");
-		assert.match(rows[2]!, /^A place you can't see.*until taken back/, "the one out of sight last, nameless");
+		assert.match(rows[0]!, /^Ops.*Given by Anna until /, "Ops first, by name, until its end");
+		assert.match(rows[1]!, /^Webshop.*Given by Mario until taken back/, "Webshop until taken back");
+		assert.match(rows[2]!, /^A place you can't see.*Until taken back/, "the one out of sight last, nameless");
 		assert.ok(document.querySelector(`[data-coding-elevated-take-back='${HIDDEN}']`) === null, "no Share there");
 		(await present(`[data-coding-elevated-take-back='${WEBSHOP}']`)).click();
 		await waitFor(() => assert.deepEqual(takenBack(), [WEBSHOP], "Webshop taken back"));

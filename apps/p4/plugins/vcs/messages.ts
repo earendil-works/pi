@@ -27,7 +27,7 @@ export const messages = vcsPlugin.messages({
 		allChanges: "All changes",
 		uncommitted: "Uncommitted changes",
 		commits: (count: number) => (count === 1 ? "1 commit" : `${count} commits`),
-		stackCut: "Older commits are not listed.",
+		stackCut: "Older commits aren't listed.",
 		pickHint: "Click a revision to see it alone, Shift-click another to see a span.",
 		/** The summary line over the files. */
 		filesChanged: (count: number) => (count === 1 ? "1 file changed" : `${count} files changed`),
@@ -64,8 +64,10 @@ export const messages = vcsPlugin.messages({
 		statusRenamed: "Renamed",
 		statusCopied: "Copied",
 		statusTypechange: "Type changed",
-		/** Comments. */
-		commentOn: (lines: string) => `Comment on ${lines}`,
+		/** Comments: a comment form's heading and a line number's label, commenting on line `from` or lines `from` to `to`. */
+		commentOn: (from: number, to: number) =>
+			to > from ? `Comment on lines ${from}–${to}` : `Comment on line ${from}`,
+		/** Where a comment is, alone (a thread's card, a sent comment). */
 		lineOne: (line: number) => `line ${line}`,
 		lineSpan: (from: number, to: number) => `lines ${from}–${to}`,
 		commentLabel: "Your comment",
@@ -96,7 +98,7 @@ export const messages = vcsPlugin.messages({
 		mayNotSend: "You may not send messages to this session's agent.",
 		nothingToSend: "You have no comments to send.",
 		tooLong: "These comments are too long to send at once: send fewer.",
-		notPresent: "You are not in this session.",
+		notPresent: "You aren't in this session.",
 		unreachable: "The machine can't be reached now.",
 		// Its tools kind's title in Settings (`switchesPage`).
 		toolsTitle: "Review tools",

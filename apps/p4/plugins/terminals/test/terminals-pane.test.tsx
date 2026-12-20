@@ -191,8 +191,8 @@ describe("the Terminals pane's renders", () => {
 	beforeEach(async () => {
 		screens.set([screen(t1, "zsh", 0), screen(t2, "node", 0)]);
 		commits = commitCounter();
-		// Read: with Use, the list's "New terminal on…" menu (the machine isn't known as the session's, its location
-		// unserved) commits once more at each render of the list, which is not what these cases count.
+		// Read: with Use, the list's "New terminal on another machine…" menu (the machine isn't known as the session's,
+		// its location unserved) commits once more at each render of the list, which is not what these cases count.
 		page = await openedPane(screens, "read", DESKTOP);
 	});
 

@@ -7,6 +7,6 @@ import { messages } from "./messages.ts";
 export const HANDOFF_CARD: ToolCard = {
 	describe: () => ({ kind: "agent", verb: messages.message("cardHandoff") }),
 	running: () => ({ kind: "agent", verb: messages.message("cardHandingOff") }),
-	summary: (count) => ({ message: messages.message("cardHandoffTimes", count), count }),
+	summary: (count, place) => ({ message: messages.message("cardHandoffTimes", count, place), count }),
 	input: () => null,
 };

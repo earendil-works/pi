@@ -195,7 +195,7 @@ describe("the backup's sessions sheet on the page", () => {
 		await waitFor(() =>
 			assert.match(
 				document.querySelector('[data-backup-session="s3"]')?.textContent ?? "",
-				/Retrying: The folder \/Volumes\/Backup is not there now/,
+				/Retrying: The folder \/Volumes\/Backup isn't there now/,
 			),
 		);
 		assert.equal(document.querySelector('[data-backup-session="s3"] [data-backup-details]')?.textContent, "ENOENT");

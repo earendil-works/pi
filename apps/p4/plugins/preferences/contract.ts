@@ -15,7 +15,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { preferencesPlugin } from "./plugin.ts";
 
-// The plugin's message catalog, for translations (`translations-de`).
+// The plugin's message catalog, for translations (`translations`).
 export { messages } from "./messages.ts";
 
 /** Reads a preference's wire value only at its declared version and schema. */

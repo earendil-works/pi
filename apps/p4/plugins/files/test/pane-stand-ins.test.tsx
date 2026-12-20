@@ -338,7 +338,7 @@ describe("the Files pane on stand-ins", () => {
 		await waitFor(() =>
 			assert.equal(
 				document.querySelector("[data-files-failed]")?.textContent,
-				"This file or folder is not here.",
+				"This file or folder isn't here.",
 				"the refusal in words",
 			),
 		);

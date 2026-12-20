@@ -63,7 +63,7 @@ import { page, RUNG_WORD } from "./page-messages.ts";
 import { partyIcon, usePartyLabel, usePartyMark } from "./party-label.ts";
 import { MachineOwnerLine, OwnerAct, RemovePersonAct, usePeopleActs } from "./person-manage.tsx";
 import { PrivateSwitch } from "./private-switch.tsx";
-import { labelsOf, type RoleChoice, roleText, targetOf, write } from "./share.ts";
+import { labelsOf, type RoleChoice, roleParts, targetOf, write } from "./share.ts";
 import { hereFirst, isHere, shareOrder } from "./share-order.ts";
 import { SharePartsAt } from "./share-parts.ts";
 import styles from "./share-rows.module.css";
@@ -341,7 +341,7 @@ function RoleLine({
 }) {
 	const { t } = useMessages(page);
 	const text = useMessageText();
-	const role = row.owner ? t("owner") : roleText(row, roles, t(RUNG_WORD[row.role]), text);
+	const role = row.owner ? t("owner") : t("roleList", roleParts(row, roles, t(RUNG_WORD[row.role]), text));
 	const line = from === undefined ? role : `${role} · ${from}`;
 	// Its elevation, in a word: the sheet says by whom, where and until when (`WhyLine`).
 	return <>{row.elevation === null ? line : `${line} · ${t("elevatedShort")}`}</>;
@@ -410,12 +410,27 @@ function PartySheet({
 	// A group granting Admin on this same target can also mask a lower personal grant here.
 	const groupAdmin = inherit?.role === "admin" && inherit.from === (onThing ? null : workspace);
 	const selected = row.rowHere && row.from === null && row.role === row.set && !groupAdmin ? row.role : CURRENT;
+	// Use inherited, with the rung from above and where it is set (a row on the thing itself, a group's, is this
+	// place's); without the place while its name loads.
+	const inheritFrom = inherit === null ? undefined : inherit.from === null ? placeName : origins.get(inherit.from);
+	const inheritOptions =
+		inherit === null
+			? []
+			: [
+					{
+						value: INHERIT,
+						label:
+							inheritFrom === undefined
+								? t("useInheritedAbove", t(RUNG_WORD[inherit.role]))
+								: t("useInheritedFrom", t(RUNG_WORD[inherit.role]), inheritFrom),
+					} as const,
+				];
 	// One write at a time (`run`: a second is busy): a plugin role's on or off is read from the row as last drawn, so a
 	// second press sent before the first's answer would ask for the same again.
 	const choose = (choice: RoleChoice) =>
 		share === undefined ? undefined : action.run((ctx) => write(share, row, choice, thing, ctx));
 	const labels = labelsOf(roles);
-	const role = row.owner ? t("owner") : roleText(row, labels, t(RUNG_WORD[row.role]), text);
+	const role = row.owner ? t("owner") : t("roleList", roleParts(row, labels, t(RUNG_WORD[row.role]), text));
 	const line = row.from === null ? t("roleIn", role, placeName) : `${role} · ${fromWords(origins.get(row.from))}`;
 	// An elevation deciding its role: a removal would change nothing while it stands (Take back is the act there), and a
 	// plugin role needs a role under it (target §11, "Elevations").
@@ -482,19 +497,7 @@ function PartySheet({
 								options={[
 									...RUNGS.map((value) => ({ value, label: t(RUNG_WORD[value]) })),
 									...(selected === CURRENT ? [{ value: CURRENT, label: line } as const] : []),
-									...(inherit === null
-										? []
-										: [
-												{
-													value: INHERIT,
-													label: t(
-														"useInherited",
-														t(RUNG_WORD[inherit.role]),
-														// A row on the thing itself (a group's) is this place's.
-														fromWords(inherit.from === null ? placeName : origins.get(inherit.from)),
-													),
-												} as const,
-											]),
+									...inheritOptions,
 								]}
 								pending={action.pending}
 								presentation="dropdown"

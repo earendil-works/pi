@@ -323,14 +323,31 @@ function child(n: number, status: "running" | "waiting") {
 }
 
 describe("the activity row's words", () => {
-	/** A card for bash whose summary says "ran". */
+	/** A card for bash whose summary says "ran" with its place; one for ls whose message takes no parameter. */
 	const cards = new Map([
 		[
 			"bash",
 			{
 				value: {
 					tool: "bash",
-					card: { summary: (count: number) => ({ message: { namespace: "t", key: "ran", params: [] }, count }) },
+					card: {
+						summary: (count: number, place: "first" | "later") => ({
+							message: { namespace: "t", key: "ran", params: [count, place] },
+							count,
+						}),
+					},
+				} as ToolCardEntry,
+				plugin: "p",
+			},
+		],
+		[
+			"ls",
+			{
+				value: {
+					tool: "ls",
+					card: {
+						summary: (count: number) => ({ message: { namespace: "t", key: "listed", params: [] }, count }),
+					},
 				} as ToolCardEntry,
 				plugin: "p",
 			},
@@ -340,9 +357,9 @@ describe("the activity row's words", () => {
 		activityWords(
 			calls,
 			cards,
-			(message) => `${message.key} ${message.params.join()}`,
-			(tool, count) => `used ${tool} ${count}`,
-			(parts) => parts.join(", "),
+			(message) => `${message.key} ${message.params.join(" ")}`,
+			(tool, count, place) => `used ${tool} ${count} ${place}`,
+			(parts) => parts.join(" + "),
 		);
 
 	it("each carded tool's summary, each other tool by its name and count, in the order the tools came", () => {
@@ -353,13 +370,22 @@ describe("the activity row's words", () => {
 			{ ...call(), id: "c3", name: "read" },
 			{ ...call(), id: "c4", name: "web_fetch" },
 		];
-		assert.equal(words(calls), "used read 2, ran 2, used web_fetch 1");
+		assert.equal(words(calls), "used read 2 first + ran 2 later + used web_fetch 1 later");
+	});
+
+	it("tells each part its place and keeps its case: the first part may be any tool's", () => {
+		assert.equal(
+			words([call(), { ...call(), toolCall: "c2", name: "Web_Fetch" }]),
+			"ran 1 first + used Web_Fetch 1 later",
+		);
+		// A summary message without parameters is given the count as its one.
+		assert.equal(words([{ ...call(), name: "ls" }, call()]), "listed 1 + ran 1 later");
 	});
 
 	// Astra, round 1 (must 7's recheck): a result whose call isn't loaded has no arguments for its tool's card.
 	it("a call known only by its result counts in the generic words, also for a carded tool", () => {
 		const orphan: CallRef = { ...call(result([])), kind: "result", toolCall: "c2", args: {} };
-		assert.equal(words([call(), orphan]), "ran 1, used bash 1");
+		assert.equal(words([call(), orphan]), "ran 1 first + used bash 1 later");
 	});
 });
 

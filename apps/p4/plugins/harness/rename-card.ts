@@ -3,23 +3,25 @@
 
 import { agentTool, Workspace } from "@earendil-works/p4/v1";
 import type { ToolCard } from "@earendil-works/p4/v1/web/transcript";
-import { argument, quotedObject } from "./card-args.ts";
+import { textArgument } from "./card-args.ts";
 import { messages } from "./messages.ts";
 
 /** The `rename` tool's installed name (`pi__things__workspace__rename`), the name its calls carry. */
 export const RENAME_TOOL = agentTool(Workspace.name, "rename");
 
-/** The `rename` tool's card. */
+/** The `rename` tool's card: "Renamed to “Release plan”", "Renamed" when the arguments name none. */
 export const RENAME_CARD: ToolCard = {
-	describe: (call) => ({
-		kind: "edit",
-		verb: messages.message("cardRenamed"),
-		...quotedObject(argument(call, "name")),
-	}),
-	running: (call) => ({
-		kind: "edit",
-		verb: messages.message("cardRenaming"),
-		...quotedObject(argument(call, "name")),
-	}),
-	summary: (count) => ({ message: messages.message("cardRenamedTimes", count), count }),
+	describe: (call) => {
+		const name = textArgument(call, "name");
+		return name === undefined
+			? { kind: "edit", verb: messages.message("cardRenamedNameless") }
+			: { kind: "edit", verb: messages.message("cardRenamed", name), object: name };
+	},
+	running: (call) => {
+		const name = textArgument(call, "name");
+		return name === undefined
+			? { kind: "edit", verb: messages.message("cardRenamingNameless") }
+			: { kind: "edit", verb: messages.message("cardRenaming", name), object: name };
+	},
+	summary: (count, place) => ({ message: messages.message("cardRenamedTimes", count, place), count }),
 };

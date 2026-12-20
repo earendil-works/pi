@@ -43,7 +43,7 @@ import { MachineId } from "@earendil-works/p4/v1/environments";
 import { PlacedFilePath } from "./file-mention.ts";
 import { filesPlugin } from "./plugin.ts";
 
-// The plugin's message catalog, for translations (`translations-de`).
+// The plugin's message catalog, for translations (`translations`).
 export { messages } from "./messages.ts";
 
 /** A full path on a machine as typed (`TypedPath`: either system's spelling), a file's or a folder's. */

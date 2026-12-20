@@ -13,7 +13,6 @@ const SHORT_TIME: Intl.DateTimeFormatOptions = { timeStyle: "short" };
 export const page = thingsPlugin.messages(
 	{
 		en: {
-			general: "General",
 			requestReviewRole: "Give role…",
 			requestRoleTitle: (role: string) => `${role} access for an agent`,
 			requestRoleBeneficiary: (asker: string) => `Role recipient: ${asker}`,
@@ -87,8 +86,6 @@ export const page = thingsPlugin.messages(
 			opensWithDefault: "Its default view",
 			// Opens with's default where an Opens with above names an app (it holds below), and its two groups.
 			opensWithAbove: (app: string) => `Inherited: ${app}`,
-			// The Settings path's menu of the places above, folded (`settings-path.tsx`).
-			settingsOf: (name: string) => `Settings of ${name}`,
 			// The Settings face's way up: the Settings of the place it is seen from, or of a place's parent.
 			settingsUp: (place: string) => `${place} Settings`,
 			archive: "Archive",
@@ -113,10 +110,8 @@ export const page = thingsPlugin.messages(
 			ownersOnly: "owners only",
 			noneFoundHere: "Nothing matches.",
 			topFixed: "The top of this Pi: it can't be moved or archived.",
-			hidden: "Disabled",
-			// A fixed thing's lock (target §8, "Things a workspace is made with"), and its Settings' line when its
-			// workspace kind words none.
-			fixed: "Part of its workspace",
+			// A fixed thing's Settings line when its workspace kind words none (target §8, "Things a workspace is made
+			// with").
 			fixedLine: "Part of this workspace: it can't be removed or moved.",
 			// A kept thing's line (target §8, "Kept things"), by the layer of its config file's entry.
 			keptPi: (file: string) => `Set in this Pi's ${file}. Edit the file to change or remove it.`,
@@ -153,10 +148,9 @@ export const page = thingsPlugin.messages(
 			appCannotShow: (app: string, place: string) => `${app} can't show ${place}.`,
 			openDefault: "Open with its default",
 			orOpenIn: "Or open it in:",
-			more: "More",
+			more: "Load more",
 			newIn: (name: string) => `New in ${name}`,
 			// "+ New" (target §18): its button, the add sheet's parts, an override kind's row.
-			newThing: "New",
 			recommendedHere: "Recommended here",
 			places: "Places",
 			things: "Things",
@@ -164,7 +158,6 @@ export const page = thingsPlugin.messages(
 			configuration: "Configuration",
 			configurationLine: "Usually set on a place above, so everything below gets it",
 			configurationAside: (end: string) => `Configuration · ${end}`,
-			overrideOffer: (title: string) => `${title} · Override here`,
 			make: "Make",
 			nameMissing: "Give it a name.",
 			nameTooLong: (max: number) => `Use at most ${max} characters for the name.`,
@@ -176,16 +169,11 @@ export const page = thingsPlugin.messages(
 			privateChoiceHint: "Only you and people you add see it.",
 			search: "Search",
 			// A place's things from above and an override's words.
-			removeThing: "Remove",
-			noneApplies: "None applies here.",
 			overrideHere: "Override here",
-			makeOneHere: "Make one here",
-			addOneHere: "Add one here",
 			nothingToAdd: "Nothing to add here.",
 			remove: "Remove from here",
 			removeFromThing: "Remove from this thing",
 			delete: "Delete",
-			confirmDelete: (name: string) => `Delete ${name}? It goes for everyone, everywhere it shows.`,
 			cancel: "Cancel",
 			invite: "Invite",
 			makeGroup: "Make group",
@@ -193,8 +181,6 @@ export const page = thingsPlugin.messages(
 			roleParticipant: "Participant",
 			roleEditor: "Editor",
 			roleAdmin: "Admin",
-			and: " and ",
-			party: "Who",
 			inviteTitle: "Invite to",
 			inviteNoteLabel: "Name",
 			inviteNotePlaceholder: "Leo",
@@ -252,20 +238,30 @@ export const page = thingsPlugin.messages(
 			pickerSessionStarted: (at: number) => `Started ${formatTime(at, UNTIL)}`,
 			pickerSessionContext: (place: string, time: string) => `${place} · ${time}`,
 			pickerMemberCount: (count: number) => (count === 1 ? "1 member" : `${count} members`),
-			pickerAgentScope: "Access applies to this session’s main agent and subagents.",
+			pickerAgentScope: "Access applies to this session's main agent and subagents.",
 			clearRecipientSearch: "Clear recipient search",
 			addAgentPrivate:
-				"Pi makes this session private to limit who can use the agents’ new access. Only admins keep inherited access.",
+				"Pi makes this session Private to limit who can use the agents' new access. Only Admins keep inherited access.",
 			inviteLinkOpen: "Invite link",
-			roleOf: (name: string) => `Role of ${name}`,
-			useInherited: (role: string, from: string) => `Use inherited (${role} ${from})`,
-			whyLine: (role: string, where: string, by: string) => `${role}, set ${where} by ${by}`,
-			whyLinkLine: (role: string, where: string, maker: string) =>
-				`${role}, set ${where} through an invite link from ${maker}`,
+			// Use inherited, with the role from above and where it is set (`useInheritedAbove` while that place loads).
+			useInheritedFrom: (role: string, place: string) => `Use inherited (${role} from ${place})`,
+			useInheritedAbove: (role: string) => `Use inherited (${role})`,
+			// A role's words: its rung, then the plugin roles its row adds.
+			roleList: (roles: readonly string[]) => roles.join(", "),
+			// Share's Why? (`share-why.tsx`): the row that decides a party's role, by where it is set (here, on the thing
+			// itself, at a place above) and whether an invite link set it.
+			whyHere: (role: string, by: string) => `${role}, set here by ${by}`,
+			whyThing: (role: string, by: string) => `${role}, set on this thing by ${by}`,
+			whyAt: (role: string, place: string, by: string) => `${role}, set at ${place} by ${by}`,
+			whyLinkHere: (role: string, maker: string) => `${role}, set here through an invite link from ${maker}`,
+			whyLinkThing: (role: string, maker: string) =>
+				`${role}, set on this thing through an invite link from ${maker}`,
+			whyLinkAt: (role: string, place: string, maker: string) =>
+				`${role}, set at ${place} through an invite link from ${maker}`,
+			// An elevation giving the role (`elevated` is `elevatedHere` or `elevatedAbove`), and one beside a row's line.
+			whyElevated: (role: string, elevated: string) => `${role}, ${elevated}`,
+			whyAlsoElevated: (line: string, elevated: string) => `${line}; ${elevated}`,
 			whyLimited: (line: string, role: string) => `${line}, limited to ${role} here`,
-			whereHere: "here",
-			whereThing: "on this thing",
-			whereAt: (name: string) => `at ${name}`,
 			elevatedHere: (by: string, until: number | null) =>
 				`elevated here by ${by} ${until === null ? "until taken back" : `until ${formatTime(until, SHORT_TIME)}`}`,
 			elevatedAbove: (place: string, by: string) => `elevated at ${place} by ${by}`,
@@ -376,7 +372,7 @@ export const page = thingsPlugin.messages(
 			revokeDirectAccess: "Revoke direct access",
 			revokeDirectAccessTitle: (name: string) => `Revoke direct access for ${name}?`,
 			revokeDirectAccessText: (provider: string) =>
-				`This removes direct grants across this Pi, including on individual items. They may still have access through groups. Manage synced memberships in ${provider}.`,
+				`This removes the roles given to them directly across this Pi, on single things too. They may still have access through groups. Manage synced memberships in ${provider}.`,
 			managedRosterPerson: (provider: string) => `Managed by ${provider}. Change organization membership there.`,
 			managedRosterGroup: (provider: string) => `Managed by ${provider}. Change this group and its members there.`,
 			ownerNotManaged: "Owners can't be removed or signed out. Remove them as owner first.",
@@ -425,8 +421,6 @@ export const page = thingsPlugin.messages(
 			inviteAdminMany: "Everyone who opens this link becomes an Admin here.",
 			inviteAdminManyThing: "Everyone who opens this link becomes an Admin of this thing.",
 			previewAgentMachines: (names: string) => `This session's agent works on: ${names}`,
-			// A thing's Settings face for a reader who manages it but isn't let in on it (target §18, §21).
-			livesHere: "Lives here",
 			// A thing's Settings face: its head's line, an inherited part's line, its groups.
 			kindIn: (kind: string, place: string) => `${kind} · in ${place}`,
 			kindFrom: (kind: string, place: string) => `${kind} · from ${place}`,
@@ -450,7 +444,6 @@ export const page = thingsPlugin.messages(
 			noMembers: "Nobody in this group yet.",
 			membersHidden: "You can't see who is in this group.",
 			addMember: "Add member",
-			removeMember: "Remove",
 			// The group page's Delete question.
 			deleteGroupText: (name: string, members: number) =>
 				`${members === 0 ? `Nobody is in ${name}.` : members === 1 ? `Its member leaves ${name} and stays in this Pi.` : `Its ${members} members leave ${name} and stay in this Pi.`} The roles and open invite links of ${name} go. This can't be undone.`,

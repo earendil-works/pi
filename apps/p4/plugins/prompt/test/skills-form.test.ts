@@ -188,7 +188,7 @@ describe("the skills a place's Settings list", { skip: BROWSER_SKIP }, () => {
 					w.review,
 				]);
 				assert.deepEqual(await rowLines(w, `[data-skills-skill="commit"]`), [
-					"@commit · User skills",
+					"@commit · Home folder skills",
 					"Writes commits.",
 					w.commit,
 				]);

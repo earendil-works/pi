@@ -19,7 +19,7 @@ export const HIDE_CARD: ToolCard = {
 		verb: messages.message(argument(call, "shown") === true ? "cardShowedHere" : "cardHidHere"),
 	}),
 	running: () => ({ kind: "edit", verb: messages.message("cardHiding") }),
-	summary: (count) => ({ message: messages.message("cardHidTimes", count), count }),
+	summary: (count, place) => ({ message: messages.message("cardHidTimes", count, place), count }),
 };
 
 /** The `show_things` tool's card. */
@@ -29,5 +29,5 @@ export const SHOW_THINGS_CARD: ToolCard = {
 		verb: messages.message(argument(call, "shown") === false ? "cardQuietPlace" : "cardShowsThings"),
 	}),
 	running: () => ({ kind: "edit", verb: messages.message("cardHiding") }),
-	summary: (count) => ({ message: messages.message("cardHidTimes", count), count }),
+	summary: (count, place) => ({ message: messages.message("cardHidTimes", count, place), count }),
 };

@@ -1,5 +1,6 @@
 // The ports plugin's texts people read, imported by the contract and by every facet that renders.
 
+import { formatNumber } from "@earendil-works/p4/v1";
 import { portsPlugin } from "./plugin.ts";
 
 /** The plugin's texts, by key. */
@@ -23,7 +24,7 @@ export const messages = portsPlugin.messages({
 		toolClose: "Close forwards",
 		// The Settings part.
 		settingsNote: "Give a local service, such as a development server, its own link.",
-		sessionNote: "Only ports forwarded by this session’s agents are shown.",
+		sessionNote: "Only ports forwarded by this session's agents are shown.",
 		unsupported: "No machines here support port forwarding.",
 		signedOut: "An owner needs to sign this Pi in to Radius to forward ports.",
 		remoteOff: "Remote access is off. An owner can turn it on to forward ports.",
@@ -41,8 +42,10 @@ export const messages = portsPlugin.messages({
 		publicLabel: "Anyone with the link",
 		openPublicHint: "Leave unchecked to limit access to the signed-in owner",
 		publicHint: "When off, only the signed-in owner can open this link.",
-		openedByPerson: "Opened by",
-		openedByAgents: "Opened by the agents of",
+		// How a forward was opened: by a person (their name, or `aPerson`), by a session's agents (its name, or
+		// `aSession`).
+		openedByPerson: (person: string) => `Opened by ${person}`,
+		openedByAgents: (session: string) => `Opened by the agents of ${session}`,
 		openedElsewhere: "Not opened by this Pi",
 		aSession: "a session",
 		aPerson: "someone",
@@ -55,19 +58,26 @@ export const messages = portsPlugin.messages({
 		copyLink: "Copy link",
 		copyPublicLink: "Copy public link",
 		copied: "Copied",
-		copyFailed: "Could not copy. Try again or copy manually.",
+		copyFailed: "Couldn't copy. Try again or copy manually.",
 		closeForward: "Close the forward",
 		forward: "Forward",
 		badPort: "A port is a number from 1 to 65535.",
-		// The agents' tools' cards: a call's verb while it runs and after.
-		cardForwarding: "Forwarding",
-		cardForwarded: "Forwarded",
+		// The agents' tools' cards: a call's line while it runs and after, with the port it names (a number); a call
+		// whose arguments name none has words of its own.
+		cardForwarding: (port: string) => `Forwarding port ${port}`,
+		cardForwarded: (port: string) => `Forwarded port ${port}`,
+		cardForwardingNothing: "Forwarding a port",
+		cardForwardedNothing: "Forwarded a port",
 		itemForwarded: (address: string) => `Forwarded · ${address}`,
-		cardListing: "Listing",
-		cardListed: "Listed",
-		cardClosing: "Closing",
-		cardClosed: "Closed",
-		cardRuns: (count: number) => (count === 1 ? "Forwarded a port" : `Forwarded ${count} ports`),
+		cardListing: "Listing forwards",
+		cardListed: "Listed forwards",
+		cardClosing: (port: string) => `Closing port ${port}`,
+		cardClosed: (port: string) => `Closed port ${port}`,
+		cardClosingNothing: "Closing a forward",
+		cardClosedNothing: "Closed a forward",
+		// The open tool's part of a run's summary, first or later among its parts.
+		cardRuns: (count: number, place: "first" | "later") =>
+			`${place === "first" ? "Forwarded" : "forwarded"} ${count === 1 ? "a port" : `${formatNumber(count)} ports`}`,
 		// An open's forward once it is gone.
 		forwardClosed: "Closed",
 		// Refusals.

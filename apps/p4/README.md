@@ -205,7 +205,7 @@ first apply; a release records none, its code changes by an upgrade).
   added in Settings for the same server used instead), by two switches, one seeded in Pi; a session's Settings lists
   them with their status, and the entries not loaded with why; for both, a server whose tools are still coming is
   listed as connecting, and a script's call to one waits for it); `radius`
-  (the Pi's one sign-in to Radius by browser or device code, Settings → Radius, `RadiusAccess`; separate switches
+  (the Pi's one sign-in to Radius by browser or device code, Global → Radius connection, `RadiusAccess`; separate switches
   for Radius's models, a model provider kind of the plugin's own listing the gateway's models for the organization
   (refreshed every four hours and by Refresh), and its MCP server, both using that sign-in;
   Radius model providers with their own sign-in sign in independently; the Radius machines, synced from the owner's
@@ -228,7 +228,7 @@ first apply; a release records none, its code changes by an upgrade).
   every host's tests load, `spec/fixture/`); `coding` (the coding app and its workspace kinds);
   `debug` (Session Info, off by default: a session's pane with its worker's overview, a trace of its runs, the prompt
   and context in effect, its live tasks and every document and entry it stores);
-  `translations-de` (German catalogs for the built-in plugins).
+  `translations` (the built-in plugins' catalogs in other languages, one folder per language).
 - `test/`: tests of the base and of the whole (the topology of hosts in one process, end to end against real
   processes, the command, the release, an apply after an edit of a copy's base), their harness (`topology.ts`,
   `support.ts`, `until.ts`, `copied.ts`, `mutate.ts`: the mutation check's runner) and the tests' plugins (`test/plugins/`); a plugin's own tests sit in its
@@ -239,9 +239,10 @@ first apply; a release records none, its code changes by an upgrade).
   their plugins (`bench/plugins/`) and `npm run bench:compare`, the A/B of a base ref against this checkout
   (`bench/compare/`); their tests in `bench/test/` (`npm run test:bench`).
 
-German is offered automatically in the language preference by the built-in `translations-de` plugin. Its web facet
-contributes catalogs for other plugins to `Translations`, leaving their English catalogs untouched.
-`npm run check:translations` lists untranslated German keys in the built-in catalogs.
+The languages besides English are offered automatically in the language preference by the built-in `translations`
+plugin. Its web facet contributes catalogs for other plugins to `Translations`, leaving their English catalogs
+untouched. `npm run check:translations` lists each language's untranslated keys in the built-in catalogs; `npm run
+translations:english` prints the English texts (`-- --missing <locale>`: only those a language lacks).
 
 From this directory, with Node 26.15.1 or newer: `npm run check`, `npm test`, `npm run bench:compare`
 (`docs/testing.md`); `node --conditions=source --disable-warning=ExperimentalWarning src/bin.ts

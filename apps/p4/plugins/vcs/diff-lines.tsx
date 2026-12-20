@@ -197,7 +197,7 @@ function LineNumber({
 	if (number === undefined) return <span aria-hidden="true" className={styles.number} />;
 	return (
 		<button
-			aria-label={t("commentOn", t("lineOne", number))}
+			aria-label={t("commentOn", number, number)}
 			className={styles.number}
 			data-vcs-line={`${side}:${number}`}
 			onClick={(event) => onSelect({ side, from: number, to: number }, event.shiftKey)}

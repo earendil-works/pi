@@ -26,24 +26,35 @@ export const messages = toolsPlugin.messages({
 			"File reads and commands return up to these limits. Commands show the last lines and save the full output to a file.",
 		lines: (count: number) => `${formatNumber(count)} lines`,
 		kilobytes: (count: number) => `${formatNumber(count)} KB`,
-		toolsSection: "Tools",
-		toolsLine: "The tools the agents of the sessions here work with.",
-		// The coding tools' cards: a call's verb while it runs and after.
-		cardRunning: "Running",
-		cardRan: "Ran",
-		cardSearching: "Searching",
-		cardSearched: "Searched",
-		cardReading: "Reading",
-		cardRead: "Read",
-		cardWriting: "Writing",
-		cardWrote: "Wrote",
-		cardEditing: "Editing",
-		cardEdited: "Edited",
-		// A run's summary, one part per tool.
-		ranCommands: (count: number) => (count === 1 ? "Ran a command" : `Ran ${count} commands`),
-		readFiles: (count: number) => (count === 1 ? "Read a file" : `Read ${count} files`),
-		wroteFiles: (count: number) => (count === 1 ? "Wrote a file" : `Wrote ${count} files`),
-		editedFiles: (count: number) => (count === 1 ? "Edited a file" : `Edited ${count} files`),
+		// The coding tools' cards: a call's line while it runs and after, with the command it runs (a search command for
+		// the search ones) or the name of the file it acts on, placed where the language puts it.
+		cardRunning: (command: string) => `Running ${command}`,
+		cardRan: (command: string) => `Ran ${command}`,
+		cardSearching: (command: string) => `Searching ${command}`,
+		cardSearched: (command: string) => `Searched ${command}`,
+		cardReading: (file: string) => `Reading ${file}`,
+		cardRead: (file: string) => `Read ${file}`,
+		cardWriting: (file: string) => `Writing ${file}`,
+		cardWrote: (file: string) => `Wrote ${file}`,
+		cardEditing: (file: string) => `Editing ${file}`,
+		cardEdited: (file: string) => `Edited ${file}`,
+		// A file tool's call that names no file.
+		cardReadingNothing: "Reading a file",
+		cardReadNothing: "Read a file",
+		cardWritingNothing: "Writing a file",
+		cardWroteNothing: "Wrote a file",
+		cardEditingNothing: "Editing a file",
+		cardEditedNothing: "Edited a file",
+		// A run's summary, one part per tool: `place` is the part's place among the run's parts ("Ran 2 commands" first,
+		// "…, ran 2 commands" later).
+		ranCommands: (count: number, place: "first" | "later") =>
+			`${place === "first" ? "Ran" : "ran"} ${count === 1 ? "a command" : `${formatNumber(count)} commands`}`,
+		readFiles: (count: number, place: "first" | "later") =>
+			`${place === "first" ? "Read" : "read"} ${count === 1 ? "a file" : `${formatNumber(count)} files`}`,
+		wroteFiles: (count: number, place: "first" | "later") =>
+			`${place === "first" ? "Wrote" : "wrote"} ${count === 1 ? "a file" : `${formatNumber(count)} files`}`,
+		editedFiles: (count: number, place: "first" | "later") =>
+			`${place === "first" ? "Edited" : "edited"} ${count === 1 ? "a file" : `${formatNumber(count)} files`}`,
 		// A read's step: the lines it read (1-based, as the tool counts them).
 		readLines: (from: number, to: number) => `Lines ${from}–${to}`,
 		readFrom: (from: number) => `From line ${from}`,

@@ -90,12 +90,12 @@ export default defineFacet((_host, self) => {
 	// The agents' edit of their session: a move says the folder, any other edit what it changed.
 	toolCard(self, agentTool(SessionWorkspace.name, "configure"), {
 		describe: (call) => editLabel(call),
-		summary: (count) => ({ message: messages.message("cardEditedTimes", count), count }),
+		summary: (count, place) => ({ message: messages.message("cardEditedTimes", count, place), count }),
 	});
 	self.contribute(Translations, messages.translations);
 });
 
-/** The edit's card label: a move's folder, else the fields it changes. */
+/** The edit's card label: a move's folder, else the settings it changes, else (arguments kept cut) the session. */
 function editLabel(call: CardCall): Label {
 	const done = call.status === "done";
 	// A model's arguments: a trust boundary.
@@ -104,10 +104,11 @@ function editLabel(call: CardCall): Label {
 	const folder =
 		typeof location === "object" && location !== null && !Array.isArray(location) ? location.folder : null;
 	if (typeof folder === "string")
-		return { kind: "file", verb: messages.message(done ? "cardMoved" : "cardMoving"), object: folder };
-	return {
-		kind: "edit",
-		verb: messages.message(done ? "cardEdited" : "cardEditing"),
-		object: Object.keys(args).join(", "),
-	};
+		return { kind: "file", verb: messages.message(done ? "cardMoved" : "cardMoving", folder), object: folder };
+	const settings = Object.keys(args);
+	if (settings.length === 0)
+		return { kind: "edit", verb: messages.message(done ? "cardEditedSession" : "cardEditingSession") };
+	// The settings by the tool's own names (code, as its arguments spell them), so listed as code lists them.
+	const named = settings.join(", ");
+	return { kind: "edit", verb: messages.message(done ? "cardEdited" : "cardEditing", named), object: named };
 }

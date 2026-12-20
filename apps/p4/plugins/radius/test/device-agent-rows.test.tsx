@@ -131,7 +131,7 @@ describe("This device's agent in Global → Radius", () => {
 		device.set({ kind: "other", gateway: "https://other.example", name: "studio" });
 		page.render(<AccountPart />);
 		assert.equal(await shown(), "other");
-		assert.match(document.querySelector("[data-radius-device-other]")?.textContent ?? "", /"studio".*other\.example/);
+		assert.match(document.querySelector("[data-radius-device-other]")?.textContent ?? "", /“studio”.*other\.example/);
 		assert.ok(readOnly(SWITCH), "no switch for another's agent");
 		await page.user.click(document.querySelector<HTMLElement>("[data-radius-device-replace]")!);
 		const sheet = await waitFor(() => {

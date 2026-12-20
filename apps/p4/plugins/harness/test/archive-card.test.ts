@@ -20,7 +20,7 @@ function keys(card: ToolCard, name: string): string[] {
 	return [
 		(card.describe!(call(name)).verb as MessageData).key,
 		(card.running!(call(name)).verb as MessageData).key,
-		(card.summary!(2).message as MessageData).key,
+		(card.summary!(2, "first").message as MessageData).key,
 	];
 }
 

@@ -60,15 +60,14 @@ function used(call: {
 
 /** The card of a tool whose call leaves no terminal to open (list, close): its line and its output. */
 function plainCard(line: LineOf): ToolCard {
-	const label = (call: CardCall): Label => ({
-		kind: "command",
-		verb: messages.message("cardTerminal"),
-		object: callLine(line, call.args),
-	});
+	const label = (call: CardCall): Label => {
+		const object = callLine(line, call.args);
+		return { kind: "command", verb: messages.message("cardTerminal", object), object };
+	};
 	return {
 		describe: (call) => label(call),
 		running: label,
-		summary: (count) => ({ message: messages.message("cardTerminals", count), count }),
+		summary: (count, place) => ({ message: messages.message("cardTerminals", count, place), count }),
 		detail: Output,
 		callDetail: NestedOutput,
 	};

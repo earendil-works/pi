@@ -148,7 +148,7 @@ function statusText(status: PluginsStatus, base: readonly string[], t: ChromeWor
 			return t("policyProblem");
 		case "restart":
 			// Base files changed, else the device policy over plugins did.
-			return base.length > 0 ? t("restartWhy", restartWhy(base)) : t("restartPolicyWhy");
+			return restartWhy(base, t);
 		case "changed":
 			return t("changesToApply", status.count);
 		case "updates":
@@ -817,12 +817,11 @@ function PluginRow({
 	);
 }
 
-/** Why a restart is needed: the one base file changed, or the first and how many more. */
-function restartWhy(files: readonly string[]): string {
-	const name = (file: string) => file.split("/").slice(-2).join("/");
+/** Why a restart is needed: the first base file changed (its folder and name) and how many more, else the policy. */
+function restartWhy(files: readonly string[], t: ChromeWords): string {
 	const [first] = files;
-	if (first === undefined) return "";
-	return files.length === 1 ? name(first) : `${name(first)} +${files.length - 1}`;
+	if (first === undefined) return t("restartPolicyWhy");
+	return t("restartWhy", first.split("/").slice(-2).join("/"), files.length - 1);
 }
 
 /** The last apply as recorded: each step's hosts and their outcome, the step that stopped it, what needs a restart. */

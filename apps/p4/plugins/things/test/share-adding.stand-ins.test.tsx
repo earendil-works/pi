@@ -114,7 +114,7 @@ for (const viewport of [DESKTOP, PHONE])
 			assert.ok(note, "shows the session privacy notice");
 			assert.equal(
 				note.textContent,
-				"Pi makes this session private to limit who can use the agents’ new access. Only admins keep inherited access.",
+				"Pi makes this session Private to limit who can use the agents' new access. Only Admins keep inherited access.",
 			);
 			assert.ok(grant.getAttribute("aria-describedby")?.split(" ").includes(note.id));
 		});

@@ -8,7 +8,7 @@ import { plugin, type RouteShape } from "@earendil-works/p4/v1/web";
 import { type ComponentType, type ReactNode, useContext, useLayoutEffect } from "react";
 import { ChromeChoice, SharedPhoneBar } from "./chrome-choice.ts";
 
-// The plugin's message catalog, for translations (`translations-de`).
+// The plugin's message catalog, for translations (`translations`).
 export { messages } from "./messages.ts";
 export { Theme } from "./preferences.ts";
 export { rememberedTheme } from "./remembered-theme.ts";

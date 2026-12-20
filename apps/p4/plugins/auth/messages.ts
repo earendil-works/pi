@@ -8,7 +8,6 @@ export const messages = authPlugin.messages({
 		// The sign-in form.
 		method: "How to sign in",
 		openProvider: (provider: string) => `Open ${provider} to sign in`,
-		deviceCode: "Your code",
 		copy: "Copy",
 		copied: "Copied",
 		submit: "Continue",
@@ -60,7 +59,7 @@ export const messages = authPlugin.messages({
 		clockDrift: (provider: string) =>
 			`The code ran out before ${provider} confirmed you signed in. Check this Pi's clock, then try signing in again.`,
 		declined: (provider: string) => `Signing in to ${provider} was declined. Try signing in again.`,
-		cancelled: "Signing in was cancelled.",
+		cancelled: "Signing in was canceled.",
 		slowAnswer: (provider: string) => `${provider} took too long to answer. Try signing in again.`,
 		noCodeSignIn: (provider: string) =>
 			`${provider} doesn't let you sign in with a code here. Sign in with your browser instead.`,

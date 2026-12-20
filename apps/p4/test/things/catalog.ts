@@ -4,14 +4,20 @@
 import assert from "node:assert/strict";
 import { type Catalog, type Messages, plugin } from "@earendil-works/p4/v1";
 
-/** Asserts that every key of `messages`' own catalog renders a text, and that a second catalog renders instead. */
-export function checkCatalog(messages: Messages<string, Catalog>): void {
+/**
+ * Asserts that every key of `messages`' own catalog renders a text, and that a second catalog renders instead. A text
+ * with values gets `1` for each; one whose values are no numbers (a list) gets its own from `samples`, by key.
+ */
+export function checkCatalog(
+	messages: Messages<string, Catalog>,
+	samples: Readonly<Record<string, readonly unknown[]>> = {},
+): void {
 	const [own] = messages.translations;
 	assert.ok(own !== undefined, `${messages.namespace}: a catalog`);
 	const keys = Object.keys(own.messages);
 	const args = (key: string) => {
 		const value = own.messages[key];
-		return Array.from({ length: typeof value === "function" ? value.length : 0 }, () => 1);
+		return samples[key] ?? Array.from({ length: typeof value === "function" ? value.length : 0 }, () => 1);
 	};
 	for (const key of keys) {
 		const text = (messages as unknown as (key: string, ...args: unknown[]) => string)(key, ...args(key));

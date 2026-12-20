@@ -383,8 +383,10 @@ function RevokeConfirm({
 	/** Revoked: the link's sheet closes too (asked from its row: nothing more). */
 	readonly onDone?: () => void;
 }) {
-	const { t } = useMessages(page);
+	const { t, locale } = useMessages(page);
 	const [remove, setRemove] = useState(true);
+	// The names joined as the reader's language joins a list ("Ana, Ben, and Leo"; "Ana、Ben、Leo").
+	const list = useMemo(() => new Intl.ListFormat(locale, { type: "conjunction" }), [locale]);
 	const count = people.length;
 	const names = (goes: boolean) => people.filter((person) => person.goes === goes).map((person) => person.name);
 	const stay = names(false);
@@ -416,14 +418,14 @@ function RevokeConfirm({
 						<RowNote>
 							{t(
 								link.group === null ? "revokePeopleLine" : "revokePeopleGroupLine",
-								stay.join(t("and")),
+								list.format(stay),
 								link.group?.name ?? "",
 							)}
 						</RowNote>
 					)}
 					{!remove || go.length === 0 ? null : (
 						<RowNote data={{ "data-things-revoke-goes": String(go.length) }}>
-							{t("revokeGoesLine", go.join(t("and")), go.length)}
+							{t("revokeGoesLine", list.format(go), go.length)}
 						</RowNote>
 					)}
 				</>

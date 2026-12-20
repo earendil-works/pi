@@ -93,7 +93,7 @@ jobs:
         run: >-
           node --conditions=source --disable-warning=ExperimentalWarning --test --test-concurrency=1
           test/api-surface.test.ts test/mutation-paths.test.ts test/assert-operands.test.ts
-          plugins/translations-de/test/catalogs.test.ts test/entry-points.test.ts
+          plugins/translations/test/catalogs.test.ts test/entry-points.test.ts
           test/testing-register.test.ts test/plugin-api-boundary.test.ts test/plugin-kit.test.ts
           test/plugin-scaffold.test.ts test/plugin-check.test.ts test/plugin-commands.test.ts
           plugins/control/test/new-plugin.test.ts

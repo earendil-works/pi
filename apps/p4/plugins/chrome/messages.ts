@@ -20,8 +20,10 @@ export const messages = chromePlugin.messages({
 		// The app list (`app-tiles.tsx`): each row's way in, and the search above many apps.
 		launch: "Launch",
 		searchApps: "Search apps",
+		// The title bar's ⋯ (`title-bar-more.tsx`).
 		more: "More",
-		settings: "Settings",
+		// The next page of the sign-ins list (`me-sign-ins.tsx`).
+		loadMore: "Load more",
 		pluginCount: (count: number) => (count > 9 ? `${formatNumber(9)}+` : formatNumber(count)),
 		pluginsChanged: (count: number) => (count === 1 ? "1 plugin changed" : `${formatNumber(count)} plugins changed`),
 		restartNeeded: "Restart needed",
@@ -58,7 +60,11 @@ export const messages = chromePlugin.messages({
 		policyRestriction: (make: string, allow: number, deny: number) =>
 			`make: ${make}, ${allow} allowed, ${deny} denied`,
 		pluginsFailed: (count: number) => (count === 1 ? "1 plugin failed" : `${formatNumber(count)} plugins failed`),
-		restartWhy: (why: string) => `Restart needed: ${why} changed`,
+		// A base file changed (`file`, its folder and name), and how many more did.
+		restartWhy: (file: string, more: number) =>
+			more === 0
+				? `Restart needed: ${file} changed`
+				: `Restart needed: ${file} and ${more === 1 ? "1 other file" : `${formatNumber(more)} other files`} changed`,
 		changesToApply: (count: number) => (count === 1 ? "1 change to apply" : `${count} changes to apply`),
 		noChanges: "No changes pending",
 		applyChanges: (count: number) => (count === 1 ? "Apply 1 change" : `Apply ${count} changes`),
@@ -144,7 +150,6 @@ export const messages = chromePlugin.messages({
 		morePlugins: "More plugins",
 		pluginState: "State",
 		pluginFolder: "Folder",
-		pluginRuns: "Runs on",
 		// A plugin's view (`plugin-view.tsx`).
 		pluginVersion: "Version",
 		pluginOrigin: "From",
@@ -174,7 +179,10 @@ export const messages = chromePlugin.messages({
 		recheckAmbiguous: "Two folders claim this plugin's name: remove or rename one of them, then Apply.",
 		recheckShadowed: "The Pi's own copy shadows this one: check that one again.",
 		recheckGone: "This folder isn't listed any more.",
-		failsOn: (host: string) => `Fails on ${host}`,
+		// A plugin's failure lines, by the host they failed on.
+		failsOnServer: "Fails on the server",
+		failsOnPage: "Fails on the page",
+		failsOnSession: "Fails in a session",
 		// The errors people's pages hit in a plugin's page code: its row's line, its view's list.
 		pageErrorsCount: (count: number) => (count === 1 ? "1 page error" : `${formatNumber(count)} page errors`),
 		pageErrors: "Page errors",
@@ -184,9 +192,6 @@ export const messages = chromePlugin.messages({
 			`${count === 1 ? "Once" : `${formatNumber(count)} times`} in ${pages === 1 ? "1 page" : `${formatNumber(pages)} pages`}`,
 		pageErrorFrom: (name: string, owner: boolean, at: number) =>
 			`From ${name === "" ? "someone" : name}${owner ? " (owner)" : ""} · last ${formatTime(at, USED)}`,
-		hostServer: "the server",
-		hostPage: "the page",
-		hostSession: "a session",
 		// The plugin sources on the Plugins page (`add-plugin.tsx`, `source-section.tsx`, `plugins-page.tsx`).
 		addPlugin: "Add plugin",
 		addPluginSource: "Source",

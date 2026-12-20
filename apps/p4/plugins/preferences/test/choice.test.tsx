@@ -65,7 +65,9 @@ const present = (selector: string) =>
 /** Picks `value` from the choice's menu, then waits until it went out. */
 async function pick(on: PageStandIns, value: Letter): Promise<void> {
 	await on.user.click(await present("[data-test-choice]"));
-	await on.user.click(await present(`[data-pick-option="${value}"]`));
+	// The menu a pick before closed may still be in the document, taking no pointer: an item of the open one
+	// (`data-open`).
+	await on.user.click(await present(`[data-open] [data-pick-option="${value}"]`));
 	await waitFor(() => assert.ok(picks.has(value), `${value} went out`));
 }
 

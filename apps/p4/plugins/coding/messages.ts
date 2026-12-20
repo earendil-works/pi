@@ -17,19 +17,25 @@ export const messages = codingPlugin.messages({
 		noMachine: "There is no machine to work on here: pick one.",
 		pick: "Pick a project or a session",
 		whatToDo: "What do you want to do?",
-		startApp: "Start app",
-		startAppLine: "What everyone sees first, at home.",
 		/**
-		 * The start screen's sentence: "Work without a project" (a scratch folder: "… on 🖥 build-box" off This device) or
-		 * "Work in <folder on machine>" with no project, "Work on <place> in <folder on machine>" at a project or another
-		 * place.
+		 * The start screen's sentence, one per shape, its pickers where its values stand (`start-where.tsx` cuts the text
+		 * there, so each language puts them where its words need them; the words between are trimmed, a gap sets the
+		 * pickers apart). With no project: "Work without a project" for a scratch folder (`where`: Where's pill, reading
+		 * `withoutProject` or `withoutProjectAt`), "Work in ~/code/pi at build-box" for a folder (`folder`: Where's pill,
+		 * reading the folder on its machine). At a project (or another place): "Work on webshop" (`place`: Where's pill),
+		 * and once another folder is picked "Work on webshop in ~/code/pi at build-box" (`folder`: the folder's pill).
 		 */
-		work: "Work",
+		work: (where: string) => `Work ${where}`,
+		workIn: (folder: string) => `Work in ${folder}`,
+		workOn: (place: string) => `Work on ${place}`,
+		workOnIn: (place: string, folder: string) => `Work on ${place} in ${folder}`,
+		/**
+		 * Where's pill for a scratch folder, read inside `work`: on This device "without a project"; on another machine
+		 * "without a project at build-box", `without` this text and `machine` the machine's name, the words between quiet
+		 * (kept as written, spaces included).
+		 */
 		withoutProject: "without a project",
-		atMachine: "at",
-		workIn: "Work in",
-		workOn: "Work on",
-		workOnIn: "in",
+		withoutProjectAt: (without: string, machine: string) => `${without} at ${machine}`,
 		/** Beside a project working in its default folder: the location page, another folder there. */
 		changeFolder: "Change folder",
 		/** The location page's group of a project's own folder, the way back to it. */
@@ -43,7 +49,10 @@ export const messages = codingPlugin.messages({
 		errorText: (text: string) => `${text}`,
 		/** Global in Where's list: where a session with no project is made. */
 		noProject: "No project",
-		/** The end of Where's list: a project made at the root, chosen at once. */
+		/**
+		 * The end of Where's list: a project made at the root, chosen at once; also the command menu's and the rail ⋯'s
+		 * entry opening a project's make form.
+		 */
 		newProject: "New project…",
 		/** The last row of Where's list with no project: the location page, a folder without a project. */
 		chooseAFolder: "Choose a folder…",
@@ -66,7 +75,6 @@ export const messages = codingPlugin.messages({
 		chooseFolder: "Choose its folder.",
 		chooseFolderShort: "Choose",
 		model: "Model",
-		next: "Next",
 		make: "Make",
 		rail: "Projects and sessions",
 		openRail: "Projects and sessions",
@@ -75,7 +83,7 @@ export const messages = codingPlugin.messages({
 		resizeRail: "Resize the sidebar",
 		settings: "Settings",
 		home: "Home",
-		sessionSettings: "Session Settings",
+		sessionSettings: "Session settings",
 		sessionSettingsShare: "Share",
 		sessionSettingsManage: "Manage",
 		search: "Search",
@@ -87,7 +95,7 @@ export const messages = codingPlugin.messages({
 		inboxWaiting: "Waiting for me",
 		inboxDecline: "Decline",
 		inboxDeclining: "Declining request…",
-		inboxDeclineFailed: "Couldn’t decline the request.",
+		inboxDeclineFailed: "Couldn't decline the request.",
 		inboxUndo: "Undo",
 		inboxPlugin: "Plugin",
 		inboxOpenSession: "Open in session",
@@ -125,7 +133,7 @@ export const messages = codingPlugin.messages({
 		showAllThings: "Show all things",
 		// The rail's Pinned section: its label, More for its next page.
 		pinned: "Pinned",
-		more: "More",
+		more: "Load more",
 		nothingArchived: "Nothing archived.",
 		// An open place with nothing to show, where its rows would start.
 		nothingHere: "Nothing here yet.",
@@ -152,13 +160,17 @@ export const messages = codingPlugin.messages({
 		actions: (name: string) => `Actions for ${name}`,
 		// The rail's top "+ New" and its ⋯ (rail-new.tsx).
 		newMore: "More to make",
+		/**
+		 * The ⋯'s entry for a kind with no entry of its own (sessions and projects take `newSession` and `newProject`):
+		 * `kind` is the kind's title as it stands alone ("Board"), capitalised, of any gender, so write a form that holds
+		 * it as a label where the words around would have to agree with it.
+		 */
 		newKind: (kind: string) => `New ${kind}`,
-		newAny: "New Thing…",
+		newAny: "New thing…",
 		// The row menu.
 		pin: "Pin",
 		unpin: "Unpin",
 		open: "Open",
-		newIn: (name: string) => `New in ${name}…`,
 		rename: "Rename",
 		newThing: "New…",
 		openSettings: "Open settings",
@@ -175,7 +187,7 @@ export const messages = codingPlugin.messages({
 		showSidebar: "Show sidebar",
 		hideSidebar: "Hide sidebar",
 		closeSidePanel: "Close side panel",
-		openInbox: "Open inbox",
+		openInbox: "Open Inbox",
 		hide: "Disable here",
 		show: "Enable here",
 		share: "Share…",
@@ -190,15 +202,7 @@ export const messages = codingPlugin.messages({
 		notAllowed: "You can't do that here any more.",
 		// The dialogs and the rail's folds.
 		close: "Close",
-		back: "Back to all settings",
-		you: "You",
-		yourName: "Your name",
 		fromAbove: "Inherited",
-		showsThings: "Inherit things",
-		people: "People",
-		makeOneHere: "Make one here",
-		useAbove: "Use the inherited one again",
-		hiddenHere: "Disabled here",
 		add: "Add",
 		removeHere: "Delete",
 		// A session's area: the transcript's name among its views, a view while its name loads, the phone's strip.
@@ -217,8 +221,12 @@ export const messages = codingPlugin.messages({
 		// people here.
 		hereRest: (count: number) => `+ ${formatNumber(count)} others`,
 		accessCount: (count: number) => `${formatNumber(count)} with access`,
+		/**
+		 * `names`: up to two names, then `hereMore` for the rest, joined by the page in the language's own list form
+		 * (`Intl.ListFormat`: "Kim, Leo, and 3 more"); `count`: everyone else here.
+		 */
 		hereNamed: (names: string, count: number) => (count === 1 ? `${names} is here` : `${names} are here`),
-		hereMore: (count: number) => `${count} more`,
+		hereMore: (count: number) => `${formatNumber(count)} more`,
 		// A place's own access, in the session's chip label and the rail's mark (`access.ts`).
 		accessPrivate: "Private",
 		accessShared: (count: number) =>
@@ -229,8 +237,14 @@ export const messages = codingPlugin.messages({
 			count === 1 ? "The agents are Admin at 1 place" : `The agents are Admin at ${formatNumber(count)} places`,
 		elevatedTitle: "Agents' Admin",
 		elevatedAt: (place: string) => place || "A place you can't see",
-		elevatedBy: (by: string, until: number | null) =>
-			`${by ? `by ${by}, ` : ""}${until === null ? "until taken back" : `until ${formatTime(until, ELEVATED_UNTIL)}`}`,
+		/**
+		 * Under an elevation's place, one per shape: who gave it (`by`, where the reader may know) and until when (a time,
+		 * or until someone takes it back).
+		 */
+		elevatedByUntil: (by: string, until: number) => `Given by ${by} until ${formatTime(until, ELEVATED_UNTIL)}`,
+		elevatedByOpen: (by: string) => `Given by ${by} until taken back`,
+		elevatedUntil: (until: number) => `Until ${formatTime(until, ELEVATED_UNTIL)}`,
+		elevatedOpen: "Until taken back",
 		elevatedTakeBack: "Take back",
 		elevatedTakeBackAll: "Take back all",
 		// The chip's label while the reader is alone and the session gives nobody a role (its stand-in).

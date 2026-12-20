@@ -304,7 +304,7 @@ it("shows how far a restore is with Cancel, and a cancelled one says so above th
 	await waitFor(() => assert.ok(document.querySelector("[data-backup-restore-radius]") !== null, "the steps again"));
 	assert.equal(cancels, 1);
 	await waitFor(() =>
-		assert.match(document.querySelector("[data-backup-restore]")?.textContent ?? "", /The restore was cancelled/),
+		assert.match(document.querySelector("[data-backup-restore]")?.textContent ?? "", /The restore was canceled/),
 	);
 });
 

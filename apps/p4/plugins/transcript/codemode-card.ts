@@ -9,7 +9,7 @@ export const codemodeWords: Pick<ToolCard, "describe" | "running" | "summary" | 
 	describe: () => ({ kind: "script", verb: messages.message("ranScript") }),
 	description: (call) => (call.status === "error" ? scriptError(call) : undefined) ?? purpose(call),
 	running: () => ({ kind: "script", verb: messages.message("runningScript") }),
-	summary: (count) => ({ message: messages.message("ranScripts", count), count }),
+	summary: (count, place) => ({ message: messages.message("ranScripts", count, place), count }),
 	input: (call) => {
 		const code = scriptOf(call);
 		return code === undefined ? null : { code, language: "javascript" };

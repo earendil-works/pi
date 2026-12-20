@@ -1,0 +1,45 @@
+// Traditional Chinese catalog for pi.agent-to-agent.
+
+import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
+import type { messages } from "@earendil-works/p4/v1/agent-to-agent";
+
+export const catalog = {
+	namespace: "pi.agent-to-agent",
+	locale: "zh-Hant",
+	messages: {
+		kindTitle: "代理間通訊",
+		tickRead: "查看哪些代理間通訊工具已開啟",
+		tickUse: "傳送訊息給其他工作階段的代理、讀取其回覆並停止它們",
+		tickEdit: "開啟或關閉代理間通訊工具",
+		toolsNote:
+			"工作階段的代理可以傳送訊息給其代理網路中其他工作階段的代理、讀取其回覆並停止它們：代理網路是指此設定生效位置下層的工作階段。" +
+			"其他工作階段只能在該工作階段允許時傳送訊息給它。",
+		hiddenLine: "此處已停用：此處及下層的代理不會傳送訊息給其他工作階段，也不會收到其他工作階段的訊息。",
+		toolSend: "傳送訊息給其他工作階段",
+		toolSendLine: "每則訊息都允許該工作階段回覆一次。",
+		toolAnswer: "讀取其他工作階段的回覆",
+		toolStop: "停止其他工作階段的工作",
+		toolList: "列出可傳送訊息的工作階段",
+		inbox: "來自其他工作階段的訊息",
+		inboxOpen: "來自其代理網路中的任何工作階段",
+		inboxReplies: "僅限對其自身訊息的回覆",
+		inboxDefault: "預設值",
+		inboxDefaultPrivate: "私人時的預設值：僅限回覆",
+		shareSession: (place: string) =>
+			`這裡的使用者可以透過其代理，傳送訊息給 ${place} 代理網路中的其他工作階段、讀取其回覆並停止它們。`,
+		sharePlace: (place: string) =>
+			`這裡的使用者可以透過這裡各工作階段的代理，傳送訊息給 ${place} 代理網路中的其他工作階段、讀取其回覆並停止它們。`,
+		cardSent: "已傳送訊息給其他工作階段",
+		cardSending: "正在傳送訊息給其他工作階段",
+		cardAnswers: "已讀取其他工作階段的回覆",
+		cardReadingAnswers: "正在讀取其他工作階段的回覆",
+		cardStopped: "已停止其他工作階段",
+		cardStopping: "正在停止其他工作階段",
+		cardListed: "已列出可傳送訊息的工作階段",
+		cardListing: "正在列出可傳送訊息的工作階段",
+		cardInboxRead: "已讀取工作階段的收件匣設定",
+		cardInboxReading: "正在讀取工作階段的收件匣設定",
+		cardInboxSet: "已設定工作階段的收件匣",
+		cardInboxSetting: "正在設定工作階段的收件匣",
+	} satisfies MessagesOf<typeof messages>,
+} satisfies Translation;

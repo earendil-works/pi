@@ -562,7 +562,12 @@ admin".
 plugin name; keys are names (`tooLarge`), never English.
 A message sent as data is `messages.message("key", …)`; plurals and dates are catalog functions.
 Contribute `messages.translations` to `Translations`. Prompts, tool descriptions, logs and codes stay English. Test:
-`checkCatalog(messages)`.
+`checkCatalog(messages)`. The built-in plugins' and the base's texts in other languages are the translations
+plugin's (`plugins/translations/`, its README's "Translating"): a change that adds or changes an English text writes
+that key's text in every language there in the same change, translated from the new English with the language's
+`GLOSSARY.md` (`npm run check:translations` lists the keys a language lacks, `npm run translations:stale` the catalogs
+whose English changed after them); a new
+`messages.ts` gets its entry in that plugin's `sources.ts`.
 
 **Refusals** are thrown inside the write's transaction: English text for logs and agents, a message for people.
 

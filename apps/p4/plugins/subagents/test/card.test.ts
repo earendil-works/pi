@@ -45,7 +45,7 @@ describe("the subagent card's words", () => {
 			["spawned", "reader"],
 			["messaged", "reader"],
 			["listed", undefined],
-			["spawned", undefined],
+			["spawnedUnnamed", undefined],
 		]);
 	});
 });

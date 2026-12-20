@@ -150,7 +150,7 @@ describe("the prompt templates a place's Settings list, at each place, on stand-
 			REVIEW,
 		]);
 		assert.deepEqual(await rowLines('[data-templates-template="commit"]'), [
-			"/commit · User templates",
+			"/commit · Home folder templates",
 			"Writes commits.",
 			COMMIT,
 		]);
@@ -161,7 +161,7 @@ describe("the prompt templates a place's Settings list, at each place, on stand-
 		);
 		assert.ok(p.screen.getAllByRole("switch").every((row) => row.hasAttribute("data-disabled")));
 		assert.deepEqual(await rowLines(`[data-templates-skipped="${TAKEN}"]`), [
-			`User templates · ${TAKEN}`,
+			`Home folder templates · ${TAKEN}`,
 			`Its name is taken by ${REVIEW}.`,
 		]);
 		assert.deepEqual(await rowLines(`[data-templates-skipped="${COMPACT}"]`), [
@@ -190,7 +190,7 @@ describe("the prompt templates a place's Settings list, at each place, on stand-
 		switches.project.set(false);
 		await waitFor(() => assert.ok(document.querySelector("[data-templates-skipped]") === null, "nothing left out"));
 		assert.deepEqual(await rowLines('[data-templates-template="review"]'), [
-			"/review · User templates",
+			"/review · Home folder templates",
 			"The user's review.",
 			TAKEN,
 		]);
@@ -207,10 +207,10 @@ describe("the prompt templates a place's Settings list, at each place, on stand-
 		await heading();
 		p.behavior.setTicks(templates, ["read"]);
 		await waitFor(() => assert.equal(document.querySelectorAll("[data-templates-switch][data-disabled]").length, 2));
-		await p.user.click(p.screen.getByRole("switch", { name: "User templates" }));
+		await p.user.click(p.screen.getByRole("switch", { name: "Home folder templates" }));
 		assert.equal(document.querySelectorAll("[data-templates-switch][data-checked]").length, 2);
 		assert.deepEqual(await rowLines('[data-templates-template="review"]'), [
-			"/review · User templates",
+			"/review · Home folder templates",
 			"The user's review.",
 			TAKEN,
 		]);

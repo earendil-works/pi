@@ -165,8 +165,11 @@ describe("the conversation picker", () => {
 			assert.equal(document.querySelector("[data-pane-conversation]")?.textContent, "Main conversation"),
 		);
 		await page.user.click(document.querySelector<HTMLElement>("[data-pane-conversation]")!);
-		await waitFor(() => assert.ok(document.querySelector(`[data-pane-conversation-item="${FIX}"]`) !== null));
-		await page.user.click(document.querySelector<HTMLElement>(`[data-pane-conversation-item="${FIX}"]`)!);
+		// Base UI's select keeps its popup in the document while closed, taking no pointer: an item is picked once the
+		// popup is open (`data-open`).
+		const item = `[data-open] [data-pane-conversation-item="${FIX}"]`;
+		await waitFor(() => assert.ok(document.querySelector(item) !== null));
+		await page.user.click(document.querySelector<HTMLElement>(item)!);
 		await waitFor(() => assert.deepEqual(picked, [FIX]));
 		assert.deepEqual(page.errors, []);
 	});

@@ -47,7 +47,7 @@ describe("a viewer's load", () => {
 		loads = [];
 		statuses = [];
 		page = await pageStandIns(
-			{ tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" }, builtIns: ["translations-de"] },
+			{ tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" }, builtIns: ["translations"] },
 			context,
 		);
 	});

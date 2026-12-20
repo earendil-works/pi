@@ -57,8 +57,8 @@ for (const { name, viewport, phone } of LOOKS) {
 					`[...document.querySelectorAll("[data-coding-elevated-row]")].map((row) => row.textContent)`,
 				);
 				assert.equal(rows.length, 2);
-				assert.match(rows.find((row) => row.startsWith("p3"))!, /until taken back/, "p3 until taken back");
-				assert.match(rows.find((row) => !row.startsWith("p3"))!, /until /, "Pi until its end");
+				assert.match(rows.find((row) => row.startsWith("p3"))!, /until taken back/i, "p3 until taken back");
+				assert.match(rows.find((row) => !row.startsWith("p3"))!, /until /i, "Pi until its end");
 				await browser.settled(phone ? "[data-sheet-frame]" : "[data-coding-elevated-popup]");
 				await browser.screenshot(join(SHOTS, `elevated-list-${name}.png`));
 				await browser.click(`[data-coding-elevated-take-back="${w.p3}"]`);

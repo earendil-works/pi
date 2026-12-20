@@ -6,7 +6,7 @@ import type { MachineId } from "@earendil-works/p4/v1/environments";
 import { ModelChoiceOrNull } from "@earendil-works/p4/v1/sessions";
 import { codingPlugin } from "./plugin.ts";
 
-// The plugin's message catalog, for translations (`translations-de`).
+// The plugin's message catalog, for translations (`translations`).
 export { messages } from "./messages.ts";
 /** The coding app's and the project view's tokens (made in `plugin.ts`, beside the maker). */
 export { CodingApp, ProjectView } from "./plugin.ts";

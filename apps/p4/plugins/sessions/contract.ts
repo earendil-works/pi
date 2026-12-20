@@ -49,7 +49,7 @@ import type { EntryId } from "@earendil-works/pi-durable";
 import { messages } from "./messages.ts";
 import { sessionsPlugin } from "./plugin.ts";
 
-// The plugin's message catalog, for translations (`translations-de`) and its words another plugin's look shows (the
+// The plugin's message catalog, for translations (`translations`) and its words another plugin's look shows (the
 // coding app's working mark: the sessions mark's own name for the state).
 export { messages } from "./messages.ts";
 

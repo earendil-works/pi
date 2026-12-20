@@ -26,7 +26,7 @@ import { AgentToolsV1, MANAGE } from "@earendil-works/p4/v1/harness";
 import { messages } from "./messages.ts";
 import { contextPlugin } from "./plugin.ts";
 
-// The plugin's message catalog, for translations (`translations-de`).
+// The plugin's message catalog, for translations (`translations`).
 export { messages } from "./messages.ts";
 
 /** The context tools by name, in the order the page shows them: every name `disabled` may hold. */

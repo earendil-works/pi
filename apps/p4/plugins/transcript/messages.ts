@@ -47,7 +47,7 @@ export const messages = transcriptPlugin.messages({
 		/** Where the composer goes when the session's agent thing isn't there for the reader (no reason given). */
 		composerUnavailable: "You can't send to this conversation here.",
 		loading: "Loading…",
-		loadingConversation: "Loading the conversation",
+		loadingConversation: "Loading the conversation…",
 		earlier: "Earlier messages",
 		loadingEarlier: "Loading earlier messages…",
 		start: "Start of conversation",
@@ -82,8 +82,12 @@ export const messages = transcriptPlugin.messages({
 		answerFailed: "The answer failed",
 		runFailed: "The run ended without an answer",
 		pickModel: "Pick a model",
-		/** A run's summary for a tool without its own: its name and count ("used web_fetch 3 times"). */
-		used: (tool: string, count: number) => (count === 1 ? `used ${tool}` : `used ${tool} ${count} times`),
+		/**
+		 * A run's summary's part for a tool without its own: its name and count ("Used web_fetch 3 times"); `place`: the
+		 * first of the parts, or a later one ("…, used web_fetch").
+		 */
+		used: (tool: string, count: number, place: "first" | "later") =>
+			`${place === "first" ? "Used" : "used"} ${tool}${count === 1 ? "" : ` ${formatNumber(count)} times`}`,
 		failures: (count: number) => (count === 1 ? "1 failed" : `${count} failed`),
 		/** A run's line: before its first step, a thought being written, the count of its steps, its time. */
 		working: "Working…",
@@ -100,21 +104,16 @@ export const messages = transcriptPlugin.messages({
 						: `${Math.floor(ms / 60_000)}m ${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}s`,
 		elapsed: (seconds: number) =>
 			seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, "0")}s`,
-		/** A summary's parts joined, the first capitalized and the rest not: "Ran 4 commands, edited 2 files". */
-		joined: (parts: readonly string[]) =>
-			parts
-				.map(
-					(part, index) =>
-						(index === 0 ? part.charAt(0).toUpperCase() : part.charAt(0).toLowerCase()) + part.slice(1),
-				)
-				.join(", "),
+		/**
+		 * A run's summary: its parts joined, each as its own message wrote it for its place ("Ran 4 commands" first,
+		 * "edited 2 files" later): "Ran 4 commands, edited 2 files".
+		 */
+		joined: (parts: readonly string[]) => parts.join(", "),
 		running: (tool: string) => `Running ${tool}`,
-		statusRunning: "Running",
 		statusParked: "Waiting",
 		statusError: "Failed",
 		statusInterrupted: "Interrupted",
-		statusCancelled: "Cancelled",
-		arguments: "Arguments",
+		statusCancelled: "Canceled",
 		ranScript: "Ran a script",
 		runningScript: "Running a script",
 		questionAsked: "Agent asked a question",
@@ -127,7 +126,7 @@ export const messages = transcriptPlugin.messages({
 		elevationExpired: (place: string) => `The agent's Admin at ${place} ended: its time ran out`,
 		elevationTakenBack: (place: string) => `The agent's Admin at ${place} was taken back`,
 		elevationTakenBackBy: (place: string, by: string) => `${by} took back the agent's Admin at ${place}`,
-		elevationRemoved: (place: string) => `The agent's Admin at ${place} ended: the place was removed`,
+		elevationRemoved: (place: string) => `The agent's Admin at ${place} ended: the place was deleted`,
 		thingRequested: "Agent asked for a thing",
 		thingRequesting: "Asking for a thing",
 		questionReply: "Question reply",
@@ -140,7 +139,9 @@ export const messages = transcriptPlugin.messages({
 		requestStatusDeclined: "Declined",
 		requestStatusExpired: "Expired",
 		requestStatusClosed: "Closed",
-		ranScripts: (count: number) => (count === 1 ? "Ran a script" : `Ran ${count} scripts`),
+		/** Code mode's part of a run's summary, first or later among its parts (`used`). */
+		ranScripts: (count: number, place: "first" | "later") =>
+			`${place === "first" ? "Ran" : "ran"} ${count === 1 ? "a script" : `${formatNumber(count)} scripts`}`,
 		scriptCalls: (count: number, failed: number) =>
 			`${count === 1 ? "1 call" : `${count} calls`}${failed === 0 ? "" : `, ${failed} failed`}`,
 		script: "Script",

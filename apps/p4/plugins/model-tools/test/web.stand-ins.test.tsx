@@ -94,7 +94,7 @@ describe("the model tools' page side on stand-ins", () => {
 		await waitFor(() => assert.equal(rows().length, 3, "the rows drawn"));
 		assert.deepEqual(rows(), [
 			["classifiers", "Classify text and imagesReturns a label, a score or a yes-or-no answer.", true],
-			["images", "Generate imagesSaves generated images on the session’s machine.", false],
+			["images", "Generate imagesSaves generated images on the session's machine.", false],
 			["manage", MANAGE_WORDS, true],
 		]);
 		await p.user.click(document.querySelector<HTMLElement>('[data-switch="manage"]')!);

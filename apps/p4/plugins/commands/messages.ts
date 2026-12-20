@@ -22,7 +22,6 @@ export const messages = commandsPlugin.messages({
 		placeholder: "Search…",
 		close: "Close",
 		commands: "Commands",
-		results: "Results",
 		resultTime: (at: number, format: keyof typeof RESULT_FORMATS) => formatTime(at, RESULT_FORMATS[format]),
 		nothingFound: "Nothing found",
 		searching: "Searching…",

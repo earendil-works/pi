@@ -5,7 +5,6 @@
 // Each opening of "Add a machine" asks for a fresh code: a code works once. One column on a phone and a desktop alike.
 
 import { Button } from "@earendil-works/elanor-react";
-import { formatTime } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	ErrorLine,
@@ -140,7 +139,7 @@ const MachineRow = memo(function MachineRow({
 	// End the action's visit when sync takes Add away, including any refusal still on its way.
 	const add = inPi === "none" || inPi === "deleted" ? manage : undefined;
 	const adding = useAction(add);
-	const state = status === "online" ? t("online") : `${t(status)} · ${t("lastSeen", formatTime(lastSeenAt))}`;
+	const state = status === "online" ? t("online") : `${t(status)} · ${t("lastSeen", lastSeenAt)}`;
 	const where = WHERE[inPi];
 	return (
 		<>

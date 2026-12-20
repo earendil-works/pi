@@ -42,7 +42,7 @@ it("renders committed replies and neutral request status even with the ask refus
 		{
 			sessions: [{ session: deploy, name: "Deploy fix" }],
 			query: `?session=${deploy}`,
-			builtIns: ["things", "translations-de"],
+			builtIns: ["things", "translations"],
 			serve: [
 				{
 					serve: (host) =>
@@ -102,7 +102,7 @@ it("renders committed replies and neutral request status even with the ask refus
 	assert.doesNotMatch(document.body.textContent!, /serverOnly|only-on-disk/);
 	assert.ok(answer.closest("[data-transcript-user]") === null, "the reply has no attributed sender");
 	world.page.behavior.setLanguage("de");
-	await world.page.screen.findByText("Anfrage abgeschlossen");
+	await world.page.screen.findByText("Anfrage erledigt");
 	assert.deepEqual(world.page.errors, []);
 });
 
@@ -456,7 +456,7 @@ describe("the transcript on page stand-ins", () => {
 		w!.page.frames.release();
 		assert.deepEqual(
 			skeleton,
-			{ role: "progressbar", label: "Loading the conversation", bubbles: 3, answers: 3 },
+			{ role: "progressbar", label: "Loading the conversation…", bubbles: 3, answers: 3 },
 			"the skeleton: a progress bar of three questions and answers",
 		);
 		await gone("[data-transcript-loading]");

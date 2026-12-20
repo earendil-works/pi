@@ -24,7 +24,7 @@ function duration(ms: number): string {
 /** The debug plugin's texts, by key. */
 export const messages = debugPlugin.messages({
 	en: {
-		title: "Session Info",
+		title: "Session info",
 		loading: "Loading…",
 		refresh: "Refresh",
 		noAccess: "Session Info needs Editor on this session: it shows the agents' prompt and all the session stores.",
@@ -43,7 +43,7 @@ export const messages = debugPlugin.messages({
 		tabContext: "Context",
 		tabTasks: "Tasks",
 		tabData: "Data",
-		tabs: "Session Info sections",
+		tabs: "Session info sections",
 		/** Numbers and amounts. */
 		count: (n: number) => formatNumber(n),
 		compact: (n: number) => formatNumber(n, COMPACT),
@@ -52,7 +52,6 @@ export const messages = debugPlugin.messages({
 		duration,
 		moment: (at: number) => formatTime(at, MOMENT),
 		clock: (at: number) => formatTime(at, CLOCK),
-		tokens: (n: number) => `${formatNumber(n, COMPACT)} tokens`,
 		estimatedTokens: (n: number) => `~${formatNumber(n, COMPACT)} tokens`,
 		chars: (n: number) => `${formatNumber(n)} characters`,
 		entry: (n: number) => `Entry ${formatNumber(n)}`,
@@ -92,7 +91,6 @@ export const messages = debugPlugin.messages({
 		cacheRead: "Cache read",
 		cacheWrite: "Cache write",
 		cost: "Cost",
-		total: "Total",
 		runSettings: "Run settings",
 
 		// Trace
@@ -108,12 +106,18 @@ export const messages = debugPlugin.messages({
 		earlierRun: "Started before the loaded entries",
 		loadEarlier: "Load earlier entries",
 		noEntries: "Nothing here yet.",
-		promptChanged: "Prompt changed",
-		promptChange: (parts: string) => `Prompt changed: ${parts}`,
-		sectionsSet: (keys: string) => `set ${keys}`,
-		sectionsRemoved: (keys: string) => `removed ${keys}`,
-		toolsAdded: (n: number) => `${formatNumber(n)} tools added`,
-		toolsRemoved: (n: number) => `${formatNumber(n)} tools removed`,
+		/** A prompt change in the trace: the keys of the sections set and removed, the counts of tools added and removed. */
+		promptChange: (set: readonly string[], removed: readonly string[], toolsAdded: number, toolsRemoved: number) => {
+			const parts = [
+				set.length > 0 ? `set ${set.join(", ")}` : undefined,
+				removed.length > 0 ? `removed ${removed.join(", ")}` : undefined,
+				toolsAdded > 0 ? `${formatNumber(toolsAdded)} ${toolsAdded === 1 ? "tool" : "tools"} added` : undefined,
+				toolsRemoved > 0
+					? `${formatNumber(toolsRemoved)} ${toolsRemoved === 1 ? "tool" : "tools"} removed`
+					: undefined,
+			].filter((part) => part !== undefined);
+			return parts.length === 0 ? "Prompt changed" : `Prompt changed: ${parts.join("; ")}`;
+		},
 		compacted: "Context compacted",
 		reset: "Context reset",
 		otherEntry: (kind: string) => kind,
@@ -138,7 +142,6 @@ export const messages = debugPlugin.messages({
 		called: "Called",
 		noResultYet: "Pending",
 		noResultYetNote: "No result yet: still running, or the run stopped before it answered",
-		result: "Result",
 		images: "Images",
 		error: "Error",
 		showEntry: "Show entry",
@@ -181,13 +184,13 @@ export const messages = debugPlugin.messages({
 		// Tasks
 		tasksNote: "Durable's live tasks, as they change: each run's generation, its tool calls, compactions, subagents.",
 		noTasks: "No live tasks: nothing runs or waits.",
-		owner: "Owner",
 		state: "State",
 		background: "background",
 		aborting: "aborting",
 		scheduler: "Scheduler",
 		blocked: (reason: string) => `Blocked: ${reason}`,
-		waitingOn: (tasks: string) => `Waiting on ${tasks}`,
+		/** What a task waits on: the other tasks, by their ids (`#12`). */
+		waitingOn: (tasks: readonly string[]) => `Waiting on ${tasks.join(", ")}`,
 		sleepingUntil: (at: number) => `Sleeping until ${formatTime(at, CLOCK)}`,
 
 		// Data

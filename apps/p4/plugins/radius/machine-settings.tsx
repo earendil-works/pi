@@ -4,7 +4,7 @@
 // One column, desktop and phone alike.
 
 import { CopyButton, InlineCode, Text } from "@earendil-works/elanor-react";
-import { type Context, formatTime } from "@earendil-works/p4/v1";
+import type { Context } from "@earendil-works/p4/v1";
 import {
 	ActionRow,
 	ConfirmSheet,
@@ -135,9 +135,7 @@ function Listed({
 					<ValueRow
 						label={t("atRadius")}
 						description={
-							listed === "gone" || listed.status === "online"
-								? undefined
-								: t("lastSeen", formatTime(listed.lastSeenAt))
+							listed === "gone" || listed.status === "online" ? undefined : t("lastSeen", listed.lastSeenAt)
 						}
 						value={
 							<span data-radius-at={listed === "gone" ? "gone" : listed.status}>

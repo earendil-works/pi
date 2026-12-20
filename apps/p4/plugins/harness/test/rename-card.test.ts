@@ -24,7 +24,7 @@ describe("the rename card", () => {
 				object({ kind: "cut", text: '{"name":"Release plan"}' }),
 				object({ kind: "cut", text: '{"name":"Release pl...' }),
 			],
-			["“Release plan”", undefined, undefined, undefined],
+			["Release plan", undefined, undefined, undefined],
 		);
 	});
 });

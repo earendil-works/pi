@@ -43,7 +43,7 @@ export {
 	DEFAULT_MAX_OUTPUT_TOKENS,
 	MaxOutputTokens,
 } from "./codemode-kind.ts";
-// The plugin's message catalog, for translations (`translations-de`).
+// The plugin's message catalog, for translations (`translations`).
 export { messages } from "./messages.ts";
 // The places and things tools: which tools of `pi__things__workspace` the agents get.
 export { PLACES_SWITCHES, type PlacesToolsId, PlacesToolsKind } from "./places-kind.ts";

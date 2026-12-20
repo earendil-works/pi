@@ -1,6 +1,6 @@
 // The built-in plugins (`plugins/`): one repository (its `package.json` lists every folder), each folder a plugin that
 // Chord names by its folder, and whose maker names it `pi.<folder>` (`names.md`, "Names inside a plugin"), so a plugin
-// is found by its name and the reverse. A plugin that declares no names (translations-de: catalogs only) has no maker.
+// is found by its name and the reverse. A plugin that declares no names (translations: catalogs only) has no maker.
 // A test's `onlyBuiltIns` leaves out exactly the other plugins of this repository.
 
 import assert from "node:assert/strict";

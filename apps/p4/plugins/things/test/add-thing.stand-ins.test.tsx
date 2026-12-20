@@ -187,9 +187,9 @@ describe("the add sheet's steps on stand-ins", () => {
 	});
 
 	it("names each kind's plugin by its manifest's title, in the reader's language", async () => {
-		// The documents plugin as everyone sees it, titled apart from its kind; its German title is translations-de's.
+		// The documents plugin as everyone sees it, titled apart from its kind; its German title is the translations plugin's.
 		const info = infoOf("pi.markdown-documents", "Writing");
-		await opened("add", {}, { serve: [pluginInfoStandIn([info])], builtIns: ["translations-de"] });
+		await opened("add", {}, { serve: [pluginInfoStandIn([info])], builtIns: ["translations"] });
 		const documents = () =>
 			document.querySelector(`[data-things-recommended] [data-things-make="${DocumentKind.name}"]`);
 		await waitFor(() => assert.ok(documents()?.textContent?.includes("Writing"), "the plugin's own title"));

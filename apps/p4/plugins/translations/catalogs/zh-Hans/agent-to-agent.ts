@@ -1,0 +1,45 @@
+// Simplified Chinese catalog for pi.agent-to-agent.
+
+import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
+import type { messages } from "@earendil-works/p4/v1/agent-to-agent";
+
+export const catalog = {
+	namespace: "pi.agent-to-agent",
+	locale: "zh-Hans",
+	messages: {
+		kindTitle: "智能体间通信",
+		tickRead: "查看哪些智能体间通信工具已开启",
+		tickUse: "向其他会话的智能体发送消息、读取其回复并停止它们",
+		tickEdit: "开启和关闭智能体间通信工具",
+		toolsNote:
+			"会话的智能体可以向其智能体网络中其他会话的智能体发送消息、读取其回复并停止它们，即此设置生效位置下级的会话。" +
+			"其他会话只能在某个会话允许时向其发送消息。",
+		hiddenLine: "此处已停用：此处及下级的智能体不向其他会话发送消息，其他会话也不向它们发送消息。",
+		toolSend: "向其他会话发送消息",
+		toolSendLine: "每条消息允许对方会话回复一次。",
+		toolAnswer: "读取其他会话的回复",
+		toolStop: "停止其他会话的工作",
+		toolList: "列出可发送消息的会话",
+		inbox: "来自其他会话的消息",
+		inboxOpen: "来自其智能体网络中的任意会话",
+		inboxReplies: "仅限对其自身消息的回复",
+		inboxDefault: "默认设置",
+		inboxDefaultPrivate: "默认设置（私有时：仅限回复）",
+		shareSession: (place: string) =>
+			`此处的用户可以通过其智能体，向 ${place} 的智能体网络中的其他会话发送消息、读取其回复并停止它们。`,
+		sharePlace: (place: string) =>
+			`此处的用户可以通过此处会话的智能体，向 ${place} 的智能体网络中的其他会话发送消息、读取其回复并停止它们。`,
+		cardSent: "已向另一个会话发送消息",
+		cardSending: "正在向另一个会话发送消息",
+		cardAnswers: "已读取另一个会话的回复",
+		cardReadingAnswers: "正在读取另一个会话的回复",
+		cardStopped: "已停止另一个会话",
+		cardStopping: "正在停止另一个会话",
+		cardListed: "已列出可发送消息的会话",
+		cardListing: "正在列出可发送消息的会话",
+		cardInboxRead: "已读取会话的收件箱",
+		cardInboxReading: "正在读取会话的收件箱",
+		cardInboxSet: "已设置会话的收件箱",
+		cardInboxSetting: "正在设置会话的收件箱",
+	} satisfies MessagesOf<typeof messages>,
+} satisfies Translation;

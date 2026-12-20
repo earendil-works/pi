@@ -115,11 +115,11 @@ describe("the coding app's commands", () => {
 		});
 	});
 
-	describe("New Thing…", () => {
+	describe("New thing…", () => {
 		it("opens the add sheet at the place shown", async () => {
 			page = await opened(at([PI, P3]));
-			await openMenu(page, "New Thing…");
-			await pickRow(page, "New Thing…");
+			await openMenu(page, "New thing…");
+			await pickRow(page, "New thing…");
 			await waitFor(menuClosed);
 			await waitFor(() =>
 				assert.ok(document.querySelector(`[data-things-add-thing='${P3}']`) !== null, "the add sheet at p3"),
@@ -128,8 +128,8 @@ describe("the coding app's commands", () => {
 
 		it("opens it at the session's place in a session", async () => {
 			page = await opened(at([PI, P3, DEPLOY_FIX]));
-			await openMenu(page, "New Thing…");
-			await pickRow(page, "New Thing…");
+			await openMenu(page, "New thing…");
+			await pickRow(page, "New thing…");
 			await waitFor(() =>
 				assert.ok(document.querySelector(`[data-things-add-thing='${P3}']`) !== null, "the add sheet at p3"),
 			);
@@ -137,14 +137,14 @@ describe("the coding app's commands", () => {
 
 		it("isn't offered once the reader may make nothing there", async () => {
 			page = await opened(at([PI]));
-			await openMenu(page, "New Thing…");
+			await openMenu(page, "New thing…");
 			await page.user.keyboard("{Escape}");
 			page.behavior.setMakes(PI, []);
 			await waitFor(async () => {
 				await openMenu(page!, "New session");
 				const rows = menuRows();
 				await page!.user.keyboard("{Escape}");
-				assert.ok(!rows.includes("New Thing…"), rows.join(", "));
+				assert.ok(!rows.includes("New thing…"), rows.join(", "));
 			});
 		});
 	});
@@ -333,11 +333,11 @@ describe("the coding app's commands", () => {
 		});
 	});
 
-	describe("Open inbox", () => {
+	describe("Open Inbox", () => {
 		it("opens the Inbox in the main area, and isn't offered while it shows", async () => {
 			page = await opened(at([PI, P3, DEPLOY_FIX]));
-			await openMenu(page, "Open inbox");
-			await pickRow(page, "Open inbox");
+			await openMenu(page, "Open Inbox");
+			await pickRow(page, "Open Inbox");
 			await waitFor(menuClosed);
 			await waitFor(() => assert.ok(page!.history.url.includes("/-/~inbox?"), page!.history.url));
 			// The rail's Inbox button pressed: the frame drew the Inbox, its command's handler decided again.
@@ -345,7 +345,7 @@ describe("the coding app's commands", () => {
 				assert.ok(document.querySelector("[data-coding-inbox-entry][aria-pressed='true']") !== null, "pressed"),
 			);
 			await openMenu(page, "New session");
-			assert.ok(!menuRows().includes("Open inbox"), menuRows().join(", "));
+			assert.ok(!menuRows().includes("Open Inbox"), menuRows().join(", "));
 		});
 	});
 

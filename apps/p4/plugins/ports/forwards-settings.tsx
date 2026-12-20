@@ -190,33 +190,26 @@ const ForwardRow = memo(function ForwardRow({
 export function OpenedBy({ opened }: { readonly opened: Opened | null }) {
 	const { t } = useMessages(messages);
 	if (opened === null) return <>{t("openedElsewhere")}</>;
-	if (opened.kind === "person") {
-		return (
-			<>
-				{t("openedByPerson")} <PersonLabel person={opened.person} />
-			</>
-		);
-	}
-	return (
-		<>
-			{t("openedByAgents")} <SessionName session={opened.session} />
-		</>
+	return opened.kind === "person" ? (
+		<OpenedByPerson person={opened.person} />
+	) : (
+		<OpenedByAgents session={opened.session} />
 	);
 }
 
-/** A person's name as the reader may see it (themselves, an owner); "someone" where they can't. */
-function PersonLabel({ person }: { readonly person: PersonId }) {
+/** "Opened by" a person's name as the reader may see it (themselves, an owner); "someone" where they can't. */
+function OpenedByPerson({ person }: { readonly person: PersonId }) {
 	const { t } = useMessages(messages);
 	const held = usePerson(person, INFO);
-	return <>{held.kind === "ready" ? held.held.data.info.name : t("aPerson")}</>;
+	return <>{t("openedByPerson", held.kind === "ready" ? held.held.data.info.name : t("aPerson"))}</>;
 }
 
-/** A session's name as the reader may see it; "a session" where they can't. */
-function SessionName({ session }: { readonly session: WorkspaceId }) {
+/** "Opened by the agents of" a session's name as the reader may see it; "a session" where they can't. */
+function OpenedByAgents({ session }: { readonly session: WorkspaceId }) {
 	const { t } = useMessages(messages);
 	const names = useNames();
 	const held = useWorkspace(session, INFO);
-	if (held.kind !== "ready") return <>{t("aSession")}</>;
+	if (held.kind !== "ready") return <>{t("openedByAgents", t("aSession"))}</>;
 	const { info } = held.held.data;
-	return <>{names.place(info.kind, info.name)}</>;
+	return <>{t("openedByAgents", names.place(info.kind, info.name))}</>;
 }

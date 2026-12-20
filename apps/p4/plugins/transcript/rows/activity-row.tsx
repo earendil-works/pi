@@ -109,7 +109,7 @@ export function ActivityRow(props: {
 						calls,
 						cards,
 						text,
-						(tool, count) => t("used", tool, count),
+						(tool, count, place) => t("used", tool, count, place),
 						(parts) => t("joined", parts),
 					);
 		items.push(

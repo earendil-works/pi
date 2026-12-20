@@ -164,7 +164,7 @@ describe("the AGENTS.md files a place's Settings list, at each place, on stand-i
 		await p.screen.findByRole("heading", { name: "Files for this session" });
 		assert.deepEqual(await listing(WORK_FILE), [GLOBAL, WORK_FILE]);
 		status.set("failed");
-		assert.equal(await line("failed", "machine disconnected"), "The AGENTS.md files could not be read.");
+		assert.equal(await line("failed", "machine disconnected"), "The AGENTS.md files couldn't be read.");
 		assert.equal(p.screen.queryAllByRole("heading").length, 0);
 		assert.ok(!document.querySelector("[data-agents-files-files]"));
 		const rows = p.screen.getAllByRole("switch");

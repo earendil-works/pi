@@ -2,7 +2,6 @@
 // pi-env's agent with it. A modal on a desktop, a drawer on a phone; Back closes it.
 
 import { Button, CodeSnippet, CopyButton, Stack, Text } from "@earendil-works/elanor-react";
-import { formatTime } from "@earendil-works/p4/v1";
 import { ErrorLine, SheetFrame, useMessages, useNarrowViewport } from "@earendil-works/p4/v1/web";
 import { SettingsDetailSheet } from "@earendil-works/p4/v1/web/things";
 import type { Enrollment } from "./contract.ts";
@@ -64,7 +63,7 @@ function Commands({ enrollment }: { readonly enrollment: Enrollment }) {
 					<CodeSnippet>{command}</CodeSnippet>
 				</Stack>
 			))}
-			<Text>{t("expires", formatTime(enrollment.expiresAt))}</Text>
+			<Text>{t("expires", enrollment.expiresAt)}</Text>
 		</>
 	);
 }

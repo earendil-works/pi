@@ -49,7 +49,7 @@ can use. A closed forward shows **Closed** without links.
   readers with access to Global's Radius connection can open its Settings directly. Expand a failure for details.
 - Under a machine, **Forward a port** submits the port, optional name and **Anyone with the link** checkbox together.
   Open an existing forward to open or copy its links, change access immediately or close it.
-- **Session Settings → Port forwards** lists only the forwards that session's agents opened. On a phone, expand
+- **Session settings → Port forwards** lists only the forwards that session's agents opened. On a phone, expand
   **Details** in the same drawer. An inherited setting is read-only here.
 - Under **Agent tools** in the same part: a switch per tool ("List forwards", "Open forwards", "Close forwards") and
   "Agents pick their own tools"; a flip changes its own setting at once. Override here starts its checkboxes from the
@@ -66,7 +66,7 @@ can use. A closed forward shows **Closed** without links.
 - To keep agents from forwarding, switch the tools off, take the agents' Use away on the port forwards thing, or
   Disable here: "nobody here and below sees port forwards, and agents here and below get no port forward tools".
 - One forward per port per machine; reopening a port keeps how it was first opened.
-- This device forwards only while the Pi is signed in to Radius and remote access is on (Settings → Radius); otherwise
+- This device forwards only while the Pi is signed in to Radius and remote access is on (Global → Radius connection); otherwise
   its forwards are still listed, closed or made private, but none opens. This Pi's own port is never forwarded, and
   This device holds at most 50 forwards.
 - A forward's id is its carrier's (lowercase letters and digits, at most 24: Radius puts it in a DNS label). A public

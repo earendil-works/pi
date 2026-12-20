@@ -111,10 +111,10 @@ describe("This device's Radius agent on a machine's Settings", () => {
 
 	it("links a signed-out owner to Global Radius even on inherited Settings, only while listed", async () => {
 		const on = await opened(thisDevice, { kind: "unavailable", why: "signedOut" }, { readOnly: true });
-		const link = await on.screen.findByRole("link", { name: "Open Global → Radius" });
+		const link = await on.screen.findByRole("link", { name: "Open Global → Radius connection" });
 		assert.equal(link.getAttribute("href"), `/at/w/${pi}/t/${account}/settings`);
 		on.behavior.setTicks(account, []);
-		await waitFor(() => assert.ok(on.screen.queryByText("Open Global → Radius") === null));
+		await waitFor(() => assert.ok(on.screen.queryByText("Open Global → Radius connection") === null));
 		assert.deepEqual(on.errors, []);
 	});
 

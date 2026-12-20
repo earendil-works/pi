@@ -4,7 +4,7 @@
 import { arr, bool, method, nullable, obj, oneOf, Server, type Static, WorkspaceId } from "@earendil-works/p4/v1";
 import { onboardingPlugin } from "./plugin.ts";
 
-// The plugin's message catalog, for translations (`translations-de`).
+// The plugin's message catalog, for translations (`translations`).
 export { messages } from "./messages.ts";
 
 /** The onboarding app (`pi.onboarding.app`): the tour of the owner's real Pi, drawn at home; not listed. */

@@ -109,8 +109,10 @@ function stateText(node: TaskGraphNode, t: DebugWords): string {
 		case "pending":
 		case "running":
 			return `${state.status} · ${state.phase}`;
-		case "waiting":
-			return `${t("waitingOn", state.on.map((id) => `#${id}`).join(", "))} · ${state.phase}`;
+		case "waiting": {
+			const tasks = state.on.map((id) => `#${id}`);
+			return `${t("waitingOn", tasks)} · ${state.phase}`;
+		}
 		case "sleeping":
 			return state.until === undefined
 				? `${state.status} · ${state.phase}`

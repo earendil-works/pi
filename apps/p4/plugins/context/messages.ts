@@ -1,5 +1,6 @@
 // The context plugin's texts people see: the kind's Settings and the tools' steps in the transcript.
 
+import { formatNumber } from "@earendil-works/p4/v1";
 import { contextPlugin } from "./plugin.ts";
 
 /** The context plugin's texts, by key. */
@@ -28,6 +29,10 @@ export const messages = contextPlugin.messages({
 		// The handoff's step.
 		cardHandoff: "Context handoff",
 		cardHandingOff: "Handing off context",
-		cardHandoffTimes: (count: number) => (count === 1 ? "Context handoff" : `${count} context handoffs`),
+		// The handoffs' part of a run's summary, first or later among its parts.
+		cardHandoffTimes: (count: number, place: "first" | "later") =>
+			count === 1
+				? `${place === "first" ? "Context" : "context"} handoff`
+				: `${formatNumber(count)} context handoffs`,
 	},
 });

@@ -1,5 +1,6 @@
 // The control plugin's texts: what a refused agent reads, and its tools' cards in a transcript.
 
+import { formatNumber } from "@earendil-works/p4/v1";
 import { controlPlugin } from "./plugin.ts";
 
 /** The control plugin's texts, by key. */
@@ -17,66 +18,77 @@ export const messages = controlPlugin.messages({
 		cardApplying: "Applying plugin changes",
 		cardApplied: "Applied plugin changes",
 		cardApplyFailed: "Apply failed",
-		cardApplies: (count: number) =>
-			count === 1 ? "Applied plugin changes" : `Applied plugin changes ${count} times`,
+		cardApplies: (count: number, place: "first" | "later") =>
+			`${place === "first" ? "Applied" : "applied"} plugin changes${count === 1 ? "" : ` ${formatNumber(count)} times`}`,
 		cardRestarting: "Restarting the server",
 		cardRestarted: "Restarted the server",
 		cardRestartFailed: "Restart failed",
-		cardRestarts: (count: number) => (count === 1 ? "Restarted the server" : `Restarted the server ${count} times`),
+		cardRestarts: (count: number, place: "first" | "later") =>
+			`${place === "first" ? "Restarted" : "restarted"} the server${count === 1 ? "" : ` ${formatNumber(count)} times`}`,
 		cardConfigReading: "Reading the configuration",
 		cardConfigRead: "Read the configuration",
 		cardConfigFailed: "Reading the configuration failed",
-		cardConfigReads: (count: number) =>
-			count === 1 ? "Read the configuration" : `Read the configuration ${count} times`,
+		cardConfigReads: (count: number, place: "first" | "later") =>
+			`${place === "first" ? "Read" : "read"} the configuration${count === 1 ? "" : ` ${formatNumber(count)} times`}`,
 		cardListing: "Listing the plugins",
 		cardListed: "Listed the plugins",
 		cardListFailed: "Listing the plugins failed",
-		cardLists: (count: number) => (count === 1 ? "Listed the plugins" : `Listed the plugins ${count} times`),
+		cardLists: (count: number, place: "first" | "later") =>
+			`${place === "first" ? "Listed" : "listed"} the plugins${count === 1 ? "" : ` ${formatNumber(count)} times`}`,
 		cardErrorsReading: "Reading the page errors",
 		cardErrorsRead: "Read the page errors",
 		cardErrorsFailed: "Reading the page errors failed",
-		cardErrorsReads: (count: number) =>
-			count === 1 ? "Read the page errors" : `Read the page errors ${count} times`,
-		cardTurningOn: (plugin: string, count: number) =>
-			count === 1 ? `Turning on ${plugin}` : `Turning on ${count} plugins`,
-		cardTurningOff: (plugin: string, count: number) =>
-			count === 1 ? `Turning off ${plugin}` : `Turning off ${count} plugins`,
-		cardTurnedOn: (plugin: string, count: number) =>
-			count === 1 ? `Turned on ${plugin}` : `Turned on ${count} plugins`,
-		cardTurnedOff: (plugin: string, count: number) =>
-			count === 1 ? `Turned off ${plugin}` : `Turned off ${count} plugins`,
+		cardErrorsReads: (count: number, place: "first" | "later") =>
+			`${place === "first" ? "Read" : "read"} the page errors${count === 1 ? "" : ` ${formatNumber(count)} times`}`,
+		cardTurningOn: (plugin: string) => `Turning on ${plugin}`,
+		cardTurningOnMany: (count: number) => `Turning on ${formatNumber(count)} plugins`,
+		cardTurningOff: (plugin: string) => `Turning off ${plugin}`,
+		cardTurningOffMany: (count: number) => `Turning off ${formatNumber(count)} plugins`,
+		cardTurnedOn: (plugin: string) => `Turned on ${plugin}`,
+		cardTurnedOnMany: (count: number) => `Turned on ${formatNumber(count)} plugins`,
+		cardTurnedOff: (plugin: string) => `Turned off ${plugin}`,
+		cardTurnedOffMany: (count: number) => `Turned off ${formatNumber(count)} plugins`,
 		cardSwitching: "Switching plugins",
 		cardSwitched: "Switched plugins",
 		cardSwitchFailed: "Switch failed",
-		cardSwitches: (count: number) => (count === 1 ? "Switched plugins" : `Switched plugins ${count} times`),
+		cardSwitches: (count: number, place: "first" | "later") =>
+			`${place === "first" ? "Switched" : "switched"} plugins${count === 1 ? "" : ` ${formatNumber(count)} times`}`,
 		cardSourcesReading: "Reading the plugin sources",
 		cardSourcesRead: "Read the plugin sources",
 		cardSourcesFailed: "Reading the plugin sources failed",
-		cardSourcesReads: (count: number) =>
-			count === 1 ? "Read the plugin sources" : `Read the plugin sources ${count} times`,
+		cardSourcesReads: (count: number, place: "first" | "later") =>
+			`${place === "first" ? "Read" : "read"} the plugin sources${count === 1 ? "" : ` ${formatNumber(count)} times`}`,
 		cardChecking: "Checking for plugin updates",
 		cardChecked: "Checked for plugin updates",
 		cardCheckFailed: "Checking for plugin updates failed",
-		cardChecks: (count: number) =>
-			count === 1 ? "Checked for plugin updates" : `Checked for plugin updates ${count} times`,
+		cardChecks: (count: number, place: "first" | "later") =>
+			`${place === "first" ? "Checked" : "checked"} for plugin updates${count === 1 ? "" : ` ${formatNumber(count)} times`}`,
 		cardInstalling: "Installing a plugin",
 		cardInstalled: "Installed a plugin",
 		cardInstallFailed: "Install failed",
-		cardInstalls: (count: number) => (count === 1 ? "Installed a plugin" : `Installed plugins ${count} times`),
+		cardInstalls: (count: number, place: "first" | "later") =>
+			count === 1
+				? `${place === "first" ? "Installed" : "installed"} a plugin`
+				: `${place === "first" ? "Installed" : "installed"} plugins ${formatNumber(count)} times`,
 		cardRemoving: "Removing a plugin source",
 		cardRemoved: "Removed a plugin source",
 		cardRemoveFailed: "Removal failed",
-		cardRemovals: (count: number) =>
-			count === 1 ? "Removed a plugin source" : `Removed plugin sources ${count} times`,
+		cardRemovals: (count: number, place: "first" | "later") =>
+			count === 1
+				? `${place === "first" ? "Removed" : "removed"} a plugin source`
+				: `${place === "first" ? "Removed" : "removed"} plugin sources ${formatNumber(count)} times`,
 		cardUpdating: "Updating plugins",
 		cardUpdated: "Updated plugins",
 		cardUpdateFailed: "Update failed",
-		cardUpdates: (count: number) => (count === 1 ? "Updated plugins" : `Updated plugins ${count} times`),
+		cardUpdates: (count: number, place: "first" | "later") =>
+			`${place === "first" ? "Updated" : "updated"} plugins${count === 1 ? "" : ` ${formatNumber(count)} times`}`,
 		cardRetrying: "Retrying a plugin source",
 		cardRetried: "Retried a plugin source",
 		cardRetryFailed: "Retry failed",
-		cardRetries: (count: number) =>
-			count === 1 ? "Retried a plugin source" : `Retried plugin sources ${count} times`,
+		cardRetries: (count: number, place: "first" | "later") =>
+			count === 1
+				? `${place === "first" ? "Retried" : "retried"} a plugin source`
+				: `${place === "first" ? "Retried" : "retried"} plugin sources ${formatNumber(count)} times`,
 		cardInstallingSource: (source: string) => `Installing ${source}`,
 		cardInstalledSource: (source: string) => `Installed ${source}`,
 		cardRemovingSource: (source: string) => `Removing ${source}`,
@@ -88,7 +100,8 @@ export const messages = controlPlugin.messages({
 		cardMaking: "Making a new plugin",
 		cardMade: "Made a new plugin",
 		cardMakeFailed: "Making the plugin failed",
-		cardMakes: (count: number) => (count === 1 ? "Made a new plugin" : `Made ${count} new plugins`),
+		cardMakes: (count: number, place: "first" | "later") =>
+			`${place === "first" ? "Made" : "made"} ${count === 1 ? "a new plugin" : `${formatNumber(count)} new plugins`}`,
 		itemPluginChanges: "Plugin changes",
 		itemServer: "The server",
 		itemApplied: "Applied",

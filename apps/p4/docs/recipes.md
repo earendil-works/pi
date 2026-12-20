@@ -3434,7 +3434,10 @@ Every text people read is a message of the plugin's catalog (`tallyPlugin.messag
 with `useMessages(messages).t`. Ticks' labels and refusals are messages too ([a caller's
 ticks](#i-want-to-check-a-callers-ticks-from-server-code) shows a refusal); agent-facing text is plain English. Another
 plugin may add a language for the namespace by contributing its own catalog. A text with values is a function (`goalOf:
-(goal: number) => ...` in `rc-tally/messages.ts`).
+(goal: number) => ...` in `rc-tally/messages.ts`). The built-in plugins' other languages live in one plugin,
+`pi.translations` (`plugins/translations/`: a folder of catalogs and a glossary per language, the English it
+translates listed in its `sources.ts`); a built-in's new or changed text gets its translations in the same change
+([plugins.md](plugins.md) §5).
 
 ```ts
 // rc-gauge/messages.ts
@@ -3489,10 +3492,36 @@ import { messages } from "./messages.ts";
   // Its object names no tally: the arguments hold only its id, which no reader should read ("Counted 01K…"). Its
   // summary says what happened; a result is for something made for the reader (a file, an artifact): none here.
   toolCard(self, ADD_TOOL, {
-    describe: () => ({ kind: "edit", verb: messages.message("cardCounted"), object: undefined }),
-    summary: (count) => ({ message: messages.message("cardCountedTimes", count), count }), // "Counted 3 times"
+    describe: () => ({ kind: "edit", verb: messages.message("cardCounted") }),
+    // "Counted 3 times" first in the run's summary, "counted 3 times" after another tool's part
+    summary: (count, place) => ({ message: messages.message("cardCountedTimes", count, place), count }),
   });
 ```
+
+A card whose words name what the call acts on gives it as the verb message's parameter and as `object`: each
+language places it in its message, and the transcript styles it where it stands (the code typeface for a `command` or
+`search`, else plain words). One message per shape of the line, so a call without an object has words of its own:
+
+```ts
+// rc-tally/messages.ts (en): each language puts `name` where its sentence wants it (ja: `${name} を集計`)
+cardCountedIn: (name: string) => `Counted ${name}`,
+cardCounted: "Counted",
+cardCountedTimes: (count: number, place: "first" | "later") =>
+  `${place === "first" ? "Counted" : "counted"} ${count === 1 ? "once" : `${formatNumber(count)} times`}`,
+```
+```tsx
+  describe: (call) => {
+    const name = call.args.kind === "object" ? call.args.value.label : undefined; // the model's: a trust boundary
+    return typeof name === "string"
+      ? { kind: "edit", verb: messages.message("cardCountedIn", name), object: name }
+      : { kind: "edit", verb: messages.message("cardCounted") };
+  },
+```
+
+A verb not given its object as a parameter is drawn as before, the object after it ("Counted" then the name), so a
+language can only put it last. `running` follows `describe`'s shape with its own messages ("Counting …"). The run's
+summary joins its tools' parts with the transcript's `joined` message and never changes their case: a part's message
+takes `place` (`first`, `later`) where its language writes it differently there (English capitalizes the first).
 
 - `call.status` is the call's state, live from its slot, then from its result: `parked` while its slot sleeps,
   `interrupted` (a restart cut it) counts as an error. `call.session` is the session, for `useThing` in a card.

@@ -3,7 +3,7 @@
 
 import { agentTool, Workspace } from "@earendil-works/p4/v1";
 import type { ToolCard } from "@earendil-works/p4/v1/web/transcript";
-import { argument, quotedObject } from "./card-args.ts";
+import { textArgument } from "./card-args.ts";
 import { messages } from "./messages.ts";
 
 /** The `make_group` tool's installed name (`pi__things__workspace__make_group`). */
@@ -21,45 +21,47 @@ export const ADD_MEMBER_TOOL = agentTool(Workspace.name, "add-member");
 /** The `remove_member` tool's installed name. */
 export const REMOVE_MEMBER_TOOL = agentTool(Workspace.name, "remove-member");
 
-/** The `make_group` tool's card: "Made a group" and its name. */
+/** The `make_group` tool's card: "Made the group “Family”", "Made a group" when the arguments name none. */
 export const MAKE_GROUP_CARD: ToolCard = {
-	describe: (call) => ({
-		kind: "edit",
-		verb: messages.message("cardMadeGroup"),
-		...quotedObject(argument(call, "name")),
-	}),
+	describe: (call) => {
+		const name = textArgument(call, "name");
+		return name === undefined
+			? { kind: "edit", verb: messages.message("cardMadeAGroup") }
+			: { kind: "edit", verb: messages.message("cardMadeGroup", name), object: name };
+	},
 	running: () => ({ kind: "edit", verb: messages.message("cardMakingGroup") }),
-	summary: (count) => ({ message: messages.message("cardChangedGroups", count), count }),
+	summary: (count, place) => ({ message: messages.message("cardChangedGroups", count, place), count }),
 };
 
-/** The `rename_group` tool's card: "Renamed a group to" and its new name. */
+/** The `rename_group` tool's card: "Renamed a group to “Family”", "Renamed a group" when the arguments name none. */
 export const RENAME_GROUP_CARD: ToolCard = {
-	describe: (call) => ({
-		kind: "edit",
-		verb: messages.message("cardRenamedGroup"),
-		...quotedObject(argument(call, "name")),
-	}),
+	describe: (call) => {
+		const name = textArgument(call, "name");
+		return name === undefined
+			? { kind: "edit", verb: messages.message("cardRenamedAGroup") }
+			: { kind: "edit", verb: messages.message("cardRenamedGroup", name), object: name };
+	},
 	running: () => ({ kind: "edit", verb: messages.message("cardChangingGroup") }),
-	summary: (count) => ({ message: messages.message("cardChangedGroups", count), count }),
+	summary: (count, place) => ({ message: messages.message("cardChangedGroups", count, place), count }),
 };
 
 /** The `remove_group` tool's card. */
 export const REMOVE_GROUP_CARD: ToolCard = {
 	describe: () => ({ kind: "edit", verb: messages.message("cardRemovedGroup") }),
 	running: () => ({ kind: "edit", verb: messages.message("cardChangingGroup") }),
-	summary: (count) => ({ message: messages.message("cardChangedGroups", count), count }),
+	summary: (count, place) => ({ message: messages.message("cardChangedGroups", count, place), count }),
 };
 
 /** The `add_member` tool's card. */
 export const ADD_MEMBER_CARD: ToolCard = {
 	describe: () => ({ kind: "edit", verb: messages.message("cardAddedMember") }),
 	running: () => ({ kind: "edit", verb: messages.message("cardChangingGroup") }),
-	summary: (count) => ({ message: messages.message("cardChangedGroups", count), count }),
+	summary: (count, place) => ({ message: messages.message("cardChangedGroups", count, place), count }),
 };
 
 /** The `remove_member` tool's card. */
 export const REMOVE_MEMBER_CARD: ToolCard = {
 	describe: () => ({ kind: "edit", verb: messages.message("cardRemovedMember") }),
 	running: () => ({ kind: "edit", verb: messages.message("cardChangingGroup") }),
-	summary: (count) => ({ message: messages.message("cardChangedGroups", count), count }),
+	summary: (count, place) => ({ message: messages.message("cardChangedGroups", count, place), count }),
 };

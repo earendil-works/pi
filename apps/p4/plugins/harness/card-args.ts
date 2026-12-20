@@ -8,12 +8,8 @@ export function argument(call: CardCall, name: string): unknown {
 	return call.args.kind === "cut" ? undefined : call.args.value[name];
 }
 
-/** A label's `object`: a text argument as it is (a plugin role's name), else none. */
-export function withObject(value: unknown): { readonly object?: string } {
-	return typeof value === "string" ? { object: value } : {};
-}
-
-/** A label's `object`: a name given in quotes (“Family”), else none. */
-export function quotedObject(value: unknown): { readonly object?: string } {
-	return typeof value === "string" ? { object: `“${value}”` } : {};
+/** Argument `name` when it is a text (a name, a plugin role), as a card's object; none otherwise. */
+export function textArgument(call: CardCall, name: string): string | undefined {
+	const value = argument(call, name);
+	return typeof value === "string" ? value : undefined;
 }

@@ -4,7 +4,7 @@
 // nearest refused), `complete`, `search` (held back while the test says: `holdSearches`) and `read` as the real `Files`
 // does, a folder's `FolderListing` (folders first, then by name, `FILES_PAGE` at first, More widening it, `refresh`
 // reading it again; through `test/folder-stand-in.ts`) and a shown path's `FileShown`. It refuses as the machine does
-// (`places.ts`): a path not there "This file or folder is not here.", a folder it can't read in the machine's words; a
+// (`places.ts`): a path not there "This file or folder isn't here.", a folder it can't read in the machine's words; a
 // listing's or a shown path's failure as its value (`failureOf`), as the real ones answer it. Every call of `Files` is
 // recorded in the page's `log.calls` as it is made, each folder read in `asked`. The person is admitted unless `denied`
 // (no Use on the machine there), as the machine rule says, and reaches the machine as `reach` says (`access`: Use, else

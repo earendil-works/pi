@@ -303,8 +303,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a read is named by its arguments, never a subject",
 		file: `${T}/coding-words.ts`,
-		find: 'describe: (call) => fileLabel(readPath(call), "read", "cardRead"),',
-		replace: 'describe: (call) => fileLabel(targetOf(call), "read", "cardRead"),',
+		find: 'describe: (call) => fileLabel(readPath(call), "read", "cardRead", "cardReadNothing"),',
+		replace: 'describe: (call) => fileLabel(targetOf(call), "read", "cardRead", "cardReadNothing"),',
 		tests: [`${T}/test/coding-words.test.ts`],
 		fails: "a read by its arguments",
 	},

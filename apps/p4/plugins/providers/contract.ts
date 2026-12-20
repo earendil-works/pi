@@ -34,7 +34,7 @@ import { messages } from "./messages.ts";
 import { providersPlugin } from "./plugin.ts";
 
 export { BUILT_IN_PROVIDERS, providerTypeOf } from "./kinds.ts";
-// The plugin's message catalog, for translations (`translations-de`).
+// The plugin's message catalog, for translations (`translations`).
 export { messages } from "./messages.ts";
 
 /** A model's id within its model provider (pi-ai's `Model.id`): made where pi-ai's models become a provider's. */

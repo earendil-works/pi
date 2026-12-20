@@ -103,7 +103,7 @@ describe("a layer's entries", () => {
 		const entry = entries.get("anthropic");
 		assert.equal(
 			entry?.kind === "entry" ? entry.note : undefined,
-			"OAuth sign-ins are made in the app: oauth is not applied.",
+			"OAuth sign-ins are made in the app: oauth isn't applied.",
 		);
 		assert.deepEqual(updated, [{ baseUrl: "https://proxy.example" }]);
 	});

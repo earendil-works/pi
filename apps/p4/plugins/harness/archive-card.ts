@@ -18,12 +18,12 @@ export type ArchivedDetails = { readonly name: string };
 export const ARCHIVE_CARD: ToolCard = {
 	describe: () => ({ kind: "edit", verb: messages.message("cardArchivedPlace") }),
 	running: () => ({ kind: "edit", verb: messages.message("cardArchiving") }),
-	summary: (count) => ({ message: messages.message("cardArchivedTimes", count), count }),
+	summary: (count, place) => ({ message: messages.message("cardArchivedTimes", count, place), count }),
 };
 
 /** The `restore` tool's card. */
 export const RESTORE_CARD: ToolCard = {
 	describe: () => ({ kind: "edit", verb: messages.message("cardRestoredPlace") }),
 	running: () => ({ kind: "edit", verb: messages.message("cardRestoring") }),
-	summary: (count) => ({ message: messages.message("cardRestoredTimes", count), count }),
+	summary: (count, place) => ({ message: messages.message("cardRestoredTimes", count, place), count }),
 };

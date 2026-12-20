@@ -26,7 +26,7 @@ import {
 import { messages } from "./messages.ts";
 import { backupPlugin } from "./plugin.ts";
 
-// The plugin's message catalog, for translations (`translations-de`).
+// The plugin's message catalog, for translations (`translations`).
 export { messages } from "./messages.ts";
 
 /** A backup target's own id: made when the owner chooses a target of another place (`store.ts`'s `setTarget`). */

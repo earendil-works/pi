@@ -1,5 +1,6 @@
 // A call's words as a run's line and the steps view show them (Max's Ticker spec, "Label").
-// The words are the tool card's (`callLabel`): the transcript knows no tool by name.
+// The words are the tool card's (`callLabel`): the transcript knows no tool by name. A verb given its object as a
+// parameter places it in the reader's language; the object is styled where it stands.
 
 import { InlineCode } from "@earendil-works/elanor-react";
 import type { MessageData } from "@earendil-works/p4/v1";
@@ -60,18 +61,58 @@ export function CallWords({ card, call }: { readonly card: ToolCard | undefined;
 			</>
 		);
 	}
+	const extra = label.extra === undefined ? null : <Extra>{text(label.extra)}</Extra>;
+	if (label.object === undefined)
+		return (
+			<>
+				<span className={styles.verb}>{text(label.verb)}</span>
+				{extra}
+			</>
+		);
+	const object = CODE.has(label.kind) ? (
+		<InlineCode variant="plain">{label.object}</InlineCode>
+	) : (
+		<bdi>{label.object}</bdi>
+	);
+	const placed = placedObject(label.verb, label.object, text);
+	if (placed === undefined)
+		return (
+			<>
+				<span className={styles.verb}>{text(label.verb)}</span> {object}
+				{extra}
+			</>
+		);
 	return (
 		<>
-			<span className={styles.verb}>{text(label.verb)}</span>
-			{label.object === undefined ? null : " "}
-			{label.object === undefined ? null : CODE.has(label.kind) ? (
-				<InlineCode variant="plain">{label.object}</InlineCode>
-			) : (
-				<bdi>{label.object}</bdi>
-			)}
-			{label.extra === undefined ? null : <Extra>{text(label.extra)}</Extra>}
+			{placed.before === "" ? null : <span className={styles.verb}>{placed.before}</span>}
+			{object}
+			{placed.after === "" ? null : <span className={styles.verb}>{placed.after}</span>}
+			{extra}
 		</>
 	);
+}
+
+/** Stands for the object while its verb renders: a private use character, which no message or object writes. */
+const MARK = "\uE000";
+
+/**
+ * The verb's words before and after its object, where the verb is given the object as a parameter (its first one equal
+ * to it) and its text places it: rendered with a mark in the object's place, so the split is where the language put
+ * the parameter, never another occurrence of the same words. `undefined`: the verb doesn't place it (the object
+ * follows the verb).
+ */
+function placedObject(
+	verb: MessageData,
+	object: string,
+	text: (message: MessageData) => string,
+): { readonly before: string; readonly after: string } | undefined {
+	const at = verb.params.indexOf(object);
+	if (at === -1) return undefined;
+	const words = text({ ...verb, params: verb.params.with(at, MARK) });
+	const split = words.indexOf(MARK);
+	if (split === -1) return undefined;
+	// A language naming the object twice keeps the later ones as plain words.
+	return { before: words.slice(0, split), after: words.slice(split + MARK.length).replaceAll(MARK, object) };
 }
 
 /** A thought's words: "Thinking…" while it is written, "Thought" after. */

@@ -6,7 +6,7 @@ import { admin, bool, editor, type IdOf, method, obj, opt, type Static, str, vie
 import { messages } from "./messages.ts";
 import { promptPlugin } from "./plugin.ts";
 
-// The plugin's message catalog, for translations (`translations-de`).
+// The plugin's message catalog, for translations (`translations`).
 export { messages } from "./messages.ts";
 
 /** An instructions text: no limit of its own, so people may write as much as they want the agents to read. */

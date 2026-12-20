@@ -108,7 +108,7 @@ describe("agent tools in Settings and Override here", () => {
 				],
 				["Tool selection", ["manage"]],
 			],
-			"Deleted places and things can’t be restored.",
+			"Deleted places and things can't be restored.",
 		));
 	it("keeps the scope of review comments next to the review switches", () =>
 		checkPage(

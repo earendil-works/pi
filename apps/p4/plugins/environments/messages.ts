@@ -10,10 +10,9 @@ export const messages = environmentsPlugin.messages({
 		tickWork: "Work here",
 		machines: "Machines",
 		thisDevice: "This device",
-		notHere: "This machine is not available here.",
+		notHere: "This machine isn't available here.",
 		noUse: "You may not use this machine here.",
 		noWork: "Agents may not work on this machine here.",
-		machinesLine: "The machines the sessions here may work on.",
 		/** A folder that can't be placed on its machine (a location, a program's folder). */
 		folderUnreachable: "The machine can't be reached now, so the folder can't be checked.",
 		folderMissing: (path: string) => `There is no folder ${path} on this machine.`,

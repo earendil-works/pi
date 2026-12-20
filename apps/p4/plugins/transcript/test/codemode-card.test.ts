@@ -32,8 +32,8 @@ describe("code mode's card", () => {
 	it("says it ran a script, is running one, and counts them", () => {
 		assert.equal(codemodeWords.describe!(CALL).verb.key, "ranScript");
 		assert.equal(codemodeWords.running!({ ...CALL, status: "running" }).verb.key, "runningScript");
-		const summary = codemodeWords.summary!(3);
-		assert.deepEqual([summary.message.key, summary.message.params, summary.count], ["ranScripts", [3], 3]);
+		const summary = codemodeWords.summary!(3, "later");
+		assert.deepEqual([summary.message.key, summary.message.params, summary.count], ["ranScripts", [3, "later"], 3]);
 	});
 
 	it("shows the script's output without code mode's header", () => {

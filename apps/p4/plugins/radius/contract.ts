@@ -37,7 +37,7 @@ import {
 import { messages } from "./messages.ts";
 import { radiusPlugin } from "./plugin.ts";
 
-// The plugin's message catalog, for translations (`translations-de`).
+// The plugin's message catalog, for translations (`translations`).
 export { messages } from "./messages.ts";
 
 /** A machine's Radius server id (a UUID, as Radius gives it). */

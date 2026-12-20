@@ -8,7 +8,7 @@ import { arr, type IdOf, method, obj, opt, str, viewer } from "@earendil-works/p
 import { messages } from "./messages.ts";
 import { publicAddressPlugin } from "./plugin.ts";
 
-// The plugin's message catalog, for translations (`translations-de`).
+// The plugin's message catalog, for translations (`translations`).
 export { messages } from "./messages.ts";
 
 /** At most this many host names. */

@@ -3,7 +3,7 @@
 
 import { transcriptPlugin } from "./plugin.ts";
 
-// The plugin's message catalog, for translations (`translations-de`).
+// The plugin's message catalog, for translations (`translations`).
 export { messages } from "./messages.ts";
 
 /** A session's own view (`pi.transcript.session`): its transcript above its composer. */

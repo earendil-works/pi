@@ -35,12 +35,12 @@ export function saidOf(value: LocationPickerValue): Said {
 
 /**
  * A location in plain words: the machine and the folder (a pill and an icon's tooltip: machine first; a phrase: the
- * folder's path below the home, "at build-box" after it off This device, "~/code/pi" or "~/code/pi at build-box", a
- * scratch folder "a scratch folder", "a scratch folder at build-box", "at" marked `data-sessions-location-joiner` for the
- * sentence's quiet words; a row: folder first; a header's line: machine first, on This device the folder alone, as the
- * session's read-only line), the folder as `~/…` below the machine's home once known (`useLocationFolder`); a folder
- * `null` This device's home (`~`), or `empty`'s words; a scratch folder as "Scratch folder" ("a scratch folder" in a
- * phrase).
+ * folder's path below the home, placed with the machine off This device as the language says it, "~/code/pi" or
+ * "~/code/pi at build-box", a scratch folder "a scratch folder", "a scratch folder at build-box", the joining words
+ * ("at") marked `data-sessions-location-joiner` for the sentence's quiet words; a row: folder first; a header's line:
+ * machine first, on This device the folder alone, as the session's read-only line), the folder as `~/…` below the
+ * machine's home once known (`useLocationFolder`); a folder `null` This device's home (`~`), or `empty`'s words; a
+ * scratch folder as "Scratch folder" ("a scratch folder" in a phrase).
  */
 export function LocationWords({
 	workspace,
@@ -76,23 +76,60 @@ function Words({ workspace, said, look }: Pick<LocationPickerProps, "workspace" 
 	// machine before This device is known: most Pis have one).
 	const here = at === null || at === device;
 	if (look === "phrase")
-		return <>{phraseOf(said.kind, folder, here || device === undefined ? undefined : machine, t("atJoiner"))}</>;
+		return (
+			<>
+				{phraseOf(said.kind, folder, here || device === undefined ? undefined : machine, (words, on) =>
+					t("folderAtMachine", words, on),
+				)}
+			</>
+		);
 	return <>{look === "line" && here ? folder.short : t("machineFolder", machine, folder.short)}</>;
 }
 
 /**
  * A phrase's words (see `LocationWords`): a folder as its path below the home (`~/code/pi`), a scratch folder as "a
- * scratch folder"; "at <machine>" after either off This device.
+ * scratch folder"; off This device placed with the machine by `at` ("~/code/pi at build-box"), its joining words
+ * marked `data-sessions-location-joiner`.
  */
-function phraseOf(kind: Said["kind"], folder: LocationFolder, machine: string | undefined, joiner: string): ReactNode {
+function phraseOf(
+	kind: Said["kind"],
+	folder: LocationFolder,
+	machine: string | undefined,
+	at: (folder: string, machine: string) => string,
+): ReactNode {
 	const words = kind === "folder" ? folder.short : folder.name;
 	if (machine === undefined) return words;
-	return (
-		<>
-			{words} <span data-sessions-location-joiner="">{joiner}</span> {machine}
-		</>
-	);
+	// Rendered with marks in the folder's and the machine's places: what lies between them is the language's joining
+	// words, wherever it puts them; their spaces stay outside the quiet words, as the sentence's own.
+	const nodes: ReactNode[] = [];
+	let offset = 0;
+	for (const part of at(FOLDER_MARK, MACHINE_MARK).split(MARKS)) {
+		if (part === FOLDER_MARK) nodes.push(words);
+		else if (part === MACHINE_MARK) nodes.push(machine);
+		else {
+			const joiner = part.trim();
+			const start = part.indexOf(joiner);
+			nodes.push(
+				part.slice(0, start),
+				joiner === "" ? null : (
+					<span data-sessions-location-joiner="" key={offset}>
+						{joiner}
+					</span>
+				),
+				part.slice(start + joiner.length),
+			);
+		}
+		offset += part.length;
+	}
+	return nodes;
 }
+
+/** Stand for the folder and the machine while a phrase's words render: private use characters, which no text writes. */
+const FOLDER_MARK = "\uE000";
+const MACHINE_MARK = "\uE001";
+
+/** Splits a phrase's rendered words at the marks, keeping them. */
+const MARKS = /(\uE000|\uE001)/u;
 
 /**
  * A location's folder in words: as `~` or `~/…` below its machine's home once known (`short`); by its name in a
@@ -129,7 +166,7 @@ export function useChoiceText(
 	const name =
 		at === device ? undefined : (machinesHold.rows.find((row) => row.machine === at)?.name ?? t("machineGone"));
 	const words = choice === null || choice.kind === "scratch" ? t("scratchFolder") : folder.short;
-	return name === undefined ? words : `${words} ${t("atJoiner")} ${name}`;
+	return name === undefined ? words : t("folderAtMachine", words, name);
 }
 
 /** This device's machine where `workspace` is, once its row is known. */

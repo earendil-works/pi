@@ -3,7 +3,7 @@
 
 import { homePlugin } from "./plugin.ts";
 
-// The plugin's message catalog, for translations (`translations-de`).
+// The plugin's message catalog, for translations (`translations`).
 export { messages } from "./messages.ts";
 
 /** The home app (`pi.home.app`), a global app drawing home as a launcher. */

@@ -23,10 +23,10 @@ export const subagentCard: ToolCard = {
 		return { kind: "agent", verb, object: name };
 	},
 	running: (call) => {
-		const { verb, name, spawn } = wordsOf(call);
-		return { kind: "agent", verb: spawn ? messages.message("spawning") : verb, object: name };
+		const { running, name } = wordsOf(call);
+		return { kind: "agent", verb: running, object: name };
 	},
-	summary: (count) => ({ message: messages.message("calls", count), count }),
+	summary: (count, place) => ({ message: messages.message("calls", count, place), count }),
 };
 
 /** The spawn tool's card: a row of its own, its item the subagent it started (see the file's head). */

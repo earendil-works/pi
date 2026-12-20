@@ -29,7 +29,7 @@ The preferences shipped today:
 
 Open your settings (the account at the end of the title bar, or the command "Open your settings") and choose
 Preferences: a pick in a row is saved at once and every page you have open follows it. A pick that can't be
-saved says "Could not save your preference. Try again." under it.
+saved says "Couldn't save your preference. Try again." under it.
 
 ## Rules
 
