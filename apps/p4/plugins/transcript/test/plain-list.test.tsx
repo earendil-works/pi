@@ -81,6 +81,7 @@ describe("the transcript's list", () => {
 					restoreAnchor={() => false}
 					deferEarlier={false}
 					earlier={false}
+					growing={false}
 					onEarlier={() => {}}
 					toEndLabel="Scroll to the end"
 				/>,

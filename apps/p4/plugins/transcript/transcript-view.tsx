@@ -512,6 +512,7 @@ function Conversation(
 										reveal={reveal}
 										deferEarlier={deferEarlier}
 										earlier={committed[0]?.kind === "edge" && committed[0].more}
+										growing={busy}
 										onEarlier={onEarlier}
 										toEndLabel={t("toEnd")}
 										scrollerRef={(element) => {

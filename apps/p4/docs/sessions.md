@@ -463,10 +463,15 @@ rows' data stays in the model). A gap loads once it is within a viewport of the 
 row (the edge) is never the row kept (`overflow-anchor: none` on it, and on a run's or compaction's row right after it
 or after a gap, whose key follows the row before it, so it is drawn anew as a page arrives there): it stays first as an earlier page arrives below it, and a reader kept by it would be
 carried page by page to the conversation's start. Chromium keeps no row at the scroller's first pixel, so there nothing
-is asked for: at rest the list steps a pixel down first. Safari before 27 has no scroll anchoring: there no row is
-skipped (nor in Safari 27, which has no `overflow-clip-margin`), and a small fallback (`list/keep-row.ts`) keeps the reader's row: rows that come above the first one drawn
-wait while the reader scrolls (a finger down, a fling or a wheel's scroll running), and at rest one write puts the
-reader's first visible row back where it was. Back draws from 10 rows above the row the chrome asks for to the end,
+is asked for: the list steps a pixel down first, once no finger is down. The next earlier page is asked for once fewer
+than 30 rows are left above the drawn ones, so a fast flick finds it there. Safari before 27 has no scroll anchoring,
+and drops a scroll position written while its scroll moves (iOS stops the fling; macOS draws it for a frame and goes on
+from where it was): there no row is skipped (nor in Safari 27, which has no `overflow-clip-margin`), and the scroller
+stands on the side that doesn't change (`list/edges.ts`): on its end (`flex-direction: column-reverse`, its scroll
+position 0 at the end and negative above) while nothing grows there, so rows coming or changing above the reader (an
+earlier page, rows drawn again, a message folding) move nothing, with no write, also during a flick; on its top while a
+run goes on (`growing`), so an answer growing below the reader moves nothing, rows above then drawn only at rest. It
+turns at rest, with one write, and what still moves the reader is put back at rest with one write (`list/keep-row.ts`). Back draws from 10 rows above the row the chrome asks for to the end,
 each laid out whole as it is drawn, before the frame paints. A row is marked seen two frames after it mounts (the
 browser remembers a height only from a frame it laid out), and not in a pane hidden from its start until it shows. A
 seen row is skipped only where the browser anchors and widens a row's clip (`overflow-clip-margin`, not in Safari):

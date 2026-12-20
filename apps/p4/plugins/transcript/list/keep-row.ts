@@ -1,7 +1,8 @@
 // The list's fallback where the browser has no scroll anchoring (Safari before 27; `plain-list.tsx`): the reader's
-// first visible row, read at rest, and the one scroll position that puts it back where it was once rows above it came
-// or changed. Only ever written at rest: the list holds rows back while the reader scrolls (iOS undoes a position
-// written under a finger or a fling, and stops the fling).
+// first visible row, and the one scroll position that puts it back where it was once rows around it changed. The
+// scroller stands on its end there, so only rows below the reader (an answer streaming) move it. Only ever written at
+// rest: iOS undoes a position written under a finger or a fling and stops the fling, and macOS draws it for a frame
+// and goes on from where it was.
 
 /**
  * A row the reader sees: its element, its anchor and its top in the scroller's viewport, from the viewport's top. The

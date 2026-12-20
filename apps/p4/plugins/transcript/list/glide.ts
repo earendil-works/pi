@@ -2,6 +2,8 @@
 // It starts at most one list height before the end (a farther start jumps there first) and aims at the end as it is in
 // each frame: rows measured during the glide move it. The motion tokens are 0 under reduced motion: one step then.
 
+import { endTop } from "./edges.ts";
+
 /** A glide under way: `stop` leaves the list where it is. */
 export type Glide = { readonly stop: () => void };
 
@@ -11,13 +13,13 @@ export type Glide = { readonly stop: () => void };
  */
 export function glideToEnd(element: HTMLElement, write: (top: number) => void, done: () => void): Glide {
 	const duration = tokenMs(element, "--semantic-transition-movement-scroll-duration");
-	const from = Math.max(element.scrollTop, element.scrollHeight - 2 * element.clientHeight);
+	const from = Math.max(element.scrollTop, endTop(element) - element.clientHeight);
 	if (from > element.scrollTop) write(from);
 	const start = performance.now();
 	let frame = 0;
 	const step = (now: number) => {
 		const t = duration === 0 ? 1 : Math.min(1, (now - start) / duration);
-		const end = element.scrollHeight - element.clientHeight;
+		const end = endTop(element);
 		write(from + (end - from) * (1 - (1 - t) ** 3));
 		if (t < 1) frame = requestAnimationFrame(step);
 		else done();

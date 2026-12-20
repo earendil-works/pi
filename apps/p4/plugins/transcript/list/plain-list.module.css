@@ -38,6 +38,20 @@
 }
 
 /*
+ * Where the browser has no scroll anchoring (Safari before 27), the scroller stands on its end: its scroll position
+ * counts from the end, so rows coming or changing above the reader move nothing on screen, with no write
+ * (`edges.ts`).
+ */
+.scroller[data-reversed] {
+	display: flex;
+	flex-direction: column-reverse;
+}
+
+.scroller[data-reversed] > .content {
+	flex: none;
+}
+
+/*
  * A row is laid out whole as it is drawn; from the next frame on (`data-seen`, the list's) it is neither laid out nor
  * painted while off screen (`content-visibility: auto`), at the height the browser remembered from that first layout
  * (`auto`; the 0 is never used). Skipped, it contains its paint, so its box spans the column's padding: what it hangs

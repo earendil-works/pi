@@ -88,6 +88,16 @@ export class ScrollGesture {
 		if (this.#tail !== undefined) this.#open();
 	}
 
+	/**
+	 * The scroll came back to rest at the list's top after its bounce (Safari's rubber band): over at once, unless a
+	 * finger is down. Nothing moves the list after its bounce, and the tail would wait out timers a busy page delays.
+	 */
+	rested(): void {
+		if (this.#down || this.#tail === undefined) return;
+		this.#close();
+		this.#settled();
+	}
+
 	/** The list is gone: nothing waits. */
 	dispose(): void {
 		this.#close();
