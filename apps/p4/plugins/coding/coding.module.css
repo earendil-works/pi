@@ -1089,7 +1089,8 @@
 
 .dockLine:has([data-coding-here], [data-subagents-bar]) {
 	position: absolute;
-	inset-block-end: 100%;
+	/* 8px above the composer, as the dock's own gap. */
+	inset-block-end: calc(100% + var(--semantic-dimension-space-gap-small));
 	inset-inline: 0;
 	z-index: 3;
 	isolation: isolate;
@@ -1104,7 +1105,9 @@
 	content: "";
 	position: absolute;
 	z-index: -1;
-	inset-block: calc(-1 * var(--semantic-dimension-space-padding-xxx-large)) 0;
+	/* Down to the composer's top edge, across the gap below the row. */
+	inset-block: calc(-1 * var(--semantic-dimension-space-padding-xxx-large))
+		calc(-1 * var(--semantic-dimension-space-gap-small));
 	inset-inline: calc(-1 * var(--transcript-column-padding, 0px));
 	background-color: var(--semantic-color-background-canvas);
 	/* As the list's top fade (`plain-list.module.css`): solid only at the composer's edge, thinning fast above it. */
@@ -1113,7 +1116,11 @@
 }
 
 .conversation:has(.dockLine :is([data-coding-here], [data-subagents-bar])) {
-	--transcript-dock-overlap: calc(var(--semantic-dimension-size-small) + var(--semantic-dimension-space-gap-small));
+	--transcript-dock-overlap: calc(
+		var(--semantic-dimension-size-small) +
+		2 *
+		var(--semantic-dimension-space-gap-small)
+	);
 }
 
 .dockStart {
