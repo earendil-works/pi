@@ -6,7 +6,7 @@
 // The face shows at once, whole: hidden while its parts load (each drawn by its own plugin once its hold answers), at
 // most `DRAW_WAIT_MS`, so it never arrives in stages.
 
-import { Button, Switch } from "@earendil-works/elanor-react";
+import { Button } from "@earendil-works/elanor-react";
 import {
 	type Context,
 	type KeptFrom,
@@ -28,6 +28,7 @@ import {
 	RowList,
 	RowNote,
 	type SettingsManage,
+	SwitchRow,
 	ThingPart,
 	useAction,
 	useKindIcon,
@@ -364,24 +365,15 @@ function FromLine({
 					<RowNote>{t("readOnlyFrom", place)}</RowNote>
 				)
 			) : (
-				<RowNote
-					data={{ "data-things-from-line": "hide" }}
-					end={
-						<Switch.Root
-							aria-label={t("hideFrom", place)}
-							checked={row.hidden}
-							data-things-hide={row.thing}
-							disabled={action.pending}
-							onCheckedChange={(hidden) =>
-								action.run((ctx) => hide.hideThing({ thing: row.thing, shown: !hidden }, ctx))
-							}
-						>
-							<Switch.Thumb />
-						</Switch.Root>
-					}
-				>
-					{overrideLine ? t("hideHere") : t("hideFrom", place)}
-				</RowNote>
+				<RowList data={{ "data-things-from-line": "hide" }}>
+					<SwitchRow
+						checked={row.hidden}
+						data={{ "data-things-hide": row.thing }}
+						disabled={action.pending}
+						label={overrideLine ? t("hideHere") : t("hideFrom", place)}
+						onChange={(hidden) => action.run((ctx) => hide.hideThing({ thing: row.thing, shown: !hidden }, ctx))}
+					/>
+				</RowList>
 			)}
 			<EditWhereItLives
 				from={row.from}

@@ -166,8 +166,10 @@ describe("a managed thing's Settings face on stand-ins (phone)", () => {
 			assert.ok(document.querySelector(absent) === null, `no ${absent}`);
 		const checked = () => document.querySelector(hide)?.getAttribute("aria-checked");
 		assert.equal(checked(), "false", "shown here");
-		// The switch works: hidden here, and shown again.
-		await page.user.click(await present(hide));
+		// Pressing the visible label disables the thing. Pressing the switch enables it again.
+		const label = await present('[data-things-from-line="hide"] label');
+		assert.equal(label.textContent, "From Global · Disable here");
+		await page.user.click(label);
 		await waitFor(() => assert.equal(checked(), "true", "hidden here"));
 		await page.user.click(await present(`${hide}:not([disabled])`));
 		await waitFor(() => assert.equal(checked(), "false", "shown again"));
