@@ -329,9 +329,9 @@
 }
 
 /*
- * On a touch screen the icons stay small (Mario: 48px squares with 20px icons read huge next to other chat apps'), 8px
- * further apart; each of an answer's is a finger's target through an unseen area around it (page.md, "Phone and
- * desktop"): 48px tall, and as wide as the room to its neighbour, so targets never overlap. The row keeps room above
+ * On a touch screen the icons stay small and as close as on a desktop (Mario: 48px squares with 20px icons read huge
+ * next to other chat apps'); each of an answer's is a finger's target through an unseen area above and below it
+ * (page.md, "Phone and desktop"): 48px tall, as wide as its button, so targets never overlap. The row keeps room above
  * and below for the targets' halves: the answer's text above stays the text's to press, and a row clips what reaches
  * past its end. A queued message's are Elanor's own targets (its footer's buttons 48px tall), without the margin that
  * pulls them over the bubble's text.
@@ -342,10 +342,6 @@
 		padding-block-end: calc((var(--semantic-dimension-size-x-large) - var(--semantic-dimension-size-small)) / 2);
 	}
 
-	.answerActions {
-		gap: var(--semantic-dimension-space-gap-small);
-	}
-
 	.answerActions > * {
 		position: relative;
 	}
@@ -354,7 +350,7 @@
 		content: "";
 		position: absolute;
 		inset-block: calc((var(--semantic-dimension-size-x-large) - 100%) / -2);
-		inset-inline: calc(var(--semantic-dimension-space-gap-small) / -2);
+		inset-inline: 0;
 	}
 
 	.messageActions {
