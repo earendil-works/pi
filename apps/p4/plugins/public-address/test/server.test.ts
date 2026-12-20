@@ -1,7 +1,7 @@
 // The public address on a test server (one server for the file: each case uses host names of its own and asserts only
 // those): one seeded in Pi; a Viewer of Pi reads its host names and can't change them, its Admin (the owner) does; a
-// change removes, then adds at the end, the others kept, and two changes at once both hold; more than `HOSTS_MAX`
-// names are refused with nothing written; the HTTP server answers a request for a name only while it is listed;
+// change removes, then adds at the end, the others kept, and two changes at once both hold; a name no browser sends in
+// `Host` (`:443`, a port past 65535) and more than `HOSTS_MAX` names are refused with nothing written; the HTTP server answers a request for a name only while it is listed;
 // `others` names what another plugin allows; and the first name listed is the Pi's public address (`PublicAddresses`,
 // as https), none while none is listed.
 
@@ -106,6 +106,19 @@ describe("a change", () => {
 		const mine = after.filter((host) => /^[a-d]\.example$/.test(host));
 		assert.deepEqual(mine.sort(), ["b.example", "c.example", "d.example"]);
 		assert.equal(after.filter((host) => host === "b.example").length, 1, "a name added twice is listed once");
+	});
+
+	it("refuses a name no browser sends in `Host` (https's own port, a port past 65535), writing nothing", async () => {
+		for (const named of ["port.example:443", "port.example:99999"]) {
+			await assert.rejects(
+				editing(admin, (edit, ctx) => edit.change({ add: [named] }, ctx)),
+				(error) => isChordError(error, "invalid"),
+				named,
+			);
+		}
+		const hosts = await editing(admin, (edit, ctx) => edit.change({ add: ["port.example:8443"] }, ctx));
+		assert.ok(hosts.includes("port.example:8443"), "another port taken");
+		assert.ok(!hosts.some((host) => host === "port.example:443" || host === "port.example:99999"), "nothing written");
 	});
 
 	it(`refuses more than ${HOSTS_MAX} host names, writing nothing`, async () => {

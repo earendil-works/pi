@@ -37,27 +37,35 @@ const LOCAL = "http://127.0.0.1:4242";
 
 /**
  * A plugin allowing the host names `hosts` besides loopback and naming the first the Pi's public address (as https), as
- * the public address does; a relay's address beside it, as Radius's, with `relayed`.
+ * the public address does.
  */
-function allowing(hosts: readonly string[], relayed = false) {
+function allowing(...hosts: string[]) {
 	const named = plugin("test.hosts");
 	return {
 		name: named.name,
-		facet: defineFacet((host) => {
+		facet: defineFacet((host) =>
 			contribute(host, named.id("hosts"), (self) => {
 				self.contribute(Http, { hosts });
 				self.contribute(PublicAddresses, { kind: "host", origin: `https://${hosts[0]}` });
-			});
-			// An object contributes one value to a registry: the relay's comes from one of its own.
-			if (relayed)
-				contribute(host, named.id("relay"), (self) =>
-					self.contribute(PublicAddresses, {
-						kind: "relay",
-						origin: "https://pi.relay.example.net",
-						joinUrl: "https://relay.example.net/j/pi",
-					}),
-				);
-		}),
+			}),
+		),
+	};
+}
+
+/** A plugin naming a relay's address, ranked before a host name's, as Radius's does while remote access is on. */
+function relaying() {
+	const named = plugin("test.relay");
+	return {
+		name: named.name,
+		facet: defineFacet((host) =>
+			contribute(host, named.id("relay"), (self) =>
+				self.contribute(PublicAddresses, {
+					kind: "relay",
+					origin: "https://pi.relay.example.net",
+					joinUrl: "https://relay.example.net/j/pi",
+				}),
+			),
+		),
 	};
 }
 
@@ -206,7 +214,7 @@ describe("a device link", () => {
 
 describe("a device link's address", () => {
 	it("is the Pi's host name, as https, for a page on loopback or a relay's, also while a relay ranks first", async () => {
-		w = await signInWorld(context, [allowing(["pi.example.com", "other.example.com"], true)]);
+		w = await signInWorld(context, [allowing("pi.example.com", "other.example.com"), relaying()]);
 		const ada = await someone(w, "Ada");
 		for (const origin of [LOCAL, "https://relay.example.net"]) {
 			const { url } = await linkOf(w, ada, origin);
@@ -215,7 +223,7 @@ describe("a device link's address", () => {
 	});
 
 	it("is the page's own where the page is on one of the Pi's host names", async () => {
-		w = await signInWorld(context, [allowing(["pi.example.com", "other.example.com"])]);
+		w = await signInWorld(context, [allowing("pi.example.com", "other.example.com")]);
 		const { url } = await linkOf(w, await someone(w, "Ada"), "https://other.example.com");
 		assert.ok(url.startsWith(`https://other.example.com${LINK_PATH}#`), url);
 	});

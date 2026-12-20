@@ -1,10 +1,10 @@
 // "Sign in another device" (`device-link-panel.tsx`) on page stand-ins, the person's sign-ins (`MySignIns`) the case's:
 // what a link does and the button, or, opened to show one, a link made at once, one call; a press asks for a link at
 // the page's origin and shows it in a field with Copy, until when it works and its QR code, then offers a new one,
-// which replaces it (one call each); a link on a loopback address says it works only on this device, one at a host name
-// doesn't; an expired link goes, a line saying so; a refusal shows its words under the button. Without a host name
+// which replaces it (one call each); a link on a loopback address says to open it in another browser on this device and
+// has no QR code, one at a host name doesn't; an expired link goes, a line saying so; a refusal shows its words under the button. Without a host name
 // (`PublicOrigin`'s `host`) the plugins' parts at `device` (`PublicAddressParts`) follow, in their order; with one,
-// none. (A page stand-in is no loopback address: the hint for one is the browser test's, `me-modal-route.test.ts`.)
+// none.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -116,11 +116,13 @@ describe("Sign in another device", () => {
 		assert.deepEqual(on.errors, []);
 	});
 
-	it("says a link on a loopback address works only on this device", async () => {
+	it("says to open a link on a loopback address in another browser on this device, with no QR code", async () => {
 		const on = await opened(() => link("http://127.0.0.1:4242", 1));
 		await on.user.click(on.screen.getByRole("button", { name: "Sign in another device" }));
 		await shown();
-		await on.screen.findByText(messages("deviceLinkLocal"));
+		await on.screen.findByText(/^Open this link in another browser on this device before .+\. It works once;/);
+		assert.ok(document.querySelector("[data-device-link-local]") !== null);
+		assert.ok(document.querySelector("[data-things-qr]") === null, "no QR code");
 	});
 
 	it("takes an expired link away, saying so", async () => {

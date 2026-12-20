@@ -51,8 +51,8 @@ export default defineFacet((_host, self) => {
 	self.contribute(Components, [componentOf(RadiusMark, RadiusSymbol), componentOf(RadiusSignIn, RadiusSignInView)]);
 	profileRow(self, { slot: "profile", part: radiusPlugin.id("profile"), component: RadiusProfileRow });
 	self.contribute(PublicAddressParts, [
-		{ slot: "invite", part: radiusPlugin.id("remote-offer"), order: 10, component: RemoteOffer },
-		{ slot: "device", part: radiusPlugin.id("remote-address"), order: 10, component: RemoteDevicePart },
+		{ slot: "invite", part: radiusPlugin.id("invite-offer"), order: 10, component: RemoteOffer },
+		{ slot: "device", part: radiusPlugin.id("device-offer"), order: 10, component: RemoteDevicePart },
 	]);
 	self.contribute(MachineSettingsParts, [
 		{ slot: "end", part: radiusPlugin.id("this-device"), component: ThisDevicePart },

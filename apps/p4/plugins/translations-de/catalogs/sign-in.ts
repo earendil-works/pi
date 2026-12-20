@@ -42,8 +42,8 @@ export const catalog = {
 			`Öffne diesen Link vor ${formatTime(until, UNTIL)} auf dem anderen Gerät. Er funktioniert einmal; ein neuer Link ersetzt ihn.`,
 		deviceLinkLabel: "Anmeldelink",
 		deviceLinkQr: "Der Anmeldelink als QR-Code",
-		deviceLinkLocal:
-			"Dieser Link funktioniert nur auf diesem Gerät: Dieses Pi hat keine Adresse, die andere Geräte erreichen.",
+		deviceLinkOpenHere: (until: number) =>
+			`Öffne diesen Link vor ${formatTime(until, UNTIL)} in einem anderen Browser auf diesem Gerät. Er funktioniert einmal; ein neuer Link ersetzt ihn.`,
 		deviceLinkExpired: "Der Link ist abgelaufen. Erstelle einen neuen.",
 		copy: "Kopieren",
 		linkNoAddress:

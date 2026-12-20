@@ -178,7 +178,6 @@ export function serveStandIns(
 		readonly workspaceKinds: readonly WorkspaceKind[];
 		readonly filePolicy: readonly FilePolicyRow[];
 		readonly publicOrigin: string | null;
-		readonly publicRelay: string | null;
 		readonly publicHost: string | null;
 	},
 ): void {
@@ -244,7 +243,6 @@ export function serveStandIns(
 	host.serve(FilePolicy, () => ({ kinds: constant([...seed.filePolicy]) }));
 	host.serve(PublicOrigin, () => ({
 		origin: constant(seed.publicOrigin),
-		relay: constant(seed.publicRelay),
 		host: constant(seed.publicHost),
 	}));
 	host.serve(

@@ -19,8 +19,8 @@ export default defineFacet((_host, self) => {
 		settings: { component: AddressSettings, read: SETTINGS_READ },
 	});
 	self.contribute(PublicAddressParts, [
-		{ slot: "invite", part: publicAddressPlugin.id("host-offer"), order: 20, component: HostNameOffer },
-		{ slot: "device", part: publicAddressPlugin.id("host-offer-device"), order: 20, component: HostNameOffer },
+		{ slot: "invite", part: publicAddressPlugin.id("invite-offer"), order: 20, component: HostNameOffer },
+		{ slot: "device", part: publicAddressPlugin.id("device-offer"), order: 20, component: HostNameOffer },
 	]);
 	self.contribute(Translations, messages.translations);
 });

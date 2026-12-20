@@ -1,43 +1,30 @@
-// The Radius plugin's parts where a link works only on this device (`address-parts.tsx`) on page stand-ins: in "Sign in
-// another device", for an owner, the Pi's Radius address (`PublicOrigin`'s `relay`) to open on the other device, with
-// Copy and its QR code; without one, the link opening Global → Radius to turn remote access on, as under an invite link;
-// nothing for a person who is no owner, also while the Pi has a Radius address.
+// The Radius plugin's parts where a link works only on this device (`address-parts.tsx`) on page stand-ins
+// (`account-stand-ins.tsx`: Pi with the Radius thing, Manage on it): in "Sign in another device", for an owner while
+// remote access is online, the Pi's page in Radius (`remoteStatus`' `url`) to open on the other device, with Copy and
+// its QR code; otherwise (off, connecting, online with no page known) the link opening the Radius thing's Settings to
+// turn remote access on, as under an invite link; nothing for an Admin who is no owner, also while remote access is
+// online.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, PI_WORKSPACE, PublicOrigin } from "@earendil-works/p4/v1";
-import { ids } from "@earendil-works/p4/v1/testing";
-import { type PageStandIns, pageStandIns } from "@earendil-works/p4/v1/testing/page";
-import { useHeld, useThings, useWorkspace } from "@earendil-works/p4/v1/web";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import type { PageStandIns } from "@earendil-works/p4/v1/testing/page";
+import { useThing, useWatch } from "@earendil-works/p4/v1/web";
+import { waitFor } from "@testing-library/dom";
 import { RemoteDevicePart, RemoteOffer } from "../address-parts.tsx";
 import { RadiusAccount } from "../contract.ts";
 import { messages } from "../messages.ts";
+import { account, accountPage, pi, remoteStatus } from "./account-stand-ins.tsx";
 
-const pi = ids.workspace("pi");
-const account = ids.thing("radius", RadiusAccount);
-
-/** The Pi's address at Radius. */
-const RELAY = "https://pi-anna.relay.test";
+/** The Pi's page in Radius. */
+const PAGE = "https://radius.example/pi/example/0aeb3d47";
 
 let page: PageStandIns | undefined;
 afterEach(() => page?.close(context));
 
-/** The parts on a page signed in as Anna, an owner when `owner`, the Pi's Radius address `relay` (none: no address). */
-async function opened(owner: boolean, relay?: string): Promise<PageStandIns> {
-	page = await pageStandIns(
-		{
-			builtIns: ["things"],
-			as: { person: ids.person("anna"), name: "Anna", owner },
-			...(relay === undefined ? {} : { publicOrigin: relay, publicRelay: relay }),
-			tree: {
-				workspace: pi,
-				kind: ids.kind("pi.things.pi"),
-				name: "Pi",
-				things: [{ thing: account, kind: RadiusAccount.name, name: "Radius connection", ticks: ["read"] }],
-			},
-		},
-		context,
-	);
+/** The parts on a page for Anna, Pi's owner, or Kim, an Admin who is no owner. */
+async function opened(owner: boolean): Promise<PageStandIns> {
+	page = await accountPage({ owner });
 	page.render(
 		<>
 			<div data-test-slot="device">
@@ -46,55 +33,62 @@ async function opened(owner: boolean, relay?: string): Promise<PageStandIns> {
 			<div data-test-slot="invite">
 				<RemoteOffer />
 			</div>
-			<Held />
+			<StatusRead />
 		</>,
 	);
 	return page;
 }
 
-/** What the parts hold (the public origins, Pi, its Radius things), held alike and marked once all are ready. */
-function Held() {
-	const origins = useHeld(PublicOrigin, {}, ["relay"]);
-	const workspace = useWorkspace(PI_WORKSPACE, ["info"]);
-	const listed = useThings(pi, { kind: RadiusAccount });
-	const ready =
-		origins.kind === "ready" &&
-		origins.held.data.relay !== undefined &&
-		workspace.kind === "ready" &&
-		workspace.held.data.info.present &&
-		listed.kind === "ready";
-	return ready ? <span data-test-held="" /> : null;
+/** Remote access's status beside the parts' (one reference), marked with it once read. */
+function StatusRead() {
+	const hold = useThing(RadiusAccount, pi, account, []);
+	const status = useWatch(hold.kind === "ready" ? hold.held.can.manage?.remoteStatus : undefined);
+	return status === undefined ? null : <output data-test-status={status.status} />;
 }
 
-/** Once everything the parts read is there. */
-const settled = (on: PageStandIns) =>
-	on.screen.findByText((_text, element) => element?.hasAttribute("data-test-held") === true);
+/** Once the status read is `status`. */
+const read = (on: PageStandIns, status: string) =>
+	on.screen.findByText((_text, element) => element?.getAttribute("data-test-status") === status);
+
+/** The offer link in `slot`, if drawn. */
+const offerIn = (slot: string) => document.querySelector(`[data-test-slot="${slot}"] [data-radius-remote-offer]`);
 
 describe("the Radius parts where a link works only on this device", () => {
-	it("give an owner the Pi's Radius address to open on the other device, with Copy and its QR code", async () => {
-		const on = await opened(true, RELAY);
+	it("give an owner the Pi's page in Radius while remote access is online, with Copy and its QR code", async () => {
+		const on = await opened(true);
+		remoteStatus.set({ status: "online", url: PAGE });
 		await on.screen.findByText(messages("remoteDeviceOpen"));
 		const field = await on.screen.findByRole("textbox", { name: messages("remoteAddressLabel") });
-		assert.equal((field as HTMLInputElement).value, RELAY);
+		assert.equal((field as HTMLInputElement).value, PAGE);
 		assert.ok(document.querySelector("[data-radius-device-copy]") !== null, "Copy");
 		assert.ok(document.querySelector(`[data-things-qr][aria-label="${messages("remoteAddressQr")}"]`) !== null, "QR");
+		assert.ok(offerIn("device") === null, "no offer beside it");
 		assert.deepEqual(on.errors, []);
 	});
 
-	it("give an owner the link to turning remote access on without a Radius address, in both places", async () => {
+	it("give an owner the link to turning remote access on otherwise, in both places", async () => {
 		const on = await opened(true);
-		await settled(on);
-		for (const slot of ["device", "invite"]) {
-			const link = document.querySelector(`[data-test-slot="${slot}"] [data-radius-remote-offer]`);
-			assert.equal(link?.textContent, messages("turnOnRemote"), slot);
-			assert.ok(link?.getAttribute("href")?.includes(account), slot);
+		for (const status of [{ status: "off" }, { status: "online", url: null }] as const) {
+			remoteStatus.set(status);
+			await read(on, status.status);
+			for (const slot of ["device", "invite"]) {
+				const link = await waitFor(() => {
+					const found = offerIn(slot);
+					assert.ok(found !== null, `${status.status}: ${slot}`);
+					return found;
+				});
+				assert.equal(link.textContent, messages("turnOnRemote"));
+				assert.ok(link.getAttribute("href")?.includes(account), slot);
+			}
+			assert.ok(document.querySelector("[data-radius-device-address]") === null, "no page");
 		}
 		assert.deepEqual(on.errors, []);
 	});
 
-	it("give anyone else nothing, also while the Pi has a Radius address", async () => {
-		const on = await opened(false, RELAY);
-		await settled(on);
+	it("give an Admin who is no owner nothing, also while remote access is online", async () => {
+		const on = await opened(false);
+		remoteStatus.set({ status: "online", url: PAGE });
+		await read(on, "online");
 		assert.equal(document.querySelector('[data-test-slot="device"]')?.childElementCount, 0);
 		assert.equal(document.querySelector('[data-test-slot="invite"]')?.childElementCount, 0);
 		assert.deepEqual(on.errors, []);

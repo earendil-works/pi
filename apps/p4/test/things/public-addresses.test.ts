@@ -1,6 +1,6 @@
 // This Pi's public addresses (`PublicAddresses`, `public-address-object.ts`, target §10) as a relay that is no Radius
 // and a host name contribute them (test plugins): an invite link starts at the relay's join URL with its token in the
-// path, and the page's `PublicOrigin` answers the relay's origin as `origin` and `relay`; a host name's alone starts
+// path, and the page's `PublicOrigin` answers the relay's origin as `origin`; a host name's alone starts
 // the link at its own invite page, the token after `#`, and is `origin` and `host`; with both, the relay's ranks first
 // and the host name stays `host`; with none contributed, or one withdrawn (`null`), the link is the base's invite path with the
 // token after `#` and the origins `null`. A second contribution of a kind is reported, the first kept.
@@ -84,7 +84,7 @@ function invite(pi: WorkspaceId, principal: P4Principal): Promise<string> {
 function originUntil(
 	principal: P4Principal,
 	done: (origin: string | null) => boolean,
-	member: "origin" | "relay" | "host" = "origin",
+	member: "origin" | "host" = "origin",
 ): Promise<string | null> {
 	return w!.host.root(
 		async (ctx) => until((await ctx.get(PublicOrigin, {}))[member], done, within(`the public ${member}`, ctx)),
@@ -103,7 +103,6 @@ describe("the public addresses", () => {
 		assert.ok(url.startsWith(`${join}/`), url);
 		assert.match(url.slice(join.length + 1), /^[0-9a-f-]{36}\.[\w-]+$/, "the token in the path");
 		assert.equal(await originUntil(principal, () => true, "host"), null, "no host name");
-		assert.equal(await originUntil(principal, () => true, "relay"), RELAYED.origin, "the relay's");
 		assert.equal(await originUntil(principal, () => true), RELAYED.origin);
 		contributed.set(null);
 		assert.equal(await originUntil(principal, (origin) => origin === null), null, "withdrawn: no origin");

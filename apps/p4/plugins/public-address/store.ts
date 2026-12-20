@@ -5,6 +5,7 @@
 import { type FacetHost, invalid, method, obj, type P4Principal } from "@earendil-works/p4/v1";
 import { HOSTS_MAX, Hosts, HostsChange } from "./contract.ts";
 import { messages } from "./messages.ts";
+import { hostOf } from "./own.ts";
 import { publicAddressPlugin } from "./plugin.ts";
 
 /** The stored host names: none until someone adds one. */
@@ -36,6 +37,13 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		return {
 			hosts: self.derive([stored], ([{ hosts }]) => hosts),
 			change: async ({ add = [], remove = [] }, ctx) => {
+				// A trust boundary: the schema's pattern lets a port past 65535 or https's own `:443` through, names no
+				// browser sends in `Host`.
+				const named = add.find((each) => hostOf(each) !== each);
+				if (named !== undefined)
+					throw invalid("args", `public-address: ${JSON.stringify(named)} is no host name as a browser sends it`, {
+						message: messages.message("notHost"),
+					});
 				let hosts: string[] = [];
 				await stored.change((draft) => {
 					const kept = draft.hosts.filter((each) => !remove.includes(each));

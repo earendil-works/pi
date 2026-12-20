@@ -24,7 +24,7 @@ export default defineFacet((host) => {
 			};
 		},
 	});
-	// A host-lifetime object: its contribution follows the stored names.
+	// A host-lifetime object (named for its first contribution): both contributions follow the stored names.
 	contribute(host, publicAddressPlugin.id("admission"), (self) => {
 		const store = self.get(PublicAddressStore, {});
 		self.contribute(

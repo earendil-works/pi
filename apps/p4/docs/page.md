@@ -1248,7 +1248,10 @@ files upload at `attach`; completions at `suggestions` with fields of their own 
 `PiSettings` (`/v1/web`: a row of Pi's Settings face in `this-pi`, its owners' This Pi, the chrome's Plugins 10 and
 Policy 11 among them, or in `things`, after Pi's things), `MachineSettingsParts` (`/v1/web/environments`: the `end`
 of every machine's Settings part) and `PublicAddressParts` (`/v1/web/things`: where a link would work only on this
-device, under an invite link at `invite`, in "Sign in another device" at `device`, by `order`).
+device, under an invite link at `invite`, drawn by the things plugin's invite sheet, and in "Sign in another device" at
+`device`, drawn by the sign-in plugin's panel; by `order`, though no entry is the drawer's own, so that Radius's way,
+10,
+comes before Public address's, 20, whatever the folders' order).
 
 ```tsx
 self.contribute(CodingRailSections, [{ slot: "body", part: "acme.boards.recent", order: 30, component: Recent }]);

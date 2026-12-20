@@ -1,8 +1,8 @@
 // "Sign in another device" (`SignInAnotherDevice`, the plugin's page contract): what a one-time link does and the
 // button that makes one for the person on this page (`MySignIns.linkDevice`, at the address the server decides), or,
 // opened to show one (`start: "link"`), a link made at once, once per mount. Made, the link shows in a field with Copy,
-// its QR code to scan with the other device, until when it works, and on a loopback address that it works only on this
-// device; the button then makes a new one, which replaces it. Once it expired, it goes and a line says so. A refusal
+// its QR code to scan with the other device, and until when it works; one on a loopback address says to open it in
+// another browser on this device, with no QR code. The button then makes a new one, which replaces it. Once it expired, it goes and a line says so. A refusal
 // (a page a relay serves, the Pi with no host name) shows under the button. Without a host name (`PublicOrigin`'s
 // `host`) a link opens only in another browser on this device, which the hint says on a loopback address, and the ways
 // other plugins offer to reach the Pi follow (`PublicAddressParts` at `device`: the relay's address to sign in at, an
@@ -39,8 +39,7 @@ const HOST = ["host"] as const;
 export function DeviceLinkPanel({ start = "hint" }: { readonly start?: DeviceLinkStart }) {
 	const hold = useHeld(MySignIns, {}, NO_READ);
 	const origins = useHeld(PublicOrigin, {}, HOST);
-	if (origins.kind === "loading") return null;
-	// Not known (the page can't hold it): as with one, the server decides where the link opens.
+	// Not known yet or at all (loading, failed, unavailable): as with one, the server decides where the link opens.
 	const hosted = origins.kind !== "ready" || origins.held.data.host !== null;
 	switch (hold.kind) {
 		case "loading":
@@ -52,7 +51,11 @@ export function DeviceLinkPanel({ start = "hint" }: { readonly start?: DeviceLin
 		case "ready":
 			return (
 				<Stack align="stretch" className={styles.panel} data-device-link="" gap="small">
-					<Maker hereOnly={!hosted && isLoopback(new URL(location.href))} held={hold.held} start={start} />
+					<Maker
+						held={hold.held}
+						hint={!hosted && isLoopback(new URL(location.href)) ? "deviceLinkHere" : "deviceLinkHint"}
+						start={start}
+					/>
 					{hosted ? null : <PublicAddressPartsAt slot="device" />}
 				</Stack>
 			);
@@ -63,12 +66,12 @@ export function DeviceLinkPanel({ start = "hint" }: { readonly start?: DeviceLin
 function Maker({
 	held,
 	start,
-	hereOnly,
+	hint,
 }: {
 	readonly held: Held<typeof MySignIns, typeof NO_READ>;
 	readonly start: DeviceLinkStart;
-	/** A link opens only on this device: no host name, the page on a loopback address. */
-	readonly hereOnly: boolean;
+	/** What a link does, shown before one is made: only on this device with no host name on a loopback address. */
+	readonly hint: "deviceLinkHint" | "deviceLinkHere";
 }) {
 	const { t } = useMessages(messages);
 	const action = useAction(held);
@@ -85,10 +88,9 @@ function Maker({
 		asked.current = true;
 		void make();
 	});
-	const hint = hereOnly ? t("deviceLinkHere") : t("deviceLinkHint");
 	return (
 		<>
-			{made === undefined ? <RowNote>{hint}</RowNote> : <Link key={made.url} made={made} />}
+			{made === undefined ? <RowNote>{t(hint)}</RowNote> : <Link key={made.url} made={made} />}
 			<Button
 				className={styles.make}
 				data-device-link-make=""
@@ -110,10 +112,15 @@ function Link({ made }: { readonly made: Made }) {
 	if (expired) {
 		return <RowNote data={{ "data-device-link-expired": "" }}>{t("deviceLinkExpired")}</RowNote>;
 	}
+	// A link on a loopback address opens in another browser here, never on another device: no QR code for one.
 	const local = isLoopback(new URL(made.url));
 	return (
 		<Stack align="start" data-device-link-made="" gap="small">
-			<RowNote>{t("deviceLinkOpen", made.expiresAt)}</RowNote>
+			{local ? (
+				<RowNote data={{ "data-device-link-local": "" }}>{t("deviceLinkOpenHere", made.expiresAt)}</RowNote>
+			) : (
+				<RowNote>{t("deviceLinkOpen", made.expiresAt)}</RowNote>
+			)}
 			<Input
 				aria-label={t("deviceLinkLabel")}
 				className={styles.url}
@@ -124,8 +131,7 @@ function Link({ made }: { readonly made: Made }) {
 			<CopyButton data-device-link-copy="" value={made.url}>
 				{t("copy")}
 			</CopyButton>
-			{local ? <RowNote data={{ "data-device-link-local": "" }}>{t("deviceLinkLocal")}</RowNote> : null}
-			<QrCode label={t("deviceLinkQr")} text={made.url} />
+			{local ? null : <QrCode label={t("deviceLinkQr")} text={made.url} />}
 		</Stack>
 	);
 }

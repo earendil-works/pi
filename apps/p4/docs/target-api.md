@@ -4541,11 +4541,12 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   [`radius-sharing.md`](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/radius-sharing.md)),
   `<joinUrl>/<id>.<secret>` with the token in the path; else a host name's (`{ kind: "host", origin }`, the public
   address plugin's first host name as https), `<origin>/_pi-roam/invite/#<id>.<secret>`; else the base's invite
-  address (`INVITE_PATH`, `/_pi-roam/invite/`, `/v1`) with the link's secret after `#` (the page adds its origin); redeemed by the secret's hash, the secret kept too
+  address (`INVITE_PATH`, `/_pi-roam/invite/`, `/v1`) with the link's secret after `#` (the page adds its origin);
+  redeemed by the secret's hash, the secret kept too
   (`pi.things.invites` version 2's `secret`, read by key only, never in the World's cache) so
   **`Workspace.inviteLink({ invite })`** (Share) answers an open link's `{ url }` again, the same way; `null` for one
   gone, expired or made before version 2. The page reads the public origins through
-  `PublicOrigin` (`/v1`: `origin`, the best address's; `relay` and `host`, each kind's; `null` for none) and takes
+  `PublicOrigin` (`/v1`: `origin`, the best address's; `host`, the host name's; `null` for none) and takes
   `origin` for the addresses it copies: `usePublicHref()` (`/v1/web`) answers `undefined` until
   `PublicOrigin` answered (loading, failed or unavailable), then a function making a link's `href` absolute (an absolute
   one, a framing host's, as it is; a path at the public origin, at the page's own where the answer is `null`), so Copy
@@ -4853,8 +4854,9 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   through a relay on a Pi with no host name is refused (`linkNoAddress`): a sign-in through a relay counts only as the
   identity the relay names (Rule 2 above), which a link's isn't. Without a host name (`PublicOrigin`'s `host`) the
   panel says a link opens only on this device (on a loopback page) and draws the parts plugins add at `device`
-  (`PublicAddressParts`, `/v1/web/things`): the Radius plugin's, for an owner, the Pi's Radius address to sign in at
-  there (or its offer of remote access), the public address's, for its editors, how to add a host name. The sign-in plugin's page contract
+  (`PublicAddressParts`, `/v1/web/things`): the Radius plugin's, for an owner, the Pi's page in Radius to sign in at
+  there (or its offer of remote access), the public address's, for its editors, how to add a host name. The sign-in
+  plugin's page contract
   offers it as `SignInAnotherDevice` (`/v1/web/sign-in`): what a link does and a button making one (`start: "link"`:
   a link made as it mounts), shown with Copy, its QR code and until when it works; Your settings' Sign in another
   device section (opened, it makes a link) and the public address's Settings draw it.

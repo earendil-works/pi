@@ -83,7 +83,8 @@ Give role or Make card a person answers.
   it is set and is changed by editing that file. A thing device policy holds back shows why to whoever manages it.
 - An invite link is redeemed by its secret's hash; the secret is kept too, so Share holders can copy an open link
   again (one made before that can't be). A one-use link suggests its name to the newcomer. On a Pi with no address others reach, a
-  link works only on this device; the sheet says so and offers a public address where a plugin gives one.
+  link works only on this device; the sheet says so and shows the ways plugins add to reach the Pi (turning on
+  Radius's remote access, adding a host name).
 - The owners' overviews and a person's management are owners' only; the machine's owner always stays an owner.
 
 ## More

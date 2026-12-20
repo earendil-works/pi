@@ -39,7 +39,8 @@ export const messages = signInPlugin.messages({
 			`Open this link on the other device before ${formatTime(until, UNTIL)}. It works once; a new link replaces it.`,
 		deviceLinkLabel: "Sign-in link",
 		deviceLinkQr: "The sign-in link as a QR code",
-		deviceLinkLocal: "This link works only on this device: this Pi has no address other devices reach.",
+		deviceLinkOpenHere: (until: number) =>
+			`Open this link in another browser on this device before ${formatTime(until, UNTIL)}. It works once; a new link replaces it.`,
 		deviceLinkExpired: "The link expired. Make a new one.",
 		copy: "Copy",
 		linkNoAddress:

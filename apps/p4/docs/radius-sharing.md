@@ -107,8 +107,10 @@ address plugin's, for its editors, how to add a host name.
 A device link (signing in another device of one's own, `plugins/sign-in/README.md`) never goes through the relay:
 Rule 2 counts a relayed sign-in only as the identity the relay names, which a link's isn't. It opens at the Pi's host
 name (`PublicOrigin`'s `host`) when there is one. Without one, "Sign in another device" draws the parts at `device`:
-the radius plugin's gives an owner the Pi's Radius origin (`PublicOrigin`'s `relay`) to open on the other device and
-sign in with Radius there, which signs in the owner identity; without remote access, its link to turning it on.
+the radius plugin's gives an owner, while remote access is online, the Pi's page in Radius (the shell's
+`/pi/<organization>/<server>`, Remote access's "Open in Radius") to open on the other device and sign in with Radius
+there, which signs in the owner identity; without it, its link to turning remote access on. Not the Pi's own origin at
+the relay: opened outside Radius's page, nothing there signs anyone in (the shell signs a framed page in).
 
 The token is in the path, not after `#` as on the Pi's own address. A link through Radius may pass through Radius
 sign-in (an email code, a magic link opened in another browser, an OAuth round trip), which keeps a path and loses a
@@ -200,8 +202,9 @@ admission.
 
 ## What people see
 
-**The owner.** The invite sheet shows one link: the Radius join link with remote access on, else the local one with
-its note. Giving a roster member a role in the people picker is the whole of sharing with them; Radius lists the Pi in
+**The owner.** The invite sheet shows one link: the Radius join link with remote access on, else one at the Pi's host
+name, else the local one with its note. Giving a roster member a role in the people picker is the whole of sharing with
+them; Radius lists the Pi in
 their account and, the first time they enter `users`, emails them (Radius does; a Pi without Radius emails no one).
 All people and a person's sheet show how each person comes in: Radius account, link without an account, or local.
 
@@ -255,8 +258,9 @@ request for that identity (the person having it, else a new one with it), knowin
 identity counts only while one of its sign-ins lives: its row stays after, counting for nothing (no token of it is
 left, the route makes none, the report leaves it out).
 
-**Without the radius plugin.** Never installed: no relay, no relayed identities, no public addresses; invites are
-`/_pi-roam/invite/#<token>` on the Pi's own address. Disabled or unloaded: its data stays (persons with Radius
+**Without the radius plugin.** Never installed: no relay, no relayed identities, no relay's address; invites are
+`/_pi-roam/invite/#<token>` at the Pi's host name, else on the page's own address. Disabled or unloaded: its data stays
+(persons with Radius
 identities, their roles, admission identities) and nothing vouches for it; roster groups are suspended (`target-api.md`
 §10); Radius shows the Pi offline until the plugin reports again. Remote access turned off on purpose: the plugin stops
 its reports (one under way is answered first) and then sends an empty access report, so Radius stops listing the Pi and

@@ -1,17 +1,24 @@
 // The public address plugin's part where a link would work only on this device (`PublicAddressParts`, at `invite` and
 // `device`), for whoever may change the host names (Edit on the public address: an Admin of Pi): that a name a proxy or
 // tunnel forwards to this Pi gives it an address other devices reach, with a link opening the public address's
-// Settings, where it is added. Nothing for anyone else, or while what they read loads.
+// Settings, where it is added. Nothing for anyone else, or while what they read loads, nor inside those Settings
+// (`InAddressSettings`), where it would lead to the page it is on.
 
 import { Link, Stack } from "@earendil-works/elanor-react";
 import { idOf, PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
 import { RowNote, useLinks, useMessages, useThing, useThings, useWorkspace } from "@earendil-works/p4/v1/web";
+import { createContext, useContext } from "react";
 import { PublicAddressKind } from "./contract.ts";
 import { messages } from "./messages.ts";
 
+/** Whether what draws inside it stands in the public address's own Settings. */
+export const InAddressSettings = createContext(false);
+
 /** The offer of a host name (see the file's head). */
 export function HostNameOffer() {
-	const hold = useWorkspace(PI_WORKSPACE, INFO);
+	const inside = useContext(InAddressSettings);
+	// Held only outside the Settings: inside them nothing is held.
+	const hold = useWorkspace(inside ? undefined : PI_WORKSPACE, INFO);
 	const pi = hold.kind === "ready" && hold.held.data.info.present ? hold.held.data.info.workspace : undefined;
 	return pi === undefined ? null : <InPi pi={pi} />;
 }
