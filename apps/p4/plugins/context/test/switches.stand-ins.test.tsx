@@ -109,7 +109,9 @@ describe("the context tools' page on stand-ins", () => {
 		await waitFor(() => assert.equal(document.querySelector(LIMIT)?.textContent, "7 results"));
 		await pick(p, 20);
 		await waitFor(() => assert.equal(document.querySelector(LIMIT)?.getAttribute("aria-readonly"), "true"));
-		assert.equal(document.querySelectorAll("[data-context-switch][data-disabled]").length, 3);
+		assert.equal(document.querySelectorAll("[data-context-switch][data-disabled]").length, 0);
+		await p.user.click(document.querySelector<HTMLElement>('[data-context-switch="search"]')!);
+		await waitFor(() => assert.deepEqual(rows()[0], ["search", false]));
 		assert.equal(document.querySelector(LIMIT)?.textContent, "7 results");
 		first.reject(new Error("Refused"));
 		await waitFor(() => assert.ok(document.querySelector("[data-context-settings] [data-error-line]")));
@@ -118,7 +120,7 @@ describe("the context tools' page on stand-ins", () => {
 		await waitFor(() => assert.equal(document.querySelector(LIMIT)?.textContent, "20 results"));
 		assert.ok(document.querySelector("[data-context-settings] [data-error-line]") === null);
 		assert.deepEqual(calls(p, "configure"), [{ searchLimit: 20 }, { searchLimit: 20 }]);
-		assert.deepEqual(calls(p, "switchTool"), []);
+		assert.deepEqual(calls(p, "switchTool"), [{ tool: "search", on: false }]);
 		assert.deepEqual(p.errors, []);
 	});
 
@@ -134,6 +136,22 @@ describe("the context tools' page on stand-ins", () => {
 		await waitFor(() => assert.ok(document.activeElement?.matches(LIMIT)));
 		assert.equal(document.querySelector(LIMIT)?.getAttribute("aria-expanded"), "false");
 		assert.deepEqual(calls(p, "configure"), []);
+		assert.deepEqual(p.errors, []);
+	});
+
+	it("never writes the initial preset when another writer replaces an open custom limit", async () => {
+		const p = await open([], 10);
+		p.render(<ThingPart part="Settings" readOnly={false} thing={tools} workspace={pi} />);
+		await waitFor(() => assert.equal(document.querySelector(LIMIT)?.textContent, "10 results"));
+		searchLimit.set(7);
+		await waitFor(() => assert.equal(document.querySelector(LIMIT)?.textContent, "7 results"));
+		document.querySelector<HTMLElement>(LIMIT)!.focus();
+		await p.user.keyboard("{Enter}");
+		await waitFor(() => assert.equal(document.activeElement?.getAttribute("data-pick-option"), "7"));
+		searchLimit.set(8);
+		await waitFor(() => assert.ok(document.activeElement?.matches(LIMIT)));
+		assert.deepEqual(calls(p, "configure"), [], "reconciling options never writes a preset");
+		assert.equal(document.querySelector(LIMIT)?.textContent, "8 results");
 		assert.deepEqual(p.errors, []);
 	});
 

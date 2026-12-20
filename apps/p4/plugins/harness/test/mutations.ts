@@ -20,6 +20,14 @@ const REQUEST_TOOLS = [`${H}/test/request-tools.test.ts`];
 /** The mutations, one per rule of the design. */
 const MUTATIONS: readonly Mutation[] = [
 	{
+		rule: "limit picker: a custom limit stays in order with the presets",
+		file: `${H}/limit-row.tsx`,
+		find: "[...presets, value].sort((a, b) => a - b)",
+		replace: "[...presets, value]",
+		tests: [`${H}/test/codemode-settings.stand-ins.test.tsx`],
+		fails: "the custom budget stays in numerical order",
+	},
+	{
 		rule: "agent asks: a reused tool-call id on another task does not reuse the request",
 		file: "src/api/v1/worker/request-raise.ts",
 		find: "invocation: String(api.taskId),",

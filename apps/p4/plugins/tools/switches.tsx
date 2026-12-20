@@ -3,7 +3,7 @@
 // and a pick changes only its value (`configure`), so another person's change meanwhile stays. One column, desktop and
 // phone alike.
 
-import { Dropdown, Stack } from "@earendil-works/elanor-react";
+import { Stack } from "@earendil-works/elanor-react";
 import type { ThingId } from "@earendil-works/p4/v1";
 import { MANAGE } from "@earendil-works/p4/v1/harness";
 import {
@@ -20,12 +20,10 @@ import {
 	useMakeState,
 	useMessages,
 	useOverriddenStart,
-	usePopup,
 	useWatch,
-	ValueRow,
 } from "@earendil-works/p4/v1/web";
-import { type LimitRowProps, ManageRow } from "@earendil-works/p4/v1/web/harness";
-import { useId, useState } from "react";
+import { LimitRow, type LimitRowProps, ManageRow } from "@earendil-works/p4/v1/web/harness";
+import { useState } from "react";
 import {
 	CODING_TOOLS,
 	type CodingSwitch,
@@ -123,7 +121,11 @@ function MakeForm({
 				}
 				row={CheckRow}
 			/>
-			<ToolLimits onChange={(change) => setFields({ ...fields, ...change })} pending={blocked} values={fields} />
+			<ToolLimits
+				lines={{ pending: blocked, onPick: (maxLines) => setFields({ ...fields, maxLines }) }}
+				bytes={{ pending: blocked, onPick: (maxBytes) => setFields({ ...fields, maxBytes }) }}
+				values={fields}
+			/>
 		</div>
 	);
 }
@@ -137,39 +139,38 @@ export function CodingToolsSettings({ held, readOnly }: ThingSettingsProps<typeo
 	const maxLines = useWatch(held.can.read?.maxLines);
 	const maxBytes = useWatch(held.can.read?.maxBytes);
 	const edit = readOnly ? undefined : held.can.edit;
+	// Each write touches only its own field, so saves of different limits and tool flips can proceed together.
 	const action = useAction(held);
-	const [changed, setChanged] = useState<"switch" | "limit">();
+	const lines = useAction(held);
+	const bytes = useAction(held);
 	const { t } = useMessages(messages);
 	if (off === undefined || maxLines === undefined || maxBytes === undefined) return null;
 	const editing = edit === undefined || action.pending ? undefined : edit;
 	return (
-		<Stack aria-busy={action.pending} data-tools-settings gap="xxSmall">
+		<Stack aria-busy={action.pending || lines.pending || bytes.pending} data-tools-settings gap="xxSmall">
 			<RowNote>{t("toolsNote")}</RowNote>
 			<ToolSwitches
 				off={off}
-				// One flip at a time on this page; each flips only its own tool in the store's commit (`switchTool`), so
-				// two people flipping different switches at once both hold.
 				onSwitch={
 					editing === undefined
 						? undefined
-						: (tool, on) => {
-								setChanged("switch");
-								void action.run((ctx) => editing.switchTool({ tool, on }, ctx));
-							}
+						: (tool, on) => action.run((ctx) => editing.switchTool({ tool, on }, ctx))
 				}
 			/>
-			{changed === "switch" ? <ErrorLine text={action.error} /> : null}
+			<ErrorLine text={action.error} />
 			<ToolLimits
-				error={changed === "limit" ? action.error : undefined}
-				onChange={
-					edit === undefined
-						? undefined
-						: (change) => {
-								setChanged("limit");
-								void action.run((ctx) => edit.configure(change, ctx));
-							}
-				}
-				pending={action.pending}
+				lines={{
+					pending: lines.pending,
+					error: lines.error,
+					onPick:
+						edit === undefined ? undefined : (maxLines) => lines.run((ctx) => edit.configure({ maxLines }, ctx)),
+				}}
+				bytes={{
+					pending: bytes.pending,
+					error: bytes.error,
+					onPick:
+						edit === undefined ? undefined : (maxBytes) => bytes.run((ctx) => edit.configure({ maxBytes }, ctx)),
+				}}
 				values={{ maxLines, maxBytes }}
 			/>
 		</Stack>
@@ -209,17 +210,17 @@ function ToolSwitches({
 	);
 }
 
-/** The two values read and bash return at most; read only without `onChange`. */
+/** Each limit saves independently. The make form edits both in its draft. */
+type LimitEdit = Pick<LimitRowProps, "pending" | "onPick"> & { readonly error?: string };
+
 function ToolLimits({
 	values,
-	onChange,
-	pending,
-	error,
+	lines,
+	bytes,
 }: {
-	readonly pending?: boolean;
-	readonly error?: string;
 	readonly values: CodingValues;
-	readonly onChange: ((change: Partial<CodingValues>) => void) | undefined;
+	readonly lines: LimitEdit;
+	readonly bytes: LimitEdit;
 }) {
 	const { t } = useMessages(messages);
 	return (
@@ -228,92 +229,30 @@ function ToolLimits({
 			<RowList data={{ "data-tools-limits": "" }}>
 				<LimitRow
 					data={{ "data-tools-limit": "lines" }}
-					pending={pending}
+					pending={lines.pending}
 					format={(lines) => t("lines", lines)}
 					label={t("maxLines")}
-					onPick={onChange === undefined ? undefined : (maxLines) => onChange({ maxLines })}
+					onPick={lines.onPick}
 					presets={LINES}
 					value={values.maxLines}
 				/>
+				{lines.error === undefined ? null : (
+					<li>
+						<ErrorLine text={lines.error} />
+					</li>
+				)}
 				<LimitRow
 					data={{ "data-tools-limit": "bytes" }}
-					pending={pending}
+					pending={bytes.pending}
 					format={(bytes) => t("kilobytes", bytes / 1024)}
 					label={t("maxBytes")}
-					onPick={onChange === undefined ? undefined : (maxBytes) => onChange({ maxBytes })}
+					onPick={bytes.onPick}
 					presets={BYTES}
 					value={values.maxBytes}
 				/>
 			</RowList>
-			<ErrorLine text={error} />
+			<ErrorLine text={bytes.error} />
 			<RowNote>{t("limitsNote")}</RowNote>
 		</>
-	);
-}
-
-type LimitProps = LimitRowProps & { readonly pending?: boolean };
-
-/** Keep the picker through a pending write, but unmount its popup when Edit goes away. */
-function LimitRow(props: LimitProps) {
-	const { label, data, value, format, onPick } = props;
-	if (onPick === undefined) return <ValueRow data={data} label={label} value={format(value)} />;
-	return <EditableLimit {...props} onPick={onPick} />;
-}
-
-function EditableLimit({
-	label,
-	presets,
-	value,
-	format,
-	onPick,
-	pending,
-	data,
-}: LimitProps & { readonly onPick: (value: number) => void }) {
-	const popup = usePopup();
-	const id = useId();
-	// An agent can set a limit between presets. Keep it in order and checked until another value is picked.
-	const values = presets.includes(value) ? presets : [...presets, value].sort((a, b) => a - b);
-	const items = values.map((limit) => ({ value: limit, label: format(limit) }));
-	const picker = (
-		<Dropdown.Root<number>
-			items={items}
-			onOpenChange={popup.onOpenChange}
-			onValueChange={(next) => {
-				if (next !== null && next !== value) onPick(next);
-			}}
-			open={popup.open}
-			readOnly={pending}
-			value={value}
-		>
-			<Dropdown.Trigger aria-labelledby={`${id}-label ${id}-value`} id={id} variant="ghost">
-				<Dropdown.Value id={`${id}-value`} />
-				<Dropdown.Icon />
-			</Dropdown.Trigger>
-			<Dropdown.Portal>
-				<Dropdown.Positioner align="end">
-					<Dropdown.Popup>
-						<Dropdown.List>
-							{items.map((item) => (
-								<Dropdown.Item data-pick-option={item.value} key={item.value} value={item.value}>
-									<Dropdown.ItemText>{item.label}</Dropdown.ItemText>
-									<Dropdown.ItemIndicator />
-								</Dropdown.Item>
-							))}
-						</Dropdown.List>
-					</Dropdown.Popup>
-				</Dropdown.Positioner>
-			</Dropdown.Portal>
-		</Dropdown.Root>
-	);
-	return (
-		<ValueRow
-			control={picker}
-			data={data}
-			label={
-				<label htmlFor={id} id={`${id}-label`}>
-					{label}
-				</label>
-			}
-		/>
 	);
 }

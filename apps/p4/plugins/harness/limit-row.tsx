@@ -13,15 +13,19 @@ export type LimitRowProps = {
 	readonly value: number;
 	/** A value as the person reads it (`2,000 lines`, `50 KB`). */
 	readonly format: (value: number) => string;
+	/** Hold further picks while saving without taking the trigger away. */
+	readonly pending?: boolean;
 	readonly onPick?: (value: number) => void;
 	readonly data?: Readonly<Record<`data-${string}`, string | undefined>>;
 };
 
 /** A value picked among `presets` (and the value itself), shown as `format` reads it. */
-export function LimitRow({ label, description, presets, value, format, onPick, data }: LimitRowProps) {
+export function LimitRow({ label, description, presets, value, format, onPick, data, pending }: LimitRowProps) {
 	const values = presets.includes(value) ? presets : [...presets, value].sort((a, b) => a - b);
 	return (
 		<PickRow
+			presentation="dropdown"
+			pending={pending}
 			data={data}
 			description={description}
 			label={label}

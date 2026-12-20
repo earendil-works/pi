@@ -4350,6 +4350,14 @@ const KEPT: readonly Mutation[] = [
 
 const MUTATIONS: readonly Mutation[] = [
 	{
+		rule: "pick row: replacing an open custom option never writes an initial preset",
+		file: "plugins/things/rows.tsx",
+		find: 'if (popup.open && details.reason !== "item-press") return;',
+		replace: "",
+		tests: ["plugins/context/test/switches.stand-ins.test.tsx"],
+		fails: "reconciling options never writes a preset",
+	},
+	{
 		rule: "pick row: a pending dropdown remains read only",
 		file: "plugins/things/rows.tsx",
 		find: "readOnly={pending}",

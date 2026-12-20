@@ -1,5 +1,5 @@
-// Code mode's Settings part and make form (target §18, §20 "Override here"): its switch, a script's default output
-// budget and Agents pick their own tools (`manage`). A flip or a pick changes only its own field in its value's
+// Code mode's Settings part and make form (target §18, §20 "Override here"): its switch, Agents pick their own tools
+// (`manage`) and a script's default output budget. A flip or a pick changes only its own field in its value's
 // transaction, so another person's change meanwhile stays. One column, desktop and phone alike.
 
 import { Stack } from "@earendil-works/elanor-react";
@@ -64,15 +64,16 @@ function FromThing({ thing, ...props }: Props & { readonly thing: ThingId }) {
 }
 
 /** The make form over `start`, each change telling the frame. */
-function MakeForm({ onState, start }: Props & { readonly start: Fields }) {
+function MakeForm({ blocked, onState, start }: Props & { readonly start: Fields }) {
 	const [fields, setFields] = useState(start);
 	useMakeState(onState, () => ({ kind: "ready", input: fields }), [fields]);
 	return (
 		<CodemodeRows
 			fields={fields}
+			pending={blocked}
 			onBudget={(maxOutputTokens) => setFields({ ...fields, maxOutputTokens })}
-			onManage={(on) => setFields({ ...fields, disabled: on ? [] : [MANAGE] })}
-			onSwitch={(enabled) => setFields({ ...fields, enabled })}
+			onManage={blocked ? undefined : (on) => setFields({ ...fields, disabled: on ? [] : [MANAGE] })}
+			onSwitch={blocked ? undefined : (enabled) => setFields({ ...fields, enabled })}
 			row={CheckRow}
 		/>
 	);
@@ -85,16 +86,20 @@ export function CodemodeSettings({ held, readOnly }: ThingSettingsProps<typeof C
 	const disabled = useWatch(held.can.read?.disabled);
 	const edit = readOnly ? undefined : held.can.edit;
 	const action = useAction(held);
+	const budget = useAction(held);
 	if (enabled === undefined || maxOutputTokens === undefined || disabled === undefined) return null;
 	const editing = edit === undefined || action.pending ? undefined : edit;
 	return (
-		<Stack aria-busy={action.pending} data-codemode-settings gap="xxSmall">
+		<Stack aria-busy={action.pending || budget.pending} data-codemode-settings gap="xxSmall">
 			<CodemodeRows
 				fields={{ enabled, maxOutputTokens, disabled }}
+				pending={budget.pending}
+				error={action.error}
+				budgetError={budget.error}
 				onBudget={
-					editing === undefined
+					edit === undefined
 						? undefined
-						: (budget) => action.run((ctx) => editing.configure({ maxOutputTokens: budget }, ctx))
+						: (maxOutputTokens) => budget.run((ctx) => edit.configure({ maxOutputTokens }, ctx))
 				}
 				onManage={
 					editing === undefined
@@ -105,21 +110,26 @@ export function CodemodeSettings({ held, readOnly }: ThingSettingsProps<typeof C
 					editing === undefined ? undefined : (on) => action.run((ctx) => editing.switchCodemode({ on }, ctx))
 				}
 			/>
-			<ErrorLine text={action.error} />
 		</Stack>
 	);
 }
 
-/** The note, the switch, the budget and `manage`'s row last; read only without the handlers. */
+/** The note, the two switches and the budget; read only without the handlers. */
 function CodemodeRows({
 	fields,
+	error,
+	budgetError,
 	onSwitch,
 	onBudget,
+	pending,
 	onManage,
 	row: Row = SwitchRow,
 }: {
 	readonly fields: Fields;
+	readonly error?: string;
+	readonly budgetError?: string;
 	readonly onSwitch: ((on: boolean) => void) | undefined;
+	readonly pending: boolean;
 	readonly onBudget: ((budget: number) => void) | undefined;
 	readonly onManage: ((on: boolean) => void) | undefined;
 	readonly row?: typeof CheckRow;
@@ -136,17 +146,24 @@ function CodemodeRows({
 					label={t("codemodeSwitch")}
 					onChange={onSwitch}
 				/>
+				<ManageRow row={Row} off={fields.disabled} onSwitch={onManage} />
+				{error === undefined ? null : (
+					<li>
+						<ErrorLine text={error} />
+					</li>
+				)}
 				<LimitRow
 					data={{ "data-codemode-budget": "" }}
-					description={t("codemodeBudgetLine")}
 					format={(tokens) => t("tokens", tokens)}
 					label={t("codemodeBudget")}
 					onPick={onBudget}
+					pending={pending}
 					presets={BUDGETS}
 					value={fields.maxOutputTokens}
 				/>
-				<ManageRow row={Row} off={fields.disabled} onSwitch={onManage} />
 			</RowList>
+			<ErrorLine text={budgetError} />
+			<RowNote>{t("codemodeBudgetLine")}</RowNote>
 		</>
 	);
 }

@@ -2,7 +2,7 @@
 // "Agents pick their own tools" (`manage`), then a search's default hit count. A flip or a pick changes only its
 // own field in its value's transaction, so another person's change meanwhile stays. One column, desktop and phone alike.
 
-import { Dropdown, Stack } from "@earendil-works/elanor-react";
+import { Stack } from "@earendil-works/elanor-react";
 import type { ThingId } from "@earendil-works/p4/v1";
 import { MANAGE } from "@earendil-works/p4/v1/harness";
 import {
@@ -17,12 +17,10 @@ import {
 	useMakeState,
 	useMessages,
 	useOverriddenStart,
-	usePopup,
 	useWatch,
-	ValueRow,
 } from "@earendil-works/p4/v1/web";
-import { ManageRow } from "@earendil-works/p4/v1/web/harness";
-import { useId, useState } from "react";
+import { LimitRow, ManageRow } from "@earendil-works/p4/v1/web/harness";
+import { useState } from "react";
 import {
 	CONTEXT_TOOLS,
 	type ContextSwitch,
@@ -84,7 +82,9 @@ function MakeForm({ blocked, onState, prefill, start }: Props & { readonly start
 			fields={fields}
 			pending={blocked}
 			onLimit={(searchLimit) => setFields({ ...fields, searchLimit })}
-			onSwitch={(tool, on) => setFields({ ...fields, disabled: switched(fields.disabled, tool, on) })}
+			onSwitch={
+				blocked ? undefined : (tool, on) => setFields({ ...fields, disabled: switched(fields.disabled, tool, on) })
+			}
 			row={CheckRow}
 		/>
 	);
@@ -96,21 +96,24 @@ export function ContextToolsSettings({ held, readOnly }: ThingSettingsProps<type
 	const searchLimit = useWatch(held.can.read?.searchLimit);
 	const edit = readOnly ? undefined : held.can.edit;
 	const action = useAction(held);
+	const limit = useAction(held);
 	if (disabled === undefined || searchLimit === undefined) return null;
-	// One change at a time on this page; each changes only its own field in its value's transaction.
 	return (
-		<Stack aria-busy={action.pending} data-context-settings gap="xxSmall">
+		<Stack aria-busy={action.pending || limit.pending} data-context-settings gap="xxSmall">
 			<ContextRows
 				fields={{ disabled, searchLimit }}
 				error={action.error}
-				pending={action.pending}
+				limitError={limit.error}
+				pending={limit.pending}
 				onLimit={
 					edit === undefined
 						? undefined
-						: (limit) => action.run((ctx) => edit.configure({ searchLimit: limit }, ctx))
+						: (searchLimit) => limit.run((ctx) => edit.configure({ searchLimit }, ctx))
 				}
 				onSwitch={
-					edit === undefined ? undefined : (tool, on) => action.run((ctx) => edit.switchTool({ tool, on }, ctx))
+					edit === undefined || action.pending
+						? undefined
+						: (tool, on) => action.run((ctx) => edit.switchTool({ tool, on }, ctx))
 				}
 			/>
 		</Stack>
@@ -126,6 +129,7 @@ function switched(off: readonly ContextSwitch[], tool: ContextSwitch, on: boolea
 function ContextRows({
 	fields,
 	error,
+	limitError,
 	onSwitch,
 	onLimit,
 	pending,
@@ -133,14 +137,13 @@ function ContextRows({
 }: {
 	readonly fields: Fields;
 	readonly error?: string;
+	readonly limitError?: string;
 	readonly onSwitch: ((tool: ContextSwitch, on: boolean) => void) | undefined;
 	readonly onLimit: ((limit: number) => void) | undefined;
 	readonly pending: boolean;
 	readonly row?: typeof CheckRow;
 }) {
 	const { t } = useMessages(messages);
-	const id = useId();
-	const label = t("searchLimit");
 	return (
 		<>
 			<RowNote>{t("toolsNote")}</RowNote>
@@ -152,91 +155,31 @@ function ContextRows({
 						description={tool === "handoff" ? t("toolHandoffLine") : undefined}
 						key={tool}
 						label={t(LABELS[tool])}
-						onChange={pending || onSwitch === undefined ? undefined : (on) => onSwitch(tool, on)}
+						onChange={onSwitch === undefined ? undefined : (on) => onSwitch(tool, on)}
 					/>
 				))}
 				<ManageRow
 					row={Row}
 					off={fields.disabled}
-					onSwitch={pending || onSwitch === undefined ? undefined : (on) => onSwitch(MANAGE, on)}
+					onSwitch={onSwitch === undefined ? undefined : (on) => onSwitch(MANAGE, on)}
 				/>
-				<ValueRow
+				{error === undefined ? null : (
+					<li>
+						<ErrorLine text={error} />
+					</li>
+				)}
+				<LimitRow
 					data={{ "data-context-search-limit": "" }}
-					label={
-						onLimit === undefined ? (
-							label
-						) : (
-							<label htmlFor={id} id={`${id}-label`}>
-								{label}
-							</label>
-						)
-					}
-					value={onLimit === undefined ? t("hits", fields.searchLimit) : undefined}
-					control={
-						onLimit === undefined ? undefined : (
-							<SearchPicker id={id} value={fields.searchLimit} onPick={onLimit} pending={pending} />
-						)
-					}
+					label={t("searchLimit")}
+					format={(count) => t("hits", count)}
+					presets={LIMITS}
+					value={fields.searchLimit}
+					pending={pending}
+					onPick={onLimit}
 				/>
 			</RowList>
-			<ErrorLine text={error} />
+			<ErrorLine text={limitError} />
 			<RowNote>{t("searchLimitLine")}</RowNote>
 		</>
-	);
-}
-
-/** The search presets and current limit. A pending save keeps the trigger; losing Edit unmounts the picker. */
-function SearchPicker({
-	id,
-	value,
-	onPick,
-	pending,
-}: {
-	readonly id: string;
-	readonly value: number;
-	readonly onPick: (limit: number) => void;
-	readonly pending: boolean;
-}) {
-	const { t } = useMessages(messages);
-	const popup = usePopup();
-	// Another writer can remove the focused custom option. Dismiss the list and return focus to the trigger.
-	const [openedAt, setOpenedAt] = useState(value);
-	if (popup.open && openedAt !== value) popup.onOpenChange(false);
-	// A custom count from an agent stays in the list, checked, until the person picks another.
-	const limits = LIMITS.includes(value) ? LIMITS : [...LIMITS, value].sort((a, b) => a - b);
-	const items = limits.map((limit) => ({ value: limit, label: t("hits", limit) }));
-	return (
-		<Dropdown.Root<number>
-			items={items}
-			onOpenChange={(open) => {
-				if (open) setOpenedAt(value);
-				popup.onOpenChange(open);
-			}}
-			onValueChange={(next) => {
-				if (next !== null && next !== value) onPick(next);
-			}}
-			open={popup.open}
-			readOnly={pending}
-			value={value}
-		>
-			<Dropdown.Trigger aria-labelledby={`${id}-label ${id}-value`} id={id} variant="ghost">
-				<Dropdown.Value id={`${id}-value`} />
-				<Dropdown.Icon />
-			</Dropdown.Trigger>
-			<Dropdown.Portal>
-				<Dropdown.Positioner align="end">
-					<Dropdown.Popup>
-						<Dropdown.List>
-							{items.map((item) => (
-								<Dropdown.Item data-pick-option={item.value} key={item.value} value={item.value}>
-									<Dropdown.ItemText>{item.label}</Dropdown.ItemText>
-									<Dropdown.ItemIndicator />
-								</Dropdown.Item>
-							))}
-						</Dropdown.List>
-					</Dropdown.Popup>
-				</Dropdown.Positioner>
-			</Dropdown.Portal>
-		</Dropdown.Root>
 	);
 }

@@ -391,7 +391,8 @@ with `run` shows at its first refusal. Tests fail on it unless they allow the pa
 ([testing.md](testing.md)).
 
 - **`run`, for a deliberate single write:** Save, Delete, Archive, Make, Remove, Sign out, Test. Pressed twice, it
-  writes once.
+  writes once. A tool limit is also a single write: `configure` commits one field without a request order. The row
+  keeps showing the saved limit and holds the next pick until this one settles, without blocking other limits.
 - **`overlap`, where each call counts or the latest wins:** a send while the one before is out (the composer), picks
   (a model, an order, Opens with, a location: the latest pick wins, as the person expects over a slow link), a search
   as the person types, a save as the person types, a mark that only rises, and an optimistic removal whose row hides
@@ -861,7 +862,8 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
 - Elanor's `Dropdown` and `SearchableDropdown` keep their 32 px trigger and row heights.
 - For short, fixed choices that should stay in the current surface (a tool's limit inside a Settings drawer),
   use `<PickRow presentation="dropdown" … />`. Its checked list opens beside the value at both widths, without
-  another phone sheet. Pass `pending` to keep focus on the trigger during a save; omit `onPick` for a plain value.
+  another phone sheet. For a single write, `pending` prevents another pick without unmounting the focused
+  trigger. Omit `onPick` for a plain value.
   Without `presentation`, the row still opens a desktop menu or a phone sheet.
 - The coding app's phone session strip matches the desktop tab height of 36 px by default.
   Each view tab fits its label up to the strip's width limit. It reserves the close button's space even when

@@ -496,6 +496,14 @@ are a value per thing of its plugin (code mode's, context tools', port forwards'
 and edit files and run commands on the machine their session works on."), one row per tool in a person's words, a line
 under a row only where there is something to know.
 
+For a numeric limit, use `LimitRow` from `/v1/web/harness` after the switches. It shows the formatted value, including
+its unit, and opens a checked list in place at both widths. Pass ascending presets; the row includes a non-preset
+current value. Put long explanations in a `RowNote` below the list so the value fits. Omit `onPick` for a read-only
+value. In Settings, show the watched value and give each limit its own `useAction(held)`: save just that field and
+use `run` with `pending` so two writes of the same field cannot land out of order. Other controls stay available
+and the trigger keeps focus. In a make form, update the draft
+instead and pass the form's `blocked` as `pending`. See `plugins/tools/switches.tsx` (`ToolLimits`).
+
 The kinds: coding tools (`pi.tools.coding`), model tools (`pi.model-tools.tools`), subagents (`pi.subagents.tools`),
 code mode (`pi.harness.codemode`), context tools (`pi.context.tools`: search, read, handoff), places and things
 (`pi.harness.places`: `pi__things__workspace`), docs (`pi.docs.tools`), terminal tools (`pi.terminals.tools`), review

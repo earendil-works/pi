@@ -195,15 +195,23 @@ describe("the coding tools' page side on stand-ins", () => {
 		await pick(p, LINES, 5000);
 		await waitFor(() => assert.equal(attempt, 1));
 		assert.equal(document.querySelector(LINES)?.textContent, "2,000 lines");
-		assert.equal(document.querySelector(SIZE)?.getAttribute("aria-readonly"), "true");
-		await switchesShown(false);
+		assert.equal(document.querySelector(LINES)?.getAttribute("aria-readonly"), "true");
+		await switchesShown(true);
+		await pick(p, SIZE, 102400);
+		await waitFor(() => assert.equal(document.querySelector(SIZE)?.textContent, "100 KB"));
 		first.reject(new Error("Limit refused"));
-		await waitFor(() => assert.ok(document.querySelector("[data-tools-settings] [data-error-line]")));
+		await waitFor(() =>
+			assert.ok(
+				document.querySelector(LINES)?.closest("li")?.nextElementSibling?.querySelector("[data-error-line]"),
+				"the refusal sits under Lines, before Size",
+			),
+		);
 		assert.equal(document.querySelector(LINES)?.textContent, "2,000 lines");
 		await switchesShown(true);
 		await pick(p, LINES, 5000);
 		await waitFor(() => assert.equal(document.querySelector(LINES)?.textContent, "5,000 lines"));
-		assert.deepEqual(calls(p, "configure"), [{ maxLines: 5000 }, { maxLines: 5000 }]);
+		assert.equal(document.querySelector(SIZE)?.textContent, "100 KB");
+		assert.deepEqual(calls(p, "configure"), [{ maxLines: 5000 }, { maxBytes: 102400 }, { maxLines: 5000 }]);
 		assert.ok(document.querySelector("[data-tools-settings] [data-error-line]") === null);
 		assert.deepEqual(p.errors, []);
 	});
