@@ -744,10 +744,19 @@
 	--fade: 0px;
 }
 
+/* At most 12rem. A percentage here (the row's width less its fades) is ignored as the row sizes itself to its tabs,
+ * which then asked for a cut tab's whole title and left that much empty after the last tab, before +: only a session
+ * too narrow for a 12rem tab inside the fades (beside Chat, + and the menu) caps it by the row. */
 .stripViews .stripTab {
 	flex: none;
 	min-inline-size: 0;
-	max-inline-size: min(12rem, 100% - 2 * var(--fade));
+	max-inline-size: 12rem;
+}
+
+@container coding-session (width < 24rem) {
+	.stripViews .stripTab {
+		max-inline-size: min(12rem, 100% - 2 * var(--fade));
+	}
 }
 
 .stripTab[data-active] {
