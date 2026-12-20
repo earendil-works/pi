@@ -182,19 +182,15 @@ export function PersonActs({ row, signIns }: PersonPartProps) {
 				<ValueRow
 					data={{ "data-things-person-sign-ins": String(signIns?.count ?? 0) }}
 					label={t("signIns")}
-					value={
-						signIns === null
-							? t("noSignIns")
-							: signIns === undefined
-								? undefined
-								: t("signInsLine", signIns.count, signIns.lastUsedAt)
-					}
+					description={signIns ? t("signInsLastUsed", signIns.lastUsedAt) : undefined}
+					value={signIns === null ? t("noSignIns") : signIns?.count}
 				/>
 				{people === undefined || row.machineOwner || provider !== undefined ? null : (
 					<OwnerAct people={people} row={row} />
 				)}
 				{manage === undefined || signIns === undefined || signIns === null ? null : (
 					<ActionRow
+						danger
 						data={{ "data-things-person-end": row.person }}
 						label={`${t("endSignIns")}…`}
 						onChoose={() => setAsking(true)}

@@ -32,7 +32,6 @@ import {
 import { useAllGroups, useAllInviteLinks, useAllPeople, useDialog, usePlaceAt } from "@earendil-works/p4/v1/web/kit";
 import { useMemo, useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
-import styles from "./link-rows.module.css";
 import { GoneCloses, LinkRowView, LinkSheet } from "./link-rows.tsx";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { usePartyMark } from "./party-label.ts";
@@ -129,14 +128,8 @@ function PersonRowView({
 		<ValueRow
 			data={{ "data-things-all-person": row.person }}
 			Icon={Icon}
-			label={
-				<span className={styles.lines}>
-					<span className={styles.name}>{row.name}</span>
-					<span className={styles.line}>
-						{[row.owner ? t("owner") : roles, ...(used === undefined ? [] : [used])].join(" · ")}
-					</span>
-				</span>
-			}
+			label={row.name}
+			description={[row.owner ? t("owner") : roles, ...(used === undefined ? [] : [used])].join(" · ")}
 			onChoose={onOpen}
 		/>
 	);
@@ -185,15 +178,7 @@ function PersonSheetFrame({
 		<RowSheet
 			data={{ "data-things-person-sheet": shown.person }}
 			Icon={Icon}
-			line={
-				shown.owner
-					? t("personSheetLine", t("owner"))
-					: signIns === null
-						? t("personSheetLine", t("noSignIns"))
-						: signIns === undefined
-							? t("personView")
-							: t("personSheetLine", t("signInsLine", signIns.count, signIns.lastUsedAt))
-			}
+			line={shown.owner ? t("personSheetLine", t("owner")) : t("personView")}
 			note={shown.owner || shown.roster !== undefined ? undefined : t("removeFromPiNote")}
 			onClose={onClose}
 			title={shown.name}

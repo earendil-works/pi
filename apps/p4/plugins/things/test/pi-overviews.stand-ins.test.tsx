@@ -178,7 +178,12 @@ describe("This Pi's people and links on stand-ins (desktop)", () => {
 			),
 		);
 		await page.user.click(await present(`[data-things-all-person="${kim}"]`));
-		await page.user.click(await present(`[data-things-person-sheet="${kim}"] [data-things-person-end="${kim}"]`));
+		const activity = await present('[data-things-person-sign-ins="2"]');
+		assert.match(activity.textContent ?? "", /Last used/);
+		assert.equal(document.body.textContent?.match(/Last used/g)?.length, 1, "activity appears once");
+		const end = await present(`[data-things-person-sheet="${kim}"] [data-things-person-end="${kim}"]`);
+		assert.equal(end.dataset.tone, "danger");
+		await page.user.click(end);
 		await page.user.click(await present(`[data-things-end-sign-ins="${kim}"] [data-things-confirm-go]`));
 		await absent("[data-things-end-sign-ins]");
 		assert.deepEqual(called(), [{ method: "endSignIns", args: { person: kim } }], "Kim's sign-ins ended");
