@@ -41,7 +41,7 @@ export function RemoteDevicePart() {
 type At = { readonly pi: WorkspaceId; readonly thing: RadiusAccountId };
 
 /** `children` given Pi's Radius thing, for an owner once Pi lists it; nothing before or for anyone else. */
-function InPi({ children }: { readonly children: (at: At) => ReactNode }) {
+export function InPi({ children }: { readonly children: (at: At) => ReactNode }) {
 	const me = useMe();
 	const owner = me?.kind === "person" && me.owner;
 	// Held for an owner only: anyone else holds nothing.

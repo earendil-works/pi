@@ -12,13 +12,14 @@ import { type PageStandIns, pageStandIns, standInValue } from "@earendil-works/p
 import { useHeld } from "@earendil-works/p4/v1/web";
 import { MachineSettingsExtras } from "@earendil-works/p4/v1/web/environments";
 import { waitFor } from "@testing-library/dom";
-import type { DeviceAgent } from "../contract.ts";
+import { type DeviceAgent, RadiusAccount } from "../contract.ts";
 import { RadiusThisDevice } from "../own.ts";
 import radiusWeb from "../web.tsx";
 
 const pi = ids.workspace("pi");
 const thisDevice = ids.thing("device", MachineV1);
 const box = ids.thing("box", MachineV1);
+const account = ids.thing("radius", RadiusAccount);
 
 /** The part's switch. */
 const SWITCH = "[data-radius-device-switch]";
@@ -38,7 +39,12 @@ describe("This device's Radius agent on a machine's Settings", () => {
 			{
 				as: { person: ids.person("olga"), name: "Olga", owner },
 				builtIns: ["things", "preferences", "environments"],
-				tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Pi" },
+				tree: {
+					workspace: pi,
+					kind: ids.kind("pi.things.pi"),
+					name: "Pi",
+					things: [{ thing: account, kind: RadiusAccount.name, name: "Radius", ticks: ["manage"] }],
+				},
 				facets: [{ name: "radius", facet: radiusWeb }],
 				serve: [
 					{
@@ -100,6 +106,15 @@ describe("This device's Radius agent on a machine's Settings", () => {
 		await waitFor(() =>
 			assert.match(document.querySelector("[data-radius-device]")?.textContent ?? "", /Sign this Pi in to Radius/),
 		);
+		assert.deepEqual(on.errors, []);
+	});
+
+	it("links a signed-out owner to Global Radius even on inherited Settings, only while listed", async () => {
+		const on = await opened(thisDevice, { kind: "unavailable", why: "signedOut" }, { readOnly: true });
+		const link = await on.screen.findByRole("link", { name: "Open Global → Radius" });
+		assert.equal(link.getAttribute("href"), `/at/w/${pi}/t/${account}/settings`);
+		on.behavior.setTicks(account, []);
+		await waitFor(() => assert.ok(on.screen.queryByText("Open Global → Radius") === null));
 		assert.deepEqual(on.errors, []);
 	});
 

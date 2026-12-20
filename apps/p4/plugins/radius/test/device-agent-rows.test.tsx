@@ -97,6 +97,35 @@ describe("This device's agent in Global → Radius", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
+	it("closes the question if a live update withdraws the action", async () => {
+		page = await accountPage({ owner: true });
+		device.set(on(null));
+		page.render(<AccountPart />);
+		assert.equal(await shown(), "on");
+		await page.user.click(document.querySelector<HTMLElement>(SWITCH)!);
+		await waitFor(() => assert.ok(document.querySelector('[data-radius-device-confirm="remove"]') !== null));
+		device.set(on("pi-roam"));
+		await waitFor(() => assert.ok(document.querySelector("[data-radius-device-confirm]") === null));
+		assert.deepEqual(calls(page), []);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("holds both controls during uninstall and allows retry with the stored state after a refusal", async () => {
+		const gate = Promise.withResolvers<null>();
+		page = await accountPage({ owner: true, answers: () => gate.promise });
+		device.set({ kind: "revoked", managedBy: null });
+		page.render(<AccountPart />);
+		assert.equal(await shown(), "revoked");
+		const uninstall = document.querySelector<HTMLButtonElement>("[data-radius-device-uninstall]")!;
+		await page.user.click(uninstall);
+		await waitFor(() => assert.ok(uninstall.disabled && readOnly(SWITCH)));
+		gate.reject(new Error("Could not uninstall"));
+		await page.screen.findByText("Could not uninstall");
+		assert.equal(await shown(), "revoked");
+		assert.ok(!uninstall.disabled && !readOnly(SWITCH));
+		assert.deepEqual(page.errors, []);
+	});
+
 	it("says which Radius another account's agent is connected to, and replaces it once confirmed", async () => {
 		page = await accountPage({ owner: true });
 		device.set({ kind: "other", gateway: "https://other.example", name: "studio" });

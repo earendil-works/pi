@@ -42,9 +42,12 @@ export function DeviceAgentRows({
 	const { t } = useMessages(messages);
 	const switching = useAction(changes);
 	const [asking, setAsking] = useState<Asking>(undefined);
-	if (!isShown(device)) return null;
 	const on = device.kind === "on";
 	const byHand = on && device.managedBy !== MANAGED_BY_PI;
+	// A live update can withdraw the action while the question is open. Don't let an old answer act on a new agent.
+	const question = byHand ? "remove" : device.kind === "other" ? "replace" : undefined;
+	if (asking !== undefined && (changes === undefined || asking !== question)) setAsking(undefined);
+	if (!isShown(device)) return null;
 	const offerable = device.kind === "on" || device.kind === "off" || device.kind === "revoked";
 	const set = (checked: boolean) => {
 		if (changes === undefined) return;
@@ -71,19 +74,23 @@ export function DeviceAgentRows({
 				{device.kind === "on" ? (
 					<ValueRow
 						label={t("statusLabel")}
-						value={<span data-radius-device-relay={device.relay}>{stateLine(device, t)}</span>}
+						description={<span data-radius-device-relay={device.relay}>{stateLine(device, t)}</span>}
 					/>
 				) : null}
 				{device.kind === "revoked" && device.managedBy !== MANAGED_BY_PI && changes !== undefined ? (
 					<ActionRow
+						danger
 						data={{ "data-radius-device-uninstall": "" }}
+						disabled={switching.pending}
 						label={t("deviceUninstall")}
 						onChoose={() => void switching.run((ctx) => changes.setDevice({ on: false }, ctx))}
 					/>
 				) : null}
 				{device.kind === "other" && changes !== undefined ? (
 					<ActionRow
+						danger
 						data={{ "data-radius-device-replace": "" }}
+						disabled={switching.pending}
 						label={t("deviceReplace")}
 						onChoose={() => setAsking("replace")}
 					/>
