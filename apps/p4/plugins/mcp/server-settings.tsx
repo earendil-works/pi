@@ -1,9 +1,6 @@
-// The MCP server's Settings face: its status line (`McpServerStatus`) and its Settings part (`McpServerSettings`).
-// The sign-in's rows are the server's own while it has an HTTP address, its steps in place under them. A server signed in through a sign-in
-// source offers Reconnect and, for Radius, a link to its account where visible. A server kept from an mcp.json file
-// (`kept`) shows how it is reached read only (the face's kept line says where it is set); its alias, sign-in and
-// Reconnect stay.
-// Tools comes first, then connection actions and Configuration. One Save action applies the edited transport and alias.
+// MCP server Settings: status, tools, connection actions and configuration. One Save writes the alias and transport.
+// A config file fixes the transport but leaves the alias, sign-in and Reconnect available. A managed server instead
+// uses its source's address and sign-in, with a link to Radius Settings when the reader can open it.
 
 import { Button, Chip, CodeSnippet, CopyButton, Form, Notice, Stack, Text } from "@earendil-works/elanor-react";
 import { type Context, type KeptFrom, PI_WORKSPACE, type WorkspaceId } from "@earendil-works/p4/v1";
@@ -67,6 +64,10 @@ export function StatusLine({ status, count }: { readonly status: McpStatus["kind
 	);
 }
 
+// Read exposes the source's label, not its server-side ID. Match the registered message, not translated text.
+// `kept` identifies a config file, not a sign-in source.
+const RADIUS_SOURCE = radiusMessages.message("mcpSource");
+
 /** The Settings part: see the file's head. */
 export function McpServerSettings({ thing, held, readOnly, kept }: ThingSettingsProps<typeof McpServerKind>) {
 	const { t } = useMessages(messages);
@@ -101,7 +102,7 @@ export function McpServerSettings({ thing, held, readOnly, kept }: ThingSettings
 			{source === undefined || source === null ? null : (
 				<>
 					<RowNote data={{ "data-mcp-source": "" }}>{t("managedBy", text(source.label))}</RowNote>
-					{source.label.namespace === radiusMessages.namespace && source.label.key === "mcpSource" ? (
+					{source.label.namespace === RADIUS_SOURCE.namespace && source.label.key === RADIUS_SOURCE.key ? (
 						<GlobalRadius />
 					) : null}
 				</>
@@ -156,13 +157,14 @@ export function McpServerSettings({ thing, held, readOnly, kept }: ThingSettings
 	);
 }
 
-/** A managed server may be shared where its reader has no access to Global or to the account. */
+/** A shared server can be visible outside Global. Only list accounts for readers present there. */
 function GlobalRadius() {
 	const hold = useWorkspace(PI_WORKSPACE, ["info"]);
 	const info = hold.kind === "ready" ? hold.held.data.info : undefined;
 	return info?.present === true ? <OpenRadius pi={info.workspace} /> : null;
 }
 
+/** The Global listing only returns the Radius account if this reader can open it. */
 function OpenRadius({ pi }: { readonly pi: WorkspaceId }) {
 	const { t } = useMessages(radiusMessages);
 	const links = useLinks();

@@ -207,6 +207,30 @@ describe("the MCP files' sheets", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
+	it("follows a focused refusal to its server row but leaves focus elsewhere alone", async () => {
+		const path = "/work/.pi/mcp.json";
+		const reported = standInValue<FileStatus>(
+			placed(
+				[],
+				[
+					{ path, server: "a" },
+					{ path, server: "b" },
+				],
+			),
+		);
+		page = await opened(reported);
+		page.render(<Part />);
+		const warning = await page.screen.findByRole("button", { name: /b · Not loaded/ });
+		await page.user.click(warning);
+		assert.ok(document.activeElement === warning);
+		reported.set(placed(["b"], [{ path, server: "a" }]));
+		await waitFor(() => assert.equal(document.activeElement?.getAttribute("data-mcp-file-server"), "b"));
+		reported.set(placed(["a", "b"]));
+		await waitFor(() => assert.ok(document.querySelector('[data-mcp-file-server="a"]')));
+		assert.equal(document.activeElement?.getAttribute("data-mcp-file-server"), "b");
+		assert.deepEqual(page.errors, []);
+	});
+
 	it("distinguishes reading, another effective setting, no servers and a missing machine", async () => {
 		const reported = standInValue<FileStatus>({ kind: "reading" });
 		page = await opened(reported);

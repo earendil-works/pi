@@ -199,6 +199,7 @@ describe("the MCP files seen from a session", { skip: BROWSER_SKIP }, () => {
 				"machineFile:true,projectFile:false",
 			);
 			await shows(w, `[data-mcp-files-place="${w.work}"]`);
+			assert.equal(await textOf(w, "h4[data-mcp-files-folder]"), w.work);
 			const row = '[data-mcp-file-server="fake"]';
 			await shows(w, `${row} [data-mcp-status="connected"]`);
 			assert.match(await textOf(w, row), /Connected · 1 tool/);
@@ -235,10 +236,12 @@ describe("the MCP files seen from a session", { skip: BROWSER_SKIP }, () => {
 			assert.match(await textOf(w, "[data-mcp-file-path]"), /\.config\/pi\/mcp\.json$/);
 			assert.equal(
 				await w.page.browser.evaluate(
-					`document.querySelector('${refused}').getAttribute('aria-expanded') === 'true' && document.querySelector('[data-mcp-files-place] [data-mcp-file-reason]').checkVisibility()`,
+					`document.querySelector('${refused}').getAttribute('aria-expanded') === 'true' &&
+					 document.querySelector('[data-mcp-files-place] [data-mcp-file-reason]').checkVisibility() &&
+					 document.querySelector('[data-mcp-file-path]').scrollWidth <= document.querySelector('[data-mcp-file-path]').clientWidth`,
 				),
 				true,
-				"expanded beside the list",
+				"expanded beside the list with the path fitting the notice",
 			);
 			await w.page.browser.screenshot(join(SHOTS, "mcp-files-session-refused-phone.png"));
 			noErrors(w);

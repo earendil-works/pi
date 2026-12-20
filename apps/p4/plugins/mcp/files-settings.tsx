@@ -1,10 +1,8 @@
-// The MCP files kind's page parts (`McpFilesMake`, `McpFilesSettings`); seen from a session, its file servers' status.
-// The status is `McpFileStatus` on the server, as the session's worker reports it: the part never starts a worker nor
-// keeps one up. Each sheet is its row's own, so a server that stops while its sheet is open takes the
-// sheet with it. Refused entries expand in place. A server by URL's sheet offers a caller with Edit its sign-in (`FileSignIn`), also where the part is
-// read only: signing in changes no setting, and only a session shows the servers.
+// The mcp.json make form and Settings. Only a session shows file servers, grouped by folder. It reads the worker's
+// report from the server (`McpFileStatus`) without starting or keeping a worker. Refused entries expand in place.
+// Each server owns its sheet so the sheet closes when the server stops.
 
-import { Notice, Stack } from "@earendil-works/elanor-react";
+import { Heading, Notice, Stack, Text } from "@earendil-works/elanor-react";
 import { type Context, type SessionId, sessionOf, type ThingId, type WorkspaceId } from "@earendil-works/p4/v1";
 import type { AttemptId } from "@earendil-works/p4/v1/auth";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
@@ -110,8 +108,7 @@ export function McpFilesSettings({ workspace, thing, held, readOnly }: ThingSett
 	const signIns = useWatch(read?.signIns);
 	const editing = held.can.edit;
 	const edit = readOnly ? undefined : editing;
-	// Signing in is no change of the thing's settings, and only a session shows the servers to sign in to: it is
-	// offered to a caller with Edit also where the part is shown read only (from above, the session's own place).
+	// Signing in changes no source setting. Editors can still sign in when the session inherits the switches.
 	const signing = useMemo(
 		() => (editing === undefined || signIns === undefined ? undefined : { thing, edit: editing, signIns }),
 		[editing, signIns, thing],
@@ -236,61 +233,67 @@ function Place({ place, signing }: { readonly place: PlaceStatus; readonly signi
 	const files = state.kind === "read" ? state.files : [];
 	const replaced = state.kind === "read" ? state.replaced : [];
 	const problems = files.flatMap((file) => file.problems.map((problem) => ({ path: file.path, ...problem })));
-	// An entry left out is a row of its own, beside the servers that run: its reason a press away.
 	const refused = problems.flatMap(({ server, path, reason }) => (server === null ? [] : [{ server, path, reason }]));
 	const unreadable = problems.filter(({ server }) => server === null);
 	const off = files.filter((file) => file.off);
+	const hasRows = servers.length + replaced.length + unreadable.length + off.length > 0;
 	const line: LineKey | undefined =
 		state.kind === "noMachine"
 			? "filesNoMachine"
 			: state.kind === "reading"
 				? "filesReading"
-				: servers.length === 0 && problems.length === 0 && off.length === 0 && replaced.length === 0
+				: !hasRows && refused.length === 0
 					? "filesNone"
 					: undefined;
 	return (
 		<Stack align="stretch" data-mcp-files-place={place.folder} gap="xxSmall">
-			<RowList>
-				<TextRow data={{ "data-mcp-files-folder": "" }} text={place.folder} empty="" whole />
-				{servers.map((server) => (
-					<FileServer key={server.name} machine={place.machine} server={server} signing={signing} />
-				))}
-				{replaced.map(({ name, url }) => (
-					<TextRow
-						data={{ "data-mcp-file-replaced": name }}
-						key={name}
-						text={`${name}\n${t("usesSettingsServer", url)}`}
-						empty=""
-						whole
-					/>
-				))}
-				{unreadable.map(({ path, reason }) => (
-					<TextRow
-						data={{ "data-mcp-file-problem": path }}
-						key={path}
-						text={`${path}: ${reason}`}
-						empty=""
-						whole
-					/>
-				))}
-				{off.map(({ source, path }) => (
-					<TextRow
-						data={{ "data-mcp-file-off": source }}
-						key={path}
-						text={source === "project" ? t("projectFileOff", path) : t("fileOff", path)}
-						empty=""
-						whole
-					/>
-				))}
-			</RowList>
+			<Heading data-mcp-files-folder="" level={4} size={6}>
+				{place.folder}
+			</Heading>
+			{hasRows ? (
+				<RowList>
+					{servers.map((server) => (
+						<FileServer key={server.name} machine={place.machine} server={server} signing={signing} />
+					))}
+					{replaced.map(({ name, url }) => (
+						<TextRow
+							data={{ "data-mcp-file-replaced": name }}
+							key={name}
+							text={`${name}\n${t("usesSettingsServer", url)}`}
+							empty=""
+							whole
+						/>
+					))}
+					{unreadable.map(({ path, reason }) => (
+						<TextRow
+							data={{ "data-mcp-file-problem": path }}
+							key={path}
+							text={`${path}: ${reason}`}
+							empty=""
+							whole
+						/>
+					))}
+					{off.map(({ source, path }) => (
+						<TextRow
+							data={{ "data-mcp-file-off": source }}
+							key={path}
+							text={source === "project" ? t("projectFileOff", path) : t("fileOff", path)}
+							empty=""
+							whole
+						/>
+					))}
+				</RowList>
+			) : null}
 			{line === undefined ? null : <Line line={line} />}
 			{refused.map(({ server, path, reason }) => (
 				<Notice.Root key={`${path}\n${server}`} live={false} semantic="warning" data-mcp-status="notLoaded">
 					<Notice.Icon />
-					<Notice.Trigger data-mcp-file-refused={server}>{t("notLoaded", server)}</Notice.Trigger>
+					<Notice.Trigger data-mcp-file-refused={server} ref={focusOnResolution}>
+						{t("notLoaded", server)}
+					</Notice.Trigger>
 					<Notice.Detail>
-						<span data-mcp-file-reason="">{reason}</span>
-						<code data-mcp-file-path="">{path}</code>
+						<Text data-mcp-file-reason="">{reason}</Text>
+						<Text data-mcp-file-path="">{path}</Text>
 					</Notice.Detail>
 				</Notice.Root>
 			))}
@@ -298,12 +301,27 @@ function Place({ place, signing }: { readonly place: PlaceStatus; readonly signi
 	);
 }
 
-/**
- * A server a file gives: its row and, while open, its sheet (its address for a server by URL, its status, its problem,
- * its tools, and for a caller with Edit its sign-in: Sign in while it asks for one, Sign in again and Sign out while
- * one is kept). The sheet is this component's own: a server that stops (its entry removed or turned off) takes its
- * sheet and its history entry with it.
- */
+/** If a report replaces the focused refusal with a server, follow it within this folder. */
+function focusOnResolution(trigger: HTMLElement | null) {
+	if (trigger === null) return;
+	return () => {
+		if (document.activeElement !== trigger) return;
+		const place = trigger.closest("[data-mcp-files-place]");
+		// The replacement row may mount later in this commit. Don't take focus back if it moved elsewhere.
+		queueMicrotask(() => {
+			if (!place?.isConnected || trigger.isConnected || document.activeElement !== document.body) return;
+			const rows = place.querySelectorAll<HTMLElement>("[data-mcp-file-server]");
+			for (const row of rows) {
+				if (row.dataset.mcpFileServer === trigger.dataset.mcpFileRefused) {
+					row.focus();
+					return;
+				}
+			}
+		});
+	};
+}
+
+/** One file server's row and tools sheet, including the address and sign-in actions for HTTP servers. */
 function FileServer({
 	server,
 	machine,
@@ -409,11 +427,7 @@ function FileSignIn({
 	);
 }
 
-/**
- * One server's row: its name and status line. It takes only what it draws and a stable setter:
- * the status arrives as new objects with every change, so a row renders
- * only when its own server changed.
- */
+/** Reports replace every server object. Pass only the displayed fields and a stable setter to skip unchanged rows. */
 const ServerRow = memo(function ServerRow({
 	name,
 	status,
