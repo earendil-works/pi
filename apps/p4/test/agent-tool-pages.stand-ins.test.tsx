@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { type AnyKind, constant, BACKGROUND_CONTEXT as context } from "@earendil-works/p4/v1";
+import { PluginToolsKind } from "@earendil-works/p4/v1/control";
 import { PlacesToolsKind } from "@earendil-works/p4/v1/harness";
 import { ids, PHONE, Place } from "@earendil-works/p4/v1/testing";
 import { pageStandIns, type StandIn, standIn } from "@earendil-works/p4/v1/testing/page";
@@ -109,5 +110,18 @@ describe("agent tools in Settings and Override here", () => {
 			["vcs"],
 			[["", ["comments", "comment", "reply", "resolve", "manage"]]],
 			"Your draft comments stay private until you send them.",
+		));
+	it("separates server controls, installed plugins and sources and states the access required", () =>
+		checkPage(
+			PluginToolsKind,
+			standIn(PluginToolsKind, inherited),
+			["control"],
+			[
+				["Server and diagnostics", ["apply", "restart", "config", "errors"]],
+				["Installed plugins", ["list", "switch"]],
+				["Sources and updates", ["sources", "check_updates", "install", "remove", "update", "retry", "new"]],
+				["Tool selection", ["manage"]],
+			],
+			"These tools require Work access on This device.",
 		));
 });
