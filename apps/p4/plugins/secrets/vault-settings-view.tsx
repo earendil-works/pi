@@ -183,20 +183,22 @@ function CurrentVault({ held, readOnly }: { readonly held: SettingsHold; readonl
 		return backends.find((backend) => backend.kind === kind)?.label ?? kind;
 	};
 	const items = backends
-		.filter(({ selectable }) => selectable)
+		// The dropdown needs the current label even when that backend can't create another vault.
+		.filter(({ selectable, kind }) => selectable || kind === primaryKind)
 		.map(({ kind }) => ({ value: kind, label: labelOf(kind) }))
 		.sort((a, b) => a.label.localeCompare(b.label));
 	const phase = action.pending ? "working" : at.kind;
 	const available = backends.some(({ kind }) => kind === primaryKind);
 	const online = connection === undefined || connection === "connected";
 	const canChange = online && available;
+	const editable = !readOnly && phase === "idle" && canChange;
 	const current = t("currentVault");
 	const activeVault = (
 		<RowList>
-			{!readOnly && phase === "idle" && canChange && items.length > 0 ? (
+			{editable && items.some(({ value }) => value !== primaryKind) ? (
 				<PickRow
 					data={{ "data-secrets-current-vault": "" }}
-					description={items.some(({ value }) => value === primaryKind) ? undefined : labelOf(primaryKind)}
+					presentation="dropdown"
 					label={current}
 					onPick={(destination) => setConfirmation({ at, primaryKind, destination })}
 					options={items}
@@ -205,6 +207,14 @@ function CurrentVault({ held, readOnly }: { readonly held: SettingsHold; readonl
 			) : (
 				<ValueRow data={{ "data-secrets-current-vault": "" }} label={current} value={labelOf(primaryKind)} />
 			)}
+			{/* A dropdown leaves the current value alone. Rotation is a separate, confirmed action. */}
+			{editable && backends.some(({ kind, selectable }) => kind === primaryKind && selectable) ? (
+				<ActionRow
+					data={{ "data-secrets-rotate": "" }}
+					label={t("rotate")}
+					onChoose={() => setConfirmation({ at, primaryKind, destination: primaryKind })}
+				/>
+			) : null}
 		</RowList>
 	);
 	if (readOnly) return activeVault;
@@ -247,8 +257,8 @@ function CurrentVault({ held, readOnly }: { readonly held: SettingsHold; readonl
 				{phase !== "idle" && available && primaryKind === MacKeychainKind.name ? (
 					<RowNote>{t("macKeychainPrompt")}</RowNote>
 				) : null}
-				<RowNote>{t("vaultPluginHelp")}</RowNote>
 				<ErrorLine text={action.error} />
+				<RowNote>{t("vaultPluginHelp")}</RowNote>
 			</Stack>
 			{confirmation === undefined ? null : (
 				<ConfirmSheet
@@ -295,7 +305,7 @@ function VaultCompletion({
 	const { t } = useMessages(messages);
 	const [revealed, reveal] = useState(false);
 	return (
-		<Stack gap="medium">
+		<Stack align="stretch" gap="medium">
 			<Text>{t("newVaultKey", label)}</Text>
 			{recoveryKey === null ? null : (
 				<>
@@ -326,7 +336,9 @@ function VaultCompletion({
 				</>
 			)}
 			<Stack align="end">
-				<Button onClick={close}>{t("done")}</Button>
+				<Button data-secrets-done="" onClick={close}>
+					{t("done")}
+				</Button>
 			</Stack>
 		</Stack>
 	);

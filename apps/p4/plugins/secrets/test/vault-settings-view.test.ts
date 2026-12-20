@@ -1,6 +1,7 @@
 // Pi's Things section opens the owner's Vault settings page with saved things and the available vaults.
 
 import assert from "node:assert/strict";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, until } from "@earendil-works/p4/v1";
 import { DocumentKind } from "@earendil-works/p4/v1/markdown-documents";
@@ -13,6 +14,7 @@ import {
 	openPage,
 	owner,
 	PHONE,
+	SHOTS,
 	TEST_MODEL_PROVIDER,
 	testModelProvider,
 	thingsStore,
@@ -23,10 +25,13 @@ import { FileVaultKind } from "../contract.ts";
 import { MacKeychainKind } from "../keychain-kind.ts";
 import { VaultSettingsKind } from "../vault-settings.ts";
 
+const STILL = `document.getAnimations().every((animation) => animation.playState !== "running")`;
 const SCREEN = "[data-vault-settings]";
 const BACK = "[data-things-settings-up]";
 const INVENTORY = "[data-secrets-inventory]";
 const PICKER = "[data-secrets-current-vault]";
+const TRIGGER = `${PICKER} [role="combobox"]`;
+const ROTATE = "[data-secrets-rotate]";
 const CONFIRM = "[data-secrets-confirm-vault]";
 const CONFIRM_GO = `${CONFIRM} [data-things-confirm-go]`;
 const FILE = `[data-pick-option="${FileVaultKind.name}"]`;
@@ -117,9 +122,19 @@ describe("Vault settings in a browser", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(`document.querySelector('${PICKER}') !== null`);
 				assert.match(await browser.text(PICKER), /File vault/);
 				assert.equal(await browser.evaluate(`document.querySelector('${CONFIRM}') === null`), true);
-				await press({ page }, PICKER);
-				await browser.wait(`document.querySelector('${FILE}') !== null`);
+				const width = viewport.phone ? "phone" : "desktop";
+				await browser.settled(PICKER);
+				await browser.screenshot(join(SHOTS, `vault-${width}.png`));
 				if (process.platform === "darwin") {
+					await press({ page }, TRIGGER);
+					await browser.settled(`${FILE}[aria-selected="true"]`);
+					await browser.wait(STILL);
+					assert.equal(await browser.evaluate('document.querySelector("[data-pick-sheet]") === null'), true);
+					await browser.screenshot(join(SHOTS, `vault-picker-${width}.png`));
+					await press({ page }, FILE);
+					await browser.wait(`document.activeElement?.matches('${TRIGGER}[aria-expanded="false"]')`);
+					assert.equal(await browser.evaluate(`document.querySelector('${CONFIRM}') === null`), true);
+					await press({ page }, TRIGGER);
 					await press({ page }, KEYCHAIN);
 					await browser.wait(`document.querySelector('${CONFIRM_GO}')?.textContent?.trim() === 'Migrate vault'`);
 					assert.match(await browser.text(CONFIRM), /create a new key in macOS Keychain/);
@@ -128,33 +143,37 @@ describe("Vault settings in a browser", { skip: BROWSER_SKIP }, () => {
 						/old key for existing backups and the Keychain item for future restores/,
 					);
 				} else {
-					assert.equal(await browser.evaluate(`document.querySelector('${KEYCHAIN}') === null`), true);
-					await press({ page }, FILE);
+					assert.equal(await browser.evaluate(`document.querySelector('${TRIGGER}') === null`), true);
+					await press({ page }, ROTATE);
 					await browser.wait(`document.querySelector('${CONFIRM_GO}')?.textContent?.trim() === 'Rotate key'`);
 				}
 				assert.match(await browser.text(PICKER), /File vault/, "picking a vault does not start migration");
 				assert.match(await browser.text(CONFIRM), /re-encrypt all saved secrets/);
-				if (!viewport.phone) {
-					await press({ page }, `${CONFIRM} [data-things-confirm-cancel]`);
-					await browser.wait(`document.querySelector('${CONFIRM}') === null`);
-					await press({ page }, PICKER);
-					await press({ page }, FILE);
-					await browser.wait(`document.querySelector('${CONFIRM_GO}')?.textContent?.trim() === 'Rotate key'`);
-					await press({ page }, CONFIRM_GO);
-					await browser.wait(
-						"document.querySelector('[data-sheet-frame] h2')?.textContent?.trim() === 'Key rotated'",
-					);
-					const key = "[data-secrets-new-key-value]";
-					assert.equal(await browser.evaluate(`document.querySelector('${key}') === null`), true);
-					await press({ page }, "[data-secrets-new-key] button");
-					await browser.wait(`document.querySelector('${key}') !== null`);
-					await browser.back();
-					await browser.wait("document.querySelector('[data-sheet-frame]') === null");
-					assert.equal(await browser.evaluate(`document.querySelector('${key}') === null`), true);
-				} else {
-					await browser.back();
-					await browser.wait(`document.querySelector('${CONFIRM}') === null`);
-				}
+				await browser.settled(CONFIRM_GO);
+				await browser.wait(STILL);
+				await browser.screenshot(join(SHOTS, `vault-confirm-${width}.png`));
+				if (viewport.phone) await browser.back();
+				else await press({ page }, `${CONFIRM} [data-things-confirm-cancel]`);
+				await browser.wait(`document.querySelector('${CONFIRM}') === null`);
+				await press({ page }, ROTATE);
+				await browser.wait(`document.querySelector('${CONFIRM_GO}')?.textContent?.trim() === 'Rotate key'`);
+				await press({ page }, CONFIRM_GO);
+				await browser.wait(
+					"document.querySelector('[data-sheet-frame] h2')?.textContent?.trim() === 'Key rotated'",
+				);
+				const key = "[data-secrets-new-key-value]";
+				assert.equal(await browser.evaluate(`document.querySelector('${key}') === null`), true);
+				await browser.settled("[data-secrets-new-key] button");
+				await browser.wait(STILL);
+				const notice = await browser.box("[data-secrets-new-key]");
+				const done = await browser.box("[data-secrets-done]");
+				assert.ok(Math.abs(done.x + done.width - notice.x - notice.width) < 2, "Done at the end of the form");
+				await browser.screenshot(join(SHOTS, `vault-completion-${width}.png`));
+				await press({ page }, "[data-secrets-new-key] button");
+				await browser.wait(`document.querySelector('${key}') !== null`);
+				await browser.back();
+				await browser.wait("document.querySelector('[data-sheet-frame]') === null");
+				assert.equal(await browser.evaluate(`document.querySelector('${key}') === null`), true);
 				assert.match(await browser.text(PICKER), /File vault/);
 				await browser.back();
 				await browser.wait(
