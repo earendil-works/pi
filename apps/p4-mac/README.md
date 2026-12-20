@@ -89,7 +89,7 @@ The checks of the sources, which CI's test job runs too:
   `scripts/test/*.sh`, whose `$scratch`, `$feed`, `$key` and `$dl` are `test/lib.sh`'s, which `test-scripts.sh` sources
   first; ShellCheck checks each file alone.
 - **Swift:** swift-format (Xcode's, `.swift-format`: its defaults, tabs, 120 columns, the documentation rules on), over
-  `PiKit`, `App`, `UITests`, `AppTests` and `scripts` (its Swift programs, until they move into `p4mac`).
+  `PiKit`, `App`, `UITests`, `AppTests` and `scripts` (its one Swift program, `copy-runtime.swift`).
   `test-pikit.sh` lints with `--strict` before the tests and fails on any finding, as on a lint that cannot run.
   swift-format breaks no comment or string literal: those stay within 120 columns by hand (a comment reflowed, a
   literal split with `+` or a multi-line literal's line continuation), except a string catalog's key, which stays
