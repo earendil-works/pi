@@ -90,9 +90,11 @@
 	justify-content: flex-end;
 }
 
+/* A gutter at its end for macOS's overlay scrollbar, so it never draws over a row's × (ERNDL-1919). */
 .rows {
 	gap: 0;
 	min-block-size: 0;
+	padding-inline-end: var(--semantic-dimension-space-padding-medium);
 	overflow-y: auto;
 	overscroll-behavior: contain;
 }

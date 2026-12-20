@@ -225,6 +225,8 @@
 	flex: 1;
 	min-block-size: 0;
 	padding-block-end: var(--semantic-dimension-size-scroll-area-fade);
+	/* A gutter at its end for macOS's overlay scrollbar, so it never draws over a row's controls (ERNDL-1919). */
+	padding-inline-end: var(--semantic-dimension-space-padding-medium);
 	overflow-y: auto;
 	overscroll-behavior: contain;
 	mask-image: linear-gradient(
