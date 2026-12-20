@@ -118,6 +118,7 @@ import {
 	useViewChoices,
 	useViewOrder,
 } from "@earendil-works/p4/v1/web/kit";
+import { usePaneShown } from "@earendil-works/p4/v1/web/layout";
 import { useSessionFileServerNames } from "@earendil-works/p4/v1/web/mcp";
 import { type ListGroup, type ListSource, useReportedList } from "@earendil-works/p4/v1/web/mentions";
 import { usePreference } from "@earendil-works/p4/v1/web/preferences";
@@ -344,6 +345,8 @@ const FIXTURES: Readonly<Record<string, Fixture>> = {
 		return usePageStep(page.kind === "app" || page.kind === "target" ? page : NO_PAGE, true);
 	},
 	usePageView: () => usePageView(),
+	// Outside a pane grid: `true`, the same answer.
+	usePaneShown: () => usePaneShown(),
 	usePeople: ({ w }) => usePeople(w),
 	usePluginInfo: () => usePluginInfo(SHOWN_PLUGINS),
 	usePluginWords: () => usePluginWords(),
