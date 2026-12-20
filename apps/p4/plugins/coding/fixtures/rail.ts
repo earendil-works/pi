@@ -630,7 +630,6 @@ function fixture(state: State): RailFixture {
 	const act: RailActs = {
 		setSwitches: record("setSwitches"),
 		toggle: record("toggle"),
-		copyLink: record("copyLink"),
 		leave: (session, place) => {
 			calls.push({ act: "leave", arg: { session, place } });
 		},

@@ -1538,7 +1538,7 @@ Contribute your item to `CodingRailActions` (`/v1/web/coding`). It shows on ever
 
 Set `order` to place your item among the base items. The usual slots are 70-89. A tie puts your item after the
 base item. The roles rules decide which base items appear. Their slots are Pin or Unpin (sessions) 2, Open in 10,
-New 20, Rename 30, Move 40, Copy link 50, Share 60, Disable here 65 and Settings 90. Archive and Delete… always
+New 20, Rename 30, Move 40, Share 60, Disable here 65 and Settings 90. Archive and Delete… always
 come last, apart from the other items because neither can be undone.
 
 On a desktop, open the row's menu with a right click, ⋯ or Shift+F10 on a focused row. On a phone, use ⋯ only.

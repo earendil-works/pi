@@ -131,7 +131,6 @@ export const catalog = {
 		open: "Öffnen",
 		newIn: (name: string) => `Neu in ${name}…`,
 		rename: "Umbenennen",
-		copyLink: "Link kopieren",
 		newThing: "Neu…",
 		openSettings: "Einstellungen öffnen",
 		openRowMenu: "Zeilenmenü öffnen",

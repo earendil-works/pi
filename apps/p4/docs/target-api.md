@@ -7644,7 +7644,6 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   | 20 | New in W… | A place. |
   | 30 | Rename | In place, in the sheet's head on a phone or a rename-only `RowSheet` on a desktop. |
   | 40 | Move… | Never for a thing the reader isn't let in on. |
-  | 50 | Copy link | A place, once the Pi's public base is known (`usePublicHref`, section 10). |
   | 60 | Share… | A place. |
   | 65 | Disable here or Enable here | A thing from above. |
   | 90 | Settings | |
@@ -7658,7 +7657,7 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   Archive is last, next to Delete…, as in every other
   harness's menu (Pine, bb, DeepSeek, T3 Code): it takes the row out of the list at once with no undo (it comes back
   only by Restore in the root's Archive), so it never sits where a slip on an everyday item lands. Each by the roles rules (the row's own Rename and Share, the
-  parent's Move, the level's Hide), read when the menu opens; the root offers only New, Copy link and Settings; an inert
+  parent's Move, the level's Hide), read when the menu opens; the root offers only New and Settings; an inert
   row nothing.
 
   When the main area shows a session or a thing in it, Archive or Delete… on that session first opens its parent
@@ -9791,8 +9790,8 @@ instead (no plugin named, the repair at the command line: `pi-roam status` and t
   outside every view, holding through `useHeld` so screens and pickers open without a fetch; a hold that throws is
   reported and renders nothing more. The chrome's own: `Me`, Pi (an app drawn at home, with no path, reads it there) and
   the owner's `pi.control.plugins`; the things layer's: `DefaultApp`, so home reads the install's default without a
-  fetch. The things plugin holds `PublicBase` for Copy link, so every view and the coding rail share the page's
-  first-wave hold through `usePublicHref` (Copy link offered once it answered, section 10).
+  fetch. The things plugin holds `PublicBase` for Copy link and dragged links, so views and the coding
+  rail share the page's first-wave hold through `usePublicHref` (section 10).
 - **The type:** Elanor's Niphra fonts (Sans, Serif, Mono), served by the base at `/fonts/elanor/` from the pinned
   `elanor-fonts` package. For now the page sets Elanor's UI font token (`--semantic-font-family-ui`) to the brand's
   sans (`--primitive-font-family-sans-serif`, Niphra Sans), a deliberate override of the pi brand's serif UI token, as

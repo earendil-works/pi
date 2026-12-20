@@ -548,7 +548,6 @@ describe("the rail model's menus", () => {
 		"pi.coding.new",
 		"pi.coding.rename",
 		"pi.coding.move",
-		"pi.coding.copy-link",
 		"pi.coding.share",
 		"pi.coding.settings",
 		"pi.coding.archive",
@@ -577,10 +576,7 @@ describe("the rail model's menus", () => {
 			...levels.get(RAIL.pi)!,
 			may: mayOf({ rename: true, move: false, hide: true, share: true }),
 		});
-		assert.deepEqual(menuOf(model, levels, rowAt(model, levels, RAIL.pi, RAIL.project)), [
-			"pi.coding.copy-link",
-			"pi.coding.settings",
-		]);
+		assert.deepEqual(menuOf(model, levels, rowAt(model, levels, RAIL.pi, RAIL.project)), ["pi.coding.settings"]);
 	});
 
 	// The security review before the release: a move changes who gets a place, so only who may share it moves it.
@@ -594,7 +590,6 @@ describe("the rail model's menus", () => {
 		assert.deepEqual(menuOf(model, levels, rowAt(model, levels, RAIL.pi, RAIL.project)), [
 			"pi.coding.new",
 			"pi.coding.rename",
-			"pi.coding.copy-link",
 			"pi.coding.settings",
 			"pi.coding.archive",
 			"pi.coding.remove",
@@ -616,7 +611,6 @@ describe("the rail model's menus", () => {
 		assert.deepEqual(menuOf(model, open, row), [
 			"pi.coding.rename",
 			"pi.coding.move",
-			"pi.coding.copy-link",
 			"pi.coding.share",
 			"pi.coding.settings",
 			"pi.coding.archive",
@@ -643,13 +637,12 @@ describe("the rail model's menus", () => {
 		const noParent = model.menus.menu(row, { own: ready, parent: refused, sessions });
 		assert.deepEqual(noParent.kind === "ready" ? idsIn(noParent) : noParent.kind, [
 			"pi.coding.rename",
-			"pi.coding.copy-link",
 			"pi.coding.share",
 			"pi.coding.settings",
 		]);
 	});
 
-	it("the root: New, Settings, Copy link only (no Rename: its stored name is no one's to read)", () => {
+	it("the root: New and Settings only (no Rename: its stored name is no one's to read)", () => {
 		const { fixture, model } = stateOf("tree");
 		const root: RailRow = {
 			kind: "workspace",
@@ -661,11 +654,7 @@ describe("the rail model's menus", () => {
 			access: undefined,
 		};
 		assert.deepEqual(model.menus.levelsOf(root), { own: RAIL.pi, parent: undefined, sessions: undefined });
-		assert.deepEqual(menuOf(model, fixture.levels, root), [
-			"pi.coding.new",
-			"pi.coding.copy-link",
-			"pi.coding.settings",
-		]);
+		assert.deepEqual(menuOf(model, fixture.levels, root), ["pi.coding.new", "pi.coding.settings"]);
 	});
 
 	it("things: Open settings, Rename, Move, Remove living here; Hide from above, an override kind's too; Show on a hidden one", () => {
@@ -741,11 +730,10 @@ describe("the rail model's menus", () => {
 		const open = new Map(fixture.levels).set(RAIL.fixDeploy, held);
 		const tie = { ...SEND_TO_BOARD, id: "acme.boards.tie", order: 60 };
 		const tied = modelOver(fixture, { actions: [SEND_TO_BOARD, tie] });
-		// Send to board (55) between Copy link (50) and Share (60); the tie at 60 after Share.
+		// Send to board (55) between Move (40) and Share (60); the tie at 60 after Share.
 		assert.deepEqual(menuOf(tied, open, row), [
 			"pi.coding.rename",
 			"pi.coding.move",
-			"pi.coding.copy-link",
 			SEND_TO_BOARD.id,
 			"pi.coding.share",
 			tie.id,

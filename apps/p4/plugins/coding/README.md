@@ -62,7 +62,7 @@ return workspace;
   above the sessions, unless the things switch shows none; configuration (instructions, session defaults) only with
   all things shown.
 - **A row's menu** (right click or ⋯; on a phone ⋯): Pin or Unpin, Open in <app>, New in <place>…, Rename, Move…,
-  Copy link, Share…, Disable here or Enable here (a thing from above), plugins' items, Settings, then apart Archive and
+  Share…, Disable here or Enable here (a thing from above), plugins' items, Settings, then apart Archive and
   Delete…. Each only where your role allows it.
 - **The rail's foot** has the Pi mark on the left, a link to Home, with Collapse beside it on desktop.
   Inbox opens the Inbox; Things turns through none, content (things with a view of their own, the first value) and

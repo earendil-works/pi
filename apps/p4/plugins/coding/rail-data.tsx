@@ -243,7 +243,6 @@ export function useRailModel(
 		() => ({
 			setSwitches,
 			toggle,
-			copyLink: publicHref === undefined ? undefined : (href) => navigator.clipboard.writeText(publicHref(href)),
 			leave: (session, place) => {
 				if (frame.selected()?.workspace !== session) return;
 				// The drawer's sheet is an entry over the session's: closed first, the replace waits for its way back and
@@ -252,7 +251,7 @@ export function useRailModel(
 				links.replace({ kind: "workspace", workspace: place });
 			},
 		}),
-		[setSwitches, toggle, frame, links, publicHref, closeDrawer],
+		[setSwitches, toggle, frame, links, closeDrawer],
 	);
 	const rootPath = useSameIds(
 		useMemo(() => {

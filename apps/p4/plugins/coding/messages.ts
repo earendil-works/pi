@@ -157,7 +157,6 @@ export const messages = codingPlugin.messages({
 		open: "Open",
 		newIn: (name: string) => `New in ${name}…`,
 		rename: "Rename",
-		copyLink: "Copy link",
 		newThing: "New…",
 		openSettings: "Open settings",
 		// The row menu's key (`rail-keys.ts`), as the keys editor lists it.

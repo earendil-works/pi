@@ -93,7 +93,7 @@ address Pi Roam hands to someone else is made from the first:
 
 - `Workspace.invite` answers `<join url>/<id>.<secret>` for a relay's, `<host origin>/_pi-roam/invite/#<id>.<secret>`
   for a host name's, else the relative address as before, which the page completes with `location.origin`.
-- The page's Copy link of a workspace or thing (the command and the coding rail's) starts at the Pi's public base,
+- The Copy link command for a workspace or thing starts at the Pi's public base,
   read through `PublicBase` (`/v1`, one object for everyone) by `usePublicHref` (`/v1/web`); under a framing
   host's link base the host's address is kept. `usePublicHref` answers `undefined` until `PublicBase` answered, and
   Copy link is offered only then: a link made before could name the page's loopback address on a Pi that has a

@@ -888,7 +888,6 @@ describe("the rail's row menu", { skip: BROWSER_SKIP }, () => {
 					"pi.coding.new",
 					"pi.coding.rename",
 					"pi.coding.move",
-					"pi.coding.copy-link",
 					"pi.coding.share",
 					"pi.coding.settings",
 					"pi.coding.archive",

@@ -174,11 +174,6 @@ export type RailActs = {
 	readonly setSwitches: (switches: RailSwitches) => void;
 	readonly toggle: (workspace: WorkspaceId, open: boolean) => void;
 	/**
-	 * Copies a link's `href` as a full address; `undefined` until the Pi's public base is known (`usePublicHref`): no
-	 * Copy link item meanwhile.
-	 */
-	readonly copyLink: ((href: string) => Promise<void>) | undefined;
-	/**
 	 * Leaving `session` before it is archived or deleted: where the main area shows it (or a thing in it), opens `place`,
 	 * its parent (the start composer there), in its place (no history step, so Back never returns to it), the phone's
 	 * drawer closed first; elsewhere nothing.
@@ -430,7 +425,6 @@ export type MenuIconName =
 	| "new"
 	| "settings"
 	| "rename"
-	| "link"
 	| "share"
 	| "move"
 	| "archive"
@@ -894,7 +888,6 @@ const SLOT = {
 	new: 20,
 	rename: 30,
 	move: 40,
-	copyLink: 50,
 	share: 60,
 	hide: 65,
 	settings: 90,
@@ -947,19 +940,6 @@ function workspaceItems(
 	// The root's stored name is no one's to read (names.md "The root"): no Rename for it.
 	if (rename !== undefined && row.workspaceKind !== Pi.name)
 		items.push(renameItem(row, (name, ctx) => rename.setName({ name }, ctx)));
-	const copyLink = act.copyLink;
-	if (copyLink !== undefined)
-		items.push({
-			order: SLOT.copyLink,
-			item: {
-				id: "pi.coding.copy-link",
-				title: m("copyLink"),
-				icon: "link",
-				danger: false,
-				kind: "run",
-				run: () => copyLink(inputs.links.href(target)),
-			},
-		});
 	const isRoot = row.workspace === root;
 	if (!isRoot && own.may.share)
 		items.push({

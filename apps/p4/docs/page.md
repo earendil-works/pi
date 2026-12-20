@@ -326,7 +326,7 @@ list of places is counted separately: nothing drawn waits for its answer.
 
 - Page-wide data (the person, Pi, the owner's plugins) is a `pageHold(self, Hold)`: a component that holds through
   `useHeld` and renders nothing, rendered by the frame from the page's start. It goes out in the first wave.
-  The things plugin holds `PublicBase` this way: Copy link in a view or the coding rail reads the same live
+  The things plugin holds `PublicBase` this way: Copy link in a view and drags from the coding rail read the same live
   reference through `usePublicHref()` without fetching it on each open. The hook answers `undefined` until that
   answer is in, and Copy link is offered only then (the command menu, open meanwhile, offers it once it is); a drag
   carrying a link (a rail row, a sent chip) uses the page's own address until then, never held back.
