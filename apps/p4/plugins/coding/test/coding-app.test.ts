@@ -45,8 +45,8 @@ describe("the coding app", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(`document.querySelector("[data-coding-start]") !== null`);
 			await browser.screenshot(join(SHOTS, "coding-start-phone.png"));
 			await w.page.open(w.at([w.pi, w.p3]));
-			await browser.wait(`document.querySelector("[data-coding-rail-open]") !== null`);
-			await browser.click("[data-coding-rail-open]");
+			await browser.wait(`document.querySelector("[data-coding-rail-toggle]") !== null`);
+			await browser.click("[data-coding-rail-toggle]");
 			// The drawer slides in: a tap aimed while it moves lands elsewhere.
 			await browser.settled("[data-coding-drawer]");
 			await browser.wait(`document.querySelector("[data-coding-drawer] [data-coding-row]") !== null`);
@@ -123,8 +123,8 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 			await w.page.open(session);
 			// The session drawn for good first: its arrival closes a drawer opened before it.
 			await browser.wait(`document.querySelector("[data-coding-session] [data-composer]") !== null`);
-			await browser.settled("[data-coding-rail-open]");
-			await browser.click("[data-coding-rail-open]");
+			await browser.settled("[data-coding-rail-toggle]");
+			await browser.click("[data-coding-rail-toggle]");
 			// The drawer slides in: click its ⋯ once it stopped moving with its rail drawn.
 			await browser.settled("[data-coding-drawer]");
 			await browser.wait(`document.querySelector("[data-coding-drawer] [data-coding-rail]") !== null`);

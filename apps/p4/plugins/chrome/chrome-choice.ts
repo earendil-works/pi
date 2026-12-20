@@ -1,7 +1,6 @@
 // The chrome's private contexts for the drawing app's choices. Its contract exposes only the hooks.
 
 import { namedContext } from "@earendil-works/p4/v1/web";
-import type { PhoneNavigation } from "./contract.web.ts";
 import { chromePlugin } from "./plugin.ts";
 
 /**
@@ -11,11 +10,5 @@ import { chromePlugin } from "./plugin.ts";
  */
 export const ChromeChoice = namedContext<((visible: boolean | undefined) => void) | undefined>(
 	chromePlugin.id("chrome-choice"),
-	undefined,
-);
-
-/** The title bar's setter while a shared phone bar can take the app's navigation. */
-export const SharedPhoneBar = namedContext<((navigation: PhoneNavigation | undefined) => void) | undefined>(
-	chromePlugin.id("shared-phone-bar"),
 	undefined,
 );

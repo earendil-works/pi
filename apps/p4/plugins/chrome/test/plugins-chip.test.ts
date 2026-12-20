@@ -114,7 +114,7 @@ describe("the Plugins chip", { skip: BROWSER_SKIP }, () => {
 			await writeFile(await pluginFile(server.userRoot, "probe", "web.tsx"), "export const broken = ;\n");
 			await server.apply(context);
 			await page.open("/?app=pi.coding.app");
-			await browser.wait(`${CHIP} && document.querySelector("[data-coding-rail-open]")`);
+			await browser.wait(`${CHIP} && document.querySelector("[data-coding-rail-toggle]")`);
 			await browser.evaluate(`document.documentElement.style.fontSize = "200%"`);
 			for (const state of ["connected", "offline"]) {
 				if (state === "offline") {
@@ -125,7 +125,7 @@ describe("the Plugins chip", { skip: BROWSER_SKIP }, () => {
 					await browser.size({ ...PHONE, width });
 					for (const dir of ["ltr", "rtl"]) {
 						await browser.evaluate(`document.documentElement.dir = "${dir}"`);
-						const selectors = ["[data-coding-rail-open]", "[data-plugins-link]", "[data-account]"];
+						const selectors = ["[data-coding-rail-toggle]", "[data-plugins-link]", "[data-account]"];
 						if (state === "offline") selectors.splice(2, 0, "[data-connection] svg");
 						if (dir === "rtl") selectors.reverse();
 						let left = 0;

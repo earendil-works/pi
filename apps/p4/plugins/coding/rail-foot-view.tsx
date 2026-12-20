@@ -1,17 +1,10 @@
-// The coding app's default `RailFootView` (target §20, "The rail"): the Pi mark (a link home), Collapse on
-// desktop, the things switch and Settings, over the model the frame gathers (`rail-foot.tsx`). In the compact rail,
-// Settings sits above Expand. A plugin can replace this view (`componentOf(RailFootView, MyFoot, { replaces: true })`).
+// The coding app's default `RailFootView` (target §20, "The rail"): the Pi mark (a link home), the things switch and
+// Settings, over the model the frame gathers (`rail-foot.tsx`). In the compact rail, Settings sits above the mark; the
+// sidebar's toggle is the title bar's (`app-frame.tsx`). A plugin can replace this view
+// (`componentOf(RailFootView, MyFoot, { replaces: true })`).
 
-import { Sidebar, Stack, Tooltip } from "@earendil-works/elanor-react";
-import {
-	DockToRightIcon,
-	homePath,
-	LayersIcon,
-	PiMark,
-	SettingsIcon,
-	useLinkHref,
-	useMessages,
-} from "@earendil-works/p4/v1/web";
+import { Stack, Tooltip } from "@earendil-works/elanor-react";
+import { homePath, LayersIcon, PiMark, SettingsIcon, useLinkHref, useMessages } from "@earendil-works/p4/v1/web";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
 import rail from "./rail.module.css";
@@ -54,7 +47,6 @@ export function RailFootViewImpl({ model }: { readonly model: RailFootModel }) {
 			</Tooltip.Portal>
 		</Tooltip.Root>
 	);
-	// The collapse control keeps its JSX slot in both states, so React keeps the element and its focus.
 	return (
 		<Stack
 			align="center"
@@ -65,7 +57,6 @@ export function RailFootViewImpl({ model }: { readonly model: RailFootModel }) {
 		>
 			{compact ? null : mark}
 			{compact ? gear : null}
-			{frame.kind === "sidebar" ? <Collapse collapsed={compact} /> : null}
 			{compact ? mark : null}
 			{compact ? null : (
 				<RailIconButton
@@ -80,22 +71,5 @@ export function RailFootViewImpl({ model }: { readonly model: RailFootModel }) {
 			)}
 			{compact ? null : gear}
 		</Stack>
-	);
-}
-
-/** Keep the same trigger focused when the sidebar opens or closes. */
-function Collapse({ collapsed }: { readonly collapsed: boolean }) {
-	const { t } = useMessages(messages);
-	return (
-		<Sidebar.Trigger
-			aria-expanded={!collapsed}
-			aria-label={t(collapsed ? "expandRail" : "collapseRail")}
-			// biome-ignore lint/a11y/useValidAriaValues: omit Elanor’s default toggle state; this disclosure announces aria-expanded instead.
-			aria-pressed={undefined}
-			className={styles.collapse}
-			data-coding-rail-collapse=""
-		>
-			<DockToRightIcon aria-hidden="true" />
-		</Sidebar.Trigger>
 	);
 }

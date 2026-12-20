@@ -1,12 +1,12 @@
 // The rail's foot (`rail-foot.tsx`) on page stand-ins, with the chrome's real page facet and the coding app drawing the
 // address (so ⚙ opens Settings in it, as the page's view host does): no account (the chrome's title bar has it); the
-// Pi mark, a link to Home, then Collapse, the things switch and ⚙ (the collapsed sidebar's: ⚙
-// over the control, no switch), the drawer's with no control; ⚙ for a reader present at Pi, opening Pi's Settings face in
+// Pi mark, a link to Home, then the things switch and ⚙ (the collapsed sidebar's: ⚙ over the mark, no switch), no
+// collapse control (the title bar has the sidebar's toggle); ⚙ for a reader present at Pi, opening Pi's Settings face in
 // the app in one push, from an open sheet (the phone's drawer) a replace of the sheet's entry, pressed while open,
 // closing on the next press; none for a reader inert at Pi; the things switch before ⚙, pressed while things show,
 // named by what a press does, its press the switch's one call and no history step; a redesign replacing `RailFootView`
 // with `replaces`, its own controls driving the sidebar, the drawer and the things switch. The phone's real drawer:
-// `rail-foot.test.ts`, in a browser; the real collapse control: `app-frame.stand-ins.test.tsx`.
+// `rail-foot.test.ts`, in a browser; the sidebar's toggle: `app-frame.stand-ins.test.tsx`.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -116,13 +116,11 @@ function thingsSwitch(): HTMLElement | null {
 /** The foot's controls in order. */
 function controls(): string[] {
 	return [...document.querySelectorAll<HTMLElement>("[data-coding-rail-foot] > button")].map((e) =>
-		e.dataset.codingRailCollapse !== undefined
-			? "collapse"
-			: e.dataset.codingThingsSwitch !== undefined
-				? "things"
-				: e.dataset.codingPiSettings !== undefined
-					? "⚙"
-					: e.outerHTML.slice(0, 60),
+		e.dataset.codingThingsSwitch !== undefined
+			? "things"
+			: e.dataset.codingPiSettings !== undefined
+				? "⚙"
+				: e.outerHTML.slice(0, 60),
 	);
 }
 
@@ -133,7 +131,7 @@ describe("the rail's foot", () => {
 		switched = [];
 	});
 
-	it("shows the Pi mark, a link to Home, before Collapse, Things and Settings, no account (desktop)", async () => {
+	it("shows the Pi mark, a link to Home, before Things and Settings, no collapse control, no account (desktop)", async () => {
 		page = await opened(DESKTOP);
 		page.render(<Foot />);
 		await waitFor(() => assert.ok(gear() !== null, "⚙ drawn"));
@@ -142,8 +140,8 @@ describe("the rail's foot", () => {
 		assert.equal(mark?.getAttribute("href"), "/");
 		assert.equal(mark?.getAttribute("aria-label"), "Home");
 		assert.equal(mark?.querySelector("svg")?.getAttribute("aria-hidden"), "true");
-		assert.ok(mark?.nextElementSibling?.hasAttribute("data-coding-rail-collapse"), "the mark precedes Collapse");
-		assert.deepEqual(controls(), ["collapse", "things", "⚙"]);
+		assert.ok(mark?.nextElementSibling?.hasAttribute("data-coding-things-switch"), "the mark precedes Things");
+		assert.deepEqual(controls(), ["things", "⚙"]);
 		assert.ok(document.querySelector("[data-account]") === null, "no account: the title bar has it");
 		assert.deepEqual(page.errors, []);
 	});
@@ -186,7 +184,7 @@ describe("the rail's foot", () => {
 		page = await opened(DESKTOP, "inert");
 		page.render(<Foot />);
 		await waitFor(() => assert.ok(thingsSwitch() !== null, "the foot drawn"));
-		assert.deepEqual(controls(), ["collapse", "things"]);
+		assert.deepEqual(controls(), ["things"]);
 		assert.deepEqual(page.errors, []);
 	});
 
@@ -223,11 +221,12 @@ describe("the rail's foot", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
-	it("keeps only ⚙ and Expand in the collapsed sidebar's foot (desktop)", async () => {
+	it("keeps only ⚙ and the mark in the collapsed sidebar's foot (desktop)", async () => {
 		page = await opened(DESKTOP);
 		page.render(<Foot frame={{ kind: "sidebar", collapsed: true }} />);
 		await waitFor(() => assert.ok(gear() !== null, "⚙ drawn"));
-		assert.deepEqual(controls(), ["⚙", "collapse"]);
+		assert.deepEqual(controls(), ["⚙"]);
+		assert.ok(gear()?.nextElementSibling?.hasAttribute("data-coding-pi-mark"), "the mark below ⚙");
 		assert.deepEqual(page.errors, []);
 	});
 });
@@ -305,7 +304,7 @@ describe("a redesigned rail foot", () => {
 			{ address: at([PI]), viewport: PHONE, facets: [{ name: "coding-foot-replaced", facet: codingFootReplaced }] },
 			context,
 		);
-		await shown.user.click(await present("[data-coding-rail-open]"));
+		await shown.user.click(await present("[data-coding-rail-toggle]"));
 		await shown.user.click(await present('[data-coding-drawer] [data-test-my-foot="drawer"] [data-test-my-close]'));
 		await waitFor(() => assert.ok(document.querySelector("[data-coding-drawer]") === null, "the drawer closed"));
 		assert.deepEqual(shown.errors, []);

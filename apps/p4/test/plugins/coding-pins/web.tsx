@@ -2,7 +2,7 @@
 // order 20 (between Pinned and Places), listing the sessions right below the rail's root, each drawn through
 // `RailRowView` (so it opens and has the row menu). The section holds the root's children itself: the rail
 // stays mounted for the app's life (a phone's drawer keeps it while closed), so a drawer reopened sends nothing; it
-// tells `window.rootSessionsHeld` the count it holds. Its header action sits between Search and Inbox.
+// tells `window.rootSessionsHeld` the count it holds. Its header action is the rail header's one control.
 
 import { IconButton } from "@earendil-works/elanor-react";
 import { type ChildRow, defineFacet, type WorkspaceId } from "@earendil-works/p4/v1";

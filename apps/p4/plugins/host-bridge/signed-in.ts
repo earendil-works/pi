@@ -8,7 +8,14 @@ import { Handshake } from "./handshake.ts";
 import { OwnDrag } from "./own-drag.ts";
 import { PageRoute } from "./route.ts";
 import { applySafeAreas } from "./safe-areas.ts";
-import { type Appearance, type Capability, type HostMessage, readHostMessage, type Values } from "./spec/schemas.ts";
+import {
+	type Appearance,
+	type Capability,
+	type HostMessage,
+	type Rect,
+	readHostMessage,
+	type Values,
+} from "./spec/schemas.ts";
 import { VERSION } from "./spec/wire.ts";
 import type { Transport } from "./transport.ts";
 
@@ -27,7 +34,7 @@ type HostCapabilityMessage = Extract<
 /** The signed-in page's bridge to its host over `transport`. */
 export class SignedInBridge {
 	readonly #handshake: Handshake<HostHello, HostValues, HostCapabilityMessage>;
-	readonly #layout: (base: string | null, left: number | null) => void;
+	readonly #layout: (base: string | null, regions: readonly Rect[]) => void;
 	/** The capabilities the host named in this visit's latest `hello`. */
 	#capabilities: ReadonlySet<string> = new Set();
 	readonly #controls: TitlebarControls;
@@ -40,7 +47,7 @@ export class SignedInBridge {
 
 	constructor(
 		transport: Transport,
-		layout: (base: string | null, left: number | null) => void,
+		layout: (base: string | null, regions: readonly Rect[]) => void,
 		appearance: Appearance,
 	) {
 		this.#layout = layout;
@@ -153,10 +160,7 @@ export class SignedInBridge {
 	#apply(values: Values, origin: string | undefined): void {
 		applySafeAreas(values);
 		const base = values.linkBase === undefined || origin === undefined ? null : checkedBase(values.linkBase, origin);
-		// The framed shell leaves a 32px button and 8px gap before its phone switcher. No such space in an
-		// app, under a separate bar, or with a host that hasn't reserved it.
-		const switcher = base === null ? undefined : values.regions.find((region) => region.id === "pi-phone-switcher");
-		this.#layout(base, switcher && switcher.x >= 40 ? switcher.x - 40 : null);
+		this.#layout(base, values.regions);
 	}
 }
 

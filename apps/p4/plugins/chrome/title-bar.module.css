@@ -1,9 +1,9 @@
 /* The window's title bar (title-bar.tsx, title-bar-items.tsx, title-bar-more.tsx): one row, never wrapped; the page's
- * items and ⋯ at its start, the page's title taking the room left (it gives way first, truncated), the chrome's end
- * items at its end; every button keeps its size, and what doesn't fit folds into ⋯ (title-bar-fold.ts) before anything
- * is cut but the title. On a desktop the chrome's end items normally keep to half the bar, the Plugins label and the
- * account's name (capped itself) truncating. In the shared desktop row the slots and title sit on the right in either
- * writing direction, leaving the rest of the row to the app.
+ * items and ⋯ at its start, the page's title taking the room left (it gives way first, truncated), the page's end
+ * items and the chrome's at its end; every button keeps its size, and what doesn't fit folds into ⋯ (title-bar-fold.ts)
+ * before anything is cut but the title. On a desktop the end items normally keep to half the bar, the Plugins label and
+ * the account's name (capped itself) truncating. In the shared desktop row the items sit at the row's left end, the
+ * title and the end items at its right, in either writing direction, leaving the rest of the row to the app.
  * The title: the icon and the title in a heading's type on the bar's text baseline, centred on the bar; the subtitle
  * only before it on a standalone phone. Where it sits and how tall it is: frame.module.css. Elanor's tokens only. */
 
@@ -11,6 +11,22 @@
 	flex-wrap: nowrap;
 	--bar-gap: var(--semantic-dimension-space-gap-medium);
 	gap: var(--bar-gap);
+}
+
+/* Every icon control in the bar (the page's items', ⋯) is one size at every width, whatever density it was drawn
+ * with: an x-large touch target (48 px), its fill a medium square, the controls abutting (`.slot`). With the bar's
+ * padding (medium, frame.module.css) its glyph stands 22 px from the bar's edges and 48 px from the next one's, on a
+ * desktop and a phone alike, and the bar is as tall as one (frame.module.css), so nothing moves between the two. */
+.bar :is(.item > [data-icon-button], .more) {
+	/* No taller than a host's row, which keeps its height whatever the page's text size (at least a 44 px target). */
+	--bar-control: min(var(--semantic-dimension-size-x-large), max(44px, var(--titlebar-area-height, 100vh)));
+	inline-size: var(--bar-control);
+	block-size: var(--bar-control);
+}
+
+.bar :is(.item > [data-icon-button], .more)::before {
+	inline-size: var(--semantic-dimension-size-medium);
+	block-size: var(--semantic-dimension-size-medium);
 }
 
 .bar[data-standalone-phone-bar] {
@@ -27,8 +43,8 @@
 	overflow-y: clip;
 }
 
-/* The first row has a fixed height. The second grows around the focus halo (frame.module.css). */
-.bar[data-framed-bar]:not([data-second-row]) :is(.item > button, .item > a, .more, .bounded > a) {
+/* The row has a fixed height: a control keeps within it, its focus halo too. */
+.bar[data-framed-bar] :is(.item > button, .item > a, .more, .bounded > a) {
 	max-block-size: calc(
 		max(44px, var(--titlebar-area-height)) -
 		var(--semantic-dimension-border-width-default) -
@@ -37,52 +53,20 @@
 	);
 }
 
-/* The host leaves one separate slot on the physical left, outside the span the fold measures. The menu
- * stays on the physical right even with right-to-left labels. */
-.bar[data-shared-phone-bar] {
-	position: relative;
-	gap: 0;
-}
-
-.rail {
-	position: absolute;
-	display: flex;
-}
-
-.bar[data-second-row] .rail {
-	top: calc((var(--titlebar-area-height) - var(--phone-button)) / 2);
-}
-
-/* Match the host's medium controls, including the hover fill, independently of Pi's text size. */
-.bar[data-shared-phone-bar] :is(.rail > button, .more, [data-phone-menu]) {
-	--semantic-dimension-size-medium: var(--phone-button);
-	--semantic-dimension-size-icon: 20px;
-	inline-size: var(--semantic-dimension-size-medium);
-	block-size: var(--semantic-dimension-size-medium);
-}
-
-.bar[data-shared-phone-bar]:dir(rtl) {
-	flex-direction: row-reverse;
-}
-
-.bar[data-shared-phone-bar]:dir(rtl) [data-title-bar-slot="end"] {
-	margin-right: 0;
-	margin-left: auto;
-}
-
+/* The bar's controls abut: their own room keeps the glyphs and words apart. */
 .slot {
 	display: flex;
 	flex: none;
 	flex-wrap: nowrap;
 	align-items: center;
-	gap: var(--semantic-dimension-space-gap-small);
+	gap: var(--semantic-dimension-space-padding-none);
 	min-inline-size: 0;
 }
 
 /* At double text size the two 3rem phone buttons alone take 192px. Keep the 48px touch targets but
  * leave room for both statuses, the gaps and the edge padding when the standalone bar is narrow. */
 .bar[data-standalone-phone-bar],
-.bar[data-top-bar="phone"]:not([data-shared-phone-bar]):has([data-plugins-link], [data-connection]) {
+.bar[data-top-bar="phone"]:has([data-plugins-link], [data-connection]) {
 	gap: min(16px, var(--bar-gap));
 
 	.slot {
@@ -100,11 +84,7 @@
 	margin-inline-start: auto;
 }
 
-.bar[data-standalone-phone-bar] .slot[data-title-bar-slot="end"] {
-	gap: var(--bar-gap);
-}
-
-/* In the row's form, the end items keep to the end, the items and the title packed beside them. */
+/* In the row's form, the items keep to the row's start and the end items to its end, the title packed beside them. */
 .bar[data-top-bar="row"] {
 	overflow: clip;
 	justify-content: flex-end;
@@ -114,9 +94,13 @@
 	margin-inline-start: 0;
 }
 
-/* Right to left too, the slots keep to the window's right edge in the same order, as the host's area is the window's. */
+/* Right to left too, the slots keep to the window's edges in the same order, as the host's area is the window's. */
 .bar[data-top-bar="row"]:dir(rtl) {
 	flex-direction: row-reverse;
+}
+
+.bar[data-top-bar="row"] > .slot[data-title-bar-slot="items"] {
+	margin-right: auto;
 }
 
 /* The page's items: laid out as the slot's own children. */
@@ -189,8 +173,7 @@
 	container: title-bar-title / inline-size;
 }
 
-.title:empty,
-.bar[data-shared-phone-bar] .title {
+.title:empty {
 	display: none;
 }
 

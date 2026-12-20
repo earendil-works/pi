@@ -6,7 +6,7 @@
 // may make something there; Open settings opens the shown place's Settings face in the app; Pin session and Unpin
 // session follow the reader's mark, neither without a ready Pinned section or on a project; a project's screen offers
 // Rename project…, a pick renaming it through its Rename; on a desktop Hide sidebar while it is expanded, Show sidebar
-// while collapsed, each as the collapse control; on a phone Show sidebar opens the drawer once the menu closed; Show
+// while collapsed, each as the sidebar's toggle; on a phone Show sidebar opens the drawer once the menu closed; Show
 // things while the rail's things switch is off and Hide things while it is on, each as the foot's switch; Open inbox
 // opens the Inbox in the main area, and isn't offered while it shows; Close side panel closes the view beside the
 // transcript (`test/plugins/coding-side`'s entry), and isn't offered once none is open. The platform is Windows here,
@@ -49,8 +49,8 @@ async function opened(
 	return opening;
 }
 
-/** The collapse control's state: whether the sidebar shows. */
-const expanded = () => document.querySelector("[data-coding-rail-collapse]")?.getAttribute("aria-expanded");
+/** The sidebar toggle's state: whether the sidebar shows. */
+const expanded = () => document.querySelector("[data-coding-rail-toggle]")?.getAttribute("aria-expanded");
 
 describe("the coding app's commands", () => {
 	let page: PageStandIns | undefined;

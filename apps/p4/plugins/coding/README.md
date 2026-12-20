@@ -25,7 +25,7 @@ what the app shows: the rail, the start screen, a session's area, Settings and t
   (`CodingRailSections`, `CodingRailRows`, `CodingRailActions`), and the component tokens `RailView`, `RailRowView`,
   `RailFootView` (the rail's foot over its model), `SessionStripView` (a session's tabs on a phone, over
   `useSessionTabs()`, the area's tabs every part of it reads; `useDrawerSwipe` for a drawer of its own),
-  `CodingScreenTitle` (the title bar's title while the rail is out of view), `RailOpenItem` (☰'s title bar item id),
+  `CodingScreenTitle` (the title bar's title while the rail is out of view), `RailToggleItem` (the sidebar toggle's title bar id),
   `StartComposer` (another app starts sessions with it) and `SessionFrame` (another app shows a whole session).
 
 ## For agents
@@ -47,23 +47,24 @@ return workspace;
 ```
 
 ## For people
-- **The rail** (a sidebar on a desktop, a drawer behind the left button or a swipe on a phone) starts with
+- **The title bar** starts with the sidebar toggle. It expands or collapses the sidebar on desktop and
+  opens or closes the drawer on a phone. You can also swipe to open the drawer.
+- **The rail** starts with
   **+ New** when you can create things. It starts a session at the rail's root. Its ⋯ offers New Project,
   other recommended kinds and **New Thing…**. **Search** and **Inbox** each have a row below it.
   Search opens the same menu as Cmd+K. Type to find commands, sessions across projects and local
   destinations. With Session search enabled, choose **Search messages for “…”** to search all sessions you can read.
   Session results show the containing workspace name when available. Message results show when the message was sent.
-  A blue dot on Inbox means requests are waiting for you. In the phone bar shared with Radius,
-  Inbox is in the menu on the right instead. A dot on the menu signals waiting requests.
+  A blue dot on Inbox means requests are waiting for you.
   **Pinned** lists your pinned sessions by most recent activity. The tree follows, with each
   place's sessions newest first, then its places by name. The root's **Archive** lists archived places and
   sessions with Restore and Delete.
 - **A row's menu** (right click or ⋯; on a phone ⋯): Pin or Unpin, Open in <app>, New in <place>…, Rename, Move…,
   Copy link, Share…, Disable here or Enable here (a thing from above), plugins' items, Settings, then apart Archive and
   Delete…. Each only where your role allows it.
-- **The rail's foot** has the Pi mark on the left, a link to Home, with Collapse beside it on desktop.
+- **The rail's foot** has the Pi mark on the left, a link to Home.
   Things shows each level's things and Settings opens or closes Global settings.
-  The collapsed sidebar stacks Settings and Expand above the mark.
+  The collapsed sidebar stacks Settings above the mark.
   The sidebar's width and collapse are kept per person on the device.
 - **The start screen** ("What do you want to do?"): its Where says where the session is made and works: "Work without
   a project" (a scratch folder), "Work in <folder>", or "Work on <project>", with Change folder. Pick the model, write
@@ -85,7 +86,7 @@ return workspace;
   A lock marks a Private session. Open Share to see the full list, with the people here now first.
 - **Settings**: a place's or thing's Settings show in the app's main area, reached from a row's ⋯ Settings or Cmd+K's
   Open settings.
-- **Inbox** (its rail button, or Cmd+K's Open inbox) opens in the main area and brings together requests from your
+- **Inbox** (its sidebar row, or Cmd+K's Open inbox) opens in the main area and brings together requests from your
   workspaces.
   Its row stays highlighted while open. Press it again to return to the tab you were using.
   **Waiting for me** lists requests from all workspaces together, newest first. The badge appears when at least

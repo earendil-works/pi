@@ -128,7 +128,7 @@ describe("the rail", () => {
 /** On a phone, opens the rail's drawer with ☰ (a desktop's rail shows already). */
 async function openRail(on: PageStandIns, viewport: Viewport): Promise<void> {
 	if (!viewport.phone) return;
-	await on.user.click(await present("[data-coding-rail-open]"));
+	await on.user.click(await present("[data-coding-rail-toggle]"));
 	await present("[data-coding-drawer] [data-coding-rail]");
 }
 

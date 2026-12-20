@@ -8,17 +8,9 @@ import type { PluginsStatus } from "@earendil-works/p4/v1/control";
 import { homePath, LinkBase, PiMark, useLinkHref, useMessages, useRegistry } from "@earendil-works/p4/v1/web";
 import { createContext, type ReactNode, useCallback, useContext, useLayoutEffect, useMemo, useState } from "react";
 import { BarAccount, PhoneBarAccount } from "./account.tsx";
-import { SharedPhoneBar } from "./chrome-choice.ts";
 import { ConnectionStatus } from "./connection.tsx";
-import {
-	HostKeepsSignIn,
-	HostPhoneRail,
-	type PhoneNavigation,
-	TitleBarView,
-	type TitleBarViewProps,
-} from "./contract.web.ts";
+import { HostKeepsSignIn, type HostRegion, HostRegions, TitleBarView, type TitleBarViewProps } from "./contract.web.ts";
 import { messages } from "./messages.ts";
-import { PhoneMenu } from "./phone-bar.tsx";
 import { PluginsChip } from "./plugins-chip.tsx";
 import type { SharedRow } from "./shared-row.ts";
 import styles from "./title-bar.module.css";
@@ -29,11 +21,8 @@ import { TitleBarViewImpl } from "./title-bar-view.tsx";
 /** The title bar as its items and titles see it: where they go, the items mounted, and which title shows. */
 type TitleBarState = {
 	readonly host: "browser" | "framed" | "native";
-	/** The host's left slot on a phone, and the drawing app's controls, if any. */
-	readonly left: number | null;
-	readonly span: HTMLElement | null;
-	readonly setSpan: (element: HTMLElement | null) => void;
-	readonly navigation: PhoneNavigation | undefined;
+	/** The host's controls over the page, which the bar's pieces keep clear of. */
+	readonly regions: readonly HostRegion[];
 	/** Whether a bar is drawn: none for a whole-page view or with the chrome hidden, and no item or title renders. */
 	readonly shown: boolean;
 	/** Says whether a bar is drawn: the bar, as it mounts and goes. */
@@ -59,10 +48,7 @@ type TitleBarState = {
 /** Outside the chrome's frame: every item and title renders nothing. */
 const NO_BAR: TitleBarState = {
 	host: "browser",
-	left: null,
-	span: null,
-	setSpan: () => {},
-	navigation: undefined,
+	regions: [],
 	shown: false,
 	setShown: () => {},
 	row: null,
@@ -77,15 +63,16 @@ const NO_BAR: TitleBarState = {
 
 const TitleBarContext = createContext<TitleBarState>(NO_BAR);
 
+/** No host, or one with no controls over the page. */
+const NO_REGIONS: readonly HostRegion[] = [];
+
 /** The title bar's state around the frame: its row and title place, the items and the titles mounted. */
 export function TitleBarProvider({ children }: { readonly children: ReactNode }) {
-	const left = useRegistry(HostPhoneRail) ?? null;
+	const regions = useRegistry(HostRegions) ?? NO_REGIONS;
 	const framed = useRegistry(LinkBase) != null;
 	// Native windows can be phone-width without a link base. Every host keeps the page's sign-in.
 	const hosted = useRegistry(HostKeepsSignIn);
 	const host = framed ? "framed" : hosted ? "native" : "browser";
-	const [span, setSpan] = useState<HTMLElement | null>(null);
-	const [navigation, setNavigation] = useState<PhoneNavigation>();
 	const [shown, setShown] = useState(false);
 	const [row, setRow] = useState<HTMLElement | null>(null);
 	const [titlePlace, setTitlePlace] = useState<HTMLElement | null>(null);
@@ -103,10 +90,7 @@ export function TitleBarProvider({ children }: { readonly children: ReactNode })
 	const state = useMemo<TitleBarState>(
 		() => ({
 			host,
-			left,
-			span,
-			setSpan,
-			navigation,
+			regions,
 			shown,
 			setShown,
 			row,
@@ -118,14 +102,9 @@ export function TitleBarProvider({ children }: { readonly children: ReactNode })
 			setRow,
 			setTitlePlace,
 		}),
-		[host, left, span, navigation, shown, row, titlePlace, items, mountItem, title, mountTitle],
+		[host, regions, shown, row, titlePlace, items, mountItem, title, mountTitle],
 	);
-	// The app sees only the stable setter, and only while a bar can actually take its controls.
-	return (
-		<TitleBarContext.Provider value={state}>
-			<SharedPhoneBar value={span !== null ? setNavigation : undefined}>{children}</SharedPhoneBar>
-		</TitleBarContext.Provider>
-	);
+	return <TitleBarContext.Provider value={state}>{children}</TitleBarContext.Provider>;
 }
 
 /** The title bar as its items see it. */
@@ -159,20 +138,14 @@ export function TitleBar({
 	readonly row: SharedRow | null;
 	readonly ownWay: boolean;
 }) {
-	const { host, items, left, navigation, setShown } = useTitleBar();
+	const { host, items, setShown } = useTitleBar();
 	useLayoutEffect(() => {
 		setShown(true);
 		return () => setShown(false);
 	}, [setShown]);
 	const plugins = chip.kind === "none" ? null : <PluginsChip compact={form === "phone"} state={chip} />;
 	const account =
-		form !== "phone" ? (
-			<BarAccount />
-		) : left === null ? (
-			<PhoneBarAccount mark={host === "browser" ? "initial" : "icon"} />
-		) : (
-			<PhoneMenu navigation={navigation} />
-		);
+		form !== "phone" ? <BarAccount /> : <PhoneBarAccount mark={host === "browser" ? "initial" : "icon"} />;
 	return (
 		<BarRow.Provider value={row}>
 			<TitleBarView
@@ -180,7 +153,7 @@ export function TitleBar({
 				BuiltIn={TitleBarViewImpl}
 				connection={CONNECTION}
 				form={form}
-				home={ownWay || form === "row" || left !== null ? null : <HomeMark />}
+				home={ownWay ? null : <HomeMark />}
 				items={items}
 				plugins={plugins}
 				title={TITLE}

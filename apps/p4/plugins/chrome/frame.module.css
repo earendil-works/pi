@@ -30,8 +30,8 @@
  *
  * An app sharing the window's top row (`data-bar="row"` on desktop web or in the Radius shell) gets the row:
  * the bar draws no row of its own, no canvas and no hairline, and does not drag the window; it lies over the app's
- * top across the titlebar area's span (the window's in a browser), its slots alone at the row's right end taking
- * presses (title-bar.module.css), and the main area starts at the row's top. In a browser the row is as tall as a
+ * top across the titlebar area's span (the window's in a browser), its slots alone taking presses, the items at the
+ * row's left end, the title and the end items at its right (title-bar.module.css), and the main area starts at the row's top. In a browser the row is as tall as a
  * large control; in the shell it follows the titlebar area (below). The frame publishes its height,
  * `--title-row-block-size`, in this form only (absent otherwise, so each reader's fallback gives the look below a
  * bar). The app draws the row's background and its own drag zones; where its controls may go, the row's free space,
@@ -51,10 +51,11 @@
 	}
 }
 
-/* Only a browser lacks the host's height: a large control (40 px) leaves 4 px above the tabs. An explicit zero
- * from a shell still gets the usual bar: only then is `1px - height` positive and the clamp reaches its limit. */
+/* Only a browser lacks the host's height: the bar's controls' (x-large, 48 px, as a phone's bar), so they sit as on a
+ * phone. An explicit zero from a shell still gets the usual bar: only then is `1px - height` positive and the clamp
+ * reaches its limit. */
 .frame[data-bar="row"] {
-	--row-height: var(--titlebar-area-height, var(--semantic-dimension-size-large));
+	--row-height: var(--titlebar-area-height, var(--semantic-dimension-size-x-large));
 	--title-row-block-size: max(
 		var(--row-height),
 		clamp(0px, (1px - var(--row-height)) * 1000, max(var(--semantic-dimension-size-top-navigation), 44px))
@@ -70,7 +71,8 @@
 }
 
 .frame > header {
-	--bar-padding: var(--semantic-dimension-space-padding-x-large);
+	/* With the bar's 48 px controls, their glyphs 22 px from its edges at every width (title-bar.module.css). */
+	--bar-padding: var(--semantic-dimension-space-padding-medium);
 	--app-region: drag;
 	/* Its controls past its end (a narrow window at a large text size) are cut, not left to widen the document, which
 	 * would scroll under the window controls. */
@@ -91,31 +93,14 @@
 	min-block-size: var(--semantic-dimension-size-x-large);
 }
 
-/* One line, with a tighter inset around the controls but not around the page below. */
+/* One line, as tall as its 48 px controls, as the desktop's row (`data-bar="row"`). */
 .frame > header[data-standalone-phone-bar] {
-	--bar-padding: var(--semantic-dimension-space-padding-x-small);
-	block-size: var(--titlebar-area-height, max(52px, var(--semantic-dimension-size-x-large) + var(--bar-padding)));
-}
-
-/* The host's controls stay in a measured row even when Pi's text size grows. */
-.frame > header[data-shared-phone-bar] {
-	--phone-button: 32px;
-	--phone-room: calc(var(--titlebar-area-width) - var(--phone-button));
-	min-block-size: var(--titlebar-area-height);
-	padding-right: calc(100% - var(--titlebar-area-x) - var(--phone-room));
-	padding-left: var(--titlebar-area-x);
-}
-
-.frame > header[data-second-row] {
-	block-size: auto;
-	--halo: var(--semantic-dimension-border-width-focus-halo);
-	padding: calc(var(--titlebar-area-height) + var(--halo)) max(8px, var(--safe-area-inset-right)) var(--halo)
-		max(8px, var(--safe-area-inset-left));
+	block-size: var(--titlebar-area-height, var(--semantic-dimension-size-x-large));
 }
 
 /* The bar over the row an app shares: out of the flow at the row's place, across the titlebar area's span (the
  * window's in a browser, `100%` of the window), the row's height, nothing of its own drawn; presses pass through it to
- * the app's top but on its slots. Its end keeps the bar's padding from the window's edge, none from a host's controls
+ * the app's top but on its slots. Its ends keep the bar's padding from the window's edges, none from a host's controls
  * beside the area (the hosts leave their own gap). No drag of its own (`initial`: no value to inherit): the app marks
  * where the window drags. */
 .frame > header[data-top-bar="row"] {
@@ -127,12 +112,12 @@
 	block-size: var(--title-row-block-size);
 	min-block-size: 0;
 	margin-block-start: 0;
-	padding-left: 0;
+	padding-left: clamp(0px, var(--bar-padding) - var(--titlebar-area-x, 0px), var(--bar-padding));
 	padding-right: clamp(
 		0px,
-		var(--semantic-dimension-space-padding-x-large) -
+		var(--bar-padding) -
 		(100% - var(--titlebar-area-x, 0px) - var(--titlebar-area-width, 100%)),
-		var(--semantic-dimension-space-padding-x-large)
+		var(--bar-padding)
 	);
 	border-block-end: none;
 	background: none;

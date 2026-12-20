@@ -6,7 +6,7 @@
 
 import { plugin, type RouteShape } from "@earendil-works/p4/v1/web";
 import { type ComponentType, type ReactNode, useContext, useLayoutEffect } from "react";
-import { ChromeChoice, SharedPhoneBar } from "./chrome-choice.ts";
+import { ChromeChoice } from "./chrome-choice.ts";
 
 // The plugin's message catalog, for translations (`translations-de`).
 export { messages } from "./messages.ts";
@@ -30,30 +30,17 @@ export const MeModalRoute = chromeWeb.modalRoute("me");
  */
 export const HostKeepsSignIn = chromeWeb.registry<boolean, boolean>("host-keeps-sign-in", { version: 1 });
 
-/** The physical left edge in CSS pixels of the host's separate phone rail slot, or null without one. */
-export const HostPhoneRail = chromeWeb.registry<number | null, number | null>("host-phone-rail", { version: 1 });
+/** A host's control over the page, in the viewport's CSS pixels (physical: the host's window is). */
+export type HostRegion = { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
 
-/** An app's controls in the shared phone bar: its rail button and an optional row in the menu on the right. */
-export type PhoneNavigation = {
-	readonly rail: ReactNode;
-	readonly row: ReactNode;
-	/** The menu announces this label and shows a dot while the row needs attention. */
-	readonly notice: string | undefined;
-};
-
-/** Whether the shared phone bar can show the app's navigation in place of its usual controls. */
-export function useSharedPhoneBar(): boolean {
-	return useContext(SharedPhoneBar) !== undefined;
-}
-
-/** Give the shared phone bar the drawing app's controls until unmount. No effect outside a shared bar. */
-export function usePhoneNavigation({ rail, row, notice }: PhoneNavigation): void {
-	const show = useContext(SharedPhoneBar);
-	useLayoutEffect(() => {
-		show?.({ rail, row, notice });
-	}, [show, rail, row, notice]);
-	useLayoutEffect(() => () => show?.(undefined), [show]);
-}
+/**
+ * The host's controls over the page (the Radius shell's machine switcher and its logo, a window's buttons): the title
+ * bar lays its pieces out clear of each one that lies in it, as it does of the titlebar area's edges. The host bridge
+ * contributes them as the host says; none in a browser tab.
+ */
+export const HostRegions = chromeWeb.registry<readonly HostRegion[], readonly HostRegion[]>("host-regions", {
+	version: 1,
+});
 
 /**
  * Whether the host requires the desktop title bar above the app even when the app asks to share its row. The host
@@ -104,33 +91,58 @@ export const meRoute: RouteShape<MeRoute> = {
 
 /**
  * One control for the window's title bar, rendered where it is declared (it keeps its context), shown at the bar's
- * start, before the title and the chrome's statuses and account. The bar shows its items in tree order; when they
- * don't fit, it folds them into ⋯ from the end, the deepest and last declared first, its content shown in ⋯'s popover
- * (a sheet on a phone). One control per item: the item is what folds; several controls share one only when they must
- * stay together, and fold as one. `id` names it for a `TitleBarView` replacement, which may place it elsewhere or leave
- * it out (`<plugin>.<name>`: the coding app's ☰ is `pi.coding.rail-open`). Only the page's top view fills the bar:
- * inside a hosted view (a pane's view) it renders nothing; with no bar (a whole-page view, the chrome hidden) neither.
+ * start (`place` `"start"`, the default), before the title, or at its end (`"end"`), before the chrome's statuses and
+ * account; each place's items in tree order. What doesn't fit folds into ⋯, which stands at the bar's end right before
+ * the account, one item at a time from the trailing end (the end's last item first, then back to the start's second):
+ * the bar's first start item (its primary) and the account never fold, so a crowded bar keeps at least
+ * `[first] … [⋯] [account]` (with the chrome's statuses, which never fold either). ⋯ opens a menu under it, at every
+ * width, listing the folded items in the bar's order, each by its `menu` entry. One control per item: the item is what
+ * folds. `id` names it for a `TitleBarView` replacement, which may place it elsewhere or leave it out
+ * (`<plugin>.<name>`: the coding app's sidebar toggle is `pi.coding.rail-toggle`). Only the page's top view fills the
+ * bar: inside a hosted view (a pane's view) it renders nothing; with no bar (a whole-page view, the chrome hidden)
+ * neither.
  */
-export const TitleBarItem = chromeWeb.component<{ readonly id?: string; readonly children: ReactNode }>(
-	"title-bar-item",
-);
+export const TitleBarItem = chromeWeb.component<{
+	readonly id?: string;
+	readonly place?: TitleBarPlace;
+	readonly menu?: TitleBarMenuEntry;
+	readonly children: ReactNode;
+}>("title-bar-item");
+
+/** Where a `TitleBarItem` shows: at the bar's start or at its end, before the chrome's own end items. */
+export type TitleBarPlace = "start" | "end";
 
 /**
- * One `TitleBarItem` as the bar's view gets it: its `id` (`undefined`: none given) and `node`, which shows the item's
- * content where it is rendered (the item keeps its own context, rendered where it is declared). Each entry shows in
- * one place: in the built-in row (`TitleBarViewProps.items`) or wherever a replacement renders its `node`.
+ * How a folded `TitleBarItem` shows in ⋯'s menu, each part optional: its `label` (left out: the item's control's
+ * accessible name, its `aria-label` or else its text), its `icon` (left out: none) and what a pick does (`onSelect`;
+ * left out: a click on the item's control, a button or link, which stays mounted while folded).
  */
-export type TitleBarEntry = { readonly id: string | undefined; readonly node: ReactNode };
+export type TitleBarMenuEntry = {
+	readonly label?: string;
+	readonly icon?: ComponentType;
+	readonly onSelect?: () => void;
+};
+
+/**
+ * One `TitleBarItem` as the bar's view gets it: its `id` (`undefined`: none given), its `place` and `node`, which shows
+ * the item's content where it is rendered (the item keeps its own context, rendered where it is declared). Each entry
+ * shows in one place: in the built-in row or end (`TitleBarViewProps.items`, by `place`) or wherever a replacement
+ * renders its `node`.
+ */
+export type TitleBarEntry = {
+	readonly id: string | undefined;
+	readonly place: TitleBarPlace;
+	readonly node: ReactNode;
+};
 
 /**
  * What the window's title bar shows, its view's model: its `form` (a phone's; a desktop's own row; `"row"`, a desktop's
- * bar over the top row an app shares), the page's `items` in the order they mounted (the built-in row shows them in
- * tree order, folding into ⋯ what doesn't fit), `title` (the place the page's `TitleBarTitle` shows in: placed, or left
+ * bar over the top row an app shares), the page's `items` in the order they mounted (the built-in bar shows each
+ * place's in tree order, folding into ⋯ what doesn't fit, see `TitleBarItem`), `title` (the place the page's `TitleBarTitle` shows in: placed, or left
  * out for no title), and the chrome's own end pieces: `plugins` (the owner's Plugins chip, `null` for no status or no
- * owner), `connection` (the page's connection, empty while connected) and `account` (the person's account; in a phone
- * bar shared with the host, the menu of Home, Profile and the app's row); and at its start `home`, the Pi mark, a link to
- * Home (`null` where the app draws its own way there: an app sharing the top row or the phone bar, the coding app's
- * rail). `BuiltIn` is the built-in view: a replacement may render it with a model of its own (items left out or placed
+ * owner), `connection` (the page's connection, empty while connected) and `account` (the person's account). At its
+ * start `home` links the Pi mark to Home unless the app supplies its own way back in the rail.
+ * `BuiltIn` is the built-in view: a replacement may render it with a model of its own (items left out or placed
  * elsewhere, a piece dropped).
  */
 export type TitleBarViewProps = {
@@ -145,10 +157,10 @@ export type TitleBarViewProps = {
 };
 
 /**
- * The window's title bar over its model, desktop and phone: the built-in draws the items with ⋯ at its start, the title
- * after them and the end pieces at its end (in the row form it places itself over the app's top and marks its slots as
- * the chrome's region, `useTitleRowRegion`). A replacement draws what it wants of the model, or renders `BuiltIn` with
- * a changed model.
+ * The window's title bar over its model, desktop and phone: the built-in draws the start's items at its start, the
+ * title after them, and the end's items, the statuses, ⋯ and the account at its end (in the row form it places itself
+ * over the app's top and marks its slots as the chrome's region, `useTitleRowRegion`). A replacement draws what it
+ * wants of the model, or renders `BuiltIn` with a changed model.
  */
 export const TitleBarView = chromeWeb.component<TitleBarViewProps>("title-bar-view");
 
@@ -157,9 +169,8 @@ export const TitleBarView = chromeWeb.component<TitleBarViewProps>("title-bar-vi
  * bar; any content (a link to another place, a control). The title never makes an item fold. Only a standalone phone
  * shows the `subtitle`: `subtitle / title` on one line, omitting the subtitle and slash at 11rem or less of room and
  * the heading below 4rem. Other separate bars drop the icon below 8rem and hide the whole title below 4rem. A shared
- * desktop row takes its content's width up to eight large control heights (20rem)
- * and truncates without either width cutoff. The shared phone bar omits the title. The latest mounted shows; with none mounted
- * the bar has no title. Not inside a hosted view, as `TitleBarItem`.
+ * desktop row takes its content's width up to eight large control heights (20rem) and truncates without either width
+ * cutoff. The latest mounted shows; with none mounted the bar has no title. Not inside a hosted view, as `TitleBarItem`.
  */
 export const TitleBarTitle = chromeWeb.component<{
 	readonly title: ReactNode;

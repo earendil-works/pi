@@ -3,16 +3,16 @@
 // takes the focus from the composer behind (a phone's caret handle would float over the drawer); the desktop's sidebar
 // resizes by its border, its width kept in the browser. The window's title bar holds the chrome's end items (the
 // owner's Plugins chip while something changed, the connection only while not connected, the account) and of the app
-// only ☰ on a phone, a touch target opening the drawer with Search and Inbox below New. A desktop's bar
-// holds no item of the app; in an app's window that row lies in the titlebar area, beside the window's controls, and
-// the phone's drawer starts its content below them. A desktop browser or Radius shell shares the window's top row
-// (`extendIntoTitleBar`): the bar lies over the app, and a browser's sidebar uses the row when free. The grid's
-// placement is covered in `title-row.test.ts`. Native windows keep a separate bar.
-// The desktop's sidebar collapses to a rail and opens again by one control in the rail's foot that keeps the focus;
-// the choice is kept per person on the device; the collapsed rail keeps its expand control between Settings and the Pi
-// mark, Settings named in a tooltip, the things switch left out, the list hidden with its scroll position and folds
-// kept, the start screen's composer in place; the phone keeps its drawer. Page stand-ins cover the history, the foot's
-// button order and the owner's Plugins chip at the bar's end (`app-frame.stand-ins.test.tsx`).
+// the sidebar's toggle. Search and Inbox sit below New in the sidebar or the phone drawer. In an app's window that row
+// lies in the titlebar area, beside the window's controls, and the phone's drawer starts its content below them. A
+// desktop browser or Radius shell shares the window's top row (`extendIntoTitleBar`): the bar lies over the app, its
+// items at the row's left end over the sidebar, which then starts below the row. The grid's placement is covered in
+// `title-row.test.ts`. Native windows keep a separate bar.
+// The desktop's sidebar collapses to a rail and opens again by the toggle, which keeps the focus; the choice is kept
+// per person on the device; the collapsed rail keeps Settings over the Pi mark, Settings named in a tooltip, the things
+// switch left out, the list hidden with its scroll position and folds kept, the start screen's composer in place; the
+// phone keeps its drawer. Page stand-ins cover the history, the foot's button order and the owner's Plugins chip at
+// the bar's end (`app-frame.stand-ins.test.tsx`).
 
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";
@@ -35,7 +35,7 @@ const shown = (selector: string) =>
 const none = (selector: string) => `document.querySelector(${JSON.stringify(selector)}) === null`;
 
 /**
- * The window's title bar; its end (the chrome's items); the page's items (the app's: ☰ on a phone); where the session
+ * The window's title bar; its end (the chrome's items); the page's items (the app's sidebar toggle); where the session
  * works (`SessionLocation`), which is the composer's, never the bar's.
  */
 const BAR = "[data-title-bar]";
@@ -43,9 +43,9 @@ const END = `${BAR} [data-title-bar-slot="end"]`;
 const ITEMS = `${BAR} [data-title-bar-slot="items"]`;
 const LOCATION = `${BAR} [data-sessions-location]`;
 
-/** The sidebar, its collapse control (in the rail's foot), its list and the list's scroller; the main area beside it. */
+/** The sidebar, its toggle (the title bar's first item), its list and the list's scroller; the main area beside it. */
 const SIDEBAR = "[data-coding-sidebar]";
-const COLLAPSE = `${SIDEBAR} [data-coding-rail-foot] [data-coding-rail-collapse]`;
+const TOGGLE = `${ITEMS} [data-coding-rail-toggle]`;
 const MARK = "[data-coding-rail-foot] [data-coding-pi-mark]";
 const MARK_SHOWN = shown(`${MARK} svg`);
 const RAIL = `${SIDEBAR} [data-coding-rail]`;
@@ -58,6 +58,12 @@ const NEW_MORE = "[data-coding-new-more]";
 /** The header's rows line up with New. The footer keeps its compact icon buttons. */
 async function checkRailActions(browser: Browser) {
 	assert.equal(await browser.evaluate(`document.querySelectorAll("${SEARCH}").length`), 1, "one search button");
+	assert.equal(await browser.evaluate(`document.querySelectorAll("${INBOX}").length`), 1, "one Inbox button");
+	assert.equal(
+		await browser.evaluate(none(`${BAR} :is(${SEARCH}, ${INBOX})`)),
+		true,
+		"no duplicate actions in the bar",
+	);
 	const actions = await browser.box("[data-coding-rail-actions]");
 	const create = await browser.box("[data-coding-new]");
 	const plus = await browser.box("[data-coding-new] svg");
@@ -94,28 +100,28 @@ async function checkRailActions(browser: Browser) {
 /** The bar's usual height: the row's where the titlebar area has none. */
 const TOP_NAVIGATION = "--semantic-dimension-size-top-navigation";
 
-/** A page expression: the collapse control's action name and disclosure state, not a pressed toggle. */
-const CONTROL = `["aria-label", "aria-expanded", "aria-pressed"].map(name => document.querySelector(${JSON.stringify(COLLAPSE)}).getAttribute(name))`;
+/** A page expression: the sidebar toggle's action name and disclosure state, not a pressed toggle. */
+const CONTROL = `["aria-label", "aria-expanded", "aria-pressed"].map(name => document.querySelector(${JSON.stringify(TOGGLE)}).getAttribute(name))`;
 
-/** A page expression: the focused element's test hook among the collapsed rail's controls, else its tag. */
+/** A page expression: the focused element's test hook among the toggle and the collapsed rail's controls, else its tag. */
 const FOCUSED =
-	"(() => { const e = document.activeElement; for (const a of ['data-coding-rail-collapse', 'data-coding-pi-settings']) if (e?.hasAttribute(a)) return a; return e?.tagName ?? null; })()";
+	"(() => { const e = document.activeElement; for (const a of ['data-coding-rail-toggle', 'data-coding-pi-settings', 'data-coding-pi-mark']) if (e?.hasAttribute(a)) return a; return e?.tagName ?? null; })()";
 
 /** A page expression: whether a tooltip naming a compact control shows `name`. */
 const tip = (name: string) =>
 	`[...document.querySelectorAll("[data-compact-tip], [data-coding-tip]")].some((e) => e.textContent === ${JSON.stringify(name)} && e.checkVisibility({ opacityProperty: true }))`;
 
-/** Opens the world's session in the coding app and waits for the sidebar's control. */
+/** Opens the world's session in the coding app and waits for the sidebar's toggle. */
 async function openSession(w: CodingWorld): Promise<void> {
 	await w.page.open(pathTo([w.pi, w.p3, w.deployFix]));
 	await w.page.browser.wait(shown(RAIL));
-	await w.page.browser.wait(shown(COLLAPSE));
+	await w.page.browser.wait(shown(TOGGLE));
 }
 
-/** Collapses the sidebar by a click on its control. */
+/** Collapses the sidebar by a click on its toggle. */
 async function collapse(browser: Browser): Promise<void> {
-	await browser.click(COLLAPSE);
-	await browser.wait(`document.querySelector(${JSON.stringify(COLLAPSE)})?.getAttribute("aria-expanded") === "false"`);
+	await browser.click(TOGGLE);
+	await browser.wait(`document.querySelector(${JSON.stringify(TOGGLE)})?.getAttribute("aria-expanded") === "false"`);
 }
 
 /** Presses Tab in the focused element. */
@@ -142,8 +148,8 @@ describe("the app's frame", { skip: BROWSER_SKIP }, () => {
 		try {
 			const { browser } = w.page;
 			await w.page.open(w.at([w.pi, w.p3]));
-			await browser.wait(`document.querySelector("[data-coding-rail-open]") !== null`);
-			await browser.click("[data-coding-rail-open]");
+			await browser.wait(`document.querySelector("[data-coding-rail-toggle]") !== null`);
+			await browser.click("[data-coding-rail-toggle]");
 			// The drawer slides in: a tap aimed while it moves lands elsewhere.
 			await browser.settled("[data-coding-drawer]");
 			await browser.wait(`document.querySelector("[data-coding-drawer]") !== null`);
@@ -167,14 +173,14 @@ describe("the app's frame", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("keeps New, Search, More and the footer controls in the drawer at double text size (narrow phone)", async () => {
+	it("keeps New, Search, Inbox, More and the footer controls in the drawer at double text size (narrow phone)", async () => {
 		const w = await codingWorld({ ...PHONE, width: 280 });
 		try {
 			const { browser } = w.page;
 			await w.page.open(w.at([w.pi, w.p3]));
-			await browser.wait(shown("[data-coding-rail-open]"));
+			await browser.wait(shown("[data-coding-rail-toggle]"));
 			await browser.evaluate('document.documentElement.style.fontSize = "200%"');
-			await browser.click("[data-coding-rail-open]");
+			await browser.click("[data-coding-rail-toggle]");
 			await browser.settled("[data-coding-drawer]");
 			await browser.wait(shown("[data-coding-new-more]"));
 			const rail = await browser.box("[data-coding-rail-scroll]");
@@ -225,7 +231,7 @@ describe("the app's frame", { skip: BROWSER_SKIP }, () => {
 		try {
 			const { browser } = w.page;
 			await w.page.open(w.at([w.pi, w.p3]));
-			await browser.wait(`document.querySelector("[data-coding-rail-open]") !== null`);
+			await browser.wait(`document.querySelector("[data-coding-rail-toggle]") !== null`);
 			const touch = (type: string, x: number) =>
 				browser.call("Input.dispatchTouchEvent", {
 					type,
@@ -239,7 +245,7 @@ describe("the app's frame", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(`document.querySelector("[data-coding-sidebar]") !== null`);
 			await touch("touchEnd", 300);
 			await browser.size(PHONE);
-			await browser.wait(`document.querySelector("[data-coding-rail-open]") !== null`);
+			await browser.wait(`document.querySelector("[data-coding-rail-toggle]") !== null`);
 			await frames(browser);
 			assert.equal(
 				await browser.evaluate(`document.querySelector("[data-coding-drawer]") === null`),
@@ -261,9 +267,9 @@ describe("the app's frame", { skip: BROWSER_SKIP }, () => {
 		try {
 			const { browser } = w.page;
 			await w.page.open(w.at([w.pi, w.p3]));
-			await browser.wait(`document.querySelector("[data-coding-rail-open]") !== null`);
+			await browser.wait(`document.querySelector("[data-coding-rail-toggle]") !== null`);
 			const base = (await browser.history()).index;
-			await browser.click("[data-coding-rail-open]");
+			await browser.click("[data-coding-rail-toggle]");
 			// The drawer slides in: a tap aimed while it moves lands elsewhere.
 			await browser.settled("[data-coding-drawer]");
 			await browser.wait(`document.querySelector("[data-coding-drawer]") !== null`);
@@ -343,7 +349,7 @@ describe("the sidebar's collapse", { skip: BROWSER_SKIP }, () => {
 					Math.abs(wider.width - (main.width + open.width - rail.width)) <= 1,
 					`the main area takes the room: ${main.width} → ${wider.width}`,
 				);
-				await browser.click(COLLAPSE);
+				await browser.click(TOGGLE);
 				await browser.wait(shown(RAIL));
 				assert.deepEqual(await browser.evaluate(CONTROL), ["Collapse sidebar", "true", null]);
 				assert.equal((await browser.box(SIDEBAR)).width, open.width);
@@ -361,20 +367,20 @@ describe("the sidebar's collapse", { skip: BROWSER_SKIP }, () => {
 			const { browser } = w.page;
 			await openSession(w);
 			await collapse(browser);
-			assert.equal(await browser.evaluate(FOCUSED), "data-coding-rail-collapse", "after a click");
+			assert.equal(await browser.evaluate(FOCUSED), "data-coding-rail-toggle", "after a click");
 			await browser.enter();
 			await browser.wait(shown(RAIL));
-			assert.equal(await browser.evaluate(FOCUSED), "data-coding-rail-collapse", "after Enter, opened");
+			assert.equal(await browser.evaluate(FOCUSED), "data-coding-rail-toggle", "after Enter, opened");
 			await browser.enter();
 			await browser.wait(`!(${shown(RAIL)})`);
-			assert.equal(await browser.evaluate(FOCUSED), "data-coding-rail-collapse", "after Enter, collapsed");
+			assert.equal(await browser.evaluate(FOCUSED), "data-coding-rail-toggle", "after Enter, collapsed");
 			assert.deepEqual(browser.errors, []);
 		} finally {
 			await w.close();
 		}
 	});
 
-	it("places Collapse after the Pi mark and Expand between Settings and the mark (desktop)", async () => {
+	it("keeps the Pi mark in the foot's corner and ⚙ above it when compact, the toggle in the bar (desktop)", async () => {
 		const w = await codingWorld(DESKTOP);
 		try {
 			const { browser } = w.page;
@@ -384,30 +390,42 @@ describe("the sidebar's collapse", { skip: BROWSER_SKIP }, () => {
 			);
 			const mark = await browser.box(MARK);
 			const glyph = await browser.box(`${MARK} svg`);
-			const open = await browser.box(COLLAPSE);
-			assert.ok(mark.x + mark.width < open.x, "Collapse to the right of the Pi mark");
+			assert.equal(
+				await browser.evaluate(none(`${SIDEBAR} [data-coding-rail-toggle]`)),
+				true,
+				"no toggle in the foot",
+			);
+			const toggle = await browser.box(TOGGLE);
+			assert.ok(
+				toggle.y + toggle.height <= (await browser.box(`${SIDEBAR} [data-coding-new]`)).y,
+				"the toggle above",
+			);
 			await collapse(browser);
-			const control = await browser.box(COLLAPSE);
 			const settings = await browser.box(`${SIDEBAR} [data-coding-pi-settings]`);
 			const compactMark = await browser.box(MARK);
 			const compactGlyph = await browser.box(`${MARK} svg`);
 			assert.deepEqual([compactMark.x, compactMark.y], [mark.x, mark.y], "the mark's box stays in the corner");
 			assert.deepEqual([compactGlyph.x, compactGlyph.y], [glyph.x, glyph.y], "the glyph stays in place");
-			assert.ok(control.y + control.height <= compactMark.y, "Expand above the Pi mark");
-			assert.ok(settings.y + settings.height <= control.y, "⚙ over the expand control");
+			assert.ok(settings.y + settings.height <= compactMark.y, "⚙ over the mark");
+			const compactToggle = await browser.box(TOGGLE);
+			const sidebar = await browser.box(SIDEBAR);
+			assert.ok(
+				compactToggle.x + compactToggle.width <= sidebar.x + sidebar.width,
+				"the toggle over the compact rail",
+			);
 			assert.equal(
 				await browser.evaluate(none(`${SIDEBAR} [data-coding-things-switch]`)),
 				true,
 				"no things switch in the collapsed rail: no list to fill",
 			);
 			assert.equal(await browser.evaluate(none(`${SIDEBAR} [data-account]`)), true, "the account is the bar's");
-			// By the keyboard, from the control up to the gear and back, the gear showing its name in a tooltip.
-			await browser.evaluate(`document.querySelector(${JSON.stringify(COLLAPSE)}).focus()`);
-			await backTab(browser);
-			assert.equal(await browser.evaluate(FOCUSED), "data-coding-pi-settings");
+			// By the keyboard, from the gear down to the mark and back, the gear showing its name in a tooltip.
+			await browser.evaluate(`document.querySelector("${SIDEBAR} [data-coding-pi-settings]").focus()`);
 			await browser.wait(tip(gear));
 			await tab(browser);
-			assert.equal(await browser.evaluate(FOCUSED), "data-coding-rail-collapse");
+			assert.equal(await browser.evaluate(FOCUSED), "data-coding-pi-mark");
+			await backTab(browser);
+			assert.equal(await browser.evaluate(FOCUSED), "data-coding-pi-settings");
 			assert.deepEqual(browser.errors, []);
 		} finally {
 			await w.close();
@@ -415,7 +433,7 @@ describe("the sidebar's collapse", { skip: BROWSER_SKIP }, () => {
 	});
 
 	it("scrolls a short compact rail to its focused control without moving the main area at large text sizes", async () => {
-		// At twice the text size even a full-height sidebar must scroll to show Expand below Settings.
+		// At twice the text size even a full-height sidebar must scroll to show the mark below Settings.
 		const w = await codingWorld({ ...DESKTOP, height: 140 });
 		try {
 			const { browser } = w.page;
@@ -424,11 +442,10 @@ describe("the sidebar's collapse", { skip: BROWSER_SKIP }, () => {
 			await browser.evaluate('void (document.documentElement.style.fontSize = "200%")');
 			const width = (await browser.box(SIDEBAR)).width;
 			await collapse(browser);
-			// Up to the gear above it in the compact foot, then back down to Expand.
-			await backTab(browser);
-			assert.equal(await browser.evaluate(FOCUSED), "data-coding-pi-settings");
+			// From the gear in the compact foot down to the mark below it.
+			await browser.evaluate(`document.querySelector("${SIDEBAR} [data-coding-pi-settings]").focus()`);
 			await tab(browser);
-			assert.equal(await browser.evaluate(FOCUSED), "data-coding-rail-collapse");
+			assert.equal(await browser.evaluate(FOCUSED), "data-coding-pi-mark");
 			const scroll = await browser.evaluate<[number, number]>(`(() => {
 				const sidebar = document.querySelector("${SIDEBAR}");
 				return [sidebar.scrollTop, sidebar.closest("main").scrollTop];
@@ -437,7 +454,7 @@ describe("the sidebar's collapse", { skip: BROWSER_SKIP }, () => {
 			assert.ok(scroll[0] > 0, "only the compact rail scrolls");
 			await browser.click(`${SIDEBAR} [data-coding-pi-settings]`);
 			await browser.wait(shown('[data-coding-pi-settings="on"]'));
-			await browser.evaluate(`document.querySelector("${COLLAPSE}").focus()`);
+			await browser.evaluate(`document.querySelector("${TOGGLE}").focus()`);
 			await browser.enter();
 			await browser.wait(shown("[data-coding-splitter]"));
 			assert.equal((await browser.box(SIDEBAR)).width, width);
@@ -465,7 +482,7 @@ describe("the sidebar's collapse", { skip: BROWSER_SKIP }, () => {
 			const top = await browser.evaluate<number>(`${scroller}.scrollTop`);
 			assert.ok(top > 0, "the rail scrolled");
 			await collapse(browser);
-			await browser.click(COLLAPSE);
+			await browser.click(TOGGLE);
 			await browser.wait(shown(RAIL));
 			assert.equal(await browser.evaluate(`${scroller}.scrollTop`), top, "where it was scrolled");
 			assert.equal(
@@ -484,35 +501,35 @@ describe("the sidebar's collapse", { skip: BROWSER_SKIP }, () => {
 		try {
 			const { browser } = w.page;
 			await w.page.open(pathTo([w.pi, w.p3, w.deployFix]));
-			await browser.wait(shown(COLLAPSE));
+			await browser.wait(shown(TOGGLE));
 			await collapse(browser);
 			await browser.reload();
 			await browser.wait(shown("[data-coding-session] [data-composer]"));
-			await browser.wait(shown(COLLAPSE));
+			await browser.wait(shown(TOGGLE));
 			assert.equal(
-				await browser.evaluate(`document.querySelector(${JSON.stringify(COLLAPSE)}).getAttribute("aria-expanded")`),
+				await browser.evaluate(`document.querySelector(${JSON.stringify(TOGGLE)}).getAttribute("aria-expanded")`),
 				"false",
 				"collapsed after a reload",
 			);
 			assert.equal(await browser.evaluate(shown(RAIL)), false);
-			// The phone has no sidebar to collapse: its drawer shows the whole rail, with no collapse control.
+			// The phone has no sidebar to collapse: the toggle shows its drawer, the whole rail.
 			await browser.size(PHONE);
-			await browser.wait(shown("[data-coding-rail-open]"));
-			await browser.click("[data-coding-rail-open]");
+			await browser.wait(shown("[data-coding-rail-toggle]"));
+			await browser.click("[data-coding-rail-toggle]");
 			// The drawer slides in: a tap aimed while it moves lands elsewhere.
 			await browser.settled("[data-coding-drawer]");
 			await browser.wait(shown("[data-coding-drawer] [data-coding-rail]"));
-			assert.equal(await browser.evaluate(none("[data-coding-rail-collapse]")), true);
+			assert.equal(await browser.evaluate(none("[data-coding-drawer] [data-coding-rail-toggle]")), true);
 			await browser.escape();
 			await browser.wait(none("[data-coding-drawer]"));
 			await browser.size(DESKTOP);
-			await browser.wait(shown(COLLAPSE));
-			await browser.click(COLLAPSE);
+			await browser.wait(shown(TOGGLE));
+			await browser.click(TOGGLE);
 			await browser.wait(shown(`${SIDEBAR} [data-coding-rail]`));
 			await browser.reload();
 			await browser.wait(shown(`${SIDEBAR} [data-coding-rail]`));
 			assert.equal(
-				await browser.evaluate(`document.querySelector(${JSON.stringify(COLLAPSE)}).getAttribute("aria-expanded")`),
+				await browser.evaluate(`document.querySelector(${JSON.stringify(TOGGLE)}).getAttribute("aria-expanded")`),
 				"true",
 				"open after a reload",
 			);
@@ -542,7 +559,7 @@ describe("the sidebar's collapse", { skip: BROWSER_SKIP }, () => {
 			await w.page.open("/?app=pi.coding.app");
 			await browser.wait(shown("[data-coding-start-composer]"));
 			await browser.wait(shown(chip));
-			await browser.click(COLLAPSE);
+			await browser.click(TOGGLE);
 			await browser.wait(shown(`${SIDEBAR} [data-coding-rail]`));
 			assert.equal(await browser.evaluate(shown(chip)), true);
 			assert.equal(await browser.evaluate(none("[data-coding-start] [data-plugins-chip]")), true);
@@ -566,7 +583,7 @@ describe("the sidebar's collapse", { skip: BROWSER_SKIP }, () => {
 			await w.page.open("/?app=pi.coding.app");
 			const composer = "[data-coding-start-composer]";
 			await browser.wait(shown(composer));
-			await browser.wait(shown(COLLAPSE));
+			await browser.wait(shown(TOGGLE));
 			const before = await browser.box(composer);
 			await collapse(browser);
 			const after = await browser.box(composer);
@@ -585,11 +602,11 @@ describe("the sidebar's collapse", { skip: BROWSER_SKIP }, () => {
 			// The click's handler has run when the click returns: the width is the rail's in that same frame, and no animation
 			// or transition runs in the sidebar or on the main area (a status's endless pulse is no move).
 			const still = `(() => { const s = document.querySelector(${JSON.stringify(SIDEBAR)}); const m = document.querySelector(${JSON.stringify(MAIN)}); return [s.getBoundingClientRect().width, [...s.getAnimations({ subtree: true }), ...m.getAnimations()].filter((a) => a.effect.getTiming().iterations !== Infinity).length]; })()`;
-			await browser.click(COLLAPSE);
+			await browser.click(TOGGLE);
 			const [width, moving] = await browser.evaluate<[number, number]>(still);
 			assert.ok(width < 80, `the rail's width at once: ${width}`);
 			assert.equal(moving, 0, "nothing animates");
-			await browser.click(COLLAPSE);
+			await browser.click(TOGGLE);
 			const [opened, after] = await browser.evaluate<[number, number]>(still);
 			assert.ok(opened > 200, `the sidebar's width at once: ${opened}`);
 			assert.equal(after, 0, "nothing animates");
@@ -643,7 +660,7 @@ describe("the title bar and the app's items", { skip: BROWSER_SKIP }, () => {
 	});
 
 	for (const colorScheme of ["light", "dark"] as const) {
-		it(`shares the browser row with the sidebar and tabs, with no app item in the bar (desktop, ${colorScheme})`, async () => {
+		it(`shares the browser row with the tabs, the toggle over the sidebar, Search and Inbox below New (desktop, ${colorScheme})`, async () => {
 			const w = await codingWorld(DESKTOP, colorScheme);
 			try {
 				const { browser } = w.page;
@@ -652,10 +669,10 @@ describe("the title bar and the app's items", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(shown(`${END} [data-account]`));
 				assert.deepEqual(
 					await browser.evaluate(
-						`[...document.querySelectorAll(${JSON.stringify(`${ITEMS} :is(button, a)`)})].filter((e) => e.checkVisibility()).map((e) => e.outerHTML.slice(0, 60))`,
+						`[...document.querySelectorAll(${JSON.stringify(`${ITEMS} :is(button, a)`)})].filter((e) => e.checkVisibility()).map((e) => e.hasAttribute("data-coding-rail-toggle") ? "toggle" : e.outerHTML.slice(0, 60))`,
 					),
-					[],
-					"no item of the app in the bar",
+					["toggle"],
+					"the toggle alone leads the bar",
 				);
 				// Connected: the bar says nothing of the connection.
 				await browser.wait(none(`${BAR} [data-connection]`));
@@ -663,11 +680,17 @@ describe("the title bar and the app's items", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(shown("[data-coding-area] [data-pane-tabs] [data-coding-add]"));
 				assert.equal(await browser.evaluate(none(`${BAR} [data-coding-add]`)), true, "no + in the bar");
 				const bar = await browser.box(BAR);
-				assert.equal(bar.height, 40, "the compact browser row");
-				for (const under of [SIDEBAR, MAIN, "[data-coding-splitter]"])
+				assert.equal(bar.height, await token(browser, "--semantic-dimension-size-x-large"), "the browser row");
+				for (const under of ["[data-coding-sidebar-column]", MAIN])
 					assert.equal((await browser.box(under)).y, bar.y, under);
-				const room = await browser.box(`${SIDEBAR} [data-coding-title-row]`);
-				assert.equal(room.height, 0, "the row is free above the sidebar");
+				// The bar's items at the row's left end, over the sidebar: it keeps the row for them.
+				const room = await browser.box("[data-coding-sidebar-column] [data-coding-title-row]");
+				assert.equal(room.height, bar.height, "the sidebar reserves the row");
+				for (const under of [SIDEBAR, "[data-coding-splitter]"])
+					assert.equal((await browser.box(under)).y, bar.y + bar.height, under);
+				const items = await browser.box(ITEMS);
+				assert.ok(items.x - bar.x < 16, `the items at the row's left end: ${items.x}`);
+				assert.ok(items.x + items.width <= (await browser.box(SIDEBAR)).width, "the items over the sidebar");
 				assert.equal(
 					(await browser.box("[data-coding-area] [data-pane-group]")).y,
 					bar.y + bar.height,
@@ -675,8 +698,8 @@ describe("the title bar and the app's items", { skip: BROWSER_SKIP }, () => {
 				);
 				const chat = `[data-pane-tab="${TRANSCRIPT}"] [role=tab]`;
 				await browser.wait(shown(chat));
-				await browser.wait(shown("[data-coding-new]"));
 				await checkRailActions(browser);
+				await browser.wait(shown("[data-coding-new]"));
 				const create = await browser.box("[data-coding-new]");
 				assert.equal(await browser.evaluate(shown(NEW_MORE)), false, "New's ⋯ is hidden at rest");
 				await browser.screenshot(join(SHOTS, `rail-desktop-${colorScheme}.png`));
@@ -687,26 +710,7 @@ describe("the title bar and the app's items", { skip: BROWSER_SKIP }, () => {
 				});
 				await browser.wait(shown(NEW_MORE));
 				assert.deepEqual(await browser.box("[data-coding-new]"), create, "revealing ⋯ keeps New in place");
-				// Each header row responds across its full width without highlighting its neighbour.
-				const background = (selector: string) =>
-					browser.evaluate<string>(`getComputedStyle(document.querySelector("${selector}")).backgroundColor`);
-				const idle = await background(INBOX);
-				for (const [action, other] of [
-					[SEARCH, INBOX],
-					[INBOX, SEARCH],
-				] as const) {
-					const row = await browser.box(action);
-					await browser.call("Input.dispatchMouseEvent", {
-						type: "mouseMoved",
-						x: row.x + row.width - 2,
-						y: row.y + row.height / 2,
-					});
-					await browser.wait(shown(`${action}:hover`));
-					assert.notEqual(await background(action), idle);
-					assert.equal(await background(other), idle);
-					const name = action === SEARCH ? "search" : "inbox";
-					await browser.screenshot(join(SHOTS, `rail-hover-${name}-${colorScheme}.png`));
-				}
+				await browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", x: 1, y: 1 });
 				assert.equal(await browser.evaluate(shown(NEW_MORE)), false, "⋯ hides when the pointer leaves New");
 				await browser.evaluate('document.querySelector("[data-coding-new]").focus()');
 				await tab(browser);
@@ -747,18 +751,18 @@ describe("the title bar and the app's items", { skip: BROWSER_SKIP }, () => {
 	}
 
 	for (const colorScheme of ["light", "dark"] as const) {
-		it(`opens the drawer from ☰ with Search and Inbox below New (phone, ${colorScheme})`, async () => {
+		it(`opens the drawer from the toggle with New, Search and Inbox (phone, ${colorScheme})`, async () => {
 			const w = await codingWorld(PHONE, colorScheme);
 			try {
 				const { browser } = w.page;
 				await w.page.open(pathTo([w.pi, w.p3, w.deployFix]));
-				await browser.wait(shown(`${ITEMS} [data-coding-rail-open]`));
+				await browser.wait(shown(`${ITEMS} [data-coding-rail-toggle]`));
 				assert.deepEqual(
 					await browser.evaluate(
-						`[...document.querySelectorAll(${JSON.stringify(`${ITEMS} :is(button, a):not([hidden])`)})].filter((e) => e.checkVisibility()).map((e) => e.hasAttribute("data-coding-rail-open") ? "☰" : e.outerHTML.slice(0, 60))`,
+						`[...document.querySelectorAll(${JSON.stringify(`${ITEMS} :is(button, a):not([hidden])`)})].filter((e) => e.checkVisibility()).map((e) => e.hasAttribute("data-coding-rail-toggle") ? "toggle" : e.outerHTML.slice(0, 60))`,
 					),
-					["☰"],
-					"☰ the bar's one item of the app",
+					["toggle"],
+					"the toggle alone leads the bar",
 				);
 				// Every button of the bar a touch target, as the chrome's own (phone-bar.test.ts).
 				assert.deepEqual(
@@ -772,7 +776,7 @@ describe("the title bar and the app's items", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(shown("[data-composer-footer] [data-sessions-location]"));
 				assert.equal(await browser.evaluate(none(LOCATION)), true, "no location in the bar");
 				assert.equal(await browser.evaluate(none("[data-coding-sidebar]")), true);
-				await browser.click("[data-coding-rail-open]");
+				await browser.click("[data-coding-rail-toggle]");
 				// The drawer slides in: a tap aimed while it moves lands elsewhere.
 				await browser.settled("[data-coding-drawer]");
 				const foot = "[data-coding-drawer] [data-coding-rail-foot]";
@@ -780,9 +784,6 @@ describe("the title bar and the app's items", { skip: BROWSER_SKIP }, () => {
 				await checkRailActions(browser);
 				const settings = await browser.box(`${foot} [data-coding-pi-settings]`);
 				const things = await browser.box(`${foot} [data-coding-things-switch]`);
-				const actions = await browser.box("[data-coding-rail-actions]");
-				assert.equal(actions.y, (await browser.box("[data-coding-rail-scroll]")).y);
-				assert.equal((await browser.box("[data-coding-new]")).y, actions.y);
 				assert.equal(settings.x - (things.x + things.width), 8);
 				await browser.screenshot(join(SHOTS, `rail-phone-${colorScheme}.png`));
 				assert.equal(
@@ -806,8 +807,8 @@ describe("the title bar and the app's items", { skip: BROWSER_SKIP }, () => {
 				const { browser } = w.page;
 				await w.page.open(pathTo([w.pi, w.p3, w.deployFix]));
 				await browser.wait(shown("[data-coding-session] [data-composer]"));
-				// Its first control: ☰ on a phone, the chrome's end items on a desktop (no item of the app).
-				const first = viewport.phone ? `${ITEMS} [data-coding-rail-open]` : END;
+				// Its first control: the sidebar's toggle.
+				const first = TOGGLE;
 				await browser.wait(shown(first));
 				for (const area of titlebarAreas(viewport.width)) {
 					const where = JSON.stringify(area);
@@ -834,7 +835,7 @@ describe("the title bar and the app's items", { skip: BROWSER_SKIP }, () => {
 					);
 					assert.equal((await browser.box("[data-coding-app]")).y, bar.y, `the app under it: ${where}`);
 					assert.equal(
-						(await browser.box(`${SIDEBAR} [data-coding-title-row]`)).height,
+						(await browser.box("[data-coding-sidebar-column] [data-coding-title-row]")).height,
 						bar.height,
 						`the shell reserves the row over the sidebar: ${where}`,
 					);
@@ -851,15 +852,15 @@ describe("the title bar and the app's items", { skip: BROWSER_SKIP }, () => {
 		try {
 			const { browser } = w.page;
 			await w.page.open(pathTo([w.pi, w.p3, w.deployFix]));
-			await browser.wait(shown(`${BAR} [data-coding-rail-open]`));
+			await browser.wait(shown(`${BAR} [data-coding-rail-toggle]`));
 			const area = titlebarAreas(PHONE.width)[0]!;
 			await setTitlebarArea(browser, area);
-			await browser.click("[data-coding-rail-open]");
-			const actions = "[data-coding-drawer] [data-coding-rail-actions]";
-			await browser.wait(shown(actions));
+			await browser.click("[data-coding-rail-toggle]");
+			const head = "[data-coding-drawer] [data-coding-new]";
+			await browser.wait(shown(head));
 			assert.equal((await browser.box("[data-coding-drawer]")).y, 0, "the drawer at the window's top");
 			assert.ok(
-				(await browser.box(actions)).y >= area.y + area.height,
+				(await browser.box(head)).y >= area.y + area.height,
 				"the drawer's head below the window's controls",
 			);
 			assert.deepEqual(browser.errors, []);

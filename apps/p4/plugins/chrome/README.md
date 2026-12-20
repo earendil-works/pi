@@ -7,13 +7,12 @@ also gives the page its theme, language and text size.
 ## What it adds
 
 - **The title bar**: the window's one top row, the same for every app. The page's items (an app's controls) come
-  first, with ⋯ for those that don't fit, then the page's title, then the chrome's end items: the owner's Plugins link,
-  the page's connection status and the account. An amber cloud means “Connecting…”, a red crossed-out cloud means
+  first, then the page's title, then the page's end items and the chrome's: the owner's Plugins link, the page's
+  connection status, ⋯ and the account. What doesn't fit folds into ⋯ one item at a time from the end; the first item
+  and the account always stay. ⋯ opens a menu under it listing what folded. An amber cloud means “Connecting…”, a red crossed-out cloud means
   “Offline”. Neither is a button. Desktop shows the label beside the cloud; phones show just the icon. Both announce
-  the status to screen readers. Once connected, the cloud disappears. In the phone bar shared with
-  Radius, the title gives way to the machine switcher. The menu on the right opens Home, Profile and, in Coding,
-  Inbox. The Plugins link stays in the bar. If even the folded page controls won't fit beside the menu, the
-  controls and statuses move to a second row.
+  the status to screen readers. Once connected, the cloud disappears. Under a host's controls (the
+  Radius shell's machine switcher and logo) the bar is the same: its controls move clear of the host's.
 - **The title bar's look as a token** (`TitleBarView`, `/v1/web/chrome`): a plugin replaces it over the bar's model
   (the page's items by id, the title's place, the Plugins chip, the connection and the account), moving or leaving
   out any of them; `TitleBarItem` takes an `id` for that.
@@ -34,8 +33,7 @@ also gives the page its theme, language and text size.
 
 ## For people
 
-- **Your account** opens your settings. In the shared phone bar, choose Profile and use the back arrow to see
-  all settings. Elsewhere, choose the account at the end of the title bar:
+- **Your account** at the end of the title bar opens your settings:
   - **Profile**: your name (rename yourself in place where you may), your role and your groups.
   - **Preferences**: Theme (System, Light, Dark) under Appearance, Language (the browser's, or an installed
     translation) under Language and region, and other plugins' rows. An owner also sets Start app under This Pi: the

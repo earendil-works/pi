@@ -58,7 +58,6 @@ export const messages = codingPlugin.messages({
 		next: "Next",
 		make: "Make",
 		rail: "Projects and sessions",
-		openRail: "Projects and sessions",
 		collapseRail: "Collapse sidebar",
 		expandRail: "Expand sidebar",
 		resizeRail: "Resize the sidebar",
@@ -72,7 +71,6 @@ export const messages = codingPlugin.messages({
 		inboxSubtitle: "Requests from your workspaces",
 		inboxCount: (count: string, single: boolean) =>
 			single ? `Inbox, ${count} request waiting` : `Inbox, ${count} requests waiting`,
-		inboxBadgeOverflow: "99+",
 		inboxWaiting: "Waiting for me",
 		inboxDecline: "Decline",
 		inboxDeclining: "Declining request…",

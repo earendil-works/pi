@@ -849,7 +849,7 @@ it("a fast device checks the deadline once and can still send when the server sa
 	};
 	page = await world.open(PHONE);
 	const shown = page;
-	await page.user.click(await present("[data-coding-rail-open]"));
+	await page.user.click(await present("[data-coding-rail-toggle]"));
 	const entry = await present(ENTRY);
 	await waitFor(() => assert.equal(entry.getAttribute("aria-label"), "Inbox, 1 request waiting"));
 	await page.user.click(entry);
@@ -965,7 +965,7 @@ it("opens Inbox with Space and shows requests received while collapsed only on I
 	assert.equal(shown.history.url, LIST);
 	assert.equal(entry.getAttribute("aria-current"), "page");
 	assert.ok(document.querySelector("[data-sheet-frame]") === null);
-	const collapse = await present("[data-coding-rail-collapse]");
+	const collapse = await present("[data-coding-rail-toggle]");
 	const before = reads();
 	await page.user.click(collapse);
 	assert.ok(document.querySelector(ENTRY) === null);
@@ -1051,7 +1051,7 @@ it("takes the sidebar drawer's entry and opens a sheet over the phone Inbox", as
 	page = await world.open(PHONE);
 	const shown = page;
 	const before = page.log.moves.length;
-	await page.user.click(await present("[data-coding-rail-open]"));
+	await page.user.click(await present("[data-coding-rail-toggle]"));
 	await page.user.click(await present(`[data-coding-drawer] ${TOOLBAR_INBOX}`));
 	const row = await present(rowSelector(FIRST));
 	await page.user.click(row);
@@ -1876,7 +1876,7 @@ for (const viewport of [DESKTOP, PHONE]) {
 				const transcript = { agents, conversations: [conversations], builtIns: ["subagents"] };
 				const shown = await world.open(viewport, START, transcript);
 				page = shown;
-				if (viewport === PHONE) await shown.user.click(await present("[data-coding-rail-open]"));
+				if (viewport === PHONE) await shown.user.click(await present("[data-coding-rail-toggle]"));
 				await shown.user.click(await present(viewport === PHONE ? `[data-coding-drawer] ${ENTRY}` : ENTRY));
 				await shown.user.click(await present(rowSelector(FIRST)));
 				assert.equal(shown.history.url, LIST);
