@@ -1356,7 +1356,7 @@ it("opens the role sheet, limits Where to the session path and grants only on ex
 	await card.findByText("Waiting for an answer");
 	await shown.user.click(await card.findByRole("button", { name: "Give role…" }));
 	await shown.screen.findByText(/makes this session private/);
-	const sheet = await checkRequestSheet("Role", "modal");
+	await checkRequestSheet("Role", "modal");
 	assert.ok(card.getByText("Waiting for an answer"));
 	const where = await shown.screen.findByRole("button", { name: /Where.*p3/ });
 	assert.deepEqual(answerCalls(shown), []);
@@ -1377,16 +1377,18 @@ it("opens the role sheet, limits Where to the session path and grants only on ex
 	const at = epochNow();
 	const result = { workspace: PI, role: "viewer" } as const;
 	const answers = [{ person: ids.person("anna"), name: "Anna", at, answer: result }];
+	assert.ok(document.querySelector("[data-sheet-frame]"), "the sheet waits for the reader's recorded reply");
 	world.changed([
 		{
 			...ready,
 			canAnswer: false,
+			youAnswered: true,
 			outcome: { request: FIRST, kind: "resolved", at, result, answers },
 			answers,
 		},
 	]);
 	await card.findByText(/Anna approved Viewer/);
-	await sheet.findByText("Settled");
+	assert.ok(document.querySelector("[data-sheet-frame]") === null);
 	assert.ok(card.getByText("Editor access for an agent"));
 	// An Admin of the asked workspace may lack Share at the granted workspace.
 	world.changed([{ ...ready, canAnswer: false, outcome: { request: FIRST, kind: "resolved", at } }]);
@@ -1394,6 +1396,22 @@ it("opens the role sheet, limits Where to the session path and grants only on ex
 		assert.ok(card.getByText("Answered"));
 		assert.ok(card.queryByText(/approved Viewer/) === null);
 	});
+	assert.deepEqual(shown.errors, []);
+});
+
+it("keeps the session sheet open when someone else settles the request", async (test) => {
+	const input = { role: "viewer" } as const;
+	const { shown, card, world, ready } = await openInline(test, {
+		type: AskRole.name,
+		input,
+		description: AskRole.describeInput(input),
+	});
+	await shown.user.click(await card.findByRole("button", { name: "Give role…" }));
+	const sheet = await checkRequestSheet("Role", "modal");
+	world.changed([{ ...ready, canAnswer: false, outcome: { request: FIRST, kind: "resolved", at: epochNow() } }]);
+	await card.findByText("Answered");
+	assert.ok(document.querySelector("[data-sheet-frame]"), "another person's reply leaves the request sheet open");
+	assert.ok(sheet.getByText("Settled"));
 	assert.deepEqual(shown.errors, []);
 });
 
@@ -1429,10 +1447,11 @@ it("discards a broader grant when the Role sheet is dismissed", async (test) => 
 	await reopened.findByRole("button", { name: /Where.*p3/ });
 	assert.ok(reopened.getByRole("button", { name: /Role.*Viewer/ }));
 	await shown.user.click(reopened.getByRole("button", { name: "Decline" }));
-	await reopened.findByText("Declined");
+	await waitFor(() => assert.ok(document.querySelector("[data-sheet-frame]") === null));
+	await card.findByText("Declined");
 	assert.deepEqual(answerCalls(shown), []);
 	shown.behavior.setLanguage("de");
-	await reopened.findByRole("heading", { name: /Betrachter/ });
+	await card.findByRole("heading", { name: /Betrachter/ });
 	assert.deepEqual(shown.errors, []);
 });
 
@@ -1471,16 +1490,31 @@ it("uses the chosen kind's real Make form and submits through Request.answer onl
 	world.behavior.read = read;
 	fresh.resolve(ready);
 	await waitFor(() => assert.ok(field.closest("[hidden]") === null));
+	world.behavior.answer = () => {
+		throw new Error("Try again");
+	};
+	await shown.user.click(make);
+	await waitFor(() => assert.ok(!field.isConnected || sheet.queryByRole("alert") !== null));
+	assert.ok(field.isConnected, "a failed response leaves the request form open for retry");
+	assert.equal(field.value, "<p>Hi</p>");
+	assert.equal(name.value, "Greeting");
 	const result = replyLater<RequestOutcome | null>(null);
 	world.behavior.answer = () => result.promise;
 	await shown.user.click(make);
 	await waitFor(() => assert.ok(name.closest("[inert]") !== null));
+	assert.ok(name.isConnected);
+	world.views.set(FIRST, {
+		...ready,
+		youAnswered: true,
+		canAnswer: false,
+		outcome: { request: FIRST, kind: "resolved", at: epochNow() },
+	});
 	result.resolve(null);
-	await waitFor(() =>
-		assert.deepEqual(
-			answerCalls(shown).map((call) => call.args),
-			[{ answer: { kind: WidgetKind.name, name: "Greeting", input: { html: "<p>Hi</p>" } } }],
-		),
+	await waitFor(() => assert.ok(document.querySelector("[data-sheet-frame]") === null));
+	const response = { answer: { kind: WidgetKind.name, name: "Greeting", input: { html: "<p>Hi</p>" } } };
+	assert.deepEqual(
+		answerCalls(shown).map((call) => call.args),
+		[response, response],
 	);
 	assert.ok(!shown.log.calls.some(({ method }) => method === "makeThing"));
 	assert.deepEqual(shown.errors, []);

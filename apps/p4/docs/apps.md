@@ -607,8 +607,9 @@ card and its approval sheet show who would receive the role, for example **Role 
 Without transcript Read the session's name and link stay hidden; the role recipient is shown as an agent
 whose session name is unavailable. **Make…** opens the chosen kind's Make form. Its request title uses the
 kind's display name or the interface owner's heading. If neither is available, the title is **Make a thing**.
-Opening either sheet leaves the request pending. Requests raised by an agent from a tool place a card in
-the asking conversation, including types declared by plugins.
+Opening either sheet leaves the request pending. The sheet closes when the request shows your new answer
+or decline. The card stays in the conversation. A failed submission leaves the sheet open for retry.
+Requests raised by an agent from a tool place a card in the asking conversation, including types declared by plugins.
 
 While a sheet rechecks access, it hides the form and keeps your edits. If you still have access, you can
 continue where you left off. Closing the sheet discards those edits. In particular, reopening **Give role…**

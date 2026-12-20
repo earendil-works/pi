@@ -15,7 +15,7 @@ import {
 	useWorkspace,
 } from "@earendil-works/p4/v1/web";
 import { AskRole } from "@earendil-works/p4/v1/web/kit";
-import type { ComponentProps, ReactNode } from "react";
+import { type ComponentProps, type ReactNode, useLayoutEffect, useRef } from "react";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import styles from "./request-card.module.css";
 import { SheetTitleIcon } from "./sheet-frame.tsx";
@@ -72,6 +72,16 @@ export function RequestCardView({ request, at }: ComponentProps<typeof RequestCa
 	const state = useRequest(request, { at });
 	const sheet = useSheet();
 	const { view, title, icon: Icon } = state;
+	const reply = view?.youDeclined ? "declined" : view?.youAnswered ? "answered" : undefined;
+	const replyAtOpen = useRef<typeof reply>(undefined);
+	const openSheet = () => {
+		replyAtOpen.current = reply;
+		sheet.open("request");
+	};
+	// A request may stay open for other people or settle without a reply from this person.
+	useLayoutEffect(() => {
+		if (sheet.isOpen("request") && reply && reply !== replyAtOpen.current) sheet.close();
+	}, [sheet, reply]);
 	const text = useMessageText();
 	const label = title === undefined ? t("requestTitle") : typeof title === "string" ? title : text(title);
 	const shown = view?.available ? view : undefined;
@@ -98,7 +108,7 @@ export function RequestCardView({ request, at }: ComponentProps<typeof RequestCa
 					{state.renderDescription(shown)}
 				</RequestSummary>
 			)}
-			{state.renderForm(() => sheet.open("request"))}
+			{state.renderForm(openSheet)}
 			{sheet.isOpen("request") ? (
 				<SheetTitleIcon.Provider value={icon}>
 					<SheetFrame title={label} onClose={sheet.close}>

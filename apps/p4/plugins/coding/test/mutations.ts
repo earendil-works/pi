@@ -1133,6 +1133,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "the Pinned section draws nothing without pins",
 	},
 	{
+		rule: "only the reader's reply closes the session request sheet",
+		file: "plugins/things/request-card.tsx",
+		find: 'view?.youAnswered ? "answered" : undefined',
+		replace: 'view?.youAnswered || view?.outcome ? "answered" : undefined',
+		tests: [`${C}/test/requests-inbox.stand-ins.test.tsx`],
+		fails: "another person's reply leaves the request sheet open",
+	},
+	{
 		rule: "a Make request keeps its kind's draft mounted during a reread",
 		file: "plugins/things/request-actions.tsx",
 		find: "if (!form.canAnswer && !form.refreshing) return null;",
