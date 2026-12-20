@@ -1,8 +1,9 @@
 // A configurable model provider's configuration rows in its Settings part (a built-in kind's, the compatible kind's),
-// for whoever holds Configure: its address (and a compatible endpoint's API), its headers, the Bearer header, and "Edit
-// as JSON". Each opens a sheet of its own (full height on a phone, Back closes it). Read only without `configure` (a
-// kept provider's: its file's; a part shown read only): the values shown, nothing to change, no JSON editor. A file's
-// header values never reach the page (`set`); an owner's show the variables they read, never their text.
+// for whoever holds Configure, under "Connection" after the key's row the part gives: its address (and a compatible
+// endpoint's API), its headers, the Bearer header, and "Edit as JSON". Each opens a sheet of its own (full height on a
+// phone, Back closes it). Read only without `configure` (a kept provider's: its file's; a part shown read only): the
+// values shown, nothing to change, no JSON editor. A file's header values never reach the page (`set`); an owner's show
+// the variables they read, never their text.
 
 import { Button, Field, Stack, Text, TextArea } from "@earendil-works/elanor-react";
 import type { Context, MessageData } from "@earendil-works/p4/v1";
@@ -11,6 +12,7 @@ import {
 	InputRow,
 	type Owned,
 	PickRow,
+	RowHeading,
 	RowList,
 	RowNote,
 	SheetFrame,
@@ -21,7 +23,7 @@ import {
 	useSheet,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { schemaProblem } from "./check-config.ts";
 import {
 	COMPATIBLE_APIS,
@@ -56,10 +58,12 @@ export function ConfigRows({
 	config,
 	configure,
 	compatible,
+	keyRow,
 }: {
 	readonly config: ProviderConfigView;
 	readonly configure: ConfigAccess | undefined;
 	readonly compatible: boolean;
+	readonly keyRow: ReactNode;
 }) {
 	const { t } = useMessages(messages);
 	const text = useMessageText();
@@ -67,13 +71,10 @@ export function ConfigRows({
 	const action = useAction(configure);
 	const { baseUrl, api, authHeader } = config.connection;
 	return (
-		<Stack
-			align="stretch"
-			className={styles.config}
-			data-providers-config={configure === undefined ? "read" : "configure"}
-			gap="xxSmall"
-		>
+		<div className={styles.config} data-providers-config={configure === undefined ? "read" : "configure"}>
+			<RowHeading>{t("connection")}</RowHeading>
 			<RowList>
+				{keyRow}
 				<ValueRow
 					data={{ "data-providers-address": baseUrl ?? "" }}
 					label={t("address")}
@@ -132,7 +133,7 @@ export function ConfigRows({
 					<JsonForm config={config} configure={configure} onDone={sheet.close} />
 				</SheetFrame>
 			) : null}
-		</Stack>
+		</div>
 	);
 }
 

@@ -197,7 +197,7 @@ describe("a Radius model provider", () => {
 		page.render(<Provider thing={personal} />);
 		await page.screen.findByText("Sign in again (Finish)");
 		assert.ok(page.screen.queryByText("Models last refreshed") === null, "no refresh time");
-		assert.ok(page.screen.queryByText("Refresh") === null, "no Refresh");
+		assert.ok(page.screen.queryByText("Refresh models") === null, "no Refresh models");
 		assert.deepEqual(page.errors, []);
 	});
 
@@ -287,14 +287,14 @@ describe("a provider with a live catalog", () => {
 		await waitFor(() => assert.match(refreshed(), /Models last refreshedNot yet/u));
 		refreshedAt.set({ kind: "refreshed", at: ids.epochMs(Date.parse("2026-12-14T13:03:00Z")) });
 		await waitFor(() => assert.match(refreshed(), /Models last refreshed.*2026/u));
-		assert.ok(page.screen.queryByText("Refresh") === null, "no Refresh without Manage");
+		assert.ok(page.screen.queryByText("Refresh models") === null, "no Refresh models without Manage");
 		assert.deepEqual(page.errors, []);
 	});
 
 	it("refreshes with Manage", async () => {
 		page = await opened(["manage", "read"]);
 		page.render(<Provider thing={work} />);
-		await page.user.click(await page.screen.findByText("Refresh"));
+		await page.user.click(await page.screen.findByText("Refresh models"));
 		await waitFor(() =>
 			assert.deepEqual(
 				page.log.calls.map(({ method }) => method),
@@ -308,7 +308,7 @@ describe("a provider with a live catalog", () => {
 		refreshes = "refused";
 		page = await opened(["manage", "read"]);
 		page.render(<Provider thing={work} />);
-		await page.user.click(await page.screen.findByText("Refresh"));
+		await page.user.click(await page.screen.findByText("Refresh models"));
 		await waitFor(() =>
 			assert.equal(
 				document.querySelector("[data-providers-settings] > [data-error-line]")?.textContent,

@@ -58,7 +58,7 @@ await tools.pi__sessions__session__configure({ model: { provider, model: models[
   Where no model provider reaches a new session yet, the start screen and Home ask to
   sign in first ("No model yet. An owner of this Pi signs in to a provider." for anyone who may not make one).
 - **A model provider's Settings:** its status ("Signed in · subscription", "Signed in · API key", Sign in again),
-  "Models" with its count and a sheet of them, "Models last refreshed" with Refresh, and its **Prompt cache**: "Cache
+  "Models" with its count and a sheet of them, "Models last refreshed" with "Refresh models" under it, and its **Prompt cache**: "Cache
   retention" (Short or Long, with the lifetimes its models give each) and "Keep cache warm". With Configure: its
   Address (and a compatible endpoint's API), Headers, the Bearer header, Edit as JSON, and each model's sheet
   (overrides of name, context window, max output and reasoning, reset field by field; "+ Add model" for a custom one,

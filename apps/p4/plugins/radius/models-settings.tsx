@@ -1,5 +1,5 @@
 // Radius's models in Pi on their Settings face: the status line under the name and the Settings part: its models,
-// when the gateway's list was last fetched with Refresh for Manage (`ModelsRefreshedRow`; neither without a usable
+// when the gateway's list was last fetched with Refresh models for Manage (`ModelsRefreshedRow`; neither without a usable
 // sign-in: `modelsRefreshedAt` is `none` then), and its prompt cache settings.
 // The provider has no sign-in of its own: an owner signs the Pi in under Global → Radius. Everyone let in on the
 // provider sees the same, but Refresh.

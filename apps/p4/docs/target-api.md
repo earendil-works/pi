@@ -3071,7 +3071,7 @@ Rows = acmePlugin.local("model-rows", { version: 1, params: {}, members: { rows:
 modelRows(self, models) }`, and the kind's `models: self.list("models", self.get(Rows, {}).rows).value` (Chord reads an
 ordered member only through a reference). A kind's Settings part shows its models with `ModelsRow { models, providerName }` (`/v1/web/providers`,
 "Models 16 ›" opening the list in a sheet), and when they were last refreshed with `ModelsRefreshedRow { refreshedAt,
-refresh? }` ("Models last refreshed" with Refresh for Manage, `refresh` its `run` and `pending`; nothing for `none`;
+refresh? }` ("Models last refreshed", "Refresh models" under it for Manage, `refresh` its `run` and `pending`; nothing for `none`;
 the part runs the refresh in an action of its own and shows its failure where it says). `usableModels(models, source)`
 (`/v1/server/providers`) is the check a catalog's models pass (each one Pi Roam can use, each id once). `AccountCatalog`
 (`/v1/server/providers`) is the stored shape of a login's catalog (`{ models, checkedAt, catalogAt?, source? }`,
@@ -6005,7 +6005,7 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   fetches it now and runs to its end whether or not its caller still waits; it is refused without a usable sign-in
   (`notSignedIn`), with the gateway's words when it fails (the providers plugin's `refreshFailed`), and when the
   sign-in changed meanwhile (`signedInAgain`).
-  Its Settings shows its models, "Models last refreshed" with Refresh for Manage (`ModelsRefreshedRow`; neither without
+  Its Settings shows its models, "Models last refreshed" with "Refresh models" for Manage (`ModelsRefreshedRow`; neither without
   a usable sign-in), its
   prompt cache settings, and "Open Global → Radius" instead of Sign in again. It can be moved and shared as
   usual. While signed out it stays but offers no models or auth. Turning the switch off removes only this provider (a

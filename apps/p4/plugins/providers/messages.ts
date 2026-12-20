@@ -47,7 +47,7 @@ export const messages = providersPlugin.messages({
 		modelsRefreshedLabel: "Models last refreshed",
 		refreshedAt: (at: number) => formatTime(at, REFRESHED),
 		notRefreshedYet: "Not yet",
-		refreshModels: "Refresh",
+		refreshModels: "Refresh models",
 		refreshFailed: "Couldn't refresh the models. Try again later.",
 		noCatalog: "This provider's models aren't refreshed here.",
 		// The prompt cache settings.
@@ -151,7 +151,8 @@ export const messages = providersPlugin.messages({
 		keeperWaiting: "Its provider can't be loaded now: kept as it was.",
 		keptPending: "Its entry in models.json isn't in force now: see `pi-roam config check`.",
 		configNoLongerFits: "Its configuration no longer fits: edit it as JSON.",
-		// A provider's configuration in its Settings (`config-sheets.tsx`).
+		// A provider's configuration in its Settings (`config-sheets.tsx`), under its heading.
+		connection: "Connection",
 		address: "Address",
 		providerDefault: "Provider default",
 		addressHint: "Requests go here instead of the provider's own address. Empty: the provider's own.",

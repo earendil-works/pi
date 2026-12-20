@@ -1,15 +1,18 @@
-// A configurable model provider kind's Settings part (a built-in kind's, the compatible kind's): its models, their
-// last refresh, its status, Refresh, Sign in again, its prompt cache settings (shown where its models have prompt cache
-// tiers) and, with Configure, its configuration (`config-sheets.tsx`). Refresh, Sign in again and the prompt cache
-// settings' changes only with Manage, never where the part is shown read-only; the configuration read only also for a
-// kept provider (its file's). The status line says what the last request met resolving its key or a header. "Models 16 ›" with its sheet
-// (`ModelsRow`) and "Models last refreshed" with Refresh (`ModelsRefreshedRow`) are also any model provider kind's
+// A configurable model provider kind's Settings part (a built-in kind's, the compatible kind's), as the kit's rows: its
+// models, their last refresh, Refresh models and Sign in again, one list; its prompt cache settings under their heading
+// (shown where its models have prompt cache tiers); with Configure, its key and configuration under "Connection"
+// (`config-sheets.tsx`). Refresh models, Sign in again and the prompt cache settings' changes only with Manage, never
+// where the part is shown read-only; the configuration read only also for a kept provider (its file's). The status
+// line says what the last request met resolving its key or a header. "Models 16 ›" with its sheet (`ModelsRow`) and
+// "Models last refreshed" with Refresh models (`ModelsRefreshedRow`) are also any model provider kind's
 // (`/v1/web/providers`).
 
-import { Button, Stack, Text } from "@earendil-works/elanor-react";
+import { Stack, Text } from "@earendil-works/elanor-react";
 import type { Context } from "@earendil-works/p4/v1";
 import type { AttemptId, FlowName } from "@earendil-works/p4/v1/auth";
 import {
+	ActionRow,
+	CloudSyncIcon,
 	ErrorLine,
 	RefreshIcon,
 	RowList,
@@ -130,7 +133,8 @@ function ModelProviderSettings({
 	// `none`: models without a live catalog: nothing refreshed, nothing to refresh.
 	const refresh = refreshed.kind === "none" ? undefined : manage?.refreshModels;
 	return (
-		<Stack data-providers-settings gap="xxSmall">
+		// No gaps: the lists' lines part the rows, the headings' room the groups.
+		<div className={styles.settings} data-providers-settings="">
 			<RowList>
 				{held.can.configure === undefined ? (
 					<ModelsRowView models={models.rows} providerName={info.providerName} />
@@ -155,7 +159,7 @@ function ModelProviderSettings({
 			{signIn === undefined ? null : (
 				// Sign in again in place: its press is the row, its steps show under it. Keyed by the configuration's
 				// revision: a change of it starts the sign-in over, for the address now (an attempt is for what was seen).
-				<div data-providers-sign-in-again="">
+				<div className={styles.again} data-providers-sign-in-again="">
 					<SignInForm
 						flow={flow}
 						Icon={RefreshIcon}
@@ -172,18 +176,20 @@ function ModelProviderSettings({
 			<PromptCacheSettingsView promptCache={held.data.promptCache} provider={thing} set={manage?.setPromptCache} />
 			<ErrorLine text={refreshing.error} />
 			{config === undefined ? null : (
-				<>
-					<RowList>
+				<ConfigRows
+					compatible={compatible}
+					config={config}
+					configure={configure}
+					keyRow={
 						<KeyRow
 							provider={thing}
 							revision={configure === undefined ? undefined : config.revision}
 							source={held.data.source}
 						/>
-					</RowList>
-					<ConfigRows compatible={compatible} config={config} configure={configure} />
-				</>
+					}
+				/>
 			)}
-		</Stack>
+		</div>
 	);
 }
 
@@ -220,35 +226,29 @@ function signInOf(
 		: { revision: NO_CONFIG, run: (attempt, context) => again({ attempt }, context) };
 }
 
-/** "Models last refreshed" with Refresh beside it: see `ModelsRefreshedRow`. */
+/** "Models last refreshed" and, for Manage, "Refresh models" under it: see `ModelsRefreshedRow`. */
 export function ModelsRefreshedRowView({ refreshedAt, refresh }: ModelsRefreshedRowProps) {
 	const { t } = useMessages(messages);
 	if (refreshedAt.kind === "none") return null;
 	return (
-		// The time and, for Manage, the Refresh beside it: one row.
-		<ValueRow
-			control={
-				<>
-					<span className={styles.refreshed}>
-						{refreshedAt.kind === "never" ? t("notRefreshedYet") : t("refreshedAt", refreshedAt.at)}
-					</span>
-					{refresh === undefined ? null : (
-						<Button
-							data-providers-refresh-models=""
-							disabled={refresh.pending}
-							hierarchy="secondary"
-							onClick={refresh.run}
-						>
-							{t("refreshModels")}
-						</Button>
-					)}
-				</>
-			}
-			data={{
-				"data-providers-models-refreshed": refreshedAt.kind === "never" ? "never" : String(refreshedAt.at),
-			}}
-			label={t("modelsRefreshedLabel")}
-		/>
+		<>
+			<ValueRow
+				data={{
+					"data-providers-models-refreshed": refreshedAt.kind === "never" ? "never" : String(refreshedAt.at),
+				}}
+				label={t("modelsRefreshedLabel")}
+				value={refreshedAt.kind === "never" ? t("notRefreshedYet") : t("refreshedAt", refreshedAt.at)}
+			/>
+			{refresh === undefined ? null : (
+				<ActionRow
+					data={{ "data-providers-refresh-models": "" }}
+					disabled={refresh.pending}
+					Icon={CloudSyncIcon}
+					label={t("refreshModels")}
+					onChoose={refresh.run}
+				/>
+			)}
+		</>
 	);
 }
 

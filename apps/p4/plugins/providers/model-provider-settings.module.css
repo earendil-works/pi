@@ -10,10 +10,18 @@
 	overflow-y: auto;
 }
 
-/* The configuration rows (config-sheets.tsx) as wide as the part, as its other row lists are (a Stack's own child is
- * as wide as its content otherwise: narrower than the part in a wide column). */
+/* The part and its configuration's group (config-sheets.tsx): their lists and Sign in again as wide as the part, one
+ * under the other with no gap between them. */
+.settings,
 .config {
+	display: flex;
+	flex-direction: column;
 	align-self: stretch;
+}
+
+/* Sign in again's list right under the models' list: that list's last line is the one between them, never a second. */
+.again > * > ul:first-child {
+	border-block-start: 0;
 }
 
 .error {
@@ -32,15 +40,6 @@
 
 .dot[data-ok] {
 	background: var(--semantic-color-icon-positive);
-}
-
-/* The last refresh's time, beside its Refresh button: secondary text, cut short on a narrow screen. */
-.refreshed {
-	min-inline-size: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	color: var(--semantic-color-text-secondary);
 }
 
 /* The JSON editor: its field as wide as its sheet, its text in the code font. */

@@ -72,7 +72,7 @@ return await api("mcp__radius"); // what Radius's tools are and how to call them
     you log out). An agent connected to another Radius account offers **Replace it with this Pi's account**.
 - **This device's Settings** (owners only): the same switch under "Radius".
 - Other Admins, and anyone seeing the settings from below, read the same without the controls.
-- **Radius models' Settings:** its models, "Models last refreshed" with Refresh (Manage), its prompt cache settings,
+- **Radius models' Settings:** its models, "Models last refreshed" with "Refresh models" (Manage), its prompt cache settings,
   and "Open Global → Radius" instead of a sign-in.
 
 ## Rules

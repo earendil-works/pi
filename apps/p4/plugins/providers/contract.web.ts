@@ -190,9 +190,9 @@ export type ModelsRefreshedRowProps = {
 };
 
 /**
- * When a model provider's models were last refreshed, as the built-in kinds show it: one row, "Models last refreshed
- * Dec 14, 2026, 2:03 PM" (or "Not yet") with Refresh beside it; nothing for models without a live catalog (`none`). A
- * row: placed in a `RowList`; any model provider kind's.
+ * When a model provider's models were last refreshed, as the built-in kinds show it: a row, "Models last refreshed
+ * Dec 14, 2026, 2:03 PM" (or "Not yet"), with `refresh` a "Refresh models" row under it; nothing for models without a
+ * live catalog (`none`). Rows: placed in a `RowList`; any model provider kind's.
  */
 export const ModelsRefreshedRow = providersWeb.component<ModelsRefreshedRowProps>("models-refreshed-row");
 
