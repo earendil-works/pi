@@ -1074,9 +1074,36 @@
 	display: none;
 }
 
-/* Below the row, the composer leaves out its own room above: the dock's 8px alone, as between its field and footer. */
-.dockLine:has([data-coding-here], [data-subagents-bar]) + [data-composer] {
-	padding-block-start: 0;
+/* The row stands over the transcript's lower edge, not in a band of its own: rows scroll on under it, fading out behind
+ * it into the canvas (`::before`). The list keeps its height as room at its end (`--transcript-dock-overlap`, read by
+ * the list's rows box and its to-end button), so its last row ends above the row. Above the composer's own room: the
+ * dock is its containing block (`dock.module.css`). */
+.dockLine:has([data-coding-here], [data-subagents-bar]) {
+	position: absolute;
+	inset-block-end: 100%;
+	inset-inline: 0;
+	z-index: 3;
+	isolation: isolate;
+	pointer-events: none;
+}
+
+.dockLine > * {
+	pointer-events: auto;
+}
+
+.dockLine::before {
+	content: "";
+	position: absolute;
+	z-index: -1;
+	inset-block: calc(-1 * var(--semantic-dimension-space-padding-large)) 0;
+	inset-inline: calc(-1 * var(--transcript-column-padding, 0px));
+	background-color: var(--semantic-color-background-canvas);
+	mask-image: linear-gradient(transparent, #000 70%);
+	pointer-events: none;
+}
+
+.conversation:has(.dockLine :is([data-coding-here], [data-subagents-bar])) {
+	--transcript-dock-overlap: var(--semantic-dimension-size-small);
 }
 
 .dockStart {

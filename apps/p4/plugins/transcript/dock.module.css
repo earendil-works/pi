@@ -14,6 +14,8 @@
 .dock {
 	--dock-room: var(--semantic-dimension-space-padding-x-large);
 
+	/* What stands over the list's lower edge (the coding app's Share line) is placed against the dock. */
+	position: relative;
 	display: flex;
 	flex-direction: column;
 	gap: var(--semantic-dimension-space-gap-small);

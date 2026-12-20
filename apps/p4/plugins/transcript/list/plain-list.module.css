@@ -33,6 +33,8 @@
  */
 .content {
 	padding-block-start: var(--semantic-dimension-space-padding-xxx-large);
+	/* Room for what the dock stands over the list's lower edge (the coding app's Share line): the last row ends above it. */
+	padding-block-end: var(--transcript-dock-overlap, 0px);
 }
 
 /*
@@ -111,7 +113,7 @@
 	justify-content: flex-end;
 	align-items: center;
 	gap: var(--semantic-dimension-space-gap-small);
-	padding-block-end: var(--semantic-dimension-space-padding-small);
+	padding-block-end: calc(var(--semantic-dimension-space-padding-small) + var(--transcript-dock-overlap, 0px));
 	pointer-events: none;
 }
 
