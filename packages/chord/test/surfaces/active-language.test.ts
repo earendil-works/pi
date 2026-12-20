@@ -1,6 +1,7 @@
 // Tests of the active language of a client (decision "Messages and languages in the app kit" (3)): a client follows
 // the `Translations` registry, its principal's `LocaleChoice` and the device's languages; the host keeps the language
-// as page state, set again only when the locale or the catalogs change; reports are passed on once each.
+// as page state, set again only when the locale, its formatting locale or the catalogs change; reports are passed on
+// once each.
 
 import { describe, expect, it } from "vitest";
 import { BACKGROUND_CONTEXT as context } from "../../src/context/index.ts";
@@ -113,8 +114,12 @@ describe("following the active language", () => {
 		expect(seen.at(-1)?.locale).toBe("fr");
 		await choice.choose(null, context);
 		await until(() => seen.at(-1)?.locale === "en");
-		const count = seen.length;
 		follower.setDevice(["en-GB"]);
+		// The same texts, formatted in the device's own English.
+		expect(seen.at(-1)?.locale).toBe("en");
+		expect(seen.at(-1)?.formats).toBe("en-GB");
+		const count = seen.length;
+		follower.setDevice(["en-GB", "de"]);
 		expect(seen.length).toBe(count);
 		follower.stop();
 		choice.release();

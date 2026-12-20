@@ -1,7 +1,8 @@
 // Dates, times and numbers in the viewer's locale (decision "Messages and languages in the app kit" (1)): `Intl` with
-// the current language's locale, so a message function's `formatTime(at)` follows the language it renders in. Outside a
-// render the platform's default locale applies. A formatter costs far more than a format (about 34 µs against 1 µs), so
-// a language keeps one per options object (ERNDL-1320): callers declare their options once, as a constant.
+// the current language's formatting locale (`Language.formats`: the device's own tag of the language, `en-IN`), so a
+// message function's `formatTime(at)` follows the language it renders in. Outside a render the platform's default
+// locale applies. A formatter costs far more than a format (about 34 µs against 1 µs), so a language keeps one per
+// options object (ERNDL-1320): callers declare their options once, as a constant.
 
 import { currentLanguage, type Language } from "./language.ts";
 
@@ -15,7 +16,7 @@ export function formatTime(at: Date | number | string, options: Intl.DateTimeFor
 	const format =
 		language === undefined
 			? new Intl.DateTimeFormat(undefined, options)
-			: kept(formattersOf(language).times, Intl.DateTimeFormat, language.locale, options);
+			: kept(formattersOf(language).times, Intl.DateTimeFormat, language.formats, options);
 	return format.format(new Date(at));
 }
 
@@ -28,7 +29,7 @@ export function formatNumber(value: number, options: Intl.NumberFormatOptions = 
 	const format =
 		language === undefined
 			? new Intl.NumberFormat(undefined, options)
-			: kept(formattersOf(language).numbers, Intl.NumberFormat, language.locale, options);
+			: kept(formattersOf(language).numbers, Intl.NumberFormat, language.formats, options);
 	return format.format(value);
 }
 

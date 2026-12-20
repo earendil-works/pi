@@ -10,7 +10,7 @@ import { type Context, withAbortSignal } from "../context/index.ts";
 import type { Principal } from "../data/index.ts";
 import type { Host } from "../host/index.ts";
 import { type FollowedSource, followValue } from "../state/internal.ts";
-import { createLanguage, type Language, type MessagesReport, resolveLocale } from "./language.ts";
+import { createLanguage, formatLocale, type Language, type MessagesReport, resolveLocale } from "./language.ts";
 import { LocaleChoice } from "./locale-choice.ts";
 import { type PageState, pageState } from "./page-state.ts";
 import { NO_TRANSLATIONS, type TranslationIndex, Translations } from "./translations.ts";
@@ -25,7 +25,7 @@ export type LanguageFollower = {
 /**
  * Follows the active language on `host` for the device's `preferred` languages: sets the host's language (and calls
  * `changed` with it) at once and at every change of the registry, the user's pick or the device's languages that
- * changes the locale or the catalogs, until `stop`. `report` gets each distinct report once.
+ * changes the locale, its formatting locale or the catalogs, until `stop`. `report` gets each distinct report once.
  */
 export async function followActiveLanguage<P extends Principal>(
 	host: Host<P>,
@@ -43,9 +43,10 @@ export async function followActiveLanguage<P extends Principal>(
 	let device = preferred;
 	const update = (): void => {
 		const locale = resolveLocale(pick, device, translations.locales);
+		const formats = formatLocale(locale, device);
 		const current = state.read();
-		if (current?.locale === locale && current.translations === translations) return;
-		const language = createLanguage(locale, translations, once);
+		if (current?.locale === locale && current.formats === formats && current.translations === translations) return;
+		const language = createLanguage(locale, translations, once, formats);
 		state.set(language);
 		changed(language);
 	};

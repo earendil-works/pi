@@ -5133,11 +5133,13 @@ draft.notice = messages.message("saved", note.title, note.at);   // { namespace:
   list first and so evict first whatever its age (`"42"`). Picks stored before (under the bare canonical JSON) are never
   read again, so every app's picks reset once with this change, and age out under the bound. A client's
   `followActiveLanguage(host, preferred, changed, report, ctx)` resolves the locale: the pick when a catalog offers it
-  (or a base or another region of its language), else the first of the device's languages offered (`navigator.languages`
+  (or a base, or another region of its language written in the same script: `zh-Hant` for `zh-TW`, never `zh-Hans`),
+  else the first of the device's languages offered (`navigator.languages`
   on a page, followed on `languagechange`; the system locale in the terminal: the launcher's `locales`, by default
   `LANGUAGE`, `LC_ALL`, `LC_MESSAGES`, `LANG`, then `Intl`'s, passed in the bridge's start), else English (the source of
-  truth), else the first offered. The result, a `Language` (`{ locale, dir, chain, translations, report }`; `dir` from
-  the locale's likely script), is the host's page state under `chord.language`, which `useMessages` and `scope.messages`
+  truth), else the first offered. The result, a `Language` (`{ locale, formats, dir, chain, translations, report }`;
+  `formats` the device's own tag of the locale's language and script, in which dates and numbers are formatted (`en-IN`
+  for English texts on an Indian device), else the locale; `dir` from the locale's likely script), is the host's page state under `chord.language`, which `useMessages` and `scope.messages`
   follow; it changes only when the locale or the index does, nothing reloads. The follower keeps no index of its own:
   when `Translations` loses its value (its provider went, or a reload retired its composition and the next one throws)
   the language falls back to no translations until the registry has one again (§17). A page writes `lang` and `dir`

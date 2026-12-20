@@ -9,8 +9,13 @@ import { canonicalLocale, type TranslationIndex } from "./translations.ts";
 
 /** A locale to render in: its direction, its fallback chain, the host's catalogs and the reports' destination. */
 export type Language = {
-	/** A canonical language tag (`de`, `pt-BR`). */
+	/** A canonical language tag (`de`, `pt-BR`): the catalogs' locale. */
 	readonly locale: string;
+	/**
+	 * The locale dates and numbers are formatted in: the device's own tag of the same language and script (`en-IN` for
+	 * `en`: Indian dates and grouping with the English texts), else `locale`.
+	 */
+	readonly formats: string;
 	readonly dir: "ltr" | "rtl";
 	/** The locales tried in order before a namespace's first catalog: `pt-BR`, `pt`. */
 	readonly chain: readonly string[];
@@ -43,13 +48,17 @@ export type MessagesReport =
 	 */
 	| { readonly kind: "unknown"; readonly namespace: string; readonly key: string; readonly expected: string };
 
-/** The language `locale` (canonical) with the host's `translations`; `report` gets every report as it happens. */
+/**
+ * The language `locale` (canonical) with the host's `translations`; `report` gets every report as it happens. Dates
+ * and numbers are formatted in `formats` (`formatLocale`'s), `locale` when left out.
+ */
 export function createLanguage(
 	locale: string,
 	translations: TranslationIndex,
 	report: (report: MessagesReport) => void,
+	formats = locale,
 ): Language {
-	return { locale, dir: directionOf(locale), chain: chainOf(locale), translations, report };
+	return { locale, formats, dir: directionOf(locale), chain: chainOf(locale), translations, report };
 }
 
 /** The language of the render under way; `undefined` outside one. */
@@ -85,8 +94,9 @@ export function resolveLocale(pick: string | null, preferred: readonly string[],
 
 /**
  * The first of `preferred` that `offered` (canonical tags) has: itself, one of its bases (`de-CH` for `de-CH-1996`, then
- * `de`), or another of its language (`de-DE` for `de-AT`); `undefined` when none matches. Invalid tags are skipped
- * (the device's list is the platform's data).
+ * `de`), or another of its language written in the same script (`de-DE` for `de-AT`, `zh-Hant` for `zh-TW`, never
+ * `zh-Hans` for it: a reader of one script is not served the other); `undefined` when none matches. Invalid tags are
+ * skipped (the device's list is the platform's data).
  */
 export function matchLocale(preferred: readonly string[], offered: readonly string[]): string | undefined {
 	for (const wanted of preferred) {
@@ -95,10 +105,26 @@ export function matchLocale(preferred: readonly string[], offered: readonly stri
 		const exact = chainOf(locale).find((each) => offered.includes(each));
 		if (exact !== undefined) return exact;
 		const language = baseLanguage(locale);
-		const related = offered.find((each) => baseLanguage(each) === language);
+		const script = scriptOf(locale);
+		const related = offered.find((each) => baseLanguage(each) === language && scriptOf(each) === script);
 		if (related !== undefined) return related;
 	}
 	return undefined;
+}
+
+/**
+ * The locale to format dates and numbers in for texts in `locale`: the first of the device's `preferred` of the same
+ * language and script (`en-IN` for `en`, `de-CH` for `de`), else `locale` (a reader of English texts whose device names
+ * no English gets the catalog's own formats). Invalid tags are skipped.
+ */
+export function formatLocale(locale: string, preferred: readonly string[]): string {
+	const language = baseLanguage(locale);
+	const script = scriptOf(locale);
+	for (const wanted of preferred) {
+		const tag = canonicalLocale(wanted);
+		if (tag !== undefined && baseLanguage(tag) === language && scriptOf(tag) === script) return tag;
+	}
+	return locale;
 }
 
 /** `locale` and its bases, longest first: `zh-Hant-TW`, `zh-Hant`, `zh`. */
@@ -110,6 +136,11 @@ function chainOf(locale: string): readonly string[] {
 /** The language subtag of a canonical tag (`pt` of `pt-BR`). */
 function baseLanguage(locale: string): string {
 	return locale.split("-")[0]!;
+}
+
+/** The script a canonical tag is likely written in (`Hant` for `zh-TW`, `Hans` for `zh`), as `Intl.Locale` maximizes it. */
+function scriptOf(locale: string): string | undefined {
+	return new Intl.Locale(locale).maximize().script;
 }
 
 /** The scripts written right to left (ISO 15924), as `Intl.Locale` maximizes a tag's script. */

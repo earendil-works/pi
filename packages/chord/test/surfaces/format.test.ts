@@ -22,6 +22,14 @@ describe("formatting in the current language", () => {
 		expect(inLanguage(de, () => formatTime(AT.toISOString(), { hour: "numeric" }))).toBe("14 Uhr");
 	});
 
+	it("formats in the language's formatting locale, its device's own tag", () => {
+		const indian = createLanguage("en", NO_TRANSLATIONS, () => {}, "en-IN");
+		expect(inLanguage(indian, () => formatNumber(1234567))).toBe("12,34,567");
+		expect(inLanguage(indian, () => formatTime(AT, { dateStyle: "short" }))).toBe(
+			new Intl.DateTimeFormat("en-IN", { dateStyle: "short" }).format(AT),
+		);
+	});
+
 	it("formats in the platform's default locale outside a render", () => {
 		expect(formatNumber(1234.5)).toBe(new Intl.NumberFormat().format(1234.5));
 		expect(formatTime(AT)).toBe(new Intl.DateTimeFormat(undefined, { timeStyle: "short" }).format(AT));

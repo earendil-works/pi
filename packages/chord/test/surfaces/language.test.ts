@@ -1,10 +1,11 @@
 // Tests of a language and rendering in it (decision "Messages and languages in the app kit" (3)): a language's
 // direction and fallback chain; the locale resolved from the user's pick, the device's languages and the catalogs'
-// locales; the render scope, current only while a render runs and nested renders restoring the outer one.
+// locales (another region of a language only in its script); the formatting locale (the device's own tag of the
+// texts' language); the render scope, current only while a render runs and nested renders restoring the outer one.
 
 import { describe, expect, it } from "vitest";
 import { createLanguage } from "../../src/index.ts";
-import { currentLanguage, inLanguage, matchLocale, resolveLocale } from "../../src/surfaces/language.ts";
+import { currentLanguage, formatLocale, inLanguage, matchLocale, resolveLocale } from "../../src/surfaces/language.ts";
 import { NO_TRANSLATIONS } from "../../src/surfaces/translations.ts";
 
 const language = (locale: string) => createLanguage(locale, NO_TRANSLATIONS, () => {});
@@ -28,6 +29,15 @@ describe("matching a locale", () => {
 		expect(matchLocale(["ja"], ["de", "en"])).toBeUndefined();
 	});
 
+	it("takes another region of its language only in the same script", () => {
+		expect(matchLocale(["zh-TW"], ["en", "zh-Hans", "zh-Hant"])).toBe("zh-Hant");
+		expect(matchLocale(["zh-HK"], ["en", "zh-Hans", "zh-Hant"])).toBe("zh-Hant");
+		expect(matchLocale(["zh-CN"], ["en", "zh-Hans", "zh-Hant"])).toBe("zh-Hans");
+		expect(matchLocale(["zh"], ["en", "zh-Hant", "zh-Hans"])).toBe("zh-Hans");
+		expect(matchLocale(["zh-TW"], ["en", "zh-Hans"])).toBeUndefined();
+		expect(matchLocale(["sr-Latn-RS"], ["sr-Cyrl"])).toBeUndefined();
+	});
+
 	it("skips a device language that is no tag", () => {
 		expect(matchLocale(["not a tag", "de"], ["de"])).toBe("de");
 	});
@@ -38,6 +48,24 @@ describe("matching a locale", () => {
 		expect(resolveLocale(null, ["ja"], ["de", "en"])).toBe("en");
 		expect(resolveLocale(null, ["ja"], ["de", "fr"])).toBe("de");
 		expect(resolveLocale(null, [], [])).toBe("en");
+	});
+});
+
+describe("the formatting locale", () => {
+	it("is the device's own tag of the texts' language and script, else the texts' locale", () => {
+		expect(formatLocale("en", ["en-IN", "hi"])).toBe("en-IN");
+		expect(formatLocale("en", ["de-AT", "en-GB"])).toBe("en-GB");
+		expect(formatLocale("de", ["de-CH"])).toBe("de-CH");
+		expect(formatLocale("zh-Hant", ["zh-HK"])).toBe("zh-HK");
+		expect(formatLocale("zh-Hans", ["zh-TW"])).toBe("zh-Hans");
+		expect(formatLocale("en", ["fr-FR", "not a tag"])).toBe("en");
+	});
+
+	it("formats a language's dates and numbers in it", () => {
+		const indian = createLanguage("en", NO_TRANSLATIONS, () => {}, "en-IN");
+		expect(indian.locale).toBe("en");
+		expect(indian.formats).toBe("en-IN");
+		expect(language("de").formats).toBe("de");
 	});
 });
 
