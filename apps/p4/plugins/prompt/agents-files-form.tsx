@@ -7,6 +7,7 @@ import { Stack } from "@earendil-works/elanor-react";
 import type { ThingId } from "@earendil-works/p4/v1";
 import {
 	type MakeProps,
+	RowHeading,
 	RowList,
 	RowNote,
 	TextRow,
@@ -130,7 +131,9 @@ const Files = memo(function Files({
 	if (paths.length === 0) return <Line line="none" />;
 	return (
 		<>
-			<RowNote data={{ "data-agents-files-heading": "" }}>{t(HEADINGS[heading])}</RowNote>
+			<RowHeading>
+				<span data-agents-files-heading="">{t(HEADINGS[heading])}</span>
+			</RowHeading>
 			<RowList>
 				<TextRow data={{ "data-agents-files-files": "" }} empty="" text={paths.join("\n")} whole />
 			</RowList>

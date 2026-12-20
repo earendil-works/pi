@@ -32,7 +32,7 @@ describe("an override thing's row sheet from above", { skip: BROWSER_SKIP }, () 
 				await w.shows(`[data-things-thing-sheet="${files}"] [data-things-row-hide]`);
 				await w.page.browser.wait(
 					`document.querySelector("[data-things-thing-sheet]")?.innerText.includes(${JSON.stringify(
-						"Disabled here: no AGENTS.md files are read here and below.",
+						"If you disable this setting, agents here and below won’t read AGENTS.md files.",
 					)})`,
 				);
 				await w.page.browser.screenshot(join(SHOTS, `override-row-sheet-${viewport.width}.png`));

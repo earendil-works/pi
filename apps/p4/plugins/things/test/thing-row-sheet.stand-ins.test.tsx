@@ -92,7 +92,9 @@ describe("an override thing's row sheet from above, on stand-ins (desktop)", () 
 			assert.ok(
 				document
 					.querySelector("[data-things-thing-sheet]")
-					?.textContent?.includes("Disabled here: no AGENTS.md files are read here and below."),
+					?.textContent?.includes(
+						"If you disable this setting, agents here and below won’t read AGENTS.md files.",
+					),
 				"the kind's words",
 			),
 		);

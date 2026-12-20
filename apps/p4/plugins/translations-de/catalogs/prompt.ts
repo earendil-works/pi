@@ -8,7 +8,8 @@ export const catalog = {
 	locale: "de",
 	messages: {
 		kindTitle: "Anweisungen",
-		agentsFilesHidden: "Hier deaktiviert: Hier und darunter werden keine AGENTS.md-Dateien gelesen.",
+		agentsFilesHidden:
+			"Wenn du diese Einstellung deaktivierst, lesen Agenten hier und darunter keine AGENTS.md-Dateien.",
 		tickRead: "Lesen",
 		tickEdit: "Bearbeiten",
 		text: "Was sollen Agenten hier tun?",
@@ -19,7 +20,8 @@ export const catalog = {
 		saving: "Wird gespeichert…",
 		saved: "Gespeichert",
 		agentsFilesTitle: "AGENTS.md-Dateien",
-		agentsFilesNote: "Fügt AGENTS.md-Dateien zum Prompt des Agenten hinzu.",
+		agentsFilesNote:
+			"Pi fügt dem Prompt zuerst die Datei aus ~/.config/pi pro Rechner einmal hinzu, dann die Dateien bis zum Arbeitsordner.",
 		agentsFilesReading: "Wird gelesen…",
 		agentsFilesNone: "Hier gelten keine AGENTS.md-Dateien.",
 		agentsFilesFailed: "Die AGENTS.md-Dateien konnten nicht gelesen werden.",
@@ -30,7 +32,7 @@ export const catalog = {
 		agentsFilesNew: "Neue Sitzungen hier bekommen:",
 		serverGlobal: "Der Rechner dieses Pi (global)",
 		machineGlobal: "Der Rechner der Sitzung (global)",
-		workingFolder: "Vom Arbeitsordner aufwärts",
+		workingFolder: "Arbeits- und Elternordner",
 		instructionsSection: "Anweisungen",
 		instructionsLine: "Was den Agenten hier mitgeteilt wird, die geerbten Anweisungen zuerst.",
 		agentsFilesSection: "AGENTS.md-Dateien",

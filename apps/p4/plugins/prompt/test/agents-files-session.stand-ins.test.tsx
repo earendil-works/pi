@@ -18,6 +18,7 @@ import { AgentsFilesSettings, FILE_SWITCHES } from "../agents-files-form.tsx";
 import { AgentsFilesList, FileOrder, type FoundFiles } from "../agents-files-list.ts";
 import { AgentsFilesKind } from "../contract.ts";
 import { HOME_FOLDER } from "../listed-location.ts";
+import type { LookStatus } from "../look-status.ts";
 import { listsByFolder } from "./list-stand-ins.ts";
 import { MACHINE, PI, PROJECT, placeStandIns, readOnlyAt, SESSION, thingAtPi, WORK } from "./place-stand-ins.tsx";
 
@@ -60,6 +61,7 @@ describe("the AGENTS.md files a place's Settings list, at each place, on stand-i
 			readonly workingFolder?: boolean;
 			readonly global?: boolean;
 			readonly nearer?: boolean;
+			readonly status?: ReturnType<typeof standInValue<LookStatus>>;
 			readonly beforeGlobal?: () => Promise<void>;
 		} = {},
 	) => {
@@ -108,7 +110,7 @@ describe("the AGENTS.md files a place's Settings list, at each place, on stand-i
 							host.serve(
 								AgentsFilesList,
 								({ folder }, _principal, _admitted, self) => ({
-									status: constant("found" as const),
+									status: options.status?.watch(self) ?? constant("found" as const),
 									files: lists.at(folder).list(self, "files").value,
 								}),
 								{ admit: () => constant(allow({ kind: ThisDevice.name, within: "machine" })) },
@@ -152,6 +154,27 @@ describe("the AGENTS.md files a place's Settings list, at each place, on stand-i
 			.holds()
 			.filter((hold) => hold.contract === AgentsFilesList.name)
 			.map((hold) => JSON.parse(hold.params));
+
+	it("shows the session heading only with results and keeps inherited choices visible through a failed read", async () => {
+		const status = standInValue<LookStatus>("reading");
+		const p = await open(SESSION, PHONE, { status });
+		assert.equal(await line("reading", "initial read"), "Reading…");
+		assert.equal(p.screen.queryAllByRole("heading").length, 0);
+		status.set("found");
+		await p.screen.findByRole("heading", { name: "This session's agent gets:" });
+		assert.deepEqual(await listing(WORK_FILE), [GLOBAL, WORK_FILE]);
+		status.set("failed");
+		assert.equal(await line("failed", "machine disconnected"), "The AGENTS.md files could not be read.");
+		assert.equal(p.screen.queryAllByRole("heading").length, 0);
+		assert.ok(!document.querySelector("[data-agents-files-files]"));
+		const rows = p.screen.getAllByRole("switch");
+		assert.deepEqual(
+			rows.map((row) => row.closest("label")?.textContent),
+			["This Pi's machine (global)", "The session's machine (global)", "Working folder and parents"],
+		);
+		assert.ok(rows.every((row) => row.hasAttribute("data-disabled") && row.hasAttribute("data-checked")));
+		assert.deepEqual(p.errors, []);
+	});
 
 	it("keeps the saved files during a pending or refused change and retries only that source", async () => {
 		const first = Promise.withResolvers<void>();

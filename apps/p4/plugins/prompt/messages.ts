@@ -7,7 +7,7 @@ export const messages = promptPlugin.messages({
 	en: {
 		kindTitle: "Instructions",
 		// What hiding the AGENTS.md files from above means at a place (`thingPage`'s `hiddenLine`).
-		agentsFilesHidden: "Disabled here: no AGENTS.md files are read here and below.",
+		agentsFilesHidden: "If you disable this setting, agents here and below won’t read AGENTS.md files.",
 		tickRead: "Read",
 		tickEdit: "Edit",
 		text: "What should agents do here?",
@@ -18,7 +18,8 @@ export const messages = promptPlugin.messages({
 		saving: "Saving…",
 		saved: "Saved",
 		agentsFilesTitle: "AGENTS.md files",
-		agentsFilesNote: "Adds AGENTS.md files to the agent's prompt.",
+		agentsFilesNote:
+			"Pi adds files to the prompt in order: ~/.config/pi once per machine, then parent folders down to the working folder.",
 		agentsFilesReading: "Reading…",
 		agentsFilesNone: "No AGENTS.md files apply here.",
 		agentsFilesFailed: "The AGENTS.md files could not be read.",
@@ -29,7 +30,7 @@ export const messages = promptPlugin.messages({
 		agentsFilesNew: "New sessions here get:",
 		serverGlobal: "This Pi's machine (global)",
 		machineGlobal: "The session's machine (global)",
-		workingFolder: "From the working folder up",
+		workingFolder: "Working folder and parents",
 		instructionsSection: "Instructions",
 		instructionsLine: "What the agents here are told, inherited ones first.",
 		agentsFilesSection: "AGENTS.md files",
