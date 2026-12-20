@@ -5083,10 +5083,10 @@ ShareList { workspace, thing? } → whole, one row per party with a row on the p
 - **A role write changes only what it names**, applied on the row as stored in the commit (plugins.md §2, "A method
   changes what it names"), so Share's role menu, Add people, a group's Used in and an agent's tools, also several at
   once, never undo each other: `setRole` changes the rung and keeps the plugin roles, `setRoleExtra` turns one plugin
-  role on or off and keeps the rung and the others. What is kept is the party's own row's there; a party without one
-  (its role there comes from above or a group) gets a row of its own with its role there and those of its plugin roles
-  there that `Workspace.roles` offers its audience there (on a thing: its kind's), as Share shows them. `role: "none"`
-  is "Remove from here" and takes the plugin roles with it. Server code with the things store writes a whole row (its
+  role on or off and keeps the rung and the others, writing nothing for a role already as asked. What is kept is the
+  party's own row's there; a party without one (its role there comes from above or a group) gets a row of its own with
+  its role there and those of its plugin roles there that `Workspace.roles` offers its audience there (on a thing: its
+  kind's), as Share shows them. `role: "none"` is "Remove from here" and takes the plugin roles with it. Server code with the things store writes a whole row (its
   `setRole`, `extras` given: tests' `thingsStore`).
 - `setRole` and `setRoleExtra` refuse a workspace-managed group outside its subtree and any change of an owner's Pi row
   (only `AllPeople.setOwner` writes and removes it, section 10); `setRoleExtra` refuses a role that `Workspace.roles`

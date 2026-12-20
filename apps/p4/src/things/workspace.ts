@@ -215,8 +215,9 @@ export const Workspace = thingsPlugin.remote("workspace", {
 		/**
 		 * Adds plugin role `extra` to `party`'s row here, or on `thing` (`on`), or takes it off, keeping its rung and the
 		 * other plugin roles (as `setRole` keeps them); a party with no row of its own there gets one with its role
-		 * there. Refused as `setRole`, and for a party with no role there (`noRoleThere`), or an `extra` `roles` doesn't
-		 * offer the party's audience here (on `thing`: its kind's) that its row there doesn't hold already (`roleUnknown`).
+		 * there; nothing is written for a role already as asked. Refused as `setRole`, and for a party with no role there
+		 * (`noRoleThere`), or an `extra`, on or off, that `roles` doesn't offer the party's audience here (on `thing`: its
+		 * kind's) and its row there doesn't hold already (`roleUnknown`).
 		 */
 		setRoleExtra: method(obj({ party: Party, extra: str({ max: 200 }), on: bool(), thing: opt(ThingId) })),
 		/** Removes `party`'s row here, or on `thing` ("Use inherited"). */

@@ -761,7 +761,8 @@ export const ThingsStore = thingsPlugin.local("store", {
 		/**
 		 * Adds plugin role `extra` to `party`'s row at `workspace`, or on `thing` there (`on`), or takes it off, keeping the
 		 * rest (`RoleWrites.held`): a party with no row of its own there gets one with its role there
-		 * (`Workspace.setRoleExtra`, checked as `setRole`); refused for a party with no role there.
+		 * (`Workspace.setRoleExtra`, checked as `setRole`), and none is written for a role already as asked; refused for a
+		 * party with no role there, and for an `extra`, on or off, neither offered there nor held by its row there.
 		 */
 		setRoleExtra: method(
 			obj({

@@ -217,7 +217,8 @@ export type ShareBy = Static<typeof ShareBy>;
  * its page opens for the reader here (`opens`: as `Locate` admits it, by its own row on the path or, for a person,
  * through a group whose members the reader may see; never a session's agents), the plugin roles its own row on the
  * target adds (`extrasHere`, none without one: what a rung change there keeps, `Workspace.setRole`, and the roles
- * `setRoleExtra` takes there besides those offered), and whether it is an owner (`owner`: the locked Admin row at Pi, listed for every reader).
+ * `setRoleExtra` takes there besides those offered), and whether it is an owner (`owner`: the locked Admin row at Pi,
+ * listed for every reader).
  */
 export const ShareRow = obj({ ...shareRowFields(), extrasHere: arr(str()), owner: bool() });
 

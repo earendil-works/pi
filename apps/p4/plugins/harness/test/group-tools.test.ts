@@ -70,6 +70,19 @@ describe("groups from a script", () => {
 		assert.deepEqual(answer, { roles: false, invites: true }, "Upstairs only for an invite at Lower");
 	});
 
+	it("lists a group of one place, with a role there, not at a sibling where its role would be refused", async () => {
+		const a = await w.placeWithAgents("Left wing", "admin");
+		const b = await w.placeWithAgents("Right wing", "admin");
+		const answer = await w.script(`
+			const ws = (name) => tools["pi__things__workspace__" + name];
+			const { group } = await ws("make_group")({ workspace: "${a}", name: "Lefties" });
+			await ws("set_role")({ workspace: "${a}", party: { kind: "group", group }, role: "viewer" });
+			const has = async (workspace) => (await ws("groups")({ workspace })).rows.some((row) => row.group === group);
+			return { a: await has("${a}"), b: await has("${b}") };
+		`);
+		assert.deepEqual(answer, { a: true, b: false }, "Lefties only at Left wing");
+	});
+
 	it("refuses a group a place manages where it is Editor, as one it can't see", async () => {
 		const edited = await w.placeWithAgents("Managed", "editor");
 		const crew = await w.store.makeWorkspaceGroup({ workspace: edited, name: "Crew" }, context);

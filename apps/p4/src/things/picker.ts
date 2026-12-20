@@ -5,7 +5,8 @@
 // Anyone else comes by an invite link. The write checks the same offering at its turn (`tx.check`), except that
 // saved group grants remain editable if their roster loses its verification (`rosterGrantRefusal`).
 //
-// A picker's rows by purpose: "people", every person and group offered (including the enrolled rosters), and
+// A picker's rows by purpose: "people", every person and group offered (including the enrolled rosters; a group a
+// workspace manages only at or below it, where its role row is allowed), and
 // "inviteGroup", the groups an invite from here may join (`inviteGroupRows`): whole lists the World keeps live
 // (`pickerList`, asked again by every commit that changes who is present anywhere, the page filtering by words).
 // The sessions' agents (`agentsList`) are a live World view too, but paged on the wire (tens of thousands in a team):
@@ -36,6 +37,7 @@ import { agentLabel } from "./labels.ts";
 import type { ListReads } from "./list-rows.ts";
 import type { AgentPickRow, PickerRow } from "./lists.ts";
 import { unverifiedRosterGroup } from "./plugin-groups.ts";
+import { usableAt } from "./role-rows.ts";
 import { NO_PARENT } from "./tables.ts";
 import type { Computed, RowKey } from "./world-rows.ts";
 
@@ -102,6 +104,8 @@ export function pickerList(r: ListReads, source: PickerSource, counted: () => vo
 	const managedHere = managedByKey({ kind: "workspace", workspace });
 	const offeredGroup = (row: GroupLine) => {
 		if (unverifiedRosterGroup(row, r.verifiedGroupSource)) return undefined;
+		// A group a workspace manages is usable only at or below it: never offered where its role row would be refused.
+		if (!usableAt(r.c, workspace, row.managedBy)) return undefined;
 		const shown = groupRow(row);
 		const met = offered(shown.partyKey);
 		// This workspace's own groups are offered even with no role anywhere.

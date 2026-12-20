@@ -71,6 +71,60 @@ describe("invite links from a script", () => {
 		assert.equal(persons.includes(newcomer.person), false, "Nia removed with the link's people");
 	});
 
+	it("revokes a link no longer listed only without its people, which it can't show first", async () => {
+		const team = await w.placeWithAgents("Pending", "admin");
+		const { link, invite } = await w.store.createInvite(
+			{ workspace: team, role: "viewer", uses: 1, by: w.by() },
+			context,
+		);
+		// Its newcomer mid-sign-in: the one-use link marked with them, no longer listed as open.
+		assert.equal((await w.store.redeemInvite({ link, name: "Mid" }, context)).kind, "made");
+		const why = await w.script(`
+			const ws = (name) => tools["pi__things__workspace__" + name];
+			const at = { workspace: "${team}", invite: "${invite}" };
+			const listed = (await ws("invites")({ workspace: "${team}" })).rows.length;
+			const why = (call) => call.then((done) => done, (e) => e.message);
+			const withPeople = await why(ws("revoke_invite")({ ...at, removePeople: true }));
+			const without = await why(ws("revoke_invite")({ ...at, removePeople: false }));
+			return { listed, withPeople, without };
+		`);
+		assert.deepEqual(
+			why,
+			{
+				listed: 0,
+				withPeople:
+					`${invite} is no open invite link at ${team}: revoke it without removePeople, or ask a person to (its ` +
+					"people can't be shown first)",
+				without: {},
+			},
+			"refused with its people, revoked without",
+		);
+	});
+
+	it("shows a link's people where its address isn't the agents' to hand out", async () => {
+		const parent = await w.place("Upper floor");
+		const child = await w.place("Lower floor", parent);
+		await w.store.setRole(
+			{ workspace: child, party: w.agents(), role: "admin", source: w.by(), by: w.by() },
+			context,
+		);
+		const crew = await w.store.makeWorkspaceGroup({ workspace: parent, name: "Floor crew" }, context);
+		const { link, invite } = await w.store.createInvite(
+			{ workspace: child, role: "viewer", uses: 2, group: crew, by: w.by() },
+			context,
+		);
+		const newcomer = await w.store.redeemInvite({ link, name: "Ida" }, context);
+		assert.ok(newcomer.kind === "made");
+		const answer = await w.script(`
+			return { read: await tools.pi__things__workspace__invite_link({ workspace: "${child}", invite: "${invite}" }) };
+		`);
+		assert.deepEqual(
+			answer.read,
+			{ url: null, withheld: true, people: [{ person: newcomer.person, name: "Ida", goes: true }] },
+			"no address, its people",
+		);
+	});
+
 	it("refuses every invite tool where the agents are Editor", async () => {
 		const edited = await w.placeWithAgents("Uninvited", "editor");
 		const why = await w.script(`

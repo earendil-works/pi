@@ -73,7 +73,8 @@ const ThingArg = opt(
 const PartyField = described(
 	Party,
 	'Who: a person (`{ kind: "person", person }`), a group (`{ kind: "group", group }`) or a session\'s agents ' +
-		'(`{ kind: "agent", session }`), as a `candidates` or `roles` row gives it.',
+		`(\`{ kind: "agent", session }\`), as a \`${agentTool(Workspace.name, "candidates")}\` or ` +
+		`\`${agentTool(Workspace.name, "roles")}\` row gives it.`,
 );
 
 /** A change's answer: nothing more. */
@@ -314,7 +315,10 @@ function setRoleExtraTool(session: WorkspaceId) {
 			"Answers `{}`.",
 		parameters: obj({
 			party: PartyField,
-			extra: described(str({ max: 200 }), "The plugin role: one of `roles`' `offered`, or one the row has."),
+			extra: described(
+				str({ max: 200 }),
+				`The plugin role: one of \`${agentTool(Workspace.name, "roles")}\`' \`offered\`, or one the row has.`,
+			),
 			on: described(bool(), "`true` gives it, `false` takes it off."),
 			workspace: PlaceArg,
 			thing: ThingArg,
@@ -355,8 +359,8 @@ function setPrivateTool(session: WorkspaceId) {
 		name: SET_PRIVATE_TOOL,
 		description:
 			"Makes a place Private (`private: true`: roles from above stop there, an Admin's excepted) or opens it again " +
-			`(needs Share there). Before making one Private, call ${PREVIEW_PRIVATE_TOOL} and tell the person who would ` +
-			"lose it. A session whose agents have a role outside it stays Private. Answers `{}`.",
+			`(needs Share there). Before making one Private, call ${PREVIEW_PRIVATE_TOOL}, tell the person who would ` +
+			"lose it and ask first. A session whose agents have a role outside it stays Private. Answers `{}`.",
 		parameters: obj({ private: described(bool(), "`true`: Private; `false`: open."), workspace: PlaceArg }),
 		structuredOutputSchema: obj({}),
 		execute: async ({ private: closed, workspace }, _api, context) => {

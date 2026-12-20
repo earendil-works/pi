@@ -107,7 +107,7 @@ function groupsTool(session: WorkspaceId) {
 			answered(
 				await chord(async (ctx) => {
 					const at = workspace ?? session;
-					await placeWith(at, "share", "give roles", ctx);
+					await placeWith(at, "share", use === "roles" ? "give roles" : "make invite links", ctx);
 					// The pickers' own: Share's for a role, the invite sheet's for a link's group.
 					const purpose = use === "roles" ? "people" : "inviteGroup";
 					const picker = await ctx.get(PickerList, { workspace: at, purpose });
@@ -203,7 +203,7 @@ function removeGroupTool() {
 		name: REMOVE_GROUP_TOOL,
 		description:
 			"Deletes a group you manage (Share at its managing place), for good: its roles, memberships and the invite " +
-			"links joining it go; its members stay. Tell the person what it takes first (`group` lists its members). " +
+			"links joining it go; its members stay. Tell the person what it takes (`group` lists its members) and ask first. " +
 			"Answers `{}`.",
 		parameters: obj({ group: GroupArg }),
 		structuredOutputSchema: obj({}),

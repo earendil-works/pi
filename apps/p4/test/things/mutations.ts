@@ -3587,6 +3587,31 @@ const REMOVE: readonly Mutation[] = [
 /** The agents' Share, invite, group, hide and archived-list tools (`share-tools.ts`, `place-with.ts`, `list-reads.ts`). */
 const SHARE_TOOLS: readonly Mutation[] = [
 	{
+		rule: "the people picker offers a group a workspace manages only at or below it",
+		file: "src/things/picker.ts",
+		find: "\t\tif (!usableAt(r.c, workspace, row.managedBy)) return undefined;\n",
+		replace: "",
+		tests: ["test/things/picker.test.ts"],
+		fails: "Crew not offered at B",
+	},
+	{
+		rule: "revoke_invite takes a link's people only for a link invites lists",
+		file: "plugins/harness/invite-tools.ts",
+		find: "if (removePeople && !(await openAt(at, invite, ctx))) throw notOpen(invite, at);",
+		replace: "",
+		tests: ["plugins/harness/test/invite-tools.test.ts"],
+		fails: "refused with its people, revoked without",
+	},
+	{
+		rule: "invite_link shows a link's people where its address is withheld",
+		file: "plugins/harness/invite-tools.ts",
+		find: 'if (error.code === "forbidden" || key === "groupNotManaged") return WITHHELD;',
+		replace: 'if (error.code === "forbidden") return WITHHELD;',
+		tests: ["plugins/harness/test/invite-tools.test.ts"],
+		// The refused address fails the script: its error names the group check.
+		fails: "the caller may not add people to",
+	},
+	{
 		rule: "setRoleExtra checks the role it names, off as on",
 		file: "src/things/store.ts",
 		find: "\t\t\t\t\t\textrasRefusal(asks, target, party, [extra]);\n",

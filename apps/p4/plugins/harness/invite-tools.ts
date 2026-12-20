@@ -8,8 +8,10 @@ import {
 	agentTool,
 	arr,
 	bool,
+	type Ctx,
 	described,
 	EpochMs,
+	forbidden,
 	GroupId,
 	InviteAgents,
 	InviteExpires,
@@ -18,13 +20,17 @@ import {
 	InviteLinks,
 	InviteUses,
 	int,
+	isChordError,
 	lit,
+	type MessageData,
 	NAME_MAX,
 	nul,
 	obj,
 	opt,
+	type P4Principal,
 	PersonId,
 	Rung,
+	type Static,
 	str,
 	ThingId,
 	union,
@@ -206,6 +212,29 @@ function invitesTool(session: WorkspaceId) {
 	});
 }
 
+/** What `invite_link` answers. */
+const LinkAnswer = obj({
+	url: described(union([str(), nul()]), "The link, or `null`."),
+	local: Local,
+	withheld: opt(
+		described(
+			lit(true),
+			"Its address isn't yours to hand out (it joins a group you don't manage): you may still revoke it.",
+		),
+	),
+	people: arr(
+		obj({
+			person: described(PersonId, "Someone the link brought: it gave them a role or a membership, or made them."),
+			name: described(str(), "Their name."),
+			goes: described(
+				bool(),
+				"Whether `revoke_invite` with `removePeople` removes them from this Pi: the link made them and nothing " +
+					"else keeps them.",
+			),
+		}),
+	),
+});
+
 /** `invite_link`: an open link's address again. */
 function inviteLinkTool(session: WorkspaceId) {
 	return defineTool({
@@ -215,34 +244,18 @@ function inviteLinkTool(session: WorkspaceId) {
 			"with whether revoking it with `removePeople` removes them from this Pi. Answers `{ url, local?, people }`; " +
 			"`url` is `null` for a link gone, used up or expired, or made before links were kept to show again.",
 		parameters: obj({ invite: InviteArg, workspace: PlaceArg }),
-		structuredOutputSchema: obj({
-			url: described(union([str(), nul()]), "The link, or `null`."),
-			local: Local,
-			people: arr(
-				obj({
-					person: described(
-						PersonId,
-						"Someone the link brought: it gave them a role or a membership, or made them.",
-					),
-					name: described(str(), "Their name."),
-					goes: described(
-						bool(),
-						"Whether `revoke_invite` with `removePeople` removes them from this Pi: the link made them and nothing " +
-							"else keeps them.",
-					),
-				}),
-			),
-		}),
+		structuredOutputSchema: LinkAnswer,
 		replay: "safe",
 		execute: async ({ invite, workspace }, _api, context) =>
 			answered(
-				await chord(async (ctx) => {
+				await chord(async (ctx): Promise<Static<typeof LinkAnswer>> => {
 					const at = workspace ?? session;
-					const link = await (await placeWith(at, "share", "see invite links", ctx)).inviteLink({ invite }, ctx);
-					// A link no longer open has no people (its object admits no one).
-					const brought = await unlessNotGiven(ctx.get(InviteLink, { workspace: at, invite }));
-					const rows = brought === undefined ? [] : await readOnce(brought.people, ctx);
-					const people = rows.map(({ person, name, goes }) => ({ person, name, goes }));
+					const share = await placeWith(at, "share", "see invite links", ctx);
+					// Its people apart from its address, as the page reads them: an address a caller may not hand out (a
+					// group it doesn't manage) leaves who the link brought for its revoke to show.
+					const people = await peopleOf(at, invite, ctx);
+					const link = await withheld(share.inviteLink({ invite }, ctx));
+					if (link === WITHHELD) return { url: null, withheld: true as const, people };
 					return link === null ? { url: null, people } : { url: link.url, ...localOf(link.url), people };
 				}, context),
 			),
@@ -256,8 +269,8 @@ function revokeInviteTool(session: WorkspaceId) {
 		description:
 			"Ends an open invite link made at a place at once (needs Share there). With `removePeople`, also takes back " +
 			"the roles and memberships it gave, and removes from this Pi the people it made whom nothing else keeps (" +
-			`\`${agentTool(Workspace.name, "invite-link")}\`'s \`people\` with \`goes\`): tell the person who and ask first. ` +
-			"Answers `{}`.",
+			`\`${agentTool(Workspace.name, "invite-link")}\`'s \`people\` with \`goes\`): tell the person who and ask first; ` +
+			"only for a link `invites` lists (one no longer open is revoked without its people, or by a person). Answers `{}`.",
 		parameters: obj({
 			invite: InviteArg,
 			removePeople: described(
@@ -269,10 +282,55 @@ function revokeInviteTool(session: WorkspaceId) {
 		structuredOutputSchema: obj({}),
 		execute: async ({ invite, removePeople, workspace }, _api, context) => {
 			await chord(async (ctx) => {
-				const share = await placeWith(workspace ?? session, "share", "revoke invite links", ctx);
+				const at = workspace ?? session;
+				const share = await placeWith(at, "share", "revoke invite links", ctx);
+				// Its people only where `invite_link` showed them: an open link, listed (one expired, used up, its
+				// newcomer mid-sign-in or its thing gone has no preview of whom it would remove).
+				if (removePeople && !(await openAt(at, invite, ctx))) throw notOpen(invite, at);
 				await share.revokeInvite({ invite, removePeople }, ctx);
 			}, context);
 			return answered(DONE);
 		},
 	});
+}
+
+/** A refused address read (`Workspace.inviteLink`): the caller could not make that link now, so may not hand it out. */
+const WITHHELD = Symbol("withheld");
+
+/**
+ * What `read` answers, or `WITHHELD` where the link's check refuses it (`forbidden`, or the group's manager check:
+ * `groupNotManaged`); every other failure thrown.
+ */
+async function withheld<T>(read: Promise<T>): Promise<T | typeof WITHHELD> {
+	try {
+		return await read;
+	} catch (error) {
+		if (!isChordError(error)) throw error;
+		// A refusal's details carry the message the person sees (the things layer's refusals).
+		const key = (error.details as { readonly message?: MessageData } | undefined)?.message?.key;
+		if (error.code === "forbidden" || key === "groupNotManaged") return WITHHELD;
+		throw error;
+	}
+}
+
+/** The people open link `invite` of `at` brought, each with whether a revoke with its people removes them. */
+async function peopleOf(at: WorkspaceId, invite: InviteId, ctx: Ctx<P4Principal>) {
+	// A link no longer open has no people (its object admits no one).
+	const brought = await unlessNotGiven(ctx.get(InviteLink, { workspace: at, invite }));
+	const rows = brought === undefined ? [] : await readOnce(brought.people, ctx);
+	return rows.map(({ person, name, goes }) => ({ person, name, goes }));
+}
+
+/** Whether `invite` is among `at`'s open links now (`InviteLinks`): one whose people `invite_link` shows. */
+async function openAt(at: WorkspaceId, invite: InviteId, ctx: Ctx<P4Principal>): Promise<boolean> {
+	const links = await ctx.get(InviteLinks, { workspace: at });
+	return (await readOnce(links.list, ctx)).some((row) => row.invite === invite);
+}
+
+/** The refusal of a revoke with its people of a link that is no open link at `at`. */
+function notOpen(invite: InviteId, at: WorkspaceId): Error {
+	return forbidden(
+		`${invite} is no open invite link at ${at}: revoke it without removePeople, or ask a person to (its people ` +
+			"can't be shown first)",
+	);
 }
