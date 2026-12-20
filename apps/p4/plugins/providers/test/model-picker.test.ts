@@ -1,8 +1,9 @@
 // The model picker in a browser (`model-picker.tsx`; target §18), at both widths, light and dark, on a page of pickers
 // in every state (`test/plugins/providers-picker`): two triggers named for themselves (field ones in a form's group,
 // with a ▾; ghost ones in a toolbar, with none), the model ("Choose a model" without a choice) and, for a reasoning
-// model, the thinking level, with ids of their own; the model's list a popover at both widths, its search focused as it
+// model, the thinking level, with ids of their own; in forms and toolbars a popover at both widths, search focused as it
 // opens but not on a tap (a touch screen's keyboard would rise), moving no history and closed when the page traverses;
+// a phone Settings row instead opens a drawer with search above the scrolling results, Back closing it first;
 // the groups in order (the one in use, then the nearest first); a ranked search with each model's provider, Enter
 // taking the first, "No models found." when nothing matches; a check on the chosen row only; a model picked keeps the
 // level, a level keeps the model; the choice there is, picked again, changes nothing; read-only as plain text ("No
@@ -91,6 +92,133 @@ async function pickerPage(look: (typeof LOOKS)[number]): Promise<OpenedPage> {
 }
 
 describe("the model picker", { skip: BROWSER_SKIP }, () => {
+	it("centres checks on short and wrapped model rows in the same column as No model", async () => {
+		const page = await pickerPage({ viewport: PHONE, colorScheme: "light" });
+		const { browser } = page;
+		const trigger = '[data-picker="settings"] [data-providers-model-trigger]';
+		try {
+			await tap(page, trigger);
+			await browser.settled(SEARCH);
+			const noneRow = await browser.box("[data-providers-no-model]");
+			const none = await browser.box("[data-providers-no-model] svg");
+			// The button's bottom border separates it from the list and isn't part of its content.
+			const inner = await browser.evaluate<number>(
+				'document.querySelector("[data-providers-no-model]").clientHeight',
+			);
+			assert.equal(none.y + none.height / 2, noneRow.y + inner / 2, "No model check centred");
+			const centre = async (id: string) => {
+				const selector = `[data-providers-model="${id}"]`;
+				await browser.click(selector);
+				await browser.wait('!document.querySelector("[data-providers-models]")');
+				await tap(page, trigger);
+				const icon = `${selector} [data-providers-check] svg`;
+				await browser.wait(seen(icon));
+				await browser.settled("[data-things-row-sheet]");
+				const row = await browser.box(selector);
+				const check = await browser.box(icon);
+				assert.equal(check.y + check.height / 2, row.y + row.height / 2, "check centred on the entire model row");
+				return { height: row.height, x: check.x + check.width / 2 };
+			};
+			const short = await centre("test-0");
+			await browser.type(SEARCH, "249");
+			await browser.wait('document.querySelectorAll("[data-providers-model]").length === 1');
+			const wrapped = await centre("test-249");
+			assert.ok(wrapped.height > short.height, "the longer name wraps");
+			assert.equal(wrapped.x, short.x, "same check column for both models");
+			assert.equal(short.x, none.x + none.width / 2, "No model shares the check column");
+			assert.equal(
+				await browser.evaluate(`(() => {
+					const name = document.querySelector("[data-things-row-sheet] [data-providers-name]");
+					const provider = name.nextElementSibling;
+					return name.scrollWidth > name.clientWidth && provider.scrollWidth <= provider.clientWidth;
+				})()`),
+				true,
+				"the drawer header shortens the long model name, not the provider",
+			);
+			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(page.server.errors, []);
+		} finally {
+			await page.close(context);
+		}
+	});
+
+	it("keeps the phone Settings search in place above a scrolling list", async () => {
+		const page = await pickerPage({ viewport: PHONE, colorScheme: "light" });
+		const { browser } = page;
+		const trigger = '[data-picker="settings"] [data-providers-model-trigger]';
+		try {
+			await tap(page, trigger);
+			await browser.settled(SEARCH);
+			const search = 'document.querySelector("[data-providers-search]")';
+			assert.equal(
+				await browser.evaluate(`${search}.closest('[data-things-row-sheet]') !== null`),
+				true,
+				"the phone model list opens in a drawer",
+			);
+			assert.equal(
+				await browser.evaluate(`document.activeElement === ${search}`),
+				false,
+				"the keyboard stays down until search",
+			);
+			const top = `${search}.getBoundingClientRect().top`;
+			const before = await browser.evaluate(top);
+
+			const drawer = "[data-things-row-sheet]";
+			await browser.settled(`${drawer} [data-things-drawer-handle]`);
+			assert.ok((await browser.box(drawer)).y > 0, "the sidebar's bottom drawer leaves the page visible");
+			await browser.evaluate(
+				`document.querySelector('[data-providers-model="test-249"]').scrollIntoView({block:'end'})`,
+			);
+			await browser.settled('[data-providers-model="test-249"]');
+			assert.equal(await browser.evaluate(top), before, "search stays in place while the list scrolls");
+			await tap(page, SEARCH);
+			await browser.size({ ...PHONE, height: 450 });
+			await browser.settled(SEARCH);
+			const reduced = await browser.evaluate(top);
+			assert.ok((await browser.box(drawer)).y > 0, "a shorter viewport still shows the page above the drawer");
+
+			await browser.call("Input.insertText", { text: "249" });
+			await browser.wait('document.querySelectorAll("[data-providers-model]").length === 1');
+			assert.equal(await browser.evaluate(top), reduced, "filtering does not move search");
+
+			await browser.enter();
+			await browser.wait(`${CHOICE} === "a/test-249/medium" && !document.querySelector("[data-providers-models]")`);
+			await browser.size(PHONE);
+			await tap(page, trigger);
+			await browser.settled(SEARCH);
+			await tap(page, SEARCH);
+			await browser.escape();
+			await browser.wait('!document.querySelector("[data-providers-models]")');
+			await browser.settled(trigger);
+			assert.equal(
+				await browser.evaluate(`document.activeElement === document.querySelector('${trigger}')`),
+				true,
+				"Escape returns focus to the row",
+			);
+			await tap(page, trigger);
+			await browser.settled(SEARCH);
+			await browser.back();
+			await browser.wait('!document.querySelector("[data-providers-models]")');
+			assert.equal(await browser.evaluate(CHOICE), "a/test-249/medium");
+			// At desktop width the row's button is replaced by a combobox when the sheet closes.
+			await tap(page, trigger);
+			await tap(page, SEARCH);
+			await browser.size({ ...PHONE, width: 980 });
+			await browser.settled("[data-things-row-sheet] [data-sheet-close]");
+			await browser.settled(SEARCH);
+			await browser.escape();
+			await browser.settled(trigger);
+			assert.equal(
+				await browser.evaluate(`document.activeElement === document.querySelector('${trigger}')`),
+				true,
+				"after rotation the replacement trigger takes focus",
+			);
+			assert.deepEqual(browser.errors, []);
+			assert.deepEqual(page.server.errors, []);
+		} finally {
+			await page.close(context);
+		}
+	});
 	for (const look of LOOKS) {
 		const phone = look.viewport === PHONE;
 		const name = `${phone ? "phone" : "desktop"}, ${look.colorScheme}`;

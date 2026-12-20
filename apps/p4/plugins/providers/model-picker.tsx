@@ -1,8 +1,8 @@
 // The model picker (target §18; its token `ModelPicker` in `/v1/web/providers`), the one wherever a model is chosen.
-// Built on Elanor's `SearchableDropdown` and `Dropdown` as they are. A provider is named by its own name (its row's
-// `name`: "Personal Radius" and "Radius" apart, though both are Radius). The search takes the focus as the model's list
-// opens, except on a touch screen, where it would raise the keyboard (opened by a tap or from code alike). A ghost
-// trigger has no ▾ (Max's Composer spec, its footer's pickers): its fill under the pointer says it is a control.
+// Elanor's searchable list in a phone Settings drawer, a searchable dropdown elsewhere. Only the popover takes focus
+// in search, and not on a touch screen, where it would raise the keyboard. A provider is named by its row's `name`
+// ("Personal Radius" and "Radius" apart, though both are Radius). A ghost trigger has no ▾ (Max's Composer spec,
+// its footer's pickers): its fill under the pointer says it is a control.
 
 import {
 	Button,
@@ -18,15 +18,27 @@ import { type ModelChoice, THINKING_LEVELS } from "@earendil-works/p4/v1/harness
 import {
 	AddThing,
 	CheckIcon,
-	ChevronRightIcon,
+	RowSheet,
+	SmartToyIcon,
 	slotOf,
 	useHost,
 	useMessages,
+	useNarrowViewport,
 	usePopup,
 	ValueRow,
 	WarningIcon,
 } from "@earendil-works/p4/v1/web";
-import { memo, type ReactNode, type Ref, useCallback, useImperativeHandle, useMemo, useState } from "react";
+import {
+	memo,
+	type ReactNode,
+	type Ref,
+	useCallback,
+	useImperativeHandle,
+	useLayoutEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import type { ProviderId, ProviderRows } from "./contract.ts";
 import { ModelProviderV5 } from "./contract.ts";
 import type { ModelPickerHandle, ModelPickerProps, ModelPickerVariant } from "./contract.web.ts";
@@ -107,7 +119,7 @@ export function ModelPickerView({
 
 /**
  * The picker as settings rows: "Model" and, for a reasoning model or one not offered, "Thinking", each its value at the
- * end; changeable, the value is its list's trigger, stretched over the row.
+ * end. On phones the searchable list opens in a drawer; Thinking stays a short dropdown.
  */
 function Rows({
 	models,
@@ -136,22 +148,7 @@ function Rows({
 		);
 	return (
 		<>
-			<ValueRow
-				control={
-					<PickModel
-						addProvidersAt={undefined}
-						chosen={chosen}
-						handle={undefined}
-						models={models}
-						onChange={onChange}
-						onNone={onNone}
-						returnFocus={undefined}
-						value={value}
-						variant="rows"
-					/>
-				}
-				label={t("model")}
-			/>
+			<EditableModel chosen={chosen} models={models} onChange={onChange} onNone={onNone} value={value} />
 			{level ? (
 				<ValueRow
 					control={<PickLevel onChange={onChange} returnFocus={undefined} value={value} variant="rows" />}
@@ -159,6 +156,87 @@ function Rows({
 				/>
 			) : null}
 		</>
+	);
+}
+
+/** A model choice that can change, in a sheet or a popover. */
+type ModelSelection = {
+	readonly models: readonly ProviderRows[];
+	readonly value: ModelChoice | null;
+	readonly onChange: (choice: ModelChoice) => void;
+	readonly onNone: (() => void) | undefined;
+};
+
+/** An open sheet stays visible as a modal on widening. Read-only rows unmount its owner, closing it. */
+function EditableModel(props: ModelSelection & { readonly chosen: OfferedModel | undefined }) {
+	const { t } = useMessages(messages);
+	const narrow = useNarrowViewport();
+	const [open, setOpen] = useState(false);
+	const desktop = useRef<HTMLButtonElement>(null);
+	const wasOpen = useRef(false);
+	// On widening, dismissal replaces the button the sheet would focus with the desktop trigger.
+	useLayoutEffect(() => {
+		if (wasOpen.current && !open) desktop.current?.focus({ preventScroll: true });
+		wasOpen.current = open;
+	}, [open]);
+	if (!narrow && !open)
+		return <ValueRow label={t("model")} control={<PickModel {...props} rowTrigger={desktop} variant="rows" />} />;
+	return (
+		<>
+			<ValueRow
+				label={t("model")}
+				data={{ "data-providers-model-trigger": "", "data-providers-picker": "pick" }}
+				onChoose={() => setOpen(true)}
+				value={<ModelLabel chosen={props.chosen} none={t("chooseModel")} value={props.value} variant="rows" />}
+			/>
+			{open ? <SheetModels {...props} onClose={() => setOpen(false)} /> : null}
+		</>
+	);
+}
+
+/** Keep the query above the frame: on widening the Settings bottom drawer becomes a modal. */
+function SheetModels({
+	onClose,
+	chosen,
+	...selection
+}: ModelSelection & { readonly chosen: OfferedModel | undefined; readonly onClose: () => void }) {
+	const { t } = useMessages(messages);
+	const { choices, query } = useModelList(selection);
+	// Fit a short list on open, but don't move search down each time a keystroke leaves fewer results.
+	const body = useRef<HTMLDivElement>(null);
+	const [height, setHeight] = useState<number>();
+	return (
+		<RowSheet
+			Icon={SmartToyIcon}
+			title={t("model")}
+			line={<ModelLabel chosen={chosen} none={t("noModel")} value={selection.value} variant="rows" />}
+			onClose={onClose}
+		>
+			{({ close }) => {
+				const { root, shown } = choices(close);
+				return (
+					<div
+						className={styles.sheet}
+						data-providers-models=""
+						ref={body}
+						style={{ blockSize: shown.searching ? height : undefined }}
+					>
+						<SearchableDropdown.Root
+							{...root}
+							inline
+							open
+							inputValue={query}
+							onInputValueChange={(next) => {
+								if (!shown.searching) setHeight(body.current?.offsetHeight);
+								root.onInputValueChange(next);
+							}}
+						>
+							<ModelList {...shown} add={undefined} />
+						</SearchableDropdown.Root>
+					</div>
+				);
+			}}
+		</RowSheet>
 	);
 }
 
@@ -262,7 +340,7 @@ function ModelTrigger({
 	return (
 		<SearchableDropdown.Trigger {...props} {...triggerLook(variant)} className={partClass("model", variant)}>
 			{children}
-			{markOf(variant, <SearchableDropdown.Icon />)}
+			{variant === "ghost" ? null : <SearchableDropdown.Icon />}
 		</SearchableDropdown.Trigger>
 	);
 }
@@ -276,24 +354,9 @@ function LevelTrigger({
 	return (
 		<Dropdown.Trigger {...props} {...triggerLook(variant)} className={partClass("thinking", variant)}>
 			{children}
-			{markOf(variant, <Dropdown.Icon />)}
+			{variant === "ghost" ? null : <Dropdown.Icon />}
 		</Dropdown.Trigger>
 	);
-}
-
-/**
- * A trigger's mark after its text in `variant`'s look: a form's `icon` (its list's ▾), a settings row's ›, none in a
- * toolbar (Max's Composer spec: the footer's pickers show no ▾).
- */
-function markOf(variant: ModelPickerVariant, icon: ReactNode): ReactNode {
-	switch (variant) {
-		case "field":
-			return icon;
-		case "rows":
-			return <ChevronRightIcon className={styles.rowChevron} />;
-		case "ghost":
-			return null;
-	}
 }
 
 /** The levels a narrow toolbar shortens (`LevelText`); the others are short already. */
@@ -348,7 +411,7 @@ function ModelLabel({
 		);
 	}
 	return (
-		<span className={styles.modelLabel}>
+		<span className={variant === "rows" ? styles.rowLabel : styles.modelLabel}>
 			<ModelName>{chosen.model.name}</ModelName>
 			<span className={styles.modelProvider}>({chosen.providerLabel})</span>
 		</span>
@@ -374,40 +437,31 @@ function triggerLook(variant: ModelPickerVariant) {
 /** A touch screen: where an open from code opens the model's list as a tap does, the search not focused. */
 const TOUCH = "(pointer: coarse)";
 
-/**
- * The model's trigger and its list, a popover with the search on top; `handle` opens it from elsewhere (on a touch
- * screen as a tap does). With no models the list says so, offering a model provider's add sheet at `addProvidersAt`.
- */
+/** The model's trigger and popover. A composer's handle may also open it as a tap does. */
 function PickModel({
-	models,
-	value,
 	chosen,
-	onChange,
-	onNone,
 	returnFocus,
 	variant,
 	addProvidersAt,
 	handle,
-}: {
-	readonly onNone: (() => void) | undefined;
-	readonly addProvidersAt: WorkspaceId | undefined;
-	readonly handle: Ref<ModelPickerHandle> | undefined;
-	readonly models: readonly ProviderRows[];
-	readonly value: ModelChoice | null;
+	rowTrigger,
+	...selection
+}: ModelSelection & {
 	readonly chosen: OfferedModel | undefined;
-	readonly onChange: (choice: ModelChoice) => void;
-	readonly returnFocus: (() => void) | undefined;
 	readonly variant: ModelPickerVariant;
+	readonly returnFocus?: (() => void) | undefined;
+	readonly addProvidersAt?: WorkspaceId | undefined;
+	readonly handle?: Ref<ModelPickerHandle> | undefined;
+	readonly rowTrigger?: Ref<HTMLButtonElement>;
 }) {
 	const { t } = useMessages(messages);
 	const popup = usePopup();
 	const focus = useReturnFocus(returnFocus);
-	const { root, shown, opened } = useModelList(models, value, (next) => {
-		// The model chosen already, picked again, only closes the list: nothing changes, nothing is written.
-		const same = value !== null && value.provider === next.provider && value.model === next.info.model;
-		if (!same)
-			onChange({ provider: next.provider, model: next.info.model, thinking: value?.thinking ?? DEFAULT_LEVEL });
-		if (!same) focus.picked(t("pickedModel", next.info.name, next.providerLabel));
+	const { choices, opened } = useModelList(selection);
+	const { root, shown } = choices((next, changed) => {
+		// Base UI closes on its own items. "No model" is a separate button.
+		if (next === null) popup.onOpenChange(false);
+		else if (changed) focus.picked(t("pickedModel", next.info.name, next.providerLabel));
 	});
 	// Base UI reads the pointer that pressed the trigger: after a tap it focuses the popup and keeps the focus there, so
 	// the search, and with it a touch screen's keyboard, stays down. An open from code (the handle: a composer's Choose
@@ -428,20 +482,8 @@ function PickModel({
 	);
 	// The add sheet for a model provider, asked from an empty list: the list closes first.
 	const [adding, setAdding] = useState(false);
-	const offered = modelOffer(models, null) !== "none";
-	// "No model", picked: the list closes as after a model's pick.
-	const none =
-		onNone === undefined
-			? undefined
-			: {
-					chosen: value === null,
-					pick: () => {
-						if (value !== null) onNone();
-						popup.onOpenChange(false);
-					},
-				};
 	const add =
-		offered || addProvidersAt === undefined
+		shown.offered || addProvidersAt === undefined
 			? undefined
 			: () => {
 					popup.onOpenChange(false);
@@ -466,10 +508,10 @@ function PickModel({
 					aria-label={t("model")}
 					data-providers-model-trigger=""
 					data-providers-picker="pick"
-					ref={focus.trigger}
+					ref={rowTrigger ?? focus.trigger}
 					variant={variant}
 				>
-					<ModelLabel chosen={chosen} none={t("chooseModel")} value={value} variant={variant} />
+					<ModelLabel chosen={chosen} none={t("chooseModel")} value={selection.value} variant={variant} />
 				</ModelTrigger>
 				<SearchableDropdown.Portal>
 					<SearchableDropdown.Positioner>
@@ -483,7 +525,7 @@ function PickModel({
 							onFocus={asTap ? (event) => event.preventBaseUIHandler() : undefined}
 							ref={focus.popup}
 						>
-							<ModelList {...shown} add={add} none={none} offered={offered} />
+							<ModelList {...shown} add={add} />
 						</SearchableDropdown.Popup>
 					</SearchableDropdown.Positioner>
 				</SearchableDropdown.Portal>
@@ -505,6 +547,8 @@ type Shown = {
 	readonly groups: readonly ModelGroup[];
 	readonly found: readonly ListedModel[];
 	readonly searching: boolean;
+	readonly offered: boolean;
+	readonly none: { readonly chosen: boolean; readonly pick: () => void } | undefined;
 };
 
 /**
@@ -517,17 +561,13 @@ export const RecentProviders = providersWeb.pageSlot("recent-providers", {
 });
 
 /**
- * The model list's state: `root`, its root's props, which hand a pick to `picked` (Base UI's, also of the model
- * selected already) and record when its provider was chosen (`RecentProviders`); `shown`, what the list shows;
+ * The model list's state: `choices` binds its owner's pick handler to the list and records the chosen provider
+ * (`RecentProviders`). A reselect closes the list too, without writing the same choice again.
  * `opened`, called as the list opens: it starts with an empty search, the providers ordered by the person's latest
  * picks on this device. The rows' words are folded once per change of `models`, an unchanged model keeping its listed
  * object (so its memoized row doesn't render); a keystroke folds only the query.
  */
-function useModelList(
-	models: readonly ProviderRows[],
-	value: ModelChoice | null,
-	picked: (model: ListedModel) => void,
-) {
+function useModelList({ models, value, onChange, onNone }: ModelSelection) {
 	const [query, setQuery] = useState("");
 	const chosen = slotOf(useHost(), RecentProviders);
 	// Read when a list opens, not at each pick: the groups keep their order while the list is open. A list opened before
@@ -551,28 +591,51 @@ function useModelList(
 				: (all.find((each) => each.provider === value.provider && each.info.model === value.model) ?? null),
 		[all, value],
 	);
-	const root = {
-		items: all,
-		// Base UI's filter decides only whether an item matches, not the order: the search hands its ranked results.
-		filteredItems: found,
-		isItemEqualToValue: sameModel,
-		itemToStringLabel: nameOf,
-		// Enter takes the first result while typing, until another is highlighted.
-		autoHighlight: true,
-		onInputValueChange: setQuery,
-		value: selected,
-		onValueChange: (next: ListedModel | null) => {
-			if (next === null) return;
-			picked(next);
-			chosen.set((before) => ({ ...before, [next.provider]: Date.now() }));
-		},
+	// Picking the current model again closes the list without writing.
+	const pick = (next: ListedModel) => {
+		const same = value !== null && value.provider === next.provider && value.model === next.info.model;
+		if (!same)
+			onChange({ provider: next.provider, model: next.info.model, thinking: value?.thinking ?? DEFAULT_LEVEL });
+		return !same;
+	};
+	const offered = modelOffer(models, null) !== "none";
+	// The sheet supplies its close only inside RowSheet. Keep the query and provider order above its frame.
+	const choices = (picked: (model: ListedModel | null, changed: boolean) => void) => {
+		const none =
+			onNone === undefined
+				? undefined
+				: {
+						chosen: value === null,
+						pick: () => {
+							if (value !== null) onNone();
+							picked(null, value !== null);
+						},
+					};
+		const root = {
+			items: all,
+			// Base UI's filter decides only whether an item matches, not the order: the search hands its ranked results.
+			filteredItems: found,
+			isItemEqualToValue: sameModel,
+			itemToStringLabel: nameOf,
+			// Enter takes the first result while typing, until another is highlighted.
+			autoHighlight: true,
+			onInputValueChange: setQuery,
+			value: selected,
+			onValueChange: (next: ListedModel | null) => {
+				if (next === null) return;
+				const changed = pick(next);
+				picked(next, changed);
+				chosen.set((before) => ({ ...before, [next.provider]: Date.now() }));
+			},
+		};
+		return { root, shown: { groups, found, searching, offered, none } satisfies Shown };
 	};
 	// One function for the list's life: the picker's handle is built over it.
 	const opened = useCallback(() => {
 		setQuery("");
 		setRecent(recentOf(chosen.read()));
 	}, [chosen]);
-	return { root, shown: { groups, found, searching } satisfies Shown, opened };
+	return { choices, opened, query };
 }
 
 /** `RecentProviders`' value as `groupedModels` reads it. */
@@ -603,10 +666,7 @@ function ModelList({
 	add,
 	none,
 }: Shown & {
-	readonly offered: boolean;
 	readonly add: (() => void) | undefined;
-	/** "No model" first, checked while chosen. */
-	readonly none: { readonly chosen: boolean; readonly pick: () => void } | undefined;
 }) {
 	const { t } = useMessages(messages);
 	if (!offered)
@@ -632,7 +692,7 @@ function ModelList({
 				</button>
 			)}
 			<SearchableDropdown.Empty>{t("noneFound")}</SearchableDropdown.Empty>
-			<SearchableDropdown.List>
+			<SearchableDropdown.List aria-label={t("modelsTitle")}>
 				{searching
 					? found.map((each) => <ModelRow key={each.key} model={each} />)
 					: groups.map((group) => (
@@ -654,7 +714,7 @@ function ModelList({
  */
 const ModelRow = memo(function ModelRow({ model }: { readonly model: ListedModel }) {
 	return (
-		<SearchableDropdown.Item data-providers-model={model.info.model} value={model}>
+		<SearchableDropdown.Item className={styles.option} data-providers-model={model.info.model} value={model}>
 			{model.info.name}
 			<span className={styles.provider}>{model.providerLabel}</span>
 			<SearchableDropdown.ItemIndicator data-providers-check="" />

@@ -56,27 +56,23 @@ function formDrawn(browser: Browser): Promise<void> {
 /** The Folder row's picker. */
 const FOLDER = "[data-sessions-defaults] [data-sessions-location]";
 
-/** Pi's defaults in `w`'s store now. */
 /** The defaults' model row's trigger. */
 const MODEL_TRIGGER = "[data-sessions-defaults] [data-providers-model-trigger]";
 
-/** What a row whose trigger has the keyboard's focus shows: no ring on the trigger, a halo over the row, inset. */
-const ROW_MARKED = ["none", "solid", true, true];
-
-/**
- * How the row of `trigger` shows with the keyboard's focus on it: the trigger's own outline, its stretched mark's
- * outline, whether the mark is as wide as the row's item, and whether the mark's outline is inset.
- */
+/** Folder stretches its mark over the row. On a phone Model is itself a full-width button. */
 async function rowMarks(browser: Browser, trigger: string): Promise<unknown> {
 	await browser.evaluate(`document.querySelector(${JSON.stringify(trigger)}).focus({ focusVisible: true })`);
 	return browser.evaluate(`(() => {
 		const trigger = document.querySelector(${JSON.stringify(trigger)});
-		const mark = getComputedStyle(trigger, "::after");
-		return [getComputedStyle(trigger).outlineStyle, mark.outlineStyle,
+		const row = getComputedStyle(trigger);
+		const after = getComputedStyle(trigger, "::after");
+		const mark = ${trigger === MODEL_TRIGGER} ? row : after;
+		return [row.outlineStyle, after.outlineStyle,
 			mark.width === trigger.closest("li").clientWidth + "px", parseFloat(mark.outlineOffset) < 0];
 	})()`);
 }
 
+/** Pi's defaults in `w`'s store now. */
 async function piDefaults(w: PageWorld, sessionDefaults: SessionDefaultsId) {
 	const store = await w.page.server.host.get(DefaultsStore, {}, context);
 	return (await store.defaults.ofSessionDefaults.page({ sessionDefaults }, 1, context)).items[0];
@@ -98,8 +94,8 @@ describe("the sessions plugin's page side", { skip: BROWSER_SKIP }, () => {
 			);
 			// The folder's and the model's rows are what the keyboard marks: Elanor's halo over the whole row (its item),
 			// inset, and no ring around the value.
-			for (const trigger of [FOLDER, MODEL_TRIGGER])
-				assert.deepEqual(await rowMarks(browser, trigger), ROW_MARKED, trigger);
+			assert.deepEqual(await rowMarks(browser, FOLDER), ["none", "solid", true, true], FOLDER);
+			assert.deepEqual(await rowMarks(browser, MODEL_TRIGGER), ["solid", "none", true, true], MODEL_TRIGGER);
 			await browseTo(browser, FOLDER, "~/code");
 			await eventually(
 				() => piDefaults(w, defaults),

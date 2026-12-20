@@ -11,7 +11,7 @@ import { Button, Fieldset } from "@earendil-works/elanor-react";
 import { defineFacet, type SessionId, Translations, type WorkspaceId } from "@earendil-works/p4/v1";
 import type { ModelChoice } from "@earendil-works/p4/v1/harness";
 import type { ModelId, ProviderId } from "@earendil-works/p4/v1/providers";
-import { appView, FolderIcon, SheetFrame, useSheet } from "@earendil-works/p4/v1/web";
+import { appView, FolderIcon, RowList, SheetFrame, useSheet } from "@earendil-works/p4/v1/web";
 import { ModelPicker, useSessionModels } from "@earendil-works/p4/v1/web/providers";
 import { useRef, useState } from "react";
 import { providersPickerPlugin } from "./plugin.ts";
@@ -98,6 +98,18 @@ function SessionRows({ session }: { readonly session: SessionId | undefined }) {
 	return <pre data-rows="session">{models.kind !== "ready" ? "undefined" : JSON.stringify(models.rows)}</pre>;
 }
 
+/** Enough models to scroll, including a name that wraps on a phone. */
+const MANY = [
+	{
+		...ROWS[0]!,
+		models: Array.from({ length: 250 }, (_, i) => ({
+			...ROWS[0]!.models[1]!,
+			model: modelId(`test-${i}`),
+			name: i === 249 ? "Test model 249 with an extended name" : `Test model ${i}`,
+		})),
+	},
+];
+
 /** The pickers in each state. */
 function Choosing() {
 	const [value, setValue] = useState<ModelChoice | null>(null);
@@ -173,6 +185,9 @@ function Choosing() {
 					variant="ghost"
 				/>
 			</div>
+			<RowList data={{ "data-picker": "settings" }}>
+				<ModelPicker models={MANY} onChange={change} value={value} variant="rows" onNone={() => setValue(null)} />
+			</RowList>
 			<div data-picker="gone-none">
 				<ModelPicker
 					models={[]}

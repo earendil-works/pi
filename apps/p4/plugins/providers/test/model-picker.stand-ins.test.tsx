@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { allow, constant, BACKGROUND_CONTEXT as context, ordered, plugin } from "@earendil-works/p4/v1";
 import type { ModelChoice } from "@earendil-works/p4/v1/harness";
-import { ids } from "@earendil-works/p4/v1/testing";
+import { DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import {
 	type PageStandIns,
 	pageStandIns,
@@ -21,7 +21,7 @@ import {
 	type StandInList,
 	standInRows,
 } from "@earendil-works/p4/v1/testing/page";
-import { PageView, usePageView } from "@earendil-works/p4/v1/web";
+import { PageView, RowList, usePageView } from "@earendil-works/p4/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { createRef, type RefObject, useState } from "react";
 import pickerPage from "../../../test/plugins/providers-picker/web.tsx";
@@ -138,6 +138,84 @@ const shownRows = () => document.querySelectorAll("[data-providers-model]").leng
 describe("the model picker's rows", () => {
 	let page: PageStandIns | undefined;
 	afterEach(() => page?.close(context));
+
+	it("opens a phone row's model search in a drawer, keeping Thinking in place", async () => {
+		const p = await pageStandIns({ builtIns: ["things"], viewport: PHONE }, context);
+		page = p;
+
+		const models = [{ ...model("first"), reasoning: true }, model("other")];
+		const providers = [{ provider: alpha, name: "Personal", providerName: "Test", models }];
+		const value: ModelChoice = { provider: alpha, model: models[0]!.model, thinking: "high" };
+		const picks: (ModelChoice | null)[] = [];
+		const draw = (edit: boolean) =>
+			p.render(
+				<RowList>
+					<ModelPickerView
+						variant="rows"
+						models={providers}
+						onChange={edit ? (next) => picks.push(next) : undefined}
+						value={value}
+						onNone={() => picks.push(null)}
+					/>
+				</RowList>,
+			);
+		draw(true);
+		const open = async () => {
+			await p.user.click(at("[data-providers-model-trigger]"));
+			return p.screen.findByPlaceholderText("Search models");
+		};
+		await p.screen.findByRole("button", { name: /Model.*first/ });
+		const search = await open();
+		assert.ok(
+			search.closest("[data-things-row-sheet]")?.querySelector("[data-things-drawer-handle]"),
+			"the phone model list uses the standard bottom drawer",
+		);
+		const dialog = p.screen.getByRole("dialog", { name: "Model" });
+		assert.equal(
+			dialog.querySelector("[data-providers-name]")?.textContent,
+			"first",
+			"the row header names the current model",
+		);
+		await p.user.type(search, "missing");
+		await p.screen.findByText("No models found.");
+		p.behavior.setViewport(DESKTOP);
+		await waitFor(() => assert.ok(document.querySelector("[data-things-row-sheet] [data-sheet-close]")));
+		assert.equal(
+			(await p.screen.findByPlaceholderText<HTMLInputElement>("Search models")).value,
+			"missing",
+			"rotating keeps the query",
+		);
+		p.behavior.setViewport(PHONE);
+		await waitFor(() => assert.ok(document.querySelector("[data-things-row-sheet] [data-things-drawer-handle]")));
+		await p.user.clear(await p.screen.findByPlaceholderText("Search models"));
+		await p.user.click(at('[data-providers-model="first"]'));
+		await waitFor(() => assert.ok(!document.querySelector("[data-providers-models]")));
+		assert.deepEqual(picks, [], "no write on reselect");
+		await open();
+		await p.user.click(at('[data-providers-model="other"]'));
+		assert.deepEqual(picks, [{ ...value, model: "other" }]);
+		await open();
+		await p.user.click(at("[data-providers-no-model]"));
+		assert.deepEqual(picks, [{ ...value, model: "other" }, null]);
+		await p.user.click(at("[data-providers-thinking]"));
+		await waitFor(() => assert.ok(document.querySelector('[data-open] [data-providers-level="high"]')));
+		assert.ok(!document.querySelector("[data-things-row-sheet]"), "a fixed list stays a dropdown");
+		await p.user.keyboard("{Escape}");
+		await open();
+		draw(false);
+		await waitFor(() =>
+			assert.ok(!document.querySelector("[data-things-row-sheet]"), "permission loss ends the drawer"),
+		);
+		draw(true);
+		await p.screen.findByRole("button", { name: /Model.*first/ });
+		assert.ok(!document.querySelector("[data-things-row-sheet]"));
+		p.behavior.setViewport(DESKTOP);
+		await waitFor(() => assert.ok(document.querySelector('[data-providers-model-trigger][role="combobox"]')));
+		assert.ok(!(await open()).closest("[data-things-row-sheet]"), "desktop search is anchored");
+		p.behavior.setViewport(PHONE);
+		await waitFor(() => assert.ok(!document.querySelector("[data-providers-models]")));
+		assert.deepEqual(p.errors, []);
+	});
 
 	it("renders only the row a change touches, and stays open while a provider joining loads", async () => {
 		const providers = standInRows("listed", Listed, listedOf([alpha, beta, gamma]));

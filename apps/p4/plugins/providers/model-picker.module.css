@@ -1,5 +1,5 @@
 /*
- * The model picker's triggers and texts (`model-picker.tsx`; the lists are Elanor's as they are). The two triggers sit
+ * The model picker's triggers, texts and selection marks (`model-picker.tsx`). The two triggers sit
  * in one row; where the row is too narrow for both (a phone's composer), the model's name gives way first, cut short,
  * then the thinking level. Both looks' triggers are as wide as their values.
  */
@@ -47,8 +47,9 @@
 	padding-inline: var(--semantic-dimension-space-control-padding-inline-small);
 }
 
-/* The model's name and its provider in brackets after it; the provider is cut short first. */
-.modelLabel {
+/* The model's name and its provider in brackets after it. */
+.modelLabel,
+.rowLabel {
 	display: flex;
 	align-items: center;
 	min-inline-size: 0;
@@ -97,6 +98,25 @@
 	display: none;
 }
 
+/* As in the sidebar's choice sheets, scroll a long list inside the drawer, leaving search in reach. */
+.sheet {
+	display: flex;
+	flex-direction: column;
+	max-block-size: min(calc((100dvh - var(--drawer-keyboard-inset, 0px)) * 0.6), 36rem);
+}
+
+/* In Settings rows and their drawer, shorten or wrap the model name before splitting a short provider name. */
+.rowLabel .modelProvider,
+.sheet .provider {
+	flex-shrink: 0;
+	max-inline-size: 50%;
+}
+
+/* Elanor starts the check on the first text line. Centre it with the provider when a name wraps. */
+.option > :last-child {
+	align-self: center;
+}
+
 /* A listed model's provider, after its name. */
 .provider {
 	color: var(--semantic-color-text-secondary);
@@ -112,7 +132,7 @@
 }
 
 /*
- * A settings row's value as its list's trigger: the row's value look (muted, small, at the row's end, a › after it),
+ * A settings row's value as its list's trigger: the row's value look (muted, small, with the dropdown's icon),
  * its press area stretched over the whole row (the row's item is its containing block), so the row is what a pointer
  * and the keyboard mark, as a pressable row (rows.module.css) and the folder picker's row look: the ghost fill over the
  * row under a pointer, and for the keyboard Elanor's focus halo around the row, inset so the separators under the rows
@@ -156,13 +176,6 @@
 	outline-offset: calc(-1 * var(--semantic-dimension-border-width-focus-halo));
 }
 
-.rowChevron {
-	flex: none;
-	inline-size: var(--semantic-dimension-size-icon);
-	block-size: var(--semantic-dimension-size-icon);
-	color: var(--semantic-color-icon-secondary);
-}
-
 /* "No model", first in a list that offers it: an item's look (its check at the end while chosen). */
 .noModel {
 	display: flex;
@@ -170,7 +183,11 @@
 	justify-content: space-between;
 	inline-size: 100%;
 	min-block-size: var(--semantic-dimension-size-large);
-	padding-inline: var(--semantic-dimension-space-padding-small);
+	/* This button is outside the list. Include both the list's inset and the option's padding. */
+	padding-inline: calc(
+		var(--semantic-dimension-space-padding-x-small) +
+		var(--semantic-dimension-space-control-padding-inline-small)
+	);
 	border: 0;
 	border-block-end: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
 	background: none;

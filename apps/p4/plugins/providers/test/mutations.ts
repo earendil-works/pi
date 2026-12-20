@@ -696,6 +696,22 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "a name starting with the query first",
 	},
 	{
+		rule: "a wrapped model keeps its check centred on the whole row",
+		file: `${P}/model-picker.module.css`,
+		find: ".option > :last-child {\n\talign-self: center;",
+		replace: ".option > :last-child {\n\talign-self: flex-start;",
+		tests: [`${P}/test/model-picker.test.ts`],
+		fails: "check centred on the entire model row",
+	},
+	{
+		rule: "the phone model search stays above the scrolling results",
+		file: `${P}/model-picker.module.css`,
+		find: "max-block-size: min(calc((100dvh - var(--drawer-keyboard-inset, 0px)) * 0.6), 36rem);",
+		replace: "max-block-size: none;",
+		tests: [`${P}/test/model-picker.test.ts`],
+		fails: "search stays in place while the list scrolls",
+	},
+	{
 		rule: "a model picked keeps the thinking level",
 		file: `${P}/model-picker.tsx`,
 		find: "thinking: value?.thinking ?? DEFAULT_LEVEL",
