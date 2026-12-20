@@ -109,7 +109,7 @@ for (const [form, viewport] of [["desktop", DESKTOP]] as const) {
 				const lab = await w.workspace("Lab", w.team);
 				await w.probe("settings-thing", { t: plan });
 				await w.page.browser.click("[data-things-move-open]");
-				await w.page.browser.settled("[data-sheet-frame]");
+				await w.page.browser.settled('[data-sheet-frame="modal"]');
 				// Where it lives now is no destination; Lab below is.
 				await w.shows(`[data-things-move-here="${w.team}"][disabled]`);
 				// Lab, a workspace: gone into, its "Move to Lab" chosen.

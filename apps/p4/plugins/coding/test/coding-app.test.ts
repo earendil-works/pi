@@ -180,6 +180,14 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 			await browser.evaluate(`document.querySelector('${planRow}').scrollIntoView({ block: "nearest" })`);
 			await browser.click(planRow);
 			const drawer = '[data-sheet-frame="drawer"]';
+			const swipeDrawer = async (frame: string) => {
+				const grip = `${frame} [data-things-drawer-handle]`;
+				await browser.settled(grip);
+				const handle = await browser.box(grip);
+				const x = handle.x + handle.width / 2;
+				const y = handle.y + handle.height / 2;
+				await browser.swipe(x, y, x, Math.min(PHONE.height - 1, y + 280));
+			};
 			await browser.wait(
 				`document.querySelector('${drawer} [data-coding-session-settings-drawer="thing"] [data-things-thing-settings="above"]:not([data-drawing])') !== null`,
 			);
@@ -223,17 +231,25 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(
 				`document.querySelector('${drawer}') === null && document.querySelector('${planRow}') !== null`,
 			);
+			await browser.click(notesRow);
+			const localDetail = `[data-coding-session-settings-drawer="thing"] [data-things-thing-settings="here"]`;
+			await browser.click(`${localDetail} [data-things-move-open]`);
+			const moveDrawer = `${drawer}:has([data-things-move="${notes}"])`;
+			await swipeDrawer(moveDrawer);
+			await browser.wait(
+				`document.querySelector('${moveDrawer}') === null && document.querySelector('${localDetail}')?.checkVisibility() === true`,
+			);
+			await browser.back();
+			await browser.wait(
+				`document.querySelector('${drawer}') === null && document.querySelector('${notesRow}') !== null`,
+			);
 			const manage = `${face} [data-things-pane-manage]`;
 			await browser.evaluate(`document.querySelector('${manage}').scrollIntoView({ block: "nearest" })`);
 			await browser.click(manage);
 			await browser.wait(
 				`document.querySelector('${drawer} [data-coding-session-settings-drawer="manage"] [data-things-shows-things]') !== null`,
 			);
-			await browser.settled(drawer);
-			const handle = await browser.box(`${drawer} [data-things-drawer-handle]`);
-			const x = handle.x + handle.width / 2;
-			const y = handle.y + handle.height / 2;
-			await browser.swipe(x, y, x, Math.min(PHONE.height - 1, y + 280));
+			await swipeDrawer(drawer);
 			await browser.wait(
 				`document.querySelector('${drawer}') === null && document.querySelector('${notesRow}') !== null`,
 			);
@@ -412,6 +428,13 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 					await browser.wait(
 						`document.querySelector('${menu}') === null && document.activeElement?.matches('${trigger}')`,
 					);
+					await browser.click(trigger);
+					await browser.click(`${menu} [data-things-row-move="${thing}"]`);
+					const move = `[data-sheet-frame="modal"]:has([data-things-move="${thing}"])`;
+					await browser.wait(`document.querySelector('${menu}') === null`);
+					await browser.settled(move);
+					await browser.escape();
+					await browser.wait(`document.querySelector('${move}') === null`);
 					await browser.click(trigger);
 					await browser.settled(rename);
 				}

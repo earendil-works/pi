@@ -52,6 +52,7 @@ import { memo, useCallback, useMemo, useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
 import own from "./move-dialog.module.css";
 import { page } from "./page-messages.ts";
+import { FramedSheet } from "./sheet-frame.tsx";
 import { INFO } from "./workspace-info.ts";
 
 /** Moving a workspace or a thing, in a sheet (see the file's head; the token `MoveDialog`'s). */
@@ -159,8 +160,10 @@ function ThingMove({ from, thing, name, onMoved, onClose }: MoveDialogProps & { 
 			onMoved?.(destination);
 			sheet.close();
 		});
-	return (
-		<SheetFrame onClose={sheet.close} title={t("moveTitle", name)}>
+	const frame = {
+		onClose: sheet.close,
+		title: t("moveTitle", name),
+		children: (
 			<Stack
 				align="stretch"
 				className={own.move}
@@ -192,8 +195,9 @@ function ThingMove({ from, thing, name, onMoved, onClose }: MoveDialogProps & { 
 				{/* The chosen destination's hold broke: why, under the disabled Move. */}
 				<ErrorLine text={there.kind === "failed" ? there.error : action.error} />
 			</Stack>
-		</SheetFrame>
-	);
+		),
+	};
+	return narrow ? <FramedSheet {...frame} bottomDrawer /> : <SheetFrame {...frame} />;
 }
 
 /** A hold that lists its workspace's level: `children` comes with its first answer. */
