@@ -5,6 +5,7 @@ import {
 	Apps,
 	ErrorLine,
 	RowHeading,
+	RowList,
 	useHeld,
 	useMe,
 	useMessages,
@@ -14,7 +15,6 @@ import {
 import { PreferenceChoice } from "@earendil-works/p4/v1/web/preferences";
 import styles from "./me-sections.module.css";
 import { messages } from "./messages.ts";
-import { SettingRow, SettingRows } from "./setting-row.tsx";
 
 /** The current Pi's Start app row, only while the person has its live set tick. */
 export function StartAppPreference() {
@@ -34,22 +34,19 @@ export function StartAppPreference() {
 	return (
 		<section className={styles.group}>
 			<RowHeading>{t("thisPi")}</RowHeading>
-			<SettingRows>
-				<SettingRow description={t("startAppLine")} label={t("startApp")}>
-					{(named) => (
-						<PreferenceChoice<ViewId>
-							data={{ "data-start-app": "" }}
-							onPick={async (app, ctx) => {
-								await setter.setApp({ app }, ctx);
-							}}
-							options={options}
-							placeholder={t("chooseStartApp")}
-							value={options.find(({ value }) => value === current)?.value ?? null}
-							{...named}
-						/>
-					)}
-				</SettingRow>
-			</SettingRows>
+			<RowList>
+				<PreferenceChoice<ViewId>
+					data={{ "data-start-app": "" }}
+					description={t("startAppLine")}
+					label={t("startApp")}
+					onPick={async (app, ctx) => {
+						await setter.setApp({ app }, ctx);
+					}}
+					options={options}
+					placeholder={t("chooseStartApp")}
+					value={options.find(({ value }) => value === current)?.value ?? null}
+				/>
+			</RowList>
 		</section>
 	);
 }

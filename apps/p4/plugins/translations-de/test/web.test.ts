@@ -28,17 +28,17 @@ describe("the German catalogs", { skip: BROWSER_SKIP }, () => {
 				'document.querySelector("[data-sign-in-group=\'here\'] h3")?.textContent === "Dieser Browser"',
 			);
 			await page.open(meOver("/", "preferences"));
-			// A row's label names its control (`aria-labelledby`); the control shows the value.
-			const label = (name: string) =>
-				`document.getElementById(document.querySelector('[data-preference-choice="${name}"]')?.getAttribute("aria-labelledby"))`;
-			const value = (name: string) => `document.querySelector('[data-preference-choice="${name}"]')`;
+			// A choice's row: its title first, the chosen value at its end (the end's first part).
+			const row = (name: string) => `document.querySelector('[data-preference-choice="${name}"]')`;
+			const label = (name: string) => `${row(name)}?.firstElementChild`;
+			const value = (name: string) => `${row(name)}?.lastElementChild?.firstElementChild`;
 			await browser.wait(`${label("pi.chrome.theme")}?.textContent === "Farbschema"`);
 			await browser.wait(
 				`document.documentElement.lang === "de" && ${value("pi.chrome.language")}?.textContent === "Browsersprache"`,
 			);
 			// The production plugin also provides an explicit German choice, independent of device settings.
 			await browser.click('[data-preference-choice="pi.chrome.language"]');
-			await browser.click('[data-preference-options][data-open] [data-preference-option="de"]');
+			await browser.click('[data-pick-option="de"]');
 			await browser.wait(`${value("pi.chrome.language")}?.textContent === "Deutsch"`);
 			await browser.call("Page.addScriptToEvaluateOnNewDocument", {
 				source: 'Object.defineProperty(Navigator.prototype, "languages", { get: () => ["en-US"] })',

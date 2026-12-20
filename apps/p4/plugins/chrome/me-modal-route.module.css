@@ -1,7 +1,7 @@
 /*
  * The person's own modal route (me-modal-route.tsx). On a desktop a modal of one size whatever its section, so moving
  * between sections never resizes it: as wide as the navigation and a medium content column beside it (the settings'
- * four columns, the keys editor's commands and keys), as tall as a long section wants, and never more than the window
+ * rows, the keys editor's commands and keys), as tall as a long section wants, and never more than the window
  * less the viewport's margins; the head and the groups of sections in a side navigation at its start, on the surface
  * and set off by a hairline, Sign out at its foot over a hairline; the chosen section beside it under a one-line head
  * (its heading, the close button), scrolling within the modal; a sheet opened over it dims it. On a phone a sheet at the

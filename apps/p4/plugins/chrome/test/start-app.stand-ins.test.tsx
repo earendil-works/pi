@@ -1,4 +1,4 @@
-// The current Pi's Start app dropdown follows ownership live and lets an owner replace a missing app.
+// The current Pi's Start app row follows ownership live and lets an owner replace a missing app.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -15,7 +15,7 @@ const anna = ids.person("anna");
 const LAUNCHER = ids.view("p4-test-home.launcher");
 const TILES = ids.view("p4-test-tiles.app");
 const START = "[data-preferences] [data-start-app]";
-const PICK = `[data-preference-options][data-open] [data-preference-option="${TILES}"]`;
+const PICK = `[data-pick-option="${TILES}"]`;
 
 describe("the current Pi's Start app in Preferences", () => {
 	let page: PageStandIns | undefined;
@@ -65,7 +65,7 @@ describe("the current Pi's Start app in Preferences", () => {
 			roleCount: 0,
 		};
 		opened.behavior.setPiPeople([annaRow]);
-		await opened.user.click(await opened.screen.findByRole("combobox", { name: "Start app" }));
+		await opened.user.click(await present(START));
 		await present(PICK);
 		opened.behavior.setPiPeople([{ ...annaRow, owner: false }]);
 		await waitFor(() => assert.ok(document.querySelector(START) === null && document.querySelector(PICK) === null));
@@ -76,11 +76,13 @@ describe("the current Pi's Start app in Preferences", () => {
 		const opened = await open(true, ids.view("p4-test.missing"), ({ method }) =>
 			method === "setApp" ? null : undefined,
 		);
-		const choice = await opened.screen.findByRole("combobox", { name: "Start app" });
-		await waitFor(() => assert.equal(choice.textContent, "Choose an app"));
-		assert.equal(
-			document.getElementById(choice.getAttribute("aria-describedby") ?? "")?.textContent,
-			"The app everyone lands on by default",
+		const choice = await present(START);
+		await waitFor(() =>
+			assert.equal(
+				choice.textContent,
+				"Start appThe app everyone lands on by defaultChoose an app",
+				"the placeholder",
+			),
 		);
 		await opened.user.click(choice);
 		await opened.user.click(await present(PICK));
@@ -93,7 +95,7 @@ describe("the current Pi's Start app in Preferences", () => {
 	});
 });
 
-/** Waits for the dropdown option or Preferences pane to draw. */
+/** Waits for the row, its option or the Preferences pane to draw. */
 function present(selector: string): Promise<HTMLElement> {
 	return waitFor(() => {
 		const element = document.querySelector<HTMLElement>(selector);

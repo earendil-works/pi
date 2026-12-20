@@ -874,7 +874,7 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   section beside it under a one-line head, one size whatever the section: as wide as Elanor's sidebar beside a medium
   content column (`--semantic-dimension-size-sidebar` and `-max-width-content-medium`, 48rem, with the section's
   insets: about 66rem) and 44rem tall, never wider than the viewport's padding leaves nor taller than the window less
-  its margins, so a section's rows of four columns and the keys editor's commands have room; the section scrolls with
+  its margins, so a section's rows and the keys editor's commands have room; the section scrolls with
   its foot fading out (Elanor's scroll-area fade depth, as much room at its end), so a row the edge cuts reads as more
   to scroll to; the chosen section's link is the popup's `initialFocus`; a nested sheet's `[data-nested-dialog-open]` dims it with
   `--semantic-color-background-scrim`) and a sheet at the window's height below (`Drawer`, in pages: the head, the
@@ -882,18 +882,14 @@ useEffect(() => setParentSummary(summary), [summary]); // the parent renders, th
   button at the end, both 48 px targets, the bar clear of the window's controls as a `SheetFrame`'s drawer). A width
   crossing 48rem swaps one for the other: its piece (the section) is in the address and stays; what it drew inside
   goes with the frame it drew it in (a sign-in's open question closes, a section's scroll starts at the top).
-- **The person's settings draw rows of their own** (`plugins/chrome/setting-row.tsx`), not the kit's: each group of a
-  section is one Elanor `Grid` of four columns, a row a `Grid.Subgrid` (its label, the line under it, over the first
-  two; a column of room; its control or value in the last, at the end), so every row's end starts at one line; below
-  40rem of the grid's own width (a phone's sheet) a control stacks under its label at the row's whole width, a value
-  (a role) stays beside its label at the row's end. A row about one thing with an act on it (`SettingActRow`: a
-  sign-in, its name and facts over the first three columns, its Sign out at the end) keeps the act beside them at every
-  width. The window
-  owns the row and names what stands at its end: a preference's component draws only its control, given the ids of
-  the row's label and line (`PreferenceControlProps`: `aria-labelledby`, `aria-describedby`), and a choice among values
-  is `PreferenceChoice` (Elanor's `Dropdown`, `/v1/web/preferences`); the profile's name is an Elanor `Input` there,
-  saved as it is left; a row a plugin adds to the profile (`profileRow`, `/v1/web/preferences`: a linked account's)
-  draws itself with `ProfileValueRow`, the profile's own read-only row, or nothing. An editor too big for a row is a section of its own (`preferenceSection`, the keys editor's):
+- **The person's settings draw the kit's rows**, as a Settings face does (Mario, 2026-12-20: one look for both): each
+  group of a section is a `RowList` under its `RowHeading`. A preference's component draws its whole row from the
+  row's title and line (`PreferenceControlProps`: `label`, `description`); a choice among values is `PreferenceChoice`
+  (a `PickRow`: a menu on a wide viewport, a small sheet on a phone, `/v1/web/preferences`), its refusal under the row.
+  The profile's role and groups are `ValueRow`s, its name an Elanor `Input` at a `ValueRow`'s end (`control`), saved
+  as it is left; a row a plugin adds to the profile (`profileRow`, `/v1/web/preferences`: a linked account's) draws
+  itself with `ProfileValueRow` (a `ValueRow`) or nothing. A sign-in is a `ValueRow` with its facts as its line and its
+  Sign out at its end. An editor too big for a row is a section of its own (`preferenceSection`, the keys editor's):
   target §16.
 - Panes: `PaneLayout` (splits and tabs on a desktop, chips on a phone), a host's grid in a stored page slot of its own
   (`parsePaneTree` reads it back). Hand the layout your whole tree and the panes you have (it hides the rest, never
@@ -1477,8 +1473,8 @@ useCommand(MoveSession, () => ({ page: <MoveToPage session={workspace} /> })); /
 | A menu from `/v1/web`'s wrapper on the caller's `usePopup`; a context menu noting its change in the same event (a copy of the answer, its link kept) | `plugins/chrome/corner-button.tsx` (`DesktopCorner`), `plugins/things/rows.tsx` (`PickMenuRow`), `plugins/transcript/send-menu.tsx` |
 | A sheet's frame as a modal command scope on its popup's element | `plugins/things/sheet-frame.tsx` (`FramedSheet`: `useOverlayCommandScope`) |
 | A modal route: its registration and piece, its two frames by the viewport, each popup a modal command scope (`useOverlayCommandScope`), sections chosen in place; its host in the frame | `plugins/chrome/contract.web.ts` (`MeModalRoute`, `meRoute`), `plugins/chrome/me-modal-route.tsx` (`MeModalRoutePart`, `DesktopMe`, `PhoneMe`), `plugins/chrome/modal-route-host.tsx` (`ModalRouteHost`, `Hosted`); the base's `src/things/modal-route-view.ts`, `src/api/v1/web/route.ts` (`navigate`, `modalRoutePath`, `replaceModalRoute`, `closeModalRoute`) |
-| A preference's control in the person's own modal route, named by the row the window draws: a choice, saved at once, its failure under it | `plugins/chrome/theme.tsx` (`ThemePicker`), `plugins/transcript/detail-picker.tsx` (`DetailPicker`); `plugins/preferences/contract.web.ts` (`PreferenceView`: `group`, `description`; `PreferenceControlProps`, `PreferenceChoice`), `plugins/preferences/choice.tsx` |
-| The window's rows on Elanor's grid of four columns, the window owning the row and naming its end; a field saved as it is left, Escape taking the edit back | `plugins/chrome/setting-row.tsx` (`SettingRow`, `SettingActRow`), `plugins/chrome/me-profile.tsx` (`NameField`), `plugins/chrome/me-preferences.tsx` (`PreferenceRow`) |
+| A preference's row in the person's own modal route, drawn from its title and line: a choice, saved at once, its failure under the row | `plugins/chrome/theme.tsx` (`ThemePicker`), `plugins/transcript/detail-picker.tsx` (`DetailPicker`); `plugins/preferences/contract.web.ts` (`PreferenceView`: `group`, `description`; `PreferenceControlProps`, `PreferenceChoice`), `plugins/preferences/choice.tsx` |
+| A field at a kit row's end, saved as it is left, Escape taking the edit back | `plugins/chrome/me-profile.tsx` (`NameRow`), `plugins/chrome/me-preferences.tsx` (`PreferenceRow`) |
 | A section of its own in the person's settings, its own segments in the modal route's piece, opened from a command | `plugins/commands/keys-section.tsx` (`KeysSection`, `openKeysFor`); `plugins/preferences/contract.web.ts` (`preferenceSection`) |
 | A link: each entry a plain `href` | `plugins/chrome/corner-button.tsx` (`DesktopCorner`), `plugins/chrome/app-tiles.tsx` |
 | A view's piece: `useHostedRoute`; a host mapping pieces to history | `src/things/hosted-route.ts` (`useHostedRoute`), `plugins/things/page-view.tsx` (`Shown`, `usePageStep`) |

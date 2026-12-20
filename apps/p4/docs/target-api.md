@@ -6161,7 +6161,7 @@ export const Theme = chromePlugin.preference<"system" | "light" | "dark">("theme
 self.contribute(Preferences, [Theme]);
 // chrome/web.tsx
 preferenceView(self, { preference: Theme, title: messages.message("theme"), component: ThemePicker });
-function ThemePicker(named: PreferenceControlProps) {         // the ids of its row's label and line
+function ThemePicker(named: PreferenceControlProps) {         // its row's title and line
   const [theme, setTheme] = usePreference(Theme);          // the signed-in person's value, live
   return <PreferenceChoice value={theme} options={THEMES} onPick={setTheme} {...named} />;
 }
@@ -6182,15 +6182,14 @@ function ThemePicker(named: PreferenceControlProps) {         // the ids of its 
 - **Where:** the person's own modal route (section 21, "Modal routes"), its Preferences section
   (`?modal=pi.chrome.me/preferences`): a row per `preferenceView` contribution, under its `group`'s heading (groups
   by their text as read, in the order they first come, the rows of none last), titled by its `title`, its
-  `description` a muted line under it. The modal route owns the row, on Elanor's grid of four columns: the title and
-  its line over the first two, a column of room, the control in the last at the row's end (below 40rem of the grid's
-  width it stacks under the title). The contribution's `component` draws only the control, named by the row
-  (`PreferenceControlProps`: `labelledBy`, the id of the row's title for `aria-labelledby`; `describedBy`, its line's
-  for `aria-describedby`, `undefined` without one): a choice among values is `PreferenceChoice` (a token: Elanor's
-  `Dropdown` named by the row, the chosen value checked, closed by Back, a pick other than the value saved at once
-  through an action whose picks overlap, the latest winning, a refusal under it), any other editor the plugin's own
-  control, its failure under it; a failing one leaves the rest (its row shows the failure across the grid). An editor
-  is optional.
+  `description` a muted line under it. Each group is a list of the kit's rows (`RowList`), as on a Settings face; the
+  contribution's `component` draws the preference's row in it from its title and line (`PreferenceControlProps`:
+  `label`, `description`, `undefined` without one): a choice among values is `PreferenceChoice` (a token: a `PickRow`,
+  the chosen value at its end, a press opening the values with the chosen one checked, a menu on a wide viewport and a
+  small sheet on a phone, a pick other than the value saved at once through an action whose picks overlap, the latest
+  winning, a refusal under the row), any other editor a row of the kit's (`SwitchRow`, `ValueRow` with a `control`),
+  its failure under it; a failing one leaves the rest (its failure stands where its row did). An editor is
+  optional.
 - **A section of its own:** an editor too big for a row (the keys editor) is a section of the modal route,
   contributed with `preferenceSection(self, { name, title, icon, component })` (`PreferenceSections`, one per name, in
   plugin order): listed under "Your preferences" after Preferences, its `name` its piece of the address

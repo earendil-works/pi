@@ -1,5 +1,5 @@
-// The Sign-ins section of the person's own modal route: every browser and device signed in as them, as the modal
-// route's rows. This browser's sign-in (the token the page started with, wherever the server's order puts it) first
+// The Sign-ins section of the person's own modal route: every browser and device signed in as them, as the kit's rows
+// (as on a Settings face). This browser's sign-in (the token the page started with, wherever the server's order puts it) first
 // under its own heading, then the others in the server's order (the latest used first, more by More), or a line saying
 // there are none. A row shows its sign-in's name and its facts under it (when last used, when and how it signed in) and
 // ends with Sign out, an icon button asking in place (`ConfirmPopover`): this browser's signs the page out (as the
@@ -18,19 +18,20 @@ import {
 	LogoutIcon,
 	NotAvailable,
 	RowHeading,
+	RowList,
 	RowNote,
 	useAction,
 	useHeld,
 	useMessages,
 	useMessageText,
 	useNarrowViewport,
+	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { pageSignIn } from "@earendil-works/p4/v1/web/sign-in";
 import { memo, type RefObject, useCallback, useMemo, useState } from "react";
 import sections from "./me-sections.module.css";
 import styles from "./me-sign-ins.module.css";
 import { messages } from "./messages.ts";
-import { SettingActRow, SettingRows } from "./setting-row.tsx";
 import { signingOut, useSignOutOffered } from "./sign-out.ts";
 
 /** The sign-ins' hold reads their list: the first answer carries it. */
@@ -106,9 +107,9 @@ function Groups({ mine, heading }: { readonly mine: HeldSignIns; readonly headin
 			{here === undefined ? null : (
 				<section className={sections.group} data-sign-in-group="here">
 					<RowHeading>{t("thisBrowser")}</RowHeading>
-					<SettingRows>
+					<RowList>
 						<HereRow row={here} />
-					</SettingRows>
+					</RowList>
 				</section>
 			)}
 			<section className={sections.group} data-sign-in-group="others">
@@ -116,7 +117,7 @@ function Groups({ mine, heading }: { readonly mine: HeldSignIns; readonly headin
 				{others.length === 0 && !list.moreAfter ? (
 					<RowNote>{t("noOtherSignIns")}</RowNote>
 				) : (
-					<SettingRows data={{ "data-sign-in-list": "" }}>
+					<RowList data={{ "data-sign-in-list": "" }}>
 						{others.map((row, at) => (
 							<OtherRow
 								buttons={buttons}
@@ -126,7 +127,7 @@ function Groups({ mine, heading }: { readonly mine: HeldSignIns; readonly headin
 								signOut={signOut}
 							/>
 						))}
-					</SettingRows>
+					</RowList>
 				)}
 				{list.moreAfter ? (
 					<Button
@@ -154,22 +155,23 @@ const HereRow = memo(function HereRow({ row }: { readonly row: MySignIn }) {
 	const signedIn = useSignedIn(row);
 	const offered = useSignOutOffered();
 	return (
-		<SettingActRow
+		<ValueRow
+			control={
+				offered ? (
+					<ConfirmPopover
+						act={t("signOut")}
+						data={{ "data-sign-in-ask": row.signIn }}
+						onConfirm={signingOut}
+						text={t("signOutHereWhat")}
+						title={t("signOutHereAsk")}
+						trigger={<SignOutButton data-sign-in-out={row.signIn} label={t("signOutHere")} />}
+					/>
+				) : null
+			}
 			data={{ "data-sign-in": row.signIn, "data-this-browser": "" }}
 			description={<Facts facts={[signedIn]} />}
 			label={<span data-sign-in-name="">{row.label === "" ? t("aBrowser") : row.label}</span>}
-		>
-			{offered ? (
-				<ConfirmPopover
-					act={t("signOut")}
-					data={{ "data-sign-in-ask": row.signIn }}
-					onConfirm={signingOut}
-					text={t("signOutHereWhat")}
-					title={t("signOutHereAsk")}
-					trigger={<SignOutButton data-sign-in-out={row.signIn} label={t("signOutHere")} />}
-				/>
-			) : null}
-		</SettingActRow>
+		/>
 	);
 });
 
@@ -200,20 +202,21 @@ const OtherRow = memo(function OtherRow({
 		[buttons, signIn],
 	);
 	return (
-		<SettingActRow
+		<ValueRow
+			control={
+				<ConfirmPopover
+					act={t("signOut")}
+					data={{ "data-sign-in-ask": signIn }}
+					onConfirm={(ctx) => signOut(signIn, name, next, ctx)}
+					text={t("signOutOfWhat", row.lastUsedAt)}
+					title={t("signOutOfAsk", name)}
+					trigger={<SignOutButton data-sign-in-out={signIn} label={t("signOutOf", name)} ref={kept} />}
+				/>
+			}
 			data={{ "data-sign-in": signIn }}
 			description={<Facts facts={[t("lastUsed", row.lastUsedAt), signedIn]} />}
 			label={<span data-sign-in-name="">{name}</span>}
-		>
-			<ConfirmPopover
-				act={t("signOut")}
-				data={{ "data-sign-in-ask": signIn }}
-				onConfirm={(ctx) => signOut(signIn, name, next, ctx)}
-				text={t("signOutOfWhat", row.lastUsedAt)}
-				title={t("signOutOfAsk", name)}
-				trigger={<SignOutButton data-sign-in-out={signIn} label={t("signOutOf", name)} ref={kept} />}
-			/>
-		</SettingActRow>
+		/>
 	);
 });
 

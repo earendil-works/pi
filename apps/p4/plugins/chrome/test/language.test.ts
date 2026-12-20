@@ -30,13 +30,13 @@ const trigger = `[data-preference-choice="${Language.name}"]`;
 const choice = `document.querySelector(${JSON.stringify(trigger)})`;
 
 /** The language the control shows. */
-const shown = `${choice}?.textContent`;
+const shown = `${choice}?.lastElementChild?.firstElementChild?.textContent`;
 
 /** Picks `value` from the language's control's list, closed again. */
 async function pick(browser: Browser, value: string) {
 	await browser.click(trigger);
-	await browser.click(`[data-preference-options][data-open] [data-preference-option="${value}"]`);
-	await browser.wait(`document.querySelector("[data-preference-options][data-open]") === null`);
+	await browser.click(`[data-pick-option="${value}"]`);
+	await browser.wait(`document.querySelector("[data-pick-option]") === null`);
 }
 
 async function languages(browser: Browser, locale: string) {
@@ -114,7 +114,7 @@ describe("personal language", { skip: BROWSER_SKIP }, () => {
 				assert.ok(await browser.evaluate('document.querySelector("[data-me]").textContent.includes("Sprache")'));
 				// The probe offers no Theme translation: its row's title still reads in English.
 				await browser.wait(
-					`document.querySelector('[data-preference="pi.chrome.theme"]')?.textContent?.startsWith("Theme") === true`,
+					`document.querySelector('[data-preference-choice="pi.chrome.theme"]')?.textContent?.startsWith("Theme") === true`,
 				);
 				await browser.evaluate("window.sameDocument = true");
 				await pick(browser, "en");
@@ -161,12 +161,12 @@ describe("personal language", { skip: BROWSER_SKIP }, () => {
 			await page.open(LANGUAGE);
 			await waitLanguage(browser, "de", "Deutsch");
 			await browser.click(trigger);
-			const option = `document.querySelector('[data-preference-options][data-open] [data-preference-option="de-DE-u-co-phonebk"]')`;
+			const option = `document.querySelector('[data-pick-option="de-DE-u-co-phonebk"]')`;
 			await browser.wait(`${option} !== null`);
 			assert.equal(await browser.evaluate(`${option}.textContent`), "de-DE-u-co-phonebk");
 			assert.equal(
 				await browser.evaluate(
-					`document.querySelector('[data-preference-option="de-Latn-DE-variant1-variant2-variant3"]') === null`,
+					`document.querySelector('[data-pick-option="de-Latn-DE-variant1-variant2-variant3"]') === null`,
 				),
 				true,
 			);

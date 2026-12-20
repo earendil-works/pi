@@ -9,11 +9,12 @@ write against the preference's declaration, and lists their controls in "Your se
 - **Preferences**: one value per person and preference key, declared by the plugin that gives it meaning (named
   `<plugin>.<short>`, as `pi.chrome.theme`). Not things: no place, no roles; only the person themself reads and
   writes theirs.
-- **Their rows in Your settings**: a plugin adds a preference's control (a row with its title, an optional line under
-  it and the control) to the Preferences section, under a group heading.
+- **Their rows in Your settings**: a plugin adds a preference's row (its title, an optional line under it, its value
+  or control at the end, as on a Settings face) to the Preferences section, under a group heading.
 - **Sections in Your settings**: a plugin adds an editor too big for a row as a section of its own, listed under
   "Your preferences" after Preferences (the keyboard shortcuts).
-- The choice control those rows draw: a dropdown whose pick is saved at once.
+- The choice row those preferences draw: the chosen value at its end, a press offering the others (a menu, a small
+  sheet on a phone), a pick saved at once.
 
 The preferences shipped today:
 
@@ -27,7 +28,7 @@ The preferences shipped today:
 ## For people
 
 Open your settings (the account at the end of the title bar, or the command "Open your settings") and choose
-Preferences: each row's control saves your pick at once and every page you have open follows it. A pick that can't be
+Preferences: a pick in a row is saved at once and every page you have open follows it. A pick that can't be
 saved says "Could not save your preference. Try again." under it.
 
 ## Rules

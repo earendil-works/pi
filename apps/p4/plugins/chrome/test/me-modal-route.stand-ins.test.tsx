@@ -1,5 +1,5 @@
 // The person's own modal route (`me-modal-route.tsx`, `me-profile.tsx`, `me-preferences.tsx`, `me-sign-ins.tsx`,
-// `setting-row.tsx`, `?modal=pi.chrome.me[/<section>]`) on page stand-ins, over the chrome's frame, their sign-ins
+// `?modal=pi.chrome.me[/<section>]`) on page stand-ins, over the chrome's frame, their sign-ins
 // (`MySignIns`) the case's and this page's own sign-in its token in this tab's storage, a preference and a section of
 // the case's own beside the chrome's. On a desktop: the person heads it on one line, the dialog's title (their initial
 // and their name, their role the profile's alone); its sections in groups under their headings (You: Profile; Your
@@ -7,12 +7,12 @@
 // profile, the chosen section's link taking the focus as it opens; a section's plain link chooses it in place (a
 // replace, no step); a piece no section has (an old preference's) goes back to the start in place, a plugin's section
 // no plugin adds is "Not available"; a plugin's section gets its own segments and changes them in place. The profile as
-// the modal route's rows (name, role: Owner or Person, groups, "None" for none), each row's end named by its label
-// (`aria-labelledby`), then a plugin's row (`profileRow`), none for a plugin with nothing to say; the name in a field of its row, saved as it is left: a changed name sent once, an unchanged or
+// the kit's rows (name, role: Owner or Person, groups, "None" for none), the name's field named as its row, then a
+// plugin's row (`profileRow`), none for a plugin with nothing to say; the name in a field of its row, saved as it is left: a changed name sent once, an unchanged or
 // empty one not (the field showing the name again), a refusal said under it with what was typed kept; Escape in it
 // taking back the edit alone, the next closing the modal route. The preferences as every preference's row under its
-// group's heading (the chrome's and the case's sharing Appearance, one of no group last), a line under its title
-// naming its control too; a pick from a choice's list saved. The sign-ins: this browser's first under its heading
+// group's heading (the chrome's and the case's sharing Appearance, one of no group last), each drawn by its component
+// from its title and line; a pick from a choice's list saved. The sign-ins: this browser's first under its heading
 // wherever the server's order puts it, then the others in that order, each row its name and its facts (when last used,
 // when and how it signed in), no sheet; each row's one control its Sign out, named for its sign-in, asking in place
 // (Cancel focused): Cancel signs out nothing, the act revokes that sign-in once, its row goes, the focus moves to the
@@ -21,7 +21,7 @@
 // this browser's row, one request for two clicks while its answer is on its way, its failure in the chrome's words; the
 // close button closes it in place for a page that came with it. On a phone: the head, the groups as rows, Sign out
 // below them (the same), a row chooses its section in place, its bar Back, the section's title, then the close button,
-// Back to the rows in place; a row's end stacks under its label; a sign-in signed out in place as on a desktop. Where
+// Back to the rows in place; a sign-in signed out in place as on a desktop. Where
 // the page's host keeps its sign-in: no Sign out at the navigation's foot, below the phone's rows or in this browser's
 // row, the other rows' kept. Sign in another device, above Sign-ins: the sign-in plugin's panel (its page facet's),
 // which asks for a link at the page's origin as the section opens, once, and shows it; the Sign-ins page has none. In a
@@ -53,7 +53,7 @@ import {
 	type StandInGroup,
 	standInRows,
 } from "@earendil-works/p4/v1/testing/page";
-import { type OnPiece, SettingsIcon } from "@earendil-works/p4/v1/web";
+import { type OnPiece, SettingsIcon, ValueRow } from "@earendil-works/p4/v1/web";
 import {
 	type PreferenceControlProps,
 	type PreferenceSectionProps,
@@ -141,13 +141,9 @@ const UNNAMED: MySignIn = {
 const MOTION = probe.preference("motion", { version: 1, schema: bool(), default: false });
 const SOUND = probe.preference("sound", { version: 1, schema: bool(), default: false });
 
-/** A preference's control as its plugin draws it: a value, named by its row. */
-function ProbeControl({ labelledBy, describedBy }: PreferenceControlProps) {
-	return (
-		<output aria-describedby={describedBy} aria-labelledby={labelledBy} data-probe-control="">
-			Off
-		</output>
-	);
+/** A preference's row as its plugin draws it: its title and line, a value at its end. */
+function ProbeControl({ label, description }: PreferenceControlProps) {
+	return <ValueRow data={{ "data-probe-control": label }} description={description} label={label} value="Off" />;
 }
 
 /** The case's section: its own segments shown, a button changing them (in place, as the modal route's every change). */
@@ -478,23 +474,23 @@ describe("the person's own modal route on a desktop", () => {
 		await present('[data-probe-section="deeper"]');
 	});
 
-	it("shows the profile as rows under its heading: name, role, groups, each row's end named by its label", async () => {
+	it("shows the profile as rows under its heading: name, role, groups, the name's field named as its row", async () => {
 		await opened(at("profile"), DESKTOP, true);
 		await waitFor(() => assert.equal(document.querySelector("[data-me-groups]")?.textContent, "GroupsKids"));
 		assert.equal(document.querySelector("[data-me-shown] h3, [data-me] h3")?.textContent, "Profile");
 		assert.equal(document.querySelector("[data-me-role]")?.textContent, "RoleOwner", "an owner's role");
 		const field = await nameField();
 		assert.equal(field.value, "Anna");
-		const label = document.getElementById(String(field.getAttribute("aria-labelledby")));
-		assert.equal(label?.textContent, "Name", "the field named by its row's label");
-		assert.ok(label?.closest("[data-me-name]") === field.closest("[data-me-name]"), "the label its row's own");
+		assert.equal(field.getAttribute("aria-label"), "Name", "the field named as its row");
+		assert.equal(field.closest("[data-me-name]")?.textContent, "Name", "in its row, after the row's label");
 	});
 
 	it("draws a plugin's row after the groups, and none for a plugin with nothing to say", async () => {
 		await opened(at("profile"), DESKTOP, true);
 		const row = await present("[data-probe-account]");
 		assert.equal(row.textContent, "Probe accountSettings");
-		const rows = [...row.parentElement!.children];
+		// Each row is its list item's first child.
+		const rows = [...row.closest("ul")!.children].map((item) => item.firstElementChild);
 		assert.equal(
 			rows.indexOf(row),
 			rows.indexOf(document.querySelector("[data-me-groups]")!) + 1,
@@ -551,7 +547,8 @@ describe("the person's name in their own modal route", () => {
 		await page.user.clear(field);
 		await page.user.type(field, "Bo");
 		await leaveName(page);
-		const row = field.closest("[data-me-name]")!;
+		// The refusal under the name's row, in its list.
+		const row = field.closest("ul")!;
 		await waitFor(() =>
 			assert.equal(row.querySelector("[data-error-line]")?.textContent, "That didn't work: That name is taken."),
 		);
@@ -583,43 +580,36 @@ describe("the person's name in their own modal route", () => {
 describe("the preferences in the person's own modal route", () => {
 	it("lists every preference's row under its group's heading, a group shared by its text, one of none last", async () => {
 		await opened(at("preferences"));
-		await present('[data-preference="x-me-probe.sound"] [data-probe-control]');
+		await present('[data-probe-control="Sound"]');
 		assert.deepEqual(
 			[...document.querySelectorAll<HTMLElement>("[data-preference-group]")].map((group) => [
 				group.dataset.preferenceGroup,
-				[...group.querySelectorAll<HTMLElement>("[data-preference]")].map((row) => row.dataset.preference),
+				[...group.querySelectorAll<HTMLElement>("li > :first-child")].map(
+					(row) => row.dataset.preferenceChoice ?? row.dataset.probeControl,
+				),
 			]),
 			[
-				["Appearance", ["pi.chrome.theme", "x-me-probe.motion"]],
+				["Appearance", ["pi.chrome.theme", "Reduce motion"]],
 				["Language and region", ["pi.chrome.language"]],
-				["", ["x-me-probe.sound"]],
+				["", ["Sound"]],
 			],
 		);
 		assert.deepEqual(texts("[data-preference-group] h3"), ["Appearance", "Language and region"]);
-		assert.equal(
-			document.querySelector('[data-preference="x-me-probe.motion"]')?.textContent,
-			"Reduce motionFewer moving partsOff",
-		);
-		assert.equal(document.querySelector('[data-preference="pi.chrome.theme"]')?.textContent, "ThemeSystem");
 	});
 
-	it("names each control by its row: its title, and its line where it has one", async () => {
+	it("draws each row from its title and its line where it has one", async () => {
 		await opened(at("preferences"));
-		const motion = await present('[data-preference="x-me-probe.motion"] [data-probe-control]');
-		const named = (control: Element, attribute: string) =>
-			document.getElementById(String(control.getAttribute(attribute)))?.textContent;
-		assert.equal(named(motion, "aria-labelledby"), "Reduce motion");
-		assert.equal(named(motion, "aria-describedby"), "Fewer moving parts");
+		const motion = await present('[data-probe-control="Reduce motion"]');
+		assert.equal(motion.textContent, "Reduce motionFewer moving partsOff");
 		const theme = await present('[data-preference-choice="pi.chrome.theme"]');
-		assert.equal(named(theme, "aria-labelledby"), "Theme", "the chrome's choice named so too");
-		assert.ok(!theme.hasAttribute("aria-describedby"), "a row with no line describes nothing");
+		assert.equal(theme.textContent, "ThemeSystem", "the chrome's choice: its title, the chosen value");
 	});
 
 	it("saves a choice picked from its list", async () => {
 		const page = await opened(at("preferences"));
 		const theme = await present('[data-preference-choice="pi.chrome.theme"]');
 		await page.user.click(theme);
-		await page.user.click(await present('[data-preference-options][data-open] [data-preference-option="dark"]'));
+		await page.user.click(await present('[data-pick-option="dark"]'));
 		await waitFor(() =>
 			assert.deepEqual(
 				page.log.calls.flatMap(({ method, args }) =>
@@ -628,7 +618,7 @@ describe("the preferences in the person's own modal route", () => {
 				["dark"],
 			),
 		);
-		await waitFor(() => assert.equal(theme.textContent, "Dark", "the pick shown"));
+		await waitFor(() => assert.equal(theme.textContent, "ThemeDark", "the pick shown"));
 	});
 });
 

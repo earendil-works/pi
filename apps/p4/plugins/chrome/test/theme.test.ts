@@ -1,5 +1,5 @@
-// The real theme control (the person's own modal route's Preferences section, over home: Elanor's dropdown at its
-// row's end): device appearance, saved overrides and updates across a person's sign-ins; the control's run at a
+// The real theme control (the person's own modal route's Preferences section, over home: a kit's `PickRow`, its values
+// in a small sheet on a phone): device appearance, saved overrides and updates across a person's sign-ins; the control's run at a
 // phone's width with the computed colour scheme and a real reload (the desktop's, on page stand-ins:
 // `theme.stand-ins.test.tsx`).
 
@@ -18,14 +18,14 @@ const THEME = meOver("/", "preferences");
 const trigger = `[data-preference-choice="${Theme.name}"]`;
 const html = "document.documentElement";
 
-/** The value the theme's control shows. */
-const shown = `document.querySelector(${JSON.stringify(trigger)})?.textContent`;
+/** The value the theme's row shows (its end's first part). */
+const shown = `document.querySelector(${JSON.stringify(trigger)})?.lastElementChild?.firstElementChild?.textContent`;
 
 /** Picks `value` from the theme's control's list, closed again. */
 async function pick(page: OpenedPage, value: "system" | "light" | "dark") {
 	await page.browser.click(trigger);
-	await page.browser.click(`[data-preference-options][data-open] [data-preference-option="${value}"]`);
-	await page.browser.wait(`document.querySelector("[data-preference-options][data-open]") === null`);
+	await page.browser.click(`[data-pick-option="${value}"]`);
+	await page.browser.wait(`document.querySelector("[data-pick-option]") === null`);
 }
 
 async function signIn(browser: Browser, page: OpenedPage, person: PersonId, name: string) {

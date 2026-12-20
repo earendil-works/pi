@@ -1,5 +1,5 @@
 // The personal theme's control and the page's appearance (`theme.tsx`) on page stand-ins at a desktop's width: the
-// control (the preferences' `PreferenceChoice`, Elanor's dropdown named by its row's label and line) starts at System
+// control (the preferences' `PreferenceChoice`, a kit's `PickRow` titled by its row's label and line) starts at System
 // (no scheme on the page), a pick from its list saves it (`MyPreferences.set`, the theme kept for the next start) and
 // the page takes it at once, System lets the device decide again; a page started again draws the saved one. In a
 // browser (`theme.test.ts`): the phone's run with the computed colour scheme and a real reload.
@@ -27,15 +27,15 @@ afterEach(async () => {
 	}
 });
 
-/** The trigger showing the theme. */
+/** The row showing the theme, its press opening the values. */
 const TRIGGER = `[data-preference-choice="${Theme.name}"]`;
 
 /** The page's scheme as the theme sets it (`undefined`: the device's). */
 const scheme = () => document.documentElement.dataset.colorScheme;
 
 /**
- * The control, named by a row's label and line as the person's settings name it, and the page's appearance, the
- * person's saved theme `saved` (none: the default).
+ * The control, given a row's label and line as the person's settings give them, in a list, and the page's appearance,
+ * the person's saved theme `saved` (none: the default).
  */
 async function opened(saved: readonly StandInPreference[] = []): Promise<PageStandIns> {
 	page = await pageStandIns(
@@ -50,19 +50,16 @@ async function opened(saved: readonly StandInPreference[] = []): Promise<PageSta
 	page.render(
 		<>
 			<AppearanceHold />
-			<span id="theme-label">Theme</span>
-			<span id="theme-line">Light, dark or as the device</span>
-			<ThemePicker describedBy="theme-line" labelledBy="theme-label" />
+			<ul>
+				<ThemePicker description="Light, dark or as the device" label="Theme" />
+			</ul>
 		</>,
 	);
 	return page;
 }
 
-/**
- * The option `value` of the open list: Base UI's select keeps its popup in the document while closed, its positioner
- * then taking no pointer, so an option is there before it can be picked; a person waits for the list to open.
- */
-const option = (value: string) => `[data-preference-options][data-open] [data-preference-option="${value}"]`;
+/** The option `value` of the open menu. */
+const option = (value: string) => `[data-pick-option="${value}"]`;
 
 /** Picks `value` from the control's list, once it is open, and waits until it is closed again. */
 async function pick(value: "system" | "light" | "dark"): Promise<void> {
@@ -78,7 +75,7 @@ async function pick(value: "system" | "light" | "dark"): Promise<void> {
 		return found;
 	});
 	await page!.user.click(offered);
-	await waitFor(() => assert.equal(trigger.getAttribute("aria-expanded"), "false", "the list closed"));
+	await waitFor(() => assert.ok(document.querySelector("[data-pick-option]") === null, "the menu closed"));
 }
 
 /** The theme picks the page sent, each its value. */
@@ -90,9 +87,9 @@ const saved = () =>
 describe("the personal theme on stand-ins (desktop)", () => {
 	it("defaults to System, saves overrides and returns to the device's theme", async () => {
 		await opened();
-		await waitFor(() => assert.equal(document.querySelector(TRIGGER)?.textContent, "System"));
-		assert.equal(document.querySelector(TRIGGER)?.getAttribute("aria-labelledby"), "theme-label", "named by its row");
-		assert.equal(document.querySelector(TRIGGER)?.getAttribute("aria-describedby"), "theme-line", "its row's line");
+		await waitFor(() =>
+			assert.equal(document.querySelector(TRIGGER)?.textContent, "ThemeLight, dark or as the deviceSystem"),
+		);
 		assert.equal(scheme(), undefined, "the device decides");
 		await pick("dark");
 		await waitFor(() => assert.equal(scheme(), "dark", "dark at once"));
@@ -106,7 +103,7 @@ describe("the personal theme on stand-ins (desktop)", () => {
 
 	it("draws the saved theme on a page started again", async () => {
 		await opened([[Theme, "light"]]);
-		await waitFor(() => assert.equal(document.querySelector(TRIGGER)?.textContent, "Light"));
+		await waitFor(() => assert.match(document.querySelector(TRIGGER)?.textContent ?? "", /Light$/));
 		assert.equal(scheme(), "light");
 	});
 });

@@ -1,0 +1,5 @@
+/* A preference's choice (choice.tsx): a refusal under its row, where the row's text starts. Elanor's tokens only. */
+.failure {
+	padding-block: var(--semantic-dimension-space-padding-x-small);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+}

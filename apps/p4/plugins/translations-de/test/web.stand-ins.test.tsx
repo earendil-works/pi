@@ -95,12 +95,12 @@ describe("the German catalogs", () => {
 		// This tab's sign-in: `s1`.
 		sessionStorage.setItem(PAGE_SIGN_IN_STORAGE, "s1.secret");
 		page.render(<Root />);
-		const language = '[data-preference="pi.chrome.language"]';
+		const language = '[data-preference-choice="pi.chrome.language"]';
 		await waitFor(() =>
 			assert.equal(document.querySelector(language)?.textContent, "SpracheBrowsersprache", "the language's row"),
 		);
 		assert.equal(
-			document.querySelector('[data-preference="pi.chrome.theme"]')?.textContent,
+			document.querySelector('[data-preference-choice="pi.chrome.theme"]')?.textContent,
 			"FarbschemaSystem",
 			"the theme's row",
 		);

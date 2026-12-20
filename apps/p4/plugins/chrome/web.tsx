@@ -35,6 +35,7 @@ import { Frame } from "./frame.tsx";
 import { LanguagePicker } from "./language.tsx";
 import { Language } from "./language-preference.ts";
 import { MeModalRoutePart } from "./me-modal-route.tsx";
+import { ProfileValueRowPart } from "./me-profile.tsx";
 import { messages } from "./messages.ts";
 import { PersonInitialPart } from "./person-initial.tsx";
 import { chromePlugin } from "./plugin.ts";
@@ -44,7 +45,6 @@ import { PluginsAppView, PluginsSettingRow } from "./plugins-page.tsx";
 import { pluginsRoute } from "./plugins-route.ts";
 import { PolicySettingRow } from "./policy-page.tsx";
 import { Theme } from "./preferences.ts";
-import { SettingValueRow } from "./setting-row.tsx";
 import { TextBigger, TextReset, TextSizeHold, TextSmaller } from "./text-size.tsx";
 import { AppearanceHold, ThemePicker } from "./theme.tsx";
 import { TitleBarItemPart, TitleBarTitlePart } from "./title-bar-items.tsx";
@@ -61,7 +61,7 @@ export default defineFacet((host, self) => {
 		componentOf(TitleBarTitle, TitleBarTitlePart),
 		componentOf(AppTiles, AppTilesPart),
 		componentOf(PersonInitial, PersonInitialPart),
-		componentOf(ProfileValueRow, SettingValueRow),
+		componentOf(ProfileValueRow, ProfileValueRowPart),
 	]);
 	self.contribute(Translations, messages.translations);
 	self.contribute(PiSettings, [

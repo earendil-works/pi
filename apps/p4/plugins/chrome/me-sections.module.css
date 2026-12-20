@@ -23,6 +23,18 @@
 	padding-block-start: 0;
 }
 
+/* The profile's name field: the row's end, its whole width. */
+.nameField.nameField {
+	flex: 1;
+	min-inline-size: 0;
+}
+
+/* A refusal under its row, where the row's text starts. */
+.failure {
+	padding-block: var(--semantic-dimension-space-padding-x-small);
+	padding-inline: var(--semantic-dimension-space-padding-small);
+}
+
 /* More sign-ins: under the rows, its text where theirs starts. */
 .more.more {
 	align-self: start;

@@ -1,56 +1,52 @@
-// `PreferenceChoice`'s implementation (`contract.web.ts`): a preference's choice among values, Elanor's dropdown named
-// by the row it stands in, a pick saved at once and a refusal under it.
+// `PreferenceChoice`'s implementation (`contract.web.ts`): a preference's choice among values as a row of the kit's
+// (`PickRow`), a pick saved at once and a refusal under the row.
 
-import { Dropdown } from "@earendil-works/elanor-react";
-import { ErrorLine, useAction, usePopup } from "@earendil-works/p4/v1/web";
+import { ErrorLine, PickRow, useAction } from "@earendil-works/p4/v1/web";
+import { useMemo } from "react";
+import styles from "./choice.module.css";
 import type { PreferenceChoiceProps } from "./contract.web.ts";
 
 /**
- * The choice (see `PreferenceChoice`): its open state the page's popup's (Back closes it), each pick of another value
- * sent through an action of its own that lets picks overlap, so the latest pick wins.
+ * The choice (see `PreferenceChoice`): each pick of another value sent through an action of its own that lets picks
+ * overlap, so the latest pick wins. A row's values are texts: a number value goes to the row as its text and back.
  */
 export function PreferenceChoicePart({
+	label,
+	description,
 	value,
 	placeholder,
 	options,
 	onPick,
-	labelledBy,
-	describedBy,
 	data,
 }: PreferenceChoiceProps<string | number>) {
-	const popup = usePopup();
 	const action = useAction();
+	const offered = useMemo(
+		() => options.map((option) => ({ value: String(option.value), label: option.label })),
+		[options],
+	);
+	// No value: the placeholder stands as the chosen one, picking it changes nothing.
+	const shown = value === null ? [{ value: NONE, label: placeholder ?? "" }, ...offered] : offered;
 	return (
 		<>
-			<Dropdown.Root<string | number>
-				items={options}
-				onOpenChange={popup.onOpenChange}
-				onValueChange={(next) => {
-					if (next !== null && next !== value) action.overlap((ctx) => onPick(next, ctx));
+			<PickRow
+				data={data}
+				description={description}
+				label={label}
+				onPick={(text) => {
+					const next = options.find((option) => String(option.value) === text)?.value;
+					if (next !== undefined && next !== value) action.overlap((ctx) => onPick(next, ctx));
 				}}
-				open={popup.open}
-				value={value}
-			>
-				<Dropdown.Trigger aria-describedby={describedBy} aria-labelledby={labelledBy} {...data}>
-					<Dropdown.Value placeholder={placeholder} />
-					<Dropdown.Icon />
-				</Dropdown.Trigger>
-				<Dropdown.Portal>
-					<Dropdown.Positioner>
-						<Dropdown.Popup data-preference-options="">
-							<Dropdown.List>
-								{options.map((option) => (
-									<Dropdown.Item data-preference-option={option.value} key={option.value} value={option.value}>
-										<Dropdown.ItemText>{option.label}</Dropdown.ItemText>
-										<Dropdown.ItemIndicator />
-									</Dropdown.Item>
-								))}
-							</Dropdown.List>
-						</Dropdown.Popup>
-					</Dropdown.Positioner>
-				</Dropdown.Portal>
-			</Dropdown.Root>
-			<ErrorLine text={action.error} />
+				options={shown}
+				value={value === null ? NONE : String(value)}
+			/>
+			{action.error === undefined ? null : (
+				<li className={styles.failure}>
+					<ErrorLine text={action.error} />
+				</li>
+			)}
 		</>
 	);
 }
+
+/** The placeholder's value in the row: one no option has (theirs are names, language tags, numbers, ""). */
+const NONE = "\u0000";

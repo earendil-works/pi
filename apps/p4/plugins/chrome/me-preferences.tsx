@@ -1,17 +1,15 @@
 // The Preferences section of the person's own modal route: every preference's row (`PreferenceViews`) under its
-// group's heading, the groups in the order they first come (two plugins naming one group by the same text share it),
-// the rows of no group last. The section draws each row (the title, the line under it); the preference's own component
-// draws its control at the row's end, named by the row, in a boundary of its own: a failing one leaves the others.
-// The current Pi's owner also sees Start app under This Pi.
+// group's heading, each group a list of the kit's rows as on a Settings face, the groups in the order they first come
+// (two plugins naming one group by the same text share it), the rows of no group last. The preference's own component
+// draws its row from its title and line, in a boundary of its own: a failing one leaves the others. The current Pi's
+// owner also sees Start app under This Pi.
 
-import { Grid } from "@earendil-works/elanor-react";
 import type { MessageData } from "@earendil-works/p4/v1";
-import { RowHeading, useMessages, useMessageText, useRegistry } from "@earendil-works/p4/v1/web";
+import { RowHeading, RowList, useMessages, useMessageText, useRegistry } from "@earendil-works/p4/v1/web";
 import { type PreferenceView, PreferenceViews } from "@earendil-works/p4/v1/web/preferences";
 import { type ReactNode, useMemo } from "react";
 import styles from "./me-sections.module.css";
 import { messages } from "./messages.ts";
-import { SettingRow, SettingRows } from "./setting-row.tsx";
 import { StartAppPreference } from "./start-app.tsx";
 import { ViewBoundary } from "./view-boundary.tsx";
 
@@ -28,11 +26,11 @@ export function Preferences() {
 			{groups.map((group) => (
 				<section className={styles.group} data-preference-group={group.heading ?? ""} key={group.heading ?? ""}>
 					{group.heading === undefined ? null : <RowHeading>{group.heading}</RowHeading>}
-					<SettingRows>
+					<RowList>
 						{group.views.map((view) => (
 							<PreferenceRow key={view.preference.name} view={view} />
 						))}
-					</SettingRows>
+					</RowList>
 				</section>
 			))}
 			<StartAppPreference />
@@ -64,25 +62,22 @@ function preferenceGroups(
 	return rest.length === 0 ? groups : [...groups, { heading: undefined, views: rest }];
 }
 
-/** A preference's row: its title and line, its control at the end; the whole row in its boundary. */
+/** A preference's row as its component draws it from its title and line, in its boundary. */
 function PreferenceRow({ view }: { readonly view: PreferenceView }) {
 	const { t } = useMessages(messages);
 	const text = useMessageText();
-	const { component: Control } = view;
+	const { component: Row } = view;
 	return (
-		<ViewBoundary code={[Control]} details={t("details")} frame={FailedRow} title={t("stopped")} what="a preference">
-			<SettingRow
-				data={{ "data-preference": view.preference.name }}
+		<ViewBoundary code={[Row]} details={t("details")} frame={FailedRow} title={t("stopped")} what="a preference">
+			<Row
 				description={view.description === undefined ? undefined : text(view.description)}
 				label={text(view.title)}
-			>
-				{(named) => <Control {...named} />}
-			</SettingRow>
+			/>
 		</ViewBoundary>
 	);
 }
 
-/** A failed row: its failure across the grid's whole width, where the row stood. */
+/** A failed row: its failure in the list, where the row stood. */
 function FailedRow({ children }: { readonly children: ReactNode }) {
-	return <Grid.Item>{children}</Grid.Item>;
+	return <li>{children}</li>;
 }
