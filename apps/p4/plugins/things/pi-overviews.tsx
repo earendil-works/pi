@@ -3,12 +3,13 @@
 // opening their sheet (`PersonManageRows`: roles by place, groups, sign-ins, Make owner or Remove as owner, End
 // sign-ins, Remove from this Pi); All groups, every group in the Pi with its manager and member count (`useAllGroups`), a
 // group's row opening its page; and All invite links, every open link by the place it was made in
-// (`useAllInviteLinks`), each row the same as Share's, opening the same sheet with who came through it and Revoke. Each
+// (`useAllInviteLinks`), each row opening Share's sheet with who came through it and Revoke. Each
 // a row of "This Pi", its list in a sheet (Back closes it).
 
 import {
 	compareNames,
 	type PersonId,
+	PI_WORKSPACE,
 	type PiGroupRow,
 	type PiLinkRow,
 	type PiPersonRow,
@@ -30,13 +31,14 @@ import {
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { useAllGroups, useAllInviteLinks, useAllPeople, useDialog, usePlaceAt } from "@earendil-works/p4/v1/web/kit";
-import { useMemo, useState } from "react";
+import { memo, useMemo, useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
-import { GoneCloses, LinkRowView, LinkSheet } from "./link-rows.tsx";
+import { GoneCloses, LinkSheet, useLinkLine, useLinkName } from "./link-rows.tsx";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { usePartyMark } from "./party-label.ts";
 import { pluginsNamedBy, usePeopleTexts } from "./people-lines.ts";
 import { PersonManageRows, signInsOf, useSignInsByPerson } from "./person-manage.tsx";
+import { INFO } from "./workspace-info.ts";
 
 /** "All people ›": everyone in the Pi, in a sheet. */
 export function AllPeopleRow() {
@@ -274,21 +276,24 @@ export function AllLinksRow() {
 	);
 }
 
-/** The open links by the place they were made in (places by name), soonest to expire first in each. */
+/** The open links by place (Global first), soonest to expire first in each. */
 function AllLinksSheet({ onClose }: { readonly onClose: () => void }) {
 	const { t } = useMessages(page);
 	const { sheet, open } = useDialog(onClose);
 	const listed = useAllInviteLinks();
 	const rows = listed.kind === "ready" ? listed.rows : undefined;
 	const placeAt = usePlaceAt();
-	const places = useMemo(() => byPlace(rows ?? [], placeAt), [rows, placeAt]);
+	const root = useWorkspace(PI_WORKSPACE, INFO);
+	const pi = root.kind === "ready" ? root.held.data.info.workspace : undefined;
+	const places = useMemo(() => byPlace(rows ?? [], placeAt, pi), [rows, placeAt, pi]);
 	// The link whose sheet is open, by its id (its row read live from the list).
 	const [shown, setShown] = useState<PiLinkRow["invite"] | undefined>(undefined);
 	if (!open) return null;
 	const row = rows?.find((each) => each.invite === shown);
 	return (
 		<SheetFrame onClose={sheet.close} title={t("allLinks")}>
-			<RowNote>{t("allLinksLine")}</RowNote>
+			{listed.kind === "loading" ? <RowNote>{t("loadingLinks")}</RowNote> : null}
+			{places.length > 0 ? <RowNote>{t("allLinksLine")}</RowNote> : null}
 			<ErrorLine text={listed.kind === "failed" ? listed.error : undefined} />
 			{rows !== undefined && rows.length === 0 ? <RowNote>{t("noLinksYet")}</RowNote> : null}
 			{places.map(({ place, workspace, links }) => (
@@ -296,7 +301,7 @@ function AllLinksSheet({ onClose }: { readonly onClose: () => void }) {
 					<RowHeading>{place}</RowHeading>
 					<RowList>
 						{links.map((each) => (
-							<LinkRowView key={each.invite} link={each.link} onOpen={setShown} />
+							<PlacedLinkRow key={each.invite} link={each.link} onOpen={setShown} />
 						))}
 					</RowList>
 				</div>
@@ -313,6 +318,27 @@ function AllLinksSheet({ onClose }: { readonly onClose: () => void }) {
 		</SheetFrame>
 	);
 }
+
+/** Share's summary in a description so the expiry can wrap instead of being cut on a phone. */
+const PlacedLinkRow = memo(function PlacedLinkRow({
+	link,
+	onOpen,
+}: {
+	readonly link: PiLinkRow["link"];
+	readonly onOpen: (invite: PiLinkRow["invite"]) => void;
+}) {
+	const name = useLinkName();
+	const line = useLinkLine();
+	return (
+		<ValueRow
+			data={{ "data-things-link": link.invite }}
+			Icon={LinkIcon}
+			label={<span data-things-link-note="">{name(link)}</span>}
+			description={line(link)}
+			onChoose={() => onOpen(link.invite)}
+		/>
+	);
+});
 
 /** A link's sheet, Revoke through the Share of the workspace it was made in. */
 function PlacedLinkSheet({
@@ -334,10 +360,11 @@ function PlacedLinkSheet({
 	return <LinkSheet gone={gone} link={row?.link} onClose={onClose} share={share} workspace={at} />;
 }
 
-/** The links by place: places by name as `placeAt` names them, each place's links soonest to expire first. */
+/** Global, then places by name, each place's links soonest to expire first. */
 function byPlace(
 	rows: readonly PiLinkRow[],
 	placeAt: (workspace: WorkspaceId, name: string) => string,
+	pi: WorkspaceId | undefined,
 ): readonly { place: string; workspace: WorkspaceId; links: readonly PiLinkRow[] }[] {
 	const places = new Map<WorkspaceId, { place: string; links: PiLinkRow[] }>();
 	for (const row of rows) {
@@ -351,7 +378,7 @@ function byPlace(
 			workspace,
 			links: links.sort((a, b) => a.link.expiresAt - b.link.expiresAt || a.invite.localeCompare(b.invite)),
 		}))
-		.sort((a, b) => a.place.localeCompare(b.place));
+		.sort((a, b) => Number(b.workspace === pi) - Number(a.workspace === pi) || a.place.localeCompare(b.place));
 }
 
 /** A hold reading no member. */

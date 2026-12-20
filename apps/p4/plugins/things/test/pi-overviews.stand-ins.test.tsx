@@ -244,6 +244,48 @@ describe("This Pi's people, groups and links on stand-ins (desktop)", () => {
 		assert.equal(ownerRole.tagName, "DIV", "an owner's roles remove nothing");
 	});
 
+	it("puts Global first, then each place's links in expiry order, and keeps the empty state live", async () => {
+		const invite = (note: string, expiresAt: EpochMs): StandInLink => ({
+			// The stand-in accepts literal invite ids, distinct from their display names.
+			invite: `id-${note}` as LinkRow["invite"],
+			note,
+			role: "participant",
+			target: null,
+			uses: "unlimited",
+			used: 0,
+			group: null,
+			expiresAt,
+			by: { kind: "person", person: ANNA, name: "Anna" },
+			people: [],
+		});
+		const soon = ids.epochMs(Date.now() + 86_400_000);
+		const later = ids.epochMs(soon + 86_400_000);
+		page = await thingsProbe(
+			"settings",
+			{},
+			{
+				w: PI,
+				as: { person: ANNA, name: "Anna", owner: true },
+				tree: { ...tree([], [invite("A", later), invite("B", soon)]), invites: [invite("C", later)] },
+				people: [ANNA_ROW],
+				viewport: DESKTOP,
+			},
+		);
+		await page.user.click(await present("[data-things-all-links-open]"));
+		await present(`[data-things-all-links-place="${PI}"]`);
+		assert.deepEqual(
+			Array.from(
+				document.querySelectorAll("[data-things-all-links-place] [data-things-link-note]"),
+				(row) => row.textContent,
+			),
+			["C", "B", "A"],
+		);
+		page.behavior.setInvites(PI, []);
+		page.behavior.setInvites(family, []);
+		await absent("[data-things-all-links-place]");
+		assert.match(document.body.textContent ?? "", /No open invite links\. Create one in Share\./);
+	});
+
 	it("Revoke names who leaves the Pi with the link", async () => {
 		const link: StandInLink = {
 			invite: "i1" as LinkRow["invite"],
