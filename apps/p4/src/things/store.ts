@@ -51,6 +51,7 @@ import {
 	POLICY_REPORTER,
 	POLICY_VALUES_REPORTER,
 } from "../config/pi-config.ts";
+import type { Asks } from "./access-rules.ts";
 import { ArchiveWrites } from "./archive.ts";
 import { archivedRows } from "./archived-lists.ts";
 import { type Caches, openCaches } from "./caches.ts";
@@ -167,7 +168,16 @@ import { RequestStore, requestFormAllows } from "./request-store.ts";
 import { RequestForms } from "./request-tables.ts";
 import { makeFromRequest, ThingRequestForm, thingRequestKinds } from "./request-thing.ts";
 import { isRestoreRefusal, ThingRestores } from "./restores.ts";
-import { extrasRefusal, openRefusal, RoleWrites, type RowAt, roleRowRefusal } from "./role-rows.ts";
+import {
+	extrasRefusal,
+	noRoleThere,
+	openRefusal,
+	type RoleRowArgs,
+	type RoleTarget,
+	RoleWrites,
+	type RowAt,
+	roleRowRefusal,
+} from "./role-rows.ts";
 import { RowFacts } from "./row-facts.ts";
 import { participant, reaches } from "./rungs.ts";
 import { RunsFacts } from "./runs-facts.ts";
@@ -260,6 +270,14 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const personsRemovedSteps = self.registry(PersonsRemoved);
 		const groupSources = self.registry(PluginGroupSources);
 		const verifiedGroupSource = (key: ManagedByKey) => groupSources.value.get(key)?.value.kind === "verified";
+		/** Why role row `row` may not be put at `target` (`setRole`, `setRoleExtra`), at the write's turn, server code's too. */
+		const roleWriteRefusal = (asks: Asks, target: RoleTarget, row: RoleRowArgs): void => {
+			// A live workspace only (an archived one is no workspace until restored).
+			liveRefusal(asks.reads, target.workspace);
+			roleRowRefusal(asks.reads, rowAt(target.workspace, target.thing), row.party);
+			rosterGrantRefusal(asks.reads, row, verifiedGroupSource);
+			extrasRefusal(asks, target, row.party, row.extras);
+		};
 		const cleanups = self.registry(ThingCleanups);
 		const runningCalls = self.registry(ThingCalls);
 		const calls = () => runningCalls.value;
@@ -1416,22 +1434,64 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 					if ((await tx.get(t.home, { mark: HOME })) === undefined) tx.put(t.home, { mark: HOME, app });
 					return null;
 				}, ctx),
-			setRole: ({ caller, workspace, thing, party, role, extras = [], source, by }, ctx) =>
-				write(
-					(tx) => roles.put(tx, { at: thing ?? workspace, party, role, extras, source, by }),
+			setRole: ({ caller, workspace, thing, party, role, extras = [], source, by }, ctx) => {
+				const row: RoleRowArgs = { at: thing ?? workspace, party, role, extras, source, by };
+				return write(
+					(tx) => roles.put(tx, row),
+					ctx,
+					guarded(
+						caller,
+						(c) => allOf(shareCheck({ workspace, thing }, c), offerCheck({ workspace, caller: c, party })),
+						(asks) => roleWriteRefusal(asks, { workspace, thing }, row),
+					),
+				);
+			},
+			setRung: ({ caller, workspace, thing, party, role, source, by }, ctx) => {
+				// The row as staged, which the check reads at the write's turn.
+				let row: RoleRowArgs | undefined;
+				return write(
+					async (tx) => {
+						const kept =
+							role === "none" ? [] : (await roles.held(tx, world!.rules, { workspace, thing }, party)).extras;
+						row = { at: thing ?? workspace, party, role, extras: kept, source, by };
+						return roles.put(tx, row);
+					},
+					ctx,
+					guarded(
+						caller,
+						(c) => allOf(shareCheck({ workspace, thing }, c), offerCheck({ workspace, caller: c, party })),
+						(asks) => roleWriteRefusal(asks, { workspace, thing }, row!),
+					),
+				);
+			},
+			setRoleExtra: ({ caller, workspace, thing, party, extra, on, source, by }, ctx) => {
+				let row: RoleRowArgs | undefined;
+				return write(
+					async (tx) => {
+						const held = await roles.held(tx, world!.rules, { workspace, thing }, party);
+						const rest = held.extras.filter((name) => name !== extra);
+						row = {
+							at: thing ?? workspace,
+							party,
+							role: held.role,
+							extras: on ? [...rest, extra] : rest,
+							source,
+							by,
+						};
+						// A party with no role there gets no row: the check refuses it.
+						return held.role === "none" ? null : roles.put(tx, row);
+					},
 					ctx,
 					guarded(
 						caller,
 						(c) => allOf(shareCheck({ workspace, thing }, c), offerCheck({ workspace, caller: c, party })),
 						(asks) => {
-							// A live workspace only (an archived one is no workspace until restored), server code's too.
-							liveRefusal(asks.reads, workspace);
-							roleRowRefusal(asks.reads, rowAt(workspace, thing), party);
-							rosterGrantRefusal(asks.reads, { at: thing ?? workspace, party, role }, verifiedGroupSource);
-							extrasRefusal(asks, { workspace, thing }, party, extras);
+							if (row!.role === "none") throw noRoleThere(party, thing ?? workspace);
+							roleWriteRefusal(asks, { workspace, thing }, row!);
 						},
 					),
-				),
+				);
+			},
 			unsetRole: ({ caller, workspace, thing, party }, ctx) =>
 				write(
 					async (tx) => roles.remove(tx, thing ?? workspace, party),

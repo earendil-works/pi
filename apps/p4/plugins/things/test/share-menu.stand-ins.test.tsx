@@ -151,8 +151,8 @@ describe("a party's Role in Share on stand-ins (desktop)", () => {
 		assert.deepEqual(
 			page.log.calls.map(({ method, params, args }) => ({ method, params, args })),
 			[
-				{ method: "setRole", params: { workspace: TEAM }, args: { party: kim, role: "viewer", extras: [] } },
-				{ method: "setRole", params: { workspace: TEAM }, args: { party: leo, role: "participant", extras: [] } },
+				{ method: "setRole", params: { workspace: TEAM }, args: { party: kim, role: "viewer" } },
+				{ method: "setRole", params: { workspace: TEAM }, args: { party: leo, role: "participant" } },
 				{ method: "unsetRole", params: { workspace: TEAM }, args: { party: leo } },
 				{ method: "setRole", params: { workspace: TEAM }, args: { party: kim, role: "none" } },
 			],

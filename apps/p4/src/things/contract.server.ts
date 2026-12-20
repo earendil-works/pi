@@ -555,7 +555,8 @@ export const ThingsStore = thingsPlugin.local("store", {
 	// and the two internal Role and Make raises (no stored changes).
 	// 32: `setPushed` takes every field a step answered at once. 33: `readRequest` can select an exact card. 34: a push
 	// step's claim is its caller's (`pushStep`, `endPushStep` by `claim`). 35: `inviteLink`. 36: its `caller`.
-	version: 36,
+	// 37: `setRung` and `setRoleExtra`, each changing one part of a role row.
+	version: 37,
 	params: {},
 	members: {
 		...RUNS_MEMBERS,
@@ -725,8 +726,8 @@ export const ThingsStore = thingsPlugin.local("store", {
 		/**
 		 * Sets `party`'s role row at `workspace`, or on `thing` (living or coming down there): `role` a rung or `none`,
 		 * `extras` plugin roles; written by `source` (`manual` by hand, the system, an invite) and set by `by` (Share's
-		 * "Why?"). One row per party and place or thing, replaced. A row for a session's agents outside their session makes
-		 * that session Private in the same commit (target §11, "A setup agent"). With `caller` (`Workspace.setRole`),
+		 * "Why?"). One row per party and place or thing, replaced: server code's. A row for a session's agents outside
+		 * their session makes that session Private in the same commit (target §11, "A setup agent"). With `caller`,
 		 * checked at the write's turn: Share there (Admin, and Admin on the thing for a thing's row), a party the pickers
 		 * offer, a workspace-managed group only in its subtree, never the owner's row at Pi.
 		 */
@@ -737,6 +738,38 @@ export const ThingsStore = thingsPlugin.local("store", {
 				party: Party,
 				role: Role,
 				extras: opt(arr(str({ max: 200 }))),
+				source: Source,
+				by: Source,
+				caller: opt(Caller),
+			}),
+		),
+		/**
+		 * Sets `party`'s rung at `workspace`, or on `thing` there, keeping the rest of its row (`RoleWrites.held`; no plugin
+		 * role with `none`): `Workspace.setRole`, checked as `setRole`.
+		 */
+		setRung: method(
+			obj({
+				workspace: WorkspaceId,
+				thing: opt(ThingId),
+				party: Party,
+				role: Role,
+				source: Source,
+				by: Source,
+				caller: opt(Caller),
+			}),
+		),
+		/**
+		 * Adds plugin role `extra` to `party`'s row at `workspace`, or on `thing` there (`on`), or takes it off, keeping the
+		 * rest (`RoleWrites.held`): a party with no row of its own there gets one with its role there
+		 * (`Workspace.setRoleExtra`, checked as `setRole`); refused for a party with no role there.
+		 */
+		setRoleExtra: method(
+			obj({
+				workspace: WorkspaceId,
+				thing: opt(ThingId),
+				party: Party,
+				extra: str({ max: 200 }),
+				on: bool(),
 				source: Source,
 				by: Source,
 				caller: opt(Caller),

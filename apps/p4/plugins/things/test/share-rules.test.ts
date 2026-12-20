@@ -1,12 +1,11 @@
 // Share's pure rules (`share-order.ts`, `share.ts`; target §11, §14, §18), as tables: the rows'
 // order (owners first, then by role, then named parties by name, unnamed agents last; the people here first where
-// known), and what a role choice writes (the plugin roles a row on its target may hold: offered there, or held by its
-// own row there).
+// known), and what a role choice writes (each only what it names: the server keeps the rest of the row).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import "@earendil-works/p4/v1";
-import { BACKGROUND_CONTEXT as context, type RoleValue, type ShareRow } from "@earendil-works/p4/v1";
+import { BACKGROUND_CONTEXT as context, type ShareRow } from "@earendil-works/p4/v1";
 import { ids } from "@earendil-works/p4/v1/testing";
 import { write } from "../share.ts";
 import { hereFirst, isHere, shareOrder } from "../share-order.ts";
@@ -78,45 +77,39 @@ describe("Share's order by role, and with who is here", () => {
 	});
 });
 
-// M2b review (Astra must 3): Share copied every plugin role a row has, from wherever, to the row it writes; `setRole`
-// refuses one not offered there that the party's own row there doesn't hold, so Editor on a board was refused.
 describe("what a role choice writes", () => {
-	const MODERATOR: RoleValue = { name: "test.moderator", label: { namespace: "test", key: "moderator", params: [] } };
-	const HELPER: RoleValue = { name: "test.helper", label: { namespace: "test", key: "helper", params: [] } };
-	/** The `setRole` calls `choose` makes for `shown`, with `offered` offered on its target. */
-	async function written(shown: ShareRow, choice: Parameters<typeof write>[2], offered: readonly RoleValue[]) {
-		const calls: unknown[] = [];
+	const MODERATOR = "test.moderator";
+	/** The calls `write` makes for `shown`'s choice `choice` on thing `thing`, each as its method and arguments. */
+	async function written(shown: ShareRow, choice: Parameters<typeof write>[2], thing = ids.thing("board")) {
+		const calls: [string, unknown][] = [];
+		const record = (method: string) => async (args: unknown) => {
+			calls.push([method, args]);
+			return null;
+		};
 		const share = {
-			setRole: async (args: unknown) => {
-				calls.push(args);
-				return null;
-			},
-			unsetRole: async () => null,
+			setRole: record("setRole"),
+			setRoleExtra: record("setRoleExtra"),
+			unsetRole: record("unsetRole"),
 		} as unknown as Parameters<typeof write>[0];
-		await write(share, shown, choice, offered, undefined, context);
-		return calls.map((call) => (call as { readonly extras?: readonly string[] }).extras);
+		await write(share, shown, choice, thing, context);
+		return calls;
 	}
 
-	it("keeps the roles offered there and those its own row there holds, never one set elsewhere not offered there", async () => {
-		const editor = { kind: "rung", role: "editor" } as const;
-		// Moderator comes down from the place; the board offers none, and Kim has no row on it.
-		const fromAbove = row("kim", { rowHere: false, extras: [MODERATOR.name], extrasHere: [] });
-		assert.deepEqual(await written(fromAbove, editor, []), [[]], "a role set elsewhere, not offered on the board");
-		assert.deepEqual(await written(fromAbove, editor, [MODERATOR]), [[MODERATOR.name]], "offered there: kept");
-		// Kim's own row holds Moderator, whose kind went: a rung change keeps it.
-		const held = row("kim", { extras: [MODERATOR.name], extrasHere: [MODERATOR.name] });
-		assert.deepEqual(await written(held, editor, []), [[MODERATOR.name]], "the role Kim's own row holds");
-		// M2b recheck (Astra must 1): Admin wins outright (no plugin role shown), yet Kim's own row still holds
-		// Moderator.
-		const admin = row("kim", { role: "admin", extras: [], extrasHere: [MODERATOR.name] });
-		assert.deepEqual(await written(admin, editor, []), [[MODERATOR.name]], "Admin to Editor keeps Kim's own role");
-		// M2b recheck 2 (Astra should): a row an earlier store kept may name a role twice; `setRole` refuses that.
-		const twice = row("kim", { extras: [MODERATOR.name], extrasHere: [MODERATOR.name, MODERATOR.name] });
-		assert.deepEqual(await written(twice, editor, [MODERATOR]), [[MODERATOR.name]], "each role once");
-		// A plugin role toggled: added beside what is kept, or taken off.
-		const toggle = { kind: "extra", role: HELPER.name } as const;
-		assert.deepEqual(await written(fromAbove, toggle, [HELPER]), [[HELPER.name]], "Helper added, Moderator not kept");
-		const both = row("kim", { extras: [MODERATOR.name, HELPER.name], extrasHere: [MODERATOR.name, HELPER.name] });
-		assert.deepEqual(await written(both, toggle, [HELPER]), [[MODERATOR.name]], "Helper taken off");
+	it("sends a rung alone, one plugin role toggled as shown, Use inherited and None, each on the thing", async () => {
+		const kim = row("kim", { extras: [MODERATOR], extrasHere: [MODERATOR] });
+		const board = ids.thing("board");
+		assert.deepEqual(await written(kim, { kind: "rung", role: "viewer" }), [
+			["setRole", { party: kim.party, role: "viewer", thing: board }],
+		]);
+		assert.deepEqual(await written(kim, { kind: "extra", role: MODERATOR }), [
+			["setRoleExtra", { party: kim.party, extra: MODERATOR, on: false, thing: board }],
+		]);
+		assert.deepEqual(await written(row("leo"), { kind: "extra", role: MODERATOR }), [
+			["setRoleExtra", { party: row("leo").party, extra: MODERATOR, on: true, thing: board }],
+		]);
+		assert.deepEqual(await written(kim, { kind: "inherit" }), [["unsetRole", { party: kim.party, thing: board }]]);
+		assert.deepEqual(await written(kim, { kind: "remove" }), [
+			["setRole", { party: kim.party, role: "none", thing: board }],
+		]);
 	});
 });

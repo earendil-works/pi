@@ -22,7 +22,7 @@ import {
 	type Tx,
 	type WorkspaceId,
 } from "@earendil-works/p4/v1";
-import type { Asks } from "./access-rules.ts";
+import type { AccessRules, Asks } from "./access-rules.ts";
 import type { Reads } from "./caches.ts";
 import {
 	AGENT_KEY_PREFIX,
@@ -37,8 +37,18 @@ import {
 	sourceKey,
 } from "./contract.ts";
 import { messages } from "./messages.ts";
+import type { RoleAnswer } from "./role-at.ts";
 import { admin, editor, type Role } from "./rungs.ts";
 import { NO_PARENT, NOT_ARCHIVED, Roles, type Tables } from "./tables.ts";
+
+/** Where a role row is set: at a workspace, or on a thing seen from it (living or coming down there). */
+export type RoleTarget = { readonly workspace: WorkspaceId; readonly thing: ThingId | undefined };
+
+/** A party's role at a target and the plugin roles a change of one part of its row keeps (`RoleWrites.held`). */
+export type HeldRole = { readonly role: Role; readonly extras: readonly string[] };
+
+/** No role at a target, so nothing to keep. */
+const NO_ROLE_HELD: HeldRole = { role: "none", extras: [] };
 
 /** A role row as a write puts it: where, for whom, which role and plugin roles, what wrote it and who set it. */
 export type RoleRowArgs = {
@@ -87,6 +97,23 @@ export class RoleWrites {
 		if (party.kind === "agent" && role !== "none")
 			await this.#privateOutside(tx, party.session, await this.#placeOf(tx, at));
 		return null;
+	}
+
+	/**
+	 * What a write changing one part of `party`'s row at `target` keeps of the rest (`Workspace.setRole`,
+	 * `setRoleExtra`): its own row's rung and plugin roles there, read through `tx` (a change committed just before is
+	 * kept); without one, its role there from elsewhere (an own row above, a group's) as Share shows it, with those of
+	 * its plugin roles the target offers its audience (none it doesn't offer: the write's check would refuse it).
+	 */
+	async held(tx: Tx, rules: AccessRules, target: RoleTarget, party: Party): Promise<HeldRole> {
+		const key = partyKey(party);
+		const own = await tx.get(this.#t.roles, { at: target.thing ?? target.workspace, partyKey: key });
+		if (own !== undefined) return { role: own.role, extras: own.extras };
+		const there = roleThere(rules, target, key);
+		if (there === undefined) return NO_ROLE_HELD;
+		const roles = rules.rolesAt(target.workspace, target.thing);
+		const offered = new Set((party.kind === "agent" ? roles.agents : roles.people).map(({ name }) => name));
+		return { role: there.role, extras: there.extras.filter((extra) => offered.has(extra)) };
 	}
 
 	/**
@@ -149,6 +176,17 @@ export class RoleWrites {
 		if (line !== undefined && !line.private)
 			tx.update(this.#t.workspaces, { workspace: line.workspace }, { private: true });
 	}
+}
+
+/**
+ * Party `key`'s role at `target` as Share shows it (`AccessRules.shareRole`); none on a thing not available there, which
+ * the write's check refuses.
+ */
+function roleThere(rules: AccessRules, { workspace, thing }: RoleTarget, key: PartyKey): RoleAnswer | undefined {
+	const parties = rules.partiesOfKey(key);
+	if (thing === undefined) return rules.shareRole(parties, workspace, undefined);
+	const given = rules.available(workspace, thing);
+	return given === undefined ? undefined : rules.shareRole(parties, workspace, { thing, given });
 }
 
 /** A row the system writes: its party's `role` at `at`, written and set by the system as `as`. */
@@ -224,6 +262,13 @@ export function extrasRefusal(
 			});
 		seen.add(extra);
 	}
+}
+
+/** The refusal of a plugin role for `party` at `at` (`setRoleExtra`), where the party has no role: Share lists no row. */
+export function noRoleThere(party: Party, at: ThingOrWorkspaceId): Error {
+	return invalid("args", `things: ${partyKey(party)} has no role at ${at}: give it a role first`, {
+		message: messages.message("noRoleThere"),
+	});
 }
 
 /**

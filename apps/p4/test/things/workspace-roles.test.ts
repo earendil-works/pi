@@ -2,27 +2,37 @@
 // kinds of the things living there or coming down name in a tick, per audience, each once, given with Share and live (a
 // thing made or removed there or above, its kind uninstalled or back); `setRole` adds only such a role (`roleUnknown`
 // for a name not offered, one named twice, or one of another kind on a thing's row), a row keeping the ones it holds.
+// And a role write changes only what it names (`Workspace.setRole`, `setRoleExtra`, applied on the row as stored): a
+// rung keeps the plugin roles its own row there holds and those the party has there from elsewhere that the target
+// offers; a plugin role turned on or off keeps the rung and the others; two at once both hold; none for a party with
+// no role there (`noRoleThere`).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	admin,
+	type Context,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	isChordError,
 	NO_THING,
 	type P4Principal,
+	type Party,
 	type PluginFacet,
+	partyKey,
 	plugin,
 	type Reference,
 	type Source,
+	type ThingId,
 	until,
 	viewer,
+	type WithTicks,
 	Workspace,
 	type WorkspaceId,
+	withTicks,
 } from "@earendil-works/p4/v1";
 import { thingServer } from "@earendil-works/p4/v1/server";
-import { ids, within } from "@earendil-works/p4/v1/testing";
+import { ids, refused, within } from "@earendil-works/p4/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
 import { ShareList } from "../../src/things/lists.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
@@ -33,6 +43,7 @@ const forums = plugin("test");
 const label = (key: string) => ({ namespace: "test", key, params: [] });
 const Moderator = forums.role("moderator", { label: label("moderator") });
 const Helper = forums.role("helper", { label: label("helper") });
+const Pinner = forums.role("pinner", { label: label("pinner") });
 
 /** A thread: read at Viewer; lock for Admin or a Moderator (everyone), help for a Helper (agents alone). */
 const Thread = forums.thing("thread", {
@@ -44,16 +55,31 @@ const Thread = forums.thing("thread", {
 	},
 });
 
-/** The thread's plugin. */
+/** A poll: read at Viewer; pin for Admin or a Pinner (people alone). */
+const Poll = forums.thing("poll", {
+	version: 1,
+	ticks: {
+		read: { label: label("read"), atLeast: viewer },
+		pin: { label: label("pin"), for: "people", atLeast: [admin, Pinner], gives: ["read"] },
+	},
+});
+
+/** The thread's and the poll's plugin. */
 const THREADS: PluginFacet<P4Principal> = {
 	name: "p4-test-threads",
-	facet: defineFacet((host) => thingServer(host, Thread, { implement: () => ({}) })),
+	facet: defineFacet((host) => {
+		thingServer(host, Thread, { implement: () => ({}) });
+		thingServer(host, Poll, { implement: () => ({}) });
+	}),
 };
 
 /** The thread's plugin uninstalled: a facet contributing nothing. */
 const NO_THREADS = defineFacet(() => {});
 
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
+
+/** A workspace's reference with Share. */
+type ShareOf = WithTicks<typeof Workspace, ["share"]>;
 
 let w: World;
 let store: Reference<typeof ThingsStore>;
@@ -246,6 +272,117 @@ describe("the roles a place offers", () => {
 			},
 			context,
 			{ principal: { kind: "person", person: owner.person, name: "Owner" } },
+		);
+	});
+});
+
+describe("a role write", () => {
+	/** `party`'s own row at `at` as stored: its rung and plugin roles, by name; none without one. */
+	const rowAt = async (at: WorkspaceId | ThingId, party: Party) => {
+		const rows = (await store.roles.at.page({ at }, 50, context)).items;
+		const row = rows.find((each) => partyKey(each.party) === partyKey(party));
+		return row === undefined ? undefined : { role: row.role, extras: [...row.extras].sort() };
+	};
+
+	/** Runs `fn` with `workspace`'s Share as the machine's owner. */
+	const asOwner = async <R>(workspace: WorkspaceId, fn: (share: ShareOf, ctx: Context) => Promise<R>): Promise<R> => {
+		const owner = await store.machineOwner({}, context);
+		return w.host.root(
+			async (ctx) => fn(withTicks(await ctx.get(Workspace, { workspace }), "share")!, ctx),
+			context,
+			{ principal: { kind: "person", person: owner.person, name: "Owner" } },
+		);
+	};
+
+	/** Team (a thread and a poll there: Moderator and Pinner offered) and Kim. */
+	const teamWithKim = async () => {
+		const team = await make(pi, "Team");
+		const thread = await store.make({ kind: Thread.name, workspace: team, name: "T", input: {}, by: BY }, context);
+		await store.make({ kind: Poll.name, workspace: team, name: "P", input: {}, by: BY }, context);
+		const kim: Party = { kind: "person", person: await store.createPerson({ name: "Kim", madeBy: BY }, context) };
+		return { team, kim, thread };
+	};
+
+	it("keeps the plugin roles the party's own row there holds through a rung change, also one no kind offers now", async () => {
+		const { team, kim, thread } = await teamWithKim();
+		await store.setRole(
+			{ workspace: team, party: kim, role: "viewer", extras: [Moderator.name], source: BY, by: BY },
+			context,
+		);
+		await asOwner(team, (share, ctx) => share.setRole({ party: kim, role: "editor" }, ctx));
+		assert.deepEqual(await rowAt(team, kim), { role: "editor", extras: [Moderator.name] }, "Kim's Moderator kept");
+		await store.remove({ workspace: team, thing: thread }, context);
+		await asOwner(team, (share, ctx) => share.setRole({ party: kim, role: "admin" }, ctx));
+		assert.deepEqual(await rowAt(team, kim), { role: "admin", extras: [Moderator.name] }, "kept with its kind gone");
+		await asOwner(team, (share, ctx) => share.setRole({ party: kim, role: "none" }, ctx));
+		assert.deepEqual(await rowAt(team, kim), { role: "none", extras: [] }, "None takes them with it");
+	});
+
+	it("keeps a plugin role the party has from elsewhere only where the target offers it", async () => {
+		const { team, kim } = await teamWithKim();
+		const below = await make(team, "Below");
+		const board = await store.make({ kind: Board.name, workspace: below, name: "B", input: {}, by: BY }, context);
+		await store.setRole(
+			{ workspace: team, party: kim, role: "viewer", extras: [Moderator.name], source: BY, by: BY },
+			context,
+		);
+		await asOwner(below, (share, ctx) => share.setRole({ party: kim, role: "editor" }, ctx));
+		assert.deepEqual(await rowAt(below, kim), { role: "editor", extras: [Moderator.name] }, "the thread offers it");
+		await asOwner(below, (share, ctx) => share.setRole({ party: kim, role: "editor", thing: board }, ctx));
+		assert.deepEqual(await rowAt(board, kim), { role: "editor", extras: [] }, "a board offers no Moderator");
+	});
+
+	it("turns one plugin role on or off, keeping the rung and the others", async () => {
+		const { team, kim } = await teamWithKim();
+		await store.setRole(
+			{ workspace: team, party: kim, role: "editor", extras: [Moderator.name], source: BY, by: BY },
+			context,
+		);
+		await asOwner(team, (share, ctx) => share.setRoleExtra({ party: kim, extra: Pinner.name, on: true }, ctx));
+		assert.deepEqual(
+			await rowAt(team, kim),
+			{ role: "editor", extras: [Moderator.name, Pinner.name].sort() },
+			"Pinner on beside Moderator",
+		);
+		await asOwner(team, (share, ctx) => share.setRoleExtra({ party: kim, extra: Moderator.name, on: false }, ctx));
+		assert.deepEqual(await rowAt(team, kim), { role: "editor", extras: [Pinner.name] }, "Moderator off, Pinner kept");
+		await unknownRole(
+			asOwner(team, (share, ctx) => share.setRoleExtra({ party: kim, extra: Helper.name, on: true }, ctx)),
+			"an agents' role on a person's row",
+		);
+	});
+
+	it("writes a row of its own with the party's role there for a plugin role from a party without one", async () => {
+		const { team, kim } = await teamWithKim();
+		await store.setRole({ workspace: pi, party: kim, role: "participant", source: BY, by: BY }, context);
+		await asOwner(team, (share, ctx) => share.setRoleExtra({ party: kim, extra: Pinner.name, on: true }, ctx));
+		assert.deepEqual(await rowAt(team, kim), { role: "participant", extras: [Pinner.name] });
+	});
+
+	it("refuses a plugin role for a party with no role there, writing nothing", async () => {
+		const { team, kim } = await teamWithKim();
+		await refused(
+			asOwner(team, (share, ctx) => share.setRoleExtra({ party: kim, extra: Pinner.name, on: true }, ctx)),
+			"invalid",
+			"noRoleThere",
+		);
+		assert.equal(await rowAt(team, kim), undefined);
+	});
+
+	it("keeps both of two writes sent at once: a rung and a plugin role, two plugin roles", async () => {
+		const { team, kim } = await teamWithKim();
+		await store.setRole({ workspace: team, party: kim, role: "viewer", source: BY, by: BY }, context);
+		await asOwner(team, (share, ctx) =>
+			Promise.all([
+				share.setRole({ party: kim, role: "editor" }, ctx),
+				share.setRoleExtra({ party: kim, extra: Moderator.name, on: true }, ctx),
+				share.setRoleExtra({ party: kim, extra: Pinner.name, on: true }, ctx),
+			]),
+		);
+		assert.deepEqual(
+			await rowAt(team, kim),
+			{ role: "editor", extras: [Moderator.name, Pinner.name].sort() },
+			"the rung and both plugin roles",
 		);
 	});
 });

@@ -433,8 +433,6 @@ To understand how the layer works (read, don't copy into plugins):
 Not built, things-layer parts only (the other planned items are their area docs'):
 - §7, §14: interface and kind lists for server code ([ERNDL-1427
   thingsSourceOf](https://linear.app/earendil/issue/ERNDL-1427)).
-- §11: Share's role menu changing only what it names, `setRung` and `setExtra` beside the whole-row `setRole`
-  ([ERNDL-1579 Share's role menu changes only what it names](https://linear.app/earendil/issue/ERNDL-1579)).
 - §14: `RolePlaces` rebuilding only the changed subtree, reaching only the views a change touches ([ERNDL-1563
   RolePlaces: rebuild only the changed subtree, reach only the views a change
   touches](https://linear.app/earendil/issue/ERNDL-1563)).

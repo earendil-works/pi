@@ -26,46 +26,32 @@ export function roleText(
 }
 
 /**
- * Writes a role choice for `row` (on `thing` when given): a rung or a plugin role set here, the row unset, or None. A
- * rung keeps the plugin roles a row here may hold (`keptExtras`); a plugin role toggled is added or taken off as the
- * sheet shows it (`row.extras`), beside those kept.
+ * Writes a role choice for `row` (on `thing` when given): a rung or a plugin role set here, the row unset, or None. Each
+ * changes only what it names, applied on the row as stored (a rung keeps the plugin roles, a plugin role the rung and
+ * the others): two choices sent at once, here or elsewhere, both hold. A plugin role is turned on or off as the sheet
+ * shows it (`row.extras`).
  */
 export function write(
-	share: Pick<ShareTicks, "setRole" | "unsetRole">,
+	share: Pick<ShareTicks, "setRole" | "setRoleExtra" | "unsetRole">,
 	row: ShareRow,
 	choice: RoleChoice,
-	offered: readonly RoleValue[],
 	thing: ThingId | undefined,
 	ctx: Context,
 ): Promise<unknown> {
 	const on = thing === undefined ? {} : { thing };
 	switch (choice.kind) {
 		case "rung":
-			return share.setRole({ party: row.party, role: choice.role, extras: keptExtras(row, offered), ...on }, ctx);
-		case "extra": {
-			const extras = keptExtras(row, offered).filter((each) => each !== choice.role);
-			if (!row.extras.includes(choice.role)) extras.push(choice.role);
-			return share.setRole({ party: row.party, role: row.role, extras, ...on }, ctx);
-		}
+			return share.setRole({ party: row.party, role: choice.role, ...on }, ctx);
+		case "extra":
+			return share.setRoleExtra(
+				{ party: row.party, extra: choice.role, on: !row.extras.includes(choice.role), ...on },
+				ctx,
+			);
 		case "inherit":
 			return share.unsetRole({ party: row.party, ...on }, ctx);
 		case "remove":
 			return share.setRole({ party: row.party, role: "none", ...on }, ctx);
 	}
-}
-
-/**
- * The plugin roles a row of `row`'s party's own on its target is written with when its rung changes (Share's role
- * pick, Add people, a group's Used in): every one its own row there holds (`extrasHere`, which `setRole` keeps though
- * no kind there offers it any more), then those it has from elsewhere (`extras`, what Share shows) that the target
- * offers to its audience (`offered`), each once (a row an earlier store kept may name one twice, which `setRole`
- * refuses); never one set elsewhere that the target doesn't offer.
- */
-export function keptExtras(row: Pick<ShareRow, "extras" | "extrasHere">, offered: readonly RoleValue[]): string[] {
-	const kept = new Set(row.extrasHere);
-	const names = new Set(offered.map((role) => role.name));
-	for (const name of row.extras) if (names.has(name)) kept.add(name);
-	return [...kept];
 }
 
 /** Every plugin role's label, people's and agents' (a row's role in words names any of them). */

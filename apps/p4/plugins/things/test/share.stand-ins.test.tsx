@@ -290,7 +290,7 @@ describe("Share on stand-ins (desktop)", () => {
 				{
 					method: "setRole",
 					params: { workspace: TEAM },
-					args: { party: leo, role: "admin", extras: [], thing: board },
+					args: { party: leo, role: "admin", thing: board },
 				},
 			],
 			"Leo's row on the board alone",

@@ -3217,7 +3217,7 @@ removes and renames in every session below P.
 | **Move** (`move`) | Editor | `removeThing({ thing })` (a thing living here: removing deletes it), `moveThing` (below), and for a workspace right below `removeWorkspace({ workspace })` (removes it with its subtree), `archiveWorkspace({ workspace, archived })` (archives it with its subtree, or restores one: below), and `moveWorkspace({ workspace, to })` (moves it with its subtree, Move here and at `to` and Share in it; what it would take first: `MovePreview`; "Moving a workspace", below). There is no linking: every thing lives in one place |
 | **Rename** (`rename`) | Editor | `setName({ name })` and `setOpensWith({ opensWith })` of the workspace itself (its "Opens with": a view, or an app, holding below), `renameThing({ thing, name })` and `setView({ thing, view })` (a thing's "Opens with") for things living here |
 | **Hide** (`hide`) | `{ people: editor, agents: admin }` (a session's own agents don't hide what comes down to it) | `hideThing({ thing, shown })` for things from above (one that doesn't come down here from the workspace above, living here, gone or of another place, is refused with one message, `fromAboveOnly`): hiding (`shown: false`) a thing of an `override` kind hides every one of its kind from above there and below, but one shown there by its own switch (none falls back to one further up; things-decisions 235), showing one brings it back (in a quiet place, or one hidden with its kind: among the override things shown there the nearest applies); `setShowsThings` (the default for things from above: shown, or all hidden, override kinds' too, until switched; Settings' "Inherit things" switch); hidden rows in lists |
-| **Share** (`share`) | Admin | `roles` (the plugin roles offered here, below), `setRole`, `unsetRole`, `setPrivate`, `invite`, `inviteLink`, `revokeInvite`, `makeGroup`, `removeGroup` (section 10); the picker (`usePicker`, section 14) |
+| **Share** (`share`) | Admin | `roles` (the plugin roles offered here, below), `setRole`, `setRoleExtra`, `unsetRole`, `setPrivate`, `invite`, `inviteLink`, `revokeInvite`, `makeGroup`, `removeGroup` (section 10); the picker (`usePicker`, section 14) |
 
 - **`info`, `children`, `makes` and `activity`** are for everyone present. `info` (`WorkspaceInfo`) is tagged by
   `present`: present, `{ present: true, workspace, name, kind, parent, opensWith, private, showsThings }` (`kind`: its
@@ -3236,8 +3236,9 @@ removes and renames in every session below P.
 - **`roles`** (given by `share`) are the plugin roles Share's "More roles" offers here: those the kinds of every thing
   living here or coming down name in a tick (hidden ones too, whoever reads: one answer per workspace), for people and
   for a session's agents apart (`{ people, agents }`, each a list of `{ name, label }` by name, each role once), live as
-  a thing is made, moved, removed or hidden here or above and as a kind is installed or uninstalled; `setRole` checks
-  `extras` against the same answer (section 11). A thing's Share offers its own kind's roles (its `KindView`).
+  a thing is made, moved, removed or hidden here or above and as a kind is installed or uninstalled; `setRoleExtra`
+  checks its role against the same answer, and `setRole` keeps only those of a party's roles from elsewhere (section
+  11). A thing's Share offers its own kind's roles (its `KindView`).
 - **Renaming is the workspace's own:** Rename at W renames W (`ws.setName`: a method can't share its tick's name,
   things-decisions 173), so an Editor of a session renames it; Move on the parent removes, archives and moves it.
 - **Removing is deleting**: `removeThing({ thing })` on the `Workspace` where the thing lives
@@ -5013,21 +5014,26 @@ and Stop are people's ticks.
 ### Writes and reads
 
 ```ts
-ws.setRole({ party, role, extras?, thing? }, ctx)   // Share (Admin) here, or on the thing; one row, replaced
-ws.unsetRole({ party, thing? }, ctx)                // "Use inherited": the row here goes
+ws.setRole({ party, role, thing? }, ctx)                 // Share (Admin) here, or on the thing; the rung only
+ws.setRoleExtra({ party, extra, on, thing? }, ctx)       // one plugin role on or off; the rung and the rest kept
+ws.unsetRole({ party, thing? }, ctx)                     // "Use inherited": the row here goes
 ws.setPrivate({ private }, ctx)                     // Share
 ShareList { workspace, thing? } → whole, one row per party with a row on the path:
   { party, name, role, extras, from: place | null, by, ... }   // a party's inherited role: PartyInherited (section 14)
 ```
 
-- `setRole` refuses a workspace-managed group outside its subtree and any change of an owner's Pi row (only
-  `AllPeople.setOwner` writes and removes it, section 10), and `extras` naming a role twice or one that `Workspace.roles`
-  doesn't offer the party's audience there (on a thing: its kind's) unless the party's row there holds it already
-  (`roleUnknown`: a rung change keeps a role whose kind was removed or uninstalled since). `role: "none"`
-  is "Remove from here". It writes the whole row: Share's role menu sends the rung and the plugin roles (`extras`)
-  together, so two people changing one row at once keep the last write ([ERNDL-1579 Share's role menu changes only
-  what it names](https://linear.app/earendil/issue/ERNDL-1579), planned: `setRung` and `setExtra`, each changing only
-  what it names).
+- **A role write changes only what it names**, applied on the row as stored in the commit (plugins.md §2, "A method
+  changes what it names"), so Share's role menu, Add people, a group's Used in and an agent's tools, also several at
+  once, never undo each other: `setRole` changes the rung and keeps the plugin roles, `setRoleExtra` turns one plugin
+  role on or off and keeps the rung and the others. What is kept is the party's own row's there; a party without one
+  (its role there comes from above or a group) gets a row of its own with its role there and those of its plugin roles
+  there that `Workspace.roles` offers its audience there (on a thing: its kind's), as Share shows them. `role: "none"`
+  is "Remove from here" and takes the plugin roles with it. Server code with the things store writes a whole row (its
+  `setRole`, `extras` given: tests' `thingsStore`).
+- `setRole` and `setRoleExtra` refuse a workspace-managed group outside its subtree and any change of an owner's Pi row
+  (only `AllPeople.setOwner` writes and removes it, section 10); `setRoleExtra` refuses a role that `Workspace.roles`
+  doesn't offer the party's audience there unless the party's row there holds it already (`roleUnknown`: a row keeps a
+  role whose kind was removed or uninstalled since) and a party with no role there (`noRoleThere`).
 - `ShareList` is one hold, whole (a place's rows are few: a group is one row), computed by the World from the rows on
   the place's path, kept live as rows change; the page sorts it. `by` names who set the row ("Participant, set at S1 by
   Badlogic"), under the hidden-names rule for agents.

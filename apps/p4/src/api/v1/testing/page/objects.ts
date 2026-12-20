@@ -302,6 +302,7 @@ function serveWorkspace(
 				hideThing: answer("hideThing"),
 				setShowsThings: answer("setShowsThings"),
 				setRole: answer("setRole"),
+				setRoleExtra: answer("setRoleExtra"),
 				unsetRole: answer("unsetRole"),
 				setPrivate: answer("setPrivate"),
 				invite: answer("invite"),

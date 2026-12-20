@@ -156,18 +156,14 @@ export function serveWorkspace(host: FacetHost<P4Principal>): void {
 				hideThing: ({ thing, shown }, ctx) =>
 					store.setSwitch({ workspace, item: { kind: "thing", thing }, shown, caller }, ctx),
 				setShowsThings: ({ shown }, ctx) => store.setDefaults({ workspace, showsThings: shown, caller }, ctx),
-				setRole: ({ party, role, extras, thing }, ctx) =>
-					store.setRole(
-						{
-							workspace,
-							...(thing === undefined ? {} : { thing }),
-							party,
-							role,
-							...(extras === undefined ? {} : { extras }),
-							source,
-							by: actor,
-							caller,
-						},
+				setRole: ({ party, role, thing }, ctx) =>
+					store.setRung(
+						{ workspace, ...(thing === undefined ? {} : { thing }), party, role, source, by: actor, caller },
+						ctx,
+					),
+				setRoleExtra: ({ party, extra, on, thing }, ctx) =>
+					store.setRoleExtra(
+						{ workspace, ...(thing === undefined ? {} : { thing }), party, extra, on, source, by: actor, caller },
 						ctx,
 					),
 				unsetRole: ({ party, thing }, ctx) =>

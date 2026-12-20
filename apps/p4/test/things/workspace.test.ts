@@ -30,6 +30,7 @@ describe("the Workspace contract", () => {
 				"roles",
 				"setPrivate",
 				"setRole",
+				"setRoleExtra",
 				"unsetRole",
 			],
 		});

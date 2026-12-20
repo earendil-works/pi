@@ -2,13 +2,12 @@
 // recipient closes its list and shows the chosen name; someone it doesn't find is invited by link instead (`onInvite`,
 // with the search's words as the link's name), and a group it doesn't find is made (`onMakeGroup`). Back returns to
 // the previous step. A party Share lists
-// already keeps the plugin roles a row here may hold (`keptExtras`): only the rung changes. Add waits for Share's
-// list, whose failure or refusal it shows: only the list read can say the one picked has no row. A session's agents
-// given a role outside their session make that session Private in the same commit (target §11, "A setup agent"), so
-// the sheet says so before Add; while that is unknown, Add waits.
+// already keeps the plugin roles it has here (`setRole` changes the rung only). A session's agents given a role outside
+// their session make that session Private in the same commit (target §11, "A setup agent"), so the sheet says so before
+// Add; while that is unknown, Add waits.
 
 import { Button, Heading, Stack, Text } from "@earendil-works/elanor-react";
-import type { Rung, ShareRow, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
+import type { Rung, ThingId, WorkspaceId } from "@earendil-works/p4/v1";
 import { RUNGS } from "@earendil-works/p4/v1";
 import {
 	ArrowBackIcon,
@@ -19,27 +18,20 @@ import {
 	useMessages,
 	useNarrowViewport,
 	useWorkspace,
-	type WholeHold,
 } from "@earendil-works/p4/v1/web";
 import { useDialog } from "@earendil-works/p4/v1/web/kit";
 import { createElement, useEffect, useId, useRef, useState } from "react";
 import { ErrorLine } from "./error-line.tsx";
-import { HoldError } from "./hold-error.tsx";
 import { page, RUNG_WORD } from "./page-messages.ts";
 import { partyIcon, usePartyLabel } from "./party-label.ts";
 import { RECIPIENT_TABS, type Recipient, RecipientPicker, START_RECIPIENT_BROWSE } from "./recipient-picker.tsx";
-import { keptExtras } from "./share.ts";
 import styles from "./share-rows.module.css";
-import type { PluginRoles, ShareTicks } from "./share-ticks.ts";
+import type { ShareTicks } from "./share-ticks.ts";
 import { INFO } from "./workspace-info.ts";
 
 type AddPeopleProps = {
 	readonly workspace: WorkspaceId;
 	readonly thing: ThingId | undefined;
-	/** Share's parties (its list's hold): one picked who is among them keeps their plugin roles. */
-	readonly people: WholeHold<ShareRow>;
-	/** The plugin roles offered here (on the thing: its kind's), which a picked party's roles from elsewhere keep. */
-	readonly roles: PluginRoles;
 	/** Where the row sits: `workspace`, or the thing's home (where the World judges a session's agents' row). */
 	readonly home: WorkspaceId;
 	readonly share: ShareTicks;
@@ -82,8 +74,6 @@ export function AddPeople({
 	thing,
 	home,
 	share,
-	people,
-	roles,
 	onInvite,
 	onMakeGroup,
 	onClose,
@@ -112,19 +102,9 @@ export function AddPeople({
 	const warns = session !== undefined && !(info?.present === true && info.private);
 	const privacyUnknown = session !== undefined && (privacy.kind === "loading" || privacy.kind === "failed");
 	const save = () => {
-		if (row === undefined || people.kind !== "ready") return;
+		if (row === undefined) return;
 		return action.run(async (ctx) => {
-			const listed = people.rows.find((each) => each.partyKey === row.partyKey);
-			const offered = row.party.kind === "agent" ? roles.agents : roles.people;
-			await share.setRole(
-				{
-					party: row.party,
-					role,
-					extras: listed === undefined ? [] : keptExtras(listed, offered),
-					...(thing === undefined ? {} : { thing }),
-				},
-				ctx,
-			);
+			await share.setRole({ party: row.party, role, ...(thing === undefined ? {} : { thing }) }, ctx);
 			onClose();
 		});
 	};
@@ -205,13 +185,12 @@ export function AddPeople({
 			)}
 			<ErrorLine text={privacy.kind === "failed" ? privacy.error : undefined} />
 			<ErrorLine text={action.error} />
-			<HoldError hold={people} />
 			{row === undefined ? null : (
 				<Stack align={narrow ? "stretch" : "end"}>
 					<Button
 						aria-describedby={warns ? `${recipientId} ${privacyNoteId}` : recipientId}
 						data-things-add-go=""
-						disabled={people.kind !== "ready" || privacyUnknown}
+						disabled={privacyUnknown}
 						onClick={save}
 						pending={action.pending}
 					>

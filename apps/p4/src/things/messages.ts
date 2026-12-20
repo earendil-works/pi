@@ -64,6 +64,7 @@ export const messages = thingsPlugin.messages({
 		staysPrivate: "This stays Private while its agents have a role outside it.",
 		ownerRow: "An owner's role in Global comes with being an owner: it can't be changed here.",
 		roleUnknown: "This role isn't offered here.",
+		noRoleThere: "They have no role here: give them one first.",
 		leafHoldsNoWorkspaces: "This holds no workspaces.",
 		appliesOnlyBelow: "This only applies to workspaces made below it, and this place holds none.",
 		mayNotMake: "You may not make this here.",

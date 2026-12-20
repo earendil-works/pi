@@ -147,8 +147,6 @@ export const ShareRows = memo(function ShareRows({
 		share !== undefined && open?.kind === "add"
 			? {
 					home,
-					people,
-					roles,
 					share,
 					thing,
 					workspace,
@@ -405,10 +403,10 @@ function PartySheet({
 		INHERITED,
 	);
 	const inherit = inheritedHold.kind === "ready" ? inheritedHold.held.data.inherited : null;
-	// One write at a time (`run`: a second is busy): each is built from the row as last drawn, so a second one sent before
-	// the first's answer would undo it (a second extra role dropping the first).
+	// One write at a time (`run`: a second is busy): a plugin role's on or off is read from the row as last drawn, so a
+	// second press sent before the first's answer would ask for the same again.
 	const choose = (choice: RoleChoice) =>
-		share === undefined ? undefined : action.run((ctx) => write(share, row, choice, offered, thing, ctx));
+		share === undefined ? undefined : action.run((ctx) => write(share, row, choice, thing, ctx));
 	const labels = labelsOf(roles);
 	const role = row.owner ? t("owner") : roleText(row, labels, t(RUNG_WORD[row.role]), text);
 	const line = row.from === null ? t("roleIn", role, placeName) : `${role} · ${fromWords(origins.get(row.from))}`;

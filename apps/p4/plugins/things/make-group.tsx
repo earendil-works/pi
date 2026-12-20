@@ -61,7 +61,7 @@ export function MakeGroup({
 		const result = await action.run(async (ctx) => {
 			if (share === undefined) return;
 			group = await share.makeGroup({ name: trimmed }, ctx);
-			await share.setRole({ party: { kind: "group", group }, role, extras: [] }, ctx);
+			await share.setRole({ party: { kind: "group", group }, role }, ctx);
 		});
 		if (group === undefined) return;
 		if (result.kind === "failed") setMade(group);
