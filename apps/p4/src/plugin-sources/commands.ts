@@ -5,7 +5,7 @@
 
 import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import type { Context } from "@earendil-works/chord/context";
 import { OutputBuffer } from "@earendil-works/chord/output";
 
@@ -144,14 +144,17 @@ export function shown(text: string): string {
 }
 
 /**
- * How npm runs: `[node, npm-cli.js]` of the npm Node's own distribution ships (`lib/node_modules/npm` beside `bin/`;
- * `node_modules/npm` beside `node.exe` on Windows), so its version is the running Node's; undefined where there is none.
+ * Returns `[node, npm-cli.js]` from Node's own distribution, or undefined if it ships no npm.
+ * Homebrew keeps its bundled copy under `libexec`. Its `bin/npm` can point to a separate global installation.
  */
-export function nodeNpm(): readonly string[] | undefined {
-	const bin = dirname(process.execPath);
-	const cli = ["bin", "npm-cli.js"];
-	const found = [join(bin, "..", "lib", "node_modules", "npm", ...cli), join(bin, "node_modules", "npm", ...cli)].find(
-		(path) => existsSync(path),
-	);
-	return found === undefined ? undefined : [process.execPath, found];
+export function nodeNpm(execPath = process.execPath): readonly string[] | undefined {
+	const bin = dirname(execPath);
+	const cli = ["node_modules", "npm", "bin", "npm-cli.js"];
+	const candidates = [join(bin, "..", "lib", ...cli), join(bin, ...cli)];
+	// Only a Unix-style bin/node has its installation root one directory above bin.
+	if (basename(bin) === "bin" && basename(execPath) === "node") {
+		candidates.push(join(bin, "..", "libexec", "lib", ...cli));
+	}
+	const found = candidates.find((path) => existsSync(path));
+	return found === undefined ? undefined : [execPath, found];
 }

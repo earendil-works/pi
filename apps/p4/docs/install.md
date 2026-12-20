@@ -50,8 +50,10 @@ small file:
   darwin-arm64's, the Mac app's): the Mac app and the command run one Node. It pins Windows x64's and arm64's too
   (`_WINDOWS_X64`, `_WINDOWS_ARM64`: the official `.zip` and its `node.exe`), ahead of their Node piece, so a version
   moves for every platform at once (`nodePins` refuses a pins.env without them).
-- **Plugin sources** (target-api §21) run npm from beside Node (`lib/node_modules/npm` or `node_modules/npm` next to
-  its binary), git and tar from the system. Until the Node piece ships npm ([ERNDL-1375 Node and p4 in the desktop
+- **Plugin sources** use Node's own npm and the system's git and tar. `nodeNpm` in `src/plugin-sources/commands.ts`
+  checks `lib/node_modules/npm` under the installation root, then `node_modules/npm` beside the executable. Only
+  a `bin/node` layout also checks Homebrew's `libexec/lib/node_modules/npm` under that root.
+  Until the Node piece ships npm ([ERNDL-1375 Node and p4 in the desktop
   apps (bundling)](https://linear.app/earendil/issue/ERNDL-1375)), an installed Pi Roam refuses npm sources ("npm isn't
   available to this Pi"). It installs folder sources (npm never runs in them) and git sources whose repository has no
   `package.json`; a git repository with one has its dependencies installed by npm, which there is the one on `PATH`,

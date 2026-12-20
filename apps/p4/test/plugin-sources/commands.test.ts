@@ -4,6 +4,9 @@
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT, withCancel } from "@earendil-works/p4/v1";
 import { CommandFailed, nodeNpm, runCommand, shown } from "../../src/plugin-sources/commands.ts";
@@ -87,6 +90,34 @@ describe("shown", () => {
 });
 
 describe("nodeNpm", () => {
+	it("finds only the bundled npm in Unix, Windows and Homebrew layouts", async (t) => {
+		const root = await mkdtemp(join(tmpdir(), "p4-node-"));
+		t.after(() => rm(root, { recursive: true, force: true }));
+		for (const [executable, prefix] of [
+			["unix/bin/node", "unix/lib"],
+			["windows/node.exe", "windows"],
+			["brew/bin/node", "brew/libexec/lib"],
+		] as const) {
+			const node = join(root, executable);
+			assert.equal(nodeNpm(node), undefined);
+			const cli = join(root, prefix, "node_modules", "npm", "bin", "npm-cli.js");
+			await mkdir(dirname(cli), { recursive: true });
+			await writeFile(cli, "");
+			assert.deepEqual(nodeNpm(node), [node, cli]);
+		}
+	});
+
+	it("ignores a sibling libexec for Windows and other layouts without bin/node", async (t) => {
+		const root = await mkdtemp(join(tmpdir(), "p4-node-"));
+		t.after(() => rm(root, { recursive: true, force: true }));
+		const cli = join(root, "libexec", "lib", "node_modules", "npm", "bin", "npm-cli.js");
+		await mkdir(dirname(cli), { recursive: true });
+		await writeFile(cli, "");
+		assert.equal(nodeNpm(join(root, "nodejs", "node.exe")), undefined);
+		assert.equal(nodeNpm(join(root, "bin", "node.exe")), undefined);
+		assert.equal(nodeNpm(join(root, "nodejs", "node")), undefined);
+	});
+
 	it("finds npm in the running Node's distribution", () => {
 		const npm = nodeNpm();
 		assert.ok(npm !== undefined);
