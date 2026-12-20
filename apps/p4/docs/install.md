@@ -128,7 +128,7 @@ tested.
 		"pi-roam": { "file": "pi-roam-202612140837.tar.gz", "sha256": "<hex>", "size": 37910354 },
 		"node": {
 			"darwin-arm64": { "file": "node-v26.13.1-esbuild-0.28.2-darwin-arm64.tar.gz", "sha256": "<hex>", "size": 49071233 },
-			"linux-x64": { "file": "node-v26.13.1-esbuild-0.28.2-linux-x64.tar.gz", "sha256": "<hex>", "size": 53929869 }
+			"linux-x64": { "file": "node-v26.13.1-esbuild-0.28.2-linux-x64-atomic-<digest>.tar.gz", "sha256": "<hex>", "size": 53929869 }
 		},
 		"piEnv": {
 			"android-arm64": { "file": "pi-env-1.10.0-build.202612140837-android-arm64.tar.gz", "sha256": "<hex>", "size": 2611216 },
@@ -203,7 +203,10 @@ than the channel's: `apps/p4-mac/scripts/channel.sh`'s rule) and the tests and t
    - the Node pieces from nodejs.org's archives, checked against `pins.env`, with esbuild's binary of Pi Roam's version
      for each platform from npm, checked against the repository's `package-lock.json` integrity. Building all pieces
      also needs `ar` and a C++17 compiler on the build host. `linuxTools` builds the pinned PatchELF source once for
-     both Linux targets. The tool source and Debian packages are fetched by SHA-256, not from the host's installation;
+     both Linux targets. The tool source and Debian packages are checked against pinned SHA-256s. If Debian's pool
+     no longer has a package (404 or 410), the builder tries the same file at `snapshot.debian.org` under the same
+     pin. A hash mismatch at either source fails the build. When updating the GCC pins, check that the snapshot
+     contains both `libatomic1` packages and `gcc-12-base` and update its timestamp if needed;
    - the pi-env pieces from the daemons in `packages/env/bin/`: in CI the run's own build of them from the commit
      (`env-daemons.yml` with `stamp`, the artifacts `pi-env-*`, which `pi-roam-build.yml` checks name this build),
      locally the latest nightly's (`apps/p4-mac/scripts/nightly-daemons.sh`);
@@ -212,7 +215,7 @@ than the channel's: `apps/p4-mac/scripts/channel.sh`'s rule) and the tests and t
      release's folder;
 2. `npm run pieces:p4:trial -- --pieces <dir> --out <dir>` (`scripts/install-trial.ts`) installs this machine's pieces
    in the layout below, runs `pi-roam` through its link (start, `apply`, a session's worker, stop; none of its processes
-   has `PI_ROAM_PI_ENV_DAEMONS` or `ESBUILD_BINARY_PATH`) and Pi Roam's release test against the build, on its Node.
+   has `PI_ROAM_PI_ENV_DAEMONS`, `ESBUILD_BINARY_PATH` or `LD_LIBRARY_PATH`) and Pi Roam's release test on its Node.
    On Linux it checks the server's memory map for the packaged libatomic, so a system copy can't hide a broken runtime;
 3. the publish, one channel at a time (concurrency group `dl-pi-roam-nightly`, never cancelled): `channel.sh` asks
    pi-roam's channel under that lock (pick asked the app's; only a commit newer than pi-roam's publishes), then

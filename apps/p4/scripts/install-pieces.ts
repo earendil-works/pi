@@ -284,13 +284,23 @@ const DOWNLOAD_MS = 600_000;
 const UNPACK_SECONDS = 300;
 
 /** The file `name` from `url` in the cache, downloaded when it is not there or not what `valid` accepts. */
-async function cached(url: string, name: string, valid: (bytes: Buffer) => boolean): Promise<string> {
+async function cached(
+	url: string,
+	name: string,
+	valid: (bytes: Buffer) => boolean,
+	fallback?: string,
+): Promise<string> {
 	const file = join(CACHE, name);
 	const kept = await readFile(file).catch(() => undefined);
 	if (kept !== undefined && valid(kept)) return file;
 	await mkdir(CACHE, { recursive: true });
 	console.log(`Downloading ${url}`);
 	const response = await fetch(url, { signal: AbortSignal.timeout(DOWNLOAD_MS) });
+	// Only a removed file warrants trying the archive. Never retry a failed integrity check at another origin.
+	if (fallback !== undefined && (response.status === 404 || response.status === 410)) {
+		await response.body?.cancel();
+		return cached(fallback, name, valid);
+	}
 	if (!response.ok) throw new Error(`install-pieces: ${url}: ${response.status}`);
 	const bytes = Buffer.from(await response.arrayBuffer());
 	if (!valid(bytes)) throw new Error(`install-pieces: ${url} is not the pinned file`);
@@ -354,7 +364,10 @@ function nodeArchive(pins: NodePins, platform: NodePlatform): Promise<string> {
 // Debian 12's libatomic1 depends only on libc (GLIBC_2.14 on x64, GLIBC_2.17 on arm64), within Node's baseline.
 const GCC_VERSION = "12.2.0";
 const GCC = `${GCC_VERSION}-14+deb12u1`;
-const DEBIAN = "https://deb.debian.org/debian/pool/main/g/gcc-12";
+const POOL = "pool/main/g/gcc-12";
+const DEBIAN = `https://deb.debian.org/debian/${POOL}`;
+// Update with GCC: the snapshot must have both libatomic packages and gcc-12-base.
+const SNAPSHOT = `https://snapshot.debian.org/archive/debian/20250601T000000Z/${POOL}`;
 const LIBATOMIC = {
 	"linux-x64": {
 		arch: "amd64",
@@ -368,9 +381,14 @@ const LIBATOMIC = {
 	},
 } as const;
 
+/** Debian retires superseded packages from its pool. The same pin applies to the archived copy. */
+export function debianPackage(name: string, hash: string): Promise<string> {
+	return cached(`${DEBIAN}/${name}`, name, (bytes) => sha256(bytes) === hash, `${SNAPSHOT}/${name}`);
+}
+
 /** Extract only the named regular file, never the package's symlinks. No dpkg or installation on the build host. */
 async function debFile(folder: string, name: string, hash: string, path: string): Promise<string> {
-	const file = await cached(`${DEBIAN}/${name}`, name, (bytes) => sha256(bytes) === hash);
+	const file = await debianPackage(name, hash);
 	await mkdir(folder, { recursive: true });
 	await bounded("ar", ["x", file, "data.tar.xz"], { cwd: folder, seconds: UNPACK_SECONDS });
 	await unpack(join(folder, "data.tar.xz"), folder, [`./${path}`]);
@@ -449,20 +467,30 @@ async function nodePiece(
 		// The installer runs bin/node directly, as do supervisors and workers via process.execPath. A RUNPATH on
 		// just this executable works through every symlink without exporting LD_LIBRARY_PATH to agent commands.
 		await bounded(tools.patchelf, ["--set-rpath", "$ORIGIN/../lib", node], { seconds: 60 });
-		entries.push(
-			{ kind: "folder", path: "lib" },
-			{ kind: "file", path: "lib/libatomic.so.1", source: library, executable: false },
-			{ kind: "file", path: "LICENSE.libatomic", source: tools.notice, executable: false },
-		);
-		// Published names are immutable. Changing the library, notice or ELF rewrite must change the cache key.
-		const staging = join(files, `${base}.part`);
-		const written = await writeTarGz(staging, entries);
-		const file = `${base}-atomic-${written.sha256.slice(0, 24)}.tar.gz`;
-		await rename(staging, join(files, file));
-		return { file, ...written };
+		return writeLinuxNodePiece(files, base, entries, library, tools.notice);
 	}
 	const file = `${base}.tar.gz`;
 	return { file, ...(await writeTarGz(join(files, file), entries)) };
+}
+
+/** Published names are immutable. Changing the library, notice or ELF rewrite must change the cache key. */
+export async function writeLinuxNodePiece(
+	files: string,
+	base: string,
+	entries: readonly TarEntry[],
+	library: string,
+	notice: string,
+): Promise<Piece> {
+	const staging = join(files, `${base}.part`);
+	const written = await writeTarGz(staging, [
+		...entries,
+		{ kind: "folder", path: "lib" },
+		{ kind: "file", path: "lib/libatomic.so.1", source: library, executable: false },
+		{ kind: "file", path: "LICENSE.libatomic", source: notice, executable: false },
+	]);
+	const file = `${base}-atomic-${written.sha256.slice(0, 24)}.tar.gz`;
+	await rename(staging, join(files, file));
+	return { file, ...written };
 }
 
 /**
