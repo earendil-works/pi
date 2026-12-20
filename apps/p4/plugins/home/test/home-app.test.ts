@@ -13,6 +13,7 @@
 // on a phone (dismissed by tap, swipe or Back), the provider listed. No intro once a
 // provider is in Pi or without the providers plugin; a member gets the returning Home without Add provider. Back during
 // Continue keeps the first run visible.
+// A press during the intro or the entrance only hurries it: each part of the entrance takes none until it arrived.
 // Desktop and phone. Skipped without `P4_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -137,14 +138,19 @@ function press(text: string): string {
 	return `[...document.querySelectorAll("button")].find((button) => button.textContent === ${JSON.stringify(text)}).click()`;
 }
 
-/** Opens `/`, past the intro when it plays (a key skips it). */
+/** The first run's parts still arriving in the entrance after the intro (inert until then). */
+const ARRIVING = ["[data-app-tile]", "[data-floor]", "[data-caption]", "[data-act-panel]"]
+	.map((part) => `${part}[inert]`)
+	.join(", ");
+
+/** Opens `/`, past the intro when it plays (a key skips it) and the entrance's arrivals. */
 async function openHome(page: OpenedPage): Promise<void> {
 	const { browser } = page;
 	await page.open("/");
 	await browser.wait(`${present("[data-home-intro]")} || ${present("[data-home-view='skip']")}`);
 	if (await browser.evaluate<boolean>(present("[data-home-intro]")))
 		await browser.evaluate(`dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))`);
-	await browser.wait(`!${present("[data-home-intro]")}`);
+	await browser.wait(`!${present("[data-home-intro]")} && !${present(ARRIVING)}`);
 }
 
 // Safari leaves :hover on the row replacing a button under the finger (Back to Models → Add provider).
@@ -359,6 +365,41 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				await page.close(context);
 			}
 		});
+
+		for (const when of ["intro", "entrance"] as const)
+			it(`takes no press on a part still arriving: a press where an app lands during the ${when} only hurries it (${form})`, async () => {
+				const { page } = await freshPi(viewport, "owner");
+				try {
+					const { browser } = page;
+					await page.open("/");
+					await browser.wait(`${present("[data-home-intro]")} && ${present(tile("tile"))}`);
+					// The intro plays to its end; the entrance's parts come in, Show me around's tile still on its way.
+					if (when === "entrance") {
+						await browser.wait(`!${present("[data-home-intro]")}`);
+						assert.equal(await browser.evaluate(present(`${tile("tile")}[inert]`)), true, "the arriving tile");
+					}
+					// A real press (down, up, so a click) where Show me around's tile lands: it would open the tour.
+					const box = await browser.box(tile("tile"));
+					const at = { x: box.x + box.width / 2, y: box.y + box.height / 2, button: "left", clickCount: 1 };
+					for (const type of ["mousePressed", "mouseReleased"])
+						await browser.call("Input.dispatchMouseEvent", {
+							type,
+							...at,
+							buttons: type === "mousePressed" ? 1 : 0,
+						});
+					await browser.wait(`!${present("[data-home-intro]")} && ${STILL} && !${present(ARRIVING)}`);
+					assert.equal(await browser.evaluate("location.pathname + location.search"), "/?app=pi.home.app");
+					// Once in, the tile takes its press (on a phone the choice's sheet is up over it).
+					if (!viewport.phone) {
+						await browser.click(tile("tile"));
+						await browser.wait(`location.search === "?app=pi.onboarding.app"`);
+					}
+					assert.deepEqual(browser.errors, []);
+					assert.deepEqual(page.server.errors, []);
+				} finally {
+					await page.close(context);
+				}
+			});
 
 		for (const motion of ["no-preference", "reduce"] as const) {
 			it(`lands the intro on the first run's hero by itself, then the entrance plays (${form}, reduced motion: ${motion})`, async () => {

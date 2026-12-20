@@ -184,7 +184,7 @@ export function glide(moves: readonly Move[], duration: number): void {
 }
 
 /** An animation's end, also when it was cancelled (a part unmounted under it): never a rejection. */
-function settled(animation: Animation): Promise<void> {
+export function settled(animation: Animation): Promise<void> {
 	return animation.finished.then(
 		() => undefined,
 		() => undefined,
