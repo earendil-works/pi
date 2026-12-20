@@ -179,7 +179,7 @@ describe("the rail model's levels", () => {
 	it("keeps a level's rows the same objects while its held level is (the views memoize on them)", () => {
 		const fixture = railFixtures.tree();
 		const first = levelAt(modelOver(fixture), fixture.levels, RAIL.project);
-		const second = levelAt(modelOver(fixture, { switches: { showThings: true } }), fixture.levels, RAIL.project);
+		const second = levelAt(modelOver(fixture, { switches: { things: "all" } }), fixture.levels, RAIL.project);
 		assert.equal(first, second);
 		const again = { ...fixture.levels.get(RAIL.project)! };
 		const third = modelOver(fixture).level(again);
@@ -300,19 +300,49 @@ describe("the rail model's things", () => {
 		assert.notEqual(regrouped, first, "another grouping: the things made again");
 	});
 
-	it("a session never folds, things on or off (its things are its header's); a place does", () => {
+	it("a session folds only with things on (over its own things); a place always", () => {
 		const off = stateOf("tree");
 		assert.equal(
 			off.model.folds(rowAt(off.model, off.fixture.levels, RAIL.project, RAIL.fixDeploy)),
 			false,
-			"a session row has no fold",
+			"a session row has no fold with things off",
 		);
 		assert.equal(off.model.folds(rowAt(off.model, off.fixture.levels, RAIL.pi, RAIL.project)), true);
 		const on = stateOf("things");
 		const session = rowAt(on.model, on.fixture.levels, RAIL.project, RAIL.fixDeploy);
-		assert.equal(on.model.folds(session), false, "a session row has no fold");
+		assert.equal(on.model.folds(session), true, "a session row folds with things on");
 		assert.equal(on.model.folds(rowAt(on.model, on.fixture.levels, RAIL.pi, RAIL.project)), true);
 		assert.equal(on.model.holdsOwn(session), false, "a session row holds nothing of its own");
+	});
+
+	it("a session's things: those living there but its fixed parts, opening in the session's area", () => {
+		const { model } = stateOf("things");
+		const path = [RAIL.pi, RAIL.project, RAIL.fixDeploy];
+		const listed = model.source.useThings(RAIL.fixDeploy);
+		const things = model.sessionThings(RAIL.fixDeploy, path, listed, FIXTURE_GROUPING);
+		assert.equal(things.kind, "ready");
+		if (things.kind !== "ready") return;
+		const rows = rowsIn(things.here);
+		assert.deepEqual(
+			rows.map((row) => row.thing),
+			[RAIL.notes],
+			"no fixed part, nothing from above",
+		);
+		assert.equal(things.aboveCount + things.above.length + things.hidden.length, 0);
+		const [notes] = rows;
+		assert.equal(
+			model.linkOf(notes!),
+			fixtureHref(
+				{ kind: "workspace", workspace: RAIL.fixDeploy },
+				{ kind: "piece", piece: ["~thing", RAIL.notes] },
+			),
+			"opens in the session's area",
+		);
+		assert.equal(
+			model.sessionThings(RAIL.fixDeploy, path, listed, FIXTURE_GROUPING),
+			things,
+			"the same while its listing stays",
+		);
 	});
 });
 
@@ -327,8 +357,9 @@ describe("the rail model's sections and switch", () => {
 
 	it("turns the things switch through its call", () => {
 		const { fixture, model } = stateOf("tree");
-		model.setShowThings(true);
-		assert.deepEqual(fixture.calls, [{ act: "setSwitches", arg: { showThings: true } }]);
+		assert.equal(model.thingsShown, "none");
+		model.showThings("content");
+		assert.deepEqual(fixture.calls, [{ act: "setSwitches", arg: { things: "content" } }]);
 	});
 });
 
@@ -352,7 +383,13 @@ describe("the rail model's looks", () => {
 		const { fixture, model } = stateOf("things");
 		const lead = (row: RailRow, over: RailModel = model) => over.look(row).lead;
 		const session = rowAt(model, fixture.levels, RAIL.project, RAIL.fixDeploy);
-		assert.equal(lead(session), "none", "a session row has no lead");
+		assert.equal(lead(session), "disclosure", "a session row leads with its bare fold, things on");
+		const off = stateOf("tree");
+		assert.equal(
+			lead(rowAt(off.model, off.fixture.levels, RAIL.project, RAIL.fixDeploy), off.model),
+			"none",
+			"a session row has no lead",
+		);
 		const place = rowAt(model, fixture.levels, RAIL.pi, RAIL.project);
 		assert.equal(lead(place), "fold");
 		const thing = rowsIn(readyThings(model, fixture, RAIL.project).here)[0]!;
@@ -675,6 +712,26 @@ describe("the rail model's menus", () => {
 			"pi.coding.rename",
 			"pi.coding.settings",
 		]);
+	});
+
+	it("a level's content apart: things living there of a kind with a view of its own", () => {
+		const { fixture, model } = stateOf("content");
+		const things = readyThings(model, fixture, RAIL.project);
+		assert.deepEqual(
+			things.content.map((row) => row.thing),
+			[RAIL.plan],
+			"the document living here",
+		);
+		assert.ok(!rowsIn(things.here).some((row) => row.thing === RAIL.plan), "not again among the others");
+		assert.deepEqual(
+			rowsIn(things.here).map((row) => row.thing),
+			[RAIL.defaults],
+		);
+		assert.deepEqual(
+			rowsIn(things.above).map((row) => row.thing),
+			[RAIL.tools],
+			"from above stays apart, its kind's views or not",
+		);
 	});
 
 	it("plugin items among the base's by order, a tie after the base's, Archive and Delete last; only where they apply", () => {

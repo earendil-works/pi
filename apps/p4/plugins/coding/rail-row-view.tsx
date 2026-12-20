@@ -173,7 +173,10 @@ const RowLine = memo(function RowLine({
 /** Icons with an open form, drawn while their row is open. */
 const OPEN_FORMS: ReadonlyMap<ComponentType, ComponentType> = new Map([[FolderIcon, FolderOpenIcon]]);
 
-/** A row's lead as the model decided it (`RowLead`): its fold around `icon`, `icon` alone, or nothing. */
+/**
+ * A row's lead as the model decided it (`RowLead`): its fold around `icon`, a session's fold with its chevron alone,
+ * `icon` alone, or nothing.
+ */
 function leadOf(
 	lead: RowLook["lead"],
 	icon: ReactNode,
@@ -193,6 +196,17 @@ function leadOf(
 					{icon}
 				</FoldLead>
 			);
+		case "disclosure":
+			return (
+				<FoldLead
+					data={{ "data-coding-fold": row.workspace }}
+					name={row.name}
+					onToggle={(next) => toggle(row.workspace, next)}
+					open={open}
+				>
+					{null}
+				</FoldLead>
+			);
 		case "icon":
 			return <span className={styles.lead}>{icon}</span>;
 		case "none":
@@ -210,9 +224,9 @@ function dragRow(event: DragEvent, row: RailRow, mention: MentionPart, address: 
 }
 
 /**
- * A place's lead as its fold: its icon at rest, a chevron (› folded, ⌄ open) while the row is hovered or the fold has
- * the keyboard's focus, and always on a device without hover (rail.module.css). "Show what is in <name>" / "Hide what
- * is in <name>"; `onToggle` gets the state it asks for.
+ * A row's lead as its fold: its icon at rest (`children`), a chevron (› folded, ⌄ open) while the row is hovered or the
+ * fold has the keyboard's focus, and always on a device without hover (rail.module.css); with no icon (a session's) its
+ * chevron also while open. "Show what is in <name>" / "Hide what is in <name>"; `onToggle` gets the state it asks for.
  */
 function FoldLead({
 	name,
@@ -238,7 +252,7 @@ function FoldLead({
 			onClick={() => onToggle(!open)}
 			{...data}
 		>
-			<span className={styles.leadIcon}>{children}</span>
+			{children === null ? null : <span className={styles.leadIcon}>{children}</span>}
 			<span aria-hidden className={styles.chevron}>
 				<KeyboardArrowDownIcon />
 			</span>

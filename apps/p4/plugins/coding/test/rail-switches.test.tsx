@@ -27,12 +27,7 @@ function Switch({ mount }: { readonly mount: number }) {
 function Shown({ mount }: { readonly mount: number }) {
 	const [switches, set] = useRailSwitches();
 	return (
-		<button
-			data-mount={mount}
-			data-things={String(switches.showThings)}
-			onClick={() => set({ showThings: !switches.showThings })}
-			type="button"
-		>
+		<button data-mount={mount} data-things={switches.things} onClick={() => set({ things: "all" })} type="button">
 			things
 		</button>
 	);
@@ -51,20 +46,20 @@ describe("the rail's things switch", () => {
 	it("survives a remount from page state and a page load from storage, per person on this device", async () => {
 		page = await openedAsAnna();
 		page.render(<Switch mount={1} />);
-		await waitFor(() => assert.equal(shown(), "false"));
+		await waitFor(() => assert.equal(shown(), "content"));
 		await page.user.click(document.querySelector<HTMLElement>("[data-things]")!);
-		await waitFor(() => assert.equal(JSON.parse(localStorage.getItem(RECORD) ?? "null")?.value?.showThings, true));
+		await waitFor(() => assert.equal(JSON.parse(localStorage.getItem(RECORD) ?? "null")?.value?.things, "all"));
 		const kept = storageNow();
 		// The record gone: what the remount shows comes from page state.
 		localStorage.removeItem(RECORD);
 		await remount(page, <Switch mount={2} />);
-		assert.equal(shown(), "true", "a remount finds it");
+		assert.equal(shown(), "all", "a remount finds it");
 		assert.deepEqual(page.errors, []);
 		await page.close(context);
 		page = await openedAsAnna(kept);
 		page.render(<Switch mount={3} />);
 		await waitFor(() => assert.ok(document.querySelector("[data-mount='3']") !== null));
-		assert.equal(shown(), "true", "a page load reads it back");
+		assert.equal(shown(), "all", "a page load reads it back");
 		assert.deepEqual(page.errors, []);
 	});
 
@@ -73,7 +68,16 @@ describe("the rail's things switch", () => {
 		page = await openedAsAnna({ [`pi.page-slot:${anna}:pi.layout.grids:pi.coding.sidebar`]: old });
 		page.render(<Switch mount={1} />);
 		await waitFor(() => assert.ok(document.querySelector("[data-mount='1']") !== null));
-		assert.equal(shown(), "false");
+		assert.equal(shown(), "content");
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("shows its first value over a record of the on or off switch it was (version 1)", async () => {
+		const old = JSON.stringify({ version: 1, lastUse: 1, value: { showThings: true } });
+		page = await openedAsAnna({ [RECORD]: old });
+		page.render(<Switch mount={1} />);
+		await waitFor(() => assert.ok(document.querySelector("[data-mount='1']") !== null));
+		assert.equal(shown(), "content");
 		assert.deepEqual(page.errors, []);
 	});
 });

@@ -55,6 +55,7 @@ import { LineEnd, MenuActions, useMenuState } from "./rail-menu.tsx";
 import type {
 	HeldLevel,
 	LevelAnswer,
+	LevelModel,
 	LevelThings,
 	Opening,
 	RailDialog,
@@ -403,9 +404,10 @@ function TreeLevel({
 }
 
 /**
- * The rows of a held level (see the file's head): its sessions, its places, `children` (Archive at the
- * root), then its things; an open place below the root with nothing to show its `EmptyNote`. Rendered
- * again only for its own level's change.
+ * The rows of a held level (see the file's head): a present level's content first (unless the rail shows no things),
+ * its sessions, its places, `children` (Archive at the root), then a present level's foot (`LevelFoot`, or its empty
+ * note alone with no things shown). One tree whether the level is present or not, so a level turning inert keeps its
+ * rows mounted. Rendered again only for its own level's change.
  */
 const LevelView = memo(function LevelView({
 	held,
@@ -420,46 +422,94 @@ const LevelView = memo(function LevelView({
 }) {
 	const level = model.level(held);
 	const item = (row: RailRow) => <WorkspaceItem key={rowKey(row)} model={model} row={row} />;
-	// Children not read yet are no answer. With things on, the things decide whether to show the note.
-	const empty = held.present && held.children !== undefined && level.workspace !== model.root;
-	const none = empty && level.sessions.length + level.places.length === 0 ? <EmptyNote inPinned={inPinned} /> : null;
+	const things = held.present && model.thingsShown !== "none";
 	return (
 		<SideNavigation.Root className={styles.level} data-coding-level={level.workspace}>
 			<SideNavigation.List>
+				{things ? <ContentItems held={held} model={model} /> : null}
 				{level.sessions.map(item)}
 				{level.places.map(item)}
 			</SideNavigation.List>
 			{children}
-			{model.showThings && held.present ? (
-				<LevelThingsGroup model={model} none={none} path={held.path} workspace={level.workspace} />
-			) : (
-				none
-			)}
+			{things ? (
+				<LevelFoot held={held} inPinned={inPinned} level={level} model={model} />
+			) : held.present ? (
+				emptyNote(held, level, model, inPinned, 0)
+			) : null}
 		</SideNavigation.Root>
 	);
 });
 
 /**
- * An open level's things (things on), after its places, at its rows' indent: at the root a group under its label
- * ("Global"), below it a group with no label shown (its indent says whose they are; "Things" names it to assistive
- * technology); `none` where the level has none (an empty place's note, else nothing).
+ * A present level's things as the model groups them from what the level source holds (its listing, the kinds' data):
+ * held while the rail shows things, its content too; its items share the one hold.
+ */
+function useLevelThings(held: HeldLevel, model: RailModel): LevelThings {
+	const workspace = held.path.at(-1)!;
+	return model.things(workspace, held.path, model.source.useThings(workspace), model.source.useGrouping());
+}
+
+/** A present level's content (things of a kind with a view of its own), at the top of its rows. */
+function ContentItems({ held, model }: { readonly held: HeldLevel; readonly model: RailModel }) {
+	const things = useLevelThings(held, model);
+	if (things.kind !== "ready") return null;
+	return things.content.map((row) => <ThingItem key={row.thing} model={model} row={row} />);
+}
+
+/**
+ * A present level's foot while the rail shows things: with all of them its other things; a place below the root with
+ * nothing to show its `EmptyNote` (only where it has no things shown either).
+ */
+function LevelFoot({
+	held,
+	level,
+	inPinned,
+	model,
+}: {
+	readonly held: HeldLevel;
+	readonly level: LevelModel;
+	readonly inPinned: number;
+	readonly model: RailModel;
+}) {
+	const things = useLevelThings(held, model);
+	const none = emptyNote(held, level, model, inPinned, things.kind === "ready" ? things.content.length : 0);
+	if (model.thingsShown !== "all") return none;
+	return <LevelThingsGroup level={level.workspace} model={model} none={none} path={held.path} things={things} />;
+}
+
+/**
+ * The note of a present place below the root with nothing to show: no sessions, places or `content` (children not
+ * read yet are no answer); else nothing.
+ */
+function emptyNote(held: HeldLevel, level: LevelModel, model: RailModel, inPinned: number, content: number): ReactNode {
+	const empty =
+		held.children !== undefined &&
+		level.workspace !== model.root &&
+		level.sessions.length + level.places.length + content === 0;
+	return empty ? <EmptyNote inPinned={inPinned} /> : null;
+}
+
+/**
+ * An open level's things but its content (things on), after its places, at its rows' indent: at the root a group
+ * under its label ("Global"), below it a group with no label shown (its indent says whose they are; "Things" names it
+ * to assistive technology); `none` where the level has none (an empty place's note, else nothing).
  */
 function LevelThingsGroup({
-	workspace,
+	level,
 	path,
+	things,
 	model,
 	none,
 }: {
-	readonly workspace: WorkspaceId;
+	readonly level: WorkspaceId;
 	readonly path: readonly WorkspaceId[];
+	readonly things: LevelThings;
 	readonly model: RailModel;
 	readonly none: ReactNode;
 }) {
 	const { t } = useMessages(messages);
 	const root = useMessages(thingsMessages).t("root");
 	const label = useId();
-	// As the model groups them from what the level source holds (its listing, the kinds' data).
-	const things = model.things(workspace, path, model.source.useThings(workspace), model.source.useGrouping());
 	if (things.kind === "ready" && things.here.length + things.aboveCount + things.hidden.length === 0) return none;
 	const atRoot = path.length === 1;
 	return (
@@ -476,7 +526,7 @@ function LevelThingsGroup({
 				</SideNavigation.GroupLabel>
 			) : null}
 			<SideNavigation.List>
-				<ThingRows level={workspace} model={model} things={things} />
+				<ThingRows level={level} model={model} things={things} />
 			</SideNavigation.List>
 		</SideNavigation.Group>
 	);
@@ -489,7 +539,7 @@ function rowKey(row: RailRow): string {
 
 /**
  * A workspace's item: its row, and below it its level (a present place's while open, an inert place's always; a
- * session's things show in its header, not here).
+ * session's own things while open with things on).
  */
 const WorkspaceItem = memo(function WorkspaceItem({
 	row,
@@ -519,8 +569,42 @@ function Below({ row, model }: PlaceLevelProps) {
 	if (!model.folds(row) || opening === "folded") return null;
 	return (
 		<Nested>
-			<OpenLevel model={model} opening={opening} row={row} />
+			{row.workspaceKind === SessionWorkspace.name ? (
+				<SessionThingsLevel model={model} row={row} />
+			) : (
+				<OpenLevel model={model} opening={opening} row={row} />
+			)}
 		</Nested>
+	);
+}
+
+/**
+ * An open session's own things (things on), by group as a place's, from its listing held while it is open; an empty
+ * session says so where a thing's name would start, quieter than a row, so it never reads as a session.
+ */
+function SessionThingsLevel({ row, model }: PlaceLevelProps) {
+	const { t } = useMessages(messages);
+	const things = model.sessionThings(
+		row.workspace,
+		row.path,
+		model.source.useThings(row.workspace),
+		model.source.useGrouping(),
+	);
+	if (things.kind === "ready" && things.content.length + things.here.length === 0)
+		return (
+			<Text className={`${styles.quiet} ${styles.sessionNote}`} data-coding-empty-note="">
+				{t("noThings")}
+			</Text>
+		);
+	return (
+		<SideNavigation.Root className={styles.level} data-coding-level={row.workspace}>
+			<SideNavigation.List>
+				{things.kind === "ready"
+					? things.content.map((each) => <ThingItem key={each.thing} model={model} row={each} />)
+					: null}
+				<ThingRows level={row.workspace} model={model} things={things} />
+			</SideNavigation.List>
+		</SideNavigation.Root>
 	);
 }
 

@@ -6,7 +6,8 @@
 // A session the start screen just made opens every level of its path, also one the person folded: they asked for it
 // there, and a folded project would hide the session they now look at.
 
-import { bool, type Host, nullable, type Principal, type WorkspaceId } from "@earendil-works/p4/v1";
+import { bool, type Host, nullable, type PathRow, type Principal, type WorkspaceId } from "@earendil-works/p4/v1";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
 import { slotOf, usePageSlot } from "@earendil-works/p4/v1/web";
 import type { Opening } from "./rail-model.ts";
 import { codingWeb } from "./web-plugin.ts";
@@ -37,13 +38,15 @@ export function useOpening(root: WorkspaceId, workspace: WorkspaceId): Opening {
 
 /**
  * Marks the levels on `path` of the rail rooted at `root` reached: each opens unless the person folded it; all of them
- * where the path ends at the session just started there (`startedIn`), the person's folds on it let go.
+ * where the path ends at the session just started there (`startedIn`), the person's folds on it let go. A session is
+ * never reached: its things open only by the person, so visiting sessions doesn't unfold them one by one.
  */
-export function reachLevels<P extends Principal>(root: WorkspaceId, path: readonly WorkspaceId[], host: Host<P>): void {
+export function reachLevels<P extends Principal>(root: WorkspaceId, path: readonly PathRow[], host: Host<P>): void {
 	const started = slotOf(host, Started, root);
-	const opensAll = path.length > 0 && started.read() === path.at(-1);
+	const opensAll = path.length > 0 && started.read() === path.at(-1)?.workspace;
 	if (opensAll) started.set(undefined);
-	for (const workspace of path) {
+	for (const { workspace, kind } of path) {
+		if (kind === SessionWorkspace.name) continue;
 		if (opensAll) {
 			const chosen = slotOf(host, Chosen, levelKey(root, workspace));
 			if (chosen.read() === false) chosen.set(null);

@@ -10,6 +10,7 @@ import { useSharedPhoneBar } from "@earendil-works/p4/v1/web/chrome";
 import { useMemo } from "react";
 import { RailFootView } from "./contract.web.ts";
 import { useRailInbox } from "./rail-inbox.tsx";
+import type { RailThings } from "./rail-model.ts";
 
 /**
  * Where the foot is drawn: the desktop's sidebar, `collapsed` or not (a foot of its own collapses it with Elanor's
@@ -41,8 +42,8 @@ export type RailFootModel = {
 				readonly waiting: boolean;
 		  }
 		| undefined;
-	/** The rail's things switch: `on` while each level shows its things. */
-	readonly things: { readonly on: boolean; readonly set: (on: boolean) => void };
+	/** The rail's things switch: which things it shows (`RailThings`), and `show` to change it. */
+	readonly things: { readonly shown: RailThings; readonly show: (things: RailThings) => void };
 };
 
 /** What the frame gives the foot: where it is drawn, the Global settings' Close and the rail model's things switch. */
@@ -50,12 +51,12 @@ export type RailFootProps = {
 	readonly frame: RailFootFrame;
 	/** Close of Global settings, only while they show. */
 	readonly closeGlobal: (() => void) | undefined;
-	readonly showThings: boolean;
-	readonly setShowThings: (on: boolean) => void;
+	readonly shown: RailThings;
+	readonly show: (things: RailThings) => void;
 };
 
 /** The foot: its model gathered, drawn by `RailFootView` (see the file's head). */
-export function RailFoot({ frame, closeGlobal, showThings, setShowThings }: RailFootProps) {
+export function RailFoot({ frame, closeGlobal, shown, show }: RailFootProps) {
 	const links = useLinks();
 	// Pi: the page's one hold (the chrome holds it for the page's life).
 	const pi = useWorkspace(PI_WORKSPACE, INFO);
@@ -91,8 +92,8 @@ export function RailFoot({ frame, closeGlobal, showThings, setShowThings }: Rail
 						tip: railInbox.name,
 						waiting: railInbox.badge !== undefined,
 					};
-		return { frame, settings, inbox, things: { on: showThings, set: setShowThings } };
-	}, [frame, info, closeGlobal, links, railInbox, shared, showThings, setShowThings]);
+		return { frame, settings, inbox, things: { shown, show } };
+	}, [frame, info, closeGlobal, links, railInbox, shared, shown, show]);
 	return <RailFootView model={model} />;
 }
 

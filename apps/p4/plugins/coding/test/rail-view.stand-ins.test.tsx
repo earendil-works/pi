@@ -219,9 +219,9 @@ for (const viewport of [DESKTOP, PHONE]) {
 			// The session once (no Active repeating it), before the place.
 			assert.equal(document.querySelectorAll(`${rail} [data-coding-row='${LOOSE}']`).length, 1);
 			assert.deepEqual(itemsAt(PI), [LOOSE, P3]);
-			// Things on (the rail foot's switch): Pi's own things after its sessions and places.
-			await page.user.click(await present(`${foot} [data-coding-things-switch='off']`));
-			await present(`${foot} [data-coding-things-switch='on'][aria-pressed='true']`);
+			// All things (the rail foot's switch): Pi's own things after its sessions and places.
+			await page.user.click(await present(`${foot} [data-coding-things-switch='content']`));
+			await present(`${foot} [data-coding-things-switch='all']`);
 			await present(`${rail} [data-coding-level='${PI}'] [data-coding-thing]`);
 			assert.deepEqual(itemsAt(PI), [LOOSE, P3, tools]);
 			assert.ok(document.querySelector(`${rail} [data-things-from]`) === null, "no from");
@@ -484,7 +484,7 @@ describe("inline rename in the rail", () => {
 			},
 			context,
 		);
-		await page.user.click(await present("[data-coding-things-switch='off']"));
+		await page.user.click(await present("[data-coding-things-switch='content']"));
 		await page.user.dblClick(await present(`[data-coding-thing='${tools}']`));
 		const input = await present(field);
 		await page.user.keyboard("New tools{Enter}");
@@ -963,7 +963,7 @@ for (const viewport of [DESKTOP, PHONE]) {
 			const action = await present(`${header} [data-command-menu-button] + ${extra}`);
 			assert.equal(document.querySelectorAll(extra).length, 1, "no second copy among the groups");
 			await page.user.click(action);
-			await present("[data-coding-things-switch='on']");
+			await present("[data-coding-things-switch='all']");
 			await page.user.click(search);
 			await present("[data-command-menu] input");
 			assert.ok(document.querySelector(extra) === action, "search keeps header actions mounted");

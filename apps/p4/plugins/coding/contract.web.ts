@@ -90,6 +90,8 @@ export type RailRow =
 			readonly kept: boolean;
 			readonly hidden: boolean;
 			readonly path: readonly WorkspaceId[];
+			/** Listed below its session (things on): its link opens it in the session's area; left out, at a place. */
+			readonly inSession?: true;
 	  };
 
 /**

@@ -304,6 +304,11 @@
 	display: inline-flex;
 }
 
+/* A session's fold has no icon to show at rest: its chevron shows while it is open. */
+.foldLead[aria-expanded="true"] > .chevron:only-child {
+	display: inline-flex;
+}
+
 .foldLead:focus-visible > .leadIcon {
 	display: none;
 }
@@ -718,6 +723,14 @@
  * their own padding, so their fills span the rail's whole width. */
 :is(.line, .quiet) {
 	padding-inline-start: calc(var(--rail-row-start) + var(--rail-depth, 0) * var(--rail-step, 0px));
+}
+
+/* An empty session's note: where a thing's name would start (past its icon), a step quieter than a row, so it never
+ * lines up with the session names around it. */
+.quiet.sessionNote {
+	padding-inline-start: calc(var(--rail-row-start) + (var(--rail-depth, 0) + 1) * var(--rail-step, 0px));
+	color: color-mix(in oklab, var(--semantic-color-text-secondary) 88%, var(--semantic-color-background-canvas));
+	font: var(--semantic-typography-ui-tertiary);
 }
 
 /* A label or a note in the tree is a row's height on a phone too. */

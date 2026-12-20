@@ -3,7 +3,7 @@
 // Pi mark, a link to Home, then Collapse, the things switch and ⚙ (the collapsed sidebar's: ⚙
 // over the control, no switch), the drawer's with no control; ⚙ for a reader present at Pi, opening Pi's Settings face in
 // the app in one push, from an open sheet (the phone's drawer) a replace of the sheet's entry, pressed while open,
-// closing on the next press; none for a reader inert at Pi; the things switch before ⚙, pressed while things show,
+// closing on the next press; none for a reader inert at Pi; the things switch before ⚙, turning none, content, all,
 // named by what a press does, its press the switch's one call and no history step; a redesign replacing `RailFootView`
 // with `replaces`, its own controls driving the sidebar, the drawer and the things switch. The phone's real drawer:
 // `rail-foot.test.ts`, in a browser; the real collapse control: `app-frame.stand-ins.test.tsx`.
@@ -23,6 +23,7 @@ import codingFootReplaced from "../../../test/plugins/coding-foot-replaced/web.t
 import { codingRoute, SETTINGS as SETTINGS_ROUTE } from "../app-route.ts";
 import { CodingApp, Project } from "../contract.ts";
 import { RailFoot, type RailFootProps } from "../rail-foot.tsx";
+import type { RailThings } from "../rail-model.ts";
 
 const pi = ids.workspace("pi");
 const p3 = ids.workspace("p3");
@@ -48,7 +49,7 @@ const SETTINGS = targetPath([pi], { kind: "workspace", workspace: pi }, APP, SET
 const START = targetPath([pi], { kind: "workspace", workspace: pi }, APP);
 
 /** The things switch's calls, in order. */
-let switched: boolean[] = [];
+let switched: RailThings[] = [];
 
 /** The expanded sidebar's frame. */
 const SIDEBAR: RailFootProps["frame"] = { kind: "sidebar", collapsed: false };
@@ -60,16 +61,16 @@ const SIDEBAR: RailFootProps["frame"] = { kind: "sidebar", collapsed: false };
 function Foot({ frame = SIDEBAR }: { readonly frame?: RailFootProps["frame"] }) {
 	const route = useRoute();
 	const open = route.kind === "target" && route.target.workspace === pi && route.piece[0] === SETTINGS_PIECE[0];
-	const [showThings, setShowThings] = useState(false);
+	const [shown, setShown] = useState<RailThings>("none");
 	const foot = (
 		<RailFoot
 			closeGlobal={open ? () => redirect(START) : undefined}
-			setShowThings={(on) => {
-				switched.push(on);
-				setShowThings(on);
-			}}
 			frame={frame}
-			showThings={showThings}
+			show={(things) => {
+				switched.push(things);
+				setShown(things);
+			}}
+			shown={shown}
 		/>
 	);
 	return frame.kind === "sidebar" ? <Sidebar.Root collapsed={frame.collapsed}>{foot}</Sidebar.Root> : foot;
@@ -190,24 +191,26 @@ describe("the rail's foot", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
-	it("toggles the things switch before ⚙, named by what a press does, with no history step (desktop)", async () => {
+	it("turns the things switch before ⚙ through none, content and all, named by what a press does, with no history step (desktop)", async () => {
 		page = await opened(DESKTOP);
 		page.render(<Foot />);
 		await waitFor(() => assert.ok(gear() !== null, "⚙ drawn"));
 		const toggle = thingsSwitch()!;
 		assert.ok(toggle.nextElementSibling === gear(), "the switch right before ⚙");
-		assert.equal(toggle.dataset.codingThingsSwitch, "off");
-		assert.equal(toggle.getAttribute("aria-pressed"), "false");
-		assert.equal(toggle.getAttribute("aria-label"), "Show things");
+		const state = () => {
+			const at = thingsSwitch();
+			return [at?.dataset.codingThingsSwitch, at?.getAttribute("aria-label")];
+		};
+		assert.deepEqual(state(), ["none", "Show content"]);
 		const before = page.log.moves.length;
 		await page.user.click(toggle);
-		assert.deepEqual(switched, [true], "the switch's one call");
-		await waitFor(() => assert.equal(thingsSwitch()?.getAttribute("aria-pressed"), "true"));
-		assert.equal(thingsSwitch()?.dataset.codingThingsSwitch, "on");
-		assert.equal(thingsSwitch()?.getAttribute("aria-label"), "Hide things");
+		assert.deepEqual(switched, ["content"], "the switch's one call");
+		await waitFor(() => assert.deepEqual(state(), ["content", "Show all things"]));
 		await page.user.click(thingsSwitch()!);
-		assert.deepEqual(switched, [true, false]);
-		await waitFor(() => assert.equal(thingsSwitch()?.getAttribute("aria-pressed"), "false"));
+		await waitFor(() => assert.deepEqual(state(), ["all", "Hide things"]));
+		await page.user.click(thingsSwitch()!);
+		assert.deepEqual(switched, ["content", "all", "none"]);
+		await waitFor(() => assert.deepEqual(state(), ["none", "Show content"]));
 		assert.deepEqual(page.log.moves.slice(before), [], "no history step");
 		assert.deepEqual(page.errors, []);
 	});
@@ -218,8 +221,8 @@ describe("the rail's foot", () => {
 		await page.user.click(await page.screen.findByText("Drawer"));
 		await waitFor(() => assert.ok(thingsSwitch() !== null, "the switch in the drawer's foot"));
 		await page.user.click(thingsSwitch()!);
-		assert.deepEqual(switched, [true]);
-		await waitFor(() => assert.equal(thingsSwitch()?.getAttribute("aria-pressed"), "true"));
+		assert.deepEqual(switched, ["content"]);
+		await waitFor(() => assert.equal(thingsSwitch()?.dataset.codingThingsSwitch, "content"));
 		assert.deepEqual(page.errors, []);
 	});
 
@@ -286,8 +289,8 @@ describe("a redesigned rail foot", () => {
 		const foot = '[data-coding-sidebar] [data-test-my-foot="sidebar"]';
 		await present(`${foot} [data-test-my-settings="off"]`);
 		assert.ok(document.querySelector("[data-coding-rail-foot]") === null, "the built-in foot replaced");
-		await shown.user.click(await present(`${foot} [data-test-my-things="off"]`));
-		await present(`${foot} [data-test-my-things="on"]`);
+		await shown.user.click(await present(`${foot} [data-test-my-things="content"]`));
+		await present(`${foot} [data-test-my-things="all"]`);
 		await shown.user.click(await present(`${foot} [data-test-my-collapse]`));
 		await present("[data-coding-sidebar][data-collapsed]");
 		await shown.user.click(await present(`${foot} [data-test-my-collapse]`));

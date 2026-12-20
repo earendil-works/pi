@@ -129,13 +129,13 @@ function Frame({
 		if (person === undefined) return undefined;
 		return { open: () => route.go(INBOX), close: closeInbox, count: inbox.count, narrow };
 	}, [closeInbox, inbox.count, narrow, person, route]);
-	// The rail's things switch, toggled in the foot.
-	const { showThings, setShowThings } = model;
+	// The rail's things switch, turned in the foot.
+	const { thingsShown, showThings } = model;
 	const foot = useCallback(
 		(frame: RailFootFrame) => (
-			<RailFoot closeGlobal={closeGlobal} frame={frame} setShowThings={setShowThings} showThings={showThings} />
+			<RailFoot closeGlobal={closeGlobal} frame={frame} show={showThings} shown={thingsShown} />
 		),
-		[closeGlobal, showThings, setShowThings],
+		[closeGlobal, thingsShown, showThings],
 	);
 	return (
 		<RailRootProvider value={railRoot}>
@@ -145,7 +145,7 @@ function Frame({
 						<InboxDeclines inbox={inbox} />
 						<AppFrame compact={compact} drawer={drawer} foot={foot} rail={rail}>
 							<AppCommands focus={focus} path={path} railRoot={railRoot} route={route} />
-							<RailThingsCommands on={showThings} set={setShowThings} />
+							<RailThingsCommands show={showThings} shown={thingsShown} />
 							<InboxCommand />
 							{routedInbox ? (
 								<Inset>

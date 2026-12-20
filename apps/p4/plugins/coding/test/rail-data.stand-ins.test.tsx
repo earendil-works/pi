@@ -2,9 +2,9 @@
 // (`coding-stand-ins.tsx`): a level on the address's path opens when the path reaches it, then only the person's folds
 // and expansions decide (an explicit expansion and an explicit fold survive a cold pick and a pick in another project,
 // and the project the person was in stays expanded when they open a session outside it); the holds: one `Workspace`
-// per present place row shown (expanding it adds none), none per session row or below a folded level; things off hold
-// no things list, an expanded level with things on holds one management listing, a session's only while it is
-// expanded (its listing alone); a row's Copy link copies its link at the Pi's public base (`usePublicHref`; offered only
+// per present place row shown (expanding it adds none), none per session row or below a folded level; an open level
+// holds one management listing, things on or off (its content), a session's only while it is expanded with
+// things on (its listing alone); a row's Copy link copies its link at the Pi's public base (`usePublicHref`; offered only
 // once that origin is known: `rail-states.test.tsx`). The rest in a browser on the real server: `rail-data.test.ts`
 // (ERNDL-1768).
 
@@ -97,7 +97,7 @@ describe("the rail's expansion", () => {
 });
 
 describe("the rail's holds", () => {
-	it("holds a level's things only while it is expanded and things are on, never a session's (desktop)", async () => {
+	it("holds an open level's things (its content shows things off too), a session's while it is open (desktop)", async () => {
 		page = await codingStandIns(
 			{
 				address: at([PI]),
@@ -124,19 +124,27 @@ describe("the rail's holds", () => {
 				.map(({ contract }) => contract);
 		await present(`[data-coding-row='${P3}']`);
 		await effectsRun();
-		assert.deepEqual(listings(), [], "things off: no listing");
-		// Things on (the switch is in the rail's foot): the root's listing, the folded p3's none.
+		assert.deepEqual(listings(), [PI], "content shown (the first value): the open root's listing");
+		// All things (the switch is in the rail's foot): the same listing, the folded p3's none.
 		await page.user.click(await present("[data-coding-rail-foot] [data-coding-things-switch]"));
 		await present(`[data-coding-level='${PI}'] [data-coding-thing]`);
 		await effectsRun();
 		assert.deepEqual(listings(), [PI]);
-		// p3 expanded: its listing; its session has no fold and nothing of it is held (its things are its header's).
+		// p3 expanded: its listing; its session folds over its own things and holds nothing while folded.
 		await page.user.click(await present(`[data-coding-fold='${P3}']`));
 		await present(`[data-coding-row='${DEPLOY_FIX}']`);
 		await effectsRun();
 		assert.deepEqual(listings(), [PI, P3]);
+		assert.deepEqual(holdsOf(DEPLOY_FIX), [], "nothing of a folded session's");
+		// The session opened: its listing alone.
+		await page.user.click(await present(`[data-coding-fold='${DEPLOY_FIX}']`));
+		await effectsRun();
+		assert.deepEqual(listings(), [PI, P3, DEPLOY_FIX]);
+		assert.deepEqual(holdsOf(DEPLOY_FIX), [ManagedThingsList.name], "its listing alone");
+		// No things: a session has no fold.
+		await page.user.click(await present("[data-coding-rail-foot] [data-coding-things-switch]"));
+		await effectsRun();
 		assert.ok(document.querySelector(`[data-coding-fold='${DEPLOY_FIX}']`) === null, "a session has no fold");
-		assert.deepEqual(holdsOf(DEPLOY_FIX), [], "nothing of a session's");
 		assert.deepEqual(page.errors, []);
 	});
 

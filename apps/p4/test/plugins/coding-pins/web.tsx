@@ -22,9 +22,9 @@ function RootAction({ root, model }: { readonly root: WorkspaceId; readonly mode
 	return (
 		<IconButton
 			aria-label="Show things"
-			aria-pressed={model.showThings}
+			aria-pressed={model.thingsShown === "all"}
 			data-test-root-action={root}
-			onClick={() => model.setShowThings(!model.showThings)}
+			onClick={() => model.showThings(model.thingsShown === "all" ? "none" : "all")}
 		>
 			<FolderIcon />
 		</IconButton>

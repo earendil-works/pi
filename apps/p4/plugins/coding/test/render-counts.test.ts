@@ -153,7 +153,7 @@ describe("what the coding app renders again", { skip: BROWSER_SKIP }, () => {
 			assert.deepEqual(await rendersOf(w, "level-view"), {}, "a pinned row's facts render no level");
 			assert.deepEqual(await rendersOf(w, "data-coding-app"), {}, "a pinned row's facts render no frame");
 			assert.deepEqual(Object.keys(await rendersOf(w, "data-coding-row")), [w.loose], "only the pinned row draws");
-			await browser.click("[data-coding-things-switch='off']");
+			await browser.click("[data-coding-things-switch='content']");
 			await browser.wait('document.querySelector("[data-coding-things-label]") !== null');
 			const nested = `[data-coding-level='${w.p3}'] > [role='group'] li`;
 			await browser.wait(`document.querySelector("${nested}") !== null`);

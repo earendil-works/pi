@@ -23,7 +23,11 @@ function MyFoot({ model }: { readonly model: RailFootModel }) {
 					Close
 				</button>
 			)}
-			<button data-test-my-things={things.on ? "on" : "off"} onClick={() => things.set(!things.on)} type="button">
+			<button
+				data-test-my-things={things.shown}
+				onClick={() => things.show(things.shown === "all" ? "none" : "all")}
+				type="button"
+			>
 				Things
 			</button>
 			{settings === undefined ? null : (

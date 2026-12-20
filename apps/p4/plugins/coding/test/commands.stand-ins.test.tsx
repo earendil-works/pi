@@ -6,8 +6,8 @@
 // may make something there; Open settings opens the shown place's Settings face in the app; Pin session and Unpin
 // session follow the reader's mark, neither without a ready Pinned section or on a project; a project's screen offers
 // Rename project…, a pick renaming it through its Rename; on a desktop Hide sidebar while it is expanded, Show sidebar
-// while collapsed, each as the collapse control; on a phone Show sidebar opens the drawer once the menu closed; Show
-// things while the rail's things switch is off and Hide things while it is on, each as the foot's switch; Open inbox
+// while collapsed, each as the collapse control; on a phone Show sidebar opens the drawer once the menu closed; Hide
+// things, Show content and Show all things each while the rail's things switch is elsewhere, as the foot's switch; Open inbox
 // opens the Inbox in the main area, and isn't offered while it shows; Close side panel closes the view beside the
 // transcript (`test/plugins/coding-side`'s entry), and isn't offered once none is open. The platform is Windows here,
 // so `mod` is Ctrl.
@@ -313,20 +313,23 @@ describe("the coding app's commands", () => {
 	});
 
 	describe("the things commands", () => {
-		it("show the rail's things while the switch is off, and hide them again while it is on", async () => {
+		it("turn the rail's things switch to each state but the one it is in", async () => {
 			page = await opened(at([PI]), { viewport: DESKTOP });
 			const switched = () =>
 				document.querySelector("[data-coding-things-switch]")?.getAttribute("data-coding-things-switch");
-			await waitFor(() => assert.equal(switched(), "off"));
-			await openMenu(page, "Show things");
-			assert.ok(!menuRows().includes("Hide things"), menuRows().join(", "));
-			await pickRow(page, "Show things");
-			await waitFor(() => assert.equal(switched(), "on"));
-			await waitFor(menuClosed);
-			await openMenu(page, "Hide things");
-			assert.ok(!menuRows().includes("Show things"), menuRows().join(", "));
-			await pickRow(page, "Hide things");
-			await waitFor(() => assert.equal(switched(), "off"));
+			await waitFor(() => assert.equal(switched(), "content"));
+			for (const [title, state] of [
+				["Show all things", "all"],
+				["Hide things", "none"],
+				["Show content", "content"],
+			] as const) {
+				await openMenu(page, title);
+				const own = { all: "Show all things", none: "Hide things", content: "Show content" }[switched() as string];
+				assert.ok(own !== undefined && !menuRows().includes(own), menuRows().join(", "));
+				await pickRow(page, title);
+				await waitFor(() => assert.equal(switched(), state));
+				await waitFor(menuClosed);
+			}
 		});
 	});
 

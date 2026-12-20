@@ -7469,8 +7469,8 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   When the address opens the place, the row uses `read` so the first answer includes `children`. Even after a fold,
   the hold follows `children` until the row unmounts. The number of rows drawn limits these holds.
 
-  With things on, the rail holds the management listing (`useManagedThings`) of each open present level and of an
-  open session. It holds `ThingKindsView` (`useKindGrouping`) while things show. Each section holds what it draws.
+  Unless the things switch shows none, the rail holds the management listing (`useManagedThings`) of each open present
+  level, and with all things shown of an open session. It holds `ThingKindsView` (`useKindGrouping`) with it. Each section holds what it draws.
 
   A row's menu holds the `Workspace`s its items read: the row's own and its parent's, or a thing's level. The menu
   shares any of these holds the tree already has. A dialog the menu opens keeps them. A session's menu also holds
@@ -7502,7 +7502,7 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   export const RailView = codingWeb.component<{ readonly model: RailModel }>("rail-view");
   export const RailRowView = codingWeb.component<{ readonly row: RailRow; readonly model: RailModel }>("rail-row-view");
   // the foot below the rail over its model: where it is drawn (the sidebar, collapsed or not, or the drawer's close),
-  // Pi's Settings (undefined for a reader not present at Pi), the things switch
+  // Pi's Settings (undefined for a reader not present at Pi), the things switch (none, content or all)
   export const RailFootView = codingWeb.component<{ readonly model: RailFootModel }>("rail-foot-view");
   ```
 
@@ -7587,12 +7587,20 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
 
   An open place with no rows shows a quiet note where its rows would start, as does the empty Archive. The note
   says "Nothing here yet" when the place has no sessions or places. If all its sessions show in Pinned and no rows
-  remain, the note gives the count instead: "2 sessions in Pinned". With things on, a place shows either note only
-  if it also has no things.
+  remain, the note gives the count instead: "2 sessions in Pinned". With things shown, a place shows either note only
+  if it also has none of the things shown.
 
-  With things on, each level lists its things after its places, at the same indent. At Pi they appear under
-  "Global". Below Pi the indent alone says whose they are. A session's things appear in its Settings.
-  Its area's "+" menu offers those without an open tab. The rail lists only the session itself.
+  The things switch shows none, content (its first value) or all. With content or all, a level's content comes
+  first, above its sessions, by name: the things living there whose kind has a view of its own (its `thingPage`'s
+  `views`, read from the page's `ThingPages`: a document, a board, a widget; configuration has none and opens in its
+  Settings face). Things from above stay with the inherited ones. With all, each level lists its other things after
+  its places, at the same indent. At Pi they appear under
+  "Global". Below Pi the indent alone says whose they are. With all things shown a session folds too, folded until the
+  person opens it (an address reaching it opens nothing): open, it lists the things living in it but its fixed parts,
+  as its header's Things · N does, nothing from above, grouped as a place's; a row opens its thing in the session's
+  area (`~thing/<thing>`). An open session with none says "No things", where a thing's name would start and a step quieter, so it never reads
+  as a session. Its area's "+" menu offers those without
+  an open tab.
 
   The rail groups things that live here by kind, as the place's Settings face does. The headless model gets the
   grouping from the page's `useKindGrouping()` through `useGrouping` on its level source. `groupRows` puts groups
@@ -7665,8 +7673,10 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
 
   The rail's foot has a Pi mark on the left, a link to Home (`/`), beside the collapse control on desktop. On a phone the command
   menu (`KeyboardCommandKeyIcon`) starts the group on the right. Next come the things switch,
-  an icon toggle (layers, `LayersIcon`) pressed while the tree shows things, named and tipped by what a press
-  does ("Show things" / "Hide things"), per person on this device (the coding plugin's stored page slot
+  an icon button turning through none, content and all, its icon Material's layers with one, two or three layers
+  (`coding/rail-things-icons.tsx`; no pressed state),
+  named and tipped by what a press does ("Show content", "Show all things", "Hide things"); Cmd+K offers each of the
+  three while the switch is elsewhere. It is kept per person on this device (the coding plugin's stored page slot
   `pi.coding.sidebar`; it becomes the person's
   `pi.coding.sidebar` preference with [ERNDL-1283](https://linear.app/earendil/issue/ERNDL-1283)), and, where Pi is
   present to the reader, ⚙ opening Pi's Settings face in the app (pressed while it shows). The rail never writes a read
@@ -7679,7 +7689,9 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   Elanor's type, a row's text colour (secondary), height and padding. Each row is one grid at every depth: its lead
   (the model's `RowLook.lead`: its icon; a place's fold, its icon at rest and a chevron, › folded, ⌄ open, turning as
   Elanor's disclosure does, while hovered or focused, and always on a device without hover; a session none, its
-  name where a lead would start), its name, its end (one right-aligned cell: the words, a session's time, an
+  name where a lead would start, but with all things shown its fold, a chevron alone, shown while open, hovered or
+  focused),
+  its name, its end (one right-aligned cell: the words, a session's time, an
   inherited thing's origin below Pi, a fold's count, or a session's status mark in its time's place while it has
   one, working, unread or failed
   (the time then read by assistive technology alone); no box is kept for a mark a row hasn't, so the marks and the

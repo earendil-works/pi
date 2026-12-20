@@ -35,14 +35,22 @@ import {
 	type WholeHold,
 } from "@earendil-works/p4/v1/web";
 import type { ComponentType } from "react";
+import { codingRoute } from "./app-route.ts";
 import type { CodingRailRow, CodingRailSection, RailAction, RailRow, RowPresence } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import { Pinned } from "./pins.ts";
 import { CodingApp } from "./plugin.ts";
 import { SESSION_SETTINGS_DESTINATION } from "./session-settings-route.ts";
 
-/** The rail's two switches, stored per person on this device (`rail-switches.ts`). */
-export type RailSwitches = { readonly showThings: boolean };
+/**
+ * Which things the rail shows (its foot's switch, stored per person on this device: `rail-switches.ts`): none, a
+ * level's content alone (things of a kind with a view of its own, at the top of the level), or all of them, each
+ * level's other things after its places and each session's own when it is opened.
+ */
+export type RailThings = "none" | "content" | "all";
+
+/** The rail's switches, stored per person on this device (`rail-switches.ts`). */
+export type RailSwitches = { readonly things: RailThings };
 
 /** A call the rail makes on a level, as a granted tick gives it. */
 type LevelCall<A> = (args: A, context: Context) => Promise<unknown>;
@@ -196,6 +204,11 @@ export type RailInputs = {
 	readonly thingName: (kind: KindName, name: string) => string;
 	/** A kind's title as the reader sees it (a thing's kind, where its name alone doesn't tell it from another's). */
 	readonly kindTitle: (kind: KindName) => string;
+	/**
+	 * Whether a thing kind has a view of its own (its `thingPage`'s views; none: it opens in its Settings face, as
+	 * configuration does): its things living at a level show at the top of it, things on or off.
+	 */
+	readonly hasViews: (kind: KindName) => boolean;
 	/** An app's title in the reader's language (the menu's "Open in <App>"). */
 	readonly appTitle: (title: MessageData) => string;
 	readonly switches: RailSwitches;
@@ -219,8 +232,9 @@ export type RailModel = {
 	/** Pi down to the root: the root level's path. */
 	readonly rootPath: readonly WorkspaceId[];
 	readonly sections: readonly CodingRailSection[];
-	readonly showThings: boolean;
-	setShowThings(on: boolean): void;
+	/** Which things the rail shows (see `RailThings`). */
+	readonly thingsShown: RailThings;
+	showThings(things: RailThings): void;
 	/** Selection and folds, read row by row. The built-in sections share pin placement privately. */
 	readonly state: RailState;
 	/** Where the levels come from: the hooks the views call (see `LevelSource`). */
@@ -234,8 +248,18 @@ export type RailModel = {
 		listed: WholeHold<ManagedRow>,
 		grouping: KindGrouping | undefined,
 	): LevelThings;
+	/**
+	 * The things living in session `workspace` (Pi down to it: `path`) but its fixed ones, by group (`here` only), from
+	 * its listing: what its header's Things · N lists, its rows opening in the session's area.
+	 */
+	sessionThings(
+		workspace: WorkspaceId,
+		path: readonly WorkspaceId[],
+		listed: WholeHold<ManagedRow>,
+		grouping: KindGrouping | undefined,
+	): LevelThings;
 	toggle(workspace: WorkspaceId, open: boolean): void;
-	/** Whether a row has a fold: a present place (a session's things are in its header, not the rail). */
+	/** Whether a row has a fold: a present place, and with things on a present session (its things). */
 	folds(row: RailRow): boolean;
 	/** Whether a row's own workspace is held while it shows (a present place: its "+" and its Opens with). */
 	holdsOwn(row: RailRow): boolean;
@@ -337,14 +361,17 @@ export type LevelModel = {
 };
 
 /**
- * A level's things: living here, then those from above that apply there (of an `override` kind only the one in effect),
- * each in groups by kind (a group with one row draws the row, one with more a line folding them like a place's), how
- * many come from above; the hidden ones a Hide holder sees, apart, by name.
+ * A level's things: its content living here (`content`, by name: things of a kind with a view of its own, a document,
+ * a board, shown at the top of the level, things on or off), its other things living here, then those from above that
+ * apply there (of an `override` kind only the one in effect), each in groups by kind (a group with one row draws the
+ * row, one with more a line folding them like a place's), how many come from above; the hidden ones a Hide holder sees,
+ * apart, by name.
  */
 export type LevelThings =
 	| { readonly kind: "loading" }
 	| {
 			readonly kind: "ready";
+			readonly content: readonly ThingRow[];
 			readonly here: readonly ThingGroup[];
 			readonly above: readonly ThingGroup[];
 			readonly aboveCount: number;
@@ -373,10 +400,11 @@ export type RowLook = {
 
 /**
  * What starts a row's line: a present place's fold (its icon at rest, a chevron while hovered or focused, always on a
- * device without hover), its icon, or nothing (a row whose kind gives a mark: it starts with its name). A place that
- * folds keeps its fold whatever its kind gives (a fold needs a lead): its mark, if any, draws at its end as any row's.
+ * device without hover), a present session's fold with things on (`disclosure`: no icon, its chevron while open,
+ * hovered or focused), its icon, or nothing (a row whose kind gives a mark: it starts with its name). A row that folds
+ * keeps its fold whatever its kind gives (a fold needs a lead): its mark, if any, draws at its end as any row's.
  */
-export type RowLead = "fold" | "icon" | "none";
+export type RowLead = "fold" | "disclosure" | "icon" | "none";
 
 /** The registered app other than the coding app a row's tap opens. */
 export type OpensInApp = {
@@ -450,22 +478,24 @@ export type RailDialog =
 /** The rail's model over `inputs` (see the file's head). */
 export function railModelOf(inputs: RailInputs): RailModel {
 	const { root, switches, act, source } = inputs;
-	const { showThings } = switches;
+	const { things: shown } = switches;
 	return {
 		root,
 		rootPath: inputs.rootPath,
 		sections: inputs.sections,
-		showThings,
-		setShowThings: (on) => act.setSwitches({ showThings: on }),
+		thingsShown: shown,
+		showThings: (next) => act.setSwitches({ things: next }),
 		state: inputs.state,
 		source,
 		level: levelModel,
-		things: (workspace, path, listed, grouping) => thingsOf(workspace, path, listed, grouping, inputs),
+		things: (workspace, path, listed, grouping) => thingsOf(workspace, path, listed, grouping, "place", inputs),
+		sessionThings: (workspace, path, listed, grouping) =>
+			thingsOf(workspace, path, listed, grouping, "session", inputs),
 		toggle: act.toggle,
-		folds: holdsOwn,
+		folds: (row) => holdsOwn(row) || (shown === "all" && isPresentSession(row)),
 		holdsOwn,
-		look: (row) => lookOf(row, inputs),
-		linkOf: (row) => inputs.links.href(targetOf(row), row.kind === "thing" && !row.letIn ? SETTINGS_FACE : undefined),
+		look: (row) => lookOf(row, shown, inputs),
+		linkOf: (row) => linkOf(row, inputs.links),
 		press: (row, preHold) => {
 			preHoldLocate(preHold, targetOf(row));
 			inputs.rows.get(row.kind === "workspace" ? row.workspaceKind : row.thingKind)?.prehold?.(row, preHold);
@@ -496,11 +526,30 @@ function holdsOwn(row: RailRow): boolean {
 	return row.kind === "workspace" && row.presence.kind === "present" && row.workspaceKind !== SessionWorkspace.name;
 }
 
+/** A present session's row: with things on it folds over its things. */
+function isPresentSession(row: RailRow): boolean {
+	return row.kind === "workspace" && row.presence.kind === "present" && row.workspaceKind === SessionWorkspace.name;
+}
+
 /** The target a row names. */
 function targetOf(row: RailRow): Target {
 	return row.kind === "workspace"
 		? { kind: "workspace", workspace: row.workspace }
 		: { kind: "thing", workspace: row.workspace, thing: row.thing };
+}
+
+/**
+ * A row's link: its target; a session's thing the session with the thing's view focused in its area (`~thing/<thing>`,
+ * as its header's Things · N opens it); a thing the reader isn't let in on its Settings face.
+ */
+function linkOf(row: RailRow, links: Links): string {
+	if (row.kind === "workspace") return links.href(targetOf(row));
+	if (row.inSession === true)
+		return links.href(
+			{ kind: "workspace", workspace: row.workspace },
+			{ kind: "piece", piece: codingRoute.format({ kind: "thing", thing: row.thing }) },
+		);
+	return links.href(targetOf(row), row.letIn ? undefined : SETTINGS_FACE);
 }
 
 /** The mention naming `row` (see `RailModel.mentionOf`), kept per row so a memoized line takes it. */
@@ -592,7 +641,8 @@ function thingsOf(
 	path: readonly WorkspaceId[],
 	listed: WholeHold<ManagedRow>,
 	grouping: KindGrouping | undefined,
-	{ thingName, kindTitle: titleOf }: Pick<RailInputs, "thingName" | "kindTitle">,
+	level: LevelOf,
+	{ thingName, kindTitle: titleOf, hasViews }: Pick<RailInputs, "thingName" | "kindTitle" | "hasViews">,
 ): LevelThings {
 	if (listed.kind === "loading" || grouping === undefined) return LOADING;
 	if (listed.kind === "failed") return { kind: "failed", error: listed.error };
@@ -602,12 +652,16 @@ function thingsOf(
 		kept.grouping === grouping &&
 		kept.thingName === thingName &&
 		kept.kindTitle === titleOf &&
-		kept.path === path
+		kept.hasViews === hasViews &&
+		kept.path === path &&
+		kept.level === level
 	)
 		return kept.things;
 	// Unavailable: the level went away for the reader; its rows go with it. `listing` stays nearest last, as the
 	// override rule reads it; `rows` by name.
-	const listing = listed.kind === "unavailable" ? [] : listed.rows;
+	// A session lists what lives there alone, its fixed parts (its agent) left out.
+	const all = listed.kind === "unavailable" ? [] : listed.rows;
+	const listing = level === "session" ? all.filter((row) => row.from === null && !row.fixed) : all;
 	const rows = [...listing].sort(compareNames);
 	const overridden = overriddenAt(listing, grouping);
 	const shown = rows.filter((row) => !overridden.has(row)).map((row) => namedOf(row, thingName));
@@ -619,7 +673,8 @@ function thingsOf(
 			known !== undefined &&
 			known.thingName === thingName &&
 			known.row.path === path &&
-			known.row.kindTitle === kindTitle
+			known.row.kindTitle === kindTitle &&
+			(known.row.inSession === true) === (level === "session")
 		)
 			return known.row;
 		const made: ThingRow = {
@@ -636,6 +691,7 @@ function thingsOf(
 			kept: row.kept !== null,
 			hidden: row.hidden,
 			path,
+			...(level === "session" ? IN_SESSION : undefined),
 		};
 		thingRows.set(row, { thingName, row: made });
 		return made;
@@ -643,14 +699,25 @@ function thingsOf(
 	const above = shown.filter(({ row }) => row.from !== null && !row.hidden).map(rowOf);
 	const things: LevelThings = {
 		kind: "ready",
-		here: groupRows(shown.filter(({ row }) => row.from === null).map(rowOf), thingKindOf, grouping),
+		content: shown.filter(({ row }) => row.from === null && hasViews(row.kind)).map(rowOf),
+		here: groupRows(
+			shown.filter(({ row }) => row.from === null && !hasViews(row.kind)).map(rowOf),
+			thingKindOf,
+			grouping,
+		),
 		above: groupRows(above, thingKindOf, grouping),
 		aboveCount: above.length,
 		hidden: shown.filter(({ row }) => row.hidden).map(rowOf),
 	};
-	levelThings.set(listed, { grouping, thingName, kindTitle: titleOf, path, things });
+	levelThings.set(listed, { grouping, thingName, kindTitle: titleOf, hasViews, path, level, things });
 	return things;
 }
+
+/** Which level a listing is a place's (its things, from above and disabled ones too) or a session's (its own). */
+type LevelOf = "place" | "session";
+
+/** A session's thing row's mark (`RailRow`'s `inSession`). */
+const IN_SESSION = { inSession: true } as const;
 
 /**
  * The things from above at the level `rows` list (nearest last) that don't apply there: of an `override` kind, every
@@ -707,7 +774,9 @@ const levelThings = new WeakMap<
 		readonly grouping: KindGrouping;
 		readonly thingName: RailInputs["thingName"];
 		readonly kindTitle: RailInputs["kindTitle"];
+		readonly hasViews: RailInputs["hasViews"];
 		readonly path: readonly WorkspaceId[];
+		readonly level: LevelOf;
 		readonly things: LevelThings;
 	}
 >();
@@ -722,12 +791,18 @@ const thingRows = new WeakMap<ManagedRow, { readonly thingName: RailInputs["thin
 
 const LOADING = { kind: "loading" } as const;
 
-/** The row's look (see `RowLook`). */
-function lookOf(row: RailRow, inputs: RailInputs): RowLook {
+/** The row's look (see `RowLook`), `things` deciding whether a session folds (all of them shown). */
+function lookOf(row: RailRow, things: RailThings, inputs: RailInputs): RowLook {
 	const kind = row.kind === "workspace" ? row.workspaceKind : row.thingKind;
 	const entry = inputs.rows.get(kind);
 	return {
-		lead: holdsOwn(row) ? "fold" : entry?.mark === undefined ? "icon" : "none",
+		lead: holdsOwn(row)
+			? "fold"
+			: things === "all" && isPresentSession(row)
+				? "disclosure"
+				: entry?.mark === undefined
+					? "icon"
+					: "none",
 		icon:
 			entry?.icon === undefined
 				? { kind: "kind", component: inputs.iconOf(kind) }

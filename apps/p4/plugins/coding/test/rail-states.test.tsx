@@ -3,7 +3,7 @@
 // view, no Pi behind them: Search keeps focus while the root loads or fails; an open level refused says
 // "Not available" and one failed its words, never nothing; an open
 // place with nothing to show says so where its rows would start (with things on once its things are in and none),
-// one with rows and the root never; a fixed thing's menu starts with saying so (target §20); a plugin action answering
+// one with rows and the root never; a place's content (things with a view) first, things on or off; a fixed thing's menu starts with saying so (target §20); a plugin action answering
 // after its menu was dismissed closes no menu opened since; a menu Back closed lets go of the levels it held; the start
 // opener changing with a move in the app renders no row. A row's menu over the model it is given (not the app frame's)
 // runs its item, at both widths; Copy link is offered only once the frame has the Pi's public base (`RailActs`'
@@ -141,9 +141,29 @@ describe("the rail's levels", () => {
 		assert.equal(document.querySelector(note)?.textContent, "Nothing here yet.");
 	});
 
+	it("shows a place's content first with content or all things shown, once; its other things only with all; none with none", async () => {
+		const items = () =>
+			[...document.querySelectorAll(`[data-coding-level="${RAIL.project}"] [data-coding-item]`)].map((item) =>
+				item.getAttribute("data-coding-item"),
+			);
+		page = await rail(railFixtures.content());
+		await waitFor(() => assert.equal(items()[0], RAIL.plan, "its content first, content shown"));
+		assert.ok(!items().includes(RAIL.defaults) && !items().includes(RAIL.tools), "no other thing, content shown");
+		await page.close(context);
+		page = await rail(railFixtures.content(), { switches: { things: "all" } });
+		await waitFor(() => assert.ok(items().includes(RAIL.defaults), "the others, all shown"));
+		assert.equal(items()[0], RAIL.plan, "its content first, all shown");
+		assert.equal(items().filter((item) => item === RAIL.plan).length, 1, "drawn once");
+		await page.close(context);
+		page = await rail(railFixtures.content(), { switches: { things: "none" } });
+		await waitFor(() => assert.ok(items().length > 0, "the rows"));
+		assert.ok(!items().includes(RAIL.plan), "no content with none shown");
+		assert.deepEqual(page.errors, []);
+	});
+
 	it("with things on, says Nothing here yet only once the place's things are in and none", async () => {
 		const fixture = railFixtures.emptyPlace();
-		const on = { switches: { showThings: true } };
+		const on = { switches: { things: "all" } } as const;
 		const note = () => document.querySelector("[data-coding-empty-note]");
 		// Webshop's listing on its way (the fixture's): loading is no answer.
 		page = await rail(fixture, on);

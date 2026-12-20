@@ -8,7 +8,6 @@ import {
 	DockToRightIcon,
 	homePath,
 	InboxIcon,
-	LayersIcon,
 	PiMark,
 	SettingsIcon,
 	useLinkHref,
@@ -19,6 +18,8 @@ import { messages } from "./messages.ts";
 import rail from "./rail.module.css";
 import type { RailFootModel } from "./rail-foot.tsx";
 import { RailIconButton } from "./rail-icon-button.tsx";
+import type { RailThings } from "./rail-model.ts";
+import { THINGS_ICONS } from "./rail-things-icons.tsx";
 
 /** The foot over `model` (see the file's head). */
 export function RailFootViewImpl({ model }: { readonly model: RailFootModel }) {
@@ -80,6 +81,7 @@ export function RailFootViewImpl({ model }: { readonly model: RailFootModel }) {
 			</Tooltip.Portal>
 		</Tooltip.Root>
 	);
+	const ThingsIcon = THINGS_ICONS[things.shown];
 	// The collapse control keeps its JSX slot in both states, so React keeps the element and its focus.
 	return (
 		<Stack
@@ -97,19 +99,28 @@ export function RailFootViewImpl({ model }: { readonly model: RailFootModel }) {
 			{compact ? null : inboxButton}
 			{compact ? null : (
 				<RailIconButton
-					aria-pressed={things.on}
-					data-coding-things-switch={things.on ? "on" : "off"}
-					label={t(things.on ? "hideThings" : "showThings")}
-					onClick={() => things.set(!things.on)}
+					data-coding-things-switch={things.shown}
+					label={t(TURN[things.shown].label)}
+					onClick={() => things.show(TURN[things.shown].next)}
 					side="top"
 				>
-					<LayersIcon />
+					<ThingsIcon />
 				</RailIconButton>
 			)}
 			{compact ? null : gear}
 		</Stack>
 	);
 }
+
+/**
+ * The things switch's turn from each state: none, content, all, none again; its label says what a press does, its icon
+ * what it shows (one, two or three layers: `THINGS_ICONS`).
+ */
+const TURN = {
+	none: { next: "content", label: "showContent" },
+	content: { next: "all", label: "showAllThings" },
+	all: { next: "none", label: "hideThings" },
+} as const satisfies Record<RailThings, { readonly next: RailThings; readonly label: string }>;
 
 /** Keep the same trigger focused when the sidebar opens or closes. */
 function Collapse({ collapsed }: { readonly collapsed: boolean }) {
