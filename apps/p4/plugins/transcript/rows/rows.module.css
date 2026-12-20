@@ -197,7 +197,8 @@
 	color: color-mix(in oklab, var(--semantic-color-text-secondary) 88%, var(--semantic-color-background-canvas));
 }
 
-/* A message with a note above it (a queued run's): the note on the message's side, in the time's look. */
+/* A message with a note above it (a queued run's): the note on the message's side, at the bubble's edge, in the time's
+ * look. */
 .noted {
 	display: flex;
 	flex-direction: column;
@@ -206,7 +207,6 @@
 
 .note {
 	margin: 0;
-	padding-inline: var(--semantic-dimension-space-padding-x-large);
 	color: var(--semantic-color-text-secondary);
 	font: var(--semantic-typography-ui-tertiary);
 }
@@ -337,7 +337,14 @@
 	margin-inline-start: calc((var(--semantic-dimension-size-icon) - var(--semantic-dimension-size-small)) / 2);
 }
 
-/* A queued message's (the reader's own, at the end) pulled out the same way: its last icon ends where its text does. */
+/*
+ * A queued message's (the reader's own, at the end) at the bubble's edge, as the note above it: the footer's inset gone,
+ * the actions pulled out by the room around an icon so the last icon ends where the bubble does.
+ */
+.actionsFooter.actionsFooter {
+	padding-inline: 0;
+}
+
 .messageActions {
 	margin-inline-end: calc((var(--semantic-dimension-size-icon) - var(--semantic-dimension-size-small)) / 2);
 }

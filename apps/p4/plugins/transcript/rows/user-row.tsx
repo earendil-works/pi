@@ -157,7 +157,7 @@ export function UserMessage(props: {
 		>
 			<Message.Bubble className={styles.bubble}>{content}</Message.Bubble>
 			{props.footer === undefined && actions === undefined ? null : (
-				<Message.Footer>
+				<Message.Footer className={actions === undefined ? undefined : styles.actionsFooter}>
 					{actions === undefined ? null : <Actions actions={actions} />}
 					{props.footer}
 				</Message.Footer>
