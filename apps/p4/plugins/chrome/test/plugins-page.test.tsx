@@ -1181,6 +1181,7 @@ describe("the owner's Plugins page", () => {
 				assert.ok(found !== null, "the free plugin's switch in its view");
 				return found;
 			});
+			assert.equal(turning.closest("li")?.textContent, "Enabled", "the header alone describes the plugin");
 			await page.user.click(turning);
 			await waitFor(() => assert.deepEqual(sent, [{ plugins: ["acme.polls"], on: false }], "turned from its view"));
 			assert.deepEqual(page.errors, []);

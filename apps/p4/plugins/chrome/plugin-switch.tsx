@@ -48,7 +48,10 @@ export type Listed = {
 };
 
 /** A plugin as its switch's row shows it: its row, state, title, description and icon (none in its own view). */
-export type Switched = Pick<Listed, "row" | "state" | "title" | "description"> & { readonly Icon?: ComponentType };
+export type Switched = Pick<Listed, "row" | "state" | "title"> & {
+	readonly description?: string;
+	readonly Icon?: ComponentType;
+};
 
 /** A switch that isn't required's: on or off by the app, the manifest, pi.json, the device policy or the base. */
 export type Switchable = Exclude<PluginSwitch, { readonly kind: "required" }>;
@@ -206,7 +209,7 @@ export function lineOf(
 	update: string | undefined,
 	t: ChromeWords,
 	titleOf: (name: string) => string,
-): string {
+): string | undefined {
 	switch (state.kind) {
 		case "failed":
 			return t("lineFailed");
@@ -297,18 +300,17 @@ function refusalWords(refusal: SwitchRefusal, t: ChromeWords, titleOf: (name: st
 export function PluginSwitchFacts({
 	row,
 	title,
-	description,
 	held,
 }: {
 	readonly row: PluginEntry;
 	readonly title: string;
-	readonly description: string;
 	readonly held: Switching;
 }) {
 	const { t } = useMessages(messages);
 	const current = row.switch;
 	if (current === null || row.manifest === null) return null;
-	const switched: Switched = { row, state: row.state, title, description };
+	// The header already gives the description. Keep this line for status and refusals.
+	const switched: Switched = { row, state: row.state, title };
 	const data = { "data-chrome-plugin-switch": row.plugin };
 	return (
 		<RowList data={{ "data-chrome-plugin-switch-facts": "" }}>

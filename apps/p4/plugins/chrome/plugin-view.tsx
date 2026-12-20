@@ -210,7 +210,7 @@ function PluginBody({ held, row }: { readonly held: ViewHeld; readonly row: Plug
 					{description === "" ? null : <Text className={styles.status}>{description}</Text>}
 				</div>
 			</div>
-			<PluginSwitchFacts description={description} held={held} row={row} title={title} />
+			<PluginSwitchFacts held={held} row={row} title={title} />
 			<RowList data={{ "data-chrome-plugin-facts": "" }}>
 				<ValueRow label={t("pluginState")} value={<StateWord state={row.state} />} />
 				{row.manifest === null ? null : <ValueRow label={t("pluginVersion")} value={row.manifest.version} />}

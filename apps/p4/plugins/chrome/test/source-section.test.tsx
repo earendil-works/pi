@@ -267,15 +267,33 @@ describe("the Plugins page's plugin sources", () => {
 		await waitFor(() => assert.ok(document.querySelector("[data-chrome-plugins-update-all]") === null));
 	});
 
+	it("keeps a failed check above the automatic switch and clears it on retry", async () => {
+		stand.answers.checkUpdates = async () => {
+			throw new Error("offline");
+		};
+		const button = await found("[data-chrome-plugins-check] button");
+		await page.user.click(button);
+		const error = await found("[data-chrome-plugins-sources] [data-error-line]");
+		assert.ok(error.nextElementSibling?.querySelector("[data-chrome-plugins-automatic]"));
+		stand.answers.checkUpdates = async () => [];
+		await page.user.click(button);
+		await waitFor(() => assert.ok(!error.isConnected));
+	});
+
 	it("checks for updates by hand, says its last run, and turns the automatic checks unless pi.json sets them", async () => {
 		const check = await found("[data-chrome-plugins-check]");
 		assert.ok(check.textContent?.includes("Not checked yet"));
-		await page.user.click(check);
+		const button = await found("[data-chrome-plugins-check] button");
+		assert.equal(button.textContent, "Check now");
+		assert.equal(check.tagName, "DIV", "the last check is a status, not a navigation target");
+		await page.user.click(button);
 		await waitFor(() => assert.deepEqual(stand.calls.at(-1), { method: "checkUpdates", args: {} }));
 		stand.updates.set({ ...NEVER_CHECKED, running: true });
 		await waitFor(() =>
 			assert.ok(document.querySelector("[data-chrome-plugins-check]")?.textContent?.includes("Checking…")),
 		);
+		assert.equal(button.getAttribute("aria-busy"), "true");
+		assert.ok(check.textContent?.includes("Not checked yet"), "the last result stays while checking");
 		await page.user.click(await found("[data-chrome-plugins-automatic]"));
 		await waitFor(() => assert.deepEqual(stand.calls.at(-1), { method: "setAutomatic", args: { on: false } }));
 		const file = "/home/ana/.config/pi/server/default/pi.json";

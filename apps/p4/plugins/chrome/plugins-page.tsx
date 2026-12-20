@@ -461,22 +461,28 @@ function SourcesRows({ plugins, updates }: { readonly plugins: Sources; readonly
 	const automatic = useAction(plugins);
 	const checking = updates.running || check.pending;
 	return (
-		<>
-			<RowList data={{ "data-chrome-plugins-sources": "" }}>
+		<div data-chrome-plugins-sources="">
+			<RowList>
 				<AddPluginRow plugins={plugins} />
 				<ValueRow
 					data={{ "data-chrome-plugins-check": checking ? "running" : "" }}
 					Icon={RefreshIcon}
-					label={t("checkForUpdates")}
-					onChoose={checking ? undefined : () => void check.run((ctx) => plugins.checkUpdates({}, ctx))}
-					value={
-						checking
-							? t("checking")
-							: updates.lastRunAt === NO_TIME
-								? t("notChecked")
-								: t("checkedAt", updates.lastRunAt)
+					label={t("pluginUpdates")}
+					description={updates.lastRunAt === NO_TIME ? t("notChecked") : t("checkedAt", updates.lastRunAt)}
+					control={
+						<Button
+							density="compact"
+							hierarchy="secondary"
+							onClick={() => check.run((ctx) => plugins.checkUpdates({}, ctx))}
+							pending={checking}
+						>
+							{checking ? t("checking") : t("checkNow")}
+						</Button>
 					}
 				/>
+			</RowList>
+			<ErrorLine text={check.error} />
+			<RowList>
 				<SwitchRow
 					checked={updates.automatic}
 					data={{ "data-chrome-plugins-automatic": "" }}
@@ -490,8 +496,8 @@ function SourcesRows({ plugins, updates }: { readonly plugins: Sources; readonly
 					}
 				/>
 			</RowList>
-			<ErrorLine text={check.error ?? automatic.error} />
-		</>
+			<ErrorLine text={automatic.error} />
+		</div>
 	);
 }
 
