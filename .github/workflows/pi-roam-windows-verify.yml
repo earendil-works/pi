@@ -11,10 +11,10 @@
 #
 # The caller decides the commit (its tests and scripts run here), the bundle's artifact and the SHA-256 of each file,
 # and what the bundle must be: its version, publisher and channel, and whether it is signed by Earendil Inc. or by a
-# test certificate the caller's run made (`certificate-sha256`, required then). A caller grants the job
-# `contents: read` and `actions: read` (the newest nightly's contents report) at least: a called workflow can't have
-# more than its caller gave. No triggers of its own; no concurrency group: a caller's signed run must never be
-# cancelled or queued behind another run's check.
+# test certificate the caller's run made (`certificate-sha256`, required then). A caller grants the job `contents: read`
+# and `actions: read` (the newest signed nightly's contents report) at least: a called workflow can't have more than its
+# caller gave. No triggers of its own; no concurrency group: a caller's signed run must never be cancelled or queued
+# behind another run's check.
 
 name: pi-roam-windows-verify
 
@@ -85,7 +85,7 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
-      actions: read # the newest nightly's contents report
+      actions: read # the newest signed nightly's contents report
     env:
       BUNDLE: ${{ inputs.bundle }}
     steps:
@@ -162,7 +162,7 @@ jobs:
       # in the job's summary. Also after a failed check, so a failed run still says what it built. A signed run's report
       # is kept 90 days: the next nightly diffs against it (ci/previous-contents.sh). A report that cannot be fetched
       # leaves a warning and no diff.
-      - name: Get the newest nightly's contents report
+      - name: Get the newest signed nightly's contents report
         id: previous
         if: ${{ !cancelled() && matrix.architecture == 'x64' && steps.downloads.outcome == 'success' }}
         shell: bash
@@ -172,7 +172,7 @@ jobs:
           if run="$(ci/previous-contents.sh Pi-contents "$RUNNER_TEMP/previous")"; then
             echo "run=$run" >> "$GITHUB_OUTPUT"
           else
-            echo "::warning title=Contents::the previous nightly's contents report could not be fetched: no diff"
+            echo "::warning title=Contents::the newest signed nightly's contents report could not be fetched: no diff"
           fi
 
       - name: Report the contents

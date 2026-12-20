@@ -15,8 +15,9 @@
 #   sign      a throwaway certificate of the test subject (its key never leaves this job), then ci/sign-pack.ps1 (Pi.exe
 #             signed in each folder, every other program checked to be Microsoft's, packed with the channel's file, the
 #             bundle signed). Uploads the bundle, Pi.appinstaller and the certificate's public part.
-#   verify    pi-roam-windows-verify.yml, test-signed: the certificate trusted on its runners, Package/verify.ps1, the
-#             contents report and its diff against the newest nightly, the package's tests, on x64 and ARM64
+#   verify    pi-roam-windows-verify.yml, test-signed, on x64 and ARM64: the certificate trusted on its runners,
+#             Package/verify.ps1, the package's tests; on x64 only, the contents report and its diff against the newest
+#             signed nightly
 # Between jobs the files travel as artifacts uploaded and downloaded as they are (`archive: false`,
 # `skip-decompress`), each checked by the SHA-256 its job printed before anything of it is used.
 
@@ -62,7 +63,7 @@ defaults:
     working-directory: apps/p4-windows
 
 jobs:
-  # The commit's version, and the publisher and channel as outputs: a called workflow's `with` cannot read `env`.
+  # The commit's version, and the publisher and channel as outputs for verify's `with`, which cannot read `env`.
   version:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -87,7 +88,10 @@ jobs:
         id: version
         env:
           GH_TOKEN: ${{ github.token }}
-        run: echo "version=$(apps/p4-windows/ci/version.sh "$GITHUB_SHA")" >> "$GITHUB_OUTPUT"
+        # Assigned first: inside echo's argument a failed lookup would leave an empty version and the step green.
+        run: |
+          version="$(apps/p4-windows/ci/version.sh "$GITHUB_SHA")"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
   scripts:
     runs-on: ubuntu-latest
@@ -208,8 +212,8 @@ jobs:
           ZIP: ${{ needs.build.outputs.artifact }}
           SHA256: ${{ needs.build.outputs.sha256 }}
           VERSION: ${{ needs.version.outputs.version }}
-          CHANNEL_URL: ${{ needs.version.outputs.channel-url }}
-          PUBLISHER: ${{ needs.version.outputs.publisher }}
+          CHANNEL_URL: ${{ env.TEST_CHANNEL_URL }}
+          PUBLISHER: ${{ env.TEST_PUBLISHER }}
         run: |
           # Code signing, not a CA (Microsoft's guide to a package signing certificate).
           $certificate = New-SelfSignedCertificate -Type Custom -KeyUsage DigitalSignature -Subject $env:PUBLISHER `
@@ -262,4 +266,4 @@ jobs:
       certificate-sha256: ${{ needs.sign.outputs.certificate-sha256 }}
     permissions:
       contents: read
-      actions: read # the newest nightly's contents report
+      actions: read # the newest signed nightly's contents report

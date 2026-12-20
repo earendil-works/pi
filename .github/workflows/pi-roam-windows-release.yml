@@ -5,8 +5,9 @@
 #
 # The nightly schedule (paused for now: see `on:`) and a dispatch on main, for the nightly channel. It builds the newest
 # commit on main whose CI (ci.yml) and Windows CI (pi-roam-windows-ci.yml) passed, or the one a dispatch names, which
-# must have passed both: a commit CI rejected is never signed, and a signed build has passed the Windows app's tests and
-# the publishing scripts', which this workflow does not run. It signs only a commit newer than the channel's
+# must have passed both: a commit CI rejected is never signed, and a signed build has passed Pi.Core's tests,
+# `dotnet format --verify-no-changes` and the publishing scripts' lint and tests, which this workflow does not run (it
+# does run the package's tests, in verify, on the signed bundle). It signs only a commit newer than the channel's
 # (ci/channel.sh): a nightly with nothing newer builds nothing, a dispatch of a commit not newer fails at once. It waits
 # for Earendil Inc.'s certificate profile (ERNDL-1353): until RELEASE_PUBLISHER and ARTIFACT_SIGNING_PROFILE are set
 # below, pick refuses to run.
@@ -21,9 +22,9 @@
 #             SHA-256, ci/sign-pack.ps1 (Pi.exe signed in each folder, every other program checked to be Microsoft's,
 #             packed with the channel's file, the bundle signed). It checks out this workflow's own revision and runs
 #             only Microsoft's tools and its scripts on what it unpacked: nothing of the picked commit or the app.
-#   verify    pi-roam-windows-verify.yml, signed: Package/verify.ps1 (signatures, identity, both architectures, the
-#             channel's file, sizes), the contents report and its diff against the nightly before, the package's tests,
-#             on x64 and ARM64. No key.
+#   verify    pi-roam-windows-verify.yml, signed, on x64 and ARM64: Package/verify.ps1 (signatures, identity, both
+#             architectures, the channel's file, sizes), the package's tests; on x64 only, the contents report and its
+#             diff against the newest signed nightly. No key.
 #   publish   in pi-windows-nightly-publish, which holds no secret: dl takes the channel only from this workflow on main
 #             in that environment (the OIDC token's claims; earendil-pkg's src/dl/config.ts). This workflow revision's
 #             scripts: the channel checked again under the channel's lock, then ci/publish.sh: the bundle, then
@@ -152,10 +153,13 @@ jobs:
           workflows="repos/$GITHUB_REPOSITORY/actions/workflows"
           passed="$(gh api "$workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=100$filter" \
             --jq '.workflow_runs[].head_sha')"
-          tested="$(gh api "$workflows/pi-roam-windows-ci.yml/runs?status=success&per_page=100$filter" \
-            --jq '.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch") | .head_sha')"
-          # ci.yml's commits that pi-roam-windows-ci.yml passed too, newest first.
-          candidates="$(grep -Fxf <(echo "$tested") <<<"$passed" || true)"
+          # Windows CI's runs asked for by event, so its pull-request runs (which do not count) never fill the page; one
+          # assignment each, so a failed query fails the step.
+          windows_ci="$workflows/pi-roam-windows-ci.yml/runs?status=success&per_page=100$filter"
+          pushed="$(gh api "$windows_ci&event=push" --jq '.workflow_runs[].head_sha')"
+          dispatched="$(gh api "$windows_ci&event=workflow_dispatch" --jq '.workflow_runs[].head_sha')"
+          # ci.yml's commits that pi-roam-windows-ci.yml passed too, newest first (ci.yml's order).
+          candidates="$(grep -Fxf <(printf '%s\n%s\n' "$pushed" "$dispatched") <<<"$passed" || true)"
           # main as the branch, read once: in compare, a tag named `main` would win over a bare `main`, and every
           # candidate is compared with the same main.
           main="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
@@ -334,7 +338,7 @@ jobs:
       signed: true
     permissions:
       contents: read
-      actions: read # the nightly before's contents report
+      actions: read # the newest signed nightly's contents report
 
   # Publishes the verified bundle to its channel on dl.earendil.com (earendil-pkg's README, "dl.earendil.com: desktop
   # apps"). It holds GitHub's OIDC token for dl (no stored upload token) and runs this workflow revision's scripts on
@@ -407,5 +411,5 @@ jobs:
           SHA: ${{ needs.pick.outputs.sha }}
         run: |
           printf '%s  %s\n' "$BUNDLE_SHA256" "$RUNNER_TEMP/in/$BUNDLE" "$INSTALLER_SHA256" "$RUNNER_TEMP/in/Pi.appinstaller" |
-            sha256sum -c -
+            sha256sum --check --strict -
           ci/publish.sh "$RUNNER_TEMP/in/$BUNDLE" "$RUNNER_TEMP/in/Pi.appinstaller" "${CHANNEL_URL}Pi.appinstaller" "$SHA"

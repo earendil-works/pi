@@ -328,13 +328,13 @@ Four workflows (ERNDL-1710), each job on a fresh runner, as the macOS app's:
   build, the bundle signed with a throwaway certificate of the test subject made in the run, and verified. It publishes
   nothing (owner, 2026-12-11: a test-signed package is another app to Windows, which never updates to a real one); its
   channel is `https://feed.invalid/pi-windows-dev/unsigned/`, which never resolves. Pull requests run it (the dry run
-  of the release's steps); pushes to main are paused until the first runs are reliable, so for now a dispatch on a
-  commit of main makes it signable.
+  of the release's steps); pushes to main are paused until the first runs are reliable, so for now a dispatch on main
+  makes its commit signable.
 - `.github/workflows/pi-roam-windows-build.yml` is the build both call (`workflow_call`) on a commit's SHA: win-x64 and
   win-arm64 published with Native AOT on `windows-2025` (ARM64 cross-compiled), both folders in one zip
   (`ci/publish-zip.ps1`). No key.
 - `.github/workflows/pi-roam-windows-verify.yml` is the check both call on a signed bundle: `verify.ps1`, the contents
-  report and its diff against the newest nightly (on x64), and the package's tests on `windows-2025` (x64) and
+  report and its diff against the newest signed nightly (on x64), and the package's tests on `windows-2025` (x64) and
   `windows-11-arm` (ARM64), less the one that asserts an install without admin rights (GitHub's runners run as
   administrators, UAC off). A test-signed bundle's certificate is trusted on its runners first.
 - `.github/workflows/pi-roam-windows-release.yml` signs and publishes, on main only (the nightly schedule, paused for
@@ -347,9 +347,27 @@ Four workflows (ERNDL-1710), each job on a fresh runner, as the macOS app's:
 `pick` takes the newest commit that main holds (its tip or behind it), whose `ci.yml` run for a push to main succeeded
 and whose `pi-roam-windows-ci.yml` run for a push or a dispatch, from any branch, succeeded (a pull request's run does
 not count: it tests the merge commit); a dispatch's `sha` names the commit instead, which must meet the same. Each query
-reads at most 100 runs. Then only a commit newer than the channel's, by git's history and its version (`ci/channel.sh`),
-goes on: a night with nothing newer builds nothing, a dispatch of a commit not newer fails at once. `publish` asks
-`channel.sh` again under the channel's lock.
+reads at most 100 runs: with a `sha`, that commit's runs; without one, `ci.yml`'s newest 100 successful push runs on
+main, and `pi-roam-windows-ci.yml`'s newest 100 successful push runs and its newest 100 successful dispatch runs, asked
+for apart so its pull-request runs never fill the page. Then only a commit newer than the channel's, by git's history
+and its version (`ci/channel.sh`), goes on: a night with nothing newer builds nothing, a dispatch of a commit not newer
+fails at once. `publish` asks `channel.sh` again under the channel's lock.
+
+With pushes and the nightly paused, a signed build of one commit is two dispatches: the release signs the commit the
+`pi-roam-windows-ci.yml` run tested, which main may have moved past by then. The commit's `ci.yml` run for its push to
+main must have passed too:
+
+```sh
+url=$(gh workflow run pi-roam-windows-ci.yml --ref main) && run=${url##*/} && [ -n "$run" ] &&
+  gh run watch "$run" --exit-status &&
+  sha=$(gh run view "$run" --json headSha -q .headSha) && [ -n "$sha" ] &&
+  gh workflow run pi-roam-windows-release.yml --ref main -f sha="$sha"
+```
+
+Each step stops the chain when it fails or finds nothing: a release dispatched without `sha` would pick a commit on its
+own. `gh workflow run` prints the run's URL only when GitHub returns the run; if it prints none, find your run in the
+repository's Actions tab (or `gh run list -w pi-roam-windows-ci.yml -e workflow_dispatch`), set `run` to its id, and
+continue from `gh run watch`. The release publishes to the nightly channel: it is no dry run.
 
 - `ci/publish-zip.ps1`: the publish folders between the build job and the signing job, checked by SHA-256 and entry by
   entry before anything is written.

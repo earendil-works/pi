@@ -1,5 +1,5 @@
 # The contents report of a bundle (ERNDL-1710, after the macOS app's, ERNDL-1089): what each package holds, file by
-# file, so a run's summary says what a build ships and what changed since the nightly before.
+# file, so a run's summary says what a build ships and what changed since the newest signed nightly.
 #   contents.ps1 -Bundle <file.msixbundle> -Out <folder> [-Previous <folder>]
 # Writes into Out (made; it must not exist):
 #   report.json  per package: its file name, size and architecture, and every file in it with its size, SHA-256 and,
