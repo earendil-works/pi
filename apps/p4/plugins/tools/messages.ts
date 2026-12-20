@@ -19,10 +19,11 @@ export const messages = toolsPlugin.messages({
 		toolBash: "Run commands",
 		toolBashLine: "Can also change files.",
 		// The most output read and bash return.
-		maxLines: "Output lines",
-		maxLinesLine: "The most lines a read or a command returns; a command keeps its last ones.",
-		maxBytes: "Output size",
-		maxBytesLine: "The most a read or a command returns; a command's whole output goes to a file.",
+		outputLimits: "Output limits",
+		maxLines: "Lines",
+		maxBytes: "Size",
+		limitsNote:
+			"File reads and commands return up to these limits. Commands show the last lines and save the full output to a file.",
 		lines: (count: number) => `${formatNumber(count)} lines`,
 		kilobytes: (count: number) => `${formatNumber(count)} KB`,
 		toolsSection: "Tools",

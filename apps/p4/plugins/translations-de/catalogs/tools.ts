@@ -19,11 +19,11 @@ export const catalog = {
 		toolEdit: "Dateien bearbeiten",
 		toolBash: "Befehle ausführen",
 		toolBashLine: "Kann auch Dateien ändern.",
-		maxLines: "Ausgabezeilen",
-		maxLinesLine: "Die meisten Zeilen, die ein Lesen oder ein Befehl liefert; ein Befehl behält seine letzten.",
-		maxBytes: "Ausgabegröße",
-		maxBytesLine:
-			"Das Meiste, was ein Lesen oder ein Befehl liefert; die ganze Ausgabe eines Befehls kommt in eine Datei.",
+		outputLimits: "Ausgabelimits",
+		maxLines: "Zeilen",
+		maxBytes: "Größe",
+		limitsNote:
+			"Diese Grenzen gelten beim Lesen von Dateien und für Befehle. Befehle zeigen die letzten Zeilen an und speichern die vollständige Ausgabe in einer Datei.",
 		lines: (count: number) => `${formatNumber(count)} Zeilen`,
 		kilobytes: (count: number) => `${formatNumber(count)} KB`,
 		toolsSection: "Werkzeuge",

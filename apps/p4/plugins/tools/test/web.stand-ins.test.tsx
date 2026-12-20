@@ -35,6 +35,8 @@ import {
 const pi = ids.workspace("pi");
 const team = ids.workspace("team");
 const tools = ids.thing("tools", CodingToolsKind);
+const LINES = '[data-tools-limit="lines"] [role="combobox"]';
+const SIZE = '[data-tools-limit="bytes"] [role="combobox"]';
 
 /** What a make answers: the thing made. */
 const MADE = ids.thing("made", CodingToolsKind);
@@ -55,8 +57,11 @@ async function open(
 	off: CodingSwitch[],
 	ticks: readonly string[],
 	owner = false,
+	beforeConfigure?: () => Promise<void>,
 ): Promise<PageStandIns> {
 	disabled = standInValue<CodingSwitch[]>(off);
+	const lines = standInValue<number>(DEFAULT_MAX_LINES);
+	const bytes = standInValue<number>(DEFAULT_MAX_BYTES);
 	page = await pageStandIns(
 		{
 			as: { person: ids.person("anna"), name: "Anna", owner },
@@ -75,13 +80,18 @@ async function open(
 				// A flip lands as the store commits it: its tool alone, the others as they stand then.
 				standIn(CodingToolsKind, ({ self }) => ({
 					disabled: () => disabled.watch(self),
-					maxLines: () => standInValue(DEFAULT_MAX_LINES).watch(self),
-					maxBytes: () => standInValue(DEFAULT_MAX_BYTES).watch(self),
+					maxLines: () => lines.watch(self),
+					maxBytes: () => bytes.watch(self),
 					switchTool: async ({ tool, on }) => {
 						disabled.set(on ? disabled.value.filter((each) => each !== tool) : [...disabled.value, tool]);
 						return disabled.value;
 					},
-					configure: async () => ({ maxLines: DEFAULT_MAX_LINES, maxBytes: DEFAULT_MAX_BYTES }),
+					configure: async ({ maxLines, maxBytes }) => {
+						await beforeConfigure?.();
+						if (maxLines !== undefined) lines.set(maxLines);
+						if (maxBytes !== undefined) bytes.set(maxBytes);
+						return { maxLines: lines.value, maxBytes: bytes.value };
+					},
 				})),
 			],
 			answers: (call: StandInCall) => (call.method === "makeThing" ? { kind: "thing", thing: MADE } : undefined),
@@ -165,7 +175,66 @@ async function make(p: PageStandIns): Promise<unknown> {
 	return (calls(p, "makeThing")[0] as { readonly input: unknown }).input;
 }
 
+/** Only the open list: the dropdown also mounts hidden items for typeahead. */
+async function pick(p: PageStandIns, trigger: string, value: number) {
+	await p.user.click(document.querySelector<HTMLElement>(trigger)!);
+	const option = `[data-open] [data-pick-option="${value}"]`;
+	await waitFor(() => assert.ok(document.querySelector(option)));
+	await p.user.click(document.querySelector<HTMLElement>(option)!);
+}
+
 describe("the coding tools' page side on stand-ins", () => {
+	it("keeps the saved limit while a pick is pending or refused, then retries just that field", async () => {
+		const first = Promise.withResolvers<void>();
+		let attempt = 0;
+		const p = await open(DESKTOP, [], ["read", "edit"], false, async () => {
+			if (++attempt === 1) await first.promise;
+		});
+		p.render(<Part readOnly={false} />);
+		await switchesShown(true);
+		await pick(p, LINES, 5000);
+		await waitFor(() => assert.equal(attempt, 1));
+		assert.equal(document.querySelector(LINES)?.textContent, "2,000 lines");
+		assert.equal(document.querySelector(SIZE)?.getAttribute("aria-readonly"), "true");
+		await switchesShown(false);
+		first.reject(new Error("Limit refused"));
+		await waitFor(() => assert.ok(document.querySelector("[data-tools-settings] [data-error-line]")));
+		assert.equal(document.querySelector(LINES)?.textContent, "2,000 lines");
+		await switchesShown(true);
+		await pick(p, LINES, 5000);
+		await waitFor(() => assert.equal(document.querySelector(LINES)?.textContent, "5,000 lines"));
+		assert.deepEqual(calls(p, "configure"), [{ maxLines: 5000 }, { maxLines: 5000 }]);
+		assert.ok(document.querySelector("[data-tools-settings] [data-error-line]") === null);
+		assert.deepEqual(p.errors, []);
+	});
+
+	it("losing Edit dismisses an open limit picker even when Edit returns", async () => {
+		const p = await open(DESKTOP, [], ["read", "edit"]);
+		p.render(<Part readOnly={false} />);
+		await switchesShown(true);
+		await p.user.click(document.querySelector<HTMLElement>(LINES)!);
+		await waitFor(() => assert.equal(document.querySelector(LINES)?.getAttribute("aria-expanded"), "true"));
+		p.behavior.setTicks(tools, ["read"]);
+		await switchesBecome(false, []);
+		assert.ok(document.querySelector(LINES) === null);
+		p.behavior.setTicks(tools, ["read", "edit"]);
+		await switchesBecome(true, []);
+		assert.equal(document.querySelector(LINES)?.getAttribute("aria-expanded"), "false");
+		assert.deepEqual(calls(p, "configure"), []);
+		assert.deepEqual(p.errors, []);
+	});
+
+	it("Override here stages a size pick until Make", async () => {
+		const p = await open(PHONE, [], ["read"]);
+		p.render(<Sheet override />);
+		await switchesShown(true);
+		await pick(p, SIZE, 102400);
+		await waitFor(() => assert.equal(document.querySelector(SIZE)?.textContent, "100 KB"));
+		assert.deepEqual(calls(p, "configure"), []);
+		assert.deepEqual(await make(p), { disabled: [], ...LIMITS, maxBytes: 100 * 1024 });
+		assert.deepEqual(p.errors, []);
+	});
+
 	// The phone's run stays in the browser: the switch stored on the real server.
 	it("an Editor of Pi switches bash off at once, by its switch alone (desktop)", async () => {
 		const p = await open(DESKTOP, [], ["read", "edit"]);
@@ -233,6 +302,8 @@ describe("the coding tools' page side on stand-ins", () => {
 			const p = await open(viewport, [], ["read", "edit"]);
 			p.render(<Part readOnly />);
 			await switchesShown(false);
+			assert.ok(document.querySelector("[data-tools-limits] button") === null);
+			assert.match(document.querySelector("[data-tools-limits]")?.textContent ?? "", /2,000 lines.*50 KB/);
 			assert.deepEqual(p.errors, []);
 		});
 	}
