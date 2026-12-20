@@ -193,26 +193,15 @@
 
 /* Use the same muted colour as the session times in the coding rail. */
 .saidTime,
+.saidNote,
 .answerTime {
 	color: color-mix(in oklab, var(--semantic-color-text-secondary) 88%, var(--semantic-color-background-canvas));
 }
 
-/* A message with a note above it (a queued run's): the note on the message's side, at the bubble's edge, in the time's
- * look. */
-.noted {
-	display: flex;
-	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-x-small);
-}
-
-.note {
-	margin: 0;
-	color: var(--semantic-color-text-secondary);
+/* A queued message's note in its time's place, in the time's look. */
+.saidNote {
 	font: var(--semantic-typography-ui-tertiary);
-}
-
-.noted[data-align="end"] > .note {
-	text-align: end;
+	white-space: nowrap;
 }
 
 /* Keeps the message's line breaks; the bubble sets the font and wraps long words. */

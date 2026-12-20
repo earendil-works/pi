@@ -196,10 +196,9 @@ function userRows(): { align: string | null; label: string | null; sender: strin
 	}));
 }
 
-/** The note above message `row` (a queued run's), or `null`. */
+/** The note in message `row`'s bubble (a queued run's), or `null`. */
 function noteOf(row: Element | undefined): string | null {
-	const note = row?.previousElementSibling;
-	return note?.matches("[data-transcript-note]") === true ? note.textContent : null;
+	return row?.querySelector("[data-transcript-note]")?.textContent ?? null;
 }
 
 describe("the transcript on page stand-ins", () => {
@@ -358,7 +357,7 @@ describe("the transcript on page stand-ins", () => {
 		);
 		assert.ok(
 			noteOf([...document.querySelectorAll("[data-transcript-user]")].at(-1))?.includes("Queued"),
-			"the queued one with its note above it",
+			"the queued one with its note",
 		);
 		assert.deepEqual(w!.page.errors, []);
 	});
@@ -387,7 +386,7 @@ describe("the transcript on page stand-ins", () => {
 				{ said: "Leo two", note: "Queued (follow-up)", align: "start" },
 				{ said: "mine", note: "Queued (follow-up)", align: "end" },
 			],
-			"a note above the last of each sender's run",
+			"a note on the last of each sender's run",
 		);
 		assert.deepEqual(w!.page.errors, []);
 	});

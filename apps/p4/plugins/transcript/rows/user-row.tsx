@@ -59,8 +59,8 @@ export type MessageAction = {
 /**
  * A message bubble by `sender`: the reader's at the end side, anyone else's at the start side under its sender line;
  * its pictures, its text (as Markdown, cut at about four lines, when it is another agent's output: `agentOutput`; a
- * drawn input's `body` in its place), its time (`sentAt`; none for a queued one, which is faded), an optional `note`
- * above it on its side (a queued run's), and under it a footer line: its `actions` (a queued one's Edit and Cancel),
+ * drawn input's `body` in its place), its time (`sentAt`; none for a queued one, which is faded), or in its place an
+ * optional `note` (a queued run's), and under it a footer line: its `actions` (a queued one's Edit and Cancel),
  * small dimmed icons as under an answer, at every width, then an optional footer note (a chat's, a send's state).
  */
 export function UserMessage(props: {
@@ -72,7 +72,7 @@ export function UserMessage(props: {
 	readonly sentAt?: EpochMs | undefined;
 	readonly pending?: boolean;
 	readonly footer?: string | undefined;
-	/** A note above it, on its side (a queued run's "Queued (steer)"). */
+	/** A note in the bubble where a sent message's time goes (a queued run's "Queued (steer)"). */
 	readonly note?: string | undefined;
 	readonly actions?: readonly MessageAction[] | undefined;
 	readonly agentOutput?: boolean;
@@ -143,9 +143,17 @@ export function UserMessage(props: {
 					<Message.Time className={styles.saidTime} dateTime={sent.dateTime} />
 				</Message.Info>
 			)}
+			{/* A queued one's note where a sent one's time goes: in the bubble's lower end corner. */}
+			{props.note === undefined ? null : (
+				<Message.Info>
+					<span className={styles.saidNote} data-transcript-note="">
+						{props.note}
+					</span>
+				</Message.Info>
+			)}
 		</>
 	);
-	const message = (
+	return (
 		<Message.Root
 			align={own ? "end" : "start"}
 			// The reader's own has no sender line to name it; anyone else's is named by theirs.
@@ -163,15 +171,6 @@ export function UserMessage(props: {
 				</Message.Footer>
 			)}
 		</Message.Root>
-	);
-	if (props.note === undefined) return message;
-	return (
-		<div className={styles.noted} data-align={own ? "end" : "start"}>
-			<p className={styles.note} data-transcript-note="">
-				{props.note}
-			</p>
-			{message}
-		</div>
 	);
 }
 
