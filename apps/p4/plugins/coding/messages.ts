@@ -77,7 +77,7 @@ export const messages = codingPlugin.messages({
 		sessionSettingsManage: "Manage",
 		search: "Search",
 		inbox: "Inbox",
-		inboxSubtitle: "Requests from your workspaces",
+		inboxSubtitle: "Requests from your agents",
 		inboxCount: (count: string, single: boolean) =>
 			single ? `Inbox, ${count} request waiting` : `Inbox, ${count} requests waiting`,
 		inboxBadgeOverflow: "99+",

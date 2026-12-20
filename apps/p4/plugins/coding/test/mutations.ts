@@ -532,8 +532,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a click on a session's mark opens its row: only a failed mark (its tooltip) is above the link",
 		file: `${C}/rail.module.css`,
-		find: '.status:has([data-session-mark="failed"]), .end a)',
-		replace: ".status, .end a)",
+		find: '.status:has([data-session-mark="failed"]), .end a, .access)',
+		replace: ".status, .end a, .access)",
 		tests: [`${C}/test/rail-view.test.ts`],
 		fails: "only a failed mark is under the pointer",
 	},

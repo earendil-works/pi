@@ -133,6 +133,7 @@ const RowLine = memo(function RowLine({
 			link={link}
 			lead={lead}
 			away={opensIn !== undefined}
+			access={row.kind === "workspace" && row.access !== undefined ? <RailAccess access={row.access} /> : undefined}
 			end={<RowEnd Line={Line} row={row} source={source} />}
 			menus={menus}
 			row={row}
@@ -160,12 +161,8 @@ const RowLine = memo(function RowLine({
 					}
 					{...marker}
 				>
-					{/* The name, then the place's own access right after it (a lock, people), never pushed off by a long name. */}
-					<span className={styles.nameLine}>
-						<span className={styles.name} data-coding-row-name="">
-							{row.name}
-						</span>
-						{row.kind === "workspace" && row.access !== undefined ? <RailAccess access={row.access} /> : null}
+					<span className={styles.name} data-coding-row-name="">
+						{row.name}
 					</span>
 				</SideNavigation.Link>
 			)}

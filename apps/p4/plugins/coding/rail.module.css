@@ -230,8 +230,9 @@
 }
 
 /* The line's controls, a link in its end and the link's own parts above its click area: a hit on the fold or ⋯ finds
- * them. Of the status marks only a failed one, whose reason is its tooltip; a click on any other mark opens the row. */
-.line :is(button:not(.restoreLine), input, [role="button"], .status:has([data-session-mark="failed"]), .end a),
+ * them. Of the status marks only a failed one, whose reason is its tooltip; a click on any other mark opens the row.
+ * The access mark too, for its tooltip. */
+.line :is(button:not(.restoreLine), input, [role="button"], .status:has([data-session-mark="failed"]), .end a, .access),
 .line .link > * {
 	position: relative;
 	z-index: 1;
@@ -613,14 +614,6 @@
 }
 
 /* One line, ending in an ellipsis when longer than its room; the row's menu and Settings name it whole. */
-/* A row's name and its access mark, the mark after the name and the name giving way. */
-.nameLine {
-	display: flex;
-	align-items: center;
-	gap: var(--semantic-dimension-space-gap-x-small);
-	min-inline-size: 0;
-}
-
 .name {
 	display: block;
 	min-inline-size: 0;
@@ -689,7 +682,8 @@
 	block-size: 100%;
 }
 
-/* A place's own access (rail-access.tsx): a lock or a people icon, small and muted as "Opens in", after the name. */
+/* A place's own access (rail-access.tsx): a lock or a people icon, small and muted as "Opens in", at the line's end
+ * before its time. */
 .access {
 	display: inline-flex;
 	flex: none;

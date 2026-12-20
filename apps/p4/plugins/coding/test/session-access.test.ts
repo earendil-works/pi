@@ -82,11 +82,11 @@ const label = (w: CodingWorld) =>
 		`document.querySelector("[data-coding-here]")?.getAttribute("aria-label") ?? null`,
 	);
 
-/** The rail's access marks by row name. */
+/** The rail's access marks by row name (each in its row's line, at its end). */
 const marks = (w: CodingWorld) =>
 	w.page.browser.evaluate<Record<string, string>>(
 		`Object.fromEntries([...document.querySelectorAll("[data-coding-row]")].flatMap((row) => {
-			const mark = row.querySelector("[data-coding-access]");
+			const mark = row.parentElement.querySelector("[data-coding-access]");
 			return mark === null ? [] : [[row.querySelector("[data-coding-row-name]").textContent,
 				mark.dataset.codingAccess + ": " + mark.getAttribute("aria-label")]];
 		}))`,

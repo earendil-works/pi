@@ -1,6 +1,6 @@
-// A rail row's access mark (target §20, "The rail"): after a place's name, small and muted as "Opens in", a lock while
-// the place is Private, else a people icon while the place itself gives someone besides the reader a role: its row's
-// own access as its level's children list carries it (`RowAccess`; access from above shows on the place that gives
+// A rail row's access mark (target §20, "The rail"): at the row's end before its time, small and muted as "Opens in",
+// a lock while the place is Private, else a people icon while the place itself gives someone besides the reader a
+// role: its row's own access as its level's children list carries it (`RowAccess`; access from above shows on the place that gives
 // it, never on every place below). Its tooltip says how many. Nobody online is shown here: who is in a session is its
 // chip's (`session-here.tsx`). Invite links are Share's alone.
 

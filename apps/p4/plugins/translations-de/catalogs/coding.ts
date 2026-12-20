@@ -62,7 +62,7 @@ export const catalog = {
 		search: "Suchen",
 		inbox: "Posteingang",
 		openInbox: "Posteingang öffnen",
-		inboxSubtitle: "Anfragen aus deinen Arbeitsbereichen",
+		inboxSubtitle: "Anfragen deiner Agenten",
 		inboxCount: (count: string, single: boolean) =>
 			single ? `Posteingang, ${count} offene Anfrage` : `Posteingang, ${count} offene Anfragen`,
 		inboxBadgeOverflow: "99+",
