@@ -285,16 +285,22 @@
 
 /*
  * The icons drawn small (Elanor's icon size, which the buttons inside take), each button at least Elanor's small size,
- * the group pulled in by half the room around an icon so the first starts where the text does; the buttons touch.
+ * the buttons touching; an answer's group pulled in by half the room around an icon so the first starts where the text
+ * does. A queued message's Edit and Cancel under its bubble (user-row.tsx) look the same.
  */
-.answerActions {
+.answerActions,
+.messageActions {
 	--semantic-dimension-size-icon: var(--semantic-dimension-size-x-small);
 	display: flex;
 	align-items: center;
+	gap: 0;
+}
+
+.answerActions {
 	margin-inline-start: calc((var(--semantic-dimension-size-x-small) - var(--semantic-dimension-size-small)) / 2);
 }
 
-.answerActions > * {
+:is(.answerActions, .messageActions) > * {
 	min-inline-size: var(--semantic-dimension-size-small);
 	min-block-size: var(--semantic-dimension-size-small);
 	/* Elanor's 60%: dimmed, still read as live (its disabled 40% would read as off). */
@@ -303,7 +309,7 @@
 		var(--semantic-transition-fade-content-timing-function);
 }
 
-.answerActions > :is(:hover, :focus-visible, :active) {
+:is(.answerActions, .messageActions) > :is(:hover, :focus-visible, :active) {
 	opacity: 1;
 }
 
@@ -319,7 +325,7 @@
  * wide as the room to its neighbour, so targets never overlap.
  */
 @media (pointer: coarse) {
-	.answerActions {
+	:is(.answerActions, .messageActions) {
 		gap: var(--semantic-dimension-space-gap-medium);
 	}
 
@@ -328,11 +334,15 @@
 		padding-block-end: calc((var(--semantic-dimension-size-x-large) - var(--semantic-dimension-size-small)) / 2);
 	}
 
-	.answerActions > * {
+	.messageActions {
+		margin-block-end: calc((var(--semantic-dimension-size-x-large) - var(--semantic-dimension-size-small)) / 2);
+	}
+
+	:is(.answerActions, .messageActions) > * {
 		position: relative;
 	}
 
-	.answerActions > *::after {
+	:is(.answerActions, .messageActions) > *::after {
 		content: "";
 		position: absolute;
 		inset-block: calc((var(--semantic-dimension-size-x-large) - 100%) / -2);

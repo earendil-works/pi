@@ -7,7 +7,7 @@ import { IconButton, Message } from "@earendil-works/elanor-react";
 import type { EpochMs } from "@earendil-works/p4/v1";
 import type { MentionWhere } from "@earendil-works/p4/v1/mentions";
 import { ChatEntry } from "@earendil-works/p4/v1/sessions";
-import { type EntryRecord, Menu, useNarrowViewport, usePopup } from "@earendil-works/p4/v1/web";
+import type { EntryRecord } from "@earendil-works/p4/v1/web";
 import { Fragment, type ReactNode, use, useCallback, useMemo } from "react";
 import { AnswerMarkdown } from "../answer-markdown.tsx";
 import { imagesOf, type ShownMention, saidOf, sentAtOf, textOf } from "../content.ts";
@@ -59,9 +59,9 @@ export type MessageAction = {
 /**
  * A message bubble by `sender`: the reader's at the end side, anyone else's at the start side under its sender line;
  * its pictures, its text (as Markdown, cut at about four lines, when it is another agent's output: `agentOutput`; a
- * drawn input's `body` in its place), its time (`sentAt`; none for a queued one, which is faded), an optional footer (a
- * queued one's note) and its `actions`: on a desktop quiet icons beside the bubble (Elanor's `Message.Actions`), on a
- * phone a menu a tap on the bubble opens, below it (no room beside a bubble there).
+ * drawn input's `body` in its place), its time (`sentAt`; none for a queued one, which is faded), and under it a
+ * footer line: its `actions` (a queued one's Edit and Cancel), small dimmed icons as under an answer, at every width,
+ * then an optional note (a queued one's).
  */
 export function UserMessage(props: {
 	readonly sender: Sender;
@@ -153,74 +153,36 @@ export function UserMessage(props: {
 			pending={props.pending}
 			data-transcript-user={own ? "own" : sender.kind}
 		>
-			{actions === undefined ? (
-				<Message.Bubble className={styles.bubble}>{content}</Message.Bubble>
-			) : (
-				<WithActions actions={actions}>{content}</WithActions>
+			<Message.Bubble className={styles.bubble}>{content}</Message.Bubble>
+			{props.footer === undefined && actions === undefined ? null : (
+				<Message.Footer>
+					{actions === undefined ? null : <Actions actions={actions} />}
+					{props.footer}
+				</Message.Footer>
 			)}
-			{props.footer === undefined ? null : <Message.Footer>{props.footer}</Message.Footer>}
 		</Message.Root>
 	);
 }
 
 /**
- * A bubble holding `children` with `actions`: on a desktop quiet icons beside it, on a phone a menu a tap on it opens
- * (`BubbleMenu`). Only messages with actions ask which (one media query each).
+ * `actions` under a bubble, at the footer line's start (Elanor's `Message.Actions` in `Message.Footer`): small icons,
+ * dimmed until used, as an answer's Copy and Quote (rows.module.css), each named by its label, at every width.
  */
-function WithActions(props: { readonly actions: readonly MessageAction[]; readonly children: ReactNode }) {
-	const narrow = useNarrowViewport();
-	if (narrow) return <BubbleMenu actions={props.actions}>{props.children}</BubbleMenu>;
+function Actions({ actions }: { readonly actions: readonly MessageAction[] }) {
 	return (
-		<>
-			<Message.Bubble className={styles.bubble}>{props.children}</Message.Bubble>
-			<Message.Actions data-transcript-actions="">
-				{props.actions.map((action) => (
-					<IconButton
-						aria-label={action.label}
-						data-transcript-action={action.key}
-						density="default"
-						disabled={action.disabled}
-						key={action.key}
-						onClick={action.onPress}
-					>
-						{action.icon}
-					</IconButton>
-				))}
-			</Message.Actions>
-		</>
-	);
-}
-
-/**
- * A phone's bubble with `actions`: a tap on it opens them as a menu below it (Elanor's `Menu`, `usePopup`: Back closes
- * it). The bubble gives under the finger, as it opens something.
- */
-function BubbleMenu(props: { readonly actions: readonly MessageAction[]; readonly children: ReactNode }) {
-	const popup = usePopup();
-	return (
-		<Menu.Root popup={popup}>
-			{/* A `div` as the bubble is, never a `button`: the bubble holds blocks (paragraphs, quotes). */}
-			<Message.Bubble data-transcript-bubble-menu="" render={<Menu.Trigger nativeButton={false} render={<div />} />}>
-				{props.children}
-			</Message.Bubble>
-			<Menu.Portal>
-				<Menu.Positioner align="end" sideOffset={4}>
-					<Menu.Popup data-transcript-actions="">
-						{props.actions.map((action) => (
-							<Menu.Item
-								data-transcript-action={action.key}
-								disabled={action.disabled}
-								icon={action.icon}
-								key={action.key}
-								onClick={action.onPress}
-							>
-								{action.label}
-							</Menu.Item>
-						))}
-					</Menu.Popup>
-				</Menu.Positioner>
-			</Menu.Portal>
-		</Menu.Root>
+		<Message.Actions className={styles.messageActions} data-transcript-actions="">
+			{actions.map((action) => (
+				<IconButton
+					aria-label={action.label}
+					data-transcript-action={action.key}
+					disabled={action.disabled}
+					key={action.key}
+					onClick={action.onPress}
+				>
+					{action.icon}
+				</IconButton>
+			))}
+		</Message.Actions>
 	);
 }
 

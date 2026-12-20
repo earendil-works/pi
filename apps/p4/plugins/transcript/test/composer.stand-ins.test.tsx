@@ -570,7 +570,6 @@ describe("the composer on page stand-ins", () => {
 			);
 		await waitFor(() => assert.ok(queued("Leo's") !== undefined, "Leo's queued"));
 		assert.ok(queued("Leo's")?.querySelector("[data-transcript-action]") === null, "no Edit or Cancel for another's");
-		assert.ok(queued("Leo's")?.querySelector("[data-transcript-bubble-menu]") === null, "nor a menu");
 		await waitFor(() => assert.ok(queued("drop me")?.querySelector('[data-transcript-action="cancel"]'), "Cancel"));
 		await w!.page.user.click(queued("drop me")!.querySelector<HTMLElement>('[data-transcript-action="cancel"]')!);
 		await waitFor(() => assert.equal(calls("withdraw").length, 1, "Cancel takes it back"));
