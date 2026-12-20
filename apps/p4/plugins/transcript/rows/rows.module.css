@@ -337,7 +337,7 @@
 	margin-inline-start: calc((var(--semantic-dimension-size-icon) - var(--semantic-dimension-size-small)) / 2);
 }
 
-/* A queued message's (the reader's own, at the end side) pulled out the same way: its last icon ends where the text does. */
+/* A queued message's (the reader's own, at the end) pulled out the same way: its last icon ends where its text does. */
 .messageActions {
 	margin-inline-end: calc((var(--semantic-dimension-size-icon) - var(--semantic-dimension-size-small)) / 2);
 }
