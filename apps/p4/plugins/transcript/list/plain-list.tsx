@@ -574,7 +574,9 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 	}, [check, pin, turn]);
 
 	// One observer per list, of the scroller's own size and the rows box's: the end followed before the frame paints, and
-	// rows drawn while hidden (no height: a phone pane not shown) marked seen once it shows.
+	// rows drawn while hidden (no height: a phone pane not shown) marked seen once it shows. The rows box by its border
+	// box: its padding is the room at the list's end (`--transcript-dock-overlap`, a dock line coming in), which grows the
+	// content with no change of the box's content size.
 	const observer = useMemo(() => {
 		if (typeof ResizeObserver === "undefined") return undefined;
 		return new ResizeObserver(() => {
@@ -610,7 +612,7 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 	const observeContent = useCallback(
 		(element: HTMLDivElement) => {
 			content.current = element;
-			observer?.observe(element);
+			observer?.observe(element, { box: "border-box" });
 			return () => {
 				observer?.unobserve(element);
 				content.current = null;

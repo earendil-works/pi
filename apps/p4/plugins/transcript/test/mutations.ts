@@ -45,6 +45,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "nothing before the frame",
 	},
 	{
+		rule: "the list follows its end as the room at its end grows (the rows box's padding)",
+		file: `${T}/list/plain-list.tsx`,
+		find: 'observer?.observe(element, { box: "border-box" });',
+		replace: "observer?.observe(element);",
+		tests: PAGE,
+		fails: "room at the end grown",
+	},
+	{
 		rule: "back at the end and at rest, the oldest rows past TRIM_PAST leave the DOM",
 		file: `${T}/list/plain-list.tsx`,
 		find: "const TRIM_PAST = 100;",

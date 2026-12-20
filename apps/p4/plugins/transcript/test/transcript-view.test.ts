@@ -741,6 +741,29 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await read(w, `document.querySelector("[data-probe-page]").style.height = ""`);
 			});
 
+			// Rail search's Back to an entry at the end (coding's `rail-search.test.ts`): the Share line came into the dock
+			// after the list settled at its end, and its room at the end (`--transcript-dock-overlap`, the rows box's
+			// padding) grew the content with no size change of the rows box's content, which left the end 40 px below.
+			it("follows its end as the room at its end grows (the dock's line coming in)", async () => {
+				await w.show(deploy);
+				await w.shows("[data-transcript-answer]");
+				await frames(w.page.browser, 4);
+				assert.equal((await scrolled(w.page.browser)).atEnd, true, "settled at the end");
+				const list = `document.querySelector("[data-transcript-scroller]").parentElement`;
+				try {
+					await read(w, `${list}.style.setProperty("--transcript-dock-overlap", "40px")`);
+					await frames(w.page.browser, 5);
+					const grown = await scrolled(w.page.browser);
+					assert.equal(
+						grown.atEnd,
+						true,
+						`room at the end grown: the end ${grown.height - grown.top - grown.client} px below the viewport`,
+					);
+				} finally {
+					await read(w, `${list}.style.removeProperty("--transcript-dock-overlap")`);
+				}
+			});
+
 			// Mario (Android Chrome, 390 px, the keyboard up): a horizontal scroll bar under the transcript. A run's line
 			// (Elanor's Ticker) hung its fill past the column's padding, 4 px past the list's edge.
 			it("never scrolls sideways: at 390 and 412 px with a phone's density and its keyboard up, and a pane just wider than the column", async () => {
