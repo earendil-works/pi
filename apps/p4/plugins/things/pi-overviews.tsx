@@ -1,7 +1,7 @@
 // This Pi's overviews for its owners (target §20 "This Pi"; groups mock 7, 8): All people, everyone in the Pi with
 // where they have a role and their sign-ins (`useAllPeople` joined with `PeopleSignIns` by person), a person's row
 // opening their sheet (`PersonManageRows`: roles by place, groups, sign-ins, Make owner or Remove as owner, End
-// sign-ins, Remove from this Pi); All groups, every group in the Pi with the place that manages it (`useAllGroups`), a
+// sign-ins, Remove from this Pi); All groups, every group in the Pi with its manager and member count (`useAllGroups`), a
 // group's row opening its page; and All invite links, every open link by the place it was made in
 // (`useAllInviteLinks`), each row the same as Share's, opening the same sheet with who came through it and Revoke. Each
 // a row of "This Pi", its list in a sheet (Back closes it).
@@ -210,7 +210,7 @@ export function AllGroupsRow({ pi }: { readonly pi: WorkspaceId }) {
 	);
 }
 
-/** The groups by name, each with the place that manages it; a row opens the group's page there. */
+/** The groups by name, each with its manager and member count; a row opens the group at its home. */
 function AllGroupsSheet({ pi, onClose }: { readonly pi: WorkspaceId; readonly onClose: () => void }) {
 	const { t } = useMessages(page);
 	const links = useLinks();
@@ -232,15 +232,12 @@ function AllGroupsSheet({ pi, onClose }: { readonly pi: WorkspaceId; readonly on
 		),
 	);
 	if (!open) return null;
-	const manager = (row: PiGroupRow) => {
-		const { managedBy } = row;
-		if (managedBy.kind === "workspace") return placeAt(managedBy.workspace, row.place);
-		return managedBy.kind === "people" ? t("managedByOwnersShort") : texts.manager(managedBy, undefined);
-	};
+	const manager = ({ managedBy, place }: PiGroupRow) =>
+		texts.manager(managedBy, managedBy.kind === "workspace" ? placeAt(managedBy.workspace, place) : undefined);
 	const at = (row: PiGroupRow): WorkspaceId => (row.managedBy.kind === "workspace" ? row.managedBy.workspace : pi);
 	return (
 		<SheetFrame onClose={sheet.close} title={t("allGroups")}>
-			<RowNote>{t("allGroupsLine")}</RowNote>
+			{listed.kind === "loading" ? <RowNote>{t("loadingGroups")}</RowNote> : null}
 			<ErrorLine text={listed.kind === "failed" ? listed.error : undefined} />
 			{rows !== undefined && rows.length === 0 ? <RowNote>{t("noGroupsYet")}</RowNote> : null}
 			<RowList data={{ "data-things-all-groups": "" }}>
@@ -251,7 +248,8 @@ function AllGroupsSheet({ pi, onClose }: { readonly pi: WorkspaceId; readonly on
 						key={row.group}
 						label={row.name}
 						href={links.href({ kind: "group", workspace: at(row), group: row.group })}
-						value={manager(row)}
+						description={manager(row)}
+						value={t("pickerMemberCount", row.members)}
 					/>
 				))}
 			</RowList>

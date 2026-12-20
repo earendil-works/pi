@@ -306,9 +306,8 @@ export const page = thingsPlugin.messages(
 			ownerNote: "Owners reach every place.",
 			// This Pi's overviews for its owners (`pi-overviews.tsx`).
 			allGroups: "All groups",
-			allGroupsLine: "Every group in this Pi, with the place that manages it",
-			noGroupsYet: "No groups yet. A place's Share makes one.",
-			managedByOwnersShort: "the owners",
+			loadingGroups: "Loading groups…",
+			noGroupsYet: "No groups yet. Create a group in Share.",
 			allLinks: "All invite links",
 			allLinksLine: "Every open invite link in this Pi, by place",
 			noLinksYet: "No open invite links.",

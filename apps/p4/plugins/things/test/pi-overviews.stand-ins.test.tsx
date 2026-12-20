@@ -1,4 +1,4 @@
-// This Pi's All people and All invite links (`pi-overviews.tsx`, `person-manage.tsx`, target §10, §20 "This Pi") on
+// This Pi's All people, All groups and All invite links (`pi-overviews.tsx`, `person-manage.tsx`, target §10, §20 "This Pi") on
 // page stand-ins (`things-stand-ins.tsx`: the things probe's `settings` at Pi and `person`) at the desktop's width, for
 // an owner: everyone with their roles and sign-ins; a person's sheet ending their sign-ins and removing them from the
 // Pi, each through its question and its call, Back closing the stack of sheets; another owner's sheet without either, their
@@ -147,7 +147,41 @@ function absent(selector: string): Promise<void> {
 /** The calls the page made so far, each its method and arguments. */
 const called = () => page!.log.calls.map(({ method, args }) => ({ method, args }));
 
-describe("This Pi's people and links on stand-ins (desktop)", () => {
+describe("This Pi's people, groups and links on stand-ins (desktop)", () => {
+	it("shows each group's manager and member count and links to its home", async () => {
+		const kids = ids.group("kids");
+		const crew = ids.group("crew");
+		page = await thingsProbe(
+			"settings",
+			{},
+			{
+				w: PI,
+				as: { person: ANNA, name: "Anna", owner: true },
+				tree: tree(),
+				groups: [
+					{
+						info: { group: kids, name: "Kids", managedBy: { kind: "workspace", workspace: family } },
+						members: [{ person: kim, name: "Kim", source: { kind: "manual" }, removable: true }],
+					},
+					{ info: { group: crew, name: "Crew", managedBy: { kind: "people" } }, members: [] },
+				],
+				viewport: DESKTOP,
+			},
+		);
+		await page.user.click(await present("[data-things-all-groups-open]"));
+		const local = await present(`[data-things-all-group="${kids}"]`);
+		assert.match(local.textContent ?? "", /Managed by Family.*1 member/);
+		assert.ok(local.getAttribute("href")?.includes(`/w/${family}/g/${kids}`));
+		const global = await present(`[data-things-all-group="${crew}"]`);
+		assert.match(global.textContent ?? "", /Managed by the owners.*0 members/);
+		assert.ok(global.getAttribute("href")?.includes(`/w/${PI}/g/${crew}`));
+		page.behavior.setGroups([]);
+		await absent("[data-things-all-group]");
+		assert.match(document.body.textContent ?? "", /No groups yet\. Create a group in Share\./);
+		page.back();
+		await absent("[data-things-all-groups]");
+	});
+
 	it("lists everyone; a person's sheet ends their sign-ins and removes them from the Pi", async () => {
 		const { signIns, standIn } = signInsOf([{ person: kim, count: 2, lastUsedAt: Date.now() as EpochMs }]);
 		const people = [
