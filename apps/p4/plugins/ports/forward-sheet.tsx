@@ -4,6 +4,7 @@
 import { Button, CopyButton, Link, ProgressiveDisclosure, Stack } from "@earendil-works/elanor-react";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import {
+	type Action,
 	ActionRow,
 	ErrorLine,
 	RowList,
@@ -15,6 +16,7 @@ import {
 	useMessages,
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
+import type { RefObject } from "react";
 import type { Forward } from "./contract.ts";
 import type { Managed } from "./forwards-settings.tsx";
 import { OpenedBy } from "./forwards-settings.tsx";
@@ -22,6 +24,7 @@ import { messages } from "./messages.ts";
 
 type Detail = {
 	readonly row: Forward;
+	readonly section: RefObject<HTMLElement | null>;
 	readonly machine: MachineId;
 	readonly manage: Managed | undefined;
 };
@@ -29,6 +32,8 @@ type Detail = {
 /** Inside a phone's Session Settings drawer, expand the details in place instead of stacking another drawer. */
 export function ForwardDisclosure(props: Detail) {
 	const { t } = useMessages(messages);
+	// Folding the panel must not reset an outstanding write or lose its refusal.
+	const action = useAction(props.manage);
 	const { row } = props;
 	const title = row.name === "" ? t("portOf", row.port) : row.name;
 	return (
@@ -53,7 +58,7 @@ export function ForwardDisclosure(props: Detail) {
 				/>
 			</RowList>
 			<ProgressiveDisclosure.Panel data-ports-inline={row.forward}>
-				<ForwardDetails {...props} />
+				<ForwardDetails {...props} action={action} />
 			</ProgressiveDisclosure.Panel>
 		</ProgressiveDisclosure.Root>
 	);
@@ -67,6 +72,7 @@ export function ForwardSheet({
 }: Detail & { readonly name: string; readonly onClose: () => void }) {
 	const { t } = useMessages(messages);
 	const { row } = props;
+	const action = useAction(props.manage);
 	return (
 		<RowSheet
 			data={{ "data-ports-sheet": row.forward }}
@@ -75,14 +81,20 @@ export function ForwardSheet({
 			onClose={onClose}
 			title={row.name === "" ? t("portOf", row.port) : row.name}
 		>
-			{({ close }) => <ForwardDetails {...props} close={close} />}
+			{({ close }) => <ForwardDetails {...props} action={action} close={close} />}
 		</RowSheet>
 	);
 }
 
-function ForwardDetails({ row, machine, manage, close }: Detail & { readonly close?: () => void }) {
+function ForwardDetails({
+	row,
+	machine,
+	manage,
+	section,
+	action,
+	close,
+}: Detail & { readonly action: Action; readonly close?: () => void }) {
 	const { t } = useMessages(messages);
-	const action = useAction(manage);
 	const { forward } = row;
 	return (
 		<Stack align="stretch" gap="xxSmall">
@@ -112,7 +124,16 @@ function ForwardDetails({ row, machine, manage, close }: Detail & { readonly clo
 						label={t("closeForward")}
 						onChoose={async () => {
 							const closed = await action.run((ctx) => manage.close({ machine, forward }, ctx));
-							if (closed.kind === "done") close?.();
+							if (closed.kind !== "done") return;
+							close?.();
+							// The opener goes with the forward. Let the sheet return focus first and never replace a new choice.
+							requestAnimationFrame(() => {
+								const group = section.current;
+								if (group === null) return;
+								const { activeElement, body } = document;
+								if (activeElement !== body && activeElement !== group.closest("main")) return;
+								group.querySelector<HTMLElement>("[data-ports-forward], [data-ports-forward-port]")?.focus();
+							});
 						}}
 					/>
 				)}

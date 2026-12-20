@@ -25,12 +25,12 @@ import {
 	ValueRow,
 } from "@earendil-works/p4/v1/web";
 import { useMachines } from "@earendil-works/p4/v1/web/environments";
-import { memo, useMemo, useState } from "react";
+import { memo, useMemo, useRef, useState } from "react";
 import { type Forward, ForwardsOn, type Opened, type PortsKind } from "./contract.ts";
 import { ForwardDisclosure, ForwardSheet } from "./forward-sheet.tsx";
 import { messages } from "./messages.ts";
 import { ForwardPort } from "./open-sheet.tsx";
-import { ForwardProblem } from "./problem.tsx";
+import { ForwardProblem, setupReason } from "./problem.tsx";
 import { ToolSwitches } from "./tool-switches.tsx";
 
 /** Port forwards as Manage gives them. */
@@ -55,6 +55,11 @@ export function ForwardsSettings({ workspace, thing, held, readOnly }: ThingSett
 	if (devices === undefined || place.kind === "loading") return null;
 	// A session's Settings lists what its agents opened; any other place every forward.
 	const session = place.kind === "ready" && place.held.data.info.kind === SessionWorkspace.name ? workspace : null;
+	const setup = holds.findIndex((hold) => {
+		if (hold.kind !== "ready") return false;
+		const { status } = hold.held.data;
+		return status.kind === "unavailable" && setupReason(status.problem) !== undefined;
+	});
 	const none = holds.every(
 		(hold) => hold.kind === "unavailable" || (hold.kind === "ready" && hold.held.data.status.kind === "none"),
 	);
@@ -66,6 +71,7 @@ export function ForwardsSettings({ workspace, thing, held, readOnly }: ThingSett
 				<MachineForwards
 					forwardsOn={holds[index]!}
 					key={row.machine}
+					link={index === setup}
 					machine={row.machine}
 					manage={row.access === "use" ? manage : undefined}
 					name={row.name}
@@ -83,11 +89,13 @@ const INFO = ["info"] as const;
 /** One machine's forwards (only those `session`'s agents opened, when given): see the file's head. */
 function MachineForwards({
 	forwardsOn,
+	link,
 	machine,
 	name,
 	manage,
 	session,
 }: {
+	readonly link: boolean;
 	readonly forwardsOn: Hold<typeof ForwardsOn, typeof MACHINE>;
 	readonly machine: MachineId;
 	readonly name: string;
@@ -96,7 +104,11 @@ function MachineForwards({
 }) {
 	const { t } = useMessages(messages);
 	const narrow = useNarrowViewport();
+	const section = useRef<HTMLElement>(null);
 	const [shown, setShown] = useState<Forward["forward"] | undefined>(undefined);
+	// The Session host becomes a drawer. Drop the sheet before it too becomes a drawer, even on a round trip.
+	const inline = narrow && session !== null;
+	if (inline && shown !== undefined) setShown(undefined);
 	if (forwardsOn.kind === "loading" || forwardsOn.kind === "unavailable") return null;
 	if (forwardsOn.kind === "failed")
 		return (
@@ -108,15 +120,17 @@ function MachineForwards({
 	const { status, forwards: listed } = forwardsOn.held.data;
 	if (status.kind === "none") return null;
 	const rows = session === null ? listed.rows : listed.rows.filter((row) => openedBy(row.opened, session));
-	const open = rows.find((row) => row.forward === shown);
+	const open = inline ? undefined : rows.find((row) => row.forward === shown);
 	const create = manage !== undefined && status.kind === "ready" && session === null;
 	return (
-		<section data-ports-machine={machine}>
+		<section data-ports-machine={machine} ref={section}>
 			<RowHeading>{name}</RowHeading>
-			{status.kind === "unavailable" ? <ForwardProblem problem={status.problem} /> : null}
+			{status.kind === "unavailable" ? <ForwardProblem link={link} problem={status.problem} /> : null}
 			{rows.length === 0 && status.kind === "ready" ? <RowNote>{t("noForwards")}</RowNote> : null}
-			{narrow && session !== null ? (
-				rows.map((row) => <ForwardDisclosure key={row.forward} machine={machine} manage={manage} row={row} />)
+			{inline ? (
+				rows.map((row) => (
+					<ForwardDisclosure key={row.forward} section={section} machine={machine} manage={manage} row={row} />
+				))
 			) : rows.length > 0 || create ? (
 				<RowList>
 					{rows.map((row) => (
@@ -127,6 +141,7 @@ function MachineForwards({
 			) : null}
 			{open === undefined ? null : (
 				<ForwardSheet
+					section={section}
 					machine={machine}
 					name={name}
 					manage={manage}

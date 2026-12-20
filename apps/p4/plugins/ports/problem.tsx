@@ -1,45 +1,54 @@
 // A machine's forwarding prerequisite or failure. Only the two setup problems have a Global destination.
 
-import { CodeSnippet, Notice } from "@earendil-works/elanor-react";
+import { CodeSnippet, Collapsible, CopyButton, Link, Notice, Stack } from "@earendil-works/elanor-react";
 import { PI_WORKSPACE, type Problem, type WorkspaceId } from "@earendil-works/p4/v1";
 import { RadiusAccount, messages as radius } from "@earendil-works/p4/v1/radius";
-import {
-	RowList,
-	RowNote,
-	useLinks,
-	useMessageText,
-	useThings,
-	useWorkspace,
-	ValueRow,
-} from "@earendil-works/p4/v1/web";
+import { RowNote, useLinks, useMessages, useMessageText, useThings, useWorkspace } from "@earendil-works/p4/v1/web";
+import { messages } from "./messages.ts";
 
-/** Expected setup states use a plain note; a failure keeps the carrier's diagnostic behind its explanation. */
-export function ForwardProblem({ problem }: { readonly problem: Problem }) {
+/** The short reason to show beside the setup link, without the carrier's navigation instructions. */
+export function setupReason({ message }: Problem): "signedOut" | "remoteOff" | undefined {
+	if (message.namespace !== radius.namespace) return undefined;
+	if (message.key === "forwardsSignedOut") return "signedOut";
+	if (message.key === "forwardsRemoteOff") return "remoteOff";
+	return undefined;
+}
+
+/** Each affected machine keeps its reason. Only the first links to the shared setup. */
+export function ForwardProblem({ problem, link }: { readonly problem: Problem; readonly link: boolean }) {
+	const { t } = useMessages(messages);
 	const text = useMessageText();
 	const { message, details } = problem;
-	if (
-		message.namespace === radius.namespace &&
-		(message.key === "forwardsSignedOut" || message.key === "forwardsRemoteOff")
-	) {
+	const reason = setupReason(problem);
+	if (reason !== undefined) {
 		return (
-			<>
-				<RowNote data={{ "data-ports-unavailable": message.key }}>{text(message)}</RowNote>
-				<Setup />
-			</>
+			<RowNote data={{ "data-ports-unavailable": message.key }}>
+				{t(reason)}
+				{link ? <Setup /> : null}
+			</RowNote>
 		);
 	}
 	return (
-		<Notice.Root data-ports-unavailable={message.key} live={false} semantic="negative">
+		<Notice.Root data-ports-unavailable={message.key} defaultOpen live={false} semantic="negative">
 			<Notice.Icon />
-			{details === "" ? (
-				<Notice.Title>{text(message)}</Notice.Title>
-			) : (
-				<>
-					<Notice.Trigger data-ports-details-toggle="">{text(message)}</Notice.Trigger>
-					<Notice.Detail>
-						<CodeSnippet data-ports-details="">{details}</CodeSnippet>
-					</Notice.Detail>
-				</>
+			<Notice.Title>{text(message)}</Notice.Title>
+			{details === "" ? null : (
+				<Notice.Detail>
+					<Collapsible.Root>
+						<Collapsible.Trigger data-ports-details-toggle="">{t("details")}</Collapsible.Trigger>
+						<Collapsible.Panel>
+							<Stack align="start" gap="xxSmall">
+								<CodeSnippet data-ports-details="">{details}</CodeSnippet>
+								<CopyButton
+									aria-label={t("copyDetails")}
+									copiedLabel={t("copied")}
+									errorLabel={t("copyFailed")}
+									value={details}
+								/>
+							</Stack>
+						</Collapsible.Panel>
+					</Collapsible.Root>
+				</Notice.Detail>
 			)}
 		</Notice.Root>
 	);
@@ -58,12 +67,14 @@ function SetupLink({ pi }: { readonly pi: WorkspaceId }) {
 	const accounts = useThings(pi, { kind: RadiusAccount });
 	const account = accounts.kind === "ready" ? accounts.rows[0] : undefined;
 	return account === undefined ? null : (
-		<RowList>
-			<ValueRow
-				data={{ "data-ports-setup": "" }}
-				label={text(radius.message("openSettings"))}
+		<>
+			<br />
+			<Link
+				data-ports-setup=""
 				href={links.href({ kind: "thing", workspace: pi, thing: account.thing }, { kind: "settings" })}
-			/>
-		</RowList>
+			>
+				{text(radius.message("openSettings"))}
+			</Link>
+		</>
 	);
 }

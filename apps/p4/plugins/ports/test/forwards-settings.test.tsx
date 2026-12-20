@@ -21,7 +21,8 @@ import {
 } from "@earendil-works/p4/v1";
 import { type MachineId, MachineRow, Machines, MachineV1 } from "@earendil-works/p4/v1/environments";
 import { RadiusAccount, messages as radius } from "@earendil-works/p4/v1/radius";
-import { DESKTOP, ids } from "@earendil-works/p4/v1/testing";
+import { SessionWorkspace } from "@earendil-works/p4/v1/sessions";
+import { DESKTOP, ids, PHONE } from "@earendil-works/p4/v1/testing";
 import {
 	type PageStandIns,
 	pageStandIns,
@@ -251,14 +252,19 @@ describe("port forwards' Settings on stand-ins (desktop)", () => {
 	});
 
 	/** The part at Pi for `owner` (else an Admin who is no owner), the machines' forwards served by `served`. */
-	async function opened(served: StandIn, owner: boolean, answers?: StandInAnswers): Promise<PageStandIns> {
+	async function opened(
+		served: StandIn,
+		owner: boolean,
+		answers?: StandInAnswers,
+		kind: typeof Pi.name | typeof SessionWorkspace.name = Pi.name,
+	): Promise<PageStandIns> {
 		page = await pageStandIns(
 			{
 				as: { person: ids.person("olga"), name: "Olga", owner },
 				builtIns: ["things", "environments", "transcript", "preferences", "ports", "radius"],
 				tree: {
 					workspace: pi,
-					kind: Pi.name,
+					kind,
 					name: "Pi",
 					things: [
 						{ thing: ports, kind: PortsKind.name, name: "Port forwards", ticks: ["read", "manage"] },
@@ -346,7 +352,9 @@ describe("port forwards' Settings on stand-ins (desktop)", () => {
 		for (const key of ["forwardsSignedOut", "forwardsRemoteOff"] as const) {
 			status.set({ kind: "unavailable", problem: { message: radius.message(key), details: "setup" } });
 			await present(`[data-ports-unavailable="${key}"]`);
-			assert.equal((await present("[data-ports-setup]")).getAttribute("href"), `/at/w/${pi}/t/${account}/settings`);
+			const link = await present("[data-ports-unavailable] a[data-ports-setup]");
+			assert.equal(link.getAttribute("href"), `/at/w/${pi}/t/${account}/settings`);
+			assert.ok(link.closest("li") === null, "setup is inline with the explanation, not a forward row");
 			await absent("[data-ports-details-toggle]");
 		}
 		on.behavior.setTicks(account, []);
@@ -357,10 +365,65 @@ describe("port forwards' Settings on stand-ins (desktop)", () => {
 		status.set({ kind: "unavailable", problem: { message: radius.message("forwardsFailed"), details: "offline" } });
 		await absent("[data-ports-setup]");
 		await absent("[data-ports-details]");
-		await on.user.click(await present("[data-ports-details-toggle]"));
+		const details = await present("[data-ports-details-toggle]");
+		assert.equal(details.textContent, "Details");
+		await on.user.click(details);
 		assert.equal((await present("[data-ports-details]")).textContent, "offline");
+		const copy = await on.screen.findByRole("button", { name: "Copy details" });
+		// Stand-ins load no CSS. Elanor reads the checkmark duration when copying.
+		copy.style.setProperty("--semantic-duration-confirmation", "0ms");
+		await on.user.click(copy);
+		assert.equal(await navigator.clipboard.readText(), "offline");
+		status.set({ kind: "unavailable", problem: { message: radius.message("forwardsFailed"), details: "" } });
+		await absent("[data-ports-details-toggle]");
+		await present('[data-ports-unavailable="forwardsFailed"]');
 		status.set({ kind: "ready" });
 		await absent("[data-ports-unavailable]");
+	});
+
+	it("drops the session sheet on narrowing and keeps a pending write and refusal through folding Details", async () => {
+		const { forwards, served } = carrier();
+		forwards.set([
+			{ ...F1, opened: { kind: "agent", session: ids.session(pi), conversation: ids.conversation("1") } },
+		]);
+		const reply = Promise.withResolvers<void>();
+		const on = await opened(
+			served,
+			true,
+			async ({ method }) => {
+				if (method !== "setPublic") return undefined;
+				await reply.promise;
+				throw new PluginError("pi.ports.refused", "refused", { message: radius.message("noForward"), details: "" });
+			},
+			SessionWorkspace.name,
+		);
+		const row = '[data-ports-forward="f1"]';
+		await on.user.click(await present(row));
+		await present("[data-ports-sheet]");
+		on.behavior.setViewport(PHONE);
+		const details = await present(`${row}[aria-expanded]`);
+		await absent("[data-ports-sheet], [data-ports-inline]");
+		await on.user.click(details);
+		try {
+			await on.user.click(await present("[data-ports-public-switch]"));
+			await present("[data-ports-public-switch][data-disabled]");
+			await on.user.click(details);
+			await absent("[data-ports-inline]");
+			await on.user.click(details);
+			await present("[data-ports-public-switch][data-disabled]");
+			await present("[data-ports-close][disabled]");
+			assert.equal(called(0).length, 1);
+		} finally {
+			reply.resolve();
+		}
+		await present("[data-ports-inline] [data-error-line]");
+		await on.user.click(details);
+		await absent("[data-ports-inline]");
+		await on.user.click(details);
+		await present("[data-ports-inline] [data-error-line]");
+		on.behavior.setViewport(DESKTOP);
+		await present(`${row}:not([aria-expanded])`);
+		await absent("[data-ports-sheet], [data-ports-inline]");
 	});
 
 	it("ends a draft if the machine stops forwarding, and explains when no machine supports it", async () => {

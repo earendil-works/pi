@@ -62,14 +62,33 @@ describe("Port forwards in Settings", { skip: BROWSER_SKIP }, () => {
 					problem: { message: radius.message("forwardsRemoteOff"), details: "Remote access is off" },
 				});
 				await browser.settled(`[data-ports-machine="${box}"] [data-ports-setup]`);
+				assert.equal(
+					await browser.evaluate("document.querySelectorAll('[data-ports-setup]').length"),
+					1,
+					"one setup link for both machines",
+				);
 				await snap("off");
 				await press(w, '[data-ports-forward="f1"]');
 				await browser.settled('[data-ports-open="public"]');
 				await snap("detail");
 				await browser.click('[data-ports-public-switch="f1"]');
 				await browser.wait(`!document.querySelector('[data-ports-open="public"]')`);
+				// The phone closes while unavailable; on desktop a ready machine still offers creation.
+				if (!viewport.phone) {
+					carrier.setStatus(machine, { kind: "ready" });
+					await browser.wait(`document.querySelector('[data-ports-forward-port="${box}"]') !== null`);
+				}
 				await browser.click('[data-ports-close="f1"]');
 				await browser.wait(`!document.querySelector('[data-ports-forward="f1"]')`);
+				if (!viewport.phone)
+					await browser.wait(`document.activeElement?.matches('[data-ports-forward-port="${box}"]')`);
+				carrier.setStatus(machine, {
+					kind: "unavailable",
+					problem: { message: radius.message("forwardsFailed"), details: "Carrier offline" },
+				});
+				await press(w, "[data-ports-details-toggle]");
+				await browser.settled("[data-ports-details]");
+				await snap("failure");
 				carrier.setStatus(machine, { kind: "ready" });
 				for (const [session, port] of [
 					[w.deployFix, 3000],
