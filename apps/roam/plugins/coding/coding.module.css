@@ -349,6 +349,15 @@
 	padding-inline-end: var(--hosted-gutter);
 }
 
+/* The start and a hosted project's view have no inline padding around them to reach into (`.inset:has(.startPlace)`,
+ * `BelowTitleRow` alone): a reach there widens the screen past the main area, which then scrolls sideways. They hold
+ * a centred composer, no rows with trailing controls, so they keep no gutter. */
+.inset:has(.startPlace) :is(.screen, .hosted),
+.startScreen,
+.startPlace {
+	--hosted-gutter: 0px;
+}
+
 /* On a phone ☰ in the bar, also folded into ⋯, is a touch target, as the chrome's own (48 px, Elanor's x-large
  * size). */
 @media (width < 48rem) {
