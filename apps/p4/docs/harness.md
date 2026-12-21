@@ -785,6 +785,9 @@ const answer = await api.readSignal(Approval, "bash", context);
 const answer = await api.readSignal(Approval, digest(call.arguments), context);
 ```
 
+A gate asking through a request raised from the call (`RequestSettled`) gets one request per call: it keeps the
+command it asked about and refuses the call when the command changed since (`docs/recipes/rc-approvals/worker.ts`).
+
 **Testing a part with a stand-in reference.** Nothing shows that a tick lost removes the member.
 
 ```ts
@@ -818,6 +821,7 @@ Paths under `apps/p4/plugins/`.
   `sessions/archive-own.ts`).
 - A part reading a registry from an object, following a thing's state with `againWhen` and checking it again at the
   call: `tools/worker.ts` (its facet's `contribute`, `codingTool`).
+- A gate a person answers (a request raised from the call, woken by `RequestSettled`): `docs/recipes/rc-approvals/worker.ts`.
 - A part with `env` and a prompt section: `environments/worker.ts` (`machinePart`, `whereSection`).
 - An always-installed extension whose tools call a server object for one call, one of them a replay-safe write that
   outlives a restart: `control/worker.ts` (the agents' apply and restart, [developing.md](https://github.com/earendil-works/pi/blob/main/apps/p4/docs/developing.md)).

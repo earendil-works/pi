@@ -14,7 +14,7 @@ They aren't installed: copy one into a plugin root (its own repository: one plug
 without dependencies), or into `apps/p4/plugins/<name>/` (fixing its relative test imports), and rename. Every name they
 declare is their plugin name's (`acme.counter`, `acme.tally`, `acme.team`, `acme.gauge`, `acme.desk`, `acme.ops`,
 `acme.approvals`), made by
-their maker in `plugin.ts` (`counterPlugin`, `tallyPlugin`, `teamPlugin`, `gaugePlugin`, `deskPlugin`; [target-api.md](target-api.md)
+their maker in `plugin.ts` (`counterPlugin`, `tallyPlugin`, `teamPlugin`, `gaugePlugin`, `deskPlugin`, `approvalsPlugin`; [target-api.md](target-api.md)
 §2 "Names"): when you copy one, rename it in `plugin(...)` and in `plugin.json`'s `name` alike (`pi-roam plugin check`
 refuses a maker naming another plugin than its manifest). Or start from `pi-roam plugin new`, which writes
 `rc-counter` renamed for your plugin into a repository of its own ([writing-plugins.md](writing-plugins.md)).
@@ -3110,19 +3110,98 @@ export const BashApproval = approvalsPlugin.request("bash", {
 ```
 ```ts
 // rc-approvals/worker.ts
-import { hook, RequestSettled, raiseAsAgents, ToolTask, withRequestInvocation } from "@earendil-works/p4/v1/worker";
-import { BashApproval } from "./contract.ts";
+import {
+  type Context,
+  contribute,
+  defineFacet,
+  type JsonValue,
+  type RequestId,
+  type SessionId,
+  SessionRequestWrites,
+  withTicks,
+} from "@earendil-works/p4/v1";
+import {
+  chord,
+  hook,
+  RequestSettled,
+  type RequestSettledValue,
+  raiseAsAgents,
+  ToolTask,
+  WorkerRuntime,
+  withRequestInvocation,
+} from "@earendil-works/p4/v1/worker";
+import { againAll, againWhen, thingHarness } from "@earendil-works/p4/v1/worker/harness";
+import { BashApproval, RulesKind } from "./contract.ts";
+import { approvalsPlugin } from "./plugin.ts";
+import { decide, parseRules, type Rules } from "./rules.ts";
 
-      // Raised from the call it gates: the same call raises the same request again on every pass.
+/** The tool the gate is on: Durable's bash, the same name in a script's nested calls. */
+const BASH = "bash";
+
+/** Why the request is raised, as its card and the Inbox show it. */
+const WHY = "The agent wants to run a command the bash rules ask about.";
+
+/** The longest command a person is asked about: a longer one can't be shown whole, so it is refused. */
+const COMMAND_MAX = 20_000;
+
+/** The longest reason (`because`, the rule that asked) the request shows. */
+const BECAUSE_MAX = 400;
+
+/** What the gate asked about in a call's task: the request, and the command a person reads in it. */
+type Asked = { readonly request: RequestId; readonly command: string };
+
+/** The memo of a call's task holding its `Asked`. */
+const ASKED = approvalsPlugin.id("asked");
+
+/** The gate on session `session`'s bash calls under `rules` (one parsed text per rules thing held). */
+function gate(session: SessionId, rules: readonly Rules[]) {
+  return hook(ToolTask, {
+    beforeTool: async (call, api, context) => {
+      if (call.name !== BASH) return undefined;
+      const command = typeof call.arguments.command === "string" ? call.arguments.command : "";
+      const asked = await api.memo<Asked>(ASKED, context);
+      if (asked !== undefined && asked.command !== command)
+        return { block: "The command changed after a person was asked about it." };
+      const decision = decide(rules, command);
+      if (decision.verdict !== "ask") {
+        // Decided without the answer (the rules changed while it waited): the question goes.
+        if (asked !== undefined) await withdraw(session, asked.request, context);
+        if (decision.verdict === "allow") return undefined;
+        return { block: `The bash rules refuse this command (${decision.because}).` };
+      }
+      if (command.length > COMMAND_MAX)
+        return { block: `This command is too long to show a person whole (${command.length} characters).` };
+      const settled = asked === undefined ? undefined : await api.readSignal(RequestSettled, asked.request, context);
+      if (settled?.kind === "value") return approved(settled.value) ? undefined : { block: refusal(settled.value) };
+      // Not answered yet: raised from the call it gates; the same call raises the same request again.
       const gated = { conversationId: api.conversationId, callId: call.id, taskId: api.taskId };
-      const { request } = await raiseAsAgents(
-        BashApproval,
-        { input: { command: shown(command), because: decision.because }, why: WHY },
-        withRequestInvocation(gated, context),
-      );
-      const settled = await api.readSignal(RequestSettled, request, context);
-      if (settled === undefined) return { sleep: { signals: [RequestSettled.key(request)] } };
-      return approved(settled) ? undefined : { block: refusal(settled) };
+      const input = { command, because: decision.because.slice(0, BECAUSE_MAX) };
+      let receipt: Awaited<ReturnType<typeof raiseAsAgents>>;
+      try {
+        receipt = await raiseAsAgents(BashApproval, { input, why: WHY }, withRequestInvocation(gated, context));
+      } catch (error) {
+        // A pass while the type isn't back (its plugin reloading) waits on the request already asked.
+        if (asked === undefined) throw error;
+        return { sleep: { signals: [RequestSettled.key(asked.request)] } };
+      }
+      if (asked === undefined) await api.memo<Asked>(ASKED, { request: receipt.request, command }, context);
+      // Closed with no wake to come (its session archived while it waited): refused, never parked for good.
+      if (receipt.status !== "open" && receipt.status !== "resolved")
+        return { block: refusal({ status: receipt.status }) };
+      return { sleep: { signals: [RequestSettled.key(receipt.request)] } };
+    },
+  });
+}
+
+/** Whether a settlement says run it: resolved with a yes. */
+function approved({ status, result }: RequestSettledValue): boolean {
+  return status === "resolved" && isAllow(result);
+}
+
+/** Whether a resolved request's result is a yes (`{ allow: true }`): stored JSON. */
+function isAllow(result: JsonValue | undefined): boolean {
+  return typeof result === "object" && result !== null && "allow" in result && result.allow === true;
+}
 ```
 ```ts
 // rc-approvals/server.ts
@@ -3133,21 +3212,27 @@ import { BashApproval } from "./contract.ts";
   requestForm(self, BashApproval);
 ```
 
-- The gate runs again on every wake (the answer, an install, a reopened harness): it raises the request each time.
-  The same call (its task) raises the same request, and a settled one's `RequestSettled` is already in the task, so a
-  pass after the answer reads it at once. Nothing else to keep: no table of open asks, no job of your own.
+- The gate runs again on every wake (the answer, an install, a reopened harness). It keeps what it asked in the call's
+  task (`api.memo`): a pass after the answer reads `RequestSettled` and decides; one before it raises again (the same
+  call raises the same request, and its receipt tells a request closed while no wake could come, an archived session's)
+  and parks again. A raise that fails then (the type's plugin reloading) parks on the request already asked.
+- An approval is for the command a person read: a call whose command changed since (an earlier hook rewrote it) is
+  refused, and one too long to show whole is never asked about.
+- A call decided without the answer (the rules changed while it waited) withdraws its request: nobody is left asked
+  about a command that already ran or was refused.
 - Things delivers the settlement to the worker once its parts are back (after a restart too), so the woken call finds
   its gate installed. A gate whose plugin is gone is gone: a call it parked runs without it, as a removed gate's does.
 - `RequestSettled` carries the status and a resolved request's result (here `{ allow }`): a "No" resolves, a decline
   declines; both refuse.
 - `notice: false` is the type's when the request is raised: a type gone or changed by the settlement decides nothing.
-- The tool's own gate (`thingTools({ hooks })`, the previous recipe) or a part's gate (`thingHarness`, here: the rules
-  kind's part, installed while its rules are held) gates the same way. A part's gate gates another plugin's tool (the
-  coding tools' bash).
+  Raise it at the session (the default): its wake goes with the session.
+- A part's gate (`thingHarness`, here the rules kind's part, installed while its rules are held) gates another
+  plugin's tool (the coding tools' bash); a kind's own gate (`thingTools({ hooks })`, the previous recipe) its tools.
 - A request raised by server code instead (no call to wake) is followed with `RequestOutcomeOf` (`/v1/server`).
 
 Test it end to end: a real server with real workers and the test model calling bash
-(`rc-approvals/test/e2e.test.ts`: allowed, approved, declined, denied, approved across a server restart).
+(`rc-approvals/test/e2e.test.ts`: allowed, approved, answered no, declined, denied, approved across a server
+restart, and run once the rules allow it while it waits, its question withdrawn).
 
 See: target [§12](target-api.md#12-approvals-and-policies-a-plugins-hooks),
 [§13](target-api.md#13-requests-and-the-inbox) "Deliver".

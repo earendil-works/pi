@@ -5203,7 +5203,8 @@ ShareList { workspace, thing? } → whole, one row per party with a row on the p
 
 **Problem.** Some calls should not run on the agent's word alone, and some should not run at all here, while the agent
 keeps the tool for every other call. Example: Leo wants to see each risky `bash` command in Deploy fix before it runs
-and say yes or no from his phone, even an hour later. **Rule:** the base has no approvals machinery. A plugin that wants
+and say yes or no from his phone, even an hour later. **Rule:** the base has no approvals machinery of its own beyond
+requests (section 13), which a gate raises from the call it parks and which wake it when settled. A plugin that wants
 approvals, or a policy, gives the harness Durable hooks: `beforeTool` sees each call and passes it, blocks it, or parks
 it (`sleep`) until an answer comes. To ask a person, the hook raises a request from the call it parks (a type with
 `notice: false`, section 13): its card shows under the call, and Things wakes the parked call when it settles
@@ -5257,9 +5258,10 @@ calls `APPROVALS` names whether or not a deploy target is held (the tally recipe
 - **Every wake asks again:** an answer, an extension installed or removed, and a reopened harness wake a parked call,
   and its `beforeTool` hooks run again from the top, so a gate keys its question by the arguments (a yes never applies
   to another command) and keeps its side effects idempotent.
-- **The plugin's own:** how the question reaches a person (an inbox item, a notification, a sheet in the plugin's own
-  view), who may answer (for example the holders of Send on the session's agent thing, through `SessionAccess`), and
-  how the answer reaches the parked task (Durable's `harness.signal()` with the slot's task id).
+- **The plugin's own:** how the question reaches a person and who may answer. With a request (a `notice: false` type
+  raised from the call, recipes.md "I want a person to approve an agent's tool call") those are the request's: its
+  card under the call and the Inbox, its `answeredBy`, and Things' wake (`RequestSettled`); otherwise the plugin's own
+  (a notification, a sheet in its own view) and its own `harness.signal()` with the slot's task id.
 - **While a call is parked** its slot is `sleeping`: the tool card shows it parked (section 18). Nothing in the base
   tells a person's yes apart from any other sleep, so a session's run state has no "waiting for approval".
 - **Code mode:** a direct call parked by a hook sleeps durably, and so does a script awaiting parked nested calls: once
@@ -5316,7 +5318,7 @@ await ws.raise({ type: Question.name, input: { question: "When is the review?" }
 - **Follow from server code.** `RequestOutcomeOf({ request })` (`/v1/server`, server code only) holds one request's
   `outcome`, live: `{ kind: "open" }`, the settled `RequestOutcome` as stored, or `{ kind: "gone" }` (no such request,
   or one the removal of its workspace, or of the session that asked it, took). It is a value, not an event: a holder that comes after the settlement reads it
-  at once. Raise with a `key` (a gate: the call it gates); after a restart, raising again with the same key answers the
+  at once. Raise with a `key`; after a restart, raising again with the same key answers the
   same request, so the raiser holds it again and misses no settlement, also one made while it was down. Its `kind` and
   `result` are final; its answers lose people removed since and are not read again through a newer answer form. A
   request raised by server code places no card and no notice in a transcript: this is how its raiser learns the answer.
@@ -5327,7 +5329,8 @@ await ws.raise({ type: Question.name, input: { question: "When is the review?" }
   `request`, `type`, `status`, `raisedAt`, `expiresAt`, and `closedAt` when settled. Version 2 keeps version 1
   holders working and adds `requestSchema({ kind })`, the JSON Schema for a Make request's `prefill` object.
 - **Ask from a session.** `raiseAsAgents(Type, { input, why, workspace?, to? }, context)` (`/v1/worker`)
-  runs inside an executing tool. The harness binds the conversation, call and invocation from Durable, not the
+  runs inside an executing tool, or a `beforeTool` hook raising for the call it gates (`withRequestInvocation({
+  conversationId, callId: call.id, taskId }, context)` around it). The harness binds the conversation, call and invocation from Durable, not the
   tool's arguments. `withRequestInvocation` is the harness adapter for trusted worker code. The server independently
   authenticates the session, not the invocation: `SessionRequestWrites` trusts the worker facet to supply the origin
   and retry identity for that session. It does not expose those fields to the agent. Version 2 (`/v1`) checks that
@@ -5384,7 +5387,7 @@ await ws.raise({ type: Question.name, input: { question: "When is the review?" }
   Durable conversation. Question and generic deliveries wait for a ready worker. Before admitting a new entry the worker
   checks whether the conversation is archived; a retry of an already committed placement still returns the original
   entry. Durable deduplicates the card and notice independently. Notices contain only the request id and settlement
-  status. Question keeps its existing delivery, including checked answer text on resolution, visible to anyone who can
+  status; a wake (`notice: false`) also a resolved request's result, to its raising task only. Question keeps its existing delivery, including checked answer text on resolution, visible to anyone who can
   read that conversation. The pending job stores a reference, not the answer: it reads the checked result from the
   retained request once the bridge is available. When the store finds older delivery jobs, it requeues pending
   placements from the retained requests and drops the old records even if the bridge is absent. Deleting a request

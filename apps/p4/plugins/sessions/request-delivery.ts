@@ -90,17 +90,15 @@ export async function placeRequestDelivery(
 	await open.ready(context);
 	if (open.closing) throw new Error("sessions: the request's worker is closing");
 	if (delivery.kind === "wake") {
+		// The wire schema checks decimal text. Never round an out-of-range id to a different task.
+		const task = Number(delivery.task);
+		if (!Number.isSafeInteger(task)) return { kind: "gone" };
 		// A signal starts Durable's scheduling: only now, so the woken call finds the parts back (its gate among them).
 		const { status, result } = delivery;
 		const value = result === undefined ? { status } : { status, result };
-		const sent = await durable.signal(
-			Number(delivery.task) as TaskId,
-			RequestSettled,
-			delivery.request,
-			value,
-			context,
-		);
-		// A task ended meanwhile (the call refused or stopped, its conversation archived) takes nothing: nothing to place.
+		const sent = await durable.signal(task as TaskId, RequestSettled, delivery.request, value, context);
+		// A signal places no entry: "delivered" with none. A task ended meanwhile (the call refused or stopped, its
+		// conversation archived) takes nothing: gone.
 		return sent === "delivered" || sent === "duplicate" ? { kind: "delivered", entry: "" } : { kind: "gone" };
 	}
 	const conversation = await durable.conversation(id, context);

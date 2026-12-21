@@ -26,8 +26,8 @@ export type RequestDeclaration<I extends Schema, A extends Schema, R> = {
 	/** Opts in to authenticated worker raises with conversation delivery; `raisedBy` still applies. */
 	readonly workerRaise?: true;
 	/**
-	 * `false`: settling places no status entry in the asking conversation, so it starts no turn. For a type whose asker
-	 * learns the outcome another way (a gate parking the asking tool call).
+	 * `false`: settling places no status entry in the asking conversation, so it starts no turn; a worker raise's
+	 * settlement wakes the task that raised it instead (`RequestSettled`): a gate parking the asking tool call.
 	 */
 	readonly notice?: false;
 	readonly answeredBy: { readonly atLeast: Rung };

@@ -110,6 +110,8 @@ export function serveRequestDeliveries(
 					} catch (error) {
 						if (delivery.kind === "settled" && delivery.answer !== undefined)
 							throw new Error("Question reply placement failed");
+						if (delivery.kind === "wake" && delivery.result !== undefined)
+							throw new Error("request wake placement failed");
 						throw error;
 					}
 					await store.acknowledge(args, result, once);

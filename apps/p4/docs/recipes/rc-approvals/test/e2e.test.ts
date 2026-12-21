@@ -1,6 +1,7 @@
 // The gate on a real server with real session workers (`testServer`) and the test model, whose script calls bash:
-// a command the rules allow runs at once; one they ask about waits until the owner answers in their Inbox (yes: it
-// runs; no: it is refused with who declined); one they deny never runs and raises nothing.
+// a command the rules allow runs at once; one they ask about waits until the owner answers on its card or in their
+// Inbox (yes: it runs; no or a decline: it is refused), also across a server restart, and runs once the rules allow it
+// while it waits, its question withdrawn; one they deny never runs and raises nothing.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -18,6 +19,7 @@ import {
 	RequestInbox,
 	type SessionId,
 	sessionOf,
+	type ThingId,
 	ThingsList,
 	until,
 	uuidv7,
@@ -49,6 +51,7 @@ let t: TestServer;
 let folder: FolderPath;
 let owner: PagePerson;
 let home: WorkspaceId;
+let rules: ThingId;
 
 beforeEach(async () => {
 	folder = ids.folder(await mkdtemp(join(tmpdir(), "approvals-e2e-")));
@@ -65,7 +68,13 @@ beforeEach(async () => {
 			ctx,
 		);
 		// The rules for every session in Home.
-		await makeThing(things, RulesKind, { workspace, name: "Bash rules", input: { rules: RULES }, by }, ctx);
+		const made = await makeThing(
+			things,
+			RulesKind,
+			{ workspace, name: "Bash rules", input: { rules: RULES }, by },
+			ctx,
+		);
+		rules = made.thing;
 		return workspace;
 	});
 });
@@ -103,6 +112,29 @@ it("refuses a command the rules ask about once the owner declines", async () => 
 	const view = await answered;
 	assert.equal(existsSync(join(folder, "declined.txt")), false);
 	assert.match(lastToolResult(view), /declined to run this command/);
+});
+
+it("refuses a command the owner answers no", async () => {
+	const session = await sessionCalling("touch refused.txt");
+	const answered = send(session);
+	const request = await asked();
+	await as(owner, async (ctx) => (await ctx.get(Request, { request })).answer!({ answer: { allow: false } }, ctx));
+	const view = await answered;
+	assert.equal(existsSync(join(folder, "refused.txt")), false);
+	assert.match(lastToolResult(view), /declined to run this command/);
+});
+
+it("runs a parked command once the rules allow it, and withdraws the question it no longer needs", async () => {
+	const session = await sessionCalling("touch relaxed.txt");
+	const answered = send(session);
+	await asked();
+	await as(owner, async (ctx) => {
+		const edit = withTicks(await ctx.get(RulesKind.contract, { workspace: home, thing: rules }), "edit")!;
+		await edit.setRules({ rules: "allow touch *\notherwise ask\n" }, ctx);
+	});
+	await answered;
+	assert.ok(existsSync(join(folder, "relaxed.txt")));
+	assert.equal(await inboxCount(), 0, "no one is asked about a command the rules decided");
 });
 
 it("runs a parked command answered after the server restarted", async () => {

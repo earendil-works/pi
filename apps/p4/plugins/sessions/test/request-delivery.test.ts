@@ -179,6 +179,30 @@ it("a legacy Question card waits for readiness and refuses a newly archived conv
 	assert.deepEqual(await entries(destination, context), [card]);
 });
 
+it("places a wake as a signal to its task, no entry: gone for a task that isn't there or an id out of range", async (test) => {
+	const context = withAbortSignal(test.signal, background);
+	const fixture = await conversationStandIn(SESSION, context);
+	test.after(() => fixture.close(background));
+	const worker = open(fixture.harness);
+	const main = await worker.durable.root(context);
+	const wake = {
+		kind: "wake",
+		request: REQUEST,
+		conversation: conversationKey(main.id),
+		task: "987654",
+		status: "resolved",
+		result: { allow: true },
+	} as const;
+	// No such task (the call ended and its task is gone): nothing takes it.
+	assert.deepEqual(await placeRequestDelivery(worker, wake, live, context), { kind: "gone" });
+	// Decimal text past a safe integer: never rounded to another task.
+	assert.deepEqual(await placeRequestDelivery(worker, { ...wake, task: "9007199254740993" }, live, context), {
+		kind: "gone",
+	});
+	const placed = (await entries(main, context)).map((entry) => entry.kind);
+	assert.ok(!placed.includes(NOTICE) && !placed.includes(REPLY), "a wake places no entry");
+});
+
 it(
 	"keeps reset ordering and distinguishes an archive-withdrawn reply from a stored entry",
 	{ timeout: 10_000 },

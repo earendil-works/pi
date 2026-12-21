@@ -79,7 +79,8 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 ### The agent: a kind's tools, a harness part, prompt sections, hooks
 - **Docs:** core, `harness.md`; about 44k.
 - **Recipes:** "I want an agent tool for my kind", "I want to put text in the agent's prompt", "I want to test an agent
-  tool"; for hooks "I want a gate on my kind's tool". No kind yet: copy `docs/recipes/rc-tally/`.
+  tool"; for hooks "I want a gate on my kind's tool", "I want a person to approve an agent's tool call". No kind yet:
+  copy `docs/recipes/rc-tally/`.
 - **target-api:** §6 with "Code mode", only to look up what `harness.md` leaves open.
 - **Source:** an acting kind's tools: `plugins/markdown-documents/worker.ts`, `plugins/sessions/tools.ts`; a shaping part:
   `plugins/tools/worker.ts` (and its acting tools, `agent-tools.ts`); a prompt section alone:
