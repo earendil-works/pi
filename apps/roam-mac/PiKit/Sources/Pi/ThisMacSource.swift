@@ -4,12 +4,6 @@
 // take (`Pi.isPiName`: the name goes into the cover's command) is left out and logged; a bad answer, or a run that
 // failed, keeps the Pis before in the listing `failed` and is logged.
 //
-// The dev app keeps its Pis in a folder of its own (`Pi.Place.folder`), which `pi-roam list` does not know: there each
-// folder with a Pi's name is asked `pi-roam --dir <it> status`, all at once, and listed as Pi Roam lists a Pi, once it
-// started (its `server/` folder) or while something runs it. `status` has no JSON: its exit code says whether the
-// server runs, and else its first line says what holds the Pi (`stateOf` in `apps/roam/src/bin.ts`: "not running",
-// "starting", else one that does not answer); no line, Pi Roam's refusal on standard error, is `unknown`.
-//
 // The default Pi is always listed, first: the app starts it, and no other. Its data directory is the one the app's
 // start asks (`Pi.ID.presumedRoute`, LocalPi.swift), whatever Pi Roam says, so its windows and its start reach the same
 // Pi; its state is as Pi Roam lists it, else `unknown`.
@@ -39,28 +33,28 @@ final class ThisMacSource: PiSource {
 	private(set) var listing = PiListing.loading
 
 	@ObservationIgnored private let roam: PiRoamCommand
-	/// Where the app keeps its Pis: the default Pi's data directory, and how they are listed.
-	@ObservationIgnored private let place: Pi.Place
+	/// The app's home folder, whose Pis folder holds the default Pi.
+	@ObservationIgnored private let home: URL
 	/// Where the Pis' Radius server ids are kept.
 	@ObservationIgnored private let defaults: UserDefaults
 	/// The names owners gave the running Pis at Radius, by their data directories' paths.
 	@ObservationIgnored private var radiusNames: [String: String] = [:]
 
-	/// How long a run of `pi-roam list` or `status` may take.
+	/// How long `pi-roam list` may take.
 	@ObservationIgnored private let deadline: Duration
 
-	/// How long a run of `pi-roam list` or `status` may take by default: `list` asks each Pi's sockets, at most a few
-	/// seconds each when one does not answer.
+	/// How long `pi-roam list` may take by default: it asks each Pi's sockets, at most a few seconds each when one does
+	/// not answer.
 	static let deadline = Duration.seconds(10)
 
-	/// This Mac's Pis in `place` (the app's) as `pi-roam` lists them, the default Pi always among them, their Radius
-	/// server ids kept in `defaults`; each run of pi-roam at most `deadline`.
+	/// This Mac's Pis as `pi-roam` lists them, the default Pi in the home folder `home` (the app's) always among them,
+	/// their Radius server ids kept in `defaults`; `pi-roam list` at most `deadline`.
 	init(
-		roam: PiRoamCommand, place: Pi.Place = Pi.place, defaults: UserDefaults = .standard,
+		roam: PiRoamCommand, home: URL = .homeDirectory, defaults: UserDefaults = .standard,
 		deadline: Duration = ThisMacSource.deadline
 	) {
 		self.roam = roam
-		self.place = place
+		self.home = home
 		self.defaults = defaults
 		self.deadline = deadline
 	}
@@ -72,12 +66,12 @@ final class ThisMacSource: PiSource {
 
 	func refresh() async {
 		do {
-			let listed: [Listed]
-			switch place {
-			case .standard: listed = try await listedByPiRoam()
-			case .folder(let pis): listed = try await listedByStatus(in: pis)
+			let outcome = try await roam.run(["list", "--json"], deadline: deadline)
+			guard outcome.end == .exited(0) else {
+				throw ListFailure.ended(outcome.end, line: outcome.lastErrorLine)
 			}
-			let pis = Self.pis(listed, place: place)
+			let listed = try await Self.read(outcome.output)
+			let pis = Self.pis(listed, home: home)
 			await askRadius(of: pis)
 			listing = .loaded(withRadius(pis))
 			Logger.pis.info("This Mac: \(listed.count, privacy: .public) Pis listed")
@@ -85,92 +79,7 @@ final class ThisMacSource: PiSource {
 			let why = String(describing: error)
 			Logger.pis.error("This Mac: pi-roam list failed: \(why, privacy: .public)")
 			let before = listing.pis
-			listing = .failed(why: why, before.isEmpty ? withRadius(Self.pis([], place: place)) : before)
-		}
-	}
-
-	/// Pi Roam's own Pis, as `pi-roam list --json` gives them.
-	private func listedByPiRoam() async throws -> [Listed] {
-		let outcome = try await roam.run(["list", "--json"], deadline: deadline)
-		guard outcome.end == .exited(0) else { throw ListFailure.ended(outcome.end, line: outcome.lastErrorLine) }
-		return try await Self.read(outcome.output)
-	}
-
-	/// The Pis in the folder `pis`, each asked `pi-roam --dir <its data directory> status`, all at once; one that never
-	/// started and that nothing runs is left out, as `pi-roam list` leaves it out.
-	private func listedByStatus(in pis: URL) async throws -> [Listed] {
-		let found = try await Self.folders(in: pis)
-		let roam = roam
-		let place = place
-		let deadline = deadline
-		let asked = try await withThrowingTaskGroup(of: (Int, Listed?).self) { group in
-			for index in found.indices {
-				let folder = found[index]
-				group.addTask {
-					let outcome = try await roam.run(
-						place.arguments(naming: folder.name) + ["status"], deadline: deadline)
-					let state = Self.state(ofStatus: outcome)
-					guard folder.started || state != .stopped else { return (index, nil) }
-					return (index, Listed(name: folder.name, state: state, dataDirectory: folder.url))
-				}
-			}
-			var asked = [Listed?](repeating: nil, count: found.count)
-			for try await answer in group { asked[answer.0] = answer.1 }
-			return asked
-		}
-		return asked.compactMap(\.self)
-	}
-
-	/// The folders with a Pi's name in `pis` (`Pi.isPiName`), by name, with whether each started once.
-	///
-	/// A Pi started once has its `server/` folder. None when `pis` is not there. Off the caller's actor
-	/// (`@concurrent`), as every probe of the file system.
-	@concurrent private static func folders(in pis: URL) async throws -> [Folder] {
-		let files = FileManager.default
-		let names: [String]
-		do {
-			names = try files.contentsOfDirectory(atPath: pis.path(percentEncoded: false))
-		} catch CocoaError.fileReadNoSuchFile {
-			return []
-		}
-		return names.filter(Pi.isPiName).sorted().compactMap { name in
-			let url = pis.appending(path: name, directoryHint: .isDirectory)
-			var isDirectory: ObjCBool = false
-			guard files.fileExists(atPath: url.path(percentEncoded: false), isDirectory: &isDirectory),
-				isDirectory.boolValue
-			else { return nil }
-			let server = url.appending(path: "server", directoryHint: .isDirectory).path(percentEncoded: false)
-			return Folder(name: name, url: url, started: files.fileExists(atPath: server))
-		}
-	}
-
-	/// A folder of a Pi in a folder of Pis.
-	private struct Folder: Sendable {
-		/// The Pi's name.
-		let name: String
-		/// The folder, its data directory.
-		let url: URL
-		/// Whether it started once: it holds `server/`.
-		let started: Bool
-	}
-
-	/// The state `pi-roam status` says in `outcome`: running when it exits 0; else by its first line, "not running"
-	/// stopped, "starting" starting, another a Pi something holds that does not answer; `unknown` without one (a
-	/// refusal, on standard error) or when it ended otherwise.
-	///
-	/// A trust boundary: Pi Roam's output.
-	nonisolated static func state(ofStatus outcome: ChildOutcome) -> Pi.State {
-		switch outcome.end {
-		case .exited(0): return .running
-		case .exited(1):
-			let first = String(decoding: outcome.output, as: UTF8.self).split(whereSeparator: \.isNewline).first
-			switch first.map(String.init) {
-			case "not running": return .stopped
-			case "starting": return .starting
-			case nil, "": return .unknown
-			case .some: return .notAnswering
-			}
-		case .exited, .signalled, .timedOut: return .unknown
+			listing = .failed(why: why, before.isEmpty ? withRadius(Self.pis([], home: home)) : before)
 		}
 	}
 
@@ -302,14 +211,14 @@ final class ThisMacSource: PiSource {
 		"unknown": .unknown,
 	]
 
-	/// The Pis of `listed`: the default Pi first, in `place`, its state as listed, else `unknown`; then the other Pis as
-	/// listed, a name listed twice once.
-	private static func pis(_ listed: [Listed], place: Pi.Place) -> [Pi] {
+	/// The Pis of `listed`: the default Pi first, in the home folder `home`, its state as listed, else `unknown`; then
+	/// the other Pis as listed, a name listed twice once.
+	private static func pis(_ listed: [Listed], home: URL) -> [Pi] {
 		var pis = [
 			Pi(
 				id: .defaultPi, name: Pi.defaultName,
 				state: listed.first { $0.name == Pi.defaultName }?.state ?? .unknown,
-				routes: [Pi.ID.defaultPi.presumedRoute(place: place)])
+				routes: [Pi.ID.defaultPi.presumedRoute(home: home)])
 		]
 		var names: Set = [Pi.defaultName]
 		for pi in listed where names.insert(pi.name).inserted {

@@ -2,10 +2,9 @@
 // `Contents/Resources/runtime/`, never run from the bundle (ERNDL-1197, Q7: an update swaps the bundle while the Pi
 // runs). The payload is copied into `<root>/<key>/`, the key being the sha256 of its manifest (`MANIFEST`, written by
 // `scripts/sign-app.sh`: one line `<sha256> <size> <path>` per file), so an unchanged payload is never copied twice.
-// The root is the caller's (ERNDL-1197: `~/Library/Application Support/Pi/runtime/`, the dev app's in `Pi Dev`, kept
-// out of Time Machine: the bundle makes a copy again); besides the copies it holds the lock below. A copy touches
-// nothing there but its own staging folders and its key's folder. The app's own updates (Sparkle) replace the bundle
-// and use no copy.
+// The root is the caller's (ERNDL-1197: `~/Library/Application Support/Pi/runtime/`, kept out of Time Machine: the
+// bundle makes a copy again); besides the copies it holds the lock below. A copy touches nothing there but its own
+// staging folders and its key's folder. The app's own updates (Sparkle) replace the bundle and use no copy.
 //
 // The copy is a clone of the payload's folder: one `clonefile`, under 1 s for Pi Roam's 28,000 files on an M2, where
 // cloning them one by one took 12 s. Across volumes, where APFS cannot clone, it is copied file by file instead

@@ -10,11 +10,10 @@ Pi Roam's page needs), Apple Silicon only.
 
 ## Build and run
 
-Start a Pi from this checkout in the dev app's folder (with Node 26.15.1 or newer), then build and open the app:
+Start a Pi from this checkout (in `apps/roam`, with Node 26.15.1 or newer: `node --conditions=source
+--disable-warning=ExperimentalWarning src/bin.ts`), then:
 
 ```sh
-(cd apps/roam && node --conditions=source --disable-warning=ExperimentalWarning src/bin.ts \
-	--dir ~/"Library/Application Support/Pi Dev/pis/default")
 cd apps/roam-mac
 xcodebuild -scheme Pi -derivedDataPath build/dd build      # build/dd/Build/Products/Debug/Pi Roam Dev.app
 open "build/dd/Build/Products/Debug/Pi Roam Dev.app"
@@ -23,15 +22,16 @@ open "build/dd/Build/Products/Debug/Pi Roam Dev.app"
 Or `make run`: it builds the app, starts the default Pi from this checkout unless it runs and runs the app in the
 foreground; `make run PI=<name>` starts the Pi of that name instead, which the window's switcher lists; `make stop`
 stops the Pi. Or `open Pi.xcodeproj` and run. A new window shows the default Pi (its data directory
-`~/Library/Application Support/Pi Dev/pis/default`, where the dev app keeps its Pis, "Variants" below); the window's
-switcher and the Dock's menu list this Mac's other Pis, as `pi-roam` gives them, and the Pis of the Radius account the default Pi is signed in to ("Several Pis",
-below). To show the Pis of another home, launch the app with `CFFIXED_USER_HOME=<home>`: every `pi-roam` the app runs
-gets its home folder as `HOME`. A Debug build carries no runtime and starts no Pi: while none answers, it waits, and its
-window says to start one with `pi-roam`, a named Pi's cover the command that starts it in the dev app's folder
-(`pi-roam --dir '<home>/Library/Application Support/Pi Dev/pis/dev'`). It lists the Pis with its checkout's `pi-roam`, from source (after `npm ci
---ignore-scripts && npm run build` at the root), on the first Node on the login shell's `PATH`, else Homebrew's. The
-packaged app starts its own default Pi, and a named Pi when the person picks it ("Starting the Pi", below). The menu bar
-item and what happens once the windows are closed: "The menu bar item" and "In the background", below.
+`~/Library/Application Support/Pi/pis/default`, where Pi Roam on macOS keeps it: `packages/env/docs/paths.md`; no
+variable moves it); the window's switcher and the Dock's menu list this Mac's other Pis, as `pi-roam list --json` gives
+them, and the Pis of the Radius account the default Pi is signed in to ("Several Pis", below). To show the Pis of
+another home, launch the app with `CFFIXED_USER_HOME=<home>`: every `pi-roam` the app runs gets its home folder as
+`HOME`. A Debug build carries no runtime and starts no Pi: while none answers, it waits, and its window says to start
+one with `pi-roam`, a named Pi's cover the command that starts it. It lists the Pis with its checkout's `pi-roam`, from
+source (after `npm ci --ignore-scripts && npm run build` at the root), on the first Node on the login shell's `PATH`,
+else Homebrew's. The packaged app starts its own default Pi, and a named Pi when the person picks it ("Starting the Pi",
+below). The menu bar item and what happens once the windows are closed: "The menu bar item" and "In the background",
+below.
 
 ## Test
 
@@ -254,18 +254,17 @@ start one with `pi-roam`).
   (owner, 2026-12-09: over the socket a stop looks like a crash, and a stop must stay a stop): a window restored on a
   stopped Pi offers Start Pi. One at a time per Pi.
 - **How.** A running Pi is used as it is. Otherwise the app copies its own payload (`copyRuntime` into
-  `~/Library/Application Support/Pi/runtime/<key>/`, the dev app's in `Pi Dev`, reused while the build is the same;
-  `Current`, backups and pruning are the copies' lifecycle, ERNDL-1385), runs the copy's Node once (macOS checks a new
-  executable at its first run), and runs the copy's `pi-roam start` (`pi-roam --pi <name> start` for a named Pi, `--dir`
-  for the dev app's), as a person's `pi-roam` starts it. All of a run's starts share the one copy. It runs in the login
-  shell's environment (`LoginEnvironment.swift`: the agent's tools find what the person's Terminal finds), read while
-  the runtime is copied, with the app's home folder as `HOME`, from the home folder; its output, which carries an owner
-  link, is never read. The copy is made once per run and shared with the `pi-roam` that lists this Mac's Pis
-  (`RuntimeCopies.swift`). `pi-roam start` waits for a Pi that is starting and leaves a supervisor that runs in charge.
-  The supervisor has a session of its own, so the Pi outlives the app's quit; the app stops a Pi when the person
-  switches it off or answers Stop as the app quits (`pi-roam [--pi <name>] stop`, at most 30 s; "In the background",
-  below). Every program it runs is bounded, in a process group of its own that a deadline ends whole
-  (`ChildProcess.swift`).
+  `~/Library/Application Support/Pi/runtime/<key>/`, reused while the build is the same; `Current`, backups and pruning
+  are the copies' lifecycle, ERNDL-1385), runs the copy's Node once (macOS checks a new executable at its first run),
+  and runs the copy's `pi-roam start` (`pi-roam --pi <name> start` for a named Pi), as a person's `pi-roam` starts it.
+  All of a run's starts share the one copy. It runs in the login shell's environment (`LoginEnvironment.swift`: the
+  agent's tools find what the person's Terminal finds), read while the runtime is copied, with the app's home folder as
+  `HOME`, from the home folder; its output, which carries an owner link, is never read. The copy is made once per run
+  and shared with the `pi-roam` that lists this Mac's Pis (`RuntimeCopies.swift`). `pi-roam start` waits for a Pi that
+  is starting and leaves a supervisor that runs in charge. The supervisor has a session of its own, so the Pi outlives
+  the app's quit; the app stops a Pi when the person switches it off or answers Stop as the app quits (`pi-roam [--pi
+  <name>] stop`, at most 30 s; "In the background", below). Every program it runs is bounded, in a process group of its
+  own that a deadline ends whole (`ChildProcess.swift`).
 - **What the window shows.** While it waits for the Pi, its cover says the step (moving, setting up, starting); a failed
   start says why (the app's own reasons in its words, details in its log; `pi-roam`'s last line as it said it), with Try
   Again, and Show Log for the log that line names (the app hardcodes no path of the Pi's files); a Pi that does not
@@ -296,8 +295,8 @@ page, as WebKit draws nothing there: the wait fails, with the app's log, the Pi'
 ## Variants
 
 The app comes in two variants, side by side on one Mac, each defined once, in `Config/App.xcconfig`
-(`PI_PRODUCT_NAME_<variant>`, `PI_BUNDLE_ID_<variant>`, `PI_APP_ICON_<variant>`, `PI_APP_FOLDER_<variant>`), which the
-build and the scripts (`scripts/variant.sh`) read:
+(`PI_PRODUCT_NAME_<variant>`, `PI_BUNDLE_ID_<variant>`, `PI_APP_ICON_<variant>`), which the build and the scripts
+(`scripts/variant.sh`) read:
 
 | | dev | public |
 | -- | -- | -- |
@@ -308,35 +307,23 @@ build and the scripts (`scripts/variant.sh`) read:
 | dl.earendil.com app and channels | `pi-roam-mac-dev`: `nightly`, `test` | `pi-roam-mac`: `stable` |
 | GitHub environment | `pi-roam-mac-dev-release`, no reviewers | `pi-roam-mac-release`, its reviewers approve `sign` and `publish-app` |
 | Sparkle key pair | its own | its own |
-| App folder (`PI_APP_FOLDER_<variant>`) | `~/Library/Application Support/Pi Dev`: its runtime copies, and its Pis in `pis/<name>` | `~/Library/Application Support/Pi`: its runtime copies |
-| Pis | each in `Pi Dev/pis/<name>` with its config, plugins, log and cache (`pi-roam --dir`) | Pi Roam's own (`pi-roam [--pi <name>]`), as `pi-roam` in Terminal manages them |
 
-Each variant keeps its own files apart, and the dev app its Pis, as a browser's preview build keeps a profile of its
-own, with nothing in Pi Roam that knows of it: `PI_APP_FOLDER_<variant>` in `Config/App.xcconfig` is the app's
-`Info.plist` key `PiAppFolder`, which the app reads (`Pi.appFolder`). Its runtime copies are in that folder's
-`runtime/`. Where it keeps its Pis is `Pi.Place`, switched on wherever the app names a Pi to pi-roam, lists its Pis, or
-finds a Pi's data directory: the public app's `Pi` is Pi Roam's own place (`.standard`: `pi-roam [--pi <name>]`, listed
-by `pi-roam list --json`, as on any Mac without the app), the dev app's `Pi Dev` is a folder (`.folder`): each Pi is
-started, stopped and asked with `pi-roam --dir '~/Library/Application Support/Pi Dev/pis/<name>'`, and listed by
-reading `pis/` and asking each one there `pi-roam --dir <it> status` (`ThisMacSource.swift`).
-
-A Pi with `--dir` keeps all of itself in that directory (`apps/roam/src/files.ts`, `inOneDirectory`): its config
-(`pi.json`) and its one plugin root (`plugins/`; not `~/.config/pi/plugins`, which Pi Roam's own Pis load), its data
-and sockets (through a short link in the per-user temporary folder when a socket's path is too long), its log
-(`logs/server.log`) and its cache (`cache/`). Its supervisor restarts its server on the same directories
-(`PI_ROAM_PI_DIRS`). It takes a free port at its first start and keeps it there (`port.json`): 8799 stays the port of
-Pi Roam's own default Pi, which the public app and `pi-roam` in Terminal start. Shared by both apps: pi-env's files
-(`env/`, `tools/`, `uploads/` in `~/Library/Application Support/Pi`, `~/Library/Logs/Pi/env`), which every shell,
-launchd and `ssh` command finds at fixed paths, the agents' files (`AGENTS.md`, `mcp.json`, `skills/`, `prompts/` in
-`~/.config/pi`, read on every machine the agents work on), the device policy and the command-line install. A plain
-`pi-roam` in a dev Pi's terminal or an agent's shell manages Pi Roam's own Pis, the public app's: the dev app's need
-`--dir`. `make` starts its Pis in the dev app's folder too.
+Both variants run the same Pis, Pi Roam's own on this Mac, as `pi-roam` in Terminal does: by name (`pi-roam
+[--pi <name>]`, listed with `pi-roam list --json`), their data in `~/Library/Application Support/Pi/pis`, their config
+and plugins in `~/.config/pi`, the default Pi on 8799. They share the runtime copies too
+(`~/Library/Application Support/Pi/runtime/<key>/`): each build is copied under the hash of its manifest, and nothing
+removes a copy but the staging folders of a crashed one, under the copies' lock (`Runtime.swift`), so neither app takes
+away the copy the other's Pi runs from (pruning, ERNDL-1385, is to keep every copy a running Pi uses). With both apps
+open, a Pi runs once: the app that finds it running uses it as it is (its start's `ask`, `LocalPi.swift`), whichever
+app or command started it, whatever build it runs from; a stop from either app (its switch, or Stop as it quits) stops
+it for both, and the other's windows wait for it as for any Pi that went away. Each app keeps its own user defaults
+(its bundle id's): which Pis it switched on, its windows, its menu bar item.
 
 **For testers of the earlier dev app** (`Pi Roam.app` with the bundle id `com.earendil.pi.dev`, updating from
 `https://dl.earendil.com/pi-mac-dev/nightly`): it gets no update to either variant, as Sparkle updates an app only
 from its own feed to its own bundle id. Install Pi Roam Dev fresh from its channel's DMG, then move the old app to the
-Trash. Its Pis stay where they are, in `~/Library/Application Support/Pi/pis` with their config in `~/.config/pi`: the
-folders the public app and `pi-roam` in Terminal use, not the dev app's `Pi Dev`.
+Trash. Its Pis are the new apps' Pis too (`~/Library/Application Support/Pi/pis`, their config in `~/.config/pi`):
+nothing to move.
 
 The app names itself by its display name wherever it says its own name (`AppName.swift`, read once): About, Quit,
 Allow … to Open at Login…, the menu bar item's VoiceOver name, the move to Applications' alerts and the update reminder
@@ -558,16 +545,15 @@ Each window shows one Pi and can be switched to another in place:
 - **The directory of Pis** (`PiDirectory.swift`, which the app's delegate owns and the windows read from the
   environment): its sources' Pis (`Pi.swift`: an identity, a state, routes best first), merged by identity. Two sources:
   - This Mac (`ThisMacSource.swift`): `pi-roam list --json` run by the app's `pi-roam` (`PiRoamCommand.swift`: a Release
-    app's runtime copy, a Debug build's checkout), its answer read as wire input (the dev app's: each folder of its
-    `pis/` asked `pi-roam --dir <it> status`, "Variants"); the default Pi always listed, the one the app starts. Each Pi
-    says the Radius server id it registered as: a running Pi is asked (the Radius plugin's command `radius-status`,
-    `RadiusCommands.swift`), the answer kept per data directory in the user defaults (`radiusServers`) for the Pi once
-    it stopped; a Pi that says it has none is forgotten, one that cannot say keeps what was kept. This source keeps them
-    as it alone knows each Pi's data directory and state. A running Pi is named by the name an owner gave it at Radius
-    (Settings → Radius), from the same answer, else by its local name: never by the device's host name Radius has while
-    none is given, nor by Radius's copy of the name, which can't tell the two apart. The name is kept in memory while
-    the Pi runs and cannot say, dropped once it stops (a stopped Pi is named by its local name: it can't be asked
-    whether it was renamed); an older Pi that does not say has none.
+    app's runtime copy, a Debug build's checkout), its answer read as wire input; the default Pi always listed, the one
+    the app starts. Each Pi says the Radius server id it registered as: a running Pi is asked (the Radius plugin's
+    command `radius-status`, `RadiusCommands.swift`), the answer kept per data directory in the user defaults
+    (`radiusServers`) for the Pi once it stopped; a Pi that says it has none is forgotten, one that cannot say keeps
+    what was kept. This source keeps them as it alone knows each Pi's data directory and state. A running Pi is named
+    by the name an owner gave it at Radius (Settings → Radius), from the same answer, else by its local name: never
+    by the device's host name Radius has while none is given, nor by Radius's copy of the name, which can't tell the
+    two apart. The name is kept in memory while the Pi runs and cannot say, dropped once it stops (a stopped Pi is named
+    by its local name: it can't be asked whether it was renamed); an older Pi that does not say has none.
   - Radius (`RadiusSource.swift`): the own Pis of the Radius account the default Pi is signed in to, asked of the
     default Pi (`radius-pis`): the app holds no Radius token. Titled by the account's organization, each Pi named by its
     gateway, organization and server id (`Pi.ID.radius`); online running, offline stopped (Radius drops a Pi after 30
@@ -666,8 +652,7 @@ Each window shows one Pi and can be switched to another in place:
   Sign In to Radius… (in the person's browser), that the Pi is offline, "Waiting for <name>…" while Radius does not know
   its status, or that it isn't in the Radius account (the account answered without it, or no longer has Pi). The default
   Pi's cover says where the app's start of it is, and so does a named Pi's once a start of it was asked; before, a
-  stopped named Pi's has Start Pi (a Debug build: the command that starts it, `pi-roam --dir '<its directory>'`, and
-  Copy).
+  stopped named Pi's has Start Pi (a Debug build: the command that starts it, `pi-roam --pi dev`, and Copy).
 
 ## Links
 
@@ -808,9 +793,9 @@ Quit Pi Roam                    ⌘Q
   menu closes it, as AppKit's menus do. The switch's area, the switch and the space beside it, is no part of the row's
   click: a click on a disabled switch opens nothing either; while the app's start or stop runs, the switch shows where
   it goes and is disabled. A Debug build starts and stops no Pi: its switches are disabled, their help the command
-  (`pi-roam --dir '<its directory>'`, and the same with `stop`). For VoiceOver a row is a button named after the
-  Pi, its state the value, and the switch a switch named after the Pi (`AXSwitch`; measured: a switch with its label
-  hidden is a "toggle button" to accessibility, so the row's is represented by one with its label).
+  (`pi-roam --pi dev`, `pi-roam --pi dev stop`). For VoiceOver a row is a button named after the Pi, its state the
+  value, and the switch a switch named after the Pi (`AXSwitch`; measured: a switch with its label hidden is a "toggle
+  button" to accessibility, so the row's is represented by one with its label).
 - **The default Pi's Radius account** (Radius sign-in is per Pi: other Pis sign in from their window's Settings →
   Radius), read with `radius-status` as the default Pi comes up, as the app becomes active (the person coming back from
   the browser) and as a menu opens (`RadiusAccountSignIn.swift`, its table `RadiusAccountSignInState.swift`): **Sign In
@@ -1023,7 +1008,7 @@ to an address of the Pi that answers a file to save (`Content-Disposition: attac
   address on macOS holds (`LocalSocket.swift`); Pi Roam binds a longer one through a short link, which the app does not
   use (`packages/env/docs/paths.md`, "Short links for long socket paths"), and waits for that Pi as for none. A Pi in
   `/Users/<user>/Library/Application Support/Pi/pis/<name>` stays within it while `<user>` and `<name>` take 197
-  bytes or fewer together, the dev app's in `Pi Dev` 193.
+  bytes or fewer together.
 - The cover stays until the page says `ready` to the latest `hello` the app sent it (ERNDL-1474, the host bridge's
   spec), showing the window's state as a debug line (`WindowState.swift`; with a loading indicator on the way to the
   page), so the window never shows the page by itself when that never comes: a Pi without the host bridge plugin or

@@ -10,14 +10,13 @@
 //   pruning are the updater's, ERNDL-1385), and meanwhile the login shell's environment (LoginEnvironment.swift: about
 //   a second, measured);
 // - `warm`: the copy's `node --version`;
-// - `start`: the copy's `pi-roam start` (`pi-roam --pi <name> start` for a named Pi, `pi-roam --dir <data directory>
-//   start` for one of the dev app's: `Pi.Place`) in that environment with the app's home folder as `HOME`
-//   (PiRoamCommand.swift's `piRoamEnvironment`), from the home folder, as a person's `pi-roam` starts it. Its standard
-//   output carries an owner link: never read. A failure shows Pi Roam's last line, and the log it names
+// - `start`: the copy's `pi-roam start` (`pi-roam --pi <name> start` for a named Pi) in that environment with the app's
+//   home folder as `HOME` (PiRoamCommand.swift's `piRoamEnvironment`), from the home folder, as a person's `pi-roam` starts it.
+//   Its standard output carries an owner link: never read. A failure shows Pi Roam's last line, and the log it names
 //   (`… see <path>`): the app hardcodes no path of the Pi's files;
-// - `stop`: the copy's `pi-roam [--pi <name> | --dir <data directory>] stop`, bounded, in the app's own environment,
-//   when the person switches the Pi off or answers Stop to the question whether to keep the Pis running
-//   (LocalPis.swift); `stop()` returns once it ended, for the quit that waits for it.
+// - `stop`: the copy's `pi-roam [--pi <name>] stop`, bounded, in the app's own environment, when the person switches
+//   the Pi off or answers Stop to the question whether to keep the Pis running (LocalPis.swift); `stop()` returns once
+//   it ended, for the quit that waits for it.
 // Each step's failure of the app's own is logged with its details; the cover says it in its words.
 
 import Foundation
@@ -29,8 +28,6 @@ import OSLog
 final class LocalPi {
 	/// The Pi's name, as Pi Roam names it (`default` for the default Pi).
 	@ObservationIgnored let name: String
-	/// Where the app keeps it, which names it to pi-roam.
-	@ObservationIgnored private let place: Pi.Place
 	/// The start's table.
 	private(set) var machine: LocalPiMachine
 
@@ -58,19 +55,16 @@ final class LocalPi {
 	/// How long `pi-roam stop` may take: Pi Roam gives the server 10 s, kills what is left and waits for it again.
 	static let stopDeadline = Duration.seconds(30)
 
-	/// The start of the Pi `name` (the default Pi's unless given) in `place` (the app's unless given), its data
-	/// directory `dataDirectory`.
+	/// The start of the Pi `name` (the default Pi's unless given), its data directory `dataDirectory`.
 	///
 	/// From the bundle's payload `payload` (nil: none), its copies `copies`; `pi-roam start` runs in what `environment`
 	/// gives, at most `startDeadline`.
 	init(
-		name: String = Pi.defaultName, place: Pi.Place = Pi.place, dataDirectory: URL, payload: URL?,
-		copies: RuntimeCopies,
+		name: String = Pi.defaultName, dataDirectory: URL, payload: URL?, copies: RuntimeCopies,
 		startDeadline: Duration = LocalPi.defaultStartDeadline,
 		environment: @escaping @Sendable () async -> [String: String] = { await LoginEnvironment.read() }
 	) {
 		self.name = name
-		self.place = place
 		channel = CommandChannel(dataDirectory: piDataDirectory(dataDirectory))
 		self.copies = copies
 		self.startDeadline = startDeadline
@@ -163,7 +157,7 @@ final class LocalPi {
 				apply(.failed(.node))
 			}
 		case .start(let copy, let environment):
-			let arguments = Self.arguments(copy, place.arguments(naming: name), "start")
+			let arguments = Self.arguments(copy, name, "start")
 			let startDeadline = startDeadline
 			Task {
 				let outcome: ChildOutcome
@@ -200,11 +194,10 @@ final class LocalPi {
 	/// Runs the copy's `pi-roam stop`, at most `stopDeadline`; returns once it ended, also when it failed (logged).
 	private func runStop(_ payload: URL) async {
 		let name = name
-		let naming = place.arguments(naming: name)
 		do {
 			let copy = try await copies.copy(of: payload)
 			let outcome = try await ChildProcess.run(
-				copy.node, Self.arguments(copy, naming, "stop"),
+				copy.node, Self.arguments(copy, name, "stop"),
 				environment: piRoamEnvironment(ProcessInfo.processInfo.environment), directory: .homeDirectory,
 				deadline: Self.stopDeadline)
 			Logger.localPi.info(
@@ -217,10 +210,11 @@ final class LocalPi {
 		}
 	}
 
-	/// The arguments of the copy's pi-roam running `command` on the Pi the arguments `naming` name
-	/// (`Pi.Place.arguments(naming:)`).
-	nonisolated static func arguments(_ copy: RuntimeCopy, _ naming: [String], _ command: String) -> [String] {
-		[copy.roam.path(percentEncoded: false)] + naming + [command]
+	/// The arguments of the copy's pi-roam running `command` on the Pi `name`: plain for the default Pi, as a person's
+	/// `pi-roam` runs it; with `--pi <name>` for another.
+	nonisolated static func arguments(_ copy: RuntimeCopy, _ name: String, _ command: String) -> [String] {
+		let pi = name == Pi.defaultName ? [] : ["--pi", name]
+		return [copy.roam.path(percentEncoded: false)] + pi + [command]
 	}
 
 	/// The log a line of Pi Roam's names: an absolute path after its last `; see` and the space after it.

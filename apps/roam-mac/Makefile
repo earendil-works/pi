@@ -2,12 +2,11 @@
 # checkout. See README.md.
 #
 #   make run          start the default Pi in the background unless it runs, then the app (Ctrl-C quits the app)
-#   make run PI=...   the same for the Pi of that name; the app lists it, pick it in the window's switcher
+#   make run PI=...   the same for the Pi of that name (pi-roam --pi); the app lists it, pick it in the window's
+#                     switcher
 #   make start        only start the Pi;  make stop: stop it;  make status: whether it runs
 #
-# The Pi outlives the app: the app only connects to it, so quitting the app leaves it running (make stop ends it). The
-# Pis are the dev app's, each in its own directory where the app finds it (pi-roam --dir
-# "~/Library/Application Support/Pi Dev/pis/<name>", README's "Variants"), apart from the Pis of pi-roam in Terminal.
+# The Pi outlives the app: the app only connects to it, so quitting the app leaves it running (make stop ends it).
 
 CHECKOUT ?= $(abspath ../roam)
 REPO_ROOT := $(abspath $(CHECKOUT)/../..)
@@ -17,9 +16,7 @@ PI ?=
 
 APP_BIN := build/dd/Build/Products/Debug/Pi Roam Dev.app/Contents/MacOS/Pi Roam Dev
 PI_ROAM = cd "$(CHECKOUT)" && $(NODE) --conditions=source --disable-warning=ExperimentalWarning src/bin.ts
-# The dev app's folder in Application Support (Config/App.xcconfig's PI_APP_FOLDER_dev).
-APP_FOLDER := $(shell sed -n 's/^PI_APP_FOLDER_dev = //p' Config/App.xcconfig)
-PI_ARGS = --dir "$(HOME)/Library/Application Support/$(APP_FOLDER)/pis/$(or $(PI),default)"
+PI_ARGS = $(if $(PI),--pi "$(PI)")
 
 .PHONY: build run start stop status checkout-ready clean
 

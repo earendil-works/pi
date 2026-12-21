@@ -51,12 +51,13 @@ public final class LocalPis {
 		followStart(of: .defaultPi, defaultPi)
 	}
 
-	/// The starts of the Pis in the app's place (`Pi.place`), from the bundle's payload `payload`, its copies `copies`
-	/// (the ones This Mac's pi-roam shares).
+	/// The starts of the Pis where Pi Roam keeps them in the app's home folder, from the bundle's payload `payload`,
+	/// its copies `copies` (the ones This Mac's pi-roam shares).
 	static func forApp(payload: URL?, copies: RuntimeCopies) -> LocalPis {
 		LocalPis(defaults: .standard) { name in
 			LocalPi(
-				name: name, dataDirectory: Pi.place.dataDirectory(of: name), payload: payload, copies: copies)
+				name: name, dataDirectory: Pi.dataDirectory(of: name, home: .homeDirectory), payload: payload,
+				copies: copies)
 		}
 	}
 

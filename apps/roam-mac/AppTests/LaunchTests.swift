@@ -11,8 +11,8 @@
 //
 // The named start, `testAStoppedPiPickedInTheMenuBarItemStartsAndShowsItsPage()` (ERNDL-1220): with a Pi `dev` of the
 // home that started once and is stopped, a pick of it in the menu bar item's menu opens its window at once, starts it
-// from the runtime copy (`pi-roam --pi dev start`, the dev app's `pi-roam --dir <its directory> start`) and shows its
-// page. In the `PackagedApp` plan too: only the packaged app carries a runtime that starts Pis.
+// from the runtime copy (`pi-roam --pi dev start`) and shows its page. In the `PackagedApp` plan too: only the packaged
+// app carries a runtime that starts Pis.
 //
 // `testLaunchPerformance()` measures the launch time and memory, as a person runs the app (S10): a first launch, not
 // measured, starts the Pi; each measured launch starts in the same home with no web data of the launches before, and

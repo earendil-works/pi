@@ -38,8 +38,9 @@ import Testing
 	@Test func aRadiusPiIsNamedByItsServerIdHasNoCommandAndIsReachedThroughRadiusByTheDefaultPi() {
 		#expect(Self.radius.name == "0b5f2c3e")
 		#expect(Self.radius.command == nil)
+		let home = URL(filePath: "/Users/x", directoryHint: .isDirectory)
 		#expect(
-			Self.radius.presumedRoute(place: Self.standard)
+			Self.radius.presumedRoute(home: home)
 				== .radius(
 					gateway: "https://radius.pi.dev", organization: "org",
 					server: "0b5f2c3e-1a2b-4c3d-8e9f-a0b1c2d3e4f5",
@@ -61,52 +62,10 @@ import Testing
 	}
 
 	@Test func whereNoSourceSaysAPiIsReachedInThePisFolderOfTheHomeFolder() {
+		let home = URL(filePath: "/Users/x", directoryHint: .isDirectory)
 		#expect(
-			Pi.ID.local(name: "dev").presumedRoute(place: Self.standard)
+			Pi.ID.local(name: "dev").presumedRoute(home: home)
 				== .socket(dataDirectory: URL(filePath: "/Users/x/Library/Application Support/Pi/pis/dev/")))
-		#expect(
-			Pi.ID.local(name: "dev").presumedRoute(place: Self.folder)
-				== .socket(dataDirectory: URL(filePath: "/Users/x/Library/Application Support/Pi Dev/pis/dev/")))
-	}
-
-	/// Pi Roam's own Pis in `/Users/x`, the public app's.
-	private static let standard = Pi.Place.of(
-		folder: "Pi", home: URL(filePath: "/Users/x", directoryHint: .isDirectory))
-
-	/// The dev app's Pis in `/Users/x`, each in a directory of its own.
-	private static let folder = Pi.Place.of(
-		folder: "Pi Dev", home: URL(filePath: "/Users/x", directoryHint: .isDirectory))
-
-	@Test func theAppsFolderPiIsPiRoamsOwnPlaceAnotherOneAFolderOfDirectories() {
-		#expect(Self.standard == .standard(pis: URL(filePath: "/Users/x/Library/Application Support/Pi/pis/")))
-		#expect(Self.folder == .folder(pis: URL(filePath: "/Users/x/Library/Application Support/Pi Dev/pis/")))
-		#expect(Pi.place == .standard(pis: Pi.pisFolder(home: .homeDirectory)), "the test runner's bundle names none")
-	}
-
-	@Test func piRoamNamesAPiByNameInItsOwnPlaceByItsDirectoryInAFolder() {
-		#expect(Self.standard.arguments(naming: "default") == [])
-		#expect(Self.standard.arguments(naming: "dev") == ["--pi", "dev"])
-		#expect(
-			Self.folder.arguments(naming: "default") == [
-				"--dir", "/Users/x/Library/Application Support/Pi Dev/pis/default",
-			])
-		#expect(
-			Self.folder.arguments(naming: "dev") == ["--dir", "/Users/x/Library/Application Support/Pi Dev/pis/dev"])
-	}
-
-	@Test func inAFolderTheCommandNamesThePisDirectoryQuoted() {
-		#expect(
-			Pi.ID.local(name: "dev").command(place: Self.folder)
-				== "pi-roam --dir '/Users/x/Library/Application Support/Pi Dev/pis/dev'")
-		#expect(
-			Pi.ID.defaultPi.command(place: Self.folder)
-				== "pi-roam --dir '/Users/x/Library/Application Support/Pi Dev/pis/default'")
-		let quoted = Pi.Place.of(folder: "Pi's", home: URL(filePath: "/Users/x", directoryHint: .isDirectory))
-		#expect(
-			Pi.ID.defaultPi.command(place: quoted)
-				== #"pi-roam --dir '/Users/x/Library/Application Support/Pi'\''s/pis/default'"#)
-		#expect(Self.radius.command(place: Self.folder) == nil)
-		#expect(Pi.ID.local(name: "_x").command(place: Self.folder) == nil)
 	}
 
 	@Test func theCommandThatStartsItIsPiRoamByName() {

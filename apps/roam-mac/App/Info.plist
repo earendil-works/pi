@@ -43,10 +43,6 @@
 			</array>
 		</dict>
 	</array>
-	<!-- The app's folder in Application Support (Config/App.xcconfig's PI_APP_FOLDER): `Pi`, the dev app's `Pi Dev`,
-	     which holds the dev app's Pis apart from Pi Roam's own (PiKit's Pi.swift, `Pi.Place`). -->
-	<key>PiAppFolder</key>
-	<string>$(PI_APP_FOLDER)</string>
 	<!-- The checkout a Debug build runs Pi Roam from, to list this Mac's Pis (Config/App.xcconfig's PI_CHECKOUT); empty
 	     in a Release build. -->
 	<key>PiCheckout</key>
