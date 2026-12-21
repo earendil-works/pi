@@ -1,30 +1,35 @@
 # Checks a signed bundle and its channel's App Installer file as CI's verify job runs it (ERNDL-1710; ERNDL-1327, part
 # 6), before anything of them is installed or published:
-#   - the channel's file: at most 64 KiB, its own Uri FeedUri and Version, one MainBundle naming the bundle's identity
-#     at BundleUri, nothing else (what the app's UpdateFeed and dl's publish accept);
+#   - the channel's file: at most 64 KiB, its own Uri <Channel>Pi.appinstaller and Version, one MainBundle naming the
+#     bundle's identity at <Channel>files/<the bundle's file name>, nothing else (what the app's UpdateFeed and dl's
+#     publish accept), Channel the address of the channel's folder, ending in / (pack.ps1's -Channel);
 #   - the bundle's signature is valid on this PC (signtool's default policy) and timestamped, by the subject Publisher;
-#   - the bundle is Earendil.PiDev at Version for Publisher and holds exactly two packages, x64 and ARM64, of the same
-#     identity, at most 30 MB each (ERNDL-1219's target), the bundle at most 100 MB (dl.earendil.com's upload limit);
-#   - in each package: its manifest's identity; a Pi.exe for its architecture, signed by Publisher and timestamped, and
-#     every other program Microsoft's (code.ps1); no .pdb; the merged resources.pri and no Pi.pri (pack.ps1); and at
-#     its root the very bytes of the channel's App Installer file.
+#   - the bundle is the variant's (variants.conf): named <PI_FILE>_<Version>.msixbundle as pack.ps1 names it, its
+#     identity PI_NAME at Version for Publisher; it holds exactly two packages, x64 and ARM64, of the same identity, at
+#     most 30 MB each (ERNDL-1219's target), the bundle at most 100 MB (dl.earendil.com's upload limit);
+#   - in each package: its manifest's identity, and display names and app execution alias the variant's; a Pi.exe for
+#     its architecture, signed by Publisher and timestamped, and every other program Microsoft's (code.ps1); no .pdb;
+#     the merged resources.pri and no Pi.pri (pack.ps1); and at its root the very bytes of the channel's App Installer
+#     file.
 # Prints the sizes. Throws at the first failure.
-#   verify.ps1 -Bundle <Pi_<version>.msixbundle> -Installer <Pi.appinstaller> -Publisher <subject> -Version <version>
-#     -FeedUri <https://.../Pi.appinstaller> -BundleUri <https://.../files/Pi_<version>.msixbundle>
+#   verify.ps1 -Bundle <<file>_<version>.msixbundle> -Installer <Pi.appinstaller> -Variant <dev|public>
+#     -Publisher <subject> -Version <version> -Channel <https://.../>
 param(
   [Parameter(Mandatory)] [string]$Bundle,
   [Parameter(Mandatory)] [string]$Installer,
+  [Parameter(Mandatory)] [ValidateSet('dev', 'public')] [string]$Variant,
   [Parameter(Mandatory)] [string]$Publisher,
   [Parameter(Mandatory)] [string]$Version,
-  [Parameter(Mandatory)] [string]$FeedUri,
-  [Parameter(Mandatory)] [string]$BundleUri
+  [Parameter(Mandatory)] [string]$Channel
 )
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot\sdk.ps1"
 . "$PSScriptRoot\pe.ps1"
+. "$PSScriptRoot\variant.ps1"
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
-$name = 'Earendil.PiDev'
+$wanted = Variant $Variant
+$name = $wanted.Name
 $architectures = @('arm64', 'x64')
 $packageLimit = 30MB
 $bundleLimit = 100MB
@@ -34,6 +39,9 @@ $installerXml = 'http://schemas.microsoft.com/appx/appinstaller/2021'
 
 $Bundle = (Resolve-Path -LiteralPath $Bundle).ProviderPath
 $Installer = (Resolve-Path -LiteralPath $Installer).ProviderPath
+$bundleName = Split-Path -Leaf $Bundle
+$FeedUri = "${Channel}Pi.appinstaller"
+$BundleUri = "${Channel}files/$bundleName"
 
 # Fails unless Actual equals Expected, naming What.
 function Expect([string]$What, $Actual, $Expected) {
@@ -86,6 +94,8 @@ function ExtractEntry([string]$Path, [string]$Entry, [string]$Destination) {
   }
 }
 
+Expect "the bundle's file name" $bundleName "$($wanted.File)_$Version.msixbundle"
+
 # The channel's file, as the app (Pi.Core/UpdateFeed.cs: at most 64 KiB) and dl read it.
 if ((Get-Item -LiteralPath $Installer).Length -gt 64KB) {
   throw "the channel's file is over 64 KiB, which the app refuses"
@@ -116,6 +126,8 @@ try {
   $namespaces = New-Object Xml.XmlNamespaceManager (New-Object Xml.NameTable)
   $namespaces.AddNamespace('b', $bundleXml)
   $namespaces.AddNamespace('f', $foundation)
+  $namespaces.AddNamespace('uap', 'http://schemas.microsoft.com/appx/manifest/uap/windows10')
+  $namespaces.AddNamespace('uap5', 'http://schemas.microsoft.com/appx/manifest/uap/windows10/5')
   $identity = $manifest.SelectSingleNode('b:Identity', $namespaces)
   ExpectAttributes "the bundle's identity" $identity ([ordered]@{
       Name = $name; Publisher = $Publisher; Version = $Version
@@ -142,6 +154,14 @@ try {
     ExpectAttributes "the $arch package's identity" $own.SelectSingleNode('f:Identity', $namespaces) ([ordered]@{
         Name = $name; ProcessorArchitecture = $arch; Publisher = $Publisher; Version = $Version
       })
+    $displayName = $own.SelectSingleNode('f:Properties/f:DisplayName', $namespaces).InnerText
+    Expect "the $arch package's display name" $displayName $wanted.DisplayName
+    $application = $own.SelectSingleNode('f:Applications/f:Application', $namespaces)
+    Expect "the $arch package's app's display name" `
+      $application.SelectSingleNode('uap:VisualElements', $namespaces).GetAttribute('DisplayName') $wanted.DisplayName
+    $aliases = @($application.SelectNodes('f:Extensions/uap5:Extension/uap5:AppExecutionAlias/uap5:ExecutionAlias',
+        $namespaces) | ForEach-Object { $_.GetAttribute('Alias') })
+    Expect "the $arch package's app execution aliases" ($aliases -join ', ') "$($wanted.Alias).exe"
     Expect "the $arch package's Pi.exe" (Architecture "$layout\Pi.exe") $arch
     ExpectSigned "$layout\Pi.exe"
     & "$PSScriptRoot\code.ps1" -Folder $layout
