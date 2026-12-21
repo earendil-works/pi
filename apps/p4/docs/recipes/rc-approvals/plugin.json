@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "acme.approvals",
+	"version": "1.0.0",
+	"title": "Bash approvals",
+	"description": "Bash rules per place, and a gate that asks a person before the agent runs a command they ask about.",
+	"icon": "lock"
+}

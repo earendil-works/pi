@@ -2,17 +2,18 @@
 
 Each recipe is a task: how, the code, the rules that bite, a test, and where to read more. Read them by heading;
 [`plugins.md`](plugins.md), [`things.md`](things.md) and the other area docs keep the rules, and
-[`target-api.md`](target-api.md) is the design. The code is seven small plugins in [`recipes/`](recipes/): `rc-counter`
+[`target-api.md`](target-api.md) is the design. The code is eight small plugins in [`recipes/`](recipes/): `rc-counter`
 (the smallest whole plugin: a kind with a view), `rc-pad` (a text people and agents edit at once), `rc-tally` (a kind:
 a number people and agents count up), `rc-team`
 (workspace kinds, apps and the page), `rc-gauge` (an interface), `rc-desk` (a place kind whose folder people with
-Read on a machine reach) and `rc-ops` (server code and people driving a real
-server). Every block below is an excerpt from those checked files,
+Read on a machine reach), `rc-ops` (server code and people driving a real
+server) and `rc-approvals` (a gate a person answers: bash rules and approvals). Every block below is an excerpt from those checked files,
 with the imports it uses; `cd apps/p4 && npm run check` type-checks them and `npm run test:recipes` runs their tests
 (`rc-pad` has none of its own: its tests are the base's, named in its section).
 They aren't installed: copy one into a plugin root (its own repository: one plugin, no `package.json` needed
 without dependencies), or into `apps/p4/plugins/<name>/` (fixing its relative test imports), and rename. Every name they
-declare is their plugin name's (`acme.counter`, `acme.tally`, `acme.team`, `acme.gauge`, `acme.desk`, `acme.ops`), made by
+declare is their plugin name's (`acme.counter`, `acme.tally`, `acme.team`, `acme.gauge`, `acme.desk`, `acme.ops`,
+`acme.approvals`), made by
 their maker in `plugin.ts` (`counterPlugin`, `tallyPlugin`, `teamPlugin`, `gaugePlugin`, `deskPlugin`; [target-api.md](target-api.md)
 §2 "Names"): when you copy one, rename it in `plugin(...)` and in `plugin.json`'s `name` alike (`pi-roam plugin check`
 refuses a maker naming another plugin than its manifest). Or start from `pi-roam plugin new`, which writes
@@ -3072,6 +3073,7 @@ const BIG_COUNTS = [
 
 - Key the question by the arguments, so a yes never applies to another call; whatever shows the question hands the
   answer to the parked call with Durable's `harness.signal()` and the slot's task id. Who may answer is your plugin's.
+  To ask a person, raise a request from the call: [the next recipe](#i-want-a-person-to-approve-an-agents-tool-call).
 - Wakes, order and a throwing hook: [`harness.md`](harness.md) "Hooks while held"; this gate stays installed when
   the last tally goes (it is the tools', not a part's).
 
@@ -3080,6 +3082,75 @@ Test it: a hook is a function. Take it from the kind's declaration as the worker
 "come with the big-count gate").
 
 See: target [§12](target-api.md#12-approvals-and-policies-a-plugins-hooks).
+
+### I want a person to approve an agent's tool call
+
+A gate that asks a person: it parks the call, raises a request from it (its card shows under the call, and in the
+Inbox of the people who may answer), and lets the call run or refuses it once the request settles. Declare the request
+with `notice: false`: its settlement wakes the parked call (`RequestSettled`, from `/v1/worker`) instead of placing a
+status entry that would start a turn of its own.
+
+```ts
+// rc-approvals/contract.ts
+/** Run `command`? A person in the session (Participant or above) answers; the first answer settles it. */
+export const BashApproval = approvalsPlugin.request("bash", {
+  version: 1,
+  input: obj({ command: str({ max: 20_000 }), because: str({ max: 400 }) }),
+  answer: obj({ allow: bool() }),
+  answeredBy: { atLeast: participant },
+  // Raised by the session's agents, from the call the gate parks: its card shows under that call.
+  raisedBy: "agents",
+  workerRaise: true,
+  // The parked call learns the answer itself (`RequestSettled`): no status entry, so no turn of its own.
+  notice: false,
+  title: messages.message("requestTitle"),
+  describe: ({ command }) => `Run: ${command}`,
+  waiting: "Waiting for a person to approve the command",
+});
+```
+```ts
+// rc-approvals/worker.ts
+import { hook, RequestSettled, raiseAsAgents, ToolTask, withRequestInvocation } from "@earendil-works/p4/v1/worker";
+import { BashApproval } from "./contract.ts";
+
+      // Raised from the call it gates: the same call raises the same request again on every pass.
+      const gated = { conversationId: api.conversationId, callId: call.id, taskId: api.taskId };
+      const { request } = await raiseAsAgents(
+        BashApproval,
+        { input: { command: shown(command), because: decision.because }, why: WHY },
+        withRequestInvocation(gated, context),
+      );
+      const settled = await api.readSignal(RequestSettled, request, context);
+      if (settled === undefined) return { sleep: { signals: [RequestSettled.key(request)] } };
+      return approved(settled) ? undefined : { block: refusal(settled) };
+```
+```ts
+// rc-approvals/server.ts
+  serveRequestTypes(self, [BashApproval]);
+```
+```tsx
+// rc-approvals/web.tsx: a yes or no, the default form for an answer of one boolean
+  requestForm(self, BashApproval);
+```
+
+- The gate runs again on every wake (the answer, an install, a reopened harness): it raises the request each time.
+  The same call (its task) raises the same request, and a settled one's `RequestSettled` is already in the task, so a
+  pass after the answer reads it at once. Nothing else to keep: no table of open asks, no job of your own.
+- Things delivers the settlement to the worker once its parts are back (after a restart too), so the woken call finds
+  its gate installed. A gate whose plugin is gone is gone: a call it parked runs without it, as a removed gate's does.
+- `RequestSettled` carries the status and a resolved request's result (here `{ allow }`): a "No" resolves, a decline
+  declines; both refuse.
+- `notice: false` is the type's when the request is raised: a type gone or changed by the settlement decides nothing.
+- The tool's own gate (`thingTools({ hooks })`, the previous recipe) or a part's gate (`thingHarness`, here: the rules
+  kind's part, installed while its rules are held) gates the same way. A part's gate gates another plugin's tool (the
+  coding tools' bash).
+- A request raised by server code instead (no call to wake) is followed with `RequestOutcomeOf` (`/v1/server`).
+
+Test it end to end: a real server with real workers and the test model calling bash
+(`rc-approvals/test/e2e.test.ts`: allowed, approved, declined, denied, approved across a server restart).
+
+See: target [§12](target-api.md#12-approvals-and-policies-a-plugins-hooks),
+[§13](target-api.md#13-requests-and-the-inbox) "Deliver".
 
 ---
 
