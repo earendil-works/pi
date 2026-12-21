@@ -13,7 +13,8 @@
 // focused again), Escape closing the menu whole; a recent folder below the base shows by its relative path and picks at
 // a press, and so does Scratch folder ("a scratch folder"); the project's own folder, offered first in a group of its
 // own, picks it back ("Change folder" again); on a phone Back closes the menu, the address kept. Screenshots of each
-// state go to `SHOTS`. Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// state go to `SHOTS`. A desktop search keeps its rows in place but inert until the next search answers.
+// Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
@@ -36,7 +37,15 @@ import {
 	type Viewport,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
-import { type HistoryMove, historyMoves, recordHistory } from "../../../test/page-tools.ts";
+import {
+	gatedFrames,
+	gateFrames,
+	type HistoryMove,
+	historyMoves,
+	recordFrames,
+	recordHistory,
+	releaseFrames,
+} from "../../../test/page-tools.ts";
 import { SessionWorkspace } from "../contract.ts";
 
 /** The start screen's pill. */
@@ -65,6 +74,7 @@ async function picking(viewport: Viewport, scheme: "light" | "dark", test: (page
 		for (const folder of ["code/pi", "code/webshop", "notes"])
 			await mkdir(join(page.server.home, folder), { recursive: true });
 		const project = await madeProject(page, "notes");
+		await recordFrames(page);
 		await recordHistory(page);
 		await page.open(`/at/w/${project}?app=pi.coding.app`);
 		await test(page);
@@ -80,6 +90,14 @@ async function press(browser: Browser, key: Key): Promise<void> {
 	const event = { key: key.key, code: key.code, windowsVirtualKeyCode: key.keyCode, commands: key.commands };
 	await browser.call("Input.dispatchKeyEvent", { type: "keyDown", ...event });
 	await browser.call("Input.dispatchKeyEvent", { type: "keyUp", ...event });
+}
+
+/** A pointer press that can start on a disabled row and finish after the next listing arrives. */
+async function pressRow(browser: Browser, title: string) {
+	const row = await browser.box(`[data-command-row="${title}"]`);
+	const click = { x: row.x + row.width / 2, y: row.y + row.height / 2, button: "left", clickCount: 1 };
+	await browser.call("Input.dispatchMouseEvent", { type: "mousePressed", ...click, buttons: 1 });
+	return () => browser.call("Input.dispatchMouseEvent", { type: "mouseReleased", ...click, buttons: 0 });
 }
 
 /** A key as DevTools takes it, with the editing commands its press runs in a field (Backspace's). */
@@ -315,6 +333,89 @@ describe("the folder picker", { skip: BROWSER_SKIP }, () => {
 			});
 		});
 	}
+
+	it("keeps search results in place but inert until the next search answers (desktop)", async () => {
+		await picking(DESKTOP, "light", async (page) => {
+			const { browser } = page;
+			const folders = Array.from({ length: 8 }, (_, i) => `quartz-${i + 1}`);
+			for (const folder of folders) await mkdir(join(page.server.home, "notes", folder));
+			await browser.click(CHANGE);
+			await browser.wait(OPEN);
+			await is(page, CHIPS, "page:Change folder|own:This device|own:notes");
+			await browser.type("[data-command-menu] input", "q");
+			const rows = folders.join("|");
+			await is(page, ROWS, rows);
+			await is(page, HIGHLIGHTED, "quartz-1");
+			await browser.settled("[data-command-menu]");
+			const { height } = await browser.box("[data-command-menu]");
+			const disabled = `document.querySelectorAll("[data-command-menu] [data-command-row][data-disabled]").length`;
+			await gateFrames(page, '"qu"');
+			try {
+				await browser.call("Input.insertText", { text: "u" });
+				await gatedFrames(page);
+				assert.equal(await browser.evaluate(ROWS), rows, "the last search stays visible");
+				assert.equal(await browser.evaluate(disabled), folders.length);
+				assert.equal((await browser.box("[data-command-menu]")).height, height);
+				await browser.enter();
+				await press(browser, TAB);
+				assert.equal(await browser.evaluate(QUERY), "qu", "Tab cannot enter a stale folder");
+				const release = await pressRow(browser, "quartz-1");
+				await release();
+				assert.equal(await browser.evaluate(QUERY), "qu", "no pick or continuation");
+			} finally {
+				await releaseFrames(page);
+			}
+			await browser.wait(`(${ROWS}) === ${JSON.stringify(rows)} && ${disabled} === 0`);
+			assert.equal((await browser.box("[data-command-menu]")).height, height);
+			await browser.type("[data-command-menu] input", "artz-8");
+			await is(page, ROWS, "quartz-8");
+			await browser.click('[data-command-row="quartz-8"]');
+			await is(page, PILL_TEXT, "~/notes/quartz-8");
+		});
+	});
+
+	it("does not transfer a pending press or arrow selection to the next path's Create", async () => {
+		await picking(DESKTOP, "light", async (page) => {
+			const { browser } = page;
+			for (const folder of ["quartz", "qux"]) await mkdir(join(page.server.home, "notes", folder));
+			await browser.click(CHANGE);
+			await browser.wait(OPEN);
+			await is(page, CHIPS, "page:Change folder|own:This device|own:notes");
+			await browser.type("[data-command-menu] input", "~/notes/q");
+			await is(page, ROWS, "~/notes/quartz|~/notes/qux|Create ~/notes/q");
+			await browser.settled("[data-command-menu]");
+
+			// Same position, different path. A press on Create q must not become a click on Create qu.
+			await gateFrames(page, '"qu"');
+			await browser.call("Input.insertText", { text: "u" });
+			await gatedFrames(page);
+			const release = await pressRow(browser, "Create ~/notes/q");
+			await releaseFrames(page);
+			await is(page, ROWS, "~/notes/quartz|~/notes/qux|Create ~/notes/qu");
+			await release();
+			await browser.settled("[data-command-menu]");
+			assert.equal(await browser.evaluate(QUERY), "~/notes/qu");
+			assert.equal(await browser.evaluate(OPEN), true, "the press keeps focus in the field");
+
+			// The second folder disappears: its position now belongs to Create.
+			await gateFrames(page, '"qua"');
+			await browser.call("Input.insertText", { text: "a" });
+			await gatedFrames(page);
+			const second = await browser.box('[data-command-row="~/notes/qux"]');
+			await browser.call("Input.dispatchMouseEvent", {
+				type: "mouseMoved",
+				x: second.x + second.width / 2,
+				y: second.y + second.height / 2,
+			});
+			assert.equal(await browser.evaluate(HIGHLIGHTED), "~/notes/quartz", "hover cannot move onto a stale row");
+			await press(browser, DOWN);
+			await releaseFrames(page);
+			await is(page, ROWS, "~/notes/quartz|Create ~/notes/qua");
+			assert.equal(await browser.evaluate(HIGHLIGHTED), "~/notes/quartz");
+			await browser.enter();
+			await is(page, PILL_TEXT, "~/notes/quartz");
+		});
+	});
 
 	it("closes on the phone's Back, the address kept (phone)", async () => {
 		await picking(PHONE, "light", async (page) => {

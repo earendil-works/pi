@@ -44,7 +44,6 @@ import {
 } from "@earendil-works/pi-roam/v1/web/kit";
 import {
 	createContext,
-	type KeyboardEvent,
 	type ReactNode,
 	type RefObject,
 	use,
@@ -179,12 +178,17 @@ function Popup(props: {
 		}),
 		[],
 	);
-	const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+	const onKeyDown: Autocomplete.Input.Props["onKeyDown"] = (event) => {
 		if (event.nativeEvent.isComposing) return;
 		const field = event.currentTarget;
-		if ((event.key === "ArrowDown" || event.key === "ArrowUp") && top.kind === "root" && query.trim() !== "") {
+		const arrow = event.key === "ArrowDown" || event.key === "ArrowUp";
+		if (arrow && top.kind === "root" && query.trim() !== "") {
 			// Late search results must not move a choice out from under the keyboard.
 			setFixed(new Map(order.current.map((key, index) => [key, index])));
+		} else if (arrow && top.kind === "page" && element?.querySelector("[data-command-continue][data-disabled]")) {
+			// Base UI keeps the highlighted index. A stale folder's index could become Create on the next answer.
+			event.preventBaseUIHandler();
+			event.preventDefault();
 		} else if (event.key === "Backspace" && field.value === "") {
 			const last = chips.at(-1);
 			if (last !== undefined) last.remove();

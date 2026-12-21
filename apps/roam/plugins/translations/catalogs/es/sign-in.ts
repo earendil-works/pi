@@ -33,6 +33,7 @@ export const catalog = {
 		noAccess: (owner: string) => `No tienes acceso a este Pi. Pide a ${owner} que lo comparta contigo.`,
 		relayedSignInFailed: "No se pudo iniciar tu sesión en este Pi. Recarga para volver a intentarlo.",
 		signInAnotherDevice: "Iniciar sesión en otro dispositivo",
+		signInAnotherBrowser: "Iniciar sesión en otro navegador de este dispositivo",
 		deviceLinkHint:
 			"Un enlace de un solo uso inicia tu sesión en un navegador o dispositivo más. Ábrelo allí o escanea su código QR.",
 		deviceLinkHere:

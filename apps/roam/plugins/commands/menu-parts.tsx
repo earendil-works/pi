@@ -120,6 +120,7 @@ function ResultTime({ at }: { readonly at: EpochMs }) {
 export function CommandItemPart(props: CommandItemProps) {
 	return (
 		<MenuRow
+			disabled={props.disabled}
 			hint={props.hint}
 			icon={props.icon}
 			name={props.title}
@@ -185,6 +186,7 @@ export function MenuRow(props: {
 			href={props.disabled ? "" : (props.href ?? "")}
 			nativeButton={props.href === undefined}
 			onClick={onClick}
+			onMouseMove={props.disabled && onContinue ? (event) => event.preventBaseUIHandler() : undefined}
 			ref={ref}
 			render={props.href === undefined ? renderButton : undefined}
 			value={props.href === undefined ? props.title : props.name}

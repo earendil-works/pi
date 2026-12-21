@@ -10,7 +10,7 @@ export const catalog = {
 	locale: "ko",
 	messages: {
 		plugin: "Radius",
-		connectionTitle: "Radius 연결",
+		connectionTitle: "연결",
 		radiusMachine: "Radius 머신",
 		tickManage: "관리",
 		tickEdit: "편집",
@@ -58,7 +58,7 @@ export const catalog = {
 		modelsSwitch: "Pi에 Radius 모델 추가",
 		modelsHint: "이 Pi의 Radius 로그인을 사용하는 모델 제공자를 추가합니다.",
 		ownerOnlyModels: "이 Pi의 소유자만 Radius 모델을 켜거나 끌 수 있습니다.",
-		modelsTitle: "Radius 모델",
+		modelsTitle: "모델",
 		modelsSignedIn: "전역 → Radius 연결로 로그인됨",
 		modelsSignedOut: "전역 → Radius 연결에서 로그인 필요",
 		modelsSignIn: "Radius 모델은 이 Pi의 로그인을 사용합니다. 전역 → Radius 연결에서 로그인하세요.",

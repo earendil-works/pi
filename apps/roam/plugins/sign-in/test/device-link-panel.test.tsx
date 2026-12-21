@@ -3,8 +3,9 @@
 // the page's origin and shows it in a field with Copy, until when it works and its QR code, then offers a new one,
 // which replaces it (one call each); a link on a loopback address says to open it in another browser on this device and
 // has no QR code, one at a host name doesn't; an expired link goes, a line saying so; a refusal shows its words under the button. Without a host name
-// (`PublicBase`'s `host`) the plugins' parts at `device` (`PublicAddressParts`) follow, in their order; with one,
-// none.
+// (`PublicBase`'s `host`) the plugins' parts at `device` (`PublicAddressParts`) come first, in their order, then the
+// button making a link for another browser on this device, made only on a press also when opened to show one; with a
+// host name, no part.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -88,6 +89,15 @@ const shown = () =>
 		return value;
 	});
 
+/** Other plugins' parts: two at `device` (their order not the contribution's), one at `invite`. */
+const PARTS = defineFacet((_host, self) =>
+	self.contribute(PublicAddressParts, [
+		{ slot: "device", part: "test-parts.second", order: 20, component: () => <p data-test-part="">Second</p> },
+		{ slot: "invite", part: "test-parts.invite", order: 0, component: () => <p data-test-part="">Invite</p> },
+		{ slot: "device", part: "test-parts.first", order: 10, component: () => <p data-test-part="">First</p> },
+	]),
+);
+
 describe("Sign in another device", () => {
 	it("asks for a link at the page's origin and shows it to copy and scan; a new one replaces it", async () => {
 		let n = 0;
@@ -142,28 +152,35 @@ describe("Sign in another device", () => {
 		assert.ok(document.querySelector("[data-device-link-url]") === null, "no link");
 	});
 
-	it("follows with the plugins' parts at `device`, in their order, without a host name; none with one", async () => {
-		const parts = defineFacet((_host, self) =>
-			self.contribute(PublicAddressParts, [
-				{ slot: "device", part: "test-parts.second", order: 20, component: () => <p data-test-part="">Second</p> },
-				{ slot: "invite", part: "test-parts.invite", order: 0, component: () => <p data-test-part="">Invite</p> },
-				{ slot: "device", part: "test-parts.first", order: 10, component: () => <p data-test-part="">First</p> },
-			]),
-		);
-		const facets = [{ name: "test-parts", facet: parts }];
-		await opened(() => link("https://pi.example.com", 1), undefined, { facets });
+	it("puts the plugins' parts at `device` first, in their order, without a host name; none with one", async () => {
+		const facets = [{ name: "test-parts", facet: PARTS }];
+		const on = await opened(() => link("https://pi.example.com", 1), undefined, { facets });
 		await waitFor(() =>
 			assert.deepEqual(
-				[...document.querySelectorAll("[data-device-link] [data-test-part]")].map((part) => part.textContent),
-				["First", "Second"],
+				[...document.querySelectorAll("[data-device-link] [data-test-part], [data-device-link-make]")].map(
+					(part) => part.textContent,
+				),
+				["First", "Second", "Sign in another browser on this device"],
 			),
 		);
-		await page!.close(context);
+		await on.close(context);
 		page = undefined;
 		await opened(() => link("https://pi.example.com", 1), undefined, {
 			facets,
 			publicHost: "https://pi.example.com",
 		});
 		assert.ok(document.querySelector("[data-test-part]") === null, "none with a host name");
+	});
+
+	it("without a host name, opened to show a link, makes none until pressed", async () => {
+		const facets = [{ name: "test-parts", facet: PARTS }];
+		const on = await opened(() => link("http://127.0.0.1:4242", 1), "link", { facets });
+		await on.screen.findByText("Second");
+		const make = await on.screen.findByRole("button", { name: "Sign in another browser on this device" });
+		assert.deepEqual(asked(), [], "no link made at once");
+		await on.user.click(make);
+		assert.equal(await shown(), "http://127.0.0.1:4242/_pi-roam/sign-in/link/#p.secret1");
+		assert.deepEqual(asked(), [window.location.origin]);
+		assert.deepEqual(on.errors, []);
 	});
 });

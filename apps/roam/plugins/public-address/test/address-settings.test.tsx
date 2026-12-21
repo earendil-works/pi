@@ -254,7 +254,7 @@ describe("the public address's Settings", () => {
 	it("offers a reader too to sign in another device, a link at the page's origin", async () => {
 		const { on } = await opened(["read"]);
 		await on.screen.findByText("Sign in from another device");
-		await on.user.click(await on.screen.findByRole("button", { name: "Sign in another device" }));
+		await on.user.click(await on.screen.findByRole("button", { name: "Sign in another browser on this device" }));
 		await waitFor(() =>
 			assert.equal(
 				document.querySelector<HTMLInputElement>("[data-device-link-url]")?.value,

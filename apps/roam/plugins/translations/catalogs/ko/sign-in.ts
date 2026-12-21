@@ -32,6 +32,7 @@ export const catalog = {
 		noAccess: (owner: string) => `이 Pi에 접근할 권한이 없습니다. ${owner}에게 공유를 요청하세요.`,
 		relayedSignInFailed: "이 Pi에 로그인하지 못했습니다. 새로 고쳐 다시 시도하세요.",
 		signInAnotherDevice: "다른 기기에서 로그인",
+		signInAnotherBrowser: "이 기기의 다른 브라우저에서 로그인",
 		deviceLinkHint:
 			"일회용 링크로 다른 브라우저나 기기 하나를 내 계정으로 로그인시킬 수 있습니다. 그 기기에서 링크를 열거나 QR 코드를 스캔하세요.",
 		deviceLinkHere:

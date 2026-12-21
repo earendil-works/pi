@@ -22,7 +22,8 @@ import { signInPlugin } from "./plugin.ts";
  * "Sign in another device": a one-time link for the person on the page (`MySignIns.linkDevice`), shown with Copy and a
  * QR code to take to the other device, and a button making a new one. `start` says how it opens: `"hint"` (the
  * default) with what a link does and a button making the first, `"link"` with a link made at once (a screen opened to
- * show one). Drawn by Your settings' Sign in another device and the public address's Settings.
+ * show one) when the Pi has a host name; without one no link reaches another device, so the ways other plugins offer
+ * (`PublicAddressParts` at `device`) come first and a link for another browser on this device waits for a press. Drawn by Your settings' Sign in another device and the public address's Settings.
  */
 export const SignInAnotherDevice = plugin(signInPlugin.name).component<{ readonly start?: DeviceLinkStart }>(
 	"sign-in-another-device",

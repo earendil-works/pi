@@ -37,7 +37,7 @@ import {
 	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
-import { Files } from "@earendil-works/pi-roam/v1/files";
+import { Files, type FilesReach } from "@earendil-works/pi-roam/v1/files";
 import type { Location } from "@earendil-works/pi-roam/v1/harness";
 import { rankLabel } from "@earendil-works/pi-roam/v1/mentions";
 import {
@@ -341,8 +341,7 @@ function Folders({
 	const recent = recentHold.kind === "ready" ? recentHold.held.data.folders.rows : NO_FOLDERS;
 	const filesHold = useHeld(Files, { workspace, machine: machine.machine }, FILES_READ);
 	const files = filesHold.kind === "ready" ? filesHold.held.plain : undefined;
-	// Who may make a folder asks the machine what of a path typed isn't there.
-	const maker = filesHold.kind === "ready" && filesHold.held.data.access.kind === "use" ? files : undefined;
+	const access = filesHold.kind === "ready" ? filesHold.held.data.access : undefined;
 	// The machine's refusal (Use withdrawn, out of reach): said in the page's place, never an empty list.
 	const refused =
 		filesHold.kind === "failed" ? filesHold.error : filesHold.kind === "unavailable" ? filesHold.why : undefined;
@@ -353,7 +352,7 @@ function Folders({
 	useCommandMenuChip(scope === undefined ? undefined : { label: lastName(scope), onRemove: () => setWidened(true) });
 	const base = scope ?? homeFolder;
 	const ask = locationAsk(query, homeFolder, base);
-	const found = useFound(files, maker, ask, base, action.overlap);
+	const { found, stale, shown } = useFound(files, access, ask, base, query.trim(), action.overlap);
 	const current = (folder: string) =>
 		value === null
 			? holder.nullIsHome && at === device && folder === homeFolder
@@ -380,9 +379,11 @@ function Folders({
 				<ErrorLine text={refused} />
 			</CommandGroup>
 		);
-	if (ask.kind === "path") {
+	if (shown.path !== undefined) {
+		const { path, query: typed } = shown;
 		const folders = (found?.kind === "found" ? found.folders : NO_PATHS).map((folder) => (
 			<CommandItem
+				disabled={stale}
 				icon={icon(folder, FolderIcon)}
 				key={folder}
 				onContinue={goInto(folder)}
@@ -390,31 +391,33 @@ function Folders({
 				title={said(folder)}
 			/>
 		));
-		// A path not there: its Create comes after the folders its start names, so Enter on a name half typed takes the
-		// folder it names, never a new one; it says how many folders it makes past one, so a typo above the last name
-		// shows.
-		if (found?.kind === "found" && found.making > 0)
-			return (
-				<CommandGroup title={title}>
-					{folders}
-					<CommandItem
-						hint={found.making > 1 ? t("newFolders", found.making) : undefined}
-						icon={AddIcon}
-						onContinue={goInto(ask.path)}
-						onPick={make(ask.path)}
-						title={t("createPath", query.trim())}
-					/>
-				</CommandGroup>
-			);
+		// Put Create last, so Enter on a partial name takes a matching folder. While the machine checks the next
+		// name, keep the previous action disabled. Key it by path so a press cannot finish on a different action.
+		const making = found?.kind === "found" ? found.making : 0;
 		return (
 			<CommandGroup title={title}>
-				<CommandItem
-					icon={icon(ask.path, FolderIcon)}
-					onContinue={goInto(ask.path)}
-					onPick={use(ask.path)}
-					title={t("usePath", query.trim())}
-				/>
+				{found !== undefined && making === 0 ? (
+					<CommandItem
+						disabled={stale}
+						icon={icon(path, FolderIcon)}
+						key={path}
+						onContinue={goInto(path)}
+						onPick={use(path)}
+						title={t("usePath", typed)}
+					/>
+				) : null}
 				{folders}
+				{making > 0 ? (
+					<CommandItem
+						disabled={stale}
+						hint={making > 1 ? t("newFolders", making) : undefined}
+						icon={AddIcon}
+						key={path}
+						onContinue={goInto(path)}
+						onPick={make(path)}
+						title={t("createPath", typed)}
+					/>
+				) : null}
 				<ErrorLine text={found?.kind === "failed" ? found.error : undefined} />
 			</CommandGroup>
 		);
@@ -480,6 +483,7 @@ function Folders({
 			))}
 			{searched.map((folder) => (
 				<CommandItem
+					disabled={stale}
 					icon={icon(folder, FolderIcon)}
 					key={folder}
 					onContinue={goInto(folder)}
@@ -520,8 +524,8 @@ const NO_PATHS: readonly string[] = [];
  * it makes (`making`, 0: it is there, or nobody asked); or why it failed.
  */
 type Found =
-	| { readonly kind: "found"; readonly asked: string; readonly folders: readonly string[]; readonly making: number }
-	| { readonly kind: "failed"; readonly asked: string; readonly error: string };
+	| { readonly kind: "found"; readonly folders: readonly string[]; readonly making: number }
+	| { readonly kind: "failed"; readonly error: string };
 
 /** The `Files` methods the page calls. */
 type FilesCalls = Pick<PlainAccess<typeof Files>, "search" | "complete" | "folder" | "makeFolder" | "nearestFolder">;
@@ -530,43 +534,41 @@ type FilesCalls = Pick<PlainAccess<typeof Files>, "search" | "complete" | "folde
 const PAUSE_MS = 10;
 
 /**
- * What `ask` found through `files` (folders below `base` matching its words, or the subfolders of the folder its path
- * names, and through `maker` what of the path isn't there), run after a pause in typing through `overlap` (a new ask
- * never waits on the old one); a changed ask cancels the one out and drops its answer. `undefined` until the current
- * ask answered, and for nothing to ask.
+ * An answer stays on screen, disabled, while a new query searches the same folder. Changing the Files hold,
+ * access, base, kind of search or parent folder starts with nothing. Even typing back to the same words after
+ * an edit starts a new request: only its own answer can enable the rows.
  */
 function useFound(
 	files: FilesCalls | undefined,
-	maker: Pick<FilesCalls, "nearestFolder"> | undefined,
+	access: FilesReach | undefined,
 	ask: LocationAsk,
 	base: string | undefined,
+	query: string,
 	overlap: ReturnType<typeof useAction>["overlap"],
-): Found | undefined {
-	const [found, setFound] = useState<Found | undefined>(undefined);
-	// The ask as one text: what the effect runs again for, and what an answer is kept with.
-	const asked =
-		ask.kind === "search"
-			? `search\n${base ?? ""}\n${ask.words}`
-			: ask.kind === "path"
-				? `path\n${ask.folder}\n${ask.prefix}`
-				: "";
-	const words = ask.kind === "search" ? ask.words : undefined;
+) {
+	const { kind } = ask;
 	const folder = ask.kind === "path" ? ask.folder : undefined;
 	const prefix = ask.kind === "path" ? ask.prefix : undefined;
 	const path = ask.kind === "path" ? ask.path : undefined;
+	const scope = useMemo(() => ({ files, access, base, kind, folder }), [files, access, base, kind, folder]);
+	const request = useMemo(() => ({ scope, query, prefix, path }), [scope, query, prefix, path]);
+	const [last, setLast] = useState<{ readonly request: typeof request; readonly answer: Found }>();
 	useLayoutEffect(() => {
-		if (files === undefined || asked === "") return;
+		const { scope, query, prefix, path } = request;
+		const { files, access, base, kind, folder } = scope;
+		if (files === undefined || kind === "empty" || kind === "waiting") return;
 		const abort = new AbortController();
 		const timer = setTimeout(async () => {
 			const result = await overlap(async (context) => {
 				const signalled = withAbortSignal(abort.signal, context);
-				if (words !== undefined && base !== undefined) {
-					const searched = await files.search({ folder: base, query: words, only: "folders" }, signalled);
+				if (kind === "search" && base !== undefined) {
+					const searched = await files.search({ folder: base, query, only: "folders" }, signalled);
 					const folders = searched.files.flatMap(({ path }) => appendedPath(base, path) ?? []);
-					return { kind: "found", asked, folders, making: 0 } as const;
+					return { kind: "found", folders, making: 0 } as const;
 				}
 				if (folder === undefined || prefix === undefined || path === undefined)
-					return { kind: "found", asked, folders: NO_PATHS, making: 0 } as const;
+					return { kind: "found", folders: NO_PATHS, making: 0 } as const;
+				const maker = access?.kind === "use" ? files : undefined;
 				const [completed, making] = await Promise.all([
 					files.complete({ folder, prefix }, signalled).then(
 						(value) => ({ kind: "done", value }) as const,
@@ -586,15 +588,17 @@ function useFound(
 						: completed.value.entries.flatMap((entry) =>
 								entry.kind === "directory" ? (appendedPath(completed.value.folder, entry.name) ?? []) : [],
 							);
-				return { kind: "found", asked, folders, making } as const;
+				return { kind: "found", folders, making } as const;
 			});
 			if (abort.signal.aborted) return;
-			setFound(result.kind === "done" ? result.value : { kind: "failed", asked, error: result.error });
+			setLast({ request, answer: result.kind === "done" ? result.value : { kind: "failed", error: result.error } });
 		}, PAUSE_MS);
 		return () => {
 			clearTimeout(timer);
 			abort.abort();
 		};
-	}, [files, maker, asked, words, base, folder, prefix, path, overlap]);
-	return found?.asked === asked ? found : undefined;
+	}, [request, overlap]);
+	if (last?.request.scope === scope && (last.request === request || last.answer.kind === "found"))
+		return { found: last.answer, stale: last.request !== request, shown: last.request };
+	return { found: undefined, stale: false, shown: request };
 }

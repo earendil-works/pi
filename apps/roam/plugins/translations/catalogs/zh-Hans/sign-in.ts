@@ -32,6 +32,7 @@ export const catalog = {
 		noAccess: (owner: string) => `你没有访问此 Pi 的权限。请让${spaced(owner)}与你共享。`,
 		relayedSignInFailed: "无法让你登录此 Pi。请重新加载后重试。",
 		signInAnotherDevice: "登录另一台设备",
+		signInAnotherBrowser: "登录此设备上的另一个浏览器",
 		deviceLinkHint: "一次性链接可让另一个浏览器或设备以你的身份登录。请在那里打开链接，或扫描其二维码。",
 		deviceLinkHere: "一次性链接可让另一个浏览器以你的身份登录，但仅限本设备：此 Pi 没有其他设备可以访问的主机名。",
 		newDeviceLink: "生成新链接",
