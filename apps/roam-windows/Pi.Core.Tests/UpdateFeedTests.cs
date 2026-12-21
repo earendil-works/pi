@@ -12,14 +12,14 @@ public sealed class UpdateFeedTests
 {
 	static readonly ChannelFeed Pi = new(
 		new("https://dl.earendil.com/pi-windows-dev/nightly/Pi.appinstaller"),
-		"Earendil.PiDev",
+		"Earendil.PiRoamDev",
 		"CN=Earendil Inc, O=Earendil Inc, L=Wilmington, S=Delaware, C=US");
 	static readonly PackageVersion Running = new(2026, 1208, 1614, 0);
 
 	/// <summary>A feed as the channel publishes it, with the given attributes of its bundle.</summary>
 	static string Feed(
 		string version = "2026.1208.1700.0",
-		string name = "Earendil.PiDev",
+		string name = "Earendil.PiRoamDev",
 		string publisher = "CN=Earendil Inc, O=Earendil Inc, L=Wilmington, S=Delaware, C=US",
 		string bundle = "https://dl.earendil.com/pi-windows-dev/nightly/files/Pi_2026.1208.1700.0.msixbundle",
 		string feed = "https://dl.earendil.com/pi-windows-dev/nightly/Pi.appinstaller",
@@ -93,7 +93,7 @@ public sealed class UpdateFeedTests
 	}
 
 	static string Bundle() =>
-		"<MainBundle Name=\"Earendil.PiDev\" " +
+		"<MainBundle Name=\"Earendil.PiRoamDev\" " +
 		"Publisher=\"CN=Earendil Inc, O=Earendil Inc, L=Wilmington, S=Delaware, C=US\" " +
 		"Version=\"2026.1208.1800.0\" Uri=\"https://dl.earendil.com/pi-windows-dev/nightly/files/b.msixbundle\" />";
 
@@ -101,9 +101,9 @@ public sealed class UpdateFeedTests
 	public void ADtdAndAnOversizedFileAreRefused()
 	{
 		var malformed = new FeedReading.Refused(FeedRefusal.Malformed);
-		string dtd = "<?xml version=\"1.0\"?><!DOCTYPE a [<!ENTITY x \"Earendil.PiDev\">]>" +
+		string dtd = "<?xml version=\"1.0\"?><!DOCTYPE a [<!ENTITY x \"Earendil.PiRoamDev\">]>" +
 			Feed().Replace("<?xml version=\"1.0\" encoding=\"utf-8\"?>", "", StringComparison.Ordinal)
-				.Replace("Name=\"Earendil.PiDev\"", "Name=\"&x;\"", StringComparison.Ordinal);
+				.Replace("Name=\"Earendil.PiRoamDev\"", "Name=\"&x;\"", StringComparison.Ordinal);
 		Assert.AreEqual(malformed, Read(dtd));
 		string padding = $"<!--{new string('x', UpdateFeed.MaxLength)}-->";
 		string padded = Feed().Replace("</AppInstaller>", padding + "</AppInstaller>", StringComparison.Ordinal);

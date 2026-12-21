@@ -18,6 +18,9 @@
 // tree; README.md, "Known limits"); the keyboard goes back to the page once it is inert no more, so the page's window
 // `focus` comes when it can take the focus.
 //
+// The window, its dialogs and its icon are its variant's (AppPackage.Variant, AppVariant in Pi.Core): "Pi Roam Dev" in
+// the dev app.
+//
 // A command line pi-roam would refuse (PiChoice in Pi.Core) starts no page: the window shows only its cover, without
 // the progress ring and the state, and over it a dialog saying why (`choice-refused`), as Restart to Update says its
 // failure; closing the dialog closes the window, and with it the app.
@@ -86,13 +89,14 @@ public sealed partial class PiWindow : Window
 		refused = choice as PiChoice.Refused;
 		pi = refused is null ? ChannelOf(choice) : null;
 		InitializeComponent();
+		Title = AppPackage.Variant.DisplayName;
 		// No XAML element is the title bar (no SetTitleBar): the caption is what the page answers the window may drag
 		// from, marked as regions (MarkCaption), so the rest of the bar stays the page's.
 		ExtendsContentIntoTitleBar = true;
 		AppWindow.TitleBar.PreferredHeightOption = TitleBarHeightOption.Tall;
 		AppWindow.TitleBar.ButtonBackgroundColor = Colors.Transparent;
 		AppWindow.TitleBar.ButtonInactiveBackgroundColor = Colors.Transparent;
-		AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", "Pi.ico"));
+		AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, "Assets", AppPackage.Variant.Icon));
 		windowed.PreferredMinimumWidth = 480;
 		windowed.PreferredMinimumHeight = 360;
 		AppWindow.SetPresenter(windowed);
@@ -137,8 +141,8 @@ public sealed partial class PiWindow : Window
 		StateText.Visibility = Visibility.Collapsed;
 		var dialog = new ContentDialog
 		{
-			Title = "Pi Roam can't open that Pi",
-			Content = $"{refusal.Reason}\n\n{PiChoice.Usage}",
+			Title = $"{AppPackage.Variant.DisplayName} can't open that Pi",
+			Content = $"{refusal.Reason}\n\n{PiChoice.Usage(AppPackage.Variant)}",
 			CloseButtonText = "Close",
 			XamlRoot = Root.XamlRoot,
 		};
@@ -316,10 +320,11 @@ public sealed partial class PiWindow : Window
 		if (state.Failure is UpdateFailure.Restart failure && !ReferenceEquals(failure, restartFailureSaid))
 		{
 			restartFailureSaid = failure;
+			string name = AppPackage.Variant.DisplayName;
 			var dialog = new ContentDialog
 			{
-				Title = "Pi Roam couldn't install the update",
-				Content = "Pi Roam stays on this version for now. You can try again with Restart to Update.",
+				Title = $"{name} couldn't install the update",
+				Content = $"{name} stays on this version for now. You can try again with Restart to Update.",
 				CloseButtonText = "OK",
 				XamlRoot = Root.XamlRoot,
 			};

@@ -19,14 +19,14 @@ public sealed class BundleManifestTests
 	const string Manifest = """
 		<?xml version="1.0" encoding="UTF-8"?>
 		<Bundle xmlns="http://schemas.microsoft.com/appx/2013/bundle" SchemaVersion="5.0">
-		  <Identity Name="Earendil.PiDev" Publisher="CN=Earendil Inc, O=Earendil Inc, L=Wilmington, S=Delaware, C=US"
+		  <Identity Name="Earendil.PiRoamDev" Publisher="CN=Earendil Inc, O=Earendil Inc, L=Wilmington, S=Delaware, C=US"
 		    Version="2026.1208.1700.0" />
 		  <Packages />
 		</Bundle>
 		""";
 
 	static readonly BundleIdentity Pi = new(
-		"Earendil.PiDev",
+		"Earendil.PiRoamDev",
 		"CN=Earendil Inc, O=Earendil Inc, L=Wilmington, S=Delaware, C=US",
 		new PackageVersion(2026, 1208, 1700, 0));
 
@@ -222,9 +222,9 @@ public sealed class BundleManifestTests
 		Assert.IsNull(BundleManifest.HeaderLength(new byte[20]));
 		Assert.IsNull(BundleManifest.HeaderLength(file.AsSpan(1)), "no local header there");
 		Assert.IsNull(BundleManifest.Identity([1, 2, 3, 4], deflated: true));
-		Assert.IsNull(Read(Zip(manifest: "<Package><Identity Name=\"Earendil.PiDev\" /></Package>")));
+		Assert.IsNull(Read(Zip(manifest: "<Package><Identity Name=\"Earendil.PiRoamDev\" /></Package>")));
 		Assert.IsNull(Read(Zip(manifest: Manifest.Replace("2026.1208.1700.0", "2026.1208", StringComparison.Ordinal))));
-		string dtd = "<?xml version=\"1.0\"?><!DOCTYPE Bundle [<!ENTITY n \"Earendil.PiDev\">]>" +
+		string dtd = "<?xml version=\"1.0\"?><!DOCTYPE Bundle [<!ENTITY n \"Earendil.PiRoamDev\">]>" +
 			"<Bundle><Identity Name=\"&n;\" Publisher=\"CN=x\" Version=\"1.0.0.0\" /></Bundle>";
 		Assert.IsNull(Read(Zip(manifest: dtd)));
 	}

@@ -8,7 +8,7 @@
 //
 //   <AppInstaller xmlns="http://schemas.microsoft.com/appx/appinstaller/2021" Version="2026.1208.1614.0"
 //       Uri="https://dl.earendil.com/pi-windows-dev/nightly/Pi.appinstaller">
-//     <MainBundle Name="Earendil.PiDev" Publisher="CN=…" Version="2026.1208.1614.0"
+//     <MainBundle Name="Earendil.PiRoamDev" Publisher="CN=…" Version="2026.1208.1614.0"
 //       Uri="https://dl.earendil.com/pi-windows-dev/nightly/files/Pi_2026.1208.1614.0.msixbundle" />
 //   </AppInstaller>
 using System.Text;

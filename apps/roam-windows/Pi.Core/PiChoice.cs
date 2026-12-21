@@ -11,9 +11,9 @@
 // A path's environment variables are expanded (`%LOCALAPPDATA%\Pi\pis\dev` from PowerShell, which leaves them as
 // written), as the macOS app expands a `~`; a relative one is taken from the working directory, as pi-roam takes it.
 //
-// The packaged app (MSIX) gets no command line from Start or the taskbar; its app execution alias `pi-app`
-// (Package/AppxManifest.xml) starts it with one: `pi-app --pi dev`. Restart to Update starts it again with the same
-// choice (Arguments).
+// The packaged app (MSIX) gets no command line from Start or the taskbar; its variant's app execution alias
+// (Package/variants.conf, AppVariant) starts it with one: `pi-roam-dev-app --pi dev`, `pi-roam-app --pi dev`. Restart
+// to Update starts it again with the same choice (Arguments).
 //
 // TODO: decide whether a choice outlives one launch (the macOS app's `defaults write … PiDataDirectory`: a stored
 // setting).
@@ -38,8 +38,8 @@ public abstract partial record PiChoice
 	/// <summary>A command line pi-roam would refuse, and why, as a sentence a person reads.</summary>
 	public sealed record Refused(string Reason) : PiChoice;
 
-	/// <summary>How to name a Pi on the app's command line, said after a refusal.</summary>
-	public const string Usage = "Start Pi Roam with --pi <name> or --dir <path>.";
+	/// <summary>How to name a Pi on the command line of the app, <paramref name="variant"/>, after a refusal.</summary>
+	public static string Usage(AppVariant variant) => $"Start {variant.DisplayName} with --pi <name> or --dir <path>.";
 
 	/// <summary>
 	/// The Pi the command line <paramref name="arguments"/> (the program first, as <c>Environment.GetCommandLineArgs</c>

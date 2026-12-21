@@ -43,7 +43,9 @@
     <ProjectReference Include="..\Pi.Core\Pi.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <Content Include="Assets\Pi.ico" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Both variants' window icons (Package/logos.sh): one build serves both, and the app shows its own
+         (AppVariant in Pi.Core). The program's own icon, which Explorer shows, is the public variant's. -->
+    <Content Include="Assets\Pi.ico;Assets\PiDev.ico" CopyToOutputDirectory="PreserveNewest" />
     <!-- The stand-in Pi's pages: the host bridge's shared stand-ins (ERNDL-1474, section 8), its page and its page
          with no sign-in, taken from the page side's fixture as they are (tools/vm sync copies them into the VM beside
          the app's folder: a new file is named there too, as is Pi.Core.Tests' conformance.json), into the app's

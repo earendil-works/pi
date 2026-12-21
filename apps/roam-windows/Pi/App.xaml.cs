@@ -40,7 +40,8 @@ public partial class App : Application
 		finally
 		{
 			// Also when the log cannot be written.
-			Environment.FailFast($"Pi Roam ended: {error.GetType().FullName} 0x{error.HResult:X8}");
+			Environment.FailFast(
+				$"{AppPackage.Variant.DisplayName} ended: {error.GetType().FullName} 0x{error.HResult:X8}");
 		}
 	}
 

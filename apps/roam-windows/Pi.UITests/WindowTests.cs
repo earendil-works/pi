@@ -1,5 +1,6 @@
 // The window as a person uses it, on the stand-in Pi (PiApp.cs drives it; the page, the host bridge's shared stand-in,
-// is read through DevTools: StandIn.cs). The page loads through the channel and the cover goes once it is ready; the
+// is read through DevTools: StandIn.cs). Unpackaged, the app is the dev variant: its window is named Pi Roam Dev
+// (AppVariant in Pi.Core). The page loads through the channel and the cover goes once it is ready; the
 // values the page shows are those the app measured: the titlebar area from the leading edge to the caption buttons less
 // the gap, the top inset the bar's height, the caption buttons the `window-controls` region; the page's top bar stays
 // clear of the caption buttons. Windows' hit test (ERNDL-1474, section 6): while the page is shown, caption only at the
@@ -115,6 +116,12 @@ public sealed class WindowTests
 		Assert.AreEqual(buttons, rect[0], 1);
 		Assert.AreEqual(width, rect[0] + rect[2], 1);
 		Assert.AreEqual(Bar, rect[3]);
+	}
+
+	[TestMethod]
+	public void TheWindowIsNamedByTheDevVariantUnpackaged()
+	{
+		Assert.AreEqual(AppVariant.Dev.DisplayName, App.Window.Title);
 	}
 
 	[TestMethod]
