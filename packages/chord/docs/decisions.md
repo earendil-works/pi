@@ -4281,7 +4281,7 @@ From `research/chord-on-durable-objects.md`, adopted for the Chord v2 kernel bec
   it, and the caller's wait ends at once. Public `discoverPlugins` calls `node:fs` directly and rejects with Node's
   error. First uses at once share one first discovery; the watcher keys the plugins by name. (5) D207's "installed by
   real path" was withdrawn by Mario (D210): no app has a plugin root under `node_modules` (development lists
-  `apps/p4/plugins` and the user's root, the packaged app its shipped `plugins/` and the user's), and `node_modules`
+  `apps/roam/plugins` and the user's root, the packaged app its shipped `plugins/` and the user's), and `node_modules`
   appears only inside a plugin, as its dependencies, which the watcher skips. So a root is installed only when the app
   marks it (`{ path, installed: true }`), with no inference from any path: an installed root is listed once, never
   watched and never read at an apply, and every other root is source. Installed is the app's flag; the packaged app
@@ -6053,7 +6053,7 @@ and "A watch waits through a first failure" (natives).
 ## A plugin's import of a name its host package lacks fails the build (ERNDL-1887, 2026-12-15; the owner: "whatever helps the agent to fix shit when it builds plugins")
 
 - **Problem:** host packages are external for esbuild, so it can't see what they export: a web plugin importing
-  `defineFacet` from `@earendil-works/p4/v1/web` (it is `/v1`'s) built cleanly, its apply's web step said nothing, and
+  `defineFacet` from `@earendil-works/pi-roam/v1/web` (it is `/v1`'s) built cleanly, its apply's web step said nothing, and
   the page threw `(0, l.defineFacet) is not a function` when it loaded the script. The person or the agent applying it
   learnt of it only from the browser's console.
 - **Rule:** a plugin build resolves an ES import (`import`, `export … from`) of a host package whose names it knows to

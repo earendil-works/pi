@@ -1,0 +1,31 @@
+// The agents' `remove` tool's name, its call's details and its card (target §18, "Tool cards"). Browser-safe.
+// The name, read before the remove, is in the call's details: a script's settled call doesn't keep it.
+
+import { agentTool, Workspace } from "@earendil-works/pi-roam/v1";
+import type { CardCall, ToolCard } from "@earendil-works/pi-roam/v1/web/transcript";
+import { messages } from "./messages.ts";
+
+/** The `remove` tool's installed name (`pi__things__workspace__remove`), the name its calls carry. */
+export const REMOVE_TOOL = agentTool(Workspace.name, "remove");
+
+/** A `remove` call's details: the name of what it removed, read before, and whether it was a thing or a workspace. */
+export type RemovedDetails = { readonly name: string; readonly removed: "thing" | "workspace" };
+
+/** The `remove` tool's card. */
+export const REMOVE_CARD: ToolCard = {
+	describe: (call) => ({
+		kind: "edit",
+		verb: messages.message(placeOf(call) ? "cardRemovedPlace" : "cardRemovedThing"),
+	}),
+	running: () => ({ kind: "edit", verb: messages.message("cardRemoving") }),
+	summary: (count, place) => ({ message: messages.message("cardRemovedTimes", count, place), count }),
+};
+
+/**
+ * Whether a call removes a workspace (`workspace` alone): from its whole arguments, else by how the cut text (no longer
+ * JSON, `CardArgs`) starts: with `thing` when there is one.
+ */
+function placeOf(call: CardCall): boolean {
+	if (call.args.kind === "object") return call.args.value.thing === undefined;
+	return !call.args.text.startsWith('{"thing"');
+}

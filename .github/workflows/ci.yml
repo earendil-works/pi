@@ -89,7 +89,7 @@ jobs:
         run: npm run build
 
       - name: p4 repository checks
-        working-directory: apps/p4
+        working-directory: apps/roam
         run: >-
           node --conditions=source --disable-warning=ExperimentalWarning --test --test-concurrency=1
           test/api-surface.test.ts test/mutation-paths.test.ts test/assert-operands.test.ts
@@ -101,7 +101,7 @@ jobs:
       # The type check covers the recipes and the example plugin; the example is the scaffold's output (regenerated
       # into a scratch folder and compared, never written over) and its tests run as the recipes' do.
       - name: p4 check, recipes and the example plugin
-        working-directory: apps/p4
+        working-directory: apps/roam
         run: |
           npm run check
           npm run test:recipes
@@ -129,7 +129,7 @@ jobs:
           node-version: ${{ matrix.node }}
 
       - name: The test hook on Node ${{ matrix.node }}
-        working-directory: apps/p4
+        working-directory: apps/roam
         run: node --disable-warning=ExperimentalWarning --test test/testing-register.test.ts
 
   # Tests are split across parallel jobs so the slowest suites do not run back to back. macOS runs the same suites

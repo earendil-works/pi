@@ -1,7 +1,7 @@
-# Tests, builds and checks the macOS app of Pi Roam (apps/p4-mac) for the run's own commit, and on main signs it with
+# Tests, builds and checks the macOS app of Pi Roam (apps/roam-mac) for the run's own commit, and on main signs it with
 # Developer ID, notarizes it and publishes it to its update channel on dl.earendil.com, which installed apps update from
 # through Sparkle; for the nightly, the same build's pieces of the command-line install go to dl's `pi-roam` too
-# (apps/p4/docs/install.md). apps/p4-mac/README.md ("CI", "Publishing an update") says why it is built this way.
+# (apps/roam/docs/install.md). apps/roam-mac/README.md ("CI", "Publishing an update") says why it is built this way.
 #
 # The jobs, in order; each runs on a fresh runner:
 #   check           whether this run publishes: main's schedule or dispatch only, ci.yml passed for this commit (waited
@@ -37,7 +37,7 @@
 #
 # A run of any other ref builds, tests and checks the app the same way, signed ad hoc: `gh workflow run
 # pi-roam-mac-release.yml --ref <branch or tag>`. Pull requests and pushes can be added as triggers (`pull_request` and
-# `push` with the paths apps/p4-mac/**, apps/p4/**, packages/**, package.json, package-lock.json and
+# `push` with the paths apps/roam-mac/**, apps/roam/**, packages/**, package.json, package-lock.json and
 # env-daemons.yml): check publishes only for main's schedule and dispatch.
 
 name: pi-roam-mac-release
@@ -79,7 +79,7 @@ env:
   # <channel>/appcast.xml, its files <channel>/files/, and the channel itself answers its current build as JSON.
   DL_APP: https://dl.earendil.com/pi-mac-dev
   # The command-line install's app on dl.earendil.com: one channel, nightly, its feed nightly/manifest.json, its files
-  # nightly/files/ (apps/p4/docs/install.md).
+  # nightly/files/ (apps/roam/docs/install.md).
   DL_ROAM: https://dl.earendil.com/pi-roam
   # The public half of the channels' Sparkle key, which the app trusts (ERNDL-1383). The nightly reuses p2-mac's key
   # pair for now (owner, 2026-12-09); new keys rotate in with one build that carries the new public key while still
@@ -89,7 +89,7 @@ env:
 defaults:
   run:
     shell: bash
-    working-directory: apps/p4-mac
+    working-directory: apps/roam-mac
 
 jobs:
   # A run publishes only this commit: one whose ci.yml failed publishes nothing (owner, 2026-12-08), and no older commit
@@ -115,7 +115,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          sparse-checkout: apps/p4-mac/scripts
+          sparse-checkout: apps/roam-mac/scripts
           persist-credentials: false
 
       - name: Check whether this run publishes
@@ -149,7 +149,7 @@ jobs:
               sleep 30
             done
             if [ -z "$why" ]; then
-              state="$(apps/p4-mac/scripts/channel.sh "$DL_APP/$channel" "$GITHUB_SHA")"
+              state="$(apps/roam-mac/scripts/channel.sh "$DL_APP/$channel" "$GITHUB_SHA")"
               # A re-run of a run that published already: a person looks first.
               [[ "$state" != published\ * ]] || { echo "::error::$state: check the channel by hand"; exit 1; }
               [[ "$state" == newer\ * ]] || why="$GITHUB_SHA is not newer than $channel's build: $state"
@@ -192,13 +192,13 @@ jobs:
         with:
           sparse-checkout: |
             packages/ai
-            apps/p4-mac/scripts/pins
+            apps/roam-mac/scripts/pins
           persist-credentials: false
 
       - name: Read the payload's Node version
         id: node
         run: |
-          source apps/p4-mac/scripts/pins/pins.env
+          source apps/roam-mac/scripts/pins/pins.env
           echo "version=${NODE_VERSION#v}" >> "$GITHUB_OUTPUT"
 
       - name: Setup Node.js
@@ -228,7 +228,7 @@ jobs:
           retention-days: 3
           if-no-files-found: error
 
-  # The app's code. PiKit's tests start the checkout's real Pi Roam from source on the payload's Node (`P4_NODE`), which
+  # The app's code. PiKit's tests start the checkout's real Pi Roam from source on the payload's Node (`PI_ROAM_NODE`), which
   # needs the checkout installed and built.
   test-app:
     needs: [check, model-data]
@@ -270,7 +270,7 @@ jobs:
 
       # `swift test` alone can exit 0 with tests left unrun; the script fails unless Swift Testing reported a passed run.
       - name: PiKit's tests
-        run: P4_NODE="$(command -v node)" ./scripts/test-pikit.sh
+        run: PI_ROAM_NODE="$(command -v node)" ./scripts/test-pikit.sh
 
       # The app, its UI tests and the packaged app's tests (every test plan of the scheme), compiled as the scheme's
       # Test action builds them (Debug), without running them: they take the screen, and each UI test class starts its
@@ -356,11 +356,11 @@ jobs:
     permissions:
       contents: read
 
-  # Pi Roam's pieces with their manifest (`pieces:p4:local`, apps/p4/scripts/install-pieces.ts), the pi-env pieces of
-  # build-daemons' daemons, tried as installed (`pieces:p4:trial`, install-trial.ts: Pi Roam run through its launcher,
+  # Pi Roam's pieces with their manifest (`pieces:roam:local`, apps/roam/scripts/install-pieces.ts), the pi-env pieces of
+  # build-daemons' daemons, tried as installed (`pieces:roam:trial`, install-trial.ts: Pi Roam run through its launcher,
   # then its release test against the build), then packed as one tar, checked as its takers check it
   # (scripts/unpack-build.sh). Always this runner, Linux x64: a piece's bytes depend on the system that writes it
-  # (apps/p4/docs/install.md, "The pieces").
+  # (apps/roam/docs/install.md, "The pieces").
   build-pi-roam:
     needs: [check, model-data, build-daemons]
     runs-on: ubuntu-latest
@@ -383,7 +383,7 @@ jobs:
       - name: Read the pinned Node version
         id: node
         run: |
-          source apps/p4-mac/scripts/pins/pins.env
+          source apps/roam-mac/scripts/pins/pins.env
           echo "version=${NODE_VERSION#v}" >> "$GITHUB_OUTPUT"
 
       - name: Setup Node.js
@@ -402,7 +402,7 @@ jobs:
           name: pi-roam-model-data
           path: packages/ai/src/providers/data
 
-      # The pi-env pieces are made of the commit's daemons, and release:p4:local refuses to build without every one in
+      # The pi-env pieces are made of the commit's daemons, and release:roam:local refuses to build without every one in
       # packages/env/bin (the Pi Roam piece leaves them out). Artifacts lose the files' modes.
       - name: Download pi-env's daemons
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -417,7 +417,7 @@ jobs:
       # `-dirty`.
       - name: Build the pieces
         run: |
-          npm run pieces:p4:local -- --out "$RUNNER_TEMP/pieces"
+          npm run pieces:roam:local -- --out "$RUNNER_TEMP/pieces"
           built="$(jq -r .sha "$RUNNER_TEMP/pieces/manifest.json")"
           [ "$built" = "$GITHUB_SHA" ] || { echo "::error::The manifest names $built, not $GITHUB_SHA"; exit 1; }
           # The daemons are this build's: their version names it (env-daemons.yml's `stamp`).
@@ -431,7 +431,7 @@ jobs:
       # `pi-roam plugin new --p4`'s (the build has no package.json to install again, nor a local release's tarballs to
       # scaffold against).
       - name: Try the pieces as installed
-        run: npm run pieces:p4:trial -- --pieces "$RUNNER_TEMP/pieces" --out "$RUNNER_TEMP/trial"
+        run: npm run pieces:roam:trial -- --pieces "$RUNNER_TEMP/pieces" --out "$RUNNER_TEMP/trial"
 
       # With this runner's GNU tar: a tar the takers would refuse fails its maker.
       - name: Pack the pieces
@@ -440,7 +440,7 @@ jobs:
           mkdir "$RUNNER_TEMP/out"
           tar -cf "$RUNNER_TEMP/out/pi-roam-build.tar" -C "$RUNNER_TEMP/pieces" manifest.json files
           sha256="$(sha256sum "$RUNNER_TEMP/out/pi-roam-build.tar" | cut -c1-64)"
-          apps/p4-mac/scripts/unpack-build.sh "$RUNNER_TEMP/out/pi-roam-build.tar" "$sha256" "$RUNNER_TEMP/unpacked"
+          apps/roam-mac/scripts/unpack-build.sh "$RUNNER_TEMP/out/pi-roam-build.tar" "$sha256" "$RUNNER_TEMP/unpacked"
           echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
           {
             echo "### Pi Roam's pieces"
@@ -902,7 +902,7 @@ jobs:
           FEED: ${{ needs.check.outputs.feed }}
         run: ./scripts/publish.sh "$RUNNER_TEMP/appcast" "$FEED" "$GITHUB_SHA"
 
-  # Publishes the pieces to pi-roam's nightly on dl.earendil.com (apps/p4/docs/install.md; earendil-pkg's README, "Pi
+  # Publishes the pieces to pi-roam's nightly on dl.earendil.com (apps/roam/docs/install.md; earendil-pkg's README, "Pi
   # Roam manifests"). It names none of the environment's secrets, so it gets none: it holds only GitHub's OIDC token for
   # dl. It runs this checkout's scripts (channel.sh, unpack-build.sh, publish-pieces.sh) with curl and jq, on
   # build-pi-roam's tar, checked by its sha256 and its entries. One publish of pi-roam's nightly at a time, never cut
@@ -924,7 +924,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          sparse-checkout: apps/p4-mac/scripts
+          sparse-checkout: apps/roam-mac/scripts
           persist-credentials: false
 
       # check asked pi-mac-dev's channel, not pi-roam's, and before this job held pi-roam's lock: another run may have

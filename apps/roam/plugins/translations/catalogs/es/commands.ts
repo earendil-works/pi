@@ -1,0 +1,97 @@
+// Spanish catalog for pi.commands.
+
+import { formatNumber, formatTime, type MessagesOf, type Translation } from "@earendil-works/pi-roam/v1";
+import type { messages } from "@earendil-works/pi-roam/v1/commands";
+
+const RESULT_FORMATS = {
+	time: { hour: "2-digit", minute: "2-digit", hourCycle: "h23" },
+	date: { month: "short", day: "numeric" },
+	year: { month: "short", day: "numeric", year: "numeric" },
+} as const;
+
+/** A list of commands, as this language joins it: one formatter, made once. */
+const LIST = new Intl.ListFormat("es", { type: "conjunction" });
+
+export const catalog = {
+	namespace: "pi.commands",
+	locale: "es",
+	messages: {
+		open: "Menú de comandos",
+		logKeys: "Registrar pulsaciones de teclas",
+		search: "Buscar comandos y lugares",
+		searchPi: "Buscar en Pi",
+		searchShort: "Buscar en Pi…",
+		searchRoot: "Buscar comandos, sesiones y documentos…",
+		placeholder: "Buscar…",
+		close: "Cerrar",
+		commands: "Comandos",
+		resultTime: (at: number, format: keyof typeof RESULT_FORMATS) => formatTime(at, RESULT_FORMATS[format]),
+		nothingFound: "No se encontró nada",
+		searching: "Buscando…",
+		more: (title: string) => `Más opciones de ${title}`,
+		changeKeys: "Cambiar atajos de teclado…",
+		removeChip: (label: string) => `Salir de ${label}`,
+		failed: (title: string, why: string) => `${title} no funcionó: ${why}`,
+		editorTitle: "Atajos de teclado",
+		editorSummary: (count: number) =>
+			count === 1 ? "1 comando cambiado por ti" : `${formatNumber(count)} comandos cambiados por ti`,
+		editorSkipped: (count: number) => (count === 1 ? "1 cambio omitido" : `${formatNumber(count)} cambios omitidos`),
+		editorSearch: "Buscar comandos",
+		editorByKeys: "Buscar pulsando teclas",
+		editorPressKeys: "Pulsa teclas…",
+		editorNoKey: "Sin tecla",
+		editorFromPi: "De este Pi",
+		editorFromPolicy: "De la política del dispositivo",
+		editorYours: "Tuyas",
+		editorRemoveKey: (key: string) => `Quitar ${key}`,
+		editorAlso: (titles: readonly string[]) => `También en: ${LIST.format(titles)}`,
+		editorRemoved: (key: string) => `Quitada: ${key}`,
+		editorRestore: "Restaurar",
+		editorRestoreKey: (key: string) => `Restaurar ${key}`,
+		editorReset: "Restablecer",
+		editorResetCommand: (command: string) => `Restablecer los atajos de ${command}`,
+		editorAdd: "Añadir una tecla",
+		editorNewKey: "Nueva tecla",
+		editorRecordHint: "Pulsa las teclas en un teclado o escribe sus nombres (escape, mod+k s). Escape cancela.",
+		editorNotAKey: (reason: string) => `No es una tecla: ${reason}`,
+		editorAddShort: "Añadir",
+		editorCancel: "Cancelar",
+		editorSave: "Guardar",
+		editorPiProblem: (reason: string) => `El keybindings.json de este Pi se omite aquí: ${reason}`,
+		editorPolicyProblem: (reason: string) =>
+			`El keybindings.json de la política del dispositivo se omite aquí: ${reason}`,
+		editorYourProblem: (reason: string) => `Tu cambio se omite: ${reason}`,
+		editorFileHeld: (path: string, problems: string) =>
+			`${path} no se puede leer: ${problems}. Siguen vigentes sus últimas teclas válidas.`,
+		editorFileUnread: (path: string, problems: string) => `${path} no se puede leer: ${problems}.`,
+		editorFileKept: (path: string) =>
+			`${path} tiene un cambio que no se puede usar; siguen vigentes sus últimas teclas válidas.`,
+		editorPiSkipped: (path: string, command: string, reason: string) => `${path} omite ${command}: ${reason}`,
+		editorUnknown: "Ningún complemento declara este comando",
+		editorUnknownGroup: "No declarados por ningún complemento",
+		editorOnly: (title: string) => `Mostrando ${title}`,
+		editorShowAll: "Mostrar todos los comandos",
+		editorNoMatch: "Ningún comando coincide.",
+		editorTools: "Importar, exportar, editar como JSON",
+		editorEditJson: "Editar como JSON",
+		editorExport: "Exportar",
+		editorImport: "Importar",
+		editorCopy: "Copiar como JSON",
+		editorUnreadable: (reason: string) => `Eso no es una lista de teclas: ${reason}`,
+		editorImportTitle: "Importar atajos de teclado",
+		editorImportNothing: "No cambia nada.",
+		editorReplace: "Reemplazar",
+		editorBackToDefaults: "vuelve a sus valores predeterminados",
+		editorAdds: (keys: string) => `añade ${keys}`,
+		editorRemoves: (keys: string) => `quita ${keys}`,
+		editorWithArgs: (value: string) => `→ ${value}`,
+		editorArgs: "Valor",
+		editorArgsNone: "Ninguno: el comando lo pregunta",
+		editorArgsJson: "El valor que la tecla da al comando, como JSON",
+		editorArgsJsonOptional: "El valor que la tecla da al comando, como JSON; vacío para ninguno",
+		editorArgsNeeded: "Este comando necesita un valor",
+		editorArgsRefused: (reason: string) => `El comando no acepta este valor: ${reason}`,
+		editorShowAllKeys: (count: number) => `Mostrar las ${formatNumber(count)} teclas`,
+		editorShowFewerKeys: "Mostrar menos teclas",
+	} satisfies Partial<MessagesOf<typeof messages>>,
+} satisfies Translation;

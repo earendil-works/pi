@@ -205,7 +205,7 @@ function bumpOrSetVersion(target) {
 	run("npm install --package-lock-only --ignore-scripts");
 	run("npm ci --ignore-scripts");
 	// sync-versions gave p4 the new version: its example plugin (the scaffold's output) pins it.
-	run("npm run examples:write --workspace apps/p4");
+	run("npm run examples:write --workspace apps/roam");
 	return getVersion();
 }
 

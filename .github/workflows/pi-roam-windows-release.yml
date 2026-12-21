@@ -1,4 +1,4 @@
-# Builds the Windows app of p4 (apps/p4-windows) as one MSIX bundle for x64 and ARM64 (ERNDL-1387), signs it as Earendil
+# Builds the Windows app of p4 (apps/roam-windows) as one MSIX bundle for x64 and ARM64 (ERNDL-1387), signs it as Earendil
 # Inc. through Azure Artifact Signing (ERNDL-1327), checks it, and publishes it to its update channel on
 # dl.earendil.com, which installed apps update from through Windows (ERNDL-1388, ERNDL-1608). The plan and its
 # decisions: ERNDL-1710; the model is pi-roam-mac-release.yml (ERNDL-1089, ERNDL-1384).
@@ -38,7 +38,7 @@
 # The environments (owner, 2026-12-11), deploying from the branch main only, created by an admin of the repository
 # (Armin); the Azure side (an Entra app with a federated credential for
 # repo:earendil-works/pi:environment:pi-windows-release, the role Artifact Signing Certificate Profile Signer on the
-# profile) by someone with rights in the tenant (Jakob); both with apps/p4-windows/ci/release-setup.sh, whose header
+# profile) by someone with rights in the tenant (Jakob); both with apps/roam-windows/ci/release-setup.sh, whose header
 # says who runs which part:
 #   pi-windows-release          variables AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID: whom azure/login
 #                               signs in as. No secret. What is signed with (the account and the profile) and what
@@ -98,7 +98,7 @@ env:
 defaults:
   run:
     shell: powershell
-    working-directory: apps/p4-windows
+    working-directory: apps/roam-windows
 
 jobs:
   # The commit this run builds, by its SHA, which the jobs that build and check take (release and publish check out this
@@ -133,7 +133,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.workflow_sha }}
-          sparse-checkout: apps/p4-windows/ci
+          sparse-checkout: apps/roam-windows/ci
           persist-credentials: false
 
       - name: Pick the commit
@@ -181,9 +181,9 @@ jobs:
             echo "::error::No commit ${INPUT_SHA:-on main} whose CI and Windows CI (pi-roam-windows-ci.yml) succeeded and that main holds"
             exit 1
           }
-          version="$(apps/p4-windows/ci/version.sh "$sha")"
+          version="$(apps/roam-windows/ci/version.sh "$sha")"
           channel=nightly
-          state="$(apps/p4-windows/ci/channel.sh "$DL_APP/$channel" "$sha")"
+          state="$(apps/roam-windows/ci/channel.sh "$DL_APP/$channel" "$sha")"
           build=true
           # A re-run of a run that published already: a person looks first.
           [[ "$state" != published\ * ]] || { echo "::error::$state: check the channel by hand"; exit 1; }
@@ -238,7 +238,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.workflow_sha }}
-          sparse-checkout: apps/p4-windows
+          sparse-checkout: apps/roam-windows
           persist-credentials: false
 
       # It packs this revision's manifest, logos and channel file template with this revision's scripts, which must be
@@ -251,7 +251,7 @@ jobs:
         run: |
           git fetch --quiet --depth=1 origin "$SHA"
           git diff --quiet FETCH_HEAD HEAD -- Package ci global.json ||
-            { echo "::error::apps/p4-windows/Package, ci or global.json of $SHA differ from this workflow's ($GITHUB_WORKFLOW_SHA): sign a newer commit"; exit 1; }
+            { echo "::error::apps/roam-windows/Package, ci or global.json of $SHA differ from this workflow's ($GITHUB_WORKFLOW_SHA): sign a newer commit"; exit 1; }
 
       - name: Download the publish folders
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -358,14 +358,14 @@ jobs:
     defaults:
       run:
         shell: bash
-        working-directory: apps/p4-windows
+        working-directory: apps/roam-windows
     steps:
       # As release: the scripts of this workflow's own revision.
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.workflow_sha }}
-          sparse-checkout: apps/p4-windows/ci
+          sparse-checkout: apps/roam-windows/ci
           persist-credentials: false
 
       # pick's answer is from before this job held the channel's lock: another run may have published since (this one

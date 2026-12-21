@@ -14,8 +14,8 @@ const FILES = [
 	"packages/ai/catalog/**/*.ts",
 	"packages/coding-agent/examples/**/*.ts",
 	"packages/agent/examples/**/*.ts",
-	"apps/p4/**/*.ts",
-	"apps/p4/**/*.tsx",
+	"apps/roam/**/*.ts",
+	"apps/roam/**/*.tsx",
 ];
 const SKIPPED = /(^|\/)(node_modules\/|test-sessions\.ts$|models\.generated\.ts$|[^/]*\.models\.ts$)/;
 

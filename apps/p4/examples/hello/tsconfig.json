@@ -1,4 +1,0 @@
-{
-	"extends": "@earendil-works/p4/tsconfig.plugin.json",
-	"include": ["*.ts", "*.tsx", "test/**/*"]
-}

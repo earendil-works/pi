@@ -3,7 +3,7 @@ name: pi-env daemons
 # Builds the pi-env daemon for every remote system @earendil-works/pi-env supports, on native runners, as artifacts
 # named pi-env-<platform>-<arch>. Build Binaries calls this before publishing npm packages; the Environments workflow
 # calls it to test the release builds on every change; the Mac app's workflows call it with `stamp` for the daemons the
-# app and dl's pieces ship (apps/p4/docs/install.md), whose version then names the build:
+# app and dl's pieces ship (apps/roam/docs/install.md), whose version then names the build:
 # `<version>-build.<commit time in UTC to the minute>` (daemon/build.rs).
 on:
   workflow_call:
@@ -89,7 +89,7 @@ jobs:
           STAMP: ${{ inputs.stamp }}
         run: |
           if [ "$STAMP" = true ]; then
-            # The commit's time, as the Mac app and dl's manifest name the build (apps/p4-mac/scripts/build-version.sh).
+            # The commit's time, as the Mac app and dl's manifest name the build (apps/roam-mac/scripts/build-version.sh).
             PI_ENV_BUILD="$(TZ=UTC git log -1 --format=%cd --date=format-local:%Y%m%d%H%M)"
             export PI_ENV_BUILD
           fi

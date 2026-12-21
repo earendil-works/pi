@@ -8,7 +8,7 @@ if [ $? -ne 0 ]; then
   exit 1
 fi
 
-# Run the check script (formatting, linting and type checking of packages/* and apps/p4, the browser smoke check)
+# Run the check script (formatting, linting and type checking of packages/* and apps/roam, the browser smoke check)
 echo "Running formatting, linting, and type checking..."
 npm run check
 if [ $? -ne 0 ]; then

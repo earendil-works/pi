@@ -1,5 +1,5 @@
 //! Exposes the npm package version as `PI_ENV_VERSION`, so `hello` reports the release the daemon shipped with; a build
-//! of CI's for dl (the Mac app and the command-line install, apps/p4/docs/install.md) gives `PI_ENV_BUILD`, its commit's
+//! of CI's for dl (the Mac app and the command-line install, apps/roam/docs/install.md) gives `PI_ENV_BUILD`, its commit's
 //! time in UTC to the minute, and is `<version>-build.<build>`, which pi-env orders after that release. For a
 //! Windows daemon, also provides Microsoft's console host for pseudo-terminals (`src/pty/conpty.rs`): `conpty.dll` and
 //! `OpenConsole.exe` from the pinned NuGet package `Microsoft.Windows.Console.ConPTY`, checked against its SHA-256 and

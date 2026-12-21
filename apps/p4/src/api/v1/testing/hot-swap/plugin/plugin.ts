@@ -1,6 +1,0 @@
-// The maker of the hot-swap probe plugin's names (target §2, "Names"): each is `p4-test-hot-swap.<short>`.
-
-import { plugin } from "@earendil-works/p4/v1";
-
-/** The maker of the plugin's names. */
-export const hotSwapPlugin = plugin("p4-test-hot-swap");

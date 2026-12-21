@@ -2385,7 +2385,7 @@ runs"). An event asks for a rescan of the tree or directory it concerns, which l
 entry, and reads a compared file only when its stamp changed or while it is racy; an apply's verify reads every
 compared file as the sweep of "A base change answers restart needed" above did (its rows stand for that read: about 21
 µs per file, the 64 KiB steps, the event loop's turns). Measured on GitHub Actions runners (2 vCPU; Windows NTFS,
-Ubuntu ext4), over `apps/p4/plugins` (1,663 files, 79 directories, 12.1 MB), with a standalone script, not this
+Ubuntu ext4), over `apps/roam/plugins` (1,663 files, 79 directories, 12.1 MB), with a standalone script, not this
 package's bench harness; the first run, then the median of runs 2 to 5, in ms:
 
 | | Windows, Node 24 | Windows, Node 26 | Linux, Node 24 | Linux, Node 26 |

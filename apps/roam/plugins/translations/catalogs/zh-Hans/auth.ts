@@ -1,0 +1,68 @@
+// Simplified Chinese catalog for pi.auth.
+
+import type { MessagesOf, Translation } from "@earendil-works/pi-roam/v1";
+import type { messages } from "@earendil-works/pi-roam/v1/auth";
+
+export const catalog = {
+	namespace: "pi.auth",
+	locale: "zh-Hans",
+	messages: {
+		method: "登录方式",
+		openProvider: (provider: string) => `打开 ${provider} 进行登录`,
+		copy: "复制",
+		copied: "已复制",
+		submit: "继续",
+		show: "显示",
+		hide: "隐藏",
+		working: "正在登录…",
+		done: "已登录",
+		tryAgain: "重试",
+		otherWay: "使用其他方式登录",
+		cancel: "取消",
+		noSignIn: "无法在此登录此提供商。",
+		signIn: "登录",
+		doesntWork: "遇到问题？",
+		pasteEndedOn: "粘贴浏览器最终停留的网址",
+		pasteReturn: (address: string) =>
+			`登录后，浏览器会显示一个无法加载的页面（${address}）。请复制该页面的网址并粘贴到此处。`,
+		chooseMethod: "你想如何登录？",
+		withBrowser: "使用浏览器登录",
+		pasteCode: "改为粘贴验证码",
+		codeElsewhere: "在另一台设备上使用验证码",
+		enterpriseAddress: "你的 GitHub Enterprise 网址。留空则使用 github.com。",
+		pasteProviderCode: (provider: string) => `请在该页面登录，然后粘贴 ${provider} 显示的验证码。`,
+		pasteAddress: "如果浏览器最终停在一个无法打开的页面上，请复制该页面的网址并粘贴到此处。",
+		finishing: "正在完成登录…",
+		waitingForYou: "正在等待你登录…",
+		enablingModels: "正在启用你的模型…",
+		enablingAccess: (provider: string) => `正在启用 ${provider} 的 API 访问权限…`,
+		failed: "登录失败。",
+		failedTo: (provider: string) => `登录 ${provider} 失败。`,
+		olderCode: "该验证码来自之前的一次登录尝试。请重试，然后粘贴新的验证码。",
+		olderAddress: "该网址来自之前的一次登录尝试。请重试，然后粘贴浏览器最终停留的网址。",
+		noCode: (provider: string) => `你粘贴的内容中没有验证码。请粘贴 ${provider} 显示的验证码。`,
+		noCodeInAddress: (provider: string) =>
+			`该网址中没有来自 ${provider} 的验证码。请粘贴登录后浏览器最终停留的完整网址。`,
+		wholeAddress: "请粘贴浏览器最终停留的完整网址。",
+		otherAddress: "该网址来自其他页面。请粘贴登录后浏览器最终停留的网址。",
+		portTaken: (provider: string) =>
+			`此 Pi 上另一次登录 ${provider} 的尝试仍在等待中。请完成或取消该尝试，然后重试。`,
+		notEnterprise: "这不是 GitHub Enterprise 网址。请使用类似 company.ghe.com 的网址重试，或留空。",
+		codeRanOut: "验证码在你登录之前已过期。请重试以获取新的验证码。",
+		clockDrift: (provider: string) =>
+			`验证码在 ${provider} 确认你已登录之前已过期。请检查此 Pi 的时钟，然后重新登录。`,
+		declined: (provider: string) => `登录 ${provider} 被拒绝。请重新登录。`,
+		cancelled: "登录已取消。",
+		slowAnswer: (provider: string) => `${provider} 响应时间过长。请重新登录。`,
+		noCodeSignIn: (provider: string) => `${provider} 不支持在此使用验证码登录。请改用浏览器登录。`,
+		noApiKey: (provider: string) => `${provider} 未向 Pi 提供 API 密钥。请先在 ${provider} 完成账号设置，然后重试。`,
+		notAccepted: (provider: string) => `${provider} 未允许你登录。请重新登录。`,
+		notCompleted: (provider: string) => `登录 ${provider} 未完成。请重新登录。`,
+		refused: (provider: string) => `${provider} 拒绝了你的登录。`,
+		notUnderstood: (provider: string) => `${provider} 返回了 Pi 无法理解的响应。请稍后重试。`,
+		unreachable: (provider: string) => `Pi 无法连接到 ${provider}。请检查此 Pi 的网络连接，然后重试。`,
+		expired: "登录耗时过长。",
+		stopped: "登录被中断。请重新登录。",
+		noAttempt: "该登录尝试不属于你、已被使用或已过期。请重新登录。",
+	} satisfies Partial<MessagesOf<typeof messages>>,
+} satisfies Translation;

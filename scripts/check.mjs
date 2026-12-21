@@ -12,7 +12,7 @@ import { dirname, join } from "node:path";
 const require = createRequire(import.meta.url);
 const TSC = join(dirname(require.resolve("typescript/package.json")), "bin", "tsc");
 const ROOT = process.cwd();
-const P4 = join(ROOT, "apps", "p4");
+const P4 = join(ROOT, "apps", "roam");
 
 // tsc keeps what it checked in a build info file and rechecks only what an edit affects (5-6 s down to 1-2 s). The
 // files live in the worktree's own node_modules/.cache (gitignored, one per worktree), so they never travel in git.

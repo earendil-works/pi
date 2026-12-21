@@ -1,0 +1,97 @@
+// Japanese catalog for pi.commands.
+
+import { formatNumber, formatTime, type MessagesOf, type Translation } from "@earendil-works/pi-roam/v1";
+import type { messages } from "@earendil-works/pi-roam/v1/commands";
+
+const RESULT_FORMATS = {
+	time: { hour: "2-digit", minute: "2-digit", hourCycle: "h23" },
+	date: { month: "short", day: "numeric" },
+	year: { month: "short", day: "numeric", year: "numeric" },
+} as const;
+
+/** A list of commands, as this language joins it: one formatter, made once. */
+const LIST = new Intl.ListFormat("ja", { type: "conjunction" });
+
+export const catalog = {
+	namespace: "pi.commands",
+	locale: "ja",
+	messages: {
+		open: "コマンドメニュー",
+		logKeys: "キー入力を記録",
+		search: "コマンドと場所を検索",
+		searchPi: "Piを検索",
+		searchShort: "Piを検索…",
+		searchRoot: "コマンド、セッション、ドキュメントを検索…",
+		placeholder: "検索…",
+		close: "閉じる",
+		commands: "コマンド",
+		resultTime: (at: number, format: keyof typeof RESULT_FORMATS) => formatTime(at, RESULT_FORMATS[format]),
+		nothingFound: "見つかりません",
+		searching: "検索中…",
+		more: (title: string) => `${title}のその他の操作`,
+		changeKeys: "キーを変更…",
+		removeChip: (label: string) => `${label}から戻る`,
+		failed: (title: string, why: string) => `${title}を実行できませんでした：${why}`,
+		editorTitle: "キーボードショートカット",
+		editorSummary: (count: number) => `自分で変更したコマンド：${formatNumber(count)}件`,
+		editorSkipped: (count: number) => `スキップされた変更：${formatNumber(count)}件`,
+		editorSearch: "コマンドを検索",
+		editorByKeys: "キーを押して検索",
+		editorPressKeys: "キーを押してください…",
+		editorNoKey: "キーなし",
+		editorFromPi: "このPiから",
+		editorFromPolicy: "デバイスポリシーから",
+		editorYours: "自分で設定",
+		editorRemoveKey: (key: string) => `${key}を削除`,
+		editorAlso: (titles: readonly string[]) => `他の割り当て先：${LIST.format(titles)}`,
+		editorRemoved: (key: string) => `削除済み：${key}`,
+		editorRestore: "復元",
+		editorRestoreKey: (key: string) => `${key}を復元`,
+		editorReset: "リセット",
+		editorResetCommand: (command: string) => `${command}のショートカットをリセット`,
+		editorAdd: "キーを追加",
+		editorNewKey: "新しいキー",
+		editorRecordHint:
+			"キーボードでキーを押すか、キーの名前を入力してください（escape、mod+k s）。Escキーでキャンセルできます。",
+		editorNotAKey: (reason: string) => `キーではありません：${reason}`,
+		editorAddShort: "追加",
+		editorCancel: "キャンセル",
+		editorSave: "保存",
+		editorPiProblem: (reason: string) => `このPiのkeybindings.jsonはここではスキップされます：${reason}`,
+		editorPolicyProblem: (reason: string) =>
+			`デバイスポリシーのkeybindings.jsonはここではスキップされます：${reason}`,
+		editorYourProblem: (reason: string) => `自分の変更はスキップされます：${reason}`,
+		editorFileHeld: (path: string, problems: string) =>
+			`${path}を読み取れません：${problems}。最後に有効だったキーが適用されています。`,
+		editorFileUnread: (path: string, problems: string) => `${path}を読み取れません：${problems}。`,
+		editorFileKept: (path: string) => `${path}に使用できない変更があります。最後に有効だったキーが適用されています。`,
+		editorPiSkipped: (path: string, command: string, reason: string) =>
+			`${path}は${command}をスキップします：${reason}`,
+		editorUnknown: "このコマンドを宣言しているプラグインはありません",
+		editorUnknownGroup: "どのプラグインでも宣言されていないコマンド",
+		editorOnly: (title: string) => `${title}を表示中`,
+		editorShowAll: "すべてのコマンドを表示",
+		editorNoMatch: "一致するコマンドはありません。",
+		editorTools: "インポート、エクスポート、JSONとして編集",
+		editorEditJson: "JSONとして編集",
+		editorExport: "エクスポート",
+		editorImport: "インポート",
+		editorCopy: "JSONとしてコピー",
+		editorUnreadable: (reason: string) => `キーの一覧ではありません：${reason}`,
+		editorImportTitle: "キーボードショートカットをインポート",
+		editorImportNothing: "変更はありません。",
+		editorReplace: "置き換え",
+		editorBackToDefaults: "既定値に戻す",
+		editorAdds: (keys: string) => `${keys}を追加`,
+		editorRemoves: (keys: string) => `${keys}を削除`,
+		editorWithArgs: (value: string) => `→ ${value}`,
+		editorArgs: "値",
+		editorArgsNone: "なし：コマンドが入力を求めます",
+		editorArgsJson: "キーがコマンドに渡す値（JSON）",
+		editorArgsJsonOptional: "キーがコマンドに渡す値（JSON、なしの場合は空欄）",
+		editorArgsNeeded: "このコマンドには値が必要です",
+		editorArgsRefused: (reason: string) => `コマンドはこの値を受け付けません：${reason}`,
+		editorShowAllKeys: (count: number) => `全${formatNumber(count)}個のキーを表示`,
+		editorShowFewerKeys: "表示するキーを減らす",
+	} satisfies Partial<MessagesOf<typeof messages>>,
+} satisfies Translation;

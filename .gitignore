@@ -47,5 +47,5 @@ plans/
 collect.sh
 packages/agent/docs/extensions/pi-server-artifact/index.md
 
-# The p4 test runner's recorded timings: each checkout's own (apps/p4/scripts/test.ts --record).
-apps/p4/test/timings.json
+# The p4 test runner's recorded timings: each checkout's own (apps/roam/scripts/test.ts --record).
+apps/roam/test/timings.json

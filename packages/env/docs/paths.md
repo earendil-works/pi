@@ -6,12 +6,12 @@ macOS, the XDG base directories on Linux, `%LOCALAPPDATA%` on Windows; on macOS 
 cleaners and uninstallers that miss the files, logs missing from Console); handling the differences is code the tools
 own.
 
-This table is the one statement of the layout. Pi Roam (`apps/p4/src/files.ts`) and pi-env (`daemon/src/paths.rs`,
+This table is the one statement of the layout. Pi Roam (`apps/roam/src/files.ts`) and pi-env (`daemon/src/paths.rs`,
 `src/paths.ts`) implement it, and their tests check them against the shared fixture
 [`platform-paths.json`](platform-paths.json). Nothing else hardcodes a path: docs,
 scripts and agents ask the tool (`pi-roam paths`, `pi-env paths`). Three rows are outside the fixture: the agents' files
 (Pi Roam's prompt and mcp plugins, read on the machine the agents work on), the Mac app's own files (the app) and the
-command-line install (pi.dev's installer, `apps/p4/docs/install.md`). The uploads are in the fixture, computed by
+command-line install (pi.dev's installer, `apps/roam/docs/install.md`). The uploads are in the fixture, computed by
 pi-env's client alone (`src/paths.ts`, for Pi Roam's machine kinds); the daemon only reports what places them.
 
 ## The layout
