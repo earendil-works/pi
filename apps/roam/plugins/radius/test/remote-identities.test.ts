@@ -1,4 +1,4 @@
-// The host link's relayed identities (`remote-identities.ts`, over `remote-mark.ts`) on p4's real server against a
+// The host link's relayed identities (`remote-identities.ts`, over `remote-mark.ts`) on Pi Roam's real server against a
 // fake relay (`remote-world.ts`), through the sign-in plugin's route for them (`/_pi-roam/sign-in/radius/`): a relayed
 // visit signs the owner in (its page, then its post), also at the route's old address Radius's shell still opens
 // (`/_p4/sign-in/radius/`); a Radius user signs in as the person with their roster identity
@@ -6,7 +6,7 @@
 // forwarded without the secret. A token is honoured only under the identity it was issued to (Rule 2), and signing out
 // through the relay names where the page leaves to. Signing in as the owner does not take over a roster member's
 // identity or erase their direct grants. The owner's `/chord` link ends when the host link drops.
-// A link followed without an account: the invite page and its post reach p4 under the join prefix as an anonymous
+// A link followed without an account: the invite page and its post reach Pi Roam under the join prefix as an anonymous
 // joiner (nothing else does); the post that signs a newcomer in admits its own channel's id (`x-radius-admit`), never
 // the page's or the asking post's; the guest of that admission is signed in by the token, another guest is not; the
 // access report names the admission while its sign-in lives; once it ended the route makes no sign-in of it again.
@@ -387,7 +387,7 @@ describe("the sign-in through Radius", () => {
 		const token = await relayedSignIn();
 		const client = createHost<PiRoamPrincipal>({ onError: (error) => console.error(error) });
 		try {
-			// The subprotocols the page's link offers: p4's, then its sign-in's token.
+			// The subprotocols the page's link offers: Pi Roam's, then its sign-in's token.
 			const answer = await w.relay.socket("/chord", [
 				["Origin", PUBLIC_ORIGIN],
 				["Sec-WebSocket-Protocol", `${LINK_PROTOCOL}, ${TOKEN_PROTOCOL}${token}`],
@@ -404,7 +404,7 @@ describe("the sign-in through Radius", () => {
 			const held = w.t.host.references(Me);
 			assert.equal((await until(held, (all) => all.length === 1, within("the hold", context))).length, 1);
 			w.relay.drop();
-			await until(held, (all) => all.length === 0, within("the link's end on p4", context));
+			await until(held, (all) => all.length === 0, within("the link's end on Pi Roam", context));
 		} finally {
 			await named(client.close(context), "the client's close");
 		}

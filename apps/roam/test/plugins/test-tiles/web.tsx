@@ -1,4 +1,4 @@
-// A global app drawing the chrome's `AppTiles` for the tiles' tests (test code): `p4-test-tiles.app`, the tiles of the
+// A global app drawing the chrome's `AppTiles` for the tiles' tests (test code): `roam-test-tiles.app`, the tiles of the
 // page it draws, as a launcher shows them.
 
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";

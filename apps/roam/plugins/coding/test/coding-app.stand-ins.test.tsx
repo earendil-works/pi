@@ -232,7 +232,7 @@ describe("the coding app's main area on stand-ins", () => {
 			context,
 		);
 		await page.user.click(await present("[data-coding-add]"));
-		await present('[data-coding-add-item="p4-test-coding-side.notes"]');
+		await present('[data-coding-add-item="roam-test-coding-side.notes"]');
 		assert.ok(document.querySelector('[data-coding-add-item="pi.coding.session-settings"]') === null);
 		assert.deepEqual(page.errors, []);
 	});
@@ -351,7 +351,7 @@ describe("the coding app's main area on stand-ins", () => {
 				address: pathTo([PI, P3]),
 				viewport: DESKTOP,
 				facets: [{ name: "test-app", facet: testApp }],
-				p3OpensWith: { kind: "view", view: ids.view("p4-test-app.wide") },
+				p3OpensWith: { kind: "view", view: ids.view("roam-test-app.wide") },
 			},
 			context,
 		);

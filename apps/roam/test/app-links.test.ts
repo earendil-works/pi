@@ -32,7 +32,7 @@ import { hrefIs } from "./plugins/framing-host/href-is.ts";
 import { LINK_BASE } from "./plugins/framing-host/link-base.ts";
 import { paging } from "./test-app-page.ts";
 
-const PROBE = "p4-app-link-probe.app";
+const PROBE = "roam-app-link-probe.app";
 
 const PLUGINS = ["test/plugins/app-link-probe"];
 
@@ -114,8 +114,8 @@ for (const [form, viewport] of [
 						piece: `/at/w/${C}/-/inside?app=${PROBE}`,
 						settings: `/at/w/${C}/settings?from=${PROBE}`,
 						default: `/at/w/${C}`,
-						app: `/at/w/${C}?app=p4-test-app.app`,
-						view: `/at/w/${C}?view=p4-test-app.wide`,
+						app: `/at/w/${C}?app=roam-test-app.app`,
+						view: `/at/w/${C}?view=roam-test-app.wide`,
 						row: `/at/w/${C}/t/t7?from=${PROBE}`,
 					});
 				},
@@ -140,7 +140,7 @@ for (const [form, viewport] of [
 					assert.equal(locatesOf(await heldFrames(page), A).length, 1, "the arrival holds A's Locate");
 					await releaseFrames(page);
 					// A opens with the test app: its own app, by the link's rule.
-					await at(page, pathTo([pi, A], "?app=p4-test-app.app"));
+					await at(page, pathTo([pi, A], "?app=roam-test-app.app"));
 					await page.browser.wait(`document.querySelector("[data-app]") !== null`);
 					assert.deepEqual((await historyMoves(page)).slice(moves), ["pushState", "replaceState"]);
 					const frames = await sentFrames(page);
@@ -169,11 +169,11 @@ for (const [form, viewport] of [
 						// The drawing app declares its Settings piece: the face in it.
 						["[data-link-probe-settings]", pathTo([pi, A, C], `/-/~settings?app=${PROBE}`)],
 						// The target's defaults: the path's app (A opens with the test app).
-						["[data-link-probe-default]", pathTo([pi, A, C], "?app=p4-test-app.app")],
-						["[data-link-probe-app]", pathTo([pi, A, C], "?app=p4-test-app.app")],
-						["[data-link-probe-view]", pathTo([pi, A, C], "?view=p4-test-app.wide")],
+						["[data-link-probe-default]", pathTo([pi, A, C], "?app=roam-test-app.app")],
+						["[data-link-probe-app]", pathTo([pi, A, C], "?app=roam-test-app.app")],
+						["[data-link-probe-view]", pathTo([pi, A, C], "?view=roam-test-app.wide")],
 						// N opens with the nested app: its own.
-						["[data-link-probe-away-link]", pathTo([pi, A, N], "?app=p4-test-app.nested")],
+						["[data-link-probe-away-link]", pathTo([pi, A, N], "?app=roam-test-app.nested")],
 						// C opens with nothing of its own: the drawing app stays.
 						[`[data-link-probe-path="${C}"]`, start],
 					];
@@ -202,10 +202,10 @@ for (const [form, viewport] of [
 						`document.querySelector("[data-link-probe]")?.dataset.linkProbePieceNow === "inside"`,
 					);
 					await page.open(away);
-					await at(page, pathTo([pi, A, N], "?app=p4-test-app.nested"));
+					await at(page, pathTo([pi, A, N], "?app=roam-test-app.nested"));
 					// The full address it landed at is the screen: a reload stays.
 					await page.browser.reload();
-					await at(page, pathTo([pi, A, N], "?app=p4-test-app.nested"));
+					await at(page, pathTo([pi, A, N], "?app=roam-test-app.nested"));
 				},
 				{ plugins: PLUGINS, viewport },
 			);
@@ -223,7 +223,7 @@ for (const [form, viewport] of [
 						"the away link under the base",
 					);
 					await page.browser.click("[data-link-probe-away-link]");
-					await at(page, pathTo([pi, A, N], "?app=p4-test-app.nested"));
+					await at(page, pathTo([pi, A, N], "?app=roam-test-app.nested"));
 				},
 				{ plugins: [...PLUGINS, "test/plugins/framing-host"], viewport },
 			);
@@ -267,7 +267,7 @@ for (const [form, viewport] of [
 					assert.equal(locatesOf(held, N).length, 1, "one Locate waits for every click");
 					assert.equal(held.filter((frame) => frame.kind === "release").length, 0, "no Locate held anew");
 					await releaseFrames(page);
-					await at(page, pathTo([pi, A, N], "?app=p4-test-app.nested"));
+					await at(page, pathTo([pi, A, N], "?app=roam-test-app.nested"));
 					assert.equal((await page.browser.history()).urls.length, entries + 1, "one step");
 				},
 				{ plugins: PLUGINS, viewport },
@@ -310,7 +310,7 @@ for (const [form, viewport] of [
 					await gateFrames(page, "");
 					await page.browser.click("[data-link-probe-open-up]");
 					// A, above C, opens with the test app: the full address at once, no arrival address.
-					await at(page, pathTo([pi, A], "?app=p4-test-app.app"));
+					await at(page, pathTo([pi, A], "?app=roam-test-app.app"));
 					await releaseFrames(page);
 					await page.browser.wait(`document.querySelector("[data-app]") !== null`);
 				},
@@ -341,7 +341,7 @@ for (const [form, viewport] of [
 					);
 					assert.equal(await page.browser.evaluate(link), `/at/w/${C}?from=${PROBE}`);
 					await releaseFrames(page);
-					await at(page, pathTo([pi, A], "?app=p4-test-app.app"));
+					await at(page, pathTo([pi, A], "?app=roam-test-app.app"));
 				},
 				{ plugins: PLUGINS, viewport },
 			);

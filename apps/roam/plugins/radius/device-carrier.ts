@@ -1,7 +1,7 @@
 // This device's forward carrier (`ForwardCarriers`, `/v1/server/ports`), on this Pi's host link to Radius's relay. It
 // forwards only while the Pi is signed in to Radius and remote access is on; otherwise its forwards are still listed,
 // closed or made private, but none opens. A forward's addresses are unknown until a link that named them connected.
-// p4's own port is never forwarded.
+// Pi Roam's own port is never forwarded.
 
 import { invalid, type Reference, type Watchable } from "@earendil-works/pi-roam/v1";
 import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
@@ -11,11 +11,11 @@ import type { DeviceForwardsStore, StoredForward } from "./device-forwards.ts";
 import { messages } from "./messages.ts";
 import { originFor, type RemoteOrigins } from "./relay-origins.ts";
 
-/** What the carrier works with: the forwards as the ports plugin sees them, the store, the origins, p4's port. */
+/** What the carrier works with: the forwards as the ports plugin sees them, the store, the origins, Pi Roam's port. */
 export type DeviceParts = {
 	readonly forwards: Watchable<MachineForwards>;
 	readonly store: Reference<typeof DeviceForwardsStore>;
-	/** p4's own port, once it listens. */
+	/** Pi Roam's own port, once it listens. */
 	port(): number | undefined;
 	/** The forwards' origins as the relay last named them. */
 	origins(): RemoteOrigins;
@@ -60,7 +60,7 @@ export function forwardOf(row: StoredForward, origins: RemoteOrigins): Forward {
 	};
 }
 
-/** The refusal of p4's own port. */
+/** The refusal of Pi Roam's own port. */
 function ownPort(port: number) {
 	return invalid("args", `radius: port ${port} is this Pi's own and is never forwarded`, {
 		message: messages.message("ownPort", port),

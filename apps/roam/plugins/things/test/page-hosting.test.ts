@@ -92,18 +92,18 @@ describe("all-workspace views", { skip: BROWSER_SKIP }, () => {
 					),
 				context,
 			);
-			await page.open(pathTo([pi, A, later], "?view=p4-test-app.wide"));
+			await page.open(pathTo([pi, A, later], "?view=roam-test-app.wide"));
 			await shows(page, `[data-frame="target"] [data-wide="${later}"]`);
 		});
 	});
 
 	it("with `kinds`, are offered on those workspace kinds only, after the kind's own views", async () => {
 		await paging("anna", async (page, { pi, A, C, O }) => {
-			await page.open(pathTo([pi, A, C], "?view=p4-test-app.kids"));
+			await page.open(pathTo([pi, A, C], "?view=roam-test-app.kids"));
 			await shows(page, `[data-kids="${C}"]`);
 			// Not offered on another kind: the order picks there (no own view: the first offered on every kind).
-			await page.open(pathTo([pi, A, O], "?view=p4-test-app.kids"));
-			await at(page, pathTo([pi, A, O], "?view=p4-test-app.wide"));
+			await page.open(pathTo([pi, A, O], "?view=roam-test-app.kids"));
+			await at(page, pathTo([pi, A, O], "?view=roam-test-app.wide"));
 		});
 	});
 });
@@ -121,10 +121,10 @@ WebSocket.prototype.send = function (data) {
 			});
 			const sent = () => page.browser.evaluate<string[]>("window.sent");
 			await page.open(pathTo([pi, A, C]));
-			await at(page, pathTo([pi, A, C], "?app=p4-test-app.app"));
+			await at(page, pathTo([pi, A, C], "?app=roam-test-app.app"));
 			await shows(page, `[data-app][data-root="${A}"] [data-items="${C}"]`);
 			await page.browser.click(`[data-tab-go="t2"]`);
-			await at(page, pathTo([pi, A, C], "/-/t2?app=p4-test-app.app"));
+			await at(page, pathTo([pi, A, C], "/-/t2?app=roam-test-app.app"));
 			const frames = await sent();
 			assert.ok(
 				frames.some((frame) => frame.includes(C)),
@@ -148,7 +148,7 @@ WebSocket.prototype.send = function (data) {
 				),
 			);
 			await page.open(pathTo([pi, A, O]));
-			await at(page, pathTo([pi, A, O], "?app=p4-test-app.app"));
+			await at(page, pathTo([pi, A, O], "?app=roam-test-app.app"));
 			await applied(page, async () => writeFile(await file(page), OTHER_APP));
 			// O's own app is registered now: the deepest Opens with, for an address naming none.
 			await page.open(pathTo([pi, A, O]));
@@ -157,7 +157,7 @@ WebSocket.prototype.send = function (data) {
 			const before = (await page.browser.history()).urls.length;
 			await applied(page, () => rm(join(page.server.userRoot, "other-app"), { recursive: true }));
 			// Its `?app=` and O's Opens with name no app now: passed over, A's app draws, written in place.
-			await at(page, pathTo([pi, A, O], "?app=p4-test-app.app"));
+			await at(page, pathTo([pi, A, O], "?app=roam-test-app.app"));
 			assert.equal((await page.browser.history()).urls.length, before, "in place");
 		});
 	});
@@ -165,7 +165,7 @@ WebSocket.prototype.send = function (data) {
 	it("a guest taken out of the focus is denied, live", async () => {
 		await paging("kim", async (page, tree, writes) => {
 			const { pi, A, C } = tree;
-			await page.open(pathTo([pi, A, C], "?app=p4-test-app.app"));
+			await page.open(pathTo([pi, A, C], "?app=roam-test-app.app"));
 			await shows(page, `[data-items="${C}"]`);
 			await writes.role(personOf(tree, "kim"), undefined, { workspace: C });
 			await page.browser.wait(NOT_AVAILABLE);
@@ -191,24 +191,24 @@ describe("HostedView in the tabs host", { skip: BROWSER_SKIP }, () => {
 		await page.browser.evaluate(`document.querySelector("[data-tab-target]").value = ""`);
 		await page.browser.type("[data-tab-target]", key);
 		await page.browser.click("[data-tab-open]");
-		await at(page, pathTo(path, `/-/${key}?view=p4-test-app.tabs`));
+		await at(page, pathTo(path, `/-/${key}?view=roam-test-app.tabs`));
 	}
 
 	it(`shows "Not available", naming nothing, for a target not let in, a view that never nests, one not registered`, async () => {
 		await paging("anna", async (page, { pi, A, C, secret }) => {
 			const tabsAt = [pi, A];
-			await page.open(pathTo(tabsAt, "?view=p4-test-app.tabs"));
+			await page.open(pathTo(tabsAt, "?view=roam-test-app.tabs"));
 			await shows(page, "[data-tabs]");
-			for (const key of [`${secret}~p4-test-app.wide`, `${C}~p4-test-app.solo`, `${C}~test-app.nope`]) {
+			for (const key of [`${secret}~roam-test-app.wide`, `${C}~roam-test-app.solo`, `${C}~test-app.nope`]) {
 				await tab(page, tabsAt, key);
 				await shows(page, `[data-pane-body][data-pane="${key.split("~")[0]}"] [data-things-not-available]`);
 				assert.equal(await page.browser.evaluate(`document.querySelector("[data-wide]") === null`), true, key);
 			}
 			assert.equal(await page.browser.evaluate(`document.body.textContent.includes("Secret")`), false);
 			// The same view nests where it may; a tab on a place opening with an app shows its view, no app.
-			await tab(page, tabsAt, `${C}~p4-test-app.wide`);
+			await tab(page, tabsAt, `${C}~roam-test-app.wide`);
 			await shows(page, `[data-wide="${C}"]`);
-			await tab(page, tabsAt, `${A}~p4-test-app.wide`);
+			await tab(page, tabsAt, `${A}~roam-test-app.wide`);
 			await shows(page, `[data-wide="${A}"]`);
 			assert.equal(await page.browser.evaluate(`document.querySelector("[data-app]") === null`), true);
 		});
@@ -217,19 +217,19 @@ describe("HostedView in the tabs host", { skip: BROWSER_SKIP }, () => {
 	it("closing a tab goes back onto the entry under it, which shows the rest: Back goes to the one before", async () => {
 		await paging("anna", async (page, { pi, A, C, O }) => {
 			const tabsAt = [pi, A];
-			await page.open(pathTo(tabsAt, "?view=p4-test-app.tabs"));
+			await page.open(pathTo(tabsAt, "?view=roam-test-app.tabs"));
 			await shows(page, "[data-tabs]");
-			await tab(page, tabsAt, `${C}~p4-test-app.wide`);
+			await tab(page, tabsAt, `${C}~roam-test-app.wide`);
 			await shows(page, `[data-wide="${C}"]`);
-			await tab(page, tabsAt, `${O}~p4-test-app.wide`);
+			await tab(page, tabsAt, `${O}~roam-test-app.wide`);
 			await shows(page, `[data-wide="${O}"]`);
 			const before = (await page.browser.history()).index;
 			await page.browser.click(`[data-pane-close="${O}"]`);
 			// The entry under O's shows C's tab alone: the close is a step back onto it, no new entry.
-			await at(page, pathTo(tabsAt, `/-/${C}~p4-test-app.wide?view=p4-test-app.tabs`));
+			await at(page, pathTo(tabsAt, `/-/${C}~roam-test-app.wide?view=roam-test-app.tabs`));
 			assert.equal((await page.browser.history()).index, before - 1);
 			await page.browser.back();
-			await at(page, pathTo(tabsAt, "?view=p4-test-app.tabs"));
+			await at(page, pathTo(tabsAt, "?view=roam-test-app.tabs"));
 		});
 	});
 
@@ -238,20 +238,20 @@ describe("HostedView in the tabs host", { skip: BROWSER_SKIP }, () => {
 			"anna",
 			async (page, { pi, A, C, O }) => {
 				const tabsAt = [pi, A];
-				await page.open(pathTo(tabsAt, "?view=p4-test-app.tabs"));
+				await page.open(pathTo(tabsAt, "?view=roam-test-app.tabs"));
 				await shows(page, "[data-tabs]");
-				await tab(page, tabsAt, `${O}~p4-test-app.wide`);
-				await tab(page, tabsAt, `${C}~p4-test-app.items`);
+				await tab(page, tabsAt, `${O}~roam-test-app.wide`);
+				await tab(page, tabsAt, `${C}~roam-test-app.items`);
 				await shows(page, `[data-items] [data-pane-layout][data-form="chips"]`);
 				const before = (await page.browser.history()).urls.length;
 				await page.browser.click(`[data-items] [data-pane-chip="p2"] button[role="tab"]`);
-				await at(page, pathTo(tabsAt, `/-/${C}~p4-test-app.items/p2?view=p4-test-app.tabs`));
+				await at(page, pathTo(tabsAt, `/-/${C}~roam-test-app.items/p2?view=roam-test-app.tabs`));
 				assert.equal((await page.browser.history()).urls.length, before + 1, "a chip switch pushes");
 				const body = await page.browser.box(`[data-items] [data-pane-body]`);
 				const y = body.y + body.height / 2;
 				// Rightwards: the previous pane, of the items' grid; the outer grid's previous tab would be the other one.
 				await page.browser.swipe(body.x + 20, y, body.x + body.width - 20, y);
-				await at(page, pathTo(tabsAt, `/-/${C}~p4-test-app.items/p1?view=p4-test-app.tabs`));
+				await at(page, pathTo(tabsAt, `/-/${C}~roam-test-app.items/p1?view=roam-test-app.tabs`));
 				assert.equal(
 					await page.browser.evaluate(`document.querySelector("[data-tabs]").dataset.focused`),
 					C,
@@ -266,8 +266,8 @@ describe("HostedView in the tabs host", { skip: BROWSER_SKIP }, () => {
 describe("sheets through the page host", { skip: BROWSER_SKIP }, () => {
 	it("the open sheets are one entry: an inner close closes only it, Back both; a pick takes their entry; a reload or Forward never reopens one", async () => {
 		await paging("anna", async (page, { pi, A }) => {
-			const base = pathTo([pi, A], "?view=p4-test-app.sheets");
-			const picked = pathTo([pi, A], "/-/b?view=p4-test-app.sheets");
+			const base = pathTo([pi, A], "?view=roam-test-app.sheets");
+			const picked = pathTo([pi, A], "/-/b?view=roam-test-app.sheets");
 			await page.open(base);
 			await shows(page, "[data-sheets]");
 			const length = (await page.browser.history()).urls.length;
@@ -322,13 +322,13 @@ describe("person, group and thing targets", { skip: BROWSER_SKIP }, () => {
 			await shows(page, `[data-things-person="${pat}"]`);
 			// Gone while shown: the page goes up to the place it was shown at, in the app A opens with.
 			await writes.role({ kind: "person", person: ids.person(pat) }, undefined, { workspace: ids.workspace(A) });
-			await at(page, pathTo([pi, A], "?app=p4-test-app.app"));
+			await at(page, pathTo([pi, A], "?app=roam-test-app.app"));
 			const ops = await writes.group("Ops");
 			await page.open(pathTo([pi, A], `/g/${ops}?view=gone.view`));
 			await at(page, pathTo([pi, A], `/g/${ops}?view=pi.things.group`));
 			await shows(page, `[data-things-group="${ops}"]`);
 			await writes.role({ kind: "group", group: ids.group(ops) }, undefined, { workspace: ids.workspace(A) });
-			await at(page, pathTo([pi, A], "?app=p4-test-app.app"));
+			await at(page, pathTo([pi, A], "?app=roam-test-app.app"));
 		});
 	});
 
@@ -343,7 +343,7 @@ describe("person, group and thing targets", { skip: BROWSER_SKIP }, () => {
 			await at(page, pathTo([pi, A], `/t/${plans}?view=pi.markdown-documents.document`));
 			// A Participant: no Hide; the hidden row is gone, and with it the thing, live: the page goes up to A.
 			await writes.role(anna, "participant", { workspace: ids.workspace(A) });
-			await at(page, pathTo([pi, A], "?app=p4-test-app.app"));
+			await at(page, pathTo([pi, A], "?app=roam-test-app.app"));
 			// A thing of A Anna isn't let in on (her own None row on it), which she may not move: denied, its Settings
 			// face as a deep link alike (Astra).
 			const ledger = await writes.thing("Ledger", { kind: DocumentKind.name });

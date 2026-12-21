@@ -27,7 +27,7 @@ async function press(page: PageStandIns, selector: string): Promise<void> {
 }
 
 /** Every app of the test world with the second plugin, in plugin order. */
-const EVERY = "p4-test-app.global p4-test-app.app p4-test-app.nested p4-test-home.launcher";
+const EVERY = "roam-test-app.global roam-test-app.app roam-test-app.nested roam-test-home.launcher";
 
 /** The open corner menu's or apps sheet's app entries. */
 const entries = () => [
@@ -51,13 +51,13 @@ afterEach(async () => {
 
 describe("the corner button on stand-ins", () => {
 	it("stands alone over a whole-page view: Home, the apps and the person's own modal route in its menu", async () => {
-		page = await chromeStandIns({ address: `/w/${PI}/${A}?view=p4-test-app.whole` }, context);
+		page = await chromeStandIns({ address: `/w/${PI}/${A}?view=roam-test-app.whole` }, context);
 		await drawn("[data-whole]", "the whole-page view");
 		assert.ok(document.querySelector("[data-top-bar]") === null, "no bar");
 		// Mario on his phone, ERNDL-1271: with no background it got lost over a view's content.
 		assert.equal(document.querySelector<HTMLElement>("[data-corner-button]")?.dataset.hierarchy, "secondary");
 		await press(page, "[data-corner-button]");
-		await drawn('[data-corner-popup] [data-switcher-app="p4-test-app.global"]', "the apps");
+		await drawn('[data-corner-popup] [data-switcher-app="roam-test-app.global"]', "the apps");
 		await drawn("[data-corner-popup] [data-account-me]", "the person's own modal route");
 		await press(page, "[data-corner-popup] [data-switcher-home]");
 		await waitFor(() => assert.equal(new URL(page!.history.url, "http://pi.test").pathname, "/", "home"));
@@ -67,7 +67,7 @@ describe("the corner button on stand-ins", () => {
 	for (const viewport of [DESKTOP, PHONE])
 		it(`lists every app in plugin order, named by its title (${viewport.phone ? "phone" : "desktop"})`, async () => {
 			page = await chromeStandIns(
-				{ address: `/w/${PI}/${A}/${C}?view=p4-test-app.whole`, plugins: ["test-home"], viewport },
+				{ address: `/w/${PI}/${A}/${C}?view=roam-test-app.whole`, plugins: ["test-home"], viewport },
 				context,
 			);
 			await press(page, "[data-corner-button]");
@@ -90,7 +90,7 @@ describe("the corner button on stand-ins", () => {
 
 	it("keeps the path for a pick, also where the place opens with another app; Pi held once, nothing on opening", async () => {
 		page = await chromeStandIns(
-			{ address: `/w/${PI}/${A}/${C}?view=p4-test-app.whole`, plugins: ["test-home"] },
+			{ address: `/w/${PI}/${A}/${C}?view=roam-test-app.whole`, plugins: ["test-home"] },
 			context,
 		);
 		await drawn("[data-whole]", "the whole-page view");
@@ -99,10 +99,10 @@ describe("the corner button on stand-ins", () => {
 		await waitFor(() => assert.equal(entries().length, 4, "the menu open"));
 		assert.deepEqual(page.frames.holds().slice(held), [], "opening the menu holds nothing");
 		// The nested app at C, which A opens with the test app: the pick shows C in it.
-		await press(page, '[data-corner-popup] [data-switcher-app="p4-test-app.nested"]');
-		await at(page, `/w/${PI}/${A}/${C}?app=p4-test-app.nested`);
+		await press(page, '[data-corner-popup] [data-switcher-app="roam-test-app.nested"]');
+		await at(page, `/w/${PI}/${A}/${C}?app=roam-test-app.nested`);
 		await waitFor(() =>
-			assert.equal(document.querySelector<HTMLElement>('[data-app="p4-test-app.nested"]')?.dataset.root, ""),
+			assert.equal(document.querySelector<HTMLElement>('[data-app="roam-test-app.nested"]')?.dataset.root, ""),
 		);
 		// Pi held as `useWorkspace(PI_WORKSPACE)` does (`""`), once for the page.
 		const pis = page.frames
@@ -116,7 +116,7 @@ describe("the corner button on stand-ins", () => {
 		const card = ids.thing("card", CardKind);
 		page = await chromeStandIns(
 			{
-				address: `/w/${PI}/${A}/t/${card}?view=p4-test-chrome-kinds.poster`,
+				address: `/w/${PI}/${A}/t/${card}?view=roam-test-chrome-kinds.poster`,
 				plugins: ["chrome-kinds"],
 				inA: [{ thing: card, kind: CardKind.name, name: "Card", ticks: ["use"] }],
 				serve: [standIn(CardKind, () => ({ size: constant("big") }))],
@@ -126,17 +126,17 @@ describe("the corner button on stand-ins", () => {
 		await drawn('[data-frame][data-area="page"]', "the whole-page area");
 		assert.ok(document.querySelector("[data-top-bar]") === null, "no bar");
 		await press(page, "[data-corner-button]");
-		await press(page, '[data-corner-popup] [data-switcher-app="p4-test-app.global"]');
-		await at(page, `/w/${PI}/${A}/t/${card}?app=p4-test-app.global`);
+		await press(page, '[data-corner-popup] [data-switcher-app="roam-test-app.global"]');
+		await at(page, `/w/${PI}/${A}/t/${card}?app=roam-test-app.global`);
 		await drawn("[data-top-bar]", "the bar back");
 	});
 
 	it("opens the apps sheet on a phone, with the person's own modal route", async () => {
-		page = await chromeStandIns({ address: `/w/${PI}/${A}?view=p4-test-app.whole`, viewport: PHONE }, context);
+		page = await chromeStandIns({ address: `/w/${PI}/${A}?view=roam-test-app.whole`, viewport: PHONE }, context);
 		await press(page, "[data-corner-button]");
 		await drawn("[data-apps-sheet] [data-account-me]", "the apps sheet with the person's own modal route");
 		page.back();
 		await waitFor(() => assert.ok(document.querySelector("[data-apps-sheet]") === null, "the sheet closed"));
-		await at(page, `/w/${PI}/${A}?view=p4-test-app.whole`);
+		await at(page, `/w/${PI}/${A}?view=roam-test-app.whole`);
 	});
 });

@@ -1,4 +1,4 @@
-// How p4 tells the host link's loopback requests from everyone else's: each carries the remote object's secret.
+// How Pi Roam tells the host link's loopback requests from everyone else's: each carries the remote object's secret.
 // The secret is random, never stored, and compared in constant time; with it come the channel's public origin, the
 // shell that may frame the page (only Radius's own) and the principal that opened it, tagged (the owner, a Radius
 // user, an admission, a joiner by link, a Radius user joining). Whatever the browser sent under these names is dropped,
@@ -76,8 +76,8 @@ export class RemoteMark {
 	readonly relay: HttpRelay = { name: RELAY, verify: (request) => this.#verify(request.headers) };
 
 	/**
-	 * The loopback request's headers for `head`, a channel `marks` describes, to p4 at `host` (`127.0.0.1:<port>`): the
-	 * browser's without the dropped ones, forwarded ones and any mark, in their order (a repeated header stays
+	 * The loopback request's headers for `head`, a channel `marks` describes, to Pi Roam at `host` (`127.0.0.1:<port>`):
+	 * the browser's without the dropped ones, forwarded ones and any mark, in their order (a repeated header stays
 	 * repeated); then the forwarded host (so Chord asks the relays) and the marks, the shell only when cortex named
 	 * `shell`, the one expected (`undefined`: none may frame the page).
 	 */

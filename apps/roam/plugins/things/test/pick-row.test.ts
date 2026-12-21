@@ -29,7 +29,7 @@ describe("a pick row", { skip: BROWSER_SKIP }, () => {
 					const before = (await browser.history()).index;
 					await press({ page }, TRIGGER);
 					await browser.settled(
-						'[data-open] [role="option"][data-pick-option="app p4-test-app.app"][aria-selected="true"]',
+						'[data-open] [role="option"][data-pick-option="app roam-test-app.app"][aria-selected="true"]',
 					);
 					assert.equal(await browser.evaluate('document.querySelector("[data-pick-sheet]") === null'), true);
 					assert.equal((await browser.history()).index, before);
@@ -38,8 +38,8 @@ describe("a pick row", { skip: BROWSER_SKIP }, () => {
 					await browser.wait(focused);
 					assert.deepEqual(await opensWith(), initial, "nothing picked");
 					await press({ page }, TRIGGER);
-					await gateFrames(page, "p4-test-app.global");
-					await press({ page }, '[data-open] [data-pick-option="app p4-test-app.global"]');
+					await gateFrames(page, "roam-test-app.global");
+					await press({ page }, '[data-open] [data-pick-option="app roam-test-app.global"]');
 					await gatedFrames(page);
 					await browser.wait(focused);
 					assert.equal(await browser.text(TRIGGER), "App");

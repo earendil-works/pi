@@ -1,4 +1,4 @@
-// The Plugins page's Restart (`plugins-page.tsx`, `pi.control.plugins`' `restart()`) end to end: a copy of p4
+// The Plugins page's Restart (`plugins-page.tsx`, `pi.control.plugins`' `restart()`) end to end: a copy of Pi Roam
 // (`test/copied.ts`) whose base files a case edits, its owner signed in in a browser through the owner link, the
 // chrome's Plugins app open. Under `pi-roam server` (no supervisor: a restart would only stop it) an edited base file
 // is named in the "Restart needed" row before any apply, and no Restart is offered. Under `pi-roam start` (its
@@ -6,7 +6,7 @@
 // new server pid), and the page comes back on the new base: reloaded (the page's base changed), the row gone. Phone
 // (400 px) and desktop (1300 px), with screenshots of the row and the confirm. Skipped without `PI_ROAM_BROWSER_TESTS=1` and
 // `CHROMIUM_BIN`.
-// p4-test: heavy (launches a copy of p4 or applies with builds: a few at once, scripts/test-plan.ts)
+// roam-test: heavy (launches a copy of Pi Roam or applies with builds: a few at once, scripts/test-plan.ts)
 
 import assert from "node:assert/strict";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -21,8 +21,9 @@ import { homeEnv, launch } from "../../../test/support.ts";
 import { eventually } from "../../../test/until.ts";
 
 /**
- * The guard of a case whose work is builds, CPU-bound: a copied p4 launched, its page built, its bases scanned, and in
- * the supervised cases a restart building them again (ERNDL-1516; ERNDL-1515 would cut the work). A hang still fails it.
+ * The guard of a case whose work is builds, CPU-bound: a copied Pi Roam launched, its page built, its bases scanned,
+ * and in the supervised cases a restart building them again (ERNDL-1516; ERNDL-1515 would cut the work). A hang still
+ * fails it.
  */
 const BUILDS = { timeout: 600_000 };
 

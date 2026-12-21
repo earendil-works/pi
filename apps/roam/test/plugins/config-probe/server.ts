@@ -1,5 +1,5 @@
 // The config probe on the server: a plugin's own config file (target §28) as a third party writes one. It declares
-// `p4-test-config-probe.json` (a greeting, shown) in its facet, and a host-lifetime keeper follows it and reports the
+// `roam-test-config-probe.json` (a greeting, shown) in its facet, and a host-lifetime keeper follows it and reports the
 // greeting of each generation, so a test sees through `pi-roam config`'s reports what the keeper got, and when.
 
 import { contribute, defineFacet, obj, opt, str } from "@earendil-works/pi-roam/v1";
@@ -10,7 +10,7 @@ const KEEPER = configProbePlugin.id("keeper");
 
 /** The probe's file: a greeting. */
 const ProbeFile = defineConfigFile({
-	name: "p4-test-config-probe.json",
+	name: "roam-test-config-probe.json",
 	format: "jsonc",
 	schema: obj({ greeting: opt(str()) }),
 	display: { "/greeting": "value" },

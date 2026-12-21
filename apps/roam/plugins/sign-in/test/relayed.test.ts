@@ -1,7 +1,7 @@
-// The relays' identities (`relayed.ts`, `RelayedIdentities`) on p4's real server, with a test relay that names them
-// (`test/plugins/relayed-probe`) and one that does not (`test/plugins/relay-probe`). The relay's route signs in the
-// owner, and the person with a relayed identity when they have a role; a known or unknown identity without one is told
-// whom to ask, a joining identity, no identity, a request not relayed or another relay's are refused. On a relayed
+// The relays' identities (`relayed.ts`, `RelayedIdentities`) on Pi Roam's real server, with a test relay that names
+// them (`test/plugins/relayed-probe`) and one that does not (`test/plugins/relay-probe`). The relay's route signs in
+// the owner, and the person with a relayed identity when they have a role; a known or unknown identity without one is
+// told whom to ask, a joining identity, no identity, a request not relayed or another relay's are refused. On a relayed
 // request a token is honoured only when its sign-in is of the identity the relay names (Rule 2); a relay without
 // identities, and a request not relayed, keep every token. Signing out through the relay names where the page leaves.
 // An invite redeemed on a relayed request is for the identity the relay names: a joiner becomes a newcomer with its
@@ -119,7 +119,7 @@ async function principal(via: Via, token: string): Promise<unknown> {
 /** Makes a person `name` with identity `subject` of the relay's provider, with a viewer role at Pi when `role`. */
 async function enrolled(subject: string, name: string, role: boolean): Promise<PersonId> {
 	const flow = await t.host.get(SignInFlow, {}, context);
-	const source = { plugin: ids.plugin("p4-test-relayed-probe"), provider: PROVIDER, scope: subject };
+	const source = { plugin: ids.plugin("roam-test-relayed-probe"), provider: PROVIDER, scope: subject };
 	await flow.syncPeople({ source, members: [{ subject, name }] }, context);
 	const store = await thingsStore(t.host, context);
 	const person = (await store.persons(context)).find((row) => row.name === name)?.person;

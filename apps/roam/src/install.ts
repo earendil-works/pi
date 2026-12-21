@@ -1,6 +1,6 @@
-// Where p4's own files are, from a source checkout or from the built package.
+// Where Pi Roam's own files are, from a source checkout or from the built package.
 // This module lies in one of three places: `src/` of a checkout, `dist/main.js` (the command's bundle), or `dist/src/`
-// (compiled one by one with the API, which `/v1/testing` imports); `filesOf` finds p4's root from each.
+// (compiled one by one with the API, which `/v1/testing` imports); `filesOf` finds Pi Roam's root from each.
 
 import { readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
@@ -8,9 +8,9 @@ import type { AppApi, HostResolution } from "@earendil-works/chord/plugins";
 import { API } from "./app.ts";
 import type { Checkout } from "./start-check.ts";
 
-/** p4's files. */
+/** Pi Roam's files. */
 export type Files = {
-	/** p4's root: `apps/roam` of a checkout, or the installed package. */
+	/** Pi Roam's root: `apps/roam` of a checkout, or the installed package. */
 	readonly root: string;
 	/** The built-in plugins root: plugins are source in both layouts (the server builds them when it starts). */
 	readonly plugins: string;
@@ -34,7 +34,7 @@ export type Files = {
 	readonly checkout: Checkout | undefined;
 };
 
-/** p4's files as this module finds them from `file`, its own path: a TypeScript file is a source checkout's. */
+/** Pi Roam's files as this module finds them from `file`, its own path: a TypeScript file is a source checkout's. */
 export function filesOf(file: string): Files {
 	const dir = dirname(file);
 	const root = basename(dir) === "src" && basename(dirname(dir)) === "dist" ? dirname(dirname(dir)) : dirname(dir);
@@ -49,7 +49,7 @@ export function filesOf(file: string): Files {
 			web: join(root, "src", "web", "page.tsx"),
 			command: [...command.execArgv, command.entry],
 			supervisor: [...supervisor.execArgv, supervisor.entry],
-			// A checkout's p4 is its repository's `apps/roam`.
+			// A checkout's Pi Roam is its repository's `apps/roam`.
 			checkout: { root: dirname(dirname(root)), server: command, worker, supervisor },
 		};
 	}
@@ -97,13 +97,13 @@ const FILES = filesOf(import.meta.filename);
 /** The built-in plugins root. */
 export const PLUGINS = FILES.plugins;
 
-/** p4's root: a checkout's `apps/roam`, or the installed package (what ships as source sits below it). */
+/** Pi Roam's root: a checkout's `apps/roam`, or the installed package (what ships as source sits below it). */
 export const ROOT = FILES.root;
 
 /**
- * Where p4's hosts load the host packages plugin builds check their imports against (`HostExports`): p4's package,
- * under `source` in a checkout (its server, workers and page base run from sources) and as published in an install
- * (the compiled API, `dist/`).
+ * Where Pi Roam's hosts load the host packages plugin builds check their imports against (`HostExports`): Pi Roam's
+ * package, under `source` in a checkout (its server, workers and page base run from sources) and as published in an
+ * install (the compiled API, `dist/`).
  */
 export const PLUGIN_HOSTS: HostResolution = hostsOf(FILES);
 
@@ -112,7 +112,7 @@ export function hostsOf(files: Files): HostResolution {
 	return { dir: realpathSync(files.root), conditions: files.checkout === undefined ? [] : ["source"] };
 }
 
-/** p4's root as its real path, resolved once at the start: the plugin builds' and the shipped docs' folder. */
+/** Pi Roam's root as its real path, resolved once at the start: the plugin builds' and the shipped docs' folder. */
 export const REAL_ROOT = realpathSync(ROOT);
 
 /** Whether this install is a release (`Files.checkout`: none). */
@@ -134,12 +134,12 @@ export const SUPERVISOR = FILES.supervisor;
 export const CHECKOUT = FILES.checkout;
 
 /**
- * The files p4's API publishes, as plugin builds take them: the built-in plugins' contracts
- * (`@earendil-works/pi-roam/v1/<plugin>`, `/v1/<facet>/<plugin>`: `package.json` patterns onto each plugin's `contract.ts`
- * and `contract.<facet>.ts`). A plugin importing one gets a copy of the running p4's file, resolved under `source`
- * (the contracts ship as source in both layouts) and tracked, so an edit of a contract reloads every plugin that
- * copied it. The API's own modules are never copied; those no kind hosts (the testing ones, whose registers install
- * process-wide hooks) are refused to every facet.
+ * The files Pi Roam's API publishes, as plugin builds take them: the built-in plugins' contracts
+ * (`@earendil-works/pi-roam/v1/<plugin>`, `/v1/<facet>/<plugin>`: `package.json` patterns onto each plugin's
+ * `contract.ts` and `contract.<facet>.ts`). A plugin importing one gets a copy of the running Pi Roam's file, resolved
+ * under `source` (the contracts ship as source in both layouts) and tracked, so an edit of a contract reloads every
+ * plugin that copied it. The API's own modules are never copied; those no kind hosts (the testing ones, whose registers
+ * install process-wide hooks) are refused to every facet.
  */
 export const PLUGIN_API_FILES: NonNullable<AppApi["files"]> = {
 	dir: REAL_ROOT,
@@ -147,10 +147,10 @@ export const PLUGIN_API_FILES: NonNullable<AppApi["files"]> = {
 	conditions: ["source"],
 };
 
-/** p4's API as plugin builds take it (`PLUGIN_API_FILES`). */
+/** Pi Roam's API as plugin builds take it (`PLUGIN_API_FILES`). */
 export const PLUGIN_API: AppApi = { ...API, files: PLUGIN_API_FILES };
 
-/** p4's version: its `package.json`'s. */
+/** Pi Roam's version: its `package.json`'s. */
 export function version(): string {
 	return (JSON.parse(readFileSync(join(FILES.root, "package.json"), "utf8")) as { version: string }).version;
 }

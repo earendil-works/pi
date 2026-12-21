@@ -1,6 +1,6 @@
 // The restore of a Pi (`restore.ts`, Cristina's d79d7329b). A backup folder is one Pi's; where a case has several Pis'
 // backups in one folder, the folder stands in for a target several Pis share (an account):
-// - end to end: a Pi on p4's real server backs up two sessions and a third it then deletes to a folder, beside a
+// - end to end: a Pi on Pi Roam's real server backs up two sessions and a third it then deletes to a folder, beside a
 //   session another Pi backs up there; the restore writes it into a new data directory, and a server started there has
 //   the two sessions (the deleted one stays gone, the other Pi's is not taken), each with its sync state where its
 //   uploads look, so a new commit goes up in the same history (no copy);
@@ -60,7 +60,7 @@ import { oneOf } from "./backup-world.ts";
 const PROBE = fileURLToPath(new URL("../../../test/plugins/backup-probe/", import.meta.url));
 
 /** Who makes the tests' sessions. */
-const BY = { kind: "plugin", plugin: ids.plugin("p4-test-backup-probe") } as const;
+const BY = { kind: "plugin", plugin: ids.plugin("roam-test-backup-probe") } as const;
 
 /** A finished slot's names in the folder's store `name`. */
 async function slotsOf(folder: string, name: string): Promise<string[]> {

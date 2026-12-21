@@ -68,7 +68,7 @@ describe("the hot-swap probe's controls", { skip: BROWSER_SKIP }, () => {
 		const report = await hotSwapRun({ lane: "idle", plugins: [testPlugin("test-home")], applies: 2 }, context);
 		assertClean(report);
 		assert.ok(report.toured.includes("home"), report.text);
-		assert.ok(report.toured.includes("app p4-test-home.launcher"), report.text);
+		assert.ok(report.toured.includes("app roam-test-home.launcher"), report.text);
 	});
 
 	it(

@@ -65,7 +65,7 @@ const drawn = (selector: string) =>
 	`document.querySelector(${JSON.stringify(selector)})` +
 	"?.checkVisibility({ visibilityProperty: true, opacityProperty: true }) === true";
 
-/** A fresh owner link, as `p4 owner-link` makes it. */
+/** A fresh owner link, as `pi-roam owner-link` makes it. */
 const ownerLink = async () =>
 	(await (await server.host.registry(ServerCommands, context)).value.get("owner-link")!.run(context)) as string;
 

@@ -1,6 +1,6 @@
-// p4's page tests' tools (`test/page-tools.ts`) in a browser: a component's browser run (`onPage`, each of `onPages`'
-// runs) leaves its page before its checks, so a member a mounted component reads and never uses is reported and fails
-// the run (the things probe's `unused`). Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// Pi Roam's page tests' tools (`test/page-tools.ts`) in a browser: a component's browser run (`onPage`, each of
+// `onPages`' runs) leaves its page before its checks, so a member a mounted component reads and never uses is reported
+// and fails the run (the things probe's `unused`). Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

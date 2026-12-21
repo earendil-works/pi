@@ -1,5 +1,5 @@
 // The owner's recovery key checked against a staged restore (`staged-recovery-key.ts`, `Secrets.stageRecoveryKey`), on
-// p4's real servers (`restored-pi.ts`), the new Pi still the new one:
+// Pi Roam's real servers (`restored-pi.ts`), the new Pi still the new one:
 // - the old Pi's key opens the staged values: written as its vault's key beside the new Pi's data directory, the vault
 //   answered (none when that key was here already);
 // - a restore that failed before its mark removes the key file it wrote, again safely; never the new Pi's own key;

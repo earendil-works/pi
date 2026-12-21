@@ -124,8 +124,8 @@ export function serveDeviceAgent(host: FacetHost<PiRoamPrincipal>): void {
 const SETTLE_MS = 2_000;
 
 /**
- * This computer's agent commands: none on Windows (its service, a scheduled task, is not validated yet) or where p4
- * finds no daemon for this computer.
+ * This computer's agent commands: none on Windows (its service, a scheduled task, is not validated yet) or where
+ * Pi Roam finds no daemon for this computer.
  */
 function localCli(): AgentCli | undefined {
 	if (process.platform === "win32") return undefined;

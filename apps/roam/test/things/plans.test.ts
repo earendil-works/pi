@@ -51,7 +51,7 @@ const Planned = plugin("test").thing("planned-runs", {
 
 /** Its plugin: what a thing runs is fixed; nothing to recover. */
 const RUNS = {
-	name: "p4-test-planned-runs",
+	name: "roam-test-planned-runs",
 	facet: defineFacet((host) =>
 		thingServer(host, Planned, {
 			policy: {

@@ -1,8 +1,9 @@
-// p4's judgement of the plugins discovery found (`src/plugin-selection.ts`): the rules in their order (a single file,
-// no manifest, a bad one, a reserved name, the Pi's own copy shadowing the shared one, a duplicate, a maker naming
-// another plugin, another bad field), a copied built-in reading "reserved" and a renamed one the maker's mismatch;
-// duplicates refused in every order; a folder whose manifest can't be read keeping its last claim while it is found;
-// roots matched by their real paths, a missing one matched once made, a plugin under none never taken for shipped.
+// Pi Roam's judgement of the plugins discovery found (`src/plugin-selection.ts`): the rules in their order (a single
+// file, no manifest, a bad one, a reserved name, the Pi's own copy shadowing the shared one, a duplicate, a maker
+// naming another plugin, another bad field), a copied built-in reading "reserved" and a renamed one the maker's
+// mismatch; duplicates refused in every order; a folder whose manifest can't be read keeping its last claim while it is
+// found; roots matched by their real paths, a missing one matched once made, a plugin under none never taken for
+// shipped.
 
 import assert from "node:assert/strict";
 import fs, { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";

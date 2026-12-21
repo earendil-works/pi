@@ -113,7 +113,7 @@ async function open({
 				children: [
 					{
 						workspace: webshop,
-						kind: ids.kind("p4-test.place"),
+						kind: ids.kind("roam-test.place"),
 						name: "Webshop",
 						children: [{ workspace: deploy, kind: SessionWorkspace.name, name: "Deploy" }],
 					},

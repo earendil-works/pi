@@ -169,7 +169,7 @@ describe("a part with its plugin's server", () => {
 		const there = await counterIn(t, owner.person, elsewhere);
 		const held = await h.held(here, () => true, within("the counter held", context));
 		assert.equal(held.kind, CounterKind.name, "the agent holds what it is given in its workspace");
-		h.respond([scripted("return await tools.p4_test_harness_probe__counter__list({});"), answer("ok")]);
+		h.respond([scripted("return await tools.roam_test_harness_probe__counter__list({});"), answer("ok")]);
 		assert.equal((await h.ask("list", context)).status, "done");
 		const { isError, text } = lastScript(h);
 		assert.equal(isError, false, text);
@@ -186,7 +186,7 @@ describe("a part with its plugin's server", () => {
 			return ws.info.value.kind;
 		}, context);
 		assert.equal(kind, SessionWorkspace.name);
-		h.respond([scripted("return await tools.p4_test_harness_probe__counter__list({});"), answer("ok")]);
+		h.respond([scripted("return await tools.roam_test_harness_probe__counter__list({});"), answer("ok")]);
 		assert.equal((await h.ask("list", context)).status, "done");
 		// The runner the server's route uses started no worker: the fixture's own linked worker answered everything.
 		const runner = await (await t.host.registry(ServerRuntime, context)).value.runner(context);
@@ -197,7 +197,7 @@ describe("a part with its plugin's server", () => {
 		const counter = await counterIn(t, owner.person, h.workspace);
 		await h.held(counter, () => true, within("the counter held", context));
 		h.respond([
-			scripted(`return await tools.p4_test_harness_probe__counter__add({ counter: "${counter}", by: 2 });`),
+			scripted(`return await tools.roam_test_harness_probe__counter__add({ counter: "${counter}", by: 2 });`),
 			answer("ok"),
 		]);
 		assert.equal((await h.ask("count", context)).status, "done", "the run is answered by the faux steps");
@@ -242,10 +242,10 @@ describe("a part with its plugin's server", () => {
 		const withheld = await waiting;
 		assert.equal(withheld.granted.has("count"), false, "held answers the entry its predicate waited for");
 		h.respond([
-			scripted(`return await tools.p4_test_harness_probe__counter__add({ counter: "${counter}", by: 1 });`),
+			scripted(`return await tools.roam_test_harness_probe__counter__add({ counter: "${counter}", by: 1 });`),
 			scripted(`return {
 				peek: "counter__peek" in tools,
-				counters: await tools.p4_test_harness_probe__counter__list({}),
+				counters: await tools.roam_test_harness_probe__counter__list({}),
 			};`),
 			answer("ok"),
 		]);
@@ -253,7 +253,7 @@ describe("a part with its plugin's server", () => {
 		const [add, list] = h.results().filter(({ tool }) => tool === "codemode");
 		assert.match(
 			add?.text ?? "",
-			/tools\.p4_test_harness_probe__counter__add does not exist\./,
+			/tools\.roam_test_harness_probe__counter__add does not exist\./,
 			"the tool is gone once Count is withheld",
 		);
 		assert.equal(add?.isError, true);
@@ -270,7 +270,7 @@ describe("a part with its plugin's server", () => {
 		assert.equal((await h.ask("hi", context)).status, "done");
 		assert.equal(h.sections().get("counters"), `<counters>\n${counter}: 0\n</counters>`);
 		h.respond([
-			scripted(`return await tools.p4_test_harness_probe__counter__add({ counter: "${counter}", by: 3 });`),
+			scripted(`return await tools.roam_test_harness_probe__counter__add({ counter: "${counter}", by: 3 });`),
 			answer("ok"),
 		]);
 		assert.equal((await h.ask("count", context)).status, "done");
@@ -284,7 +284,9 @@ describe("a part with its plugin's server", () => {
 	it("restarts the worker on its store: the conversation resumes and the tools work in the next run", async () => {
 		const counter = await counterIn(t, owner.person, h.workspace);
 		await h.held(counter, () => true, within("the counter held", context));
-		const add = scripted(`return await tools.p4_test_harness_probe__counter__add({ counter: "${counter}", by: 1 });`);
+		const add = scripted(
+			`return await tools.roam_test_harness_probe__counter__add({ counter: "${counter}", by: 1 });`,
+		);
 		h.respond([add, answer("ok")]);
 		assert.equal((await h.ask("count", context)).status, "done");
 		const before = h.host;

@@ -29,7 +29,7 @@ import { launchTracked, withServer } from "./support/launched.ts";
 import { benchResults } from "./support/result.ts";
 
 const { soak } = parseArgs({ options: { soak: { type: "boolean", default: false } } }).values;
-console.log(`p4 from a copy of this checkout's source, Node ${process.versions.node}`);
+console.log(`Pi Roam from a copy of this checkout's source, Node ${process.versions.node}`);
 
 const results = benchResults("apply");
 

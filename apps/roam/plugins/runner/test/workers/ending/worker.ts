@@ -10,7 +10,7 @@ import { contribute, defineFacet, plugin } from "@earendil-works/pi-roam/v1";
 import { WorkerRuntime } from "@earendil-works/pi-roam/v1/worker";
 
 /** The maker of the fixture's names. */
-const runnerTestEndingPlugin = plugin("p4-runner-test-ending");
+const runnerTestEndingPlugin = plugin("roam-runner-test-ending");
 
 export default defineFacet((host) => {
 	contribute(host, runnerTestEndingPlugin.id("ending"), (self) => {

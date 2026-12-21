@@ -85,8 +85,11 @@ describe("the files' jobs", () => {
 	});
 
 	it("finds a file marked heavy by a line of its own", () => {
-		assert.equal(isHeavy("// What it tests.\n// p4-test: heavy (launches a copy of p4)\nimport x from 'y';"), true);
-		assert.equal(isHeavy("// What it tests.\nconst note = '// p4-test: heavy';"), false);
+		assert.equal(
+			isHeavy("// What it tests.\n// roam-test: heavy (launches a copy of Pi Roam)\nimport x from 'y';"),
+			true,
+		);
+		assert.equal(isHeavy("// What it tests.\nconst note = '// roam-test: heavy';"), false);
 	});
 });
 

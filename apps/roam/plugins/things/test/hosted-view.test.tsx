@@ -37,7 +37,7 @@ const other = ids.thing("other");
 /** A thing the reader isn't let in on: a bare row, which a manager there opens in its Settings face. */
 const bare = ids.thing("bare");
 
-const probe = plugin("p4-hosted-probe");
+const probe = plugin("roam-hosted-probe");
 const probeMessages = probe.messages({ en: { view: "Probe" } });
 const PROBE_VIEW = probe.view("probe");
 
@@ -72,15 +72,15 @@ function open(components: readonly ComponentEntry[] = []): Promise<PageStandIns>
 						kind: ids.kind("pi.things.workspace"),
 						name: "Team",
 						things: [
-							{ thing: plain, kind: ids.kind("p4-hosted-probe.plain"), name: "Plain", ticks: ["read"] },
-							{ thing: other, kind: ids.kind("p4-hosted-probe.plain"), name: "Other", ticks: ["read"] },
-							{ thing: bare, kind: ids.kind("p4-hosted-probe.plain"), name: "Bare", ticks: [] },
+							{ thing: plain, kind: ids.kind("roam-hosted-probe.plain"), name: "Plain", ticks: ["read"] },
+							{ thing: other, kind: ids.kind("roam-hosted-probe.plain"), name: "Other", ticks: ["read"] },
+							{ thing: bare, kind: ids.kind("roam-hosted-probe.plain"), name: "Bare", ticks: [] },
 						],
 					},
 				],
 			},
 			builtIns: ["things"],
-			facets: [{ name: "p4-hosted-probe", facet }],
+			facets: [{ name: "roam-hosted-probe", facet }],
 			address: `/w/${pi}`,
 		},
 		context,

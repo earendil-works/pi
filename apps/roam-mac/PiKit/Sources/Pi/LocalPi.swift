@@ -5,15 +5,15 @@
 //
 // The effects:
 // - `ask`: the Pi's command channel (CommandChannel.swift): only a running Pi is used as it is;
-// - `copy`: the copy of the bundle's payload in the runtime root, made once per run and shared with the p4 that lists
-//   this Mac's Pis (RuntimeCopies.swift: a start runs the copy of the app's own payload; `Current`, backups and pruning
-//   are the updater's, ERNDL-1385), and meanwhile the login shell's environment (LoginEnvironment.swift: about a
-//   second, measured);
+// - `copy`: the copy of the bundle's payload in the runtime root, made once per run and shared with the pi-roam that
+//   lists this Mac's Pis (RuntimeCopies.swift: a start runs the copy of the app's own payload; `Current`, backups and
+//   pruning are the updater's, ERNDL-1385), and meanwhile the login shell's environment (LoginEnvironment.swift: about
+//   a second, measured);
 // - `warm`: the copy's `node --version`;
 // - `start`: the copy's `pi-roam start` (`pi-roam --pi <name> start` for a named Pi) in that environment with the app's
 //   home folder as `HOME` (PiRoamCommand.swift's `piRoamEnvironment`), from the home folder, as a person's `pi-roam` starts it.
-//   Its standard output carries an owner link: never read. A failure shows p4's last line, and the log it names (`… see
-//   <path>`): the app hardcodes no path of the Pi's files;
+//   Its standard output carries an owner link: never read. A failure shows Pi Roam's last line, and the log it names
+//   (`… see <path>`): the app hardcodes no path of the Pi's files;
 // - `stop`: the copy's `pi-roam [--pi <name>] stop`, bounded, in the app's own environment, when the person switches
 //   the Pi off or answers Stop to the question whether to keep the Pis running (LocalPis.swift); `stop()` returns once
 //   it ended, for the quit that waits for it.
@@ -26,7 +26,7 @@ import OSLog
 @MainActor
 @Observable
 final class LocalPi {
-	/// The Pi's name, as p4 names it (`default` for the default Pi).
+	/// The Pi's name, as Pi Roam names it (`default` for the default Pi).
 	@ObservationIgnored let name: String
 	/// The start's table.
 	private(set) var machine: LocalPiMachine
@@ -36,7 +36,7 @@ final class LocalPi {
 
 	/// The Pi's command channel; the default Pi's is the one the Radius source asks too (the same Pi by construction).
 	@ObservationIgnored let channel: CommandChannel
-	/// The runtime's copies, which the p4 that lists this Mac's Pis shares.
+	/// The runtime's copies, which the pi-roam that lists this Mac's Pis shares.
 	@ObservationIgnored private let copies: RuntimeCopies
 	@ObservationIgnored private let environment: @Sendable () async -> [String: String]
 	/// How long `pi-roam start` may take.
@@ -49,10 +49,10 @@ final class LocalPi {
 	/// How long the copy's first `node --version` may take: 1.6 s on a new copy, 0.03 s after.
 	static let warmDeadline = Duration.seconds(30)
 
-	/// How long `pi-roam start` may take by default: p4 gives its server 30 s itself.
+	/// How long `pi-roam start` may take by default: Pi Roam gives its server 30 s itself.
 	static let defaultStartDeadline = Duration.seconds(60)
 
-	/// How long `pi-roam stop` may take: p4 gives the server 10 s, kills what is left and waits for it again.
+	/// How long `pi-roam stop` may take: Pi Roam gives the server 10 s, kills what is left and waits for it again.
 	static let stopDeadline = Duration.seconds(30)
 
 	/// The start of the Pi `name` (the default Pi's unless given), its data directory `dataDirectory`.
@@ -210,14 +210,14 @@ final class LocalPi {
 		}
 	}
 
-	/// The arguments of the copy's p4 running `command` on the Pi `name`: plain for the default Pi, as a person's
+	/// The arguments of the copy's pi-roam running `command` on the Pi `name`: plain for the default Pi, as a person's
 	/// `pi-roam` runs it; with `--pi <name>` for another.
 	nonisolated static func arguments(_ copy: RuntimeCopy, _ name: String, _ command: String) -> [String] {
 		let pi = name == Pi.defaultName ? [] : ["--pi", name]
 		return [copy.roam.path(percentEncoded: false)] + pi + [command]
 	}
 
-	/// The log a line of p4's names: an absolute path after its last `; see` and the space after it.
+	/// The log a line of Pi Roam's names: an absolute path after its last `; see` and the space after it.
 	nonisolated static func logNamed(in line: String) -> URL? {
 		guard let range = line.range(of: "; see ", options: .backwards) else { return nil }
 		let path = String(line[range.upperBound...]).trimmingCharacters(in: .whitespaces)

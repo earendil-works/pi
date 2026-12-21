@@ -1,9 +1,9 @@
 // What a change needs tested (`scripts/test.ts --changed`, the landing gates): from the files a git range changes,
-// which of p4's browser test files run, and whether Chord's suite runs, each with why. The non-browser files and the
-// page stand-ins always run.
+// which of Pi Roam's browser test files run, and whether Chord's suite runs, each with why. The non-browser files and
+// the page stand-ins always run.
 // - Browser files: all of them for a change to the base (except the page stand-ins), Chord, Durable, the browser
-//   harness, the test runner or p4's dependencies; else a changed browser file, each changed plugin's own files and
-//   every browser file importing a changed plugin or test helper (also through another file). Test plugins count by
+//   harness, the test runner or Pi Roam's dependencies; else a changed browser file, each changed plugin's own files
+//   and every browser file importing a changed plugin or test helper (also through another file). Test plugins count by
 //   the folders a test loads as well as by imports. The three hot-swap lanes, instead,
 //   run only for a change to hot swap itself (testing.md "Hot swap").
 // - Chord's suite: when the range changes `packages/chord`, a workspace package Chord depends on (its `package.json`'s
@@ -146,9 +146,10 @@ function changedHelpers(changed: readonly string[]): Map<string, string> {
 }
 
 /**
- * Every file of p4's plugins and shared test code `file` imports, followed through theirs: relative imports, plugin
- * contracts by package name, optionally the test plugins loaded by folder. Of the base only the stand-ins are followed:
- * a change elsewhere runs every ordinary browser file anyway. `direct` keeps each file's own imports across calls.
+ * Every file of Pi Roam's plugins and shared test code `file` imports, followed through theirs: relative imports,
+ * plugin contracts by package name, optionally the test plugins loaded by folder. Of the base only the stand-ins are
+ * followed: a change elsewhere runs every ordinary browser file anyway. `direct` keeps each file's own imports across
+ * calls.
  */
 export function importsOf(
 	file: string,
@@ -188,7 +189,7 @@ function ownImports(file: string, source: (path: string) => string | undefined):
 		if (target !== undefined && /^(plugins\/|test\/|src\/api\/v1\/testing(-page\.ts$|\/page\/))/.test(target))
 			targets.push(target);
 	}
-	// Literal folders, relative to p4 or (new URL(..., import.meta.url)) to the file. A trailing slash marks a
+	// Literal folders, relative to `apps/roam` or (new URL(..., import.meta.url)) to the file. A trailing slash marks a
 	// folder in the graph. The hot-swap controls build the URL in testPlugin, passing just the folder's name.
 	for (const [, path] of text.matchAll(/["']((?:\.{1,2}\/)*(?:test\/)?plugins\/[\w-]+)\/?["']/g)) {
 		const folder = /^(\.\/)?test\//.test(path) ? posix.normalize(path) : posix.join(posix.dirname(file), path);
@@ -209,7 +210,10 @@ const CONTRACTS: Readonly<Record<string, string>> = {
 /** The base's own entry points under `@earendil-works/pi-roam/v1/`, which are no plugin's. */
 const BASE_ENTRIES = new Set(["server", "worker", "web", "web/kit", "testing", "testing/register"]);
 
-/** `specifier` imported by `from` (both of apps/roam) as a path of apps/roam, or undefined when it is no file of p4's. */
+/**
+ * `specifier` imported by `from` (both of apps/roam) as a path of apps/roam, or undefined when it is no file of
+ * Pi Roam's.
+ */
 function resolveImport(from: string, specifier: string): string | undefined {
 	if (specifier.startsWith(".")) return posix.join(posix.dirname(from), specifier);
 	if (specifier === "@earendil-works/pi-roam/v1/testing/page") return "src/api/v1/testing-page.ts";

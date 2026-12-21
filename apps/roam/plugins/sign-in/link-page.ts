@@ -104,7 +104,7 @@ export type SignedInPerson = { readonly person: PersonId; readonly name: string 
  * signed in as a removed person counts as anonymous. An anonymous request reads nothing.
  */
 export async function signedInPerson(ctx: Ctx): Promise<SignedInPerson | undefined> {
-	// The server authenticated it: a p4 principal (Chord types an HTTP route's principal as any app's).
+	// The server authenticated it: a Pi Roam principal (Chord types an HTTP route's principal as any app's).
 	const me = ctx.principal as PiRoamPrincipal | undefined;
 	if (me?.kind !== "person") return undefined;
 	return (await (await ctx.get(People, {})).named({ person: me.person }, ctx)) ?? undefined;
@@ -123,7 +123,10 @@ export function linkRefused(signedIn: SignedInPerson | undefined, reason?: Refus
 	return { kind: "json", status: 403, value };
 }
 
-/** The stylesheets of p4's pages a sign-in page needs (the base serves them at stable paths): Niphra Sans, the tokens. */
+/**
+ * The stylesheets of Pi Roam's pages a sign-in page needs (the base serves them at stable paths): Niphra Sans, the
+ * tokens.
+ */
 export const PAGE_STYLESHEETS: readonly string[] = ["/fonts/elanor/niphra-sans.css", "/tokens.css"];
 
 /** Where a provider serves the stylesheet, relative to its page (`/_pi-roam/sign-in/<name>/`). */

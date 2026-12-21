@@ -1,13 +1,14 @@
 // The sign-in's steps that run in a document of the Pi (owner, 2026-12-04: the app signs in itself, and reuses the kept
-// sign-in as a p4 browser does; the effects `check` and `redeem` of ERNDL-1474's "The window's states"). p4's page
+// sign-in as a browser does; the effects `check` and `redeem` of ERNDL-1474's "The window's states"). Pi Roam's page
 // reads its sign-in token from its origin's local storage (`pi.sign-in`; no cookie), which only a document of that
-// origin can read and write. So the window first opens `/_pi-roam/signed-in` (p4's own path: it answers 401 without a
-// sign-in, and its document is the origin's all the same), and each step runs as a script there, as p4's own link page
-// does (`apps/roam/plugins/sign-in/link-page.ts`): its requests carry the web view's own user agent, which names the
-// sign-in on `/me`. The sign-in's two steps first check that the document is still `origin/_pi-roam/signed-in`, else
-// fail (another navigation may have replaced it). Each request goes to an address written out on the Pi's origin (no
-// base of the document's moves it), gives up after the command channel's time (a local Pi answers at once; one that
-// does not is asked again) and follows no redirect, so a token goes to the Pi's origin only.
+// origin can read and write. So the window first opens `/_pi-roam/signed-in` (Pi Roam's own path: it answers 401
+// without a sign-in, and its document is the origin's all the same), and each step runs as a script there, as Pi Roam's
+// own link page does (`apps/roam/plugins/sign-in/link-page.ts`): its requests carry the web view's own user agent,
+// which names the sign-in on `/me`. The sign-in's two steps first check that the document is still
+// `origin/_pi-roam/signed-in`, else fail (another navigation may have replaced it). Each request goes to an address
+// written out on the Pi's origin (no base of the document's moves it), gives up after the command channel's time (a
+// local Pi answers at once; one that does not is asked again) and follows no redirect, so a token goes to the Pi's
+// origin only.
 //
 // Why not open the owner link in the web view: a link is used up by the next one anyone asks for (`pi-roam` in a
 // terminal prints one). The link page's script would then show "This link is used up or expired.", which the app cannot
@@ -31,12 +32,12 @@ enum KeptSignIn: Equatable {
 
 /// What redeeming an owner link gave.
 enum Redemption: Equatable {
-	/// The sign-in p4 answered with, kept in the document's storage.
+	/// The sign-in Pi Roam answered with, kept in the document's storage.
 	case kept(String)
-	/// p4 refused the link (403): used up or expired.
+	/// Pi Roam refused the link (403): used up or expired.
 	case refused
-	/// The document was not `origin/_pi-roam/signed-in` any more, or p4 answered otherwise (a redirect included), not
-	/// at all, or without a sign-in token.
+	/// The document was not `origin/_pi-roam/signed-in` any more, or Pi Roam answered otherwise (a redirect included),
+	/// not at all, or without a sign-in token.
 	case failed
 }
 
@@ -61,7 +62,8 @@ enum PageSignIn {
 		func evaluate(_ script: String, arguments: sending [String: Any]) async throws -> Any?
 	}
 
-	/// Where p4's page reads its sign-in token: the origin's local storage under this key (p4's `SIGN_IN_STORAGE`).
+	/// Where Pi Roam's page reads its sign-in token: the origin's local storage under this key (Pi Roam's
+	/// `SIGN_IN_STORAGE`).
 	static let storageKey = "pi.sign-in"
 
 	/// Checks the sign-in kept for `origin` in the document of `/_pi-roam/signed-in` that `page` shows.
@@ -78,7 +80,8 @@ enum PageSignIn {
 	/// Asks `/_pi-roam/signed-in` about `token`, or about the one the document keeps if none.
 	///
 	/// A refused one is never removed: the document's copy of the origin's storage may lag behind a newer one another
-	/// window kept, and a removal would delete that; a redeem replaces it, and p4's page removes a refused one itself.
+	/// window kept, and a removal would delete that; a redeem replaces it, and Pi Roam's page removes a refused one
+	/// itself.
 	private static func ask(about token: String?, on origin: URL, in page: some Evaluator) async -> KeptSignIn {
 		var arguments = arguments(origin)
 		// `null` for none: a kept `""` is a value like any other.
@@ -105,13 +108,14 @@ enum PageSignIn {
 	}
 
 	/// Redeems the owner `link` (`CommandChannel.ownerLink` gives only links of `origin` with a token) in the document
-	/// of `/_pi-roam/signed-in` that `page` shows, as p4's link page does, and keeps the sign-in token p4 answers with.
+	/// of `/_pi-roam/signed-in` that `page` shows, as Pi Roam's link page does, and keeps the sign-in token Pi Roam
+	/// answers with.
 	///
 	/// Only the token counts: the window loads its own route, wherever the answer's `open` says the link's page would
 	/// go.
 	static func redeem(_ link: URL, on origin: URL, in page: some Evaluator) async -> Redemption {
 		var arguments = arguments(origin)
-		// The token as p4's link page reads it (`location.hash`), posted to the link's page without it.
+		// The token as Pi Roam's link page reads it (`location.hash`), posted to the link's page without it.
 		arguments["link"] = link.path(percentEncoded: true)
 		arguments["token"] = link.fragment(percentEncoded: true) ?? ""
 		let answer = try? await page.evaluate(
@@ -163,8 +167,8 @@ enum PageSignIn {
 
 		"""
 
-	/// The arguments every script gets: the Pi's origin as the browser serializes it, p4's path and key, and the time
-	/// a request may take, in milliseconds.
+	/// The arguments every script gets: the Pi's origin as the browser serializes it, Pi Roam's path and key, and the
+	/// time a request may take, in milliseconds.
 	private static func arguments(_ origin: URL) -> [String: Any] {
 		[
 			"origin": Origin(origin)?.serialized ?? "", "path": PageRoute.signedInPath, "key": storageKey,

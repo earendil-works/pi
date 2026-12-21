@@ -1,8 +1,8 @@
 // How the page shows a plugin (target §21, "Plugins"): by its manifest, never by code it runs. Its title and
 // description are its `plugin.json`'s English, in another language a translation plugin's (`PluginTexts`: the reader's
-// locale, then its base language, else the manifest's); its icon is its manifest's name of p4's set (`pluginIcon`, the
-// shapes icon for none or an unknown name). A list holds `PluginInfo` once for each plugin it shows (`usePluginInfo`),
-// so no answer grows with the number of plugins; the Plugins page translates its own rows' manifests
+// locale, then its base language, else the manifest's); its icon is its manifest's name of Pi Roam's set (`pluginIcon`,
+// the shapes icon for none or an unknown name). A list holds `PluginInfo` once for each plugin it shows
+// (`usePluginInfo`), so no answer grows with the number of plugins; the Plugins page translates its own rows' manifests
 // (`usePluginWords`).
 
 import type { ComposeContext, PluginName, RegistryTable } from "@earendil-works/pi-roam/v1";
@@ -263,13 +263,16 @@ export function usePluginWords(): Words {
 	}, [texts, locale]);
 }
 
-/** The icon of a manifest's icon name: one of p4's set, else (none, or a name outside it) the shapes icon. */
+/** The icon of a manifest's icon name: one of Pi Roam's set, else (none, or a name outside it) the shapes icon. */
 export function pluginIcon(icon: string | null): ComponentType {
 	// Its own names only: an inherited property (`constructor`) is no icon of the set.
 	return icon !== null && Object.hasOwn(ICONS, icon) ? ICONS[icon]! : ShapesIcon;
 }
 
-/** p4's icon set by Material name: the icons `/v1/web` exports, which a manifest names (`PLUGIN_ICONS` on the server). */
+/**
+ * Pi Roam's icon set by Material name: the icons `/v1/web` exports, which a manifest names (`PLUGIN_ICONS` on the
+ * server).
+ */
 const ICONS: Readonly<Record<string, ComponentType>> = {
 	add: AddIcon,
 	apps: AppsIcon,

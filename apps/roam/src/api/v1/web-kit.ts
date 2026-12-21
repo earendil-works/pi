@@ -1,9 +1,9 @@
-// p4's page kit (`@earendil-works/pi-roam/v1/web/kit`): what only the base's component implementations and the page host
-// use, apart from the author's index (`/v1/web`). The things and chrome plugins implement the base's tokens and the
-// page host with it (the registries of kinds' pages, faces and headings and the face rule a replaced Settings face
-// decides by, `thingFaceOf`; the page host's parts; the view choices; the pickers' and the owners' lists; the things
-// plugin's own dialogs and moves; the tokens' props types; the scopes the base's parts draw and what the commands plugin
-// builds the command menu and the key log on), and a third party replacing a token imports what that
+// Pi Roam's page kit (`@earendil-works/pi-roam/v1/web/kit`): what only the base's component implementations and the
+// page host use, apart from the author's index (`/v1/web`). The things and chrome plugins implement the base's tokens
+// and the page host with it (the registries of kinds' pages, faces and headings and the face rule a replaced Settings
+// face decides by, `thingFaceOf`; the page host's parts; the view choices; the pickers' and the owners' lists; the
+// things plugin's own dialogs and moves; the tokens' props types; the scopes the base's parts draw and what the
+// commands plugin builds the command menu and the key log on), and a third party replacing a token imports what that
 // token's implementation needs. A plugin drawing its own pages never needs it. One instance per page, beside `/v1/web`
 // (a host package of the web kind). Browser only.
 

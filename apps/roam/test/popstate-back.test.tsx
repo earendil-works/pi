@@ -1,7 +1,7 @@
-// Back told by `popstate` alone (WebKit's Back in a cross-origin frame, as the Radius shell frames p4, withholds the
-// Navigation API's `currententrychange`), on page stand-ins: the page's address follows it (`useAddress`, what the page
-// host draws by), it closes an open stack of sheets at once (a Forward right after it finds none open), and it closes an
-// open menu (`usePopup`); a Back told both ways is taken once (the sheet's opener told once).
+// Back told by `popstate` alone (WebKit's Back in a cross-origin frame, as the Radius shell frames Pi Roam, withholds
+// the Navigation API's `currententrychange`), on page stand-ins: the page's address follows it (`useAddress`, what the
+// page host draws by), it closes an open stack of sheets at once (a Forward right after it finds none open), and it
+// closes an open menu (`usePopup`); a Back told both ways is taken once (the sheet's opener told once).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

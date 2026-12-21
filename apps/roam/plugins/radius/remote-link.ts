@@ -8,10 +8,10 @@
 //
 // Its heartbeat runs on the wall clock, so a machine that slept finds its socket stale at once.
 //
-// Channels: the owner's, a Radius user's and an admission's to p4's own page, an anonymous joiner's and a joining
-// Radius user's (a join grant) only under the join prefix, each marked as relayed with its principal (`remote-mark.ts`; p4 decides what each may reach); p4's
-// answer to a joiner's channel admits its admission (`x-radius-admit`, `remote-http.ts`) once p4 signed it in; one
-// naming a forward of this device to that forward's program,
+// Channels: the owner's, a Radius user's and an admission's to Pi Roam's own page, an anonymous joiner's and a joining
+// Radius user's (a join grant) only under the join prefix, each marked as relayed with its principal (`remote-mark.ts`;
+// Pi Roam decides what each may reach); Pi Roam's answer to a joiner's channel admits its admission (`x-radius-admit`,
+// `remote-http.ts`) once Pi Roam signed it in; one naming a forward of this device to that forward's program,
 // a visitor's ended once the forward is closed or private; every other is refused with 1008 (the browser sees 403). `channel_tickets=1` asks for a single-use ticket on each WebSocket channel, so
 // pairing it need not authenticate the owner again. `join_prefix` names the base's invite address, where Radius sends
 // a link's visitor with the link's token after it. The upgrade's answer names the Pi's addresses at Radius
@@ -65,7 +65,7 @@ export type LinkParts = {
 	readonly shell: string | undefined;
 	/** The Pi's name at Radius now, read at each connect (`""`: none, Radius keeps the one it has). */
 	name(): string;
-	/** p4's port once it listens. */
+	/** Pi Roam's port once it listens. */
 	port(): number | undefined;
 	/** The server id this Pi is registered as for `owner` at the access's gateway. */
 	serverOf(owner: Principal, context: Context): Promise<string>;
@@ -79,7 +79,7 @@ export type LinkParts = {
 	addresses(addresses: RadiusAddresses): void;
 	/** Told at each connect, once the host socket is open, with the server id it connected as and the name it carried. */
 	connected(server: string, name: string): void;
-	/** The admissions p4 signed in, which its answer to a joining channel of that id takes. */
+	/** The admissions Pi Roam signed in, which its answer to a joining channel of that id takes. */
 	readonly admitted: Admitted;
 };
 
@@ -352,8 +352,8 @@ class HostLink implements ChannelSink {
 	}
 
 	/**
-	 * Opens the owner's or a Radius user's channel to p4's own page, or a forward's (`#openForward`); refuses every
-	 * other with 1008, one p4 can't take now with 1011.
+	 * Opens the owner's or a Radius user's channel to Pi Roam's own page, or a forward's (`#openForward`); refuses every
+	 * other with 1008, one Pi Roam can't take now with 1011.
 	 */
 	#open(message: ChannelOpen): void {
 		const id = message.connection_id;
@@ -500,10 +500,10 @@ class HostLink implements ChannelSink {
 	}
 
 	/**
-	 * The mark of a channel to p4's page at `path` opened by `principal`: the owner, a Radius user (by their id alone:
-	 * the organization Radius names is the Pi's), an admission (a guest), an anonymous joiner and a Radius user with a
-	 * join grant only under the join prefix (`INVITE_PATH`: the invite page, its files and its post), or `undefined` for
-	 * anyone else (refused).
+	 * The mark of a channel to Pi Roam's page at `path` opened by `principal`: the owner, a Radius user (by their id
+	 * alone: the organization Radius names is the Pi's), an admission (a guest), an anonymous joiner and a Radius user
+	 * with a join grant only under the join prefix (`INVITE_PATH`: the invite page, its files and its post), or
+	 * `undefined` for anyone else (refused).
 	 */
 	#markOf(principal: RelayPrincipal | undefined, path: string): MarkedPrincipal | undefined {
 		if (this.#isOwner(principal)) return OWNER_MARK;
@@ -572,7 +572,7 @@ type ForwardOpen = {
 /** An open channel naming a forward: which, its kind, and whether a visitor's. */
 type Forwarded = { readonly forward: string; readonly kind: "http" | "ws"; readonly visitor: boolean };
 
-/** How p4's page's responses pass on. */
+/** How Pi Roam's page's responses pass on. */
 const PAGE: ResponsePass = { kind: "page" };
 
 /** The relay's window of an HTTP channel when its `connection_open` names none: Radius's default. */

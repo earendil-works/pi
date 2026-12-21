@@ -1,4 +1,4 @@
-// The places test plugin: `Place`, a workspace kind for a test that needs workspaces of its own (p4 has no generic
+// The places test plugin: `Place`, a workspace kind for a test that needs workspaces of its own (Pi Roam has no generic
 // workspace kind). Shipped as source with the API, like the faux model provider.
 
 import { join } from "node:path";

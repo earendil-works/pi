@@ -36,7 +36,7 @@ import { pluginTsName, readManifest } from "../src/plugin-manifest.ts";
 /** This checkout's `apps/roam`: its recipe is the one the scaffold reads. */
 const APP = fileURLToPath(new URL("..", import.meta.url));
 
-/** The p4 the tests scaffold against. */
+/** The Pi Roam package the tests scaffold against. */
 const ROAM: PiRoamSource = { kind: "published", root: APP, version: "1.12.0" };
 
 /** Every file the scaffold writes, sorted. */

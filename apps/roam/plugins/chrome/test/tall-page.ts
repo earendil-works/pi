@@ -19,7 +19,7 @@ export const LOOKS = [
 ] as const;
 
 /** The tall view's address on the workspace at `path`. */
-export const tall = (path: readonly string[]) => pathTo(path, "?view=p4-test-tall-view.tall");
+export const tall = (path: readonly string[]) => pathTo(path, "?view=roam-test-tall-view.tall");
 
 /**
  * The Settings face of the workspace at `path`: a page drawn in the main area by no app, its address never corrected,

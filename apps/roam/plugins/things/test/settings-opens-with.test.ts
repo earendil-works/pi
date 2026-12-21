@@ -19,15 +19,18 @@ describe("Opens with on a workspace's Settings", { skip: BROWSER_SKIP }, () => {
 		await paging("anna", async (page, { pi, A, C }) => {
 			await page.open(`/w/${pi}/${A}/${C}/settings`);
 			await press({ page }, '[data-things-opens-with] [role="combobox"]');
-			for (const view of ["p4-test-app.child", "p4-test-app.kids", "p4-test-app.wide"])
+			for (const view of ["roam-test-app.child", "roam-test-app.kids", "roam-test-app.wide"])
 				await page.browser.wait(`document.querySelector('[data-pick-option="view ${view}"]') !== null`);
-			await press({ page }, `[data-pick-option="view p4-test-app.child"]`);
+			await press({ page }, `[data-pick-option="view roam-test-app.child"]`);
 			const chosen = async () =>
 				thingsStore(page.server.host, context).then(
 					async (store) => (await store.workspace(ids.workspace(C), context))?.opensWith,
 				);
 			// Its own setOpensWith wrote the view (an Editor of A is one of C).
-			await eventually(chosen, (opensWith) => opensWith?.kind === "view" && opensWith.view === "p4-test-app.child");
+			await eventually(
+				chosen,
+				(opensWith) => opensWith?.kind === "view" && opensWith.view === "roam-test-app.child",
+			);
 		});
 	});
 
@@ -35,21 +38,21 @@ describe("Opens with on a workspace's Settings", { skip: BROWSER_SKIP }, () => {
 		await paging("anna", async (page, { pi, A, C }) => {
 			await page.open(`/w/${pi}/${A}/settings`);
 			await press({ page }, '[data-things-opens-with] [role="combobox"]');
-			await page.browser.wait(`document.querySelector('[data-pick-option="app p4-test-app.global"]') !== null`);
+			await page.browser.wait(`document.querySelector('[data-pick-option="app roam-test-app.global"]') !== null`);
 			// An app not listed (ERNDL-1550) isn't offered.
 			assert.equal(
 				await page.browser.evaluate(
-					`document.querySelector('[data-pick-option="app p4-test-app.unlisted"]') === null`,
+					`document.querySelector('[data-pick-option="app roam-test-app.unlisted"]') === null`,
 				),
 				true,
-				"p4-test-app.unlisted is not listed: not offered",
+				"roam-test-app.unlisted is not listed: not offered",
 			);
-			await press({ page }, `[data-pick-option="app p4-test-app.global"]`);
+			await press({ page }, `[data-pick-option="app roam-test-app.global"]`);
 			const opensWith = () =>
 				thingsStore(page.server.host, context).then(
 					async (store) => (await store.workspace(ids.workspace(A), context))?.opensWith,
 				);
-			await eventually(opensWith, (value) => value?.kind === "app" && value.app === "p4-test-app.global");
+			await eventually(opensWith, (value) => value?.kind === "app" && value.app === "roam-test-app.global");
 			// At A, its own app is no "Inherited": Default is what A would open with without it.
 			await page.browser.wait(`document.querySelector("[data-things-opens-with]")?.textContent.endsWith("Global")`);
 			await press({ page }, '[data-things-opens-with] [role="combobox"]');
@@ -71,7 +74,10 @@ describe("Opens with on a workspace's Settings", { skip: BROWSER_SKIP }, () => {
 	it("Default reads the app the page host would pick: a nearer Opens with beats an app named higher up", async () => {
 		await paging("anna", async (page, { pi, A, N, M }, writes) => {
 			await writes.store((store, ctx) =>
-				store.setOpensWith({ workspace: A, opensWith: { kind: "app", app: ids.view("p4-test-app.global") } }, ctx),
+				store.setOpensWith(
+					{ workspace: A, opensWith: { kind: "app", app: ids.view("roam-test-app.global") } },
+					ctx,
+				),
 			);
 			await page.open(`/w/${pi}/${A}/${N}/${M}/settings`);
 			await page.browser.wait(

@@ -68,10 +68,10 @@ import Testing
 		defer { try? FileManager.default.removeItem(at: folder) }
 		let inGroup = folder.appending(path: "in-group").path(percentEncoded: false)
 		let leftGroup = folder.appending(path: "left-group").path(percentEncoded: false)
-		// A command the shell waits for, as a login profile's, and a daemon in a session of its own, as p4's supervisor
-		// (it says its pid once it left the group). The daemon writes its pid before it leaves the group, and dies if
-		// it cannot: in the group it ends with the group, out of it by that pid, so a test that fails at any
-		// point ends it.
+		// A command the shell waits for, as a login profile's, and a daemon in a session of its own, as Pi Roam's
+		// supervisor (it says its pid once it left the group). The daemon writes its pid before it leaves the group,
+		// and dies if it cannot: in the group it ends with the group, out of it by that pid, so a test that fails at
+		// any point ends it.
 		let daemonPid = folder.appending(path: "daemon").path(percentEncoded: false)
 		defer { if let daemon = Self.written(in: daemonPid) { kill(daemon, SIGKILL) } }
 		let daemonScript = [

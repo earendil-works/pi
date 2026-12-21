@@ -37,7 +37,7 @@ import { type World, world } from "./world.ts";
 
 /** The kinds registry's value with `info` as the board's registration (a plugin's apply makes a new one). */
 function registered(info: KindInfo): ReadonlyMap<KindName, TableItem<RegisteredKind>> {
-	return new Map([[info.name, { value: { ...withFacts(info), served: [] }, plugin: "p4-test-board" }]]);
+	return new Map([[info.name, { value: { ...withFacts(info), served: [] }, plugin: "roam-test-board" }]]);
 }
 
 /** The store's checks over sources the case changes: the kinds and the policy now. */

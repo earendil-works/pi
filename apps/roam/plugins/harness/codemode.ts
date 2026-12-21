@@ -20,7 +20,7 @@ import {
 export const CODEMODE_HEAP_BYTES = 64 * 1024 * 1024;
 
 /**
- * p4's sandbox: a worker thread per script, started from where `codemode` says (`WorkerRuntime.codemode`), each VM
+ * Pi Roam's sandbox: a worker thread per script, started from where `codemode` says (`WorkerRuntime.codemode`), each VM
  * within `CODEMODE_HEAP_BYTES`.
  */
 export function workerSandbox({ worker }: WorkerRuntime["codemode"]): CodemodeSandbox {

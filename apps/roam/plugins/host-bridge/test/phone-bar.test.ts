@@ -49,7 +49,7 @@ const RAIL = "[data-coding-rail-open]";
 const INBOX = "[data-coding-inbox-entry]";
 const LEFT = "[data-coding-drawer-kept]";
 /** An app with a Close link in its title bar and no rail (`test/plugins/bar-hold`). */
-const CLOSE_APP = "/?app=p4-test-bar-hold.close";
+const CLOSE_APP = "/?app=roam-test-bar-hold.close";
 const element = (selector: string) => `document.querySelector(${JSON.stringify(selector)})`;
 const center = (box: { top: number; height: number }) => box.top + box.height / 2;
 

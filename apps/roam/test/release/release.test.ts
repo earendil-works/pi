@@ -1,4 +1,4 @@
-// The installed release: p4 as `npm run release:roam:local` built, packed and installed it outside the repository.
+// The installed release: Pi Roam as `npm run release:roam:local` built, packed and installed it outside the repository.
 // `PI_ROAM_RELEASE` names the install directory; the release script sets it. Not part of `npm test`: it needs that install.
 // It checks what the package holds (the test model provider `/v1/testing` names among it), the command, this machine's
 // pi-env daemon found in the installed pi-env's `bin/` (a start under `PI_ROAM_LOCAL_PI_ENV=1` needs it), a session's
@@ -66,7 +66,7 @@ const TSC = fileURLToPath(new URL("../../../../node_modules/typescript/bin/tsc",
 const root = await temporaryHome("pi-roam-release-test-");
 after(() => rm(root, { recursive: true, force: true }));
 
-/** Prints this machine's daemon as the installed p4 finds it, then the version it answers with when started. */
+/** Prints this machine's daemon as the installed Pi Roam finds it, then the version it answers with when started. */
 const DAEMON_PROBE = `import { Connection, piEnvDaemons } from "@earendil-works/pi-roam/v1/server";
 const { local } = piEnvDaemons();
 const connection = new Connection({ command: [local] });
@@ -84,7 +84,7 @@ for (const { topic } of SHIPPED_DOCS) {
 	console.log(topic + " " + read.kind + " " + (read.kind === "text" ? read.text.split("\\n")[0] : ""));
 }`;
 
-/** The device policy's folder on Linux, which the installed p4 reads at every start. */
+/** The device policy's folder on Linux, which the installed Pi Roam reads at every start. */
 const ETC_PI = "/etc/pi";
 
 /** The mark of a device policy folder this test made (a dot file: no config file the reader looks for). */
@@ -281,13 +281,13 @@ describe("the installed release", () => {
 
 	// Astra, ERNDL-1252 review round 1: npm hoisted quickjs-wasi, and pi-images since ERNDL-1340; a nested install left
 	// the bundle's wasm unresolved.
-	it("fits an image and runs a script under a nested install too: each wasm is p4's own dependency", async (t) => {
+	it("fits an image and runs a script under a nested install too: each wasm is Pi Roam's own dependency", async (t) => {
 		const nested = join(root, "nested");
 		await mkdir(nested);
 		await cp(join(PI_ROAM_RELEASE, "package.json"), join(nested, "package.json"));
 		const flags = ["--install-strategy=nested", "--omit=dev", "--prefer-offline", "--no-audit", "--no-fund"];
 		await run("npm", ["install", ...flags], { cwd: nested, timeout: 300_000 });
-		// Nothing hoisted: p4's own copies are the ones the bundle can resolve.
+		// Nothing hoisted: Pi Roam's own copies are the ones the bundle can resolve.
 		const modules = join(nested, "node_modules");
 		assert.deepEqual(
 			(await readdir(modules)).filter((name) => !name.startsWith(".")),
@@ -424,9 +424,9 @@ describe("the installed release", () => {
 		}
 	});
 
-	// Network: the repository's tools (TypeScript, Biome, jsdom, Testing Library) come from the registry, p4 and its
-	// workspace packages from the release's tarballs: `PI_ROAM_RELEASE` is `release:roam:local`'s `install/`, its folder the
-	// release `--release` takes (the pieces' trial and the Mac app's smoke have neither, and skip it).
+	// Network: the repository's tools (TypeScript, Biome, jsdom, Testing Library) come from the registry, Pi Roam and
+	// its workspace packages from the release's tarballs: `PI_ROAM_RELEASE` is `release:roam:local`'s `install/`, its
+	// folder the release `--release` takes (the pieces' trial and the Mac app's smoke have neither, and skip it).
 	it("makes a plugin with the release's own `pi-roam plugin new --release`, which installs, formats, checks and tests as after a publish", async (t) => {
 		const dir = join(root, "scaffolded");
 		await mkdir(dir);

@@ -24,7 +24,7 @@ const TREE: StandInPlace = {
 	children: [
 		{
 			workspace: team,
-			kind: ids.kind("p4-test.place"),
+			kind: ids.kind("roam-test.place"),
 			name: "Team",
 			things: [{ thing: gong, kind: BellKind.name, name: "Gong", ticks: ["hear"], shares: true }],
 		},

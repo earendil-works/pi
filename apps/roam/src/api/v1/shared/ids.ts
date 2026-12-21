@@ -1,6 +1,6 @@
-// p4's typed ids (target §2, "Typed ids"), each a brand: type-only, the same JSON, check and fingerprint as the plain
-// schema. Each brand's values are made in one place (named on each), with its one cast; everything read back comes
-// typed through these schemas. The base declares them, as its principals and the page's address hold them.
+// Pi Roam's typed ids (target §2, "Typed ids"), each a brand: type-only, the same JSON, check and fingerprint as the
+// plain schema. Each brand's values are made in one place (named on each), with its one cast; everything read back
+// comes typed through these schemas. The base declares them, as its principals and the page's address hold them.
 
 import { type Brand, int, str } from "@earendil-works/chord";
 import { checkValue } from "./check-value.ts";

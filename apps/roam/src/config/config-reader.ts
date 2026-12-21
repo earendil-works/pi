@@ -106,7 +106,7 @@ export async function openConfig(
 	}
 }
 
-/** The owners of pi's and p4's known files, which an offline check names as what it couldn't check. */
+/** The owners of pi's and Pi Roam's known files, which an offline check names as what it couldn't check. */
 const KNOWN_OWNERS: Readonly<Record<string, { readonly owner: string; readonly format: ConfigFormat }>> = {
 	"keybindings.json": { owner: "pi.commands", format: "jsonc" },
 	"mcp.json": { owner: "pi.mcp", format: "json" },
@@ -118,7 +118,7 @@ const KNOWN_OWNERS: Readonly<Record<string, { readonly owner: string; readonly f
  * rules), and every other config file found (`*.json` in the Pi's config folder, in the device policy's folder, and
  * each `<stem>.d/`'s file) read for its sources, chains, ownership and whether it parses, never a key or a value: no
  * display is known for it, and what only its owner checks is said not checked. `skip` names files in the config
- * folder that are no config (p4's own, where `--dir` puts the config and the data in one folder).
+ * folder that are no config (Pi Roam's own, where `--dir` puts the config and the data in one folder).
  */
 export async function offlineReports(
 	places: ConfigPlaces,

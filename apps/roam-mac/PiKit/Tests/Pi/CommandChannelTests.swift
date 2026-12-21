@@ -1,7 +1,7 @@
-// The command channel's client (CommandChannel.swift) against a socket the test holds (HeldSocket), answering as p4's
-// server does (`apps/roam/src/local-socket.ts`): the origin, the owner link (under `/_pi-roam/`, or the old `/_p4/`),
-// and any server command by its name with its arguments, its value decoded as the caller reads it, a command the Pi
-// does not have told apart, anything else unexpected.
+// The command channel's client (CommandChannel.swift) against a socket the test holds (HeldSocket), answering as
+// Pi Roam's server does (`apps/roam/src/local-socket.ts`): the origin, the owner link (under `/_pi-roam/`, or the old
+// `/_p4/`), and any server command by its name with its arguments, its value decoded as the caller reads it, a command
+// the Pi does not have told apart, anything else unexpected.
 
 import Foundation
 import Testing
@@ -58,7 +58,8 @@ private let starting = #"{"kind":"starting","pid":4242,"workers":[]}"#
 		#expect(held.requests.isEmpty)
 	}
 
-	/// Starting is the status's answer, or the owner link's while the plugins load (p4 answers it with the status).
+	/// Starting is the status's answer, or the owner link's while the plugins load (Pi Roam answers it with the
+	/// status).
 	@Test func aStartingPiIsToldApart() async throws {
 		let held = try HeldSocket(status: starting, command: starting)
 		defer { held.close() }
@@ -98,7 +99,7 @@ private let starting = #"{"kind":"starting","pid":4242,"workers":[]}"#
 		}
 	}
 
-	/// `owner-link` throws while its server does not listen yet (p4's `plugins/sign-in/owner.ts`).
+	/// `owner-link` throws while its server does not listen yet (Pi Roam's `plugins/sign-in/owner.ts`).
 	@Test(
 		arguments: [
 			(

@@ -72,7 +72,7 @@ describe("a kind's parts on the page", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(`document.querySelector("[data-answer]")?.textContent.includes('"letIn":false')`);
 			await part(ledger, "Settings");
 			assert.equal(await browser.evaluate(shown), false, "a bare row has no part");
-			await w.probe("make", { kind: ids.kind("p4-test-lists-probe.poster") });
+			await w.probe("make", { kind: ids.kind("roam-test-lists-probe.poster") });
 			// The kind's make form alone (the frame around it is the add sheet's); its state reaches `onState`.
 			await browser.wait(`document.querySelector("[data-make] [data-poster-make]") !== null`);
 			assert.equal(await browser.evaluate(`document.querySelector("[data-poster-make]").textContent`), "Title");

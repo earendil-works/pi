@@ -1,5 +1,5 @@
-// The skeleton's numbers (ERNDL-954), with p4 launched as its owner starts it, each phase timed at the boundary its
-// label names, in the order a Pi meets them:
+// The skeleton's numbers (ERNDL-954), with Pi Roam launched as its owner starts it, each phase timed at the boundary
+// its label names, in the order a Pi meets them:
 // - the server's launch to ready: `pi-roam server` spawned until it printed its port; the first launch cold
 //   (the release: an empty Node compile cache), then warm;
 // - an apply with nothing changed right after each launch, before any worker, where it builds the worker plugins (the
@@ -46,7 +46,9 @@ const ROAM =
 	release === undefined
 		? COMMAND
 		: [join(release, "install", "node_modules", "@earendil-works", "pi-roam", "dist", "pi-roam.js")];
-console.log(`p4 from ${release === undefined ? "source" : `the release in ${release}`}, Node ${process.versions.node}`);
+console.log(
+	`Pi Roam from ${release === undefined ? "source" : `the release in ${release}`}, Node ${process.versions.node}`,
+);
 
 const results = benchResults("skeleton");
 

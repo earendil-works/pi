@@ -1016,7 +1016,7 @@ export const FLOW_FILES: readonly string[] = [
 	"device-code.ts",
 ].map((file) => `${A}${file}`);
 
-/** Failures those files can throw that no sign-in in p4 reaches, each with why: they need no rule. */
+/** Failures those files can throw that no sign-in in Pi Roam reaches, each with why: they need no rule. */
 export const UNREACHED: readonly (readonly [file: string, source: string, why: string])[] = [
 	[
 		`${A}anthropic.ts`,
@@ -1041,7 +1041,7 @@ export const UNREACHED: readonly (readonly [file: string, source: string, why: s
 	[
 		`${A}openai-codex.ts`,
 		'"OpenAI Codex OAuth is only available in Node.js environments"',
-		"p4's server runs on Node",
+		"Pi Roam's server runs on Node",
 	],
 	[
 		`${A}openai-codex.ts`,
@@ -1061,7 +1061,7 @@ export const UNREACHED: readonly (readonly [file: string, source: string, why: s
 	[
 		`${A}openai-chatgpt.ts`,
 		'"Sign in with ChatGPT requires a device ID (UUID) for this installation"',
-		"p4 gives every sign-in its device id (`credential-flows.ts`)",
+		"Pi Roam gives every sign-in its device id (`credential-flows.ts`)",
 	],
 	[`${A}kimi-coding.ts`, '"Kimi Code token refresh aborted"', "a refresh, never a sign-in"],
 	[

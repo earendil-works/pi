@@ -1,4 +1,4 @@
-// The end-to-end walk's test plugin (ERNDL-1250 test 18): a model provider kind (`p4-test-walk.provider`: its worker
+// The end-to-end walk's test plugin (ERNDL-1250 test 18): a model provider kind (`roam-test-walk.provider`: its worker
 // part gives a faux provider scripted with the document tools' turn), the session worker's object a test sends to the
 // agent through (`Walk`), and a gate on the server a script's `walk__wait` call waits at (`WalkGate`), so a test changes
 // a tick while the script waits.

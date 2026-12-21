@@ -1,4 +1,4 @@
-// p4's API v1 for server facets (`@earendil-works/pi-roam/v1/server`): the base's names for server code.
+// Pi Roam's API v1 for server facets (`@earendil-works/pi-roam/v1/server`): the base's names for server code.
 // It re-exports the packages it pins, one instance per server. Its things layer side: target §3-§15.
 
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
@@ -50,7 +50,7 @@ import type {
 import "./index.ts";
 
 // Chord's `uuidv7`, `/v1`'s: it takes the place of pi-ai's (its root is re-exported whole below), so every `/v1*` entry
-// gives the same function, one generator for the ids p4 and its plugins mint (pi-ai and Durable keep their own).
+// gives the same function, one generator for the ids Pi Roam and its plugins mint (pi-ai and Durable keep their own).
 export { uuidv7 } from "@earendil-works/chord";
 // Chord Delta's ops, for a store that takes changes as ops from a page or a model (the HTML widgets' state), checked at
 // the boundary (`assertDeltaOp`); the store applies them through its document's draft.
@@ -86,7 +86,7 @@ export {
 	 */
 	processLock,
 } from "@earendil-works/chord/workers/child";
-// Durable's and pi-ai's roots whole, tied to the versions p4 pins.
+// Durable's and pi-ai's roots whole, tied to the versions Pi Roam pins.
 export * from "@earendil-works/pi-ai";
 // When pi-ai's built-in model data was generated, read from its manifest alone (no provider loaded): a remote catalog
 // is used only when it is newer.

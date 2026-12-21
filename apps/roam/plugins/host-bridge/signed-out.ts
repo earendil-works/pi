@@ -1,5 +1,5 @@
-// The signed-out page's bridge (`spec/README.md`, "Signed out"): p4 starts no plugin without a sign-in, so the base
-// runs this as plain script in every page's HTML. It speaks the handshake and says `signedOut` to a host naming
+// The signed-out page's bridge (`spec/README.md`, "Signed out"): Pi Roam starts no plugin without a sign-in, so the
+// base runs this as plain script in every page's HTML. It speaks the handshake and says `signedOut` to a host naming
 // `signIn`; it reads only what it uses of the host's messages and carries no schema code, so the HTML stays small.
 
 import { Handshake, type NumberedHello, type NumberedValues } from "./handshake.ts";

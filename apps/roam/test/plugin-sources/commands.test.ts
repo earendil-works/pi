@@ -1,6 +1,6 @@
-// The commands plugin sources run (`src/plugin-sources/commands.ts`): a failure told in p4's words with the output kept
-// for the log only (its end, bounded in bytes; terminal controls stripped), the deadline and the output bound killing the command, an abort
-// rejecting with the context's reason; npm found in the running Node's distribution.
+// The commands plugin sources run (`src/plugin-sources/commands.ts`): a failure told in Pi Roam's words with the output
+// kept for the log only (its end, bounded in bytes; terminal controls stripped), the deadline and the output bound
+// killing the command, an abort rejecting with the context's reason; npm found in the running Node's distribution.
 
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
@@ -37,7 +37,7 @@ describe("runCommand", () => {
 		assert.equal(await node("process.stdout.write('hello')"), "hello");
 	});
 
-	it("tells a failure in p4's words; the output, controls stripped, is for the log", async () => {
+	it("tells a failure in Pi Roam's words; the output, controls stripped, is for the log", async () => {
 		const error = await failure(node("process.stderr.write('\\u001b[31mE404\\u001b[0m not found'); process.exit(1)"));
 		assert.equal(error.message, "the step failed (exit 1)");
 		assert.equal(error.output, "E404 not found");

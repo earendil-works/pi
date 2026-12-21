@@ -31,7 +31,7 @@ import { ResultsRow } from "../rows/results-row.tsx";
 import type { CallRef, ResultRef } from "../rows.ts";
 import { TranscriptContext, type TranscriptShared } from "../transcript-context.ts";
 
-const probe = plugin("p4-results-probe");
+const probe = plugin("roam-results-probe");
 const messages = probe.messages({
 	en: {
 		charts: (count: number) => (count === 1 ? "Made 1 chart" : `Made ${count} charts`),
@@ -104,7 +104,10 @@ describe("a turn's results", () => {
 	});
 
 	async function opened(): Promise<PageStandIns> {
-		page = await pageStandIns({ builtIns: BUILT_INS, facets: [{ name: "p4-results-probe", facet: cards }] }, context);
+		page = await pageStandIns(
+			{ builtIns: BUILT_INS, facets: [{ name: "roam-results-probe", facet: cards }] },
+			context,
+		);
 		return page;
 	}
 
@@ -139,7 +142,7 @@ describe("a turn's results", () => {
 
 	/** Where the chart card places a script's calls' results (`resultPlacement`, as the rows ask it). */
 	const placement = resultPlacement(
-		new Map([["chart", { plugin: "p4-results-probe", value: { tool: "chart", card: { result: Made } } }]]),
+		new Map([["chart", { plugin: "roam-results-probe", value: { tool: "chart", card: { result: Made } } }]]),
 		session,
 	);
 
@@ -240,7 +243,10 @@ describe("PathChip", () => {
 	// The token's implementation from this source: the contexts a transcript provides are this module's (the built-in
 	// facet's bundle has its own copies); the token itself, drawn by the built-in, below and in the browser.
 	it("is a chip at once, asking nothing; a press opens what it names, offers several, or says none was found", async () => {
-		page = await pageStandIns({ builtIns: BUILT_INS, facets: [{ name: "p4-results-probe", facet: cards }] }, context);
+		page = await pageStandIns(
+			{ builtIns: BUILT_INS, facets: [{ name: "roam-results-probe", facet: cards }] },
+			context,
+		);
 		const opens: unknown[] = [];
 		const side: SessionSide = { area: "area", open: (...args: unknown[]) => void opens.push(args) };
 		const read = paths();

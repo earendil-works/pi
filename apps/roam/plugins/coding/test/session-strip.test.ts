@@ -122,7 +122,7 @@ describe("a session's area on a phone", { skip: BROWSER_SKIP }, () => {
 			);
 			const first = await makeDocument(w, "Release notes");
 			await makeDocument(w, "More");
-			await w.page.open(pathTo([w.pi, w.p3], "?app=p4-coding-frame-probe.app"));
+			await w.page.open(pathTo([w.pi, w.p3], "?app=roam-coding-frame-probe.app"));
 			const frame = `[data-coding-session='${w.deployFix}']`;
 			await recall(w, first, frame);
 			const { browser } = w.page;

@@ -81,7 +81,7 @@ describe("the install's default app", () => {
 	});
 
 	it("takes an app id's characters only", async () => {
-		const taken = ["acme.board.app", "a", "x".repeat(256), "p4-test-home.launcher", "ab-c.d"];
+		const taken = ["acme.board.app", "a", "x".repeat(256), "roam-test-home.launcher", "ab-c.d"];
 		const refused = [
 			"Not a view",
 			"",

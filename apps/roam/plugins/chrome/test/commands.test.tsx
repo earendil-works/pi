@@ -18,7 +18,7 @@ import { Language } from "../language-preference.ts";
 import { Theme } from "../preferences.ts";
 import { A, C, chromeStandIns, HOST_KEEPS, PI } from "./chrome-stand-ins.tsx";
 
-const AT_C = `/w/${PI}/${A}/${C}?app=p4-test-app.app`;
+const AT_C = `/w/${PI}/${A}/${C}?app=roam-test-app.app`;
 
 /** The rows drawn with an icon: on a page of choices, the checked one. */
 function checked(): readonly string[] {
@@ -106,14 +106,14 @@ describe("the chrome's commands", () => {
 		await waitFor(() => assert.deepEqual(rows(), ["Global", "App", "Nested"], "the listed ones, in plugin order"));
 		await pickRow(page, "Nested");
 		await waitFor(menuClosed);
-		await waitFor(() => assert.ok(page!.history.url.endsWith(`/${C}?app=p4-test-app.nested`), page!.history.url));
+		await waitFor(() => assert.ok(page!.history.url.endsWith(`/${C}?app=roam-test-app.nested`), page!.history.url));
 	});
 
 	it("Switch app at home moves home in the app picked", async () => {
-		page = await chromeStandIns({ address: "/?app=p4-test-app.app", commands: true }, context);
+		page = await chromeStandIns({ address: "/?app=roam-test-app.app", commands: true }, context);
 		await openMenu(page, "Switch app…");
 		await pickRow(page, "Switch app…");
 		await pickRow(page, "Global");
-		await waitFor(() => assert.equal(page!.history.url, "/?app=p4-test-app.global"));
+		await waitFor(() => assert.equal(page!.history.url, "/?app=roam-test-app.global"));
 	});
 });

@@ -243,11 +243,11 @@ describe("a run's processes", { skip: SIGNALS }, () => {
 			assert.match(stdout, /timed out/);
 			await gone(started.supervisor);
 			await gone(started.server);
-			assert.match(stderr, /p4 tests: ended \d+ process(es)? the run left under /);
+			assert.match(stderr, /Pi Roam tests: ended \d+ process(es)? the run left under /);
 			if (process.platform === "linux") {
 				await gone(started.ofJob);
 				const log = readFileSync(join(logs, readdirSync(logs)[0]), "utf8");
-				assert.match(log, /^✖ p4 tests: sent SIGTERM to 1 process the job left running$/m);
+				assert.match(log, /^✖ Pi Roam tests: sent SIGTERM to 1 process the job left running$/m);
 			}
 			assert.ok(runs(started.reader), "the reader of the run's log runs on");
 			assert.deepEqual(

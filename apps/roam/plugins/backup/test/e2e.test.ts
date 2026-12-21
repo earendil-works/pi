@@ -1,13 +1,13 @@
-// The backup plugin end to end, on p4's real server: whether the Pi is backed up and where backups go are stored, so
-// they survive a restart and a reload of the plugin while the owner holds the backup thing; after the reload a folder
-// target still opens. A session's worker (a process) backs it up: what its store commits (here through the probe
+// The backup plugin end to end, on Pi Roam's real server: whether the Pi is backed up and where backups go are stored,
+// so they survive a restart and a reload of the plugin while the owner holds the backup thing; after the reload a
+// folder target still opens. A session's worker (a process) backs it up: what its store commits (here through the probe
 // plugin's writer, until the transcript lands: ERNDL-1267) reaches the chosen folder through the server, the owner's
 // list shows the session synced, and a restore from the folder holds what the session committed. The catch-up uploads
 // sessions nobody opens once backup is on, and goes on after a restart in the middle. A Pi whose stored backup is on
 // to a folder starts under device policy locking backup off: while the lock is applied nothing uploads (the server's
 // store, the sessions the catch-up would walk), and once it is in force backup is off with the folder still empty; a
 // lock from pi.json is kept through a reload of the plugin while the owner holds the backup thing.
-// p4-test: heavy (launches a copy of p4 or applies with builds: a few at once, scripts/test-plan.ts)
+// roam-test: heavy (launches a copy of Pi Roam or applies with builds: a few at once, scripts/test-plan.ts)
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
@@ -64,7 +64,7 @@ const PROBE = fileURLToPath(new URL("../../../test/plugins/backup-probe/", impor
 const RADIUS_ACCESS = fileURLToPath(new URL("../../../test/plugins/radius-access/", import.meta.url));
 
 /** Who makes the tests' sessions. */
-const BY = { kind: "plugin", plugin: ids.plugin("p4-test-backup-probe") } as const;
+const BY = { kind: "plugin", plugin: ids.plugin("roam-test-backup-probe") } as const;
 
 /** The folder target uses This device. Only the cases with sessions need the runner and the probe's worker. */
 const folderServer = { leaveOut: onlyBuiltIns("backup", "environments"), bases: "installed" } as const;

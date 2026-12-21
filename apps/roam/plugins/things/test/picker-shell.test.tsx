@@ -78,8 +78,8 @@ describe("PickerShell", () => {
 
 /** A command a choice handles. */
 const Pick: Command = {
-	id: "p4-test-picker.pick",
-	title: plugin("p4-test-picker")
+	id: "roam-test-picker.pick",
+	title: plugin("roam-test-picker")
 		.messages({ en: { pick: "Pick" } })
 		.message("pick"),
 };

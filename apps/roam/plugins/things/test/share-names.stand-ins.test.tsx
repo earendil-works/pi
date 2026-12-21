@@ -21,7 +21,7 @@ const plan = ids.thing("plan", DocumentKind);
 const guest = ids.person("guest");
 const kim = { kind: "person", person: ids.person("kim") } as const;
 const agents = { kind: "agent", session: ids.session("chat") } as const;
-const OPERATOR = "p4-test-agent-kit.operator";
+const OPERATOR = "roam-test-agent-kit.operator";
 
 /** The reader Anna's row in Team: an Admin there. */
 const ANNAS = shareRow({ kind: "person", person: ANNA }, "Anna", "admin", null);
@@ -129,7 +129,7 @@ for (const viewport of [DESKTOP, PHONE])
 						roles: {
 							people: [],
 							agents: [
-								{ name: OPERATOR, label: { namespace: "p4-test-agent-kit", key: "operator", params: [] } },
+								{ name: OPERATOR, label: { namespace: "roam-test-agent-kit", key: "operator", params: [] } },
 							],
 						},
 					}),

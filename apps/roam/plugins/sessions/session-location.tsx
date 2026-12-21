@@ -118,7 +118,7 @@ function ReadOnly({
 	const home = useHome(session, value.machine);
 	if (machines === undefined || devices.kind !== "ready") return null;
 	const machine = machines.find((row) => row.machine === value.machine)?.name ?? value.machine;
-	// This device is where p4 runs: on the line its folder alone says where.
+	// This device is where Pi Roam runs: on the line its folder alone says where.
 	const here = look === "line" && devices.rows.some((row) => row.thing === value.machine);
 	return <Line folder={value.folder} here={here} home={home} look={look} machine={machine} />;
 }

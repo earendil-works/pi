@@ -1,12 +1,12 @@
-// The source "This Mac": the Pis of this Mac, as `pi-roam list --json` gives them (p4 owns what a Pi is), run through
-// PiRoamCommand.swift. Its answer is wire input, a trust boundary: version 1 only, a state p4 has no code for is `unknown`
-// (the codes, not the text's words), a Pi without its data directory or with a name p4 does not take (`Pi.isPiName`:
-// the name goes into the cover's command) is left out and logged; a bad answer, or a run that failed, keeps the Pis
-// before in the listing `failed` and is logged.
+// The source "This Mac": the Pis of this Mac, as `pi-roam list --json` gives them (Pi Roam owns what a Pi is), run
+// through PiRoamCommand.swift. Its answer is wire input, a trust boundary: version 1 only, a state Pi Roam has no code
+// for is `unknown` (the codes, not the text's words), a Pi without its data directory or with a name Pi Roam does not
+// take (`Pi.isPiName`: the name goes into the cover's command) is left out and logged; a bad answer, or a run that
+// failed, keeps the Pis before in the listing `failed` and is logged.
 //
 // The default Pi is always listed, first: the app starts it, and no other. Its data directory is the one the app's
-// start asks (`Pi.ID.presumedRoute`, LocalPi.swift), whatever p4 says, so its windows and its start reach the same Pi;
-// its state is as p4 lists it, else `unknown`.
+// start asks (`Pi.ID.presumedRoute`, LocalPi.swift), whatever Pi Roam says, so its windows and its start reach the same
+// Pi; its state is as Pi Roam lists it, else `unknown`.
 //
 // Each Pi says the Radius server id it registered as (`radiusServer`), so the directory makes one Pi of it and the Pi
 // the Radius account lists as its own with that id, This Mac's (PiDirectory.swift). This source finds it, as it alone
@@ -145,7 +145,7 @@ final class ThisMacSource: PiSource {
 
 	/// Why a list was not taken.
 	enum ListFailure: Error, Equatable {
-		/// p4 ended otherwise than with 0: how, and its last line on standard error.
+		/// Pi Roam ended otherwise than with 0: how, and its last line on standard error.
 		case ended(ChildEnd, line: String?)
 		/// The answer is no JSON object of version 1 with its `pis`.
 		case badAnswer
@@ -157,9 +157,9 @@ final class ThisMacSource: PiSource {
 	///
 	/// Its shape: `{ "v": 1, "pis": [{ "name", "state", "port", "dataDir", "error"? }] }`.
 	///
-	/// A trust boundary: another version or a malformed answer throws; a state p4 has no code for is `unknown`; a Pi
-	/// without a name p4 takes, or without a data directory as an absolute path with no NUL, is left out (logged). Off
-	/// the caller's actor (`@concurrent`): it parses up to `ChildProcess.outputLimit`.
+	/// A trust boundary: another version or a malformed answer throws; a state Pi Roam has no code for is `unknown`; a
+	/// Pi without a name Pi Roam takes, or without a data directory as an absolute path with no NUL, is left out
+	/// (logged). Off the caller's actor (`@concurrent`): it parses up to `ChildProcess.outputLimit`.
 	@concurrent static func read(_ output: Data) async throws -> [Listed] {
 		struct Version: Decodable { let v: Int }
 		struct Answer: Decodable {

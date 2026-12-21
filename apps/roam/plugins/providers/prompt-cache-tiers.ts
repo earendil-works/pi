@@ -1,6 +1,6 @@
 // The prompt cache tiers of a model provider's models on the server (`ModelProviderPromptCache`): read from each listed
 // model's pi-ai definition (`model.promptCache`), as the thing's kind gives it (`ModelDefinitions`), so any kind's
-// Settings part shows the prompt cache rows exactly where its models have tiers, and p4 names no provider for it.
+// Settings part shows the prompt cache rows exactly where its models have tiers, and Pi Roam names no provider for it.
 // Read again at each change of the models, of their refresh time (a catalog refresh may change only their tiers) and
 // of the kinds' definitions, none published while a read is under way; a definition that can't be read leaves the
 // tiers unknown (none), reported, never a failed object. Every listed model's definition is read (copied, for a

@@ -162,7 +162,7 @@ async function showDevice(shown: boolean): Promise<void> {
 	await store.setSwitch({ workspace: h.workspace, item: { kind: "thing", thing: device }, shown }, context);
 }
 
-/** A doc of p4's `docs/`. */
+/** A doc of Pi Roam's `docs/`. */
 const file = (name: string) => readFile(new URL(`../../../docs/${name}.md`, import.meta.url), "utf8");
 
 /** Every listed doc's path and every listed plugin's folder: none without Work. */

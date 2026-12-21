@@ -38,7 +38,7 @@ const LOADING: PageShown = { kind: "loading" };
 const TARGET = { kind: "workspace", workspace: LAB } as const;
 const ROWS: readonly PathRow[] = [PI, LAB].map((workspace) => ({
 	workspace,
-	kind: ids.kind("p4-test.place"),
+	kind: ids.kind("roam-test.place"),
 	name: workspace,
 	present: true,
 	opensWith: null,

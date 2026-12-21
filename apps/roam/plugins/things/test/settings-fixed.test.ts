@@ -43,14 +43,14 @@ describe("a fixed thing's Settings", { skip: BROWSER_SKIP }, () => {
 					w.page.browser.wait(
 						`document.querySelector("[data-things-fixed-line]")?.textContent === ${JSON.stringify(text)}`,
 					);
-				const crew = await made(ids.kind("p4-test-fixed-probe.crew"), "Crew");
+				const crew = await made(ids.kind("roam-test-fixed-probe.crew"), "Crew");
 				// Every value the line's marker takes, from the document's start: the line shows only once its workspace
 				// kind is known, never first with the generic words.
 				await recordAttribute(w.page, "data-things-fixed-line");
 				await w.probe("settings-thing", { w: crew.workspace, t: crew.badge });
 				await w.shows("[data-things-head] [data-things-rename-open]");
 				await lineReads("Part of this crew: it can't be removed or moved.");
-				assert.deepEqual(await attributeValues(w.page, "data-things-fixed-line"), ["p4-test-fixed-probe.crew"]);
+				assert.deepEqual(await attributeValues(w.page, "data-things-fixed-line"), ["roam-test-fixed-probe.crew"]);
 				for (const absent of ["[data-things-delete]", "[data-things-move-open]", "[data-things-manage]"])
 					assert.ok(await w.gone(absent), absent);
 				// The line right under the head, no Manage heading over it.
@@ -73,7 +73,7 @@ describe("a fixed thing's Settings", { skip: BROWSER_SKIP }, () => {
 					assert.ok(await w.gone(`${sheet} ${absent}`), absent);
 				assert.match(await w.page.browser.text(sheet), /Part of this crew: it can't be removed or moved\./);
 				// A workspace kind that words no line: the things layer's.
-				const bare = await made(ids.kind("p4-test-fixed-probe.bare"), "Bare");
+				const bare = await made(ids.kind("roam-test-fixed-probe.bare"), "Bare");
 				await w.probe("settings-thing", { w: bare.workspace, t: bare.badge });
 				await lineReads("Part of this workspace: it can't be removed or moved.");
 				assert.deepEqual(w.page.browser.errors, []);
@@ -97,7 +97,7 @@ describe("a fixed thing's Settings", { skip: BROWSER_SKIP }, () => {
 				// The helpers: seeded in Pi, fixed, only an agents' tick, so no person is let in.
 				const tools = await w.store(
 					async (store, ctx) =>
-						(await store.placesIn(w.pi, ctx)).find(({ kind }) => kind === "p4-test-fixed-probe.helpers")!.thing,
+						(await store.placesIn(w.pi, ctx)).find(({ kind }) => kind === "roam-test-fixed-probe.helpers")!.thing,
 				);
 				const row = `${FACE} [data-things-row="${tools}"]`;
 				await w.probe("settings", { w: w.pi });

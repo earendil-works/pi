@@ -140,7 +140,7 @@ const FILE: MentionPart = {
 };
 
 /** Where another app places the start screen: p3 in the probe app. */
-const ADDRESS = `${pathTo([PI, P3])}?app=p4-coding-start-probe.app`;
+const ADDRESS = `${pathTo([PI, P3])}?app=roam-coding-start-probe.app`;
 
 /**
  * The start screen placed by the probe app at p3 at `viewport`, p3's Defaults with `MODEL` (sharing new sessions, or

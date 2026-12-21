@@ -2,11 +2,11 @@
 // every step (the system, home and round trip shown); a passphrase-protected key opens through the askpass broker; the
 // reach step tells a refused port and a host that doesn't exist; the host-key step finds a new key, a key matching the
 // server user's `~/.ssh/known_hosts`, and a changed key (failed, naming both fingerprints); the sign-in step names the
-// methods the host offers when it refuses; the Pi step tells a system p4 has no daemon for; a run without a sign-in
-// stops after the host key; a wrong password through the broker and a master is refused naming the methods; a run
-// never rejects, and ends at its deadline as a failed step with nothing left running, also when the end comes while an
-// ssh it started still runs, signing in or starting Pi (the run resolves only once that ssh exited). A password that signs in runs in
-// `password.e2e.test.ts` (it needs a real account's password).
+// methods the host offers when it refuses; the Pi step tells a system Pi Roam has no daemon for; a run without a
+// sign-in stops after the host key; a wrong password through the broker and a master is refused naming the methods; a
+// run never rejects, and ends at its deadline as a failed step with nothing left running, also when the end comes while
+// an ssh it started still runs, signing in or starting Pi (the run resolves only once that ssh exited). A password that
+// signs in runs in `password.e2e.test.ts` (it needs a real account's password).
 
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
@@ -238,7 +238,7 @@ describe("Test connection", { skip: SSHD_SKIP }, () => {
 		}
 	});
 
-	it("Pi on the host: a system p4 has no daemon for", async () => {
+	it("Pi on the host: a system Pi Roam has no daemon for", async () => {
 		const empty = join(dir, "no-daemons");
 		await mkdir(empty, { recursive: true });
 		const named = process.env.PI_ROAM_PI_ENV_DAEMONS;

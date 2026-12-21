@@ -1,13 +1,13 @@
 // A plugin source on the Plugins page (target §21, "Plugin sources"): its Source section, shown in its plugins' own
 // view and in the sheet of a source with no plugin to show it (installing, failed, missing, refused, needing another
-// p4). The section says the source's label, the version running, whether it is pinned, where it is listed, the other
-// plugins it holds, what it asks for when that differs from what runs, how it stands and its last update check; its acts
-// are Update to the version that check found, Retry (after a failure, a folder come back, a change not on disk yet) and
-// Remove (a source added here only: pi.json's is the file's to edit, the device policy's can't be). A removal asks
-// first, naming the plugins that stop; a source removed from a plugin's own view goes back to the list. What a change
-// couldn't do (a removal's, an update's, a retry's), and the plugins needing the removed ones, stay on the Plugins page
-// and in a plugin's view as a notice (`SourceNotice`: the section and its buttons go with its source and its offers); a
-// removal that didn't go through says why under its button. In a plugin's own view the section ends
+// Pi Roam version). The section says the source's label, the version running, whether it is pinned, where it is listed,
+// the other plugins it holds, what it asks for when that differs from what runs, how it stands and its last update
+// check; its acts are Update to the version that check found, Retry (after a failure, a folder come back, a change not
+// on disk yet) and Remove (a source added here only: pi.json's is the file's to edit, the device policy's can't be). A
+// removal asks first, naming the plugins that stop; a source removed from a plugin's own view goes back to the list.
+// What a change couldn't do (a removal's, an update's, a retry's), and the plugins needing the removed ones, stay on
+// the Plugins page and in a plugin's view as a notice (`SourceNotice`: the section and its buttons go with its source
+// and its offers); a removal that didn't go through says why under its button. In a plugin's own view the section ends
 // with What's new: "Updated from 1.2.0" and the plugin's CHANGELOG entries above that version's `## [1.2.0]` heading
 // (`changelogSince`; with no such heading the whole CHANGELOG, saying earlier versions aren't marked), the boundary the
 // source's record keeps per plugin.

@@ -3,11 +3,11 @@
 // authenticator's paths mark the principals they make, which a spread, `Object.assign`, JSON or a structured clone
 // drops); one whose sign-in a request just before ended answers 204 too, and so does one whose plugin reloaded between
 // its authentication and its handler; a sign-in another authenticator issued is refused (403) and nothing ends, also
-// when its token has the plugin's format. On p4's real server the same after a real edit and apply of the plugin (its
-// code built and evaluated again) between a request's authentication and its handler. On p4's real server: the answer,
-// then its links close, another sign-in of the same person staying; a request without a token, or with one ended
-// already, gets Chord's 401, as every route that needs a principal answers.
-// p4-test: heavy (launches a copy of p4 or applies with builds: a few at once, scripts/test-plan.ts)
+// when its token has the plugin's format. On Pi Roam's real server the same after a real edit and apply of the plugin
+// (its code built and evaluated again) between a request's authentication and its handler. On Pi Roam's real server:
+// the answer, then its links close, another sign-in of the same person staying; a request without a token, or with one
+// ended already, gets Chord's 401, as every route that needs a principal answers.
+// roam-test: heavy (launches a copy of Pi Roam or applies with builds: a few at once, scripts/test-plan.ts)
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -256,7 +256,7 @@ describe("the sign-out route", () => {
 	});
 });
 
-describe("signing out on p4's server", () => {
+describe("signing out on Pi Roam's server", () => {
 	it("ends the request's own sign-in and answers, then its links close; another of the person's stays", async () => {
 		const server = await testServer({}, context);
 		try {

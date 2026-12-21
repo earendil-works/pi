@@ -3,11 +3,11 @@
 // identity is what a window keeps across launches (its restored value, PiWindow.swift); its state is its source's last
 // word on it; its routes say how a window reaches it, best first.
 //
-// This Mac's Pis are named by p4's names (`pi-roam --pi <name>`; the default Pi is `default`), their data directories
-// in the Pis folder (`packages/env/docs/paths.md`). A Pi's name is p4's rule wherever the app reads one (`pi-roam
-// list`'s answer) or uses one (the command a cover offers to copy): it holds nothing a shell reads. A Pi of the Radius
-// account the default Pi is signed in to (RadiusSource.swift) is named by where Radius keeps it: its gateway, its
-// organization and its Radius server id. A Pi of this Mac that registered with Radius says its server id
+// This Mac's Pis are named by Pi Roam's names (`pi-roam --pi <name>`; the default Pi is `default`), their data
+// directories in the Pis folder (`packages/env/docs/paths.md`). A Pi's name is Pi Roam's rule wherever the app reads
+// one (`pi-roam list`'s answer) or uses one (the command a cover offers to copy): it holds nothing a shell reads. A Pi
+// of the Radius account the default Pi is signed in to (RadiusSource.swift) is named by where Radius keeps it: its
+// gateway, its organization and its Radius server id. A Pi of this Mac that registered with Radius says its server id
 // (`radiusServer`), so the directory makes one Pi of it and the account's own Pi of that id, this Mac's; while it runs,
 // it is named by the name an owner gave it at Radius, if any (ThisMacSource.swift).
 
@@ -75,11 +75,11 @@ public struct Pi: Identifiable, Hashable, Sendable {
 }
 
 extension Pi {
-	/// The default Pi's name, as p4 names it.
+	/// The default Pi's name, as Pi Roam names it.
 	static let defaultName = "default"
 
-	/// Whether p4 takes `name` as a Pi's name (`apps/roam/src/files.ts`, `isPiName`): a lower case letter or a digit,
-	/// then up to 31 of them, `-` or `_`.
+	/// Whether Pi Roam takes `name` as a Pi's name (`apps/roam/src/files.ts`, `isPiName`): a lower case letter or a
+	/// digit, then up to 31 of them, `-` or `_`.
 	static func isPiName(_ name: String) -> Bool {
 		let scalars = Array(name.unicodeScalars)
 		guard let first = scalars.first, (1...32).contains(scalars.count), isLetterOrDigit(first) else { return false }
@@ -94,13 +94,13 @@ extension Pi {
 	/// The folder of the data directories of a Mac's Pis, each named as its Pi, for the home folder `home`:
 	/// `<home>/Library/Application Support/Pi/pis` (`packages/env/docs/paths.md`).
 	///
-	/// No variable moves it, as none moves p4's on macOS: the app started from Finder sees no shell's, and must find
-	/// the Pi `pi-roam` in Terminal runs.
+	/// No variable moves it, as none moves Pi Roam's on macOS: the app started from Finder sees no shell's, and must
+	/// find the Pi `pi-roam` in Terminal runs.
 	static func pisFolder(home: URL) -> URL {
 		home.appending(path: "Library/Application Support/Pi/pis", directoryHint: .isDirectory)
 	}
 
-	/// The data directory p4 keeps the Pi `name` in, for the home folder `home`: in its Pis folder.
+	/// The data directory Pi Roam keeps the Pi `name` in, for the home folder `home`: in its Pis folder.
 	static func dataDirectory(of name: String, home: URL) -> URL {
 		pisFolder(home: home).appending(path: name, directoryHint: .isDirectory)
 	}
@@ -136,10 +136,10 @@ extension Pi.ID {
 	}
 
 	/// The command that starts it in Terminal: `pi-roam` for the default Pi, else `pi-roam --pi <name>`; none for a
-	/// name p4 does not take (a value restored from another version, say), which p4 would refuse, and none for a Radius
-	/// Pi, which runs elsewhere.
+	/// name Pi Roam does not take (a value restored from another version, say), which Pi Roam would refuse, and none
+	/// for a Radius Pi, which runs elsewhere.
 	///
-	/// A name p4 takes needs no quoting: it holds nothing the shell reads.
+	/// A name Pi Roam takes needs no quoting: it holds nothing the shell reads.
 	var command: String? {
 		switch self {
 		case .local(Pi.defaultName): "pi-roam"

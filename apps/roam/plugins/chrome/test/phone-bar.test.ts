@@ -20,7 +20,7 @@ describe("the phone's bar", { skip: BROWSER_SKIP }, () => {
 		await chromePage(
 			"anna",
 			async (page, { pi, A, C }) => {
-				await page.open(`/w/${pi}/${A}/${C}?app=p4-test-app.global`);
+				await page.open(`/w/${pi}/${A}/${C}?app=roam-test-app.global`);
 				await page.browser.wait(`document.querySelector('[data-title-bar-slot="end"] [data-account]') !== null`);
 				await page.browser.wait(`document.querySelector("[data-connection]") === null`);
 				const account = "[data-account]";

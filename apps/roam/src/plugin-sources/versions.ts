@@ -1,11 +1,11 @@
-// Versions in the base (semver lives here: facets can't import it): whether a package's p4 peer range admits this p4,
-// what `npm view` offers for a source (a trust boundary), and the one update a source's offers make.
+// Versions in the base (semver lives here: facets can't import it): whether a package's Pi Roam peer range admits this
+// Pi Roam, what `npm view` offers for a source (a trust boundary), and the one update a source's offers make.
 
 import type { Artifact, UpdateCheck } from "@earendil-works/pi-roam/v1";
 import semver from "semver";
 import type { NpmWant } from "./source.ts";
 
-/** p4's package name, as a plugin's `package.json` declares its peer. */
+/** Pi Roam's package name, as a plugin's `package.json` declares its peer. */
 export const PI_ROAM_PACKAGE = "@earendil-works/pi-roam";
 
 /** An npm package's artifact: what an npm source runs. */
@@ -14,14 +14,14 @@ export type NpmArtifact = Extract<Artifact, { kind: "npm" }>;
 /** One version `npm view` answered for a source: its name, version and declared peers (unchecked). */
 export type NpmOffer = { readonly name: string; readonly version: string; readonly peerDependencies: unknown };
 
-/** Whether `range` (a `package.json` peer range) admits `version` (the running p4's), prereleases included. */
+/** Whether `range` (a `package.json` peer range) admits `version` (the running Pi Roam's), prereleases included. */
 export function peerRangeFits(range: string, version: string): boolean {
 	return semver.satisfies(version, range, { includePrerelease: true });
 }
 
 /**
- * The `@earendil-works/pi-roam` peer range `pkg` (a parsed `package.json`: a trust boundary) declares: undefined when it
- * declares none, or why it can't be read (no object, a range that isn't text or semver can't read).
+ * The `@earendil-works/pi-roam` peer range `pkg` (a parsed `package.json`: a trust boundary) declares: undefined when
+ * it declares none, or why it can't be read (no object, a range that isn't text or semver can't read).
  */
 export function piRoamPeerRange(
 	pkg: unknown,
@@ -67,10 +67,10 @@ export function npmOffers(output: unknown, name: string): NpmOffers {
 
 /**
  * The update `offers` make for an npm source running `running` that asks for `want`, judged against Pi Roam
- * `roamVersion`: the newest version newer than the running one (and within `want`'s range) whose p4 peer range admits
- * `roamVersion` is available, with the newest newer one beside it that doesn't fit (`blocked`); only one that doesn't
- * fit is blocked; none is current. A pinned source has no update. A version declaring no p4 peer fits (its install
- * warns).
+ * `roamVersion`: the newest version newer than the running one (and within `want`'s range) whose Pi Roam peer range
+ * admits `roamVersion` is available, with the newest newer one beside it that doesn't fit (`blocked`); only one that
+ * doesn't fit is blocked; none is current. A pinned source has no update. A version declaring no Pi Roam peer fits (its
+ * install warns).
  */
 export function npmUpdate(
 	offers: readonly NpmOffer[],

@@ -752,7 +752,7 @@ describe("the one apply path", () => {
 
 	it("publishes nothing on the page while a file its base read has code a restart would load: its host failed, its plugins dirty", async () => {
 		const dir = await baseFiles();
-		// The page's base reads `api.ts`, as p4's reads `/v1`, which its plugin scripts call into.
+		// The page's base reads `api.ts`, as Pi Roam's reads `/v1`, which its plugin scripts call into.
 		const main = join(dir, "main.ts");
 		const api = join(dir, "api.ts");
 		await writeFile(main, 'import { api } from "./api.ts";\nconsole.log(api);\n');

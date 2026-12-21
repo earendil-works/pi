@@ -11,7 +11,7 @@ import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/pi-roam/v1/testing
 import { chromePage } from "./chrome-page.ts";
 
 /** The global app's piece with items in the bar. */
-const BAR = "/-/bar?app=p4-test-app.global";
+const BAR = "/-/bar?app=roam-test-app.global";
 
 /** A page expression: whether `selector` matches an element that is drawn and visible. */
 const shown = (selector: string) =>

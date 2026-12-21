@@ -1,4 +1,4 @@
-// The owner's Plugins chip (`plugins-chip.tsx`) in a browser, on p4's real `pi.control.plugins`: a
+// The owner's Plugins chip (`plugins-chip.tsx`) in a browser, on Pi Roam's real `pi.control.plugins`: a
 // loaded plugin of the user root edited shows "1 plugin changed" to the owner, an apply that builds it clears the chip,
 // a failed build shows "1 plugin failed", its accessible name (a person who isn't an owner sees no chip and never holds
 // `pi.control.plugins`: `plugins-chip.stand-ins.test.tsx`, ERNDL-1768); a person made an owner sees it live on their open page, and it goes
@@ -192,7 +192,7 @@ describe("the Plugins chip", { skip: BROWSER_SKIP }, () => {
 			await writeFile(file, WEB_OK);
 			await server.apply(context);
 			// An app with a Close link in its title bar beside the hold's (`test/plugins/bar-hold`).
-			await page.open("/?app=p4-test-bar-hold.close");
+			await page.open("/?app=roam-test-bar-hold.close");
 			await browser.wait(`document.querySelector("[data-bar-hold]") && document.querySelector("[data-bar-close]")`);
 			await writeFile(file, `${WEB_OK}// edited\n`);
 			await browser.wait(`${CHIP}?.textContent === "1 plugin changed"`);

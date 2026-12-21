@@ -50,7 +50,7 @@ const pi = ids.workspace("pi");
 const anna = ids.person("anna");
 
 /** The probe's names. */
-const probe = plugin("p4-test-page-slot");
+const probe = plugin("roam-test-page-slot");
 
 /** A plain slot. */
 const Count = probe.pageSlot<number>("count", { initial: 0 });
@@ -186,13 +186,13 @@ describe("page slots", () => {
 		);
 		await waitFor(() => assert.ok(document.querySelector("[data-me]") !== null));
 		const full = fullStorage(2);
-		full.setItem(record(anna, "p4-test-page-slot.old", ""), JSON.stringify({ version: 2, lastUse: 1, value: 1 }));
-		full.setItem(record(anna, "p4-test-page-slot.new", ""), JSON.stringify({ version: 2, lastUse: 2, value: 2 }));
+		full.setItem(record(anna, "roam-test-page-slot.old", ""), JSON.stringify({ version: 2, lastUse: 1, value: 1 }));
+		full.setItem(record(anna, "roam-test-page-slot.new", ""), JSON.stringify({ version: 2, lastUse: 2, value: 2 }));
 		const slots = new Slots(page.host, full, () => 3);
 		// Me is live: the person is known at once.
 		slots.handle(Stored, "a").set(5);
-		assert.equal(full.getItem(record(anna, "p4-test-page-slot.old", "")), null, "the least recently used went");
-		assert.notEqual(full.getItem(record(anna, "p4-test-page-slot.new", "")), null);
+		assert.equal(full.getItem(record(anna, "roam-test-page-slot.old", "")), null, "the least recently used went");
+		assert.notEqual(full.getItem(record(anna, "roam-test-page-slot.new", "")), null);
 		assert.equal(JSON.parse(full.getItem(record(anna, Stored.name, "a"))!).value, 5);
 		const none = fullStorage(0);
 		const kept = new Slots(page.host, none, () => 4);
@@ -213,10 +213,17 @@ describe("page slots", () => {
 			record(anna, Kept.name, "new"),
 			JSON.stringify({ version: 1, lastUse: 3, value: "b", evict: "last" }),
 		);
-		full.setItem(record(anna, "p4-test-page-slot.layout", ""), JSON.stringify({ version: 1, lastUse: 2, value: 1 }));
+		full.setItem(
+			record(anna, "roam-test-page-slot.layout", ""),
+			JSON.stringify({ version: 1, lastUse: 2, value: 1 }),
+		);
 		const slots = new Slots(page.host, full, () => 4);
 		assert.equal(slots.handle(Kept, "c").set("c"), true);
-		assert.equal(full.getItem(record(anna, "p4-test-page-slot.layout", "")), null, "the ordinary record went first");
+		assert.equal(
+			full.getItem(record(anna, "roam-test-page-slot.layout", "")),
+			null,
+			"the ordinary record went first",
+		);
 		assert.notEqual(full.getItem(record(anna, Kept.name, "old")), null, "though older, the last ones stay");
 		assert.equal(slots.handle(Kept, "d").set("d"), true);
 		assert.equal(full.getItem(record(anna, Kept.name, "old")), null, "then the least recently used of the last");
@@ -473,7 +480,7 @@ describe("page slots while the person is unknown", () => {
 		const { page, good, other } = await failedMe(hosts);
 		const storage = fullStorage(10);
 		storage.setItem(
-			record(anna, "p4-test-page-slot.waits", "u"),
+			record(anna, "roam-test-page-slot.waits", "u"),
 			JSON.stringify({ version: 4, lastUse: 1, value: 8 }),
 		);
 		const slots = new Slots(page, storage, () => 2);
@@ -501,7 +508,7 @@ describe("page slots while the person is unknown", () => {
 		assert.ok(await collected(tokens), "no declaration's parse kept by the wait for the person");
 		good.set(true);
 		await waitFor(() =>
-			assert.deepEqual(JSON.parse(storage.getItem(record(anna, "p4-test-page-slot.waits", "p"))!), {
+			assert.deepEqual(JSON.parse(storage.getItem(record(anna, "roam-test-page-slot.waits", "p"))!), {
 				version: 4,
 				lastUse: 2,
 				value: 4,
@@ -562,7 +569,7 @@ describe("page slots while the person is unknown", () => {
 		assert.ok(await collected(values.slice(0, -1)), "no retired version's value kept by the wait");
 		good.set(true);
 		await waitFor(() =>
-			assert.deepEqual(JSON.parse(storage.getItem(record(anna, "p4-test-page-slot.replaced", "p"))!).value, {
+			assert.deepEqual(JSON.parse(storage.getItem(record(anna, "roam-test-page-slot.replaced", "p"))!).value, {
 				version: 12,
 			}),
 		);
@@ -596,7 +603,7 @@ describe("page slots while the person is unknown", () => {
 	it("tell no reader of a part retired before its turn", async () => {
 		const { page, good, other } = await failedMe(hosts);
 		const storage = fullStorage(10);
-		const name = "p4-test-page-slot.turns";
+		const name = "roam-test-page-slot.turns";
 		for (const part of ["a", "b"])
 			storage.setItem(record(anna, name, part), JSON.stringify({ version: 1, lastUse: 1, value: 1 }));
 		const slots = new Slots(page, storage, () => 2);
@@ -803,7 +810,7 @@ describe("page slots while the person is unknown", () => {
 		const storage = fullStorage(10);
 		for (const part of ["retired", "removed"])
 			storage.setItem(
-				record(anna, "p4-test-page-slot.parsed", part),
+				record(anna, "roam-test-page-slot.parsed", part),
 				JSON.stringify({ version: 1, lastUse: 1, value: 1 }),
 			);
 		storage.setItem(record(anna, Stored.name, "known"), JSON.stringify({ version: 2, lastUse: 1, value: 9 }));
@@ -831,7 +838,7 @@ describe("page slots while the person is unknown", () => {
 		good.set(true);
 		await waitFor(() => assert.equal(known.read(), 9));
 		assert.equal(removing.read(), 0, "removed by its own parse");
-		assert.equal(storage.getItem(record(anna, "p4-test-page-slot.parsed", "removed")), null);
+		assert.equal(storage.getItem(record(anna, "roam-test-page-slot.parsed", "removed")), null);
 		const retiring = slots.handle(
 			parsing(() => slots.handle(newer(), "retired").set(2)),
 			"retired",
@@ -949,7 +956,7 @@ describe("the stored value's type", () => {
 			// @ts-expect-error options of a slot that isn't JSON take no storage
 			const taken: PageSlotOptions<string | undefined> = options;
 			// @ts-expect-error a declaration of such a slot has none
-			const declared: PageSlot<string | undefined> = { name: "p4-test-page-slot.shape", ...options };
+			const declared: PageSlot<string | undefined> = { name: "roam-test-page-slot.shape", ...options };
 			// @ts-expect-error a stored declaration doesn't widen to take `undefined`
 			const widened: PageSlot<string | undefined> = probe.pageSlot<string>("shape", {
 				initial: "",

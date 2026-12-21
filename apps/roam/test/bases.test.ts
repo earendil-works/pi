@@ -1,5 +1,5 @@
-// Built-in plugin files must stay out of p4’s bases: editing a plugin or its contract reloads its facets, not the base.
-// Check inputs under apps/roam, including dependencies installed there.
+// Built-in plugin files must stay out of Pi Roam's bases: editing a plugin or its contract reloads its facets, not the
+// base. Check inputs under apps/roam, including dependencies installed there.
 
 import assert from "node:assert/strict";
 import { relative } from "node:path";
@@ -12,7 +12,7 @@ import { WEB_ENTRY, WORKER } from "../src/install.ts";
 /** This checkout's `apps/roam`. */
 const APP = fileURLToPath(new URL("..", import.meta.url));
 
-/** Of a base's files, p4's own, relative to `apps/roam`, sorted. */
+/** Of a base's files, Pi Roam's own, relative to `apps/roam`, sorted. */
 function ownFiles(inputs: ReadonlyMap<string, string>): string[] {
 	return [...inputs.keys()]
 		.filter((path) => !relative(APP, path).startsWith(".."))
@@ -20,8 +20,8 @@ function ownFiles(inputs: ReadonlyMap<string, string>): string[] {
 		.sort();
 }
 
-// These packages install under apps/roam to resolve p4’s version of the Marked peer, and Elanor's React at p4's version
-// while p2 pins another at the root.
+// These packages install under apps/roam to resolve Pi Roam's version of the Marked peer, and Elanor's React at
+// Pi Roam's version while p2 pins another at the root.
 const PINNED = [
 	"node_modules/@earendil-works/elanor-markdown/",
 	"node_modules/@earendil-works/elanor-react/",

@@ -1,6 +1,6 @@
 // The file servers' report from a session's worker (`file-report.ts`). On a stand-in server (plugin tier): the worker
 // reports once the server answers that its report is missing, and again each time the server says so, whatever else
-// changed. From a real session's worker (`testHarness`) on p4's real server on a copy of the built-in plugins
+// changed. From a real session's worker (`testHarness`) on Pi Roam's real server on a copy of the built-in plugins
 // (`kindE2E`): the server shows the worker's status once it runs (`known` once it knew its locations) and `null` once
 // it stopped; after a reload of the plugin on the server (a real edit and apply), which restarts the board and loses the
 // report, the status shows again.

@@ -2,7 +2,7 @@ import Foundation
 import Synchronization
 import XCTest
 
-/// p4 servers from this checkout, one per Pi, in a home of their own, which end with the test runner.
+/// Pi Roam servers from this checkout, one per Pi, in a home of their own, which end with the test runner.
 ///
 /// Each runs `apps/roam`'s source (`src/bin.ts`) under one bash wrapper whose stdin the runner holds. When the runner
 /// ends in any way, SIGKILL included, the pipe ends: the wrapper sends the servers the SIGTERM they close on, kills
@@ -27,8 +27,8 @@ final class PiRoam {
 
 	/// Starts a server for each of the Pis named `pis` and waits until each listens: it printed its port line.
 	///
-	/// Tries twice, as p4 exits when its owner link's ask times out, which it may under load; both tries share one
-	/// deadline, so a test that starts p4 still fits its time allowance.
+	/// Tries twice, as Pi Roam exits when its owner link's ask times out, which it may under load; both tries share one
+	/// deadline, so a test that starts Pi Roam still fits its time allowance.
 	///
 	/// - Throws: `Failure` when one did not listen in time, with the servers' error output; on a failure nothing it
 	///   started is left.
@@ -38,7 +38,7 @@ final class PiRoam {
 			return try await start(pis: pis, until: deadline)
 		} catch {
 			guard ContinuousClock.now < deadline else { throw error }
-			print("p4's first start failed, trying once more: \(error)")
+			print("Pi Roam's first start failed, trying once more: \(error)")
 			return try await start(pis: pis, until: deadline)
 		}
 	}
@@ -56,8 +56,8 @@ final class PiRoam {
 		output.fileHandleForReading.readabilityHandler = { listening.read($0) }
 		let wrapper = Process()
 		wrapper.executableURL = URL(filePath: "/bin/bash")
-		wrapper.arguments = ["-c", wrapperScript, "p4", root.path, node, bin] + pis
-		// The login session's variables only: the runner's XCTest, DYLD and debugging ones are not p4's.
+		wrapper.arguments = ["-c", wrapperScript, "pi-roam", root.path, node, bin] + pis
+		// The login session's variables only: the runner's XCTest, DYLD and debugging ones are not Pi Roam's.
 		let session: Set = ["PATH", "USER", "LOGNAME", "SHELL", "TMPDIR"]
 		wrapper.environment = ProcessInfo.processInfo.environment.filter { session.contains($0.key) }
 		wrapper.standardInput = input
@@ -69,17 +69,17 @@ final class PiRoam {
 			try? FileManager.default.removeItem(at: root)
 			throw error
 		}
-		print("p4 wrapper \(wrapper.processIdentifier) in \(root.path)")
+		print("Pi Roam wrapper \(wrapper.processIdentifier) in \(root.path)")
 		let roam = PiRoam(root: root, wrapper: wrapper, input: input)
 		let timeout = max(0, ContinuousClock.now.duration(to: deadline) / .seconds(1))
 		let waited = await XCTWaiter.fulfillment(of: [listening.expectation], timeout: timeout)
 		if waited == .completed, listening.listens { return roam }
 		let errors = roam.errors
 		roam.end()
-		throw Failure(waited == .completed ? "p4 ended: \(errors)" : "p4 did not listen in time: \(errors)")
+		throw Failure(waited == .completed ? "Pi Roam ended: \(errors)" : "Pi Roam did not listen in time: \(errors)")
 	}
 
-	/// The wrapper, run as `bash -c <script> p4 <root> <node> <bin> <pi>…`.
+	/// The wrapper, run as `bash -c <script> pi-roam <root> <node> <bin> <pi>…`.
 	///
 	/// The servers' stdin is /dev/null, as a background job's; once they started, the wrapper writes nothing to the
 	/// runner's pipe, which may be gone. They are signalled by job spec (`%1`…), which bash resolves in its own job
@@ -117,7 +117,7 @@ final class PiRoam {
 	/// First prints what they wrote to stderr, which goes with the root; what they write while closing is not shown.
 	func stop() {
 		let errors = errors
-		if !errors.isEmpty { print("p4's stderr:\n\(errors)") }
+		if !errors.isEmpty { print("Pi Roam's stderr:\n\(errors)") }
 		end()
 	}
 
@@ -132,7 +132,7 @@ final class PiRoam {
 	/// After a kill -9 of xcodebuild, the abandoned Debug app can recreate `<root>/Library/WebKit` until the next run
 	/// ends it; macOS clears /tmp at reboot.
 	///
-	/// - Throws: `Failure`; a sandboxed runner is refused here, before p4 could be refused its listen.
+	/// - Throws: `Failure`; a sandboxed runner is refused here, before Pi Roam could be refused its listen.
 	private static func makeRoot() throws -> URL {
 		var template = Array("/tmp/pi-roam-ui-XXXX".utf8CString)
 		guard
@@ -146,7 +146,7 @@ final class PiRoam {
 		return URL(filePath: path, directoryHint: .isDirectory)
 	}
 
-	/// The Node p4 runs on: `PI_ROAM_NODE`, else Homebrew's; the runner's `PATH` is launchd's, which has none.
+	/// The Node Pi Roam runs on: `PI_ROAM_NODE`, else Homebrew's; the runner's `PATH` is launchd's, which has none.
 	private static func node() throws -> String {
 		let node = ProcessInfo.processInfo.environment["PI_ROAM_NODE"] ?? "/opt/homebrew/bin/node"
 		guard FileManager.default.isExecutableFile(atPath: node) else {
@@ -155,7 +155,7 @@ final class PiRoam {
 		return node
 	}
 
-	/// p4's command in this checkout's source: `apps/roam/src/bin.ts`.
+	/// Pi Roam's command in this checkout's source: `apps/roam/src/bin.ts`.
 	private static let bin = URL(filePath: #filePath).appending(path: "../../../../roam/src/bin.ts").standardized.path
 
 	/// Why the tests cannot show the Pis.
@@ -171,7 +171,7 @@ private final class Listening: Sendable {
 	private let count: Int
 	private let text = Mutex("")
 	/// Fulfilled once every server printed its port line, or when the output ends before.
-	let expectation = XCTestExpectation(description: "every p4 prints its port line")
+	let expectation = XCTestExpectation(description: "every Pi Roam server prints its port line")
 
 	init(count: Int) { self.count = count }
 

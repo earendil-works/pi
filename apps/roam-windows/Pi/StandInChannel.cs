@@ -5,18 +5,18 @@
 // under a host name of its own (`Prepare`, which the window gives each web view to prepare it with), as a Pi serves its
 // page: its scripts by their names, and the page for any other path (a route of the page's own, such as the stand-in's
 // `/stand-in/next`, which a reload loads; a folder mapping serves files only, and there the window signed in again and
-// lost the route, measured). And it signs in as p4 does (PageSignIn): a one-time owner link at each ask, in p4's form
-// (`/_pi-roam/sign-in/owner/#<token>`, a fresh one making the one before unusable), whose token posted to
-// `/_pi-roam/sign-in/owner/` gives a sign-in (`stand-in-<run>-<n>`, which the UI tests read from the page's storage),
-// and `/_pi-roam/signed-in` accepts the sign-ins it gave that did not end (200 with `null`) and answers anything else
-// 401 with a text (GET only; any other method 404). Its sign-ins live in memory: one an earlier run kept is refused,
-// and the window redeems a fresh link. Sign out is p4's `POST /_pi-roam/sign-out`, which ends the sign-in its request
-// names as `Bearer` (204; anything else 401). Whenever no sign-in it gave is on (before the first, which the window
-// redeems before it loads any page, and once a sign out ended the last) it serves the page with no sign-in in the
-// page's place, as p4's page runs its signed-out script in a page that holds none (p4 decides that in the page's head,
-// by the token kept, and its entry follows that read; the stand-in by whether any sign-in it gave is still on). Its key
-// is the folder's real path in upper case, as a Pi on this PC's would be its data directory's. It is not a test mode:
-// it is the only Pi the skeleton has.
+// lost the route, measured). And it signs in as Pi Roam does (PageSignIn): a one-time owner link at each ask, in
+// Pi Roam's form (`/_pi-roam/sign-in/owner/#<token>`, a fresh one making the one before unusable), whose token posted
+// to `/_pi-roam/sign-in/owner/` gives a sign-in (`stand-in-<run>-<n>`, which the UI tests read from the page's
+// storage), and `/_pi-roam/signed-in` accepts the sign-ins it gave that did not end (200 with `null`) and answers
+// anything else 401 with a text (GET only; any other method 404). Its sign-ins live in memory: one an earlier run kept
+// is refused, and the window redeems a fresh link. Sign out is Pi Roam's `POST /_pi-roam/sign-out`, which ends the
+// sign-in its request names as `Bearer` (204; anything else 401). Whenever no sign-in it gave is on (before the first,
+// which the window redeems before it loads any page, and once a sign out ended the last) it serves the page with no
+// sign-in in the page's place, as Pi Roam's page runs its signed-out script in a page that holds none (Pi Roam decides
+// that in the page's head, by the token kept, and its entry follows that read; the stand-in by whether any sign-in it
+// gave is still on). Its key is the folder's real path in upper case, as a Pi on this PC's would be its data
+// directory's. It is not a test mode: it is the only Pi the skeleton has.
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -75,8 +75,8 @@ sealed partial class StandInChannel : IPiChannel
 			else if (request.Method == "POST" && path == SignOutPath)
 				args.Response = SignOut(core.Environment, Authorization(request));
 			else if (path == PageSignIn.Path && request.Method != "GET")
-				// p4 routes GET there (and HEAD as GET); the stand-in answers GET alone, and never the page, whose 200 a
-				// check would take for a valid sign-in.
+				// Pi Roam routes GET there (and HEAD as GET); the stand-in answers GET alone, and never the page, whose 200
+				// a check would take for a valid sign-in.
 				args.Response = Answer(core.Environment, 404, "Not Found", "text/plain", "Not Found"u8.ToArray());
 			else if (path == PageSignIn.Path)
 				args.Response = SignedIn(core.Environment, Authorization(request));
@@ -111,10 +111,10 @@ sealed partial class StandInChannel : IPiChannel
 		return Answer(environment, 200, "OK", "text/html", files[signIns.Count == 0 ? SignedOutPage : Page]);
 	}
 
-	/// <summary>p4's sign out (its <c>SIGN_OUT_PATH</c>).</summary>
+	/// <summary>Pi Roam's sign out (its <c>SIGN_OUT_PATH</c>).</summary>
 	const string SignOutPath = "/_pi-roam/sign-out";
 
-	/// <summary>Where p4 redeems an owner link's token, and so where the stand-in's owner links point.</summary>
+	/// <summary>Where Pi Roam redeems an owner link's token, and so where the stand-in's owner links point.</summary>
 	const string OwnerPath = "/_pi-roam/sign-in/owner/";
 
 	/// <summary>
@@ -131,9 +131,9 @@ sealed partial class StandInChannel : IPiChannel
 		request.Headers.Contains("Authorization") ? request.Headers.GetHeader("Authorization") : null;
 
 	/// <summary>
-	/// p4's <c>/_pi-roam/signed-in</c> for a request with <paramref name="authorization"/>: 200 with <c>null</c> for a
-	/// sign-in the stand-in gave that did not end, as <c>Bearer</c> (read as p4 reads it: the scheme in any case), else
-	/// 401 with a text, as p4 answers it.
+	/// Pi Roam's <c>/_pi-roam/signed-in</c> for a request with <paramref name="authorization"/>: 200 with <c>null</c>
+	/// for a sign-in the stand-in gave that did not end, as <c>Bearer</c> (read as Pi Roam reads it: the scheme in any
+	/// case), else 401 with a text, as Pi Roam answers it.
 	/// </summary>
 	CoreWebView2WebResourceResponse SignedIn(CoreWebView2Environment environment, string? authorization) =>
 		SignInOf(authorization) is { } signIn && signIns.Contains(signIn)
@@ -141,18 +141,18 @@ sealed partial class StandInChannel : IPiChannel
 			: Answer(environment, 401, "Unauthorized", "text/plain", "Unauthorized"u8.ToArray());
 
 	/// <summary>
-	/// The sign-in <paramref name="authorization"/> names as <c>Bearer</c>, as p4 reads it; none for anything else.
+	/// The sign-in <paramref name="authorization"/> names as <c>Bearer</c>, as Pi Roam reads it; none for anything else.
 	/// </summary>
 	static string? SignInOf(string? authorization) =>
 		authorization is { } header && Bearer().Match(header) is { Success: true } bearer ? bearer.Groups[1].Value : null;
 
-	/// <summary>A bearer token as p4 reads one (<c>sign-ins.ts</c>, <c>requestToken</c>).</summary>
+	/// <summary>A bearer token as Pi Roam reads one (<c>sign-ins.ts</c>, <c>requestToken</c>).</summary>
 	[GeneratedRegex(@"^Bearer\s+(\S+)$", RegexOptions.IgnoreCase)]
 	private static partial Regex Bearer();
 
 	/// <summary>
-	/// p4's owner route for the post <paramref name="args"/> carries: the token of the owner link given last (used up)
-	/// gets a new sign-in, <c>{ token, open: "/" }</c>, anything else 403. The body is read asynchronously, under a
+	/// Pi Roam's owner route for the post <paramref name="args"/> carries: the token of the owner link given last (used
+	/// up) gets a new sign-in, <c>{ token, open: "/" }</c>, anything else 403. The body is read asynchronously, under a
 	/// deferral, which is completed whatever happens.
 	/// </summary>
 	async Task RedeemAsync(CoreWebView2 core, CoreWebView2WebResourceRequestedEventArgs args)
@@ -177,7 +177,7 @@ sealed partial class StandInChannel : IPiChannel
 		}
 	}
 
-	/// <summary>The owner link given last used up: a new sign-in, as p4's owner route answers it.</summary>
+	/// <summary>The owner link given last used up: a new sign-in, as Pi Roam's owner route answers it.</summary>
 	CoreWebView2WebResourceResponse NewSignIn(CoreWebView2Environment environment)
 	{
 		ownerToken = null;
@@ -200,12 +200,12 @@ sealed partial class StandInChannel : IPiChannel
 		}
 	}
 
-	/// <summary>The most of a body the stand-in reads, as p4 reads a request's JSON: 1 MiB.</summary>
+	/// <summary>The most of a body the stand-in reads, as Pi Roam reads a request's JSON: 1 MiB.</summary>
 	const int MaxBody = 1 << 20;
 
 	/// <summary>
 	/// The token <paramref name="request"/> posts (<c>{ "token": "..." }</c>); none for anything else, a body larger
-	/// than p4 reads (<see cref="MaxBody"/>) or one that could not be read among it.
+	/// than Pi Roam reads (<see cref="MaxBody"/>) or one that could not be read among it.
 	/// </summary>
 	static async Task<string?> PostedTokenAsync(CoreWebView2WebResourceRequest request)
 	{
@@ -227,7 +227,7 @@ sealed partial class StandInChannel : IPiChannel
 		catch (Exception)
 		{
 			// A trust boundary: whatever the page posted (not JSON, a lone surrogate), or a body the request lost (the web
-			// view gone): refused, as p4 refuses a body without a token.
+			// view gone): refused, as Pi Roam refuses a body without a token.
 			return null;
 		}
 	}

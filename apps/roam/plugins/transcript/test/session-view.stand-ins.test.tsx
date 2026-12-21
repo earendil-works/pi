@@ -296,7 +296,7 @@ describe("one card per tool name, one renderer per entry kind", () => {
 				{
 					kind: "registry_conflict",
 					registry: "pi.transcript.entry-renderers",
-					message: '"p4-test-transcript-probe.note" is contributed twice',
+					message: '"roam-test-transcript-probe.note" is contributed twice',
 					plugins: ["transcript-probe", "transcript-probe-second"],
 				},
 				{

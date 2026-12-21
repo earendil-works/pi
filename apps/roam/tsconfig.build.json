@@ -10,10 +10,10 @@
 		"customConditions": ["source"],
 		"sourceMap": false,
 		"inlineSources": false,
-		// p4's own API by its package name (the plugins' contracts import it so) resolved to its sources here, never
+		// Pi Roam's own API by its package name (the plugins' contracts import it so) resolved to its sources here, never
 		// through node_modules' workspace link: TypeScript emits no file it reached through node_modules, and the parallel
-		// compiler could then leave out what only the API imports (p4-mac's nightly 48894461203). The same subpaths as
-		// package.json's `exports` (test/build-release.test.ts checks it).
+		// compiler could then leave out what only the API imports (the Mac app's nightly 48894461203). The same subpaths
+		// as package.json's `exports` (test/build-release.test.ts checks it).
 		"paths": {
 			"@earendil-works/pi-roam/v1": ["./src/api/v1/index.ts"],
 			"@earendil-works/pi-roam/v1/server": ["./src/api/v1/server.ts"],

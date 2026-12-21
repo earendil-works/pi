@@ -67,7 +67,7 @@ const Poll = forums.thing("poll", {
 
 /** The thread's and the poll's plugin. */
 const THREADS: PluginFacet<PiRoamPrincipal> = {
-	name: "p4-test-threads",
+	name: "roam-test-threads",
 	facet: defineFacet((host) => {
 		thingServer(host, Thread, { implement: () => ({}) });
 		thingServer(host, Poll, { implement: () => ({}) });

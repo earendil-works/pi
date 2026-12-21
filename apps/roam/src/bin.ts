@@ -2,7 +2,7 @@
 // directory. One that holds its socket but does not answer is hung, never taken for gone. `restore` starts a new Pi and
 // restores it through the backup plugin's commands, as a new Pi's first start does from its page.
 
-// First: a Node too old for p4 ends here, before any other module runs.
+// First: a Node too old for Pi Roam ends here, before any other module runs.
 import "./minimum-node.ts";
 import { type ChildProcess, spawn } from "node:child_process";
 import { readdir, stat } from "node:fs/promises";
@@ -470,8 +470,9 @@ async function startedServer(
 			dirs,
 			config,
 			policy,
-			// p4's own plugins; a release's change only by an upgrade, which restarts: installed. The rest of the roots
-			// (the device policy's, the sources', the owner's two, `PiDirs.plugins`) come from the policy and the dirs.
+			// Pi Roam's own plugins; a release's change only by an upgrade, which restarts: installed. The rest of the
+			// roots (the device policy's, the sources', the owner's two, `PiDirs.plugins`) come from the policy and the
+			// dirs.
 			shipped: [{ path: PLUGINS }],
 			...(INSTALLED ? { installed: true } : {}),
 			// A checkout's bases are recorded for an apply's answer (this script is the server's own code); a release's not.
@@ -839,8 +840,8 @@ type PluginVerb = {
 };
 
 /**
- * `pi-roam plugin`'s verb `name`, or `undefined` for none p4 has. A function, not a table: the command runs at this
- * module's top, before a constant below it is made.
+ * `pi-roam plugin`'s verb `name`, or `undefined` for none Pi Roam has. A function, not a table: the command runs at
+ * this module's top, before a constant below it is made.
  */
 function pluginVerb(name: string | undefined): PluginVerb | undefined {
 	switch (name) {
@@ -972,7 +973,7 @@ function lines(texts: readonly string[]): string {
 
 /**
  * `pi-roam plugin <verb> [words…]`: the verb's body with its words, its output printed and its exit code taken. A verb
- * p4 doesn't have, a word count or a flag it doesn't take is refused with the usage.
+ * Pi Roam doesn't have, a word count or a flag it doesn't take is refused with the usage.
  */
 async function pluginCommand([verb, ...args]: readonly string[], flags: Flags): Promise<void> {
 	const known = pluginVerb(verb);
@@ -1095,7 +1096,7 @@ async function configOnline(dataDir: string, check: boolean): Promise<ConfigChec
 
 /** What `pi-roam config` reads itself with no server: the Pi's config at this machine's places (`offlineReports`). */
 async function configOffline(dirs: PiDirs): Promise<readonly ConfigFileReport[]> {
-	// With `--dir` the config is the data folder: p4's own files there are no config.
+	// With `--dir` the config is the data folder: Pi Roam's own files there are no config.
 	const skip = dirs.config === dirs.data ? new Set([PICKED_PORT_FILE, START_FILE, CARRY_OVER]) : new Set<string>();
 	return offlineReports(await configPlaces(dirs.config), skip, context);
 }
@@ -1358,10 +1359,11 @@ type PiState =
 
 /**
  * A Pi as `list` lists it. One value prints as text and as `list --json`, so the two never disagree. Tagged by
- * `state` because a Pi p4 could not ask has nothing to report but why. `port` may be missing: a stopped Pi's port is
- * its config's, and a start with `--port` keeps none, or the config is another shell's. `dataDir` is the real path once
- * `existingDataDir` accepted it, the directory the Pi's server and channels use, so a program that keys a Pi by it gets
- * one key whatever links lead there; a refused one has none, so it is the path as built, its error naming the real one.
+ * `state` because a Pi the command could not ask has nothing to report but why. `port` may be missing: a stopped Pi's
+ * port is its config's, and a start with `--port` keeps none, or the config is another shell's. `dataDir` is the real
+ * path once `existingDataDir` accepted it, the directory the Pi's server and channels use, so a program that keys a Pi
+ * by it gets one key whatever links lead there; a refused one has none, so it is the path as built, its error naming
+ * the real one.
  */
 type ListedPi =
 	| { readonly name: string; readonly state: PiState; readonly port?: number; readonly dataDir: string }
@@ -1428,10 +1430,10 @@ async function declaredPort(configDir: string): Promise<number | undefined> {
 }
 
 /**
- * The Pi `name` that p4 could not ask, failing with `error`. The error is made well formed: a socket's answer quoted in
- * it is cut at a length (`local-socket.ts`), which can split a character, and JSON with a lone surrogate is not valid
- * I-JSON (RFC 7493; RFC 8259 leaves its reading unpredictable). The other strings come whole: a name `isPiName`
- * checked, a state of ours, a path decoded from the file system.
+ * The Pi `name` that the command could not ask, failing with `error`. The error is made well formed: a socket's answer
+ * quoted in it is cut at a length (`local-socket.ts`), which can split a character, and JSON with a lone surrogate is
+ * not valid I-JSON (RFC 7493; RFC 8259 leaves its reading unpredictable). The other strings come whole: a name
+ * `isPiName` checked, a state of ours, a path decoded from the file system.
  */
 function notAsked(name: string, dataDir: string, error: unknown): ListedPi {
 	const why = error instanceof Error ? error.message : String(error);
@@ -1542,7 +1544,7 @@ function signal(pid: number, name: NodeJS.Signals): void {
 	}
 }
 
-/** A command line p4 does not understand: the usage, exit code 2. */
+/** A command line Pi Roam does not understand: the usage, exit code 2. */
 function usage(): never {
 	console.error(USAGE);
 	process.exit(2);

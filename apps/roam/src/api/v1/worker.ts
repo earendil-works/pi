@@ -1,5 +1,5 @@
-// p4's API v1 for worker facets (`@earendil-works/pi-roam/v1/worker`): the base's names for a session's worker and the
-// packages it pins. One instance per worker, a plugin inlines none of them: the harness must share the worker's one
+// Pi Roam's API v1 for worker facets (`@earendil-works/pi-roam/v1/worker`): the base's names for a session's worker and
+// the packages it pins. One instance per worker, a plugin inlines none of them: the harness must share the worker's one
 // Durable.
 
 import { type ChordStore, defineRegistry, type Host } from "@earendil-works/chord";
@@ -11,7 +11,7 @@ import "./index.ts";
 import type { SessionId } from "./shared/ids.ts";
 
 // Chord's `uuidv7`, `/v1`'s: it takes the place of pi-ai's (its root is re-exported whole below), so every `/v1*` entry
-// gives the same function, one generator for the ids p4 and its plugins mint (pi-ai and Durable keep their own).
+// gives the same function, one generator for the ids Pi Roam and its plugins mint (pi-ai and Durable keep their own).
 export { uuidv7 } from "@earendil-works/chord";
 // Chord's sync layer, for the backup plugin's worker facet: uploads from a store's outbox.
 export {
@@ -26,7 +26,7 @@ export {
 } from "@earendil-works/chord/sync";
 // Both roots name a JSON object type: pi-ai's (the same shape as Durable's).
 export type { JsonObject } from "@earendil-works/pi-ai";
-// Durable's and pi-ai's roots whole, tied to the versions p4 pins.
+// Durable's and pi-ai's roots whole, tied to the versions Pi Roam pins.
 export * from "@earendil-works/pi-ai";
 // pi-ai's request code of each API a compatible endpoint speaks (and a built-in model provider's custom model on
 // another API than its provider's), each loaded at its first request.

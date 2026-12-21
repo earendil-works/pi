@@ -1,4 +1,4 @@
-// The test topology: p4's server and its session workers as hosts in one process, linked in memory, each with its
+// The test topology: Pi Roam's server and its session workers as hosts in one process, linked in memory, each with its
 // own SQLite store, the plugins' facets imported as modules (no build). The base's pieces are the real ones
 // (`serverCoreFacet`, `admitRoute`, `workerCoreFacet`); the route starts a worker as a host, not a process, and the
 // runner it contributes is asked by the start pass alone. `SessionAccess` comes from the agents probe (the answers a
@@ -53,7 +53,7 @@ type Plugin = { readonly name: string; readonly facet: Facet<PiRoamPrincipal> };
 const SERVER_PLUGINS: readonly Plugin[] = [
 	await pluginFacet(builtInPlugin("control"), "server", BACKGROUND_CONTEXT),
 	await pluginFacet(builtInPlugin("runner"), "server", BACKGROUND_CONTEXT),
-	{ name: "p4-test-probe", facet: probeServer },
+	{ name: "roam-test-probe", facet: probeServer },
 ];
 
 /**
@@ -64,14 +64,14 @@ export type Agents = "probe" | "sessions";
 
 /** The server plugin serving `SessionAccess` (see `Agents`). */
 const AGENTS: Readonly<Record<Agents, Plugin>> = {
-	probe: { name: "p4-test-agents-probe", facet: agentsProbeServer },
+	probe: { name: "roam-test-agents-probe", facet: agentsProbeServer },
 	sessions: await pluginFacet(builtInPlugin("sessions"), "server", BACKGROUND_CONTEXT),
 };
 
 /** A worker's plugins, by name. */
 const WORKER_PLUGINS: readonly Plugin[] = [
 	await pluginFacet(builtInPlugin("runner"), "worker", BACKGROUND_CONTEXT),
-	{ name: "p4-test-probe", facet: probeWorker },
+	{ name: "roam-test-probe", facet: probeWorker },
 ];
 
 /** One session's worker in the topology. */

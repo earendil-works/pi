@@ -514,7 +514,7 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 			try {
 				const { browser } = w.page;
 				const things = await w.store((store, ctx) => store.placesIn(w.pi, ctx));
-				const tools = things.find(({ kind }) => kind === "p4-test-fixed-probe.helpers")!.thing;
+				const tools = things.find(({ kind }) => kind === "roam-test-fixed-probe.helpers")!.thing;
 				const backup = things.find(({ kind }) => kind === BackupKind.name)!.thing;
 				const globalSettings = pathTo([w.pi], "/-/~settings?app=pi.coding.app");
 				const list = `[data-things-workspace-settings="${w.pi}"]`;

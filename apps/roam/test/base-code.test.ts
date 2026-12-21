@@ -1,17 +1,17 @@
-// The records of p4's bases (`src/base-code.ts`), on Chord's real plugins component and base child, over files of the
-// test's own: nothing is recorded before the first apply or the owner's `pi.control.plugins` (`record`: once, no wait);
-// then the page's base (its build's inputs), the server's code (its start script's graph) and the workers' (their
-// entry's), so an edit of any names the file; a file edited after the code was loaded and before the scan counts; a
-// comparison waits until each scan's record reached Chord; a scan that fails is not compared, reported, and tried again
-// at the next apply, once however many applies ask; a page base that did not build is recorded as never built; the wait
-// ends at its caller's abort and at the server's close; a caller already gone starts nothing, one leaving later ends
-// only its wait; the server's close during the recording reports nothing; a scan past its deadline is killed (its base
-// child gone), not compared, and tried again at the next apply, but a recording that failed after its scan answered
-// keeps its error; a page build past its deadline is not compared and reported once, its deadline counted once from the
-// recording's start (also for a build a page request began earlier: no one sees when), the scans recorded behind it,
-// and the page compared once its build ends; the page base's files are named as Chord names them (through a link: the
-// real path), so `pageRead` keeps the files of a changed list the page base read, none for a page base that did not
-// build; a release records nothing. The deadlines pass when a case says (`deadlines`).
+// The records of Pi Roam's bases (`src/base-code.ts`), on Chord's real plugins component and base child, over files of
+// the test's own: nothing is recorded before the first apply or the owner's `pi.control.plugins` (`record`: once, no
+// wait); then the page's base (its build's inputs), the server's code (its start script's graph) and the workers'
+// (their entry's), so an edit of any names the file; a file edited after the code was loaded and before the scan
+// counts; a comparison waits until each scan's record reached Chord; a scan that fails is not compared, reported, and
+// tried again at the next apply, once however many applies ask; a page base that did not build is recorded as never
+// built; the wait ends at its caller's abort and at the server's close; a caller already gone starts nothing, one
+// leaving later ends only its wait; the server's close during the recording reports nothing; a scan past its deadline
+// is killed (its base child gone), not compared, and tried again at the next apply, but a recording that failed after
+// its scan answered keeps its error; a page build past its deadline is not compared and reported once, its deadline
+// counted once from the recording's start (also for a build a page request began earlier: no one sees when), the scans
+// recorded behind it, and the page compared once its build ends; the page base's files are named as Chord names them
+// (through a link: the real path), so `pageRead` keeps the files of a changed list the page base read, none for a page
+// base that did not build; a release records nothing. The deadlines pass when a case says (`deadlines`).
 
 import assert from "node:assert/strict";
 import { execFile, spawnSync } from "node:child_process";

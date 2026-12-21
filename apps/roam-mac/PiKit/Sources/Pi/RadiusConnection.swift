@@ -16,11 +16,11 @@
 //   default Pi without the commands, the default Pi not running) or a refused exchange throw: the window waits for the
 //   Pi, as for a Pi of this Mac that does not answer, but backs off (`waiting`: each ask is two requests to Radius);
 //   its cover says what the directory knows of it (WindowCover.swift).
-// - `signInLink(for:)` (the effect `redeem`): p4's `radius` sign-in on the Pi's origin, `/_pi-roam/sign-in/radius/`,
-//   whose post signs in whom Radius vouches for (the plugin's `remote-identities.ts`): the owner, or on a Pi shared
-//   with the account the person it is shared with, who has a role there (measured with a shared Pi, 2026-12: signed
-//   in); `PageSignIn.redeem` posts to it from `/_pi-roam/signed-in` as to an owner link, and keeps the sign-in token it
-//   answers with.
+// - `signInLink(for:)` (the effect `redeem`): Pi Roam's `radius` sign-in on the Pi's origin,
+//   `/_pi-roam/sign-in/radius/`, whose post signs in whom Radius vouches for (the plugin's `remote-identities.ts`): the
+//   owner, or on a Pi shared with the account the person it is shared with, who has a role there (measured with a
+//   shared Pi, 2026-12: signed in); `PageSignIn.redeem` posts to it from `/_pi-roam/signed-in` as to an owner link, and
+//   keeps the sign-in token it answers with.
 // - `keepUp()`, for the page's life: the view cookie renewed with a fresh grant (the Pi found in the account's listing
 //   first, for its organization) every `ViewCookie.renewEvery`, `ViewCookie.retryAfter` after a failure, on the clock
 //   it is given (the continuous one: a renewal that fell due while the Mac slept runs as it wakes); the page is never
@@ -101,7 +101,7 @@ struct RadiusConnection: PiConnection, Sendable {
 		return URL(string: Origin(grant)!.serialized)!
 	}
 
-	/// p4's `radius` sign-in on the Pi's origin `origin`.
+	/// Pi Roam's `radius` sign-in on the Pi's origin `origin`.
 	func signInLink(for origin: URL) async throws -> URL {
 		PageRoute.address(of: Self.signInPath, on: origin)
 	}

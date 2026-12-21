@@ -20,7 +20,7 @@ import { exposedFiles, type PackageFiles } from "./exports.ts";
 /** One finding: how bad, where (relative to the repository, `/`-separated), what and the fix. */
 export type CheckFinding = { readonly level: "error" | "warning"; readonly path: string; readonly text: string };
 
-/** Checks the plugin repository in `folder` (a real path) against p4 `version`, reading files only. */
+/** Checks the plugin repository in `folder` (a real path) against Pi Roam `version`, reading files only. */
 export async function checkPluginRepository(
 	folder: string,
 	version: string,
@@ -199,9 +199,9 @@ function unread(
 
 /**
  * One effective package (`dir`, holding `plugins`): `package.json` (a trust boundary) parses and is `type: module`;
- * p4 a fitting peer and a dev dependency, no host package installed (there and at a workspace's install top); its
- * `exports` name files, expose no `own*.ts` and each plugin's contracts; a one-plugin package's version is its
- * manifest's; its tsconfig extends p4's base.
+ * `@earendil-works/pi-roam` a fitting peer and a dev dependency, no host package installed (there and at a workspace's
+ * install top); its `exports` name files, expose no `own*.ts` and each plugin's contracts; a one-plugin package's
+ * version is its manifest's; its tsconfig extends Pi Roam's tsconfig base.
  */
 async function checkPackage(
 	dir: string,
@@ -254,7 +254,10 @@ async function packageJson(path: string, findings: Findings): Promise<Record<str
 	}
 }
 
-/** An error when `pkg` (at `path`) installs p4 or a host package, as the sources' install refuses it. */
+/**
+ * An error when `pkg` (at `path`) installs `@earendil-works/pi-roam` or a host package, as the sources' install refuses
+ * it.
+ */
 function hostDependencies(path: string, pkg: Record<string, unknown>, findings: Findings): void {
 	const host = hostDependencyIn(pkg, HOST_PACKAGES);
 	if (host !== undefined)
@@ -335,10 +338,10 @@ function packageFiles(dir: string, context: Context): PackageFiles {
 	};
 }
 
-/** p4's tsconfig base, as a repository's `tsconfig.json` extends it. */
+/** Pi Roam's tsconfig base, as a repository's `tsconfig.json` extends it. */
 const TSCONFIG_BASE = `${PI_ROAM_PACKAGE}/tsconfig.plugin.json`;
 
-/** The package's `tsconfig.json` extends p4's base (JSON with comments: one it can't read is said). */
+/** The package's `tsconfig.json` extends Pi Roam's tsconfig base (JSON with comments: one it can't read is said). */
 async function checkTsconfig(dir: string, findings: Findings): Promise<void> {
 	const path = join(dir, "tsconfig.json");
 	const text = await readFile(path, "utf8").catch(() => undefined);

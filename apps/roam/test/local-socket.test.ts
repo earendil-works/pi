@@ -222,7 +222,7 @@ describe("asking a holder", () => {
 	});
 
 	// Astra, review round 2 (S6): the command signalled whatever pid an answer named.
-	it("refuses an answer of a shape p4 does not know, and pids that name no single process", async () => {
+	it("refuses an answer of a shape Pi Roam does not know, and pids that name no single process", async () => {
 		const shapes = [
 			{ kind: "running", pid: 1, workers: [], port: 1, version: "v", startedAt: 0 },
 			{ kind: "running", pid: 0, workers: [], port: 1, version: "v", startedAt: 0 },

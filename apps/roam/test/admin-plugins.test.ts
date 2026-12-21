@@ -1,4 +1,4 @@
-// The device policy's plugins section on p4's real server (`src/plugin-policy.ts`, `src/root-set.ts`,
+// The device policy's plugins section on Pi Roam's real server (`src/plugin-policy.ts`, `src/root-set.ts`,
 // `src/required-plugins.ts`, target §28):
 // - `ownFolder: false` leaves the owner's plugin folders unlisted; an owner's folder linked to the device policy's own
 //   folder refuses the start, naming both;
@@ -767,7 +767,7 @@ describe("the admin's installed sources", () => {
 		const at = await pi(t);
 		const one = await folder(t, "pi-roam-acme-one-");
 		await plugin(one, "acme.one");
-		// A repository that depends on p4 itself: the staging refuses it.
+		// A repository that depends on `@earendil-works/pi-roam` itself: the staging refuses it.
 		await writeFile(
 			join(one, "package.json"),
 			JSON.stringify({ name: "acme-one", version: "1.0.0", dependencies: { "@earendil-works/pi-roam": "1.0.0" } }),

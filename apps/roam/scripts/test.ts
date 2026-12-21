@@ -1,5 +1,5 @@
-// p4's test runner (`npm test`, `npm run test:page`; testing.md "Running the suite"): every test file of apps/roam in
-// processes of their own, as many at once as the machine takes, planned by `test-plan.ts` from the recorded timings
+// Pi Roam's test runner (`npm test`, `npm run test:page`; testing.md "Running the suite"): every test file of apps/roam
+// in processes of their own, as many at once as the machine takes, planned by `test-plan.ts` from the recorded timings
 // (`test/timings.json`): longest first, the slow cases in a lane of
 // their own from the start, the page stand-ins grouped a few files per process, the heavy end-to-end files a few at
 // once. With browser tests asked for (PI_ROAM_BROWSER_TESTS=1
@@ -23,7 +23,7 @@
 // - --concurrency (or PI_ROAM_TEST_CONCURRENCY), --browser-concurrency, --heavy-concurrency, --groups: override the counts
 //   `concurrencyFor` picks from this machine's CPUs (as this process may use them) and memory.
 // - --changed (with browser tests asked for): run the browser files the change needs (`test-changes.ts`): every one
-//   for the base (except the page stand-ins), Chord, Durable, browser harness, runner or p4's dependencies, else
+//   for the base (except the page stand-ins), Chord, Durable, browser harness, runner or Pi Roam's dependencies, else
 //   changed files, a changed plugin's own files and those importing a changed plugin or test helper.
 //   The three hot-swap lanes run only for a change to hot swap. A browser file left out
 //   still runs its other cases. The change: --range <a..b>, else the merge base with origin/main to the working tree.
@@ -108,7 +108,7 @@ const { values, positionals } = parseArgs({
 });
 
 if (values.record && values.name.length > 0) {
-	console.error("p4 tests: --record times whole files, not the cases --name chooses");
+	console.error("Pi Roam tests: --record times whole files, not the cases --name chooses");
 	process.exit(2);
 }
 
@@ -163,7 +163,7 @@ const pagePool =
 	values.ungrouped || values.serial ? fileJobs(pageFiles, timings) : groupJobs(pageFiles, timings, concurrency.groups);
 
 console.log(
-	`p4 tests: ${files.length + browserFiles.length} files (${slow.size} with slow cases), ${pageFiles.length} stand-in files; ` +
+	`Pi Roam tests: ${files.length + browserFiles.length} files (${slow.size} with slow cases), ${pageFiles.length} stand-in files; ` +
 		`${concurrency.files} at once (browser ${concurrency.browser}, heavy ${concurrency.heavy}, stand-in groups ` +
 		`${values.ungrouped || values.serial ? "none" : concurrency.groups}); logs in ${logs}`,
 );
@@ -291,7 +291,7 @@ function selectBrowserFiles(): string[] {
 		}
 	};
 	const { files, allExceptLanes } = browserSelection(changedFiles(values.range), browserFiles, read);
-	console.log(`p4 tests: ${files.size} of ${browserFiles.length} browser files:`);
+	console.log(`Pi Roam tests: ${files.size} of ${browserFiles.length} browser files:`);
 	if (allExceptLanes !== undefined) console.log(`  all ordinary browser files: ${allExceptLanes}`);
 	for (const [file, why] of files) {
 		if (why !== allExceptLanes) console.log(`  ${file}: ${why}`);
@@ -355,14 +355,16 @@ function runJob(job: Job, extra: readonly string[]): Promise<void> {
 		}, fileTimeoutMs);
 		const kill = setTimeout(() => signal(child, "SIGKILL"), fileTimeoutMs + 10_000);
 		// A process that could not start (its `close` follows, with a code that fails the job) says why in its log.
-		child.on("error", (error) => appendFileSync(log, `✖ p4 tests: the job's process failed: ${error.message}\n`));
+		child.on("error", (error) =>
+			appendFileSync(log, `✖ Pi Roam tests: the job's process failed: ${error.message}\n`),
+		);
 		child.on("close", (code, exitSignal) => {
 			clearTimeout(term);
 			clearTimeout(kill);
 			running.delete(child);
 			const seconds = (performance.now() - start) / 1000;
 			if (timedOut) {
-				appendFileSync(log, `\n✖ p4 tests: the job ran past ${fileTimeoutMs / 1000} s and was stopped\n`);
+				appendFileSync(log, `\n✖ Pi Roam tests: the job ran past ${fileTimeoutMs / 1000} s and was stopped\n`);
 				endLeftovers(marker, log);
 			}
 			const ok = code === 0 && !timedOut;
@@ -393,7 +395,7 @@ function endLeftovers(marker: string, log: string): void {
 	setTimeout(escalate, GRACE_MS).unref();
 	if (leftovers.sent === 0) return;
 	const sent = `${leftovers.sent} process${leftovers.sent === 1 ? "" : "es"}`;
-	appendFileSync(log, `✖ p4 tests: sent SIGTERM to ${sent} the job left running\n`);
+	appendFileSync(log, `✖ Pi Roam tests: sent SIGTERM to ${sent} the job left running\n`);
 }
 
 /** Adds the spec reporter's totals. Without a report (a file that exits itself), count the file as `node --test` does. */
@@ -431,7 +433,7 @@ function writeTimings(path: string): void {
 	const sorted = Object.fromEntries(Object.entries(merged).sort(([a], [b]) => (a < b ? -1 : 1)));
 	writeFileSync(`${path}.tmp`, `${JSON.stringify(sorted, null, "\t")}\n`);
 	renameSync(`${path}.tmp`, path);
-	console.log(`p4 tests: recorded ${Object.keys(recorded).length} files' timings in ${path}`);
+	console.log(`Pi Roam tests: recorded ${Object.keys(recorded).length} files' timings in ${path}`);
 }
 
 /** A job's log file. */

@@ -1,4 +1,4 @@
-// The p4 server's bootstrap: everything that must exist before plugins can load, and nothing else.
+// The Pi Roam server's bootstrap: everything that must exist before plugins can load, and nothing else.
 // `server.sock` is taken first: it is the server's lock; the close releases it last, after the store's close. A failed
 // store (`storage_failed`) ends the server: the host closed itself, so it exits non-zero for the supervisor to start it
 // again. The base's facet and the route's admission are exported for the test topology (`test/topology.ts`).
@@ -162,9 +162,9 @@ export type ServerOptions = {
 	 */
 	readonly policy: PluginPolicy;
 	/**
-	 * p4's shipped plugin roots (its own, or a test's copy, kept links or `shipped` root): first, required (a plugin of
-	 * them failing fails the start), Pi's own (`"earendil"`). The rest of the root set (`root-set.ts`) is the device
-	 * policy's folders of repositories, the plugin sources' links, a test's own roots, then the owner's two roots
+	 * Pi Roam's shipped plugin roots (its own, or a test's copy, kept links or `shipped` root): first, required (a
+	 * plugin of them failing fails the start), Pi's own (`"earendil"`). The rest of the root set (`root-set.ts`) is the
+	 * device policy's folders of repositories, the plugin sources' links, a test's own roots, then the owner's two roots
 	 * (`dirs.plugins`, the Pi's own then the family's, one stack: the Pi's own copy of a name shadows the shared one's).
 	 */
 	readonly shipped: readonly ShippedRoot[];
@@ -196,7 +196,7 @@ export type ServerOptions = {
 	readonly worker: { readonly entry: string; readonly execArgv: readonly string[] };
 	/** How long a worker idles before it stops itself: 5 minutes by default. */
 	readonly workerIdleMs?: number;
-	/** p4's version, for the command's `status`. */
+	/** Pi Roam's version, for the command's `status`. */
 	readonly version: string;
 	/** Where its host records telemetry (none by default): a test server's in-memory recorder, for counted work. */
 	readonly telemetry?: TelemetryContext;
@@ -218,8 +218,8 @@ export type ServerOptions = {
 	 */
 	readonly hostExports?: HostExports;
 	/**
-	 * The API plugins build against (`PLUGIN_API` unless given): where `@earendil-works/pi-roam/v1/<plugin>` contracts come
-	 * from. A test server whose built-in plugins are a copy gives one whose contracts are the copy's.
+	 * The API plugins build against (`PLUGIN_API` unless given): where `@earendil-works/pi-roam/v1/<plugin>` contracts
+	 * come from. A test server whose built-in plugins are a copy gives one whose contracts are the copy's.
 	 */
 	readonly api?: AppApi;
 	/**
@@ -474,7 +474,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				links: {
 					path: "/chord",
 					opened: (request, authenticated, closeLink) => {
-						// Chord's option is not generic in the principal; p4's authenticators answer `PiRoamPrincipal`s.
+						// Chord's option is not generic in the principal; Pi Roam's authenticators answer `PiRoamPrincipal`s.
 						const principal = authenticated as PiRoamPrincipal;
 						// A person's link carries its sign-in: recorded first, so a revoke from now on closes it. One
 						// without (no sign-in plugin issued it) could never be closed by a revoke: it is refused.
@@ -1282,7 +1282,7 @@ function headScripts(scripts: readonly PageHeadScript[]): string {
 	].join("\n");
 }
 
-/** The stylesheets every page of p4 links before its own: Elanor's Niphra fonts and the `pi` brand's tokens. */
+/** The stylesheets every page of Pi Roam links before its own: Elanor's Niphra fonts and the `pi` brand's tokens. */
 export const PAGE_STYLESHEETS = [
 	"/fonts/elanor/niphra-sans.css",
 	"/fonts/elanor/niphra-serif.css",
@@ -1311,12 +1311,12 @@ export type PageAsset = {
 /**
  * The page's stable files, read once at the start: Elanor's Niphra fonts at `/fonts/elanor/` (Sans, Serif and Mono:
  * their stylesheets, files and licenses; each family splits its files by script with `unicode-range`, so a page loads
- * only those its text uses; the package's DepartureMono is not p4's and stays out), each unchanged so their relative
- * URLs hold, and the `pi` brand's tokens at `/tokens.css`, from the installed packages: stable URLs every page
- * links, the owner link's too, kept a day (they change only with an update of p4); then the installable app's files
- * (`installable.ts`). All public: fonts, colors, icons and the page's code are no secret. The fonts and the tokens are
- * served under the invite address (`INVITE_PATH`) as well, for the link pages there: a relay may let requests under it
- * through before anyone signed in, and nothing else.
+ * only those its text uses; the package's DepartureMono is not Pi Roam's and stays out), each unchanged so their
+ * relative URLs hold, and the `pi` brand's tokens at `/tokens.css`, from the installed packages: stable URLs every page
+ * links, the owner link's too, kept a day (they change only with an update of Pi Roam); then the installable app's
+ * files (`installable.ts`). All public: fonts, colors, icons and the page's code are no secret. The fonts and the
+ * tokens are served under the invite address (`INVITE_PATH`) as well, for the link pages there: a relay may let
+ * requests under it through before anyone signed in, and nothing else.
  */
 export async function pageAssets(): Promise<ReadonlyMap<string, PageAsset>> {
 	const require = createRequire(import.meta.url);

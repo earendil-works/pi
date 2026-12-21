@@ -1,7 +1,8 @@
 // The signed-in page's bridge (`signed-in.ts`) in Chromium (only when asked: `PI_ROAM_BROWSER_TESTS=1` with `CHROMIUM_BIN`),
-// on p4's real server: in an app (`app-page.ts`) and framed by the shell's stand-in (`shell-page.ts`). The handshake's
-// rules are `handshake.test.ts`'s; here they run end to end, with the reader, the capabilities and the link base; and
-// the host keeps the page's sign-in, so the person's own modal route offers no Sign out (a browser tab's does).
+// on Pi Roam's real server: in an app (`app-page.ts`) and framed by the shell's stand-in (`shell-page.ts`). The
+// handshake's rules are `handshake.test.ts`'s; here they run end to end, with the reader, the capabilities and the link
+// base; and the host keeps the page's sign-in, so the person's own modal route offers no Sign out (a browser tab's
+// does).
 
 import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, it } from "node:test";

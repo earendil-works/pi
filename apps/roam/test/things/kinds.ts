@@ -81,7 +81,7 @@ export const Board = testNames.thing("board", {
 export const BOARD_PLUGIN = ids.plugin("test");
 
 /** The board's plugin as the test host knows it (Chord's name of a plugin): what a reload names. */
-export const BOARD_PATH = ids.pluginPath("p4-test-board");
+export const BOARD_PATH = ids.pluginPath("roam-test-board");
 
 /** The board's plugin: `Board` served, its members answering their names; `Guard` beside it. */
 export const boardFacet = defineFacet((host) => {
@@ -142,8 +142,8 @@ export const TestLeaf = testNames.workspace("leaf", {
 });
 
 /**
- * A workspace kind holding workspaces, made by an Editor (people and agents): the tests' generic place (p4 has none of
- * its own); `private`: people from above never see it, in its make's one commit.
+ * A workspace kind holding workspaces, made by an Editor (people and agents): the tests' generic place (Pi Roam has
+ * none of its own); `private`: people from above never see it, in its make's one commit.
  */
 export const TestArea = testNames.workspace("area", {
 	leaf: false,
@@ -247,12 +247,12 @@ export const Chained = testNames.thing("chained", {
 
 /** The chained kind's plugin as a host loads it (`world`'s `more`). */
 export const CHAINED_FACET: PluginFacet<PiRoamPrincipal> = {
-	name: "p4-test-chained",
+	name: "roam-test-chained",
 	facet: defineFacet((host) => thingServer(host, Chained, { implement: () => ({ doPublish: async () => null }) })),
 };
 
 /** The plugin of the workspace tests' kinds. */
-export const SPACES_PLUGIN = "p4-test-spaces";
+export const SPACES_PLUGIN = "roam-test-spaces";
 
 /**
  * The workspace tests' kinds served: the leaf workspace kind with hooks that record, the area, the session-shaped one
@@ -402,7 +402,7 @@ export const TestStudio = testNames.workspace("studio", {
 });
 
 /** The fixed things' fixtures' plugin. */
-export const FIXED_PLUGIN = "p4-test-fixed";
+export const FIXED_PLUGIN = "roam-test-fixed";
 
 /** The fixed things' fixtures served: the room, the crew, the studio, the fixture with hooks that record, the badge. */
 export const fixedFacet = defineFacet((host) => {

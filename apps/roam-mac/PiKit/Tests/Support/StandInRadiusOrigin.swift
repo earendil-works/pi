@@ -2,12 +2,12 @@
 // the window meet it: `/__grant` (the grant's address, without its `path`) answers 204 with a fresh view cookie, with
 // its `path` a redirect to it (as Radius's own); every other request needs a view cookie it gave and did not expire
 // (`expire`), else it is sent to the gateway's `/pi/forward` with the path and query it asked for (on `localhost`:
-// another origin on the same server, as the gateway is another than the Pi's). With a cookie it answers p4's own paths
-// as p4 does: `/_pi-roam/signed-in` 200 to a sign-in it gave as `Bearer`, 401 otherwise (a document too); the `radius`
-// sign-in's post (`/_pi-roam/sign-in/radius/`) a fresh sign-in token; every other path the empty document, which
-// records the sign-in it read at its start, as p4's page head reads it. The gateway's `/pi/forward` answers an empty
-// document. It records the grants' requests (their paths and `Sec-Fetch-*` headers), the documents' paths and the
-// forwards.
+// another origin on the same server, as the gateway is another than the Pi's). With a cookie it answers Pi Roam's own
+// paths as Pi Roam does: `/_pi-roam/signed-in` 200 to a sign-in it gave as `Bearer`, 401 otherwise (a document too);
+// the `radius` sign-in's post (`/_pi-roam/sign-in/radius/`) a fresh sign-in token; every other path the empty document,
+// which records the sign-in it read at its start, as Pi Roam's page head reads it. The gateway's `/pi/forward` answers
+// an empty document. It records the grants' requests (their paths and `Sec-Fetch-*` headers), the documents' paths and
+// the forwards.
 
 import Darwin
 import Foundation
@@ -50,7 +50,7 @@ final class StandInRadiusOrigin: Sendable {
 	}
 
 	/// The answer of `radius-pis` for the account `org` at `https://radius.example`, listing `pis` (each a server id and
-	/// its status) as p4's Radius plugin does.
+	/// its status) as Pi Roam's Radius plugin does.
 	static func listing(_ pis: [(server: String, status: String)]) -> String {
 		let listed = pis.map { #"{"server":"\#($0.server)","status":"\#($0.status)","hostBridge":true}"# }
 		return TestPi.answered(

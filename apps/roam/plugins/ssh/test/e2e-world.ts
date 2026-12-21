@@ -1,8 +1,8 @@
-// The ssh plugin's end-to-end tests' world: a real p4 server (`testServer`) with a session's worker in this process
-// (`testHarness`, its agent working in `workspace`), the machine's owner, and what the cases do there: stage secrets
-// and run Test connection through the owner's `SshDraft` (waiting for the run's end), make an SSH host as the owner,
-// reach it as Files does (`reachMachine`), wait for its status, run a command and start a program through the session's
-// worker (`MachineEnvs`), and read a command's output.
+// The ssh plugin's end-to-end tests' world: a real Pi Roam server (`testServer`) with a session's worker in this
+// process (`testHarness`, its agent working in `workspace`), the machine's owner, and what the cases do there: stage
+// secrets and run Test connection through the owner's `SshDraft` (waiting for the run's end), make an SSH host as the
+// owner, reach it as Files does (`reachMachine`), wait for its status, run a command and start a program through the
+// session's worker (`MachineEnvs`), and read a command's output.
 
 import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";

@@ -1,5 +1,5 @@
-// A kind's end-to-end tests' server: p4's real server (`testServer`) on the checkout's built-in plugins but a copy of
-// those a test edits, so it can edit a kind's facet and apply it as `pi-roam apply` does (the others load from the
+// A kind's end-to-end tests' server: Pi Roam's real server (`testServer`) on the checkout's built-in plugins but a copy
+// of those a test edits, so it can edit a kind's facet and apply it as `pi-roam apply` does (the others load from the
 // checkout, whose builds the run's facet cache serves); people given Editor in Pi, things of a kind made there, roles
 // on them set, clients signed in as those people (over `/chord`, as a page), and `reload`, a real edit of a kind's
 // facet (its server facet by default) and its rollout.
@@ -24,7 +24,9 @@ import { ThingsStore } from "../../src/things/contract.server.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
 import { BY, type Person } from "./kind-server.ts";
 
-/** p4's real server with copies of the built-in plugins a test edits, and what a kind's end-to-end cases do there. */
+/**
+ * Pi Roam's real server with copies of the built-in plugins a test edits, and what a kind's end-to-end cases do there.
+ */
 export type KindE2E = {
 	readonly t: TestServer;
 	/** The folder of the copies of the edited built-in plugins, each by its folder's name. */
@@ -52,10 +54,9 @@ export type KindE2E = {
 const PLUGINS = fileURLToPath(new URL("../../plugins/", import.meta.url));
 
 /**
- * Starts p4's real server on the built-in plugins, those in the folders `edited` copies (no tests) loaded in their place
- * as Pi's own (`shipped`),
- * with the plugins `plugins` names beside them (the test model provider for a `testHarness`). `leaveOut` names more
- * built-ins to omit; `bases` has `testServer`'s meaning.
+ * Starts Pi Roam's real server on the built-in plugins, those in the folders `edited` copies (no tests) loaded in their
+ * place as Pi's own (`shipped`), with the plugins `plugins` names beside them (the test model provider for a
+ * `testHarness`). `leaveOut` names more built-ins to omit; `bases` has `testServer`'s meaning.
  */
 export async function kindE2E(
 	edited: readonly string[],

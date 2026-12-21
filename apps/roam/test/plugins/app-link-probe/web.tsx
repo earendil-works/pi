@@ -1,10 +1,10 @@
 // The links probe (test code, plain elements with `data-` hooks; `test/app-links.test.ts`): the app
-// `p4-app-link-probe.app` (not listed), whose piece is its segments as they are (`data-link-probe-piece-now`) and which
+// `roam-app-link-probe.app` (not listed), whose piece is its segments as they are (`data-link-probe-piece-now`) and which
 // declares its Settings piece (`~settings`). From its first render it records the link to its path's last workspace
 // that render gave (`data-link-probe-first`, read in its first commit). Once Show is pressed it draws links by ids
 // alone (`useLinks().href`): one to each workspace on its path (`[data-link-probe-path="<id>"]`); to its last with a
 // piece of its own (`[data-link-probe-piece]`), its Settings face (`[data-link-probe-settings]`), its defaults
-// (`[data-link-probe-default]`), the test app outright (`[data-link-probe-app]`) and the view `p4-test-app.wide`
+// (`[data-link-probe-default]`), the test app outright (`[data-link-probe-app]`) and the view `roam-test-app.wide`
 // (`[data-link-probe-view]`); to the workspace typed into `[data-link-probe-away]` (`[data-link-probe-away-link]`);
 // and to each of `ROWS` things there (`[data-link-probe-row]`); and `ROWS` buttons opening the typed workspace
 // (`useLinks().open`, `[data-link-probe-open="<n>"]`), with one opening the workspace above the last, which is on the
@@ -29,8 +29,8 @@ const SEGMENTS: RouteShape<readonly string[]> = {
 };
 
 /** The test app and its all-workspace view, by id: another plugin's ids, written here as the address carries them. */
-const TEST_APP = "p4-test-app.app" as ViewId;
-const WIDE = "p4-test-app.wide" as ViewId;
+const TEST_APP = "roam-test-app.app" as ViewId;
+const WIDE = "roam-test-app.wide" as ViewId;
 
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);

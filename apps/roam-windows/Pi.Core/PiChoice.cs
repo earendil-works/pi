@@ -1,6 +1,6 @@
 // The Pi the app shows, named on its command line as pi-roam names it (`apps/roam/src/bin.ts`): `--pi <name>` (the Pi of
-// that name, `%LOCALAPPDATA%\Pi\pis\<name>`; p4's `isPiName`), `--dir <path>` (the Pi kept in that one directory), or
-// neither: the default Pi (`%LOCALAPPDATA%\Pi\pis\default`). The macOS app chooses a Pi by its data directory too
+// that name, `%LOCALAPPDATA%\Pi\pis\<name>`; Pi Roam's `isPiName`), `--dir <path>` (the Pi kept in that one directory),
+// or neither: the default Pi (`%LOCALAPPDATA%\Pi\pis\default`). The macOS app chooses a Pi by its data directory too
 // (PiChoice.swift: the default Pi, or a directory); there it is the launch argument `-PiDataDirectory`, a user default.
 //
 // The last one given wins, as in pi-roam. Where pi-roam refuses a command line, so does the app, saying why in a
@@ -84,7 +84,7 @@ public abstract partial record PiChoice
 		else if (result.Tokens is [.., { Value: var last }] && refusal(last) is { } reason) result.AddError(reason);
 	}
 
-	/// <summary>Whether <paramref name="name"/> can name a Pi, as p4's <c>isPiName</c>.</summary>
+	/// <summary>Whether <paramref name="name"/> can name a Pi, as Pi Roam's <c>isPiName</c>.</summary>
 	static bool IsPiName(string name) => PiName().IsMatch(name);
 
 	[GeneratedRegex(@"^[a-z0-9][a-z0-9_-]{0,31}\z")]

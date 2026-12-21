@@ -7,7 +7,7 @@
 import { type IdOf, obj, participant, plugin, str, viewer } from "@earendil-works/pi-roam/v1";
 
 /** The maker of the probe's names. */
-export const mentionKindPlugin = plugin("p4-test-mention-kind");
+export const mentionKindPlugin = plugin("roam-test-mention-kind");
 
 /** The probe's texts. */
 export const messages = mentionKindPlugin.messages({ en: { tickRead: "Read", cards: "Cards" } });

@@ -25,7 +25,7 @@ for (const [form, viewport] of [
 				});
 				try {
 					const chat = await w.workspace("Chat", w.team, ids.kind("pi.sessions.session"));
-					const kind = ids.kind("p4-test-box-machine.box");
+					const kind = ids.kind("roam-test-box-machine.box");
 					await w.thing("Box", { workspace: chat, kind });
 					const idle = await w.thing("No work", { workspace: chat, kind });
 					await w.role({ kind: "agent", session: ids.session(chat) }, "none", { workspace: chat, thing: idle });

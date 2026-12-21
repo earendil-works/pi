@@ -1,14 +1,14 @@
-// The hooks probe's identity probes (`test/hook-identity.test.ts`): `identity` calls every page hook p4 exports that
-// answers something, each by its fixture (`FIXTURES`, by the hook's name) with inputs that stay the same (the session
-// `s` where the address names it), and compares
-// each answer at every commit with the last commit's (`Object.is`): a bump re-renders it with nothing else changed, so a
-// hook answering a new object then is counted (`changed`), and a render the bumps didn't cause is counted apart
-// (`foreign`: something did change). `loops` is the pattern a stable answer keeps from looping: a child memoizes a
-// value on a hook's answer and an effect reflects it into its parent's state; a bump re-renders every parent once, and
-// the test counts the reflections. `fresh` shows the other side: a role changed on the bell, a sheet opened and a
-// thing made each give their hook's next answer, so a memo keyed on it reads the change; with page.md's grant recipe
-// for raw references (`Grants`), a sheet's `ended` reading the sheets as they are then, and a preference written. Counts
-// in `globalThis.identityCounts`. Test code: plain elements.
+// The hooks probe's identity probes (`test/hook-identity.test.ts`): `identity` calls every page hook Pi Roam exports
+// that answers something, each by its fixture (`FIXTURES`, by the hook's name) with inputs that stay the same (the
+// session `s` where the address names it), and compares each answer at every commit with the last commit's
+// (`Object.is`): a bump re-renders it with nothing else changed, so a hook answering a new object then is counted
+// (`changed`), and a render the bumps didn't cause is counted apart (`foreign`: something did change). `loops` is the
+// pattern a stable answer keeps from looping: a child memoizes a value on a hook's answer and an effect reflects it
+// into its parent's state; a bump re-renders every parent once, and the test counts the reflections. `fresh` shows the
+// other side: a role changed on the bell, a sheet opened and a thing made each give their hook's next answer, so a memo
+// keyed on it reads the change; with page.md's grant recipe for raw references (`Grants`), a sheet's `ended` reading
+// the sheets as they are then, and a preference written. Counts in `globalThis.identityCounts`. Test code: plain
+// elements.
 
 import {
 	BACKGROUND_CONTEXT,
@@ -266,10 +266,10 @@ const GROUPS: readonly ListGroup<ListSource, string>[] = [
 const LIMITS = { group: 5, step: 10 };
 
 /** A shared text's members, for `useCollabText` (no snapshot given: its answer is `none`, the one constant). */
-const TEXT = plugin("p4-test-hooks-probe").text("text");
+const TEXT = plugin("roam-test-hooks-probe").text("text");
 
 /** The probe's page slot, for `usePageSlot`. */
-const SLOT = plugin("p4-test-hooks-probe").pageSlot("identity", { initial: 0 });
+const SLOT = plugin("roam-test-hooks-probe").pageSlot("identity", { initial: 0 });
 
 /** Each exported hook that answers something, by name, called with inputs that stay the same. */
 const FIXTURES: Readonly<Record<string, Fixture>> = {

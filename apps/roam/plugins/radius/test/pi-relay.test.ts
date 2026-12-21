@@ -1,5 +1,5 @@
 // The Radius plugin's `PiRelay` (`pi-relay.ts`), asked as the desktop apps ask it, through the host bridge's command
-// `pi-look-up`, on p4's real server signed in through the real plugin to a stand-in Radius (`radius-world.ts`): a
+// `pi-look-up`, on Pi Roam's real server signed in through the real plugin to a stand-in Radius (`radius-world.ts`): a
 // Radius server id (a UUID) names the Pi this Pi's sign-in lists with that id, the owner's own or one shared with the
 // owner in any organization, the first listed when it is listed twice; the answer names it as `radius-pis` does. A
 // UUID the sign-in doesn't list, also while Radius offers the account no Pi, is not the relay's (`notClaimed`, no other
@@ -172,7 +172,7 @@ describe("an id of another gateway's relay", () => {
 		const pi = `${PREFIX}1`;
 		assert.deepEqual(await lookUp(pi), {
 			kind: "pi",
-			relay: "p4-test-gateway-relay",
+			relay: "roam-test-gateway-relay",
 			pi: { server: pi },
 		});
 	});

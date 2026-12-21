@@ -122,7 +122,7 @@ describe("the page hooks' identity", { skip: BROWSER_SKIP }, () => {
 		const counts = await identityAt(
 			w,
 			`/w/${w.pi}/${w.team}/t/${bell}`,
-			{ view: "p4-test-hooks-probe.bell", w: w.team, t: bell },
+			{ view: "roam-test-hooks-probe.bell", w: w.team, t: bell },
 			// `usePublicHref` once `PublicBase` answered: the function, the same while the origin is.
 			{
 				usePageView: "target",
@@ -224,7 +224,7 @@ describe("the page hooks' identity, the owner's", { skip: BROWSER_SKIP }, () => 
 				Question,
 				{
 					workspace: w.team,
-					by: { kind: "plugin", plugin: ids.plugin("p4-test-hooks-probe") },
+					by: { kind: "plugin", plugin: ids.plugin("roam-test-hooks-probe") },
 					to: [w.page.as.person],
 					why: "Review the deployment",
 					input: { question: "Deploy now?" },

@@ -1,4 +1,4 @@
-// The hot-swap probe plugin's page facet: the map app (`p4-test-hot-swap.map`, unlisted). At home it draws the chrome's
+// The hot-swap probe plugin's page facet: the map app (`roam-test-hot-swap.map`, unlisted). At home it draws the chrome's
 // AppTiles, one link per listed app. At a target it draws as JSON in `[data-hot-swap-map]` what a person can open
 // from its focus: the focus's view choices (Opens with's list, as the
 // title bar's ⚙ reads it), and the side entries a session's "+" menu adds. The probe's tour reads it and

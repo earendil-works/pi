@@ -5,7 +5,7 @@ import { contribute, defineFacet } from "@earendil-works/pi-roam/v1";
 import { Late } from "../hot-swap-reader/contract.web.ts";
 
 export default defineFacet((host) => {
-	contribute(host, "p4-test-hot-swap-late.page", (self) => {
+	contribute(host, "roam-test-hot-swap-late.page", (self) => {
 		self.contribute(Late, () => <span data-hot-swap-late="" />);
 	});
 });

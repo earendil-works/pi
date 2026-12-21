@@ -41,7 +41,7 @@ import Testing
 		#expect(NamedPiLine(dev, in: directory(.unknown)) == nil)
 		#expect(
 			NamedPiLine(.local(name: "x; rm"), in: directory(.loaded([.standIn("x; rm", .stopped)])))
-				== .stopped(name: "x; rm", command: nil), "no command for a name p4 does not take")
+				== .stopped(name: "x; rm", command: nil), "no command for a name Pi Roam does not take")
 	}
 
 	@Test func aPiItsSourceAnsweredWithoutIsGoneOnlyThen() {

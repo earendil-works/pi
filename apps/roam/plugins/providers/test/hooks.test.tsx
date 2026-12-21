@@ -80,7 +80,7 @@ describe("the model hooks on stand-ins", () => {
 				tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" },
 				builtIns: ["things", "mentions", "transcript", "preferences", "providers"],
 				facets: [{ name: "providers-picker", facet: pickerPage }],
-				address: "/?app=p4-providers-picker.home",
+				address: "/?app=roam-providers-picker.home",
 				storage: { "providers-picker.hooks": JSON.stringify({ workspace: pi, session: "no-such-session" }) },
 				serve: [SERVED],
 			},

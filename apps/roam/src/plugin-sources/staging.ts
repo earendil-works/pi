@@ -1,7 +1,7 @@
 // A source's target fetched into an owned copy and checked without running anything of it: the preview before trust
 // (target §21, "Plugin sources"). The fetch ends before anything reads the copy; the walk accepts it (regular files and
-// folders only, bounded); only then does discovery read it, and p4 its manifests, makers and package files. Nothing of
-// the package runs and no dependency is installed: that happens once the owner confirmed (`submit`).
+// folders only, bounded); only then does discovery read it, and Pi Roam its manifests, makers and package files.
+// Nothing of the package runs and no dependency is installed: that happens once the owner confirmed (`submit`).
 
 import { lstat, mkdir, readdir, readFile, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, join, relative, sep } from "node:path";
@@ -48,7 +48,9 @@ export type StagedPlugin = {
 	readonly facets: readonly string[];
 	readonly manifest: PluginManifest;
 	readonly requires: readonly PluginName[];
-	/** Chord's record of it as discovered under its final name (its root a scratch one: the base's check puts its own). */
+	/**
+	 * Chord's record of it as discovered under its final name (its root a scratch one: the base's check puts its own).
+	 */
 	readonly plugin: Plugin;
 };
 
@@ -65,7 +67,7 @@ export type Staged = {
 	/** Its copy's id in the copies folder; none for a folder source. */
 	readonly copy: string | undefined;
 	readonly plugins: readonly StagedPlugin[];
-	/** Each package's p4 peer range as declared (none: undefined), checked again when it is published. */
+	/** Each package's Pi Roam peer range as declared (none: undefined), checked again when it is published. */
 	readonly peers: readonly { readonly package: string; readonly range: string | undefined }[];
 	/** The plugins its plugins require that are off now: what its install may turn on. */
 	readonly offered: readonly PluginName[];
@@ -86,15 +88,15 @@ export type StageResult =
 
 /** What a staging reads of the running Pi. */
 export type StagingContext = {
-	/** The running p4's version, which a package's p4 peer range must admit. */
+	/** The running Pi Roam's version, which a package's Pi Roam peer range must admit. */
 	readonly version: string;
 	/** The app's facet kinds. */
 	readonly kinds: readonly string[];
-	/** The packages a plugin's dependencies must not name: p4 and the hosts' packages. */
+	/** The packages a plugin's dependencies must not name: `@earendil-works/pi-roam` and the hosts' packages. */
 	readonly hostPackages: ReadonlySet<string>;
 	/** The copies folder (`<data>/plugin-copies`). */
 	readonly copies: string;
-	/** How npm runs (`[node, npm-cli.js]`); undefined where this p4 has no npm. */
+	/** How npm runs (`[node, npm-cli.js]`); undefined where this Pi Roam has no npm. */
 	readonly npm: readonly string[] | undefined;
 	/** The real paths of every plugin root, and of every plugin discovered now. */
 	readonly roots: readonly string[];
@@ -257,7 +259,7 @@ async function stageNpm(
 	return finish(at, dir, { kind: "npm", name: spec.name, version }, "installed");
 }
 
-/** The newest version `npm view` offers within the source's want whose p4 peer range admits this p4. */
+/** The newest version `npm view` offers within the source's want whose Pi Roam peer range admits this Pi Roam. */
 async function resolveNpm(
 	at: Staging,
 	spec: Extract<SourceSpec, { kind: "npm" }>,
@@ -418,7 +420,9 @@ function within(dir: string, path: string): boolean {
 	return path === dir || path.startsWith(dir.endsWith(sep) ? dir : dir + sep);
 }
 
-/** Makes a new copy folder for `at`, marked as p4's before anything is fetched; answers its repository's folder. */
+/**
+ * Makes a new copy folder for `at`, marked as Pi Roam's before anything is fetched; answers its repository's folder.
+ */
 async function newCopy(at: Staging): Promise<string> {
 	const id = uuidv7();
 	const folder = join(at.pi.copies, id);
@@ -435,7 +439,10 @@ function withDeadline(ms: number, context: Context): Context {
 	return withAbortSignal(AbortSignal.timeout(ms), context);
 }
 
-/** A fetch's failure as p4 tells it: an npm package over the bound refused; else a failed command, its text for the log. */
+/**
+ * A fetch's failure as Pi Roam tells it: an npm package over the bound refused; else a failed command, its text for the
+ * log.
+ */
 function fetchFailure(error: unknown, what: string, context: Context): Error {
 	context.abortSignal?.throwIfAborted();
 	// The bound it was refused against, as Chord says it.
@@ -595,9 +602,9 @@ function plainText(text: string): string {
 }
 
 /**
- * The packages of `plugins` read (once each): no host package in `dependencies` or `optionalDependencies`, a p4 peer
- * range that admits this p4 (none: a warning), at every install top too; answers the peers, whether a package declares
- * external modules, and the install tops.
+ * The packages of `plugins` read (once each): no host package in `dependencies` or `optionalDependencies`, a Pi Roam
+ * peer range that admits this Pi Roam (none: a warning), at every install top too; answers the peers, whether a package
+ * declares external modules, and the install tops.
  */
 async function readPackages(
 	plugins: readonly Plugin[],
@@ -643,7 +650,10 @@ async function refuseNpmrc(tops: ReadonlySet<string>): Promise<void> {
 	}
 }
 
-/** Refuses a package (`fields`, its `package.json`: a trust boundary) naming p4 or a host package as a dependency. */
+/**
+ * Refuses a package (`fields`, its `package.json`: a trust boundary) naming `@earendil-works/pi-roam` or a host package
+ * as a dependency.
+ */
 function hostDependency(fields: Record<string, unknown>, name: string, at: Staging): void {
 	const host = hostDependencyIn(fields, at.pi.hostPackages);
 	if (host !== undefined) throw new Refusal(`${name} lists ${host.name} in its ${host.field}: the host gives it`);

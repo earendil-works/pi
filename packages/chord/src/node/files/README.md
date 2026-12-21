@@ -3,7 +3,7 @@
 Chord's file watcher (design §21 "Loading plugins and the reload loop"; decision "One file watcher: changed is what
 differs from what runs"): what is on disk under some trees and directories, kept current by `fs.watch` events that only
 say "look again", and compared by content where someone needs it. The plugins component (`../plugins/`) computes its
-marks on it; apps take it from `@earendil-works/chord/files` (p4's config reader watches its config folders with a
+marks on it; apps take it from `@earendil-works/chord/files` (Pi Roam's config reader watches its config folders with a
 watcher of its own and reads through its limiter, `reads`). Node-only.
 
 ## Use

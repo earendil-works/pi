@@ -1,4 +1,4 @@
-// The machine picker's probe's own machine kind (test code): `p4-test-machines-probe.box`, implementing
+// The machine picker's probe's own machine kind (test code): `roam-test-machines-probe.box`, implementing
 // `pi.environments.machine`, so `useMachines` has machines of several names to answer.
 
 import { obj } from "@earendil-works/pi-roam/v1";

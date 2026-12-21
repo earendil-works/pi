@@ -71,7 +71,7 @@ describe("the main area's position over a replace", { skip: BROWSER_SKIP }, () =
 						return write.call(this, name, value);
 					};
 					const replaced = new Promise((done) => navigation.addEventListener("currententrychange", done, { once: true }));
-					${redirectTo(pathTo([pi, A], "?view=p4-test-tall-view.other"))};
+					${redirectTo(pathTo([pi, A], "?view=roam-test-tall-view.other"))};
 					await replaced;
 					Storage.prototype.setItem = write;
 					return writes;
@@ -118,7 +118,7 @@ describe("the main area's position over a replace", { skip: BROWSER_SKIP }, () =
 				await page.open(tall([pi, A, C]));
 				await drawn(browser, C);
 				await scroll(browser, 900);
-				await go(page, pathTo([pi, A], "?view=p4-test-tall-view.whole"));
+				await go(page, pathTo([pi, A], "?view=roam-test-tall-view.whole"));
 				await browser.wait(`document.querySelector('[data-area="page"] [data-tall-row="99"]') !== null`);
 				await browser.evaluate(redirectTo(tall([pi, A])));
 				await browser.wait(`document.querySelector('[data-area="main"] [data-tall-row="99"]') !== null`);
@@ -197,7 +197,7 @@ describe("the main area's position over a replace", { skip: BROWSER_SKIP }, () =
 			"anna",
 			async (page, { pi, A }) => {
 				const { browser } = page;
-				await page.open(pathTo([pi, A], "?view=p4-test-tall-view%2Etall"));
+				await page.open(pathTo([pi, A], "?view=roam-test-tall-view%2Etall"));
 				await drawn(browser, A);
 				await browser.wait(`document.querySelector('[data-tall="${A}"][data-tall-listening]') !== null`);
 				await scroll(browser, 2100);
@@ -207,7 +207,7 @@ describe("the main area's position over a replace", { skip: BROWSER_SKIP }, () =
 				);
 				await at(page, settingsOf([pi, A]));
 				await browser.back();
-				await browser.wait(`location.search === "?view=p4-test-tall-view.tall"`);
+				await browser.wait(`location.search === "?view=roam-test-tall-view.tall"`);
 				await drawn(browser, A);
 				assert.equal(await position(browser), 2100, "the position the encoded address's entry left");
 			},
@@ -279,7 +279,7 @@ describe("the main area's position over a replace", { skip: BROWSER_SKIP }, () =
 					2150,
 					5,
 					`
-					redirectTo(${JSON.stringify(pathTo([pi, A], "?view=p4-test-tall-view.other"))});
+					redirectTo(${JSON.stringify(pathTo([pi, A], "?view=roam-test-tall-view.other"))});
 					await appeared('[data-tall="${A}"][data-tall-listening]');
 					await rows(100);
 					return main.scrollTop;`,

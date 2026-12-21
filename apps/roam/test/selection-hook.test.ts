@@ -4,8 +4,8 @@
 // no choice; a refused folder of a root required as a whole refuses the discovery, but for Pi's own plugins, whose
 // refused folder the required set judges; the required set, while no step gives one, is a required root's chosen
 // plugins; the steps' places run in order; the judgement is found again by the choices Chord installed; a discovery that can't be judged
-// is refused before Chord installs it. Then on p4's real server: a plugin off by its manifest's default is listed off
-// and never loaded, and one on loads; a shared copy of a folder the Pi's own root has too is listed shadowed by it.
+// is refused before Chord installs it. Then on Pi Roam's real server: a plugin off by its manifest's default is listed
+// off and never loaded, and one on loads; a shared copy of a folder the Pi's own root has too is listed shadowed by it.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -179,7 +179,7 @@ describe("which discovered plugins load", () => {
 	});
 });
 
-describe("which plugins load on p4's server", () => {
+describe("which plugins load on Pi Roam's server", () => {
 	it("a plugin off by its manifest's default is listed off and never loaded; one on loads", async (t) => {
 		const server = await testServer({ plugins: [], leaveOut: onlyBuiltIns(), bases: "installed" }, context);
 		t.after(() => server.close(context));

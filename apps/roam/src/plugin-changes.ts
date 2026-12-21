@@ -177,8 +177,8 @@ export class PluginChanges {
 	}
 
 	/**
-	 * Takes the newest `pi.json` generation at its turn (`take`; the base's follower queues one per state it sees), reports
-	 * its on and off entries and rolls out what they changed. `context` bounds only the wait for the turn.
+	 * Takes the newest `pi.json` generation at its turn (`take`; the base's follower queues one per state it sees),
+	 * reports its on and off entries and rolls out what they changed. `context` bounds only the wait for the turn.
 	 */
 	config(take: () => FileTurn | undefined, context: Context): Promise<void> {
 		return awaitWithContext(
@@ -418,7 +418,7 @@ export class PluginChanges {
 		const everywhere = new Map<PluginPath, boolean>();
 		const take = (plugin: PluginPath, reached: boolean) =>
 			everywhere.set(plugin, (everywhere.get(plugin) ?? true) && reached);
-		// Chord names the plugins it built and removed: a plugin's Chord name enters p4 here.
+		// Chord names the plugins it built and removed: a plugin's Chord name enters Pi Roam here.
 		for (const facet of built.facets)
 			if (facet.kind === "script")
 				take(facet.plugin as PluginPath, delivery.delivered(facet.plugin as PluginPath, facet.facet));
@@ -594,7 +594,7 @@ function undelivered(
 	const under = (plugin: string) => plugin === repository || plugin.startsWith(`${repository}/`);
 	for (const facet of built.facets) {
 		if (!under(facet.plugin)) continue;
-		// Chord names the plugins it built: a plugin's Chord name enters p4 here.
+		// Chord names the plugins it built: a plugin's Chord name enters Pi Roam here.
 		const plugin = facet.plugin as PluginPath;
 		if (facet.kind === "failed") return `${plugin}'s ${facet.facet} facet failed to build`;
 		if (!delivery.delivered(plugin, facet.facet)) return notReached(record, kinds, plugin, facet.facet);

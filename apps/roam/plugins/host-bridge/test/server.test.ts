@@ -41,7 +41,7 @@ describe("the server facet", () => {
 	});
 });
 
-describe("the signed-out page's script on p4's server", () => {
+describe("the signed-out page's script on Pi Roam's server", () => {
 	let t: TestServer;
 
 	beforeEach(async () => {

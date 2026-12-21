@@ -1,6 +1,6 @@
 // The plugin sources as the base lists them (target §21, "Plugin sources"; base.md "Plugin sources"): one row per
-// source with how it stands (ready, missing, failed for the inputs it was tried with, needs another p4, dependencies
-// changed), the records no layer lists as dropped rows, and the reports of `pi.json`'s entries.
+// source with how it stands (ready, missing, failed for the inputs it was tried with, needs another Pi Roam,
+// dependencies changed), the records no layer lists as dropped rows, and the reports of `pi.json`'s entries.
 
 import type { Artifact, EpochMs, PluginName, PluginSourceKey, SourceLayer } from "@earendil-works/pi-roam/v1";
 import type { ConfigEntryReport } from "../config/config-file.ts";
@@ -73,7 +73,10 @@ export type SourcesListing =
 			readonly updateChecks: { readonly value: boolean; readonly setIn: string } | null;
 	  };
 
-/** What the rows take besides the list: this p4, each source's failure, unmet p4 range, the install marks, the home. */
+/**
+ * What the rows take besides the list: this Pi Roam, each source's failure, unmet Pi Roam range, the install marks, the
+ * home.
+ */
 export type ListingFacts = {
 	/** The Pi Roam that runs, which a `needs_pi_roam` source's range doesn't admit. */
 	readonly version: string;

@@ -1,6 +1,6 @@
 // Fails when code compares a model's `type` with "chat" directly: chat models may omit `type`, so such a comparison
 // misses them. Use isModelType(model, "chat") or getModelType(model). Checks the files the root biome lints
-// (biome.json's includes) and p4's sources; a plain text check, so it costs milliseconds where a lint plugin cost
+// (biome.json's includes) and Pi Roam's sources; a plain text check, so it costs milliseconds where a lint plugin cost
 // the whole lint run's time.
 // Usage: node scripts/check-model-type-comparison.mjs
 import { execFileSync } from "node:child_process";

@@ -197,14 +197,14 @@ describe("mentions", { skip: BROWSER_SKIP }, () => {
  */
 async function writeLate(root: string, generation: string): Promise<void> {
 	await mkdir(join(root, "late"), { recursive: true });
-	await writeFile(join(root, "late", "plugin.json"), manifestOf("p4-test-late"));
+	await writeFile(join(root, "late", "plugin.json"), manifestOf("roam-test-late"));
 	await writeFile(
 		join(root, "late", "web.tsx"),
 		`import { defineFacet, plugin, Translations } from "@earendil-works/pi-roam/v1";
 import { composerPart, type TextSourceProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect } from "react";
 
-const late = plugin("p4-test-late");
+const late = plugin("roam-test-late");
 const messages = late.messages({ en: { late: "Late" } });
 
 function Source({ query, report }: TextSourceProps) {

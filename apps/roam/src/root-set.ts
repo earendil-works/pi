@@ -56,7 +56,7 @@ export type SetRoot = {
 	readonly stack?: "owner";
 };
 
-/** A shipped root: p4's own plugins, or a test's copy of them, kept links or `shipped: [dir]` root. */
+/** A shipped root: Pi Roam's own plugins, or a test's copy of them, kept links or `shipped: [dir]` root. */
 export type ShippedRoot = { readonly path: string; readonly only?: readonly string[] };
 
 /** The roots of this start, and where each plugin in them comes from. */

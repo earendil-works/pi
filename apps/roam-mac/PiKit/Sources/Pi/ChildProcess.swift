@@ -1,6 +1,6 @@
 // A program the app runs to its end within a deadline: the start's steps (the copy's Node, `pi-roam start`), the login
 // shell that gives the Pi's environment, and the move's `ditto`. It runs in a process group of its own, so a deadline
-// ends what it started too (a login profile's command the shell waits for), but nothing that left the group (p4's
+// ends what it started too (a login profile's command the shell waits for), but nothing that left the group (Pi Roam's
 // supervisor, which leads a session of its own). Past the deadline, or when its caller gives up, the group gets
 // SIGTERM, and what is left of it SIGKILL 2 s later. Its output is read as it comes (a pipe never fills), at most
 // `ChildProcess.outputLimit` per stream; what is read once the program exited is kept, and a descendant that still

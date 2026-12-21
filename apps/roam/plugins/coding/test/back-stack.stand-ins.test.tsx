@@ -53,7 +53,7 @@ const TOOLS = { thingsInPi: [{ thing: tools, kind: CodingToolsKind.name, name: "
 /** A card (the chrome's test kind, with views), with the facet drawing it and its object. */
 const card = ids.thing("card", CardKind);
 /** The coding-side entry the cases add. */
-const NOTES = "p4-test-coding-side.notes";
+const NOTES = "roam-test-coding-side.notes";
 
 const CARDS = {
 	facets: [
@@ -169,7 +169,7 @@ for (const viewport of [DESKTOP, PHONE]) {
 					viewport,
 					...CARDS,
 					facets: [...CARDS.facets, { name: "test-app", facet: testApp }],
-					p3OpensWith: { kind: "app", app: ids.view("p4-test-app.app") },
+					p3OpensWith: { kind: "app", app: ids.view("roam-test-app.app") },
 					thingsInP3: [{ thing: card, kind: CardKind.name, name: "Plan", ticks: ["use"] }],
 				},
 				context,

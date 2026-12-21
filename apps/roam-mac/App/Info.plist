@@ -43,8 +43,8 @@
 			</array>
 		</dict>
 	</array>
-	<!-- The checkout a Debug build runs p4 from, to list this Mac's Pis (Config/App.xcconfig's PI_CHECKOUT); empty in
-	     a Release build. -->
+	<!-- The checkout a Debug build runs Pi Roam from, to list this Mac's Pis (Config/App.xcconfig's PI_CHECKOUT); empty
+	     in a Release build. -->
 	<key>PiCheckout</key>
 	<string>$(PI_CHECKOUT)</string>
 </dict>

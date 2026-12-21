@@ -72,7 +72,7 @@ enum RadiusPis: Equatable, Sendable {
 		let name: String?
 		/// Its state: online is running, offline stopped.
 		let state: Pi.State
-		/// Whether its page speaks the host bridge (a p3 or p4 Pi): known only while it is online.
+		/// Whether its page speaks the host bridge (a p3 or a Pi Roam Pi): known only while it is online.
 		let hostBridge: Bool
 		/// Whose it is.
 		var whose = Whose.own

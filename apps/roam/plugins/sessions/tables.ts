@@ -259,8 +259,8 @@ export const ConversationsV3 = evolveTable(ConversationsV2, (t) =>
  * - Not exact for a row whose name is not `MAIN_NAME` yet which the registry doesn't name: a subagent a reporter
  *   reported while the subagents plugin kept the registry itself, or any other conversation neither main nor
  *   registered. Such a row is stale already: `ended` removes it at its session's next
- *   whole report (a worker's first report is whole); until then it shows as a subagent. Old data doesn't matter while p4
- *   is an ephemeral test instance, so no pass over the registry runs for it.
+ *   whole report (a worker's first report is whole); until then it shows as a subagent. Old data doesn't matter
+ *   while Pi Roam is an ephemeral test instance, so no pass over the registry runs for it.
  * - `forked` is 0 for every older row: a subagent forked before this version shows no ⑂ (its `forkedAt` stays in
  *   `Settings`).
  */

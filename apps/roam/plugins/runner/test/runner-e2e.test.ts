@@ -1,5 +1,5 @@
-// The runner plugin on p4's real server (`testServer` of `/v1/testing`), reloaded, asked to stop, and closed with the
-// server. Each case takes its own server: the cases apply, close, gate starts and check the whole runner's state.
+// The runner plugin on Pi Roam's real server (`testServer` of `/v1/testing`), reloaded, asked to stop, and closed with
+// the server. Each case takes its own server: the cases apply, close, gate starts and check the whole runner's state.
 // A reload edits a copy of just the runner and applies once the edit is marked. The old runner stops every worker; the
 // apply's worker step is the new runner's, so a worker plugin changed in the same apply reaches the worker the new
 // runner started. A held session comes back by itself: the route's resolve waits for the next runner while there is
@@ -12,7 +12,7 @@
 // before the runner's close: none is reported as a crash or a failed start. Through a wrap that adapts the link
 // (`test/plugins/bridge/`, closes carried both ways): a hold reaches the worker, an exit before its channel's close
 // fails the session with the exit's reason and arms no kill after it, a stop asked while the start ran is a stop.
-// p4-test: heavy (launches a copy of p4 or applies with builds: a few at once, scripts/test-plan.ts)
+// roam-test: heavy (launches a copy of Pi Roam or applies with builds: a few at once, scripts/test-plan.ts)
 
 import assert from "node:assert/strict";
 import { cp, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";

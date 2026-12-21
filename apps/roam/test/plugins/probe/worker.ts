@@ -1,5 +1,5 @@
 // The probe on a session's worker (see `contract.ts`): a plugin under test of the end-to-end tests (`testServer`'s
-// `plugins`), of a root of its own, so it reaches p4 only through its API, as a third party's plugin does.
+// `plugins`), of a root of its own, so it reaches Pi Roam only through its API, as a third party's plugin does.
 
 import { spawn } from "node:child_process";
 import { writeFile } from "node:fs/promises";

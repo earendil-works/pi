@@ -40,7 +40,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: 'trigger: { character: "@", spaces: 2 },',
 		replace: 'trigger: { character: "@" },',
 		tests: PAGE,
-		fails: 'triggers on "@" as p4-test-mention-probe.plans does',
+		fails: 'triggers on "@" as roam-test-mention-probe.plans does',
 	},
 	{
 		rule: "ERNDL-1612: words matching nothing after an @ show no list",

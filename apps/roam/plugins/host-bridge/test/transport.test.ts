@@ -1,6 +1,7 @@
 // The transports (`transport.ts`): their own rules in Node on a fake page (`fake-page.ts`), framed (a parent of another
 // origin standing in for the shell's window) and an app's channel; and in Chromium (only when asked:
-// `PI_ROAM_BROWSER_TESTS=1` with `CHROMIUM_BIN`), on p4's real server, who is a host, what a framed page takes, and its `bye`.
+// `PI_ROAM_BROWSER_TESTS=1` with `CHROMIUM_BIN`), on Pi Roam's real server, who is a host, what a framed page takes,
+// and its `bye`.
 
 import assert from "node:assert/strict";
 import { after, afterEach, before, beforeEach, describe, it } from "node:test";
@@ -348,7 +349,7 @@ describe("the transports in a browser", { skip: BROWSER_SKIP }, () => {
 		});
 
 		it("gives a parent of the page's own origin nothing", async () => {
-			// p4's page framing p4's page: the parent records what its frame posts.
+			// Pi Roam's page framing Pi Roam's page: the parent records what its frame posts.
 			await browser.open(`${pi.origin}${pi.page}`);
 			await browser.evaluate(`(() => {
 				window.__fromFrame = [];

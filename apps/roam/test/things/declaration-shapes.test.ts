@@ -1,4 +1,4 @@
-// Declaration shapes the docs teach, against p4's types, so an example that stops compiling fails the check
+// Declaration shapes the docs teach, against Pi Roam's types, so an example that stops compiling fails the check
 // (the step-5 review's probe): a kind implementing an interface with `ticks: {}`, a worker part reading a registry from
 // a host-lifetime object's `self`, workspace kinds without `version`, and a page make of a workspace through Make.
 

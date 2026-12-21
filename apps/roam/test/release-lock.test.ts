@@ -1,4 +1,4 @@
-// The lock of a local release's install (`scripts/release-lock.ts`), on a small repository lock: p4's run-time
+// The lock of a local release's install (`scripts/release-lock.ts`), on a small repository lock: Pi Roam's run-time
 // packages at the repository's versions, hoisted as npm hoists unless a name comes at two versions, the workspace
 // packages from their tarballs; and what it refuses: a package the lock lacks, a
 // workspace package without a tarball, a tree in which a dependency would resolve to another version.
@@ -19,8 +19,8 @@ function registry(version: string, dependencies?: Record<string, string>, flags?
 }
 
 /**
- * A repository like this one: p4 in apps/roam needs pi-ai (packages/ai) and react; pi-ai needs its own agent-base 9,
- * nested in packages/ai, and gaxios, which needs agent-base 7 from the top; p4 nests its own marked 18.3 under
+ * A repository like this one: Pi Roam in apps/roam needs pi-ai (packages/ai) and react; pi-ai needs its own agent-base
+ * 9, nested in packages/ai, and gaxios, which needs agent-base 7 from the top; Pi Roam nests its own marked 18.3 under
  * apps/roam, as another workspace keeps marked 18.0 at the top; a dev-only tool and an optional package for another
  * system sit at the top too.
  */
@@ -63,7 +63,7 @@ function lockOf(packages: Record<string, LockEntry>, tarballs = TARBALLS): Lock 
 }
 
 describe("the lock of a release's install", () => {
-	it("holds p4's run-time packages at the repository's versions, hoisted, a second version nested", () => {
+	it("holds Pi Roam's run-time packages at the repository's versions, hoisted, a second version nested", () => {
 		const { packages } = lockOf(repository());
 		assert.deepEqual(
 			Object.keys(packages),
@@ -83,7 +83,7 @@ describe("the lock of a release's install", () => {
 		assert.equal(
 			packages["node_modules/marked"]!.version,
 			"18.3.0",
-			"p4's own marked, hoisted: the only one p4 needs",
+			"Pi Roam's own marked, hoisted: the only one Pi Roam needs",
 		);
 		assert.equal(packages["node_modules/agent-base"]!.version, "7.1.4", "the top's agent-base stays at the top");
 		assert.equal(packages["node_modules/@earendil-works/pi-ai/node_modules/agent-base"]!.version, "9.0.0");
@@ -107,7 +107,7 @@ describe("the lock of a release's install", () => {
 		assert.equal(packages["node_modules/tool"], undefined, "a dev-only package is no run-time one");
 	});
 
-	it("refuses a package p4 needs that the lock does not hold, but not an optional one", () => {
+	it("refuses a package Pi Roam needs that the lock does not hold, but not an optional one", () => {
 		const missing = repository();
 		delete missing["node_modules/gaxios"];
 		assert.throws(() => lockOf(missing), /packages\/ai needs gaxios, which the lock does not hold/);
@@ -122,8 +122,8 @@ describe("the lock of a release's install", () => {
 	});
 
 	it("refuses a tree in which a dependency would find another version than in the repository", () => {
-		// gaxios nested in packages/ai finds pi-ai's agent-base 9 there; hoisted, it would find the top's 7, which p4's
-		// proxy keeps needing.
+		// gaxios nested in packages/ai finds pi-ai's agent-base 9 there; hoisted, it would find the top's 7, which
+		// Pi Roam's proxy keeps needing.
 		const nested = repository();
 		nested["packages/ai/node_modules/gaxios"] = nested["node_modules/gaxios"]!;
 		delete nested["node_modules/gaxios"];

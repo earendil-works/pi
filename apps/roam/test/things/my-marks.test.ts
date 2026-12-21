@@ -38,7 +38,7 @@ const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 const Pinned = testNames.mark("pinned", bool(), false);
 const ReadAt = testNames.mark("read-at", int(), 0);
 const Seen = testNames.mark("seen", int({ min: 0 }), 0, { rises: true });
-const MARKS_PLUGIN = ids.plugin("p4-test-marks");
+const MARKS_PLUGIN = ids.plugin("roam-test-marks");
 const marksFacet = defineFacet((host) => serveMarks(host, [Pinned, ReadAt, Seen]));
 
 let w: World;
@@ -131,7 +131,7 @@ describe("a person's marks", () => {
 	it("refuses, where it is registered, a mark whose fallback is no value of its schema", async () => {
 		const Rank = testNames.mark("rank", int({ min: 1 }), 0);
 		await assert.rejects(
-			world(context, [{ name: "p4-test-rank", facet: defineFacet((host) => serveMarks(host, [Rank])) }]),
+			world(context, [{ name: "roam-test-rank", facet: defineFacet((host) => serveMarks(host, [Rank])) }]),
 		);
 	});
 

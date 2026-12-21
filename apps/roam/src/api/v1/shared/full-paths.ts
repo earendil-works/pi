@@ -5,7 +5,7 @@
 // or `/`, joined with `\`. A path starting with `/` is POSIX's: on Windows its drive is the current one, which only the
 // machine knows, so placing decides it there.
 //
-// Names compare exactly, never by JavaScript's case folding (NTFS's table is not `toLowerCase`'s). Every path p4
+// Names compare exactly, never by JavaScript's case folding (NTFS's table is not `toLowerCase`'s). Every path Pi Roam
 // stores or compares is placed (the machine's own spelling, which only the machine gives), so two spellings of one
 // folder never meet and equality is `===`.
 

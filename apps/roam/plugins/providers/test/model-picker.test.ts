@@ -86,7 +86,7 @@ async function pickerPage(look: (typeof LOOKS)[number]): Promise<OpenedPage> {
 		context,
 	);
 	await recordHistory(page);
-	await page.open("/?app=p4-providers-picker.home");
+	await page.open("/?app=roam-providers-picker.home");
 	await page.browser.wait(seen(MODEL));
 	return page;
 }

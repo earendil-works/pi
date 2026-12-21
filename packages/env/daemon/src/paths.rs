@@ -125,8 +125,8 @@ fn base(platform: Platform, value: Option<String>, default: impl FnOnce() -> Str
     }
 }
 
-/// Whether `path` is absolute, as Node's `path.posix.isAbsolute` and `path.win32.isAbsolute` decide (p4 uses them):
-/// on Windows a leading separator or a drive letter, a colon and a separator.
+/// Whether `path` is absolute, as Node's `path.posix.isAbsolute` and `path.win32.isAbsolute` decide (Pi Roam uses
+/// them): on Windows a leading separator or a drive letter, a colon and a separator.
 fn absolute(platform: Platform, path: &str) -> bool {
     let bytes = path.as_bytes();
     match platform {
@@ -162,7 +162,7 @@ mod tests {
     use super::*;
     use serde_json::Value;
 
-    /// The layout's shared fixture, which p4's and pi-env's TypeScript tests check too.
+    /// The layout's shared fixture, which Pi Roam's and pi-env's TypeScript tests check too.
     const FIXTURE: &str = include_str!("../../docs/platform-paths.json");
 
     #[test]

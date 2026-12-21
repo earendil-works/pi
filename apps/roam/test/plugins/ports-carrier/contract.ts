@@ -1,5 +1,5 @@
 // Two machine kinds for the ports plugin's tests (test code): a box whose forwards the plugin's in-memory carrier keeps
-// (`p4-test-ports.box`), and a bare machine no carrier carries (`p4-test-ports.bare`, as an SSH host); and the
+// (`roam-test-ports.box`), and a bare machine no carrier carries (`roam-test-ports.bare`, as an SSH host); and the
 // carrier's own controls, which a test reaches through the carriers registry.
 
 import { obj } from "@earendil-works/pi-roam/v1";

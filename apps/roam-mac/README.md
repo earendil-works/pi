@@ -51,9 +51,9 @@ The UI tests start their own Pi Roam from this checkout's source, one per test c
 `npm ci --ignore-scripts && npm run build` at the root), on the Node `PI_ROAM_NODE` names, else Homebrew's: the tests' runner
 has launchd's `PATH`. Give it to xcodebuild as `TEST_RUNNER_PI_ROAM_NODE=<path>` in its environment, to ⌘U as `PI_ROAM_NODE` in
 the scheme's or the test plan's environment. Each runs in a home of its own, `/tmp/pi-roam-ui-XXXX`, with the Pis the class
-names (`P4.start(pis:)`: the default Pi and `dev`), and the app is launched with it (`CFFIXED_USER_HOME`), so it shows
-and lists that home's Pis. It ends with the tests' runner, also when the run is interrupted or killed; the runner is
-unsandboxed for that (`Config/UITestRunner.entitlements`). The test plan (`TestPlans/UITests.xctestplan`) gives each
+names (`PiRoam.start(pis:)`: the default Pi and `dev`), and the app is launched with it (`CFFIXED_USER_HOME`), so it
+shows and lists that home's Pis. It ends with the tests' runner, also when the run is interrupted or killed; the runner
+is unsandboxed for that (`Config/UITestRunner.entitlements`). The test plan (`TestPlans/UITests.xctestplan`) gives each
 test 5 minutes. One UI-test run at a time: a second one at once fails (the screen, automation mode) and leaves nothing
 behind. Not in the UI tests: windows coming back on their Pis after a quit (SwiftUI's state restoration). The tests
 launch the app with `-ApplePersistenceIgnoreState YES`, which restores nothing, so they never write the saved state of
@@ -638,9 +638,9 @@ https://radius.earendil.com/artifact/01ma7cvk06epqb5yvrparh4jsq). A link either 
   nothing percent-encoded), the rest of the path with the query and the fragment the route, as written, the whole URL
   at most 8192 characters. The route must be a page's, its path's segments decoded as the default Pi's router decodes
   them (`%2e` is `.`, `%5Fp4` is `_p4`): none starting `//`, no segment that does not decode (`%FF`) or decodes to a
-  `/`, `\` or NUL (which the router refuses), no `.` or `..` segment, and no first segment `_pi-roam` or `_p4` (p4's
-  own); the query and the fragment are the page's. The default Pi refuses the same, and the app checks them at its own
-  boundary. Anything else opens nothing.
+  `/`, `\` or NUL (which the router refuses), no `.` or `..` segment, and no first segment `_pi-roam` or `_p4`
+  (Pi Roam's own); the query and the fragment are the page's. The default Pi refuses the same, and the app checks them
+  at its own boundary. Anything else opens nothing.
 - **How it comes**: to the app's delegate, not to a window. SwiftUI routes an external URL only to a scene's window
   and makes one when none takes it, which a link that opens nothing must not; so the window group takes no external
   event (`handlesExternalEvents(matching: [])`, `App/PiApp.swift`), and the delegate's `application(_:open:)` (the
@@ -691,10 +691,10 @@ dropping it, one taking its Pi's local identity late carrying the route. In the 
 scheme naming a Pi id no relay knows, opened with Finder in front: with a window open it opens none and Pi stays in
 front; with none, and launching the app, it opens none and Pi steps back, Finder in front again, the launched app
 running on (`testALinkOfNoPi…`, `testALaunchByALinkOfNoPi…`); a link that resolves needs a Pi of a Radius account, which
-the UI tests' p4 has not. They open the URL with the app under test's bundle (`NSWorkspace.open(_:withApplicationAt:)`):
-by the scheme alone (`XCUIApplication.open`), Launch Services started a second instance of the app, in the person's home
-(measured); the launch's test then finds the app by its bundle (`XCUIApplication(url:)`), as an installed copy of the
-dev app may run beside it with the same bundle id.
+the UI tests' Pi Roam server has not. They open the URL with the app under test's bundle
+(`NSWorkspace.open(_:withApplicationAt:)`): by the scheme alone (`XCUIApplication.open`), Launch Services started a
+second instance of the app, in the person's home (measured); the launch's test then finds the app by its bundle
+(`XCUIApplication(url:)`), as an installed copy of the dev app may run beside it with the same bundle id.
 
 ## The menu bar item
 

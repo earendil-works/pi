@@ -196,9 +196,9 @@ export const GUARD_MS = 10_000;
 export const ASK_MS = 5000;
 
 /**
- * Asks the server on `dataDir`; an answer of a shape p4 does not know rejects. A running server of an earlier build
- * answers its status without the fields added since (`applying`, `failedStarts`, `failing`): it runs all the same, read
- * as waiting on no apply, with no failed start and nothing failing.
+ * Asks the server on `dataDir`; an answer of a shape Pi Roam does not know rejects. A running server of an earlier
+ * build answers its status without the fields added since (`applying`, `failedStarts`, `failing`): it runs all the
+ * same, read as waiting on no apply, with no failed start and nothing failing.
  */
 export async function askServer(dataDir: string, request: ServerRequest, ms: number): Promise<Reply<ServerAnswer>> {
 	const reply = await known(serverSocket(dataDir), request, ms, isServerAnswer);
@@ -219,7 +219,7 @@ type Running = Extract<ServerStatus, { readonly kind: "running" }>;
 /** What a server answers, a running one's status perhaps an earlier build's (`AnsweredRunning`). */
 type AnsweredServer = Exclude<ServerAnswer, Running> | AnsweredRunning;
 
-/** Asks the supervisor on `dataDir`; an answer of a shape p4 does not know rejects. */
+/** Asks the supervisor on `dataDir`; an answer of a shape Pi Roam does not know rejects. */
 export function askSupervisor(
 	dataDir: string,
 	request: SupervisorRequest,
@@ -290,7 +290,7 @@ export async function shortLink(dir: string): Promise<string> {
 		// Something else there by that name: refused below.
 		if (error.code !== "EEXIST") throw error;
 	});
-	// Its parent is the user's alone: a folder there that is no directory of the user's was not made by p4.
+	// Its parent is the user's alone: a folder there that is no directory of the user's was not made by Pi Roam.
 	const found = await lstat(folder);
 	if (!found.isDirectory() || found.uid !== process.getuid!()) {
 		throw new Error(`pi-roam: ${folder} is not a directory of this user's; remove it`);

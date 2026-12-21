@@ -49,8 +49,8 @@ public sealed class PageSignInTests
 	[TestMethod]
 	public void AnOwnerLinksTokenIsItsFragmentAsWrittenAndOnlyOnThePisOrigin()
 	{
-		// As p4's link page reads it (`location.hash.slice(1)`): escapes kept (Opus, review round 5 of the migration: the
-		// link's display form undid some).
+		// As Pi Roam's link page reads it (`location.hash.slice(1)`): escapes kept (Opus, review round 5 of the
+		// migration: the link's display form undid some).
 		Assert.AreEqual("a%2Bb%3D%26c%20d",
 			PageSignIn.Token(new Uri("http://127.0.0.1:8789/_pi-roam/sign-in/owner/#a%2Bb%3D%26c%20d"), Pi));
 		// Another Pi's token is never posted to this one, and a link without one gives none (Opus, Astra, sign-in review

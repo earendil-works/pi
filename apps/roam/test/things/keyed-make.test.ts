@@ -53,7 +53,7 @@ const KEPT = {
 
 /** The kept kind's plugin. */
 const KEPT_FACET: PluginFacet<PiRoamPrincipal> = {
-	name: "p4-test-kept",
+	name: "roam-test-kept",
 	facet: defineFacet((host) =>
 		thingServer(host, Kept, {
 			implement: () => ({}),

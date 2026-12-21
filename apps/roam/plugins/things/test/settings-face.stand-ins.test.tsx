@@ -19,7 +19,7 @@ import agentKit from "../../../test/plugins/agent-kit/web.tsx";
 import { PI, PLACE, TEAM, thingsProbe } from "./things-stand-ins.tsx";
 
 /** A kind of no plugin's: a thing of it is its row and its Settings face alone. */
-const PLAIN = ids.kind("p4-test.plain");
+const PLAIN = ids.kind("roam-test.plain");
 const plan = ids.thing("plan");
 const piPlan = ids.thing("pi-plan");
 const kit = ids.thing("kit", KitKind);

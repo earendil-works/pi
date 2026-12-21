@@ -11,7 +11,7 @@ import { CodingRailSections, type RailModel, type RailRow, RailRowView } from "@
 
 export default defineFacet((_host, self) => {
 	self.contribute(CodingRailSections, [
-		{ slot: "body", part: "p4-test-deep-pins.pinned", order: 30, component: DeepPins },
+		{ slot: "body", part: "roam-test-deep-pins.pinned", order: 30, component: DeepPins },
 	]);
 });
 

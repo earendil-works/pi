@@ -1,10 +1,10 @@
-// What each of p4's entry points exports at run time, pinned (docs/target-api.md §2): the base's own names, beside the
-// packages they re-export: `/v1` Chord's plugin surface less its definers of names (`plugin()` makes every name) and
-// pi-schema's root whole, `/v1/server` Chord's HTTP surface and Durable's and pi-ai's roots whole, `/v1/worker`
+// What each of Pi Roam's entry points exports at run time, pinned (docs/target-api.md §2): the base's own names, beside
+// the packages they re-export: `/v1` Chord's plugin surface less its definers of names (`plugin()` makes every name)
+// and pi-schema's root whole, `/v1/server` Chord's HTTP surface and Durable's and pi-ai's roots whole, `/v1/worker`
 // Durable's and pi-ai's roots whole, `/v1/web` Chord's React bindings; `/v1/web/kit` re-exports nothing. A built-in
 // plugin's names are its contract subpaths', never an entry point's (`api-surface.test.ts`). A change that adds a name
 // to an entry point adds it here in the same change, so every promise the API makes is a deliberate one. Types leave no
-// trace at run time: a type an entry point exports is checked only by its importers (the type check of p4, its
+// trace at run time: a type an entry point exports is checked only by its importers (the type check of Pi Roam, its
 // recipes, Herd and gamelab).
 // `api.test.ts` pins the module graphs (`/v1` holds no Node module, a worker never reaches `/v1/server`);
 // `bases.test.ts` that the bases read the base's files only.
@@ -40,7 +40,7 @@ function missing(module: object, surface: object): string[] {
 }
 
 describe("the entry points", () => {
-	it("`/v1`: Chord's plugin surface less its definers of names, pi-schema's root, and p4's own names", () => {
+	it("`/v1`: Chord's plugin surface less its definers of names, pi-schema's root, and Pi Roam's own names", () => {
 		// A plugin names what it declares through `plugin()` (target §2, "Names"); the base declares its `pi.` names with
 		// Chord's definers directly. A hold's followed members are the base's to work out (`read`, `held.ts`). A page's
 		// reload state is the base's (hot swap): Chord's reader hooks and the base's held store settle by themselves.
@@ -58,7 +58,7 @@ describe("the entry points", () => {
 			"remote",
 		]);
 		assert.deepEqual(missing(v1, schema), []);
-		// Chord's names target §2 promises by name (re-exported, not p4's own): times in the reader's language.
+		// Chord's names target §2 promises by name (re-exported, not Pi Roam's own): times in the reader's language.
 		assert.equal(typeof v1.formatTime, "function");
 		assert.deepEqual(own(v1, chord, schema), [
 			"ATTENTION",
@@ -380,7 +380,7 @@ describe("the entry points", () => {
 		assert.notEqual(ai.uuidv7, chord.uuidv7);
 	});
 
-	it("`/v1/server`: Chord's HTTP surface, Durable's and pi-ai's roots, and p4's own names", () => {
+	it("`/v1/server`: Chord's HTTP surface, Durable's and pi-ai's roots, and Pi Roam's own names", () => {
 		for (const surface of [http, ai, durable]) assert.deepEqual(missing(server, surface), []);
 		assert.deepEqual(own(server, http, ai, durable), [
 			"ConfigFiles",
@@ -559,7 +559,7 @@ describe("the entry points", () => {
 		]);
 	});
 
-	it("`/v1/worker`: Durable's and pi-ai's roots, and p4's own names", () => {
+	it("`/v1/worker`: Durable's and pi-ai's roots, and Pi Roam's own names", () => {
 		for (const surface of [ai, durable]) assert.deepEqual(missing(worker, surface), []);
 		assert.deepEqual(own(worker, ai, durable), [
 			"AskElevation",
@@ -629,7 +629,7 @@ describe("the entry points", () => {
 		]);
 	});
 
-	it("`/v1/web`: Chord's React bindings, the icons, and p4's own names", () => {
+	it("`/v1/web`: Chord's React bindings, the icons, and Pi Roam's own names", () => {
 		// Chord's hooks over a raw reference stay out: page code holds through `useHeld` and reads its `Held`. Its host
 		// provider is Chord React's, which the base's page host renders under; its store watcher the base's own. Its settle
 		// after a reload (hot swap) too: Chord's reader hooks and the base's held store settle by themselves, and the page

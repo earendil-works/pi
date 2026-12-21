@@ -130,9 +130,9 @@ export async function removeMachine(
 
 /**
  * A Pi as Radius lists it: its server id, the name it reported, its status, and whether its page speaks the host
- * bridge (a p3 or p4 Pi), known only while it is online (`false` otherwise). One another person shares with the owner
- * says so (`shared`) and names its organization, in which it opens (any organization: the owner need not be a member);
- * the owner's own are of the sign-in's organization and say neither, as before.
+ * bridge (a p3 or Pi Roam Pi), known only while it is online (`false` otherwise). One another person shares with the
+ * owner says so (`shared`) and names its organization, in which it opens (any organization: the owner need not be a
+ * member); the owner's own are of the sign-in's organization and say neither, as before.
  */
 export type ListedPi = {
 	readonly server: string;

@@ -1,4 +1,4 @@
-// The coding app's page tests' second machine kind (test code): `p4-test-coding-box.box`, implementing
+// The coding app's page tests' second machine kind (test code): `roam-test-coding-box.box`, implementing
 // `pi.environments.machine`, made by people, so a project's machine can be picked and then go away.
 
 import { obj } from "@earendil-works/pi-roam/v1";

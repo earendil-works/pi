@@ -15,7 +15,7 @@ import { useLayoutEffect } from "react";
 import { type AgentPickRow, AgentsPicker } from "../../src/things/lists.ts";
 
 const pi = ids.workspace("pi");
-const probe = plugin("p4-lists-page-probe");
+const probe = plugin("roam-lists-page-probe");
 const messages = probe.messages({
 	en: { said: "hello", down: "The picker is down" },
 	de: { said: "hallo", down: "Die Auswahl ist nicht erreichbar" },
@@ -41,7 +41,7 @@ function open(agents: readonly StandInAgent[] = []): Promise<PageStandIns> {
 		{
 			tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" },
 			language: "de",
-			facets: [{ name: "p4-lists-page-probe", facet }],
+			facets: [{ name: "roam-lists-page-probe", facet }],
 			agents,
 		},
 		context,

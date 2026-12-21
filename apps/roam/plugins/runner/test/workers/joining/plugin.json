@@ -1,6 +1,6 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
-	"name": "p4-runner-test-joining",
+	"name": "roam-runner-test-joining",
 	"version": "0.0.0",
 	"title": "Joining",
 	"description": "A runner test's worker plugin: joining."

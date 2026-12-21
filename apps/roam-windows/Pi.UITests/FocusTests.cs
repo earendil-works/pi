@@ -1,10 +1,11 @@
 // The page shown at launch gets the window's focus only once it is inert no more (PageInert; the window holds the
-// keyboard outside the cover meanwhile, PiWindow.xaml.cs): a page that takes the focus at the window's `focus` (p4's
-// main area, ERNDL-1186) heard it while still inert, took nothing, and its keys scrolled nothing until a click. The
-// window gave the web view the keyboard as the cover went, and the uncover landed a few calls later: a race, which the
-// page, kept busy as it says ready, decides in the order things were sent. The test launches until three launches told
-// (its recorder, put in place through DevTools while the sign-in's document is there, heard the route's document's
-// window `focus`), each a fresh app. The recorder notes whether the document was inert at each window `focus`.
+// keyboard outside the cover meanwhile, PiWindow.xaml.cs): a page that takes the focus at the window's `focus`
+// (Pi Roam's main area, ERNDL-1186) heard it while still inert, took nothing, and its keys scrolled nothing until a
+// click. The window gave the web view the keyboard as the cover went, and the uncover landed a few calls later: a race,
+// which the page, kept busy as it says ready, decides in the order things were sent. The test launches until three
+// launches told (its recorder, put in place through DevTools while the sign-in's document is there, heard the route's
+// document's window `focus`), each a fresh app. The recorder notes whether the document was inert at each window
+// `focus`.
 namespace Pi.UITests;
 
 [TestClass]

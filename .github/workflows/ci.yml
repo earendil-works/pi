@@ -64,10 +64,10 @@ jobs:
       - name: Check released changelog sections
         run: npm run check:released-changelogs
 
-  # p4's repository-wide checks: fast (seconds), and the ones a push straight to main has broken unseen (2026-12-14):
-  # plugin tests import only their own files and /v1* (api-surface), every mutation rule finds its line
+  # Pi Roam's repository-wide checks: fast (seconds), and the ones a push straight to main has broken unseen
+  # (2026-12-14): plugin tests import only their own files and /v1* (api-surface), every mutation rule finds its line
   # (mutation-paths), no strict assert takes a DOM element (assert-operands), every built-in message has German
-  # (catalogs), and the entry points export exactly what they pin (entry-points). p4 needs Node 26.
+  # (catalogs), and the entry points export exactly what they pin (entry-points). Pi Roam needs Node 26.
   pi-roam-checks:
     runs-on: ubuntu-latest
     steps:
@@ -77,7 +77,8 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
-          # The newest Node 26, not the runner image's cached one, which can lag behind p4's floor (`engines.node`).
+          # The newest Node 26, not the runner image's cached one, which can lag behind Pi Roam's floor
+          # (`engines.node`).
           node-version: 26
           check-latest: true
           cache: npm
@@ -88,7 +89,7 @@ jobs:
       - name: Build
         run: npm run build
 
-      - name: p4 repository checks
+      - name: Pi Roam repository checks
         working-directory: apps/roam
         run: >-
           node --conditions=source --disable-warning=ExperimentalWarning --test --test-concurrency=1
@@ -100,7 +101,7 @@ jobs:
 
       # The type check covers the recipes and the example plugin; the example is the scaffold's output (regenerated
       # into a scratch folder and compared, never written over) and its tests run as the recipes' do.
-      - name: p4 check, recipes and the example plugin
+      - name: Pi Roam check, recipes and the example plugin
         working-directory: apps/roam
         run: |
           npm run check
@@ -110,7 +111,7 @@ jobs:
           diff -r "$RUNNER_TEMP/hello" examples/hello
 
   # The test hook (`/v1/testing/register`) leans on Node's experimental `stripTypeScriptTypes` and module hooks: its
-  # test also runs on p4's floor (`engines.node`), which is also the release's pinned Node (pi-roam-release.yml's
+  # test also runs on Pi Roam's floor (`engines.node`), which is also the release's pinned Node (pi-roam-release.yml's
   # NODE_VERSION), beside the current Node 26 above. When the two part, list both.
   pi-roam-register-floor:
     name: pi-roam-register-floor (${{ matrix.node }})

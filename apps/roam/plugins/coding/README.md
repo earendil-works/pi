@@ -107,7 +107,7 @@ return workspace;
   next one opens. If no requests remain, the pane or drawer shows the empty Inbox.
   Use ⋯ to **Open in session** when you can see the original conversation, or **Decline** a waiting request.
   On desktop, ⋯ replaces the time when you hover over or focus the row. On a phone it stays beside the time
-  and opens a bottom drawer. You have five seconds to **Undo** before P4 sends your decline.
+  and opens a bottom drawer. You have five seconds to **Undo** before Pi Roam sends your decline.
   **History** appears when you have closed requests and shows who responded when available.
 
 ## Rules

@@ -124,7 +124,7 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 			for (let i = 0; i < 60; i += 1)
 				await w.thing(`Doc ${String(i).padStart(2, "0")}`, { kind: DocumentKind.name, workspace: w.pi });
 			// Neither shows: a card is no document (`of`), a document of Other's own is not from above (`from`).
-			await w.thing("Card", { kind: ids.kind("p4-test-chrome-kinds.card"), workspace: w.pi });
+			await w.thing("Card", { kind: ids.kind("roam-test-chrome-kinds.card"), workspace: w.pi });
 			await w.thing("Here", { kind: DocumentKind.name, workspace: ids.workspace(other) });
 			await w.probe("things", { w: other, of: "documents", from: "above" });
 			await shows(w.page, `a.kind === "unavailable"`);
@@ -289,13 +289,13 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 				const name = `S${String(i).padStart(2, "0")}`;
 				const session = await w.store((s, ctx) =>
 					s.makeWorkspace(
-						{ kind: ids.kind("p4-test-lists-probe.session"), workspace: team, name, input: {}, by: BY },
+						{ kind: ids.kind("roam-test-lists-probe.session"), workspace: team, name, input: {}, by: BY },
 						ctx,
 					),
 				);
 				await w.store((s, ctx) =>
 					s.setFacts(
-						{ row: session, kind: ids.kind("p4-test-lists-probe.session"), touchedAt: ids.epochMs(1000 + i) },
+						{ row: session, kind: ids.kind("roam-test-lists-probe.session"), touchedAt: ids.epochMs(1000 + i) },
 						ctx,
 					),
 				);
@@ -384,7 +384,7 @@ describe("the list hooks", { skip: BROWSER_SKIP }, () => {
 				const container = (name: string) =>
 					w.store((s, ctx) =>
 						s.makeWorkspace(
-							{ kind: ids.kind("p4-test-lists-probe.alpha"), workspace: w.team, name, input: {}, by: BY },
+							{ kind: ids.kind("roam-test-lists-probe.alpha"), workspace: w.team, name, input: {}, by: BY },
 							ctx,
 						),
 					);

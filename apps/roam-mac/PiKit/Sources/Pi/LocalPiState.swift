@@ -65,7 +65,7 @@ enum LocalPiState: Equatable {
 }
 
 /// Why a start failed: the app's own reasons, which the cover says in its words (the details are in the app's log),
-/// or p4's, which it shows as p4 said it.
+/// or Pi Roam's, which it shows as Pi Roam said it.
 enum LocalPiFailure: Equatable {
 	/// The runtime could not be copied out of the bundle.
 	case copy
@@ -80,7 +80,7 @@ enum LocalPiFailure: Equatable {
 }
 
 extension LocalPiFailure {
-	/// Why the start failed, as the cover says it: the app's own reasons in its words, p4's as p4 said it.
+	/// Why the start failed, as the cover says it: the app's own reasons in its words, Pi Roam's as Pi Roam said it.
 	var reason: String {
 		switch self {
 		case .copy: String(localized: "Pi's files couldn't be set up.", bundle: .module)

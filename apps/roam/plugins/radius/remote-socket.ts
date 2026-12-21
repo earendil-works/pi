@@ -61,7 +61,7 @@ export function socketChannel(open: SocketOpen, sink: ChannelSink, context: Cont
 		for (const socket of [loopback, relay]) closeWith(socket, code, reason);
 		sink.ended(id);
 	};
-	// Messages p4 sends before the channel's socket opens: the loopback socket is paused at once, so only what it had
+	// Messages Pi Roam sends before the channel's socket opens: the loopback socket is paused at once, so only what it had
 	// parsed already.
 	const early: [Buffer, boolean][] = [];
 	const hold = (data: Buffer, binary: boolean) => early.push([data, binary]);

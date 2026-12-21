@@ -1113,7 +1113,7 @@ function runningOnce(feed: Reader, ctx: Ctx<PiRoamPrincipal>): Promise<NonNullab
 	);
 }
 
-/** How many times p4 stopped the main conversation (`StopsDoc`). */
+/** How many times Pi Roam stopped the main conversation (`StopsDoc`). */
 async function stops(harness: OpenHarness, ctx: Ctx<PiRoamPrincipal>): Promise<number> {
 	return (await harness.durable.snapshot(StopsDoc, ROOT_CONVERSATION_ID, ctx))?.count ?? 0;
 }

@@ -1,5 +1,5 @@
 // A redesign of a session's tabs on a phone (test code): `SessionStripView` replaced through `Components` with
-// `replaces` by no strip, but a title bar item (`p4-test.tabs`, a button counting the open views) and a drawer at the
+// `replaces` by no strip, but a title bar item (`roam-test.tabs`, a button counting the open views) and a drawer at the
 // screen's end, opened by that button or a swipe toward the start across the session's area (`useDrawerSwipe`), its
 // sheet Back closes. The drawer lists the open views (show, close), the session's things not open (open) and the side
 // entries the "+" offers (open), all from the area's tabs (`SessionTabs`); a pick moves while the sheet is open, so the
@@ -32,7 +32,7 @@ function MyTabs({ tabs }: { readonly tabs: SessionTabs }) {
 	});
 	return (
 		<>
-			<TitleBarItem id="p4-test.tabs">
+			<TitleBarItem id="roam-test.tabs">
 				<button data-test-tabs={tabs.views.length} onClick={() => sheet.open(SHEET)} type="button">
 					{tabs.views.length}
 				</button>

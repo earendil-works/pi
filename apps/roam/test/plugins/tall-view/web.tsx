@@ -1,5 +1,5 @@
-// A view taller than the window (test code, `plugins/chrome/test/`): `p4-test-tall-view.tall` and
-// `p4-test-tall-view.other` on every workspace, in the main area, and `p4-test-tall-view.whole` taking the whole page,
+// A view taller than the window (test code, `plugins/chrome/test/`): `roam-test-tall-view.tall` and
+// `roam-test-tall-view.other` on every workspace, in the main area, and `roam-test-tall-view.whole` taking the whole page,
 // each a column of numbered rows (`data-tall-row`, 40 px each) under a sticky head (`data-tall-sticky`), with a control
 // after them (`data-tall-field`), for the frame's scrolling. A view draws the rows the root's `data-tall-rows` names
 // when it mounts (100 without), and as many as a `tall-view.rows` event names later (content that comes after the page

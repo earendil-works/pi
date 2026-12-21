@@ -1,28 +1,28 @@
-// The app as a person uses it, against a p4 from this checkout the tests start for this class (`Support/PiRoam.swift`),
-// through XCUIAutomation: frames and elements are read through accessibility, clicks and drags are the real pointer's.
-// The page loads through the Pi's command channel and replaces the cover once the page is ready (that the app waits for
-// `ready` is pinned by PageModelTests, when the page says it by `apps/roam/plugins/host-bridge/test/signed-in.test.ts`);
-// clicks on the page's controls in the top row reach the page, windowed and in full screen (in the bar's row, also
-// while the menu bar is shown); the empty part of the top bar drags the window, a drag from the page's control there
-// does not; the Edit menu is there; with the page focused, ⌘N opens a window and ⌘Q quits; File > New Window opens
-// another window showing the Pi, a window of its own also with tabs preferred; with no Pi the window shows the cover,
-// says it waits for one and, a Debug build carrying no runtime, how to start one, and its covered page is out of the
-// accessibility tree; the Pi switcher switches the window to the home's other Pi, and with ⌥ opens a new window on a
-// Pi; a stopped named Pi's cover says so, with the command that starts it and Copy (a Debug build carries no runtime:
-// it starts no Pi). The menu bar item lists the Pis as rows, each Pi of This Mac with its switch (on while the Pi runs;
-// disabled in a Debug build, which starts and stops no Pi): a pick, by a click on its name or Return, brings forward
-// the window showing the Pi, else opens one (a stopped Pi's too), and closes the menu; a click on the switch opens
-// nothing, in the background as with another Pi's window in front, and leaves the menu open; closing the last window
-// while a Pi runs leaves the app running in the menu bar with no Dock icon, and a pick there brings it back into the
-// Dock with its menus; unless the person stopped it, the app asks first whether to keep the Pi servers running, and
-// Stop quits, the answer kept with "Don't ask again". A deep link naming a Pi id no relay knows (the default Pi, asked,
-// claims none), opened with Finder in front, opens no window: with one open (Pi stays in front), with none (the app in
-// the background: Pi steps back, Finder in front again) and launching the app (it runs on with no window, Finder in
-// front). The tests launch the app with the question stopped (`-askToKeepPiRunning NO`, in the arguments domain, as a
-// person's answer would be in the user defaults), but for the one that answers it; none answers Keep Running, which
-// registers the app as a login item. Each puts back the dev app's user defaults its runs write
-// (`Support/KeptDefaults.swift`). Run with `xcodebuild test -testPlan UITests` or ⌘U (README "Test": it takes the
-// screen; the Mac must be unlocked and in automation mode).
+// The app as a person uses it, against a Pi Roam server from this checkout the tests start for this class
+// (`Support/PiRoam.swift`), through XCUIAutomation: frames and elements are read through accessibility, clicks and
+// drags are the real pointer's. The page loads through the Pi's command channel and replaces the cover once the page is
+// ready (that the app waits for `ready` is pinned by PageModelTests, when the page says it by
+// `apps/roam/plugins/host-bridge/test/signed-in.test.ts`); clicks on the page's controls in the top row reach the page,
+// windowed and in full screen (in the bar's row, also while the menu bar is shown); the empty part of the top bar drags
+// the window, a drag from the page's control there does not; the Edit menu is there; with the page focused, ⌘N opens a
+// window and ⌘Q quits; File > New Window opens another window showing the Pi, a window of its own also with tabs
+// preferred; with no Pi the window shows the cover, says it waits for one and, a Debug build carrying no runtime, how
+// to start one, and its covered page is out of the accessibility tree; the Pi switcher switches the window to the
+// home's other Pi, and with ⌥ opens a new window on a Pi; a stopped named Pi's cover says so, with the command that
+// starts it and Copy (a Debug build carries no runtime: it starts no Pi). The menu bar item lists the Pis as rows, each
+// Pi of This Mac with its switch (on while the Pi runs; disabled in a Debug build, which starts and stops no Pi): a
+// pick, by a click on its name or Return, brings forward the window showing the Pi, else opens one (a stopped Pi's
+// too), and closes the menu; a click on the switch opens nothing, in the background as with another Pi's window in
+// front, and leaves the menu open; closing the last window while a Pi runs leaves the app running in the menu bar with
+// no Dock icon, and a pick there brings it back into the Dock with its menus; unless the person stopped it, the app
+// asks first whether to keep the Pi servers running, and Stop quits, the answer kept with "Don't ask again". A deep
+// link naming a Pi id no relay knows (the default Pi, asked, claims none), opened with Finder in front, opens no
+// window: with one open (Pi stays in front), with none (the app in the background: Pi steps back, Finder in front
+// again) and launching the app (it runs on with no window, Finder in front). The tests launch the app with the question
+// stopped (`-askToKeepPiRunning NO`, in the arguments domain, as a person's answer would be in the user defaults), but
+// for the one that answers it; none answers Keep Running, which registers the app as a login item. Each puts back the
+// dev app's user defaults its runs write (`Support/KeptDefaults.swift`). Run with `xcodebuild test -testPlan UITests`
+// or ⌘U (README "Test": it takes the screen; the Mac must be unlocked and in automation mode).
 
 import AppKit
 import XCTest
@@ -32,11 +32,11 @@ final class PiUITests: XCTestCase {
 	private var app: XCUIApplication!
 	/// The dev app's user defaults its runs write, as they were before the test.
 	private var kept: KeptDefaults?
-	/// The home of this class's p4, which the app is launched with.
+	/// The home of this class's Pi Roam server, which the app is launched with.
 	private var root: URL!
 
-	/// The p4 this class's tests show, the default Pi and `dev`: started by its first test, stopped after its last (the
-	/// class's `tearDown()`).
+	/// The Pi Roam server this class's tests show, the default Pi and `dev`: started by its first test, stopped after
+	/// its last (the class's `tearDown()`).
 	///
 	/// A failed start is not kept: the next test starts it again.
 	private static var roam: PiRoam?
@@ -58,8 +58,8 @@ final class PiUITests: XCTestCase {
 		super.tearDown()
 	}
 
-	/// Launches the app in p4's home, so it shows and lists p4's Pis (else in `home`), with `arguments` (user defaults)
-	/// too; unless they say otherwise, the question whether to keep Pi running is stopped.
+	/// Launches the app in Pi Roam's home, so it shows and lists Pi Roam's Pis (else in `home`), with `arguments` (user
+	/// defaults) too; unless they say otherwise, the question whether to keep Pi running is stopped.
 	private func launch(_ arguments: [String] = ["-askToKeepPiRunning", "NO"], home: URL? = nil) {
 		app = XCUIApplication()
 		app.launchEnvironment["CFFIXED_USER_HOME"] = (home ?? root).path
@@ -83,7 +83,7 @@ final class PiUITests: XCTestCase {
 
 	/// The account in the page's top bar: a link named after the owner, this Mac's user, that opens their settings.
 	///
-	/// p4 lays out its desktop top bar from 48rem on: a narrower window (macOS may tile it at half the screen) is
+	/// Pi Roam lays out its desktop top bar from 48rem on: a narrower window (macOS may tile it at half the screen) is
 	/// zoomed first (Astra, review round 37: the phone bar has the person's icon instead).
 	private func account() -> XCUIElement {
 		if window.frame.width < 800 {
@@ -94,15 +94,16 @@ final class PiUITests: XCTestCase {
 			}
 			XCTAssertGreaterThanOrEqual(window.frame.width, 800, "the window zoomed")
 		}
-		// Its name is the person's, then what it opens (p4's chrome, `account.tsx`).
+		// Its name is the person's, then what it opens (Pi Roam's chrome, `account.tsx`).
 		let account = page.links.matching(NSPredicate(format: "label ==[c] %@", "\(NSUserName()), your settings"))
 			.firstMatch
 		XCTAssertTrue(account.waitForExistence(timeout: 30), "no account in the top bar")
 		return account
 	}
 
-	/// p4's page in `window`, uncovered: the web view is out of the accessibility tree while covered, and its label is
-	/// the document's title, which p4's page always has (`<title>Pi Roam</title>`, apps/roam/src/server.ts).
+	/// Pi Roam's page in `window`, uncovered: the web view is out of the accessibility tree while covered, and its
+	/// label is the document's title, which Pi Roam's page always has (`<title>Pi Roam</title>`,
+	/// apps/roam/src/server.ts).
 	private func piRoamPage(in window: XCUIElement) -> XCUIElement {
 		window.webViews["Pi Roam"]
 	}
@@ -126,7 +127,7 @@ final class PiUITests: XCTestCase {
 
 	func testThePageLoadsThroughTheSocketAndReplacesTheCoverOnceReady() throws {
 		pageShown()
-		XCTAssertTrue(piRoamPage(in: window).waitForExistence(timeout: 10), "p4's page")
+		XCTAssertTrue(piRoamPage(in: window).waitForExistence(timeout: 10), "Pi Roam's page")
 		addScreenshot("loaded")
 	}
 
@@ -221,7 +222,7 @@ final class PiUITests: XCTestCase {
 			let window = app.windows.element(boundBy: index)
 			XCTAssertTrue(
 				window.groups["loading"].waitForNonExistence(timeout: 60), "window \(index) never showed the page")
-			XCTAssertTrue(piRoamPage(in: window).waitForExistence(timeout: 10), "window \(index) shows p4's page")
+			XCTAssertTrue(piRoamPage(in: window).waitForExistence(timeout: 10), "window \(index) shows Pi Roam's page")
 		}
 	}
 
@@ -331,7 +332,7 @@ final class PiUITests: XCTestCase {
 		// A launch window the app opened itself through `openWindow` lost the menus' keys while its page had the focus
 		// (measured, 2026-12-17): the launch window is SwiftUI's own.
 		pageShown()
-		XCTAssertTrue(piRoamPage(in: window).waitForExistence(timeout: 10), "p4's page shown")
+		XCTAssertTrue(piRoamPage(in: window).waitForExistence(timeout: 10), "Pi Roam's page shown")
 		app.typeKey("n", modifierFlags: .command)
 		let opened = app.windows.element(boundBy: 1)
 		XCTAssertTrue(opened.waitForExistence(timeout: 10), "⌘N opened a second window")
@@ -373,8 +374,8 @@ final class PiUITests: XCTestCase {
 	}
 
 	/// Makes a Pi of the home named `name` that started once and is stopped: its data directory with the `server/`
-	/// folder a start makes (p4 lists a stopped Pi only once it started, apps/roam/src/bin.ts `asked`) and its config,
-	/// as p4 left them; removed when the test ends.
+	/// folder a start makes (Pi Roam lists a stopped Pi only once it started, apps/roam/src/bin.ts `asked`) and its
+	/// config, as Pi Roam left them; removed when the test ends.
 	private func stoppedPi(_ name: String) throws {
 		let files = FileManager.default
 		let data = root.appending(path: "Library/Application Support/Pi/pis/\(name)", directoryHint: .isDirectory)
@@ -532,7 +533,7 @@ final class PiUITests: XCTestCase {
 
 	func testClosingTheLastWindowAsksUnlessStoppedAndStopQuitsTheAnswerKept() throws {
 		// The answer goes into the dev app's user defaults, which `tearDown` puts back. A Debug build stops no Pi: this
-		// class's p4 runs on.
+		// class's Pi Roam server runs on.
 		app.terminate()
 		// Asked, whatever a person answered before (the arguments domain wins over theirs).
 		launch(["-askToKeepPiRunning", "YES"])

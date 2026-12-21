@@ -1,14 +1,14 @@
-// Turning plugins off and on end to end (p4's real server, its routed workers and its page; target §21, "On and off"):
-// a plugin with server, worker and web facets switched off leaves every host (its server code gone, no kind running its
-// folder: the server, a running session's worker, the page) and comes back when switched on; off, then a restart: its
-// facets are never evaluated; SSH off and on: its connector leaves the machines' registry and returns; the Pi's pi.json
-// locking a plugin off: its row locked, the owner's switch refused `locked`, an edit of the file applied live with its
-// `pi.plugin-state` report, a file that became unreadable keeping its last switches; a page step that fails while a
-// plugin is switched off: off but not removed everywhere, Apply counting it; Backup always on: refused `locked` by the
-// base from the owner's switch and `pi-roam plugin off`; and, in a browser, Preferences off: neither the server nor the
-// page reports what other plugins contribute to its registries. Each case a server of its own: each switches or
-// restarts.
-// p4-test: heavy (launches workers and applies with builds: a few at once, scripts/test-plan.ts)
+// Turning plugins off and on end to end (Pi Roam's real server, its routed workers and its page; target §21, "On and
+// off"): a plugin with server, worker and web facets switched off leaves every host (its server code gone, no kind
+// running its folder: the server, a running session's worker, the page) and comes back when switched on; off, then a
+// restart: its facets are never evaluated; SSH off and on: its connector leaves the machines' registry and returns; the
+// Pi's pi.json locking a plugin off: its row locked, the owner's switch refused `locked`, an edit of the file applied
+// live with its `pi.plugin-state` report, a file that became unreadable keeping its last switches; a page step that
+// fails while a plugin is switched off: off but not removed everywhere, Apply counting it; Backup always on: refused
+// `locked` by the base from the owner's switch and `pi-roam plugin off`; and, in a browser, Preferences off: neither
+// the server nor the page reports what other plugins contribute to its registries. Each case a server of its own: each
+// switches or restarts.
+// roam-test: heavy (launches workers and applies with builds: a few at once, scripts/test-plan.ts)
 
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";

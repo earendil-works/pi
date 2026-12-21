@@ -91,7 +91,7 @@ const Newest = benchPlugin.selection("newest", {
 	sort: [{ by: "touchedAt", dir: "desc" }],
 });
 const VIEWS: PluginFacet<PiRoamPrincipal> = {
-	name: "p4-bench-move-views",
+	name: "roam-bench-move-views",
 	facet: defineFacet((host) => serveSelections(host, [ByPlace, Newest])),
 };
 

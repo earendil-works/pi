@@ -3,9 +3,9 @@
 // through a private `Models` whose `ModelsStore` is the sign-in's row (`models-lists.ts`) and whose credential is the
 // sign-in's fresh bearer (`RadiusAccountSignIn.token`, handed to pi-ai as an API key: the bearer's rotation stays this
 // plugin's). Until the sign-in has a list, pi-ai's shipped Radius list (none off Radius's own gateway). A check shows
-// the list as saved (`SignInList.catalog`: the gateway's models p4 can use), never pi-ai's copy of the gateway's answer,
-// which keeps the models the save left out; a restore shows what pi-ai restored, which is the saved list (or its
-// shipped one, for a list of another gateway).
+// the list as saved (`SignInList.catalog`: the gateway's models Pi Roam can use), never pi-ai's copy of the gateway's
+// answer, which keeps the models the save left out; a restore shows what pi-ai restored, which is the saved list (or
+// its shipped one, for a list of another gateway).
 //
 // Each run (a restore of the saved list, a check of the gateway) gets a pi-ai Radius provider of its own: pi-ai's
 // provider keeps the last list it published in memory and replaces it only when it restores a saved one or fetched one,

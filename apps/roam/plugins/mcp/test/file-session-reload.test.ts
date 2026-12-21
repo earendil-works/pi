@@ -3,7 +3,7 @@
 // harness given the new facet; This device's real environment in a folder of the case's own): locked off, the file's
 // server stops; after the reload, none starts again and a script still runs; the lock turned to on, its tools answer
 // again through the reloaded facet.
-// p4-test: heavy (applies with builds: a few at once, scripts/test-plan.ts)
+// roam-test: heavy (applies with builds: a few at once, scripts/test-plan.ts)
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from "node:fs/promises";

@@ -1,10 +1,11 @@
-// This device's forwards on the host link (`remote-forward.ts`, `remote-link.ts`) on p4's real server against a fake
-// relay (`remote-world.ts`), with a program of the case's own on a port of `localhost`: the owner reaches a forward,
-// HTTP and WebSocket, bodies both ways, the program seeing its own host and origin, the public origin forwarded, its
-// cookies and its `Set-Cookie` (never its own `x-radius-admit`); a redirect to the program's own address points at the forward's origin; nobody signed
-// in reaches only a public forward, anyone else none, and an unknown forward or p4's own port looks unknown (404,
-// 1008); another page's WebSocket or post is refused with the owner's access; a visitor's channels end once the forward
-// is private, and visitors hold at most 8 WebSockets at once; a port nothing listens on answers 502.
+// This device's forwards on the host link (`remote-forward.ts`, `remote-link.ts`) on Pi Roam's real server against a
+// fake relay (`remote-world.ts`), with a program of the case's own on a port of `localhost`: the owner reaches a
+// forward, HTTP and WebSocket, bodies both ways, the program seeing its own host and origin, the public origin
+// forwarded, its cookies and its `Set-Cookie` (never its own `x-radius-admit`); a redirect to the program's own address
+// points at the forward's origin; nobody signed in reaches only a public forward, anyone else none, and an unknown
+// forward or Pi Roam's own port looks unknown (404, 1008); another page's WebSocket or post is refused with the owner's
+// access; a visitor's channels end once the forward is private, and visitors hold at most 8 WebSockets at once; a port
+// nothing listens on answers 502.
 // One Pi and host link: no case changes the registration or the relay. Each starts its own program and closes
 // its forwards afterwards (a later program may get the same port).
 
@@ -192,17 +193,17 @@ describe("who reaches a forward", () => {
 		}
 	});
 
-	it("an unknown forward and p4's own port look unknown", async () => {
+	it("an unknown forward and Pi Roam's own port look unknown", async () => {
 		const unknown = await w.relay.http({ method: "GET", path: "/" }, { open: toForward("nosuch1") });
 		assert.equal(unknown.kind === "response" && unknown.status, 404);
 		assert.equal(refusal(await w.relay.socket("/", [], toForward("nosuch1"))), 1008);
-		// Stored past the carrier, which refuses it: the link never reaches p4 itself.
+		// Stored past the carrier, which refuses it: the link never reaches Pi Roam itself.
 		const own = await w.t.host.root(
 			async (ctx) => (await ctx.get(DeviceForwardsStore, {})).open({ port: w.t.port, opened: BY_PERSON }, ctx),
 			context,
 		);
 		const answer = await w.relay.http({ method: "GET", path: "/" }, { open: toForward(own.forward) });
-		assert.equal(answer.kind === "response" && answer.status, 404, "p4's own port looks unknown");
+		assert.equal(answer.kind === "response" && answer.status, 404, "Pi Roam's own port looks unknown");
 	});
 
 	it("ends a visitor's WebSocket once the forward is private", async () => {

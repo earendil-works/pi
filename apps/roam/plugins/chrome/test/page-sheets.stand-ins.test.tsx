@@ -43,22 +43,32 @@ describe("the chrome's sheets on a phone, on stand-ins", () => {
 	// Astra, round 1, should 7: the app entries' links held `#`, so a copied link was the current page.
 	it("the apps sheet's app entries are links to their destinations, a tap going there", async () => {
 		page = await chromeStandIns(
-			{ who: "kim", address: `/w/${PI}/${A}/${C}?view=p4-test-app.whole`, plugins: ["test-home"], viewport: PHONE },
+			{
+				who: "kim",
+				address: `/w/${PI}/${A}/${C}?view=roam-test-app.whole`,
+				plugins: ["test-home"],
+				viewport: PHONE,
+			},
 			context,
 		);
 		await press(page, '[data-corner-button="phone"]');
 		const href = (app: string) =>
 			document.querySelector(`[data-apps-sheet] [data-switcher-app="${app}"]`)?.getAttribute("href");
 		// Each entry links to C's arrival address in its app.
-		await waitFor(() => assert.equal(href("p4-test-home.launcher"), `/at/w/${C}?app=p4-test-home.launcher`));
-		assert.equal(href("p4-test-app.nested"), `/at/w/${C}?app=p4-test-app.nested`);
-		await press(page, '[data-apps-sheet] [data-switcher-app="p4-test-home.launcher"]');
-		await waitFor(() => assert.equal(page!.history.url, `/w/${PI}/${A}/${C}?app=p4-test-home.launcher`, "the app"));
+		await waitFor(() => assert.equal(href("roam-test-home.launcher"), `/at/w/${C}?app=roam-test-home.launcher`));
+		assert.equal(href("roam-test-app.nested"), `/at/w/${C}?app=roam-test-app.nested`);
+		await press(page, '[data-apps-sheet] [data-switcher-app="roam-test-home.launcher"]');
+		await waitFor(() => assert.equal(page!.history.url, `/w/${PI}/${A}/${C}?app=roam-test-home.launcher`, "the app"));
 	});
 
 	it("holds Pi by the frame: the apps sheet's open adds no hold", async () => {
 		page = await chromeStandIns(
-			{ who: "kim", address: `/w/${PI}/${A}/${C}?view=p4-test-app.whole`, plugins: ["test-home"], viewport: PHONE },
+			{
+				who: "kim",
+				address: `/w/${PI}/${A}/${C}?view=roam-test-app.whole`,
+				plugins: ["test-home"],
+				viewport: PHONE,
+			},
 			context,
 		);
 		await drawn('[data-corner-button="phone"]');

@@ -1,6 +1,6 @@
 // Where the host link sends a channel naming one of this device's forwards: the forward's port on `localhost`.
-// Never p4's own port, and as pi-env's forward proxy does on a Radius machine, so a program behaves the same behind
-// either.
+// Never Pi Roam's own port, and as pi-env's forward proxy does on a Radius machine, so a program behaves the same
+// behind either.
 //
 // Who: the owner on any forward (403 when the request's `Origin` is a page that must not use the owner's access),
 // nobody signed in only on a public forward, at most `VISITORS` at once per kind (beyond: 503, or 1008 for a
@@ -9,7 +9,7 @@
 //
 // The program sees `Host` and a public `Origin` as its own `localhost:<port>`, `X-Forwarded-Host` and `-Proto` naming
 // the public origin, the cookies (cortex keeps only the forward's own), and no hop-by-hop or client address headers,
-// nor the marks of p4's own channels.
+// nor the marks of Pi Roam's own channels.
 
 import { ownerAdmitted } from "./forward-origin.ts";
 import type { LoopbackTarget } from "./remote-channel.ts";
@@ -29,7 +29,7 @@ export type ForwardAsk = {
 	readonly caller: ForwardCaller;
 	/** The forward it names; `undefined`: this device has none of that id. */
 	readonly forward: LinkForward | undefined;
-	/** p4's own port, once it listens. */
+	/** Pi Roam's own port, once it listens. */
 	readonly ownPort: number | undefined;
 	/** The visitors' channels of this kind open now. */
 	readonly visitors: number;
@@ -104,7 +104,7 @@ const DROPPED: ReadonlySet<string> = new Set([
 	"x-real-ip",
 ]);
 
-/** The prefix of the marks of p4's own channels (`remote-mark.ts`): never on a forward's request. */
+/** The prefix of the marks of Pi Roam's own channels (`remote-mark.ts`): never on a forward's request. */
 const MARKS = "x-pi-radius-";
 
 /** The program's request headers for `head`, a channel at `publicOrigin` to `port` (see the file's head). */

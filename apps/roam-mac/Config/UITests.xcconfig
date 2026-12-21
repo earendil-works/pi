@@ -1,11 +1,12 @@
-// The UI-test target: XCUIAutomation against the app (UITests/), with a p4 the tests start (UITests/Support/P4.swift).
+// The UI-test target: XCUIAutomation against the app (UITests/), with a Pi Roam server the tests start
+// (UITests/Support/PiRoam.swift).
 #include "Shared.xcconfig"
 
 PRODUCT_NAME = PiUITests
 PRODUCT_BUNDLE_IDENTIFIER = com.earendil.pi.dev.uitests
 TEST_TARGET_NAME = Pi
 // Xcode signs the UI-test runner sandboxed (read-only file system, no listening), and merges these entitlements into
-// it (observed, undocumented): unsandboxed, the tests start their own p4.
+// it (observed, undocumented): unsandboxed, the tests start their own Pi Roam server.
 CODE_SIGN_ENTITLEMENTS = Config/UITestRunner.entitlements
 // The tests that hold a key (UITests/Support/HeldKey.swift) post key events, which macOS delivers only from a runner it
 // trusts with Device Control and Data Access (Accessibility). macOS keeps that grant for the runner's signature: ad hoc,

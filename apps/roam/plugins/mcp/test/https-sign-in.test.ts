@@ -1,4 +1,4 @@
-// Managed MCP OAuth on p4's real server: an Editor's page on an admitted HTTPS origin starts it over its link (the
+// Managed MCP OAuth on Pi Roam's real server: an Editor's page on an admitted HTTPS origin starts it over its link (the
 // origin Chord admitted the link from, never the page's input) and the browser returns to Auth's callback there, a
 // navigation without credentials; a page on this machine's HTTP address signs in through a loopback listener. Bad
 // returns don't spend the attempt, and neither replay nor a callback after cancellation or reload is accepted. Agents

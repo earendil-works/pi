@@ -1,15 +1,15 @@
 // This Mac's Pis (ThisMacSource.swift). `pi-roam list --json`'s answer read as wire input: version 1 only, every state
-// p4 gives by its code, one it has no code for (the text's words too) as unknown, a Pi without a name p4 takes or an
-// absolute data directory (one with a NUL too) left out, an answer that is no JSON object or lacks its Pis refused. The
-// source, on a payload the test makes (Support/StandInRuntime.swift) whose Node acts as `pi-roam list --json`: loading
-// until its first answer; the default Pi always first, in the data directory the app's start asks, its state as listed,
-// else unknown; the other Pis as listed, a name once; a failed run and a bad answer keep the Pis before in a failed
-// listing, a good answer after loads; no p4 fails it with the default Pi listed. Each Pi's Radius server id: a running
-// Pi's as it says it (`radius-status`, a stand-in Pi, TestPi.swift), kept per data directory in the user defaults for
-// it once stopped; one that says it has none forgotten, one that could not say keeping what was kept. A running Pi
-// named by the name its owner gave it at Radius, from the same answer: its local name once it says it has none, kept
-// while it could not say, its local name once it stopped and after. And the real Pi Roam of this checkout, on a
-// temporary home.
+// Pi Roam gives by its code, one it has no code for (the text's words too) as unknown, a Pi without a name Pi Roam
+// takes or an absolute data directory (one with a NUL too) left out, an answer that is no JSON object or lacks its Pis
+// refused. The source, on a payload the test makes (Support/StandInRuntime.swift) whose Node acts as `pi-roam list
+// --json`: loading until its first answer; the default Pi always first, in the data directory the app's start asks, its
+// state as listed, else unknown; the other Pis as listed, a name once; a failed run and a bad answer keep the Pis
+// before in a failed listing, a good answer after loads; no pi-roam fails it with the default Pi listed. Each Pi's
+// Radius server id: a running Pi's as it says it (`radius-status`, a stand-in Pi, TestPi.swift), kept per data
+// directory in the user defaults for it once stopped; one that says it has none forgotten, one that could not say
+// keeping what was kept. A running Pi named by the name its owner gave it at Radius, from the same answer: its local
+// name once it says it has none, kept while it could not say, its local name once it stopped and after. And the real
+// Pi Roam of this checkout, on a temporary home.
 
 import Darwin
 import Foundation
@@ -63,7 +63,7 @@ import Testing
 	}
 
 	@Test func aPiWithoutANamePiRoamTakesOrAnAbsoluteDataDirectoryIsLeftOut() async throws {
-		// A name p4 does not take would go into the cover's command.
+		// A name Pi Roam does not take would go into the cover's command.
 		let answer = Self.answer(
 			#"{"name":"dev","state":"running","port":1}"#,
 			#"{"name":"rel","state":"running","port":1,"dataDir":"pis/rel"}"#,
@@ -93,7 +93,7 @@ import Testing
 	/// The home folder the tests give the source: its default Pi is in `/home/Library/Application Support/Pi/pis`.
 	private static let home = URL(filePath: "/home", directoryHint: .isDirectory)
 
-	/// The p4 of the payload of `fixture`.
+	/// The pi-roam of the payload of `fixture`.
 	private static func roam(_ fixture: StandInRuntime) -> PiRoamCommand {
 		PiRoamCommand(.runtime(payload: fixture.payload, copies: RuntimeCopies(root: fixture.root)))
 	}
@@ -196,7 +196,7 @@ import Testing
 		let server = "0b5f2c3e-1a2b-4c3d-8e9f-a0b1c2d3e4f5"
 		pi.answer("radius-status", with: Self.status(#""\#(server)""#))
 		let directory = pi.dataDirectory.path(percentEncoded: false)
-		/// The listing's `dev` once p4 lists it in `state`.
+		/// The listing's `dev` once Pi Roam lists it in `state`.
 		func dev(_ state: String) async throws -> Pi? {
 			try Self.list(fixture, #"{"name":"dev","state":"\#(state)","port":5,"dataDir":"\#(directory)"}"#)
 			let source = ThisMacSource(roam: Self.roam(fixture), home: Self.home, defaults: defaults.defaults)
@@ -266,14 +266,14 @@ import Testing
 	}
 }
 
-/// The real p4 of this checkout, from source with `PI_ROAM_NODE`, else the login shell's Node, on a temporary home: a Pi
-/// that started once and stopped (its data folder holds `server/`, as p4 lists it), one running, and a folder of one
-/// never started (left out).
+/// The real Pi Roam of this checkout, from source with `PI_ROAM_NODE`, else the login shell's Node, on a temporary
+/// home: a Pi that started once and stopped (its data folder holds `server/`, as Pi Roam lists it), one running, and a
+/// folder of one never started (left out).
 @Suite(.timeLimit(.minutes(2))) @MainActor struct ThisMacSourceRealPiRoamTests {
-	/// The environment p4 runs in, with the folder of `PI_ROAM_NODE` first on its `PATH` when that is set.
+	/// The environment Pi Roam runs in, with the folder of `PI_ROAM_NODE` first on its `PATH` when that is set.
 	///
-	/// CI sets `PI_ROAM_NODE` to its pinned Node, which p4 accepts, as the UI tests take theirs; without it, the login
-	/// shell's environment, as a Debug build reads it.
+	/// CI sets `PI_ROAM_NODE` to its pinned Node, which Pi Roam accepts, as the UI tests take theirs; without it, the
+	/// login shell's environment, as a Debug build reads it.
 	private static let environment: @Sendable () async -> [String: String] = {
 		var environment = ProcessInfo.processInfo.environment
 		guard let node = environment["PI_ROAM_NODE"] else { return await LoginEnvironment.read() }
@@ -286,7 +286,7 @@ import Testing
 		let home = try temporaryDirectory()
 		defer { try? FileManager.default.removeItem(at: home) }
 		let pis = Pi.pisFolder(home: home)
-		/// The data directory of the Pi `name`, made private as p4 makes it.
+		/// The data directory of the Pi `name`, made private as Pi Roam makes it.
 		func data(_ name: String) throws -> URL {
 			let folder = pis.appending(path: name, directoryHint: .isDirectory)
 			try FileManager.default.createDirectory(
@@ -306,9 +306,9 @@ import Testing
 			command: nil, in: try data("live"))
 		defer { held.close() }
 		let roam = PiRoamCommand(.checkout(Checkout.root), home: home, environment: Self.environment)
-		// p4's first start from source reads its whole module graph from a cold disk: on a CI runner that alone can
-		// outlast the list's deadline (`ThisMacSource.deadline`, the app's). One start first, unbounded by it, so the
-		// list's own run is what that deadline bounds.
+		// Pi Roam's first start from source reads its whole module graph from a cold disk: on a CI runner that alone
+		// can outlast the list's deadline (`ThisMacSource.deadline`, the app's). One start first, unbounded by it, so
+		// the list's own run is what that deadline bounds.
 		let warm = try await roam.run(["--version"], deadline: .seconds(90))
 		#expect(warm.end == .exited(0), "pi-roam --version: \(warm.end), \(warm.lastErrorLine ?? "")")
 		let source = ThisMacSource(roam: roam, home: home)

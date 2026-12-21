@@ -210,8 +210,8 @@ public sealed partial class PiWindow : Window
 
 	/// <summary>
 	/// The channel to the Pi: the Pi <paramref name="choice"/> names (<c>--pi</c> or <c>--dir</c>, PiChoice in
-	/// Pi.Core), else the default Pi on this PC once p4 made its data directory (<c>pi-roam</c> started it once:
-	/// <c>%LOCALAPPDATA%\Pi\pis\default</c>, p4's <c>piDirsOn</c>), over its command channel (LocalPiChannel in
+	/// Pi.Core), else the default Pi on this PC once Pi Roam made its data directory (<c>pi-roam</c> started it once:
+	/// <c>%LOCALAPPDATA%\Pi\pis\default</c>, Pi Roam's <c>piDirsOn</c>), over its command channel (LocalPiChannel in
 	/// Pi.Core), which needs nothing in the web view; else the stand-in, which serves its page there. A chosen Pi is
 	/// never the stand-in: the window waits for one that isn't running. The channel to a remote Pi comes beside them
 	/// (ERNDL-1227).
@@ -223,7 +223,7 @@ public sealed partial class PiWindow : Window
 		string data = chosen ?? Path.Combine(pis, "default");
 		if (chosen is not null || Directory.Exists(data))
 		{
-			// By its real path, as p4 names its pipe and as the profile's key needs it.
+			// By its real path, as Pi Roam names its pipe and as the profile's key needs it.
 			string real = PiDataDirectory.RealPath(data);
 			return (new LocalPiChannel(real, PiDataDirectory.Key(real)), _ => { });
 		}

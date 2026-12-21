@@ -20,7 +20,7 @@ afterEach(async () => {
 describe("the view's boundary on stand-ins", () => {
 	it("shows a view's error in its place, keeps the bar, and starts afresh at another address", async () => {
 		const p = await chromeStandIns(
-			{ address: `/w/${PI}/${A}?view=p4-test-app.throws`, expectErrors: "the test app's view throws" },
+			{ address: `/w/${PI}/${A}?view=roam-test-app.throws`, expectErrors: "the test app's view throws" },
 			context,
 		);
 		page = p;
@@ -28,7 +28,9 @@ describe("the view's boundary on stand-ins", () => {
 		assert.ok(document.querySelector("[data-top-bar]") !== null, "the bar kept");
 		assert.ok(document.querySelector("[data-view-error]")?.textContent?.includes("This view stopped with an error."));
 		history.pushState({ roamEntry: crypto.randomUUID() }, "", "/");
-		await waitFor(() => assert.ok(document.querySelector("[data-app='p4-test-app.global']") !== null, "home's app"));
+		await waitFor(() =>
+			assert.ok(document.querySelector("[data-app='roam-test-app.global']") !== null, "home's app"),
+		);
 		assert.ok(document.querySelector("[data-view-error]") === null, "started afresh");
 		// The boundary reports it (Opus, ERNDL-1271 round 1, N6), React logs what it caught; nothing else.
 		const reported = p.errors.map(String);

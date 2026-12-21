@@ -6,7 +6,7 @@
 //   server no supervisor runs is refused before anything is staged (its restart would only stop it); while a restore
 //   runs the Pi takes no change (a session made meanwhile is refused), its progress is followed, a cancel drops what it
 //   staged and lets changes in again, a staged one can't be cancelled, and a used Pi is refused once changes are held;
-// - end to end on p4's real server: a Pi backs up a session to a folder; a fresh Pi restores it through its backup
+// - end to end on Pi Roam's real server: a Pi backs up a session to a folder; a fresh Pi restores it through its backup
 //   thing, and once restarted (the base's `takeStaged`) it is that Pi, the session there; what the fresh Pi set up
 //   before the restore is carried over and applied once (`carry-over.ts`): the owner's browser, signed in on the fresh
 //   Pi, is signed in on the restored Pi. With the old Pi's recovery key typed (a wrong one first refuses the restore,
@@ -894,7 +894,7 @@ const restoreServer = {
 } as const;
 
 /** Who makes the end-to-end case's session. */
-const PROBE_BY = { kind: "plugin", plugin: ids.plugin("p4-test-backup-probe") } as const;
+const PROBE_BY = { kind: "plugin", plugin: ids.plugin("roam-test-backup-probe") } as const;
 
 /** Runs `fn` with the backup thing held by `t`'s owner, through a client of theirs. */
 async function heldByOwner<T>(t: TestServer, fn: (backup: Managed) => Promise<T>): Promise<T> {

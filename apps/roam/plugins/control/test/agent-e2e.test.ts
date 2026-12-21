@@ -1,4 +1,4 @@
-// The agents' apply and restart end to end (`worker.ts`, `agent-plugins.ts`; target §6): a copy of p4
+// The agents' apply and restart end to end (`worker.ts`, `agent-plugins.ts`; target §6): a copy of Pi Roam
 // (`test/copied.ts`) started as `pi-roam start`, under its supervisor, with the test model provider in its user root
 // and the test's plugin (`test/plugins/agent-restart/`) making one in Pi whose first answer is a script. The owner
 // signs in in a browser through the owner link and starts a session on the coding app's start screen; the session's
@@ -7,7 +7,7 @@
 // the answer. Restart: the server restarts (a new server pid) and the worker with it; the restart's call answers on the
 // next worker and the run goes on after it. In both the script's one call did not fail and the model's next answer
 // reaches the transcript. Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
-// p4-test: heavy (launches a copy of p4 or applies with builds: a few at once, scripts/test-plan.ts)
+// roam-test: heavy (launches a copy of Pi Roam or applies with builds: a few at once, scripts/test-plan.ts)
 
 import assert from "node:assert/strict";
 import { cp, mkdir, writeFile } from "node:fs/promises";
@@ -24,8 +24,8 @@ import { eventually } from "../../../test/until.ts";
 import { olderBase } from "./older-base.ts";
 
 /**
- * The guard of the case, CPU-bound: a copied p4 launched under its supervisor, its page built, a worker started, then
- * the restart building and starting them again (ERNDL-1516; ERNDL-1515 would cut the work). A hang still fails it.
+ * The guard of the case, CPU-bound: a copied Pi Roam launched under its supervisor, its page built, a worker started,
+ * then the restart building and starting them again (ERNDL-1516; ERNDL-1515 would cut the work). A hang still fails it.
  */
 const BUILDS = { timeout: 600_000 };
 

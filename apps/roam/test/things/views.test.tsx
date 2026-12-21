@@ -42,7 +42,7 @@ const pi = ids.workspace("pi");
 const team = ids.workspace("team");
 const anna = ids.person("anna");
 
-const probe = plugin("p4-views-probe");
+const probe = plugin("roam-views-probe");
 const probeMessages = probe.messages({ en: { children: "Children", person: "Person", group: "Group" } });
 const CHILDREN_VIEW = probe.view("children");
 const PERSON_VIEW = probe.view("person");
@@ -130,7 +130,7 @@ function open(address: string): Promise<PageStandIns> {
 				],
 			},
 			builtIns: ["things"],
-			facets: [{ name: "p4-views-probe", facet }],
+			facets: [{ name: "roam-views-probe", facet }],
 			address,
 		},
 		context,

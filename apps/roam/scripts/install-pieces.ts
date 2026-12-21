@@ -1,14 +1,15 @@
 // The pieces of the command-line install (docs/install.md "The pieces", "The manifest") for this checkout, written into
 // a folder laid out as a dl channel: `manifest.json` and `files/<file>`. The Node pieces come from nodejs.org's official
-// archives checked against apps/roam-mac/scripts/pins/pins.env, each with esbuild's binary of p4's version from npm,
-// checked against the repository's package-lock.json. Linux Node also gets its own libatomic (build needs ar and a
+// archives checked against apps/roam-mac/scripts/pins/pins.env, each with esbuild's binary of Pi Roam's version from
+// npm, checked against the repository's package-lock.json. Linux Node also gets its own libatomic (build needs ar and a
 // C++17 compiler). The pi-env pieces come from the daemons in packages/env/bin (CI builds them from the commit,
 // env-daemons.yml with `stamp`; their version, the host's daemon's, names the pieces). The
-// Pi Roam piece from `release:roam:local`'s install, built by the pinned Node, with what is not the same on every platform
-// taken out and replaced by relative links into the build's folder (`pi-env`, `node`), which the installer makes. Downloads are cached in the system's temporary folder and checked
-// again at every use; every download and command has a time limit. Run from the repository root (this machine must be
-// a macOS or Linux host with unzip, and packages/env/bin must hold every system's daemon, as release:roam:local
-// requires; apps/roam-mac/scripts/nightly-daemons.sh puts the nightly's there):
+// Pi Roam piece from `release:roam:local`'s install, built by the pinned Node, with what is not the same on every
+// platform taken out and replaced by relative links into the build's folder (`pi-env`, `node`), which the installer
+// makes. Downloads are cached in the system's temporary folder and checked again at every use; every download and
+// command has a time limit. Run from the repository root (this machine must be a macOS or Linux host with unzip, and
+// packages/env/bin must hold every system's daemon, as release:roam:local requires;
+// apps/roam-mac/scripts/nightly-daemons.sh puts the nightly's there):
 //   npm run pieces:roam:local -- --out /tmp/pi-roam-pieces [--force]
 
 import { execFileSync } from "node:child_process";
@@ -161,7 +162,9 @@ export function daemonVersion(printed: string): string {
 	return version;
 }
 
-/** The entries of the Pi Roam piece: `bin/pi-roam` (the launcher) and `node_modules/`, as docs/install.md lays it out. */
+/**
+ * The entries of the Pi Roam piece: `bin/pi-roam` (the launcher) and `node_modules/`, as docs/install.md lays it out.
+ */
 export async function piRoamEntries(
 	nodeModules: string,
 	launcher: string,
@@ -224,8 +227,9 @@ const LEFT_OUT = new Set([
 ]);
 
 /**
- * The check of each file of the Pi Roam piece: refuses a native file (a `.node` addon, Mach-O, ELF or PE: one platform's)
- * and a file naming one of `folders` (the release's folder: the install's lock names its temporary tarballs).
+ * The check of each file of the Pi Roam piece: refuses a native file (a `.node` addon, Mach-O, ELF or PE: one
+ * platform's) and a file naming one of `folders` (the release's folder: the install's lock names its temporary
+ * tarballs).
  */
 export function piRoamFileCheck(folders: readonly string[]): (entry: TarEntry, bytes: Buffer) => void {
 	const named = folders.map((folder) => Buffer.from(folder));
@@ -309,7 +313,7 @@ async function unpack(file: string, folder: string, members: readonly string[] =
 /** A package of the repository's lock: where npm got it and its integrity. */
 type Locked = { readonly version: string; readonly resolved: string; readonly integrity: string };
 
-/** The platform's esbuild package at p4's version, unpacked into `work` and checked against the lock. */
+/** The platform's esbuild package at Pi Roam's version, unpacked into `work` and checked against the lock. */
 export async function esbuildPackage(
 	platform: NodePlatform,
 	version: string,
@@ -319,7 +323,7 @@ export async function esbuildPackage(
 	const pkg = `@esbuild/${platform.replace("windows-", "win32-")}`;
 	const locked = lock[`node_modules/${pkg}`];
 	if (locked?.version !== version) {
-		throw new Error(`install-pieces: the lock has no ${pkg} ${version} (p4's esbuild)`);
+		throw new Error(`install-pieces: the lock has no ${pkg} ${version} (Pi Roam's esbuild)`);
 	}
 	const tgz = await cached(locked.resolved, `esbuild-${platform}-${version}.tgz`, (bytes) =>
 		hasIntegrity(bytes, locked.integrity),
@@ -497,7 +501,10 @@ async function piEnvPieces(bin: string, version: string, files: string): Promise
 	return pieces;
 }
 
-/** The Pi Roam piece of `build`: `release:roam:local`'s install built by `host`'s pinned Node, made the same for every platform. */
+/**
+ * The Pi Roam piece of `build`: `release:roam:local`'s install built by `host`'s pinned Node, made the same for every
+ * platform.
+ */
 async function piRoamPiece(
 	build: string,
 	host: { readonly pins: NodePins; readonly platform: BuildPlatform },
@@ -604,7 +611,8 @@ if (import.meta.main) {
 		readonly packages: Readonly<Record<string, Locked>>;
 	};
 	const build = git(["log", "-1", "--format=%cd", "--date=format-local:%Y%m%d%H%M"]);
-	// A build of uncommitted changes says so, as the Mac app's build.json does: release:roam:local builds the working tree.
+	// A build of uncommitted changes says so, as the Mac app's build.json does: release:roam:local builds the working
+	// tree.
 	const changed = (): boolean => git(["status", "--porcelain", "--untracked-files=normal"]) !== "";
 	const head = git(["rev-parse", "HEAD"]);
 	const changedBefore = changed();

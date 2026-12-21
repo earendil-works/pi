@@ -17,7 +17,7 @@ describe("the phone's sheets", { skip: BROWSER_SKIP }, () => {
 		await chromePage(
 			"anna",
 			async (page, { pi, A, C }) => {
-				const start = pathTo([pi, A, C], "?view=p4-test-app.whole");
+				const start = pathTo([pi, A, C], "?view=roam-test-app.whole");
 				await page.open(start);
 				await page.browser.click(`[data-corner-button="phone"]`);
 				await page.browser.wait(`document.querySelector("[data-apps-sheet] [data-account-me]") !== null`);
@@ -44,7 +44,7 @@ describe("the phone's sheets", { skip: BROWSER_SKIP }, () => {
 			await chromePage(
 				"anna",
 				async (page, { pi, A, C }) => {
-					await page.open(pathTo([pi, A, C], "?view=p4-test-app.whole"));
+					await page.open(pathTo([pi, A, C], "?view=roam-test-app.whole"));
 					await page.browser.wait(`document.querySelector('[data-corner-button="phone"]') !== null`);
 					const before = (await page.browser.history()).index;
 					await page.browser.click(`[data-corner-button="phone"]`);
@@ -78,7 +78,7 @@ describe("the phone's sheets", { skip: BROWSER_SKIP }, () => {
 			"anna",
 			async (page, { pi, A, C }) => {
 				const { browser } = page;
-				await page.open(pathTo([pi, A, C], "?view=p4-test-app.whole"));
+				await page.open(pathTo([pi, A, C], "?view=roam-test-app.whole"));
 				await browser.click(`[data-corner-button="phone"]`);
 				await browser.wait(`document.querySelector("[data-apps-sheet]") !== null`);
 				const drawer = '[data-sheet-frame="drawer"]';
@@ -109,13 +109,13 @@ describe("the phone's sheets", { skip: BROWSER_SKIP }, () => {
 		await chromePage(
 			"anna",
 			async (page, { pi, A, C }) => {
-				const start = pathTo([pi, A, C], "?view=p4-test-app.whole");
+				const start = pathTo([pi, A, C], "?view=roam-test-app.whole");
 				await page.open(start);
 				await page.browser.click(`[data-corner-button="phone"]`);
-				const entry = `[data-apps-sheet] [data-switcher-app="p4-test-home.launcher"]`;
+				const entry = `[data-apps-sheet] [data-switcher-app="roam-test-home.launcher"]`;
 				// Aimed once the sheet is in place and the entry at its place, its link C's arrival address.
 				await page.browser.wait(
-					`document.querySelector('${entry}')?.getAttribute("href") === ${JSON.stringify(`/at/w/${C}?app=p4-test-home.launcher`)}`,
+					`document.querySelector('${entry}')?.getAttribute("href") === ${JSON.stringify(`/at/w/${C}?app=roam-test-home.launcher`)}`,
 				);
 				await page.browser.settled(`[data-sheet-frame="drawer"]`);
 				const pages = await openPages(page);

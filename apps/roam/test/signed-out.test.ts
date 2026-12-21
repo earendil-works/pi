@@ -1,8 +1,8 @@
 // The page signed out (`src/web/signed-out.tsx`) in a browser, at the desktop's and the phone's widths, light and dark:
 // Elanor's empty state on the brand's canvas, its title and how to sign in from the page's messages, within the
-// window's width, its UI type in Niphra Sans, the base's font file loaded (p4's override of the brand's serif UI token,
-// prose left in the serif). In a browser without the Navigation API (`too-old.tsx`) the page says so in its messages and
-// starts nothing. Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// window's width, its UI type in Niphra Sans, the base's font file loaded (Pi Roam's override of the brand's serif UI
+// token, prose left in the serif). In a browser without the Navigation API (`too-old.tsx`) the page says so in its
+// messages and starts nothing. Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -25,7 +25,7 @@ const shown = (view: string) => `(() => {
 		title: title?.textContent,
 		descriptions: [...view.querySelectorAll("p")].map((line) => line.textContent),
 		canvas: getComputedStyle(view).backgroundColor === expected,
-		// The UI in Niphra Sans (p4's override of the brand's UI token), prose still in its serif.
+		// The UI in Niphra Sans (Pi Roam's override of the brand's UI token), prose still in its serif.
 		fonts: [getComputedStyle(title).fontFamily.split(",")[0].replaceAll('"', ""), getComputedStyle(document.documentElement).getPropertyValue("--semantic-font-family-prose").includes("Niphra Serif")],
 		fits: document.documentElement.scrollWidth === innerWidth,
 	};

@@ -185,7 +185,7 @@ const SERVER_ERRORS: McpErrors = {
 	McpTimeoutError,
 };
 
-/** How Pi's server names itself to MCP servers (`initialize`'s `clientInfo`): p4's API version, `/v1`. */
+/** How Pi's server names itself to MCP servers (`initialize`'s `clientInfo`): Pi Roam's API version, `/v1`. */
 const CLIENT = { name: "pi", title: "Pi", version: "1" };
 
 /** How much of a program's error output the details keep (its end). */

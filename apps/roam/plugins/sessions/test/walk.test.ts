@@ -1,4 +1,4 @@
-// The end-to-end walk (ERNDL-1250 test 18, moved here from ERNDL-1252): a real p4 server with the built-in plugins
+// The end-to-end walk (ERNDL-1250 test 18, moved here from ERNDL-1252): a real Pi Roam server with the built-in plugins
 // and the walk's test plugin (a model provider kind whose part gives a faux provider scripted with the document tools'
 // turn); a session made in a workspace with a document and the provider there; a send to its agent starts its worker
 // (the route's real paths: `SessionAccess`, the session's own agent thing), the model runs the script through code
@@ -32,7 +32,7 @@ import { AgentStore } from "../store.ts";
 const WALK = fileURLToPath(new URL("../../../test/plugins/walk/", import.meta.url));
 
 /** Who makes the walk's things: the walk plugin. */
-const BY = { kind: "plugin", plugin: ids.plugin("p4-test-walk") } as const;
+const BY = { kind: "plugin", plugin: ids.plugin("roam-test-walk") } as const;
 
 let t: TestServer;
 

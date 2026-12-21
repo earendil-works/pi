@@ -9,7 +9,7 @@ import { contribute, defineFacet, plugin } from "@earendil-works/pi-roam/v1";
 import { WorkerRuntime } from "@earendil-works/pi-roam/v1/worker";
 
 /** The maker of the fixture's names. */
-const runnerTestGatedPlugin = plugin("p4-runner-test-gated");
+const runnerTestGatedPlugin = plugin("roam-runner-test-gated");
 
 export default defineFacet((host) => {
 	contribute(host, runnerTestGatedPlugin.id("gated"), (self) => {

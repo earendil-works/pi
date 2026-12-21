@@ -1,9 +1,9 @@
-// The page's downloads as a person makes them, against a p4 from this checkout the tests start for this class
-// (`Support/PiRoam.swift`), through XCUIAutomation: Export in the account's Keyboard shortcuts (a link with `download` to a
-// `data:` address) saves `pi-keys.json` into the home's Downloads folder, and the Downloads button comes at the bar's
-// trailing end, after the switcher; it opens the list, which shows the file, and closes it again, and View › Show
-// Downloads opens it again. A held ⌥⌘L opens the list once, its repeats skipped, and a second closes it (with the
-// runner trusted to post keys: Support/HeldKey.swift). Run with `xcodebuild test -testPlan UITests
+// The page's downloads as a person makes them, against a Pi Roam server from this checkout the tests start for this
+// class (`Support/PiRoam.swift`), through XCUIAutomation: Export in the account's Keyboard shortcuts (a link with
+// `download` to a `data:` address) saves `pi-keys.json` into the home's Downloads folder, and the Downloads button
+// comes at the bar's trailing end, after the switcher; it opens the list, which shows the file, and closes it again,
+// and View › Show Downloads opens it again. A held ⌥⌘L opens the list once, its repeats skipped, and a second closes it
+// (with the runner trusted to post keys: Support/HeldKey.swift). Run with `xcodebuild test -testPlan UITests
 // -only-testing:PiUITests/DownloadsUITests` (README "Test": it takes the screen).
 
 import XCTest
@@ -14,7 +14,8 @@ final class DownloadsUITests: XCTestCase {
 	/// The dev app's user defaults its runs write, as they were before the test.
 	private var kept: KeptDefaults?
 
-	/// The p4 this class's tests show: started by its first test, stopped after its last (the class's `tearDown()`).
+	/// The Pi Roam server this class's tests show: started by its first test, stopped after its last (the class's
+	/// `tearDown()`).
 	private static var roam: PiRoam?
 
 	override func setUp() async throws {

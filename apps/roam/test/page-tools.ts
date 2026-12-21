@@ -1,4 +1,4 @@
-// p4's own page tests' tools (built-in plugins' tests and the base's; not public): the frame recorder and its gate
+// Pi Roam's own page tests' tools (built-in plugins' tests and the base's; not public): the frame recorder and its gate
 // (`/v1/testing`'s `pageWorld` records with it too), every value an attribute takes, the history calls a page makes, a
 // target's address and the wait for it, Pi's Settings face (a page that passes through) and the person's own modal
 // route over a page, a click on what is drawn for good, a pick from a session area's "+" menu, the looks a page can be

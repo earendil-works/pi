@@ -23,17 +23,17 @@ import type { ReactNode } from "react";
 
 /** A command a pane's content handles. */
 const Save: Command = {
-	id: "p4-test-panes.save",
-	title: plugin("p4-test-panes")
+	id: "roam-test-panes.save",
+	title: plugin("roam-test-panes")
 		.messages({ en: { save: "Save" } })
 		.message("save"),
 };
 
 /** A command a pane's header handles. */
-const Refresh: Command = { ...Save, id: "p4-test-panes.refresh" };
+const Refresh: Command = { ...Save, id: "roam-test-panes.refresh" };
 
 /** A command each pane's content handles with a key: New terminal. */
-const NewTerminal: Command = { ...Save, id: "p4-test-panes.new-terminal", keys: ["mod+t"] };
+const NewTerminal: Command = { ...Save, id: "roam-test-panes.new-terminal", keys: ["mod+t"] };
 
 /** The page facet declaring it. */
 const declaring = defineFacet((_host, self) => command(self, NewTerminal));
@@ -131,7 +131,7 @@ function handledFrom(selector: string): readonly string[] {
 	const element = document.querySelector(selector);
 	if (element === null) assert.fail(`${selector} is not drawn`);
 	return commandsAt(element)
-		.filter(({ command }) => command.startsWith("p4-test-panes."))
+		.filter(({ command }) => command.startsWith("roam-test-panes."))
 		.map(({ command, scope }) => `${command} @ ${scope.name}`);
 }
 

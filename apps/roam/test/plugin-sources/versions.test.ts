@@ -1,5 +1,6 @@
-// Versions in the base (`src/plugin-sources/versions.ts`): the p4 peer range a package declares and whether it admits
-// the running p4, what `npm view` answered checked at its boundary, and the one update a source's offers make.
+// Versions in the base (`src/plugin-sources/versions.ts`): the `@earendil-works/pi-roam` peer range a package declares
+// and whether it admits the running Pi Roam, what `npm view` answered checked at its boundary, and the one update a
+// source's offers make.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

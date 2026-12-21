@@ -89,7 +89,7 @@ function contributor(type: RequestType): PluginFacet<PiRoamPrincipal> {
 	return { name: "test.inbox", facet: defineFacet((_host, self) => serveRequestTypes(self, [type])) };
 }
 
-// The sessions plugin looks for runners as p4 serves them; the test host has none.
+// The sessions plugin looks for runners as Pi Roam serves them; the test host has none.
 const NO_WORKERS: PluginFacet<PiRoamPrincipal> = {
 	name: "test.no-workers",
 	facet: defineFacet((host) => {

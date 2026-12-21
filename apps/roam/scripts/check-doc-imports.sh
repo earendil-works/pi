@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Type-checks every name the docs import from p4 (`import { ... } from "@earendil-works/pi-roam/v1..."` in docs/**/*.md and
-# README.md) against the real entry points and contracts: writes each as `import { type X as _xN } from "<spec>"` into
-# a throwaway file inside apps/roam (so the package's own name resolves), runs tsc over it alone, prints each miss with
-# its doc file and line, and exits non-zero on any. Prose mentions ("`X` (`/v1/web`)") are not covered.
+# Type-checks every name the docs import from Pi Roam (`import { ... } from "@earendil-works/pi-roam/v1..."` in
+# docs/**/*.md and README.md) against the real entry points and contracts: writes each as
+# `import { type X as _xN } from "<spec>"` into a throwaway file inside apps/roam (so the package's own name resolves),
+# runs tsc over it alone, prints each miss with its doc file and line, and exits non-zero on any. Prose mentions
+# ("`X` (`/v1/web`)") are not covered.
 # Run: npm run check:doc-imports (node and npx from the PATH).
 set -euo pipefail
 cd "$(dirname "$0")/.."

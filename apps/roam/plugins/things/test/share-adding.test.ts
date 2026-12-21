@@ -142,10 +142,10 @@ for (const [form, viewport] of [
 				plugins: ["test/plugins/things-probe", "test/plugins/agent-kit"],
 			});
 			try {
-				await w.thing("Kit", { kind: ids.kind("p4-test-agent-kit.kit") });
+				await w.thing("Kit", { kind: ids.kind("roam-test-agent-kit.kit") });
 				const chat = await w.workspace("Chat", w.pi, ids.kind("pi.sessions.session"));
 				const party = { kind: "agent", session: ids.session(chat) } as const;
-				const operator = "p4-test-agent-kit.operator";
+				const operator = "roam-test-agent-kit.operator";
 				await w.store((store, ctx) =>
 					store.setRole(
 						{ workspace: w.team, party, role: "participant", extras: [operator], source: BY, by: BY },

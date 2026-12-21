@@ -4,7 +4,7 @@ import type { AuthRedirectAccepts } from "@earendil-works/pi-roam/v1";
 import type { FlowName } from "@earendil-works/pi-roam/v1/auth";
 
 /** The probe's flow: made here (test code), not a kind's. */
-export const PROBE_FLOW = "p4-test-redirect-probe.flow" as FlowName;
+export const PROBE_FLOW = "roam-test-redirect-probe.flow" as FlowName;
 
 /** An https host the probe admits; its requests still reach the test server's loopback listener. */
 export const PROBE_HOST = "pi.example.test";
@@ -21,7 +21,7 @@ export const ACCEPTS: Readonly<Record<string, AuthRedirectAccepts>> = {
  * its browser login the default (an address, then a pasted code) beside a device code; `plain`, a choice without a
  * default; `key`, an API key's question; `device`, a browser method showing a device code first.
  */
-export const LOGIN_FLOW = "p4-test-redirect-probe.login" as FlowName;
+export const LOGIN_FLOW = "roam-test-redirect-probe.login" as FlowName;
 
 /** The device code the login flow's code path shows. */
 export const PROBE_CODE = "PROB-E123";

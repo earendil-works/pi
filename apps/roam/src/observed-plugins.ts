@@ -163,8 +163,8 @@ export class ObservedPlugins implements Plugins {
 
 	/** Starts the one watch of Chord's marks, each value given on with its base files compared. */
 	async #followMarks() {
-		// Chord's marks are `PluginMarks`' JSON (its plugin names the discovery's, entering p4 here): its readonly arrays
-		// are values never changed once given. Stopped at the close.
+		// Chord's marks are `PluginMarks`' JSON (its plugin names the discovery's, entering Pi Roam here): its readonly
+		// arrays are values never changed once given. Stopped at the close.
 		const watch = await (this.#inner.state as Watchable<PluginMarks>).watch(BACKGROUND_CONTEXT);
 		const value = new FollowedValue(await this.#withCodeChanges(watch.value));
 		watch.start(async (call) => {
@@ -589,7 +589,7 @@ function servedPlugins(scripts: readonly PluginScript[]): string[] {
 /** The plugins of `scripts` whose build failed, with its errors as the web step reports them. */
 function failedBuilds(scripts: readonly PluginScript[]): FailedPlugin[] {
 	return scripts.flatMap(({ plugin, built }) =>
-		// A script names the plugin it was built of: a plugin's name enters p4 here.
+		// A script names the plugin it was built of: a plugin's name enters Pi Roam here.
 		built.kind === "failed" ? [{ plugin: plugin.name as PluginPath, lines: [...built.errors] }] : [],
 	);
 }

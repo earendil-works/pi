@@ -92,7 +92,7 @@ test("pins published and private dependencies without touching registry aliases,
 		const appManifest = await readManifest(root, "apps/p2");
 		assert.equal(appManifest.dependencies["@earendil-works/pi-ai"], "2.0.0");
 		assert.equal(appManifest.version, "0.0.1");
-		// p4 is published in lockstep: its version follows the packages'.
+		// Pi Roam is published in lockstep: its version follows the packages'.
 		const piRoamManifest = await readManifest(root, "apps/roam");
 		assert.equal(piRoamManifest.version, "2.0.0");
 		assert.equal(piRoamManifest.dependencies["@earendil-works/pi-ai"], "2.0.0");

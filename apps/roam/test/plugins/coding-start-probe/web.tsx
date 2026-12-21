@@ -1,5 +1,5 @@
 // An app placing the coding app's start composer (`StartComposer`, a component token of `/v1/web/coding`), as another
-// app would: `p4-coding-start-probe.app` (not listed) draws it at the address's workspace with an `onStarted` that
+// app would: `roam-coding-start-probe.app` (not listed) draws it at the address's workspace with an `onStarted` that
 // marks the session its first message made (`data-test-started`), so a page test sees the session handed over and the
 // address left alone; and a link to the probe at Pi (`data-test-up`), so a test moves the composer's place in the page.
 
@@ -9,7 +9,7 @@ import { StartComposer } from "@earendil-works/pi-roam/v1/web/coding";
 import { useState } from "react";
 
 /** The maker of the probe's names. */
-const startProbePlugin = plugin("p4-coding-start-probe");
+const startProbePlugin = plugin("roam-coding-start-probe");
 
 /** The probe's app. */
 const StartProbeApp = startProbePlugin.app("app");

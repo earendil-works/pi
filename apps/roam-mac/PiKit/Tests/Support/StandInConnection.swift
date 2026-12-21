@@ -44,7 +44,7 @@ final class StandInConnection: PiConnection {
 		return answer
 	}
 
-	/// The owner link it gives: `origin` with a fresh token, as p4's (`/_pi-roam/sign-in/owner/#token-N`).
+	/// The owner link it gives: `origin` with a fresh token, as Pi Roam's (`/_pi-roam/sign-in/owner/#token-N`).
 	@MainActor func signInLink(for origin: URL) async throws -> URL {
 		linkAsks += 1
 		if holdsLinks { await withCheckedContinuation { held.append($0) } }

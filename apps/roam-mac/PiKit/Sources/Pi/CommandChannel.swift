@@ -1,10 +1,10 @@
-// The running p4's command channel: the socket in its data directory (`<data directory>/server.sock`), which only the
-// owner's OS user can reach (p4's `apps/roam/src/local-socket.ts`). One JSON line each way per connection. The app asks
-// it two things, each one step of the window's sign-in (WindowState.swift): whether the Pi runs and on which port
-// (`status`: the effect `ask`), and a fresh one-time owner link (the sign-in plugin's command `owner-link`: the effect
-// `redeem`), which the app redeems to sign the Pi's data store in as the owner (PageSignIn.swift). The start's model
-// asks it too, at launch and at the person's Start Pi, before it starts a Pi (LocalPi.swift). The directory's sources
-// run the Radius plugin's commands through it (RadiusCommands.swift): any server command, by its name, with its
+// The running Pi Roam's command channel: the socket in its data directory (`<data directory>/server.sock`), which only
+// the owner's OS user can reach (Pi Roam's `apps/roam/src/local-socket.ts`). One JSON line each way per connection. The
+// app asks it two things, each one step of the window's sign-in (WindowState.swift): whether the Pi runs and on which
+// port (`status`: the effect `ask`), and a fresh one-time owner link (the sign-in plugin's command `owner-link`: the
+// effect `redeem`), which the app redeems to sign the Pi's data store in as the owner (PageSignIn.swift). The start's
+// model asks it too, at launch and at the person's Start Pi, before it starts a Pi (LocalPi.swift). The directory's
+// sources run the Radius plugin's commands through it (RadiusCommands.swift): any server command, by its name, with its
 // arguments, its answer's value decoded as the caller reads it.
 //
 // The answer decides which origin the window trusts: the exchange (LocalSocket.swift) first makes sure the socket is
@@ -18,14 +18,14 @@ enum CommandChannelError: Error, Equatable {
 	case noPi
 	/// The Pi is starting: it has no port yet, or its plugins (the owner link's among them) are not loaded yet.
 	case starting
-	/// The Pi has no server command of that name: a p4 without the plugin that contributes it.
+	/// The Pi has no server command of that name: a Pi Roam server without the plugin that contributes it.
 	case unknownCommand(String)
 	/// The holder did not answer in time.
 	case silent
 	/// The data directory or the process holding its socket is not this user's alone.
 	case notOwners
-	/// An answer the app cannot use: one p4 does not give, or a refusal (`failed`: the command threw, as `owner-link`
-	/// does while its server does not listen yet).
+	/// An answer the app cannot use: one Pi Roam does not give, or a refusal (`failed`: the command threw, as
+	/// `owner-link` does while its server does not listen yet).
 	case unexpected(String)
 }
 
@@ -92,7 +92,7 @@ struct CommandChannel: Hashable {
 		guard let kind = try? decoder.decode(AnswerKind.self, from: data) else {
 			throw CommandChannelError.unexpected("no JSON object")
 		}
-		// A command asked while the Pi's plugins load is answered with its status again (p4's `server.ts`).
+		// A command asked while the Pi's plugins load is answered with its status again (Pi Roam's `server.ts`).
 		if kind.kind == "starting" { throw CommandChannelError.starting }
 		if kind.kind == "unknown" { throw CommandChannelError.unknownCommand(name) }
 		guard kind.kind == "answer" else {

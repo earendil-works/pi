@@ -1,5 +1,5 @@
 #!/bin/bash
-# Assembles the payload the app carries (ERNDL-1375) in build/runtime/ from this commit's p4 build, the one the
+# Assembles the payload the app carries (ERNDL-1375) in build/runtime/ from this commit's Pi Roam build, the one the
 # command-line install ships too: a folder as `npm run pieces:roam:local` writes it, `manifest.json` and `files/<piece>`
 # (apps/roam/docs/install.md, "The pieces", "The build"):
 #

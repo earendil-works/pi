@@ -1,6 +1,6 @@
 // The relays' identities (`RelayedIdentities`, target §10): who stands behind a request a relay verified, and the
-// relay's sign-in route that signs that person in. p4's page starts only with a sign-in token in its origin's storage,
-// and a relay may carry no cookie, so the route's page posts back to it and keeps the token the answer brings.
+// relay's sign-in route that signs that person in. Pi Roam's page starts only with a sign-in token in its origin's
+// storage, and a relay may carry no cookie, so the route's page posts back to it and keeps the token the answer brings.
 //
 // The route signs in the owner as the machine's owner; an identity as the person who has it (made by its provider
 // before: the route makes no one), when they have a role (`RolePersons`); an admission likewise, only while one of its
@@ -183,7 +183,7 @@ const SLOT = "\u0000";
 
 /**
  * The page's one inline stylesheet, applied before anything else draws (the fonts and tokens arrive after the script,
- * which starts the post without waiting for them): its words centred both ways in p4's canvas and text colours,
+ * which starts the post without waiting for them): its words centred both ways in Pi Roam's canvas and text colours,
  * light or dark as the system is, the tokens' own values once they load and their values as fallbacks until then (so
  * no white flash in the dark); no motion.
  */

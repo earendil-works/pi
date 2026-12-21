@@ -9,9 +9,9 @@
 // (`RecordedWindow`): every move the page makes is logged with its address, the person's Back and Forward are the
 // test's. Its window is its own (`window.ts`), with the viewport and colour scheme the test gives the media queries
 // (`media.ts`). It records the methods the page calls, the renders (`renders.ts`), the hosts' errors, React's and every
-// `console.error` (p4's `reportError` among them). Each resource adds its closer as it is acquired: the close (and a
-// start that fails) runs them all, the last first, so nothing of a page (a lingering hold's timer, a traversal, a media
-// listener, a host) outlives it.
+// `console.error` (the base's `reportError` among them). Each resource adds its closer as it is acquired: the close
+// (and a start that fails) runs them all, the last first, so nothing of a page (a lingering hold's timer, a traversal,
+// a media listener, a host) outlives it.
 
 import {
 	createHost,

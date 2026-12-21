@@ -211,7 +211,7 @@ describe("stage: npm", () => {
 		});
 	});
 
-	it("takes the newest version of a range whose p4 peer range fits; refuses when none fits", async () => {
+	it("takes the newest version of a range whose @earendil-works/pi-roam peer range fits; refuses when none fits", async () => {
 		const views = {
 			"@acme/polls@^1.2": [
 				{ name: "@acme/polls", version: "1.2.0", peerDependencies: { "@earendil-works/pi-roam": "^1.12.0" } },
@@ -249,7 +249,7 @@ describe("stage: npm", () => {
 				/gave @acme\/polls@9\.9\.9/,
 			],
 			[
-				"p4 in its dependencies",
+				"@earendil-works/pi-roam in its dependencies",
 				pluginFiles("acme.polls", {
 					name: "@acme/polls",
 					version: "1.2.0",
@@ -302,7 +302,7 @@ describe("stage: npm", () => {
 		}
 	});
 
-	it("warns of a package with no p4 peer range", async () => {
+	it("warns of a package with no @earendil-works/pi-roam peer range", async () => {
 		const files = { ...pluginFiles(), "package.json": JSON.stringify({ name: "@acme/polls", version: "1.2.0" }) };
 		const npm = await standInNpm({}, { "@acme/polls@1.2.0": await tarball(files) });
 		const result = staged(
@@ -348,7 +348,7 @@ describe("stage: npm", () => {
 		assert.deepEqual(await readdir(pi.copies), []);
 	});
 
-	it("fails on npm failing, telling it in p4's words and logging npm's output", async () => {
+	it("fails on npm failing, telling it in Pi Roam's words and logging npm's output", async () => {
 		const npm = await standInNpm({}, {});
 		const lines: string[] = [];
 		const pi = await context({ npm: npm.command, log: (line) => lines.push(line) });
@@ -357,7 +357,7 @@ describe("stage: npm", () => {
 		assert.match(lines.join("\n"), /E404/);
 	});
 
-	it("refuses a source the device policy doesn't admit, and npm sources where p4 has no npm", async () => {
+	it("refuses a source the device policy doesn't admit, and npm sources where Pi Roam has no npm", async () => {
 		assert.match(
 			refusal(await stage("npm:polls", undefined, await context({ admits: () => false }), BACKGROUND_CONTEXT)),
 			/not allowed by device policy/,
@@ -475,7 +475,7 @@ describe("stage: a folder", () => {
 	it("shows no control character of a manifest's text or a warning in its preview", async () => {
 		const dir = await temp();
 		const manifest = { title: "Mine\u0007", description: "One\u001b[1m two", version: "1\u0007" };
-		// No p4 peer range: a warning naming the package.
+		// No @earendil-works/pi-roam peer range: a warning naming the package.
 		await write(dir, {
 			...pluginFiles("ana.mine", undefined, manifest),
 			"package.json": JSON.stringify({ name: "name\u0007" }),

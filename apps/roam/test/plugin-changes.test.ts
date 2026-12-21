@@ -2,8 +2,8 @@
 // settlement; a caller aborted before its turn drops its change, one aborted later only stops waiting; turns start once
 // the plugins loaded, and none once the server closed; a publication's repositories owed until a rollout delivers them
 // (no step stopped; each of their facets it built a script that reached every host of its kind, also where no host of
-// it runs; each of their plugins it removed gone everywhere), paid by any later rollout. Then on p4's real server: a
-// published plugin rolled out and delivered; one that fails on the server owed until an Apply delivers it; one whose
+// it runs; each of their plugins it removed gone everywhere), paid by any later rollout. Then on Pi Roam's real server:
+// a published plugin rolled out and delivered; one that fails on the server owed until an Apply delivers it; one whose
 // worker facet fails to build with no worker running owed.
 
 import assert from "node:assert/strict";
@@ -62,7 +62,7 @@ const PUBLISHED: SourcePublished = {
 	],
 };
 
-/** The facet kinds of p4's rollout steps. */
+/** The facet kinds of Pi Roam's rollout steps. */
 const KINDS = new Map([
 	["server", ["server"]],
 	["workers", ["worker"]],
@@ -685,7 +685,7 @@ describe("a switch", () => {
 	});
 });
 
-describe("source changes on p4's server", () => {
+describe("source changes on Pi Roam's server", () => {
 	it("delivers a published plugin; one failing on the server stays owed until an Apply delivers it", async (t) => {
 		const server = await testServer({ plugins: [], leaveOut: onlyBuiltIns(), bases: "installed" }, context);
 		t.after(() => server.close(context));

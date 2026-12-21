@@ -81,7 +81,7 @@ const Chat = testNames.workspace("chat", {
 	summary: defineSummary({ version: 1, schema: obj({ turns: int() }), fields: ["turns"] }),
 });
 
-const PLUGIN = ids.plugin("p4-test-noted");
+const PLUGIN = ids.plugin("roam-test-noted");
 
 /** The noted plugin serving `kind` (the first version or the next). */
 const notedFacet = (kind: typeof Noted | ReturnType<typeof Noted.evolve>) =>
@@ -530,7 +530,7 @@ const Waiting = testNames.thing("one-waiting", {
 async function busyRegistryHandler(t: TestContext) {
 	// The test's own World stops first: no commit of its reaches the engine captured below.
 	await w.stop(context);
-	const WAITER = "p4-test-waiter";
+	const WAITER = "roam-test-waiter";
 	const notedOf = (kind: typeof Noted | ReturnType<typeof Noted.evolve>) =>
 		defineFacet((host) => thingServer(host, kind as typeof Noted, { implement: () => ({}) }));
 	const { w: at, engine } = await worldWithEngine(context, [

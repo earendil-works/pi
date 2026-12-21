@@ -1,4 +1,4 @@
-// The page's entry, built into the base bundle: Chord's page host with p4's web modules and the base's page facet.
+// The page's entry, built into the base bundle: Chord's page host with Pi Roam's web modules and the base's page facet.
 // It renders the one slot, `PageRoot`, which the chrome plugin fills (a notice with the command line's repair while
 // none does); everything else on the page is a plugin. Light
 // and dark follow the system through Elanor's tokens, so Chord's own themes are off.
@@ -151,8 +151,8 @@ function Root() {
 // page follows it, so it never shows itself signed out without them, nor runs its plugins beside them.
 const signedOut = document.documentElement.hasAttribute(HEAD_SIGNED_OUT);
 const token = signedOut ? null : localStorage.getItem(SIGN_IN_STORAGE);
-// The page's history moves through the Navigation API (`page-history.ts`), which every browser p4 serves has (Chrome
-// 102, Safari 26.2, Firefox 147): a feature check, since an older one has none.
+// The page's history moves through the Navigation API (`page-history.ts`), which every browser Pi Roam serves has
+// (Chrome 102, Safari 26.2, Firefox 147): a feature check, since an older one has none.
 if (!("navigation" in window)) {
 	show(<TooOld />);
 } else {

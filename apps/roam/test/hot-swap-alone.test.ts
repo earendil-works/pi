@@ -3,7 +3,7 @@
 // most the current and the previous generation of any plugin (an unchanged plugin or the base keeping a reloaded one's
 // values shows only here). One case per built-in plugin, one job (about 9 minutes). Skipped without
 // `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
-// p4-test: heavy (applies with builds, once per built-in plugin: a few at once, scripts/test-plan.ts)
+// roam-test: heavy (applies with builds, once per built-in plugin: a few at once, scripts/test-plan.ts)
 
 import { readdirSync } from "node:fs";
 import { describe, it } from "node:test";

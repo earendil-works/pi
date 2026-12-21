@@ -1,5 +1,5 @@
 // An app drawing a place it can't show (`app-cannot-show.tsx`, `AppCannotShow`; target §21) on page stand-ins, the
-// chrome's page over the test app (`test/plugins/test-app`), whose `p4-test-app.app` shows only targets below one of its
+// chrome's page over the test app (`test/plugins/test-app`), whose `roam-test-app.app` shows only targets below one of its
 // kind's places, and the home tests' launcher (`test/plugins/test-home`): "<App> can't show <place>." with the place's
 // name (a workspace's, a thing's), Open with its default replacing the address with the target's own view (the one the
 // page resolves with no app named: one replace, so Back skips the screen that couldn't show it), then the other apps as
@@ -21,8 +21,8 @@ import testApp from "../../../test/plugins/test-app/web.tsx";
 import testHome from "../../../test/plugins/test-home/web.tsx";
 import { PI, PLACE } from "./things-stand-ins.tsx";
 
-const CANNOT = "[data-things-app-cannot-show='p4-test-app.app']";
-const APP = ids.view("p4-test-app.app");
+const CANNOT = "[data-things-app-cannot-show='roam-test-app.app']";
+const APP = ids.view("roam-test-app.app");
 const place = ids.workspace("place");
 const plans = ids.thing("plans", DocumentKind);
 
@@ -133,12 +133,12 @@ describe("an app that can't show a place, on stand-ins", () => {
 			const tiles = () =>
 				[...document.querySelectorAll<HTMLElement>(`${CANNOT} [data-app-tile]`)].map((e) => e.dataset.appTile);
 			await waitFor(() =>
-				assert.deepEqual(tiles(), ["p4-test-app.global", "p4-test-app.nested", "p4-test-home.launcher"]),
+				assert.deepEqual(tiles(), ["roam-test-app.global", "roam-test-app.nested", "roam-test-home.launcher"]),
 			);
 			const since = page!.log.moves.length;
-			await page!.user.click(await present(`${CANNOT} [data-app-tile="p4-test-home.launcher"]`));
+			await page!.user.click(await present(`${CANNOT} [data-app-tile="roam-test-home.launcher"]`));
 			// A tile is the switcher's entry: the thing's arrival address with `?app=`, replaced in place by the full one.
-			await at(pathTo([PI, place], `/t/${plans}?app=p4-test-home.launcher`));
+			await at(pathTo([PI, place], `/t/${plans}?app=roam-test-home.launcher`));
 			assert.deepEqual(moves(since), ["push", "replace"]);
 			page!.back();
 			await at(start);

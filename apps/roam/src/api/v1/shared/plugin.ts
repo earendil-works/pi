@@ -239,7 +239,7 @@ export type Plugin<P extends string> = {
 /**
  * The maker of every name plugin `name` declares (`plugin("acme.polls")`, the built-ins'
  * `plugin("pi.markdown-documents")`). Throws for a name that is no plugin name (dot-separated segments of lowercase
- * letters, digits, `_` and `-`) and for `p4`, the base's.
+ * letters, digits, `_` and `-`) and for `pi`, the base's.
  */
 export function plugin<const P extends string>(name: P): Plugin<P> {
 	// Declaration policy: JavaScript callers reach this check.

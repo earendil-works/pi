@@ -22,7 +22,7 @@ import {
 } from "../../../test/mentions-world.ts";
 
 const PERSON = '[data-transcript-user] [data-mention-type="pi.mentions.party"]';
-const CARD = '[data-transcript-user] [data-mention-type="p4-test-mention-kind.card"]';
+const CARD = '[data-transcript-user] [data-mention-type="roam-test-mention-kind.card"]';
 
 /** Sends "@Leo and @Card" from the composer, both picked; waits for both chips in the message. */
 async function sendBoth(w: MentionsWorld): Promise<void> {
@@ -145,7 +145,7 @@ describe("a mention's chip", { skip: BROWSER_SKIP }, () => {
 					assert.equal(origin, new URL(dragged.href).origin);
 					assert.deepEqual(
 						mentions.map(({ type, label }) => ({ type, label })),
-						[{ type: "p4-test-mention-kind.card", label: "Card" }],
+						[{ type: "roam-test-mention-kind.card", label: "Card" }],
 					);
 					assert.equal(dragged.text, dragged.href, "the chip's address");
 				});

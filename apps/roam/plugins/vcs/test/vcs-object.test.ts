@@ -1,4 +1,4 @@
-// `Vcs { session }` (`vcs-object.ts`) on p4's real server, with the git backend, over a repository in a session's
+// `Vcs { session }` (`vcs-object.ts`) on Pi Roam's real server, with the git backend, over a repository in a session's
 // folder on This device. Pins: admission is presence in the session (an outsider is denied); the stack, files and a
 // patch come from the backend for the session's location; a person's comment is a draft, an agent's open, its lines
 // read from the file on disk and its range all changes when it names none; a reply joins its thread's start; only a

@@ -1,6 +1,6 @@
-// A file attached to a message (`attachments.ts`, `Files.attach`), on p4's real server with This device in the mode
-// the process's `PI_ROAM_LOCAL_PI_ENV` picks. Pins: the workspace's uploads folder is made in the machine's home when
-// missing, and the file lands there through the address `attach` answers; two attachments of one name land as two
+// A file attached to a message (`attachments.ts`, `Files.attach`), on Pi Roam's real server with This device in the
+// mode the process's `PI_ROAM_LOCAL_PI_ENV` picks. Pins: the workspace's uploads folder is made in the machine's home
+// when missing, and the file lands there through the address `attach` answers; two attachments of one name land as two
 // files, each keeping the name after its random prefix; a name too long for the machine is cut, its extension kept;
 // Read alone on the machine lands an attachment, a person let in on none of it is refused.
 

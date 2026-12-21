@@ -1,6 +1,6 @@
-// The vault's part of a restore's carry-over (`restore-carry-over.ts`), on p4's real server (`restored-pi.ts`): a Pi's
-// server store is backed up with a secret in it and restored into a new Pi's data directory. Nothing asks after the
-// restart: the old key was decided at the restore.
+// The vault's part of a restore's carry-over (`restore-carry-over.ts`), on Pi Roam's real server (`restored-pi.ts`): a
+// Pi's server store is backed up with a secret in it and restored into a new Pi's data directory. Nothing asks after
+// the restart: the old key was decided at the restore.
 // - the new Pi exports its vault selection, and a value it sealed before the restore opens on the restored Pi;
 // - the old key not here (no recovery key typed at the restore): the carried vault is adopted, the restored values
 //   dropped (missing, so their things ask to sign in again), new secrets kept; applying again changes nothing;

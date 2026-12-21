@@ -1,10 +1,9 @@
-// This device's folders in its own spelling, end to end on p4's real server and a real worker, on whatever system runs
-// it (`/home/…` here, `C:\Users\…` on Windows, where it is the check that p4 works there): a session that names no
-// folder works in a new scratch folder on This device as the machine spells it; one made at a folder typed another way (`C:/…/sub/` on
-// Windows) works at the folder as the machine spells it, the same `===` folder a move there names; a session made in a
-// folder below it has its agent's
-// tools work there (a relative `read` finds the file); Files at the home lists, reads and completes what is there, every
-// path as the machine spells it.
+// This device's folders in its own spelling, end to end on Pi Roam's real server and a real worker, on whatever system
+// runs it (`/home/…` here, `C:\Users\…` on Windows, where it is the check that Pi Roam works there): a session that
+// names no folder works in a new scratch folder on This device as the machine spells it; one made at a folder typed
+// another way (`C:/…/sub/` on Windows) works at the folder as the machine spells it, the same `===` folder a move there
+// names; a session made in a folder below it has its agent's tools work there (a relative `read` finds the file); Files
+// at the home lists, reads and completes what is there, every path as the machine spells it.
 
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";

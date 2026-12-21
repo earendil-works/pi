@@ -2819,13 +2819,14 @@
 		 * address (Back off a sheet) is one.
 		 */
 		#last;
-		// The Navigation API's entry change sees every move of p4's history owner, so the base needs no hook of its own.
+		// The Navigation API's entry change sees every move of Pi Roam's history owner, so the base needs no hook of its
+		// own.
 		#changed = (event2) => this.#tell(event2.navigationType === "push" ? "push" : "replace");
 		// WebKit fires only `popstate` when a cross-origin frame goes Back; where both fire, the second finds the entry told.
 		#popped = () => this.#tell("replace");
 		/**
-		 * The Navigation API, where the browser has it (feature detection: p4's page needs it, but the shared stand-in runs
-		 * this in any host's web view, and without it reports its first route and traversals only).
+		 * The Navigation API, where the browser has it (feature detection: Pi Roam's page needs it, but the shared stand-in
+		 * runs this in any host's web view, and without it reports its first route and traversals only).
 		 */
 		#navigation = typeof navigation === "undefined" ? void 0 : navigation;
 		constructor(report) {

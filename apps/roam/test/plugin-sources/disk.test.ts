@@ -87,14 +87,14 @@ describe("links", () => {
 
 	it("never replaces or removes something at a link's name that is no link", async () => {
 		const { root, copies } = await place();
-		await writeFile(join(root, POLLS), "not p4's");
+		await writeFile(join(root, POLLS), "not Pi Roam's");
 		await assert.rejects(
 			publishLink(root, POLLS, await copy(copies, "one")),
 			LinkOccupied,
 			"a non-link is never replaced",
 		);
 		await removeLink(root, POLLS);
-		assert.equal(await readFile(join(root, POLLS), "utf8"), "not p4's");
+		assert.equal(await readFile(join(root, POLLS), "utf8"), "not Pi Roam's");
 	});
 });
 
@@ -145,7 +145,7 @@ describe("convergeLinks", () => {
 });
 
 describe("copies", () => {
-	it("tells a complete copy, an interrupted one and a folder not p4's apart; a bad record is incomplete", async () => {
+	it("tells a complete copy, an interrupted one and a folder not Pi Roam's apart; a bad record is incomplete", async () => {
 		const { copies } = await place();
 		await copy(copies, "done");
 		await copy(copies, "cut", false);

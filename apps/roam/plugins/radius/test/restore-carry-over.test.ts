@@ -1,12 +1,13 @@
-// The Radius sign-in's carry-over of a restore (`restore-carry-over.ts`), on p4's real servers against the stand-in
-// Radius's sign-in side: a signed-in Pi exports its sign-in with its credential, a signed-out one nothing; applied on
-// another Pi (the restored one), it signs that Pi's Radius thing in as the same person, with the carried credential's
-// access token and its vault holding one credential, also when applied again or over a sign-in the restored Pi had (of
-// another person, or of the same one with a grant revoked since) and never over a sign-out or another sign-in made
-// after it; a sign-in of another gateway is reported and dropped, the restore going on; a carried access token that
-// expired is refreshed, and a refresh naming another organization than the carried pin leaves the Pi asking for a
-// sign-in again; a record this plugin did not export fails its schema (the backup plugin drops it). A Pi whose sign-in
-// document is still version 1's (no record adopted yet) stays signed in as it was, and adopts a carried record.
+// The Radius sign-in's carry-over of a restore (`restore-carry-over.ts`), on Pi Roam's real servers against the
+// stand-in Radius's sign-in side: a signed-in Pi exports its sign-in with its credential, a signed-out one nothing;
+// applied on another Pi (the restored one), it signs that Pi's Radius thing in as the same person, with the carried
+// credential's access token and its vault holding one credential, also when applied again or over a sign-in the
+// restored Pi had (of another person, or of the same one with a grant revoked since) and never over a sign-out or
+// another sign-in made after it; a sign-in of another gateway is reported and dropped, the restore going on; a carried
+// access token that expired is refreshed, and a refresh naming another organization than the carried pin leaves the Pi
+// asking for a sign-in again; a record this plugin did not export fails its schema (the backup plugin drops it). A Pi
+// whose sign-in document is still version 1's (no record adopted yet) stays signed in as it was, and adopts a carried
+// record.
 //
 // The two cases that sign nothing in share one server: they only read a signed-out Pi's carry-over. Every other case
 // signs a Pi's one Radius thing in (and changes the stand-in's grants), so it starts its own Radius and Pis.

@@ -1,4 +1,4 @@
-// Files' upload (`upload.ts`, `Files.upload`, `transfer.ts`), on p4's real server with This device in the mode the
+// Files' upload (`upload.ts`, `Files.upload`, `transfer.ts`), on Pi Roam's real server with This device in the mode the
 // process's `PI_ROAM_LOCAL_PI_ENV` picks (the gates run this file in both). Pins: a file lands whole, once, replacing
 // one of that name, by the single-use address `upload` answers (for that target only); a body cut short lands nothing
 // and leaves no temp file; Use withdrawn mid-upload ends it (403), landing nothing and leaving no temp file; the route

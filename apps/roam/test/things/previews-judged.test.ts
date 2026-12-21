@@ -37,7 +37,7 @@ const Server = names.thing("judged-server", {
 });
 
 const SERVER = {
-	name: "p4-test-judged-server",
+	name: "roam-test-judged-server",
 	facet: defineFacet((host) => {
 		thingInterface(host, Machine);
 		thingServer(host, Server, {

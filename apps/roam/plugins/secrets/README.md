@@ -13,7 +13,7 @@ restore.
 - **macOS Keychain vault** (kind `pi.secrets.macos-keychain`): keeps its key in the server user's Keychain. Made only
   by a migration from Vault settings, on a macOS server.
 - **The vault interface** (`pi.secrets.vault`): what every vault kind implements, so a plugin can offer a vault of its
-  own ("Create a compatible vault plugin and reload P4 to see it here").
+  own ("Create a compatible vault plugin and reload this Pi to see it here.").
 - **Vault** (kind `pi.secrets.settings`): the fixed thing at Global that opens the owner's Vault settings.
 - **Recovery key**: the built-in file vault's key as text, shown to the owner in Backup Settings while backups are on.
 

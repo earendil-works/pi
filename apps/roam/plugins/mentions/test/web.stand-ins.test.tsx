@@ -267,8 +267,8 @@ describe("a picked mention and the field's edits (phone)", () => {
 // The list's rules while a search is out (`reported-list.ts`), which no viewport changes: one desktop run each.
 describe("the suggestions while a search is out", () => {
 	/** The `#` sources' groups (each plain completion its own). */
-	const X = "p4-test-mention-probe.direct-x";
-	const Y = "p4-test-mention-probe.direct-y";
+	const X = "roam-test-mention-probe.direct-x";
+	const Y = "roam-test-mention-probe.direct-y";
 
 	it("keeps what the search found before beside what is found now: stale, shown, never picked", async () => {
 		const { page } = await open(DESKTOP);
@@ -410,8 +410,8 @@ for (const viewport of [PHONE, DESKTOP]) {
 				[
 					"people",
 					"things",
-					"p4-test-mention-probe.plan",
-					"p4-test-mention-probe-2.pick",
+					"roam-test-mention-probe.plan",
+					"roam-test-mention-probe-2.pick",
 					"pi.mentions.workspace",
 					"pi.providers.thinking",
 				],
@@ -433,11 +433,11 @@ for (const viewport of [PHONE, DESKTOP]) {
 			const { page } = await open(viewport);
 			await type(page, "@plan");
 			await shows('[data-suggestion="Open plan"]');
-			assert.deepEqual(groups(), ["p4-test-mention-probe.plan"], "the slow group not there yet");
+			assert.deepEqual(groups(), ["roam-test-mention-probe.plan"], "the slow group not there yet");
 			await waitFor(() => assert.ok(probe().probeSearches?.plan !== undefined));
 			probe().probeSearches.plan!.answer(["Plan B"]);
 			await shows('[data-suggestion="Plan B"]');
-			assert.deepEqual(groups(), ["p4-test-mention-probe.plan", "p4-test-mention-probe.slow"]);
+			assert.deepEqual(groups(), ["roam-test-mention-probe.plan", "roam-test-mention-probe.slow"]);
 		});
 
 		// Opus, ERNDL-710 path completion review: a failed search read as "Nothing found".

@@ -1,5 +1,5 @@
-// The published schemas of p4's own files (target §28; `npm run generate:schemas`): `pi-roam.schema.json` for a Pi's
-// own `pi.json`, `pi-roam-admin.schema.json` for the device policy's, generated from the schemas the config reader
+// The published schemas of Pi Roam's own files (target §28; `npm run generate:schemas`): `pi-roam.schema.json` for a
+// Pi's own `pi.json`, `pi-roam-admin.schema.json` for the device policy's, generated from the schemas the config reader
 // checks with, `pi-roam-keys.schema.json` for a `keybindings.json` of either layer, from the commands plugin's strict
 // shape of its entries (the reader takes the entries raw and the plugin checks each, so one bad entry never drops the
 // file), and `pi-roam-plugin.schema.json` for a plugin's `plugin.json` (the manifest as written,

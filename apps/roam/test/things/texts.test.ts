@@ -36,7 +36,7 @@ import { closeChecked, type HooksWorld, hooksWorld, takeMessageReports } from ".
 const WRITTEN: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
 
 /** A plugin's own catalog: plain messages and a function message with a time. */
-const messages = plugin("p4-test-texts").messages({
+const messages = plugin("roam-test-texts").messages({
 	en: {
 		tickRead: "Read",
 		tickWrite: "Write",

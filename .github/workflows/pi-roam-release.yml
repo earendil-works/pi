@@ -1,6 +1,6 @@
-# p4's release test (apps/roam/test/release): p4 built, packed and installed outside the repository as a user installs
-# it from npm (`npm run release:roam:local`, apps/roam/scripts/release-local.ts), then the test run against the install.
-# On Linux, where every case of it runs: `childrenOf` (apps/roam/test/support.ts) reads /proc.
+# Pi Roam's release test (apps/roam/test/release): Pi Roam built, packed and installed outside the repository as a user
+# installs it from npm (`npm run release:roam:local`, apps/roam/scripts/release-local.ts), then the test run against the
+# install. On Linux, where every case of it runs: `childrenOf` (apps/roam/test/support.ts) reads /proc.
 #
 # It tests one commit, `sha`: build-binaries.yml calls it with a release's commit, `keep-tarball` and `skip-test` (a
 # release runs none of Pi Roam's tests: whoever tags it ran them before), and publishes the tarball it packed and
@@ -20,8 +20,8 @@
 #            /etc/pi/pi.json for that case alone and the case removes it; a step after the test removes it again
 #            whatever happened, only if the case marked it as its own).
 #
-# No triggers of its own but a dispatch for now; which pushes and pull requests run it, and a nightly, is p4's choice
-# later. No concurrency group: a caller's signed run must never be cancelled or queued behind another run's test.
+# No triggers of its own but a dispatch for now; which pushes and pull requests run it, and a nightly, is Pi Roam's
+# choice later. No concurrency group: a caller's signed run must never be cancelled or queued behind another run's test.
 
 name: pi-roam-release
 
@@ -71,8 +71,8 @@ on:
 permissions: {}
 
 env:
-  # A Node p4 supports (apps/roam/package.json's engines: 26.15.1 or newer), pinned so two runs of one commit test alike:
-  # the one the macOS app ships (apps/roam-mac/scripts/pins/pins.env).
+  # A Node Pi Roam supports (apps/roam/package.json's engines: 26.15.1 or newer), pinned so two runs of one commit test
+  # alike: the one the macOS app ships (apps/roam-mac/scripts/pins/pins.env).
   NODE_VERSION: 26.15.1
 
 jobs:
@@ -92,8 +92,8 @@ jobs:
     # The daemons built here, or by the caller (`daemons-built`: this run's skipped job).
     if: ${{ !cancelled() && (needs.daemons.result == 'success' || (inputs.daemons-built && needs.daemons.result == 'skipped')) }}
     runs-on: ubuntu-latest
-    # The build of p4 and its packages, two installs from the registry and the release test: a few minutes (the test's
-    # cases about 25 seconds on a laptop's Linux container), each case bounded at 15 minutes by test:release.
+    # The build of Pi Roam and its packages, two installs from the registry and the release test: a few minutes (the
+    # test's cases about 25 seconds on a laptop's Linux container), each case bounded at 15 minutes by test:release.
     timeout-minutes: 30
     permissions:
       contents: read

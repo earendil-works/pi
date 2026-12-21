@@ -1,9 +1,9 @@
-// A copied built-in, judged by the manifest's rules on p4's real server (plugins.md §1, "The manifest"; the design's
-// trace): a copy of `plugins/shell-env` in the owner's folder, as it is (its maker with its doc comment, no
+// A copied built-in, judged by the manifest's rules on Pi Roam's real server (plugins.md §1, "The manifest"; the
+// design's trace): a copy of `plugins/shell-env` in the owner's folder, as it is (its maker with its doc comment, no
 // `version`), is refused for the reserved name; renamed in its manifest only, for its maker naming the other; its maker
 // renamed too, for the missing version; with one, Check again (`ServerRuntime.plugins.recheck`) ships it alone (another
-// plugin's pending edit left for Apply): chosen, and only then built and run. A Check again of a folder no longer listed
-// is answered refused, nothing built; one of a folder that names a plugin now still running in another folder is
+// plugin's pending edit left for Apply): chosen, and only then built and run. A Check again of a folder no longer
+// listed is answered refused, nothing built; one of a folder that names a plugin now still running in another folder is
 // refused moved, nothing built, until a full Apply. A refused folder is never built or run on any kind (the applied
 // record holds it nowhere). A refused folder of a test's tested root (required as a whole) fails the start, naming it.
 // A broken repository in the Pi's own folder shadows the shared copy of its name, which says so by the broken folder's

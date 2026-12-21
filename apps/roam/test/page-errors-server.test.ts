@@ -1,4 +1,4 @@
-// `pi.page-errors` on p4's real server (`src/page-errors-server.ts`), reported over `/chord` as a page reports
+// `pi.page-errors` on Pi Roam's real server (`src/page-errors-server.ts`), reported over `/chord` as a page reports
 // (`src/web/page-errors.ts`; the browser's own runs are `test/page-errors.test.ts`): every signed-in person's report
 // reaches the plugins view's `pageErrors` with who sent it and whether they are an owner (read live), and is told to
 // the server's log once; a session's worker is refused. One server for the file: each case reports errors of its own

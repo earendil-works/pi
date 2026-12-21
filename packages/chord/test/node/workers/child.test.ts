@@ -32,7 +32,7 @@ describe("the child entry's imports", () => {
 	});
 });
 
-// ERNDL-1296: the p4 runner crosses its workers' reports and errors as Chord's workers do, through these exports.
+// ERNDL-1296: Pi Roam's runner crosses its workers' reports and errors as Chord's workers do, through these exports.
 describe("crossing reports and errors over a worker's control channel", () => {
 	it("a report's failed plugins and parked causes cross the IPC channel's serialization with their codes, reasons and messages, never a stack or a cause", () => {
 		const plain = new Error("plain failure", { cause: new Error("inner") });

@@ -1,6 +1,6 @@
-// A payload the tests make (StandInRuntime), shared by the start's, the runtime copies', p4's and This Mac's tests: its
-// Node a stand-in script that records how it is run and acts as `node --version`, `pi-roam start` and `pi-roam list
-// --json`.
+// A payload the tests make (StandInRuntime), shared by the start's, the runtime copies', Pi Roam's and This Mac's
+// tests: its Node a stand-in script that records how it is run and acts as `node --version`, `pi-roam start` and
+// `pi-roam list --json`.
 
 import CryptoKit
 import Darwin
@@ -53,7 +53,7 @@ struct StandInRuntime {
 				>> '\(record.path)'
 			while [ -e '\(hold.path)' ]; do /bin/sleep 0.02; done
 			if [ -e '\(fail.path)' ]; then
-				echo "pi-roam: the server did not start: it exited; see /tmp/p4 test/logs/server.log" >&2
+				echo "pi-roam: the server did not start: it exited; see /tmp/pi roam test/logs/server.log" >&2
 				exit 1
 			fi
 			echo "Pi Roam on x, port 1. Open http://127.0.0.1:1/_pi-roam/sign-in/owner/#secret"

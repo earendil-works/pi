@@ -1,7 +1,7 @@
 // The app's copies of its payload for this run (Runtime.swift's `copyRuntime`), which the start of the Pi
-// (LocalPi.swift) and the p4 This Mac's source runs (PiRoamCommand.swift) share: a payload is copied when first needed,
-// once per run, and a second caller while it is copied waits for that copy. A failed copy is not kept: the next caller
-// (the cover's Try Again, the next refresh) copies again.
+// (LocalPi.swift) and the pi-roam This Mac's source runs (PiRoamCommand.swift) share: a payload is copied when first
+// needed, once per run, and a second caller while it is copied waits for that copy. A failed copy is not kept: the next
+// caller (the cover's Try Again, the next refresh) copies again.
 //
 // Kept for the run: nothing removes a copy while the app runs (pruning is the updater's, ERNDL-1385, and is to take the
 // copy the running app uses into account), and `copyRuntime` of a copy there still takes the lock and reads its build,

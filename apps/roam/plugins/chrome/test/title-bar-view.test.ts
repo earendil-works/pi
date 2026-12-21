@@ -69,7 +69,7 @@ describe("the desktop's bar", { skip: BROWSER_SKIP }, () => {
 			await chromePage(
 				"anna",
 				async (page, { pi, A }) => {
-					for (const path of [`/w/${pi}/${A}/settings`, `/w/${pi}/${A}?app=p4-test-app.app`]) {
+					for (const path of [`/w/${pi}/${A}/settings`, `/w/${pi}/${A}?app=roam-test-app.app`]) {
 						await page.open(path);
 						await page.browser.wait(`document.querySelector("[data-account]") !== null`);
 						const gap = await page.browser.evaluate<number>(`(() => {

@@ -183,7 +183,7 @@ describe("the page mounted anew at a plugin apply's end", { skip: BROWSER_SKIP }
 			async (page, { pi, A }) => {
 				const { browser } = page;
 				await install(page, 0);
-				await page.open(pathTo([pi, A], "?view=p4-test-tall-view.tall"));
+				await page.open(pathTo([pi, A], "?view=roam-test-tall-view.tall"));
 				await browser.wait(runs(0));
 				await browser.wait(`document.querySelector("[data-tall-row='99']") !== null`);
 				await browser.evaluate(`void (${MAIN}.scrollTop = 1000)`);

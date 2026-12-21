@@ -4,7 +4,8 @@
 // shipped doc or a recipe's file), every other link is a web address. Links are read outside fenced code and code
 // spans. A doc answered whole keeps within a plugin text's bound; a section-only one (the API reference, past it) is
 // read as large as it is. A topic not in the list reads nothing; a listed one reads through the plugin-file reader, whole or its head,
-// at p4's root as resolved at the start: a failure resolving the root when the first topic is read sticks to nothing.
+// at Pi Roam's root as resolved at the start: a failure resolving the root when the first topic is read sticks to
+// nothing.
 
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
@@ -61,8 +62,8 @@ describe("the links' reading", () => {
 });
 
 describe("the shipped docs", () => {
-	// The first read of a listed topic in this process: p4's root failing to resolve then leaves no failure behind.
-	it("read a topic after p4's root failed to resolve at the first read of another", async () => {
+	// The first read of a listed topic in this process: Pi Roam's root failing to resolve then leaves no failure behind.
+	it("read a topic after Pi Roam's root failed to resolve at the first read of another", async () => {
 		const realpath = fs.realpath;
 		fs.realpath = (async (path: Parameters<typeof realpath>[0], ...rest: unknown[]) => {
 			if (path === ROOT) throw Object.assign(new Error("an I/O failure"), { code: "EIO" });

@@ -1,4 +1,4 @@
-// The secrets plugin's tests' restore, on p4's real servers: an old Pi keeps a secret (and, during a migration, a
+// The secrets plugin's tests' restore, on Pi Roam's real servers: an old Pi keeps a secret (and, during a migration, a
 // second one in the vault it switched to) and backs its server store up (`backUp`, one per file's kind of backup: the
 // cases only read it); per case a new Pi of its own exports its vault record, seals a value, and is handed the backup's
 // server store in a staging folder of the case's, as the backup plugin's restore pulls it (`stage`: where the owner's

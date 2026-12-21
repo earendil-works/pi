@@ -2,9 +2,9 @@
 // start compiled holds; the owner's roots load without a device policy, and nothing waits for a restart; an edit of the
 // device policy the next start would refuse shows as `invalid`, with its file, until it is fixed. The owner's roots are
 // discovered as the Pi names them: a link changed to another folder is followed at the next apply. A named Pi's two
-// owner roots (as `piDirsOn` lays them out; a launched p4 reads the machine's own device policy, so the command's
-// fixture can't give it one) are both left out under `ownFolder: false`, neither listed nor made; under a config folder
-// the user can't write, a missing own root counts as empty and the family's loads.
+// owner roots (as `piDirsOn` lays them out; a launched Pi Roam server reads the machine's own device policy, so the
+// command's fixture can't give it one) are both left out under `ownFolder: false`, neither listed nor made; under a
+// config folder the user can't write, a missing own root counts as empty and the family's loads.
 
 import assert from "node:assert/strict";
 import { renameSync } from "node:fs";

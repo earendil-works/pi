@@ -1,6 +1,6 @@
 // A test's things layer (`thingsStore`): the things layer's data on a test's host, written and read as server code.
-// A curated handle over the things layer's own store (no API: its members change with p4's versions), so a plugin's
-// test never holds the store itself. Server code is trusted: no write checks a caller.
+// A curated handle over the things layer's own store (no API: its members change with Pi Roam's versions), so a
+// plugin's test never holds the store itself. Server code is trusted: no write checks a caller.
 
 import type { Context } from "@earendil-works/chord/context";
 import type {

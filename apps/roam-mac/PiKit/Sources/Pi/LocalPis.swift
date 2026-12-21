@@ -1,6 +1,6 @@
 // The app's starts of the Pis of this Mac (ERNDL-1220; owner-approved, reversing "the app starts only the default Pi"):
 // one start (LocalPi.swift) per Pi of This Mac, keyed by its identity, made when first needed and kept for the app's
-// run, all from one copy of the runtime (RuntimeCopies.swift, shared with the p4 that lists this Mac's Pis). The
+// run, all from one copy of the runtime (RuntimeCopies.swift, shared with the pi-roam that lists this Mac's Pis). The
 // default Pi's start is made with them: the app starts it at launch, and the Radius source and the menu bar's Radius
 // sign-in ask its command channel. Another Pi starts only when the person asks (a pick of a Pi that does not run in a
 // menu of Pis, `picked`: the switcher, File › New Window for Pi, the Dock's menu, the menu bar item; its switch; its
@@ -51,8 +51,8 @@ public final class LocalPis {
 		followStart(of: .defaultPi, defaultPi)
 	}
 
-	/// The starts of the Pis where p4 keeps them in the app's home folder, from the bundle's payload `payload`, its
-	/// copies `copies` (the ones This Mac's p4 shares).
+	/// The starts of the Pis where Pi Roam keeps them in the app's home folder, from the bundle's payload `payload`,
+	/// its copies `copies` (the ones This Mac's pi-roam shares).
 	static func forApp(payload: URL?, copies: RuntimeCopies) -> LocalPis {
 		LocalPis(defaults: .standard) { name in
 			LocalPi(
@@ -66,7 +66,7 @@ public final class LocalPis {
 
 	/// The start of the Pi `id` names, made now if it was not.
 	///
-	/// One for a Pi of this Mac with a name p4 takes; none for a Radius Pi, which the app never starts.
+	/// One for a Pi of this Mac with a name Pi Roam takes; none for a Radius Pi, which the app never starts.
 	func start(of id: Pi.ID) -> LocalPi? {
 		if let start = starts[id] { return start }
 		guard case .local(let name) = id, Pi.isPiName(name) else { return nil }

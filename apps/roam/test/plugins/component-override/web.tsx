@@ -8,7 +8,7 @@ import { Components, componentOf, plugin } from "@earendil-works/pi-roam/v1/web"
  * The base probe's token, declared again under the probe's plugin name: a token is its name, and a test plugin has no
  * import of another's web facet, so this names the same token as the probe's own declaration.
  */
-const Placed = plugin("p4-test-base-probe").component<{ readonly label: string }>("placed");
+const Placed = plugin("roam-test-base-probe").component<{ readonly label: string }>("placed");
 
 export default defineFacet((_host, self) => {
 	self.contribute(Components, [

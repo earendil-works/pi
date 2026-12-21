@@ -49,9 +49,9 @@ async function opened(address: string): Promise<PageStandIns> {
 				children: [
 					{
 						workspace: app,
-						kind: ids.kind("p4-test-app.app"),
+						kind: ids.kind("roam-test-app.app"),
 						name: "App",
-						opensWith: { kind: "app", app: ids.view("p4-test-app.app") },
+						opensWith: { kind: "app", app: ids.view("roam-test-app.app") },
 						ticks: ["move", "rename", "hide", "share"],
 					},
 				],
@@ -68,20 +68,20 @@ async function opened(address: string): Promise<PageStandIns> {
 
 describe("the page host's corrections under a modal route", () => {
 	for (const [name, address, corrected] of [
-		["home's app picked", `/?${MODAL_ROUTE}`, `/?app=p4-test-app.global&${MODAL_ROUTE}`],
+		["home's app picked", `/?${MODAL_ROUTE}`, `/?app=roam-test-app.global&${MODAL_ROUTE}`],
 		[
 			"a target's app picked from its path",
 			`/w/${pi}/${app}?${MODAL_ROUTE}`,
-			`/w/${pi}/${app}?app=p4-test-app.app&${MODAL_ROUTE}`,
+			`/w/${pi}/${app}?app=roam-test-app.app&${MODAL_ROUTE}`,
 		],
 		[
 			"an arrival address resolved",
 			`/at/w/${app}?${MODAL_ROUTE}`,
-			`/w/${pi}/${app}?app=p4-test-app.app&${MODAL_ROUTE}`,
+			`/w/${pi}/${app}?app=roam-test-app.app&${MODAL_ROUTE}`,
 		],
 		[
 			"a choice on the Settings face replaced away",
-			`/w/${pi}/${app}/settings?app=p4-test-app.app&${MODAL_ROUTE}`,
+			`/w/${pi}/${app}/settings?app=roam-test-app.app&${MODAL_ROUTE}`,
 			`/w/${pi}/${app}/settings?${MODAL_ROUTE}`,
 		],
 	] as const)

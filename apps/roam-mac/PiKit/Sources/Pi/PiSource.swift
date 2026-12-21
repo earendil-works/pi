@@ -22,8 +22,8 @@ enum PiListing: Hashable, Sendable {
 	case signedOut(signIn: RadiusSignIn)
 	/// Its account is not offered Pis: it lists nothing, and the menus leave it out.
 	case notEnabled
-	/// It cannot list here (the default Pi has no Radius commands: an older p4): it lists nothing, and the menus leave
-	/// it out.
+	/// It cannot list here (the default Pi has no Radius commands: an older Pi Roam): it lists nothing, and the menus
+	/// leave it out.
 	case unavailable
 
 	/// Its Pis, as it last knew them: none while loading, signed out, not enabled or unavailable.

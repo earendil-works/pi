@@ -1,7 +1,7 @@
-// The things bench (`bench/things.ts`) in the result format: run quick (10 rounds of the p4 side and its baseline, then
-// one recorded run), it records each measure under its name with its unit and threshold: times with the default +10 %,
-// counted work from the recorded run with any increase, the heap per holder and per round with the thresholds their
-// same-code spread asks for, and the heap per held thing over Chord's own paired by round.
+// The things bench (`bench/things.ts`) in the result format: run quick (10 rounds of the `p4` side and its baseline,
+// then one recorded run), it records each measure under its name with its unit and threshold: times with the default
+// +10 %, counted work from the recorded run with any increase, the heap per holder and per round with the thresholds
+// their same-code spread asks for, and the heap per held thing over Chord's own paired by round.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

@@ -47,7 +47,7 @@ export async function recheck(key: PluginRowKey, loaded: Loaded, own: Context): 
 	try {
 		const rollout = await loaded.applying.applyOnly(
 			{ kind: "recheck", plugins: name === undefined ? [] : [name] },
-			// Chord names the plugins it asks about: a plugin's Chord name enters p4 here.
+			// Chord names the plugins it asks about: a plugin's Chord name enters Pi Roam here.
 			(chord) => taken.has(chord as PluginPath),
 			withCaptured(captured.identity, own),
 		);

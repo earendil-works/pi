@@ -1,5 +1,5 @@
-// A copy of p4 (`test/copied.ts`) made to run as the base before the restart check: its `ServerRuntime` at version 4,
-// without `startCheck`, `failedStarts` and `log`, while the control plugin is this checkout's. It stands for a Pi
+// A copy of Pi Roam (`test/copied.ts`) made to run as the base before the restart check: its `ServerRuntime` at version
+// 4, without `startCheck`, `failedStarts` and `log`, while the control plugin is this checkout's. It stands for a Pi
 // that pulled this control plugin and applied it before the restart that loads its base.
 
 import assert from "node:assert/strict";

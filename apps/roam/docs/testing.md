@@ -45,7 +45,7 @@ file except for slow cases and grouped stand-ins. What it does:
   beside the main pool from the start, one job per file (`<file>.slow`, `--test-name-pattern`); the rest of the
   file skips them (`--test-skip-pattern`). Both jobs run the file's hooks; the timings record their sum. With
   `--name` or `--serial` there's no separate slow job (`--record` refuses `--name`).
-- **Heavy files** (a line `// p4-test: heavy` in the file: end-to-end files that launch a copy of Pi Roam or apply with
+- **Heavy files** (a line `// roam-test: heavy` in the file: end-to-end files that launch a copy of Pi Roam or apply with
   builds) run at most a few at once. `test/command.test.ts` also limits the command cases in each job to half the
   available CPUs (at least two cases): each starts its own processes, and too many simultaneous server builds run past
   the command's start limit.

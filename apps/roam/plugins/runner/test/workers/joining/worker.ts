@@ -10,7 +10,7 @@ import { defineExtension, defineTask, ROOT_CONVERSATION_ID, WorkerRuntime } from
 import { HarnessPlugins, SessionHarness } from "@earendil-works/pi-roam/v1/worker/harness";
 
 /** The maker of the fixture's names. */
-const runnerTestJoiningPlugin = plugin("p4-runner-test-joining");
+const runnerTestJoiningPlugin = plugin("roam-runner-test-joining");
 
 /** The task: its input is the gate's path. */
 const Joining = defineTask<string, { phase: "run" }, null>({

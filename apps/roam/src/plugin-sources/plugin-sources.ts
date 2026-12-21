@@ -136,11 +136,13 @@ export type PluginSources = {
 	submit(changes: readonly SourceChange[], context: Context): Promise<Submitted>;
 	/** Deletes a staged copy nobody submitted. */
 	discard(staged: Staged, context: Context): Promise<void>;
-	/** What the source's registry or remote offers beyond its running artifact, judged against this p4. Reads only. */
+	/**
+	 * What the source's registry or remote offers beyond its running artifact, judged against this Pi Roam. Reads only.
+	 */
 	check(source: PluginSourceKey, context: Context): Promise<UpdateCheck>;
 };
 
-/** What the base's sources take from the server: places, this p4, the device policy, the config, the queue. */
+/** What the base's sources take from the server: places, this Pi Roam, the device policy, the config, the queue. */
 export type SourcesOptions = {
 	/** The sources root (`<data>/plugin-sources`) and the copies folder (`<data>/plugin-copies`). */
 	readonly root: string;
@@ -246,7 +248,10 @@ export class SourcesBase implements PluginSources {
 	readonly #failedLoads = new Map<PluginSourceKey, { readonly request: string; readonly why: string }>();
 	/** The failed state of a listed source, by key, with the inputs it was tried with: in memory, empty at a start. */
 	readonly #failed = new Map<PluginSourceKey, Extract<ListedState, { kind: "failed" }>>();
-	/** Sources whose running copy's p4 peer range this p4 doesn't meet, with the range: read when a copy is linked. */
+	/**
+	 * Sources whose running copy's Pi Roam peer range this Pi Roam doesn't meet, with the range: read when a copy is
+	 * linked.
+	 */
 	readonly #needsPiRoam = new Map<PluginSourceKey, string>();
 	/** Copies staged and not yet submitted or discarded: the start's sweep keeps them. */
 	readonly #staging = new Set<string>();
@@ -550,7 +555,7 @@ export class SourcesBase implements PluginSources {
 		try {
 			pkg = JSON.parse(await readFile(join(target, "package.json"), "utf8"));
 		} catch {
-			// No package.json (a folder of facet files), or one npm would refuse too: nothing to say of a p4 range.
+			// No package.json (a folder of facet files), or one npm would refuse too: nothing to say of a Pi Roam range.
 			return;
 		}
 		const range = piRoamPeerRange(pkg);

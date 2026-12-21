@@ -33,7 +33,7 @@ const annaKeys = defineFacet((_host, self: FacetSelf) => {
 
 /** The app's page at `A` (`address`), its chrome's holds mounted (the text size's handlers among them). */
 async function opened(
-	address = `/w/${PI}/${A}/${C}?app=p4-test-app.app`,
+	address = `/w/${PI}/${A}/${C}?app=roam-test-app.app`,
 	facets: readonly PluginFacet<PiRoamPrincipal>[] = [],
 ): Promise<PageStandIns> {
 	page = await chromeStandIns({ address, facets }, context);
@@ -112,7 +112,7 @@ describe("the text size's commands", () => {
 	});
 
 	it("does nothing in an app keeping the reader in: the page-level commands are off", async () => {
-		await opened(`/w/${PI}/${A}/-/hidden?app=p4-test-app.kiosk`);
+		await opened(`/w/${PI}/${A}/-/hidden?app=roam-test-app.kiosk`);
 		await waitFor(() => assert.ok(document.querySelector("[data-top-bar]") === null, "the chrome hidden"));
 		const event = press(null, EQUAL);
 		assert.deepEqual([event.defaultPrevented, size()], [false, ["", null]]);

@@ -33,7 +33,7 @@ const ENTRIES = `[...document.querySelectorAll("[data-corner-popup] [data-switch
 const LAUNCHER = { plugins: ["test/plugins/test-home"] };
 
 /** Every app of the test world, in plugin order. */
-const EVERY = "p4-test-app.global p4-test-app.app p4-test-app.nested p4-test-home.launcher";
+const EVERY = "roam-test-app.global roam-test-app.app roam-test-app.nested roam-test-home.launcher";
 
 describe("the corner button", { skip: BROWSER_SKIP }, () => {
 	for (const viewport of [DESKTOP, PHONE]) {
@@ -43,7 +43,7 @@ describe("the corner button", { skip: BROWSER_SKIP }, () => {
 				"anna",
 				async (page, { pi, A }) => {
 					const { browser } = page;
-					await page.open(`/w/${pi}/${A}?view=p4-test-app.whole`);
+					await page.open(`/w/${pi}/${A}?view=roam-test-app.whole`);
 					await browser.wait(`document.querySelector("[data-corner-button]") !== null`);
 					const inset = await token(browser, "--semantic-dimension-space-padding-medium");
 					for (const area of [undefined, ...titlebarAreas(viewport.width)]) {
@@ -66,13 +66,13 @@ describe("the corner button", { skip: BROWSER_SKIP }, () => {
 		await chromePage(
 			"anna",
 			async (page, { pi, A, C }) => {
-				const start = pathTo([pi, A, C], "?view=p4-test-app.whole");
+				const start = pathTo([pi, A, C], "?view=roam-test-app.whole");
 				await page.open(start);
 				for (const how of ["new-tab", "middle"] as const) {
 					const before = { pages: await openPages(page), urls: (await page.browser.history()).urls };
 					await page.browser.click("[data-corner-button]");
 					await page.browser.settled("[data-corner-popup]");
-					await clickElsewhere(page, `[data-corner-popup] [data-switcher-app="p4-test-home.launcher"]`, how);
+					await clickElsewhere(page, `[data-corner-popup] [data-switcher-app="roam-test-home.launcher"]`, how);
 					await eventually(
 						() => openPages(page),
 						(pages) => pages === before.pages + 1,
@@ -94,7 +94,7 @@ describe("the corner button", { skip: BROWSER_SKIP }, () => {
 		await chromePage(
 			"anna",
 			async (page, { pi, A, C }) => {
-				await page.open(pathTo([pi, A, C], "?view=p4-test-app.whole"));
+				await page.open(pathTo([pi, A, C], "?view=roam-test-app.whole"));
 				await page.browser.click("[data-corner-button]");
 				await page.browser.wait(`${ENTRIES} === ${JSON.stringify(EVERY)}`);
 				const href = (selector: string) =>
@@ -105,8 +105,8 @@ describe("the corner button", { skip: BROWSER_SKIP }, () => {
 				for (const app of EVERY.split(" "))
 					assert.equal(await href(`[data-switcher-app="${app}"]`), `/at/w/${C}?app=${app}`, app);
 				const before = (await page.browser.history()).urls.length;
-				await page.browser.click(`[data-corner-popup] [data-switcher-app="p4-test-home.launcher"]`);
-				await at(page, pathTo([pi, A, C], "?app=p4-test-home.launcher"));
+				await page.browser.click(`[data-corner-popup] [data-switcher-app="roam-test-home.launcher"]`);
+				await at(page, pathTo([pi, A, C], "?app=roam-test-home.launcher"));
 				assert.equal((await page.browser.history()).urls.length, before + 1, "one entry, no reload");
 				await page.browser.wait(`document.querySelector("[data-corner-popup]") === null`);
 			},
@@ -122,7 +122,7 @@ describe("the corner button", { skip: BROWSER_SKIP }, () => {
 		);
 		try {
 			const { pi } = await thingsStore(page.server.host, context);
-			await page.open(pathTo([pi], "?view=p4-test-app.whole"));
+			await page.open(pathTo([pi], "?view=roam-test-app.whole"));
 			await page.browser.wait(`document.querySelector("[data-whole]") !== null`);
 			await page.browser.click("[data-corner-button]");
 			const coding = `[data-corner-popup] [data-switcher-app="pi.coding.app"]`;
@@ -143,7 +143,7 @@ describe("the corner button", { skip: BROWSER_SKIP }, () => {
 			await chromePage(
 				"anna",
 				async (page, { pi, A }) => {
-					await page.open(`/w/${pi}/${A}?view=p4-test-app.whole`);
+					await page.open(`/w/${pi}/${A}?view=roam-test-app.whole`);
 					await page.browser.wait(`document.querySelector("[data-whole]") !== null`);
 					await failSignOut(page, viewport.phone ? 500 : "network");
 					await page.browser.click("[data-corner-button]");
@@ -171,7 +171,7 @@ describe("the corner button", { skip: BROWSER_SKIP }, () => {
 		await chromePage(
 			"anna",
 			async (page, { pi, A }) => {
-				await page.open(`/w/${pi}/${A}?view=p4-test-app.whole`);
+				await page.open(`/w/${pi}/${A}?view=roam-test-app.whole`);
 				await page.browser.wait(`document.querySelector("[data-corner-button]") !== null`);
 				const before = (await page.browser.history()).index;
 				await page.browser.click("[data-corner-button]");
@@ -194,7 +194,7 @@ describe("the corner button", { skip: BROWSER_SKIP }, () => {
 	// Astra, ERNDL-1271 round 1, must 3: a view's fixed toolbar at z-index 2 covered the corner (here the highest).
 	it("stays above whatever a whole-page view layers, a fixed toolbar with a z-index of its own", async () => {
 		await chromePage("anna", async (page, { pi, A }) => {
-			await page.open(`/w/${pi}/${A}?view=p4-test-app.whole`);
+			await page.open(`/w/${pi}/${A}?view=roam-test-app.whole`);
 			await page.browser.wait(`document.querySelector("[data-whole]") !== null`);
 			const hit = await page.browser.evaluate(`(() => {
 				const toolbar = document.createElement("header");

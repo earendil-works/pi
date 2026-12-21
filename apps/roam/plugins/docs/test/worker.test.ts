@@ -44,7 +44,7 @@ const ENVIRONMENTS = fileURLToPath(new URL("../../environments/", import.meta.ur
 /** The section as a request carries it while the agents hold Work on This device. */
 const IDENTITY = `<identity>\n${IDENTITY_TEXT}\n\n${codeText(PI_ROAM_CODE)}\n</identity>`;
 
-/** A doc of p4's `docs/`. */
+/** A doc of Pi Roam's `docs/`. */
 const doc = (name: string) => readFile(new URL(`../../../docs/${name}.md`, import.meta.url), "utf8");
 
 /** The test plugin's folder (`test.docs-outline`), with its topic of 5,000 headings. */

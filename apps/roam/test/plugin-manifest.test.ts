@@ -1,9 +1,9 @@
 // The manifest's reader (`src/plugin-manifest.ts`): `readManifest` judges `plugin.json`'s text field by field against
-// its bounds (refused, never cut), answers the name even when another field is refused, takes p4's version for a shipped
-// plugin and warns on an unknown icon or field, quoting what it echoes within the name bound; `pluginTsName` reads the
-// one `plugin("…")` declaration of a maker in the repo's form (the formatter's line breaks, comments between tokens),
-// never one in a comment or in text, and declines what it can't judge; `reservedName` and `pluginNameProblem` agree with
-// `plugin()`.
+// its bounds (refused, never cut), answers the name even when another field is refused, takes Pi Roam's version for a
+// shipped plugin and warns on an unknown icon or field, quoting what it echoes within the name bound; `pluginTsName`
+// reads the one `plugin("…")` declaration of a maker in the repo's form (the formatter's line breaks, comments between
+// tokens), never one in a comment or in text, and declines what it can't judge; `reservedName` and `pluginNameProblem`
+// agree with `plugin()`.
 
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -144,7 +144,7 @@ describe("readManifest", () => {
 		);
 	});
 
-	it("takes p4's version for a shipped plugin: none written is fine, a written one warns", () => {
+	it("takes Pi Roam's version for a shipped plugin: none written is fine, a written one warns", () => {
 		const shipped = JSON.stringify({
 			name: "pi.markdown-documents",
 			title: "Markdown documents",

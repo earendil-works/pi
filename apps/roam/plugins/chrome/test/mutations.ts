@@ -644,7 +644,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: 'links.href(target, { kind: "app", app })',
 		replace: "links.href(target)",
 		tests: [`${C}/test/corner-button.stand-ins.test.tsx`],
-		fails: "?app=p4-test-app.nested",
+		fails: "?app=roam-test-app.nested",
 	},
 	{
 		rule: "a navigation to where the page is makes no entry",

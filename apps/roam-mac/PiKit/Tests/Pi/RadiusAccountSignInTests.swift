@@ -1,7 +1,7 @@
 // The menu bar item's Radius account (RadiusAccountSignIn.swift) over a stand-in default Pi (TestPi.swift) acting out
-// the Radius plugin's sign-in commands as p4 does: a menu opening and the app becoming active read the account; its
-// sign-in is the default Pi's in the browser; the sign-out runs only once confirmed; a default Pi that does not run, or
-// has no Radius commands (an older p4), leaves the account unavailable.
+// the Radius plugin's sign-in commands as Pi Roam does: a menu opening and the app becoming active read the account;
+// its sign-in is the default Pi's in the browser; the sign-out runs only once confirmed; a default Pi that does not
+// run, or has no Radius commands (an older Pi Roam), leaves the account unavailable.
 
 import AppKit
 import Foundation
@@ -53,7 +53,7 @@ extension OnScreen {
 		@Test func aDefaultPiThatDoesNotRunOrHasNoRadiusCommandsLeavesItUnavailable() async throws {
 			let pi = try TestPi()
 			defer { pi.close() }
-			// No Radius plugin: p4 answers `unknown`.
+			// No Radius plugin: Pi Roam answers `unknown`.
 			var radius = account(pi)
 			radius.defaultPiCameUp()
 			try await until("unavailable") { radius.account == .unavailable }

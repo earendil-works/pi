@@ -1,12 +1,12 @@
-// Which failures stop a start (`src/required-plugins.ts`, `src/server.ts`), on p4's real server with only the plugins
-// Pi can't run without: a plugin in the owner's folder that throws, at evaluation (also a value that can't be shown) or
-// at its setup, or whose page facet fails to build, is reported once (on its host, by its manifest's name), the status
-// names it, and the server listens; a test's own plugin (required) that throws stops the start, named by
-// its manifest; a copy of the built-ins without the runner's server facet is refused before anything is evaluated.
-// The device policy's required plugins and sources: a targeted apply never ships half a promotion (also once a page's
-// first set installed a discovery without a rollout), an admin source moved away is refused by name though an owner's
-// folder takes its old link's name, an admin's required plugin refused in its folder refuses the start by name. A test
-// server leaves out only the built-ins a copy lacks. Each case starts a server of its own: each starts on other plugins.
+// Which failures stop a start (`src/required-plugins.ts`, `src/server.ts`), on Pi Roam's real server with only the
+// plugins Pi can't run without: a plugin in the owner's folder that throws, at evaluation (also a value that can't be
+// shown) or at its setup, or whose page facet fails to build, is reported once (on its host, by its manifest's name),
+// the status names it, and the server listens; a test's own plugin (required) that throws stops the start, named by its
+// manifest; a copy of the built-ins without the runner's server facet is refused before anything is evaluated. The
+// device policy's required plugins and sources: a targeted apply never ships half a promotion (also once a page's first
+// set installed a discovery without a rollout), an admin source moved away is refused by name though an owner's folder
+// takes its old link's name, an admin's required plugin refused in its folder refuses the start by name. A test server
+// leaves out only the built-ins a copy lacks. Each case starts a server of its own: each starts on other plugins.
 
 import assert from "node:assert/strict";
 import { cp, mkdir, mkdtemp, realpath, rename, rm, writeFile } from "node:fs/promises";

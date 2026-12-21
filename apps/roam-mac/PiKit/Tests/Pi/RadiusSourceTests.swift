@@ -1,6 +1,6 @@
 // The Radius account's Pis (RadiusSource.swift), asked of a stand-in default Pi (TestPi.swift) answering the Radius
-// plugin's commands as p4 does: loading until its first answer, titled "Radius"; signed in, its Pis each named by its
-// gateway, organization and server id, by the name it reported else its server id's first group, online running,
+// plugin's commands as Pi Roam does: loading until its first answer, titled "Radius"; signed in, its Pis each named by
+// its gateway, organization and server id, by the name it reported else its server id's first group, online running,
 // offline stopped, unknown unknown, an online Pi without the host bridge not showable, titled by the organization's
 // name; a Pi shared with the account in its own organization, named by it too and opened there; signed out, its sign-in
 // the default Pi's, asking nothing more; not enabled; unavailable on a default Pi without the Radius commands. While
@@ -173,7 +173,7 @@ import Testing
 		pi.answer("radius-pis", with: Self.pis())
 		let source = Self.source(pi)
 		await source.refresh()
-		// An older p4 in its place: the stand-in answers `unknown` to a command it was given no answer for.
+		// An older Pi Roam in its place: the stand-in answers `unknown` to a command it was given no answer for.
 		pi.answer("radius-pis", with: nil)
 		await source.refresh()
 		#expect(source.listing == .unavailable)

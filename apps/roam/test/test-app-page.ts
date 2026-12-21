@@ -1,5 +1,5 @@
 // The test app's page tests' world (the things plugin's `page-view.test.ts`, `page-hosting.test.ts`, the chrome's
-// `chrome-page.ts`): a test server with the test app (`test/plugins/test-app/`), a tree below Pi of A (opening with the app `p4-test-app.app`,
+// `chrome-page.ts`): a test server with the test app (`test/plugins/test-app/`), a tree below Pi of A (opening with the app `roam-test-app.app`,
 // its kind's `making`), its children C (with a view of its own) and O (none), N below A (opening with the nested app)
 // with a child M, and Secret beside A that nobody is in; the persons Anna (in A), Kim (only in C) and Lea (only in O),
 // made in the things store before the page signs in as one of them. Pi opens with nothing (its owner's choice): where
@@ -83,7 +83,7 @@ export async function paging(
 	const viewport = options.viewport ?? DESKTOP;
 	const name = options.name ?? who;
 	let tree: Tree | undefined;
-	// The built-in apps left out under the chrome: home's global apps are the test app's (`p4-test-app.global`, then
+	// The built-in apps left out under the chrome: home's global apps are the test app's (`roam-test-app.global`, then
 	// `test-home`), and no install default is offered; the onboarding goes with Home (it contributes Home's parts).
 	const leaveOut = [
 		...new Set([
@@ -161,11 +161,11 @@ async function plantTree(store: TestThings, name: string, who: Who, ctx: Context
 	const { pi } = store;
 	const make = (kind: KindName, parent: WorkspaceId, title: string) =>
 		store.makeWorkspace({ kind, workspace: parent, name: title, input: {}, by: BY }, ctx);
-	const A = await make(ids.kind("p4-test-app.app"), pi, "App");
-	const C = await make(ids.kind("p4-test-app.child"), A, "Child");
-	const O = await make(ids.kind("p4-test-app.other"), A, "Other");
-	const N = await make(ids.kind("p4-test-app.nested"), A, "Nested");
-	const M = await make(ids.kind("p4-test-app.child"), N, "Inner");
+	const A = await make(ids.kind("roam-test-app.app"), pi, "App");
+	const C = await make(ids.kind("roam-test-app.child"), A, "Child");
+	const O = await make(ids.kind("roam-test-app.other"), A, "Other");
+	const N = await make(ids.kind("roam-test-app.nested"), A, "Nested");
+	const M = await make(ids.kind("roam-test-app.child"), N, "Inner");
 	const secret = await make(Place.name, pi, "Secret");
 	const person = async (each: Who, workspace: WorkspaceId) => {
 		const id = await store.createPerson({ name: each === who ? name : each, madeBy: BY }, ctx);

@@ -1,6 +1,6 @@
-// p4's API v1 for plugin tests (`@earendil-works/pi-roam/v1/testing`).
+// Pi Roam's API v1 for plugin tests (`@earendil-works/pi-roam/v1/testing`).
 // A built-in and a third-party plugin test the same way, in the plugin's own `test/` folder: no plugin test imports
-// p4's base or another plugin's files.
+// the base or another plugin's files.
 
 export type { TestedPlugin } from "@earendil-works/chord/plugins";
 // The agents' places and things tools as a worker makes them for its session, for a test world assembling a harness.

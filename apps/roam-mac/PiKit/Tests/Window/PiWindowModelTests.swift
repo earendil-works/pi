@@ -1,6 +1,6 @@
 // The window's model (PiWindowModel.swift) with its real WebPage against a stand-in Pi (TestPi.swift): what the page
 // model's own tests (PageModelTests.swift, SignInGroupTests.swift) cannot show without WebKit and a window. The app
-// signs the web view in itself in p4's `/_pi-roam/signed-in` with the real scripts and opens the Pi's root, which
+// signs the web view in itself in Pi Roam's `/_pi-roam/signed-in` with the real scripts and opens the Pi's root, which
 // starts with the sign-in, and a second sign-in reuses it; two windows on one Pi share its one store and sign-in; each
 // Pi has a data store of its own; a start of the Pi that ended ends the window's wait at once. WebKit's navigations as
 // the model derives the table's events from them: a provisional navigation away keeps the document covered, a
@@ -23,8 +23,8 @@
 // document) and a navigation to a file the Pi answers (an attachment, bytes WebKit cannot show) are saved under their
 // names, the page staying, the app's taker in front of `WebPage`'s own delegate; one a frame of another site asks for
 // is none, and with the web view in no window, a file the Pi answers is none, the page staying. No test needs WebKit to
-// paint: the tests answer for the page's bridge (`ready`) themselves. The tests name p4's path and key as p4 does
-// (`/_pi-roam/signed-in`, `pi.sign-in`), not by the app's constants.
+// paint: the tests answer for the page's bridge (`ready`) themselves. The tests name Pi Roam's path and key as Pi Roam
+// does (`/_pi-roam/signed-in`, `pi.sign-in`), not by the app's constants.
 
 import AppKit
 import Foundation
@@ -138,7 +138,7 @@ extension OnScreen {
 			model.state.awaitedNumber
 		}
 
-		/// What p4's page does once the values of the app's latest `hello` are on screen: `ready` with their
+		/// What Pi Roam's page does once the values of the app's latest `hello` are on screen: `ready` with their
 		/// number, in `version`.
 		///
 		/// The test's empty document has no bridge: the test answers for it.
@@ -166,12 +166,12 @@ extension OnScreen {
 				messages.map { "window.webkit.messageHandlers.piHost.postMessage(\($0));" }.joined())
 		}
 
-		/// The sign-in the page's document reads, as p4's page does.
+		/// The sign-in the page's document reads, as Pi Roam's page does.
 		private func signIn(of model: PiWindowModel) async throws -> String? {
 			try await model.page.callJavaScript("return localStorage.getItem('pi.sign-in')") as? String
 		}
 
-		/// The sign-in the Pi's empty document read at its start, as p4's page head reads it.
+		/// The sign-in the Pi's empty document read at its start, as Pi Roam's page head reads it.
 		private func signInAtStart(of model: PiWindowModel) async throws -> String? {
 			try await model.page.callJavaScript("return window.signInAtStart") as? String
 		}
@@ -291,8 +291,8 @@ extension OnScreen {
 
 		@Test func eachPiHasADataStoreOfItsOwnAndItsPageReadsItsOwnSignIn() async throws {
 			// Owner, 2026-11-28: a store per Pi. The reason given then, cookies (a browser shares them between the
-			// ports of one host), is p3's: p4 keeps its sign-in in local storage, which is the origin's, port included.
-			// The decision stands: cookies any page sets are still shared per host, and each Pi's data goes
+			// ports of one host), is p3's: Pi Roam keeps its sign-in in local storage, which is the origin's, port
+			// included. The decision stands: cookies any page sets are still shared per host, and each Pi's data goes
 			// with its store.
 			let first = try TestPi()
 			defer { first.close() }
@@ -370,7 +370,7 @@ extension OnScreen {
 				// A move the page makes changes its address, which is followed.
 				_ = try await model.page.callJavaScript("history.pushState(null, '', '/w/a')")
 				try await until("Back to the root") { model.step(.back)?.path() == "/" }
-				// A traversal is told by the page's `route`, as p4's page tells it.
+				// A traversal is told by the page's `route`, as Pi Roam's page tells it.
 				model.go(.back)
 				try await told(model, "/")
 				#expect(model.step(.forward)?.path() == "/w/a")
@@ -424,7 +424,7 @@ extension OnScreen {
 			}
 		}
 
-		/// Waits until the page's history is at `key`, then tells its route, as p4's page does after a traversal.
+		/// Waits until the page's history is at `key`, then tells its route, as Pi Roam's page does after a traversal.
 		private func told(_ model: PiWindowModel, _ key: String) async throws {
 			try await until("at \(key)") { model.page.backForwardList.currentItem?.url.path() == key }
 			try await post(model, Self.route(key))
@@ -1417,9 +1417,9 @@ extension OnScreen {
 					try await loaded(model, pi)
 					try await ready(model)
 					let shown = model.state
-					// Links the page made and never put in its document, as p4's picture viewers and its keys' export do,
-					// each clicked once the one before was saved: a navigation asked for meanwhile replaces a download's
-					// that WebKit has not decided yet, as it replaces any navigation's.
+					// Links the page made and never put in its document, as Pi Roam's picture viewers and its keys'
+					// export do, each clicked once the one before was saved: a navigation asked for meanwhile replaces
+					// a download's that WebKit has not decided yet, as it replaces any navigation's.
 					_ = try await model.page.callJavaScript(
 						"""
 						Object.assign(document.createElement('a'), {

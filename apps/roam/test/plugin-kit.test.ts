@@ -1,10 +1,11 @@
-// The config bases p4 ships for plugin repositories (`config/`, exported as `@earendil-works/pi-roam/tsconfig.plugin.json`
-// and `@earendil-works/pi-roam/biome.plugin.json`) hold p4's own rules: each compiler option the tsconfig base sets is
-// p4's effective one (`tsc --showConfig`), and the Biome base's formatter and linter are `apps/roam/biome.json`'s (p4
-// keeps its own file: its WASM fallback, `scripts/biome-check.mjs`, reads no `extends`). A scratch repository outside
-// the checkout, p4 linked into its `node_modules`, extends both by the package's name as a plugin repository does:
-// TypeScript and Biome resolve them through `exports`, and both apply. The tools and the Node a scaffolded repository
-// pins (`src/plugin-kit/pins.ts`) are p4's own.
+// The config bases Pi Roam ships for plugin repositories (`config/`, exported as
+// `@earendil-works/pi-roam/tsconfig.plugin.json` and `@earendil-works/pi-roam/biome.plugin.json`) hold Pi Roam's own
+// rules: each compiler option the tsconfig base sets is Pi Roam's effective one (`tsc --showConfig`), and the Biome
+// base's formatter and linter are `apps/roam/biome.json`'s (Pi Roam keeps its own file: its WASM fallback,
+// `scripts/biome-check.mjs`, reads no `extends`). A scratch repository outside the checkout, `@earendil-works/pi-roam`
+// linked into its `node_modules`, extends both by the package's name as a plugin repository does: TypeScript and Biome
+// resolve them through `exports`, and both apply. The tools and the Node a scaffolded repository pins
+// (`src/plugin-kit/pins.ts`) are Pi Roam's own.
 
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
@@ -48,15 +49,15 @@ async function json(path: string): Promise<Record<string, unknown>> {
 }
 
 describe("the shipped config bases", () => {
-	it("the tsconfig base sets p4's own compiler options, and the stylesheet modules' types", async () => {
+	it("the tsconfig base sets Pi Roam's own compiler options, and the stylesheet modules' types", async () => {
 		const base = await shownOptions("config/tsconfig.plugin.json");
 		const own = await shownOptions("tsconfig.json");
 		for (const [option, value] of Object.entries(base)) assert.deepEqual(value, own[option], option);
 		assert.deepEqual((await json("config/tsconfig.plugin.json")).files, ["../src/api/v1/web/css.d.ts"]);
-		assert.equal(base.customConditions, undefined, "types come from p4's dist, never its sources");
+		assert.equal(base.customConditions, undefined, "types come from Pi Roam's dist, never its sources");
 	});
 
-	it("the Biome base is p4's formatter and linter", async () => {
+	it("the Biome base is Pi Roam's formatter and linter", async () => {
 		const own = await json("biome.json");
 		const base = await json("config/biome.plugin.json");
 		assert.deepEqual(base, { $schema: own.$schema, formatter: own.formatter, linter: own.linter });
@@ -79,7 +80,7 @@ describe("the shipped config bases", () => {
 			join(root, "biome.json"),
 			'{ "root": true, "extends": ["@earendil-works/pi-roam/biome.plugin.json"] }\n',
 		);
-		// 100 columns: p4's line width keeps it on one line, Biome's default (80) would break it.
+		// 100 columns: Pi Roam's line width keeps it on one line, Biome's default (80) would break it.
 		const line = `export const kept = ["${"a".repeat(36)}", "${"b".repeat(35)}"];`;
 		assert.equal(line.length, 100);
 		await writeFile(join(root, "kept.ts"), `${line}\n`);
@@ -103,7 +104,7 @@ describe("the shipped config bases", () => {
 		assert.match(unformatted.output, /kept\.ts format/);
 	});
 
-	it("the scaffold's pins are the tools and the Node p4 is checked and tested with", async () => {
+	it("the scaffold's pins are the tools and the Node Pi Roam is checked and tested with", async () => {
 		const root = JSON.parse(await readFile(join(REPO, "package.json"), "utf8")) as Record<
 			string,
 			Record<string, string>

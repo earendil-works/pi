@@ -1,5 +1,5 @@
-// Writes the example plugin `examples/hello`: `pi-roam plugin new`'s output for `acme.hello` against this checkout's p4
-// (writing-plugins.md, step 3), so the example is what an author gets. Run after a version bump, a pin change
+// Writes the example plugin `examples/hello`: `pi-roam plugin new`'s output for `acme.hello` against this checkout's
+// Pi Roam (writing-plugins.md, step 3), so the example is what an author gets. Run after a version bump, a pin change
 // (`src/plugin-kit/pins.ts`) or an edit of `docs/recipes/rc-counter`; `test/plugin-scaffold.test.ts` fails, saying
 // so, while the checked-in example differs. Only the checked-in example is replaced; `--out <folder>` writes it into a
 // new folder there instead (CI's comparison), refused, as `pi-roam plugin new` refuses it, when that folder exists.

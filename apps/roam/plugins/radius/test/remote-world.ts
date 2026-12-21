@@ -1,8 +1,9 @@
 // The registration's cases' world (`remote.test.ts`, `remote-link.test.ts`, `remote-http.test.ts`,
 // `remote-socket.test.ts`, `remote-identities.test.ts`): a fake relay (`fake-relay.ts`) as the Pi's gateway, with the
-// shell it expects, and p4's real server connected to it through the real plugin, with the probe plugin (who signed
-// in) and a test plugin of its own (`ECHO_PLUGIN`); with what the cases do there: hold the Radius thing as someone,
-// turn remote access on or off, wait for its status, bring it online. Its close asserts the server reported no error.
+// shell it expects, and Pi Roam's real server connected to it through the real plugin, with the probe plugin (who
+// signed in) and a test plugin of its own (`ECHO_PLUGIN`); with what the cases do there: hold the Radius thing as
+// someone, turn remote access on or off, wait for its status, bring it online. Its close asserts the server reported no
+// error.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";

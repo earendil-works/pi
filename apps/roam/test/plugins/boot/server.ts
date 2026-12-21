@@ -10,7 +10,7 @@ import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
 import { makeThing, ServerCommands, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 
 export default defineFacet((host) => {
-	contribute(host, plugin("p4-test-boot").id("document"), (self) => {
+	contribute(host, plugin("roam-test-boot").id("document"), (self) => {
 		const runtime = self.registry(ServerRuntime);
 		const things = self.get(Things, {});
 		self.contribute(ServerCommands, {
@@ -25,7 +25,7 @@ export default defineFacet((host) => {
 						name: "Boot",
 						input: {},
 						// Its own plugin name: the name the test server loads it by.
-						by: { kind: "plugin", plugin: "p4-test-boot" as PluginName },
+						by: { kind: "plugin", plugin: "roam-test-boot" as PluginName },
 					},
 					ctx,
 				);

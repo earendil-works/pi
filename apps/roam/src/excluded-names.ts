@@ -1,7 +1,7 @@
 // What a host need not report about a plugin turned off (target §21, "On and off"): with a plugin excluded on purpose
 // (off, denied), what other plugins contribute to its registries and what they wait for of its types is expected, not
-// a mistake. Chord carries no names of absent plugins, so p4 filters its own reporters (the server's, each worker's,
-// the page's) by the names of the plugins the installed discovery excluded.
+// a mistake. Chord carries no names of absent plugins, so Pi Roam filters its own reporters (the server's, each
+// worker's, the page's) by the names of the plugins the installed discovery excluded.
 
 import type { HostError, PluginName, PluginRow } from "@earendil-works/pi-roam/v1";
 import { switchedOff } from "./api/v1/shared/plugin-state.ts";

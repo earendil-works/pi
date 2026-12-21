@@ -13,7 +13,7 @@ import { LOOKS, MAIN, tallPage } from "./tall-page.ts";
 describe("the frame's scrolling (ERNDL-1186)", { skip: BROWSER_SKIP }, () => {
 	for (const [size, viewport] of LOOKS) {
 		it(`scrolls the main area from the bar's end, the document never, in a browser and an app (${size})`, async () => {
-			await tallPage(viewport, "p4-test-tall-view.tall", async (browser) => {
+			await tallPage(viewport, "roam-test-tall-view.tall", async (browser) => {
 				for (const area of [undefined, ...titlebarAreas(viewport.width)]) {
 					const where = area === undefined ? "a browser" : `area ${JSON.stringify(area)}`;
 					await setTitlebarArea(browser, area);
@@ -51,7 +51,7 @@ describe("the frame's scrolling (ERNDL-1186)", { skip: BROWSER_SKIP }, () => {
 		});
 
 		it(`gives a whole-page view the window from the titlebar area's top, and no scroller (${size})`, async () => {
-			await tallPage(viewport, "p4-test-tall-view.whole", async (browser) => {
+			await tallPage(viewport, "roam-test-tall-view.whole", async (browser) => {
 				for (const area of [undefined, ...titlebarAreas(viewport.width)]) {
 					const where = area === undefined ? "a browser" : `area ${JSON.stringify(area)}`;
 					await setTitlebarArea(browser, area);
@@ -82,7 +82,7 @@ describe("the frame's scrolling (ERNDL-1186)", { skip: BROWSER_SKIP }, () => {
 
 		// Astra, review round 1: printed, the window's worth of the main area came out, the rest cut.
 		it(`flows over the printed pages as the document did (${size})`, async () => {
-			await tallPage(viewport, "p4-test-tall-view.tall", async (browser) => {
+			await tallPage(viewport, "roam-test-tall-view.tall", async (browser) => {
 				await browser.call("Emulation.setEmulatedMedia", { media: "print" });
 				const printed = await browser.evaluate<{ frame: number; window: number; hidden: number }>(
 					`({

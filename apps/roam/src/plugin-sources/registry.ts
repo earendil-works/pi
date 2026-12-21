@@ -1,6 +1,7 @@
 // What a source's registry or remote says, read only (target §21, "Plugin sources"): `npm view` of a package within a
-// want (every matching version with its p4 peer range), and `git ls-remote` of exact full ref names (only the lines
-// whose ref is one asked: its patterns match tails). One reader for the staging's resolution and the update checks.
+// want (every matching version with its Pi Roam peer range), and `git ls-remote` of exact full ref names (only the
+// lines whose ref is one asked: its patterns match tails). One reader for the staging's resolution and the update
+// checks.
 
 import type { Context } from "@earendil-works/chord/context";
 import { CommandFailed, METADATA_MS, runCommand } from "./commands.ts";

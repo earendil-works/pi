@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { envPathsOn, piFoldersOn, remoteToolsDir, remoteUploadsDir } from "../src/paths.ts";
 
-/** The layout's shared fixture (docs/paths.md), which the daemon's and p4's tests check too. */
+/** The layout's shared fixture (docs/paths.md), which the daemon's and Pi Roam's tests check too. */
 type Fixture = {
 	cases: {
 		name: string;
@@ -21,7 +21,7 @@ type Fixture = {
 const fixture = JSON.parse(readFileSync(new URL("../docs/platform-paths.json", import.meta.url), "utf8")) as Fixture;
 
 // Each case of the fixture: pi-env's folders exactly, and a Pi's folders one name below the family folder of their kind
-// (p4 checks the names below).
+// (Pi Roam checks the names below).
 for (const { name, platform, home, env, expect: expected } of fixture.cases)
 	describe(name, () => {
 		it("envPathsOn", () => {

@@ -1,8 +1,8 @@
 #!/bin/bash
 # Builds Pi Roam.app as it ships, unsigned (ERNDL-1375): a Release build without code signing, with the payload
-# (scripts/payload.sh, which runs first: Node and this commit's p4) in Contents/Resources/runtime. This is CI's build
-# job, which holds no key (ERNDL-1089); scripts/sign-app.sh signs the result. The artifact travels as an archive that
-# keeps file modes (`ditto -c -k --keepParent`), not as loose files.
+# (scripts/payload.sh, which runs first: Node and this commit's Pi Roam) in Contents/Resources/runtime. This is CI's
+# build job, which holds no key (ERNDL-1089); scripts/sign-app.sh signs the result. The artifact travels as an archive
+# that keeps file modes (`ditto -c -k --keepParent`), not as loose files.
 #
 # The update channel comes from the environment (ERNDL-1383): PI_FEED_URL, its appcast, and PI_SPARKLE_PUBLIC_KEY, its
 # EdDSA public key, go into the app's Info.plist (SUFeedURL, SUPublicEDKey): both, or neither, for an app with no

@@ -6,7 +6,7 @@
 #   tools/vm setup [--native-aot]  once per VM: SSH key, OpenSSH in Windows (automatic on Parallels), tools in C:\Tools;
 #                               --native-aot adds the MSVC Build Tools that `publish` needs
 #   tools/vm status             target, address, user, tools, desktop session, app
-#   tools/vm sync               copy the sources into the VM (C:\dev\p4-windows)
+#   tools/vm sync               copy the sources into the VM (C:\dev\roam-windows)
 #   tools/vm test               sync, then the unit tests (Pi.Core.Tests)
 #   tools/vm format [--check]   sync, `dotnet format` in the VM (whitespace, code style and analyzer fixes), the C#
 #                               files it changed copied back here; --check only says whether something would change
@@ -17,11 +17,11 @@
 #   tools/vm run                start the app in the desktop session, with WebView2's DevTools on 9222
 #   tools/vm dev                build + run
 #   tools/vm stop               stop the app (the Debug build)
-#   tools/vm publish [rid]      Release, Native AOT, to C:\dev\p4-windows-publish\<rid> (setup --native-aot)
+#   tools/vm publish [rid]      Release, Native AOT, to C:\dev\roam-windows-publish\<rid> (setup --native-aot)
 #   tools/vm package [--feed <https://host/dir/>] [version]
 #                               publish x64 and ARM64, sign their Pi.exe and pack them into a bundle (Package/pack.ps1)
 #                               signed with the VM's test certificate (made and trusted in the VM at the first run), in
-#                               C:\dev\p4-windows-package, and install it in the desktop session, for checking what
+#                               C:\dev\roam-windows-package, and install it in the desktop session, for checking what
 #                               needs package identity; the version (YYYY.MMDD.HHMM.0) is HEAD's commit's UTC minute, or
 #                               now's when the app's files differ from HEAD's; with --feed, the package's channel feed
 #                               is <dir>Pi.appinstaller and its bundle <dir>files/Pi_<version>.msixbundle, as on
@@ -34,7 +34,7 @@
 #   tools/vm update-test [filter]
 #                               two packages of this VM's architecture whose feed is https://localhost:8765/ (N-1,
 #                               and N whose only changed file is Pi.exe), N's channel file and a bundle signed with
-#                               another test certificate, in C:\dev\p4-windows-update; then the update tests
+#                               another test certificate, in C:\dev\roam-windows-update; then the update tests
 #                               (Pi.UITests, category Update), which serve them, install N-1 and update it
 #   tools/vm measure [rid] [n]  publish, then size, and on the stand-in's page and on a blank page (tools/blank.html)
 #                               time to the page shown and settled memory of the published app (n launches after a
@@ -67,13 +67,13 @@ APP=$(cd "$HERE/.." && pwd)
 STATE=${PI_WIN_STATE:-$HOME/.config/pi-windows}
 KEY=$STATE/id_ed25519
 QEMU_DIR=${PI_WIN_QEMU_DIR:-$HOME/Developer/VMs/win11}
-REMOTE='C:\dev\p4-windows'
+REMOTE='C:\dev\roam-windows'
 # The host bridge's shared fixture (ERNDL-1474, section 8), which the app's stand-in serves and its unit tests run: in
 # the VM where the projects find it, beside the app's folder as in the repo.
 FIXTURE=$APP/../roam/plugins/host-bridge/spec/fixture
-REMOTE_FIXTURE='C:\dev\p4\plugins\host-bridge\spec\fixture'
-PUBLISH='C:\dev\p4-windows-publish'
-PACKAGE='C:\dev\p4-windows-package'
+REMOTE_FIXTURE='C:\dev\roam\plugins\host-bridge\spec\fixture'
+PUBLISH='C:\dev\roam-windows-publish'
+PACKAGE='C:\dev\roam-windows-package'
 DEVTOOLS_PORT=9222
 
 # ——— Targets: where the VM is, how to reach it, how to see its screen ———
@@ -572,7 +572,7 @@ package_test() {
 # YYYY.MMDD.HHMM.0). The feed's
 # certificate is the machine's for localhost: made once in the user's store, its public part trusted as a root (Windows'
 # installer downloads N over that HTTPS). Run while this run holds the lock.
-UPDATE='C:\dev\p4-windows-update'
+UPDATE='C:\dev\roam-windows-update'
 UPDATE_FEED='https://localhost:8765/'
 
 # The package version of the UTC minute at epoch second $1: YYYY.MMDD.HHMM.0, its parts without leading zeros.

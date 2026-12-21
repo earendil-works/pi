@@ -190,7 +190,7 @@ describe("a thing held by a person or an agent", () => {
 		await w.close(context);
 		w = await world(context, [
 			{
-				name: "p4-test-other",
+				name: "roam-test-other",
 				facet: defineFacet((host) => thingServer(host, Other, { implement: () => ({ doDraw: async () => null }) })),
 			},
 		]);

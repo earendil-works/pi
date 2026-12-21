@@ -17,7 +17,7 @@ import { useState } from "react";
 
 const pi = ids.workspace("pi");
 const plan = ids.thing("plan");
-const PLAIN = ids.kind("p4-test.plain");
+const PLAIN = ids.kind("roam-test.plain");
 const TARGET = { kind: "thing", workspace: pi, thing: plan } as const;
 
 /** The thing's face as drawn: absent, hidden while drawing, or shown. */

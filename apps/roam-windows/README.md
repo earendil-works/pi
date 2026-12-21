@@ -84,15 +84,15 @@ tools/vm input hittest 400,24 70,24   # by hand: what Windows answers there (cap
 ```
 
 `tools/vm sync` also copies the fixture's files the projects take (the stand-in, `conformance.json`) to
-`C:\dev\p4\plugins\host-bridge\spec\fixture`, beside the app's folder as in the repo. `tools/vm` with no arguments lists
-everything; it uses whichever VM runs (`PI_WIN_TARGET=qemu` or `parallels` when both do). SSH commands run in Windows'
-service session, where windows are invisible, so the app and the UI tests start in the signed-in user's session through
-a one-off scheduled task (`C:\Tools\desktop-run.ps1`). The page's DevTools are opened by WebView2's own environment
-variable (`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`, set by `tools/vm run`), never by the app, and reached through an SSH
-tunnel; any process in the VM can reach that port, which is harmless with the stand-in but gives it the owner's page,
-and the sign-in the web view keeps for the Pi (which lasts across runs), once the window shows a real Pi (ERNDL-1227).
-Under QEMU, WebView2 renders on the CPU, so numbers need Parallels (with its GPU) or a PC; the flash test, though,
-catches more without a GPU (QEMU), where the window's first frames come late.
+`C:\dev\roam\plugins\host-bridge\spec\fixture`, beside the app's folder as in the repo. `tools/vm` with no arguments
+lists everything; it uses whichever VM runs (`PI_WIN_TARGET=qemu` or `parallels` when both do). SSH commands run in
+Windows' service session, where windows are invisible, so the app and the UI tests start in the signed-in user's session
+through a one-off scheduled task (`C:\Tools\desktop-run.ps1`). The page's DevTools are opened by WebView2's own
+environment variable (`WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS`, set by `tools/vm run`), never by the app, and reached
+through an SSH tunnel; any process in the VM can reach that port, which is harmless with the stand-in but gives it the
+owner's page, and the sign-in the web view keeps for the Pi (which lasts across runs), once the window shows a real Pi
+(ERNDL-1227). Under QEMU, WebView2 renders on the CPU, so numbers need Parallels (with its GPU) or a PC; the flash test,
+though, catches more without a GPU (QEMU), where the window's first frames come late.
 
 On a Windows PC, the same from the folder: `dotnet build Pi\Pi.csproj -r win-x64 -p:Platform=x64`, `dotnet test
 Pi.Core.Tests`, and with `PI_APP` naming the built `Pi.exe`, `dotnet test Pi.UITests --filter TestCategory!=Package`

@@ -29,7 +29,7 @@ const TREE: StandInPlace = {
 			kind: PLACE,
 			name: "A",
 			ticks: "inert",
-			opensWith: { kind: "app", app: ids.view("p4-test-app.global") },
+			opensWith: { kind: "app", app: ids.view("roam-test-app.global") },
 			children: [{ workspace: c, kind: PLACE, name: "C", ticks: [] }],
 		},
 	],
@@ -75,7 +75,11 @@ describe("an app an inert row's Opens with names, on stand-ins", () => {
 	it("draws for a guest below it, rooted there; the row's own place not available to her (phone)", async () => {
 		await opened(`/w/${PI}/${a}/${c}`);
 		await waitFor(() =>
-			assert.equal(document.querySelector<HTMLElement>("[data-app]")?.dataset.app, "p4-test-app.global", "its app"),
+			assert.equal(
+				document.querySelector<HTMLElement>("[data-app]")?.dataset.app,
+				"roam-test-app.global",
+				"its app",
+			),
 		);
 		assert.equal(document.querySelector<HTMLElement>("[data-app]")?.dataset.root, a, "rooted at the inert row");
 		await page!.close(context);

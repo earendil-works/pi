@@ -6,7 +6,7 @@ import { thingServer } from "@earendil-works/pi-roam/v1/server";
 import { VaultV1 } from "../contract.ts";
 import { SECRET_KEY_BYTES, secretError, VaultBackends } from "../vault-backends.ts";
 
-export const onePasswordPlugin = plugin("p4-test-one-password");
+export const onePasswordPlugin = plugin("roam-test-one-password");
 
 export const OnePasswordVault = onePasswordPlugin.thing("vault", {
 	implements: VaultV1,

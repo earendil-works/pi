@@ -1,4 +1,4 @@
-# Checks the Windows app of p4 (apps/roam-windows) without any key of ours (ERNDL-1710): its tests, the build
+# Checks the Windows app of Pi Roam (apps/roam-windows) without any key of ours (ERNDL-1710): its tests, the build
 # (pi-roam-windows-build.yml), and that build signed with a throwaway certificate made in the run, verified, installed
 # and launched on x64 and ARM64 (pi-roam-windows-verify.yml). No environment, no secret. Nothing is published (owner,
 # 2026-12-11: a test-signed package is another app to Windows and never updates to a real one).

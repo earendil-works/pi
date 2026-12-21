@@ -1,7 +1,7 @@
 // A window's page as the page model's tests stand it in (PageModel.swift's `PageView`), with no WebKit and no window:
 // what the model asked of it, recorded (loads, reloads, the states it followed, the pointer given again, the answers
 // passed on, the drag of files, the history and the directory asked); its address, loading and measurement as the test
-// sets them; and the sign-in's scripts answered as p4's `/_pi-roam/signed-in` and the document's storage would
+// sets them; and the sign-in's scripts answered as Pi Roam's `/_pi-roam/signed-in` and the document's storage would
 // (`StandInPi`).
 
 import Foundation

@@ -370,7 +370,7 @@ const APPS: readonly Mutation[] = [
 		find: '\t\t\tif (route.app?.app !== app.app.id) return { kind: "replace", path: homePath(route.piece, app.app.id) };\n',
 		replace: "\t\t\tif (route.app === undefined) return WAIT;\n",
 		tests: ["plugins/things/test/page-view.test.ts"],
-		fails: "/?app=p4-test-app.global",
+		fails: "/?app=roam-test-app.global",
 	},
 	{
 		rule: "ERNDL-1409 home: the piece is kept when the app is written in (in a browser)",
@@ -378,7 +378,7 @@ const APPS: readonly Mutation[] = [
 		find: "path: homePath(route.piece, app.app.id)",
 		replace: "path: homePath([], app.app.id)",
 		tests: ["plugins/things/test/page-view.test.ts"],
-		fails: "/-/x?app=p4-test-app.global",
+		fails: "/-/x?app=roam-test-app.global",
 	},
 	{
 		rule: "ERNDL-1409 the page host: a target's picked app is written in, the piece kept (in a browser)",
@@ -386,7 +386,7 @@ const APPS: readonly Mutation[] = [
 		find: 'targetPath(route.path, target, { kind: "app", app: app.app.id }, piece)',
 		replace: 'targetPath(route.path, target, { kind: "app", app: app.app.id })',
 		tests: ["plugins/things/test/page-view.test.ts"],
-		fails: "/-/t2?app=p4-test-app.app",
+		fails: "/-/t2?app=roam-test-app.app",
 	},
 	{
 		rule: "ERNDL-1409 the page host: the app's start has no focus (in a browser)",
@@ -1944,7 +1944,7 @@ const MAKING_4A: readonly Mutation[] = [
 		find: ".filter(({ value: app }) => app.listed || setApp === app.id)",
 		replace: ".filter(() => true)",
 		tests: ["plugins/things/test/settings-opens-with.test.ts"],
-		fails: "p4-test-app.unlisted is not listed",
+		fails: "roam-test-app.unlisted is not listed",
 	},
 	{
 		rule: "4a Opens with: read-only without Rename",

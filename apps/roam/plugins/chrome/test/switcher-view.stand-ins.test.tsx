@@ -14,9 +14,9 @@ import { menuClosed, openMenu, pickRow } from "../../../test/command-menu-rows.t
 import { onPlatform } from "../../../test/platform.ts";
 import { A, C, chromeStandIns, N, O, PI } from "./chrome-stand-ins.tsx";
 
-const NESTED = "p4-test-app.nested";
-const GLOBAL = "p4-test-app.global";
-const APP = "p4-test-app.app";
+const NESTED = "roam-test-app.nested";
+const GLOBAL = "roam-test-app.global";
+const APP = "roam-test-app.app";
 
 /** The address of `ids` in the app `app`. */
 const pathTo = (ids: readonly string[], app: string) => `/w/${ids.join("/")}?app=${app}`;

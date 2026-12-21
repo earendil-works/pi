@@ -106,7 +106,7 @@ describe("a component replaced", { skip: BROWSER_SKIP }, () => {
 				{
 					kind: "registry_conflict",
 					registry: "pi.components",
-					message: `"p4-test-base-probe.placed" is contributed twice`,
+					message: `"roam-test-base-probe.placed" is contributed twice`,
 					plugins: ["z-override", "zz-override"],
 				},
 			]);
@@ -140,7 +140,7 @@ const KEEP_REPORTS = `window.reports = []; (() => {
 function override(name: string): string {
 	return `import { defineFacet } from "@earendil-works/pi-roam/v1";
 import { Components, componentOf, plugin } from "@earendil-works/pi-roam/v1/web";
-const Placed = plugin("p4-test-base-probe").component<{ readonly label: string }>("placed");
+const Placed = plugin("roam-test-base-probe").component<{ readonly label: string }>("placed");
 export default defineFacet((_host, self) => {
 	self.contribute(Components, [componentOf(Placed, ({ label }) => <p data-placed="${name}">{label} ${name}</p>, { replaces: true })]);
 });

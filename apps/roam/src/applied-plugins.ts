@@ -91,7 +91,7 @@ export class AppliedPlugins {
 
 /** `plugin` as it runs, with the name it serves. */
 function folderOf(plugin: Plugin, nameOf: NameOf): AppliedFolder {
-	// The discovery names the plugins it found: a plugin's Chord name enters p4 here.
+	// The discovery names the plugins it found: a plugin's Chord name enters Pi Roam here.
 	return { plugin: plugin.name as PluginPath, root: plugin.root, dir: plugin.dir, name: nameOf(plugin) };
 }
 

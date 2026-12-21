@@ -58,7 +58,7 @@ export type TestPlan = {
 	readonly install: { readonly publicKey: string; readonly password: Buffer } | undefined;
 };
 
-/** What a test uses on the server: the askpass broker, a private folder, and the daemons p4 finds. */
+/** What a test uses on the server: the askpass broker, a private folder, and the daemons Pi Roam finds. */
 export type TestTools = {
 	readonly broker: AskpassBroker;
 	readonly dir: string;

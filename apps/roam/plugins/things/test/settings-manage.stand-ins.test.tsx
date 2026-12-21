@@ -63,7 +63,7 @@ function tree(ticks: StandInPlace["ticks"]): StandInPlace {
 		workspace: PI,
 		kind: ids.kind("pi.things.pi"),
 		name: "Root",
-		things: [{ thing: ids.thing("pi-lamp"), kind: ids.kind("p4-test.lamp"), name: "Lamp", ticks: ["read"] }],
+		things: [{ thing: ids.thing("pi-lamp"), kind: ids.kind("roam-test.lamp"), name: "Lamp", ticks: ["read"] }],
 		children: [
 			{
 				workspace: TEAM,

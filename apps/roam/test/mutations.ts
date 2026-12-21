@@ -1405,7 +1405,7 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "the version 17 reader waiting",
 	},
 	{
-		rule: "ERNDL-1598: a launched p4 runs with the case's own HOME",
+		rule: "ERNDL-1598: a launched Pi Roam runs with the case's own HOME",
 		file: "test/support.ts",
 		find: '\t\tstdio: ["ignore", "pipe", options.stderr === undefined ? "inherit" : "pipe"],\n\t\tenv,\n',
 		replace:
@@ -1928,7 +1928,7 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "chmod g-w it",
 	},
 	{
-		rule: "ERNDL-1538: a launched p4 sees no XDG variable of the test process",
+		rule: "ERNDL-1538: a launched Pi Roam sees no XDG variable of the test process",
 		file: "test/support.ts",
 		find: "return withoutXdg({ ...Object.fromEntries(kept), HOME: home, USERPROFILE: home });",
 		replace: "return { ...Object.fromEntries(kept), HOME: home, USERPROFILE: home };",
@@ -1944,20 +1944,20 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "the state directory in a parent other users may change is refused",
 	},
 	{
-		rule: "ERNDL-1538: p4's own entries of a cache directory others may write to are removed",
+		rule: "ERNDL-1538: Pi Roam's own entries of a cache directory others may write to are removed",
 		file: "src/files.ts",
 		find: "for (const entry of CACHE_ENTRIES) await rm(join(dir, entry), { recursive: true, force: true });",
 		replace: "",
 		tests: ["test/files.test.ts"],
-		fails: "only p4's compile cache is removed",
+		fails: "only Pi Roam's compile cache is removed",
 	},
 	{
-		rule: "ERNDL-1538: nothing but p4's own entries of a cache directory is removed",
+		rule: "ERNDL-1538: nothing but Pi Roam's own entries of a cache directory is removed",
 		file: "src/files.ts",
 		find: "for (const entry of CACHE_ENTRIES) await rm(join(dir, entry), { recursive: true, force: true });",
 		replace: "await rm(dir, { recursive: true, force: true });\n\t\tawait mkdir(dir, { mode: 0o700 });",
 		tests: ["test/files.test.ts"],
-		fails: "only p4's compile cache is removed",
+		fails: "only Pi Roam's compile cache is removed",
 	},
 	{
 		rule: "a picked port that is no port number is refused",
@@ -3441,7 +3441,7 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "the sweep refuses an incomplete inventory",
 	},
 	{
-		rule: "ERNDL-1737: p4 never publishes a source link over something that is no link",
+		rule: "ERNDL-1737: Pi Roam never publishes a source link over something that is no link",
 		file: "src/plugin-sources/disk.ts",
 		find: 'if ((await linkAt(root, name)).kind === "other") throw new LinkOccupied(join(root, name));',
 		replace: "",

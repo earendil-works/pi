@@ -2,7 +2,7 @@
 // one a test sends: a password host's sign-in the host refused is not tried again at the same revision (a password
 // tried on every connection could lock the account), only after the sign-in or the address changed (a new revision).
 // On Windows (that case runs there only) the runtime refuses to start, for good, in the words every Windows refusal
-// of p4 shares.
+// of Pi Roam shares.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";

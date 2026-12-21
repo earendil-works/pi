@@ -1,4 +1,4 @@
-// p4's public API holds its boundaries (target §2, "Entry points"): the base's entry points (`/v1`, `/v1/server`,
+// Pi Roam's public API holds its boundaries (target §2, "Entry points"): the base's entry points (`/v1`, `/v1/server`,
 // `/v1/worker`, `/v1/web`) export the base's own names and packages, never a plugin's file; a built-in plugin's
 // production code reaches another plugin and the base only through `@earendil-works/pi-roam/v1*` (another plugin's API is
 // its contract files, `/v1/<plugin>` and `/v1/<facet>/<plugin>`), never by a relative path out of its own folder; the
@@ -36,7 +36,7 @@ const PRODUCTION = [
 	"src/web/page.tsx",
 ];
 
-/** p4's package name: its own imports by it resolve through `package.json`'s exports. */
+/** Pi Roam's package name: its own imports by it resolve through `package.json`'s exports. */
 const PACKAGE = "@earendil-works/pi-roam";
 
 /** `package.json`'s exports of modules, each subpath (or pattern) to its source file (the config bases are files). */
@@ -202,7 +202,10 @@ function relativeTargets(file: string): string[] {
 		.map((spec) => relative(APP, resolve(APP, dirname(file), spec)));
 }
 
-/** The source file an import of p4's own package names (`@earendil-works/pi-roam/v1/markdown-documents`), else `undefined`. */
+/**
+ * The source file an import of Pi Roam's own package names (`@earendil-works/pi-roam/v1/markdown-documents`), else
+ * `undefined`.
+ */
 function ownPackageTarget(spec: string): string | undefined {
 	if (spec !== PACKAGE && !spec.startsWith(`${PACKAGE}/`)) return undefined;
 	const subpath = `.${spec.slice(PACKAGE.length)}`;
@@ -218,7 +221,7 @@ function ownPackageTarget(spec: string): string | undefined {
 	return undefined;
 }
 
-/** The files `file` reaches by relative path and by p4's own package name, relative to `apps/roam`. */
+/** The files `file` reaches by relative path and by Pi Roam's own package name, relative to `apps/roam`. */
 function targets(file: string): string[] {
 	return [...relativeTargets(file), ...specifiersOf(file).flatMap((spec) => ownPackageTarget(spec) ?? [])];
 }
@@ -300,7 +303,7 @@ function pluginOf(path: string): string | undefined {
 	return path.match(/^plugins\/([^/]+)\//)?.[1] ?? path.match(/^(docs\/recipes\/[^/]+)\//)?.[1];
 }
 
-describe("p4's public API", () => {
+describe("Pi Roam's public API", () => {
 	it("reads imports from the syntax tree: each import form counts, an import written in a string or template is none", () => {
 		assert.deepEqual(specifiers('export type { PlaceRow } from "../../src/things/contract.server.ts";'), [
 			"../../src/things/contract.server.ts",

@@ -1,4 +1,4 @@
-// Builds what p4 ships besides its sources (as p3's release slice designed it,
+// Builds what Pi Roam ships besides its sources (as p3's release slice designed it,
 // `075bf7226:apps/p3/docs/slices/26-release.md`), into `dist/`: the
 // base code bundled, one bundle per process (`main.js`, the command and the server; `worker.js`, a session worker, its
 // image processor on its own thread; `codemode-worker.js`, a code-mode script's worker thread; `supervisor.js`; the
@@ -18,7 +18,7 @@ import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type BuildOptions, build, type Metafile } from "esbuild";
 
-/** p4's directory in the checkout. */
+/** Pi Roam's directory in the checkout. */
 export const ROAM = fileURLToPath(new URL("../", import.meta.url));
 
 /** The repository's root: where esbuild, TypeScript and the workspace packages resolve from. */
@@ -43,7 +43,7 @@ export type Built = {
 	readonly bytes: number;
 };
 
-/** Builds p4's `dist` into `dist` (emptied first): `apps/roam/dist` unless a test names another. */
+/** Builds Pi Roam's `dist` into `dist` (emptied first): `apps/roam/dist` unless a test names another. */
 export async function buildRelease(dist: string = join(ROAM, "dist")): Promise<Built> {
 	const manifest = JSON.parse(await readFile(join(ROAM, "package.json"), "utf8")) as Manifest;
 	const workspaces = await workspacePackages(Object.keys(manifest.dependencies));
@@ -106,7 +106,7 @@ const RELATIVE_IMPORT = /(?:from|import)\s*\(?\s*"(\.{1,2}\/[^"]+)"/g;
  * Fails unless every relative import of a compiled module (the API's, the page's entry's, the contracts': not the
  * bundles) names a file in `dist`, naming those that do not. TypeScript emits no file it reached only through
  * node_modules; a module of the package importing one would fail where an install loads it (the page's build in a
- * release answered 503: p4-mac's nightly 48894461203). tsconfig.build.json's `paths` keep p4's own API out of
+ * release answered 503: the Mac app's nightly 48894461203). tsconfig.build.json's `paths` keep Pi Roam's own API out of
  * node_modules; this says so at the build if anything else does.
  */
 export async function checkCompiledImports(dist: string): Promise<void> {
@@ -209,13 +209,13 @@ export function bundleOptions(dist: string) {
 
 /**
  * The launcher, `dist/pi-roam.js`. No static import: ES modules are linked before any of them runs, so on a Node too
- * old for p4 a builtin it lacks (`node:sqlite` before 22.13, `enableCompileCache` before 22.1) would fail the whole
- * graph before a check could speak. It loads everything with `import()`: first the minimum-Node check
+ * old for Pi Roam a builtin it lacks (`node:sqlite` before 22.13, `enableCompileCache` before 22.1) would fail the
+ * whole graph before a check could speak. It loads everything with `import()`: first the minimum-Node check
  * (`minimum-node.js`, a bundle of no imports), then Node's compile cache, so the bundle is compiled once and read from
- * the cache afterwards. Node's warning that `node:sqlite` is experimental is not for p4's users: experimental warnings
- * are dropped where they are emitted, and every other warning goes Node's own way (its printer, `--no-warnings`,
- * `--redirect-warnings`, the listeners others added). The source path passes `--disable-warning=ExperimentalWarning`
- * instead; a command's `#!` line takes no flags portably.
+ * the cache afterwards. Node's warning that `node:sqlite` is experimental is not for Pi Roam's users: experimental
+ * warnings are dropped where they are emitted, and every other warning goes Node's own way (its printer,
+ * `--no-warnings`, `--redirect-warnings`, the listeners others added). The source path passes
+ * `--disable-warning=ExperimentalWarning` instead; a command's `#!` line takes no flags portably.
  */
 const LAUNCHER = `#!/usr/bin/env node
 await import("./minimum-node.js");
@@ -230,7 +230,7 @@ process.emitWarning = function (warning, ...rest) {
 await import("./main.js");
 `;
 
-/** What the build reads of p4's `package.json`. */
+/** What the build reads of Pi Roam's `package.json`. */
 export type Manifest = { readonly version: string; readonly dependencies: Readonly<Record<string, string>> };
 
 /**
@@ -283,10 +283,10 @@ async function workspacePackages(names: readonly string[]): Promise<WorkspacePac
 }
 
 /**
- * Fails unless every dependency that p4 and one of its workspace packages (`workspaces`) both name is pinned alike: the
- * bundle inlines the code the workspace's copy resolves, and an install resolves p4's own (quickjs-wasi: its JS is
- * bundled through pi-codemode, its wasm read from p4's installed dependency at the first script, so the two must be
- * one version).
+ * Fails unless every dependency that Pi Roam and one of its workspace packages (`workspaces`) both name is pinned
+ * alike: the bundle inlines the code the workspace's copy resolves, and an install resolves Pi Roam's own
+ * (quickjs-wasi: its JS is bundled through pi-codemode, its wasm read from Pi Roam's installed dependency at the first
+ * script, so the two must be one version).
  */
 export function checkSharedPins(
 	manifest: Manifest,
@@ -314,8 +314,8 @@ export function checkExternals(metafile: Pick<Metafile, "inputs">): void {
 }
 
 /**
- * Fails unless the module `input` is in the output `output` of `dist/` and in no other: `src/install.ts` finds p4's
- * files relative to its own file, so it must stay in `dist/main.js`, not move to a chunk or another bundle.
+ * Fails unless the module `input` is in the output `output` of `dist/` and in no other: `src/install.ts` finds
+ * Pi Roam's files relative to its own file, so it must stay in `dist/main.js`, not move to a chunk or another bundle.
  */
 export function checkPlacement(metafile: Pick<Metafile, "outputs">, input: string, output: string): void {
 	const found = Object.entries(metafile.outputs).filter(([, { inputs }]) => Object.hasOwn(inputs, input));

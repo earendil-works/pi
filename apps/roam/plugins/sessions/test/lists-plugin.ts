@@ -47,7 +47,7 @@ export const ProjectSessions = testNames.selection("project-sessions", {
 
 /** The sidebar's plugin: its mark and its Selections registered. */
 export const LISTS: PluginFacet<PiRoamPrincipal> = {
-	name: "p4-test-session-lists",
+	name: "roam-test-session-lists",
 	facet: defineFacet((host) => {
 		serveMarks(host, [Pinned]);
 		serveSelections(host, [ActiveSessions, ProjectSessions]);

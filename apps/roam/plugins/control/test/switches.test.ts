@@ -1,9 +1,9 @@
 // Turning plugins off and on through the control plugin (`plugins-object.ts`'s `switch`, `server.ts`'s commands
-// `plugin-switch` and `plugin-list`, `answer.ts`, `plugin-list.ts`) on p4's real server: the owner's switch delivered
-// and its plugin's code gone; a refusal answered with its words, saying what to send instead (the plugins needing it,
-// or `--only`), nothing written; `others: "leave"` switching a needed plugin alone; a command's arguments that are no
-// switch refused at the socket's boundary; the answer with each switched plugin's state after; how many changes an
-// Apply would take (`toApply`); the list with each plugin's switch, state, requirements and what of them is
+// `plugin-switch` and `plugin-list`, `answer.ts`, `plugin-list.ts`) on Pi Roam's real server: the owner's switch
+// delivered and its plugin's code gone; a refusal answered with its words, saying what to send instead (the plugins
+// needing it, or `--only`), nothing written; `others: "leave"` switching a needed plugin alone; a command's arguments
+// that are no switch refused at the socket's boundary; the answer with each switched plugin's state after; how many
+// changes an Apply would take (`toApply`); the list with each plugin's switch, state, requirements and what of them is
 // off (a requirement no plugin has among them, by the same rule as the page's details and count), and its lines; a
 // plugin turned off whose registry another plugin contributes to is not reported for it (the
 // server's reporter filters what concerns the plugins excluded on purpose). One server for the file: each case switches

@@ -1,6 +1,6 @@
 // The one minting point of a placed folder (`FolderPath`): a typed path placed by its machine's environment.
-// Every path p4 stores or compares goes through it first, so two spellings of one folder never meet and equality is
-// `===`; a path is never `.normalize()`d here or anywhere: the machine's spelling is the only one.
+// Every path Pi Roam stores or compares goes through it first, so two spellings of one folder never meet and equality
+// is `===`; a path is never `.normalize()`d here or anywhere: the machine's spelling is the only one.
 
 import type { Context } from "@earendil-works/chord/context";
 import { type ExecutionEnv, FileError, type Result } from "@earendil-works/pi-durable/env";
@@ -23,7 +23,7 @@ export async function placedFolder(
 	if (!info.ok) return info;
 	if (info.value.kind !== "directory") return refused("not_directory", `${path} is no folder`, path);
 	const minted = mintedFolder(real.value);
-	// A machine answering no full path for a realpath (a bug of its), or a folder longer than a path p4 takes.
+	// A machine answering no full path for a realpath (a bug of its), or a folder longer than a path Pi Roam takes.
 	if (!minted.ok) return refused("invalid", `the machine spelled ${path} as ${minted.why}`, path);
 	return minted;
 }

@@ -6,7 +6,7 @@
 // - Page stand-ins grouped: the `*.test.tsx` files are packed into groups, each one process with
 //   `--test-isolation=none`, so their module graph (jsdom, React, the register's compiles) loads once per group instead
 //   of once per file (measured 2026-12-14: 569 CPU-s to 151 for the 157 files).
-// - Heavy files (a line `// p4-test: heavy` in the file: end-to-end files that launch a copy of p4 or apply with
+// - Heavy files (a line `// roam-test: heavy` in the file: end-to-end files that launch a copy of Pi Roam or apply with
 //   builds) run at most a few at once inside their pool.
 // - Slow cases (a title ending in " (slow)": a case that waits out a real product bound, testing.md rule 3) run in a
 //   lane of their own that starts with the run, one job per file (`--test-name-pattern`), beside the pools; the rest of
@@ -74,9 +74,9 @@ export function concurrencyFor(cpus: number, memory: number): Concurrency {
 /** A slow case's title, as a test-name pattern: it ends in " (slow)". */
 export const SLOW = "\\(slow\\)$";
 
-/** Whether a test file's `source` marks it heavy: a line `// p4-test: heavy` (with its reason after it). */
+/** Whether a test file's `source` marks it heavy: a line `// roam-test: heavy` (with its reason after it). */
 export function isHeavy(source: string): boolean {
-	return /^\/\/ p4-test: heavy\b/m.test(source);
+	return /^\/\/ roam-test: heavy\b/m.test(source);
 }
 
 /** Whether a test file's `source` has a slow case: a title, a string literal, ending in "(slow)". */

@@ -1,6 +1,6 @@
 // A restore's carry-over (`carry-over.ts`):
-// - staging, on p4's real server (its Secrets seal): nothing staged when no carry-over has anything to carry; a record
-//   per carry-over with one, sealed (its value never in the file);
+// - staging, on Pi Roam's real server (its Secrets seal): nothing staged when no carry-over has anything to carry; a
+//   record per carry-over with one, sealed (its value never in the file);
 // - applying: records apply in stage order whatever order they were contributed in, each leaving the file once applied
 //   and the file going with the last; a record whose carry-over is not contributed waits, the ones after it with it,
 //   and applies once it is; a throwing apply keeps its record and the ones after it for the next pass; a damaged file
@@ -91,7 +91,7 @@ function carryOver(
 
 /** The carry-overs as the registry composes them, by name. */
 function registry(...carryOvers: RestoreCarryOver[]): ReadonlyMap<string, TableItem<RestoreCarryOver>> {
-	return new Map(carryOvers.map((value) => [value.name, { value, plugin: "p4-test" }]));
+	return new Map(carryOvers.map((value) => [value.name, { value, plugin: "roam-test" }]));
 }
 
 /** `dir`'s carry-over file, as written. */
@@ -458,7 +458,7 @@ describe("a restore's carry-over", () => {
 			for (const wrong of [named("", "vault"), named("nowhere", "nowhere" as CarryOverStage)]) {
 				await assert.rejects(
 					(async () => stageCarryOver(dir, await exportCarryOver(registry(named("keys", "vault"), wrong), ctx)))(),
-					/^Error: backup: plugin p4-test contributed a carry-over with an invalid name or stage$/,
+					/^Error: backup: plugin roam-test contributed a carry-over with an invalid name or stage$/,
 				);
 				assert.deepEqual(await readdir(dir), [], "nothing staged");
 			}
@@ -639,14 +639,14 @@ describe("a restore's carry-over", () => {
 });
 
 /** The refreshing carry-over's name. */
-const REFRESHING_NAME = "p4-test-carry-over-refreshing.refreshing";
+const REFRESHING_NAME = "roam-test-carry-over-refreshing.refreshing";
 
 /** What the refreshing carry-over did, in order, and whether its refresh throws. */
 const refreshing = { calls: [] as string[], fail: false };
 
 /** A plugin whose carry-over exports `"exported"` and refreshes it to `"refreshed"` (or throws, `refreshing.fail`). */
 const REFRESHING = {
-	name: "p4-test-carry-over-refreshing",
+	name: "roam-test-carry-over-refreshing",
 	facet: defineFacet((host) => {
 		contribute(host, REFRESHING_NAME, (self) => {
 			self.contribute(RestoreCarryOvers, [
@@ -671,12 +671,12 @@ const REFRESHING = {
 
 /** A plugin whose carry-over's export throws. */
 const THROWING = {
-	name: "p4-test-carry-over",
+	name: "roam-test-carry-over",
 	facet: defineFacet((host) => {
-		contribute(host, "p4-test-carry-over.throwing", (self) => {
+		contribute(host, "roam-test-carry-over.throwing", (self) => {
 			self.contribute(RestoreCarryOvers, [
 				restoreCarryOver(unknown(), {
-					name: "p4-test-carry-over.throwing",
+					name: "roam-test-carry-over.throwing",
 					stage: "sign-ins",
 					exported: async () => {
 						throw new Error("carry-over test: no export");
@@ -690,12 +690,12 @@ const THROWING = {
 
 /** A plugin whose carry-over's export waits until its context is cancelled. */
 const BLOCKING = {
-	name: "p4-test-carry-over-blocking",
+	name: "roam-test-carry-over-blocking",
 	facet: defineFacet((host) => {
-		contribute(host, "p4-test-carry-over-blocking.blocking", (self) => {
+		contribute(host, "roam-test-carry-over-blocking.blocking", (self) => {
 			self.contribute(RestoreCarryOvers, [
 				restoreCarryOver(unknown(), {
-					name: "p4-test-carry-over-blocking.blocking",
+					name: "roam-test-carry-over-blocking.blocking",
 					stage: "sign-ins",
 					exported: async (ctx) => {
 						await untilAborted(ctx);

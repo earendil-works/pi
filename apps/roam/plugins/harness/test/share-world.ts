@@ -29,7 +29,7 @@ import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi
 export const AGENT_KIT = fileURLToPath(new URL("../../../test/plugins/agent-kit/", import.meta.url));
 
 /** The kit's plugin role, by name. */
-export const OPERATOR = "p4-test-agent-kit.operator";
+export const OPERATOR = "roam-test-agent-kit.operator";
 
 /** A test's server and session, and the owner's helpers over them. */
 export type ShareWorld = {

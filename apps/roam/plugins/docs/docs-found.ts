@@ -101,7 +101,7 @@ function shippedDoc(topic: string, whole: boolean): Found {
 /** Bytes of a doc's start read for its title and summary. */
 const HEAD_BYTES = 8 * 1024;
 
-/** Bytes per token, as p4's docs count a doc's size (docs/README.md). */
+/** Bytes per token, as Pi Roam's docs count a doc's size (docs/README.md). */
 const BYTES_PER_TOKEN = 3.5;
 
 /**

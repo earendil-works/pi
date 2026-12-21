@@ -1,6 +1,7 @@
-// The browser suites' Pi: p4's real server and a browser signed in there as the machine's owner, as `openPage` signs a
-// page in (a sign-in of the sign-in plugin, its token in the origin's `localStorage`). `editedPi` runs on a copy of the
-// built-in plugins a test edits and applies; it builds every plugin afresh, so only a suite that edits takes it.
+// The browser suites' Pi: Pi Roam's real server and a browser signed in there as the machine's owner, as `openPage`
+// signs a page in (a sign-in of the sign-in plugin, its token in the origin's `localStorage`). `editedPi` runs on a
+// copy of the built-in plugins a test edits and applies; it builds every plugin afresh, so only a suite that edits
+// takes it.
 
 import { cp, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -12,7 +13,7 @@ import { Browser, owner, type TestServer, testServer, thingsStore, within } from
 
 /**
  * The guard of a setup or a case whose work is builds (a Pi's start, an apply): seconds in a checkout, about 170 s in
- * the fresh copy of p4 the mutation check runs, whose first apply builds cold. A hang still fails it.
+ * the fresh copy of Pi Roam the mutation check runs, whose first apply builds cold. A hang still fails it.
  */
 export const BUILDS = { timeout: 600_000 };
 

@@ -29,7 +29,7 @@ async function opened(ticks: readonly string[]): Promise<PageStandIns> {
 				kind: ids.kind("pi.things.pi"),
 				name: "Pi",
 				things: [{ thing: skills, kind: SkillsKind.name, name: "Skills", ticks }],
-				children: [{ workspace: team, kind: ids.kind("p4-test.place"), name: "Team" }],
+				children: [{ workspace: team, kind: ids.kind("roam-test.place"), name: "Team" }],
 			},
 			serve: [
 				standIn(SkillsKind, ({ answer }) => ({

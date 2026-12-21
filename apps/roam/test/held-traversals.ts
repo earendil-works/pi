@@ -2,7 +2,7 @@
 // behind one of its own traversals (a sheet's close) runs while that traversal is held; and waiting until every
 // traversal the page started has settled, the one thing that can still follow a step now that moves are made when
 // asked (no frame count); and withholding their entry change, as WebKit does in a cross-origin frame. It imports nothing
-// of p4, so a built-in plugin's own tests use it too.
+// of Pi Roam, so a built-in plugin's own tests use it too.
 
 /**
  * A script for `Browser.evaluate`: the page's next traversals (`navigation.traverseTo`) wait until

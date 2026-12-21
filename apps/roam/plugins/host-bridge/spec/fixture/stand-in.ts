@@ -1,5 +1,5 @@
 // The stand-in of a signed-in Pi's page (`../README.md`, "The fixture"): the real bridge (`../../signed-in.ts`) in a
-// page laid out by the values as p4's is.
+// page laid out by the values as Pi Roam's is.
 
 import { SignedInBridge } from "../../signed-in.ts";
 import { hostTransport } from "../../transport.ts";
@@ -45,8 +45,8 @@ function render(): HTMLAnchorElement {
 		);
 		shown.textContent = JSON.stringify(values, null, 1);
 	};
-	// A route of the page's own, as p4's base follows its links: a plain click a new history entry, no load; a click
-	// with a modifier the browser's, at the link's `href`. The stand-in runs without p4's base, so it has its own.
+	// A route of the page's own, as the base follows its links: a plain click a new history entry, no load; a click
+	// with a modifier the browser's, at the link's `href`. The stand-in runs without the base, so it has its own.
 	const link = root.querySelector<HTMLAnchorElement>("[data-stand-in-link]")!;
 	link.addEventListener("click", (event) => {
 		if (

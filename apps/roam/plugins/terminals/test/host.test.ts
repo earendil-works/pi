@@ -1,4 +1,4 @@
-// The terminals host (`host.ts`, `running.ts`), on p4's real server with This device in the mode the process's
+// The terminals host (`host.ts`, `running.ts`), on Pi Roam's real server with This device in the mode the process's
 // `PI_ROAM_LOCAL_PI_ENV` picks (both run it), through this machine's pi-env daemon. Pins: a terminal opens at the
 // session's location as a kept terminal of the Pi's scope, numbered in the session, its screen published; its output
 // reaches an attaching page as a snapshot, then live; a restart of the server keeps the program running and shows the

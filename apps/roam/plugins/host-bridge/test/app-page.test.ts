@@ -1,7 +1,7 @@
 // The bridge without Mentions (`web.tsx`), in Chromium (only when asked: `PI_ROAM_BROWSER_TESTS=1` with `CHROMIUM_BIN`), on
-// p4's real server: the handshake's object reads no other plugin's registry, so a Pi without Mentions still uncovers
-// an app's window; a drag offers none without Mentions, Mentions' files once it came, none once it went, and them again
-// once it is back, through the bridge's own drag reader, the bridge staying the one it started.
+// Pi Roam's real server: the handshake's object reads no other plugin's registry, so a Pi without Mentions still
+// uncovers an app's window; a drag offers none without Mentions, Mentions' files once it came, none once it went, and
+// them again once it is back, through the bridge's own drag reader, the bridge staying the one it started.
 
 import assert from "node:assert/strict";
 import { cp, rename } from "node:fs/promises";

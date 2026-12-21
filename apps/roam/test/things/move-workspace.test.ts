@@ -79,7 +79,7 @@ async function gate(): Promise<void> {
 
 /** A plugin storing one choice per session (a location naming a thing), counted by the thing for a move's report. */
 const REFERENCES: PluginFacet<PiRoamPrincipal> = {
-	name: "p4-test-references",
+	name: "roam-test-references",
 	facet: defineFacet((host) =>
 		serveThingReferences(host, {
 			name: "test.choices",

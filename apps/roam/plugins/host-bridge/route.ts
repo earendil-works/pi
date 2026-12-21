@@ -1,5 +1,5 @@
 // The page's route as the host sees it (`spec/README.md`, "Capabilities", `route`); the host's `navigate` goes through
-// p4's history owner. Saying `push` or `replace` lets a host mirror the history without guessing from
+// Pi Roam's history owner. Saying `push` or `replace` lets a host mirror the history without guessing from
 // `history.length`, which a push at the cap leaves.
 
 import { navigate, replaceAddress } from "@earendil-works/pi-roam/v1/web";
@@ -15,14 +15,15 @@ export class PageRoute {
 	 * address (Back off a sheet) is one.
 	 */
 	#last: { readonly key: string; readonly entry: string | undefined } | undefined;
-	// The Navigation API's entry change sees every move of p4's history owner, so the base needs no hook of its own.
+	// The Navigation API's entry change sees every move of Pi Roam's history owner, so the base needs no hook of its
+	// own.
 	readonly #changed = (event: NavigationCurrentEntryChangeEvent): void =>
 		this.#tell(event.navigationType === "push" ? "push" : "replace");
 	// WebKit fires only `popstate` when a cross-origin frame goes Back; where both fire, the second finds the entry told.
 	readonly #popped = (): void => this.#tell("replace");
 	/**
-	 * The Navigation API, where the browser has it (feature detection: p4's page needs it, but the shared stand-in runs
-	 * this in any host's web view, and without it reports its first route and traversals only).
+	 * The Navigation API, where the browser has it (feature detection: Pi Roam's page needs it, but the shared stand-in
+	 * runs this in any host's web view, and without it reports its first route and traversals only).
 	 */
 	readonly #navigation = typeof navigation === "undefined" ? undefined : navigation;
 
@@ -88,7 +89,7 @@ export class PageRoute {
 		// told.
 		if (this.#last?.key === key && this.#last.entry === at && entry === "replace") return;
 		this.#last = { key, entry: at };
-		// p4's page sets no title of its own: the document's at the entry change is the one that goes with it.
+		// Pi Roam's page sets no title of its own: the document's at the entry change is the one that goes with it.
 		const title = document.title;
 		this.#report(key, title.slice(0, codePointsEnd(title, TITLE_MAX)), entry);
 	}

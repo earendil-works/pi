@@ -563,7 +563,7 @@ describe("a failed flip", () => {
 			first,
 			second,
 			root,
-			// Something that is no link at the link's name: p4 won't replace it, so the flip fails.
+			// Something that is no link at the link's name: Pi Roam won't replace it, so the flip fails.
 			block: async () => {
 				await unlink(link);
 				await writeFile(link, "not a link");

@@ -1,5 +1,5 @@
-// A person's own link to Radius (`MyRadiusLink`, `my-link.ts`) on p4's server at Radius's own gateway: none without a
-// Radius identity, linked once a Radius user's identity (`rosterProvider`) or the owner's through Radius
+// A person's own link to Radius (`MyRadiusLink`, `my-link.ts`) on Pi Roam's server at Radius's own gateway: none
+// without a Radius identity, linked once a Radius user's identity (`rosterProvider`) or the owner's through Radius
 // (`RemoteOwnerSignIn`) is theirs, live, its account's settings at Radius's shell (`<shell>/account`); none for another
 // provider's identity or another person's; at a gateway whose shell the Pi doesn't know, linked without an address; a
 // caller who is no person refused. One server for the file: every case makes people of its own.

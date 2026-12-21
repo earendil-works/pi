@@ -1,9 +1,9 @@
-// A transfer's start (`transfer.ts`), on p4's real server with a stand-in keeper of connections: Use withdrawn while
-// the machine is being reached answers 403 (the loss read before the transfer's own release), and a machine that can't
-// be reached answers 404, as every file's failure, never a 500. The address names the path as `pathSegments` spells it:
-// none is the root, a Windows path's root its first segment (`C:`), a share's and a name holding `\` escaped so Chord's
-// router takes them (download, upload, page and a pasted Files link, through the real server); a malformed one answers
-// 400 before any reach.
+// A transfer's start (`transfer.ts`), on Pi Roam's real server with a stand-in keeper of connections: Use withdrawn
+// while the machine is being reached answers 403 (the loss read before the transfer's own release), and a machine that
+// can't be reached answers 404, as every file's failure, never a 500. The address names the path as `pathSegments`
+// spells it: none is the root, a Windows path's root its first segment (`C:`), a share's and a name holding `\` escaped
+// so Chord's router takes them (download, upload, page and a pasted Files link, through the real server); a malformed
+// one answers 400 before any reach.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";

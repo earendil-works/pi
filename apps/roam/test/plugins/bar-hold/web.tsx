@@ -1,5 +1,5 @@
 // A page hold with a compact title-bar link on every page, for the frame and shared phone bar tests; and the app
-// `p4-test-bar-hold.close` (not listed): the chrome around it, no rail, and in the title bar a Close link with its icon
+// `roam-test-bar-hold.close` (not listed): the chrome around it, no rail, and in the title bar a Close link with its icon
 // to Home (`data-bar-close`), a page item wider than the hold's that grows with the text size, for the bar's fold.
 
 import { ButtonLink } from "@earendil-works/elanor-react";
@@ -17,7 +17,7 @@ import {
 import { TitleBarItem } from "@earendil-works/pi-roam/v1/web/chrome";
 
 /** The maker of the plugin's names. */
-const barHoldPlugin = plugin("p4-test-bar-hold");
+const barHoldPlugin = plugin("roam-test-bar-hold");
 
 /** The app's title and its link's words. */
 const messages = barHoldPlugin.messages({ en: { app: "Bar close", close: "Close" } });

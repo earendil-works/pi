@@ -21,33 +21,33 @@ async function openInPage(page: OpenedPage, id: string): Promise<void> {
 describe("the page host following a move", { skip: BROWSER_SKIP }, () => {
 	it("replaces an open page's address with its new path, the app and the piece kept, no Back step", async () => {
 		await paging("anna", async (page, { pi, A, C, O }, writes) => {
-			await page.open(pathTo([pi, A, C], "/-/t2?app=p4-test-app.app"));
+			await page.open(pathTo([pi, A, C], "/-/t2?app=roam-test-app.app"));
 			await page.browser.wait(`document.querySelector("[data-app]")?.dataset.tab === "t2"`);
 			const before = (await page.browser.history()).urls.length;
 			await writes.store((store, ctx) =>
 				store.moveWorkspace({ parent: ids.workspace(A), workspace: ids.workspace(C), to: ids.workspace(O) }, ctx),
 			);
-			await at(page, pathTo([pi, A, O, C], "/-/t2?app=p4-test-app.app"));
+			await at(page, pathTo([pi, A, O, C], "/-/t2?app=roam-test-app.app"));
 			assert.equal((await page.browser.history()).urls.length, before);
 		});
 	});
 
 	it("keeps ?app= and its piece below a place opening with another app", async () => {
 		await paging("kim", async (page, { pi, A, C, N }, writes) => {
-			await page.open(pathTo([pi, A, C], "/-/t2?app=p4-test-app.app"));
+			await page.open(pathTo([pi, A, C], "/-/t2?app=roam-test-app.app"));
 			await page.browser.wait(`document.querySelector("[data-app]")?.dataset.tab === "t2"`);
 			await writes.store((store, ctx) =>
 				store.moveWorkspace({ parent: ids.workspace(A), workspace: ids.workspace(C), to: ids.workspace(N) }, ctx),
 			);
 			// N, inert on Kim's new path, opens with the nested app: the test app stays.
-			await at(page, pathTo([pi, A, N, C], "/-/t2?app=p4-test-app.app"));
-			await page.browser.wait(`document.querySelector('[data-app="p4-test-app.app"]')?.dataset.tab === "t2"`);
+			await at(page, pathTo([pi, A, N, C], "/-/t2?app=roam-test-app.app"));
+			await page.browser.wait(`document.querySelector('[data-app="roam-test-app.app"]')?.dataset.tab === "t2"`);
 		});
 	});
 
 	it("keeps ?app= and its piece where nothing on the new path picks an app: the app says it can't show it", async () => {
 		await paging("kim", async (page, { pi, A, C, secret }, writes) => {
-			await page.open(pathTo([pi, A, C], "/-/t2?app=p4-test-app.app"));
+			await page.open(pathTo([pi, A, C], "/-/t2?app=roam-test-app.app"));
 			await page.browser.wait(`document.querySelector("[data-app]") !== null`);
 			await writes.store((store, ctx) =>
 				store.moveWorkspace(
@@ -55,24 +55,26 @@ describe("the page host following a move", { skip: BROWSER_SKIP }, () => {
 					ctx,
 				),
 			);
-			await at(page, pathTo([pi, secret, C], "/-/t2?app=p4-test-app.app"));
+			await at(page, pathTo([pi, secret, C], "/-/t2?app=roam-test-app.app"));
 			// The test app shows only what is below one of its kind's places.
-			await page.browser.wait(`document.querySelector('[data-things-app-cannot-show="p4-test-app.app"]') !== null`);
+			await page.browser.wait(
+				`document.querySelector('[data-things-app-cannot-show="roam-test-app.app"]') !== null`,
+			);
 		});
 	});
 
 	it("follows a Back to an entry from before the move; after a reload the old path is Not available", async () => {
 		await paging("anna", async (page, { pi, A, C, O }, writes) => {
-			await page.open(pathTo([pi, A, C], "?app=p4-test-app.app"));
+			await page.open(pathTo([pi, A, C], "?app=roam-test-app.app"));
 			await page.browser.wait(`document.querySelector("[data-app]") !== null`);
 			await openInPage(page, O);
-			await at(page, pathTo([pi, A, O], "?app=p4-test-app.app"));
+			await at(page, pathTo([pi, A, O], "?app=roam-test-app.app"));
 			await writes.store((store, ctx) =>
 				store.moveWorkspace({ parent: ids.workspace(A), workspace: ids.workspace(C), to: ids.workspace(O) }, ctx),
 			);
 			await page.browser.back();
-			await at(page, pathTo([pi, A, O, C], "?app=p4-test-app.app"));
-			await page.open(pathTo([pi, A, C], "?app=p4-test-app.app"));
+			await at(page, pathTo([pi, A, O, C], "?app=roam-test-app.app"));
+			await page.open(pathTo([pi, A, C], "?app=roam-test-app.app"));
 			await page.browser.reload();
 			await page.browser.wait(`document.querySelector("[data-things-not-available]") !== null`);
 		});
@@ -90,13 +92,13 @@ it(
 			const place = await writes.workspace("Place", pi);
 			const own = await writes.workspace("Own", place);
 			await writes.role({ kind: "person", person: tree.person.kim }, "editor", { workspace: own });
-			await page.open(pathTo([pi, place, own], "/-/t2?app=p4-test-app.global"));
+			await page.open(pathTo([pi, place, own], "/-/t2?app=roam-test-app.global"));
 			await page.browser.wait(`document.querySelector("[data-app]")?.dataset.tab === "t2"`);
 			const count = (await page.browser.history()).urls.length;
 			await writes.store((store, ctx) =>
 				store.moveWorkspace({ parent: pi, workspace: place, to: ids.workspace(secret) }, ctx),
 			);
-			await at(page, pathTo([pi, secret, place, own], "/-/t2?app=p4-test-app.global"));
+			await at(page, pathTo([pi, secret, place, own], "/-/t2?app=roam-test-app.global"));
 			assert.equal((await page.browser.history()).urls.length, count);
 		});
 	},

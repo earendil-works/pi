@@ -21,7 +21,7 @@ enum PageRoute {
 		!ownPrefixes.contains { route.hasPrefix($0) }
 	}
 
-	/// The route of `url`: its path, query and fragment, none under p4's own prefixes.
+	/// The route of `url`: its path, query and fragment, none under Pi Roam's own prefixes.
 	static func route(of url: URL) -> String? {
 		let path = url.path(percentEncoded: true)
 		let route =
@@ -53,8 +53,8 @@ enum PageRoute {
 		return Origin(url) == piOrigin
 	}
 
-	/// Whether `url` is a page of the Pi at `origin`: on that origin, not one of the app's own steps under p4's own
-	/// prefixes.
+	/// Whether `url` is a page of the Pi at `origin`: on that origin, not one of the app's own steps under Pi Roam's
+	/// own prefixes.
 	static func isPage(_ url: URL, of origin: URL) -> Bool {
 		sameOrigin(url, origin) && route(of: url) != nil
 	}

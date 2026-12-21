@@ -27,8 +27,8 @@ const shows = (selector: string) => `document.querySelector(${JSON.stringify(sel
 /** Whether the page shows none of `selector`. */
 const none = (selector: string) => `document.querySelector(${JSON.stringify(selector)}) === null`;
 
-/** The test app's app, which its kind `p4-test-app.app` opens with. */
-const TEST_APP = "p4-test-app.app";
+/** The test app's app, which its kind `roam-test-app.app` opens with. */
+const TEST_APP = "roam-test-app.app";
 
 /** A world with the test app's kinds and apps. */
 function world(viewport: Viewport): Promise<CodingWorld> {

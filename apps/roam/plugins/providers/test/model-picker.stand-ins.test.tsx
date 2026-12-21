@@ -310,7 +310,7 @@ describe("the model picker on the picker page", () => {
 				// registries too.
 				builtIns: ["things", "mentions", "transcript", "preferences", "providers"],
 				facets: [{ name: "providers-picker", facet: pickerPage }],
-				address: "/?app=p4-providers-picker.home",
+				address: "/?app=roam-providers-picker.home",
 			},
 			context,
 		);

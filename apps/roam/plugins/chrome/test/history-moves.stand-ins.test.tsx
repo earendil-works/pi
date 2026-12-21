@@ -44,47 +44,47 @@ afterEach(async () => {
 
 describe("the chrome's history moves on stand-ins", () => {
 	it("the account's link is one push on a wide viewport", async () => {
-		const p = await chromeStandIns({ address: `/w/${PI}/${A}/${C}?app=p4-test-app.app` }, context);
+		const p = await chromeStandIns({ address: `/w/${PI}/${A}/${C}?app=roam-test-app.app` }, context);
 		page = p;
 		const seen = p.log.moves.length;
 		await press(p, "[data-account]");
-		await at(p, `/w/${PI}/${A}/${C}?app=p4-test-app.app&modal=pi.chrome.me`);
+		await at(p, `/w/${PI}/${A}/${C}?app=roam-test-app.app&modal=pi.chrome.me`);
 		moved(p, seen, ["push"], "the account's own modal route");
 	});
 
 	it("the corner menu's picks: an app and Home a push then a replace, its own page one push", async () => {
-		const p = await chromeStandIns({ address: `/w/${PI}/${A}?view=p4-test-app.whole` }, context);
+		const p = await chromeStandIns({ address: `/w/${PI}/${A}?view=roam-test-app.whole` }, context);
 		page = p;
 		let seen = p.log.moves.length;
 		await press(p, "[data-corner-button]");
 		// The corner menu's apps are links to the place's arrival address in that app, replaced in place by the full one.
-		await press(p, '[data-corner-popup] [data-switcher-app="p4-test-app.global"]');
-		await at(p, `/w/${PI}/${A}?app=p4-test-app.global`);
+		await press(p, '[data-corner-popup] [data-switcher-app="roam-test-app.global"]');
+		await at(p, `/w/${PI}/${A}?app=roam-test-app.global`);
 		seen = moved(p, seen, ["push", "replace"], "the corner's app");
 		p.back();
 		await press(p, "[data-corner-button]");
 		await press(p, "[data-corner-popup] [data-switcher-home]");
-		await at(p, "/?app=p4-test-app.global");
+		await at(p, "/?app=roam-test-app.global");
 		seen = moved(p, seen, ["push", "replace"], "the corner's Home");
 		p.back();
 		await press(p, "[data-corner-button]");
 		await press(p, "[data-corner-popup] [data-account-me]");
-		await at(p, `/w/${PI}/${A}?view=p4-test-app.whole&modal=pi.chrome.me`);
+		await at(p, `/w/${PI}/${A}?view=roam-test-app.whole&modal=pi.chrome.me`);
 		moved(p, seen, ["push"], "the corner's own page");
 	});
 
 	// Astra, ERNDL-1271 polish round 2: an open menu followed the browser's Back onto another page.
 	it("an open menu closes when the person goes Back", async () => {
 		// Two whole-page views, the corner button over both: the menu stays only if Back left it open.
-		const p = await chromeStandIns({ address: `/w/${PI}/${A}?view=p4-test-app.whole` }, context);
+		const p = await chromeStandIns({ address: `/w/${PI}/${A}?view=roam-test-app.whole` }, context);
 		page = p;
 		await waitFor(() => assert.ok(document.querySelector("[data-whole]") !== null, "the view"));
-		history.pushState({ roamEntry: crypto.randomUUID() }, "", `/w/${PI}/${A}/${C}?view=p4-test-app.whole`);
-		await at(p, `/w/${PI}/${A}/${C}?view=p4-test-app.whole`);
+		history.pushState({ roamEntry: crypto.randomUUID() }, "", `/w/${PI}/${A}/${C}?view=roam-test-app.whole`);
+		await at(p, `/w/${PI}/${A}/${C}?view=roam-test-app.whole`);
 		await press(p, "[data-corner-button]");
 		await waitFor(() => assert.ok(document.querySelector("[data-corner-popup]") !== null, "the corner's menu open"));
 		p.back();
-		await at(p, `/w/${PI}/${A}?view=p4-test-app.whole`);
+		await at(p, `/w/${PI}/${A}?view=roam-test-app.whole`);
 		await waitFor(() => assert.ok(document.querySelector("[data-corner-popup]") === null, "the menu closed"));
 		assert.ok(document.querySelector("[data-corner-button]") !== null, "the corner button still there");
 	});

@@ -55,7 +55,7 @@ for (const [form, viewport] of [["desktop", DESKTOP]] as const) {
 				plugins: ["test/plugins/things-probe", "test/plugins/agent-kit"],
 			});
 			try {
-				const kit = await w.thing("Kit", { workspace: w.pi, kind: ids.kind("p4-test-agent-kit.kit") });
+				const kit = await w.thing("Kit", { workspace: w.pi, kind: ids.kind("roam-test-agent-kit.kit") });
 				await w.probe("settings-thing", { t: kit });
 				await w.shows("[data-things-share-actions] [data-things-add-people]");
 				// From above: no Delete or Move (Hide is offered: one of an override kind hides its kind from above here).

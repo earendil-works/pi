@@ -37,7 +37,7 @@ export type PiDirs = {
 	/**
 	 * What a person writes for this Pi: `pi.json`, its other config files and the plugin root `plugins/`. A logical path
 	 * (never made real: a folder that is a link into a store is read through its chain at each read), never made or
-	 * changed by p4.
+	 * changed by Pi Roam.
 	 */
 	readonly config: string;
 	/**
@@ -139,7 +139,7 @@ export function pisDirsOn(
 
 /**
  * The Pis of this machine: every directory with a Pi's name in the Pis' data folder, by name, with its directories.
- * No folder is no Pi; a folder p4 cannot read fails, never taken for no Pi.
+ * No folder is no Pi; a folder Pi Roam cannot read fails, never taken for no Pi.
  */
 export async function pis(): Promise<{ readonly name: string; readonly dirs: PiDirs }[]> {
 	const root = pisDirsOn(process.platform, process.env, homedir()).data;
@@ -251,7 +251,7 @@ function dirRules(): DirRules {
 	return process.platform === "win32" ? WINDOWS_DIRS : POSIX_DIRS;
 }
 
-/** Throws when the real path `dir` is the home directory or a file system's root: a Pi's directory is p4's own. */
+/** Throws when the real path `dir` is the home directory or a file system's root: a Pi's directory is Pi Roam's own. */
 async function checkOwnPlace(dir: string): Promise<void> {
 	const home = await realpath(homedir());
 	if (dir === home || dir === parse(dir).root) {
@@ -265,7 +265,7 @@ async function checkOwnPlace(dir: string): Promise<void> {
  * through a short link (`checkSocketPaths`). The config directory, the plugin roots and the folders holding them hold
  * what the server reads and runs: they are the person's own (a read-only folder Nix made, a dotfiles repository), so
  * nothing there is made or changed, and one others (or a shared group) may write to is refused (`checkConfigDir`,
- * `checkPluginRoots`); the cache directory holds code Node runs, and p4's own entries of such a cache are removed
+ * `checkPluginRoots`); the cache directory holds code Node runs, and Pi Roam's own entries of such a cache are removed
  * (`openCacheDir`). An existing data directory that is not 0700 is refused.
  */
 const POSIX_DIRS: DirRules = {
@@ -317,7 +317,7 @@ function othersWrite(mode: number): boolean {
  * Throws unless the Pi's config folder `path` may hold what the server reads and runs (its `pi.json`, its keys, its
  * plugin sources): where it exists (through a link too), the user's or root's (a folder Nix made), not writable by
  * others, by its group only when that is the user's private group (`codeDirProblem`). Absent is fine: nothing is
- * loaded from it. Makes and changes nothing: p4 never writes into the config folder.
+ * loaded from it. Makes and changes nothing: Pi Roam never writes into the config folder.
  */
 export async function checkConfigDir(path: string): Promise<void> {
 	if (process.platform === "win32") return;
@@ -371,14 +371,15 @@ export class UntrustedFolder extends Error {
 }
 
 /**
- * What p4 keeps in a Pi's cache directory: Node's compile cache for the workers (the runner's `worker-process.ts`).
- * Nothing else in the directory is p4's: with `--dir` the cache is `<dir>/cache`, a name the owner may use too.
+ * What Pi Roam keeps in a Pi's cache directory: Node's compile cache for the workers (the runner's
+ * `worker-process.ts`). Nothing else in the directory is Pi Roam's: with `--dir` the cache is `<dir>/cache`, a name the
+ * owner may use too.
  */
 const CACHE_ENTRIES = ["node"] as const;
 
 /**
  * The real path of the cache directory `path`, opened as `openPrivateDir` opens one; when others may write to it
- * (`othersWrite`), p4's own entries in it (`CACHE_ENTRIES`) are removed, since others may have changed them, and
+ * (`othersWrite`), Pi Roam's own entries in it (`CACHE_ENTRIES`) are removed, since others may have changed them, and
  * nothing else, unless `path` is a link: what it leads to may be another folder of the owner's, never touched.
  */
 async function openCacheDir(path: string): Promise<string> {
@@ -404,7 +405,7 @@ async function ownDir(path: string): Promise<{ readonly dir: string; readonly mo
 }
 
 /**
- * Throws unless the real path `dir` can be a directory of a Pi's on POSIX: p4's own place (`checkOwnPlace`), this
+ * Throws unless the real path `dir` can be a directory of a Pi's on POSIX: Pi Roam's own place (`checkOwnPlace`), this
  * user's, in a parent others may not change (`checkParent`); its mode.
  */
 async function checkOwnDir(dir: string): Promise<{ readonly mode: number }> {
@@ -433,10 +434,10 @@ async function checkParent(dir: string, own: number): Promise<void> {
 /**
  * Windows: no owner or mode Node can read or set (`stat` answers 0o666 for every file, `chmod` only flips read-only),
  * so a Pi's directories are the owner's through the profile's access list, which keeps everything under `%USERPROFILE%`
- * to the user, SYSTEM and Administrators, as p4's default directories are (`<home>\.config\pi`, `%LOCALAPPDATA%`).
- * Each is made when missing (missing parents in the same make) and refused as p4's own place (`checkOwnPlace`); a data
- * directory outside the profile is warned about, not refused (`warnOutsideProfile`): the owner may have restricted it.
- * The channels need no path check: a pipe's name is a hash (`local-pipe.ts`).
+ * to the user, SYSTEM and Administrators, as Pi Roam's default directories are (`<home>\.config\pi`, `%LOCALAPPDATA%`).
+ * Each is made when missing (missing parents in the same make) and refused as Pi Roam's own place (`checkOwnPlace`); a
+ * data directory outside the profile is warned about, not refused (`warnOutsideProfile`): the owner may have restricted
+ * it. The channels need no path check: a pipe's name is a hash (`local-pipe.ts`).
  */
 const WINDOWS_DIRS: DirRules = {
 	open: async (dirs) => ({

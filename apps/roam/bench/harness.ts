@@ -1,9 +1,9 @@
 // The harness core's numbers (ERNDL-1265), in two parts, every number a metric of the result format
 // (`support/result.ts`).
-// - Applying a holding, in this process, through p4's agent parts (`plugins/harness/agent-parts.ts`), with 10 kinds
-//   each holding one thing whose part gives one tool per granted tick: a grant change of one kind (3 ticks, then 2,
-//   alternating) timed from the holding's value to its extension installed, the registry's publications per apply, the
-//   heap's growth after GC per apply over 1,000 such applies, and the heap one installed part keeps (1,000 kinds
+// - Applying a holding, in this process, through Pi Roam's agent parts (`plugins/harness/agent-parts.ts`), with 10
+//   kinds each holding one thing whose part gives one tool per granted tick: a grant change of one kind (3 ticks, then
+//   2, alternating) timed from the holding's value to its extension installed, the registry's publications per apply,
+//   the heap's growth after GC per apply over 1,000 such applies, and the heap one installed part keeps (1,000 kinds
 //   against none).
 // - Session workers of launched `pi-roam server`s (this checkout's source, or the release with `--release <dir>`), 10
 //   at a time, every one from the same release, flags and compile cache: idle without the harness plugin (a release
@@ -67,7 +67,9 @@ const ROAM =
 	release === undefined
 		? COMMAND
 		: [join(release, "install", "node_modules", "@earendil-works", "pi-roam", "dist", "pi-roam.js")];
-console.log(`p4 from ${release === undefined ? "source" : `the release in ${release}`}, Node ${process.versions.node}`);
+console.log(
+	`Pi Roam from ${release === undefined ? "source" : `the release in ${release}`}, Node ${process.versions.node}`,
+);
 
 const results = benchResults("harness");
 

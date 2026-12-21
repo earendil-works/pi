@@ -24,7 +24,7 @@ const pi = ids.workspace("pi");
 const radius = ids.thing("radius");
 const RADIUS = { kind: "thing", workspace: pi, thing: radius } as const;
 
-const probe = plugin("p4-home-probe");
+const probe = plugin("roam-home-probe");
 const messages = probe.messages({ en: { home: "Home", own: "Own" } });
 
 /** Home's stand-in: an app with no Settings face of its own, its row opening Radius's Settings. */
@@ -109,10 +109,10 @@ describe("a Settings face's way up by where it was opened from", () => {
 					workspace: pi,
 					kind: ids.kind("pi.things.pi"),
 					name: "Root",
-					things: [{ thing: radius, kind: ids.kind("p4-home-probe.account"), name: "Radius", ticks: ["read"] }],
+					things: [{ thing: radius, kind: ids.kind("roam-home-probe.account"), name: "Radius", ticks: ["read"] }],
 				},
 				builtIns: ["things"],
-				facets: [{ name: "p4-home-probe", facet }],
+				facets: [{ name: "roam-home-probe", facet }],
 				address,
 			},
 			context,

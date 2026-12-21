@@ -17,19 +17,19 @@
 // access: it is off until an owner turns it on, an owner's, closed when turned off, its server id new only for another
 // account; the Pi's name at Radius is an owner's, within Radius's bound, carried by each connect and sent at once on a
 // rename while the link is up; only the owner's channels (by principal id and organization, whatever kind), Radius users', guests' and
-// joiners' and join grants' under the join prefix are opened; a joiner's is admitted only once p4 signed it in, never
-// by a header of the page's own; the report names the live admissions; a join grant's redemption is answered once
+// joiners' and join grants' under the join prefix are opened; a joiner's is admitted only once Pi Roam signed it in,
+// never by a header of the page's own; the report names the live admissions; a join grant's redemption is answered once
 // Radius took the report naming the user; once replaced the
 // link connects without `replace=1`; a response body goes within the relay's credit, a request body's parts are
-// credited once p4 took them, a head the relay would refuse fails only its channel; only the expected shell frames the
-// page; the sign-in route trusts its marks only on a request the relay admitted; a channel's end closes the loopback
-// socket it paused, reading p4's answer. This device's forwards: a private one looks unknown to visitors and every one
-// to anyone but the owner, p4's own port is never reached, another page's WebSocket gets no owner's access, visitors
-// hold at most so many channels and theirs end once the forward is private, a redirect to the program's address points
-// at the forward, and the device forwards only while remote access is on. A Radius machine's forwards: only this Pi's
-// tag makes a forward its, opening a port forwarded already changes that forward, an agent without the feature can't
-// forward. The channel, revocation and end-to-end cases need a pi-env daemon (`PI_ROAM_PI_ENV_DAEMONS` in a copy, which
-// has no cargo build).
+// credited once Pi Roam took them, a head the relay would refuse fails only its channel; only the expected shell frames
+// the page; the sign-in route trusts its marks only on a request the relay admitted; a channel's end closes the
+// loopback socket it paused, reading Pi Roam's answer. This device's forwards: a private one looks unknown to visitors
+// and every one to anyone but the owner, Pi Roam's own port is never reached, another page's WebSocket gets no owner's
+// access, visitors hold at most so many channels and theirs end once the forward is private, a redirect to the
+// program's address points at the forward, and the device forwards only while remote access is on. A Radius machine's
+// forwards: only this Pi's tag makes a forward its, opening a port forwarded already changes that forward, an agent
+// without the feature can't forward. The channel, revocation and end-to-end cases need a pi-env daemon
+// (`PI_ROAM_PI_ENV_DAEMONS` in a copy, which has no cargo build).
 // Run by hand, not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/radius/test/mutations.ts
 
@@ -659,7 +659,7 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: '"kind":"joining"',
 	},
 	{
-		rule: "a joiner's channel is admitted only once p4 signed its admission in",
+		rule: "a joiner's channel is admitted only once Pi Roam signed its admission in",
 		file: `${R}/remote-http.ts`,
 		find: 'const admit = pass.kind === "admit" && pass.admits() ? pass.admission : undefined;',
 		replace: 'const admit = pass.kind === "admit" ? pass.admission : undefined;',
@@ -732,7 +732,7 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "at most the window unacknowledged",
 	},
 	{
-		rule: "a request body's parts are credited once p4 took them",
+		rule: "a request body's parts are credited once Pi Roam took them",
 		file: `${R}/remote-http.ts`,
 		find: 'if (!over && bytes > 0) sink.control({ version: 2, type: "credit", connection_id: id, bytes });',
 		replace: "",
@@ -812,12 +812,12 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "unknown to",
 	},
 	{
-		rule: "a forward never reaches p4's own port",
+		rule: "a forward never reaches Pi Roam's own port",
 		file: `${R}/remote-forward.ts`,
 		find: "forward.port === ask.ownPort || ",
 		replace: "",
 		tests: FORWARD,
-		fails: "p4's own port looks unknown",
+		fails: "Pi Roam's own port looks unknown",
 	},
 	{
 		rule: "another page's WebSocket gets no owner's access to a forward",
@@ -907,12 +907,12 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "no earlier opening's refusal",
 	},
 	{
-		rule: "a channel's end closes the loopback socket it paused, reading p4's answer to its close",
+		rule: "a channel's end closes the loopback socket it paused, reading Pi Roam's answer to its close",
 		file: `${R}/remote-socket.ts`,
 		find: "\t\tsocket.resume();\n",
 		replace: "",
 		tests: [`${R}/test/remote-socket.test.ts`],
-		fails: "p4's side of the loopback socket closed",
+		fails: "Pi Roam's side of the loopback socket closed",
 	},
 	{
 		rule: "a Radius server id is the relay's only as a UUID",

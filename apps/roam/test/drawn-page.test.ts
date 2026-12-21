@@ -35,7 +35,7 @@ import {
 import { pluginFile } from "./support.ts";
 import { paging } from "./test-app-page.ts";
 
-const PROBE = "p4-app-link-probe.app";
+const PROBE = "roam-app-link-probe.app";
 
 /** The things layer's `Locate`, as a hold frame names its contract. */
 const LOCATE = "pi.things.locate";
@@ -112,7 +112,7 @@ function Other({ path, route }) {
 
 /**
  * The app `other.app` as a user plugin hosting a view of the test app: `version` on its root (`data-other`), a piece of
- * one segment of its own, then the hosted view `p4-test-app.<child>` at its focus with `route.inner`, its changes
+ * one segment of its own, then the hosted view `roam-test-app.<child>` at its focus with `route.inner`, its changes
  * through the app's `route`; a link to A (`[data-go]`) and the chrome's app tiles.
  */
 function hosting(version: string, child: string): string {
@@ -135,7 +135,7 @@ function Other({ path, focus, route }) {
 	return (
 		<div data-other="${version}">
 			<a data-go="" href={to}>A</a>
-			<HostedView target={focus} view="p4-test-app.${child}" piece={route.inner} onPiece={onPiece} />
+			<HostedView target={focus} view="roam-test-app.${child}" piece={route.inner} onPiece={onPiece} />
 			<AppTiles />
 		</div>
 	);
@@ -254,7 +254,7 @@ for (const [form, viewport] of [
 						} else await installOther(page, O, "2");
 						await keptPageDropped(page, `/at/w/${A}?from=other.app`);
 						await releaseFrames(page);
-						await at(page, pathTo([pi, A], "?app=p4-test-app.app"));
+						await at(page, pathTo([pi, A], "?app=roam-test-app.app"));
 						await page.browser.wait(`document.querySelector("[data-app]") !== null`);
 					},
 					{ plugins: WATCHED, viewport, chrome: true },
@@ -277,7 +277,7 @@ for (const [form, viewport] of [
 						await mkdir(page.server.userRoot, { recursive: true });
 						await load("1", true);
 						const start = pathTo([pi, A, C], "/-/details?app=other.app");
-						const destination = pathTo([pi, A], "?app=p4-test-app.app");
+						const destination = pathTo([pi, A], "?app=roam-test-app.app");
 						const arrival = `/at/w/${A}?from=other.app`;
 						await recordFrames(page);
 						await page.open(start);
@@ -376,10 +376,10 @@ for (const [form, viewport] of [
 						await mkdir(page.server.userRoot, { recursive: true });
 						await load("1", "items");
 						const start = pathTo([pi, A, C], "/-/details/p1?app=other.app");
-						const destination = pathTo([pi, A], "?app=p4-test-app.app");
-						const tile = `document.querySelector('[data-app-tile="p4-test-app.global"]')?.getAttribute("href")`;
+						const destination = pathTo([pi, A], "?app=roam-test-app.app");
+						const tile = `document.querySelector('[data-app-tile="roam-test-app.global"]')?.getAttribute("href")`;
 						// The switcher's entry for C in the global app: C's arrival address, naming that app outright.
-						const tileTo = `/at/w/${C}?app=p4-test-app.global`;
+						const tileTo = `/at/w/${C}?app=roam-test-app.global`;
 						const arrival = `/at/w/${A}?from=other.app`;
 						await recordFrames(page);
 						await page.open(start);
@@ -467,7 +467,7 @@ for (const [form, viewport] of [
 							[pi, A, C],
 							`${change === "inner" ? "/-/details/p1" : "/-/details"}?app=other.app`,
 						);
-						const destination = pathTo([pi, A], "?app=p4-test-app.app");
+						const destination = pathTo([pi, A], "?app=roam-test-app.app");
 						const corrected = pathTo([pi, A, C], `${change === "inner" ? "/-/details" : ""}?app=other.app`);
 						const arrival = `/at/w/${A}?from=other.app`;
 						await recordFrames(page);

@@ -1,4 +1,4 @@
-// The chrome serves Chord's language contract from the person's p4 preference: reads and writes it, also after a
+// The chrome serves Chord's language contract from the person's Pi Roam preference: reads and writes it, also after a
 // restart.
 
 import assert from "node:assert/strict";

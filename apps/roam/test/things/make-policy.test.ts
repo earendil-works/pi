@@ -53,7 +53,7 @@ const SEEN = { prepared: [] as string[], making: [] as unknown[] };
 let gate: Promise<void> | undefined;
 
 const SERVER = {
-	name: "p4-test-made-server",
+	name: "roam-test-made-server",
 	facet: defineFacet((host) =>
 		thingServer(host, Server, {
 			policy: {

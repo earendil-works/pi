@@ -8,7 +8,7 @@ import { Review } from "./contract.ts";
 export default defineFacet((_host, self) => {
 	self.contribute(HarnessPlugins, [
 		defineExtension({
-			name: "p4-test-request-raise-probe",
+			name: "roam-test-request-raise-probe",
 			tools: [
 				defineTool({
 					name: "request_raise_probe__review",

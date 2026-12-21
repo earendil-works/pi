@@ -1,5 +1,5 @@
 // An app drawing a place it can't show (`app-cannot-show.tsx`, `AppCannotShow`; target §21) in a browser on the test
-// app, whose `p4-test-app.app` shows only targets below one of its kind's places, at a phone's width: "<App> can't show
+// app, whose `roam-test-app.app` shows only targets below one of its kind's places, at a phone's width: "<App> can't show
 // <place>." with the place's name, Open with its default (a 48 px target) replacing the address with the target's own
 // view (`["replaceState"]`, so Back skips the screen that couldn't show it). The rest on page stand-ins
 // (`app-cannot-show.stand-ins.test.tsx`): the desktop's run, the other apps as tiles, the app's start. Skipped without
@@ -12,7 +12,7 @@ import { BROWSER_SKIP, type OpenedPage, PHONE } from "@earendil-works/pi-roam/v1
 import { at, historyMoves, pathTo, recordHistory } from "../../../test/page-tools.ts";
 import { paging, personOf } from "../../../test/test-app-page.ts";
 
-const CANNOT = "[data-things-app-cannot-show='p4-test-app.app']";
+const CANNOT = "[data-things-app-cannot-show='roam-test-app.app']";
 
 /** The text of the first element matching `selector`. */
 function text(page: OpenedPage, selector: string): Promise<string | undefined> {
@@ -33,7 +33,7 @@ describe("an app that can't show a place", { skip: BROWSER_SKIP }, () => {
 				await page.browser.wait(`location.search.startsWith("?view=")`);
 				const own = await page.browser.evaluate<string>("location.pathname + location.search");
 				await recordHistory(page);
-				await page.open(pathTo([pi, place], "?app=p4-test-app.app"));
+				await page.open(pathTo([pi, place], "?app=roam-test-app.app"));
 				await page.browser.wait(`document.querySelector(${JSON.stringify(CANNOT)}) !== null`);
 				assert.equal(await text(page, `${CANNOT} h2`), "App can't show Place.");
 				const button = `${CANNOT} [data-things-open-default]`;

@@ -68,7 +68,7 @@ describe("a plugin's names", () => {
 			"pi.markdown-documents declares pi.markdown-documents.document",
 		);
 		assert.equal(pluginOfName(ids.kind("acme.polls.poll")), "acme.polls");
-		assert.equal(pluginOfName(ids.kind("p4-test-app.board")), "p4-test-app");
+		assert.equal(pluginOfName(ids.kind("roam-test-app.board")), "roam-test-app");
 	});
 
 	it("reads a registry row's contributor as Chord names it: its folder's path in its root", () => {

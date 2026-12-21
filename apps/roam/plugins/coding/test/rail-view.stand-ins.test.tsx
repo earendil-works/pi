@@ -284,7 +284,7 @@ for (const viewport of [DESKTOP, PHONE]) {
 }
 
 /** The test app's app a place opens with. */
-const BOARD = ids.view("p4-test-app.global");
+const BOARD = ids.view("roam-test-app.global");
 
 /** The test app's page facet (its apps). */
 const TEST_APP = [{ name: "test-app", facet: testApp }];
@@ -1029,7 +1029,7 @@ for (const viewport of [DESKTOP, PHONE]) {
 					viewport,
 					facets: [{ name: "coding-deep-pins", facet: codingDeepPins }],
 					thingsInP3: [
-						{ thing: ids.thing("plan"), kind: ids.kind("p4-test.plain"), name: "Plan", ticks: ["read"] },
+						{ thing: ids.thing("plan"), kind: ids.kind("roam-test.plain"), name: "Plan", ticks: ["read"] },
 					],
 				},
 				context,

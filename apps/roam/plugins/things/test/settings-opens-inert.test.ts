@@ -17,12 +17,12 @@ describe("an app an inert row's Opens with names", { skip: BROWSER_SKIP }, () =>
 				async (page, { pi, A, C }, writes) => {
 					await writes.store((store, ctx) =>
 						store.setOpensWith(
-							{ workspace: A, opensWith: { kind: "app", app: ids.view("p4-test-app.global") } },
+							{ workspace: A, opensWith: { kind: "app", app: ids.view("roam-test-app.global") } },
 							ctx,
 						),
 					);
 					await page.open(`/w/${pi}/${A}/${C}`);
-					await page.browser.wait(`document.querySelector("[data-app]")?.dataset.app === "p4-test-app.global"`);
+					await page.browser.wait(`document.querySelector("[data-app]")?.dataset.app === "roam-test-app.global"`);
 					assert.equal(await page.browser.evaluate(`document.querySelector("[data-app]").dataset.root`), A);
 					// Kim is inert at A: A itself is not available to her.
 					await page.open(`/w/${pi}/${A}`);

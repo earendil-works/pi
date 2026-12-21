@@ -53,7 +53,7 @@ const Lathe = testNames.thing("lathe", {
 
 /** The lathe's plugin as a host loads it. */
 const LATHE: PluginFacet<PiRoamPrincipal> = {
-	name: "p4-test-lathe",
+	name: "roam-test-lathe",
 	facet: defineFacet((host) => thingServer(host, Lathe, { implement: () => ({ doTune: async () => null }) })),
 };
 

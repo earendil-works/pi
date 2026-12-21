@@ -11,7 +11,7 @@ import type { Named } from "./answer.ts";
  */
 export function namedBy(after: PluginRows, before: PluginRows): Named {
 	return (plugin) => {
-		// A record names plugins by their Chord names: one enters p4 here.
+		// A record names plugins by their Chord names: one enters Pi Roam here.
 		const path = plugin as PluginPath;
 		const name = after.byPath(path)?.manifest?.name ?? before.byPath(path)?.manifest?.name;
 		return name === undefined ? plugin : `${name} (${plugin})`;

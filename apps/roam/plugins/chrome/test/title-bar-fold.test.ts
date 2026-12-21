@@ -41,7 +41,7 @@ describe("how many items show in a room", () => {
 });
 
 /** The global app's piece with items in the bar. */
-const BAR = "/-/bar?app=p4-test-app.global";
+const BAR = "/-/bar?app=roam-test-app.global";
 
 /** The items in tree order, as `BarItems` declares them (`popup`: the one opening a popup of its own). */
 const DECLARED = ["a", "b", "c", "d", "e", "popup", "f"];

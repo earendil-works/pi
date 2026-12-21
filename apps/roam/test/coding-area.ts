@@ -19,8 +19,8 @@ export const SIDE = "test/plugins/coding-side";
 /** Writes a finished tool call into a session's conversation. */
 export const ANSWER = "test/plugins/transcript-answer";
 /** The entries' parts. */
-export const NOTES = "p4-test-coding-side.notes";
-export const OTHER = "p4-test-coding-side.other";
+export const NOTES = "roam-test-coding-side.notes";
+export const OTHER = "roam-test-coding-side.other";
 export const GONE = "gone-side.pane";
 
 /** A side entry, as the owner's single-file plugin a case writes and removes (titled with a built-in's text). */

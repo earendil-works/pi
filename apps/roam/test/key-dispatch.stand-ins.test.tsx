@@ -147,8 +147,8 @@ describe("the traces, on a Mac", () => {
 		assert.deepEqual(seen.ran, ["clear session", "open"]);
 		const decision = decided();
 		assert.deepEqual(decision.kind === "run" && decision.press.bound, [
-			"p4-test-commands-probe.clear",
-			"p4-test-commands-probe.open",
+			"roam-test-commands-probe.clear",
+			"roam-test-commands-probe.open",
 		]);
 	});
 
@@ -490,7 +490,7 @@ describe("a page answered", () => {
 		await opened("session", true);
 		press('[data-composer="session"]', { key: "i", code: "KeyI", metaKey: true });
 		await waitFor(() =>
-			assert.deepEqual(seen.failures, ["p4-test-commands-probe.refuse: Not allowed here"], "the failure shown"),
+			assert.deepEqual(seen.failures, ["roam-test-commands-probe.refuse: Not allowed here"], "the failure shown"),
 		);
 	});
 
@@ -498,23 +498,23 @@ describe("a page answered", () => {
 		const shown = await opened("session", true);
 		press('[data-composer="session"]', { key: "u", code: "KeyU", metaKey: true });
 		await waitFor(() =>
-			assert.deepEqual(seen.failures, ["p4-test-commands-probe.fail: it broke"], "the failure shown"),
+			assert.deepEqual(seen.failures, ["roam-test-commands-probe.fail: it broke"], "the failure shown"),
 		);
 		const errors = shown.errors.map((error) => JSON.stringify(error));
 		page = undefined;
 		await shown.close(context);
-		assert.ok(errors.length === 1 && errors[0]?.includes("p4-test-commands-probe.fail"), "reported once");
+		assert.ok(errors.length === 1 && errors[0]?.includes("roam-test-commands-probe.fail"), "reported once");
 	});
 
 	it("catches a handler's synchronous throw at the one invocation boundary: reported, told to the menu", async () => {
 		const shown = await opened("session", true);
 		const event = press('[data-composer="session"]', { key: "y", code: "KeyY", metaKey: true });
-		assert.deepEqual(seen.failures, ["p4-test-commands-probe.throw: thrown at once"], "the throw told to the menu");
+		assert.deepEqual(seen.failures, ["roam-test-commands-probe.throw: thrown at once"], "the throw told to the menu");
 		assert.equal(event.defaultPrevented, true);
 		const errors = shown.errors.map((error) => JSON.stringify(error));
 		page = undefined;
 		await shown.close(context);
-		assert.ok(errors.length === 1 && errors[0]?.includes("p4-test-commands-probe.throw"), "reported once");
+		assert.ok(errors.length === 1 && errors[0]?.includes("roam-test-commands-probe.throw"), "reported once");
 	});
 
 	it("takes only an object holding a page as a page: a handler's arrow answering another value is ignored", async () => {

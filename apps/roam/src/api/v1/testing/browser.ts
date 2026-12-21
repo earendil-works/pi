@@ -1,8 +1,8 @@
-// p4's browser driver for page tests (`/v1/testing`): a headless Chromium (`CHROMIUM_BIN`) over the DevTools protocol.
-// One Chromium per test process, each page (`Browser`) in a browser context and window of its own: a page's start costs
-// a context (about 60 ms), not a Chromium (300 ms to start, 100 ms to 900 ms to stop). Outside the test runner a
-// Chromium lives while a page of it is open, so a script that closed its pages exits. Browser tests run only when asked
-// (`PI_ROAM_BROWSER_TESTS=1` with `CHROMIUM_BIN`), never in a plain `npm test`.
+// Pi Roam's browser driver for page tests (`/v1/testing`): a headless Chromium (`CHROMIUM_BIN`) over the DevTools
+// protocol. One Chromium per test process, each page (`Browser`) in a browser context and window of its own: a page's
+// start costs a context (about 60 ms), not a Chromium (300 ms to start, 100 ms to 900 ms to stop). Outside the test
+// runner a Chromium lives while a page of it is open, so a script that closed its pages exits. Browser tests run only
+// when asked (`PI_ROAM_BROWSER_TESTS=1` with `CHROMIUM_BIN`), never in a plain `npm test`.
 //
 // Its waits, DevTools calls among them, have no deadline of their own (a deadline races the machine's speed): the
 // case's timeout is the hang guard, and a case that times out names the wait it stopped in, with the page's address,

@@ -1,9 +1,9 @@
 // A Pi as the app knows it (Pi.swift): its identity, the value a window keeps across launches, comes back as it was
 // stored, in the stored format a version before wrote (a Radius Pi's added beside it); a Radius Pi is named by its
 // server id's first group where no source names it, has no command and is reached through Radius by the default
-// Pi; p4's rule for a Pi's name; where no source says, a Pi is reached in the Pis folder of the app's home folder;
-// the command that starts it is `pi-roam` or `pi-roam --pi <name>`, none for a name p4 does not take. The Pis folder:
-// the Pis' data directories lie where the shared fixture of every Pi tool's paths
+// Pi; Pi Roam's rule for a Pi's name; where no source says, a Pi is reached in the Pis folder of the app's home folder;
+// the command that starts it is `pi-roam` or `pi-roam --pi <name>`, none for a name Pi Roam does not take. The Pis
+// folder: the Pis' data directories lie where the shared fixture of every Pi tool's paths
 // (`packages/env/docs/platform-paths.json`) puts them on macOS, also when it sets the `XDG_*` variables, which macOS
 // reads none of; the default Pi is the one named `default` under the home folder the app sees. Nothing here reads or
 // makes the Mac's own folders.
@@ -72,7 +72,7 @@ import Testing
 		#expect(Pi.ID.defaultPi.command == "pi-roam")
 		#expect(Pi.ID.local(name: "dev").command == "pi-roam --pi dev")
 		#expect(Pi.ID.local(name: "a-1_b").command == "pi-roam --pi a-1_b")
-		// A name p4 does not take (a restored value) makes no command.
+		// A name Pi Roam does not take (a restored value) makes no command.
 		for name in ["_x", "-x", "x; rm -rf ~", String(repeating: "a", count: 33), ""] {
 			#expect(Pi.ID.local(name: name).command == nil, "\(name)")
 		}

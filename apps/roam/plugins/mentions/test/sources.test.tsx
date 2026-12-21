@@ -33,7 +33,7 @@ async function opened(failing?: { readonly name: string }): Promise<PageStandIns
 				workspace: pi,
 				kind: ids.kind("pi.things.pi"),
 				name: "Root",
-				children: [{ workspace: team, kind: ids.kind("p4-test.place"), name: "Team" }],
+				children: [{ workspace: team, kind: ids.kind("roam-test.place"), name: "Team" }],
 			},
 		},
 		context,

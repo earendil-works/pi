@@ -2,7 +2,7 @@
 // (a copy of the plugin edited and applied, `kindE2E`, with a faux model): the agent is offered no bash before, after its
 // worker facet is reloaded (a real edit, the harness given the new facet) and after its server facet is reloaded (the
 // kind registered anew: gated, then in force again), and nothing is reported.
-// p4-test: heavy (applies with builds: a few at once, scripts/test-plan.ts)
+// roam-test: heavy (applies with builds: a few at once, scripts/test-plan.ts)
 
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";

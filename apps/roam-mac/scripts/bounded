@@ -1,6 +1,6 @@
 #!/usr/bin/perl
 # Runs a command in a process group of its own and kills the whole group after a number of seconds (exit 124), so a
-# step that hangs fails, with every process it started that stayed in its group (a daemon that leaves it, as p4's
+# step that hangs fails, with every process it started that stayed in its group (a daemon that leaves it, as Pi Roam's
 # supervisor does, is its own command's to stop). An interrupt or a termination of this script reaches the group too.
 #
 #   scripts/bounded <seconds> <command> [arguments…]

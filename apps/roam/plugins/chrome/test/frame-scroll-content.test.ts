@@ -12,7 +12,7 @@ import { LOOKS, MAIN, tallPage } from "./tall-page.ts";
 describe("a view's content in the main area (ERNDL-1186)", { skip: BROWSER_SKIP }, () => {
 	for (const [size, viewport] of LOOKS) {
 		it(`sticks a view's sticky element at the main area's top inset, below the bar (${size})`, async () => {
-			await tallPage(viewport, "p4-test-tall-view.tall", async (browser) => {
+			await tallPage(viewport, "roam-test-tall-view.tall", async (browser) => {
 				await browser.evaluate(`void (${MAIN}.scrollTop = 500)`);
 				const head = await browser.box("[data-tall-sticky]");
 				const bar = await browser.box("[data-top-bar]");
@@ -23,7 +23,7 @@ describe("a view's content in the main area (ERNDL-1186)", { skip: BROWSER_SKIP 
 
 		// Opus, review round 2: a view's absolutely placed element has to scroll with the view, as it did in the document.
 		it(`scrolls what a view places absolutely with the view (${size})`, async () => {
-			await tallPage(viewport, "p4-test-tall-view.tall", async (browser) => {
+			await tallPage(viewport, "roam-test-tall-view.tall", async (browser) => {
 				await browser.evaluate(`void (document.querySelector("[data-tall-mark]").style.top = "300px")`);
 				await browser.evaluate(`void (${MAIN}.scrollTop = 200)`);
 				const mark = await browser.box("[data-tall-mark]");
@@ -33,7 +33,7 @@ describe("a view's content in the main area (ERNDL-1186)", { skip: BROWSER_SKIP 
 		});
 
 		it(`scrolls a control focused past the window's end into view in the main area, not the document (${size})`, async () => {
-			await tallPage(viewport, "p4-test-tall-view.tall", async (browser) => {
+			await tallPage(viewport, "roam-test-tall-view.tall", async (browser) => {
 				await browser.evaluate(`document.querySelector("[data-tall-field]").focus()`);
 				const field = await browser.box("[data-tall-field]");
 				const main = await browser.box("[data-frame] > main");
@@ -47,7 +47,7 @@ describe("a view's content in the main area (ERNDL-1186)", { skip: BROWSER_SKIP 
 
 		// Astra, review round 1: without the bar above the main area, a view's fixed toolbar took the bar's clicks.
 		it(`keeps the bar above a view's fixed element at the window's top (${size})`, async () => {
-			await tallPage(viewport, "p4-test-tall-view.tall", async (browser) => {
+			await tallPage(viewport, "roam-test-tall-view.tall", async (browser) => {
 				await browser.evaluate(`void document.querySelector("[data-tall]").append(Object.assign(
 					document.createElement("div"),
 					{ style: "position: fixed; inset: 0 0 auto 0; block-size: 120px; z-index: 9999; background: red" },

@@ -1,5 +1,5 @@
 // An SSH host's connection options (`ssh-connection.ts`): the target as prepared, and the daemon of the system pi-env
-// detects, as p4 finds it; a system with none fails the start, naming the system.
+// detects, as Pi Roam finds it; a system with none fails the start, naming the system.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -19,7 +19,7 @@ const TARGET: SshTarget = {
 
 const LINUX: RemotePlatform = { platform: "linux", arch: "x64", home: "/home/anna", warnings: [] };
 
-/** The options `connectTo` hands pi-env, with `found` as the daemons p4 finds. */
+/** The options `connectTo` hands pi-env, with `found` as the daemons Pi Roam finds. */
 function optionsOf(found: string | undefined): SshConnectOptions {
 	let given: SshConnectOptions | undefined;
 	connectTo(TARGET, {
@@ -34,14 +34,14 @@ function optionsOf(found: string | undefined): SshConnectOptions {
 }
 
 describe("an SSH host's connection", () => {
-	it("is made for the prepared target, with the daemon p4 finds for the detected system", () => {
+	it("is made for the prepared target, with the daemon Pi Roam finds for the detected system", () => {
 		const options = optionsOf("/daemons/pi-env-linux-x64/pi-env");
 		const { revision: _revision, ...address } = TARGET;
 		assert.deepEqual({ ...options, binary: undefined }, { ...address, binary: undefined });
 		assert.equal(typeof options.binary === "function" && options.binary(LINUX), "/daemons/pi-env-linux-x64/pi-env");
 	});
 
-	it("fails its start for a system p4 has no daemon for, naming it", () => {
+	it("fails its start for a system Pi Roam has no daemon for, naming it", () => {
 		const { binary } = optionsOf(undefined);
 		assert.throws(() => typeof binary === "function" && binary(LINUX), /no pi-env daemon for linux-x64/);
 	});

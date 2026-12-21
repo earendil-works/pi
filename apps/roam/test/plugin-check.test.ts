@@ -17,7 +17,7 @@ import { scaffoldPlugin } from "../src/plugin-kit/scaffold.ts";
 /** This checkout's `apps/roam`: the scaffold reads its recipe. */
 const APP = fileURLToPath(new URL("..", import.meta.url));
 
-/** The p4 version the repositories are checked against. */
+/** The Pi Roam version the repositories are checked against. */
 const VERSION = "1.12.0";
 
 /** A one-plugin repository (layout A) that breaks nothing, by file. */
@@ -84,7 +84,7 @@ describe("pi-roam plugin check", () => {
 		assert.deepEqual(await check(t, plugin()), []);
 	});
 
-	it("package.json: type, the p4 peer, the dependencies, the dev dependency, the version", async (t) => {
+	it("package.json: type, the @earendil-works/pi-roam peer, the dependencies, the dev dependency, the version", async (t) => {
 		const cases: [Record<string, string>, RegExp][] = [
 			[withPackage(plugin(), (pkg) => delete pkg.type), /^error package\.json: "type": "module" is missing/],
 			[

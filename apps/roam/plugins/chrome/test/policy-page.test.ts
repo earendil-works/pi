@@ -1,10 +1,10 @@
-// The owner's Policy page (`policy-page.tsx`, the Plugins app's `-/policy`) in a browser on p4's real server, the Pi's
-// own pi.json locking Pi's MCP files and naming a kind no plugin registers: This Pi's Policy row on Pi's Settings opens
-// it (one push), which shows the lock in force and the entry waiting for its plugin; Back returns to Pi's Settings; the
-// deep link lands on it directly. Phone and desktop. With the coding plugin left out, the deep link still lands on it
-// (it is the chrome's Plugins app's piece, not the coding app's). Shown, an edit of its lock row applied (a copy of the
-// plugin, the row marked), the new code draws the row with the same words. Skipped without `PI_ROAM_BROWSER_TESTS=1` and
-// `CHROMIUM_BIN`.
+// The owner's Policy page (`policy-page.tsx`, the Plugins app's `-/policy`) in a browser on Pi Roam's real server, the
+// Pi's own pi.json locking Pi's MCP files and naming a kind no plugin registers: This Pi's Policy row on Pi's Settings
+// opens it (one push), which shows the lock in force and the entry waiting for its plugin; Back returns to Pi's
+// Settings; the deep link lands on it directly. Phone and desktop. With the coding plugin left out, the deep link still
+// lands on it (it is the chrome's Plugins app's piece, not the coding app's). Shown, an edit of its lock row applied (a
+// copy of the plugin, the row marked), the new code draws the row with the same words. Skipped without
+// `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";

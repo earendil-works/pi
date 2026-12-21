@@ -132,7 +132,7 @@ async function running(harness: OpenHarness, id = ROOT_CONVERSATION_ID): Promise
 	);
 }
 
-/** How many times p4 stopped the main conversation (`StopsDoc`). */
+/** How many times Pi Roam stopped the main conversation (`StopsDoc`). */
 async function stops(harness: OpenHarness): Promise<number> {
 	return (await harness.durable.snapshot(StopsDoc, ROOT_CONVERSATION_ID, context))?.count ?? 0;
 }

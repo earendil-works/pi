@@ -15,8 +15,8 @@ import { useState } from "react";
 
 /** A command the sheet's content handles. */
 const Save: Command = {
-	id: "p4-test-sheet.save",
-	title: plugin("p4-test-sheet")
+	id: "roam-test-sheet.save",
+	title: plugin("roam-test-sheet")
 		.messages({ en: { save: "Save" } })
 		.message("save"),
 };

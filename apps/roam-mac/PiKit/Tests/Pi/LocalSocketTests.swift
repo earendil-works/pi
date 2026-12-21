@@ -75,7 +75,7 @@ private let answer = #"{"kind":"answer"}"#
 	/// `sockaddr_un` holds (103 bytes and its NUL): the exchange connects to the path itself up to 252 bytes, the
 	/// longest a socket address holds, and refuses a longer one without asking.
 	///
-	/// The test's Pi binds through a short link to its directory, as p4 does (`packages/env/docs/paths.md`).
+	/// The test's Pi binds through a short link to its directory, as Pi Roam does (`packages/env/docs/paths.md`).
 	@Test(
 		arguments: [
 			(104, nil), (252, nil), (253, "the socket path is 253 bytes, longer than the 252 a socket address holds"),

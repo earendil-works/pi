@@ -10,7 +10,7 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { testServer, within } from "@earendil-works/pi-roam/v1/testing";
 
-const NAME = "p4-test-config-probe.json";
+const NAME = "roam-test-config-probe.json";
 
 describe("a plugin's config file", () => {
 	it("is followed by its keeper, whose report of each edit `check` waits for", async (t) => {

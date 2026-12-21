@@ -95,7 +95,7 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 		const w = await codingWorld(DESKTOP, "light", "owner", ["test/plugins/coding-frame-probe"]);
 		try {
 			const { browser } = w.page;
-			await w.page.open(pathTo([w.pi, w.p3], "?app=p4-coding-frame-probe.app"));
+			await w.page.open(pathTo([w.pi, w.p3], "?app=roam-coding-frame-probe.app"));
 			// In the frame's own header; no status at all until the facts are in.
 			const mark = `document.querySelector("[data-coding-title-mark]")?.dataset.codingTitleMark`;
 			// The session's facts read: idle, its own icon.

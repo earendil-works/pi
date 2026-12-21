@@ -27,12 +27,12 @@ import { type ComponentProps, useEffect, useState } from "react";
 const pi = ids.workspace("pi");
 
 /** The address the page starts at; moves to it (the page keying its entry) change nothing. */
-const START = `/w/${pi}/-/bad?app=p4-piece-probe.app`;
+const START = `/w/${pi}/-/bad?app=roam-piece-probe.app`;
 
 /** An app whose piece is one segment, `ok`, or none: anything else is no piece of its. */
-const probe = plugin("p4-piece-probe");
+const probe = plugin("roam-piece-probe");
 const messages = probe.messages({ en: { app: "Piece" } });
-const APP = "p4-piece-probe.app";
+const APP = "roam-piece-probe.app";
 const pieceWeb = defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 	appView<string | undefined>(self, {
@@ -54,9 +54,9 @@ const pieceWeb = defineFacet((_host, self) => {
 const gearSeen = { drawing: [] as (string | undefined)[] };
 
 /** An app declaring its Settings piece (`~settings`), whose gear opens the place's Settings face from its first render. */
-const gear = plugin("p4-gear-probe");
+const gear = plugin("roam-gear-probe");
 const gearMessages = gear.messages({ en: { app: "Gear" } });
-const GEAR = "p4-gear-probe.app";
+const GEAR = "roam-gear-probe.app";
 const gearWeb = defineFacet((_host, self) => {
 	self.contribute(Translations, gearMessages.translations);
 	appView(self, {
@@ -161,7 +161,7 @@ function opened(address = START): Promise<PageStandIns> {
 		{
 			tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" },
 			builtIns: ["things"],
-			facets: [{ name: "p4-piece-probe", facet: pieceWeb }],
+			facets: [{ name: "roam-piece-probe", facet: pieceWeb }],
 			address,
 		},
 		context,
@@ -294,7 +294,7 @@ describe("an open from inside an app", () => {
 					opensWith: { kind: "app", app: ids.view(GEAR) },
 				},
 				builtIns: ["things"],
-				facets: [{ name: "p4-gear-probe", facet: gearWeb }],
+				facets: [{ name: "roam-gear-probe", facet: gearWeb }],
 				// The place's own address, naming no app: the page resolves its Opens with, in place.
 				address: `/w/${pi}`,
 			},

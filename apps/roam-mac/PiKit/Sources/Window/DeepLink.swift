@@ -14,9 +14,9 @@
 // 128 characters, so nothing percent-encoded); the rest of the path, with the query and the fragment as written, is the
 // route (`/` when no path follows the id), the whole URL at most `maxLength` characters. A route is a page's
 // (`checkRoute`): none starting `//`, no path segment that does not decode or decodes to a `/`, `\` or NUL, no `.` or
-// `..` segment, and no first segment `_pi-roam` or `_p4` (p4's own), segments decoded (`%2e` is `.`). Anything else is
-// `refused` (LinkOpener.swift: logged, never shown, never acted on). The app reads neither further: it asks the default
-// Pi which Pi the id names (PiLookUp.swift) and opens that Pi at the route.
+// `..` segment, and no first segment `_pi-roam` or `_p4` (Pi Roam's own), segments decoded (`%2e` is `.`). Anything
+// else is `refused` (LinkOpener.swift: logged, never shown, never acted on). The app reads neither further: it asks the
+// default Pi which Pi the id names (PiLookUp.swift) and opens that Pi at the route.
 
 import Foundation
 
@@ -77,7 +77,7 @@ struct DeepLink: Equatable, Sendable {
 			segments.append(decoded)
 		}
 		guard !segments.contains(where: { $0 == "." || $0 == ".." }) else { throw .refused("a dot segment") }
-		guard segments.first != "_pi-roam", segments.first != "_p4" else { throw .refused("p4's own route") }
+		guard segments.first != "_pi-roam", segments.first != "_p4" else { throw .refused("Pi Roam's own route") }
 	}
 
 	/// Whether `id` is a Pi's id the app asks about: letters, digits, `.`, `_` and `-` (ASCII), 1 to 128 of them.

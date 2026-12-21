@@ -4,7 +4,7 @@
 // failed test attaches the Pi's server log and a screenshot.
 //
 // The start test, `testTheFirstLaunchStartsThePiAQuitKeepsItARelaunchAttaches()` (ERNDL-1198, part A): the first
-// launch copies the runtime there, starts p4 from the copy (the server and its supervisor run the copy's Node) and
+// launch copies the runtime there, starts Pi Roam from the copy (the server and its supervisor run the copy's Node) and
 // shows the page; quitting the app (⌘Q) leaves the Pi running (Q5b); the next launch uses that Pi as it is: its log
 // says `attached`, never `starting`, and the server is the same. Prints how long the start's steps took; a failure
 // also attaches the app's log. The `PackagedApp` test plan, run by scripts/package-app.sh.
@@ -66,7 +66,7 @@ final class LaunchTests: XCTestCase {
 		// The server's pid, once it and its supervisor are found running the Node of the copy in the root.
 		let server = try packaged.server()
 		print(
-			"launch: the app copied its runtime, started p4 from it (server \(server)) and showed the page "
+			"launch: the app copied its runtime, started Pi Roam from it (server \(server)) and showed the page "
 				+ "\(seconds(firstShown.timeIntervalSince(firstLaunch))) after the launch")
 		printSteps(of: first, log)
 

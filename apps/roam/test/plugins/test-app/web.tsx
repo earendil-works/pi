@@ -1,24 +1,24 @@
 // The test app's page (the proof of the route API; test code, plain elements with `data-` hooks; the page's one slot is
-// `test-frame`'s, or the chrome's in the chrome's tests): the app `p4-test-app.unlisted` (registered first, not listed:
-// no app list, tile or Opens with offers it, nor is it home's first app), the app `p4-test-app.global` (home's first by
-// plugin name; `test-home` brings a second), the app `p4-test-app.app`, which its workspace kind `p4-test-app.app`
+// `test-frame`'s, or the chrome's in the chrome's tests): the app `roam-test-app.unlisted` (registered first, not listed:
+// no app list, tile or Opens with offers it, nor is it home's first app), the app `roam-test-app.global` (home's first by
+// plugin name; `test-home` brings a second), the app `roam-test-app.app`, which its workspace kind `roam-test-app.app`
 // opens with (its `making`, `server.ts`) and which shows only targets with a workspace of that kind on their path
-// (elsewhere `AppCannotShow`), the app `p4-test-app.kiosk` (not listed; it decides on the chrome, `chrome: "app"`:
-// hidden at its piece `hidden`, shown at `shown`, never said at `silent`), the app `p4-test-app.filled` (not listed;
+// (elsewhere `AppCannotShow`), the app `roam-test-app.kiosk` (not listed; it decides on the chrome, `chrome: "app"`:
+// hidden at its piece `hidden`, shown at `shown`, never said at `silent`), the app `roam-test-app.filled` (not listed;
 // it fills the title bar with two items, a title at its pieces `titled` and `second` (a second one after it at
 // `second`); it throws at its piece `throws`), and
-// the app `p4-test-app.nested`, which `p4-test-app.nested` workspaces open with (its Settings piece `settings`, drawing
+// the app `roam-test-app.nested`, which `roam-test-app.nested` workspaces open with (its Settings piece `settings`, drawing
 // the focus's Settings face), each
-// printing its `AppProps` and hosting the all-workspace view `p4-test-app.items` (a nested pane layout of two panes;
+// printing its `AppProps` and hosting the all-workspace view `roam-test-app.items` (a nested pane layout of two panes;
 // a title bar item of its own, shown only while it is the page's top view) for a workspace focus: the
 // app's tab, then the items' focused pane, in one address; each with an opening probe
-// (`useLinks().open` of an id typed in, naming no destination, the view `p4-test-app.wide`, the target's defaults or
+// (`useLinks().open` of an id typed in, naming no destination, the view `roam-test-app.wide`, the target's defaults or
 // its Settings face; `useLinks().replace` naming none). The
-// child's own view (with the opening probe too); the all-workspace views `p4-test-app.wide`, `p4-test-app.tabs` (a host
-// of tabs by target: the focused tab's piece from the address, the others' from the stored grid), `p4-test-app.solo`
-// (never nests), `p4-test-app.sheets` (two nested sheets and a pick that finishes them, `useSheet`),
-// `p4-test-app.whole` (the whole page), `p4-test-app.throws` (it throws while it renders), and `p4-test-app.kids`,
-// offered on `p4-test-app.child` workspaces only (`kinds`). Persons and groups open in the things plugin's own views
+// child's own view (with the opening probe too); the all-workspace views `roam-test-app.wide`, `roam-test-app.tabs` (a host
+// of tabs by target: the focused tab's piece from the address, the others' from the stored grid), `roam-test-app.solo`
+// (never nests), `roam-test-app.sheets` (two nested sheets and a pick that finishes them, `useSheet`),
+// `roam-test-app.whole` (the whole page), `roam-test-app.throws` (it throws while it renders), and `roam-test-app.kids`,
+// offered on `roam-test-app.child` workspaces only (`kinds`). Persons and groups open in the things plugin's own views
 // (`pi.things.person`, `pi.things.group`). The global app at its piece `bar` fills the title bar with wide items, one
 // of them mounted later though declared first.
 
@@ -172,7 +172,7 @@ const ONE: RouteShape<string | undefined> = {
 };
 
 /**
- * The app bound to its kind: a place with no workspace of `p4-test-app.app` on its path (the focus, else the path's own
+ * The app bound to its kind: a place with no workspace of `roam-test-app.app` on its path (the focus, else the path's own
  * workspace at the app's start), it can't show; home (no path) it shows.
  */
 function KindApp(props: AppProps<string | undefined>) {
@@ -185,7 +185,7 @@ function KindApp(props: AppProps<string | undefined>) {
 
 /** The unlisted app. */
 function UnlistedApp(props: AppProps<string | undefined>) {
-	return <AppProbe {...props} app="p4-test-app.unlisted" />;
+	return <AppProbe {...props} app="roam-test-app.unlisted" />;
 }
 
 /** The nested app. */
@@ -267,7 +267,7 @@ function SaysChrome({ visible, children }: { readonly visible: boolean; readonly
 function GlobalApp(props: AppProps<string | undefined>) {
 	return (
 		<>
-			<AppProbe {...props} app="p4-test-app.global" />
+			<AppProbe {...props} app="roam-test-app.global" />
 			{props.route.value === "bar" ? <BarItems /> : null}
 		</>
 	);
@@ -372,7 +372,7 @@ function SheetProbe() {
 /**
  * The opening probe: the workspace id typed in (`data-open-id`) opened through the view host (`useLinks().open`) naming
  * no destination (`data-open-target`), the same in place of the current entry (`data-replace-target`), the view
- * `p4-test-app.wide` (`data-open-view`), its defaults (`data-go-to`), or its Settings face (`data-open-settings`), or
+ * `roam-test-app.wide` (`data-open-view`), its defaults (`data-go-to`), or its Settings face (`data-open-settings`), or
  * that of the person typed in beside it (`data-open-person`) as seen there.
  */
 function OpenProbe() {

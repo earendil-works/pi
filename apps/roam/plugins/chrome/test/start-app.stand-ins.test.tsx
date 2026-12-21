@@ -12,8 +12,8 @@ import testTiles from "../../../test/plugins/test-tiles/web.tsx";
 import { Root } from "./chrome-stand-ins.tsx";
 
 const anna = ids.person("anna");
-const LAUNCHER = ids.view("p4-test-home.launcher");
-const TILES = ids.view("p4-test-tiles.app");
+const LAUNCHER = ids.view("roam-test-home.launcher");
+const TILES = ids.view("roam-test-tiles.app");
 const START = "[data-preferences] [data-start-app]";
 const PICK = `[data-pick-option="${TILES}"]`;
 
@@ -39,8 +39,8 @@ describe("the current Pi's Start app in Preferences", () => {
 				defaultApp,
 				builtIns: ["chrome", "things", "layout", "preferences"],
 				facets: [
-					{ name: "p4-test-home", facet: testHome },
-					{ name: "p4-test-tiles", facet: testTiles },
+					{ name: "roam-test-home", facet: testHome },
+					{ name: "roam-test-tiles", facet: testTiles },
 				],
 				address: meOver("/", "preferences"),
 				answers,
@@ -73,7 +73,7 @@ describe("the current Pi's Start app in Preferences", () => {
 	});
 
 	it("shows a placeholder for a missing app and lets the owner pick a replacement", async () => {
-		const opened = await open(true, ids.view("p4-test.missing"), ({ method }) =>
+		const opened = await open(true, ids.view("roam-test.missing"), ({ method }) =>
 			method === "setApp" ? null : undefined,
 		);
 		const choice = await present(START);

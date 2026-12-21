@@ -103,7 +103,7 @@ type PathsCase = {
 	readonly expect: { readonly pis: string; readonly pi: PiDirs };
 };
 
-/** Where every Pi tool keeps its files, per platform: the cases p4 and pi-env are both checked against. */
+/** Where every Pi tool keeps its files, per platform: the cases Pi Roam and pi-env are both checked against. */
 const PLATFORM_PATHS = JSON.parse(
 	readFileSync(
 		join(fileURLToPath(import.meta.resolve("@earendil-works/pi-env")), "..", "..", "docs", "platform-paths.json"),
@@ -244,7 +244,7 @@ describe("a Pi's directories", () => {
 		const opened = await openPiDirs(loose, loose.plugins);
 		assert.deepEqual(opened, loose);
 		for (const dir of [opened.data, opened.state, opened.cache]) assert.equal(await modeOf(dir), 0o700, dir);
-		assert.equal(await modeOf(opened.config), 0o755, "p4 never changes the config folder's mode");
+		assert.equal(await modeOf(opened.config), 0o755, "Pi Roam never changes the config folder's mode");
 	});
 
 	it("never make the config folder: an absent one is fine", async () => {
@@ -264,13 +264,13 @@ describe("a Pi's directories", () => {
 	});
 
 	// Review of the platform paths: with --dir the cache is <dir>/cache, a name the owner may use; all of it was removed.
-	it("remove p4's own entries of a cache others may write to, and nothing else", async () => {
+	it("remove Pi Roam's own entries of a cache others may write to, and nothing else", async () => {
 		const dirs = dirsOf({ pi: "cached" });
 		await written(join(dirs.cache, "node", "planted"), "planted");
 		await written(join(dirs.cache, "mine"), "mine");
 		await chmod(dirs.cache, 0o777);
 		const opened = await openPiDirs(dirs, dirs.plugins);
-		assert.deepEqual(await readdir(opened.cache), ["mine"], "only p4's compile cache is removed");
+		assert.deepEqual(await readdir(opened.cache), ["mine"], "only Pi Roam's compile cache is removed");
 		assert.equal(await modeOf(opened.cache), 0o700);
 	});
 

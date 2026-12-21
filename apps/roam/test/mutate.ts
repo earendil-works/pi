@@ -1,13 +1,13 @@
 // The mutation check (testing.md rule 12), shared by the packages' runners (`test/things/mutations.ts`,
-// `plugins/harness/test/mutations.ts`): each mutation undoes one rule in a copy of p4 (`copyApp`, rule 9's layout),
-// runs the test files that pin it (type-checks them for a rule of the types), and must make one of them fail; the copy
-// is restored before the next. A runner is run by hand, not by `npm test`; with
-// `--rule=<rule>` (repeatable) only the named mutations run (a round's added or changed rules), each run in a copy of
-// its own, so several such runs go side by side. A mutation naming what its check must print (`fails`) is caught only
-// when the check fails there. It prints one line per mutation (`caught`, `SURVIVED`, or `ELSEWHERE` for a check that
-// failed without printing it, where it was applied) and exits non-zero if any was not caught (2 when a check fails
-// unmutated, when a mutation's `fails` text is in its check's passing output, or when a rule's `find` is not in its file
-// exactly once: checked first, before any copy, and alone with `--check`; `test/mutation-paths.test.ts` runs that).
+// `plugins/harness/test/mutations.ts`): each mutation undoes one rule in a copy of Pi Roam (`copyApp`, rule 9's
+// layout), runs the test files that pin it (type-checks them for a rule of the types), and must make one of them fail;
+// the copy is restored before the next. A runner is run by hand, not by `npm test`; with `--rule=<rule>` (repeatable)
+// only the named mutations run (a round's added or changed rules), each run in a copy of its own, so several such runs
+// go side by side. A mutation naming what its check must print (`fails`) is caught only when the check fails there. It
+// prints one line per mutation (`caught`, `SURVIVED`, or `ELSEWHERE` for a check that failed without printing it, where
+// it was applied) and exits non-zero if any was not caught (2 when a check fails unmutated, when a mutation's `fails`
+// text is in its check's passing output, or when a rule's `find` is not in its file exactly once: checked first, before
+// any copy, and alone with `--check`; `test/mutation-paths.test.ts` runs that).
 
 import { spawn } from "node:child_process";
 import { cp, readFile, writeFile } from "node:fs/promises";
@@ -33,8 +33,8 @@ export type Mutation = {
 };
 
 /**
- * Runs `mutations` (those the process's `--rule=<rule>` arguments name, else every one) in a copy of p4 and sets the
- * process's exit code: 0 all caught, 1 one survived, 2 a broken baseline.
+ * Runs `mutations` (those the process's `--rule=<rule>` arguments name, else every one) in a copy of Pi Roam and sets
+ * the process's exit code: 0 all caught, 1 one survived, 2 a broken baseline.
  */
 export async function mutate(all: readonly Mutation[]): Promise<void> {
 	const named = process.argv.filter((arg) => arg.startsWith("--rule=")).map((arg) => arg.slice("--rule=".length));

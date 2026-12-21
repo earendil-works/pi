@@ -197,7 +197,7 @@ it("raises a separately registered type from an independently bundled tool", asy
 		async (ctx) => {
 			const held = await ctx.get(Request, { request });
 			assert.partialDeepStrictEqual(await held.read!({}, ctx), {
-				type: "p4-test-request-raise-probe.review",
+				type: "roam-test-request-raise-probe.review",
 				workspace: worker.workspace,
 				input: { subject: "Notes" },
 			});

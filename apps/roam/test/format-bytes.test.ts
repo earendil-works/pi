@@ -7,7 +7,7 @@ import { describe, it } from "node:test";
 import { createLanguage, formatBytes, plugin } from "@earendil-works/pi-roam/v1";
 
 /** A message giving a size, as the files plugin's `size` and the composer's `fileSize` do. */
-const messages = plugin("p4-test.bytes").messages({ en: { size: (bytes: number) => formatBytes(bytes) } });
+const messages = plugin("roam-test.bytes").messages({ en: { size: (bytes: number) => formatBytes(bytes) } });
 
 /** `bytes` as a message renders it in `locale` (a language with no catalog of its own: the numbers follow the locale). */
 const sized = (locale: string, bytes: number) =>

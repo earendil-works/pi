@@ -2,7 +2,7 @@
 
 import { bool, obj, participant, plugin, str } from "@earendil-works/pi-roam/v1";
 
-export const Review = plugin("p4-test-request-raise-probe").request("review", {
+export const Review = plugin("roam-test-request-raise-probe").request("review", {
 	version: 1,
 	input: obj({ subject: str() }),
 	answer: obj({ accepted: bool() }),

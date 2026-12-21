@@ -30,8 +30,8 @@ import { Areas, paneOfView } from "../area-grid.ts";
 import type { AreaActions } from "../area-moves.ts";
 import { ViewContent } from "../session-area.tsx";
 
-const NOTES = "p4-test-coding-side.notes";
-const OTHER = "p4-test-coding-side.other";
+const NOTES = "roam-test-coding-side.notes";
+const OTHER = "roam-test-coding-side.other";
 const TRANSCRIPT = "transcript";
 const SIDE = [{ name: "coding-side", facet: codingSide }];
 
@@ -95,7 +95,7 @@ for (const viewport of [PHONE, DESKTOP]) {
 	describe(`a session's frame placed by another app (${form})`, () => {
 		it(`moves its own views only, two side by side, without navigating (${form})`, async () => {
 			const second = ids.session("second");
-			const shown = pathTo([PI, P3], "?app=p4-coding-frame-probe.app");
+			const shown = pathTo([PI, P3], "?app=roam-coding-frame-probe.app");
 			page = await codingStandIns(
 				{
 					address: shown,
@@ -237,7 +237,7 @@ describe("a session area's thing", () => {
 							workspace: TEAM,
 							kind: ids.kind("pi.coding.project"),
 							name: "Team",
-							things: [{ thing: THING, kind: ids.kind("p4-test.area-thing"), name: "Q", ticks: ["read"] }],
+							things: [{ thing: THING, kind: ids.kind("roam-test.area-thing"), name: "Q", ticks: ["read"] }],
 						},
 					],
 				},

@@ -1,4 +1,4 @@
-// The machines (target §7, §14): the machine interface (`MachineV1`) and This device, the machine p4 runs on.
+// The machines (target §7, §14): the machine interface (`MachineV1`) and This device, the machine Pi Roam runs on.
 // Read and Use (people) and Work (agents) give no member: other plugins read them (`machineAccess`) to decide what a
 // caller does on the machine there.
 // Data only (`@earendil-works/pi-roam/v1/environments`): every facet imports it.

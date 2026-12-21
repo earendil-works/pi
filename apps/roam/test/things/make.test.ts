@@ -80,7 +80,7 @@ const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 
 /** A workspace kind another plugin installs (nothing else), and that plugin. */
 const Other = testNames.workspace("other", { leaf: true, input: obj({}) });
-const OTHER_PLUGIN = ids.plugin("p4-test-other");
+const OTHER_PLUGIN = ids.plugin("roam-test-other");
 
 /** The registries the probe plugin follows: the kinds' hooks and the server's workspace kinds. */
 let hooks: NativeWatchable<ReadonlyMap<KindName, TableItem<KindHook>>> | undefined;
@@ -275,11 +275,11 @@ describe("a make over the wire", () => {
 
 describe("one registration from the input check to the hook and the commit (Astra)", () => {
 	/**
-	 * Makes a world with plugin `p4-test-changing` serving `facet`; answers it, its store, its root and the hooks
+	 * Makes a world with plugin `roam-test-changing` serving `facet`; answers it, its store, its root and the hooks
 	 * registry.
 	 */
 	async function changing(t: TestContext, facet: ReturnType<typeof defineFacet>) {
-		const plugin = "p4-test-changing";
+		const plugin = "roam-test-changing";
 		const at = await world(context, [{ name: plugin, facet }]);
 		t.after(() => at.close(context));
 		const things = await at.host.get(ThingsStore, {}, context);

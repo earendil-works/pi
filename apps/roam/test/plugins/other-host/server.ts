@@ -4,7 +4,7 @@ import { contribute, defineFacet } from "@earendil-works/pi-roam/v1";
 import { Http } from "@earendil-works/pi-roam/v1/server";
 
 export default defineFacet((host) => {
-	contribute(host, "p4-test-other-host.hosts", (self) => {
+	contribute(host, "roam-test-other-host.hosts", (self) => {
 		self.contribute(Http, { hosts: ["other.example"] });
 	});
 });

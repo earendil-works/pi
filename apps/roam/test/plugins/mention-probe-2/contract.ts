@@ -5,7 +5,7 @@ import { obj, plugin, str } from "@earendil-works/pi-roam/v1";
 import { defineMentionType } from "@earendil-works/pi-roam/v1/mentions";
 
 /** The maker of the probe's names. */
-export const secondProbePlugin = plugin("p4-test-mention-probe-2");
+export const secondProbePlugin = plugin("roam-test-mention-probe-2");
 
 /** Picks, found at once. */
 export const PickMention = defineMentionType(secondProbePlugin.id("pick"), obj({ id: str() }));

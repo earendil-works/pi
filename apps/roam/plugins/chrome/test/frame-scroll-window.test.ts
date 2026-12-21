@@ -19,7 +19,7 @@ describe("the main area in small windows (ERNDL-1186)", { skip: BROWSER_SKIP }, 
 		["below an opaque full-screen bar", { x: 0, y: 70, width: 650, height: 0 }],
 	] as const) {
 		it(`keeps the main area within a window too short for its padding, at 200 % text (${what})`, async () => {
-			await tallPage({ width: 650, height: 180, phone: false }, "p4-test-tall-view.tall", async (browser) => {
+			await tallPage({ width: 650, height: 180, phone: false }, "roam-test-tall-view.tall", async (browser) => {
 				await browser.evaluate(`void (document.documentElement.style.fontSize = "200%")`);
 				await setTitlebarArea(browser, area);
 				const main = await browser.box("[data-frame] > main");
@@ -47,7 +47,7 @@ describe("the main area in small windows (ERNDL-1186)", { skip: BROWSER_SKIP }, 
 		["in an app's titlebar area", { x: 90, y: 0, width: 210, height: 52 }],
 	] as const) {
 		it(`keeps the document still in a window narrower than the page's least width, at 200 % text (${what})`, async () => {
-			await tallPage({ width: 300, height: 480, phone: false }, "p4-test-tall-view.tall", async (browser) => {
+			await tallPage({ width: 300, height: 480, phone: false }, "roam-test-tall-view.tall", async (browser) => {
 				await browser.evaluate(`void (document.documentElement.style.fontSize = "200%")`);
 				await setTitlebarArea(browser, area);
 				const moved = await browser.evaluate<{ x: number; y: number }>(

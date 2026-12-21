@@ -1,16 +1,16 @@
-// The package-lock.json of a local release's install (release-local.ts): p4's production dependencies as the
-// repository's package-lock.json resolves them, each third-party package at the version that lock gives it, p4 and the
-// workspace packages from their tarballs. `npm ci` installs exactly that, so a release ships the dependencies the
+// The package-lock.json of a local release's install (release-local.ts): Pi Roam's production dependencies as the
+// repository's package-lock.json resolves them, each third-party package at the version that lock gives it, Pi Roam and
+// the workspace packages from their tarballs. `npm ci` installs exactly that, so a release ships the dependencies the
 // repository's lock holds, which are reviewed with each change, not what the registry serves on the day of the build
 // (ERNDL-1089: 33 of the app's third-party packages were at versions the lock did not hold), and two builds of one
 // commit install the same tree.
 //
-// The versions are the repository's; the places are an install's of p4 alone, hoisted as npm hoists: every package in
-// the install's own `node_modules/`, so a plugin outside p4 finds the page's packages there, unless its name comes at
-// two versions. Then the one at the top of the repository's tree stays at the top, and each other one is nested where
-// the repository nests it, under the place of the package whose folder holds it. Every dependency is then found again
-// in the install's tree, as Node finds it, and must be the package the repository's tree finds: a tree that would
-// resolve one otherwise fails, naming it.
+// The versions are the repository's; the places are an install's of Pi Roam alone, hoisted as npm hoists: every package
+// in the install's own `node_modules/`, so a plugin outside Pi Roam finds the page's packages there, unless its name
+// comes at two versions. Then the one at the top of the repository's tree stays at the top, and each other one is
+// nested where the repository nests it, under the place of the package whose folder holds it. Every dependency is then
+// found again in the install's tree, as Node finds it, and must be the package the repository's tree finds: a tree that
+// would resolve one otherwise fails, naming it.
 
 /** A package-lock.json of version 2 or 3: its package entries by their place in the tree. */
 export type Lock = {
@@ -38,9 +38,10 @@ export type Tarball = { readonly spec: string; readonly integrity: string };
 type Need = { readonly from: string; readonly name: string; readonly found: string };
 
 /**
- * The install's lock: its root depends on p4's tarball, and holds p4, the workspace package in the repository's folder
- * `roamPlace` (`apps/roam`), and every package p4 needs at run time (dependencies, optional ones and required peers,
- * through each other) at its version in `lock`, the workspace packages from `tarballs`, by name.
+ * The install's lock: its root depends on Pi Roam's tarball, and holds Pi Roam, the workspace package in the
+ * repository's folder `roamPlace` (`apps/roam`), and every package Pi Roam needs at run time (dependencies, optional
+ * ones and required peers, through each other) at its version in `lock`, the workspace packages from `tarballs`, by
+ * name.
  */
 export function releaseLock(lock: Lock, roamPlace: string, tarballs: ReadonlyMap<string, Tarball>): Lock {
 	if (lock.lockfileVersion < 2) throw new Error(`release-lock: a lock of version ${lock.lockfileVersion}, not 2 or 3`);

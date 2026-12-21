@@ -141,7 +141,7 @@ async function exists(path: string): Promise<boolean> {
 	}
 }
 
-/** The recipe's files as the p4 at `root` ships them. */
+/** The recipe's files as the Pi Roam at `root` ships them. */
 async function recipeOf(root: string): Promise<Record<RecipeFile, string>> {
 	const texts = await Promise.all(RECIPE_FILES.map((file) => readFile(join(root, RECIPE_FOLDER, file), "utf8")));
 	return Object.fromEntries(RECIPE_FILES.map((file, at) => [file, texts[at]!])) as Record<RecipeFile, string>;

@@ -1,6 +1,6 @@
-// `npm run check`: the repository's checks, side by side instead of one after another, for the packages and for p4.
-// Each step is a Node command (no shell), so it runs the same on Linux, macOS and Windows. A step's output is printed
-// in one piece once it ends, under its name; the run fails if any step failed.
+// `npm run check`: the repository's checks, side by side instead of one after another, for the packages and for
+// Pi Roam. Each step is a Node command (no shell), so it runs the same on Linux, macOS and Windows. A step's output
+// is printed in one piece once it ends, under its name; the run fails if any step failed.
 // Biome checks only the files changed against origin/main (`biome-check.mjs --changed`); CI and `--all` check every
 // file.
 // Usage: node scripts/check.mjs [--all]
@@ -36,12 +36,12 @@ const STEPS = [
 		[TSC, "--noEmit", "-p", "packages/coding-agent/examples/tsconfig.json", ...incremental("examples")],
 	],
 	["browser smoke", ROOT, ["scripts/check-browser-smoke.mjs"]],
-	["p4 biome", ROAM, ["../../scripts/biome-check.mjs", "--write", ...BIOME_SCOPE]],
-	["p4 tsc", ROAM, [TSC, "--noEmit", ...incremental("p4")]],
-	["p4 machine paths", ROAM, ["--disable-warning=ExperimentalWarning", "scripts/check-machine-paths.ts"]],
+	["roam biome", ROAM, ["../../scripts/biome-check.mjs", "--write", ...BIOME_SCOPE]],
+	["roam tsc", ROAM, [TSC, "--noEmit", ...incremental("roam")]],
+	["roam machine paths", ROAM, ["--disable-warning=ExperimentalWarning", "scripts/check-machine-paths.ts"]],
 	// Every mutation rule's line still in its file, so whoever edits a guarded line updates its rule in that commit.
 	[
-		"p4 mutation paths",
+		"roam mutation paths",
 		ROAM,
 		["--conditions=source", "--disable-warning=ExperimentalWarning", "--test", "test/mutation-paths.test.ts"],
 	],

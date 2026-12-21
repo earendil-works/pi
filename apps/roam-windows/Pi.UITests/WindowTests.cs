@@ -647,7 +647,7 @@ public sealed class WindowTests
 	[TestMethod]
 	public void TheWindowKeepsTheSignInItRedeemedAndNeverGoesBackToTheSignInsDocument()
 	{
-		// The launch's web view kept nothing: the window redeemed an owner link and keeps the sign-in p4 answered.
+		// The launch's web view kept nothing: the window redeemed an owner link and keeps the sign-in Pi Roam answered.
 		StringAssert.StartsWith(Page.SignIn, "\"stand-in-");
 		Assert.AreEqual(1, Page.SignIns);
 		// Back from the root would land on the sign-in's document, the entry before it, which never says ready.
@@ -679,8 +679,8 @@ public sealed class WindowTests
 		Assert.AreNotEqual(signIn, again.SignIn);
 		string kept = again.SignIn.Trim('"');
 		// The app's own scripts, in a sign-in's document of the page's (a frame), against the stand-in, which answers as
-		// p4 does (Astra, sign-in review round 2: the words were the model test's, the statuses raw): its own sign-in
-		// valid; one it never gave refused and forgotten; a token of no current owner link refused.
+		// Pi Roam does (Astra, sign-in review round 2: the words were the model test's, the statuses raw): its own
+		// sign-in valid; one it never gave refused and forgotten; a token of no current owner link refused.
 		var pi = new Uri("https://pi-stand-in.example");
 		Assert.AreEqual("\"valid\"", InTheSignInsDocument(again, PageSignIn.Check(pi)));
 		again.DevTools.Evaluate("localStorage.setItem('pi.sign-in', 'never-given')");
@@ -805,7 +805,7 @@ public sealed class WindowTests
 	}
 
 	/// <summary>
-	/// Signs the page in <paramref name="devTools"/> out as p4's Sign out does: its sign-in ends (`POST
+	/// Signs the page in <paramref name="devTools"/> out as Pi Roam's Sign out does: its sign-in ends (`POST
 	/// /_pi-roam/sign-out`, which must end it), the page drops its token and goes to a page with no sign-in through
 	/// <paramref name="move"/>, a reload by default.
 	/// </summary>
@@ -922,8 +922,8 @@ public sealed class WindowTests
 		"location.origin === 'https://pi-stand-in.example'";
 
 	/// <summary>
-	/// Moves the page to <see cref="Route"/> as p4's history owner does (no load: the stand-in's link, then the query
-	/// and fragment put in place), and marks its document.
+	/// Moves the page to <see cref="Route"/> as Pi Roam's history owner does (no load: the stand-in's link, then the
+	/// query and fragment put in place), and marks its document.
 	/// </summary>
 	void OnTheStandInsRoute()
 	{

@@ -20,6 +20,6 @@ export function failureLines(error: unknown): string[] {
 
 /** A report's failed plugins, each with its error's lines. */
 export function failedPlugins(failed: readonly PluginFailure[]): FailedPlugin[] {
-	// Chord's report names a plugin it loaded: a plugin's name enters p4 here.
+	// Chord's report names a plugin it loaded: a plugin's name enters Pi Roam here.
 	return failed.map(({ plugin, error }) => ({ plugin: plugin as PluginPath, lines: failureLines(error) }));
 }

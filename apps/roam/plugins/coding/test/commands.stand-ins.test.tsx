@@ -28,7 +28,7 @@ import codingSide from "../../../test/plugins/coding-side/web.tsx";
 import { CodingApp } from "../contract.ts";
 import { Pinned, PinnedSessions } from "../pins.ts";
 
-const NOTES = "p4-test-coding-side.notes";
+const NOTES = "roam-test-coding-side.notes";
 
 /** The coding app's page at `address` with the commands plugin (and the sessions plugin's pages) loaded, once drawn. */
 async function opened(
@@ -236,7 +236,7 @@ describe("the coding app's commands", () => {
 		});
 
 		it("offers neither in a frame another app places", async () => {
-			page = await opened(pathTo([PI, P3], "?app=p4-coding-frame-probe.app"), {
+			page = await opened(pathTo([PI, P3], "?app=roam-coding-frame-probe.app"), {
 				facets: [{ name: "coding-frame-probe", facet: codingFrameProbe }],
 			});
 			await openMenu(page, "Rename session");

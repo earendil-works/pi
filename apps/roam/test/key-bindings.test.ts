@@ -17,7 +17,7 @@ import { stepIndexKey } from "../src/api/v1/web/key-events.ts";
 import { collected } from "./until.ts";
 
 /** A title no test reads. */
-const TITLE = plugin("p4-test")
+const TITLE = plugin("roam-test")
 	.messages({ en: { title: "A command" } })
 	.message("title");
 

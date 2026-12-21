@@ -158,7 +158,7 @@ const row = (thing: MessagesId, from: WorkspaceId | null): ThingListRow => ({
 const shown = (thing: MessagesId, at: WorkspaceId): NetworkShown => ({
 	kind: "network",
 	thing,
-	place: { workspace: at, kind: ids.kind("p4-test.place"), name: "Place" },
+	place: { workspace: at, kind: ids.kind("roam-test.place"), name: "Place" },
 });
 
 const LIVE: RefState = { kind: "live" };

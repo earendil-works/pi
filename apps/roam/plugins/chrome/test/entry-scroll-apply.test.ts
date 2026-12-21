@@ -83,7 +83,7 @@ async function overApply(viewport: Viewport, before: (browser: Browser) => Promi
 	try {
 		const { browser } = page;
 		const { pi } = await thingsStore(page.server.host, context);
-		await page.open(pathTo([pi], "?view=p4-test-tall-view.tall"));
+		await page.open(pathTo([pi], "?view=roam-test-tall-view.tall"));
 		await browser.wait(
 			`document.querySelector('[data-tall-row="99"]') !== null && document.documentElement.dataset.tallGo !== undefined`,
 		);

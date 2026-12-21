@@ -1,5 +1,5 @@
-// Driving p4 from outside a kind, on a real server (`testServer`) with the test model provider: server code sets a place
-// up (a project, a document, a session); each person acts through their own reference
+// Driving Pi Roam from outside a kind, on a real server (`testServer`) with the test model provider: server code sets a
+// place up (a project, a document, a session); each person acts through their own reference
 // over a link signed in as them (a role given and removed, a role on one thing, invite, move and remove, archive and
 // restore, a session's input and transcript); a secret kept for a thing; the backup given a target.
 import assert from "node:assert/strict";

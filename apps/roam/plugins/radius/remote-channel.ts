@@ -1,5 +1,5 @@
 // A relayed channel as the host link drives it, whether an HTTP channel or a WebSocket channel carries it.
-// Both go to a server on loopback (`LoopbackTarget`): p4 itself, or the program a forward reaches.
+// Both go to a server on loopback (`LoopbackTarget`): Pi Roam itself, or the program a forward reaches.
 
 import type { FrameType, HostMessage } from "./remote-protocol.ts";
 
@@ -21,7 +21,7 @@ export type ChannelSink = {
 };
 
 /**
- * Where a channel goes on loopback: p4 itself at `127.0.0.1`, or a forward's program at `localhost` (IPv4 or IPv6, as
- * the program listens: a dev server on macOS may listen on `::1` only), and the port.
+ * Where a channel goes on loopback: Pi Roam itself at `127.0.0.1`, or a forward's program at `localhost` (IPv4 or IPv6,
+ * as the program listens: a dev server on macOS may listen on `::1` only), and the port.
  */
 export type LoopbackTarget = { readonly host: "127.0.0.1" | "localhost"; readonly port: number };

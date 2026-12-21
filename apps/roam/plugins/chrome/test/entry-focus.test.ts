@@ -326,7 +326,7 @@ describe("the main area's focus at an arrival", { skip: BROWSER_SKIP }, () => {
 				await page.open(tall([pi, A]));
 				await drawn(browser, A);
 				await browser.wait(`document.activeElement === ${MAIN}`);
-				await go(page, pathTo([pi, A], "?view=p4-test-tall-view.whole"));
+				await go(page, pathTo([pi, A], "?view=roam-test-tall-view.whole"));
 				await browser.wait(`document.querySelector('[data-area="page"] [data-tall-row="99"]') !== null`);
 				await browser.evaluate("document.activeElement.blur()");
 				await browser.back();

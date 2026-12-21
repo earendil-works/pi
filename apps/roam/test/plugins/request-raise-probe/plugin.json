@@ -1,6 +1,6 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
-	"name": "p4-test-request-raise-probe",
+	"name": "roam-test-request-raise-probe",
 	"version": "0.0.0",
 	"title": "Request raise probe",
 	"description": "A test plugin that raises a registered request from a worker tool."

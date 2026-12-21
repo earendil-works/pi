@@ -1,4 +1,4 @@
-// The harness probe on a session's worker: in its kind's code-mode namespace `p4_test_harness_probe__counter`, its
+// The harness probe on a session's worker: in its kind's code-mode namespace `roam_test_harness_probe__counter`, its
 // `list` while the agent holds a counter and its `add` while one gives Count (each named under the kind's agent form,
 // `agentTool`), `counter__peek` (direct: offered to the model too, keeping its name) answering one count, and a prompt
 // section naming each held counter's count.
@@ -51,7 +51,7 @@ function counterList(things: readonly Counter[]) {
 function counterPeek(things: readonly Counter[]) {
 	return defineTool({
 		name: "counter__peek",
-		description: "Answers a counter's count (`counter` from p4_test_harness_probe__counter__list).",
+		description: "Answers a counter's count (`counter` from roam_test_harness_probe__counter__list).",
 		parameters: obj({ counter: CounterId }),
 		structuredOutputSchema: obj({ count: int() }),
 		replay: "safe",
@@ -68,7 +68,7 @@ function counterAdd(things: readonly Counter[]) {
 	return defineTool({
 		name: agentTool(CounterKind.name, "add"),
 		description:
-			"Adds `by` (1 to 1000) to a counter you may count (`counter` from p4_test_harness_probe__counter__list). Answers `{ count }`.",
+			"Adds `by` (1 to 1000) to a counter you may count (`counter` from roam_test_harness_probe__counter__list). Answers `{ count }`.",
 		parameters: obj({ counter: CounterId, by: int({ min: 1, max: 1_000 }) }),
 		structuredOutputSchema: obj({ count: int() }),
 		execute: async ({ counter, by }, _api, context) => {
@@ -86,7 +86,7 @@ function heldOf(things: readonly Counter[], counter: CounterId): Counter {
 	if (held === undefined) {
 		throw invalid(
 			"args",
-			`harness-probe: you have no counter ${JSON.stringify(counter)} (see p4_test_harness_probe__counter__list)`,
+			`harness-probe: you have no counter ${JSON.stringify(counter)} (see roam_test_harness_probe__counter__list)`,
 		);
 	}
 	return held;

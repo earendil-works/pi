@@ -1,12 +1,12 @@
 // The app's starts of this Mac's Pis (LocalPis.swift) over a payload the test makes (StandInRuntime): one start per Pi
-// of this Mac, kept, the default Pi's made at once; none for a Radius Pi or a name p4 does not take. A named Pi starts
-// with `pi-roam --pi <name> start` from the same copy of the runtime as the default Pi (no second copy). A pick in a
-// menu starts a Pi of this Mac that the directory saw stopped, not answering or unknown, switching it on, never one
-// running or starting, a Radius Pi, or any Pi in a build without a runtime. A switch starts or stops its Pi (`pi-roam
-// --pi <name> stop`, plain `pi-roam stop` for the default Pi) and is remembered by name: the default Pi on, another off
-// until switched; a launch starts the default Pi unless switched off (then stopped, for its cover), and at login every
-// Pi switched on. The Stop answer stops each Pi of This Mac it is given, the choices kept. A build without a runtime
-// switches nothing. Followers hear of every start's changes, a start made after they began too, with its Pi.
+// of this Mac, kept, the default Pi's made at once; none for a Radius Pi or a name Pi Roam does not take. A named Pi
+// starts with `pi-roam --pi <name> start` from the same copy of the runtime as the default Pi (no second copy). A pick
+// in a menu starts a Pi of this Mac that the directory saw stopped, not answering or unknown, switching it on, never
+// one running or starting, a Radius Pi, or any Pi in a build without a runtime. A switch starts or stops its Pi
+// (`pi-roam --pi <name> stop`, plain `pi-roam stop` for the default Pi) and is remembered by name: the default Pi on,
+// another off until switched; a launch starts the default Pi unless switched off (then stopped, for its cover), and at
+// login every Pi switched on. The Stop answer stops each Pi of This Mac it is given, the choices kept. A build without
+// a runtime switches nothing. Followers hear of every start's changes, a start made after they began too, with its Pi.
 
 import Foundation
 import Testing
@@ -14,12 +14,13 @@ import Testing
 @testable import PiKit
 
 @Suite(.serialized, .timeLimit(.minutes(1))) @MainActor struct LocalPisTests {
-	/// The stand-in Node's runs of p4's `command`, in order, each as its command line: the program and its arguments.
+	/// The stand-in Node's runs of Pi Roam's `command`, in order, each as its command line: the program and its
+	/// arguments.
 	private func runs(_ fixture: StandInRuntime, _ command: String) -> [String] {
 		fixture.runs.map { $0.components(separatedBy: "|")[0] }.filter { $0.hasSuffix(" \(command)") }
 	}
 
-	/// The command line of the copy's p4 with `arguments`, as the stand-in records it.
+	/// The command line of the copy's Pi Roam with `arguments`, as the stand-in records it.
 	private func roam(_ fixture: StandInRuntime, _ arguments: String) throws -> String {
 		let copy = fixture.root.appending(path: try #require(fixture.copies.first), directoryHint: .isDirectory)
 		let node = copy.appending(path: "node/bin/node").path(percentEncoded: false)

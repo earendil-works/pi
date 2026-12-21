@@ -33,14 +33,14 @@ describe("the chrome's history moves", { skip: BROWSER_SKIP }, () => {
 			async (page, { pi, A, C }) => {
 				const { browser } = page;
 				await recordHistory(page);
-				await page.open(`/w/${pi}/${A}/${C}?app=p4-test-app.app`);
+				await page.open(`/w/${pi}/${A}/${C}?app=roam-test-app.app`);
 				await browser.wait(`document.querySelector("[data-account]") !== null`);
 				let seen = (await historyMoves(page)).length;
 				// The account is a link, no sheet: one push to the person's own modal route.
 				await browser.click("[data-account]");
-				await at(page, meOver(`/w/${pi}/${A}/${C}?app=p4-test-app.app`));
+				await at(page, meOver(`/w/${pi}/${A}/${C}?app=roam-test-app.app`));
 				seen = await moved(page, seen, ["pushState"], "the account's own modal route");
-				await page.open(`/w/${pi}/${A}?view=p4-test-app.whole`);
+				await page.open(`/w/${pi}/${A}?view=roam-test-app.whole`);
 				await browser.wait(`document.querySelector("[data-corner-button]") !== null`);
 				seen = (await historyMoves(page)).length;
 				await browser.click("[data-corner-button]");
@@ -49,20 +49,20 @@ describe("the chrome's history moves", { skip: BROWSER_SKIP }, () => {
 				await browser.click("[data-sheet-close]");
 				await browser.wait(`history.state?.roamSheet === undefined`);
 				seen = await moved(page, seen, ["traverseTo"], "the apps sheet closed");
-				await page.open(`/w/${pi}/${A}?view=p4-test-app.whole`);
+				await page.open(`/w/${pi}/${A}?view=roam-test-app.whole`);
 				await browser.wait(`document.querySelector("[data-corner-button]") !== null`);
 				seen = (await historyMoves(page)).length;
 				await browser.click("[data-corner-button]");
-				await browser.click(`[data-apps-sheet] [data-switcher-app="p4-test-app.global"]`);
-				await at(page, `/w/${pi}/${A}?app=p4-test-app.global`);
+				await browser.click(`[data-apps-sheet] [data-switcher-app="roam-test-app.global"]`);
+				await at(page, `/w/${pi}/${A}?app=roam-test-app.global`);
 				// The sheet's entry replaced by the arrival address, then that by the full one.
 				seen = await moved(page, seen, ["pushState", "replaceState", "replaceState"], "the apps sheet's app");
-				await page.open(`/w/${pi}/${A}?view=p4-test-app.whole`);
+				await page.open(`/w/${pi}/${A}?view=roam-test-app.whole`);
 				await browser.wait(`document.querySelector("[data-corner-button]") !== null`);
 				seen = (await historyMoves(page)).length;
 				await browser.click("[data-corner-button]");
 				await browser.click("[data-apps-sheet] [data-account-me]");
-				await at(page, meOver(`/w/${pi}/${A}?view=p4-test-app.whole`));
+				await at(page, meOver(`/w/${pi}/${A}?view=roam-test-app.whole`));
 				await moved(page, seen, ["pushState", "replaceState"], "the apps sheet's own page");
 			},
 			{ viewport: PHONE },
@@ -117,10 +117,10 @@ describe("the chrome's history, end to end", { skip: BROWSER_SKIP }, () => {
 				"anna",
 				(page) =>
 					roundTrip(page, {
-						start: "/?app=p4-test-app.global",
+						start: "/?app=roam-test-app.global",
 						ready: "[data-account]",
 						clicks: ["[data-account]"],
-						to: meOver("/?app=p4-test-app.global"),
+						to: meOver("/?app=roam-test-app.global"),
 					}),
 				{ viewport },
 			);
@@ -131,13 +131,13 @@ describe("the chrome's history, end to end", { skip: BROWSER_SKIP }, () => {
 				"anna",
 				(page, { pi, A, C }) =>
 					roundTrip(page, {
-						start: `/w/${pi}/${A}/${C}?view=p4-test-app.whole`,
+						start: `/w/${pi}/${A}/${C}?view=roam-test-app.whole`,
 						ready: "[data-corner-button]",
 						clicks: [
 							"[data-corner-button]",
-							`${viewport.phone ? "[data-apps-sheet]" : "[data-corner-popup]"} [data-switcher-app="p4-test-app.global"]`,
+							`${viewport.phone ? "[data-apps-sheet]" : "[data-corner-popup]"} [data-switcher-app="roam-test-app.global"]`,
 						],
-						to: `/w/${pi}/${A}/${C}?app=p4-test-app.global`,
+						to: `/w/${pi}/${A}/${C}?app=roam-test-app.global`,
 					}),
 				{ viewport },
 			);
@@ -152,7 +152,7 @@ describe("the chrome's history after a reload", { skip: BROWSER_SKIP }, () => {
 			"anna",
 			async (page, { pi, A, C }) => {
 				const { browser } = page;
-				await page.open(pathTo([pi, A, C], "?view=p4-test-app.whole"));
+				await page.open(pathTo([pi, A, C], "?view=roam-test-app.whole"));
 				await browser.wait(`document.querySelector("[data-corner-button]") !== null`);
 				const base = (await browser.history()).index;
 				await browser.click("[data-corner-button]");
@@ -187,7 +187,7 @@ describe("the chrome's history, an address typed", { skip: BROWSER_SKIP }, () =>
 					const { browser } = page;
 					// A place's Settings face: drawn in the main area by no app, its address never corrected.
 					const typed = pathTo([pi, A], "/settings");
-					const start = pathTo([pi, A, C], "?view=p4-test-app.whole");
+					const start = pathTo([pi, A, C], "?view=roam-test-app.whole");
 					await page.open(start);
 					await browser.wait(`document.querySelector("[data-corner-button]") !== null`);
 					const base = await browser.evaluate<string>("navigation.currentEntry.key");
@@ -219,7 +219,7 @@ describe("the chrome's history moves, made when asked", { skip: BROWSER_SKIP }, 
 	it("a menu's pick navigates in the task of its click, with no frame painted", async () => {
 		await chromePage("anna", async (page, { pi, A, C }) => {
 			const { browser } = page;
-			const start = pathTo([pi, A, C], "?view=p4-test-app.whole");
+			const start = pathTo([pi, A, C], "?view=roam-test-app.whole");
 			await page.open(start);
 			await browser.click("[data-corner-button]");
 			await browser.settled("[data-corner-popup]");
@@ -238,7 +238,7 @@ describe("the chrome's history moves, made when asked", { skip: BROWSER_SKIP }, 
 			"anna",
 			async (page, { pi, A, C }) => {
 				const { browser } = page;
-				const start = pathTo([pi, A, C], "?view=p4-test-app.whole");
+				const start = pathTo([pi, A, C], "?view=roam-test-app.whole");
 				await page.open(start);
 				await browser.wait(`document.querySelector("[data-corner-button]") !== null`);
 				await holdFrames(browser);

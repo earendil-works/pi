@@ -19,7 +19,8 @@ export type MakerName =
 /**
  * `plugin.json`'s text read (a trust boundary: the file is anyone's): its manifest with defaults applied and its
  * warnings, or why it is refused. The name is judged first and answered even when another field is refused, so the
- * selection's name rules judge before the other fields'. A shipped plugin (`origin` `"earendil"`) takes p4's version.
+ * selection's name rules judge before the other fields'. A shipped plugin (`origin` `"earendil"`) takes Pi Roam's
+ * version.
  */
 export function readManifest(text: string, origin: PluginOrigin, piRoamVersion: string): ManifestRead {
 	let parsed: unknown;
@@ -108,7 +109,9 @@ function readFields(
 /** A field's value, or why it is refused. */
 type Field<T> = { readonly kind: "value"; readonly value: T } | { readonly kind: "refused"; readonly error: string };
 
-/** The version: required outside the shipped plugins (at most 256 characters), p4's in them (a written one warns). */
+/**
+ * The version: required outside the shipped plugins (at most 256 characters), Pi Roam's in them (a written one warns).
+ */
 function versionOf(value: unknown, origin: PluginOrigin, piRoamVersion: string, warnings: string[]): Field<string> {
 	if (origin === "earendil") {
 		if (value !== undefined) warnings.push("version: a shipped plugin's version is Pi Roam's; leave it out");
@@ -138,7 +141,7 @@ function codePoints(text: string): number {
 	return count;
 }
 
-/** The icon: a name of p4's set; an unknown name warns and shows the default icon (`null`). */
+/** The icon: a name of Pi Roam's set; an unknown name warns and shows the default icon (`null`). */
 function iconOf(value: unknown, warnings: string[]): Field<string | null> {
 	if (value === undefined) return { kind: "value", value: null };
 	if (typeof value !== "string") return { kind: "refused", error: "icon: not a string" };
@@ -295,8 +298,8 @@ export function reservedName(name: PluginName): boolean {
 }
 
 /**
- * p4's icon set by Material name: the icons `/v1/web` exports (`HowToVoteIcon` is `how_to_vote`), the only ones a page
- * draws. A manifest naming another warns and shows the default icon.
+ * Pi Roam's icon set by Material name: the icons `/v1/web` exports (`HowToVoteIcon` is `how_to_vote`), the only ones a
+ * page draws. A manifest naming another warns and shows the default icon.
  */
 export const PLUGIN_ICONS: ReadonlySet<string> = new Set([
 	"add",
@@ -407,10 +410,10 @@ function textField(max: number, description: string): Schema<string> {
 
 /**
  * `plugin.json` as written, before defaults: what the reader reads with no warning, for the published
- * `pi-roam-plugin.schema.json` (`scripts/generate-schemas.ts`), so an editor flags what p4 refuses or warns on. What it
- * can't say, since it doesn't know where the file sits: `version` is required outside Pi Roam's shipped plugins and left out
- * in them, and a name under `pi` or `earendil` is refused outside them (`reservedName`); nor does it bound the file's
- * bytes (`MANIFEST_BOUNDS.file`).
+ * `pi-roam-plugin.schema.json` (`scripts/generate-schemas.ts`), so an editor flags what Pi Roam refuses or warns on.
+ * What it can't say, since it doesn't know where the file sits: `version` is required outside Pi Roam's shipped plugins
+ * and left out in them, and a name under `pi` or `earendil` is refused outside them (`reservedName`); nor does it bound
+ * the file's bytes (`MANIFEST_BOUNDS.file`).
  */
 export const PluginManifestFile = obj({
 	name: str({

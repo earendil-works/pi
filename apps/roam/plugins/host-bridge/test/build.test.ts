@@ -88,7 +88,7 @@ describe("the stand-in in an app", { skip: BROWSER_SKIP }, () => {
 			{ kind: "hello", version: 1, appearance: "system" },
 			{ kind: "ready", version: 1, sequence: 1 },
 		]);
-		// p4's canvas, as the apps' covers paint it, so an uncover changes no colour.
+		// Pi Roam's canvas, as the apps' covers paint it, so an uncover changes no colour.
 		assert.equal(
 			await browser.evaluate("getComputedStyle(document.documentElement).backgroundColor"),
 			"rgb(248, 248, 248)",

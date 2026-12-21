@@ -1,6 +1,6 @@
-// What p4's bases are (the page's bundle, the session workers' base, the server's own code), recorded so an apply names
-// the base files that changed: a base change is never applied live (things-decisions 174); `pi-roam restart` applies
-// it.
+// What Pi Roam's bases are (the page's bundle, the session workers' base, the server's own code), recorded so an apply
+// names the base files that changed: a base change is never applied live (things-decisions 174); `pi-roam restart`
+// applies it.
 //
 // Recorded at the first apply or once the owner holds `ControlPlugins`: a server nobody applies on or opens as the
 // owner pays nothing. The page's build goes first, as its reads would contend with the scans; the surface builds once,
@@ -9,8 +9,8 @@
 // than the scan read, so a scan later than the start misses no edit.
 //
 // Each recording has a deadline (`BASE_RECORD_MS`), so a hung one never holds an apply for good: a scan past it is
-// killed and tried again at the next apply. The page's build is the web surface's own, which p4 does not end: past its
-// deadline every apply stops waiting for it, answers it not compared and rolls out without the page's publish
+// killed and tried again at the next apply. The page's build is the web surface's own, which Pi Roam does not end: past
+// its deadline every apply stops waiting for it, answers it not compared and rolls out without the page's publish
 // (`pageLate`). Its deadline counts from the recording's start: Chord's web surface tells no one when a page request
 // started the build, so the first apply after such a request may wait a full deadline (knowing the start would take a
 // Chord change).
@@ -29,7 +29,7 @@ import type { BaseInputs, Plugins } from "@earendil-works/chord/plugins";
 import { editedSince, nodeBaseInputs, processConditions, type SurfaceBuilt } from "@earendil-works/chord/surfaces";
 import type { BaseComparison, EpochMs, ServerBase } from "@earendil-works/pi-roam/v1";
 
-/** What p4 records of its bases. */
+/** What Pi Roam records of its bases. */
 export type BaseRecordsOptions = {
 	/** The plugins component the records are added to (all they need of it). */
 	readonly plugins: Pick<Plugins, "watchBase">;

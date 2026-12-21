@@ -1,4 +1,4 @@
-// The Radius plugin's commands for the desktop apps (`commands.ts`, `radius-api.ts`) on p4's real server signed in
+// The Radius plugin's commands for the desktop apps (`commands.ts`, `radius-api.ts`) on Pi Roam's real server signed in
 // through the real plugin to a stand-in Radius (`radius-world.ts`): `radius-pis` lists the owner's own Pis in the
 // sign-in's organization (never a machine or an own Pi of another organization) and the Pis other people share with
 // the owner in any organization, each with its name, status and whether its page speaks the host bridge, a shared one

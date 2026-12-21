@@ -1,4 +1,4 @@
-// `pi.page-plugins` on p4's real server (`src/page-plugins-server.ts`), reported over `/chord` as a page reports
+// `pi.page-plugins` on Pi Roam's real server (`src/page-plugins-server.ts`), reported over `/chord` as a page reports
 // (`src/web/page-plugins.ts`; the browser's own runs are `test/page-plugins.test.ts`), for a plugin in the user root
 // whose web facet throws in the page: an owner's report shows in the page's entry of the running hosts' failures, is
 // told to the server's log once however many pages report it (again only with other lines), and is listed in the next

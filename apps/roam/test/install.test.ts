@@ -1,5 +1,5 @@
-// Where p4's files are (`src/install.ts`): p4's root from each of the module's three places; and the session worker's
-// V8 flags, which a Node that does not know one of them refuses at the worker's start, checked on this Node.
+// Where Pi Roam's files are (`src/install.ts`): Pi Roam's root from each of the module's three places; and the session
+// worker's V8 flags, which a Node that does not know one of them refuses at the worker's start, checked on this Node.
 
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
@@ -16,7 +16,7 @@ function node(args: readonly string[]): Promise<{ code: number; stdout: string; 
 	});
 }
 
-describe("p4's files", () => {
+describe("Pi Roam's files", () => {
 	const root = join("/", "x", "p4");
 	const dist = join(root, "dist");
 	// Only a release is installed (its plugins root marked so, no base recorded); a checkout passes nothing.

@@ -72,8 +72,8 @@ function Words({ workspace, said, look }: Pick<LocationPickerProps, "workspace" 
 			? t("thisDevice")
 			: (machines?.find((row) => row.machine === at)?.name ?? (machines === undefined ? "" : t("machineGone")));
 	if (look === "row") return <>{t("machineFolder", folder.short, machine)}</>;
-	// This device is where p4 runs: on a header's line, and in a phrase, its folder alone says where (a phrase names no
-	// machine before This device is known: most Pis have one).
+	// This device is where Pi Roam runs: on a header's line, and in a phrase, its folder alone says where (a phrase names
+	// no machine before This device is known: most Pis have one).
 	const here = at === null || at === device;
 	if (look === "phrase")
 		return (

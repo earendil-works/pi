@@ -179,9 +179,9 @@ final class PackagedApp {
 		try FileManager.default.removeItem(at: aside)
 	}
 
-	/// Makes a Pi of the root named `name` that started once and is stopped, as p4 left it: its data directory with
-	/// the `server/` folder a start makes (p4 lists a stopped Pi only once it started) and its config, a free port of
-	/// its own in it.
+	/// Makes a Pi of the root named `name` that started once and is stopped, as Pi Roam left it: its data directory
+	/// with the `server/` folder a start makes (Pi Roam lists a stopped Pi only once it started) and its config, a free
+	/// port of its own in it.
 	func stoppedPi(_ name: String) throws {
 		let data = root.appending(
 			path: "Library/Application Support/Pi/pis/\(name)/server", directoryHint: .isDirectory)
@@ -191,12 +191,12 @@ final class PackagedApp {
 	}
 
 	/// Writes the config of the Pi `name` (the default Pi unless given) in the root with a free port of 127.0.0.1:
-	/// else the default Pi would keep p4's 8799, the person's own default Pi's.
+	/// else the default Pi would keep Pi Roam's 8799, the person's own default Pi's.
 	private func keepFreePort(of name: String = "default") throws {
 		let config = root.appending(path: ".config/pi/server/\(name)", directoryHint: .isDirectory)
 		try FileManager.default.createDirectory(
 			at: config, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-		// Private, as p4 writes it.
+		// Private, as Pi Roam writes it.
 		let file = config.appending(path: "pi.json").path
 		let contents = Data(#"{"port":\#(try Self.freePort())}"#.utf8)
 		guard FileManager.default.createFile(atPath: file, contents: contents, attributes: [.posixPermissions: 0o600])
@@ -274,7 +274,7 @@ final class PackagedApp {
 		let node = copy.appending(path: "node/bin/node")
 		let status = Process()
 		status.executableURL = node
-		// The root's Pi, as the app's p4 finds it.
+		// The root's Pi, as the app's Pi Roam finds it.
 		status.arguments =
 			[copy.appending(path: "pi-roam/node_modules/@earendil-works/pi-roam/dist/pi-roam.js").path, "status"]
 			+ (name == "default" ? [] : ["--pi", name])
@@ -332,7 +332,7 @@ final class PackagedApp {
 }
 
 extension XCUIApplication {
-	/// Whether the app shows p4's page within `seconds` (in the accessibility tree only once the cover went).
+	/// Whether the app shows Pi Roam's page within `seconds` (in the accessibility tree only once the cover went).
 	func showsPage(within seconds: TimeInterval) -> Bool {
 		windows.firstMatch.webViews["Pi Roam"].waitForExistence(timeout: seconds)
 	}

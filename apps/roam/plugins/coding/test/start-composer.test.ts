@@ -215,7 +215,7 @@ describe("the start screen's session", { skip: BROWSER_SKIP }, () => {
 			const w = await codingWorld(viewport, "light", "owner", ["test/plugins/coding-start-probe"]);
 			try {
 				const { browser } = w.page;
-				await w.page.open(`${pathTo([w.pi, w.p3])}?app=p4-coding-start-probe.app`);
+				await w.page.open(`${pathTo([w.pi, w.p3])}?app=roam-coding-start-probe.app`);
 				await browser.wait(`document.querySelector('[data-coding-where="${w.p3}"]') !== null`);
 				await browser.click("[data-test-up]");
 				await browser.wait(`document.querySelector('[data-coding-start-composer="${w.pi}"]') !== null`);

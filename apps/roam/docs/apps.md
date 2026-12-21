@@ -41,7 +41,7 @@ workspaceServer(host, Hub, { making: async () => ({ opensWith: { kind: "app", ap
 
 An app nobody should pick registers with `listed: false`: Switch app, the corner button, the app tiles and Opens with
 leave it out (Opens with still shows it where it is the choice already), and it is never home's first app; it draws
-wherever the address names it (the test app's `p4-test-app.unlisted`, `test/plugins/test-app/web.tsx`).
+wherever the address names it (the test app's `roam-test-app.unlisted`, `test/plugins/test-app/web.tsx`).
 
 An app that decides on the chrome itself (a child's game lab) registers with `chrome: "app"` and calls
 `useChrome(visible)` (`/v1/web/chrome`) while it renders: the frame (`chrome/frame.tsx`, through the chrome's own
@@ -293,7 +293,7 @@ bar leaves out this title to make room for the host. The coding app gives a titl
 out of view (a phone, a collapsed sidebar; `RailHidden`, `coding/screen-title.tsx`, the `CodingScreenTitle` token,
 below): the session (its status mark, its
 name or a subagent's breadcrumb) or the focus (its kind's icon and name). The place it is in goes under the name,
-except on a standalone phone where the two share a line, place first (`p4 / tabs`), without the idle session's chat
+except on a standalone phone where the two share a line, place first (`pi-roam / tabs`), without the idle session's chat
 bubble. No place at Global, where every path starts. Beside the expanded rail, which selects what shows, the bar
 names nothing. Settings faces, the start screen and the Plugins page
 name themselves in their content. The bar shows the items at its start in tree order (the app frame's first, then the

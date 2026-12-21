@@ -1,4 +1,4 @@
-// The title bar's items (`title-bar-items.tsx`, `title-bar.tsx`) in a browser, with the test app's `p4-test-app.filled`
+// The title bar's items (`title-bar-items.tsx`, `title-bar.tsx`) in a browser, with the test app's `roam-test-app.filled`
 // filling the bar: the Pi mark to Home starts the row, the screen's items after it, the chrome's end items (the
 // account) at its end, at both widths. The items' rules (tree order, a content change staying in its item, a screen's
 // items going with it, none of a hosted view) are `title-bar-items.stand-ins.test.tsx`'s (ERNDL-1768); the fold,

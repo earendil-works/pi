@@ -1961,8 +1961,8 @@ effect (`pi.docs.tools`, an agent tools kind: `list` and `read` each while its s
   Earendil Inc. …"; it says to read the docs (`pi__docs__tools` namespace, start with `pi:pi-roam`) instead of
   guessing, only while the agent has code mode and `read` is on; and where Pi Roam's code is on this machine (the built-in plugins and the API as source,
   the `.d.ts` of Chord, Durable and pi-ai, Chord's docs: `PI_ROAM_CODE`, `/v1/server` and `/v1/worker`, resolved once
-  at the start from p4's package folder, each dependency as Node resolves it from there), only while the agents hold
-  Work on This device. The list answers the same folders as `root`, also only with Work.
+  at the start from Pi Roam's package folder, each dependency as Node resolves it from there), only while the agents
+  hold Work on This device. The list answers the same folders as `root`, also only with Work.
 - **The `pi__docs__tools` namespace**, behind code mode, its instructions (the docs' ids, what both tools need) under
   code mode's 400 characters:
 
@@ -4904,12 +4904,12 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
 - **The sign-in plugin** (`plugins/sign-in`) brings the server's sign-ins. `SignIns` keeps one row per sign-in (its
   secret's hash, provider and subject, label, kind, the person), read by key for each request in the transaction that
   writes its last use (at most once a minute; nothing of the table is kept in memory): a page sends its token as its
-  link's second subprotocol (`["p4", "pi.token.<token>"]`, the server answers the first), HTTP as a bearer token, and a
-  navigation that carries no header (a download, a terminal attach) a URL token (`urlToken({ signIn, path, lasts? })`,
-  only for that path, asked by the server code serving that person, ended with its sign-in: by default single-use
-  within 60 s, with `lasts: "hour"` or `"day"` any request within an hour or a day, as an audio or video element's
-  ranged reads need; `Files.download` passes its own `lasts` on, `Files.page` asks for an hour, as a frame loads its
-  page again when the layout moves it); no cookie is ever set. `issue({ person, name,
+  link's second subprotocol (`["pi-roam", "pi.token.<token>"]`, the server answers the first), HTTP as a bearer token,
+  and a navigation that carries no header (a download, a terminal attach) a URL token
+  (`urlToken({ signIn, path, lasts? })`, only for that path, asked by the server code serving that person, ended with
+  its sign-in: by default single-use within 60 s, with `lasts: "hour"` or `"day"` any request within an hour or a day,
+  as an audio or video element's ranged reads need; `Files.download` passes its own `lasts` on, `Files.page` asks for
+  an hour, as a frame loads its page again when the layout moves it); no cookie is ever set. `issue({ person, name,
   provider, subject, label, kind })` makes one. The page keeps its token in `localStorage`
   (origin-scoped); once `/_pi-roam/signed-in` refuses it, the page forgets the token only while it is still the one kept
   (another tab may have kept a new one) and loads again, as Sign out does: every signed-out page is one started without

@@ -56,5 +56,5 @@ export const SourceB = placeSourcePlugin.local("place-folders-b", PLACE_FOLDERS_
 
 /** Their workspace kinds as their entries name them (no workspace has them: every source is asked for every place). */
 // A test plugin's own names, made where they come in: kind names of this plugin.
-export const KIND_A = "p4-test-place-source.a" as KindName;
-export const KIND_B = "p4-test-place-source.b" as KindName;
+export const KIND_A = "roam-test-place-source.a" as KindName;
+export const KIND_B = "roam-test-place-source.b" as KindName;

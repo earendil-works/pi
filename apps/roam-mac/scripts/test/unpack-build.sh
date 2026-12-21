@@ -13,7 +13,7 @@ umask 022
 build_tar() {
 	mkdir -p "$scratch/build/files"
 	echo "{}" >"$scratch/build/manifest.json"
-	echo piece >"$scratch/build/files/p4-202612140837.tar.gz"
+	echo piece >"$scratch/build/files/pi-roam-202612140837.tar.gz"
 	rm -f "$scratch/build.tar"
 	(cd "$scratch/build" && COPYFILE_DISABLE=1 tar -cf ../build.tar "$@")
 	shasum -a 256 "$scratch/build.tar" | cut -c1-64
@@ -28,7 +28,7 @@ test_a_build_s_tar_unpacks_into_a_fresh_folder() {
 	local sha256
 	sha256="$(build_tar manifest.json files)"
 	[ "$(expect_success unpack "$sha256")" = "$scratch/out" ] || fail "it printed no folder"
-	[ "$(cat "$scratch/out/files/p4-202612140837.tar.gz")" = piece ] || fail "the piece is not unpacked"
+	[ "$(cat "$scratch/out/files/pi-roam-202612140837.tar.gz")" = piece ] || fail "the piece is not unpacked"
 	expect_failure "$scratch/out exists" unpack "$sha256"
 }
 
@@ -51,7 +51,7 @@ test_a_name_outside_fails() {
 	local name sha256
 	mkdir -p "$scratch/build/files"
 	echo other >"$scratch/build/files/other.tar.gz"
-	for name in ../p4.tar.gz files/../p4.tar.gz files/p4.js; do
+	for name in ../pi-roam.tar.gz files/../pi-roam.tar.gz files/pi-roam.js; do
 		sha256="$(build_tar -s ",^files/other\.tar\.gz\$,$name," manifest.json files)"
 		expect_failure "is not one manifest.json, one files/ and its pieces" unpack "$sha256"
 	done
@@ -60,7 +60,7 @@ test_a_name_outside_fails() {
 
 test_a_name_twice_fails() {
 	local sha256
-	sha256="$(build_tar manifest.json files files/p4-202612140837.tar.gz)"
+	sha256="$(build_tar manifest.json files files/pi-roam-202612140837.tar.gz)"
 	expect_failure "holds a name twice" unpack "$sha256"
 	[ ! -e "$scratch/out" ] || fail "something was unpacked"
 }
@@ -69,7 +69,7 @@ test_a_name_not_in_lowercase_fails() {
 	local sha256
 	mkdir -p "$scratch/build/files"
 	echo other >"$scratch/build/files/other.tar.gz"
-	sha256="$(build_tar -s ',^files/other,files/P4-202612140837,' manifest.json files)"
+	sha256="$(build_tar -s ',^files/other,files/PI-ROAM-202612140837,' manifest.json files)"
 	expect_failure "files/*.tar.gz in lowercase" unpack "$sha256"
 }
 
@@ -105,12 +105,12 @@ linked_tar() {
 		    folder = tarfile.TarInfo("files/")
 		    folder.type, folder.mode = tarfile.DIRTYPE, int(sys.argv[2], 8)
 		    tar.addfile(folder)
-		    for name, data in [("manifest.json", b"{}"), ("files/p4.tar.gz", b"piece")]:
+		    for name, data in [("manifest.json", b"{}"), ("files/pi-roam.tar.gz", b"piece")]:
 		        entry = tarfile.TarInfo(name)
 		        entry.size, entry.mode = len(data), 0o644
 		        tar.addfile(entry, io.BytesIO(data))
 		    link = tarfile.TarInfo("files/other.tar.gz")
-		    link.type, link.linkname, link.mode, link.size = tarfile.LNKTYPE, "files/p4.tar.gz", 0o644, 5
+		    link.type, link.linkname, link.mode, link.size = tarfile.LNKTYPE, "files/pi-roam.tar.gz", 0o644, 5
 		    header = link.tobuf(tarfile.PAX_FORMAT)
 		    tar.fileobj.write(header + b"other".ljust(512, b"\0"))
 		    tar.offset += len(header) + 512

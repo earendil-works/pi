@@ -16,7 +16,7 @@
 #      Mach-O file is in the payload, found by content whatever its mode or name: this is the allowlist of CI's sign job
 #      (ERNDL-1089), so a build-app job that added a binary gets nothing signed, and native code nobody listed is never
 #      shipped unsigned. A listed file's bytes are pinned for Node, and pi-env's daemons are <pi-env folder>'s (above);
-#      esbuild is the Node piece's binary, which p4's build checked against the lock's integrity
+#      esbuild is the Node piece's binary, which Pi Roam's build checked against the lock's integrity
 #      (apps/roam/scripts/install-pieces.ts);
 #   2. runtime/MANIFEST: every payload file's sha256 and size, after its signature. Its own sha256 names the copy the
 #      app makes out of its bundle (Runtime.swift), which checks every file's size against it; the smoke test checks

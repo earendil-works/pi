@@ -28,8 +28,8 @@ const inset = () => document.querySelector<HTMLElement>("[data-frame]")?.dataset
 
 /** A command with no view, handled by a page hold. */
 const PageLevel: Command = {
-	id: "p4-test-frame.page-level",
-	title: plugin("p4-test-frame")
+	id: "roam-test-frame.page-level",
+	title: plugin("roam-test-frame")
 		.messages({ en: { title: "Page level" } })
 		.message("title"),
 };
@@ -82,7 +82,7 @@ afterEach(async () => {
 
 describe("the frame on stand-ins", () => {
 	it("shows the bar around the page's view", async () => {
-		page = await chromeStandIns({ address: `/w/${PI}/${A}/${C}?app=p4-test-app.app` }, context);
+		page = await chromeStandIns({ address: `/w/${PI}/${A}/${C}?app=roam-test-app.app` }, context);
 		await drawn("[data-top-bar]", "the bar");
 		await drawn("[data-app] [data-items]", "the page's view");
 		assert.equal(document.querySelector<HTMLElement>("[data-frame]")?.dataset.frame, "app");
@@ -90,7 +90,7 @@ describe("the frame on stand-ins", () => {
 
 	// Mario: an app with no rail of its own (Game lab) left no way back Home but ⌘K.
 	it("starts the bar with the Pi mark, a link Home, for an app with no way of its own", async () => {
-		page = await chromeStandIns({ address: `/w/${PI}/${A}/${C}?app=p4-test-app.app` }, context);
+		page = await chromeStandIns({ address: `/w/${PI}/${A}/${C}?app=roam-test-app.app` }, context);
 		await drawn("[data-top-bar] [data-title-bar-home]", "the Pi mark");
 		const home = document.querySelector("[data-title-bar-home]");
 		assert.equal(home?.getAttribute("href"), "/");
@@ -98,11 +98,11 @@ describe("the frame on stand-ins", () => {
 	});
 
 	it("insets the main area for a view and the chrome's own page, never for an app", async () => {
-		page = await chromeStandIns({ address: `/w/${PI}/${A}?view=p4-test-app.wide` }, context);
+		page = await chromeStandIns({ address: `/w/${PI}/${A}?view=roam-test-app.wide` }, context);
 		await drawn("[data-wide]", "the view");
 		assert.equal(inset(), "", "a view inset");
-		push("/?app=p4-test-app.global");
-		await drawn('[data-app="p4-test-app.global"]', "the app");
+		push("/?app=roam-test-app.global");
+		await drawn('[data-app="roam-test-app.global"]', "the app");
 		await waitFor(() => assert.equal(inset(), undefined, "an app not inset"));
 		push("/elsewhere");
 		await drawn("[data-note='notFound']", "the chrome's own page");
@@ -110,7 +110,7 @@ describe("the frame on stand-ins", () => {
 	});
 
 	it("makes the main area the main command scope, whatever it shows", async () => {
-		page = await chromeStandIns({ address: `/w/${PI}/${A}/${C}?app=p4-test-app.app` }, context);
+		page = await chromeStandIns({ address: `/w/${PI}/${A}/${C}?app=roam-test-app.app` }, context);
 		await drawn("[data-app] [data-items]", "the page's view");
 		const main = document.querySelector("[data-app]")?.closest('[data-command-scope="main"]');
 		assert.ok(main !== null && main !== undefined && main.tagName === "MAIN", "the main area is the main scope");
@@ -126,23 +126,23 @@ describe("the frame on stand-ins", () => {
 	it("switches the page-level commands off for an app keeping the reader in, not for one showing the chrome", async () => {
 		const pageLevel = () => commandsAt(null).some(({ command }) => command === PageLevel.id);
 		page = await chromeStandIns(
-			{ address: "/-/shown?app=p4-test-app.kiosk", facets: [{ name: "page-level", facet: pageLevelFacet }] },
+			{ address: "/-/shown?app=roam-test-app.kiosk", facets: [{ name: "page-level", facet: pageLevelFacet }] },
 			context,
 		);
 		await drawn("[data-top-bar]", "the bar");
 		await waitFor(() => assert.ok(pageLevel(), "the page-level commands on while the app shows the chrome"));
 		await page.close(context);
 		page = await chromeStandIns(
-			{ address: "/-/silent?app=p4-test-app.kiosk", facets: [{ name: "page-level", facet: pageLevelFacet }] },
+			{ address: "/-/silent?app=roam-test-app.kiosk", facets: [{ name: "page-level", facet: pageLevelFacet }] },
 			context,
 		);
-		await drawn('[data-app="p4-test-app.kiosk"]', "the app");
+		await drawn('[data-app="roam-test-app.kiosk"]', "the app");
 		await waitFor(() => assert.ok(!pageLevel(), "off while the app keeps the reader in"));
 	});
 
 	it("shows a page hold's title-bar item on every page, after the screen's items", async () => {
 		page = await chromeStandIns(
-			{ address: "/-/bar?app=p4-test-app.global", facets: [{ name: "p4-test-control", facet: controlFacet }] },
+			{ address: "/-/bar?app=roam-test-app.global", facets: [{ name: "roam-test-control", facet: controlFacet }] },
 			context,
 		);
 		await drawn("[data-title-bar] [data-bar-item='f']", "the screen's items");
@@ -165,7 +165,7 @@ describe("the frame on stand-ins", () => {
 	});
 
 	it("holds the install's default app from the page's start, whatever the address", async () => {
-		page = await chromeStandIns({ address: `/w/${PI}/${A}?view=p4-test-app.wide` }, context);
+		page = await chromeStandIns({ address: `/w/${PI}/${A}?view=roam-test-app.wide` }, context);
 		await drawn("[data-wide]", "the view");
 		assert.equal(
 			page.frames.holds().filter(({ contract }) => contract === "pi.things.default-app").length,

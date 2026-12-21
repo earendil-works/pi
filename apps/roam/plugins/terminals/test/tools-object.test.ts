@@ -1,10 +1,11 @@
-// `TerminalTools { session }` (`tools-object.ts`, `output-wait.ts`), on p4's real server through this machine's pi-env
-// daemon, held as the session's own worker. Pins: only the session's own worker is admitted; a terminal opens with its
-// command typed once the prompt is out, read from its start; a keyed write is done once, also when its caller gave up
-// halfway (a worker's restart), and a rerun reads again; a read or a send reads from a given offset (`cursor`'s); a call names a terminal by window or by id; reads answer the output since the last read, after a wait for quiet, a match (case ignored when asked), the
-// program's end, or a timeout (no error); tmux keys reach the program in its modes (C-c stops a job); a new terminal
-// opens only on a machine one of the session's conversations works on, with Work there; the agents' running terminals
-// are bounded. Its declaration changes only with its version.
+// `TerminalTools { session }` (`tools-object.ts`, `output-wait.ts`), on Pi Roam's real server through this machine's
+// pi-env daemon, held as the session's own worker. Pins: only the session's own worker is admitted; a terminal opens
+// with its command typed once the prompt is out, read from its start; a keyed write is done once, also when its caller
+// gave up halfway (a worker's restart), and a rerun reads again; a read or a send reads from a given offset
+// (`cursor`'s); a call names a terminal by window or by id; reads answer the output since the last read, after a wait
+// for quiet, a match (case ignored when asked), the program's end, or a timeout (no error); tmux keys reach the program
+// in its modes (C-c stops a job); a new terminal opens only on a machine one of the session's conversations works on,
+// with Work there; the agents' running terminals are bounded. Its declaration changes only with its version.
 //
 // One server for the file's cases: each case works in a session, project and folder of its own (its terminals, keys,
 // roles and bound are the session's), and none changes what they share (Pi, This device, the server's plugins).

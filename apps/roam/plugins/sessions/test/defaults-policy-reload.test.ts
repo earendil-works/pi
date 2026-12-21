@@ -2,7 +2,7 @@
 // `kindE2E`): a field pushed before the reload, then changed by a person, stands after it (its record outlasts the
 // reload, so the new registration's step pushes nothing again), and a field the file adds after the reload is pushed
 // through the new registration's hooks.
-// p4-test: heavy (applies with builds: a few at once, scripts/test-plan.ts)
+// roam-test: heavy (applies with builds: a few at once, scripts/test-plan.ts)
 
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";

@@ -147,8 +147,8 @@ public sealed class LocalPiChannelTests
 	}
 
 	/// <summary>
-	/// A holder of the pipe of the server on a data directory that speaks p4's lines: reads a nonce, writes its proof
-	/// under its key, and answers each request with what <c>answer</c> gives; one connection after another.
+	/// A holder of the pipe of the server on a data directory that speaks Pi Roam's lines: reads a nonce, writes its
+	/// proof under its key, and answers each request with what <c>answer</c> gives; one connection after another.
 	/// </summary>
 	sealed class Holder : IAsyncDisposable
 	{
@@ -193,7 +193,7 @@ public sealed class LocalPiChannelTests
 					string? request = await reader.ReadLineAsync(stop.Token);
 					if (request is null) continue;
 					await pipe.WriteAsync(Encoding.UTF8.GetBytes(answer(request) + "\n"), stop.Token);
-					// Held until the client read its answer and closed, as p4's holder ends a connection.
+					// Held until the client read its answer and closed, as Pi Roam's holder ends a connection.
 					await reader.ReadLineAsync(stop.Token);
 				}
 			}

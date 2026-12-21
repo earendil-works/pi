@@ -1,6 +1,6 @@
 // The commands plugin sources run (npm, git, tar), bounded: each in a process group of its own (POSIX; its process tree
 // on Windows), killed whole at its deadline or when the caller's context aborts, and awaited before the call settles,
-// so a copy is deleted only once nothing writes into it. A failure is told in p4's words; what the command printed
+// so a copy is deleted only once nothing writes into it. A failure is told in Pi Roam's words; what the command printed
 // (its end, stripped of terminal controls) goes to the server's log only, never to an answer.
 
 import { type ChildProcess, spawn } from "node:child_process";
@@ -9,7 +9,7 @@ import { basename, dirname, join } from "node:path";
 import type { Context } from "@earendil-works/chord/context";
 import { OutputBuffer } from "@earendil-works/chord/output";
 
-/** A command's failure: why, in p4's words; and the end of what it printed, for the log. */
+/** A command's failure: why, in Pi Roam's words; and the end of what it printed, for the log. */
 export class CommandFailed extends Error {
 	readonly output: string;
 

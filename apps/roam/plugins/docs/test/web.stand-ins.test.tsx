@@ -36,7 +36,9 @@ async function open(off: Switch[], beforeSwitch?: (tool: Switch) => Promise<void
 				kind: ids.kind("pi.things.pi"),
 				name: "Root",
 				things: [{ thing: docs, kind: DocsToolsKind.name, name: "Docs", ticks: ["read", "edit"] }],
-				children: [{ workspace: team, kind: ids.kind("p4-test.place"), name: "Team", makes: [DocsToolsKind.name] }],
+				children: [
+					{ workspace: team, kind: ids.kind("roam-test.place"), name: "Team", makes: [DocsToolsKind.name] },
+				],
 			},
 			serve: [
 				standIn(DocsToolsKind, ({ self }) => ({

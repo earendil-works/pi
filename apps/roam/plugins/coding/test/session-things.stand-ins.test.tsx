@@ -107,7 +107,7 @@ describe("Things · N", () => {
 										},
 										{
 											thing: ids.thing("badge"),
-											kind: ids.kind("p4-test-fixed-probe.badge"),
+											kind: ids.kind("roam-test-fixed-probe.badge"),
 											name: "Badge",
 											fixed: true,
 											ticks: ["read"],
@@ -221,7 +221,7 @@ for (const viewport of [PHONE, DESKTOP]) {
 		it(`counts and lists the session's things in Things · N (${form})`, async () => {
 			page = await codingStandIns(
 				{
-					address: pathTo([PI, P3], "?app=p4-coding-frame-probe.app"),
+					address: pathTo([PI, P3], "?app=roam-coding-frame-probe.app"),
 					viewport,
 					facets: [{ name: "coding-frame-probe", facet: codingFrameProbe }],
 				},
@@ -261,12 +261,12 @@ for (const viewport of [PHONE, DESKTOP]) {
 					inPi: [
 						{
 							workspace: crew,
-							kind: ids.kind("p4-test-fixed-probe.crew"),
+							kind: ids.kind("roam-test-fixed-probe.crew"),
 							name: "Crew",
 							things: [
 								{
 									thing: ids.thing("badge"),
-									kind: ids.kind("p4-test-fixed-probe.badge"),
+									kind: ids.kind("roam-test-fixed-probe.badge"),
 									name: "Badge",
 									fixed: true,
 									ticks: ["read"],

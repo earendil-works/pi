@@ -1,7 +1,8 @@
-// The addresses Radius names in the relay's answer to the host link's upgrade, p4 never making a host name or a Radius
-// URL itself: templates of a forward's origins, which p4 fills in with the forward's id; and the Pi's own origin at
-// Radius with the start of its invite links (`x-radius-origin`, `x-radius-join-url`). The headers are wire input: a
-// template is taken only when it makes an origin, the Pi's addresses only when both are an http(s) origin and URL.
+// The addresses Radius names in the relay's answer to the host link's upgrade, Pi Roam never making a host name or a
+// Radius URL itself: templates of a forward's origins, which Pi Roam fills in with the forward's id; and the Pi's own
+// origin at Radius with the start of its invite links (`x-radius-origin`, `x-radius-join-url`). The headers are wire
+// input: a template is taken only when it makes an origin, the Pi's addresses only when both are an http(s) origin and
+// URL.
 
 import { nul, obj, type Static, str, union } from "@earendil-works/pi-roam/v1";
 

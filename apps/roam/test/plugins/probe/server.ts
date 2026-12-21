@@ -49,7 +49,7 @@ const Answers = probePlugin.table("answers", {
 
 /** Who makes the probe's sessions: the probe, as plugin server code. */
 // Its own plugin name: the name the test server loads it by.
-const PROBE_SOURCE: Source = { kind: "plugin", plugin: "p4-test-probe" as PluginName };
+const PROBE_SOURCE: Source = { kind: "plugin", plugin: "roam-test-probe" as PluginName };
 
 export default defineFacet((host) => {
 	host.serve(ProbeAgents, (_params, self) => {

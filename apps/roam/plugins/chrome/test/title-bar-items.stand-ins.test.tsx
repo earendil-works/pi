@@ -1,5 +1,5 @@
 // The title bar's items (`title-bar-items.tsx`, `title-bar.tsx`, `title-bar-fold.ts`) on page stand-ins
-// (`chrome-stand-ins.tsx`, the test app's `p4-test-app.filled` filling the bar and its global app's items at its piece
+// (`chrome-stand-ins.tsx`, the test app's `roam-test-app.filled` filling the bar and its global app's items at its piece
 // `bar`; the browser's `title-bar-items.test.ts` and `title-bar-fold.test.ts`, ERNDL-1768): a screen's items in the
 // row, the chrome's end items (the account) at the end, nothing naming the page; items show in tree order, one mounted
 // later before those declared after it; an item's changing content stays in its item; a screen's items go with it,
@@ -98,7 +98,7 @@ describe("the title bar's items on stand-ins", () => {
 		await drawn("[data-title-bar] [data-filled-action]");
 		const bar = document.querySelector("[data-title-bar]");
 		push("/");
-		await drawn("[data-app='p4-test-app.global']", "home's app");
+		await drawn("[data-app='roam-test-app.global']", "home's app");
 		await waitFor(() => assert.ok(!has("[data-filled-bar], [data-filled-action]"), "the screen's items gone"));
 		assert.ok(!has("[data-title-bar-item]"), "no item container left");
 		await drawn("[data-title-bar] [data-account]", "the chrome's end items");
@@ -132,7 +132,7 @@ describe("the title bar's items on stand-ins", () => {
 		// The app's items in the bar: by then the hosted view's would be too, were it to put any there.
 		await drawn("[data-title-bar] [data-filled-action]", "the app's items in the bar");
 		assert.ok(!has("[data-items-trailing]"), "no item of a hosted view in the bar");
-		push(`/w/${PI}/${A}?view=p4-test-app.items`);
+		push(`/w/${PI}/${A}?view=roam-test-app.items`);
 		await drawn(`[data-title-bar] [data-items-trailing='${A}']`, "the top view's item in the bar");
 		assert.equal(slotOf("[data-items-trailing]"), "items");
 	});

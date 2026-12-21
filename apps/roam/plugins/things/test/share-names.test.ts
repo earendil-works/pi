@@ -77,17 +77,17 @@ for (const [form, viewport] of [
 			});
 			try {
 				const elsewhere = await w.workspace("Elsewhere", w.pi);
-				await w.thing("Kit", { kind: ids.kind("p4-test-agent-kit.kit"), workspace: elsewhere });
+				await w.thing("Kit", { kind: ids.kind("roam-test-agent-kit.kit"), workspace: elsewhere });
 				const chat = await w.workspace("Chat", w.pi, ids.kind("pi.sessions.session"));
 				const agents = partyKey({ kind: "agent", session: ids.session(chat) });
 				await w.role({ kind: "agent", session: ids.session(chat) }, "participant");
 				await w.probe("share");
 				await holder(w);
-				const operator = `${sheetOf(agents)} [data-things-party-extra="p4-test-agent-kit.operator"]`;
+				const operator = `${sheetOf(agents)} [data-things-party-extra="roam-test-agent-kit.operator"]`;
 				await openParty(w, agents);
 				await w.shows(`${sheetOf(agents)} [data-things-party-role="${agents}"]`);
 				assert.ok(await w.gone(operator), "no kit lives here or above: no Operator");
-				await w.thing("Kit here", { kind: ids.kind("p4-test-agent-kit.kit") });
+				await w.thing("Kit here", { kind: ids.kind("roam-test-agent-kit.kit") });
 				await w.shows(operator);
 				assert.deepEqual(w.page.browser.errors, []);
 			} finally {

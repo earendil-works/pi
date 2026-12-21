@@ -57,7 +57,7 @@ import { eventually } from "../until.ts";
 import { Board } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
-const keeperNames = plugin("p4-test-keeper");
+const keeperNames = plugin("roam-test-keeper");
 
 /** The kept kind: an address, its `making` and the keeper's `update` record what they wrote. */
 const Item = keeperNames.thing("item", {
@@ -76,7 +76,7 @@ const Absent = keeperNames.thing("absent", {
 });
 
 /** A kept kind of another plugin, which a case unloads and loads again. */
-const otherNames = plugin("p4-test-keeper-other");
+const otherNames = plugin("roam-test-keeper-other");
 const Other = otherNames.thing("gauge", {
 	version: 1,
 	make: { atLeast: editor },
@@ -94,7 +94,7 @@ const Spare = otherNames.thing("spare", {
 
 /** The other kind's plugin (and `Spare`), as loaded; `UNLOADED` serves nothing (the kinds left). */
 const OTHER_FACET: PluginFacet<PiRoamPrincipal> = {
-	name: "p4-test-keeper-other",
+	name: "roam-test-keeper-other",
 	facet: defineFacet((host) => {
 		thingServer(host, Other, { implement: () => ({}) });
 		thingServer(host, Spare, { implement: () => ({}), policy: { restrict: {} } });
@@ -104,7 +104,7 @@ const UNLOADED = defineFacet(() => {});
 
 /** The test's file: `items` maps each key to a raw entry. */
 const ItemsFile = defineConfigFile({
-	name: "p4-test-keeper.json",
+	name: "roam-test-keeper.json",
 	format: "json",
 	schema: obj({ items: opt(map(unknown())) }),
 	display: { "/items/*": "present" },
@@ -235,7 +235,7 @@ const KeeperObject = keeperNames.local("keeper", {
 
 /** The kept kind's plugin and the keeper. */
 const KEEPER_FACET: PluginFacet<PiRoamPrincipal> = {
-	name: "p4-test-keeper",
+	name: "roam-test-keeper",
 	facet: defineFacet((host, self) => {
 		self.contribute(ConfigFiles, [ItemsFile]);
 		thingServer(host, Item, {
@@ -563,7 +563,7 @@ describe("the verdicts", () => {
 		);
 		assert.equal(recordOf(report, "seed")?.status, "waiting");
 		assert.equal(recordOf(report, "other")?.status, "waiting", "a kind not registered waits");
-		assert.equal(recordOf(report, "other")?.text, "waiting for p4-test-keeper");
+		assert.equal(recordOf(report, "other")?.text, "waiting for roam-test-keeper");
 		assert.equal(await keptOf(idOf("seed")), null);
 		const settled = await until(keeper.settled, () => true, within("settled", context));
 		assert.deepEqual(settled, [], "an entry waiting is never settled");
@@ -926,7 +926,7 @@ describe("failures, holds and cancellation", () => {
 		const report = await reported(publish({}));
 		assert.ok(
 			logged.mock.calls.some(({ arguments: [line] }) =>
-				/p4-test-keeper: keeping p4-test-keeper\.json: .*unable to remove/.test(String(line)),
+				/roam-test-keeper: keeping roam-test-keeper\.json: .*unable to remove/.test(String(line)),
 			),
 			"the failure is in the server's log",
 		);
@@ -946,7 +946,7 @@ describe("failures, holds and cancellation", () => {
 	});
 
 	it("does not remove the key's thing of another kind while a layer is unreadable", async () => {
-		const key = "p4-test-keeper.item";
+		const key = "roam-test-keeper.item";
 		await reported(publish({ pi: read({ [key]: entry("a", { board: true }) }) }));
 		const thing = thingIdFor(pi, Board, key);
 		assert.notEqual(await keptOf(thing), null);
@@ -956,7 +956,7 @@ describe("failures, holds and cancellation", () => {
 	});
 
 	it("removes the key's thing of another kind once its entry's kind changed, every layer read", async () => {
-		const key = "p4-test-keeper.item";
+		const key = "roam-test-keeper.item";
 		await reported(publish({ pi: read({ [key]: entry("a", { board: true }) }) }));
 		const old = thingIdFor(pi, Board, key);
 		const report = await reported(publish({ pi: read({ [key]: entry("b") }) }));
@@ -966,7 +966,7 @@ describe("failures, holds and cancellation", () => {
 	});
 
 	it("folds a failed removal of the key's thing of another kind into the key's one record", async (t) => {
-		const key = "p4-test-keeper.item";
+		const key = "roam-test-keeper.item";
 		await reported(publish({ pi: read({ [key]: entry("a", { board: true }) }) }));
 		const old = thingIdFor(pi, Board, key);
 		t.mock.method(TreeWrites.prototype, "remove", async () => {
@@ -1420,7 +1420,7 @@ describe("settlement carried over from a previous pass", () => {
 	});
 
 	it("a new keep whose old-kind cleanup failed stays applied and settled; the key's record says not applied", async (t) => {
-		const key = "p4-test-keeper.item";
+		const key = "roam-test-keeper.item";
 		await reported(publish({ pi: read({ [key]: entry("a", { board: true }) }) }));
 		t.mock.method(TreeWrites.prototype, "remove", async () => {
 			throw new Error("unable to remove");
@@ -1431,7 +1431,7 @@ describe("settlement carried over from a previous pass", () => {
 	});
 
 	it("says the key's thing of another kind is kept as it was while a layer can't be read", async () => {
-		const key = "p4-test-keeper.item";
+		const key = "roam-test-keeper.item";
 		await reported(publish({ pi: read({ [key]: entry("a", { board: true }) }) }));
 		const report = await reported(publish({ admin: read({ [key]: entry("b") }), pi: UNREADABLE }));
 		assert.equal(

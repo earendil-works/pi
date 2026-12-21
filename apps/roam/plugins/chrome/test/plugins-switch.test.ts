@@ -1,7 +1,7 @@
-// The Plugins page's switch (`plugins-page.tsx`, `pi.control.plugins`' `switch()`) in a browser on p4's real server: a
-// plugin of the user root, in the Yours group, turned off from its switch (its server code leaves: its command is gone)
-// and on again; the row is a link apart from the switch, at least 48 px tall on a phone, opening the plugin's view
-// without switching it (Back: the list, the switch still on). Phone and desktop. Skipped without
+// The Plugins page's switch (`plugins-page.tsx`, `pi.control.plugins`' `switch()`) in a browser on Pi Roam's real
+// server: a plugin of the user root, in the Yours group, turned off from its switch (its server code leaves: its
+// command is gone) and on again; the row is a link apart from the switch, at least 48 px tall on a phone, opening the
+// plugin's view without switching it (Back: the list, the switch still on). Phone and desktop. Skipped without
 // `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";

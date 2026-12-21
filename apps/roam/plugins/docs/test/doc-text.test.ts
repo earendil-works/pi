@@ -26,7 +26,7 @@ import {
 	treeOf,
 } from "../doc-text.ts";
 
-/** A doc of p4's `docs/`. */
+/** A doc of Pi Roam's `docs/`. */
 const doc = (name: string) => readFile(new URL(`../../../docs/${name}.md`, import.meta.url), "utf8");
 
 /**

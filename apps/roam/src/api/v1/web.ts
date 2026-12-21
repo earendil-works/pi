@@ -1,5 +1,6 @@
-// p4's API v1 for web facets (`@earendil-works/pi-roam/v1/web`, target §18-§21): what a plugin's pages use, one instance
-// per page. What only the base's component implementations and the page host use is `/v1/web/kit`. Browser only.
+// Pi Roam's API v1 for web facets (`@earendil-works/pi-roam/v1/web`, target §18-§21): what a plugin's pages use, one
+// instance per page. What only the base's component implementations and the page host use is `/v1/web/kit`. Browser
+// only.
 
 /// <reference path="./web/css.d.ts" />
 
@@ -16,12 +17,12 @@ import {
 	type StoredSlotValue,
 } from "./web/page-slot.ts";
 
-// Chord's React bindings a page uses beside p4's holds: the host, member watches and events, registries, messages.
+// Chord's React bindings a page uses beside Pi Roam's holds: the host, member watches and events, registries, messages.
 // Chord's `useHold`, `useLive`, `useRefState` and `usePageState` are not the page's: a page holds through `useHeld`
 // (a `Hold`), and keeps state across a plugin reload in a page slot (`pageSlot`).
 export { useEvents, useHost, useMessages, useRegistry, useWatch } from "@earendil-works/chord/react";
-// The icons p4 offers web facets, by name: Elanor's whole set would weigh 695 KB gzipped in every page, so a plugin
-// imports icons from here (one outside the set fails its type check) and a new one is an API addition.
+// The icons Pi Roam offers web facets, by name: Elanor's whole set would weigh 695 KB gzipped in every page, so a
+// plugin imports icons from here (one outside the set fails its type check) and a new one is an API addition.
 export { AddIcon } from "@earendil-works/elanor-icons-react/add";
 export { AppsIcon } from "@earendil-works/elanor-icons-react/apps";
 export { ArchiveIcon } from "@earendil-works/elanor-icons-react/archive";

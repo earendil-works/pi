@@ -100,7 +100,7 @@ describe("Thing records", () => {
 		const entered = Promise.withResolvers<string>();
 		const failMake = Promise.withResolvers<void>();
 		const maker: PluginFacet<PiRoamPrincipal> = {
-			name: "p4-test-failing-secret-thing",
+			name: "roam-test-failing-secret-thing",
 			facet: defineFacet((host) =>
 				thingServer(host, Maker, {
 					implement: () => ({}),

@@ -36,8 +36,8 @@ import codingSide from "../../../test/plugins/coding-side/web.tsx";
 import codingTabsReplaced from "../../../test/plugins/coding-tabs-replaced/web.tsx";
 import { CodingApp } from "../contract.ts";
 
-const NOTES = "p4-test-coding-side.notes";
-const OTHER = "p4-test-coding-side.other";
+const NOTES = "roam-test-coding-side.notes";
+const OTHER = "roam-test-coding-side.other";
 /** The transcript's pane id. */
 const CHAT = "transcript";
 /** A card in Deploy fix, named Plan: a thing with views. */

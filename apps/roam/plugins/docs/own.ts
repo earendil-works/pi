@@ -72,7 +72,7 @@ export const PluginDocs = obj({
 export type PluginDocs = Static<typeof PluginDocs>;
 
 /**
- * Where Pi Roam's code is on the server's machine (`PI_ROAM_CODE`, `/v1/server`), each a folder's full path: p4's
+ * Where Pi Roam's code is on the server's machine (`PI_ROAM_CODE`, `/v1/server`), each a folder's full path: Pi Roam's
  * package folder, the built-in plugins and the API (`src/api`, `src/web`) as source, the type declarations of Chord,
  * Durable and pi-ai, and Chord's docs.
  */

@@ -214,7 +214,7 @@ describe("the page's links", { skip: BROWSER_SKIP }, () => {
 			await page.browser.click(`[data-link="modal-route"]`);
 			assert.deepEqual(
 				await clicked(),
-				{ prevented: true, at: `${at}&modal=p4-test-base-probe.probe`, document: "first" },
+				{ prevented: true, at: `${at}&modal=roam-test-base-probe.probe`, document: "first" },
 				at,
 			);
 			assert.deepEqual(await page.browser.evaluate("window.__navs"), ["push"], `${at}: a step`);

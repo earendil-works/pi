@@ -13,7 +13,7 @@
 // only once the server's store settled, as a crash when the worker's close failed; `pids` lists every worker process
 // not exited. Most cases fork a stand-in worker (`stand-in.ts`) that speaks the control messages and is steered by the
 // test over a socket; the session's lock, the worker's close and its own close of its link when no disconnect comes
-// fork the real worker (`WORKER` of p4's base) with the fixture plugins in `workers/`, built by `workerScripts` as a Pi
+// fork the real worker (`WORKER` of the base) with the fixture plugins in `workers/`, built by `workerScripts` as a Pi
 // builds them, which tell the test over the same socket where they are: no test reads a process's state from `/proc`.
 // What it reports of its workers' plugins (their `ready`, each reload's answer, their exit) reaches the base in that
 // order, each report naming its worker's number, higher for each next worker of a session (also one a new runner
@@ -1366,7 +1366,7 @@ describe("the local runner with the real worker", () => {
 			try {
 				const row = db
 					.prepare(`SELECT status FROM "pi.harness.durable:tasks" WHERE kind = ?`)
-					.get("p4-runner-test-joining.joining");
+					.get("roam-runner-test-joining.joining");
 				assert.deepEqual({ ...row }, { status: "pending" });
 			} finally {
 				db.close();

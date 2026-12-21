@@ -336,7 +336,7 @@ export function requiredFailed(
 	const problems: string[] = [];
 	const lines: string[] = [];
 	for (const { plugin: path, error: thrown } of error.required) {
-		// Chord's report names a plugin it loaded: a plugin's name enters p4 here.
+		// Chord's report names a plugin it loaded: a plugin's name enters Pi Roam here.
 		const line = `${nameOf(path as PluginPath) ?? path} failed to start, and Pi can't run without it`;
 		problems.push(line);
 		lines.push(`${line}: ${failureLines(thrown).join(" ")}`);

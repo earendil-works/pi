@@ -9,8 +9,8 @@ import { describe, it } from "node:test";
 import { BROWSER_SKIP, type OpenedPage, PHONE, type Viewport } from "@earendil-works/pi-roam/v1/testing";
 import { at, chromePage, pathTo } from "./chrome-page.ts";
 
-const NESTED = "p4-test-app.nested";
-const GLOBAL = "p4-test-app.global";
+const NESTED = "roam-test-app.nested";
+const GLOBAL = "roam-test-app.global";
 
 const LOOKS: readonly { readonly name: string; readonly viewport: Viewport | undefined }[] = [
 	{ name: "desktop", viewport: undefined },

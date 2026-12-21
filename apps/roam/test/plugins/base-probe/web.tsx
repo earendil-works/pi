@@ -37,7 +37,7 @@ import { flushSync } from "react-dom";
 import { Counter } from "./contract.ts";
 
 /** The probe's names on the page: its component tokens. */
-const baseProbeWeb = plugin("p4-test-base-probe");
+const baseProbeWeb = plugin("roam-test-base-probe");
 
 /** A token with an implementation (below). */
 const Placed = baseProbeWeb.component<{ readonly label: string }>("placed");

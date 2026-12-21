@@ -1,7 +1,8 @@
-// The Plugins page's plugin sources in a browser (`add-plugin.tsx`, `source-section.tsx`, `plugins-page.tsx`), on p4's
-// real `pi.control.plugins` and plugin sources: the owner adds a folder source from the page (Add plugin, its path,
-// Look up, the preview, Install) and its plugin shows as a row; its view's Source section says it is added here and
-// offers Remove, which asks first, takes the plugin away and goes back to the list; Back closes Add plugin's sheet.
+// The Plugins page's plugin sources in a browser (`add-plugin.tsx`, `source-section.tsx`, `plugins-page.tsx`), on
+// Pi Roam's real `pi.control.plugins` and plugin sources: the owner adds a folder source from the page (Add plugin,
+// its path, Look up, the preview, Install) and its plugin shows as a row; its view's Source section says it is added
+// here and offers Remove, which asks first, takes the plugin away and goes back to the list; Back closes Add plugin's
+// sheet.
 // Phone (400 px) and desktop (1300 px), with screenshots of the preview. Skipped without `PI_ROAM_BROWSER_TESTS=1` and
 // `CHROMIUM_BIN`.
 

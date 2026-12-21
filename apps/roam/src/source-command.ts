@@ -36,7 +36,7 @@ const NOT_RUNNING = "not running: start it, or list the source in pi.json's plug
 /** What an install without a terminal and without `--yes` says. */
 const NOT_INTERACTIVE = "not interactive: add --yes";
 
-/** What a server answered: the command's JSON, or what went wrong in p4's words. */
+/** What a server answered: the command's JSON, or what went wrong in Pi Roam's words. */
 type Answered =
 	| { readonly kind: "answer"; readonly value: unknown }
 	| { readonly kind: "failed"; readonly why: string };

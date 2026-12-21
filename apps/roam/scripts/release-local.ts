@@ -1,14 +1,15 @@
-// A local release of p4 (as p3's release slice designed it, `075bf7226:apps/p3/docs/slices/26-release.md`): builds p4
-// and the workspace packages it depends on, directly or through another of them (Chord, pi-ai, Durable, pi-telemetry
-// and theirs: their published versions do not have what p4 uses yet), packs them and installs p4's tarball, the others
-// as overrides, into a directory outside the repository, as a user installing from npm would (no lifecycle script of a
-// dependency runs), so nothing there resolves a workspace source. Its other dependencies (React, Elanor, esbuild, ws)
-// come from the registry at the versions the repository's package-lock.json holds: `npm ci` installs a lock made from
-// it (release-lock.ts), so two releases of one commit hold the same packages. pi-env's package carries every system's daemon in `packages/env/bin/`,
-// prebuilt and put there before (a released p4 deploys them over SSH): without all of them, each a regular file with
-// the execute mode, it refuses before it touches the output directory or builds anything, and it checks pi-env's
-// tarball for them again. Then the release test runs against the install, and with `--bench` the skeleton's and the
-// harness's benches (the latter fails when a worker passed its 55 MiB budget). Run from the repository root:
+// A local release of Pi Roam (as p3's release slice designed it, `075bf7226:apps/p3/docs/slices/26-release.md`): builds
+// Pi Roam and the workspace packages it depends on, directly or through another of them (Chord, pi-ai, Durable,
+// pi-telemetry and theirs: their published versions do not have what Pi Roam uses yet), packs them and installs
+// Pi Roam's tarball, the others as overrides, into a directory outside the repository, as a user installing from npm
+// would (no lifecycle script of a dependency runs), so nothing there resolves a workspace source. Its other
+// dependencies (React, Elanor, esbuild, ws) come from the registry at the versions the repository's package-lock.json
+// holds: `npm ci` installs a lock made from it (release-lock.ts), so two releases of one commit hold the same packages.
+// pi-env's package carries every system's daemon in `packages/env/bin/`, prebuilt and put there before (a released
+// Pi Roam deploys them over SSH): without all of them, each a regular file with the execute mode, it refuses before it
+// touches the output directory or builds anything, and it checks pi-env's tarball for them again. Then the release test
+// runs against the install, and with `--bench` the skeleton's and the harness's benches (the latter fails when a worker
+// passed its 55 MiB budget). Run from the repository root:
 //   npm run release:roam:local -- --out /tmp/pi-roam-release [--force] [--skip-test] [--bench]
 
 import { execFileSync } from "node:child_process";
@@ -43,7 +44,7 @@ const MADE = [MARKER, OLD_MARKER, "tarballs", "install"];
 const COMMANDS = ["pi-roam", "p4"];
 
 /**
- * The workspace packages p4's `dependencies` name, directly or through another workspace package, each after the
+ * The workspace packages Pi Roam's `dependencies` name, directly or through another workspace package, each after the
  * workspace packages it depends on (the order they build in).
  */
 export async function workspaceDependencies(
@@ -64,8 +65,8 @@ export async function workspaceDependencies(
 }
 
 /**
- * Every system pi-env ships a daemon for, as its `bin/` names them: a released p4 deploys them to SSH machines, so its
- * pi-env package must carry all of them (`build-binaries.yml`'s `publish-npm` checks the same list).
+ * Every system pi-env ships a daemon for, as its `bin/` names them: a released Pi Roam deploys them to SSH machines, so
+ * its pi-env package must carry all of them (`build-binaries.yml`'s `publish-npm` checks the same list).
  */
 export const DAEMON_SYSTEMS = [
 	"linux-x64",
@@ -138,7 +139,7 @@ const NO_DAEMONS =
 
 /**
  * Builds the workspace package `found` for packing: `build:offline` when it has one (pi-ai's `build` first regenerates
- * its model catalog from the network, which a release of p4 must not change), else `build`.
+ * its model catalog from the network, which a release of Pi Roam must not change), else `build`.
  */
 function buildPackage(found: WorkspacePackage): void {
 	const script = Object.hasOwn(found.scripts, "build:offline") ? "build:offline" : "build";
@@ -156,7 +157,7 @@ export async function prepareRelease(
 	workspace: readonly WorkspacePackage[],
 ): Promise<string> {
 	const env = workspace.find(({ name }) => name === PI_ENV);
-	if (env === undefined) throw new Error(`release-local: ${PI_ENV} is not among p4's workspace dependencies`);
+	if (env === undefined) throw new Error(`release-local: ${PI_ENV} is not among Pi Roam's workspace dependencies`);
 	const absent = await missingDaemons(env.directory);
 	if (absent.length > 0) throw new Error(`release-local: ${NO_DAEMONS}\n  missing: ${absent.join(", ")}`);
 	return prepareOutput(out, force);
@@ -248,7 +249,7 @@ function pack(directory: string, tarballs: string): Packed {
 	};
 }
 
-/** Runs a script of p4's checkout against the install `install`. */
+/** Runs a script of Pi Roam's checkout against the install `install`. */
 function run(args: readonly string[], install: string): void {
 	execFileSync(args[0]!, args.slice(1), {
 		cwd: ROAM,
@@ -290,10 +291,10 @@ if (import.meta.main) {
 	if (unpacked.length > 0) {
 		throw new Error(`release-local: ${env.tarball} lacks runnable daemons: ${unpacked.join(", ")}`);
 	}
-	// An isolated consumer: a private package whose one dependency is p4's tarball. Its dependencies of the workspace
-	// come from their tarballs too, not from the registry; the others at the repository's lock's versions, which
-	// `npm ci` installs from the lock made of it (release-lock.ts). The tarballs by their absolute paths: the release
-	// test installs the same package.json again elsewhere.
+	// An isolated consumer: a private package whose one dependency is Pi Roam's tarball. Its dependencies of the
+	// workspace come from their tarballs too, not from the registry; the others at the repository's lock's versions,
+	// which `npm ci` installs from the lock made of it (release-lock.ts). The tarballs by their absolute paths: the
+	// release test installs the same package.json again elsewhere.
 	const install = join(out, "install");
 	await mkdir(install);
 	const own = new Map<string, Tarball>(

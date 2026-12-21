@@ -1,6 +1,6 @@
-// What the UI tests do with the app's window and the p4 page in it: wait for something to hold, zoom a window to p4's
-// desktop layout (whose account is in the top bar), and open the account's Keyboard shortcuts over the page, whose
-// search field holds what only the page's state holds.
+// What the UI tests do with the app's window and the Pi Roam page in it: wait for something to hold, zoom a window to
+// Pi Roam's desktop layout (whose account is in the top bar), and open the account's Keyboard shortcuts over the page,
+// whose search field holds what only the page's state holds.
 
 import XCTest
 
@@ -12,7 +12,7 @@ extension XCTestCase {
 		wait(for: [expectation], timeout: 10)
 	}
 
-	/// Zooms `window` of `app` when it is narrower than p4's desktop layout (48rem).
+	/// Zooms `window` of `app` when it is narrower than Pi Roam's desktop layout (48rem).
 	@MainActor func zoomToDesktopWidth(_ window: XCUIElement, of app: XCUIApplication) {
 		guard window.frame.width < 800 else { return }
 		app.menuBars.menuBarItems["Window"].menuItems["Zoom"].click()

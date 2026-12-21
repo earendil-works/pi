@@ -5,8 +5,8 @@
 // across lines too); it passes a type's import of `node:path`, a server facet's `node:path`, a split of a value no path
 // name holds, comments and strings, a route constant's template, tests, the rules' own file, and a line whose
 // `machine-paths:` comment says why; it reads TSX as the parser does (an element inside an expression or a type
-// argument hides nothing; a split appended to any of p4's TSX files is found); it checks a plugin root or one plugin
-// named (no `src/`); and it passes p4's own code.
+// argument hides nothing; a split appended to any of Pi Roam's TSX files is found); it checks a plugin root or one
+// plugin named (no `src/`); and it passes Pi Roam's own code.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -180,7 +180,7 @@ describe("the machine-paths guard", () => {
 		);
 	});
 
-	it("finds a split appended to any of p4's own TSX files", async (t) => {
+	it("finds a split appended to any of Pi Roam's own TSX files", async (t) => {
 		// Astra B, round 3: appended to each plugin's TSX file, the lexer missed 148 of 255.
 		const plugins = fileURLToPath(new URL("../plugins/", import.meta.url));
 		const files = (await readdir(plugins, { recursive: true })).filter(
@@ -198,7 +198,7 @@ describe("the machine-paths guard", () => {
 				.map((line) => line.split(":")[0]),
 		);
 		const missed = files.filter((_, at) => !found.has(`plugins/acme/f${at}.tsx`));
-		assert.ok(files.length > 200, "p4's TSX files found");
+		assert.ok(files.length > 200, "Pi Roam's TSX files found");
 		assert.deepEqual(missed, [], "every appended split found");
 	});
 
@@ -304,7 +304,7 @@ describe("the machine-paths guard", () => {
 		assert.deepEqual(guard(root), { code: 0, lines: [] }, "nothing reported");
 	});
 
-	it("passes p4's own code", () => {
+	it("passes Pi Roam's own code", () => {
 		assert.deepEqual(guard(), { code: 0, lines: [] });
 	});
 });

@@ -8,7 +8,7 @@ import { PiRelays } from "@earendil-works/pi-roam/v1/server";
 export const PREFIX = "acme-";
 
 /** The maker of the plugin's names. */
-const gatewayRelayPlugin = plugin("p4-test-gateway-relay");
+const gatewayRelayPlugin = plugin("roam-test-gateway-relay");
 
 export default defineFacet((host) => {
 	contribute(host, gatewayRelayPlugin.id("relay"), (self) => {

@@ -24,7 +24,7 @@ export type TourWorld = {
 export type Toured = string[];
 
 /** The map app, unlisted (`plugin/web.tsx`). */
-const MAP_APP = "p4-test-hot-swap.map";
+const MAP_APP = "roam-test-hot-swap.map";
 
 /**
  * Walks the tour once; `turn` numbers its agent turn (the faux model's answer `answerText(turn)`). `step` runs after

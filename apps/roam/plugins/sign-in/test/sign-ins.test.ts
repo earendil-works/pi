@@ -7,7 +7,7 @@
 // to last an hour or a day works for every request for its path within it, then not, and ends with its sign-in; the link
 // check closes a link it signed in whose sign-in ended, and leaves other authenticators' links alone.
 //
-// Their part of a restore's carry-over, on p4's real servers: a new Pi (its owner signed in by the owner link and
+// Their part of a restore's carry-over, on Pi Roam's real servers: a new Pi (its owner signed in by the owner link and
 // through Radius, another person signed in too) and a restored Pi, whose owner is another person:
 // - the new Pi exports its owner's sign-ins only, each without its token, under an id made at each export; with none
 //   it exports nothing;

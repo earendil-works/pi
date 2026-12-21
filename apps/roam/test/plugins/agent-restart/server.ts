@@ -12,7 +12,7 @@ import { ServerCommands, ServerRuntime, Things } from "@earendil-works/pi-roam/v
 const FAUX = "pi.test-model-provider.faux" as KindName;
 
 export default defineFacet((host) => {
-	contribute(host, plugin("p4-test-agent-restart").id("setup"), (self) => {
+	contribute(host, plugin("roam-test-agent-restart").id("setup"), (self) => {
 		const runtime = self.registry(ServerRuntime);
 		const things = self.get(Things, {});
 		self.contribute(ServerCommands, {
@@ -30,7 +30,7 @@ export default defineFacet((host) => {
 						name: "Faux",
 						input: { script },
 						// Its own plugin name: the name the server loads it by.
-						by: { kind: "plugin", plugin: "p4-test-agent-restart" as PluginName },
+						by: { kind: "plugin", plugin: "roam-test-agent-restart" as PluginName },
 					},
 					ctx,
 				);

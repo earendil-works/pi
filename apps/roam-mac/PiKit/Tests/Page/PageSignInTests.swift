@@ -1,5 +1,6 @@
 // The sign-in's steps in the Pi's document (PageSignIn.swift), each a script in a real WebPage on `/_pi-roam/signed-in`
-// of a server standing in for p4. (The window model's tests sign in against a stand-in Pi: PiWindowModelTests.swift.)
+// of a server standing in for Pi Roam. (The window model's tests sign in against a stand-in Pi:
+// PiWindowModelTests.swift.)
 
 import Foundation
 import Testing
@@ -19,7 +20,7 @@ import WebKit
 		#expect(try await Self.kept(in: page) == "signed-in")
 		let post = try #require(pi.requests.first { $0.hasPrefix("POST ") })
 		#expect(post.hasPrefix("POST \(path) "))
-		#expect(post.hasSuffix(#"{"token":"secret-token"}"#), "the link's token, posted as p4's link page does")
+		#expect(post.hasSuffix(#"{"token":"secret-token"}"#), "the link's token, posted as Pi Roam's link page does")
 		#expect(Self.header("user-agent", of: post)?.contains("AppleWebKit") == true, "the web view's: \(post)")
 	}
 
@@ -191,12 +192,12 @@ import WebKit
 		return page
 	}
 
-	/// The sign-in kept in the document of `page`, as p4's page reads it.
+	/// The sign-in kept in the document of `page`, as Pi Roam's page reads it.
 	private static func kept(in page: WebPage) async throws -> String? {
 		try await page.callJavaScript("return localStorage.getItem('pi.sign-in')") as? String
 	}
 
-	/// What p4 answers: `/_pi-roam/signed-in` as a document (no sign-in: 401), any other document empty, and every
+	/// What Pi Roam answers: `/_pi-roam/signed-in` as a document (no sign-in: 401), any other document empty, and every
 	/// request the page's scripts make with `answer`.
 	private nonisolated static func roam(
 		_ answer: @escaping @Sendable (String) -> String

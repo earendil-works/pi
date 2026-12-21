@@ -74,7 +74,7 @@ export function remoteIdentities(
 const ADMITTED_MS = 60_000;
 
 /**
- * The admissions p4 just signed in, each until the link's answer to its channel takes it (`take`), at most
+ * The admissions Pi Roam just signed in, each until the link's answer to its channel takes it (`take`), at most
  * `ADMITTED_MS` (a channel that closed before its answer never takes one).
  */
 export class Admitted {

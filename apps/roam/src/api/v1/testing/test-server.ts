@@ -1,5 +1,5 @@
-// A plugin's test's hosts (`/v1/testing`): one facet on a host of its own, or p4's real server in the test's process.
-// Clients sign in as any principal the test names (`identities.ts`): p4's base has no sign-in of its own.
+// A plugin's test's hosts (`/v1/testing`): one facet on a host of its own, or Pi Roam's real server in the test's
+// process. Clients sign in as any principal the test names (`identities.ts`): the base has no sign-in of its own.
 
 import { mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { hostname, tmpdir, userInfo } from "node:os";
@@ -491,11 +491,11 @@ export type TestServer = {
 };
 
 /**
- * Starts Pi Roam's real server in this process on a new temporary data directory (or on `options.dataDir`): the built-in
- * plugins, the plugins under test and the data directory's user root, built as a Pi builds them; its session workers
- * forked as real processes. This device's home is a folder in a temporary root of its own (kept across a restart),
- * so its sessions never work in the real home; its close removes that root and the data directory, nothing beside
- * them. In a checkout its page's base is the one the process's build memo kept (`MEMO`).
+ * Starts Pi Roam's real server in this process on a new temporary data directory (or on `options.dataDir`): the
+ * built-in plugins, the plugins under test and the data directory's user root, built as a Pi builds them; its session
+ * workers forked as real processes. This device's home is a folder in a temporary root of its own (kept across a
+ * restart), so its sessions never work in the real home; its close removes that root and the data directory, nothing
+ * beside them. In a checkout its page's base is the one the process's build memo kept (`MEMO`).
  */
 export function testServer(options: TestServerOptions, context: Context): Promise<TestServer> {
 	return startTestServer(options, undefined, context);
@@ -527,7 +527,7 @@ process.once("exit", () => {
 	const changed = MEMO?.changedInputs() ?? [];
 	if (changed.length === 0) return;
 	const files = changed.join(", ");
-	console.error(`p4 tests: the checkout changed during this process; its kept page base may be stale: ${files}`);
+	console.error(`Pi Roam tests: the checkout changed during this process; its kept page base may be stale: ${files}`);
 	// The exit code an `exit` listener sets is the one the process ends with.
 	process.exitCode = 1;
 });
@@ -601,7 +601,8 @@ async function startTestServer(
 						? { kind: "installed" }
 						: { kind: "recorded", bootstrap: SERVER_MODULE },
 				port: 0,
-				// The p4 this process runs: what a plugin's p4 peer range is judged against, and what `new` writes.
+				// The Pi Roam this process runs: what a plugin's Pi Roam peer range is judged against, and what `new`
+				// writes.
 				version: version(),
 				worker: WORKER,
 				workerIdleMs: idleMs,
@@ -779,7 +780,8 @@ async function copyApi(builtIn: string): Promise<AppApi | undefined> {
 	};
 	const exports: Record<string, { source: string }> = {};
 	for (const [key, target] of Object.entries(roamPackage.exports)) {
-		// p4's own package.json: a pattern's target is a conditions object naming `./plugins/*/<file>` under `source`.
+		// Pi Roam's own package.json: a pattern's target is a conditions object naming `./plugins/*/<file>` under
+		// `source`.
 		const source = (target as { source?: string }).source;
 		if (key.includes("*") && source?.startsWith("./plugins/") === true)
 			exports[key] = { source: `./${source.slice("./plugins/".length)}` };

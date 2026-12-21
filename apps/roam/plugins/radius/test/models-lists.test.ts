@@ -1,9 +1,9 @@
 // Radius's model lists per sign-in (`models-lists.ts`) on the real server against the stand-in Radius: a sign-in's list
-// is saved under its id as the gateway gave it, less the models p4 can't use, at p4's own time of the save; signing out deletes it; a list of a
-// sign-in no longer current goes, whether another sign-in takes its place or the Pi starts signed out; a saved list that
-// can't be read says the models can't be listed (`modelsUnlisted`). And on a store alone: a list version 1 saved (pi-ai's
-// entry) reads as version 2's `AccountCatalog`, its models, check time (none: 0) and origin kept; a save stores p4's
-// time of it, never pi-ai's check time.
+// is saved under its id as the gateway gave it, less the models Pi Roam can't use, at Pi Roam's own time of the save;
+// signing out deletes it; a list of a sign-in no longer current goes, whether another sign-in takes its place or the Pi
+// starts signed out; a saved list that can't be read says the models can't be listed (`modelsUnlisted`). And on a store
+// alone: a list version 1 saved (pi-ai's entry) reads as version 2's `AccountCatalog`, its models, check time (none: 0)
+// and origin kept; a save stores Pi Roam's time of it, never pi-ai's check time.
 
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -103,7 +103,7 @@ async function changedStore(sql: readonly (readonly [string, ...string[]])[]): P
 describe("a sign-in's list", () => {
 	eachWithServer();
 
-	it("is saved under the sign-in at p4's time of the save, and goes with its sign-out", async () => {
+	it("is saved under the sign-in at Pi Roam's time of the save, and goes with its sign-out", async () => {
 		w.radius.models = [gatewayModel("org-alpha")];
 		const before = Date.now();
 		await w.signIn();
@@ -111,7 +111,7 @@ describe("a sign-in's list", () => {
 		await holdingListed(w.t, async () => {
 			assert.deepEqual(savedIn(w.t.dataDir), [{ signIn, models: ["org-alpha"] }]);
 			const { checkedAt } = JSON.parse(rawEntry(w.t.dataDir)) as { checkedAt: number };
-			assert.ok(checkedAt >= before && checkedAt <= Date.now(), "p4's clock");
+			assert.ok(checkedAt >= before && checkedAt <= Date.now(), "Pi Roam's clock");
 			await w.managing((account, ctx) => account.signOut({}, ctx));
 			await eventually(
 				async () => savedIn(w.t.dataDir),
@@ -120,7 +120,7 @@ describe("a sign-in's list", () => {
 		});
 	});
 
-	it("holds only the models p4 can use", async () => {
+	it("holds only the models Pi Roam can use", async () => {
 		// Wire input a gateway may send, its cost incomplete: not a `GatewayModel` the stand-in's type knows.
 		const cheap = { ...gatewayModel("org-cheap"), cost: { input: 1 } } as unknown as GatewayModel;
 		w.radius.models = [gatewayModel("org-alpha"), cheap];
@@ -274,7 +274,7 @@ const newFacet = defineFacet((host) => {
 describe("a save", () => {
 	eachWithStoreFile();
 
-	it("stores p4's time of the save, never pi-ai's check time", async () => {
+	it("stores Pi Roam's time of the save, never pi-ai's check time", async () => {
 		await on(path, newFacet, async (host) => {
 			const lists = await host.get(NewLists, {}, context);
 			const before = Date.now();
@@ -282,7 +282,7 @@ describe("a save", () => {
 			const after = Date.now();
 			const saved = await lists.read({ signIn: "s1" }, context);
 			assert.ok(saved !== null && saved.checkedAt !== 1, "not pi-ai's");
-			assert.ok(saved.checkedAt >= before && saved.checkedAt <= after, "p4's clock at the save");
+			assert.ok(saved.checkedAt >= before && saved.checkedAt <= after, "Pi Roam's clock at the save");
 		});
 	});
 });

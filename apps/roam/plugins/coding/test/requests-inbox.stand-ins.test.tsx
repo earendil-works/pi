@@ -1048,7 +1048,7 @@ it("opens the Inbox page without New and returns from desktop detail to the same
 });
 
 it("returns to the session's focused side tab when Inbox is pressed again", async () => {
-	const notes = pathTo([PI, P3, DEPLOY_FIX], "/-/~side/p4-test-coding-side.notes?app=pi.coding.app");
+	const notes = pathTo([PI, P3, DEPLOY_FIX], "/-/~side/roam-test-coding-side.notes?app=pi.coding.app");
 	page = await fixture().open(DESKTOP, notes, { facets: [{ name: "coding-side", facet: codingSide }] });
 	await present("[data-side-entry='notes']");
 	await page.user.click(await present(`${TOOLBAR_INBOX}[aria-pressed="false"]`));
@@ -1965,11 +1965,11 @@ it("keeps a card's words while it rereads after a decline, then says who settled
 it("drops a card's last read at once on a change of access and after a reconnect", async (test) => {
 	const connection = standInValue<ConnectionState>("connected");
 	const facet = defineFacet((host) =>
-		contribute(host, "p4-test-connection.state", (self) => {
+		contribute(host, "roam-test-connection.state", (self) => {
 			self.contribute(PageConnection, connection.watch(self));
 		}),
 	);
-	const { world, card, ready } = await openInline(test, {}, { facets: [{ name: "p4-test-connection", facet }] });
+	const { world, card, ready } = await openInline(test, {}, { facets: [{ name: "roam-test-connection", facet }] });
 	await card.findByText(QUESTION);
 	const placeholder = "Agent sent a request";
 	const afterAccess = replyLater<RequestView>(ready);

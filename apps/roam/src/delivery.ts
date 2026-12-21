@@ -47,7 +47,7 @@ export function deliveryOf(
 		const failing = failingOn(step.hosts);
 		if (failing === undefined) continue;
 		for (const kind of stepKinds) {
-			// Chord names the plugins it shipped and removed: a plugin's Chord name enters p4 here.
+			// Chord names the plugins it shipped and removed: a plugin's Chord name enters Pi Roam here.
 			const plugins = Object.entries(built.plugins) as [PluginPath, Plugin][];
 			const gone = [
 				...(built.removed as readonly PluginPath[]),

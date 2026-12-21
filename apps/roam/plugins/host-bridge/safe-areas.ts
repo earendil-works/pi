@@ -4,7 +4,7 @@
 // off.
 //
 // A property changed on `:root` makes the engine resolve the style of every element again, as each inherits it: on
-// p4's page that is most of a frame's time. The titlebar area's width changes with each frame of a live resize, so
+// Pi Roam's page that is most of a frame's time. The titlebar area's width changes with each frame of a live resize, so
 // where the host gives the area's right inset, the width is an expression of the viewport's width
 // (`calc(100vw - x - inset)`), which keeps its text while the window resizes and only the elements using it follow.
 

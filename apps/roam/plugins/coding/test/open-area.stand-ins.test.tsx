@@ -85,7 +85,7 @@ async function deployFix(
 it("opens a thing from a placed frame's Things list without navigating the host app", async () => {
 	const notes = cards(["Plan"]);
 	const thing = notes[0]!.thing;
-	const host = pathTo([PI, P3], "?app=p4-coding-frame-probe.app");
+	const host = pathTo([PI, P3], "?app=roam-coding-frame-probe.app");
 	page = await codingStandIns(
 		{
 			address: host,

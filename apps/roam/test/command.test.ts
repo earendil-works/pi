@@ -9,7 +9,7 @@
 // cases run in parallel: each has its own home, so nothing but the machine is shared. Slow cases wait out the
 // supervisor's 1 s (then 2 s) after a crash or failed start, the sockets' 10 s take guard or 5 s unanswered ask, a
 // stop's 1 s --wait, or SQLite's 5 s busy wait.
-// p4-test: heavy (launches a copy of p4 or applies with builds: a few at once, scripts/test-plan.ts)
+// roam-test: heavy (launches a copy of Pi Roam or applies with builds: a few at once, scripts/test-plan.ts)
 
 import assert from "node:assert/strict";
 import { type ChildProcess, execFile, spawn } from "node:child_process";
@@ -86,7 +86,7 @@ const run = promisify(execFile);
 type Ran = { readonly code: number; readonly out: string };
 
 /**
- * A temporary home for the case `t`, removed after it with every Pi the case left running stopped: `p4(...args)` runs
+ * A temporary home for the case `t`, removed after it with every Pi the case left running stopped: `roam(...args)` runs
  * the command with it, `pids()` reads the default Pi's server, supervisor and worker pids from `pi-roam status`. Every
  * process `pids()` named is killed after the case too, if it is still the same process (its start time): a case that
  * failed (or a mutated server that does not obey `pi-roam stop`) leaves nothing behind, and no other process is hit.
@@ -187,10 +187,10 @@ async function foreground(t: TestContext, home: { readonly env: NodeJS.ProcessEn
 }
 
 /**
- * Runs a supervisor whose server's first start crashes after it listened (the next ones run until a `SIGTERM`, as p4's
- * server does), asks it to stop once its log matches `seen`, and checks the end state whichever way the stop and the
- * restart interleaved: the supervisor exits 0, every server it started is gone, both sockets are free, and no server
- * started after the stop was answered.
+ * Runs a supervisor whose server's first start crashes after it listened (the next ones run until a `SIGTERM`, as
+ * Pi Roam's server does), asks it to stop once its log matches `seen`, and checks the end state whichever way the stop
+ * and the restart interleaved: the supervisor exits 0, every server it started is gone, both sockets are free, and no
+ * server started after the stop was answered.
  */
 async function stoppedAfterCrash(t: TestContext, seen: RegExp): Promise<void> {
 	const { home } = await homeOf(t);
@@ -590,14 +590,14 @@ describe("the pi-roam command", { concurrency }, () => {
 		const family = join(home, ".config", "pi", "plugins");
 		// A plugin `<folder>` answering `where` to its command `<folder>.where`, in the plugin root `root`.
 		const plugin = async (root: string, folder: string, where: string) => {
-			await written(join(root, folder, "plugin.json"), manifestOf(`p4-test-${folder}`));
+			await written(join(root, folder, "plugin.json"), manifestOf(`roam-test-${folder}`));
 			await written(
 				join(root, folder, "server.ts"),
 				`import { contribute, defineFacet, plugin } from "@earendil-works/pi-roam/v1";
 import { ServerCommands } from "@earendil-works/pi-roam/v1/server";
 
 export default defineFacet((host) => {
-	contribute(host, plugin("p4-test-${folder}").id("where"), (self) => {
+	contribute(host, plugin("roam-test-${folder}").id("where"), (self) => {
 		self.contribute(ServerCommands, { name: "${folder}.where", run: async () => "${where}" });
 	});
 });
@@ -608,14 +608,14 @@ export default defineFacet((host) => {
 		await plugin(family, "both", "family");
 		await plugin(family, "family", "family");
 		// The command `family.problems`: the paths of the discovery's problems, as the Plugins page lists them.
-		await written(join(family, "problems", "plugin.json"), manifestOf("p4-test-problems"));
+		await written(join(family, "problems", "plugin.json"), manifestOf("roam-test-problems"));
 		await written(
 			join(family, "problems", "server.ts"),
 			`import { contribute, defineFacet, plugin } from "@earendil-works/pi-roam/v1";
 import { ServerCommands, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 
 export default defineFacet((host) => {
-	contribute(host, plugin("p4-test-problems").id("problems"), (self) => {
+	contribute(host, plugin("roam-test-problems").id("problems"), (self) => {
 		const runtime = self.registry(ServerRuntime);
 		self.contribute(ServerCommands, {
 			name: "family.problems",
@@ -660,15 +660,15 @@ export default defineFacet((host) => {
 		const { home, roam } = await homeOf(t);
 		const own = join(piDirsIn(home).config, "plugins");
 		// Its folder's name unlike its manifest's: the line names the manifest's.
-		await written(join(own, "broken-folder", "plugin.json"), manifestOf("p4-test-broken"));
+		await written(join(own, "broken-folder", "plugin.json"), manifestOf("roam-test-broken"));
 		const facet = join(own, "broken-folder", "server.ts");
 		await written(facet, 'throw new Error("broken at evaluation");\nexport default {};\n');
-		const line = `failing: p4-test-broken (the Plugins page, or ${serverLog(piDirsIn(home).state)})`;
+		const line = `failing: roam-test-broken (the Plugins page, or ${serverLog(piDirsIn(home).state)})`;
 		const started = await roam("--port", "0");
 		assert.equal(started.code, 0, started.out);
 		assert.ok(started.out.includes(line), started.out);
 		const status = await roam("status");
-		assert.match(status.out, /^\s+failing\s+p4-test-broken \(the Plugins page, or /m, status.out);
+		assert.match(status.out, /^\s+failing\s+roam-test-broken \(the Plugins page, or /m, status.out);
 		await written(
 			facet,
 			'import { defineFacet } from "@earendil-works/pi-roam/v1";\nexport default defineFacet(() => {});\n',
@@ -1002,7 +1002,7 @@ export default defineFacet((host) => {
 	it("gives a diagnostic cut inside a character as well-formed JSON", async (t) => {
 		const { roam, dataDir } = await homeOf(t);
 		await mkdir(dataDir, { recursive: true, mode: 0o700 });
-		// An answer p4 does not understand, quoted in its error cut at 200 UTF-16 units: between the emoji's halves.
+		// An answer Pi Roam does not understand, quoted in its error cut at 200 UTF-16 units: between the emoji's halves.
 		const head = '{"kind":"odd","text":"';
 		const answer = { kind: "odd", text: `${"a".repeat(199 - head.length)}\u{1F600} and more` };
 		assert.equal(JSON.stringify(answer).charCodeAt(199), 0xd83d);

@@ -22,7 +22,7 @@
 //   Shown          the page is on screen; a navigation away from it may be under way
 //   Fallback       what happened, with Reload, and Show anyway where a document of the Pi is there
 //
-// Signing in follows p4 (owner, 2026-12-04): the web view keeps one sign-in per Pi in its origin's storage, as a p4
+// Signing in follows Pi Roam (owner, 2026-12-04): the web view keeps one sign-in per Pi in its origin's storage, as a
 // browser does, and reuses it while `/_pi-roam/signed-in` accepts it; it redeems an owner link only when none is kept
 // or the kept one is refused, then loads the window's last known route (`Route`; the Pi's root when there is none). One
 // sign-in at a time: a `SignInStarted` while one is under way changes nothing. The app has one window, so no other
@@ -80,7 +80,7 @@
 //   the document that said it and waits for the navigation's end, as a `ready` meanwhile does (`SignedOutMeanwhile`): a
 //   commit drops it, a settled end without one applies it, also under a fallback with a document of the Pi there (Sign
 //   in, not Show anyway); Show anyway keeps it, and a crash, the browser's end, a sign-in, a refused load of the app's
-//   or a fallback with no document drop it. p4's base runs the bridge's signed-out script in every page whose head
+//   or a fallback with no document drop it. The base runs the bridge's signed-out script in every page whose head
 //   reads no sign-in, and reloads a page whose sign-in the server refuses into such a document.
 //
 // Trust. A document of the Pi is one on its origin, no error page and no `about:` page (`Document`); in `Loading` one
@@ -582,7 +582,7 @@ public sealed record WindowMachine(WindowState State, bool Recovered, string? Ro
 	string? Learned(string? route) => Known(route) ?? Route;
 
 	/// <summary>
-	/// <paramref name="route"/> if the window may load it after a sign-in: not under p4's own prefixes
+	/// <paramref name="route"/> if the window may load it after a sign-in: not under Pi Roam's own prefixes
 	/// (<see cref="PageSignIn.OwnPrefixes"/>), which only the app's own steps use (as written: an escaped spelling is a
 	/// page's route); else none.
 	/// </summary>

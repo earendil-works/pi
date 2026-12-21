@@ -50,7 +50,7 @@ describe("the frame", { skip: BROWSER_SKIP }, () => {
 					await page.open("/elsewhere");
 					await browser.wait(visible('[data-title-bar-slot="items"] [data-bar-hold]'));
 					// The global app's piece whose items crowd the bar: the hold's, the last in tree order, folds first.
-					await page.open("/-/bar?app=p4-test-app.global");
+					await page.open("/-/bar?app=roam-test-app.global");
 					await browser.wait(visible("[data-title-bar-more]"));
 					await browser.wait(`document.querySelector("[data-bar-hold]") !== null`);
 					assert.equal(await browser.evaluate(visible("[data-bar-hold]")), false, "folded");
@@ -122,13 +122,13 @@ describe("the frame", { skip: BROWSER_SKIP }, () => {
 						assert.equal(main.end, main.inline, what);
 						assert.notEqual(main.block, "0px", `${what}: ${JSON.stringify(main)}`);
 					};
-					await page.open(`/w/${pi}/${A}?view=p4-test-app.wide`);
+					await page.open(`/w/${pi}/${A}?view=roam-test-app.wide`);
 					await page.browser.wait(`document.querySelector("[data-wide]") !== null`);
 					await inset("a view");
 					await page.open("/elsewhere");
 					await page.browser.wait(NOT_FOUND);
 					await inset("the chrome's own page");
-					await page.open(`/w/${pi}/${A}?view=p4-test-app.whole`);
+					await page.open(`/w/${pi}/${A}?view=roam-test-app.whole`);
 					await page.browser.wait(`document.querySelector("[data-whole]") !== null`);
 					const whole = await page.browser.evaluate<{ inline: string; block: string }>(padding);
 					assert.deepEqual([whole.inline, whole.block], ["0px", "0px"]);
@@ -211,7 +211,7 @@ describe("the frame", { skip: BROWSER_SKIP }, () => {
 					await drawn("shown");
 					assert.equal(await browser.evaluate(chrome), true);
 					// A page no app with the option draws keeps the chrome as always.
-					await page.open(`/w/${pi}/${A}?view=p4-test-app.wide`);
+					await page.open(`/w/${pi}/${A}?view=roam-test-app.wide`);
 					await browser.wait(`document.querySelector("[data-wide]") !== null && (${chrome})`);
 				},
 				{ viewport },
@@ -294,7 +294,7 @@ describe("the frame in an app's window (ERNDL-1209)", { skip: BROWSER_SKIP }, ()
 					await setTitlebarArea(browser, undefined);
 					assert.deepEqual(await browser.box("[data-top-bar]"), own);
 					// A whole-page view's area starts at the area's top.
-					await page.open(`/w/${pi}/${A}?view=p4-test-app.whole`);
+					await page.open(`/w/${pi}/${A}?view=roam-test-app.whole`);
 					await browser.wait(`document.querySelector("[data-whole]") !== null`);
 					for (const area of titlebarAreas(width)) {
 						await setTitlebarArea(browser, area);
@@ -394,12 +394,12 @@ describe("the page's view host and the page's readers", { skip: BROWSER_SKIP }, 
 		await chromePage(
 			"anna",
 			async (page, { pi, A, C, secret }) => {
-				await page.open(pathTo([pi, A, C], "?app=p4-test-app.app"));
+				await page.open(pathTo([pi, A, C], "?app=roam-test-app.app"));
 				await page.browser.wait(`document.documentElement.dataset.pageReader === "app"`);
 				await opening(page, secret);
 				await page.browser.wait(NOT_AVAILABLE);
 				await page.browser.wait(`document.documentElement.dataset.pageReader === "unavailable"`);
-				await page.open(pathTo([pi, A, C], "?app=p4-test-app.app"));
+				await page.open(pathTo([pi, A, C], "?app=roam-test-app.app"));
 				await page.browser.wait(`document.documentElement.dataset.pageReader === "app"`);
 				await page.browser.evaluate(`window.dispatchEvent(new Event("page-reader.hide"))`);
 				await page.browser.wait(`document.documentElement.dataset.pageReader === undefined`);

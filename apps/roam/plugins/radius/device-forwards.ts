@@ -1,4 +1,4 @@
-// This device's port forwards (`DeviceForwardsStore`): one row per forwarded port of the machine p4 runs on.
+// This device's port forwards (`DeviceForwardsStore`): one row per forwarded port of the machine Pi Roam runs on.
 // Ids are lowercase letters and digits, as Radius puts them in a DNS label. One forward per port: opening a forwarded
 // port again changes the name or `public` given and keeps the rest. At most `MAX_FORWARDS`, as pi-env allows on a
 // machine. Server code of this plugin only; it checks no caller: the carrier (`device-carrier.ts`) decides who opens.

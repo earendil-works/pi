@@ -1,12 +1,12 @@
-// The channel to a Pi on this PC: p4's command channel on Windows (`apps/roam/src/local-pipe.ts`), the named pipe of its
-// server, as the macOS app's CommandChannel is the socket file. A pipe's name is the whole machine's, so any local user
-// may hold it: the app trusts nothing a holder says before it proved it holds the key the server wrote into its data
-// directory (`server.key`, private through the profile's access list). One question per connection, four lines: the
-// app's nonce, the holder's proof (HMAC-SHA256 under the key of a label and the nonce), the request, the answer. The
-// request goes only to a holder that proved itself, and the app connects with the identification level, so a holder
-// that is not p4 can learn who asks but never act as them. Two questions, each one step of the window's sign-in: the
-// Pi's origin (`status`: its port), and a fresh owner link (the sign-in plugin's `owner-link`), whose page must be on
-// that origin.
+// The channel to a Pi on this PC: Pi Roam's command channel on Windows (`apps/roam/src/local-pipe.ts`), the named pipe
+// of its server, as the macOS app's CommandChannel is the socket file. A pipe's name is the whole machine's, so any
+// local user may hold it: the app trusts nothing a holder says before it proved it holds the key the server wrote into
+// its data directory (`server.key`, private through the profile's access list). One question per connection, four
+// lines: the app's nonce, the holder's proof (HMAC-SHA256 under the key of a label and the nonce), the request, the
+// answer. The request goes only to a holder that proved itself, and the app connects with the identification level, so
+// a holder that is not Pi Roam can learn who asks but never act as them. Two questions, each one step of the window's
+// sign-in: the Pi's origin (`status`: its port), and a fresh owner link (the sign-in plugin's `owner-link`), whose page
+// must be on that origin.
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
@@ -34,7 +34,7 @@ public enum LocalPiFailure
 	/// </summary>
 	Unproven,
 
-	/// <summary>An answer the app cannot use: one p4 does not give, or a refusal.</summary>
+	/// <summary>An answer the app cannot use: one Pi Roam does not give, or a refusal.</summary>
 	Unexpected,
 }
 
@@ -46,7 +46,7 @@ public sealed class LocalPiException(LocalPiFailure failure, string message) : E
 }
 
 /// <summary>
-/// The channel to the Pi whose data directory's real path is <paramref name="dataDirectory"/> (as p4 resolves it),
+/// The channel to the Pi whose data directory's real path is <paramref name="dataDirectory"/> (as Pi Roam resolves it),
 /// with the profile key <paramref name="key"/>.
 /// </summary>
 public sealed class LocalPiChannel(string dataDirectory, string key) : IPiChannel
@@ -93,7 +93,7 @@ public sealed class LocalPiChannel(string dataDirectory, string key) : IPiChanne
 		using var answer = await AskAsync("""{"kind":"command","name":"owner-link"}""", cancellation);
 		var root = answer.RootElement;
 		string? kind = KindOf(root);
-		// A command asked while the Pi's plugins load is answered with its status again (p4's `server.ts`).
+		// A command asked while the Pi's plugins load is answered with its status again (Pi Roam's `server.ts`).
 		if (kind == "starting") throw new LocalPiException(LocalPiFailure.Starting, "the Pi is starting");
 		if (kind != "answer" || !root.TryGetProperty("value", out var value) || value.ValueKind != JsonValueKind.String ||
 			!Uri.TryCreate(value.GetString(), UriKind.Absolute, out var link))
@@ -215,7 +215,7 @@ public sealed class LocalPiChannel(string dataDirectory, string key) : IPiChanne
 
 	/// <summary>
 	/// The lines a stream gives, each decoded as UTF-8 once whole (a character split between two reads stays whole); at
-	/// most 1 MiB to a line, as p4's answers are small.
+	/// most 1 MiB to a line, as Pi Roam's answers are small.
 	/// </summary>
 	sealed class LineReader(Stream stream)
 	{
@@ -236,7 +236,7 @@ public sealed class LocalPiChannel(string dataDirectory, string key) : IPiChanne
 					return line;
 				}
 				if (pending.Count > MaxLine)
-					throw new LocalPiException(LocalPiFailure.Unexpected, "a line longer than p4 writes");
+					throw new LocalPiException(LocalPiFailure.Unexpected, "a line longer than Pi Roam writes");
 				int read = await stream.ReadAsync(buffer, cancellation);
 				if (read == 0) return null;
 				pending.AddRange(buffer.AsSpan(0, read));

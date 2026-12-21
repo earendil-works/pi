@@ -1,5 +1,5 @@
 // Request delivery on Durable: readiness, archive, retries, placement and exact destinations.
-// p4-test: heavy
+// roam-test: heavy
 
 import assert from "node:assert/strict";
 import { it } from "node:test";
@@ -260,7 +260,7 @@ it(
 );
 
 it(
-	"places a reply after model failure and leaves a reply queued when p4 stopped that failed run",
+	"places a reply after model failure and leaves a reply queued when Pi Roam stopped that failed run",
 	{ timeout: 15_000 },
 	async (test) => {
 		const context = withAbortSignal(test.signal, background);
@@ -1022,7 +1022,7 @@ it("delivers a registered request from a real subagent tool and wakes only its c
 		const fromCard = await held.read!({ at }, ctx);
 		assert.deepEqual(fromCard, anchored);
 		assert.partialDeepStrictEqual(fromCard, {
-			type: "p4-test-request-raise-probe.review",
+			type: "roam-test-request-raise-probe.review",
 			workspace: session,
 			title: "Review",
 			description: input.subject,

@@ -349,12 +349,12 @@ describe("a lock coming in while the owner's switch-off removes the server", () 
 	/** The built-in plugins. */
 	const PLUGINS = fileURLToPath(new URL("../../", import.meta.url));
 	/** The event that lets the held removal go on, on the process the server shares with the test. */
-	const HOLD = "p4-test-radius-removal";
+	const HOLD = "roam-test-radius-removal";
 	/** A pass reading its thing's name holds there while armed (a listener of `ARM`), until `NAME`. */
-	const ARM = "p4-test-radius-arm";
-	const NAME = "p4-test-radius-name";
+	const ARM = "roam-test-radius-arm";
+	const NAME = "roam-test-radius-name";
 	/** Told each time a job joins the line of passes. */
-	const QUEUED = "p4-test-radius-queued";
+	const QUEUED = "roam-test-radius-queued";
 	const events: EventEmitter = process;
 	let admin: string;
 	let copy: string;

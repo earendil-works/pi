@@ -1,6 +1,6 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
-	"name": "p4-runner-test-frozen",
+	"name": "roam-runner-test-frozen",
 	"version": "0.0.0",
 	"title": "Frozen",
 	"description": "A runner test's worker plugin: frozen."

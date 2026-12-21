@@ -1,7 +1,7 @@
 // Declared names as a session's agent reads them (target §6, "Names"): `.` written `__`, `-` written `_`.
 // Names are kebab case starting with a letter (`plugin()` refuses others), so an agent form is a JS identifier a
-// code-mode script calls as it is, and it reads back. Nothing p4 stores holds an agent form: the harness converts at
-// its boundary. In `/v1` (not only the worker's) because a tool card on the page is keyed by its tool's name.
+// code-mode script calls as it is, and it reads back. Nothing Pi Roam stores holds an agent form: the harness converts
+// at its boundary. In `/v1` (not only the worker's) because a tool card on the page is keyed by its tool's name.
 
 import type { KindName } from "./ids.ts";
 

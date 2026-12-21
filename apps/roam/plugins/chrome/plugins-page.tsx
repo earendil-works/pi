@@ -16,8 +16,8 @@
 // only stops on a restart. After a restart the page comes back on the new base: Chord reloads a page whose base
 // changed. Anyone but an owner is told it is not available: the object admits only an owner, so nobody else holds it.
 // The plugin sources (target §21, "Plugin sources"): a plugin's row says when its source has an update; a source with
-// no plugin to show it (installing, failed, missing, refused, needing another p4) has a row of its own at the top of
-// Yours, opening its Source section; Add plugin, Check
+// no plugin to show it (installing, failed, missing, refused, needing another Pi Roam version) has a row of its own at
+// the top of Yours, opening its Source section; Add plugin, Check
 // for updates and the switch "Check automatically" (read only while the Pi's pi.json sets it) are Add and update,
 // above the groups, Update all (while updates exist) below them; what a source change
 // couldn't do stays above the list until dismissed (`SourceNotice`).

@@ -1,4 +1,4 @@
-// `pi.control.plugins` end to end (p4's real server with control, runner, harness and the probes, the owner's
+// `pi.control.plugins` end to end (Pi Roam's real server with control, runner, harness and the probes, the owner's
 // client over `/chord`): what the owner sees from a cold boot (every plugin folder with its root and verdict, a
 // single-file one refused, a built-in titled by its manifest and its README read through the base's reader,
 // discovery's problems, no apply yet, the running hosts), a plugin file saved turning it
@@ -11,7 +11,7 @@
 // repaired folder shipping it alone (another plugin's edit left for Apply, a removed one running until it); each
 // host's reports complete; a wrap's late reports of a session's older worker dropped, and a clean apply (the
 // checkout's own plugins, real sessions) finding nothing changed and publishing no failures.
-// p4-test: heavy (launches a copy of p4 or applies with builds: a few at once, scripts/test-plan.ts)
+// roam-test: heavy (launches a copy of Pi Roam or applies with builds: a few at once, scripts/test-plan.ts)
 
 import assert from "node:assert/strict";
 import { cp, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";

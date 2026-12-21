@@ -46,7 +46,7 @@ const Server = testNames.thing("runs-server", {
 
 /** The server kind's plugin: `recover` does nothing (the tests mark and settle by hand). */
 const SERVER = {
-	name: "p4-test-runs-server",
+	name: "roam-test-runs-server",
 	facet: defineFacet((host) =>
 		thingServer(host, Server, {
 			policy: {

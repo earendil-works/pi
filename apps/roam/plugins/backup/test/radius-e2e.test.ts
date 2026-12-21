@@ -1,6 +1,6 @@
 // The Radius target end to end, against a real Radius (its gateway, the account's Durable Object and R2): a Pi on
-// p4's real server, signed in to Radius through the radius-access test plugin, backs up two sessions and a third it
-// then deletes to the owner's account; Radius lists each with its slots (stamped with this Pi's device), the deleted
+// Pi Roam's real server, signed in to Radius through the radius-access test plugin, backs up two sessions and a third
+// it then deletes to the owner's account; Radius lists each with its slots (stamped with this Pi's device), the deleted
 // one gone, and the server store's history published. The restore of that device into a new data directory
 // gives the two sessions (the deleted one not), and a server started there goes on uploading one of them in the same
 // history, its new slot stamped with the new Pi's device. The account may hold other Pis' sessions: the restore names
@@ -60,7 +60,7 @@ const RADIUS_ACCESS = fileURLToPath(new URL("../../../test/plugins/radius-access
 const LEAVE_OUT = ["radius"];
 
 /** Who makes the test's sessions. */
-const BY = { kind: "plugin", plugin: ids.plugin("p4-test-backup-probe") } as const;
+const BY = { kind: "plugin", plugin: ids.plugin("roam-test-backup-probe") } as const;
 
 /** Runs `fn` with the backup thing held by `t`'s owner (Manage). */
 async function asOwner<T>(

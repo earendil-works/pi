@@ -1,9 +1,9 @@
-// pi-env's daemons as p4 finds them (`src/daemons.ts`): a set variable is checked first (naming no directory, or empty,
-// throws, also on a system pi-env ships none for) and is then the only place, its directory resolved through links;
-// without it, a checkout's cargo build (release, then debug), then the installed pi-env's `bin/`. A daemon is a regular
-// file, reached through valid links: a directory in its place or a broken link is none. A system pi-env ships none for,
-// and places with no entry, give none. Another system's daemon (`for`) comes from the variable's directory alone when it
-// is set, else from the installed `bin/`: a checkout's build is this machine's system only.
+// pi-env's daemons as Pi Roam finds them (`src/daemons.ts`): a set variable is checked first (naming no directory, or
+// empty, throws, also on a system pi-env ships none for) and is then the only place, its directory resolved through
+// links; without it, a checkout's cargo build (release, then debug), then the installed pi-env's `bin/`. A daemon is a
+// regular file, reached through valid links: a directory in its place or a broken link is none. A system pi-env ships
+// none for, and places with no entry, give none. Another system's daemon (`for`) comes from the variable's directory
+// alone when it is set, else from the installed `bin/`: a checkout's build is this machine's system only.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";

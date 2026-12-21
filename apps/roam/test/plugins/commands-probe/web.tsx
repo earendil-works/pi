@@ -10,7 +10,7 @@ import { CommandsProbe, type Shows, seen } from "./probe.tsx";
 
 export default defineFacet((host, self) => {
 	for (const each of COMMANDS) command(self, each);
-	contribute(host, "p4-test-commands-probe.rules", (own) => {
+	contribute(host, "roam-test-commands-probe.rules", (own) => {
 		const rules = own.writable<KeyRulesValue>(ANNA);
 		seen.setRules = (next) => rules.set(next);
 		own.contribute(KeyRules, rules);

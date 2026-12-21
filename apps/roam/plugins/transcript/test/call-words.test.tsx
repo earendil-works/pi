@@ -11,7 +11,7 @@ import { waitFor } from "@testing-library/dom";
 import { CallWords } from "../call-words.tsx";
 import type { CardCall, Label } from "../contract.web.ts";
 
-const messages = plugin("p4-words-probe").messages({
+const messages = plugin("roam-words-probe").messages({
 	en: {
 		ran: (command: string) => `Ran ${command}`,
 		searched: (pattern: string) => `Searched for ${pattern}`,
@@ -50,7 +50,7 @@ describe("a call's words", () => {
 
 	/** `label`'s words drawn in `language`: the element holding them, once they show. */
 	async function drawn(label: Label, language = "en"): Promise<HTMLElement> {
-		page = await pageStandIns({ language, facets: [{ name: "p4-words-probe", facet: TEXTS }] }, context);
+		page = await pageStandIns({ language, facets: [{ name: "roam-words-probe", facet: TEXTS }] }, context);
 		page.render(
 			<p data-words="">
 				<CallWords card={{ describe: () => label }} call={CALL} />

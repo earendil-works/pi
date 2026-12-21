@@ -36,8 +36,8 @@ const leo = ids.person("leo");
 const crew = "crew" as GroupId;
 /** A plugin role for people, with words: the agent kit's Operator (its page facet below says it). */
 const MODERATOR: RoleValue = {
-	name: "p4-test-agent-kit.operator",
-	label: { namespace: "p4-test-agent-kit", key: "operator", params: [] },
+	name: "roam-test-agent-kit.operator",
+	label: { namespace: "roam-test-agent-kit", key: "operator", params: [] },
 };
 
 /** `party`'s share row, Editor by its own row here, its other fields as given. */

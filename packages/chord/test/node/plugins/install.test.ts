@@ -660,7 +660,7 @@ describe("fetchPlugin", () => {
 		const tools = await tempRoot();
 		await writeFile(join(tools, "plain.tgz"), "not gzip");
 		const cases: readonly [string, string, RegExp][] = [
-			["a missing file", 'rmSync(packed); symlinkSync("/nonexistent-p4-test", packed);', /ENOENT/],
+			["a missing file", 'rmSync(packed); symlinkSync("/nonexistent-roam-test", packed);', /ENOENT/],
 			["not gzip", `copyFileSync(${JSON.stringify(join(tools, "plain.tgz"))}, packed);`, /incorrect header check/],
 			...(process.getuid?.() === 0
 				? []

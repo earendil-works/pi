@@ -85,7 +85,7 @@ const modalRoutes: PluginFacet<PiRoamPrincipal> = {
 };
 
 /** The test app's page of `C`. */
-const APP_PAGE = `/w/${PI}/${A}/${C}?app=p4-test-app.app`;
+const APP_PAGE = `/w/${PI}/${A}/${C}?app=roam-test-app.app`;
 
 /** Waits until something matches `selector`. */
 const drawn = (selector: string) =>

@@ -85,7 +85,7 @@ describe("the session frame", () => {
 		page = await codingStandIns(
 			{
 				// The frame probe draws a frame for each session right in p3: Deploy fix.
-				address: pathTo([PI, P3], "?app=p4-coding-frame-probe.app"),
+				address: pathTo([PI, P3], "?app=roam-coding-frame-probe.app"),
 				viewport: DESKTOP,
 				conversations: [conversations],
 				serve: [sessionModels()],

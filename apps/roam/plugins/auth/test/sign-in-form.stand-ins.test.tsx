@@ -672,7 +672,7 @@ describe("a sign-in's texts as the server said them", () => {
 // them: `oauth` asks a choice of way whose default (the browser) the server answers by the start's way, then waits on
 // the provider's address and the pasted code; `plain` asks a choice without a default, which the person answers.
 describe("a flow's choice of way", () => {
-	const LOGIN = "p4-test-redirect-probe.login" as FlowName;
+	const LOGIN = "roam-test-redirect-probe.login" as FlowName;
 	const CHOICE = "prompt-choice" as PromptId;
 	const LOGIN_FLOWS = [
 		{

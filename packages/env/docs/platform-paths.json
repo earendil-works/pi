@@ -1,5 +1,5 @@
 {
-	"about": "Where Pi's tools keep their files, per platform (paths.md in this folder). p4's tests (apps/roam/test/files.test.ts) and pi-env's check their code against these cases.",
+	"about": "Where Pi's tools keep their files, per platform (paths.md in this folder). Pi Roam's tests (apps/roam/test/files.test.ts) and pi-env's check their code against these cases.",
 	"cases": [
 		{
 			"name": "macOS: Apple's folders, no variable read",

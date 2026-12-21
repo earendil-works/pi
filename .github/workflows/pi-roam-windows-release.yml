@@ -1,5 +1,5 @@
-# Builds the Windows app of p4 (apps/roam-windows) as one MSIX bundle for x64 and ARM64 (ERNDL-1387), signs it as Earendil
-# Inc. through Azure Artifact Signing (ERNDL-1327), checks it, and publishes it to its update channel on
+# Builds the Windows app of Pi Roam (apps/roam-windows) as one MSIX bundle for x64 and ARM64 (ERNDL-1387), signs it as
+# Earendil Inc. through Azure Artifact Signing (ERNDL-1327), checks it, and publishes it to its update channel on
 # dl.earendil.com, which installed apps update from through Windows (ERNDL-1388, ERNDL-1608). The plan and its
 # decisions: ERNDL-1710; the model is pi-roam-mac-release.yml (ERNDL-1089, ERNDL-1384).
 #

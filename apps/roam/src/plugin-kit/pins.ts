@@ -1,8 +1,11 @@
-// What a repository `pi-roam plugin new` writes pins: the tools p4 itself is checked and tested with (the checkout
-// root's and `apps/roam`'s `package.json`), so a plugin's check and tests run as p4's do, and the Node p4 needs.
-// `test/plugin-kit.test.ts` keeps them equal to those files.
+// What a repository `pi-roam plugin new` writes pins: the tools Pi Roam itself is checked and tested with (the checkout
+// root's and `apps/roam`'s `package.json`), so a plugin's check and tests run as Pi Roam's do, and the Node Pi Roam
+// needs. `test/plugin-kit.test.ts` keeps them equal to those files.
 
-/** The repository's dev dependencies beside p4: its formatter and linter, compiler, Node's types, the page tests' DOM. */
+/**
+ * The repository's dev dependencies beside `@earendil-works/pi-roam`: its formatter and linter, compiler, Node's types,
+ * the page tests' DOM.
+ */
 export const TOOL_PINS = {
 	"@biomejs/biome": "2.3.5",
 	"@testing-library/dom": "10.4.2",
@@ -12,5 +15,5 @@ export const TOOL_PINS = {
 	typescript: "7.1.1-rc",
 } as const;
 
-/** The Node the repository needs: p4's `engines.node`. */
+/** The Node the repository needs: Pi Roam's `engines.node`. */
 export const NODE_ENGINE = ">=26.15.1";

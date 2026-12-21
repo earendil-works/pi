@@ -74,7 +74,7 @@ describe("the main area's position per history entry", { skip: BROWSER_SKIP }, (
 					// shown makes no entry: page-history.ts.)
 					const first = await browser.evaluate<number>("navigation.currentEntry.index");
 					await browser.wait(LISTENING);
-					await browser.evaluate(goTo(pathTo([pi, A], "/-/x?view=p4-test-tall-view.tall")));
+					await browser.evaluate(goTo(pathTo([pi, A], "/-/x?view=roam-test-tall-view.tall")));
 					await browser.wait(`navigation.currentEntry.index === ${first + 1}`);
 					assert.equal(await position(browser), 500, "a push keeps the position");
 					await scroll(browser, 100);
@@ -178,7 +178,7 @@ describe("the main area's position per history entry", { skip: BROWSER_SKIP }, (
 							await go(page, tall([pi, A, C]));
 							await drawn(browser, C);
 							await go(page, tall([pi, A]));
-						} else await go(page, pathTo([pi, A], "/-/x?view=p4-test-tall-view.tall"));
+						} else await go(page, pathTo([pi, A], "/-/x?view=roam-test-tall-view.tall"));
 						await drawn(browser, A);
 						await scroll(browser, 300);
 						const back = kind === "jump" ? "history.go(-2)" : redirectTo(tall([pi, A]));
@@ -240,7 +240,7 @@ describe("the main area's position per history entry", { skip: BROWSER_SKIP }, (
 				await page.open(tall([pi, A]));
 				await drawn(browser, A);
 				await scroll(browser, 900);
-				await go(page, pathTo([pi, A], "?view=p4-test-tall-view.whole"));
+				await go(page, pathTo([pi, A], "?view=roam-test-tall-view.whole"));
 				await browser.wait(`document.querySelector('[data-area="page"] [data-tall-row="99"]') !== null`);
 				await go(page, tall([pi, A]));
 				await browser.wait(`document.querySelector('[data-area="main"] [data-tall-row="99"]') !== null`);

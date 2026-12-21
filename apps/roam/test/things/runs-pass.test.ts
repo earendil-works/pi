@@ -80,7 +80,7 @@ const POLICY = {
 
 /** The kinds' plugin. */
 const SERVER = {
-	name: "p4-test-passed-server",
+	name: "roam-test-passed-server",
 	facet: defineFacet((host) => {
 		thingServer(host, Server, { policy: POLICY, implement: () => ({ ping: async () => "pong" }) });
 		thingServer(host, Other, { policy: POLICY, implement: () => ({ ping: async () => "pong" }) });

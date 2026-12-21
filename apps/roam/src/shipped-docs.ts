@@ -1,6 +1,6 @@
 // The base's docs agents read (`pi:<topic>`, the docs plugin's): the overview, the plugin author's guides, the guides
-// they link and the API reference, shipped in p4's package (`package.json` `files`), read through the plugin-file
-// reader at p4's own folder. A topic not in the list is refused before any file is touched.
+// they link and the API reference, shipped in Pi Roam's package (`package.json` `files`), read through the plugin-file
+// reader at Pi Roam's own folder. A topic not in the list is refused before any file is touched.
 //
 // A doc read whole is answered whole, so it keeps a plugin text's bound (`PLUGIN_TEXT_MAX`, one method answer). A
 // section-only doc is never answered whole: the server reads it whole at each call and answers one section or part, so
@@ -21,7 +21,7 @@ import {
 	statPluginFile,
 } from "./plugin-files.ts";
 
-/** A shipped doc: its topic, its file in p4's package, whether it may be read whole (else by section only). */
+/** A shipped doc: its topic, its file in Pi Roam's package, whether it may be read whole (else by section only). */
 export type ShippedDoc = { readonly topic: string; readonly file: string; readonly whole: boolean };
 
 /**
@@ -45,7 +45,10 @@ export const SHIPPED_DOCS: readonly ShippedDoc[] = [
 	{ topic: "target-api", file: "docs/target-api.md", whole: false },
 ];
 
-/** p4's package folder (its real path, resolved at the start) as the reader's location: a topic `t` is its `docs/t.md`. */
+/**
+ * Pi Roam's package folder (its real path, resolved at the start) as the reader's location: a topic `t` is its
+ * `docs/t.md`.
+ */
 const PACKAGE = folderLocation(REAL_ROOT);
 
 /** The answer for a topic not in the list. */

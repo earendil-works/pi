@@ -1,21 +1,21 @@
 // A stand-in Pi for the model's tests: the command channel (a HeldSocket answering a running Pi and a fresh owner link
-// on its port, which uses up the one before) and a server on 127.0.0.1. It takes the owner link's post as p4 does (a
-// sign-in token for the current link's, a 403 for any other), answers `/_pi-roam/signed-in` as p4 does (200 to a
-// sign-in it gave and did not revoke, as `Bearer`; 401 otherwise, a document without one too), and answers every other
-// request with an empty document, as a p4 whose page has not rendered yet would look to the app, which records the
-// sign-in it read at its start (`window.signInAtStart`, as p4's page head reads it); and (`/cut`: the start of one,
-// then the connection reset; `/cut-once`: so the first time, then the empty document; `/stall`: the start of one, never
-// the rest; `/garbled`: the start of one, then what is no HTTP; `/redirect-loop`: a redirect to itself; `/alert`: a
-// document that alerts as it starts; `/attachment`: a file to save, `report.txt`; `/binary`: bytes no browser shows;
-// `/download-link`: a document that clicks a link to its own `/attachment` with `download` as it starts), recording
-// each document's path and each sign-in it was asked about. Its answers can be held back (`hold`, all but the sign-in's
-// document, to keep a navigation provisional; `holdSignInDocument`, that one alone; `holdRedeems`, the owner links'
-// posts, the first ones let through by `letRedeemsThrough`; `holdChecks`, a sign-in's checks; `holdOwnerLinks`, the
-// channel's owner links), its pages made unreachable (`resetPages`, all but the sign-in's document), and its status
-// said as a starting Pi's (`answerStarting`, which answers its commands so too). Its channel answers other server
-// commands, as the Radius plugin's, with what the test gives (`answer(_:with:)`), else as p4 answers a command it does
-// not have (`unknown`). Once it acts as a Pi with the Radius plugin (`actAsRadiusPi`), it answers the sign-in's
-// commands as the plugin does: `radius-status` its sign-in, signed out until the test signs it in
+// on its port, which uses up the one before) and a server on 127.0.0.1. It takes the owner link's post as Pi Roam does
+// (a sign-in token for the current link's, a 403 for any other), answers `/_pi-roam/signed-in` as Pi Roam does (200 to
+// a sign-in it gave and did not revoke, as `Bearer`; 401 otherwise, a document without one too), and answers every
+// other request with an empty document, as a Pi Roam server whose page has not rendered yet would look to the app,
+// which records the sign-in it read at its start (`window.signInAtStart`, as Pi Roam's page head reads it); and
+// (`/cut`: the start of one, then the connection reset; `/cut-once`: so the first time, then the empty document;
+// `/stall`: the start of one, never the rest; `/garbled`: the start of one, then what is no HTTP; `/redirect-loop`: a
+// redirect to itself; `/alert`: a document that alerts as it starts; `/attachment`: a file to save, `report.txt`;
+// `/binary`: bytes no browser shows; `/download-link`: a document that clicks a link to its own `/attachment` with
+// `download` as it starts), recording each document's path and each sign-in it was asked about. Its answers can be held
+// back (`hold`, all but the sign-in's document, to keep a navigation provisional; `holdSignInDocument`, that one alone;
+// `holdRedeems`, the owner links' posts, the first ones let through by `letRedeemsThrough`; `holdChecks`, a sign-in's
+// checks; `holdOwnerLinks`, the channel's owner links), its pages made unreachable (`resetPages`, all but the sign-in's
+// document), and its status said as a starting Pi's (`answerStarting`, which answers its commands so too). Its channel
+// answers other server commands, as the Radius plugin's, with what the test gives (`answer(_:with:)`), else as Pi Roam
+// answers a command it does not have (`unknown`). Once it acts as a Pi with the Radius plugin (`actAsRadiusPi`), it
+// answers the sign-in's commands as the plugin does: `radius-status` its sign-in, signed out until the test signs it in
 // (`approveRadiusSignIn`), as Radius would; `radius-logout` signed out.
 
 import AppKit
@@ -56,7 +56,7 @@ final class TestPi: Sendable {
 		var cutOnce = false
 	}
 
-	/// p4's page that checks a sign-in (p4's `SIGNED_IN_PATH`), as p4 names it: not the app's constant.
+	/// Pi Roam's page that checks a sign-in (Pi Roam's `SIGNED_IN_PATH`), as Pi Roam names it: not the app's constant.
 	static let signedIn = "/_pi-roam/signed-in"
 
 	/// The data directory the app is given.
@@ -86,7 +86,7 @@ final class TestPi: Sendable {
 					return
 						#"{"kind":"running","pid":4242,"workers":[],"port":\#(port),"version":"0.0.1","startedAt":1,"failing":[]}"#
 				}
-				// A command asked while the plugins load is answered with the status, as p4 does.
+				// A command asked while the plugins load is answered with the status, as Pi Roam does.
 				if answers.starting.withLock({ $0 }) { return #"{"kind":"starting","pid":4242,"workers":[]}"# }
 				let name = TestPi.commandName(request)
 				if let name, let radius = answers.radiusAnswer(to: name) { return radius }
@@ -111,7 +111,8 @@ final class TestPi: Sendable {
 		answers.starting.withLock { $0 = on }
 	}
 
-	/// Has the channel answer the server command `name` with the line `answer` (none: as a command p4 does not have).
+	/// Has the channel answer the server command `name` with the line `answer` (none: as a command Pi Roam does not
+	/// have).
 	func answer(_ name: String, with answer: String?) {
 		answers.commands.withLock { $0[name] = answer }
 	}
@@ -267,7 +268,7 @@ final class TestPi: Sendable {
 		setsockopt(client, SOL_SOCKET, SO_LINGER, &linger, socklen_t(MemoryLayout<linger>.size))
 	}
 
-	/// The empty document: it records the sign-in it read at its start, as p4's page head reads it.
+	/// The empty document: it records the sign-in it read at its start, as Pi Roam's page head reads it.
 	private static let emptyDocument = #"""
 		<!doctype html><title>Pi</title><script>
 		window.signInAtStart = localStorage.getItem("pi.sign-in");
@@ -303,7 +304,7 @@ final class TestPi: Sendable {
 	var origin: URL { URL(string: "http://127.0.0.1:\(port)")! }
 
 	/// The owner link's post: reads its body, answers the sign-in token for the current link's token (`signIn(for:)`)
-	/// as p4 does, 403 for any other.
+	/// as Pi Roam does, 403 for any other.
 	private func signIn(_ head: String, _ client: Int32) -> String {
 		// A body shorter than its Content-Length is refused, not read as far as it came.
 		let token = Loopback.body(after: head, from: client).flatMap {
@@ -492,8 +493,8 @@ private final class ChannelAnswers: Sendable {
 	}
 }
 
-/// The owner links a TestPi hands out, as p4 does: each one asked for makes the one before used up; a token is redeemed
-/// once.
+/// The owner links a TestPi hands out, as Pi Roam does: each one asked for makes the one before used up; a token is
+/// redeemed once.
 private final class Links: Sendable {
 	private let prefix: String
 	private let state = Mutex(State())

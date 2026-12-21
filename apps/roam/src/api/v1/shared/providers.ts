@@ -1,6 +1,6 @@
 // pi-ai's built-in providers for a session's worker and the server, each loaded on its first use.
 // A process holds only the providers it uses: all of them at once cost about 12 MiB more per worker than one (slayer,
-// Node 26, 2026-11-26). So the dynamic imports are the point (the one place p4 imports late).
+// Node 26, 2026-11-26). So the dynamic imports are the point (the one place Pi Roam imports late).
 // pi-ai's OAuth flows and Bedrock's request code load late too, by literal imports registered here: without them pi-ai
 // loads them by a path next to its own module, which a release's bundle (its chunks) does not have.
 
@@ -60,8 +60,9 @@ function configuredOrigin(variable: string, fallback: string): string {
 /**
  * Radius `provider` reading an OAuth credential that records no gateway as the default gateway's. pi-ai records the
  * issuing gateway in a Radius credential (`gateway`) and refuses another gateway's, but passes one without (it cannot
- * know where it came from). In Pi Roam each such credential came from the default gateway (the base passed none to pi-ai's
- * Radius provider then), so with `PI_ROAM_RADIUS_GATEWAY` set it is refused (sign in again) instead of sent there.
+ * know where it came from). In Pi Roam each such credential came from the default gateway (the base passed none to
+ * pi-ai's Radius provider then), so with `PI_ROAM_RADIUS_GATEWAY` set it is refused (sign in again) instead of sent
+ * there.
  */
 function withDefaultIssuer(provider: Provider): Provider {
 	const oauth = provider.auth.oauth;
@@ -98,7 +99,7 @@ const BUILT_IN: Readonly<Record<string, () => Promise<Provider>>> = {
 		(await import("@earendil-works/pi-ai/providers/amazon-bedrock")).amazonBedrockProvider(),
 	"ant-ling": async () => (await import("@earendil-works/pi-ai/providers/ant-ling")).antLingProvider(),
 	// Tools keep their names under a Claude subscription too: renamed to Claude Code's (`read` as `Read`), the model
-	// names them so where p4 compares names exactly, e.g. a subagent's tool allowlist.
+	// names them so where Pi Roam compares names exactly, e.g. a subagent's tool allowlist.
 	anthropic: async () =>
 		(await import("@earendil-works/pi-ai/providers/anthropic")).anthropicProvider({ claudeCodeToolNames: false }),
 	azure: async () => (await import("@earendil-works/pi-ai/providers/azure")).azureProvider(),

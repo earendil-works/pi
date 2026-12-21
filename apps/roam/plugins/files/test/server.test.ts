@@ -1,16 +1,16 @@
-// Files on the server (`files-object.ts`, `files-admission.ts`, `download.ts`, `places.ts`), on p4's real server with
-// This device in the mode the process's `PI_ROAM_LOCAL_PI_ENV` picks (the gates run this file in both). Pins: what a
-// person reaches on every member and on the route (a person with Use is let in anywhere; one with Read alone is let in
-// with none of Pi's folders and makes no folder; one let in on nothing is refused with the rule's message; their access
-// taken away while held ends the hold, Use taken back to Read a running download); a participant of a session, Read
-// alone there, reaches the session's folder and its uploads folder and nothing else (a member refused, a listing or a
-// shown path failing, the route 403; a link inside leading out refused, its target there or not; an upload refused; an
-// attachment landing only at the address `attach` answered, never with a bearer, never over a file, two of one name as
-// two files), and the session's move empties a listing of the folder it left; never anyone but a person; a folder made
-// with the missing ones on its way, placed, one there kept, refused where a file is on its way, what of its way is
-// there told first (`nearestFolder`: through links, `..` taken away, refused where nothing could be made), both refused
-// for a path another system spells; Pi's data folder listed, read, searched, completed and downloaded like any other,
-// also through a link; a search's files relative to its folder (ERNDL-710); a folder's listing (`FolderListing`)
+// Files on the server (`files-object.ts`, `files-admission.ts`, `download.ts`, `places.ts`), on Pi Roam's real server
+// with This device in the mode the process's `PI_ROAM_LOCAL_PI_ENV` picks (the gates run this file in both). Pins: what
+// a person reaches on every member and on the route (a person with Use is let in anywhere; one with Read alone is let
+// in with none of Pi's folders and makes no folder; one let in on nothing is refused with the rule's message; their
+// access taken away while held ends the hold, Use taken back to Read a running download); a participant of a session,
+// Read alone there, reaches the session's folder and its uploads folder and nothing else (a member refused, a listing
+// or a shown path failing, the route 403; a link inside leading out refused, its target there or not; an upload
+// refused; an attachment landing only at the address `attach` answered, never with a bearer, never over a file, two of
+// one name as two files), and the session's move empties a listing of the folder it left; never anyone but a person; a
+// folder made with the missing ones on its way, placed, one there kept, refused where a file is on its way, what of its
+// way is there told first (`nearestFolder`: through links, `..` taken away, refused where nothing could be made), both
+// refused for a path another system spells; Pi's data folder listed, read, searched, completed and downloaded like any
+// other, also through a link; a search's files relative to its folder (ERNDL-710); a folder's listing (`FolderListing`)
 // folders first, then by name, hidden entries left out but a project's dotfiles (all with `hidden`), More widening it
 // with no read (page audit round 2, M1: each page read and sorted the folder again), a failed read its status's
 // failure, never an empty folder, read again at `refresh`; what a shown path names (`FileShown`), a path not there its

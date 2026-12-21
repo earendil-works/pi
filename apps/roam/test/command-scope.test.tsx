@@ -77,7 +77,7 @@ function Handling({ command, runs }: { readonly command: Command; readonly runs:
 }
 
 /** A page-level command of the cases'. */
-const Open: Command = { ...Save, id: "p4-test.open" };
+const Open: Command = { ...Save, id: "roam-test.open" };
 
 /** The page-level switches' keys. */
 const SWITCHES = ["one", "two"];
@@ -564,7 +564,7 @@ describe("watching the commands", () => {
 				<NamedCommandScope name="view">
 					<i data-bump={bump} />
 					{SWITCHES.slice(0, handlers).map((key) => (
-						<Handling command={{ ...Save, id: `p4-test.${key}` }} key={key} runs={{ count: 0 }} />
+						<Handling command={{ ...Save, id: `roam-test.${key}` }} key={key} runs={{ count: 0 }} />
 					))}
 				</NamedCommandScope>
 			);
@@ -646,7 +646,7 @@ function Main({ children }: { readonly children: ReactNode }) {
 const KEYS = ["left", "right"];
 
 /** A pane's own command of the cases'. */
-const Close: Command = { ...Save, id: "p4-test.close" };
+const Close: Command = { ...Save, id: "roam-test.close" };
 
 /** A pane's view saving, named by its pane in `ran` when it runs. */
 function PaneView({ pane, ran }: { readonly pane: string; readonly ran: string[] }) {

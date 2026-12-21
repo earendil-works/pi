@@ -47,7 +47,7 @@ const facet = defineFacet((_host, self) => {
 		icon: () => null,
 		views: [
 			{
-				id: ids.view("p4-test-hooks-probe.bell"),
+				id: ids.view("roam-test-hooks-probe.bell"),
 				title: messages.message("view"),
 				area: "main",
 				component: BellView,
@@ -66,7 +66,7 @@ function Embedding({ thing }: { readonly thing: typeof first }) {
 			<p data-testid="warm">
 				{located.kind}:{held.kind}
 			</p>
-			<ThingPart part="p4-test-hooks-probe.bell" thing={thing} workspace={pi} />
+			<ThingPart part="roam-test-hooks-probe.bell" thing={thing} workspace={pi} />
 		</>
 	);
 }
@@ -93,7 +93,7 @@ describe("ThingPart's embedded view", () => {
 					})),
 				],
 				builtIns: ["things"],
-				facets: [{ name: "p4-test-hooks-probe", facet }],
+				facets: [{ name: "roam-test-hooks-probe", facet }],
 			},
 			context,
 		);

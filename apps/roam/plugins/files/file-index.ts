@@ -12,7 +12,7 @@
 // so far.
 //
 // A search for folders alone (`only: "folders"`) asks the daemon for more matches and answers the folders among them
-// and above them: the daemon ranks folders only by a name's start, so a loose match (`pdv` for `p4/dev`) shows as the
+// and above them: the daemon ranks folders only by a name's start, so a loose match (`pdv` for `pi/dev`) shows as the
 // folder holding the files it matched.
 
 import { awaitWithContext, BACKGROUND_CONTEXT, type Context } from "@earendil-works/pi-roam/v1";

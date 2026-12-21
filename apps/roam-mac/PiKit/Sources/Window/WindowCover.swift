@@ -162,7 +162,7 @@ enum NamedPiLine: Equatable {
 	/// "Starting dev…"
 	case starting(name: String)
 	/// "dev isn't running.", with Start Pi, or, in a build that starts no Pi, the command that starts it and Copy, if
-	/// p4 takes its name.
+	/// Pi Roam takes its name.
 	case stopped(name: String, command: String?)
 	/// "dev isn't answering."
 	case notAnswering(name: String)
@@ -290,8 +290,8 @@ private struct NamedLine: View {
 }
 
 extension NSColor {
-	/// The page's background (p4's `--semantic-color-background-canvas`: `pi` tokens, graphite 25 light, graphite 900
-	/// dark), behind the page while it loads.
+	/// The page's background (Pi Roam's `--semantic-color-background-canvas`: `pi` tokens, graphite 25 light, graphite
+	/// 900 dark), behind the page while it loads.
 	static let piPageBackground = NSColor(name: "piPageBackground") { appearance in
 		appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
 			? NSColor(srgbRed: 0.087, green: 0.087, blue: 0.087, alpha: 1)

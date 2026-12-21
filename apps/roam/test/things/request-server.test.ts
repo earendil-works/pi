@@ -48,7 +48,7 @@ test("a plugin declares and contributes a majority request using only public imp
 	const host = await thingsHost(context, [facet]);
 	t.after(() => host.close(context));
 	const registry = await host.host.registry(RequestTypes, context);
-	const poll = registry.value.get("p4-test-request-poll.release")?.value;
+	const poll = registry.value.get("roam-test-request-poll.release")?.value;
 	assert.ok(poll, "the fixture's request is registered by its qualified name");
 	assert.deepEqual(poll.ruleFor({ question: "Ship it?" }), { kind: "majority", field: "vote" });
 });

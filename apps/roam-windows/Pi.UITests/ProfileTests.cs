@@ -1,14 +1,14 @@
 // Each Pi has its own WebView2 profile (PiProfile in Pi.Core; owner, 2026-11-28), so no Pi receives another's cookies.
 // Two stand-in Pis on 127.0.0.1, on two ports, each sign their browser in with a cookie of their own (`pi-roam-<id>`) and
-// record the p4 cookies every request carries: in one user data folder, as the app has it, each Pi's profile carries
-// its own cookie back and never the other's, either way (a browser shares cookies between the ports of one host: one
-// profile for both would send both), and in a later run (a new browser process on the same folder) the key's cookie is
-// still there. The key is the data directory's real path in upper case (PiDataDirectory): a junction to a directory,
-// a trailing separator and another case are the same key; a directory not made yet keeps its key once made, in any
-// spelling; a `..` after a junction is taken by its spelling, as Windows takes it; another directory is another key.
-// And the app opens the profile named from the stand-in's folder. The web views are made with the app's own options
-// (`Pi/PiWebView.cs`, linked here): a profile the app made private would lose the later run's cookie (Opus, review
-// round 1: the test had its own copy).
+// record the Pi Roam cookies every request carries: in one user data folder, as the app has it, each Pi's profile
+// carries its own cookie back and never the other's, either way (a browser shares cookies between the ports of one
+// host: one profile for both would send both), and in a later run (a new browser process on the same folder) the key's
+// cookie is still there. The key is the data directory's real path in upper case (PiDataDirectory): a junction to a
+// directory, a trailing separator and another case are the same key; a directory not made yet keeps its key once made,
+// in any spelling; a `..` after a junction is taken by its spelling, as Windows takes it; another directory is another
+// key. And the app opens the profile named from the stand-in's folder. The web views are made with the app's own
+// options (`Pi/PiWebView.cs`, linked here): a profile the app made private would lose the later run's cookie (Opus,
+// review round 1: the test had its own copy).
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
@@ -206,7 +206,7 @@ public sealed class ProfileTests
 		/// <summary>The Pi's key, as a data directory's would be.</summary>
 		public string Key => $@"C:\STAND-INS\{id.ToUpperInvariant()}";
 
-		/// <summary>The p4 cookies each request for the page carried, by name, in order ("" for none).</summary>
+		/// <summary>The Pi Roam cookies each request for the page carried, by name, in order ("" for none).</summary>
 		public string[] Carried
 		{
 			get

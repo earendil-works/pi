@@ -1,4 +1,4 @@
-// p4's judgement of the plugins discovery found (plugins.md §1, "The manifest" and "Names"): each folder's
+// Pi Roam's judgement of the plugins discovery found (plugins.md §1, "The manifest" and "Names"): each folder's
 // `plugin.json` and maker are read through the shared reader (`plugin-files.ts`), then judged at once by the rules, in
 // order: a single file, no manifest, a bad manifest, a reserved name, the Pi's own copy over the shared one
 // (shadowed), a name another folder claims, a maker naming another plugin, any other bad field; else chosen.
@@ -32,7 +32,7 @@ import {
 } from "./plugin-manifest.ts";
 
 /**
- * A plugin root as p4 configured it: its real path, where its plugins come from (`per_plugin`: the plugin sources'
+ * A plugin root as Pi Roam configured it: its real path, where its plugins come from (`per_plugin`: the plugin sources'
  * root, each plugin's by its link), whether it is required as a whole (the shipped root, a test's tested root), its
  * layer when it is one of the two owner roots (the Pi's own, the shared one every Pi of the machine loads: the Pi's own
  * copy of a name shadows the shared one), and whether it is installed (a release's own plugins: changed only by an
@@ -108,8 +108,8 @@ export class PluginSelection {
 	readonly #installedReads = new WeakMap<Plugin, InstalledRead>();
 
 	/**
-	 * Over p4's configured `roots` (any order), `originOf` the origin of a plugin of the sources' root (by its link), with
-	 * `piRoamVersion` the shipped plugins' version.
+	 * Over Pi Roam's configured `roots` (any order), `originOf` the origin of a plugin of the sources' root (by its
+	 * link), with `piRoamVersion` the shipped plugins' version.
 	 */
 	constructor(roots: readonly SelectionRoot[], originOf: (plugin: Plugin) => PluginOrigin, piRoamVersion: string) {
 		this.#roots = roots;
@@ -246,7 +246,7 @@ const MISSING = { kind: "missing" } as const;
 /** A maker past its bound: one value. */
 const MAKER_TOO_LARGE = { kind: "too_large" } as const;
 
-/** A root p4 didn't configure: someone's own, not required, no layer, not installed. */
+/** A root Pi Roam didn't configure: someone's own, not required, no layer, not installed. */
 const UNKNOWN_ROOT: CandidateRoot & Pick<SelectionRoot, "installed"> = {
 	origin: "yours",
 	required: false,
@@ -304,7 +304,10 @@ function claimOf(candidate: CandidateRead): PluginName | undefined {
 	return candidate.lastClaim;
 }
 
-/** Whether the reserved rule refuses `candidate`'s `claim`: a name under `pi` or `earendil` outside Pi Roam's shipped plugins. */
+/**
+ * Whether the reserved rule refuses `candidate`'s `claim`: a name under `pi` or `earendil` outside Pi Roam's shipped
+ * plugins.
+ */
 function reservedRefused(candidate: CandidateRead, claim: PluginName): boolean {
 	return candidate.root.origin !== "earendil" && reservedName(claim);
 }
@@ -441,7 +444,7 @@ function lastPart(name: PluginName): string {
 function rowOf({ candidate, manifest, warnings, verdict }: FolderVerdict): PluginRow {
 	const { plugin, root, docs } = candidate;
 	return {
-		// The discovery names the plugins it found: a plugin's Chord name enters p4 here.
+		// The discovery names the plugins it found: a plugin's Chord name enters Pi Roam here.
 		plugin: plugin.name as PluginPath,
 		root: plugin.root,
 		rootRequired: root.required,

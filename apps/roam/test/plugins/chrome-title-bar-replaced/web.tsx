@@ -1,6 +1,6 @@
 // A redesign of the window's title bar (test code): `TitleBarView` replaced through `Components` with `replaces`,
-// rendering the built-in view (`BuiltIn`) with a model of its own: the item `p4-test.dropped` left out, the item
-// `p4-test.end` at the bar's end in the account's place, the account and the title gone. Its page hold puts the three
+// rendering the built-in view (`BuiltIn`) with a model of its own: the item `roam-test.dropped` left out, the item
+// `roam-test.end` at the bar's end in the account's place, the account and the title gone. Its page hold puts the three
 // items in the bar on every page.
 
 import { defineFacet } from "@earendil-works/pi-roam/v1";
@@ -15,8 +15,8 @@ export default defineFacet((_host, self) => {
 /** The replaced bar: the built-in one over a model of its own. */
 function MyBar(model: TitleBarViewProps) {
 	const { BuiltIn } = model;
-	const end = model.items.find((item) => item.id === "p4-test.end");
-	const items = model.items.filter((item) => item.id !== "p4-test.dropped" && item !== end);
+	const end = model.items.find((item) => item.id === "roam-test.end");
+	const items = model.items.filter((item) => item.id !== "roam-test.dropped" && item !== end);
 	return <BuiltIn {...model} account={end?.node ?? null} items={items} title={null} />;
 }
 
@@ -24,17 +24,17 @@ function MyBar(model: TitleBarViewProps) {
 function Items() {
 	return (
 		<>
-			<TitleBarItem id="p4-test.kept">
+			<TitleBarItem id="roam-test.kept">
 				<button data-test-kept="" type="button">
 					Kept
 				</button>
 			</TitleBarItem>
-			<TitleBarItem id="p4-test.dropped">
+			<TitleBarItem id="roam-test.dropped">
 				<button data-test-dropped="" type="button">
 					Dropped
 				</button>
 			</TitleBarItem>
-			<TitleBarItem id="p4-test.end">
+			<TitleBarItem id="roam-test.end">
 				<button data-test-end="" type="button">
 					End
 				</button>

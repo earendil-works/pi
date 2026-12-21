@@ -70,7 +70,7 @@ function tree(who: Who, inA: readonly StandInThing[]): StandInPlace {
 		children,
 	});
 	const app = (children: readonly StandInPlace[]): StandInPlace => ({
-		...place(A, "p4-test-app.app", "App", children, "p4-test-app.app"),
+		...place(A, "roam-test-app.app", "App", children, "roam-test-app.app"),
 		things: inA,
 	});
 	return {
@@ -80,9 +80,15 @@ function tree(who: Who, inA: readonly StandInThing[]): StandInPlace {
 		ticks: "inert",
 		children: [
 			app([
-				place(C, "p4-test-app.child", "Child"),
-				place(O, "p4-test-app.other", "Other"),
-				place(N, "p4-test-app.nested", "Nested", [place(M, "p4-test-app.child", "Inner")], "p4-test-app.nested"),
+				place(C, "roam-test-app.child", "Child"),
+				place(O, "roam-test-app.other", "Other"),
+				place(
+					N,
+					"roam-test-app.nested",
+					"Nested",
+					[place(M, "roam-test-app.child", "Inner")],
+					"roam-test-app.nested",
+				),
 			]),
 			{ workspace: SECRET, kind: Place.name, name: "Secret", ticks: "none" },
 		],

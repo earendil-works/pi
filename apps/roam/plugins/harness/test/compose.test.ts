@@ -60,7 +60,7 @@ describe("HarnessSettings", () => {
 		]);
 	});
 
-	it("gives p4's queue modes and Durable's other defaults without a contribution; a plugin's own wins", () => {
+	it("gives Pi Roam's queue modes and Durable's other defaults without a contribution; a plugin's own wins", () => {
 		assert.deepEqual(runSettings([], reporting().context), { steeringMode: "all", followUpMode: "all" });
 		const own = runSettings([entry<RunSettings>("queues", { steeringMode: "one-at-a-time" })], reporting().context);
 		assert.deepEqual(own, { steeringMode: "one-at-a-time", followUpMode: "all" });

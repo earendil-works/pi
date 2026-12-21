@@ -56,7 +56,7 @@ const ROAM =
 const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8" }).trim();
 const head = `${git("rev-parse", "--short", "HEAD")} (${git("status", "--porcelain").length === 0 ? "clean" : "modified"})`;
 console.log(
-	`commit ${head}; p4 from ${release === undefined ? "source" : `the release in ${release}`}, Node ${process.versions.node}`,
+	`commit ${head}; Pi Roam from ${release === undefined ? "source" : `the release in ${release}`}, Node ${process.versions.node}`,
 );
 
 const results = benchResults("codemode");

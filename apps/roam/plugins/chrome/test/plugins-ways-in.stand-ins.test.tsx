@@ -50,7 +50,7 @@ const inWholeView = (owner: boolean, viewport: Viewport) =>
 		{
 			who: "kim",
 			...(owner ? { owner: true as const, serve: ownerPluginsStandIn() } : {}),
-			address: `/w/${PI}/${A}/${C}?view=p4-test-app.whole`,
+			address: `/w/${PI}/${A}/${C}?view=roam-test-app.whole`,
 			plugins: ["test-home"],
 			viewport,
 		},

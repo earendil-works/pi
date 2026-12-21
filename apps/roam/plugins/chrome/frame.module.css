@@ -37,8 +37,8 @@
  * bar). The app draws the row's background and its own drag zones; where its controls may go, the row's free space,
  * is the chrome's `TitleRow` (title-row.ts): the bar's box less the regions taken in it (the chrome's slots among them). */
 
-/* The window's height: the root's (`#root`, 100 %) where `dvh` is unknown (Chrome before 108; p4 runs from 102); as a
- * length for the main area's padding (below), `vh` there. */
+/* The window's height: the root's (`#root`, 100 %) where `dvh` is unknown (Chrome before 108; Pi Roam runs from
+ * 102); as a length for the main area's padding (below), `vh` there. */
 .frame {
 	--frame-block-size: 100vh;
 	block-size: 100%;

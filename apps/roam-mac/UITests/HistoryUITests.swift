@@ -1,12 +1,12 @@
-// Back, Forward and Home as a person uses them, against a p4 from this checkout the tests start for this class
-// (`Support/PiRoam.swift`), through XCUIAutomation: Back and Forward the bar's first item, after the window buttons and
-// before Home and the Pi switcher; both disabled on the first page (the sign-in's document behind it is no step), Back enabled
-// once the page moved, and the page goes back and forward by the bar's buttons and by the History menu's ⌘[ and ⌘],
-// each disabled where there is nowhere to go; the menu's Home (⇧⌘H) shows the Pi's home in a new history entry, and so
-// does the bar's Home, the item before the switcher. Reload,
+// Back, Forward and Home as a person uses them, against a Pi Roam server from this checkout the tests start for this
+// class (`Support/PiRoam.swift`), through XCUIAutomation: Back and Forward the bar's first item, after the window
+// buttons and before Home and the Pi switcher; both disabled on the first page (the sign-in's document behind it is no
+// step), Back enabled once the page moved, and the page goes back and forward by the bar's buttons and by the History
+// menu's ⌘[ and ⌘], each disabled where there is nowhere to go; the menu's Home (⇧⌘H) shows the Pi's home in a new
+// history entry, and so does the bar's Home, the item before the switcher. Reload,
 // by ⌘R and by View › Reload, loads the settings over the page again as a new document, in place: Back stays enabled;
 // a held ⌘R reloads once, its repeats skipped, so none signs the covered page in again (Back still enabled).
-// Reload's test lives here as it asserts Back, and uses this class's helpers and its p4 (one p4 per class).
+// Reload's test lives here as it asserts Back, and uses this class's helpers and its Pi Roam server (one per class).
 // Run with `xcodebuild test -testPlan UITests -only-testing:PiUITests/HistoryUITests`
 // (README "Test": it takes the screen).
 
@@ -18,7 +18,8 @@ final class HistoryUITests: XCTestCase {
 	/// The dev app's user defaults its runs write, as they were before the test.
 	private var kept: KeptDefaults?
 
-	/// The p4 this class's tests show: started by its first test, stopped after its last (the class's `tearDown()`).
+	/// The Pi Roam server this class's tests show: started by its first test, stopped after its last (the class's
+	/// `tearDown()`).
 	private static var roam: PiRoam?
 
 	override func setUp() async throws {

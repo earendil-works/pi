@@ -1,15 +1,15 @@
-// A copy of this checkout's p4 (`apps/roam` without `dist`) that a test or a bench edits, base files included, and runs
-// as `pi-roam server` (testing.md rule 12): `<root>/apps/roam` beside the repository's `package.json` and
+// A copy of this checkout's Pi Roam (`apps/roam` without `dist`) that a test or a bench edits, base files included, and
+// runs as `pi-roam server` (testing.md rule 12): `<root>/apps/roam` beside the repository's `package.json` and
 // `package-lock.json`, with `<root>/node_modules` a directory of links, `@earendil-works/pi-roam` to the copy and every
-// other entry to the repository's (linking the whole scope would resolve p4 to the checkout, and an edit of the copy
-// would change nothing that runs). Removed by `remove`.
+// other entry to the repository's (linking the whole scope would resolve Pi Roam to the checkout, and an edit of the
+// copy would change nothing that runs). Removed by `remove`.
 
 import { cp, mkdir, mkdtemp, readdir, realpath, rm, symlink } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-/** A copy of p4: its `apps/roam`, and Node's arguments that run its command from source. */
+/** A copy of Pi Roam: its `apps/roam`, and Node's arguments that run its command from source. */
 export type CopiedApp = {
 	/** The copy's `apps/roam`. */
 	readonly app: string;
@@ -25,7 +25,7 @@ const APPS = fileURLToPath(new URL("../..", import.meta.url));
 /** The repository's `node_modules`. */
 const MODULES = fileURLToPath(new URL("../../../node_modules/", import.meta.url));
 
-/** Copies p4 into a new temporary directory, with its package links. */
+/** Copies Pi Roam into a new temporary directory, with its package links. */
 export async function copyApp(): Promise<CopiedApp> {
 	const root = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-copy-")));
 	try {

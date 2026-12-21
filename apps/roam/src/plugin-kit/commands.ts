@@ -29,7 +29,8 @@ export type CommandRun = { readonly output: string; readonly code: number };
 
 /**
  * `pi-roam plugin check [<folder>] [--json]`: the repository in `folder` (the working folder's by default) checked
- * against p4 `version`, one line per finding (`error  <path>: <text>`), or the findings as JSON; exit 1 on an error.
+ * against Pi Roam `version`, one line per finding (`error  <path>: <text>`), or the findings as JSON; exit 1 on an
+ * error.
  */
 export async function pluginCheckCommand(
 	folder: string,
@@ -78,7 +79,7 @@ export type NewCommandPi = {
 	/** This machine's home (`~`) and the command's working folder (a relative folder's). */
 	readonly home: string;
 	readonly cwd: string;
-	/** p4's own files and version: what an offline scaffold reads its recipe from and depends on. */
+	/** Pi Roam's own files and version: what an offline scaffold reads its recipe from and depends on. */
 	readonly root: string;
 	readonly version: string;
 	/** Asks the server on `dataDir` within `ms`. */
@@ -94,10 +95,11 @@ const NEW_MS = 30 * 60_000;
 const STATUS_MS = 5000;
 
 /**
- * `pi-roam plugin new <folder> --name <name> --description <text> [--title <text>] [--release <release>]`: the repository
- * made and, through a running Pi, installed as a folder source (`made <folder>`, then the install's lines; exit 1 when
- * it failed); with no Pi running, or `--release`, made here (`made <folder>` and how to install it). A reply lost after the
- * request was sent is never taken for no Pi: the folder may have been made, and nothing is asked or written again.
+ * `pi-roam plugin new <folder> --name <name> --description <text> [--title <text>] [--release <release>]`: the
+ * repository made and, through a running Pi, installed as a folder source (`made <folder>`, then the install's lines;
+ * exit 1 when it failed); with no Pi running, or `--release`, made here (`made <folder>` and how to install it). A
+ * reply lost after the request was sent is never taken for no Pi: the folder may have been made, and nothing is asked
+ * or written again.
  */
 export async function pluginNewCommand(args: NewCommandArgs, pi: NewCommandPi, context: Context): Promise<CommandRun> {
 	const leaf = leafProblem(args.folder);
@@ -174,9 +176,9 @@ async function offline(
 }
 
 /**
- * p4 as the local release in `release` ships it (`npm run release:roam:local`): this command's files and version (the
- * release's own command runs it), its tarball's spec and its workspace packages' as the release's consumer manifest
- * (`install/package.json`) names them, a trust boundary: a file on disk.
+ * Pi Roam as the local release in `release` ships it (`npm run release:roam:local`): this command's files and version
+ * (the release's own command runs it), its tarball's spec and its workspace packages' as the release's consumer
+ * manifest (`install/package.json`) names them, a trust boundary: a file on disk.
  */
 async function releaseSource(release: string, pi: NewCommandPi): Promise<PiRoamSource> {
 	const path = join(resolve(pi.cwd, release), "install", "package.json");

@@ -1,4 +1,4 @@
-# Builds the Windows app of p4 (apps/roam-windows) for one commit, unsigned and unpacked: the build both
+# Builds the Windows app of Pi Roam (apps/roam-windows) for one commit, unsigned and unpacked: the build both
 # pi-roam-windows-ci.yml and pi-roam-windows-release.yml run, called by them as a job (ERNDL-1710).
 #
 #   build  `dotnet publish` (Release, Native AOT) for win-x64 and win-arm64 on x64, both folders in one zip

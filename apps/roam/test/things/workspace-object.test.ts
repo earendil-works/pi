@@ -103,7 +103,7 @@ const Extra = testNames.workspace("extra", { leaf: false, make: { atLeast: "edit
  * The plugin that installs `Extra` (or, `installed: false`, nothing: as after its removal); `withMaking` gives `Extra`
  * a `making` hook (a new registration whose data, what the make catalog reads, stays the same).
  */
-const EXTRA_PLUGIN = ids.plugin("p4-test-extra");
+const EXTRA_PLUGIN = ids.plugin("roam-test-extra");
 
 /** `Extra`'s plugin's server facet. */
 const extraFacetOf = (installed: boolean, withMaking = false) =>

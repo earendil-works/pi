@@ -78,10 +78,10 @@ Windows the holder is reached through a named pipe; a daemon started in a job th
 say) keeps its holders in that job, which may end them with the connection.
 
 ```ts
-const terminal = await openTerminal(connection, { cwd, cols: 80, rows: 24, keep: { scope: "p4" }, onData });
+const terminal = await openTerminal(connection, { cwd, cols: 80, rows: 24, keep: { scope: "pi-roam" }, onData });
 // Later, from another connection:
-const [kept] = await listTerminals(connection, "p4");
-const again = await attachTerminal(connection, { scope: "p4", id: kept.id, from: seen, onData });
+const [kept] = await listTerminals(connection, "pi-roam");
+const again = await attachTerminal(connection, { scope: "pi-roam", id: kept.id, from: seen, onData });
 ```
 
 `openProcess(connection, options)` runs a program with plain pipes, for programs that speak a protocol on stdin and

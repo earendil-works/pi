@@ -2,7 +2,7 @@
 // `testPlugin`, `starting`, the sessions' and environments' worlds; a launched `pi-roam` gets `homeEnv`'s `HOME`). The
 // files using them run in a child whose `HOME` (on Windows `USERPROFILE`) is an empty folder, with `LOCALAPPDATA` below
 // it, and whose `XDG_*` variables name folders in another empty folder; both are still empty after.
-// p4-test: heavy (launches a copy of p4 or applies with builds: a few at once, scripts/test-plan.ts)
+// roam-test: heavy (launches a copy of Pi Roam or applies with builds: a few at once, scripts/test-plan.ts)
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";

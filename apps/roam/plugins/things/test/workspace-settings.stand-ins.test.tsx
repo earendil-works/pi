@@ -42,7 +42,7 @@ const chime = ids.thing("chime", BellKind);
 const lamp = ids.thing("lamp");
 const badge = ids.thing("badge");
 const beacon = ids.thing("beacon");
-const LAMP = ids.kind("p4-test.lamp");
+const LAMP = ids.kind("roam-test.lamp");
 
 /** Pi > Team, holding two bells and a lamp. */
 const TREE: StandInPlace = {
@@ -52,7 +52,7 @@ const TREE: StandInPlace = {
 	children: [
 		{
 			workspace: team,
-			kind: ids.kind("p4-test.place"),
+			kind: ids.kind("roam-test.place"),
 			name: "Team",
 			things: [
 				{ thing: gong, kind: BellKind.name, name: "Gong", ticks: ["hear"] },
@@ -68,15 +68,15 @@ const UNREAD: StandInPlace = {
 	workspace: pi,
 	kind: ids.kind("pi.things.pi"),
 	name: "Root",
-	things: [{ thing: beacon, kind: ids.kind("p4-test.beacon"), name: "Beacon", ticks: [] }],
+	things: [{ thing: beacon, kind: ids.kind("roam-test.beacon"), name: "Beacon", ticks: [] }],
 	children: [
 		{
 			workspace: team,
-			kind: ids.kind("p4-test.place"),
+			kind: ids.kind("roam-test.place"),
 			name: "Team",
 			things: [
 				{ thing: lamp, kind: LAMP, name: "Lamp", ticks: [] },
-				{ thing: badge, kind: ids.kind("p4-test.badge"), name: "Badge", ticks: [], fixed: true },
+				{ thing: badge, kind: ids.kind("roam-test.badge"), name: "Badge", ticks: [], fixed: true },
 			],
 		},
 	],
@@ -222,7 +222,7 @@ describe("a place's things fold by kind in place", () => {
 	});
 });
 
-const PLAIN = ids.kind("p4-test.plain");
+const PLAIN = ids.kind("roam-test.plain");
 const plan = ids.thing("plan");
 const ideas = ids.thing("ideas");
 
@@ -331,7 +331,7 @@ describe("a place's Archive, a row's Hide here", () => {
 					kind: ids.kind("pi.things.pi"),
 					name: "Root",
 					things: [thing(plan, "Plan")],
-					children: [{ workspace: team, kind: ids.kind("p4-test.place"), name: "Team" }],
+					children: [{ workspace: team, kind: ids.kind("roam-test.place"), name: "Team" }],
 				},
 				builtIns: ["things"],
 				answers: async ({ method }) => {

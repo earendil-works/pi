@@ -49,8 +49,8 @@ describe("the top bar on stand-ins", () => {
 
 	for (const viewport of [DESKTOP, PHONE])
 		for (const [what, address, drawn] of [
-			["an app", "/?app=p4-test-app.global", "[data-app='p4-test-app.global']"],
-			["a page no app draws", `/w/${PI}/${A}?view=p4-test-app.wide`, "[data-wide]"],
+			["an app", "/?app=roam-test-app.global", "[data-app='roam-test-app.global']"],
+			["a page no app draws", `/w/${PI}/${A}?view=roam-test-app.wide`, "[data-wide]"],
 		] as const)
 			it(`holds the account at its end, no switcher, no command menu's button, no connection status while connected, for ${what} (${viewport.phone ? "phone" : "desktop"})`, async () => {
 				// The commands plugin loaded, so its button could be drawn wherever someone placed it.
@@ -73,12 +73,12 @@ describe("the connection on stand-ins", () => {
 			// The registry takes its first contribution by plugin name, ahead of the page's always-connected stand-in.
 			const state = standInValue<ConnectionState>("connected");
 			const facet = defineFacet((host) =>
-				contribute(host, "p4-test-connection.state", (self) => {
+				contribute(host, "roam-test-connection.state", (self) => {
 					self.contribute(PageConnection, state.watch(self));
 				}),
 			);
 			page = await chromeStandIns(
-				{ address: "/", viewport, facets: [{ name: "p4-test-connection", facet }] },
+				{ address: "/", viewport, facets: [{ name: "roam-test-connection", facet }] },
 				context,
 			);
 			const status = await waitFor(() => {
@@ -111,7 +111,7 @@ describe("the connection on stand-ins", () => {
 
 describe("the account on stand-ins", () => {
 	it("names the person and opens their own modal route", async () => {
-		page = await chromeStandIns({ address: "/?app=p4-test-app.global" }, context);
+		page = await chromeStandIns({ address: "/?app=roam-test-app.global" }, context);
 		const account = await waitFor(() => {
 			const found = document.querySelector<HTMLElement>("[data-account]");
 			assert.ok(found !== null, "the account");
@@ -121,7 +121,7 @@ describe("the account on stand-ins", () => {
 		assert.equal(account.getAttribute("aria-label"), "Anna, your settings", "named");
 		await page.user.click(account);
 		await waitFor(() =>
-			assert.equal(page!.history.url, "/?app=p4-test-app.global&modal=pi.chrome.me", "their own page, over home"),
+			assert.equal(page!.history.url, "/?app=roam-test-app.global&modal=pi.chrome.me", "their own page, over home"),
 		);
 		await waitFor(() => assert.ok(document.querySelector("[data-me]") !== null, "drawn"));
 	});

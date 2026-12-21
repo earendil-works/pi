@@ -1,18 +1,18 @@
 // The website data store of the Pi a window shows: each Pi has its own, persistent (owner, 2026-11-28). The reason
 // given then was p3's sign-in cookie: with one store, the local Pi and a teammate's remote Pi would each get the
-// other's cookie on every request, since a browser shares cookies between the ports of one host. p4 keeps its sign-in
-// in local storage instead, which is the origin's, port included. The decision stands, for two reasons that still hold:
-// cookies any page of a Pi sets are still shared per host, and each Pi's data (its sign-in, what its page keeps) goes
-// with its store when the store is removed. As p2-mac does (`apps/p2-mac/Sources/P2Mac/Brain.swift`, `dataStoreID`),
-// the store's identifier is a UUID made of the first 16 bytes of SHA-256 of `pi-roam:<key>`.
+// other's cookie on every request, since a browser shares cookies between the ports of one host. Pi Roam keeps its
+// sign-in in local storage instead, which is the origin's, port included. The decision stands, for two reasons that
+// still hold: cookies any page of a Pi sets are still shared per host, and each Pi's data (its sign-in, what its page
+// keeps) goes with its store when the store is removed. As p2-mac does (`apps/p2-mac/Sources/P2Mac/Brain.swift`,
+// `dataStoreID`), the store's identifier is a UUID made of the first 16 bytes of SHA-256 of `pi-roam:<key>`.
 //
 // The key is the Pi's id once the app can read it without opening the Pi's store (ERNDL-1088, "What the commands need
-// underneath", 1: the id in `pi.json`). Until then it is the Pi's data directory, by its real path as p4 knows a Pi
-// (`apps/roam/src/files.ts`), else as given while there is no directory yet; the window's command channel uses the same
-// directory, so the store and the Pi it signs in to never part. A directory moved, or first seen through a link before
-// it existed, gets a new store: the app signs in again by itself, and the Pi's data is untouched, but what the page
-// kept in the browser (its local storage: pane layouts) starts empty, and the old store stays on disk. The same holds
-// once, when the key becomes the Pi's id. A Pi reached through Radius has no data directory here: its key is
+// underneath", 1: the id in `pi.json`). Until then it is the Pi's data directory, by its real path as Pi Roam knows a
+// Pi (`apps/roam/src/files.ts`), else as given while there is no directory yet; the window's command channel uses the
+// same directory, so the store and the Pi it signs in to never part. A directory moved, or first seen through a link
+// before it existed, gets a new store: the app signs in again by itself, and the Pi's data is untouched, but what the
+// page kept in the browser (its local storage: pane layouts) starts empty, and the old store stays on disk. The same
+// holds once, when the key becomes the Pi's id. A Pi reached through Radius has no data directory here: its key is
 // `radius:<gateway>/<organization>/<server id>`, which names it at Radius.
 
 import CryptoKit

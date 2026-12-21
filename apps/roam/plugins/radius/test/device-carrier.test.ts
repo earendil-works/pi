@@ -1,9 +1,10 @@
-// This device's forward carrier (`device-carrier.ts`, over `device-forwards.ts`) on p4's real server against a fake
-// relay (`remote-world.ts`): it forwards only while signed in to Radius with remote access on, saying why not otherwise
-// (its forwards still listed and closed, its refusal saying what to do); a forward's addresses are unknown until a
-// link naming the origins connected, then the relay's templates with its id, the public one only while public; opening
-// a port again changes what it names and keeps how it was opened; p4's own port and more than `MAX_FORWARDS` are
-// refused; a follower sees each change, an unchanged forward keeping its object; a close of one gone does nothing.
+// This device's forward carrier (`device-carrier.ts`, over `device-forwards.ts`) on Pi Roam's real server against a
+// fake relay (`remote-world.ts`): it forwards only while signed in to Radius with remote access on, saying why not
+// otherwise (its forwards still listed and closed, its refusal saying what to do); a forward's addresses are unknown
+// until a link naming the origins connected, then the relay's templates with its id, the public one only while public;
+// opening a port again changes what it names and keeps how it was opened; Pi Roam's own port and more than
+// `MAX_FORWARDS` are refused; a follower sees each change, an unchanged forward keeping its object; a close of one gone
+// does nothing.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -117,7 +118,7 @@ describe("whether it forwards", () => {
 		assert.ok(after.forwards[0] === before.forwards[0], "the same forward's object");
 	});
 
-	it("refuses p4's own port, and more than the most forwards", async () => {
+	it("refuses Pi Roam's own port, and more than the most forwards", async () => {
 		await w.online();
 		await refused(carrier.open(machine, { port: w.t.port, opened: BY_PERSON }, context), "invalid", "ownPort");
 		for (let port = 10_000; port < 10_000 + MAX_FORWARDS; port++) {

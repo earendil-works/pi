@@ -248,9 +248,9 @@ function secretMakingPlugin(
 	afterPut: (thing: ThingId, token: string, secrets: Reference<typeof Secrets>) => Promise<void>,
 	deleted: ((thing: ThingId) => Promise<void>) | undefined = undefined,
 ) {
-	const kind = plugin(`p4-test-${name}`).thing(name, { version: 1, ticks: {} });
+	const kind = plugin(`roam-test-${name}`).thing(name, { version: 1, ticks: {} });
 	const facet: PluginFacet<PiRoamPrincipal> = {
-		name: `p4-test-${name}`,
+		name: `roam-test-${name}`,
 		facet: defineFacet((host) =>
 			thingServer(host, kind, {
 				implement: () => ({}),
@@ -456,7 +456,7 @@ describe("Secrets operations", () => {
 			input: obj({}),
 		});
 		const plugin: PluginFacet<PiRoamPrincipal> = {
-			name: "p4-test-secret-making-workspace",
+			name: "roam-test-secret-making-workspace",
 			facet: defineFacet((host) =>
 				workspaceServer(host, kind, {
 					making: async ({ thing }, context) => {

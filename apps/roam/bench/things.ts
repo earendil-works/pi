@@ -3,9 +3,9 @@
 // persons, 10 groups, two given a role in each team; each session's agents given Editor there. 100 sessions' agents hold every board
 // their session gives them, 30 persons 15 each, every hold over an in-memory link from a client host of its own, as a
 // worker's and a page's do. Sides, each in a process of its own, alternated over 20 rounds (10 in a quick run):
-// - `p4`: p4's things layer (`admitThing` over `Gives` and the index);
+// - `p4`: Pi Roam's things layer (`admitThing` over `Gives` and the index);
 // - `p4-baseline`: the same holds of a bare kind (the board's members and ticks under another name) admitted by a
-// derive over one shared local per thing, granted Read as every p4 holder of the seed is (each side asserts every
+// derive over one shared local per thing, granted Read as every Pi Roam holder of the seed is (each side asserts every
 // hold's grant): Chord's own cost of an admitted hold with the same granted members, no access model; what "over
 // Chord's own" is measured against. Heap and times run with no-op telemetry (the in-memory recorder keeps a record per
 // add, a false leak); counted work (reads, the write's wait, commit and adopt) runs once more per side with the
@@ -298,8 +298,9 @@ const METRICS: readonly MetricOf[] = [
 ];
 
 /**
- * Runs the sides' runs, each in a process of its own: p4's alternated with the baseline's (heap and times, no-op
- * telemetry), then one recorded run of p4's (counted work); records every metric and writes the results.
+ * Runs the sides' runs, each in a process of its own: the `p4` side's alternated with the baseline's (heap and times,
+ * no-op telemetry), then one recorded run of the `p4` side's (counted work); records every metric and writes the
+ * results.
  */
 async function drive(): Promise<void> {
 	const results = benchResults("things");
@@ -318,7 +319,7 @@ async function drive(): Promise<void> {
 		else if (unit === "count") results.count(name, values, options);
 		else results.perOperation(name, unit === "KiB" ? values.map((kib) => kib * 1024) : values, options);
 	}
-	// Each round's p4 run beside its baseline run: the heap per hold over Chord's own, paired by round.
+	// Each round's `p4` run beside its baseline run: the heap per hold over Chord's own, paired by round.
 	const [roam, baseline] = [valuesOf(runs.get("p4")!, "perHoldKiB"), valuesOf(runs.get("p4-baseline")!, "perHoldKiB")];
 	const over = roam.map((kib, i) => (kib - baseline[i]!) * 1024);
 	results.perOperation("heap per held thing over Chord's own", over, { threshold: PER_HOLD });
@@ -500,7 +501,7 @@ const areaFacetOf = (installed: boolean) =>
 		if (installed) workspaceServer(host, BenchArea, {});
 	});
 
-/** p4's things layer with its test board (and the baseline's bare kind) on a host of its own. */
+/** Pi Roam's things layer with its test board (and the baseline's bare kind) on a host of its own. */
 async function piRoamSide(telemetry: TelemetryContext): Promise<BenchSide> {
 	const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(":memory:")), context);
 	const host = createHost<PiRoamPrincipal>({
@@ -663,7 +664,7 @@ async function clientOf(server: Host<PiRoamPrincipal>, principal: PiRoamPrincipa
 	return client;
 }
 
-/** How many parties p4's picker (`PickerList`) offers `person` in `workspace`: held from a client, whole. */
+/** How many parties Pi Roam's picker (`PickerList`) offers `person` in `workspace`: held from a client, whole. */
 async function pickerOffered(server: Host<PiRoamPrincipal>, workspace: WorkspaceId, person: PersonId): Promise<number> {
 	const client = await clientOf(server, { kind: "person", person: person, name: person });
 	const ref = client.hold(PickerList, { workspace, purpose: "people" }, context);
@@ -902,7 +903,7 @@ async function people(
 ): Promise<Samples> {
 	const { pi } = side;
 	const pia = await side.person("Pia", BY);
-	// The picker is a Share holder's (an Admin's: p4's list admits no one else).
+	// The picker is a Share holder's (an Admin's: Pi Roam's list admits no one else).
 	await side.setRole(pi, { kind: "person", person: pia }, "admin", BY);
 	const owner = await side.owner();
 	const pickers = async (person: PersonId) => {
@@ -1113,10 +1114,10 @@ async function implementingHolds(
 }
 
 /**
- * The workspace kinds' rows (p4, ERNDL-1246, ERNDL-1249), medians: a new session (a leaf kind with its agent party)
- * with its fixed board and one without fixed things, each to its commit; a team with 400 sessions below archived and
- * restored, to the commit and to the last of 100 session workers' `Workspace` holds denied (archived: no workspace of
- * anyone's) or let in again (restored), with the objects built meanwhile (the holders' again at each restore);
+ * The workspace kinds' rows (the `p4` side, ERNDL-1246, ERNDL-1249), medians: a new session (a leaf kind with its agent
+ * party) with its fixed board and one without fixed things, each to its commit; a team with 400 sessions below archived
+ * and restored, to the commit and to the last of 100 session workers' `Workspace` holds denied (archived: no workspace
+ * of anyone's) or let in again (restored), with the objects built meanwhile (the holders' again at each restore);
  * `Things.archivedOf` over the 2,000 sessions, cold and warm; the own answer per call at each depth; a workspace kind
  * installed and removed with those 100 holders offered it: to the last holder's `makes`, the views asked and the
  * objects built.

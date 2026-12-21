@@ -1,7 +1,7 @@
 /* The coding app's frame and screens (coding-app.tsx, app-frame.tsx, the start, the session frame and its area):
- * the rail beside the main area on a desktop (Elanor's `Sidebar`, its look p4's own: these rules sit outside Elanor's
- * layer, so they win), the main area alone on a phone (the rail behind ☰, or the main area itself at the app's start).
- * The app fills the page's main area to the window's edges, so the app insets the sidebar and ordinary screens
+ * the rail beside the main area on a desktop (Elanor's `Sidebar`, its look Pi Roam's own: these rules sit outside
+ * Elanor's layer, so they win), the main area alone on a phone (the rail behind ☰, or the main area itself at the app's
+ * start). The app fills the page's main area to the window's edges, so the app insets the sidebar and ordinary screens
  * (`.inset`). Session tabs run to the edges. The conversation's column
  * sets the side padding of both the start composer and the session's transcript and dock.
  * Where the chrome shares the window's title row (`extendIntoTitleBar: true`), the main area starts at the

@@ -49,7 +49,7 @@ import { type World, worldWithEngine } from "./world.ts";
 const testNames = plugin("test");
 
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
-const VIEWS_PLUGIN = ids.plugin("p4-test-world-views");
+const VIEWS_PLUGIN = ids.plugin("roam-test-world-views");
 const Pinned = testNames.mark("pinned", bool(), false);
 
 /** The sessions right in a workspace, newest first. */

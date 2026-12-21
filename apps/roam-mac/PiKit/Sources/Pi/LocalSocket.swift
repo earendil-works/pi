@@ -5,7 +5,7 @@ import Synchronization
 /// One exchange on the Unix socket of a Pi's data directory, once the socket is shown to be the owner's.
 ///
 /// The socket is `<data directory>/server.sock`. The answer decides which origin the window trusts
-/// (CommandChannel.swift), so the socket is the owner's as p4's data directory is (`apps/roam/src/files.ts`): the
+/// (CommandChannel.swift), so the socket is the owner's as Pi Roam's data directory is (`apps/roam/src/files.ts`): the
 /// directory is this user's and private (no access for group or others), and the process that accepted the connection
 /// runs as this user (`getpeereid`).
 enum LocalSocket {
@@ -111,7 +111,7 @@ enum LocalSocket {
 		guard result == 0 else {
 			let error = errno
 			close(fd)
-			// As p4 reads them: no file, a file nobody listens on, or no socket there.
+			// As Pi Roam reads them: no file, a file nobody listens on, or no socket there.
 			if [ENOENT, ECONNREFUSED, ENOTSOCK].contains(error) { throw CommandChannelError.noPi }
 			throw CommandChannelError.unexpected("connect: \(error)")
 		}

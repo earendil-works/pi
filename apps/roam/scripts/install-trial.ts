@@ -1,11 +1,12 @@
 // A trial of the command-line install on this machine (docs/install.md "On disk"), before any installer exists: this
 // machine's pieces from a channel folder `install-pieces.ts` wrote, checked against its manifest and unpacked into the
 // install's layout with the links the installer makes, and `pi-roam` as a link to `current/bin/pi-roam` on a bare
-// `PATH`. Then: the Pi Roam piece holds nothing of one platform and only its own links, which reach the build's Node piece
-// (esbuild) and pi-env (the daemons); the launcher starts p4 on the build's Node, which applies (esbuild builds the
-// page) and forks a session's worker (the test probe); none of p4's processes has `PI_ROAM_PI_ENV_DAEMONS`,
-// `ESBUILD_BINARY_PATH` or `LD_LIBRARY_PATH`, which would reach the agent's commands; and p4's release test passes on its
-// Node. Run from the repository root, which must be built (the release test needs it, as `release:roam:local` does):
+// `PATH`. Then: the Pi Roam piece holds nothing of one platform and only its own links, which reach the build's Node
+// piece (esbuild) and pi-env (the daemons); the launcher starts Pi Roam on the build's Node, which applies (esbuild
+// builds the page) and forks a session's worker (the test probe); none of Pi Roam's processes has
+// `PI_ROAM_PI_ENV_DAEMONS`, `ESBUILD_BINARY_PATH` or `LD_LIBRARY_PATH`, which would reach the agent's commands; and
+// Pi Roam's release test passes on its Node. Run from the repository root, which must be built (the release test needs
+// it, as `release:roam:local` does):
 //   npm run pieces:roam:trial -- --pieces /tmp/pi-roam-pieces --out /tmp/pi-roam-trial
 
 import { execFileSync } from "node:child_process";
@@ -35,7 +36,7 @@ const PIECE_LINKS = new Map([
 	]),
 ] as [string, string][]);
 
-/** The variables p4 must not leave in its processes' environment: the agent's commands inherit it. */
+/** The variables Pi Roam must not leave in its processes' environment: the agent's commands inherit it. */
 const OWN_VARIABLES = ["PI_ROAM_PI_ENV_DAEMONS", "ESBUILD_BINARY_PATH", "LD_LIBRARY_PATH"];
 
 /** The checked piece's file in the channel folder `pieces`: its size and SHA-256 as the manifest gives them. */
@@ -172,7 +173,7 @@ if (import.meta.main) {
 	const pi = join(scratch, "pi");
 	await mkdir(pi, { mode: 0o700 });
 	await cp(join(ROAM, "test", "plugins", "probe"), join(pi, "plugins", "probe"), { recursive: true });
-	// The launcher runs Node by the build's link, p4 then by its real path (`process.execPath`).
+	// The launcher runs Node by the build's link, Pi Roam then by its real path (`process.execPath`).
 	const node = await realpath(join(install, "node", nodeName, "bin", "node"));
 	const nodes = [join(build, "node", "bin", "node"), node];
 	const piRoam = (...args: string[]): Promise<string> =>
@@ -247,10 +248,10 @@ if (import.meta.main) {
 		await piRoam("stop", "--wait", "1").catch(() => undefined);
 	}
 
-	// p4's release test against the build, on its Node, with test:release's flags. Skipped: "under a nested install too"
-	// installs the build's package.json again with npm, and the build has neither; "`pi-roam plugin new --release`" makes a
-	// plugin against a local release's tarballs (`install/package.json` beside them), which the build is not; "forks a
-	// session's worker" finds the server's children through /proc, which only Linux has (the worker ran above).
+	// Pi Roam's release test against the build, on its Node, with test:release's flags. Skipped: "under a nested install
+	// too" installs the build's package.json again with npm, and the build has neither; "`pi-roam plugin new --release`"
+	// makes a plugin against a local release's tarballs (`install/package.json` beside them), which the build is not;
+	// "forks a session's worker" finds the server's children through /proc, which only Linux has (the worker ran above).
 	const skipped = [
 		"under a nested install too",
 		"own `pi-roam plugin new --release`",

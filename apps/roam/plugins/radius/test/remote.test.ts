@@ -1,8 +1,8 @@
-// This Pi's remote access through Radius (`remote.ts`) on p4's real server, connected through the real plugin to a fake
-// relay (`remote-world.ts`): the switch is off until an owner turns it on (an Admin who is no owner may not); on, the
-// Pi connects as a v6 host with its name, the bridge, its join prefix and `replace=1`, and the Radius thing shows it
-// online with the Pi's page in the shell; turned off or signed out, the link closes, and while a lock on the account is
-// held closed, until it is in force; a lock from pi.json survives a reload of the plugin while the owner holds the
+// This Pi's remote access through Radius (`remote.ts`) on Pi Roam's real server, connected through the real plugin to a
+// fake relay (`remote-world.ts`): the switch is off until an owner turns it on (an Admin who is no owner may not); on,
+// the Pi connects as a v6 host with its name, the bridge, its join prefix and `replace=1`, and the Radius thing shows
+// it online with the Pi's page in the shell; turned off or signed out, the link closes, and while a lock on the account
+// is held closed, until it is in force; a lock from pi.json survives a reload of the plugin while the owner holds the
 // account (in force again for the new registration, the owner's turn refused). One server id is kept across
 // reconnects, a restart and a reload of the plugin, a new one made for another account; `radius-status` names it from
 // the first link on, also once the switch is off; each connect has a fresh bearer. The Pi's addresses the relay names

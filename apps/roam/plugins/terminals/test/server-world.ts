@@ -1,4 +1,4 @@
-// The server tests' world (test code): p4's real server with a project and a session working in a folder of the
+// The server tests' world (test code): Pi Roam's real server with a project and a session working in a folder of the
 // case's own on This device, the owner and other people, `Terminals` held as one of them, the attach socket opened as a
 // browser opens it, and the end of every kept terminal the case left on this machine (they outlive the server). The
 // shells are `/bin/sh`: a prompt the cases can wait for. A file whose cases share one server (`terminalsServer`)

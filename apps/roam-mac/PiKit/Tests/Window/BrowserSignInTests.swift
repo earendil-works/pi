@@ -1,7 +1,7 @@
 // Sign In to Radius… (BrowserSignIn.swift), through a stand-in default Pi (TestPi.swift) answering `radius-login` as
-// p4 does: the browser's way gives Radius's authorize address, which goes to the opener (the person's browser in the
-// app) and no alert; a default Pi not running, starting, too old for the browser's way (refusing it, or answering with
-// a device code) opens nothing and shows the alert saying why.
+// Pi Roam does: the browser's way gives Radius's authorize address, which goes to the opener (the person's browser in
+// the app) and no alert; a default Pi not running, starting, too old for the browser's way (refusing it, or answering
+// with a device code) opens nothing and shows the alert saying why.
 
 import AppKit
 import Testing

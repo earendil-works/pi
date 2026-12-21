@@ -1,5 +1,5 @@
 // A plugin source's update check (target §21, "Plugin sources"; base.md "Plugin sources"): what its registry or remote
-// offers beyond its running artifact, judged against this p4. Reads only: nothing is fetched or installed.
+// offers beyond its running artifact, judged against this Pi Roam. Reads only: nothing is fetched or installed.
 
 import type { Context } from "@earendil-works/chord/context";
 import type { Artifact, UpdateCheck } from "@earendil-works/pi-roam/v1";
@@ -8,8 +8,9 @@ import type { SourceSpec } from "./source.ts";
 import { npmUpdate } from "./versions.ts";
 
 /**
- * What `spec`'s registry or remote offers beyond `running`, judged against this p4 (`pi.version`): npm's newest version
- * within the want whose peer fits, git's commit at the recorded ref. Throws `CommandFailed` when npm or git fails.
+ * What `spec`'s registry or remote offers beyond `running`, judged against this Pi Roam (`pi.version`): npm's newest
+ * version within the want whose peer fits, git's commit at the recorded ref. Throws `CommandFailed` when npm or git
+ * fails.
  */
 export async function sourceUpdate(
 	spec: SourceSpec,

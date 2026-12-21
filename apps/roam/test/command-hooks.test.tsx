@@ -29,7 +29,7 @@ afterEach(async () => {
 /** The probe's commands declared, Anna's changes as the rules (changed through `rules`). */
 const facet = defineFacet((host, self) => {
 	for (const each of COMMANDS) command(self, each);
-	contribute(host, "p4-test-keys.rules", (own) => {
+	contribute(host, "roam-test-keys.rules", (own) => {
 		const value = own.writable<KeyRulesValue>(ANNA);
 		rules = value;
 		own.contribute(KeyRules, value);

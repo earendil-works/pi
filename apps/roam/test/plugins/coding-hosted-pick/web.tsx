@@ -6,7 +6,7 @@ import { defineFacet, plugin } from "@earendil-works/pi-roam/v1";
 import { type WorkspaceViewProps, workspaceView } from "@earendil-works/pi-roam/v1/web";
 import { useEffect } from "react";
 
-const hostedPick = plugin("p4-test-hosted-pick");
+const hostedPick = plugin("roam-test-hosted-pick");
 
 const messages = hostedPick.messages({ en: { title: "Pick" } });
 

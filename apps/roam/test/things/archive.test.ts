@@ -40,7 +40,7 @@ const testNames = plugin("test");
 
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 const Pinned = testNames.mark("pinned", bool(), false);
-const MARKS = { name: "p4-test-marks", facet: defineFacet((host) => serveMarks(host, [Pinned])) };
+const MARKS = { name: "roam-test-marks", facet: defineFacet((host) => serveMarks(host, [Pinned])) };
 /** A workspace kind that holds workspaces and has a session's agents (a coordinator's). */
 const AgentContainer = testNames.workspace("cohort", {
 	leaf: false,
@@ -48,7 +48,7 @@ const AgentContainer = testNames.workspace("cohort", {
 	make: { atLeast: "editor" },
 	input: obj({}),
 });
-const COHORT = { name: "p4-test-cohort", facet: defineFacet((host) => workspaceServer(host, AgentContainer, {})) };
+const COHORT = { name: "roam-test-cohort", facet: defineFacet((host) => workspaceServer(host, AgentContainer, {})) };
 
 let w: World;
 let engine: TheWorld;
