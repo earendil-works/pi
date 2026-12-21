@@ -3,8 +3,10 @@
 # workflow" does it, in two commands so the API key is gone before anything parses what was notarized:
 #
 #   submit   uploads a zip of the app or the DMG with an App Store Connect API key and prints the submission's id at
-#            once (a job cut off later still names it), waits for the verdict, prints the service's log (Apple asks to
-#            read it even when the submission is accepted) and fails unless it is "Accepted";
+#            once (a job cut off later still names it), waits for the verdict up to 45 minutes (a wait that fails, as
+#            one status request that timed out, is waited on again while the submission is in progress), prints the
+#            service's log (Apple asks to read it even when the submission is accepted) and fails unless it is
+#            "Accepted";
 #   staple   staples the ticket to what ships and validates it: a zip cannot be stapled, so for a zip of the app this is
 #            the app unpacked from it; a DMG staples itself. Needs no key.
 #
@@ -42,8 +44,19 @@ case "$1" in
 		id="$(field id "$answer")"
 		[ -n "$id" ] || fail "no submission id: $answer"
 		echo "notarize: submission $id"
-		# Most submissions finish within 15 minutes (Apple); the service goes on after notarytool stops waiting.
-		xcrun notarytool wait "$id" "${key[@]}" --timeout 45m >/dev/null || true
+		# Most submissions finish within 15 minutes (Apple); the service goes on after notarytool stops waiting. A wait
+		# also ends when one of its status requests fails (a timeout, NSURLErrorDomain -1001): then the submission is
+		# asked, and waited on again while it is in progress or cannot be asked.
+		# NOTARIZE_WAIT_SECONDS: its tests' shorter deadline (scripts/test/notarize.sh).
+		deadline=$((SECONDS + ${NOTARIZE_WAIT_SECONDS:-2700}))
+		while [ "$SECONDS" -lt "$deadline" ]; do
+			waited="$(xcrun notarytool wait "$id" "${key[@]}" --timeout "$((deadline - SECONDS))" 2>&1)" && break
+			status="$(field status "$(xcrun notarytool info "$id" "${key[@]}" --output-format json 2>/dev/null)")"
+			[ -z "$status" ] || [ "$status" = "In Progress" ] || break
+			[ "$SECONDS" -lt "$deadline" ] || break
+			echo "notarize: waiting again for $id (${status:-no status}): $(tail -n 1 <<<"$waited")"
+			sleep 30
+		done
 		answer="$(xcrun notarytool info "$id" "${key[@]}" --output-format json)" || fail "no status for $id: $answer"
 		status="$(field status "$answer")"
 		echo "notarize: submission $id is $status ($(field message "$answer"))"
