@@ -67,5 +67,6 @@ function rowOf(root: WorkspaceId, child: ChildRow): RailRow {
 		path: [root, child.workspace],
 		presence: child.presence,
 		access: child.presence.kind === "present" ? child.presence.access : undefined,
+		kinds: child.presence.kind === "present" ? child.presence.kinds : undefined,
 	};
 }

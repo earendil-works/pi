@@ -146,7 +146,7 @@ describe("the rows", () => {
 		assert.notEqual(checkValue(ManagedRow, { ...managed, onlyHere: true }), undefined);
 	});
 
-	it("a child row is present with its facts, its own access and marks, or inert with none", () => {
+	it("a child row is present with its facts, its own access, the kinds living there and marks, or inert with none", () => {
 		const present = {
 			workspace: ids.workspace("w"),
 			kind: TestArea.name,
@@ -158,6 +158,7 @@ describe("the rows", () => {
 				attention: "none",
 				summary: null,
 				access: { private: false, count: 0, elevated: 0 },
+				kinds: [TestArea.name],
 				marks: {},
 			},
 		};
@@ -208,7 +209,7 @@ describe("the lists' contracts", () => {
 			["pi.things.managed-things-list", 1, "8259ed8b1441fe36"],
 			["pi.things.share-list", 1, "475b7b8e63a5e517"],
 			["pi.things.locate", 1, "d0828a64fe3f96ab"],
-			["pi.things.workspace", 1, "b5e0f084cdba4c33"],
+			["pi.things.workspace", 1, "987d853cebee4a51"],
 			["pi.things.store", 1, "dd1bffee04fa4b23"],
 			["pi.things.things", 1, "c87ec44d0ce5003c"],
 			["pi.things.request", 1, "7c10f7bf9f6544d0"],
@@ -271,7 +272,7 @@ describe("the workspace object's sources' contracts", () => {
 				["pi.things.pi-workspace", 1, "23324de51924863e"],
 				["pi.things.workspace-line", 1, "266f6634b6cc90df"],
 				["pi.things.place-roles", 1, "0a3085388c19a3a1"],
-				["pi.things.child-rows", 1, "bfb4c69d49cabe98"],
+				["pi.things.child-rows", 1, "bc0b621f05ed61ac"],
 			],
 		);
 	});

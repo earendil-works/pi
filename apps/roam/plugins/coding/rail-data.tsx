@@ -35,7 +35,7 @@ import {
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
-import { ThingPages } from "@earendil-works/pi-roam/v1/web/kit";
+import { isConfiguration, ThingPages } from "@earendil-works/pi-roam/v1/web/kit";
 import { MentionTypes } from "@earendil-works/pi-roam/v1/web/mentions";
 import {
 	createContext,
@@ -232,7 +232,7 @@ export function useRailModel(
 	const iconOf = useKindIcon();
 	const thingPages = useRegistry(ThingPages);
 	// One function while the registry stays: the model keeps a level's things on it.
-	const hasViews = useCallback((kind: KindName) => (thingPages?.get(kind)?.value.views.length ?? 0) > 0, [thingPages]);
+	const isContent = useCallback((kind: KindName) => !isConfiguration(thingPages?.get(kind)?.value), [thingPages]);
 	const names = useNames();
 	const appTitle = useMessageText();
 	const links = useLinks();
@@ -276,7 +276,7 @@ export function useRailModel(
 				mentionTypes,
 				thingName: names.thing,
 				kindTitle: names.kind,
-				hasViews,
+				isContent,
 				appTitle,
 				switches,
 				state,
@@ -296,7 +296,7 @@ export function useRailModel(
 			apps,
 			mentionTypes,
 			names,
-			hasViews,
+			isContent,
 			appTitle,
 			switches,
 			state,

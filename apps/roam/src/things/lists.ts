@@ -118,8 +118,10 @@ export const RowAccess = obj({ private: bool(), count: int({ min: 0 }), elevated
 export type RowAccess = Static<typeof RowAccess>;
 
 /**
- * How the caller stands at a workspace a list shows: present (its facts, its own access and every mark the caller has
- * on it) or inert (on a path to where they are present, not present there: its id, kind and name only; target §8).
+ * How the caller stands at a workspace a list shows: present (its facts, its own access, the kinds of the things living
+ * right there that they are let in on, fixed ones left out, sorted and each once (`kinds`: no ids or names, so a page
+ * knows what a workspace holds before it lists its things), and every mark the caller has on it) or inert (on a path to
+ * where they are present, not present there: its id, kind and name only; target §8).
  */
 export const ChildPresence = union([
 	obj({
@@ -128,6 +130,7 @@ export const ChildPresence = union([
 		attention: oneOf(...ATTENTION),
 		summary: RowSummary,
 		access: RowAccess,
+		kinds: arr(KindName),
 		marks: RowMarks,
 	}),
 	obj({ kind: lit("inert") }),

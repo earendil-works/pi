@@ -4,7 +4,7 @@
 // and the project the person was in stays expanded when they open a session outside it); the holds: one `Workspace`
 // per present place row shown (expanding it adds none), none per session row or below a folded level; an open level
 // holds one management listing, things on or off (its content), a session's only while it is expanded with
-// things on (its listing alone). The rest in a browser on the real server: `rail-data.test.ts` (ERNDL-1768).
+// things on (its listing alone), a session folding only where it holds something shown. The rest in a browser on the real server: `rail-data.test.ts` (ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -108,6 +108,15 @@ describe("the rail's holds", () => {
 						ticks: ["read"],
 					},
 				],
+				// Something of its own in the session, so it folds with all things shown (its children row's kinds).
+				thingsInDeployFix: [
+					{
+						thing: ids.thing("deploy-tools", CodingToolsKind),
+						kind: CodingToolsKind.name,
+						name: "Deploy tools",
+						ticks: ["read"],
+					},
+				],
 			},
 			context,
 		);
@@ -134,6 +143,7 @@ describe("the rail's holds", () => {
 		await effectsRun();
 		assert.deepEqual(listings(), [PI, P3]);
 		assert.deepEqual(holdsOf(DEPLOY_FIX), [], "nothing of a folded session's");
+		assert.ok(document.querySelector(`[data-coding-fold='${LOOSE}']`) === null, "a session holding nothing: no fold");
 		// The session opened: its listing alone.
 		await page.user.click(await present(`[data-coding-fold='${DEPLOY_FIX}']`));
 		await effectsRun();

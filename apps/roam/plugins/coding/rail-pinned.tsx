@@ -71,7 +71,8 @@ function railRowOf(row: PinnedRow): RailRow {
 		name: row.name,
 		path: [row.parent, row.row],
 		presence: { kind: "present", touchedAt, attention, summary, marks },
-		// A Selection's row says nothing of the place's own access: no mark here.
+		// A Selection's row says nothing of the place's own access or what lives there: no mark, no fold of its own.
 		access: undefined,
+		kinds: undefined,
 	};
 }

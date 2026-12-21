@@ -53,7 +53,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { Gives, Things, thingServer, workspaceServer } from "@earendil-works/pi-roam/v1/server";
 import { ids, refused, within } from "@earendil-works/pi-roam/v1/testing";
-import { KindHooks, ThingsStore } from "../../src/things/contract.server.ts";
+import { KindHooks, ThingsStore, WorkspaceKinds } from "../../src/things/contract.server.ts";
 import { partyKey } from "../../src/things/contract.ts";
 import { thingsPlugin } from "../../src/things/plugin.ts";
 import { NO_PARENT } from "../../src/things/tables.ts";
@@ -66,7 +66,9 @@ import {
 	BOARD_PATH,
 	Board,
 	Defaults,
+	FIXED_FACET,
 	Guard,
+	Guide,
 	HOOKS,
 	MADE,
 	Seeded,
@@ -75,7 +77,9 @@ import {
 	spacesFacetOf,
 	TestArea,
 	TestLeaf,
+	TestRoom,
 	TestSession,
+	Tools,
 } from "./kinds.ts";
 import { type World, world, worldWithEngine } from "./world.ts";
 
@@ -1461,6 +1465,83 @@ describe("a workspace's children", () => {
 			await shows("Kid:false:1,Other:false:0,Secret:true:0", "Zed an owner");
 			await store.setPrivate({ workspace: kid, private: true }, context);
 			await shows("Kid:true:1,Other:false:0,Secret:true:0", "Kid made Private");
+		});
+	});
+});
+
+describe("what lives in a child (`kinds`)", () => {
+	/** The kinds each present child of `held` shows, by name: `Name:kind+kind`. */
+	const kindsOf = (held: ExpandedHold) =>
+		held
+			.children()
+			.map(({ name, presence }) => (presence.kind === "present" ? `${name}:${presence.kinds.join("+")}` : name))
+			.sort()
+			.join();
+
+	it("says the kinds of the things living right in each child, made, moved and removed, each change in its commit", async () => {
+		const team = await level(pi, "Team");
+		const ann = await member("Ann", team);
+		const kid = await level(team, "Kid");
+		const other = await level(team, "Other");
+		const grandchild = await level(kid, "Grandchild");
+		await board(grandchild, "Deep");
+		await expanded(ann.principal, team, async (held) => {
+			assert.equal(kindsOf(held), "Kid:,Other:", "nothing living right in them (the grandchild's is its own)");
+			const plan = await board(kid, "Plan");
+			assert.equal(kindsOf(held), `Kid:${Board.name},Other:`);
+			await board(kid, "Guide", Guide.name);
+			assert.equal(kindsOf(held), [`Kid:${Board.name}+${Guide.name}`, "Other:"].join(), "sorted, each once");
+			await store.move({ workspace: other, from: kid, thing: plan }, context);
+			assert.equal(kindsOf(held), [`Kid:${Guide.name}`, `Other:${Board.name}`].join(), "moved out of Kid");
+			await store.remove({ workspace: other, thing: plan }, context);
+			assert.equal(kindsOf(held), [`Kid:${Guide.name}`, "Other:"].join());
+		});
+	});
+
+	it("keeps a row whose kinds stay the same: a second thing of a kind there sends nothing, its row the same object", async () => {
+		const team = await level(pi, "Team");
+		const ann = await member("Ann", team);
+		const kid = await level(team, "Kid");
+		await board(kid, "Plan");
+		await expanded(ann.principal, team, async (held) => {
+			const before = held.children()[0]!;
+			const lists = w.count(thingsPlugin.id("world-lists"));
+			await board(kid, "Notes");
+			assert.ok(held.children()[0] === before, "the same row: nothing told");
+			assert.equal(w.count(thingsPlugin.id("world-lists")), lists, "no whole list asked");
+		});
+	});
+
+	it("leaves out a thing the viewer isn't let in on: a None row on it, a kind with no tick for people", async () => {
+		const team = await level(pi, "Team");
+		const ann = await member("Ann", team);
+		const bob = await member("Bob", team);
+		const kid = await level(team, "Kid");
+		const plan = await board(kid, "Plan");
+		await board(kid, "Tools", Tools.name);
+		await expanded(ann.principal, team, async (held, ctx) => {
+			assert.equal(kindsOf(held), `Kid:${Board.name}`, "Tools gives people nothing");
+			await role(kid, ann.party, "none", plan);
+			await until(held.ref.children, () => kindsOf(held) === "Kid:", within("Ann's None on the plan", ctx));
+			await expanded(bob.principal, team, async (bobs) => assert.equal(kindsOf(bobs), `Kid:${Board.name}`));
+			await role(kid, ann.party, "editor", plan);
+			await until(held.ref.children, () => kindsOf(held) === `Kid:${Board.name}`, within("given again", ctx));
+		});
+	});
+
+	it("leaves out a child's fixed things (a session's agent)", async () => {
+		await w.close(context);
+		({ w, engine } = await worldWithEngine(context, [FIXED_FACET]));
+		store = await w.host.get(ThingsStore, {}, context);
+		pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
+		await until(await w.host.registry(WorkspaceKinds, context), (kinds) => kinds.has(TestRoom.name), context);
+		const team = await level(pi, "Team");
+		const ann = await member("Ann", team);
+		const room = await level(team, "Room", TestRoom.name);
+		await expanded(ann.principal, team, async (held) => {
+			assert.equal(kindsOf(held), "Room:", "its fixed agent-shaped thing left out");
+			await board(room, "Plan");
+			assert.equal(kindsOf(held), `Room:${Board.name}`, "a board made in the room");
 		});
 	});
 });

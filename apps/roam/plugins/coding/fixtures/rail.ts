@@ -227,13 +227,13 @@ export const railFixtures = {
 				]),
 			},
 		}),
-	/** Content shown, the project's release plan a document (a kind with a view): it shows at the top of the project. */
+	/** Content shown, the project's release plan a document (a content kind): it shows at the top of the project. */
 	content: () =>
 		fixture({
 			levels: treeLevels(),
 			expanded: [RAIL.project],
 			switches: { things: "content" },
-			viewed: [KINDS.document],
+			content: [KINDS.document],
 			things: {
 				[RAIL.project]: ready([
 					thing(RAIL.defaults, KINDS.defaults, "Defaults", null, { fixed: true }),
@@ -461,7 +461,11 @@ function treeLevels(): FixtureLevel[] {
 			],
 		}),
 		level(RAIL.project, [RAIL.pi, RAIL.project], {
-			children: [session(RAIL.fixDeploy, "Fix deploy", 20), session(RAIL.rateLimit, "Rate limit", 10)],
+			// Fix deploy holds a document (its notes), Rate limit nothing but its agent.
+			children: [
+				session(RAIL.fixDeploy, "Fix deploy", 20, [KINDS.document]),
+				session(RAIL.rateLimit, "Rate limit", 10),
+			],
 		}),
 		level(RAIL.webshop, [RAIL.pi, RAIL.webshop], { children: undefined }),
 		level(RAIL.experiments, [RAIL.pi, RAIL.experiments], {
@@ -521,9 +525,9 @@ function place(workspace: WorkspaceId, name: string): ChildRow {
 	return { workspace, kind: KINDS.project, name, leaf: false, presence: present(0) };
 }
 
-/** A present session's child row, last active at `touchedAt`. */
-function session(workspace: WorkspaceId, name: string, touchedAt: number): ChildRow {
-	return { workspace, kind: KINDS.session, name, leaf: true, presence: present(touchedAt) };
+/** A present session's child row, last active at `touchedAt`, holding things of `kinds` (none when left out). */
+function session(workspace: WorkspaceId, name: string, touchedAt: number, kinds: KindName[] = []): ChildRow {
+	return { workspace, kind: KINDS.session, name, leaf: true, presence: present(touchedAt, kinds) };
 }
 
 /** An inert child row (on the reader's way: a place holding workspaces). */
@@ -531,14 +535,15 @@ function inertRow(workspace: WorkspaceId, kind: KindName, name: string): ChildRo
 	return { workspace, kind, name, leaf: false, presence: { kind: "inert" } };
 }
 
-/** A present child's facts. */
-function present(touchedAt: number): ChildRow["presence"] {
+/** A present child's facts, holding things of `kinds` (none when left out). */
+function present(touchedAt: number, kinds: KindName[] = []): ChildRow["presence"] {
 	return {
 		kind: "present",
 		touchedAt: touchedAt as never,
 		attention: "none",
 		summary: null,
 		access: { private: false, count: 0, elevated: 0 },
+		kinds,
 		marks: {},
 	};
 }
@@ -586,8 +591,8 @@ type State = {
 	readonly pinned?: readonly WorkspaceId[];
 	readonly switches?: RailSwitches;
 	readonly things?: Readonly<Record<string, WholeHold<ManagedRow>>>;
-	/** The thing kinds with a view of their own (`RailInputs.hasViews`); none when left out. */
-	readonly viewed?: readonly KindName[];
+	/** The content kinds (`RailInputs.isContent`); none when left out. */
+	readonly content?: readonly KindName[];
 	readonly sections?: readonly CodingRailSection[];
 	readonly rows?: readonly CodingRailRow[];
 	readonly actions?: readonly RailAction[];
@@ -704,7 +709,7 @@ function fixture(state: State): RailFixture {
 		mentionTypes: MENTION_TYPES,
 		thingName: (_kind, name) => name,
 		kindTitle: (kind) => kind,
-		hasViews: (kind) => state.viewed?.includes(kind) === true,
+		isContent: (kind) => state.content?.includes(kind) === true,
 		switches: state.switches ?? { things: "none" },
 		// The state as named: nothing selected, the named levels open as the address opened them.
 		state: {

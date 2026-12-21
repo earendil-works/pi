@@ -5618,8 +5618,8 @@ other page hooks above are `/v1/web`'s.
 - **Child row** (`ChildRow`, `Workspace.children`): `{ workspace, kind, name, leaf, presence }`, `leaf` whether it holds
   no workspaces (a leaf kind's, or one no plugin registers now: a move takes nothing into it), decided from the server's
   catalog, live as a workspace kind is installed or uninstalled; `presence` tagged: `{ kind:
-  "present", touchedAt, attention, summary, access, marks }` (its facts, below, its own access, and the marks the
-  caller has stored on it) or `{ kind: "inert" }` (a workspace on the caller's way to where they are present: its id, kind and name only, section
+  "present", touchedAt, attention, summary, access, kinds, marks }` (its facts, below, its own access, the kinds
+  living there, and the marks the caller has stored on it) or `{ kind: "inert" }` (a workspace on the caller's way to where they are present: its id, kind and name only, section
   8). A level lists every live workspace right below that the caller is present in or on their way through, of a
   registered kind or not (a workspace whose kind's plugin is gone keeps its place, the way to what is below it).
   Whether it is archived is the archive list's (a workspace anyone holds is live). **Its own access** (`RowAccess`,
@@ -5627,7 +5627,13 @@ other page hooks above are `/v1/web`'s.
   (not from above; not None), owners (they reach every place), agents and the caller left out: Share's list of the
   place shows the caller the same rows, so it reveals nothing more, counted, with no names; and how many elevations
   its agents hold if it is a session (`elevated`, section 11, the rail's mark). Live for every viewer of the level: a
-  role row at it, its Private, an owner flag given or taken, an elevation of its agents granted or gone. The caller's topmost places are
+  role row at it, its Private, an owner flag given or taken, an elevation of its agents granted or gone. **The kinds
+  living there** (`kinds`): the kinds of the things living right in it (not below it) that the caller is let in on
+  there, as its things list would list them (a thing device policy holds back, or one with a None row for the caller,
+  left out; a kind no plugin registers kept), fixed things left out; sorted, each once; kinds only, never ids or
+  names, so a page knows what a workspace holds before it lists its things (the coding rail folds a session only where
+  it holds what its things switch shows). Live for its viewer: a thing made there, moved in or out or removed, a role
+  row on one, a thing judged otherwise; a row whose kinds stay as they were sends nothing. The caller's topmost places are
   Pi's children: `useWorkspace(PI_WORKSPACE, ["children"])` holds Pi (`Workspace { workspace: "" }`, whatever its id),
   and a page lists its present children and, in place of each inert one, the places below it.
 - **Archive list:** `useArchived(workspace)` (`ArchivedList { workspace, screen }`, rows `ArchivedRow { workspace,
@@ -7571,7 +7577,10 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   the hold follows `children` until the row unmounts. The number of rows drawn limits these holds.
 
   Unless the things switch shows none, the rail holds the management listing (`useManagedThings`) of each open present
-  level, and with all things shown of an open session. It holds `ThingKindsView` (`useKindGrouping`) with it. Each section holds what it draws.
+  level and of an open session. A session row folds only where it holds what the switch shows, by its children row's
+  `kinds` (content: a kind its page doesn't register as configuration; all: any kind; a Pinned row, which says none,
+  folds with all shown), so a session holding nothing has no fold; opened with content shown it lists its content
+  alone. It holds `ThingKindsView` (`useKindGrouping`) with it. Each section holds what it draws.
 
   A row's menu holds the `Workspace`s its items read: the row's own and its parent's, or a thing's level. The menu
   shares any of these holds the tree already has. A dialog the menu opens keeps them. A session's menu also holds
