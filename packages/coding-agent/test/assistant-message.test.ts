@@ -7,7 +7,7 @@ import { initTheme } from "../src/modes/interactive/theme/theme.ts";
 import { stripAnsi } from "../src/utils/ansi.ts";
 import * as syntaxHighlight from "../src/utils/syntax-highlight.ts";
 
-const OSC133_ZONE_START = "\x1b]133;A\x07";
+const OSC133_ZONE_START = "\x1b]133;A;pi-assistant\x07";
 const OSC133_ZONE_END = "\x1b]133;B\x07";
 const OSC133_ZONE_FINAL = "\x1b]133;C\x07";
 
@@ -102,6 +102,7 @@ describe("AssistantMessageComponent", () => {
 		const rendered = component.render(60).join("\n");
 
 		expect(rendered.includes(OSC133_ZONE_START)).toBe(false);
+		expect(rendered.includes("\x1b]133;A\x07")).toBe(false);
 		expect(rendered.includes(OSC133_ZONE_END)).toBe(false);
 		expect(rendered.includes(OSC133_ZONE_FINAL)).toBe(false);
 	});

@@ -164,6 +164,8 @@ const TRANSCRIPT_KEYS = [
 	"tui.altScreen.lineDown",
 	"tui.altScreen.previousPrompt",
 	"tui.altScreen.nextPrompt",
+	"tui.altScreen.previousAssistant",
+	"tui.altScreen.nextAssistant",
 	"tui.altScreen.top",
 	"tui.altScreen.bottom",
 ] as const;

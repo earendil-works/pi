@@ -171,6 +171,14 @@
       "$ref": "#/$defs/KeybindingValue",
       "description": "Jump to next semantic prompt"
     },
+    "tui.altScreen.previousAssistant": {
+      "$ref": "#/$defs/KeybindingValue",
+      "description": "Jump to previous assistant answer"
+    },
+    "tui.altScreen.nextAssistant": {
+      "$ref": "#/$defs/KeybindingValue",
+      "description": "Jump to next assistant answer"
+    },
     "tui.altScreen.search": {
       "$ref": "#/$defs/KeybindingValue",
       "description": "Search the primary scroll view"

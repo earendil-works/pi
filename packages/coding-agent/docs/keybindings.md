@@ -108,8 +108,10 @@ In fullscreen mode, these actions control the transcript and take precedence ove
 | `tui.altScreen.halfPageDown` | None | Scroll the transcript down by half a page |
 | `tui.altScreen.lineUp` | None | Scroll the transcript up by one line |
 | `tui.altScreen.lineDown` | None | Scroll the transcript down by one line |
-| `tui.altScreen.previousPrompt` | `ctrl+shift+up`, `ctrl+up` (`ctrl+up` only on Windows and WSL) | Jump to the previous marked message |
-| `tui.altScreen.nextPrompt` | `ctrl+shift+down`, `ctrl+down` (`ctrl+down` only on Windows and WSL) | Jump to the next marked message |
+| `tui.altScreen.previousPrompt` | `ctrl+shift+up` | Jump to the previous marked message |
+| `tui.altScreen.nextPrompt` | `ctrl+shift+down` | Jump to the next marked message |
+| `tui.altScreen.previousAssistant` | `ctrl+up` | Jump to the previous assistant answer |
+| `tui.altScreen.nextAssistant` | `ctrl+down` | Jump to the next assistant answer |
 | `tui.altScreen.search` | `ctrl+shift+f` (`ctrl+f` on Windows and WSL) | Search the rendered transcript |
 | `tui.altScreen.searchNext` | `enter`, `ctrl+g` | Select the next search match while searching |
 | `tui.altScreen.searchPrevious` | `shift+enter`, `ctrl+shift+g` | Select the previous search match while searching |

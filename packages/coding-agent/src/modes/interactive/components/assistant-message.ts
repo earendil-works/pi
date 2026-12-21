@@ -12,7 +12,7 @@ import type { MarkdownTransformer } from "../../../core/extensions/types.ts";
 import { getMarkdownTheme, theme } from "../theme/theme.ts";
 import { createMarkdownTransform } from "./markdown-transform.ts";
 
-const OSC133_ZONE_START = "\x1b]133;A\x07";
+const OSC133_ZONE_START = "\x1b]133;A;pi-assistant\x07";
 const OSC133_ZONE_END = "\x1b]133;B\x07";
 const OSC133_ZONE_FINAL = "\x1b]133;C\x07";
 

@@ -95,14 +95,6 @@ export function builtinKeybindings(keyPlatform: KeyPlatform = DEFAULT_KEY_PLATFO
 			...TUI_KEYBINDINGS["tui.editor.undo"],
 			defaultKeys: platform === "win32" ? "ctrl+z" : windowsKeys ? "alt+z" : "ctrl+-",
 		},
-		"tui.altScreen.previousPrompt": {
-			...TUI_KEYBINDINGS["tui.altScreen.previousPrompt"],
-			defaultKeys: windowsKeys ? "ctrl+up" : ["ctrl+shift+up", "ctrl+up"],
-		},
-		"tui.altScreen.nextPrompt": {
-			...TUI_KEYBINDINGS["tui.altScreen.nextPrompt"],
-			defaultKeys: windowsKeys ? "ctrl+down" : ["ctrl+shift+down", "ctrl+down"],
-		},
 		"tui.altScreen.search": {
 			...TUI_KEYBINDINGS["tui.altScreen.search"],
 			defaultKeys: windowsKeys ? "ctrl+f" : "ctrl+shift+f",

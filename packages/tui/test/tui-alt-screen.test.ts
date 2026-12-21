@@ -1099,6 +1099,96 @@ describe("TuiAltScreen", () => {
 		tui.stop();
 	});
 
+	it("jumps only to previous and next assistant OSC 133 markers when requested", async () => {
+		const terminal = new VirtualTerminal(20, 3);
+		const tui = new TuiAltScreen(terminal);
+		const assistantStart = "\x1b]133;A;pi-assistant\x07";
+		tui.addChild(
+			new Text(
+				[
+					`${OSC133_ZONE_START}user 1`,
+					`${assistantStart}assistant 1`,
+					"detail",
+					`${OSC133_ZONE_START}user 2`,
+					`${assistantStart}assistant 2`,
+					"detail 1",
+					"detail 2",
+					"detail 3",
+				].join("\n"),
+				0,
+				0,
+			),
+		);
+		tui.start();
+		await terminal.waitForRender();
+		// The viewport starts inside the current assistant answer (marker above the viewport top).
+		assert.strictEqual(tui.viewportTop, 5);
+
+		terminal.sendInput("\x1b[1;5A");
+		await terminal.waitForRender();
+		assert.strictEqual(tui.viewportTop, 1);
+		assert.strictEqual(terminal.getViewport()[0]?.trimEnd(), "assistant 1");
+
+		// At the previous answer, ctrl+up does not jump to a user prompt or stay on the same answer.
+		terminal.sendInput("\x1b[1;5A");
+		await terminal.waitForRender();
+		assert.strictEqual(tui.viewportTop, 1);
+
+		terminal.sendInput("\x1b[1;5B");
+		await terminal.waitForRender();
+		assert.strictEqual(tui.viewportTop, 4);
+		assert.strictEqual(terminal.getViewport()[0]?.trimEnd(), "assistant 2");
+
+		// Existing previousPrompt still lands on the nearest any-kind marker.
+		terminal.sendInput("\x1b[1;6A");
+		await terminal.waitForRender();
+		assert.strictEqual(tui.viewportTop, 3);
+		assert.strictEqual(terminal.getViewport()[0]?.trimEnd(), "user 2");
+
+		tui.stop();
+	});
+
+	it("assistant navigation wins when a legacy prompt binding shares its key", async () => {
+		const originalKeybindings = getKeybindings();
+		const terminal = new VirtualTerminal(20, 3);
+		const tui = new TuiAltScreen(terminal);
+		const assistantStart = "\x1b]133;A;pi-assistant\x07";
+		setKeybindings(
+			new KeybindingsManager(TUI_KEYBINDINGS, {
+				"tui.altScreen.previousPrompt": "ctrl+up",
+				"tui.altScreen.nextPrompt": "ctrl+down",
+			}),
+		);
+		try {
+			tui.addChild(
+				new Text(
+					[
+						`${OSC133_ZONE_START}user 1`,
+						`${assistantStart}assistant 1`,
+						`${OSC133_ZONE_START}user 2`,
+						`${assistantStart}assistant 2`,
+						"detail 1",
+						"detail 2",
+						"detail 3",
+					].join("\n"),
+					0,
+					0,
+				),
+			);
+			tui.start();
+			await terminal.waitForRender();
+			assert.strictEqual(tui.viewportTop, 4);
+
+			terminal.sendInput("\x1b[1;5A");
+			await terminal.waitForRender();
+			assert.strictEqual(tui.viewportTop, 1);
+			assert.strictEqual(terminal.getViewport()[0]?.trimEnd(), "assistant 1");
+		} finally {
+			tui.stop();
+			setKeybindings(originalKeybindings);
+		}
+	});
+
 	it("does not emit Kitty graphics commands or OSC 133 zones in iTerm2", async () => {
 		setCapabilities({ images: "iterm2", trueColor: true, hyperlinks: true });
 		try {

@@ -71,8 +71,9 @@ const FOCUS_IN = "\x1b[I";
 const FOCUS_OUT = "\x1b[O";
 const BEGIN_SYNCHRONIZED_OUTPUT = "\x1b[?2026h";
 const END_SYNCHRONIZED_OUTPUT = "\x1b[?2026l";
-const OSC133_ZONE_PREFIX = /^(?:\x1b\]133;[ABC](?:\x07|\x1b\\))+/;
-const OSC133_PROMPT_START = /^\x1b\]133;A(?:\x07|\x1b\\)/;
+const OSC133_ZONE_PREFIX = /^(?:\x1b\]133;[ABC](?:;[^\x07\x1b]*)?(?:\x07|\x1b\\))+/;
+const OSC133_PROMPT_START = /^\x1b\]133;A(?:;[^\x07\x1b]*)?(?:\x07|\x1b\\)/;
+const OSC133_ASSISTANT_PROMPT_START = /^\x1b\]133;A;pi-assistant(?:\x07|\x1b\\)/;
 const PAGE_SCROLL_OVERLAP = 4;
 const ALT_WHEEL_SCROLL_MULTIPLIER = 5;
 const MAX_CACHED_OFFSCREEN_KITTY_IMAGES = 16;
@@ -524,14 +525,25 @@ export class TuiAltScreen extends TuiBase implements ViewportTUI {
 		this.requestViewRender();
 	}
 
-	private scrollToPrompt(direction: -1 | 1): void {
+	private scrollToPrompt(direction: -1 | 1, marker: RegExp = OSC133_PROMPT_START): void {
 		if (!this.currentLayout) return;
 		const scrollView = this.getPrimaryScrollView();
 		const lines = getScrollViewBox(this.currentLayout, scrollView)?.scrollContentLines;
 		if (!lines) return;
 
-		for (let row = scrollView.scrollTop + direction; row >= 0 && row < lines.length; row += direction) {
-			if (!OSC133_PROMPT_START.test(lines[row] ?? "")) continue;
+		let startRow = scrollView.scrollTop + direction;
+		// Previous assistant navigation skips the answer the viewport is currently in.
+		if (direction === -1 && marker === OSC133_ASSISTANT_PROMPT_START) {
+			for (let row = scrollView.scrollTop; row >= 0; row -= 1) {
+				const line = lines[row] ?? "";
+				if (!OSC133_PROMPT_START.test(line)) continue;
+				if (OSC133_ASSISTANT_PROMPT_START.test(line)) startRow = row - 1;
+				break;
+			}
+		}
+
+		for (let row = startRow; row >= 0 && row < lines.length; row += direction) {
+			if (!marker.test(lines[row] ?? "")) continue;
 			scrollView.scrollTo(row);
 			this.requestViewRender();
 			return;
@@ -795,6 +807,14 @@ export class TuiAltScreen extends TuiBase implements ViewportTUI {
 		}
 		if (keybindings.matches(data, "tui.altScreen.lineDown")) {
 			if (!isRelease) this.scrollBy(1);
+			return { consume: true };
+		}
+		if (keybindings.matches(data, "tui.altScreen.previousAssistant")) {
+			if (!isRelease) this.scrollToPrompt(-1, OSC133_ASSISTANT_PROMPT_START);
+			return { consume: true };
+		}
+		if (keybindings.matches(data, "tui.altScreen.nextAssistant")) {
+			if (!isRelease) this.scrollToPrompt(1, OSC133_ASSISTANT_PROMPT_START);
 			return { consume: true };
 		}
 		if (keybindings.matches(data, "tui.altScreen.previousPrompt")) {

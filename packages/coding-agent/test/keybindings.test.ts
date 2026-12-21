@@ -59,12 +59,10 @@ describe("Windows keybinding defaults", () => {
 		expect(KEYBINDINGS["tui.editor.undo"].defaultKeys).toBe(
 			nativeWindows ? "ctrl+z" : windowsKeybindings ? "alt+z" : "ctrl+-",
 		);
-		expect(KEYBINDINGS["tui.altScreen.previousPrompt"].defaultKeys).toEqual(
-			windowsKeybindings ? "ctrl+up" : ["ctrl+shift+up", "ctrl+up"],
-		);
-		expect(KEYBINDINGS["tui.altScreen.nextPrompt"].defaultKeys).toEqual(
-			windowsKeybindings ? "ctrl+down" : ["ctrl+shift+down", "ctrl+down"],
-		);
+		expect(KEYBINDINGS["tui.altScreen.previousPrompt"].defaultKeys).toBe("ctrl+shift+up");
+		expect(KEYBINDINGS["tui.altScreen.nextPrompt"].defaultKeys).toBe("ctrl+shift+down");
+		expect(KEYBINDINGS["tui.altScreen.previousAssistant"].defaultKeys).toBe("ctrl+up");
+		expect(KEYBINDINGS["tui.altScreen.nextAssistant"].defaultKeys).toBe("ctrl+down");
 		expect(KEYBINDINGS["app.message.dequeue"].defaultKeys).toBe(windowsKeybindings ? "alt+q" : "alt+up");
 	});
 });

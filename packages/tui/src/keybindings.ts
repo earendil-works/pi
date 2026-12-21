@@ -50,6 +50,8 @@ export interface Keybindings {
 	"tui.altScreen.lineDown": true;
 	"tui.altScreen.previousPrompt": true;
 	"tui.altScreen.nextPrompt": true;
+	"tui.altScreen.previousAssistant": true;
+	"tui.altScreen.nextAssistant": true;
 	"tui.altScreen.search": true;
 	"tui.altScreen.searchNext": true;
 	"tui.altScreen.searchPrevious": true;
@@ -182,12 +184,20 @@ export const TUI_KEYBINDINGS = {
 		description: "Scroll viewport down one line",
 	},
 	"tui.altScreen.previousPrompt": {
-		defaultKeys: ["ctrl+shift+up", "ctrl+up"],
+		defaultKeys: "ctrl+shift+up",
 		description: "Jump to previous semantic prompt",
 	},
 	"tui.altScreen.nextPrompt": {
-		defaultKeys: ["ctrl+shift+down", "ctrl+down"],
+		defaultKeys: "ctrl+shift+down",
 		description: "Jump to next semantic prompt",
+	},
+	"tui.altScreen.previousAssistant": {
+		defaultKeys: "ctrl+up",
+		description: "Jump to previous assistant answer",
+	},
+	"tui.altScreen.nextAssistant": {
+		defaultKeys: "ctrl+down",
+		description: "Jump to next assistant answer",
 	},
 	"tui.altScreen.search": {
 		defaultKeys: "ctrl+shift+f",
