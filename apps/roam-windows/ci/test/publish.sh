@@ -5,16 +5,19 @@
 # the commit; an answer of 503 is tried again with a new token; any other failure fails at once and publishes no feed;
 # a channel another run moved fails it, and so does a feed dl serves otherwise than published. It refuses, before any
 # request, a channel file that does not name this bundle, a bundle not named as pack.ps1 names the variant's
-# (PI_VARIANT, Package/variants.conf), and a job without an OIDC token.
+# (PI_VARIANT, Package/variants.conf), a channel not of the variant (dev: pi-roam-windows-dev's nightly and test;
+# public: pi-roam-windows' stable), and a job without an OIDC token.
 
 sha="$(printf 'a%.0s' {1..40})"
 version=2026.1210.314.0
 bundle="Pi-Roam-Dev_$version.msixbundle"
+# The stand-in's channel publish publishes to.
+channel_path=pi-roam-windows-dev/nightly
 
 # What publish.sh says publishing a bundle and a channel file naming it (or the bundle file $2 names) to the stand-in's
-# channel `pi-roam-windows-dev/nightly` (stand_in_dl first), with GitHub's token endpoint unless $1 is "no token".
+# channel $channel_path (stand_in_dl first), with GitHub's token endpoint unless $1 is "no token".
 publish() {
-	local out="$scratch/out" channel="$dl/pi-roam-windows-dev/nightly" request=()
+	local out="$scratch/out" channel="$dl/$channel_path" request=()
 	mkdir -p "$out"
 	echo "a bundle" >"$out/$bundle"
 	cat >"$out/Pi.appinstaller" <<-FEED
@@ -83,17 +86,34 @@ test_what_it_cannot_tie_to_this_bundle_or_run_is_refused_before_any_request() {
 	# The other variant's bundle, and a bundle of the earlier package's name.
 	echo other >"$scratch/out/Pi-Roam_$version.msixbundle"
 	expect_failure "is no dev bundle of pack.ps1's" publish "" "Pi-Roam_$version.msixbundle"
-	PI_VARIANT=public expect_failure "is no public bundle of pack.ps1's" publish
+	channel_path=pi-roam-windows/stable PI_VARIANT=public expect_failure "is no public bundle of pack.ps1's" publish
 	echo other >"$scratch/out/Pi_$version.msixbundle"
 	expect_failure "is no dev bundle of pack.ps1's" publish "" "Pi_$version.msixbundle"
-	PI_VARIANT=stable expect_failure "PI_VARIANT is stable, not dev or public" publish
+	PI_VARIANT=stable expect_failure "variant: stable is not dev or public" publish
 	expect_failure "ACTIONS_ID_TOKEN_REQUEST_URL is not set" publish "no token"
 	[ ! -s "$scratch/dl/log" ] || fail "requests: $(cat "$scratch/dl/log")"
 }
 
-test_a_public_bundle_publishes_as_the_public_variant() {
-	local bundle="Pi-Roam_$version.msixbundle"
+test_a_public_bundle_publishes_to_the_stable_channel_as_the_public_variant() {
+	local bundle="Pi-Roam_$version.msixbundle" channel_path=pi-roam-windows/stable
 	stand_in_dl
 	PI_VARIANT=public expect_success publish | grep -qF "publish: $bundle (" || fail "the public bundle not published"
-	[ -s "$scratch/dl/pi-roam-windows-dev/nightly/files/$bundle" ] || fail "no bundle stored: $(cat "$scratch/dl/log")"
+	[ -s "$scratch/dl/$channel_path/files/$bundle" ] || fail "no bundle stored: $(cat "$scratch/dl/log")"
+}
+
+test_a_channel_of_the_other_variant_or_app_is_refused_before_any_request() {
+	stand_in_dl
+	: >"$scratch/dl/log"
+	channel_path=pi-roam-windows/stable \
+		expect_failure "pi-roam-windows/stable is no channel of the dev variant" publish
+	channel_path=pi-roam-windows-dev/stable \
+		expect_failure "pi-roam-windows-dev/stable is no channel of the dev variant" publish
+	channel_path=pi-windows-dev/nightly \
+		expect_failure "pi-windows-dev/nightly is no channel of the dev variant" publish
+	local bundle="Pi-Roam_$version.msixbundle"
+	channel_path=pi-roam-windows-dev/nightly PI_VARIANT=public \
+		expect_failure "pi-roam-windows-dev/nightly is no channel of the public variant" publish
+	channel_path=pi-roam-windows/nightly PI_VARIANT=public \
+		expect_failure "pi-roam-windows/nightly is no channel of the public variant" publish
+	[ ! -s "$scratch/dl/log" ] || fail "requests: $(cat "$scratch/dl/log")"
 }

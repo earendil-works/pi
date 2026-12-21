@@ -12,7 +12,9 @@
 # after the feed was published, the publish job's channel check (ci/channel.sh) finds this run's publish and fails, for
 # a person to look. ci/test/publish.sh runs it against a stand-in of dl on the loopback, over http.
 #
-# PI_VARIANT names the bundle's variant (ci/variant.sh; unset: dev), whose file name the bundle's must be.
+# PI_VARIANT names the bundle's variant (Package/variant.sh; unset: dev), whose file name the bundle's must be, and whose
+# channels alone the feed may be (README, "CI"): dev's nightly and test of dl's pi-roam-windows-dev, public's stable of
+# pi-roam-windows (pi-roam-windows-release.yml's DEV_DL_APP and PUBLIC_DL_APP; ci/sign-pack.ps1 holds the same pairs).
 #
 #   ci/publish.sh <<file name>_<version>.msixbundle> <Pi.appinstaller> <feed URL> <commit>
 set -euo pipefail
@@ -28,12 +30,17 @@ bundle="$1"
 installer="$2"
 feed="$3"
 sha="$4"
-[[ "$feed" =~ ^(https?://[^/]+)/.+/Pi\.appinstaller$ ]] || fail "$feed is no feed URL"
+[[ "$feed" =~ ^(https?://[^/]+)/([^/]+)/([^/]+)/Pi\.appinstaller$ ]] || fail "$feed is no feed URL"
 audience="${BASH_REMATCH[1]}"
+channel="${BASH_REMATCH[2]}/${BASH_REMATCH[3]}"
 [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || fail "$sha is no full commit SHA"
-# shellcheck source=ci/variant.sh
-source "$(dirname "$0")/variant.sh"
+# shellcheck source=Package/variant.sh
+source "$(dirname "$0")/../Package/variant.sh"
 load_variant
+case "$variant $channel" in
+	"dev pi-roam-windows-dev/nightly" | "dev pi-roam-windows-dev/test" | "public pi-roam-windows/stable") ;;
+	*) fail "$channel is no channel of the $variant variant" ;;
+esac
 name="$(basename "$bundle")"
 [[ "$name" =~ ^${file_name}_([0-9]+\.[0-9]+\.[0-9]+\.0)\.msixbundle$ ]] ||
 	fail "$name is no $variant bundle of pack.ps1's"
