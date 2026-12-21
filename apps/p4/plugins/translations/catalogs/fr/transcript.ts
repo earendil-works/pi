@@ -128,6 +128,7 @@ export const catalog = {
 		answerNo: "Non",
 		answerAllow: "Autoriser",
 		settledAnswered: "Répondue",
+		settledApproved: "Approuvée",
 		ranScripts: (count: number, place: "first" | "later") =>
 			count <= 1 ? `${place === "first" ? "Script" : "script"} exécuté` : `${formatNumber(count)} scripts exécutés`,
 		scriptCalls: (count: number, failed: number) =>

@@ -144,6 +144,7 @@ export const messages = transcriptPlugin.messages({
 		answerNo: "No",
 		answerAllow: "Allow",
 		settledAnswered: "Answered",
+		settledApproved: "Approved",
 		/** Code mode's part of a run's summary, first or later among its parts (`used`). */
 		ranScripts: (count: number, place: "first" | "later") =>
 			`${place === "first" ? "Ran" : "ran"} ${count === 1 ? "a script" : `${formatNumber(count)} scripts`}`,

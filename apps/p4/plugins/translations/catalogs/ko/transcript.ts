@@ -126,6 +126,7 @@ export const catalog = {
 		answerNo: "아니요",
 		answerAllow: "허용",
 		settledAnswered: "응답됨",
+		settledApproved: "승인됨",
 		ranScripts: (count: number) =>
 			count === 1 ? "스크립트 실행 완료" : `스크립트 ${formatNumber(count)}개 실행 완료`,
 		scriptCalls: (count: number, failed: number) =>

@@ -126,6 +126,7 @@ export const catalog = {
 		answerNo: "否",
 		answerAllow: "允许",
 		settledAnswered: "已答复",
+		settledApproved: "已批准",
 		ranScripts: (count: number) => (count === 1 ? "已运行脚本" : `已运行 ${formatNumber(count)} 个脚本`),
 		scriptCalls: (count: number, failed: number) =>
 			`${formatNumber(count)} 次调用${failed === 0 ? "" : `，${formatNumber(failed)} 次失败`}`,

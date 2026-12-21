@@ -126,6 +126,7 @@ export const catalog = {
 		answerNo: "否",
 		answerAllow: "允許",
 		settledAnswered: "已回覆",
+		settledApproved: "已核准",
 		ranScripts: (count: number, _place: "first" | "later") =>
 			count === 1 ? "已執行指令碼" : `已執行 ${formatNumber(count)} 個指令碼`,
 		scriptCalls: (count: number, failed: number) =>

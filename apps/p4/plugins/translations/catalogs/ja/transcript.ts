@@ -125,6 +125,7 @@ export const catalog = {
 		answerNo: "いいえ",
 		answerAllow: "許可",
 		settledAnswered: "回答済み",
+		settledApproved: "承認済み",
 		ranScripts: (count: number) => (count === 1 ? "スクリプトを実行" : `スクリプトを${formatNumber(count)}回実行`),
 		scriptCalls: (count: number, failed: number) =>
 			`呼び出し${formatNumber(count)}回${failed === 0 ? "" : `、${formatNumber(failed)}件失敗`}`,

@@ -27,6 +27,7 @@ import {
 	useMessages,
 	useRequest,
 } from "@earendil-works/p4/v1/web";
+import { AskElevation, AskRole } from "@earendil-works/p4/v1/web/kit";
 import { type ReactNode, use } from "react";
 import { sentAtOf } from "./content.ts";
 import { type EntryRendererProps, entryRenderer, toolCard } from "./contract.web.ts";
@@ -147,8 +148,11 @@ function Settlement({
 	const view = state.shown?.available ? state.shown : undefined;
 	const { settled } = state;
 	if (view === undefined || settled === undefined) return stored;
-	const words =
-		settled.kind === "resolved" && settled.answer === undefined && answer !== undefined
+	// A role or elevation resolved is one granted: approved, whatever its form answered.
+	const granted = settled.kind === "resolved" && (view.type === AskRole.name || view.type === AskElevation.name);
+	const words = granted
+		? t("settledApproved")
+		: settled.kind === "resolved" && settled.answer === undefined && answer !== undefined
 			? answer
 			: settledWords(settled, t);
 	if (settled.by === undefined) return <ReplyCard label={words} answer={view.description} />;
