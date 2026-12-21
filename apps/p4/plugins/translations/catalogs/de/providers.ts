@@ -18,6 +18,9 @@ function lifetime(seconds: number): string {
 	return formatNumber(seconds, SECONDS);
 }
 
+/** A list of variables, as this language joins it: one formatter, made once. */
+const LIST = new Intl.ListFormat("de", { type: "conjunction" });
+
 export const catalog = {
 	namespace: "pi.providers",
 	locale: "de",
@@ -117,11 +120,12 @@ export const catalog = {
 			"Die Modelle dieses Endpunkts stammen aus seiner Konfiguration: Füge sie in seinen Einstellungen hinzu.",
 		composeNoApi: (model: string) => `Modell ${model}: keine "api", weder beim Anbieter noch beim Modell.`,
 		composeNoAddress: (model: string) => `Modell ${model}: keine "baseUrl", weder beim Anbieter noch beim Modell.`,
-		keyMissing: (names: string) => `Sein Schlüssel liest ${names}: in der Login-Shell nicht gesetzt.`,
+		keyMissing: (...names: string[]) =>
+			`Sein Schlüssel liest ${LIST.format(names)}: in der Login-Shell nicht gesetzt.`,
 		keyFailed: "Sein Schlüsselbefehl ist fehlgeschlagen.",
 		keyStopped: "Die Variablen der Login-Shell können gerade nicht gelesen werden.",
-		headerMissing: (header: string, names: string) =>
-			`Header ${header} liest ${names}: in der Login-Shell nicht gesetzt.`,
+		headerMissing: (header: string, ...names: string[]) =>
+			`Header ${header} liest ${LIST.format(names)}: in der Login-Shell nicht gesetzt.`,
 		headerFailed: (header: string) => `Der Befehl von Header ${header} ist fehlgeschlagen.`,
 		keySlow: "Sein Schlüssel hat zu lange gebraucht.",
 		configStale: "Die Konfiguration dieses Modells hat sich inzwischen geändert. Versuche es erneut.",
@@ -167,7 +171,7 @@ export const catalog = {
 		removeHeader: "Entfernen",
 		headerSet: "Gesetzt",
 		fromCommand: "Aus einem Befehl",
-		fromVariables: (names: string) => `Aus ${names}`,
+		fromVariables: (names: readonly string[]) => `Aus ${LIST.format(names)}`,
 		bearerHeader: "Bearer-Header",
 		bearerHeaderHint: "Sendet den Schlüssel als Authorization: Bearer.",
 		editAsJson: "Als JSON bearbeiten",

@@ -16,6 +16,7 @@ import type { Quote } from "./contract.web.ts";
 import { MentionChipView, WithTooltip } from "./mention-chip.tsx";
 import type { Marks } from "./mention-marks.ts";
 import { messages } from "./messages.ts";
+import { useFailureText } from "./upload-notices.tsx";
 import type { DraftUploads } from "./uploads.ts";
 
 /** A long pasted text, sent as `text`; `label` gives its line count. */
@@ -340,12 +341,13 @@ function ChipView(props: { readonly chip: MessageChip }) {
  * A file from this browser on its way (Max's File chip): "Upload › name", its place quieter (Elanor's chip quiets a
  * label before another), the name in the secondary colour over a bar filling at its foot while it uploads (Elanor's
  * `Chip.Progress`, its labels quieted by Elanor); held until the send, its size after the name and "Uploads when you
- * send" in its tooltip; failed, the negative hue and why in its tooltip. The size is no `Chip.Label`: Elanor caps
- * every label before another at half the chip, so the name would be cut there while the chip kept the width of the
- * whole name, empty after the size.
+ * send" in its tooltip; failed, the negative hue and its failure's sentence in its tooltip. The size is no
+ * `Chip.Label`: Elanor caps every label before another at half the chip, so the name would be cut there while the chip
+ * kept the width of the whole name, empty after the size.
  */
 function UploadChipView({ chip, uploads }: { readonly chip: UploadChip; readonly uploads: DraftUploads }) {
 	const { t } = useMessages(messages);
+	const failure = useFailureText();
 	const state = useSyncExternalStore(uploads.subscribe, () => uploads.state(chip.id));
 	const failed = state?.kind === "failed";
 	return (
@@ -359,9 +361,7 @@ function UploadChipView({ chip, uploads }: { readonly chip: UploadChip; readonly
 					variant="soft"
 				/>
 			}
-			tooltip={
-				failed ? t("uploadFailedTip", state.why) : state?.kind === "pending" ? t("uploadsAtSend") : chip.label
-			}
+			tooltip={failed ? failure(state.name, state.why) : state?.kind === "pending" ? t("uploadsAtSend") : chip.label}
 		>
 			<Chip.Icon>
 				<UploadFileIcon />

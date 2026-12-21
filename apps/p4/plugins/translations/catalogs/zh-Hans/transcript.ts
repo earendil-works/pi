@@ -24,6 +24,8 @@ const KILODOLLARS: Intl.NumberFormatOptions = {
 const CENTS: Intl.NumberFormatOptions = { style: "currency", currency: "USD" };
 const FRACTION: Intl.NumberFormatOptions = { style: "currency", currency: "USD", maximumSignificantDigits: 2 };
 const PERCENT: Intl.NumberFormatOptions = { style: "percent" };
+const LIST = new Intl.ListFormat("zh-Hans", { type: "conjunction" });
+
 /** An amount as exact as it is worth reading: "$12.40", "$0.031", "$0.00". */
 function exactDollars(amount: number): string {
 	return formatNumber(amount, amount === 0 || amount >= 1 ? CENTS : FRACTION);
@@ -207,29 +209,26 @@ export const catalog = {
 		uploadedFile: "文件",
 		attach: "附加文件",
 		uploading: (name: string) => `正在上传${afterHan(name)}`,
-		uploadFailedTip: (why: string) => `上传失败：${why}`,
 		fileSize: (bytes: number) => formatBytes(bytes),
 		uploadsAtSend: "发送时上传",
 		sendingOnce: (files: number) =>
 			files === 1 ? "文件上传完成后发送" : `${formatNumber(files)} 个文件上传完成后发送`,
-		attachNothing: "此处不接受文件",
+		attachNothing: "此处不接受文件。",
 		handedUploading: "正在上传文件…",
 		handedSending: "正在发送…",
 		handedNotSent: "会话已创建，但无法向其发送此消息。",
-		didntUpload: (failed: readonly { readonly name: string; readonly why: string }[]) =>
-			failed.length === 1
-				? `${beforeHan(failed[0]?.name ?? "")}未能上传：${sentence(failed[0]?.why ?? "")}`
-				: `${formatNumber(failed.length)} 个文件未能上传：${failed.map(({ name, why }) => `${name}（${why}）`).join("，")}。`,
+		didntUpload: (name: string, why: string) => `${beforeHan(name)}未能上传。${sentence(why)}`,
+		uploadsFailed: (sentences: readonly string[]) => sentences.join(""),
 		retry: "重试",
-		retryGone: "原上传位置在此处已不可用，请重新附加",
+		uploadGone: (name: string) => `${beforeHan(name)}未能上传：原上传位置在此处已不可用。请重新附加。`,
 		uploadStranded: (names: readonly string[]) =>
 			names.length === 1
 				? `未发送：${beforeHan(names[0] ?? "")}在更新前开始上传。请等它上传完成后再发送，或将其移除。`
-				: `未发送：${beforeHan(names.join("、"))}在更新前开始上传。请等它们上传完成后再发送，或将其移除。`,
+				: `未发送：${beforeHan(LIST.format(names))}在更新前开始上传。请等它们上传完成后再发送，或将其移除。`,
 		uploadUnheld: (names: readonly string[]) =>
 			names.length === 1
 				? `未发送：${beforeHan(names[0] ?? "")}是在更新前附加的。请重新附加，或将其移除。`
-				: `未发送：${beforeHan(names.join("、"))}是在更新前附加的。请重新附加，或将其移除。`,
+				: `未发送：${beforeHan(LIST.format(names))}是在更新前附加的。请重新附加，或将其移除。`,
 		leftOut: (names: readonly string[], limit: string) =>
 			`${formatNumber(names.length)} 个文件未能附加：${names.map((name) => `${beforeHan(name)}超过 ${limit}`).join("；")}。`,
 		dropFiles: "拖放到此处以附加文件",

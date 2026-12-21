@@ -21,8 +21,9 @@ import type { Host, PersonId } from "@earendil-works/p4/v1";
 import { type SlotHandle, slotOf, useHost } from "@earendil-works/p4/v1/web";
 import type { MentionChip } from "@earendil-works/p4/v1/web/mentions";
 import { isUpload, type Message, type MessageChip, type UploadChip } from "./chips.tsx";
-import type { Attach, AttachReport } from "./contract.web.ts";
+import type { Attach, AttachReport, UploadFailure } from "./contract.web.ts";
 import type { DraftStore } from "./draft.ts";
+import { messages } from "./messages.ts";
 import { transcriptPlugin } from "./plugin.ts";
 import { transcriptWeb } from "./web-plugin.ts";
 
@@ -34,7 +35,7 @@ export type UploadState =
 	/** Held until a send uploads it (`hold`). */
 	| { readonly kind: "pending"; readonly name: string; readonly size: number }
 	| { readonly kind: "uploading"; readonly name: string; readonly sent: number; readonly size: number }
-	| { readonly kind: "failed"; readonly name: string; readonly why: string }
+	| { readonly kind: "failed"; readonly name: string; readonly why: UploadFailure }
 	| { readonly kind: "landed"; readonly mention: MentionChip };
 
 /**
@@ -42,7 +43,7 @@ export type UploadState =
  * after a send that couldn't go, the uploads the code before a reload started, still under way (by name).
  */
 export type UploadNotices = {
-	readonly failed: readonly { readonly name: string; readonly why: string }[];
+	readonly failed: readonly { readonly name: string; readonly why: UploadFailure }[];
 	readonly leftOut: readonly string[];
 	/** Optional: the notices the code before a reload of the plugin wrote have none. */
 	readonly stranded?: readonly string[];
@@ -107,9 +108,9 @@ export type DraftUploads = {
 	/**
 	 * Tries every failed upload in the draft again through the part it went through, as `now` says it attaches (its
 	 * current code); one whose part loads stays failed as it was; one whose part attaches no more (gone, the name another
-	 * plugin's, reporting `none`) stays failed, saying `gone`.
+	 * plugin's, reporting `none`) stays failed, saying so (`uploadGone`).
 	 */
-	readonly retry: (now: AttachPartNow, gone: string) => void;
+	readonly retry: (now: AttachPartNow) => void;
 	/** Closes the failures' notice (their chips stay negative). */
 	readonly dismissFailed: () => void;
 	/** Closes the left-out files' notice. */
@@ -235,7 +236,7 @@ function draftUploads(handle: SlotHandle<UploadsData | undefined>, store: DraftS
 	 */
 	const noticesOf = (next: UploadsData): UploadNotices => {
 		const sending = next.sending ?? NO_SENDING;
-		const failed: { readonly name: string; readonly why: string }[] = [];
+		const failed: { readonly name: string; readonly why: UploadFailure }[] = [];
 		if (!next.failedDismissed)
 			for (const id of jobs.keys()) {
 				const state = next.states[id];
@@ -527,7 +528,7 @@ function draftUploads(handle: SlotHandle<UploadsData | undefined>, store: DraftS
 		},
 		attach: (files, through) => take(files, through),
 		hold: (files) => take(files, undefined),
-		retry: (now, gone) => {
+		retry: (now) => {
 			for (const job of jobs.values()) {
 				const id = job.chip.id;
 				const state = data().states[id];
@@ -536,8 +537,11 @@ function draftUploads(handle: SlotHandle<UploadsData | undefined>, store: DraftS
 				// Its part loads (a new generation of its code): the failure stays as it was until it reports.
 				if (part?.kind === "loading") continue;
 				if (part?.kind === "attach") start(job, part.attach);
-				else if (state.why !== gone)
-					write({ states: withState(id, { ...state, why: gone }), failedDismissed: false });
+				else if (!saysGone(state.why))
+					write({
+						states: withState(id, { ...state, why: messages.message("uploadGone", state.name) }),
+						failedDismissed: false,
+					});
 			}
 		},
 		dismissFailed: () => write({ failedDismissed: true }),
@@ -608,6 +612,11 @@ function draftUploads(handle: SlotHandle<UploadsData | undefined>, store: DraftS
 /** `job`'s file held until a send gives it. */
 function pendingOf(job: Job): UploadState {
 	return { kind: "pending", name: job.chip.label, size: job.file.size };
+}
+
+/** Whether `why` already says the upload's part attaches no more (`retry`): a second retry writes nothing. */
+function saysGone(why: UploadFailure): boolean {
+	return typeof why !== "string" && why.namespace === messages.namespace && why.key === "uploadGone";
 }
 
 /** `message` with each upload chip that has a mention in `mentions` replaced by it. */

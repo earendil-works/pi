@@ -3,8 +3,9 @@
 // While a send waits on its files, an active information notice says so with how far they went.
 
 import { Notice } from "@earendil-works/elanor-react";
-import { useMessages } from "@earendil-works/p4/v1/web";
-import { useSyncExternalStore } from "react";
+import { useMessages, useMessageText } from "@earendil-works/p4/v1/web";
+import { useCallback, useSyncExternalStore } from "react";
+import type { UploadFailure } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import { ATTACH_MAX, type DraftUploads } from "./uploads.ts";
 
@@ -27,6 +28,7 @@ export function UploadNotices({
 	readonly retry: () => void;
 }) {
 	const { t } = useMessages(messages);
+	const failure = useFailureText();
 	const { failed, leftOut, stranded = NONE, unheld = NONE } = useSyncExternalStore(uploads.subscribe, uploads.notices);
 	const waiting = useSyncExternalStore(uploads.subscribe, uploads.waiting);
 	return (
@@ -98,7 +100,12 @@ export function UploadNotices({
 					semantic="negative"
 				>
 					<Notice.Icon />
-					<Notice.Title>{t("didntUpload", failed)}</Notice.Title>
+					<Notice.Title>
+						{t(
+							"uploadsFailed",
+							failed.map(({ name, why }) => failure(name, why)),
+						)}
+					</Notice.Title>
 					<Notice.Actions>
 						<Notice.Action data-upload-retry="" onClick={retry}>
 							{t("retry")}
@@ -108,5 +115,18 @@ export function UploadNotices({
 				</Notice.Root>
 			)}
 		</>
+	);
+}
+
+/**
+ * A failed upload as one sentence (`UploadFailure`): its attaching plugin's message whole, else its text inside the
+ * composer's own (`didntUpload`). One function per language, as `useMessageText`'s.
+ */
+export function useFailureText(): (name: string, why: UploadFailure) => string {
+	const { t } = useMessages(messages);
+	const text = useMessageText();
+	return useCallback(
+		(name: string, why: UploadFailure) => (typeof why === "string" ? t("didntUpload", name, why) : text(why)),
+		[t, text],
 	);
 }

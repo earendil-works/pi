@@ -57,6 +57,14 @@ import { BackupsList, type SessionBackupRow, type StateKind } from "./own.ts";
 /** The states, in the order the part lists them. */
 const STATES: readonly StateKind[] = ["synced", "retrying", "paused", "stopped"];
 
+/** Each state's label over its count of sessions and title of their sheet: its own key, as it agrees with sessions. */
+const COUNT_LABELS = {
+	synced: "sessionsSynced",
+	retrying: "sessionsRetrying",
+	paused: "sessionsPaused",
+	stopped: "sessionsStopped",
+} as const satisfies Record<StateKind, string>;
+
 /** What the Settings part reads of the backup thing: Manage's overview. */
 export const SETTINGS_READ = ["enabled", "target", "counts"] as const;
 
@@ -253,7 +261,7 @@ function Sessions({ counts, ...place }: Place & { readonly counts: Counts }) {
 					<ValueRow
 						data={{ "data-backup-state": each }}
 						key={each}
-						label={t(each)}
+						label={t(COUNT_LABELS[each])}
 						onChoose={
 							counts[each] === 0
 								? undefined
@@ -262,12 +270,12 @@ function Sessions({ counts, ...place }: Place & { readonly counts: Counts }) {
 										sheet.open(SESSIONS);
 									}
 						}
-						value={<span data-backup-count={each}>{counts[each]}</span>}
+						value={<span data-backup-count={each}>{t("stateCount", counts[each])}</span>}
 					/>
 				))}
 			</RowList>
 			{sheet.isOpen(SESSIONS) ? (
-				<SheetFrame onClose={sheet.close} title={t(state)}>
+				<SheetFrame onClose={sheet.close} title={t(COUNT_LABELS[state])}>
 					<SessionsIn {...place} state={state} />
 				</SheetFrame>
 			) : null}
@@ -361,7 +369,7 @@ const SessionLine = memo(function SessionLine({
 		<li className={styles.row} data-backup-session={row.session}>
 			<Text>{name ?? t("aSession")}</Text>
 			<Text className={styles.detail}>
-				<StateText state={row.state} />
+				<StateText state={row.state} subject="session" />
 			</Text>
 			{detailsOf(row.state) === "" ? null : (
 				<Text className={styles.detail} data-backup-details="">
@@ -376,22 +384,31 @@ const SessionLine = memo(function SessionLine({
 /** Where a store stands now as text: `uploading`, or its state's. */
 function NowText({ now }: { readonly now: BackupNow }) {
 	const { t } = useMessages(messages);
-	return now.kind === "uploading" ? t("uploading") : <StateText state={now} />;
+	return now.kind === "uploading" ? t("uploading") : <StateText state={now} subject="pi" />;
 }
 
+/**
+ * The keys of the state texts that agree with their subject, one session or this Pi (in French a session is feminine,
+ * the Pi masculine).
+ */
+const SUBJECT_KEYS = {
+	session: { synced: "sessionSynced", stoppedWhy: "sessionStoppedWhy" },
+	pi: { synced: "piSynced", stoppedWhy: "piStoppedWhy" },
+} as const;
+
 /** A state's text: its kind, with its reason or problem (in the reader's language) where it has one. */
-function StateText({ state }: { readonly state: BackupState }) {
+function StateText({ state, subject }: { readonly state: BackupState; readonly subject: keyof typeof SUBJECT_KEYS }) {
 	const { t } = useMessages(messages);
 	const text = useMessageText();
 	switch (state.kind) {
 		case "synced":
-			return t("synced");
+			return t(SUBJECT_KEYS[subject].synced);
 		case "retrying":
 			return t("retryingWhy", text(state.problem.message));
 		case "paused":
 			return t(state.reason === "off" ? "pausedOff" : "pausedNoTarget");
 		case "stopped":
-			return t("stoppedWhy", text(state.problem.message));
+			return t(SUBJECT_KEYS[subject].stoppedWhy, text(state.problem.message));
 	}
 }
 

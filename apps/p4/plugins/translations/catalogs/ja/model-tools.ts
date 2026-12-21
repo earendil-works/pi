@@ -26,9 +26,11 @@ export const catalog = {
 		cardGenerated: (model: string) => `${model}で画像を生成`,
 		cardGeneratedNothing: "画像を生成",
 		itemGenerated: "生成済み",
-		cardListing: (type: string) => `${type}モデルを一覧表示中`,
+		cardListingImage: "画像モデルを一覧表示中",
+		cardListingClassifier: "分類モデルを一覧表示中",
 		cardListingNothing: "モデルを一覧表示中",
-		cardListed: (type: string) => `${type}モデルを一覧表示`,
+		cardListedImage: "画像モデルを一覧表示",
+		cardListedClassifier: "分類モデルを一覧表示",
 		cardListedNothing: "モデルを一覧表示",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

@@ -278,7 +278,7 @@ for (const { name, viewport } of LOOKS) {
 					await browser.evaluate(`document.querySelector("[data-coding-here]").getAttribute("aria-label")`),
 					"Kim and Leo are here · Shared with 2 people or groups",
 				);
-				assert.equal(await herePart(w), "Kim, Leo");
+				assert.equal(await herePart(w), "Kim and Leo");
 				assert.equal(await standIn(w), false, "the stand-in gives way to the people");
 				await browser.wait(COMPOSER);
 				await browser.settled("[data-coding-session]");

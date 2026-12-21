@@ -507,9 +507,5 @@ function AgentMachines({
 		.map((row) => names.thing(row.kind, row.name))
 		.sort((a, b) => a.localeCompare(b));
 	if (machines.length === 0) return null;
-	return (
-		<RowNote data={{ "data-things-invite-agent-machines": "" }}>
-			{t("previewAgentMachines", machines.join(", "))}
-		</RowNote>
-	);
+	return <RowNote data={{ "data-things-invite-agent-machines": "" }}>{t("previewAgentMachines", machines)}</RowNote>;
 }

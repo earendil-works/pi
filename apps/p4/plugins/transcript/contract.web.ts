@@ -1032,8 +1032,8 @@ export type ComposerButtonProps = {
  * How a file attached in the composer uploads where the composer's conversation works (an `attach` part's report; a
  * composer outside a session holds its files and hands them over at its send, to the session it made: `HandOver`):
  * `upload` sends `file`, calling `progress` with the bytes sent so far, and answers the mention the file's chip becomes
- * once it landed, or why it failed, in the reader's words, short ("connection lost"; the composer says "<name> didn't
- * upload: <why>."); it rejects only once `signal` aborts it (the chip removed), and an aborted upload never lands.
+ * once it landed, or why it failed (`UploadFailure`); it rejects only once `signal` aborts it (the chip removed), and an
+ * aborted upload never lands.
  */
 export type Attach = {
 	readonly upload: (file: File, progress: (sent: number) => void, signal: AbortSignal) => Promise<AttachResult>;
@@ -1042,11 +1042,20 @@ export type Attach = {
 /** How an upload of `Attach` ended: landed as a mention (its label the person's name of the file), or failed. */
 export type AttachResult =
 	| { readonly kind: "landed"; readonly mention: Omit<MentionChip, "id"> }
-	| { readonly kind: "failed"; readonly why: string };
+	| { readonly kind: "failed"; readonly why: UploadFailure };
+
+/**
+ * Why an upload failed, as the composer says it (its notice, its chip's tooltip): a message of the attaching plugin
+ * saying the whole sentence, the file's name among its values ("report.pdf didn't upload: the connection was lost."),
+ * so each language orders the words itself; or a text in the reader's words from elsewhere (a refused call's error),
+ * which the composer puts into a sentence of its own with the file's name.
+ */
+export type UploadFailure = MessageData | string;
 
 /**
  * How files attach where an `attach` part is rendered: not known yet, through `attach`, or not at all, with why in the
- * reader's words, short ("no machine to upload to"): a send waiting to upload there fails with it.
+ * reader's words, as a sentence ("There is no machine to upload to."): a send handed over to upload there comes back
+ * without its files, saying it.
  */
 export type AttachReport =
 	| { readonly kind: "loading" }

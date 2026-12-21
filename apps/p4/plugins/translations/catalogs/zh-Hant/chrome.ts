@@ -7,6 +7,9 @@ import { afterHan, beforeHan, spaced } from "./spacing.ts";
 const USED: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" };
 const DAY: Intl.DateTimeFormatOptions = { dateStyle: "medium" };
 
+/** A list in a sentence, joined as the glossary joins one (、). */
+const list = (items: readonly string[]) => items.join("、");
+
 export const catalog = {
 	namespace: "pi.chrome",
 	locale: "zh-Hant",
@@ -45,7 +48,7 @@ export const catalog = {
 		policyBeingApplied: "套用中",
 		policyWaitingFor: (what: string) => `正在等待${afterHan(what)}`,
 		policyFailed: (why: string) => `無法套用：${why}`,
-		policyLocked: (fields: string) => `已鎖定：${fields}`,
+		policyLocked: (fields: readonly string[]) => `已鎖定：${list(fields)}`,
 		policyHeldClosed: (why: string) => `維持鎖定：${why}`,
 		policyReleased: (why: string) => `未生效：${why}`,
 		policyRestriction: (make: string, allow: number, deny: number) =>
@@ -74,7 +77,8 @@ export const catalog = {
 		whySource: "已安裝新版本",
 		restartPolicyWhy: "需要重新啟動：裝置原則已變更",
 		restartPolicy: "裝置原則",
-		policyChanged: (fields: string, origins: string) => `裝置原則已變更：${fields}（${origins}）`,
+		policyChanged: (fields: readonly string[], origins: readonly string[]) =>
+			`裝置原則已變更：${list(fields)}（${list(origins)}）`,
 		policyInvalid: "裝置原則有問題。修正之前，下次將無法啟動：",
 		policyCheck: "執行 pi-roam config check 可查看詳細資訊。",
 		ownFolderOff: (origin: string) =>
@@ -119,16 +123,17 @@ export const catalog = {
 		switchOwed: (why: string) => `已切換，但尚未套用到所有主機：${why}。請套用，或再切換一次。`,
 		refusedUnknown: (name: string) => `沒有名為${spaced(name)}的外掛程式。`,
 		cantSwitch: (plugin: string, why: string) => `無法切換${afterHan(plugin)}：${why}。`,
-		refusedAlso: (plugins: string) => `這也會一併切換${afterHan(plugins)}。`,
+		refusedAlso: (plugins: readonly string[]) => `這也會一併切換${afterHan(list(plugins))}。`,
+		refusals: (sentences: readonly string[]) => sentences.join(""),
 		alsoOffAsk: (title: string) => `要停用${spaced(title)}嗎？`,
 		alsoOffWhat: "仍啟用的外掛程式會在缺少它的情況下執行。",
-		alsoOffRow: (titles: string) => `一併停用${afterHan(titles)}（它們需要它）`,
-		offAct: (count: number) => `停用 ${count} 個外掛程式`,
+		alsoOffRow: (titles: readonly string[]) => `一併停用${afterHan(list(titles))}（它們需要它）`,
+		offAct: (count: number) => `停用 ${formatNumber(count)} 個外掛程式`,
 		offOne: (title: string) => `停用${afterHan(title)}`,
 		alsoOnAsk: (title: string) => `要啟用${spaced(title)}嗎？`,
 		alsoOnWhat: "若不一併啟用，此外掛程式會在缺少它們的情況下執行。",
-		alsoOnRow: (titles: string) => `一併啟用${afterHan(titles)}（它需要它們）`,
-		onAct: (count: number) => `啟用 ${count} 個外掛程式`,
+		alsoOnRow: (titles: readonly string[]) => `一併啟用${afterHan(list(titles))}（它需要它們）`,
+		onAct: (count: number) => `啟用 ${formatNumber(count)} 個外掛程式`,
 		onOne: (title: string) => `啟用${afterHan(title)}`,
 		refusedWhy: "被拒絕的原因",
 		shadowedBy: (folder: string) => `被${spaced(folder)}遮蔽：此 Pi 會載入自己的副本`,
@@ -201,7 +206,7 @@ export const catalog = {
 		listedFile: (file: string) => `列於${afterHan(file)}`,
 		listedAdmin: "裝置原則要求",
 		alsoAddedHere: "也已在此新增",
-		alsoFrom: (names: string) => `同一來源的其他外掛程式：${names}`,
+		alsoFrom: (names: readonly string[]) => `同一來源的其他外掛程式：${list(names)}`,
 		requested: (wanted: string) => `要求版本 ${wanted}`,
 		requestedRunning: (wanted: string, running: string) => `要求版本 ${wanted}，目前執行 ${running}`,
 		stepLooking: "查詢中…",
@@ -225,11 +230,11 @@ export const catalog = {
 		retrying: "重試中…",
 		remove: "移除",
 		removeAsk: (label: string) => `要移除${spaced(label)}嗎？`,
-		removeWhat: (names: string) => `它的外掛程式會停止（${names}）；它們的資料會保留。`,
+		removeWhat: (names: readonly string[]) => `它的外掛程式會停止（${list(names)}）；它們的資料會保留。`,
 		removeWhatNone: "它的外掛程式會停止；它們的資料會保留。",
 		neededBy: (plugin: string, requires: string) => `${beforeHan(plugin)}需要 ${requires}`,
 		dismiss: "關閉",
-		updateAll: (count: number) => `全部更新（${count}）`,
+		updateAll: (count: number) => `全部更新（${formatNumber(count)}）`,
 		updatingAll: "更新中…",
 		pluginUpdates: "外掛程式更新",
 		checkNow: "立即檢查",
@@ -267,7 +272,7 @@ export const catalog = {
 		role: "角色",
 		member: "使用者",
 		groups: "群組",
-		noGroups: "無",
+		groupNames: (names: readonly string[]) => (names.length === 0 ? "無" : list(names)),
 		close: "關閉",
 		back: "返回",
 		preferences: "偏好設定",

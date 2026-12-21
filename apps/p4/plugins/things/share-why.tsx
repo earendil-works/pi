@@ -1,9 +1,10 @@
 // Share's "Why?" (target §11, §14, §18): the row that decides a party's role, its rung and who set it, in words.
-// Who set it is named under the hidden-names rule (`ShareBy`): an agent the reader may not name is "an agent".
+// Who set it is named under the hidden-names rule (`ShareBy`): an agent the reader may not name is "an agent", in the
+// words after "by" (`byAgent`: languages that inflect take that case, not the base's `anAgent`).
 
 import { Text } from "@earendil-works/elanor-react";
 import type { MessagesOf, RoleValue, ShareRow, ShareSetter, Translator, WorkspaceId } from "@earendil-works/p4/v1";
-import { thingsMessages as messages, NO_TIME } from "@earendil-works/p4/v1";
+import { NO_TIME } from "@earendil-works/p4/v1";
 import { useMessages, useMessageText } from "@earendil-works/p4/v1/web";
 import { useCallback } from "react";
 import { page, RUNG_WORD } from "./page-messages.ts";
@@ -76,14 +77,13 @@ function linkLine(role: string, place: string | null, onThing: boolean, maker: s
 /** Who set a row (or made a link), in words (see the file's head). */
 export function useSetterText(): (by: ShareSetter) => string {
 	const { t } = useMessages(page);
-	const named = useMessages(messages).t;
 	return useCallback(
 		(by: ShareSetter) => {
 			switch (by.kind) {
 				case "person":
 					return by.name;
 				case "agent":
-					return by.unnamed ? named("anAgent") : by.name;
+					return by.unnamed ? t("byAgent") : by.name;
 				case "system":
 					return t(SYSTEM_WORD[by.as]);
 				case "plugin":
@@ -92,7 +92,7 @@ export function useSetterText(): (by: ShareSetter) => string {
 					return t("byRemoved");
 			}
 		},
-		[t, named],
+		[t],
 	);
 }
 

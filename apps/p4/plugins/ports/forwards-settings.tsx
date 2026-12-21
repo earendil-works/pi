@@ -197,11 +197,11 @@ export function OpenedBy({ opened }: { readonly opened: Opened | null }) {
 	);
 }
 
-/** "Opened by" a person's name as the reader may see it (themselves, an owner); "someone" where they can't. */
+/** "Opened by" a person's name as the reader may see it (themselves, an owner); "by someone" where they can't. */
 function OpenedByPerson({ person }: { readonly person: PersonId }) {
 	const { t } = useMessages(messages);
 	const held = usePerson(person, INFO);
-	return <>{t("openedByPerson", held.kind === "ready" ? held.held.data.info.name : t("aPerson"))}</>;
+	return <>{held.kind === "ready" ? t("openedByPerson", held.held.data.info.name) : t("openedBySomeone")}</>;
 }
 
 /** "Opened by the agents of" a session's name as the reader may see it; "a session" where they can't. */

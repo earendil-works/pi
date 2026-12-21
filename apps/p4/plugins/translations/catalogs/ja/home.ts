@@ -23,8 +23,8 @@ export const catalog = {
 		addingProvider: "アイテム（モデルプロバイダー）を追加しています。",
 		othersLine: (names: readonly string[]) => `グローバルには、すでに${LIST.format(names)}などのアイテムもあります。`,
 		showInGlobal: (name: string) => `${name}：グローバルで表示`,
-		addedLead: "グローバルに追加しました：",
-		addedTail: "。下位のすべてのプロジェクトとセッションがこれを継承します。",
+		addedLine: (name: string) =>
+			`グローバルに${name}を追加しました。下位のすべてのプロジェクトとセッションがこれを継承します。`,
 		notSignedIn: "未サインイン",
 		notSetUp: "未設定",
 		onlyThisDevice: "このデバイスのみ",

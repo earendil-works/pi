@@ -282,7 +282,7 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 	// The failures' Retry: every failed upload again, through the part it went through (its current code); one whose
 	// part loads stays as it was; one whose part left, or another plugin's in its place, retries nothing and says so.
 	// Held files never fail here: they upload in the session their send was handed over to.
-	const retry = useCallback(() => uploads.retry(report?.now ?? NOWHERE, t("retryGone")), [uploads, report, t]);
+	const retry = useCallback(() => uploads.retry(report?.now ?? NOWHERE), [uploads, report]);
 	useImperativeHandle(
 		props.ref,
 		() => ({

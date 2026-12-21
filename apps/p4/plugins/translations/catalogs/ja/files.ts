@@ -41,8 +41,11 @@ export const catalog = {
 		uploadFailed: "アップロードに失敗しました。",
 		attachRefused: "このマシンにアップロードする権限がありません。",
 		attachNowhere: "アップロード先のマシンがありません。",
-		attachLost: "接続が切れました。",
-		attachAnswered: (status: number) => `マシンがステータス${status}を返しました。`,
+		attachDenied: (name: string) =>
+			`${name}をアップロードできませんでした：このマシンにアップロードする権限がありません。`,
+		attachLost: (name: string) => `${name}をアップロードできませんでした：接続が切れました。`,
+		attachAnswered: (name: string, status: number) =>
+			`${name}をアップロードできませんでした：マシンがステータス${status}を返しました。`,
 		tooLarge: "このファイルはここでは表示できません。",
 		imageFailed: "この画像は表示できません。",
 		pictureShow: (name: string) => `${name}を表示`,

@@ -1,6 +1,6 @@
 // Traditional Chinese catalog for pi.backup.
 
-import { formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
+import { formatNumber, formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/backup";
 import { spaced } from "./spacing.ts";
 
@@ -26,15 +26,19 @@ export const catalog = {
 		clear: "清除",
 		notYet: "尚未備份",
 		sessions: "工作階段",
-		synced: "已備份",
-		retrying: "重試中",
-		paused: "已暫停",
-		stopped: "已停止",
+		sessionsSynced: "已備份",
+		sessionsRetrying: "重試中",
+		sessionsPaused: "已暫停",
+		sessionsStopped: "已停止",
+		stateCount: (count: number) => formatNumber(count),
+		sessionSynced: "已備份",
+		sessionStoppedWhy: (error: string) => `已停止：${error}`,
+		piSynced: "已備份",
+		piStoppedWhy: (error: string) => `已停止：${error}`,
 		uploading: "上傳中",
 		retryingWhy: (error: string) => `重試中：${error}`,
 		pausedOff: "已暫停：備份已關閉",
 		pausedNoTarget: "已暫停：尚未選擇位置",
-		stoppedWhy: (error: string) => `已停止：${error}`,
 		since: (at: number) => `自 ${formatTime(at, WHEN)} 起`,
 		more: "更多工作階段",
 		aSession: "某個工作階段",
@@ -67,7 +71,7 @@ export const catalog = {
 						: days === 1
 							? `上次備份：昨天 ${formatTime(at, CLOCK)}`
 							: `上次備份：${formatTime(at, WHEN)}`
-			} · ${sessions} 個工作階段`,
+			} · ${formatNumber(sessions)} 個工作階段`,
 		restoreUnnamed: "某個 Pi",
 		restoreKey: "復原金鑰",
 		restoreKeyNote: "選填：提供舊 Pi 的復原金鑰可保留其登入資訊。若未提供，您需要逐一重新登入。",
@@ -103,7 +107,9 @@ export const catalog = {
 		restoreStuck:
 			"還原在標記還原後的 Pi 之後失敗，且無法移除該標記。Pi 目前不接受任何變更，下次啟動時可能會成為還原後的 Pi。",
 		restorePulling: (done: number, total: number) =>
-			total === 0 ? "正在還原您的 Pi…" : `正在還原您的 Pi… 已完成 ${done} / ${total} 個工作階段`,
+			total === 0
+				? "正在還原您的 Pi…"
+				: `正在還原您的 Pi… 已完成 ${formatNumber(done)} / ${formatNumber(total)} 個工作階段`,
 		restoreElsewhere: "還原期間在其他地方所做的變更不會保留。",
 		restoreCancel: "取消",
 		notSupervised:

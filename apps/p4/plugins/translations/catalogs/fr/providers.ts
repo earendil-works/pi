@@ -18,6 +18,9 @@ function lifetime(seconds: number): string {
 	return formatNumber(seconds, SECONDS);
 }
 
+/** A list of variables, as this language joins it: one formatter, made once. */
+const LIST = new Intl.ListFormat("fr", { type: "conjunction" });
+
 export const catalog = {
 	namespace: "pi.providers",
 	locale: "fr",
@@ -119,11 +122,12 @@ export const catalog = {
 			"Les modèles de ce point de terminaison viennent de sa configuration : ajoutez-les dans ses paramètres.",
 		composeNoApi: (model: string) => `Modèle ${model} : aucun "api", ni sur le fournisseur ni sur le modèle.`,
 		composeNoAddress: (model: string) => `Modèle ${model} : aucun "baseUrl", ni sur le fournisseur ni sur le modèle.`,
-		keyMissing: (names: string) => `Sa clé est lue dans ${names}, qui n’est pas défini dans le shell de connexion.`,
+		keyMissing: (...names: string[]) =>
+			`Sa clé est lue dans ${LIST.format(names)}, qui ${names.length === 1 ? "n’est pas défini" : "ne sont pas définis"} dans le shell de connexion.`,
 		keyFailed: "La commande de sa clé a échoué.",
 		keyStopped: "Les variables du shell de connexion ne peuvent pas être lues pour le moment.",
-		headerMissing: (header: string, names: string) =>
-			`L’en-tête ${header} est lu dans ${names}, qui n’est pas défini dans le shell de connexion.`,
+		headerMissing: (header: string, ...names: string[]) =>
+			`L’en-tête ${header} est lu dans ${LIST.format(names)}, qui ${names.length === 1 ? "n’est pas défini" : "ne sont pas définis"} dans le shell de connexion.`,
 		headerFailed: (header: string) => `La commande de l’en-tête ${header} a échoué.`,
 		keySlow: "La lecture de sa clé a pris trop de temps.",
 		configStale: "La configuration de ce modèle a changé entre-temps. Réessayez.",
@@ -171,7 +175,7 @@ export const catalog = {
 		removeHeader: "Retirer",
 		headerSet: "Défini",
 		fromCommand: "Depuis une commande",
-		fromVariables: (names: string) => `Depuis ${names}`,
+		fromVariables: (names: readonly string[]) => `Depuis ${LIST.format(names)}`,
 		bearerHeader: "En-tête Bearer",
 		bearerHeaderHint: "Envoie la clé sous la forme Authorization: Bearer.",
 		editAsJson: "Modifier en JSON",

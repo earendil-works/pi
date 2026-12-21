@@ -9,6 +9,9 @@ const RESULT_FORMATS = {
 	year: { month: "short", day: "numeric", year: "numeric" },
 } as const;
 
+/** A list of commands, as this language joins it: one formatter, made once. */
+const LIST = new Intl.ListFormat("ja", { type: "conjunction" });
+
 export const catalog = {
 	namespace: "pi.commands",
 	locale: "ja",
@@ -40,7 +43,7 @@ export const catalog = {
 		editorFromPolicy: "デバイスポリシーから",
 		editorYours: "自分で設定",
 		editorRemoveKey: (key: string) => `${key}を削除`,
-		editorAlso: (titles: string) => `他の割り当て先：${titles}`,
+		editorAlso: (titles: readonly string[]) => `他の割り当て先：${LIST.format(titles)}`,
 		editorRemoved: (key: string) => `削除済み：${key}`,
 		editorRestore: "復元",
 		editorRestoreKey: (key: string) => `${key}を復元`,

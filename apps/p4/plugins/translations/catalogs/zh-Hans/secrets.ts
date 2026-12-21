@@ -37,15 +37,15 @@ export const catalog = {
 		macKeychainVault: "macOS 钥匙串",
 		macKeychainPrompt: "如果 macOS 请求访问权限，请在运行 Pi 的 Mac 上响应。",
 		macKeychainUnavailable: "此服务器无法读取保存此保险库密钥的 macOS 钥匙串。",
-		macKeychainBackup: "请为现有备份保留旧密钥，并为将来的恢复保留钥匙串中的该项。",
 		restoreNeedsFileVault: "恢复备份之前，请先完成所有保险库更改，并将此 Pi 切换到文件保险库。",
 		vaultUnavailable: "当前保险库不可用。",
 		vaultLoading: "正在加载保险库设置…",
 		vaultChanged: "保险库已在另一个窗口中更改。请检查当前保险库，然后重试。",
 		vaultPluginHelp: "创建兼容的保险库插件并重新加载此 Pi，即可在此处看到它。",
 		vaultChangeNotice: (destination: string) =>
-			`Pi 将在${spaced(destination)}中创建新密钥，并重新加密所有已保存的机密。`,
-		vaultBackupNotice: "请为现有备份保留旧密钥。",
+			`Pi 将在${spaced(destination)}中创建新密钥，并重新加密所有已保存的机密。请为现有备份保留旧密钥。`,
+		keychainChangeNotice: (destination: string) =>
+			`Pi 将在${spaced(destination)}中创建新密钥，并重新加密所有已保存的机密。请为现有备份保留旧密钥，并为将来的恢复保留钥匙串中的该项。`,
 		migrateQuestion: "迁移保险库？",
 		rotateQuestion: "轮换密钥？",
 		migrate: "迁移保险库",

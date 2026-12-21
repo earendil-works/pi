@@ -10,6 +10,8 @@ const MOMENT: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "me
 const CLOCK: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" };
 /** A count shortened (12.3K). */
 const COMPACT: Intl.NumberFormatOptions = { notation: "compact", maximumFractionDigits: 1 };
+/** Names listed as the language lists them ("a, b, and c"). */
+const LIST = new Intl.ListFormat("en", { type: "conjunction" });
 /** A cost in US dollars, small amounts to four places. */
 const DOLLARS: Intl.NumberFormatOptions = { style: "currency", currency: "USD", maximumFractionDigits: 4 };
 
@@ -109,8 +111,8 @@ export const messages = debugPlugin.messages({
 		/** A prompt change in the trace: the keys of the sections set and removed, the counts of tools added and removed. */
 		promptChange: (set: readonly string[], removed: readonly string[], toolsAdded: number, toolsRemoved: number) => {
 			const parts = [
-				set.length > 0 ? `set ${set.join(", ")}` : undefined,
-				removed.length > 0 ? `removed ${removed.join(", ")}` : undefined,
+				set.length > 0 ? `set ${LIST.format(set)}` : undefined,
+				removed.length > 0 ? `removed ${LIST.format(removed)}` : undefined,
 				toolsAdded > 0 ? `${formatNumber(toolsAdded)} ${toolsAdded === 1 ? "tool" : "tools"} added` : undefined,
 				toolsRemoved > 0
 					? `${formatNumber(toolsRemoved)} ${toolsRemoved === 1 ? "tool" : "tools"} removed`
@@ -190,7 +192,7 @@ export const messages = debugPlugin.messages({
 		scheduler: "Scheduler",
 		blocked: (reason: string) => `Blocked: ${reason}`,
 		/** What a task waits on: the other tasks, by their ids (`#12`). */
-		waitingOn: (tasks: readonly string[]) => `Waiting on ${tasks.join(", ")}`,
+		waitingOn: (tasks: readonly string[]) => `Waiting on ${LIST.format(tasks)}`,
 		sleepingUntil: (at: number) => `Sleeping until ${formatTime(at, CLOCK)}`,
 
 		// Data

@@ -27,9 +27,11 @@ export const catalog = {
 		cardGenerated: (model: string) => `Imágenes generadas con ${model}`,
 		cardGeneratedNothing: "Imágenes generadas",
 		itemGenerated: "Generada",
-		cardListing: (type: string) => `Listando modelos de tipo ${type}`,
+		cardListingImage: "Listando modelos de imagen",
+		cardListingClassifier: "Listando modelos de clasificación",
 		cardListingNothing: "Listando modelos",
-		cardListed: (type: string) => `Modelos de tipo ${type} listados`,
+		cardListedImage: "Modelos de imagen listados",
+		cardListedClassifier: "Modelos de clasificación listados",
 		cardListedNothing: "Modelos listados",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

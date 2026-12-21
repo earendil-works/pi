@@ -7,6 +7,7 @@ import type { messages } from "@earendil-works/p4/v1/debug";
 const MOMENT: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "medium" };
 const CLOCK: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" };
 const COMPACT: Intl.NumberFormatOptions = { notation: "compact", maximumFractionDigits: 1 };
+const LIST = new Intl.ListFormat("es", { type: "conjunction" });
 const DOLLARS: Intl.NumberFormatOptions = { style: "currency", currency: "USD", maximumFractionDigits: 4 };
 
 /** A span of milliseconds the way the trace shows it: 840 ms, 2,4 s, 3 min 12 s. */
@@ -105,8 +106,10 @@ export const catalog = {
 		noEntries: "Aún no hay nada aquí.",
 		promptChange: (set: readonly string[], removed: readonly string[], toolsAdded: number, toolsRemoved: number) => {
 			const parts = [
-				set.length > 0 ? `se ${set.length === 1 ? "definió" : "definieron"} ${set.join(", ")}` : undefined,
-				removed.length > 0 ? `se ${removed.length === 1 ? "quitó" : "quitaron"} ${removed.join(", ")}` : undefined,
+				set.length > 0 ? `se ${set.length === 1 ? "definió" : "definieron"} ${LIST.format(set)}` : undefined,
+				removed.length > 0
+					? `se ${removed.length === 1 ? "quitó" : "quitaron"} ${LIST.format(removed)}`
+					: undefined,
 				toolsAdded > 0
 					? `${formatNumber(toolsAdded)} ${toolsAdded === 1 ? "herramienta añadida" : "herramientas añadidas"}`
 					: undefined,
@@ -190,7 +193,7 @@ export const catalog = {
 		aborting: "interrumpiendo",
 		scheduler: "Planificador",
 		blocked: (reason: string) => `Bloqueada: ${reason}`,
-		waitingOn: (tasks: readonly string[]) => `Esperando a ${tasks.join(", ")}`,
+		waitingOn: (tasks: readonly string[]) => `Esperando a ${LIST.format(tasks)}`,
 		sleepingUntil: (at: number) => `En reposo hasta las ${formatTime(at, CLOCK)}`,
 
 		// Data

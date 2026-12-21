@@ -103,7 +103,12 @@ export function SwitchedRow({
 		// A proposal alone is asked; with a blocker beside it, it can't succeed: both are said.
 		if (only?.kind === "also" && rest.length === 0)
 			return setAsked({ request, also: request.on ? only.on : only.off });
-		setSaid(answer.refusals.map((refusal) => refusalWords(refusal, t, titleOf)).join(" "));
+		setSaid(
+			t(
+				"refusals",
+				answer.refusals.map((refusal) => refusalWords(refusal, t, titleOf)),
+			),
+		);
 	};
 	const send = async (next: boolean) => {
 		setGuess(next);
@@ -165,7 +170,7 @@ function AlsoConfirm({
 	const { t } = useMessages(messages);
 	const [all, setAll] = useState(true);
 	const { request, also } = asked;
-	const others = also.map(titleOf).join(", ");
+	const others = also.map(titleOf);
 	const count = request.plugins.length + also.length;
 	const act = request.on
 		? all
@@ -281,7 +286,7 @@ function refusalWords(refusal: SwitchRefusal, t: ChromeWords, titleOf: (name: st
 		case "locked":
 			return t("cantSwitch", titleOf(refusal.plugin), lockLine(refusal.by, t));
 		case "also":
-			return t("refusedAlso", [...refusal.off, ...refusal.on].map(titleOf).join(", "));
+			return t("refusedAlso", [...refusal.off, ...refusal.on].map(titleOf));
 		case "blocked":
 			return t(
 				"cantSwitch",

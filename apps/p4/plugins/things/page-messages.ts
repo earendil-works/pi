@@ -2,12 +2,14 @@
 // plugin's own catalog, apart from the base's `messages.ts` (which `/v1` exports), so a live apply of the things
 // plugin changes them with the components.
 
-import { formatTime, type Rung } from "@earendil-works/p4/v1";
+import { formatNumber, formatTime, type Rung } from "@earendil-works/p4/v1";
 import { thingsPlugin } from "./plugin.ts";
 
 /** How `linkUntil` shows a link's expiry: one options object, so Chord keeps one formatter per reader's language. */
 const UNTIL: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
 const SHORT_TIME: Intl.DateTimeFormatOptions = { timeStyle: "short" };
+/** How a message joins a list of names: as English does ("A, B, and C"); each catalog joins in its own language. */
+const LIST = new Intl.ListFormat("en", { type: "conjunction" });
 
 /** The page components' messages, by key. */
 export const page = thingsPlugin.messages(
@@ -141,12 +143,12 @@ export const page = thingsPlugin.messages(
 					: by === "organization"
 						? "Set by your organization's policy"
 						: "Set by device policy",
-			defaultsFrom: (by: string, fields: string): string =>
+			defaultsFrom: (by: string, fields: readonly string[]): string =>
 				by === "pi"
-					? `Default from pi.json: ${fields}`
+					? `Default from pi.json: ${LIST.format(fields)}`
 					: by === "organization"
-						? `Default from your organization's policy: ${fields}`
-						: `Default from device policy: ${fields}`,
+						? `Default from your organization's policy: ${LIST.format(fields)}`
+						: `Default from device policy: ${LIST.format(fields)}`,
 			notAvailable: "Not available",
 			// An app drawing a place it can't show (`app-cannot-show.tsx`): its line and the ways on.
 			appCannotShow: (app: string, place: string) => `${app} can't show ${place}.`,
@@ -241,7 +243,7 @@ export const page = thingsPlugin.messages(
 			pickerBackSessions: "Back to sessions",
 			pickerSessionStarted: (at: number) => `Started ${formatTime(at, UNTIL)}`,
 			pickerSessionContext: (place: string, time: string) => `${place} · ${time}`,
-			pickerMemberCount: (count: number) => (count === 1 ? "1 member" : `${count} members`),
+			pickerMemberCount: (count: number) => (count === 1 ? "1 member" : `${formatNumber(count)} members`),
 			pickerAgentScope: "Access applies to this session's main agent and subagents.",
 			clearRecipientSearch: "Clear recipient search",
 			addAgentPrivate:
@@ -272,6 +274,8 @@ export const page = thingsPlugin.messages(
 			elevatedShort: "elevated",
 			placeAbove: "a place above",
 			takeBackElevation: "Take back Admin",
+			// Who set a row or made a link, as the words after "by" (`useSetterText`): languages that inflect take that case.
+			byAgent: "an agent",
 			byRemoved: "someone removed",
 			bySystemOwner: "the system, as an owner",
 			bySystemMaker: "the system, as its maker",
@@ -307,12 +311,12 @@ export const page = thingsPlugin.messages(
 			revokeText: "Nobody can use it any more.",
 			revokePeople: (count: number) =>
 				count === 1 ? "Also revoke access for 1 person" : `Also revoke access for ${count} people`,
-			revokePeopleLine: (names: string) =>
-				`${names} lose only what this link added: a role they have otherwise stays.`,
-			revokePeopleGroupLine: (names: string, group: string) =>
-				`${names} lose only what this link added (its role, the ${group} membership): what they have otherwise stays.`,
-			revokeGoesLine: (names: string, count: number) =>
-				`${names} came in only through this link and ${count === 1 ? "is" : "are"} removed from this Pi, ${count === 1 ? "their" : "with their"} sign-ins ended.`,
+			revokePeopleLine: (names: readonly string[]) =>
+				`${LIST.format(names)} ${names.length === 1 ? "loses" : "lose"} only what this link added: a role they have otherwise stays.`,
+			revokePeopleGroupLine: (names: readonly string[], group: string) =>
+				`${LIST.format(names)} ${names.length === 1 ? "loses" : "lose"} only what this link added (its role, the ${group} membership): what they have otherwise stays.`,
+			revokeGoesLine: (names: readonly string[]) =>
+				`${LIST.format(names)} came in only through this link and ${names.length === 1 ? "is" : "are"} removed from this Pi, ${names.length === 1 ? "their" : "with their"} sign-ins ended.`,
 			// A row's sheet on a place's Settings face (`thing-row-sheet.tsx`, `share-rows.tsx`).
 			open: "Open",
 			hideHere: "Disable here",
@@ -352,7 +356,7 @@ export const page = thingsPlugin.messages(
 			noRoles: "No roles",
 			rolesCount: (role: string, count: number) => (count === 1 ? `${role}` : `${role} · +${count - 1}`),
 			signInsLastUsed: (at: number) => `Last used ${formatTime(at, UNTIL)}`,
-			signInsCount: (count: number) => (count === 1 ? "1 sign-in" : `${count} sign-ins`),
+			signInsCount: (count: number) => (count === 1 ? "1 sign-in" : `${formatNumber(count)} sign-ins`),
 			signIns: "Sign-ins",
 			noSignIns: "Not signed in",
 			personSheetLine: (what: string) => `Person · ${what}`,
@@ -424,7 +428,7 @@ export const page = thingsPlugin.messages(
 			hour: "1 hour",
 			inviteAdminMany: "Everyone who opens this link becomes an Admin here.",
 			inviteAdminManyThing: "Everyone who opens this link becomes an Admin of this thing.",
-			previewAgentMachines: (names: string) => `This session's agent works on: ${names}`,
+			previewAgentMachines: (names: readonly string[]) => `This session's agent works on: ${LIST.format(names)}`,
 			// A thing's Settings face: its head's line, an inherited part's line, its groups.
 			kindIn: (kind: string, place: string) => `${kind} · in ${place}`,
 			kindFrom: (kind: string, place: string) => `${kind} · from ${place}`,
@@ -470,10 +474,10 @@ export const page = thingsPlugin.messages(
 			moveUp: "Up",
 			moveConfirm: "Move",
 			moveNothingLost: "What is inherited here and who is here stay as they are.",
-			moveLostThings: (names: string) => `Stops coming here: ${names}`,
+			moveLostThings: (names: readonly string[]) => `Stops coming here: ${LIST.format(names)}`,
 			moveUnseenThings: (count: number) =>
 				count === 1 ? "1 more thing you can't see" : `${count} more things you can't see`,
-			moveLostPeople: (names: string) => `No longer here: ${names}`,
+			moveLostPeople: (names: readonly string[]) => `No longer here: ${LIST.format(names)}`,
 			moveUnseenPeople: (count: number) => (count === 1 ? "1 more person" : `${count} more people`),
 			moveGroupUses: (count: number) =>
 				count === 1

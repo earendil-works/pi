@@ -22,8 +22,8 @@ export const catalog = {
 		addingProvider: "Estás añadiendo un elemento: un proveedor de modelos.",
 		othersLine: (names: readonly string[]) => `Global ya contiene otros, como ${LIST.format(names)}.`,
 		showInGlobal: (name: string) => `${name}: mostrarlo en Global`,
-		addedLead: "Añadido a Global:",
-		addedTail: ". Lo heredan todos los proyectos y sesiones que hay dentro.",
+		addedLine: (name: string) =>
+			`Añadido a Global: ${name}. Lo heredan todos los proyectos y sesiones que hay dentro.`,
 		notSignedIn: "Sesión no iniciada",
 		notSetUp: "Sin configurar",
 		onlyThisDevice: "Solo en este dispositivo",

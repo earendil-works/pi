@@ -25,8 +25,8 @@ export const messages = homePlugin.messages({
 		// The things Global already holds, by name, in this language's list: the code puts a button at each name.
 		othersLine: (names: readonly string[]) => `Global already holds others, like ${LIST.format(names)}.`,
 		showInGlobal: (name: string) => `${name}: show it in Global`,
-		addedLead: "Added to Global:",
-		addedTail: ". Every project and session below inherits it.",
+		// What was added, by name: the code puts the name, in bold, where this language does.
+		addedLine: (name: string) => `Added to Global: ${name}. Every project and session below inherits it.`,
 		notSignedIn: "Not signed in",
 		notSetUp: "Not set up",
 		onlyThisDevice: "Only on this device",

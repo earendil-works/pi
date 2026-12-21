@@ -6,6 +6,9 @@ import type { messages } from "@earendil-works/p4/v1/web/chrome";
 const USED: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" };
 const DAY: Intl.DateTimeFormatOptions = { dateStyle: "medium" };
 
+/** A list in a sentence, as this language joins it: one formatter, made once. */
+const LIST = new Intl.ListFormat("es", { type: "conjunction" });
+
 export const catalog = {
 	namespace: "pi.chrome",
 	locale: "es",
@@ -46,7 +49,7 @@ export const catalog = {
 		policyBeingApplied: "Aplicando",
 		policyWaitingFor: (what: string) => `Esperando a ${what}`,
 		policyFailed: (why: string) => `No se pudo aplicar: ${why}`,
-		policyLocked: (fields: string) => `Bloqueado: ${fields}`,
+		policyLocked: (fields: readonly string[]) => `Bloqueado: ${LIST.format(fields)}`,
 		policyHeldClosed: (why: string) => `Bloqueo mantenido: ${why}`,
 		policyReleased: (why: string) => `Sin efecto: ${why}`,
 		policyRestriction: (make: string, allow: number, deny: number) =>
@@ -78,7 +81,8 @@ export const catalog = {
 		whySource: "nueva versión instalada",
 		restartPolicyWhy: "Reinicio necesario: cambios en la política del dispositivo",
 		restartPolicy: "política del dispositivo",
-		policyChanged: (fields: string, origins: string) => `Política del dispositivo modificada: ${fields} (${origins})`,
+		policyChanged: (fields: readonly string[], origins: readonly string[]) =>
+			`Política del dispositivo modificada: ${LIST.format(fields)} (${LIST.format(origins)})`,
 		policyInvalid:
 			"La política del dispositivo tiene un problema. El servidor no podrá volver a iniciarse hasta que se corrija:",
 		policyCheck: "pi-roam config check da más detalles.",
@@ -127,15 +131,16 @@ export const catalog = {
 			`Cambiado, pero aún no en todos los hosts: ${why}. Aplica los cambios o vuelve a cambiarlo.`,
 		refusedUnknown: (name: string) => `No hay ningún complemento llamado ${name}.`,
 		cantSwitch: (plugin: string, why: string) => `No se puede activar ni desactivar ${plugin}: ${why}.`,
-		refusedAlso: (plugins: string) => `Esto también activa o desactiva ${plugins}.`,
+		refusedAlso: (plugins: readonly string[]) => `Esto también activa o desactiva ${LIST.format(plugins)}.`,
+		refusals: (sentences: readonly string[]) => sentences.join(" "),
 		alsoOffAsk: (title: string) => `¿Desactivar ${title}?`,
 		alsoOffWhat: "Los complementos que sigan activados funcionarán sin él.",
-		alsoOffRow: (titles: string) => `Desactivar también ${titles} (lo necesitan)`,
+		alsoOffRow: (titles: readonly string[]) => `Desactivar también ${LIST.format(titles)} (lo necesitan)`,
 		offAct: (count: number) => `Desactivar ${formatNumber(count)} complementos`,
 		offOne: (title: string) => `Desactivar ${title}`,
 		alsoOnAsk: (title: string) => `¿Activar ${title}?`,
 		alsoOnWhat: "Si siguen desactivados, funcionará sin ellos.",
-		alsoOnRow: (titles: string) => `Activar también ${titles} (los necesita)`,
+		alsoOnRow: (titles: readonly string[]) => `Activar también ${LIST.format(titles)} (los necesita)`,
 		onAct: (count: number) => `Activar ${formatNumber(count)} complementos`,
 		onOne: (title: string) => `Activar ${title}`,
 		refusedWhy: "Por qué se rechaza",
@@ -212,7 +217,7 @@ export const catalog = {
 		listedFile: (file: string) => `Incluido en ${file}`,
 		listedAdmin: "Exigido por la política del dispositivo",
 		alsoAddedHere: "también añadido aquí",
-		alsoFrom: (names: string) => `También de esta fuente: ${names}`,
+		alsoFrom: (names: readonly string[]) => `También de esta fuente: ${LIST.format(names)}`,
 		requested: (wanted: string) => `Solicitado: ${wanted}`,
 		requestedRunning: (wanted: string, running: string) => `Solicitado: ${wanted}, en ejecución: ${running}`,
 		stepLooking: "Consultando…",
@@ -237,7 +242,8 @@ export const catalog = {
 		retrying: "Reintentando…",
 		remove: "Quitar",
 		removeAsk: (label: string) => `¿Quitar ${label}?`,
-		removeWhat: (names: string) => `Sus complementos se detienen (${names}); sus datos se conservan.`,
+		removeWhat: (names: readonly string[]) =>
+			`Sus complementos se detienen (${LIST.format(names)}); sus datos se conservan.`,
 		removeWhatNone: "Sus complementos se detienen; sus datos se conservan.",
 		neededBy: (plugin: string, requires: string) => `${plugin} necesita ${requires}`,
 		dismiss: "Descartar",
@@ -280,7 +286,7 @@ export const catalog = {
 		role: "Rol",
 		member: "Persona",
 		groups: "Grupos",
-		noGroups: "Ninguno",
+		groupNames: (names: readonly string[]) => (names.length === 0 ? "Ninguno" : LIST.format(names)),
 		close: "Cerrar",
 		back: "Atrás",
 		preferences: "Preferencias",

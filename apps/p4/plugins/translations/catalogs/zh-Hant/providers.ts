@@ -19,6 +19,9 @@ function lifetime(seconds: number): string {
 	return formatNumber(seconds, SECONDS);
 }
 
+/** A list of variables, joined as the glossary joins one (、). */
+const list = (items: readonly string[]) => items.join("、");
+
 export const catalog = {
 	namespace: "pi.providers",
 	locale: "zh-Hant",
@@ -109,11 +112,11 @@ export const catalog = {
 		noModelsRefresh: "此端點的模型來自其設定：請在它的設定中新增。",
 		composeNoApi: (model: string) => `模型${afterHan(model)}：供應商與模型上都沒有 "api"。`,
 		composeNoAddress: (model: string) => `模型${afterHan(model)}：供應商與模型上都沒有 "baseUrl"。`,
-		keyMissing: (names: string) => `它的金鑰讀取${afterHan(names)}，但登入 Shell 中未設定。`,
+		keyMissing: (...names: string[]) => `它的金鑰讀取${afterHan(list(names))}，但登入 Shell 中未設定。`,
 		keyFailed: "它的金鑰指令執行失敗。",
 		keyStopped: "目前無法讀取登入 Shell 的變數。",
-		headerMissing: (header: string, names: string) =>
-			`標頭 ${header} 讀取${afterHan(names)}，但登入 Shell 中未設定。`,
+		headerMissing: (header: string, ...names: string[]) =>
+			`標頭 ${header} 讀取${afterHan(list(names))}，但登入 Shell 中未設定。`,
 		headerFailed: (header: string) => `標頭 ${header} 的指令執行失敗。`,
 		keySlow: "取得它的金鑰耗時過久。",
 		configStale: "此模型的設定在此期間已變更。請再試一次。",
@@ -156,7 +159,7 @@ export const catalog = {
 		removeHeader: "移除",
 		headerSet: "已設定",
 		fromCommand: "來自指令",
-		fromVariables: (names: string) => `來自${afterHan(names)}`,
+		fromVariables: (names: readonly string[]) => `來自${afterHan(list(names))}`,
 		bearerHeader: "Bearer 標頭",
 		bearerHeaderHint: "以 Authorization: Bearer 傳送金鑰。",
 		editAsJson: "以 JSON 編輯",

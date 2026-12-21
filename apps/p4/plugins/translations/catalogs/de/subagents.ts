@@ -3,6 +3,8 @@
 import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/subagents";
 
+const COUNTS = new Intl.ListFormat("de", { type: "unit" });
+
 export const catalog = {
 	namespace: "pi.subagents",
 	locale: "de",
@@ -18,7 +20,8 @@ export const catalog = {
 		listTitle: "Subagenten",
 		runningCount: (count: number) => `${formatNumber(count)} laufend`,
 		failedCount: (count: number) => `${formatNumber(count)} fehlgeschlagen`,
-		summaryLabel: (title: string, counts: string) => `${title}: ${counts}`,
+		allCount: (count: number) => formatNumber(count),
+		summaryLabel: (title: string, counts: readonly string[]) => `${title}: ${COUNTS.format(counts)}`,
 		filter: "Nach Name filtern",
 		groupFailed: "Fehlgeschlagen",
 		groupRunning: "Laufend",

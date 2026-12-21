@@ -10,6 +10,9 @@ const RESULT_FORMATS = {
 	year: { month: "short", day: "numeric", year: "numeric" },
 } as const;
 
+/** A list of commands, joined as the glossary joins one (、). */
+const list = (items: readonly string[]) => items.join("、");
+
 export const catalog = {
 	namespace: "pi.commands",
 	locale: "zh-Hans",
@@ -41,7 +44,7 @@ export const catalog = {
 		editorFromPolicy: "来自设备策略",
 		editorYours: "你的",
 		editorRemoveKey: (key: string) => `移除 ${key}`,
-		editorAlso: (titles: string) => `也用于：${titles}`,
+		editorAlso: (titles: readonly string[]) => `也用于：${list(titles)}`,
 		editorRemoved: (key: string) => `已移除：${key}`,
 		editorRestore: "恢复",
 		editorRestoreKey: (key: string) => `恢复 ${key}`,

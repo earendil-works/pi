@@ -7,6 +7,7 @@ import type { messages } from "@earendil-works/p4/v1/debug";
 const MOMENT: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "medium" };
 const CLOCK: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" };
 const COMPACT: Intl.NumberFormatOptions = { notation: "compact", maximumFractionDigits: 1 };
+const LIST = new Intl.ListFormat("de", { type: "conjunction" });
 const DOLLARS: Intl.NumberFormatOptions = { style: "currency", currency: "USD", maximumFractionDigits: 4 };
 
 /** A span of milliseconds the way the trace shows it: 840 ms, 2,4 s, 3 min 12 s. */
@@ -105,8 +106,8 @@ export const catalog = {
 		noEntries: "Noch nichts hier.",
 		promptChange: (set: readonly string[], removed: readonly string[], toolsAdded: number, toolsRemoved: number) => {
 			const parts = [
-				set.length > 0 ? `${set.join(", ")} gesetzt` : undefined,
-				removed.length > 0 ? `${removed.join(", ")} entfernt` : undefined,
+				set.length > 0 ? `${LIST.format(set)} gesetzt` : undefined,
+				removed.length > 0 ? `${LIST.format(removed)} entfernt` : undefined,
 				toolsAdded > 0
 					? `${formatNumber(toolsAdded)} ${toolsAdded === 1 ? "Werkzeug" : "Werkzeuge"} hinzugefügt`
 					: undefined,
@@ -190,7 +191,7 @@ export const catalog = {
 		aborting: "wird abgebrochen",
 		scheduler: "Planer",
 		blocked: (reason: string) => `Blockiert: ${reason}`,
-		waitingOn: (tasks: readonly string[]) => `Wartet auf ${tasks.join(", ")}`,
+		waitingOn: (tasks: readonly string[]) => `Wartet auf ${LIST.format(tasks)}`,
 		sleepingUntil: (at: number) => `Schläft bis ${formatTime(at, CLOCK)}`,
 
 		// Data

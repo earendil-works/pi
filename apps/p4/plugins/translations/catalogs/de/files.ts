@@ -41,8 +41,10 @@ export const catalog = {
 		uploadFailed: "Das Hochladen ist fehlgeschlagen.",
 		attachRefused: "Du darfst auf diesen Rechner nichts hochladen.",
 		attachNowhere: "Es gibt keinen Rechner zum Hochladen.",
-		attachLost: "Die Verbindung wurde unterbrochen.",
-		attachAnswered: (status: number) => `Der Rechner antwortete mit ${status}.`,
+		attachDenied: (name: string) => `${name} wurde nicht hochgeladen: Du darfst auf diesen Rechner nichts hochladen.`,
+		attachLost: (name: string) => `${name} wurde nicht hochgeladen: Die Verbindung wurde unterbrochen.`,
+		attachAnswered: (name: string, status: number) =>
+			`${name} wurde nicht hochgeladen: Der Rechner antwortete mit ${status}.`,
 		tooLarge: "Diese Datei kann hier nicht angezeigt werden.",
 		imageFailed: "Dieses Bild kann nicht angezeigt werden.",
 		pictureShow: (name: string) => `${name} ansehen`,

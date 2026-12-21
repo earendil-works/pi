@@ -23,6 +23,8 @@ const KILODOLLARS: Intl.NumberFormatOptions = {
 const CENTS: Intl.NumberFormatOptions = { style: "currency", currency: "USD" };
 const FRACTION: Intl.NumberFormatOptions = { style: "currency", currency: "USD", maximumSignificantDigits: 2 };
 const PERCENT: Intl.NumberFormatOptions = { style: "percent" };
+const LIST = new Intl.ListFormat("ko", { type: "conjunction" });
+
 /** An amount as exact as it is worth reading: "$12.40", "$0.031", "$0.00". */
 function exactDollars(amount: number): string {
 	return formatNumber(amount, amount === 0 || amount >= 1 ? CENTS : FRACTION);
@@ -208,29 +210,27 @@ export const catalog = {
 		uploadedFile: "파일",
 		attach: "파일 첨부",
 		uploading: (name: string) => `${name} 업로드 중`,
-		uploadFailedTip: (why: string) => `업로드 실패: ${why}`,
 		fileSize: (bytes: number) => formatBytes(bytes),
 		uploadsAtSend: "보낼 때 업로드됩니다",
 		sendingOnce: (files: number) =>
 			files === 1 ? "파일 업로드가 끝나면 보냅니다" : `파일 ${formatNumber(files)}개의 업로드가 끝나면 보냅니다`,
-		attachNothing: "여기에는 파일을 받는 곳이 없습니다",
+		attachNothing: "여기에는 파일을 받는 곳이 없습니다.",
 		handedUploading: "파일 업로드 중…",
 		handedSending: "보내는 중…",
 		handedNotSent: "세션은 만들어졌지만 이 메시지를 세션에 보내지 못했습니다.",
-		didntUpload: (failed: readonly { readonly name: string; readonly why: string }[]) =>
-			failed.length === 1
-				? `${failed[0]?.name}을(를) 업로드하지 못했습니다: ${sentence(failed[0]?.why ?? "")}`
-				: `파일 ${formatNumber(failed.length)}개를 업로드하지 못했습니다: ${failed.map(({ name, why }) => `${name} (${why})`).join(", ")}.`,
+		didntUpload: (name: string, why: string) => `${name}을(를) 업로드하지 못했습니다. ${sentence(why)}`,
+		uploadsFailed: (sentences: readonly string[]) => sentences.join(" "),
 		retry: "다시 시도",
-		retryGone: "업로드하던 곳을 여기서 더 이상 사용할 수 없으니 다시 첨부하세요",
+		uploadGone: (name: string) =>
+			`${name}을(를) 업로드하지 못했습니다: 업로드하던 곳을 여기서 더 이상 사용할 수 없습니다. 다시 첨부하세요.`,
 		uploadStranded: (names: readonly string[]) =>
 			names.length === 1
 				? `보내지 않음: ${names[0]}은(는) 업데이트 전에 업로드를 시작했습니다. 업로드가 끝난 뒤 보내거나 제거하세요.`
-				: `보내지 않음: ${names.join(", ")}은(는) 업데이트 전에 업로드를 시작했습니다. 업로드가 끝난 뒤 보내거나 제거하세요.`,
+				: `보내지 않음: ${LIST.format(names)}은(는) 업데이트 전에 업로드를 시작했습니다. 업로드가 끝난 뒤 보내거나 제거하세요.`,
 		uploadUnheld: (names: readonly string[]) =>
 			names.length === 1
 				? `보내지 않음: ${names[0]}은(는) 업데이트 전에 첨부되었습니다. 다시 첨부하거나 제거하세요.`
-				: `보내지 않음: ${names.join(", ")}은(는) 업데이트 전에 첨부되었습니다. 다시 첨부하거나 제거하세요.`,
+				: `보내지 않음: ${LIST.format(names)}은(는) 업데이트 전에 첨부되었습니다. 다시 첨부하거나 제거하세요.`,
 		leftOut: (names: readonly string[], limit: string) =>
 			`파일 ${formatNumber(names.length)}개를 첨부하지 못했습니다: ${names
 				.map((name) => `${name}이(가) ${limit}보다 큽니다`)

@@ -39,16 +39,18 @@ export const messages = portsPlugin.messages({
 		name: "Name",
 		namePlaceholder: "Optional",
 		portOf: (port: number) => `Port ${port}`,
+		/** A named forward's port when its link is public: one text, so each language agrees "Public" with "Port". */
+		portPublic: (port: number) => `Port ${port} · Public`,
 		publicLabel: "Anyone with the link",
 		openPublicHint: "Leave unchecked to limit access to the signed-in owner",
 		publicHint: "When off, only the signed-in owner can open this link.",
-		// How a forward was opened: by a person (their name, or `aPerson`), by a session's agents (its name, or
-		// `aSession`).
+		// How a forward was opened: by a person (their name, or `openedBySomeone` where the reader can't see it), by a
+		// session's agents (its name, or `aSession`).
 		openedByPerson: (person: string) => `Opened by ${person}`,
+		openedBySomeone: "Opened by someone",
 		openedByAgents: (session: string) => `Opened by the agents of ${session}`,
 		openedElsewhere: "Not opened by this Pi",
 		aSession: "a session",
-		aPerson: "someone",
 		publicShort: "Public",
 		address: "Address",
 		publicAddress: "Public address",

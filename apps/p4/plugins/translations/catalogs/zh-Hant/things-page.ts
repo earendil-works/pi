@@ -1,11 +1,12 @@
 // Traditional Chinese catalog for pi.things.page.
 
-import { formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
+import { formatNumber, formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages as page } from "@earendil-works/p4/v1/things";
 import { afterHan, beforeHan, spaced } from "./spacing.ts";
 
 const UNTIL: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
 const SHORT_TIME: Intl.DateTimeFormatOptions = { timeStyle: "short" };
+const LIST = new Intl.ListFormat("zh-Hant", { type: "conjunction" });
 
 export const catalog = {
 	namespace: "pi.things.page",
@@ -119,12 +120,12 @@ export const catalog = {
 					: "未在此套用：由裝置原則設定",
 		lockedBy: (by: string) =>
 			by === "pi" ? "已在 pi.json 中設定" : by === "organization" ? "由您組織的原則設定" : "由裝置原則設定",
-		defaultsFrom: (by: string, fields: string) =>
+		defaultsFrom: (by: string, fields: readonly string[]) =>
 			by === "pi"
-				? `來自 pi.json 的預設值：${fields}`
+				? `來自 pi.json 的預設值：${LIST.format(fields)}`
 				: by === "organization"
-					? `來自您組織原則的預設值：${fields}`
-					: `來自裝置原則的預設值：${fields}`,
+					? `來自您組織原則的預設值：${LIST.format(fields)}`
+					: `來自裝置原則的預設值：${LIST.format(fields)}`,
 		notAvailable: "無法使用",
 		appCannotShow: (app: string, place: string) => `${beforeHan(app)}無法顯示${afterHan(place)}。`,
 		openDefault: "以預設方式開啟",
@@ -210,7 +211,7 @@ export const catalog = {
 		pickerBackSessions: "返回工作階段",
 		pickerSessionStarted: (at: number) => `開始於 ${formatTime(at, UNTIL)}`,
 		pickerSessionContext: (place: string, time: string) => `${place} · ${time}`,
-		pickerMemberCount: (count: number) => `${count} 位成員`,
+		pickerMemberCount: (count: number) => `${formatNumber(count)} 位成員`,
 		pickerAgentScope: "存取權適用於此工作階段的主代理與子代理。",
 		clearRecipientSearch: "清除接收者搜尋",
 		addAgentPrivate: "Pi 會將此工作階段設為私人，以限制誰能使用代理的新存取權。只有管理員會保留繼承的存取權。",
@@ -234,6 +235,7 @@ export const catalog = {
 		elevatedShort: "已提升權限",
 		placeAbove: "上層位置",
 		takeBackElevation: "收回管理員權限",
+		byAgent: "某個代理",
 		byRemoved: "已移除的使用者",
 		bySystemOwner: "系統（以擁有者身分）",
 		bySystemMaker: "系統（以建立者身分）",
@@ -267,11 +269,12 @@ export const catalog = {
 		revokeTitle: (name: string) => `要撤銷「${name}」嗎？`,
 		revokeText: "之後沒有人能再使用它。",
 		revokePeople: (count: number) => `同時撤銷 ${count} 位使用者的存取權`,
-		revokePeopleLine: (names: string) => `${beforeHan(names)}只會失去此連結所給予的部分：其另外擁有的角色會保留。`,
-		revokePeopleGroupLine: (names: string, group: string) =>
-			`${beforeHan(names)}只會失去此連結所給予的部分（其角色及${spaced(group)}的成員資格）：其另外擁有的會保留。`,
-		revokeGoesLine: (names: string, _count: number) =>
-			`${beforeHan(names)}僅透過此連結加入，將從此 Pi 移除，其登入也會結束。`,
+		revokePeopleLine: (names: readonly string[]) =>
+			`${beforeHan(LIST.format(names))}只會失去此連結所給予的部分：其另外擁有的角色會保留。`,
+		revokePeopleGroupLine: (names: readonly string[], group: string) =>
+			`${beforeHan(LIST.format(names))}只會失去此連結所給予的部分（其角色及${spaced(group)}的成員資格）：其另外擁有的會保留。`,
+		revokeGoesLine: (names: readonly string[]) =>
+			`${beforeHan(LIST.format(names))}僅透過此連結加入，將從此 Pi 移除，其登入也會結束。`,
 		open: "開啟",
 		hideHere: "在此停用",
 		kindLivesIn: (kind: string, place: string) => `${kind} · 位於${afterHan(place)}`,
@@ -307,7 +310,7 @@ export const catalog = {
 		noRoles: "沒有角色",
 		rolesCount: (role: string, count: number) => (count === 1 ? role : `${role} · +${count - 1}`),
 		signInsLastUsed: (at: number) => `上次使用：${formatTime(at, UNTIL)}`,
-		signInsCount: (count: number) => `${count} 個登入`,
+		signInsCount: (count: number) => `${formatNumber(count)} 個登入`,
 		signIns: "登入",
 		noSignIns: "未登入",
 		personSheetLine: (what: string) => `使用者 · ${what}`,
@@ -371,7 +374,7 @@ export const catalog = {
 		hour: "1 小時",
 		inviteAdminMany: "任何開啟此連結的人都會成為此處的管理員。",
 		inviteAdminManyThing: "任何開啟此連結的人都會成為此項目的管理員。",
-		previewAgentMachines: (names: string) => `此工作階段的代理在以下機器上工作：${names}`,
+		previewAgentMachines: (names: readonly string[]) => `此工作階段的代理在以下機器上工作：${LIST.format(names)}`,
 		kindIn: (kind: string, place: string) => `${kind} · 位於${afterHan(place)}`,
 		kindFrom: (kind: string, place: string) => `${kind} · 來自${afterHan(place)}`,
 		inPlace: (place: string) => `位於${afterHan(place)}`,
@@ -412,9 +415,9 @@ export const catalog = {
 		moveUp: "上一層",
 		moveConfirm: "移動",
 		moveNothingLost: "此處繼承的內容與此處的成員都維持不變。",
-		moveLostThings: (names: string) => `此處將不再繼承：${names}`,
+		moveLostThings: (names: readonly string[]) => `此處將不再繼承：${LIST.format(names)}`,
 		moveUnseenThings: (count: number) => `另有 ${count} 個您看不到的項目`,
-		moveLostPeople: (names: string) => `將不再位於此處：${names}`,
+		moveLostPeople: (names: readonly string[]) => `將不再位於此處：${LIST.format(names)}`,
 		moveUnseenPeople: (count: number) => `另有 ${count} 位使用者`,
 		moveGroupUses: (count: number) => `將移除 ${count} 項在該處無法使用的群組角色或邀請連結`,
 		moveChoices: (count: number, what: string, thing: string) =>

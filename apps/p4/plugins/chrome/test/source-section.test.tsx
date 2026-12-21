@@ -136,7 +136,7 @@ describe("the Plugins page's plugin sources", () => {
 		await page.user.click(await found('[data-chrome-source-act="remove"]'));
 		const confirm = await found('[data-chrome-source-remove-confirm="npm:@acme/polls"]');
 		assert.ok(confirm.textContent?.includes("Remove npm:@acme/polls?"));
-		assert.ok(confirm.textContent?.includes("Its plugins stop (acme.polls, acme.stats); their data stays."));
+		assert.ok(confirm.textContent?.includes("Its plugins stop (acme.polls and acme.stats); their data stays."));
 		await page.user.click(await found("[data-things-confirm-go]"));
 		await waitFor(() =>
 			assert.deepEqual(stand.calls.at(-1), { method: "removeSource", args: { source: "npm:@acme/polls" } }),

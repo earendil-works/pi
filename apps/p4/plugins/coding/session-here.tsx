@@ -80,7 +80,7 @@ export function SessionHere({ session }: { readonly session: SessionId }) {
 						{others > 0 ? (
 							<span className={styles.herePart} data-coding-here-part="here">
 								<span aria-hidden className={styles.hereLive} data-coding-here-live="" />
-								<span className={styles.hereNames}>{crowded ? named[0] : named.join(", ")}</span>
+								<span className={styles.hereNames}>{crowded ? named[0] : list.format(named)}</span>
 								{crowded ? <span className={styles.hereRest}>{t("hereRest", others - 1)}</span> : null}
 							</span>
 						) : granted > 0 ? (

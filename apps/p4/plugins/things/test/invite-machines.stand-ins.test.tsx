@@ -92,7 +92,7 @@ describe("a session's invite sheet on stand-ins (desktop)", () => {
 			},
 		);
 		await page.user.click(await present("[data-things-share-links] [data-things-invite-open]"));
-		await waitFor(() => assert.equal(machines(), "This session's agent works on: Box, This device"));
+		await waitFor(() => assert.equal(machines(), "This session's agent works on: Box and This device"));
 		// The machines don't depend on the link: asked once, still shown once the link is a Viewer's.
 		await page.user.click(await present('[data-things-invite-role] [role="combobox"]'));
 		// Base UI's select keeps its popup in the document while closed, taking no pointer: picked once open (`data-open`).
@@ -100,7 +100,7 @@ describe("a session's invite sheet on stand-ins (desktop)", () => {
 		await present('[data-things-invite-role="viewer"]');
 		assert.equal(
 			machines(),
-			"This session's agent works on: Box, This device",
+			"This session's agent works on: Box and This device",
 			"the agents' machines stay as the link changes",
 		);
 		assert.equal(

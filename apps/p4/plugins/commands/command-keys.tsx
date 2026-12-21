@@ -148,7 +148,7 @@ export function CommandKeys({ row, apple, owner, titleOf, write }: CommandKeysPr
 					{at === 0 ? add : null}
 					{key.also.length === 0 ? null : (
 						<span className={styles.also} data-key-also="">
-							{t("editorAlso", key.also.map(titleOf).join(", "))}
+							{t("editorAlso", key.also.map(titleOf))}
 						</span>
 					)}
 				</div>

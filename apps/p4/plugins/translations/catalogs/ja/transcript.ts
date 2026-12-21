@@ -23,6 +23,8 @@ const KILODOLLARS: Intl.NumberFormatOptions = {
 const CENTS: Intl.NumberFormatOptions = { style: "currency", currency: "USD" };
 const FRACTION: Intl.NumberFormatOptions = { style: "currency", currency: "USD", maximumSignificantDigits: 2 };
 const PERCENT: Intl.NumberFormatOptions = { style: "percent" };
+const LIST = new Intl.ListFormat("ja", { type: "conjunction" });
+
 /** An amount as exact as it is worth reading: "$12.40", "$0.031", "$0.00". */
 function exactDollars(amount: number): string {
 	return formatNumber(amount, amount === 0 || amount >= 1 ? CENTS : FRACTION);
@@ -208,28 +210,26 @@ export const catalog = {
 		uploadedFile: "ファイル",
 		attach: "ファイルを添付",
 		uploading: (name: string) => `${name}をアップロード中`,
-		uploadFailedTip: (why: string) => `アップロードに失敗しました：${why}`,
 		fileSize: (bytes: number) => formatBytes(bytes),
 		uploadsAtSend: "送信時にアップロード",
 		sendingOnce: (files: number) => `ファイル${formatNumber(files)}個のアップロード完了後に送信`,
-		attachNothing: "ここではファイルを受け付けていません",
+		attachNothing: "ここではファイルを受け付けていません。",
 		handedUploading: "ファイルをアップロード中…",
 		handedSending: "送信中…",
 		handedNotSent: "セッションは作成されましたが、このメッセージを送信できませんでした。",
-		didntUpload: (failed: readonly { readonly name: string; readonly why: string }[]) =>
-			failed.length === 1
-				? `${failed[0]?.name}をアップロードできませんでした：${sentence(failed[0]?.why ?? "")}`
-				: `ファイル${formatNumber(failed.length)}個をアップロードできませんでした：${failed.map(({ name, why }) => `${name}（${why}）`).join("、")}。`,
+		didntUpload: (name: string, why: string) => `${name}をアップロードできませんでした。${sentence(why)}`,
+		uploadsFailed: (sentences: readonly string[]) => sentences.join(""),
 		retry: "再試行",
-		retryGone: "アップロード先がここでは利用できなくなりました。もう一度添付してください",
+		uploadGone: (name: string) =>
+			`${name}をアップロードできませんでした：アップロード先がここでは利用できなくなりました。もう一度添付してください。`,
 		uploadStranded: (names: readonly string[]) =>
 			names.length === 1
 				? `未送信：${names[0]}のアップロードは更新前に始まりました。アップロードが完了してから送信するか、外してください。`
-				: `未送信：${names.join("、")}のアップロードは更新前に始まりました。アップロードが完了してから送信するか、外してください。`,
+				: `未送信：${LIST.format(names)}のアップロードは更新前に始まりました。アップロードが完了してから送信するか、外してください。`,
 		uploadUnheld: (names: readonly string[]) =>
 			names.length === 1
 				? `未送信：${names[0]}は更新前に添付されました。もう一度添付するか、外してください。`
-				: `未送信：${names.join("、")}は更新前に添付されました。もう一度添付するか、外してください。`,
+				: `未送信：${LIST.format(names)}は更新前に添付されました。もう一度添付するか、外してください。`,
 		leftOut: (names: readonly string[], limit: string) =>
 			`ファイル${formatNumber(names.length)}個を添付できませんでした：${names
 				.map((name) => `${name}は${limit}を超えています`)

@@ -153,13 +153,13 @@ export function isCompatibleApi(api: string): api is CompatibleApi {
 
 /** What `problem` says to people and agents, value-free: the variables it misses by name, never a value or a command. */
 export function problemMessage(problem: KeyProblem): MessageData {
-	const names = problem.variables.map((name) => `$${name}`).join(", ");
+	const names = problem.variables.map((name) => `$${name}`);
 	if (problem.kind === "stopped") return messages.message("keyStopped");
 	if (problem.in === "key") {
-		return problem.kind === "missing" ? messages.message("keyMissing", names) : messages.message("keyFailed");
+		return problem.kind === "missing" ? messages.message("keyMissing", ...names) : messages.message("keyFailed");
 	}
 	const header = problem.header ?? "";
 	return problem.kind === "missing"
-		? messages.message("headerMissing", header, names)
+		? messages.message("headerMissing", header, ...names)
 		: messages.message("headerFailed", header);
 }

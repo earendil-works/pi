@@ -37,7 +37,6 @@ export const catalog = {
 		macKeychainVault: "macOSキーチェーン",
 		macKeychainPrompt: "macOSがアクセスを求めた場合は、Piが動作しているMacで応答してください。",
 		macKeychainUnavailable: "このサーバーは、この保管庫のキーを保持するmacOSキーチェーンを読み取れません。",
-		macKeychainBackup: "既存のバックアップ用に古いキーを、今後の復元用にキーチェーンの項目を保管しておいてください。",
 		restoreNeedsFileVault:
 			"バックアップを復元する前に、進行中の保管庫の変更を完了し、このPiをファイル保管庫に切り替えてください。",
 		vaultUnavailable: "現在の保管庫は利用できません。",
@@ -45,8 +44,9 @@ export const catalog = {
 		vaultChanged: "別のウィンドウで保管庫が変更されました。現在の保管庫を確認して、もう一度お試しください。",
 		vaultPluginHelp: "互換性のある保管庫プラグインを作成し、このPiを再読み込みすると、ここに表示されます。",
 		vaultChangeNotice: (destination: string) =>
-			`Piは${destination}に新しいキーを作成し、保存されたすべてのシークレットを再暗号化します。`,
-		vaultBackupNotice: "既存のバックアップ用に古いキーを保管しておいてください。",
+			`Piは${destination}に新しいキーを作成し、保存されたすべてのシークレットを再暗号化します。既存のバックアップ用に古いキーを保管しておいてください。`,
+		keychainChangeNotice: (destination: string) =>
+			`Piは${destination}に新しいキーを作成し、保存されたすべてのシークレットを再暗号化します。既存のバックアップ用に古いキーを、今後の復元用にキーチェーンの項目を保管しておいてください。`,
 		migrateQuestion: "保管庫を移行しますか？",
 		rotateQuestion: "キーをローテーションしますか？",
 		migrate: "保管庫を移行",

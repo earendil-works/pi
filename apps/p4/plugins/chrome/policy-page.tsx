@@ -216,7 +216,7 @@ function fieldText(
 function lockText(lock: NonNullable<PolicyValues["entries"][number]["lock"]>, t: ChromeWords, text: Texts): string {
 	switch (lock.kind) {
 		case "inForce":
-			return t("policyLocked", lock.fields.join(", "));
+			return t("policyLocked", lock.fields);
 		case "applying":
 			return t("policyBeingApplied");
 		case "waiting":

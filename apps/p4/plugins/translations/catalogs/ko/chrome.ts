@@ -6,6 +6,9 @@ import type { messages } from "@earendil-works/p4/v1/web/chrome";
 const USED: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" };
 const DAY: Intl.DateTimeFormatOptions = { dateStyle: "medium" };
 
+/** A list in a sentence, as this language joins it: one formatter, made once. */
+const LIST = new Intl.ListFormat("ko", { type: "conjunction" });
+
 export const catalog = {
 	namespace: "pi.chrome",
 	locale: "ko",
@@ -44,7 +47,7 @@ export const catalog = {
 		policyBeingApplied: "적용 중",
 		policyWaitingFor: (what: string) => `${what} 대기 중`,
 		policyFailed: (why: string) => `적용하지 못함: ${why}`,
-		policyLocked: (fields: string) => `잠김: ${fields}`,
+		policyLocked: (fields: readonly string[]) => `잠김: ${LIST.format(fields)}`,
 		policyHeldClosed: (why: string) => `잠금 유지됨: ${why}`,
 		policyReleased: (why: string) => `적용되지 않음: ${why}`,
 		policyRestriction: (make: string, allow: number, deny: number) =>
@@ -74,7 +77,8 @@ export const catalog = {
 		whySource: "새 버전 설치됨",
 		restartPolicyWhy: "다시 시작 필요: 기기 정책 변경됨",
 		restartPolicy: "기기 정책",
-		policyChanged: (fields: string, origins: string) => `기기 정책 변경됨: ${fields} (${origins})`,
+		policyChanged: (fields: readonly string[], origins: readonly string[]) =>
+			`기기 정책 변경됨: ${LIST.format(fields)} (${LIST.format(origins)})`,
 		policyInvalid: "기기 정책에 문제가 있습니다. 문제를 해결할 때까지 서버가 다음번에 시작되지 않습니다:",
 		policyCheck: "자세한 내용은 pi-roam config check에서 확인하세요.",
 		ownFolderOff: (origin: string) =>
@@ -120,15 +124,16 @@ export const catalog = {
 			`전환되었지만 아직 모든 호스트에 반영되지 않았습니다: ${why}. 적용하거나 다시 전환하세요.`,
 		refusedUnknown: (name: string) => `이름이 ${name}인 플러그인이 없습니다.`,
 		cantSwitch: (plugin: string, why: string) => `${plugin}을(를) 전환할 수 없습니다: ${why}.`,
-		refusedAlso: (plugins: string) => `${plugins}도 함께 전환됩니다.`,
+		refusedAlso: (plugins: readonly string[]) => `${LIST.format(plugins)}도 함께 전환됩니다.`,
+		refusals: (sentences: readonly string[]) => sentences.join(" "),
 		alsoOffAsk: (title: string) => `${title}을(를) 끌까요?`,
 		alsoOffWhat: "켜진 채로 남는 플러그인은 이 플러그인 없이 실행됩니다.",
-		alsoOffRow: (titles: string) => `${titles}도 함께 끄기 (이 플러그인이 필요함)`,
+		alsoOffRow: (titles: readonly string[]) => `${LIST.format(titles)}도 함께 끄기 (이 플러그인이 필요함)`,
 		offAct: (count: number) => `플러그인 ${formatNumber(count)}개 끄기`,
 		offOne: (title: string) => `${title} 끄기`,
 		alsoOnAsk: (title: string) => `${title}을(를) 켤까요?`,
 		alsoOnWhat: "필요한 플러그인을 꺼 두면 이 플러그인은 그 플러그인 없이 실행됩니다.",
-		alsoOnRow: (titles: string) => `${titles}도 함께 켜기 (이 플러그인에 필요함)`,
+		alsoOnRow: (titles: readonly string[]) => `${LIST.format(titles)}도 함께 켜기 (이 플러그인에 필요함)`,
 		onAct: (count: number) => `플러그인 ${formatNumber(count)}개 켜기`,
 		onOne: (title: string) => `${title} 켜기`,
 		refusedWhy: "거부된 이유",
@@ -201,7 +206,7 @@ export const catalog = {
 		listedFile: (file: string) => `${file}에 등록됨`,
 		listedAdmin: "기기 정책에서 필수로 지정",
 		alsoAddedHere: "여기서도 추가됨",
-		alsoFrom: (names: string) => `이 소스의 다른 플러그인: ${names}`,
+		alsoFrom: (names: readonly string[]) => `이 소스의 다른 플러그인: ${LIST.format(names)}`,
 		requested: (wanted: string) => `요청: ${wanted}`,
 		requestedRunning: (wanted: string, running: string) => `요청: ${wanted}, 실행 중: ${running}`,
 		stepLooking: "조회 중…",
@@ -225,7 +230,8 @@ export const catalog = {
 		retrying: "다시 시도 중…",
 		remove: "제거",
 		removeAsk: (label: string) => `${label}을(를) 제거할까요?`,
-		removeWhat: (names: string) => `이 소스의 플러그인(${names})이 중지됩니다. 데이터는 유지됩니다.`,
+		removeWhat: (names: readonly string[]) =>
+			`이 소스의 플러그인(${LIST.format(names)})이 중지됩니다. 데이터는 유지됩니다.`,
 		removeWhatNone: "이 소스의 플러그인이 중지됩니다. 데이터는 유지됩니다.",
 		neededBy: (plugin: string, requires: string) => `${plugin}에 ${requires} 필요`,
 		dismiss: "닫기",
@@ -267,7 +273,7 @@ export const catalog = {
 		role: "역할",
 		member: "사용자",
 		groups: "그룹",
-		noGroups: "없음",
+		groupNames: (names: readonly string[]) => (names.length === 0 ? "없음" : LIST.format(names)),
 		close: "닫기",
 		back: "뒤로",
 		preferences: "환경설정",

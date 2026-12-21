@@ -42,9 +42,13 @@ export function ForwardDisclosure(props: Detail) {
 				<ValueRow
 					label={title}
 					description={
-						[row.name === "" ? "" : t("portOf", row.port), row.public ? t("publicShort") : ""]
-							.filter(Boolean)
-							.join(" · ") || undefined
+						row.name === ""
+							? row.public
+								? t("publicShort")
+								: undefined
+							: row.public
+								? t("portPublic", row.port)
+								: t("portOf", row.port)
 					}
 					control={
 						<ProgressiveDisclosure.Trigger

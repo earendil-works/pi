@@ -170,7 +170,7 @@ describe("the AGENTS.md files a place's Settings list, at each place, on stand-i
 		const rows = p.screen.getAllByRole("switch");
 		assert.deepEqual(
 			rows.map((row) => row.closest("label")?.textContent),
-			["This Pi's machine (global)", "The session's machine (global)", "Working folder and parents"],
+			["Home folder on this Pi's machine", "Home folder on the session's machine", "Working folder and parents"],
 		);
 		assert.ok(rows.every((row) => row.hasAttribute("data-disabled") && row.hasAttribute("data-checked")));
 		assert.deepEqual(p.errors, []);

@@ -164,7 +164,7 @@ function useSummaryWords(counts: Counts): readonly SummaryWord[] {
 	const first: SummaryWord =
 		counts.running > 0
 			? { key: "running", text: t("runningCount", counts.running) }
-			: { key: "all", text: String(all) };
+			: { key: "all", text: t("allCount", all) };
 	return counts.failed > 0 ? [first, { key: "failed", text: t("failedCount", counts.failed) }] : [first];
 }
 
@@ -205,7 +205,15 @@ const SummaryChip = memo(function SummaryChip({
 					data-subagents-summary-state={working ? "running" : "resting"}
 					render={
 						<button
-							aria-label={quiet ? title : t("summaryLabel", title, words.map(({ text }) => text).join(", "))}
+							aria-label={
+								quiet
+									? title
+									: t(
+											"summaryLabel",
+											title,
+											words.map(({ text }) => text),
+										)
+							}
 							type="button"
 						/>
 					}

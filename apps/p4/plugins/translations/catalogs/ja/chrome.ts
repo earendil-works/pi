@@ -6,6 +6,9 @@ import type { messages } from "@earendil-works/p4/v1/web/chrome";
 const USED: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" };
 const DAY: Intl.DateTimeFormatOptions = { dateStyle: "medium" };
 
+/** A list in a sentence, as this language joins it: one formatter, made once. */
+const LIST = new Intl.ListFormat("ja", { type: "conjunction" });
+
 export const catalog = {
 	namespace: "pi.chrome",
 	locale: "ja",
@@ -44,7 +47,7 @@ export const catalog = {
 		policyBeingApplied: "適用中",
 		policyWaitingFor: (what: string) => `${what}を待機中`,
 		policyFailed: (why: string) => `適用できませんでした：${why}`,
-		policyLocked: (fields: string) => `ロック中：${fields}`,
+		policyLocked: (fields: readonly string[]) => `ロック中：${LIST.format(fields)}`,
 		policyHeldClosed: (why: string) => `利用不可のまま：${why}`,
 		policyReleased: (why: string) => `未適用：${why}`,
 		policyRestriction: (make: string, allow: number, deny: number) =>
@@ -74,7 +77,8 @@ export const catalog = {
 		whySource: "新しいバージョンをインストール済み",
 		restartPolicyWhy: "再起動が必要：デバイスポリシーが変更されました",
 		restartPolicy: "デバイスポリシー",
-		policyChanged: (fields: string, origins: string) => `デバイスポリシーが変更されました：${fields}（${origins}）`,
+		policyChanged: (fields: readonly string[], origins: readonly string[]) =>
+			`デバイスポリシーが変更されました：${LIST.format(fields)}（${LIST.format(origins)}）`,
 		policyInvalid: "デバイスポリシーに問題があります。修正されるまで、次回の起動は拒否されます：",
 		policyCheck: "詳しくはpi-roam config checkで確認できます。",
 		ownFolderOff: (origin: string) =>
@@ -121,15 +125,16 @@ export const catalog = {
 			`切り替えましたが、まだすべてのホストには反映されていません：${why}。適用するか、もう一度切り替えてください。`,
 		refusedUnknown: (name: string) => `${name}という名前のプラグインはありません。`,
 		cantSwitch: (plugin: string, why: string) => `${plugin}は切り替えられません：${why}。`,
-		refusedAlso: (plugins: string) => `これにより${plugins}も切り替わります。`,
+		refusedAlso: (plugins: readonly string[]) => `これにより${LIST.format(plugins)}も切り替わります。`,
+		refusals: (sentences: readonly string[]) => sentences.join(""),
 		alsoOffAsk: (title: string) => `${title}をオフにしますか？`,
 		alsoOffWhat: "オンのままのプラグインは、これなしで動作します。",
-		alsoOffRow: (titles: string) => `${titles}もオフにする（これが必要なため）`,
+		alsoOffRow: (titles: readonly string[]) => `${LIST.format(titles)}もオフにする（これが必要なため）`,
 		offAct: (count: number) => `${formatNumber(count)}個のプラグインをオフにする`,
 		offOne: (title: string) => `${title}をオフにする`,
 		alsoOnAsk: (title: string) => `${title}をオンにしますか？`,
 		alsoOnWhat: "オフのままにすると、それらなしで動作します。",
-		alsoOnRow: (titles: string) => `${titles}もオンにする（これらが必要なため）`,
+		alsoOnRow: (titles: readonly string[]) => `${LIST.format(titles)}もオンにする（これらが必要なため）`,
 		onAct: (count: number) => `${formatNumber(count)}個のプラグインをオンにする`,
 		onOne: (title: string) => `${title}をオンにする`,
 		refusedWhy: "拒否された理由",
@@ -204,7 +209,7 @@ export const catalog = {
 		listedFile: (file: string) => `${file}に記載`,
 		listedAdmin: "デバイスポリシーで必須",
 		alsoAddedHere: "ここでも追加済み",
-		alsoFrom: (names: string) => `同じソースから：${names}`,
+		alsoFrom: (names: readonly string[]) => `同じソースから：${LIST.format(names)}`,
 		requested: (wanted: string) => `要求：${wanted}`,
 		requestedRunning: (wanted: string, running: string) => `要求：${wanted}、実行中：${running}`,
 		stepLooking: "確認中…",
@@ -228,7 +233,8 @@ export const catalog = {
 		retrying: "再試行中…",
 		remove: "削除",
 		removeAsk: (label: string) => `${label}を削除しますか？`,
-		removeWhat: (names: string) => `このソースのプラグイン（${names}）は停止します。データは残ります。`,
+		removeWhat: (names: readonly string[]) =>
+			`このソースのプラグイン（${LIST.format(names)}）は停止します。データは残ります。`,
 		removeWhatNone: "このソースのプラグインは停止します。データは残ります。",
 		neededBy: (plugin: string, requires: string) => `${plugin}には${requires}が必要です`,
 		dismiss: "閉じる",
@@ -271,7 +277,7 @@ export const catalog = {
 		role: "ロール",
 		member: "ユーザー",
 		groups: "グループ",
-		noGroups: "なし",
+		groupNames: (names: readonly string[]) => (names.length === 0 ? "なし" : LIST.format(names)),
 		close: "閉じる",
 		back: "戻る",
 		preferences: "環境設定",

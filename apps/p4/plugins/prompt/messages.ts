@@ -28,8 +28,9 @@ export const messages = promptPlugin.messages({
 		agentsFilesNowhere: "This session works on no machine.",
 		agentsFilesSession: "Files for this session",
 		agentsFilesNew: "Files for new sessions",
-		serverGlobal: "This Pi's machine (global)",
-		machineGlobal: "The session's machine (global)",
+		// The home folder's file (~/.config/pi), on each machine: not "global", which names the top place.
+		serverGlobal: "Home folder on this Pi's machine",
+		machineGlobal: "Home folder on the session's machine",
 		workingFolder: "Working folder and parents",
 		skillsTitle: "Skills",
 		// What hiding the skills from above means at a place (`thingPage`'s `hiddenLine`).

@@ -13,6 +13,9 @@ function lifetime(seconds: number): string {
 	return `${formatNumber(seconds)}秒`;
 }
 
+/** A list of variables, as this language joins it: one formatter, made once. */
+const LIST = new Intl.ListFormat("ja", { type: "conjunction" });
+
 export const catalog = {
 	namespace: "pi.providers",
 	locale: "ja",
@@ -107,11 +110,11 @@ export const catalog = {
 		noModelsRefresh: "このエンドポイントのモデルは構成で決まります。設定で追加してください。",
 		composeNoApi: (model: string) => `モデル${model}："api"がプロバイダーにもモデルにもありません。`,
 		composeNoAddress: (model: string) => `モデル${model}："baseUrl"がプロバイダーにもモデルにもありません。`,
-		keyMissing: (names: string) => `キーが参照する${names}が、ログインシェルで設定されていません。`,
+		keyMissing: (...names: string[]) => `キーが参照する${LIST.format(names)}が、ログインシェルで設定されていません。`,
 		keyFailed: "キーのコマンドが失敗しました。",
 		keyStopped: "現在、ログインシェルの変数を読み取れません。",
-		headerMissing: (header: string, names: string) =>
-			`ヘッダー${header}が参照する${names}が、ログインシェルで設定されていません。`,
+		headerMissing: (header: string, ...names: string[]) =>
+			`ヘッダー${header}が参照する${LIST.format(names)}が、ログインシェルで設定されていません。`,
 		headerFailed: (header: string) => `ヘッダー${header}のコマンドが失敗しました。`,
 		keySlow: "キーの取得に時間がかかりすぎました。",
 		configStale: "操作中にこのモデルの構成が変更されました。もう一度お試しください。",
@@ -159,7 +162,7 @@ export const catalog = {
 		removeHeader: "削除",
 		headerSet: "設定済み",
 		fromCommand: "コマンドから",
-		fromVariables: (names: string) => `${names}から`,
+		fromVariables: (names: readonly string[]) => `${LIST.format(names)}から`,
 		bearerHeader: "Bearerヘッダー",
 		bearerHeaderHint: "キーをAuthorization: Bearerとして送信します。",
 		editAsJson: "JSONとして編集",

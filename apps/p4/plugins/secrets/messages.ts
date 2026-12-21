@@ -34,15 +34,16 @@ export const messages = secretsPlugin.messages({
 		macKeychainVault: "macOS Keychain",
 		macKeychainPrompt: "If macOS asks for access, respond on the Mac running Pi.",
 		macKeychainUnavailable: "This server can't read the macOS Keychain that holds this vault's key.",
-		macKeychainBackup: "Keep the old key for existing backups and the Keychain item for future restores.",
 		restoreNeedsFileVault: "Finish any vault change and switch this Pi to File vault before restoring a backup.",
 		vaultUnavailable: "The current vault is unavailable.",
 		vaultLoading: "Loading vault settings…",
 		vaultChanged: "The vault changed in another window. Review the current vault and try again.",
 		vaultPluginHelp: "Create a compatible vault plugin and reload this Pi to see it here.",
 		vaultChangeNotice: (destination: string) =>
-			`Pi will create a new key in ${destination} and re-encrypt all saved secrets.`,
-		vaultBackupNotice: "Keep the old key for existing backups.",
+			`Pi will create a new key in ${destination} and re-encrypt all saved secrets. Keep the old key for existing backups.`,
+		// The same notice when the new key goes to the macOS Keychain.
+		keychainChangeNotice: (destination: string) =>
+			`Pi will create a new key in ${destination} and re-encrypt all saved secrets. Keep the old key for existing backups and the Keychain item for future restores.`,
 		migrateQuestion: "Migrate vault?",
 		rotateQuestion: "Rotate key?",
 		migrate: "Migrate vault",

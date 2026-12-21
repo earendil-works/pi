@@ -22,6 +22,7 @@ import { collected } from "../../../test/until.ts";
 import type { Message, UploadChip } from "../chips.tsx";
 import type { Attach, AttachReport } from "../contract.web.ts";
 import { type DraftStore, draftStoreOf, useDraftStore } from "../draft.ts";
+import { messages } from "../messages.ts";
 import {
 	ATTACH_MAX,
 	type AttachPartName,
@@ -50,6 +51,9 @@ function partsNow(part: AttachPartName, report: AttachReport): AttachPartNow {
 
 /** An upload chip in the draft. */
 const CHIP = { kind: "upload", id: "chip-1", label: "crash.log" } as const;
+
+/** What a failed `crash.log` says once its part attaches no more. */
+const GONE = messages.message("uploadGone", "crash.log");
 
 let uploads: DraftUploads | undefined;
 let store: DraftStore | undefined;
@@ -195,7 +199,7 @@ describe("a draft's uploads", () => {
 		assert.deepEqual(target.uploads.notices().failed, [{ name: "b.txt", why: "connection lost" }]);
 		assert.deepEqual(uploads.notices().failed, [], "nothing said where it came from");
 		const again = attachStandIn();
-		target.uploads.retry(partsNow(FILES, { kind: "attach", attach: again.attach }), "gone");
+		target.uploads.retry(partsNow(FILES, { kind: "attach", attach: again.attach }));
 		assert.deepEqual(again.uploaded, ["b.txt"], "retried through its part");
 	});
 
@@ -277,14 +281,14 @@ describe("a draft's uploads", () => {
 		await waitFor(() => assert.equal(uploads.state(chip!.id)?.kind, "failed"));
 		// Its part gone, or attaching nowhere: nothing retried, the failure says why.
 		const other = attachStandIn();
-		uploads.retry(partsNow({ part: "other", plugin: "pi.files" }, { kind: "attach", attach: other.attach }), "gone");
+		uploads.retry(partsNow({ part: "other", plugin: "pi.files" }, { kind: "attach", attach: other.attach }));
 		assert.deepEqual(other.uploaded, [], "no other part takes it");
-		assert.deepEqual(uploads.state(chip!.id), { kind: "failed", name: "crash.log", why: "gone" });
-		uploads.retry(partsNow(FILES, { kind: "none", why: "no machine" }), "gone");
-		assert.deepEqual(uploads.state(chip!.id), { kind: "failed", name: "crash.log", why: "gone" });
+		assert.deepEqual(uploads.state(chip!.id), { kind: "failed", name: "crash.log", why: GONE });
+		uploads.retry(partsNow(FILES, { kind: "none", why: "no machine" }));
+		assert.deepEqual(uploads.state(chip!.id), { kind: "failed", name: "crash.log", why: GONE });
 		// The part's current code: retried through it, once; never the first one.
 		const current = attachStandIn();
-		uploads.retry(partsNow(FILES, { kind: "attach", attach: current.attach }), "gone");
+		uploads.retry(partsNow(FILES, { kind: "attach", attach: current.attach }));
 		assert.deepEqual(current.uploaded, ["crash.log"], "through the part's current Attach");
 		assert.deepEqual(first.uploaded, ["crash.log"], "the first never again");
 		assert.equal(uploads.state(chip!.id)?.kind, "uploading");
@@ -300,9 +304,9 @@ describe("a draft's uploads", () => {
 		await waitFor(() => assert.equal(uploads.state(chip!.id)?.kind, "failed"));
 		const another = attachStandIn();
 		const now = partsNow({ part: FILES.part, plugin: "acme.files" }, { kind: "attach", attach: another.attach });
-		uploads.retry(now, "gone");
+		uploads.retry(now);
 		assert.deepEqual(another.uploaded, [], "another plugin never gets the file");
-		assert.deepEqual(uploads.state(chip!.id), { kind: "failed", name: "crash.log", why: "gone" });
+		assert.deepEqual(uploads.state(chip!.id), { kind: "failed", name: "crash.log", why: GONE });
 	});
 
 	// Hot swap review (Astra): Retry while the part's new generation loaded said the part was gone.
@@ -312,10 +316,10 @@ describe("a draft's uploads", () => {
 		const [chip] = uploads.attach([new File(["x"], "crash.log")], { ...FILES, attach: first.attach });
 		first.fail("crash.log", "no machine");
 		await waitFor(() => assert.equal(uploads.state(chip!.id)?.kind, "failed"));
-		uploads.retry(partsNow(FILES, { kind: "loading" }), "gone");
+		uploads.retry(partsNow(FILES, { kind: "loading" }));
 		assert.deepEqual(uploads.state(chip!.id), { kind: "failed", name: "crash.log", why: "no machine" });
 		const current = attachStandIn();
-		uploads.retry(partsNow(FILES, { kind: "attach", attach: current.attach }), "gone");
+		uploads.retry(partsNow(FILES, { kind: "attach", attach: current.attach }));
 		assert.deepEqual(current.uploaded, ["crash.log"], "asked once it attaches");
 	});
 

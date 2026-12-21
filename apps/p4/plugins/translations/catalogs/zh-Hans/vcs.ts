@@ -38,7 +38,7 @@ export const catalog = {
 		manyFiles: "更改的文件很多：在文件列表中选择一个以查看其差异。",
 		foldersInList: "包含大量文件的新文件夹列在文件列表中：在其中选择一个文件以查看其差异。",
 		allFiles: "所有文件",
-		largeDiff: (size: number) => `此差异较大（${size} KB）。`,
+		largeDiff: (size: number) => `此差异较大（${formatNumber(size)} KB）。`,
 		showDiff: "显示差异",
 		noChanges: "此范围内没有更改。",
 		unified: "统一",

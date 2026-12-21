@@ -389,7 +389,10 @@ function HeaderValue({ header }: { readonly header: HeaderShown }) {
 		case "config-value":
 			return header.command
 				? t("fromCommand")
-				: t("fromVariables", header.variables.map((name) => `$${name}`).join(", "));
+				: t(
+						"fromVariables",
+						header.variables.map((name) => `$${name}`),
+					);
 		case "set":
 			return t("headerSet");
 	}

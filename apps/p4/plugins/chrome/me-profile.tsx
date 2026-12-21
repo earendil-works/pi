@@ -56,7 +56,7 @@ export function Profile() {
 				<ValueRow
 					data={{ "data-me-groups": "" }}
 					label={t("groups")}
-					value={groups === undefined ? "" : groups.length === 0 ? t("noGroups") : groups.join(", ")}
+					value={groups === undefined ? "" : t("groupNames", groups)}
 				/>
 				{added?.map(({ part, component: Row }) => (
 					<Row key={part} />

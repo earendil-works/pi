@@ -46,10 +46,7 @@ export function FilePolicyLines({ row }: { readonly row: ManagedRow }) {
 					{t(
 						"defaultsFrom",
 						by,
-						policy.defaults
-							.filter((one) => one.by === by)
-							.map(({ field }) => field)
-							.join(", "),
+						policy.defaults.filter((one) => one.by === by).map(({ field }) => field),
 					)}
 				</RowNote>
 			))}

@@ -53,7 +53,7 @@ export const catalog = {
 		noteHint: "代理應該查看什麼？（選填）",
 		send: "傳送",
 		sentRegion: "檢視中顯示的內容",
-		sentItems: (count: number) => `${count} 個元素`,
+		sentItems: (count: number) => `${formatNumber(count)} 個元素`,
 		follow: (name: string) => `跟隨${spaced(name)}的檢視`,
 		stopFollowing: (name: string) => `停止跟隨${afterHan(name)}`,
 		following: (name: string) => `正在跟隨${afterHan(name)}`,

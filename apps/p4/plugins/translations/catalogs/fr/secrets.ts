@@ -37,8 +37,6 @@ export const catalog = {
 		macKeychainVault: "Trousseau macOS",
 		macKeychainPrompt: "Si macOS demande l’accès, répondez sur le Mac où Pi s’exécute.",
 		macKeychainUnavailable: "Ce serveur ne peut pas lire le trousseau macOS qui contient la clé de ce coffre.",
-		macKeychainBackup:
-			"Conservez l’ancienne clé pour les sauvegardes existantes et l’élément du trousseau pour les restaurations futures.",
 		restoreNeedsFileVault:
 			"Terminez tout changement de coffre et faites passer ce Pi au coffre fichier avant de restaurer une sauvegarde.",
 		vaultUnavailable: "Le coffre actuel est indisponible.",
@@ -46,8 +44,9 @@ export const catalog = {
 		vaultChanged: "Le coffre a changé dans une autre fenêtre. Vérifiez le coffre actuel et réessayez.",
 		vaultPluginHelp: "Créez un plugin de coffre compatible et rechargez ce Pi pour le voir ici.",
 		vaultChangeNotice: (destination: string) =>
-			`Pi va créer une nouvelle clé dans ${destination} et chiffrer à nouveau tous les secrets enregistrés.`,
-		vaultBackupNotice: "Conservez l’ancienne clé pour les sauvegardes existantes.",
+			`Pi va créer une nouvelle clé dans ${destination} et chiffrer à nouveau tous les secrets enregistrés. Conservez l’ancienne clé pour les sauvegardes existantes.`,
+		keychainChangeNotice: (destination: string) =>
+			`Pi va créer une nouvelle clé dans ${destination} et chiffrer à nouveau tous les secrets enregistrés. Conservez l’ancienne clé pour les sauvegardes existantes et l’élément du trousseau pour les restaurations futures.`,
 		migrateQuestion: "Migrer le coffre ?",
 		rotateQuestion: "Renouveler la clé ?",
 		migrate: "Migrer le coffre",

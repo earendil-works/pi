@@ -5,6 +5,7 @@ import type { messages as page } from "@earendil-works/p4/v1/things";
 
 const UNTIL: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
 const SHORT_TIME: Intl.DateTimeFormatOptions = { timeStyle: "short" };
+const LIST = new Intl.ListFormat("fr", { type: "conjunction" });
 
 export const catalog = {
 	namespace: "pi.things.page",
@@ -136,12 +137,12 @@ export const catalog = {
 				: by === "organization"
 					? "Défini par la stratégie de votre organisation"
 					: "Défini par la stratégie de l’appareil",
-		defaultsFrom: (by: string, fields: string) =>
+		defaultsFrom: (by: string, fields: readonly string[]) =>
 			by === "pi"
-				? `Valeurs par défaut de pi.json : ${fields}`
+				? `Valeurs par défaut de pi.json : ${LIST.format(fields)}`
 				: by === "organization"
-					? `Valeurs par défaut de la stratégie de votre organisation : ${fields}`
-					: `Valeurs par défaut de la stratégie de l’appareil : ${fields}`,
+					? `Valeurs par défaut de la stratégie de votre organisation : ${LIST.format(fields)}`
+					: `Valeurs par défaut de la stratégie de l’appareil : ${LIST.format(fields)}`,
 		notAvailable: "Non disponible",
 		appCannotShow: (app: string, place: string) => `${app} ne peut pas afficher ${place}.`,
 		openDefault: "Ouvrir avec la vue par défaut",
@@ -258,6 +259,7 @@ export const catalog = {
 		elevatedShort: "élévation",
 		placeAbove: "un emplacement au-dessus",
 		takeBackElevation: "Retirer les droits d’administrateur",
+		byAgent: "un agent",
 		byRemoved: "une personne retirée",
 		bySystemOwner: "le système, en tant que propriétaire",
 		bySystemMaker: "le système, en tant que créateur",
@@ -295,12 +297,12 @@ export const catalog = {
 			count === 1
 				? "Révoquer aussi l’accès d’une personne"
 				: `Révoquer aussi l’accès de ${formatNumber(count)} personnes`,
-		revokePeopleLine: (names: string) =>
-			`Pour ${names}, seul ce que ce lien a ajouté est retiré : un rôle obtenu autrement est conservé.`,
-		revokePeopleGroupLine: (names: string, group: string) =>
-			`Pour ${names}, seul ce que ce lien a ajouté est retiré (son rôle, l’appartenance à ${group}) : ce qui a été obtenu autrement est conservé.`,
-		revokeGoesLine: (names: string, count: number) =>
-			`Seul ce lien a fait entrer ${names} : ${count === 1 ? "cette personne est retirée" : "ces personnes sont retirées"} de ce Pi et ${count === 1 ? "ses" : "leurs"} connexions prennent fin.`,
+		revokePeopleLine: (names: readonly string[]) =>
+			`Pour ${LIST.format(names)}, seul ce que ce lien a ajouté est retiré : un rôle obtenu autrement est conservé.`,
+		revokePeopleGroupLine: (names: readonly string[], group: string) =>
+			`Pour ${LIST.format(names)}, seul ce que ce lien a ajouté est retiré (son rôle, l’appartenance à ${group}) : ce qui a été obtenu autrement est conservé.`,
+		revokeGoesLine: (names: readonly string[]) =>
+			`Seul ce lien a fait entrer ${LIST.format(names)} : ${names.length === 1 ? "cette personne est retirée" : "ces personnes sont retirées"} de ce Pi et ${names.length === 1 ? "ses" : "leurs"} connexions prennent fin.`,
 		open: "Ouvrir",
 		hideHere: "Désactiver ici",
 		kindLivesIn: (kind: string, place: string) => `${kind} · se trouve dans ${place}`,
@@ -402,7 +404,8 @@ export const catalog = {
 		hour: "1 heure",
 		inviteAdminMany: "Toute personne qui ouvre ce lien devient administrateur ici.",
 		inviteAdminManyThing: "Toute personne qui ouvre ce lien devient administrateur de cet élément.",
-		previewAgentMachines: (names: string) => `L’agent de cette session travaille sur : ${names}`,
+		previewAgentMachines: (names: readonly string[]) =>
+			`L’agent de cette session travaille sur : ${LIST.format(names)}`,
 		kindIn: (kind: string, place: string) => `${kind} · dans ${place}`,
 		kindFrom: (kind: string, place: string) => `${kind} · de ${place}`,
 		inPlace: (place: string) => `dans ${place}`,
@@ -443,12 +446,12 @@ export const catalog = {
 		moveUp: "Remonter",
 		moveConfirm: "Déplacer",
 		moveNothingLost: "Ce qui est hérité ici et les personnes présentes restent inchangés.",
-		moveLostThings: (names: string) => `Ne s’applique plus ici : ${names}`,
+		moveLostThings: (names: readonly string[]) => `Ne s’applique plus ici : ${LIST.format(names)}`,
 		moveUnseenThings: (count: number) =>
 			count === 1
 				? "1 autre élément que vous ne voyez pas"
 				: `${formatNumber(count)} autres éléments que vous ne voyez pas`,
-		moveLostPeople: (names: string) => `Accès perdu ici : ${names}`,
+		moveLostPeople: (names: readonly string[]) => `Accès perdu ici : ${LIST.format(names)}`,
 		moveUnseenPeople: (count: number) =>
 			count === 1 ? "1 autre personne" : `${formatNumber(count)} autres personnes`,
 		moveGroupUses: (count: number) =>

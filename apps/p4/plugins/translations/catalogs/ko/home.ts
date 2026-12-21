@@ -20,8 +20,8 @@ export const catalog = {
 		addingProvider: "모델 제공자 항목을 추가하고 있습니다.",
 		othersLine: (names: readonly string[]) => `전역에는 이미 ${names.join(", ")} 같은 다른 항목도 있습니다.`,
 		showInGlobal: (name: string) => `${name}: 전역에서 보기`,
-		addedLead: "전역에 추가됨:",
-		addedTail: ". 아래의 모든 프로젝트와 세션이 이 항목을 상속합니다.",
+		addedLine: (name: string) =>
+			`전역에 ${name}을(를) 추가했습니다. 아래의 모든 프로젝트와 세션이 이 항목을 상속합니다.`,
 		notSignedIn: "로그인 안 됨",
 		notSetUp: "설정 안 됨",
 		onlyThisDevice: "이 기기에서만",

@@ -276,7 +276,7 @@ function CurrentVault({ held, readOnly }: { readonly held: SettingsHold; readonl
 						const result = await held.plain.change({ at, action: { kind: "start", destination } }, ctx);
 						if (!ctx.abortSignal?.aborted) confirmed.current = result;
 					}}
-					text={`${t("vaultChangeNotice", labelOf(confirmation.destination))} ${t(toKeychain ? "macKeychainBackup" : "vaultBackupNotice")}`}
+					text={t(toKeychain ? "keychainChangeNotice" : "vaultChangeNotice", labelOf(confirmation.destination))}
 					title={t(rotating ? "rotateQuestion" : "migrateQuestion")}
 				/>
 			)}

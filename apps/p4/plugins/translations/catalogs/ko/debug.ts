@@ -7,6 +7,7 @@ import type { messages } from "@earendil-works/p4/v1/debug";
 const MOMENT: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "medium" };
 const CLOCK: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" };
 const COMPACT: Intl.NumberFormatOptions = { notation: "compact", maximumFractionDigits: 1 };
+const LIST = new Intl.ListFormat("ko", { type: "conjunction" });
 const DOLLARS: Intl.NumberFormatOptions = { style: "currency", currency: "USD", maximumFractionDigits: 4 };
 
 /** A span of milliseconds the way the trace shows it: 840ms, 2.4초, 3분 12초. */
@@ -103,8 +104,8 @@ export const catalog = {
 		noEntries: "아직 아무것도 없습니다.",
 		promptChange: (set: readonly string[], removed: readonly string[], toolsAdded: number, toolsRemoved: number) => {
 			const parts = [
-				set.length > 0 ? `${set.join(", ")} 설정` : undefined,
-				removed.length > 0 ? `${removed.join(", ")} 제거` : undefined,
+				set.length > 0 ? `${LIST.format(set)} 설정` : undefined,
+				removed.length > 0 ? `${LIST.format(removed)} 제거` : undefined,
 				toolsAdded > 0 ? `도구 ${formatNumber(toolsAdded)}개 추가됨` : undefined,
 				toolsRemoved > 0 ? `도구 ${formatNumber(toolsRemoved)}개 제거됨` : undefined,
 			].filter((part) => part !== undefined);
@@ -182,7 +183,7 @@ export const catalog = {
 		aborting: "중단 중",
 		scheduler: "스케줄러",
 		blocked: (reason: string) => `차단됨: ${reason}`,
-		waitingOn: (tasks: readonly string[]) => `${tasks.join(", ")} 대기 중`,
+		waitingOn: (tasks: readonly string[]) => `${LIST.format(tasks)} 대기 중`,
 		sleepingUntil: (at: number) => `${formatTime(at, CLOCK)}까지 대기`,
 
 		// Data

@@ -1,6 +1,6 @@
 // Japanese catalog for pi.backup.
 
-import { formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
+import { formatNumber, formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/backup";
 
 /** How a time shows (a state's start, a backup's last one): one options object, so one formatter per language. */
@@ -26,15 +26,19 @@ export const catalog = {
 		clear: "クリア",
 		notYet: "まだバックアップされていません",
 		sessions: "セッション",
-		synced: "バックアップ済み",
-		retrying: "再試行中",
-		paused: "一時停止中",
-		stopped: "停止",
+		sessionsSynced: "バックアップ済み",
+		sessionsRetrying: "再試行中",
+		sessionsPaused: "一時停止中",
+		sessionsStopped: "停止",
+		stateCount: (count: number) => formatNumber(count),
+		sessionSynced: "バックアップ済み",
+		sessionStoppedWhy: (error: string) => `停止：${error}`,
+		piSynced: "バックアップ済み",
+		piStoppedWhy: (error: string) => `停止：${error}`,
 		uploading: "アップロード中",
 		retryingWhy: (error: string) => `再試行中：${error}`,
 		pausedOff: "一時停止中：バックアップがオフです",
 		pausedNoTarget: "一時停止中：バックアップ先が選ばれていません",
-		stoppedWhy: (error: string) => `停止：${error}`,
 		since: (at: number) => `${formatTime(at, WHEN)}から`,
 		more: "セッションをさらに表示",
 		aSession: "セッション",
@@ -70,7 +74,7 @@ export const catalog = {
 						: days === 1
 							? `最終バックアップ：昨日 ${formatTime(at, CLOCK)}`
 							: `最終バックアップ：${formatTime(at, WHEN)}`
-			} · セッション${sessions}件`,
+			} · セッション${formatNumber(sessions)}件`,
 		restoreUnnamed: "Pi",
 		restoreKey: "回復キー",
 		restoreKeyNote:
@@ -112,7 +116,9 @@ export const catalog = {
 		restoreStuck:
 			"復元したPiに印を付けた後で復元に失敗し、その印を削除できませんでした。Piは現在変更を受け付けず、次回の起動で復元されたPiになる可能性があります。",
 		restorePulling: (done: number, total: number) =>
-			total === 0 ? "Piを復元しています…" : `Piを復元しています… セッション${total}件中${done}件`,
+			total === 0
+				? "Piを復元しています…"
+				: `Piを復元しています… セッション${formatNumber(total)}件中${formatNumber(done)}件`,
 		restoreElsewhere: "復元中にほかの場所で行われた変更は保持されません。",
 		restoreCancel: "キャンセル",
 		notSupervised:

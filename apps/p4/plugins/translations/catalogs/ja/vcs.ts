@@ -40,7 +40,7 @@ export const catalog = {
 		foldersInList:
 			"多数のファイルを含む新しいフォルダーはファイル一覧にあります。そこでファイルを選ぶと、その差分を表示します。",
 		allFiles: "すべてのファイル",
-		largeDiff: (size: number) => `この差分はサイズが大きいです（${size} KB）。`,
+		largeDiff: (size: number) => `この差分はサイズが大きいです（${formatNumber(size)} KB）。`,
 		showDiff: "差分を表示",
 		noChanges: "この範囲には変更がありません。",
 		unified: "統合",

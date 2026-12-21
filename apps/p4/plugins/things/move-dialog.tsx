@@ -415,12 +415,15 @@ function Read({
 			{read.takesNothing ? <RowNote>{t("moveNothingLost")}</RowNote> : null}
 			{report.things.length > 0 ? (
 				<RowNote data={{ "data-things-move-lost": "" }}>
-					{t("moveLostThings", report.things.map((thing) => thing.name).join(", "))}
+					{t(
+						"moveLostThings",
+						report.things.map((thing) => thing.name),
+					)}
 				</RowNote>
 			) : null}
 			{report.unseenThings > 0 ? <RowNote>{t("moveUnseenThings", report.unseenThings)}</RowNote> : null}
 			{people.length > 0 ? (
-				<RowNote data={{ "data-things-move-people": "" }}>{t("moveLostPeople", people.join(", "))}</RowNote>
+				<RowNote data={{ "data-things-move-people": "" }}>{t("moveLostPeople", people)}</RowNote>
 			) : null}
 			{report.unseenParties > 0 ? <RowNote>{t("moveUnseenPeople", report.unseenParties)}</RowNote> : null}
 			{uses > 0 ? <RowNote data={{ "data-things-move-uses": "" }}>{t("moveGroupUses", uses)}</RowNote> : null}

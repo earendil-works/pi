@@ -146,7 +146,7 @@ export function SourceSection({
 			</RowList>
 			{titles.length === 0 ? null : (
 				<Text className={styles.line} data-chrome-source-others="">
-					{t("alsoFrom", titles.join(", "))}
+					{t("alsoFrom", titles)}
 				</Text>
 			)}
 			{wanted === "" || wanted === running ? null : (
@@ -310,7 +310,7 @@ function RemoveSource({
 						setNotice(said.length === 0 ? null : said);
 						onRemoved?.();
 					}}
-					text={titles.length === 0 ? t("removeWhatNone") : t("removeWhat", titles.join(", "))}
+					text={titles.length === 0 ? t("removeWhatNone") : t("removeWhat", titles)}
 					title={t("removeAsk", row.label)}
 				/>
 			) : null}

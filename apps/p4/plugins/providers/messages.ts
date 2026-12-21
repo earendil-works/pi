@@ -18,6 +18,9 @@ function lifetime(seconds: number): string {
 	return formatNumber(seconds, SECONDS);
 }
 
+/** The English list of variables ("$A, $B, and $C"): one formatter, made once. */
+const LIST = new Intl.ListFormat("en", { type: "conjunction" });
+
 /** The providers plugin's texts, by key. */
 export const messages = providersPlugin.messages({
 	en: {
@@ -126,12 +129,14 @@ export const messages = providersPlugin.messages({
 		noModelsRefresh: "This endpoint's models are its configuration's: add them in its settings.",
 		composeNoApi: (model: string) => `Model ${model}: no "api", on the provider or the model.`,
 		composeNoAddress: (model: string) => `Model ${model}: no "baseUrl", on the provider or the model.`,
-		// A request's key or header that couldn't be resolved, and the refusals of configuration writes.
-		keyMissing: (names: string) => `Its key reads ${names}, which isn't set in the login shell.`,
+		// A request's key or header that couldn't be resolved, and the refusals of configuration writes. The variables
+		// missing (`$NAME` each) come as the last parameters, one each: a message as data carries no list.
+		keyMissing: (...names: string[]) =>
+			`Its key reads ${LIST.format(names)}, which ${names.length === 1 ? "isn't" : "aren't"} set in the login shell.`,
 		keyFailed: "Its key command failed.",
 		keyStopped: "The login shell's variables can't be read now.",
-		headerMissing: (header: string, names: string) =>
-			`Header ${header} reads ${names}, which isn't set in the login shell.`,
+		headerMissing: (header: string, ...names: string[]) =>
+			`Header ${header} reads ${LIST.format(names)}, which ${names.length === 1 ? "isn't" : "aren't"} set in the login shell.`,
 		headerFailed: (header: string) => `The command of header ${header} failed.`,
 		keySlow: "Its key took too long.",
 		configStale: "This model's configuration changed meanwhile. Try again.",
@@ -176,7 +181,7 @@ export const messages = providersPlugin.messages({
 		removeHeader: "Remove",
 		headerSet: "Set",
 		fromCommand: "From a command",
-		fromVariables: (names: string) => `From ${names}`,
+		fromVariables: (names: readonly string[]) => `From ${LIST.format(names)}`,
 		bearerHeader: "Bearer header",
 		bearerHeaderHint: "Sends the key as Authorization: Bearer.",
 		editAsJson: "Edit as JSON",

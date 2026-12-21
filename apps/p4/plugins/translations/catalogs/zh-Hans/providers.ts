@@ -18,6 +18,9 @@ function lifetime(seconds: number): string {
 	return formatNumber(seconds, SECONDS);
 }
 
+/** A list of variables, joined as the glossary joins one (、). */
+const list = (items: readonly string[]) => items.join("、");
+
 export const catalog = {
 	namespace: "pi.providers",
 	locale: "zh-Hans",
@@ -108,10 +111,11 @@ export const catalog = {
 		noModelsRefresh: "此端点的模型来自其配置：请在其设置中添加。",
 		composeNoApi: (model: string) => `模型 ${model}：提供商和模型上都没有 "api"。`,
 		composeNoAddress: (model: string) => `模型 ${model}：提供商和模型上都没有 "baseUrl"。`,
-		keyMissing: (names: string) => `其密钥读取的 ${names} 未在登录 Shell 中设置。`,
+		keyMissing: (...names: string[]) => `其密钥读取的 ${list(names)} 未在登录 Shell 中设置。`,
 		keyFailed: "其密钥命令执行失败。",
 		keyStopped: "暂时无法读取登录 Shell 的变量。",
-		headerMissing: (header: string, names: string) => `请求头 ${header} 读取的 ${names} 未在登录 Shell 中设置。`,
+		headerMissing: (header: string, ...names: string[]) =>
+			`请求头 ${header} 读取的 ${list(names)} 未在登录 Shell 中设置。`,
 		headerFailed: (header: string) => `请求头 ${header} 的命令执行失败。`,
 		keySlow: "获取其密钥耗时过长。",
 		configStale: "此模型的配置在此期间已更改。请重试。",
@@ -154,7 +158,7 @@ export const catalog = {
 		removeHeader: "移除",
 		headerSet: "已设置",
 		fromCommand: "来自命令",
-		fromVariables: (names: string) => `来自 ${names}`,
+		fromVariables: (names: readonly string[]) => `来自 ${list(names)}`,
 		bearerHeader: "Bearer 请求头",
 		bearerHeaderHint: "以 Authorization: Bearer 的形式发送密钥。",
 		editAsJson: "以 JSON 格式编辑",

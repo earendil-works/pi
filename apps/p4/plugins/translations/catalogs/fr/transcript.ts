@@ -23,6 +23,8 @@ const KILODOLLARS: Intl.NumberFormatOptions = {
 const CENTS: Intl.NumberFormatOptions = { style: "currency", currency: "USD" };
 const FRACTION: Intl.NumberFormatOptions = { style: "currency", currency: "USD", maximumSignificantDigits: 2 };
 const PERCENT: Intl.NumberFormatOptions = { style: "percent" };
+const LIST = new Intl.ListFormat("fr", { type: "conjunction" });
+
 /** An amount as exact as it is worth reading: "12,40 $US", "0,031 $US", "0,00 $US". */
 function exactDollars(amount: number): string {
 	return formatNumber(amount, amount === 0 || amount >= 1 ? CENTS : FRACTION);
@@ -219,35 +221,31 @@ export const catalog = {
 		uploadedFile: "fichier",
 		attach: "Joindre des fichiers",
 		uploading: (name: string) => `Import de ${name}`,
-		uploadFailedTip: (why: string) => `Échec de l’import : ${why}`,
 		fileSize: (bytes: number) => formatBytes(bytes),
 		uploadsAtSend: "Sera importé à l’envoi",
 		sendingOnce: (files: number) =>
 			files <= 1
 				? "Envoi dès que le fichier sera importé"
 				: `Envoi dès que les ${formatNumber(files)} fichiers seront importés`,
-		attachNothing: "rien ici n’accepte de fichiers",
+		attachNothing: "Rien ici n’accepte de fichiers.",
 		handedUploading: "Import des fichiers…",
 		handedSending: "Envoi…",
 		handedNotSent: "La session a été créée, mais ce message n’a pas pu lui être envoyé.",
-		didntUpload: (failed: readonly { readonly name: string; readonly why: string }[]) =>
-			failed.length === 1
-				? `${failed[0]?.name} n’a pas été importé : ${sentence(failed[0]?.why ?? "")}`
-				: `${formatNumber(failed.length)} fichiers n’ont pas été importés : ${failed.map(({ name, why }) => `${name} (${why})`).join(", ")}.`,
+		didntUpload: (name: string, why: string) => `${name} n’a pas été importé. ${sentence(why)}`,
+		uploadsFailed: (sentences: readonly string[]) => sentences.join(" "),
 		retry: "Réessayer",
-		retryGone: "l’endroit où il était importé n’est plus disponible ici ; joignez-le à nouveau",
+		uploadGone: (name: string) =>
+			`${name} n’a pas été importé : l’endroit où il était importé n’est plus disponible ici. Joignez-le à nouveau.`,
 		uploadStranded: (names: readonly string[]) =>
 			names.length === 1
 				? `Non envoyé : l’import de ${names[0]} a commencé avant une mise à jour. Envoyez une fois le fichier arrivé, ou retirez-le.`
-				: `Non envoyé : l’import de ${names.join(", ")} a commencé avant une mise à jour. Envoyez une fois les fichiers arrivés, ou retirez-les.`,
+				: `Non envoyé : l’import de ${LIST.format(names)} a commencé avant une mise à jour. Envoyez une fois les fichiers arrivés, ou retirez-les.`,
 		uploadUnheld: (names: readonly string[]) =>
 			names.length === 1
 				? `Non envoyé : ${names[0]} a été joint avant une mise à jour. Joignez-le à nouveau, ou retirez-le.`
-				: `Non envoyé : ${names.join(", ")} ont été joints avant une mise à jour. Joignez-les à nouveau, ou retirez-les.`,
+				: `Non envoyé : ${LIST.format(names)} ont été joints avant une mise à jour. Joignez-les à nouveau, ou retirez-les.`,
 		leftOut: (names: readonly string[], limit: string) =>
-			`${names.length === 1 ? "1 fichier n’a pas été joint" : `${formatNumber(names.length)} fichiers n’ont pas été joints`} : ${names
-				.map((name) => `${name} dépasse ${limit}`)
-				.join(" et ")}.`,
+			`${names.length === 1 ? "1 fichier n’a pas été joint" : `${formatNumber(names.length)} fichiers n’ont pas été joints`} : ${LIST.format(names.map((name) => `${name} dépasse ${limit}`))}.`,
 		dropFiles: "Déposez des fichiers pour les joindre",
 		dropMentions: "Déposez pour mentionner",
 		modelRefused: (name: string, reason: string) => `${name} n’a pas été choisi : ${reason}`,

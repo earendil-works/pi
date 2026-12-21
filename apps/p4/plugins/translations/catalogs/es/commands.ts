@@ -9,6 +9,9 @@ const RESULT_FORMATS = {
 	year: { month: "short", day: "numeric", year: "numeric" },
 } as const;
 
+/** A list of commands, as this language joins it: one formatter, made once. */
+const LIST = new Intl.ListFormat("es", { type: "conjunction" });
+
 export const catalog = {
 	namespace: "pi.commands",
 	locale: "es",
@@ -41,7 +44,7 @@ export const catalog = {
 		editorFromPolicy: "De la política del dispositivo",
 		editorYours: "Tuyas",
 		editorRemoveKey: (key: string) => `Quitar ${key}`,
-		editorAlso: (titles: string) => `También en: ${titles}`,
+		editorAlso: (titles: readonly string[]) => `También en: ${LIST.format(titles)}`,
 		editorRemoved: (key: string) => `Quitada: ${key}`,
 		editorRestore: "Restaurar",
 		editorRestoreKey: (key: string) => `Restaurar ${key}`,

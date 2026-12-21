@@ -5,6 +5,7 @@ import type { messages as page } from "@earendil-works/p4/v1/things";
 
 const UNTIL: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
 const SHORT_TIME: Intl.DateTimeFormatOptions = { timeStyle: "short" };
+const LIST = new Intl.ListFormat("ja", { type: "conjunction" });
 
 export const catalog = {
 	namespace: "pi.things.page",
@@ -123,12 +124,12 @@ export const catalog = {
 					: "ここでは未適用：デバイスポリシーで設定",
 		lockedBy: (by: string) =>
 			by === "pi" ? "pi.jsonで設定" : by === "organization" ? "組織のポリシーで設定" : "デバイスポリシーで設定",
-		defaultsFrom: (by: string, fields: string) =>
+		defaultsFrom: (by: string, fields: readonly string[]) =>
 			by === "pi"
-				? `pi.jsonの既定値：${fields}`
+				? `pi.jsonの既定値：${LIST.format(fields)}`
 				: by === "organization"
-					? `組織のポリシーの既定値：${fields}`
-					: `デバイスポリシーの既定値：${fields}`,
+					? `組織のポリシーの既定値：${LIST.format(fields)}`
+					: `デバイスポリシーの既定値：${LIST.format(fields)}`,
 		notAvailable: "利用できません",
 		appCannotShow: (app: string, place: string) => `${app}では${place}を表示できません。`,
 		openDefault: "既定のビューで開く",
@@ -240,6 +241,7 @@ export const catalog = {
 		elevatedShort: "権限昇格中",
 		placeAbove: "上位の場所",
 		takeBackElevation: "管理者権限を取り消す",
+		byAgent: "エージェント",
 		byRemoved: "削除されたユーザー",
 		bySystemOwner: "システム（オーナーとして）",
 		bySystemMaker: "システム（作成者として）",
@@ -274,12 +276,12 @@ export const catalog = {
 		revokeTitle: (name: string) => `「${name}」を取り消しますか？`,
 		revokeText: "今後は誰も使用できなくなります。",
 		revokePeople: (count: number) => `${formatNumber(count)}人のアクセス権も取り消す`,
-		revokePeopleLine: (names: string) =>
-			`${names}は、このリンクで追加されたものだけを失います。それ以外で持っているロールはそのままです。`,
-		revokePeopleGroupLine: (names: string, group: string) =>
-			`${names}は、このリンクで追加されたもの（そのロールと${group}のメンバーシップ）だけを失います。それ以外で持っているものはそのままです。`,
-		revokeGoesLine: (names: string, _count: number) =>
-			`${names}はこのリンクだけで参加しているため、このPiから削除され、サインインも終了します。`,
+		revokePeopleLine: (names: readonly string[]) =>
+			`${LIST.format(names)}は、このリンクで追加されたものだけを失います。それ以外で持っているロールはそのままです。`,
+		revokePeopleGroupLine: (names: readonly string[], group: string) =>
+			`${LIST.format(names)}は、このリンクで追加されたもの（そのロールと${group}のメンバーシップ）だけを失います。それ以外で持っているものはそのままです。`,
+		revokeGoesLine: (names: readonly string[]) =>
+			`${LIST.format(names)}はこのリンクだけで参加しているため、このPiから削除され、サインインも終了します。`,
 		open: "開く",
 		hideHere: "ここで無効化",
 		kindLivesIn: (kind: string, place: string) => `${kind} · ${place}にあります`,
@@ -383,7 +385,7 @@ export const catalog = {
 		hour: "1時間",
 		inviteAdminMany: "このリンクを開いたユーザーは全員、ここの管理者になります。",
 		inviteAdminManyThing: "このリンクを開いたユーザーは全員、このアイテムの管理者になります。",
-		previewAgentMachines: (names: string) => `このセッションのエージェントの作業先：${names}`,
+		previewAgentMachines: (names: readonly string[]) => `このセッションのエージェントの作業先：${LIST.format(names)}`,
 		kindIn: (kind: string, place: string) => `${kind} · ${place}内`,
 		kindFrom: (kind: string, place: string) => `${kind} · ${place}から`,
 		inPlace: (place: string) => `${place}内`,
@@ -424,9 +426,9 @@ export const catalog = {
 		moveUp: "上へ",
 		moveConfirm: "移動",
 		moveNothingLost: "ここで継承されているものと、ここにいるユーザーはそのままです。",
-		moveLostThings: (names: string) => `ここに継承されなくなるもの：${names}`,
+		moveLostThings: (names: readonly string[]) => `ここに継承されなくなるもの：${LIST.format(names)}`,
 		moveUnseenThings: (count: number) => `表示できないアイテムがほかに${formatNumber(count)}個`,
-		moveLostPeople: (names: string) => `ここにいなくなるユーザー：${names}`,
+		moveLostPeople: (names: readonly string[]) => `ここにいなくなるユーザー：${LIST.format(names)}`,
 		moveUnseenPeople: (count: number) => `ほか${formatNumber(count)}人`,
 		moveGroupUses: (count: number) => `移動先で使用できないグループの使用箇所${formatNumber(count)}件が削除されます`,
 		moveChoices: (count: number, what: string, thing: string) =>

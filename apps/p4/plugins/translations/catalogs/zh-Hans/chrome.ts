@@ -7,6 +7,9 @@ import { afterHan, beforeHan, spaced } from "./spacing.ts";
 const USED: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" };
 const DAY: Intl.DateTimeFormatOptions = { dateStyle: "medium" };
 
+/** A list in a sentence, joined as the glossary joins one (、). */
+const list = (items: readonly string[]) => items.join("、");
+
 export const catalog = {
 	namespace: "pi.chrome",
 	locale: "zh-Hans",
@@ -45,7 +48,7 @@ export const catalog = {
 		policyBeingApplied: "正在应用",
 		policyWaitingFor: (what: string) => `正在等待${afterHan(what)}`,
 		policyFailed: (why: string) => `无法应用：${why}`,
-		policyLocked: (fields: string) => `已锁定：${fields}`,
+		policyLocked: (fields: readonly string[]) => `已锁定：${list(fields)}`,
 		policyHeldClosed: (why: string) => `保持锁定：${why}`,
 		policyReleased: (why: string) => `未生效：${why}`,
 		policyRestriction: (make: string, allow: number, deny: number) =>
@@ -72,7 +75,8 @@ export const catalog = {
 		whySource: "已安装新版本",
 		restartPolicyWhy: "需要重启：设备策略已更改",
 		restartPolicy: "设备策略",
-		policyChanged: (fields: string, origins: string) => `设备策略已更改：${fields}（${origins}）`,
+		policyChanged: (fields: readonly string[], origins: readonly string[]) =>
+			`设备策略已更改：${list(fields)}（${list(origins)}）`,
 		policyInvalid: "设备策略有问题。修复之前，下次启动将被拒绝：",
 		policyCheck: "运行 pi-roam config check 查看详情。",
 		ownFolderOff: (origin: string) => `你的插件文件夹（pi-roam paths: plugins）未加载：由设备策略设置（${origin}）`,
@@ -116,15 +120,16 @@ export const catalog = {
 		switchOwed: (why: string) => `已切换，但尚未在所有主机上生效：${why}。请应用，或再次切换。`,
 		refusedUnknown: (name: string) => `没有名为${spaced(name)}的插件。`,
 		cantSwitch: (plugin: string, why: string) => `无法切换${afterHan(plugin)}：${why}。`,
-		refusedAlso: (plugins: string) => `这也会切换${afterHan(plugins)}。`,
+		refusedAlso: (plugins: readonly string[]) => `这也会切换${afterHan(list(plugins))}。`,
+		refusals: (sentences: readonly string[]) => sentences.join(""),
 		alsoOffAsk: (title: string) => `停用${afterHan(title)}？`,
 		alsoOffWhat: "保持启用的插件将在没有它的情况下运行。",
-		alsoOffRow: (titles: string) => `同时停用${afterHan(titles)}（这些插件需要它）`,
+		alsoOffRow: (titles: readonly string[]) => `同时停用${afterHan(list(titles))}（这些插件需要它）`,
 		offAct: (count: number) => `停用 ${formatNumber(count)} 个插件`,
 		offOne: (title: string) => `停用${afterHan(title)}`,
 		alsoOnAsk: (title: string) => `启用${afterHan(title)}？`,
 		alsoOnWhat: "若不启用，它将在没有这些插件的情况下运行。",
-		alsoOnRow: (titles: string) => `同时启用${afterHan(titles)}（它需要这些插件）`,
+		alsoOnRow: (titles: readonly string[]) => `同时启用${afterHan(list(titles))}（它需要这些插件）`,
 		onAct: (count: number) => `启用 ${formatNumber(count)} 个插件`,
 		onOne: (title: string) => `启用${afterHan(title)}`,
 		refusedWhy: "被拒绝的原因",
@@ -198,7 +203,7 @@ export const catalog = {
 		listedFile: (file: string) => `列于 ${file}`,
 		listedAdmin: "设备策略要求",
 		alsoAddedHere: "也已在此添加",
-		alsoFrom: (names: string) => `同一来源的其他插件：${names}`,
+		alsoFrom: (names: readonly string[]) => `同一来源的其他插件：${list(names)}`,
 		requested: (wanted: string) => `请求的版本：${wanted}`,
 		requestedRunning: (wanted: string, running: string) => `请求的版本：${wanted}，运行的版本：${running}`,
 		stepLooking: "正在查找…",
@@ -221,7 +226,7 @@ export const catalog = {
 		retrying: "正在重试…",
 		remove: "移除",
 		removeAsk: (label: string) => `移除 ${label}？`,
-		removeWhat: (names: string) => `其插件（${names}）将停止运行；它们的数据会保留。`,
+		removeWhat: (names: readonly string[]) => `其插件（${list(names)}）将停止运行；它们的数据会保留。`,
 		removeWhatNone: "其插件将停止运行；它们的数据会保留。",
 		neededBy: (plugin: string, requires: string) => `${beforeHan(plugin)}需要${afterHan(requires)}`,
 		dismiss: "忽略",
@@ -263,7 +268,7 @@ export const catalog = {
 		role: "角色",
 		member: "用户",
 		groups: "群组",
-		noGroups: "无",
+		groupNames: (names: readonly string[]) => (names.length === 0 ? "无" : list(names)),
 		close: "关闭",
 		back: "返回",
 		preferences: "偏好设置",

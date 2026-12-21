@@ -16,8 +16,8 @@ export const messages = modelToolsPlugin.messages({
 		toolClassifiersLine: "Returns a label, a score or a yes-or-no answer.",
 		toolImages: "Generate images",
 		toolImagesLine: "Saves generated images on the session's machine.",
-		// The tools' cards: a call's line while it runs and after, with the model it calls (the type of models it lists:
-		// `image`, `classifier`); a call whose arguments name none has words of its own.
+		// The tools' cards: a call's line while it runs and after, with the model it calls, or the type of models it lists
+		// (`image`, `classifier`: words of their own each); a call whose arguments name none has words of its own.
 		cardClassifying: (model: string) => `Classifying with ${model}`,
 		cardClassified: (model: string) => `Classified with ${model}`,
 		cardClassifyingNothing: "Classifying",
@@ -27,8 +27,10 @@ export const messages = modelToolsPlugin.messages({
 		cardGeneratingNothing: "Generating images",
 		cardGeneratedNothing: "Generated images",
 		itemGenerated: "Generated",
-		cardListing: (type: string) => `Listing ${type} models`,
-		cardListed: (type: string) => `Listed ${type} models`,
+		cardListingImage: "Listing image models",
+		cardListedImage: "Listed image models",
+		cardListingClassifier: "Listing classifier models",
+		cardListedClassifier: "Listed classifier models",
 		cardListingNothing: "Listing models",
 		cardListedNothing: "Listed models",
 	},

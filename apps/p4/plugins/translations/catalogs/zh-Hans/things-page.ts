@@ -6,6 +6,7 @@ import { afterHan, beforeHan, spaced } from "./spacing.ts";
 
 const UNTIL: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
 const SHORT_TIME: Intl.DateTimeFormatOptions = { timeStyle: "short" };
+const LIST = new Intl.ListFormat("zh-Hans", { type: "conjunction" });
 
 export const catalog = {
 	namespace: "pi.things.page",
@@ -119,12 +120,12 @@ export const catalog = {
 					: "此处未应用：由设备策略设置",
 		lockedBy: (by: string) =>
 			by === "pi" ? "在 pi.json 中设置" : by === "organization" ? "由你的组织策略设置" : "由设备策略设置",
-		defaultsFrom: (by: string, fields: string) =>
+		defaultsFrom: (by: string, fields: readonly string[]) =>
 			by === "pi"
-				? `来自 pi.json 的默认值：${fields}`
+				? `来自 pi.json 的默认值：${LIST.format(fields)}`
 				: by === "organization"
-					? `来自你的组织策略的默认值：${fields}`
-					: `来自设备策略的默认值：${fields}`,
+					? `来自你的组织策略的默认值：${LIST.format(fields)}`
+					: `来自设备策略的默认值：${LIST.format(fields)}`,
 		notAvailable: "不可用",
 		appCannotShow: (app: string, place: string) => `${beforeHan(app)}无法显示“${place}”。`,
 		openDefault: "以默认方式打开",
@@ -234,6 +235,7 @@ export const catalog = {
 		elevatedShort: "已提升权限",
 		placeAbove: "上级位置",
 		takeBackElevation: "收回管理员权限",
+		byAgent: "一个智能体",
 		byRemoved: "已移除的用户",
 		bySystemOwner: "系统（所有者身份）",
 		bySystemMaker: "系统（创建者身份）",
@@ -267,12 +269,12 @@ export const catalog = {
 		revokeTitle: (name: string) => `撤销“${name}”？`,
 		revokeText: "此后任何人都无法再使用它。",
 		revokePeople: (count: number) => `同时撤销 ${formatNumber(count)} 人的访问权限`,
-		revokePeopleLine: (names: string) =>
-			`${beforeHan(names)}只会失去此链接添加的内容：他们通过其他方式获得的角色保持不变。`,
-		revokePeopleGroupLine: (names: string, group: string) =>
-			`${beforeHan(names)}只会失去此链接添加的内容（其角色以及${spaced(group)}的成员身份）：他们通过其他方式获得的内容保持不变。`,
-		revokeGoesLine: (names: string, _count: number) =>
-			`${beforeHan(names)}仅通过此链接加入，将从此 Pi 中移除，其登录也将结束。`,
+		revokePeopleLine: (names: readonly string[]) =>
+			`${beforeHan(LIST.format(names))}只会失去此链接添加的内容：他们通过其他方式获得的角色保持不变。`,
+		revokePeopleGroupLine: (names: readonly string[], group: string) =>
+			`${beforeHan(LIST.format(names))}只会失去此链接添加的内容（其角色以及${spaced(group)}的成员身份）：他们通过其他方式获得的内容保持不变。`,
+		revokeGoesLine: (names: readonly string[]) =>
+			`${beforeHan(LIST.format(names))}仅通过此链接加入，将从此 Pi 中移除，其登录也将结束。`,
 		open: "打开",
 		hideHere: "在此停用",
 		kindLivesIn: (kind: string, place: string) => `${kind} · 位于${afterHan(place)}`,
@@ -372,7 +374,7 @@ export const catalog = {
 		hour: "1 小时",
 		inviteAdminMany: "打开此链接的每个人都会成为此处的管理员。",
 		inviteAdminManyThing: "打开此链接的每个人都会成为此条目的管理员。",
-		previewAgentMachines: (names: string) => `此会话的智能体在以下机器上工作：${names}`,
+		previewAgentMachines: (names: readonly string[]) => `此会话的智能体在以下机器上工作：${LIST.format(names)}`,
 		kindIn: (kind: string, place: string) => `${kind} · 在${spaced(place)}中`,
 		kindFrom: (kind: string, place: string) => `${kind} · 来自${afterHan(place)}`,
 		inPlace: (place: string) => `在${spaced(place)}中`,
@@ -413,9 +415,9 @@ export const catalog = {
 		moveUp: "上一级",
 		moveConfirm: "移动",
 		moveNothingLost: "此处继承的内容和此处的成员均保持不变。",
-		moveLostThings: (names: string) => `将不再继承到此处：${names}`,
+		moveLostThings: (names: readonly string[]) => `将不再继承到此处：${LIST.format(names)}`,
 		moveUnseenThings: (count: number) => `另有 ${formatNumber(count)} 个你看不到的条目`,
-		moveLostPeople: (names: string) => `将不再出现在此处：${names}`,
+		moveLostPeople: (names: readonly string[]) => `将不再出现在此处：${LIST.format(names)}`,
 		moveUnseenPeople: (count: number) => `另有 ${formatNumber(count)} 人`,
 		moveGroupUses: (count: number) => `将移除 ${formatNumber(count)} 处群组授权（这些群组在目标位置不可用）`,
 		moveChoices: (count: number, what: string, thing: string) =>

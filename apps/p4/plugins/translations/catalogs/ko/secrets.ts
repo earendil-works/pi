@@ -36,15 +36,15 @@ export const catalog = {
 		macKeychainVault: "macOS 키체인",
 		macKeychainPrompt: "macOS가 접근 권한을 요청하면 Pi가 실행 중인 Mac에서 응답하세요.",
 		macKeychainUnavailable: "이 서버는 이 보관소의 키가 있는 macOS 키체인을 읽을 수 없습니다.",
-		macKeychainBackup: "기존 백업을 위해 이전 키를, 앞으로의 복원을 위해 키체인 항목을 보관하세요.",
 		restoreNeedsFileVault: "백업을 복원하기 전에 진행 중인 보관소 변경을 마치고 이 Pi를 파일 보관소로 전환하세요.",
 		vaultUnavailable: "현재 보관소를 사용할 수 없습니다.",
 		vaultLoading: "보관소 설정을 불러오는 중…",
 		vaultChanged: "다른 창에서 보관소가 변경되었습니다. 현재 보관소를 확인하고 다시 시도하세요.",
 		vaultPluginHelp: "호환되는 보관소 플러그인을 만들고 이 Pi를 다시 불러오면 여기에 표시됩니다.",
 		vaultChangeNotice: (destination: string) =>
-			`Pi가 ${destination}에 새 키를 만들고 저장된 모든 시크릿을 다시 암호화합니다.`,
-		vaultBackupNotice: "기존 백업을 위해 이전 키를 보관하세요.",
+			`Pi가 ${destination}에 새 키를 만들고 저장된 모든 시크릿을 다시 암호화합니다. 기존 백업을 위해 이전 키를 보관하세요.`,
+		keychainChangeNotice: (destination: string) =>
+			`Pi가 ${destination}에 새 키를 만들고 저장된 모든 시크릿을 다시 암호화합니다. 기존 백업을 위해 이전 키를, 앞으로의 복원을 위해 키체인 항목을 보관하세요.`,
 		migrateQuestion: "보관소를 이전할까요?",
 		rotateQuestion: "키를 교체할까요?",
 		migrate: "보관소 이전",

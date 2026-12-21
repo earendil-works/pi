@@ -37,15 +37,15 @@ export const catalog = {
 		macKeychainVault: "macOS 鑰匙圈",
 		macKeychainPrompt: "如果 macOS 要求存取權，請在執行 Pi 的 Mac 上回應。",
 		macKeychainUnavailable: "此伺服器無法讀取存放此保險庫金鑰的 macOS 鑰匙圈。",
-		macKeychainBackup: "請保留舊金鑰供現有備份使用，並保留鑰匙圈項目供日後還原使用。",
 		restoreNeedsFileVault: "還原備份前，請先完成進行中的保險庫變更，並將此 Pi 切換為檔案保險庫。",
 		vaultUnavailable: "目前的保險庫無法使用。",
 		vaultLoading: "正在載入保險庫設定…",
 		vaultChanged: "保險庫已在其他視窗中變更。請檢查目前的保險庫，然後再試一次。",
 		vaultPluginHelp: "建立相容的保險庫外掛程式並重新載入此 Pi，即可在這裡看到它。",
 		vaultChangeNotice: (destination: string) =>
-			`Pi 會在${spaced(destination)}中建立新的金鑰，並重新加密所有已儲存的機密。`,
-		vaultBackupNotice: "請保留舊金鑰供現有備份使用。",
+			`Pi 會在${spaced(destination)}中建立新的金鑰，並重新加密所有已儲存的機密。請保留舊金鑰供現有備份使用。`,
+		keychainChangeNotice: (destination: string) =>
+			`Pi 會在${spaced(destination)}中建立新的金鑰，並重新加密所有已儲存的機密。請保留舊金鑰供現有備份使用，並保留鑰匙圈項目供日後還原使用。`,
 		migrateQuestion: "要遷移保險庫嗎？",
 		rotateQuestion: "要輪替金鑰嗎？",
 		migrate: "遷移保險庫",

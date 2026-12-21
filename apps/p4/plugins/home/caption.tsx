@@ -52,12 +52,19 @@ export function Caption({ line, hot, onHot, captionRef, othersRef }: CaptionProp
 						<Mark kind={line.mark} name={line.name} />
 					</span>
 					<p>
-						{t("addedLead")} <b>{line.name}</b>
-						{t("addedTail")}
+						<AddedLine name={line.name} />
 					</p>
 				</div>
 			)}
 		</div>
+	);
+}
+
+/** What was added (`addedLine`), its name in bold where the reader's language puts it. */
+function AddedLine({ name }: { readonly name: string }) {
+	const { t } = useMessages(messages);
+	return slotted(t("addedLine", slot(0))).map((part) =>
+		part.kind === "text" ? part.text : <b key={part.index}>{name}</b>,
 	);
 }
 

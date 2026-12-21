@@ -6,6 +6,9 @@ import type { messages } from "@earendil-works/p4/v1/web/chrome";
 const USED: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" };
 const DAY: Intl.DateTimeFormatOptions = { dateStyle: "medium" };
 
+/** A list in a sentence, as this language joins it: one formatter, made once. */
+const LIST = new Intl.ListFormat("de", { type: "conjunction" });
+
 export const catalog = {
 	namespace: "pi.chrome",
 	locale: "de",
@@ -46,7 +49,7 @@ export const catalog = {
 		policyBeingApplied: "Wird angewendet",
 		policyWaitingFor: (what: string) => `Wartet auf ${what}`,
 		policyFailed: (why: string) => `Konnte nicht angewendet werden: ${why}`,
-		policyLocked: (fields: string) => `Gesperrt: ${fields}`,
+		policyLocked: (fields: readonly string[]) => `Gesperrt: ${LIST.format(fields)}`,
 		policyHeldClosed: (why: string) => `Weiter gesperrt: ${why}`,
 		policyReleased: (why: string) => `Nicht in Kraft: ${why}`,
 		policyRestriction: (make: string, allow: number, deny: number) =>
@@ -79,7 +82,8 @@ export const catalog = {
 		restartFileCount: (count: number) => (count === 1 ? "1 Datei" : `${formatNumber(count)} Dateien`),
 		restartPolicyWhy: "Neustart erforderlich: Geräterichtlinie geändert",
 		restartPolicy: "Geräterichtlinie",
-		policyChanged: (fields: string, origins: string) => `Geräterichtlinie geändert: ${fields} (${origins})`,
+		policyChanged: (fields: readonly string[], origins: readonly string[]) =>
+			`Geräterichtlinie geändert: ${LIST.format(fields)} (${LIST.format(origins)})`,
 		policyInvalid: "Die Geräterichtlinie hat ein Problem. Der nächste Start wird verweigert, bis es behoben ist:",
 		policyCheck: "Mehr dazu zeigt pi-roam config check.",
 		ownFolderOff: (origin: string) =>
@@ -126,15 +130,16 @@ export const catalog = {
 			`Umgeschaltet, aber noch nicht auf jedem Host: ${why}. Wende die Änderungen an oder schalte erneut um.`,
 		refusedUnknown: (name: string) => `Kein Plugin heißt ${name}.`,
 		cantSwitch: (plugin: string, why: string) => `${plugin} kann nicht umgeschaltet werden: ${why}.`,
-		refusedAlso: (plugins: string) => `Damit werden auch ${plugins} umgeschaltet.`,
+		refusedAlso: (plugins: readonly string[]) => `Damit werden auch ${LIST.format(plugins)} umgeschaltet.`,
+		refusals: (sentences: readonly string[]) => sentences.join(" "),
 		alsoOffAsk: (title: string) => `${title} ausschalten?`,
 		alsoOffWhat: "Plugins, die an bleiben, laufen ohne es.",
-		alsoOffRow: (titles: string) => `Auch ${titles} ausschalten (sie brauchen es)`,
+		alsoOffRow: (titles: readonly string[]) => `Auch ${LIST.format(titles)} ausschalten (sie brauchen es)`,
 		offAct: (count: number) => `${formatNumber(count)} Plugins ausschalten`,
 		offOne: (title: string) => `${title} ausschalten`,
 		alsoOnAsk: (title: string) => `${title} einschalten?`,
 		alsoOnWhat: "Bleiben sie aus, läuft es ohne sie.",
-		alsoOnRow: (titles: string) => `Auch ${titles} einschalten (es braucht sie)`,
+		alsoOnRow: (titles: readonly string[]) => `Auch ${LIST.format(titles)} einschalten (es braucht sie)`,
 		onAct: (count: number) => `${formatNumber(count)} Plugins einschalten`,
 		onOne: (title: string) => `${title} einschalten`,
 		refusedWhy: "Grund der Ablehnung",
@@ -210,7 +215,7 @@ export const catalog = {
 		listedFile: (file: string) => `Aufgeführt in ${file}`,
 		listedAdmin: "Von der Geräterichtlinie verlangt",
 		alsoAddedHere: "auch hier hinzugefügt",
-		alsoFrom: (names: string) => `Auch aus dieser Quelle: ${names}`,
+		alsoFrom: (names: readonly string[]) => `Auch aus dieser Quelle: ${LIST.format(names)}`,
 		requested: (wanted: string) => `Angefordert: ${wanted}`,
 		requestedRunning: (wanted: string, running: string) => `Angefordert: ${wanted}, läuft: ${running}`,
 		stepLooking: "Wird nachgeschlagen…",
@@ -234,7 +239,7 @@ export const catalog = {
 		retrying: "Wird erneut versucht…",
 		remove: "Entfernen",
 		removeAsk: (label: string) => `${label} entfernen?`,
-		removeWhat: (names: string) => `Seine Plugins stoppen (${names}); ihre Daten bleiben.`,
+		removeWhat: (names: readonly string[]) => `Seine Plugins stoppen (${LIST.format(names)}); ihre Daten bleiben.`,
 		removeWhatNone: "Seine Plugins stoppen; ihre Daten bleiben.",
 		neededBy: (plugin: string, requires: string) => `${plugin} braucht ${requires}`,
 		dismiss: "Ausblenden",
@@ -276,7 +281,7 @@ export const catalog = {
 		role: "Rolle",
 		member: "Person",
 		groups: "Gruppen",
-		noGroups: "Keine",
+		groupNames: (names: readonly string[]) => (names.length === 0 ? "Keine" : LIST.format(names)),
 		close: "Schließen",
 		back: "Zurück",
 		preferences: "Präferenzen",

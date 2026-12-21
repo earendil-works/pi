@@ -37,8 +37,6 @@ export const catalog = {
 		macKeychainVault: "Llavero de macOS",
 		macKeychainPrompt: "Si macOS pide acceso, responde en el Mac donde se ejecuta Pi.",
 		macKeychainUnavailable: "Este servidor no puede leer el Llavero de macOS que guarda la clave de este almacén.",
-		macKeychainBackup:
-			"Conserva la clave antigua para las copias de seguridad existentes y el elemento del Llavero para futuras restauraciones.",
 		restoreNeedsFileVault:
 			"Termina cualquier cambio de almacén y cambia este Pi a Almacén en archivo antes de restaurar una copia de seguridad.",
 		vaultUnavailable: "El almacén actual no está disponible.",
@@ -46,8 +44,9 @@ export const catalog = {
 		vaultChanged: "El almacén cambió en otra ventana. Revisa el almacén actual y vuelve a intentarlo.",
 		vaultPluginHelp: "Crea un complemento de almacén compatible y recarga este Pi para verlo aquí.",
 		vaultChangeNotice: (destination: string) =>
-			`Pi creará una clave nueva en ${destination} y volverá a cifrar todos los secretos guardados.`,
-		vaultBackupNotice: "Conserva la clave antigua para las copias de seguridad existentes.",
+			`Pi creará una clave nueva en ${destination} y volverá a cifrar todos los secretos guardados. Conserva la clave antigua para las copias de seguridad existentes.`,
+		keychainChangeNotice: (destination: string) =>
+			`Pi creará una clave nueva en ${destination} y volverá a cifrar todos los secretos guardados. Conserva la clave antigua para las copias de seguridad existentes y el elemento del Llavero para futuras restauraciones.`,
 		migrateQuestion: "¿Migrar el almacén?",
 		rotateQuestion: "¿Rotar la clave?",
 		migrate: "Migrar almacén",

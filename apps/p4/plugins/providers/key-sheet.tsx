@@ -77,7 +77,10 @@ function SourceText({ source }: { readonly source: LoginSourceInfo }) {
 		case "config-value": {
 			const how = source.command
 				? t("fromCommand")
-				: t("fromVariables", source.variables.map((name) => `$${name}`).join(", "));
+				: t(
+						"fromVariables",
+						source.variables.map((name) => `$${name}`),
+					);
 			return source.where === "file" ? t("keyFromFile", how) : how;
 		}
 	}

@@ -234,31 +234,29 @@ export const catalog = {
 		uploadedFile: "Datei",
 		attach: "Dateien anhängen",
 		uploading: (name: string) => `${name} wird hochgeladen`,
-		uploadFailedTip: (why: string) => `Hochladen fehlgeschlagen: ${why}`,
 		fileSize: (bytes: number) => formatBytes(bytes),
 		uploadsAtSend: "Wird beim Senden hochgeladen",
 		sendingOnce: (files: number) =>
 			files === 1
 				? "Wird gesendet, sobald die Datei hochgeladen ist"
 				: `Wird gesendet, sobald ${formatNumber(files)} Dateien hochgeladen sind`,
-		attachNothing: "hier nimmt nichts Dateien an",
+		attachNothing: "Hier nimmt nichts Dateien an.",
 		handedUploading: "Dateien werden hochgeladen…",
 		handedSending: "Wird gesendet…",
 		handedNotSent: "Die Sitzung wurde erstellt, aber diese Nachricht konnte nicht an sie gesendet werden.",
-		didntUpload: (failed: readonly { readonly name: string; readonly why: string }[]) =>
-			failed.length === 1
-				? `${failed[0]?.name} wurde nicht hochgeladen: ${sentence(failed[0]?.why ?? "")}`
-				: `${formatNumber(failed.length)} Dateien wurden nicht hochgeladen: ${failed.map(({ name, why }) => `${name} (${why})`).join(", ")}.`,
+		didntUpload: (name: string, why: string) => `${name} wurde nicht hochgeladen. ${sentence(why)}`,
+		uploadsFailed: (sentences: readonly string[]) => sentences.join(" "),
 		retry: "Erneut versuchen",
-		retryGone: "das Ziel des Hochladens ist hier nicht mehr verfügbar; hänge die Datei erneut an",
+		uploadGone: (name: string) =>
+			`${name} wurde nicht hochgeladen: Das Ziel des Hochladens ist hier nicht mehr verfügbar. Hänge die Datei erneut an.`,
 		uploadStranded: (names: readonly string[]) =>
 			names.length === 1
 				? `Nicht gesendet: Das Hochladen von ${names[0]} begann vor einem Update. Sende die Nachricht, sobald die Datei hochgeladen ist, oder entferne sie.`
-				: `Nicht gesendet: Das Hochladen von ${names.join(", ")} begann vor einem Update. Sende die Nachricht, sobald die Dateien hochgeladen sind, oder entferne sie.`,
+				: `Nicht gesendet: Das Hochladen von ${LIST.format(names)} begann vor einem Update. Sende die Nachricht, sobald die Dateien hochgeladen sind, oder entferne sie.`,
 		uploadUnheld: (names: readonly string[]) =>
 			names.length === 1
 				? `Nicht gesendet: ${names[0]} wurde vor einem Update angehängt. Hänge die Datei erneut an, oder entferne sie.`
-				: `Nicht gesendet: ${names.join(", ")} wurden vor einem Update angehängt. Hänge sie erneut an, oder entferne sie.`,
+				: `Nicht gesendet: ${LIST.format(names)} wurden vor einem Update angehängt. Hänge sie erneut an, oder entferne sie.`,
 		leftOut: (names: readonly string[], limit: string) =>
 			`${names.length === 1 ? "1 Datei wurde" : `${formatNumber(names.length)} Dateien wurden`} nicht angehängt: ${LIST.format(names.map((name) => `${name} ist größer als ${limit}`))}.`,
 		dropFiles: "Dateien zum Anhängen ablegen",

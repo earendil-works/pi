@@ -10,8 +10,9 @@ of a message. Each is a configuration a place sets for the sessions below it.
   no length limit. They add up: every one from Global down reaches a session's agents, the farthest place's first,
   each place's by name, unless one is disabled at a place on the way. Any number per place; none ships.
 - **AGENTS.md files** (`pi.prompt.agents-files`, a configuration): three switches, all on unless set, for which files
-  reach the prompt: This Pi's machine (global), the session's machine (global), and Working folder and parents. Pi has
-  one, seeded at Global (fixed there); a nearer one replaces it for its subtree (Override here).
+  reach the prompt: Home folder on this Pi's machine, Home folder on the session's machine (each `~/.config/pi`), and
+  Working folder and parents. Pi has one, seeded at Global (fixed there); a nearer one replaces it for its subtree
+  (Override here).
 - **Skills** (`pi.prompt.skills`, a configuration): two switches, Home folder skills and Project skills, for the skills offered
   to the agents. Seeded at Global; Override here.
 - **Prompt templates** (`pi.prompt.templates`, a configuration): two switches, Home folder templates and Project templates,

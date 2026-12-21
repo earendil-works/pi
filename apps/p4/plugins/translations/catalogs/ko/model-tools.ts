@@ -26,9 +26,11 @@ export const catalog = {
 		cardGenerated: (model: string) => `${model}(으)로 이미지 생성 완료`,
 		cardGeneratedNothing: "이미지 생성 완료",
 		itemGenerated: "생성됨",
-		cardListing: (type: string) => `${type} 모델 목록 조회 중`,
+		cardListingImage: "이미지 모델 목록 조회 중",
+		cardListingClassifier: "분류 모델 목록 조회 중",
 		cardListingNothing: "모델 목록 조회 중",
-		cardListed: (type: string) => `${type} 모델 목록 조회 완료`,
+		cardListedImage: "이미지 모델 목록 조회 완료",
+		cardListedClassifier: "분류 모델 목록 조회 완료",
 		cardListedNothing: "모델 목록 조회 완료",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

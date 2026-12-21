@@ -5,6 +5,7 @@ import type { messages as page } from "@earendil-works/p4/v1/things";
 
 const UNTIL: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
 const SHORT_TIME: Intl.DateTimeFormatOptions = { timeStyle: "short" };
+const LIST = new Intl.ListFormat("ko", { type: "conjunction" });
 
 export const catalog = {
 	namespace: "pi.things.page",
@@ -121,12 +122,12 @@ export const catalog = {
 					: "여기서 적용되지 않음: 기기 정책으로 설정됨",
 		lockedBy: (by: string) =>
 			by === "pi" ? "pi.json에서 설정됨" : by === "organization" ? "조직 정책으로 설정됨" : "기기 정책으로 설정됨",
-		defaultsFrom: (by: string, fields: string) =>
+		defaultsFrom: (by: string, fields: readonly string[]) =>
 			by === "pi"
-				? `pi.json의 기본값: ${fields}`
+				? `pi.json의 기본값: ${LIST.format(fields)}`
 				: by === "organization"
-					? `조직 정책의 기본값: ${fields}`
-					: `기기 정책의 기본값: ${fields}`,
+					? `조직 정책의 기본값: ${LIST.format(fields)}`
+					: `기기 정책의 기본값: ${LIST.format(fields)}`,
 		notAvailable: "사용할 수 없음",
 		appCannotShow: (app: string, place: string) => `${app}에서는 ${place}을(를) 보여 줄 수 없습니다.`,
 		openDefault: "기본 보기로 열기",
@@ -238,6 +239,7 @@ export const catalog = {
 		elevatedShort: "권한 상승됨",
 		placeAbove: "상위 위치",
 		takeBackElevation: "관리자 권한 회수",
+		byAgent: "에이전트",
 		byRemoved: "제거된 사용자",
 		bySystemOwner: "시스템(소유자로서)",
 		bySystemMaker: "시스템(만든 주체로서)",
@@ -272,12 +274,12 @@ export const catalog = {
 		revokeTitle: (name: string) => `'${name}'을(를) 철회할까요?`,
 		revokeText: "더 이상 누구도 이 링크를 사용할 수 없습니다.",
 		revokePeople: (count: number) => `${formatNumber(count)}명의 접근 권한도 철회`,
-		revokePeopleLine: (names: string) =>
-			`${names}은(는) 이 링크로 추가된 것만 잃습니다. 다른 경로로 받은 역할은 유지됩니다.`,
-		revokePeopleGroupLine: (names: string, group: string) =>
-			`${names}은(는) 이 링크로 추가된 것(역할과 ${group} 멤버십)만 잃습니다. 그 밖에 가진 것은 유지됩니다.`,
-		revokeGoesLine: (names: string, _count: number) =>
-			`${names}은(는) 이 링크로만 참여했으므로 이 Pi에서 제거되고 로그인이 종료됩니다.`,
+		revokePeopleLine: (names: readonly string[]) =>
+			`${LIST.format(names)}은(는) 이 링크로 추가된 것만 잃습니다. 다른 경로로 받은 역할은 유지됩니다.`,
+		revokePeopleGroupLine: (names: readonly string[], group: string) =>
+			`${LIST.format(names)}은(는) 이 링크로 추가된 것(역할과 ${group} 멤버십)만 잃습니다. 그 밖에 가진 것은 유지됩니다.`,
+		revokeGoesLine: (names: readonly string[]) =>
+			`${LIST.format(names)}은(는) 이 링크로만 참여했으므로 이 Pi에서 제거되고 로그인이 종료됩니다.`,
 		open: "열기",
 		hideHere: "여기서 비활성화",
 		kindLivesIn: (kind: string, place: string) => `${kind} · ${place}에 있음`,
@@ -380,7 +382,7 @@ export const catalog = {
 		hour: "1시간",
 		inviteAdminMany: "이 링크를 여는 모든 사용자가 여기의 관리자가 됩니다.",
 		inviteAdminManyThing: "이 링크를 여는 모든 사용자가 이 항목의 관리자가 됩니다.",
-		previewAgentMachines: (names: string) => `이 세션의 에이전트가 작업하는 머신: ${names}`,
+		previewAgentMachines: (names: readonly string[]) => `이 세션의 에이전트가 작업하는 머신: ${LIST.format(names)}`,
 		kindIn: (kind: string, place: string) => `${kind} · ${place}에 있음`,
 		kindFrom: (kind: string, place: string) => `${kind} · ${place}에서`,
 		inPlace: (place: string) => `${place}에 있음`,
@@ -421,9 +423,9 @@ export const catalog = {
 		moveUp: "위로",
 		moveConfirm: "이동",
 		moveNothingLost: "여기서 상속되는 항목과 여기 있는 사용자는 그대로 유지됩니다.",
-		moveLostThings: (names: string) => `더 이상 여기에 적용되지 않음: ${names}`,
+		moveLostThings: (names: readonly string[]) => `더 이상 여기에 적용되지 않음: ${LIST.format(names)}`,
 		moveUnseenThings: (count: number) => `내가 볼 수 없는 항목 ${formatNumber(count)}개 더`,
-		moveLostPeople: (names: string) => `더 이상 여기 없음: ${names}`,
+		moveLostPeople: (names: readonly string[]) => `더 이상 여기 없음: ${LIST.format(names)}`,
 		moveUnseenPeople: (count: number) => `${formatNumber(count)}명 더`,
 		moveGroupUses: (count: number) =>
 			`그곳에서 사용할 수 없는 그룹을 사용하는 설정 ${formatNumber(count)}건이 제거됩니다`,

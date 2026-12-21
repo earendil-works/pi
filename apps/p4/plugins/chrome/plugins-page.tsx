@@ -588,7 +588,7 @@ function Pending({
 								)}
 								{change.kind === "changed" ? (
 									<Text data-chrome-plugins-policy-changed="">
-										{t("policyChanged", change.fields.join(", "), change.origins.join(", "))}
+										{t("policyChanged", change.fields, change.origins)}
 									</Text>
 								) : null}
 							</Stack>

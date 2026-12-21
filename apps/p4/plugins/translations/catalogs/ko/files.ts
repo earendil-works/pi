@@ -41,8 +41,10 @@ export const catalog = {
 		uploadFailed: "업로드하지 못했습니다.",
 		attachRefused: "이 머신에 업로드할 권한이 없습니다.",
 		attachNowhere: "업로드할 머신이 없습니다.",
-		attachLost: "연결이 끊겼습니다.",
-		attachAnswered: (status: number) => `머신이 ${status} 코드로 응답했습니다.`,
+		attachDenied: (name: string) => `${name}을(를) 업로드하지 못했습니다: 이 머신에 업로드할 권한이 없습니다.`,
+		attachLost: (name: string) => `${name}을(를) 업로드하지 못했습니다: 연결이 끊겼습니다.`,
+		attachAnswered: (name: string, status: number) =>
+			`${name}을(를) 업로드하지 못했습니다: 머신이 ${status} 코드로 응답했습니다.`,
 		tooLarge: "이 파일은 여기에 표시할 수 없습니다.",
 		imageFailed: "이 이미지를 표시할 수 없습니다.",
 		pictureShow: (name: string) => `${name} 보기`,

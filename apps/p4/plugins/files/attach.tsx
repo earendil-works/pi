@@ -7,7 +7,7 @@
 // session the send made: never before a session exists, as the place and location may still change. Where nothing
 // attaches (no session, no machine, no Use) it reports `none` with why.
 
-import { type FacetSelf, type SessionId, withAbortSignal } from "@earendil-works/p4/v1";
+import { type FacetSelf, type MessageData, type SessionId, withAbortSignal } from "@earendil-works/p4/v1";
 import type { MachineId } from "@earendil-works/p4/v1/environments";
 import type { ConversationKey } from "@earendil-works/p4/v1/harness";
 import { mentionPart } from "@earendil-works/p4/v1/mentions";
@@ -71,11 +71,9 @@ function StartedAttacher(props: {
 	useLayoutEffect(() => {
 		run.current = action.overlap;
 	});
-	const why = useWhy();
 	const attach = useMemo(
-		() =>
-			files === undefined || machine === undefined ? undefined : uploads(files, machine, () => run.current, why),
-		[files, machine, why],
+		() => (files === undefined || machine === undefined ? undefined : uploads(files, machine, () => run.current)),
+		[files, machine],
 	);
 	const none = noneWhy(start, hold, t("attachNowhere"), t("attachRefused"));
 	useEffect(
@@ -122,32 +120,17 @@ function noneWhy(
 	}
 }
 
-/** Why the route answered `status` instead of landing, in the reader's words; one function for the component's life. */
-function useWhy(): (status: number) => string {
-	const { t } = useMessages(messages);
-	const latest = useRef(t);
-	useLayoutEffect(() => {
-		latest.current = t;
-	});
-	return useMemo(
-		() => (status: number) => {
-			if (status === 0) return latest.current("attachLost");
-			return status === 403 ? latest.current("attachRefused") : latest.current("attachAnswered", status);
-		},
-		[],
-	);
+/** Why the route answered `status` instead of landing `name`: the composer's whole sentence, as a message. */
+function failure(name: string, status: number): MessageData {
+	if (status === 0) return messages.message("attachLost", name);
+	return status === 403 ? messages.message("attachDenied", name) : messages.message("attachAnswered", name, status);
 }
 
 /**
  * Uploads into the uploads folder of `files`' workspace on `machine`, the address asked through the caller's latest run,
- * `runOf()` (its refusal in the reader's words); a route that doesn't land the bytes said by `why`.
+ * `runOf()` (its refusal in the reader's words); a route that doesn't land the bytes said by `failure`.
  */
-function uploads(
-	files: FilesAccess,
-	machine: MachineId,
-	runOf: () => Action["overlap"],
-	why: (status: number) => string,
-): Attach {
+function uploads(files: FilesAccess, machine: MachineId, runOf: () => Action["overlap"]): Attach {
 	return {
 		upload: async (file, progress, signal) => {
 			const attached = await runOf()((ctx) => files.attach({ name: file.name }, withAbortSignal(signal, ctx)));
@@ -156,7 +139,7 @@ function uploads(
 			if (attached.kind === "failed") return { kind: "failed", why: attached.error };
 			const { url, path } = attached.value;
 			const status = await putFile(url, file, progress, signal);
-			if (status !== LANDED) return { kind: "failed", why: why(status) };
+			if (status !== LANDED) return { kind: "failed", why: failure(file.name, status) };
 			return { kind: "landed", mention: mentionPart(FileMention, { machine, path }, file.name) };
 		},
 	};

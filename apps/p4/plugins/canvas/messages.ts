@@ -53,7 +53,7 @@ export const messages = canvasPlugin.messages({
 		noteHint: "What should the agent look at? (optional)",
 		send: "Send",
 		sentRegion: "What the view showed",
-		sentItems: (count: number) => (count === 1 ? "1 item" : `${count} items`),
+		sentItems: (count: number) => (count === 1 ? "1 item" : `${formatNumber(count)} items`),
 		follow: (name: string) => `Follow ${name}'s view`,
 		stopFollowing: (name: string) => `Stop following ${name}`,
 		following: (name: string) => `Following ${name}`,

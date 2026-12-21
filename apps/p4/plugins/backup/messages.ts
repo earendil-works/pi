@@ -1,6 +1,6 @@
 // The backup plugin's texts people see.
 
-import { formatTime, type MessageData } from "@earendil-works/p4/v1";
+import { formatNumber, formatTime, type MessageData } from "@earendil-works/p4/v1";
 import { backupPlugin } from "./plugin.ts";
 
 /** How a time shows (a state's start, a backup's last one): one options object, so one formatter per language. */
@@ -25,15 +25,24 @@ export const messages = backupPlugin.messages({
 		clear: "Clear",
 		notYet: "Not backed up yet",
 		sessions: "Sessions",
-		synced: "Backed up",
-		retrying: "Retrying",
-		paused: "Paused",
-		stopped: "Stopped",
+		// A state's label over the count of sessions in it, and the title of the sheet listing them (plural sessions).
+		sessionsSynced: "Backed up",
+		sessionsRetrying: "Retrying",
+		sessionsPaused: "Paused",
+		sessionsStopped: "Stopped",
+		// The count beside each of those labels: a message, so it is formatted in the page's language.
+		stateCount: (count: number) => formatNumber(count),
+		// One session's state, under its name in that sheet.
+		sessionSynced: "Backed up",
+		sessionStoppedWhy: (error: string) => `Stopped: ${error}`,
+		// This Pi's own state, under the backup's name.
+		piSynced: "Backed up",
+		piStoppedWhy: (error: string) => `Stopped: ${error}`,
 		uploading: "Uploading",
+		// A session's or this Pi's state (one text for either subject).
 		retryingWhy: (error: string) => `Retrying: ${error}`,
 		pausedOff: "Paused: backup is off",
 		pausedNoTarget: "Paused: no place chosen",
-		stoppedWhy: (error: string) => `Stopped: ${error}`,
 		since: (at: number) => `Since ${formatTime(at, WHEN)}`,
 		more: "More sessions",
 		aSession: "A session",
@@ -71,7 +80,7 @@ export const messages = backupPlugin.messages({
 						: days === 1
 							? `Last backed up yesterday ${formatTime(at, CLOCK)}`
 							: `Last backed up ${formatTime(at, WHEN)}`
-			} · ${sessions === 1 ? "1 session" : `${sessions} sessions`}`,
+			} · ${sessions === 1 ? "1 session" : `${formatNumber(sessions)} sessions`}`,
 		restoreUnnamed: "A Pi",
 		restoreKey: "Recovery key",
 		restoreKeyNote: "Optional: the old Pi's recovery key keeps its logins. Without it, you sign in to each again.",
@@ -107,7 +116,9 @@ export const messages = backupPlugin.messages({
 		restoreStuck:
 			"The restore failed after marking the restored Pi, and the mark couldn't be removed. Pi takes no changes now, and its next start may become the restored Pi.",
 		restorePulling: (done: number, total: number) =>
-			total === 0 ? "Restoring your Pi…" : `Restoring your Pi… ${done} of ${total} sessions`,
+			total === 0
+				? "Restoring your Pi…"
+				: `Restoring your Pi… ${formatNumber(done)} of ${formatNumber(total)} sessions`,
 		restoreElsewhere: "Changes made elsewhere during the restore aren't kept.",
 		restoreCancel: "Cancel",
 		notSupervised:

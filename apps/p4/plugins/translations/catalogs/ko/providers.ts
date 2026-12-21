@@ -18,6 +18,9 @@ function lifetime(seconds: number): string {
 	return formatNumber(seconds, SECONDS);
 }
 
+/** A list of variables, as this language joins it: one formatter, made once. */
+const LIST = new Intl.ListFormat("ko", { type: "conjunction" });
+
 export const catalog = {
 	namespace: "pi.providers",
 	locale: "ko",
@@ -113,11 +116,11 @@ export const catalog = {
 		noModelsRefresh: "이 엔드포인트의 모델은 구성에 정의된 모델입니다. 설정에서 추가하세요.",
 		composeNoApi: (model: string) => `모델 ${model}: 제공자에도 모델에도 "api"가 없습니다.`,
 		composeNoAddress: (model: string) => `모델 ${model}: 제공자에도 모델에도 "baseUrl"이 없습니다.`,
-		keyMissing: (names: string) => `키가 읽는 ${names}이(가) 로그인 셸에 설정되어 있지 않습니다.`,
+		keyMissing: (...names: string[]) => `키가 읽는 ${LIST.format(names)}이(가) 로그인 셸에 설정되어 있지 않습니다.`,
 		keyFailed: "키 명령이 실패했습니다.",
 		keyStopped: "지금은 로그인 셸의 변수를 읽을 수 없습니다.",
-		headerMissing: (header: string, names: string) =>
-			`헤더 ${header}에서 읽는 ${names}이(가) 로그인 셸에 설정되어 있지 않습니다.`,
+		headerMissing: (header: string, ...names: string[]) =>
+			`헤더 ${header}에서 읽는 ${LIST.format(names)}이(가) 로그인 셸에 설정되어 있지 않습니다.`,
 		headerFailed: (header: string) => `헤더 ${header}의 명령이 실패했습니다.`,
 		keySlow: "키를 가져오는 데 너무 오래 걸렸습니다.",
 		configStale: "그사이 이 모델의 구성이 바뀌었습니다. 다시 시도하세요.",
@@ -160,7 +163,7 @@ export const catalog = {
 		removeHeader: "제거",
 		headerSet: "설정됨",
 		fromCommand: "명령에서",
-		fromVariables: (names: string) => `${names}에서`,
+		fromVariables: (names: readonly string[]) => `${LIST.format(names)}에서`,
 		bearerHeader: "Bearer 헤더",
 		bearerHeaderHint: "키를 Authorization: Bearer로 보냅니다.",
 		editAsJson: "JSON으로 편집",

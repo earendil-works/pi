@@ -47,14 +47,16 @@ export const messages = filesPlugin.messages({
 		failedRetry: (why: string) => `${why} · Retry`,
 		uploadRefused: "You may not upload here.",
 		uploadFailed: "The upload failed.",
-		/**
-		 * Why a file attached in the composer didn't upload, each a whole sentence that reads alone: the composer puts it
-		 * after "<name> didn't upload:", in a tooltip and among other files' reasons, beside errors that are sentences too.
-		 */
+		/** Why nothing attaches in the composer here, a sentence said alone (a send handed over comes back with it). */
 		attachRefused: "You may not upload to this machine.",
 		attachNowhere: "There is no machine to upload to.",
-		attachLost: "The connection was lost.",
-		attachAnswered: (status: number) => `The machine answered ${status}.`,
+		/**
+		 * Why a file attached in the composer didn't upload, each the whole sentence with the file's name: the composer
+		 * says it in the failures' notice (after other files' sentences) and in the file's tooltip.
+		 */
+		attachDenied: (name: string) => `${name} didn't upload: you may not upload to this machine.`,
+		attachLost: (name: string) => `${name} didn't upload: the connection was lost.`,
+		attachAnswered: (name: string, status: number) => `${name} didn't upload: the machine answered ${status}.`,
 		tooLarge: "This file can't be shown here.",
 		/** A picture whose bytes didn't come. */
 		imageFailed: "This picture can't be shown.",

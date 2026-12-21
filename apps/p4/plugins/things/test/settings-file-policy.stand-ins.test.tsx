@@ -113,7 +113,7 @@ describe("a seeded kind's thing the config files fix, on stand-ins", () => {
 			await waitFor(() =>
 				assert.equal(
 					document.querySelector('[data-things-policy-defaults="pi"]')?.textContent,
-					"Default from pi.json: serverGlobal, workingFolder",
+					"Default from pi.json: serverGlobal and workingFolder",
 				),
 			);
 			await present(`[data-things-hide="${files}"]`);

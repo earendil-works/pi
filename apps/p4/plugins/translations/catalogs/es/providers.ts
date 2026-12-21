@@ -18,6 +18,9 @@ function lifetime(seconds: number): string {
 	return formatNumber(seconds, SECONDS);
 }
 
+/** A list of variables, as this language joins it: one formatter, made once. */
+const LIST = new Intl.ListFormat("es", { type: "conjunction" });
+
 export const catalog = {
 	namespace: "pi.providers",
 	locale: "es",
@@ -113,12 +116,12 @@ export const catalog = {
 		noModelsRefresh: "Los modelos de este endpoint son los de su configuración: añádelos en sus ajustes.",
 		composeNoApi: (model: string) => `Modelo ${model}: no hay "api", ni en el proveedor ni en el modelo.`,
 		composeNoAddress: (model: string) => `Modelo ${model}: no hay "baseUrl", ni en el proveedor ni en el modelo.`,
-		keyMissing: (names: string) =>
-			`Su clave se lee de ${names}, que no está definida en el shell de inicio de sesión.`,
+		keyMissing: (...names: string[]) =>
+			`Su clave se lee de ${LIST.format(names)}, que no ${names.length === 1 ? "está definida" : "están definidas"} en el shell de inicio de sesión.`,
 		keyFailed: "El comando de su clave falló.",
 		keyStopped: "Ahora no se pueden leer las variables del shell de inicio de sesión.",
-		headerMissing: (header: string, names: string) =>
-			`El encabezado ${header} se lee de ${names}, que no está definida en el shell de inicio de sesión.`,
+		headerMissing: (header: string, ...names: string[]) =>
+			`El encabezado ${header} se lee de ${LIST.format(names)}, que no ${names.length === 1 ? "está definida" : "están definidas"} en el shell de inicio de sesión.`,
 		headerFailed: (header: string) => `El comando del encabezado ${header} falló.`,
 		keySlow: "Su clave tardó demasiado.",
 		configStale: "La configuración de este modelo ha cambiado mientras tanto. Vuelve a intentarlo.",
@@ -164,7 +167,7 @@ export const catalog = {
 		removeHeader: "Quitar",
 		headerSet: "Definido",
 		fromCommand: "De un comando",
-		fromVariables: (names: string) => `De ${names}`,
+		fromVariables: (names: readonly string[]) => `De ${LIST.format(names)}`,
 		bearerHeader: "Encabezado Bearer",
 		bearerHeaderHint: "Envía la clave como Authorization: Bearer.",
 		editAsJson: "Editar como JSON",

@@ -23,6 +23,8 @@ const KILODOLLARS: Intl.NumberFormatOptions = {
 const CENTS: Intl.NumberFormatOptions = { style: "currency", currency: "USD" };
 const FRACTION: Intl.NumberFormatOptions = { style: "currency", currency: "USD", maximumSignificantDigits: 2 };
 const PERCENT: Intl.NumberFormatOptions = { style: "percent" };
+const LIST = new Intl.ListFormat("es", { type: "conjunction" });
+
 /** An amount as exact as it is worth reading: "$12.40", "$0.031", "$0.00". */
 function exactDollars(amount: number): string {
 	return formatNumber(amount, amount === 0 || amount >= 1 ? CENTS : FRACTION);
@@ -218,35 +220,31 @@ export const catalog = {
 		uploadedFile: "archivo",
 		attach: "Adjuntar archivos",
 		uploading: (name: string) => `Subiendo ${name}`,
-		uploadFailedTip: (why: string) => `Error al subir: ${why}`,
 		fileSize: (bytes: number) => formatBytes(bytes),
 		uploadsAtSend: "Se subirá al enviar",
 		sendingOnce: (files: number) =>
 			files === 1
 				? "Se enviará cuando el archivo se haya subido"
 				: `Se enviará cuando se hayan subido ${formatNumber(files)} archivos`,
-		attachNothing: "aquí nada admite archivos",
+		attachNothing: "Aquí nada admite archivos.",
 		handedUploading: "Subiendo archivos…",
 		handedSending: "Enviando…",
 		handedNotSent: "La sesión se creó, pero no se le pudo enviar este mensaje.",
-		didntUpload: (failed: readonly { readonly name: string; readonly why: string }[]) =>
-			failed.length === 1
-				? `${failed[0]?.name} no se subió: ${sentence(failed[0]?.why ?? "")}`
-				: `${formatNumber(failed.length)} archivos no se subieron: ${failed.map(({ name, why }) => `${name} (${why})`).join(", ")}.`,
+		didntUpload: (name: string, why: string) => `${name} no se subió. ${sentence(why)}`,
+		uploadsFailed: (sentences: readonly string[]) => sentences.join(" "),
 		retry: "Reintentar",
-		retryGone: "el destino de la subida ya no está disponible aquí; vuelve a adjuntarlo",
+		uploadGone: (name: string) =>
+			`${name} no se subió: el destino de la subida ya no está disponible aquí. Vuelve a adjuntarlo.`,
 		uploadStranded: (names: readonly string[]) =>
 			names.length === 1
 				? `No enviado: ${names[0]} empezó a subirse antes de una actualización. Envía cuando termine de subirse o quítalo.`
-				: `No enviado: ${names.join(", ")} empezaron a subirse antes de una actualización. Envía cuando terminen de subirse o quítalos.`,
+				: `No enviado: ${LIST.format(names)} empezaron a subirse antes de una actualización. Envía cuando terminen de subirse o quítalos.`,
 		uploadUnheld: (names: readonly string[]) =>
 			names.length === 1
 				? `No enviado: ${names[0]} se adjuntó antes de una actualización. Adjúntalo de nuevo o quítalo.`
-				: `No enviado: ${names.join(", ")} se adjuntaron antes de una actualización. Adjúntalos de nuevo o quítalos.`,
+				: `No enviado: ${LIST.format(names)} se adjuntaron antes de una actualización. Adjúntalos de nuevo o quítalos.`,
 		leftOut: (names: readonly string[], limit: string) =>
-			`${names.length === 1 ? "1 archivo no se adjuntó" : `${formatNumber(names.length)} archivos no se adjuntaron`}: ${names
-				.map((name) => `${name} supera ${limit}`)
-				.join(" y ")}.`,
+			`${names.length === 1 ? "1 archivo no se adjuntó" : `${formatNumber(names.length)} archivos no se adjuntaron`}: ${LIST.format(names.map((name) => `${name} supera ${limit}`))}.`,
 		dropFiles: "Suelta archivos para adjuntarlos",
 		dropMentions: "Suelta para mencionar",
 		modelRefused: (name: string, reason: string) => `No se eligió ${name}: ${reason}`,

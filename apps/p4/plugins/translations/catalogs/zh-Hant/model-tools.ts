@@ -27,9 +27,11 @@ export const catalog = {
 		cardGenerated: (model: string) => `已使用${spaced(model)}產生圖片`,
 		cardGeneratedNothing: "已產生圖片",
 		itemGenerated: "已產生",
-		cardListing: (type: string) => `正在列出 ${type} 模型`,
+		cardListingImage: "正在列出圖片模型",
+		cardListingClassifier: "正在列出分類器模型",
 		cardListingNothing: "正在列出模型",
-		cardListed: (type: string) => `已列出 ${type} 模型`,
+		cardListedImage: "已列出圖片模型",
+		cardListedClassifier: "已列出分類器模型",
 		cardListedNothing: "已列出模型",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

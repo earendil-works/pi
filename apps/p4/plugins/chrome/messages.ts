@@ -12,6 +12,9 @@ const USED: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", hour:
 /** The day a sign-in was made. */
 const DAY: Intl.DateTimeFormatOptions = { dateStyle: "medium" };
 
+/** The English list in a sentence ("A, B, and C"): one formatter, made once. */
+const LIST = new Intl.ListFormat("en", { type: "conjunction" });
+
 /** The chrome's messages, by key. */
 export const messages = chromePlugin.messages({
 	en: {
@@ -54,7 +57,7 @@ export const messages = chromePlugin.messages({
 		policyBeingApplied: "Being applied",
 		policyWaitingFor: (what: string) => `Waiting for ${what}`,
 		policyFailed: (why: string) => `Couldn't be applied: ${why}`,
-		policyLocked: (fields: string) => `Locked: ${fields}`,
+		policyLocked: (fields: readonly string[]) => `Locked: ${LIST.format(fields)}`,
 		policyHeldClosed: (why: string) => `Held closed: ${why}`,
 		policyReleased: (why: string) => `Not in force: ${why}`,
 		policyRestriction: (make: string, allow: number, deny: number) =>
@@ -87,7 +90,8 @@ export const messages = chromePlugin.messages({
 		// The device policy over plugins on the Plugins page.
 		restartPolicyWhy: "Restart needed: device policy changed",
 		restartPolicy: "device policy",
-		policyChanged: (fields: string, origins: string) => `Device policy changed: ${fields} (${origins})`,
+		policyChanged: (fields: readonly string[], origins: readonly string[]) =>
+			`Device policy changed: ${LIST.format(fields)} (${LIST.format(origins)})`,
 		policyInvalid: "Device policy has a problem. The next start will refuse until it's fixed:",
 		policyCheck: "pi-roam config check says more.",
 		ownFolderOff: (origin: string) =>
@@ -134,16 +138,19 @@ export const messages = chromePlugin.messages({
 		switchOwed: (why: string) => `Switched, not on every host yet: ${why}. Apply, or switch again.`,
 		refusedUnknown: (name: string) => `No plugin is named ${name}.`,
 		cantSwitch: (plugin: string, why: string) => `${plugin} can't be switched: ${why}.`,
-		refusedAlso: (plugins: string) => `This switches ${plugins} too.`,
+		refusedAlso: (plugins: readonly string[]) => `This switches ${LIST.format(plugins)} too.`,
+		// A switch's refusals (the sentences above), in their order, joined as this language writes sentences one after
+		// another.
+		refusals: (sentences: readonly string[]) => sentences.join(" "),
 		alsoOffAsk: (title: string) => `Turn off ${title}?`,
 		alsoOffWhat: "Plugins left on run without it.",
-		alsoOffRow: (titles: string) => `Also turn off ${titles} (they need it)`,
-		offAct: (count: number) => `Turn off ${count} plugins`,
+		alsoOffRow: (titles: readonly string[]) => `Also turn off ${LIST.format(titles)} (they need it)`,
+		offAct: (count: number) => `Turn off ${formatNumber(count)} plugins`,
 		offOne: (title: string) => `Turn off ${title}`,
 		alsoOnAsk: (title: string) => `Turn on ${title}?`,
 		alsoOnWhat: "Left off, it runs without them.",
-		alsoOnRow: (titles: string) => `Also turn on ${titles} (it needs them)`,
-		onAct: (count: number) => `Turn on ${count} plugins`,
+		alsoOnRow: (titles: readonly string[]) => `Also turn on ${LIST.format(titles)} (it needs them)`,
+		onAct: (count: number) => `Turn on ${formatNumber(count)} plugins`,
 		onOne: (title: string) => `Turn on ${title}`,
 		refusedWhy: "Why it is refused",
 		shadowedBy: (folder: string) => `Shadowed by ${folder}: this Pi loads its own copy`,
@@ -220,7 +227,7 @@ export const messages = chromePlugin.messages({
 		listedFile: (file: string) => `Listed in ${file}`,
 		listedAdmin: "Required by device policy",
 		alsoAddedHere: "also added here",
-		alsoFrom: (names: string) => `Also from this source: ${names}`,
+		alsoFrom: (names: readonly string[]) => `Also from this source: ${LIST.format(names)}`,
 		requested: (wanted: string) => `Requested ${wanted}`,
 		requestedRunning: (wanted: string, running: string) => `Requested ${wanted}, running ${running}`,
 		stepLooking: "Looking up…",
@@ -243,11 +250,11 @@ export const messages = chromePlugin.messages({
 		retrying: "Retrying…",
 		remove: "Remove",
 		removeAsk: (label: string) => `Remove ${label}?`,
-		removeWhat: (names: string) => `Its plugins stop (${names}); their data stays.`,
+		removeWhat: (names: readonly string[]) => `Its plugins stop (${LIST.format(names)}); their data stays.`,
 		removeWhatNone: "Its plugins stop; their data stays.",
 		neededBy: (plugin: string, requires: string) => `${plugin} needs ${requires}`,
 		dismiss: "Dismiss",
-		updateAll: (count: number) => `Update all (${count})`,
+		updateAll: (count: number) => `Update all (${formatNumber(count)})`,
 		updatingAll: "Updating…",
 		pluginUpdates: "Plugin updates",
 		checkNow: "Check now",
@@ -289,7 +296,8 @@ export const messages = chromePlugin.messages({
 		role: "Role",
 		member: "Person",
 		groups: "Groups",
-		noGroups: "None",
+		// The person's groups by name, listed as this language lists them; in no group: the word for none.
+		groupNames: (names: readonly string[]) => (names.length === 0 ? "None" : LIST.format(names)),
 		close: "Close",
 		back: "Back",
 		preferences: "Preferences",

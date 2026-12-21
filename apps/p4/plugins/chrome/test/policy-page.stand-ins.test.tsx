@@ -264,7 +264,7 @@ describe("the owner's Policy page, on stand-ins", () => {
 			assert.match(unknown.textContent ?? "", /Unknown field/);
 			assert.match(
 				(await shown('[data-chrome-policy-lock="pi.mcp.files"]')).textContent ?? "",
-				/Locked: machineFile, projectFile/,
+				/Locked: machineFile and projectFile/,
 			);
 			assert.match(
 				(await shown('[data-chrome-policy-restriction="pi.ssh.machine"]')).textContent ?? "",

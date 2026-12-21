@@ -4,6 +4,9 @@
 import { formatNumber } from "@earendil-works/p4/v1";
 import { subagentsPlugin } from "./plugin.ts";
 
+// The summary's counts, as the language lists measures: "2 running, 1 failed".
+const COUNTS = new Intl.ListFormat("en", { type: "unit" });
+
 /** The subagents plugin's texts, by key. */
 export const messages = subagentsPlugin.messages({
 	en: {
@@ -18,10 +21,12 @@ export const messages = subagentsPlugin.messages({
 		switchLabel: "Start and message subagents",
 		// The summary above the main conversation's composer and its tray.
 		listTitle: "Subagents",
-		runningCount: (count: number) => `${count} running`,
-		failedCount: (count: number) => `${count} failed`,
-		// The summary's name for a screen reader: its title and its counts.
-		summaryLabel: (title: string, counts: string) => `${title}: ${counts}`,
+		runningCount: (count: number) => `${formatNumber(count)} running`,
+		failedCount: (count: number) => `${formatNumber(count)} failed`,
+		// At rest: how many subagents there are.
+		allCount: (count: number) => formatNumber(count),
+		// The summary's name for a screen reader: its title and its counts (each a count above).
+		summaryLabel: (title: string, counts: readonly string[]) => `${title}: ${COUNTS.format(counts)}`,
 		filter: "Filter by name",
 		groupFailed: "Failed",
 		groupRunning: "Running",
