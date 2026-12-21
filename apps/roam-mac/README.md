@@ -898,36 +898,38 @@ no Pi) and puts back the user defaults it wrote.
 
 This Mac's pi-env agent (`packages/env/docs/agent.md`) keeps the Mac reachable through Radius ("This device"). macOS's
 privacy system (TCC) attributes a process to the program launchd started for its chain. A LaunchAgent of the bare
-`pi-env` makes prompts say "pi-env", and what a person granted Pi Roam does not reach it. So the app runs the agent as
-its own child, and TCC counts the agent and what it runs as the app (verified with a probe app).
+`pi-env` makes prompts say "pi-env", and what a person granted Pi Roam does not reach it. So the app's own LaunchAgent
+runs the app's executable, which execs the agent: TCC counts the agent and what it runs as the app (tested: its log
+names the app's bundle id and executable, and so do its prompts).
 
 - **Managers.** pi-env records who manages the enrollment's service (`managedBy` in `agent.json`): none, `pi-roam` (a
-  server started from the command line) or `app:<bundle id>`. A manager runs the service only while `managedBy` names
-  it and never touches another's. The servers the app starts get `PI_ROAM_APP_ID` and `PI_ROAM_APP_NAME`
-  (`piRoamEnvironment`), so they enroll the Mac as the app's and name it. Taking over another manager's enrollment is
-  a person's click on This device's row.
+  server started from the command line) or `app:<bundle id>`. Taking over another manager's enrollment is a person's
+  click on This device's row. The servers the app starts get `PI_ROAM_APP_ID` and `PI_ROAM_APP_NAME` only while the
+  app's service is registered, so they enroll the Mac as the app's and name it.
 - **The launch file**, `Contents/Library/LaunchAgents/<bundle id>.pi-env-agent.plist` (`scripts/launch-agent.sh`,
   written by `build-app.sh`, checked by `sign-app.sh`), runs the app's executable with `--pi-env-agent`. launchd
   restarts it only after a failed exit, and with its default `ThrottleInterval` (10 s between starts, which pi-env's
   `kickstart -k` after an install waits out too). Debug builds have none.
-- **The agent mode** (`PiEnv/AgentMode.swift`) runs no UI. It spawns `<pi-env data>/bin/pi-env agent --managed-by
+- **The agent mode** (`PiEnv/AgentMode.swift`) runs no UI. It execs `<pi-env data>/bin/pi-env agent --managed-by
   app:<bundle id>`: the installed binary, which pi-env's own updates replace, its data folder from the bundled pi-env's
-  `paths --json`. It forwards SIGTERM, SIGINT and SIGHUP and exits with the agent's status. The agent exits 0 when the
-  enrollment is not the app's, so launchd does not restart it.
-- **The upkeep** (`PiEnv/AgentService.swift`, its rule in `PiEnv/AgentUpkeep.swift`) checks at launch and whenever
-  pi-env's data folder changes (`PiEnv/FileWatch.swift`). Not from the disk image, where it would register the image's
-  copy. It reads the runtime copy's `pi-env status` and keeps the LaunchAgent registered exactly while the enrollment
-  is the app's. Failures are logged (`pi-env` category), never fatal.
+  `paths --json`. The agent exits 0 unless the enrollment is the app's, so launchd does not restart it.
+- **Always registered** (`PiEnv/AgentService.swift`, its rule in `PiEnv/AgentUpkeep.swift`): at launch, before the Pis
+  start and not from the disk image (it would register the image's copy), the app registers its LaunchAgent, enrolled
+  or not, so turning the agent on and taking it over work without the app running (`pi-env install` starts the loaded
+  job). It never unregisters it, and never registers over the person turning it off in System Settings (logged only).
+  Failures are logged (`pi-env` category), never fatal.
 - **Login Items**: a link to `x-apple.systempreferences:` in the page (This device's row, while the app's background
   item is off) opens System Settings at that pane, never the browser (`PageNavigation.swift`).
 - **An older Pi Roam on the same Mac** runs an older pi-env's `install` as its update rule. That pi-env takes the
   app's service for its own launchd one: it boots out the app's job and installs `dev.pi.env`, keeping `managedBy` the
-  app's, while macOS still says the app's service is registered. So the upkeep also reads the service pi-env records:
-  if it is not the app's, it runs `pi-env install --managed-by app:<bundle id> --service-name <label>` (not a
-  take-over: the manager is the app already); if launchd has not loaded the app's job, it registers it again.
+  app's, while macOS still says the app's service is registered. So after registering, the app reads `pi-env status`
+  once per launch: if the app's enrollment records another service, it runs `pi-env install --managed-by app:<bundle
+  id> --service-name <label>` (no `--take-over`: pi-env refuses if someone else took over meanwhile); if launchd has
+  not loaded the app's job, it registers it again. One replaced mid-session is repaired at the next launch.
 
-PiKit tests the rule, the upkeep over a stand-in pi-env and registration (no test registers a LaunchAgent), the watch
-and the agent mode; the scripts' tests the launch file. TCC's attribution and launchd itself are not tested here.
+PiKit tests the rule, the upkeep over a stand-in pi-env and registration (no test registers a LaunchAgent) and the
+agent mode's command; the scripts' tests the launch file. TCC's attribution, the exec and launchd itself are not tested
+there (the exec was checked by hand with a Debug build: the agent kept the mode's pid).
 
 ## History: Back, Forward and Home
 
@@ -1087,8 +1089,8 @@ to an address of the Pi that answers a file to save (`Content-Disposition: attac
   `PiConnection.swift`, `PiDataStore.swift`, `PiDirectoryState.swift`, `Quarantine.swift`, `AppName.swift`,
   `RadiusCommands.swift`, `RadiusConnection.swift`, `DeepLink.swift`, `LinkFailure.swift`, `PiLookUp.swift`,
   `Runtime.swift`, `AppLocation.swift`, `Relaunch.swift`, `UpdateMachine.swift`, `AgentMode.swift`, `AgentUpkeep.swift`,
-  `FileWatch.swift`, `Logger+Pi.swift`) import no AppKit, WebKit, SwiftUI or Sparkle and stay nonisolated, a rule
-  reviews hold. Two import no UI either but are `@MainActor`, the window's actor: `PageModel.swift` (the window's table
+  `Logger+Pi.swift`) import no AppKit, WebKit, SwiftUI or Sparkle and stay nonisolated, a rule reviews hold. Two
+  import no UI either but are `@MainActor`, the window's actor: `PageModel.swift` (the window's table
   run over a `PageView`: what the window does, testable without WebKit) and `SignInGroup.swift` (a Pi's windows signing
   in); their run's tasks call back into them, which a nonisolated class could not. `PageHost.swift` is the WebKit side
   of the page (the `WebPage`, its navigations mapped to `PageModel`'s events), and `PiWindowModel.swift` composes the

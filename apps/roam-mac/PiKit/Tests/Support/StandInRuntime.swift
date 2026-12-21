@@ -30,6 +30,8 @@ struct StandInRuntime {
 	var listing: URL { folder.appending(path: "listing") }
 	/// The `HOME` each `pi-roam list` and `pi-roam start` ran with, one line per run.
 	var homesRecord: URL { folder.appending(path: "homes") }
+	/// `$PI_ROAM_APP_ID $PI_ROAM_APP_NAME` of each run, one line per run.
+	var appsRecord: URL { folder.appending(path: "apps") }
 
 	/// The pi-roam command's path in a payload.
 	static let roam = "pi-roam/node_modules/@earendil-works/pi-roam/dist/pi-roam.js"
@@ -44,6 +46,7 @@ struct StandInRuntime {
 			if [ "$1" = --version ]; then echo "$0 --version" >> '\(record.path)'; echo v26.13.1; exit 0; fi
 			line="$0 $*"
 			echo "$HOME" >> '\(homesRecord.path)'
+			echo "$PI_ROAM_APP_ID $PI_ROAM_APP_NAME" >> '\(appsRecord.path)'
 			case " $* " in *" list --json ")
 				printf '%s|cwd=%s|mark=%s\\n' "$line" "$(pwd)" "$PI_TEST_MARK" >> '\(record.path)'
 				if [ -e '\(fail.path)' ]; then /bin/cat '\(listing.path)'; echo "pi-roam: the list failed" >&2; exit 1; fi
@@ -85,12 +88,13 @@ struct StandInRuntime {
 	/// `environment` as the login shell's.
 	@MainActor func localPi(
 		_ dataDirectory: URL? = nil, payload: Bool = true, startDeadline: Duration = LocalPi.defaultStartDeadline,
-		environment: [String: String] = ["PATH": "/usr/bin:/bin", "PI_TEST_MARK": "login"]
+		environment: [String: String] = ["PATH": "/usr/bin:/bin", "PI_TEST_MARK": "login"],
+		serverEnvironment: [String: String] = [:]
 	) -> LocalPi {
 		LocalPi(
 			dataDirectory: dataDirectory ?? data, payload: payload ? self.payload : nil,
 			copies: RuntimeCopies(root: root),
-			startDeadline: startDeadline, environment: { environment })
+			startDeadline: startDeadline, environment: { environment }, serverEnvironment: { serverEnvironment })
 	}
 
 	/// The starts of this fixture's Pis, from one copy of the runtime: the default Pi in this fixture's data directory
@@ -119,6 +123,10 @@ struct StandInRuntime {
 	}
 
 	/// The `HOME` of each `pi-roam list` and `pi-roam start`, in order.
+	var apps: [String] {
+		((try? String(contentsOf: appsRecord, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
+	}
+
 	var homes: [String] {
 		((try? String(contentsOf: homesRecord, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
 	}

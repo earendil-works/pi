@@ -149,17 +149,10 @@ final class PiRoamCommand {
 
 /// `environment` with `HOME` the home folder `home` (the app's, `URL.homeDirectory`), without its trailing slash, for
 /// a pi-roam the app runs: pi-roam finds this Mac's Pis under `HOME`, the app under its home folder.
-/// `PI_ROAM_APP_ID` makes the servers the app starts manage This Mac's pi-env agent as the app; `PI_ROAM_APP_NAME` is
-/// for their wording.
-func piRoamEnvironment(
-	_ environment: [String: String], home: URL = .homeDirectory, appID: String? = Bundle.main.bundleIdentifier,
-	appName: String = AppName.display
-) -> [String: String] {
+func piRoamEnvironment(_ environment: [String: String], home: URL = .homeDirectory) -> [String: String] {
 	var path = home.path(percentEncoded: false)
 	while path.count > 1, path.hasSuffix("/") { path.removeLast() }
 	var environment = environment
 	environment["HOME"] = path
-	if let appID { environment["PI_ROAM_APP_ID"] = appID }
-	environment["PI_ROAM_APP_NAME"] = appName
 	return environment
 }

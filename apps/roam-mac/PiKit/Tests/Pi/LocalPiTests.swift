@@ -60,15 +60,18 @@ import Testing
 		#expect(fixture.runs == expected, "the copy's Node, never the payload's")
 	}
 
-	@Test func piRoamStartRunsWithTheAppsHomeFolderAsHome() async throws {
+	@Test func piRoamStartRunsWithTheAppsHomeFolderAsHomeAndTheServerEnvironment() async throws {
 		// The app finds the default Pi under its home folder (`CFFIXED_USER_HOME` moves it), Pi Roam under `HOME`.
 		let fixture = try StandInRuntime()
 		defer { fixture.done() }
-		let pi = fixture.localPi(environment: ["PATH": "/usr/bin:/bin", "PI_TEST_MARK": "login", "HOME": "/elsewhere"])
+		let pi = fixture.localPi(
+			environment: ["PATH": "/usr/bin:/bin", "PI_TEST_MARK": "login", "HOME": "/elsewhere"],
+			serverEnvironment: ["PI_ROAM_APP_ID": "com.earendil.pi-roam.dev", "PI_ROAM_APP_NAME": "Pi Roam Dev"])
 		pi.startAsked()
 		try await settled(pi)
 		#expect(pi.state == .started)
 		#expect(fixture.homes == [PiRoamCommandTests.home], "the app's home, not the login shell's HOME")
+		#expect(fixture.apps == ["com.earendil.pi-roam.dev Pi Roam Dev"])
 	}
 
 	@Test func aPiThatIsOnlyStartingIsLeftToPiRoamStart() async throws {

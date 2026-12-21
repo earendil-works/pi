@@ -65,7 +65,8 @@ public final class PiAppDelegate: NSObject, NSApplicationDelegate {
 	public override convenience init() {
 		let copies = RuntimeCopies.forApp()
 		let payload = RuntimeCopies.payload(in: .main)
-		let localPis = LocalPis.forApp(payload: payload, copies: copies)
+		let agentService = AgentService.forApp(payload: payload, copies: copies, bundle: .main)
+		let localPis = LocalPis.forApp(payload: payload, copies: copies) { agentService?.serverEnvironment ?? [:] }
 		let thisMac = ThisMacSource(roam: .forApp(payload: payload, copies: copies, bundle: .main))
 		let radius = RadiusSource(defaultPi: localPis.defaultPi.channel)
 		let opener = WindowOpener()
@@ -83,7 +84,7 @@ public final class PiAppDelegate: NSObject, NSApplicationDelegate {
 				channel: localPis.defaultPi.channel, confirmSignOut: SignOutAlert.confirm),
 			windowOpener: opener, windows: windows, linkOpener: linkOpener)
 		accountSource = radius
-		agentService = .forApp(payload: payload, copies: copies, bundle: .main)
+		self.agentService = agentService
 	}
 
 	/// The delegate running the launch with `localPis`, `directory`, `appMove`, `updater`, `background`,
@@ -171,16 +172,23 @@ public final class PiAppDelegate: NSObject, NSApplicationDelegate {
 	/// check where the app stays unasked, the starts of the Pis left switched on and the directory's first refresh.
 	func launch(_ bundle: URL, readOnly: Bool, login: Bool = false) {
 		appMove.atLaunch(bundle, readOnly: readOnly) { [localPis, directory, updater, agentService] stay in
+			let startPis = {
+				localPis.launched(login: login)
+				directory.launched()
+			}
 			switch stay {
 			case .notNeeded:
 				updater?.start()
-				agentService?.check()
+				Task {
+					// Before the Pis start: the servers get the app's identity only while its service is registered.
+					await agentService?.register()
+					startPis()
+					await agentService?.repair()
+				}
 			case .declined, .failed:
 				// Still on the read-only volume.
-				break
+				startPis()
 			}
-			localPis.launched(login: login)
-			directory.launched()
 		}
 	}
 

@@ -7,7 +7,6 @@ import Testing
 @testable import PiKit
 
 @Suite(.timeLimit(.minutes(1))) @MainActor struct AgentServiceTests {
-	nonisolated private static let appID = "com.earendil.pi-roam.dev"
 	nonisolated private static let manager = "app:com.earendil.pi-roam.dev"
 
 	nonisolated private static func appService(_ state: String) -> String {
@@ -21,8 +20,6 @@ import Testing
 	/// `status.json`, if there is one.
 	private struct Fixture {
 		let runtime: StandInRuntime
-		/// Under `/tmp`, a link: the watch must resolve it.
-		let data: URL
 		var runs: URL { runtime.folder.appending(path: "pi-env-runs") }
 		var status: URL { runtime.folder.appending(path: "status.json") }
 		var installed: URL { runtime.folder.appending(path: "installed.json") }
@@ -38,24 +35,14 @@ import Testing
 					exec /bin/cat '\(status)'
 					"""
 			}
-			data = runtime.folder.appending(path: "env", directoryHint: .isDirectory)
-			try FileManager.default.createDirectory(at: data, withIntermediateDirectories: true)
 		}
 
-		func statusJSON(enrolled: Bool, managedBy: String?, service: String) -> Data {
-			let manager = managedBy.map { "\"\($0)\"" } ?? "null"
-			let folder = data.path(percentEncoded: false)
-			return Data(
-				#"{"enrolled":\#(enrolled),"dataDir":"\#(folder)","managedBy":\#(manager),"service":\#(service)}"#.utf8)
+		static func statusJSON(managedBy: String, service: String) -> Data {
+			Data(#"{"enrolled":true,"managedBy":"\#(managedBy)","service":\#(service)}"#.utf8)
 		}
 
-		func say(enrolled: Bool = true, managedBy: String?, service: String) throws {
-			try statusJSON(enrolled: enrolled, managedBy: managedBy, service: service).write(to: status)
-		}
-
-		func install(leaving state: String) throws {
-			try statusJSON(enrolled: true, managedBy: manager, service: AgentServiceTests.appService(state))
-				.write(to: installed)
+		func say(managedBy: String, service: String) throws {
+			try Self.statusJSON(managedBy: managedBy, service: service).write(to: status)
 		}
 
 		var ran: [String] {
@@ -64,71 +51,61 @@ import Testing
 
 		@MainActor func service(_ registration: StandInRegistration) -> AgentService {
 			AgentService(
-				payload: runtime.payload, copies: RuntimeCopies(root: runtime.root), appID: appID,
-				registration: registration)
+				payload: runtime.payload, copies: RuntimeCopies(root: runtime.root), appID: "com.earendil.pi-roam.dev",
+				appName: "Pi Roam Dev", registration: registration)
 		}
 	}
 
-	private static let home = PiRoamCommandTests.home
-	private static let install =
-		"\(home) install --managed-by app:com.earendil.pi-roam.dev --service-name com.earendil.pi-roam.dev.pi-env-agent"
-
-	@Test func `a check registers the service while the enrollment is the app's and unregisters it after`() async throws
-	{
-		let fixture = try Fixture()
-		defer { fixture.runtime.done() }
-		try fixture.say(managedBy: Self.manager, service: Self.appService("not_installed"))
-		let registration = StandInRegistration(.notFound)
-		let service = fixture.service(registration)
-		service.check()
-		try await until("registered") { registration.calls == ["register"] }
-		#expect(fixture.ran == ["\(Self.home) status"], "the app's home as HOME")
-		try fixture.say(managedBy: "pi-roam", service: Self.appService("running"))
-		service.check()
-		try await until("unregistered") { registration.calls == ["register", "unregister"] }
+	/// pi-env's runs, with the app's home as `HOME`.
+	private static func runs(_ arguments: [String]) -> [String] {
+		arguments.map { "\(PiRoamCommandTests.home) \($0)" }
 	}
 
-	// Found with Pi Roam Dev beside an older Pi Roam, whose pi-env replaced the app's service by its own.
-	@Test func `an older pi-env's service is replaced by the app's and its job loaded again`() async throws {
+	nonisolated private static let install =
+		"install --managed-by app:com.earendil.pi-roam.dev --service-name com.earendil.pi-roam.dev.pi-env-agent"
+
+	nonisolated static let launches: [(ServiceStatus, calls: [String], identity: Bool)] = [
+		(.notFound, ["register"], true), (.notRegistered, ["register"], true), (.enabled, [], true),
+		(.requiresApproval, [], false),
+	]
+
+	@Test(arguments: launches)
+	func `the servers get the app's identity only while its service is registered`(
+		registration: ServiceStatus, calls: [String], identity: Bool
+	) async throws {
+		let fixture = try Fixture()
+		defer { fixture.runtime.done() }
+		let registered = StandInRegistration(registration)
+		let service = fixture.service(registered)
+		await service.register()
+		#expect(registered.calls == calls)
+		#expect(
+			service.serverEnvironment
+				== (identity ? ["PI_ROAM_APP_ID": "com.earendil.pi-roam.dev", "PI_ROAM_APP_NAME": "Pi Roam Dev"] : [:]))
+	}
+
+	// Found with Pi Roam Dev beside an older Pi Roam, whose pi-env replaced the app's service by its own. No
+	// `--take-over`: pi-env refuses should someone else have taken the enrollment over since the status.
+	@Test(
+		arguments: [
+			("not_installed", ["unregister", "register"], ["status", install, "status"]),
+			// An install that did not take is run once per launch.
+			(nil, [], ["status", install, "status"]),
+		] as [(String?, [String], [String])])
+	func `an older pi-env's service is restored and its job loaded again, once per launch`(
+		installLeaves state: String?, calls: [String], ran: [String]
+	) async throws {
 		let fixture = try Fixture()
 		defer { fixture.runtime.done() }
 		try fixture.say(managedBy: Self.manager, service: Self.olderPiEnvsService)
-		try fixture.install(leaving: "not_installed")
+		if let state {
+			try Fixture.statusJSON(managedBy: Self.manager, service: Self.appService(state)).write(
+				to: fixture.installed)
+		}
 		let registration = StandInRegistration(.enabled)
-		fixture.service(registration).check()
-		try await until("registered again") { registration.calls == ["unregister", "register"] }
-		#expect(fixture.ran == ["\(Self.home) status", Self.install, "\(Self.home) status"])
-	}
-
-	@Test func `a restore that did not take is not run again at once`() async throws {
-		let fixture = try Fixture()
-		defer { fixture.runtime.done() }
-		try fixture.say(managedBy: Self.manager, service: Self.olderPiEnvsService)
-		let registration = StandInRegistration(.enabled)
-		let service = fixture.service(registration)
-		service.check()
-		try await until("the install's effect checked") { fixture.ran.count >= 3 }
-		service.check()
-		try await until("checked once more") { fixture.ran.count >= 4 }
-		#expect(fixture.ran == ["\(Self.home) status", Self.install, "\(Self.home) status", "\(Self.home) status"])
-		#expect(registration.calls.isEmpty)
-	}
-
-	// Found in validation: `pi-env uninstall` removes the data folder whole, and the service stayed registered.
-	@Test func `pi-env's uninstall, which removes its data folder, unregisters the service`() async throws {
-		let fixture = try Fixture()
-		defer { fixture.runtime.done() }
-		try fixture.say(managedBy: Self.manager, service: Self.appService("running"))
-		try Data("{}".utf8).write(to: fixture.data.appending(path: "agent.json"))
-		let registration = StandInRegistration(.enabled)
-		// Held, as the app's delegate holds it: its watch goes with it.
-		let service = fixture.service(registration)
-		service.check()
-		try await until("the first check read the status") { registration.reads == 1 }
-		try fixture.say(enrolled: false, managedBy: nil, service: "null")
-		try FileManager.default.removeItem(at: fixture.data)
-		try await until("unregistered") { registration.calls == ["unregister"] }
-		withExtendedLifetime(service) {}
+		await fixture.service(registration).repair()
+		#expect(registration.calls == calls)
+		#expect(fixture.ran == Self.runs(ran))
 	}
 }
 
@@ -137,7 +114,6 @@ final class StandInRegistration: AgentRegistration {
 	private struct State {
 		var status: ServiceStatus
 		var calls: [String] = []
-		var reads = 0
 	}
 
 	private let state: Mutex<State>
@@ -147,13 +123,9 @@ final class StandInRegistration: AgentRegistration {
 	}
 
 	var calls: [String] { state.withLock { $0.calls } }
-	var reads: Int { state.withLock { $0.reads } }
 
 	var status: ServiceStatus {
-		state.withLock { state in
-			state.reads += 1
-			return state.status
-		}
+		state.withLock { $0.status }
 	}
 
 	func register() throws {
