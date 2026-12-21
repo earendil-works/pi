@@ -268,6 +268,20 @@ test_an_environment_from_any_branch_is_limited_to_main_and_one_with_another_bran
 	expect_failure "$public also deploys from branch release" release_setup environments
 }
 
+test_an_environment_named_in_another_case_fails_before_its_put() {
+	stand_ins
+	local dir="$scratch/state/env/Pi-Roam-Windows-Release"
+	mkdir -p "$dir/vars"
+	echo '{"protected_branches":false,"custom_branch_policies":true}' >"$dir/policy"
+	echo "branch main" >"$dir/branches"
+	echo '[{ "type": "required_reviewers", "prevent_self_review": false,
+		"reviewers": [{ "type": "Team", "reviewer": { "id": 7, "slug": "releasers" } }] }]' >"$dir/rules"
+	expect_failure "the environment Pi-Roam-Windows-Release is $public in another case" release_setup environments
+	[ "$(calls "api -X PUT repos/earendil-works/pi/environments/$public")" = 0 ] ||
+		fail "it changed: $(cat "$scratch/state/log")"
+	expect_failure "the environment Pi-Roam-Windows-Release is $public in another case" release_setup status
+}
+
 test_a_repository_whose_oidc_subject_differs_is_refused_before_any_change() {
 	stand_ins
 	local template

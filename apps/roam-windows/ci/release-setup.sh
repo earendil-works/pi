@@ -133,11 +133,17 @@ protect() {
 }
 
 # Environment $1 as GitHub lists it (its branch policy, `null` for any branch, and its protection rules), `{}` when it
-# does not exist.
+# does not exist. GitHub's environment names ignore case, so a PUT of $1 would change one named in another case, its
+# reviewers not seen here: such an environment fails, for a person to rename it.
 environment_settings() {
-	local pages
+	local pages found
 	pages="$(gh api --paginate "repos/$REPO/environments?per_page=100")" || exit 1
-	jq -sc --arg name "$1" '[.[].environments[] | select(.name == $name)] | .[0] // {}' <<<"$pages"
+	found="$(jq -sc --arg name "$1" '[.[].environments[] | select((.name | ascii_downcase) == ($name | ascii_downcase))]
+		| .[0] // {}' <<<"$pages")"
+	[ "$(jq -r '.name // empty' <<<"$found")" = "$1" ] || [ "$found" = '{}' ] ||
+		fail "the environment $(jq -r .name <<<"$found") is $1 in another case: rename it to $1 in the repository's" \
+			"Settings, Environments"
+	echo "$found"
 }
 
 # Environment $1's branch policies, a line `<type> <name>` each.
