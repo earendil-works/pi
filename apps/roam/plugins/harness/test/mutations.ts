@@ -541,6 +541,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: RUNTIME,
 	},
 	{
+		rule: "code mode exists before Durable opens: its open reads the settings, whose selection names it",
+		file: `${H}/runtime.ts`,
+		find: "codemode: () => codemode,",
+		replace: "codemode: () => (durable === undefined ? (undefined as never) : codemode),",
+		tests: RUNTIME,
+		fails: "no harness report while Durable opens on a crash's store",
+	},
+	{
 		rule: "§1.3: work resumes only once the holding published",
 		file: `${H}/runtime.ts`,
 		find: "until(holding, (value) => value !== undefined, bound)",
