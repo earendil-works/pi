@@ -6,10 +6,8 @@ import { codingRoute } from "./app-route.ts";
 import { CodingApp } from "./plugin.ts";
 import { codingWeb } from "./web-plugin.ts";
 
-/** An existing Settings face opened from the session list. */
-export type SessionSettingsDetail =
-	| { readonly kind: "share" | "manage" }
-	| { readonly kind: "thing"; readonly thing: ThingId };
+/** A thing's Settings face opened from the session's. */
+export type SessionSettingsDetail = { readonly kind: "thing"; readonly thing: ThingId };
 
 /** The overview or a detail inside the tab. */
 export type SessionSettingsPage = { readonly kind: "things" } | SessionSettingsDetail;
@@ -32,13 +30,12 @@ export const sessionSettingsRoute: RouteShape<SessionSettingsPage> = {
 	parse: (piece) => {
 		const [kind, thing] = piece;
 		if (piece.length === 0) return { value: SESSION_SETTINGS_OVERVIEW, inner: [] };
-		if (piece.length === 1 && (kind === "share" || kind === "manage")) return { value: { kind }, inner: [] };
 		if (piece.length === 2 && kind === "thing" && thing)
 			return { value: { kind, thing: thing as ThingId }, inner: [] };
 		return undefined;
 	},
 	format: (page) => {
 		if (page.kind === "things") return [];
-		return page.kind === "thing" ? ["thing", page.thing] : [page.kind];
+		return ["thing", page.thing];
 	},
 };

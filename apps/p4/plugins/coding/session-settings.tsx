@@ -1,14 +1,13 @@
-// Session Settings lists the session's things, with details in the tab or in a drawer on phones.
+// Session Settings: the session's Settings face in a tab, a thing's Settings in the tab or in a drawer on phones.
 
 import { Button, Stack } from "@earendil-works/elanor-react";
-import type { KindName, SessionId } from "@earendil-works/p4/v1";
+import type { KindName, SessionId, ThingId } from "@earendil-works/p4/v1";
 import { BackupKind } from "@earendil-works/p4/v1/backup";
 import { RadiusAccount } from "@earendil-works/p4/v1/radius";
 import { VaultSettingsKind } from "@earendil-works/p4/v1/secrets";
 import {
 	ChevronLeftIcon,
 	SettingsIcon,
-	Share,
 	useLinks,
 	useMessages,
 	useNarrowViewport,
@@ -88,12 +87,6 @@ function SessionSettings({ session, route }: SidePartProps<SessionSettingsPage>)
 					<WorkspaceSettingsPane
 						manage={codingManage({ kind: "workspace", workspace: session })}
 						omitKinds={GLOBAL_KINDS}
-						page={{
-							kind: "things",
-							title: t("sessionSettings"),
-							share: () => select({ kind: "share" }),
-							manage: () => select({ kind: "manage" }),
-						}}
 						workspace={session}
 					/>
 				) : (
@@ -109,24 +102,14 @@ function SessionSettings({ session, route }: SidePartProps<SessionSettingsPage>)
 								{t("settings")}
 							</Button>
 						</div>
-						<SettingsDetail detail={page} session={session} />
+						<ThingDetail session={session} thing={page.thing} />
 					</>
 				)}
 			</Stack>
 			{narrow && drawerOpen && drawer !== undefined ? (
-				<SettingsDetailSheet
-					heading={drawer.kind === "share" ? undefined : "content"}
-					onClose={sheet.close}
-					title={t(
-						drawer.kind === "share"
-							? "sessionSettingsShare"
-							: drawer.kind === "manage"
-								? "sessionSettingsManage"
-								: "settings",
-					)}
-				>
+				<SettingsDetailSheet heading="content" onClose={sheet.close} title={t("settings")}>
 					<div data-coding-session-settings-drawer={drawer.kind}>
-						<SettingsDetail detail={drawer} inSheet session={session} />
+						<ThingDetail session={session} thing={drawer.thing} />
 					</div>
 				</SettingsDetailSheet>
 			) : null}
@@ -134,35 +117,13 @@ function SessionSettings({ session, route }: SidePartProps<SessionSettingsPage>)
 	);
 }
 
-/** The same settings controls inside the tab and the drawer. */
-function SettingsDetail({
-	detail,
-	inSheet = false,
-	session,
-}: {
-	readonly detail: SessionSettingsDetail;
-	readonly inSheet?: boolean;
-	readonly session: SessionId;
-}) {
-	switch (detail.kind) {
-		case "share":
-			return <Share inSheet={inSheet} workspace={session} />;
-		case "thing":
-			return (
-				<ThingSettingsPane
-					manage={codingManage({ kind: "thing", workspace: session, thing: detail.thing })}
-					thing={detail.thing}
-					workspace={session}
-				/>
-			);
-		case "manage":
-			return (
-				<WorkspaceSettingsPane
-					manage={codingManage({ kind: "workspace", workspace: session })}
-					omitKinds={GLOBAL_KINDS}
-					page={{ kind: "manage" }}
-					workspace={session}
-				/>
-			);
-	}
+/** A thing's Settings face, the same in the tab and the drawer. */
+function ThingDetail({ session, thing }: { readonly session: SessionId; readonly thing: ThingId }) {
+	return (
+		<ThingSettingsPane
+			manage={codingManage({ kind: "thing", workspace: session, thing })}
+			thing={thing}
+			workspace={session}
+		/>
+	);
 }

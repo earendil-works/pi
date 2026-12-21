@@ -2,7 +2,7 @@
 // session's real composer and transcript, the project's start in its folder, the drawer); the start screen where the
 // reader's role makes no session (a guest at Pi: her session opened in its stead; a Viewer of a project there: why, no
 // composer; an Editor of a project at Pi: Where picking it, the composer back); a session archived while
-// shown going up to its place, its row back after Restore; the session's flat Settings tab from its rail row on a phone,
+// shown going up to its place, its row back after Restore; the session's Settings tab from its rail row on a phone (its things grouped as on a place's face),
 // opening a thing's Settings in a drawer over the list and closing it, or in the same tab on desktop; a guest below Pi
 // drawn in the app; a project made with the rail's + New (its folder picked in the folder picker) opened in the app. A
 // place's Settings face in the app: no Move, Archive or Delete (its rail row has them), a thing's row opening the
@@ -106,7 +106,7 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	it("opens a Session Settings drawer over the flat list and returns to it (phone)", async () => {
+	it("opens a Session Settings drawer over the grouped list and returns to it (phone)", async () => {
 		const w = await codingWorld(PHONE, "dark");
 		try {
 			const { browser } = w.page;
@@ -134,8 +134,12 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 			await browser.click(`[data-coding-drawer] [data-coding-item='${w.deployFix}'] [data-coding-more]`);
 			await browser.click("[data-coding-action='pi.coding.settings']");
 			const face = '[data-coding-session-settings="things"] [data-things-list]';
-			const planRow = `${face} [data-things-row="${plan}"]`;
-			const notesRow = `${face} [data-things-row="${notes}"]`;
+			// Both documents, one inherited, fold into their kind's group, as on a place's face.
+			const documents = `${face} [data-things-kind-group="${DocumentKind.name}"]`;
+			await browser.settled(documents);
+			await browser.click(documents);
+			const planRow = `${face} [data-things-kind-item="${plan}"]`;
+			const notesRow = `${face} [data-things-kind-item="${notes}"]`;
 			await browser.wait(
 				`document.querySelector('${planRow}') !== null && document.querySelector('${notesRow}') !== null`,
 			);
@@ -146,21 +150,17 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 				})()`),
 				[16, 16],
 			);
+			assert.equal(await browser.evaluate(`document.querySelector('${planRow} [data-things-from]') !== null`), true);
+			// The head a place's face has: the session's name, no way up (the tab is the session's own).
+			assert.equal(
+				await browser.text('[data-coding-session-settings="things"] [data-things-head] [data-things-name]'),
+				"Deploy fix",
+			);
 			assert.equal(
 				await browser.evaluate(
-					`document.querySelector('${face} [data-things-kind-group], ${face} [data-things-interface-group]') === null`,
+					`document.querySelector('[data-coding-session-settings="things"] [data-things-settings-up]') === null`,
 				),
 				true,
-			);
-			assert.equal(await browser.evaluate(`document.querySelector('${planRow} [data-things-from]') !== null`), true);
-			assert.ok(
-				await browser.evaluate(`(() => {
-					const header = document.querySelector('[data-coding-session-settings="things"] [data-things-head]');
-					const icon = header.firstElementChild.getBoundingClientRect();
-					const title = header.querySelector('[data-things-name]').getBoundingClientRect();
-					return Math.abs(icon.top + icon.height / 2 - (title.top + title.height / 2)) < 1;
-				})()`),
-				"the title is vertically centered with the icon",
 			);
 			const overview = await browser.evaluate("location.pathname + location.search");
 			// The overview arrives while the sidebar is still sliding out.
@@ -260,15 +260,17 @@ describe("the coding app's main area", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(
 				`document.querySelector('${drawer}') === null && document.querySelector('${notesRow}') !== null`,
 			);
-			const manage = `${face} [data-things-pane-manage]`;
-			await browser.evaluate(`document.querySelector('${manage}').scrollIntoView({ block: "nearest" })`);
-			await browser.click(manage);
-			await browser.wait(
-				`document.querySelector('${drawer} [data-coding-session-settings-drawer="manage"] [data-things-shows-things]') !== null`,
-			);
-			await swipeDrawer(drawer);
-			await browser.wait(
-				`document.querySelector('${drawer}') === null && document.querySelector('${notesRow}') !== null`,
+			// The face's sections below its things, in a place's order: Inherit things, Share, Manage (Opens with).
+			assert.deepEqual(
+				await browser.evaluate(`(() => {
+					const tab = document.querySelector('[data-coding-session-settings="things"]');
+					const sections = ["[data-things-list]", "[data-things-inherit]", "[data-things-share-list]", "[data-things-manage]"];
+					return sections.map((section) => {
+						const at = tab.querySelector(section);
+						return at === null ? -1 : [...tab.querySelectorAll("*")].indexOf(at);
+					}).every((at, i, all) => at >= 0 && (i === 0 || at > all[i - 1]));
+				})()`),
+				true,
 			);
 			assert.deepEqual(browser.errors, []);
 			assert.deepEqual(w.page.server.errors, []);

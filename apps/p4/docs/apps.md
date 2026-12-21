@@ -422,10 +422,10 @@ target in its own head (the kind's icon, the name renamed in place) with its way
 one move. A thing's Settings has Rename in its Manage, which starts the head's name's edit in place, and Move… and
 Delete (`codingManage`); a place's leaves Move, Archive and Delete to its rail row's ⋯.
 
-For a session, **⋯ → Settings** on its rail row opens a tab in the session. The tab lists individual things in one
-alphabetical list, including their origins. A row opens the existing Settings face in that tab on desktop or a drawer
-on a phone. **Share**, **Manage**, **Disabled here**, and **New here** are available from the list. Manage contains
-**Inherit things** and **Opens with**.
+For a session, **⋯ → Settings** on its rail row opens a tab in the session holding the session's Settings face, the
+same sections as a project's (its head, Things, Inherit things, Disabled here, Share, Manage) without the way up and
+without Pi-wide kinds (Backup, Radius, Vault). A thing's row opens its Settings face in that tab on desktop or a drawer
+on a phone.
 
 A host that names the target itself (a session's pane, by its tab) draws `<Settings target={target} titled="host" />`:
 no head, so no Rename row either.

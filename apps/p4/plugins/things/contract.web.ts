@@ -44,19 +44,11 @@ export const SettingsDetailSheet = plugin(thingsPlugin.name).component<
 	ComponentProps<typeof SheetFrame> & { readonly heading?: "content" }
 >("settings-detail-sheet");
 
-/** Reuses workspace Settings controls in a host's flat list or a detail view. */
+/** A workspace's Settings face in a host's pane: the same sections, no way up, the kinds `omitKinds` names left out. */
 export const WorkspaceSettingsPane = plugin(thingsPlugin.name).component<{
 	readonly workspace: WorkspaceId;
 	readonly manage: readonly SettingsManage[];
 	readonly omitKinds: ReadonlySet<KindName>;
-	readonly page:
-		| {
-				readonly kind: "things";
-				readonly title: string;
-				readonly share: () => void;
-				readonly manage: () => void;
-		  }
-		| { readonly kind: "manage" };
 }>("workspace-settings-pane");
 
 /** The existing thing Settings face, with the host supplying its way back. */
