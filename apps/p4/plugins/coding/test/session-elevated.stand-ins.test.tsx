@@ -85,7 +85,8 @@ async function open(viewport: Viewport, rows: readonly Row[], gate?: Promise<voi
 			address: at([PI, P3, DEPLOY_FIX]),
 			viewport,
 			conversations: [conversations],
-			serve: [sessionModels(), served.stand],
+			serve: [sessionModels()],
+			sessionElevations: served.stand,
 		},
 		context,
 	);
