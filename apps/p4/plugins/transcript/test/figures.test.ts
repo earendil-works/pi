@@ -1,8 +1,8 @@
 // The figures below the composer on a page (`figures.tsx`), on a phone and a desktop: always there, each a control
 // named for assistive technology, empty before the first answer ("0/128K" against the chosen model's window, "CH –",
-// "$0.00"; a phone's composer leaves the window's size out and hides the cache hit rate, the context's popover showing
-// the cache's detail then); each opens its popover with the figure in detail (a title, a headline figure, a row per
-// part) and Escape closes it; an answer from the test model provider fills them from the
+// "$0.00"; a phone's composer shows the context's meter without its figure and hides the cache hit rate, the context's
+// popover showing the cache's detail then); each opens its popover with the figure in detail (a title, a headline
+// figure, a row per part) and Escape closes it; an answer from the test model provider fills them from the
 // conversation's committed state; a streamed answer renders them once, at its commit, never per token.
 
 import assert from "node:assert/strict";
@@ -152,8 +152,10 @@ describe("the figures below the composer", { skip: BROWSER_SKIP }, () => {
 				await b.wait(
 					`document.querySelector("[data-composer-figures]")?.textContent.includes("128K") && document.querySelector("[data-figure-loading]") === null`,
 				);
-				// A narrow composer (a phone's) leaves the window's size out after the tokens used: its name says it.
-				assert.deepEqual(await figureTexts(world), [look.viewport.phone ? "0" : "0/128K", "CH –", "$0.00"]);
+				assert.deepEqual(await figureTexts(world), ["0/128K", "CH –", "$0.00"]);
+				// A narrow composer (a phone's) shows the context's meter without its figure: its name says it.
+				assert.equal(await visible(world, '[data-figure="context"] [role="meter"]'), true);
+				assert.equal(await visible(world, '[data-figure="context"] [data-figure-value]'), !look.viewport.phone);
 				assert.equal(await visible(world, '[data-figure="cost"]'), true);
 				// A narrow composer hides the cache hit rate: the context's popover shows it then (below).
 				assert.equal(await visible(world, '[data-figure="cache"]'), !look.viewport.phone);
@@ -198,7 +200,7 @@ describe("the figures below the composer", { skip: BROWSER_SKIP }, () => {
 					`/^[1-9]/.test(document.querySelector('[data-figure="context"] [data-figure-value]')?.innerText ?? "")`,
 				);
 				const [contextText] = await figureTexts(world);
-				assert.match(contextText!, look.viewport.phone ? /^[1-9][\d.]*K?$/ : /^[1-9][\d.]*K?\/128K$/);
+				assert.match(contextText!, /^[1-9][\d.]*K?\/128K$/);
 				await b.click('[data-figure="context"]');
 				await b.wait(`document.querySelector('[data-figure-detail="context"] [data-figure-headline]') !== null`);
 				assert.match(await b.text('[data-figure-detail="context"] [data-figure-headline]'), /^\d+% used$/);

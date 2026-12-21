@@ -1,8 +1,9 @@
 // The figures below the composer: how full the context is, the newest request's cache hit rate, the conversation cost.
 // All from committed state: they render once per commit, never per streamed token, and the spend is summed once per
 // ledger. The context's size is "–" while the reader's earlier messages aren't loaded: Durable's measure is in an
-// answer further back. A narrow composer (a phone's) leaves the window's size out and hides the cache hit rate, so the
-// model picker beside them keeps room: the context's popover then shows the cache's detail below its own.
+// answer further back. A narrow composer (a phone's) shows the context's meter without its figure and hides the cache
+// hit rate, so the model picker beside them keeps room: the context's popover then shows the cache's detail below its
+// own.
 
 import { Meter, Skeleton } from "@earendil-works/elanor-react";
 import { Popover, useMessages, usePopup } from "@earendil-works/p4/v1/web";
@@ -72,7 +73,7 @@ export function ConversationFigures({
 				</Meter.Root>
 				<Shown loading={loading || size === undefined} sample="0.0K/000K">
 					{context === undefined ? t("noFigure") : t("tokenCount", context)}
-					<span className={styles.size}>{t("contextSize", size ?? null)}</span>
+					{t("contextSize", size ?? null)}
 				</Shown>
 			</Figure>
 			<Figure
