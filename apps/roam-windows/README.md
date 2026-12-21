@@ -191,34 +191,35 @@ How the tests are written (owner, 2026-11-27 and 2026-11-28; the macOS app follo
   packed with the feed `PI_FEED`, or without one when it is unset (`package-test --no-feed`); the other commands leave
   them out), of either variant, told by the bundle's own identity (`tools/vm package-test --variant public` for Pi
   Roam): the bundle holds x64 and ARM64 and installs this PC's, for the person with the desktop session's limited
-  token, as the variant's display name ("Pi Roam Dev") by Earendil Inc (the signer's CN, which App Installer shows,
-  and the manifest's publisher name, which Start and Settings show: one spelling); the package carries its channel's
+  token (that test is of the category LimitedToken too, which CI leaves out: its runners install as administrators),
+  as the variant's display name ("Pi Roam Dev") by Earendil Inc (the signer's CN, which App Installer shows, and the
+  manifest's publisher name, which Start and Settings show: one spelling); the package carries its channel's
   `Pi.appinstaller`, naming the feed and this very bundle, and packed without a feed neither architecture's package
-  carries one (mutation-checked: a `pack.ps1` that puts the template into a package without a feed fails it);
-  launched from its AUMID on a PC where the variant never ran, it shows its page, its window named by its variant,
-  and writes its data to `%LocalAppData%\<its Name>` (`Earendil.PiRoamDev`), nothing to the package's `LocalCache`
+  carries one (mutation-checked: a `pack.ps1` that puts the template into a package without a feed fails it); launched
+  from its AUMID on a PC where the variant never ran, it shows its page, its window named by its variant, and writes
+  its data to `%LocalAppData%\<its Name>` (`Earendil.PiRoamDev`), nothing to the package's `LocalCache`
   (mutation-checked: `packagedClassicApp` fails it); started through its variant's alias (`pi-roam-dev-app`) with
   `--dir` naming a directory where no Pi runs, it waits for that Pi instead of showing the stand-in's page. The tests
   touch only packages of the bundle's family (its name and signer: a release-signed package of the variant stays),
-  remove those installed before and the bundle's at their end. The person's data folder waits at
-  `%LocalAppData%\<its Name>.package-test` while the data test runs; a run killed meanwhile leaves it there, and the
-  next run puts it back; a data folder found in its place is kept as `<its Name>.package-test-<time>` (named in the
-  test's output), never deleted.
+  remove those installed before and the bundle's at their end. The person's data folder waits at `%LocalAppData%\<its
+  Name>.package-test` while the data test runs; a run killed meanwhile leaves it there, and the next run puts it back;
+  a data folder found in its place is kept as `<its Name>.package-test-<time>` (named in the test's output), never
+  deleted.
 - **The updates** (`UpdateTests.cs`, category Update, `tools/vm update-test` on the packages `PI_UPDATE` names, made
   for the VM's architecture as the dev variant (`--variant public`: Pi Roam; the tests read the Name from the
-  channel's file) with the feed `https://localhost:8765/Pi.appinstaller`; `FeedServer.cs` serves them over
-  HTTPS with a certificate the VM trusts, ranges as dl.earendil.com answers them, and counts what it sent), on a PC
-  where Pi has no data (the data folder moved aside and put back): N-1, installed as the person installs it and
-  launched from its AUMID, finds N and downloads it, under 3 MB (N's only changed file is `Pi.exe`), its page shown
-  and answering while the download is held open; Restart to Update, clicked with real input, ends on N, started by
-  Windows with `--updated`, its data kept (a line of `crash.log`, a file in its WebView2 profile); a failed Restart to
-  Update (the feed gone) says so and leaves N-1 running with Restart to Update offered again; quitting and launching
-  once no process of the package runs ends on N, and a launch right after quitting usually runs N-1, which offers
-  Restart to Update again; no network, a 404 and a bundle of another signer leave N-1, alone and without Restart to
-  Update; removing the package keeps the data. Mutation-checked: no deferred registration (no Restart to Update), no
-  `RegisterApplicationRestart` (the app is not started again), no check of the bundle's identity (another signer's
-  bundle staged); versions compared as text fail `Pi.Core.Tests`. Not caught end to end: forgetting the last check
-  once an update is staged (a fresh install has none to forget; the unit tests have it).
+  channel's file) with the feed `https://localhost:8765/Pi.appinstaller`; `FeedServer.cs` serves them over HTTPS with
+  a certificate the VM trusts, ranges as dl.earendil.com answers them, and counts what it sent), on a PC where Pi has
+  no data (the data folder moved aside and put back, also by the next run after a killed one): N-1, installed as the
+  person installs it and launched from its AUMID, finds N and downloads it, under 3 MB (N's only changed file is
+  `Pi.exe`), its page shown and answering while the download is held open; Restart to Update, clicked with real input,
+  ends on N, started by Windows with `--updated`, its data kept (a line of `crash.log`, a file in its WebView2
+  profile); a failed Restart to Update (the feed gone) says so and leaves N-1 running with Restart to Update offered
+  again; quitting and launching once no process of the package runs ends on N, and a launch right after quitting
+  usually runs N-1, which offers Restart to Update again; no network, a 404 and a bundle of another signer leave N-1,
+  alone and without Restart to Update; removing the package keeps the data. Mutation-checked: no deferred registration
+  (no Restart to Update), no `RegisterApplicationRestart` (the app is not started again), no check of the bundle's
+  identity (another signer's bundle staged); versions compared as text fail `Pi.Core.Tests`. Not caught end to end:
+  forgetting the last check once an update is staged (a fresh install has none to forget; the unit tests have it).
 - **By hand, at sign-off,** with a GPU: Snap Layouts on hover; F11 in and out; light and dark, the caption glyphs
   included; no flash and no jump while loading; 100, 150 and 200 % scaling and moving between screens; the text size
   changed while the app runs; copy and paste, F5, DevTools (F12) in a Release build; x64 on a PC.
@@ -237,8 +238,8 @@ manifest's `DisplayName` and the signer's CN; Start and Settings name the publis
 
 - `Package/variants.conf`: the two variants, each defined once (`PI_NAME_<variant>`, `PI_DISPLAY_NAME_<variant>`,
   `PI_ALIAS_<variant>`, `PI_LOGOS_<variant>`, `PI_ICON_<variant>`, `PI_FILE_<variant>`), read by `pack.ps1` and
-  `verify.ps1` (through `variant.ps1`), `tools/vm` and `ci/` (`sed`), and the app (`Pi.Core/AppVariant.cs`, which
-  embeds it).
+  `verify.ps1` (through `Package/variant.ps1`), `tools/vm`, `Package/logos.sh` and `ci/` (through
+  `Package/variant.sh`), and the app (`Pi.Core/AppVariant.cs`, which embeds it).
 - `Package/AppxManifest.xml`: the manifest's template. `uap10:RuntimeBehavior="win32App"` with `mediumIL` and
   `runFullTrust`, so the app's writes to AppData and HKCU are real ones, its data in `%LocalAppData%\<its Name>` and
   not in the package's private folder, which an uninstall deletes; no `uap17:UpdateWhileInUse` (Windows would ignore
@@ -592,23 +593,25 @@ installed packages of before the variants (`Earendil.PiDev`), which read its fee
 ## How it is built
 
 - `Pi.Core/`: what the app decides without Windows (no Windows dependency): the safe areas (`SafeAreas.cs`), the host
-  bridge's app side (`HostBridge.cs`; the spec is ERNDL-1474, its wire format `apps/roam/plugins/host-bridge/spec/schemas.ts`),
-  its calls into one web view through the web view's script runner (`WebViewBridge.cs`: the numbers, the scripts in
-  order, the pointer's latest), the pointer as the page hears of it (`PagePointer.cs`), both wired as the model of the
-  page needs them (`PageLink.cs`, which the app's web view and the conformance tests share), the window's titlebar as
-  measured and its caption (`TitlebarLayout.cs`), what the window shows, as one state machine (`WindowState.cs`, with
-  `NavigationIds.cs`; the sign-in, the page's handshake, a failed script's fresh `hello` and the recovery all in its
-  table), the model of the page that drives it with the web view's events and runs its effects, the sign-in and the
-  failures of calls into the web view, and hands the table to the next web view when the table needs one after the
-  browser ended (`PageModel.cs`; where a model starts: `WindowStart.cs`), the sign-in's scripts in a document of the Pi
-  (`PageSignIn.cs`) and how they run through DevTools' `Runtime.evaluate` (`PageScript.cs`), the sign-in's calls into
-  the page's process, failed by its end (`RendererCalls.cs`), the document inert under the cover, its focus kept
-  (`PageInert.cs`), a press on the cover held while no web view takes it (`PressHold.cs`), a script's end heard on a
-  later turn (`ScriptEnd.cs`), work nobody awaits (`Unawaited.cs`), the crash log's line (the error's type, HRESULT and
-  place, never its message; `CrashLine.cs`), where a link goes (`PageNavigation.cs`), the channel to the Pi
-  (`PiChannel.cs`), its origin (`PiOrigin.cs`), its WebView2 profile's name (`PiProfile.cs`), the page's background
-  colour (`PageBackground.cs`), and the updater's state machine (`UpdateState.cs`), its feed (`UpdateFeed.cs`), a
-  bundle's own identity (`BundleManifest.cs`) and four-part versions (`PackageVersion.cs`).
+  bridge's app side (`HostBridge.cs`; the spec is ERNDL-1474, its wire format
+  `apps/roam/plugins/host-bridge/spec/schemas.ts`), its calls into one web view through the web view's script runner
+  (`WebViewBridge.cs`: the numbers, the scripts in order, the pointer's latest), the pointer as the page hears of it
+  (`PagePointer.cs`), both wired as the model of the page needs them (`PageLink.cs`, which the app's web view and the
+  conformance tests share), the window's titlebar as measured and its caption (`TitlebarLayout.cs`), what the window
+  shows, as one state machine (`WindowState.cs`, with `NavigationIds.cs`; the sign-in, the page's handshake, a failed
+  script's fresh `hello` and the recovery all in its table), the model of the page that drives it with the web view's
+  events and runs its effects, the sign-in and the failures of calls into the web view, and hands the table to the
+  next web view when the table needs one after the browser ended (`PageModel.cs`; where a model starts:
+  `WindowStart.cs`), the sign-in's scripts in a document of the Pi (`PageSignIn.cs`) and how they run through
+  DevTools' `Runtime.evaluate` (`PageScript.cs`), the sign-in's calls into the page's process, failed by its end
+  (`RendererCalls.cs`), the document inert under the cover, its focus kept (`PageInert.cs`), a press on the cover held
+  while no web view takes it (`PressHold.cs`), a script's end heard on a later turn (`ScriptEnd.cs`), work nobody
+  awaits (`Unawaited.cs`), the crash log's line (the error's type, HRESULT and place, never its message;
+  `CrashLine.cs`), where a link goes (`PageNavigation.cs`), the channel to the Pi (`PiChannel.cs`), its origin
+  (`PiOrigin.cs`), its WebView2 profile's name (`PiProfile.cs`), the page's background colour (`PageBackground.cs`),
+  the app's variant (`AppVariant.cs`, from the embedded `Package/variants.conf`), and the updater's state machine
+  (`UpdateState.cs`), its feed (`UpdateFeed.cs`), a bundle's own identity (`BundleManifest.cs`) and four-part versions
+  (`PackageVersion.cs`).
 - `Pi/`: the app. `PiWindow.xaml.cs` is the window: its title bar, the measuring, the caption regions, the cover and
   the keyboard while it is up, the theme it follows from the page, full screen; `CursorWatch.cs` where the cursor is.
   `PageHost.cs` is one web view: it tells the model of the page WebView2's events and does what the model asks, and
