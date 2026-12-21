@@ -384,16 +384,18 @@ in the Azure tenant and subscription runs `ci/release-setup.sh azure` after `az 
 profile is Active, prints its subject and the account's URI and compares them, the account and the profile with the
 workflow's `RELEASE_PUBLISHER`, `ARTIFACT_SIGNING_ENDPOINT`, `ARTIFACT_SIGNING_ACCOUNT` and `ARTIFACT_SIGNING_PROFILE`,
 makes or reuses the app registration, its service principal, the federated credential and the role Artifact Signing
-Certificate Profile Signer on the profile, and prints the `variables` command with the three IDs, which the admin
-runs. `ci/release-setup.sh status` shows what is set up, and compares the workflow's
-constants as `azure` does; every part can run again and changes only what is missing.
+Certificate Profile Signer on the profile, and prints the three `gh variable set` commands with the IDs, which the
+admin runs. `ci/release-setup.sh status` shows what is set up, and compares the workflow's constants as `azure` does;
+every part can run again and changes only what is missing.
 
 The Azure side is set up: the profile, the app registration, its federated credential and its role on the profile.
 What remains is the admin's part, the environments and the release environment's variables:
 
 ```sh
 ci/release-setup.sh environments
-ci/release-setup.sh variables 74167ed3-882b-42be-85f7-58c5a681c304 719ef8a9-bfdc-47f3-92e7-139c47bac5d9 f6e5abbb-4f4e-4c0b-865b-6c5a4ff0ada5
+gh variable set AZURE_CLIENT_ID --env pi-windows-release --repo earendil-works/pi --body 74167ed3-882b-42be-85f7-58c5a681c304
+gh variable set AZURE_TENANT_ID --env pi-windows-release --repo earendil-works/pi --body 719ef8a9-bfdc-47f3-92e7-139c47bac5d9
+gh variable set AZURE_SUBSCRIPTION_ID --env pi-windows-release --repo earendil-works/pi --body f6e5abbb-4f4e-4c0b-865b-6c5a4ff0ada5
 ```
 
 - `ci/publish-zip.ps1`: the publish folders between the build job and the signing job, checked by SHA-256 and entry by

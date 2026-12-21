@@ -8,9 +8,8 @@
 #   an admin of the repository (GitHub), first and last:
 #     ci/release-setup.sh environments     create pi-windows-release and pi-windows-nightly-publish, deploying from
 #                                          main only
-#     ci/release-setup.sh variables <client-id> <tenant-id> <subscription-id>
-#                                          set pi-windows-release's AZURE_CLIENT_ID, AZURE_TENANT_ID and
-#                                          AZURE_SUBSCRIPTION_ID (azure prints this command with the IDs)
+#     then pi-windows-release's variables AZURE_CLIENT_ID, AZURE_TENANT_ID and AZURE_SUBSCRIPTION_ID with
+#     `gh variable set`, as azure prints the commands with the IDs
 #   someone who may register apps in the Azure tenant and assign roles on the profile, after `az login`:
 #     ci/release-setup.sh azure            check the account and the profile (Active, its subject, the account's URI),
 #                                          then make or reuse the app registration, its service principal, its
@@ -111,23 +110,6 @@ branch_policies() {
 	jq -rs '.[].branch_policies[] | "\(.type) \(.name)"' <<<"$pages"
 }
 
-variables() {
-	[ $# = 3 ] || fail "usage: variables <client-id> <tenant-id> <subscription-id>"
-	local names=(AZURE_CLIENT_ID AZURE_TENANT_ID AZURE_SUBSCRIPTION_ID) values=("$@") i
-	for i in 0 1 2; do
-		[[ "${values[i]}" =~ ^[[:xdigit:]]{8}(-[[:xdigit:]]{4}){3}-[[:xdigit:]]{12}$ ]] ||
-			fail "${names[i]}: ${values[i]} is no GUID"
-	done
-	for i in 0 1 2; do
-		if [ "$(gh variable get "${names[i]}" --env "$RELEASE" --repo "$REPO" 2>/dev/null)" = "${values[i]}" ]; then
-			echo "$RELEASE: ${names[i]} = ${values[i]} (unchanged)"
-		else
-			gh variable set "${names[i]}" --env "$RELEASE" --repo "$REPO" --body "${values[i]}" >/dev/null
-			echo "$RELEASE: ${names[i]} = ${values[i]}"
-		fi
-	done
-}
-
 azure() {
 	signed_in || fail "az is not signed in: az login --tenant <tenant>, then az account set --subscription <id>"
 	signing
@@ -169,8 +151,10 @@ azure() {
 	fi
 	cat <<-EOF
 
-		For the repository's admin, from apps/p4-windows (after ci/release-setup.sh environments):
-		  ci/release-setup.sh variables $app_id $tenant $subscription
+		For the repository's admin (after ci/release-setup.sh environments):
+		  gh variable set AZURE_CLIENT_ID --env $RELEASE --repo $REPO --body $app_id
+		  gh variable set AZURE_TENANT_ID --env $RELEASE --repo $REPO --body $tenant
+		  gh variable set AZURE_SUBSCRIPTION_ID --env $RELEASE --repo $REPO --body $subscription
 	EOF
 }
 
@@ -297,7 +281,6 @@ status() {
 
 case "${1:-}" in
 	environments) environments ;;
-	variables) variables "${@:2}" ;;
 	azure) azure ;;
 	status) status ;;
 	*)
