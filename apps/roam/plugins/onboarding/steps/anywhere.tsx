@@ -62,7 +62,10 @@ function SignIn({ pi }: { readonly pi: StepProps["pi"] }) {
 	);
 }
 
-/** Sign in with Radius as its press stands: the button at rest, a line and Cancel while it waits for the person. */
+/**
+ * Sign in with Radius as its press stands: the button at rest; while it waits for the person, Cancel, and a line until
+ * the steps under it say it (Radius's address as a link).
+ */
 function SignInButton({ press }: { readonly press: SignInPressState }) {
 	const { t } = useMessages(messages);
 	switch (press.kind) {
@@ -83,7 +86,7 @@ function SignInButton({ press }: { readonly press: SignInPressState }) {
 		case "waiting":
 			return (
 				<>
-					<output className={styles.status}>{t("waitingSignIn")}</output>
+					{press.asksHere ? null : <output className={styles.status}>{t("waitingSignIn")}</output>}
 					<Button hierarchy="tertiary" onClick={press.cancel}>
 						{t("cancel")}
 					</Button>

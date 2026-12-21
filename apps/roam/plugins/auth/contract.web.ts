@@ -71,7 +71,8 @@ export const SignInForm = authWeb.component<SignInFormProps>("sign-in-form");
  * here, `why` said), at rest (`start` begins it, in the press itself, so a browser method's tab opens; with several
  * methods it opens them instead; `pending` while a call is out), choosing (the methods open, the first focused, a pick
  * starting one; `cancel` folds them, back to rest), waiting for the person (`cancel` ends it; `asksHere` while a step
- * under the card asks them, a key or a device code, so the card need not say it waits) or done (the finished attempt
+ * under the card asks them, a key, a device code or the provider's address to open, so the card need not say it
+ * waits: the steps say it) or done (the finished attempt
  * handed to `onDone`). At rest and choosing, `options` is the methods to pick from (none with one method): the card
  * holds them in a part of its own, open while choosing, folded (and inert) at rest, so it can grow and fold smoothly.
  */
@@ -102,8 +103,9 @@ export type SignInPressProps = {
  * the sign-in form's attempt (`useSignInAttempt`): nothing starts until `start` (with several methods, until the person
  * picks one of the rows Auth draws with the methods' labels, the state's `options`; Escape among them or the card's own
  * press folds them); leaving it while the attempt runs cancels it. Under the card Auth draws the attempt's steps when
- * it needs the person there (a question such as a key, a device code, a failure with Try again); a sign-in waiting
- * on the provider's page in the tab it opened shows none, only the sign-in form's "Doesn't work?" where the flow leaves
- * a way out (the address the browser ended on, pasted; another way).
+ * it needs the person there (a question such as a key, a device code, a failure with Try again, the provider's address
+ * as a link once the attempt has one, the way there where the host or the browser refused the tab the press opened),
+ * and the sign-in form's "Doesn't work?" where the flow leaves a way out (the address the browser ended on, pasted;
+ * another way).
  */
 export const SignInPress = authWeb.component<SignInPressProps>("sign-in-press");

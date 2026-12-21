@@ -3162,10 +3162,11 @@ part's sign-in in place, whose press with several methods shows them, each start
 through the thing). `SignInPress` (`/v1/web/auth`) is the same attempt with a press the caller draws (Home's
 provider cards): its child is given the press's state (loading, none, rest with `start`, choosing with `cancel`,
 waiting with `cancel`, done); with several methods `start` opens them, rows Auth draws that the card places inside
-itself (`options`), and Auth draws under the card the attempt's steps and "Doesn't work?". Nothing starts until the person presses Sign in: the press starts the attempt and, for a method whose sign-in starts at the provider's page
+itself (`options`), and Auth draws under the card the attempt's steps (the provider's address among them, as a link,
+once the attempt has one) and "Doesn't work?". Nothing starts until the person presses Sign in: the press starts the attempt and, for a method whose sign-in starts at the provider's page
 (`CredentialMethod.browser`), opens that page in a new tab (a blank tab opened in the click, pointed at the address when
-it comes, closed when the flow shows anything else first; the address's link row stays for a browser that refuses the
-tab). The flow's choice of way (pi-ai's `select` prompt, its `default` a browser login over a headless one) is answered on
+it comes, closed when the flow shows anything else first; the address's link row stays for a host or a browser that
+refuses the tab). The flow's choice of way (pi-ai's `select` prompt, its `default` a browser login over a headless one) is answered on
 the server as the flow asks it, by the start's `way` (`SignInWay`: `default`, the choice's default, also when left out;
 `option`, that option where the choice offers it; `ask`, shown to the person), so no page answers it however many show
 the attempt; the attempt's `chose` says how it was answered (the option, the default, the other options), wherever. Once the sign-in waits in the browser, the form asks whether this browser comes back

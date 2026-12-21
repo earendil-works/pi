@@ -1,8 +1,11 @@
 // The sign-in press (`sign-in-press.tsx`, `SignInPress` from `/v1/web/auth`) on page stand-ins, over a browser flow
 // that waits on the provider's page: the caller's card at rest starts the sign-in, waiting while the attempt works
 // (its Cancel cancels the attempt and the card is at rest again), done once the attempt is, the attempt handed to
-// `onDone`; no steps under the card while the wait is on the provider's page, the flow's paste-back fallback where the
-// browser comes back by itself under the form's "Doesn't work?" instead; the paste asked under the card where it can't.
+// `onDone`; while the wait is on the provider's page the card says it waits until the attempt has the provider's
+// address, then the steps under the card show it as a link with "Waiting for you to sign in…" under it (the way there
+// where the host or the browser refused the tab), the card told a step shows there; the flow's paste-back fallback
+// where the browser comes back by itself under the form's "Doesn't work?" instead; the paste asked under the card
+// where it can't.
 // "Doesn't work?" under the card unfolds in place, takes the address the browser ended on (folding once taken) and
 // starts the attempt again by the choice's other way. With several methods the card's press opens them instead, the
 // state's options the card places inside itself (the first focused; Escape among them or the card's fold folds them),
@@ -35,6 +38,9 @@ import { SignInPressView } from "../sign-in-press.tsx";
 const FLOW = "pi.providers.openrouter" as FlowName;
 // SAFETY: as above.
 const ATTEMPT = "attempt-1" as AttemptId;
+
+/** The provider's sign-in page, the attempt's address. */
+const PROVIDER = "https://openrouter.ai/auth?callback_url=https%3A%2F%2Fpi.example.com%2Fcallback";
 
 /** The attempt as it stands: working (waiting on the provider's page, nothing asked) or done. */
 function attemptOf(status: "working" | "done"): Attempt {
@@ -200,11 +206,42 @@ describe("the sign-in press", () => {
 		await page.user.click(await page.screen.findByRole("button", { name: "Sign in with OpenRouter" }));
 		await page.screen.findByRole("button", { name: "Cancel" });
 		assert.ok(document.querySelector(`[data-asks-here="false"]`) !== null, "the card says it waits");
-		// Waiting on the provider's page: nothing under the card.
+		// Waiting on the provider's page, no address yet: nothing under the card.
 		assert.ok(document.querySelector("[data-providers-prompt]") === null, "no prompt");
+		assert.ok(document.querySelector("[data-providers-open]") === null, "no address");
 		attempt.set(attemptOf("done"));
 		await waitFor(() => assert.ok(document.querySelector(`[data-press="done"]`) !== null));
 		await waitFor(() => assert.deepEqual(done, [ATTEMPT]));
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("shows the provider's address as a link under the card once the attempt has one, the tab refused", async () => {
+		const attempt = standInValue<Attempt | null>(null);
+		page = await pageStandIns({ builtIns: ["things"], serve: [signIns(attempt, attemptOf("working"))] }, context);
+		// The host or the browser refuses the tab the press opens (the Mac app's web view, a popup blocker).
+		const opens: string[] = [];
+		window.open = (url) => {
+			opens.push(String(url));
+			return null;
+		};
+		page.render(
+			<SignInPressView flow={FLOW} name="OpenRouter" onDone={() => {}}>
+				{card}
+			</SignInPressView>,
+		);
+		await page.user.click(await page.screen.findByRole("button", { name: "Sign in with OpenRouter" }));
+		await page.screen.findByRole("button", { name: "Cancel" });
+		assert.deepEqual(opens, ["about:blank"], "the tab asked for in the press");
+		assert.ok(document.querySelector(`[data-asks-here="false"]`) !== null, "the card says it waits");
+		attempt.set({ ...attemptOf("working"), notices: [{ type: "auth_url", url: PROVIDER }] });
+		const link = await page.screen.findByRole("link", { name: /Open OpenRouter to sign in/ });
+		assert.deepEqual([link.getAttribute("href"), link.getAttribute("target")], [PROVIDER, "_blank"]);
+		// The steps say it waits, under the link; the card is told so and need not say it.
+		assert.equal(
+			document.querySelector("[data-providers-attempt='working']")?.textContent,
+			"1Open OpenRouter to sign in↗Waiting for you to sign in…",
+		);
+		assert.ok(document.querySelector(`[data-asks-here="true"]`) !== null, "the card told a step shows under it");
 		assert.deepEqual(page.errors, []);
 	});
 

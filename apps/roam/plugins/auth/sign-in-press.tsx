@@ -4,9 +4,11 @@
 // its card (the state's `options`, kept at rest so the card can fold them smoothly), the first focused; the pick starts
 // one, Escape among them folds them. Under the card, the attempt's steps while it needs the person there:
 // a question asked in place (a key), a device code, an end with Try again, the return address to paste where this
-// browser can't reach it. A wait on the provider's page in the tab the press opened shows no steps: the card's waiting
-// state says it, its Cancel ends it; under it the form's "Doesn't work?" where the flow leaves a way out (the address
-// the browser ended on, pasted; the choice's other ways), unfolding in place.
+// browser can't reach it, and the provider's address as a link once the attempt has one, "Waiting for you to sign in…"
+// under it, as the sign-in form draws them: the tab the press opened goes there by itself, but a host or a browser
+// that refused the tab (the Mac app's web view gives none) leaves the link the only way there. Until the address
+// comes the card's waiting state says it waits; its Cancel ends it. Under the steps the form's "Doesn't work?" where
+// the flow leaves a way out (the address the browser ended on, pasted; the choice's other ways), unfolding in place.
 
 import { ErrorLine, RowList, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { type KeyboardEvent, useLayoutEffect, useRef, useState } from "react";
@@ -36,9 +38,11 @@ export function SignInPressView({ flow, name, methods: only, onDone, children }:
 	useLayoutEffect(() => {
 		if (choosing) choice.current?.querySelector("button")?.focus();
 	}, [choosing]);
-	// Under the card only what needs the person there: an end (Try again), a question asked in place, a device code.
+	// Under the card only what needs the person there: an end (Try again), a question asked in place, a device code, the
+	// provider's address to open.
 	const asksHere =
-		shown?.status === "working" && (asking !== null || shown.notices.some((notice) => notice.type === "device_code"));
+		shown?.status === "working" &&
+		(asking !== null || shown.notices.some((notice) => notice.type === "device_code" || notice.type === "auth_url"));
 	const steps = (shown?.status === "ended" && !choosing) || asksHere;
 	const foldOnEscape = (event: KeyboardEvent) => {
 		if (event.key !== "Escape") return;
