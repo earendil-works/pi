@@ -275,7 +275,7 @@ describe("afterRun", () => {
 	});
 
 	// #11141
-	it("queues input during the tasks and places it after them: writes first, then steers and follow-ups", async () => {
+	it("places writes first after the tasks, then each steer in its own run before the follow-up", async () => {
 		const setup = chatSetup();
 		const state = probe();
 		state.gate = deferred();
@@ -305,6 +305,7 @@ describe("afterRun", () => {
 			fauxAssistantMessage("first"),
 			fauxAssistantMessage("second"),
 			fauxAssistantMessage("third"),
+			fauxAssistantMessage("fourth"),
 		]);
 		const { harness, root } = await openChat(new MemoryStorage(), setup);
 		await (await root.submit({ type: "input", content: "go" }, context)).wait(context);
@@ -340,12 +341,13 @@ describe("afterRun", () => {
 			"test.tests",
 			"test.result",
 			"pi.user",
+			"pi.assistant",
 			"pi.user",
 			"pi.assistant",
 			"pi.user",
 			"pi.assistant",
 		]);
-		expect(userTexts(entries)).toEqual(["go", "tests passed", "steer", "later", "steer 2"]);
+		expect(userTexts(entries)).toEqual(["go", "tests passed", "steer", "steer 2", "later"]);
 		await harness.close(context);
 	});
 
