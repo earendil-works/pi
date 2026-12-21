@@ -30,14 +30,14 @@ plugins that no longer exist (old notes, HTML pages, document versions).
 
 ## Before you start
 
-The command converts data written by **the last build before the reset**: git tag `pi-roam-pre-reset` (commit
-`a48e3bd958`), or a desktop nightly built from it. If your Pi last ran an older build, its data is behind, and the
-command refuses it ("behind the pre-reset build's …: start this Pi once with the pre-reset build"). Then run that Pi
-once on the tag first, so its own migrations run, and stop it again:
+The command converts data written by **the last build before the reset**: main at commit `4b44326bab`. If your Pi
+last ran an older build, its data is behind, and the command refuses it ("behind the pre-reset build's …: start this Pi
+once with the pre-reset build"). Then run that Pi once on that commit first, so its own migrations run, and stop it
+again. A desktop app's Pi too: quit the app, the checkout runs the same Pi (the same data directory).
 
 ```sh
-git -C <your pi checkout> fetch origin --tags
-git -C <your pi checkout> checkout pi-roam-pre-reset
+git -C <your pi checkout> fetch origin
+git -C <your pi checkout> checkout 4b44326bab
 cd <your pi checkout> && npm ci --ignore-scripts && npm run build
 cd apps/roam && node --conditions=source src/bin.ts [--pi <name> | --dir <path>] start   # wait until it runs
 node --conditions=source src/bin.ts [--pi <name> | --dir <path>] stop

@@ -139,6 +139,9 @@ The route to workers (`admitRoute`) lets the server in, never a worker, and a pe
   sources' add), or made in the command's process when none runs (`--release`: always, against a local release's tarballs).
   **`pi-roam plugin check [<folder>] [--json]`** checks a repository's files against the rules a Pi holds it to, no Pi
   asked (`checkPluginRepository`).
+- **`pi-roam migrate [--dry-run]`** converts a stopped Pi's data from the last build before the first release's reset
+  to version 1 (main at `4b44326bab`): a checked copy swapped in, the old data kept as `<data>.pre-reset-<time>`
+  (`src/migrate/`, [migrate.md](migrate.md)). A start refuses a Pi still in that build's shape and names the command.
 - **`pi-roam restore [--from <folder> | --radius] [--device <id>]`** makes a new Pi from a backup through the Pi itself,
   as its page does: it starts the new Pi (or uses the one running), asks where the backup is unless `--from` (a folder
   on this computer) or `--radius` says it (a folder on this computer; the owner's Radius account: the Radius plugin's
