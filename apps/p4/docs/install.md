@@ -4,7 +4,7 @@ How a person installs Pi Roam with one command, `curl … | sh`, from `dl.earend
 whole thing (the Pi Roam server and its machine) or only the machine (pi-env, enrolled with Radius). Built: the pieces
 and their manifest and the release workflow that builds and publishes them ("The build"), dl's manifest kind and the
 `sh` installer, and Radius's switch for macOS and Linux (its "Add machine" gives the machine mode's `sh` command);
-not yet: the PowerShell installer, so Radius's Windows command is still its own, marked experimental ([ERNDL-1827
+Windows has server pieces, but Radius's enrollment command is still its own, marked experimental ([ERNDL-1827
 Install Pi Roam from a terminal](https://linear.app/earendil/issue/ERNDL-1827)). The Mac app (`apps/p4-mac`) and the
 Windows app (`apps/p4-windows`) keep their own packages and updaters; this is the install for a terminal: macOS and
 Linux first, then Windows.
@@ -29,7 +29,7 @@ The gateway defaults to production's, `https://radius.pi.dev`; Radius's commands
 enroll with staging. `PI_INSTALLER_DL_BASE` points the installer at another dl origin, for tests.
 
 The installer is a POSIX `sh` script served by pi.dev (`public/roam/install.sh` in the pi.dev repository), and a
-PowerShell script beside it (`install.ps1`), the machine mode first. They download only from `dl.earendil.com`.
+PowerShell script beside it (`install.ps1`), the server first on Windows. They download only from `dl.earendil.com`.
 
 ## The pieces
 
@@ -43,13 +43,13 @@ small file:
 | Pi Roam | `pi-roam-<build>.tar.gz` | build | every build | no | yes |
 
 - **Node:** `bin/node` and `LICENSE` of the official build from nodejs.org, checked against the pinned hashes, the
-  binary unchanged on macOS (where Node signs it); and `bin/esbuild`, the native binary of the esbuild version Pi Roam
+  binary unchanged on macOS (where Node signs it) and Windows; and `bin/esbuild`, the native binary of the version Pi Roam
   depends on (`apps/p4/package.json`), for the platform. No npm yet: Pi Roam starts every process of its own with
   `process.execPath` (the supervisor in `src/bin.ts`, the workers in `plugins/runner/worker-process.ts`). The
   Node version is the one `apps/p4-mac/scripts/pins/pins.env` pins with each platform's hashes (the unsuffixed ones
   darwin-arm64's, the Mac app's): the Mac app and the command run one Node. It pins Windows x64's and arm64's too
-  (`_WINDOWS_X64`, `_WINDOWS_ARM64`: the official `.zip` and its `node.exe`), ahead of their Node piece, so a version
-  moves for every platform at once (`nodePins` refuses a pins.env without them).
+  (`_WINDOWS_X64`, `_WINDOWS_ARM64`: the official `.zip` and its `node.exe`). The build needs `unzip` for these;
+  the piece itself is `.tar.gz` for the `tar` shipped with Windows.
 - **Linux Node** needs `libatomic.so.1` even for `node --version`. A clean server may have glibc but no libatomic.
   Each Linux Node piece includes `lib/libatomic.so.1` from Debian 12's `libatomic1` for that architecture and
   `LICENSE.libatomic` with the notices, license and corresponding source links. After checking the official binary,
@@ -78,7 +78,7 @@ small file:
   the same for every platform; `bin/pi-roam`, the launcher (`scripts/pi-roam-launcher.sh`, below), which belongs to the
   build it starts; and relative links where the platform's files were, into the build's folder ("On disk"):
   `node_modules/@earendil-works/pi-env/bin -> ../../../pi-env`, where `src/daemons.ts` finds the daemons, and for each
-  platform with a Node piece `node_modules/@esbuild/<platform>/` with the npm package's own `package.json` and
+  macOS and Linux platform `node_modules/@esbuild/<platform>/` with the npm package's own `package.json` and
   `bin/esbuild -> ../../../../node/bin/esbuild`, which esbuild resolves (its `lib/main.js`, by
   `require.resolve("@esbuild/<platform>/bin/esbuild")`, through links). `<build>` is the build's version: its commit's
   committer time in UTC to the minute (`202612140837`), as the Mac app's (`apps/p4-mac/scripts/build-version.sh`).
@@ -86,10 +86,10 @@ small file:
 A file's name says what is in it, and a name never comes back with other bytes: the Node pin, the esbuild version, the
 pi-env version and the build are in the names. Archives are gzip, not xz: `tar -xzf` works on every system the machine
 mode serves, including Termux and minimal containers, where `tar -J` often does not. An archive has no top folder: the
-Node piece holds `bin/node`, `bin/esbuild`, `LICENSE` and, on Linux, the library and its notice; a pi-env piece
-`pi-env-<system>/pi-env` (`pi-env.exe` on Windows, still `.tar.gz`: "both" unpacks every system's with `tar`);
-the Pi Roam piece `bin/pi-roam` and
-`node_modules/`, its links dangling until the installer makes the build's `node` and `pi-env` links. The archives are
+Node piece holds `bin/node`, `bin/esbuild` (both `.exe` on Windows), `LICENSE` and, on Linux, the library and its notice;
+a pi-env piece `pi-env-<system>/pi-env` (`pi-env.exe` on Windows, still `.tar.gz`: "both" unpacks every system's
+with `tar`); the Pi Roam piece `bin/pi-roam` and `node_modules/`, its links dangling until the `sh` installer makes
+the build's `node` and `pi-env` links. The archives are
 always made on one runner (Linux x64, the Mac workflow's `build-pi-roam`, below); on that runner an archive's bytes
 depend only on what it holds (`scripts/tar-gz.ts`): entries in byte order of their paths, one fixed time, owner and
 group 0, modes 755 or 644, gzip level 9 by the pinned Node's zlib. For the same tar, the gzip header's OS byte (offset
@@ -103,7 +103,14 @@ group 0, modes 755 or 644, gzip level 9 by the pinned Node's zlib. For the same 
 | Linux x64, arm64 with glibc | yes | yes |
 | Linux with musl (Alpine) | no: nodejs.org has no official build | yes |
 | Android (Termux) | no: nodejs.org has no official build | yes |
-| Windows x64, arm64 | later: a `.zip` Node piece (the one `.zip`) and `install.ps1`'s both mode | yes |
+| Windows x64, arm64 | server only for first launch; no enrollment | Radius's separate installer |
+
+**Windows server:** format 2's `pieces.node["windows-<arch>"]` names
+`node-<node>-esbuild-<esbuild>-windows-<arch>.tar.gz`. The build gets esbuild from the lock's `@esbuild/win32-<arch>`.
+Under `%LOCALAPPDATA%\Pi\install\pi-roam\<build>`, PowerShell unpacks the shared Pi Roam piece without its POSIX
+links, the Node piece into `node/` and the daemons into `node_modules/@earendil-works/pi-env/bin/`. It places
+`esbuild.exe` at `node_modules/@esbuild/win32-<arch>/esbuild.exe`. `%LOCALAPPDATA%\Pi\install\bin\pi-roam.cmd`
+runs `node_modules/@earendil-works/p4/dist/pi-roam.js` with `node/bin/node.exe`. No symlink privileges are needed.
 
 The installer refuses "both" where it has no Node piece, on Android, and on musl (`ldd --version` says so, or a
 `/lib/ld-musl-*` loader exists; pi-env's `linux-*` daemons run there), and says `--machine` works there. After
@@ -228,8 +235,8 @@ step 3.
 
 ## On disk
 
-The pieces are kept apart, each once, and a build is a folder that points at the pieces it runs with. The folder is
-in the layout of `packages/env/docs/paths.md`, the installer's row: `~/Library/Application Support/Pi/install` on
+On macOS and Linux the pieces are kept apart, each once, and a build is a folder that points at the pieces it runs
+with. The layout follows `packages/env/docs/paths.md`, the installer's row: `~/Library/Application Support/Pi/install` on
 macOS, `$XDG_DATA_HOME/pi/install` on Linux (default `~/.local/share/pi/install`). The Mac app's `runtime` folder is
 not used: a server started from there is the app's.
 
@@ -283,8 +290,8 @@ Radius's control plane serves pi-env's installers today (`radius/packages/contro
 1. `mintPiServerEnrollment` (`radius/packages/control-plane/src/pi-servers.ts`) gives pi.dev's commands: done for `sh`
    (`curl -fsSL https://pi.dev/roam/install.sh | PI_ENV_CODE=CODE sh -s -- --machine --gateway URL`); the PowerShell
    command stays Radius's `/pi-env/install.ps1`, shown as experimental in Pi and in Radius, until pi.dev has
-   `install.ps1`;
-2. once pi.dev has both scripts, Radius's two routes redirect to them (`curl -L` and `irm` follow redirects, so
+   machine mode in `install.ps1`;
+2. once both scripts support machine mode, Radius's two routes redirect to them (`curl -L` and `irm` follow redirects, so
    commands already shown keep working);
 3. once the shown commands have expired with their enrollment codes, the routes, the scripts and their tests are
    removed.

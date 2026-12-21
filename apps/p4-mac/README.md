@@ -157,7 +157,7 @@ scripts/nightly-daemons.sh ../../packages/env  # the nightly's pi-env daemons in
 ```
 
 It needs the checkout installed (at the root: `npm ci --ignore-scripts`, then `npm run hydrate:model-data`), Node 26 on
-the `PATH`, Xcode (including `ar` and `c++`), perl, jq, nodejs.org (the official Node archives), the npm registry
+the `PATH`, Xcode (including `ar` and `c++`), perl, jq, unzip, nodejs.org (the official Node archives), the npm registry
 (esbuild's packages), GitHub (PatchELF source) and deb.debian.org (libatomic for the Linux Node pieces only;
 if the pinned package has left the pool, snapshot.debian.org).
 Downloads are kept in `$TMPDIR/p4-pieces-cache/`. It also needs every system's
@@ -198,7 +198,7 @@ test plan ("Starting the Pi", below):
   a temporary folder: the pieces of the command-line install and their manifest (`apps/p4/docs/install.md`, "The
   pieces"), the Pi Roam piece from `release:p4:local` built by the pinned Node. Not its trial, which runs Pi Roam's
   release test against the pieces (`npm run pieces:p4:trial`, CI's `build-pi-roam`). It makes every platform's pieces,
-  about 272 MB, where the app takes three kinds.
+  about 360 MB, where the app takes three kinds.
 - `scripts/payload.sh <build>` assembles the payload from it, each piece checked against the manifest first: Node
   v26.15.1 of the darwin-arm64 Node piece (the official build, checked against `scripts/pins/pins.env`); the Pi Roam
   piece's `node_modules` (Pi Roam, its dependencies, esbuild) with its links replaced by what they name, every pi-env
@@ -336,7 +336,7 @@ own commit, and on main signs and publishes it. Its jobs, in order, each on a fr
 - `publish-cli`, for `nightly` only and once `test-app`, `test-scripts` and `build-pi-roam` passed, publishes the same
   build's pieces to dl's `pi-roam` (`apps/p4/docs/install.md`, "The build"); neither publish waits for the other.
 
-A `test` dispatch publishes none of the pieces; the tar stays an artifact of about 272 MB for 30 days. A run that fails
+A `test` dispatch publishes none of the pieces; the tar stays an artifact of about 360 MB for 30 days. A run that fails
 after the app published (`publish-cli`, say) is red, and the next contents diff skips it as its baseline
 (`previous-contents.sh` takes only successful runs).
 

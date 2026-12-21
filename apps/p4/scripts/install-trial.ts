@@ -18,7 +18,7 @@ import { parseArgs } from "node:util";
 import { askServer } from "../src/local-socket.ts";
 import { bounded, boundedOutput } from "./bounded.ts";
 import { P4, REPOSITORY } from "./build-release.ts";
-import { type Manifest, NODE_PLATFORMS, nativeFile, type Piece } from "./install-pieces.ts";
+import { type Manifest, nativeFile, type Piece, POSIX_NODE_PLATFORMS } from "./install-pieces.ts";
 import { realOf, within } from "./release-local.ts";
 
 const USAGE = `Usage: npm run pieces:p4:trial -- --pieces <dir> --out <dir>
@@ -29,7 +29,7 @@ const USAGE = `Usage: npm run pieces:p4:trial -- --pieces <dir> --out <dir>
 /** The links of the Pi Roam piece, by their paths in the build's folder, and what they name. */
 const PIECE_LINKS = new Map([
 	["node_modules/@earendil-works/pi-env/bin", "../../../pi-env"],
-	...NODE_PLATFORMS.map((platform) => [
+	...POSIX_NODE_PLATFORMS.map((platform) => [
 		`node_modules/@esbuild/${platform}/bin/esbuild`,
 		"../../../../node/bin/esbuild",
 	]),
@@ -123,7 +123,7 @@ if (import.meta.main) {
 	await mkdir(out, { recursive: true });
 	check((await readdir(out)).length === 0, `${out} is not empty`);
 	const manifest = JSON.parse(await readFile(join(pieces, "manifest.json"), "utf8")) as Manifest;
-	const platform = NODE_PLATFORMS.find((candidate) => candidate === `${process.platform}-${process.arch}`);
+	const platform = POSIX_NODE_PLATFORMS.find((candidate) => candidate === `${process.platform}-${process.arch}`);
 	check(platform !== undefined, `no Node piece for ${process.platform}-${process.arch}`);
 	const nodePiece = manifest.pieces.node[platform!];
 	check(nodePiece !== undefined, `the manifest has no Node piece for ${platform}`);
