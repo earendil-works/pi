@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### New Features
+
+- **Decision and image models in `models.json`**: declare them with `"type": "classifier"` or `"type": "image"` on any provider, and adjust built-in ones with `classifierModelOverrides` and `imageModelOverrides`. See [Declare decision and image models](docs/models.md#declare-decision-and-image-models) and [Use decision models](docs/models.md#use-decision-models).
+- **New models**: Claude Opus 5.6 and Claude Sonnet 5.6 on the `anthropic` provider, and Gemini Helium, now the Google AI Ultra plan's default. See [Google AI Ultra plan](docs/subscriptions.md#google-ai-ultra-plan).
+- **Radius picks your default model and shows your billing**: without a session or saved model, Pi uses the model Radius recommends for your account; the footer shows `(sub)` or `(payg)` next to the session cost, and Pi warns when Radius switches to pay-as-you-go credits. See [Radius](docs/providers.md#radius).
+- **`@` file completion inserts plain paths**: selected files and folders go into the prompt without the `@`, and file tools keep a leading `@` and Unicode spaces in paths (`@types/global.d.ts`, `会議　メモ.md`).
+- **Faster long transcripts and long prompts**: streaming frames are spaced by their cost so rendering takes at most about half a core, unchanged components cost no work per frame, and in a 1,000-line prompt Up takes 0.5 ms instead of 365 ms.
+- **Clickable Markdown file links**: links to file paths open as `file://` links, links the terminal can't open render as plain text, and the `markdown.showLinkUrls` setting prints link targets next to clickable links. See [Terminal and display](docs/settings.md#terminal-and-display).
+
 ### Added
 
 - Added the `markdown.showLinkUrls` setting ("Show link URLs" in `/settings`) to print link targets next to clickable links
@@ -9,6 +18,9 @@
 - Added decision and image models to `models.json`: entries declare them with `"type": "classifier"` or `"type": "image"` and their own `api`, on any provider. Every built-in decision and image API serves providers without an implementation of their own, as the chat APIs do; a provider's own implementation still wins. An entry on a built-in API of another model type is rejected instead of becoming a broken model. Older pi versions ignore `type` and add such an entry as a chat model ([#12140](https://github.com/earendil-works/pi/issues/12140))
 - Added `imageModelOverrides` and `classifierModelOverrides` to `models.json` providers: the `modelOverrides` of image and decision models ([#11223](https://github.com/earendil-works/pi/issues/11223))
 - Added `ToolDefinition.directCallError(name, loadout)`: while the tool is active, it gives the error text of the model's direct call of a tool the turn does not have, instead of `Tool <name> not found`
+- Added Claude Opus 5.6 (`claude-opus-5-6`) and Claude Sonnet 5.6 (`claude-sonnet-5-6`) to the `anthropic` provider, with effort levels `low` to `max`
+- Added Cloudflare's Clef 2 decision model (`@cf/cloudflare/clef-2`) to `cloudflare-workers-ai`, with up to 32 images per request ([#13210](https://github.com/earendil-works/pi/issues/13210))
+- The Radius browser sign-in also takes the pasted redirect URL, and falls back to a free port when its callback port is taken
 - When you use the Radius provider, the footer shows `(sub)` for membership credits or `(payg)` for pay-as-you-go credits next to the estimated session cost. The label appears only when the latest HTTP 2xx response Pi observed was for the selected model. Pi warns you as soon as Radius reports a switch from membership to pay-as-you-go credits on that model, without waiting for the stream to finish
 
 ### Changed
@@ -22,6 +34,7 @@
 - The `codemode` tool's description says scripts have no Node or browser APIs (`process`, `require`, `fs`, `fetch`, timers), so models stop calling them in scripts
 - The Google AI Ultra plan's default model is Gemini Helium (`gemini-helium`), was Gemini 4 Hydrogen
 - When you use Radius, Pi now defaults to the model Radius recommends for your account. An explicit selection, a resumed session’s model, or a saved preference takes precedence
+- The OAuth sign-in landing page follows the system's light or dark appearance (was dark only)
 
 ### Fixed
 
@@ -45,6 +58,16 @@
 - Fixed `gemini-flash-latest` offering the `minimal` thinking level, which Google rejects, and `gemini-flash-latest` and `gemini-flash-lite-latest` showing wrong prices
 - Fixed a bug where signing in to one provider or refreshing its catalog could make the model selector show models your account couldn’t use on another provider
 - Fixed a bug where cancelling a provider’s catalog refresh could leave removed models in the selector or cause Pi to use outdated model settings
+- Fixed Claude Opus 5.6 and Sonnet 5.6 rejecting a whole request when a tool's schema has a keyword outside JSON Schema (such as OpenAPI's `nullable`), and their `schema_enforcement_failed` stop reason failing with "Unhandled stop reason": such tools are sent non-strict and the request is retried
+- Fixed Radius credentials being sent to a gateway other than the one that issued them (after `PI_RADIUS_GATEWAY` changed, for example), and a cached Radius catalog of another gateway being restored: such credentials now ask you to sign in to Radius again, and such catalogs are fetched again
+- Fixed checking a provider's auth (for the model list, for example) being able to refresh an expired OAuth token ([#11692](https://github.com/earendil-works/pi/issues/11692))
+- Fixed accepting an autocomplete item while its list was stale (a key typed before the refreshed list arrived) replacing the wrong range of text ([#12758](https://github.com/earendil-works/pi/issues/12758))
+- Fixed long transcripts pinning a core while a message streams: content frames are now spaced by their recent cost, so rendering takes at most about half a core ([#7730](https://github.com/earendil-works/pi/issues/7730), [#9549](https://github.com/earendil-works/pi/issues/9549), [#13053](https://github.com/earendil-works/pi/pull/13053))
+- Fixed slow cursor movement and typing in the editor with a long prompt: in a 1,000-line prompt Up takes 0.5 ms instead of 365 ms and typing 0.8 ms instead of 92 ms ([#8029](https://github.com/earendil-works/pi/issues/8029), [#13054](https://github.com/earendil-works/pi/pull/13054))
+- Fixed the editor's undo history growing without bound when typing into a large prompt: it keeps the last 1,000 steps ([#13059](https://github.com/earendil-works/pi/pull/13059))
+- Fixed fullscreen copying the whole transcript twice on every streaming frame ([#13064](https://github.com/earendil-works/pi/pull/13064))
+- Fixed fuzzy model search ranking the wrong model for a model word followed by its version: `opus55` found Claude Sonnet 5.5 before Claude Opus 5.5
+- Fixed fullscreen losing the scroll position when the terminal width changes ([#13255](https://github.com/earendil-works/pi/issues/13255))
 
 ## [1.10.0] - 2026-12-11
 
