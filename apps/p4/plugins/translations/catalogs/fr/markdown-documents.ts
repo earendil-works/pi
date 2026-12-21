@@ -22,10 +22,10 @@ export const catalog = {
 		cancel: "Annuler",
 		comments: (count: number) =>
 			count <= 1 ? `${formatNumber(count)} commentaire à envoyer` : `${formatNumber(count)} commentaires à envoyer`,
-		deleted: "Son texte a été supprimé.",
+		deleted: "Le texte commenté a été supprimé.",
 		send: "Envoyer",
 		clear: "Tout effacer",
-		remove: "Supprimer",
+		remove: "Retirer",
 		tooLarge: "Le document dépasserait 2 Mio.",
 		noSession: "Les commentaires vont à l’agent de la session où se trouve un document : celui-ci n’est dans aucune.",
 		mayNotSend: "Vous ne pouvez pas envoyer de messages à l’agent de cette session.",

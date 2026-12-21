@@ -2,6 +2,7 @@
 
 import { formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/backup";
+import { spaced } from "./spacing.ts";
 
 /** How a time shows (a state's start, a backup's last one): one options object, so one formatter per language. */
 const WHEN: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
@@ -87,7 +88,7 @@ export const catalog = {
 		insidePiData: "備份不能放在存放 Pi 本身資料的資料夾內。",
 		noTarget: "請先選擇備份位置。",
 		notNewPi: "此 Pi 不是新的：還原會取代其中的內容。",
-		noBackupThere: (device: string) => `此處沒有 ${device} 的備份。`,
+		noBackupThere: (device: string) => `此處沒有${spaced(device)}的備份。`,
 		restoring: "已有還原正在進行中。",
 		uploadFailed: "上傳失敗。",
 		stoppedDiverged: "另一個 Pi 已搶先接續此工作階段：備份中的歷程紀錄不屬於此工作階段。",

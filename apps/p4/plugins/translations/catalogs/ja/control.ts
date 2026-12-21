@@ -10,12 +10,12 @@ export const catalog = {
 		noWork:
 			"変更の適用、再起動、プラグインのオン/オフ、プラグインソースの変更には、このセッションのエージェントに「このデバイス」での作業権限が必要です。",
 		notStartable: (problems: string) =>
-			`再起動していません：現在のチェックアウトのままではサーバーが起動しないため、そのまま動作を続けています。${problems}`,
+			`再起動していません。現在のチェックアウトのままではサーバーが起動しないため、そのまま動作を続けています。${problems}`,
 		olderBase:
-			"再起動していません：サーバーがコントロールプラグインより古いベースで動作しているため、そのまま動作を続けています。" +
+			"再起動していません。サーバーがコントロールプラグインより古いベースで動作しているため、そのまま動作を続けています。" +
 			"サーバーのマシンのターミナルで、pi-roam restartを一度実行して再起動してください。",
 		policyRefuses: (problems: string) =>
-			`再起動していません：デバイスポリシーに起動を拒否される問題があるため、そのまま動作を続けています。\n${problems}`,
+			`再起動していません。デバイスポリシーに起動を拒否される問題があるため、そのまま動作を続けています。\n${problems}`,
 		cardApplying: "プラグインの変更を適用中",
 		cardApplied: "プラグインの変更を適用",
 		cardApplyFailed: "適用に失敗",
@@ -40,13 +40,13 @@ export const catalog = {
 		cardErrorsReads: (count: number) =>
 			count === 1 ? `ページエラーを読み取り` : `ページエラーを${formatNumber(count)}回読み取り`,
 		cardTurningOn: (plugin: string) => `${plugin}をオンに切り替え中`,
-		cardTurningOnMany: (count: number) => `${formatNumber(count)}個のプラグインをオンに切り替え中`,
+		cardTurningOnMany: (count: number) => `プラグインを${formatNumber(count)}個オンに切り替え中`,
 		cardTurningOff: (plugin: string) => `${plugin}をオフに切り替え中`,
-		cardTurningOffMany: (count: number) => `${formatNumber(count)}個のプラグインをオフに切り替え中`,
+		cardTurningOffMany: (count: number) => `プラグインを${formatNumber(count)}個オフに切り替え中`,
 		cardTurnedOn: (plugin: string) => `${plugin}をオンに切り替え`,
-		cardTurnedOnMany: (count: number) => `${formatNumber(count)}個のプラグインをオンに切り替え`,
+		cardTurnedOnMany: (count: number) => `プラグインを${formatNumber(count)}個オンに切り替え`,
 		cardTurnedOff: (plugin: string) => `${plugin}をオフに切り替え`,
-		cardTurnedOffMany: (count: number) => `${formatNumber(count)}個のプラグインをオフに切り替え`,
+		cardTurnedOffMany: (count: number) => `プラグインを${formatNumber(count)}個オフに切り替え`,
 		cardSwitching: "プラグインを切り替え中",
 		cardSwitched: "プラグインを切り替え",
 		cardSwitchFailed: "切り替えに失敗",

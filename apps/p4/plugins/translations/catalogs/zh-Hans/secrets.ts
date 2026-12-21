@@ -2,6 +2,7 @@
 
 import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/secrets";
+import { beforeHan, spaced } from "./spacing.ts";
 
 export const catalog = {
 	namespace: "pi.secrets",
@@ -10,7 +11,7 @@ export const catalog = {
 		itemMissing: "保存的值已不可用。",
 		itemUnreadable: "保存的值已无法读取。",
 		keyMissing: "保存的值已无法解锁。",
-		accessDenied: "你没有访问此保存值的权限。",
+		accessDenied: "你没有访问此已保存值的权限。",
 		vaultFailed: "无法访问保存的值。请重试。",
 		recoveryKeyWrong: "此密钥无法解锁此备份中的登录凭据。",
 		noRecoveryKey: "此 Pi 的登录凭据保存在一个有独立密钥的保险库中：没有可显示的恢复密钥。",
@@ -26,7 +27,7 @@ export const catalog = {
 		kind: "类型",
 		account: "账号",
 		settings: "设置",
-		openThingSettings: (name: string) => `打开 ${name} 的设置`,
+		openThingSettings: (name: string) => `打开${spaced(name)}的设置`,
 		noSecrets: "暂无已保存的机密",
 		noSecretsDetail: "插件保存凭据后，凭据会显示在此处。",
 		inventoryLoading: "正在加载已保存的机密…",
@@ -42,7 +43,8 @@ export const catalog = {
 		vaultLoading: "正在加载保险库设置…",
 		vaultChanged: "保险库已在另一个窗口中更改。请检查当前保险库，然后重试。",
 		vaultPluginHelp: "创建兼容的保险库插件并重新加载此 Pi，即可在此处看到它。",
-		vaultChangeNotice: (destination: string) => `Pi 将在 ${destination} 中创建新密钥，并重新加密所有已保存的机密。`,
+		vaultChangeNotice: (destination: string) =>
+			`Pi 将在${spaced(destination)}中创建新密钥，并重新加密所有已保存的机密。`,
 		vaultBackupNotice: "请为现有备份保留旧密钥。",
 		migrateQuestion: "迁移保险库？",
 		rotateQuestion: "轮换密钥？",
@@ -56,7 +58,7 @@ export const catalog = {
 		migrationFailed: "无法完成保险库更改。请检查当前保险库，然后重试。",
 		migrationComplete: "迁移完成",
 		keyRotated: "密钥已轮换",
-		newVaultKey: (vault: string) => `${vault} 现在保存着新的加密密钥。`,
+		newVaultKey: (vault: string) => `${beforeHan(vault)}现在保存着新的加密密钥。`,
 		saveNewKey: "保存你的新恢复密钥",
 		newKeyWarning: "任何拥有此密钥和你的备份的人都能解密你保存的机密。关闭此窗口前，请将它单独保存。",
 		revealNewKey: "显示密钥",

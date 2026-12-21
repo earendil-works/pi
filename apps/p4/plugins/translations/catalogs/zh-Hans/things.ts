@@ -1,6 +1,7 @@
 // Simplified Chinese catalog for pi.things.
 
 import type { MessagesOf, thingsMessages as messages, Translation } from "@earendil-works/p4/v1";
+import { afterHan } from "./spacing.ts";
 
 export const catalog = {
 	namespace: "pi.things",
@@ -39,7 +40,7 @@ export const catalog = {
 		requestInputInvalid: "请求的输入无效。",
 		requestAnswerInvalid: "答复无效。",
 		requestChooseAnswer: "请选择一个给出的答复。",
-		notOffered: "无法在此添加此用户：请先在你们共享的位置为其分配角色，或邀请其加入。",
+		notOffered: "无法在此添加此用户：请先在你们共享的位置为其授予角色，或邀请其加入。",
 		groupNotOffered: "此名册群组不能用于授予新的访问权限。请选择其他接收者。",
 		markBelow: "此处已保存了更新的值。",
 		groupNotManaged: "此群组的成员由其管理方更改，不能在此更改。",
@@ -52,7 +53,7 @@ export const catalog = {
 		staysPrivate: "只要其智能体在此位置之外拥有角色，此位置就保持私有。",
 		ownerRow: "所有者在全局中的角色随所有者身份而来：不能在此更改。",
 		roleUnknown: "此处不提供此角色。",
-		noRoleThere: "该用户在此处没有角色：请先为其分配一个角色。",
+		noRoleThere: "该用户在此处没有角色：请先为其授予一个角色。",
 		linkNotOpen: "此链接已失效，因此无法显示通过它加入的用户：请在不移除用户的情况下撤销它。",
 		leafHoldsNoWorkspaces: "此处不包含工作区。",
 		appliesOnlyBelow: "此项仅适用于在其下级创建的工作区，而此位置下没有工作区。",
@@ -120,7 +121,7 @@ export const catalog = {
 		policyNoSuchField: "此类型没有这个字段。",
 		policyFieldInvalid: "不是此字段的有效值。",
 		policyNoLock: "此类型接受值，不接受锁定。",
-		policyNotAThing: "不是条目名称：请写成“<kind>:<key>”或“<kind>”。",
+		policyNotAThing: '不是条目名称：请写成 "<kind>:<key>" 或 "<kind>"。',
 		policyFieldOverridden: (by: string) =>
 			by === "admin"
 				? "已改由设备策略设置。"
@@ -129,7 +130,7 @@ export const catalog = {
 					: "已改为在 pi.json 中设置。",
 		policyPushUnanswered: "推送未完成。",
 		policyPushFailed: "推送失败。将自动重试。",
-		policyLockWaiting: (seed: string) => `正在等待 ${seed}`,
+		policyLockWaiting: (seed: string) => `正在等待${afterHan(seed)}`,
 		policyLockFieldFailed: (field: string) => `无法应用 ${field}`,
 		policyLockNotHeld: "存储中没有被锁定的值。",
 		policyLockFailed: "无法应用。",

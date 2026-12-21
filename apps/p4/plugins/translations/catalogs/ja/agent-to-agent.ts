@@ -23,7 +23,7 @@ export const catalog = {
 		toolList: "メッセージを送れるセッションを一覧表示",
 		inbox: "他のセッションからのメッセージ",
 		inboxOpen: "エージェントネットワーク内のすべてのセッションから",
-		inboxReplies: "自分のメッセージへの返信のみ",
+		inboxReplies: "このセッションが送ったメッセージへの返信のみ",
 		inboxDefault: "既定",
 		inboxDefaultPrivate: "既定（非公開の間は返信のみ）",
 		shareSession: (place: string) =>
@@ -40,9 +40,9 @@ export const catalog = {
 		cardStopping: "他のセッションを停止中",
 		cardListed: "メッセージを送れるセッションを一覧表示",
 		cardListing: "メッセージを送れるセッションを一覧表示中",
-		cardInboxRead: "セッションの受信トレイを読み取り",
-		cardInboxReading: "セッションの受信トレイを読み取り中",
-		cardInboxSet: "セッションの受信トレイを設定",
-		cardInboxSetting: "セッションの受信トレイを設定中",
+		cardInboxRead: "セッションのメッセージ受信設定を読み取り",
+		cardInboxReading: "セッションのメッセージ受信設定を読み取り中",
+		cardInboxSet: "セッションのメッセージ受信設定を変更",
+		cardInboxSetting: "セッションのメッセージ受信設定を変更中",
 	} satisfies MessagesOf<typeof messages>,
 } satisfies Translation;

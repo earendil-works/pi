@@ -15,7 +15,7 @@ export const catalog = {
 			"세션의 에이전트는 에이전트 네트워크에 속한 다른 세션(이 설정이 적용되는 위치 아래의 세션)의 에이전트에게 " +
 			"메시지를 보내고, 답변을 읽고, 작업을 중지합니다. 다른 세션은 해당 세션이 허용하는 경우에만 메시지를 보낼 수 있습니다.",
 		hiddenLine:
-			"여기서 비활성화됨: 여기와 그 아래의 에이전트는 다른 세션에 메시지를 보내지 않으며, 어떤 세션도 이들에게 메시지를 보내지 않습니다.",
+			"여기서 비활성화됨: 여기와 그 아래의 에이전트는 다른 세션에 메시지를 보낼 수 없고, 다른 세션도 이들에게 메시지를 보낼 수 없습니다.",
 		toolSend: "다른 세션에 메시지 보내기",
 		toolSendLine: "메시지마다 세션이 한 번 답변할 수 있습니다.",
 		toolAnswer: "다른 세션의 답변 읽기",
@@ -40,9 +40,9 @@ export const catalog = {
 		cardStopping: "다른 세션 중지 중",
 		cardListed: "메시지를 보낼 세션 목록 조회 완료",
 		cardListing: "메시지를 보낼 세션 목록 조회 중",
-		cardInboxRead: "세션의 받은 편지함 읽기 완료",
-		cardInboxReading: "세션의 받은 편지함 읽는 중",
-		cardInboxSet: "세션의 받은 편지함 설정 완료",
-		cardInboxSetting: "세션의 받은 편지함 설정 중",
+		cardInboxRead: "세션의 메시지 수신 설정 읽기 완료",
+		cardInboxReading: "세션의 메시지 수신 설정 읽는 중",
+		cardInboxSet: "세션의 메시지 수신 설정 변경 완료",
+		cardInboxSetting: "세션의 메시지 수신 설정 변경 중",
 	} satisfies MessagesOf<typeof messages>,
 } satisfies Translation;

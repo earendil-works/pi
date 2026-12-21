@@ -2,6 +2,7 @@
 
 import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/control";
+import { afterHan } from "./spacing.ts";
 
 export const catalog = {
 	namespace: "pi.control",
@@ -9,9 +10,10 @@ export const catalog = {
 	messages: {
 		noWork:
 			"套用變更、重新啟動、啟用或停用外掛程式，以及變更外掛程式來源，都需要此工作階段的代理在這部裝置上具備「在此工作」權限。",
-		notStartable: (problems: string) => `未重新啟動：以目前的程式碼，伺服器將無法啟動，因此它會繼續執行。${problems}`,
+		notStartable: (problems: string) =>
+			`未重新啟動：以目前的程式碼，伺服器將無法啟動，因此目前的伺服器會繼續執行。${problems}`,
 		olderBase:
-			"未重新啟動：伺服器執行的基礎程式比它的控制外掛程式舊，因此它會繼續執行。" +
+			"未重新啟動：伺服器執行的基礎程式碼比它的控制外掛程式舊，因此它會繼續執行。" +
 			"請在伺服器所在機器的終端機中執行 pi-roam restart，手動重新啟動一次。",
 		policyRefuses: (problems: string) =>
 			`未重新啟動：裝置原則有問題，會導致啟動遭拒，因此它會繼續執行。\n${problems}`,
@@ -40,13 +42,13 @@ export const catalog = {
 		cardErrorsFailed: "讀取頁面錯誤失敗",
 		cardErrorsReads: (count: number, _place: "first" | "later") =>
 			count === 1 ? `已讀取頁面錯誤` : `已讀取頁面錯誤 ${formatNumber(count)} 次`,
-		cardTurningOn: (plugin: string) => `正在啟用 ${plugin}`,
+		cardTurningOn: (plugin: string) => `正在啟用${afterHan(plugin)}`,
 		cardTurningOnMany: (count: number) => `正在啟用 ${formatNumber(count)} 個外掛程式`,
-		cardTurningOff: (plugin: string) => `正在停用 ${plugin}`,
+		cardTurningOff: (plugin: string) => `正在停用${afterHan(plugin)}`,
 		cardTurningOffMany: (count: number) => `正在停用 ${formatNumber(count)} 個外掛程式`,
-		cardTurnedOn: (plugin: string) => `已啟用 ${plugin}`,
+		cardTurnedOn: (plugin: string) => `已啟用${afterHan(plugin)}`,
 		cardTurnedOnMany: (count: number) => `已啟用 ${formatNumber(count)} 個外掛程式`,
-		cardTurnedOff: (plugin: string) => `已停用 ${plugin}`,
+		cardTurnedOff: (plugin: string) => `已停用${afterHan(plugin)}`,
 		cardTurnedOffMany: (count: number) => `已停用 ${formatNumber(count)} 個外掛程式`,
 		cardSwitching: "正在切換外掛程式",
 		cardSwitched: "已切換外掛程式",

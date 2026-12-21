@@ -63,7 +63,7 @@ export const catalog = {
 		trust: "이 키 신뢰",
 		trustNew: "새 키 신뢰",
 		keyNew: "처음 연결하는 호스트입니다. 신뢰하기 전에 이 지문을 호스트에 있는 지문과 비교하세요:",
-		keyKnown: "Pi로서는 처음 연결하는 호스트이며, ~/.ssh/known_hosts의 키와 일치합니다:",
+		keyKnown: "Pi가 처음 연결하는 호스트이지만 ~/.ssh/known_hosts의 키와 일치합니다:",
 		keyTrusted: "신뢰하는 키와 일치합니다.",
 		keyChanged: (trusted: string, presented: string) =>
 			`호스트 키가 바뀌었습니다. Pi는 ${trusted}을(를) 신뢰하지만 호스트는 지금 ${presented}을(를) 제시합니다. 공격일 수 있습니다. 바뀐 이유를 아는 경우에만 새 키를 신뢰하세요.`,

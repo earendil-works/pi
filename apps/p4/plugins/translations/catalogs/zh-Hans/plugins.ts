@@ -172,7 +172,7 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.transcript": {
 			title: "对话记录",
-			description: "对话的对话记录和输入框，以及其按钮、补全和附件。",
+			description: "对话记录视图和输入框，以及其按钮、补全和附件。",
 		},
 		"pi.vcs": {
 			title: "版本控制",

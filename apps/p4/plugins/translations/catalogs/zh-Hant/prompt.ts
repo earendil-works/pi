@@ -2,6 +2,7 @@
 
 import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/prompt";
+import { beforeHan, spaced } from "./spacing.ts";
 
 export const catalog = {
 	namespace: "pi.prompt",
@@ -23,7 +24,7 @@ export const catalog = {
 		agentsFilesReading: "讀取中…",
 		agentsFilesNone: "此處沒有適用的 AGENTS.md 檔案。",
 		agentsFilesFailed: "無法讀取 AGENTS.md 檔案。",
-		agentsFilesOther: "此處適用較近一層的 AGENTS.md 檔案設定。",
+		agentsFilesOther: "此處適用較近層級的 AGENTS.md 檔案設定。",
 		agentsFilesDenied: "無法顯示這台機器上的 AGENTS.md 檔案。",
 		agentsFilesNowhere: "此工作階段沒有使用任何機器。",
 		agentsFilesSession: "此工作階段的檔案",
@@ -39,7 +40,7 @@ export const catalog = {
 		skillsReading: "讀取中…",
 		skillsNone: "此處沒有適用的技能。",
 		skillsFailed: "無法讀取技能。",
-		skillsOther: "此處適用較近一層的技能設定。",
+		skillsOther: "此處適用較近層級的技能設定。",
 		skillsDenied: "無法顯示這台機器上的技能。",
 		skillsNowhere: "此工作階段沒有使用任何機器。",
 		skillsSession: "此工作階段的技能",
@@ -48,7 +49,7 @@ export const catalog = {
 		skillMentionOnly: "僅在以 @ 提及時使用。",
 		skillNameUnusable: "名稱太長，無法以 @ 提及。",
 		noDescription: "沒有說明。",
-		nameTaken: (by: string) => `此名稱已被 ${by} 使用。`,
+		nameTaken: (by: string) => `此名稱已被${spaced(by)}使用。`,
 		skillMention: "技能",
 		templatesTitle: "提示詞範本",
 		templatesHidden: "此處已停用：此處及下層不提供任何提示詞範本。",
@@ -58,14 +59,14 @@ export const catalog = {
 		templatesReading: "讀取中…",
 		templatesNone: "此處沒有適用的提示詞範本。",
 		templatesFailed: "無法讀取提示詞範本。",
-		templatesOther: "此處適用較近一層的提示詞範本設定。",
+		templatesOther: "此處適用較近層級的提示詞範本設定。",
 		templatesDenied: "無法顯示這台機器上的提示詞範本。",
 		templatesNowhere: "此工作階段沒有使用任何機器。",
 		templatesSession: "此工作階段的範本",
 		templatesNew: "新工作階段的範本",
 		templatesSkipped: "已略過的範本",
 		templateNameUnusable: "名稱無法在 / 之後輸入（含有空格，或名稱為空）。",
-		templateNameCommand: (name: string) => `/${name} 是輸入框本身的指令。`,
+		templateNameCommand: (name: string) => `/${beforeHan(name)}是輸入框本身的指令。`,
 		argumentHint: (hint: string) => `引數：${hint}`,
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

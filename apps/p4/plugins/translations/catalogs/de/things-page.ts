@@ -23,9 +23,9 @@ export const catalog = {
 		requestReviewElevation: "Prüfen…",
 		requestElevationTitle: "Admin für einen Agenten",
 		requestElevationLabel: "Admin",
-		requestElevationAsks: (asker: string, place: string) => `${asker} bittet um Admin in ${place}`,
+		requestElevationAsks: (asker: string, place: string) => `${asker} fragt die Admin-Rolle in ${place} an`,
 		requestElevationAsksHidden: (place: string) =>
-			`Ein Agent (Sitzungsname nicht verfügbar) bittet um Admin in ${place}`,
+			`Ein Agent (Sitzungsname nicht verfügbar) fragt die Admin-Rolle in ${place} an`,
 		requestElevationEnds: "Endet",
 		requestElevationHour: "In 1 Stunde",
 		requestElevationTakeBack: "Wenn ich es zurücknehme",
@@ -33,7 +33,8 @@ export const catalog = {
 		requestElevationHours: "In 4 Stunden",
 		requestElevationDay: "In einem Tag",
 		requestElevationWeek: "In einer Woche",
-		requestElevationRenewal: (lasted: string) => `Erneut angefragt: Beim letzten Mal wurde Admin ${lasted} gewährt.`,
+		requestElevationRenewal: (lasted: string) =>
+			`Erneut angefragt: Beim letzten Mal wurde die Admin-Rolle ${lasted} vergeben.`,
 		requestElevationLastedTakeBack: "bis zum Zurücknehmen",
 		requestElevationLastedFor: (minutes: number) => {
 			const span = (count: number, one: string, many: string) =>
@@ -45,16 +46,16 @@ export const catalog = {
 		},
 		requestApprove: "Bestätigen",
 		requestElevationApproved: (place: string, name: string, until: number | null) => {
-			const grant = place ? `Admin in ${place}` : "Admin";
+			const grant = place ? `Admin-Rolle in ${place}` : "Admin-Rolle";
 			const end = until === null ? "bis zum Zurücknehmen" : `bis ${formatTime(until, SHORT_TIME)}`;
-			return `${name ? `${name} hat ${grant} bestätigt` : `Bestätigt: ${grant}`} ${end}`;
+			return name ? `${name} hat die ${grant} ${end} bestätigt` : `${grant} ${end} bestätigt`;
 		},
 		requestReviewMake: "Erstellen…",
 		requestMakeTitle: (name: string) => (name ? `${name} erstellen` : "Ein Ding erstellen"),
 		requestWhere: "Wo",
 		requestKind: "Art",
 		requestAnswered: "Du hast bereits geantwortet",
-		requestSettled: "Abgeschlossen",
+		requestSettled: "Erledigt",
 		requestReadOnly: "Antworten nicht möglich",
 		requestOtherType: "Diese Art von Anfrage kannst du noch nicht im Posteingang beantworten.",
 		questionCard: "Frage",
@@ -195,7 +196,7 @@ export const catalog = {
 		copyLink: "Link kopieren",
 		shareCommand: "Teilen…",
 		copyInviteLink: "Einladungslink kopieren…",
-		inviteAs: "Einen Link kopieren, der einlädt als",
+		inviteAs: "Einladungslink kopieren mit Rolle",
 		inviteDefaults: "unbegrenzt oft, 1 Tag gültig",
 		inviteDefaultsAdmin: "eine Person, 1 Tag gültig",
 		shareOf: (name: string) => `${name} teilen`,

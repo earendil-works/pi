@@ -2,6 +2,7 @@
 
 import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/terminals";
+import { afterHan, spaced } from "./spacing.ts";
 
 export const catalog = {
 	namespace: "pi.terminals",
@@ -22,7 +23,7 @@ export const catalog = {
 		resizeList: "調整終端機清單大小",
 		newTerminalAt: (where: string) => `新增終端機：${where}`,
 		newTerminalOn: "在其他機器上新增終端機…",
-		opensAt: (where: string) => `在 ${where} 開啟`,
+		opensAt: (where: string) => `在${spaced(where)}開啟`,
 		newElsewhere: "在其他機器上…",
 		machineFolder: (machine: string, folder: string) => `${machine} · ${folder}`,
 		machineGone: "已不在這裡的機器",
@@ -52,10 +53,10 @@ export const catalog = {
 		keptArchived: (session: string) => `${session}（已封存）`,
 		keptWhere: (folder: string, state: string) => `${folder} · ${state}`,
 		keptSince: (time: string) => `自 ${time} 起`,
-		killKept: (name: string) => `強制結束 ${name}`,
-		killKeptTitle: (name: string) => `要強制結束 ${name} 嗎？`,
+		killKept: (name: string) => `強制結束${afterHan(name)}`,
+		killKeptTitle: (name: string) => `要強制結束${spaced(name)}嗎？`,
 		killKeptText: "其程式會結束。",
-		killKeptSession: (session: string) => `其程式會結束，終端機也會從 ${session} 移除。`,
+		killKeptSession: (session: string) => `其程式會結束，終端機也會從${spaced(session)}移除。`,
 		connecting: "連線中…",
 		cantShow: "無法在此顯示。",
 		unreachable: "目前無法連線到這台機器。",
@@ -73,7 +74,7 @@ export const catalog = {
 		pasteCommand: "貼到終端機",
 		pasteTouch: "無法讀取剪貼簿。請長按終端機來貼上。",
 		pasteKey: (key: string) => `無法讀取剪貼簿。請在終端機中按 ${key} 來貼上。`,
-		cardTerminal: (line: string) => `終端機 ${line}`,
+		cardTerminal: (line: string) => `終端機${afterHan(line)}`,
 		itemOpened: "已開啟",
 		cardTerminals: (count: number, _place: "first" | "later") =>
 			count === 1 ? "已使用終端機" : `已使用終端機 ${formatNumber(count)} 次`,
@@ -92,7 +93,7 @@ export const catalog = {
 		windowEnded: "此終端機中的程式已結束。",
 		unknownKey: (key: string) => `${key} 不是按鍵名稱。`,
 		badPattern: "此模式不是正規表示式。",
-		noWindow: (name: string) => `此工作階段中沒有終端機 ${name}。`,
+		noWindow: (name: string) => `此工作階段中沒有終端機${afterHan(name)}。`,
 		interrupted: "重新啟動中斷了此呼叫：無法得知此呼叫已執行了哪些動作。",
 		toolsTitle: "終端機工具",
 		toolsNote: "代理使用的終端機，就是您在工作階段「終端機」窗格中看到的那些。",

@@ -35,7 +35,7 @@ export const catalog = {
 		requestElevationDay: "En un día",
 		requestElevationWeek: "En una semana",
 		requestElevationRenewal: (lasted: string) =>
-			`Solicitado de nuevo: la última vez se concedieron permisos de administrador ${lasted}.`,
+			`Nueva solicitud: la última vez se concedieron permisos de administrador ${lasted}.`,
 		requestElevationLastedTakeBack: "hasta retirarlos",
 		requestElevationLastedFor: (minutes: number) => {
 			const span = (count: number, unit: string, one: string) =>
@@ -176,7 +176,7 @@ export const catalog = {
 			"El nombre del enlace para los administradores de aquí. Un enlace de un solo uso también se lo sugiere como nombre a la persona invitada.",
 		inviteOptions: "Opciones",
 		inviteOptionsLine: (uses: string, valid: string) => `${uses} · válido durante ${valid}`,
-		inviteOptionsGroup: (line: string, group: string) => `${line} · en ${group}`,
+		inviteOptionsGroup: (line: string, group: string) => `${line} · al grupo ${group}`,
 		usesLine: (count: number) => (count === 1 ? "Un uso" : `${formatNumber(count)} usos`),
 		usesUnlimitedLine: "Usos ilimitados",
 		usesUnsetLine: "Número de usos sin definir",
@@ -317,7 +317,7 @@ export const catalog = {
 		removeThingNote: (name: string) =>
 			`Quita el rol en este elemento; ${name} conserva lo que tenga en otros lugares.`,
 		notHereNote: (name: string, place: string, from: string) =>
-			`${name} pierde el acceso a ${place} y conserva el de ${from}.`,
+			`${name} pierde el acceso a ${place} y conserva el acceso a ${from}.`,
 		ownerNote: "Los propietarios tienen acceso a todos los lugares.",
 		allGroups: "Todos los grupos",
 		loadingGroups: "Cargando grupos…",
@@ -386,7 +386,7 @@ export const catalog = {
 		groupName: "Grupo",
 		groupManagedBy: (place: string) => `Grupo · gestionado por ${place}`,
 		groupNote: (place: string) =>
-			`Los administradores de ${place} añaden y quitan sus miembros. Dale un rol aquí o únete a él con un enlace de invitación.`,
+			`Los administradores de ${place} añaden y quitan a sus miembros. Dale un rol aquí o únete a él con un enlace de invitación.`,
 		roleHere: "Rol aquí",
 		openGroup: "Abrir el grupo",
 		noShareHere: "No puedes cambiar roles allí.",

@@ -2,6 +2,7 @@
 
 import { formatBytes, formatNumber, formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/transcript";
+import { afterHan, beforeHan, spaced } from "./spacing.ts";
 
 const CLOCK: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
 const WEEKDAY: Intl.DateTimeFormatOptions = { weekday: "long" };
@@ -107,7 +108,7 @@ export const catalog = {
 		elevationEndedPlain: "智能体的管理员权限已结束",
 		elevationExpired: (place: string) => `智能体在“${place}”的管理员权限已结束：期限已到`,
 		elevationTakenBack: (place: string) => `智能体在“${place}”的管理员权限已被收回`,
-		elevationTakenBackBy: (place: string, by: string) => `${by} 收回了智能体在“${place}”的管理员权限`,
+		elevationTakenBackBy: (place: string, by: string) => `${beforeHan(by)}收回了智能体在“${place}”的管理员权限`,
 		elevationRemoved: (place: string) => `智能体在“${place}”的管理员权限已结束：该位置已被删除`,
 		thingRequested: "智能体已请求条目",
 		thingRequesting: "正在请求条目",
@@ -145,7 +146,7 @@ export const catalog = {
 			level === 1 ? "仅回答" : level === 2 ? "标准" : level === 3 ? "含思考过程" : "全部步骤",
 		message: "消息",
 		placeholder: "给 Pi 发消息…",
-		placeholderTo: (name: string) => `给 ${name} 发消息…`,
+		placeholderTo: (name: string) => `给${spaced(name)}发消息…`,
 		placeholderChat: "给此处的用户发消息… @Pi 可向 Pi 提问",
 		chatMode: "聊天模式",
 		chatModeOn: "聊天模式已开启：消息发送给此处的用户。提及 @Pi 可向 Pi 提问。",
@@ -195,12 +196,12 @@ export const catalog = {
 		quotedResponse: "引用的回复",
 		chipSelected: (name: string, description: string, key: string) =>
 			`${name}，${description}，已选中。按 ${key} 可将其移除`,
-		chipRemoved: (name: string) => `已移除 ${name}`,
+		chipRemoved: (name: string) => `已移除${afterHan(name)}`,
 		quote: "引用",
 		upload: "上传",
 		uploadedFile: "文件",
 		attach: "附加文件",
-		uploading: (name: string) => `正在上传 ${name}`,
+		uploading: (name: string) => `正在上传${afterHan(name)}`,
 		uploadFailedTip: (why: string) => `上传失败：${why}`,
 		fileSize: (bytes: number) => formatBytes(bytes),
 		uploadsAtSend: "发送时上传",
@@ -212,20 +213,20 @@ export const catalog = {
 		handedNotSent: "会话已创建，但无法向其发送此消息。",
 		didntUpload: (failed: readonly { readonly name: string; readonly why: string }[]) =>
 			failed.length === 1
-				? `${failed[0]?.name} 未能上传：${sentence(failed[0]?.why ?? "")}`
+				? `${beforeHan(failed[0]?.name ?? "")}未能上传：${sentence(failed[0]?.why ?? "")}`
 				: `${formatNumber(failed.length)} 个文件未能上传：${failed.map(({ name, why }) => `${name}（${why}）`).join("，")}。`,
 		retry: "重试",
 		retryGone: "原上传位置在此处已不可用，请重新附加",
 		uploadStranded: (names: readonly string[]) =>
 			names.length === 1
-				? `未发送：${names[0]} 在更新前开始上传。请等它上传完成后再发送，或将其移除。`
-				: `未发送：${names.join("、")} 在更新前开始上传。请等它们上传完成后再发送，或将其移除。`,
+				? `未发送：${beforeHan(names[0] ?? "")}在更新前开始上传。请等它上传完成后再发送，或将其移除。`
+				: `未发送：${beforeHan(names.join("、"))}在更新前开始上传。请等它们上传完成后再发送，或将其移除。`,
 		uploadUnheld: (names: readonly string[]) =>
 			names.length === 1
-				? `未发送：${names[0]} 是在更新前附加的。请重新附加，或将其移除。`
-				: `未发送：${names.join("、")} 是在更新前附加的。请重新附加，或将其移除。`,
+				? `未发送：${beforeHan(names[0] ?? "")}是在更新前附加的。请重新附加，或将其移除。`
+				: `未发送：${beforeHan(names.join("、"))}是在更新前附加的。请重新附加，或将其移除。`,
 		leftOut: (names: readonly string[], limit: string) =>
-			`${formatNumber(names.length)} 个文件未能附加：${names.map((name) => `${name} 超过 ${limit}`).join("；")}。`,
+			`${formatNumber(names.length)} 个文件未能附加：${names.map((name) => `${beforeHan(name)}超过 ${limit}`).join("；")}。`,
 		dropFiles: "拖放到此处以附加文件",
 		dropMentions: "拖放到此处以提及",
 		modelRefused: (name: string, reason: string) => `未能选择 ${name}：${reason}`,
@@ -240,7 +241,7 @@ export const catalog = {
 		someone: "某人",
 		anAgent: "智能体",
 		subagentFailed: (name: string) => `${name} · 失败`,
-		openSubagent: (name: string) => `打开 ${name}`,
+		openSubagent: (name: string) => `打开${afterHan(name)}`,
 		subagentStopped: (name: string) => `${name} · 已停止`,
 		showMore: "显示更多",
 		showLess: "收起",
@@ -255,13 +256,13 @@ export const catalog = {
 		pathNotFound: (path: string, folder: string) => `${folder} 及其下级文件夹中没有名为 ${path} 的内容。`,
 		pathNotThere: (path: string) => `${path} 不存在。`,
 		pathPartial: "文件夹很大：搜索可能有所遗漏。",
-		itemOpen: (name: string) => `打开 ${name}`,
+		itemOpen: (name: string) => `打开${afterHan(name)}`,
 		itemNotAvailable: "不可用",
 		pictureClose: "关闭",
 		picturePrevious: "上一张图片",
 		pictureNext: "下一张图片",
 		queuedSteer: "已排队（引导）",
-		queuedFollowUp: "已排队（后续）",
+		queuedFollowUp: "已排队（后续消息）",
 		editQueued: "编辑",
 		cancelQueued: "取消",
 		queuedGone: "该消息已不在队列中。",
@@ -277,7 +278,7 @@ export const catalog = {
 		contextFree: "剩余",
 		contextOf: (size: number) => `/ ${formatNumber(size, TOKENS)}`,
 		tokenCount: (count: number) => formatNumber(count, TOKENS),
-		cacheFigure: (rate: number | null) => `缓存 ${rate === null ? "–" : formatNumber(rate, PERCENT)}`,
+		cacheFigure: (rate: number | null) => `命中 ${rate === null ? "–" : formatNumber(rate, PERCENT)}`,
 		cacheFigureName: (rate: number | null) =>
 			rate === null ? "缓存命中率：尚无请求" : `缓存命中率：${formatNumber(rate, PERCENT)}`,
 		cacheName: "缓存命中率",

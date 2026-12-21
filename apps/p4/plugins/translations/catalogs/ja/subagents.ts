@@ -44,7 +44,8 @@ export const catalog = {
 		spawning: (name: string) => `サブエージェント「${name}」を開始中`,
 		spawningUnnamed: "サブエージェントを開始中",
 		itemStarted: "開始",
-		calls: (count: number) => `サブエージェントを${formatNumber(count)}回呼び出し`,
+		calls: (count: number) =>
+			count === 1 ? "サブエージェントを呼び出し" : `サブエージェントを${formatNumber(count)}回呼び出し`,
 		messaged: (name: string) => `「${name}」にメッセージを送信`,
 		messagedUnnamed: "サブエージェントにメッセージを送信",
 		readAnswer: (name: string) => `「${name}」の回答を読み取り`,

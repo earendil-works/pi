@@ -2,6 +2,7 @@
 
 import { formatBytes, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/files";
+import { afterHan, beforeHan, spaced } from "./spacing.ts";
 
 export const catalog = {
 	namespace: "pi.files",
@@ -20,19 +21,19 @@ export const catalog = {
 		folder: "文件夹",
 		replaceShort: "已存在",
 		replaceYes: "替换",
-		replaceFile: (name: string) => `替换 ${name}`,
+		replaceFile: (name: string) => `替换${afterHan(name)}`,
 		sentOf: (sent: number, size: number) => `${formatBytes(sent)} / ${formatBytes(size)}`,
 		size: (bytes: number) => formatBytes(bytes),
-		uploadProgress: (name: string) => `正在上传 ${name}`,
-		cancelUpload: (name: string) => `取消上传 ${name}`,
-		dismissUpload: (name: string) => `忽略 ${name} 的上传`,
-		retryUpload: (name: string) => `重新上传 ${name}`,
+		uploadProgress: (name: string) => `正在上传${afterHan(name)}`,
+		cancelUpload: (name: string) => `取消上传${afterHan(name)}`,
+		dismissUpload: (name: string) => `关闭${spaced(name)}的上传提示`,
+		retryUpload: (name: string) => `重新上传${afterHan(name)}`,
 		uploadHere: "上传到此处…",
-		folderMenu: (name: string) => `${name} 的更多操作`,
+		folderMenu: (name: string) => `${beforeHan(name)}的更多操作`,
 		parentFolders: "上级文件夹",
 		workingFolder: "工作文件夹",
-		downloadFile: (name: string) => `下载 ${name}`,
-		fileMenu: (name: string) => `${name} 的更多操作`,
+		downloadFile: (name: string) => `下载${afterHan(name)}`,
+		fileMenu: (name: string) => `${beforeHan(name)}的更多操作`,
 		showInFiles: "在“文件”中显示",
 		copyPath: "复制路径",
 		sizeAndType: (size: string, type: string) => `${size} · ${type}`,
@@ -45,7 +46,7 @@ export const catalog = {
 		attachAnswered: (status: number) => `机器返回了状态码 ${status}。`,
 		tooLarge: "此文件无法在此处显示。",
 		imageFailed: "无法显示此图片。",
-		pictureShow: (name: string) => `查看 ${name}`,
+		pictureShow: (name: string) => `查看${afterHan(name)}`,
 		pictureActions: "操作",
 		pictureOpen: "在标签页中打开",
 		pictureClose: "关闭",

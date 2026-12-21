@@ -44,7 +44,7 @@ export const catalog = {
 		fit: "An Fenster anpassen",
 		fitTitle: "Das Terminal an dieses Fenster anpassen",
 		running: "Läuft",
-		watching: "Nur Zuschauen",
+		watching: "Nur zuschauen",
 		watchingWhy: "Nur wer diese Sitzung bearbeiten darf, kann in ihre Terminals tippen.",
 		noKept: "Auf diesem Rechner läuft kein Terminal dieses Pi.",
 		keptInSessions: "Terminals in Sitzungen",

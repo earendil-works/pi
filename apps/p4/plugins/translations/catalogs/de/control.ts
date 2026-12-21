@@ -59,23 +59,23 @@ export const catalog = {
 		cardSourcesFailed: "Lesen der Plugin-Quellen fehlgeschlagen",
 		cardSourcesReads: (count: number) =>
 			count === 1 ? `Plugin-Quellen gelesen` : `Plugin-Quellen ${formatNumber(count)}-mal gelesen`,
-		cardChecking: "Plugin-Updates werden gesucht",
-		cardChecked: "Nach Plugin-Updates gesucht",
-		cardCheckFailed: "Suche nach Plugin-Updates fehlgeschlagen",
+		cardChecking: "Plugin-Updates werden geprüft",
+		cardChecked: "Auf Plugin-Updates geprüft",
+		cardCheckFailed: "Prüfung auf Plugin-Updates fehlgeschlagen",
 		cardChecks: (count: number, place: "first" | "later") =>
 			count === 1
-				? `${place === "first" ? "Nach" : "nach"} Plugin-Updates gesucht`
-				: `${formatNumber(count)}-mal nach Plugin-Updates gesucht`,
+				? `${place === "first" ? "Auf" : "auf"} Plugin-Updates geprüft`
+				: `${formatNumber(count)}-mal auf Plugin-Updates geprüft`,
 		cardInstalling: "Plugin wird installiert",
 		cardInstalled: "Plugin installiert",
 		cardInstallFailed: "Installation fehlgeschlagen",
 		cardInstalls: (count: number) =>
-			count === 1 ? `Plugin installiert` : `${formatNumber(count)}-mal Plugins installiert`,
+			count === 1 ? `Plugin installiert` : `Plugins ${formatNumber(count)}-mal installiert`,
 		cardRemoving: "Plugin-Quelle wird entfernt",
 		cardRemoved: "Plugin-Quelle entfernt",
 		cardRemoveFailed: "Entfernen fehlgeschlagen",
 		cardRemovals: (count: number) =>
-			count === 1 ? `Plugin-Quelle entfernt` : `${formatNumber(count)}-mal Plugin-Quellen entfernt`,
+			count === 1 ? `Plugin-Quelle entfernt` : `Plugin-Quellen ${formatNumber(count)}-mal entfernt`,
 		cardUpdating: "Plugins werden aktualisiert",
 		cardUpdated: "Plugins aktualisiert",
 		cardUpdateFailed: "Update fehlgeschlagen",
@@ -85,7 +85,7 @@ export const catalog = {
 		cardRetried: "Plugin-Quelle erneut versucht",
 		cardRetryFailed: "Erneuter Versuch fehlgeschlagen",
 		cardRetries: (count: number) =>
-			count === 1 ? `Plugin-Quelle erneut versucht` : `${formatNumber(count)}-mal Plugin-Quellen erneut versucht`,
+			count === 1 ? `Plugin-Quelle erneut versucht` : `Plugin-Quellen ${formatNumber(count)}-mal erneut versucht`,
 		cardInstallingSource: (source: string) => `${source} wird installiert`,
 		cardInstalledSource: (source: string) => `${source} installiert`,
 		cardRemovingSource: (source: string) => `${source} wird entfernt`,
@@ -134,9 +134,9 @@ export const catalog = {
 		toolList: "Plugins auflisten",
 		toolSwitch: "Plugins ein- und ausschalten",
 		toolSources: "Plugin-Quellen auflisten",
-		toolCheckUpdates: "Nach Updates suchen",
+		toolCheckUpdates: "Auf Updates prüfen",
 		toolInstall: "Plugins installieren",
-		toolInstallLine: "Ihr Servercode läuft mit Zugriff auf ganz Pi.",
+		toolInstallLine: "Der Servercode der Plugins läuft mit Zugriff auf das gesamte Pi.",
 		toolRemove: "Plugin-Quellen entfernen",
 		toolRemoveLine: "Stoppt die Plugins, behält aber ihre Daten.",
 		toolUpdate: "Plugins aktualisieren",

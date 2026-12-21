@@ -2,18 +2,10 @@
 
 import { formatNumber, formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/coding";
+import { afterHan, beforeHan, spaced } from "./spacing.ts";
 
 const WHEN: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
 const ELEVATED_UNTIL: Intl.DateTimeFormatOptions = { dateStyle: "short", timeStyle: "short" };
-
-/** A Latin letter or digit: the glossary sets it apart from Chinese by a half-width space ("Spacing"). */
-const LATIN = /[\p{Script=Latin}\p{Nd}]/u;
-
-/** `value` (a name, a title) after Chinese words: a half-width space before it where it starts Latin. */
-const afterHan = (value: string) => (LATIN.test(value.at(0) ?? "") ? ` ${value}` : value);
-
-/** `value` between Chinese words: a half-width space on each side where it meets them Latin. */
-const spaced = (value: string) => `${afterHan(value)}${LATIN.test(value.at(-1) ?? "") ? " " : ""}`;
 
 export const catalog = {
 	namespace: "pi.coding",
@@ -32,7 +24,7 @@ export const catalog = {
 		withoutProject: "不使用项目",
 		withoutProjectAt: (without: string, machine: string) => `在 ${machine} 上${without}`,
 		changeFolder: "更改文件夹",
-		projectFolder: (name: string) => `${name} 的文件夹`,
+		projectFolder: (name: string) => `${beforeHan(name)}的文件夹`,
 		resetWhere: "不使用项目，重新开始",
 		whereTitle: "会话的创建位置",
 		changeProject: "更改项目",
@@ -44,7 +36,7 @@ export const catalog = {
 		cantStartHere: "无法在此开始会话。",
 		cantStartTitle: "你无法在此开始会话",
 		cantStartWhy:
-			"你在此处的角色不允许开始会话。请从侧边栏打开与你共享的内容，或请此处有访问权限的用户为你分配角色。",
+			"你在此处的角色不允许开始会话。请从侧边栏打开与你共享的内容，或请此处有访问权限的用户为你授予角色。",
 		cantStartElsewhere: "或者在你有权限的位置开始：",
 		choosePlace: "选择位置",
 		chooseModelFirst: "请先选择模型。",
@@ -114,7 +106,7 @@ export const catalog = {
 		restore: "恢复",
 		restoreAndOpen: "恢复并打开",
 		archivedIn: (place: string) => `位于${afterHan(place)}`,
-		deleteArchived: (name: string) => `删除 ${name}`,
+		deleteArchived: (name: string) => `删除${afterHan(name)}`,
 		things: "条目",
 		disabled: "已停用",
 		loadingThings: "加载中…",
@@ -124,7 +116,7 @@ export const catalog = {
 		openIn: (app: string) => `在${spaced(app)}中打开`,
 		expand: (name: string) => `显示${spaced(name)}中的内容`,
 		collapse: (name: string) => `隐藏${spaced(name)}中的内容`,
-		actions: (name: string) => `${name} 的操作`,
+		actions: (name: string) => `${beforeHan(name)}的操作`,
 		newMore: "更多可创建的内容",
 		newKind: (kind: string) => `新建${afterHan(kind)}`,
 		newAny: "新建条目…",
@@ -173,7 +165,7 @@ export const catalog = {
 		sessionThingsTitle: "此会话的条目",
 		hereRest: (count: number) => `+ ${formatNumber(count)} 人`,
 		accessCount: (count: number) => `有访问权限：${formatNumber(count)}`,
-		hereNamed: (names: string, _count: number) => `${names} 在这里`,
+		hereNamed: (names: string, _count: number) => `${beforeHan(names)}在此处`,
 		hereMore: (count: number) => `另外 ${formatNumber(count)} 人`,
 		accessPrivate: "私有",
 		accessShared: (count: number) => `已与 ${formatNumber(count)} 个用户或群组共享`,

@@ -20,11 +20,11 @@ export const catalog = {
 		signingIn: "Iniciando sesión en Radius…",
 		signedInAs: "Sesión iniciada como",
 		lastSignedInAs: "Última sesión iniciada como",
-		sessionEnded: "Vuelve a iniciar sesión en Radius: tu inicio de sesión ha finalizado.",
-		otherAccount: "La cuenta de Radius ha cambiado. Vuelve a iniciar sesión.",
+		sessionEnded: "Vuelve a iniciar sesión en Radius: tu inicio de sesión terminó.",
+		otherAccount: "La cuenta de Radius cambió. Vuelve a iniciar sesión.",
 		apiKey: "Inicia sesión con tu navegador o con un código; aquí no se puede usar una clave de API.",
-		signInEnded: "Ese inicio de sesión ya se ha usado o ha finalizado. Vuelve a iniciar sesión.",
-		otherGateway: "Radius ha cambiado para este Pi. Vuelve a iniciar sesión.",
+		signInEnded: "Ese inicio de sesión ya se usó o terminó. Vuelve a iniciar sesión.",
+		otherGateway: "Radius cambió para este Pi. Vuelve a iniciar sesión.",
 		signOut: "Cerrar sesión en Radius",
 		signOutTitle: "¿Cerrar la sesión de este Pi en Radius?",
 		signOutHint:
@@ -113,7 +113,7 @@ export const catalog = {
 		removeConfirm: "Quitar",
 		removed: "Quitado de Radius.",
 		notListed: "Este equipo ya no es uno de los tuyos en Radius.",
-		isThisDevice: "Este equipo es este dispositivo. Está en Pi como «Este dispositivo».",
+		isThisDevice: "Este equipo es este dispositivo. Está en Pi como Este dispositivo.",
 		thisDevice: "Este dispositivo",
 		deviceSwitch: "Añadir este dispositivo a Radius",
 		deviceHint:
@@ -137,7 +137,7 @@ export const catalog = {
 			"Su agente de Radius se instaló a mano. Pi quita este dispositivo de Radius y desinstala el agente. Las sesiones que otros Pi tienen en este dispositivo se detienen.",
 		deviceRemoveConfirm: "Quitar",
 		deviceRevoked:
-			"Este dispositivo se quitó en Radius. Su agente, instalado a mano, se queda como está. Activa esto para volver a añadir el dispositivo, o desinstala el agente.",
+			"Este dispositivo se quitó de Radius. Su agente, instalado a mano, se queda como está. Activa esto para volver a añadir el dispositivo, o desinstala el agente.",
 		deviceUninstall: "Desinstalar el agente de este dispositivo",
 		deviceFailed: "No se pudo usar el agente de Radius (pi-env) de este dispositivo. Los detalles indican qué falló.",
 		deviceChanged:
@@ -153,7 +153,7 @@ export const catalog = {
 		remote: "Acceso remoto",
 		remoteSwitch: "Acceso remoto",
 		remoteHint:
-			"Abre este Pi a través de Radius desde cualquier navegador. Las personas con quienes compartes también pueden conectarse.",
+			"Abre este Pi a través de Radius desde cualquier navegador. Las personas con quienes lo compartes también pueden conectarse.",
 		statusLabel: "Estado",
 		remoteOff: "Desactivado",
 		remoteConnecting: "Conectando…",
@@ -170,9 +170,8 @@ export const catalog = {
 		remoteNotEnabled:
 			"Radius aún no ha activado el acceso remoto para esta cuenta. Pregunta a quien administra tu Radius. Mientras tanto, este Pi sigue intentándolo.",
 		remoteTaken: "Otra copia de este Pi está en línea en Radius. Este Pi se conecta cuando la otra se desconecte.",
-		remoteRateLimited:
-			"Este Pi ha intentado contactar con Radius demasiadas veces. Lo vuelve a intentar en un minuto.",
-		remoteLost: "Este Pi ha perdido la conexión con Radius. Lo vuelve a intentar.",
+		remoteRateLimited: "Este Pi intentó contactar con Radius demasiadas veces. Lo vuelve a intentar en un minuto.",
+		remoteLost: "Este Pi perdió la conexión con Radius. Lo vuelve a intentar.",
 		remoteSignIn: "Radius",
 		forwardsSignedOut:
 			"Este Pi no ha iniciado sesión en Radius, así que no puede reenviar puertos. Un propietario puede iniciarla en Global → Conexión con Radius.",

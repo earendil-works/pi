@@ -171,7 +171,7 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.subagents": {
 			title: "サブエージェント",
 			description:
-				"セッションのエージェントが起動するサブエージェント、トランスクリプト内のそのカード、サブエージェントへの切り替え。",
+				"セッションのエージェントが開始するサブエージェント、トランスクリプト内のそのカード、サブエージェントへの切り替え。",
 		},
 		"pi.git": {
 			title: "Git",
@@ -199,6 +199,6 @@ export const pluginTexts: PluginTextsEntry = {
 			description:
 				"セッションの変更をレビューとして表示：ベースブランチから作業コピーまでのスタック、差分、ユーザーとエージェントの間のコメント。バックエンド（Git）は他のプラグインが提供します。",
 		},
-		"pi.translations": { title: "翻訳", description: "組み込みプラグインのテキストの英語以外の言語への翻訳。" },
+		"pi.translations": { title: "翻訳", description: "組み込みプラグインのテキストを英語以外の言語に翻訳したもの。" },
 	},
 };

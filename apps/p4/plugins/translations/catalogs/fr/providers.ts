@@ -87,7 +87,7 @@ export const catalog = {
 		thinkingTitle: "Niveaux de réflexion",
 		thinkingMention: "niveau de réflexion",
 		noAttempt:
-			"Cette tentative de connexion ne vous appartient pas, a déjà été utilisée ou a expiré. Reconnectez-vous.",
+			"Cette tentative de connexion ne vous appartient pas, a déjà été utilisée ou a expiré. Réessayez de vous connecter.",
 		notInSession: "Rien de cette session ne vous est accessible.",
 		modelsUnavailable: "Les modèles d’ici ne vous sont pas accessibles.",
 		notPresent: "Vous n’êtes pas dans cet espace de travail.",

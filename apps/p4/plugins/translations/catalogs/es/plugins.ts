@@ -43,7 +43,7 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.context": {
 			title: "Herramientas de contexto",
 			description:
-				"Las herramientas de los agentes sobre su propio contexto: buscar y leer los mensajes anteriores de su conversación y pasar el trabajo a un contexto nuevo.",
+				"Las herramientas de los agentes sobre su propio contexto: buscar y leer los mensajes anteriores de su conversación y traspasar a un contexto nuevo.",
 		},
 		"pi.control": {
 			title: "Complementos",
@@ -68,7 +68,7 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.files": {
 			title: "Archivos",
 			description:
-				"Los archivos de un equipo desde una sesión: navegación, vistas previas, descargas y subidas, y los archivos adjuntos del editor de mensajes.",
+				"Los archivos de un equipo desde una sesión: navegación, vistas previas, descargas y subidas, y los archivos adjuntos del cuadro de mensaje.",
 		},
 		"pi.git": {
 			title: "Git",
@@ -111,7 +111,7 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.mentions": {
 			title: "Menciones",
 			description:
-				"Menciones en el editor de mensajes: @ personas, agentes y otros tipos de mención, expandidas para el agente al enviarse.",
+				"Menciones en el cuadro de mensaje: @ personas, agentes y otros tipos de mención, expandidas para el agente al enviarse.",
 		},
 		"pi.model-tools": {
 			title: "Herramientas de modelos",
@@ -205,7 +205,7 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.transcript": {
 			title: "Transcripción",
 			description:
-				"La transcripción de una conversación y el editor de mensajes, con sus botones, autocompletados y archivos adjuntos.",
+				"La transcripción de una conversación y el cuadro de mensaje, con sus botones, autocompletados y archivos adjuntos.",
 		},
 		"pi.vcs": {
 			title: "Control de versiones",

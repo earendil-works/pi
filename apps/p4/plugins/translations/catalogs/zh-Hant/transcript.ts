@@ -2,6 +2,7 @@
 
 import { formatBytes, formatNumber, formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/transcript";
+import { afterHan, beforeHan, spaced } from "./spacing.ts";
 
 const CLOCK: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
 const WEEKDAY: Intl.DateTimeFormatOptions = { weekday: "long" };
@@ -105,10 +106,10 @@ export const catalog = {
 		elevationDropped: "代理已放棄管理員權限",
 		elevationDropping: "正在放棄管理員權限",
 		elevationEndedPlain: "代理的管理員權限已結束",
-		elevationExpired: (place: string) => `代理在 ${place} 的管理員權限已結束：時間已到`,
-		elevationTakenBack: (place: string) => `代理在 ${place} 的管理員權限已被收回`,
-		elevationTakenBackBy: (place: string, by: string) => `${by} 收回了代理在 ${place} 的管理員權限`,
-		elevationRemoved: (place: string) => `代理在 ${place} 的管理員權限已結束：該位置已被刪除`,
+		elevationExpired: (place: string) => `代理在${spaced(place)}的管理員權限已結束：時間已到`,
+		elevationTakenBack: (place: string) => `代理在${spaced(place)}的管理員權限已被收回`,
+		elevationTakenBackBy: (place: string, by: string) => `${beforeHan(by)}收回了代理在${spaced(place)}的管理員權限`,
+		elevationRemoved: (place: string) => `代理在${spaced(place)}的管理員權限已結束：該位置已被刪除`,
 		thingRequested: "代理已請求項目",
 		thingRequesting: "正在請求項目",
 		questionReply: "問題回覆",
@@ -146,7 +147,7 @@ export const catalog = {
 			level === 1 ? "僅顯示回覆" : level === 2 ? "標準" : level === 3 ? "包含思考過程" : "顯示所有步驟",
 		message: "訊息",
 		placeholder: "傳訊息給 Pi…",
-		placeholderTo: (name: string) => `傳訊息給 ${name}…`,
+		placeholderTo: (name: string) => `傳訊息給${afterHan(name)}…`,
 		placeholderChat: "傳訊息給這裡的使用者…提及 @Pi 可詢問 Pi",
 		chatMode: "聊天模式",
 		chatModeOn: "聊天模式已開啟：訊息會傳給這裡的使用者。提及 @Pi 即可詢問 Pi。",
@@ -196,12 +197,12 @@ export const catalog = {
 		quotedResponse: "引用的回覆",
 		chipSelected: (name: string, description: string, key: string) =>
 			`${name}，${description}，已選取。按 ${key} 即可移除`,
-		chipRemoved: (name: string) => `已移除 ${name}`,
+		chipRemoved: (name: string) => `已移除${afterHan(name)}`,
 		quote: "引用",
 		upload: "上傳",
 		uploadedFile: "檔案",
 		attach: "附加檔案",
-		uploading: (name: string) => `正在上傳 ${name}`,
+		uploading: (name: string) => `正在上傳${afterHan(name)}`,
 		uploadFailedTip: (why: string) => `上傳失敗：${why}`,
 		fileSize: (bytes: number) => formatBytes(bytes),
 		uploadsAtSend: "傳送時上傳",
@@ -213,20 +214,20 @@ export const catalog = {
 		handedNotSent: "工作階段已建立，但無法將此訊息傳送到該工作階段。",
 		didntUpload: (failed: readonly { readonly name: string; readonly why: string }[]) =>
 			failed.length === 1
-				? `${failed[0]?.name} 未上傳：${sentence(failed[0]?.why ?? "")}`
+				? `${beforeHan(failed[0]?.name ?? "")}未上傳：${sentence(failed[0]?.why ?? "")}`
 				: `${formatNumber(failed.length)} 個檔案未上傳：${failed.map(({ name, why }) => `${name}（${why}）`).join("、")}。`,
 		retry: "重試",
 		retryGone: "原本的上傳目的地在這裡已無法使用，請重新附加",
 		uploadStranded: (names: readonly string[]) =>
-			`未傳送：${names.join("、")} 在更新前就開始上傳。請等上傳完成後再傳送，或將其移除。`,
+			`未傳送：${beforeHan(names.join("、"))}在更新前就開始上傳。請等上傳完成後再傳送，或將其移除。`,
 		uploadUnheld: (names: readonly string[]) =>
-			`未傳送：${names.join("、")} 是在更新前附加的。請重新附加，或將其移除。`,
+			`未傳送：${beforeHan(names.join("、"))}是在更新前附加的。請重新附加，或將其移除。`,
 		leftOut: (names: readonly string[], limit: string) =>
-			`${formatNumber(names.length)} 個檔案未附加：${names.map((name) => `${name} 超過 ${limit}`).join("；")}。`,
+			`${formatNumber(names.length)} 個檔案未附加：${names.map((name) => `${beforeHan(name)}超過 ${limit}`).join("；")}。`,
 		dropFiles: "拖放檔案以附加",
 		dropMentions: "拖放以提及",
-		modelRefused: (name: string, reason: string) => `無法選擇 ${name}：${reason}`,
-		levelRefused: (level: string, reason: string) => `無法設定思考等級 ${level}：${reason}`,
+		modelRefused: (name: string, reason: string) => `無法選擇${afterHan(name)}：${reason}`,
+		levelRefused: (level: string, reason: string) => `無法設定思考等級${afterHan(level)}：${reason}`,
 		sentToday: (at: number) => formatTime(at, CLOCK),
 		sentYesterday: (at: number) => `昨天 ${formatTime(at, CLOCK)}`,
 		sentThisWeek: (at: number) => `${formatTime(at, WEEKDAY)} ${formatTime(at, CLOCK)}`,
@@ -237,7 +238,7 @@ export const catalog = {
 		someone: "某人",
 		anAgent: "代理",
 		subagentFailed: (name: string) => `${name} · 失敗`,
-		openSubagent: (name: string) => `開啟 ${name}`,
+		openSubagent: (name: string) => `開啟${afterHan(name)}`,
 		subagentStopped: (name: string) => `${name} · 已停止`,
 		showMore: "顯示更多",
 		showLess: "顯示較少",
@@ -249,10 +250,10 @@ export const catalog = {
 		pictureDownload: "下載",
 		pictureOpen: "在新分頁中開啟",
 		pathChoose: "要開啟哪一個？",
-		pathNotFound: (path: string, folder: string) => `在 ${folder} 及其下層找不到名為 ${path} 的內容。`,
+		pathNotFound: (path: string, folder: string) => `在${spaced(folder)}及其下層找不到名為 ${path} 的內容。`,
 		pathNotThere: (path: string) => `${path} 不存在。`,
 		pathPartial: "此資料夾很大：搜尋結果可能有所遺漏。",
-		itemOpen: (name: string) => `開啟 ${name}`,
+		itemOpen: (name: string) => `開啟${afterHan(name)}`,
 		itemNotAvailable: "無法使用",
 		pictureClose: "關閉",
 		picturePrevious: "上一張圖片",

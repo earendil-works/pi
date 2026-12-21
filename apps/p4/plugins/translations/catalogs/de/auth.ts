@@ -14,7 +14,7 @@ export const catalog = {
 		submit: "Weiter",
 		show: "Anzeigen",
 		hide: "Ausblenden",
-		working: "Anmeldung läuft…",
+		working: "Wird angemeldet…",
 		done: "Angemeldet",
 		tryAgain: "Erneut versuchen",
 		otherWay: "Auf andere Weise anmelden",

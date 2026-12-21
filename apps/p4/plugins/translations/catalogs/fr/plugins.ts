@@ -63,7 +63,7 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.environments": {
 			title: "Machines",
 			description:
-				"L’interface des machines, Cet appareil et la règle des machines, les connexions aux machines et les requêtes HTTP envoyées depuis une machine.",
+				"L’interface des machines, « Cet appareil » et la règle des machines, les connexions aux machines et les requêtes HTTP envoyées depuis une machine.",
 		},
 		"pi.files": {
 			title: "Fichiers",

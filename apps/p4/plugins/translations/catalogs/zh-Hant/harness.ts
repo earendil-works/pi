@@ -2,6 +2,7 @@
 
 import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/harness";
+import { afterHan } from "./spacing.ts";
 
 export const catalog = {
 	namespace: "pi.harness",
@@ -117,9 +118,9 @@ export const catalog = {
 		cardSettingRole: "正在變更角色",
 		cardSetRoles: (count: number, _place: "first" | "later") =>
 			count === 1 ? "已變更角色" : `已變更 ${formatNumber(count)} 個角色`,
-		cardGavePluginRole: (role: string) => `已授予外掛程式角色 ${role}`,
+		cardGavePluginRole: (role: string) => `已授予外掛程式角色${afterHan(role)}`,
 		cardGaveAPluginRole: "已授予外掛程式角色",
-		cardTookPluginRole: (role: string) => `已收回外掛程式角色 ${role}`,
+		cardTookPluginRole: (role: string) => `已收回外掛程式角色${afterHan(role)}`,
 		cardTookAPluginRole: "已收回外掛程式角色",
 		cardMadePrivate: "已將位置設為私人",
 		cardOpenedPlace: "已取消位置的私人設定",

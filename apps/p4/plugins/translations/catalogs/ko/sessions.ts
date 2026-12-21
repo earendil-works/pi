@@ -68,7 +68,7 @@ export const catalog = {
 		cardEditingSession: "세션 변경 중",
 		cardEdited: (settings: string) => `${settings} 변경 완료`,
 		cardEditedSession: "세션 변경 완료",
-		cardEditedTimes: (count: number) => `세션 ${formatNumber(count)}번 변경 완료`,
+		cardEditedTimes: (count: number) => `세션 변경 ${formatNumber(count)}번 완료`,
 		shared: "여기 있는 사용자와 공유됨",
 		markFailed: "실패",
 		markFailedWhy: (reason: string) => `실패: ${reason}`,

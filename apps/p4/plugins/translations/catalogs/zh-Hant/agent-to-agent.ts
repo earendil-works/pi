@@ -2,6 +2,7 @@
 
 import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/agent-to-agent";
+import { spaced } from "./spacing.ts";
 
 export const catalog = {
 	namespace: "pi.agent-to-agent",
@@ -26,9 +27,9 @@ export const catalog = {
 		inboxDefault: "預設值",
 		inboxDefaultPrivate: "私人時的預設值：僅限回覆",
 		shareSession: (place: string) =>
-			`這裡的使用者可以透過其代理，傳送訊息給 ${place} 代理網路中的其他工作階段、讀取其回覆並將其停止。`,
+			`這裡的使用者可以透過其代理，傳送訊息給${spaced(place)}代理網路中的其他工作階段、讀取其回覆並將其停止。`,
 		sharePlace: (place: string) =>
-			`這裡的使用者可以透過這裡各工作階段的代理，傳送訊息給 ${place} 代理網路中的其他工作階段、讀取其回覆並將其停止。`,
+			`這裡的使用者可以透過這裡各工作階段的代理，傳送訊息給${spaced(place)}代理網路中的其他工作階段、讀取其回覆並將其停止。`,
 		cardSent: "已傳送訊息給其他工作階段",
 		cardSending: "正在傳送訊息給其他工作階段",
 		cardAnswers: "已讀取其他工作階段的回覆",
@@ -37,9 +38,9 @@ export const catalog = {
 		cardStopping: "正在停止其他工作階段",
 		cardListed: "已列出可傳送訊息的工作階段",
 		cardListing: "正在列出可傳送訊息的工作階段",
-		cardInboxRead: "已讀取工作階段的收件匣設定",
-		cardInboxReading: "正在讀取工作階段的收件匣設定",
-		cardInboxSet: "已設定工作階段的收件匣",
-		cardInboxSetting: "正在設定工作階段的收件匣",
+		cardInboxRead: "已讀取工作階段的訊息接收設定",
+		cardInboxReading: "正在讀取工作階段的訊息接收設定",
+		cardInboxSet: "已變更工作階段的訊息接收設定",
+		cardInboxSetting: "正在變更工作階段的訊息接收設定",
 	} satisfies MessagesOf<typeof messages>,
 } satisfies Translation;

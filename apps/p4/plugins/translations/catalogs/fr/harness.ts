@@ -113,11 +113,13 @@ export const catalog = {
 		cardRestoredTimes: (count: number) =>
 			count <= 1 ? "1 emplacement restauré" : `${formatNumber(count)} emplacements restaurés`,
 		cardRestoring: "Restauration",
-		cardShowed: "Élément montré",
-		itemShown: "Montré",
-		cardShowedSomething: "Quelque chose a été montré",
+		cardShowed: "Élément affiché",
+		itemShown: "Affiché",
+		cardShowedSomething: "Contenu affiché",
 		cardShowedThings: (count: number, place: "first" | "later") =>
-			count <= 1 ? `${place === "first" ? "Élément" : "élément"} montré` : `${formatNumber(count)} éléments montrés`,
+			count <= 1
+				? `${place === "first" ? "Élément" : "élément"} affiché`
+				: `${formatNumber(count)} éléments affichés`,
 		cardShowing: "Affichage d’un élément",
 		cardSetRole: "Rôle attribué",
 		cardRemovedRole: "Rôle retiré ici",
@@ -130,7 +132,7 @@ export const catalog = {
 		cardTookPluginRole: (role: string) => `Rôle de plugin ${role} retiré`,
 		cardTookAPluginRole: "Rôle de plugin retiré",
 		cardMadePrivate: "Emplacement rendu privé",
-		cardOpenedPlace: "Emplacement rendu non privé",
+		cardOpenedPlace: "Mode Privé retiré d’un emplacement",
 		cardChangingPrivate: "Modification du mode Privé",
 		cardChangedPrivate: (count: number, place: "first" | "later") =>
 			`${place === "first" ? "Mode" : "mode"} Privé modifié${count <= 1 ? "" : ` ${formatNumber(count)} fois`}`,

@@ -2,6 +2,7 @@
 
 import { formatBytes, formatNumber, formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/debug";
+import { afterHan } from "./spacing.ts";
 
 // Module constants: `formatTime` and `formatNumber` cache their formatters per language and options object.
 const MOMENT: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "medium" };
@@ -102,8 +103,8 @@ export const catalog = {
 		noEntries: "這裡還沒有任何內容。",
 		promptChange: (set: readonly string[], removed: readonly string[], toolsAdded: number, toolsRemoved: number) => {
 			const parts = [
-				set.length > 0 ? `已設定 ${set.join("、")}` : undefined,
-				removed.length > 0 ? `已移除 ${removed.join("、")}` : undefined,
+				set.length > 0 ? `已設定${afterHan(set.join("、"))}` : undefined,
+				removed.length > 0 ? `已移除${afterHan(removed.join("、"))}` : undefined,
 				toolsAdded > 0 ? `已新增 ${formatNumber(toolsAdded)} 個工具` : undefined,
 				toolsRemoved > 0 ? `已移除 ${formatNumber(toolsRemoved)} 個工具` : undefined,
 			].filter((part) => part !== undefined);
@@ -180,7 +181,7 @@ export const catalog = {
 		aborting: "中止中",
 		scheduler: "排程器",
 		blocked: (reason: string) => `受阻：${reason}`,
-		waitingOn: (tasks: readonly string[]) => `正在等待 ${tasks.join("、")}`,
+		waitingOn: (tasks: readonly string[]) => `正在等待${afterHan(tasks.join("、"))}`,
 		sleepingUntil: (at: number) => `休眠至 ${formatTime(at, CLOCK)}`,
 
 		// Data

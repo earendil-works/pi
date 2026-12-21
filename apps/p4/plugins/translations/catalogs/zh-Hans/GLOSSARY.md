@@ -18,7 +18,8 @@ says how the work goes.
 - **Punctuation:** full-width in Chinese text: `，` `。` `：` `；` `？` `！` `（）`, quotes `“”` (nested `‘’`),
   ellipsis `…`. An English colon joining two clauses becomes `：`.
 - **Spacing:** one half-width space between Chinese and Latin letters or digits (`Git 分支`, `3 个文件`,
-  `删除 ${name}` where `${name}` is Latin), none next to full-width punctuation.
+  `删除 ${name}` where `${name}` is always Latin), none next to full-width punctuation. A value that may be Chinese
+  takes the helpers of `spacing.ts` instead (glossary below).
 - **Kept as is:** product and protocol names and code: Pi, Pi Roam, Radius, MCP, SSH, Git, GitHub, npm, Node,
   AGENTS.md, JSON, URL, HTTP, API, OAuth, Token; file names, commands, keys, anything in backticks; keyboard keys
   (Esc, Enter, ⌘K).
@@ -65,7 +66,8 @@ says how the work goes.
 | Make / Move / Rename / Share (ticks) | 创建 / 移动 / 重命名 / 共享 | |
 | Disable (the Hide tick's label) | 停用 | as in 在此停用 |
 | Present (workspace tick: being let in and seen there) | 在场 | |
-| Request (tick); a request; Inbox | 请求; 请求; 收件箱 | |
+| Request (tick); a request; Inbox | 请求; 请求; 收件箱 | 收件箱 only for the requests' Inbox |
+| inbox (a session's: who may message it) | 消息接收范围 | its label reads 来自其他会话的消息 (`已设置会话的消息接收范围`); never 收件箱 |
 | elevation (Admin for a while, given by a person) | 权限提升 | ask for Admin: 申请管理员权限 |
 | Take back (an elevation) | 收回 | |
 | Private | 私有 | |
@@ -135,7 +137,7 @@ says how the work goes.
 | here and below | 此处及下级 | |
 | set by (a policy, a person); kept by | 由 … 设置; 由 … 管理 | set in a file: 在 … 中设置 |
 | until (a date) | 有效期至 | until taken back: 直到被收回 |
-| change (verb, cards included) | 更改 | Change model: 更换模型 |
+| change (verb, cards included) | 更改 | Change model, Change session: 更换模型, 更换会话 |
 | Edit as JSON | 以 JSON 格式编辑 | |
 | sign-in code; enrollment code (Radius) | 验证码; 注册码 | |
 | source (a plugin's); source text | 来源; 源码 | |
@@ -143,18 +145,27 @@ says how the work goes.
 | Clear (a board); clear (a choice) | 清空; 清除 | |
 | Kill (a terminal); abort | 终止; 中止 | |
 | a list joined in a sentence | 、 | |
-| a value that may be Latin or Chinese next to Chinese text | the catalog's spacing helper (`spaced`, `afterHan` in `coding.ts`) | the space only beside Latin letters and digits |
+| a value that may be Latin or Chinese next to Chinese text (a person, a place, a session, an app, a kind or plugin title, a file name) | the spacing helpers of `spacing.ts`: `afterHan` (Chinese before it), `beforeHan` (Chinese after it), `spaced` (both) | the space only beside Latin letters and digits; none before full-width punctuation (`停用${afterHan(title)}？`); a value always Latin (a path, a model, a port, a provider) keeps the fixed space |
 | backup target ("where backups go") | 备份目标 | 位置 is kept for places |
 | status code; exit code; header (HTTP); login shell | 状态码; 退出码; 请求头; 登录 Shell | |
 | diff layouts Unified / Split; Detached; revision | 统一 / 分栏; 分离头指针; 修订 | |
 | "Leave it empty to …" | 留空则… | not 留空：… |
 | Ink; a step in a board summary | 墨色; 次 (`3 次白板操作`) | |
 | answer (an agent's); reply to a message | 回答; 回复 | |
-| here; this machine; that machine | 此处; 此机器; 该机器 | never 这里/这台/那台 |
+| here; this machine; that machine; this computer | 此处; 此机器; 该机器; 此电脑 | never 这里/这台/那台 |
 | switch X on and off | 开启或关闭 X | never 开关 as a verb |
 | Thought; Note (a step's text) | 已思考; 说明 | 备注 reads as a memo |
 | attach; attachment | 附加; 附件 | |
-| a place's or app's name in a sentence, no spacing helper | "${place}" in full-width quotes | |
+| a place's name in a sentence | “${place}” in full-width quotes | in a label or a row's line (`来自 ${place}`, `在 ${place} 中`): the spacing helper |
 | Public address; shadowed (a plugin copy); set here | 公开网址; 被取代; 设于此处 | 覆盖 is Override here |
 | Used up (a link); Being checked | 已用完; 正在检查 | |
 | a path through the page in a sentence | in quotes: `请在“全局 → Radius 连接”中开启` | |
+| give (a role) | 授予 | never 分配 (`授予角色`) |
+| More for X (a row's ⋯ menu) | X 的更多操作 | not 更多结果 |
+| request (an agent passing a value: a limit) | 指定 | 申请 only for asking a person |
+| Name (a person's, in the profile) | 名字 | 名称 for things |
+| sign out (someone or a sign-in) | 让 … 退出登录 | |
+| a value typed as is, in a sentence | straight quotes, half-width spaces: `请写成 "<kind>:<key>"` | curly quotes invite typing them |
+| CH (cache hit rate, a figure); follow-up (queued) | 命中; 后续消息 | |
+| Dismiss (an upload's row) | 关闭 … 的上传提示 | |
+| Doesn't work? | 遇到问题？ | |

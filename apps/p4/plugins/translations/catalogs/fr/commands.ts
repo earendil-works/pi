@@ -28,7 +28,7 @@ export const catalog = {
 		more: (title: string) => `Plus de résultats pour ${title}`,
 		changeKeys: "Modifier les raccourcis…",
 		removeChip: (label: string) => `Quitter ${label}`,
-		failed: (title: string, why: string) => `Échec de ${title} : ${why}`,
+		failed: (title: string, why: string) => `« ${title} » n’a pas fonctionné : ${why}`,
 		editorTitle: "Raccourcis clavier",
 		editorSummary: (count: number) =>
 			count <= 1

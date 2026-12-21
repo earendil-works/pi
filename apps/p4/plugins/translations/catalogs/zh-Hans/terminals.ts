@@ -2,6 +2,7 @@
 
 import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/terminals";
+import { afterHan, spaced } from "./spacing.ts";
 
 export const catalog = {
 	namespace: "pi.terminals",
@@ -52,10 +53,10 @@ export const catalog = {
 		keptArchived: (session: string) => `${session}（已归档）`,
 		keptWhere: (folder: string, state: string) => `${folder} · ${state}`,
 		keptSince: (time: string) => `自 ${time} 起`,
-		killKept: (name: string) => `终止 ${name}`,
-		killKeptTitle: (name: string) => `终止 ${name}？`,
+		killKept: (name: string) => `终止${afterHan(name)}`,
+		killKeptTitle: (name: string) => `终止${afterHan(name)}？`,
 		killKeptText: "其程序将结束。",
-		killKeptSession: (session: string) => `其程序将结束，终端也将从 ${session} 中移除。`,
+		killKeptSession: (session: string) => `其程序将结束，终端也将从${spaced(session)}中移除。`,
 		connecting: "正在连接…",
 		cantShow: "无法在此显示。",
 		unreachable: "目前无法连接到该机器。",
@@ -77,7 +78,7 @@ export const catalog = {
 		itemOpened: "已打开",
 		cardTerminals: (count: number) => `已使用终端 ${formatNumber(count)} 次`,
 		cardTerminalTitle: (window: number) => `终端 ${window}`,
-		cardOpen: (title: string) => `打开 ${title}`,
+		cardOpen: (title: string) => `打开${afterHan(title)}`,
 		restarting: "终端正在重启。请稍后重试。",
 		noKeptTerminals: "此机器无法保留终端：需要更新版本的 pi-env 守护进程。",
 		folderMissing: (path: string) => `此机器上没有文件夹 ${path}。`,

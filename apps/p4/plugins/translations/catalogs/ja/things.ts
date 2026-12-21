@@ -80,7 +80,7 @@ export const catalog = {
 		moveIntoItself: "ワークスペースをそれ自体やその下位のワークスペースに移動することはできません。",
 		makeRefused: "作成できませんでした。途中で別の変更がありました。もう一度お試しください。",
 		keptArchived: "これはアーカイブされています。再び使用するには復元してください。",
-		fixedStays: "これはワークスペースに属しているため、削除や移動はできません。",
+		fixedStays: "これはワークスペースに属しているため、外したり移動したりはできません。",
 		keptStaysPi: (file: string) =>
 			`このPiの${file}で設定されています。変更または削除するには、このファイルを編集してください。`,
 		keptStaysAdmin: (file: string) => `このマシンの管理者が${file}で設定しています。`,

@@ -14,7 +14,7 @@ export const catalog = {
 		closeRight: "Cerrar las de la derecha",
 		closeAll: "Cerrar todas",
 		openTabs: (count: number) => `Pestañas · ${formatNumber(count)}`,
-		unseen: "Nuevo",
+		unseen: "con novedades",
 		tabs: "Pestañas",
 		groupMenu: "Acciones de pestañas",
 		focusLeft: "Enfocar el panel de la izquierda",

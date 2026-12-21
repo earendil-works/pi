@@ -10,7 +10,7 @@ export const catalog = {
 		kindTitle: "智能体间通信",
 		tickRead: "查看哪些智能体间通信工具已开启",
 		tickUse: "向其他会话的智能体发送消息、读取其回答并停止它们",
-		tickEdit: "开启和关闭智能体间通信工具",
+		tickEdit: "开启或关闭智能体间通信工具",
 		toolsNote:
 			"会话的智能体可以向其智能体网络（此设置生效位置下级的会话）中其他会话的智能体发送消息、读取其回答并停止它们。" +
 			"只有在某个会话允许时，其他会话才能向其发送消息。",
@@ -37,9 +37,9 @@ export const catalog = {
 		cardStopping: "正在停止另一个会话",
 		cardListed: "已列出可发送消息的会话",
 		cardListing: "正在列出可发送消息的会话",
-		cardInboxRead: "已读取会话的收件箱",
-		cardInboxReading: "正在读取会话的收件箱",
-		cardInboxSet: "已设置会话的收件箱",
-		cardInboxSetting: "正在设置会话的收件箱",
+		cardInboxRead: "已读取会话的消息接收范围",
+		cardInboxReading: "正在读取会话的消息接收范围",
+		cardInboxSet: "已设置会话的消息接收范围",
+		cardInboxSetting: "正在设置会话的消息接收范围",
 	} satisfies MessagesOf<typeof messages>,
 } satisfies Translation;

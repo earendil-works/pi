@@ -158,7 +158,7 @@ export const catalog = {
 		ownerOnlyName: "이 Pi의 소유자만 Radius에서 Pi의 이름을 바꿀 수 있습니다.",
 		remoteFailed: "Radius가 이 Pi를 거부했습니다. Radius의 응답은 세부 정보에 있습니다.",
 		remoteNotEnabled:
-			"Radius가 아직 이 계정의 원격 액세스를 켜지 않았습니다. Radius 관리자에게 문의하세요. 그동안 이 Pi는 계속 시도합니다.",
+			"Radius가 아직 이 계정의 원격 액세스를 켜지 않았습니다. Radius 관리자에게 문의하세요. 그사이 이 Pi는 계속 시도합니다.",
 		remoteTaken: "이 Pi의 다른 사본이 Radius에 온라인 상태입니다. 그 사본의 연결이 끊기면 이 Pi가 온라인이 됩니다.",
 		remoteRateLimited: "이 Pi가 Radius에 너무 자주 연결을 시도했습니다. 1분 뒤에 다시 시도합니다.",
 		remoteLost: "이 Pi와 Radius의 연결이 끊어졌습니다. 다시 시도합니다.",

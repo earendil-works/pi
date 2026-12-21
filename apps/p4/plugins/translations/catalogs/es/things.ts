@@ -74,9 +74,9 @@ export const catalog = {
 		stillMaking: "Esto aún se está configurando. Vuelve a intentarlo en un momento.",
 		restoreFromNearest: "Restáuralo desde el espacio de trabajo superior más cercano que no esté archivado.",
 		mayNotMove:
-			"Para mover esto necesitas el permiso Mover aquí y donde está ahora, y tener el rol Administrador en ello.",
+			"Para moverlo necesitas el permiso Mover aquí y donde está ahora, y tener permisos de administrador sobre él.",
 		mayNotMoveWorkspace:
-			"Para mover esto necesitas el permiso Mover donde está ahora y a donde va, y tener el rol Administrador en ello.",
+			"Para moverlo necesitas el permiso Mover donde está ahora y a donde va, y tener permisos de administrador sobre él.",
 		notMovedHere: "Este tipo de espacio de trabajo no puede ir aquí.",
 		moveIntoItself: "Un espacio de trabajo no puede moverse dentro de sí mismo ni de un espacio de trabajo inferior.",
 		makeRefused: "No se pudo crear: algo cambió mientras tanto. Vuelve a intentarlo.",
@@ -87,7 +87,7 @@ export const catalog = {
 		keptStaysAdmin: (file: string) => `Establecido por el administrador de este equipo en ${file}.`,
 		keptStaysOrganization: (file: string) => `Establecido por tu organización en ${file}.`,
 		staleConfig: "Su archivo de configuración cambió mientras tanto: se aplica el estado más reciente.",
-		keptOtherwise: "Otro elemento ya tiene este id: este archivo no lo mantiene.",
+		keptOtherwise: "Otro elemento ya tiene este ID: este archivo no lo mantiene.",
 		keptChanged: "Este archivo ya no mantiene esto.",
 		requirementLost: "No se pudo crear: algo que necesita ya no está disponible para ti. Vuelve a intentarlo.",
 		aThing: "Un elemento",

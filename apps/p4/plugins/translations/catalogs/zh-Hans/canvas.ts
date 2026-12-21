@@ -2,6 +2,7 @@
 
 import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/canvas";
+import { afterHan, spaced } from "./spacing.ts";
 
 export const catalog = {
 	namespace: "pi.canvas",
@@ -48,14 +49,14 @@ export const catalog = {
 		you: (name: string) => `${name}（你）`,
 		agent: "智能体",
 		sendToAgent: "发送给智能体",
-		noteLabel: "给智能体的备注",
+		noteLabel: "给智能体的说明",
 		noteHint: "智能体应该看什么？（可选）",
 		send: "发送",
 		sentRegion: "视图中显示的内容",
 		sentItems: (count: number) => `${formatNumber(count)} 个元素`,
-		follow: (name: string) => `跟随 ${name} 的视图`,
-		stopFollowing: (name: string) => `停止跟随 ${name}`,
-		following: (name: string) => `正在跟随 ${name}`,
+		follow: (name: string) => `跟随${spaced(name)}的视图`,
+		stopFollowing: (name: string) => `停止跟随${afterHan(name)}`,
+		following: (name: string) => `正在跟随${afterHan(name)}`,
 		cardMade: "已创建白板",
 		cardMaking: "正在创建白板",
 		cardViewed: "已查看白板",

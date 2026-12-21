@@ -42,7 +42,7 @@ export const catalog = {
 		attachRefused: "Vous ne pouvez pas importer sur cette machine.",
 		attachNowhere: "Il n’y a aucune machine où importer.",
 		attachLost: "La connexion a été perdue.",
-		attachAnswered: (status: number) => `La machine a répondu ${status}.`,
+		attachAnswered: (status: number) => `La machine a répondu avec le code ${status}.`,
 		tooLarge: "Ce fichier ne peut pas être affiché ici.",
 		imageFailed: "Cette image ne peut pas être affichée.",
 		pictureShow: (name: string) => `Afficher ${name}`,

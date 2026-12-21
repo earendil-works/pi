@@ -40,7 +40,7 @@ export const catalog = {
 		cardWroteNothing: "已写入文件",
 		cardEditingNothing: "正在编辑文件",
 		cardEditedNothing: "已编辑文件",
-		ranCommands: (count: number) => `已运行 ${formatNumber(count)} 个命令`,
+		ranCommands: (count: number) => `已运行 ${formatNumber(count)} 条命令`,
 		readFiles: (count: number) => `已读取 ${formatNumber(count)} 个文件`,
 		wroteFiles: (count: number) => `已写入 ${formatNumber(count)} 个文件`,
 		editedFiles: (count: number) => `已编辑 ${formatNumber(count)} 个文件`,

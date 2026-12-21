@@ -2,6 +2,7 @@
 
 import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/home";
+import { afterHan } from "./spacing.ts";
 
 export const catalog = {
 	namespace: "pi.home",
@@ -18,7 +19,7 @@ export const catalog = {
 		mapLabel: "您的 Pi：它的應用程式，以及全域中的項目",
 		slotLabel: "模型供應商：您正在新增的項目",
 		addingProvider: "您正在新增一個項目：模型供應商。",
-		othersLine: (names: readonly string[]) => `全域中已有其他項目，例如 ${names.join("、")}。`,
+		othersLine: (names: readonly string[]) => `全域中已有其他項目，例如${afterHan(names.join("、"))}。`,
 		showInGlobal: (name: string) => `${name}：在全域中顯示`,
 		addedLead: "已新增至全域：",
 		addedTail: "。其下的每個專案和工作階段都會繼承它。",

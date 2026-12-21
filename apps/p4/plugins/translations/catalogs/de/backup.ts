@@ -40,7 +40,7 @@ export const catalog = {
 		more: "Weitere Sitzungen",
 		aSession: "Eine Sitzung",
 		noSession: "Diese Sitzung existiert nicht mehr.",
-		targetSuperseded: "Inzwischen wurde ein neuerer Speicherort für Sicherungen gespeichert.",
+		targetSuperseded: "Inzwischen wurde ein neuer Speicherort für Sicherungen ausgewählt.",
 		policyWaitsForTarget: "Wartet auf ein gültiges Ziel.",
 		policyNameOrganization:
 			"Nenne die Organisation: Ein Radius-Ziel in einer Datei muss angeben, wessen Konto es ist.",

@@ -18,7 +18,7 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.backup": {
 			title: "백업",
-			description: "백업 대상, 업로드와 복원, 그리고 복원된 Pi 위에 복원 과정이 이어서 가져오는 항목.",
+			description: "백업 대상, 업로드와 복원, 그리고 복원 시 복원된 Pi에 그대로 옮겨 오는 항목.",
 		},
 		"pi.canvas": {
 			title: "캔버스",
@@ -43,7 +43,7 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.context": {
 			title: "컨텍스트 도구",
 			description:
-				"에이전트가 자신의 컨텍스트를 다루는 도구: 대화의 이전 메시지 검색과 읽기, 그리고 새 컨텍스트로 넘기기.",
+				"에이전트가 자신의 컨텍스트를 다루는 도구: 대화의 이전 메시지 검색과 읽기, 그리고 새 컨텍스트로 인계.",
 		},
 		"pi.debug": {
 			title: "세션 정보",
@@ -51,7 +51,7 @@ export const pluginTexts: PluginTextsEntry = {
 				"세션 정보: 세션을 디버깅하기 위한 보기로, 세션의 대화, 최종 프롬프트와 도구, 각 실행의 추적, Durable 태스크와 문서, 저장 위치를 보여 줍니다.",
 		},
 		"pi.docs": {
-			title: "문서",
+			title: "Pi Roam 문서",
 			description:
 				"모든 에이전트에게 Pi와 Pi Roam이 무엇인지 알려 주고, Pi Roam과 모든 플러그인의 문서를 읽게 합니다.",
 		},

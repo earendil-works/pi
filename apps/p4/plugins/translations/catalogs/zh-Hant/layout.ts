@@ -2,13 +2,14 @@
 
 import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/web/layout";
+import { afterHan } from "./spacing.ts";
 
 export const catalog = {
 	namespace: "pi.layout",
 	locale: "zh-Hant",
 	messages: {
 		resize: "調整大小",
-		close: (pane: string) => `關閉 ${pane}`,
+		close: (pane: string) => `關閉${afterHan(pane)}`,
 		closeTab: "關閉",
 		closeOthers: "關閉其他分頁",
 		closeRight: "關閉右側分頁",

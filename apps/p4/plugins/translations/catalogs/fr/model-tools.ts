@@ -7,8 +7,8 @@ export const catalog = {
 	namespace: "pi.model-tools",
 	locale: "fr",
 	messages: {
-		kindTitle: "Outils de modèle",
-		hiddenLine: "Désactivé ici : les agents d’ici et en dessous n’ont aucun outil de modèle.",
+		kindTitle: "Outils de modèles",
+		hiddenLine: "Désactivé ici : les agents d’ici et en dessous n’ont aucun outil de modèles.",
 		tickRead: "Voir quels outils sont activés",
 		tickUse: "Utiliser les outils activés",
 		tickEdit: "Activer et désactiver des outils",

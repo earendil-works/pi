@@ -162,7 +162,7 @@ export const catalog = {
 		loading: "Cargando…",
 		views: "Vistas",
 		closeView: (view: string) => `Cerrar ${view}`,
-		unseen: "Nuevo",
+		unseen: "con novedades",
 		addView: "Añadir una vista",
 		addViewUnopened: "Añadir una vista (hay elementos aquí sin abrir)",
 		sessionThings: (count: number) => `Elementos · ${formatNumber(count)}`,

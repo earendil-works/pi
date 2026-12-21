@@ -45,7 +45,7 @@ export const catalog = {
 		copied: "Copié",
 		unreachable: "Le serveur est injoignable. Vérifiez l’adresse, et que le serveur est en cours d’exécution.",
 		machineHttpUnsupported:
-			"Le Pi de la machine de la session est trop ancien pour envoyer des requêtes depuis celle-ci. Mettez-le à jour.",
+			"La version de Pi sur la machine de la session est trop ancienne pour envoyer des requêtes depuis celle-ci. Mettez-la à jour.",
 		httpStatus: (status: number) => `Le serveur a répondu avec le code HTTP ${status}. Vérifiez l’adresse.`,
 		notMcp: "Le serveur n’a pas répondu comme un serveur MCP.",
 		serverError: "Le serveur a répondu par une erreur.",
@@ -92,7 +92,7 @@ export const catalog = {
 		filesOther: "Un paramètre mcp.json plus proche s’applique dans cette session.",
 		notLoaded: (server: string) => `${server} · Non chargé`,
 		usesSettingsServer: (url: string) => `Utilise le serveur MCP ajouté dans les Paramètres pour ${url}`,
-		fileOff: (path: string) => `${path} existe mais n’est pas lu ici : son interrupteur est désactivé.`,
+		fileOff: (path: string) => `${path} existe mais n’est pas lu ici : son option est désactivée.`,
 		projectFileOff: (path: string) =>
 			`${path} existe mais n’est pas lu ici : activez « Le fichier du projet » ci-dessus (d’abord « Remplacer ici » sur le projet).`,
 		filesNoMachine:

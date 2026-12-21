@@ -32,7 +32,7 @@ export const catalog = {
 		others: (hosts: string) => `D’autres plugins autorisent : ${hosts}.`,
 		onlyLocal: "Les requêtes adressées à d’autres noms d’hôte sont refusées ; localhost fonctionne toujours.",
 		notHost:
-			"Ce n’est pas un nom d’hôte : des lettres, des chiffres, des points et des tirets, et un port après deux-points (example.com:8443).",
+			"Ce n’est pas un nom d’hôte : des lettres, des chiffres, des points et des tirets, et un port après un deux-points (example.com:8443).",
 		already: "Déjà dans la liste.",
 		signInElsewhere: "Se connecter depuis un autre appareil",
 		offerHost:

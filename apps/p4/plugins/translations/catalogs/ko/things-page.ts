@@ -34,7 +34,7 @@ export const catalog = {
 		requestElevationDay: "1일 후",
 		requestElevationWeek: "1주 후",
 		requestElevationRenewal: (lasted: string) => `다시 요청함: 지난번에는 관리자 권한이 ${lasted} 부여되었습니다.`,
-		requestElevationLastedTakeBack: "회수될 때까지",
+		requestElevationLastedTakeBack: "회수할 때까지",
 		requestElevationLastedFor: (minutes: number) => {
 			if (minutes < 60) return `${formatNumber(minutes)}분 동안`;
 			if (minutes < 24 * 60) return `${formatNumber(Math.round(minutes / 60))}시간 동안`;
@@ -130,7 +130,7 @@ export const catalog = {
 		orOpenIn: "또는 다음에서 열기:",
 		more: "더 불러오기",
 		newIn: (name: string) => `${name}에 새로 만들기`,
-		recommendedHere: "여기에 추천",
+		recommendedHere: "이 위치에 추천",
 		places: "위치",
 		things: "항목",
 		configuration: "구성",

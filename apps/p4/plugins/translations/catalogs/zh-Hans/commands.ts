@@ -2,6 +2,7 @@
 
 import { formatNumber, formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/commands";
+import { afterHan, beforeHan, spaced } from "./spacing.ts";
 
 const RESULT_FORMATS = {
 	time: { hour: "2-digit", minute: "2-digit", hourCycle: "h23" },
@@ -25,10 +26,10 @@ export const catalog = {
 		resultTime: (at: number, format: keyof typeof RESULT_FORMATS) => formatTime(at, RESULT_FORMATS[format]),
 		nothingFound: "未找到结果",
 		searching: "正在搜索…",
-		more: (title: string) => `${title} 的更多结果`,
+		more: (title: string) => `${beforeHan(title)}的更多操作`,
 		changeKeys: "更改快捷键…",
-		removeChip: (label: string) => `从 ${label} 返回`,
-		failed: (title: string, why: string) => `${title} 未能完成：${why}`,
+		removeChip: (label: string) => `从${spaced(label)}返回`,
+		failed: (title: string, why: string) => `${beforeHan(title)}未能完成：${why}`,
 		editorTitle: "键盘快捷键",
 		editorSummary: (count: number) => `你更改了 ${formatNumber(count)} 个命令`,
 		editorSkipped: (count: number) => `已跳过 ${formatNumber(count)} 项更改`,
@@ -62,7 +63,7 @@ export const catalog = {
 		editorPiSkipped: (path: string, command: string, reason: string) => `${path} 跳过了 ${command}：${reason}`,
 		editorUnknown: "没有插件声明此命令",
 		editorUnknownGroup: "未被任何插件声明",
-		editorOnly: (title: string) => `正在显示 ${title}`,
+		editorOnly: (title: string) => `仅显示${afterHan(title)}`,
 		editorShowAll: "显示所有命令",
 		editorNoMatch: "没有匹配的命令。",
 		editorTools: "导入、导出、以 JSON 格式编辑",

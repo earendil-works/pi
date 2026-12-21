@@ -134,7 +134,7 @@ export const catalog = {
 		arguments: "引数",
 		role: "ロール",
 		called: "呼び出し日時",
-		noResultYet: "保留中",
+		noResultYet: "結果待ち",
 		noResultYetNote: "まだ結果がありません。実行中か、応答する前に実行が停止しました",
 		images: "画像",
 		error: "エラー",
@@ -180,7 +180,7 @@ export const catalog = {
 		// Tasks
 		tasksNote:
 			"Durableのアクティブなタスクを、変化に合わせて表示します。各実行の生成、ツール呼び出し、圧縮、サブエージェントです。",
-		noTasks: "アクティブなタスクはありません。実行中や待機中のものはありません。",
+		noTasks: "アクティブなタスクはありません。実行中や待機中の処理もありません。",
 		state: "状態",
 		background: "バックグラウンド",
 		aborting: "中止処理中",

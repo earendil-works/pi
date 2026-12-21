@@ -11,7 +11,7 @@ export const catalog = {
 		toolsNote: "Los agentes pueden consultar la documentación de Pi Roam y de sus complementos.",
 		toolsHidden:
 			"Desactivado aquí: los agentes de aquí y de los lugares inferiores no reciben herramientas de documentación.",
-		toolList: "Listar documentos y resúmenes",
-		toolRead: "Leer documentos y secciones",
+		toolList: "Listar la documentación y sus resúmenes",
+		toolRead: "Leer la documentación y sus secciones",
 	} satisfies MessagesOf<typeof messages>,
 } satisfies Translation;

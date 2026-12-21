@@ -128,7 +128,7 @@ it("contributes the catalogs' functions in each language, plurals and dates amon
 		assert.equal(t("costLessThan", 0.01), "<0,01\u00a0$");
 		assert.equal(t("costCents", 12.4), "12,40\u00a0$");
 		assert.equal(t("costDollars", 100.4), "100\u00a0$");
-		assert.equal(t("costCompact", 1_234), "1234\u00a0$");
+		assert.equal(t("costCompact", 1_234), "1,2\u00a0Tsd.\u00a0$");
 		assert.equal(t("costFigureName", 0.031), "Kosten dieser Unterhaltung: 0,031\u00a0$");
 		const ja = createLanguage("ja", index, (report) => assert.fail(JSON.stringify(report)));
 		assert.equal(texts.get("ja")?.get("pi.markdown-documents")?.title, "Markdownドキュメント");

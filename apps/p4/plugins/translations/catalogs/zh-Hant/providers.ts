@@ -2,6 +2,7 @@
 
 import { formatNumber, formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/providers";
+import { afterHan, spaced } from "./spacing.ts";
 
 /** How `refreshedAt` shows the time. */
 const REFRESHED: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
@@ -67,7 +68,7 @@ export const catalog = {
 		noModelsHere: "此處沒有模型：模型由此位置或上層的模型供應商提供。",
 		addProvider: "新增模型供應商",
 		noModelsNotice: (noProviders: string) => `${noProviders}。在有供應商提供模型之前，訊息不會得到回覆。`,
-		modelGone: (model: string) => `此處已不再提供 ${model}：在選擇其他模型之前，訊息不會得到回覆。`,
+		modelGone: (model: string) => `此處已不再提供${afterHan(model)}：在選擇其他模型之前，訊息不會得到回覆。`,
 		thinkingLevel: "思考等級",
 		changeModel: "變更模型…",
 		thinkingLevelCommand: "思考等級…",
@@ -90,7 +91,7 @@ export const catalog = {
 		checkName: "不是有效的供應商名稱：須為 1 到 200 個字元，且不含控制字元。",
 		checkSchema: (problem: string) => `不是 pi 的供應商條目：${problem}`,
 		checkOauthIgnored: "OAuth 登入在應用程式中進行：不會套用 oauth。",
-		checkAppKeys: "金鑰請透過「登入」設定，標頭請在各自的列中設定，而不是在設定中。",
+		checkAppKeys: "金鑰請透過「登入」提供，標頭請填在各自的列中，不要寫在設定裡。",
 		checkAdminLiteral: '金鑰位於這台機器的所有使用者都能讀取的檔案中：請改用 "$NAME" 或 "!command"。',
 		checkModelTwice: (at: number) => `模型 ${at} 重複列出。`,
 		checkModelKey: "模型或覆寫不接受金鑰：請在供應商上設定。",
@@ -106,12 +107,13 @@ export const catalog = {
 		compatibleName: "相容端點",
 		compatibleKey: "API 金鑰",
 		noModelsRefresh: "此端點的模型來自其設定：請在它的設定中新增。",
-		composeNoApi: (model: string) => `模型 ${model}：供應商與模型上都沒有 "api"。`,
-		composeNoAddress: (model: string) => `模型 ${model}：供應商與模型上都沒有 "baseUrl"。`,
-		keyMissing: (names: string) => `它的金鑰讀取 ${names}，但登入 Shell 中未設定。`,
+		composeNoApi: (model: string) => `模型${afterHan(model)}：供應商與模型上都沒有 "api"。`,
+		composeNoAddress: (model: string) => `模型${afterHan(model)}：供應商與模型上都沒有 "baseUrl"。`,
+		keyMissing: (names: string) => `它的金鑰讀取${afterHan(names)}，但登入 Shell 中未設定。`,
 		keyFailed: "它的金鑰指令執行失敗。",
 		keyStopped: "目前無法讀取登入 Shell 的變數。",
-		headerMissing: (header: string, names: string) => `標頭 ${header} 讀取 ${names}，但登入 Shell 中未設定。`,
+		headerMissing: (header: string, names: string) =>
+			`標頭 ${header} 讀取${afterHan(names)}，但登入 Shell 中未設定。`,
 		headerFailed: (header: string) => `標頭 ${header} 的指令執行失敗。`,
 		keySlow: "取得它的金鑰耗時過久。",
 		configStale: "此模型的設定在此期間已變更。請再試一次。",
@@ -124,9 +126,9 @@ export const catalog = {
 		keyValueLiteral: "金鑰值會讀取變數或執行指令：要輸入金鑰本身，請透過「登入」。",
 		changedMeanwhile: "在此期間已變更：請重新載入。",
 		signInAtAddress: "請在它的設定中為該網址登入。",
-		checkModelId: (model: string) => `模型的 ID 必須是 ${model}。`,
-		keptField: (file: string) => `已在此 Pi 的 ${file} 中設定：請編輯該檔案來變更。`,
-		keyInFile: (file: string) => `它的金鑰設定在 ${file} 中：不需在此登入。`,
+		checkModelId: (model: string) => `模型的 ID 必須是${afterHan(model)}。`,
+		keptField: (file: string) => `已在此 Pi 的${spaced(file)}中設定：請編輯該檔案來變更。`,
+		keyInFile: (file: string) => `它的金鑰設定在${spaced(file)}中：不需在此登入。`,
 		keeperWaiting: "目前無法載入它的供應商：保持原狀。",
 		keptPending: "它在 models.json 中的條目目前未生效：請參閱 `pi-roam config check`。",
 		configNoLongerFits: "它的設定已不再相容：請以 JSON 編輯。",
@@ -140,8 +142,8 @@ export const catalog = {
 		loading: "載入中…",
 		positiveInteger: "請輸入大於 0 的整數。",
 		requiredName: "請輸入名稱。",
-		removeModelHint: (name: string) => `要為所有使用者從此供應商移除 ${name} 嗎？`,
-		removeHeaderHint: (name: string) => `傳送至此供應商的請求將不再包含已設定的 ${name} 標頭。`,
+		removeModelHint: (name: string) => `要為所有使用者從此供應商移除${spaced(name)}嗎？`,
+		removeHeaderHint: (name: string) => `傳送至此供應商的請求將不再包含已設定的${spaced(name)}標頭。`,
 		address: "網址",
 		providerDefault: "供應商預設值",
 		addressHint: "請求會傳送到這裡，而不是供應商本身的網址。留空：使用供應商本身的網址。",
@@ -154,7 +156,7 @@ export const catalog = {
 		removeHeader: "移除",
 		headerSet: "已設定",
 		fromCommand: "來自指令",
-		fromVariables: (names: string) => `來自 ${names}`,
+		fromVariables: (names: string) => `來自${afterHan(names)}`,
 		bearerHeader: "Bearer 標頭",
 		bearerHeaderHint: "以 Authorization: Bearer 傳送金鑰。",
 		editAsJson: "以 JSON 編輯",
@@ -168,7 +170,7 @@ export const catalog = {
 		keyFromFile: (how: string) => `${how}（models.json）`,
 		keyValue: "金鑰值",
 		keyValueHint:
-			'"$NAME" 會讀取登入 Shell 的變數，"!command" 會在伺服器上執行指令，每次請求各執行一次。要直接輸入金鑰，請透過「登入」。',
+			'"$NAME" 會讀取登入 Shell 的變數，"!command" 會在伺服器上執行指令；兩者都在每次請求時重新解析。要直接輸入金鑰，請透過「登入」。',
 		headerValues: "標頭值",
 		resetReasoning: "重設推理",
 		apiInherited: "沿用端點的 API",

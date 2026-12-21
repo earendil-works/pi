@@ -9,7 +9,7 @@ export const catalog = {
 	messages: {
 		kindTitle: "하위 에이전트",
 		hiddenLine:
-			"여기서 비활성화됨: 여기와 그 아래의 에이전트는 하위 에이전트를 시작하지 않습니다(이미 보낸 메시지는 그대로 전달됩니다).",
+			"여기서 비활성화됨: 여기와 그 아래의 에이전트는 하위 에이전트를 시작할 수 없습니다(이미 보낸 메시지는 그대로 전달됩니다).",
 		tickRead: "켜진 스위치 보기",
 		tickUse: "하위 에이전트 시작 및 메시지 보내기",
 		tickEdit: "스위치 켜고 끄기",
@@ -44,7 +44,7 @@ export const catalog = {
 		spawning: (name: string) => `하위 에이전트 '${name}' 시작 중`,
 		spawningUnnamed: "하위 에이전트 시작 중",
 		itemStarted: "시작됨",
-		calls: (count: number) => `하위 에이전트 ${formatNumber(count)}번 호출 완료`,
+		calls: (count: number) => `하위 에이전트 호출 ${formatNumber(count)}번 완료`,
 		messaged: (name: string) => `'${name}'에게 메시지 전송 완료`,
 		messagedUnnamed: "하위 에이전트에게 메시지 전송 완료",
 		readAnswer: (name: string) => `'${name}'의 답변 읽기 완료`,

@@ -2,6 +2,7 @@
 
 import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/canvas";
+import { afterHan, spaced } from "./spacing.ts";
 
 export const catalog = {
 	namespace: "pi.canvas",
@@ -53,9 +54,9 @@ export const catalog = {
 		send: "傳送",
 		sentRegion: "檢視中顯示的內容",
 		sentItems: (count: number) => `${count} 個元素`,
-		follow: (name: string) => `跟隨 ${name} 的檢視`,
-		stopFollowing: (name: string) => `停止跟隨 ${name}`,
-		following: (name: string) => `正在跟隨 ${name}`,
+		follow: (name: string) => `跟隨${spaced(name)}的檢視`,
+		stopFollowing: (name: string) => `停止跟隨${afterHan(name)}`,
+		following: (name: string) => `正在跟隨${afterHan(name)}`,
 		cardMade: "已建立白板",
 		cardMaking: "正在建立白板",
 		cardViewed: "已查看白板",
@@ -69,7 +70,7 @@ export const catalog = {
 		cardErased: "已從白板擦除",
 		cardErasing: "正在從白板擦除",
 		cardItems: (count: number) => `${formatNumber(count)} 個元素`,
-		cardBoardSteps: (count: number) => `${formatNumber(count)} 個白板步驟`,
+		cardBoardSteps: (count: number) => `已在白板上執行 ${formatNumber(count)} 個步驟`,
 		itemMade: "已建立",
 		cardMadeSomething: "已建立某個項目",
 		clearTitle: "要清除此白板嗎？",

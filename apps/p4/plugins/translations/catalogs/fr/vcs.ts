@@ -21,7 +21,7 @@ export const catalog = {
 		noRepository: (folder: string) => `${folder} n’est dans aucun dépôt que ce Pi peut lire.`,
 		noBackend: "Aucun plugin de gestion de versions n’est activé : activez Git dans Plugins.",
 		branchBase: (base: string) => `→ ${base}`,
-		detached: "Détaché",
+		detached: "HEAD détachée",
 		noBase: "Aucune branche de base trouvée",
 		allChanges: "Toutes les modifications",
 		uncommitted: "Modifications non commitées",
@@ -42,7 +42,7 @@ export const catalog = {
 		foldersInList:
 			"Les nouveaux dossiers contenant beaucoup de fichiers figurent dans la liste des fichiers : choisissez-y un fichier pour voir ses différences.",
 		allFiles: "Tous les fichiers",
-		largeDiff: (size: number) => `Ces différences sont volumineuses (${size} Ko).`,
+		largeDiff: (size: number) => `Ces différences sont volumineuses (${formatNumber(size)} Ko).`,
 		showDiff: "Afficher les différences",
 		noChanges: "Rien n’a changé dans cet intervalle.",
 		unified: "Unifiée",

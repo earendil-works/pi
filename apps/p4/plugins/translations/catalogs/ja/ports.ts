@@ -68,7 +68,7 @@ export const catalog = {
 		cardClosed: (port: string) => `ポート${port}の転送を終了`,
 		cardClosingNothing: "ポート転送を終了中",
 		cardClosedNothing: "ポート転送を終了",
-		cardRuns: (count: number) => `${formatNumber(count)}個のポートを転送`,
+		cardRuns: (count: number) => (count === 1 ? "ポートを転送" : `ポートを${formatNumber(count)}個転送`),
 		forwardClosed: "終了",
 		noCarrier: "このマシンはポートを転送できません。",
 		ownerOnly: "ポート転送の開始、変更、終了はオーナーだけが行えます。転送はオーナーのアカウントで行われるためです。",

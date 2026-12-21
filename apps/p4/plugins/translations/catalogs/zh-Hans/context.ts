@@ -18,7 +18,7 @@ export const catalog = {
 		toolHandoff: "交接到新的上下文",
 		toolHandoffLine: "仅在用户要求时使用。",
 		searchLimit: "默认搜索上限",
-		searchLimitLine: "智能体可以为每次搜索申请不同的上限。",
+		searchLimitLine: "智能体可以为每次搜索指定不同的上限。",
 		hits: (count: number) => `${formatNumber(count)} 条结果`,
 		cardSearched: "已搜索对话历史",
 		cardSearching: "正在搜索对话历史",

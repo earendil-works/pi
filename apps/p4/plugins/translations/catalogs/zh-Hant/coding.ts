@@ -2,18 +2,10 @@
 
 import { formatNumber, formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/coding";
+import { afterHan, beforeHan, spaced } from "./spacing.ts";
 
 const WHEN: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
 const ELEVATED_UNTIL: Intl.DateTimeFormatOptions = { dateStyle: "short", timeStyle: "short" };
-
-/** A Latin letter or digit: the glossary sets it apart from Chinese by a half-width space ("Spacing"). */
-const LATIN = /[\p{Script=Latin}\p{Nd}]/u;
-
-/** `value` (a name, a title) after Chinese words: a half-width space before it where it starts Latin. */
-const afterHan = (value: string) => (LATIN.test(value.at(0) ?? "") ? ` ${value}` : value);
-
-/** `value` between Chinese words: a half-width space on each side where it meets them Latin. */
-const spaced = (value: string) => `${afterHan(value)}${LATIN.test(value.at(-1) ?? "") ? " " : ""}`;
 
 export const catalog = {
 	namespace: "pi.coding",
@@ -32,7 +24,7 @@ export const catalog = {
 		withoutProject: "不使用專案",
 		withoutProjectAt: (without: string, machine: string) => `在 ${machine} 上${without}`,
 		changeFolder: "變更資料夾",
-		projectFolder: (name: string) => `${name} 的資料夾`,
+		projectFolder: (name: string) => `${beforeHan(name)}的資料夾`,
 		resetWhere: "不使用專案，重新開始",
 		whereTitle: "工作階段的建立位置",
 		changeProject: "變更專案",
@@ -80,11 +72,11 @@ export const catalog = {
 		inboxCollapseTitle: "收合標題",
 		inboxHistory: "歷程紀錄",
 		inboxAnswered: "您已回覆",
-		inboxAnsweredBy: (name: string) => `${name} 已回覆`,
+		inboxAnsweredBy: (name: string) => `${beforeHan(name)}已回覆`,
 		inboxResolved: "已解決",
 		inboxDeclined: "已拒絕",
 		inboxYouDeclined: "您已拒絕",
-		inboxDeclinedBy: (name: string) => `${name} 已拒絕`,
+		inboxDeclinedBy: (name: string) => `${beforeHan(name)}已拒絕`,
 		inboxExpired: "已過期",
 		inboxWithdrawn: "已撤回",
 		inboxClosed: "已關閉",
@@ -111,21 +103,21 @@ export const catalog = {
 		nothingArchived: "沒有已封存的內容。",
 		nothingHere: "這裡還沒有任何內容。",
 		noThings: "沒有項目",
-		inPinned: (count: number) => `已釘選 ${formatNumber(count)} 個工作階段`,
+		inPinned: (count: number) => `「已釘選」中有 ${formatNumber(count)} 個工作階段`,
 		restore: "還原",
 		restoreAndOpen: "還原並開啟",
-		archivedIn: (place: string) => `位於 ${place}`,
-		deleteArchived: (name: string) => `刪除 ${name}`,
+		archivedIn: (place: string) => `位於${afterHan(place)}`,
+		deleteArchived: (name: string) => `刪除${afterHan(name)}`,
 		things: "項目",
 		disabled: "已停用",
 		loadingThings: "載入中…",
 		thingsFailed: "無法載入這裡的項目。",
-		fixed: "固定：隨此位置提供",
-		opensIn: (app: string) => `會在 ${app} 中開啟`,
-		openIn: (app: string) => `在 ${app} 中開啟`,
-		expand: (name: string) => `顯示 ${name} 的內容`,
-		collapse: (name: string) => `隱藏 ${name} 的內容`,
-		actions: (name: string) => `${name} 的動作`,
+		fixed: "固定：此位置內建",
+		opensIn: (app: string) => `會在${spaced(app)}中開啟`,
+		openIn: (app: string) => `在${spaced(app)}中開啟`,
+		expand: (name: string) => `顯示${spaced(name)}的內容`,
+		collapse: (name: string) => `隱藏${spaced(name)}的內容`,
+		actions: (name: string) => `${beforeHan(name)}的動作`,
 		newMore: "更多可建立的項目",
 		newKind: (kind: string) => `新增${afterHan(kind)}`,
 		newAny: "新增項目…",
@@ -156,7 +148,7 @@ export const catalog = {
 		removeTitle: (name: string) => `要刪除「${name}」嗎？`,
 		removeWorkspace:
 			"其中的所有內容都會一併刪除：下層的位置與工作階段，以及位於其中的每個項目，包括您看不到的項目。此動作無法復原。",
-		removeThing: "此項目會對所有人刪除，並從其顯示的每個地方移除。此動作無法復原。",
+		removeThing: "此項目會被刪除，所有人在所有地方都將看不到它。此動作無法復原。",
 		notAllowed: "您已無法在此執行此動作。",
 		close: "關閉",
 		fromAbove: "繼承",
@@ -171,10 +163,10 @@ export const catalog = {
 		addViewUnopened: "新增檢視，有尚未開啟的項目",
 		sessionThings: (count: number) => `項目 · ${formatNumber(count)}`,
 		sessionThingsTitle: "此工作階段的項目",
-		hereNamed: (names: string, _count: number) => `${names} 在這裡`,
+		hereNamed: (names: string, _count: number) => `${beforeHan(names)}在這裡`,
 		hereMore: (count: number) => `另外 ${formatNumber(count)} 位`,
-		hereRest: (count: number) => `+ 另外 ${formatNumber(count)} 位`,
-		accessCount: (count: number) => `${formatNumber(count)} 位有存取權`,
+		hereRest: (count: number) => `+ ${formatNumber(count)} 人`,
+		accessCount: (count: number) => `${formatNumber(count)} 人有存取權`,
 		accessPrivate: "私人",
 		accessShared: (count: number) => `已與 ${formatNumber(count)} 個使用者或群組共用`,
 		hereShare: "共用",

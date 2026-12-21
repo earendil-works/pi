@@ -2,6 +2,7 @@
 
 import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/sessions";
+import { beforeHan, spaced } from "./spacing.ts";
 
 export const catalog = {
 	namespace: "pi.sessions",
@@ -24,7 +25,7 @@ export const catalog = {
 		tickEdit: "编辑",
 		mainNotArchived: "主对话无法归档。",
 		subagentNotMain: "子智能体不能作为主对话。",
-		agentNameTaken: (name: string) => `名为 ${name} 的子智能体已存在。`,
+		agentNameTaken: (name: string) => `名为${spaced(name)}的子智能体已存在。`,
 		noConversation: "此对话不属于此会话。",
 		tooManyMentions: (max: number) => `一条消息最多可提及 ${formatNumber(max)} 个用户和条目。`,
 		nothingToCompact: "暂无可压缩的内容。",
@@ -43,10 +44,10 @@ export const catalog = {
 		whereItWorks: "工作位置",
 		thisDevice: "本设备",
 		machineFolder: (first: string, second: string) => `${first} · ${second}`,
-		folderAtMachine: (folder: string, machine: string) => `${machine} 上的 ${folder}`,
+		folderAtMachine: (folder: string, machine: string) => `${beforeHan(machine)}上的 ${folder}`,
 		machineHeading: "机器",
 		otherMachines: "其他机器",
-		folderOnMachine: (machine: string) => `${machine} 上的文件夹`,
+		folderOnMachine: (machine: string) => `${beforeHan(machine)}上的文件夹`,
 		machineOffline: "离线",
 		machineGone: "已不存在的机器",
 		home: "主目录",
@@ -55,7 +56,7 @@ export const catalog = {
 		noMachine: "此处没有你可以使用的在线机器。",
 		browse: "浏览…",
 		scratchFolder: "临时文件夹",
-		placeFolder: (name: string) => `${name} 的文件夹`,
+		placeFolder: (name: string) => `${beforeHan(name)}的文件夹`,
 		aScratchFolder: "临时文件夹",
 		scratchHint: "每个会话新建",
 		scratchNote: "为每个会话新建的空文件夹",
@@ -82,7 +83,7 @@ export const catalog = {
 		deleteSession: "删除会话…",
 		restoreSession: "恢复会话…",
 		switchSession: "切换会话…",
-		changeSession: "更改会话",
+		changeSession: "更换会话",
 		moveSession: "移动到项目…",
 		sessionsHere: "此处的会话",
 		renameNamed: (name: string) => `“${name}”的新名称`,

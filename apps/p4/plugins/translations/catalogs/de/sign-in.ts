@@ -13,7 +13,7 @@ export const catalog = {
 		owner: "Eigentümer-Link",
 		invite: "Einladungslink",
 		link: "Anmeldelink",
-		signingIn: "Anmeldung läuft…",
+		signingIn: "Wird angemeldet…",
 		linkUsed: "Dieser Link ist aufgebraucht oder abgelaufen.",
 		stillSignedIn: (name: string) => `Du bist bereits als ${name} angemeldet.`,
 		nextTime: (address: string) => `Öffne Pi beim nächsten Mal unter ${address}: Dieser Browser bleibt angemeldet.`,
@@ -30,7 +30,7 @@ export const catalog = {
 			"Die Gruppe, der du über diesen Link beitreten würdest, existiert nicht mehr. Frag die Person, die ihn gesendet hat, nach einem neuen Link.",
 		linkFailed: "Etwas ist schiefgelaufen. Lade die Seite neu, um es erneut zu versuchen.",
 		ownerNotSignedOut: "Eigentümer können hier nicht abgemeldet werden.",
-		noAccess: (owner: string) => `Du hast keinen Zugriff auf dieses Pi. Bitte ${owner}, es mit dir zu teilen.`,
+		noAccess: (owner: string) => `Du hast keinen Zugriff auf dieses Pi. Frag ${owner} nach Zugriff.`,
 		relayedSignInFailed:
 			"Die Anmeldung bei diesem Pi hat nicht geklappt. Lade die Seite neu, um es erneut zu versuchen.",
 		signInAnotherDevice: "Weiteres Gerät anmelden",

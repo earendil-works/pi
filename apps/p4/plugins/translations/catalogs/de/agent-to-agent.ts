@@ -41,9 +41,9 @@ export const catalog = {
 		cardStopping: "Stoppt eine andere Sitzung",
 		cardListed: "Erreichbare Sitzungen aufgelistet",
 		cardListing: "Listet erreichbare Sitzungen auf",
-		cardInboxRead: "Posteingang einer Sitzung gelesen",
-		cardInboxReading: "Liest den Posteingang einer Sitzung",
-		cardInboxSet: "Posteingang einer Sitzung festgelegt",
-		cardInboxSetting: "Legt den Posteingang einer Sitzung fest",
+		cardInboxRead: "Nachrichtenempfang einer Sitzung abgefragt",
+		cardInboxReading: "Fragt den Nachrichtenempfang einer Sitzung ab",
+		cardInboxSet: "Nachrichtenempfang einer Sitzung festgelegt",
+		cardInboxSetting: "Legt den Nachrichtenempfang einer Sitzung fest",
 	} satisfies MessagesOf<typeof messages>,
 } satisfies Translation;

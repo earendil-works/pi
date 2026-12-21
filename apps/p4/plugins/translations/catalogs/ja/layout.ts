@@ -11,7 +11,7 @@ export const catalog = {
 		close: (pane: string) => `${pane}を閉じる`,
 		closeTab: "閉じる",
 		closeOthers: "他のタブを閉じる",
-		closeRight: "右側を閉じる",
+		closeRight: "右側のタブを閉じる",
 		closeAll: "すべて閉じる",
 		openTabs: (count: number) => `タブ · ${formatNumber(count)}`,
 		unseen: "新着",

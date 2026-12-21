@@ -2,6 +2,7 @@
 
 import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/mentions";
+import { afterHan } from "./spacing.ts";
 
 export const catalog = {
 	namespace: "pi.mentions",
@@ -9,7 +10,7 @@ export const catalog = {
 	messages: {
 		peopleAndAgents: "用户和智能体",
 		thingsHere: "此处的条目",
-		thingFrom: (kind: string, place: string) => `${kind} · 来自 ${place}`,
+		thingFrom: (kind: string, place: string) => `${kind} · 来自${afterHan(place)}`,
 		partyPerson: "用户",
 		partyAgent: "智能体",
 		mentionedPerson: (name: string) => `${name} · 用户`,

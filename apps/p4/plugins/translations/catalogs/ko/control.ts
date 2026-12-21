@@ -8,11 +8,11 @@ export const catalog = {
 	locale: "ko",
 	messages: {
 		noWork:
-			"플러그인 변경 사항 적용, 서버 다시 시작, 플러그인 켜고 끄기, 플러그인 소스 변경에는 이 세션의 에이전트가 이 기기에서 작업할 권한이 필요합니다.",
+			"플러그인 변경 사항 적용, 서버 다시 시작, 플러그인 켜고 끄기, 플러그인 소스 변경에는 이 세션의 에이전트에게 이 기기의 '여기서 작업' 권한이 필요합니다.",
 		notStartable: (problems: string) =>
 			`다시 시작하지 않았습니다. 지금 체크아웃으로는 서버가 시작되지 않아 기존 서버가 계속 실행됩니다. ${problems}`,
 		olderBase:
-			"다시 시작하지 않았습니다. 서버가 제어 플러그인보다 오래된 베이스로 실행 중이어서 그대로 계속 실행됩니다. " +
+			"다시 시작하지 않았습니다. 서버가 제어 플러그인보다 오래된 기반으로 실행 중이어서 그대로 계속 실행됩니다. " +
 			"서버 머신의 터미널에서 pi-roam restart로 한 번 다시 시작하세요.",
 		policyRefuses: (problems: string) =>
 			`다시 시작하지 않았습니다. 기기 정책에 서버 시작을 막는 문제가 있어 기존 서버가 계속 실행됩니다.\n${problems}`,
@@ -20,26 +20,26 @@ export const catalog = {
 		cardApplied: "플러그인 변경 사항 적용 완료",
 		cardApplyFailed: "적용 실패",
 		cardApplies: (count: number) =>
-			count === 1 ? `플러그인 변경 사항 적용 완료` : `플러그인 변경 사항 ${formatNumber(count)}번 적용 완료`,
+			count === 1 ? `플러그인 변경 사항 적용 완료` : `플러그인 변경 사항 적용 ${formatNumber(count)}번 완료`,
 		cardRestarting: "서버 다시 시작 중",
 		cardRestarted: "서버 다시 시작 완료",
 		cardRestartFailed: "다시 시작 실패",
 		cardRestarts: (count: number) =>
-			count === 1 ? `서버 다시 시작 완료` : `서버 ${formatNumber(count)}번 다시 시작 완료`,
+			count === 1 ? `서버 다시 시작 완료` : `서버 다시 시작 ${formatNumber(count)}번 완료`,
 		cardConfigReading: "구성 읽는 중",
 		cardConfigRead: "구성 읽기 완료",
 		cardConfigFailed: "구성 읽기 실패",
-		cardConfigReads: (count: number) => (count === 1 ? `구성 읽기 완료` : `구성 ${formatNumber(count)}번 읽기 완료`),
+		cardConfigReads: (count: number) => (count === 1 ? `구성 읽기 완료` : `구성 읽기 ${formatNumber(count)}번 완료`),
 		cardListing: "플러그인 목록 조회 중",
 		cardListed: "플러그인 목록 조회 완료",
 		cardListFailed: "플러그인 목록 조회 실패",
 		cardLists: (count: number) =>
-			count === 1 ? `플러그인 목록 조회 완료` : `플러그인 목록 ${formatNumber(count)}번 조회 완료`,
+			count === 1 ? `플러그인 목록 조회 완료` : `플러그인 목록 조회 ${formatNumber(count)}번 완료`,
 		cardErrorsReading: "페이지 오류 읽는 중",
 		cardErrorsRead: "페이지 오류 읽기 완료",
 		cardErrorsFailed: "페이지 오류 읽기 실패",
 		cardErrorsReads: (count: number) =>
-			count === 1 ? `페이지 오류 읽기 완료` : `페이지 오류 ${formatNumber(count)}번 읽기 완료`,
+			count === 1 ? `페이지 오류 읽기 완료` : `페이지 오류 읽기 ${formatNumber(count)}번 완료`,
 		cardTurningOn: (plugin: string) => `${plugin} 켜는 중`,
 		cardTurningOnMany: (count: number) => `플러그인 ${formatNumber(count)}개 켜는 중`,
 		cardTurningOff: (plugin: string) => `${plugin} 끄는 중`,
@@ -57,32 +57,32 @@ export const catalog = {
 		cardSourcesRead: "플러그인 소스 읽기 완료",
 		cardSourcesFailed: "플러그인 소스 읽기 실패",
 		cardSourcesReads: (count: number) =>
-			count === 1 ? `플러그인 소스 읽기 완료` : `플러그인 소스 ${formatNumber(count)}번 읽기 완료`,
+			count === 1 ? `플러그인 소스 읽기 완료` : `플러그인 소스 읽기 ${formatNumber(count)}번 완료`,
 		cardChecking: "플러그인 업데이트 확인 중",
 		cardChecked: "플러그인 업데이트 확인 완료",
 		cardCheckFailed: "플러그인 업데이트 확인 실패",
 		cardChecks: (count: number) =>
-			count === 1 ? `플러그인 업데이트 확인 완료` : `플러그인 업데이트 ${formatNumber(count)}번 확인 완료`,
+			count === 1 ? `플러그인 업데이트 확인 완료` : `플러그인 업데이트 확인 ${formatNumber(count)}번 완료`,
 		cardInstalling: "플러그인 설치 중",
 		cardInstalled: "플러그인 설치 완료",
 		cardInstallFailed: "설치 실패",
 		cardInstalls: (count: number) =>
-			count === 1 ? `플러그인 설치 완료` : `플러그인 ${formatNumber(count)}번 설치 완료`,
+			count === 1 ? `플러그인 설치 완료` : `플러그인 설치 ${formatNumber(count)}번 완료`,
 		cardRemoving: "플러그인 소스 제거 중",
 		cardRemoved: "플러그인 소스 제거 완료",
 		cardRemoveFailed: "제거 실패",
 		cardRemovals: (count: number) =>
-			count === 1 ? `플러그인 소스 제거 완료` : `플러그인 소스 ${formatNumber(count)}번 제거 완료`,
+			count === 1 ? `플러그인 소스 제거 완료` : `플러그인 소스 제거 ${formatNumber(count)}번 완료`,
 		cardUpdating: "플러그인 업데이트 중",
 		cardUpdated: "플러그인 업데이트 완료",
 		cardUpdateFailed: "업데이트 실패",
 		cardUpdates: (count: number) =>
-			count === 1 ? `플러그인 업데이트 완료` : `플러그인 ${formatNumber(count)}번 업데이트 완료`,
+			count === 1 ? `플러그인 업데이트 완료` : `플러그인 업데이트 ${formatNumber(count)}번 완료`,
 		cardRetrying: "플러그인 소스 다시 시도 중",
 		cardRetried: "플러그인 소스 다시 시도 완료",
 		cardRetryFailed: "다시 시도 실패",
 		cardRetries: (count: number) =>
-			count === 1 ? `플러그인 소스 다시 시도 완료` : `플러그인 소스 ${formatNumber(count)}번 다시 시도 완료`,
+			count === 1 ? `플러그인 소스 다시 시도 완료` : `플러그인 소스 다시 시도 ${formatNumber(count)}번 완료`,
 		cardInstallingSource: (source: string) => `${source} 설치 중`,
 		cardInstalledSource: (source: string) => `${source} 설치 완료`,
 		cardRemovingSource: (source: string) => `${source} 제거 중`,
@@ -114,8 +114,8 @@ export const catalog = {
 		itemOpenPlugins: "플러그인 열기",
 		toolsTitle: "플러그인 도구",
 		toolsNote:
-			"에이전트가 이 Pi에서 실행되는 것을 바꿀 수 있습니다. 이 도구를 쓰려면 이 기기에서 작업할 권한이 필요합니다.",
-		toolsHidden: "여기서 비활성화됨: 여기와 그 아래의 에이전트는 플러그인 도구를 받지 않습니다.",
+			"에이전트가 이 Pi에서 실행되는 것을 바꿀 수 있습니다. 이 도구를 쓰려면 이 기기의 '여기서 작업' 권한이 필요합니다.",
+		toolsHidden: "여기서 비활성화됨: 여기와 그 아래의 에이전트에게는 플러그인 도구가 제공되지 않습니다.",
 		groupRuntime: "서버 및 진단",
 		groupPlugins: "설치된 플러그인",
 		groupSources: "소스 및 업데이트",

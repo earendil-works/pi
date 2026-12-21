@@ -9,7 +9,7 @@ export const catalog = {
 	messages: {
 		kindTitle: "포트 포워딩",
 		hiddenLine:
-			"여기서 비활성화됨: 여기와 그 아래에서는 아무도 포트 포워딩을 볼 수 없고, 에이전트는 포트 포워딩 도구를 받지 않습니다.",
+			"여기서 비활성화됨: 여기와 그 아래에서는 아무도 포트 포워딩을 볼 수 없고, 에이전트에게는 포트 포워딩 도구가 제공되지 않습니다.",
 		tickRead: "포트 포워딩과 켜진 도구 보기",
 		tickUse: "포트 포워딩 사용",
 		tickManage: "포트 포워딩 열고 닫기",
@@ -43,7 +43,7 @@ export const catalog = {
 		openedByAgents: (session: string) => `${session}의 에이전트가 열었음`,
 		openedElsewhere: "이 Pi에서 열지 않음",
 		aSession: "어떤 세션",
-		aPerson: "누군가",
+		aPerson: "알 수 없는 사용자",
 		publicShort: "공개",
 		address: "주소",
 		publicAddress: "공개 주소",

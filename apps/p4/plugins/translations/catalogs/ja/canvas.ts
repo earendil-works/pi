@@ -13,11 +13,11 @@ export const catalog = {
 		tickWipe: "ボードを消去",
 		tickSnapshot: "スナップショットを保持",
 		fullItems: (max: number) =>
-			`このボードはいっぱいです：要素は最大${formatNumber(max)}個までです。さらに追加するには、いくつかの要素を消去してください。`,
+			`このボードはいっぱいです。要素は最大${formatNumber(max)}個までです。さらに追加するには、いくつかの要素を消去してください。`,
 		fullPoints: (max: number) =>
-			`このボードにはこれ以上ペンの線を描けません：線の点は合計で最大${formatNumber(max)}個までです。さらに描くには、いくつかの線を消去してください。`,
+			`このボードにはこれ以上ペンの線を描けません。線の点は合計で最大${formatNumber(max)}個までです。さらに描くには、いくつかの線を消去してください。`,
 		fullText: (max: number) =>
-			`このボードにはこれ以上テキストを追加できません：テキストは合計で最大${formatNumber(max)}文字までです。先にいくつかのテキストを短くするか消去してください。`,
+			`このボードにはこれ以上テキストを追加できません。テキストは合計で最大${formatNumber(max)}文字までです。先にいくつかのテキストを短くするか消去してください。`,
 		textTooLong: (max: number) => `テキストは最大${formatNumber(max)}文字までです。`,
 		notText: "変更できるのはテキストの文字だけです。",
 		view: "ボード",
@@ -70,8 +70,8 @@ export const catalog = {
 		cardErased: "ボードから消去",
 		cardErasing: "ボードから消去中",
 		cardItems: (count: number) => `${formatNumber(count)}個の要素`,
-		cardBoardSteps: (count: number) => `ボード操作${formatNumber(count)}回`,
-		itemMade: "作成",
+		cardBoardSteps: (count: number) => `ボードを${formatNumber(count)}回操作`,
+		itemMade: "作成済み",
 		cardMadeSomething: "アイテムを作成",
 		clearTitle: "このボードを消去しますか？",
 		clearText: "ボード上のすべての要素が、全員の画面から消去されます。",

@@ -2,6 +2,7 @@
 
 import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/vcs";
+import { beforeHan } from "./spacing.ts";
 
 const SHORT: Intl.NumberFormatOptions = {
 	maximumFractionDigits: 1,
@@ -18,7 +19,7 @@ export const catalog = {
 		loading: "載入中…",
 		refresh: "重新整理",
 		nowhere: "此對話沒有工作資料夾，因此沒有可顯示的變更。",
-		noRepository: (folder: string) => `${folder} 不在此 Pi 可讀取的任何存放庫中。`,
+		noRepository: (folder: string) => `${beforeHan(folder)}不在此 Pi 可讀取的任何存放庫中。`,
 		noBackend: "未啟用任何版本控制外掛程式：請在「外掛程式」中啟用 Git。",
 		branchBase: (base: string) => `→ ${base}`,
 		detached: "已分離",

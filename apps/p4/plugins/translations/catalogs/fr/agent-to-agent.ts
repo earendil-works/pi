@@ -28,8 +28,8 @@ export const catalog = {
 		inboxDefault: "Sa valeur par défaut",
 		inboxDefaultPrivate: "Sa valeur par défaut en mode Privé : uniquement les réponses",
 		shareSession: (place: string) =>
-			`Les personnes présentes peuvent, par l’intermédiaire de son agent, écrire aux autres sessions du réseau d’agents de ${place}, ` +
-			"lire leurs réponses et les arrêter.",
+			`Les personnes présentes peuvent, par l’intermédiaire de l’agent de ${place}, écrire aux autres sessions du réseau d’agents ` +
+			"de cette session, lire leurs réponses et les arrêter.",
 		sharePlace: (place: string) =>
 			"Les personnes présentes peuvent, par l’intermédiaire des agents des sessions d’ici, écrire aux autres sessions " +
 			`du réseau d’agents de ${place}, lire leurs réponses et les arrêter.`,
@@ -41,9 +41,9 @@ export const catalog = {
 		cardStopping: "Arrêt d’une autre session",
 		cardListed: "Sessions joignables listées",
 		cardListing: "Recherche des sessions joignables",
-		cardInboxRead: "Boîte de réception d’une session consultée",
-		cardInboxReading: "Consultation de la boîte de réception d’une session",
-		cardInboxSet: "Boîte de réception d’une session réglée",
-		cardInboxSetting: "Réglage de la boîte de réception d’une session",
+		cardInboxRead: "Réception des messages d’une session consultée",
+		cardInboxReading: "Consultation de la réception des messages d’une session",
+		cardInboxSet: "Réception des messages d’une session réglée",
+		cardInboxSetting: "Réglage de la réception des messages d’une session",
 	} satisfies MessagesOf<typeof messages>,
 } satisfies Translation;

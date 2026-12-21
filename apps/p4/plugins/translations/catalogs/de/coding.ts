@@ -35,7 +35,7 @@ export const catalog = {
 		cantStartHere: "Hier kann keine Sitzung gestartet werden.",
 		cantStartTitle: "Hier kannst du keine Sitzung starten",
 		cantStartWhy:
-			"Mit deiner Rolle hier kannst du keine Sitzungen starten. Öffne in der Seitenleiste, was mit dir geteilt ist, oder bitte jemanden mit Zugriff hier um eine Rolle.",
+			"Mit deiner Rolle hier kannst du keine Sitzungen starten. Öffne in der Seitenleiste, was mit dir geteilt ist, oder frag jemanden mit Zugriff hier nach einer Rolle.",
 		cantStartElsewhere: "Oder starte eine dort, wo du darfst:",
 		choosePlace: "Ort auswählen",
 		chooseModelFirst: "Wähle zuerst ein Modell.",
@@ -107,7 +107,7 @@ export const catalog = {
 		inPinned: (count: number) =>
 			count === 1 ? "1 Sitzung unter „Angeheftet“" : `${formatNumber(count)} Sitzungen unter „Angeheftet“`,
 		restore: "Wiederherstellen",
-		restoreAndOpen: "Wird wiederhergestellt und geöffnet",
+		restoreAndOpen: "Stellt es wieder her und öffnet es",
 		archivedIn: (place: string) => `in ${place}`,
 		deleteArchived: (name: string) => `${name} löschen`,
 		things: "Dinge",

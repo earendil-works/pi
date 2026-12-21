@@ -55,7 +55,7 @@ export const catalog = {
 		killKept: (name: string) => `Forcer l’arrêt de ${name}`,
 		killKeptTitle: (name: string) => `Forcer l’arrêt de ${name} ?`,
 		killKeptText: "Son programme s’arrête.",
-		killKeptSession: (session: string) => `Son programme s’arrête, et il quitte ${session}.`,
+		killKeptSession: (session: string) => `Son programme s’arrête et le terminal quitte ${session}.`,
 		connecting: "Connexion…",
 		cantShow: "Impossible de l’afficher ici.",
 		unreachable: "La machine est injoignable pour le moment.",
@@ -100,7 +100,7 @@ export const catalog = {
 		interrupted: "Un redémarrage a interrompu cet appel : on ne sait pas ce qu’il a fait.",
 		toolsTitle: "Outils de terminal",
 		toolsNote:
-			"Les agents utilisent les mêmes terminaux que ceux que vous voyez dans le panneau « Terminaux » de la session.",
+			"Les agents utilisent les mêmes terminaux que ceux que vous voyez dans le panneau Terminaux de la session.",
 		toolsHidden: "Désactivé ici : les agents d’ici et en dessous n’ont aucun outil de terminal.",
 		toolOpen: "Ouvrir des terminaux",
 		toolOpenLine: "Les agents peuvent exécuter une commande en ouvrant un terminal.",

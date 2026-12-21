@@ -2,6 +2,7 @@
 
 import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/tools";
+import { afterHan } from "./spacing.ts";
 
 export const catalog = {
 	namespace: "pi.tools",
@@ -9,9 +10,9 @@ export const catalog = {
 	messages: {
 		kindTitle: "程式設計工具",
 		hiddenLine: "此處已停用：此處及下層的代理不會取得程式設計工具。",
-		tickRead: "查看已啟用的工具及其上限",
-		tickUse: "使用已啟用的工具",
-		tickEdit: "啟用或停用工具並變更其上限",
+		tickRead: "查看已開啟的工具及其上限",
+		tickUse: "使用已開啟的工具",
+		tickEdit: "開啟或關閉工具並變更其上限",
 		toolsNote: "代理會在其工作階段所在的機器上讀取、寫入、編輯檔案及執行指令。",
 		toolRead: "讀取檔案",
 		toolWrite: "寫入檔案",
@@ -28,12 +29,12 @@ export const catalog = {
 		cardRan: (command: string) => `已執行 ${command}`,
 		cardSearching: (command: string) => `正在用 ${command} 搜尋`,
 		cardSearched: (command: string) => `已用 ${command} 搜尋`,
-		cardReading: (file: string) => `正在讀取 ${file}`,
-		cardRead: (file: string) => `已讀取 ${file}`,
-		cardWriting: (file: string) => `正在寫入 ${file}`,
-		cardWrote: (file: string) => `已寫入 ${file}`,
-		cardEditing: (file: string) => `正在編輯 ${file}`,
-		cardEdited: (file: string) => `已編輯 ${file}`,
+		cardReading: (file: string) => `正在讀取${afterHan(file)}`,
+		cardRead: (file: string) => `已讀取${afterHan(file)}`,
+		cardWriting: (file: string) => `正在寫入${afterHan(file)}`,
+		cardWrote: (file: string) => `已寫入${afterHan(file)}`,
+		cardEditing: (file: string) => `正在編輯${afterHan(file)}`,
+		cardEdited: (file: string) => `已編輯${afterHan(file)}`,
 		cardReadingNothing: "正在讀取檔案",
 		cardReadNothing: "已讀取檔案",
 		cardWritingNothing: "正在寫入檔案",

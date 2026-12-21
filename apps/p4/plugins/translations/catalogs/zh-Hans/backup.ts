@@ -2,6 +2,7 @@
 
 import { formatNumber, formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/backup";
+import { spaced } from "./spacing.ts";
 
 /** How a time shows (a state's start, a backup's last one): one options object, so one formatter per language. */
 const WHEN: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
@@ -46,11 +47,11 @@ export const catalog = {
 		folder: "文件夹",
 		radius: "你的 Radius 账号",
 		useRadius: "备份到你的 Radius 账号",
-		radiusSetup: "请在 全局 → Radius 连接 中登录，才能备份到此处。",
-		radiusOwner: "所有者需要在 全局 → Radius 连接 中登录，才能备份到此处。",
+		radiusSetup: "请在“全局 → Radius 连接”中登录，才能备份到此处。",
+		radiusOwner: "所有者需要在“全局 → Radius 连接”中登录，才能备份到此处。",
 		restoreWhy: "从备份恢复 Pi",
 		restoreFolder: "文件夹",
-		restoreOnMachine: "备份文件夹位于此 Pi 的某台机器上。如果它在你跳过的机器上，请先添加那台机器。",
+		restoreOnMachine: "备份文件夹位于此 Pi 的某台机器上。如果它在你跳过的机器上，请先添加该机器。",
 		restoreOnlyThisDevice: "目前只连接了本设备。如果备份在另一台电脑上，请先通过“添加机器”添加它。",
 		restoreMachineReady: "就绪",
 		restoreMachineUnavailable: "不可用",
@@ -87,7 +88,7 @@ export const catalog = {
 		insidePiData: "备份不能放在 Pi 自身的数据文件夹中。",
 		noTarget: "请先选择备份目标。",
 		notNewPi: "此 Pi 不是新的：恢复会替换其中已有的内容。",
-		noBackupThere: (device: string) => `此处没有 ${device} 的备份。`,
+		noBackupThere: (device: string) => `此处没有${spaced(device)}的备份。`,
 		restoring: "恢复已在进行中。",
 		uploadFailed: "上传失败。",
 		stoppedDiverged: "另一个 Pi 先继续了此会话：备份中的历史不属于此会话。",

@@ -88,7 +88,8 @@ export const catalog = {
 		restartPolicyWhy: "Redémarrage nécessaire : la stratégie de l’appareil a changé",
 		restartPolicy: "stratégie de l’appareil",
 		policyChanged: (fields: string, origins: string) => `Stratégie de l’appareil modifiée : ${fields} (${origins})`,
-		policyInvalid: "La stratégie de l’appareil a un problème. Pi refusera de démarrer tant qu’il n’est pas corrigé :",
+		policyInvalid:
+			"La stratégie de l’appareil a un problème. Pi refusera de démarrer tant qu’il ne sera pas corrigé :",
 		policyCheck: "pi-roam config check en dit plus.",
 		ownFolderOff: (origin: string) =>
 			`Vos dossiers de plugins (pi-roam paths: plugins) ne sont pas chargés : défini par la stratégie de l’appareil (${origin})`,
@@ -132,7 +133,7 @@ export const catalog = {
 		turningOn: "Activation…",
 		turningOff: "Désactivation…",
 		switchOwed: (why: string) =>
-			`Basculé, mais pas encore sur tous les hôtes : ${why}. Appliquez, ou basculez à nouveau.`,
+			`Activé ou désactivé, mais pas encore sur tous les hôtes : ${why}. Appliquez, ou rétablissez l’état précédent.`,
 		refusedUnknown: (name: string) => `Aucun plugin ne s’appelle ${name}.`,
 		cantSwitch: (plugin: string, why: string) => `Impossible d’activer ou de désactiver ${plugin} : ${why}.`,
 		refusedAlso: (plugins: string) => `Cela active ou désactive aussi ${plugins}.`,
@@ -157,7 +158,7 @@ export const catalog = {
 		originInstalled: "Installé",
 		originYours: "Le vôtre",
 		pluginWarnings: "Avertissements",
-		pluginNeedsOff: "Requis, désactivés",
+		pluginNeedsOff: "Requis mais désactivés",
 		pluginRequires: "Requiert",
 		pluginNeededBy: "Requis par",
 		changelog: "Journal des modifications",

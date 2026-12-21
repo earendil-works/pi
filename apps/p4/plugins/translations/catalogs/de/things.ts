@@ -165,16 +165,16 @@ export const catalog = {
 			`Bei dieser Art lässt sich nur das Erstellen verhindern: nichts zu ${field === "deny" ? "verbieten" : "erlauben"}, daher ist sie nicht verfügbar.`,
 		policyKept: (by: string) =>
 			by === "pi"
-				? "Von pi.json gehalten."
+				? "Von pi.json verwaltet."
 				: by === "organization"
-					? "Von der Richtlinie deiner Organisation gehalten."
-					: "Von der Geräterichtlinie gehalten.",
+					? "Von der Richtlinie deiner Organisation verwaltet."
+					: "Von der Geräterichtlinie verwaltet.",
 		policyKeptInside: (by: string) =>
 			by === "pi"
-				? "Etwas darin wird von pi.json gehalten: Verschiebe es zuerst hinaus."
+				? "Etwas darin wird von pi.json verwaltet: Verschiebe es zuerst hinaus."
 				: by === "organization"
-					? "Etwas darin wird von der Richtlinie deiner Organisation gehalten: Verschiebe es zuerst hinaus."
-					: "Etwas darin wird von der Geräterichtlinie gehalten: Verschiebe es zuerst hinaus.",
+					? "Etwas darin wird von der Richtlinie deiner Organisation verwaltet: Verschiebe es zuerst hinaus."
+					: "Etwas darin wird von der Geräterichtlinie verwaltet: Verschiebe es zuerst hinaus.",
 		renameFailed: (why: string) => `Das hat nicht funktioniert: ${why}`,
 		textTooLong: "Der Text wäre länger als erlaubt.",
 		textUnconfirmed:

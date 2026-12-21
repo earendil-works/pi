@@ -47,7 +47,7 @@ export const catalog = {
 		imageFailed: "Dieses Bild kann nicht angezeigt werden.",
 		pictureShow: (name: string) => `${name} ansehen`,
 		pictureActions: "Aktionen",
-		pictureOpen: "In Tab öffnen",
+		pictureOpen: "In neuem Tab öffnen",
 		pictureClose: "Schließen",
 		loadFailed: "Diese Datei kann nicht geladen werden.",
 		mediaFailed: "Diese Datei kann hier nicht abgespielt werden.",

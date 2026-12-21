@@ -109,15 +109,15 @@ export const catalog = {
 		needsJump:
 			"Die SSH-Einstellungen dieses Rechners erreichen den Host über einen Jump-Host oder Proxy: Nur ein Eigentümer darf das verwenden und sich dabei mit den SSH-Einstellungen dieses Rechners anmelden.",
 		credentialsAgain:
-			"Ein neuer Host, Port oder Hostschlüssel erfordert das Passwort oder den Schlüssel erneut: Gib es bei der Änderung ein.",
+			"Ein neuer Host, Port oder Hostschlüssel erfordert das Passwort oder den Schlüssel erneut: Gib das Passwort oder den Schlüssel zusammen mit der Änderung ein.",
 		savedElsewhere:
-			"Das gespeicherte Passwort oder der gespeicherte Schlüssel wird nur am gespeicherten Host und Port getestet: Speichere die neue Adresse mit einem neuen Passwort oder Schlüssel oder gib einen zum Testen ein.",
+			"Das gespeicherte Passwort oder der gespeicherte Schlüssel wird nur am gespeicherten Host und Port getestet: Speichere die neue Adresse mit einem neuen Passwort oder Schlüssel oder gib zum Testen ein Passwort oder einen Schlüssel ein.",
 		tooManyStaged: "Zu viele geheime Werte warten: Erstelle oder speichere zuerst etwas oder warte ein paar Minuten.",
 		refusedBefore:
 			"Die Anmeldung beim Host auf diese Weise ist schon einmal fehlgeschlagen: Pi versucht es erst wieder, wenn sich Passwort, Schlüssel oder Adresse ändern.",
 		details: "Details",
 		duplicateKeyType: "Zwei vertraute Schlüssel desselben Typs: Vertraue den Schlüsseln, die der Host jetzt vorlegt.",
-		testTimedOut: "Der Test hat zu lange gedauert und wurde angehalten: Teste erneut.",
+		testTimedOut: "Der Test hat zu lange gedauert und wurde abgebrochen: Teste erneut.",
 		notOnWindows:
 			"SSH-Hosts sind unter Windows noch nicht verfügbar: An Pi Roam für Windows wird gearbeitet (ERNDL-1059).",
 	} satisfies Partial<MessagesOf<typeof messages>>,

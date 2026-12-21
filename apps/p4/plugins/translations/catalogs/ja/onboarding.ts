@@ -49,7 +49,7 @@ export const catalog = {
 		toolEditNote: "ファイルの一部を変更します。",
 		toolBash: "Bash",
 		toolBashNote: "シェルでコマンドを実行します。",
-		agentsText: "AGENTS.mdファイルは、自分とプロジェクトについてエージェントに伝えます。",
+		agentsText: "AGENTS.mdファイルを使うと、自分やプロジェクトについてエージェントに伝えられます。",
 		agentsServerGlobal: "自分用（このコンピューター）",
 		agentsServerGlobalNote: "~/.config/pi/AGENTS.md：好みの作業の進め方を、すべてのセッションに伝えます。",
 		agentsMachineGlobal: "自分用（他のマシン）",

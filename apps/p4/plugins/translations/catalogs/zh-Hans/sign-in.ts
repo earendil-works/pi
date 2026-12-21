@@ -2,6 +2,7 @@
 
 import { formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/sign-in";
+import { spaced } from "./spacing.ts";
 
 /** When a device link stops working: its hour and minute. */
 const UNTIL: Intl.DateTimeFormatOptions = { hour: "numeric", minute: "2-digit" };
@@ -15,7 +16,7 @@ export const catalog = {
 		link: "登录链接",
 		signingIn: "正在登录…",
 		linkUsed: "此链接已用完或已过期。",
-		stillSignedIn: (name: string) => `你已经以 ${name} 的身份登录。`,
+		stillSignedIn: (name: string) => `你已经以${spaced(name)}的身份登录。`,
 		nextTime: (address: string) => `下次请在 ${address} 打开 Pi：此浏览器会保持登录状态。`,
 		continueToPi: "继续前往 Pi",
 		yourName: "你的名字",
@@ -28,7 +29,7 @@ export const catalog = {
 		refusedGroupGone: "此链接要将你加入的群组已不存在。请向发送者索取新链接。",
 		linkFailed: "出了点问题。请重新加载页面后重试。",
 		ownerNotSignedOut: "无法在此让所有者退出登录。",
-		noAccess: (owner: string) => `你没有访问此 Pi 的权限。请让 ${owner} 与你共享。`,
+		noAccess: (owner: string) => `你没有访问此 Pi 的权限。请让${spaced(owner)}与你共享。`,
 		relayedSignInFailed: "无法让你登录此 Pi。请重新加载后重试。",
 		signInAnotherDevice: "登录另一台设备",
 		deviceLinkHint: "一次性链接可让另一个浏览器或设备以你的身份登录。请在那里打开链接，或扫描其二维码。",

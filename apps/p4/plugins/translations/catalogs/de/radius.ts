@@ -15,7 +15,7 @@ export const catalog = {
 		tickManage: "Verwalten",
 		tickEdit: "Bearbeiten",
 		signedOutHint:
-			"Melde dieses Pi bei Radius an, um Radius-Modelle, -Werkzeuge, -Rechner und den Fernzugriff zu nutzen. Radius stellt die Nutzung deiner Organisation in Rechnung.",
+			"Melde dieses Pi bei Radius an, um Radius-Modelle, -Werkzeuge, -Rechner und den Fernzugriff zu nutzen. Radius stellt deiner Organisation die Nutzung in Rechnung.",
 		signIn: "Bei Radius anmelden",
 		signingIn: "Wird bei Radius angemeldet…",
 		signedInAs: "Angemeldet als",
@@ -161,7 +161,7 @@ export const catalog = {
 		remoteOpen: "In Radius öffnen",
 		ownerOnlyRemote: "Nur ein Eigentümer dieses Pi kann den Fernzugriff ein- oder ausschalten.",
 		remoteName: "Name",
-		remoteNameHint: "So nennt Radius dieses Pi. Lass es leer, um den Namen dieses Geräts zu verwenden.",
+		remoteNameHint: "So nennt Radius dieses Pi. Lass das Feld leer, um den Namen dieses Geräts zu verwenden.",
 		remoteNameSave: "Speichern",
 		remoteNameLimit: (limit: number) => `Der Name darf höchstens ${formatNumber(limit)} Zeichen lang sein.`,
 		ownerOnlyName: "Nur ein Eigentümer dieses Pi kann seinen Namen bei Radius ändern.",

@@ -27,6 +27,6 @@ export const catalog = {
 		cardHandoff: "컨텍스트 인계 완료",
 		cardHandingOff: "컨텍스트 인계 중",
 		cardHandoffTimes: (count: number) =>
-			count === 1 ? "컨텍스트 인계 완료" : `컨텍스트 ${formatNumber(count)}번 인계 완료`,
+			count === 1 ? "컨텍스트 인계 완료" : `컨텍스트 인계 ${formatNumber(count)}번 완료`,
 	} satisfies MessagesOf<typeof messages>,
 } satisfies Translation;

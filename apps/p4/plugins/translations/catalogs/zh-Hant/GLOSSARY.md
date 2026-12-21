@@ -18,7 +18,8 @@ change. The README's "Translating" says how the work goes.
 - **Punctuation:** full-width in Chinese text: `，` `。` `：` `；` `？` `！` `（）`, quotes `「」` (nested `『』`),
   ellipsis `…`. An English colon joining two clauses becomes `：`.
 - **Spacing:** one half-width space between Chinese and Latin letters or digits (`Git 分支`, `3 個檔案`), none next
-  to full-width punctuation.
+  to full-width punctuation. A parameter that may be either (a name, a place, a title) gets its space from the
+  helpers in `spacing.ts` (`afterHan`, `beforeHan`, `spaced`), never a fixed one.
 - **Kept as is:** product and protocol names and code: Pi, Pi Roam, Radius, MCP, SSH, Git, GitHub, npm, Node,
   AGENTS.md, JSON, URL, HTTP, API, OAuth, Token; file names, commands, keys, anything in backticks; keyboard keys
   (Esc, Enter, ⌘K).
@@ -71,7 +72,8 @@ change. The README's "Translating" says how the work goes.
 | Make / Move / Rename / Share (ticks) | 建立 / 移動 / 重新命名 / 共用 | |
 | Disable (the Hide tick's label) | 停用 | as in 在此停用 |
 | Present (workspace tick: being let in and seen there) | 在場 | |
-| Request (tick); a request; Inbox | 請求; 請求; 收件匣 | |
+| Request (tick); a request; Inbox | 請求; 請求; 收件匣 | 收件匣 is the requests' Inbox only |
+| a session's inbox (who may message it; label "Messages from other sessions") | 訊息接收設定 (label: 來自其他工作階段的訊息) | never 收件匣; Set a session's inbox → 已變更工作階段的訊息接收設定 |
 | elevation (Admin for a while, given by a person) | 權限提升 | ask for Admin: 申請管理員權限 |
 | Take back (an elevation) | 收回 | |
 | Private | 私人 | |
@@ -142,7 +144,7 @@ change. The README's "Translating" says how the work goes.
 | QR code; orange | QR 碼; 橘色 | |
 | durations | 毫秒 / 秒 / 分 | |
 | a list joined in a sentence | 、 | |
-| a value that may be Latin or Chinese next to Chinese text | the catalog's spacing helper (`spaced`, `afterHan` in `coding.ts`) | the space only beside Latin letters and digits |
+| a value that may be Latin or Chinese next to Chinese text (a name, a place, a title, a kind, an app, a session, a file) | the shared spacing helpers in `spacing.ts`: `afterHan` (after Chinese), `beforeHan` (before), `spaced` (between) | the space unless the value's edge is Chinese or full-width punctuation; a fixed space only beside values always Latin or digits (numbers, paths, commands, versions, keys) |
 | Work here (machine tick) | 在此工作 | in a sentence: 「在此工作」權限 |
 | someone (unknown author) | 某人 | not 某位使用者 |
 | Session info (pane); composer | 工作階段資訊; 輸入框 | |
@@ -158,3 +160,12 @@ change. The README's "Translating" says how the work goes.
 | SSH: public / private key; passphrase; fingerprint; identity file; jump host | 公開金鑰 / 私密金鑰; 密碼短語; 指紋; 身分檔案; 跳板主機 | |
 | Chat mode; Cache hit rate | 聊天模式; 快取命中率 | |
 | a value shown as a pill in a sentence (coding start screen) | no `spaced()` | the page trims the words around the pill |
+| key binding (a command's keys) | 快速鍵 | `N commands changed by you` → `您已變更 N 個指令的快速鍵` |
+| lock (a policy's); held closed | 鎖定; 維持鎖定 | not 封鎖 |
+| Requested (a version range) | 要求版本 | `要求版本 ${wanted}，目前執行 ${running}` |
+| return address (OAuth redirect) | 回呼網址 | |
+| Dismiss (an upload's row) | 清除 | 關閉 reads as stopping it |
+| a nearer setting (of a place below) | 較近層級的…設定 | |
+| people counted without a noun | 人 | `N 人有存取權`, `+ N 人`; 另外 N 位 for "N more" after names |
+| comes with this place (fixed) | 此位置內建 | `固定：此位置內建` |
+| a run summary's part | starts with 已… as the other parts | `已在白板上執行 N 個步驟` |

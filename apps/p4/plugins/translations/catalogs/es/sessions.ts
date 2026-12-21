@@ -67,7 +67,7 @@ export const catalog = {
 		cardMoved: (folder: string) => `Se movió a ${folder}`,
 		cardEditing: (settings: string) => `Cambiando ${settings}`,
 		cardEditingSession: "Cambiando la sesión",
-		cardEdited: (settings: string) => `Se cambió ${settings}`,
+		cardEdited: (settings: string) => `Ajustes cambiados: ${settings}`,
 		cardEditedSession: "Sesión cambiada",
 		cardEditedTimes: (count: number, place: "first" | "later") =>
 			count === 1
@@ -100,7 +100,7 @@ export const catalog = {
 		deleteNamed: (name: string) => `Eliminar «${name}»…`,
 		deleteTitle: (name: string) => `¿Eliminar «${name}»?`,
 		deleteText:
-			"Se elimina con todo lo que contiene: los lugares y sesiones que hay debajo y todos los elementos que hay en ellos, incluidos los que no puedes ver. No se puede deshacer.",
+			"Se elimina con todo lo que contiene: los lugares y sesiones inferiores y todos los elementos que hay en ellos, incluidos los que no puedes ver. No se puede deshacer.",
 		deleteAct: "Eliminar",
 		archivedHeading: "Archivados",
 		nothingArchived: "No hay nada archivado.",

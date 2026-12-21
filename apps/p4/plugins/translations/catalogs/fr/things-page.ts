@@ -156,7 +156,7 @@ export const catalog = {
 		nameMissing: "Donnez-lui un nom.",
 		nameTooLong: (max: number) => `Le nom ne doit pas dépasser ${formatNumber(max)} caractères.`,
 		allKinds: "Tous les types",
-		notOffered: "Vous ne pouvez pas créer ceci ici.",
+		notOffered: "Vous ne pouvez pas le créer ici.",
 		privateChoice: "Privé",
 		privateChoiceHint: "Visible uniquement par vous et les personnes que vous ajoutez.",
 		search: "Rechercher",
@@ -207,7 +207,7 @@ export const catalog = {
 		peopleWithAccess: "Personnes ayant accès",
 		shareByLink: "Partager par lien",
 		shareByLinkNote:
-			"Pour les personnes qui ne sont pas encore dans ce Pi : toute personne disposant du lien entre avec le rôle qu’il attribue.",
+			"Pour les personnes qui ne sont pas encore dans ce Pi : toute personne disposant du lien obtient le rôle qu’il attribue.",
 		inviteByLink: (name: string) =>
 			name === "" ? "Inviter une nouvelle personne par lien" : `Inviter « ${name} » par lien`,
 		newGroupNamed: (name: string) => (name === "" ? "Nouveau groupe" : `Nouveau groupe « ${name} »`),
@@ -305,7 +305,7 @@ export const catalog = {
 		deleteTitle: (name: string) => `Supprimer « ${name} » ?`,
 		deleteOpen: "Supprimer…",
 		deletePlaceText:
-			"Tout ce qu’il contient est supprimé avec lui : les emplacements en dessous et tous les éléments qui s’y trouvent, y compris ceux que vous ne voyez pas. Cette action est irréversible.",
+			"Tout son contenu est également supprimé : les emplacements en dessous et tous les éléments qui s’y trouvent, y compris ceux que vous ne voyez pas. Cette action est irréversible.",
 		deleteNote: "« Supprimer » le supprime pour tout le monde, partout.",
 		hideNote: (place: string) =>
 			`« Désactiver ici » le désactive dans cet emplacement et en dessous ; il reste dans ${place}.`,
@@ -391,7 +391,7 @@ export const catalog = {
 		openGroup: "Ouvrir le groupe",
 		noShareHere: "Vous ne pouvez pas modifier les rôles à cet endroit.",
 		inviteRole: "Rôle attribué",
-		inviteTargetGone: "N’est plus disponible",
+		inviteTargetGone: "Plus disponible",
 		inviteUses: "Utilisations",
 		usesNumber: "Un nombre",
 		usesUnlimited: "Illimité",

@@ -1,6 +1,7 @@
 // Traditional Chinese catalog for pi.things.
 
 import type { MessagesOf, thingsMessages as messages, Translation } from "@earendil-works/p4/v1";
+import { afterHan, spaced } from "./spacing.ts";
 
 export const catalog = {
 	namespace: "pi.things",
@@ -49,11 +50,11 @@ export const catalog = {
 		personLocallyManaged: "這位使用者由 Pi 管理。",
 		machineOwnerStays: "此 Pi 本身的擁有者始終是擁有者：擁有者連結會以其身分登入。",
 		fromAboveOnly: "只有繼承的項目可以在此停用或啟用。",
-		staysPrivate: "只要其代理在此處以外擁有角色，此處就會維持私人。",
+		staysPrivate: "只要其代理在此處以外擁有角色，此處就會維持為私人。",
 		ownerRow: "擁有者在全域的角色隨擁有者身分而來，無法在此變更。",
 		roleUnknown: "此處不提供此角色。",
 		noRoleThere: "對方在此處沒有角色：請先給予一個角色。",
-		linkNotOpen: "此連結已不再開放，因此無法顯示透過它加入的使用者：請撤銷連結，但不移除任何使用者。",
+		linkNotOpen: "此連結已不再開放，因此無法顯示透過它加入的使用者：請只撤銷連結，不要一併移除使用者。",
 		leafHoldsNoWorkspaces: "此處無法包含工作區。",
 		appliesOnlyBelow: "此項目只適用於在其下層建立的工作區，而此位置沒有任何下層工作區。",
 		mayNotMake: "您不能在此建立此項目。",
@@ -76,9 +77,9 @@ export const catalog = {
 		makeRefused: "無法建立此項目：在此期間有內容已變更。請再試一次。",
 		keptArchived: "此項目已封存。請還原後再使用。",
 		fixedStays: "此項目屬於其工作區，無法移除或移動。",
-		keptStaysPi: (file: string) => `已在此 Pi 的 ${file} 中設定。請編輯該檔案以變更或移除。`,
-		keptStaysAdmin: (file: string) => `由這台機器的系統管理員在 ${file} 中設定。`,
-		keptStaysOrganization: (file: string) => `由您的組織在 ${file} 中設定。`,
+		keptStaysPi: (file: string) => `已在此 Pi 的${spaced(file)}中設定。請編輯該檔案以變更或移除。`,
+		keptStaysAdmin: (file: string) => `由這台機器的系統管理員在${spaced(file)}中設定。`,
+		keptStaysOrganization: (file: string) => `由您的組織在${spaced(file)}中設定。`,
 		staleConfig: "其設定檔在此期間已變更：以較新的狀態為準。",
 		keptOtherwise: "已有其他項目使用此 ID：不會由此檔案管理。",
 		keptChanged: "此項目已不再由此檔案管理。",
@@ -129,7 +130,7 @@ export const catalog = {
 					: "已改在 pi.json 中設定。",
 		policyPushUnanswered: "推送未完成。",
 		policyPushFailed: "推送失敗。將會重試。",
-		policyLockWaiting: (seed: string): string => `正在等待 ${seed}`,
+		policyLockWaiting: (seed: string): string => `正在等待${afterHan(seed)}`,
 		policyLockFieldFailed: (field: string): string => `無法套用 ${field}`,
 		policyLockNotHeld: "儲存區未保有鎖定的值。",
 		policyLockFailed: "無法套用。",

@@ -15,8 +15,9 @@ goes.
 - **No pronouns** where Japanese leaves them out: no あなた. `your settings` → `設定` or `自分の設定` where the
   contrast matters.
 - **Punctuation:** full-width in Japanese text: `、` `。` `「」` (quoting names and titles) `（）` `？` `！` `：`.
-  An English colon joining two clauses becomes `：` or two sentences. No sentence-final `。` on labels and titles;
-  a full sentence ends with `。`. Ellipsis: `…`.
+  An English colon joining two clauses becomes two sentences or `〜ため、`, never `：`; `：` stays only after a label
+  or state that introduces a value (`読み取り元：`, `ロールの付与先：${name}`, `ここでは無効：…`). No sentence-final `。`
+  on labels and titles; a full sentence ends with `。`. Ellipsis: `…`.
 - **Spacing:** no space between Japanese and Latin letters or digits: `Gitブランチ`, `3件`, `${name}を削除`. A
   number and a Latin unit keep theirs: `${size} KB`.
 - **already:** すでに, never 既に.
@@ -173,3 +174,13 @@ goes.
 | roster group | 同期されたグループ | |
 | lock states: Held closed; Not in force | 利用不可のまま; 未適用 | |
 | a colon joining two clauses in an explanation | two sentences or `〜ため、` | not `：` |
+| a session's inbox (agent to agent: who may message a session) | メッセージ受信設定; its Settings heading: 他のセッションからのメッセージ | never 受信トレイ, the requests' Inbox; cards: セッションのメッセージ受信設定を読み取り / 変更 |
+| its own messages (a session's) | このセッションが送ったメッセージ | 自分 is the reader |
+| Remove (a card, done): a role; a member from a group | ロールを解除; メンバーを除外 | 外す reads as a command on a card |
+| can't be removed or moved (a fixed thing) | 外したり移動したりはできません | nothing would be deleted |
+| a run summary's part where the English drops the count at 1 ("Ran a command", "Used read") | no count at 1: `コマンドを実行`, `readを使用`; else `コマンドを${n}件実行` | "once" and "one" in the English keep `1回` / `1件` |
+| `${role}` access (a request's title) | `${role}ロール` | |
+| privacy (a heading) | 非公開設定 | |
+| Pending (no result yet) | 結果待ち | 保留中 means put on hold |
+| file states (Git): Renamed / Type changed | 名前変更 / 種類変更 | nouns, not the button form 名前を変更 |
+| not removed everywhere yet (a plugin turned off) | まだ一部で停止していません | not 削除: no files go |

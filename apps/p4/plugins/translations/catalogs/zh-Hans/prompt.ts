@@ -2,6 +2,7 @@
 
 import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/prompt";
+import { spaced } from "./spacing.ts";
 
 export const catalog = {
 	namespace: "pi.prompt",
@@ -48,7 +49,7 @@ export const catalog = {
 		skillMentionOnly: "仅在用 @ 提及时使用。",
 		skillNameUnusable: "名称太长，无法用 @ 提及。",
 		noDescription: "无描述。",
-		nameTaken: (by: string) => `名称已被 ${by} 占用。`,
+		nameTaken: (by: string) => `名称已被${spaced(by)}占用。`,
 		skillMention: "技能",
 		templatesTitle: "提示词模板",
 		templatesHidden: "此处已停用：此处及下级不提供任何提示词模板。",

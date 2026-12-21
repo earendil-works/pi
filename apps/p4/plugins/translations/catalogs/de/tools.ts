@@ -62,7 +62,7 @@ export const catalog = {
 		readFrom: (from: number) => `Ab Zeile ${from}`,
 		exitCode: (code: number) => `Exit-Code ${code}`,
 		timedOut: "Zeit abgelaufen",
-		cardAborted: "abgebrochen",
+		cardAborted: "Abgebrochen",
 		terminal: "Terminal",
 		changes: "Änderungen",
 		content: "Inhalt",

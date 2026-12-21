@@ -70,7 +70,7 @@ export const catalog = {
 		addressChanged: "La dirección del servidor cambió mientras iniciabas sesión. Vuelve a iniciar sesión.",
 		stdioNeedsDevice: "Solo quien puede usar Este dispositivo puede ejecutar un programa en él.",
 		notConnected: "El servidor no está conectado.",
-		movingToSource: "Pasando a la dirección a la que se trasladó su inicio de sesión.",
+		movingToSource: "Cambiando a la nueva dirección de su inicio de sesión.",
 		sourceFixed:
 			"La dirección de este servidor y la forma en que Pi inicia sesión en él vienen de otra parte de Pi y no se pueden cambiar aquí.",
 		sourceGoneLabel: "una cuenta que ya no está",
@@ -78,8 +78,8 @@ export const catalog = {
 		keptField: (file: string) => `Su dirección se define en ${file} y no se puede cambiar aquí.`,
 		managedBy: (label: string) => `Dirección e inicio de sesión: ${label}`,
 		filesTitle: "mcp.json",
-		filesTickRead: "Ver de qué archivos se ejecutan los servidores",
-		filesTickEdit: "Cambiar de qué archivos se ejecutan los servidores",
+		filesTickRead: "Ver qué archivos mcp.json ejecutan sus servidores",
+		filesTickEdit: "Cambiar qué archivos mcp.json ejecutan sus servidores",
 		filesNote:
 			"Las sesiones inician programas y se conectan a servidores desde el equipo donde trabajan los agentes. Usa solo archivos de confianza.",
 		machineFile: "El archivo del equipo",

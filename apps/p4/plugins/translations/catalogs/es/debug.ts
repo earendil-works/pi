@@ -54,7 +54,7 @@ export const catalog = {
 
 		// Overview
 		session: "Sesión",
-		sessionId: "Id de la sesión",
+		sessionId: "ID de la sesión",
 		mainConversation: "Conversación principal",
 		model: "Modelo",
 		modelProvider: "Proveedor de modelos",
@@ -64,7 +64,7 @@ export const catalog = {
 		runState: "Ejecución",
 		lastActivity: "Última actividad",
 		workerProcess: "Proceso de trabajo",
-		pid: "Id del proceso",
+		pid: "ID del proceso",
 		runtime: "Entorno de ejecución",
 		uptime: "Tiempo en ejecución",
 		memory: "Memoria (RSS)",

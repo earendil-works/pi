@@ -11,11 +11,11 @@ export const catalog = {
 		defaultsTitle: "Valeurs par défaut des sessions",
 		defaultsFolderNotPlaced: "Le dossier est introuvable sur sa machine.",
 		defaultsHidden:
-			"Sans valeurs par défaut héritées, les nouvelles sessions démarrent partagées, sans modèle et avec un nouveau dossier temporaire sur Cet appareil.",
+			"Sans valeurs par défaut héritées, les nouvelles sessions démarrent partagées, sans modèle et avec un nouveau dossier temporaire sur « Cet appareil ».",
 		sessionTitle: "Session",
 		sessionsTitle: "Sessions",
 		sessionMention: "session",
-		fixedLine: "Fait partie de cette session : impossible de le retirer ou de le déplacer.",
+		fixedLine: "Fait partie de cette session : impossible de le supprimer ou de le déplacer.",
 		tickRead: "Lire",
 		tickSend: "Envoyer",
 		tickStop: "Arrêter",
@@ -100,7 +100,7 @@ export const catalog = {
 		deleteNamed: (name: string) => `Supprimer « ${name} »…`,
 		deleteTitle: (name: string) => `Supprimer « ${name} » ?`,
 		deleteText:
-			"Tout ce qu’il contient est supprimé avec lui : les emplacements et sessions en dessous, et tous les éléments qui s’y trouvent, y compris ceux que vous ne voyez pas. Cette action est irréversible.",
+			"Tout son contenu est également supprimé : les emplacements et sessions en dessous, et tous les éléments qui s’y trouvent, y compris ceux que vous ne voyez pas. Cette action est irréversible.",
 		deleteAct: "Supprimer",
 		archivedHeading: "Archivés",
 		nothingArchived: "Rien n’est archivé.",

@@ -8,7 +8,7 @@ export const catalog = {
 	locale: "fr",
 	messages: {
 		noWork:
-			"Pour appliquer des modifications, redémarrer, activer ou désactiver des plugins et modifier les sources de plugins, les agents de cette session ont besoin du droit Travailler sur Cet appareil.",
+			"Pour appliquer des modifications, redémarrer, activer ou désactiver des plugins et modifier les sources de plugins, les agents de cette session ont besoin du droit Travailler sur « Cet appareil ».",
 		notStartable: (problems: string) =>
 			`Pas de redémarrage : le serveur ne démarrerait pas avec le code source dans son état actuel ; il continue de tourner. ${problems}`,
 		olderBase:
@@ -107,7 +107,7 @@ export const catalog = {
 		cardRetries: (count: number, place: "first" | "later") =>
 			count <= 1
 				? `${place === "first" ? "Nouvelle" : "nouvelle"} tentative effectuée pour une source de plugins`
-				: `${place === "first" ? "Nouvelle" : "nouvelle"} tentative effectuée ${formatNumber(count)} fois pour des sources de plugins`,
+				: `${formatNumber(count)} nouvelles tentatives pour des sources de plugins`,
 		cardInstallingSource: (source: string) => `Installation de ${source}`,
 		cardInstalledSource: (source: string) => `${source} installé`,
 		cardRemovingSource: (source: string) => `Retrait de ${source}`,
@@ -141,7 +141,7 @@ export const catalog = {
 		itemOpenPlugins: "Ouvrir Plugins",
 		toolsTitle: "Outils de plugins",
 		toolsNote:
-			"Les agents peuvent modifier ce qui s’exécute sur ce Pi. Ces outils nécessitent le droit Travailler sur Cet appareil.",
+			"Les agents peuvent modifier ce qui s’exécute sur ce Pi. Ces outils nécessitent le droit Travailler sur « Cet appareil ».",
 		toolsHidden: "Désactivé ici : les agents d’ici et en dessous n’ont aucun outil de plugins.",
 		groupRuntime: "Serveur et diagnostic",
 		groupPlugins: "Plugins installés",

@@ -26,7 +26,7 @@ export const catalog = {
 		refusedExpired: "Ce lien a expiré. Demandez-en un nouveau à la personne qui vous l’a envoyé.",
 		refusedGone: "L’emplacement auquel mène ce lien n’existe plus.",
 		refusedInviter:
-			"La personne qui a créé ce lien ne peut plus inviter personne ici. Demandez un nouveau lien à quelqu’un sur place.",
+			"La personne qui a créé ce lien ne peut plus inviter personne ici. Demandez un nouveau lien à une personne de cet emplacement.",
 		refusedGroupGone:
 			"Le groupe auquel ce lien vous ajoute n’existe plus. Demandez un nouveau lien à la personne qui vous l’a envoyé.",
 		linkFailed: "Une erreur s’est produite. Rechargez la page pour réessayer.",

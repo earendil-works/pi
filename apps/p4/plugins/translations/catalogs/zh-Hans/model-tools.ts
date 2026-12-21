@@ -11,7 +11,7 @@ export const catalog = {
 		hiddenLine: "此处已停用：此处及下级的智能体不会获得模型工具。",
 		tickRead: "查看哪些工具已开启",
 		tickUse: "使用已开启的工具",
-		tickEdit: "开启和关闭工具",
+		tickEdit: "开启或关闭工具",
 		toolsNote: "智能体使用你的模型提供商所提供的图像模型和分类模型。",
 		toolClassifiers: "对文本和图片分类",
 		toolClassifiersLine: "返回标签、分数或“是/否”回答。",

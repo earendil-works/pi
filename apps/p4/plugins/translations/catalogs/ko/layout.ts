@@ -14,7 +14,7 @@ export const catalog = {
 		closeRight: "오른쪽 탭 닫기",
 		closeAll: "모두 닫기",
 		openTabs: (count: number) => `탭 · ${formatNumber(count)}`,
-		unseen: "새 내용",
+		unseen: "새로 열림",
 		tabs: "탭",
 		groupMenu: "탭 작업",
 		focusLeft: "왼쪽 창으로 포커스 이동",

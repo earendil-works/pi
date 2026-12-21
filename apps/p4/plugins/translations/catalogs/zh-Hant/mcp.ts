@@ -2,6 +2,7 @@
 
 import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/mcp";
+import { afterHan } from "./spacing.ts";
 
 export const catalog = {
 	namespace: "pi.mcp",
@@ -54,11 +55,11 @@ export const catalog = {
 		signInNeeded: "伺服器要求您登入。",
 		signInAgainNeeded: "伺服器要求您重新登入。",
 		signInBrowser: "在瀏覽器中登入",
-		signInLoopback: "改用本機返回網址",
+		signInLoopback: "改用本機回呼網址",
 		signInAction: "登入",
 		signInAgainAction: "重新登入",
 		signOut: "登出",
-		signInRequestTitle: (name: string) => (name === "" ? "登入 MCP 伺服器" : `登入 ${name}`),
+		signInRequestTitle: (name: string) => (name === "" ? "登入 MCP 伺服器" : `登入${afterHan(name)}`),
 		signInRequestFinish: "完成",
 		signInRequestDecline: "拒絕",
 		signInRequestUnavailable: "您無法在此登入此伺服器。",
@@ -70,7 +71,7 @@ export const catalog = {
 		sourceFixed: "此伺服器的網址，以及 Pi 登入此伺服器的方式，來自 Pi 的其他部分，無法在此變更。",
 		sourceGoneLabel: "已不存在的帳號",
 		sourceGoneProblem: "Pi 用來登入此伺服器的帳號已不在 Pi 中。",
-		keptField: (file: string) => `其網址設定於 ${file}，無法在此變更。`,
+		keptField: (file: string) => `其網址設定於${afterHan(file)}，無法在此變更。`,
 		managedBy: (label: string) => `網址與登入：${label}`,
 		filesTitle: "mcp.json",
 		filesTickRead: "查看哪些檔案的伺服器會執行",

@@ -8,7 +8,7 @@ export const catalog = {
 	locale: "ko",
 	messages: {
 		kindTitle: "코딩 도구",
-		hiddenLine: "여기서 비활성화됨: 여기와 그 아래의 에이전트는 코딩 도구를 받지 않습니다.",
+		hiddenLine: "여기서 비활성화됨: 여기와 그 아래의 에이전트에게는 코딩 도구가 제공되지 않습니다.",
 		tickRead: "켜진 도구와 한도 보기",
 		tickUse: "켜진 도구 사용",
 		tickEdit: "도구 켜고 끄기 및 한도 변경",

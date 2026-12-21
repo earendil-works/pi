@@ -32,7 +32,7 @@ export const catalog = {
 		others: (hosts: string) => `他のプラグインが許可しているホスト名：${hosts}。`,
 		onlyLocal: "他のホスト名へのリクエストは拒否されます。localhostは常に使えます。",
 		notHost:
-			"ホスト名ではありません：英字、数字、ドット、ハイフンを使い、ポートはコロンの後に指定します（example.com:8443）。",
+			"ホスト名ではありません。英字、数字、ドット、ハイフンを使い、ポートはコロンの後に指定します（example.com:8443）。",
 		already: "すでに一覧にあります。",
 		tooMany: "ホスト名は最大32個までです。",
 		signInElsewhere: "別のデバイスからサインイン",

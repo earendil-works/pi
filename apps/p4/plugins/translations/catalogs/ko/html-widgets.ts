@@ -18,7 +18,7 @@ export const catalog = {
 		goToNewest: "최신 버전으로 이동",
 		errors: (count: number) => `오류 ${formatNumber(count)}개`,
 		makeHtml: "HTML",
-		makeMissing: "위젯의 HTML을 붙여 넣으세요.",
+		makeMissing: "위젯의 HTML을 붙여넣으세요.",
 		noVersion: "이 버전의 위젯이 여기에 없습니다.",
 		noSignIn: "위젯을 열려면 로그인해야 합니다.",
 		editNotFound: "바꿀 텍스트가 위젯에 없습니다.",

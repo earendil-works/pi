@@ -36,7 +36,7 @@ export const catalog = {
 		stoppedWhy: (error: string) => `중지됨: ${error}`,
 		since: (at: number) => `${formatTime(at, WHEN)}부터`,
 		more: "세션 더 보기",
-		aSession: "이름 없는 세션",
+		aSession: "세션",
 		noSession: "이 세션은 더 이상 없습니다.",
 		targetSuperseded: "더 최근에 선택한 백업 위치가 저장되었습니다.",
 		policyWaitsForTarget: "유효한 대상을 기다리는 중입니다.",

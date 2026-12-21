@@ -132,3 +132,13 @@ goes.
 | Kill (a terminal); exit code | 강제 종료; 종료 코드 | |
 | counter for places | 곳 | `위치 3곳` |
 | revoke (invite links too) | 철회 | |
+| inbox (a session's: who may message it) | 메시지 수신 설정 | its setting's label `다른 세션의 메시지`; 받은 편지함 is only the requests' Inbox |
+| Docs (the docs kind and plugin) | Pi Roam 문서 | 문서 alone is a Markdown document |
+| until taken back (an elevation) | 회수할 때까지 | |
+| Last used … | 마지막 사용: … | |
+| N times (a done card's count) | `구성 읽기 ${n}번 완료` | the count after the action, never `구성 ${n}번 읽기` (reads as "item No. n") |
+| Needed by (a plugin's details) | 의존하는 플러그인 | |
+| More for ${name}; Actions for ${name} (a menu's label) | `${name} 기타 작업`; `${name} 관련 작업` | 추가 is Add |
+| New (a pane opened unseen) | 새로 열림 | |
+| paste | 붙여넣기 | one word |
+| This device in a sentence | 이 기기 | no quotes |

@@ -71,6 +71,6 @@ export const catalog = {
 		addMoreProviders: "プロバイダーをさらに追加",
 		backToModels: "モデルに戻る",
 		guestLead: "共有されたものをアプリで開く",
-		guestNothing: "このPiで共有されているものはまだありません。",
+		guestNothing: "このPiで自分と共有されているものはまだありません。",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

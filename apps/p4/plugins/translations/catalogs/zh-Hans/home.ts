@@ -50,7 +50,7 @@ export const catalog = {
 		global: "全局",
 		continue: "继续",
 		radius: "Radius",
-		openAnywhere: "随时随地打开此 Pi",
+		openAnywhere: "从任何地方访问此 Pi",
 		backupsOfPi: "此 Pi 的备份",
 		on: "已开启",
 		machines: "机器",

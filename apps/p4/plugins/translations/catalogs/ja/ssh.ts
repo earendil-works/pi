@@ -31,7 +31,7 @@ export const catalog = {
 		publicKey: "公開鍵",
 		copied: "コピーしました",
 		publicKeyHint: "ホストの~/.ssh/authorized_keysに追加してください。たとえばホスト上で次のコマンドを実行します：",
-		install: "パスワードを使ってインストール",
+		install: "パスワードで鍵をインストール",
 		installHint:
 			"Piがパスワードで一度サインインし、自身の鍵を~/.ssh/authorized_keysに追加します。パスワードは保持されません。",
 		privateKey: "秘密鍵",

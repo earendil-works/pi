@@ -11,7 +11,7 @@ export const catalog = {
 	locale: "ja",
 	messages: {
 		requestReviewRole: "ロールを付与…",
-		requestRoleTitle: (role: string) => `エージェントへの${role}のアクセス権`,
+		requestRoleTitle: (role: string) => `エージェントへの${role}ロール`,
 		requestRoleBeneficiary: (asker: string) => `ロールの付与先：${asker}`,
 		requestRoleBeneficiaryHidden: "ロールの付与先：エージェント（セッション名は利用できません）",
 		requestGiveRole: "ロールを付与",
@@ -35,7 +35,7 @@ export const catalog = {
 		requestElevationWeek: "1週間後",
 		requestElevationRenewal: (lasted: string) =>
 			`再度のリクエストです。前回は管理者権限が${lasted}付与されていました。`,
-		requestElevationLastedTakeBack: "取り消されるまで",
+		requestElevationLastedTakeBack: "取り消すまで",
 		requestElevationLastedFor: (minutes: number) => {
 			if (minutes < 60) return `${minutes}分間`;
 			if (minutes < 24 * 60) return `${Math.round(minutes / 60)}時間`;
@@ -101,7 +101,7 @@ export const catalog = {
 		ownersOnly: "オーナーのみ",
 		noneFoundHere: "一致するものはありません。",
 		topFixed: "このPiの最上位です。移動やアーカイブはできません。",
-		fixedLine: "このワークスペースの一部です。削除や移動はできません。",
+		fixedLine: "このワークスペースの一部のため、外したり移動したりはできません。",
 		keptPi: (file: string) =>
 			`このPiの${file}で設定されています。変更または削除するには、このファイルを編集してください。`,
 		keptAdmin: (file: string) => `このマシンの管理者が${file}で設定しています。`,
@@ -136,7 +136,7 @@ export const catalog = {
 		places: "場所",
 		things: "アイテム",
 		configuration: "構成",
-		configurationLine: "通常は上位の場所で設定し、その下位すべてに適用します",
+		configurationLine: "通常は上位の場所で設定し、下位のすべてに適用されます",
 		configurationAside: (end: string) => `構成 · ${end}`,
 		make: "作成",
 		nameMissing: "名前を入力してください。",
@@ -284,7 +284,7 @@ export const catalog = {
 		deleteTitle: (name: string) => `「${name}」を削除しますか？`,
 		deleteOpen: "削除…",
 		deletePlaceText:
-			"中にあるすべてのもの（下位の場所と、そこにあるすべてのアイテム。表示できないものも含む）も一緒に削除されます。この操作は元に戻せません。",
+			"中にあるすべてのもの（下位の場所と、そこにあるすべてのアイテム。自分には見えないものも含む）も一緒に削除されます。この操作は元に戻せません。",
 		deleteNote: "削除すると、すべてのユーザーに対して、すべての場所から削除されます。",
 		hideNote: (place: string) => `「ここで無効化」はこの場所とその下位でオフにします。${place}には残ります。`,
 		hiddenOverride: "ここでは無効：ここと下位にはいずれも適用されません。",

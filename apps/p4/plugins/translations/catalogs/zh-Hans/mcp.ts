@@ -2,6 +2,7 @@
 
 import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/mcp";
+import { afterHan } from "./spacing.ts";
 
 export const catalog = {
 	namespace: "pi.mcp",
@@ -42,7 +43,7 @@ export const catalog = {
 		details: "详细信息",
 		copied: "已复制",
 		unreachable: "无法连接到服务器。请检查网址，以及服务器是否正在运行。",
-		machineHttpUnsupported: "会话所在机器上的 Pi 版本过旧，无法从那里发送请求。请更新它。",
+		machineHttpUnsupported: "会话所在机器上的 Pi 版本过旧，无法从该机器发送请求。请更新它。",
 		httpStatus: (status: number) => `服务器返回了 HTTP ${status}。请检查网址。`,
 		notMcp: "服务器未以 MCP 服务器的方式响应。",
 		serverError: "服务器返回了错误。",
@@ -58,7 +59,7 @@ export const catalog = {
 		signInAction: "登录",
 		signInAgainAction: "重新登录",
 		signOut: "退出登录",
-		signInRequestTitle: (name: string) => (name === "" ? "登录 MCP 服务器" : `登录 ${name}`),
+		signInRequestTitle: (name: string) => (name === "" ? "登录 MCP 服务器" : `登录${afterHan(name)}`),
 		signInRequestFinish: "完成",
 		signInRequestDecline: "拒绝",
 		signInRequestUnavailable: "你无法在此登录此服务器。",

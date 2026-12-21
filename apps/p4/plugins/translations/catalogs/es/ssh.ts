@@ -50,7 +50,7 @@ export const catalog = {
 		unavailable: "No disponible",
 		test: "Probar conexión",
 		testing: "Probando…",
-		stepReach: "Llegar al host",
+		stepReach: "Conectar con el host",
 		stepHostKey: "Clave del host",
 		stepSignIn: "Iniciar sesión",
 		stepPi: "Pi en el host",
@@ -84,7 +84,7 @@ export const catalog = {
 		noPasswordHere:
 			"Este servidor no puede iniciar sesión con contraseña (el OpenSSH de Windows no mantiene conexiones maestras).",
 		notAgent: "Solo el agente de una sesión que trabaje en este equipo puede conectarse a él.",
-		staleHandle: "Este secreto ya no está (se usó o esperó demasiado). Vuelve a introducirlo.",
+		staleHandle: "Este secreto ya no está disponible (ya se usó o caducó). Vuelve a introducirlo.",
 		badKey: "No es una clave privada que Pi pueda usar, o la frase de contraseña es incorrecta.",
 		noSuchHost: "Ese host no existe: comprueba el nombre de host.",
 		refused:
@@ -105,7 +105,7 @@ export const catalog = {
 		connectFailed: "No se pudo conectar con el host: los detalles muestran lo que informó ssh.",
 		backgrounded: "ssh pasó a segundo plano en lugar de mantener la conexión: vuelve a probar.",
 		needsJump:
-			"La configuración SSH de este equipo llega al host a través de un host de salto o un proxy: solo un propietario puede usarlo, iniciando sesión con la configuración SSH de este equipo.",
+			"La configuración SSH de este equipo se conecta al host a través de un host de salto o un proxy: solo un propietario puede usarlo, iniciando sesión con la configuración SSH de este equipo.",
 		credentialsAgain:
 			"Un nuevo host, puerto o clave del host requiere de nuevo la contraseña o la clave: introdúcela junto con el cambio.",
 		savedElsewhere:

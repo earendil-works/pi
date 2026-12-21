@@ -27,7 +27,7 @@ export const catalog = {
 			`Después de iniciar sesión, tu navegador muestra una página que no carga (${address}). Copia la dirección de esa página y pégala aquí.`,
 		chooseMethod: "¿Cómo quieres iniciar sesión?",
 		withBrowser: "Iniciar sesión con tu navegador",
-		pasteCode: "Pegar un código en su lugar",
+		pasteCode: "Pegar un código",
 		codeElsewhere: "Usar un código en otro dispositivo",
 		enterpriseAddress: "La dirección de tu GitHub Enterprise. Déjala vacía para github.com.",
 		pasteProviderCode: (provider: string) => `Inicia sesión allí y después pega el código que muestra ${provider}.`,

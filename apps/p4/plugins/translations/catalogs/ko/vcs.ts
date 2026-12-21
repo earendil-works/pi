@@ -38,7 +38,7 @@ export const catalog = {
 		manyFiles: "변경된 파일이 많습니다. 파일 목록에서 파일을 골라 차이를 보세요.",
 		foldersInList: "파일이 많은 새 폴더는 파일 목록에 있습니다. 그곳에서 파일을 골라 차이를 보세요.",
 		allFiles: "모든 파일",
-		largeDiff: (size: number) => `이 차이는 큽니다(${formatNumber(size)} KB).`,
+		largeDiff: (size: number) => `차이가 큽니다(${formatNumber(size)} KB).`,
 		showDiff: "차이 보기",
 		noChanges: "이 범위에서 변경된 것이 없습니다.",
 		unified: "통합",
@@ -93,7 +93,7 @@ export const catalog = {
 		toolsTitle: "리뷰 도구",
 		toolsNote:
 			"에이전트는 변경 사항 창에서 변경 사항을 리뷰할 수 있습니다. 초안 댓글은 보내기 전까지 나만 볼 수 있습니다.",
-		toolsHidden: "여기서 비활성화됨: 여기와 그 아래의 에이전트는 리뷰 도구를 받지 않습니다.",
+		toolsHidden: "여기서 비활성화됨: 여기와 그 아래의 에이전트에게는 리뷰 도구가 제공되지 않습니다.",
 		toolComments: "댓글 읽기",
 		toolComment: "줄에 댓글 달기",
 		toolReply: "댓글에 답글 달기",

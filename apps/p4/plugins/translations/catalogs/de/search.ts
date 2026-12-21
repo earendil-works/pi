@@ -12,7 +12,7 @@ export const catalog = {
 		messagePlaceholder: "Wort oder Wortgruppe eingeben…",
 		messageSearchIdle: "Nachrichten in allen Sitzungen suchen",
 		messageTooLong: (limit: number) => `Gib höchstens ${formatNumber(limit)} Zeichen ein.`,
-		searching: "Suche läuft…",
+		searching: "Wird gesucht…",
 		messageSearchEmpty: "Keine passenden Nachrichten.",
 		searchMatches: (count: number) => (count === 1 ? "1 Ergebnis" : `${formatNumber(count)} Ergebnisse angezeigt`),
 		searchUnavailable: "Die Nachrichtensuche ist nicht verfügbar.",

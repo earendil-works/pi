@@ -2,6 +2,7 @@
 
 import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/ports";
+import { beforeHan, spaced } from "./spacing.ts";
 
 export const catalog = {
 	namespace: "pi.ports",
@@ -11,8 +12,8 @@ export const catalog = {
 		hiddenLine: "此处已停用：此处及下级的任何人都看不到端口转发，此处及下级的智能体不会获得端口转发工具。",
 		tickRead: "查看端口转发及哪些工具已开启",
 		tickUse: "转发端口",
-		tickManage: "打开和关闭端口转发",
-		tickEdit: "开启和关闭端口转发工具",
+		tickManage: "打开或关闭端口转发",
+		tickEdit: "开启或关闭端口转发工具",
 		toolsHeading: "智能体工具",
 		toolsNote: "智能体可以管理其工作所在机器上的端口转发。",
 		toolList: "列出转发",
@@ -26,7 +27,7 @@ export const catalog = {
 		remoteOff: "远程访问已关闭。所有者可以将其开启以转发端口。",
 		details: "详细信息",
 		copyDetails: "复制详细信息",
-		detailsOf: (name: string) => `${name} 的详细信息`,
+		detailsOf: (name: string) => `${beforeHan(name)}的详细信息`,
 		closeHint: "关闭转发后，将无法再通过其链接访问。",
 		badName: (max: number) => `最多 ${formatNumber(max)} 个字符。`,
 		noForwards: "没有转发的端口。",
@@ -38,8 +39,8 @@ export const catalog = {
 		publicLabel: "任何拥有链接的人",
 		openPublicHint: "不勾选则仅限已登录的所有者访问",
 		publicHint: "关闭时，只有已登录的所有者可以打开此链接。",
-		openedByPerson: (person: string) => `由 ${person} 打开`,
-		openedByAgents: (session: string) => `由 ${session} 的智能体打开`,
+		openedByPerson: (person: string) => `由${spaced(person)}打开`,
+		openedByAgents: (session: string) => `由${spaced(session)}的智能体打开`,
 		openedElsewhere: "不是由此 Pi 打开的",
 		aSession: "某个会话",
 		aPerson: "某人",

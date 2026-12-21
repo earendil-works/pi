@@ -23,7 +23,7 @@ export const catalog = {
 		settingsNote: "Gib einem lokalen Dienst wie einem Entwicklungsserver einen eigenen Link.",
 		sessionNote: "Hier siehst du nur Ports, die die Agenten dieser Sitzung weitergeleitet haben.",
 		unsupported: "Kein Rechner hier unterstützt Portweiterleitung.",
-		signedOut: "Für Portweiterleitungen muss ein Eigentümer dieses Pi bei Radius anmelden.",
+		signedOut: "Ein Eigentümer muss dieses Pi bei Radius anmelden, damit Ports weitergeleitet werden können.",
 		remoteOff: "Der Fernzugriff ist aus. Ein Eigentümer kann ihn für Portweiterleitungen einschalten.",
 		details: "Details",
 		copyDetails: "Details kopieren",
@@ -75,7 +75,7 @@ export const catalog = {
 		forwardClosed: "Geschlossen",
 		noCarrier: "Dieser Rechner kann keine Ports weiterleiten.",
 		ownerOnly:
-			"Nur ein Eigentümer kann Portweiterleitungen öffnen, ändern und schließen: Sie laufen über sein Konto.",
+			"Nur ein Eigentümer kann Portweiterleitungen öffnen, ändern und schließen: Die Weiterleitungen laufen über sein Konto.",
 		notLetIn: "Du darfst die Portweiterleitungen dieses Rechners hier nicht sehen.",
 		noMachine: "Diese Unterhaltung arbeitet auf keinem Rechner und hat daher keine Ports zum Weiterleiten.",
 	} satisfies Partial<MessagesOf<typeof messages>>,

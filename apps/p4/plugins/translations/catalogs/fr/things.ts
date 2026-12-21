@@ -25,7 +25,7 @@ export const catalog = {
 		tickHide: "Désactiver",
 		tickRename: "Renommer",
 		tickShare: "Partager",
-		tickSetHome: "Définir l’accueil pour tout le monde",
+		tickSetHome: "Définir l’app de démarrage pour tout le monde",
 		tickChange: "Gérer le groupe",
 		requestPlaceUnavailable: "L’espace de travail n’est pas disponible.",
 		requestAskerUnavailable: "La personne qui fait la demande n’est plus disponible.",
@@ -63,7 +63,7 @@ export const catalog = {
 		leafHoldsNoWorkspaces: "Ceci ne contient aucun espace de travail.",
 		appliesOnlyBelow:
 			"Ceci ne s’applique qu’aux espaces de travail créés en dessous, et cet emplacement n’en contient aucun.",
-		mayNotMake: "Vous ne pouvez pas créer ceci ici.",
+		mayNotMake: "Vous ne pouvez pas le créer ici.",
 		makePeopleOnly: "Seules les personnes peuvent créer ceci : demandez à quelqu’un.",
 		makeAgentsNoUse: "Les agents ne peuvent pas utiliser ce type, ils ne le créent donc pas.",
 		needsViewer: "Cela nécessite le rôle Lecteur ici.",

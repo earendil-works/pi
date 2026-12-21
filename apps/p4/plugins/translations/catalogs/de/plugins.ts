@@ -9,7 +9,7 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.agent-to-agent": {
 			title: "Agent zu Agent",
 			description:
-				"Der Hauptagent einer Sitzung schreibt den Agenten anderer Sitzungen seines Agentennetzwerks, stellt ihnen Fragen, stoppt sie und antwortet denen, die ihm geschrieben haben.",
+				"Der Hauptagent einer Sitzung schreibt den Agenten anderer Sitzungen seines Agentennetzes, stellt ihnen Fragen, stoppt sie und antwortet denen, die ihm geschrieben haben.",
 		},
 		"pi.auth": {
 			title: "Anmeldemethoden",
@@ -47,12 +47,12 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.context": {
 			title: "Kontextwerkzeuge",
 			description:
-				"Die Werkzeuge der Agenten über ihren eigenen Kontext: frühere Nachrichten ihrer Unterhaltung durchsuchen und lesen, und an einen frischen Kontext übergeben.",
+				"Die Werkzeuge der Agenten über ihren eigenen Kontext: frühere Nachrichten ihrer Unterhaltung durchsuchen und lesen und an einen neuen Kontext übergeben.",
 		},
 		"pi.debug": {
 			title: "Sitzungsinfo",
 			description:
-				"Sitzungsinfo: ein Einblick zur Fehlersuche in eine Sitzung, ihre Unterhaltungen, den aufgelösten Prompt und die Werkzeuge, eine Aufzeichnung jedes Laufs, ihre Durable-Tasks und Dokumente, und wo sie gespeichert ist.",
+				"Sitzungsinfo: ein Einblick zur Fehlersuche in eine Sitzung, ihre Unterhaltungen, den aufgelösten Prompt und die Werkzeuge, eine Aufzeichnung jedes Laufs, ihre Durable-Tasks und Dokumente und wo sie gespeichert ist.",
 		},
 		"pi.docs": {
 			title: "Dokumentation",
@@ -67,12 +67,12 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.files": {
 			title: "Dateien",
 			description:
-				"Die Dateien eines Rechners aus einer Sitzung: Durchsuchen, Vorschauen, Herunter- und Hochladen, und die Anhänge des Eingabefelds.",
+				"Die Dateien eines Rechners aus einer Sitzung: Durchsuchen, Vorschauen, Herunter- und Hochladen sowie die Anhänge des Eingabefelds.",
 		},
 		"pi.harness": {
 			title: "Agenten-Laufzeit",
 			description:
-				"Die Laufzeit des Agenten im Worker einer Sitzung: die Werkzeuge und Teile der Arten, und die Werkzeuge der Agenten für Dinge.",
+				"Die Laufzeit des Agenten im Worker einer Sitzung: die Werkzeuge und Teile der Arten sowie die Werkzeuge der Agenten für Dinge.",
 		},
 		"pi.home": {
 			title: "Startseite",
@@ -86,7 +86,7 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.html-widgets": {
 			title: "HTML-Widgets",
 			description:
-				"HTML-Widgets, die die Agenten schreiben, mit jeder Version aufbewahrt und jeweils in einem eigenen abgeschotteten Rahmen angezeigt.",
+				"HTML-Widgets, die die Agenten schreiben, mit allen Versionen aufbewahrt und jeweils in einem eigenen abgeschotteten Rahmen angezeigt.",
 		},
 		"pi.layout": {
 			title: "Bereichsanordnung",
@@ -95,12 +95,12 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.markdown-documents": {
 			title: "Markdown-Dokumente",
 			description:
-				"Markdown-Dokumente, die Agenten und Personen schreiben, mit jeder Version aufbewahrt, mit Kommentaren, die an den Agenten der Sitzung gehen.",
+				"Markdown-Dokumente, die Agenten und Personen schreiben, mit allen Versionen aufbewahrt, mit Kommentaren, die an den Agenten der Sitzung gehen.",
 		},
 		"pi.mcp": {
 			title: "MCP-Server",
 			description:
-				"Model-Context-Protocol-Server, mit denen Pi sich verbindet, ihre Anmeldungen und Werkzeuge, und die Server der mcp.json-Dateien.",
+				"Model-Context-Protocol-Server, mit denen Pi sich verbindet, ihre Anmeldungen und Werkzeuge sowie die Server der mcp.json-Dateien.",
 		},
 		"pi.mentions": {
 			title: "Erwähnungen",
@@ -115,7 +115,7 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.onboarding": {
 			title: "Bau dein Pi",
 			description:
-				"Eine Tour durch dein echtes Pi für seine Eigentümer: die Dinge in Global, eine Sitzung und ihr Agent, was er erstellt, und dein Pi auf deinem Handy. „Zeig mir alles“ öffnet sie von der Startseite oder aus einer neuen Sitzung in Programmieren.",
+				"Eine Tour durch dein echtes Pi für seine Eigentümer: die Dinge in Global, eine Sitzung und ihr Agent, was er erstellt, und dein Pi auf deinem Handy. „Tour starten“ öffnet sie von der Startseite oder aus einer neuen Sitzung in Programmieren.",
 		},
 		"pi.ports": {
 			title: "Portweiterleitungen",
@@ -134,7 +134,7 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.providers": {
 			title: "Modellanbieter",
-			description: "Die Modellanbieter-Schnittstelle und ihre Arten, und woher eine Anmeldung kommt.",
+			description: "Die Modellanbieter-Schnittstelle und ihre Arten und woher eine Anmeldung kommt.",
 		},
 		"pi.public-address": {
 			title: "Öffentliche Adresse",
@@ -191,11 +191,11 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.things": {
 			title: "Arbeitsbereiche",
 			description:
-				"Die Seiten der Dingeschicht: Einstellungen, Teilen, die Dialoge zum Hinzufügen, Einladen, Verwalten und Verschieben, Personen und Gruppen.",
+				"Die Seiten der Dinge-Schicht: Einstellungen, Teilen, die Dialoge zum Hinzufügen, Einladen, Verwalten und Verschieben, Personen und Gruppen.",
 		},
 		"pi.tools": {
 			title: "Coding-Werkzeuge",
-			description: "Die Coding-Werkzeuge read, write, edit und bash, und ihre Karten in der Unterhaltung.",
+			description: "Die Coding-Werkzeuge read, write, edit und bash sowie ihre Karten in der Unterhaltung.",
 		},
 		"pi.transcript": {
 			title: "Unterhaltung",

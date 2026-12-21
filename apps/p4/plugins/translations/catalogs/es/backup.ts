@@ -81,7 +81,7 @@ export const catalog = {
 		restoreKeyWrong:
 			"Esa clave no abre las credenciales de esta copia de seguridad. No ha cambiado nada: este Pi sigue siendo nuevo.",
 		restoreBack: "Atrás",
-		restoreDone: "Restaurando tu Pi… Esta página se recarga cuando esté listo.",
+		restoreDone: "Restaurando tu Pi… Esta página se recargará cuando esté listo.",
 		radiusSignedOut: "Este Pi no tiene ahora la sesión iniciada en Radius.",
 		radiusOtherOrganization:
 			"Este Pi ha iniciado sesión en una organización de Radius distinta de la que contiene sus copias de seguridad.",
@@ -107,7 +107,7 @@ export const catalog = {
 		stoppedRefused: "El destino de la copia de seguridad rechazó una subida.",
 		invalidTarget: "El destino de la copia de seguridad no se puede usar hasta que lo cambies.",
 		catchUpFailed:
-			"No se pudo hacer la copia de seguridad de esta sesión durante 7 días. Al abrirla se vuelve a intentar.",
+			"Hace 7 días que no se puede hacer la copia de seguridad de esta sesión. Al abrirla se vuelve a intentar.",
 		restoreCancelled: "Se canceló la restauración. No ha cambiado nada: este Pi sigue siendo nuevo.",
 		restoreFailed: "La restauración falló. No ha cambiado nada: este Pi sigue siendo nuevo.",
 		restoreStaged: "La restauración terminó: Pi se reinicia con los datos restaurados.",

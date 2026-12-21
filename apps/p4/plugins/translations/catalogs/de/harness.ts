@@ -18,7 +18,7 @@ export const catalog = {
 			"Wo eine Person sie zum Admin gemacht hat, können Agenten diese Werkzeuge ein- und ausschalten, auch die hier ausgeschalteten.",
 		placesTitle: "Orte und Dinge",
 		placesNote:
-			"Agenten können Orte und Dinge finden, umbenennen, verschieben, archivieren oder löschen. Sie können Personen in der Sitzung Dinge zeigen, Fragen stellen oder eine Rolle anfragen. Wo sie Admin sind, können sie geerbte Dinge deaktivieren, Rollen vergeben und Einladungslinks und Gruppen erstellen.",
+			"Agenten können Orte und Dinge finden, umbenennen, verschieben, archivieren oder löschen. Außerdem können sie Personen in der Sitzung Dinge zeigen, Fragen stellen oder eine Rolle anfragen. Wo sie Admin sind, können sie geerbte Dinge deaktivieren, Rollen vergeben und Einladungslinks und Gruppen erstellen.",
 		placesAccess: "Rollen und Privatsphäre",
 		placesLinks: "Einladungslinks",
 		placesMembership: "Gruppen",
@@ -29,7 +29,7 @@ export const catalog = {
 		placesThings: "Dinge auflisten",
 		placesWorkspaces: "Orte auflisten",
 		placesOpen: "Personen Dinge zeigen",
-		placesOpenLine: "Sie öffnen sich neben der Unterhaltung.",
+		placesOpenLine: "Die Dinge öffnen sich neben der Unterhaltung.",
 		placesRename: "Umbenennen",
 		placesRenameLine: "Die Sitzung, einen Ort oder ein Ding.",
 		placesRemove: "Orte und Dinge löschen",
@@ -81,28 +81,25 @@ export const catalog = {
 		codemodeHidden: "Hier deaktiviert: Agenten hier und darunter erhalten keinen Code-Modus.",
 		tickCodemodeRead: "Ansehen, ob der Code-Modus aktiv ist",
 		tickCodemodeUse: "Den Code-Modus verwenden, wenn er aktiv ist",
-		tickCodemodeEdit: "Den Code-Modus ein- und ausschalten und sein Ausgabelimit ändern",
+		tickCodemodeEdit: "Den Code-Modus ein- und ausschalten und seine Ausgabegrenze ändern",
 		codemodeNote:
 			"Agenten schreiben Skripte, um mehrere Werkzeuge in einem Schritt zu nutzen und nur die nötigen Ergebnisse zurückzugeben.",
 		codemodeSwitch: "Werkzeuge in Skripten nutzen",
 		codemodeSwitchLine:
 			"Die meisten Werkzeuge brauchen den Code-Modus. Ohne ihn bleiben nur direkt aufrufbare Werkzeuge.",
-		codemodeBudget: "Standardlimit für die Ausgabe",
+		codemodeBudget: "Standard-Ausgabegrenze",
 		codemodeBudgetLine: "Agenten können für jedes Skript ein anderes Limit anfordern.",
 		tokens: (count: number) => `${formatNumber(count)} Token`,
 		cardArchivedPlace: "Einen Ort archiviert",
-		cardArchivedTimes: (count: number, place: "first" | "later") =>
-			count === 1 ? `${place === "first" ? "Einen" : "einen"} archiviert` : `${formatNumber(count)} archiviert`,
+		cardArchivedTimes: (count: number) => `${formatNumber(count)} archiviert`,
 		cardArchiving: "Wird archiviert",
 		cardMovedPlace: "Einen Ort verschoben",
 		cardMovedThing: "Ein Ding verschoben",
-		cardMovedTimes: (count: number, place: "first" | "later") =>
-			count === 1 ? `${place === "first" ? "Eines" : "eines"} verschoben` : `${formatNumber(count)} verschoben`,
+		cardMovedTimes: (count: number) => `${formatNumber(count)} verschoben`,
 		cardMoving: "Wird verschoben",
 		cardRemovedPlace: "Einen Ort gelöscht",
 		cardRemovedThing: "Ein Ding gelöscht",
-		cardRemovedTimes: (count: number, place: "first" | "later") =>
-			count === 1 ? `${place === "first" ? "Eines" : "eines"} gelöscht` : `${formatNumber(count)} gelöscht`,
+		cardRemovedTimes: (count: number) => `${formatNumber(count)} gelöscht`,
 		cardRemoving: "Wird gelöscht",
 		cardRenamed: (name: string) => `Umbenannt in „${name}“`,
 		cardRenamedNameless: "Umbenannt",
@@ -111,10 +108,7 @@ export const catalog = {
 		cardRenaming: (name: string) => `Wird umbenannt in „${name}“`,
 		cardRenamingNameless: "Wird umbenannt",
 		cardRestoredPlace: "Einen Ort wiederhergestellt",
-		cardRestoredTimes: (count: number, place: "first" | "later") =>
-			count === 1
-				? `${place === "first" ? "Einen" : "einen"} wiederhergestellt`
-				: `${formatNumber(count)} wiederhergestellt`,
+		cardRestoredTimes: (count: number) => `${formatNumber(count)} wiederhergestellt`,
 		cardRestoring: "Wird wiederhergestellt",
 		cardShowed: "Ein Ding angezeigt",
 		itemShown: "Angezeigt",

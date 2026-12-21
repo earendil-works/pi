@@ -114,6 +114,15 @@ README's "Translating" says how the work goes.
 | Work (machine tick, in text) | „Hier arbeiten“ auf „Dieses Gerät“ | |
 | switch plugins (cards); parent folders; output limits; Pending | umschalten; übergeordnete Ordner; Ausgabegrenzen; Ausstehend | |
 | anyone on this machine | jeder auf diesem Rechner | never jeder Benutzer |
+| a session's inbox (agent to agent: who may message it) | Nachrichtenempfang (`Nachrichtenempfang einer Sitzung festgelegt`) | its Settings row „Nachrichten anderer Sitzungen“; never Posteingang (that is the requests' Inbox) |
+| kept (by pi.json, a policy) | verwaltet (`Von pi.json verwaltet.`) | never gehalten |
+| range (of revisions, Changes pane); span | Auswahl; Spanne | never Bereich (that is a pane) |
+| Settled (a request answered elsewhere) | Erledigt | `Closed` stays Abgeschlossen |
+| cache reads / cache writes | Cache-Lesezugriffe / Cache-Schreibzugriffe | |
+| thousands, short (tokens, dollars) | Tsd. (`128 Tsd.`, `1,2 Tsd. $`); millions Mio. | Intl's German compact form writes thousands in full |
+| Show me around (the tour's chip) | Tour starten | |
+| somewhere to work (the machine, in the tour) | Arbeitsplatz | `Ort` is a place |
+| a raw English value in a text (a model `type`) | `Modelle vom Typ ${type}` | never a compound with it (`${type}-Modelle`) |
 
 Never start a sentence with Sie/Ihr meaning "they"/"their": it reads as the formal address. Ask someone for something:
 "Frag … nach …".

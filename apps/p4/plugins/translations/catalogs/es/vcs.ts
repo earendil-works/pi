@@ -27,7 +27,7 @@ export const catalog = {
 		uncommitted: "Cambios sin commit",
 		commits: (count: number) => (count === 1 ? "1 commit" : `${formatNumber(count)} commits`),
 		stackCut: "Los commits más antiguos no aparecen en la lista.",
-		pickHint: "Haz clic en una revisión para verla sola y Mayús+clic en otra para ver un rango.",
+		pickHint: "Haz clic en una revisión para verla sola y Shift+clic en otra para ver un rango.",
 		filesChanged: (count: number) =>
 			count === 1 ? "1 archivo modificado" : `${formatNumber(count)} archivos modificados`,
 		filesCut: "Se modificaron más archivos de los que aparecen en la lista.",
@@ -96,7 +96,7 @@ export const catalog = {
 		unreachable: "No se puede acceder al equipo ahora.",
 		toolsTitle: "Herramientas de revisión",
 		toolsNote:
-			"Los agentes pueden revisar cambios en el panel Cambios. Tus borradores de comentarios son privados hasta que los envíes.",
+			"Los agentes pueden revisar cambios en el panel «Cambios». Tus borradores de comentarios son privados hasta que los envíes.",
 		toolsHidden:
 			"Desactivado aquí: los agentes de aquí y de los lugares inferiores no reciben herramientas de revisión.",
 		toolComments: "Leer comentarios",

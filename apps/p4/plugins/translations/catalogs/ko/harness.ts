@@ -19,7 +19,7 @@ export const catalog = {
 		placesTitle: "위치 및 항목",
 		placesNote:
 			"에이전트는 위치와 항목을 찾고, 이름을 바꾸고, 이동하고, 보관하거나 삭제할 수 있습니다. 세션의 사용자에게 항목을 보여 주고, 질문하거나 역할을 요청할 수 있습니다. 관리자인 곳에서는 상속된 항목을 비활성화하고, 역할을 부여하고, 초대 링크와 그룹을 만들 수 있습니다.",
-		placesAccess: "역할 및 비공개",
+		placesAccess: "역할 및 비공개 설정",
 		placesLinks: "초대 링크",
 		placesMembership: "그룹",
 		placesHidden: "여기서 비활성화됨: 여기와 그 아래의 에이전트에게는 위치 및 항목 도구가 제공되지 않습니다.",
@@ -103,7 +103,7 @@ export const catalog = {
 		cardRemoving: "삭제 중",
 		cardRenamed: (name: string) => `'${name}'(으)로 이름 바꾸기 완료`,
 		cardRenamedNameless: "이름 바꾸기 완료",
-		cardRenamedTimes: (count: number) => `이름 ${formatNumber(count)}번 변경 완료`,
+		cardRenamedTimes: (count: number) => `이름 바꾸기 ${formatNumber(count)}번 완료`,
 		cardRenaming: (name: string) => `'${name}'(으)로 이름 바꾸는 중`,
 		cardRenamingNameless: "이름 바꾸는 중",
 		cardRestoredPlace: "위치 복원 완료",
@@ -127,7 +127,7 @@ export const catalog = {
 		cardOpenedPlace: "위치 비공개 해제 완료",
 		cardChangingPrivate: "비공개 설정 변경 중",
 		cardChangedPrivate: (count: number) =>
-			count === 1 ? "비공개 설정 변경 완료" : `비공개 설정 ${formatNumber(count)}번 변경 완료`,
+			count === 1 ? "비공개 설정 변경 완료" : `비공개 설정 변경 ${formatNumber(count)}번 완료`,
 		cardMadeInvite: "초대 링크 만들기 완료",
 		cardMadeNamedInvite: (name: string) => `초대 링크 '${name}' 만들기 완료`,
 		cardMakingInvite: "초대 링크 만드는 중",
@@ -145,13 +145,13 @@ export const catalog = {
 		cardRemovedMember: "그룹에서 멤버 제거 완료",
 		cardChangingGroup: "그룹 변경 중",
 		cardChangedGroups: (count: number) =>
-			count === 1 ? "그룹 변경 완료" : `그룹 ${formatNumber(count)}번 변경 완료`,
+			count === 1 ? "그룹 변경 완료" : `그룹 변경 ${formatNumber(count)}번 완료`,
 		cardHidHere: "여기서 상속된 항목 비활성화 완료",
 		cardShowedHere: "여기서 상속된 항목 활성화 완료",
 		cardQuietPlace: "'항목 상속' 끄기 완료",
 		cardShowsThings: "'항목 상속' 켜기 완료",
 		cardHiding: "상속 설정 변경 중",
 		cardHidTimes: (count: number) =>
-			count === 1 ? "상속 설정 변경 완료" : `상속 설정 ${formatNumber(count)}번 변경 완료`,
+			count === 1 ? "상속 설정 변경 완료" : `상속 설정 변경 ${formatNumber(count)}번 완료`,
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

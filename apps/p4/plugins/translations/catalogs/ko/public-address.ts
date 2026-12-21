@@ -29,7 +29,7 @@ export const catalog = {
 		hostName: "호스트 이름",
 		save: "저장",
 		cancel: "취소",
-		others: (hosts: string) => `다른 플러그인이 허용하는 호스트 이름: ${hosts}`,
+		others: (hosts: string) => `다른 플러그인이 허용하는 호스트 이름: ${hosts}.`,
 		onlyLocal: "다른 호스트 이름으로 오는 요청은 거부됩니다. localhost는 항상 작동합니다.",
 		notHost:
 			"호스트 이름이 아닙니다. 문자, 숫자, 점, 하이픈과 콜론 뒤의 포트(example.com:8443)만 사용할 수 있습니다.",

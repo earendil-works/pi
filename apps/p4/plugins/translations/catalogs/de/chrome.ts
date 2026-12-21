@@ -123,10 +123,10 @@ export const catalog = {
 		turningOn: "Wird eingeschaltet…",
 		turningOff: "Wird ausgeschaltet…",
 		switchOwed: (why: string) =>
-			`Geschaltet, aber noch nicht auf jedem Host: ${why}. Wende die Änderungen an oder schalte erneut.`,
+			`Umgeschaltet, aber noch nicht auf jedem Host: ${why}. Wende die Änderungen an oder schalte erneut um.`,
 		refusedUnknown: (name: string) => `Kein Plugin heißt ${name}.`,
-		cantSwitch: (plugin: string, why: string) => `${plugin} kann nicht geschaltet werden: ${why}.`,
-		refusedAlso: (plugins: string) => `Damit werden auch ${plugins} geschaltet.`,
+		cantSwitch: (plugin: string, why: string) => `${plugin} kann nicht umgeschaltet werden: ${why}.`,
+		refusedAlso: (plugins: string) => `Damit werden auch ${plugins} umgeschaltet.`,
 		alsoOffAsk: (title: string) => `${title} ausschalten?`,
 		alsoOffWhat: "Plugins, die an bleiben, laufen ohne es.",
 		alsoOffRow: (titles: string) => `Auch ${titles} ausschalten (sie brauchen es)`,

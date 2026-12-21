@@ -37,7 +37,7 @@ export const catalog = {
 		tooMany: "Como máximo 32 nombres de host.",
 		signInElsewhere: "Iniciar sesión desde otro dispositivo",
 		offerHost:
-			"Otros dispositivos llegan a este Pi en un nombre de host que le reenvía un proxy inverso o un túnel, una vez que lo añadas aquí.",
+			"Otros dispositivos acceden a este Pi a través de un nombre de host que le reenvía un proxy inverso o un túnel, una vez que lo añadas aquí.",
 		offerOpen: "Añadir un nombre de host",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

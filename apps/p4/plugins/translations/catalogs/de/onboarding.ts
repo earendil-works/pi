@@ -8,7 +8,7 @@ export const catalog = {
 	locale: "de",
 	messages: {
 		app: "Bau dein Pi",
-		showAround: "Zeig mir alles",
+		showAround: "Tour starten",
 		leaveTitle: "Tour verlassen?",
 		leaveText: "Du kannst sie von der Startseite aus wieder aufnehmen.",
 		leave: "Verlassen",
@@ -27,7 +27,7 @@ export const catalog = {
 		providerText: "Pi braucht ein Modell, um zu arbeiten.",
 		providerAdded: "Dein erstes Ding in deinem Pi: ein Modellanbieter.",
 		addMoreLater: "Du kannst jederzeit weitere Dinge hinzufügen.",
-		machineText: "Dein Modell braucht einen Ort zum Arbeiten: diesen Computer.",
+		machineText: "Dein Modell braucht einen Arbeitsplatz: diesen Computer.",
 		machineName: "Dieses Gerät",
 		defaultsName: "Sitzungsvorgaben",
 		toolsName: "Coding-Werkzeuge",

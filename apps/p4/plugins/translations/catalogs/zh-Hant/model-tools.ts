@@ -2,6 +2,7 @@
 
 import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/model-tools";
+import { spaced } from "./spacing.ts";
 
 export const catalog = {
 	namespace: "pi.model-tools",
@@ -17,13 +18,13 @@ export const catalog = {
 		toolClassifiersLine: "傳回標籤、分數或是非答案。",
 		toolImages: "產生圖片",
 		toolImagesLine: "將產生的圖片儲存在工作階段的機器上。",
-		cardClassifying: (model: string) => `正在使用 ${model} 分類`,
+		cardClassifying: (model: string) => `正在使用${spaced(model)}分類`,
 		cardClassifyingNothing: "正在分類",
-		cardClassified: (model: string) => `已使用 ${model} 分類`,
+		cardClassified: (model: string) => `已使用${spaced(model)}分類`,
 		cardClassifiedNothing: "已分類",
-		cardGenerating: (model: string) => `正在使用 ${model} 產生圖片`,
+		cardGenerating: (model: string) => `正在使用${spaced(model)}產生圖片`,
 		cardGeneratingNothing: "正在產生圖片",
-		cardGenerated: (model: string) => `已使用 ${model} 產生圖片`,
+		cardGenerated: (model: string) => `已使用${spaced(model)}產生圖片`,
 		cardGeneratedNothing: "已產生圖片",
 		itemGenerated: "已產生",
 		cardListing: (type: string) => `正在列出 ${type} 模型`,

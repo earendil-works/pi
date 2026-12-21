@@ -255,7 +255,7 @@ export const catalog = {
 		messageRole: "mensaje",
 		someone: "Alguien",
 		anAgent: "Agente",
-		subagentFailed: (name: string) => `${name} · falló`,
+		subagentFailed: (name: string) => `${name} · fallido`,
 		openSubagent: (name: string) => `Abrir ${name}`,
 		subagentStopped: (name: string) => `${name} · detenido`,
 		showMore: "Mostrar más",

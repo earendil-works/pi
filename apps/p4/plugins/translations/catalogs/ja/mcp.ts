@@ -64,7 +64,7 @@ export const catalog = {
 		signInRequestFinish: "完了",
 		signInRequestDecline: "拒否",
 		signInRequestUnavailable: "ここではこのサーバーにサインインできません。",
-		signInRequestFailed: "返信を送信できませんでした。もう一度お試しください。",
+		signInRequestFailed: "回答を送信できませんでした。もう一度お試しください。",
 		movingToSource: "サインインの移動先のアドレスに移動しています。",
 		addressChanged: "サインイン中にサーバーのアドレスが変更されました。もう一度サインインしてください。",
 		stdioNeedsDevice: "このデバイスでプログラムを実行できるのは、このデバイスを使用できるユーザーだけです。",

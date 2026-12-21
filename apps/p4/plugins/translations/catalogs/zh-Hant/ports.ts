@@ -2,6 +2,7 @@
 
 import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/ports";
+import { beforeHan, spaced } from "./spacing.ts";
 
 export const catalog = {
 	namespace: "pi.ports",
@@ -9,10 +10,10 @@ export const catalog = {
 	messages: {
 		kindTitle: "連接埠轉送",
 		hiddenLine: "此處已停用：此處及下層的使用者都看不到連接埠轉送，此處及下層的代理也不會取得連接埠轉送工具。",
-		tickRead: "查看連接埠轉送及已啟用的工具",
+		tickRead: "查看連接埠轉送及已開啟的工具",
 		tickUse: "轉送連接埠",
 		tickManage: "開啟和關閉連接埠轉送",
-		tickEdit: "啟用或停用連接埠轉送工具",
+		tickEdit: "開啟或關閉連接埠轉送工具",
 		toolsHeading: "代理工具",
 		toolsNote: "代理可以管理其工作所在機器上的轉送。",
 		toolList: "列出轉送",
@@ -26,7 +27,7 @@ export const catalog = {
 		remoteOff: "遠端存取已關閉。擁有者可將其開啟以轉送連接埠。",
 		details: "詳細資料",
 		copyDetails: "複製詳細資料",
-		detailsOf: (name: string) => `${name} 的詳細資料`,
+		detailsOf: (name: string) => `${beforeHan(name)}的詳細資料`,
 		closeHint: "關閉轉送後，就無法再透過其連結存取。",
 		badName: (max: number) => `最多使用 ${max} 個字元。`,
 		noForwards: "沒有轉送任何連接埠。",
@@ -38,8 +39,8 @@ export const catalog = {
 		publicLabel: "知道連結的任何人",
 		openPublicHint: "不勾選則僅限已登入的擁有者存取",
 		publicHint: "關閉時，只有已登入的擁有者能開啟此連結。",
-		openedByPerson: (person: string) => `由 ${person} 開啟`,
-		openedByAgents: (session: string) => `由 ${session} 的代理開啟`,
+		openedByPerson: (person: string) => `由${spaced(person)}開啟`,
+		openedByAgents: (session: string) => `由${spaced(session)}的代理開啟`,
 		openedElsewhere: "並非由此 Pi 開啟",
 		aSession: "某個工作階段",
 		aPerson: "某人",

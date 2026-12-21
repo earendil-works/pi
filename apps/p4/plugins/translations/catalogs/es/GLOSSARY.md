@@ -116,8 +116,15 @@ The README's "Translating" says how the work goes.
 | the top of this Pi | el nivel superior de este Pi | never "raíz" |
 | Managed by <provider> | Se gestiona en <provider> | |
 | make/is Admin | dar/tener permisos de administrador | participles agree with permisos |
-| a switch or option named in a sentence | «…» | Este dispositivo stays unquoted |
+| a switch, option, button or pane named in a sentence | «…» | `con «Iniciar sesión»`, `el panel «Cambios»`; Este dispositivo stays unquoted |
 | run summary parts | object first, then the participle (`web_fetch usado 3 veces`) | |
 | count of failed calls; code mode budget | `1 error / N errores`; límite de salida | |
 | keyboard shortcuts; one key | atajos de teclado; tecla | |
 | folds of things in the rail | plural (`Heredados`, `Desactivados`) | |
+| inbox (a session's: who may message it) | recepción de mensajes | its setting's label: Mensajes de otras sesiones; never Bandeja de entrada (the requests') nor buzón |
+| docs (Pi Roam's documentation) | documentación | documento is a Markdown document |
+| id | ID | `ID de la sesión`, `El ID del modelo` |
+| keyboard keys | Shift, Ctrl, Alt, Esc, Tab | as is, never Mayús (`Shift+clic`) |
+| unseen (screen-reader text after a tab's title) | con novedades | no gender to agree with |
+| … for new sessions | … para las sesiones nuevas | |
+| reach (a host; this Pi) | conectar(se) con; acceder a | never llegar a |

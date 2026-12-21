@@ -2,6 +2,7 @@
 
 import { formatNumber, formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/commands";
+import { afterHan, beforeHan } from "./spacing.ts";
 
 const RESULT_FORMATS = {
 	time: { hour: "2-digit", minute: "2-digit", hourCycle: "h23" },
@@ -25,12 +26,12 @@ export const catalog = {
 		resultTime: (at: number, format: keyof typeof RESULT_FORMATS) => formatTime(at, RESULT_FORMATS[format]),
 		nothingFound: "找不到結果",
 		searching: "搜尋中…",
-		more: (title: string) => `${title} 的更多結果`,
+		more: (title: string) => `${beforeHan(title)}的更多結果`,
 		changeKeys: "變更快速鍵…",
-		removeChip: (label: string) => `離開 ${label}`,
-		failed: (title: string, why: string) => `${title} 執行失敗：${why}`,
+		removeChip: (label: string) => `離開${afterHan(label)}`,
+		failed: (title: string, why: string) => `${beforeHan(title)}執行失敗：${why}`,
 		editorTitle: "鍵盤快速鍵",
-		editorSummary: (count: number) => `您已變更 ${formatNumber(count)} 個指令`,
+		editorSummary: (count: number) => `您已變更 ${formatNumber(count)} 個指令的快速鍵`,
 		editorSkipped: (count: number) => `已略過 ${formatNumber(count)} 項變更`,
 		editorSearch: "搜尋指令",
 		editorByKeys: "按下按鍵來搜尋",
@@ -63,7 +64,7 @@ export const catalog = {
 		editorPiSkipped: (path: string, command: string, reason: string) => `${path} 略過了 ${command}：${reason}`,
 		editorUnknown: "沒有外掛程式宣告此指令",
 		editorUnknownGroup: "未由任何外掛程式宣告",
-		editorOnly: (title: string) => `正在顯示 ${title}`,
+		editorOnly: (title: string) => `僅顯示${afterHan(title)}`,
 		editorShowAll: "顯示所有指令",
 		editorNoMatch: "沒有相符的指令。",
 		editorTools: "匯入、匯出、以 JSON 編輯",

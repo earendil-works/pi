@@ -2,6 +2,7 @@
 
 import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/secrets";
+import { beforeHan, spaced } from "./spacing.ts";
 
 export const catalog = {
 	namespace: "pi.secrets",
@@ -26,7 +27,7 @@ export const catalog = {
 		kind: "類型",
 		account: "帳號",
 		settings: "設定",
-		openThingSettings: (name: string) => `開啟 ${name} 的設定`,
+		openThingSettings: (name: string) => `開啟${spaced(name)}的設定`,
 		noSecrets: "尚無已儲存的機密",
 		noSecretsDetail: "外掛程式儲存憑證後，憑證會顯示在這裡。",
 		inventoryLoading: "正在載入已儲存的機密…",
@@ -42,7 +43,8 @@ export const catalog = {
 		vaultLoading: "正在載入保險庫設定…",
 		vaultChanged: "保險庫已在其他視窗中變更。請檢查目前的保險庫，然後再試一次。",
 		vaultPluginHelp: "建立相容的保險庫外掛程式並重新載入此 Pi，即可在這裡看到它。",
-		vaultChangeNotice: (destination: string) => `Pi 會在 ${destination} 中建立新的金鑰，並重新加密所有已儲存的機密。`,
+		vaultChangeNotice: (destination: string) =>
+			`Pi 會在${spaced(destination)}中建立新的金鑰，並重新加密所有已儲存的機密。`,
 		vaultBackupNotice: "請保留舊金鑰供現有備份使用。",
 		migrateQuestion: "要遷移保險庫嗎？",
 		rotateQuestion: "要輪替金鑰嗎？",
@@ -56,7 +58,7 @@ export const catalog = {
 		migrationFailed: "無法完成保險庫變更。請檢查目前的保險庫，然後再試一次。",
 		migrationComplete: "遷移完成",
 		keyRotated: "已輪替金鑰",
-		newVaultKey: (vault: string) => `${vault} 現在存放新的加密金鑰。`,
+		newVaultKey: (vault: string) => `${beforeHan(vault)}現在存放新的加密金鑰。`,
 		saveNewKey: "儲存您的新復原金鑰",
 		newKeyWarning: "任何擁有此金鑰和您備份的人都能解密您已儲存的機密。關閉此視窗前，請另外妥善保存。",
 		revealNewKey: "顯示金鑰",

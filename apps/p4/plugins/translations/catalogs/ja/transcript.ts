@@ -74,7 +74,7 @@ export const catalog = {
 		answerFailed: "回答に失敗しました",
 		runFailed: "実行は回答なしで終了しました",
 		pickModel: "モデルを選択",
-		used: (tool: string, count: number) => `${tool}を${formatNumber(count)}回使用`,
+		used: (tool: string, count: number) => (count === 1 ? `${tool}を使用` : `${tool}を${formatNumber(count)}回使用`),
 		failures: (count: number) => `${formatNumber(count)}件失敗`,
 		working: "作業中…",
 		thinking: "思考中…",
@@ -121,7 +121,7 @@ export const catalog = {
 		requestStatusDeclined: "拒否済み",
 		requestStatusExpired: "期限切れ",
 		requestStatusClosed: "終了",
-		ranScripts: (count: number) => `スクリプトを${formatNumber(count)}回実行`,
+		ranScripts: (count: number) => (count === 1 ? "スクリプトを実行" : `スクリプトを${formatNumber(count)}回実行`),
 		scriptCalls: (count: number, failed: number) =>
 			`呼び出し${formatNumber(count)}回${failed === 0 ? "" : `、${formatNumber(failed)}件失敗`}`,
 		script: "スクリプト",

@@ -115,7 +115,7 @@ export const catalog = {
 		thingRequested: "Élément demandé par l’agent",
 		thingRequesting: "Demande d’un élément",
 		questionReply: "Réponse à une question",
-		questionResolved: "Question traitée",
+		questionResolved: "Question résolue",
 		questionDeclined: "Question refusée",
 		questionExpired: "Question expirée",
 		questionClosed: "Question fermée",

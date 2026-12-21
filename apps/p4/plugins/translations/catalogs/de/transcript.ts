@@ -20,9 +20,30 @@ const KILODOLLARS: Intl.NumberFormatOptions = {
 	notation: "compact",
 	maximumFractionDigits: 1,
 };
+// German's compact notation leaves thousands whole ("128.000"): thousands get "Tsd." here (no-break spaces, as Intl
+// writes "1,1 Mio."), millions keep Intl's "Mio.".
+const THOUSANDS: Intl.NumberFormatOptions = {
+	maximumFractionDigits: 1,
+	maximumSignificantDigits: 3,
+	roundingPriority: "lessPrecision",
+};
+const DOLLAR_THOUSANDS: Intl.NumberFormatOptions = { maximumFractionDigits: 1 };
+const LIST = new Intl.ListFormat("de", { type: "conjunction" });
 const CENTS: Intl.NumberFormatOptions = { style: "currency", currency: "USD" };
 const FRACTION: Intl.NumberFormatOptions = { style: "currency", currency: "USD", maximumSignificantDigits: 2 };
 const PERCENT: Intl.NumberFormatOptions = { style: "percent" };
+/** Tokens short: 980, 9,3 Tsd., 128 Tsd., 1,1 Mio. */
+function shortTokens(count: number): string {
+	return count >= 1000 && count < 999_500
+		? `${formatNumber(count / 1000, THOUSANDS)}\u00a0Tsd.`
+		: formatNumber(count, TOKENS);
+}
+/** Dollars short from 1.000 $ on: 1,2 Tsd. $, 1,5 Mio. $. */
+function shortDollars(amount: number): string {
+	return amount < 999_950
+		? `${formatNumber(amount / 1000, DOLLAR_THOUSANDS)}\u00a0Tsd.\u00a0$`
+		: formatNumber(amount, KILODOLLARS);
+}
 /** An amount as exact as it is worth reading: "$12.40", "$0.031", "$0.00". */
 function exactDollars(amount: number): string {
 	return formatNumber(amount, amount === 0 || amount >= 1 ? CENTS : FRACTION);
@@ -227,16 +248,14 @@ export const catalog = {
 		retryGone: "das Ziel des Hochladens ist hier nicht mehr verfügbar; hänge die Datei erneut an",
 		uploadStranded: (names: readonly string[]) =>
 			names.length === 1
-				? `Nicht gesendet: Das Hochladen von ${names[0]} begann vor einem Update. Sende, sobald sie hochgeladen ist, oder entferne sie.`
-				: `Nicht gesendet: Das Hochladen von ${names.join(", ")} begann vor einem Update. Sende, sobald sie hochgeladen sind, oder entferne sie.`,
+				? `Nicht gesendet: Das Hochladen von ${names[0]} begann vor einem Update. Sende die Nachricht, sobald die Datei hochgeladen ist, oder entferne sie.`
+				: `Nicht gesendet: Das Hochladen von ${names.join(", ")} begann vor einem Update. Sende die Nachricht, sobald die Dateien hochgeladen sind, oder entferne sie.`,
 		uploadUnheld: (names: readonly string[]) =>
 			names.length === 1
 				? `Nicht gesendet: ${names[0]} wurde vor einem Update angehängt. Hänge die Datei erneut an, oder entferne sie.`
 				: `Nicht gesendet: ${names.join(", ")} wurden vor einem Update angehängt. Hänge sie erneut an, oder entferne sie.`,
 		leftOut: (names: readonly string[], limit: string) =>
-			`${names.length === 1 ? "1 Datei wurde" : `${formatNumber(names.length)} Dateien wurden`} nicht angehängt: ${names
-				.map((name) => `${name} ist größer als ${limit}`)
-				.join(", und ")}.`,
+			`${names.length === 1 ? "1 Datei wurde" : `${formatNumber(names.length)} Dateien wurden`} nicht angehängt: ${LIST.format(names.map((name) => `${name} ist größer als ${limit}`))}.`,
 		dropFiles: "Dateien zum Anhängen ablegen",
 		dropMentions: "Zum Erwähnen ablegen",
 		modelRefused: (name: string, reason: string) => `${name} wurde nicht ausgewählt: ${reason}`,
@@ -276,7 +295,7 @@ export const catalog = {
 		editQueued: "Bearbeiten",
 		cancelQueued: "Abbrechen",
 		queuedGone: "Diese Nachricht war nicht mehr eingereiht.",
-		contextSize: (size: number | null) => `/${size === null ? "–" : formatNumber(size, TOKENS)}`,
+		contextSize: (size: number | null) => `/${size === null ? "–" : shortTokens(size)}`,
 		contextFigureName: (used: number, size: number | null) =>
 			size === null
 				? `Kontext: ${formatNumber(used)} Token`
@@ -286,8 +305,8 @@ export const catalog = {
 		contextShare: (share: number) => `${formatNumber(share, PERCENT)} belegt`,
 		contextUsed: "Belegt",
 		contextFree: "Frei",
-		contextOf: (size: number) => `von ${formatNumber(size, TOKENS)}`,
-		tokenCount: (count: number) => formatNumber(count, TOKENS),
+		contextOf: (size: number) => `von ${shortTokens(size)}`,
+		tokenCount: (count: number) => shortTokens(count),
 		cacheFigure: (rate: number | null) => `CH ${rate === null ? "–" : formatNumber(rate, PERCENT)}`,
 		cacheFigureName: (rate: number | null) =>
 			rate === null
@@ -303,14 +322,14 @@ export const catalog = {
 		costLessThan: (amount: number) => `<${formatNumber(amount, CENTS)}`,
 		costCents: (amount: number) => formatNumber(amount, CENTS),
 		costDollars: (amount: number) => formatNumber(amount, DOLLARS),
-		costCompact: (amount: number) => formatNumber(amount, KILODOLLARS),
+		costCompact: (amount: number) => shortDollars(amount),
 		costFigureName: (amount: number) => `Kosten dieser Unterhaltung: ${exactDollars(amount)}`,
 		costName: "Kosten",
 		costTitle: "Kosten dieser Unterhaltung",
 		costInput: "Eingabe",
 		costOutput: "Ausgabe",
-		costCacheRead: "Cache-Lesen",
-		costCacheWrite: "Cache-Schreiben",
+		costCacheRead: "Cache-Lesezugriffe",
+		costCacheWrite: "Cache-Schreibzugriffe",
 		costLast: "Letzte Antwort",
 		money: (amount: number) => exactDollars(amount),
 		noFigure: "–",

@@ -116,11 +116,23 @@ how the work goes.
 | Unknown (status); tokens; uncommitted | Inconnu; tokens; non commitées | |
 | key (bound to a command) | raccourci | a physical key stays touche |
 | Admin, the rungs, Private in a sentence | lowercase, agreeing (`administrateurs`, `privée`) | capitalized only as labels (`mode Privé`) |
-| a session's inbox | boîte de réception d’une session | |
+| a session's inbox (who may message it) | réception des messages d’une session | its label: `Messages des autres sessions`; cards: `Réglage de la réception des messages d’une session`; never boîte de réception (the requests' Inbox) |
 | Needs you to sign in; now (under a minute) | Connexion requise; à l’instant | |
 | Agents' Admin lines | `Accordés par …` | agrees with droits d’administrateur |
 | New (+ New) | Créer (`Créer ici`, `Créer dans ${name}`) | |
 | kept (from a config file) | maintenu | |
 | Approved (a request); Answered (a request state) | accordé; Résolue | |
-| turn a plugin on or off | activer / désactiver | never basculer |
+| turn a plugin on or off; switched | activer / désactiver; activé ou désactivé | never basculer |
 | Policy (the owner's page); Start app; tour | Stratégie; App de démarrage; Visite guidée | |
+| Set the home (the default app, a tick) | Définir l’app de démarrage | not accueil (the Home app) |
+| This device inside a sentence | « Cet appareil » | the machine's name; bare as a label or a title (`Cet appareil`) |
+| a pane's name inside a sentence | no quotes (`le panneau Terminaux`, `le panneau Modifications`) | |
+| Model tools | Outils de modèles | `aucun outil de modèles` |
+| Try signing in again (after a failed attempt) | Réessayez de vous connecter. | `Reconnectez-vous` only where a sign-in ended or must be made again |
+| Showed / Shown (cards) | affiché (`Élément affiché`, `Contenu affiché`) | as Showing: `Affichage`; never montré |
+| ${title} didn't work (a command) | « ${title} » n’a pas fonctionné | a command's title is an infinitive phrase |
+| Pi on a machine (the installed software) | la version de Pi sur la machine | `Mettez-la à jour`; le Pi stays the installation |
+| Backed up (a backup state) | À jour | the same key for sessions and for the Pi |
+| Detached (Git) | HEAD détachée | |
+| config syntax (`<kind>:<key>`) | kept as written | |
+| register | cela, never ça | `Cela ne fonctionne pas ?` |
