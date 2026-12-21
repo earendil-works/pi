@@ -107,8 +107,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Cone mode also checks out the files of apps/p4-windows itself: .editorconfig, .shellcheckrc.
-          sparse-checkout: apps/p4-windows/ci
+          # Cone mode also checks out the files of apps/p4-windows itself: .editorconfig, .shellcheckrc. The release
+          # workflow because ci/release-setup.sh reads its constants (cone mode brings .github/workflows' files along).
+          sparse-checkout: |
+            apps/p4-windows/ci
+            .github/workflows/pi-roam-windows-release.yml
           persist-credentials: false
 
       # The scripts as .shellcheckrc and .editorconfig say. Neither tool is on the runner image: the releases pinned
