@@ -73,6 +73,9 @@ export const catalog = {
 		requestAllow: "Autoriser",
 		requestYes: "Oui",
 		requestNo: "Non",
+		requestDeclinedBy: (name: string) => `Refusée par ${name}`,
+		requestAnsweredBy: (name: string) => `Répondue par ${name}`,
+		requestAnsweredWith: (name: string, answer: string) => `${name} a répondu : ${answer}`,
 		requestAnswerFailed: "Impossible d’envoyer votre réponse. Vérifiez la demande et réessayez.",
 		requestInvalidAnswer:
 			"Saisissez une réponse de 1 à 4 000 caractères ou sélectionnez l’une des réponses proposées.",

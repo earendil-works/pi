@@ -145,6 +145,10 @@ export const catalog = {
 		requestStatusDeclined: "Abgelehnt",
 		requestStatusExpired: "Abgelaufen",
 		requestStatusClosed: "Abgeschlossen",
+		answerYes: "Ja",
+		answerNo: "Nein",
+		answerAllow: "Erlauben",
+		settledAnswered: "Beantwortet",
 		ranScripts: (count: number, place: "first" | "later") =>
 			count === 1
 				? `${place === "first" ? "Ein" : "ein"} Skript ausgeführt`

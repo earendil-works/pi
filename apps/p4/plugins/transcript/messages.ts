@@ -139,6 +139,11 @@ export const messages = transcriptPlugin.messages({
 		requestStatusDeclined: "Declined",
 		requestStatusExpired: "Expired",
 		requestStatusClosed: "Closed",
+		// A settlement's words, as the message of the person who settled it: a choice's label, or that it was answered.
+		answerYes: "Yes",
+		answerNo: "No",
+		answerAllow: "Allow",
+		settledAnswered: "Answered",
 		/** Code mode's part of a run's summary, first or later among its parts (`used`). */
 		ranScripts: (count: number, place: "first" | "later") =>
 			`${place === "first" ? "Ran" : "ran"} ${count === 1 ? "a script" : `${formatNumber(count)} scripts`}`,

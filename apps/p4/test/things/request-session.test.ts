@@ -23,6 +23,7 @@ import {
 	QuestionDelivery,
 	Request,
 	type RequestId,
+	RequestInbox,
 	SessionId,
 	SessionRequestDelivery,
 	type SessionRequestDeliveryResult,
@@ -30,13 +31,13 @@ import {
 	SessionRequestWrites,
 	sessionOf,
 	str,
+	until,
 	withAbortSignal,
 } from "@earendil-works/p4/v1";
 import { raiseAsServer, SessionDeliveries, serveRequestTypes, Things } from "@earendil-works/p4/v1/server";
-import { ids, refused, thingsStore } from "@earendil-works/p4/v1/testing";
+import { ids, refused, thingsStore, within } from "@earendil-works/p4/v1/testing";
 import { CHAINED, RetryState } from "../../src/things/jobs.ts";
 import { RequestV1 } from "../../src/things/request-contract.ts";
-import { REQUEST_RETENTION_MS } from "../../src/things/request-deadlines.ts";
 import { RequestStore } from "../../src/things/request-store.ts";
 import { eventually } from "../until.ts";
 import { TestArea, TestSession } from "./kinds.ts";
@@ -52,6 +53,8 @@ const ReviewForm = {
 } as const;
 const Review = requestSessionPlugin.request("review", { ...ReviewForm, workerRaise: true });
 const UnoptedReview = requestSessionPlugin.request("unopted-review", ReviewForm);
+/** A gate's request: its asker learns the outcome otherwise, so settling places no status entry. */
+const GateReview = requestSessionPlugin.request("gate-review", { ...ReviewForm, workerRaise: true, notice: false });
 const PersonReview = requestSessionPlugin.request("person-review", {
 	...ReviewForm,
 	workerRaise: true,
@@ -59,7 +62,7 @@ const PersonReview = requestSessionPlugin.request("person-review", {
 });
 const REVIEWS = {
 	name: requestSessionPlugin.name,
-	facet: defineFacet((_host, self) => serveRequestTypes(self, [Review, UnoptedReview, PersonReview])),
+	facet: defineFacet((_host, self) => serveRequestTypes(self, [Review, UnoptedReview, PersonReview, GateReview])),
 };
 const HOUR = 60 * 60_000;
 const BRIDGE = "test.session-deliveries";
@@ -236,6 +239,42 @@ test("a worker can raise only a registered type that opts in and permits agents"
 		await refused(writes.raise({ ...review, input: { subject: 2 } }, ctx), "invalid", "requestInputInvalid");
 	});
 	assert.deepEqual(w.rows("requests"), []);
+});
+
+test("a type without notice places its card and no status entry when it settles", async (t) => {
+	const deliveries: SessionRequestDelivery[] = [];
+	const { w, a, recipient } = await setup(
+		t,
+		deliveryFacet(async (delivery) => {
+			deliveries.push(delivery);
+			return { kind: "delivered", entry: `committed ${delivery.kind}` };
+		}),
+		[REVIEWS],
+	);
+	const { request } = await from(w, { kind: "worker", session: a }, async (ctx) =>
+		(await ctx.get(SessionRequestWrites, { session: a })).raise(
+			{ ...review, type: GateReview.name, to: [recipient.person] },
+			ctx,
+		),
+	);
+	await from(w, recipient, async (ctx) =>
+		(await ctx.get(Request, { request })).answer!({ answer: { accepted: true } }, ctx),
+	);
+	await eventually(() =>
+		assert.partialDeepStrictEqual(w.rows("request-conversations"), [
+			{ request, ...review.origin, card: "delivered", entry: "committed card" },
+		]),
+	);
+	await eventually(
+		() => w.runs(DELIVERY_JOB),
+		(runs) => runs === 0,
+	);
+	assert.deepEqual(
+		deliveries.map(({ kind }) => kind),
+		["card"],
+		"settling a type without notice places no status entry",
+	);
+	assert.equal(w.rows("request-conversations")[0]?.delivery, null);
 });
 
 test("a registered worker request settles through its own form and delivers status only", async (t) => {
@@ -419,9 +458,6 @@ test("a generic worker request uses its stored destination even if its type is r
 			{ kind: "notice", request: expired, conversation: "4", status: "expired" },
 		],
 	);
-	now = epochPlus(now, REQUEST_RETENTION_MS);
-	await from(w, worker, async (ctx) => (await ctx.get(SessionRequestWrites, { session: a })).raise(ask, ctx));
-	await eventually(() => assert.deepEqual(w.rows("request-conversations"), []));
 });
 
 test("an explicit generic target needs Participant there, whether on or off the session's path", async (t) => {
@@ -697,67 +733,95 @@ for (const failure of ["throws", "rejects"] as const) {
 	);
 }
 
-test("a bridge restored after retention purge receives no old deliveries", { timeout: 10_000 }, async (t) => {
-	let now = epochNow();
-	t.mock.method(Date, "now", () => now);
-	const firstCheck = Promise.withResolvers<void>();
-	const pending = RequestStore.prototype.deliveryPending;
-	t.mock.method(
-		RequestStore.prototype,
-		"deliveryPending",
-		async function (this: RequestStore, ...args: Parameters<typeof pending>) {
-			const current = await pending.apply(this, args);
-			if (current && args[1].kind === "settled") firstCheck.resolve();
-			return current;
-		},
-	);
-	const { w, a, respond } = await setup(
-		t,
-		defineFacet(() => {}),
-	);
-	const worker = { kind: "worker", session: a } as const;
-	const { request } = await from(w, worker, async (ctx) =>
-		(await ctx.get(SessionRequestWrites, { session: a })).raise(
-			{ ...ask, input: { question: ask.input.question } },
-			ctx,
-		),
-	);
-	const outcome = await respond(request, "answer");
-	assert.ok(outcome);
-	// The old reply's job has read a retained request and is now waiting for the missing bridge.
-	await awaitWithContext(firstCheck.promise, withAbortSignal(t.signal, context));
-	assert.equal(w.rows("requests")[0]?.delivery, "pending");
-	const pendingRuns = deliveryRuns(w.path).join("\n");
-	assert.match(pendingRuns, new RegExp(`settled:${request}`), "the reply really is queued on disk");
-	assert.doesNotMatch(pendingRuns, /Private answer/, "persisted delivery jobs carry no reply text");
-	now = epochPlus(outcome.at, REQUEST_RETENTION_MS);
-	const kept = await from(w, worker, async (ctx) =>
-		(await ctx.get(SessionRequestWrites, { session: a })).raise({ ...ask, invocation: "2" }, ctx),
-	);
-	await eventually(
-		() => w.rows("requests").map((row) => row.request),
-		(requests) => requests.length === 1 && requests[0] === kept.request,
-	);
-	assert.doesNotMatch(deliveryRuns(w.path).join("\n"), /Private answer/, "purge leaves no answer in pending jobs");
+test(
+	"a bridge restored after the asking session's removal receives no old deliveries",
+	{ timeout: 10_000 },
+	async (t) => {
+		const firstCheck = Promise.withResolvers<void>();
+		const pending = RequestStore.prototype.deliveryPending;
+		t.mock.method(
+			RequestStore.prototype,
+			"deliveryPending",
+			async function (this: RequestStore, ...args: Parameters<typeof pending>) {
+				const current = await pending.apply(this, args);
+				if (current && args[1].kind === "settled") firstCheck.resolve();
+				return current;
+			},
+		);
+		const { w, store, workspace, a, respond } = await setup(
+			t,
+			defineFacet(() => {}),
+		);
+		const worker = { kind: "worker", session: a } as const;
+		const { request } = await from(w, worker, async (ctx) =>
+			(await ctx.get(SessionRequestWrites, { session: a })).raise(
+				{ ...ask, input: { question: ask.input.question } },
+				ctx,
+			),
+		);
+		assert.ok(await respond(request, "answer"));
+		// The reply's job has read the request and is now waiting for the missing bridge.
+		await awaitWithContext(firstCheck.promise, withAbortSignal(t.signal, context));
+		assert.equal(w.rows("requests")[0]?.delivery, "pending");
+		const pendingRuns = deliveryRuns(w.path).join("\n");
+		assert.match(pendingRuns, new RegExp(`settled:${request}`), "the reply really is queued on disk");
+		assert.doesNotMatch(pendingRuns, /Private answer/, "persisted delivery jobs carry no reply text");
+		// The session's removal takes its requests (a closed request has no other end).
+		await store.removeWorkspace({ parent: workspace, workspace: a }, context);
+		await eventually(
+			() => w.rows("requests"),
+			(rows) => rows.length === 0,
+		);
+		assert.doesNotMatch(
+			deliveryRuns(w.path).join("\n"),
+			/Private answer/,
+			"the removal leaves no answer in pending jobs",
+		);
 
-	const deliveries: SessionRequestDelivery[] = [];
-	await w.reload(
-		BRIDGE,
-		context,
-		deliveryFacet(async (delivery) => {
-			deliveries.push(delivery);
-			return { kind: "delivered", entry: "stored request entry" };
-		}),
-	);
-	await eventually(
-		() => w.runs(DELIVERY_JOB),
-		(runs) => runs === 0,
-	);
-	assert.deepEqual(
-		deliveries,
-		[{ kind: "raised", request: kept.request, ...ask.origin }],
-		"only the request retained when the bridge returns may be sent",
-	);
+		const deliveries: SessionRequestDelivery[] = [];
+		await w.reload(
+			BRIDGE,
+			context,
+			deliveryFacet(async (delivery) => {
+				deliveries.push(delivery);
+				return { kind: "delivered", entry: "stored request entry" };
+			}),
+		);
+		await eventually(
+			() => w.runs(DELIVERY_JOB),
+			(runs) => runs === 0,
+		);
+		assert.deepEqual(deliveries, [], "only a request still there when the bridge returns may be sent");
+	},
+);
+
+test("an archived asking session's removal deletes its requests elsewhere and moves their recipients' Inbox", async (t) => {
+	const { w, store, workspace, a, recipient, raise, respond } = await setup(t);
+	// Asked by session a, living in its place, which stays: the recipient keeps reading it until a goes.
+	const asked = await raise(a);
+	await respond(asked, "decline");
+	// A newer request of the recipient's that stays: the deleted one's is not their newest revision.
+	await raise();
+	await from(w, recipient, async (ctx) => {
+		const inbox = await ctx.get(RequestInbox, {});
+		const watching = await inbox.revision.watch(ctx);
+		try {
+			const listed = async () =>
+				(await inbox.page({ closed: true, limit: 10 }, ctx)).rows.some((row) => row.request === asked);
+			assert.ok(await listed());
+			// Archived first: its clearing then changes no live line, so only the deletion itself tells the Inbox.
+			await store.setArchived({ parent: workspace, workspace: a, archived: true }, context);
+			assert.ok(await listed(), "an archive keeps it");
+			await store.removeWorkspace({ parent: workspace, workspace: a }, context);
+			for (;;) {
+				const revision = inbox.revision.value;
+				if (!(await listed())) break;
+				await until(inbox.revision, (value) => value !== revision, within("the asker's request deleted", ctx));
+			}
+		} finally {
+			await watching.stop();
+		}
+	});
 });
 
 test("only the asking worker can read status and page its open and settled requests", async (t) => {

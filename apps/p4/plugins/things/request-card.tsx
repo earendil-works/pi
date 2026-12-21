@@ -1,11 +1,19 @@
 // The same live request and form in an entry and its full answering sheet.
 
 import { Button, Card, Chip, Heading, Notice, Stack, Text } from "@earendil-works/elanor-react";
-import { checkValue, NO_TIME, type RequestView, type Static } from "@earendil-works/p4/v1";
+import {
+	checkValue,
+	type MessagesOf,
+	NO_TIME,
+	type RequestView,
+	type Static,
+	type Translator,
+} from "@earendil-works/p4/v1";
 import {
 	type ChoiceFormProps,
 	type RequestCard,
 	RequestSheet,
+	type Settled,
 	SheetFrame,
 	useMessages,
 	useMessageText,
@@ -71,7 +79,8 @@ export function RequestCardView({ request, at }: ComponentProps<typeof RequestCa
 	const { t } = useMessages(page);
 	const state = useRequest(request, { at });
 	const sheet = useSheet();
-	const { view, title, icon: Icon } = state;
+	// The last read stays shown while a reread is on its way (an answer just sent): no flash of the placeholder.
+	const { shown: view, title, icon: Icon } = state;
 	const reply = view?.youDeclined ? "declined" : view?.youAnswered ? "answered" : undefined;
 	const replyAtOpen = useRef<typeof reply>(undefined);
 	const openSheet = () => {
@@ -108,6 +117,7 @@ export function RequestCardView({ request, at }: ComponentProps<typeof RequestCa
 					{state.renderDescription(shown)}
 				</RequestSummary>
 			)}
+			{shown && state.settled && <SettledLine type={shown.type} settled={state.settled} />}
 			{state.renderForm(openSheet)}
 			{sheet.isOpen("request") ? (
 				<SheetTitleIcon.Provider value={icon}>
@@ -122,7 +132,45 @@ export function RequestCardView({ request, at }: ComponentProps<typeof RequestCa
 	);
 }
 
-function sheetStatus({ view, canAnswer }: ReturnType<typeof useRequest>): keyof typeof statusMessage {
+/**
+ * Who settled a request and how, under its words: "Declined by Ada", "Ada answered: Yes", "Answered by Ada". Role and
+ * elevation asks say it in their own decision line; an expiry or a closing only in the status chip.
+ */
+function SettledLine({ type, settled }: { readonly type: string; readonly settled: Settled }) {
+	const { t } = useMessages(page);
+	if (type === AskRole.name || type === AskElevation.name || settled.by === undefined) return null;
+	const { name } = settled.by;
+	const { answer } = settled;
+	const words =
+		settled.kind === "declined"
+			? t("requestDeclinedBy", name)
+			: settled.kind !== "resolved"
+				? undefined
+				: answer === undefined
+					? t("requestAnsweredBy", name)
+					: t("requestAnsweredWith", name, answerWords(answer, t));
+	return words === undefined ? null : (
+		<Text className={styles.reason} data-request-settled="">
+			{words}
+		</Text>
+	);
+}
+
+/** An answer's words: a choice's button label (Yes, No, Allow, or its own), or the text written. */
+function answerWords(
+	answer: NonNullable<Settled["answer"]>,
+	t: Translator<(typeof page)["namespace"], MessagesOf<typeof page>>,
+) {
+	if (answer.kind === "text") return answer.text;
+	const { label } = answer;
+	return label === undefined
+		? t("requestAllow")
+		: typeof label === "boolean"
+			? t(label ? "requestYes" : "requestNo")
+			: label;
+}
+
+function sheetStatus({ shown: view, canAnswer }: ReturnType<typeof useRequest>): keyof typeof statusMessage {
 	const outcome = view?.outcome?.kind;
 	if (outcome === "expired" || outcome === "closed" || outcome === "declined") return outcome;
 	if (view?.youDeclined) return "declined";
@@ -133,7 +181,8 @@ function sheetStatus({ view, canAnswer }: ReturnType<typeof useRequest>): keyof 
 
 export function RequestSheetView({ state, requester, navigation }: ComponentProps<typeof RequestSheet>) {
 	const { t } = useMessages(page);
-	const { view } = state;
+	// The last read stays shown while a reread is on its way; only the form waits for a fresh one.
+	const { shown: view } = state;
 	const status = sheetStatus(state);
 
 	return (

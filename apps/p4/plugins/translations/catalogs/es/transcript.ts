@@ -123,6 +123,10 @@ export const catalog = {
 		requestStatusDeclined: "Rechazada",
 		requestStatusExpired: "Caducada",
 		requestStatusClosed: "Cerrada",
+		answerYes: "Sí",
+		answerNo: "No",
+		answerAllow: "Permitir",
+		settledAnswered: "Respondida",
 		ranScripts: (count: number, place: "first" | "later") =>
 			count === 1
 				? `${place === "first" ? "Script" : "script"} ejecutado`

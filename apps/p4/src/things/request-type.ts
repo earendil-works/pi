@@ -25,6 +25,11 @@ export type RequestDeclaration<I extends Schema, A extends Schema, R> = {
 	readonly raisedBy?: "people" | "agents";
 	/** Opts in to authenticated worker raises with conversation delivery; `raisedBy` still applies. */
 	readonly workerRaise?: true;
+	/**
+	 * `false`: settling places no status entry in the asking conversation, so it starts no turn. For a type whose asker
+	 * learns the outcome another way (a gate parking the asking tool call).
+	 */
+	readonly notice?: false;
 	readonly answeredBy: { readonly atLeast: Rung };
 	readonly resolve?: RequestRule<Static<A>, R> | ((input: Static<I>) => RequestRule<Static<A>, R>);
 	readonly lasts?: number;
@@ -62,6 +67,7 @@ export type RequestType<I = unknown, A = unknown> = {
 	readonly title?: string | MessageData;
 	readonly raisedBy?: "people" | "agents";
 	readonly workerRaise?: true;
+	readonly notice?: false;
 	readonly lasts: number;
 	readonly tally: RequestTallyVisibility;
 	readonly waiting?: string;
@@ -92,6 +98,7 @@ export function defineRequest<const I extends Schema, const A extends Schema, R>
 		title,
 		raisedBy,
 		workerRaise,
+		notice,
 		validateAnswer,
 	} = declaration;
 	const day = 86_400_000;
@@ -153,6 +160,7 @@ export function defineRequest<const I extends Schema, const A extends Schema, R>
 		...(title === undefined ? {} : { title }),
 		...(raisedBy === undefined ? {} : { raisedBy }),
 		...(workerRaise === undefined ? {} : { workerRaise }),
+		...(notice === undefined ? {} : { notice }),
 		tally: declaration.tally ?? "always",
 		...(waiting === undefined ? {} : { waiting }),
 		inputAt: (value, from = version) => read("input", input, value, from, migrate?.input),

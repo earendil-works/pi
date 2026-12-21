@@ -73,6 +73,10 @@ export const page = thingsPlugin.messages(
 			requestAllow: "Allow",
 			requestYes: "Yes",
 			requestNo: "No",
+			// Under a settled request's words: who declined it, who answered it (and what, when the card can say).
+			requestDeclinedBy: (name: string) => `Declined by ${name}`,
+			requestAnsweredBy: (name: string) => `Answered by ${name}`,
+			requestAnsweredWith: (name: string, answer: string) => `${name} answered: ${answer}`,
 			requestAnswerFailed: "Couldn't send your answer. Check the request and try again.",
 			requestInvalidAnswer: "Enter an answer of 1 to 4,000 characters or select one of the offered answers.",
 			questionAnswer: "Your answer",

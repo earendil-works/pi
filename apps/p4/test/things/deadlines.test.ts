@@ -24,13 +24,13 @@ describe("request deadlines", () => {
 	it("arms from an empty head and replaces the timer when an earlier request appears", async (t) => {
 		const { armedDelays, clock, head, writes } = await scheduler(t, null);
 		assert.equal(clock.armed, 0);
-		head.set(deadline("later", "expire", 200));
+		head.set(deadline("later", 200));
 		await eventually(
 			() => armedDelays.at(-1),
 			(delay) => delay === 100,
 		);
 
-		const earlier = deadline("earlier", "expire", 110);
+		const earlier = deadline("earlier", 110);
 		head.set(earlier);
 		await eventually(
 			() => armedDelays.at(-1),
@@ -47,9 +47,9 @@ describe("request deadlines", () => {
 		assert.deepEqual(writes, [earlier]);
 	});
 
-	it("disarms when a restore starts and applies an overdue purge when it ends", async (t) => {
-		const purge = deadline("closed", "purge", 120);
-		const { clock, restoring, writes } = await scheduler(t, purge);
+	it("disarms when a restore starts and applies an overdue expiry when it ends", async (t) => {
+		const overdue = deadline("due", 120);
+		const { clock, restoring, writes } = await scheduler(t, overdue);
 		assert.equal(clock.armed, 1);
 		restoring.set(true);
 		await eventually(
@@ -64,13 +64,13 @@ describe("request deadlines", () => {
 			() => writes.length,
 			(count) => count === 1,
 		);
-		assert.deepEqual(writes, [purge]);
+		assert.deepEqual(writes, [overdue]);
 		assert.equal(clock.armed, 0, "an already due request needs no timer");
 	});
 
 	for (const turn of ["read", "write"] as const) {
 		it(`retries a failed deadline ${turn} without another request change`, async (t) => {
-			const due = deadline("due", "expire", 100);
+			const due = deadline("due", 100);
 			const { armedDelays, attempts, clock, writes } = await scheduler(t, due, turn);
 			assert.deepEqual(armedDelays, [1_000]);
 			clock.advance(999);
@@ -88,7 +88,7 @@ describe("request deadlines", () => {
 	}
 
 	it("cancelling the live context disarms the pending timer", async (t) => {
-		const { clock, stop, writes } = await scheduler(t, deadline("future", "expire", 200));
+		const { clock, stop, writes } = await scheduler(t, deadline("future", 200));
 		assert.equal(clock.armed, 1);
 		await stop();
 		assert.equal(clock.armed, 0);
@@ -97,7 +97,7 @@ describe("request deadlines", () => {
 	});
 
 	it("cancelling during backoff disarms the retry and does not read or write again", async (t) => {
-		const { attempts, clock, stop, writes } = await scheduler(t, deadline("due", "purge", 100), "write");
+		const { attempts, clock, stop, writes } = await scheduler(t, deadline("due", 100), "write");
 		assert.equal(clock.armed, 1);
 		await stop();
 		assert.equal(clock.armed, 0);
@@ -107,9 +107,9 @@ describe("request deadlines", () => {
 	});
 });
 
-function deadline(request: string, kind: RequestDeadline["kind"], at: number): RequestDeadline {
+function deadline(request: string, at: number): RequestDeadline {
 	// These requests are minted for the scheduler fixture, not written to a store.
-	return { request: request as RequestId, kind, at: ids.epochMs(at) };
+	return { request: request as RequestId, at: ids.epochMs(at) };
 }
 
 /** Runs the loop on real Chord writables with a test clock and records the writes it asks for. */

@@ -17,6 +17,7 @@ import {
 import { callerKey, SessionAccess } from "@earendil-works/p4/v1/server";
 import { AccessHandles, ThingInterfaces, ThingKinds, ThingsStore } from "./contract.server.ts";
 import { NO_WORKSPACE, sourceKey } from "./contract.ts";
+import { inboxRevision } from "./inbox-revision.ts";
 import { messages } from "./messages.ts";
 import {
 	Request,
@@ -90,10 +91,9 @@ export function serveRequestObjects(host: FacetHost<P4Principal>): void {
 			const store = self.get(ThingsStore, {});
 			const latest = self.liveQuery(store.inboxChanges.latest, { person }, { first: 1 });
 			return {
-				revision: self.derive([latest, store.requestAccessRevision], ([page, access]) => {
-					const newest = page.rows[0];
-					return newest === undefined ? "" : `${newest}:${access}`;
-				}),
+				revision: self.derive([latest, store.requestAccessRevision], ([page, access]) =>
+					inboxRevision(page.rows[0], access),
+				),
 				count: (_args, ctx) => store.inboxCount({ person }, ctx),
 				page: async (args, ctx) => projectPage(await store.inboxPage({ ...args, person }, ctx), principal, ctx),
 				actionablePage: async (args, ctx) =>

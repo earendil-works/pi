@@ -849,19 +849,24 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				}
 			},
 			// The cleanup of a removal committed before any restore began: a restore never holds it up.
-			clear: (workspace, kind, ctx) =>
-				writeIn(
+			clear: async (workspace, kind, ctx) => {
+				let requestsGone = false;
+				const archived = await writeIn(
 					self.tx.bind(self),
 					async (tx, changes) => {
 						// The agents elevated at it told, read before the clear deletes them (a cut root's were told at its
 						// cut; its own agents' elevations elsewhere go with their session: nobody to tell).
 						await tellEnded(tx, await elevationWrites.at(tx, workspace), REMOVED);
-						// What it renewed, if it is a session (`ElevationApprovals`).
-						requests.sessionGone(tx, workspace);
+						// Its requests, and what it renewed if it is a session (`ElevationApprovals`).
+						requestsGone = await requests.workspaceGone(tx, workspace);
 						return tree.clear(tx, changes, workspace, kind);
 					},
 					ctx,
-				),
+				);
+				// A deleted request need not have supplied the Inbox's newest recipient revision.
+				if (requestsGone) requestAccess.set(uuidv7());
+				return archived;
+			},
 			sweptArchived: () => world?.archivedSwept(),
 			hooks,
 			workspaceGoneNames: () =>
@@ -1033,9 +1038,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 				(turn) => self.tx((tx) => requests.deadline(tx), turn),
 				async (deadline, turn) => {
 					try {
-						const purged = await gated((tx) => requests.applyDeadline(tx, deadline, turn), turn);
-						// A deleted older row need not have supplied the Inbox's newest recipient revision.
-						if (purged) requestAccess.set(uuidv7());
+						await gated((tx) => requests.applyDeadline(tx, deadline, turn), turn);
 					} catch (error) {
 						if (!isRestoreRefusal(error)) throw error;
 					}

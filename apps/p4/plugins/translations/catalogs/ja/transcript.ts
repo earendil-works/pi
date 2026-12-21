@@ -121,6 +121,10 @@ export const catalog = {
 		requestStatusDeclined: "拒否済み",
 		requestStatusExpired: "期限切れ",
 		requestStatusClosed: "終了",
+		answerYes: "はい",
+		answerNo: "いいえ",
+		answerAllow: "許可",
+		settledAnswered: "回答済み",
 		ranScripts: (count: number) => (count === 1 ? "スクリプトを実行" : `スクリプトを${formatNumber(count)}回実行`),
 		scriptCalls: (count: number, failed: number) =>
 			`呼び出し${formatNumber(count)}回${failed === 0 ? "" : `、${formatNumber(failed)}件失敗`}`,

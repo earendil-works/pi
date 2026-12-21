@@ -122,6 +122,10 @@ export const catalog = {
 		requestStatusDeclined: "거절됨",
 		requestStatusExpired: "만료됨",
 		requestStatusClosed: "닫힘",
+		answerYes: "예",
+		answerNo: "아니요",
+		answerAllow: "허용",
+		settledAnswered: "답변됨",
 		ranScripts: (count: number) =>
 			count === 1 ? "스크립트 실행 완료" : `스크립트 ${formatNumber(count)}개 실행 완료`,
 		scriptCalls: (count: number, failed: number) =>

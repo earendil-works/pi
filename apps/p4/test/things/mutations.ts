@@ -8997,13 +8997,13 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 
 	{
-		rule: "A request delivery rechecks retention after the bridge comes back",
+		rule: "A request delivery rechecks its request is still there after the bridge comes back",
 		file: "src/things/request-delivery.ts",
 		find: `					const delivery = await store.resolve(args, once);
 					if (delivery === undefined) return;`,
 		replace: "\t\t\t\t\tconst delivery = (await store.resolve(args, once)) ?? args.delivery;",
 		tests: ["test/things/request-session.test.ts"],
-		fails: "only the request retained when the bridge returns may be sent",
+		fails: "only a request still there when the bridge returns may be sent",
 	},
 	{
 		rule: "Legacy Question delivery jobs retire their answer-bearing records without a bridge",
@@ -9840,9 +9840,33 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "a month on, at another place: the last approval's place, until taken back",
 	},
 	{
-		rule: "ERNDL-1551: a removed session's approval is forgotten",
+		rule: "A request type without notice places no status entry when it settles",
+		file: "src/things/request-store.ts",
+		find: "\t\t\tthis.#declaration(row.type)?.notice !== false\n",
+		replace: "\t\t\ttrue\n",
+		tests: ["test/things/request-session.test.ts"],
+		fails: "settling a type without notice places no status entry",
+	},
+	{
+		rule: "A request goes with its workspace's removal",
+		file: "src/things/request-store.ts",
+		find: "\t\t\ttx.delete(this.#rows, { request });\n",
+		replace: "",
+		tests: ["test/things/request-lifecycle.test.ts"],
+		fails: "the Inbox told",
+	},
+	{
+		rule: "A request deleted with its workspace moves the Inbox's revision",
 		file: "src/things/store.ts",
-		find: "\t\t\t\t\t\trequests.sessionGone(tx, workspace);\n",
+		find: "\t\t\t\tif (requestsGone) requestAccess.set(uuidv7());\n",
+		replace: "",
+		tests: ["test/things/request-session.test.ts"],
+		fails: "the asker's request deleted",
+	},
+	{
+		rule: "ERNDL-1551: a removed session's approval is forgotten",
+		file: "src/things/request-store.ts",
+		find: "\t\ttx.delete(this.#approvals, { session });\n",
 		replace: "",
 		tests: ["test/things/request-elevation.test.ts"],
 	},

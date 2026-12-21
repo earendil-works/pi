@@ -266,7 +266,7 @@ describe("the plans of the things store's queries", () => {
 					const page = await sessionPage(closed, after);
 					if (firstPage) assert.ok(page.next);
 					after = page.next;
-					// The deadline job can read the requests' deadline and retention heads in the same interval.
+					// The deadline job can read the requests' deadline head in the same interval.
 					const statements = [...reads].filter(
 						(sql) => sql.includes(`"${T}.requests"`) && sql.includes('t."session" = ?'),
 					);
@@ -279,11 +279,8 @@ describe("the plans of the things store's queries", () => {
 					assert.ok(!steps.some((step) => step.includes("TEMP B-TREE")), steps.join(" | "));
 				}
 			}
-			// The deadline loop reads both heads as the store goes live, before any requests are raised.
-			for (const [order, index] of [
-				["expiresAt", "by_deadline"],
-				["closedAt", "by_closed"],
-			] as const) {
+			// The deadline loop reads its head as the store goes live, before any requests are raised.
+			for (const [order, index] of [["expiresAt", "by_deadline"]] as const) {
 				const head = [...ever].find(
 					(sql) => sql.includes(`"${T}.requests"`) && sql.includes(`ORDER BY t."${order}" ASC`),
 				);

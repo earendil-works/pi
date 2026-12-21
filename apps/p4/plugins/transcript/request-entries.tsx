@@ -1,4 +1,5 @@
-// Stored references select a live card. The asking tools themselves have only call summaries.
+// Stored references select a live card. The asking tools themselves have only call summaries. A settlement told to the
+// agent is drawn as the input it is: the answer of the person who settled it, read live.
 
 import { Card, Stack, Text } from "@earendil-works/elanor-react";
 import {
@@ -6,6 +7,7 @@ import {
 	checkValue,
 	type FacetSelf,
 	type JsonValue,
+	type MessagesOf,
 	obj,
 	oneOf,
 	opt,
@@ -14,12 +16,24 @@ import {
 	type RequestId,
 	type Static,
 	str,
+	type Translator,
 	Workspace,
 } from "@earendil-works/p4/v1";
-import { ReplyIcon, RequestCard, useMessages } from "@earendil-works/p4/v1/web";
+import {
+	type EntryRecord,
+	ReplyIcon,
+	RequestCard,
+	type Settled,
+	useMessages,
+	useRequest,
+} from "@earendil-works/p4/v1/web";
+import { type ReactNode, use } from "react";
+import { sentAtOf } from "./content.ts";
 import { type EntryRendererProps, entryRenderer, toolCard } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import styles from "./request-entries.module.css";
+import { UserMessage } from "./rows/user-row.tsx";
+import { SendersContext, senderOf } from "./senders.ts";
 
 // The sessions worker writes these entry kinds under pi.things, regardless of which facet draws them.
 const things = plugin("pi.things");
@@ -78,13 +92,17 @@ const questionStatus = {
 	closed: "questionClosed",
 } as const;
 
-function QuestionReply({ entry }: { readonly entry: { readonly data: JsonValue } }) {
+function QuestionReply({ entry, committed }: EntryRendererProps<JsonValue>) {
 	const { t } = useMessages(messages);
 	const reply =
 		checkValue(StoredReply, entry.data) === undefined ? (entry.data as Static<typeof StoredReply>) : undefined;
 	const answer = reply?.status === "resolved" ? reply.answer?.text : undefined;
 	const label = answer === undefined && reply !== undefined ? questionStatus[reply.status] : "questionReply";
-	return <ReplyCard label={t(label)} answer={answer} />;
+	return (
+		<Settlement request={reply?.request} committed={committed} answer={answer}>
+			<ReplyCard label={t(label)} answer={answer} />
+		</Settlement>
+	);
 }
 
 const requestStatus = {
@@ -94,11 +112,70 @@ const requestStatus = {
 	closed: "requestStatusClosed",
 } as const;
 
-function RequestStatus({ entry }: { readonly entry: { readonly data: JsonValue } }) {
+function RequestStatus({ entry, committed }: EntryRendererProps<JsonValue>) {
 	const { t } = useMessages(messages);
 	const reply =
 		checkValue(StoredStatus, entry.data) === undefined ? (entry.data as Static<typeof StoredStatus>) : undefined;
-	return <ReplyCard label={t(reply === undefined ? "requestReply" : requestStatus[reply.status])} />;
+	return (
+		<Settlement request={reply?.request} committed={committed}>
+			<ReplyCard label={t(reply === undefined ? "requestReply" : requestStatus[reply.status])} />
+		</Settlement>
+	);
+}
+
+/**
+ * A request's settlement told to the agent: the input that starts its next turn, so drawn as one. Read live: a person's
+ * answer or decline as their message ("Yes", "Option A", "Declined"), what it settled under it; an expiry or a closing,
+ * or an answer of several people, as a reply line with what it was about. A reader who can't read the request, or
+ * while it loads: `stored`, the entry's own words; an answer the read doesn't show (its tally hidden): the entry's.
+ */
+function Settlement({
+	request,
+	committed,
+	answer,
+	children: stored,
+}: {
+	readonly request: RequestId | undefined;
+	readonly committed: EntryRecord | undefined;
+	/** The answer text the entry itself carries (Question's checked answer): when the read holds no result. */
+	readonly answer?: string | undefined;
+	readonly children: ReactNode;
+}) {
+	const { t } = useMessages(messages);
+	const senders = use(SendersContext);
+	const state = useRequest(request);
+	const view = state.shown?.available ? state.shown : undefined;
+	const { settled } = state;
+	if (view === undefined || settled === undefined) return stored;
+	const words =
+		settled.kind === "resolved" && settled.answer === undefined && answer !== undefined
+			? answer
+			: settledWords(settled, t);
+	if (settled.by === undefined) return <ReplyCard label={words} answer={view.description} />;
+	return (
+		<UserMessage
+			sender={senderOf({ kind: "person", ...settled.by }, senders)}
+			text={words}
+			footer={view.description}
+			sentAt={committed === undefined ? undefined : sentAtOf(committed)}
+		/>
+	);
+}
+
+/** A settlement's words: what was answered (a choice's label, the text written), else how it ended. */
+function settledWords(
+	settled: Settled,
+	t: Translator<(typeof messages)["namespace"], MessagesOf<typeof messages>>,
+): string {
+	const { answer } = settled;
+	if (settled.kind !== "resolved") return t(requestStatus[settled.kind]);
+	if (answer === undefined) return t("settledAnswered");
+	if (answer.kind === "text") return answer.text;
+	return answer.label === undefined
+		? t("answerAllow")
+		: typeof answer.label === "boolean"
+			? t(answer.label ? "answerYes" : "answerNo")
+			: answer.label;
 }
 
 /** An elevation's end, told to the agents: where their Admin ended and why. */

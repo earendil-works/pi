@@ -1,13 +1,63 @@
 // The page's live read of one request and the actions of this visit, shared by cards and the Inbox.
 
-import { type Context, checkValue, epochNow, isChordError, type JsonValue } from "@earendil-works/p4/v1";
+import { type Context, checkValue, epochNow, isChordError, type JsonValue, type PersonId } from "@earendil-works/p4/v1";
 import { PageConnection, useAction, useHeld, useRegistry } from "@earendil-works/p4/v1/web";
 import { createElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { accessOf } from "./inbox-revision.ts";
 import { Me } from "./me.ts";
-import { Request, type RequestId, RequestInbox, type RequestView } from "./request-contract.ts";
-import { ChoiceForm, type RequestFormProps, type RequestLocation, RequestViews } from "./request-forms.ts";
+import { QuestionAnswer, Request, type RequestId, RequestInbox, type RequestView } from "./request-contract.ts";
+import {
+	ChoiceForm,
+	type Registration,
+	type RequestFormProps,
+	type RequestLocation,
+	RequestViews,
+} from "./request-forms.ts";
 
 type Detail = { kind: "ready"; view: RequestView } | { kind: "failed" | "unavailable" };
+
+type Choice = NonNullable<Registration["choices"]>[number];
+
+/** How a request settled, as its words need it (the card's outcome line, a settlement's row in a transcript). */
+export type Settled = {
+	readonly kind: NonNullable<RequestView["outcome"]>["kind"];
+	/** Who answered or declined, when the reader may see it and one person did. */
+	readonly by?: { readonly person: PersonId; readonly name: string };
+	/** What was answered: one of the default form's choices (its label), or a written answer's text. */
+	readonly answer?:
+		| { readonly kind: "choice"; readonly label: Choice["label"] }
+		| { readonly kind: "text"; readonly text: string };
+};
+
+/** `view`'s outcome as `Settled`; `choices`, its default form's, name a choice answered. */
+function settledOf(view: RequestView, choices: readonly Choice[] | undefined): Settled | undefined {
+	const { outcome } = view;
+	if (outcome === null) return undefined;
+	if (outcome.kind === "declined")
+		return outcome.by === undefined || outcome.name === undefined
+			? { kind: "declined" }
+			: { kind: "declined", by: { person: outcome.by, name: outcome.name } };
+	if (outcome.kind !== "resolved") return { kind: outcome.kind };
+	const answered = (outcome.answers ?? view.answers ?? []).filter(({ answer }) => answer !== null);
+	const [one] = answered;
+	const by = answered.length === 1 && one?.name !== undefined ? { person: one.person, name: one.name } : undefined;
+	const answer = answerOf(outcome.result, choices);
+	return { kind: "resolved", ...(by === undefined ? {} : { by }), ...(answer === undefined ? {} : { answer }) };
+}
+
+/** A resolved request's result as a choice of `choices` (each one field of a scalar, or none) or a written text. */
+function answerOf(result: JsonValue | undefined, choices: readonly Choice[] | undefined): Settled["answer"] {
+	if (result === undefined) return undefined;
+	if (checkValue(QuestionAnswer, result) === undefined)
+		return { kind: "text", text: (result as { readonly text: string }).text };
+	if (typeof result !== "object" || result === null || Array.isArray(result)) return undefined;
+	const fields = Object.entries(result);
+	const choice = choices?.find(({ value }) => {
+		const wanted = Object.entries(value as Record<string, JsonValue>);
+		return wanted.length === fields.length && wanted.every(([name, scalar]) => result[name] === scalar);
+	});
+	return choice === undefined ? undefined : { kind: "choice", label: choice.label };
+}
 
 /** An inline action belongs only to the committed entry at the server's authorized address. */
 function matches(view: RequestView, at: RequestLocation | undefined): boolean {
@@ -143,12 +193,24 @@ export function useRequest(request: RequestId | undefined, options?: { at?: Requ
 		[formFor],
 	);
 	const [draft, setDraft] = useState<{ visit: typeof visit; type: string; value: JsonValue }>();
-	// The previous projection can keep an opted-in draft mounted, but never supply the visible request or its actions.
+	// The previous projection can keep an opted-in draft mounted, but never supplies actions: those wait for a fresh read.
 	const previous =
 		connected && !showing && result?.generation.visit === visit && result.read.kind === "ready"
 			? result.read.view
 			: undefined;
+	// It also stays shown while a reread is on its way (an answer just sent, another request's change), so the card keeps
+	// its words instead of flashing its placeholder; unless access changed since it was read (a role, a place, a move):
+	// then it may show what the reader no longer may see, and goes at once.
+	const stillShown =
+		previous !== undefined &&
+		result !== undefined &&
+		revision !== undefined &&
+		result.generation.revision !== undefined &&
+		accessOf(result.generation.revision) === accessOf(revision)
+			? previous
+			: undefined;
 	const source = view ?? previous;
+	const shown = view ?? stillShown;
 	const form = source && formFor(source);
 	const supported =
 		form !== undefined &&
@@ -226,11 +288,14 @@ export function useRequest(request: RequestId | undefined, options?: { at?: Requ
 		() => (hold.kind === "failed" ? setRetaking(true) : setRetry((before) => before + 1)),
 		[hold.kind],
 	);
+	const settled = useMemo(() => (shown === undefined ? undefined : settledOf(shown, form?.choices)), [shown, form]);
 	return useMemo(
 		() => ({
 			view,
-			icon: view && form?.icon,
-			title: view && (form?.title ?? view.title),
+			shown,
+			settled,
+			icon: shown && form?.icon,
+			title: shown && (form?.title ?? shown.title),
 			canAnswer,
 			supported,
 			iconFor,
@@ -240,6 +305,19 @@ export function useRequest(request: RequestId | undefined, options?: { at?: Requ
 			unavailable,
 			retry: retryRead,
 		}),
-		[view, form, canAnswer, supported, iconFor, renderDescription, renderForm, failed, unavailable, retryRead],
+		[
+			view,
+			shown,
+			settled,
+			form,
+			canAnswer,
+			supported,
+			iconFor,
+			renderDescription,
+			renderForm,
+			failed,
+			unavailable,
+			retryRead,
+		],
 	);
 }

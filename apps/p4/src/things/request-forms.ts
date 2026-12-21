@@ -52,11 +52,11 @@ type FormOptions<I> = {
 	readonly title?: MessageData;
 	/** Inline text for the Inbox row, card and sheet when the description needs page-local names. */
 	readonly description?: ComponentType<{ readonly input: I }>;
-	/** Keep a draft field mounted while refreshing. Hide all content from the previous read in this state. */
+	/** Keep a draft field mounted while refreshing (the last read's words stay shown; its actions wait for a fresh read). */
 	readonly keepDraft?: boolean;
 };
 
-type Registration = FormOptions<JsonValue> & {
+export type Registration = FormOptions<JsonValue> & {
 	readonly type: RequestType;
 	readonly Form?: ComponentType<RequestFormProps<JsonValue, JsonValue>>;
 	readonly choices?: readonly Choice[];

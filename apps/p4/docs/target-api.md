@@ -5314,13 +5314,11 @@ await ws.raise({ type: Question.name, input: { question: "When is the review?" }
   same visibility rules as the Inbox.
 - **Follow from server code.** `RequestOutcomeOf({ request })` (`/v1/server`, server code only) holds one request's
   `outcome`, live: `{ kind: "open" }`, the settled `RequestOutcome` as stored, or `{ kind: "gone" }` (no such request,
-  or a settled one purged). It is a value, not an event: a holder that comes after the settlement reads it at once.
-  Raise with a `key` (a gate: the call it gates); after a restart, raising again with the same key answers the same
-  request while it is retained, so the raiser holds it again and misses no settlement, also one made while it was down.
-  A settled outcome stays readable until its purge runs (30 days after it closed; a purge overdue at a start runs soon
-  after it, not at once): never read retention as a deadline. Its `kind` and `result` are final; its answers lose
-  people removed since and are not read again through a newer answer form. A request raised by server code places no
-  card and no notice in a transcript: this is how its raiser learns the answer.
+  or one its workspace's removal took). It is a value, not an event: a holder that comes after the settlement reads it
+  at once. Raise with a `key` (a gate: the call it gates); after a restart, raising again with the same key answers the
+  same request, so the raiser holds it again and misses no settlement, also one made while it was down. Its `kind` and
+  `result` are final; its answers lose people removed since and are not read again through a newer answer form. A
+  request raised by server code places no card and no notice in a transcript: this is how its raiser learns the answer.
 - **Session history.** `SessionRequests({ session })` (`/v1`) serves only that session's worker. `page({ closed,
   after?, limit })` returns `{ rows, next? }`. Open rows are newest by raise, closed rows newest by settlement,
   with the request id breaking ties. Pass `next` back as `after` within the same section. `read({ request })` gives
@@ -5365,11 +5363,15 @@ await ws.raise({ type: Question.name, input: { question: "When is the review?" }
 - **Close.** The person who asked can call `Request.withdraw({})`. Expiry settles open requests, including a final
   evaluation for custom rules. Archiving or removing a workspace closes its outstanding requests; restoring does not
   reopen them. Removing a person drops their memberships and any response snapshots attributed to them. It does not
-  change the settled result or lower the frozen majority threshold. Closed rows are retained for 30 days. Deadline
-  writes pause during a restore and catch up when the store is live.
+  change the settled result or lower the frozen majority threshold. A closed request stays, so its cards and the
+  Inbox's History keep reading it, until the removal of its workspace, or of the session that asked it, deletes it with
+  that place's other rows (a removal's sweep, one workspace a commit; an archive keeps it). Deadline writes pause
+  during a restore and catch up when the store is live.
 - **Deliver.** An admitted `raiseAsAgents` records the asking conversation and queues a stored card in the same write.
-  On settlement, Things queues a notice for each recorded conversation. Neither delivery needs the request type still
-  registered. An elevation ask shared by several conversations has one card and one notice in each. An elevation's end
+  On settlement, Things queues a notice for each recorded conversation: an input that tells the agent, so it starts a
+  turn (a steer while one runs). A type declared with `notice: false` gets none: its asker learns the outcome another
+  way, as a gate parking the asking tool call does, and the card shows it. Neither delivery needs the request type
+  still registered. An elevation ask shared by several conversations has one card and one notice in each. An elevation's end
   (its time, another's Take back or its place's removal; not the agents' own drop) is recorded in the commit that
   deleted it (`pi.things.elevation-ends`) and told by the same job, kind `elevation`, in the session's main conversation
   as it was at the first try, kept for the retries (`SessionRequestDelivery`, entry `pi.things.elevation-ended`); an
@@ -5411,9 +5413,13 @@ requestForm(self, Review, ({ input, compact, openSheet, canAnswer, pending, answ
 own answer (`mine`, null for a decline). `answer(value, ctx?)` and `decline(why?, ctx?)` use the held request.
 The form can read `pending` and `failed`. `useRequest` follows the Inbox revision and checks permission on a fresh
 read before allowing either action. The device deadline prompts a reread. The server decides expiry.
-The Question form keeps the person's own text field mounted during that check and hides the earlier prompt.
-The Make form keeps its kind's draft and any running sign-in mounted but hidden and inert during a reread; a lost
-response grant or inline address unmounts it.
+While a reread is on its way (an answer just sent, a new revision), the card and the sheet keep showing the last read's
+words and outcome (`useRequest`'s `shown`), so nothing flashes; only the actions wait for the fresh read, and a reread
+that finds the request gone or no longer given hides it. A change of access (the revision's second part: roles,
+places, a move) drops the last read at once, as it may show what the reader no longer may see. The Question form keeps the person's own text field mounted
+during that check. The Make form keeps its kind's draft and any running sign-in mounted but inert during a reread; a
+lost response grant or inline address unmounts it. A settled card says who settled it and how under its words
+(`useRequest`'s `settled`: "Declined by Ada", "Ada answered: Yes"); role and elevation asks in their own decision line.
 
 For a simple type, `requestForm(self, Type)` makes its schemas available to the page. The default `ChoiceForm`
 offers Allow for `obj({})`, Yes and No for a single required boolean, or one button per `oneOf` value, plus
@@ -5430,9 +5436,12 @@ when the two panes no longer fit.
 a committed entry in the current projection. Transcript draws one card for `pi.things.request`.
 The built-in asking tools show call summaries separate from their stored cards. For an inline response,
 `Request.read({ at: { session, conversation, entry } })` requires transcript Read and a matching committed placement.
-A refused or missing read leaves a neutral card. Question accepts an exact choice or text in either view. Its delivered
-`pi.things.reply` shows its checked answer text or status; other worker requests use the status-only
-`pi.things.request-status`. Delivery comes from the admitted worker raise, not the form registration.
+A refused or missing read leaves a neutral card. Question accepts an exact choice or text in either view. A
+settlement's entry (`pi.things.reply` for Question, `pi.things.request-status` for other worker requests) is the input
+that starts the agent's next turn, so it is drawn as one: read live, a person's answer or decline as their message
+("Yes", "Option A", "Declined", what it settled under it), an expiry, a closing or an answer of several people as a
+reply line with what it was about; a reader who can't read the request gets the entry's own words (Question's checked
+answer text, or the status). Delivery comes from the admitted worker raise, not the form registration.
 
 **Role settlement.** The target must be a live strict ancestor. The store uses the ordinary owner fallback when
 freezing the Admins. A new invocation after the deadline can close and replace the old request without waiting for

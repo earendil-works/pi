@@ -124,6 +124,10 @@ export const catalog = {
 		requestStatusDeclined: "Refusée",
 		requestStatusExpired: "Expirée",
 		requestStatusClosed: "Fermée",
+		answerYes: "Oui",
+		answerNo: "Non",
+		answerAllow: "Autoriser",
+		settledAnswered: "Répondue",
 		ranScripts: (count: number, place: "first" | "later") =>
 			count <= 1 ? `${place === "first" ? "Script" : "script"} exécuté` : `${formatNumber(count)} scripts exécutés`,
 		scriptCalls: (count: number, failed: number) =>

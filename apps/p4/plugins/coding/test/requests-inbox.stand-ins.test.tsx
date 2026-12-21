@@ -103,15 +103,17 @@ type PageOptions = Pick<
 >;
 
 function fixture(initial: RequestView[] = []) {
-	const revision = standInValue<string>("initial");
+	const revision = standInValue<string>("0:0");
 	const grant = standInValue<Grant>("both");
 	const views = new Map(initial.map((row) => [row.request, row]));
 	let rows = initial;
 	let revisionNumber = 0;
+	// Revisions as the server writes them: a request change moves the first part, an access change the second.
+	const access = 0;
 	const changed = (next: RequestView[]) => {
 		rows = next;
 		for (const row of next) views.set(row.request, row);
-		revision.set(String(++revisionNumber));
+		revision.set(`${++revisionNumber}:${access}`);
 	};
 	const behavior: {
 		count: () => number | Promise<number>;
@@ -886,8 +888,8 @@ it("keeps focus and the caret while another request arrives and waits for fresh 
 	const send = page.screen.getByRole<HTMLButtonElement>("button", { name: "Submit" });
 	await waitFor(() => assert.equal(send.disabled, true));
 	assert.ok(
-		page.screen.queryByText(QUESTION) === null,
-		"the draft is independent of the previous question projection",
+		page.screen.queryByText(QUESTION) !== null,
+		"the last read's words stay while a reread is on its way: no flash of the placeholder",
 	);
 	assert.ok(document.activeElement === field, "refresh leaves the focused textarea mounted");
 	assert.equal(field.selectionStart, 2);
@@ -1168,7 +1170,7 @@ async function openInline(
 	});
 	page = shown;
 	const card = within(await present('[data-transcript-entry="pi.things.request"]'));
-	return { world, shown, card, ready };
+	return { world, shown, card, ready, root };
 }
 
 /** The card keeps its waiting label while the full form repeats only its icon and title. */
@@ -1876,7 +1878,7 @@ it("keeps an inline draft during refresh and only accepts it on the authorized Q
 	world.changed([ready, question(SECOND)]);
 	await waitFor(() => assert.ok(send.disabled));
 	assert.ok(document.activeElement === field);
-	assert.ok(card.queryByText(QUESTION) === null);
+	assert.ok(card.queryByText(QUESTION) !== null, "the last read's words stay while a reread is on its way");
 	assert.ok(send.form !== null);
 	fireEvent.submit(send.form);
 	assert.deepEqual(answerCalls(shown), []);
@@ -1931,6 +1933,47 @@ it("declines the inline Question without choosing or sending an answer", async (
 		shown.log.calls.filter(({ method }) => method === "decline"),
 		[{ contract: Request.name, params: { request: FIRST }, method: "decline", args: {} }],
 	);
+	assert.deepEqual(shown.errors, []);
+});
+
+it("keeps a card's words while it rereads after a decline, then says who settled it", async (test) => {
+	const { world, shown, card, ready } = await openInline(test, {
+		input: { question: QUESTION, choices: ["Yes", "No"] },
+	});
+	const outcome = { request: FIRST, kind: "declined", at: epochNow(), by: ids.person("anna"), name: "Anna" } as const;
+	const decline = await card.findByRole("button", { name: "Decline" });
+	const reread = replyLater<RequestView>({ ...ready, canAnswer: false, youDeclined: true, outcome });
+	world.behavior.read = () => reread.promise;
+	await shown.user.click(decline);
+	// The decline moved the revision: until the reread answers, the actions wait and the words stay.
+	await waitFor(() => assert.ok(card.queryByRole("button", { name: "Decline" }) === null));
+	assert.ok(card.queryByText(QUESTION) !== null, "the words stay while the reread is on its way");
+	assert.ok(card.queryByText("Agent sent a request") === null, "no flash of the placeholder");
+	reread.resolve({ ...ready, canAnswer: false, youDeclined: true, outcome });
+	await card.findByText("Declined by Anna");
+	assert.ok(card.queryByText(QUESTION) !== null);
+	assert.deepEqual(shown.errors, []);
+});
+
+it("draws a settlement as the message of the person who settled it, with what it settled", async (test) => {
+	const outcome = { request: FIRST, kind: "declined", at: epochNow(), by: ids.person("bo"), name: "Bo" } as const;
+	const { shown, root } = await openInline(test, { canAnswer: false, outcome });
+	await root.submit(
+		{
+			type: "write",
+			entry: { kind: "pi.things.reply", data: { request: FIRST, toolCall: "ask", status: "declined" } },
+		},
+		context,
+	);
+	const settlement = await present('[data-transcript-entry="pi.things.reply"]');
+	const message = await waitFor(() => {
+		const sent = settlement.querySelector<HTMLElement>("[data-transcript-user]");
+		assert.ok(sent !== null, "drawn as a message");
+		return within(sent);
+	});
+	await message.findByText("Declined");
+	await message.findByText("Bo");
+	await message.findByText(QUESTION);
 	assert.deepEqual(shown.errors, []);
 });
 
@@ -2047,7 +2090,8 @@ for (const viewport of [DESKTOP, PHONE]) {
 				}
 				const replies = '[data-transcript-entry="pi.things.reply"]';
 				await within(await present(`${pane} ${replies}`)).findByText("Tuesday");
-				await shown.screen.findByText("Answered");
+				// The card's chip: the settlement's own row may say "Answered" too.
+				await within(await present(revealed)).findByText("Answered");
 				assert.equal(answerCalls(shown).length, 1);
 				assert.ok(shown.screen.queryByRole("radio", { name: "Tuesday" }) === null);
 				assert.ok(shown.screen.queryByText("Private outcome") === null);
