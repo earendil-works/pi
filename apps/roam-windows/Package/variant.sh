@@ -22,6 +22,21 @@ variant_value() {
 	printf '%s\n' "$value"
 }
 
+# Prints the variant whose channels on dl (PI_CHANNELS_<variant>) hold channel $1; fails, saying why, for a channel of
+# neither.
+channel_variant() {
+	local variant channels
+	for variant in dev public; do
+		channels="$(variant_value CHANNELS "$variant")" || return 1
+		[[ " $channels " != *" $1 "* ]] || {
+			echo "$variant"
+			return
+		}
+	done
+	echo "variant: $1 is a channel of neither variant" >&2
+	return 1
+}
+
 # Sets the variables above from PI_VARIANT; fails, saying why, as variant_value does.
 # shellcheck disable=SC2034 # the variables are the sourcing script's
 load_variant() {

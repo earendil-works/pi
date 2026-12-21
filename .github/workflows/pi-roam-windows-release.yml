@@ -92,12 +92,11 @@ env:
   # dl.earendil.com, which holds each variant's app (ERNDL-1608): each of its channels is a folder of it, its feed
   # <channel>/Pi.appinstaller, its files <channel>/files/, and the channel itself answers its current build as JSON.
   DL: https://dl.earendil.com
-  # Each variant's app on dl and the GitHub environment that signs and publishes it (README, "Variants"), as
-  # pi-roam-mac-release.yml keeps them. dl's config (earendil-pkg's src/dl/config.ts) names this file and each
-  # environment, and ci/release-setup.sh reads them here: renaming one changes it there too.
-  DEV_DL_APP: pi-roam-windows-dev
+  # Each variant's GitHub environment, which signs and publishes it (README, "CI"), as pi-roam-mac-release.yml keeps
+  # them; its app on dl and its channels there are apps/roam-windows/Package/variants.conf's (PI_DL_APP, PI_CHANNELS).
+  # dl's config (earendil-pkg's src/dl/config.ts) names this file, each app and each environment, and
+  # ci/release-setup.sh reads the environments here: renaming one changes it there too.
   DEV_ENVIRONMENT: pi-roam-windows-dev-release
-  PUBLIC_DL_APP: pi-roam-windows
   PUBLIC_ENVIRONMENT: pi-roam-windows-release
   # Earendil Inc.'s Artifact Signing account (its URI and name) and certificate profile (PublicTrust, ERNDL-1353), and
   # the profile's certificate subject, which is every package's Publisher and part of its identity. They are Azure's:
@@ -153,12 +152,15 @@ jobs:
       channel-url: ${{ steps.pick.outputs.channel-url }}
       publisher: ${{ steps.pick.outputs.publisher }}
     steps:
-      # The workflow revision's scripts (version.sh, channel.sh), not the picked commit's.
+      # The workflow revision's scripts (version.sh, channel.sh) and variants (Package/variants.conf, read through
+      # Package/variant.sh), not the picked commit's.
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.workflow_sha }}
-          sparse-checkout: apps/roam-windows/ci
+          sparse-checkout: |
+            apps/roam-windows/ci
+            apps/roam-windows/Package
           persist-credentials: false
 
       - name: Pick the commit
@@ -171,15 +173,12 @@ jobs:
         run: |
           [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::A signed build runs on main only"; exit 1; }
           channel="${INPUT_CHANNEL:-nightly}"
-          case "$channel" in
-            nightly | test) variant=dev ;;
-            stable) variant=public ;;
-            *) echo "::error::No channel $channel"; exit 1 ;;
-          esac
+          source apps/roam-windows/Package/variant.sh
+          variant="$(channel_variant "$channel")"
+          dl_app="$(variant_value DL_APP "$variant")"
           [ "$channel" != stable ] || [ -n "$INPUT_SHA" ] ||
             { echo "::error::stable publishes only the commit a dispatch names: run it with -f sha=<commit>"; exit 1; }
           prefix="$(tr '[:lower:]' '[:upper:]' <<<"$variant")"
-          name="${prefix}_DL_APP" && dl_app="${!name}"
           name="${prefix}_ENVIRONMENT" && environment="${!name}"
           channel_url="$DL/$dl_app/$channel"
           filter=""
@@ -512,7 +511,9 @@ jobs:
           INSTALLER_SHA256: ${{ needs.release.outputs.installer-sha256 }}
           CHANNEL_URL: ${{ needs.pick.outputs.channel-url }}
           SHA: ${{ needs.pick.outputs.sha }}
+          PUBLISHER: ${{ needs.pick.outputs.publisher }}
         run: |
           printf '%s  %s\n' "$BUNDLE_SHA256" "$RUNNER_TEMP/in/$BUNDLE" "$INSTALLER_SHA256" "$RUNNER_TEMP/in/Pi.appinstaller" |
             sha256sum --check --strict -
-          ci/publish.sh "$RUNNER_TEMP/in/$BUNDLE" "$RUNNER_TEMP/in/Pi.appinstaller" "${CHANNEL_URL}Pi.appinstaller" "$SHA"
+          ci/publish.sh "$RUNNER_TEMP/in/$BUNDLE" "$RUNNER_TEMP/in/Pi.appinstaller" "${CHANNEL_URL}Pi.appinstaller" "$SHA" \
+            "$PUBLISHER"

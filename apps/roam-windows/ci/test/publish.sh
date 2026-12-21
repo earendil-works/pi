@@ -4,15 +4,20 @@
 # bundle first, then the channel's file, each request with a token of its own for dl's origin, the file's sha256 and
 # the commit; an answer of 503 is tried again with a new token; any other failure fails at once and publishes no feed;
 # a channel another run moved fails it, and so does a feed dl serves otherwise than published. It refuses, before any
-# request, a channel file that does not name this bundle, a bundle not named as pack.ps1 names the variant's
-# (PI_VARIANT, Package/variants.conf), a channel not of the variant (dev: pi-roam-windows-dev's nightly and test;
-# public: pi-roam-windows' stable), and a job without an OIDC token.
+# request, a channel file that does not name this bundle, the variant's identity and the release's publisher (a test
+# package's), a bundle not named as pack.ps1 names the variant's (PI_VARIANT, Package/variants.conf), a channel not of
+# the variant (dev: pi-roam-windows-dev's nightly and test; public: pi-roam-windows' stable), and a job without an OIDC
+# token.
 
 sha="$(printf 'a%.0s' {1..40})"
 version=2026.1210.314.0
 bundle="Pi-Roam-Dev_$version.msixbundle"
 # The stand-in's channel publish publishes to.
 channel_path=pi-roam-windows-dev/nightly
+# The release's publisher, which publish.sh is given; and the identity and publisher the channel's file names.
+release_publisher="CN=Earendil Inc, O=Earendil Inc, L=Wilmington, S=Delaware, C=US"
+feed_name=Earendil.PiRoamDev
+feed_publisher="$release_publisher"
 
 # What publish.sh says publishing a bundle and a channel file naming it (or the bundle file $2 names) to the stand-in's
 # channel $channel_path (stand_in_dl first), with GitHub's token endpoint unless $1 is "no token".
@@ -24,8 +29,8 @@ publish() {
 		<?xml version="1.0" encoding="utf-8"?>
 		<AppInstaller xmlns="http://schemas.microsoft.com/appx/appinstaller/2021" Version="$version"
 		  Uri="$channel/Pi.appinstaller">
-		  <MainBundle Name="Earendil.PiRoamDev"
-		    Publisher="CN=Earendil Inc, O=Earendil Inc, L=Wilmington, S=Delaware, C=US"
+		  <MainBundle Name="$feed_name"
+		    Publisher="$feed_publisher"
 		    Version="$version" Uri="$channel/files/$bundle" />
 		</AppInstaller>
 	FEED
@@ -33,7 +38,7 @@ publish() {
 	[ "${1:-}" = "no token" ] ||
 		request=(ACTIONS_ID_TOKEN_REQUEST_URL="$dl/token?api-version=2.0" ACTIONS_ID_TOKEN_REQUEST_TOKEN=request)
 	env ${request[@]+"${request[@]}"} \
-		ci/publish.sh "$out/${2:-$bundle}" "$out/Pi.appinstaller" "$channel/Pi.appinstaller" "$sha"
+		ci/publish.sh "$out/${2:-$bundle}" "$out/Pi.appinstaller" "$channel/Pi.appinstaller" "$sha" "$release_publisher"
 }
 
 test_the_bundle_goes_first_then_the_feed_each_with_a_token_of_its_own_and_a_503_is_tried_again() {
@@ -95,7 +100,7 @@ test_what_it_cannot_tie_to_this_bundle_or_run_is_refused_before_any_request() {
 }
 
 test_a_public_bundle_publishes_to_the_stable_channel_as_the_public_variant() {
-	local bundle="Pi-Roam_$version.msixbundle" channel_path=pi-roam-windows/stable
+	local bundle="Pi-Roam_$version.msixbundle" channel_path=pi-roam-windows/stable feed_name=Earendil.PiRoam
 	stand_in_dl
 	PI_VARIANT=public expect_success publish | grep -qF "publish: $bundle (" || fail "the public bundle not published"
 	[ -s "$scratch/dl/$channel_path/files/$bundle" ] || fail "no bundle stored: $(cat "$scratch/dl/log")"
@@ -115,5 +120,18 @@ test_a_channel_of_the_other_variant_or_app_is_refused_before_any_request() {
 		expect_failure "pi-roam-windows-dev/nightly is no channel of the public variant" publish
 	channel_path=pi-roam-windows/nightly PI_VARIANT=public \
 		expect_failure "pi-roam-windows/nightly is no channel of the public variant" publish
+	[ ! -s "$scratch/dl/log" ] || fail "requests: $(cat "$scratch/dl/log")"
+}
+
+test_a_channel_file_of_a_test_package_or_another_identity_is_refused_before_any_request() {
+	stand_in_dl
+	: >"$scratch/dl/log"
+	feed_publisher="CN=Earendil Inc, O=Earendil Inc (test signing), C=US" \
+		expect_failure "does not name the publisher $release_publisher" publish
+	feed_name=Earendil.PiDev expect_failure "does not name the dev variant's Earendil.PiRoamDev" publish
+	feed_name=Earendil.PiRoam expect_failure "does not name the dev variant's Earendil.PiRoamDev" publish
+	local bundle="Pi-Roam_$version.msixbundle"
+	channel_path=pi-roam-windows/stable PI_VARIANT=public \
+		expect_failure "does not name the public variant's Earendil.PiRoam" publish
 	[ ! -s "$scratch/dl/log" ] || fail "requests: $(cat "$scratch/dl/log")"
 }

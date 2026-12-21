@@ -7,10 +7,10 @@
 # (dev or public, README "Variants") and the channel, its folder's address (ending in /), go to pack.ps1, which names
 # the bundle (<file name>_<version>.msixbundle, Package/variants.conf) and places it at <channel>files/ in the channel's
 # file, <channel>Pi.appinstaller, as on dl.earendil.com. The channel must be the variant's, whoever called (README,
-# "CI"): on dl.earendil.com, dev's nightly and test of pi-roam-windows-dev or public's stable of pi-roam-windows
-# (pi-roam-windows-release.yml's DEV_DL_APP and PUBLIC_DL_APP; ci/publish.sh holds the same pairs), signed by any
-# publisher but the test one; on feed.invalid, which never resolves, the variant's app, signed by the test publisher
-# only (pi-roam-windows-ci.yml's TEST_PUBLISHER).
+# "CI"), its dl app (variants.conf's PI_DL_APP) and, by how the bundle is signed:
+#   - through Artifact Signing (a release): one of the variant's channels (PI_CHANNELS) on dl.earendil.com;
+#   - with a certificate of the user's store (-Thumbprint: CI's throwaway test certificate, whose subject signtool then
+#     requires as the Publisher): a channel on feed.invalid, which never resolves, so a test package finds no update.
 # Leaves the bundle and Pi.appinstaller in Out (made; it must not exist), and appends to Outputs (the step's
 # GITHUB_OUTPUT) `bundle=<file name>`, `bundle-sha256=<hex>` and `installer-sha256=<hex>`.
 #   sign-pack.ps1 -Zip <Pi-publish.zip> -Sha256 <hex> -Variant <dev|public> -Version <YYYY.MMDD.HHMM.0>
@@ -32,20 +32,20 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $package = Join-Path $PSScriptRoot '..\Package'
-$apps = @{ dev = 'pi-roam-windows-dev'; public = 'pi-roam-windows' }
-$channels = @{ dev = @('nightly', 'test'); public = @('stable') }
-$testPublisher = 'CN=Earendil Inc, O=Earendil Inc (test signing), C=US'
+. "$package\variant.ps1"
+$own = Variant $Variant
+$releaseHost = 'dl.earendil.com'
+$testHost = 'feed.invalid'
 if ($Channel -cnotmatch '^https://([^/]+)/([^/]+)/([^/]+)/$') { throw "$Channel is no channel's folder" }
 $channelHost, $app, $name = $Matches[1], $Matches[2], $Matches[3]
-if ($app -cne $apps[$Variant]) { throw "$Channel is no channel of the $Variant variant (its app is $($apps[$Variant]))" }
-$test = $Publisher -ceq $testPublisher
-if ($channelHost -ceq 'feed.invalid') {
-  if (-not $test) { throw "$Channel, a test channel, is for the test publisher only, not $Publisher" }
-} elseif ($channelHost -ceq 'dl.earendil.com') {
-  if ($test) { throw "$Channel is no channel for the test publisher" }
-  if ($channels[$Variant] -cnotcontains $name) { throw "$Channel is no channel of the $Variant variant" }
+if ($app -cne $own.DlApp) { throw "$Channel is no channel of the $Variant variant (its app is $($own.DlApp))" }
+if ($PSCmdlet.ParameterSetName -eq 'Store') {
+  if ($channelHost -cne $testHost) { throw "$Channel is no test channel (on $testHost) for a test certificate" }
 } else {
-  throw "$Channel is neither on dl.earendil.com nor a test channel on feed.invalid"
+  if ($channelHost -cne $releaseHost) { throw "$Channel is not on $releaseHost" }
+  if ($own.Channels -cnotcontains $name) {
+    throw "$Channel is no channel of the $Variant variant ($($own.Channels -join ', '))"
+  }
 }
 $Out = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Out)
 if (Test-Path -LiteralPath $Out) { throw "$Out exists" }
