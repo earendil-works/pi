@@ -19,9 +19,10 @@
 //
 // A move that only opens, closes or changes the modal route is no arrival: the page under the modal route is the one
 // drawn, so its arrival goes on at the new entry, and the main area is neither put back nor given the focus. It is told
-// by the screen (the entry's `p4entry` key, `useScreenId`, which such a move keeps) and the page's part of the address,
-// as the frame draws them, so a traversal told by `popstate` alone (WebKit in a cross-origin frame, the Radius shell's)
-// is decided as one told by `currententrychange`; two visits of one page are two screens, each put back where it was.
+// by the screen (the entry's `roamEntry` key, `useScreenId`, which such a move keeps) and the page's part of the
+// address, as the frame draws them, so a traversal told by `popstate` alone (WebKit in a cross-origin frame, the Radius
+// shell's) is decided as one told by `currententrychange`; two visits of one page are two screens, each put back where
+// it was.
 
 import { useScreenId } from "@earendil-works/pi-roam/v1/web";
 import { pageOf } from "@earendil-works/pi-roam/v1/web/kit";

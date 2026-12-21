@@ -15,7 +15,7 @@ public sealed class PiChoiceTests
 	static PiChoice Of(params string[] arguments) => PiChoice.Of(["Pi.exe", .. arguments], Here);
 
 	[TestMethod]
-	public void P4sOptionsNameAPiAsP4TakesThem()
+	public void PiRoamsOptionsNameAPiAsPiRoamTakesThem()
 	{
 		Assert.AreEqual(new PiChoice.Named("dev"), Of("--pi", "dev"));
 		Assert.AreEqual(new PiChoice.Named("dev"), Of("--pi=dev"));

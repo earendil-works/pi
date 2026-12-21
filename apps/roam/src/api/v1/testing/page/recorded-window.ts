@@ -202,8 +202,8 @@ export class RecordedWindow implements HistoryWindow {
 
 	/** Whether the current entry is a stack of sheets' entry (its state has the marker). */
 	onStack(): boolean {
-		const state = this.history.state as { p4sheet?: unknown } | null;
-		return state?.p4sheet !== undefined;
+		const state = this.history.state as { roamSheet?: unknown } | null;
+		return state?.roamSheet !== undefined;
 	}
 
 	/**

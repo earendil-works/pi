@@ -127,7 +127,7 @@ private struct LocalPiLine: View {
 				.frame(maxWidth: 480)
 			HStack {
 				if let start { Button(String(localized: "Try Again", bundle: .module), action: start) }
-				if case .p4(_, let log?) = failure {
+				if case .roam(_, let log?) = failure {
 					Button(String(localized: "Show Log", bundle: .module)) { Self.show(log) }
 				}
 			}

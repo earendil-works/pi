@@ -114,7 +114,7 @@ import Testing
 		#expect(copy.build.committedAt == Date(timeIntervalSince1970: 1_796_137_445))
 		#expect(copy.build.node == "v26.13.1")
 		#expect(try String(contentsOf: copy.node, encoding: .utf8) == "a node")
-		#expect(try String(contentsOf: copy.p4, encoding: .utf8) == "the command")
+		#expect(try String(contentsOf: copy.roam, encoding: .utf8) == "the command")
 		let spaced = copy.directory.appending(path: "pi-roam/node_modules/with space/a file.js")
 		#expect(try String(contentsOf: spaced, encoding: .utf8) == "spaced")
 	}

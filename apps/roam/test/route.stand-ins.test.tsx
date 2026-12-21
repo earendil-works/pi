@@ -85,7 +85,7 @@ describe("opening a modal route", () => {
 		navigate(over(["sign-ins"]));
 		assert.deepEqual(page.log.moves.slice(before), [{ kind: "push", to: over(["sign-ins"]) }]);
 		assert.deepEqual(page.history.urls(), [PAGE, over(["sign-ins"])]);
-		assert.equal(state().p4entry, screen, "the page's key kept");
+		assert.equal(state().roamEntry, screen, "the page's key kept");
 		assert.deepEqual(page.rendered("PageReader"), [], "nothing reading the page's part rendered");
 		assert.ok(drew.route === route && drew.screen === screen, "the same route and screen");
 	});
@@ -95,11 +95,11 @@ describe("opening a modal route", () => {
 		const screen = drew.screen;
 		sheet().open("s");
 		await waitFor(() => assert.ok(document.querySelector("[data-sheet]") !== null, "the sheet open"));
-		assert.ok("p4sheet" in state(), "the sheet's entry");
+		assert.ok("roamSheet" in state(), "the sheet's entry");
 		const before = page.log.moves.length;
 		navigate(over());
 		assert.deepEqual(page.log.moves.slice(before), [{ kind: "replace", to: over() }]);
-		assert.deepEqual(state(), { p4entry: screen }, "the key alone");
+		assert.deepEqual(state(), { roamEntry: screen }, "the key alone");
 		await waitFor(() => assert.ok(document.querySelector("[data-sheet]") === null, "the sheet closed"));
 		page.back();
 		assert.equal(page.history.url, PAGE, "Back: the page under it");
@@ -119,7 +119,7 @@ describe("inside a modal route: one entry", () => {
 			{ kind: "replace", to: over(["sign-ins"]) },
 			{ kind: "replace", to: over(["profile"]) },
 		]);
-		assert.deepEqual([page.history.urls(), state().p4entry], [[PAGE, over(["profile"])], screen]);
+		assert.deepEqual([page.history.urls(), state().roamEntry], [[PAGE, over(["profile"])], screen]);
 		page.back();
 		assert.equal(page.history.url, PAGE, "one Back closes it");
 		page.forward();
@@ -178,7 +178,7 @@ describe("closing a modal route", () => {
 		const before = page.log.moves.length;
 		closeModalRoute();
 		assert.deepEqual(page.log.moves.slice(before), [{ kind: "replace", to: PAGE }]);
-		assert.deepEqual([page.history.urls(), state()], [[PAGE], { p4entry: screen }]);
+		assert.deepEqual([page.history.urls(), state()], [[PAGE], { roamEntry: screen }]);
 	});
 
 	// Review round 2 (A, lower priority): from a sheet over the modal route, Close replaced the sheet's entry, Back
@@ -210,7 +210,7 @@ describe("the page's own moves under a modal route", () => {
 		const screen = drew.screen;
 		navigate("/w/pi/a?app=x-test.app");
 		assert.equal(page.history.url, "/w/pi/a?app=x-test.app", "dropped");
-		assert.notEqual(state().p4entry, screen, "another screen");
+		assert.notEqual(state().roamEntry, screen, "another screen");
 		navigate(modalRoutePath("/w/pi/b", MODAL_ROUTE));
 		assert.equal(page.history.url, "/w/pi/b?modal=x-test.modal-route", "named, kept");
 	});
@@ -220,7 +220,7 @@ describe("the page's own moves under a modal route", () => {
 		const screen = drew.screen;
 		redirect("/w/pi?view=x-test.view");
 		assert.deepEqual(
-			[page.history.urls(), state().p4entry],
+			[page.history.urls(), state().roamEntry],
 			[["/w/pi?view=x-test.view&modal=x-test.modal-route/sign-ins"], screen],
 			"the modal route kept, last, and the key",
 		);
@@ -249,7 +249,7 @@ describe("a host's replace (replaceAddress)", () => {
 		const before = page.log.moves.length;
 		replaceAddress(PAGE);
 		assert.deepEqual(page.log.moves.slice(before), [{ kind: "replace", to: PAGE }]);
-		assert.deepEqual([page.history.urls(), state().p4entry], [[PAGE], screen]);
+		assert.deepEqual([page.history.urls(), state().roamEntry], [[PAGE], screen]);
 	});
 
 	it("writes a modal route as given, last, and writes also where the page is", async () => {

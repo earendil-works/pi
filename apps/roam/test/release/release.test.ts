@@ -163,18 +163,18 @@ describe("the installed release", () => {
 			await rm(home, { recursive: true, force: true });
 			await removeShortLink(dataDir);
 		});
-		const p4 = (...args: string[]) => run(process.execPath, [...ROAM, ...args], { env: envWithHome(home) });
+		const roam = (...args: string[]) => run(process.execPath, [...ROAM, ...args], { env: envWithHome(home) });
 		try {
-			const started = await p4("--port", "0");
+			const started = await roam("--port", "0");
 			// The start line ends with a fresh owner link: the release ships the sign-in plugin, which offers it.
 			assert.match(
 				started.stdout,
 				/^Pi Roam on .*, port \d+\. Open http:\/\/127\.0\.0\.1:\d+\/_pi-roam\/sign-in\/owner\/#\S+$/m,
 			);
-			assert.match((await p4("status")).stdout, /running/);
-			assert.equal((await p4("stop")).stdout.trim(), "stopped");
+			assert.match((await roam("status")).stdout, /running/);
+			assert.equal((await roam("stop")).stdout.trim(), "stopped");
 		} finally {
-			await p4("stop", "--wait", "1").catch(() => undefined);
+			await roam("stop", "--wait", "1").catch(() => undefined);
 		}
 	});
 
@@ -197,10 +197,10 @@ describe("the installed release", () => {
 				await rm(home, { recursive: true, force: true });
 				await removeShortLink(dataDir);
 			});
-			const p4 = (...args: string[]) =>
+			const roam = (...args: string[]) =>
 				run(process.execPath, [...ROAM, ...args], { env: envWithHome(home), timeout: START_TIMEOUT_MS });
 			try {
-				const refused = await p4("--port", "0").then(
+				const refused = await roam("--port", "0").then(
 					() => assert.fail("the start was refused"),
 					(error: { readonly code?: unknown; readonly stderr?: string }) => error,
 				);
@@ -212,7 +212,7 @@ describe("the installed release", () => {
 				);
 				assert.doesNotMatch(refused.stderr ?? "", /nope/, "nothing of the file's text");
 			} finally {
-				await p4("stop", "--wait", "1").catch(() => undefined);
+				await roam("stop", "--wait", "1").catch(() => undefined);
 			}
 		},
 	);
@@ -236,12 +236,12 @@ describe("the installed release", () => {
 		await mkdir(home);
 		// Its sockets' paths may be too long on macOS: the short link they were bound through goes with the case.
 		t.after(() => removeShortLink(piDirsIn(home).data));
-		const p4 = (...args: string[]) =>
+		const roam = (...args: string[]) =>
 			run(process.execPath, [...ROAM, ...args], {
 				env: withoutXdg({ ...env, HOME: home, PI_ROAM_LOCAL_PI_ENV: "1" }),
 			});
-		assert.match((await p4("--port", "0")).stdout, /^Pi Roam on /m);
-		assert.equal((await p4("stop")).stdout.trim(), "stopped");
+		assert.match((await roam("--port", "0")).stdout, /^Pi Roam on /m);
+		assert.equal((await roam("stop")).stdout.trim(), "stopped");
 	});
 
 	it("forks a session's worker from the release's own bundle, which fits an image, collects after it and runs a script", async (t) => {
@@ -376,7 +376,7 @@ describe("the installed release", () => {
 			for (const src of scripts) {
 				const code = await (await fetch(`http://127.0.0.1:${server.port}${src}`)).text();
 				copies.history += code.match(/["']pi\.history["']/g)?.length ?? 0;
-				copies.sheets += code.match(/["']p4sheet["']/g)?.length ?? 0;
+				copies.sheets += code.match(/["']roamSheet["']/g)?.length ?? 0;
 			}
 			assert.deepEqual(copies, { history: 1, sheets: 1 }, `each module once in ${scripts.join(", ")}`);
 			// The fonts the page links, read from the installed packages at the start (Elanor's fonts package is a

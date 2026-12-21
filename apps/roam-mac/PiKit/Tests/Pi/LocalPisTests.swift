@@ -20,10 +20,10 @@ import Testing
 	}
 
 	/// The command line of the copy's p4 with `arguments`, as the stand-in records it.
-	private func p4(_ fixture: StandInRuntime, _ arguments: String) throws -> String {
+	private func roam(_ fixture: StandInRuntime, _ arguments: String) throws -> String {
 		let copy = fixture.root.appending(path: try #require(fixture.copies.first), directoryHint: .isDirectory)
 		let node = copy.appending(path: "node/bin/node").path(percentEncoded: false)
-		return "\(node) \(copy.appending(path: StandInRuntime.p4).path(percentEncoded: false)) \(arguments)"
+		return "\(node) \(copy.appending(path: StandInRuntime.roam).path(percentEncoded: false)) \(arguments)"
 	}
 
 	@Test func oneStartPerPiOfThisMacKeptNoneForARadiusPiOrANamePiRoamDoesNotTake() throws {
@@ -47,7 +47,7 @@ import Testing
 		let dev = try #require(pis.start(of: .local(name: "dev")))
 		dev.startAsked()
 		try await until("dev started") { dev.state == .started }
-		#expect(runs(fixture, "start") == [try p4(fixture, "start"), try p4(fixture, "--pi dev start")])
+		#expect(runs(fixture, "start") == [try roam(fixture, "start"), try roam(fixture, "--pi dev start")])
 		#expect(fixture.copies.count == 1, "one copy for both")
 	}
 
@@ -93,7 +93,7 @@ import Testing
 		try await until("dev stopped") { dev.state == .stopped }
 		pis.switchOff(.defaultPi)
 		try await until("the default Pi stopped") { pis.defaultPi.state == .stopped }
-		#expect(runs(fixture, "stop") == [try p4(fixture, "--pi dev stop"), try p4(fixture, "stop")])
+		#expect(runs(fixture, "stop") == [try roam(fixture, "--pi dev stop"), try roam(fixture, "stop")])
 		let again = fixture.localPis()
 		#expect(!again.isSwitchedOn("dev"), "kept")
 		#expect(!again.isSwitchedOn("default"), "kept")
@@ -119,7 +119,7 @@ import Testing
 		var pis = fixture.localPis()
 		pis.launched(login: false)
 		try await until("the default Pi started") { pis.defaultPi.state == .started }
-		#expect(runs(fixture, "start") == [try p4(fixture, "start")], "the default Pi alone")
+		#expect(runs(fixture, "start") == [try roam(fixture, "start")], "the default Pi alone")
 		pis = fixture.localPis()
 		pis.launched(login: true)
 		let dev = try #require(pis.start(of: .local(name: "dev")))
@@ -144,7 +144,7 @@ import Testing
 		await pis.stop([.standIn("default"), .standIn("dev"), radius])
 		#expect(pis.defaultPi.state == .stopped)
 		#expect(dev.state == .stopped)
-		#expect(Set(runs(fixture, "stop")) == [try p4(fixture, "stop"), try p4(fixture, "--pi dev stop")])
+		#expect(Set(runs(fixture, "stop")) == [try roam(fixture, "stop"), try roam(fixture, "--pi dev stop")])
 		#expect(pis.isSwitchedOn("dev"), "for now: the choice stays")
 	}
 

@@ -66,20 +66,26 @@ export function npmOffers(output: unknown, name: string): NpmOffers {
 }
 
 /**
- * The update `offers` make for an npm source running `running` that asks for `want`, judged against p4 `p4`: the
- * newest version newer than the running one (and within `want`'s range) whose p4 peer range admits `p4` is available,
- * with the newest newer one beside it that doesn't fit (`blocked`); only one that doesn't fit is blocked; none is
- * current. A pinned source has no update. A version declaring no p4 peer fits (its install warns).
+ * The update `offers` make for an npm source running `running` that asks for `want`, judged against Pi Roam
+ * `roamVersion`: the newest version newer than the running one (and within `want`'s range) whose p4 peer range admits
+ * `roamVersion` is available, with the newest newer one beside it that doesn't fit (`blocked`); only one that doesn't
+ * fit is blocked; none is current. A pinned source has no update. A version declaring no p4 peer fits (its install
+ * warns).
  */
-export function npmUpdate(offers: readonly NpmOffer[], running: NpmArtifact, want: NpmWant, p4: string): UpdateCheck {
+export function npmUpdate(
+	offers: readonly NpmOffer[],
+	running: NpmArtifact,
+	want: NpmWant,
+	roamVersion: string,
+): UpdateCheck {
 	if (want.kind === "version") return { kind: "current" };
 	const newer = npmCandidates(offers, want).filter((offer) => semver.gt(offer.version, running.version));
 	const [newest] = newer;
 	if (newest === undefined) return { kind: "current" };
 	const artifact = (offer: NpmOffer): NpmArtifact => ({ kind: "npm", name: running.name, version: offer.version });
-	const newestNeeds = offerNeeds(newest, p4);
+	const newestNeeds = offerNeeds(newest, roamVersion);
 	if (newestNeeds === undefined) return { kind: "available", to: artifact(newest), blocked: null };
-	const fitting = newer.find((offer) => offerNeeds(offer, p4) === undefined);
+	const fitting = newer.find((offer) => offerNeeds(offer, roamVersion) === undefined);
 	if (fitting === undefined) return { kind: "blocked", to: artifact(newest), needs: newestNeeds };
 	return { kind: "available", to: artifact(fitting), blocked: { to: artifact(newest), needs: newestNeeds } };
 }
@@ -91,12 +97,15 @@ export function npmCandidates(offers: readonly NpmOffer[], want: NpmWant): reado
 		.sort((a, b) => semver.rcompare(a.version, b.version));
 }
 
-/** What `offer` needs of p4 that `p4` isn't: its peer range, or why it can't be read; undefined when it fits. */
-export function offerNeeds(offer: NpmOffer, p4: string): string | undefined {
+/**
+ * What `offer` needs of Pi Roam that `roamVersion` isn't: its peer range, or why it can't be read; undefined when it
+ * fits.
+ */
+export function offerNeeds(offer: NpmOffer, roamVersion: string): string | undefined {
 	const range = piRoamPeerRange({ peerDependencies: offer.peerDependencies });
 	if (range === undefined) return undefined;
 	if (typeof range !== "string") return range.why;
-	return peerRangeFits(range, p4) ? undefined : range;
+	return peerRangeFits(range, roamVersion) ? undefined : range;
 }
 
 /** The range `npm view` is asked with for `want`: npm answers `*`, `x` and an empty range with the default tag. */

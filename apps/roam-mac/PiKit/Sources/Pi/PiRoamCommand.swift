@@ -95,7 +95,7 @@ final class PiRoamCommand {
 		case .runtime(let payload, let copies):
 			let copy = try await copies.copy(of: payload)
 			return (
-				copy.node, [copy.p4.path(percentEncoded: false)],
+				copy.node, [copy.roam.path(percentEncoded: false)],
 				piRoamEnvironment(ProcessInfo.processInfo.environment, home: home)
 			)
 		case .checkout(let checkout):

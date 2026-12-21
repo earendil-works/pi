@@ -39,21 +39,21 @@ final class PiUITests: XCTestCase {
 	/// class's `tearDown()`).
 	///
 	/// A failed start is not kept: the next test starts it again.
-	private static var p4: PiRoam?
+	private static var roam: PiRoam?
 
 	override func setUp() async throws {
 		continueAfterFailure = false
 		kept = KeptDefaults()
-		if Self.p4 == nil { Self.p4 = try await PiRoam.start(pis: ["default", "dev"]) }
-		root = Self.p4?.root
+		if Self.roam == nil { Self.roam = try await PiRoam.start(pis: ["default", "dev"]) }
+		root = Self.roam?.root
 		launch()
 	}
 
 	override class func tearDown() {
 		// XCTest calls it on the main thread, after the class's last test.
 		MainActor.assumeIsolated {
-			p4?.stop()
-			p4 = nil
+			roam?.stop()
+			roam = nil
 		}
 		super.tearDown()
 	}

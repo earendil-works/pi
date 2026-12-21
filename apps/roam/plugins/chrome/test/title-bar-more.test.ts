@@ -66,13 +66,13 @@ describe("⋯ in the title bar", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(shown(`[data-sheet-frame] ${PANEL} [data-bar-item='f']`));
 				assert.equal((await browser.history()).index, base + 1, "the sheet one entry");
 				await browser.back();
-				await browser.wait(`${none("[data-sheet-frame]")} && history.state?.p4sheet === undefined`);
+				await browser.wait(`${none("[data-sheet-frame]")} && history.state?.roamSheet === undefined`);
 				assert.equal((await browser.history()).index, base);
 				await browser.click("[data-title-bar-more]");
 				await browser.wait(shown(`${PANEL} [data-bar-item='f']`));
 				await browser.settled("[data-sheet-frame]");
 				await browser.click(`${PANEL} [data-bar-item='f']`);
-				await browser.wait(`${none("[data-sheet-frame]")} && history.state?.p4sheet === undefined`);
+				await browser.wait(`${none("[data-sheet-frame]")} && history.state?.roamSheet === undefined`);
 				assert.equal((await browser.history()).index, base, "no entry left");
 				assert.equal(
 					await browser.evaluate(`document.querySelector("[data-bar-item='f']").hasAttribute("data-bar-pressed")`),
@@ -96,7 +96,7 @@ describe("⋯ in the title bar", { skip: BROWSER_SKIP }, () => {
 				await browser.click("[data-title-bar-more]");
 				await browser.wait(shown(`[data-sheet-frame] ${PANEL}`));
 				await browser.size(DESKTOP);
-				await browser.wait(`${none("[data-sheet-frame]")} && history.state?.p4sheet === undefined`);
+				await browser.wait(`${none("[data-sheet-frame]")} && history.state?.roamSheet === undefined`);
 				assert.equal((await browser.history()).index, base, "no entry left");
 				await browser.wait(shown("[data-title-bar] [data-bar-item='a']"));
 				assert.deepEqual(browser.errors, []);

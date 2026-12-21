@@ -572,7 +572,7 @@ export function FreshProbe({ w, t }: { readonly w: WorkspaceId; readonly t: Thin
 			data-hear-memo={String(hearMemo)}
 			data-thing-answers={answers.thing.size}
 			// The sheet's own entry in the history, read at render: whether it is open, not through the hook.
-			data-open-now={String(history.state?.p4sheet !== undefined)}
+			data-open-now={String(history.state?.roamSheet !== undefined)}
 			data-open-memo={String(openMemo)}
 			data-sheet-answers={answers.sheet.size}
 			data-rows-memo={rowsMemo}

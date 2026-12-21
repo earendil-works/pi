@@ -179,7 +179,7 @@ final class LocalPi {
 					let line = outcome.lastErrorLine
 					Logger.localPi.error(
 						"local Pi: pi-roam start ended \(String(describing: outcome.end), privacy: .public)")
-					apply(.failed(.p4(line: line, log: line.flatMap(Self.logNamed(in:)))))
+					apply(.failed(.roam(line: line, log: line.flatMap(Self.logNamed(in:)))))
 				}
 			}
 		case .stop(let payload):
@@ -214,7 +214,7 @@ final class LocalPi {
 	/// `pi-roam` runs it; with `--pi <name>` for another.
 	nonisolated static func arguments(_ copy: RuntimeCopy, _ name: String, _ command: String) -> [String] {
 		let pi = name == Pi.defaultName ? [] : ["--pi", name]
-		return [copy.p4.path(percentEncoded: false)] + pi + [command]
+		return [copy.roam.path(percentEncoded: false)] + pi + [command]
 	}
 
 	/// The log a line of p4's names: an absolute path after its last `; see` and the space after it.

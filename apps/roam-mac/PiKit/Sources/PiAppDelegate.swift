@@ -63,7 +63,7 @@ public final class PiAppDelegate: NSObject, NSApplicationDelegate {
 		let copies = RuntimeCopies.forApp()
 		let payload = RuntimeCopies.payload(in: .main)
 		let localPis = LocalPis.forApp(payload: payload, copies: copies)
-		let thisMac = ThisMacSource(p4: .forApp(payload: payload, copies: copies, bundle: .main))
+		let thisMac = ThisMacSource(roam: .forApp(payload: payload, copies: copies, bundle: .main))
 		let radius = RadiusSource(defaultPi: localPis.defaultPi.channel)
 		let opener = WindowOpener()
 		let directory = PiDirectory(sources: [thisMac, radius], localPis: localPis)

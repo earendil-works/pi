@@ -143,7 +143,7 @@ function addItem(part: string): string {
 /** Moves the document to `address` as the page's own links do: a new history entry the router follows, no load. */
 export async function move(page: OpenedPage, address: string): Promise<void> {
 	await page.browser.evaluate(
-		`void history.pushState({ p4entry: crypto.randomUUID() }, "", ${JSON.stringify(address)})`,
+		`void history.pushState({ roamEntry: crypto.randomUUID() }, "", ${JSON.stringify(address)})`,
 	);
 }
 

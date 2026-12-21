@@ -21,10 +21,10 @@ import Testing
 	private func runs(_ fixture: StandInRuntime, starting arguments: String) throws -> [String] {
 		let copy = fixture.root.appending(path: try #require(fixture.copies.first), directoryHint: .isDirectory)
 		let node = copy.appending(path: "node/bin/node").path(percentEncoded: false)
-		let p4 = copy.appending(path: StandInRuntime.p4).path(percentEncoded: false)
+		let roam = copy.appending(path: StandInRuntime.roam).path(percentEncoded: false)
 		let home = URL.homeDirectory.path(percentEncoded: false)
 		let cwd = home.hasSuffix("/") ? String(home.dropLast()) : home
-		return ["\(node) --version", "\(node) \(p4) start\(arguments)|cwd=\(cwd)|mark=login|out=Character Device"]
+		return ["\(node) --version", "\(node) \(roam) start\(arguments)|cwd=\(cwd)|mark=login|out=Character Device"]
 	}
 
 	/// Waits until `pi` settled: no start under way.
@@ -93,7 +93,7 @@ import Testing
 		#expect(
 			pi.state
 				== .failed(
-					.p4(
+					.roam(
 						line: "pi-roam: the server did not start: it exited; see /tmp/p4 test/logs/server.log",
 						log: URL(filePath: "/tmp/p4 test/logs/server.log"))))
 		try FileManager.default.removeItem(at: fixture.fail)
@@ -170,10 +170,10 @@ import Testing
 		let copy = RuntimeCopy(
 			key: "k", directory: URL(filePath: "/r/k", directoryHint: .isDirectory),
 			build: RuntimeBuild(commit: "c", committedAt: .now, node: "v26.13.1"))
-		let p4 = copy.p4.path(percentEncoded: false)
-		#expect(LocalPi.arguments(copy, "default", "start") == [p4, "start"])
-		#expect(LocalPi.arguments(copy, "default", "stop") == [p4, "stop"])
-		#expect(LocalPi.arguments(copy, "dev", "start") == [p4, "--pi", "dev", "start"])
+		let roam = copy.roam.path(percentEncoded: false)
+		#expect(LocalPi.arguments(copy, "default", "start") == [roam, "start"])
+		#expect(LocalPi.arguments(copy, "default", "stop") == [roam, "stop"])
+		#expect(LocalPi.arguments(copy, "dev", "start") == [roam, "--pi", "dev", "start"])
 	}
 
 	@Test func aStopRunsTheCopysPiRoamStopInTheAppsEnvironmentAndReturnsOnceItEnded() async throws {

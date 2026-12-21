@@ -55,7 +55,7 @@ describe("the phone's sheets", { skip: BROWSER_SKIP }, () => {
 						return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
 					})()`);
 					await page.browser.click("[data-sheet-close]");
-					await page.browser.wait(`history.state?.p4sheet === undefined`);
+					await page.browser.wait(`history.state?.roamSheet === undefined`);
 					assert.equal((await page.browser.history()).index, before);
 					assert.deepEqual(
 						await page.browser.evaluate(`(() => ({

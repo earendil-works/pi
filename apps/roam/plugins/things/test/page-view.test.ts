@@ -456,7 +456,7 @@ describe("a target turning unreadable while shown", { skip: BROWSER_SKIP }, () =
 			const up = pathTo([pi, A], "?app=p4-test-app.app");
 			await page.open(settings);
 			await browser.wait(`document.querySelector('[data-frame="target"]') !== null`);
-			await browser.evaluate(`history.pushState({ p4entry: crypto.randomUUID() }, "", ${JSON.stringify(inApp)})`);
+			await browser.evaluate(`history.pushState({ roamEntry: crypto.randomUUID() }, "", ${JSON.stringify(inApp)})`);
 			await browser.wait(`document.querySelector("[data-app]")?.dataset.focus === "w.${C}"`);
 			const index = (await browser.history()).index;
 			await writes.store((store, ctx) =>

@@ -79,7 +79,7 @@ describe("the chrome's history moves on stand-ins", () => {
 		const p = await chromeStandIns({ address: `/w/${PI}/${A}?view=p4-test-app.whole` }, context);
 		page = p;
 		await waitFor(() => assert.ok(document.querySelector("[data-whole]") !== null, "the view"));
-		history.pushState({ p4entry: crypto.randomUUID() }, "", `/w/${PI}/${A}/${C}?view=p4-test-app.whole`);
+		history.pushState({ roamEntry: crypto.randomUUID() }, "", `/w/${PI}/${A}/${C}?view=p4-test-app.whole`);
 		await at(p, `/w/${PI}/${A}/${C}?view=p4-test-app.whole`);
 		await press(p, "[data-corner-button]");
 		await waitFor(() => assert.ok(document.querySelector("[data-corner-popup]") !== null, "the corner's menu open"));

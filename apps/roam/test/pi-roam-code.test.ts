@@ -58,12 +58,12 @@ describe("Pi Roam's code", () => {
 
 		it("finds each package beside p4 in its `node_modules`, its types where its manifest names them", () => {
 			const scope = join(install, "node_modules", "@earendil-works");
-			const p4 = join(scope, "pi-roam");
-			assert.deepEqual(piRoamCodeAt(p4), {
-				root: p4,
-				plugins: join(p4, "plugins"),
-				api: join(p4, "src", "api"),
-				web: join(p4, "src", "web"),
+			const roamDir = join(scope, "pi-roam");
+			assert.deepEqual(piRoamCodeAt(roamDir), {
+				root: roamDir,
+				plugins: join(roamDir, "plugins"),
+				api: join(roamDir, "src", "api"),
+				web: join(roamDir, "src", "web"),
 				chord: join(scope, "chord", "dist"),
 				chordDocs: join(scope, "chord", "docs"),
 				durable: join(scope, "pi-durable", "dist"),

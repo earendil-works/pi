@@ -157,7 +157,7 @@ describe("a session's area on a phone", { skip: BROWSER_SKIP }, () => {
 			// Stay in this session. Reloading after each selection races the previous page's save of its open tabs.
 			const select = (thing: ThingId) =>
 				page.browser.evaluate(
-					`history.pushState({ p4entry: crypto.randomUUID() }, "", ${JSON.stringify(address(deployFix, ["~thing", thing]))})`,
+					`history.pushState({ roamEntry: crypto.randomUUID() }, "", ${JSON.stringify(address(deployFix, ["~thing", thing]))})`,
 				);
 			for (const [at, thing] of things.slice(0, 8).entries()) {
 				await select(thing);

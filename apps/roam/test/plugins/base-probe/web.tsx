@@ -100,7 +100,7 @@ function SheetsProbe() {
 		void left.then(() => {
 			let ended = 0;
 			open("same", { ended: () => ended++ });
-			setOutcome(`${history.state?.p4sheet === undefined ? "nothing pushed" : "pushed"}, ended ${ended}`);
+			setOutcome(`${history.state?.roamSheet === undefined ? "nothing pushed" : "pushed"}, ended ${ended}`);
 		});
 	};
 	return (

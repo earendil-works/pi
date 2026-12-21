@@ -217,7 +217,7 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				);
 			};
 			const closed = async () => {
-				await browser.wait(`!${present("[data-act-sheet]")} && !history.state.p4sheet`);
+				await browser.wait(`!${present("[data-act-sheet]")} && !history.state.roamSheet`);
 				await browser.settled(trigger);
 				assert.equal((await browser.history()).index, start);
 			};
@@ -269,7 +269,7 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				})()`),
 				"the provider and session defaults fit in the narrow desktop panel",
 			);
-			await browser.wait("!history.state.p4sheet");
+			await browser.wait("!history.state.roamSheet");
 			await browser.size(PHONE);
 			await closed();
 			assert.deepEqual(browser.errors, []);
@@ -299,7 +299,7 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 			const before = (await historyMoves(page)).length;
 			const back = async () => {
 				await browser.back();
-				await browser.wait(`!${present("[data-act-sheet]")} && !history.state.p4sheet`);
+				await browser.wait(`!${present("[data-act-sheet]")} && !history.state.roamSheet`);
 				assert.equal((await browser.history()).index, start - 1);
 			};
 

@@ -94,13 +94,13 @@ import Testing
 	private static let home = URL(filePath: "/home", directoryHint: .isDirectory)
 
 	/// The p4 of the payload of `fixture`.
-	private static func p4(_ fixture: StandInRuntime) -> PiRoamCommand {
+	private static func roam(_ fixture: StandInRuntime) -> PiRoamCommand {
 		PiRoamCommand(.runtime(payload: fixture.payload, copies: RuntimeCopies(root: fixture.root)))
 	}
 
 	/// The source on the payload of `fixture`.
 	private static func source(_ fixture: StandInRuntime) -> ThisMacSource {
-		ThisMacSource(p4: p4(fixture), home: home)
+		ThisMacSource(roam: roam(fixture), home: home)
 	}
 
 	/// The default Pi in `state`, in the test's home folder.
@@ -120,7 +120,7 @@ import Testing
 	}
 
 	@Test func itIsLoadingUntilItsFirstAnswer() {
-		let source = ThisMacSource(p4: PiRoamCommand(.none), home: Self.home)
+		let source = ThisMacSource(roam: PiRoamCommand(.none), home: Self.home)
 		#expect(source.listing == .loading)
 		#expect(source.title == "This Mac")
 	}
@@ -199,7 +199,7 @@ import Testing
 		/// The listing's `dev` once p4 lists it in `state`.
 		func dev(_ state: String) async throws -> Pi? {
 			try Self.list(fixture, #"{"name":"dev","state":"\#(state)","port":5,"dataDir":"\#(directory)"}"#)
-			let source = ThisMacSource(p4: Self.p4(fixture), home: Self.home, defaults: defaults.defaults)
+			let source = ThisMacSource(roam: Self.roam(fixture), home: Self.home, defaults: defaults.defaults)
 			await source.refresh()
 			return source.listing.pis.first { $0.name == "dev" }
 		}
@@ -221,7 +221,7 @@ import Testing
 		pi.answer("radius-status", with: Self.status(#""0b5f2c3e-1a2b-4c3d-8e9f-a0b1c2d3e4f5""#))
 		let directory = pi.dataDirectory.path(percentEncoded: false)
 		try Self.list(fixture, #"{"name":"dev","state":"running","port":5,"dataDir":"\#(directory)"}"#)
-		let source = ThisMacSource(p4: Self.p4(fixture), home: Self.home, defaults: defaults.defaults)
+		let source = ThisMacSource(roam: Self.roam(fixture), home: Self.home, defaults: defaults.defaults)
 		await source.refresh()
 		#expect(source.listing.pis.last?.radiusServer != nil)
 		pi.answer("radius-status", with: Self.status("null"))
@@ -240,7 +240,7 @@ import Testing
 		let pi = try TestPi()
 		defer { pi.close() }
 		let directory = pi.dataDirectory.path(percentEncoded: false)
-		let source = ThisMacSource(p4: Self.p4(fixture), home: Self.home, defaults: defaults.defaults)
+		let source = ThisMacSource(roam: Self.roam(fixture), home: Self.home, defaults: defaults.defaults)
 		/// The name of the listing's `dev` once Pi Roam lists it in `state`.
 		func dev(_ state: String) async throws -> String? {
 			try Self.list(fixture, #"{"name":"dev","state":"\#(state)","port":5,"dataDir":"\#(directory)"}"#)
@@ -260,7 +260,7 @@ import Testing
 	}
 
 	@Test func withNoPiRoamTheListingFailsWithTheDefaultPiListed() async {
-		let source = ThisMacSource(p4: PiRoamCommand(.none), home: Self.home)
+		let source = ThisMacSource(roam: PiRoamCommand(.none), home: Self.home)
 		await source.refresh()
 		#expect(source.listing == .failed(why: "\(PiRoamCommandError.noPiRoam)", [Self.defaultPi(.unknown)]))
 	}
@@ -305,13 +305,13 @@ import Testing
 				#"{"kind":"running","pid":4242,"workers":[],"port":51235,"version":"0.0.1","startedAt":1,"failing":[]}"#,
 			command: nil, in: try data("live"))
 		defer { held.close() }
-		let p4 = PiRoamCommand(.checkout(Checkout.root), home: home, environment: Self.environment)
+		let roam = PiRoamCommand(.checkout(Checkout.root), home: home, environment: Self.environment)
 		// p4's first start from source reads its whole module graph from a cold disk: on a CI runner that alone can
 		// outlast the list's deadline (`ThisMacSource.deadline`, the app's). One start first, unbounded by it, so the
 		// list's own run is what that deadline bounds.
-		let warm = try await p4.run(["--version"], deadline: .seconds(90))
+		let warm = try await roam.run(["--version"], deadline: .seconds(90))
 		#expect(warm.end == .exited(0), "pi-roam --version: \(warm.end), \(warm.lastErrorLine ?? "")")
-		let source = ThisMacSource(p4: p4, home: home)
+		let source = ThisMacSource(roam: roam, home: home)
 		await source.refresh()
 		guard case .loaded(let listed) = source.listing else {
 			Issue.record("pi-roam list --json answered: \(source.listing)")

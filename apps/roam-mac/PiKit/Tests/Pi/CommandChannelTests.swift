@@ -90,7 +90,7 @@ private let starting = #"{"kind":"starting","pid":4242,"workers":[]}"#
 			(#"{"kind":"running","port":1.5}"#, "status running"),
 			(#"{"kind":"running","port":true}"#, "status running"),
 		])
-	func `A status p4 does not give is unexpected`(_ status: String, _ reason: String) async throws {
+	func `A status Pi Roam does not give is unexpected`(_ status: String, _ reason: String) async throws {
 		let held = try HeldSocket(status: status, command: running)
 		defer { held.close() }
 		await #expect(throws: CommandChannelError.unexpected(reason)) {
@@ -107,9 +107,9 @@ private let starting = #"{"kind":"starting","pid":4242,"workers":[]}"#
 			),
 			(#"{"kind":"answer"}"#, "owner-link answered no value the app reads"),
 		])
-	func `An owner link's answer p4 does not give, or its refusal, is unexpected`(_ answer: String, _ reason: String)
-		async throws
-	{
+	func `An owner link's answer Pi Roam does not give, or its refusal, is unexpected`(
+		_ answer: String, _ reason: String
+	) async throws {
 		let held = try HeldSocket(status: running, command: answer)
 		defer { held.close() }
 		await #expect(throws: CommandChannelError.unexpected(reason)) {

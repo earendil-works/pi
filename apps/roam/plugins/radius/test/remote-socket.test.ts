@@ -139,13 +139,13 @@ describe("a channel's end", () => {
 	it("closes the loopback socket it paused, reading p4's answer to its close", async (t) => {
 		// Only `ws`'s close timer is a `setTimeout` here: mocked, it never fires, so only a read close ends the socket.
 		t.mock.timers.enable({ apis: ["setTimeout"] });
-		const p4 = new WebSocketServer({ host: "127.0.0.1", port: 0 });
+		const roam = new WebSocketServer({ host: "127.0.0.1", port: 0 });
 		const relay = createServer();
 		// The relay refuses the channel's socket: the channel ends before it pairs.
 		relay.on("upgrade", (_request, socket) => socket.end("HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n"));
 		try {
 			const closed = new Promise<number>((resolve) =>
-				p4.once("connection", (socket) => socket.once("close", (code) => resolve(code))),
+				roam.once("connection", (socket) => socket.once("close", (code) => resolve(code))),
 			);
 			await new Promise<void>((resolve) => relay.listen(0, "127.0.0.1", resolve));
 			const ended = Promise.withResolvers<void>();
@@ -155,7 +155,7 @@ describe("a channel's end", () => {
 					id: "c1",
 					head: { method: "GET", path: "/", headers: [] },
 					headers: [],
-					target: { host: "127.0.0.1", port: (p4.address() as AddressInfo).port },
+					target: { host: "127.0.0.1", port: (roam.address() as AddressInfo).port },
 					url,
 					ticket: undefined,
 					bearer: async () => "bearer",
@@ -167,8 +167,8 @@ describe("a channel's end", () => {
 			await named(ended.promise, "the channel's end");
 			assert.equal(await named(closed, "p4's side of the loopback socket closed"), 1011);
 		} finally {
-			for (const client of p4.clients) client.terminate();
-			await new Promise((resolve) => p4.close(resolve));
+			for (const client of roam.clients) client.terminate();
+			await new Promise((resolve) => roam.close(resolve));
 			relay.closeAllConnections();
 			await new Promise((resolve) => relay.close(resolve));
 		}

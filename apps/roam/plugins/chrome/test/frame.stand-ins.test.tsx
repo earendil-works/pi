@@ -66,7 +66,7 @@ const rowItems = () =>
 	);
 
 /** Moves the page to `path` in this document, as the browser cases push an entry. */
-const push = (path: string) => history.pushState({ p4entry: crypto.randomUUID() }, "", path);
+const push = (path: string) => history.pushState({ roamEntry: crypto.randomUUID() }, "", path);
 
 let page: PageStandIns | undefined;
 afterEach(async () => {

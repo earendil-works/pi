@@ -32,14 +32,14 @@ import {
 } from "./templates.ts";
 
 /**
- * Writes a plugin repository for `request` against the p4 in `p4` (its version, its shipped rc-counter), `~/` read in
- * `home` (This device's home): all of it or nothing. Refuses as `newTarget` does, and a target someone made meanwhile.
- * Answers the target's real path and the files written, relative and sorted.
+ * Writes a plugin repository for `request` against the Pi Roam in `roam` (its version, its shipped rc-counter), `~/`
+ * read in `home` (This device's home): all of it or nothing. Refuses as `newTarget` does, and a target someone made
+ * meanwhile. Answers the target's real path and the files written, relative and sorted.
  */
 export async function scaffoldPlugin(
 	request: NewPluginArgs,
 	home: string,
-	p4: PiRoamSource,
+	roam: PiRoamSource,
 	avoid: readonly string[],
 	context: Context,
 ): Promise<MadePlugin> {
@@ -47,8 +47,8 @@ export async function scaffoldPlugin(
 	const parent = parentPath(target)!;
 	const files = repositoryFiles(
 		{ name: request.name, title: request.title ?? derivedTitle(request.name), description: request.description },
-		p4,
-		await recipeOf(p4.root),
+		roam,
+		await recipeOf(roam.root),
 	);
 	const staging = await mkdtemp(join(parent, ".pi-roam-new-"));
 	let claimed = false;

@@ -43,18 +43,18 @@ const BOOT = fileURLToPath(new URL("./plugins/boot/", import.meta.url));
 it("signs the owner in through the owner link of a fresh Pi, who reads and writes a document server code made in Pi", async (t) => {
 	const home = await temporaryHome("pi-roam-boot-");
 	const env = envWithHome(home);
-	const p4 = async (...args: string[]) =>
+	const roam = async (...args: string[]) =>
 		(await run(process.execPath, [...COMMAND, ...args], { env, timeout: 60_000 })).stdout;
 	const { data: dataDir, config: configDir } = piDirsIn(home);
 	t.after(async () => {
-		await p4("stop", "--wait", "5").catch(() => undefined);
+		await roam("stop", "--wait", "5").catch(() => undefined);
 		await rm(home, { recursive: true, force: true });
 	});
 	await mkdir(configDir, { recursive: true, mode: 0o700 });
 	await cp(BOOT, join(configDir, "plugins", "boot"), { recursive: true });
 
 	// `pi-roam` starts the Pi and prints its owner link.
-	const started = await p4("--port", "0");
+	const started = await roam("--port", "0");
 	const printed = /port (\d+)\. Open http:\/\/127\.0\.0\.1:\d+\/_pi-roam\/sign-in\/owner\/#(\S+)$/m.exec(started);
 	assert.ok(printed !== null, started);
 	const [, port, fragment] = printed;

@@ -774,9 +774,11 @@ export async function omittedNames(builtIn: string, leaveOut: readonly string[])
 async function copyApi(builtIn: string): Promise<AppApi | undefined> {
 	const dir = await realpath(builtIn);
 	if (dir === (await realpath(PLUGINS))) return undefined;
-	const p4 = JSON.parse(await readFile(join(ROOT, "package.json"), "utf8")) as { exports: Record<string, unknown> };
+	const roamPackage = JSON.parse(await readFile(join(ROOT, "package.json"), "utf8")) as {
+		exports: Record<string, unknown>;
+	};
 	const exports: Record<string, { source: string }> = {};
-	for (const [key, target] of Object.entries(p4.exports)) {
+	for (const [key, target] of Object.entries(roamPackage.exports)) {
 		// p4's own package.json: a pattern's target is a conditions object naming `./plugins/*/<file>` under `source`.
 		const source = (target as { source?: string }).source;
 		if (key.includes("*") && source?.startsWith("./plugins/") === true)

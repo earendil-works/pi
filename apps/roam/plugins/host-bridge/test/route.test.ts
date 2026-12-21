@@ -277,7 +277,7 @@ describe("the page's route", { skip: BROWSER_SKIP }, () => {
 				(await shell.got()).flatMap(({ message }) =>
 					message.kind === "route" ? [`${message.key} ${message.entry}`] : [],
 				);
-			await shell.inFrame(`history.pushState({ p4entry: crypto.randomUUID() }, "", "${pi.page}")`);
+			await shell.inFrame(`history.pushState({ roamEntry: crypto.randomUUID() }, "", "${pi.page}")`);
 			await browser.wait(
 				`window.__got.filter(({ data }) => data.message.kind === "route").length === ${before.length + 1}`,
 			);

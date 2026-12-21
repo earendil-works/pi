@@ -34,16 +34,16 @@ import Testing
 		defer { fixture.done() }
 		try Data(#"{"v":1,"pis":[]}"#.utf8).write(to: fixture.listing)
 		let reads = Counter()
-		let p4 = PiRoamCommand(.runtime(payload: fixture.payload, copies: RuntimeCopies(root: fixture.root))) {
+		let roam = PiRoamCommand(.runtime(payload: fixture.payload, copies: RuntimeCopies(root: fixture.root))) {
 			reads.add()
 			return ["PATH": "/usr/bin:/bin", "PI_TEST_MARK": "login"]
 		}
-		let outcome = try await p4.run(["list", "--json"], deadline: .seconds(30))
+		let outcome = try await roam.run(["list", "--json"], deadline: .seconds(30))
 		#expect(outcome.end == .exited(0))
 		#expect(String(decoding: outcome.output, as: UTF8.self) == #"{"v":1,"pis":[]}"#)
 		let copy = fixture.root.appending(path: try #require(fixture.copies.first), directoryHint: .isDirectory)
 		let node = copy.appending(path: "node/bin/node").path(percentEncoded: false)
-		let command = copy.appending(path: StandInRuntime.p4).path(percentEncoded: false)
+		let command = copy.appending(path: StandInRuntime.roam).path(percentEncoded: false)
 		#expect(fixture.runs == ["\(node) \(command) list --json|cwd=\(Self.home)|mark="])
 		#expect(reads.count == 0, "the login shell not read")
 	}
@@ -55,12 +55,12 @@ import Testing
 		let checkout = try Self.checkout(in: fixture)
 		let reads = Counter()
 		let path = "/nowhere:\(fixture.payload.appending(path: "node/bin").path(percentEncoded: false)):/usr/bin:/bin"
-		let p4 = PiRoamCommand(.checkout(checkout)) {
+		let roam = PiRoamCommand(.checkout(checkout)) {
 			reads.add()
 			return ["PATH": path, "PI_TEST_MARK": "login"]
 		}
 		for _ in 0..<2 {
-			let outcome = try await p4.run(["list", "--json"], deadline: .seconds(30))
+			let outcome = try await roam.run(["list", "--json"], deadline: .seconds(30))
 			#expect(outcome.end == .exited(0))
 		}
 		let node = fixture.payload.appending(path: "node/bin/node").path(percentEncoded: false)
@@ -100,9 +100,9 @@ import Testing
 		let fixture = try StandInRuntime()
 		defer { fixture.done() }
 		let checkout = try Self.checkout(in: fixture, withPiRoam: false)
-		let p4 = PiRoamCommand(.checkout(checkout)) { ["PATH": "/usr/bin:/bin"] }
+		let roam = PiRoamCommand(.checkout(checkout)) { ["PATH": "/usr/bin:/bin"] }
 		await #expect(throws: PiRoamCommandError.noCheckout(checkout)) {
-			try await p4.run(["list"], deadline: .seconds(30))
+			try await roam.run(["list"], deadline: .seconds(30))
 		}
 	}
 
@@ -129,10 +129,10 @@ import Testing
 			try #require(chmod(node, 0o755) == 0)
 		}
 		let bin = fixture.payload.appending(path: "node/bin").path(percentEncoded: false)
-		let p4 = PiRoamCommand(.checkout(try Self.checkout(in: fixture))) {
+		let roam = PiRoamCommand(.checkout(try Self.checkout(in: fixture))) {
 			["PATH": "\(first.path(percentEncoded: false)):\(bin):/usr/bin:/bin"]
 		}
-		let outcome = try await p4.run(["list", "--json"], deadline: .seconds(30))
+		let outcome = try await roam.run(["list", "--json"], deadline: .seconds(30))
 		#expect(outcome.end == .exited(0))
 		#expect(fixture.runs.count == 1 && fixture.runs.allSatisfy { $0.hasPrefix("\(bin)/node ") }, "\(fixture.runs)")
 	}
@@ -145,10 +145,10 @@ import Testing
 		try FileManager.default.createDirectory(at: links, withIntermediateDirectories: true)
 		try FileManager.default.createSymbolicLink(
 			at: links.appending(path: "node"), withDestinationURL: fixture.payload.appending(path: "node/bin/node"))
-		let p4 = PiRoamCommand(.checkout(try Self.checkout(in: fixture))) {
+		let roam = PiRoamCommand(.checkout(try Self.checkout(in: fixture))) {
 			["PATH": "\(links.path(percentEncoded: false)):/usr/bin:/bin"]
 		}
-		let outcome = try await p4.run(["list", "--json"], deadline: .seconds(30))
+		let outcome = try await roam.run(["list", "--json"], deadline: .seconds(30))
 		#expect(outcome.end == .exited(0))
 		let link = links.appending(path: "node").path(percentEncoded: false)
 		#expect(fixture.runs.count == 1 && fixture.runs.allSatisfy { $0.hasPrefix("\(link) ") }, "\(fixture.runs)")
@@ -179,10 +179,10 @@ import Testing
 		defer { fixture.done() }
 		try Data(#"{"v":1,"pis":[]}"#.utf8).write(to: fixture.listing)
 		let homebrew = fixture.payload.appending(path: "node/bin/node")
-		let p4 = PiRoamCommand(.checkout(try Self.checkout(in: fixture)), fallbackNode: homebrew) {
+		let roam = PiRoamCommand(.checkout(try Self.checkout(in: fixture)), fallbackNode: homebrew) {
 			["PATH": "/usr/bin:/bin"]
 		}
-		let outcome = try await p4.run(["list", "--json"], deadline: .seconds(30))
+		let outcome = try await roam.run(["list", "--json"], deadline: .seconds(30))
 		#expect(outcome.end == .exited(0))
 		let node = homebrew.path(percentEncoded: false)
 		#expect(fixture.runs.count == 1 && fixture.runs.allSatisfy { $0.hasPrefix("\(node) ") }, "\(fixture.runs)")
@@ -195,21 +195,21 @@ import Testing
 		try Data(#"{"v":1,"pis":[]}"#.utf8).write(to: fixture.listing)
 		let tools = fixture.folder.appending(path: "tools", directoryHint: .isDirectory)
 		try FileManager.default.createDirectory(at: tools, withIntermediateDirectories: true)
-		let p4 = PiRoamCommand(
+		let roam = PiRoamCommand(
 			.checkout(try Self.checkout(in: fixture)), fallbackNode: fixture.folder.appending(path: "no-node")
 		) {
 			["PATH": "\(tools.path(percentEncoded: false)):/usr/bin:/bin"]
 		}
-		await #expect(throws: PiRoamCommandError.noNode) { try await p4.run(["list", "--json"], deadline: .seconds(30)) }
+		await #expect(throws: PiRoamCommandError.noNode) { try await roam.run(["list", "--json"], deadline: .seconds(30)) }
 		try FileManager.default.copyItem(
 			at: fixture.payload.appending(path: "node/bin/node"), to: tools.appending(path: "node"))
-		let outcome = try await p4.run(["list", "--json"], deadline: .seconds(30))
+		let outcome = try await roam.run(["list", "--json"], deadline: .seconds(30))
 		#expect(outcome.end == .exited(0))
 	}
 
 	@Test func withNeitherPayloadNorCheckoutThereIsNoPiRoam() async throws {
-		let p4 = PiRoamCommand(.none)
-		await #expect(throws: PiRoamCommandError.noPiRoam) { try await p4.run(["list", "--json"], deadline: .seconds(30)) }
+		let roam = PiRoamCommand(.none)
+		await #expect(throws: PiRoamCommandError.noPiRoam) { try await roam.run(["list", "--json"], deadline: .seconds(30)) }
 	}
 
 	@Test func theAppsPiRoamIsItsPayloadsElseItsInfoPlistsCheckoutElseNone() throws {

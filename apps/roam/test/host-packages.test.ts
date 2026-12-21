@@ -52,9 +52,9 @@ const IMPORTED = [
 
 describe("the page's host packages", () => {
 	it("Base UI resolves from p4 to Elanor's own copy: one instance on the page", () => {
-		const p4 = new URL("../package.json", import.meta.url);
-		const elanor = pathToFileURL(packageOf("@earendil-works/elanor-react", p4));
-		assert.equal(packageOf("@base-ui/react", p4), packageOf("@base-ui/react", elanor));
+		const roamPackage = new URL("../package.json", import.meta.url);
+		const elanor = pathToFileURL(packageOf("@earendil-works/elanor-react", roamPackage));
+		assert.equal(packageOf("@base-ui/react", roamPackage), packageOf("@base-ui/react", elanor));
 	});
 
 	it("a web facet with no packages of its own builds against them, leaving each to the page", async () => {

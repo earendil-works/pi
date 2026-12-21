@@ -150,16 +150,16 @@ export async function pluginNewCommand(args: NewCommandArgs, pi: NewCommandPi, c
 /** No Pi to ask: its data directory isn't there. */
 const NOT_RUNNING = { kind: "none" } as const;
 
-/** The repository made in this process, against `p4`, with how to install it. */
+/** The repository made in this process, against `roam`, with how to install it. */
 async function offline(
 	request: NewPluginArgs,
-	p4: PiRoamSource,
+	roam: PiRoamSource,
 	avoid: readonly string[],
 	pi: NewCommandPi,
 	context: Context,
 ): Promise<CommandRun> {
 	// A refusal the scaffold meets itself (a race lost to another maker of the folder): a refusal's line, as before it.
-	const made = await scaffoldPlugin(request, pi.home, p4, avoid, context).catch((error: unknown) => {
+	const made = await scaffoldPlugin(request, pi.home, roam, avoid, context).catch((error: unknown) => {
 		if (isChordError(error, "invalid")) return error.message;
 		throw error;
 	});
@@ -184,15 +184,15 @@ async function releaseSource(release: string, pi: NewCommandPi): Promise<PiRoamS
 		readonly dependencies?: Readonly<Record<string, unknown>>;
 		readonly overrides?: Readonly<Record<string, unknown>>;
 	};
-	const p4 = manifest.dependencies?.["@earendil-works/pi-roam"];
+	const spec = manifest.dependencies?.["@earendil-works/pi-roam"];
 	const overrides = Object.entries(manifest.overrides ?? {});
-	if (typeof p4 !== "string" || overrides.some(([, spec]) => typeof spec !== "string"))
+	if (typeof spec !== "string" || overrides.some(([, override]) => typeof override !== "string"))
 		throw new Error(`pi-roam: ${path} is no local release's install: npm run release:roam:local -- --out <folder>`);
 	return {
 		kind: "release",
 		root: pi.root,
 		version: pi.version,
-		p4,
+		spec,
 		overrides: Object.fromEntries(overrides) as Record<string, string>,
 	};
 }

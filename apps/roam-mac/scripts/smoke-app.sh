@@ -40,7 +40,7 @@ source scripts/release-env.sh
 load_release_env || exit 1
 expected_team="${DEVELOPMENT_TEAM:-}"
 scripts="$PWD/scripts"
-p4_dir="$(cd ../roam && pwd)"
+roam_dir="$(cd ../roam && pwd)"
 runtime="$app/Contents/Resources/runtime"
 # The checkout is the app's own: a release (a team) was built from this commit with no changes and is tested from a
 # checkout with none; a local build may carry changes (`-dirty`) of its commit.
@@ -245,7 +245,7 @@ done
 # `codemode-worker.js`), under the hardened runtime and Node's entitlements of a release.
 probed="$work/pw"
 mkdir -m 700 "$probed"
-ditto "$p4_dir/test/plugins/probe" "$probed/plugins/probe"
+ditto "$roam_dir/test/plugins/probe" "$probed/plugins/probe"
 started+=("$probed")
 pi_roam start --dir "$probed" >/dev/null
 on_the_copy "$probed"
@@ -266,7 +266,7 @@ console.log(JSON.stringify(value));
 JS
 )
 ask() {
-	(cd "$p4_dir" && bounded 180 "${bare[@]}" "$node" --conditions=source --disable-warning=ExperimentalWarning \
+	(cd "$roam_dir" && bounded 180 "${bare[@]}" "$node" --conditions=source --disable-warning=ExperimentalWarning \
 		--input-type=module -e "$ask_script" "$probed" "$@")
 }
 worker="$(ask probe.start | sed -n 's/.*"pid":\([0-9][0-9]*\).*/\1/p')"

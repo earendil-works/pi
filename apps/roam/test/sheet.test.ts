@@ -212,12 +212,15 @@ describe("a stack of sheets in one history entry", () => {
 	it("the page's start keys the entry it settles on: under a keyed stack's entry, the base; an entry with its key, no write", async () => {
 		const window = new RecordedWindow([
 			{ url: "/w/a", state: {} },
-			{ url: "/w/a", state: { p4entry: "kept", [SHEET_STATE]: { base: "e0" } } },
+			{ url: "/w/a", state: { roamEntry: "kept", [SHEET_STATE]: { base: "e0" } } },
 		]);
 		startHistoryOf(window);
 		await drained();
-		assert.deepEqual([window.index, typeof (window.history.state as { p4entry?: unknown }).p4entry], [0, "string"]);
-		const keyed = new RecordedWindow([{ url: "/w/a", state: { p4entry: "k0" } }]);
+		assert.deepEqual(
+			[window.index, typeof (window.history.state as { roamEntry?: unknown }).roamEntry],
+			[0, "string"],
+		);
+		const keyed = new RecordedWindow([{ url: "/w/a", state: { roamEntry: "k0" } }]);
 		startHistoryOf(keyed);
 		await drained();
 		assert.deepEqual(keyed.calls, [], "no write");
@@ -737,13 +740,13 @@ describe("sheets on the page", { skip: BROWSER_SKIP }, () => {
 		try {
 			await page.open("/w/pi?probe=sheets");
 			await browser.wait(`document.querySelector("[data-open]") !== null`);
-			const key = await browser.evaluate<string>("history.state.p4entry");
+			const key = await browser.evaluate<string>("history.state.roamEntry");
 			const base = (await browser.history()).index;
 			await browser.click(`[data-owner="a"] [data-open]`);
 			await browser.click(`[data-sheet="a"] [data-normalize]`);
 			await browser.wait(`location.search.endsWith("v=canonical")`);
 			assert.deepEqual(
-				await browser.evaluate(`[history.state.p4entry, history.state.${SHEET_STATE} !== undefined]`),
+				await browser.evaluate(`[history.state.roamEntry, history.state.${SHEET_STATE} !== undefined]`),
 				[key, true],
 			);
 			await browser.reload();
@@ -801,11 +804,11 @@ describe("sheets on the page, Back told either way", { skip: BROWSER_SKIP }, () 
 				assert.equal((await browser.history()).index, base, "Back closed the stack");
 				if (told === "popstate")
 					assert.equal(await browser.evaluate("document.documentElement.dataset.withheld"), "traverse");
-				const screen = await browser.evaluate<string>("history.state.p4entry");
+				const screen = await browser.evaluate<string>("history.state.roamEntry");
 				await browser.click(`[data-owner="a"] [data-close-and-stay]`);
 				await browser.evaluate(TRAVERSALS_SETTLED);
 				assert.equal((await browser.history()).index, base, "renewed in place");
-				assert.notEqual(await browser.evaluate("history.state.p4entry"), screen, "a new screen");
+				assert.notEqual(await browser.evaluate("history.state.roamEntry"), screen, "a new screen");
 				await browser.click(`[data-owner="a"] [data-close-and-go]`);
 				await browser.evaluate(TRAVERSALS_SETTLED);
 				assert.equal((await browser.history()).index, base + 1, "another address pushed");
@@ -852,7 +855,7 @@ describe("sheets on the page, inside a close's traversal", { skip: BROWSER_SKIP 
 			await browser.click(`[data-owner="a"] [data-open]`);
 			await browser.settled("[data-sheet-frame]");
 			await browser.evaluate(inOneTask("[data-sheet-close]", "[data-replace-twice]"));
-			await browser.wait("history.state?.p4sheet === undefined");
+			await browser.wait("history.state?.roamSheet === undefined");
 			await browser.evaluate(TRAVERSALS_SETTLED);
 			assert.equal(await browser.evaluate("location.search"), "?probe=sheets&v=2");
 		});
@@ -864,14 +867,14 @@ describe("sheets on the page, inside a close's traversal", { skip: BROWSER_SKIP 
 			await browser.click(`[data-owner="a"] [data-open]`);
 			await browser.click("[data-open-over]");
 			await browser.wait(
-				`history.state?.p4sheet !== undefined && document.querySelector("[data-sheet-over]") !== null`,
+				`history.state?.roamSheet !== undefined && document.querySelector("[data-sheet-over]") !== null`,
 			);
 			await browser.evaluate(inOneTask("[data-unmount]"));
 			await browser.wait(`document.querySelector("[data-unmounted]") !== null`);
-			await browser.wait("history.state?.p4sheet === undefined");
+			await browser.wait("history.state?.roamSheet === undefined");
 			await browser.evaluate(TRAVERSALS_SETTLED);
 			assert.deepEqual(
-				[(await browser.history()).index, await browser.evaluate("history.state?.p4sheet ?? null")],
+				[(await browser.history()).index, await browser.evaluate("history.state?.roamSheet ?? null")],
 				[base, null],
 			);
 		});
@@ -898,7 +901,7 @@ describe("sheets on the page, inside a close's traversal", { skip: BROWSER_SKIP 
 			await browser.wait(`location.search === "?probe=sheets"`);
 			await browser.evaluate(TRAVERSALS_SETTLED);
 			assert.deepEqual(
-				[(await browser.history()).index, await browser.evaluate("history.state?.p4sheet ?? null")],
+				[(await browser.history()).index, await browser.evaluate("history.state?.roamSheet ?? null")],
 				[base, null],
 			);
 		});
@@ -917,7 +920,7 @@ describe("sheets on the page, inside a close's traversal", { skip: BROWSER_SKIP 
 			await browser.wait(`location.pathname === "/first"`);
 			await browser.back();
 			await browser.wait(`location.search === "?probe=sheets"`);
-			assert.equal(await browser.evaluate("history.state?.p4sheet ?? null"), null);
+			assert.equal(await browser.evaluate("history.state?.roamSheet ?? null"), null);
 		});
 	});
 
@@ -930,7 +933,7 @@ describe("sheets on the page, inside a close's traversal", { skip: BROWSER_SKIP 
 			await browser.evaluate(HOLD_TRAVERSALS);
 			await browser.evaluate(inOneTask("[data-sheet-close]", "[data-push-twice]"));
 			await browser.reload();
-			await browser.wait(`document.querySelector("[data-open]") !== null && history.state?.p4sheet === undefined`);
+			await browser.wait(`document.querySelector("[data-open]") !== null && history.state?.roamSheet === undefined`);
 			assert.deepEqual(
 				[await browser.evaluate("location.search"), (await browser.history()).index],
 				["?probe=sheets", base],
@@ -950,7 +953,7 @@ describe("sheets on the page, inside a close's traversal", { skip: BROWSER_SKIP 
 			await browser.evaluate(TRAVERSALS_SETTLED);
 			await browser.wait(`document.querySelector('[data-sheet="a"]') !== null`);
 			assert.deepEqual(
-				[(await browser.history()).index, await browser.evaluate("history.state?.p4sheet !== undefined")],
+				[(await browser.history()).index, await browser.evaluate("history.state?.roamSheet !== undefined")],
 				[base + 1, true],
 			);
 		});
@@ -999,7 +1002,7 @@ describe("sheets on the page, inside a close's traversal", { skip: BROWSER_SKIP 
 			assert.deepEqual(
 				[
 					(await browser.history()).index,
-					await browser.evaluate("history.state?.p4sheet !== undefined"),
+					await browser.evaluate("history.state?.roamSheet !== undefined"),
 					await browser.evaluate(`document.querySelector('[data-sheet="a"]') !== null`),
 				],
 				[base + 1, true, true],
@@ -1016,14 +1019,14 @@ describe("sheets on the page, inside a close's traversal", { skip: BROWSER_SKIP 
 			assert.deepEqual(
 				await browser.evaluate(`(() => {
 					navigation.updateCurrentEntry({ state: { scroll: 200 } });
-					return [history.state?.scroll ?? null, history.state?.p4sheet !== undefined, navigation.currentEntry.getState().scroll, document.querySelector("[data-sheet-over]") !== null];
+					return [history.state?.scroll ?? null, history.state?.roamSheet !== undefined, navigation.currentEntry.getState().scroll, document.querySelector("[data-sheet-over]") !== null];
 				})()`),
 				[null, true, 200, true],
 			);
 			await browser.evaluate(`document.querySelector("[data-normalize]").click()`);
 			assert.equal(
 				await browser.evaluate(
-					`history.state?.p4sheet !== undefined && document.querySelector("[data-sheet-over]") !== null`,
+					`history.state?.roamSheet !== undefined && document.querySelector("[data-sheet-over]") !== null`,
 				),
 				true,
 			);
@@ -1129,11 +1132,11 @@ describe("sheets on the page, the person's own moves", { skip: BROWSER_SKIP }, (
 
 	it("a close with an open waiting: one entry for the new stack; a reload, then Forward, back to the keyed base", async () => {
 		await withSheet(async ({ browser }, base) => {
-			const key = await browser.evaluate<string>("history.state.p4entry");
+			const key = await browser.evaluate<string>("history.state.roamEntry");
 			await browser.evaluate(inOneTask("[data-sheet-close]", `[data-owner="b"] [data-open]`));
 			await browser.evaluate(TRAVERSALS_SETTLED);
 			await browser.wait(`document.querySelector('[data-sheet="b"]') !== null`);
-			assert.equal(await browser.evaluate("history.state.p4sheet.base"), base);
+			assert.equal(await browser.evaluate("history.state.roamSheet.base"), base);
 			await browser.reload();
 			await browser.wait(
 				`document.querySelector("[data-open]") !== null && navigation.currentEntry.key === ${JSON.stringify(base)}`,
@@ -1143,7 +1146,7 @@ describe("sheets on the page, the person's own moves", { skip: BROWSER_SKIP }, (
 			);
 			await browser.forward();
 			await browser.wait(`landings.length === 2 && navigation.currentEntry.key === ${JSON.stringify(base)}`);
-			assert.equal(await browser.evaluate("history.state.p4entry"), key);
+			assert.equal(await browser.evaluate("history.state.roamEntry"), key);
 		});
 	});
 
@@ -1157,7 +1160,7 @@ describe("sheets on the page, the person's own moves", { skip: BROWSER_SKIP }, (
 			assert.deepEqual(
 				[
 					await browser.evaluate("navigation.currentEntry.key"),
-					await browser.evaluate("history.state?.p4sheet ?? null"),
+					await browser.evaluate("history.state?.roamSheet ?? null"),
 				],
 				[base, null],
 			);
@@ -1245,13 +1248,13 @@ describe("sheets on the page, the person's own moves", { skip: BROWSER_SKIP }, (
 			await backToBase(page, base);
 			await browser.evaluate(HOLD_TRAVERSALS);
 			await browser.forward();
-			await browser.wait("history.state?.p4sheet !== undefined");
+			await browser.wait("history.state?.roamSheet !== undefined");
 			await browser.reload();
 			await browser.wait(`${PROBE_READY} && navigation.currentEntry.key === ${JSON.stringify(base)}`);
 			await browser.forward();
 			await browser.wait(`location.search.endsWith("visited=B")`);
 			await backToBase(page, base);
-			assert.equal(await browser.evaluate("history.state?.p4sheet ?? null"), null);
+			assert.equal(await browser.evaluate("history.state?.roamSheet ?? null"), null);
 		});
 	});
 });

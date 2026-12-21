@@ -57,7 +57,9 @@ describe("a dialog opened over another", { skip: BROWSER_SKIP }, () => {
 			await browser.click("[data-open-dialog]");
 			await browser.wait(`${effects("")} > ${before}`);
 			await browser.back();
-			await browser.wait(`history.state?.p4sheet === undefined && document.querySelector("[data-closed]") !== null`);
+			await browser.wait(
+				`history.state?.roamSheet === undefined && document.querySelector("[data-closed]") !== null`,
+			);
 			await browser.evaluate("window.releaseTraversals()");
 			await browser.evaluate(TRAVERSALS_SETTLED);
 			assert.equal(
@@ -67,7 +69,7 @@ describe("a dialog opened over another", { skip: BROWSER_SKIP }, () => {
 			);
 			await browser.click("[data-open-dialog]");
 			await w.shows("[data-things-manage]");
-			assert.equal(await browser.evaluate("history.state?.p4sheet !== undefined"), true);
+			assert.equal(await browser.evaluate("history.state?.roamSheet !== undefined"), true);
 			assert.deepEqual(browser.errors, []);
 		} finally {
 			await w.close();
@@ -98,7 +100,7 @@ describe("a dialog opened over another", { skip: BROWSER_SKIP }, () => {
 			assert.equal(await browser.evaluate(`document.querySelector("[data-things-manage]") === null`), true);
 			await browser.back();
 			await browser.wait(
-				`history.state?.p4sheet === undefined && document.querySelector("[data-sheet-frame]") === null`,
+				`history.state?.roamSheet === undefined && document.querySelector("[data-sheet-frame]") === null`,
 			);
 			await browser.click(`[data-open-dialog="manage"]`);
 			await w.shows("[data-things-manage]");

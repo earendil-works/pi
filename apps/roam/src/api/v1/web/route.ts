@@ -684,7 +684,7 @@ function segmentsText(segments: readonly string[]): string[] {
 }
 
 /** The field of `history.state` holding the entry's key. */
-const ENTRY = "p4entry";
+const ENTRY = "roamEntry";
 
 /** The current entry's key, `""` when it has none (before `startPageHistory`, or a state other page code wrote). */
 function currentEntry(): string {

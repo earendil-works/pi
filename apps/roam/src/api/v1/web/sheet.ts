@@ -88,7 +88,7 @@ export function useSheet(): Sheet {
 const NONE_OPEN: readonly string[] = [];
 
 /** The marker a stack's entry carries in `history.state`, beside what the entry under it had. */
-export const SHEET_STATE = "p4sheet";
+export const SHEET_STATE = "roamSheet";
 
 /** A stack's entry marker: the key of the entry under it. */
 type Marker = { readonly base: string };

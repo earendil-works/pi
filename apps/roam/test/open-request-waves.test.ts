@@ -293,7 +293,7 @@ const click = (selector: string) => `document.querySelector(${JSON.stringify(sel
 const present = (selector: string) => `document.querySelector(${JSON.stringify(selector)}) !== null`;
 
 /** A page script: moves the page in this document to `path` (a page expression), as a link the page follows does. */
-const moveTo = (path: string) => `history.pushState({ p4entry: crypto.randomUUID() }, "", ${path})`;
+const moveTo = (path: string) => `history.pushState({ roamEntry: crypto.randomUUID() }, "", ${path})`;
 
 /** The address of the workspace at `ids` (from Pi down), with `rest` after it. */
 const pathTo = (ids: readonly string[], rest = "") => `/w/${ids.join("/")}${rest}`;

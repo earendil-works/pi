@@ -70,12 +70,12 @@ final class PiRoam {
 			throw error
 		}
 		print("p4 wrapper \(wrapper.processIdentifier) in \(root.path)")
-		let p4 = PiRoam(root: root, wrapper: wrapper, input: input)
+		let roam = PiRoam(root: root, wrapper: wrapper, input: input)
 		let timeout = max(0, ContinuousClock.now.duration(to: deadline) / .seconds(1))
 		let waited = await XCTWaiter.fulfillment(of: [listening.expectation], timeout: timeout)
-		if waited == .completed, listening.listens { return p4 }
-		let errors = p4.errors
-		p4.end()
+		if waited == .completed, listening.listens { return roam }
+		let errors = roam.errors
+		roam.end()
 		throw Failure(waited == .completed ? "p4 ended: \(errors)" : "p4 did not listen in time: \(errors)")
 	}
 

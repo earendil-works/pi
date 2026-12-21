@@ -32,7 +32,7 @@ final class ThisMacSource: PiSource {
 
 	private(set) var listing = PiListing.loading
 
-	@ObservationIgnored private let p4: PiRoamCommand
+	@ObservationIgnored private let roam: PiRoamCommand
 	/// The app's home folder, whose Pis folder holds the default Pi.
 	@ObservationIgnored private let home: URL
 	/// Where the Pis' Radius server ids are kept.
@@ -46,8 +46,8 @@ final class ThisMacSource: PiSource {
 
 	/// This Mac's Pis as `pi-roam` lists them, the default Pi in the home folder `home` (the app's) always among them,
 	/// their Radius server ids kept in `defaults`.
-	init(p4: PiRoamCommand, home: URL = .homeDirectory, defaults: UserDefaults = .standard) {
-		self.p4 = p4
+	init(roam: PiRoamCommand, home: URL = .homeDirectory, defaults: UserDefaults = .standard) {
+		self.roam = roam
 		self.home = home
 		self.defaults = defaults
 	}
@@ -59,7 +59,7 @@ final class ThisMacSource: PiSource {
 
 	func refresh() async {
 		do {
-			let outcome = try await p4.run(["list", "--json"], deadline: Self.deadline)
+			let outcome = try await roam.run(["list", "--json"], deadline: Self.deadline)
 			guard outcome.end == .exited(0) else {
 				throw ListFailure.ended(outcome.end, line: outcome.lastErrorLine)
 			}

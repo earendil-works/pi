@@ -27,7 +27,7 @@ describe("the view's boundary on stand-ins", () => {
 		await waitFor(() => assert.ok(document.querySelector("[data-view-error]") !== null, "the view's error"));
 		assert.ok(document.querySelector("[data-top-bar]") !== null, "the bar kept");
 		assert.ok(document.querySelector("[data-view-error]")?.textContent?.includes("This view stopped with an error."));
-		history.pushState({ p4entry: crypto.randomUUID() }, "", "/");
+		history.pushState({ roamEntry: crypto.randomUUID() }, "", "/");
 		await waitFor(() => assert.ok(document.querySelector("[data-app='p4-test-app.global']") !== null, "home's app"));
 		assert.ok(document.querySelector("[data-view-error]") === null, "started afresh");
 		// The boundary reports it (Opus, ERNDL-1271 round 1, N6), React logs what it caught; nothing else.
@@ -56,13 +56,13 @@ describe("the view's boundary on stand-ins", () => {
 		assert.equal(inset(), undefined, "the app to the main area's edges");
 		const bar = document.querySelector("[data-title-bar]");
 		// Its view throws: the app's items went with it; the bar's end items stay.
-		history.pushState({ p4entry: crypto.randomUUID() }, "", `/-/throws?app=${TestFilledApp}`);
+		history.pushState({ roamEntry: crypto.randomUUID() }, "", `/-/throws?app=${TestFilledApp}`);
 		await waitFor(() => assert.ok(document.querySelector("[data-view-error]") !== null, "the view's error"));
 		await waitFor(() => assert.equal(inset(), "", "the failure inset"));
 		assert.ok(document.querySelector("[data-filled-bar]") === null, "the app's items gone");
 		assert.ok(document.querySelector("[data-title-bar] [data-account]") !== null, "the account kept");
 		// It renders again at another address: its own items, to the main area's edges.
-		history.pushState({ p4entry: crypto.randomUUID() }, "", `/-/fine?app=${TestFilledApp}`);
+		history.pushState({ roamEntry: crypto.randomUUID() }, "", `/-/fine?app=${TestFilledApp}`);
 		await waitFor(() => assert.ok(document.querySelector("[data-title-bar] [data-filled-bar]") !== null, "back"));
 		await waitFor(() => assert.equal(inset(), undefined, "not inset again"));
 		assert.ok(bar !== null && document.querySelector("[data-title-bar]") === bar, "the same bar");

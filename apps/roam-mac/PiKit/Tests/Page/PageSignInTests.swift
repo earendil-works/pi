@@ -12,7 +12,7 @@ import WebKit
 	/// `/_p4/` too).
 	@Test(arguments: ["/_pi-roam/sign-in/owner/", "/_p4/sign-in/owner/"])
 	func aRedeemedLinksTokenIsPostedFromTheDocumentAndPiRoamsSignInKept(_ path: String) async throws {
-		let pi = try RecordingServer(Self.p4 { _ in Self.answer(#"{"token":"signed-in","open":"/elsewhere"}"#) })
+		let pi = try RecordingServer(Self.roam { _ in Self.answer(#"{"token":"signed-in","open":"/elsewhere"}"#) })
 		defer { pi.close() }
 		let page = try await Self.signInDocument(of: pi)
 		#expect(await PageSignIn.redeem(Self.link(pi, at: path), on: Self.origin(pi), in: page) == .kept("signed-in"))
@@ -27,7 +27,7 @@ import WebKit
 		let elsewhere = try RecordingServer { _ in Self.answer(#"{"token":"stolen","open":"/"}"#) }
 		defer { elsewhere.close() }
 		let pi = try RecordingServer(
-			Self.p4 { _ in
+			Self.roam { _ in
 				"HTTP/1.1 307 Temporary Redirect\r\n"
 					+ "Location: http://127.0.0.1:\(elsewhere.port)/_pi-roam/sign-in/owner/\r\n"
 					+ "Content-Length: 0\r\nConnection: close\r\n\r\n"
@@ -42,7 +42,7 @@ import WebKit
 
 	@Test func aRefusalIsRefused() async throws {
 		let pi = try RecordingServer(
-			Self.p4 { _ in "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n" })
+			Self.roam { _ in "HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n" })
 		defer { pi.close() }
 		let page = try await Self.signInDocument(of: pi)
 		#expect(await PageSignIn.redeem(Self.link(pi), on: Self.origin(pi), in: page) == .refused)
@@ -50,7 +50,7 @@ import WebKit
 
 	@Test(arguments: [#"{"open":"/"}"#, #"{"token":"","open":"/"}"#, #"{"token":1}"#, "signed in", "null"])
 	func anAnswerWithoutASignInTokenFails(_ body: String) async throws {
-		let pi = try RecordingServer(Self.p4 { _ in Self.answer(body) })
+		let pi = try RecordingServer(Self.roam { _ in Self.answer(body) })
 		defer { pi.close() }
 		let page = try await Self.signInDocument(of: pi)
 		#expect(await PageSignIn.redeem(Self.link(pi), on: Self.origin(pi), in: page) == .failed)
@@ -58,7 +58,7 @@ import WebKit
 	}
 
 	@Test func noSignInKeptIsNoneWithoutAsking() async throws {
-		let pi = try RecordingServer(Self.p4 { _ in Self.answer("null") })
+		let pi = try RecordingServer(Self.roam { _ in Self.answer("null") })
 		defer { pi.close() }
 		let page = try await Self.signInDocument(of: pi)
 		#expect(await PageSignIn.checkKept(on: Self.origin(pi), in: page) == .none)
@@ -73,7 +73,7 @@ import WebKit
 		]
 		for (status, found) in cases {
 			let pi = try RecordingServer(
-				Self.p4 { _ in "HTTP/1.1 \(status)\r\nContent-Length: 4\r\nConnection: close\r\n\r\nnull" })
+				Self.roam { _ in "HTTP/1.1 \(status)\r\nContent-Length: 4\r\nConnection: close\r\n\r\nnull" })
 			defer { pi.close() }
 			let page = try await Self.signInDocument(of: pi)
 			_ = try await page.callJavaScript("localStorage.setItem('pi.sign-in', 'kept-token')")
@@ -88,7 +88,7 @@ import WebKit
 	}
 
 	@Test func theStepsFailInAnyOtherDocumentAskingNothing() async throws {
-		let pi = try RecordingServer(Self.p4 { _ in Self.answer(#"{"token":"signed-in","open":"/"}"#) })
+		let pi = try RecordingServer(Self.roam { _ in Self.answer(#"{"token":"signed-in","open":"/"}"#) })
 		defer { pi.close() }
 		let page = try await Self.signInDocument(of: pi)
 		for try await _ in page.load(Self.origin(pi).appending(path: "other")) {}
@@ -108,7 +108,7 @@ import WebKit
 		// newer one is kept: a sleep did not order them.
 		let newerKept = DispatchSemaphore(value: 0)
 		let pi = try RecordingServer(
-			Self.p4 { _ in
+			Self.roam { _ in
 				// Bounded, below the suite's time limit (README, "How the tests are written"); an answer that goes out
 				// early fails the checks below.
 				_ = newerKept.wait(timeout: .now() + 30)
@@ -133,7 +133,7 @@ import WebKit
 
 	@Test func anotherWindowsSignInIsCheckedWithoutKeepingItThenKept() async throws {
 		let pi = try RecordingServer(
-			Self.p4 { request in
+			Self.roam { request in
 				Self.header("authorization", of: request) == "Bearer good-token"
 					? "HTTP/1.1 200 OK\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
 					: "HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
@@ -158,9 +158,9 @@ import WebKit
 
 	@Test func theStepsFailInAnotherOriginsSignInDocumentAskingNothing() async throws {
 		// The path alone is not the Pi's document.
-		let pi = try RecordingServer(Self.p4 { _ in Self.answer(#"{"token":"signed-in","open":"/"}"#) })
+		let pi = try RecordingServer(Self.roam { _ in Self.answer(#"{"token":"signed-in","open":"/"}"#) })
 		defer { pi.close() }
-		let other = try RecordingServer(Self.p4 { _ in Self.answer(#"{"token":"signed-in","open":"/"}"#) })
+		let other = try RecordingServer(Self.roam { _ in Self.answer(#"{"token":"signed-in","open":"/"}"#) })
 		defer { other.close() }
 		let page = try await Self.signInDocument(of: other)
 		_ = try await page.callJavaScript("localStorage.setItem('pi.sign-in', 'kept-token')")
@@ -198,8 +198,9 @@ import WebKit
 
 	/// What p4 answers: `/_pi-roam/signed-in` as a document (no sign-in: 401), any other document empty, and every
 	/// request the page's scripts make with `answer`.
-	private nonisolated static func p4(_ answer: @escaping @Sendable (String) -> String) -> @Sendable (String) -> String
-	{
+	private nonisolated static func roam(
+		_ answer: @escaping @Sendable (String) -> String
+	) -> @Sendable (String) -> String {
 		{ request in
 			let document = request.hasPrefix("GET ") && header("authorization", of: request) == nil
 			guard document else { return answer(request) }

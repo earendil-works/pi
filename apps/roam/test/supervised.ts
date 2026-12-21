@@ -22,7 +22,7 @@ export type SupervisedPi = {
 	/** A fresh owner link (a path and fragment on `origin`). */
 	readonly link: string;
 	/** Runs `pi-roam <args> --dir <dataDir>` with the case's HOME: what it printed. */
-	p4(...args: string[]): Promise<string>;
+	roam(...args: string[]): Promise<string>;
 	/** The server's pid while one runs (`pi-roam status`), else `undefined`. */
 	serverPid(): Promise<number | undefined>;
 	/** Runs `close` first at the teardown, before the Pi stops (a browser on it). */
@@ -44,7 +44,7 @@ export async function supervisedPi(
 	/** Every supervisor and server pid the case saw, and their session workers: none may outlive the teardown. */
 	const seen = new Set<number>();
 	let env: NodeJS.ProcessEnv | undefined;
-	const p4 = async (...args: string[]) =>
+	const roam = async (...args: string[]) =>
 		(await run(process.execPath, [...command, ...args, "--dir", dataDir], { env, timeout: askMs })).stdout;
 	const watch = async () => {
 		const reply = await askSupervisor(dataDir, { kind: "status" }, askMs);
@@ -59,7 +59,7 @@ export async function supervisedPi(
 		const closed = await Promise.allSettled(closers.map((close) => close()));
 		if (env === undefined) return;
 		await watch();
-		await p4("stop", "--wait", "5");
+		await roam("stop", "--wait", "5");
 		await eventually(
 			() => [...seen].filter(alive),
 			(left) => left.length === 0,
@@ -77,10 +77,10 @@ export async function supervisedPi(
 	};
 	// Under load a copy's cold first start can pass `pi-roam start`'s 30 s; its supervisor goes on, and once the server
 	// runs `pi-roam start` prints its link.
-	const started = await p4("start").catch(async (error: unknown) => {
+	const started = await roam("start").catch(async (error: unknown) => {
 		if (!String(error).includes("did not start within")) throw error;
 		await eventually(serverPid, (pid) => pid !== undefined);
-		return p4("start");
+		return roam("start");
 	});
 	const printed = /port (\d+)\. Open (http:\/\/127\.0\.0\.1:\d+)(\S+)$/m.exec(started);
 	assert.ok(printed !== null, started);
@@ -89,7 +89,7 @@ export async function supervisedPi(
 		dataDir,
 		origin: printed[2]!,
 		link: printed[3]!,
-		p4,
+		roam,
 		serverPid: async () => {
 			const pid = await serverPid();
 			if (pid !== undefined) seen.add(pid);

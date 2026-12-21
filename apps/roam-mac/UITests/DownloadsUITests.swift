@@ -15,14 +15,14 @@ final class DownloadsUITests: XCTestCase {
 	private var kept: KeptDefaults?
 
 	/// The p4 this class's tests show: started by its first test, stopped after its last (the class's `tearDown()`).
-	private static var p4: PiRoam?
+	private static var roam: PiRoam?
 
 	override func setUp() async throws {
 		continueAfterFailure = false
 		kept = KeptDefaults()
-		if Self.p4 == nil { Self.p4 = try await PiRoam.start(pis: ["default"]) }
+		if Self.roam == nil { Self.roam = try await PiRoam.start(pis: ["default"]) }
 		app = XCUIApplication()
-		app.launchEnvironment["CFFIXED_USER_HOME"] = try XCTUnwrap(Self.p4?.root).path
+		app.launchEnvironment["CFFIXED_USER_HOME"] = try XCTUnwrap(Self.roam?.root).path
 		// The question whether to keep the Pi servers running stopped, as a person's answer would (PiUITests).
 		app.launchArguments = ["-ApplePersistenceIgnoreState", "YES", "-askToKeepPiRunning", "NO"]
 		app.launch()
@@ -31,8 +31,8 @@ final class DownloadsUITests: XCTestCase {
 	override class func tearDown() {
 		// XCTest calls it on the main thread, after the class's last test.
 		MainActor.assumeIsolated {
-			p4?.stop()
-			p4 = nil
+			roam?.stop()
+			roam = nil
 		}
 		super.tearDown()
 	}
@@ -75,7 +75,7 @@ final class DownloadsUITests: XCTestCase {
 	///
 	/// The folder is emptied first: the class's tests share their home, and a second export would be `pi-keys 2.json`.
 	private func export() throws {
-		let folder = try XCTUnwrap(Self.p4?.root).appending(path: "Downloads")
+		let folder = try XCTUnwrap(Self.roam?.root).appending(path: "Downloads")
 		try? FileManager.default.removeItem(at: folder)
 		XCTAssertTrue(window.waitForExistence(timeout: 10))
 		XCTAssertTrue(window.groups["loading"].waitForNonExistence(timeout: 60), "the page was never shown")

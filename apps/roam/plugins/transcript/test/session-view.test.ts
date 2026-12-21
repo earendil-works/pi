@@ -284,7 +284,7 @@ async function annaWithSessions(viewport: Viewport, ...names: readonly string[])
 		go: async (session: SessionId) => {
 			const path = pathTo([pi, session], "?view=pi.transcript.session");
 			await page.browser.evaluate(
-				`void history.pushState({ p4entry: crypto.randomUUID() }, "", ${JSON.stringify(path)})`,
+				`void history.pushState({ roamEntry: crypto.randomUUID() }, "", ${JSON.stringify(path)})`,
 			);
 			await page.browser.wait(
 				`document.querySelector('[data-transcript-session="${session}"] [data-composer]') !== null`,
@@ -522,7 +522,7 @@ describe("the session's own view marks it read", { skip: BROWSER_SKIP }, () => {
 			await w.answer(a, "A pending.", 3030);
 			await gatedFrames(w.page);
 			await w.page.browser.evaluate(
-				`void history.pushState({ p4entry: crypto.randomUUID() }, "", ${JSON.stringify(w.view(b))})`,
+				`void history.pushState({ roamEntry: crypto.randomUUID() }, "", ${JSON.stringify(w.view(b))})`,
 			);
 			// Anna loses A (private, she isn't present in it): its held write is refused once it goes.
 			await w.page.server.host.root(

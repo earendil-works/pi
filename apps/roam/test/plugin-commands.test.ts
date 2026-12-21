@@ -191,11 +191,11 @@ describe("pi-roam plugin new", () => {
 		const dir = await scratch(t);
 		const release = join(dir, "release");
 		const overrides = { "@earendil-works/chord": `file:${release}/tarballs/earendil-works-chord-1.12.0.tgz` };
-		const p4 = `file:${release}/tarballs/earendil-works-pi-roam-1.12.0.tgz`;
+		const roamSpec = `file:${release}/tarballs/earendil-works-pi-roam-1.12.0.tgz`;
 		await mkdir(join(release, "install"), { recursive: true });
 		await writeFile(
 			join(release, "install", "package.json"),
-			JSON.stringify({ private: true, dependencies: { "@earendil-works/pi-roam": p4 }, overrides }),
+			JSON.stringify({ private: true, dependencies: { "@earendil-works/pi-roam": roamSpec }, overrides }),
 		);
 		const { pi, asked } = standInPi(dir, [RUNNING]);
 		const run = await pluginNewCommand(
@@ -206,7 +206,7 @@ describe("pi-roam plugin new", () => {
 		assert.equal(run.code, 0, run.output);
 		assert.deepEqual(asked, [], "a release's scaffold never asks the Pi");
 		const pkg = JSON.parse(await readFile(join(dir, "polls", "package.json"), "utf8"));
-		assert.equal(pkg.devDependencies["@earendil-works/pi-roam"], p4);
+		assert.equal(pkg.devDependencies["@earendil-works/pi-roam"], roamSpec);
 		assert.deepEqual(pkg.overrides, overrides);
 		await writeFile(join(release, "install", "package.json"), "{}");
 		assert.match(

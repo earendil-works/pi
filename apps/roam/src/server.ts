@@ -750,8 +750,8 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				if (plugins.rows().byName(request.name) !== undefined)
 					throw invalid("args", `${request.name} is a plugin of this Pi already: pick another name`);
 				const avoid = await pluginRootsToAvoid(dirs, policy, ctx);
-				const p4 = { kind: "published", root: ROOT, version: options.version } as const;
-				return scaffoldPlugin(request, home, p4, avoid, ctx);
+				const roam = { kind: "published", root: ROOT, version: options.version } as const;
+				return scaffoldPlugin(request, home, roam, avoid, ctx);
 			},
 		};
 		const core = [

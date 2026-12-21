@@ -16,7 +16,7 @@ export type PiRoamSource =
 			readonly kind: "release";
 			readonly root: string;
 			readonly version: string;
-			readonly p4: string;
+			readonly spec: string;
 			readonly overrides: Readonly<Record<string, string>>;
 	  };
 
@@ -46,12 +46,12 @@ export type RecipeFile = (typeof RECIPE_FILES)[number];
 export const RECIPE_FOLDER = "docs/recipes/rc-counter";
 
 /**
- * The repository's files for `names` against the p4 in `p4`, from the recipe's texts in `recipe`: each path relative
- * to the repository, sorted.
+ * The repository's files for `names` against the Pi Roam in `roam`, from the recipe's texts in `recipe`: each path
+ * relative to the repository, sorted.
  */
 export function repositoryFiles(
 	names: NewPluginNames,
-	p4: PiRoamSource,
+	roam: PiRoamSource,
 	recipe: Readonly<Record<RecipeFile, string>>,
 ): ReadonlyMap<string, string> {
 	const maker = makerName(names.name);
@@ -61,7 +61,7 @@ export function repositoryFiles(
 		["README.md", readme(names)],
 		["biome.json", '{ "root": true, "extends": ["@earendil-works/pi-roam/biome.plugin.json"] }\n'],
 		["messages.ts", messages(maker)],
-		["package.json", packageJson(names.name, p4)],
+		["package.json", packageJson(names.name, roam)],
 		["plugin.json", manifest(names)],
 		["plugin.ts", pluginTs(names.name, maker)],
 		["tsconfig.json", TSCONFIG],
@@ -199,16 +199,16 @@ const SCRIPTS = {
  * a peer (`^` its version: `/v1` changes only by a `/v2`) and an exact dev dependency (a release's tarball with its
  * workspace packages as `overrides`), the tools p4 is checked with.
  */
-function packageJson(name: string, p4: PiRoamSource): string {
+function packageJson(name: string, roam: PiRoamSource): string {
 	const fields = {
 		name: name.replaceAll(".", "-"),
 		version: "0.1.0",
 		type: "module",
 		exports: { "./contract": "./contract.ts" },
 		engines: { node: NODE_ENGINE },
-		peerDependencies: { "@earendil-works/pi-roam": `^${p4.version}` },
-		devDependencies: { "@earendil-works/pi-roam": p4.kind === "release" ? p4.p4 : p4.version, ...TOOL_PINS },
-		...(p4.kind === "release" ? { overrides: p4.overrides } : {}),
+		peerDependencies: { "@earendil-works/pi-roam": `^${roam.version}` },
+		devDependencies: { "@earendil-works/pi-roam": roam.kind === "release" ? roam.spec : roam.version, ...TOOL_PINS },
+		...(roam.kind === "release" ? { overrides: roam.overrides } : {}),
 		scripts: SCRIPTS,
 	};
 	return `${JSON.stringify(fields, null, "\t")}\n`;

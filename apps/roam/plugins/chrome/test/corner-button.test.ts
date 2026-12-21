@@ -178,7 +178,7 @@ describe("the corner button", { skip: BROWSER_SKIP }, () => {
 				await page.browser.wait(`document.querySelector("[data-apps-sheet]") !== null`);
 				await page.browser.size(DESKTOP);
 				await page.browser.wait(`document.querySelector('[data-corner-button="desktop"]') !== null`);
-				await page.browser.wait(`history.state?.p4sheet === undefined`);
+				await page.browser.wait(`history.state?.roamSheet === undefined`);
 				assert.equal(await page.browser.evaluate(`document.querySelector("[data-apps-sheet]") === null`), true);
 				assert.equal((await page.browser.history()).index, before);
 				// The phone's corner renders its sheet with it when the sheet is open: once it is back, none is.

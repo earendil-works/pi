@@ -39,20 +39,20 @@ type Need = { readonly from: string; readonly name: string; readonly found: stri
 
 /**
  * The install's lock: its root depends on p4's tarball, and holds p4, the workspace package in the repository's folder
- * `p4` (`apps/roam`), and every package p4 needs at run time (dependencies, optional ones and required peers, through each
- * other) at its version in `lock`, the workspace packages from `tarballs`, by name.
+ * `roamPlace` (`apps/roam`), and every package p4 needs at run time (dependencies, optional ones and required peers,
+ * through each other) at its version in `lock`, the workspace packages from `tarballs`, by name.
  */
-export function releaseLock(lock: Lock, p4: string, tarballs: ReadonlyMap<string, Tarball>): Lock {
+export function releaseLock(lock: Lock, roamPlace: string, tarballs: ReadonlyMap<string, Tarball>): Lock {
 	if (lock.lockfileVersion < 2) throw new Error(`release-lock: a lock of version ${lock.lockfileVersion}, not 2 or 3`);
 	const workspaces = workspacesOf(lock);
-	const piRoamName = workspaces.get(p4);
-	if (piRoamName === undefined) throw new Error(`release-lock: ${p4} is no workspace package of the lock`);
-	const needs = runtimeNeeds(lock, p4);
+	const piRoamName = workspaces.get(roamPlace);
+	if (piRoamName === undefined) throw new Error(`release-lock: ${roamPlace} is no workspace package of the lock`);
+	const needs = runtimeNeeds(lock, roamPlace);
 	const placed = new Set(needs.map(({ found }) => found));
 	const versions = versionsByName(lock, placed);
 	// A package's place in the install, by its place in the repository's tree.
 	const placeOf = (place: string): string => {
-		if (place === p4) return `node_modules/${piRoamName}`;
+		if (place === roamPlace) return `node_modules/${piRoamName}`;
 		const entry = lock.packages[place]!;
 		if (entry.link === true) return `node_modules/${workspaces.get(entry.resolved!)}`;
 		const name = nameAt(place);
@@ -68,7 +68,7 @@ export function releaseLock(lock: Lock, p4: string, tarballs: ReadonlyMap<string
 	};
 	const packages: Record<string, LockEntry> = {
 		"": { dependencies: { [piRoamName]: tarballOf(piRoamName).spec } },
-		[placeOf(p4)]: workspaceEntry(lock.packages[p4]!, tarballOf(piRoamName)),
+		[placeOf(roamPlace)]: workspaceEntry(lock.packages[roamPlace]!, tarballOf(piRoamName)),
 	};
 	for (const place of placed) {
 		const at = placeOf(place);

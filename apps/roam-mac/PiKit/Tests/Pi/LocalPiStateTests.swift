@@ -118,7 +118,7 @@ import Testing
 	@Test func eachStepsFailureEndsTheStartWithIt() {
 		let failures: [LocalPiFailure] = [
 			.copy, .node, .notSpawned, .timedOut,
-			.p4(line: "pi-roam: it exited; see /tmp/server.log", log: URL(filePath: "/tmp/server.log")),
+			.roam(line: "pi-roam: it exited; see /tmp/server.log", log: URL(filePath: "/tmp/server.log")),
 		]
 		for (state, events, payload, starting) in Self.states where starting && state != .checking {
 			for failure in failures {
@@ -136,10 +136,10 @@ import Testing
 		(.notSpawned, "Pi's start command couldn't be run."),
 		(.timedOut, "Pi took too long to start."),
 		(
-			.p4(line: "pi-roam: it exited; see /tmp/server.log", log: URL(filePath: "/tmp/server.log")),
+			.roam(line: "pi-roam: it exited; see /tmp/server.log", log: URL(filePath: "/tmp/server.log")),
 			"pi-roam: it exited; see /tmp/server.log"
 		),
-		(.p4(line: nil, log: nil), "Pi stopped while starting, without saying why."),
+		(.roam(line: nil, log: nil), "Pi stopped while starting, without saying why."),
 	]
 
 	@Test(arguments: reasons)

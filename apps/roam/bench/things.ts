@@ -319,8 +319,8 @@ async function drive(): Promise<void> {
 		else results.perOperation(name, unit === "KiB" ? values.map((kib) => kib * 1024) : values, options);
 	}
 	// Each round's p4 run beside its baseline run: the heap per hold over Chord's own, paired by round.
-	const [p4, baseline] = [valuesOf(runs.get("p4")!, "perHoldKiB"), valuesOf(runs.get("p4-baseline")!, "perHoldKiB")];
-	const over = p4.map((kib, i) => (kib - baseline[i]!) * 1024);
+	const [roam, baseline] = [valuesOf(runs.get("p4")!, "perHoldKiB"), valuesOf(runs.get("p4-baseline")!, "perHoldKiB")];
+	const over = roam.map((kib, i) => (kib - baseline[i]!) * 1024);
 	results.perOperation("heap per held thing over Chord's own", over, { threshold: PER_HOLD });
 	await results.write();
 }

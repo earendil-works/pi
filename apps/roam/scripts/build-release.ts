@@ -196,7 +196,7 @@ export function bundleOptions(dist: string) {
 		external: [...EXTERNAL, ...OPTIONAL],
 		// `ws` is CommonJS: its `require` of Node's builtins needs one in an ES module.
 		banner: {
-			js: 'import { createRequire as __p4CreateRequire } from "node:module"; const require = __p4CreateRequire(import.meta.url);',
+			js: 'import { createRequire as __piRoamCreateRequire } from "node:module"; const require = __piRoamCreateRequire(import.meta.url);',
 		},
 		minifySyntax: true,
 		minifyWhitespace: true,

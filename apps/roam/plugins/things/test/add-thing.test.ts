@@ -165,7 +165,7 @@ describe("the add dialog's onAdded", { skip: BROWSER_SKIP }, () => {
 			assert.deepEqual(
 				[
 					await browser.evaluate("location.pathname"),
-					await browser.evaluate("history.state?.p4sheet === undefined"),
+					await browser.evaluate("history.state?.roamSheet === undefined"),
 				],
 				[to, true],
 			);

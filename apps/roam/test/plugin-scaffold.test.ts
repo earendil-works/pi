@@ -149,7 +149,7 @@ describe("the files", () => {
 			kind: "release",
 			root: APP,
 			version: "1.12.0",
-			p4: "file:/r/earendil-works-pi-roam-1.12.0.tgz",
+			spec: "file:/r/earendil-works-pi-roam-1.12.0.tgz",
 			overrides: { "@earendil-works/chord": "file:/r/earendil-works-chord-1.12.0.tgz" },
 		};
 		const released = JSON.parse(
@@ -419,8 +419,8 @@ describe("the example", () => {
 
 	it("examples/hello is the scaffold's output for acme.hello, byte for byte", async (t) => {
 		const dir = await scratch(t);
-		const p4 = { kind: "published", root: ROOT, version: version() } as const;
-		const made = await scaffoldPlugin({ ...HELLO, folder: join(dir, "hello") }, dir, p4, [], context);
+		const roam = { kind: "published", root: ROOT, version: version() } as const;
+		const made = await scaffoldPlugin({ ...HELLO, folder: join(dir, "hello") }, dir, roam, [], context);
 		const example = join(APP, "examples", "hello");
 		const stale =
 			"examples/hello is not the scaffold's output: run npm run examples:write (in apps/roam) and commit it";

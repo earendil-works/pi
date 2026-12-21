@@ -746,7 +746,7 @@ direction and the phone's real drawer), at the one width its browser-only step n
   `[data-switcher-app="<app>"]` (`[data-switcher-home]` there); assert what opened is visible
   (`plugins/chrome/test/corner-button.test.ts`). An app not listed (`listed: false`) has no entry: open its address.
 - **Switching sessions in one document:** a second `page.open` reloads and can't catch state kept across a switch.
-  Go with `history.pushState({ p4entry: crypto.randomUUID() }, "", path)` in `evaluate`
+  Go with `history.pushState({ roamEntry: crypto.randomUUID() }, "", path)` in `evaluate`
   (`plugins/transcript/test/session-view.test.ts`), or `test/plugins/page-opener` (`useLinks().open`); entries at
   chosen times come from `test/plugins/transcript-answer`. Test A → B → A: going to a session the page doesn't hold
   remounts anyway, so state carried from one session to the next (a component of your own not keyed by its target)

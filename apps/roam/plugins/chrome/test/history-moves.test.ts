@@ -47,7 +47,7 @@ describe("the chrome's history moves", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(`document.querySelector("[data-apps-sheet]") !== null`);
 				seen = await moved(page, seen, ["pushState"], "the apps sheet opened");
 				await browser.click("[data-sheet-close]");
-				await browser.wait(`history.state?.p4sheet === undefined`);
+				await browser.wait(`history.state?.roamSheet === undefined`);
 				seen = await moved(page, seen, ["traverseTo"], "the apps sheet closed");
 				await page.open(`/w/${pi}/${A}?view=p4-test-app.whole`);
 				await browser.wait(`document.querySelector("[data-corner-button]") !== null`);
@@ -99,7 +99,7 @@ async function roundTrip(
 	await browser.back();
 	await at(page, flow.start);
 	assert.deepEqual(
-		[(await browser.history()).index, await browser.evaluate("history.state?.p4sheet ?? null")],
+		[(await browser.history()).index, await browser.evaluate("history.state?.roamSheet ?? null")],
 		[before.index, null],
 		`${flow.to}: Back`,
 	);
@@ -159,7 +159,7 @@ describe("the chrome's history after a reload", { skip: BROWSER_SKIP }, () => {
 				await browser.settled("[data-apps-sheet]");
 				await browser.size(DESKTOP);
 				await browser.wait(
-					`document.querySelector('[data-corner-button="desktop"]') !== null && !history.state?.p4sheet`,
+					`document.querySelector('[data-corner-button="desktop"]') !== null && !history.state?.roamSheet`,
 				);
 				assert.equal((await browser.history()).index, base);
 				await browser.reload();
@@ -169,7 +169,7 @@ describe("the chrome's history after a reload", { skip: BROWSER_SKIP }, () => {
 				);
 				await browser.forward();
 				// Two landings: Forward's on the closed sheet's entry, then the repair's on its base.
-				await browser.wait("window.landings === 2 && history.state?.p4sheet === undefined");
+				await browser.wait("window.landings === 2 && history.state?.roamSheet === undefined");
 				assert.equal((await browser.history()).index, base, "back on the base entry");
 			},
 			{ viewport: PHONE },
@@ -244,7 +244,7 @@ describe("the chrome's history moves, made when asked", { skip: BROWSER_SKIP }, 
 				await holdFrames(browser);
 				assert.equal(
 					await browser.evaluate(
-						`(() => { document.querySelector("[data-corner-button]").click(); return history.state?.p4sheet !== undefined; })()`,
+						`(() => { document.querySelector("[data-corner-button]").click(); return history.state?.roamSheet !== undefined; })()`,
 					),
 					true,
 					"the sheet's entry pushed in the click's task",

@@ -51,6 +51,6 @@ it(
 			started.kind === "answered" && started.answer.kind === "answer" && typeof started.answer.value === "number",
 			`the agents' object binds: ${JSON.stringify(started)}`,
 		);
-		assert.match(await pi.p4("apply"), /^applied$/m, "an apply runs");
+		assert.match(await pi.roam("apply"), /^applied$/m, "an apply runs");
 	},
 );

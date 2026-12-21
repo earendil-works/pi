@@ -596,10 +596,10 @@ if (import.meta.main) {
 	const piEnvVersion = daemonVersion(
 		execFileSync(join(daemons, daemonPath(platform)), ["--version"], { encoding: "utf8", timeout: 60_000 }),
 	);
-	const p4 = JSON.parse(await readFile(join(ROAM, "package.json"), "utf8")) as {
+	const roamPackage = JSON.parse(await readFile(join(ROAM, "package.json"), "utf8")) as {
 		readonly dependencies: Readonly<Record<string, string>>;
 	};
-	const esbuildVersion = p4.dependencies.esbuild!;
+	const esbuildVersion = roamPackage.dependencies.esbuild!;
 	const lock = JSON.parse(await readFile(join(REPOSITORY, "package-lock.json"), "utf8")) as {
 		readonly packages: Readonly<Record<string, Locked>>;
 	};

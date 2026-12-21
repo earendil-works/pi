@@ -250,7 +250,7 @@ describe("the app's frame", { skip: BROWSER_SKIP }, () => {
 			// A new swipe opens it, through its sheet.
 			await browser.swipe(100, 600, 380, 600);
 			await browser.wait(`document.querySelector("[data-coding-drawer]") !== null`);
-			await browser.wait(`history.state?.p4sheet !== undefined`);
+			await browser.wait(`history.state?.roamSheet !== undefined`);
 			assert.deepEqual(browser.errors, []);
 		} finally {
 			await w.close();
@@ -270,7 +270,7 @@ describe("the app's frame", { skip: BROWSER_SKIP }, () => {
 			await browser.wait(`document.querySelector("[data-coding-drawer]") !== null`);
 			await browser.size(DESKTOP);
 			await browser.wait(`document.querySelector("[data-coding-sidebar]") !== null`);
-			await browser.wait(`history.state?.p4sheet === undefined`);
+			await browser.wait(`history.state?.roamSheet === undefined`);
 			await frames(browser);
 			assert.equal((await browser.history()).index, base);
 			assert.equal(await browser.evaluate(`document.querySelector("[data-coding-drawer]") === null`), true);

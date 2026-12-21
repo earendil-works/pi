@@ -18,6 +18,6 @@ const { values } = parseArgs({ options: { out: { type: "string" } } });
 const out = values.out === undefined ? join(ROOT, "examples", "hello") : resolve(values.out);
 if (values.out === undefined) await rm(out, { recursive: true, force: true });
 else await mkdir(dirname(out), { recursive: true });
-const p4 = { kind: "published", root: ROOT, version: version() } as const;
-const made = await scaffoldPlugin({ ...HELLO, folder: out }, homedir(), p4, [], context);
+const roam = { kind: "published", root: ROOT, version: version() } as const;
+const made = await scaffoldPlugin({ ...HELLO, folder: out }, homedir(), roam, [], context);
 console.log(`wrote ${made.folder}: ${made.files.length} files`);

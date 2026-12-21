@@ -281,7 +281,7 @@ if (import.meta.main) {
 	console.log(`Built ${built.dist}: ${built.files.length} files, ${(built.bytes / 1024).toFixed(0)} KiB of bundles`);
 	const tarballs = join(out, "tarballs");
 	await mkdir(tarballs);
-	const p4 = pack(ROAM, tarballs);
+	const roam = pack(ROAM, tarballs);
 	const dependencies = workspace.map(({ directory }) => pack(directory, tarballs));
 	// What npm shipped, not what the folder held: the tarball itself carries every daemon, runnable.
 	// There: `prepareRelease` refused a workspace without it.
@@ -297,12 +297,12 @@ if (import.meta.main) {
 	const install = join(out, "install");
 	await mkdir(install);
 	const own = new Map<string, Tarball>(
-		[p4, ...dependencies].map(({ name, tarball, integrity }) => [name, { spec: `file:${tarball}`, integrity }]),
+		[roam, ...dependencies].map(({ name, tarball, integrity }) => [name, { spec: `file:${tarball}`, integrity }]),
 	);
 	const consumer = {
 		private: true,
 		type: "module",
-		dependencies: { [p4.name]: own.get(p4.name)!.spec },
+		dependencies: { [roam.name]: own.get(roam.name)!.spec },
 		overrides: Object.fromEntries(dependencies.map(({ name }) => [name, own.get(name)!.spec])),
 	};
 	await writeFile(join(install, "package.json"), `${JSON.stringify(consumer, null, "\t")}\n`);
@@ -318,6 +318,6 @@ if (import.meta.main) {
 			run([process.execPath, ...flags, bench, "--release", out], install);
 	}
 	console.log(
-		`\nLocal release of ${p4.name}: ${out}\n  the command: ${join(out, "pi-roam")}\n  the tarball: ${p4.tarball}`,
+		`\nLocal release of ${roam.name}: ${out}\n  the command: ${join(out, "pi-roam")}\n  the tarball: ${roam.tarball}`,
 	);
 }
