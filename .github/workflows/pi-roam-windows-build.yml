@@ -7,7 +7,8 @@
 #          environment, no secret: it runs the commit's code and publishes nothing.
 #
 # The caller decides the commit (never a branch, which could move before the job starts). What the package is signed
-# with, its version, publisher and channel are the signing job's: the build knows none of them. A caller grants the job
+# with, its variant, version, publisher and channel are the signing job's: the build knows none of them, and one build
+# serves both variants (the app tells its variant from its package's identity at runtime). A caller grants the job
 # `contents: read` at least: it asks for no more, and a called workflow can't have more than its caller gave. No
 # triggers of its own; no concurrency group: a caller's signed run must never be cancelled or queued behind another
 # run's build.

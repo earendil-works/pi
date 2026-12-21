@@ -3,32 +3,36 @@
 # dl.earendil.com, which installed apps update from through Windows (ERNDL-1388, ERNDL-1608). The plan and its
 # decisions: ERNDL-1710; the model is pi-roam-mac-release.yml (ERNDL-1089, ERNDL-1384).
 #
-# The nightly schedule (paused for now: see `on:`) and a dispatch on main, for the nightly channel. It builds the newest
-# commit on main whose CI (ci.yml) and Windows CI (pi-roam-windows-ci.yml) passed, or the one a dispatch names, which
-# must have passed both: a commit CI rejected is never signed, and a signed build has passed Pi.Core's tests,
-# `dotnet format --verify-no-changes` and the publishing scripts' lint and tests, which this workflow does not run (it
-# does run the package's tests, in verify, on the signed bundle). It signs only a commit newer than the channel's
-# (ci/channel.sh): a nightly with nothing newer builds nothing, a dispatch of a commit not newer fails at once. It signs
-# with Earendil Inc.'s certificate profile earendil-public (ERNDL-1353), whose subject is every package's publisher.
+# The channel picks the app's variant (apps/roam-windows/README.md, "Variants"): nightly and test build Pi Roam Dev
+# (dl app pi-roam-windows-dev), stable builds Pi Roam (dl app pi-roam-windows). The nightly schedule (paused for now:
+# see `on:`) publishes to nightly; a dispatch on main to the channel it names, nightly by default. nightly and test
+# build the newest commit on main whose CI (ci.yml) and Windows CI (pi-roam-windows-ci.yml) passed, or the one a dispatch
+# names; stable only the one a dispatch names (`sha`). Either way both must have passed for it: a commit CI rejected is
+# never signed, and a signed build has passed Pi.Core's tests, `dotnet format --verify-no-changes` and the publishing
+# scripts' lint and tests, which this workflow does not run (it does run the package's tests, in verify, on the signed
+# bundle). It signs only a commit newer than the channel's (ci/channel.sh): a nightly with nothing newer builds nothing,
+# a dispatch of a commit not newer fails at once. It signs with Earendil Inc.'s certificate profile earendil-public
+# (ERNDL-1353), whose subject is every package's publisher.
 #
 # Each job runs on a fresh runner and gets only the environment it names:
-#   pick      the commit the jobs build and check (still on main), its version (ci/version.sh, from GitHub's record of
-#             the commit), the channel's addresses and the publisher. symbols, release and publish check out this
-#             workflow's own revision instead (below).
+#   pick      the channel, its variant, dl app and environment, the commit the jobs build and check (still on main), its
+#             version (ci/version.sh, from GitHub's record of the commit), the channel's address and the publisher.
+#             symbols, release and publish check out this workflow's own revision instead (below).
 #   build     pi-roam-windows-build.yml: `dotnet publish` for win-x64 and win-arm64, both folders in one zip with its
-#             SHA-256. No key.
+#             SHA-256. No key, no variant: one build serves both.
 #   symbols   the build's debug symbols: every .pdb of both folders, unpacked from the zip as checked
 #             (ci/publish-zip.ps1), kept as the artifact Pi-symbols-<version> for 90 days. No key. Beside release, so it
 #             never delays the signing; publish waits for it.
-#   release   in pi-windows-release: azure/login through OIDC (no stored secret), the Artifact Signing dlib pinned by
-#             SHA-256, ci/sign-pack.ps1 (Pi.exe signed in each folder, every other program checked to be Microsoft's,
-#             packed with the channel's file, the bundle signed). It checks out this workflow's own revision and runs
-#             only Microsoft's tools and its scripts on what it unpacked: nothing of the picked commit or the app.
-#   verify    pi-roam-windows-verify.yml, signed, on x64 and ARM64: Package/verify.ps1 (signatures, identity, both
-#             architectures, the channel's file, sizes), the package's tests; on x64 only, the contents report and its
-#             diff against the newest signed nightly. No key.
-#   publish   in pi-windows-nightly-publish, which holds no secret: dl takes the channel only from this workflow on main
-#             in that environment (the OIDC token's claims; earendil-pkg's src/dl/config.ts). This workflow revision's
+#   release   in the variant's environment: azure/login through OIDC (no stored secret), the Artifact Signing dlib
+#             pinned by SHA-256, ci/sign-pack.ps1 (Pi.exe signed in each folder, every other program checked to be
+#             Microsoft's, packed as the variant with the channel's file, the bundle signed). It checks out this
+#             workflow's own revision and runs only Microsoft's tools and its scripts on what it unpacked: nothing of the
+#             picked commit or the app.
+#   verify    pi-roam-windows-verify.yml, signed, on x64 and ARM64: Package/verify.ps1 (signatures, the variant's
+#             identity, both architectures, the channel's file, sizes), the package's tests; on x64 only, the contents
+#             report and its diff against the variant's newest signed build. No key.
+#   publish   in the variant's environment, as release: dl takes a variant's channels only from this workflow on main in
+#             that environment (the OIDC token's claims; earendil-pkg's src/dl/config.ts). This workflow revision's
 #             scripts: the channel checked again under the channel's lock, then ci/publish.sh: the bundle, then
 #             Pi.appinstaller.
 # Between jobs the files travel as artifacts uploaded and downloaded as they are (`archive: false`,
@@ -38,21 +42,21 @@
 # controls what the app does, and release signs that. sign-pack.ps1 and verify.ps1 check the package's shape (its
 # identity, its programs' signers), not the app's code.
 #
-# The environments (owner, 2026-12-11), deploying from the branch main only, created by an admin of the repository
-# (Armin); the Azure side (an Entra app with a federated credential for
-# repo:earendil-works/pi:environment:pi-windows-release, the role Artifact Signing Certificate Profile Signer on the
-# profile) by someone with rights in the tenant (Jakob); both with apps/roam-windows/ci/release-setup.sh, whose header
-# says who runs which part:
-#   pi-windows-release          variables AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID: whom azure/login
-#                               signs in as. No secret. What is signed with (the account and the profile) and what
-#                               verify accepts (the publisher) are this file's, so changing an environment alone
-#                               cannot change them.
-#   pi-windows-nightly-publish  nothing: it exists for the token's `environment` claim, which dl requires.
-#   pi-windows-stable-publish   later, with required reviewers.
-# Azure's federated credential matches the token's subject, which names the repository and the environment, not the
-# workflow: any workflow on main that names pi-windows-release can sign. Only this file names it; to bind the signing
-# to it alone, the repository's OIDC subject can include `job_workflow_ref` (a repository setting, which every other
-# federation of the repository then follows), with the credential's subject to match.
+# The environments, one per variant, as the Mac's (DEV_ENVIRONMENT, PUBLIC_ENVIRONMENT below), each deploying from the
+# branch main only, created by an admin of the repository; the Azure side (one Entra app with a federated credential
+# per environment, repo:earendil-works/pi:environment:<environment>, and the role Artifact Signing Certificate Profile
+# Signer on the profile) by someone with rights in the tenant; both with apps/roam-windows/ci/release-setup.sh, whose
+# header says who runs which part:
+#   pi-roam-windows-dev-release  Pi Roam Dev's (nightly, test): no reviewers, so a nightly runs unattended.
+#   pi-roam-windows-release      Pi Roam's (stable): its required reviewers approve release and publish.
+# Each holds the variables AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID: whom azure/login signs in as (the
+# same app in both). No secret. What is signed with (the account and the profile) and what verify accepts (the
+# publisher) are this file's, so changing an environment alone cannot change them; the token's `environment` claim is
+# what dl takes each channel by.
+# Azure's federated credentials match the token's subject, which names the repository and the environment, not the
+# workflow: any workflow on main that names one of the environments can sign. Only this file names them; to bind the
+# signing to it alone, the repository's OIDC subject can include `job_workflow_ref` (a repository setting, which every
+# other federation of the repository then follows), with the credentials' subjects to match.
 
 name: pi-roam-windows-release
 
@@ -63,25 +67,38 @@ on:
   #   - cron: "0 4 * * *"
   workflow_dispatch:
     inputs:
+      channel:
+        description: "The channel to publish to: nightly or test (Pi Roam Dev; test tries a publish first), stable (Pi Roam; needs sha)"
+        required: true
+        type: choice
+        options: [nightly, test, stable]
+        default: nightly
       sha:
-        description: "Full commit SHA to sign, on main and passed by CI and Windows CI (default: the newest such commit)"
+        description: "Full commit SHA to sign, on main and passed by CI and Windows CI (nightly and test: default the newest such commit; stable: required)"
         required: false
         type: string
 
 permissions: {}
 
 concurrency:
-  # One run on main at a time, whatever started it, so a nightly and a dispatch never sign the same commit twice; a
-  # dispatch from another branch (which pick refuses) never takes main's waiting place. A signed run is never cut off
-  # halfway; a waiting one gives way to a newer one on the same ref, nightly or dispatch, which is harmless: nothing of
-  # it has started (GitHub keeps one waiting run per group).
-  group: pi-roam-windows-release-${{ github.ref }}
+  # One run per ref and channel at a time (the channel names the dl app too), whatever started it, so a nightly and a
+  # dispatch never sign the same commit twice for one channel; a dispatch from another branch (which pick refuses)
+  # never takes main's waiting place. A signed run is never cut off halfway; a waiting one gives way to a newer one of
+  # the same group, which is harmless: nothing of it has started (GitHub keeps one waiting run per group).
+  group: pi-roam-windows-release-${{ github.ref }}-${{ inputs.channel || 'nightly' }}
   cancel-in-progress: false
 
 env:
-  # The app's update channels on dl.earendil.com (ERNDL-1608): each channel is a folder of it, its feed
+  # dl.earendil.com, which holds each variant's app (ERNDL-1608): each of its channels is a folder of it, its feed
   # <channel>/Pi.appinstaller, its files <channel>/files/, and the channel itself answers its current build as JSON.
-  DL_APP: https://dl.earendil.com/pi-windows-dev
+  DL: https://dl.earendil.com
+  # Each variant's app on dl and the GitHub environment that signs and publishes it (README, "Variants"), as
+  # pi-roam-mac-release.yml keeps them. dl's config (earendil-pkg's src/dl/config.ts) names this file and each
+  # environment, and ci/release-setup.sh reads them here: renaming one changes it there too.
+  DEV_DL_APP: pi-roam-windows-dev
+  DEV_ENVIRONMENT: pi-roam-windows-dev-release
+  PUBLIC_DL_APP: pi-roam-windows
+  PUBLIC_ENVIRONMENT: pi-roam-windows-release
   # Earendil Inc.'s Artifact Signing account (its URI and name) and certificate profile (PublicTrust, ERNDL-1353), and
   # the profile's certificate subject, which is every package's Publisher and part of its identity. They are Azure's:
   # ci/release-setup.sh azure prints them and checks these against them (status too).
@@ -104,13 +121,15 @@ defaults:
     working-directory: apps/roam-windows
 
 jobs:
-  # The commit this run builds, by its SHA, which the jobs that build and check take (release and publish check out this
-  # workflow's revision): a branch name would build whatever the branch holds by then. It is the newest commit whose
-  # ci.yml run for a push to main and whose pi-roam-windows-ci.yml run both succeeded and that main holds now (its tip
-  # or behind it: a past push run does not say main still holds it, as after a reset), or the dispatch's input if both
-  # succeeded for it and main holds it. A Windows CI run of a push or a dispatch counts from any branch, as its
-  # `head_sha` fixes the tree and the workflow file it ran; a pull request's does not, as it tests the merge commit but
-  # reports the pull request's head. Then the channel: only a commit newer than the channel's goes on (ci/channel.sh).
+  # The channel (the dispatch's, else nightly) and with it the variant, its dl app and environment. The commit this run
+  # builds, by its SHA, which the jobs that build and check take (release and publish check out this workflow's
+  # revision): a branch name would build whatever the branch holds by then. It is the newest commit whose ci.yml run
+  # for a push to main and whose pi-roam-windows-ci.yml run both succeeded and that main holds now (its tip or behind
+  # it: a past push run does not say main still holds it, as after a reset), or the dispatch's input if both succeeded
+  # for it and main holds it; stable takes only a commit the dispatch names, so a stable release is always the commit
+  # someone chose. A Windows CI run of a push or a dispatch counts from any branch, as its `head_sha` fixes the tree and
+  # the workflow file it ran; a pull request's does not, as it tests the merge commit but reports the pull request's
+  # head. Then the channel: only a commit newer than the channel's goes on (ci/channel.sh).
   # Also its version (ci/version.sh, from GitHub's record of the commit, never from a build runner), the channel's
   # address (its folder, ending in /) and the publisher the build is packed for.
   pick:
@@ -128,6 +147,9 @@ jobs:
       sha: ${{ steps.pick.outputs.sha }}
       version: ${{ steps.pick.outputs.version }}
       channel: ${{ steps.pick.outputs.channel }}
+      variant: ${{ steps.pick.outputs.variant }}
+      dl-app: ${{ steps.pick.outputs.dl-app }}
+      environment: ${{ steps.pick.outputs.environment }}
       channel-url: ${{ steps.pick.outputs.channel-url }}
       publisher: ${{ steps.pick.outputs.publisher }}
     steps:
@@ -144,9 +166,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
+          INPUT_CHANNEL: ${{ inputs.channel }}
           INPUT_SHA: ${{ inputs.sha }}
         run: |
           [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::A signed build runs on main only"; exit 1; }
+          channel="${INPUT_CHANNEL:-nightly}"
+          case "$channel" in
+            nightly | test) variant=dev ;;
+            stable) variant=public ;;
+            *) echo "::error::No channel $channel"; exit 1 ;;
+          esac
+          [ "$channel" != stable ] || [ -n "$INPUT_SHA" ] ||
+            { echo "::error::stable publishes only the commit a dispatch names: run it with -f sha=<commit>"; exit 1; }
+          prefix="$(tr '[:lower:]' '[:upper:]' <<<"$variant")"
+          name="${prefix}_DL_APP" && dl_app="${!name}"
+          name="${prefix}_ENVIRONMENT" && environment="${!name}"
+          channel_url="$DL/$dl_app/$channel"
           filter=""
           if [ -n "$INPUT_SHA" ]; then
             [[ "$INPUT_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Not a full commit SHA: $INPUT_SHA"; exit 1; }
@@ -185,18 +220,17 @@ jobs:
             exit 1
           }
           version="$(apps/roam-windows/ci/version.sh "$sha")"
-          channel=nightly
-          state="$(apps/roam-windows/ci/channel.sh "$DL_APP/$channel" "$sha")"
+          state="$(apps/roam-windows/ci/channel.sh "$channel_url" "$sha")"
           build=true
           # A re-run of a run that published already: a person looks first.
           [[ "$state" != published\ * ]] || { echo "::error::$state: check the channel by hand"; exit 1; }
           if [[ "$state" == newer\ * ]]; then
-            echo "::notice::Signing $sha, whose CI and Windows CI succeeded, for $channel: $state"
+            echo "::notice::Signing $sha, whose CI and Windows CI succeeded, as $variant for $dl_app's $channel: $state"
           elif [ "$EVENT" = schedule ]; then
             build=false
             echo "::notice::Nothing to build: $state"
           else
-            echo "::error::Nothing to sign for $channel: $state"
+            echo "::error::Nothing to sign for $dl_app's $channel: $state"
             exit 1
           fi
           {
@@ -204,7 +238,10 @@ jobs:
             echo "sha=$sha"
             echo "version=$version"
             echo "channel=$channel"
-            echo "channel-url=$DL_APP/$channel/"
+            echo "variant=$variant"
+            echo "dl-app=$dl_app"
+            echo "environment=$environment"
+            echo "channel-url=$channel_url/"
             echo "publisher=$RELEASE_PUBLISHER"
           } >> "$GITHUB_OUTPUT"
 
@@ -274,12 +311,13 @@ jobs:
           if-no-files-found: error
 
   # Signs as Earendil Inc. (ERNDL-1327): pi-roam-windows-ci.yml's sign steps with Artifact Signing in place of the
-  # throwaway certificate. Skipped with build when pick found nothing to build.
+  # throwaway certificate, in the variant's environment (whose reviewers approve it for stable). Skipped with build when
+  # pick found nothing to build.
   release:
     needs: [pick, build]
     # x64: the dlib used is its bin\x64 build, for x64 signtool (Artifact Signing supports no Windows Arm runner).
     runs-on: windows-2025
-    environment: pi-windows-release
+    environment: ${{ needs.pick.outputs.environment }}
     timeout-minutes: 30
     permissions:
       contents: read
@@ -357,12 +395,13 @@ jobs:
         env:
           ZIP: ${{ needs.build.outputs.artifact }}
           SHA256: ${{ needs.build.outputs.sha256 }}
+          VARIANT: ${{ needs.pick.outputs.variant }}
           VERSION: ${{ needs.pick.outputs.version }}
           CHANNEL_URL: ${{ needs.pick.outputs.channel-url }}
           PUBLISHER: ${{ needs.pick.outputs.publisher }}
         run: |
-          ci\sign-pack.ps1 -Zip "$env:RUNNER_TEMP\in\$env:ZIP" -Sha256 $env:SHA256 -Version $env:VERSION `
-            -Publisher $env:PUBLISHER -Channel $env:CHANNEL_URL -Out "$env:RUNNER_TEMP\out" -Outputs $env:GITHUB_OUTPUT `
+          ci\sign-pack.ps1 -Zip "$env:RUNNER_TEMP\in\$env:ZIP" -Sha256 $env:SHA256 -Variant $env:VARIANT `
+            -Version $env:VERSION -Publisher $env:PUBLISHER -Channel $env:CHANNEL_URL -Out "$env:RUNNER_TEMP\out" -Outputs $env:GITHUB_OUTPUT `
             -Metadata "$env:RUNNER_TEMP\metadata.json" -Dlib "$env:RUNNER_TEMP\artifact-signing\bin\x64\Azure.CodeSigning.Dlib.dll"
 
       - name: Upload the bundle
@@ -386,6 +425,7 @@ jobs:
     uses: ./.github/workflows/pi-roam-windows-verify.yml # zizmor: ignore[self-repository]
     with:
       sha: ${{ needs.pick.outputs.sha }}
+      variant: ${{ needs.pick.outputs.variant }}
       version: ${{ needs.pick.outputs.version }}
       channel-url: ${{ needs.pick.outputs.channel-url }}
       publisher: ${{ needs.pick.outputs.publisher }}
@@ -395,18 +435,19 @@ jobs:
       signed: true
     permissions:
       contents: read
-      actions: read # the newest signed nightly's contents report
+      actions: read # the variant's newest signed contents report
 
   # Publishes the verified bundle to its channel on dl.earendil.com (earendil-pkg's README, "dl.earendil.com: desktop
   # apps"). It holds GitHub's OIDC token for dl (no stored upload token) and runs this workflow revision's scripts on
-  # the bundle release made (checked by its SHA-256), once symbols kept the build's debug symbols. One publish per
-  # channel at a time, never cut off: dl's guarantees assume it.
+  # the bundle release made (checked by its SHA-256), once symbols kept the build's debug symbols, in the variant's
+  # environment, as release (whose reviewers approve it for stable). One publish per dl app and channel at a time, never
+  # cut off: dl's guarantees assume it.
   publish:
     needs: [pick, release, verify, symbols]
     runs-on: ubuntu-latest
-    environment: pi-windows-nightly-publish
+    environment: ${{ needs.pick.outputs.environment }}
     concurrency:
-      group: dl-pi-windows-dev-${{ needs.pick.outputs.channel }}
+      group: dl-${{ needs.pick.outputs.dl-app }}-${{ needs.pick.outputs.channel }}
       cancel-in-progress: false
     timeout-minutes: 30
     permissions:
@@ -417,13 +458,18 @@ jobs:
       run:
         shell: bash
         working-directory: apps/roam-windows
+    env:
+      PI_VARIANT: ${{ needs.pick.outputs.variant }}
     steps:
-      # As release: the scripts of this workflow's own revision.
+      # As release: the scripts of this workflow's own revision, and the variants' names publish.sh checks the bundle's
+      # against (Package/variants.conf).
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.workflow_sha }}
-          sparse-checkout: apps/roam-windows/ci
+          sparse-checkout: |
+            apps/roam-windows/ci
+            apps/roam-windows/Package
           persist-credentials: false
 
       # pick's answer is from before this job held the channel's lock: another run may have published since (this one
@@ -432,10 +478,10 @@ jobs:
         id: channel
         env:
           GH_TOKEN: ${{ github.token }}
-          CHANNEL: ${{ needs.pick.outputs.channel }}
+          CHANNEL_URL: ${{ needs.pick.outputs.channel-url }}
           SHA: ${{ needs.pick.outputs.sha }}
         run: |
-          state="$(ci/channel.sh "$DL_APP/$CHANNEL" "$SHA")"
+          state="$(ci/channel.sh "${CHANNEL_URL%/}" "$SHA")"
           case "$state" in
             newer\ *) echo "publish=true" >> "$GITHUB_OUTPUT" ;;
             published\ *) echo "::error::$state: check the channel by hand" && exit 1 ;;

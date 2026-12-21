@@ -2,7 +2,8 @@
 # (pi-roam-windows-build.yml), and that build signed with a throwaway certificate made in the run, verified, installed
 # and launched on x64 and ARM64 (pi-roam-windows-verify.yml). No environment, no secret. Nothing is published (owner,
 # 2026-12-11: a test-signed package is another app to Windows and never updates to a real one).
-# pi-roam-windows-release.yml signs only a commit whose run of this workflow passed.
+# pi-roam-windows-release.yml signs only a commit whose run of this workflow passed. It packs the dev variant (Pi Roam
+# Dev), as every local build (README, "Variants"); the build itself is the same for both.
 #
 # It checks the run's own commit: a pull request's, a push's, or the dispatched ref's (pushes are paused for now: see
 # `on:`). Each job runs on a fresh runner:
@@ -13,11 +14,11 @@
 #   build     pi-roam-windows-build.yml: `dotnet publish` for win-x64 and win-arm64, both folders in one zip with its
 #             SHA-256
 #   sign      a throwaway certificate of the test subject (its key never leaves this job), then ci/sign-pack.ps1 (Pi.exe
-#             signed in each folder, every other program checked to be Microsoft's, packed with the channel's file, the
-#             bundle signed). Uploads the bundle, Pi.appinstaller and the certificate's public part.
+#             signed in each folder, every other program checked to be Microsoft's, packed as the dev variant with the
+#             channel's file, the bundle signed). Uploads the bundle, Pi.appinstaller and the certificate's public part.
 #   verify    pi-roam-windows-verify.yml, test-signed, on x64 and ARM64: the certificate trusted on its runners,
-#             Package/verify.ps1, the package's tests; on x64 only, the contents report and its diff against the newest
-#             signed nightly
+#             Package/verify.ps1, the package's tests; on x64 only, the contents report and its diff against the dev
+#             variant's newest signed build
 # Between jobs the files travel as artifacts uploaded and downloaded as they are (`archive: false`,
 # `skip-decompress`), each checked by the SHA-256 its job printed before anything of it is used.
 
@@ -51,7 +52,7 @@ env:
   # is the real one's (pi-roam-windows-release.yml's RELEASE_PUBLISHER); its O makes its packages another identity than
   # the real ones (README, "The package"). Its channel never resolves, so a test package finds no update.
   TEST_PUBLISHER: "CN=Earendil Inc, O=Earendil Inc (test signing), C=US"
-  TEST_CHANNEL_URL: https://feed.invalid/pi-windows-dev/unsigned/
+  TEST_CHANNEL_URL: https://feed.invalid/pi-roam-windows-dev/unsigned/
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
   DOTNET_NOLOGO: "1"
 
@@ -107,10 +108,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # Cone mode also checks out the files of apps/roam-windows itself: .editorconfig, .shellcheckrc. The release
-          # workflow because ci/release-setup.sh reads its constants (cone mode brings .github/workflows' files along).
+          # Cone mode also checks out the files of apps/roam-windows itself: .editorconfig, .shellcheckrc. Package for
+          # the variants' names (Package/variants.conf), which ci/variant.sh reads; the release workflow because
+          # ci/release-setup.sh reads its constants (cone mode brings .github/workflows' files along).
           sparse-checkout: |
             apps/roam-windows/ci
+            apps/roam-windows/Package
             .github/workflows/pi-roam-windows-release.yml
           persist-credentials: false
 
@@ -226,9 +229,9 @@ jobs:
           $public = "$env:RUNNER_TEMP\cer\Pi-test-signing.cer"
           Export-Certificate -Cert $certificate -FilePath $public | Out-Null
           Add-Content -Encoding ASCII $env:GITHUB_OUTPUT "certificate-sha256=$((Get-FileHash -Algorithm SHA256 $public).Hash.ToLowerInvariant())"
-          ci\sign-pack.ps1 -Zip "$env:RUNNER_TEMP\in\$env:ZIP" -Sha256 $env:SHA256 -Version $env:VERSION `
-            -Publisher $env:PUBLISHER -Channel $env:CHANNEL_URL -Out "$env:RUNNER_TEMP\out" -Outputs $env:GITHUB_OUTPUT `
-            -Thumbprint $certificate.Thumbprint
+          ci\sign-pack.ps1 -Zip "$env:RUNNER_TEMP\in\$env:ZIP" -Sha256 $env:SHA256 -Variant dev `
+            -Version $env:VERSION -Publisher $env:PUBLISHER -Channel $env:CHANNEL_URL -Out "$env:RUNNER_TEMP\out" `
+            -Outputs $env:GITHUB_OUTPUT -Thumbprint $certificate.Thumbprint
 
       - name: Upload the bundle
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -259,6 +262,7 @@ jobs:
     uses: ./.github/workflows/pi-roam-windows-verify.yml # zizmor: ignore[self-repository]
     with:
       sha: ${{ github.sha }}
+      variant: dev
       version: ${{ needs.version.outputs.version }}
       channel-url: ${{ needs.version.outputs.channel-url }}
       publisher: ${{ needs.version.outputs.publisher }}
@@ -269,4 +273,4 @@ jobs:
       certificate-sha256: ${{ needs.sign.outputs.certificate-sha256 }}
     permissions:
       contents: read
-      actions: read # the newest signed nightly's contents report
+      actions: read # the dev variant's newest signed contents report

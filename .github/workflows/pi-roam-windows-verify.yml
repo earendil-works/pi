@@ -4,17 +4,17 @@
 #
 #   verify  on windows-2025 (x64) and windows-11-arm (ARM64): the downloads checked by the SHA-256 their signing job
 #           printed (and, test-signed, the test certificate trusted on the runner), Package/verify.ps1 (signatures,
-#           identity, both architectures, the channel's file, sizes); on x64 the contents report and its diff against
-#           the newest signed nightly (ci/previous-contents.sh); then the package's tests (Pi.UITests, category
-#           Package): this PC's package installed, launched from its AUMID, its page shown, its data where it belongs.
-#           No key, no environment, no secret.
+#           the variant's identity and file name, both architectures, the channel's file, sizes); on x64 the contents
+#           report and its diff against the variant's newest signed build (ci/previous-contents.sh); then the package's
+#           tests (Pi.UITests, category Package): this PC's package installed, launched from its AUMID, its page shown,
+#           its data where it belongs. No key, no environment, no secret.
 #
 # The caller decides the commit (its tests and scripts run here), the bundle's artifact and the SHA-256 of each file,
-# and what the bundle must be: its version, publisher and channel, and whether it is signed by Earendil Inc. or by a
-# test certificate the caller's run made (`certificate-sha256`, required then). A caller grants the job `contents: read`
-# and `actions: read` (the newest signed nightly's contents report) at least: a called workflow can't have more than its
-# caller gave. No triggers of its own; no concurrency group: a caller's signed run must never be cancelled or queued
-# behind another run's check.
+# and what the bundle must be: its variant (README, "Variants"), version, publisher and channel, and whether it is signed
+# by Earendil Inc. or by a test certificate the caller's run made (`certificate-sha256`, required then). A caller grants
+# the job `contents: read` and `actions: read` (the variant's newest signed contents report) at least: a called
+# workflow can't have more than its caller gave. No triggers of its own; no concurrency group: a caller's signed run
+# must never be cancelled or queued behind another run's check.
 
 name: pi-roam-windows-verify
 
@@ -23,6 +23,10 @@ on:
     inputs:
       sha:
         description: Full SHA of the commit whose bundle this is (its tests and scripts run)
+        required: true
+        type: string
+      variant:
+        description: "The bundle's variant: dev (Pi Roam Dev) or public (Pi Roam)"
         required: true
         type: string
       version:
@@ -85,9 +89,10 @@ jobs:
     timeout-minutes: 45
     permissions:
       contents: read
-      actions: read # the newest signed nightly's contents report
+      actions: read # the variant's newest signed contents report
     env:
       BUNDLE: ${{ inputs.bundle }}
+      VARIANT: ${{ inputs.variant }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -155,24 +160,24 @@ jobs:
           CHANNEL_URL: ${{ inputs.channel-url }}
         run: |
           Package\verify.ps1 -Bundle "$env:RUNNER_TEMP\in\$env:BUNDLE" -Installer "$env:RUNNER_TEMP\in\Pi.appinstaller" `
-            -Publisher $env:PUBLISHER -Version $env:VERSION -FeedUri "${env:CHANNEL_URL}Pi.appinstaller" `
-            -BundleUri "${env:CHANNEL_URL}files/$env:BUNDLE"
+            -Variant $env:VARIANT -Publisher $env:PUBLISHER -Version $env:VERSION -Channel $env:CHANNEL_URL
 
-      # What each package holds and its diff against the newest signed nightly's report (pi-roam-windows-release.yml's),
-      # in the job's summary. Also after a failed check, so a failed run still says what it built. A signed run's report
-      # is kept 90 days: the next nightly diffs against it (ci/previous-contents.sh). A report that cannot be fetched
-      # leaves a warning and no diff.
-      - name: Get the newest signed nightly's contents report
+      # What each package holds and its diff against the report of the variant's newest signed build
+      # (pi-roam-windows-release.yml's), in the job's summary. Also after a failed check, so a failed run still says what
+      # it built. The report is Pi-contents-<variant>, so each variant is compared with its own builds only. A signed
+      # run's report is kept 90 days: the variant's next build diffs against it (ci/previous-contents.sh). A report that
+      # cannot be fetched leaves a warning and no diff.
+      - name: Get the variant's newest signed contents report
         id: previous
         if: ${{ !cancelled() && matrix.architecture == 'x64' && steps.downloads.outcome == 'success' }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if run="$(ci/previous-contents.sh Pi-contents "$RUNNER_TEMP/previous")"; then
+          if run="$(ci/previous-contents.sh "Pi-contents-$VARIANT" "$RUNNER_TEMP/previous")"; then
             echo "run=$run" >> "$GITHUB_OUTPUT"
           else
-            echo "::warning title=Contents::the newest signed nightly's contents report could not be fetched: no diff"
+            echo "::warning title=Contents::the $VARIANT variant's newest signed contents report could not be fetched: no diff"
           fi
 
       - name: Report the contents
@@ -184,7 +189,7 @@ jobs:
           $options = @{}
           if ($env:RUN) { $options.Previous = "$env:RUNNER_TEMP\previous" }
           Package\contents.ps1 -Bundle "$env:RUNNER_TEMP\in\$env:BUNDLE" -Out "$env:RUNNER_TEMP\contents" @options
-          if ($env:RUN) { Add-Content "$env:RUNNER_TEMP\contents\diff.md" "Compared with the nightly of run $env:RUN." }
+          if ($env:RUN) { Add-Content "$env:RUNNER_TEMP\contents\diff.md" "Compared with the $env:VARIANT build of run $env:RUN." }
           [IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY,
             (Get-Content -Raw -Encoding UTF8 "$env:RUNNER_TEMP\contents\diff.md") +
             (Get-Content -Raw -Encoding UTF8 "$env:RUNNER_TEMP\contents\summary.md"))
@@ -193,7 +198,7 @@ jobs:
         if: ${{ !cancelled() && steps.contents.outcome != 'skipped' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: Pi-contents
+          name: Pi-contents-${{ inputs.variant }}
           path: ${{ runner.temp }}/contents
           retention-days: ${{ inputs.signed && 90 || 30 }}
           if-no-files-found: warn
