@@ -30,8 +30,8 @@
 #   6. last, once the variants publish: retire what was before them, by hand. The app's federated credential
 #      pi-windows-release (az ad app federated-credential delete --id <client ID> --federated-credential-id
 #      pi-windows-release), then the environments pi-windows-release and pi-windows-nightly-publish (gh api -X DELETE
-#      repos/earendil-works/pi/environments/<name>): dl's pi-windows-dev then has no environment it takes a publish
-#      from, frozen for the installed packages of before the variants that read its feed.
+#      repos/earendil-works/pi/environments/<name>). dl's pi-windows-dev takes no publish whatever the environments
+#      (frozen in dl's config), and stays served for the installed packages of before the variants that read its feed.
 #
 # Each part can run again: what is set up already stays, and it says so. REPO overrides the repository (default
 # earendil-works/pi), ARTIFACT_SIGNING_ACCOUNT and ARTIFACT_SIGNING_PROFILE the account and the profile (default

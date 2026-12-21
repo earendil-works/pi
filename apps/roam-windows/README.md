@@ -392,9 +392,11 @@ Four workflows (ERNDL-1710), each job on a fresh runner, as the macOS app's. The
 | `nightly`, `test` | dev, Pi Roam Dev | `https://dl.earendil.com/pi-roam-windows-dev/<channel>/` | `pi-roam-windows-dev-release`, no reviewers |
 | `stable` | public, Pi Roam | `https://dl.earendil.com/pi-roam-windows/stable/` | `pi-roam-windows-release`, its required reviewers approve `release` and `publish` |
 
-The workflow keeps each variant's dl app and environment (`DEV_DL_APP`, `DEV_ENVIRONMENT`, `PUBLIC_DL_APP`,
-`PUBLIC_ENVIRONMENT`); dl.earendil.com takes each app's channels only from `pi-roam-windows-release.yml` on main in that
-variant's environment (earendil-pkg's `src/dl/config.ts`), so renaming either changes it there too. `test` tries a
+Each variant's dl app and channels are `Package/variants.conf`'s (`PI_DL_APP_<variant>`, `PI_CHANNELS_<variant>`),
+which `pick`, `ci/sign-pack.ps1` and `ci/publish.sh` read; the workflow keeps each variant's environment
+(`DEV_ENVIRONMENT`, `PUBLIC_ENVIRONMENT`). dl.earendil.com takes each app's channels only from
+`pi-roam-windows-release.yml` on main in that variant's environment (earendil-pkg's `src/dl/config.ts`), so renaming
+either changes it there too. `test` tries a
 change to the publishing, or an update end to end, before `nightly`; no installed nightly follows it.
 
 - `.github/workflows/pi-roam-windows-ci.yml` checks its run's own commit, without any key, environment or secret: the
@@ -498,18 +500,23 @@ gh api -X DELETE repos/earendil-works/pi/environments/pi-windows-release
 gh api -X DELETE repos/earendil-works/pi/environments/pi-windows-nightly-publish
 ```
 
-Without `pi-windows-nightly-publish`, dl's `pi-windows-dev` takes no publish any more: it stays as it is for the
-installed packages of before the variants (`Earendil.PiDev`), which read its feed and get no update to either variant.
+dl's `pi-windows-dev` is frozen in dl's config (earendil-pkg's `src/dl/config.ts`, `frozen: true`): it refuses every
+publish, whatever workflow or environment asks (GitHub makes an environment a workflow names anew, so removing
+`pi-windows-nightly-publish` alone would not stop one), and stays served as it is for the installed packages of before
+the variants (`Earendil.PiDev`), which read its feed and get no update to either variant.
 
 - `ci/publish-zip.ps1`: the publish folders, debug symbols included, between the build job and the jobs that sign them
   or keep their symbols, checked by SHA-256 and entry by entry before anything is written.
 - `ci/sign-pack.ps1`: the signing job's work, with either certificate: `code.ps1`, each `Pi.exe` signed, `pack.ps1`
-  with the variant (`-Variant`), which names the bundle, the bundle signed.
+  with the variant (`-Variant`), which names the bundle, the bundle signed. It refuses a channel not of the variant's
+  dl app, and by the certificate: signed through Artifact Signing, only the variant's channels on dl.earendil.com; with
+  the store's test certificate, only a test channel on `feed.invalid`.
 - `ci/version.sh`: a commit's version, from the committer time GitHub records.
 - `ci/channel.sh`: how a commit stands to the channel (newer, published by this run, older), by git's history, the
   version and dl's run order.
 - `ci/publish.sh`: the bundle, its name the variant's, then the channel's file, each request with an OIDC token of its
-  own; then the channel and the served file checked.
+  own; then the channel and the served file checked. Before any request it refuses a channel not the variant's, and a
+  channel's file not naming the variant's identity and the release's publisher (a test package's).
 - `ci/previous-contents.sh`: the variant's newest signed contents report (`pi-roam-windows-release.yml`'s), for the
   diff.
 - `ci/release-setup.sh`: the release's GitHub environments and Azure signing identity (above).
