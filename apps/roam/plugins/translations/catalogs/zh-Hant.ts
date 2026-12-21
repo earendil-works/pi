@@ -32,6 +32,7 @@ import { catalog as prompt } from "./zh-Hant/prompt.ts";
 import { catalog as providers } from "./zh-Hant/providers.ts";
 import { catalog as publicAddress } from "./zh-Hant/public-address.ts";
 import { catalog as radius } from "./zh-Hant/radius.ts";
+import { catalog as roamMcp } from "./zh-Hant/roam-mcp.ts";
 import { catalog as search } from "./zh-Hant/search.ts";
 import { catalog as secrets } from "./zh-Hant/secrets.ts";
 import { catalog as sessions } from "./zh-Hant/sessions.ts";
@@ -79,6 +80,7 @@ export const traditionalChinese: LanguageTexts = {
 		publicAddress,
 		providers,
 		radius,
+		roamMcp,
 		search,
 		secrets,
 		sessions,

@@ -32,6 +32,7 @@ import { catalog as prompt } from "./ko/prompt.ts";
 import { catalog as providers } from "./ko/providers.ts";
 import { catalog as publicAddress } from "./ko/public-address.ts";
 import { catalog as radius } from "./ko/radius.ts";
+import { catalog as roamMcp } from "./ko/roam-mcp.ts";
 import { catalog as search } from "./ko/search.ts";
 import { catalog as secrets } from "./ko/secrets.ts";
 import { catalog as sessions } from "./ko/sessions.ts";
@@ -79,6 +80,7 @@ export const korean: LanguageTexts = {
 		publicAddress,
 		providers,
 		radius,
+		roamMcp,
 		search,
 		secrets,
 		sessions,

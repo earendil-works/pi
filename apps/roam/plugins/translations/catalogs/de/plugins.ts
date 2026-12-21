@@ -146,6 +146,11 @@ export const pluginTexts: PluginTextsEntry = {
 			description:
 				"Die Anmeldung des Pi bei Radius: seine Modelle, sein MCP-Server, seine Rechner und der Fernzugriff über Radius.",
 		},
+		"pi.roam-mcp": {
+			title: "Roam MCP",
+			description:
+				"MCP-Clients mit ausgewählten Arbeitsbereichen verbinden und ihnen begrenzten, widerrufbaren Zugriff gewähren.",
+		},
 		"pi.runner": {
 			title: "Sitzungs-Runner",
 			description: "Führt den Worker jeder Sitzung als eigenen Prozess aus.",

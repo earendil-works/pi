@@ -32,6 +32,7 @@ import { catalog as prompt } from "./fr/prompt.ts";
 import { catalog as providers } from "./fr/providers.ts";
 import { catalog as publicAddress } from "./fr/public-address.ts";
 import { catalog as radius } from "./fr/radius.ts";
+import { catalog as roamMcp } from "./fr/roam-mcp.ts";
 import { catalog as search } from "./fr/search.ts";
 import { catalog as secrets } from "./fr/secrets.ts";
 import { catalog as sessions } from "./fr/sessions.ts";
@@ -79,6 +80,7 @@ export const french: LanguageTexts = {
 		publicAddress,
 		providers,
 		radius,
+		roamMcp,
 		search,
 		secrets,
 		sessions,

@@ -126,6 +126,10 @@ export const pluginTexts: PluginTextsEntry = {
 			title: "Radius",
 			description: "Pi 的 Radius 登入：其模型、MCP 伺服器、機器，以及透過 Radius 的遠端存取。",
 		},
+		"pi.roam-mcp": {
+			title: "Roam MCP",
+			description: "允許使用者將 MCP 用戶端連接到選定的工作區，並可限制或隨時撤銷存取權限。",
+		},
 		"pi.runner": {
 			title: "工作階段執行器",
 			description: "將每個工作階段的背景工作程序作為獨立的處理程序執行。",

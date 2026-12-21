@@ -32,6 +32,7 @@ import { catalog as prompt } from "./zh-Hans/prompt.ts";
 import { catalog as providers } from "./zh-Hans/providers.ts";
 import { catalog as publicAddress } from "./zh-Hans/public-address.ts";
 import { catalog as radius } from "./zh-Hans/radius.ts";
+import { catalog as roamMcp } from "./zh-Hans/roam-mcp.ts";
 import { catalog as search } from "./zh-Hans/search.ts";
 import { catalog as secrets } from "./zh-Hans/secrets.ts";
 import { catalog as sessions } from "./zh-Hans/sessions.ts";
@@ -79,6 +80,7 @@ export const simplifiedChinese: LanguageTexts = {
 		publicAddress,
 		providers,
 		radius,
+		roamMcp,
 		search,
 		secrets,
 		sessions,

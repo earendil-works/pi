@@ -36,6 +36,7 @@ import { messages as prompt } from "@earendil-works/pi-roam/v1/prompt";
 import { messages as providers } from "@earendil-works/pi-roam/v1/providers";
 import { messages as publicAddress } from "@earendil-works/pi-roam/v1/public-address";
 import { messages as radius } from "@earendil-works/pi-roam/v1/radius";
+import { messages as roamMcp } from "@earendil-works/pi-roam/v1/roam-mcp";
 import { messages as search } from "@earendil-works/pi-roam/v1/search";
 import { messages as secrets } from "@earendil-works/pi-roam/v1/secrets";
 import { messages as sessions } from "@earendil-works/pi-roam/v1/sessions";
@@ -88,6 +89,7 @@ export const sources: readonly Source[] = [
 	{ file: "plugins/providers/messages.ts", catalog: "providers", messages: providers },
 	{ file: "plugins/public-address/messages.ts", catalog: "public-address", messages: publicAddress },
 	{ file: "plugins/radius/messages.ts", catalog: "radius", messages: radius },
+	{ file: "plugins/roam-mcp/messages.ts", catalog: "roam-mcp", messages: roamMcp },
 	{ file: "plugins/search/messages.ts", catalog: "search", messages: search },
 	{ file: "plugins/secrets/messages.ts", catalog: "secrets", messages: secrets },
 	{ file: "plugins/sessions/messages.ts", catalog: "sessions", messages: sessions },

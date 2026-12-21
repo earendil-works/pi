@@ -32,6 +32,7 @@ import { catalog as prompt } from "./ja/prompt.ts";
 import { catalog as providers } from "./ja/providers.ts";
 import { catalog as publicAddress } from "./ja/public-address.ts";
 import { catalog as radius } from "./ja/radius.ts";
+import { catalog as roamMcp } from "./ja/roam-mcp.ts";
 import { catalog as search } from "./ja/search.ts";
 import { catalog as secrets } from "./ja/secrets.ts";
 import { catalog as sessions } from "./ja/sessions.ts";
@@ -79,6 +80,7 @@ export const japanese: LanguageTexts = {
 		publicAddress,
 		providers,
 		radius,
+		roamMcp,
 		search,
 		secrets,
 		sessions,

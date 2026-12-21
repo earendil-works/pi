@@ -32,6 +32,7 @@ import { catalog as prompt } from "./es/prompt.ts";
 import { catalog as providers } from "./es/providers.ts";
 import { catalog as publicAddress } from "./es/public-address.ts";
 import { catalog as radius } from "./es/radius.ts";
+import { catalog as roamMcp } from "./es/roam-mcp.ts";
 import { catalog as search } from "./es/search.ts";
 import { catalog as secrets } from "./es/secrets.ts";
 import { catalog as sessions } from "./es/sessions.ts";
@@ -79,6 +80,7 @@ export const spanish: LanguageTexts = {
 		publicAddress,
 		providers,
 		radius,
+		roamMcp,
 		search,
 		secrets,
 		sessions,
