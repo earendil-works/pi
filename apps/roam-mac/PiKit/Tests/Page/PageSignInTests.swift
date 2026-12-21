@@ -1,5 +1,5 @@
-// The sign-in's steps in the Pi's document (PageSignIn.swift), each a script in a real WebPage on `/_p4/signed-in` of a
-// server standing in for p4. (The window model's tests sign in against a stand-in Pi: PiWindowModelTests.swift.)
+// The sign-in's steps in the Pi's document (PageSignIn.swift), each a script in a real WebPage on `/_pi-roam/signed-in`
+// of a server standing in for p4. (The window model's tests sign in against a stand-in Pi: PiWindowModelTests.swift.)
 
 import Foundation
 import Testing
@@ -8,7 +8,8 @@ import WebKit
 @testable import PiKit
 
 @Suite(.serialized, .timeLimit(.minutes(1)), .app) @MainActor struct PageSignInTests {
-	/// To the link's own address: Pi Roam names it under `/_p4/` until step 2 of the rename, then `/_pi-roam/`.
+	/// To the link's own address, under either of Pi Roam's own prefixes (it serves its sign-in routes under the old
+	/// `/_p4/` too).
 	@Test(arguments: ["/_pi-roam/sign-in/owner/", "/_p4/sign-in/owner/"])
 	func aRedeemedLinksTokenIsPostedFromTheDocumentAndPiRoamsSignInKept(_ path: String) async throws {
 		let pi = try RecordingServer(Self.p4 { _ in Self.answer(#"{"token":"signed-in","open":"/elsewhere"}"#) })
@@ -27,7 +28,8 @@ import WebKit
 		defer { elsewhere.close() }
 		let pi = try RecordingServer(
 			Self.p4 { _ in
-				"HTTP/1.1 307 Temporary Redirect\r\nLocation: http://127.0.0.1:\(elsewhere.port)/_p4/sign-in/owner/\r\n"
+				"HTTP/1.1 307 Temporary Redirect\r\n"
+					+ "Location: http://127.0.0.1:\(elsewhere.port)/_pi-roam/sign-in/owner/\r\n"
 					+ "Content-Length: 0\r\nConnection: close\r\n\r\n"
 			})
 		defer { pi.close() }
@@ -77,7 +79,7 @@ import WebKit
 			_ = try await page.callJavaScript("localStorage.setItem('pi.sign-in', 'kept-token')")
 			#expect(await PageSignIn.checkKept(on: Self.origin(pi), in: page) == found, "\(status)")
 			let asked = try #require(pi.requests.last, "\(status)")
-			#expect(asked.hasPrefix("GET /_p4/signed-in "), "\(status)")
+			#expect(asked.hasPrefix("GET /_pi-roam/signed-in "), "\(status)")
 			#expect(Self.header("authorization", of: asked) == "Bearer kept-token", "\(status)")
 			#expect(pi.requests.filter { $0.contains("/elsewhere") }.isEmpty, "no redirect followed: \(status)")
 			// Never removed, a refused one neither: a redeem replaces it.
@@ -119,7 +121,9 @@ import WebKit
 		_ = try await page.callJavaScript("localStorage.setItem('pi.sign-in', 'kept-token')")
 		let check = Task { await PageSignIn.checkKept(on: Self.origin(pi), in: page) }
 		try await until("the check asked") {
-			pi.requests.contains { $0.hasPrefix("GET /_p4/signed-in ") && Self.header("authorization", of: $0) != nil }
+			pi.requests.contains {
+				$0.hasPrefix("GET /_pi-roam/signed-in ") && Self.header("authorization", of: $0) != nil
+			}
 		}
 		_ = try await page.callJavaScript("localStorage.setItem('pi.sign-in', 'newer-token')")
 		newerKept.signal()
@@ -174,11 +178,11 @@ import WebKit
 	}
 
 	/// An owner link of the Pi `pi` stands in for, at `path`.
-	private static func link(_ pi: RecordingServer, at path: String = "/_p4/sign-in/owner/") -> URL {
+	private static func link(_ pi: RecordingServer, at path: String = "/_pi-roam/sign-in/owner/") -> URL {
 		URL(string: "http://127.0.0.1:\(pi.port)\(path)#secret-token")!
 	}
 
-	/// A page of its own (a store that keeps nothing) on `/_p4/signed-in` of `pi`.
+	/// A page of its own (a store that keeps nothing) on `/_pi-roam/signed-in` of `pi`.
 	private static func signInDocument(of pi: RecordingServer) async throws -> WebPage {
 		var configuration = WebPage.Configuration()
 		configuration.websiteDataStore = .nonPersistent()
@@ -192,14 +196,14 @@ import WebKit
 		try await page.callJavaScript("return localStorage.getItem('pi.sign-in')") as? String
 	}
 
-	/// What p4 answers: `/_p4/signed-in` as a document (no sign-in: 401), any other document empty, and every
+	/// What p4 answers: `/_pi-roam/signed-in` as a document (no sign-in: 401), any other document empty, and every
 	/// request the page's scripts make with `answer`.
 	private nonisolated static func p4(_ answer: @escaping @Sendable (String) -> String) -> @Sendable (String) -> String
 	{
 		{ request in
 			let document = request.hasPrefix("GET ") && header("authorization", of: request) == nil
 			guard document else { return answer(request) }
-			if request.hasPrefix("GET /_p4/signed-in ") {
+			if request.hasPrefix("GET /_pi-roam/signed-in ") {
 				return
 					"HTTP/1.1 401 Unauthorized\r\nContent-Type: text/plain\r\n"
 					+ "Content-Length: 12\r\nConnection: close\r\n\r\nUnauthorized"

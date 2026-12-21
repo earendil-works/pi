@@ -52,7 +52,7 @@ public sealed class PageModelTests
 	static readonly string RoutePage = "https://pi-stand-in.example" + Route;
 
 	/// <summary>The owner link of the <paramref name="n"/>-th ask, in p4's form.</summary>
-	static Uri LinkOf(int n) => new($"https://pi-stand-in.example/_p4/sign-in/owner/#{n}");
+	static Uri LinkOf(int n) => new($"https://pi-stand-in.example/_pi-roam/sign-in/owner/#{n}");
 
 	/// <summary>A navigation the page started (a script, or a link the page itself followed).</summary>
 	static readonly NavigationCause ByPage = new(UserInitiated: false, Redirected: false);
@@ -413,13 +413,13 @@ public sealed class PageModelTests
 		{
 			Make();
 			// Opus, review round 5 of the migration: the link loaded in its display form lost its escapes.
-			const string escaped = "https://pi-stand-in.example/_p4/sign-in/owner/#a%2Bb%3D%26c%20d";
+			const string escaped = "https://pi-stand-in.example/_pi-roam/sign-in/owner/#a%2Bb%3D%26c%20d";
 			channel.Link = _ => Task.FromResult(new Uri(escaped));
 			view.Answer = script => Task.FromResult(script == PageSignIn.Check(Pi) ? check : "kept");
 			SignInAndLoad();
 			Assert.AreEqual(1, channel.Links, check);
 			string redeem = view.Scripts[1];
-			Assert.AreEqual(PageSignIn.Redeem(Pi, "/_p4/sign-in/owner/", "a%2Bb%3D%26c%20d"), redeem, check);
+			Assert.AreEqual(PageSignIn.Redeem(Pi, "/_pi-roam/sign-in/owner/", "a%2Bb%3D%26c%20d"), redeem, check);
 			StringAssert.Contains(redeem, "\"a%2Bb%3D%26c%20d\"", check);
 			CollectionAssert.AreEqual(new[] { SignInDocument, Root }, view.Navigated, check);
 		}
@@ -428,8 +428,8 @@ public sealed class PageModelTests
 	[TestMethod]
 	public void AnOwnerLinksTokenIsPostedToTheLinksOwnPath()
 	{
-		// Pi Roam names its owner link under `/_p4/` until step 2 of the rename and under `/_pi-roam/` from then on: the
-		// token goes where the link points, not to a fixed path.
+		// The token goes where the link points, not to a fixed path: Pi Roam serves its owner's route under the old
+		// `/_p4/` too.
 		channel.Link = _ => Task.FromResult(new Uri("https://pi-stand-in.example/_pi-roam/sign-in/owner/#t"));
 		view.Answer = script => Task.FromResult(script == PageSignIn.Check(Pi) ? "none" : "kept");
 		SignInAndLoad();
@@ -443,7 +443,10 @@ public sealed class PageModelTests
 		// Opus, Astra, sign-in review round 1: the Pi moved to another port between the two asks, and its link's token
 		// was posted to the origin the window had.
 		string[] links =
-			["https://pi-stand-in.example:8443/_p4/sign-in/owner/#t", "https://pi-stand-in.example/_p4/sign-in/owner/"];
+		[
+			"https://pi-stand-in.example:8443/_pi-roam/sign-in/owner/#t",
+			"https://pi-stand-in.example/_pi-roam/sign-in/owner/",
+		];
 		foreach (string link in links)
 		{
 			Make();
@@ -537,8 +540,8 @@ public sealed class PageModelTests
 		CollectionAssert.AreEqual(
 			new[]
 			{
-				PageSignIn.Check(Pi), PageSignIn.Redeem(Pi, "/_p4/sign-in/owner/", "1"),
-				PageSignIn.Redeem(Pi, "/_p4/sign-in/owner/", "2"),
+				PageSignIn.Check(Pi), PageSignIn.Redeem(Pi, "/_pi-roam/sign-in/owner/", "1"),
+				PageSignIn.Redeem(Pi, "/_pi-roam/sign-in/owner/", "2"),
 			},
 			view.Scripts);
 		Assert.AreEqual(1, channel.Asked, "no sign-in anew");
@@ -1408,7 +1411,7 @@ public sealed class PageModelTests
 		// Opus, Astra, the recovery's review round 10: offered over p4's invite page, Show anyway did nothing (the check
 		// took it for no page of the Pi, as a route it is not).
 		SignInAndShow();
-		const string invite = "https://pi-stand-in.example/_p4/sign-in/invite/x";
+		const string invite = "https://pi-stand-in.example/_pi-roam/sign-in/invite/x";
 		model.NavigationStarting(2, invite, Click);
 		Commit(2, invite);
 		model.NavigationCompleted(2, unreachable: false);
@@ -1953,7 +1956,7 @@ public sealed class PageModelTests
 	{
 		// The address is still the sign-in's document, whose load the navigation decider cancels now, or an `about:`
 		// page: the route the table knows loads (Astra, the recovery's review round 4: a root here passed too).
-		foreach (string? there in new[] { null, "about:blank", "https://pi-stand-in.example/_p4/sign-in/invite/x" })
+		foreach (string? there in new[] { null, "about:blank", "https://pi-stand-in.example/_pi-roam/sign-in/invite/x" })
 		{
 			Make();
 			SignInAndShow(RoutePage);

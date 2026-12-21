@@ -54,7 +54,7 @@ async function put(path: string, text: string): Promise<string> {
 
 /** The world at `viewport`, signed in as the owner. */
 async function templatesWorld(viewport: Viewport): Promise<TemplatesWorld> {
-	const work = await realpath(await mkdtemp(join(tmpdir(), "p4-templates-form-")));
+	const work = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-templates-form-")));
 	const review = await put(
 		join(work, ".pi/prompts/review.md"),
 		'---\ndescription: Reviews code.\nargument-hint: "[focus]"\n---\nReview.\n',

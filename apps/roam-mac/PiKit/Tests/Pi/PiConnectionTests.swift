@@ -14,14 +14,14 @@ import Testing
 		let held = try HeldSocket(
 			status:
 				#"{"kind":"running","pid":4242,"workers":[],"port":8789,"version":"0.0.1","startedAt":1,"failing":[]}"#,
-			command: #"{"kind":"answer","value":"http://127.0.0.1:8789/_p4/sign-in/owner/#token"}"#)
+			command: #"{"kind":"answer","value":"http://127.0.0.1:8789/_pi-roam/sign-in/owner/#token"}"#)
 		defer { held.close() }
 		let (connection, _) = Pi.Route.socket(dataDirectory: held.directory).connection()
 		let origin = try await connection.origin()
 		#expect(origin == URL(string: "http://127.0.0.1:8789"))
 		#expect(
 			try await connection.signInLink(for: origin)
-				== URL(string: "http://127.0.0.1:8789/_p4/sign-in/owner/#token"))
+				== URL(string: "http://127.0.0.1:8789/_pi-roam/sign-in/owner/#token"))
 		#expect(held.requests == [#"{"kind":"status"}"#, #"{"kind":"command","name":"owner-link"}"#])
 	}
 

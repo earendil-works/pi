@@ -1,7 +1,7 @@
-// The WebView2 profile of a Pi (PiProfile.cs): its name is the hex SHA-256 of `p4:<key>` (64 lowercase hex characters,
-// as WebView2 takes a profile name), the same for the same key in every run and another for another key, also for keys
-// that differ only in case or a trailing separator (the app resolves the key; this only names it); a key with a lone
-// surrogate is refused, not named as the key with a replacement character would be.
+// The WebView2 profile of a Pi (PiProfile.cs): its name is the hex SHA-256 of `pi-roam:<key>` (64 lowercase hex
+// characters, as WebView2 takes a profile name), the same for the same key in every run and another for another key,
+// also for keys that differ only in case or a trailing separator (the app resolves the key; this only names it); a key
+// with a lone surrogate is refused, not named as the key with a replacement character would be.
 using System.Text;
 using Pi.Core;
 
@@ -13,10 +13,11 @@ public sealed class PiProfileTests
 	[TestMethod]
 	public void TheNameIsTheHexSha256OfTheKeyWithItsPrefix()
 	{
-		// SHA-256 of "p4:C:\Users\ck\.pi\p4\default", computed apart from the app (shasum -a 256 on the Mac).
+		// SHA-256 of "pi-roam:C:\Users\ck\AppData\Local\Pi\pis\default", computed apart from the app
+		// (printf %s 'pi-roam:C:\Users\ck\AppData\Local\Pi\pis\default' | sha256sum).
 		Assert.AreEqual(
-			"75e4f6923b84a9aafad2ff0ad62ceba0b1e85c2c69582b9491b96a899362b97e",
-			PiProfile.Name(@"C:\Users\ck\.pi\p4\default"));
+			"1fdbefa1530b2b65fde570adf6bcf1f953fe4cde16eff62a8735c6952c351599",
+			PiProfile.Name(@"C:\Users\ck\AppData\Local\Pi\pis\default"));
 	}
 
 	[TestMethod]

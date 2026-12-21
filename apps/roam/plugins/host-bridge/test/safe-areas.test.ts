@@ -1,6 +1,6 @@
 // The host's values as the page's CSS properties (`safe-areas.ts`) in Chromium (only when asked: `PI_ROAM_BROWSER_TESTS=1`
 // with `CHROMIUM_BIN`), in an app (`app-page.ts`), at the phone's and the desktop's size, light and dark. Screenshots
-// go to `SHOTS` (`/v1/testing`: `PI_ROAM_SHOTS`, else `/tmp/p4-shots/`).
+// go to `SHOTS` (`/v1/testing`: `PI_ROAM_SHOTS`, else `/tmp/pi-roam-shots/`).
 
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";

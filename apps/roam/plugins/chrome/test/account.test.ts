@@ -39,7 +39,7 @@ describe("the account and Sign out", { skip: BROWSER_SKIP }, () => {
 			await page.browser.evaluate(WATCH_ERRORS);
 			await page.browser.click("[data-account]");
 			await page.browser.click(SIGN_OUT);
-			await page.browser.wait(`document.querySelector(".p4-signed-out") !== null`);
+			await page.browser.wait(`document.querySelector(".pi-roam-signed-out") !== null`);
 			assert.equal(await page.browser.evaluate(TOKEN), null);
 			assert.equal(await page.browser.evaluate(`sessionStorage.getItem("flashed")`), null);
 		});
@@ -55,7 +55,7 @@ describe("the account and Sign out", { skip: BROWSER_SKIP }, () => {
 			await page.browser.click(SIGN_OUT);
 			await page.browser.wait(`${ERROR_TEXT} === ${JSON.stringify(SIGN_OUT_FAILED)}`);
 			assert.notEqual(await page.browser.evaluate(TOKEN), null);
-			assert.equal(await page.browser.evaluate(`document.querySelector(".p4-signed-out") === null`), true);
+			assert.equal(await page.browser.evaluate(`document.querySelector(".pi-roam-signed-out") === null`), true);
 			// The modal route stays: Sign out is beside the failure, to try again.
 			assert.equal(
 				await page.browser.evaluate(`document.querySelector("[data-me] [data-error-line]") !== null`),
@@ -63,7 +63,7 @@ describe("the account and Sign out", { skip: BROWSER_SKIP }, () => {
 			);
 			await restoreSignOut(page);
 			await page.browser.click(SIGN_OUT);
-			await page.browser.wait(`document.querySelector(".p4-signed-out") !== null`);
+			await page.browser.wait(`document.querySelector(".pi-roam-signed-out") !== null`);
 			assert.equal(await page.browser.evaluate(TOKEN), null);
 		});
 	});
@@ -153,7 +153,7 @@ describe("the account and Sign out", { skip: BROWSER_SKIP }, () => {
 			assert.deepEqual(await page.browser.evaluate(READ), { text: SIGN_OUT_REFUSED, whole: true, bar: true });
 			await restoreSignOut(page);
 			await page.browser.click(SIGN_OUT);
-			await page.browser.wait(`document.querySelector(".p4-signed-out") !== null`);
+			await page.browser.wait(`document.querySelector(".pi-roam-signed-out") !== null`);
 			// The page logs the failed plugin's build.
 			page.browser.errors.splice(0);
 		} finally {

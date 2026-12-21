@@ -225,7 +225,7 @@ describe("the tools switch under device policy", () => {
 	beforeEach(async () => {
 		// This describe's own world: the one the file's hook made has no device policy folder.
 		await w.close();
-		admin = await realpath(await mkdtemp(join(tmpdir(), "p4-radius-admin-")));
+		admin = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-radius-admin-")));
 		w = await radiusWorld({ admin: { folder: admin } });
 	});
 
@@ -364,8 +364,8 @@ describe("a lock coming in while the owner's switch-off removes the server", () 
 		// Radius plugin holds each removal of its kept thing until the test lets it go on, and, armed, a pass reading the
 		// thing's name.
 		await w.close();
-		admin = await realpath(await mkdtemp(join(tmpdir(), "p4-radius-admin-")));
-		copy = await realpath(await mkdtemp(join(tmpdir(), "p4-radius-built-in-")));
+		admin = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-radius-admin-")));
+		copy = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-radius-built-in-")));
 		await cp(PLUGINS, copy, {
 			recursive: true,
 			filter: (source) => !relative(PLUGINS, source).split(sep).includes("test"),

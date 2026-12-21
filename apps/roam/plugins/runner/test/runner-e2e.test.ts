@@ -97,7 +97,7 @@ async function runnerServer({
 
 /** A private copy of the runner (no tests) in place of the built-in one. */
 async function editableServer(): Promise<EditableServer> {
-	const dataDir = await mkdtemp(join(tmpdir(), "p4-e2e-"));
+	const dataDir = await mkdtemp(join(tmpdir(), "pi-roam-e2e-"));
 	const copy = join(dataDir, "runner");
 	await cp(RUNNER_PLUGIN, copy, { recursive: true, filter: (path) => basename(path) !== "test" });
 	const t = await runnerServer({ dataDir, shipped: [copy], leaveOut: onlyBuiltIns() });
@@ -211,7 +211,7 @@ describe("a reload of the runner plugin", () => {
 			const { client, session } = await oneSession(t);
 			// The session's lock held (the runner names it): its worker forks and waits for it, before it greets the server.
 			const dir = join(t.dataDir, "workers", session);
-			const lock = await processLock(`p4-session:${dir}`, context);
+			const lock = await processLock(`pi-roam-session:${dir}`, context);
 			// A hold, not a get: the get's ready deadline (the host's 60 s) would race the reload's build under load.
 			const held = client.hold(Probe, { session }, context);
 			try {
@@ -343,7 +343,7 @@ describe("a server's close", () => {
 		if (runner === undefined) return assert.fail("no runner");
 		const dir = join(t.dataDir, "workers", session);
 		// The session's lock held: the worker forks, makes its directory and waits for the lock, never ready.
-		const lock = await processLock(`p4-session:${dir}`, context);
+		const lock = await processLock(`pi-roam-session:${dir}`, context);
 		const reported: string[] = [];
 		const spy = mock.method(console, "error", (...args: unknown[]) => void reported.push(args.map(String).join(" ")));
 		try {

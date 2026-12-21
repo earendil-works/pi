@@ -33,8 +33,8 @@ const FILES = [
 const BUILDS = { timeout: 600_000 };
 
 it("leaves an empty HOME empty: the fixtures' sessions and listings work in homes of their own", BUILDS, async (t) => {
-	const home = await mkdtemp(join(tmpdir(), "p4-empty-home-"));
-	const xdg = await mkdtemp(join(tmpdir(), "p4-empty-xdg-"));
+	const home = await mkdtemp(join(tmpdir(), "pi-roam-empty-home-"));
+	const xdg = await mkdtemp(join(tmpdir(), "pi-roam-empty-xdg-"));
 	t.after(() => rm(home, { recursive: true, force: true }));
 	t.after(() => rm(xdg, { recursive: true, force: true }));
 	const variables = Object.fromEntries(Object.values(XDG_VARIABLES).map((name) => [name, join(xdg, name)]));

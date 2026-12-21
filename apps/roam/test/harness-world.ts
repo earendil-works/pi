@@ -229,7 +229,7 @@ export async function harnessWorld(context: Context, options: WorldOptions = {})
 	const own = options.server === undefined ? await sessionsServer(context) : undefined;
 	const server = options.server ?? own!.n.host;
 	const id = options.session ?? (await own!.session("Test"));
-	const dir = await mkdtemp(join(tmpdir(), "p4-harness-"));
+	const dir = await mkdtemp(join(tmpdir(), "pi-roam-harness-"));
 	const path = options.at ?? join(dir, "store.sqlite");
 	const store: ChordStore = await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context);
 	const errors: HostError[] = [];

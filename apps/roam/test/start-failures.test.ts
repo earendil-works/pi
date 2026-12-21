@@ -63,7 +63,7 @@ describe("an optional plugin that fails", () => {
 		],
 	] as const) {
 		it(`is reported and the server listens: ${at}`, async (t) => {
-			const data = await folder(t, "p4-start-");
+			const data = await folder(t, "pi-roam-start-");
 			await plugin(join(data, "plugins", "broken"), "test.broken", source);
 			const server = await testServer({ dataDir: data, leaveOut: LEAVE_OUT, bases: "installed" }, context);
 			t.after(() => server.close(context));
@@ -81,7 +81,7 @@ describe("an optional plugin that fails", () => {
 
 describe("an optional page facet that fails to build", () => {
 	it("is reported once, on the page, at the page's first build, and the status names it", async (t) => {
-		const data = await folder(t, "p4-start-");
+		const data = await folder(t, "pi-roam-start-");
 		const dir = join(data, "plugins", "unbuilt");
 		await mkdir(dir, { recursive: true });
 		await writeFile(join(dir, "plugin.json"), manifest("test.unbuilt"));
@@ -104,7 +104,7 @@ describe("an optional page facet that fails to build", () => {
 
 describe("what stops a start", () => {
 	it("a required plugin that fails to start, named by its manifest", async (t) => {
-		const dir = join(await folder(t, "p4-tested-"), "probe");
+		const dir = join(await folder(t, "pi-roam-tested-"), "probe");
 		await plugin(
 			dir,
 			"test.required-probe",
@@ -120,7 +120,7 @@ describe("what stops a start", () => {
 	});
 
 	it("a required facet gone: the built-ins without the runner's server facet", async (t) => {
-		const copy = await folder(t, "p4-builtin-");
+		const copy = await folder(t, "pi-roam-builtin-");
 		for (const name of REQUIRED_BUILT_INS) await cp(join(PLUGINS, name), join(copy, name), { recursive: true });
 		await rm(join(copy, "runner", "server.ts"));
 		const error = await rejection(
@@ -149,7 +149,7 @@ describe("the device policy's required plugins and sources", () => {
 
 	for (const order of ["checked again at once", "after the page's first request"])
 		it(`a targeted apply never ships half a promotion: refused, needs Apply, then Apply ships both (${order})`, async (t) => {
-			const root = await folder(t, "p4-policy-");
+			const root = await folder(t, "pi-roam-policy-");
 			const admin = join(root, "admin");
 			const dataDir = join(root, "data");
 			const collection = join(root, "collection");
@@ -193,7 +193,7 @@ describe("the device policy's required plugins and sources", () => {
 		});
 
 	it("an admin source moved away is refused by name, though an owner's folder takes its old link's name", async (t) => {
-		const root = await folder(t, "p4-policy-");
+		const root = await folder(t, "pi-roam-policy-");
 		const admin = join(root, "admin");
 		const dataDir = join(root, "data");
 		const original = join(root, "original");
@@ -220,7 +220,7 @@ describe("the device policy's required plugins and sources", () => {
 	});
 
 	it("an admin's required plugin refused in its folder refuses the start by name with its reason", async (t) => {
-		const root = await folder(t, "p4-policy-");
+		const root = await folder(t, "pi-roam-policy-");
 		const admin = join(root, "admin");
 		const tools = join(root, "collection", "tools");
 		await mkdir(admin);
@@ -248,7 +248,7 @@ describe("the device policy's required plugins and sources", () => {
 
 describe("a test server's left-out built-ins", () => {
 	it("leave out a folder a copy lacks, never one whose plugin.json is broken", async (t) => {
-		const copy = await folder(t, "p4-builtin-");
+		const copy = await folder(t, "pi-roam-builtin-");
 		for (const name of REQUIRED_BUILT_INS) await cp(join(PLUGINS, name), join(copy, name), { recursive: true });
 		await writeFile(join(copy, "runner", "plugin.json"), "{ not json");
 		const omitted = await omittedNames(copy, ["chrome"]);

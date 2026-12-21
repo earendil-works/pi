@@ -110,7 +110,7 @@ describe("the Radius target", { skip: KEY_FILE === undefined || ORGANIZATION ===
 	it("backs up to the account, and a new Pi restored from it goes on in the same history", async () => {
 		const token = (await readFile(KEY_FILE!, "utf8")).trim();
 		process.env.PI_ROAM_TEST_RADIUS_ACCESS = JSON.stringify({ gateway: GATEWAY, organization: ORGANIZATION, token });
-		const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-radius-e2e-")));
+		const dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-radius-e2e-")));
 		// Workers stay up past their first flush (the test server's 300 ms would stop them first).
 		const first = await testServer({ plugins: [PROBE, RADIUS_ACCESS], leaveOut: LEAVE_OUT, idleMs: 30_000 }, context);
 		let second: TestServer | undefined;

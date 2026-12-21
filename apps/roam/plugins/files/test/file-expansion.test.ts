@@ -40,7 +40,7 @@ const PIXEL = Buffer.from(
 let dir: string;
 
 beforeEach(async () => {
-	dir = await realpath(await mkdtemp(join(tmpdir(), "p4-file-mention-")));
+	dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-file-mention-")));
 });
 
 afterEach(async () => {

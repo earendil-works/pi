@@ -35,7 +35,7 @@ after(async () => {
 describe("the Radius account's lock line, across a reload of the Radius page facet", { skip: BROWSER_SKIP }, () => {
 	it("is drawn by the new code once an edit of its component is applied (desktop)", async () => {
 		radius.oauth.approveAtOnce = true;
-		const dir = await mkdtemp(join(tmpdir(), "p4-radius-copy-"));
+		const dir = await mkdtemp(join(tmpdir(), "pi-roam-radius-copy-"));
 		const copy = join(dir, "radius");
 		await cp(fileURLToPath(new URL("../", import.meta.url)), copy, {
 			recursive: true,

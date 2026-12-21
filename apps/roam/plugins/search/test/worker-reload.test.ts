@@ -13,7 +13,7 @@ import { eventually } from "../../../test/until.ts";
 import { SearchIndex } from "../own.server.ts";
 
 it("catches up from the stored bookmark when the worker facet reloads during a scan", async (test) => {
-	const root = await mkdtemp(join(tmpdir(), "p4-search-reload-"));
+	const root = await mkdtemp(join(tmpdir(), "pi-roam-search-reload-"));
 	let t: Awaited<ReturnType<typeof testServer>> | undefined;
 	let h: TestHarness | undefined;
 	try {

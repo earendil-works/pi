@@ -268,7 +268,7 @@ describe("Radius's models in Pi", () => {
 describe("Radius's models under device policy", () => {
 	let admin: string;
 	beforeEach(async () => {
-		admin = await realpath(await mkdtemp(join(tmpdir(), "p4-radius-admin-")));
+		admin = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-radius-admin-")));
 		w = await radiusWorld({ leaveOut, admin: { folder: admin } });
 		thing = thingIdFor(w.pi, RadiusModels, MODELS_KEY);
 	});

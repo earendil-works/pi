@@ -65,7 +65,7 @@ describe("Pi's MCP files locked from the files", () => {
 	let k: Awaited<ReturnType<typeof kindServerOn<typeof McpFilesKind>>>;
 
 	before(async () => {
-		admin = await realpath(await mkdtemp(join(tmpdir(), "p4-mcp-admin-")));
+		admin = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-mcp-admin-")));
 		k = await kindServerOn(PLUGIN, McpFilesKind, context, [], "recorded", { admin: { folder: admin } });
 	});
 

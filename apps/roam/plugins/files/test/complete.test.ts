@@ -20,7 +20,7 @@ import { FilesCompleted } from "../contract.ts";
 let dir: string;
 
 beforeEach(async () => {
-	dir = await realpath(await mkdtemp(join(tmpdir(), "p4-files-complete-")));
+	dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-files-complete-")));
 });
 
 afterEach(async () => {
@@ -163,7 +163,7 @@ describe("a link among equals", () => {
 	it("is resolved before the best are taken: a link to a folder goes before the files it ties", async () => {
 		for (let n = 1; n <= COMPLETE_MAX; n++) await writeFile(join(dir, `a${String(n).padStart(2, "0")}`), "");
 		await mkdir(join(dir, "target"));
-		const outside = await realpath(await mkdtemp(join(tmpdir(), "p4-files-complete-out-")));
+		const outside = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-files-complete-out-")));
 		try {
 			await symlink(outside, join(dir, "z"));
 			const found = await completeIn(host(new NodeExecutionEnv({ cwd: dir })), dir, "", context);

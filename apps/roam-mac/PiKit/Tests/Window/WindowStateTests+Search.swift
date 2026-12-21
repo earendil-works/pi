@@ -1,6 +1,6 @@
 // Every window the table reaches from one just opened (WindowState.swift), by a breadth-first search over every event,
-// and the table's rules checked at every step. Two origins, the numbers 4, 5 and 6, a route and one under `/_p4/` keep
-// the windows finite. As in the window model, `said` and `scriptFailed` come only while the app speaks the bridge
+// and the table's rules checked at every step. Two origins, the numbers 4, 5 and 6, a route and one under `/_pi-roam/`
+// keep the windows finite. As in the window model, `said` and `scriptFailed` come only while the app speaks the bridge
 // (`BridgeOutbox` says nothing while silent); every other event comes in any state. Each rule is stated from its source
 // (WindowState.swift, ERNDL-1474, ERNDL-1185), not from the code it checks. A failure prints the shortest path to it.
 
@@ -99,7 +99,7 @@ extension WindowStateTests.Search {
 		/// step's effect went with the run before"; anywhere else the window picks up where it is).
 		case aRunStartedAgainStartsASignInStepOver
 		/// A sign-in starts from every state but a sign-in under way, giving the recovery back and learning the page's
-		/// route unless it is under `/_p4/` (`signInStarted`: "one sign-in at a time"; `signIn(_:)`; `learn(_:)`).
+		/// route unless it is under `/_pi-roam/` (`signInStarted`: "one sign-in at a time"; `signIn(_:)`; `learn(_:)`).
 		case aSignInStartsFromEveryOtherState
 
 		// MARK: Shown and covered
@@ -226,7 +226,7 @@ extension WindowStateTests.Search {
 
 		// MARK: The route
 
-		/// The last known route is never one under `/_p4/`, and changes only to the route a sign-in or the Pi lost
+		/// The last known route is never one under `/_pi-roam/`, and changes only to the route a sign-in or the Pi lost
 		/// tells; none told keeps it (`WindowMachine.route`; `learn(_:)`).
 		case theRouteIsLearnedOnlyFromThePage
 
@@ -308,7 +308,7 @@ extension WindowStateTests.Search {
 					&& step.to.route == step.from.route && effects == [.giveAgain, .ask]
 			case .aSignInStartsFromEveryOtherState:
 				guard case .signInStarted(let route) = event, !from.isSignInStep else { return true }
-				let learned = route.flatMap { $0.hasPrefix("/_p4/") ? nil : $0 } ?? step.from.route
+				let learned = route.flatMap { $0.hasPrefix("/_pi-roam/") ? nil : $0 } ?? step.from.route
 				return to == .connecting && !step.to.recovered && step.to.route == learned
 					&& effects == [.giveAgain, .ask]
 			case .aPageIsShownExactlyByItsReadyOrShowAnyway:
@@ -481,7 +481,7 @@ extension WindowStateTests.Search {
 				default: return false
 				}
 			case .theRouteIsLearnedOnlyFromThePage:
-				guard step.to.route?.hasPrefix("/_p4/") != true else { return false }
+				guard step.to.route?.hasPrefix("/_pi-roam/") != true else { return false }
 				guard step.to.route != step.from.route else { return true }
 				switch event {
 				case .signInStarted(let route), .lost(let route): return route != nil && step.to.route == route
@@ -771,8 +771,8 @@ extension WindowStateTests.Search {
 			+ [.cutOff, .crashed, .hello, .foreignHello, .bye, .delivered, .scriptFailed, .slow, .showAnyway]
 			+ [.runStarted]
 
-		/// The routes a page tells: none, one of the Pi's, and one under `/_p4/`, which the window never keeps.
-		private static let routes = [nil, "/w/pi", "/_p4/signed-in"]
+		/// The routes a page tells: none, one of the Pi's, and one under `/_pi-roam/`, which the window never keeps.
+		private static let routes = [nil, "/w/pi", "/_pi-roam/signed-in"]
 
 		/// The `hello` numbers: one before, one equal and one after the one a state awaits.
 		static let numbers = [4, 5, 6]

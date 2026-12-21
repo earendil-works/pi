@@ -240,7 +240,7 @@ describe("an MCP server's tools in code mode", () => {
 	});
 
 	it("lists a server whose tools are still coming as connecting, and a call to one waits for it", async () => {
-		const folder = await mkdtemp(join(tmpdir(), "p4-mcp-hold-"));
+		const folder = await mkdtemp(join(tmpdir(), "pi-roam-mcp-hold-"));
 		try {
 			const hold = join(folder, "hold");
 			await t.host.root(async (ctx) => {

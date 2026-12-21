@@ -49,7 +49,7 @@ describe("a store written at version 1 (the tour's steps then)", () => {
 	});
 
 	it("opens with today's code: a dropped step moved to its successor, a kept one as written, craft left out", async (t) => {
-		const dir = await mkdtemp(join(tmpdir(), "p4-onboarding-store-"));
+		const dir = await mkdtemp(join(tmpdir(), "pi-roam-onboarding-store-"));
 		t.after(() => rm(dir, { recursive: true, force: true }));
 		const path = join(dir, "store.sqlite");
 		await on(path, old, async (at) => (await at.get(OldStore, {}, context)).put({}, context));

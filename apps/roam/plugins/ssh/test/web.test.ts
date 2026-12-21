@@ -76,7 +76,7 @@ describe("making an SSH host", { skip: BROWSER_SKIP === false ? SSHD_SKIP : BROW
 		const look = viewport.phone ? "phone" : "desktop";
 		it(`tests the connection live, trusts the new key, and makes the host named user@host (${look})`, async () => {
 			const sshd = await startSshd();
-			const dir = await mkdtemp(join(tmpdir(), "p4-ssh-web-"));
+			const dir = await mkdtemp(join(tmpdir(), "pi-roam-ssh-web-"));
 			const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });
 			try {
 				execFileSync("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-f", join(dir, "key")]);

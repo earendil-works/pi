@@ -686,7 +686,7 @@ final class PageModel: SignInGroup.Member {
 
 	// MARK: - The window's turn among the Pi's windows signing in
 
-	/// The page whose document of `/_p4/signed-in` the window's turn signs in: the view, while it is there.
+	/// The page whose document of `/_pi-roam/signed-in` the window's turn signs in: the view, while it is there.
 	var signInPage: (any PageSignIn.Evaluator)? { view }
 
 	/// Whether the sign-in `ticket` names still counts: no sign-in anew, a run going on.

@@ -134,7 +134,7 @@ const PAGE_REGISTER = ["--import", "@earendil-works/pi-roam/v1/testing/page"];
 const timings: Timings = readTimings(values.timings);
 const concurrency = pickConcurrency();
 const fileTimeoutMs = Number(values["file-timeout"]) * 1000;
-const logs = values.logs ?? mkdtempSync(join(tmpdir(), "p4-test-"));
+const logs = values.logs ?? mkdtempSync(join(tmpdir(), "pi-roam-test-"));
 mkdirSync(logs, { recursive: true });
 
 const { files, browserFiles, pageFiles, slowFiles, heavyFiles } = selectFiles();
@@ -172,7 +172,7 @@ console.log(
 // made for this run and removed when this process exits however it ends (its end, a stop, an error it did not catch;
 // not a SIGKILL), so no kept facet outlives the run; one the caller named is used as it is and left to the caller.
 if (process.env.PI_ROAM_FACET_CACHE === undefined) {
-	const facetCache = mkdtempSync(join(tmpdir(), "p4-facet-cache-"));
+	const facetCache = mkdtempSync(join(tmpdir(), "pi-roam-facet-cache-"));
 	process.env.PI_ROAM_FACET_CACHE = facetCache;
 	process.on("exit", () => rmSync(facetCache, { recursive: true, force: true }));
 }

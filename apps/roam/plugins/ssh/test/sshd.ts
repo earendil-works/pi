@@ -40,7 +40,7 @@ export type Sshd = {
 export async function startSshd(options: { readonly passwords?: boolean } = {}): Promise<Sshd> {
 	const passwords = options.passwords === true ? "yes" : "no";
 	if (SSHD === undefined) throw new Error("no sshd on this machine");
-	const root = await realpath(await mkdtemp(join(tmpdir(), "p4-sshd-")));
+	const root = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-sshd-")));
 	const home = join(root, "home");
 	await mkdir(home);
 	const port = await freePort();

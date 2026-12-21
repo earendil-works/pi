@@ -9,7 +9,7 @@ import { testServer } from "@earendil-works/pi-roam/v1/testing";
 import { onlyBuiltIns, PROBE } from "./support.ts";
 
 const server = await testServer({ plugins: [PROBE], leaveOut: onlyBuiltIns("runner") }, context);
-const builtIn = (await readdir(tmpdir())).filter((name) => name.startsWith("p4-built-in-"));
+const builtIn = (await readdir(tmpdir())).filter((name) => name.startsWith("pi-roam-built-in-"));
 await server.close(context);
 for (let attempt = 0; attempt < 3; attempt++) {
 	await testServer({ leaveOut: ["not-a-plugin"] }, context).then(
@@ -17,5 +17,5 @@ for (let attempt = 0; attempt < 3; attempt++) {
 		() => {},
 	);
 }
-const left = (await readdir(tmpdir())).filter((name) => /^p4-(tested|built-in)-/.test(name));
+const left = (await readdir(tmpdir())).filter((name) => /^pi-roam-(tested|built-in)-/.test(name));
 console.log(JSON.stringify({ builtIn, left }));

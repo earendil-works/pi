@@ -23,10 +23,10 @@ lets a new person join. A person sees and ends their own sign-ins; the owners en
 - **Signing out** (`POST /_pi-roam/sign-out`): ends the sign-in the page started with.
 - **Sign-in providers** (registry `SignInProviders`, routes under `/_pi-roam/sign-in/<name>/`) and **relays'
   identities** (`RelayedIdentities`): how another plugin signs people in (the Radius plugin's sharing through Radius).
-- **The old prefix**: every route above is served under `/_p4/` too (`/_p4/sign-in/owner/`, `/_p4/sign-out`,
-  `/_p4/invite/`), until step 3 of the rename (`apps/roam/docs/install.md`, "Open"). Until step 2 the owner link points
-  there (the desktop apps released before the rename take no other) and Radius's shell opens its sign-in there; the
-  desktop apps of step 1 ask there, and invite links made and pages loaded before the upgrade ask there.
+- **The old prefix**: the providers' and relays' routes are served under `/_p4/sign-in/<name>/` too, as Radius's shell
+  opens `/_p4/sign-in/radius/` and desktop apps released before the rename reach a Radius Pi there; a relay's page asked
+  there posts back there. Every other route above is served under `/_pi-roam/` only. The old prefix goes once neither
+  asks there (`apps/roam/docs/install.md`, "Open").
 
 ## For people
 - **The first sign-in**: run `pi-roam` on the machine; open the owner link it prints in a browser there. A used or

@@ -27,7 +27,7 @@ import { recording } from "../observer.ts";
 
 /** A reader on a case's own folders (ownership unchecked), `pi.json` written `{}` first; closed after the case. */
 async function opened(t: TestContext, io: ConfigIo = NODE_IO): Promise<{ reader: ConfigReader; pi: string }> {
-	const root = await realpath(await mkdtemp(join(tmpdir(), "p4-config-check-")));
+	const root = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-config-check-")));
 	t.after(() => rm(root, { recursive: true, force: true }));
 	await mkdir(join(root, "config"));
 	const pi = join(root, "config", "pi.json");

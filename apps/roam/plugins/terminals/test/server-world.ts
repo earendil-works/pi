@@ -76,7 +76,7 @@ export function terminalsServer(copy?: string): Promise<TestServer> {
 
 /** A new folder of a case's own, resolved. */
 async function caseFolder(): Promise<string> {
-	return realpath(await mkdtemp(join(tmpdir(), "p4-terminals-")));
+	return realpath(await mkdtemp(join(tmpdir(), "pi-roam-terminals-")));
 }
 
 /**

@@ -36,7 +36,7 @@ function places(lines: readonly string[]): string[] {
 
 /** A tree of `files` (path to text) in a temporary root; its root. */
 async function tree(files: Readonly<Record<string, string>>): Promise<string> {
-	const root = await mkdtemp(join(tmpdir(), "p4-machine-paths-"));
+	const root = await mkdtemp(join(tmpdir(), "pi-roam-machine-paths-"));
 	for (const [path, text] of Object.entries(files)) {
 		await mkdir(dirname(join(root, path)), { recursive: true });
 		await writeFile(join(root, path), text);
@@ -277,7 +277,7 @@ describe("the machine-paths guard", () => {
 	});
 
 	it("checks a plugin root or one plugin named, with no `src/`", async (t) => {
-		const root = await mkdtemp(join(tmpdir(), "p4-machine-paths-"));
+		const root = await mkdtemp(join(tmpdir(), "pi-roam-machine-paths-"));
 		t.after(() => rm(root, { recursive: true, force: true }));
 		await mkdir(join(root, "acme"));
 		await writeFile(join(root, "acme", "web.tsx"), 'import { join } from "node:path";\nconst n = dir.split("/");\n');

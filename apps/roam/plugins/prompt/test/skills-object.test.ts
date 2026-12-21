@@ -47,7 +47,7 @@ type World = {
 let w: World | undefined;
 
 beforeEach(async () => {
-	const folder = await realpath(await mkdtemp(join(tmpdir(), "p4-skills-list-")));
+	const folder = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-skills-list-")));
 	const work = join(folder, "work");
 	await mkdir(work);
 	const t = await testServer({ plugins: [] }, context);

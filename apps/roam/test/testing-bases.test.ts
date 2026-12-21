@@ -15,7 +15,7 @@ describe("testServer's bases", () => {
 		const bases = choice ?? "recorded";
 		it(`uses ${bases} bases ${choice === undefined ? "by default" : "when asked"}, also after a restart`, async (t) => {
 			// An empty built-in root: only the server's own runtime is needed to ask for a recording.
-			const builtIn = await mkdtemp(join(tmpdir(), "p4-bases-"));
+			const builtIn = await mkdtemp(join(tmpdir(), "pi-roam-bases-"));
 			t.after(() => rm(builtIn, { recursive: true, force: true }));
 			const recorded = t.mock.method(BaseRecords.prototype, "record", () => {});
 			const installed = t.mock.method(INSTALLED_BASES, "record");

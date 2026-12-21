@@ -136,7 +136,7 @@ describe("Check again on real folders", () => {
 	let root: string;
 
 	before(async () => {
-		root = await realpath(await mkdtemp(join(tmpdir(), "p4-recheck-")));
+		root = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-recheck-")));
 	});
 
 	after(() => rm(root, { recursive: true, force: true }));

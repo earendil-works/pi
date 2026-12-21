@@ -99,7 +99,7 @@ after(async () => {
 });
 
 beforeEach(async () => {
-	dir = await realpath(await mkdtemp(join(tmpdir(), "p4-files-")));
+	dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-files-")));
 });
 
 afterEach(async () => {
@@ -806,7 +806,7 @@ describe("a session's participant", () => {
 	let outside: string;
 
 	beforeEach(async () => {
-		outside = await realpath(await mkdtemp(join(tmpdir(), "p4-files-out-")));
+		outside = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-files-out-")));
 		await writeFile(join(outside, "secret.txt"), "secret");
 	});
 
@@ -959,7 +959,7 @@ describe("a session's participant", () => {
 	});
 
 	it("loses a listing of the folder the session moved away from", async () => {
-		const next = await realpath(await mkdtemp(join(tmpdir(), "p4-files-next-")));
+		const next = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-files-next-")));
 		try {
 			const { session, ben } = await participantOf(dir);
 			const client = await server.client(ben, context);

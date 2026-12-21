@@ -25,7 +25,7 @@ const ON_WINDOWS = process.platform === "win32";
 
 async function setup(t: TestContext) {
 	// Give each test an isolated filesystem root and remove every key artifact when it finishes.
-	const root = await mkdtemp(join(tmpdir(), "p4-file-vault-"));
+	const root = await mkdtemp(join(tmpdir(), "pi-roam-file-vault-"));
 	t.after(() => rm(root, { recursive: true, force: true }));
 	// The key store derives a private sibling path from this stand-in for Pi's data directory.
 	const dataDir = join(root, "data");

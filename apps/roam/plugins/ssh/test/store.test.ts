@@ -89,7 +89,7 @@ const SYSTEM: Static<typeof StoredV1> = {
 let path: string;
 
 beforeEach(async () => {
-	path = join(await mkdtemp(join(tmpdir(), "p4-ssh-store-")), "store.db");
+	path = join(await mkdtemp(join(tmpdir(), "pi-roam-ssh-store-")), "store.db");
 });
 
 afterEach(() => rm(join(path, ".."), { recursive: true, force: true }));

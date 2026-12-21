@@ -106,7 +106,7 @@ async function withUploads(
 	}) => Promise<void>,
 	wrap: (files: SyncFileSystem) => SyncFileSystem = (files) => files,
 ): Promise<void> {
-	const dir = await mkdtemp(join(tmpdir(), "p4-backup-store-uploads-"));
+	const dir = await mkdtemp(join(tmpdir(), "pi-roam-backup-store-uploads-"));
 	const opened = await storeWithWriter([{ name: "backup-test-switch", facet: switchFacet }]);
 	const sw = await opened.host.get(Switch, {}, context);
 	const made: Fake[] = [];

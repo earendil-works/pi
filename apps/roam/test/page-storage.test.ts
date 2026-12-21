@@ -251,7 +251,7 @@ it("keeps the token it starts with in the tab's storage, and none when it starts
 
 const TOKEN = `localStorage.getItem(${JSON.stringify(SIGN_IN_STORAGE)})`;
 
-const SIGNED_OUT = `document.querySelector(".p4-signed-out") !== null`;
+const SIGNED_OUT = `document.querySelector(".pi-roam-signed-out") !== null`;
 
 /**
  * A page signed in as Anna on the page probe (the chrome left out: the page's own sign-in is under test), at `look`;
@@ -428,7 +428,7 @@ describe("the page signed out, in a browser", { skip: BROWSER_SKIP }, () => {
 				// The other tab kept its document and its signed-in view.
 				assert.equal(
 					await page.browser.evaluate(
-						`${otherTab}.untouched === true && ${otherTab}.document.querySelector("[data-probe]") !== null && ${otherTab}.document.querySelector(".p4-signed-out") === null`,
+						`${otherTab}.untouched === true && ${otherTab}.document.querySelector("[data-probe]") !== null && ${otherTab}.document.querySelector(".pi-roam-signed-out") === null`,
 					),
 					true,
 				);

@@ -51,7 +51,7 @@ const ROUNDS = results.runs(20, 10);
 /** The bench's plugin. */
 const PLUGIN = fileURLToPath(new URL("./plugins/worker-start/", import.meta.url));
 
-const root = await mkdtemp(join(tmpdir(), "p4-runner-bench-"));
+const root = await mkdtemp(join(tmpdir(), "pi-roam-runner-bench-"));
 try {
 	const dataDir = join(root, "pi");
 	const plugin = join(dataDir, "plugins", "worker-start");

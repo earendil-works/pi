@@ -65,7 +65,7 @@ let box: MachineId;
 let files: McpFilesId;
 
 beforeEach(async () => {
-	dir = await realpath(await mkdtemp(join(tmpdir(), "p4-mcp-file-sign-in-")));
+	dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-mcp-file-sign-in-")));
 	const runtime: PluginFacet<PiRoamPrincipal> = {
 		name: "pi.server",
 		facet: defineFacet((host) => {

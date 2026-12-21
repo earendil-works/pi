@@ -20,7 +20,7 @@ import { secretsPlugin } from "../plugin.ts";
 
 it("restores secrets only when the original vault key is separately restored", async () => {
 	// Leave room for the restored server's Unix socket on macOS.
-	const root = await realpath(await mkdtemp(join(tmpdir(), "p4-v-")));
+	const root = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-v-")));
 	try {
 		const folder = join(root, "backup");
 		await mkdir(folder, { mode: 0o700 });

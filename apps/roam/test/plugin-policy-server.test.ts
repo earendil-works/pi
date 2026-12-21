@@ -35,7 +35,7 @@ const FACET = 'import { defineFacet } from "@earendil-works/pi-roam/v1";\nexport
 
 describe("the device policy over plugins on a running server", () => {
 	it("loads the owner's roots without a device policy, and says what the device policy's edits would change", async (t) => {
-		const admin = await realpath(await mkdtemp(join(tmpdir(), "p4-admin-")));
+		const admin = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-admin-")));
 		t.after(() => rm(admin, { recursive: true, force: true }));
 		const server = await testServer(
 			{ admin: { folder: admin }, leaveOut: onlyBuiltIns(), bases: "installed" },
@@ -129,7 +129,7 @@ describe("the owner's plugin roots on a running server", () => {
 
 	// Astra, W1 review: a plugin root the device policy leaves out was still checked, and refused the start.
 	it("neither checks nor makes an owner's root the device policy leaves out", async (t) => {
-		const own = await realpath(await mkdtemp(join(tmpdir(), "p4-no-roots-")));
+		const own = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-no-roots-")));
 		t.after(() => rm(own, { recursive: true, force: true }));
 		const root = join(own, "plugins");
 		await mkdir(root);
@@ -502,7 +502,7 @@ describe("the owner's plugin roots on a running server", () => {
 
 	// Design §5: the named Pi's two owner roots, both left out by the device policy: neither listed nor made.
 	it("leaves both of a named Pi's owner roots out under ownFolder: false", async (t) => {
-		const own = await realpath(await mkdtemp(join(tmpdir(), "p4-named-")));
+		const own = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-named-")));
 		t.after(() => rm(own, { recursive: true, force: true }));
 		const dirs = named(own);
 		const [mine, family] = dirs.plugins;
@@ -517,7 +517,7 @@ describe("the owner's plugin roots on a running server", () => {
 
 	// Design §5: a config folder the user can't write (one Nix made): its missing plugin root counts as empty.
 	it("takes a missing own root under a read-only config as empty, the family's loading", async (t) => {
-		const own = await realpath(await mkdtemp(join(tmpdir(), "p4-named-")));
+		const own = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-named-")));
 		t.after(async () => {
 			await chmod(named(own).config, 0o700).catch(() => {});
 			await rm(own, { recursive: true, force: true });
@@ -538,7 +538,7 @@ describe("the owner's plugin roots on a running server", () => {
 	// Astra, W1 review: discovery was given the root's target at the start, while Apply checked the root by its name: a
 	// root whose link was changed kept loading the old target.
 	it("discovers an owner's root at its link's target now, at each apply", async (t) => {
-		const own = await realpath(await mkdtemp(join(tmpdir(), "p4-owner-link-")));
+		const own = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-owner-link-")));
 		t.after(() => rm(own, { recursive: true, force: true }));
 		for (const name of ["old", "new"]) {
 			const dir = join(own, name, name);

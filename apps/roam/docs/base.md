@@ -28,8 +28,7 @@ after 1, 2, 4, 8 and 16 s, then it gives up), the
 | `files.ts` | a Pi's directories by kind (`PiDirs`: config, data, state, cache where the platform puts each, `piDirsOn`, or `--dir`'s one), private modes, the config folder's and plugin roots' checks (`checkConfigDir`, `checkPluginRoots`), the port a Pi picked (`<data>/port.json`), `openPrivateStore`, `writePrivate`, the staged data a start takes (`takeStaged`) |
 | `config/` | the config reader (target §28): `openConfig` before the server starts, one publisher per declared file (`publisher.ts`: settle, generations, held values), each observation walking and reading every source (`observation.ts`, `walk.ts`, `trust.ts`, `formats.ts`, `os-policy.ts`), the watch plan on Chord's file watcher (`watch-plan.ts`), `pi.json`'s schemas and rules (`pi-config.ts`), what may be shown (`display.ts`), the declarations and `configFile` (`config-file.ts`, `/v1/server`), where a value came from (`config-origin.ts`) |
 | `server.ts`, `worker.ts` | the bootstraps: socket or session lock, store, host, plugins, the route, `ServerRuntime`, `WorkerRuntime` |
-| `app.ts` | `PiRoamPrincipal`, `callerKey`, `API`, `KINDS` (facet kinds and their host packages), the base's addresses (`SIGN_OUT_PATH`, `INVITE_PATH`, under `BASE_PREFIX`; `OLD_BASE_PREFIX`) |
-| `base-routes.ts` (`baseRoutes`) | the base's own routes under `/_pi-roam/` and the old `/_p4/` too, until step 3 of the rename (`install.md`, "Open"); the sign-in plugin serves its share so too (its `base-routes.ts`) |
+| `app.ts` | `PiRoamPrincipal`, `callerKey`, `API`, `KINDS` (facet kinds and their host packages), the base's addresses (`SIGN_OUT_PATH`, `INVITE_PATH`, under `BASE_PREFIX`; `OLD_BASE_PREFIX`, where only the sign-in routes are still served, `install.md`, "Open") |
 | `things/` | the things layer: kinds, workspaces, people and groups, ticks, the World, lists, records bound to things, and the page's registries, view host and view order; the core facets `pi.things` on the server and the page ([things.md](things.md)) |
 | `api/v1/shared/ids.ts`, `api/v1/testing/test-ids.ts` | the typed ids (`WorkspaceId`, `SessionId`, `ThingId`, keys, `KindName`, `EpochMs` with `epochNow`, `epochPlus`, `epochOf` and `NO_TIME`, `FolderPath`, `WorkspacePath`, `ViewId`, `PI_WORKSPACE`; target §2) and the tests' `ids` (`/v1/testing`) |
 | `api/v1/shared/full-paths.ts` | full paths on a machine by its system's rules (POSIX's, Windows'), picked by a path's own spelling: the wire's patterns (`FULL_PATH_PATTERN`, a `TypedPath`'s; `PLACED_PATH_PATTERN`, a `FolderPath`'s: joined as its system joins one), taking a path apart and joining it, its folder, its names below a folder, its words from home, its segments in an address; the page, the server and the worker take paths apart alike |
@@ -102,7 +101,7 @@ The route to workers (`admitRoute`) lets the server in, never a worker, and a pe
   command checks). The trust boundary is the OS user: no token travels.
 - **Taking a socket** renames it into place under Chord's `processLock` guard: two starters after a crash cannot
   both win.
-- **On Windows** (`local-pipe.ts`) a channel is a named pipe of a fixed name (`\\.\pipe\p4-<hash of its socket
+- **On Windows** (`local-pipe.ts`) a channel is a named pipe of a fixed name (`\\.\pipe\pi-roam-<hash of its socket
   path>`), which is its lock as the socket file is on POSIX: the first listen holds it, the kernel frees it when its
   holder exits, so no guard is needed. Pipe names are the whole machine's, so any local user may take that name first:
   the start is refused then, naming the pipe (a denial of service, as the UI's port allows on every system). Such a
@@ -402,7 +401,7 @@ can't be looked at, for any reason, keeps its written path and is refused by the
 failing the start, the file's follow or a request), versions (`versions.ts`, semver in the base, which facets can't import), and the
 inert preview (`staging.ts`, `stage`): a source's target resolved (npm's newest version within the want whose
 `@earendil-works/pi-roam` peer range admits this Pi's version; a git ref exactly, through `git ls-remote` with full ref
-names) and fetched into an owned copy under `<data>/plugin-copies/<id>/` (`.p4-copy` written first, Chord's
+names) and fetched into an owned copy under `<data>/plugin-copies/<id>/` (`.pi-roam-copy` written first, Chord's
 `fetchPlugin` writes `package/`, `copy.json` last), walked before anything reads it (regular files and folders only, at
 most 100,000 entries and 256 MiB), then discovered under its final link name and read: each plugin's manifest and maker
 as the selection reads them, each package's `@earendil-works/pi-roam` peer range and dependencies (no host package, at any
@@ -417,7 +416,7 @@ that throws is a failed attempt like any other, one its caller stopped none. The
 one link per source (a directory junction on Windows), published under a hidden temporary name and renamed over the old
 one; the copies under `<data>/plugin-copies/` (both private, `sourceDirs` in `files.ts`; `pi-roam paths` names them
 `sources` and `copies`); Pi Roam deletes only a link with a reserved name (never its target) and a copy
-holding `.p4-copy`, and never replaces or removes something at a link's name that is no link (the start leaves it and
+holding `.pi-roam-copy`, and never replaces or removes something at a link's name that is no link (the start leaves it and
 logs it); only `ENOENT` counts as nothing there. A copy counts only whole and exactly (`copyHolds`: its `package/` there,
 its record naming the record's source and exact artifact, its dependencies installed). The sweep deletes every owned
 copy no link points at but those being staged (each kept from the moment its folder is made) and those a record names

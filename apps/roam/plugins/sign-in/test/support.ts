@@ -46,7 +46,7 @@ export function runtime(closed: SignInId[], listening = true): ServerRuntime {
 		machine: { user: "ann", hostname: "test" },
 		config: standInConfig(),
 		// A folder that is never made: no restore's carry-over file in it.
-		dataDir: join(tmpdir(), `p4-sign-in-test-${randomUUID()}`),
+		dataDir: join(tmpdir(), `pi-roam-sign-in-test-${randomUUID()}`),
 		listening: () => (listening ? { host: "127.0.0.1", port: 4242 } : undefined),
 		closeLinks: (signIn: SignInId) => void closed.push(signIn),
 	} as unknown as ServerRuntime;
@@ -65,7 +65,8 @@ export function request(
 	// A listener knows a request's `Host`; a Web request built here names it itself.
 	const headers = new Headers({ host: "127.0.0.1" });
 	if (token !== undefined && carried === "bearer") headers.set("authorization", `Bearer ${token}`);
-	if (token !== undefined && carried === "subprotocol") headers.set("sec-websocket-protocol", `p4, pi.token.${token}`);
+	if (token !== undefined && carried === "subprotocol")
+		headers.set("sec-websocket-protocol", `pi-roam, pi.token.${token}`);
 	if (body !== undefined) headers.set("content-type", "application/json");
 	return new Request(`http://127.0.0.1${path}`, {
 		method,

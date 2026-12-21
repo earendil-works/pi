@@ -66,7 +66,7 @@ afterEach(async () => {
  * the harness on the worker. Only plugins change: the bases need no recording.
  */
 async function serverWith(files: Readonly<Record<string, string>>, edited: readonly string[] = []) {
-	const dataDir = await mkdtemp(join(tmpdir(), "p4-control-e2e-"));
+	const dataDir = await mkdtemp(join(tmpdir(), "pi-roam-control-e2e-"));
 	const copies = join(dataDir, "copies");
 	for (const name of edited)
 		await cp(join(BUILT_IN, name), join(copies, name), {

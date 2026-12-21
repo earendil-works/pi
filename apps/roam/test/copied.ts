@@ -27,7 +27,7 @@ const MODULES = fileURLToPath(new URL("../../../node_modules/", import.meta.url)
 
 /** Copies p4 into a new temporary directory, with its package links. */
 export async function copyApp(): Promise<CopiedApp> {
-	const root = await realpath(await mkdtemp(join(tmpdir(), "p4-copy-")));
+	const root = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-copy-")));
 	try {
 		const app = join(root, "apps", "roam");
 		const source = join(APPS, "roam");

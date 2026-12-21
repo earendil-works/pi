@@ -646,7 +646,7 @@ const newFacet = defineFacet((host) => {
 
 describe("a store version 1 wrote", () => {
 	it("opens with its states nobody's target (none counted or listed), each sentence the details of the plugin's message", async () => {
-		const path = join(await mkdtemp(join(tmpdir(), "p4-backup-store-")), "store.db");
+		const path = join(await mkdtemp(join(tmpdir(), "pi-roam-backup-store-")), "store.db");
 		try {
 			await on(path, oldFacet, async (host) => {
 				await (await host.get(OldStore, {}, context)).fill(context);

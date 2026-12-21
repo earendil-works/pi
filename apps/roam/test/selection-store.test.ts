@@ -426,7 +426,7 @@ describe("readSelectionStore after a crash and a restore", () => {
 	});
 
 	it("a staged restore taken at the start replaces the rows read", async () => {
-		const dataDir = await mkdtemp(join(tmpdir(), "p4-selection-restore-"));
+		const dataDir = await mkdtemp(join(tmpdir(), "pi-roam-selection-restore-"));
 		try {
 			const file = join(dataDir, "server", "store.sqlite");
 			await mkdir(join(dataDir, "server"));
@@ -532,7 +532,7 @@ function verdict(check: () => unknown): "accepted" | "refused" {
 
 /** Runs `work` with a store file's path in a fresh directory, removed after. */
 async function inStore(work: (file: string) => Promise<void>): Promise<void> {
-	const dir = await mkdtemp(join(tmpdir(), "p4-selection-store-"));
+	const dir = await mkdtemp(join(tmpdir(), "pi-roam-selection-store-"));
 	try {
 		await work(join(dir, "store.sqlite"));
 	} finally {

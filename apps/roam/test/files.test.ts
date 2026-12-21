@@ -74,7 +74,7 @@ const SHARED_GROUP = process.getgroups?.().find((group) => group !== process.get
 let home: string;
 
 before(async () => {
-	home = await temporaryHome("p4-files-");
+	home = await temporaryHome("pi-roam-files-");
 	process.env.HOME = home;
 	withoutXdg(process.env);
 });
@@ -294,7 +294,7 @@ describe("a Pi's directories", () => {
 		"refuse a config another group of the user's may write to",
 		{ skip: SHARED_GROUP === undefined && "the user is in no group but its own" },
 		async (t) => {
-			const own = await temporaryHome("p4-shared-group-");
+			const own = await temporaryHome("pi-roam-shared-group-");
 			t.after(() => rm(own, { recursive: true, force: true }));
 			const dirs = piDirsIn(own, "shared");
 			await mkdir(dirs.config, { recursive: true });
@@ -311,7 +311,7 @@ describe("a Pi's directories", () => {
 	for (const [i, { what, skip, setUp, error, left }] of REFUSED.entries()) {
 		it(`refuse ${what}`, { skip }, async (t) => {
 			// A home of the case's own: a refused kind's parent made loose must not reach another case.
-			const own = await temporaryHome(`p4-refused-${i}-`);
+			const own = await temporaryHome(`pi-roam-refused-${i}-`);
 			t.after(() => rm(own, { recursive: true, force: true }));
 			const dirs = piDirsIn(own, "refused");
 			await setUp(dirs);
@@ -364,7 +364,7 @@ describe("a Pi", () => {
 	// Opus (N1) and Fable (S10), review round 2: with `HOME` reached through a link, the default Pi was not known
 	// and took a free port at its first start, kept for ever.
 	it("is the default one by its real path, also when HOME is a link", async () => {
-		const linked = join(await realpath(await mkdtemp(join(tmpdir(), "p4-link-"))), "home");
+		const linked = join(await realpath(await mkdtemp(join(tmpdir(), "pi-roam-link-"))), "home");
 		await symlink(home, linked);
 		process.env.HOME = linked;
 		try {

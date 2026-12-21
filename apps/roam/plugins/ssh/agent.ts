@@ -20,7 +20,7 @@ export type AgentPaths = { readonly pidFile: string; readonly dir: string; reado
 
 /** The agent's paths for the Pi whose data directory is `dataDir`: the same for every server of that Pi. */
 export function agentPaths(dataDir: string): AgentPaths {
-	const dir = join(tmpdir(), `p4-ssh-${createHash("sha256").update(dataDir).digest("hex").slice(0, 16)}`);
+	const dir = join(tmpdir(), `pi-roam-ssh-${createHash("sha256").update(dataDir).digest("hex").slice(0, 16)}`);
 	return { pidFile: join(dataDir, "ssh", "agent.pid"), dir, socket: join(dir, "agent.sock") };
 }
 

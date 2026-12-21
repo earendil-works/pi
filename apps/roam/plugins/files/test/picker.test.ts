@@ -148,7 +148,7 @@ describe("the pickers", { skip: BROWSER_SKIP }, () => {
 	let root = "";
 	beforeEach(async () => {
 		// Resolved: the server answers paths through links (macOS's temp folder is one).
-		root = await realpath(await mkdtemp(join(tmpdir(), "p4-picker-")));
+		root = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-picker-")));
 		await mkdir(join(root, "webshop", "src"), { recursive: true });
 		await writeFile(join(root, "webshop", "package.json"), "{}");
 		await writeFile(join(root, "notes.txt"), "notes");

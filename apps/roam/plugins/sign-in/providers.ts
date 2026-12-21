@@ -1,18 +1,23 @@
 // The sign-in providers' registry (`SignInProviders`) and their routes, served under `/_pi-roam/sign-in/<name>/` (and
-// under the old prefix until step 3 of the rename, `baseRoutes`: the owner link points there and a relay's shell opens
-// its sign-in there until step 2), with the relays' sign-in routes (`RelayedIdentities`, `relayed.ts`) first. The
-// routes are public (whoever signs in is no one yet) and read from the registries at each request, so a provider's
-// routes come and go with it. A removed provider's sign-ins stay until revoked.
+// under the old `/_p4/sign-in/<name>/`, `OLD_SIGN_IN_PREFIX`), with the relays' sign-in routes (`RelayedIdentities`,
+// `relayed.ts`) first. The routes are public (whoever signs in is no one yet) and read from the registries at each
+// request, so a provider's routes come and go with it. A removed provider's sign-ins stay until revoked.
 
 import { contribute, type FacetHost, keyedEntries, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { Http, type HttpRoute } from "@earendil-works/pi-roam/v1/server";
-import { asRequested, baseRoutes } from "./base-routes.ts";
 import { RelayedIdentities, SIGN_IN_PREFIX, SignInProviders } from "./contract.server.ts";
 import { signInPlugin } from "./plugin.ts";
 import { RELAYED_PAGE_CSP, relayedRoute } from "./relayed.ts";
 
 /** The methods a provider's routes may answer. */
 const METHODS = ["GET", "POST"] as const;
+
+/**
+ * The providers' routes' old prefix, the only base routes still served under `/_p4/`: Radius's shell opens
+ * `/_p4/sign-in/radius/`, and desktop apps released before the rename reach a Radius Pi there. It goes once neither
+ * does (`docs/install.md`, "Open").
+ */
+const OLD_SIGN_IN_PREFIX = "/_p4/sign-in/";
 
 /** Serves `SignInProviders` on `host`, and its providers' routes. */
 export function serveProviders(host: FacetHost<PiRoamPrincipal>): void {
@@ -25,25 +30,25 @@ export function serveProviders(host: FacetHost<PiRoamPrincipal>): void {
 	contribute(host, signInPlugin.id("routes"), (self) => {
 		const providers = self.registry(SignInProviders);
 		const relays = self.registry(RelayedIdentities);
-		// One route per method under the prefix, dispatched at each request to the relay or provider registered now: a
+		// One route per method under each prefix, dispatched at each request to the relay or provider registered now: a
 		// provider's routes come and go with it, and a name none contributes gets 404. A relay's page posts back under
-		// the prefix it was asked at.
+		// the prefix it was asked at (`prefix`).
 		const dispatch =
-			(method: string): HttpRoute =>
+			(method: string, prefix: string): HttpRoute =>
 			(request, ctx) => {
 				const { name, key } = routeKey(method, request.params["*"]);
-				const at = asRequested(`${SIGN_IN_PREFIX}${name}/`, request.path);
+				const at = `${prefix}${name}/`;
 				const route = relayedRoute(relays.value, name, key, at) ?? providers.value.get(name)?.routes[key];
 				return route === undefined ? Promise.resolve({ kind: "error", status: 404 }) : route(request, ctx);
 			};
 		self.contribute(Http, {
 			// The relays' sign-in page's inline stylesheet, by its hash.
 			csp: RELAYED_PAGE_CSP,
-			routes: baseRoutes(
-				Object.fromEntries(
+			routes: Object.fromEntries(
+				[SIGN_IN_PREFIX, OLD_SIGN_IN_PREFIX].flatMap((prefix) =>
 					METHODS.map((method) => [
-						`${method} ${SIGN_IN_PREFIX}*`,
-						{ public: true as const, handler: dispatch(method) },
+						`${method} ${prefix}*`,
+						{ public: true as const, handler: dispatch(method, prefix) },
 					]),
 				),
 			),

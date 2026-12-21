@@ -189,7 +189,7 @@ describe("a store written before Windows folders (the location column at version
 	});
 
 	it("opens with today's code: the old folder reads as written, a Windows one is stored beside it", async (t) => {
-		const dir = await mkdtemp(join(tmpdir(), "p4-terminals-paths-"));
+		const dir = await mkdtemp(join(tmpdir(), "pi-roam-terminals-paths-"));
 		t.after(() => rm(dir, { recursive: true, force: true }));
 		const path = join(dir, "store.sqlite");
 		await on(path, old, async (at) => (await at.get(OldStore, {}, context)).put({}, context));

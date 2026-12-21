@@ -28,7 +28,7 @@ describe("pi-roam plugin check", () => {
 			output: `${HELLO}: no findings\n`,
 			code: 0,
 		});
-		const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-commands-")));
+		const dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-commands-")));
 		t.after(() => rm(dir, { recursive: true, force: true }));
 		await cp(HELLO, dir, { recursive: true });
 		await writeFile(join(dir, "README.md"), "# Other\n\nA starter plugin.\n");
@@ -58,7 +58,7 @@ describe("pi-roam plugin check", () => {
 
 /** A scratch folder (a real path), removed after the test. */
 async function scratch(t: { after: (fn: () => Promise<void>) => void }): Promise<string> {
-	const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-new-")));
+	const dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-new-")));
 	t.after(() => rm(dir, { recursive: true, force: true }));
 	return dir;
 }

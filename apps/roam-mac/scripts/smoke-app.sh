@@ -200,10 +200,9 @@ on_the_copy() {
 		[ "$runs" = "$(realpath "$node")" ] || fail "the $role ($pid) runs $runs"
 	done
 }
-# The status of `/_p4/signed-in` (the app still asks under the old prefix, which Pi Roam serves too until step 3 of the
-# rename) on the port $port with the sign-in token $1.
+# The status of `/_pi-roam/signed-in`, where the app asks, on the port $port with the sign-in token $1.
 signed_in() {
-	local_curl -o /dev/null -w '%{http_code}' -H "authorization: Bearer $1" "http://127.0.0.1:$port/_p4/signed-in"
+	local_curl -o /dev/null -w '%{http_code}' -H "authorization: Bearer $1" "http://127.0.0.1:$port/_pi-roam/signed-in"
 }
 data="$work/pi"
 started+=("$data")
@@ -219,11 +218,11 @@ for start in cold warm; do
 	link="$(echo "$out" | sed -n 's|.* Open \(http://[^[:space:]]*\)$|\1|p' | head -1)"
 	page="${link%%#*}"
 	token="${link#*#}"
-	[ "$page" = "http://127.0.0.1:$port/_p4/sign-in/owner/" ] && [ -n "$token" ] && [ "$token" != "$link" ] ||
+	[ "$page" = "http://127.0.0.1:$port/_pi-roam/sign-in/owner/" ] && [ -n "$token" ] && [ "$token" != "$link" ] ||
 		fail "pi-roam start printed no owner link on 127.0.0.1:$port"
 	# It signs in as the app's web view does, in effect: the token is posted to the link's address and the answer holds
-	# the sign-in token (the app posts it from a script in `/_p4/signed-in`; here the link's page is fetched first to
-	# check that it answers). The sign-in is live (`/_p4/signed-in` answers 200 with it, 401 with a token nobody
+	# the sign-in token (the app posts it from a script in `/_pi-roam/signed-in`; here the link's page is fetched first
+	# to check that it answers). The sign-in is live (`/_pi-roam/signed-in` answers 200 with it, 401 with a token nobody
 	# issued), the page answers, and a sign-out ends it.
 	local_curl -f -o /dev/null "$page"
 	signin="$(local_curl -f -H 'content-type: application/json' -d "{\"token\":\"$token\"}" "$page" |

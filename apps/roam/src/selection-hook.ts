@@ -46,7 +46,7 @@ import { RequiredRefused, type RequiredScope } from "./required-plugins.ts";
  * A targeted apply's scope (`Applying.applyOnly`), in the context its discovery runs in: which Chord names it takes.
  * The required set's check reads it.
  */
-export const TARGETED_APPLY = createContextKey<(name: string) => boolean>("p4.targeted-apply");
+export const TARGETED_APPLY = createContextKey<(name: string) => boolean>("pi-roam.targeted-apply");
 
 /** What the switches read besides the required set: the device policy's deny, the Pi's file, the app's switches. */
 export type SelectionInputs = Omit<SwitchInputs, "required">;

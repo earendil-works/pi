@@ -56,7 +56,7 @@ let home: string | undefined;
 beforeEach(async () => {
 	n = await kindServer({ name: "pi.prompt", root: ROOT, server: promptServer }, AgentsFilesKind, context);
 	s1 = await n.workspace(S1);
-	folder = await realpath(await mkdtemp(join(tmpdir(), "p4-agents-files-")));
+	folder = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-agents-files-")));
 	home = process.env.HOME;
 	// The environment resolves `~` with Node's `homedir()`, which reads `HOME`.
 	process.env.HOME = join(folder, "home");

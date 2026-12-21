@@ -25,7 +25,7 @@ const ENV = { ...process.env, NODE_COMPILE_CACHE: undefined };
 let root: string;
 
 beforeEach(async () => {
-	root = await mkdtemp(join(tmpdir(), "p4-bench-launched-"));
+	root = await mkdtemp(join(tmpdir(), "pi-roam-bench-launched-"));
 });
 
 afterEach(async () => {

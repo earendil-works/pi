@@ -98,7 +98,7 @@ export function followLinks(base: () => string | null): () => void {
 		const address = ownAddress(link.href, location.origin, base(), here);
 		if (address === undefined) return;
 		event.preventDefault();
-		if (link.hasAttribute("data-p4-reactivate") && pageOf(here) === here && namesScreen(address, here))
+		if (link.hasAttribute("data-pi-roam-reactivate") && pageOf(here) === here && namesScreen(address, here))
 			reactivateScreen();
 		else navigate(address);
 	};

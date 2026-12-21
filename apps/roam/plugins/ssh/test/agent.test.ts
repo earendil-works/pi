@@ -23,7 +23,7 @@ let dataDir: string;
 let paths: AgentPaths;
 
 beforeEach(async () => {
-	dataDir = await mkdtemp(join(tmpdir(), "p4-ssh-agent-"));
+	dataDir = await mkdtemp(join(tmpdir(), "pi-roam-ssh-agent-"));
 	paths = agentPaths(dataDir);
 });
 

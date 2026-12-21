@@ -6,7 +6,7 @@ import { messages } from "./messages.ts";
 /** What the page shows signed out: a title and how to sign in. */
 export function SignedOut() {
 	return (
-		<Layout.Root className="p4-signed-out">
+		<Layout.Root className="pi-roam-signed-out">
 			<Layout.Main>
 				<EmptyState.Root>
 					<EmptyState.Body>

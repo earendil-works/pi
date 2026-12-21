@@ -21,7 +21,7 @@ const saved = { json: process.env.PI_ROAM_BENCH_JSON, quick: process.env.PI_ROAM
 let dir: string;
 
 beforeEach(async () => {
-	dir = await mkdtemp(join(tmpdir(), "p4-bench-result-"));
+	dir = await mkdtemp(join(tmpdir(), "pi-roam-bench-result-"));
 	delete process.env.PI_ROAM_BENCH_JSON;
 	delete process.env.PI_ROAM_BENCH_QUICK;
 });
@@ -104,8 +104,8 @@ describe("metrics", () => {
 		printed(t);
 		const mib = (amount: number) => amount * 1024 * 1024;
 		const release = benchResults("planted");
-		release.memory("worker over", [mib(30), mib(56)], workerBudget("/tmp/p4-release"));
-		release.memory("worker at the budget", [mib(55)], workerBudget("/tmp/p4-release"));
+		release.memory("worker over", [mib(30), mib(56)], workerBudget("/tmp/pi-roam-release"));
+		release.memory("worker at the budget", [mib(55)], workerBudget("/tmp/pi-roam-release"));
 		release.memory("an image, no budget", [mib(200)]);
 		assert.deepEqual(release.overBudget(), ["worker over: 56 MiB, budget 55 MiB"]);
 		const source = benchResults("planted");

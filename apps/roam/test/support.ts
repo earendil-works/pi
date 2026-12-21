@@ -263,7 +263,7 @@ export type Launched = {
  * touched. One per case: a restart in the case passes the same.
  */
 export async function homeEnv(t: { after(fn: () => Promise<void>): void }): Promise<NodeJS.ProcessEnv> {
-	const home = await temporaryHome("p4-home-");
+	const home = await temporaryHome("pi-roam-home-");
 	t.after(() => rm(home, { recursive: true, force: true }));
 	return envWithHome(home);
 }
@@ -453,9 +453,9 @@ export async function starting(
 	port = 0,
 	options: Pick<TestServerOptions, "leaveOut" | "bases"> = {},
 ) {
-	const dataDir = await mkdtemp(join(tmpdir(), "p4-server-"));
+	const dataDir = await mkdtemp(join(tmpdir(), "pi-roam-server-"));
 	// This device's home, a folder of the case's own: nothing the server does reaches the real home.
-	const home = await realpath(await mkdtemp(join(tmpdir(), "p4-server-home-")));
+	const home = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-server-home-")));
 	const root = join(dataDir, "plugins");
 	await mkdir(root, { recursive: true });
 	for (const [file, source] of Object.entries(plugins)) await written(join(root, file), source);

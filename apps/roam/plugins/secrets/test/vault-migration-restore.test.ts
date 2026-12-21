@@ -34,7 +34,7 @@ type SavedSecret = { readonly thing: ThingId; readonly token: string };
 
 it("restores source, mixed and completed backups only with their exact file keys", async () => {
 	// Leave room for the restored server's Unix socket on macOS.
-	const root = await realpath(await mkdtemp(join(tmpdir(), "p4-h-")));
+	const root = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-h-")));
 	try {
 		const folder = join(root, "backup");
 		await mkdir(folder, { mode: 0o700 });

@@ -70,12 +70,13 @@ public sealed class PageNavigationTests
 	[TestMethod]
 	public void TheStateDecidesWhetherTheSignInsDocumentLoadsAndWhichPiStays()
 	{
-		const string signedIn = "http://127.0.0.1:8789/_p4/signed-in";
+		const string signedIn = "http://127.0.0.1:8789/_pi-roam/signed-in";
 		const string root = "http://127.0.0.1:8789/";
 		// While it opens, only that document's load, from any cause; nothing else, not even `about:` or another site.
 		var opening = new WindowState.Opening(Pi, false);
 		Assert.AreEqual(new Navigation.Allow(), PageNavigation.Decide(opening, signedIn, Script));
-		foreach (var uri in new[] { root, "about:blank", "https://earendil.com/", "http://127.0.0.1:8790/_p4/signed-in" })
+		string[] elsewhere = [root, "about:blank", "https://earendil.com/", "http://127.0.0.1:8790/_pi-roam/signed-in"];
+		foreach (var uri in elsewhere)
 			Assert.AreEqual(new Navigation.Cancel(), PageNavigation.Decide(opening, uri, Click), uri);
 		// Everywhere else never that document (Back from the root), and the state's Pi stays.
 		WindowState[] others =

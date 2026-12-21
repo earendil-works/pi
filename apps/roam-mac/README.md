@@ -50,7 +50,7 @@ xcrun swift-format format -i -r PiKit App UITests AppTests scripts         # app
 The UI tests start their own Pi Roam from this checkout's source, one per test class (`UITests/Support/PiRoam.swift`; after
 `npm ci --ignore-scripts && npm run build` at the root), on the Node `PI_ROAM_NODE` names, else Homebrew's: the tests' runner
 has launchd's `PATH`. Give it to xcodebuild as `TEST_RUNNER_PI_ROAM_NODE=<path>` in its environment, to ⌘U as `PI_ROAM_NODE` in
-the scheme's or the test plan's environment. Each runs in a home of its own, `/tmp/p4ui-XXXX`, with the Pis the class
+the scheme's or the test plan's environment. Each runs in a home of its own, `/tmp/pi-roam-ui-XXXX`, with the Pis the class
 names (`P4.start(pis:)`: the default Pi and `dev`), and the app is launched with it (`CFFIXED_USER_HOME`), so it shows
 and lists that home's Pis. It ends with the tests' runner, also when the run is interrupted or killed; the runner is
 unsandboxed for that (`Config/UITestRunner.entitlements`). The test plan (`TestPlans/UITests.xctestplan`) gives each
@@ -160,7 +160,7 @@ It needs the checkout installed (at the root: `npm ci --ignore-scripts`, then `n
 the `PATH`, Xcode (including `ar` and `c++`), perl, jq, unzip, nodejs.org (the official Node archives), the npm registry
 (esbuild's packages), GitHub (PatchELF source) and deb.debian.org (libatomic for the Linux Node pieces only;
 if the pinned package has left the pool, snapshot.debian.org).
-Downloads are kept in `$TMPDIR/p4-pieces-cache/`. It also needs every system's
+Downloads are kept in `$TMPDIR/pi-roam-pieces-cache/`. It also needs every system's
 pi-env daemon in `packages/env/bin/` (`pi-env-<system>/pi-env`, mode 0755): `scripts/nightly-daemons.sh
 ../../packages/env` puts the latest nightly's there, each piece checked against its manifest. The app ships the pi-env
 pieces `pieces:roam:local` makes of them, and `sign-app.sh` refuses any other daemon than those of the folder it is given
@@ -274,16 +274,15 @@ start one with `pi-roam`).
   Again, and Show Log for the log that line names (the app hardcodes no path of the Pi's files); a Pi that does not
   answer gets Start Pi. A named Pi's cover, before any start of it, says what the directory says of it (stopped, with
   Start Pi). A start that ended ends the windows' wait for the Pi at once (that wait's second counts no more).
-- **Pi Roam's own addresses.** The window signs in under Pi Roam's old prefix (`/_p4/signed-in`, a Radius Pi's
-  `/_p4/sign-in/radius/`; an owner link's token goes to the link's own address), which Pi Roam serves beside
-  `/_pi-roam/` until step 3 of the rename and an older Pi serves alone. It takes an owner link under either prefix
-  (`CommandChannel.swift`) and keeps no route under either as the window's (`PageRoute.swift`). In step 2 it asks under
-  `/_pi-roam/` (`apps/roam/docs/install.md`, "Open").
+- **Pi Roam's own addresses.** The window signs in under Pi Roam's prefix (`/_pi-roam/signed-in`, a Radius Pi's
+  `/_pi-roam/sign-in/radius/`; an owner link's token goes to the link's own address). Pi Roam still serves its sign-in
+  routes under the old prefix `/_p4/sign-in/` (`apps/roam/docs/install.md`, "Open"): the app takes an owner link under
+  either prefix (`CommandChannel.swift`) and keeps no route under either as the window's (`PageRoute.swift`).
 
 `AppTests/LaunchTests.swift` checks it end to end on the packaged app (the `PackagedApp` test plan, which
 `package-app.sh` runs; it takes the screen, as the UI tests do): launched in a home of its own,
-`/private/tmp/p4app-XXXX` (`CFFIXED_USER_HOME`), whose default Pi is the one it starts, the app copies its runtime into
-that home, starts Pi Roam from the copy and shows the page; the Pi outlives its ⌘Q; the next launch uses it (its log
+`/private/tmp/pi-roam-app-XXXX` (`CFFIXED_USER_HOME`), whose default Pi is the one it starts, the app copies its runtime
+into that home, starts Pi Roam from the copy and shows the page; the Pi outlives its ⌘Q; the next launch uses it (its log
 says it attached). It prints how long each step took. A second case starts a named Pi: a Pi `dev` of that home, started
 once and stopped, picked in the menu bar item's menu, opens its window at once, starts from the copy and shows its page
 (it prints how long). Both launch the app with the question whether to keep the Pi servers running stopped
@@ -552,20 +551,20 @@ Each window shows one Pi and can be switched to another in place:
   view cookie (`ViewCookie.swift`: an ephemeral session that keeps no cookie, 204 with `Set-Cookie`), which the app puts
   into the Pi's own data store, keyed by its gateway, organization and server id (`PiDataStore.swift`); the grant's
   origin, https (http only on the loopback, for stand-ins), is the Pi's. Its sign-in:
-  Pi Roam's `radius` sign-in on that origin (`/_p4/sign-in/radius/`), posted from `/_p4/signed-in` as an owner link is
-  (`PageSignIn.redeem`), the sign-in kept and reused as for any Pi: the owner, or on a Pi shared with the account the
-  person it is shared with, whom the Pi signs in by their Radius identity while they have a role there (checked live
-  with a shared Pi: its grant exchanged, the sign-in's post answered a token). A Pi offline or unknown, one the account
-  does not list (or another account signed in now), no grant (signed out, Pi not offered, no such Pi, an older default
-  Pi, the default Pi not running) or a refused exchange is a Pi that does not answer: the window waits, backing off
-  (`PiWait`, the page model's wait: each ask is two requests to Radius), 5 s, then twice as long each time up to a
-  minute, from 5 s again once the Pi answered; it asks nothing while no one can see the window (the app not active, or
-  the window minimized), and asks at once, from 5 s again, as the person turns to it (the window becoming key, the app
-  active, the window back from the Dock). A Pi of this Mac is asked every second, seen or not. For the page's life the
-  view cookie (12 hours) is renewed with a fresh grant every 6 hours, 5 minutes after a failure, on the continuous
-  clock, the page never reloaded; a page whose cookie expired all the same is sent by the origin to the gateway's
-  `/pi/forward`, which the window cancels and takes as its Pi lost (`PiConnection.loss`, `PageNavigation.swift`): it
-  asks for a new grant and signs in again at the route the forward names.
+  Pi Roam's `radius` sign-in on that origin (`/_pi-roam/sign-in/radius/`), posted from `/_pi-roam/signed-in` as an
+  owner link is (`PageSignIn.redeem`), the sign-in kept and reused as for any Pi: the owner, or on a Pi shared with the
+  account the person it is shared with, whom the Pi signs in by their Radius identity while they have a role there
+  (checked live with a shared Pi: its grant exchanged, the sign-in's post answered a token). A Pi offline or unknown,
+  one the account does not list (or another account signed in now), no grant (signed out, Pi not offered, no such Pi, an
+  older default Pi, the default Pi not running) or a refused exchange is a Pi that does not answer: the window waits,
+  backing off (`PiWait`, the page model's wait: each ask is two requests to Radius), 5 s, then twice as long each time
+  up to a minute, from 5 s again once the Pi answered; it asks nothing while no one can see the window (the app not
+  active, or the window minimized), and asks at once, from 5 s again, as the person turns to it (the window becoming
+  key, the app active, the window back from the Dock). A Pi of this Mac is asked every second, seen or not. For the
+  page's life the view cookie (12 hours) is renewed with a fresh grant every 6 hours, 5 minutes after a failure, on the
+  continuous clock, the page never reloaded; a page whose cookie expired all the same is sent by the origin to the
+  gateway's `/pi/forward`, which the window cancels and takes as its Pi lost (`PiConnection.loss`,
+  `PageNavigation.swift`): it asks for a new grant and signs in again at the route the forward names.
 - **Sign In to Radius…** (the menus, the menu bar item, the cover; `BrowserSignIn.swift`) opens no window of the app's,
   as p2-mac's: the default Pi starts the sign-in the browser's way (`radius-login` with `{"way":"browser"}`,
   `RadiusCommands.swift`) and answers Radius's authorize address (wire input: https, http only on the loopback), which
@@ -842,11 +841,11 @@ Safari's: one group of two buttons (`PageHistory.swift`, with the History menu; 
 `SideButtons.swift`), always shown and disabled where there is nowhere to go. They move the window's page through its
 history inside its Pi, the person's Back that a browser's button gives, which Pi Roam's page already follows (an open
 sheet closes first): WebKit's back-forward list, one item at a time as WebKit's own Back, but only to a page of the Pi
-on its origin now (`PageRoute.isPage`, `PiWindowModel.step`, `go`). Every sign-in leaves `/_p4/signed-in` in the list,
-which never says `ready`: Back stops there, as what lies behind is a sign-in before's (a Pi started again on another
-port, or a signed-out document that WebKit's back-forward cache would bring back still signed out). Only while the page
-is shown: covered (signing in, signed out, the fallback, a new document loading after a Back across documents) both are
-disabled. A window switched to another Pi starts its page, and its history, anew: Back never switches Pi.
+on its origin now (`PageRoute.isPage`, `PiWindowModel.step`, `go`). Every sign-in leaves `/_pi-roam/signed-in` in the
+list, which never says `ready`: Back stops there, as what lies behind is a sign-in before's (a Pi started again on
+another port, or a signed-out document that WebKit's back-forward cache would bring back still signed out). Only while
+the page is shown: covered (signing in, signed out, the fallback, a new document loading after a Back across documents)
+both are disabled. A window switched to another Pi starts its page, and its history, anew: Back never switches Pi.
 
 When they change: WebKit's list is read as it is, but `WebPage.backForwardList` tells no change and makes its items anew
 at each read (measured). So the window finds them again at each change of its state (a new document), of the page's
@@ -887,7 +886,7 @@ new event, so the table shared with the Windows app stays as it is:
 
 - **The page shown** (also during a navigation, also shown anyway): WebKit's reload of the current address, in the same
   history entry. The table follows it as any navigation: the new document's commit covers the page until it says
-  `ready`. A sign-in instead would leave `/_p4/signed-in` in the history, where Back stops.
+  `ready`. A sign-in instead would leave `/_pi-roam/signed-in` in the history, where Back stops.
 - **Covered on the way to the page** (`measuring`, `loading`, before and after the 8 s) **and the fallback**: the
   cover's Reload, a sign-in with the kept sign-in, then the page's route.
 - **Waiting for the Pi**: the Pi is asked at once, as the cover's Reload; the window never starts it.

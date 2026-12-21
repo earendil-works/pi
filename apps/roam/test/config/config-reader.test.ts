@@ -86,7 +86,7 @@ const ME = { kind: "posix", owners: [process.getuid?.() ?? -1, 0], groups: [proc
 
 /** A case's folders: the Pi's config and a device policy folder of its own, trusted when the test's user owns them. */
 async function places(t: TestContext): Promise<{ places: ConfigPlaces; config: string; admin: string }> {
-	const root = await realpath(await mkdtemp(join(tmpdir(), "p4-config-")));
+	const root = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-config-")));
 	t.after(() => rm(root, { recursive: true, force: true }));
 	const config = join(root, "config");
 	const admin = join(root, "etc-pi");

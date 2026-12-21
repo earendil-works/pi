@@ -58,7 +58,7 @@ async function testWorld(t: TestContext, dataDir: () => string): Promise<World> 
 
 describe("the secrets server facet", () => {
 	it("seeds the fixed file vault and makes its key available to the file custodian", async (t) => {
-		const root = await mkdtemp(join(tmpdir(), "p4-secrets-server-"));
+		const root = await mkdtemp(join(tmpdir(), "pi-roam-secrets-server-"));
 		t.after(() => rm(root, { recursive: true, force: true }));
 		const dataDir = join(root, "data");
 		await mkdir(dataDir, { mode: 0o700 });
@@ -92,7 +92,7 @@ describe("the secrets server facet", () => {
 	});
 
 	it("reuses published vault selection when a crash interrupts the vault Thing make", async (t) => {
-		const root = await mkdtemp(join(tmpdir(), "p4-secrets-selection-make-"));
+		const root = await mkdtemp(join(tmpdir(), "pi-roam-secrets-selection-make-"));
 		t.after(() => rm(root, { recursive: true, force: true }));
 		const dataDir = join(root, "data");
 		await mkdir(dataDir, { mode: 0o700 });
@@ -165,7 +165,7 @@ describe("the secrets server facet", () => {
 	});
 
 	it("keeps the file vault fixed in Pi: it can't be removed, so it and its key stay", async (t) => {
-		const root = await mkdtemp(join(tmpdir(), "p4-secrets-server-"));
+		const root = await mkdtemp(join(tmpdir(), "pi-roam-secrets-server-"));
 		t.after(() => rm(root, { recursive: true, force: true }));
 		const dataDir = join(root, "data");
 		await mkdir(dataDir, { mode: 0o700 });
@@ -190,7 +190,7 @@ describe("the secrets server facet", () => {
 
 	it("does not commit the vault thing and refuses put when key provisioning fails", async (t) => {
 		t.mock.method(console, "error", () => {});
-		const root = await mkdtemp(join(tmpdir(), "p4-secrets-server-failure-"));
+		const root = await mkdtemp(join(tmpdir(), "pi-roam-secrets-server-failure-"));
 		t.after(() => rm(root, { recursive: true, force: true }));
 		let attempts = 0;
 		const unavailable = join(root, "missing-parent", "data");

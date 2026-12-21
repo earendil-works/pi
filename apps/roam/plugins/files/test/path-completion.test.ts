@@ -51,7 +51,7 @@ type PathWorld = {
 
 /** The world at `viewport`, its page on the session's composer. */
 async function pathWorld(viewport: Viewport): Promise<PathWorld> {
-	const base = await realpath(await mkdtemp(join(tmpdir(), "p4-path-completion-")));
+	const base = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-path-completion-")));
 	const work = join(base, "work");
 	await mkdir(join(work, "src"), { recursive: true });
 	await writeFile(join(work, "src", "app.ts"), "export const app = 1;");

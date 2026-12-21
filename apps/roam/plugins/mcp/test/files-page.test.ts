@@ -81,8 +81,8 @@ async function filesWorld(
 	servers: Record<string, object>,
 	{ started = true }: { readonly started?: boolean } = {},
 ): Promise<FilesWorld> {
-	const folder = await realpath(await mkdtemp(join(tmpdir(), "p4-mcp-files-page-")));
-	const home = await mkdtemp("/tmp/p4-home-");
+	const folder = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-mcp-files-page-")));
+	const home = await mkdtemp("/tmp/pi-roam-home-");
 	homeBefore = process.env.HOME;
 	// This device resolves `~` with the home of the process (the worker inherits it).
 	process.env.HOME = home;

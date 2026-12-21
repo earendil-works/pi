@@ -92,7 +92,7 @@ type Ran = { readonly code: number; readonly out: string };
  * failed (or a mutated server that does not obey `pi-roam stop`) leaves nothing behind, and no other process is hit.
  */
 async function homeOf(t: TestContext) {
-	const home = await temporaryHome("p4-home-");
+	const home = await temporaryHome("pi-roam-home-");
 	const env = envWithHome(home);
 	const p4 = async (...args: string[]): Promise<Ran> => {
 		try {
@@ -490,9 +490,10 @@ describe("the pi-roam command", { concurrency }, () => {
 		const { p4 } = await homeOf(t);
 		const first = await p4("--port", "0");
 		assert.equal(first.code, 0, first.out);
-		const port = /^Pi Roam on .*, port (\d+)\. Open (http:\/\/127\.0\.0\.1:\d+\/_p4\/sign-in\/owner\/#\S+)$/m.exec(
-			first.out,
-		);
+		const port =
+			/^Pi Roam on .*, port (\d+)\. Open (http:\/\/127\.0\.0\.1:\d+\/_pi-roam\/sign-in\/owner\/#\S+)$/m.exec(
+				first.out,
+			);
 		assert.ok(port !== null, first.out);
 		// A second start finds it running: the same port, and a new owner link.
 		const second = await p4();
@@ -1162,7 +1163,7 @@ export default defineFacet((host) => {
 		const restored = await p4("restore", "--from", folder, "--pi", "two", "--port", "0");
 		assert.equal(restored.code, 0, restored.out);
 		assert.match(restored.out, /restoring… the Pi restarts as the restored one/);
-		assert.match(restored.out, /port \d+\. Open http:\/\/127\.0\.0\.1:\d+\/_p4\/sign-in\/owner\/#\S+$/m);
+		assert.match(restored.out, /port \d+\. Open http:\/\/127\.0\.0\.1:\d+\/_pi-roam\/sign-in\/owner\/#\S+$/m);
 		assert.match((await p4("status", "--pi", "two")).out, /running/);
 	});
 
@@ -1175,7 +1176,7 @@ export default defineFacet((host) => {
 		assert.equal(ran.code, 0, ran.out);
 		assert.match(ran.out, /a new Pi on port \d+/);
 		assert.match(ran.out, /restoring… the Pi restarts as the restored one/);
-		assert.match(ran.out, /port \d+\. Open http:\/\/127\.0\.0\.1:\d+\/_p4\/sign-in\/owner\/#\S+$/m);
+		assert.match(ran.out, /port \d+\. Open http:\/\/127\.0\.0\.1:\d+\/_pi-roam\/sign-in\/owner\/#\S+$/m);
 		const status = await withInput(["status", "--pi", "two"], env, "");
 		assert.match(status.out, /running/);
 	});
@@ -1192,9 +1193,9 @@ export default defineFacet((host) => {
 		assert.match(ran.out, /Which machine:\n {2}1\) \S.*\n {2}2\) connect another…/);
 		assert.match(
 			ran.out,
-			/Connect it in the new Pi: open http:\/\/127\.0\.0\.1:\d+\/_p4\/sign-in\/owner\/#\S+, then/,
+			/Connect it in the new Pi: open http:\/\/127\.0\.0\.1:\d+\/_pi-roam\/sign-in\/owner\/#\S+, then/,
 		);
-		assert.match(ran.out, /port \d+\. Open http:\/\/127\.0\.0\.1:\d+\/_p4\/sign-in\/owner\/#\S+$/m);
+		assert.match(ran.out, /port \d+\. Open http:\/\/127\.0\.0\.1:\d+\/_pi-roam\/sign-in\/owner\/#\S+$/m);
 	});
 
 	it("refuses a second server on a data directory that has one", async (t) => {
@@ -1271,7 +1272,7 @@ export default defineFacet((host) => {
 	it("says a required plugin that failed to start, by its name and not what it threw, from the start and in status", async (t) => {
 		const copy = await copyApp();
 		t.after(() => copy.remove());
-		const home = await temporaryHome("p4-home-");
+		const home = await temporaryHome("pi-roam-home-");
 		t.after(() => rm(home, { recursive: true, force: true }));
 		const env = envWithHome(home);
 		// The plugins Pi can't run without alone, the chrome's server facet throwing.
@@ -1306,7 +1307,7 @@ export default defineFacet((host) => {
 	it("says a missing built-in plugins folder as a plugins refusal naming it, in start.json too", async (t) => {
 		const copy = await copyApp();
 		t.after(() => copy.remove());
-		const home = await temporaryHome("p4-home-");
+		const home = await temporaryHome("pi-roam-home-");
 		t.after(() => rm(home, { recursive: true, force: true }));
 		const env = envWithHome(home);
 		const shipped = join(copy.app, "plugins");
@@ -1332,7 +1333,7 @@ export default defineFacet((host) => {
 	it("refuses to restart onto a checkout the server would not start on, before it stops anything", async (t) => {
 		const copy = await copyApp();
 		// Its own directory, which the Pi's teardown removes once the Pi stopped.
-		const dataDir = await temporaryHome("p4-unbuilt-");
+		const dataDir = await temporaryHome("pi-roam-unbuilt-");
 		// The copy goes after the Pi's teardown, which stops it with the copy's command.
 		const pi = await supervisedPi(t, copy.command, dataDir, 60_000).finally(() => t.after(() => copy.remove()));
 		const before = await pi.serverPid();
@@ -1609,7 +1610,7 @@ export default defineFacet((host) => {
 	it("fails a start whose take guard stays held, naming the guard (slow)", async (t) => {
 		const { p4, dataDir } = await homeOf(t);
 		await mkdir(dataDir, { recursive: true, mode: 0o700 });
-		const guard = await processLock(`p4-socket:${serverSocket(dataDir)}`, context);
+		const guard = await processLock(`pi-roam-socket:${serverSocket(dataDir)}`, context);
 		t.after(() => guard.release());
 		const failed = await p4("server", "--port", "0");
 		assert.equal(failed.code, 1, failed.out);
@@ -1621,7 +1622,7 @@ export default defineFacet((host) => {
 	it("fails a background start whose supervisor's take guard stays held, its log naming the guard (slow)", async (t) => {
 		const { p4, dataDir, log } = await homeOf(t);
 		await mkdir(dataDir, { recursive: true, mode: 0o700 });
-		const guard = await processLock(`p4-socket:${supervisorSocket(dataDir)}`, context);
+		const guard = await processLock(`pi-roam-socket:${supervisorSocket(dataDir)}`, context);
 		t.after(() => guard.release());
 		const failed = await p4("--port", "0");
 		assert.equal(failed.code, 1, failed.out);
@@ -1704,7 +1705,7 @@ export default defineFacet((host) => {
 		];
 		// Holding the guard of the supervisor's socket keeps it before its socket is in place, listening on its
 		// temporary name (`local-socket.ts`): the stop reaches it there, at the earliest moment it can.
-		const guard = await processLock(`p4-socket:${supervisorSocket(dataDir)}`, context);
+		const guard = await processLock(`pi-roam-socket:${supervisorSocket(dataDir)}`, context);
 		const supervisor = spawn(process.execPath, [...SUPERVISOR, dataDir, dataDir, ...server], { stdio: "ignore" });
 		t.after(() => supervisor.kill("SIGKILL"));
 		const exited = new Promise<number | null>((resolve) => supervisor.once("exit", resolve));

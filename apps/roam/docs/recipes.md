@@ -2833,7 +2833,7 @@ import { within } from "@earendil-works/pi-roam/v1/testing";
 
 describe("the backup", () => {
   it("is given a folder on this device as its target by the owner", async () => {
-    const folder = await mkdtemp(join(tmpdir(), "p4-recipe-backup-"));
+    const folder = await mkdtemp(join(tmpdir(), "pi-roam-recipe-backup-"));
     try {
       const [pi, machine, backup] = await asServer(async (ctx) => [
         await (await ctx.get(Things, {})).pi({}, ctx),
@@ -4237,7 +4237,7 @@ let agents: CallerKey;
 
 // Every case gets its own server, and its own place on it.
 beforeEach(async () => {
-  folder = ids.folder(await mkdtemp(join(tmpdir(), "p4-recipe-ops-")));
+  folder = ids.folder(await mkdtemp(join(tmpdir(), "pi-roam-recipe-ops-")));
   t = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
   // People come from sign-ins; a test makes them with `person` and names the machine's owner with `owner`.
   owner = await machineOwner(t, context);

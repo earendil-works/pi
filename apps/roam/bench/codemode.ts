@@ -77,7 +77,7 @@ const AFTER = [10, 50, 100] as const;
 
 /** The worker rows on one fleet of `WORKERS` workers. */
 async function workers(): Promise<void> {
-	const root = await mkdtemp(join(tmpdir(), "p4-bench-codemode-"));
+	const root = await mkdtemp(join(tmpdir(), "pi-roam-bench-codemode-"));
 	try {
 		const fleet = await Fleet.start(ROAM, join(root, "fleet"), CMBENCH, process.env, WORKERS);
 		await fleet.run(async () => {
@@ -143,7 +143,7 @@ async function workers(): Promise<void> {
 async function replays(calls: number): Promise<number[]> {
 	const times: number[] = [];
 	for (let i = 0; i < REPLAYS; i++) {
-		const root = await mkdtemp(join(tmpdir(), "p4-bench-replay-"));
+		const root = await mkdtemp(join(tmpdir(), "pi-roam-bench-replay-"));
 		try {
 			times.push(await replay(join(root, "durable.sqlite"), calls));
 		} finally {

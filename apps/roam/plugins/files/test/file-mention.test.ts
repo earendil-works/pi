@@ -100,7 +100,7 @@ async function send(w: HarnessWorld, path: string, requestId: string): Promise<E
 }
 
 it("reads a mentioned file through the conversation's tools; Work withheld, the mention is unavailable: its ids, no text", async () => {
-	folder = await realpath(await mkdtemp(join(tmpdir(), "p4-file-mention-")));
+	folder = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-file-mention-")));
 	const path = join(folder, "deploy.md");
 	await writeFile(path, "step one\nstep two\n");
 	world = await harnessWorld(context, {

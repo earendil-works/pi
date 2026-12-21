@@ -403,9 +403,8 @@ names; facets register with `defineFacet`, the things layer's helpers (`thingSer
   inside a path segment (an app's piece, a tab key: `~v.pi.transcript.session`), since no name holds `/` or `~`. A
   plugin's HTTP routes live under `/x/<plugin>/` (`/x/acme.polls/export`); the base's own stay under `/_pi-roam/`
   (`route(path)` builds the path; sign-in serves `/_pi-roam/sign-in/`, `/_pi-roam/sign-out` and the invite page at
-  `INVITE_PATH`, `/_pi-roam/invite/`, base paths), each also under the old prefix `/_p4/` until step 3 of the rename
-  (`install.md`, "Open"), where the desktop apps ask, the owner link points, Radius's shell opens its sign-in, and
-  invite links made and pages loaded before the upgrade ask. No short aliases: they would bring the clashes back.
+  `INVITE_PATH`, `/_pi-roam/invite/`, base paths; the sign-in routes also under the old `/_p4/sign-in/`, where
+  Radius's shell opens its sign-in, `install.md`, "Open"). No short aliases: they would bring the clashes back.
   `VIEW_ID_PATTERN` is a view's or an app's id: dot-separated kebab-case parts, each starting with a letter, at most 256
   characters.
 - **Chord's name characters have no `~`:** `[a-z0-9@/._-]` (Chord's `design.md`, "Names"), and Pi Roam's plugin names
@@ -4933,8 +4932,8 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   owner's), `personOf` reads whom an identity is (`null`: unknown, or its person gone; version 3), `revokeIdentity` ends
   its sign-ins; `identities.ofProvider({ provider })` lists one provider's identities, each with its person, live
   (version 3, with `personOf`). `SignIns.rows.ofProvider({ provider })` lists one provider's sign-ins by subject (version 3). `SignInProviders` holds one value per provider (its name, title and
-  routes), served under `/_pi-roam/sign-in/<name>/` (a base path, as `/_pi-roam/sign-out` is, also under `/_p4/` until
-  step 3 of the rename: a page asked there posts there), public. A URL token rides in `?pi-roam-token=`.
+  routes), served under `/_pi-roam/sign-in/<name>/` (a base path, as `/_pi-roam/sign-out` is, also under the old
+  `/_p4/sign-in/<name>/`: a relay's page asked there posts there), public. A URL token rides in `?pi-roam-token=`.
   `RelayedIdentities` (`/v1/server/sign-in`, one value per relay by its name,
   [`radius-sharing.md`](https://github.com/earendil-works/pi/blob/main/apps/roam/docs/radius-sharing.md)) says who stands
   behind a request a relay (Chord's `HttpRelay`) verified: the owner, an identity (`provider`, `subject`), an admission
@@ -4947,7 +4946,7 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   `/v1/server`: the persons with a role at a live place at or below the workspace, or the owner flag, live; computed
   only while held), an admission likewise only while one of its sign-ins lives, and answers anyone else known or not 403
   `{ refused: "no-access", owner }`. On a relayed request the invite page (also at `INVITE_PATH<token>`, the token in
-  the path, its stylesheets and its post under `INVITE_PATH`, or under `/_p4/invite/` for a page asked there) redeems
+  the path, its stylesheets and its post under `INVITE_PATH`) redeems
   for the identity the relay names when the browser is signed in as no one: as the person who has it, else as a newcomer
   with it (a joiner's); the owner and a request naming no one are refused. The `owner` provider is built in: `pi-roam`
   asks the server for a one-time owner link (10 minutes, a fresh one drops the previous) over the data directory's
@@ -6255,8 +6254,8 @@ and clears the returned buffer in `finally`; a caller that uses `get` directly c
   sends a Radius machine's (never the Pi's own port): the owner's to any forward, no principal's only to a public one,
   anything else answered as unknown (404, 1008). The relay's upgrade answer names the forward origins' templates
   (`x-radius-forward-origin`, `x-radius-public-forward-origin`, a literal `{forward}`), which Pi Roam fills with a
-  forward's id. The `radius` sign-in provider (`/_pi-roam/sign-in/radius/`; the shell sends a signed-out frame to
-  `/_p4/sign-in/radius/` until step 2 of the rename, served too) is the sign-in plugin's route of the plugin's
+  forward's id. The `radius` sign-in provider (`/_pi-roam/sign-in/radius/`; the shell sends a signed-out frame to its
+  old address `/_p4/sign-in/radius/`, served too) is the sign-in plugin's route of the plugin's
   `RelayedIdentities` (`remote-identities.ts`): the owner as the machine's owner
   (identity `("pi.radius.remote-owner", <principal id>)`, not mapped to a person in the roster; when a verified roster
   includes the subject again, it can repair an old owner mapping without replacing the enrolled person), a Radius user
@@ -7517,7 +7516,7 @@ their folders' paths; no registration checks whose name it declares: section 2, 
 | worker | `SessionHarness` (`pi.harness.session`) | the open harness (`deadline` and `active`, Durable's `wake()` live, which the reporter sends; `objects`, the session's objects, `undefined` while no holding is applied; `env(location)`, the environment the installed parts give at a location a caller read (a file mention reads through it); `submit` takes a send's `mentions` callback, called after its one `ready` with the send's deadline) | kept, contributed by the harness, read by the transcript, the sessions plugin's reporter, the backup (its urgent commits), the mentions plugin's expansion and the harness's things tools' `where` section (`objects.here`: what the agents may make in the session, section 6) |
 | any | an app's own registries | `<plugin>Plugin.registry` in the app's contract: what other plugins contribute to the app, used as the app decides. The coding app's (section 20; in its web contract, `/v1/web/coding`, with their entry types, so any plugin contributes): `CodingRailSections` (`pi.coding.rail-sections`, version 2: the rail's header controls and groups, `{ slot, part, order, component }`, by order within their slot, each holding what it draws), `CodingRailRows` (`pi.coding.rail-rows`: a kind's rows' icon, line and menu items, the first in plugin order winning a kind), `CodingRailActions` (`pi.coding.rail-actions`: menu items on rows of any kind); each facet one array, a repeated part or id reported and the first kept; the session frame's parts are not the coding app's own but the transcript plugin's `SessionParts` (section 18); a contribution to an app's registry needs that app's plugin installed: without it, it is reported (`registry_undeclared`) and ignored | |
 
-The base's own registries for plugins (`/v1/server`, `/v1/worker`): `pi.server-runtime` (`ServerRuntime`, version 17; its
+The base's own registries for plugins (`/v1/server`, `/v1/worker`): `pi.server-runtime` (`ServerRuntime`, version 18; its
 `modelCatalogOrigin` is where the server fetches live model catalogs: `PI_ROAM_MODEL_CATALOG`'s origin, else pi.dev;
 `null` fetches none, `testServer`'s by default, its option `modelCatalogOrigin` a test's stand-in; `startCheck`,
 `failedStarts` and `log` are the restart's, section 21 "Plugins"; version 6 adds `config`, the config reader, section
@@ -7528,7 +7527,7 @@ config file through `configFile`, section 28; version 11 adds `plugins.policy`, 
 28; version 12 adds `excluded()`, the plugins excluded on purpose, which every host's reporter filters by, section 21
 "On and off"; version 13 adds `plugins.projection`, each listed plugin's switch as committed, section 21 "On and off";
 version 14 `plugins.recheck`; version 15 `newPlugin`; version 16 lets `startCheck` answer `policy`, a device policy the
-start would refuse, section 21 "Plugins"), `pi.config-files` (`ConfigFiles`: each plugin's config file declarations,
+start would refuse, section 21 "Plugins"; version 17 a source's `runs`; version 18 its state `needs_pi_roam`), `pi.config-files` (`ConfigFiles`: each plugin's config file declarations,
 section 28) and `pi.worker-runtime` (`WorkerRuntime`), which plugins read and never contribute to (a harness part holds
 session-scoped objects through `hold` (`/v1/worker`) instead; worker code that works with the session's store or
 directory, as the backup's, reads it), and `pi.worker-busy` (`WorkerBusy`), to which a plugin contributes its count of
@@ -9085,7 +9084,7 @@ address, desktop and phone alike:
   click is trusted (Base UI clicks a menu item for a key) or whether the link is still in the document (a menu closing
   on the click removes it first), and reads the link base at each click. Whether a click is a step is `navigate`'s, from
   the address: a link naming the modal route open over the same page (another section) moves in place ("Modal routes").
-  A link marked `data-p4-reactivate=""` can start a fresh visit to the screen shown, without another Back step. With
+  A link marked `data-pi-roam-reactivate=""` can start a fresh visit to the screen shown, without another Back step. With
   no modal route on either address, the link must name the same address or an arrival with the same target, explicit
   app or view, and piece. The page renews the screen on its entry, after any sheet stack closes. A control that goes
   somewhere but is no link (a button) calls `navigate(path)`.
@@ -9691,7 +9690,8 @@ or can't be fetched, installed or accepted by the candidate check, so the droppe
 remembers a failure only for a source that needs
 work: a failed update of one running what its list asks leaves it ready); Retry of a ready source running what its list
 asks fetches nothing ("nothing to retry"); the device policy's sources are the start's. `ControlPlugins` (version 7;
-version 10 adds `cancel` and a row's `needs_p4` naming the Pi Roam version that runs, `runs`)
+version 10 adds `cancel` and a row's `needs_p4` naming the Pi Roam version that runs, `runs`; version 13 names that
+state `needs_pi_roam`)
 carries its rows, the schedule and its methods; the chip counts the updates. `pi-roam plugin install <source> [--yes]`
 shows the preview and asks first (`--yes` doesn't; without a terminal `--yes` is needed), a relative folder from the
 working folder; `remove <source>`, `update [<source>]`, `retry <source>` (a source by its key, its label as `sources`

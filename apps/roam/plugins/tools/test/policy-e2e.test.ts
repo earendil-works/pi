@@ -50,7 +50,7 @@ let piTools: CodingToolsId;
 let by: { readonly kind: "person"; readonly person: PersonId };
 
 before(async () => {
-	root = await realpath(await mkdtemp(join(tmpdir(), "p4-ana-")));
+	root = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-ana-")));
 	// The Pi's own config folder is its data folder in a test server: the file is there before its first start.
 	const dataDir = join(root, "data");
 	await mkdir(dataDir, { mode: 0o700 });

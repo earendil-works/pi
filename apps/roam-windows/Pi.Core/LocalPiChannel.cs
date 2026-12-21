@@ -58,20 +58,20 @@ public sealed class LocalPiChannel(string dataDirectory, string key) : IPiChanne
 	public string Key => key;
 
 	/// <summary>
-	/// The name of the pipe of the server on <paramref name="dataDirectory"/> (without <c>\\.\pipe\</c>), as p4 names it
-	/// (<c>pipeOf</c>): <c>p4-</c> and 32 hex digits of the SHA-256 of its socket path in lower case, since Windows names
-	/// a file whatever its letters' case.
+	/// The name of the pipe of the server on <paramref name="dataDirectory"/> (without <c>\\.\pipe\</c>), as Pi Roam
+	/// names it (<c>pipeOf</c>): <c>pi-roam-</c> and 32 hex digits of the SHA-256 of its socket path in lower case, since
+	/// Windows names a file whatever its letters' case.
 	/// </summary>
 	public static string PipeName(string dataDirectory)
 	{
 		string socket = Path.Join(dataDirectory, "server.sock").ToLowerInvariant();
-		return "p4-" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(socket)))[..32];
+		return "pi-roam-" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(socket)))[..32];
 	}
 
-	/// <summary>The holder's proof for <paramref name="nonce"/> under <paramref name="key"/>, as p4 makes it.</summary>
+	/// <summary>The holder's proof for <paramref name="nonce"/> under <paramref name="key"/>, as Pi Roam makes it.</summary>
 	public static string ProofOf(string key, string nonce) =>
 		Convert.ToHexStringLower(HMACSHA256.HashData(Encoding.UTF8.GetBytes(key), Encoding.UTF8.GetBytes(
-			"p4-channel-v1\0" + nonce)));
+			"pi-roam-channel-v1\0" + nonce)));
 
 	/// <inheritdoc/>
 	public async Task<Uri> ConnectAsync(CancellationToken cancellation)

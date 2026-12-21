@@ -63,7 +63,8 @@ import { checkSources } from "./update-checks.ts";
 
 /** The plugin sources' object: the rows, the checks' schedule, and every source method (with `add`: look up and install). */
 export const SourcesObject = controlPlugin.local("sources", {
-	version: 2,
+	// 3: a source's state `needs_p4` is `needs_pi_roam` (`SourceState`).
+	version: 3,
 	params: {},
 	members: {
 		rows: SourceRowOrder,
@@ -641,8 +642,8 @@ function stateOf(source: ListedSource, step: Step | undefined): SourceState {
 	switch (state.kind) {
 		case "failed":
 			return { kind: "failed", why: state.why, at: state.at };
-		case "needs_p4":
-			return { kind: "needs_p4", range: state.range, runs: state.runs };
+		case "needs_pi_roam":
+			return { kind: "needs_pi_roam", range: state.range, runs: state.runs };
 		default:
 			return state;
 	}

@@ -19,11 +19,11 @@ import { piSettings } from "./page-tools.ts";
  * and claimed the page, so nothing is still on its way.
  */
 const KEPT = `(async () => {
-	const shell = await caches.match("/", { cacheName: "p4-app-shell" });
+	const shell = await caches.match("/", { cacheName: "pi-roam-app-shell" });
 	if (shell === undefined) return "no page";
 	const script = /src="(\\/_chord\\/web\\/base\\.[^"]+)"/.exec(await shell.text())?.[1];
 	if (script === undefined || (await caches.match(script)) === undefined) return "no base bundle";
-	if ((await caches.match("/tokens.css", { cacheName: "p4-app-shell" })) === undefined) return "no tokens";
+	if ((await caches.match("/tokens.css", { cacheName: "pi-roam-app-shell" })) === undefined) return "no tokens";
 	return "kept";
 })()`;
 
@@ -117,7 +117,7 @@ describe("the installable app in a browser", { skip: BROWSER_SKIP }, () => {
 		page = await openPage({ plugins: [], as: owner, viewport: PHONE }, context);
 		await page.open(await piSettings(page));
 		await page.browser.wait("navigator.serviceWorker.controller !== null");
-		await page.browser.evaluate(`(async () => (await caches.open("p4-app-shell")).delete("/tokens.css"))()`);
+		await page.browser.evaluate(`(async () => (await caches.open("pi-roam-app-shell")).delete("/tokens.css"))()`);
 		await page.browser.call("Storage.overrideQuotaForOrigin", { origin: page.origin, quotaSize: 1 });
 		assert.equal(
 			await page.browser.evaluate<string>(

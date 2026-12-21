@@ -22,7 +22,6 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { Http, type HttpRequest, type HttpResponse, People, type Spent } from "@earendil-works/pi-roam/v1/server";
-import { asRequested, baseRoutes } from "./base-routes.ts";
 import { browserLabel } from "./browser-label.ts";
 import {
 	RelayedIdentities,
@@ -40,11 +39,7 @@ import { maySignIn, type Relayed, relayedOf, signInAs } from "./relayed.ts";
 /** The invite provider's name: the provider its sign-ins name. */
 export const INVITE = "invite";
 
-/**
- * Serves the invite provider on `host`: its title, and the page behind the base's invite address (`INVITE_PATH`, also
- * under the old prefix, `baseRoutes`, for invite links made and pages loaded before the upgrade; a page asked there
- * names its addresses there).
- */
+/** Serves the invite provider on `host`: its title, and the page behind the base's invite address (`INVITE_PATH`). */
 export function serveInvite(host: FacetHost<PiRoamPrincipal>): void {
 	contribute(host, signInPlugin.id("invite"), (self) => {
 		const relays = self.registry(RelayedIdentities);
@@ -52,19 +47,19 @@ export function serveInvite(host: FacetHost<PiRoamPrincipal>): void {
 			public: true as const,
 			handler: async (request: HttpRequest): Promise<HttpResponse> => ({
 				kind: "html",
-				body: inviteLinkPage(asRequested(INVITE_PATH, request.path), request.nonce),
+				body: inviteLinkPage(INVITE_PATH, request.nonce),
 			}),
 		};
 		// No routes under the providers' prefix: an invite link points at the base's address, served below.
 		self.contribute(SignInProviders, { name: INVITE, title: messages.message("invite"), routes: {} });
 		self.contribute(Http, {
-			routes: baseRoutes({
+			routes: {
 				[`GET ${INVITE_PATH}`]: page,
 				// The token in the path: a link through a relay (a sign-in on the way may lose a fragment).
 				[`GET ${INVITE_PATH}:token`]: page,
 				[`GET ${INVITE_PATH}link.css`]: { public: true, handler: linkStylesheet },
 				[`POST ${INVITE_PATH}`]: { public: true, handler: (request, ctx) => redeem(relays.value, request, ctx) },
-			}),
+			},
 		});
 	});
 }

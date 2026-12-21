@@ -171,7 +171,7 @@ function damage(staged: string, change: (database: DatabaseSync, table: string) 
 }
 
 it("checks nothing for a staged Pi that keeps no secret", async () => {
-	const staged = await mkdtemp(join(tmpdir(), "p4-staged-"));
+	const staged = await mkdtemp(join(tmpdir(), "pi-roam-staged-"));
 	const newPi = await testServer({}, context);
 	try {
 		await mkdir(join(staged, "server"));

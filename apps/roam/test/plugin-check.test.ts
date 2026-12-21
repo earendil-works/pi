@@ -55,7 +55,7 @@ async function check(
 	t: { after: (fn: () => Promise<void>) => void },
 	files: Record<string, string>,
 ): Promise<string[]> {
-	const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-check-")));
+	const dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-check-")));
 	t.after(() => rm(dir, { recursive: true, force: true }));
 	for (const [path, text] of Object.entries(files)) {
 		await mkdir(dirname(join(dir, path)), { recursive: true });
@@ -71,7 +71,7 @@ function shown({ level, path, text }: CheckFinding): string {
 
 describe("pi-roam plugin check", () => {
 	it("finds nothing in the scaffold's output, nor in the plain repository", async (t) => {
-		const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-check-")));
+		const dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-check-")));
 		t.after(() => rm(dir, { recursive: true, force: true }));
 		const made = await scaffoldPlugin(
 			{ folder: join(dir, "hello"), name: "acme.hello" as PluginName, description: "A starter." },
@@ -264,7 +264,7 @@ describe("pi-roam plugin check", () => {
 	});
 
 	it("reads a layout-B maker and contract through a src/ that links inside the repository, never one linking out", async (t) => {
-		const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-check-")));
+		const dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-check-")));
 		t.after(() => rm(dir, { recursive: true, force: true }));
 		const { "plugin.ts": maker, "server.ts": server, ...top } = plugin();
 		delete top["contract.ts"];
@@ -284,7 +284,7 @@ describe("pi-roam plugin check", () => {
 		]);
 		await rm(join(dir, "source", "contract.ts"));
 
-		const outside = await realpath(await mkdtemp(join(tmpdir(), "p4-check-outside-")));
+		const outside = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-check-outside-")));
 		t.after(() => rm(outside, { recursive: true, force: true }));
 		await writeFile(join(outside, "plugin.ts"), maker!);
 		await writeFile(join(outside, "server.ts"), server!);
@@ -297,7 +297,7 @@ describe("pi-roam plugin check", () => {
 
 	// The two consumers the check counts as Node and the facets' builds resolve them (Astra's recheck r3): what it judges.
 	it("own.ts reached as Node and as a server facet's build resolve these exports, which the check reports", async (t) => {
-		const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-check-")));
+		const dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-check-")));
 		t.after(() => rm(dir, { recursive: true, force: true }));
 		const files = withPackage({ ...plugin(), "own.ts": 'export const own = "own";\n' }, (pkg) => {
 			pkg.exports = {
@@ -328,7 +328,7 @@ describe("pi-roam plugin check", () => {
 
 	it("an unreadable folder of the package outside every export's folder is never read", async (t) => {
 		const files = { ...plugin(), "cache/data": "x" };
-		const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-check-")));
+		const dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-check-")));
 		t.after(async () => {
 			await chmod(join(dir, "cache"), 0o700);
 			await rm(dir, { recursive: true, force: true });

@@ -149,7 +149,7 @@ let pageErrors: { readonly steps: ReloadReport["plugins"][]; published(plugins: 
 let own: ReturnType<typeof withCancel>;
 
 beforeEach(async () => {
-	dataDir = await mkdtemp(join(tmpdir(), "p4-applying-"));
+	dataDir = await mkdtemp(join(tmpdir(), "pi-roam-applying-"));
 	await mkdir(join(dataDir, "server"));
 	records = await ApplyRecords.open(dataDir, (error) => assert.fail(String(error)));
 	failures = new PluginFailures();

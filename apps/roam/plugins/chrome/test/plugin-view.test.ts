@@ -31,7 +31,7 @@ const README = `# Docs probe\n\n${Array.from({ length: 120 }, (_, i) => `Paragra
 let dir: string;
 
 before(async () => {
-	dir = await mkdtemp(join(tmpdir(), "p4-plugin-view-"));
+	dir = await mkdtemp(join(tmpdir(), "pi-roam-plugin-view-"));
 	const probe = join(dir, "docs-probe");
 	await mkdir(join(probe, "docs"), { recursive: true });
 	await writeFile(

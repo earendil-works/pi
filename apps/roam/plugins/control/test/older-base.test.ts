@@ -37,7 +37,7 @@ it(
 	async (t) => {
 		const copy = await copyApp();
 		await olderBase(copy);
-		const dataDir = await temporaryHome("p4-older-base-");
+		const dataDir = await temporaryHome("pi-roam-older-base-");
 		// The remote is private: add the probe to the copy's control facet, using its own contract.
 		const facet = join(copy.app, "plugins", "control", "server.ts");
 		const server = await readFile(facet, "utf8");

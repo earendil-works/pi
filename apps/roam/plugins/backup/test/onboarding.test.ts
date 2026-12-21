@@ -108,7 +108,7 @@ import {
  */
 async function backedUp(world: BackupWorld, device: string): Promise<void> {
 	const opened = await storeWithWriter();
-	const state = await mkdtemp(join(tmpdir(), "p4-onboarding-state-"));
+	const state = await mkdtemp(join(tmpdir(), "pi-roam-onboarding-state-"));
 	try {
 		for (const n of [1, 2, 3]) await opened.add(n);
 		const files = new NodeExecutionEnv({ cwd: world.folder });
@@ -924,7 +924,7 @@ async function folderOn(t: TestServer, path: string): Promise<TargetChoice> {
  */
 async function restoredEndToEnd(t: TestContext, typed: "right" | "none"): Promise<void> {
 	{
-		const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-onboarding-")));
+		const dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-onboarding-")));
 		const folder = join(dir, "backups");
 		await mkdir(folder);
 		// Workers stay up past their first flush (the test server's 300 ms would stop them first).

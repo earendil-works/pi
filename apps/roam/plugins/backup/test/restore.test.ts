@@ -130,7 +130,7 @@ type Listed = Awaited<ReturnType<SessionSyncStore["sessions"]>>["sessions"];
 
 describe("a Pi restored", () => {
 	it("has its sessions back, a deleted one gone, and goes on uploading the same history", async () => {
-		const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-restore-")));
+		const dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-restore-")));
 		const folder = join(dir, "backups");
 		await mkdir(folder);
 		// Workers stay up past their first flush (the test server's 300 ms would stop them first).
@@ -213,7 +213,7 @@ async function archived(world: Awaited<ReturnType<typeof storeWithWriter>>) {
 
 describe("which backup", () => {
 	it("is refused without a device when the folder holds several Pis', and with one it does not hold", async () => {
-		const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-restore-choose-")));
+		const dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-restore-choose-")));
 		const writer = await storeWithWriter();
 		try {
 			const folder = join(dir, "backups");
@@ -311,7 +311,7 @@ describe("which backup", () => {
 	it("is none for a first server backup cut off before its first slot: nothing offered, refused", async () => {
 		// Reviewers' reproduction (Astra, ERNDL-1269, recheck): an interrupted first backup left a store with no slot,
 		// which was offered and "restored" as an empty Pi.
-		const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-restore-empty-")));
+		const dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-restore-empty-")));
 		try {
 			const folder = join(dir, "backups");
 			await mkdir(folder);
@@ -330,7 +330,7 @@ describe("which backup", () => {
 	});
 
 	it("is refused into a data directory that holds anything: a restore writes a new Pi only", async () => {
-		const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-restore-full-")));
+		const dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-restore-full-")));
 		try {
 			const pi = join(dir, "pi");
 			await mkdir(pi, { mode: 0o700 });
@@ -348,7 +348,7 @@ describe("what a restore takes", () => {
 	it("takes a session by the slot at its history's head, whatever order the listing has", async () => {
 		// Reviewers' reproduction (Astra, ERNDL-1269, recheck; Opus S2): a folder listing its slots newest first made the
 		// restore read the oldest slot's device as the owner, and leave the session out.
-		const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-restore-owner-")));
+		const dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-restore-owner-")));
 		const writer = await storeWithWriter();
 		try {
 			const folder = join(dir, "backups");
@@ -387,7 +387,7 @@ describe("what a restore takes", () => {
 	it("that fails hands out no more sessions and joins the pulls started before it rejects", async () => {
 		// Reviewers' reproduction (Astra, ERNDL-1269, recheck): a failed pull rejected the restore while a sibling pull
 		// still wrote into the data directory the caller would clean up.
-		const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-restore-join-")));
+		const dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-restore-join-")));
 		const writer = await storeWithWriter();
 		try {
 			const folder = join(dir, "backups");

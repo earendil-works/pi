@@ -74,7 +74,7 @@ describe("the tools switch under device policy", () => {
 	beforeEach(async () => {
 		// This describe's own world: the one the file's hook made has no device policy folder.
 		await w.close();
-		admin = await realpath(await mkdtemp(join(tmpdir(), "p4-radius-admin-")));
+		admin = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-radius-admin-")));
 		w = await radiusWorld({ admin: { folder: admin } });
 	});
 

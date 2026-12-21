@@ -119,7 +119,7 @@ async function mentionWorld(
 	addressOf: (path: readonly WorkspaceId[]) => string,
 	field: string,
 ): Promise<MentionWorld> {
-	const work = await realpath(await mkdtemp(join(tmpdir(), "p4-skill-mention-")));
+	const work = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-skill-mention-")));
 	// Its folder named apart from it: the files' source would find a folder named like the query, and might be first.
 	await mkdir(join(work, ".pi/skills/rv"), { recursive: true });
 	await writeFile(

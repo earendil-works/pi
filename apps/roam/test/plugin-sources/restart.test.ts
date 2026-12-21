@@ -2,9 +2,10 @@
 // `plugin-sources.ts`): a copy counts only whole (its repository there), a `pi.json` that can't be read at the start
 // changes none of its sources, an unshadowed app source brings back exactly its approved artifact (the file's copy
 // stops), a restored pending update keeps its committed target wanted, and a follow takes exactly the artifact its case
-// names; a copy asking for another p4 is listed needs_p4 with the p4 that runs; a pending update linked at the start
-// whose plugins the selection would refuse goes back to the copy that ran; the sources' folders are private. Git through `file://` bare repositories; no network. Each case its own
-// server: every case changes the sources and restarts.
+// names; a copy asking for another Pi Roam is listed needs_pi_roam with the Pi Roam that runs; a pending update linked
+// at the start whose plugins the selection would refuse goes back to the copy that ran; the sources' folders are
+// private. Git through `file://` bare repositories; no network. Each case its own server: every case changes the
+// sources and restarts.
 
 import assert from "node:assert/strict";
 import { chmod, readdir, readlink, rm, stat, unlink, writeFile } from "node:fs/promises";
@@ -54,15 +55,15 @@ describe("a copy counts only whole", () => {
 	});
 });
 
-describe("a copy asking for another p4", () => {
-	// Design §3.7: `needs_p4` says the p4 that runs beside the range (`runs`).
-	it("is listed needs_p4 with its range and the p4 that runs, still linked", async () => {
+describe("a copy asking for another Pi Roam", () => {
+	// Design §3.7: `needs_pi_roam` says the Pi Roam that runs beside the range (`runs`).
+	it("is listed needs_pi_roam with its range and the Pi Roam that runs, still linked", async () => {
 		const folder = await temp();
 		await write(folder, plugin("ana.peer"));
 		const { server, sources } = await serve();
 		const first = staged(await sources.stage(folder, undefined, context));
 		await sources.submit([{ kind: "add", staged: first, turnOn: [] }], context);
-		// A p4 upgrade later, or here its package asking for one far ahead.
+		// A Pi Roam upgrade later, or here its package asking for one far ahead.
 		await writeFile(
 			join(folder, "package.json"),
 			JSON.stringify({
@@ -73,8 +74,8 @@ describe("a copy asking for another p4", () => {
 		);
 		const { list } = await restarted(server);
 		const [row] = list.sources;
-		assert.equal(row?.state.kind, "needs_p4");
-		assert.ok(row?.state.kind === "needs_p4");
+		assert.equal(row?.state.kind, "needs_pi_roam");
+		assert.ok(row?.state.kind === "needs_pi_roam");
 		assert.equal(row.state.range, ">=99.0.0");
 		assert.match(row.state.runs, /^\d+\.\d+\.\d+/);
 		assert.notEqual(row.running, null, "its plugins still load");

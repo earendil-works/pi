@@ -108,7 +108,7 @@ describe("a crash", () => {
 			(n) => n === 1,
 		);
 		// What a crash now leaves on disk: a copy of the store as it is (the row written before `making`, no commit).
-		const crashed = join(await mkdtemp(join(tmpdir(), "p4-crash-")), "store.sqlite");
+		const crashed = join(await mkdtemp(join(tmpdir(), "pi-roam-crash-")), "store.sqlite");
 		t.after(() => rm(dirname(crashed), { recursive: true, force: true }));
 		const db = new DatabaseSync(w.path, { readOnly: true });
 		db.exec(`VACUUM INTO '${crashed}'`);
@@ -153,7 +153,7 @@ describe("a crash", () => {
 			(n) => n === 2,
 		);
 		assert.equal(w.runs("pi.things.making"), 2);
-		const crashed = join(await mkdtemp(join(tmpdir(), "p4-crash-")), "store.sqlite");
+		const crashed = join(await mkdtemp(join(tmpdir(), "pi-roam-crash-")), "store.sqlite");
 		t.after(() => rm(dirname(crashed), { recursive: true, force: true }));
 		const db = new DatabaseSync(w.path, { readOnly: true });
 		db.exec(`VACUUM INTO '${crashed}'`);
@@ -206,7 +206,7 @@ describe("a crash", () => {
 	});
 
 	it("right after the commit (its `making` job not settled yet): the next start runs `made`, no `deleted`", async (t) => {
-		const crashed = join(await mkdtemp(join(tmpdir(), "p4-crash-")), "store.sqlite");
+		const crashed = join(await mkdtemp(join(tmpdir(), "pi-roam-crash-")), "store.sqlite");
 		t.after(() => rm(dirname(crashed), { recursive: true, force: true }));
 		// What a crash at the moment the make's commit returned leaves on disk: the thing and its `made` job committed,
 		// its `making` job still running.
@@ -298,7 +298,7 @@ describe("a crash loop", () => {
 		t.after(() => Promise.all(opened.map((each) => each.close(context))));
 		let crashes = 0;
 		for (;;) {
-			const crashed = join(await mkdtemp(join(tmpdir(), "p4-loop-")), "store.sqlite");
+			const crashed = join(await mkdtemp(join(tmpdir(), "pi-roam-loop-")), "store.sqlite");
 			t.after(() => rm(dirname(crashed), { recursive: true, force: true }));
 			const db = new DatabaseSync(w.path, { readOnly: true });
 			db.exec(`VACUUM INTO '${crashed}'`);

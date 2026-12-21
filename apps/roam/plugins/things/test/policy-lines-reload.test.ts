@@ -36,7 +36,7 @@ const MARKED = `document.querySelector('[data-things-policy-line="pi"][data-relo
 
 describe("the Settings face's lock line, across a reload of the things page facet", { skip: BROWSER_SKIP }, () => {
 	it("is drawn by the new code once an edit of its component is applied (desktop)", async () => {
-		const dir = await mkdtemp(join(tmpdir(), "p4-things-copy-"));
+		const dir = await mkdtemp(join(tmpdir(), "pi-roam-things-copy-"));
 		const copy = join(dir, "things");
 		await cp(THINGS, copy, { recursive: true, filter: (path) => basename(path) !== "test" });
 		const page = await openPage(

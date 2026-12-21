@@ -19,7 +19,7 @@ let dir: string;
 let path: string | undefined;
 
 beforeEach(async () => {
-	dir = await mkdtemp(join(tmpdir(), "p4-ssh-master-"));
+	dir = await mkdtemp(join(tmpdir(), "pi-roam-ssh-master-"));
 	path = process.env.PATH;
 });
 

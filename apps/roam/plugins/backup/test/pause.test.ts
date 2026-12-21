@@ -19,7 +19,7 @@ import { MAX_PAUSE_MS, PausedOutbox } from "../pause.ts";
 async function withPause(
 	test: (world: Awaited<ReturnType<typeof storeWithWriter>> & { pause: PausedOutbox; dir: string }) => Promise<void>,
 ): Promise<void> {
-	const dir = await mkdtemp(join(tmpdir(), "p4-backup-pause-"));
+	const dir = await mkdtemp(join(tmpdir(), "pi-roam-backup-pause-"));
 	const opened = await storeWithWriter();
 	mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
 	try {
@@ -97,7 +97,7 @@ describe("a paused store's outbox", () => {
 	it("runs a check due as uploads resume before the resume: no pause is marked again on a running store", async () => {
 		// Reviewers' reproduction (Astra, ERNDL-1269, 2026-12-03): a commit's check, its new time still being written,
 		// landed after the resume: `paused.json` came back and a running store's commits were due for a drop a month on.
-		const dir = await mkdtemp(join(tmpdir(), "p4-backup-pause-race-"));
+		const dir = await mkdtemp(join(tmpdir(), "pi-roam-backup-pause-race-"));
 		const opened = await storeWithWriter();
 		const files = new NodeExecutionEnv({ cwd: dir });
 		const writing = Promise.withResolvers<void>();

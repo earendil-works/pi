@@ -117,7 +117,7 @@ function addressOf(opened: Opened, path: readonly WorkspaceId[]): string {
 
 /** The world at `viewport`, its page on the session or the start screen at Global. */
 async function mentionWorld(viewport: Viewport, opened: Opened = "session"): Promise<MentionWorld> {
-	const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-file-mention-")));
+	const dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-file-mention-")));
 	await mkdir(join(dir, "src"));
 	await writeFile(join(dir, "src", "app.ts"), "export const app = 1;");
 	await writeFile(join(dir, "zqabc.txt"), "burst");

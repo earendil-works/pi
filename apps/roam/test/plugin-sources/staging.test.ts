@@ -1,7 +1,7 @@
 // Staging a plugin source (`src/plugin-sources/staging.ts`): the inert preview. npm through a stand-in npm (a Node
 // script answering `view` from a table and `pack` with fixture tarballs, logging every command), git through `file://`
 // bare repositories; nothing reaches the network. Resolution (npm's newest fitting version; git's refs exactly), the
-// owned copy (`.p4-copy` first, `copy.json` last), the walk's refusals, the reads (manifests, makers, packages, peers),
+// owned copy (`.pi-roam-copy` first, `copy.json` last), the walk's refusals, the reads (manifests, makers, packages, peers),
 // folder sources in place, and that nothing of a package runs and no dependency is installed.
 
 import assert from "node:assert/strict";
@@ -32,7 +32,7 @@ after(async () => {
 
 /** A new temporary folder (its real path). */
 async function temp(): Promise<string> {
-	const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-staging-")));
+	const dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-staging-")));
 	made.push(dir);
 	return dir;
 }
@@ -200,7 +200,7 @@ describe("stage: npm", () => {
 		assert.deepEqual(result.against, { generation: 3, revision: 0 });
 		assert.deepEqual(await npmRan(npm.log), ["view", "pack"]);
 		const copy = join(pi.copies, result.copy ?? "");
-		assert.deepEqual((await readdir(copy)).sort(), [".p4-copy", "copy.json", "package"]);
+		assert.deepEqual((await readdir(copy)).sort(), [".pi-roam-copy", "copy.json", "package"]);
 		assert.deepEqual(JSON.parse(await readFile(join(copy, "copy.json"), "utf8")), {
 			source: "npm:@acme/polls",
 			request: "npm:@acme/polls",

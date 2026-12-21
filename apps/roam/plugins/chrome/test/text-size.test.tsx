@@ -58,7 +58,7 @@ function press(selector: string | null, keys: Press): KeyboardEvent {
 }
 
 /** The root's font size the page shows ("" at the page's own) and the size kept for the device. */
-const size = () => [document.documentElement.style.fontSize, localStorage.getItem("p4.chrome.text-size")];
+const size = () => [document.documentElement.style.fontSize, localStorage.getItem("pi-roam.chrome.text-size")];
 
 const EQUAL = { key: "=", code: "Equal", ctrlKey: true } as const;
 const MINUS = { key: "-", code: "Minus", ctrlKey: true } as const;

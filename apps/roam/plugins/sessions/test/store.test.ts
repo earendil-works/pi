@@ -1016,7 +1016,7 @@ describe("a store written before home was the default", () => {
 	});
 
 	it("opens with today's code: the defaults' null and A's own folder read as they were written", async (t) => {
-		const dir = await mkdtemp(join(tmpdir(), "p4-sessions-old-"));
+		const dir = await mkdtemp(join(tmpdir(), "pi-roam-sessions-old-"));
 		t.after(() => rm(dir, { recursive: true, force: true }));
 		const path = join(dir, "store.sqlite");
 		const folder = "/home/ann/p4-work/pi/s-old";
@@ -1089,7 +1089,7 @@ describe("a store written at agents version 2 (with stand-in names, before the m
 	});
 
 	it("opens with today's code: each row's main conversation is its root, its stand-in kept", async (t) => {
-		const dir = await mkdtemp(join(tmpdir(), "p4-sessions-v2-"));
+		const dir = await mkdtemp(join(tmpdir(), "pi-roam-sessions-v2-"));
 		t.after(() => rm(dir, { recursive: true, force: true }));
 		const path = join(dir, "store.sqlite");
 		await on(path, [{ name: SESSIONS, facet: old }], async (host) => {
@@ -1194,7 +1194,7 @@ describe("a store written before Windows folders (location columns at version 1,
 	});
 
 	it("opens with today's code: the old POSIX folders read as written, a Windows folder is stored beside them", async (t) => {
-		const dir = await mkdtemp(join(tmpdir(), "p4-sessions-paths-"));
+		const dir = await mkdtemp(join(tmpdir(), "pi-roam-sessions-paths-"));
 		t.after(() => rm(dir, { recursive: true, force: true }));
 		const path = join(dir, "store.sqlite");
 		const folder = "/home/ann/webshop";
@@ -1266,7 +1266,7 @@ describe("a store written before scratch folders (the defaults' cells at version
 	});
 
 	it("opens with today's code: a folder reads as a folder choice, `null` stays (now a scratch folder on This device)", async (t) => {
-		const dir = await mkdtemp(join(tmpdir(), "p4-sessions-scratch-"));
+		const dir = await mkdtemp(join(tmpdir(), "pi-roam-sessions-scratch-"));
 		t.after(() => rm(dir, { recursive: true, force: true }));
 		const path = join(dir, "store.sqlite");
 		const folder = "/home/ann/webshop";
@@ -1425,7 +1425,7 @@ describe("a store written before the subagents list (conversations at version 3)
 		});
 
 	it("lists the registered subagents, a stale unregistered row until a whole report removes it; none forked", async (t) => {
-		const dir = await mkdtemp(join(tmpdir(), "p4-sessions-subagents-"));
+		const dir = await mkdtemp(join(tmpdir(), "pi-roam-sessions-subagents-"));
 		t.after(() => rm(dir, { recursive: true, force: true }));
 		const path = join(dir, "store.sqlite");
 		await written(path);
@@ -1434,7 +1434,7 @@ describe("a store written before the subagents list (conversations at version 3)
 
 	// A backup taken before the change restores the old rows: the restored store's first open migrates them alike.
 	it("migrates a store restored from a backup taken before", async (t) => {
-		const dir = await mkdtemp(join(tmpdir(), "p4-sessions-subagents-"));
+		const dir = await mkdtemp(join(tmpdir(), "pi-roam-sessions-subagents-"));
 		t.after(() => rm(dir, { recursive: true, force: true }));
 		const path = join(dir, "store.sqlite");
 		await written(path);
@@ -1494,7 +1494,7 @@ describe("a store written before `active` (agents at version 4)", () => {
 	});
 
 	it("opens with today's code: an old row has no task that can run, its pending kept until a report", async (t) => {
-		const dir = await mkdtemp(join(tmpdir(), "p4-sessions-active-"));
+		const dir = await mkdtemp(join(tmpdir(), "pi-roam-sessions-active-"));
 		t.after(() => rm(dir, { recursive: true, force: true }));
 		const path = join(dir, "store.sqlite");
 		await on(path, [{ name: SESSIONS, facet: old }], async (host) => {

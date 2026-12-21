@@ -91,7 +91,7 @@ describe("shown", () => {
 
 describe("nodeNpm", () => {
 	it("finds only the bundled npm in Unix, Windows and Homebrew layouts", async (t) => {
-		const root = await mkdtemp(join(tmpdir(), "p4-node-"));
+		const root = await mkdtemp(join(tmpdir(), "pi-roam-node-"));
 		t.after(() => rm(root, { recursive: true, force: true }));
 		for (const [executable, prefix] of [
 			["unix/bin/node", "unix/lib"],
@@ -108,7 +108,7 @@ describe("nodeNpm", () => {
 	});
 
 	it("ignores a sibling libexec for Windows and other layouts without bin/node", async (t) => {
-		const root = await mkdtemp(join(tmpdir(), "p4-node-"));
+		const root = await mkdtemp(join(tmpdir(), "pi-roam-node-"));
 		t.after(() => rm(root, { recursive: true, force: true }));
 		const cli = join(root, "libexec", "lib", "node_modules", "npm", "bin", "npm-cli.js");
 		await mkdir(dirname(cli), { recursive: true });

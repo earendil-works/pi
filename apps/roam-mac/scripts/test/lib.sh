@@ -2,7 +2,7 @@
 # What the release scripts' tests share (scripts/test-scripts.sh sources it, from apps/roam-mac): a scratch folder that
 # goes with the test, an app holding Sparkle as the Release build embeds it, and expectations on a script's outcome.
 
-scratch="$(mktemp -d "${TMPDIR:-/tmp}/p4-mac-script-test.XXXXXX")"
+scratch="$(mktemp -d "${TMPDIR:-/tmp}/pi-roam-mac-script-test.XXXXXX")"
 trap 'chmod -R u+rwx "$scratch" 2>/dev/null; rm -rf "$scratch"' EXIT
 # A command that fails a test by `set -e` says which, where: else a quiet one (a `codesign >/dev/null 2>&1`) ends the
 # test with nothing said.

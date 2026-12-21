@@ -1118,7 +1118,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1598: the server's runtime is version 2 (home replaced workRoot)",
 		file: "src/api/v1/server.ts",
-		find: '("pi.server-runtime", { version: 17 })',
+		find: '("pi.server-runtime", { version: 18 })',
 		replace: '("pi.server-runtime", { version: 1 })',
 		tests: ["test/server-home.test.ts"],
 		fails: "the version 1 reader waiting",
@@ -1126,7 +1126,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1538: the server's runtime is version 3 (stateDir and cacheDir)",
 		file: "src/api/v1/server.ts",
-		find: '("pi.server-runtime", { version: 17 })',
+		find: '("pi.server-runtime", { version: 18 })',
 		replace: '("pi.server-runtime", { version: 2 })',
 		tests: ["test/server-home.test.ts"],
 		fails: "the version 2 reader waiting",
@@ -1134,7 +1134,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the server's runtime is version 4 (modelCatalogOrigin)",
 		file: "src/api/v1/server.ts",
-		find: '("pi.server-runtime", { version: 17 })',
+		find: '("pi.server-runtime", { version: 18 })',
 		replace: '("pi.server-runtime", { version: 3 })',
 		tests: ["test/server-home.test.ts"],
 		fails: "the version 3 reader waiting",
@@ -1142,7 +1142,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1893: the server's runtime is version 5 (startCheck, failedStarts, log)",
 		file: "src/api/v1/server.ts",
-		find: '("pi.server-runtime", { version: 17 })',
+		find: '("pi.server-runtime", { version: 18 })',
 		replace: '("pi.server-runtime", { version: 4 })',
 		tests: ["test/server-home.test.ts"],
 		fails: "the version 4 reader waiting",
@@ -1150,7 +1150,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the server's runtime is version 6 (config)",
 		file: "src/api/v1/server.ts",
-		find: '("pi.server-runtime", { version: 17 })',
+		find: '("pi.server-runtime", { version: 18 })',
 		replace: '("pi.server-runtime", { version: 5 })',
 		tests: ["test/server-home.test.ts"],
 		fails: "the version 5 reader waiting",
@@ -1158,7 +1158,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1666: the server's runtime is version 7 (plugins.change, plugins.owed)",
 		file: "src/api/v1/server.ts",
-		find: '("pi.server-runtime", { version: 17 })',
+		find: '("pi.server-runtime", { version: 18 })',
 		replace: '("pi.server-runtime", { version: 6 })',
 		tests: ["test/server-home.test.ts"],
 		fails: "the version 6 reader waiting",
@@ -1166,7 +1166,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the server's runtime is version 8 (the plugins' rows and applied identity)",
 		file: "src/api/v1/server.ts",
-		find: '("pi.server-runtime", { version: 17 })',
+		find: '("pi.server-runtime", { version: 18 })',
 		replace: '("pi.server-runtime", { version: 7 })',
 		tests: ["test/server-home.test.ts"],
 		fails: "the version 7 reader waiting",
@@ -1174,7 +1174,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1737: the server's runtime is version 9 (plugins.sources)",
 		file: "src/api/v1/server.ts",
-		find: '("pi.server-runtime", { version: 17 })',
+		find: '("pi.server-runtime", { version: 18 })',
 		replace: '("pi.server-runtime", { version: 8 })',
 		tests: ["test/server-home.test.ts"],
 		fails: "the version 8 reader waiting",
@@ -1182,7 +1182,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1840: the server's runtime is version 10 (configDir removed)",
 		file: "src/api/v1/server.ts",
-		find: '("pi.server-runtime", { version: 17 })',
+		find: '("pi.server-runtime", { version: 18 })',
 		replace: '("pi.server-runtime", { version: 9 })',
 		tests: ["test/server-home.test.ts"],
 		fails: "the version 9 reader waiting",
@@ -1351,7 +1351,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1843: the server's runtime is version 11 (plugins.policy)",
 		file: "src/api/v1/server.ts",
-		find: '("pi.server-runtime", { version: 17 })',
+		find: '("pi.server-runtime", { version: 18 })',
 		replace: '("pi.server-runtime", { version: 10 })',
 		tests: ["test/server-home.test.ts"],
 		fails: "the version 10 reader waiting",
@@ -1359,7 +1359,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1666: the server's runtime is version 12 (excluded)",
 		file: "src/api/v1/server.ts",
-		find: '("pi.server-runtime", { version: 17 })',
+		find: '("pi.server-runtime", { version: 18 })',
 		replace: '("pi.server-runtime", { version: 11 })',
 		tests: ["test/server-home.test.ts"],
 		fails: "the version 11 reader waiting",
@@ -1367,7 +1367,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1666: the server's runtime is version 13 (plugins.projection)",
 		file: "src/api/v1/server.ts",
-		find: '("pi.server-runtime", { version: 17 })',
+		find: '("pi.server-runtime", { version: 18 })',
 		replace: '("pi.server-runtime", { version: 12 })',
 		tests: ["test/server-home.test.ts"],
 		fails: "the version 12 reader waiting",
@@ -1375,7 +1375,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1838: the server's runtime is version 14 (plugins.recheck)",
 		file: "src/api/v1/server.ts",
-		find: '("pi.server-runtime", { version: 17 })',
+		find: '("pi.server-runtime", { version: 18 })',
 		replace: '("pi.server-runtime", { version: 13 })',
 		tests: ["test/server-home.test.ts"],
 		fails: "the version 13 reader waiting",
@@ -1383,7 +1383,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1667: the server's runtime is version 15 (newPlugin)",
 		file: "src/api/v1/server.ts",
-		find: '("pi.server-runtime", { version: 17 })',
+		find: '("pi.server-runtime", { version: 18 })',
 		replace: '("pi.server-runtime", { version: 14 })',
 		tests: ["test/server-home.test.ts"],
 		fails: "the version 14 reader waiting",
@@ -1391,10 +1391,18 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1843: the server's runtime is version 16 (startCheck answers policy)",
 		file: "src/api/v1/server.ts",
-		find: '("pi.server-runtime", { version: 17 })',
+		find: '("pi.server-runtime", { version: 18 })',
 		replace: '("pi.server-runtime", { version: 15 })',
 		tests: ["test/server-home.test.ts"],
 		fails: "the version 15 reader waiting",
+	},
+	{
+		rule: "the server's runtime is version 18 (a source's state needs_pi_roam)",
+		file: "src/api/v1/server.ts",
+		find: '("pi.server-runtime", { version: 18 })',
+		replace: '("pi.server-runtime", { version: 17 })',
+		tests: ["test/server-home.test.ts"],
+		fails: "the version 17 reader waiting",
 	},
 	{
 		rule: "ERNDL-1598: a launched p4 runs with the case's own HOME",
@@ -1681,10 +1689,18 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1599: activate claims the open pages",
 		file: "src/web/public/sw.js",
-		find: "event.waitUntil(self.clients.claim())",
-		replace: "event.waitUntil(Promise.resolve())",
+		find: "Promise.all([self.clients.claim(), dropOldCaches()])",
+		replace: "Promise.all([dropOldCaches()])",
 		tests: ["test/service-worker.test.ts"],
 		fails: "the open pages claimed",
+	},
+	{
+		rule: "activate drops the caches kept under the development name",
+		file: "src/web/public/sw.js",
+		find: "name.startsWith(OLD_PREFIX)",
+		replace: "false",
+		tests: ["test/service-worker.test.ts"],
+		fails: "the old caches gone",
 	},
 	{
 		rule: "ERNDL-1599: the page may register its worker",
@@ -1866,8 +1882,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1059: a holder's proof answers its own nonce only",
 		file: "src/local-pipe.ts",
-		find: '.update("p4-channel-v1\\0").update(nonce)',
-		replace: '.update("p4-channel-v1\\0")',
+		find: '.update("pi-roam-channel-v1\\0").update(nonce)',
+		replace: '.update("pi-roam-channel-v1\\0")',
 		tests: ["test/local-pipe.test.ts"],
 		fails: "another nonce: a replay",
 	},

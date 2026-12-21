@@ -29,7 +29,7 @@ function running(pid: number): boolean {
 
 describe("a command", () => {
 	it("answers its exit code, its output and the tail of both, into a log file too", async () => {
-		const dir = await mkdtemp(join(tmpdir(), "p4-bench-process-"));
+		const dir = await mkdtemp(join(tmpdir(), "pi-roam-bench-process-"));
 		try {
 			const log = join(dir, "log");
 			const { finished, stdout } = await outputOf(
@@ -132,7 +132,7 @@ describe("onEnd", () => {
 	});
 
 	it("runs the cleanups registered when the process exits, an uncaught error's exit too", async () => {
-		const dir = await mkdtemp(join(tmpdir(), "p4-bench-on-end-"));
+		const dir = await mkdtemp(join(tmpdir(), "pi-roam-bench-on-end-"));
 		try {
 			const data = join(dir, "active-run");
 			await writeFile(data, "registered");

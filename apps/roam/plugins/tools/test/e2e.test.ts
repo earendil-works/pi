@@ -146,7 +146,7 @@ afterEach(async () => {
 
 /** A world holding Pi's coding tools (`switches[0]`, every tool on), working in a fresh folder on This device. */
 async function codingWorld(): Promise<{ world: HarnessWorld; harness: OpenHarness; folder: string }> {
-	folder = await realpath(await mkdtemp(join(tmpdir(), "p4-tools-e2e-")));
+	folder = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-tools-e2e-")));
 	world = await harnessWorld(context, {
 		settings: { ...SETTINGS, location: { machine: DEVICE, folder: ids.folder(folder) } },
 		facets: [

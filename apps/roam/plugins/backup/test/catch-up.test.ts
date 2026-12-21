@@ -514,7 +514,7 @@ const old = (n: number) => ids.session(`old-${n}`);
 
 describe("a catch-up table version 1 wrote", () => {
 	it("opens with every session caught up due again, once: its state is a target's now (the store's version 2)", async () => {
-		const path = join(await mkdtemp(join(tmpdir(), "p4-backup-catch-up-")), "store.db");
+		const path = join(await mkdtemp(join(tmpdir(), "pi-roam-backup-catch-up-")), "store.db");
 		const target = "target-1" as BackupTargetId;
 		const row = { target, firstFailedAt: NO_TIME, retryAt: NO_TIME, givenUp: false };
 		const oldFacet = defineFacet((host) =>

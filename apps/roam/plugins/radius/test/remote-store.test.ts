@@ -103,7 +103,7 @@ const REGISTRATION = {
 
 describe("the stored remote access", () => {
 	it("reads version 1's registration with its addresses not named yet", async () => {
-		const dir = await mkdtemp(join(tmpdir(), "p4-radius-remote-store-"));
+		const dir = await mkdtemp(join(tmpdir(), "pi-roam-radius-remote-store-"));
 		const path = join(dir, "store.db");
 		try {
 			const old = defineFacet((host) => {
@@ -133,7 +133,7 @@ describe("the stored remote access", () => {
 	});
 
 	it("reads version 2's registration with no name given", async () => {
-		const dir = await mkdtemp(join(tmpdir(), "p4-radius-remote-store-"));
+		const dir = await mkdtemp(join(tmpdir(), "pi-roam-radius-remote-store-"));
 		const path = join(dir, "store.db");
 		const registration = {
 			...REGISTRATION,

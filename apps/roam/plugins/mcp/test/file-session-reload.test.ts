@@ -39,7 +39,7 @@ describe("an mcp.json server under a lock, across a reload of the mcp worker fac
 		"stays stopped while locked off after the reload, and answers again once the lock turns it on",
 		BUILDS,
 		async () => {
-			const folder = await realpath(await mkdtemp(join(tmpdir(), "p4-mcp-reload-")));
+			const folder = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-mcp-reload-")));
 			const home = process.env.HOME;
 			// This device resolves `~` with the home of the process.
 			process.env.HOME = join(folder, "home");

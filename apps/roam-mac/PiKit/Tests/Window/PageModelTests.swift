@@ -50,7 +50,7 @@ import Testing
 
 	/// How many times the window asked for the sign-in's document: once per sign-in.
 	private func signIns(_ window: WindowUnderTest) -> Int {
-		window.view.loads.count { $0 == "open /_p4/signed-in" }
+		window.view.loads.count { $0 == "open /_pi-roam/signed-in" }
 	}
 
 	// MARK: - Signing in
@@ -60,7 +60,7 @@ import Testing
 	{
 		try await window { window in
 			try await window.signIn()
-			#expect(window.view.loads == ["open /_p4/signed-in", "load /"])
+			#expect(window.view.loads == ["open /_pi-roam/signed-in", "load /"])
 			#expect(window.pi.checks.isEmpty, "nothing kept: nothing to ask about")
 			let token = StandInPi.signIn(for: "token-1")
 			#expect(window.pi.stored == token)
@@ -81,7 +81,7 @@ import Testing
 			// The person's Reload: the kept sign-in, checked, and the page's route.
 			window.model.signIn()
 			try await window.signIn()
-			#expect(window.view.loads.suffix(2) == ["open /_p4/signed-in", "load /w/pi?tab=2#end"])
+			#expect(window.view.loads.suffix(2) == ["open /_pi-roam/signed-in", "load /w/pi?tab=2#end"])
 			#expect(window.pi.checks == [token])
 			#expect(window.pi.connection.links == 1 && window.pi.redeemed.count == 1, "no link asked, none redeemed")
 		}
@@ -90,7 +90,7 @@ import Testing
 	@Test func `the sign-in's document loads within the command channel's time`() async throws {
 		try await window { window in
 			try await until("the sign-in's document asked for") { !window.view.loads.isEmpty }
-			#expect(window.view.loads == ["open /_p4/signed-in"])
+			#expect(window.view.loads == ["open /_pi-roam/signed-in"])
 			#expect(window.view.openTimeout == CommandChannel.timeout / .seconds(1))
 		}
 	}
@@ -1010,7 +1010,7 @@ import Testing
 			window.runs[0].cancel()
 			await window.runs[0].value
 			window.measure()
-			#expect(window.view.loads == ["open /_p4/signed-in"], "measured with no run: no route")
+			#expect(window.view.loads == ["open /_pi-roam/signed-in"], "measured with no run: no route")
 			#expect(window.state == .measuring(origin: window.pi.origin), "the next run takes the measurement")
 			window.run()
 			try await until("the route asked for") { window.view.loads.last == "load /" }
@@ -1155,7 +1155,7 @@ import Testing
 				await second.value
 				#expect(window.state == .redeeming(origin: window.pi.origin, refusedOnce: false), "\(window.state)")
 				#expect(window.pi.connection.asks == asks, "nothing asked")
-				#expect(window.view.loads == ["open /_p4/signed-in"], "no route loaded")
+				#expect(window.view.loads == ["open /_pi-roam/signed-in"], "no route loaded")
 			}
 		}
 	}

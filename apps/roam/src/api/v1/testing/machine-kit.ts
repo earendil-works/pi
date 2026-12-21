@@ -38,7 +38,7 @@ export function machineConnectorCases(name: string, setup: (t: TestContext) => P
 
 		it("writes a file and reads it back through its environment", async (t) => {
 			const host = await connected(t, await setup(t));
-			const dir = await host.env.createTempDir("p4-machine-kit-", context);
+			const dir = await host.env.createTempDir("pi-roam-machine-kit-", context);
 			assert.ok(dir.ok, "a temporary folder");
 			const file = await host.env.joinPath([dir.value, "note.txt"], context);
 			assert.ok(file.ok);

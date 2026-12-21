@@ -6,18 +6,17 @@
 // page: its scripts by their names, and the page for any other path (a route of the page's own, such as the stand-in's
 // `/stand-in/next`, which a reload loads; a folder mapping serves files only, and there the window signed in again and
 // lost the route, measured). And it signs in as p4 does (PageSignIn): a one-time owner link at each ask, in p4's form
-// (`/_p4/sign-in/owner/#<token>`, a fresh one making the one before unusable), whose token posted to
-// `/_p4/sign-in/owner/` gives a sign-in (`stand-in-<run>-<n>`, which the UI tests read from the page's storage), and
-// `/_p4/signed-in` accepts the sign-ins it gave that did not end (200 with `null`) and answers anything else 401 with a
-// text (GET only; any other method 404). Its sign-ins live in memory: one an earlier run kept is refused, and the
-// window redeems a fresh link. Sign out is p4's `POST /_p4/sign-out`, which ends the sign-in its request names as
-// `Bearer` (204; anything else 401). As Pi Roam does until step 3 of the rename, it serves those routes under
-// `/_pi-roam/` and the old `/_p4/` alike. Whenever no sign-in it gave is on (before the first, which the window redeems
-// before it loads any page, and once a sign out ended the last) it serves the page with no sign-in in the page's place,
-// as p4's page runs its signed-out script in a page that holds none (p4 decides that in the page's head, by the token
-// kept, and its entry follows that read; the stand-in by whether any sign-in it gave is still on). Its key is the
-// folder's real path in upper case, as a Pi on this PC's would be its data directory's. It is not a test mode: it is
-// the only Pi the skeleton has.
+// (`/_pi-roam/sign-in/owner/#<token>`, a fresh one making the one before unusable), whose token posted to
+// `/_pi-roam/sign-in/owner/` gives a sign-in (`stand-in-<run>-<n>`, which the UI tests read from the page's storage),
+// and `/_pi-roam/signed-in` accepts the sign-ins it gave that did not end (200 with `null`) and answers anything else
+// 401 with a text (GET only; any other method 404). Its sign-ins live in memory: one an earlier run kept is refused,
+// and the window redeems a fresh link. Sign out is p4's `POST /_pi-roam/sign-out`, which ends the sign-in its request
+// names as `Bearer` (204; anything else 401). Whenever no sign-in it gave is on (before the first, which the window
+// redeems before it loads any page, and once a sign out ended the last) it serves the page with no sign-in in the
+// page's place, as p4's page runs its signed-out script in a page that holds none (p4 decides that in the page's head,
+// by the token kept, and its entry follows that read; the stand-in by whether any sign-in it gave is still on). Its key
+// is the folder's real path in upper case, as a Pi on this PC's would be its data directory's. It is not a test mode:
+// it is the only Pi the skeleton has.
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -70,9 +69,7 @@ sealed partial class StandInChannel : IPiChannel
 		{
 			var request = args.Request;
 			// As written, as the app tells the sign-in's document (PageSignIn.Is): an escaped spelling is a page's route.
-			// Under Pi Roam's own prefix as under the old one: one route under both, as Pi Roam serves it until step 3.
 			string path = PiOrigin.Path(request.Uri);
-			if (path.StartsWith("/_pi-roam/", StringComparison.Ordinal)) path = $"/_p4/{path["/_pi-roam/".Length..]}";
 			if (request.Method == "POST" && path == OwnerPath)
 				Unawaited.Run(RedeemAsync(core, args), App.End);
 			else if (request.Method == "POST" && path == SignOutPath)
@@ -115,10 +112,10 @@ sealed partial class StandInChannel : IPiChannel
 	}
 
 	/// <summary>p4's sign out (its <c>SIGN_OUT_PATH</c>).</summary>
-	const string SignOutPath = "/_p4/sign-out";
+	const string SignOutPath = "/_pi-roam/sign-out";
 
 	/// <summary>Where p4 redeems an owner link's token, and so where the stand-in's owner links point.</summary>
-	const string OwnerPath = "/_p4/sign-in/owner/";
+	const string OwnerPath = "/_pi-roam/sign-in/owner/";
 
 	/// <summary>
 	/// Sign out with <paramref name="authorization"/>: the sign-in it names as <c>Bearer</c> ends (204), anything else
@@ -134,7 +131,7 @@ sealed partial class StandInChannel : IPiChannel
 		request.Headers.Contains("Authorization") ? request.Headers.GetHeader("Authorization") : null;
 
 	/// <summary>
-	/// p4's <c>/_p4/signed-in</c> for a request with <paramref name="authorization"/>: 200 with <c>null</c> for a
+	/// p4's <c>/_pi-roam/signed-in</c> for a request with <paramref name="authorization"/>: 200 with <c>null</c> for a
 	/// sign-in the stand-in gave that did not end, as <c>Bearer</c> (read as p4 reads it: the scheme in any case), else
 	/// 401 with a text, as p4 answers it.
 	/// </summary>

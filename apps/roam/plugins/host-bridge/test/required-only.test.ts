@@ -37,7 +37,7 @@ describe("the bridge with only the plugins Pi can't run without", { skip: BROWSE
 		app = await appBrowser();
 		await app.open(`${pi.origin}/?capabilities=${capabilities}`);
 		await app.wait(`window.__sent.some((m) => m.kind === "ready")`);
-		await app.wait(`document.querySelector(".p4-signed-out") !== null`);
+		await app.wait(`document.querySelector(".pi-roam-signed-out") !== null`);
 		return (await app.evaluate<{ readonly kind: string }[]>("window.__sent")).map(({ kind }) => kind);
 	};
 

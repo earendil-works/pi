@@ -127,7 +127,7 @@ describe("a restore's carry-over", () => {
 
 	/** Runs `fn` as the server, in a fresh folder standing for both the staging folder and the data directory. */
 	async function inFolder(fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<void>): Promise<void> {
-		dir = await mkdtemp(join(tmpdir(), "p4-carry-over-"));
+		dir = await mkdtemp(join(tmpdir(), "pi-roam-carry-over-"));
 		try {
 			await server.host.root(fn, context);
 		} finally {
@@ -711,7 +711,7 @@ const BLOCKING = {
 /** Puts a backup of device "a" in `world`'s folder (a server store of one commit), on a server a supervisor runs. */
 async function backedUp(world: BackupWorld, t: TestContext): Promise<{ restart: Mock<() => void> }> {
 	const opened = await storeWithWriter();
-	const state = await mkdtemp(join(tmpdir(), "p4-carry-over-state-"));
+	const state = await mkdtemp(join(tmpdir(), "pi-roam-carry-over-state-"));
 	try {
 		await opened.add(1);
 		const files = new NodeExecutionEnv({ cwd: world.folder });

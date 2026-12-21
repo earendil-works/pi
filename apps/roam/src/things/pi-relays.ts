@@ -46,7 +46,10 @@ function relaysOf(table: readonly TableItem<PiRelay>[]): {
 	};
 }
 
-/** The first segments of the base's routes: its prefix's and its old prefix's (`_pi-roam`, `_p4`). */
+/**
+ * The first segments of the base's routes: its prefix's and its old prefix's (`_pi-roam`, `_p4`; `/_p4/sign-in/` is
+ * still served, `OLD_BASE_PREFIX`).
+ */
 const BASE_SEGMENTS: ReadonlySet<string> = new Set([BASE_PREFIX.slice(1, -1), OLD_BASE_PREFIX.slice(1, -1)]);
 
 /**
@@ -68,8 +71,8 @@ function pageRoute(route: string): boolean {
 
 /**
  * Whether a decoded path segment is one a page loads at: no dot segment (`.`, `..`, encoded too: `%2e%2E`; a browser
- * resolves it: `/w/../_p4/` is `/_p4/`), and none decoding to one with `/`, `\` or NUL (`%2F`, `%5C`, `%00`), which
- * Chord's router refuses (`safe` in its `router.ts`).
+ * resolves it: `/w/../_pi-roam/` is `/_pi-roam/`), and none decoding to one with `/`, `\` or NUL (`%2F`, `%5C`, `%00`),
+ * which Chord's router refuses (`safe` in its `router.ts`).
  */
 function loads(segment: string): boolean {
 	return segment !== "." && segment !== ".." && !/[/\\\0]/.test(segment);

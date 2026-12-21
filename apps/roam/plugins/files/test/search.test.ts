@@ -21,7 +21,7 @@ import { SEARCH_BOUNDS, SEARCH_MAX, searchFiles } from "../search.ts";
 let dir: string;
 
 beforeEach(async () => {
-	dir = await realpath(await mkdtemp(join(tmpdir(), "p4-files-search-")));
+	dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-files-search-")));
 });
 
 afterEach(async () => {

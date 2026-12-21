@@ -68,7 +68,7 @@ const PLUGIN = {
 	].join("\n"),
 };
 
-const root = await mkdtemp(join(tmpdir(), "p4-testing-"));
+const root = await mkdtemp(join(tmpdir(), "pi-roam-testing-"));
 after(() => rm(root, { recursive: true, force: true }));
 const plugin = join(root, "dir");
 await mkdir(plugin);
@@ -187,7 +187,7 @@ describe("testServer", () => {
 
 	// Astra, ERNDL-1844 carry-over must 4: the shipped chrome judged by its copy, not by how the test spelled its folder.
 	it("judges a shipped copy of the chrome by its manifest: through a link it serves the page's language alone, another plugin named chrome gets the stand-in", async () => {
-		const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-locale-")));
+		const dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-locale-")));
 		try {
 			// Built-in `folder` copied into a folder of its own, and a link named `link` beside it: both spellings.
 			const copyOf = async (folder: string, link: string) => {
@@ -239,7 +239,7 @@ describe("testServer", () => {
 		} finally {
 			await relativeRoot.close(context);
 		}
-		const copy = await mkdtemp(join(tmpdir(), "p4-built-in-copy-"));
+		const copy = await mkdtemp(join(tmpdir(), "pi-roam-built-in-copy-"));
 		try {
 			await discoveryCopy(copy);
 			await mkdir(join(copy, "build-notes"));
@@ -254,7 +254,7 @@ describe("testServer", () => {
 	});
 
 	it("selects built-ins without links and leaves no links after a close or a refused leaveOut", async () => {
-		const temp = await mkdtemp(join(tmpdir(), "p4-link-roots-"));
+		const temp = await mkdtemp(join(tmpdir(), "pi-roam-link-roots-"));
 		try {
 			const ended = await child("test/link-roots.ts", { TMPDIR: temp });
 			assert.equal(ended.code, 0, ended.stderr);
@@ -271,7 +271,7 @@ describe("testServer", () => {
 	});
 
 	it("discovers a builtIn copy again for each server: a plugin left out and removed since is refused", async () => {
-		const copy = await mkdtemp(join(tmpdir(), "p4-builtin-copy-"));
+		const copy = await mkdtemp(join(tmpdir(), "pi-roam-builtin-copy-"));
 		try {
 			await discoveryCopy(copy);
 			const options = { builtIn: copy, leaveOut: ["chrome"] };
@@ -284,7 +284,7 @@ describe("testServer", () => {
 	});
 
 	it("builds a builtIn copy's plugins against the copy's own contracts: an edit of one marks the plugins importing it", async () => {
-		const copy = await mkdtemp(join(tmpdir(), "p4-builtin-copy-"));
+		const copy = await mkdtemp(join(tmpdir(), "pi-roam-builtin-copy-"));
 		try {
 			await cp("plugins", copy, { recursive: true, filter: (path) => !path.endsWith(`${sep}test`) });
 			const t = await testServer({ builtIn: copy }, context);
@@ -438,7 +438,7 @@ describe("testServer", () => {
 
 describe("workerScripts", () => {
 	it("builds a root's worker facets as a Pi does: each plugin's script, a failed build as it fails", async () => {
-		const root = await mkdtemp(join(tmpdir(), "p4-worker-scripts-"));
+		const root = await mkdtemp(join(tmpdir(), "pi-roam-worker-scripts-"));
 		after(() => rm(root, { recursive: true, force: true }));
 		await mkdir(join(root, "dir"));
 		for (const [name, text] of Object.entries(PLUGIN)) await writeFile(join(root, "dir", name), text);
@@ -457,7 +457,7 @@ describe("workerScripts", () => {
 
 	// Astra, final review of ERNDL-1838: a folder without a manifest was built here as a Pi never would.
 	it("judges its root as a test server's tested root: a folder the manifest's rules refuse rejects, naming it", async () => {
-		const root = await mkdtemp(join(tmpdir(), "p4-worker-scripts-refused-"));
+		const root = await mkdtemp(join(tmpdir(), "pi-roam-worker-scripts-refused-"));
 		after(() => rm(root, { recursive: true, force: true }));
 		await mkdir(join(root, "broken"));
 		await writeFile(join(root, "broken", "worker.ts"), "export default {};\n");
@@ -465,7 +465,7 @@ describe("workerScripts", () => {
 	});
 
 	it("rejects a root discovery refuses, naming the problem", async () => {
-		const root = join(tmpdir(), "p4-worker-scripts-none");
+		const root = join(tmpdir(), "pi-roam-worker-scripts-none");
 		await assert.rejects(workerScripts(root, context), (error: Error) => error.message.includes(root));
 	});
 });

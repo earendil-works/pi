@@ -1,24 +1,22 @@
 // Where a page of a Pi is: its route (the path, query and fragment of a page on the Pi's origin, as the window keeps it
-// and loads it again), the address a route has on the Pi's origin, and p4's own path the app signs in at
-// (`/_p4/signed-in`). That page and every other one under p4's own prefixes, `/_p4/` and `/_pi-roam/`, belong to the
-// app's own steps, never a route. Pi Roam serves its own routes under `/_pi-roam/` and under the old `/_p4/` too (step 1
-// of the rename): the app still asks under `/_p4/`, which an older Pi serves alone, and asks under `/_pi-roam/` in step
-// 2. Origins compare as a browser serializes them (Origin.swift: a missing port is the scheme's default).
+// and loads it again), the address a route has on the Pi's origin, and Pi Roam's own path the app signs in at
+// (`/_pi-roam/signed-in`). That page and every other one under Pi Roam's own prefixes, `/_pi-roam/` and the old
+// `/_p4/` (where Pi Roam still serves its sign-in routes, `/_p4/sign-in/`), belong to the app's own steps, never a
+// route. Origins compare as a browser serializes them (Origin.swift: a missing port is the scheme's default).
 
 import Foundation
 
 /// The routes and addresses of a Pi's pages.
 enum PageRoute {
-	/// p4's page that answers 200 to a valid sign-in as `Bearer`, 401 otherwise (p4's `SIGNED_IN_PATH`, under the old
-	/// prefix until step 2 of the rename).
-	static let signedInPath = "/_p4/signed-in"
+	/// Pi Roam's page that answers 200 to a valid sign-in as `Bearer`, 401 otherwise (its `SIGNED_IN_PATH`).
+	static let signedInPath = "/_pi-roam/signed-in"
 
-	/// The prefixes of p4's own routes: `/_pi-roam/`, and the old `/_p4/`, which Pi Roam serves too until step 3 of the
-	/// rename.
+	/// The prefixes of Pi Roam's own routes: `/_pi-roam/`, and the old `/_p4/`, where it still serves its sign-in
+	/// routes (`/_p4/sign-in/`).
 	static let ownPrefixes = ["/_pi-roam/", "/_p4/"]
 
 	/// Whether `route` (a path with its query and fragment) is the window's to keep and load again: one of the Pi's
-	/// pages, not one of the app's own steps under p4's own prefixes.
+	/// pages, not one of the app's own steps under Pi Roam's own prefixes.
 	static func isRoute(_ route: String) -> Bool {
 		!ownPrefixes.contains { route.hasPrefix($0) }
 	}
@@ -44,7 +42,7 @@ enum PageRoute {
 		return address
 	}
 
-	/// The address of the sign-in's document of the Pi at `origin`: `/_p4/signed-in` on it.
+	/// The address of the sign-in's document of the Pi at `origin`: `/_pi-roam/signed-in` on it.
 	static func signInDocument(on origin: URL) -> URL {
 		origin.appending(path: signedInPath)
 	}
@@ -61,7 +59,7 @@ enum PageRoute {
 		sameOrigin(url, origin) && route(of: url) != nil
 	}
 
-	/// Whether `url` is `/_p4/signed-in` on `origin`.
+	/// Whether `url` is `/_pi-roam/signed-in` on `origin`.
 	static func isSignInDocument(_ url: URL, of origin: URL) -> Bool {
 		sameOrigin(url, origin) && url.path(percentEncoded: true) == signedInPath
 	}

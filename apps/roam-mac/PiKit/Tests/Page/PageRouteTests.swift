@@ -1,7 +1,7 @@
 // Where a page of a Pi is (PageRoute.swift): a route and its address on the Pi's origin (a route's `//` is a path, not
-// a host), none under `/_p4/` or `/_pi-roam/`; the Pi's own pages are those on its origin (OriginTests.swift), none before the app
-// connected; where Back and Forward may go: a page of the Pi on its origin now, not the sign-in's document, another
-// origin's page (a Pi started again on another port), nor an `about:` page.
+// a host), none under `/_pi-roam/` or the old `/_p4/`; the Pi's own pages are those on its origin (OriginTests.swift),
+// none before the app connected; where Back and Forward may go: a page of the Pi on its origin now, not the sign-in's
+// document, another origin's page (a Pi started again on another port), nor an `about:` page.
 
 import Foundation
 import Testing
@@ -18,7 +18,7 @@ import Testing
 			"a path, not a host")
 		#expect(PageRoute.route(of: URL(string: "http://127.0.0.1:8789/w/pi?x=1#y")!) == "/w/pi?x=1#y")
 		#expect(PageRoute.route(of: URL(string: "http://127.0.0.1:8789")!) == "/")
-		#expect(PageRoute.route(of: URL(string: "http://127.0.0.1:8789/_p4/signed-in")!) == nil)
+		#expect(PageRoute.route(of: URL(string: "http://127.0.0.1:8789/_pi-roam/signed-in")!) == nil)
 	}
 
 	@Test(arguments: ["notes", "", "@elsewhere.example/w", "?tab=2", ":8790/w"])
@@ -26,15 +26,15 @@ import Testing
 		#expect(PageRoute.address(of: route, on: origin).absoluteString == "http://127.0.0.1:8789/")
 	}
 
-	@Test func `the sign-in's document is p4's path on the origin, and no route`() {
+	@Test func `the sign-in's document is Pi Roam's path on the origin, and no route`() {
 		let document = PageRoute.signInDocument(on: origin)
-		#expect(document.absoluteString == "http://127.0.0.1:8789/_p4/signed-in")
+		#expect(document.absoluteString == "http://127.0.0.1:8789/_pi-roam/signed-in")
 		#expect(PageRoute.isSignInDocument(document, of: origin))
-		#expect(!PageRoute.isRoute("/_p4/signed-in") && !PageRoute.isRoute("/_p4/sign-in/owner/x"))
-		#expect(PageRoute.isRoute("/w/_p4/x") && PageRoute.isRoute("/_p4"))
-		// Pi Roam's own prefix, which it serves beside the old one: no route either.
 		#expect(!PageRoute.isRoute("/_pi-roam/signed-in") && !PageRoute.isRoute("/_pi-roam/sign-in/owner/x"))
 		#expect(PageRoute.isRoute("/w/_pi-roam/x") && PageRoute.isRoute("/_pi-roam"))
+		// The old prefix, where Pi Roam still serves its sign-in routes: no route either.
+		#expect(!PageRoute.isRoute("/_p4/sign-in/radius/x"))
+		#expect(PageRoute.isRoute("/w/_p4/x") && PageRoute.isRoute("/_p4"))
 		#expect(PageRoute.route(of: URL(string: "http://127.0.0.1:8789/_pi-roam/invite/x")!) == nil)
 	}
 
@@ -56,8 +56,8 @@ import Testing
 	}
 
 	@Test func `the sign-in's document is none to go to`() {
-		#expect(!PageRoute.isPage(URL(string: "http://127.0.0.1:8789/_p4/signed-in")!, of: origin))
-		#expect(PageRoute.isSignInDocument(URL(string: "http://127.0.0.1:8789/_p4/signed-in")!, of: origin))
+		#expect(!PageRoute.isPage(URL(string: "http://127.0.0.1:8789/_pi-roam/signed-in")!, of: origin))
+		#expect(PageRoute.isSignInDocument(URL(string: "http://127.0.0.1:8789/_pi-roam/signed-in")!, of: origin))
 	}
 
 	@Test func `another origin's page and an about page are no step`() {

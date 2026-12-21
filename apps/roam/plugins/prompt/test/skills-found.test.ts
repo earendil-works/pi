@@ -28,7 +28,7 @@ class LostEnv extends NodeExecutionEnv {
 let folder: string;
 
 beforeEach(async () => {
-	folder = await realpath(await mkdtemp(join(tmpdir(), "p4-skills-found-")));
+	folder = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-skills-found-")));
 	await mkdir(join(folder, "home"));
 	await mkdir(join(folder, "repo/.git"), { recursive: true });
 	await mkdir(join(folder, "repo/app"));

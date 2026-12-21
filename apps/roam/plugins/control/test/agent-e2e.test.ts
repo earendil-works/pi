@@ -47,8 +47,8 @@ const AFTER_APPLY = "Applied it.";
 /** A plugin's worker facet that builds and sets up nothing. */
 const WORKER_OK = 'import { defineFacet } from "@earendil-works/pi-roam/v1";\nexport default defineFacet(() => {});\n';
 
-/** Where the shots go: `PI_ROAM_SHOTS`, else `/tmp/p4-shots/`. */
-const SHOTS = process.env.PI_ROAM_SHOTS ?? "/tmp/p4-shots";
+/** Where the shots go: `PI_ROAM_SHOTS`, else `/tmp/pi-roam-shots/`. */
+const SHOTS = process.env.PI_ROAM_SHOTS ?? "/tmp/pi-roam-shots";
 
 /** Whether `selector` matches something on the page. */
 const present = (selector: string) => `document.querySelector(${JSON.stringify(selector)}) !== null`;
@@ -78,7 +78,7 @@ async function startedTurn(
 	edits: Readonly<Record<string, string>>,
 	from: CopiedApp = copy,
 ): Promise<Ran> {
-	const dataDir = join(tmpdir(), `p4-agent-${name}-${process.pid}`);
+	const dataDir = join(tmpdir(), `pi-roam-agent-${name}-${process.pid}`);
 	await mkdir(join(dataDir, "plugins"), { recursive: true, mode: 0o700 });
 	// The copy's own test model provider, one of its shipped plugins (it is named `pi.test-model-provider`, a name only
 	// Pi's own plugins take), and the test's plugin making one in Pi.

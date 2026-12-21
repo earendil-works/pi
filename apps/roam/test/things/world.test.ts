@@ -544,7 +544,7 @@ function locksOf(now: PolicyNow): ReadonlyMap<string, KindLock> {
  */
 async function runLocked(t: TestContext, seed: number, writes: number): Promise<void> {
 	resetLamp();
-	const admin = await realpath(await mkdtemp(join(tmpdir(), "p4-admin-")));
+	const admin = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-admin-")));
 	const w = await world(context, [LAMP], { admin: { folder: admin }, recording: "none" });
 	t.after(async () => {
 		await w.close(context);
@@ -1610,7 +1610,7 @@ describe("a lock, as the World follows it", () => {
 	/** A test host with the lamp's plugin `lamp` (its kind, or none yet) and a real config reader. */
 	async function locking(t: TestContext, lamp: typeof LAMP) {
 		resetLamp();
-		const admin = await realpath(await mkdtemp(join(tmpdir(), "p4-admin-")));
+		const admin = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-admin-")));
 		const w = await world(context, [lamp], { admin: { folder: admin } });
 		t.after(async () => {
 			await w.close(context);

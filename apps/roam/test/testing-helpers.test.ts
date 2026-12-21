@@ -31,7 +31,7 @@ it("thingsStore binds the things store once per host, however often a test asks"
 });
 
 it("pluginFacet names and builds a plugin as its root does: a scoped repository's, importing its files", async () => {
-	const root = await realpath(await mkdtemp(join(tmpdir(), "p4-plugin-facet-suite-")));
+	const root = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-plugin-facet-suite-")));
 	const suite = join(root, "@acme/suite");
 	try {
 		await mkdir(join(suite, "polls"), { recursive: true });
@@ -77,7 +77,7 @@ it("pluginFacet takes a built-in from the built-in plugins' root and a lone fold
 });
 
 it("kindServer leaves nothing behind when its plugin's setup fails", async () => {
-	const temp = await mkdtemp(join(tmpdir(), "p4-kind-server-failed-"));
+	const temp = await mkdtemp(join(tmpdir(), "pi-roam-kind-server-failed-"));
 	const before = process.env.TMPDIR;
 	// The helpers make their folders in the temporary folder Node names at each call.
 	process.env.TMPDIR = temp;

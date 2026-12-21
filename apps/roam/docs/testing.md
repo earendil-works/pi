@@ -81,8 +81,8 @@ file except for slow cases and grouped stand-ins. What it does:
   from the cache. Its contract is the build memo's: a test never edits the checkout. A file run outside the runner builds its own
   facets.
 - **A temporary folder of the run's own:** every process the runner starts gets `TMPDIR` (and `TEMP`, `TMP`) set to a
-  new folder under the user's cache folder (`~/.cache/p4-tests/`, `~/Library/Caches/p4-tests/`,
-  `%LOCALAPPDATA%\p4-tests\`), removed when the runner exits; a run killed hard leaves it for the next run's start
+  new folder under the user's cache folder (`~/.cache/pi-roam-tests/`, `~/Library/Caches/pi-roam-tests/`,
+  `%LOCALAPPDATA%\pi-roam-tests\`), removed when the runner exits; a run killed hard leaves it for the next run's start
   (below). A system
   temporary folder holds whatever every program left in it (35,000 entries on one machine), and esbuild lists every
   ancestor folder of a file it bundles in full, once per build: a test server building a copy of the plugins under it
@@ -694,7 +694,7 @@ direction and the phone's real drawer), at the one width its browser-only step n
   case that timed out and goes on) is refused, as nothing would close its Chromium. That close is the driver's root
   `after` hook, the root's first: a file's own root-level `after` runs after it, so it can't open a page. Outside the
   test runner (a bench, a script) it closes when its last page closed. A process killed with SIGKILL leaves its profile
-  (`p4-browser-*`) behind: no hook runs then. A DevTools call that acts on the whole browser names the page's context,
+  (`pi-roam-browser-*`) behind: no hook runs then. A DevTools call that acts on the whole browser names the page's context,
   `browser.context`: `Browser.grantPermissions` takes it as `browserContextId` (without one the grant goes to Chromium's
   default context), and `Target.getTargets` lists every page of the process (filter by `browserContextId`,
   `plugins/chrome/test/chrome-page.ts` `openPages`). The clipboard is Chromium's, shared by every page of the process: a

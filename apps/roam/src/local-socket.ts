@@ -534,7 +534,7 @@ async function placed(
 async function guardOf(path: string, context: Context) {
 	const deadline = AbortSignal.timeout(GUARD_MS);
 	try {
-		return await processLock(`p4-socket:${path}`, withAbortSignal(deadline, context));
+		return await processLock(`pi-roam-socket:${path}`, withAbortSignal(deadline, context));
 	} catch (error) {
 		if (!deadline.aborted || context.abortSignal?.aborted === true) throw error;
 		throw new Error(

@@ -56,7 +56,7 @@ const HOST_BRIDGE = fileURLToPath(new URL("../", import.meta.url));
 
 /** Starts a Pi on a copy of the host-bridge plugin (its tests left out) and a browser signed in as its owner. */
 export async function editedPi(context: Context): Promise<EditedPi> {
-	const root = await realpath(await mkdtemp(join(tmpdir(), "p4-host-bridge-")));
+	const root = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-host-bridge-")));
 	const builtIn = join(root, "built-in");
 	try {
 		const copy = join(builtIn, "host-bridge");

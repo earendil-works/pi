@@ -63,7 +63,7 @@ export async function kindE2E(
 	plugins: readonly string[] = [],
 	{ leaveOut = [], ...options }: Pick<TestServerOptions, "leaveOut" | "bases"> = {},
 ): Promise<KindE2E> {
-	const dir = await mkdtemp(join(tmpdir(), "p4-kind-e2e-"));
+	const dir = await mkdtemp(join(tmpdir(), "pi-roam-kind-e2e-"));
 	const root = join(dir, "edited");
 	for (const folder of edited)
 		await cp(join(PLUGINS, folder), join(root, folder), {

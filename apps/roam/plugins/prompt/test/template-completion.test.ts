@@ -147,7 +147,7 @@ async function templateWorld(
 	addressOf: (path: readonly WorkspaceId[]) => string,
 	field: string,
 ): Promise<TemplateWorld> {
-	const work = await realpath(await mkdtemp(join(tmpdir(), "p4-template-completion-")));
+	const work = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-template-completion-")));
 	await mkdir(join(work, ".pi/prompts"), { recursive: true });
 	await writeFile(
 		join(work, ".pi/prompts/review.md"),

@@ -88,7 +88,7 @@ async function refused(promise: Promise<unknown>, code: keyof typeof ERROR_MESSA
 }
 
 async function temporaryStore(t: TestContext) {
-	const root = await mkdtemp(join(tmpdir(), "p4-secret-values-"));
+	const root = await mkdtemp(join(tmpdir(), "pi-roam-secret-values-"));
 	t.after(() => rm(root, { recursive: true, force: true }));
 	return join(root, "store.sqlite");
 }

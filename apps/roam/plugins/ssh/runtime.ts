@@ -54,7 +54,10 @@ export class HostRuntime {
 		const pids = join(dataDir, "ssh", "masters");
 		await mkdir(pids, { recursive: true, mode: 0o700 });
 		for (const name of await readdir(pids)) await stopStale(join(pids, name), "ssh");
-		const dir = join(tmpdir(), `p4-sshr-${createHash("sha256").update(dataDir).digest("hex").slice(0, 8)}`);
+		// Short names (`roam-sshr-`, not `pi-roam-sshr-`, and a master's `m-<8 hex>`): a master's socket path is the
+		// temporary folder's plus 47 bytes here (ssh's 17-byte suffix while it makes it included), and macOS binds 103 at
+		// most, also under the test runner's temporary folder, 50 bytes and more under `~/Library/Caches/`.
+		const dir = join(tmpdir(), `roam-sshr-${createHash("sha256").update(dataDir).digest("hex").slice(0, 8)}`);
 		await rm(dir, { recursive: true, force: true });
 		// Not recursive: made new, private, by this process (one left in its place fails the start).
 		await mkdir(dir, { mode: 0o700 });
@@ -89,8 +92,9 @@ export class HostRuntime {
 		const pidFile = join(this.#pids, machine);
 		let master: Master;
 		try {
-			// A fresh socket path for each master: never one a master of another revision used.
-			const socket = join(this.dir, `m-${randomBytes(8).toString("hex")}`);
+			// A fresh socket path for each master: never one a master of another revision used (8 hex digits: the path's
+			// bytes are few, see `start`).
+			const socket = join(this.dir, `m-${randomBytes(4).toString("hex")}`);
 			master = await startMaster(target, socket, grant.env, (child) =>
 				writeFile(pidFile, `${child.pid}\n`, { mode: 0o600 }),
 			);

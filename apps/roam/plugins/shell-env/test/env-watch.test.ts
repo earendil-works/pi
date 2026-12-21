@@ -704,7 +704,7 @@ describe("a folder's watch on this machine", () => {
 	let root: string;
 
 	beforeEach(async () => {
-		root = await mkdtemp(join(tmpdir(), "p4-shell-env-watch-"));
+		root = await mkdtemp(join(tmpdir(), "pi-roam-shell-env-watch-"));
 	});
 
 	afterEach(() => rm(root, { recursive: true, force: true }));

@@ -37,7 +37,7 @@ type Compared = { readonly code: number | null; readonly out: string; readonly k
 let dir: string;
 
 beforeEach(async () => {
-	dir = await realpath(await mkdtemp(join(tmpdir(), "p4-bench-compare-")));
+	dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-bench-compare-")));
 	await mkdir(join(dir, "tmp"));
 });
 
@@ -317,7 +317,7 @@ describe("one compare at a time", () => {
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-const data = mkdtempSync(join(tmpdir(), "p4-copy-"));
+const data = mkdtempSync(join(tmpdir(), "pi-roam-copy-"));
 writeFileSync(join(data, "store.sqlite"), "data");
 writeFileSync(new URL("./running", import.meta.url), JSON.stringify({ pid: process.pid, json: process.env.PI_ROAM_BENCH_JSON, data }));
 setInterval(() => {}, 1000);

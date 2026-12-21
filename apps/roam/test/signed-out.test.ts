@@ -51,8 +51,8 @@ describe("the page signed out", { skip: BROWSER_SKIP }, () => {
 				try {
 					await page.browser.evaluate(`localStorage.removeItem(${JSON.stringify(SIGN_IN_STORAGE)})`);
 					await page.open("/");
-					await page.browser.wait(`document.querySelector(".p4-signed-out h1") !== null`);
-					assert.deepEqual(await page.browser.evaluate(shown(".p4-signed-out")), {
+					await page.browser.wait(`document.querySelector(".pi-roam-signed-out h1") !== null`);
+					assert.deepEqual(await page.browser.evaluate(shown(".pi-roam-signed-out")), {
 						elanor: true,
 						title: messages("signedOut"),
 						descriptions: [messages("signInHere"), messages("ownerLink")],
@@ -81,8 +81,8 @@ describe("the page signed out", { skip: BROWSER_SKIP }, () => {
 				source: "delete Window.prototype.navigation; delete window.navigation;",
 			});
 			await page.open("/");
-			await page.browser.wait(`document.querySelector(".p4-too-old h1") !== null`);
-			assert.deepEqual(await page.browser.evaluate(shown(".p4-too-old")), {
+			await page.browser.wait(`document.querySelector(".pi-roam-too-old h1") !== null`);
+			assert.deepEqual(await page.browser.evaluate(shown(".pi-roam-too-old")), {
 				elanor: true,
 				title: messages("tooOld"),
 				descriptions: [messages("updateBrowser")],

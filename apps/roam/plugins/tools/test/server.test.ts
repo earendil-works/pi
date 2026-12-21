@@ -230,7 +230,7 @@ describe("Pi's coding tools locked from the files", () => {
 	let admin: string;
 	let locked: ToolsWorld;
 	beforeEach(async () => {
-		admin = await realpath(await mkdtemp(join(tmpdir(), "p4-tools-admin-")));
+		admin = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-tools-admin-")));
 		locked = await toolsWorld(admin);
 	});
 	afterEach(async () => {

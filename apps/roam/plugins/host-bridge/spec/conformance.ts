@@ -655,10 +655,10 @@ export const WINDOW_TRACES: readonly WindowTrace[] = [
 		steps: [...signIn("/"), ...show()],
 	},
 	{
-		// The base's routes' old prefix, served too until step 3 of the rename.
+		// The base's old prefix: its sign-in routes are still served there (`/_p4/sign-in/`).
 		name: "a route under /_p4/ is never loaded after a sign-in: the root instead",
 		apps: "both",
-		route: "/_p4/sign-in/owner/x",
+		route: "/_p4/sign-in/radius/x",
 		steps: [...signIn("/"), ...show()],
 	},
 	{

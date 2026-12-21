@@ -1,4 +1,4 @@
-// p4's service worker (`src/web/public/sw.js`, p2's ported), its rules case by case, the real script in a scope of its own
+// Pi Roam's service worker (`src/web/public/sw.js`, p2's ported), its rules case by case, the real script in a scope of its own
 // (`test/worker-scope.ts`: in-memory caches, a network and a clock the case moves):
 // - an app page comes from the network; the kept page answers when the network fails or is slower than 3 s, and the
 //   network's page is still kept; with none kept a failure stays a network error;
@@ -10,10 +10,11 @@
 // - keeping a page keeps the web surface's files it names in its version's cache, each fetched once;
 // - the web surface's files come from the cache first, a miss kept; the base hash is the network's;
 // - the caches of the newest two versions stay;
-// - the page's own stylesheets and fonts (p4 only) come from the network, the last copy kept; that copy offline; a
+// - the page's own stylesheets and fonts (Pi Roam only) come from the network, the last copy kept; that copy offline; a
 //   failed write changes no answer;
 // - install takes over at once and keeps the page and the stylesheets it links, waiting for all of them though one
-//   fails (a stylesheet, or the page's files); activate claims the open pages.
+//   fails (a stylesheet, or the page's files); activate claims the open pages and drops the caches kept under the
+//   development name (`p4-app-…`), only those.
 
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
@@ -173,7 +174,7 @@ describe("what is kept", () => {
 		serving("v1", names);
 		await opened("/");
 		assert.deepEqual(
-			keptIn(sw, "p4-app-bundle-v1"),
+			keptIn(sw, "pi-roam-app-bundle-v1"),
 			["/_chord/web/base.v1.css", "/_chord/web/base.v1.js", "/_chord/web/plugins.pv1.js"],
 			"the page's files kept in its version's cache",
 		);
@@ -195,7 +196,7 @@ describe("the web surface's files", () => {
 		const missed = sw.fetch(subresource("/_chord/web/plugin/notes.abc.js"));
 		assert.equal(await (await missed.answer!).text(), "notes");
 		await missed.done;
-		assert.ok(keptIn(sw, "p4-app-bundle-v1")?.includes("/_chord/web/plugin/notes.abc.js"), "the miss is kept");
+		assert.ok(keptIn(sw, "pi-roam-app-bundle-v1")?.includes("/_chord/web/plugin/notes.abc.js"), "the miss is kept");
 		sw.fail("/_chord/web/plugin/notes.abc.js");
 		assert.equal(await (await sw.fetch(subresource("/_chord/web/plugin/notes.abc.js")).answer!).text(), "notes");
 		assert.equal(
@@ -210,19 +211,23 @@ describe("the web surface's files", () => {
 			serving(version);
 			await opened("/");
 		}
-		const bundles = (await sw.caches.keys()).filter((name) => name.startsWith("p4-app-bundle-"));
-		assert.deepEqual(bundles, ["p4-app-bundle-v2", "p4-app-bundle-v3"], "the newest two versions' caches stay");
+		const bundles = (await sw.caches.keys()).filter((name) => name.startsWith("pi-roam-app-bundle-"));
+		assert.deepEqual(
+			bundles,
+			["pi-roam-app-bundle-v2", "pi-roam-app-bundle-v3"],
+			"the newest two versions' caches stay",
+		);
 		serving("v2");
 		await opened("/");
 		assert.deepEqual(
-			(await sw.caches.keys()).filter((name) => name.startsWith("p4-app-bundle-")),
-			["p4-app-bundle-v2", "p4-app-bundle-v3"],
+			(await sw.caches.keys()).filter((name) => name.startsWith("pi-roam-app-bundle-")),
+			["pi-roam-app-bundle-v2", "pi-roam-app-bundle-v3"],
 			"an older version back keeps its cache and the newest other",
 		);
 	});
 });
 
-describe("the page's own stylesheets and fonts (p4 only)", () => {
+describe("the page's own stylesheets and fonts (Pi Roam only)", () => {
 	it("come from the network, the last copy kept; that copy when the network fails", async () => {
 		const font = "/fonts/elanor/files/NiphraSans-latin.woff2";
 		sw.answer(font, file("font v1", "font/woff2"));
@@ -248,7 +253,7 @@ describe("the page's own stylesheets and fonts (p4 only)", () => {
 	it("a failed write of the copy changes no answer", async () => {
 		sw.answer("/tokens.css", file(":root { --ink: blue }", "text/css"));
 		await sw.fetch(subresource("/tokens.css", "style")).done;
-		(await sw.caches.open("p4-app-shell")).put = async () => {
+		(await sw.caches.open("pi-roam-app-shell")).put = async () => {
 			throw new DOMException("storage quota exceeded", "QuotaExceededError");
 		};
 		sw.answer("/tokens.css", file(":root { --ink: green }", "text/css"));
@@ -267,7 +272,7 @@ describe("install and activate", () => {
 		await sw.install();
 		assert.match((await sw.shell()) ?? "", /base\.v1\.js/, "the page kept at the install");
 		assert.ok(
-			keptIn(sw, "p4-app-bundle-v1")?.includes("/_chord/web/base.v1.js"),
+			keptIn(sw, "pi-roam-app-bundle-v1")?.includes("/_chord/web/base.v1.js"),
 			"the page's files kept at the install",
 		);
 	});
@@ -362,5 +367,19 @@ describe("install and activate", () => {
 
 	it("activate claims the open pages", async () => {
 		assert.equal(await sw.activate(), true, "the open pages claimed");
+	});
+
+	it("activate drops the caches kept under the development name, and only those", async () => {
+		serving("v1");
+		await sw.install();
+		await (await sw.caches.open("p4-app-shell")).put("/", appPage("v0")());
+		await sw.caches.open("p4-app-bundle-v0");
+		await sw.caches.open("another-app");
+		await sw.activate();
+		assert.deepEqual(
+			(await sw.caches.keys()).sort(),
+			["another-app", "pi-roam-app-bundle-v1", "pi-roam-app-shell"],
+			"the old caches gone, the current ones and another app's kept",
+		);
 	});
 });

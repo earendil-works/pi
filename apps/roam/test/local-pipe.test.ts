@@ -25,7 +25,7 @@ import {
 let dir: string;
 
 beforeEach(async () => {
-	dir = await mkdtemp(join(tmpdir(), "p4-pipe-"));
+	dir = await mkdtemp(join(tmpdir(), "pi-roam-pipe-"));
 });
 
 afterEach(async () => {
@@ -35,7 +35,7 @@ afterEach(async () => {
 describe("a channel's pipe", () => {
 	it("is named by its socket path whatever the letters' case, one name per channel", () => {
 		const server = "C:\\Users\\ann\\AppData\\Local\\Pi\\pis\\default\\server.sock";
-		assert.match(pipeOf(server), /^\\\\\.\\pipe\\p4-[0-9a-f]{32}$/);
+		assert.match(pipeOf(server), /^\\\\\.\\pipe\\pi-roam-[0-9a-f]{32}$/);
 		assert.equal(pipeOf(server), pipeOf(server.toUpperCase()), "Windows names a file whatever its case");
 		assert.notEqual(pipeOf(server), pipeOf(server.replace("server.sock", "supervisor.sock")));
 	});

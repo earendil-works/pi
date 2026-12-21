@@ -1,4 +1,4 @@
-// A service worker's scope for unit cases of p4's worker (`src/web/public/sw.js`, `test/service-worker.test.ts`): the
+// A service worker's scope for unit cases of Pi Roam's worker (`src/web/public/sw.js`, `test/service-worker.test.ts`): the
 // real script run in a `vm` context of its own, with an in-memory Cache API (open, match, put, keys, delete, and a
 // match over every cache in creation order, as CacheStorage keeps them), a network the test answers path by path
 // (`answer`, `fail`, `hold`: a pending answer released later) and counts, and a clock the test moves (`fire` runs the
@@ -119,7 +119,7 @@ export const subresource = (path: string, destination = "script"): WorkerRequest
 	destination,
 });
 
-/** An HTML page of p4 at base version `version`, naming `names` besides its base script (`/_chord/web/base.<v>.js`). */
+/** An HTML page of Pi Roam at base version `version`, naming `names` besides its base script (`/_chord/web/base.<v>.js`). */
 export function appPage(version: string, names: readonly string[] = []): () => Response {
 	const html = [
 		"<!doctype html>",
@@ -236,7 +236,7 @@ export function workerScope(): WorkerScope {
 			return claimed;
 		},
 		fetch: (request) => dispatch("fetch", { request }),
-		shell: async () => (await caches.named.get("p4-app-shell")?.match("/"))?.text(),
+		shell: async () => (await caches.named.get("pi-roam-app-shell")?.match("/"))?.text(),
 	};
 }
 

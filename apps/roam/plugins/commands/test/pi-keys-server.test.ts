@@ -35,7 +35,7 @@ let t: TestServer;
 let admin: string;
 
 beforeEach(async () => {
-	admin = await mkdtemp(join(tmpdir(), "p4-keys-admin-"));
+	admin = await mkdtemp(join(tmpdir(), "pi-roam-keys-admin-"));
 });
 
 afterEach(async () => {

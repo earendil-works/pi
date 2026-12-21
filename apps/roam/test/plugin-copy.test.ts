@@ -103,7 +103,7 @@ describe("a tested root", () => {
 	let scratch: string;
 
 	before(async () => {
-		scratch = await realpath(await mkdtemp(join(tmpdir(), "p4-plugin-copy-")));
+		scratch = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-plugin-copy-")));
 	});
 
 	after(() => rm(scratch, { recursive: true, force: true }));
@@ -124,7 +124,7 @@ describe("the owner's two plugin folders", () => {
 	let scratch: string;
 
 	before(async () => {
-		scratch = await realpath(await mkdtemp(join(tmpdir(), "p4-plugin-copy-")));
+		scratch = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-plugin-copy-")));
 	});
 
 	after(() => rm(scratch, { recursive: true, force: true }));

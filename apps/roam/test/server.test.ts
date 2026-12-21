@@ -158,7 +158,7 @@ async function server(
 
 /** A built-in root with just the runner, for a case that edits and replaces it. */
 async function runnerCopy(t: TestContext): Promise<string> {
-	const dir = await mkdtemp(join(tmpdir(), "p4-builtin-"));
+	const dir = await mkdtemp(join(tmpdir(), "pi-roam-builtin-"));
 	t.after(() => rm(dir, { recursive: true, force: true }));
 	await cp(join(PLUGINS, "runner"), join(dir, "runner"), {
 		recursive: true,
@@ -298,7 +298,7 @@ describe("the server", () => {
 		assert.equal(applied.value.stopped, null);
 		// Nothing changed: the server's own host reloaded, no worker runs, the page's first set was published.
 		assert.deepEqual(applied.value.lines, ["server  server  reloaded", "web  web  reloaded"]);
-		for (const path of ["/_p4/stop", "/_p4/apply", "/_p4/owner/link", "/_pi-roam/stop", "/_pi-roam/apply"]) {
+		for (const path of ["/_pi-roam/stop", "/_pi-roam/apply", "/_pi-roam/owner-link"]) {
 			const answer = await fetch(`http://127.0.0.1:${running.port}${path}`, { method: "POST" });
 			assert.equal(answer.status, 404, path);
 		}

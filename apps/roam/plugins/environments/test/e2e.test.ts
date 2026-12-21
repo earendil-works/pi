@@ -216,7 +216,7 @@ describe("a lookup while This device's old connection closes", () => {
 
 describe("the machine part in the harness", () => {
 	it("runs bash in the conversation's folder on This device held with Work, and stops when Work is withheld", async () => {
-		folder = await realpath(await mkdtemp(join(tmpdir(), "p4-env-e2e-")));
+		folder = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-env-e2e-")));
 		const bash = createCodingTools().tools!.find(({ name }) => name === "bash")!;
 		world = await harnessWorld(context, {
 			holding: holding(true),
@@ -239,7 +239,7 @@ describe("the machine part in the harness", () => {
 	});
 
 	it("keeps working across a reload of the environments plugin while the session holds This device", async () => {
-		folder = await realpath(await mkdtemp(join(tmpdir(), "p4-env-e2e-")));
+		folder = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-env-e2e-")));
 		const bash = createCodingTools().tools!.find(({ name }) => name === "bash")!;
 		world = await harnessWorld(context, {
 			holding: holding(true),

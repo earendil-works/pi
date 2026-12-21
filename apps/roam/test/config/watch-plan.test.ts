@@ -30,7 +30,7 @@ const FILE = PiConfigFile[CONFIG_FILE];
 
 /** A case's folders (the Pi's config, a device policy folder, ownership unchecked) and a watch plan on a watcher. */
 async function planned(t: TestContext) {
-	const root = await realpath(await mkdtemp(join(tmpdir(), "p4-watch-plan-")));
+	const root = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-watch-plan-")));
 	t.after(() => rm(root, { recursive: true, force: true }));
 	const admin = join(root, "etc");
 	await mkdir(join(root, "config"));
@@ -125,7 +125,7 @@ function looked(...walks: readonly Walked[]) {
 describe("a live reader's watches", () => {
 	/** A reader on a case's folders (a config folder, a device policy folder, one outside both), closed after it. */
 	async function live(t: TestContext) {
-		const root = await realpath(await mkdtemp(join(tmpdir(), "p4-watch-live-")));
+		const root = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-watch-live-")));
 		t.after(() => rm(root, { recursive: true, force: true }));
 		const [config, admin, outside] = [join(root, "config"), join(root, "etc"), join(root, "elsewhere")];
 		for (const folder of [config, admin, outside]) await mkdir(folder);

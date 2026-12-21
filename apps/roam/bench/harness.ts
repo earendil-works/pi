@@ -202,7 +202,7 @@ const HBENCH = {
  * idle, the stream, the burst and the image, not the starts.
  */
 async function workers(): Promise<void> {
-	const root = await mkdtemp(join(tmpdir(), "p4-bench-harness-"));
+	const root = await mkdtemp(join(tmpdir(), "pi-roam-bench-harness-"));
 	const stub = await startStub(root);
 	const env = {
 		...process.env,

@@ -51,7 +51,7 @@ let parent: string;
 const savedTmp = process.env.TMPDIR;
 
 beforeEach(async () => {
-	parent = await realpath(await mkdtemp(join(tmpdir(), "p4-bench-checkout-")));
+	parent = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-bench-checkout-")));
 	// The builds' logs go to the temporary directory: the case's own.
 	process.env.TMPDIR = join(parent, "tmp");
 	await mkdir(process.env.TMPDIR);

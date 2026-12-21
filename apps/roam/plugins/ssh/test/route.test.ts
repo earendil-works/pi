@@ -17,7 +17,7 @@ import { writeRoute } from "../route.ts";
 let dir: string;
 
 beforeEach(async () => {
-	dir = await mkdtemp(join(tmpdir(), "p4-ssh-route-"));
+	dir = await mkdtemp(join(tmpdir(), "pi-roam-ssh-route-"));
 });
 
 afterEach(() => rm(dir, { recursive: true, force: true }));

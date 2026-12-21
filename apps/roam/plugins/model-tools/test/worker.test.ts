@@ -42,7 +42,7 @@ let home: string | undefined;
 let modelTools: ThingId;
 
 before(async () => {
-	folder = await realpath(await mkdtemp(join(tmpdir(), "p4-model-tools-")));
+	folder = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-model-tools-")));
 	home = process.env.HOME;
 	// This device's environment resolves `~` with Node's `homedir()`, which reads `HOME`.
 	process.env.HOME = join(folder, "home");

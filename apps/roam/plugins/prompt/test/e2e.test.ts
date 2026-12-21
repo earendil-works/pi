@@ -212,7 +212,7 @@ describe("instructions in the harness", () => {
 describe("AGENTS.md files in the harness", () => {
 	// Before the instructions' only by registration order in the plugin until ERNDL-1532 decides the sections' order.
 	it("reach the request in their own section before the instructions', read again after an edit", async () => {
-		folder = await realpath(await mkdtemp(join(tmpdir(), "p4-prompt-e2e-")));
+		folder = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-prompt-e2e-")));
 		home = process.env.HOME;
 		// This device's environment resolves `~` with Node's `homedir()`, which reads `HOME`.
 		process.env.HOME = join(folder, "home");
@@ -288,7 +288,7 @@ describe("AGENTS.md files in the harness", () => {
 	});
 
 	it("a file created in a middle folder between two requests reaches the second", async () => {
-		folder = await realpath(await mkdtemp(join(tmpdir(), "p4-prompt-e2e-")));
+		folder = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-prompt-e2e-")));
 		home = process.env.HOME;
 		process.env.HOME = join(folder, "home");
 		const deep = join(folder, "work/app/web");
@@ -325,7 +325,7 @@ describe("AGENTS.md files in the harness", () => {
 	});
 
 	it("a move to a folder without AGENTS.md and back sends patches, never the whole prompt again", async () => {
-		folder = await realpath(await mkdtemp(join(tmpdir(), "p4-prompt-e2e-")));
+		folder = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-prompt-e2e-")));
 		home = process.env.HOME;
 		process.env.HOME = join(folder, "home");
 		const work = join(folder, "work");
@@ -381,7 +381,7 @@ describe("AGENTS.md files hidden in a session", () => {
 	let homeBefore: string | undefined;
 
 	before(async () => {
-		homeFolder = await realpath(await mkdtemp(join(tmpdir(), "p4-prompt-hidden-")));
+		homeFolder = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-prompt-hidden-")));
 		homeBefore = process.env.HOME;
 		// The server's machine's global file, read with Node's `homedir()`, which reads `HOME`.
 		process.env.HOME = homeFolder;

@@ -127,14 +127,14 @@ final class PiRoam {
 		wrapper.waitUntilExit()
 	}
 
-	/// A new directory `/tmp/p4ui-XXXX`.
+	/// A new directory `/tmp/pi-roam-ui-XXXX`.
 	///
 	/// After a kill -9 of xcodebuild, the abandoned Debug app can recreate `<root>/Library/WebKit` until the next run
 	/// ends it; macOS clears /tmp at reboot.
 	///
 	/// - Throws: `Failure`; a sandboxed runner is refused here, before p4 could be refused its listen.
 	private static func makeRoot() throws -> URL {
-		var template = Array("/tmp/p4ui-XXXX".utf8CString)
+		var template = Array("/tmp/pi-roam-ui-XXXX".utf8CString)
 		guard
 			let path = template.withUnsafeMutableBufferPointer({ mkdtemp($0.baseAddress).map { String(cString: $0) } })
 		else {

@@ -1,7 +1,7 @@
 // A window's page as the page model's tests stand it in (PageModel.swift's `PageView`), with no WebKit and no window:
 // what the model asked of it, recorded (loads, reloads, the states it followed, the pointer given again, the answers
 // passed on, the drag of files, the history and the directory asked); its address, loading and measurement as the test
-// sets them; and the sign-in's scripts answered as p4's `/_p4/signed-in` and the document's storage would
+// sets them; and the sign-in's scripts answered as p4's `/_pi-roam/signed-in` and the document's storage would
 // (`StandInPi`).
 
 import Foundation
@@ -110,7 +110,7 @@ final class StandInView: @MainActor PageView {
 		}
 	}
 
-	/// What the model loaded, in order: `open /_p4/signed-in` (with its time limit), `load <route>`, `reload`.
+	/// What the model loaded, in order: `open /_pi-roam/signed-in` (with its time limit), `load <route>`, `reload`.
 	private(set) var loads: [String] = []
 	/// The time limit of the latest `open`.
 	private(set) var openTimeout: TimeInterval?
@@ -187,7 +187,7 @@ final class StandInView: @MainActor PageView {
 	}
 
 	/// Runs one of the sign-in's scripts (PageSignIn.swift), told by its arguments, as the document of
-	/// `/_p4/signed-in` and the Pi would: a redeem posts its `link`, a keep has `over`, a check has neither.
+	/// `/_pi-roam/signed-in` and the Pi would: a redeem posts its `link`, a keep has `over`, a check has neither.
 	@MainActor func evaluate(_ script: String, arguments: sending [String: Any]) async throws -> Any? {
 		scripts += 1
 		let origin = (arguments["origin"] as? String).flatMap(URL.init(string:))

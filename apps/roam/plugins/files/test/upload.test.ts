@@ -58,7 +58,7 @@ after(async () => {
 });
 
 beforeEach(async () => {
-	dir = await realpath(await mkdtemp(join(tmpdir(), "p4-files-up-")));
+	dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-files-up-")));
 });
 
 afterEach(async () => {
@@ -139,7 +139,7 @@ async function* chunks(text: string): AsyncIterable<Uint8Array> {
 }
 
 /** What an upload's temp file's name holds. */
-const TEMP = ".p4-upload-";
+const TEMP = ".pi-roam-upload-";
 
 /** The names in the case's folder, sorted. */
 const listed = async () => (await readdir(dir)).sort();

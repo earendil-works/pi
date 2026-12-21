@@ -57,7 +57,7 @@ let otherPerson: SignInDestination["person"];
 
 beforeEach(async () => {
 	const secrets = await pluginFacet(builtInPlugin("secrets"), "server", context);
-	vault = await vaultWorld(await vaultRoot("p4-auth-adopt"), [
+	vault = await vaultWorld(await vaultRoot("pi-roam-auth-adopt"), [
 		{ name: authPlugin.name, facet: authServer },
 		{ name: "test-flow", facet: flow },
 		secrets,

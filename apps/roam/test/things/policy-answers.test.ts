@@ -100,7 +100,7 @@ let pi: WorkspaceId;
 const policy = (kinds: object) => writeFile(join(admin, "pi.json"), JSON.stringify({ kinds }), { mode: 0o600 });
 
 beforeEach(async () => {
-	admin = await realpath(await mkdtemp(join(tmpdir(), "p4-admin-")));
+	admin = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-admin-")));
 	w = await world(context, [SERVER], { admin: { folder: admin } });
 	store = await w.host.get(ThingsStore, {}, context);
 	things = await w.host.get(Things, {}, context);

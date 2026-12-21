@@ -35,7 +35,7 @@ let t: TestServer;
 let h: TestHarness;
 
 before(async () => {
-	dataDir = await mkdtemp(join(tmpdir(), "p4-control-replaced-"));
+	dataDir = await mkdtemp(join(tmpdir(), "pi-roam-control-replaced-"));
 	// A copy of the control plugin, edited below, in the built-in one's place; the others load from the checkout.
 	control = join(dataDir, "control");
 	await cp(join(BUILT_IN, "control"), control, { recursive: true, filter: (path) => basename(path) !== "test" });

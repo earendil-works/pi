@@ -46,7 +46,7 @@ type World = {
 
 /** Runs `test` on a store of its own and a folder of its own, both removed after. */
 async function withStore(test: (world: World) => Promise<void>): Promise<void> {
-	const dir = await mkdtemp(join(tmpdir(), "p4-backup-uploader-"));
+	const dir = await mkdtemp(join(tmpdir(), "pi-roam-backup-uploader-"));
 	const target = join(dir, "target");
 	await mkdir(target);
 	const opened = await storeWithWriter();

@@ -18,7 +18,7 @@ import {
 } from "../index.ts";
 
 /** The key every snapshot carries its reference's `Resource` under. */
-export const RESOURCE: unique symbol = Symbol("p4.resource");
+export const RESOURCE: unique symbol = Symbol("pi-roam.resource");
 
 /**
  * A held reference as page code names it, opaque: one per reference, carried by each of its snapshots. Only the base

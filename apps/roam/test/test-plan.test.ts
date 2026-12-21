@@ -172,10 +172,10 @@ describe("the run's facet build cache", () => {
 	}
 
 	/** The facet caches the runner made in `dir` and left. */
-	const madeIn = (dir: string): string[] => readdirSync(dir).filter((name) => name.startsWith("p4-facet-cache-"));
+	const madeIn = (dir: string): string[] => readdirSync(dir).filter((name) => name.startsWith("pi-roam-facet-cache-"));
 
 	it("gives every job a folder of its own made for the run, removed when it ends; one the caller names is kept", () => {
-		const dir = mkdtempSync(join(tmpdir(), "p4-test-plan-"));
+		const dir = mkdtempSync(join(tmpdir(), "pi-roam-test-plan-"));
 		try {
 			const run = runWith(dir, "pass", undefined);
 			assert.equal(run.code, 0);
@@ -195,7 +195,7 @@ describe("the run's facet build cache", () => {
 
 	for (const ending of ["file crash", "log error", "spawn error"] as const) {
 		it(`removes its own folder and keeps the caller's when a job fails: ${ending}`, () => {
-			const dir = mkdtempSync(join(tmpdir(), "p4-test-plan-"));
+			const dir = mkdtempSync(join(tmpdir(), "pi-roam-test-plan-"));
 			try {
 				const own = runWith(dir, ending, undefined);
 				assert.equal(own.code, 1, own.output);
@@ -220,7 +220,7 @@ const ROAM = fileURLToPath(new URL("..", import.meta.url));
 
 describe("the runner's options", () => {
 	it("takes --name and --node-arg before or after a file", () => {
-		const dir = mkdtempSync(join(tmpdir(), "p4-test-options-"));
+		const dir = mkdtempSync(join(tmpdir(), "pi-roam-test-options-"));
 		try {
 			const file = join(dir, "options.test.mjs");
 			writeFileSync(
@@ -254,7 +254,7 @@ describe("the runner's options", () => {
 
 describe("the runner's report", () => {
 	it("keeps every case and the last failure's stack even when an open interval needs force exit", () => {
-		const dir = mkdtempSync(join(tmpdir(), "p4-test-report-"));
+		const dir = mkdtempSync(join(tmpdir(), "pi-roam-test-report-"));
 		try {
 			const file = join(dir, "report.test.mjs");
 			// More than a pipe can hold. The interval would keep the file alive past the job limit without force exit.

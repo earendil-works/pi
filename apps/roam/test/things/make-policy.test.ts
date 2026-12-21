@@ -104,7 +104,7 @@ const make = (host: string, more: { readonly prepared?: { readonly url: string }
 	store.make({ kind: Server.name, name: host, workspace: pi, input: { host }, by: BY, ...more }, context);
 
 beforeEach(async () => {
-	admin = await realpath(await mkdtemp(join(tmpdir(), "p4-admin-")));
+	admin = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-admin-")));
 	w = await world(context, [SERVER], { admin: { folder: admin } });
 	store = await w.host.get(ThingsStore, {}, context);
 	things = await w.host.get(Things, {}, context);

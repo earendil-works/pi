@@ -21,7 +21,7 @@ const modes: readonly (readonly [string, LocalMode])[] = [
 for (const [name, mode] of modes) {
 	machineConnectorCases(name, async (t) => {
 		// Its home, data and state directories: folders of the case's own.
-		const dir = await mkdtemp(join(tmpdir(), "p4-this-device-"));
+		const dir = await mkdtemp(join(tmpdir(), "pi-roam-this-device-"));
 		t.after(() => rm(dir, { recursive: true, force: true }));
 		return {
 			connector: thisDeviceConnector(mode, () => ({

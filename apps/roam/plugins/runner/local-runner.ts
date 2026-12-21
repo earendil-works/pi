@@ -247,7 +247,7 @@ export class LocalRunner implements WorkerRunner {
 		const { session } = queue;
 		const runtime = this.#runtime();
 		const dir = this.#dirOf(session);
-		const lock = `p4-session:${dir}`;
+		const lock = `pi-roam-session:${dir}`;
 		const scripts = await runtime.workerScripts(context);
 		// After the last wait, in the step that forks: a close that started meanwhile found no worker to stop.
 		if (this.#closing) throw closed();

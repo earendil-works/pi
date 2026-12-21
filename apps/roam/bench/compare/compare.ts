@@ -112,7 +112,7 @@ const alone: string[] = [];
 for (const name of benches) if (!(await exists(benchFile(base.dir, name)))) alone.push(name);
 
 // Every run's JSON is kept here, for the report and for a look at the rounds behind a verdict.
-const kept = await mkdtemp(join(tmpdir(), "p4-bench-compare-runs-"));
+const kept = await mkdtemp(join(tmpdir(), "pi-roam-bench-compare-runs-"));
 console.log(
 	`machine: ${hostname()}, ${cpus().length} cores, CPUs allowed ${await allowedCpus()}, Node ${process.versions.node}`,
 );
@@ -248,7 +248,7 @@ function judge(): Row[] {
  * metrics it wrote (kept as `keep`).
  */
 async function runBench(side: Side, name: string, keep: string): Promise<Run> {
-	const run = await mkdtemp(join(tmpdir(), "p4-bench-run-"));
+	const run = await mkdtemp(join(tmpdir(), "pi-roam-bench-run-"));
 	const removeRun = onEnd(() => rmSync(run, { recursive: true, force: true }));
 	const json = join(run, "result.json");
 	const began = performance.now();

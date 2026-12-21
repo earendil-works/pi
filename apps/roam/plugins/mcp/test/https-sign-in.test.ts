@@ -58,7 +58,7 @@ let plugins: string[];
 let shared: TestServer;
 
 before(async () => {
-	root = await mkdtemp(join(tmpdir(), "p4-mcp-https-sign-in-"));
+	root = await mkdtemp(join(tmpdir(), "pi-roam-mcp-https-sign-in-"));
 	const hosts = join(root, "hosts");
 	await mkdir(hosts);
 	await writeFile(join(hosts, "server.ts"), HOSTS_PLUGIN);

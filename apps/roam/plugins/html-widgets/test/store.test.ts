@@ -63,7 +63,7 @@ const oldFacet = defineFacet((host) => {
 let path: string;
 
 beforeEach(async () => {
-	path = join(await mkdtemp(join(tmpdir(), "p4-html-widgets-store-")), "store.db");
+	path = join(await mkdtemp(join(tmpdir(), "pi-roam-html-widgets-store-")), "store.db");
 });
 
 afterEach(() => rm(join(path, ".."), { recursive: true, force: true }));

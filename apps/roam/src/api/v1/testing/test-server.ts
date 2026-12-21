@@ -124,7 +124,7 @@ export async function testPlugin(
 	// The test's own folder: its directories and This device's home inside, so its close removes only what it made and
 	// nothing works in the real home. Real paths, private, as `ServerRuntime` promises (on macOS the temporary folder is
 	// behind a link).
-	const own = await realpath(await mkdtemp(join(tmpdir(), "p4-test-plugin-")));
+	const own = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-test-plugin-")));
 	const dirs = testDirs(own);
 	for (const made of [dirs.data, dirs.state, dirs.cache]) await mkdir(made, { mode: 0o700 });
 	const dir = dirs.data;
@@ -539,10 +539,10 @@ async function startTestServer(
 	context: Context,
 ): Promise<TestServer> {
 	// A real path, as the server makes its data directory (on macOS the temporary folder is behind a link).
-	const root = owned ?? (await realpath(await mkdtemp(join(tmpdir(), "p4-test-"))));
+	const root = owned ?? (await realpath(await mkdtemp(join(tmpdir(), "pi-roam-test-"))));
 	const dataDir = options.dataDir ?? join(root, "data");
 	const home = await homeIn(root);
-	const tested = await mkdtemp(join(tmpdir(), "p4-tested-"));
+	const tested = await mkdtemp(join(tmpdir(), "pi-roam-tested-"));
 	// The copies of built-ins and the test model provider: Pi's own plugins, from a root of links of their own, kept with
 	// the server's own folder across a restart (what a test put there still loads), removed with it.
 	const shippedLinks = join(root, "shipped");

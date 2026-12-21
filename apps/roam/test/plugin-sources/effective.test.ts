@@ -284,7 +284,7 @@ describe("planStart: pending intents before the links", () => {
 
 	/** A copies folder holding a complete copy of each artifact by id. */
 	async function copies(held: Readonly<Record<string, Artifact>> = {}): Promise<string> {
-		const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-plan-")));
+		const dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-plan-")));
 		made.push(dir);
 		for (const [id, artifact] of Object.entries(held)) {
 			await mkdir(copyPackage(dir, id), { recursive: true });

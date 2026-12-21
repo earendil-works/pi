@@ -27,7 +27,7 @@ let dir: string;
 before(async () => {
 	if (SSHD_SKIP !== false) return;
 	sshd = await startSshd();
-	dir = await mkdtemp(join(tmpdir(), "p4-ssh-e2e-"));
+	dir = await mkdtemp(join(tmpdir(), "pi-roam-ssh-e2e-"));
 	w = await e2eWorld();
 });
 

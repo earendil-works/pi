@@ -145,7 +145,7 @@ export async function restorePi(
 	const from = chosen(stores, device);
 	// Sync state no upload reads afterwards (the server store's: the new Pi uploads under its own device; every store's
 	// without a target chosen) goes outside the new Pi, gone with the restore.
-	const scratch = await mkdtemp(join(tmpdir(), "p4-restore-"));
+	const scratch = await mkdtemp(join(tmpdir(), "pi-roam-restore-"));
 	try {
 		// The server store first: the sessions' sync state goes under the target's id, which it holds.
 		await privateDirectory(join(dataDir, "server"));

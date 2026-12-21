@@ -19,7 +19,7 @@ const PAGE = join("coding", "test", "fixture-page.tsx");
 
 /** A page of the coding fixtures' views at `viewport` (see the file's head); `close` removes the copy too. */
 export async function fixturePage(viewport: Viewport): Promise<OpenedPage> {
-	const dir = await mkdtemp(join(tmpdir(), "p4-coding-fixtures-"));
+	const dir = await mkdtemp(join(tmpdir(), "pi-roam-coding-fixtures-"));
 	const builtIn = join(dir, "built-in");
 	try {
 		await cp(PLUGINS, builtIn, { recursive: true, filter: (source) => kept(relative(PLUGINS, source)) });

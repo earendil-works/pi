@@ -24,8 +24,8 @@ public interface IPiChannel
 	Task<Uri> ConnectAsync(CancellationToken cancellation);
 
 	/// <summary>
-	/// A fresh one-time owner link of the Pi (p4's form: <c>/_p4/sign-in/owner/#&lt;token&gt;</c> on its origin, under
-	/// <c>/_pi-roam/</c> from step 2 of the rename on), which signs a browser in: never logged. Throws when the Pi gives
+	/// A fresh one-time owner link of the Pi (Pi Roam's form: <c>/_pi-roam/sign-in/owner/#&lt;token&gt;</c> on its
+	/// origin), which signs a browser in: never logged. Throws when the Pi gives
 	/// none. Cancelled through <paramref name="cancellation"/> when the window closes.
 	/// </summary>
 	Task<Uri> OwnerLinkAsync(CancellationToken cancellation);

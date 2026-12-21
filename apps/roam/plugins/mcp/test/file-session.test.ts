@@ -81,7 +81,7 @@ before(async () => {
 after(() => shared && closePi(shared));
 
 beforeEach(async () => {
-	folder = await realpath(await mkdtemp(join(tmpdir(), "p4-mcp-session-")));
+	folder = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-mcp-session-")));
 	home = process.env.HOME;
 	// This device resolves `~` with the home of the process (Node's `homedir()`, a daemon started from it).
 	process.env.HOME = join(folder, "home");

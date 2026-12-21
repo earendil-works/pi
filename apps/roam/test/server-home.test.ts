@@ -32,7 +32,7 @@ describe("This device's home (the server option `home`)", () => {
 
 	// Astra, round 1: a home that is a file started the server, and every session got an unusable folder.
 	it("refuses the start when it is no folder", async (t) => {
-		const own = await mkdtemp(join(tmpdir(), "p4-home-file-"));
+		const own = await mkdtemp(join(tmpdir(), "pi-roam-home-file-"));
 		t.after(() => rm(own, { recursive: true, force: true }));
 		const home = join(own, "file");
 		await writeFile(home, "no folder");
@@ -105,6 +105,9 @@ describe("This device's home (the server option `home`)", () => {
 
 	it("is in `ServerRuntime` version 16: a reader of version 15 (no `policy` answer of `startCheck`) waits, never bound", (t) =>
 		oldReaderWaits(15, t));
+
+	it("is in `ServerRuntime` version 18: a reader of version 17 (a source's `needs_p4` state) waits, never bound", (t) =>
+		oldReaderWaits(17, t));
 });
 
 /** Asserts that a plugin reading `ServerRuntime` at the old `version` waits for it, never bound to this one. */

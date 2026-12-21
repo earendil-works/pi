@@ -75,7 +75,7 @@ async function keptOf(server: TestServer, thing: ThingId) {
 
 describe("a restored Pi's kept things", () => {
 	it("are kept by the restored Pi's own mcp.json: present the same, absent removed, unreadable held", async () => {
-		const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-kept-restore-")));
+		const dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-kept-restore-")));
 		const folder = join(dir, "backups");
 		await mkdir(folder);
 		const first = await testServer({}, context);

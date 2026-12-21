@@ -52,7 +52,7 @@ let n: KindServer<typeof ThisDevice> | undefined;
 let dir: string;
 
 beforeEach(async () => {
-	dir = await realpath(await mkdtemp(join(tmpdir(), "p4-this-device-")));
+	dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-this-device-")));
 });
 
 afterEach(async () => {

@@ -29,7 +29,7 @@ export async function lockCheckouts(paths: readonly string[]): Promise<() => Pro
 	try {
 		// Two paths of one checkout (a head and a base directory both in it) take its lock once.
 		const names = new Map<string, string>();
-		for (const path of paths) names.set(`p4-bench-compare:${await canonical(path)}`, path);
+		for (const path of paths) names.set(`pi-roam-bench-compare:${await canonical(path)}`, path);
 		for (const [name, path] of names) {
 			// A held lock is refused at once: a compare does not wait for another.
 			const refused = withAbortSignal(AbortSignal.timeout(1), BACKGROUND_CONTEXT);
@@ -240,7 +240,10 @@ async function lockfileHash(root: string): Promise<string> {
  * made again; answers the build's log file.
  */
 async function startBuild(root: string, name: string, log: (line: string) => void): Promise<string> {
-	const logFile = join(tmpdir(), `p4-bench-build-${createHash("sha256").update(root).digest("hex").slice(0, 12)}.log`);
+	const logFile = join(
+		tmpdir(),
+		`pi-roam-bench-build-${createHash("sha256").update(root).digest("hex").slice(0, 12)}.log`,
+	);
 	log(`${name}: building ${root} (log: ${logFile})`);
 	await rm(stampFileOf(root), { force: true });
 	return logFile;

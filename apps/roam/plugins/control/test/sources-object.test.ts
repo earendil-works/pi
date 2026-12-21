@@ -628,7 +628,7 @@ describe("the update checks", () => {
 	});
 
 	it("their own runs switched off stay off after the store is closed and opened again", async () => {
-		const dir = await mkdtemp(join(tmpdir(), "p4-sources-store-"));
+		const dir = await mkdtemp(join(tmpdir(), "pi-roam-sources-store-"));
 		try {
 			const at = join(dir, "store.sqlite");
 			let held = await opened(at);

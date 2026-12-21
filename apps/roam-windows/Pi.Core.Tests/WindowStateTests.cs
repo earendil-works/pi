@@ -676,13 +676,13 @@ public sealed class WindowStateTests
 				[new WindowEffect.GiveAgain()], recovered: true);
 		}
 		// The page's route is learned wherever a page may be there, never while measuring (the web view holds none of it
-		// then) nor under /_p4/ (Opus, the recovery's review round 1: no row pinned it).
+		// then) nor under /_pi-roam/ (Opus, the recovery's review round 1: no row pinned it).
 		WindowState[] states = [.. SigningIn, SignedOut, Fallback(FallbackReason.Crashed), Shown()];
 		foreach (var state in states)
 			Assert.AreEqual("/w/pi/s/1", new WindowMachine(state, false, "/before").Take(gone).Next.Route, $"{state}");
 		Assert.AreEqual("/before", new WindowMachine(Measuring, false, "/before").Take(gone).Next.Route);
 		Assert.AreEqual("/before", new WindowMachine(Shown(), false, "/before")
-			.Take(new WindowEvent.BrowserGone("/_p4/signed-in")).Next.Route);
+			.Take(new WindowEvent.BrowserGone("/_pi-roam/signed-in")).Next.Route);
 		// A sign-in starts again in the new web view, once.
 		foreach (var state in SigningIn)
 		{

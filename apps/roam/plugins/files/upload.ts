@@ -137,7 +137,7 @@ export async function land(
 	working: Context,
 ): Promise<void> {
 	// A fixed length, whatever the target's name: any name up to the machine's longest fits.
-	const temp = joined(target.folder, `.p4-upload-${uuidv7()}`);
+	const temp = joined(target.folder, `.pi-roam-upload-${uuidv7()}`);
 	try {
 		must(await at.env.writeFile(temp, new Uint8Array(), working));
 		for await (const chunk of body) {

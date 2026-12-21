@@ -60,7 +60,7 @@ let loads: AgentsLoads;
 let gate: { readonly hit: PromiseWithResolvers<void>; readonly release: PromiseWithResolvers<void> } | undefined;
 
 beforeEach(async () => {
-	folder = await realpath(await mkdtemp(join(tmpdir(), "p4-agents-loads-")));
+	folder = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-agents-loads-")));
 	home = process.env.HOME;
 	// The environment resolves `~` with Node's `homedir()`, which reads `HOME`.
 	process.env.HOME = join(folder, "home");

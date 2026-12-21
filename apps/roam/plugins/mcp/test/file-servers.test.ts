@@ -78,7 +78,7 @@ let watching: number;
 let files: FileServers;
 
 beforeEach(async () => {
-	folder = await realpath(await mkdtemp(join(tmpdir(), "p4-mcp-files-")));
+	folder = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-mcp-files-")));
 	home = process.env.HOME;
 	// The environment resolves `~` with Node's `homedir()`, which reads `HOME`.
 	process.env.HOME = join(folder, "home");

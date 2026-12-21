@@ -688,7 +688,7 @@ async function askDurable(durable: Harness, text: string): Promise<string> {
 
 describe("the sandbox's fingerprint", () => {
 	it("ends a script a restart interrupted when the heap cap changed, running none of its calls again", async () => {
-		const dir = await mkdtemp(join(tmpdir(), "p4-codemode-"));
+		const dir = await mkdtemp(join(tmpdir(), "pi-roam-codemode-"));
 		try {
 			const file = join(dir, "durable.sqlite");
 			const entered = gate();

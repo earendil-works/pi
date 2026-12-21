@@ -22,8 +22,8 @@ export default defineFacet((host) => {
 			runtime.value.atEnd(async () => {
 				say(gate, "ending");
 				process.on("message", (message) => {
-					// The base's control envelope (`api/v1/shared/control.ts`): `{ p4: { kind, ... } }`.
-					if ((message as { p4?: { kind?: string } }).p4?.kind === "reload") say(gate, "reload");
+					// The base's control envelope (`api/v1/shared/control.ts`): `{ piRoam: { kind, ... } }`.
+					if ((message as { piRoam?: { kind?: string } }).piRoam?.kind === "reload") say(gate, "reload");
 				});
 				await word(gate, "go");
 				gate.destroy();

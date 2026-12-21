@@ -1,7 +1,7 @@
 // Plugin sources on disk (target §21, "Plugin sources"): the sources root holds one symlink per source (a directory
 // junction on Windows), each pointing at a fetched copy's repository or a folder source's folder; the copies live in
 // their own folder outside every root. p4 deletes only what it owns: in the root a link with a reserved name, in the
-// copies folder a folder holding `.p4-copy`; a folder source's folder is never touched.
+// copies folder a folder holding `.pi-roam-copy`; a folder source's folder is never touched.
 
 import type { Stats } from "node:fs";
 import { lstat, readdir, readFile, readlink, rename, rm, stat, symlink, unlink, writeFile } from "node:fs/promises";
@@ -12,7 +12,7 @@ import { sameArtifact } from "./records.ts";
 import { reservedSourceName } from "./source.ts";
 
 /** The file marking a copy folder as p4's, written before any fetch. */
-export const COPY_MARK = ".p4-copy";
+export const COPY_MARK = ".pi-roam-copy";
 
 /** The file saying what a copy holds, written last: a copy without it is incomplete (an interrupted fetch). */
 export const COPY_RECORD = "copy.json";
@@ -237,7 +237,7 @@ export type Swept = {
 };
 
 /**
- * Deletes every copy in `copies` p4 owns (it holds `.p4-copy`) that no link in `root` points at, except those `keep`
+ * Deletes every copy in `copies` Pi Roam owns (it holds `.pi-roam-copy`) that no link in `root` points at, except those `keep`
  * answers for (asked at each deletion: a staging copy made meanwhile, a copy a record names). A copy whose files are busy (a process that outlived a crash, on Windows) is left for
  * the next start. Nothing is deleted without the whole inventory: a root or copies folder that can't be listed, or a
  * link that can't be read, throws first.

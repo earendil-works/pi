@@ -14,7 +14,7 @@
 .line[data-state="missing"],
 .line[data-state="refused"],
 .line[data-state="pending"],
-.line[data-state="needs_p4"],
+.line[data-state="needs_pi_roam"],
 .line[data-state="deps_changed"] {
 	color: var(--semantic-color-text-warning);
 }

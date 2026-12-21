@@ -14,7 +14,7 @@ import { filesWorld, holdCall, lists, noErrors, pick, piece, showing } from "./f
 describe("the Files pane's rows on a phone", { skip: BROWSER_SKIP }, () => {
 	it("uploads with Upload here…, first in the folder", async () => {
 		const w = await filesWorld(PHONE);
-		const source = await realpath(await mkdtemp(join(tmpdir(), "p4-files-pick-")));
+		const source = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-files-pick-")));
 		try {
 			const { page } = w;
 			await writeFile(join(source, "phone.txt"), "from the phone");

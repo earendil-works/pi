@@ -28,7 +28,7 @@ let pids: string;
 let hosts: ChildProcess[];
 
 beforeEach(async () => {
-	folder = await realpath(await mkdtemp(join(tmpdir(), "p4-mcp-kill-")));
+	folder = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-mcp-kill-")));
 	pids = join(folder, "pids");
 	await mkdir(pids);
 	await mkdir(join(folder, "work"));

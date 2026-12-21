@@ -18,8 +18,8 @@ const PLUGINS_PAGE = "/?app=pi.chrome.plugins";
 /** A phone's viewport. */
 const PHONE: Viewport = { width: 400, height: 844, phone: true };
 
-/** Where the shots go: `PI_ROAM_SHOTS`, else `/tmp/p4-shots/`. */
-const SHOTS = process.env.PI_ROAM_SHOTS ?? "/tmp/p4-shots";
+/** Where the shots go: `PI_ROAM_SHOTS`, else `/tmp/pi-roam-shots/`. */
+const SHOTS = process.env.PI_ROAM_SHOTS ?? "/tmp/pi-roam-shots";
 
 /** A server facet that builds. */
 const SERVER_OK = 'import { defineFacet } from "@earendil-works/pi-roam/v1";\nexport default defineFacet(() => {});\n';

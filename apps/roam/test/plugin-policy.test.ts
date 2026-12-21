@@ -73,7 +73,7 @@ let places: AdminPlaces;
 const HOME = "/home/ana";
 
 before(async () => {
-	admin = await realpath(await mkdtemp(join(tmpdir(), "p4-admin-")));
+	admin = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-admin-")));
 	await mkdir(join(admin, "pi.d"));
 	await mkdir(join(admin, "plugins", "acme-tools"), { recursive: true });
 	await writeFile(join(admin, "plugins", "acme-tools", "package.json"), "{}");

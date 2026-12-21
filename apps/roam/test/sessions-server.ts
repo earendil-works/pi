@@ -163,7 +163,7 @@ export async function sessionsServer(
 ): Promise<SessionsServer> {
 	const facet = sessions ?? (await pluginFacet(ROOT, "server", context));
 	// The test's own folder: This device's home and Pi's data directory inside (a real path, as the server's are).
-	const own = await realpath(await mkdtemp(join(tmpdir(), "p4-sessions-")));
+	const own = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-sessions-")));
 	const home = ids.folder(join(own, "home"));
 	await mkdir(home);
 	const current = new Map<SessionId, string>();

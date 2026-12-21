@@ -241,7 +241,7 @@ describe("which plugins load on p4's server", () => {
 	});
 
 	it("a plugin turned off never runs through a shadowed copy of its name", async (t) => {
-		const sharedRoot = await mkdtemp(join(tmpdir(), "p4-shared-"));
+		const sharedRoot = await mkdtemp(join(tmpdir(), "pi-roam-shared-"));
 		t.after(() => rm(sharedRoot, { recursive: true, force: true }));
 		const server = await testServer(
 			{ plugins: [], leaveOut: onlyBuiltIns(), bases: "installed", sharedRoot },
@@ -262,7 +262,7 @@ describe("which plugins load on p4's server", () => {
 	});
 
 	it("lists the shared copy of a folder the Pi's own root has too, shadowed by the Pi's own row", async (t) => {
-		const sharedRoot = await realpath(await mkdtemp(join(tmpdir(), "p4-shared-")));
+		const sharedRoot = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-shared-")));
 		t.after(() => rm(sharedRoot, { recursive: true, force: true }));
 		const server = await testServer(
 			{ plugins: [], leaveOut: onlyBuiltIns(), bases: "installed", sharedRoot },
@@ -287,7 +287,7 @@ describe("which plugins load on p4's server", () => {
 	});
 
 	it("a name off in pi.json never runs through a shared copy, nor a duplicate added later", async (t) => {
-		const sharedRoot = await mkdtemp(join(tmpdir(), "p4-shared-"));
+		const sharedRoot = await mkdtemp(join(tmpdir(), "pi-roam-shared-"));
 		t.after(() => rm(sharedRoot, { recursive: true, force: true }));
 		let server = await testServer({ plugins: [], leaveOut: onlyBuiltIns(), bases: "installed", sharedRoot }, context);
 		t.after(() => server.close(context));

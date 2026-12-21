@@ -203,7 +203,7 @@ let path: string;
 /** A store file of its own for each case of the `describe` it is called in, at `path`. */
 function eachWithStoreFile(): void {
 	beforeEach(async () => {
-		path = join(await mkdtemp(join(tmpdir(), "p4-radius-models-lists-")), "store.db");
+		path = join(await mkdtemp(join(tmpdir(), "pi-roam-radius-models-lists-")), "store.db");
 	});
 	afterEach(() => rm(join(path, ".."), { recursive: true, force: true }));
 }

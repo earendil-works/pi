@@ -71,7 +71,7 @@ export async function withBackup(
 	];
 	const t = await testPlugin(PLUGIN, { kind: "server", stubs }, context);
 	// Real: a stored folder is the path its open placed (macOS's /var is /private/var).
-	const folder = await realpath(await mkdtemp(join(tmpdir(), "p4-backup-target-")));
+	const folder = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-backup-target-")));
 	try {
 		const store = await thingsStore(t.host, context);
 		const { person, name } = await machineOwner(t, context);

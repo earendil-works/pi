@@ -14,7 +14,7 @@ describe("a key Pi makes", () => {
 	it("is an ed25519 key OpenSSH reads, its public key an authorized_keys line, new each time", async () => {
 		const key = makeManagedKey("pi-roam-ssh-test");
 		assert.match(key.publicKey, /^ssh-ed25519 [A-Za-z0-9+/]+=* pi-roam-ssh-test$/);
-		const dir = await mkdtemp(join(tmpdir(), "p4-ssh-key-"));
+		const dir = await mkdtemp(join(tmpdir(), "pi-roam-ssh-key-"));
 		try {
 			const file = join(dir, "key");
 			await writeFile(file, key.privateKey, { mode: 0o600 });

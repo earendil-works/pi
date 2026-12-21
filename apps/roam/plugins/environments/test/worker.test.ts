@@ -570,7 +570,7 @@ describe("This device's modes on the worker", () => {
 		"is Node without a daemon (PI_ROAM_PI_ENV_DAEMONS on a directory without one): no listFiles, programs on Node",
 		{ skip: WINDOWS },
 		async () => {
-			empty = await realpath(await mkdtemp(join(tmpdir(), "p4-no-daemons-")));
+			empty = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-no-daemons-")));
 			process.env.PI_ROAM_PI_ENV_DAEMONS = empty;
 			delete process.env.PI_ROAM_LOCAL_PI_ENV;
 			const built = await worker();
@@ -585,7 +585,7 @@ describe("This device's modes on the worker", () => {
 	);
 
 	it("ends the programs started on Node with the worker", { skip: WINDOWS }, async () => {
-		empty = await realpath(await mkdtemp(join(tmpdir(), "p4-no-daemons-")));
+		empty = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-no-daemons-")));
 		process.env.PI_ROAM_PI_ENV_DAEMONS = empty;
 		delete process.env.PI_ROAM_LOCAL_PI_ENV;
 		const built = await worker();

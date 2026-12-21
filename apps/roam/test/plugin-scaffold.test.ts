@@ -64,7 +64,7 @@ function request(folder: string, name = "acme.reading-list", extra: Partial<NewP
 
 /** A scratch folder, removed after the test. */
 async function scratch(t: { after: (fn: () => Promise<void>) => void }): Promise<string> {
-	const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-scaffold-")));
+	const dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-scaffold-")));
 	t.after(() => rm(dir, { recursive: true, force: true }));
 	return dir;
 }

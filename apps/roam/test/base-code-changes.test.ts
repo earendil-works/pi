@@ -18,7 +18,7 @@ import { BaseCodeChanges, codeOf } from "../src/base-code-changes.ts";
 let dir: string;
 
 beforeEach(async () => {
-	dir = await realpath(await mkdtemp(join(tmpdir(), "p4-base-code-")));
+	dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-base-code-")));
 });
 
 afterEach(async () => {

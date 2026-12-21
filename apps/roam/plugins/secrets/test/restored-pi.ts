@@ -90,7 +90,7 @@ export type RestoreOptions = {
  */
 export async function backUp({ midMigration = false }: { readonly midMigration?: boolean } = {}): Promise<Backup> {
 	// Leave room for the servers' Unix sockets on macOS.
-	const root = await realpath(await mkdtemp(join(tmpdir(), "p4-c-")));
+	const root = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-c-")));
 	let oldPi: TestServer | undefined;
 	try {
 		const folder = join(root, "backup");

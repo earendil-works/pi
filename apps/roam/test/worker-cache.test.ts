@@ -9,7 +9,7 @@ import { warmWorkers } from "./worker-cache.ts";
 
 describe("warmWorkers", () => {
 	it("links only node to a folder of the run; one Pi's close leaves the other's cache", async (t) => {
-		const root = await mkdtemp(join(tmpdir(), "p4-caches-"));
+		const root = await mkdtemp(join(tmpdir(), "pi-roam-caches-"));
 		t.after(() => rm(root, { recursive: true, force: true }));
 		const a = join(root, "a");
 		const b = join(root, "b");
@@ -22,7 +22,7 @@ describe("warmWorkers", () => {
 	});
 
 	it("never replaces an existing worker cache", async (t) => {
-		const cache = await mkdtemp(join(tmpdir(), "p4-cache-"));
+		const cache = await mkdtemp(join(tmpdir(), "pi-roam-cache-"));
 		t.after(() => rm(cache, { recursive: true, force: true }));
 		await mkdir(join(cache, "node"));
 		await assert.rejects(warmWorkers(cache), { code: "EEXIST" });

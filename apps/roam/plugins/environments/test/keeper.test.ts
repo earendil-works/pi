@@ -78,7 +78,7 @@ let dir: string;
 
 beforeEach(async () => {
 	boxes = new BoxConnects();
-	dir = await realpath(await mkdtemp(join(tmpdir(), "p4-keeper-")));
+	dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-keeper-")));
 	w = await world(context, [deviceRuntime(dir, () => w.host), ENVIRONMENTS, connectedBoxes(boxes), OTHER_HOSTS]);
 	open = w;
 	box = await makeBox("Build box");
@@ -480,7 +480,7 @@ describe("a machine device policy restricts", () => {
 	beforeEach(async () => {
 		// This describe's own world, its runtime reading a device policy folder of the test's own.
 		await w.close(context);
-		admin = await realpath(await mkdtemp(join(tmpdir(), "p4-keeper-admin-")));
+		admin = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-keeper-admin-")));
 		reader = await policedConfig(dir, admin, context);
 		w = await world(context, [deviceRuntime(dir, () => w.host, reader), ENVIRONMENTS, connectedBoxes(boxes)]);
 		open = w;

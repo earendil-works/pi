@@ -130,7 +130,7 @@ async function setup(
 	more: readonly PluginFacet<PiRoamPrincipal>[] = [],
 	options: Pick<WorldOptions, "reloadDrainTimeout"> = {},
 ) {
-	const root = await mkdtemp(join(tmpdir(), "p4-secrets-operations-"));
+	const root = await mkdtemp(join(tmpdir(), "pi-roam-secrets-operations-"));
 	const dataDir = join(root, "data");
 	await mkdir(dataDir, { mode: 0o700 });
 	const plugins = [runtime(dataDir), SECRETS, ...more];
@@ -499,7 +499,7 @@ describe("Secrets operations", () => {
 			context,
 		);
 		const thing = await entered.promise;
-		const crashedRoot = await mkdtemp(join(tmpdir(), "p4-secrets-making-crash-"));
+		const crashedRoot = await mkdtemp(join(tmpdir(), "pi-roam-secrets-making-crash-"));
 		t.after(() => rm(crashedRoot, { recursive: true, force: true }));
 		const crashed = join(crashedRoot, "store.sqlite");
 		const database = new DatabaseSync(running.path, { readOnly: true });
@@ -707,7 +707,7 @@ describe("Secrets operations", () => {
 			assert.equal(pendingSecretCount(running), 1);
 			assert.equal(encryptedValueCount(running), 0);
 			assert.equal(committedSecretCount(running), 0);
-			const crashed = await crashCopy(t, running, "p4-secrets-before-ciphertext-");
+			const crashed = await crashCopy(t, running, "pi-roam-secrets-before-ciphertext-");
 			pause.release();
 			await putting;
 
@@ -742,7 +742,7 @@ describe("Secrets operations", () => {
 			assert.equal(pendingSecretCount(running), 1);
 			assert.equal(encryptedValueCount(running), 1);
 			assert.equal(committedSecretCount(running), 0);
-			const crashed = await crashCopy(t, running, "p4-secrets-before-commit-");
+			const crashed = await crashCopy(t, running, "pi-roam-secrets-before-commit-");
 			release.resolve();
 			await putting;
 			mocked.mock.restore();
@@ -775,7 +775,7 @@ describe("Secrets operations", () => {
 		const putting = secrets.put({ thing, value: FIRST }, context);
 		try {
 			await entered.promise;
-			const crashed = await crashCopy(t, running, "p4-secrets-unreferenced-");
+			const crashed = await crashCopy(t, running, "pi-roam-secrets-unreferenced-");
 			const database = new DatabaseSync(crashed);
 			try {
 				database.exec(`
@@ -850,7 +850,7 @@ describe("Secrets operations", () => {
 	it("startup preserves a fully committed encrypted row", async (t) => {
 		const { running, openAt, secrets, thing } = await setup(t);
 		const token = await secrets.put({ thing, value: FIRST }, context);
-		const crashed = await crashCopy(t, running, "p4-secrets-after-commit-");
+		const crashed = await crashCopy(t, running, "pi-roam-secrets-after-commit-");
 		const next = await openAt(crashed);
 		const recovered = await next.host.get(Secrets, {}, context);
 		await readValue(recovered, thing, token, FIRST);
@@ -968,7 +968,7 @@ describe("Secrets operations", () => {
 			[{ primaryVault, activeMigration: { target, source: primaryVault } }, "access-denied"],
 			[{ primaryVault, activeMigration: { target: { vault, fingerprint: null } } }, "access-denied"],
 		] as const) {
-			const copied = await crashCopy(t, running, "p4-secrets-selection-");
+			const copied = await crashCopy(t, running, "pi-roam-secrets-selection-");
 			{
 				using database = new DatabaseSync(copied);
 				const changed = database

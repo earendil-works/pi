@@ -70,7 +70,7 @@ let home: FolderPath;
 let http: HttpMcp;
 
 beforeEach(async () => {
-	dir = await realpath(await mkdtemp(join(tmpdir(), "p4-mcp-")));
+	dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-mcp-")));
 	// A test's home: made here, a full path.
 	home = dir as FolderPath;
 	const runtime: PluginFacet<PiRoamPrincipal> = {

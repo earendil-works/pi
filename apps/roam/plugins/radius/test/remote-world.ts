@@ -125,7 +125,7 @@ export async function remoteWorld(options: Pick<TestServerOptions, "leaveOut" | 
 	const relay = await startRelay();
 	process.env.PI_ROAM_RADIUS_GATEWAY = relay.gateway;
 	process.env.PI_ROAM_RADIUS_SHELL = SHELL;
-	const root = await realpath(await mkdtemp(join(tmpdir(), "p4-radius-remote-")));
+	const root = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-radius-remote-")));
 	const echo = join(root, "relay-echo");
 	await mkdir(echo);
 	await writeFile(join(echo, "package.json"), JSON.stringify({ name: "relay-echo", private: true, type: "module" }));

@@ -24,7 +24,7 @@ const FAILURE: StartFailure = {
 
 describe("a failed start's result", () => {
 	it("is kept as version 1, read back, and forgotten", async (t) => {
-		const dir = await mkdtemp(join(tmpdir(), "p4-start-result-"));
+		const dir = await mkdtemp(join(tmpdir(), "pi-roam-start-result-"));
 		t.after(() => rm(dir, { recursive: true, force: true }));
 		assert.equal(await lastStartFailure(dir), undefined, "none before a failure");
 		await keepStartFailure(dir, FAILURE);
@@ -37,7 +37,7 @@ describe("a failed start's result", () => {
 	});
 
 	it("is none for a file of another version or shape", async (t) => {
-		const dir = await mkdtemp(join(tmpdir(), "p4-start-result-"));
+		const dir = await mkdtemp(join(tmpdir(), "pi-roam-start-result-"));
 		t.after(() => rm(dir, { recursive: true, force: true }));
 		await writeFile(join(dir, START_FILE), JSON.stringify({ v: 2, at: 1, failure: FAILURE }));
 		assert.equal(await lastStartFailure(dir), undefined);

@@ -77,7 +77,7 @@ describe("the page's host packages", () => {
 	});
 
 	it("the page kit is the page's: a server or worker facet importing it is refused, as `/v1/web` is", async (t) => {
-		const root = await mkdtemp(join(tmpdir(), "p4-kit-"));
+		const root = await mkdtemp(join(tmpdir(), "pi-roam-kit-"));
 		t.after(() => rm(root, { recursive: true, force: true }));
 		await mkdir(join(root, "kit-reader"));
 		const reads = 'import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";\nexport default PageRoot;\n';

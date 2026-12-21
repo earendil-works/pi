@@ -32,7 +32,7 @@ const warn = console.warn;
 before(async () => {
 	if (DAEMON_SKIP !== false) return;
 	radius = await startRadius();
-	dir = await mkdtemp(join(tmpdir(), "p4-radius-channel-"));
+	dir = await mkdtemp(join(tmpdir(), "pi-roam-radius-channel-"));
 });
 
 after(async () => {

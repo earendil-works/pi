@@ -195,11 +195,11 @@ async function prepare(
 	// Snapshots go to `out`, else to a folder of the run's own.
 	const out = options.out;
 	if (out !== undefined) await mkdir(out, { recursive: true });
-	const snapshots = out ?? (await mkdtemp(join(temp, "p4-hot-swap-snapshots-")));
+	const snapshots = out ?? (await mkdtemp(join(temp, "pi-roam-hot-swap-snapshots-")));
 	if (out === undefined) ends.push(() => removeTree(snapshots));
 	const builtIn = options.builtIns === "marked" ? await copyBuiltIns(temp) : undefined;
 	if (builtIn !== undefined) ends.push(() => removeTree(builtIn));
-	const pluginsRoot = await mkdtemp(join(temp, "p4-hot-swap-plugins-"));
+	const pluginsRoot = await mkdtemp(join(temp, "pi-roam-hot-swap-plugins-"));
 	ends.push(() => removeTree(pluginsRoot));
 	const copies = await copyPlugins(options.plugins ?? [], pluginsRoot);
 	const discovered: Discovered[] = [await discover(pluginsRoot, kinds, context)];
@@ -209,7 +209,7 @@ async function prepare(
 	if (removed.plugins.length > 0 && files.every((file) => removed.plugins.includes(file.plugin))) {
 		throw new Error("hotSwapProbe: remove takes every marked plugin: no apply is left to check the removal by");
 	}
-	const folder = await realpath(await mkdtemp(join(temp, "p4-hot-swap-folder-")));
+	const folder = await realpath(await mkdtemp(join(temp, "pi-roam-hot-swap-folder-")));
 	ends.push(() => removeTree(folder));
 	const groups =
 		options.lane === "alone"

@@ -86,7 +86,7 @@ let home: FolderPath;
 let http: HttpMcp;
 
 beforeEach(async () => {
-	dir = await realpath(await mkdtemp(join(tmpdir(), "p4-mcp-keeper-")));
+	dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-mcp-keeper-")));
 	home = dir as FolderPath;
 	FILE.state = undefined;
 	FILE.observers.clear();

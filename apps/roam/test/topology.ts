@@ -106,7 +106,7 @@ export type Topology = {
  */
 export async function topology(context: Context, idleMs = 60_000, agents: Agents = "probe"): Promise<Topology> {
 	// The topology's own root: the data directory inside, so its close removes only what it made.
-	const root = await mkdtemp(join(tmpdir(), "p4-topology-"));
+	const root = await mkdtemp(join(tmpdir(), "pi-roam-topology-"));
 	const dataDir = join(root, "data");
 	await mkdir(dataDir, { mode: 0o700 });
 	const errors: Topology["errors"][number][] = [];

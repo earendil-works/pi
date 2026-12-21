@@ -17,7 +17,7 @@ let dataDir: string;
 let reported: unknown[];
 
 beforeEach(async () => {
-	dataDir = await mkdtemp(join(tmpdir(), "p4-apply-records-"));
+	dataDir = await mkdtemp(join(tmpdir(), "pi-roam-apply-records-"));
 	await mkdir(join(dataDir, "server"));
 	reported = [];
 });

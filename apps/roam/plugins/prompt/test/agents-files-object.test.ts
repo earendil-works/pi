@@ -63,7 +63,7 @@ let w: World | undefined;
 let home: string | undefined;
 
 beforeEach(async () => {
-	const folder = await realpath(await mkdtemp(join(tmpdir(), "p4-agents-files-list-")));
+	const folder = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-agents-files-list-")));
 	home = process.env.HOME;
 	// The server's machine's global file is found through Node's home folder, which reads `HOME`.
 	process.env.HOME = join(folder, "home");

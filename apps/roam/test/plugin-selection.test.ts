@@ -266,7 +266,7 @@ describe("PluginSelection", () => {
 	let scratch: string;
 
 	before(async () => {
-		scratch = await realpath(await mkdtemp(join(tmpdir(), "p4-selection-")));
+		scratch = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-selection-")));
 	});
 
 	after(async () => {

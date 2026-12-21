@@ -96,7 +96,7 @@ export async function terminalsWorld(viewport: Viewport, options: WorldOptions =
 	// front of the shell when a case closes a terminal (a busy close would ask first), whatever the person's shell is.
 	process.env.SHELL = "/bin/sh";
 	process.env.ENV = "";
-	const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-terminals-pane-")));
+	const dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-terminals-pane-")));
 	// The copy replaces the built-in in a shipped root so it can keep its pi.terminals name.
 	const copy = options.copy === true ? join(dir, "copy", "terminals") : undefined;
 	if (copy !== undefined)

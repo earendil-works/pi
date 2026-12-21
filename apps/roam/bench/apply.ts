@@ -43,7 +43,7 @@ const SOAK = [1, 10, 50, 100, 200, 400, 600, 800, 1000];
 const HEAP = fileURLToPath(new URL("./plugins/heap/", import.meta.url));
 
 const copy = await copyApp();
-const root = await mkdtemp(join(tmpdir(), "p4-apply-bench-"));
+const root = await mkdtemp(join(tmpdir(), "pi-roam-apply-bench-"));
 // A checkout's command has no compile cache, whatever this shell set.
 const env = { ...process.env, NODE_COMPILE_CACHE: undefined };
 /** The base file the bench edits: read by the workers' base and the server's own code. */

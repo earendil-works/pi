@@ -74,7 +74,7 @@ const allWritten = (given: Record<string, unknown>) =>
 /** A test host with `facets` and a real config reader; its `pi.json` writer; removed with the case. */
 async function hostWith(t: TestContext, facets: Parameters<typeof world>[1]) {
 	resetLamp();
-	const admin = await realpath(await mkdtemp(join(tmpdir(), "p4-admin-")));
+	const admin = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-admin-")));
 	const w = await world(context, facets, { admin: { folder: admin } });
 	t.after(async () => {
 		await w.close(context);

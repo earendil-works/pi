@@ -248,7 +248,8 @@ function decorationsOf(cursors: readonly ShownCursor[], nameOf: (cursor: ShownCu
 		const from = Math.min(cursor.anchor, cursor.head);
 		const to = Math.max(cursor.anchor, cursor.head);
 		// Classes, not style attributes: the page's CSP refuses those.
-		if (to > from) ranges.push(Decoration.mark({ class: `p4-text-tint p4-text-colour-${colour}` }).range(from, to));
+		if (to > from)
+			ranges.push(Decoration.mark({ class: `pi-roam-text-tint pi-roam-text-colour-${colour}` }).range(from, to));
 		ranges.push(Decoration.widget({ widget: new Caret(nameOf(cursor), colour), side: 1 }).range(cursor.head));
 	}
 	return Decoration.set(ranges, true);
@@ -271,10 +272,10 @@ class Caret extends WidgetType {
 
 	toDOM(): HTMLElement {
 		const caret = document.createElement("span");
-		caret.className = `p4-text-caret p4-text-colour-${this.colour}`;
+		caret.className = `pi-roam-text-caret pi-roam-text-colour-${this.colour}`;
 		caret.dataset.textCaret = this.name;
 		const name = document.createElement("span");
-		name.className = "p4-text-caret-name";
+		name.className = "pi-roam-text-caret-name";
 		name.textContent = this.name;
 		caret.append(name);
 		return caret;
@@ -285,11 +286,11 @@ class Caret extends WidgetType {
 	}
 }
 
-/** The colour classes: each sets `--p4-text-colour` to one of the design tokens' message senders' colours. */
+/** The colour classes: each sets `--pi-roam-text-colour` to one of the design tokens' message senders' colours. */
 const COLOUR_CLASSES = Object.fromEntries(
 	Array.from({ length: COLOURS }, (_, i) => [
-		`.p4-text-colour-${i + 1}`,
-		{ "--p4-text-colour": `var(--semantic-color-text-message-sender-${i + 1})` },
+		`.pi-roam-text-colour-${i + 1}`,
+		{ "--pi-roam-text-colour": `var(--semantic-color-text-message-sender-${i + 1})` },
 	]),
 );
 
@@ -326,20 +327,20 @@ const THEME: Extension = EditorView.theme({
 	".cm-content": { caretColor: "var(--semantic-color-text-primary)", minHeight: "100%" },
 	".cm-scroller": { overflow: "auto" },
 	...COLOUR_CLASSES,
-	".p4-text-tint": { backgroundColor: "color-mix(in srgb, var(--p4-text-colour) 20%, transparent)" },
-	".p4-text-caret": {
+	".pi-roam-text-tint": { backgroundColor: "color-mix(in srgb, var(--pi-roam-text-colour) 20%, transparent)" },
+	".pi-roam-text-caret": {
 		position: "relative",
-		borderLeft: "2px solid var(--p4-text-colour)",
+		borderLeft: "2px solid var(--pi-roam-text-colour)",
 		marginLeft: "-1px",
 		marginRight: "-1px",
 	},
-	".p4-text-caret-name": {
+	".pi-roam-text-caret-name": {
 		position: "absolute",
 		bottom: "100%",
 		left: "-2px",
 		padding: "0 4px",
 		borderRadius: "var(--semantic-dimension-radius-small)",
-		backgroundColor: "var(--p4-text-colour)",
+		backgroundColor: "var(--pi-roam-text-colour)",
 		color: "var(--semantic-color-text-on-primary-fill)",
 		fontFamily: "var(--semantic-font-family-ui)",
 		fontSize: "var(--semantic-typography-ui-label-font-size)",

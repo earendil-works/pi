@@ -13,7 +13,7 @@ import { pluginFile } from "./support.ts";
 
 /** What the notice shows: its Elanor parts, its words, and whether it fits the window's width. */
 const SHOWN = `(() => {
-	const view = document.querySelector(".p4-no-root");
+	const view = document.querySelector(".pi-roam-no-root");
 	return {
 		elanor: [...view.querySelectorAll("[class]")].some((part) => /empty-state/.test(part.className)),
 		title: view.querySelector("h1")?.textContent,
@@ -31,7 +31,7 @@ describe("the page with no root", { skip: BROWSER_SKIP }, () => {
 			const page = await openPage({ plugins: [], leaveOut: ["chrome"], as: owner, viewport }, context);
 			try {
 				await page.open("/");
-				await page.browser.wait(`document.querySelector(".p4-no-root h1") !== null`);
+				await page.browser.wait(`document.querySelector(".pi-roam-no-root h1") !== null`);
 				assert.deepEqual(await page.browser.evaluate(SHOWN), {
 					elanor: true,
 					title: messages("noRoot"),
@@ -59,8 +59,8 @@ describe("the page with no root", { skip: BROWSER_SKIP }, () => {
 			);
 			await page.server.apply(context);
 			await page.open("/");
-			await page.browser.wait(`document.querySelector(".p4-no-root h1") !== null`);
-			const text = await page.browser.evaluate<string>(`document.querySelector(".p4-no-root").textContent`);
+			await page.browser.wait(`document.querySelector(".pi-roam-no-root h1") !== null`);
+			const text = await page.browser.evaluate<string>(`document.querySelector(".pi-roam-no-root").textContent`);
 			for (const named of ["unbuilt-root", "thrown-root", "chrome", "turn off"])
 				assert.ok(!text.includes(named), named);
 		} finally {

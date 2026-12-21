@@ -1,11 +1,11 @@
 // A stand-in Pi for the model's tests: the command channel (a HeldSocket answering a running Pi and a fresh owner link
 // on its port, which uses up the one before) and a server on 127.0.0.1. It takes the owner link's post as p4 does (a
-// sign-in token for the current link's, a 403 for any other), answers `/_p4/signed-in` as p4 does (200 to a sign-in it
-// gave and did not revoke, as `Bearer`; 401 otherwise, a document without one too), and answers every other request
-// with an empty document, as a p4 whose page has not rendered yet would look to the app, which records the sign-in it
-// read at its start (`window.signInAtStart`, as p4's page head reads it); and (`/cut`: the start of one, then the
-// connection reset; `/cut-once`: so the first time, then the empty document; `/stall`: the start of one, never the
-// rest; `/garbled`: the start of one, then what is no HTTP; `/redirect-loop`: a redirect to itself; `/alert`: a
+// sign-in token for the current link's, a 403 for any other), answers `/_pi-roam/signed-in` as p4 does (200 to a
+// sign-in it gave and did not revoke, as `Bearer`; 401 otherwise, a document without one too), and answers every other
+// request with an empty document, as a p4 whose page has not rendered yet would look to the app, which records the
+// sign-in it read at its start (`window.signInAtStart`, as p4's page head reads it); and (`/cut`: the start of one,
+// then the connection reset; `/cut-once`: so the first time, then the empty document; `/stall`: the start of one, never
+// the rest; `/garbled`: the start of one, then what is no HTTP; `/redirect-loop`: a redirect to itself; `/alert`: a
 // document that alerts as it starts; `/attachment`: a file to save, `report.txt`; `/binary`: bytes no browser shows;
 // `/download-link`: a document that clicks a link to its own `/attachment` with `download` as it starts), recording
 // each document's path and each sign-in it was asked about. Its answers can be held back (`hold`, all but the sign-in's
@@ -57,7 +57,7 @@ final class TestPi: Sendable {
 	}
 
 	/// p4's page that checks a sign-in (p4's `SIGNED_IN_PATH`), as p4 names it: not the app's constant.
-	static let signedIn = "/_p4/signed-in"
+	static let signedIn = "/_pi-roam/signed-in"
 
 	/// The data directory the app is given.
 	var dataDirectory: URL { channel.directory }
@@ -95,7 +95,8 @@ final class TestPi: Sendable {
 						?? #"{"kind":"unknown","name":"\#(name ?? "")"}"#
 				}
 				while answers.holdingLinks.withLock({ $0 }) { usleep(10_000) }
-				return #"{"kind":"answer","value":"http://127.0.0.1:\#(port)/_p4/sign-in/owner/#\#(links.next())"}"#
+				let link = "http://127.0.0.1:\(port)/_pi-roam/sign-in/owner/#\(links.next())"
+				return #"{"kind":"answer","value":"\#(link)"}"#
 			}
 		} catch {
 			// The page's socket listens already: no listener takes it over yet.
@@ -163,7 +164,7 @@ final class TestPi: Sendable {
 	/// A held answer's wait gives up when the server stops.
 	private func serve(_ head: String, _ client: Int32) {
 		let response: Data
-		if head.hasPrefix("POST /_p4/sign-in/owner/ ") {
+		if head.hasPrefix("POST /_pi-roam/sign-in/owner/ ") {
 			let post = state.withLock { state in
 				state.redeemPosts += 1
 				return state.redeemPosts
@@ -279,7 +280,7 @@ final class TestPi: Sendable {
 		return line.map { String($0.dropFirst("authorization: bearer ".count)) }
 	}
 
-	/// `/_p4/signed-in` asked about `bearer`: 200 for a sign-in this Pi gave and did not revoke, else 401.
+	/// `/_pi-roam/signed-in` asked about `bearer`: 200 for a sign-in this Pi gave and did not revoke, else 401.
 	private func checked(_ bearer: String) -> String {
 		let valid =
 			links.redeemedTokens.contains { Self.signIn(for: $0) == bearer }
@@ -329,10 +330,10 @@ final class TestPi: Sendable {
 	/// The paths of the documents requested so far (a request with a sign-in is none).
 	var pages: [String] { state.withLock { $0.pageRequests } }
 
-	/// The sign-ins `/_p4/signed-in` was asked about so far, in order.
+	/// The sign-ins `/_pi-roam/signed-in` was asked about so far, in order.
 	var checks: [String] { state.withLock { $0.asked } }
 
-	/// Revokes the sign-in `token`: `/_p4/signed-in` refuses it from now on.
+	/// Revokes the sign-in `token`: `/_pi-roam/signed-in` refuses it from now on.
 	func revoke(_ token: String) {
 		state.withLock { _ = $0.revoked.insert(token) }
 	}
@@ -363,13 +364,13 @@ final class TestPi: Sendable {
 	}
 
 	/// Holds back the answers to document requests from now on (`true`), or lets them go; the sign-in's document
-	/// (`/_p4/signed-in`) is answered all the same.
+	/// (`/_pi-roam/signed-in`) is answered all the same.
 	func hold(_ held: Bool) {
 		state.withLock { $0.holding = held }
 	}
 
-	/// Holds back the answers to requests for the sign-in's document (`/_p4/signed-in`) from now on (`true`), or lets
-	/// them go.
+	/// Holds back the answers to requests for the sign-in's document (`/_pi-roam/signed-in`) from now on (`true`), or
+	/// lets them go.
 	func holdSignInDocument(_ held: Bool) {
 		state.withLock { $0.holdingSignInDocument = held }
 	}
@@ -393,8 +394,8 @@ final class TestPi: Sendable {
 		answers.holdingLinks.withLock { $0 = held }
 	}
 
-	/// Resets the connection of every document request but the sign-in's (`/_p4/signed-in`) from now on, with no answer
-	/// (`true`): its page cannot be reached, though its channel and its sign-in answer.
+	/// Resets the connection of every document request but the sign-in's (`/_pi-roam/signed-in`) from now on, with no
+	/// answer (`true`): its page cannot be reached, though its channel and its sign-in answer.
 	func resetPages(_ reset: Bool) {
 		state.withLock { $0.resetting = reset }
 	}

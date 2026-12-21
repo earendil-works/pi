@@ -21,7 +21,7 @@ const FILE = PiConfigFile[CONFIG_FILE];
 async function places(
 	t: TestContext,
 ): Promise<{ readonly root: string; readonly admin: string; readonly at: ConfigPlaces }> {
-	const root = await realpath(await mkdtemp(join(tmpdir(), "p4-observation-")));
+	const root = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-observation-")));
 	t.after(() => rm(root, { recursive: true, force: true }));
 	const admin = join(root, "etc");
 	await mkdir(join(root, "config"));

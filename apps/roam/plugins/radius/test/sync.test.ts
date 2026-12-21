@@ -324,7 +324,7 @@ describe("the sync of the owner's machines into Pi", () => {
 describe("a lock on the Radius account", () => {
 	let admin: string;
 	beforeEach(async () => {
-		admin = await realpath(await mkdtemp(join(tmpdir(), "p4-radius-admin-")));
+		admin = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-radius-admin-")));
 		w = await radiusWorld({ leaveOut, admin: { folder: admin } });
 	});
 	afterEach(async () => {

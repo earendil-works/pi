@@ -50,7 +50,7 @@ export async function scaffoldPlugin(
 		p4,
 		await recipeOf(p4.root),
 	);
-	const staging = await mkdtemp(join(parent, ".p4-new-"));
+	const staging = await mkdtemp(join(parent, ".pi-roam-new-"));
 	let claimed = false;
 	try {
 		for (const [path, text] of files) {

@@ -1,6 +1,6 @@
-// p4's service worker, a line-by-line port of p2's (`apps/p2/public/sw.js`; each change says why): the app starts
+// Pi Roam's service worker, a line-by-line port of p2's (`apps/p2/public/sw.js`; each change says why): the app starts
 // without the network, or before it answers (a cold start of the home-screen app, a slow connection). It keeps only the
-// app itself, never data (p4 keeps none on the device: everything a page shows comes over its link):
+// app itself, never data (Pi Roam keeps none on the device: everything a page shows comes over its link):
 //
 // - the page (`/`, `/-/…`, `/w/<id>/…`, `/at/w/<id>/…`: `src/api/v1/web/route.ts`; one shell for all of them; the modal
 //   route   rides in the query, which no rule here reads):   from the network first, the last one kept when the network
@@ -9,18 +9,20 @@
 // - the web surface's files (`/_chord/web/…`: the base bundle, the combined plugins file, plugin scripts, stylesheets and
 //   assets): named by their content, so a kept file is never stale; from the cache first. The files of the newest two
 //   base versions are kept. Not `/_chord/web/base`, the server's current base hash, which an outdated page asks.
-// - the page's own stylesheets and fonts (`/tokens.css`, `/fonts/…`; p4 only, stable names): from the network, the
+// - the page's own stylesheets and fonts (`/tokens.css`, `/fonts/…`; Pi Roam only, stable names): from the network, the
 //   last copy kept in the shell cache for when the network fails. The install keeps the stylesheets the page links
 //   (each settled on its own, beside the page's files), so one visit starts offline with its colours and layout; a font
 //   file is kept once a page loaded it through the worker (from the second load on).
 // - everything else (the base hash, the WebSocket, uploads, routes): the network, untouched.
 //
-// p4 serves no source modules either: every file of the web bundle it keeps is content-named, and the page is never
-// preferred to the network. Served as an attachment (`src/installable.ts`): Chord's inline files carry a `sandbox`
-// CSP, under which a worker would have no caches.
+// Pi Roam serves no source modules either: every file of the web bundle it keeps is content-named, and the page is
+// never preferred to the network. Served as an attachment (`src/installable.ts`): Chord's inline files carry a
+// `sandbox` CSP, under which a worker would have no caches.
 
-// p4's own caches, beside any other app of the origin.
-const PREFIX = "p4-app-";
+// Pi Roam's own caches, beside any other app of the origin.
+const PREFIX = "pi-roam-app-";
+// The caches Pi Roam kept under its development name, which only activate drops (`keepPage` drops its own prefix's).
+const OLD_PREFIX = "p4-app-";
 const SHELL = `${PREFIX}shell`;
 const BUNDLE = "/_chord/web/";
 /** The server's current base hash: always the network's. */
@@ -29,15 +31,16 @@ const PAGE_WAIT = 3000;
 const VERSIONS = 2;
 
 /**
- * An app page path: the root, home's piece, a workspace's path, a target's arrival address (p4's grammar, not p2's
+ * An app page path: the root, home's piece, a workspace's path, a target's arrival address (Pi Roam's grammar, not p2's
  * sessions and lists: route.ts's `routeOf` up to a workspace's path, its empty segments dropped;
  * `test/service-worker.test.ts` holds the two side by side).
  */
 const isPage = (path) => /^\/(?:-(?:\/.*)?|w\/+[^/].*|at\/+w\/+[^/].*)?$/.test(path);
-// p4's page names its version by its base bundle's file (Chord's content-named `base.<hash>.js`), not an attribute.
+// Pi Roam's page names its version by its base bundle's file (Chord's content-named `base.<hash>.js`), not an
+// attribute.
 const versionOf = (html) => /src="\/_chord\/web\/base\.([^"/]+)\.js"/.exec(html)?.[1];
 const bundleCache = (version) => `${PREFIX}bundle-${version}`;
-// p4 only: its page links stable stylesheets and fonts outside the bundle (p2's styles are in its bundle).
+// Pi Roam only: its page links stable stylesheets and fonts outside the bundle (p2's styles are in its bundle).
 const isPageStyle = (path) => path === "/tokens.css" || path.startsWith("/fonts/");
 
 /** The bundle version of the kept page, whose cache new bundle files go into. */
@@ -105,8 +108,8 @@ async function bundleFile(request) {
 	return response;
 }
 
-// p4 only (`isPageStyle`): the network's, its last copy kept in the shell cache (a failed write changes no answer);
-// that copy when the network fails.
+// Pi Roam only (`isPageStyle`): the network's, its last copy kept in the shell cache (a failed write changes no
+// answer); that copy when the network fails.
 async function pageStyle(request) {
 	let response;
 	try {
@@ -118,11 +121,12 @@ async function pageStyle(request) {
 	return response;
 }
 
-// p4 only: `response` (a page stylesheet or font) as the shell cache's last copy of `request`.
+// Pi Roam only: `response` (a page stylesheet or font) as the shell cache's last copy of `request`.
 const keepStyle = async (request, response) => (await caches.open(SHELL)).put(request, response);
 
-// p4 only: the stylesheets an app page links outside the bundle (the first page loads them before the worker controls
-// it), kept with the install; each settles on its own, so a failed one never ends the install's wait for the rest.
+// Pi Roam only: the stylesheets an app page links outside the bundle (the first page loads them before the worker
+// controls it), kept with the install; each settles on its own, so a failed one never ends the install's wait for the
+// rest.
 async function keepStyles(response) {
 	const html = await response.clone().text();
 	const styles = [...html.matchAll(/href="(\/tokens\.css|\/fonts\/[^"]+)"/g)].map((match) => match[1]);
@@ -139,8 +143,8 @@ self.addEventListener("install", (event) => {
 	// The first install keeps the app at once, so the very next start works without the network.
 	event.waitUntil(
 		fetch("/", { credentials: "same-origin" })
-			// p4 only: the page's stylesheets too (`keepStyles`), settled apart, so a failed one never ends the wait for
-			// the page's own files.
+			// Pi Roam only: the page's stylesheets too (`keepStyles`), settled apart, so a failed one never ends the wait
+			// for the page's own files.
 			.then((response) =>
 				isAppPage(response) ? Promise.allSettled([keepPage(response), keepStyles(response)]) : undefined,
 			)
@@ -148,7 +152,13 @@ self.addEventListener("install", (event) => {
 	);
 });
 
-self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
+// Pi Roam only: the caches of a worker from before the rename (`OLD_PREFIX`), which nothing else would ever drop.
+async function dropOldCaches() {
+	const old = (await caches.keys()).filter((name) => name.startsWith(OLD_PREFIX));
+	await Promise.all(old.map((name) => caches.delete(name)));
+}
+
+self.addEventListener("activate", (event) => event.waitUntil(Promise.all([self.clients.claim(), dropOldCaches()])));
 
 self.addEventListener("fetch", (event) => {
 	const request = event.request;

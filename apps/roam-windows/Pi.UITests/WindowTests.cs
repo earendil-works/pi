@@ -651,7 +651,7 @@ public sealed class WindowTests
 		StringAssert.StartsWith(Page.SignIn, "\"stand-in-");
 		Assert.AreEqual(1, Page.SignIns);
 		// Back from the root would land on the sign-in's document, the entry before it, which never says ready.
-		Assert.AreEqual("\"/_p4/signed-in\"", Page.DevTools.Evaluate(
+		Assert.AreEqual("\"/_pi-roam/signed-in\"", Page.DevTools.Evaluate(
 			"new URL(navigation.entries()[navigation.currentEntry.index - 1].url).pathname"));
 		Page.DevTools.Evaluate("setTimeout(() => history.back(), 0)");
 		App.AssertUncoveredFor(2, "Back was cancelled");
@@ -687,24 +687,19 @@ public sealed class WindowTests
 		Assert.AreEqual("\"refused\"", InTheSignInsDocument(again, PageSignIn.Check(pi)));
 		Assert.AreEqual("null", again.SignIn, "forgotten");
 		Assert.AreEqual(
-			"\"refused\"", InTheSignInsDocument(again, PageSignIn.Redeem(pi, "/_p4/sign-in/owner/", "no-link")));
+			"\"refused\"", InTheSignInsDocument(again, PageSignIn.Redeem(pi, "/_pi-roam/sign-in/owner/", "no-link")));
 		// The stand-in's sign out ends only the sign-in its request names (Astra, signed-out review round 2): none, or
 		// one it never gave, 401; the first sign-in ends, the one kept now stays valid.
 		string first = signIn.Trim('"');
 		string Status(string path, string method, string? token) => again.DevTools.Evaluate(
 			$"fetch('{path}', {{ method: '{method}', headers: " +
 			(token is null ? "{}" : $"{{ authorization: 'Bearer {token}' }}") + " }).then((response) => response.status)");
-		Assert.AreEqual("401", Status("/_p4/sign-out", "POST", null));
-		Assert.AreEqual("401", Status("/_p4/sign-out", "POST", "never-given"));
-		Assert.AreEqual("200", Status("/_p4/signed-in", "GET", first));
-		Assert.AreEqual("204", Status("/_p4/sign-out", "POST", first));
-		Assert.AreEqual("401", Status("/_p4/signed-in", "GET", first), "ended");
-		Assert.AreEqual("200", Status("/_p4/signed-in", "GET", kept), "the other stays");
-		// Under Pi Roam's own prefix too, as Pi Roam serves both until step 3 of the rename.
-		Assert.AreEqual("200", Status("/_pi-roam/signed-in", "GET", kept), "under /_pi-roam/");
-		Assert.AreEqual("401", Status("/_pi-roam/sign-out", "POST", "never-given"), "under /_pi-roam/");
-		Assert.AreEqual(
-			"\"refused\"", InTheSignInsDocument(again, PageSignIn.Redeem(pi, "/_pi-roam/sign-in/owner/", "no-link")));
+		Assert.AreEqual("401", Status("/_pi-roam/sign-out", "POST", null));
+		Assert.AreEqual("401", Status("/_pi-roam/sign-out", "POST", "never-given"));
+		Assert.AreEqual("200", Status("/_pi-roam/signed-in", "GET", first));
+		Assert.AreEqual("204", Status("/_pi-roam/sign-out", "POST", first));
+		Assert.AreEqual("401", Status("/_pi-roam/signed-in", "GET", first), "ended");
+		Assert.AreEqual("200", Status("/_pi-roam/signed-in", "GET", kept), "the other stays");
 		Assert.AreEqual("\"Pi stand-in\"", again.DevTools.Evaluate(
 			"fetch('/', { cache: 'no-store' }).then((r) => r.text()).then((page) => " +
 			"new DOMParser().parseFromString(page, 'text/html').title)"), "the page, a sign-in still on");
@@ -715,7 +710,7 @@ public sealed class WindowTests
 			string fake = $"window.fetch = async () => new Response({System.Text.Json.JsonSerializer.Serialize(answer)});";
 			Assert.AreEqual(
 				"\"failed\"",
-				InTheSignInsDocument(again, PageSignIn.Redeem(pi, "/_p4/sign-in/owner/", "no-link"), fake),
+				InTheSignInsDocument(again, PageSignIn.Redeem(pi, "/_pi-roam/sign-in/owner/", "no-link"), fake),
 				answer);
 			Assert.AreEqual("null", again.SignIn, answer);
 		}
@@ -726,23 +721,23 @@ public sealed class WindowTests
 			"window.fetch = (...args) => { window.piFetches++; return realFetch(...args); }");
 		Assert.AreEqual("\"failed\"", again.DevTools.Evaluate(PageSignIn.Check(pi)));
 		Assert.AreEqual(
-			"\"failed\"", again.DevTools.Evaluate(PageSignIn.Redeem(pi, "/_p4/sign-in/owner/", "no-link")));
+			"\"failed\"", again.DevTools.Evaluate(PageSignIn.Redeem(pi, "/_pi-roam/sign-in/owner/", "no-link")));
 		Assert.AreEqual("0", again.DevTools.Evaluate("window.piFetches"));
 		Assert.AreEqual("\"kept\"", again.SignIn);
 		// Only a GET checks a sign-in: anything else there is no page's 200 (Astra, sign-in review round 4).
 		Assert.AreEqual("404",
-			again.DevTools.Evaluate("realFetch('/_p4/signed-in', { method: 'POST' }).then((r) => r.status)"));
+			again.DevTools.Evaluate("realFetch('/_pi-roam/signed-in', { method: 'POST' }).then((r) => r.status)"));
 	}
 
 	/// <summary>
 	/// What <paramref name="script"/> answers, run in a sign-in's document of <paramref name="page"/>'s: a frame at
-	/// <c>/_p4/signed-in</c> (a frame's navigation is the page's business, never the window's), removed after;
+	/// <c>/_pi-roam/signed-in</c> (a frame's navigation is the page's business, never the window's), removed after;
 	/// <paramref name="prepare"/> runs there first.
 	/// </summary>
 	static string InTheSignInsDocument(StandIn page, string script, string prepare = "") => page.DevTools.Evaluate($$"""
 		(async () => {
 			const frame = document.createElement("iframe");
-			frame.src = "/_p4/signed-in";
+			frame.src = "/_pi-roam/signed-in";
 			const loaded = new Promise((resolve) => frame.addEventListener("load", resolve, { once: true }));
 			document.body.append(frame);
 			await loaded;
@@ -810,14 +805,14 @@ public sealed class WindowTests
 	}
 
 	/// <summary>
-	/// Signs the page in <paramref name="devTools"/> out as p4's Sign out does: its sign-in ends (`POST /_p4/sign-out`,
-	/// which must end it), the page drops its token and goes to a page with no sign-in through <paramref name="move"/>,
-	/// a reload by default.
+	/// Signs the page in <paramref name="devTools"/> out as p4's Sign out does: its sign-in ends (`POST
+	/// /_pi-roam/sign-out`, which must end it), the page drops its token and goes to a page with no sign-in through
+	/// <paramref name="move"/>, a reload by default.
 	/// </summary>
 	static void SignOut(DevTools devTools, string move = "location.reload()")
 	{
 		string status = devTools.Evaluate(
-			"fetch('/_p4/sign-out', { method: 'POST', headers: { authorization: 'Bearer ' + " +
+			"fetch('/_pi-roam/sign-out', { method: 'POST', headers: { authorization: 'Bearer ' + " +
 			"localStorage.getItem('pi.sign-in') } }).then((response) => { if (response.status === 204) { " +
 			$"localStorage.removeItem('pi.sign-in'); setTimeout(() => {move}, 0); }} return response.status; }})");
 		Assert.AreEqual("204", status, "signed out");
@@ -832,7 +827,7 @@ public sealed class WindowTests
 		try
 		{
 			using var now = App.DevTools();
-			return now.Evaluate("location.pathname") != "\"/_p4/signed-in\"" &&
+			return now.Evaluate("location.pathname") != "\"/_pi-roam/signed-in\"" &&
 				int.Parse(now.Evaluate(StandIn.SignInsLoaded), System.Globalization.CultureInfo.InvariantCulture) > signIns;
 		}
 		catch (Exception error) when (error is AssertFailedException or System.Net.WebSockets.WebSocketException)

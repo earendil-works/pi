@@ -69,7 +69,7 @@ describe("the main area's position over an apply of the chrome", { skip: BROWSER
  * chrome in a copy of the built-in plugins, and checks the frame mounted anew puts the main area back there.
  */
 async function overApply(viewport: Viewport, before: (browser: Browser) => Promise<number>): Promise<void> {
-	const builtIn = await mkdtemp(join(tmpdir(), "p4-built-in-"));
+	const builtIn = await mkdtemp(join(tmpdir(), "pi-roam-built-in-"));
 	const plugins = fileURLToPath(new URL("../..", import.meta.url));
 	// The built-in plugins' files without their tests.
 	await cp(plugins, builtIn, {

@@ -36,7 +36,7 @@ describe("Pi Roam's code", () => {
 		let install: string;
 
 		before(async () => {
-			install = realpathSync(await mkdtemp(join(tmpdir(), "p4-code-")));
+			install = realpathSync(await mkdtemp(join(tmpdir(), "pi-roam-code-")));
 			const scope = join(install, "node_modules", "@earendil-works");
 			await mkdir(join(scope, "pi-roam"), { recursive: true });
 			await writeFile(join(scope, "pi-roam", "package.json"), JSON.stringify({ name: "@earendil-works/pi-roam" }));

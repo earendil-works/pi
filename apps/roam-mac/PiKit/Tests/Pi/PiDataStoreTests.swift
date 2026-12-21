@@ -16,7 +16,7 @@ import Testing
 	/// A new directory without links on its path (the temporary directory's `/var` is one), removed by the
 	/// end of `body`.
 	private func inTemporaryDirectory(_ body: (URL) throws -> Void) throws {
-		let made = files.temporaryDirectory.appending(path: "p4-store-\(UUID())", directoryHint: .isDirectory)
+		let made = files.temporaryDirectory.appending(path: "pi-roam-store-\(UUID())", directoryHint: .isDirectory)
 		try files.createDirectory(at: made, withIntermediateDirectories: false)
 		defer { try? files.removeItem(at: made) }
 		try body(piDataDirectory(made))
@@ -24,12 +24,12 @@ import Testing
 
 	/// The store's id is a storage contract: another derivation would drop every person's sign-in and local storage.
 	///
-	/// The value is the first 16 bytes of SHA-256 of `p4:/Users/x/.pi/p4/default`, computed apart from the app
-	/// (`printf %s 'p4:/Users/x/.pi/p4/default' | shasum -a 256`), as the Windows app pins its profile's name
-	/// (`apps/roam-windows/Pi.Core.Tests/PiProfileTests.cs`) and p2-mac derives its own (`dataStoreID`).
+	/// The value is the first 16 bytes of SHA-256 of `pi-roam:/Users/x/Library/Application Support/Pi/pis/default`,
+	/// computed apart from the app (`printf %s 'pi-roam:<that path>' | shasum -a 256`), as the Windows app pins its
+	/// profile's name (`apps/roam-windows/Pi.Core.Tests/PiProfileTests.cs`) and p2-mac derives its own (`dataStoreID`).
 	@Test func `A directory's store has the id its path gives, in every version of the app`() {
-		let directory = URL(filePath: "/Users/x/.pi/p4/default", directoryHint: .isDirectory)
-		#expect(piDataStoreID(for: directory) == UUID(uuidString: "7DA7AD50-BDD8-25BE-244D-99F8DBDFD068"))
+		let directory = URL(filePath: "/Users/x/Library/Application Support/Pi/pis/default", directoryHint: .isDirectory)
+		#expect(piDataStoreID(for: directory) == UUID(uuidString: "F965C11E-06B6-66F2-79C9-54075F0BB37C"))
 	}
 
 	@Test func aDirectoryHasTheSameStoreThroughALinkAndAnotherDirectoryAnother() throws {

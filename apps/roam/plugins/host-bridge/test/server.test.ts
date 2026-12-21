@@ -81,7 +81,7 @@ describe("the signed-out page's script in an app", { skip: BROWSER_SKIP }, () =>
 			(await sent()).map((message) => message.kind),
 			["hello", "signedOut", "ready"],
 		);
-		await browser.wait(`document.querySelector(".p4-signed-out") !== null`);
+		await browser.wait(`document.querySelector(".pi-roam-signed-out") !== null`);
 	});
 
 	it("speaks for a page whose sign-in is revoked while it is shown: it loads again, says signedOut, then ready", async () => {

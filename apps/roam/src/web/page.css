@@ -9,9 +9,9 @@
 
 /* The page signed out (signed-out.tsx), in a browser too old for it (too-old.tsx) or with no root (no-root.tsx):
  * Elanor's empty state kept off the window's edges on a phone. */
-.p4-signed-out,
-.p4-too-old,
-.p4-no-root {
+.pi-roam-signed-out,
+.pi-roam-too-old,
+.pi-roam-no-root {
 	padding-inline: var(--semantic-dimension-space-padding-medium);
 }
 

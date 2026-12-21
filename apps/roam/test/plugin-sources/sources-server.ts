@@ -25,7 +25,7 @@ export function folders(): { temp(): Promise<string>; clean(): Promise<void> } {
 	const made: string[] = [];
 	return {
 		temp: async () => {
-			const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-sources-")));
+			const dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-sources-")));
 			made.push(dir);
 			return dir;
 		},

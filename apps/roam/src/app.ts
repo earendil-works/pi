@@ -1,4 +1,4 @@
-// What p4 is to its base, its API and its tests: its API package and versions, its facet kinds and its principals.
+// What Pi Roam is to its base, its API and its tests: its API package and versions, its facet kinds and its principals.
 // A principal is who someone is, never what they may do: that (being the owner among it) is data of apps and plugins,
 // read live by admissions. The API's modules ship this file.
 
@@ -6,7 +6,7 @@ import { lit, obj, opt, type Static, str, union } from "@earendil-works/chord";
 import { type CallerKey, PersonId, SessionId, SignInId } from "./api/v1/shared/ids.ts";
 
 /**
- * Who someone is in p4: a person (an owner is one: their row in the things store has the owner flag), a session's
+ * Who someone is in Pi Roam: a person (an owner is one: their row in the things store has the owner flag), a session's
  * worker, or the server. A person signed in carries the sign-in it came with (`signIn`, its id): the base records each
  * link under it, so a revoke closes that sign-in's links; absent for a person server code acts as.
  */
@@ -16,19 +16,19 @@ export const PiRoamPrincipal = union([
 	obj({ kind: lit("server") }),
 ]);
 
-/** Who someone is in p4 (see `PiRoamPrincipal`). */
+/** Who someone is in Pi Roam (see `PiRoamPrincipal`). */
 export type PiRoamPrincipal = Static<typeof PiRoamPrincipal>;
 
-/** p4's API: its package and its versions (newest first). */
+/** Pi Roam's API: its package and its versions (newest first). */
 export const API = { name: "@earendil-works/pi-roam", versions: ["v1"] } as const;
 
 /**
  * The facet kinds a plugin may have: one file per kind (`server.ts`, `worker.ts`, `web.tsx`), each with its host
- * packages. A web facet gets React and Elanor from the page (one instance each, the versions p4 ships), so a third
+ * packages. A web facet gets React and Elanor from the page (one instance each, the versions Pi Roam ships), so a third
  * party's plugin type-checks against them and inlines neither. Icons are not a host package: the whole set would be
- * 695 KB gzipped in every page; `/v1/web` exports the icons p4 offers by name. React DOM and the Base UI parts
- * Elanor is built on (Elanor's own copy, the version p4 pins with it) come from the page too: a plugin's own copy of
- * either has its own React contexts, which Elanor's components around it cannot reach (a Base UI part from a second
+ * 695 KB gzipped in every page; `/v1/web` exports the icons Pi Roam offers by name. React DOM and the Base UI parts
+ * Elanor is built on (Elanor's own copy, the version Pi Roam pins with it) come from the page too: a plugin's own copy
+ * of either has its own React contexts, which Elanor's components around it cannot reach (a Base UI part from a second
  * copy inside an Elanor collapsible or dropdown finds no root). Marked, the markdown lexer, too: a built-in plugin has
  * no packages of its own. Elanor's Markdown too (its components and its parser, which take the page's Marked as their
  * peer), which holds Elanor's components and React's contexts the same way. A further Base UI part or React DOM entry
@@ -99,14 +99,14 @@ export const SIGN_IN_STORAGE = "pi.sign-in";
  * The attribute the page's head sets on `<html>` when it read no sign-in in `SIGN_IN_STORAGE` and so ran the plugins'
  * scripts for a page with no sign-in (`src/server.ts`): the page's entry follows that one read, so the two agree.
  */
-export const HEAD_SIGNED_OUT = "data-p4-signed-out";
+export const HEAD_SIGNED_OUT = "data-pi-roam-signed-out";
 
 /**
  * Where a page keeps the token it started with (`sessionStorage`, this tab's): the sign-in its link uses and its Sign
  * out ends, whatever another tab keeps in `SIGN_IN_STORAGE` later. Storage, not a module's variable: the page's entry
  * and `/v1/web` may be two copies of the base's modules (a release's `/v1/web` is built, its entry is source).
  */
-export const PAGE_SIGN_IN_STORAGE = "p4.page-sign-in";
+export const PAGE_SIGN_IN_STORAGE = "pi-roam.page-sign-in";
 
 /**
  * Forgets `token`, a page's sign-in, while the origin still keeps it: another tab may have kept a new one meanwhile
@@ -119,10 +119,9 @@ export function forgetSignIn(token: string): void {
 
 /**
  * The subprotocol a page offers first, which the server answers (so the token's own subprotocol is never echoed). The
- * server answers whichever name a link offers first, `pi-roam` too; the page offers `p4` only so that the name changes
- * with step 2 of the rename (`docs/install.md`, "Open").
+ * server answers whichever name a link offers first: the name is the page's to choose.
  */
-export const LINK_PROTOCOL = "p4";
+export const LINK_PROTOCOL = "pi-roam";
 
 /** The prefix of the subprotocol that carries a page's token: `pi.token.<token>`. */
 export const TOKEN_PROTOCOL = "pi.token.";
@@ -134,9 +133,10 @@ export const TOKEN_PROTOCOL = "pi.token.";
 export const BASE_PREFIX = "/_pi-roam/";
 
 /**
- * The base routes' old prefix, served too (`baseRoutes`): the owner link points there and a relay's shell opens its
- * sign-in there until step 2 of the rename, the desktop apps of step 1 ask there, and invite links made and pages
- * loaded before the upgrade ask there. It goes in step 3 (`docs/install.md`, "Open").
+ * The base routes' old prefix: only the sign-in providers' and relays' routes are still served there
+ * (`/_p4/sign-in/`, `plugins/sign-in/providers.ts`), as Radius's shell opens `/_p4/sign-in/radius/` and desktop apps
+ * released before the rename reach a Radius Pi there; until it goes (`docs/install.md`, "Open"), no relay is asked for
+ * a route under it (`PiRelays`).
  */
 export const OLD_BASE_PREFIX = "/_p4/";
 

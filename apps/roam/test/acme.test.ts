@@ -42,7 +42,7 @@ let admin: string;
 const policy = (file: object) => writeFile(join(admin, "pi.json"), JSON.stringify(file), { mode: 0o600 });
 
 before(async () => {
-	admin = await realpath(await mkdtemp(join(tmpdir(), "p4-acme-")));
+	admin = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-acme-")));
 	server = await testServer({ admin: { folder: admin } }, context);
 });
 

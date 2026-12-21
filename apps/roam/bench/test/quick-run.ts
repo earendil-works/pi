@@ -16,7 +16,7 @@ const APP = fileURLToPath(new URL("../../", import.meta.url));
 
 /** What `bench/<name>.ts` with `args` wrote, run quick (bounded to 10 minutes). */
 export async function quickRun(name: string, args: readonly string[] = []): Promise<BenchResult> {
-	const dir = await mkdtemp(join(tmpdir(), "p4-bench-quick-"));
+	const dir = await mkdtemp(join(tmpdir(), "pi-roam-bench-quick-"));
 	try {
 		const json = join(dir, "result.json");
 		const flags = ["--conditions=source", "--disable-warning=ExperimentalWarning"];

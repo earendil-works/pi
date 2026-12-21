@@ -12,7 +12,7 @@ const run = promisify(execFile);
 
 /** Opens a temporary Keychain and removes it when the test ends. No items in the login Keychain are used. */
 export async function temporaryKeychain(t: TestContext): Promise<string> {
-	const dir = await mkdtemp(join(tmpdir(), "p4-keychain-"));
+	const dir = await mkdtemp(join(tmpdir(), "pi-roam-keychain-"));
 	const keychain = join(dir, "fixture.keychain-db");
 	const password = randomBytes(16).toString("hex");
 	const security = (args: string[]) =>

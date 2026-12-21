@@ -15,9 +15,10 @@ import Testing
 	// MARK: - Beyond the rows
 
 	@Test(arguments: [
-		("/w/pi/s/1?tab=2#end", "/w/pi/s/1?tab=2#end"), (nil, "/"), ("/_p4/sign-in/owner/x", "/"),
+		("/w/pi/s/1?tab=2#end", "/w/pi/s/1?tab=2#end"), (nil, "/"), ("/_pi-roam/sign-in/owner/x", "/"),
+		("/_p4/sign-in/radius/x", "/"),
 	])
-	func `signed in, the last known route loads, the root when there is none, never one under p4`(
+	func `signed in, the last known route loads, the root when there is none, never one under Pi Roam's own prefixes`(
 		route: String?, address: String
 	) {
 		var machine = WindowMachine(.checking(origin: origin), recovered: false, route: route)
@@ -25,8 +26,10 @@ import Testing
 		#expect(machine.state == loading(document: false, navigating: true))
 	}
 
-	@Test(arguments: [("/_p4/signed-in", "/w/pi"), ("/w/other", "/w/other"), (nil, "/w/pi")])
-	func `a route the window learns replaces it, one under p4 leaves it`(learned: String?, route: String) {
+	@Test(arguments: [("/_pi-roam/signed-in", "/w/pi"), ("/w/other", "/w/other"), (nil, "/w/pi")])
+	func `a route the window learns replaces it, one under Pi Roam's own prefixes leaves it`(
+		learned: String?, route: String
+	) {
 		var machine = WindowMachine(shown(.asked(4)), recovered: false, route: "/w/pi")
 		_ = machine.take(.signInStarted(route: learned))
 		#expect(machine.route == route)

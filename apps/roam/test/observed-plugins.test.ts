@@ -92,7 +92,7 @@ function selectionOf(): PluginSelection {
 }
 
 beforeEach(async () => {
-	root = await realpath(await mkdtemp(join(tmpdir(), "p4-observed-")));
+	root = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-observed-")));
 	await pluginFolder("alpha", "server.ts");
 	await pluginFolder("beta", "web.tsx");
 	// Keep the fixture writes before the watcher starts, including on sub-millisecond file systems.
@@ -343,7 +343,7 @@ describe("the base code", () => {
 	};
 
 	beforeEach(async () => {
-		base = await realpath(await mkdtemp(join(tmpdir(), "p4-observed-base-")));
+		base = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-observed-base-")));
 		file = join(base, "code.ts");
 		await writeFile(
 			file,

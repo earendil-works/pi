@@ -217,7 +217,7 @@ async function relay(dir: string): Promise<void> {
 }
 
 if (globalThis.gc === undefined) throw new Error("bench: run with --expose-gc");
-const dir = await mkdtemp(join(tmpdir(), "p4-bench-backup-"));
+const dir = await mkdtemp(join(tmpdir(), "pi-roam-bench-backup-"));
 try {
 	await commitCost(dir);
 	await upload(dir);

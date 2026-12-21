@@ -45,7 +45,7 @@ const C = `window.__always = true;`;
  * run always, in its user root; closed after `t`.
  */
 async function withScripts(t: TestContext): Promise<TestServer> {
-	const dataDir = await mkdtemp(join(tmpdir(), "p4-head-scripts-"));
+	const dataDir = await mkdtemp(join(tmpdir(), "pi-roam-head-scripts-"));
 	for (const [name, source, when] of [
 		["a-script", A, "signedOut"],
 		["b-script", B, "signedOut"],
@@ -68,7 +68,7 @@ async function opened(t: TestContext): Promise<{ running: TestServer; browser: B
 	return { running, browser, token };
 }
 
-const SIGNED_OUT = `document.querySelector(".p4-signed-out") !== null`;
+const SIGNED_OUT = `document.querySelector(".pi-roam-signed-out") !== null`;
 
 /** Keeps `token` as the page's sign-in in the origin's storage of the browser's page. */
 function signIn(browser: Browser, token: string): Promise<unknown> {

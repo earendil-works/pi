@@ -896,7 +896,7 @@ describe("an old store", () => {
 	});
 
 	it("reads the rows version 1 wrote", async () => {
-		const root = await mkdtemp(join(tmpdir(), "p4-providers-old-"));
+		const root = await mkdtemp(join(tmpdir(), "pi-roam-providers-old-"));
 		await mkdir(join(root, "data"), { recursive: true });
 		const old = await world(
 			context,
@@ -948,7 +948,7 @@ describe("an old store", () => {
 	});
 
 	it("drops the rows version 3 kept that were no login: linked providers and the Radius plugin's credential", async () => {
-		const root = await mkdtemp(join(tmpdir(), "p4-providers-old-"));
+		const root = await mkdtemp(join(tmpdir(), "pi-roam-providers-old-"));
 		await mkdir(join(root, "data"), { recursive: true });
 		const old = await world(
 			context,
@@ -1023,7 +1023,7 @@ describe("an old store", () => {
 	});
 
 	it("gives the rows version 4 wrote pi's prompt cache defaults, and keeps settings changed after across a restart", async () => {
-		const root = await mkdtemp(join(tmpdir(), "p4-providers-old-"));
+		const root = await mkdtemp(join(tmpdir(), "pi-roam-providers-old-"));
 		await mkdir(join(root, "data"), { recursive: true });
 		const old = await world(
 			context,
@@ -1078,7 +1078,7 @@ describe("an old store", () => {
 	});
 
 	it("reads the rows version 5 wrote as keys from Secrets for the default route, their settings kept", async () => {
-		const root = await mkdtemp(join(tmpdir(), "p4-providers-old-"));
+		const root = await mkdtemp(join(tmpdir(), "pi-roam-providers-old-"));
 		await mkdir(join(root, "data"), { recursive: true });
 		const old = await world(
 			context,
@@ -1141,7 +1141,7 @@ describe("an old store", () => {
 	});
 
 	it("drops version 6's variable: a login that followed one keeps its key, used as stored", async () => {
-		const root = await mkdtemp(join(tmpdir(), "p4-providers-old-"));
+		const root = await mkdtemp(join(tmpdir(), "pi-roam-providers-old-"));
 		await mkdir(join(root, "data"), { recursive: true });
 		const old = await world(
 			context,

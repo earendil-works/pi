@@ -15,7 +15,7 @@ let dir: string;
 let broker: AskpassBroker;
 
 before(async () => {
-	dir = await mkdtemp(join(tmpdir(), "p4-ssh-askpass-"));
+	dir = await mkdtemp(join(tmpdir(), "pi-roam-ssh-askpass-"));
 	broker = await AskpassBroker.start(dir);
 });
 

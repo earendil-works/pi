@@ -108,7 +108,7 @@ function node(cwd: string, args: readonly string[], hook = true): Promise<Ran> {
 
 /** The scratch project, written fresh; removed after the test. */
 async function project(t: { after: (fn: () => Promise<void>) => void }): Promise<string> {
-	const root = await mkdtemp(join(tmpdir(), "p4-register-"));
+	const root = await mkdtemp(join(tmpdir(), "pi-roam-register-"));
 	t.after(() => rm(root, { recursive: true, force: true }));
 	for (const [path, text] of Object.entries(FILES)) {
 		await mkdir(dirname(join(root, path)), { recursive: true });

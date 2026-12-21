@@ -368,7 +368,7 @@ function rowState(row: SourceRow): string {
 			return "its folder is gone";
 		case "refused":
 			return `refused: ${state.why}`;
-		case "needs_p4":
+		case "needs_pi_roam":
 			return `needs Pi Roam ${state.range} (this is ${state.runs})`;
 		case "deps_changed":
 			return "dependencies changed: run npm install in its folder, then restart this Pi";

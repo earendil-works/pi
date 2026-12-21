@@ -81,7 +81,7 @@ describe("the build's guards", () => {
 	// The owner, 2026-11-16 (the worker-only entry with splitting kept): one build per process, and inside it what an
 	// entry imports lazily stays a chunk of its own, not loaded at the process's start.
 	it("keep what an entry imports lazily in a chunk of its own, out of the entry", async () => {
-		const dir = await mkdtemp(join(tmpdir(), "p4-split-"));
+		const dir = await mkdtemp(join(tmpdir(), "pi-roam-split-"));
 		try {
 			await writeFile(join(dir, "eager.ts"), 'export const eager = "the eager module";\n');
 			await writeFile(join(dir, "lazy.ts"), 'export const lazy = "the lazy module";\n');
@@ -193,7 +193,7 @@ describe("the build's guards", () => {
 
 describe("the API's compile", () => {
 	it("refuses a compiled module whose relative import names no file in dist, naming it; the bundles aside", async () => {
-		const dist = await mkdtemp(join(tmpdir(), "p4-compiled-"));
+		const dist = await mkdtemp(join(tmpdir(), "pi-roam-compiled-"));
 		try {
 			await mkdir(join(dist, "src"));
 			await writeFile(

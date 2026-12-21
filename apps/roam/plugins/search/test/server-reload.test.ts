@@ -13,7 +13,7 @@ const TRANSCRIPT = { session: ids.session("first"), conversation: ids.conversati
 const QUERY = { query: "zircon", offset: 0, limit: 10 };
 
 it("keeps hits and bookmarks on a live apply of the search facet", async () => {
-	const root = await mkdtemp(join(tmpdir(), "p4-search-server-reload-"));
+	const root = await mkdtemp(join(tmpdir(), "pi-roam-search-server-reload-"));
 	let t: Awaited<ReturnType<typeof testServer>> | undefined;
 	try {
 		const search = join(root, "search");

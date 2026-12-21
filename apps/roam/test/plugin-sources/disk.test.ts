@@ -32,7 +32,7 @@ after(async () => {
 
 /** A new temporary folder with `root/` and `copies/` (real paths). */
 async function place(): Promise<{ readonly root: string; readonly copies: string; readonly base: string }> {
-	const base = await realpath(await mkdtemp(join(tmpdir(), "p4-disk-")));
+	const base = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-disk-")));
 	made.push(base);
 	await mkdir(join(base, "root"));
 	await mkdir(join(base, "copies"));

@@ -43,7 +43,7 @@ describe("a kept terminal's session the reader can't see", { skip: BROWSER_SKIP 
 		// The terminal's shell, as the terminals suite runs it.
 		process.env.SHELL = "/bin/sh";
 		process.env.ENV = "";
-		const dir = await mkdtemp(join(tmpdir(), "p4-kept-hidden-"));
+		const dir = await mkdtemp(join(tmpdir(), "pi-roam-kept-hidden-"));
 		let pi: WorkspaceId | undefined;
 		let page: OpenedPage | undefined;
 		let hidden = "";

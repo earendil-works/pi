@@ -116,7 +116,7 @@ async function runLoginShell(
 	names: ReadonlySet<string>,
 ): Promise<{ readonly output: ProgramOutput; readonly values: Map<string, string> }> {
 	const asked = [...names].filter((name) => VARIABLE_NAME.test(name));
-	const folder = await mkdtemp(join(tmpdir(), "p4-shell-env-"));
+	const folder = await mkdtemp(join(tmpdir(), "pi-roam-shell-env-"));
 	try {
 		if (!PLAIN_PATH.test(folder)) throw new Error("shell-env: the login shell could not be read");
 		for (const [at, args] of [

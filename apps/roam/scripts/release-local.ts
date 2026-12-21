@@ -21,17 +21,20 @@ import { type Lock, releaseLock, type Tarball } from "./release-lock.ts";
 const USAGE = `Usage: npm run release:roam:local -- --out <dir> [--force] [--skip-test] [--bench]
 
   --out <dir>   Where the release goes, outside the repository: tarballs/, install/ (an isolated npm install of
-                p4's tarball) and pi-roam (a link to the installed command)
+                Pi Roam's tarball) and pi-roam (a link to the installed command)
   --force       Replace the release a previous run left in <dir>
   --skip-test   Do not run the release test against the install
   --bench       Run bench/skeleton.ts and bench/harness.ts (the worker's 55 MiB memory test) against the install
                 afterwards`;
 
 /** The file that marks a directory as a release this script made: only such a directory is ever emptied. */
-const MARKER = ".p4-release";
+const MARKER = ".pi-roam-release";
+
+/** The mark of a release made before the rename: such a directory is this script's too (with its link `p4`). */
+const OLD_MARKER = ".p4-release";
 
 /** What the script makes in its output directory, and so what `--force` removes there, beside `COMMANDS`. */
-const MADE = [MARKER, "tarballs", "install"];
+const MADE = [MARKER, OLD_MARKER, "tarballs", "install"];
 
 /**
  * The links to the installed command a run leaves in its output directory: `pi-roam`, and `p4` from a run before the
@@ -174,7 +177,7 @@ export async function prepareOutput(out: string, force: boolean): Promise<string
 	await mkdir(path, { recursive: true });
 	const present = await readdir(path);
 	if (present.length > 0) {
-		if (!present.includes(MARKER)) {
+		if (!present.includes(MARKER) && !present.includes(OLD_MARKER)) {
 			throw new Error(`release-local: ${path} holds something else than a release of this script; not touched`);
 		}
 		if (!force) throw new Error(`release-local: ${path} holds a release (pass --force to replace it)`);
@@ -185,7 +188,7 @@ export async function prepareOutput(out: string, force: boolean): Promise<string
 			if (target === commandLink(name)) await rm(join(path, name));
 		}
 	}
-	await writeFile(join(path, MARKER), "A local release of p4, made by apps/roam/scripts/release-local.ts.\n");
+	await writeFile(join(path, MARKER), "A local release of Pi Roam, made by apps/roam/scripts/release-local.ts.\n");
 	return path;
 }
 

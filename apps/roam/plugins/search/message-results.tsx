@@ -70,7 +70,7 @@ function MessageResult({ hit, phrases }: { readonly hit: SearchHit; readonly phr
 	return (
 		<TranscriptEntryLink session={hit.session} conversation={hit.conversation} entry={hit.entry}>
 			{(href) => (
-				<SearchDialog.Result data-search-hit="" data-p4-reactivate="" href={href}>
+				<SearchDialog.Result data-search-hit="" data-pi-roam-reactivate="" href={href}>
 					<CommandResultContent icon={<ChatBubbleIcon />} timestamp={hit.messageAt}>
 						<Stack gap="xxSmall" align="stretch">
 							<Text render={<Marker.Label />} data-search-title="" title={title + context}>

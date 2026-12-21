@@ -88,7 +88,7 @@ export interface ProcessTable {
  * handler ends the run's processes then too.
  */
 export function setTestTemp(stop?: () => void, table: ProcessTable = PROCESSES): string {
-	const rootPath = join(userCacheFolder(), "p4-tests");
+	const rootPath = join(userCacheFolder(), "pi-roam-tests");
 	mkdirSync(rootPath, { recursive: true });
 	// Its real path once: an entry under it is never followed anywhere else.
 	const root = realpathSync(rootPath);

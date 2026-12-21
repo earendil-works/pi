@@ -146,7 +146,7 @@ export async function thingsHost(
 	more: readonly PluginFacet<PiRoamPrincipal>[] = [],
 	{ at, recording = "recorded", without = [], reloadDrainTimeout, admin, configDir: given }: ThingsHostOptions = {},
 ): Promise<ThingsHost> {
-	const dir = await mkdtemp(join(tmpdir(), "p4-things-"));
+	const dir = await mkdtemp(join(tmpdir(), "pi-roam-things-"));
 	// A runtime `more` brings reads no config of this host's: no reader is opened for it.
 	const ownRuntime = more.some(({ name }) => name === RUNTIME.name);
 	const path = at ?? join(dir, "store.sqlite");

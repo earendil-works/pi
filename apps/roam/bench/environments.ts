@@ -321,7 +321,7 @@ results.perOperation("This device's daemon: the heap one started connection hold
 	((await heap()) - connectionsBefore) / CONNECTIONS,
 ]);
 for (const connection of connections) connection.close();
-const folder = await mkdtemp(join(tmpdir(), "p4-bench-environments-"));
+const folder = await mkdtemp(join(tmpdir(), "pi-roam-bench-environments-"));
 await writeFile(join(folder, "one-mib"), Buffer.alloc(1024 * 1024, 7));
 const connection = new Connection({ command: [daemon] });
 const node = new NodeExecutionEnv({ cwd: folder });

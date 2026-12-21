@@ -53,7 +53,7 @@ const results = benchResults("skeleton");
 /** How many warm launches, worker starts and applies are measured (the cold first comes on top). */
 const RUNS = results.runs(20, 10);
 
-const root = await mkdtemp(join(tmpdir(), "p4-bench-"));
+const root = await mkdtemp(join(tmpdir(), "pi-roam-bench-"));
 // The release enables Node's compile cache: a directory of the bench's own, empty for the cold launch. A source run
 // has none (as a checkout's `pi-roam`), whatever this shell set.
 const env =

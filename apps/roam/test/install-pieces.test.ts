@@ -32,7 +32,7 @@ const MAC_PINS = fileURLToPath(new URL("../../roam-mac/scripts/pins/", import.me
 
 /** A folder of test `t`'s own, removed after it. */
 async function tempDir(t: TestContext): Promise<string> {
-	const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-pieces-")));
+	const dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-pieces-")));
 	t.after(() => rm(dir, { recursive: true, force: true }));
 	return dir;
 }
@@ -346,12 +346,15 @@ describe("the Pi Roam piece", () => {
 	});
 
 	it("refuses a native file of any platform and a file naming the release's folder, and takes the rest", () => {
-		const check = piRoamFileCheck(["/tmp/p4-pieces-x/release"]);
+		const check = piRoamFileCheck(["/tmp/pi-roam-pieces-x/release"]);
 		const file = (path: string): TarEntry => ({ kind: "file", path, source: "", executable: false });
 		const native = ["7f454c46", "cffaedfe", "cafebabe", "4d5a9000"].map((hex) => Buffer.from(hex, "hex"));
 		for (const bytes of native) assert.throws(() => check(file("x"), bytes), /native file/);
 		assert.throws(() => check(file("addon.node"), Buffer.from("text")), /native file/);
-		assert.throws(() => check(file("a.json"), Buffer.from('{"x":"file:/tmp/p4-pieces-x/release/t.tgz"}')), /names/);
+		assert.throws(
+			() => check(file("a.json"), Buffer.from('{"x":"file:/tmp/pi-roam-pieces-x/release/t.tgz"}')),
+			/names/,
+		);
 		check(file("pi-roam.js"), Buffer.from("#!/usr/bin/env node\n"));
 		check(file("image.wasm"), Buffer.from("\0asm"));
 	});

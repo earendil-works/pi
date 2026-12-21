@@ -82,7 +82,7 @@ async function folderIs(ref: Reference<typeof PlaceFoldersOf>, expected: readonl
 
 describe("a place's folders", () => {
 	it("reach a person with Read at once from a source contributed after they were refused", async (t) => {
-		const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-place-")));
+		const dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-place-")));
 		t.after(() => rm(dir, { recursive: true, force: true }));
 		await writeFile(join(dir, "a.txt"), "hello");
 		const pi = await server.host.root(async (ctx) => (await thingsStore(server.host, ctx)).pi, context);

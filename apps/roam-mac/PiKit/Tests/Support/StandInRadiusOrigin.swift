@@ -3,10 +3,11 @@
 // its `path` a redirect to it (as Radius's own); every other request needs a view cookie it gave and did not expire
 // (`expire`), else it is sent to the gateway's `/pi/forward` with the path and query it asked for (on `localhost`:
 // another origin on the same server, as the gateway is another than the Pi's). With a cookie it answers p4's own paths
-// as p4 does: `/_p4/signed-in` 200 to a sign-in it gave as `Bearer`, 401 otherwise (a document too); the `radius`
-// sign-in's post (`/_p4/sign-in/radius/`) a fresh sign-in token; every other path the empty document, which records the
-// sign-in it read at its start, as p4's page head reads it. The gateway's `/pi/forward` answers an empty document. It
-// records the grants' requests (their paths and `Sec-Fetch-*` headers), the documents' paths and the forwards.
+// as p4 does: `/_pi-roam/signed-in` 200 to a sign-in it gave as `Bearer`, 401 otherwise (a document too); the `radius`
+// sign-in's post (`/_pi-roam/sign-in/radius/`) a fresh sign-in token; every other path the empty document, which
+// records the sign-in it read at its start, as p4's page head reads it. The gateway's `/pi/forward` answers an empty
+// document. It records the grants' requests (their paths and `Sec-Fetch-*` headers), the documents' paths and the
+// forwards.
 
 import Darwin
 import Foundation
@@ -115,7 +116,7 @@ final class StandInRadiusOrigin: Sendable {
 				"HTTP/1.1 302 Found\r\nLocation: \(forward)\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".utf8)
 		}
 		state.withLock { $0.pages.append(target) }
-		if path == "/_p4/sign-in/radius/", lines.first?.hasPrefix("POST ") == true {
+		if path == "/_pi-roam/sign-in/radius/", lines.first?.hasPrefix("POST ") == true {
 			_ = Loopback.body(after: head, from: client)
 			let token = state.withLock { state -> String in
 				state.signIns += 1
@@ -125,7 +126,7 @@ final class StandInRadiusOrigin: Sendable {
 			}
 			return Self.json(#"{"token":"\#(token)","open":"/"}"#)
 		}
-		if path == "/_p4/signed-in" {
+		if path == "/_pi-roam/signed-in" {
 			let bearer = Self.header("authorization", in: lines).map { String($0.dropFirst("Bearer ".count)) }
 			guard let bearer, state.withLock({ $0.signedIn.contains(bearer) }) else {
 				return Self.status(401, "Unauthorized")

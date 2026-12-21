@@ -39,7 +39,7 @@ describe("managed preferences", () => {
 		"are converted by plutil from their bytes, data and dates included; a broken plist is unreadable",
 		{ skip: process.platform !== "darwin" && "plutil is macOS's" },
 		async (t) => {
-			const dir = await mkdtemp(join(tmpdir(), "p4-plist-"));
+			const dir = await mkdtemp(join(tmpdir(), "pi-roam-plist-"));
 			t.after(() => rm(dir, { recursive: true, force: true }));
 			const file = join(dir, "p.plist");
 			execFileSync("/usr/bin/plutil", ["-create", "binary1", file]);

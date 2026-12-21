@@ -258,7 +258,7 @@ describe("expectedAdmin", () => {
 
 describe("resolve", () => {
 	it("finds an owner's root by its link's target now, as discovery lists it", async (t) => {
-		const own = await realpath(await mkdtemp(join(tmpdir(), "p4-root-set-")));
+		const own = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-root-set-")));
 		t.after(() => rm(own, { recursive: true, force: true }));
 		for (const name of ["old", "new"]) await mkdir(join(own, name));
 		const root = join(own, "plugins");
@@ -277,7 +277,7 @@ describe("resolve", () => {
 	// Astra, carry-over recheck 4: a worker's discovery judged while an Apply's waited to be adopted took its place;
 	// recheck 5: adopting the earlier one dropped the later judgement's roots, which it still judged by.
 	it("adopts an installed discovery by its own roots, the one judged since keeping its own", async (t) => {
-		const own = await realpath(await mkdtemp(join(tmpdir(), "p4-root-set-")));
+		const own = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-root-set-")));
 		t.after(() => rm(own, { recursive: true, force: true }));
 		for (const name of ["boot", "applied", "later"]) await mkdir(join(own, name));
 		const root = join(own, "plugins");
@@ -317,7 +317,7 @@ describe("resolve", () => {
 
 	// Astra, carry-over review: a root moved after its listing judged its plugins under no root, with no layer.
 	it("refuses a discovery listed under a root that moved before its judgement", async (t) => {
-		const own = await realpath(await mkdtemp(join(tmpdir(), "p4-root-set-")));
+		const own = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-root-set-")));
 		t.after(() => rm(own, { recursive: true, force: true }));
 		for (const name of ["old", "new"]) await mkdir(join(own, name));
 		const root = join(own, "plugins");
@@ -333,7 +333,7 @@ describe("resolve", () => {
 	});
 
 	it("refuses a root that is the same folder as an earlier root of another sort, naming both", async (t) => {
-		const own = await realpath(await mkdtemp(join(tmpdir(), "p4-root-set-")));
+		const own = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-root-set-")));
 		t.after(() => rm(own, { recursive: true, force: true }));
 		const acme = join(own, "acme");
 		await mkdir(acme);
@@ -361,7 +361,7 @@ describe("resolve", () => {
 	});
 
 	it("takes the owner's two roots at one folder as one stack's, the Pi's own first", async (t) => {
-		const own = await realpath(await mkdtemp(join(tmpdir(), "p4-root-set-")));
+		const own = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-root-set-")));
 		t.after(() => rm(own, { recursive: true, force: true }));
 		const shared = join(own, "shared");
 		await mkdir(shared);

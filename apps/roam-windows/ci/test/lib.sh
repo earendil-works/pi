@@ -2,7 +2,7 @@
 # What the publishing scripts' tests share (ci/test.sh sources it, from apps/roam-windows): a scratch folder that goes
 # with the test, a stand-in of dl, and expectations on a script's outcome.
 
-scratch="$(mktemp -d "${TMPDIR:-/tmp}/p4-windows-ci-test.XXXXXX")"
+scratch="$(mktemp -d "${TMPDIR:-/tmp}/pi-roam-windows-ci-test.XXXXXX")"
 stand_in=""
 trap '[ -z "$stand_in" ] || kill "$stand_in" 2>/dev/null; rm -rf "$scratch"' EXIT
 # A command that fails a test by `set -e` says which, where.

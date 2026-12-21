@@ -25,7 +25,7 @@ let runtime: HostRuntime;
 before(async () => {
 	if (SSHD_SKIP !== false) return;
 	sshd = await startSshd({ passwords: true });
-	dir = await mkdtemp(join(tmpdir(), "p4-ssh-runtime-"));
+	dir = await mkdtemp(join(tmpdir(), "pi-roam-ssh-runtime-"));
 	await mkdir(join(dir, "data"), { mode: 0o700 });
 	runtime = await HostRuntime.start(join(dir, "data"));
 });
@@ -80,7 +80,7 @@ describe("a password host's master", { skip: SSHD_SKIP }, () => {
 
 describe("the runtime on Windows", { skip: process.platform !== "win32" }, () => {
 	it("refuses to start, for good, saying Pi Roam on Windows is in progress", async () => {
-		const data = await mkdtemp(join(tmpdir(), "p4-ssh-windows-"));
+		const data = await mkdtemp(join(tmpdir(), "pi-roam-ssh-windows-"));
 		try {
 			await assert.rejects(HostRuntime.start(data), /Pi Roam on Windows is in progress \(ERNDL-1059\)/);
 		} finally {

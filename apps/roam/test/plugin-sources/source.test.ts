@@ -287,7 +287,7 @@ describe("symlinkName", () => {
 
 describe("folderKind", () => {
 	it("tells one repository, a folder of several, and neither apart", async () => {
-		const root = await mkdtemp(join(tmpdir(), "p4-folder-kind-"));
+		const root = await mkdtemp(join(tmpdir(), "pi-roam-folder-kind-"));
 		try {
 			const one = join(root, "one");
 			await mkdir(join(one, "src"), { recursive: true });

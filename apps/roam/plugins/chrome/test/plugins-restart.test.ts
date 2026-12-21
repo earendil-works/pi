@@ -33,8 +33,8 @@ const ASK_MS = BUILDS.timeout;
 const PHONE: Viewport = { width: 400, height: 844, phone: true };
 const DESKTOP: Viewport = { width: 1300, height: 900, phone: false };
 
-/** Where the shots go: `PI_ROAM_SHOTS`, else `/tmp/p4-shots/`. */
-const SHOTS = process.env.PI_ROAM_SHOTS ?? "/tmp/p4-shots";
+/** Where the shots go: `PI_ROAM_SHOTS`, else `/tmp/pi-roam-shots/`. */
+const SHOTS = process.env.PI_ROAM_SHOTS ?? "/tmp/pi-roam-shots";
 
 /** The Plugins page, the chrome's Plugins app at home. */
 const PLUGINS_PAGE = "/?app=pi.chrome.plugins";
@@ -60,7 +60,7 @@ let cases = 0;
 
 /** A new data directory of the case's own (its remover the case's: `supervisedPi`'s teardown, or `t.after`). */
 async function dataDirOf(): Promise<string> {
-	const dataDir = join(tmpdir(), `p4-plugins-restart-${process.pid}-${++cases}`);
+	const dataDir = join(tmpdir(), `pi-roam-plugins-restart-${process.pid}-${++cases}`);
 	await mkdir(join(dataDir, "plugins"), { recursive: true, mode: 0o700 });
 	return dataDir;
 }

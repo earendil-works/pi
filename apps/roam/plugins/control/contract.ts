@@ -290,7 +290,7 @@ const SourceStateV1 = union([
  * How a plugin source stands (see `SourceStateV1`); `needs_p4` says the Pi Roam version that runs (`runs`) beside the
  * range.
  */
-export const SourceState = union([
+const SourceStateV2 = union([
 	obj({ kind: lit("ready") }),
 	obj({ kind: lit("working"), step: oneOf("looking", "fetching", "installing", "publishing", "removing") }),
 	obj({ kind: lit("pending"), pending: oneOf("install", "remove"), why: str() }),
@@ -298,6 +298,18 @@ export const SourceState = union([
 	obj({ kind: lit("missing") }),
 	obj({ kind: lit("refused"), why: str() }),
 	obj({ kind: lit("needs_p4"), range: str(), runs: str() }),
+	obj({ kind: lit("deps_changed") }),
+]);
+
+/** How a plugin source stands (see `SourceStateV2`); `needs_pi_roam` is `needs_p4` under Pi Roam's name. */
+export const SourceState = union([
+	obj({ kind: lit("ready") }),
+	obj({ kind: lit("working"), step: oneOf("looking", "fetching", "installing", "publishing", "removing") }),
+	obj({ kind: lit("pending"), pending: oneOf("install", "remove"), why: str() }),
+	obj({ kind: lit("failed"), why: str(), at: EpochMs }),
+	obj({ kind: lit("missing") }),
+	obj({ kind: lit("refused"), why: str() }),
+	obj({ kind: lit("needs_pi_roam"), range: str(), runs: str() }),
 	obj({ kind: lit("deps_changed") }),
 ]);
 
@@ -321,6 +333,21 @@ export const SourceRowV1 = obj({
 	plugins: arr(PluginName),
 	boundary: arr(obj({ plugin: PluginName, version: str() })),
 	state: SourceStateV1,
+	update: union([nul(), obj({ checkedAt: EpochMs, result: UpdateCheck })]),
+});
+
+/** One plugin source (see `SourceRowV1`), its state `SourceStateV2`. */
+export const SourceRowV2 = obj({
+	source: PluginSourceKey,
+	label: str(),
+	listing: SourceListing,
+	pinned: bool(),
+	running: union([nul(), Artifact]),
+	wanted: union([nul(), Artifact]),
+	repository: str(),
+	plugins: arr(PluginName),
+	boundary: arr(obj({ plugin: PluginName, version: str() })),
+	state: SourceStateV2,
 	update: union([nul(), obj({ checkedAt: EpochMs, result: UpdateCheck })]),
 });
 
@@ -545,12 +572,12 @@ const ControlPluginsV9 = evolve(ControlPluginsV8, (e) => e.addMethod("recheck", 
 
 /**
  * Version 10: `cancel` drops a declined preview's ticket (its copy deleted at once, not at its hour), and a source's
- * `needs_p4` state says the Pi Roam version that runs beside the range it asks for (`SourceRow`'s `SourceState`).
+ * `needs_p4` state says the Pi Roam version that runs beside the range it asks for (`SourceRowV2`'s `SourceStateV2`).
  */
 const ControlPluginsV10 = evolve(ControlPluginsV9, (e) =>
 	e
-		.state("sources", listOf(SourceRow))
-		.result("checkUpdates", arr(SourceRow))
+		.state("sources", listOf(SourceRowV2))
+		.result("checkUpdates", arr(SourceRowV2))
 		.addMethod("cancel", SOURCE_METHODS.cancel.args, SOURCE_METHODS.cancel.result),
 );
 
@@ -564,7 +591,12 @@ const ControlPluginsV11 = evolve(ControlPluginsV10, (e) => e.addMethod("changes"
  * Version 12 adds `pageErrors`: the errors signed-in people's pages hit, each attributed to its plugin (`PageError`,
  * `ServerRuntime.plugins.pageErrors`), whole (at most 20 a plugin), followed only while followed.
  */
-export const ControlPlugins = evolve(ControlPluginsV11, (e) => e.addState("pageErrors", listOf(PageError)));
+const ControlPluginsV12 = evolve(ControlPluginsV11, (e) => e.addState("pageErrors", listOf(PageError)));
+
+/** Version 13: a source's state `needs_p4` is `needs_pi_roam`, Pi Roam's name (`SourceRow`'s `SourceState`). */
+export const ControlPlugins = evolve(ControlPluginsV12, (e) =>
+	e.state("sources", listOf(SourceRow)).result("checkUpdates", arr(SourceRow)),
+);
 
 /**
  * Whether an apply's record failed somewhere: it stopped, a host failed, or a plugin failed on one (a host that stopped

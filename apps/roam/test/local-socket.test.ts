@@ -45,7 +45,7 @@ import {
 let dir: string;
 
 beforeEach(async () => {
-	dir = await mkdtemp(join(tmpdir(), "p4-socket-"));
+	dir = await mkdtemp(join(tmpdir(), "pi-roam-sock-"));
 });
 
 /** What a case opened, closed after it also when it failed: a holder left open would keep the runner from ending. */
@@ -122,7 +122,7 @@ describe("a local socket", () => {
 	// temporary socket listening in the private directory.
 	it("ends a take waiting for its guard when its context aborts, leaving nothing behind", async () => {
 		const path = join(dir, "server.sock");
-		const guard = await processLock(`p4-socket:${path}`, context);
+		const guard = await processLock(`pi-roam-socket:${path}`, context);
 		try {
 			const { context: cancellable, cancel } = withCancel(context);
 			const taking = takeSocket(path, cancellable);
@@ -296,7 +296,8 @@ describe("a data directory's socket paths", () => {
 	 */
 	async function tooLong(bytes: number): Promise<string> {
 		if (process.platform !== "darwin") {
-			process.env.XDG_RUNTIME_DIR = join(dir, "runtime");
+			// A short name: a short link's temporary name under it must fit a socket path too.
+			process.env.XDG_RUNTIME_DIR = join(dir, "r");
 			await mkdir(process.env.XDG_RUNTIME_DIR, { mode: 0o700 });
 		}
 		// `<dataDir>/supervisor.sock`: 16 bytes after the directory, the longest of a Pi's socket paths.
@@ -368,7 +369,7 @@ describe("a data directory's socket paths", () => {
 		{
 			what: "in a folder others may change",
 			spoil: (runtime: string) => chmod(runtime, 0o755),
-			error: /runtime is not private to this user \(mode 755\)/,
+			error: /\/r is not private to this user \(mode 755\)/,
 		},
 		{
 			what: "that is no directory",

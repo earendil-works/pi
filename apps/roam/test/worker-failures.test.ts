@@ -40,7 +40,7 @@ const throwingAtSetup = (thrown: string) =>
 
 describe("an optional worker facet that fails", () => {
 	it("is reported on its session's host while the worker says ready and another plugin's object goes live", async (t) => {
-		const data = await folder(t, "p4-worker-");
+		const data = await folder(t, "pi-roam-worker-");
 		const plugins = join(data, "plugins");
 		const facets: Readonly<Record<string, string>> = {
 			"at-evaluation": 'throw new Error("broken at evaluation");\nexport default {};\n',
@@ -92,7 +92,7 @@ describe("an optional worker facet that fails", () => {
 describe("a required plugin's worker facet that fails", () => {
 	it("fails every session's start as an ordinary crash, again at a retry", async (t) => {
 		// The built-ins the probe's sessions need, control's worker facet throwing.
-		const copy = await folder(t, "p4-builtin-");
+		const copy = await folder(t, "pi-roam-builtin-");
 		// The whole root, so the kept plugins' contract imports resolve; only the runner and control run.
 		await cp(PLUGINS, copy, { recursive: true, filter: (path) => basename(path) !== "test" });
 		await writeFile(join(copy, "control", "worker.ts"), throwingAtSetup('new Error("control broken")'));

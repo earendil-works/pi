@@ -51,7 +51,7 @@ async function launched(t: { after(fn: () => Promise<void>): void }, probe?: "pr
 	// The plugins Pi can't run without, and those the probe's session needs.
 	const plugins = probe ? [...REQUIRED_BUILT_INS, "sessions", "harness", "mentions"] : [...REQUIRED_BUILT_INS];
 	await writeFile(file("plugins/package.json"), JSON.stringify({ type: "module", chord: { plugins } }));
-	const dataDir = join(tmpdir(), `p4-apply-${process.pid}-${++cases}`);
+	const dataDir = join(tmpdir(), `pi-roam-apply-${process.pid}-${++cases}`);
 	if (probe) {
 		await mkdir(join(dataDir, "plugins"), { recursive: true, mode: 0o700 });
 		await cp(PROBE, join(dataDir, "plugins", "probe"), { recursive: true });

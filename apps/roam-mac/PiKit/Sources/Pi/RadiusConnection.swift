@@ -16,11 +16,11 @@
 //   default Pi without the commands, the default Pi not running) or a refused exchange throw: the window waits for the
 //   Pi, as for a Pi of this Mac that does not answer, but backs off (`waiting`: each ask is two requests to Radius);
 //   its cover says what the directory knows of it (WindowCover.swift).
-// - `signInLink(for:)` (the effect `redeem`): p4's `radius` sign-in on the Pi's origin, `/_p4/sign-in/radius/`, whose
-//   post signs in whom Radius vouches for (the plugin's `remote-identities.ts`): the owner, or on a Pi shared with the
-//   account the person it is shared with, who has a role there (measured with a shared Pi, 2026-12: signed in);
-//   `PageSignIn.redeem` posts to it from `/_p4/signed-in` as to an owner link, and keeps the sign-in token it answers
-//   with.
+// - `signInLink(for:)` (the effect `redeem`): p4's `radius` sign-in on the Pi's origin, `/_pi-roam/sign-in/radius/`,
+//   whose post signs in whom Radius vouches for (the plugin's `remote-identities.ts`): the owner, or on a Pi shared
+//   with the account the person it is shared with, who has a role there (measured with a shared Pi, 2026-12: signed
+//   in); `PageSignIn.redeem` posts to it from `/_pi-roam/signed-in` as to an owner link, and keeps the sign-in token it
+//   answers with.
 // - `keepUp()`, for the page's life: the view cookie renewed with a fresh grant (the Pi found in the account's listing
 //   first, for its organization) every `ViewCookie.renewEvery`, `ViewCookie.retryAfter` after a failure, on the clock
 //   it is given (the continuous one: a renewal that fell due while the Mac slept runs as it wakes); the page is never
@@ -106,9 +106,8 @@ struct RadiusConnection: PiConnection, Sendable {
 		PageRoute.address(of: Self.signInPath, on: origin)
 	}
 
-	/// p4's `radius` sign-in provider's route (the plugin's `remote-sign-in.ts`), under the old prefix, which Pi Roam
-	/// serves too: `/_pi-roam/sign-in/radius/` in step 2 of the rename.
-	static let signInPath = "/_p4/sign-in/radius/"
+	/// Pi Roam's `radius` sign-in provider's route (the plugin's `remote-sign-in.ts`).
+	static let signInPath = "/_pi-roam/sign-in/radius/"
 
 	/// Renews the view cookie for the page's life: every `ViewCookie.renewEvery`, `ViewCookie.retryAfter` after a
 	/// failure, until the task is cancelled.

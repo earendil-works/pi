@@ -167,7 +167,8 @@ import Testing
 		let connection = Self.connection(pi, Jar())
 		let origin = URL(string: "https://abc.rdtun.com")!
 		#expect(
-			try await connection.signInLink(for: origin) == URL(string: "https://abc.rdtun.com/_p4/sign-in/radius/"))
+			try await connection.signInLink(for: origin)
+				== URL(string: "https://abc.rdtun.com/_pi-roam/sign-in/radius/"))
 		#expect(connection.waiting == .backingOff(first: .seconds(5), cap: .seconds(60)))
 	}
 
@@ -209,7 +210,7 @@ import Testing
 		let loss = { (url: String) in connection.loss(at: URL(string: url)!, from: origin) }
 		#expect(loss("https://radius.pi.dev/pi/forward?path=%2Fw%2Fpi%3Ftab%3D2") == PiLoss(route: "/w/pi?tab=2"))
 		#expect(loss("https://radius.pi.dev/pi/forward") == PiLoss(route: nil))
-		#expect(loss("https://radius.pi.dev/pi/forward?path=%2F_p4%2Fsigned-in") == PiLoss(route: nil), "no page")
+		#expect(loss("https://radius.pi.dev/pi/forward?path=%2F_pi-roam%2Fsigned-in") == PiLoss(route: nil), "no page")
 		#expect(loss("https://radius.pi.dev/pi/forward?path=https%3A%2F%2Felsewhere") == PiLoss(route: nil), "no route")
 		#expect(loss("https://abc.rdtun.com/pi/forward?path=%2F") == nil, "the Pi's own page")
 		#expect(loss("https://radius.pi.dev/pi/other") == nil)

@@ -154,10 +154,13 @@ describe("the corner button", { skip: BROWSER_SKIP }, () => {
 					await page.browser.wait(
 						`document.querySelector("[data-me] [data-error-line]")?.textContent === ${JSON.stringify(SIGN_OUT_FAILED)}`,
 					);
-					assert.equal(await page.browser.evaluate(`document.querySelector(".p4-signed-out") === null`), true);
+					assert.equal(
+						await page.browser.evaluate(`document.querySelector(".pi-roam-signed-out") === null`),
+						true,
+					);
 					await restoreSignOut(page);
 					await page.browser.click("[data-me] [data-me-sign-out]");
-					await page.browser.wait(`document.querySelector(".p4-signed-out") !== null`);
+					await page.browser.wait(`document.querySelector(".pi-roam-signed-out") !== null`);
 				},
 				{ viewport },
 			);

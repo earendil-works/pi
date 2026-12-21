@@ -114,7 +114,7 @@ export async function providersServer(
 	more: readonly PluginFacet<PiRoamPrincipal>[] = [],
 	options: ProvidersServerOptions = {},
 ): Promise<ProvidersServer> {
-	const root = await vaultRoot("p4-providers");
+	const root = await vaultRoot("pi-roam-providers");
 	return startProvidersServer(root, providers, more, options);
 }
 

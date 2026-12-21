@@ -113,7 +113,7 @@ type Rig = {
 
 /** A rig whose workers are stand-ins (or `worker`'s processes), idle for `idleMs` before they stop themselves. */
 async function rig(worker?: RunnerRuntime["worker"], idleMs = 60_000): Promise<Rig> {
-	const dataDir = await mkdtemp(join(tmpdir(), "p4-runner-"));
+	const dataDir = await mkdtemp(join(tmpdir(), "pi-roam-runner-"));
 	// Apart from the data directory's cache/: the cache-path case checks that workers take this one.
 	const cacheDir = join(dataDir, "elsewhere", "cache");
 	await warmWorkers(cacheDir);
@@ -1216,7 +1216,7 @@ describe("the local runner with the real worker", () => {
 	// Astra B4, review round 3: taking the lock after the store opened passed every test, two workers on one store.
 	it("a worker opens no store while its session's lock is held; once it is free, it does", async () => {
 		const dir = join(t.runtime.dataDir, "workers", "a");
-		const holder = await processLock(`p4-session:${dir}`, context);
+		const holder = await processLock(`pi-roam-session:${dir}`, context);
 		try {
 			await t.runner.start(Session({ session: A }), context);
 			assert.deepEqual(await eventually(() => readdir(dir)), [], "no store while the lock is held");

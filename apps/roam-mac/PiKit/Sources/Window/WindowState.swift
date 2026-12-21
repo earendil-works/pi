@@ -9,10 +9,10 @@
 // the state's debug line while the page is not on screen, and the fallback's words and actions. What the person's
 // Reload does in each state (View › Reload, ⌘R) is a fact of the state beside the table (`reload`), not an event: on a
 // page shown it is WebKit's reload in place, which the table follows as any navigation (a sign-in would leave
-// `/_p4/signed-in` in the history, where Back stops); under the cover it is the cover's Reload.
+// `/_pi-roam/signed-in` in the history, where Back stops); under the cover it is the cover's Reload.
 //
 // Signing in follows p4 (owner, 2026-12-04): the Pi's data store keeps one sign-in per Pi in the origin's
-// `localStorage["pi.sign-in"]`, shared by the Pi's windows as by a browser's tabs. A window opens `/_p4/signed-in`
+// `localStorage["pi.sign-in"]`, shared by the Pi's windows as by a browser's tabs. A window opens `/_pi-roam/signed-in`
 // (`opening`), checks the kept sign-in there (`checking`), redeems an owner link only when none is kept or the kept one
 // is refused (`redeeming`), then measures the window and loads its last known route (`route`; the Pi's root when there
 // is none). A page that says `signedOut` (it has no sign-in: ERNDL-1474, section 6, `signIn`) with the number of the
@@ -68,8 +68,8 @@ struct WindowMachine: Equatable {
 	private(set) var state = WindowState.connecting
 	/// An automatic recovery since the last page shown: a failure that finds it set goes to the fallback.
 	private(set) var recovered = false
-	/// The last known route: path, query and fragment of the Pi's page, never one under p4's own prefixes (`/_p4/`,
-	/// `/_pi-roam/`).
+	/// The last known route: path, query and fragment of the Pi's page, never one under Pi Roam's own prefixes
+	/// (`/_pi-roam/`, `/_p4/`).
 	private(set) var route: String?
 
 	/// A window just opened (`connecting`, its `ask` under way), its route a restored window's or none.
@@ -504,9 +504,9 @@ enum WindowState: Equatable {
 	/// No Pi answered on this Mac, or the Pi could not be reached: asked again after a second (the window starts
 	/// none: the app's start is beside the table, LocalPi.swift).
 	case waitingForPi
-	/// Loading `origin/_p4/signed-in`, where the sign-in is checked and kept; `document`: it committed.
+	/// Loading `origin/_pi-roam/signed-in`, where the sign-in is checked and kept; `document`: it committed.
 	case opening(origin: URL, document: Bool)
-	/// Checking the sign-in kept for `origin` against `/_p4/signed-in`.
+	/// Checking the sign-in kept for `origin` against `/_pi-roam/signed-in`.
 	case checking(origin: URL)
 	/// Redeeming a fresh owner link; `refusedOnce`: the link before was refused (used up meanwhile).
 	case redeeming(origin: URL, refusedOnce: Bool)
@@ -652,13 +652,13 @@ enum WindowState: Equatable {
 
 	/// What the `check` script found.
 	enum Checked: Equatable {
-		/// `/_p4/signed-in` accepted the kept sign-in; `measured`: the window's safe areas are there already.
+		/// `/_pi-roam/signed-in` accepted the kept sign-in; `measured`: the window's safe areas are there already.
 		case valid(measured: Bool)
 		/// No sign-in is kept.
 		case none
-		/// `/_p4/signed-in` refused the kept sign-in (401); it stays kept until a redeem replaces it.
+		/// `/_pi-roam/signed-in` refused the kept sign-in (401); it stays kept until a redeem replaces it.
 		case refused
-		/// The document was not `/_p4/signed-in` any more, or the Pi answered otherwise or not at all.
+		/// The document was not `/_pi-roam/signed-in` any more, or the Pi answered otherwise or not at all.
 		case failed
 	}
 
@@ -668,7 +668,7 @@ enum WindowState: Equatable {
 		case kept(measured: Bool)
 		/// p4 refused the link (403): used up or expired.
 		case refused
-		/// No link, another answer (a redirect included), or the document was not `/_p4/signed-in` any more.
+		/// No link, another answer (a redirect included), or the document was not `/_pi-roam/signed-in` any more.
 		case failed
 	}
 
@@ -739,7 +739,7 @@ enum WindowState: Equatable {
 		case ask
 		/// Wait a second: `waited`.
 		case wait
-		/// Load `origin/_p4/signed-in`, within 5 s.
+		/// Load `origin/_pi-roam/signed-in`, within 5 s.
 		case open(origin: URL)
 		/// Check the sign-in kept for `origin` in that document: `checked`.
 		case check(origin: URL)
@@ -762,10 +762,10 @@ enum WindowState: Equatable {
 	enum Navigations: Equatable {
 		/// None: the window is connecting, checking or redeeming, and the document there stays put.
 		case none
-		/// Only the load of `origin/_p4/signed-in`: the document before the sign-in cannot navigate meanwhile.
+		/// Only the load of `origin/_pi-roam/signed-in`: the document before the sign-in cannot navigate meanwhile.
 		case signInDocument(origin: URL)
-		/// The Pi's pages at `origin`, except `/_p4/signed-in`: Back from the root would land on a document that never
-		/// says `ready`.
+		/// The Pi's pages at `origin`, except `/_pi-roam/signed-in`: Back from the root would land on a document that
+		/// never says `ready`.
 		case pi(origin: URL)
 	}
 

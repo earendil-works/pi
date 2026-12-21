@@ -12,7 +12,7 @@ import { fingerprintOf } from "../fingerprint.ts";
 
 describe("a public key's fingerprint", () => {
 	it("is ssh-keygen's, with the key's type", async () => {
-		const dir = await mkdtemp(join(tmpdir(), "p4-ssh-fp-"));
+		const dir = await mkdtemp(join(tmpdir(), "pi-roam-ssh-fp-"));
 		try {
 			const file = join(dir, "key");
 			execFileSync("ssh-keygen", ["-q", "-t", "ed25519", "-N", "", "-C", "a comment", "-f", file]);

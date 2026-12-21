@@ -25,7 +25,7 @@ describe("search index", () => {
 	let db: SearchDatabase;
 
 	beforeEach(() => {
-		dir = mkdtempSync(join(tmpdir(), "p4-search-"));
+		dir = mkdtempSync(join(tmpdir(), "pi-roam-search-"));
 		path = join(dir, "search.sqlite");
 		db = new SearchDatabase(path, "startup");
 	});

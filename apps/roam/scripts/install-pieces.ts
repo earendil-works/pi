@@ -9,7 +9,7 @@
 // again at every use; every download and command has a time limit. Run from the repository root (this machine must be
 // a macOS or Linux host with unzip, and packages/env/bin must hold every system's daemon, as release:roam:local
 // requires; apps/roam-mac/scripts/nightly-daemons.sh puts the nightly's there):
-//   npm run pieces:roam:local -- --out /tmp/p4-pieces [--force]
+//   npm run pieces:roam:local -- --out /tmp/pi-roam-pieces [--force]
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -252,7 +252,7 @@ const NATIVE = ["7f454c46", "feedface", "feedfacf", "cefaedfe", "cffaedfe", "caf
 );
 
 /** Downloads are kept here between runs, and checked again at every use. */
-const CACHE = join(tmpdir(), "p4-pieces-cache");
+const CACHE = join(tmpdir(), "pi-roam-pieces-cache");
 
 /** A download's time limit. */
 const DOWNLOAD_MS = 600_000;
@@ -610,7 +610,7 @@ if (import.meta.main) {
 	const changedBefore = changed();
 	const out = await prepareChannel(values.out, values.force);
 	const files = join(out, "files");
-	const work = await mkdtemp(join(tmpdir(), "p4-pieces-"));
+	const work = await mkdtemp(join(tmpdir(), "pi-roam-pieces-"));
 	try {
 		const packages = new Map<NodePlatform, string>();
 		const tools = await linuxTools(work);

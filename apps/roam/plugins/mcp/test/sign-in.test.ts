@@ -63,7 +63,7 @@ let dir: string;
 let fake: OAuthMcp;
 
 beforeEach(async () => {
-	dir = await realpath(await mkdtemp(join(tmpdir(), "p4-mcp-sign-in-")));
+	dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-mcp-sign-in-")));
 	const runtime: PluginFacet<PiRoamPrincipal> = {
 		name: "pi.server",
 		facet: defineFacet((host) => {

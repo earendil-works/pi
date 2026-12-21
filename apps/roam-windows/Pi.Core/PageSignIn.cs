@@ -1,26 +1,26 @@
 // How the window signs the web view in to p4 (owner, 2026-12-04; the same in the macOS app): as a p4 browser, the web
 // view keeps one sign-in per Pi in its origin's storage (`localStorage["pi.sign-in"]`, p4's `SIGN_IN_STORAGE`), which
 // p4's page reads as it loads; no cookie. Only a document of that origin can reach that storage, so each step runs as a
-// script in the Pi's `/_p4/signed-in` (p4's `SIGNED_IN_PATH`: without a sign-in a 401 with a text, a document of the
-// Pi's origin all the same), which the window loads covered (WindowState: `Opening`), as p4's own link page and page
-// tests do; its requests carry the web view's own user agent, which names the sign-in on `/me`. The scripts:
+// script in the Pi's `/_pi-roam/signed-in` (p4's `SIGNED_IN_PATH`: without a sign-in a 401 with a text, a document of
+// the Pi's origin all the same), which the window loads covered (WindowState: `Opening`), as p4's own link page and
+// page tests do; its requests carry the web view's own user agent, which names the sign-in on `/me`. The scripts:
 //
-// - `Check`: reads the sign-in kept and asks `/_p4/signed-in` with it (`Bearer`); a refused one (401) is forgotten if
-//   it is still the one read (another window may have kept a new one meanwhile), as p4's page forgets it.
+// - `Check`: reads the sign-in kept and asks `/_pi-roam/signed-in` with it (`Bearer`); a refused one (401) is forgotten
+//   if it is still the one read (another window may have kept a new one meanwhile), as p4's page forgets it.
 // - `Redeem`: posts an owner link's token (its fragment, which a browser never sends; only a link on the Pi's origin)
-//   to the link's own address (the owner's route, `/_p4/sign-in/owner/` or `/_pi-roam/sign-in/owner/`), as p4's link
-//   page does, and keeps the sign-in it answers.
+//   to the link's own address (the owner's route, `/_pi-roam/sign-in/owner/` or the old `/_p4/sign-in/owner/`), as
+//   p4's link page does, and keeps the sign-in it answers.
 //
 // Both run only in that document: anywhere else (another navigation replaced it) they fail. Their requests follow no
 // redirect (a sign-in or a token goes to the Pi's origin only) and fail after 5 s. The scripts are async (fetch):
 // PageHost runs them through DevTools' `Runtime.evaluate`, which awaits their promise (PageScript), and each answers a
-// word the model reads here; a script that throws, or a document gone, is a failure. The window loads `/_p4/signed-in`
-// for a sign-in only: a navigation back to it in the page's history (Alt+Left) is cancelled (PageNavigation), since it
-// never says ready and the window would stay covered.
+// word the model reads here; a script that throws, or a document gone, is a failure. The window loads
+// `/_pi-roam/signed-in` for a sign-in only: a navigation back to it in the page's history (Alt+Left) is cancelled
+// (PageNavigation), since it never says ready and the window would stay covered.
 //
-// Pi Roam serves its own routes under `/_pi-roam/` and under the old `/_p4/` too (step 1 of the rename), an older Pi
-// under `/_p4/` alone: the window asks under `/_p4/`, takes an owner link or a route under either, and redeems an owner
-// link where it points. It asks under `/_pi-roam/` in step 2 (`apps/roam/docs/install.md`, "Open").
+// Pi Roam serves its own routes under `/_pi-roam/`, and its sign-in routes under the old `/_p4/` too
+// (`apps/roam/docs/install.md`, "Open"): the window asks under `/_pi-roam/`, takes an owner link or a route under
+// either, and redeems an owner link where it points.
 using System.Text.Json;
 
 namespace Pi.Core;
@@ -29,7 +29,7 @@ namespace Pi.Core;
 public static class PageSignIn
 {
 	/// <summary>The Pi's document the sign-in's scripts run in (p4's <c>SIGNED_IN_PATH</c>).</summary>
-	public const string Path = "/_p4/signed-in";
+	public const string Path = "/_pi-roam/signed-in";
 
 	/// <summary>The address of <see cref="Path"/> on the Pi at <paramref name="origin"/>.</summary>
 	public static string Address(Uri origin) => new Uri(origin, Path).AbsoluteUri;
@@ -79,16 +79,16 @@ public static class PageSignIn
 	};
 
 	/// <summary>
-	/// The prefixes of p4's own routes: <c>/_pi-roam/</c>, and the old <c>/_p4/</c>, which Pi Roam serves too until step
-	/// 2 of the rename and an older Pi serves alone. The window asks under the old one (<see cref="Path"/>) and takes
-	/// either from the Pi (an owner link, a route).
+	/// The prefixes of Pi Roam's own routes: <c>/_pi-roam/</c>, and the old <c>/_p4/</c>, where it still serves its
+	/// sign-in routes. The window asks under the first (<see cref="Path"/>) and takes either from the Pi (an owner link,
+	/// a route).
 	/// </summary>
 	public static readonly IReadOnlyList<string> OwnPrefixes = ["/_pi-roam/", "/_p4/"];
 
 	/// <summary>
 	/// Whether <paramref name="path"/> is where p4 redeems an owner link's token (its owner provider's route), under
-	/// either of <see cref="OwnPrefixes"/>: Pi Roam names <c>/_p4/</c> until step 2 of the rename, then
-	/// <c>/_pi-roam/</c>.
+	/// either of <see cref="OwnPrefixes"/>: Pi Roam names <c>/_pi-roam/</c>, and serves the route under the old
+	/// <c>/_p4/</c> too.
 	/// </summary>
 	public static bool IsOwnerPath(string path) => OwnPrefixes.Any(prefix => path == $"{prefix}sign-in/owner/");
 

@@ -8,7 +8,7 @@ import { messages } from "./messages.ts";
 /** What the page shows when no plugin fills its root: what happened, and the repair at the command line. */
 export function NoRoot() {
 	return (
-		<Layout.Root className="p4-no-root">
+		<Layout.Root className="pi-roam-no-root">
 			<Layout.Main>
 				<EmptyState.Root>
 					<EmptyState.Body>

@@ -43,7 +43,7 @@ let scratch: string;
 let outside: string;
 
 before(async () => {
-	scratch = await realpath(await mkdtemp(join(tmpdir(), "p4-plugin-files-")));
+	scratch = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-plugin-files-")));
 	outside = join(scratch, "outside");
 	await mkdir(outside);
 	await writeFile(join(outside, "secret.md"), "# Not the plugin's\n");

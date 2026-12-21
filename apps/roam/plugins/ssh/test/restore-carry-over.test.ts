@@ -67,7 +67,7 @@ let dir: string;
 let dataDir: string;
 
 beforeEach(async () => {
-	dir = await mkdtemp(join(tmpdir(), "p4-ssh-carry-"));
+	dir = await mkdtemp(join(tmpdir(), "pi-roam-ssh-carry-"));
 	dataDir = join(dir, "data");
 	await mkdir(dataDir, { mode: 0o700 });
 	const runtime: PluginFacet<PiRoamPrincipal> = {

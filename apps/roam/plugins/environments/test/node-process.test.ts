@@ -23,7 +23,7 @@ let dir: string;
 let programs: NodeProcesses;
 
 beforeEach(async () => {
-	dir = await realpath(await mkdtemp(join(tmpdir(), "p4-node-process-")));
+	dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-node-process-")));
 	programs = new NodeProcesses();
 });
 

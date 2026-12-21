@@ -111,7 +111,7 @@ let folder: string;
 
 beforeEach(async () => {
 	shell = shellStandIn();
-	folder = await mkdtemp(join(tmpdir(), "p4-store-configuration-"));
+	folder = await mkdtemp(join(tmpdir(), "pi-roam-store-configuration-"));
 	s = await providersServer(
 		Object.values(KINDS).map(({ Kind, provider }) => ({ flow: flowOf(Kind), provider })),
 		[

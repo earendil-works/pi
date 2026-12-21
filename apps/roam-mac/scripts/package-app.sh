@@ -23,7 +23,7 @@ unset CDPATH
 	exit 1
 }
 cd "$(dirname "$0")/.."
-build="$(mktemp -d "${TMPDIR:-/tmp}/p4-mac-build-XXXXXX")"
+build="$(mktemp -d "${TMPDIR:-/tmp}/pi-roam-mac-build-XXXXXX")"
 trap 'rm -rf "$build"' EXIT
 (cd ../.. && npm run pieces:roam:local -- --out "$build")
 ./scripts/payload.sh "$build"

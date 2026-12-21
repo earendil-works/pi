@@ -209,7 +209,7 @@ const oldFacet = defineFacet((host) => {
 
 describe("a switches document of version 1", () => {
 	it("reads with every switch besides `enabled` on: `disabled: []`", async () => {
-		const dir = await mkdtemp(join(tmpdir(), "p4-subagents-store-"));
+		const dir = await mkdtemp(join(tmpdir(), "pi-roam-subagents-store-"));
 		try {
 			const path = join(dir, "store.db");
 			const thing = ids.thing("off", SubagentToolsKind);

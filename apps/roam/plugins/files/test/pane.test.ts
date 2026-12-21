@@ -808,7 +808,7 @@ describe("the Files pane on a desktop", { skip: BROWSER_SKIP }, () => {
 describe("uploads in the Files pane", { skip: BROWSER_SKIP }, () => {
 	it("land a picked file and a dropped one in the folder, asking before a name already there is replaced", async () => {
 		const w = await filesWorld(DESKTOP);
-		const source = await realpath(await mkdtemp(join(tmpdir(), "p4-files-pick-")));
+		const source = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-files-pick-")));
 		try {
 			const { page } = w;
 			await writeFile(join(source, "picked.txt"), "picked bytes");

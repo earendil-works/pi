@@ -52,7 +52,7 @@ type World = {
 let w: World;
 
 beforeEach(async () => {
-	const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-vcs-")));
+	const dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-vcs-")));
 	repository(dir);
 	const server = await testServer({}, context);
 	const made = await server.host.root(async (ctx) => {
@@ -156,7 +156,7 @@ describe("the repository", () => {
 	});
 
 	it("answers none for a folder outside any repository", async () => {
-		const outside = await realpath(await mkdtemp(join(tmpdir(), "p4-vcs-none-")));
+		const outside = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-vcs-none-")));
 		try {
 			await writeFile(join(outside, "x"), "");
 			const read = await as(w.owner, (review, ctx) =>
@@ -172,7 +172,7 @@ describe("the repository", () => {
 describe("a session's participant", () => {
 	it("reads and comments on the session's repository, and is refused one outside its folders", async () => {
 		const ben = await person(w.server, { name: "Ben", in: [w.session], role: "participant" }, context);
-		const elsewhere = await realpath(await mkdtemp(join(tmpdir(), "p4-vcs-elsewhere-")));
+		const elsewhere = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-vcs-elsewhere-")));
 		try {
 			repository(elsewhere);
 			await as(ben, async (review, ctx) => {

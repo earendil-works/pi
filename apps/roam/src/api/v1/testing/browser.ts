@@ -31,8 +31,8 @@ export const BROWSER_SKIP: string | false =
 			? "no CHROMIUM_BIN"
 			: false;
 
-/** Where screenshots go: `PI_ROAM_SHOTS`, else `/tmp/p4-shots/`. */
-export const SHOTS = process.env.PI_ROAM_SHOTS ?? "/tmp/p4-shots/";
+/** Where screenshots go: `PI_ROAM_SHOTS`, else `/tmp/pi-roam-shots/`. */
+export const SHOTS = process.env.PI_ROAM_SHOTS ?? "/tmp/pi-roam-shots/";
 
 /** A viewport: a phone (390x844, touch) or a desktop (1280x900). */
 export type Viewport = { readonly width: number; readonly height: number; readonly phone: boolean };
@@ -596,7 +596,7 @@ class DevTools {
  * The test process's Chromium: one process for every page of the process, each page in a browser context of its own.
  * Under the test runner it lives until the file's tests end (the driver's root `after` hook below closes it); outside
  * the runner until its last page closed, so a script that closed its pages exits. A process that dies without either (a
- * SIGKILL) leaves its profile (`p4-browser-*`) in the temporary directory: no hook of its own runs then, and
+ * SIGKILL) leaves its profile (`pi-roam-browser-*`) in the temporary directory: no hook of its own runs then, and
  * `CHROMIUM_BIN`'s watchdog stops Chromium itself.
  */
 class Chromium {
@@ -623,7 +623,7 @@ class Chromium {
 	/** Starts Chromium (`CHROMIUM`) on a profile of its own and attaches to the browser. */
 	static async start(): Promise<Chromium> {
 		if (CHROMIUM === undefined) throw new Error("Browser: no CHROMIUM_BIN");
-		const profile = await mkdtemp(join(tmpdir(), "p4-browser-"));
+		const profile = await mkdtemp(join(tmpdir(), "pi-roam-browser-"));
 		// The file's tests may have ended while the profile was made: no process starts that nothing would close.
 		if (fileEnd.signal.aborted) {
 			await rm(profile, { recursive: true, force: true });

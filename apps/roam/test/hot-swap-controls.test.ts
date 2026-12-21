@@ -483,7 +483,7 @@ describe("the hot-swap probe's controls", { skip: BROWSER_SKIP }, () => {
 	);
 
 	it("leaves nothing behind: no tokens, no folders, after a run and after a failing one", BUILDS, async () => {
-		const temp = await mkdtemp(join(tmpdir(), "p4-hot-swap-control-"));
+		const temp = await mkdtemp(join(tmpdir(), "pi-roam-hot-swap-control-"));
 		try {
 			const sample = [testPlugin("hot-swap-sample")];
 			assertClean(await hotSwapRun({ lane: "idle", plugins: sample, applies: 2, temp }, context));

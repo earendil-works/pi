@@ -71,7 +71,7 @@ type AttachWorld = {
  * able to attach.
  */
 async function attachWorld(viewport: Viewport, at: "session" | "start" = "session"): Promise<AttachWorld> {
-	const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-attach-")));
+	const dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-attach-")));
 	const made = { path: [] as WorkspaceId[], device: ids.thing("", MachineV1) };
 	const page = await openPage(
 		{

@@ -9,7 +9,7 @@ import { fileVaultBackend } from "../file-vault.ts";
 
 vaultBackendCases("the file vault", async (t) => {
 	// The keys live beside the data directory: a folder of the case's own holds both.
-	const dir = await mkdtemp(join(tmpdir(), "p4-file-vault-"));
+	const dir = await mkdtemp(join(tmpdir(), "pi-roam-file-vault-"));
 	t.after(() => rm(dir, { recursive: true, force: true }));
 	return {
 		backend: fileVaultBackend(() => join(dir, "data")),

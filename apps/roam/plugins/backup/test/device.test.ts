@@ -11,7 +11,7 @@ import { deviceId } from "../device.ts";
 
 /** Runs `test` on a data directory of its own. */
 async function inDir(test: (dir: string) => Promise<void>): Promise<void> {
-	const dir = await mkdtemp(join(tmpdir(), "p4-backup-device-"));
+	const dir = await mkdtemp(join(tmpdir(), "pi-roam-backup-device-"));
 	try {
 		await test(dir);
 	} finally {

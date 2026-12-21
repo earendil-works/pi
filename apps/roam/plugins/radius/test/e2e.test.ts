@@ -49,7 +49,7 @@ let owner: Extract<PiRoamPrincipal, { kind: "person" }>;
 before(async () => {
 	if (DAEMON_SKIP !== false) return;
 	radius = await startRadius();
-	dir = await mkdtemp(join(tmpdir(), "p4-radius-e2e-"));
+	dir = await mkdtemp(join(tmpdir(), "pi-roam-radius-e2e-"));
 	process.env.PI_ROAM_RADIUS_GATEWAY = radius.gateway;
 	t = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
 	const people = await machineOwner(t, context);

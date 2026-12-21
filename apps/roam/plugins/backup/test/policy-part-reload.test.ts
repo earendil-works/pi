@@ -19,7 +19,7 @@ import { oneOf } from "./backup-world.ts";
 
 describe("backup's lock line, across a reload of the backup page facet", { skip: BROWSER_SKIP }, () => {
 	it("is drawn by the new code once an edit of its component is applied (desktop)", async () => {
-		const dir = await mkdtemp(join(tmpdir(), "p4-backup-copy-"));
+		const dir = await mkdtemp(join(tmpdir(), "pi-roam-backup-copy-"));
 		const copy = join(dir, "backup");
 		await cp(fileURLToPath(new URL("../", import.meta.url)), copy, {
 			recursive: true,

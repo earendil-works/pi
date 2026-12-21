@@ -55,7 +55,7 @@ let pi: WorkspaceId;
 let by: { readonly kind: "person"; readonly person: Awaited<ReturnType<typeof machineOwner>>["person"] };
 
 before(async () => {
-	folder = await realpath(await mkdtemp(join(tmpdir(), "p4-sessions-tools-")));
+	folder = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-sessions-tools-")));
 	await mkdir(join(folder, "work"));
 	t = await testServer({ plugins: [TEST_PLACES, TEST_MODEL_PROVIDER] }, context);
 	by = { kind: "person", person: (await machineOwner(t, context)).person };

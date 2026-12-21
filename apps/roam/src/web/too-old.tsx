@@ -7,7 +7,7 @@ import { messages } from "./messages.ts";
 /** What the page shows in a browser too old for it: a title and what to use instead. */
 export function TooOld() {
 	return (
-		<Layout.Root className="p4-too-old">
+		<Layout.Root className="pi-roam-too-old">
 			<Layout.Main>
 				<EmptyState.Root>
 					<EmptyState.Body>

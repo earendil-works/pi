@@ -109,7 +109,7 @@ const gone: string[] = [];
 let goneHeld: PromiseWithResolvers<void> | undefined;
 
 beforeEach(async () => {
-	dir = await realpath(await mkdtemp(join(tmpdir(), "p4-mcp-source-")));
+	dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-mcp-source-")));
 	http = await httpMcp();
 	http.requireBearer("secret-1");
 	at = http.url;

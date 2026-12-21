@@ -1,12 +1,12 @@
 // Where the page may go, as the window's state allows it (`WindowState.navigations`): while the window opens the
-// sign-in, only the load of `/_p4/signed-in`; while it connects, checks or redeems, nothing; once signed in, the Pi's
-// own pages but `/_p4/signed-in` (Back from the root would land on a document that never says `ready`). A link to
-// another site a person follows opens in the person's browser, as a browser would open it in another tab. A page's
-// script that goes to another site opens nothing (as the Windows app, which opens outside only what a person started):
-// WebKit tells a link followed apart, not a script's click on one. Frames inside the page are the page's business (its
-// own content security policy decides), never a reason to open the browser. A load of the main frame that the window's
-// model takes as its Pi lost (`losesThePi`: a Radius Pi's origin sending the page to the gateway's `/pi/forward`) is
-// cancelled, in any state: the window signs in again instead.
+// sign-in, only the load of `/_pi-roam/signed-in`; while it connects, checks or redeems, nothing; once signed in, the
+// Pi's own pages but `/_pi-roam/signed-in` (Back from the root would land on a document that never says `ready`). A
+// link to another site a person follows opens in the person's browser, as a browser would open it in another tab. A
+// page's script that goes to another site opens nothing (as the Windows app, which opens outside only what a person
+// started): WebKit tells a link followed apart, not a script's click on one. Frames inside the page are the page's
+// business (its own content security policy decides), never a reason to open the browser. A load of the main frame that
+// the window's model takes as its Pi lost (`losesThePi`: a Radius Pi's origin sending the page to the gateway's
+// `/pi/forward`) is cancelled, in any state: the window signs in again instead.
 //
 // A download is a browser's, once signed in: a link with `download` clicked in a frame on the Pi's origin (the page
 // itself, also a link it made and never put in its document, to a `blob:` or `data:` address too), and a navigation to

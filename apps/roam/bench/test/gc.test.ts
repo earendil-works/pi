@@ -19,7 +19,7 @@ import { GC_PLUGIN, settledServer } from "../support/memory.ts";
 let root: string;
 
 beforeEach(async () => {
-	root = await mkdtemp(join(tmpdir(), "p4-bench-gc-"));
+	root = await mkdtemp(join(tmpdir(), "pi-roam-bench-gc-"));
 });
 
 afterEach(async () => {

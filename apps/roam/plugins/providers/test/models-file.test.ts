@@ -284,7 +284,7 @@ describe("the administrator's file", () => {
 	let a: TestServer;
 
 	before(async () => {
-		admin = await realpath(await mkdtemp(join(tmpdir(), "p4-admin-")));
+		admin = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-admin-")));
 		// The device policy's file: no literal key there (every user of the machine reads it).
 		await writeFile(
 			join(admin, "models.json"),

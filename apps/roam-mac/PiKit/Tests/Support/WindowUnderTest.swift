@@ -137,7 +137,7 @@ final class WindowUnderTest {
 	/// Waits for the sign-in's document to be asked for, and loads it.
 	func openSignIn() async throws {
 		try await until("the sign-in's document asked for") {
-			view.loads[loadsBeforeSignIn...].contains("open /_p4/signed-in")
+			view.loads[loadsBeforeSignIn...].contains("open /_pi-roam/signed-in")
 		}
 		navigate(to: PageRoute.signedInPath)
 		loadsBeforeSignIn = view.loads.count

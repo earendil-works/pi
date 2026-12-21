@@ -155,7 +155,7 @@ public sealed class PackageTests
 	[TestMethod]
 	public void ThePackagesAliasPassesItsCommandLineSoAPiCanBeChosen()
 	{
-		var none = Path.Combine(Path.GetTempPath(), $"p4-windows-no-pi-{Guid.NewGuid():N}");
+		var none = Path.Combine(Path.GetTempPath(), $"pi-roam-windows-no-pi-{Guid.NewGuid():N}");
 		var start = new ProcessStartInfo(Path.Combine(Local, "Microsoft", "WindowsApps", Alias))
 		{
 			ArgumentList = { "--dir", none },

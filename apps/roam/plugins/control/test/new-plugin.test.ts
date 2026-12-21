@@ -109,10 +109,10 @@ async function folder(t: TestContext, prefix: string): Promise<string> {
 
 describe("plugin-new under ownFolder: false", () => {
 	it("refuses a target in each owner root and the sources root though inactive, and keeps a made folder its install refuses", async (t) => {
-		const dataDir = join(await folder(t, "p4-new-pi-"), "data");
+		const dataDir = join(await folder(t, "pi-roam-new-pi-"), "data");
 		await mkdir(join(dataDir, "plugins"), { recursive: true, mode: 0o700 });
-		const shared = await folder(t, "p4-new-shared-");
-		const admin = await folder(t, "p4-new-etc-");
+		const shared = await folder(t, "pi-roam-new-shared-");
+		const admin = await folder(t, "pi-roam-new-etc-");
 		await writeFile(join(admin, "pi.json"), JSON.stringify({ plugins: { ownFolder: false } }));
 		const server = await testServer(
 			{
@@ -142,7 +142,7 @@ describe("plugin-new under ownFolder: false", () => {
 			assert.match(String(refused), /is in or holds the plugin root/, root);
 			assert.ok(!(await readdir(root)).includes("inside"), root);
 		}
-		const code = await folder(t, "p4-new-code-");
+		const code = await folder(t, "pi-roam-new-code-");
 		const answer = await ask(join(code, "polls"), "acme.polls");
 		assert.ok(typeof answer === "object", String(answer));
 		assert.deepEqual([answer.folder, answer.install.kind, answer.failed], [join(code, "polls"), "refused", true]);

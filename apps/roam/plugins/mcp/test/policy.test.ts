@@ -39,7 +39,7 @@ const CALLER = { kind: "caller" } as const;
 const BY = { kind: "plugin", plugin: ids.plugin("test.maker") } as const;
 
 before(async () => {
-	admin = await realpath(await mkdtemp(join(tmpdir(), "p4-mcp-policy-")));
+	admin = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-mcp-policy-")));
 	server = await testServer({ admin: { folder: admin } }, context);
 	pi = await (await server.host.get(Things, {}, context)).pi({}, context);
 });

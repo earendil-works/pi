@@ -1,6 +1,5 @@
 // Signing a page out (`sign-out.ts`). On the plugin's host: a `POST` to the sign-out route with a sign-in's token ends
-// that sign-in, answers 204 and has the base close its links (also under the base routes' old prefix, `/_p4/`), by a
-// bearer token as by a URL token (both of the
+// that sign-in, answers 204 and has the base close its links, by a bearer token as by a URL token (both of the
 // authenticator's paths mark the principals they make, which a spread, `Object.assign`, JSON or a structured clone
 // drops); one whose sign-in a request just before ended answers 204 too, and so does one whose plugin reloaded between
 // its authentication and its handler; a sign-in another authenticator issued is refused (403) and nothing ends, also
@@ -38,7 +37,7 @@ const BUILDS = { timeout: 600_000 };
 
 /** A WebSocket to the server's links endpoint signed in with `token`, once it opened. */
 async function linked(port: number, token: string): Promise<WebSocket> {
-	const socket = new WebSocket(`ws://127.0.0.1:${port}/chord`, ["p4", `pi.token.${token}`]);
+	const socket = new WebSocket(`ws://127.0.0.1:${port}/chord`, ["pi-roam", `pi.token.${token}`]);
 	await new Promise<void>((resolve, reject) => {
 		socket.addEventListener("open", () => resolve(), { once: true });
 		socket.addEventListener("error", () => reject(new Error("the link did not open")), { once: true });
@@ -152,19 +151,6 @@ describe("the sign-out route", () => {
 			assert.equal(await out(w, signedIn.token), 204);
 			assert.deepEqual(await left(w, signedIn.person), []);
 			assert.deepEqual(w.closed, [signedIn.signIn]);
-		} finally {
-			await w.close(context);
-		}
-	});
-
-	// Pages loaded before the upgrade sign out there until step 3 of the rename.
-	it("is served under the base routes' old prefix too", async () => {
-		const w = await signInWorld(context);
-		try {
-			const signedIn = await ada(w);
-			const sent = request("/_p4/sign-out", { method: "POST", token: signedIn.token });
-			assert.equal((await w.fetch(sent)).status, 204);
-			assert.deepEqual(await left(w, signedIn.person), []);
 		} finally {
 			await w.close(context);
 		}

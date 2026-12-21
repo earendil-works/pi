@@ -16,7 +16,7 @@ import { NO_PLUGIN_POLICY, type PluginPolicy } from "../src/plugin-policy.ts";
 
 describe("the plugin roots to avoid", () => {
 	it("are the shipped root, the device policy's folders, the selected Pi's roots, each as the disk spells it", async (t) => {
-		const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-roots-")));
+		const dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-roots-")));
 		t.after(() => rm(dir, { recursive: true, force: true }));
 		await mkdir(join(dir, "real"));
 		// The Pi's folder through a link, its roots not made yet.

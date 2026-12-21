@@ -33,7 +33,15 @@ import {
 	str,
 	union,
 } from "@earendil-works/pi-roam/v1";
-import { InstallAnswer, SOURCE_TEXT, SourceRow, SourceRowV1, SourcesChanged, SwitchedAnswer } from "./contract.ts";
+import {
+	InstallAnswer,
+	SOURCE_TEXT,
+	SourceRow,
+	SourceRowV1,
+	SourceRowV2,
+	SourcesChanged,
+	SwitchedAnswer,
+} from "./contract.ts";
 import { controlPlugin } from "./plugin.ts";
 
 /** An apply's fields as holders of version 9 and before get them: its plugins and its record. */
@@ -179,9 +187,9 @@ export type NewPluginAnswer = Static<typeof NewPluginAnswer>;
  */
 const AgentPluginsV7 = evolve(AgentPluginsV6, (e) => e.addMethod("new", NewPluginArgs, NewPluginAnswer));
 
-/** Version 8: the sources' rows say the Pi Roam version that runs beside a `needs_p4` source's range (`SourceRow`). */
+/** Version 8: the sources' rows say the Pi Roam version that runs beside a `needs_p4` source's range (`SourceRowV2`). */
 const AgentPluginsV8 = evolve(AgentPluginsV7, (e) =>
-	e.result("sources", arr(SourceRow)).result("checkUpdates", arr(SourceRow)),
+	e.result("sources", arr(SourceRowV2)).result("checkUpdates", arr(SourceRowV2)),
 );
 
 /**
@@ -227,6 +235,11 @@ export type AgentPageErrors = Static<typeof AgentPageErrors>;
  * apply answers the plugins it touched that have page errors at its answer (`pageErrors`); both only with Work on This
  * device.
  */
-export const AgentPlugins = evolve(AgentPluginsV9, (e) =>
+const AgentPluginsV10 = evolve(AgentPluginsV9, (e) =>
 	e.addMethod("errors", obj({ plugin: opt(PluginName) }), AgentPageErrors).result("apply", AgentApplied),
+);
+
+/** Version 11: a source's state `needs_p4` is `needs_pi_roam`, Pi Roam's name (`SourceRow`'s `SourceState`). */
+export const AgentPlugins = evolve(AgentPluginsV10, (e) =>
+	e.result("sources", arr(SourceRow)).result("checkUpdates", arr(SourceRow)),
 );

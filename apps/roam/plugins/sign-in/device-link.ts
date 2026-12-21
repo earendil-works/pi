@@ -25,7 +25,6 @@ import {
 	union,
 } from "@earendil-works/pi-roam/v1";
 import { hashToken, matchesHash, newToken, People, PersonsRemoved } from "@earendil-works/pi-roam/v1/server";
-import { asRequested } from "./base-routes.ts";
 import { browserLabel } from "./browser-label.ts";
 import { SIGN_IN_PREFIX, SignInFlow, SignInProviders } from "./contract.server.ts";
 import { linkAnswer, linkPage, linkRefused, linkStylesheet, signedInPerson } from "./link-page.ts";
@@ -105,10 +104,7 @@ export function serveDeviceLinks(host: FacetHost<PiRoamPrincipal>): void {
 			name: LINK,
 			title: messages.message("link"),
 			routes: {
-				"GET /": async (request) => ({
-					kind: "html",
-					body: linkPage(asRequested(LINK_PATH, request.path), request.nonce),
-				}),
+				"GET /": async (request) => ({ kind: "html", body: linkPage(LINK_PATH, request.nonce) }),
 				"GET /link.css": linkStylesheet,
 				"POST /": async (request, ctx) => {
 					const body = (await request.json()) as { readonly token?: unknown } | null;

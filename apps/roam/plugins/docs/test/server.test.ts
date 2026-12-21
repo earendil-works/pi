@@ -94,7 +94,7 @@ function straddling(start: string): string {
 }
 
 before(async () => {
-	root = await mkdtemp(join(tmpdir(), "p4-docs-"));
+	root = await mkdtemp(join(tmpdir(), "pi-roam-docs-"));
 	await writeFile(join(root, "secret.md"), "# Secret\n\nOutside every plugin.\n");
 	probe = await writePlugin(join(root, "docs-probe"), "docs-probe", {
 		"README.md": "# Probe\n\nThe README's own words.\n",
@@ -108,7 +108,7 @@ before(async () => {
 	if (process.platform !== "win32") await run("mkfifo", [join(probe, "docs", "fifo.md")]);
 	edited = await writePlugin(join(root, "docs-edited"), "docs-edited", {});
 	// One name in both owner roots: the Pi's own copy (in the data directory's `plugins/`) and the shared one.
-	const dataDir = await mkdtemp(join(tmpdir(), "p4-docs-data-"));
+	const dataDir = await mkdtemp(join(tmpdir(), "pi-roam-docs-data-"));
 	own = await writePlugin(join(dataDir, "plugins", "docs-twin"), "docs-twin", TWIN("The Pi's own copy."));
 	// A plugin of the Pi's own root, which a switch may turn off (the tested root's are required).
 	await writePlugin(join(dataDir, "plugins", "docs-switched"), "docs-switched", {

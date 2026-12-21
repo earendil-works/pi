@@ -48,7 +48,7 @@ let admin: string;
 let pi: WorkspaceId;
 
 beforeEach(async () => {
-	admin = await realpath(await mkdtemp(join(tmpdir(), "p4-mcp-admin-")));
+	admin = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-mcp-admin-")));
 	server = await testServer({ admin: { folder: admin } }, context);
 	pi = await (await server.host.get(Things, {}, context)).pi({}, context);
 });

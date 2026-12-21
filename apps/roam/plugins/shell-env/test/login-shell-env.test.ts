@@ -308,7 +308,7 @@ describe("on this machine", { skip: process.platform === "win32" }, () => {
 	let home: string;
 
 	beforeEach(async () => {
-		home = await mkdtemp(join(tmpdir(), "p4-shell-env-"));
+		home = await mkdtemp(join(tmpdir(), "pi-roam-shell-env-"));
 	});
 
 	afterEach(async () => {

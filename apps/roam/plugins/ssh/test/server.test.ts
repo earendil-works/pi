@@ -72,7 +72,7 @@ let dir: string;
 let dataDir: string;
 
 beforeEach(async () => {
-	dir = await mkdtemp(join(tmpdir(), "p4-ssh-"));
+	dir = await mkdtemp(join(tmpdir(), "pi-roam-ssh-"));
 	dataDir = join(dir, "data");
 	await mkdir(dataDir, { mode: 0o700 });
 	k = await sshServerOn(standInConfig());
@@ -688,7 +688,7 @@ describe("an SSH host device policy holds back", () => {
 	beforeEach(async () => {
 		// This describe's own server, its runtime reading a device policy folder of the test's own.
 		await k.close();
-		admin = await realpath(await mkdtemp(join(tmpdir(), "p4-ssh-admin-")));
+		admin = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-ssh-admin-")));
 		reader = await policedConfig(dir, admin, context);
 		k = await sshServerOn(reader);
 	});

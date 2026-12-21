@@ -6,10 +6,10 @@ import XCTest
 /// The packaged app (`build/Pi Roam.app`, else the one `PI_APP` names) in a home of its own, and the Pi it starts
 /// there, which end with the test runner.
 ///
-/// The home is a short root `/private/tmp/p4app-XXXX`, as a socket's path has at most 103 bytes. The app is launched
-/// with `CFFIXED_USER_HOME` set to it, so its runtime copy, its WebKit data and its default Pi go there: every p4 the
-/// app runs gets its home folder as `HOME`, so its `pi-roam start` starts the default Pi of the root, never the
-/// person's, its data, config, log and cache in the root (`<root>/Library/Application Support/Pi/pis/default`,
+/// The home is a short root `/private/tmp/pi-roam-app-XXXX`, as a socket's path has at most 103 bytes. The app is
+/// launched with `CFFIXED_USER_HOME` set to it, so its runtime copy, its WebKit data and its default Pi go there: every
+/// Pi Roam the app runs gets its home folder as `HOME`, so its `pi-roam start` starts the default Pi of the root, never
+/// the person's, its data, config, log and cache in the root (`<root>/Library/Application Support/Pi/pis/default`,
 /// `<root>/.config/pi/server/default`, `<root>/Library/Logs/Pi/pis/default`, `<root>/Library/Caches/Pi/pis/default`).
 /// Its config, written before the first launch, gives it a free port of its own: a default Pi keeps 8799 otherwise,
 /// which the person's own default Pi listens on. The root is `/tmp`'s real path because `proc_pidpath` gives a
@@ -69,7 +69,7 @@ final class PackagedApp {
 			throw Failure("no app executable at \(appExecutable.path): \(reason)")
 		}
 		guard let id = Bundle(url: url)?.bundleIdentifier else { throw Failure("no bundle id in \(url.path)") }
-		var template = Array("/private/tmp/p4app-XXXX".utf8CString)
+		var template = Array("/private/tmp/pi-roam-app-XXXX".utf8CString)
 		guard
 			let path = template.withUnsafeMutableBufferPointer({ mkdtemp($0.baseAddress).map { String(cString: $0) } })
 		else {
@@ -82,7 +82,7 @@ final class PackagedApp {
 		let input = Pipe()
 		let wrapper = Process()
 		wrapper.executableURL = URL(filePath: "/bin/bash")
-		wrapper.arguments = ["-c", wrapperScript, "p4app", root.path, executable.path]
+		wrapper.arguments = ["-c", wrapperScript, "pi-roam-app", root.path, executable.path]
 		wrapper.standardInput = input
 		do {
 			try wrapper.run()
@@ -91,7 +91,7 @@ final class PackagedApp {
 			try? FileManager.default.removeItem(at: root)
 			throw error
 		}
-		print("p4app wrapper \(wrapper.processIdentifier) in \(root.path)")
+		print("pi-roam-app wrapper \(wrapper.processIdentifier) in \(root.path)")
 		let packaged = PackagedApp(
 			root: root, wrapper: wrapper, input: input, url: url, executable: executable, id: id)
 		do {
@@ -103,8 +103,8 @@ final class PackagedApp {
 		return packaged
 	}
 
-	/// The wrapper, run as `bash -c <script> p4app <root> <app's executable>`; exits 1 when a process of the root or
-	/// the root itself is left, 2 when `pgrep` could not tell (the root is kept: its processes may still run), 3 when
+	/// The wrapper, run as `bash -c <script> pi-roam-app <root> <app's executable>`; exits 1 when a process of the root
+	/// or the root itself is left, 2 when `pgrep` could not tell (the root is kept: its processes may still run), 3 when
 	/// a launch under way never brought its app (the root is kept: the app may still come).
 	///
 	/// It kills until a round finds none (a supervisor may start a server meanwhile), for 10 s at most. While

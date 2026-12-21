@@ -78,7 +78,7 @@ const sessionServer = {
 describe("whether the Pi is backed up", () => {
 	it("is kept across a restart", async () => {
 		const first = await testServer({ ...folderServer, plugins: [RADIUS_ACCESS] }, context);
-		const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-backup-restart-")));
+		const dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-backup-restart-")));
 		let t = first;
 		try {
 			await asOwner(t, (backup, ctx) => backup.setEnabled(true, ctx));
@@ -156,7 +156,7 @@ describe("a lock from pi.json on backup", () => {
 
 describe("a session's backup", () => {
 	it("reaches the folder once the session's store commits; the owner sees it synced; a restore holds it", async () => {
-		const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-backup-session-")));
+		const dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-backup-session-")));
 		// A worker in use stays up for minutes; the test server's default 300 ms would stop it before its first flush (5
 		// s after a commit that is not urgent), and its commit would wait for the catch-up.
 		const t = await testServer({ ...sessionServer, idleMs: 30_000 }, context);
@@ -225,7 +225,7 @@ describe("a session's backup", () => {
 
 describe("the catch-up", () => {
 	it("uploads sessions nobody opens once backup is on, going on after a restart in the middle", async () => {
-		const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-backup-catch-up-")));
+		const dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-backup-catch-up-")));
 		const first = await testServer({ ...sessionServer, recording: "recorded" }, context);
 		let t = first;
 		try {
@@ -264,7 +264,7 @@ describe("the catch-up", () => {
 
 describe("a stored backup on, started under device policy's off", () => {
 	it("uploads nothing while the lock is applied, and is off once it is in force", async () => {
-		const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-backup-locked-")));
+		const dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-backup-locked-")));
 		const admin = join(dir, "admin");
 		await mkdir(admin, { mode: 0o700 });
 		const first = await testServer({ ...sessionServer, admin: { folder: admin } }, context);

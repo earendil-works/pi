@@ -33,7 +33,7 @@ let locked: { readonly key: string; readonly publicKey: string };
 before(async () => {
 	if (SSHD_SKIP !== false) return;
 	sshd = await startSshd();
-	dir = await mkdtemp(join(tmpdir(), "p4-ssh-tester-"));
+	dir = await mkdtemp(join(tmpdir(), "pi-roam-ssh-tester-"));
 	broker = await AskpassBroker.start(dir);
 	plain = newKey("");
 	locked = newKey("open sesame");

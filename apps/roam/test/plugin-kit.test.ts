@@ -63,7 +63,7 @@ describe("the shipped config bases", () => {
 	});
 
 	it("a repository outside the checkout extends both by the package's name: TypeScript and Biome apply them", async (t) => {
-		const root = await mkdtemp(join(tmpdir(), "p4-plugin-kit-"));
+		const root = await mkdtemp(join(tmpdir(), "pi-roam-plugin-kit-"));
 		t.after(() => rm(root, { recursive: true, force: true }));
 		await mkdir(join(root, "node_modules", "@earendil-works"), { recursive: true });
 		await mkdir(join(root, "node_modules", "@types"));

@@ -12,7 +12,7 @@ import { type TarEntry, writeTarGz } from "../scripts/tar-gz.ts";
 
 /** A folder of test `t`'s own, removed after it. */
 async function tempDir(t: TestContext): Promise<string> {
-	const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-tar-")));
+	const dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-tar-")));
 	t.after(() => rm(dir, { recursive: true, force: true }));
 	return dir;
 }

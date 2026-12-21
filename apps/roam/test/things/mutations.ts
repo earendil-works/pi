@@ -1022,7 +1022,7 @@ const MOVED_IN: readonly Mutation[] = [
 		find: "// Page code and plugin names are no secret; every piece of data flows over the authenticated link only.\n\t\t\t\tpublic: true,",
 		replace: "public: false,",
 		tests: [HOOKS.signedOut],
-		fails: '.p4-signed-out") !== null',
+		fails: '.pi-roam-signed-out") !== null',
 	},
 	{
 		rule: "ERNDL-1271 moved-in: a page without a token deletes nothing from storage",

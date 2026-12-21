@@ -56,7 +56,7 @@ struct StandInRuntime {
 				echo "pi-roam: the server did not start: it exited; see /tmp/p4 test/logs/server.log" >&2
 				exit 1
 			fi
-			echo "Pi Roam on x, port 1. Open http://127.0.0.1:1/_p4/sign-in/owner/#secret"
+			echo "Pi Roam on x, port 1. Open http://127.0.0.1:1/_pi-roam/sign-in/owner/#secret"
 			"""
 		let files = [
 			"build.json": #"{ "commit": "abc123", "committedAt": "2026-12-01T15:04:05Z", "node": "v26.13.1" }"#,

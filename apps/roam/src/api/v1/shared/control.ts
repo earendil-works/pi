@@ -1,5 +1,5 @@
 // The control messages between the server and a session worker, beside the link's frames on one IPC channel.
-// `{ p4: message }` in V8 serialization, so a `Map` crosses as it is; the IPC link takes only its frames. Reports,
+// `{ piRoam: message }` in V8 serialization, so a `Map` crosses as it is; the IPC link takes only its frames. Reports,
 // errors and what a worker runs follow Chord's workers (`sameStart`, `runsAll`).
 
 import type { PluginScript } from "@earendil-works/chord/plugins/runtime";
@@ -58,11 +58,13 @@ export type FromWorker =
 	| { readonly kind: "closed" };
 
 /** A control message in its envelope, as it goes over the IPC channel. */
-export function workerMessage(message: ToWorker | FromWorker): { readonly p4: ToWorker | FromWorker } {
-	return { p4: message };
+export function workerMessage(message: ToWorker | FromWorker): { readonly piRoam: ToWorker | FromWorker } {
+	return { piRoam: message };
 }
 
 /** The control message in an IPC message, or `undefined` for a link frame. Both ends are Pi Roam's own processes. */
 export function workerControl<M extends ToWorker | FromWorker>(message: unknown): M | undefined {
-	return typeof message === "object" && message !== null && "p4" in message ? (message as { p4: M }).p4 : undefined;
+	return typeof message === "object" && message !== null && "piRoam" in message
+		? (message as { piRoam: M }).piRoam
+		: undefined;
 }

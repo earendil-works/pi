@@ -540,7 +540,10 @@ export class SourcesBase implements PluginSources {
 		return { plan: { ...planned, links, changes, generation }, changed: converged.changed };
 	}
 
-	/** Reads the p4 peer range of the package linked for `source` at `target`: `needs_p4` when this p4 isn't in it. */
+	/**
+	 * Reads the Pi Roam peer range of the package linked for `source` at `target`: `needs_pi_roam` when this Pi Roam
+	 * isn't in it.
+	 */
 	async #readPeer(source: PluginSourceKey, target: string): Promise<void> {
 		this.#needsPiRoam.delete(source);
 		let pkg: unknown;

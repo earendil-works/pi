@@ -71,7 +71,7 @@ describe("signing the page out", { skip: BROWSER_SKIP }, () => {
 	it("ends the sign-in on the server and loads the page signed out", async () => {
 		await signedIn(async (page) => {
 			await signOut(page);
-			await page.browser.wait(`document.querySelector(".p4-signed-out") !== null`);
+			await page.browser.wait(`document.querySelector(".pi-roam-signed-out") !== null`);
 			assert.equal(await page.browser.evaluate(TOKEN), null);
 			assert.deepEqual(await left(page), []);
 		});
@@ -117,7 +117,7 @@ describe("signing the page out", { skip: BROWSER_SKIP }, () => {
 		await signedIn(async (page) => {
 			await page.browser.evaluate(`localStorage.removeItem(${JSON.stringify(SIGN_IN_STORAGE)})`);
 			await signOut(page);
-			await page.browser.wait(`document.querySelector(".p4-signed-out") !== null`);
+			await page.browser.wait(`document.querySelector(".pi-roam-signed-out") !== null`);
 			assert.deepEqual(await left(page), []);
 		});
 	});

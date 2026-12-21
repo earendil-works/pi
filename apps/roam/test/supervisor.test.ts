@@ -24,7 +24,7 @@ const RUN_MS = 60_000;
  * exit code and its log. `script` sees `ONCE`, a path in the case's folder, to tell its first start from the next.
  */
 async function supervised(t: TestContext, script: string, prepare?: (data: string) => Promise<void>) {
-	const root = await mkdtemp(join(tmpdir(), "p4-supervisor-"));
+	const root = await mkdtemp(join(tmpdir(), "pi-roam-supervisor-"));
 	t.after(() => rm(root, { recursive: true, force: true }));
 	const data = join(root, "data");
 	await mkdir(data, { mode: 0o700 });

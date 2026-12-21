@@ -28,7 +28,7 @@ let connection: Connection;
 let index: FileIndex;
 
 beforeEach(async () => {
-	dir = await realpath(await mkdtemp(join(tmpdir(), "p4-files-index-")));
+	dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-files-index-")));
 	const daemon = piEnvDaemons().local;
 	assert.ok(
 		daemon !== undefined,

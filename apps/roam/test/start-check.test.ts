@@ -40,7 +40,7 @@ const LOCKED = {
 
 /** The fixture checkout of case `t`, built and installed (see the file's head), removed after it. */
 async function checkoutOf(t: TestContext): Promise<{ readonly checkout: Checkout; readonly root: string }> {
-	const root = await temporaryHome("p4-start-check-");
+	const root = await temporaryHome("pi-roam-start-check-");
 	t.after(() => rm(root, { recursive: true, force: true }));
 	await written(join(root, "package-lock.json"), JSON.stringify({ lockfileVersion: 3, packages: LOCKED }));
 	// What npm installed: every package of the lockfile but the root and the one for another system.

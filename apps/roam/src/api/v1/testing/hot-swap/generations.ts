@@ -46,7 +46,7 @@ const BUILT_IN = join(ROOT, "plugins");
 
 /** Copies the built-in plugins without their tests into a new folder in `temp`; answers it. */
 export async function copyBuiltIns(temp: string): Promise<string> {
-	const copy = await mkdtemp(join(temp, "p4-hot-swap-built-in-"));
+	const copy = await mkdtemp(join(temp, "pi-roam-hot-swap-built-in-"));
 	try {
 		await cp(BUILT_IN, copy, { recursive: true, filter: (source) => !inTests(BUILT_IN, source) });
 		return copy;

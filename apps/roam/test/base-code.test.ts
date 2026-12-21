@@ -37,7 +37,7 @@ afterEach(async () => {
 
 /** Three bases of the test's own in a new directory: each an entry importing a file of its own. */
 async function bases() {
-	const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-base-code-")));
+	const dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-base-code-")));
 	made.push(() => rm(dir, { recursive: true, force: true }));
 	for (const name of ["server", "worker", "page"]) {
 		await mkdir(join(dir, name));

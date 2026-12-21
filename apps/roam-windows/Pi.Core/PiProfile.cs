@@ -2,7 +2,7 @@
 // receives another's cookies (owner, 2026-11-28: with one profile, the local Pi and a teammate's remote Pi would each
 // get the other's cookie on every request, since a browser shares cookies between the ports of one host). As the macOS
 // app names its website data store (`apps/roam-mac/PiKit/Sources/Pi/PiDataStore.swift`), the profile's name comes from
-// SHA-256 of `p4:<key>`: here all of it, in hex (64 characters, WebView2's longest profile name).
+// SHA-256 of `pi-roam:<key>`: here all of it, in hex (64 characters, WebView2's longest profile name).
 //
 // A remote Pi's key is its id (ERNDL-1088). A Pi on this PC's is its data directory by its real path, in upper case,
 // until its id is readable (the stand-in's folder for now), resolved once by the app for the Pi's channel and its
@@ -24,7 +24,8 @@ public static class PiProfile
 	/// that is no text (a path with a lone surrogate, which Windows allows) is refused: it would name another key's
 	/// profile.
 	/// </summary>
-	public static string Name(string key) => Convert.ToHexStringLower(SHA256.HashData(Strict.GetBytes($"p4:{key}")));
+	public static string Name(string key) =>
+		Convert.ToHexStringLower(SHA256.HashData(Strict.GetBytes($"pi-roam:{key}")));
 
 	/// <summary>UTF-8 that throws where the default encoder would put a replacement character.</summary>
 	static readonly UTF8Encoding Strict = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);

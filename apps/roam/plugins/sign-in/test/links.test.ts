@@ -1,5 +1,5 @@
 // A sign-in's links on p4's real server: a page links with its token as the second subprotocol and the server answers
-// the first (`p4`), never echoing the token, and so `pi-roam` too, the page's from step 2 of the rename on; a link
+// the first (`pi-roam`, the page's), never echoing the token, and whichever name a page offers there; a link
 // without a token is refused; a revoke closes the links of that
 // sign-in and no other's, also of another device of the same person, and also after the sign-in plugin reloaded since
 // the link opened (the base keeps the link table); the page and its scripts load signed out, and a request carrying
@@ -41,7 +41,7 @@ const closedOf = (socket: WebSocket) =>
 		: new Promise<void>((resolve) => socket.addEventListener("close", () => resolve(), { once: true }));
 
 describe("a sign-in's links", () => {
-	it("open with the token as a subprotocol, answered `p4`; a revoke closes that sign-in's and no other's", async () => {
+	it("open with the token as a subprotocol, answered `pi-roam`; a revoke closes that sign-in's and no other's", async () => {
 		const server = await testServer({}, context);
 		try {
 			const ada = (await person(server, { name: "Ada" }, context)).person;
@@ -51,12 +51,12 @@ describe("a sign-in's links", () => {
 					signIns.issue({ person: ada, name: "Ada", provider: "test", subject: ada, label, kind: "browser" }, ctx);
 				return [await issue("laptop"), await issue("phone")] as const;
 			}, context);
-			const refused = await linkAt(server.port, ["p4"]);
+			const refused = await linkAt(server.port, ["pi-roam"]);
 			assert.notEqual(refused.readyState, WebSocket.OPEN, "no token: refused");
-			const first = await linkAt(server.port, ["p4", `pi.token.${laptop.token}`]);
-			const second = await linkAt(server.port, ["p4", `pi.token.${phone.token}`]);
+			const first = await linkAt(server.port, ["pi-roam", `pi.token.${laptop.token}`]);
+			const second = await linkAt(server.port, ["pi-roam", `pi.token.${phone.token}`]);
 			assert.equal(first.readyState, WebSocket.OPEN);
-			assert.equal(first.protocol, "p4", "the token is never echoed");
+			assert.equal(first.protocol, "pi-roam", "the token is never echoed");
 			await server.host.root(
 				async (ctx) => (await ctx.get(SignIns, {})).revoke({ person: ada, signIn: laptop.signIn }, ctx),
 				context,
@@ -68,8 +68,8 @@ describe("a sign-in's links", () => {
 			await server.close(context);
 		}
 	});
-	// Step 1 of the rename: the page offers `p4`, `pi-roam` from step 2 on; the server answers either.
-	it("open under either link subprotocol, `p4` or `pi-roam`, answered the one offered", async () => {
+	// The name is the page's to choose (`LINK_PROTOCOL`): the server answers whichever it offers first.
+	it("open under any link subprotocol, answered the one offered", async () => {
 		const server = await testServer({}, context);
 		try {
 			const ada = (await person(server, { name: "Ada" }, context)).person;
@@ -81,7 +81,7 @@ describe("a sign-in's links", () => {
 					),
 				context,
 			);
-			for (const offered of ["p4", "pi-roam"]) {
+			for (const offered of ["pi-roam", "another"]) {
 				const link = await linkAt(server.port, [offered, `pi.token.${token}`]);
 				assert.equal(link.readyState, WebSocket.OPEN, offered);
 				assert.equal(link.protocol, offered);
@@ -115,7 +115,7 @@ describe("a sign-in's links", () => {
 						),
 					context,
 				);
-				const link = await linkAt(e.t.port, ["p4", `pi.token.${issued.token}`]);
+				const link = await linkAt(e.t.port, ["pi-roam", `pi.token.${issued.token}`]);
 				assert.equal(link.readyState, WebSocket.OPEN);
 				// A client on the link answers the heartbeat, as a page's does: a silent link closes after 30 s, and the
 				// reload below takes longer than that on a loaded machine.

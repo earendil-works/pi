@@ -188,7 +188,7 @@ export async function testHarness(
 		location,
 		conversations: new Map(),
 	};
-	const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-test-harness-")));
+	const dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-test-harness-")));
 	const errors: HostError[] = [];
 	const followed = options.settings === "agent thing";
 	if (followed) await agentModel(server, place.session, settings.model!, context);

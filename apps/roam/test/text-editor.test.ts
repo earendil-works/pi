@@ -33,7 +33,7 @@ const CONTENT = `document.querySelector("${EDITOR}")?.shadowRoot?.querySelector(
 /** The pad's text as an editor shows it: its lines' text, joined, the others' carets (their names) left out. */
 const SHOWN = `[...(${CONTENT}?.querySelectorAll(".cm-line") ?? [])].map((line) => {
 	const copy = line.cloneNode(true);
-	for (const caret of copy.querySelectorAll(".p4-text-caret")) caret.remove();
+	for (const caret of copy.querySelectorAll(".pi-roam-text-caret")) caret.remove();
 	return copy.textContent;
 }).join("\\n")`;
 

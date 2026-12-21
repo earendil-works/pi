@@ -156,7 +156,7 @@ jobs:
       - name: Remove the test's /etc/pi
         if: ${{ always() }}
         timeout-minutes: 1
-        run: if [ -e /etc/pi/.p4-release-test ]; then sudo -n rm -rf /etc/pi; fi
+        run: if [ -e /etc/pi/.pi-roam-release-test ]; then sudo -n rm -rf /etc/pi; fi
 
       # The tarball installed, as it is: what an npm release of Pi Roam publishes (build-binaries.yml).
       - name: Keep Pi Roam's tarball

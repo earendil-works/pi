@@ -40,7 +40,7 @@ export async function secretsServer(
 	more: readonly PluginFacet<PiRoamPrincipal>[] = [],
 	facet = secretsFacet,
 ): Promise<SecretsServer> {
-	return start(await vaultRoot("p4-secrets"), [{ name: "pi.secrets", facet }, ...more]);
+	return start(await vaultRoot("pi-roam-secrets"), [{ name: "pi.secrets", facet }, ...more]);
 }
 
 async function start(root: string, facets: readonly PluginFacet<PiRoamPrincipal>[]): Promise<SecretsServer> {

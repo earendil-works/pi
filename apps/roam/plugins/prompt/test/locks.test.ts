@@ -51,7 +51,7 @@ function started() {
 }
 
 beforeEach(async () => {
-	admin = await realpath(await mkdtemp(join(tmpdir(), "p4-prompt-admin-")));
+	admin = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-prompt-admin-")));
 	n = await started();
 });
 

@@ -14,7 +14,7 @@ describe("a key command", { skip: process.platform === "win32" }, () => {
 	const never = new AbortController().signal;
 
 	beforeEach(async () => {
-		folder = await mkdtemp(join(tmpdir(), "p4-key-command-"));
+		folder = await mkdtemp(join(tmpdir(), "pi-roam-key-command-"));
 	});
 
 	afterEach(async () => {

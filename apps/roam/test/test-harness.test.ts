@@ -423,7 +423,7 @@ describe("a reload", () => {
 
 	beforeEach(async () => {
 		// A copy of the probe, edited by the case.
-		copy = join(await mkdtemp(join(tmpdir(), "p4-harness-probe-")), "harness-probe");
+		copy = join(await mkdtemp(join(tmpdir(), "pi-roam-harness-probe-")), "harness-probe");
 		await cp(PROBE, copy, { recursive: true });
 		t = await testServer({ plugins: [copy, TEST_MODEL_PROVIDER] }, context);
 		h = await testHarness(t, { plugins: [copy] }, context);
@@ -456,7 +456,7 @@ describe("a reload", () => {
 
 describe("a repository of several plugins", () => {
 	it("loads every plugin of a repository the server loaded, at the start and at a restart", async () => {
-		const repo = await mkdtemp(join(tmpdir(), "p4-harness-suite-"));
+		const repo = await mkdtemp(join(tmpdir(), "pi-roam-harness-suite-"));
 		const loaded: string[] = [];
 		(globalThis as { suiteLoaded?: string[] }).suiteLoaded = loaded;
 		let t: TestServer | undefined;
@@ -529,7 +529,7 @@ describe("refusals", () => {
 	});
 
 	it("refuses a worker facet that throws at load, naming its plugin, leaving no directory", async () => {
-		copy = join(await mkdtemp(join(tmpdir(), "p4-harness-probe-")), "harness-probe");
+		copy = join(await mkdtemp(join(tmpdir(), "pi-roam-harness-probe-")), "harness-probe");
 		await cp(PROBE, copy, { recursive: true });
 		await writeFile(
 			join(copy, "worker.ts"),
@@ -562,7 +562,7 @@ describe("refusals", () => {
 
 	it("removes its directory and closes its store when cancelled while setting up", FDS, async (test) => {
 		t = await testServer({ plugins: [TEST_MODEL_PROVIDER] }, context);
-		copy = join(await mkdtemp(join(tmpdir(), "p4-harness-cancel-")), "harness");
+		copy = join(await mkdtemp(join(tmpdir(), "pi-roam-harness-cancel-")), "harness");
 		const temporary = join(copy, "..", "tmp");
 		await mkdir(temporary);
 		const { context: cancellable, cancel } = withCancel(context);

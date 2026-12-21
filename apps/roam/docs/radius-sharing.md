@@ -131,10 +131,11 @@ the ids it knows. The registry `PiRelays` (`/v1/server`, the things layer's) hol
 Chord's `Authenticators`: the first answer wins, a relay that throws (also before it makes its promise) is reported
 and skipped, and none is started once the lookup is cancelled. A route that is no page's is `notClaimed` before any
 relay is asked: its path segments are read decoded, as Chord's router decodes each before it routes, and none may be
-a dot segment (`.`, `..`, also percent-encoded, which a browser resolves: `/w/../_p4/` is `/_p4/`), none may decode to
-one with `/`, `\` or NUL (`%2F`, `%5C`, `%00`: the router refuses those), none may fail to decode, and the first may
-not be the base's (`_pi-roam`, `_p4`); the query and fragment may hold anything. An answer's `relay` is the answering plugin's
-declared name; a plugin naming another relay is its own responsibility (plugins are the owner's code).
+a dot segment (`.`, `..`, also percent-encoded, which a browser resolves: `/w/../_pi-roam/` is `/_pi-roam/`), none may
+decode to one with `/`, `\` or NUL (`%2F`, `%5C`, `%00`: the router refuses those), none may fail to decode, and the
+first may not be the base's (`_pi-roam`, `_p4`); the query and fragment may hold anything. An answer's `relay` is the
+answering plugin's declared name; a plugin naming another relay is its own responsibility (plugins are the owner's
+code).
 
 The host bridge's server command `pi-look-up` asks it. Its arguments are exactly `{ "pi": "<id>", "route": "<route>" }`:
 the id of letters, digits, `.`, `_` and `-`, 1 to 128 characters; the route a path from `/` (no second `/` after it, no
@@ -168,8 +169,8 @@ while the listing can't be read `unreachable`.
    { kind: "admission", admission } | { kind: "joining", admission } | { kind: "joiningUser", user }` (the last two
    below).
 3. The relay's sign-in route (`/_pi-roam/sign-in/radius/`, served by the sign-in plugin from `RelayedIdentities`,
-   `plugins/sign-in/relayed.ts`; also at its old address `/_p4/sign-in/radius/`, which Radius's shell opens until step
-   2 of the rename, as every base route is served under `/_p4/` too) resolves the principal: the owner as the machine's
+   `plugins/sign-in/relayed.ts`; also at its old address `/_p4/sign-in/radius/`, which Radius's shell opens, as every
+   sign-in route is served under `/_p4/sign-in/` too) resolves the principal: the owner as the machine's
    owner; a user through
    `SignInFlow.complete({ provider: "radius" | "radius:<gateway>", subject: user, makes: "none", … })`, the identity
    roster sync wrote, kept only when the person is in `RolePersons`. No identity, or no role: a page saying the person

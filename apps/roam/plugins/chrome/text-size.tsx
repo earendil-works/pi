@@ -19,7 +19,7 @@ import { chromePlugin } from "./plugin.ts";
 
 /** The sizes a step goes through, as browsers have them. */
 const STEPS = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
-const STORAGE = "p4.chrome.text-size";
+const STORAGE = "pi-roam.chrome.text-size";
 
 function stored(): number {
 	try {

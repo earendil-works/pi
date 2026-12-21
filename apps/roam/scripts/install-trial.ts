@@ -6,7 +6,7 @@
 // page) and forks a session's worker (the test probe); none of p4's processes has `PI_ROAM_PI_ENV_DAEMONS`,
 // `ESBUILD_BINARY_PATH` or `LD_LIBRARY_PATH`, which would reach the agent's commands; and p4's release test passes on its
 // Node. Run from the repository root, which must be built (the release test needs it, as `release:roam:local` does):
-//   npm run pieces:roam:trial -- --pieces /tmp/p4-pieces --out /tmp/p4-trial
+//   npm run pieces:roam:trial -- --pieces /tmp/pi-roam-pieces --out /tmp/pi-roam-trial
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";

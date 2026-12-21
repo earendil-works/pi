@@ -1,5 +1,5 @@
 // The windows of one Pi signing in (ERNDL-1474, the window's states: the `redeem` effect). A window's turn signs its
-// page's document of `/_p4/signed-in` in: with the sign-in its document keeps, else the one the Pi's windows kept,
+// page's document of `/_pi-roam/signed-in` in: with the sign-in its document keeps, else the one the Pi's windows kept,
 // while the Pi accepts it (a refused one is never written over the document's); else with the one a post of a fresh
 // owner link gives. Its result counts only in the sign-in and the run that asked (`Ticket`), and a turn holds its
 // window only while it does a step.
@@ -105,7 +105,7 @@ enum SignInGroup {
 		var storeID: UUID { get }
 		/// How the window reaches its Pi, which gives the owner links.
 		var connection: any PiConnection { get }
-		/// The page whose document of `/_p4/signed-in` the turn signs in; none once the window's page went.
+		/// The page whose document of `/_pi-roam/signed-in` the turn signs in; none once the window's page went.
 		var signInPage: (any PageSignIn.Evaluator)? { get }
 		/// The window's own post under way: a run started again waits for it, so the sign-in the Pi gives is kept in
 		/// its document, not for another window's.
@@ -134,8 +134,8 @@ enum SignInGroup {
 		case needed(held: String?)
 	}
 
-	/// Signs the page of `member` in to `origin` (its document of `/_p4/signed-in`) for the sign-in `ticket` names,
-	/// and tells `member` how.
+	/// Signs the page of `member` in to `origin` (its document of `/_pi-roam/signed-in`) for the sign-in `ticket`
+	/// names, and tells `member` how.
 	///
 	/// With the sign-in its document keeps, else the one the Pi's windows kept, while the Pi accepts it; else with the
 	/// one a post of a fresh owner link gives, the Pi's one sign-in in flight, this window's own or another window's it

@@ -57,7 +57,7 @@ let h: TestHarness;
 const HEADINGS = 5000;
 
 before(async () => {
-	root = await mkdtemp(join(tmpdir(), "p4-docs-worker-"));
+	root = await mkdtemp(join(tmpdir(), "pi-roam-docs-worker-"));
 	const plugin = join(root, "docs-outline");
 	await mkdir(join(plugin, "docs"), { recursive: true });
 	await writeFile(

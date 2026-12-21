@@ -36,8 +36,8 @@ describe("the git backend", () => {
 
 	before(async () => {
 		// Placed as the backend places it: the temporary folder through its links (macOS's /var is /private/var).
-		const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-git-")));
-		outside = await realpath(await mkdtemp(join(tmpdir(), "p4-not-git-")));
+		const dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-git-")));
+		outside = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-not-git-")));
 		root = dir as FolderPath;
 		git(dir, "init", "-q", "-b", "main");
 		await writeFile(join(dir, "a.txt"), "one\ntwo\nthree\n");
@@ -118,7 +118,7 @@ describe("the git backend", () => {
 	});
 
 	it("lists a new folder of many files as one entry, its files on asking for the folder", async () => {
-		const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-git-folders-")));
+		const dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-git-folders-")));
 		try {
 			git(dir, "init", "-q", "-b", "main");
 			await mkdir(join(dir, "src"));

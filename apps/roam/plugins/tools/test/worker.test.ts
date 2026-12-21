@@ -49,7 +49,7 @@ let folder: string;
 beforeEach(async () => {
 	n = await toolsWorld();
 	s1 = await n.workspace(S1);
-	folder = await realpath(await mkdtemp(join(tmpdir(), "p4-tools-")));
+	folder = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-tools-")));
 });
 
 afterEach(async () => {

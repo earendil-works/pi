@@ -67,7 +67,7 @@ export async function filesWorld(
 	start: Start = "at",
 	colorScheme: "light" | "dark" = "light",
 ): Promise<FilesWorld> {
-	const dir = await realpath(await mkdtemp(join(tmpdir(), "p4-files-pane-")));
+	const dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-files-pane-")));
 	await writeFile(join(dir, "a.txt"), "first line");
 	await mkdir(join(dir, "src"));
 	await writeFile(join(dir, "src", "app.ts"), "export const app = 1;");

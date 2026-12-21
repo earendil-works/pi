@@ -29,7 +29,7 @@ let folder: string | undefined;
 let home: string | undefined;
 
 beforeEach(async () => {
-	folder = await realpath(await mkdtemp(join(tmpdir(), "p4-agents-files-found-")));
+	folder = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-agents-files-found-")));
 	home = process.env.HOME;
 	// The global folder's `~` is Node's home, which reads `HOME`.
 	process.env.HOME = join(folder, "home");

@@ -108,7 +108,7 @@ describe("This device's environments with the daemon's commands", () => {
 	let envs: ThisDeviceEnvs | undefined;
 
 	beforeEach(async () => {
-		dir = await realpath(await mkdtemp(join(tmpdir(), "p4-local-mode-")));
+		dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-local-mode-")));
 	});
 
 	afterEach(async () => {

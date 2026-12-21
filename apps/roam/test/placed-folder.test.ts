@@ -22,7 +22,7 @@ let root: string;
 let env: NodeExecutionEnv;
 
 beforeEach(async () => {
-	root = await realpath(await mkdtemp(join(tmpdir(), "p4-placed-")));
+	root = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-placed-")));
 	env = new NodeExecutionEnv({ cwd: root });
 });
 
@@ -143,7 +143,7 @@ describe("by the system's own rules", () => {
 		const work = await folder("Work");
 		assert.equal(await placed(`${root.replaceAll("\\", "/")}/WORK/`), work);
 		// The temporary folder as Windows hands it out (`RUNNER~1` on a runner), placed by its long name.
-		const short = await mkdtemp(join(tmpdir(), "p4-short-"));
+		const short = await mkdtemp(join(tmpdir(), "pi-roam-short-"));
 		assert.equal(await placed(short), await realpath(short));
 		await rm(short, { recursive: true, force: true });
 	});

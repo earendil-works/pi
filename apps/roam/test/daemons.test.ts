@@ -17,7 +17,7 @@ const LINUX: System = { platform: "linux", arch: "arm64" };
 let dir: string;
 
 beforeEach(async () => {
-	dir = await realpath(await mkdtemp(join(tmpdir(), "p4-daemons-")));
+	dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-daemons-")));
 });
 
 afterEach(() => rm(dir, { recursive: true, force: true }));

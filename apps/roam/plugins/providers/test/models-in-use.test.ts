@@ -830,7 +830,7 @@ describe("a request whose configuration moves while its key resolves", () => {
 	// came, failing after the request's budget instead of sending with the current key.
 	it("goes out with the current key when the model's definition stayed the same", async () => {
 		await withSession(async ({ session, held, models }) => {
-			const dir = await mkdtemp(join(tmpdir(), "p4-key-change-"));
+			const dir = await mkdtemp(join(tmpdir(), "pi-roam-key-change-"));
 			const { context: give, cancel } = withCancel(context);
 			try {
 				const model = models[0]!;
@@ -905,7 +905,7 @@ type Requests = {
  */
 async function requesting(chosen: (models: readonly ModelId[]) => ModelId, fn: (r: Requests) => Promise<void>) {
 	await withSession(async ({ session, held, models }) => {
-		const dir = await mkdtemp(join(tmpdir(), "p4-worker-requests-"));
+		const dir = await mkdtemp(join(tmpdir(), "pi-roam-worker-requests-"));
 		const { context: give, cancel } = withCancel(context);
 		try {
 			const store = await s.host.get(ModelProviderStore, {}, context);

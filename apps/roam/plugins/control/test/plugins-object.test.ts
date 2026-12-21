@@ -78,7 +78,7 @@ const PAGE_ERROR: PageError = {
 let folder: string;
 
 before(async () => {
-	folder = await realpath(await mkdtemp(join(tmpdir(), "p4-control-plugin-")));
+	folder = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-control-plugin-")));
 	await mkdir(join(folder, "docs"));
 	await writeFile(join(folder, "README.md"), "# A\n\nThe a plugin.\n");
 	await writeFile(join(folder, "CHANGELOG.md"), "## [1.0.0]\n");

@@ -103,7 +103,7 @@ describe("the registration's switch", () => {
 describe("the registration's switch under device policy", () => {
 	let admin: string;
 	beforeEach(async () => {
-		admin = await realpath(await mkdtemp(join(tmpdir(), "p4-radius-admin-")));
+		admin = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-radius-admin-")));
 		w = await remoteWorld({ leaveOut, admin: { folder: admin } });
 	});
 	afterEach(async () => {

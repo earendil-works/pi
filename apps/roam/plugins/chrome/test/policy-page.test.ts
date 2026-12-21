@@ -87,7 +87,7 @@ describe("the owner's Policy page", { skip: BROWSER_SKIP }, () => {
 	});
 
 	it("draws the lock row by the new code once an edit of it is applied while it shows (desktop)", async () => {
-		const dir = await mkdtemp(join(tmpdir(), "p4-chrome-copy-"));
+		const dir = await mkdtemp(join(tmpdir(), "pi-roam-chrome-copy-"));
 		const copy = join(dir, "chrome");
 		await cp(fileURLToPath(new URL("../", import.meta.url)), copy, {
 			recursive: true,

@@ -5,11 +5,11 @@
 // list, which the page's history owner already follows as the person's own (an open sheet closes first). Back goes to
 // the item right behind the current one, Forward to the one right ahead, as WebKit's own Back and its swipe do, but
 // only to a page of the Pi on its origin now (`PageRoute.isPage`; `PiWindowModel.step`, `go`). The list holds more
-// than the person's steps: every sign-in leaves the app's `/_p4/signed-in` in it (a fresh window's list is
-// `[/_p4/signed-in, /w/abc]`), which never says `ready`. Back stops there: what lies behind is the history of a sign-in
-// before, a Pi that started again on another port, or a document that was signed out, which WebKit's back-forward
-// cache would bring back as it was, still signed out. All of it works only while the page is shown; a window switched
-// to another Pi starts that Pi's page, and its history, anew.
+// than the person's steps: every sign-in leaves the app's `/_pi-roam/signed-in` in it (a fresh window's list is
+// `[/_pi-roam/signed-in, /w/abc]`), which never says `ready`. Back stops there: what lies behind is the history of a
+// sign-in before, a Pi that started again on another port, or a document that was signed out, which WebKit's
+// back-forward cache would bring back as it was, still signed out. All of it works only while the page is shown; a
+// window switched to another Pi starts that Pi's page, and its history, anew.
 //
 // - The bar (`BackForwardControl`): as Finder's and Safari's, the first item at the bar's leading edge, after the
 //   window buttons and before Home and the Pi switcher (PiWindow.swift), one group of two buttons with the system's

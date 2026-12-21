@@ -78,9 +78,9 @@ async function plugin(dir: string, name: string, requires: readonly string[] = [
 
 /** A case's Pi: its data folder (its config too: `pi.json` and the owner's `plugins/`) and its device policy's folder. */
 async function pi(t: TestContext): Promise<{ readonly dataDir: string; readonly admin: string }> {
-	const dataDir = join(await folder(t, "p4-admin-pi-"), "data");
+	const dataDir = join(await folder(t, "pi-roam-admin-pi-"), "data");
 	await mkdir(join(dataDir, "plugins"), { recursive: true, mode: 0o700 });
-	return { dataDir, admin: await folder(t, "p4-etc-pi-") };
+	return { dataDir, admin: await folder(t, "pi-roam-etc-pi-") };
 }
 
 /** A server over `at` with none of the built-ins, closed after the case. */
@@ -136,7 +136,7 @@ describe("an owner's plugin folder that is the device policy's", () => {
 	// Final review (Opus nit): the admin's plugins, listed through the owner's link too, counted as the owner's.
 	it("refuses the start, naming both: their plugins could be told apart by no path", async (t) => {
 		const at = await pi(t);
-		const acme = await folder(t, "p4-acme-plugins-");
+		const acme = await folder(t, "pi-roam-acme-plugins-");
 		await plugin(join(acme, "tools"), "acme.tools");
 		await rm(join(at.dataDir, "plugins"), { recursive: true });
 		await symlink(acme, join(at.dataDir, "plugins"));
@@ -259,7 +259,7 @@ describe("pi-roam config check", () => {
 describe("the admin's sources and required names", () => {
 	it("loads an admin's folder of repositories, every plugin of it required by its source", async (t) => {
 		const at = await pi(t);
-		const acme = await folder(t, "p4-acme-plugins-");
+		const acme = await folder(t, "pi-roam-acme-plugins-");
 		await plugin(join(acme, "tools"), "acme.tools");
 		await policy(at.admin, { sources: [acme], required: ["acme.tools"] });
 		const server = await started(t, at);
@@ -287,7 +287,7 @@ describe("the admin's sources and required names", () => {
 
 	it("turns a required plugin's requirement on, by its name; denied, it refuses the start with the chain", async (t) => {
 		const at = await pi(t);
-		const acme = await folder(t, "p4-acme-plugins-");
+		const acme = await folder(t, "pi-roam-acme-plugins-");
 		await plugin(join(acme, "tools"), "acme.tools", ["acme.helper"]);
 		await plugin(join(at.dataDir, "plugins", "helper"), "acme.helper");
 		await writeFile(join(at.dataDir, "pi.json"), JSON.stringify({ plugins: { off: ["acme.helper"] } }));
@@ -307,7 +307,7 @@ describe("the admin's sources and required names", () => {
 describe("the admin's installed sources", () => {
 	it("installs an admin's one-repository folder at the start, required, recorded as the device policy's", async (t) => {
 		const at = await pi(t);
-		const one = await folder(t, "p4-acme-one-");
+		const one = await folder(t, "pi-roam-acme-one-");
 		await plugin(one, "acme.one");
 		await policy(at.admin, { sources: [one] });
 		const server = await started(t, at);
@@ -400,7 +400,7 @@ describe("the admin's installed sources", () => {
 	// Final review (Opus 1): `ownFolder: false` gates the owner's folder sources, never the device policy's own.
 	it("installs the device policy's own folder source under ownFolder: false, which gates only the owner's", async (t) => {
 		const at = await pi(t);
-		const one = await folder(t, "p4-acme-one-");
+		const one = await folder(t, "pi-roam-acme-one-");
 		await plugin(one, "acme.one");
 		await policy(at.admin, { sources: [one], ownFolder: false });
 		const server = await started(t, at);
@@ -765,7 +765,7 @@ describe("the admin's installed sources", () => {
 
 	it("refuses the start when an admin's source can't be installed and no earlier copy serves", async (t) => {
 		const at = await pi(t);
-		const one = await folder(t, "p4-acme-one-");
+		const one = await folder(t, "pi-roam-acme-one-");
 		await plugin(one, "acme.one");
 		// A repository that depends on p4 itself: the staging refuses it.
 		await writeFile(
@@ -785,7 +785,7 @@ describe("the admin's installed sources", () => {
 	// E's end-to-end case (ERNDL-1842 design, "an admin source moved"): a missing admin source never vanishes silently.
 	it("refuses an apply naming an admin source whose folder went, the set that runs staying; the folder back, accepted", async (t) => {
 		const at = await pi(t);
-		const parent = await folder(t, "p4-acme-moved-");
+		const parent = await folder(t, "pi-roam-acme-moved-");
 		const one = join(parent, "one");
 		await plugin(one, "acme.one");
 		await policy(at.admin, { sources: [one] });
@@ -827,7 +827,7 @@ describe("the owner's sources", () => {
 		// Astra, final review: the list said a source wasn't admitted while its plugins kept running.
 		it(`run while admitted and not once ${JSON.stringify(rule)} denies them, their source kept`, async (t) => {
 			const at = await pi(t);
-			const repository = await folder(t, "p4-ana-source-");
+			const repository = await folder(t, "pi-roam-ana-source-");
 			await write(repository, sourcePlugin("ana.plugin"));
 			const server = await started(t, at);
 			const sources = await sourcesOf(server);
@@ -854,7 +854,7 @@ describe("the owner's sources", () => {
 	// Design §5: permitted → refused → permitted keeps the owner's switch.
 	it("keep the owner's switch while refused, and run as it says once admitted again", async (t) => {
 		const at = await pi(t);
-		const repositories = await folder(t, "p4-ana-sources-");
+		const repositories = await folder(t, "pi-roam-ana-sources-");
 		for (const name of ["ana.off", "ana.on"]) await write(join(repositories, name), sourcePlugin(name));
 		let server = await started(t, at);
 		const sources = await sourcesOf(server);
@@ -918,7 +918,7 @@ describe("an owner's source the device policy doesn't admit", () => {
 		await policy(at.admin, { sources: [admin.source] });
 		const first = await started(t, at);
 		const [v1] = (await readyListing(first)).sources;
-		const helper = await folder(t, "p4-ana-helper-");
+		const helper = await folder(t, "pi-roam-ana-helper-");
 		await write(helper, sourcePlugin("ana.helper"));
 		const sources = await sourcesOf(first);
 		const added = staged(await sources.stage(helper, undefined, context));
@@ -975,9 +975,9 @@ describe("attribution by listing", () => {
 	// Design §5: a broken admin link beside a broken owner one; a bad package.json at the link's own target.
 	it("refuses the start for a broken device policy's source, only reporting a broken owner's one", async (t) => {
 		const at = await pi(t);
-		const one = await folder(t, "p4-acme-one-");
+		const one = await folder(t, "pi-roam-acme-one-");
 		await plugin(one, "acme.one");
-		const mine = await folder(t, "p4-ana-mine-");
+		const mine = await folder(t, "pi-roam-ana-mine-");
 		await write(mine, sourcePlugin("ana.mine"));
 		await policy(at.admin, { sources: [one] });
 		const first = await started(t, at);
@@ -1010,7 +1010,7 @@ describe("attribution by listing", () => {
 	// Design §5: a repository's missing entry is reported at its lexical path, which no real path of a root holds.
 	it("refuses the start for a missing entry of the device policy's repository, by its source", async (t) => {
 		const at = await pi(t);
-		const suite = await folder(t, "p4-acme-suite-");
+		const suite = await folder(t, "pi-roam-acme-suite-");
 		const list = (plugins: readonly string[]) =>
 			writeFile(join(suite, "package.json"), JSON.stringify({ name: "suite", chord: { plugins } }));
 		await list(["tools"]);
@@ -1029,7 +1029,7 @@ describe("attribution by listing", () => {
 	// Design §5: a merge-made duplicate is the listing's that made it: the later root's.
 	it("takes an owner's folder named like the device policy's link as the owner's problem, the source loading", async (t) => {
 		const at = await pi(t);
-		const one = await folder(t, "p4-acme-one-");
+		const one = await folder(t, "pi-roam-acme-one-");
 		await plugin(one, "acme.one");
 		await policy(at.admin, { sources: [one] });
 		const first = await started(t, at);
@@ -1045,9 +1045,9 @@ describe("attribution by listing", () => {
 	// Design §5: an owner's folder source that is an alias of the device policy's folder.
 	it("refuses an owner's folder source that is an alias of the device policy's folder of repositories", async (t) => {
 		const at = await pi(t);
-		const acme = await folder(t, "p4-acme-plugins-");
+		const acme = await folder(t, "pi-roam-acme-plugins-");
 		await plugin(join(acme, "tools"), "acme.tools");
-		const alias = join(await folder(t, "p4-ana-alias-"), "tools");
+		const alias = join(await folder(t, "pi-roam-ana-alias-"), "tools");
 		await symlink(join(acme, "tools"), alias);
 		await policy(at.admin, { sources: [acme] });
 		const server = await started(t, at);
@@ -1062,9 +1062,9 @@ describe("attribution by listing", () => {
 	// device policy's folder appears: Chord's merge reports it in the sources root, at the device policy's plugin's path.
 	it("takes an owner's alias installed before the device policy's folder as the owner's problem, by its listing", async (t) => {
 		const at = await pi(t);
-		const acme = await folder(t, "p4-acme-plugins-");
+		const acme = await folder(t, "pi-roam-acme-plugins-");
 		await plugin(join(acme, "tools"), "acme.tools");
-		const alias = join(await folder(t, "p4-ana-alias-"), "tools");
+		const alias = join(await folder(t, "pi-roam-ana-alias-"), "tools");
 		await symlink(join(acme, "tools"), alias);
 		const first = await started(t, at);
 		const sources = await sourcesOf(first);
@@ -1091,7 +1091,7 @@ describe("a bad folder in an admin's folder of repositories", () => {
 	// Astra, final review: the start failed as "see the log", with neither the reason nor the device policy's file.
 	it("refuses the start naming the source and the device policy's file", async (t) => {
 		const at = await pi(t);
-		const acme = await folder(t, "p4-acme-plugins-");
+		const acme = await folder(t, "pi-roam-acme-plugins-");
 		await mkdir(join(acme, "mine"));
 		await writeFile(join(acme, "mine", "server.ts"), "export default {};\n");
 		await policy(at.admin, { sources: [acme] });
@@ -1159,7 +1159,7 @@ describe("the start's refusals", () => {
 	});
 
 	it("refuses a test's own folder that is no plugin: its root is required", async (t) => {
-		const dir = join(await folder(t, "p4-tested-"), "broken");
+		const dir = join(await folder(t, "pi-roam-tested-"), "broken");
 		await mkdir(dir);
 		await writeFile(join(dir, "server.ts"), "export default {};\n");
 		const start = testServer({ plugins: [dir], leaveOut: onlyBuiltIns(), bases: "installed" }, context);

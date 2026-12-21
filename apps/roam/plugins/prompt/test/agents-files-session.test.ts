@@ -61,10 +61,10 @@ let homeBefore: string | undefined;
 
 /** The world at `viewport`, signed in as the owner. */
 async function filesWorld(viewport: Viewport): Promise<FilesWorld> {
-	const folder = await realpath(await mkdtemp(join(tmpdir(), "p4-agents-files-session-")));
+	const folder = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-agents-files-session-")));
 	// A short home (`/tmp`, not the system's long temporary folder): its global file's path is narrower than a desktop's
 	// row, as a real home's is, so a one-row list shows whether the row still takes the list's width.
-	const home = await mkdtemp("/tmp/p4-home-");
+	const home = await mkdtemp("/tmp/pi-roam-home-");
 	homeBefore = process.env.HOME;
 	// The server's machine's global file is read with Node's `homedir()`, which reads `HOME` (the worker inherits it).
 	process.env.HOME = home;

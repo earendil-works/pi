@@ -51,7 +51,7 @@ export class Relay<T extends Ticketed> {
 
 	/** Starts the relay of the Pi whose data directory is `dataDir`, opening channels with `open`. */
 	static async start<T extends Ticketed>(dataDir: string, open: OpenChannel<T>): Promise<Relay<T>> {
-		const name = `p4-radius-${createHash("sha256").update(dataDir).digest("hex").slice(0, 8)}`;
+		const name = `pi-roam-radius-${createHash("sha256").update(dataDir).digest("hex").slice(0, 8)}`;
 		let dir: string | undefined;
 		let socket: string;
 		if (process.platform === "win32") socket = `\\\\.\\pipe\\${name}-${randomBytes(8).toString("hex")}`;

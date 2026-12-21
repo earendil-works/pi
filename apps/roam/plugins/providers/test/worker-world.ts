@@ -61,7 +61,7 @@ export async function workerWorld(
 	session: SessionId,
 	context: Context,
 ): Promise<WorkerWorld> {
-	const dir = await mkdtemp(join(tmpdir(), "p4-providers-worker-"));
+	const dir = await mkdtemp(join(tmpdir(), "pi-roam-providers-worker-"));
 	const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(join(dir, "store.sqlite"))), context);
 	const host = createHost<PiRoamPrincipal>({
 		address: Session({ session }),

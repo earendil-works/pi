@@ -18,7 +18,7 @@ export async function discoverOneRepository(
 	context: Context,
 	name: string = basename(dir),
 ): Promise<Discovery> {
-	const root = await mkdtemp(join(tmpdir(), "p4-repository-"));
+	const root = await mkdtemp(join(tmpdir(), "pi-roam-repository-"));
 	try {
 		await symlink(dir, join(root, name), "dir");
 		return await discoverPlugins([root], { kinds }, context);

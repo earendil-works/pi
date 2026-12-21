@@ -5,7 +5,7 @@
 // one: the app's messages as the page got them (`pi-host`), the kinds of the messages the page posted to the app, and
 // the clicks and presses on the control. The sign-in the page holds is the one the web view keeps in the origin's
 // storage (`pi.sign-in`, StandInChannel.cs), and each sign-in of the window loaded the sign-in's document
-// (`/_p4/signed-in`) before the page, which stays in its history.
+// (`/_pi-roam/signed-in`) before the page, which stays in its history.
 using System.Globalization;
 using System.Text.Json.Nodes;
 using Pi.Core;
@@ -135,7 +135,7 @@ sealed class StandIn
 
 	/// <summary>The script that counts the sign-ins in the page's history (the Navigation API's entries).</summary>
 	public const string SignInsLoaded =
-		"navigation.entries().filter((entry) => new URL(entry.url).pathname === '/_p4/signed-in').length";
+		"navigation.entries().filter((entry) => new URL(entry.url).pathname === '/_pi-roam/signed-in').length";
 
 	/// <summary>The page's layout viewport's width in CSS pixels.</summary>
 	public double ViewportWidth => double.Parse(devTools.Evaluate("innerWidth"), CultureInfo.InvariantCulture);

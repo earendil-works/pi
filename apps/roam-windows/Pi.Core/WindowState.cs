@@ -13,7 +13,7 @@
 //
 //   Connecting     the channel is asked for the Pi's origin
 //   WaitingForPi   no Pi answered, or the Pi could not be reached: asked again after a second
-//   Opening        the Pi's `/_p4/signed-in` loads, a document of the Pi's origin the sign-in's scripts run in
+//   Opening        the Pi's `/_pi-roam/signed-in` loads, a document of the Pi's origin the sign-in's scripts run in
 //   Checking       a script there checks the sign-in the web view keeps (`localStorage["pi.sign-in"]`)
 //   Redeeming      none kept, or refused: a script there redeems an owner link the channel gave, and keeps the sign-in
 //   SignedOut      the page said it holds no sign-in (`signedOut`): covered, with Sign in
@@ -23,8 +23,8 @@
 //   Fallback       what happened, with Reload, and Show anyway where a document of the Pi is there
 //
 // Signing in follows p4 (owner, 2026-12-04): the web view keeps one sign-in per Pi in its origin's storage, as a p4
-// browser does, and reuses it while `/_p4/signed-in` accepts it; it redeems an owner link only when none is kept or the
-// kept one is refused, then loads the window's last known route (`Route`; the Pi's root when there is none). One
+// browser does, and reuses it while `/_pi-roam/signed-in` accepts it; it redeems an owner link only when none is kept
+// or the kept one is refused, then loads the window's last known route (`Route`; the Pi's root when there is none). One
 // sign-in at a time: a `SignInStarted` while one is under way changes nothing. The app has one window, so no other
 // window of the Pi redeems a link meanwhile (the macOS app's windows take turns).
 //
@@ -96,7 +96,7 @@ namespace Pi.Core;
 /// <summary>
 /// The window as its table runs: <paramref name="State"/>, what it shows; <paramref name="Recovered"/>, an automatic
 /// recovery since the last page shown, so a failure that finds it set goes to the fallback; <paramref name="Route"/>,
-/// the last known route (path, query and fragment of the Pi's page, never one under <c>/_p4/</c> or <c>/_pi-roam/</c>).
+/// the last known route (path, query and fragment of the Pi's page, never one under <c>/_pi-roam/</c> or <c>/_p4/</c>).
 /// </summary>
 public sealed record WindowMachine(WindowState State, bool Recovered, string? Route)
 {
@@ -618,13 +618,13 @@ public abstract record WindowState
 	public sealed record WaitingForPi : WindowState;
 
 	/// <summary>
-	/// The Pi at <paramref name="Origin"/>'s <c>/_p4/signed-in</c> loads; <paramref name="Document"/>: the latest commit
-	/// since was a document of the Pi.
+	/// The Pi at <paramref name="Origin"/>'s <c>/_pi-roam/signed-in</c> loads; <paramref name="Document"/>: the latest
+	/// commit since was a document of the Pi.
 	/// </summary>
 	public sealed record Opening(Uri Origin, bool Document) : WindowState;
 
 	/// <summary>
-	/// A script in the Pi at <paramref name="Origin"/>'s <c>/_p4/signed-in</c> checks the sign-in kept.
+	/// A script in the Pi at <paramref name="Origin"/>'s <c>/_pi-roam/signed-in</c> checks the sign-in kept.
 	/// </summary>
 	public sealed record Checking(Uri Origin) : WindowState;
 
@@ -1070,7 +1070,7 @@ public abstract record WindowEffect
 	/// <summary>Wait a second for a Pi: <c>Waited</c>.</summary>
 	public sealed record Wait : WindowEffect;
 
-	/// <summary>Load <paramref name="Origin"/>'s <c>/_p4/signed-in</c> (PageSignIn): navigation events.</summary>
+	/// <summary>Load <paramref name="Origin"/>'s <c>/_pi-roam/signed-in</c> (PageSignIn): navigation events.</summary>
 	public sealed record Open(Uri Origin) : WindowEffect;
 
 	/// <summary>
@@ -1089,7 +1089,7 @@ public abstract record WindowEffect
 
 	/// <summary>
 	/// Reload the current address in place; <paramref name="Origin"/> with <paramref name="Route"/> when it is none of
-	/// the Pi's pages outside <c>/_p4/</c> (the sign-in's document, whose load the navigation decider cancels now).
+	/// the Pi's pages outside <c>/_pi-roam/</c> (the sign-in's document, whose load the navigation decider cancels now).
 	/// </summary>
 	public sealed record Reload(Uri Origin, string Route) : WindowEffect;
 

@@ -29,7 +29,7 @@ export async function restoreServerStore(
 	const path = join(dataDir, "server", "store.sqlite");
 	// Private from the start, as the server opens its stores.
 	await (await open(path, "wx", 0o600)).close();
-	const scratch = await mkdtemp(join(tmpdir(), "p4-restore-"));
+	const scratch = await mkdtemp(join(tmpdir(), "pi-roam-restore-"));
 	try {
 		const { store } = await pullSession({
 			sessionId: name,

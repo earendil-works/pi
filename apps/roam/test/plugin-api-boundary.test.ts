@@ -23,7 +23,7 @@ const FACETS = [
 describe("the test entry points in a plugin's facet", () => {
 	for (const entry of ["testing/register", "testing/page"]) {
 		it(`a facet importing @earendil-works/pi-roam/v1/${entry} is refused at its build, on every host`, async (t) => {
-			const root = await mkdtemp(join(tmpdir(), "p4-boundary-"));
+			const root = await mkdtemp(join(tmpdir(), "pi-roam-boundary-"));
 			t.after(() => rm(root, { recursive: true, force: true }));
 			await mkdir(join(root, "test-reader"));
 			const reads = `import "@earendil-works/pi-roam/v1/${entry}";\nexport default {};\n`;

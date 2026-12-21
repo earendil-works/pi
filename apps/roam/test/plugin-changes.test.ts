@@ -1100,7 +1100,7 @@ export default defineFacet((host) => {
 	});
 
 	it("switches the Pi's own copy of a name both owner roots hold, the shared copy in its scope", async (t) => {
-		const shared = await mkdtemp(join(tmpdir(), "p4-shared-"));
+		const shared = await mkdtemp(join(tmpdir(), "pi-roam-shared-"));
 		t.after(() => rm(shared, { recursive: true, force: true }));
 		let server = await testServer(
 			{ plugins: [], leaveOut: onlyBuiltIns("control"), bases: "installed", sharedRoot: shared },

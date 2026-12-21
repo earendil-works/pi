@@ -27,19 +27,18 @@ window's channel (ERNDL-1088, its Windows part ERNDL-1227; `IPiChannel`: the mod
 
 **Signing in** is Pi Roam's own (`Pi.Core/PageSignIn.cs`; the window's states in `Pi.Core/WindowState.cs`, shared with
 the macOS app on ERNDL-1474): the web view keeps one sign-in per Pi in the origin's storage, as a browser does.
-The window opens the Pi's `/_p4/signed-in` under the cover, checks the sign-in kept there, redeems an owner link
+The window opens the Pi's `/_pi-roam/signed-in` under the cover, checks the sign-in kept there, redeems an owner link
 from the channel only when none is kept or the Pi refused it, then loads the page's last known route (the Pi's root at
 first). A page with no sign-in says so (the host bridge's `signedOut`, capability `signIn`, ERNDL-1474, section 6),
 numbered as the app's `hello` it answers and told by number as `ready` is (one answering an older `hello` is a document
 before's): Pi Roam's base runs the bridge's signed-out script in every page whose head reads no sign-in, and reloads a
 page whose sign-in the server refuses into such a document; the window covers it, signed out, with Sign in, which signs
 in as above. The stand-in serves its page with no sign-in whenever no sign-in it gave is on: once a sign out (Pi Roam's
-`POST /_p4/sign-out`, which ends the sign-in it names as `Bearer`) ended the last.
-The window asks under Pi Roam's old prefix (`/_p4/signed-in`), which Pi Roam serves beside `/_pi-roam/` until step 3
-of the rename and an older Pi serves alone; it takes an owner link under either prefix, posts its token to the link's
-own address, and keeps no route under either (`PageSignIn.OwnPrefixes`). The stand-in gives owner links under `/_p4/`,
-as Pi Roam does until step 2, and serves its routes under both. In step 2 the window asks under `/_pi-roam/`
-(`apps/roam/docs/install.md`, "Open").
+`POST /_pi-roam/sign-out`, which ends the sign-in it names as `Bearer`) ended the last.
+The window asks under Pi Roam's prefix (`/_pi-roam/signed-in`); Pi Roam still serves its sign-in routes under the old
+prefix `/_p4/sign-in/` (`apps/roam/docs/install.md`, "Open"), so the window takes an owner link under either prefix,
+posts its token to the link's own address, and keeps no route under either (`PageSignIn.OwnPrefixes`). The stand-in
+serves its routes under `/_pi-roam/` only.
 
 **Recovery** is ERNDL-1185's, in the same table as the macOS app's: the app never ends for a failure of the page or the
 Pi. The page's process ended reloads the page in place (never a sign-in); WebView2's browser process ended while the
@@ -536,8 +535,8 @@ ci/release-setup.sh variables 74167ed3-882b-42be-85f7-58c5a681c304 719ef8a9-bfdc
 - The app's data, WebView2's user data folder among it, is under `%LocalAppData%\<name>\`, the name the package's
   (`AppPackage.cs`), `Earendil.PiDev` for every build today (local builds unpackaged, CI nightly and stable); the later
   production app's package is `Earendil.Pi` (ERNDL-1085, ERNDL-1219). In it each Pi has a WebView2 profile of its own
-  (owner, 2026-11-28), named from SHA-256 of `p4:<key>`, the key a remote Pi's id (ERNDL-1088), a Pi on this PC's data
-  directory's real path in upper case until its id is readable (the stand-in's folder for now, which is in the
+  (owner, 2026-11-28), named from SHA-256 of `pi-roam:<key>`, the key a remote Pi's id (ERNDL-1088), a Pi on this PC's
+  data directory's real path in upper case until its id is readable (the stand-in's folder for now, which is in the
   installed package's versioned folder: each packaged version opens a new profile for it), so no Pi receives another's
   cookies or reads another's kept sign-in (two Pis on one `127.0.0.1` port at different times share an origin); as the
   macOS app's website data store per Pi. A directory moved, or first seen through a link or a short name before it

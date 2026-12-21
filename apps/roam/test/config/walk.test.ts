@@ -17,7 +17,7 @@ const RULES: Owners = { kind: "posix", owners: [process.getuid?.() ?? -1, 0], gr
 let root: string;
 
 before(async () => {
-	root = await realpath(await mkdtemp(join(tmpdir(), "p4-walk-")));
+	root = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-walk-")));
 	// A Nix-like layout: /etc/pi/pi.json -> /etc/static/pi/pi.json, /etc/static -> the store's etc, its pi.json a link
 	// into the store, relative with `..`.
 	await mkdir(join(root, "store", "h-etc", "etc", "pi"), { recursive: true });
