@@ -90,6 +90,7 @@
 		"src/web",
 		"README.md",
 		"docs/pi-roam.md",
+		"docs/migrate.md",
 		"docs/writing-plugins.md",
 		"docs/plugins.md",
 		"docs/recipes.md",

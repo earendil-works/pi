@@ -161,7 +161,7 @@ function planTables(db: DatabaseSync, { pre, target }: Manifests, reasons: strin
 			const older = entry.older[String(recorded.version)] === recorded.fingerprint;
 			reasons.push(
 				older && recorded.state === "ready"
-					? `table ${sql} is at version ${recorded.version}, behind the pre-reset build's ${entry.version}: start this Pi once with the pre-reset build (main at 3f5ab4750d), then run the migration again`
+					? `table ${sql} is at version ${recorded.version}, behind the pre-reset build's ${entry.version}: start this Pi once with the pre-reset build (tag pi-roam-pre-reset), then run the migration again`
 					: `table ${sql} is recorded at version ${recorded.version} (${recorded.state}, ${recorded.fingerprint}), which the pre-reset build does not have`,
 			);
 			continue;
