@@ -305,7 +305,8 @@ The app comes in two variants, side by side on one Mac, each defined once, in `C
 | Icon | `App/AppIconDev.icon`: the Pi logo in colourless glass | `App/AppIcon.icon`: the Pi logo in colour |
 | Files (CI, dl) | `Pi-Roam-Dev.dmg`, `Pi-Roam-Dev-<version>.dmg` | `Pi-Roam.dmg`, `Pi-Roam-<version>.dmg` |
 | dl.earendil.com app and channels | `pi-roam-mac-dev`: `nightly`, `test` | `pi-roam-mac`: `stable` |
-| GitHub environment | `pi-roam-mac-dev-release`, no reviewers | `pi-roam-mac-release`, its reviewers approve `sign` and `publish-app` |
+| Command-line install's channel on dl (`pi-roam`) | `nightly` | `stable` |
+| GitHub environment | `pi-roam-mac-dev-release`, no reviewers | `pi-roam-mac-release`, its reviewers approve `sign`, `publish-app` and `publish-cli` |
 | Sparkle key pair | its own | its own |
 
 Both variants run the same Pis, Pi Roam's own on this Mac, as `pi-roam` in Terminal does: by name (`pi-roam
@@ -369,7 +370,9 @@ and on main signs and publishes it. Its header lists the jobs and what each does
 - Timeouts are 20 minutes, a few times each job's usual time: `sign` and `publish-app` 45 (notarization's waits, the
   deltas), `plan` 50 (it waits up to 45 for `ci.yml`).
 
-A `test` or `stable` dispatch publishes none of the pieces; the tar stays an artifact of about 360 MB for 30 days.
+A `nightly` or `stable` run that publishes puts the pieces on the same channel of dl's `pi-roam`, the command-line
+install's; a `test` dispatch publishes none of them (`pi-roam` has no `test` channel), and the tar stays an artifact
+of about 360 MB for 30 days.
 
 The nightly schedule, pull requests and pushes are paused; the workflow runs only when dispatched:
 
@@ -387,14 +390,14 @@ public apps. Re-enabled, the schedule publishes main's head as the nightly, unat
 reviewers.
 
 Only `sign`, `publish-app` and `publish-cli` hold keys, and only when `plan` says the run publishes: `sign` and
-`publish-app` in the variant's environment, `publish-cli` in the dev variant's, each deploying from main only. `sign`
+`publish-app` and `publish-cli` in the variant's environment, each deploying from main only. `sign`
 holds the certificate and the notary key, `publish-app` the variant's Sparkle key and GitHub's OIDC tokens for dl,
 `publish-cli` those tokens alone (dl requires the token's `environment` claim). They run only Apple's and Sparkle's
 tools and the checkout's scripts, nothing of the app; the scripts and the code they sign are one commit. The team and
 the kind of certificate are the workflow's (`RELEASE_TEAM`, `RELEASE_IDENTITY`), so changing an environment alone
 cannot change what is signed. dl.earendil.com takes a variant's channels only from a run of `pi-roam-mac-release.yml`
-on main in that variant's environment, and `pi-roam`'s only from one in the dev variant's (earendil-pkg's
-`src/dl/config.ts`): GitHub's token names the run's top-level workflow, so a publish reached from any other workflow is
+on main in that variant's environment, and `pi-roam`'s `nightly` only from one in the dev variant's, its `stable` only
+from one in the public variant's (earendil-pkg's `src/dl/config.ts`): GitHub's token names the run's top-level workflow, so a publish reached from any other workflow is
 refused, and the file keeps its name.
 
 `scripts/release-keys.sh dev|public <command>` uploads those keys as the variant's environment's secrets, each checked

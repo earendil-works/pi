@@ -1,7 +1,8 @@
 # Tests, builds and checks the macOS app of Pi Roam (apps/roam-mac) for a commit, and on main signs it with Developer
 # ID, notarizes it and publishes it to its update channel on dl.earendil.com, which installed apps update from through
-# Sparkle; for the nightly, the same build's pieces of the command-line install go to dl's `pi-roam` too
-# (apps/roam/docs/install.md). apps/roam-mac/README.md ("CI", "Publishing an update") says why it is built this way.
+# Sparkle; for the nightly and stable channels, the same build's pieces of the command-line install go to the same
+# channel of dl's `pi-roam` too (apps/roam/docs/install.md). apps/roam-mac/README.md ("CI", "Publishing an update")
+# says why it is built this way.
 #
 # A run builds the commit plan resolves: the dispatch's `ref` (a commit, a branch such as `stable`, a release tag),
 # else the run's own (main's head for the schedule); every job checks it out. The commit must hold this release setup
@@ -34,14 +35,15 @@
 #                   (smoke-app.sh), its contents report (contents.sh).
 #   verify-ad-hoc   when the run does not publish: the app signed ad hoc under the same policy, its Pi, the DMG packed.
 #   publish-app     after verify: the channel's next appcast and deltas (appcast.sh), uploaded to dl (publish-app.sh).
-#   publish-cli     the nightly only, after test-app, test-scripts and build-pi-roam: the pieces and their manifest
-#                   uploaded to dl's pi-roam (publish-cli.sh). Neither publish waits for the other.
+#   publish-cli     nightly and stable (not test), after test-app, test-scripts and build-pi-roam: the pieces and their
+#                   manifest uploaded to the same channel of dl's pi-roam (publish-cli.sh). Neither publish waits for
+#                   the other.
 #
 # Keys: sign and publish-app run in the variant's environment (DEV_ENVIRONMENT, PUBLIC_ENVIRONMENT), which deploys from
-# main only, and only when plan says the run publishes; publish-cli runs in the dev variant's. sign holds the
+# main only, and only when plan says the run publishes; publish-cli runs in the variant's too. sign holds the
 # certificate and the notary key, publish-app the variant's Sparkle key and GitHub's OIDC token for dl, publish-cli only
-# that token (it names none of the environment's secrets, and dl takes pi-roam only from that environment). No other
-# job holds a key. dl takes each variant's channels only from this file on main in the variant's environment: dl's
+# that token (it names none of the environment's secrets, and dl takes each pi-roam channel only from its variant's
+# environment). No other job holds a key. dl takes each variant's channels only from this file on main in the variant's environment: dl's
 # config (earendil-pkg's src/dl/config.ts) names this file and each variant's environment, so renaming either changes
 # it there too. apps/roam-mac/scripts/release-keys.sh uploads the keys.
 #
@@ -94,8 +96,8 @@ env:
   # dl.earendil.com, which holds each variant's app (ERNDL-1608): each of its channels is a folder of it, its feed
   # <channel>/appcast.xml, its files <channel>/files/, and the channel itself answers its current build as JSON.
   DL: https://dl.earendil.com
-  # The command-line install's app on dl.earendil.com: one channel, nightly, its feed nightly/manifest.json, its files
-  # nightly/files/ (apps/roam/docs/install.md).
+  # The command-line install's app on dl.earendil.com: the channels nightly and stable, each with its feed
+  # <channel>/manifest.json and its files <channel>/files/ (apps/roam/docs/install.md).
   DL_ROAM: https://dl.earendil.com/pi-roam
   # Each variant's app on dl (also its Sparkle key's keychain account, release-keys.sh), the GitHub environment of its
   # keys, and the public half of its Sparkle key, which its apps trust (ERNDL-1383). A key not made yet is a
@@ -906,13 +908,17 @@ jobs:
 
   publish-cli:
     needs: [plan, test-app, test-scripts, build-pi-roam]
-    if: needs.plan.outputs.publish == 'true' && needs.plan.outputs.channel == 'nightly'
+    # dl's pi-roam has no test channel: a test run tries the app's publish only.
+    if: >-
+      needs.plan.outputs.publish == 'true' &&
+      (needs.plan.outputs.channel == 'nightly' || needs.plan.outputs.channel == 'stable')
     runs-on: ubuntu-latest
-    # The variant's, as sign's: the nightly's is the dev app's (DEV_ENVIRONMENT), which dl takes pi-roam from.
+    # The variant's, as sign's: nightly's is the dev app's (DEV_ENVIRONMENT), stable's the public app's
+    # (PUBLIC_ENVIRONMENT, with its reviewers), which dl takes each pi-roam channel from.
     environment: ${{ needs.plan.outputs.environment }}
     # As publish-app's.
     concurrency:
-      group: dl-pi-roam-nightly
+      group: dl-pi-roam-${{ needs.plan.outputs.channel }}
       cancel-in-progress: false
     timeout-minutes: 20
     permissions:
@@ -920,6 +926,7 @@ jobs:
       id-token: write # dl's upload token, per request
     env:
       SHA: ${{ needs.plan.outputs.sha }}
+      CHANNEL: ${{ needs.plan.outputs.channel }}
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -936,7 +943,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          state="$(./scripts/channel.sh "$DL_ROAM/nightly" "$SHA")"
+          state="$(./scripts/channel.sh "$DL_ROAM/$CHANNEL" "$SHA")"
           case "$state" in
             newer\ *) echo "publish=true" >> "$GITHUB_OUTPUT" ;;
             published\ *) echo "::error::$state: check the channel by hand" && exit 1 ;;
@@ -961,4 +968,4 @@ jobs:
 
       - name: Publish
         if: steps.channel.outputs.publish == 'true'
-        run: ./scripts/publish-cli.sh "$RUNNER_TEMP/pieces" "$DL_ROAM/nightly/manifest.json" "$SHA"
+        run: ./scripts/publish-cli.sh "$RUNNER_TEMP/pieces" "$DL_ROAM/$CHANNEL/manifest.json" "$SHA"

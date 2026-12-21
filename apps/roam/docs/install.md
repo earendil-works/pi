@@ -118,10 +118,10 @@ message, not at the first start.
 
 ## The manifest
 
-dl's app is `pi-roam`, with one channel, `nightly`, until there is a stable one. Each channel has a manifest,
-`https://dl.earendil.com/pi-roam/<channel>/manifest.json` (the nightly's: `…/pi-roam/nightly/manifest.json`),
-naming the current build's pieces by exact file; there are no version ranges, so every install is a combination CI
-tested.
+dl's app is `pi-roam`, with two channels, `nightly` and `stable`, published with the Mac app's channels of the same
+name. Each channel has a manifest, `https://dl.earendil.com/pi-roam/<channel>/manifest.json` (the nightly's:
+`…/pi-roam/nightly/manifest.json`), naming the current build's pieces by exact file; there are no version ranges, so
+every install is a combination CI tested.
 
 ```json
 {
@@ -163,9 +163,10 @@ the current one"; dl still takes both.
 
 ## dl.earendil.com
 
-dl (`src/dl/` in the earendil-pkg repository, its README's "Pi Roam manifests") registers `pi-roam` with the channel
-`nightly`, published only by `pi-roam-mac-release.yml` on main from a job of the GitHub environment
-`pi-roam-mac-dev-release`, the dev Mac app's, as that app's `pi-roam-mac-dev` is. A feed named `*.json` is a manifest,
+dl (`src/dl/` in the earendil-pkg repository, its README's "Pi Roam manifests") registers `pi-roam` with the channels
+`nightly` and `stable`, published only by `pi-roam-mac-release.yml` on main from a job of the GitHub environment of
+the Mac app's variant of that channel, as that variant's own app is: `nightly` from `pi-roam-mac-dev-release`, the dev
+app's, `stable` from `pi-roam-mac-release`, the public app's, whose reviewers approve the job. A feed named `*.json` is a manifest,
 published through the path the XML feeds take (newest run wins, listed files never change). A publish is refused unless:
 
 - the body is UTF-8 JSON, one object; every object has exactly its keys, none twice (`JSON.parse` keeps the last of two,
@@ -187,7 +188,7 @@ Two rules of dl hold for the pieces: a file the published feed lists is never re
 the same SHA-256 answers `200` with `existing: true` without reading the body. CI then sends every piece of a build each
 time, and dl stores only new bytes; a pin reused with other bytes is refused with `409`. A publish that wins deletes the
 files its feed does not list once they are older than 30 days, so the pieces the current manifest names stay. Files
-belong to a channel: a stable channel will store its own copies of the Node and pi-env pieces. Each piece is well below
+belong to a channel: `stable` stores its own copies of the Node and pi-env pieces. Each piece is well below
 the 100 MB a request body may carry (a Node piece about 50 MB, the Pi Roam piece 38 MB, a pi-env piece 3 MB).
 
 ## The build
@@ -199,9 +200,9 @@ being the one run of Pi Roam's release test (the npm form is tested where it is 
 checks by its sha256 and its entries before it unpacks it (`apps/roam-mac/scripts/unpack-build.sh`). Its `build-app` job
 assembles the app's runtime from the tar (`apps/roam-mac/scripts/payload.sh`: the Pi Roam piece, the darwin-arm64 Node
 piece and every pi-env piece, each checked against the manifest, the Pi Roam piece's links replaced by what they name);
-for the nightly, when its `plan` job says the run publishes (main, `ci.yml` passed, newer than the channel's:
-`apps/roam-mac/scripts/channel.sh`'s rule) and the app's and the release scripts' tests passed too, `publish-cli` runs
-step 3.
+for the nightly and stable channels, when its `plan` job says the run publishes (main, `ci.yml` passed, newer than the
+channel's: `apps/roam-mac/scripts/channel.sh`'s rule) and the app's and the release scripts' tests passed too,
+`publish-cli` runs step 3.
 
 1. `npm run pieces:roam:local -- --out <dir>` (`scripts/install-pieces.ts`) writes the pieces and the manifest into a
    folder laid out as the channel (`manifest.json`, `files/<file>`):
@@ -222,14 +223,15 @@ step 3.
    in the layout below, runs `pi-roam` through its link (start, `apply`, a session's worker, stop; none of its processes
    has `PI_ROAM_PI_ENV_DAEMONS`, `ESBUILD_BINARY_PATH` or `LD_LIBRARY_PATH`) and Pi Roam's release test on its Node.
    On Linux it checks the server's memory map for the packaged libatomic, so a system copy can't hide a broken runtime;
-3. the publish, one channel at a time (concurrency group `dl-pi-roam-nightly`, never cancelled): `channel.sh` asks
-   pi-roam's channel under that lock (`plan` asked the app's; only a commit newer than pi-roam's publishes), then
-   `apps/roam-mac/scripts/publish-cli.sh`, `publish-app.sh`'s sibling for a manifest, checks every piece against the
-   manifest, uploads every piece, then the manifest, each request with a GitHub Actions OIDC token for dl, and checks
-   that dl serves the manifest byte for byte. It is a job of its own in the dev Mac app's environment
-   (`pi-roam-mac-dev-release`), as dl requires the token's `environment` claim, naming none of its secrets: an
-   environment's secrets reach only a job that names them, so the signing and Sparkle keys stay out of it. A failed
-   signing or notarization of the app does not hold back the pieces, nor the reverse.
+3. the publish to the run's channel, one publish per channel at a time (concurrency group `dl-pi-roam-<channel>`, never
+   cancelled): `channel.sh` asks pi-roam's channel under that lock (`plan` asked the app's; only a commit newer than
+   pi-roam's publishes), then `apps/roam-mac/scripts/publish-cli.sh`, `publish-app.sh`'s sibling for a manifest, checks
+   every piece against the manifest, uploads every piece, then the manifest, each request with a GitHub Actions OIDC
+   token for dl, and checks that dl serves the manifest byte for byte. It is a job of its own in the environment of the
+   channel's Mac app variant (`pi-roam-mac-dev-release` for `nightly`, `pi-roam-mac-release` for `stable`), as dl
+   requires the token's `environment` claim, naming none of its secrets: an environment's secrets reach only a job that
+   names them, so the signing and Sparkle keys stay out of it. A failed signing or notarization of the app does not hold
+   back the pieces, nor the reverse.
 
 ## On disk
 
