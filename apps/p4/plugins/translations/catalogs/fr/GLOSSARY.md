@@ -111,3 +111,16 @@ how the work goes.
 | Nothing archived. | Rien n’est archivé. | |
 | Running (a status); Running (a terminal) | En cours; En cours d’exécution | |
 | Retry; Retrying | Réessayer; Nouvelle tentative | `Réessayer l’import de ${name}` |
+| switch (a toggle row) | option | never interrupteur |
+| Load more | Charger plus | Show more stays Afficher plus |
+| Unknown (status); tokens; uncommitted | Inconnu; tokens; non commitées | |
+| key (bound to a command) | raccourci | a physical key stays touche |
+| Admin, the rungs, Private in a sentence | lowercase, agreeing (`administrateurs`, `privée`) | capitalized only as labels (`mode Privé`) |
+| a session's inbox | boîte de réception d’une session | |
+| Needs you to sign in; now (under a minute) | Connexion requise; à l’instant | |
+| Agents' Admin lines | `Accordés par …` | agrees with droits d’administrateur |
+| New (+ New) | Créer (`Créer ici`, `Créer dans ${name}`) | |
+| kept (from a config file) | maintenu | |
+| Approved (a request); Answered (a request state) | accordé; Résolue | |
+| turn a plugin on or off | activer / désactiver | never basculer |
+| Policy (the owner's page); Start app; tour | Stratégie; App de démarrage; Visite guidée | |

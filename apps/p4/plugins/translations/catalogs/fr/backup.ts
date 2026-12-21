@@ -1,12 +1,12 @@
 // French catalog for pi.backup.
 
-import { formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
+import { formatNumber, formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/backup";
 
 /** How a time shows (a state's start, a backup's last one): one options object, so one formatter per language. */
 const WHEN: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
 
-/** How the time of day shows, aujourd’hui and hier. */
+/** How the time of day shows, today and yesterday. */
 const CLOCK: Intl.DateTimeFormatOptions = { timeStyle: "short" };
 
 export const catalog = {
@@ -37,7 +37,7 @@ export const catalog = {
 		pausedNoTarget: "En pause : aucun emplacement choisi",
 		stoppedWhy: (error: string) => `Arrêté : ${error}`,
 		since: (at: number) => `Depuis le ${formatTime(at, WHEN)}`,
-		more: "Autres sessions",
+		more: "Charger plus de sessions",
 		aSession: "Une session",
 		noSession: "Cette session n’existe plus.",
 		targetSuperseded: "Un choix plus récent de l’emplacement des sauvegardes a été enregistré.",
@@ -60,8 +60,8 @@ export const catalog = {
 		restoreMachineReady: "Prête",
 		restoreMachineUnavailable: "Indisponible",
 		restoreAddMachine: "Ajouter une machine",
-		restoreWhose: "De quelle sauvegarde s’agit-il ?",
-		restoreNone: "Il n’y a aucune sauvegarde de Pi ici.",
+		restoreWhose: "La sauvegarde de quel Pi ?",
+		restoreNone: "Il n’y a aucune sauvegarde de Pi à cet endroit.",
 		restoreDetails: (at: number | null, days: number, sessions: number) =>
 			`${
 				at === null
@@ -71,7 +71,7 @@ export const catalog = {
 						: days === 1
 							? `Dernière sauvegarde hier à ${formatTime(at, CLOCK)}`
 							: `Dernière sauvegarde le ${formatTime(at, WHEN)}`
-			} · ${sessions <= 1 ? `${sessions} session` : `${sessions} sessions`}`,
+			} · ${sessions <= 1 ? `${formatNumber(sessions)} session` : `${formatNumber(sessions)} sessions`}`,
 		restoreUnnamed: "Un Pi",
 		restoreKey: "Clé de récupération",
 		restoreKeyNote:
@@ -115,7 +115,9 @@ export const catalog = {
 		restoreStuck:
 			"La restauration a échoué après le marquage du Pi restauré, et la marque n’a pas pu être retirée. Pi n’accepte plus aucune modification pour le moment, et son prochain démarrage pourrait en faire le Pi restauré.",
 		restorePulling: (done: number, total: number) =>
-			total === 0 ? "Restauration de votre Pi…" : `Restauration de votre Pi… ${done} sessions sur ${total}`,
+			total === 0
+				? "Restauration de votre Pi…"
+				: `Restauration de votre Pi… ${formatNumber(done)} ${done <= 1 ? "session" : "sessions"} sur ${formatNumber(total)}`,
 		restoreElsewhere: "Les modifications faites ailleurs pendant la restauration ne sont pas conservées.",
 		restoreCancel: "Annuler",
 		notSupervised:

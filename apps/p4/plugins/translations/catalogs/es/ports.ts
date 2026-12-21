@@ -74,7 +74,8 @@ export const catalog = {
 				: `${formatNumber(count)} puertos reenviados`,
 		forwardClosed: "Cerrado",
 		noCarrier: "Este equipo no puede reenviar puertos.",
-		ownerOnly: "Solo un propietario abre, cambia y cierra reenvíos de puerto: salen con la cuenta del propietario.",
+		ownerOnly:
+			"Solo un propietario puede abrir, cambiar y cerrar reenvíos de puerto: se publican con la cuenta del propietario.",
 		notLetIn: "No puedes ver aquí los reenvíos de puerto de este equipo.",
 		noMachine: "Esta conversación no trabaja en ningún equipo, así que no tiene puertos que reenviar.",
 	} satisfies Partial<MessagesOf<typeof messages>>,

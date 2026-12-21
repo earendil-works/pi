@@ -9,9 +9,9 @@ export const catalog = {
 	messages: {
 		kindTitle: "Coding-Werkzeuge",
 		hiddenLine: "Hier deaktiviert: Agenten hier und darunter erhalten keine Coding-Werkzeuge.",
-		tickRead: "Ansehen, welche Werkzeuge aktiv sind und ihre Grenzen",
+		tickRead: "Ansehen, welche Werkzeuge aktiv sind und welche Grenzen sie haben",
 		tickUse: "Aktive Werkzeuge verwenden",
-		tickEdit: "Werkzeuge schalten und ihre Grenzen ändern",
+		tickEdit: "Werkzeuge ein- und ausschalten und ihre Grenzen ändern",
 		toolsNote:
 			"Agenten lesen, schreiben und bearbeiten Dateien und führen Befehle auf dem Rechner aus, auf dem ihre Sitzung arbeitet.",
 		toolRead: "Dateien lesen",
@@ -19,7 +19,7 @@ export const catalog = {
 		toolEdit: "Dateien bearbeiten",
 		toolBash: "Befehle ausführen",
 		toolBashLine: "Kann auch Dateien ändern.",
-		outputLimits: "Ausgabelimits",
+		outputLimits: "Ausgabegrenzen",
 		maxLines: "Zeilen",
 		maxBytes: "Größe",
 		limitsNote:
@@ -69,9 +69,9 @@ export const catalog = {
 		error: "Fehler",
 		copy: "Kopieren",
 		openLine: (line: number) => `Zeile ${formatNumber(line)} öffnen`,
-		showAllLines: (count: number) => (count === 1 ? "Alles anzeigen" : `Alle ${count} Zeilen anzeigen`),
-		showFirstLines: (count: number) => `Die ersten ${count} Zeilen anzeigen`,
-		showLastLines: (count: number) => `Die letzten ${count} Zeilen anzeigen`,
+		showAllLines: (count: number) => (count === 1 ? "Alles anzeigen" : `Alle ${formatNumber(count)} Zeilen anzeigen`),
+		showFirstLines: (count: number) => `Die ersten ${formatNumber(count)} Zeilen anzeigen`,
+		showLastLines: (count: number) => `Die letzten ${formatNumber(count)} Zeilen anzeigen`,
 		fullOutput: (path: string) => `Die ganze Ausgabe steht in ${path}`,
 		noSuchFile: (path: string) => `Datei nicht gefunden: ${path}`,
 		noPermission: (path: string) => `Keine Berechtigung: ${path}`,

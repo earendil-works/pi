@@ -18,7 +18,7 @@ export const catalog = {
 			"Wo eine Person sie zum Admin gemacht hat, können Agenten diese Werkzeuge ein- und ausschalten, auch die hier ausgeschalteten.",
 		placesTitle: "Orte und Dinge",
 		placesNote:
-			"Agenten können Orte und Dinge finden, umbenennen, verschieben, archivieren oder löschen. Sie können Personen in der Sitzung Dinge zeigen, Fragen stellen oder um eine Rolle bitten. Wo sie Admin sind, können sie geerbte Dinge deaktivieren, Rollen vergeben und Einladungslinks und Gruppen erstellen.",
+			"Agenten können Orte und Dinge finden, umbenennen, verschieben, archivieren oder löschen. Sie können Personen in der Sitzung Dinge zeigen, Fragen stellen oder eine Rolle anfragen. Wo sie Admin sind, können sie geerbte Dinge deaktivieren, Rollen vergeben und Einladungslinks und Gruppen erstellen.",
 		placesAccess: "Rollen und Privatsphäre",
 		placesLinks: "Einladungslinks",
 		placesMembership: "Gruppen",
@@ -42,7 +42,7 @@ export const catalog = {
 		placesPreviewMoveLine: "Zeigt die Auswirkungen, ohne etwas zu verschieben.",
 		placesHide: "Geerbte Dinge deaktivieren",
 		placesHideLine: "Nur wo sie Admin sind.",
-		placesShowThings: "Dinge erben ein- oder ausschalten",
+		placesShowThings: "„Dinge erben“ ein- oder ausschalten",
 		placesShowThingsLine: "Nur wo sie Admin sind.",
 		placesRoles: "Ansehen, wer eine Rolle hat",
 		placesCandidates: "Finden, wem man eine Rolle geben kann",
@@ -55,7 +55,7 @@ export const catalog = {
 		placesPreviewPrivate: "Privat prüfen",
 		placesPreviewPrivateLine: "Ändert nichts.",
 		placesInvite: "Einladungslinks erstellen",
-		placesInviteLine: "Wer einen öffnet, bekommt die Rolle, die er vergibt.",
+		placesInviteLine: "Wer einen öffnet, bekommt die Rolle, die der Link vergibt.",
 		placesPreviewInvite: "Eine Einladung prüfen",
 		placesPreviewInviteLine: "Ändert nichts.",
 		placesInvites: "Einladungslinks auflisten",
@@ -66,14 +66,13 @@ export const catalog = {
 		placesMakeGroup: "Gruppen erstellen",
 		placesRenameGroup: "Gruppen umbenennen",
 		placesRemoveGroup: "Gruppen löschen",
-		placesRemoveGroupLine: "Endgültig: Ihre Rollen gehen, ihre Mitglieder bleiben.",
+		placesRemoveGroupLine: "Endgültig: Die Rollen der Gruppe entfallen, ihre Mitglieder bleiben.",
 		placesAddMember: "Gruppenmitglieder hinzufügen",
 		placesRemoveMember: "Gruppenmitglieder entfernen",
 		placesAsk: "Personen Fragen stellen",
-		placesAskElevation: "Um Admin bitten",
-		placesAskElevationLine:
-			"Nichts ändert sich, bis ein Admin die Anfrage bestätigt, und nur so lange, wie er wählt.",
-		placesDropElevation: "Admin abgeben",
+		placesAskElevation: "Admin-Rolle anfragen",
+		placesAskElevationLine: "Es ändert sich erst etwas, wenn ein Admin bestätigt, und nur so lange, wie er festlegt.",
+		placesDropElevation: "Admin-Rolle abgeben",
 		placesRequest: "Personen bitten, ein Ding zu erstellen",
 		placesRequestSchema: "Anfragefelder prüfen",
 		placesRequests: "Anfragen auflisten",
@@ -82,7 +81,7 @@ export const catalog = {
 		codemodeHidden: "Hier deaktiviert: Agenten hier und darunter erhalten keinen Code-Modus.",
 		tickCodemodeRead: "Ansehen, ob der Code-Modus aktiv ist",
 		tickCodemodeUse: "Den Code-Modus verwenden, wenn er aktiv ist",
-		tickCodemodeEdit: "Den Code-Modus schalten und sein Budget ändern",
+		tickCodemodeEdit: "Den Code-Modus ein- und ausschalten und sein Ausgabelimit ändern",
 		codemodeNote:
 			"Agenten schreiben Skripte, um mehrere Werkzeuge in einem Schritt zu nutzen und nur die nötigen Ergebnisse zurückzugeben.",
 		codemodeSwitch: "Werkzeuge in Skripten nutzen",
@@ -123,7 +122,7 @@ export const catalog = {
 		cardShowedThings: (count: number, place: "first" | "later") =>
 			count === 1 ? `${place === "first" ? "Ein" : "ein"} Ding angezeigt` : `${formatNumber(count)} Dinge angezeigt`,
 		cardShowing: "Ein Ding wird angezeigt",
-		cardSetRole: "Eine Rolle gesetzt",
+		cardSetRole: "Eine Rolle vergeben",
 		cardRemovedRole: "Eine Rolle hier entfernt",
 		cardUnsetRole: "Eine Rolle auf geerbt zurückgesetzt",
 		cardSettingRole: "Eine Rolle wird geändert",
@@ -136,7 +135,7 @@ export const catalog = {
 		cardTookPluginRole: (role: string) => `Die Plugin-Rolle ${role} entzogen`,
 		cardTookAPluginRole: "Eine Plugin-Rolle entzogen",
 		cardMadePrivate: "Einen Ort privat gemacht",
-		cardOpenedPlace: "Einen Ort geöffnet",
+		cardOpenedPlace: "Privat für einen Ort aufgehoben",
 		cardChangingPrivate: "Privat wird geändert",
 		cardChangedPrivate: (count: number) =>
 			count === 1 ? "Privat geändert" : `Privat ${formatNumber(count)}-mal geändert`,
@@ -160,7 +159,7 @@ export const catalog = {
 		cardRenamedAGroup: "Eine Gruppe umbenannt",
 		cardRemovedGroup: "Eine Gruppe gelöscht",
 		cardAddedMember: "Einer Gruppe ein Mitglied hinzugefügt",
-		cardRemovedMember: "Ein Mitglied aus einer Gruppe genommen",
+		cardRemovedMember: "Ein Mitglied aus einer Gruppe entfernt",
 		cardChangingGroup: "Eine Gruppe wird geändert",
 		cardChangedGroups: (count: number, place: "first" | "later") =>
 			count === 1
@@ -168,8 +167,8 @@ export const catalog = {
 				: `Gruppen ${formatNumber(count)}-mal geändert`,
 		cardHidHere: "Ein geerbtes Ding hier deaktiviert",
 		cardShowedHere: "Ein geerbtes Ding hier aktiviert",
-		cardQuietPlace: "Dinge erben ausgeschaltet",
-		cardShowsThings: "Dinge erben eingeschaltet",
+		cardQuietPlace: "„Dinge erben“ ausgeschaltet",
+		cardShowsThings: "„Dinge erben“ eingeschaltet",
 		cardHiding: "Geerbtes wird geändert",
 		cardHidTimes: (count: number, place: "first" | "later") =>
 			count === 1

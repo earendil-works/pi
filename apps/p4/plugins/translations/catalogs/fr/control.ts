@@ -20,35 +20,35 @@ export const catalog = {
 		cardApplied: "Modifications de plugins appliquées",
 		cardApplyFailed: "Échec de l’application",
 		cardApplies: (count: number, place: "first" | "later") =>
-			count === 1
+			count <= 1
 				? `${place === "first" ? "Modifications" : "modifications"} de plugins appliquées`
 				: `${place === "first" ? "Modifications" : "modifications"} de plugins appliquées ${formatNumber(count)} fois`,
 		cardRestarting: "Redémarrage du serveur",
 		cardRestarted: "Serveur redémarré",
 		cardRestartFailed: "Échec du redémarrage",
 		cardRestarts: (count: number, place: "first" | "later") =>
-			count === 1
+			count <= 1
 				? `${place === "first" ? "Serveur" : "serveur"} redémarré`
 				: `${place === "first" ? "Serveur" : "serveur"} redémarré ${formatNumber(count)} fois`,
 		cardConfigReading: "Lecture de la configuration",
 		cardConfigRead: "Configuration lue",
 		cardConfigFailed: "Échec de la lecture de la configuration",
 		cardConfigReads: (count: number, place: "first" | "later") =>
-			count === 1
+			count <= 1
 				? `${place === "first" ? "Configuration" : "configuration"} lue`
 				: `${place === "first" ? "Configuration" : "configuration"} lue ${formatNumber(count)} fois`,
 		cardListing: "Récupération de la liste des plugins",
 		cardListed: "Liste des plugins récupérée",
 		cardListFailed: "Échec de la récupération de la liste des plugins",
 		cardLists: (count: number, place: "first" | "later") =>
-			count === 1
+			count <= 1
 				? `${place === "first" ? "Liste" : "liste"} des plugins récupérée`
 				: `${place === "first" ? "Liste" : "liste"} des plugins récupérée ${formatNumber(count)} fois`,
 		cardErrorsReading: "Lecture des erreurs de page",
 		cardErrorsRead: "Erreurs de page lues",
 		cardErrorsFailed: "Échec de la lecture des erreurs de page",
 		cardErrorsReads: (count: number, place: "first" | "later") =>
-			count === 1
+			count <= 1
 				? `${place === "first" ? "Erreurs" : "erreurs"} de page lues`
 				: `${place === "first" ? "Erreurs" : "erreurs"} de page lues ${formatNumber(count)} fois`,
 		cardTurningOn: (plugin: string) => `Activation de ${plugin}`,
@@ -63,49 +63,49 @@ export const catalog = {
 		cardSwitched: "Plugins activés ou désactivés",
 		cardSwitchFailed: "Échec de l’activation ou de la désactivation",
 		cardSwitches: (count: number, place: "first" | "later") =>
-			count === 1
+			count <= 1
 				? `${place === "first" ? "Plugins" : "plugins"} activés ou désactivés`
 				: `${place === "first" ? "Plugins" : "plugins"} activés ou désactivés ${formatNumber(count)} fois`,
 		cardSourcesReading: "Lecture des sources de plugins",
 		cardSourcesRead: "Sources de plugins lues",
 		cardSourcesFailed: "Échec de la lecture des sources de plugins",
 		cardSourcesReads: (count: number, place: "first" | "later") =>
-			count === 1
+			count <= 1
 				? `${place === "first" ? "Sources" : "sources"} de plugins lues`
 				: `${place === "first" ? "Sources" : "sources"} de plugins lues ${formatNumber(count)} fois`,
 		cardChecking: "Recherche de mises à jour de plugins",
 		cardChecked: "Recherche de mises à jour de plugins effectuée",
 		cardCheckFailed: "Échec de la recherche de mises à jour de plugins",
 		cardChecks: (count: number, place: "first" | "later") =>
-			count === 1
+			count <= 1
 				? `${place === "first" ? "Recherche" : "recherche"} de mises à jour de plugins effectuée`
 				: `${place === "first" ? "Recherche" : "recherche"} de mises à jour de plugins effectuée ${formatNumber(count)} fois`,
 		cardInstalling: "Installation d’un plugin",
 		cardInstalled: "Plugin installé",
 		cardInstallFailed: "Échec de l’installation",
 		cardInstalls: (count: number, place: "first" | "later") =>
-			count === 1
+			count <= 1
 				? `${place === "first" ? "Plugin" : "plugin"} installé`
 				: `${place === "first" ? "Plugins" : "plugins"} installés ${formatNumber(count)} fois`,
 		cardRemoving: "Retrait d’une source de plugins",
 		cardRemoved: "Source de plugins retirée",
 		cardRemoveFailed: "Échec du retrait",
 		cardRemovals: (count: number, place: "first" | "later") =>
-			count === 1
+			count <= 1
 				? `${place === "first" ? "Source" : "source"} de plugins retirée`
 				: `${place === "first" ? "Sources" : "sources"} de plugins retirées ${formatNumber(count)} fois`,
 		cardUpdating: "Mise à jour des plugins",
 		cardUpdated: "Plugins mis à jour",
 		cardUpdateFailed: "Échec de la mise à jour",
 		cardUpdates: (count: number, place: "first" | "later") =>
-			count === 1
+			count <= 1
 				? `${place === "first" ? "Plugins" : "plugins"} mis à jour`
 				: `${place === "first" ? "Plugins" : "plugins"} mis à jour ${formatNumber(count)} fois`,
 		cardRetrying: "Nouvelle tentative pour une source de plugins",
 		cardRetried: "Nouvelle tentative effectuée pour une source de plugins",
 		cardRetryFailed: "Échec de la nouvelle tentative",
 		cardRetries: (count: number, place: "first" | "later") =>
-			count === 1
+			count <= 1
 				? `${place === "first" ? "Nouvelle" : "nouvelle"} tentative effectuée pour une source de plugins`
 				: `${place === "first" ? "Nouvelle" : "nouvelle"} tentative effectuée ${formatNumber(count)} fois pour des sources de plugins`,
 		cardInstallingSource: (source: string) => `Installation de ${source}`,
@@ -120,7 +120,7 @@ export const catalog = {
 		cardMade: "Nouveau plugin créé",
 		cardMakeFailed: "Échec de la création du plugin",
 		cardMakes: (count: number, place: "first" | "later") =>
-			count === 1
+			count <= 1
 				? `${place === "first" ? "Nouveau" : "nouveau"} plugin créé`
 				: `${formatNumber(count)} nouveaux plugins créés`,
 		itemPluginChanges: "Modifications de plugins",
@@ -158,7 +158,7 @@ export const catalog = {
 		toolSources: "Lister les sources de plugins",
 		toolCheckUpdates: "Rechercher des mises à jour",
 		toolInstall: "Installer des plugins",
-		toolInstallLine: "Leur code serveur s’exécute avec un accès à tout Pi.",
+		toolInstallLine: "Leur code serveur s’exécute avec un accès complet à Pi.",
 		toolRemove: "Retirer des sources de plugins",
 		toolRemoveLine: "Arrête les plugins mais conserve leurs données.",
 		toolUpdate: "Mettre à jour les plugins",

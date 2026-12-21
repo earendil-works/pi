@@ -17,7 +17,7 @@ export const catalog = {
 		linkUsed: "このリンクは使用済みか、有効期限が切れています。",
 		stillSignedIn: (name: string) => `すでに${name}としてサインインしています。`,
 		nextTime: (address: string) =>
-			`次回からは${address}でPiを開いてください：このブラウザーはサインインしたままになります。`,
+			`次回からは${address}でPiを開いてください。このブラウザーはサインインしたままです。`,
 		continueToPi: "Piに進む",
 		yourName: "名前",
 		yourNameHint: "ここにいる他のユーザーに表示される名前です。",
@@ -37,7 +37,7 @@ export const catalog = {
 		deviceLinkHint:
 			"1回限りのリンクで、別のブラウザーやデバイスを1つ、自分としてサインインさせます。そこでリンクを開くか、QRコードをスキャンしてください。",
 		deviceLinkHere:
-			"1回限りのリンクで、このデバイス上の別のブラウザーを1つ、自分としてサインインさせます：このPiには、他のデバイスから到達できるホスト名がありません。",
+			"1回限りのリンクで、別のブラウザーを1つ、自分としてサインインさせます。このPiには他のデバイスからアクセスできるホスト名がないため、このデバイス上のブラウザーに限られます。",
 		newDeviceLink: "新しいリンクを作成",
 		deviceLinkOpen: (until: number) =>
 			`${formatTime(until, UNTIL)}までに、もう一方のデバイスでこのリンクを開いてください。リンクは1回だけ使え、新しいリンクを作成すると置き換えられます。`,

@@ -1,6 +1,6 @@
 // Simplified Chinese catalog for pi.onboarding.
 
-import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
+import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/onboarding";
 
 export const catalog = {
@@ -18,7 +18,7 @@ export const catalog = {
 		onlyOwners: "只有所有者才能参加此导览。",
 		global: "全局",
 		slotLabel: "模型提供商：你正在添加的条目",
-		modelsCount: (count: number) => `${count} 个模型`,
+		modelsCount: (count: number) => `${formatNumber(count)} 个模型`,
 		addProvider: "添加其他提供商",
 		providerPickModel: "选择新会话默认使用的模型。",
 		blockAgent: "智能体",
@@ -50,17 +50,17 @@ export const catalog = {
 		toolBash: "Bash",
 		toolBashNote: "在 Shell 中运行命令。",
 		agentsText: "AGENTS.md 文件向你的智能体介绍你和你的项目。",
-		agentsServerGlobal: "你的，在这台电脑上",
+		agentsServerGlobal: "这台电脑上你的文件",
 		agentsServerGlobalNote: "~/.config/pi/AGENTS.md：你喜欢的工作方式，适用于每个会话。",
-		agentsMachineGlobal: "你的，在其他机器上",
+		agentsMachineGlobal: "其他机器上你的文件",
 		agentsMachineGlobalNote: "你以后添加的机器上的同名文件，在会话于该机器上工作时生效。",
-		agentsWorkingFolder: "你的项目的",
+		agentsWorkingFolder: "你的项目中的文件",
 		agentsWorkingFolderNote: "会话文件夹及其上方每个文件夹中的 AGENTS.md。",
 		skillsText: "技能为你的智能体提供专业知识。",
 		skillsMore: "每个技能都是一个包含 SKILL.md 的文件夹。\n当任务需要时，智能体会从以下位置加载技能：",
-		skillsUser: "你的",
+		skillsUser: "你的技能",
 		skillsUserNote: "会话所在机器上的 ~/.config/pi/skills 和 ~/.agents/skills。",
-		skillsProject: "你的项目的",
+		skillsProject: "你的项目中的技能",
 		skillsProjectNote: "会话文件夹中的 .pi/skills，以及从该文件夹向上直到 Git 根目录的 .agents/skills。",
 		thingsText: "你的 Pi 由条目组成：模型提供商、机器、指令、技能。条目存放在位置中，全局是你的第一个位置。",
 		placesText: "条目存放在位置中。全局是你的第一个位置。",

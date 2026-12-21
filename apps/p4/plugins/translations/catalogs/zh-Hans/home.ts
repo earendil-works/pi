@@ -1,6 +1,6 @@
 // Simplified Chinese catalog for pi.home.
 
-import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
+import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/home";
 
 export const catalog = {
@@ -8,17 +8,17 @@ export const catalog = {
 	locale: "zh-Hans",
 	messages: {
 		app: "主页",
-		taglineCraft: "随心创造，",
+		taglineCraft: "随心创造",
 		taglineWith: "与任何人，",
-		taglineWhere: "在任何地方",
-		tagline: (phrases: readonly string[]) => phrases.join(""),
+		taglineWhere: "在任何地方，",
+		tagline: (phrases: readonly string[]) => `${phrases[1]}${phrases[2]}${phrases[0]}`,
 		heroLabel: (line: string) => `Pi Roam：${line}`,
 		coding: "编程",
 		ready: "就绪",
 		mapLabel: "你的 Pi：它的应用，以及全局中的条目",
 		slotLabel: "模型提供商：你正在添加的条目",
 		addingProvider: "你正在添加一个条目：模型提供商。",
-		othersLine: (names: readonly string[]) => `全局中已有其他条目，例如 ${names.join("、")}。`,
+		othersLine: (names: readonly string[]) => `全局中已有其他条目，例如：${names.join("、")}。`,
 		showInGlobal: (name: string) => `${name}：在全局中显示`,
 		addedLead: "已添加到全局：",
 		addedTail: "。其下的每个项目和会话都会继承它。",
@@ -38,13 +38,13 @@ export const catalog = {
 		allProviders: "所有模型提供商",
 		orCompatible: "或兼容端点",
 		showAllProviders: "显示所有模型提供商",
-		showFewerProviders: "显示较少模型提供商",
+		showFewerProviders: "收起模型提供商",
 		waitingSignIn: "正在等待你登录…",
 		cancel: "取消",
-		signedInModels: (count: number) => `已登录 · ${count} 个模型`,
+		signedInModels: (count: number) => `已登录 · ${formatNumber(count)} 个模型`,
 		signedIn: "已登录",
 		enableRadiusModels: "启用 Radius 模型",
-		radiusModelsOff: "Radius 模型已关闭：请在 全局 → Radius 连接 中开启。",
+		radiusModelsOff: "Radius 模型已关闭：请在“全局 → Radius 连接”中开启。",
 		connected: "已连接",
 		sessionDefaults: "会话默认值",
 		global: "全局",
@@ -54,7 +54,7 @@ export const catalog = {
 		backupsOfPi: "此 Pi 的备份",
 		on: "已开启",
 		machines: "机器",
-		fromRadius: (count: number) => `本设备 · ${count} 台来自 Radius`,
+		fromRadius: (count: number) => `本设备 · ${formatNumber(count)} 台来自 Radius`,
 		radiusAccount: (user: string, organization: string) => `${user}（${organization}）`,
 		welcome: (name: string) => `欢迎，${name}`,
 		squareInherited: (name: string) => `${name}，已继承`,
@@ -63,7 +63,7 @@ export const catalog = {
 		loadingModels: "正在加载模型…",
 		modelsUnavailable: "模型不可用",
 		noModels: "没有可用的模型",
-		modelsCount: (count: number) => `${count} 个模型`,
+		modelsCount: (count: number) => `${formatNumber(count)} 个模型`,
 		addProvider: "添加提供商",
 		addMoreProviders: "添加更多提供商",
 		backToModels: "返回模型",

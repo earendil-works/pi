@@ -22,31 +22,32 @@ export const catalog = {
 		yourNameHint: "Der Name, den andere hier sehen.",
 		join: "Beitreten",
 		refusedInvalid: "Dieser Link ist aufgebraucht oder kein gültiger Einladungslink.",
-		refusedExpired: "Dieser Link ist abgelaufen. Bitte die Person, die ihn gesendet hat, um einen neuen.",
+		refusedExpired: "Dieser Link ist abgelaufen. Frag die Person, die ihn gesendet hat, nach einem neuen.",
 		refusedGone: "Der Ort, zu dem dieser Link führt, existiert nicht mehr.",
 		refusedInviter:
-			"Die Person, die diesen Link erstellt hat, darf hier niemanden mehr einladen. Bitte jemanden dort um einen neuen Link.",
+			"Die Person, die diesen Link erstellt hat, darf hier niemanden mehr einladen. Frag dort jemanden nach einem neuen Link.",
 		refusedGroupGone:
-			"Die Gruppe, der du über diesen Link beitreten würdest, existiert nicht mehr. Bitte die Person, die ihn gesendet hat, um einen neuen Link.",
+			"Die Gruppe, der du über diesen Link beitreten würdest, existiert nicht mehr. Frag die Person, die ihn gesendet hat, nach einem neuen Link.",
 		linkFailed: "Etwas ist schiefgelaufen. Lade die Seite neu, um es erneut zu versuchen.",
 		ownerNotSignedOut: "Eigentümer können hier nicht abgemeldet werden.",
 		noAccess: (owner: string) => `Du hast keinen Zugriff auf dieses Pi. Bitte ${owner}, es mit dir zu teilen.`,
-		relayedSignInFailed: "Anmeldung bei diesem Pi fehlgeschlagen. Lade neu, um es erneut zu versuchen.",
+		relayedSignInFailed:
+			"Die Anmeldung bei diesem Pi hat nicht geklappt. Lade die Seite neu, um es erneut zu versuchen.",
 		signInAnotherDevice: "Weiteres Gerät anmelden",
 		deviceLinkHint:
 			"Ein einmaliger Link meldet einen weiteren Browser oder ein weiteres Gerät als dich an. Öffne ihn dort oder scanne seinen QR-Code.",
 		deviceLinkHere:
-			"Ein einmaliger Link meldet einen weiteren Browser als dich an, nur auf diesem Gerät: Dieses Pi hat keinen Hostnamen, den andere Geräte erreichen.",
+			"Ein einmaliger Link meldet einen weiteren Browser als dich an, nur auf diesem Gerät: Dieses Pi hat keinen Hostnamen, den andere Geräte erreichen können.",
 		newDeviceLink: "Neuen Link erstellen",
 		deviceLinkOpen: (until: number) =>
-			`Öffne diesen Link vor ${formatTime(until, UNTIL)} auf dem anderen Gerät. Er funktioniert einmal; ein neuer Link ersetzt ihn.`,
+			`Öffne diesen Link vor ${formatTime(until, UNTIL)} auf dem anderen Gerät. Er funktioniert nur einmal; ein neuer Link ersetzt ihn.`,
 		deviceLinkLabel: "Anmeldelink",
 		deviceLinkQr: "Der Anmeldelink als QR-Code",
 		deviceLinkOpenHere: (until: number) =>
-			`Öffne diesen Link vor ${formatTime(until, UNTIL)} in einem anderen Browser auf diesem Gerät. Er funktioniert einmal; ein neuer Link ersetzt ihn.`,
+			`Öffne diesen Link vor ${formatTime(until, UNTIL)} in einem anderen Browser auf diesem Gerät. Er funktioniert nur einmal; ein neuer Link ersetzt ihn.`,
 		deviceLinkExpired: "Der Link ist abgelaufen. Erstelle einen neuen.",
 		copy: "Kopieren",
 		linkNoAddress:
-			"Ein Anmeldelink braucht die eigene Adresse dieses Pi, und diese Seite kommt über ein Relay. Gib dem Pi eine öffentliche Adresse oder erstelle den Link dort, wo Pi läuft.",
+			"Ein Anmeldelink braucht die eigene Adresse dieses Pi, aber diese Seite wird über ein Relay geladen. Gib dem Pi eine öffentliche Adresse oder erstelle den Link dort, wo Pi läuft.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

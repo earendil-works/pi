@@ -8,11 +8,11 @@ export const catalog = {
 	locale: "ko",
 	messages: {
 		kindTitle: "모델 도구",
-		hiddenLine: "여기서 비활성화됨: 여기와 그 아래의 에이전트는 모델 도구를 받지 않습니다.",
+		hiddenLine: "여기서 비활성화됨: 여기와 그 아래의 에이전트에게는 모델 도구가 제공되지 않습니다.",
 		tickRead: "켜진 도구 보기",
 		tickUse: "켜진 도구 사용",
 		tickEdit: "도구 켜고 끄기",
-		toolsNote: "에이전트는 모델 제공자에서 사용할 수 있는 이미지 모델과 분류 모델을 사용합니다.",
+		toolsNote: "에이전트는 모델 제공자를 통해 사용할 수 있는 이미지 모델과 분류 모델을 사용합니다.",
 		toolClassifiers: "텍스트 및 이미지 분류",
 		toolClassifiersLine: "레이블, 점수 또는 예/아니요 답변을 반환합니다.",
 		toolImages: "이미지 생성",

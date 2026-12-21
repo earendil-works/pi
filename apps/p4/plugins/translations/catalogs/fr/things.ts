@@ -8,7 +8,7 @@ export const catalog = {
 	messages: {
 		notGiven: "Vous n’avez pas accès à ceci ici.",
 		notAvailable: "Non disponible",
-		noView: "Aucune vue ne l’affiche encore ici.",
+		noView: "Aucune vue ne permet d’afficher ceci ici pour l’instant.",
 		selectionUnknown: "Cette liste n’est pas disponible.",
 		selectionOwners: "Seul un propriétaire peut voir cette liste.",
 		targetNamesTooMany: "Trop de noms demandés à la fois.",
@@ -50,20 +50,21 @@ export const catalog = {
 		ownerNotRemoved: "Les propriétaires ne peuvent pas être retirés ici.",
 		personPluginManaged: "Cette personne est gérée par un plugin.",
 		personLocallyManaged: "Cette personne est gérée dans Pi.",
-		machineOwnerStays: "Le propriétaire de ce Pi reste propriétaire : le lien du propriétaire connecte en son nom.",
+		machineOwnerStays:
+			"Le propriétaire de ce Pi reste propriétaire : le lien du propriétaire permet de se connecter en son nom.",
 		fromAboveOnly: "Seuls les éléments hérités peuvent être désactivés ou activés ici.",
 		staysPrivate: "Ceci reste privé tant que ses agents ont un rôle à l’extérieur.",
 		ownerRow:
 			"Le rôle d’un propriétaire dans Global découle de son statut de propriétaire : il ne peut pas être modifié ici.",
 		roleUnknown: "Ce rôle n’est pas proposé ici.",
-		noRoleThere: "Aucun rôle ici : attribuez-en d’abord un.",
+		noRoleThere: "Cette personne n’a aucun rôle ici : attribuez-lui-en d’abord un.",
 		linkNotOpen:
 			"Ce lien n’est plus actif, les personnes qu’il a fait entrer ne peuvent donc pas être affichées : révoquez-le sans retirer de personnes.",
 		leafHoldsNoWorkspaces: "Ceci ne contient aucun espace de travail.",
 		appliesOnlyBelow:
 			"Ceci ne s’applique qu’aux espaces de travail créés en dessous, et cet emplacement n’en contient aucun.",
 		mayNotMake: "Vous ne pouvez pas créer ceci ici.",
-		makePeopleOnly: "Seules des personnes créent ceci : demandez à une personne.",
+		makePeopleOnly: "Seules les personnes peuvent créer ceci : demandez à quelqu’un.",
 		makeAgentsNoUse: "Les agents ne peuvent pas utiliser ce type, ils ne le créent donc pas.",
 		needsViewer: "Cela nécessite le rôle Lecteur ici.",
 		needsParticipant: "Cela nécessite le rôle Participant ici.",
@@ -84,14 +85,14 @@ export const catalog = {
 			"Un espace de travail ne peut pas être déplacé dans lui-même ni dans un espace de travail situé en dessous.",
 		makeRefused: "Impossible de créer ceci : quelque chose a changé entre-temps. Réessayez.",
 		keptArchived: "Ceci est archivé. Restaurez-le pour l’utiliser à nouveau.",
-		fixedStays: "Ceci appartient à son espace de travail : impossible de le retirer ou de le déplacer.",
+		fixedStays: "Ceci appartient à son espace de travail : impossible de le supprimer ou de le déplacer.",
 		keptStaysPi: (file: string) =>
-			`Défini dans le fichier ${file} de ce Pi. Modifiez ce fichier pour le changer ou le retirer.`,
+			`Défini dans le fichier ${file} de ce Pi. Modifiez ce fichier pour le changer ou le supprimer.`,
 		keptStaysAdmin: (file: string) => `Défini par l’administrateur de cette machine dans ${file}.`,
 		keptStaysOrganization: (file: string) => `Défini par votre organisation dans ${file}.`,
 		staleConfig: "Son fichier de configuration a changé entre-temps : l’état le plus récent s’applique.",
-		keptOtherwise: "Un autre élément a déjà cet identifiant : il n’est pas repris de ce fichier.",
-		keptChanged: "Ceci n’est plus repris de ce fichier.",
+		keptOtherwise: "Un autre élément a déjà cet identifiant : il n’est pas maintenu par ce fichier.",
+		keptChanged: "Ceci n’est plus maintenu par ce fichier.",
 		requirementLost: "Impossible de créer ceci : un élément nécessaire n’est plus disponible pour vous. Réessayez.",
 		aThing: "Un élément",
 		workspaces: "Espaces de travail",
@@ -116,8 +117,8 @@ export const catalog = {
 		policyBeingChecked: "Vérification en cours",
 		policyInvalid: (by: string) =>
 			by === "organization"
-				? "La stratégie de votre organisation pour ceci ne peut pas être appliquée : ceci n’est donc pas disponible."
-				: "La stratégie de l’appareil pour ceci ne peut pas être appliquée : ceci n’est donc pas disponible.",
+				? "La stratégie de votre organisation pour cet élément ne peut pas être appliquée : il n’est donc pas disponible."
+				: "La stratégie de l’appareil pour cet élément ne peut pas être appliquée : il n’est donc pas disponible.",
 		policyGone: "Ceci n’existe plus.",
 		policyUnregistered: "Non disponible tant que son plugin n’est pas chargé.",
 		policyLocked: (by: string) =>
@@ -145,7 +146,7 @@ export const catalog = {
 		policyValueNotSeeded: "Les valeurs et les verrous ne concernent qu’un type dont Pi conserve un seul élément.",
 		policyNoSuchField: "Ce type n’a pas de champ de ce nom.",
 		policyFieldInvalid: "Valeur non valide pour ce champ.",
-		policyNoLock: "Ce type accepte des valeurs, pas de verrou.",
+		policyNoLock: "Ce type accepte des valeurs, mais pas de verrou.",
 		policyNotAThing: "Ce n’est pas le nom d’un élément : écrivez « <kind>:<key> » ou « <kind> ».",
 		policyFieldOverridden: (by: string): string =>
 			by === "admin"

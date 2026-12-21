@@ -1,6 +1,6 @@
 // German catalog for pi.search.
 
-import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
+import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/search";
 
 export const catalog = {
@@ -11,10 +11,10 @@ export const catalog = {
 		searchMessagesFor: (query: string) => `Nachrichten nach „${query}“ durchsuchen`,
 		messagePlaceholder: "Wort oder Wortgruppe eingeben…",
 		messageSearchIdle: "Nachrichten in allen Sitzungen suchen",
-		messageTooLong: (limit: number) => `Gib höchstens ${limit} Zeichen ein.`,
+		messageTooLong: (limit: number) => `Gib höchstens ${formatNumber(limit)} Zeichen ein.`,
 		searching: "Suche läuft…",
 		messageSearchEmpty: "Keine passenden Nachrichten.",
-		searchMatches: (count: number) => (count === 1 ? "1 Ergebnis" : `${count} Ergebnisse angezeigt`),
+		searchMatches: (count: number) => (count === 1 ? "1 Ergebnis" : `${formatNumber(count)} Ergebnisse angezeigt`),
 		searchUnavailable: "Die Nachrichtensuche ist nicht verfügbar.",
 		searchRetry: "Erneut versuchen",
 		sessionName: "Sitzung",

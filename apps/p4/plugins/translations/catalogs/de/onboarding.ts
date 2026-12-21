@@ -1,6 +1,6 @@
 // German catalog for pi.onboarding.
 
-import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
+import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/onboarding";
 
 export const catalog = {
@@ -9,16 +9,16 @@ export const catalog = {
 	messages: {
 		app: "Bau dein Pi",
 		showAround: "Zeig mir alles",
-		leaveTitle: "Die Tour verlassen?",
+		leaveTitle: "Tour verlassen?",
 		leaveText: "Du kannst sie von der Startseite aus wieder aufnehmen.",
 		leave: "Verlassen",
 		back: "Zurück",
 		next: "Weiter",
 		backHome: "Zurück zur Startseite",
-		onlyOwners: "Nur Eigentümer können diesen Rundgang machen.",
+		onlyOwners: "Nur Eigentümer können diese Tour machen.",
 		global: "Global",
 		slotLabel: "Ein Modellanbieter: das Ding, das du hinzufügst",
-		modelsCount: (count: number) => `${count} Modelle`,
+		modelsCount: (count: number) => (count === 1 ? "1 Modell" : `${formatNumber(count)} Modelle`),
 		addProvider: "Weiteren Anbieter hinzufügen",
 		providerPickModel: "Wähle das Modell, mit dem neue Sitzungen starten.",
 		blockAgent: "Agent",
@@ -67,13 +67,13 @@ export const catalog = {
 		thingsText:
 			"Dein Pi besteht aus Dingen: einem Modellanbieter, einem Rechner, Anweisungen, Skills. Dinge liegen an Orten, und Global ist dein erster.",
 		placesText: "Dinge liegen an Orten. Global ist dein erster.",
-		sessionText: "Auch eine Sitzung ist ein Ort, in Global.",
-		sessionMore: "Alles aus Global wirkt in ihr.",
+		sessionText: "Auch eine Sitzung ist ein Ort, innerhalb von Global.",
+		sessionMore: "Alles in Global gilt auch in ihr.",
 		sessionLabel: "Sitzung",
 		agentText: "Jede Sitzung hat einen Agenten. Auch er ist ein Ding.",
-		craftTitle: "Mit Pi Roam erschaffst du alles",
+		craftTitle: "Mit Pi Roam kannst du alles erschaffen",
 		craftLead: "Bitte deinen Agenten um eine App, ein Werkzeug, ein Spiel: um alles.",
-		shareTipTitle: "Jede Sitzung in Pi Roam lässt sich mit allen teilen.",
+		shareTipTitle: "Jede Sitzung in Pi Roam lässt sich mit jeder Person teilen.",
 		shareTipText: "Beim Teilen bestimmst du genau, welche Rollen und Zugriffsrechte andere bekommen.",
 		share: "Teilen",
 		anywhereText: "Pi Roam und jede Sitzung lassen sich auf jedem Gerät mit einem Browser öffnen.",
@@ -83,7 +83,7 @@ export const catalog = {
 		copy: "Kopieren",
 		radius: "Radius",
 		radiusWhy:
-			"Melde dich bei Radius an, um Sitzungen zu teilen und dein Pi von überall zu öffnen. Während der Alpha kostenlos.",
+			"Melde dich bei Radius an, um Sitzungen zu teilen und dein Pi von überall zu öffnen. Während der Alphaphase kannst du es kostenlos testen.",
 		signInRadius: "Mit Radius anmelden",
 		waitingSignIn: "Schließ die Anmeldung auf der geöffneten Seite ab.",
 		cancel: "Abbrechen",

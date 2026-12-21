@@ -39,11 +39,11 @@ export const catalog = {
 	messages: {
 		sessionView: "對話",
 		denied: "您沒有讀取此對話的權限。",
-		missing: "此對話不在這裡。",
+		missing: "這裡沒有此對話。",
 		messageUnavailable: "此訊息無法使用。",
-		composerUnavailable: "您無法在這裡傳送訊息到此對話。",
+		composerUnavailable: "您無法在這裡向此對話傳送訊息。",
 		loading: "載入中…",
-		loadingConversation: "正在載入對話",
+		loadingConversation: "正在載入對話…",
 		earlier: "較早的訊息",
 		loadingEarlier: "正在載入較早的訊息…",
 		start: "對話開始",
@@ -72,14 +72,14 @@ export const catalog = {
 		cancelCompactionLabel: "取消壓縮",
 		stopped: "已停止",
 		answerFailed: "回覆失敗",
-		runFailed: "此次執行結束時沒有回覆",
+		runFailed: "執行已結束，但沒有回覆",
 		pickModel: "選擇模型",
-		used: (tool: string, count: number) =>
+		used: (tool: string, count: number, _place: "first" | "later") =>
 			count === 1 ? `已使用 ${tool}` : `已使用 ${tool} ${formatNumber(count)} 次`,
-		failures: (count: number) => `${count} 個失敗`,
+		failures: (count: number) => `${formatNumber(count)} 個失敗`,
 		working: "處理中…",
 		thinking: "思考中…",
-		steps: (count: number) => `${count} 個步驟`,
+		steps: (count: number) => `${formatNumber(count)} 個步驟`,
 		stepTime: (ms: number) =>
 			ms < 1000
 				? `${Math.round(ms)} 毫秒`
@@ -116,13 +116,15 @@ export const catalog = {
 		questionDeclined: "問題已拒絕",
 		questionExpired: "問題已過期",
 		questionClosed: "問題已關閉",
-		requestReply: "請求更新",
+		requestReply: "請求已更新",
 		requestStatusResolved: "請求已處理",
 		requestStatusDeclined: "已拒絕",
 		requestStatusExpired: "已過期",
 		requestStatusClosed: "已關閉",
-		ranScripts: (count: number) => (count === 1 ? "已執行指令碼" : `已執行 ${formatNumber(count)} 個指令碼`),
-		scriptCalls: (count: number, failed: number) => `${count} 次呼叫${failed === 0 ? "" : `，${failed} 次失敗`}`,
+		ranScripts: (count: number, _place: "first" | "later") =>
+			count === 1 ? "已執行指令碼" : `已執行 ${formatNumber(count)} 個指令碼`,
+		scriptCalls: (count: number, failed: number) =>
+			`${formatNumber(count)} 次呼叫${failed === 0 ? "" : `，${formatNumber(failed)} 次失敗`}`,
 		script: "指令碼",
 		output: "輸出",
 		stepsTitle: "步驟",
@@ -145,7 +147,7 @@ export const catalog = {
 		message: "訊息",
 		placeholder: "傳訊息給 Pi…",
 		placeholderTo: (name: string) => `傳訊息給 ${name}…`,
-		placeholderChat: "傳訊息給這裡的使用者… 用 @Pi 詢問 Pi",
+		placeholderChat: "傳訊息給這裡的使用者…提及 @Pi 可詢問 Pi",
 		chatMode: "聊天模式",
 		chatModeOn: "聊天模式已開啟：訊息會傳給這裡的使用者。提及 @Pi 即可詢問 Pi。",
 		chatModeOff: "聊天模式已關閉：訊息會傳給 Pi。",
@@ -188,7 +190,7 @@ export const catalog = {
 		notRead: "Pi 未能讀取此內容",
 		pasted: "已貼上",
 		pastedText: "貼上的文字",
-		lines: (count: number) => `${count} 行`,
+		lines: (count: number) => `${formatNumber(count)} 行`,
 		quoted: "引用的回覆：",
 		quotedShort: "引用：",
 		quotedResponse: "引用的回覆",
@@ -203,15 +205,16 @@ export const catalog = {
 		uploadFailedTip: (why: string) => `上傳失敗：${why}`,
 		fileSize: (bytes: number) => formatBytes(bytes),
 		uploadsAtSend: "傳送時上傳",
-		sendingOnce: (files: number) => (files === 1 ? "檔案上傳完成後就會傳送" : `${files} 個檔案上傳完成後就會傳送`),
+		sendingOnce: (files: number) =>
+			files === 1 ? "檔案上傳完成後就會傳送" : `${formatNumber(files)} 個檔案上傳完成後就會傳送`,
 		attachNothing: "這裡沒有可接收檔案的地方",
 		handedUploading: "正在上傳檔案…",
 		handedSending: "傳送中…",
-		handedNotSent: "工作階段已建立，但無法將此訊息傳送給它。",
+		handedNotSent: "工作階段已建立，但無法將此訊息傳送到該工作階段。",
 		didntUpload: (failed: readonly { readonly name: string; readonly why: string }[]) =>
 			failed.length === 1
 				? `${failed[0]?.name} 未上傳：${sentence(failed[0]?.why ?? "")}`
-				: `${failed.length} 個檔案未上傳：${failed.map(({ name, why }) => `${name}（${why}）`).join("、")}。`,
+				: `${formatNumber(failed.length)} 個檔案未上傳：${failed.map(({ name, why }) => `${name}（${why}）`).join("、")}。`,
 		retry: "重試",
 		retryGone: "原本的上傳目的地在這裡已無法使用，請重新附加",
 		uploadStranded: (names: readonly string[]) =>
@@ -219,11 +222,11 @@ export const catalog = {
 		uploadUnheld: (names: readonly string[]) =>
 			`未傳送：${names.join("、")} 是在更新前附加的。請重新附加，或將其移除。`,
 		leftOut: (names: readonly string[], limit: string) =>
-			`${names.length} 個檔案未附加：${names.map((name) => `${name} 超過 ${limit}`).join("；")}。`,
+			`${formatNumber(names.length)} 個檔案未附加：${names.map((name) => `${name} 超過 ${limit}`).join("；")}。`,
 		dropFiles: "拖放檔案以附加",
 		dropMentions: "拖放以提及",
-		modelRefused: (name: string, reason: string) => `未選擇 ${name}：${reason}`,
-		levelRefused: (level: string, reason: string) => `未設定思考等級 ${level}：${reason}`,
+		modelRefused: (name: string, reason: string) => `無法選擇 ${name}：${reason}`,
+		levelRefused: (level: string, reason: string) => `無法設定思考等級 ${level}：${reason}`,
 		sentToday: (at: number) => formatTime(at, CLOCK),
 		sentYesterday: (at: number) => `昨天 ${formatTime(at, CLOCK)}`,
 		sentThisWeek: (at: number) => `${formatTime(at, WEEKDAY)} ${formatTime(at, CLOCK)}`,
@@ -238,7 +241,7 @@ export const catalog = {
 		subagentStopped: (name: string) => `${name} · 已停止`,
 		showMore: "顯示更多",
 		showLess: "顯示較少",
-		imageOf: (index: number, count: number) => `第 ${index} 張圖片，共 ${count} 張`,
+		imageOf: (index: number, count: number) => `第 ${formatNumber(index)} 張圖片，共 ${formatNumber(count)} 張`,
 		morePictures: (count: number) => `+${formatNumber(count)}`,
 		pictureFailed: "無法載入圖片。",
 		pictureCount: (index: number, count: number) => `${formatNumber(index)} / ${formatNumber(count)}`,

@@ -25,14 +25,14 @@ export const catalog = {
 		policyShort: "Política",
 		updatesAvailable: (count: number) =>
 			count === 1 ? "1 actualización de complemento" : `${formatNumber(count)} actualizaciones de complementos`,
-		updatesShort: (count: number) => (count === 1 ? "1 actualización" : `${count} actualizaciones`),
+		updatesShort: (count: number) => (count === 1 ? "1 actualización" : `${formatNumber(count)} actualizaciones`),
 		plugins: "Complementos",
 		policyTitle: "Política",
 		policyAllApplied: "Todos los ajustes aplicados",
 		policyEmpty: "No hay ninguna política definida",
 		policyReadFailed: "No se puede leer un archivo de política",
 		policyUsingPrevious: "Se usa la última versión legible de un archivo de política",
-		policyNotApplied: (count: number) => (count === 1 ? "1 sin aplicar" : `${count} sin aplicar`),
+		policyNotApplied: (count: number) => (count === 1 ? "1 sin aplicar" : `${formatNumber(count)} sin aplicar`),
 		policyDevice: "Política del dispositivo",
 		policyOrganization: "Política de tu organización",
 		policyPiJson: "El pi.json de este Pi",
@@ -47,19 +47,20 @@ export const catalog = {
 		policyWaitingFor: (what: string) => `Esperando a ${what}`,
 		policyFailed: (why: string) => `No se pudo aplicar: ${why}`,
 		policyLocked: (fields: string) => `Bloqueado: ${fields}`,
-		policyHeldClosed: (why: string) => `Mantenido cerrado: ${why}`,
+		policyHeldClosed: (why: string) => `Bloqueo mantenido: ${why}`,
 		policyReleased: (why: string) => `Sin efecto: ${why}`,
 		policyRestriction: (make: string, allow: number, deny: number) =>
-			`make: ${make}, ${allow} permitidos, ${deny} denegados`,
+			`make: ${make}, ${allow === 1 ? "1 permitido" : `${formatNumber(allow)} permitidos`}, ${deny === 1 ? "1 denegado" : `${formatNumber(deny)} denegados`}`,
 		pluginsFailed: (count: number) =>
 			count === 1 ? "1 complemento con errores" : `${formatNumber(count)} complementos con errores`,
 		restartWhy: (file: string, more: number) =>
 			more === 0
 				? `Reinicio necesario: cambios en ${file}`
 				: `Reinicio necesario: cambios en ${file} y ${more === 1 ? "1 archivo más" : `${formatNumber(more)} archivos más`}`,
-		changesToApply: (count: number) => (count === 1 ? "1 cambio por aplicar" : `${count} cambios por aplicar`),
+		changesToApply: (count: number) =>
+			count === 1 ? "1 cambio por aplicar" : `${formatNumber(count)} cambios por aplicar`,
 		noChanges: "No hay cambios pendientes",
-		applyChanges: (count: number) => (count === 1 ? "Aplicar 1 cambio" : `Aplicar ${count} cambios`),
+		applyChanges: (count: number) => (count === 1 ? "Aplicar 1 cambio" : `Aplicar ${formatNumber(count)} cambios`),
 		applying: "Aplicando…",
 		restartFiles: "Algunos archivos base cambiaron desde que se inició el servidor; un reinicio los aplica:",
 		restart: "Reiniciar",
@@ -67,7 +68,7 @@ export const catalog = {
 		restartAsk: "¿Reiniciar el servidor?",
 		restartWhat:
 			"Se detiene y vuelve a iniciarse de inmediato con los archivos modificados. Las sesiones en curso se pausan y continúan; las páginas abiertas se recargan.",
-		restartFileCount: (count: number) => (count === 1 ? "1 archivo" : `${count} archivos`),
+		restartFileCount: (count: number) => (count === 1 ? "1 archivo" : `${formatNumber(count)} archivos`),
 		whatChanged: "Cambios",
 		toApplyHeading: "Por aplicar",
 		whyFiles: "archivos modificados",
@@ -79,7 +80,7 @@ export const catalog = {
 		restartPolicy: "política del dispositivo",
 		policyChanged: (fields: string, origins: string) => `Política del dispositivo modificada: ${fields} (${origins})`,
 		policyInvalid:
-			"La política del dispositivo tiene un problema. El próximo inicio se rechazará hasta que se corrija:",
+			"La política del dispositivo tiene un problema. El servidor no podrá volver a iniciarse hasta que se corrija:",
 		policyCheck: "pi-roam config check da más detalles.",
 		ownFolderOff: (origin: string) =>
 			`Tus carpetas de complementos (pi-roam paths: plugins) no se cargan: lo establece la política del dispositivo (${origin})`,
@@ -109,7 +110,8 @@ export const catalog = {
 		lineInstall: "Requiere instalación",
 		lineOffPending: "Desactivado · aún no se ha quitado en todas partes",
 		lineOnPending: "Activado · aún no se ejecuta en todas partes",
-		needs: (count: number) => (count === 1 ? "Necesita 1 complemento" : `Necesita ${count} complementos`),
+		needs: (count: number) =>
+			count === 1 ? "Necesita 1 complemento" : `Necesita ${formatNumber(count)} complementos`,
 		required: "Obligatorio",
 		requiredByPolicy: (origin: string) => `Exigido por la política del dispositivo (${origin})`,
 		requiredBySource: (source: string, origin: string) =>
@@ -129,12 +131,12 @@ export const catalog = {
 		alsoOffAsk: (title: string) => `¿Desactivar ${title}?`,
 		alsoOffWhat: "Los complementos que sigan activados funcionarán sin él.",
 		alsoOffRow: (titles: string) => `Desactivar también ${titles} (lo necesitan)`,
-		offAct: (count: number) => `Desactivar ${count} complementos`,
+		offAct: (count: number) => `Desactivar ${formatNumber(count)} complementos`,
 		offOne: (title: string) => `Desactivar ${title}`,
 		alsoOnAsk: (title: string) => `¿Activar ${title}?`,
 		alsoOnWhat: "Si siguen desactivados, funcionará sin ellos.",
 		alsoOnRow: (titles: string) => `Activar también ${titles} (los necesita)`,
-		onAct: (count: number) => `Activar ${count} complementos`,
+		onAct: (count: number) => `Activar ${formatNumber(count)} complementos`,
 		onOne: (title: string) => `Activar ${title}`,
 		refusedWhy: "Por qué se rechaza",
 		shadowedBy: (folder: string) => `Oculto por ${folder}: este Pi carga su propia copia`,
@@ -239,7 +241,7 @@ export const catalog = {
 		removeWhatNone: "Sus complementos se detienen; sus datos se conservan.",
 		neededBy: (plugin: string, requires: string) => `${plugin} necesita ${requires}`,
 		dismiss: "Descartar",
-		updateAll: (count: number) => `Actualizar todo (${count})`,
+		updateAll: (count: number) => `Actualizar todo (${formatNumber(count)})`,
 		updatingAll: "Actualizando…",
 		pluginUpdates: "Actualizaciones de complementos",
 		checkNow: "Buscar ahora",
@@ -255,7 +257,7 @@ export const catalog = {
 		hostStopped: "detenido",
 		hostFailed: "con errores",
 		applyFailedShort: "Con errores",
-		changesShort: (count: number) => (count === 1 ? "1 cambio" : `${count} cambios`),
+		changesShort: (count: number) => (count === 1 ? "1 cambio" : `${formatNumber(count)} cambios`),
 		connecting: "Conectando…",
 		offline: "Sin conexión",
 		account: (name: string) => `${name}, tus ajustes`,

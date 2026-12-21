@@ -22,7 +22,7 @@ export const catalog = {
 		maxLines: "줄 수",
 		maxBytes: "크기",
 		limitsNote:
-			"파일 읽기와 명령은 이 한도까지만 결과를 돌려줍니다. 명령은 마지막 줄들을 보여 주고 전체 출력을 파일에 저장합니다.",
+			"파일 읽기와 명령은 이 한도까지만 결과를 돌려줍니다. 명령은 출력의 마지막 줄을 보여 주고 전체 출력을 파일에 저장합니다.",
 		lines: (count: number) => `${formatNumber(count)}줄`,
 		kilobytes: (count: number) => `${formatNumber(count)} KB`,
 		cardRunning: (command: string) => `${command} 실행 중`,

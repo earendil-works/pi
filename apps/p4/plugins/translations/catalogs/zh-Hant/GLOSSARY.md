@@ -143,3 +143,18 @@ change. The README's "Translating" says how the work goes.
 | durations | 毫秒 / 秒 / 分 | |
 | a list joined in a sentence | 、 | |
 | a value that may be Latin or Chinese next to Chinese text | the catalog's spacing helper (`spaced`, `afterHan` in `coding.ts`) | the space only beside Latin letters and digits |
+| Work here (machine tick) | 在此工作 | in a sentence: 「在此工作」權限 |
+| someone (unknown author) | 某人 | not 某位使用者 |
+| Session info (pane); composer | 工作階段資訊; 輸入框 | |
+| status code | 狀態碼 | |
+| works on no machine / folder | 沒有使用任何機器 / 沒有工作資料夾 | not 未在任何…上運作 |
+| The details say what went wrong | 詳細資料會說明錯誤原因 | |
+| Try signing in again; timed out; meanwhile | 請重新登入。; 逾時; 在此期間 | |
+| base (Pi Roam's code) | 基礎程式碼 | |
+| switch tools on / off | 開啟 / 關閉 | never 開關 as a verb; plugins keep 啟用 / 停用 |
+| See … (a tick's sentence) | 查看 | 檢視 as the one-word label |
+| Kill (a terminal) | 強制結束 | |
+| Note (a run's step); Handoff note; a board's note | 附註; 交接附註; 備註 | |
+| SSH: public / private key; passphrase; fingerprint; identity file; jump host | 公開金鑰 / 私密金鑰; 密碼短語; 指紋; 身分檔案; 跳板主機 | |
+| Chat mode; Cache hit rate | 聊天模式; 快取命中率 | |
+| a value shown as a pill in a sentence (coding start screen) | no `spaced()` | the page trims the words around the pill |

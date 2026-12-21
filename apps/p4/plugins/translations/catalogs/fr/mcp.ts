@@ -1,6 +1,6 @@
 // French catalog for pi.mcp.
 
-import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
+import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/mcp";
 
 export const catalog = {
@@ -36,8 +36,9 @@ export const catalog = {
 		noTools: "Aucun outil disponible.",
 		connecting: "Connexion…",
 		connected: "Connecté",
-		connectedTools: (count: number) => (count === 1 ? "Connecté · 1 outil" : `Connecté · ${count} outils`),
-		signIn: "Vous devez vous connecter",
+		connectedTools: (count: number) =>
+			count <= 1 ? `Connecté · ${formatNumber(count)} outil` : `Connecté · ${formatNumber(count)} outils`,
+		signIn: "Connexion requise",
 		failed: "Connexion impossible",
 		retrying: "Pi réessaie dans un instant.",
 		details: "Détails",
@@ -45,7 +46,7 @@ export const catalog = {
 		unreachable: "Le serveur est injoignable. Vérifiez l’adresse, et que le serveur est en cours d’exécution.",
 		machineHttpUnsupported:
 			"Le Pi de la machine de la session est trop ancien pour envoyer des requêtes depuis celle-ci. Mettez-le à jour.",
-		httpStatus: (status: number) => `Le serveur a répondu HTTP ${status}. Vérifiez l’adresse.`,
+		httpStatus: (status: number) => `Le serveur a répondu avec le code HTTP ${status}. Vérifiez l’adresse.`,
 		notMcp: "Le serveur n’a pas répondu comme un serveur MCP.",
 		serverError: "Le serveur a répondu par une erreur.",
 		noProgram: "Le programme est introuvable. Vérifiez la commande, et le dossier si vous en avez indiqué un.",
@@ -76,8 +77,8 @@ export const catalog = {
 		keptField: (file: string) => `Son adresse est définie dans ${file} et ne peut pas être modifiée ici.`,
 		managedBy: (label: string) => `Adresse et connexion : ${label}`,
 		filesTitle: "mcp.json",
-		filesTickRead: "Voir de quels fichiers les serveurs s’exécutent",
-		filesTickEdit: "Choisir de quels fichiers les serveurs s’exécutent",
+		filesTickRead: "Voir les fichiers dont les serveurs s’exécutent",
+		filesTickEdit: "Choisir les fichiers dont les serveurs s’exécutent",
 		filesNote:
 			"Les sessions lancent des programmes et se connectent aux serveurs depuis la machine où travaillent les agents. N’utilisez que des fichiers de confiance.",
 		machineFile: "Le fichier de la machine",

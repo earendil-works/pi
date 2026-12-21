@@ -83,7 +83,7 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.home": {
 			title: "Inicio",
 			description:
-				"La app de inicio: la introducción a Pi Roam, el primer inicio de un Pi nuevo (un proveedor de modelos elegido junto a los elementos de Global) y el Inicio habitual (apps, elementos de Global, modelos).",
+				"La app de inicio: la introducción a Pi Roam, el primer arranque de un Pi nuevo (un proveedor de modelos elegido junto a los elementos de Global) y el Inicio habitual (apps, elementos de Global, modelos).",
 		},
 		"pi.host-bridge": {
 			title: "Puente con la app de escritorio",
@@ -111,7 +111,7 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.mentions": {
 			title: "Menciones",
 			description:
-				"Menciones en el editor de mensajes: @ personas, agentes y otros tipos de mención, desarrolladas para el agente al enviarse.",
+				"Menciones en el editor de mensajes: @ personas, agentes y otros tipos de mención, expandidas para el agente al enviarse.",
 		},
 		"pi.model-tools": {
 			title: "Herramientas de modelos",
@@ -121,7 +121,7 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.onboarding": {
 			title: "Construye tu Pi",
 			description:
-				"Un recorrido por tu Pi real para sus propietarios: los elementos de Global, una sesión y su agente, lo que crea y tu Pi en tu teléfono. Hacer un recorrido lo abre desde Inicio o desde una sesión nueva en Programación.",
+				"Un recorrido por tu Pi real para sus propietarios: los elementos de Global, una sesión y su agente, lo que crea y tu Pi en tu teléfono. «Hacer un recorrido» lo abre desde Inicio o desde una sesión nueva en Programación.",
 		},
 		"pi.ports": {
 			title: "Reenvíos de puerto",
@@ -140,7 +140,7 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.providers": {
 			title: "Proveedores de modelos",
-			description: "La interfaz de proveedores de modelos y sus tipos, y de dónde viene un inicio de sesión.",
+			description: "La interfaz de proveedores de modelos y sus tipos, y de dónde vienen las credenciales.",
 		},
 		"pi.public-address": {
 			title: "Dirección pública",

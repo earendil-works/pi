@@ -31,7 +31,7 @@ export const catalog = {
 		publicKey: "Öffentlicher Schlüssel",
 		copied: "Kopiert",
 		publicKeyHint: "Füge ihn auf dem Host zu ~/.ssh/authorized_keys hinzu, etwa mit diesem Befehl dort:",
-		install: "Mit dem Passwort installieren",
+		install: "Mit dem Passwort einrichten",
 		installHint:
 			"Pi meldet sich einmal mit dem Passwort an und fügt seinen Schlüssel zu ~/.ssh/authorized_keys hinzu. Das Passwort wird nicht gespeichert.",
 		privateKey: "Privater Schlüssel",
@@ -43,13 +43,13 @@ export const catalog = {
 		identityFileHint:
 			"Eine Datei mit einem privaten Schlüssel auf diesem Rechner; leer: die Standardwerte von ssh, der Agent und ~/.ssh/config.",
 		hostKey: "Hostschlüssel",
-		noHostKeyYet: "Noch kein vertrauenswürdiger Hostschlüssel: Beim Verbindungstest wird danach gefragt.",
+		noHostKeyYet: "Noch keinem Hostschlüssel vertraut: „Verbindung testen“ fragt danach.",
 		checkAgain: "Erneut prüfen",
 		status: "Status",
 		ready: "Bereit",
 		unavailable: "Nicht verfügbar",
 		test: "Verbindung testen",
-		testing: "Test läuft…",
+		testing: "Wird getestet…",
 		stepReach: "Host erreichen",
 		stepHostKey: "Hostschlüssel",
 		stepSignIn: "Anmelden",
@@ -64,9 +64,9 @@ export const catalog = {
 		trustNew: "Dem neuen Schlüssel vertrauen",
 		keyNew: "Erster Kontakt. Vergleiche diesen Fingerabdruck mit dem des Hosts, bevor du ihm vertraust:",
 		keyKnown: "Erster Kontakt für Pi; der Schlüssel stimmt mit ~/.ssh/known_hosts überein:",
-		keyTrusted: "Stimmt mit dem vertrauenswürdigen Schlüssel überein.",
+		keyTrusted: "Stimmt mit dem Schlüssel überein, dem Pi vertraut.",
 		keyChanged: (trusted: string, presented: string) =>
-			`Der Hostschlüssel hat sich geändert: Pi vertraut ${trusted}, der Host zeigt jetzt ${presented}. Dies könnte ein Angriff sein; vertraue dem neuen Schlüssel nur, wenn du weißt, warum er sich geändert hat.`,
+			`Der Hostschlüssel hat sich geändert: Pi vertraut ${trusted}, der Host legt jetzt ${presented} vor. Dies könnte ein Angriff sein; vertraue dem neuen Schlüssel nur, wenn du weißt, warum er sich geändert hat.`,
 		save: "Speichern",
 		cancel: "Abbrechen",
 		testFirst: "Teste zuerst die Verbindung.",
@@ -75,7 +75,7 @@ export const catalog = {
 			"Der Test war nicht erfolgreich. Speichere trotzdem, um einen derzeit nicht erreichbaren Host hinzuzufügen.",
 		installAtTest:
 			"Pis Schlüssel wird beim Verbindungstest mit dem Passwort eingerichtet: Teste vor dem Speichern, oder schalte das Einrichten aus.",
-		draftUnavailable: "Verbindung testen ist dir hier nicht möglich.",
+		draftUnavailable: "„Verbindung testen“ steht dir hier nicht zur Verfügung.",
 		nameFrom: (user: string, host: string) => `${user}@${host}`,
 		scanAgain: "Der Host hat sich geändert: Teste die Verbindung und vertraue seinem Schlüssel vor dem Speichern.",
 		noMake: "Du darfst hier keine SSH-Hosts hinzufügen.",
@@ -95,11 +95,11 @@ export const catalog = {
 			"Der Host hat nicht rechtzeitig geantwortet: Prüfe, ob er eingeschaltet und von diesem Rechner erreichbar ist.",
 		unreachable: "Der Host ist von diesem Rechner nicht erreichbar: Prüfe das Netzwerk und den Hostnamen.",
 		throughProxy: "Über einen Proxy erreicht: Beim Anmelden geprüft.",
-		hostKeyUnknown: "Der Hostschlüssel ist noch nicht vertrauenswürdig: Teste die Verbindung und vertraue ihm.",
+		hostKeyUnknown: "Dem Hostschlüssel wird noch nicht vertraut: Teste die Verbindung und vertraue ihm.",
 		hostKeyChanged:
-			"Der Hostschlüssel hat sich geändert, seit du ihm vertraust: Teste die Verbindung und vertraue dem neuen Schlüssel nur, wenn du weißt, warum er sich geändert hat.",
+			"Der Hostschlüssel hat sich geändert, seit ihm vertraut wurde: Teste die Verbindung und vertraue dem neuen Schlüssel nur, wenn du weißt, warum er sich geändert hat.",
 		signInRefused: (methods: string) =>
-			`Anmelden beim Host ist fehlgeschlagen: Prüfe den Benutzer und das Passwort oder den Schlüssel. Der Host bietet an: ${methods}.`,
+			`Die Anmeldung beim Host ist fehlgeschlagen: Prüfe den Benutzer und das Passwort oder den Schlüssel. Der Host bietet an: ${methods}.`,
 		noDaemon: (system: string) =>
 			`Pi kann auf dem System dieses Hosts (${system}) nicht laufen: Dieses Pi hat keinen passenden pi-env-Daemon.`,
 		noAgent:
@@ -114,12 +114,11 @@ export const catalog = {
 			"Das gespeicherte Passwort oder der gespeicherte Schlüssel wird nur am gespeicherten Host und Port getestet: Speichere die neue Adresse mit einem neuen Passwort oder Schlüssel oder gib einen zum Testen ein.",
 		tooManyStaged: "Zu viele geheime Werte warten: Erstelle oder speichere zuerst etwas oder warte ein paar Minuten.",
 		refusedBefore:
-			"Anmelden beim Host auf diese Weise ist schon einmal fehlgeschlagen: Pi versucht es erst wieder, wenn sich Passwort, Schlüssel oder Adresse ändern.",
+			"Die Anmeldung beim Host auf diese Weise ist schon einmal fehlgeschlagen: Pi versucht es erst wieder, wenn sich Passwort, Schlüssel oder Adresse ändern.",
 		details: "Details",
-		duplicateKeyType:
-			"Zwei vertrauenswürdige Schlüssel desselben Typs: Vertraue den Schlüsseln, die der Host jetzt präsentiert.",
+		duplicateKeyType: "Zwei vertraute Schlüssel desselben Typs: Vertraue den Schlüsseln, die der Host jetzt vorlegt.",
 		testTimedOut: "Der Test hat zu lange gedauert und wurde angehalten: Teste erneut.",
 		notOnWindows:
-			"SSH-Hosts sind unter Windows noch nicht verfügbar: Pi Roam on Windows is in progress (ERNDL-1059).",
+			"SSH-Hosts sind unter Windows noch nicht verfügbar: An Pi Roam für Windows wird gearbeitet (ERNDL-1059).",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

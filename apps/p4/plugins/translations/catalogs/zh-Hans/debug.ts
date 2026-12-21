@@ -9,12 +9,12 @@ const CLOCK: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit", 
 const COMPACT: Intl.NumberFormatOptions = { notation: "compact", maximumFractionDigits: 1 };
 const DOLLARS: Intl.NumberFormatOptions = { style: "currency", currency: "USD", maximumFractionDigits: 4 };
 
-/** A span of milliseconds the way the trace shows it: 840 毫秒, 2.4 秒, 3 分钟 12 秒. */
+/** A span of milliseconds the way the trace shows it: 840 毫秒, 2.4 秒, 3 分 12 秒. */
 function duration(ms: number): string {
 	if (ms < 1000) return `${formatNumber(Math.round(ms))} 毫秒`;
 	if (ms < 60_000) return `${formatNumber(Math.round(ms / 100) / 10)} 秒`;
 	const minutes = Math.floor(ms / 60_000);
-	return `${formatNumber(minutes)} 分钟 ${formatNumber(Math.round((ms % 60_000) / 1000))} 秒`;
+	return `${formatNumber(minutes)} 分 ${formatNumber(Math.round((ms % 60_000) / 1000))} 秒`;
 }
 
 export const catalog = {
@@ -99,7 +99,7 @@ export const catalog = {
 			`${formatNumber(n, COMPACT)} Token，其中 ${formatNumber(cached, COMPACT)} 来自缓存`,
 		earlierRun: "开始于已加载的记录之前",
 		loadEarlier: "加载更早的记录",
-		noEntries: "这里还没有内容。",
+		noEntries: "此处还没有内容。",
 		promptChange: (set: readonly string[], removed: readonly string[], toolsAdded: number, toolsRemoved: number) => {
 			const parts = [
 				set.length > 0 ? `设置了 ${set.join("、")}` : undefined,
@@ -117,7 +117,7 @@ export const catalog = {
 		started: "开始时间",
 		took: "耗时",
 		stopReason: "停止原因",
-		respondedAs: "响应模型",
+		respondedAs: "实际响应模型",
 		api: "API",
 		reasoning: "推理",
 		text: "文本",
@@ -160,7 +160,7 @@ export const catalog = {
 
 		// Context
 		nextRequest: "下一次请求的上下文",
-		contextNote: "大小按字符数估算（约 4 个字符 1 个 Token）；上一次请求的 Token 数来自提供商。",
+		contextNote: "大小按字符数估算（约每 4 个字符计 1 个 Token）；上一次请求的 Token 数来自提供商。",
 		startsAt: "起始于",
 		start: "对话开头",
 		lastRequest: "上一次请求",

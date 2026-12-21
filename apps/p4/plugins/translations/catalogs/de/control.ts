@@ -8,14 +8,14 @@ export const catalog = {
 	locale: "de",
 	messages: {
 		noWork:
-			"Zum Anwenden von Änderungen, Neustarten, Ein- und Ausschalten von Plugins und Ändern von Plugin-Quellen benötigen die Agenten dieser Sitzung das Recht, auf diesem Gerät zu arbeiten.",
+			"Zum Anwenden von Änderungen, Neustarten, Ein- und Ausschalten von Plugins und Ändern von Plugin-Quellen benötigen die Agenten dieser Sitzung „Hier arbeiten“ auf „Dieses Gerät“.",
 		notStartable: (problems: string) =>
 			`Nicht neu gestartet: Der Server würde mit dem Checkout in seinem jetzigen Zustand nicht starten; er läuft weiter. ${problems}`,
 		olderBase:
 			"Nicht neu gestartet: Der Server läuft auf einer älteren Basis als sein Steuerungs-Plugin; er läuft weiter. " +
 			"Starte ihn einmal in einem Terminal auf seinem Rechner mit pi-roam restart neu.",
 		policyRefuses: (problems: string) =>
-			`Nicht neu gestartet: Die Geräterichtlinie hat ein Problem, das der Start verweigern würde, daher läuft er weiter.\n${problems}`,
+			`Nicht neu gestartet: Die Geräterichtlinie hat ein Problem, an dem der Start scheitern würde, daher läuft der Server weiter.\n${problems}`,
 		cardApplying: "Plugin-Änderungen werden angewendet",
 		cardApplied: "Plugin-Änderungen angewendet",
 		cardApplyFailed: "Anwenden fehlgeschlagen",
@@ -36,7 +36,7 @@ export const catalog = {
 		cardListFailed: "Auflisten der Plugins fehlgeschlagen",
 		cardLists: (count: number) =>
 			count === 1 ? `Plugins aufgelistet` : `Plugins ${formatNumber(count)}-mal aufgelistet`,
-		cardErrorsReading: "Liest die Seitenfehler",
+		cardErrorsReading: "Seitenfehler werden gelesen",
 		cardErrorsRead: "Seitenfehler gelesen",
 		cardErrorsFailed: "Lesen der Seitenfehler fehlgeschlagen",
 		cardErrorsReads: (count: number) =>
@@ -49,11 +49,11 @@ export const catalog = {
 		cardTurnedOnMany: (count: number) => `${formatNumber(count)} Plugins eingeschaltet`,
 		cardTurnedOff: (plugin: string) => `${plugin} ausgeschaltet`,
 		cardTurnedOffMany: (count: number) => `${formatNumber(count)} Plugins ausgeschaltet`,
-		cardSwitching: "Plugins werden geschaltet",
-		cardSwitched: "Plugins geschaltet",
-		cardSwitchFailed: "Schalten fehlgeschlagen",
+		cardSwitching: "Plugins werden umgeschaltet",
+		cardSwitched: "Plugins umgeschaltet",
+		cardSwitchFailed: "Umschalten fehlgeschlagen",
 		cardSwitches: (count: number) =>
-			count === 1 ? `Plugins geschaltet` : `Plugins ${formatNumber(count)}-mal geschaltet`,
+			count === 1 ? `Plugins umgeschaltet` : `Plugins ${formatNumber(count)}-mal umgeschaltet`,
 		cardSourcesReading: "Plugin-Quellen werden gelesen",
 		cardSourcesRead: "Plugin-Quellen gelesen",
 		cardSourcesFailed: "Lesen der Plugin-Quellen fehlgeschlagen",
@@ -81,7 +81,7 @@ export const catalog = {
 		cardUpdateFailed: "Update fehlgeschlagen",
 		cardUpdates: (count: number) =>
 			count === 1 ? `Plugins aktualisiert` : `Plugins ${formatNumber(count)}-mal aktualisiert`,
-		cardRetrying: "Plugin-Quelle wird erneut versucht",
+		cardRetrying: "Erneuter Versuch mit einer Plugin-Quelle",
 		cardRetried: "Plugin-Quelle erneut versucht",
 		cardRetryFailed: "Erneuter Versuch fehlgeschlagen",
 		cardRetries: (count: number) =>
@@ -92,7 +92,7 @@ export const catalog = {
 		cardRemovedSource: (source: string) => `${source} entfernt`,
 		cardUpdatingSource: (source: string) => `${source} wird aktualisiert`,
 		cardUpdatedSource: (source: string) => `${source} aktualisiert`,
-		cardRetryingSource: (source: string) => `${source} wird erneut versucht`,
+		cardRetryingSource: (source: string) => `Erneuter Versuch mit ${source}`,
 		cardRetriedSource: (source: string) => `${source} erneut versucht`,
 		cardMaking: "Neues Plugin wird erstellt",
 		cardMade: "Neues Plugin erstellt",
@@ -119,14 +119,14 @@ export const catalog = {
 		itemOpenPlugins: "Plugins öffnen",
 		toolsTitle: "Plugin-Werkzeuge",
 		toolsNote:
-			"Agenten können ändern, was auf diesem Pi läuft. Dafür brauchen sie das Recht, auf diesem Gerät zu arbeiten.",
+			"Agenten können ändern, was auf diesem Pi läuft. Diese Werkzeuge erfordern „Hier arbeiten“ auf „Dieses Gerät“.",
 		toolsHidden: "Hier deaktiviert: Agenten hier und darunter erhalten keine Plugin-Werkzeuge.",
 		groupRuntime: "Server und Diagnose",
 		groupPlugins: "Installierte Plugins",
 		groupSources: "Quellen und Updates",
 		toolApply: "Plugin-Änderungen anwenden",
 		toolApplyLine: "Lädt geänderte Plugins auf dem Server und in jeder Sitzung.",
-		toolRestart: "Den Server neu starten",
+		toolRestart: "Server neu starten",
 		toolRestartLine: "Unterbricht die Arbeit in allen Sitzungen kurz.",
 		toolConfig: "Konfiguration lesen",
 		toolErrors: "Seitenfehler lesen",
@@ -140,7 +140,7 @@ export const catalog = {
 		toolRemove: "Plugin-Quellen entfernen",
 		toolRemoveLine: "Stoppt die Plugins, behält aber ihre Daten.",
 		toolUpdate: "Plugins aktualisieren",
-		toolRetry: "Eine fehlgeschlagene Installation wiederholen",
+		toolRetry: "Fehlgeschlagene Installation wiederholen",
 		toolNew: "Ein Plugin erstellen",
 		toolNewLine: "In einem neuen Ordner auf dem Rechner des Servers.",
 	} satisfies Partial<MessagesOf<typeof messages>>,

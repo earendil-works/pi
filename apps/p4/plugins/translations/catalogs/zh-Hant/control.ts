@@ -8,7 +8,7 @@ export const catalog = {
 	locale: "zh-Hant",
 	messages: {
 		noWork:
-			"套用變更、重新啟動、啟用或停用外掛程式，以及變更外掛程式來源，都需要此工作階段的代理在這部裝置上具備「工作」權限。",
+			"套用變更、重新啟動、啟用或停用外掛程式，以及變更外掛程式來源，都需要此工作階段的代理在這部裝置上具備「在此工作」權限。",
 		notStartable: (problems: string) => `未重新啟動：以目前的程式碼，伺服器將無法啟動，因此它會繼續執行。${problems}`,
 		olderBase:
 			"未重新啟動：伺服器執行的基礎程式比它的控制外掛程式舊，因此它會繼續執行。" +
@@ -18,25 +18,28 @@ export const catalog = {
 		cardApplying: "正在套用外掛程式變更",
 		cardApplied: "已套用外掛程式變更",
 		cardApplyFailed: "套用失敗",
-		cardApplies: (count: number) =>
+		cardApplies: (count: number, _place: "first" | "later") =>
 			count === 1 ? `已套用外掛程式變更` : `已套用外掛程式變更 ${formatNumber(count)} 次`,
 		cardRestarting: "正在重新啟動伺服器",
 		cardRestarted: "已重新啟動伺服器",
 		cardRestartFailed: "重新啟動失敗",
-		cardRestarts: (count: number) =>
+		cardRestarts: (count: number, _place: "first" | "later") =>
 			count === 1 ? `已重新啟動伺服器` : `已重新啟動伺服器 ${formatNumber(count)} 次`,
 		cardConfigReading: "正在讀取設定",
 		cardConfigRead: "已讀取設定",
 		cardConfigFailed: "讀取設定失敗",
-		cardConfigReads: (count: number) => (count === 1 ? `已讀取設定` : `已讀取設定 ${formatNumber(count)} 次`),
+		cardConfigReads: (count: number, _place: "first" | "later") =>
+			count === 1 ? `已讀取設定` : `已讀取設定 ${formatNumber(count)} 次`,
 		cardListing: "正在列出外掛程式",
 		cardListed: "已列出外掛程式",
 		cardListFailed: "列出外掛程式失敗",
-		cardLists: (count: number) => (count === 1 ? `已列出外掛程式` : `已列出外掛程式 ${formatNumber(count)} 次`),
+		cardLists: (count: number, _place: "first" | "later") =>
+			count === 1 ? `已列出外掛程式` : `已列出外掛程式 ${formatNumber(count)} 次`,
 		cardErrorsReading: "正在讀取頁面錯誤",
 		cardErrorsRead: "已讀取頁面錯誤",
 		cardErrorsFailed: "讀取頁面錯誤失敗",
-		cardErrorsReads: (count: number) => (count === 1 ? `已讀取頁面錯誤` : `已讀取頁面錯誤 ${formatNumber(count)} 次`),
+		cardErrorsReads: (count: number, _place: "first" | "later") =>
+			count === 1 ? `已讀取頁面錯誤` : `已讀取頁面錯誤 ${formatNumber(count)} 次`,
 		cardTurningOn: (plugin: string) => `正在啟用 ${plugin}`,
 		cardTurningOnMany: (count: number) => `正在啟用 ${formatNumber(count)} 個外掛程式`,
 		cardTurningOff: (plugin: string) => `正在停用 ${plugin}`,
@@ -48,34 +51,37 @@ export const catalog = {
 		cardSwitching: "正在切換外掛程式",
 		cardSwitched: "已切換外掛程式",
 		cardSwitchFailed: "切換失敗",
-		cardSwitches: (count: number) => (count === 1 ? `已切換外掛程式` : `已切換外掛程式 ${formatNumber(count)} 次`),
+		cardSwitches: (count: number, _place: "first" | "later") =>
+			count === 1 ? `已切換外掛程式` : `已切換外掛程式 ${formatNumber(count)} 次`,
 		cardSourcesReading: "正在讀取外掛程式來源",
 		cardSourcesRead: "已讀取外掛程式來源",
 		cardSourcesFailed: "讀取外掛程式來源失敗",
-		cardSourcesReads: (count: number) =>
+		cardSourcesReads: (count: number, _place: "first" | "later") =>
 			count === 1 ? `已讀取外掛程式來源` : `已讀取外掛程式來源 ${formatNumber(count)} 次`,
 		cardChecking: "正在檢查外掛程式更新",
 		cardChecked: "已檢查外掛程式更新",
 		cardCheckFailed: "檢查外掛程式更新失敗",
-		cardChecks: (count: number) =>
+		cardChecks: (count: number, _place: "first" | "later") =>
 			count === 1 ? `已檢查外掛程式更新` : `已檢查外掛程式更新 ${formatNumber(count)} 次`,
 		cardInstalling: "正在安裝外掛程式",
 		cardInstalled: "已安裝外掛程式",
 		cardInstallFailed: "安裝失敗",
-		cardInstalls: (count: number) => (count === 1 ? `已安裝外掛程式` : `已安裝外掛程式 ${formatNumber(count)} 次`),
+		cardInstalls: (count: number, _place: "first" | "later") =>
+			count === 1 ? `已安裝外掛程式` : `已安裝外掛程式 ${formatNumber(count)} 次`,
 		cardRemoving: "正在移除外掛程式來源",
 		cardRemoved: "已移除外掛程式來源",
 		cardRemoveFailed: "移除失敗",
-		cardRemovals: (count: number) =>
+		cardRemovals: (count: number, _place: "first" | "later") =>
 			count === 1 ? `已移除外掛程式來源` : `已移除外掛程式來源 ${formatNumber(count)} 次`,
 		cardUpdating: "正在更新外掛程式",
 		cardUpdated: "已更新外掛程式",
 		cardUpdateFailed: "更新失敗",
-		cardUpdates: (count: number) => (count === 1 ? `已更新外掛程式` : `已更新外掛程式 ${formatNumber(count)} 次`),
+		cardUpdates: (count: number, _place: "first" | "later") =>
+			count === 1 ? `已更新外掛程式` : `已更新外掛程式 ${formatNumber(count)} 次`,
 		cardRetrying: "正在重試外掛程式來源",
 		cardRetried: "已重試外掛程式來源",
 		cardRetryFailed: "重試失敗",
-		cardRetries: (count: number) =>
+		cardRetries: (count: number, _place: "first" | "later") =>
 			count === 1 ? `已重試外掛程式來源` : `已重試外掛程式來源 ${formatNumber(count)} 次`,
 		cardInstallingSource: (source: string) => `正在安裝 ${source}`,
 		cardInstalledSource: (source: string) => `已安裝 ${source}`,
@@ -88,7 +94,8 @@ export const catalog = {
 		cardMaking: "正在建立新外掛程式",
 		cardMade: "已建立新外掛程式",
 		cardMakeFailed: "建立外掛程式失敗",
-		cardMakes: (count: number) => (count === 1 ? `已建立新外掛程式` : `已建立 ${formatNumber(count)} 個新外掛程式`),
+		cardMakes: (count: number, _place: "first" | "later") =>
+			count === 1 ? `已建立新外掛程式` : `已建立 ${formatNumber(count)} 個新外掛程式`,
 		itemPluginChanges: "外掛程式變更",
 		itemServer: "伺服器",
 		itemApplied: "已套用",
@@ -104,9 +111,9 @@ export const catalog = {
 		itemWorking: "處理中",
 		itemFailed: "失敗",
 		itemPlugins: "外掛程式",
-		itemOpenPlugins: "開啟外掛程式",
+		itemOpenPlugins: "開啟「外掛程式」",
 		toolsTitle: "外掛程式工具",
-		toolsNote: "代理可以變更此 Pi 上執行的內容。這些工具需要這部裝置的「工作」權限。",
+		toolsNote: "代理可以變更此 Pi 上執行的內容。這些工具需要這部裝置的「在此工作」權限。",
 		toolsHidden: "此處已停用：此處及下層的代理不會取得外掛程式工具。",
 		groupRuntime: "伺服器與診斷",
 		groupPlugins: "已安裝的外掛程式",

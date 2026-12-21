@@ -12,8 +12,8 @@ export const catalog = {
 		tickUse: "Enviar mensajes a los agentes de otras sesiones, leer sus respuestas y detenerlos",
 		tickEdit: "Activar y desactivar las herramientas de agente a agente",
 		toolsNote:
-			"El agente de una sesión envía mensajes a los agentes de las otras sesiones de su red de agentes, lee sus respuestas " +
-			"y los detiene: las sesiones que hay debajo del lugar desde el que se aplica esto. Los demás solo escriben a una sesión donde esta lo permite.",
+			"El agente de una sesión envía mensajes a los agentes de las otras sesiones de su red de agentes (las sesiones que " +
+			"hay debajo del lugar desde el que se aplica esto), lee sus respuestas y los detiene. Los demás solo pueden escribir a una sesión si esta lo permite.",
 		hiddenLine:
 			"Desactivado aquí: los agentes de aquí y de los lugares inferiores no envían mensajes a ninguna otra sesión, y ninguna se los envía a ellos.",
 		toolSend: "Enviar mensajes a otras sesiones",
@@ -25,7 +25,7 @@ export const catalog = {
 		inboxOpen: "De cualquier sesión de su red de agentes",
 		inboxReplies: "Solo respuestas a sus propios mensajes",
 		inboxDefault: "Su valor predeterminado",
-		inboxDefaultPrivate: "Su valor predeterminado mientras es Privado: solo respuestas",
+		inboxDefaultPrivate: "Su valor predeterminado mientras la sesión sea Privada: solo respuestas",
 		shareSession: (place: string) =>
 			"Las personas de aquí pueden enviar mensajes a las otras sesiones de la red de agentes de " +
 			`${place}, leer sus respuestas y detenerlas a través de su agente.`,

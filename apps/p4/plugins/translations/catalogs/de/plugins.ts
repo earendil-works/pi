@@ -9,17 +9,17 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.agent-to-agent": {
 			title: "Agent zu Agent",
 			description:
-				"Der Hauptagent einer Sitzung schreibt den Agenten anderer Sitzungen seines Netzes, liest ihre Antworten, stoppt sie und antwortet denen, die ihm geschrieben haben.",
+				"Der Hauptagent einer Sitzung schreibt den Agenten anderer Sitzungen seines Agentennetzwerks, stellt ihnen Fragen, stoppt sie und antwortet denen, die ihm geschrieben haben.",
 		},
 		"pi.auth": {
 			title: "Anmeldemethoden",
 			description:
-				"Anmeldeabläufe mit externen Diensten: Versuche und ihre Formulare, und Rückkehrer aus dem Browser auf Pis eigenem Callback.",
+				"Anmeldeabläufe mit externen Diensten: Versuche und ihre Formulare sowie Rückleitungen aus dem Browser, die Pis eigener Callback entgegennimmt.",
 		},
 		"pi.backup": {
 			title: "Sicherung",
 			description:
-				"Sicherungsziele, Hochladen und Wiederherstellung, und was eine Wiederherstellung über das wiederhergestellte Pi hinaus mitnimmt.",
+				"Sicherungsziele, Hochladen und Wiederherstellung sowie das, was eine Wiederherstellung zusätzlich zum wiederhergestellten Pi übernimmt.",
 		},
 		"pi.canvas": {
 			title: "Board",
@@ -52,7 +52,7 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.debug": {
 			title: "Sitzungsinfo",
 			description:
-				"Sitzungsinfo: ein Einblick zur Fehlersuche in eine Sitzung, ihre Unterhaltungen, den aufgelösten Prompt und die Werkzeuge, einen Ablauf jedes Laufs, ihre Durable-Tasks und Dokumente, und wo sie gespeichert ist.",
+				"Sitzungsinfo: ein Einblick zur Fehlersuche in eine Sitzung, ihre Unterhaltungen, den aufgelösten Prompt und die Werkzeuge, eine Aufzeichnung jedes Laufs, ihre Durable-Tasks und Dokumente, und wo sie gespeichert ist.",
 		},
 		"pi.docs": {
 			title: "Dokumentation",
@@ -77,7 +77,7 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.home": {
 			title: "Startseite",
 			description:
-				"Die Startseiten-App: der Start eines neuen Pi, die Einführung in Pi Roam, die App-Kacheln und die Karten beim ersten Start.",
+				"Die Startseiten-App: die Einführung in Pi Roam, der erste Start eines neuen Pi (ein Modellanbieter, gewählt neben den Dingen in Global) und die Startseite danach (Apps, die Dinge in Global, Modelle).",
 		},
 		"pi.host-bridge": {
 			title: "Desktop-App-Brücke",
@@ -86,7 +86,7 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.html-widgets": {
 			title: "HTML-Widgets",
 			description:
-				"HTML-Widgets, die die Agenten schreiben, jede Version behalten, jedes in einem abgeschotteten Rahmen gezeigt.",
+				"HTML-Widgets, die die Agenten schreiben, mit jeder Version aufbewahrt und jeweils in einem eigenen abgeschotteten Rahmen angezeigt.",
 		},
 		"pi.layout": {
 			title: "Bereichsanordnung",
@@ -95,7 +95,7 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.markdown-documents": {
 			title: "Markdown-Dokumente",
 			description:
-				"Markdown-Dokumente, die Agenten und Personen schreiben, jede Version behalten, mit Kommentaren an den Agenten der Sitzung.",
+				"Markdown-Dokumente, die Agenten und Personen schreiben, mit jeder Version aufbewahrt, mit Kommentaren, die an den Agenten der Sitzung gehen.",
 		},
 		"pi.mcp": {
 			title: "MCP-Server",
@@ -109,12 +109,13 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.model-tools": {
 			title: "Modellwerkzeuge",
-			description: "Die Bild- und Klassifikationswerkzeuge der Agenten, über die Modelle ihrer Modellanbieter.",
+			description:
+				"Die Werkzeuge der Agenten zum Erzeugen von Bildern und zum Klassifizieren, über die Modelle, die ihre Modellanbieter anbieten.",
 		},
 		"pi.onboarding": {
 			title: "Bau dein Pi",
 			description:
-				"Ein Gang durch dein echtes Pi für seine Eigentümer: die Dinge in Global, eine Sitzung und ihr Agent, ein Projekt, Plugins. „Zeig mir alles“ öffnet ihn aus Programmieren oder aus „App bauen“.",
+				"Eine Tour durch dein echtes Pi für seine Eigentümer: die Dinge in Global, eine Sitzung und ihr Agent, was er erstellt, und dein Pi auf deinem Handy. „Zeig mir alles“ öffnet sie von der Startseite oder aus einer neuen Sitzung in Programmieren.",
 		},
 		"pi.ports": {
 			title: "Portweiterleitungen",
@@ -122,7 +123,7 @@ export const pluginTexts: PluginTextsEntry = {
 				"Portweiterleitungen: ein Programm an einem Port eines Rechners, erreichbar unter einer eigenen Adresse, privat oder öffentlich.",
 		},
 		"pi.preferences": {
-			title: "Einstellungen",
+			title: "Präferenzen",
 			description:
 				"Versionierte persönliche Werte, ihre Bedienelemente und die Abschnitte, die Plugins den Einstellungen einer Person hinzufügen.",
 		},
@@ -138,7 +139,7 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.public-address": {
 			title: "Öffentliche Adresse",
 			description:
-				"Die Hostnamen, auf denen dieses Pi außer localhost antwortet, etwa der, den ein Reverse Proxy oder Tunnel an dieses Pi weiterleitet.",
+				"Die Hostnamen, unter denen dieses Pi außer localhost antwortet, etwa der, den ein Reverse Proxy oder Tunnel an dieses Pi weiterleitet.",
 		},
 		"pi.radius": {
 			title: "Radius",
@@ -151,12 +152,12 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.search": {
 			title: "Sitzungssuche",
-			description: "Suche in den Unterhaltungen der Sitzungen, aus einem Index neben den Daten des Pi.",
+			description: "Suche in den Unterhaltungen der Sitzungen, über einen Index, der neben den Daten des Pi liegt.",
 		},
 		"pi.secrets": {
-			title: "Geheimnisse",
+			title: "Zugangsdaten",
 			description:
-				"Verschlüsselte Werte, Wiederherstellungsschlüssel und der Wechsel zwischen Datei, macOS-Schlüsselbund und Plugin-Tresoren.",
+				"Verschlüsselte Werte, Wiederherstellungsschlüssel und der Wechsel zwischen Dateitresor, macOS-Schlüsselbund und Plugin-Tresoren.",
 		},
 		"pi.sessions": { title: "Sitzungen", description: "Die Arbeitsbereichsart Sitzung und ihr Agent." },
 		"pi.shell-env": {
@@ -198,7 +199,8 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.transcript": {
 			title: "Unterhaltung",
-			description: "Die Unterhaltung und das Eingabefeld, mit seinen Knöpfen, Vervollständigungen und Anhängen.",
+			description:
+				"Die Unterhaltung und das Eingabefeld, mit seinen Schaltflächen, Vervollständigungen und Anhängen.",
 		},
 		"pi.vcs": {
 			title: "Versionsverwaltung",

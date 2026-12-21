@@ -1,6 +1,6 @@
 // Simplified Chinese catalog for pi.commands.
 
-import { formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
+import { formatNumber, formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/commands";
 
 const RESULT_FORMATS = {
@@ -30,8 +30,8 @@ export const catalog = {
 		removeChip: (label: string) => `从 ${label} 返回`,
 		failed: (title: string, why: string) => `${title} 未能完成：${why}`,
 		editorTitle: "键盘快捷键",
-		editorSummary: (count: number) => `你更改了 ${count} 个命令`,
-		editorSkipped: (count: number) => `已跳过 ${count} 项更改`,
+		editorSummary: (count: number) => `你更改了 ${formatNumber(count)} 个命令`,
+		editorSkipped: (count: number) => `已跳过 ${formatNumber(count)} 项更改`,
 		editorSearch: "搜索命令",
 		editorByKeys: "通过按键搜索",
 		editorPressKeys: "请按键…",
@@ -65,7 +65,7 @@ export const catalog = {
 		editorOnly: (title: string) => `正在显示 ${title}`,
 		editorShowAll: "显示所有命令",
 		editorNoMatch: "没有匹配的命令。",
-		editorTools: "导入、导出、以 JSON 编辑",
+		editorTools: "导入、导出、以 JSON 格式编辑",
 		editorEditJson: "以 JSON 格式编辑",
 		editorExport: "导出",
 		editorImport: "导入",
@@ -84,7 +84,7 @@ export const catalog = {
 		editorArgsJsonOptional: "此快捷键传给命令的值，JSON 格式；留空表示无",
 		editorArgsNeeded: "此命令需要一个值",
 		editorArgsRefused: (reason: string) => `命令不接受此值：${reason}`,
-		editorShowAllKeys: (count: number) => `显示全部 ${count} 个快捷键`,
+		editorShowAllKeys: (count: number) => `显示全部 ${formatNumber(count)} 个快捷键`,
 		editorShowFewerKeys: "收起快捷键",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

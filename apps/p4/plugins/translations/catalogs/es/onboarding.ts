@@ -1,6 +1,6 @@
 // Spanish catalog for pi.onboarding.
 
-import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
+import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/onboarding";
 
 export const catalog = {
@@ -18,7 +18,7 @@ export const catalog = {
 		onlyOwners: "Solo los propietarios pueden hacer este recorrido.",
 		global: "Global",
 		slotLabel: "Un proveedor de modelos: el elemento que estás añadiendo",
-		modelsCount: (count: number) => `${count} modelos`,
+		modelsCount: (count: number) => (count === 1 ? "1 modelo" : `${formatNumber(count)} modelos`),
 		addProvider: "Añadir otro proveedor",
 		providerPickModel: "Elige el modelo con el que empiezan las sesiones nuevas.",
 		blockAgent: "Agente",

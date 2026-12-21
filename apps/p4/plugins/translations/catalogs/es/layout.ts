@@ -1,6 +1,6 @@
 // Spanish catalog for pi.layout.
 
-import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
+import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/web/layout";
 
 export const catalog = {
@@ -13,7 +13,7 @@ export const catalog = {
 		closeOthers: "Cerrar las demás",
 		closeRight: "Cerrar las de la derecha",
 		closeAll: "Cerrar todas",
-		openTabs: (count: number) => `Pestañas · ${count}`,
+		openTabs: (count: number) => `Pestañas · ${formatNumber(count)}`,
 		unseen: "Nuevo",
 		tabs: "Pestañas",
 		groupMenu: "Acciones de pestañas",

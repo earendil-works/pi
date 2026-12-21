@@ -21,7 +21,7 @@ export const catalog = {
 		yourName: "내 이름",
 		yourNameHint: "여기 있는 다른 사용자에게 보이는 이름입니다.",
 		join: "참여",
-		refusedInvalid: "이미 사용되었거나 유효한 초대 링크가 아닙니다.",
+		refusedInvalid: "이 링크는 이미 사용되었거나 유효한 초대 링크가 아닙니다.",
 		refusedExpired: "만료된 링크입니다. 링크를 보낸 사람에게 새 링크를 요청하세요.",
 		refusedGone: "이 링크가 가리키는 위치가 더 이상 없습니다.",
 		refusedInviter:
@@ -33,14 +33,14 @@ export const catalog = {
 		relayedSignInFailed: "이 Pi에 로그인하지 못했습니다. 새로 고쳐 다시 시도하세요.",
 		signInAnotherDevice: "다른 기기에서 로그인",
 		deviceLinkHint:
-			"일회용 링크로 브라우저나 기기 하나를 내 계정으로 더 로그인할 수 있습니다. 그 기기에서 링크를 열거나 QR 코드를 스캔하세요.",
+			"일회용 링크로 다른 브라우저나 기기 하나를 내 계정으로 로그인시킬 수 있습니다. 그 기기에서 링크를 열거나 QR 코드를 스캔하세요.",
 		deviceLinkHere:
-			"일회용 링크로 이 기기에서만 브라우저 하나를 내 계정으로 더 로그인할 수 있습니다. 이 Pi에는 다른 기기가 접속할 수 있는 호스트 이름이 없습니다.",
+			"일회용 링크로 이 기기의 다른 브라우저 하나만 내 계정으로 로그인시킬 수 있습니다. 이 Pi에는 다른 기기가 접속할 수 있는 호스트 이름이 없습니다.",
 		newDeviceLink: "새 링크 만들기",
 		deviceLinkOpen: (until: number) =>
 			`${formatTime(until, UNTIL)} 전에 다른 기기에서 이 링크를 여세요. 링크는 한 번만 작동하며, 새 링크를 만들면 대체됩니다.`,
 		deviceLinkLabel: "로그인 링크",
-		deviceLinkQr: "QR 코드로 된 로그인 링크",
+		deviceLinkQr: "로그인 링크 QR 코드",
 		deviceLinkOpenHere: (until: number) =>
 			`${formatTime(until, UNTIL)} 전에 이 기기의 다른 브라우저에서 이 링크를 여세요. 링크는 한 번만 작동하며, 새 링크를 만들면 대체됩니다.`,
 		deviceLinkExpired: "링크가 만료되었습니다. 새 링크를 만드세요.",

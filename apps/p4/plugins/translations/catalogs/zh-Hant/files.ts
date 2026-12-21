@@ -42,7 +42,7 @@ export const catalog = {
 		attachRefused: "您沒有上傳到這台機器的權限。",
 		attachNowhere: "沒有可上傳的機器。",
 		attachLost: "連線已中斷。",
-		attachAnswered: (status: number) => `機器回應了 ${status}。`,
+		attachAnswered: (status: number) => `機器回應狀態碼 ${status}。`,
 		tooLarge: "無法在此顯示此檔案。",
 		imageFailed: "無法顯示此圖片。",
 		pictureShow: (name: string) => `檢視 ${name}`,

@@ -8,14 +8,14 @@ export const catalog = {
 	locale: "ko",
 	messages: {
 		noWork:
-			"변경 사항 적용, 다시 시작, 플러그인 켜고 끄기, 플러그인 소스 변경에는 이 세션의 에이전트가 이 기기에서 작업할 권한이 필요합니다.",
+			"플러그인 변경 사항 적용, 서버 다시 시작, 플러그인 켜고 끄기, 플러그인 소스 변경에는 이 세션의 에이전트가 이 기기에서 작업할 권한이 필요합니다.",
 		notStartable: (problems: string) =>
-			`다시 시작하지 않았습니다. 체크아웃의 현재 상태로는 서버가 시작되지 않으므로 서버는 계속 실행됩니다. ${problems}`,
+			`다시 시작하지 않았습니다. 지금 체크아웃으로는 서버가 시작되지 않아 기존 서버가 계속 실행됩니다. ${problems}`,
 		olderBase:
-			"다시 시작하지 않았습니다. 서버가 제어 플러그인보다 오래된 베이스로 실행 중이므로 서버는 계속 실행됩니다. " +
+			"다시 시작하지 않았습니다. 서버가 제어 플러그인보다 오래된 베이스로 실행 중이어서 그대로 계속 실행됩니다. " +
 			"서버 머신의 터미널에서 pi-roam restart로 한 번 다시 시작하세요.",
 		policyRefuses: (problems: string) =>
-			`다시 시작하지 않았습니다. 기기 정책에 시작을 거부할 문제가 있으므로 서버는 계속 실행됩니다.\n${problems}`,
+			`다시 시작하지 않았습니다. 기기 정책에 서버 시작을 막는 문제가 있어 기존 서버가 계속 실행됩니다.\n${problems}`,
 		cardApplying: "플러그인 변경 사항 적용 중",
 		cardApplied: "플러그인 변경 사항 적용 완료",
 		cardApplyFailed: "적용 실패",
@@ -48,11 +48,11 @@ export const catalog = {
 		cardTurnedOnMany: (count: number) => `플러그인 ${formatNumber(count)}개 켜기 완료`,
 		cardTurnedOff: (plugin: string) => `${plugin} 끄기 완료`,
 		cardTurnedOffMany: (count: number) => `플러그인 ${formatNumber(count)}개 끄기 완료`,
-		cardSwitching: "플러그인 전환 중",
-		cardSwitched: "플러그인 전환 완료",
-		cardSwitchFailed: "전환 실패",
+		cardSwitching: "플러그인 켜고 끄는 중",
+		cardSwitched: "플러그인 켜고 끄기 완료",
+		cardSwitchFailed: "켜고 끄기 실패",
 		cardSwitches: (count: number) =>
-			count === 1 ? `플러그인 전환 완료` : `플러그인 ${formatNumber(count)}번 전환 완료`,
+			count === 1 ? `플러그인 켜고 끄기 완료` : `플러그인 켜고 끄기 ${formatNumber(count)}번 완료`,
 		cardSourcesReading: "플러그인 소스 읽는 중",
 		cardSourcesRead: "플러그인 소스 읽기 완료",
 		cardSourcesFailed: "플러그인 소스 읽기 실패",

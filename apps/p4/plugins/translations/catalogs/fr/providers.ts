@@ -65,12 +65,12 @@ export const catalog = {
 		noneFound: "Aucun modèle trouvé.",
 		notAvailable: "Non disponible ici",
 		noProviders:
-			"Aucun modèle ici : un fournisseur de modèles de cet espace de travail ou d’un niveau supérieur les fournit",
+			"Aucun modèle ici : ils viennent d’un fournisseur de modèles de cet espace de travail ou d’un niveau supérieur",
 		noModelsHere:
-			"Aucun modèle ici : un fournisseur de modèles de cet emplacement ou d’un niveau supérieur les fournit.",
+			"Aucun modèle ici : ils viennent d’un fournisseur de modèles de cet emplacement ou d’un niveau supérieur.",
 		addProvider: "Ajouter un fournisseur de modèles",
 		noModelsNotice: (noProviders: string) =>
-			`${noProviders}. Les messages restent sans réponse tant qu’aucun fournisseur n’en fournit.`,
+			`${noProviders}. Les messages restent sans réponse tant qu’aucun fournisseur n’en propose.`,
 		modelGone: (model: string) =>
 			`${model} n’est plus proposé ici : les messages restent sans réponse tant qu’aucun autre modèle n’est choisi.`,
 		thinkingLevel: "Niveau de réflexion",
@@ -99,7 +99,7 @@ export const catalog = {
 		checkAppKeys:
 			"Définissez la clé via « Se connecter » et les en-têtes dans leurs lignes, pas dans la configuration.",
 		checkAdminLiteral:
-			'Une clé dans un fichier que tout utilisateur de cette machine peut lire : utilisez plutôt "$NAME" ou "!command".',
+			'Une clé dans un fichier que n’importe qui sur cette machine peut lire : utilisez plutôt "$NAME" ou "!command".',
 		checkModelTwice: (at: number) => `Le modèle ${at} figure deux fois.`,
 		checkModelKey: "Un modèle ou un remplacement ne prend pas de clé : définissez-la sur le fournisseur.",
 		checkModelHeaders:
@@ -119,13 +119,13 @@ export const catalog = {
 			"Les modèles de ce point de terminaison viennent de sa configuration : ajoutez-les dans ses paramètres.",
 		composeNoApi: (model: string) => `Modèle ${model} : aucun "api", ni sur le fournisseur ni sur le modèle.`,
 		composeNoAddress: (model: string) => `Modèle ${model} : aucun "baseUrl", ni sur le fournisseur ni sur le modèle.`,
-		keyMissing: (names: string) => `Sa clé lit ${names}, qui n’est pas défini dans le shell de connexion.`,
+		keyMissing: (names: string) => `Sa clé est lue dans ${names}, qui n’est pas défini dans le shell de connexion.`,
 		keyFailed: "La commande de sa clé a échoué.",
 		keyStopped: "Les variables du shell de connexion ne peuvent pas être lues pour le moment.",
 		headerMissing: (header: string, names: string) =>
-			`L’en-tête ${header} lit ${names}, qui n’est pas défini dans le shell de connexion.`,
+			`L’en-tête ${header} est lu dans ${names}, qui n’est pas défini dans le shell de connexion.`,
 		headerFailed: (header: string) => `La commande de l’en-tête ${header} a échoué.`,
-		keySlow: "Sa clé a mis trop de temps.",
+		keySlow: "La lecture de sa clé a pris trop de temps.",
 		configStale: "La configuration de ce modèle a changé entre-temps. Réessayez.",
 		keySwitched: "Sa clé a changé pendant la requête. Réessayez.",
 		addressChanged: "Reconnectez-vous : son adresse a changé.",
@@ -175,9 +175,9 @@ export const catalog = {
 		bearerHeader: "En-tête Bearer",
 		bearerHeaderHint: "Envoie la clé sous la forme Authorization: Bearer.",
 		editAsJson: "Modifier en JSON",
-		editAsJsonHint: "L’entrée du fournisseur dans pi, sans la clé ni les en-têtes du fournisseur",
+		editAsJsonHint: "L’entrée de fournisseur de pi, sans la clé ni les en-têtes du fournisseur",
 		notJson: (problem: string) => `JSON non valide : ${problem}`,
-		jsonNotObject: "Entrée de fournisseur non valide : il faut un objet de ses champs.",
+		jsonNotObject: "Entrée de fournisseur non valide : il faut un objet contenant ses champs.",
 		save: "Enregistrer",
 		key: "Clé",
 		keyStored: "Connecté",

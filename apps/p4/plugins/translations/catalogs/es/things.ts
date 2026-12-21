@@ -24,7 +24,7 @@ export const catalog = {
 		tickHide: "Desactivar",
 		tickRename: "Renombrar",
 		tickShare: "Compartir",
-		tickSetHome: "Establecer la página de inicio para todos",
+		tickSetHome: "Elegir la app de inicio para todos",
 		tickChange: "Gestionar el grupo",
 		requestPlaceUnavailable: "El espacio de trabajo no está disponible.",
 		requestAskerUnavailable: "La persona que lo solicita ya no está disponible.",
@@ -51,7 +51,7 @@ export const catalog = {
 		machineOwnerStays:
 			"El propietario de este Pi sigue siendo propietario: el enlace de propietario inicia sesión con su cuenta.",
 		fromAboveOnly: "Aquí solo se pueden desactivar o activar elementos heredados.",
-		staysPrivate: "Esto sigue siendo privado mientras sus agentes tengan un rol fuera de él.",
+		staysPrivate: "Este lugar sigue siendo Privado mientras sus agentes tengan un rol fuera de él.",
 		ownerRow: "El rol de un propietario en Global viene de ser propietario: no se puede cambiar aquí.",
 		roleUnknown: "Este rol no se ofrece aquí.",
 		noRoleThere: "No tiene ningún rol aquí: dale uno primero.",
@@ -67,8 +67,8 @@ export const catalog = {
 		needsParticipant: "Esto requiere el rol Participante aquí.",
 		needsEditor: "Esto requiere el rol Editor aquí.",
 		needsAdmin: "Esto requiere el rol Administrador aquí.",
-		makePrivateNeedsAdmin: "Los agentes solo crean esto como privado donde tienen el rol Administrador.",
-		elevationEnded: "Elige un final que esté en el futuro.",
+		makePrivateNeedsAdmin: "Los agentes solo crean esto como Privado donde tienen el rol Administrador.",
+		elevationEnded: "Elige un fin que aún no haya pasado.",
 		oneHere: "Este lugar ya tiene uno: edítalo.",
 		notWorkspaceBelow: "Esto no es un espacio de trabajo inferior a este.",
 		stillMaking: "Esto aún se está configurando. Vuelve a intentarlo en un momento.",
@@ -87,8 +87,8 @@ export const catalog = {
 		keptStaysAdmin: (file: string) => `Establecido por el administrador de este equipo en ${file}.`,
 		keptStaysOrganization: (file: string) => `Establecido por tu organización en ${file}.`,
 		staleConfig: "Su archivo de configuración cambió mientras tanto: se aplica el estado más reciente.",
-		keptOtherwise: "Otro elemento ya tiene este id: no se toma de este archivo.",
-		keptChanged: "Esto ya no se toma de este archivo.",
+		keptOtherwise: "Otro elemento ya tiene este id: este archivo no lo mantiene.",
+		keptChanged: "Este archivo ya no mantiene esto.",
 		requirementLost: "No se pudo crear: algo que necesita ya no está disponible para ti. Vuelve a intentarlo.",
 		aThing: "Un elemento",
 		workspaces: "Espacios de trabajo",
@@ -166,10 +166,10 @@ export const catalog = {
 					: "Lo mantiene la política del dispositivo.",
 		policyKeptInside: (by: string) =>
 			by === "pi"
-				? "Algo de su interior lo mantiene pi.json: sácalo primero."
+				? "Contiene algo mantenido por pi.json: sácalo primero."
 				: by === "organization"
-					? "Algo de su interior lo mantiene la política de tu organización: sácalo primero."
-					: "Algo de su interior lo mantiene la política del dispositivo: sácalo primero.",
+					? "Contiene algo mantenido por la política de tu organización: sácalo primero."
+					: "Contiene algo mantenido por la política del dispositivo: sácalo primero.",
 		renameFailed: (why: string) => `No funcionó: ${why}`,
 		textTooLong: "El texto superaría la longitud permitida.",
 		textUnconfirmed:

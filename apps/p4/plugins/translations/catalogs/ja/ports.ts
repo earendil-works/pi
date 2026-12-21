@@ -29,7 +29,7 @@ export const catalog = {
 		copyDetails: "詳細をコピー",
 		detailsOf: (name: string) => `${name}の詳細`,
 		closeHint: "転送を終了すると、そのリンクからはアクセスできなくなります。",
-		badName: (max: number) => `${max}文字以内で入力してください。`,
+		badName: (max: number) => `${formatNumber(max)}文字以内で入力してください。`,
 		noForwards: "転送中のポートはありません。",
 		forwardPort: "ポートを転送",
 		port: "ポート",
@@ -73,6 +73,6 @@ export const catalog = {
 		noCarrier: "このマシンはポートを転送できません。",
 		ownerOnly: "ポート転送の開始、変更、終了はオーナーだけが行えます。転送はオーナーのアカウントで行われるためです。",
 		notLetIn: "ここでこのマシンのポート転送を表示する権限がありません。",
-		noMachine: "この会話はどのマシンでも動作していないため、転送するポートがありません。",
+		noMachine: "この会話はどのマシンでも作業していないため、転送するポートがありません。",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

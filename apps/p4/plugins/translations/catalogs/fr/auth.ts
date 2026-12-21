@@ -26,10 +26,10 @@ export const catalog = {
 		pasteReturn: (address: string) =>
 			`Après la connexion, votre navigateur affiche une page qui ne se charge pas (${address}). Copiez l’adresse de cette page et collez-la ici.`,
 		chooseMethod: "Comment voulez-vous vous connecter ?",
-		withBrowser: "Se connecter avec le navigateur",
+		withBrowser: "Se connecter avec votre navigateur",
 		pasteCode: "Coller plutôt un code",
 		codeElsewhere: "Utiliser un code sur un autre appareil",
-		enterpriseAddress: "Votre adresse GitHub Enterprise. Laissez vide pour github.com.",
+		enterpriseAddress: "Votre adresse GitHub Enterprise. Laissez ce champ vide pour github.com.",
 		pasteProviderCode: (provider: string) => `Connectez-vous là-bas, puis collez le code qu’affiche ${provider}.`,
 		pasteAddress: "Si votre navigateur arrive sur une page qui ne s’ouvre pas, copiez son adresse et collez-la ici.",
 		finishing: "Finalisation de la connexion…",
@@ -51,7 +51,7 @@ export const catalog = {
 		portTaken: (provider: string) =>
 			`Une autre tentative de connexion à ${provider} est toujours en attente sur ce Pi. Terminez-la ou annulez-la, puis réessayez.`,
 		notEnterprise:
-			"Ce n’est pas une adresse GitHub Enterprise. Réessayez avec une adresse comme company.ghe.com, ou laissez vide.",
+			"Ce n’est pas une adresse GitHub Enterprise. Réessayez avec une adresse comme company.ghe.com, ou laissez le champ vide.",
 		codeRanOut: "Le code a expiré avant votre connexion. Réessayez pour obtenir un nouveau code.",
 		clockDrift: (provider: string) =>
 			`Le code a expiré avant que ${provider} ne confirme votre connexion. Vérifiez l’horloge de ce Pi, puis reconnectez-vous.`,
@@ -59,7 +59,7 @@ export const catalog = {
 		cancelled: "La connexion a été annulée.",
 		slowAnswer: (provider: string) => `${provider} a mis trop de temps à répondre. Reconnectez-vous.`,
 		noCodeSignIn: (provider: string) =>
-			`${provider} ne permet pas de se connecter avec un code ici. Connectez-vous plutôt avec le navigateur.`,
+			`${provider} ne permet pas de se connecter avec un code ici. Connectez-vous plutôt avec votre navigateur.`,
 		noApiKey: (provider: string) =>
 			`${provider} n’a fourni aucune clé d’API à Pi. Terminez la configuration de votre compte là-bas, puis réessayez.`,
 		notAccepted: (provider: string) => `${provider} n’a pas accepté votre connexion. Reconnectez-vous.`,

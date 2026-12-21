@@ -7,7 +7,7 @@ export const catalog = {
 	namespace: "pi.git",
 	locale: "ja",
 	messages: {
-		failed: (words: string) => `Gitが失敗しました：${words}`,
+		failed: (words: string) => `Gitの実行に失敗しました：${words}`,
 		badRevision: "この範囲は現在リポジトリのリビジョンに含まれていません。再読み込みしてください。",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

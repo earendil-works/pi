@@ -1,6 +1,6 @@
 // Japanese catalog for pi.home.
 
-import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
+import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/home";
 
 const LIST = new Intl.ListFormat("ja", { type: "conjunction" });
@@ -10,16 +10,17 @@ export const catalog = {
 	locale: "ja",
 	messages: {
 		app: "ホーム",
-		taglineCraft: "何でも作れる、",
-		taglineWith: "誰とでも、",
+		taglineCraft: "何でも作れる",
+		taglineWith: "誰とでも",
 		taglineWhere: "どこでも",
-		tagline: (phrases: readonly string[]) => phrases.join(""),
+		// Japanese puts "with anyone, anywhere" before the verb phrase.
+		tagline: (phrases: readonly string[]) => `${phrases[1]}、${phrases[2]}、${phrases[0]}`,
 		heroLabel: (line: string) => `Pi Roam：${line}`,
 		coding: "コーディング",
 		ready: "準備完了",
-		mapLabel: "自分のPi：そのアプリと、グローバルにあるアイテム",
+		mapLabel: "自分のPi：アプリと、グローバルにあるアイテム",
 		slotLabel: "モデルプロバイダー：追加中のアイテム",
-		addingProvider: "アイテムを追加しています：モデルプロバイダーです。",
+		addingProvider: "アイテム（モデルプロバイダー）を追加しています。",
 		othersLine: (names: readonly string[]) => `グローバルには、すでに${LIST.format(names)}などのアイテムもあります。`,
 		showInGlobal: (name: string) => `${name}：グローバルで表示`,
 		addedLead: "グローバルに追加しました：",
@@ -31,7 +32,7 @@ export const catalog = {
 		pickProvider: "モデルプロバイダーを選択",
 		signInRadius: "Radiusにサインイン",
 		signInOpenRouter: "OpenRouterでサインイン",
-		radiusWhy: "Piに機能、管理、効率を追加できます。",
+		radiusWhy: "さらなる機能、管理性、効率でPiを拡張できます。",
 		radiusPoints: "推論、ローミング、マルチプレイヤー。",
 		pointInference: "推論",
 		pointRoaming: "ローミング",
@@ -43,7 +44,7 @@ export const catalog = {
 		showFewerProviders: "表示するモデルプロバイダーを減らす",
 		waitingSignIn: "サインインを待っています…",
 		cancel: "キャンセル",
-		signedInModels: (count: number) => `サインイン済み · ${count}個のモデル`,
+		signedInModels: (count: number) => `サインイン済み · ${formatNumber(count)}個のモデル`,
 		signedIn: "サインイン済み",
 		enableRadiusModels: "Radiusのモデルを有効化",
 		radiusModelsOff: "Radiusのモデルはオフです。「グローバル → Radius接続」でオンにしてください。",
@@ -56,16 +57,16 @@ export const catalog = {
 		backupsOfPi: "このPiのバックアップ",
 		on: "オン",
 		machines: "マシン",
-		fromRadius: (count: number) => `このデバイス · Radiusから${count}台`,
+		fromRadius: (count: number) => `このデバイス · Radiusから${formatNumber(count)}台`,
 		radiusAccount: (user: string, organization: string) => `${user}（${organization}）`,
 		welcome: (name: string) => `ようこそ、${name}さん`,
-		squareInherited: (name: string) => `${name}、継承`,
-		squareDisabledHere: (name: string) => `${name}、ここでは無効`,
+		squareInherited: (name: string) => `${name}（継承）`,
+		squareDisabledHere: (name: string) => `${name}（ここでは無効）`,
 		models: "モデル",
 		loadingModels: "モデルを読み込み中…",
 		modelsUnavailable: "モデルを利用できません",
 		noModels: "利用できるモデルはありません",
-		modelsCount: (count: number) => `${count}個のモデル`,
+		modelsCount: (count: number) => `${formatNumber(count)}個のモデル`,
 		addProvider: "プロバイダーを追加",
 		addMoreProviders: "プロバイダーをさらに追加",
 		backToModels: "モデルに戻る",

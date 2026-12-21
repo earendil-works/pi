@@ -11,7 +11,7 @@ export const catalog = {
 		hiddenLine: "Désactivé ici : les agents d’ici et en dessous n’ont aucun outil de contexte.",
 		tickRead: "Voir quels outils de contexte sont activés",
 		tickUse: "Utiliser les outils de contexte activés",
-		tickEdit: "Activer les outils de contexte et modifier leurs valeurs",
+		tickEdit: "Activer ou désactiver les outils de contexte et modifier leurs valeurs",
 		toolsNote:
 			"Les agents peuvent rechercher et lire les messages précédents de leur propre conversation, même après un compactage ou une passation.",
 		toolSearch: "Rechercher dans les messages précédents",
@@ -21,7 +21,7 @@ export const catalog = {
 		searchLimit: "Limite de recherche par défaut",
 		searchLimitLine: "Les agents peuvent demander une limite différente pour chaque recherche.",
 		hits: (count: number) => (count <= 1 ? `${formatNumber(count)} résultat` : `${formatNumber(count)} résultats`),
-		cardSearched: "Historique de la conversation recherché",
+		cardSearched: "Recherche effectuée dans l’historique de la conversation",
 		cardSearching: "Recherche dans l’historique de la conversation",
 		cardRead: "Historique de la conversation lu",
 		cardReading: "Lecture de l’historique de la conversation",

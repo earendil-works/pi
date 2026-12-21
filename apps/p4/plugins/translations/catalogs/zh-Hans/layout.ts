@@ -1,6 +1,6 @@
 // Simplified Chinese catalog for pi.layout.
 
-import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
+import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/web/layout";
 
 export const catalog = {
@@ -13,7 +13,7 @@ export const catalog = {
 		closeOthers: "关闭其他",
 		closeRight: "关闭右侧",
 		closeAll: "全部关闭",
-		openTabs: (count: number) => `标签页 · ${count}`,
+		openTabs: (count: number) => `标签页 · ${formatNumber(count)}`,
 		unseen: "新",
 		tabs: "标签页",
 		groupMenu: "标签页操作",

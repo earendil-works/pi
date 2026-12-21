@@ -1,6 +1,6 @@
 // Spanish catalog for pi.commands.
 
-import { formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
+import { formatNumber, formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/commands";
 
 const RESULT_FORMATS = {
@@ -25,14 +25,14 @@ export const catalog = {
 		resultTime: (at: number, format: keyof typeof RESULT_FORMATS) => formatTime(at, RESULT_FORMATS[format]),
 		nothingFound: "No se encontró nada",
 		searching: "Buscando…",
-		more: (title: string) => `Más de ${title}`,
-		changeKeys: "Cambiar teclas…",
+		more: (title: string) => `Más opciones de ${title}`,
+		changeKeys: "Cambiar atajos de teclado…",
 		removeChip: (label: string) => `Salir de ${label}`,
 		failed: (title: string, why: string) => `${title} no funcionó: ${why}`,
 		editorTitle: "Atajos de teclado",
 		editorSummary: (count: number) =>
-			count === 1 ? "1 comando cambiado por ti" : `${count} comandos cambiados por ti`,
-		editorSkipped: (count: number) => (count === 1 ? "1 cambio omitido" : `${count} cambios omitidos`),
+			count === 1 ? "1 comando cambiado por ti" : `${formatNumber(count)} comandos cambiados por ti`,
+		editorSkipped: (count: number) => (count === 1 ? "1 cambio omitido" : `${formatNumber(count)} cambios omitidos`),
 		editorSearch: "Buscar comandos",
 		editorByKeys: "Buscar pulsando teclas",
 		editorPressKeys: "Pulsa teclas…",
@@ -65,7 +65,7 @@ export const catalog = {
 			`${path} tiene un cambio que no se puede usar; siguen vigentes sus últimas teclas válidas.`,
 		editorPiSkipped: (path: string, command: string, reason: string) => `${path} omite ${command}: ${reason}`,
 		editorUnknown: "Ningún complemento declara este comando",
-		editorUnknownGroup: "Sin declarar por ningún complemento",
+		editorUnknownGroup: "No declarados por ningún complemento",
 		editorOnly: (title: string) => `Mostrando ${title}`,
 		editorShowAll: "Mostrar todos los comandos",
 		editorNoMatch: "Ningún comando coincide.",
@@ -88,7 +88,7 @@ export const catalog = {
 		editorArgsJsonOptional: "El valor que la tecla da al comando, como JSON; vacío para ninguno",
 		editorArgsNeeded: "Este comando necesita un valor",
 		editorArgsRefused: (reason: string) => `El comando no acepta este valor: ${reason}`,
-		editorShowAllKeys: (count: number) => `Mostrar las ${count} teclas`,
+		editorShowAllKeys: (count: number) => `Mostrar las ${formatNumber(count)} teclas`,
 		editorShowFewerKeys: "Mostrar menos teclas",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

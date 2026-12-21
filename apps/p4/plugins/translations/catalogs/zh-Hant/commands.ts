@@ -1,6 +1,6 @@
 // Traditional Chinese catalog for pi.commands.
 
-import { formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
+import { formatNumber, formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/commands";
 
 const RESULT_FORMATS = {
@@ -30,8 +30,8 @@ export const catalog = {
 		removeChip: (label: string) => `離開 ${label}`,
 		failed: (title: string, why: string) => `${title} 執行失敗：${why}`,
 		editorTitle: "鍵盤快速鍵",
-		editorSummary: (count: number) => `您已變更 ${count} 個指令`,
-		editorSkipped: (count: number) => `已略過 ${count} 項變更`,
+		editorSummary: (count: number) => `您已變更 ${formatNumber(count)} 個指令`,
+		editorSkipped: (count: number) => `已略過 ${formatNumber(count)} 項變更`,
 		editorSearch: "搜尋指令",
 		editorByKeys: "按下按鍵來搜尋",
 		editorPressKeys: "請按下按鍵…",
@@ -53,8 +53,8 @@ export const catalog = {
 		editorAddShort: "新增",
 		editorCancel: "取消",
 		editorSave: "儲存",
-		editorPiProblem: (reason: string) => `此 Pi 的 keybindings.json 在這裡已略過：${reason}`,
-		editorPolicyProblem: (reason: string) => `裝置原則的 keybindings.json 在這裡已略過：${reason}`,
+		editorPiProblem: (reason: string) => `此處已略過此 Pi 的 keybindings.json：${reason}`,
+		editorPolicyProblem: (reason: string) => `此處已略過裝置原則的 keybindings.json：${reason}`,
 		editorYourProblem: (reason: string) => `已略過您的變更：${reason}`,
 		editorFileHeld: (path: string, problems: string) =>
 			`無法讀取 ${path}：${problems}。目前沿用其最後一次有效的按鍵設定。`,
@@ -84,8 +84,8 @@ export const catalog = {
 		editorArgsJson: "按鍵傳給指令的值，以 JSON 表示",
 		editorArgsJsonOptional: "按鍵傳給指令的值，以 JSON 表示；留空表示無",
 		editorArgsNeeded: "此指令需要一個值",
-		editorArgsRefused: (reason: string) => `此指令不接受這個值：${reason}`,
-		editorShowAllKeys: (count: number) => `顯示全部 ${count} 個按鍵`,
+		editorArgsRefused: (reason: string) => `此指令不接受此值：${reason}`,
+		editorShowAllKeys: (count: number) => `顯示全部 ${formatNumber(count)} 個按鍵`,
 		editorShowFewerKeys: "顯示較少按鍵",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

@@ -48,7 +48,7 @@ export const catalog = {
 		duration,
 		moment: (at: number) => formatTime(at, MOMENT),
 		clock: (at: number) => formatTime(at, CLOCK),
-		estimatedTokens: (n: number) => `~${formatNumber(n, COMPACT)} 토큰`,
+		estimatedTokens: (n: number) => `약 ${formatNumber(n, COMPACT)} 토큰`,
 		chars: (n: number) => `${formatNumber(n)}자`,
 		entry: (n: number) => `엔트리 ${formatNumber(n)}`,
 
@@ -76,7 +76,7 @@ export const catalog = {
 		durable: "Durable",
 		scheduling: "스케줄링",
 		workToRun: "실행할 작업",
-		nextWake: "다음 깨우기",
+		nextWake: "다음 깨어날 시각",
 		liveTasks: "활성 태스크",
 		submissions: "대기 중이거나 배치된 입력",
 		usage: "사용량",
@@ -133,7 +133,7 @@ export const catalog = {
 		role: "역할",
 		called: "호출 시각",
 		noResultYet: "대기 중",
-		noResultYetNote: "아직 결과 없음: 아직 실행 중이거나, 응답하기 전에 실행이 중지되었습니다",
+		noResultYetNote: "결과 없음: 아직 실행 중이거나, 응답하기 전에 실행이 중지되었습니다",
 		images: "이미지",
 		error: "오류",
 		showEntry: "엔트리 보기",
@@ -175,7 +175,7 @@ export const catalog = {
 
 		// Tasks
 		tasksNote:
-			"Durable의 활성 태스크를 바뀌는 대로 보여 줍니다. 각 실행의 생성, 도구 호출, 압축, 하위 에이전트입니다.",
+			"Durable의 활성 태스크를 바뀌는 대로 보여 줍니다. 각 실행의 모델 응답 생성, 도구 호출, 압축, 하위 에이전트입니다.",
 		noTasks: "활성 태스크 없음: 실행 중이거나 대기 중인 것이 없습니다.",
 		state: "상태",
 		background: "백그라운드",

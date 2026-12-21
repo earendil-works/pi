@@ -40,10 +40,10 @@ export const catalog = {
 		sessionView: "대화",
 		denied: "이 대화를 읽을 권한이 없습니다.",
 		missing: "이 대화가 여기에 없습니다.",
-		messageUnavailable: "이 메시지를 사용할 수 없습니다.",
+		messageUnavailable: "이 메시지를 볼 수 없습니다.",
 		composerUnavailable: "여기서는 이 대화에 메시지를 보낼 수 없습니다.",
 		loading: "불러오는 중…",
-		loadingConversation: "대화를 불러오는 중",
+		loadingConversation: "대화를 불러오는 중…",
 		earlier: "이전 메시지",
 		loadingEarlier: "이전 메시지를 불러오는 중…",
 		start: "대화 시작",
@@ -52,7 +52,7 @@ export const catalog = {
 		revealFailed: "이 메시지를 불러오지 못했습니다.",
 		findingMessage: "메시지를 찾는 중…",
 		earlierFailed: "이전 메시지를 불러오지 못했습니다.",
-		gapFailed: "이 메시지들을 불러오지 못했습니다.",
+		gapFailed: "이 메시지를 불러오지 못했습니다.",
 		toEnd: "맨 아래로 스크롤",
 		copyAnswer: "답변 복사",
 		copied: "복사됨",
@@ -76,10 +76,10 @@ export const catalog = {
 		pickModel: "모델 선택",
 		used: (tool: string, count: number) =>
 			count === 1 ? `${tool} 사용 완료` : `${tool} ${formatNumber(count)}번 사용 완료`,
-		failures: (count: number) => `${count}건 실패`,
+		failures: (count: number) => `${formatNumber(count)}건 실패`,
 		working: "작업 중…",
 		thinking: "생각 중…",
-		steps: (count: number) => `${count}단계`,
+		steps: (count: number) => `${formatNumber(count)}단계`,
 		stepTime: (ms: number) =>
 			ms < 1000
 				? `${Math.round(ms)}ms`
@@ -98,21 +98,19 @@ export const catalog = {
 		statusCancelled: "취소됨",
 		ranScript: "스크립트 실행 완료",
 		runningScript: "스크립트 실행 중",
-		questionAsked: "에이전트의 질문",
+		questionAsked: "질문하기 완료",
 		questionAsking: "질문 중",
-		elevationAsked: "에이전트의 관리자 권한 요청",
+		elevationAsked: "관리자 권한 요청 완료",
 		elevationAsking: "관리자 권한 요청 중",
-		elevationDropped: "에이전트의 관리자 권한 반납",
+		elevationDropped: "관리자 권한 반납 완료",
 		elevationDropping: "관리자 권한 반납 중",
 		elevationEndedPlain: "에이전트의 관리자 권한이 종료되었습니다",
-		elevationExpired: (place: string) =>
-			`${place}에서 에이전트의 관리자 권한이 종료되었습니다: 시간이 만료되었습니다`,
+		elevationExpired: (place: string) => `시간이 다 되어 ${place}에서 에이전트의 관리자 권한이 종료되었습니다`,
 		elevationTakenBack: (place: string) => `${place}에서 에이전트의 관리자 권한이 회수되었습니다`,
 		elevationTakenBackBy: (place: string, by: string) =>
 			`${by}이(가) ${place}에서 에이전트의 관리자 권한을 회수했습니다`,
-		elevationRemoved: (place: string) =>
-			`${place}에서 에이전트의 관리자 권한이 종료되었습니다: 위치가 삭제되었습니다`,
-		thingRequested: "에이전트의 항목 요청",
+		elevationRemoved: (place: string) => `위치가 삭제되어 ${place}에서 에이전트의 관리자 권한이 종료되었습니다`,
+		thingRequested: "항목 요청 완료",
 		thingRequesting: "항목 요청 중",
 		questionReply: "질문 답변",
 		questionResolved: "질문 답변됨",
@@ -126,11 +124,12 @@ export const catalog = {
 		requestStatusClosed: "닫힘",
 		ranScripts: (count: number) =>
 			count === 1 ? "스크립트 실행 완료" : `스크립트 ${formatNumber(count)}개 실행 완료`,
-		scriptCalls: (count: number, failed: number) => `호출 ${count}건${failed === 0 ? "" : `, ${failed}건 실패`}`,
+		scriptCalls: (count: number, failed: number) =>
+			`호출 ${formatNumber(count)}건${failed === 0 ? "" : `, ${formatNumber(failed)}건 실패`}`,
 		script: "스크립트",
 		output: "출력",
 		stepsTitle: "단계",
-		stepsEmpty: "대화 기록에서 에이전트의 작업 실행을 누르면 그 단계를 볼 수 있습니다.",
+		stepsEmpty: "단계를 보려면 대화 기록에서 에이전트의 실행을 누르세요.",
 		runFurther: "이 실행은 대화의 더 앞부분에 있습니다.",
 		loadEarlier: "이전 메시지 불러오기",
 		runGone: "이 실행은 이 대화에 없습니다.",
@@ -171,17 +170,17 @@ export const catalog = {
 		stopRun: "실행 중지",
 		detailCommand: "세부 수준…",
 		compactCommand: "컨텍스트 압축…",
-		compactTitle: "요약에 대한 사용자 지정 지침 (선택 사항)",
+		compactTitle: "요약용 사용자 지정 지침(선택 사항)",
 		compactNow: "지금 압축",
 		compactWith: (instructions: string) => `다음 지침으로 압축: ${instructions}`,
 		commandsTitle: "명령",
 		compactHint: "[지침] · 세션 컨텍스트를 직접 압축",
 		close: "닫기",
-		draftNotSaved: "이 초안을 이 기기에 저장할 수 없습니다: 브라우저 스토리지가 가득 찼거나 꺼져 있습니다.",
+		draftNotSaved: "작성 중인 메시지를 이 기기에 저장할 수 없습니다: 브라우저 스토리지가 가득 찼거나 꺼져 있습니다.",
 		suggestions: "제안",
 		nothingFound: "결과 없음",
 		searching: "검색 중…",
-		goInto: "이 폴더로 이동",
+		goInto: "이 폴더로 들어가기",
 		more: "더 보기",
 		mentioned: (label: string, what: string) => `${label} · ${what}`,
 		mentionOpens: (label: string, what: string) => `@${label}, ${what}`,
@@ -192,7 +191,7 @@ export const catalog = {
 		notRead: "Pi가 읽지 못함",
 		pasted: "붙여넣음",
 		pastedText: "붙여넣은 텍스트",
-		lines: (count: number) => `${count}줄`,
+		lines: (count: number) => `${formatNumber(count)}줄`,
 		quoted: "인용한 답변:",
 		quotedShort: "인용:",
 		quotedResponse: "인용한 답변",
@@ -208,7 +207,7 @@ export const catalog = {
 		fileSize: (bytes: number) => formatBytes(bytes),
 		uploadsAtSend: "보낼 때 업로드됩니다",
 		sendingOnce: (files: number) =>
-			files === 1 ? "파일 업로드가 끝나면 전송됩니다" : `파일 ${files}개의 업로드가 끝나면 전송됩니다`,
+			files === 1 ? "파일 업로드가 끝나면 보냅니다" : `파일 ${formatNumber(files)}개의 업로드가 끝나면 보냅니다`,
 		attachNothing: "여기에는 파일을 받는 곳이 없습니다",
 		handedUploading: "파일 업로드 중…",
 		handedSending: "보내는 중…",
@@ -216,7 +215,7 @@ export const catalog = {
 		didntUpload: (failed: readonly { readonly name: string; readonly why: string }[]) =>
 			failed.length === 1
 				? `${failed[0]?.name}을(를) 업로드하지 못했습니다: ${sentence(failed[0]?.why ?? "")}`
-				: `파일 ${failed.length}개를 업로드하지 못했습니다: ${failed.map(({ name, why }) => `${name} (${why})`).join(", ")}.`,
+				: `파일 ${formatNumber(failed.length)}개를 업로드하지 못했습니다: ${failed.map(({ name, why }) => `${name} (${why})`).join(", ")}.`,
 		retry: "다시 시도",
 		retryGone: "업로드하던 곳을 여기서 더 이상 사용할 수 없으니 다시 첨부하세요",
 		uploadStranded: (names: readonly string[]) =>
@@ -228,10 +227,10 @@ export const catalog = {
 				? `보내지 않음: ${names[0]}은(는) 업데이트 전에 첨부되었습니다. 다시 첨부하거나 제거하세요.`
 				: `보내지 않음: ${names.join(", ")}은(는) 업데이트 전에 첨부되었습니다. 다시 첨부하거나 제거하세요.`,
 		leftOut: (names: readonly string[], limit: string) =>
-			`파일 ${names.length}개를 첨부하지 못했습니다: ${names
+			`파일 ${formatNumber(names.length)}개를 첨부하지 못했습니다: ${names
 				.map((name) => `${name}이(가) ${limit}보다 큽니다`)
 				.join(", ")}.`,
-		dropFiles: "놓아서 파일 첨부",
+		dropFiles: "파일을 놓아 첨부",
 		dropMentions: "놓아서 멘션",
 		modelRefused: (name: string, reason: string) => `${name}을(를) 선택하지 못했습니다: ${reason}`,
 		levelRefused: (level: string, reason: string) => `사고 수준 ${level}을(를) 설정하지 못했습니다: ${reason}`,
@@ -249,7 +248,7 @@ export const catalog = {
 		subagentStopped: (name: string) => `${name} · 중지됨`,
 		showMore: "더 보기",
 		showLess: "간략히 보기",
-		imageOf: (index: number, count: number) => `이미지 ${count}개 중 ${index}번째`,
+		imageOf: (index: number, count: number) => `이미지 ${formatNumber(count)}개 중 ${formatNumber(index)}번째`,
 		morePictures: (count: number) => `+${formatNumber(count)}`,
 		pictureFailed: "이미지를 불러오지 못했습니다.",
 		pictureCount: (index: number, count: number) => `${formatNumber(index)} / ${formatNumber(count)}`,
@@ -286,7 +285,7 @@ export const catalog = {
 		cacheFigureName: (rate: number | null) =>
 			rate === null ? "캐시 적중률: 아직 요청 없음" : `캐시 적중률: ${formatNumber(rate, PERCENT)}`,
 		cacheName: "캐시 적중률",
-		cacheTitle: "캐시 적중률, 마지막 요청",
+		cacheTitle: "캐시 적중률(마지막 요청)",
 		cacheRead: "캐시에서 읽음",
 		cacheWritten: "캐시에 기록함",
 		cacheMissed: "캐시되지 않음",
@@ -298,7 +297,7 @@ export const catalog = {
 		costCompact: (amount: number) => formatNumber(amount, KILODOLLARS),
 		costFigureName: (amount: number) => `이 대화의 비용: ${exactDollars(amount)}`,
 		costName: "비용",
-		costTitle: "비용, 이 대화",
+		costTitle: "비용(이 대화)",
 		costInput: "입력",
 		costOutput: "출력",
 		costCacheRead: "캐시 읽기",

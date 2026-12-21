@@ -1,6 +1,6 @@
 // German catalog for pi.html-widgets.
 
-import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
+import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/html-widgets";
 
 export const catalog = {
@@ -15,8 +15,8 @@ export const catalog = {
 		frameTitle: "Das Widget",
 		version: (version: number) => `Version ${version}`,
 		newest: "Neueste",
-		goToNewest: "Zur neuesten",
-		errors: (count: number) => (count === 1 ? "1 Fehler" : `${count} Fehler`),
+		goToNewest: "Zur neuesten Version",
+		errors: (count: number) => (count === 1 ? "1 Fehler" : `${formatNumber(count)} Fehler`),
 		makeHtml: "HTML",
 		makeMissing: "Füge das HTML des Widgets ein.",
 		noVersion: "Diese Version des Widgets ist nicht vorhanden.",
@@ -25,7 +25,7 @@ export const catalog = {
 		editNotUnique: "Der zu ersetzende Text kommt im Widget mehrmals vor.",
 		editEmpty: "Die Änderungen würden das Widget leeren.",
 		tooLarge: "Das Widget wäre größer als 2 MiB.",
-		stateRefused: "Die Änderung des Widgets an seinem Zustand ist ungültig.",
+		stateRefused: "Die Zustandsänderung des Widgets ist ungültig.",
 		stateTooLarge: "Der Zustand des Widgets wäre größer als 1 MiB.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

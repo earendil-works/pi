@@ -1,6 +1,6 @@
 // German catalog for pi.mcp.
 
-import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
+import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/mcp";
 
 export const catalog = {
@@ -13,7 +13,7 @@ export const catalog = {
 		tickEdit: "Ändern, neu verbinden und anmelden",
 		tickConfigure: "Ändern und neu verbinden",
 		configuration: "Konfiguration",
-		connectsThrough: "Verbindet über",
+		connectsThrough: "Verbindung über",
 		http: "Webadresse",
 		stdio: "Programm auf „Dieses Gerät“",
 		url: "Adresse",
@@ -29,15 +29,16 @@ export const catalog = {
 		badFolder: "Der Ordner ist ein vollständiger Pfad, der mit / beginnt (unter Windows mit einem Laufwerk, C:\\).",
 		save: "Speichern",
 		alias: "Alias",
-		aliasPlaceholder: "Wie sein Name",
+		aliasPlaceholder: "Wie der Name",
 		aliasLine: "Agenten sehen die Werkzeuge dieses Servers als mcp__alias__tool.",
 		reconnect: "Neu verbinden",
 		tools: "Werkzeuge",
 		noTools: "Keine Werkzeuge verfügbar.",
 		connecting: "Verbindung wird hergestellt…",
 		connected: "Verbunden",
-		connectedTools: (count: number) => (count === 1 ? "Verbunden · 1 Werkzeug" : `Verbunden · ${count} Werkzeuge`),
-		signIn: "Du musst dich anmelden",
+		connectedTools: (count: number) =>
+			count === 1 ? "Verbunden · 1 Werkzeug" : `Verbunden · ${formatNumber(count)} Werkzeuge`,
+		signIn: "Anmeldung erforderlich",
 		failed: "Keine Verbindung möglich",
 		retrying: "Pi versucht es gleich erneut.",
 		details: "Details",
@@ -49,7 +50,7 @@ export const catalog = {
 		notMcp: "Der Server hat nicht wie ein MCP-Server geantwortet.",
 		serverError: "Der Server hat mit einem Fehler geantwortet.",
 		noProgram: "Das Programm wurde nicht gefunden. Prüfe den Befehl und, falls angegeben, den Ordner.",
-		exited: "Das Programm hat sich beendet, bevor es geantwortet hat.",
+		exited: "Das Programm wurde beendet, bevor es geantwortet hat.",
 		closed: "Der Server hat die Verbindung beendet.",
 		timedOut: "Der Server hat nicht rechtzeitig geantwortet.",
 		connectFailed: "Pi konnte sich nicht mit dem Server verbinden.",
@@ -65,7 +66,7 @@ export const catalog = {
 		signInRequestDecline: "Ablehnen",
 		signInRequestUnavailable: "Du kannst dich hier nicht bei diesem Server anmelden.",
 		signInRequestFailed: "Deine Antwort kam nicht an. Versuche es erneut.",
-		movingToSource: "Zieht an die Adresse um, an die seine Anmeldung umgezogen ist.",
+		movingToSource: "Wechselt zur Adresse, zu der seine Anmeldung umgezogen ist.",
 		addressChanged:
 			"Die Adresse des Servers hat sich geändert, während du dich angemeldet hast. Melde dich erneut an.",
 		stdioNeedsDevice: "Nur wer „Dieses Gerät“ verwenden darf, kann darauf ein Programm ausführen.",
@@ -80,22 +81,22 @@ export const catalog = {
 		filesTickRead: "Ansehen, welche Dateien ihre Server starten",
 		filesTickEdit: "Ändern, welche Dateien ihre Server starten",
 		filesNote:
-			"Die Sitzung startet Programme und verbindet sich mit Servern von ihrem Rechner aus. Verwende nur Dateien, denen du vertraust.",
+			"Sitzungen starten Programme und verbinden sich mit Servern von dem Rechner aus, auf dem die Agenten arbeiten. Verwende nur Dateien, denen du vertraust.",
 		machineFile: "Die Datei des Rechners",
 		projectFile: "Die Datei des Projekts",
 		servers: "Server",
 		filesHidden: "Hier deaktiviert: Hier und darunter laufen keine mcp.json-Server.",
-		noMachine: "Die Agenten dürfen hier nicht auf diesem Rechner arbeiten, daher kann sein Programm nicht starten.",
+		noMachine: "Die Agenten können hier nicht auf diesem Rechner arbeiten, daher kann sein Programm nicht starten.",
 		filesReading: "Wird gelesen…",
 		filesStopped: "Die Sitzung läuft nicht: Ihre mcp.json-Server starten mit ihr.",
 		filesNone: "Hier laufen keine mcp.json-Server.",
-		filesOther: "In dieser Sitzung gilt eine nähere mcp.json-Einstellung.",
+		filesOther: "In dieser Sitzung gilt eine mcp.json-Einstellung von einem näheren Ort.",
 		notLoaded: (server: string) => `${server} · Nicht geladen`,
 		usesSettingsServer: (url: string) => `Verwendet den in den Einstellungen hinzugefügten MCP-Server für ${url}`,
-		fileOff: (path: string) => `${path} ist vorhanden, wird hier aber nicht gelesen: Sein Schalter ist aus.`,
+		fileOff: (path: string) => `${path} ist vorhanden, wird hier aber nicht gelesen: Der Schalter dafür ist aus.`,
 		projectFileOff: (path: string) =>
 			`${path} ist vorhanden, wird hier aber nicht gelesen: Schalte oben „Die Datei des Projekts“ ein (zuerst „Hier überschreiben“ im Projekt).`,
 		filesNoMachine:
-			"Die Agenten dürfen nicht auf dem Rechner der Sitzung arbeiten, daher laufen keine mcp.json-Server.",
+			"Die Agenten können nicht auf dem Rechner der Sitzung arbeiten, daher laufen keine mcp.json-Server.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

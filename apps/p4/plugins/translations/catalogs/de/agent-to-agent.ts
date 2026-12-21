@@ -12,25 +12,26 @@ export const catalog = {
 		tickUse: "Den Agenten anderer Sitzungen schreiben, ihre Antworten lesen und sie stoppen",
 		tickEdit: "Agent-zu-Agent-Werkzeuge ein- und ausschalten",
 		toolsNote:
-			"Der Agent einer Sitzung schreibt den Agenten der anderen Sitzungen seines Agentennetzes, liest ihre Antworten " +
-			"und stoppt sie: den Sitzungen unter dem Ort, ab dem dies gilt. Andere schreiben einer Sitzung nur, wo sie es zulässt.",
+			"Der Agent einer Sitzung schreibt den Agenten der anderen Sitzungen in seinem Agentennetz, liest ihre Antworten " +
+			"und stoppt sie. Zum Agentennetz gehören die Sitzungen unter dem Ort, ab dem dies gilt. Andere schreiben einer " +
+			"Sitzung nur, wenn sie es zulässt.",
 		hiddenLine:
-			"Hier deaktiviert: Agenten hier und darunter schreiben keiner anderen Sitzung, und keine schreibt ihnen.",
+			"Hier deaktiviert: Agenten hier und darunter schreiben keiner anderen Sitzung, und keine Sitzung schreibt ihnen.",
 		toolSend: "Anderen Sitzungen schreiben",
-		toolSendLine: "Jede Nachricht erlaubt der Sitzung eine Antwort.",
+		toolSendLine: "Auf jede Nachricht darf die Sitzung einmal antworten.",
 		toolAnswer: "Antworten anderer Sitzungen lesen",
 		toolStop: "Die Arbeit anderer Sitzungen stoppen",
-		toolList: "Die Sitzungen auflisten, denen er schreiben darf",
+		toolList: "Sitzungen auflisten, denen der Agent schreiben darf",
 		inbox: "Nachrichten anderer Sitzungen",
-		inboxOpen: "Von jeder Sitzung seines Agentennetzes",
+		inboxOpen: "Von jeder Sitzung ihres Agentennetzes",
 		inboxReplies: "Nur Antworten auf eigene Nachrichten",
-		inboxDefault: "Der Standard",
-		inboxDefaultPrivate: "Der Standard, solange privat: nur Antworten",
+		inboxDefault: "Standard",
+		inboxDefaultPrivate: "Standard, solange Privat: nur Antworten",
 		shareSession: (place: string) =>
-			`Wer hier ist, kann über ihren Agenten den anderen Sitzungen im Agentennetz von ${place} schreiben, ihre ` +
+			`Personen hier können über den Agenten dieser Sitzung den anderen Sitzungen im Agentennetz von ${place} schreiben, ihre ` +
 			"Antworten lesen und sie stoppen.",
 		sharePlace: (place: string) =>
-			`Wer hier ist, kann über die Agenten der Sitzungen hier den anderen Sitzungen im Agentennetz von ${place} ` +
+			`Personen hier können über die Agenten der Sitzungen hier den anderen Sitzungen im Agentennetz von ${place} ` +
 			"schreiben, ihre Antworten lesen und sie stoppen.",
 		cardSent: "Einer anderen Sitzung geschrieben",
 		cardSending: "Schreibt einer anderen Sitzung",
@@ -38,11 +39,11 @@ export const catalog = {
 		cardReadingAnswers: "Liest die Antworten einer anderen Sitzung",
 		cardStopped: "Eine andere Sitzung gestoppt",
 		cardStopping: "Stoppt eine andere Sitzung",
-		cardListed: "Die Sitzungen zum Schreiben aufgelistet",
-		cardListing: "Listet die Sitzungen zum Schreiben auf",
+		cardListed: "Erreichbare Sitzungen aufgelistet",
+		cardListing: "Listet erreichbare Sitzungen auf",
 		cardInboxRead: "Posteingang einer Sitzung gelesen",
 		cardInboxReading: "Liest den Posteingang einer Sitzung",
-		cardInboxSet: "Posteingang einer Sitzung gesetzt",
-		cardInboxSetting: "Setzt den Posteingang einer Sitzung",
+		cardInboxSet: "Posteingang einer Sitzung festgelegt",
+		cardInboxSetting: "Legt den Posteingang einer Sitzung fest",
 	} satisfies MessagesOf<typeof messages>,
 } satisfies Translation;

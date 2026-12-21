@@ -40,7 +40,7 @@ export const catalog = {
 		foldersInList:
 			"Las carpetas nuevas con muchos archivos están en la lista de archivos: elige allí un archivo para ver sus diferencias.",
 		allFiles: "Todos los archivos",
-		largeDiff: (size: number) => `Estas diferencias son grandes (${size} KB).`,
+		largeDiff: (size: number) => `Estas diferencias son grandes (${formatNumber(size)} KB).`,
 		showDiff: "Mostrar diferencias",
 		noChanges: "No cambió nada en este rango.",
 		unified: "Unificada",

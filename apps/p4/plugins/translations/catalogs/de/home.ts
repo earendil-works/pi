@@ -1,6 +1,6 @@
 // German catalog for pi.home.
 
-import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
+import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/home";
 
 const LIST = new Intl.ListFormat("de", { type: "conjunction" });
@@ -10,7 +10,7 @@ export const catalog = {
 	locale: "de",
 	messages: {
 		app: "Startseite",
-		taglineCraft: "Baue alles,",
+		taglineCraft: "Erschaffe alles,",
 		taglineWith: "mit allen,",
 		taglineWhere: "überall",
 		tagline: (phrases: readonly string[]) => phrases.join(" "),
@@ -21,14 +21,14 @@ export const catalog = {
 		slotLabel: "Ein Modellanbieter: das Ding, das du hinzufügst",
 		addingProvider: "Du fügst ein Ding hinzu: einen Modellanbieter.",
 		othersLine: (names: readonly string[]) => `Global enthält schon andere, etwa ${LIST.format(names)}.`,
-		showInGlobal: (name: string) => `${name}: in Global zeigen`,
+		showInGlobal: (name: string) => `${name}: in Global anzeigen`,
 		addedLead: "Zu Global hinzugefügt:",
 		addedTail: ". Jedes Projekt und jede Sitzung darunter erbt es.",
 		notSignedIn: "Nicht angemeldet",
 		notSetUp: "Nicht eingerichtet",
 		onlyThisDevice: "Nur auf diesem Gerät",
-		comingSoon: "Kommt bald",
-		pickProvider: "Wähle einen Modellanbieter",
+		comingSoon: "Demnächst",
+		pickProvider: "Modellanbieter auswählen",
 		signInRadius: "Bei Radius anmelden",
 		signInOpenRouter: "Mit OpenRouter anmelden",
 		radiusWhy: "Erweitere dein Pi um weitere Fähigkeiten, Kontrolle und Effizienz.",
@@ -41,11 +41,11 @@ export const catalog = {
 		orCompatible: "Oder ein kompatibler Endpunkt",
 		showAllProviders: "Alle Modellanbieter anzeigen",
 		showFewerProviders: "Weniger Modellanbieter anzeigen",
-		waitingSignIn: "Warte auf deine Anmeldung…",
+		waitingSignIn: "Warten auf deine Anmeldung…",
 		cancel: "Abbrechen",
-		signedInModels: (count: number) => `Angemeldet · ${count} Modelle`,
+		signedInModels: (count: number) => `Angemeldet · ${count === 1 ? "1 Modell" : `${formatNumber(count)} Modelle`}`,
 		signedIn: "Angemeldet",
-		enableRadiusModels: "Radius-Modelle einschalten",
+		enableRadiusModels: "Radius-Modelle aktivieren",
 		radiusModelsOff: "Radius-Modelle sind aus: Schalte sie unter Global → Radius-Verbindung ein.",
 		connected: "Verbunden",
 		sessionDefaults: "Sitzungsvorgaben",
@@ -56,7 +56,7 @@ export const catalog = {
 		backupsOfPi: "Sicherungen dieses Pi",
 		on: "An",
 		machines: "Rechner",
-		fromRadius: (count: number) => `Dieses Gerät · ${count} von Radius`,
+		fromRadius: (count: number) => `Dieses Gerät · ${formatNumber(count)} von Radius`,
 		radiusAccount: (user: string, organization: string) => `${user} (${organization})`,
 		welcome: (name: string) => `Willkommen, ${name}`,
 		squareInherited: (name: string) => `${name}, geerbt`,
@@ -65,11 +65,11 @@ export const catalog = {
 		loadingModels: "Modelle werden geladen…",
 		modelsUnavailable: "Modelle nicht verfügbar",
 		noModels: "Keine Modelle verfügbar",
-		modelsCount: (count: number) => (count === 1 ? "1 Modell" : `${count} Modelle`),
+		modelsCount: (count: number) => (count === 1 ? "1 Modell" : `${formatNumber(count)} Modelle`),
 		addProvider: "Anbieter hinzufügen",
 		addMoreProviders: "Weitere Anbieter hinzufügen",
-		backToModels: "Zurück zu Modelle",
-		guestLead: "Öffne in einer App, was mit dir geteilt ist",
-		guestNothing: "Auf diesem Pi ist noch nichts mit dir geteilt.",
+		backToModels: "Zurück zu „Modelle“",
+		guestLead: "Öffne in einer App, was mit dir geteilt wurde",
+		guestNothing: "Auf diesem Pi wurde noch nichts mit dir geteilt.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

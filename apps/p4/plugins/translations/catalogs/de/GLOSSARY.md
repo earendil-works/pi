@@ -98,3 +98,22 @@ README's "Translating" says how the work goes.
 | policy; device policy | Richtlinie; Geräterichtlinie | |
 | trust (a host key) | vertrauen (`Vertraue ihm`) | never bestätigen |
 
+| Admin (the elevation, in sentences); ask for | Admin-Rolle; anfragen | `Admin-Rolle anfragen`; never `um … bitten` |
+| key (a shortcut in the keys editor); keys pressed | Tastenkürzel; Tasten | |
+| agent network; run (the agent's work) | Agentennetz; Lauf | |
+| queue / steer (send) | Einreihen / Steuern; `Eingereiht` | |
+| scratch folder; Inherit things | Scratch-Ordner; „Dinge erben“ | quoted in sentences |
+| trusted (a key) | vertraut | never vertrauenswürdig |
+| pane; tour; docs; changelog | Bereich; Tour; Dokumentation; Änderungsprotokoll | Dokument is the document kind |
+| Check (for updates); pinned (a version) | prüfen; fixiert | |
+| vault; migrate vault; rotate key | Tresor; Tresor wechseln; Schlüssel erneuern | |
+| saved secrets; stored logins | Zugangsdaten; Anmeldungen | |
+| Set by ${who} | von ${who} festgelegt | the value in the dative |
+| The details say what went wrong | Die Details zeigen, was schiefging. | |
+| remove from Radius; removed at Radius | aus Radius entfernen; bei Radius entfernt | |
+| Work (machine tick, in text) | „Hier arbeiten“ auf „Dieses Gerät“ | |
+| switch plugins (cards); parent folders; output limits; Pending | umschalten; übergeordnete Ordner; Ausgabegrenzen; Ausstehend | |
+| anyone on this machine | jeder auf diesem Rechner | never jeder Benutzer |
+
+Never start a sentence with Sie/Ihr meaning "they"/"their": it reads as the formal address. Ask someone for something:
+"Frag … nach …".

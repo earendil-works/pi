@@ -1,6 +1,6 @@
 // German catalog for pi.backup.
 
-import { formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
+import { formatNumber, formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/backup";
 
 /** How a time shows (a state's start, a backup's last one): one options object, so one formatter per language. */
@@ -34,16 +34,17 @@ export const catalog = {
 		uploading: "Wird hochgeladen",
 		retryingWhy: (error: string) => `Erneuter Versuch: ${error}`,
 		pausedOff: "Pausiert: Sicherung ist ausgeschaltet",
-		pausedNoTarget: "Pausiert: Kein Speicherort gewählt",
+		pausedNoTarget: "Pausiert: kein Speicherort ausgewählt",
 		stoppedWhy: (error: string) => `Angehalten: ${error}`,
 		since: (at: number) => `Seit ${formatTime(at, WHEN)}`,
 		more: "Weitere Sitzungen",
 		aSession: "Eine Sitzung",
 		noSession: "Diese Sitzung existiert nicht mehr.",
-		targetSuperseded: "Eine neuere Wahl, wohin Sicherungen gehen, wurde gespeichert.",
+		targetSuperseded: "Inzwischen wurde ein neuerer Speicherort für Sicherungen gespeichert.",
 		policyWaitsForTarget: "Wartet auf ein gültiges Ziel.",
-		policyNameOrganization: "Nenne die Organisation: Ein Radius-Ziel in einer Datei muss sagen, wessen Konto es ist.",
-		policyMachineByKey: 'Nenne den Rechner des Ordners per Schlüssel: { "thing": "<kind>:<key>" }.',
+		policyNameOrganization:
+			"Nenne die Organisation: Ein Radius-Ziel in einer Datei muss angeben, wessen Konto es ist.",
+		policyMachineByKey: 'Gib den Rechner des Ordners per Schlüssel an: { "thing": "<kind>:<key>" }.',
 		policyTargetFailed: "Das Ziel ließ sich nicht öffnen.",
 		folder: "Ein Ordner",
 		radius: "Dein Radius-Konto",
@@ -66,21 +67,21 @@ export const catalog = {
 				at === null
 					? "Letzte Sicherung unbekannt"
 					: days <= 0
-						? `Zuletzt gesichert heute ${formatTime(at, CLOCK)}`
+						? `Zuletzt heute um ${formatTime(at, CLOCK)} gesichert`
 						: days === 1
-							? `Zuletzt gesichert gestern ${formatTime(at, CLOCK)}`
-							: `Zuletzt gesichert ${formatTime(at, WHEN)}`
-			} · ${sessions === 1 ? "1 Sitzung" : `${sessions} Sitzungen`}`,
+							? `Zuletzt gestern um ${formatTime(at, CLOCK)} gesichert`
+							: `Zuletzt am ${formatTime(at, WHEN)} gesichert`
+			} · ${sessions === 1 ? "1 Sitzung" : `${formatNumber(sessions)} Sitzungen`}`,
 		restoreUnnamed: "Ein Pi",
 		restoreKey: "Wiederherstellungsschlüssel",
 		restoreKeyNote:
-			"Optional: Mit dem Wiederherstellungsschlüssel des alten Pi bleiben seine Anmeldungen. Ohne ihn meldest du dich bei jeder erneut an.",
+			"Optional: Mit dem Wiederherstellungsschlüssel des alten Pi bleiben seine Anmeldungen erhalten. Ohne ihn meldest du dich überall erneut an.",
 		restoreKeyShow: "Anzeigen",
 		restoreKeyHide: "Ausblenden",
 		restoreKeyWrong:
-			"Dieser Schlüssel öffnet die Anmeldungen dieser Sicherung nicht. Nichts wurde geändert: Dieses Pi ist noch neu.",
+			"Dieser Schlüssel öffnet die Anmeldungen dieser Sicherung nicht. Nichts hat sich geändert: Dieses Pi ist noch neu.",
 		restoreBack: "Zurück",
-		restoreDone: "Dein Pi wird wiederhergestellt… Diese Seite lädt neu, sobald es bereit ist.",
+		restoreDone: "Dein Pi wird wiederhergestellt… Diese Seite wird neu geladen, sobald es bereit ist.",
 		radiusSignedOut: "Dieses Pi ist derzeit nicht bei Radius angemeldet.",
 		radiusOtherOrganization:
 			"Dieses Pi ist bei einer anderen Radius-Organisation angemeldet als der, in der seine Sicherungen liegen.",
@@ -91,8 +92,9 @@ export const catalog = {
 			`Der Ordner ${path} ist derzeit nicht vorhanden (Laufwerk oder Freigabe nicht verbunden?).`,
 		notAFolder: (path: string) => `${path} ist kein Ordner.`,
 		noAccess: (path: string) => `Pi darf nicht in ${path} schreiben.`,
-		notAbsolute: (path: string) => `${path} ist kein vollständiger Pfad: Beginne an der Wurzel des Dateisystems.`,
-		insidePiData: "Eine Sicherung darf nicht in Pis eigenem Datenordner liegen.",
+		notAbsolute: (path: string) =>
+			`${path} ist kein vollständiger Pfad: Er muss an der Wurzel des Dateisystems des Rechners beginnen.`,
+		insidePiData: "Eine Sicherung darf nicht im eigenen Datenordner von Pi liegen.",
 		noTarget: "Wähle zuerst einen Speicherort für Sicherungen.",
 		notNewPi: "Dieses Pi ist nicht neu: Eine Wiederherstellung würde seine Daten ersetzen.",
 		noBackupThere: (device: string) => `Hier liegt keine Sicherung von ${device}.`,
@@ -102,7 +104,7 @@ export const catalog = {
 			"Ein anderes Pi hat diese Sitzung zuerst fortgesetzt: Der Verlauf der Sicherung ist nicht der dieser Sitzung.",
 		stoppedBehind: "Dieser Sitzung fehlen Änderungen, die ihre Sicherung schon enthält.",
 		stoppedRefused: "Das Sicherungsziel hat ein Hochladen abgelehnt.",
-		invalidTarget: "Das Sicherungsziel ist nicht nutzbar, bis du es änderst.",
+		invalidTarget: "Das Sicherungsziel kann erst wieder verwendet werden, wenn du es änderst.",
 		catchUpFailed:
 			"Diese Sitzung konnte 7 Tage lang nicht gesichert werden. Wenn du sie öffnest, wird es erneut versucht.",
 		restoreCancelled: "Die Wiederherstellung wurde abgebrochen. Nichts hat sich geändert: Dieses Pi ist noch neu.",
@@ -111,15 +113,15 @@ export const catalog = {
 		restoreReloaded:
 			"Die Wiederherstellung wurde beendet: Das Sicherungs-Plugin wurde neu geladen. Nichts hat sich geändert: Dieses Pi ist noch neu.",
 		restoreStuck:
-			"Die Wiederherstellung ist nach dem Markieren des wiederhergestellten Pi fehlgeschlagen, und die Markierung ließ sich nicht entfernen. Pi nimmt jetzt keine Änderungen an, und sein nächster Start kann das wiederhergestellte Pi werden.",
+			"Die Wiederherstellung ist nach dem Markieren des wiederhergestellten Pi fehlgeschlagen, und die Markierung ließ sich nicht entfernen. Pi nimmt jetzt keine Änderungen an, und beim nächsten Start kann es zum wiederhergestellten Pi werden.",
 		restorePulling: (done: number, total: number) =>
 			total === 0
 				? "Dein Pi wird wiederhergestellt…"
-				: `Dein Pi wird wiederhergestellt… ${done} von ${total} Sitzungen`,
+				: `Dein Pi wird wiederhergestellt… ${formatNumber(done)} von ${formatNumber(total)} Sitzungen`,
 		restoreElsewhere:
 			"Änderungen, die während der Wiederherstellung anderswo gemacht werden, bleiben nicht erhalten.",
 		restoreCancel: "Abbrechen",
 		notSupervised:
-			"Nach der Wiederherstellung würde nichts dieses Pi neu starten: Es läuft im Vordergrund (pi-roam server). Starte es mit pi-roam start und stelle dann wieder her.",
+			"Nach der Wiederherstellung würde nichts dieses Pi neu starten: Es läuft im Vordergrund (pi-roam server). Starte es mit pi-roam start und starte dann die Wiederherstellung.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

@@ -43,7 +43,7 @@ export const catalog = {
 		messageUnavailable: "Este mensaje no está disponible.",
 		composerUnavailable: "Desde aquí no puedes enviar mensajes a esta conversación.",
 		loading: "Cargando…",
-		loadingConversation: "Cargando la conversación",
+		loadingConversation: "Cargando la conversación…",
 		earlier: "Mensajes anteriores",
 		loadingEarlier: "Cargando mensajes anteriores…",
 		start: "Inicio de la conversación",
@@ -53,7 +53,7 @@ export const catalog = {
 		findingMessage: "Buscando el mensaje…",
 		earlierFailed: "No se pudieron cargar los mensajes anteriores.",
 		gapFailed: "No se pudieron cargar estos mensajes.",
-		toEnd: "Desplazarse al final",
+		toEnd: "Ir al final",
 		copyAnswer: "Copiar respuesta",
 		copied: "Copiado",
 		thought: "Pensó",
@@ -74,12 +74,11 @@ export const catalog = {
 		answerFailed: "La respuesta falló",
 		runFailed: "La ejecución terminó sin respuesta",
 		pickModel: "Elegir un modelo",
-		used: (tool: string, count: number, place: "first" | "later") =>
-			`${place === "first" ? "Se" : "se"} usó ${tool}${count === 1 ? "" : ` ${formatNumber(count)} veces`}`,
-		failures: (count: number) => (count === 1 ? "1 fallida" : `${count} fallidas`),
+		used: (tool: string, count: number) => `${tool} usado${count === 1 ? "" : ` ${formatNumber(count)} veces`}`,
+		failures: (count: number) => (count === 1 ? "1 error" : `${formatNumber(count)} errores`),
 		working: "Trabajando…",
 		thinking: "Pensando…",
-		steps: (count: number) => (count === 1 ? "1 paso" : `${count} pasos`),
+		steps: (count: number) => (count === 1 ? "1 paso" : `${formatNumber(count)} pasos`),
 		stepTime: (ms: number) =>
 			ms < 1000
 				? `${Math.round(ms)} ms`
@@ -93,7 +92,7 @@ export const catalog = {
 		joined: (parts: readonly string[]) => parts.join(", "),
 		running: (tool: string) => `Ejecutando ${tool}`,
 		statusParked: "En espera",
-		statusError: "Fallido",
+		statusError: "Error",
 		statusInterrupted: "Interrumpido",
 		statusCancelled: "Cancelado",
 		ranScript: "Script ejecutado",
@@ -129,7 +128,7 @@ export const catalog = {
 				? `${place === "first" ? "Script" : "script"} ejecutado`
 				: `${formatNumber(count)} scripts ejecutados`,
 		scriptCalls: (count: number, failed: number) =>
-			`${count === 1 ? "1 llamada" : `${count} llamadas`}${failed === 0 ? "" : `, ${failed} ${failed === 1 ? "fallida" : "fallidas"}`}`,
+			`${count === 1 ? "1 llamada" : `${formatNumber(count)} llamadas`}${failed === 0 ? "" : `, ${formatNumber(failed)} ${failed === 1 ? "fallida" : "fallidas"}`}`,
 		script: "Script",
 		output: "Salida",
 		stepsTitle: "Pasos",
@@ -158,7 +157,7 @@ export const catalog = {
 		message: "Mensaje",
 		placeholder: "Escribe a Pi…",
 		placeholderTo: (name: string) => `Escribe a ${name}…`,
-		placeholderChat: "Escribe a las personas de aquí… @Pi pregunta a Pi",
+		placeholderChat: "Escribe a las personas de aquí… @Pi para preguntar a Pi",
 		chatMode: "Modo chat",
 		chatModeOn: "Modo chat activado: los mensajes van a las personas de aquí. Menciona a @Pi para preguntar a Pi.",
 		chatModeOff: "Modo chat desactivado: los mensajes van a Pi.",
@@ -202,7 +201,7 @@ export const catalog = {
 		notRead: "Pi no pudo leer esto",
 		pasted: "Pegado",
 		pastedText: "texto pegado",
-		lines: (count: number) => (count === 1 ? "1 línea" : `${count} líneas`),
+		lines: (count: number) => (count === 1 ? "1 línea" : `${formatNumber(count)} líneas`),
 		quoted: "Respuesta citada:",
 		quotedShort: "Cita:",
 		quotedResponse: "respuesta citada",
@@ -216,11 +215,11 @@ export const catalog = {
 		uploading: (name: string) => `Subiendo ${name}`,
 		uploadFailedTip: (why: string) => `Error al subir: ${why}`,
 		fileSize: (bytes: number) => formatBytes(bytes),
-		uploadsAtSend: "Se sube al enviar",
+		uploadsAtSend: "Se subirá al enviar",
 		sendingOnce: (files: number) =>
 			files === 1
 				? "Se enviará cuando el archivo se haya subido"
-				: `Se enviará cuando se hayan subido ${files} archivos`,
+				: `Se enviará cuando se hayan subido ${formatNumber(files)} archivos`,
 		attachNothing: "aquí nada admite archivos",
 		handedUploading: "Subiendo archivos…",
 		handedSending: "Enviando…",
@@ -228,9 +227,9 @@ export const catalog = {
 		didntUpload: (failed: readonly { readonly name: string; readonly why: string }[]) =>
 			failed.length === 1
 				? `${failed[0]?.name} no se subió: ${sentence(failed[0]?.why ?? "")}`
-				: `${failed.length} archivos no se subieron: ${failed.map(({ name, why }) => `${name} (${why})`).join(", ")}.`,
+				: `${formatNumber(failed.length)} archivos no se subieron: ${failed.map(({ name, why }) => `${name} (${why})`).join(", ")}.`,
 		retry: "Reintentar",
-		retryGone: "el lugar al que se estaba subiendo ya no está disponible aquí; adjúntalo de nuevo",
+		retryGone: "el destino de la subida ya no está disponible aquí; vuelve a adjuntarlo",
 		uploadStranded: (names: readonly string[]) =>
 			names.length === 1
 				? `No enviado: ${names[0]} empezó a subirse antes de una actualización. Envía cuando termine de subirse o quítalo.`
@@ -240,7 +239,7 @@ export const catalog = {
 				? `No enviado: ${names[0]} se adjuntó antes de una actualización. Adjúntalo de nuevo o quítalo.`
 				: `No enviado: ${names.join(", ")} se adjuntaron antes de una actualización. Adjúntalos de nuevo o quítalos.`,
 		leftOut: (names: readonly string[], limit: string) =>
-			`${names.length === 1 ? "1 archivo no se adjuntó" : `${names.length} archivos no se adjuntaron`}: ${names
+			`${names.length === 1 ? "1 archivo no se adjuntó" : `${formatNumber(names.length)} archivos no se adjuntaron`}: ${names
 				.map((name) => `${name} supera ${limit}`)
 				.join(" y ")}.`,
 		dropFiles: "Suelta archivos para adjuntarlos",
@@ -261,7 +260,7 @@ export const catalog = {
 		subagentStopped: (name: string) => `${name} · detenido`,
 		showMore: "Mostrar más",
 		showLess: "Mostrar menos",
-		imageOf: (index: number, count: number) => `Imagen ${index} de ${count}`,
+		imageOf: (index: number, count: number) => `Imagen ${formatNumber(index)} de ${formatNumber(count)}`,
 		morePictures: (count: number) => `+${formatNumber(count)}`,
 		pictureFailed: "No se pudo cargar la imagen.",
 		pictureCount: (index: number, count: number) => `${formatNumber(index)} de ${formatNumber(count)}`,
@@ -269,7 +268,7 @@ export const catalog = {
 		pictureDownload: "Descargar",
 		pictureOpen: "Abrir en una pestaña",
 		pathChoose: "¿Cuál?",
-		pathNotFound: (path: string, folder: string) => `No hay nada llamado ${path} en ${folder} ni debajo.`,
+		pathNotFound: (path: string, folder: string) => `No hay nada llamado ${path} en ${folder} ni en sus subcarpetas.`,
 		pathNotThere: (path: string) => `${path} no está ahí.`,
 		pathPartial: "La carpeta es grande: puede que la búsqueda no lo haya encontrado todo.",
 		itemOpen: (name: string) => `Abrir ${name}`,
@@ -300,7 +299,7 @@ export const catalog = {
 				? "Tasa de aciertos de caché: aún no hay solicitudes"
 				: `Tasa de aciertos de caché: ${formatNumber(rate, PERCENT)}`,
 		cacheName: "Tasa de aciertos de caché",
-		cacheTitle: "Tasa de aciertos de caché, última solicitud",
+		cacheTitle: "Tasa de aciertos de caché de la última solicitud",
 		cacheRead: "Desde la caché",
 		cacheWritten: "Escrito en la caché",
 		cacheMissed: "Sin caché",
@@ -312,7 +311,7 @@ export const catalog = {
 		costCompact: (amount: number) => formatNumber(amount, KILODOLLARS),
 		costFigureName: (amount: number) => `Costo de esta conversación: ${exactDollars(amount)}`,
 		costName: "Costo",
-		costTitle: "Costo, esta conversación",
+		costTitle: "Costo de esta conversación",
 		costInput: "Entrada",
 		costOutput: "Salida",
 		costCacheRead: "Lecturas de caché",

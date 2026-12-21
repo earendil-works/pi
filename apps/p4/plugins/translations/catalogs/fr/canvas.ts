@@ -63,11 +63,11 @@ export const catalog = {
 		cardViewing: "Consultation du tableau",
 		cardRead: "Tableau lu",
 		cardReading: "Lecture du tableau",
-		cardDrew: "Dessin sur le tableau",
+		cardDrew: "Dessiné sur le tableau",
 		cardDrawing: "Dessin en cours sur le tableau",
 		cardChanged: "Tableau modifié",
 		cardChanging: "Modification du tableau",
-		cardErased: "Effacement sur le tableau",
+		cardErased: "Effacé du tableau",
 		cardErasing: "Effacement en cours sur le tableau",
 		cardItems: (count: number) => (count <= 1 ? `${formatNumber(count)} élément` : `${formatNumber(count)} éléments`),
 		cardBoardSteps: (count: number) =>

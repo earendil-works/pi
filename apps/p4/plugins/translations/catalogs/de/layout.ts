@@ -1,6 +1,6 @@
 // German catalog for pi.layout.
 
-import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
+import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/web/layout";
 
 export const catalog = {
@@ -13,7 +13,7 @@ export const catalog = {
 		closeOthers: "Andere schließen",
 		closeRight: "Rechts davon schließen",
 		closeAll: "Alle schließen",
-		openTabs: (count: number) => `Tabs · ${count}`,
+		openTabs: (count: number) => `Tabs · ${formatNumber(count)}`,
 		unseen: "Neu",
 		tabs: "Tabs",
 		groupMenu: "Tab-Aktionen",
@@ -31,7 +31,7 @@ export const catalog = {
 		zoomPane: "Bereich maximieren",
 		previousTab: "Vorheriger Tab",
 		nextTab: "Nächster Tab",
-		goToTab: "Zu Tab…",
+		goToTab: "Zu Tab wechseln…",
 		selectAll: "Alles auswählen",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

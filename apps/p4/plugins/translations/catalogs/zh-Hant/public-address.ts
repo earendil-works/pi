@@ -18,7 +18,7 @@ export const catalog = {
 		change: (host: string) => `變更 ${host}`,
 		remove: (host: string) => `移除 ${host}`,
 		removeTitle: (host: string) => `要移除 ${host} 嗎？`,
-		removeText: "之後對它的請求都會被拒絕。",
+		removeText: "之後傳送到此主機名稱的請求都會被拒絕。",
 		removeHere: "此頁面正在使用它：移除後此頁面會立即停止運作。若要繼續，請透過 localhost 或其他主機名稱開啟 Pi。",
 		removeAct: "移除",
 		editTitle: "變更主機名稱",

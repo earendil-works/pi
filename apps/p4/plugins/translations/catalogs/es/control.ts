@@ -10,12 +10,12 @@ export const catalog = {
 		noWork:
 			"Para aplicar, reiniciar, activar o desactivar complementos y cambiar fuentes de complementos, los agentes de esta sesión necesitan el permiso «Trabajar aquí» en Este dispositivo.",
 		notStartable: (problems: string) =>
-			`No se ha reiniciado: el servidor no arrancaría con el checkout tal como está; sigue en ejecución. ${problems}`,
+			`No se reinició: el servidor no arrancaría con el checkout tal como está; sigue en ejecución. ${problems}`,
 		olderBase:
-			"No se ha reiniciado: el servidor ejecuta una base más antigua que su complemento de control; sigue en ejecución. " +
+			"No se reinició: el servidor ejecuta una base más antigua que su complemento de control; sigue en ejecución. " +
 			"Reinícialo una vez desde un terminal en su equipo con pi-roam restart.",
 		policyRefuses: (problems: string) =>
-			`No se ha reiniciado: la política del dispositivo tiene un problema que el arranque rechazaría, así que sigue en ejecución.\n${problems}`,
+			`No se reinició: la política del dispositivo tiene un problema que el arranque rechazaría, así que sigue en ejecución.\n${problems}`,
 		cardApplying: "Aplicando cambios de complementos",
 		cardApplied: "Cambios de complementos aplicados",
 		cardApplyFailed: "Error al aplicar",
@@ -74,12 +74,12 @@ export const catalog = {
 				? `${place === "first" ? "Fuentes" : "fuentes"} de complementos leídas`
 				: `${place === "first" ? "Fuentes" : "fuentes"} de complementos leídas ${formatNumber(count)} veces`,
 		cardChecking: "Buscando actualizaciones de complementos",
-		cardChecked: "Actualizaciones de complementos buscadas",
+		cardChecked: "Se buscaron actualizaciones de complementos",
 		cardCheckFailed: "Error al buscar actualizaciones de complementos",
 		cardChecks: (count: number, place: "first" | "later") =>
 			count === 1
-				? `${place === "first" ? "Actualizaciones" : "actualizaciones"} de complementos buscadas`
-				: `${place === "first" ? "Actualizaciones" : "actualizaciones"} de complementos buscadas ${formatNumber(count)} veces`,
+				? `${place === "first" ? "Se" : "se"} buscaron actualizaciones de complementos`
+				: `${place === "first" ? "Se" : "se"} buscaron actualizaciones de complementos ${formatNumber(count)} veces`,
 		cardInstalling: "Instalando un complemento",
 		cardInstalled: "Complemento instalado",
 		cardInstallFailed: "Error al instalar",
@@ -102,12 +102,12 @@ export const catalog = {
 				? `${place === "first" ? "Complementos" : "complementos"} actualizados`
 				: `${place === "first" ? "Complementos" : "complementos"} actualizados ${formatNumber(count)} veces`,
 		cardRetrying: "Reintentando una fuente de complementos",
-		cardRetried: "Fuente de complementos reintentada",
+		cardRetried: "Se reintentó una fuente de complementos",
 		cardRetryFailed: "Error al reintentar",
 		cardRetries: (count: number, place: "first" | "later") =>
 			count === 1
-				? `${place === "first" ? "Fuente" : "fuente"} de complementos reintentada`
-				: `${place === "first" ? "Fuentes" : "fuentes"} de complementos reintentadas ${formatNumber(count)} veces`,
+				? `${place === "first" ? "Se" : "se"} reintentó una fuente de complementos`
+				: `${place === "first" ? "Se" : "se"} reintentaron fuentes de complementos ${formatNumber(count)} veces`,
 		cardInstallingSource: (source: string) => `Instalando ${source}`,
 		cardInstalledSource: (source: string) => `${source} instalado`,
 		cardRemovingSource: (source: string) => `Quitando ${source}`,
@@ -115,7 +115,7 @@ export const catalog = {
 		cardUpdatingSource: (source: string) => `Actualizando ${source}`,
 		cardUpdatedSource: (source: string) => `${source} actualizado`,
 		cardRetryingSource: (source: string) => `Reintentando ${source}`,
-		cardRetriedSource: (source: string) => `${source} reintentado`,
+		cardRetriedSource: (source: string) => `Se reintentó ${source}`,
 		cardMaking: "Creando un complemento nuevo",
 		cardMade: "Complemento nuevo creado",
 		cardMakeFailed: "Error al crear el complemento",
@@ -159,7 +159,7 @@ export const catalog = {
 		toolSources: "Listar fuentes de complementos",
 		toolCheckUpdates: "Buscar actualizaciones",
 		toolInstall: "Instalar complementos",
-		toolInstallLine: "Su código de servidor se ejecuta con acceso a todo Pi.",
+		toolInstallLine: "Su código de servidor se ejecuta con acceso a todo el Pi.",
 		toolRemove: "Quitar fuentes de complementos",
 		toolRemoveLine: "Detiene los complementos, pero conserva sus datos.",
 		toolUpdate: "Actualizar complementos",

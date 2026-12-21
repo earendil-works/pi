@@ -35,7 +35,7 @@ export const catalog = {
 		finishing: "로그인을 마무리하는 중…",
 		waitingForYou: "로그인을 기다리는 중…",
 		enablingModels: "모델을 켜는 중…",
-		enablingAccess: (provider: string) => `${provider}에서 API 접근을 켜는 중…`,
+		enablingAccess: (provider: string) => `${provider}에서 API 접근을 활성화하는 중…`,
 		failed: "로그인하지 못했습니다.",
 		failedTo: (provider: string) => `${provider}에 로그인하지 못했습니다.`,
 		olderCode: "이전 로그인 시도의 코드입니다. 다시 시도한 뒤 새 코드를 붙여넣으세요.",
@@ -53,7 +53,7 @@ export const catalog = {
 			`${provider}이(가) 로그인을 확인하기 전에 코드가 만료되었습니다. 이 Pi의 시계를 확인한 뒤 다시 로그인하세요.`,
 		declined: (provider: string) => `${provider} 로그인이 거절되었습니다. 다시 로그인하세요.`,
 		cancelled: "로그인이 취소되었습니다.",
-		slowAnswer: (provider: string) => `${provider}의 응답이 너무 늦습니다. 다시 로그인하세요.`,
+		slowAnswer: (provider: string) => `${provider}이(가) 응답하는 데 너무 오래 걸렸습니다. 다시 로그인하세요.`,
 		noCodeSignIn: (provider: string) =>
 			`여기서는 ${provider}에 코드로 로그인할 수 없습니다. 대신 브라우저로 로그인하세요.`,
 		noApiKey: (provider: string) =>

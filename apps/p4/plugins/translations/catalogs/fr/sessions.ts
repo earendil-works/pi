@@ -67,7 +67,7 @@ export const catalog = {
 		cardMoved: (folder: string) => `Session déplacée vers ${folder}`,
 		cardEditing: (settings: string) => `Modification de ${settings}`,
 		cardEditingSession: "Modification de la session",
-		cardEdited: (settings: string) => `${settings} modifié`,
+		cardEdited: (settings: string) => `Session modifiée : ${settings}`,
 		cardEditedSession: "Session modifiée",
 		cardEditedTimes: (count: number, place: "first" | "later") =>
 			count <= 1
@@ -76,7 +76,7 @@ export const catalog = {
 		shared: "Partagée avec les personnes présentes",
 		markFailed: "Échec",
 		markFailedWhy: (reason: string) => `Échec : ${reason}`,
-		markUnread: "Non lu",
+		markUnread: "Non lue",
 		markWorking: "En cours",
 		choiceLocation: "Lieu de travail",
 		choiceModel: "Modèle",
@@ -110,7 +110,7 @@ export const catalog = {
 		createPath: (path: string) => `Créer ${path}`,
 		newFolders: (count: number) =>
 			count <= 1 ? `${formatNumber(count)} nouveau dossier` : `${formatNumber(count)} nouveaux dossiers`,
-		makeDefault: "Définir le modèle actuel par défaut",
+		makeDefault: "Définir le modèle actuel comme modèle par défaut",
 		defaultModel: "Définir le modèle par défaut…",
 		defaultThinking: "Définir le niveau de réflexion par défaut…",
 		defaultLocation: "Changer le lieu de travail par défaut…",
@@ -119,6 +119,6 @@ export const catalog = {
 		errorText: (text: string) => `${text}`,
 		paneConversation: "Conversation",
 		mainConversation: "Conversation principale",
-		underAMinute: "maintenant",
+		underAMinute: "à l’instant",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

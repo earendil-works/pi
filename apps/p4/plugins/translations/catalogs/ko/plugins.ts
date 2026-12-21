@@ -38,8 +38,7 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.control": {
 			title: "플러그인",
-			description:
-				"소유자를 위한 플러그인 보기: 플러그인 상태, 적용과 다시 시작, 사용자와 에이전트 모두를 위한 기능.",
+			description: "소유자를 위한 플러그인 보기: 사용자와 에이전트를 위한 플러그인 상태, 적용, 다시 시작.",
 		},
 		"pi.context": {
 			title: "컨텍스트 도구",
@@ -49,7 +48,7 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.debug": {
 			title: "세션 정보",
 			description:
-				"세션 정보: 세션을 디버깅하기 위한 보기로, 세션의 대화, 확정된 프롬프트와 도구, 각 실행의 추적, Durable 작업과 문서, 저장 위치를 보여 줍니다.",
+				"세션 정보: 세션을 디버깅하기 위한 보기로, 세션의 대화, 최종 프롬프트와 도구, 각 실행의 추적, Durable 태스크와 문서, 저장 위치를 보여 줍니다.",
 		},
 		"pi.docs": {
 			title: "문서",
@@ -106,7 +105,7 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.onboarding": {
 			title: "내 Pi 만들기",
 			description:
-				"소유자를 위해 실제 Pi를 둘러보는 투어: 전역의 항목, 세션과 에이전트, 에이전트가 만드는 것, 그리고 휴대폰에서 여는 Pi. 홈이나 코딩의 새 세션에서 둘러보기를 눌러 시작합니다.",
+				"소유자를 위해 내 실제 Pi를 둘러보는 투어: 전역의 항목, 세션과 에이전트, 에이전트가 만드는 것, 그리고 휴대폰에서 여는 Pi. 홈이나 코딩의 새 세션에서 둘러보기를 눌러 시작합니다.",
 		},
 		"pi.ports": {
 			title: "포트 포워딩",
@@ -130,7 +129,7 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.radius": {
 			title: "Radius",
-			description: "Pi의 Radius 로그인: Radius를 통한 모델, MCP 서버, 머신, 원격 접속.",
+			description: "Pi의 Radius 로그인: Radius를 통한 모델, MCP 서버, 머신, 원격 액세스.",
 		},
 		"pi.runner": {
 			title: "세션 러너",

@@ -16,7 +16,7 @@ export const catalog = {
 		hide: "非表示",
 		working: "サインイン中…",
 		done: "サインイン済み",
-		tryAgain: "再試行",
+		tryAgain: "もう一度試す",
 		otherWay: "別の方法でサインイン",
 		cancel: "キャンセル",
 		noSignIn: "このプロバイダーにはここからサインインできません。",

@@ -1,6 +1,6 @@
 // French catalog for pi.home.
 
-import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
+import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/home";
 
 const LIST = new Intl.ListFormat("fr", { type: "conjunction" });
@@ -10,13 +10,13 @@ export const catalog = {
 	locale: "fr",
 	messages: {
 		app: "Accueil",
-		taglineCraft: "Créez tout,",
-		taglineWith: "avec tout le monde,",
-		taglineWhere: "partout",
+		taglineCraft: "Créez ce que vous voulez,",
+		taglineWith: "avec qui vous voulez,",
+		taglineWhere: "où vous voulez",
 		tagline: (phrases: readonly string[]) => phrases.join(" "),
 		heroLabel: (line: string) => `Pi Roam : ${line}`,
 		coding: "Programmation",
-		ready: "Prêt",
+		ready: "Prête",
 		mapLabel: "Votre Pi : ses apps, et les éléments de Global",
 		slotLabel: "Un fournisseur de modèles : l’élément que vous ajoutez",
 		addingProvider: "Vous ajoutez un élément : un fournisseur de modèles.",
@@ -31,22 +31,23 @@ export const catalog = {
 		pickProvider: "Choisir un fournisseur de modèles",
 		signInRadius: "Se connecter à Radius",
 		signInOpenRouter: "Se connecter avec OpenRouter",
-		radiusWhy: "Étendez votre Pi avec plus de capacités, de contrôle et d’efficacité.",
+		radiusWhy: "Dotez votre Pi de nouvelles capacités, de plus de contrôle et d’efficacité.",
 		radiusPoints: "Inférence, Itinérance, Multijoueur.",
 		pointInference: "Inférence",
 		pointRoaming: "Itinérance",
 		pointMultiplayer: "Multijoueur",
-		moreProviders: "Plus de fournisseurs de modèles",
+		moreProviders: "Autres fournisseurs de modèles",
 		allProviders: "Tous les fournisseurs de modèles",
 		orCompatible: "Ou un point de terminaison compatible",
 		showAllProviders: "Afficher tous les fournisseurs de modèles",
 		showFewerProviders: "Afficher moins de fournisseurs de modèles",
 		waitingSignIn: "En attente de votre connexion…",
 		cancel: "Annuler",
-		signedInModels: (count: number) => (count <= 1 ? `Connecté · ${count} modèle` : `Connecté · ${count} modèles`),
+		signedInModels: (count: number) =>
+			count <= 1 ? `Connecté · ${formatNumber(count)} modèle` : `Connecté · ${formatNumber(count)} modèles`,
 		signedIn: "Connecté",
 		enableRadiusModels: "Activer les modèles Radius",
-		radiusModelsOff: "Les modèles Radius sont désactivés : activez-les dans Global → Connexion Radius.",
+		radiusModelsOff: "Les modèles Radius sont désactivés : activez-les dans Global → Connexion Radius.",
 		connected: "Connecté",
 		sessionDefaults: "Valeurs par défaut des sessions",
 		global: "Global",
@@ -56,7 +57,7 @@ export const catalog = {
 		backupsOfPi: "Sauvegardes de ce Pi",
 		on: "Activé",
 		machines: "Machines",
-		fromRadius: (count: number) => `Cet appareil · ${count} de Radius`,
+		fromRadius: (count: number) => `Cet appareil · ${formatNumber(count)} de Radius`,
 		radiusAccount: (user: string, organization: string) => `${user} (${organization})`,
 		welcome: (name: string) => `Bienvenue, ${name}`,
 		squareInherited: (name: string) => `${name}, hérité`,
@@ -65,7 +66,7 @@ export const catalog = {
 		loadingModels: "Chargement des modèles…",
 		modelsUnavailable: "Modèles indisponibles",
 		noModels: "Aucun modèle disponible",
-		modelsCount: (count: number) => (count <= 1 ? `${count} modèle` : `${count} modèles`),
+		modelsCount: (count: number) => (count <= 1 ? `${formatNumber(count)} modèle` : `${formatNumber(count)} modèles`),
 		addProvider: "Ajouter un fournisseur",
 		addMoreProviders: "Ajouter d’autres fournisseurs",
 		backToModels: "Retour aux modèles",

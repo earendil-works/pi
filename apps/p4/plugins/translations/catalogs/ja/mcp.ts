@@ -1,6 +1,6 @@
 // Japanese catalog for pi.mcp.
 
-import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
+import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/mcp";
 
 export const catalog = {
@@ -36,7 +36,7 @@ export const catalog = {
 		noTools: "利用できるツールはありません。",
 		connecting: "接続中…",
 		connected: "接続済み",
-		connectedTools: (count: number) => `接続済み · ツール${count}個`,
+		connectedTools: (count: number) => `接続済み · ツール${formatNumber(count)}個`,
 		signIn: "サインインが必要",
 		failed: "接続できません",
 		retrying: "Piがまもなく再試行します。",
@@ -71,13 +71,13 @@ export const catalog = {
 		notConnected: "サーバーは接続されていません。",
 		sourceFixed:
 			"このサーバーのアドレスとPiのサインイン方法はPiの別の部分で管理されているため、ここでは変更できません。",
-		sourceGoneLabel: "存在しなくなったアカウント",
+		sourceGoneLabel: "ここにはもうないアカウント",
 		sourceGoneProblem: "Piがこのサーバーへのサインインに使うアカウントは、もうPiにありません。",
 		keptField: (file: string) => `アドレスは${file}で設定されているため、ここでは変更できません。`,
 		managedBy: (label: string) => `アドレスとサインイン：${label}`,
 		filesTitle: "mcp.json",
-		filesTickRead: "どのファイルのサーバーを実行するかの表示",
-		filesTickEdit: "どのファイルのサーバーを実行するかの変更",
+		filesTickRead: "どのファイルのサーバーを実行するかを確認",
+		filesTickEdit: "どのファイルのサーバーを実行するかを変更",
 		filesNote:
 			"セッションは、エージェントが作業するマシンからプログラムを起動し、サーバーに接続します。信頼できるファイルだけを使用してください。",
 		machineFile: "マシンのファイル",

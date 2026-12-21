@@ -1,6 +1,6 @@
 // Spanish catalog for pi.home.
 
-import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
+import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/home";
 
 const LIST = new Intl.ListFormat("es", { type: "conjunction" });
@@ -43,7 +43,8 @@ export const catalog = {
 		showFewerProviders: "Mostrar menos proveedores de modelos",
 		waitingSignIn: "Esperando a que inicies sesión…",
 		cancel: "Cancelar",
-		signedInModels: (count: number) => `Sesión iniciada · ${count} modelos`,
+		signedInModels: (count: number) =>
+			`Sesión iniciada · ${count === 1 ? "1 modelo" : `${formatNumber(count)} modelos`}`,
 		signedIn: "Sesión iniciada",
 		enableRadiusModels: "Activar los modelos de Radius",
 		radiusModelsOff: "Los modelos de Radius están desactivados: actívalos en Global → Conexión con Radius.",
@@ -56,7 +57,7 @@ export const catalog = {
 		backupsOfPi: "Copias de seguridad de este Pi",
 		on: "Activado",
 		machines: "Equipos",
-		fromRadius: (count: number) => `Este dispositivo · ${count} de Radius`,
+		fromRadius: (count: number) => `Este dispositivo · ${formatNumber(count)} de Radius`,
 		radiusAccount: (user: string, organization: string) => `${user} (${organization})`,
 		welcome: (name: string) => `Te damos la bienvenida, ${name}`,
 		squareInherited: (name: string) => `${name}, heredado`,
@@ -65,7 +66,7 @@ export const catalog = {
 		loadingModels: "Cargando modelos…",
 		modelsUnavailable: "Modelos no disponibles",
 		noModels: "No hay modelos disponibles",
-		modelsCount: (count: number) => (count === 1 ? "1 modelo" : `${count} modelos`),
+		modelsCount: (count: number) => (count === 1 ? "1 modelo" : `${formatNumber(count)} modelos`),
 		addProvider: "Añadir proveedor",
 		addMoreProviders: "Añadir más proveedores",
 		backToModels: "Volver a Modelos",

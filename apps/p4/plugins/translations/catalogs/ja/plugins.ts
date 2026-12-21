@@ -9,7 +9,7 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.agent-to-agent": {
 			title: "エージェント間通信",
 			description:
-				"セッションのメインエージェントが、エージェントネットワーク内の他のセッションのエージェントにメッセージを送り、質問し、停止させ、メッセージをくれた相手に返信します。",
+				"セッションのメインエージェントが、エージェントネットワーク内の他のセッションのエージェントにメッセージを送り、質問し、停止させ、メッセージを送ってきた相手に返信します。",
 		},
 		"pi.auth": {
 			title: "サインイン方法",
@@ -18,7 +18,7 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.backup": {
 			title: "バックアップ",
-			description: "バックアップ先、アップロードと復元、そして復元時に復元されたPi以外に引き継がれるもの。",
+			description: "バックアップ先、アップロードと復元、そして復元時に復元されたPiへ上乗せして引き継がれるもの。",
 		},
 		"pi.canvas": {
 			title: "キャンバス",
@@ -50,7 +50,7 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.debug": {
 			title: "セッション情報",
 			description:
-				"セッション情報：セッションのデバッグ用ビュー。会話、解決済みのプロンプトとツール、各実行のトレース、Durableのタスクとドキュメント、保存場所。",
+				"セッション情報：セッションのデバッグ用ビュー。会話、実際に使われるプロンプトとツール、各実行のトレース、Durableのタスクとドキュメント、保存場所。",
 		},
 		"pi.docs": {
 			title: "ドキュメント",
@@ -134,7 +134,7 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.public-address": {
 			title: "公開アドレス",
 			description:
-				"このPiがlocalhost以外に応答するホスト名。リバースプロキシやトンネルがこのPiに転送するホスト名など。",
+				"このPiがlocalhost以外で応答するホスト名。リバースプロキシやトンネルがこのPiに転送するホスト名など。",
 		},
 		"pi.radius": {
 			title: "Radius",
@@ -146,7 +146,7 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.search": {
 			title: "セッション検索",
-			description: "Piのデータの横に保持するインデックスを使った、セッションのトランスクリプトの検索。",
+			description: "Piのデータと一緒に保持するインデックスを使った、セッションのトランスクリプトの検索。",
 		},
 		"pi.secrets": {
 			title: "シークレット",
@@ -166,7 +166,7 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.ssh": {
 			title: "SSHホスト",
-			description: "マシンとしてのSSHホスト：その接続、キー、オーナーのSSHエイリアス。",
+			description: "マシンとしてのSSHホスト：その接続、鍵、オーナーのSSHエイリアス。",
 		},
 		"pi.subagents": {
 			title: "サブエージェント",

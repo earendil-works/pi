@@ -77,8 +77,8 @@ export const catalog = {
 		durable: "Durable",
 		scheduling: "スケジューリング",
 		workToRun: "実行待ちの作業",
-		nextWake: "次回の起床",
-		liveTasks: "実行中のタスク",
+		nextWake: "次回のウェイクアップ",
+		liveTasks: "アクティブなタスク",
 		submissions: "キュー済み・配置済みの入力",
 		usage: "使用量",
 		usageNote: "すべての会話のモデル呼び出しです。失敗したもの、中止されたものも含みます。",
@@ -179,15 +179,15 @@ export const catalog = {
 
 		// Tasks
 		tasksNote:
-			"Durableの実行中のタスクを、変化に合わせて表示します。各実行の生成、ツール呼び出し、圧縮、サブエージェントです。",
-		noTasks: "実行中のタスクはありません。何も実行・待機していません。",
+			"Durableのアクティブなタスクを、変化に合わせて表示します。各実行の生成、ツール呼び出し、圧縮、サブエージェントです。",
+		noTasks: "アクティブなタスクはありません。実行中や待機中のものはありません。",
 		state: "状態",
 		background: "バックグラウンド",
-		aborting: "中止中",
+		aborting: "中止処理中",
 		scheduler: "スケジューラー",
 		blocked: (reason: string) => `ブロック中：${reason}`,
 		waitingOn: (tasks: readonly string[]) => `${tasks.join("、")}を待機中`,
-		sleepingUntil: (at: number) => `${formatTime(at, CLOCK)}までスリープ`,
+		sleepingUntil: (at: number) => `${formatTime(at, CLOCK)}までスリープ中`,
 
 		// Data
 		documents: "ドキュメント",

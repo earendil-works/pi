@@ -1,6 +1,6 @@
 // Spanish catalog for pi.mcp.
 
-import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
+import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/mcp";
 
 export const catalog = {
@@ -15,7 +15,7 @@ export const catalog = {
 		configuration: "Configuración",
 		connectsThrough: "Se conecta mediante",
 		http: "Dirección web",
-		stdio: "Programa en «Este dispositivo»",
+		stdio: "Programa en Este dispositivo",
 		url: "Dirección",
 		urlPlaceholder: "https://example.com/mcp",
 		command: "Comando",
@@ -23,7 +23,7 @@ export const catalog = {
 		folder: "Carpeta",
 		folderPlaceholder: "Carpeta personal",
 		stdioLine:
-			"Pi inicia el programa en «Este dispositivo», con la cuenta con la que se ejecuta Pi, y se comunica con él a través de su entrada y su salida.",
+			"Pi inicia el programa en Este dispositivo, con la cuenta con la que se ejecuta Pi, y se comunica con él a través de su entrada y su salida.",
 		missingUrl: "Introduce la dirección del servidor (http:// o https://).",
 		missingCommand: "Introduce el comando que inicia el servidor.",
 		badFolder: "La carpeta es una ruta completa que empieza por / (o por una unidad, C:\\, en Windows).",
@@ -37,8 +37,8 @@ export const catalog = {
 		connecting: "Conectando…",
 		connected: "Conectado",
 		connectedTools: (count: number) =>
-			count === 1 ? "Conectado · 1 herramienta" : `Conectado · ${count} herramientas`,
-		signIn: "Necesita que inicies sesión",
+			count === 1 ? "Conectado · 1 herramienta" : `Conectado · ${formatNumber(count)} herramientas`,
+		signIn: "Requiere iniciar sesión",
 		failed: "No se puede conectar",
 		retrying: "Pi lo volverá a intentar en un momento.",
 		details: "Detalles",
@@ -46,7 +46,7 @@ export const catalog = {
 		unreachable: "No se puede acceder al servidor. Comprueba la dirección y que el servidor esté en ejecución.",
 		machineHttpUnsupported:
 			"El Pi del equipo de la sesión es demasiado antiguo para enviar solicitudes desde allí. Actualízalo.",
-		httpStatus: (status: number) => `El servidor respondió HTTP ${status}. Comprueba la dirección.`,
+		httpStatus: (status: number) => `El servidor respondió con HTTP ${status}. Comprueba la dirección.`,
 		notMcp: "El servidor no respondió como un servidor MCP.",
 		serverError: "El servidor respondió con un error.",
 		noProgram: "No se encontró el programa. Comprueba el comando y la carpeta, si indicaste una.",
@@ -68,7 +68,7 @@ export const catalog = {
 		signInRequestUnavailable: "Aquí no puedes iniciar sesión en este servidor.",
 		signInRequestFailed: "Tu respuesta no llegó. Vuelve a intentarlo.",
 		addressChanged: "La dirección del servidor cambió mientras iniciabas sesión. Vuelve a iniciar sesión.",
-		stdioNeedsDevice: "Solo quien puede usar «Este dispositivo» puede ejecutar un programa en él.",
+		stdioNeedsDevice: "Solo quien puede usar Este dispositivo puede ejecutar un programa en él.",
 		notConnected: "El servidor no está conectado.",
 		movingToSource: "Pasando a la dirección a la que se trasladó su inicio de sesión.",
 		sourceFixed:

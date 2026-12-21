@@ -144,3 +144,17 @@ says how the work goes.
 | Kill (a terminal); abort | 终止; 中止 | |
 | a list joined in a sentence | 、 | |
 | a value that may be Latin or Chinese next to Chinese text | the catalog's spacing helper (`spaced`, `afterHan` in `coding.ts`) | the space only beside Latin letters and digits |
+| backup target ("where backups go") | 备份目标 | 位置 is kept for places |
+| status code; exit code; header (HTTP); login shell | 状态码; 退出码; 请求头; 登录 Shell | |
+| diff layouts Unified / Split; Detached; revision | 统一 / 分栏; 分离头指针; 修订 | |
+| "Leave it empty to …" | 留空则… | not 留空：… |
+| Ink; a step in a board summary | 墨色; 次 (`3 次白板操作`) | |
+| answer (an agent's); reply to a message | 回答; 回复 | |
+| here; this machine; that machine | 此处; 此机器; 该机器 | never 这里/这台/那台 |
+| switch X on and off | 开启或关闭 X | never 开关 as a verb |
+| Thought; Note (a step's text) | 已思考; 说明 | 备注 reads as a memo |
+| attach; attachment | 附加; 附件 | |
+| a place's or app's name in a sentence, no spacing helper | "${place}" in full-width quotes | |
+| Public address; shadowed (a plugin copy); set here | 公开网址; 被取代; 设于此处 | 覆盖 is Override here |
+| Used up (a link); Being checked | 已用完; 正在检查 | |
+| a path through the page in a sentence | in quotes: `请在“全局 → Radius 连接”中开启` | |

@@ -37,7 +37,7 @@ export const catalog = {
 		profileLabel: "Radius",
 		profileLinked: "連携済み",
 		profileAccount: "アカウント設定",
-		openSettings: "グローバル → Radius接続を開く",
+		openSettings: "「グローバル → Radius接続」を開く",
 		cancel: "キャンセル",
 		userIn: (user: string, organization: string) => `${user}（${organization}）`,
 		details: "詳細",
@@ -52,7 +52,7 @@ export const catalog = {
 		accountFailed:
 			"RadiusアカウントがこのPiを受け入れませんでした。「グローバル → Radius接続」でもう一度Radiusにサインインしてください。",
 		unreachable: "このマシンからRadiusに接続できません。ネットワークを確認してください。",
-		radiusFailed: "Radiusは現在この操作を実行できませんでした。Radiusの応答は詳細を参照してください。",
+		radiusFailed: "Radiusは今この操作を実行できませんでした。Radiusの応答は詳細を参照してください。",
 		machines: "Radius上の自分のマシン",
 		syncSwitch: "自分のRadiusマシンをPiに表示",
 		syncHint:
@@ -74,7 +74,7 @@ export const catalog = {
 		toolsHint:
 			"radiusという名前のMCPサーバーを追加し、エージェントがこのサインインでRadiusのツールを使えるようにします。",
 		integrationHint:
-			"スイッチをオフにすると、対応するプロバイダーまたはサーバーが削除されます。それらを削除した場合も、スイッチはオフになります。",
+			"スイッチをオフにすると、対応するプロバイダーまたはサーバーが削除されます。プロバイダーやサーバーを削除した場合も、そのスイッチはオフになります。",
 		ownerOnlyTools: "RadiusのツールをPiに含めるかどうかを変更できるのは、このPiのオーナーだけです。",
 		mcpSource: "このPiのRadiusアカウント",
 		mcpSignedOut:
@@ -87,7 +87,7 @@ export const catalog = {
 		lastSeen: (at: string) => `最終確認：${formatTime(at, MOMENT)}`,
 		inPi: "Piに追加済み",
 		deletedByHand: "Piで削除済み",
-		notInPi: "まだPiにありません",
+		notInPi: "Piに未追加",
 		addBack: "再び追加",
 		addToPi: "Piに追加",
 		addMachine: "マシンを追加",
@@ -117,7 +117,7 @@ export const catalog = {
 		thisDevice: "このデバイス",
 		deviceSwitch: "このデバイスをRadiusに追加",
 		deviceHint:
-			"このデバイスにRadiusエージェント（pi-env）をインストールし、Radius上の自分のマシンの1台にして、ほかのPiから接続できるようにします。オフにするとRadiusから削除されます。",
+			"このデバイスにRadiusエージェント（pi-env）をインストールして、Radius上の自分のマシンとして登録し、ほかのPiから接続できるようにします。オフにするとRadiusから削除されます。",
 		deviceSignedOut:
 			"このデバイスをRadiusに追加するには、「グローバル → Radius接続」でこのPiをRadiusにサインインしてください。",
 		deviceStopped: "停止中",
@@ -137,13 +137,13 @@ export const catalog = {
 			"このデバイスのRadiusエージェントは手動でインストールされています。PiはこのデバイスをRadiusから削除し、エージェントをアンインストールします。ほかのPiがこのデバイスで使っているセッションは停止します。",
 		deviceRemoveConfirm: "削除",
 		deviceRevoked:
-			"このデバイスはRadius側で削除されました。手動でインストールされたエージェントはそのまま残っています。デバイスを再び追加するにはこれをオンにするか、エージェントをアンインストールしてください。",
+			"このデバイスはRadius側で削除されました。手動でインストールされたエージェントはそのまま残っています。デバイスを再び追加するにはこのスイッチをオンにしてください。または、エージェントをアンインストールしてください。",
 		deviceUninstall: "このデバイスからエージェントをアンインストール",
 		deviceFailed: "このデバイスのRadiusエージェント（pi-env）を使えませんでした。原因は詳細を参照してください。",
 		deviceChanged:
-			"その間にこのデバイスのRadiusエージェントが変更されました。状態をもう一度確認してから、再度お試しください。",
+			"表示している間に、このデバイスのRadiusエージェントが変更されました。状態をもう一度確認してから、再度お試しください。",
 		ownerOnlyDevice: "このデバイスをRadiusに追加したり、Radiusから削除したりできるのは、このPiのオーナーだけです。",
-		signedInAgain: "その間にこのPiがRadiusに再度サインインしました。もう一度お試しください。",
+		signedInAgain: "操作の途中で、このPiがRadiusにサインインし直しました。もう一度お試しください。",
 		notAgent: "このマシンに接続できるのは、このマシンで作業しているセッションのエージェントだけです。",
 		staleTarget: "このマシンへの接続はもう有効ではありません。マシンをもう一度要求してください。",
 		machineOffline:
@@ -169,7 +169,7 @@ export const catalog = {
 		remoteNotEnabled:
 			"Radiusはこのアカウントのリモートアクセスをまだ有効にしていません。Radiusの管理者に問い合わせてください。このPiはその間も再試行を続けます。",
 		remoteTaken:
-			"このPiの別のコピーがRadiusでオンラインになっています。そのコピーが離れると、このPiがオンラインになります。",
+			"このPiの別のコピーがRadiusでオンラインになっています。そのコピーがオフラインになると、このPiがオンラインになります。",
 		remoteRateLimited: "このPiはRadiusへの接続を試みる回数が多すぎました。1分後に再試行します。",
 		remoteLost: "このPiとRadiusの接続が切れました。再試行します。",
 		remoteSignIn: "Radius",

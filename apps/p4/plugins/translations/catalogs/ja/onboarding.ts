@@ -1,6 +1,6 @@
 // Japanese catalog for pi.onboarding.
 
-import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
+import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/onboarding";
 
 export const catalog = {
@@ -18,16 +18,16 @@ export const catalog = {
 		onlyOwners: "このツアーはオーナーだけが利用できます。",
 		global: "グローバル",
 		slotLabel: "モデルプロバイダー：追加中のアイテム",
-		modelsCount: (count: number) => `${count}個のモデル`,
+		modelsCount: (count: number) => `${formatNumber(count)}個のモデル`,
 		addProvider: "別のプロバイダーを追加",
 		providerPickModel: "新しいセッションで最初に使うモデルを選んでください。",
 		blockAgent: "エージェント",
 		blockApp: "アプリ",
 		configureYourPi: "Piを構成しましょう。",
 		providerText: "Piが動作するにはモデルが必要です。",
-		providerAdded: "Piの最初のアイテム：モデルプロバイダーです。",
+		providerAdded: "Piの最初のアイテムは、モデルプロバイダーです。",
 		addMoreLater: "アイテムはいつでも追加できます。",
-		machineText: "モデルには作業場所が必要です：このコンピューターです。",
+		machineText: "モデルには作業する場所が必要です。それがこのコンピューターです。",
 		machineName: "このデバイス",
 		defaultsName: "セッションの既定値",
 		toolsName: "コーディングツール",
@@ -50,9 +50,9 @@ export const catalog = {
 		toolBash: "Bash",
 		toolBashNote: "シェルでコマンドを実行します。",
 		agentsText: "AGENTS.mdファイルは、自分とプロジェクトについてエージェントに伝えます。",
-		agentsServerGlobal: "自分用、このコンピューター上",
-		agentsServerGlobalNote: "~/.config/pi/AGENTS.md：自分の作業の進め方を、すべてのセッションに伝えます。",
-		agentsMachineGlobal: "自分用、他のマシン上",
+		agentsServerGlobal: "自分用（このコンピューター）",
+		agentsServerGlobalNote: "~/.config/pi/AGENTS.md：好みの作業の進め方を、すべてのセッションに伝えます。",
+		agentsMachineGlobal: "自分用（他のマシン）",
 		agentsMachineGlobalNote: "後から追加したマシン上の同じファイル。セッションがそこで作業するときに使われます。",
 		agentsWorkingFolder: "プロジェクト用",
 		agentsWorkingFolderNote: "セッションのフォルダーと、その上位にあるすべてのフォルダーのAGENTS.md。",
@@ -73,7 +73,7 @@ export const catalog = {
 		craftTitle: "Pi Roamなら何でも作れます",
 		craftLead: "アプリ、ツール、ゲームなど、何でもエージェントに頼んでみましょう。",
 		shareTipTitle: "Pi Roamのセッションは、誰とでも共有できます。",
-		shareTipText: "共有では、ロールとアクセス権限を細かく管理できます。",
+		shareTipText: "共有では、ロールとアクセス権を細かく管理できます。",
 		share: "共有",
 		anywhereText: "Pi Roamとどのセッションにも、ウェブブラウザーがあればどのデバイスからでもアクセスできます。",
 		remoteSwitch: "リモートセッション",

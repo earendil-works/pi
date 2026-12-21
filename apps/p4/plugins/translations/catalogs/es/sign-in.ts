@@ -18,7 +18,7 @@ export const catalog = {
 		stillSignedIn: (name: string) => `Ya tienes la sesión iniciada como ${name}.`,
 		nextTime: (address: string) =>
 			`La próxima vez, abre Pi en ${address}: este navegador mantiene la sesión iniciada.`,
-		continueToPi: "Continuar a Pi",
+		continueToPi: "Ir a Pi",
 		yourName: "Tu nombre",
 		yourNameHint: "El nombre que ven las demás personas aquí.",
 		join: "Unirse",

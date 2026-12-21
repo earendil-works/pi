@@ -18,7 +18,7 @@ export const catalog = {
 		enabled: "このPiをバックアップ",
 		enabledSoon: "近日対応：バックアップはまだオンにできません。",
 		where: "バックアップ先",
-		saveRecoveryKey: "回復キーを安全な場所に保管してください。サインイン情報を復元するときに必要です。",
+		saveRecoveryKey: "回復キーを安全な場所に保管してください。ログイン情報を復元するときに必要です。",
 		newPlace:
 			"別のフォルダーやマシンは新しいバックアップになります。すべてのセッションがそこへ丸ごとアップロードされます。",
 		chooseTarget: "選択",
@@ -36,7 +36,7 @@ export const catalog = {
 		pausedNoTarget: "一時停止中：バックアップ先が選ばれていません",
 		stoppedWhy: (error: string) => `停止：${error}`,
 		since: (at: number) => `${formatTime(at, WHEN)}から`,
-		more: "その他のセッション",
+		more: "セッションをさらに表示",
 		aSession: "セッション",
 		noSession: "このセッションはもう存在しません。",
 		targetSuperseded: "より新しいバックアップ先の選択が保存されました。",
@@ -74,11 +74,11 @@ export const catalog = {
 		restoreUnnamed: "Pi",
 		restoreKey: "回復キー",
 		restoreKeyNote:
-			"任意：元のPiの回復キーがあれば、サインイン情報が引き継がれます。ない場合は、それぞれにもう一度サインインしてください。",
+			"任意：元のPiの回復キーがあれば、ログイン情報が引き継がれます。ない場合は、それぞれにもう一度サインインする必要があります。",
 		restoreKeyShow: "表示",
 		restoreKeyHide: "非表示",
 		restoreKeyWrong:
-			"このキーではこのバックアップのサインイン情報を開けません。何も変更されていません。このPiは新しいままです。",
+			"このキーではこのバックアップのログイン情報を開けません。何も変更されていません。このPiは新しいままです。",
 		restoreBack: "戻る",
 		restoreDone: "Piを復元しています… 準備ができるとこのページが再読み込みされます。",
 		radiusSignedOut: "このPiは現在Radiusにサインインしていません。",
@@ -102,7 +102,7 @@ export const catalog = {
 			"別のPiがこのセッションを先に続行しました。バックアップの履歴はこのセッションのものではありません。",
 		stoppedBehind: "このセッションは、バックアップにすでにある変更を失いました。",
 		stoppedRefused: "バックアップ先がアップロードを拒否しました。",
-		invalidTarget: "バックアップ先を変更するまで、バックアップ先は使えません。",
+		invalidTarget: "このバックアップ先は、変更するまで使えません。",
 		catchUpFailed: "このセッションは7日間バックアップできませんでした。開くと再試行します。",
 		restoreCancelled: "復元はキャンセルされました。何も変更されていません。このPiは新しいままです。",
 		restoreFailed: "復元に失敗しました。何も変更されていません。このPiは新しいままです。",
@@ -116,6 +116,6 @@ export const catalog = {
 		restoreElsewhere: "復元中にほかの場所で行われた変更は保持されません。",
 		restoreCancel: "キャンセル",
 		notSupervised:
-			"復元後にこのPiを再び起動するものがありません。フォアグラウンド（pi-roam server）で動作しています。pi-roam startで起動してから復元してください。",
+			"このPiはフォアグラウンド（pi-roam server）で動作しているため、復元後に再起動する仕組みがありません。pi-roam startで起動してから復元してください。",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

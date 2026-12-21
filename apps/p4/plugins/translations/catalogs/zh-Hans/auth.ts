@@ -21,8 +21,8 @@ export const catalog = {
 		cancel: "取消",
 		noSignIn: "无法在此登录此提供商。",
 		signIn: "登录",
-		doesntWork: "无法使用？",
-		pasteEndedOn: "粘贴你最终到达的网址",
+		doesntWork: "不起作用？",
+		pasteEndedOn: "粘贴浏览器最终停留的网址",
 		pasteReturn: (address: string) =>
 			`登录后，浏览器会显示一个无法加载的页面（${address}）。请复制该页面的网址并粘贴到这里。`,
 		chooseMethod: "你想如何登录？",

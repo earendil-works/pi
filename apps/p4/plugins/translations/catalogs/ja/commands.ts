@@ -1,6 +1,6 @@
 // Japanese catalog for pi.commands.
 
-import { formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
+import { formatNumber, formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/commands";
 
 const RESULT_FORMATS = {
@@ -30,8 +30,8 @@ export const catalog = {
 		removeChip: (label: string) => `${label}から戻る`,
 		failed: (title: string, why: string) => `${title}を実行できませんでした：${why}`,
 		editorTitle: "キーボードショートカット",
-		editorSummary: (count: number) => `${count}件のコマンドを変更済み`,
-		editorSkipped: (count: number) => `${count}件の変更をスキップ`,
+		editorSummary: (count: number) => `自分で変更したコマンド：${formatNumber(count)}件`,
+		editorSkipped: (count: number) => `スキップされた変更：${formatNumber(count)}件`,
 		editorSearch: "コマンドを検索",
 		editorByKeys: "キーを押して検索",
 		editorPressKeys: "キーを押してください…",
@@ -49,7 +49,7 @@ export const catalog = {
 		editorAdd: "キーを追加",
 		editorNewKey: "新しいキー",
 		editorRecordHint:
-			"キーボードでキーを押すか、キーの名前を入力してください（escape、mod+k s）。Escでキャンセルします。",
+			"キーボードでキーを押すか、キーの名前を入力してください（escape、mod+k s）。Escキーでキャンセルできます。",
 		editorNotAKey: (reason: string) => `キーではありません：${reason}`,
 		editorAddShort: "追加",
 		editorCancel: "キャンセル",
@@ -65,7 +65,7 @@ export const catalog = {
 		editorPiSkipped: (path: string, command: string, reason: string) =>
 			`${path}は${command}をスキップします：${reason}`,
 		editorUnknown: "このコマンドを宣言しているプラグインはありません",
-		editorUnknownGroup: "どのプラグインも宣言していないもの",
+		editorUnknownGroup: "どのプラグインでも宣言されていないコマンド",
 		editorOnly: (title: string) => `${title}を表示中`,
 		editorShowAll: "すべてのコマンドを表示",
 		editorNoMatch: "一致するコマンドはありません。",
@@ -83,12 +83,12 @@ export const catalog = {
 		editorRemoves: (keys: string) => `${keys}を削除`,
 		editorWithArgs: (value: string) => `→ ${value}`,
 		editorArgs: "値",
-		editorArgsNone: "なし：コマンドが尋ねます",
+		editorArgsNone: "なし：コマンドが入力を求めます",
 		editorArgsJson: "キーがコマンドに渡す値（JSON）",
 		editorArgsJsonOptional: "キーがコマンドに渡す値（JSON、なしの場合は空欄）",
 		editorArgsNeeded: "このコマンドには値が必要です",
 		editorArgsRefused: (reason: string) => `コマンドはこの値を受け付けません：${reason}`,
-		editorShowAllKeys: (count: number) => `${count}個のキーをすべて表示`,
+		editorShowAllKeys: (count: number) => `全${formatNumber(count)}個のキーを表示`,
 		editorShowFewerKeys: "表示するキーを減らす",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

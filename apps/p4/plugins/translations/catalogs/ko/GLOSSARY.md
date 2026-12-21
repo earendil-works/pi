@@ -119,3 +119,16 @@ goes.
 | OK / Failed (an outcome) | 성공 / 실패 | |
 | one-time, one-use (link) | 일회용 | |
 | Turn X on or off (a label) | X 켜고 끄기 | |
+| base (Pi Roam's core); plugin source | 기반; 소스 | |
+| uses (of an invite link) | N회 사용 | 번 stays for times |
+| someone (unknown author) | 알 수 없는 사용자 | |
+| Focus the pane …; roster group | … 창으로 포커스 이동; 동기화된 그룹 | |
+| draft (an unsent comment); a composer's unsent message | 초안; 작성 중인 메시지 | 임시 저장 is the "save draft" action |
+| Details (an error's) | 세부 정보 | |
+| a pane by its name | 파일 창, 변경 사항 창 | |
+| retention tiers Short / Long | 단기 / 장기 | |
+| unavailable (a message, a request) | 볼 수 없음 / 볼 수 없습니다 | |
+| Disabled here: agents get no X | …에이전트에게는 X이(가) 제공되지 않습니다 | |
+| Kill (a terminal); exit code | 강제 종료; 종료 코드 | |
+| counter for places | 곳 | `위치 3곳` |
+| revoke (invite links too) | 철회 | |

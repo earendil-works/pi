@@ -43,7 +43,7 @@ export const catalog = {
 		identityFileHint:
 			"Un fichier de clé privée sur cette machine ; vide : les valeurs par défaut de ssh, l’agent et ~/.ssh/config.",
 		hostKey: "Clé d’hôte",
-		noHostKeyYet: "Aucune clé d’hôte de confiance pour l’instant : Tester la connexion la demande.",
+		noHostKeyYet: "Aucune clé d’hôte de confiance pour l’instant : « Tester la connexion » la demande.",
 		checkAgain: "Vérifier à nouveau",
 		status: "État",
 		ready: "Prêt",
@@ -63,7 +63,7 @@ export const catalog = {
 		trust: "Faire confiance à cette clé",
 		trustNew: "Faire confiance à la nouvelle clé",
 		keyNew: "Premier contact. Comparez cette empreinte avec celle de l’hôte avant de lui faire confiance :",
-		keyKnown: "Premier contact pour Pi ; elle correspond à votre ~/.ssh/known_hosts :",
+		keyKnown: "Premier contact pour Pi ; la clé correspond à votre ~/.ssh/known_hosts :",
 		keyTrusted: "Correspond à la clé de confiance.",
 		keyChanged: (trusted: string, presented: string) =>
 			`La clé d’hôte a changé : Pi fait confiance à ${trusted}, l’hôte présente maintenant ${presented}. Il peut s’agir d’une attaque ; ne faites confiance à la nouvelle clé que si vous savez pourquoi elle a changé.`,

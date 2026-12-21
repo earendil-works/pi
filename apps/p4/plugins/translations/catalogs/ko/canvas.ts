@@ -70,7 +70,7 @@ export const catalog = {
 		cardErased: "보드에서 지우기 완료",
 		cardErasing: "보드에서 지우는 중",
 		cardItems: (count: number) => `요소 ${formatNumber(count)}개`,
-		cardBoardSteps: (count: number) => `보드 작업 ${formatNumber(count)}번`,
+		cardBoardSteps: (count: number) => `보드 작업 ${formatNumber(count)}건 완료`,
 		itemMade: "만들기 완료",
 		cardMadeSomething: "항목 만들기 완료",
 		clearTitle: "이 보드를 비울까요?",

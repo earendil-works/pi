@@ -27,7 +27,8 @@ export const catalog = {
 		uncommitted: "Modifications non commitées",
 		commits: (count: number) => (count <= 1 ? `${formatNumber(count)} commit` : `${formatNumber(count)} commits`),
 		stackCut: "Les commits plus anciens ne sont pas listés.",
-		pickHint: "Cliquez sur une révision pour l’afficher seule, Maj-clic sur une autre pour afficher un intervalle.",
+		pickHint:
+			"Cliquez sur une révision pour l’afficher seule ; faites Maj+clic sur une autre pour afficher un intervalle.",
 		filesChanged: (count: number) =>
 			count <= 1 ? `${formatNumber(count)} fichier modifié` : `${formatNumber(count)} fichiers modifiés`,
 		filesCut: "La liste ne montre pas tous les fichiers modifiés.",
@@ -74,7 +75,7 @@ export const catalog = {
 		showLess: "Afficher moins",
 		replyLabel: "Votre réponse",
 		edit: "Modifier",
-		remove: "Retirer",
+		remove: "Supprimer",
 		resolve: "Résoudre",
 		reopen: "Rouvrir",
 		draft: "Brouillon",

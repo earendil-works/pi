@@ -1,6 +1,6 @@
 // Korean catalog for pi.home.
 
-import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
+import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/home";
 
 export const catalog = {
@@ -8,15 +8,15 @@ export const catalog = {
 	locale: "ko",
 	messages: {
 		app: "홈",
-		taglineCraft: "무엇이든 만드세요,",
+		taglineCraft: "무엇이든 만드세요",
 		taglineWith: "누구와든,",
-		taglineWhere: "어디서든",
-		tagline: (phrases: readonly string[]) => phrases.join(" "),
+		taglineWhere: "어디서든,",
+		tagline: (phrases: readonly string[]) => `${phrases[1]} ${phrases[2]} ${phrases[0]}`,
 		heroLabel: (line: string) => `Pi Roam: ${line}`,
 		coding: "코딩",
 		ready: "준비됨",
 		mapLabel: "내 Pi: 앱과 전역의 항목",
-		slotLabel: "모델 제공자: 추가하는 항목",
+		slotLabel: "모델 제공자: 추가 중인 항목",
 		addingProvider: "모델 제공자 항목을 추가하고 있습니다.",
 		othersLine: (names: readonly string[]) => `전역에는 이미 ${names.join(", ")} 같은 다른 항목도 있습니다.`,
 		showInGlobal: (name: string) => `${name}: 전역에서 보기`,
@@ -41,7 +41,7 @@ export const catalog = {
 		showFewerProviders: "모델 제공자 간략히 보기",
 		waitingSignIn: "로그인을 기다리는 중…",
 		cancel: "취소",
-		signedInModels: (count: number) => `로그인됨 · 모델 ${count}개`,
+		signedInModels: (count: number) => `로그인됨 · 모델 ${formatNumber(count)}개`,
 		signedIn: "로그인됨",
 		enableRadiusModels: "Radius 모델 활성화",
 		radiusModelsOff: "Radius 모델이 꺼져 있습니다. 전역 → Radius 연결에서 켜세요.",
@@ -54,7 +54,7 @@ export const catalog = {
 		backupsOfPi: "이 Pi의 백업",
 		on: "켜짐",
 		machines: "머신",
-		fromRadius: (count: number) => `이 기기 · Radius에서 ${count}대`,
+		fromRadius: (count: number) => `이 기기 · Radius에서 ${formatNumber(count)}대`,
 		radiusAccount: (user: string, organization: string) => `${user} (${organization})`,
 		welcome: (name: string) => `${name}님, 환영합니다`,
 		squareInherited: (name: string) => `${name}, 상속됨`,
@@ -63,7 +63,7 @@ export const catalog = {
 		loadingModels: "모델 불러오는 중…",
 		modelsUnavailable: "모델을 사용할 수 없음",
 		noModels: "사용 가능한 모델 없음",
-		modelsCount: (count: number) => `모델 ${count}개`,
+		modelsCount: (count: number) => `모델 ${formatNumber(count)}개`,
 		addProvider: "제공자 추가",
 		addMoreProviders: "제공자 더 추가",
 		backToModels: "모델로 돌아가기",

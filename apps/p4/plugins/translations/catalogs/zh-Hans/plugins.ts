@@ -8,15 +8,15 @@ export const pluginTexts: PluginTextsEntry = {
 	plugins: {
 		"pi.agent-to-agent": {
 			title: "智能体间通信",
-			description: "会话的主智能体向其网络中其他会话的智能体发送消息、提问或让其停止，并回复给它写信的智能体。",
+			description: "会话的主智能体向其网络中其他会话的智能体发送消息、提问或让其停止，并回复向它发来消息的智能体。",
 		},
 		"pi.auth": {
 			title: "登录方式",
-			description: "与外部服务的登录流程：登录尝试及其表单，以及在 Pi 自己的回调地址上接收的浏览器返回。",
+			description: "与外部服务的登录流程：登录尝试及其表单，以及在 Pi 自己的回调网址上接收的浏览器跳转。",
 		},
 		"pi.backup": {
 			title: "备份",
-			description: "备份目标、上传和恢复，以及恢复时在已恢复的 Pi 之外额外带回的内容。",
+			description: "备份目标、上传和恢复，以及恢复时在恢复后的 Pi 上额外保留的内容。",
 		},
 		"pi.canvas": {
 			title: "画布",
@@ -74,7 +74,7 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.html-widgets": {
 			title: "HTML 小组件",
-			description: "智能体编写的 HTML 小组件，保留每个版本，每个都显示在各自的沙盒框架中。",
+			description: "智能体编写的 HTML 小组件，保留所有版本，每个小组件都显示在独立的沙盒框架中。",
 		},
 		"pi.layout": {
 			title: "窗格布局",

@@ -14,7 +14,7 @@ export const catalog = {
 		thisDevice: "這部裝置",
 		notHere: "此處無法使用這台機器。",
 		noUse: "您沒有在此使用這台機器的權限。",
-		noWork: "代理不得在此使用這台機器工作。",
+		noWork: "此處的代理沒有在這台機器上工作的權限。",
 		folderUnreachable: "目前無法連線到這台機器，因此無法檢查資料夾。",
 		folderMissing: (path: string) => `這台機器上沒有資料夾 ${path}。`,
 		notAFolder: (path: string) => `${path} 是檔案，不是資料夾。`,

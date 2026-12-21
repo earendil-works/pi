@@ -14,7 +14,8 @@ export const catalog = {
 		messageTooLong: (limit: number) => `Saisissez au plus ${formatNumber(limit)} caractères.`,
 		searching: "Recherche…",
 		messageSearchEmpty: "Aucun message correspondant.",
-		searchMatches: (count: number) => (count === 1 ? "1 résultat" : `${formatNumber(count)} résultats affichés`),
+		searchMatches: (count: number) =>
+			count === 1 ? "1 résultat" : `${formatNumber(count)} ${count < 1 ? "résultat affiché" : "résultats affichés"}`,
 		searchUnavailable: "La recherche dans les messages n’est pas disponible.",
 		searchRetry: "Réessayer",
 		sessionName: "Session",

@@ -1,6 +1,6 @@
 // German catalog for pi.markdown-documents.
 
-import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
+import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/markdown-documents";
 
 export const catalog = {
@@ -15,13 +15,14 @@ export const catalog = {
 		done: "Fertig",
 		source: "Markdown",
 		empty: "Dieses Dokument ist leer.",
-		unsaved: "Diese Kommentare können auf diesem Gerät nicht aufbewahrt werden.",
+		unsaved: "Diese Kommentare können auf diesem Gerät nicht gespeichert werden.",
 		comment: "Kommentieren",
 		commentLabel: "Dein Kommentar",
 		add: "Hinzufügen",
 		cancel: "Abbrechen",
-		comments: (count: number) => (count === 1 ? "1 Kommentar zum Senden" : `${count} Kommentare zum Senden`),
-		deleted: "Sein Text wurde gelöscht.",
+		comments: (count: number) =>
+			count === 1 ? "1 Kommentar zum Senden" : `${formatNumber(count)} Kommentare zum Senden`,
+		deleted: "Der kommentierte Text wurde gelöscht.",
 		send: "Senden",
 		clear: "Alle verwerfen",
 		remove: "Entfernen",

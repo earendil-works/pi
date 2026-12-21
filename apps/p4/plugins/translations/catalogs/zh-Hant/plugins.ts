@@ -17,7 +17,7 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.backup": {
 			title: "備份",
-			description: "備份目標、上傳與還原，以及還原時在還原後的 Pi 上保留的內容。",
+			description: "備份目標、上傳與還原，以及還原時會沿用到還原後 Pi 上的內容。",
 		},
 		"pi.canvas": {
 			title: "畫布",
@@ -100,7 +100,7 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.onboarding": {
 			title: "打造您的 Pi",
 			description:
-				"為擁有者導覽您實際的 Pi：全域的項目、工作階段及其代理、它能做出什麼，以及手機上的 Pi。可從首頁或程式設計中的新工作階段，透過「帶我看看」開啟。",
+				"為擁有者導覽您實際的 Pi：全域的項目、工作階段及其代理、它能做出什麼，以及手機上的 Pi。可從「首頁」或「程式設計」中的新工作階段，透過「帶我看看」開啟。",
 		},
 		"pi.ports": {
 			title: "連接埠轉送",

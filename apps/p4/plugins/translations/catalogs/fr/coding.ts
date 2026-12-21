@@ -113,7 +113,7 @@ export const catalog = {
 		archivedIn: (place: string) => `dans ${place}`,
 		deleteArchived: (name: string) => `Supprimer ${name}`,
 		things: "Éléments",
-		disabled: "Désactivé",
+		disabled: "Désactivés",
 		loadingThings: "Chargement…",
 		thingsFailed: "Impossible de charger les éléments d’ici.",
 		fixed: "Fixe : fourni avec cet emplacement",
@@ -152,10 +152,10 @@ export const catalog = {
 		removeTitle: (name: string) => `Supprimer « ${name} » ?`,
 		removeWorkspace:
 			"Tout ce qu’il contient est supprimé avec lui : les emplacements et sessions en dessous, et tous les éléments qui s’y trouvent, y compris ceux que vous ne voyez pas. Cette action est irréversible.",
-		removeThing: "Il est supprimé pour tout le monde, partout où il apparaît. Cette action est irréversible.",
+		removeThing: "L’élément est supprimé pour tout le monde, partout où il apparaît. Cette action est irréversible.",
 		notAllowed: "Vous ne pouvez plus faire cela ici.",
 		close: "Fermer",
-		fromAbove: "Hérité",
+		fromAbove: "Hérités",
 		add: "Ajouter",
 		removeHere: "Supprimer",
 		chat: "Discussion",
@@ -164,7 +164,7 @@ export const catalog = {
 		closeView: (view: string) => `Fermer ${view}`,
 		unseen: "Nouveau",
 		addView: "Ajouter une vue",
-		addViewUnopened: "Ajouter une vue, des éléments d’ici ne sont pas ouverts",
+		addViewUnopened: "Ajouter une vue, certains éléments d’ici ne sont pas ouverts",
 		sessionThings: (count: number) => `Éléments · ${formatNumber(count)}`,
 		sessionThingsTitle: "Éléments de cette session",
 		hereNamed: (names: string, count: number) => (count === 1 ? `${names} est ici` : `${names} sont ici`),
@@ -173,19 +173,21 @@ export const catalog = {
 		accessCount: (count: number) => `${formatNumber(count)} avec accès`,
 		accessPrivate: "Privé",
 		accessShared: (count: number) =>
-			count === 1 ? "Partagé avec 1 personne ou groupe" : `Partagé avec ${formatNumber(count)} personnes ou groupes`,
+			count <= 1
+				? `Partagé avec ${formatNumber(count)} personne ou groupe`
+				: `Partagé avec ${formatNumber(count)} personnes ou groupes`,
 		hereShare: "Partager",
 		elevatedCount: (count: number) =>
-			count === 1
-				? "Les agents ont les droits d’administrateur dans 1 emplacement"
+			count <= 1
+				? `Les agents ont les droits d’administrateur dans ${formatNumber(count)} emplacement`
 				: `Les agents ont les droits d’administrateur dans ${formatNumber(count)} emplacements`,
 		elevatedTitle: "Droits d’administrateur des agents",
 		elevatedAt: (place: string) => place || "Un emplacement que vous ne voyez pas",
 		elevatedByUntil: (by: string, until: number) =>
-			`Accordée par ${by} jusqu’au ${formatTime(until, ELEVATED_UNTIL)}`,
-		elevatedByOpen: (by: string) => `Accordée par ${by} jusqu’à son retrait`,
+			`Accordés par ${by} jusqu’au ${formatTime(until, ELEVATED_UNTIL)}`,
+		elevatedByOpen: (by: string) => `Accordés par ${by} jusqu’à leur retrait`,
 		elevatedUntil: (until: number) => `Jusqu’au ${formatTime(until, ELEVATED_UNTIL)}`,
-		elevatedOpen: "Jusqu’à son retrait",
+		elevatedOpen: "Jusqu’à leur retrait",
 		elevatedTakeBack: "Retirer",
 		elevatedTakeBackAll: "Tout retirer",
 		hereShareSession: "Inviter des personnes à cette session",

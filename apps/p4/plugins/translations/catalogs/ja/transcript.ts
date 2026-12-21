@@ -43,7 +43,7 @@ export const catalog = {
 		messageUnavailable: "このメッセージは利用できません。",
 		composerUnavailable: "ここからこの会話には送信できません。",
 		loading: "読み込み中…",
-		loadingConversation: "会話を読み込み中",
+		loadingConversation: "会話を読み込み中…",
 		earlier: "以前のメッセージ",
 		loadingEarlier: "以前のメッセージを読み込み中…",
 		start: "会話の始まり",
@@ -75,10 +75,10 @@ export const catalog = {
 		runFailed: "実行は回答なしで終了しました",
 		pickModel: "モデルを選択",
 		used: (tool: string, count: number) => `${tool}を${formatNumber(count)}回使用`,
-		failures: (count: number) => `${count}件失敗`,
+		failures: (count: number) => `${formatNumber(count)}件失敗`,
 		working: "作業中…",
 		thinking: "思考中…",
-		steps: (count: number) => `${count}ステップ`,
+		steps: (count: number) => `${formatNumber(count)}ステップ`,
 		stepTime: (ms: number) =>
 			ms < 1000
 				? `${Math.round(ms)}ミリ秒`
@@ -113,16 +113,17 @@ export const catalog = {
 		thingRequesting: "アイテムをリクエスト中",
 		questionReply: "質問への回答",
 		questionResolved: "質問に回答済み",
-		questionDeclined: "質問は拒否されました",
-		questionExpired: "質問は期限切れです",
-		questionClosed: "質問は終了しました",
+		questionDeclined: "質問は拒否済み",
+		questionExpired: "質問は期限切れ",
+		questionClosed: "質問は終了",
 		requestReply: "リクエストの更新",
 		requestStatusResolved: "リクエストは解決済み",
 		requestStatusDeclined: "拒否済み",
 		requestStatusExpired: "期限切れ",
 		requestStatusClosed: "終了",
-		ranScripts: (count: number) => `${formatNumber(count)}個のスクリプトを実行`,
-		scriptCalls: (count: number, failed: number) => `${count}回の呼び出し${failed === 0 ? "" : `、${failed}件失敗`}`,
+		ranScripts: (count: number) => `スクリプトを${formatNumber(count)}回実行`,
+		scriptCalls: (count: number, failed: number) =>
+			`呼び出し${formatNumber(count)}回${failed === 0 ? "" : `、${formatNumber(failed)}件失敗`}`,
 		script: "スクリプト",
 		output: "出力",
 		stepsTitle: "ステップ",
@@ -148,7 +149,7 @@ export const catalog = {
 		placeholderChat: "ここにいるユーザーにメッセージ… @PiでPiに質問",
 		chatMode: "チャットモード",
 		chatModeOn:
-			"チャットモードオン：メッセージはここにいるユーザーに送られます。Piに質問するには@Piをメンションします。",
+			"チャットモードオン：メッセージはここにいるユーザーに送られます。@PiとメンションするとPiに質問できます。",
 		chatModeOff: "チャットモードオフ：メッセージはPiに送られます。",
 		chatMessage: "チャット",
 		noModelChosen: "モデルが選択されていません",
@@ -170,7 +171,7 @@ export const catalog = {
 		compactCommand: "コンテキストを圧縮…",
 		compactTitle: "要約へのカスタム指示（任意）",
 		compactNow: "今すぐ圧縮",
-		compactWith: (instructions: string) => `指示付きで圧縮：${instructions}`,
+		compactWith: (instructions: string) => `次の指示で圧縮：${instructions}`,
 		commandsTitle: "コマンド",
 		compactHint: "[指示] · セッションのコンテキストを手動で圧縮",
 		close: "閉じる",
@@ -179,7 +180,7 @@ export const catalog = {
 		suggestions: "候補",
 		nothingFound: "見つかりません",
 		searching: "検索中…",
-		goInto: "このフォルダーに移動",
+		goInto: "このフォルダーを開く",
 		more: "その他",
 		mentioned: (label: string, what: string) => `${label} · ${what}`,
 		mentionOpens: (label: string, what: string) => `@${label}、${what}`,
@@ -190,12 +191,12 @@ export const catalog = {
 		notRead: "Piはこれを読み取れませんでした",
 		pasted: "貼り付け",
 		pastedText: "貼り付けたテキスト",
-		lines: (count: number) => `${count}行`,
-		quoted: "引用した返答：",
+		lines: (count: number) => `${formatNumber(count)}行`,
+		quoted: "引用した回答：",
 		quotedShort: "引用：",
-		quotedResponse: "引用した返答",
+		quotedResponse: "引用した回答",
 		chipSelected: (name: string, description: string, key: string) =>
-			`${name}、${description}、選択済み。${key}を押すと外します`,
+			`${name}、${description}、選択済み。${key}キーで外せます`,
 		chipRemoved: (name: string) => `${name}を外しました`,
 		quote: "引用",
 		upload: "アップロード",
@@ -205,7 +206,7 @@ export const catalog = {
 		uploadFailedTip: (why: string) => `アップロードに失敗しました：${why}`,
 		fileSize: (bytes: number) => formatBytes(bytes),
 		uploadsAtSend: "送信時にアップロード",
-		sendingOnce: (files: number) => `${files}個のファイルのアップロード完了後に送信`,
+		sendingOnce: (files: number) => `ファイル${formatNumber(files)}個のアップロード完了後に送信`,
 		attachNothing: "ここではファイルを受け付けていません",
 		handedUploading: "ファイルをアップロード中…",
 		handedSending: "送信中…",
@@ -213,19 +214,19 @@ export const catalog = {
 		didntUpload: (failed: readonly { readonly name: string; readonly why: string }[]) =>
 			failed.length === 1
 				? `${failed[0]?.name}をアップロードできませんでした：${sentence(failed[0]?.why ?? "")}`
-				: `${failed.length}個のファイルをアップロードできませんでした：${failed.map(({ name, why }) => `${name}（${why}）`).join("、")}。`,
+				: `ファイル${formatNumber(failed.length)}個をアップロードできませんでした：${failed.map(({ name, why }) => `${name}（${why}）`).join("、")}。`,
 		retry: "再試行",
 		retryGone: "アップロード先がここでは利用できなくなりました。もう一度添付してください",
 		uploadStranded: (names: readonly string[]) =>
 			names.length === 1
-				? `未送信：${names[0]}は更新前にアップロードを開始しました。アップロードが完了してから送信するか、外してください。`
-				: `未送信：${names.join("、")}は更新前にアップロードを開始しました。アップロードが完了してから送信するか、外してください。`,
+				? `未送信：${names[0]}のアップロードは更新前に始まりました。アップロードが完了してから送信するか、外してください。`
+				: `未送信：${names.join("、")}のアップロードは更新前に始まりました。アップロードが完了してから送信するか、外してください。`,
 		uploadUnheld: (names: readonly string[]) =>
 			names.length === 1
 				? `未送信：${names[0]}は更新前に添付されました。もう一度添付するか、外してください。`
 				: `未送信：${names.join("、")}は更新前に添付されました。もう一度添付するか、外してください。`,
 		leftOut: (names: readonly string[], limit: string) =>
-			`${names.length}個のファイルを添付できませんでした：${names
+			`ファイル${formatNumber(names.length)}個を添付できませんでした：${names
 				.map((name) => `${name}は${limit}を超えています`)
 				.join("、")}。`,
 		dropFiles: "ドロップしてファイルを添付",
@@ -239,14 +240,14 @@ export const catalog = {
 		sentBefore: (at: number) => `${formatTime(at, DAY_IN_YEAR)} ${formatTime(at, CLOCK)}`,
 		you: "自分",
 		messageRole: "メッセージ",
-		someone: "誰か",
+		someone: "不明なユーザー",
 		anAgent: "エージェント",
 		subagentFailed: (name: string) => `${name} · 失敗`,
 		openSubagent: (name: string) => `${name}を開く`,
 		subagentStopped: (name: string) => `${name} · 停止`,
 		showMore: "さらに表示",
-		showLess: "表示を減らす",
-		imageOf: (index: number, count: number) => `画像 ${index}/${count}`,
+		showLess: "折りたたむ",
+		imageOf: (index: number, count: number) => `画像${formatNumber(index)}/${formatNumber(count)}`,
 		morePictures: (count: number) => `+${formatNumber(count)}`,
 		pictureFailed: "画像を読み込めませんでした。",
 		pictureCount: (index: number, count: number) => `${formatNumber(index)}/${formatNumber(count)}`,
@@ -277,7 +278,7 @@ export const catalog = {
 		contextShare: (share: number) => `${formatNumber(share, PERCENT)}使用`,
 		contextUsed: "使用済み",
 		contextFree: "空き",
-		contextOf: (size: number) => `${formatNumber(size, TOKENS)}中`,
+		contextOf: (size: number) => `/ ${formatNumber(size, TOKENS)}`,
 		tokenCount: (count: number) => formatNumber(count, TOKENS),
 		cacheFigure: (rate: number | null) => `CH ${rate === null ? "–" : formatNumber(rate, PERCENT)}`,
 		cacheFigureName: (rate: number | null) =>

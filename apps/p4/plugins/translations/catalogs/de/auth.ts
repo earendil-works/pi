@@ -34,7 +34,7 @@ export const catalog = {
 		pasteAddress:
 			"Wenn dein Browser auf einer Seite landet, die sich nicht öffnet, kopiere ihre Adresse und füge sie hier ein.",
 		finishing: "Anmelden wird abgeschlossen…",
-		waitingForYou: "Warte auf deine Anmeldung…",
+		waitingForYou: "Warten auf deine Anmeldung…",
 		enablingModels: "Deine Modelle werden freigeschaltet…",
 		enablingAccess: (provider: string) => `API-Zugang bei ${provider} wird freigeschaltet…`,
 		failed: "Anmelden ist fehlgeschlagen.",
@@ -64,13 +64,13 @@ export const catalog = {
 			`Bei ${provider} kannst du dich hier nicht mit einem Code anmelden. Melde dich stattdessen mit dem Browser an.`,
 		noApiKey: (provider: string) =>
 			`${provider} hat Pi keinen API-Schlüssel gegeben. Schließe die Einrichtung deines Kontos dort ab und versuche es dann erneut.`,
-		notAccepted: (provider: string) => `${provider} hat dich nicht angemeldet. Melde dich erneut an.`,
+		notAccepted: (provider: string) => `${provider} hat deine Anmeldung nicht zugelassen. Melde dich erneut an.`,
 		notCompleted: (provider: string) => `Anmelden bei ${provider} wurde nicht abgeschlossen. Melde dich erneut an.`,
-		refused: (provider: string) => `${provider} hat abgelehnt, dich anzumelden.`,
+		refused: (provider: string) => `${provider} hat deine Anmeldung abgelehnt.`,
 		notUnderstood: (provider: string) =>
-			`${provider} hat so geantwortet, dass Pi es nicht versteht. Versuche es später erneut.`,
+			`${provider} hat eine Antwort gegeben, die Pi nicht versteht. Versuche es später erneut.`,
 		unreachable: (provider: string) =>
-			`Pi hat ${provider} nicht erreicht. Prüfe die Verbindung dieses Pi und versuche es dann erneut.`,
+			`Pi konnte ${provider} nicht erreichen. Prüfe die Verbindung dieses Pi und versuche es dann erneut.`,
 		expired: "Anmelden hat zu lange gedauert.",
 		stopped: "Anmelden wurde unterbrochen. Melde dich erneut an.",
 		noAttempt:

@@ -25,7 +25,7 @@ export const catalog = {
 		deleted: "Son texte a été supprimé.",
 		send: "Envoyer",
 		clear: "Tout effacer",
-		remove: "Retirer",
+		remove: "Supprimer",
 		tooLarge: "Le document dépasserait 2 Mio.",
 		noSession: "Les commentaires vont à l’agent de la session où se trouve un document : celui-ci n’est dans aucune.",
 		mayNotSend: "Vous ne pouvez pas envoyer de messages à l’agent de cette session.",

@@ -1,6 +1,6 @@
 // Spanish catalog for pi.backup.
 
-import { formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
+import { formatNumber, formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/backup";
 
 /** How a time shows (a state's start, a backup's last one): one options object, so one formatter per language. */
@@ -40,7 +40,7 @@ export const catalog = {
 		aSession: "Una sesión",
 		noSession: "Esta sesión ya no existe.",
 		targetSuperseded: "Se ha guardado una elección más reciente de dónde se guardan las copias de seguridad.",
-		policyWaitsForTarget: "Espera un destino válido.",
+		policyWaitsForTarget: "Está a la espera de un destino válido.",
 		policyNameOrganization:
 			"Indica la organización: un destino de Radius en un archivo debe decir de quién es la cuenta.",
 		policyTargetFailed: "No se pudo abrir el destino.",
@@ -71,11 +71,11 @@ export const catalog = {
 						: days === 1
 							? `Última copia de seguridad: ayer, ${formatTime(at, CLOCK)}`
 							: `Última copia de seguridad: ${formatTime(at, WHEN)}`
-			} · ${sessions === 1 ? "1 sesión" : `${sessions} sesiones`}`,
+			} · ${sessions === 1 ? "1 sesión" : `${formatNumber(sessions)} sesiones`}`,
 		restoreUnnamed: "Un Pi",
 		restoreKey: "Clave de recuperación",
 		restoreKeyNote:
-			"Opcional: la clave de recuperación del Pi anterior conserva sus credenciales. Sin ella, vuelves a iniciar sesión en cada una.",
+			"Opcional: la clave de recuperación del Pi anterior conserva sus credenciales. Sin ella, tendrás que volver a iniciar sesión en cada una.",
 		restoreKeyShow: "Mostrar",
 		restoreKeyHide: "Ocultar",
 		restoreKeyWrong:
@@ -103,20 +103,22 @@ export const catalog = {
 		uploadFailed: "Error al subir.",
 		stoppedDiverged:
 			"Otro Pi continuó antes esta sesión: el historial de la copia de seguridad no es el de esta sesión.",
-		stoppedBehind: "Esta sesión ha perdido cambios que su copia de seguridad ya contiene.",
-		stoppedRefused: "El destino de la copia de seguridad ha rechazado una subida.",
+		stoppedBehind: "Esta sesión perdió cambios que su copia de seguridad ya contiene.",
+		stoppedRefused: "El destino de la copia de seguridad rechazó una subida.",
 		invalidTarget: "El destino de la copia de seguridad no se puede usar hasta que lo cambies.",
 		catchUpFailed:
 			"No se pudo hacer la copia de seguridad de esta sesión durante 7 días. Al abrirla se vuelve a intentar.",
-		restoreCancelled: "Se ha cancelado la restauración. No ha cambiado nada: este Pi sigue siendo nuevo.",
-		restoreFailed: "Error en la restauración. No ha cambiado nada: este Pi sigue siendo nuevo.",
-		restoreStaged: "La restauración ha terminado: Pi se reinicia con ella.",
+		restoreCancelled: "Se canceló la restauración. No ha cambiado nada: este Pi sigue siendo nuevo.",
+		restoreFailed: "La restauración falló. No ha cambiado nada: este Pi sigue siendo nuevo.",
+		restoreStaged: "La restauración terminó: Pi se reinicia con los datos restaurados.",
 		restoreReloaded:
-			"La restauración se ha detenido: se ha recargado el complemento de copia de seguridad. No ha cambiado nada: este Pi sigue siendo nuevo.",
+			"La restauración se detuvo: se recargó el complemento de copia de seguridad. No ha cambiado nada: este Pi sigue siendo nuevo.",
 		restoreStuck:
 			"La restauración falló después de marcar el Pi restaurado, y no se pudo quitar la marca. Pi no acepta cambios ahora, y su próximo arranque puede convertirlo en el Pi restaurado.",
 		restorePulling: (done: number, total: number) =>
-			total === 0 ? "Restaurando tu Pi…" : `Restaurando tu Pi… ${done} de ${total} sesiones`,
+			total === 0
+				? "Restaurando tu Pi…"
+				: `Restaurando tu Pi… ${formatNumber(done)} de ${formatNumber(total)} sesiones`,
 		restoreElsewhere: "Los cambios hechos en otro lugar durante la restauración no se conservan.",
 		restoreCancel: "Cancelar",
 		notSupervised:

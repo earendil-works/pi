@@ -9,15 +9,15 @@ export const catalog = {
 	messages: {
 		kindTitle: "Subagenten",
 		hiddenLine:
-			"Hier deaktiviert: Agenten hier und darunter starten keine Subagenten (schon gesendete Nachrichten kommen an).",
+			"Hier deaktiviert: Agenten hier und darunter starten keine Subagenten (bereits gesendete Nachrichten kommen trotzdem an).",
 		tickRead: "Ansehen, welche Schalter aktiv sind",
 		tickUse: "Subagenten starten und ihnen schreiben",
 		tickEdit: "Die Schalter ein- und ausschalten",
 		toolsNote: "Agenten übertragen Teilaufgaben an Subagenten und erhalten deren Berichte.",
 		switchLabel: "Subagenten starten und ihnen schreiben",
 		listTitle: "Subagenten",
-		runningCount: (count: number) => `${count} laufend`,
-		failedCount: (count: number) => `${count} fehlgeschlagen`,
+		runningCount: (count: number) => `${formatNumber(count)} laufend`,
+		failedCount: (count: number) => `${formatNumber(count)} fehlgeschlagen`,
 		summaryLabel: (title: string, counts: string) => `${title}: ${counts}`,
 		filter: "Nach Name filtern",
 		groupFailed: "Fehlgeschlagen",
@@ -39,9 +39,9 @@ export const catalog = {
 		restoreOne: (name: string) => `${name} wiederherstellen`,
 		unavailable: "Nicht verfügbar",
 		spawned: (name: string) => `Subagent ${name} gestartet`,
-		spawnedUnnamed: "Subagent gestartet",
-		spawning: (name: string) => `Starte Subagent ${name}`,
-		spawningUnnamed: "Starte Subagent",
+		spawnedUnnamed: "Einen Subagenten gestartet",
+		spawning: (name: string) => `Startet Subagent ${name}`,
+		spawningUnnamed: "Startet einen Subagenten",
 		itemStarted: "Gestartet",
 		calls: (count: number, place: "first" | "later") =>
 			count === 1

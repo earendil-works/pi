@@ -79,7 +79,7 @@ export const catalog = {
 		workToRun: "Travail à exécuter",
 		nextWake: "Prochain réveil",
 		liveTasks: "Tâches actives",
-		submissions: "Entrées en file d’attente et placées",
+		submissions: "Saisies en file d’attente et placées",
 		usage: "Utilisation",
 		usageNote: "Les appels de modèle de toutes les conversations, y compris ceux qui ont échoué ou ont été annulés.",
 		input: "Entrée",
@@ -99,7 +99,7 @@ export const catalog = {
 		contextPerRequestNote:
 			"Tokens d’entrée de chaque appel de modèle ; la partie la plus foncée a été lue dans le cache du fournisseur.",
 		contextBar: (n: number, cached: number) =>
-			`${formatNumber(n, COMPACT)} tokens, dont ${formatNumber(cached, COMPACT)} depuis le cache`,
+			`${formatNumber(n, COMPACT)} tokens, dont ${formatNumber(cached, COMPACT)} issus du cache`,
 		earlierRun: "Commencée avant les entrées chargées",
 		loadEarlier: "Charger les entrées précédentes",
 		noEntries: "Rien ici pour l’instant.",
@@ -114,7 +114,7 @@ export const catalog = {
 					? `${formatNumber(toolsRemoved)} ${toolsRemoved <= 1 ? "outil retiré" : "outils retirés"}`
 					: undefined,
 			].filter((part) => part !== undefined);
-			return parts.length === 0 ? "Prompt modifié" : `Prompt modifié : ${parts.join(" ; ")}`;
+			return parts.length === 0 ? "Prompt modifié" : `Prompt modifié : ${parts.join(" ; ")}`;
 		},
 		compacted: "Contexte compacté",
 		reset: "Contexte réinitialisé",
@@ -131,7 +131,7 @@ export const catalog = {
 		thinkingChars: "Réflexion",
 		calls: "Appels",
 		call: "Appel",
-		outcome: "Issue",
+		outcome: "Résultat",
 		ok: "OK",
 		failed: "Échec",
 		unfinished: "Inachevé",
@@ -186,7 +186,7 @@ export const catalog = {
 			"Les tâches actives de Durable, au fil de leurs changements : la génération de chaque exécution, ses appels d’outils, ses compactages, ses sous-agents.",
 		noTasks: "Aucune tâche active : rien ne s’exécute ni n’attend.",
 		state: "État",
-		background: "arrière-plan",
+		background: "en arrière-plan",
 		aborting: "annulation en cours",
 		scheduler: "Planificateur",
 		blocked: (reason: string) => `Bloquée : ${reason}`,

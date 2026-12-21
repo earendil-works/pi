@@ -1,6 +1,6 @@
 // Japanese catalog for pi.layout.
 
-import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
+import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/web/layout";
 
 export const catalog = {
@@ -10,10 +10,10 @@ export const catalog = {
 		resize: "サイズを変更",
 		close: (pane: string) => `${pane}を閉じる`,
 		closeTab: "閉じる",
-		closeOthers: "他を閉じる",
+		closeOthers: "他のタブを閉じる",
 		closeRight: "右側を閉じる",
 		closeAll: "すべて閉じる",
-		openTabs: (count: number) => `タブ · ${count}`,
+		openTabs: (count: number) => `タブ · ${formatNumber(count)}`,
 		unseen: "新着",
 		tabs: "タブ",
 		groupMenu: "タブの操作",

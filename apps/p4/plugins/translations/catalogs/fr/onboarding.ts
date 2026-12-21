@@ -1,6 +1,6 @@
 // French catalog for pi.onboarding.
 
-import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
+import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/onboarding";
 
 export const catalog = {
@@ -18,7 +18,7 @@ export const catalog = {
 		onlyOwners: "Seuls les propriétaires peuvent suivre cette visite.",
 		global: "Global",
 		slotLabel: "Un fournisseur de modèles : l’élément que vous ajoutez",
-		modelsCount: (count: number) => (count <= 1 ? `${count} modèle` : `${count} modèles`),
+		modelsCount: (count: number) => (count <= 1 ? `${formatNumber(count)} modèle` : `${formatNumber(count)} modèles`),
 		addProvider: "Ajouter un autre fournisseur",
 		providerPickModel: "Choisissez le modèle avec lequel démarrent les nouvelles sessions.",
 		blockAgent: "Agent",
@@ -68,15 +68,15 @@ export const catalog = {
 		skillsProjectNote:
 			".pi/skills dans le dossier d’une session, et .agents/skills de ce dossier jusqu’à la racine Git.",
 		thingsText:
-			"Votre Pi est fait d’éléments : un fournisseur de modèles, une machine, des instructions, des compétences. Les éléments se trouvent dans des emplacements, et Global est le premier.",
-		placesText: "Les éléments se trouvent dans des emplacements. Global est le premier.",
+			"Votre Pi est fait d’éléments : un fournisseur de modèles, une machine, des instructions, des compétences. Les éléments se trouvent dans des emplacements, et Global est votre premier emplacement.",
+		placesText: "Les éléments se trouvent dans des emplacements. Global est votre premier emplacement.",
 		sessionText: "Une session est aussi un emplacement, à l’intérieur de Global.",
 		sessionMore: "Tout ce qui se trouve dans Global y fonctionne.",
 		sessionLabel: "Session",
 		agentText: "Chaque session a un agent. C’est aussi un élément.",
 		craftTitle: "Avec Pi Roam, vous pouvez tout créer",
 		craftLead: "Demandez à votre agent une app, un outil, un jeu : n’importe quoi.",
-		shareTipTitle: "Toute session dans Pi Roam peut être partagée avec n’importe qui.",
+		shareTipTitle: "Dans Pi Roam, toute session peut être partagée avec n’importe qui.",
 		shareTipText: "Le partage vous donne un contrôle précis des rôles et des droits d’accès.",
 		share: "Partager",
 		anywhereText:

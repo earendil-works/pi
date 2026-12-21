@@ -106,3 +106,18 @@ The README's "Translating" says how the work goes.
 | Agent tools (a heading) | Herramientas de los agentes | |
 | Home (a machine's folder; the app) | Carpeta personal; Inicio | |
 | Yours | Tuyos / Tuyas | agrees with what it labels (complementos; teclas, habilidades) |
+| changed meanwhile (a state) | ha cambiado mientras tanto | things that failed or ended take the preterite (cambió, terminó) |
+| … by itself | automáticamente | never "por sí solo" |
+| here or above (places) | de este lugar o de uno superior | |
+| composer; Clear all | cuadro de mensaje; Borrar todos | |
+| Start app; set the start app | App de inicio; Elegir la app de inicio | |
+| kept from a file | mantener (`Lo mantiene pi.json`) | |
+| Private in a sentence | capitalized and agreeing: `sigue siendo Privado` | |
+| the top of this Pi | el nivel superior de este Pi | never "raíz" |
+| Managed by <provider> | Se gestiona en <provider> | |
+| make/is Admin | dar/tener permisos de administrador | participles agree with permisos |
+| a switch or option named in a sentence | «…» | Este dispositivo stays unquoted |
+| run summary parts | object first, then the participle (`web_fetch usado 3 veces`) | |
+| count of failed calls; code mode budget | `1 error / N errores`; límite de salida | |
+| keyboard shortcuts; one key | atajos de teclado; tecla | |
+| folds of things in the rail | plural (`Heredados`, `Desactivados`) | |

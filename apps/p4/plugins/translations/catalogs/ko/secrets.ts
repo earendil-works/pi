@@ -53,7 +53,7 @@ export const catalog = {
 		cancelMigration: "보관소 이전 취소",
 		migrationPreparing: "보관소 변경이 전환을 기다리고 있습니다. 여기서 계속하거나 취소하세요.",
 		migrationTransferring:
-			"보관소 변경이 완료되기 전에 새 보관소로 전환되었습니다. 계속하여 나머지 시크릿을 다시 암호화하세요.",
+			"보관소 변경이 완료되기 전에 새 보관소로 전환되었습니다. 나머지 시크릿을 다시 암호화하려면 이전을 계속하세요.",
 		migrationWorking: "키 스토리지를 업데이트하는 중…",
 		migrationFailed: "보관소 변경을 완료하지 못했습니다. 현재 보관소를 확인하고 다시 시도하세요.",
 		migrationComplete: "보관소 이전 완료",
@@ -62,7 +62,7 @@ export const catalog = {
 		saveNewKey: "새 복구 키 저장",
 		newKeyWarning:
 			"이 키와 백업을 가진 사람은 누구나 저장된 시크릿을 복호화할 수 있습니다. 이 창을 닫기 전에 따로 저장하세요.",
-		revealNewKey: "키 표시",
+		revealNewKey: "키 보기",
 		oldBackupKey: "이 변경 전에 만든 백업에는 여전히 원래 복구 키가 필요합니다.",
 		done: "완료",
 	} satisfies Partial<MessagesOf<typeof messages>>,

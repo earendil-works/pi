@@ -1,6 +1,6 @@
 // German catalog for pi.things.page.
 
-import { formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
+import { formatNumber, formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages as page } from "@earendil-works/p4/v1/things";
 
 const UNTIL: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "short" };
@@ -11,7 +11,7 @@ export const catalog = {
 	locale: "de",
 	messages: {
 		requestReviewRole: "Rolle vergeben…",
-		requestRoleTitle: (role: string) => `Rolle „${role}“ für einen Agenten`,
+		requestRoleTitle: (role: string) => `Zugriff als ${role} für einen Agenten`,
 		requestRoleBeneficiary: (asker: string) => `Rolle für: ${asker}`,
 		requestRoleBeneficiaryHidden: "Rolle für: Agent (Sitzungsname nicht verfügbar)",
 		requestGiveRole: "Rolle vergeben",
@@ -33,16 +33,15 @@ export const catalog = {
 		requestElevationHours: "In 4 Stunden",
 		requestElevationDay: "In einem Tag",
 		requestElevationWeek: "In einer Woche",
-		requestElevationRenewal: (lasted: string) => `Erneut gefragt: Zuletzt wurde Admin ${lasted} gegeben.`,
+		requestElevationRenewal: (lasted: string) => `Erneut angefragt: Beim letzten Mal wurde Admin ${lasted} gewährt.`,
 		requestElevationLastedTakeBack: "bis zum Zurücknehmen",
 		requestElevationLastedFor: (minutes: number) => {
 			const span = (count: number, one: string, many: string) =>
-				`für ${count === 1 ? "eine" : count} ${count === 1 ? one : many}`;
-			if (minutes < 60) return span(minutes, "Minute", "Minuten");
-			if (minutes < 24 * 60) return span(Math.round(minutes / 60), "Stunde", "Stunden");
-			if (minutes < 7 * 24 * 60)
-				return `für ${Math.round(minutes / (24 * 60)) === 1 ? "einen Tag" : `${Math.round(minutes / (24 * 60))} Tage`}`;
-			return span(Math.round(minutes / (7 * 24 * 60)), "Woche", "Wochen");
+				count === 1 ? `für ${one}` : `für ${formatNumber(count)} ${many}`;
+			if (minutes < 60) return span(minutes, "eine Minute", "Minuten");
+			if (minutes < 24 * 60) return span(Math.round(minutes / 60), "eine Stunde", "Stunden");
+			if (minutes < 7 * 24 * 60) return span(Math.round(minutes / (24 * 60)), "einen Tag", "Tage");
+			return span(Math.round(minutes / (7 * 24 * 60)), "eine Woche", "Wochen");
 		},
 		requestApprove: "Bestätigen",
 		requestElevationApproved: (place: string, name: string, until: number | null) => {
@@ -56,7 +55,7 @@ export const catalog = {
 		requestKind: "Art",
 		requestAnswered: "Du hast bereits geantwortet",
 		requestSettled: "Abgeschlossen",
-		requestReadOnly: "Eine Antwort ist nicht möglich",
+		requestReadOnly: "Antworten nicht möglich",
 		requestOtherType: "Diese Art von Anfrage kannst du noch nicht im Posteingang beantworten.",
 		questionCard: "Frage",
 		requestLoading: "Wird geladen…",
@@ -96,16 +95,16 @@ export const catalog = {
 		hereNow: "Gerade hier",
 		newHere: "Neu hier",
 		disabledHere: "Hier deaktiviert",
-		hiddenHere: (count: number) => `Hier deaktiviert (${count})`,
+		hiddenHere: (count: number) => `Hier deaktiviert (${formatNumber(count)})`,
 		showHere: "Aktivieren",
 		showHereNamed: (name: string, source: string) => `Aktivieren: ${name} (${source})`,
 		thisPi: "Dieses Pi",
 		ownersOnly: "nur Eigentümer",
-		noneFoundHere: "Nichts gefunden.",
+		noneFoundHere: "Keine Treffer.",
 		topFixed: "Oberste Ebene dieses Pi: Kann nicht verschoben oder archiviert werden.",
 		fixedLine: "Teil dieses Arbeitsbereichs: Kann nicht entfernt oder verschoben werden.",
 		keptPi: (file: string) =>
-			`Festgelegt in der Datei ${file} dieses Pi. Bearbeite die Datei, um es zu ändern oder zu entfernen.`,
+			`In der Datei ${file} dieses Pi festgelegt. Bearbeite die Datei, um es zu ändern oder zu entfernen.`,
 		keptAdmin: (file: string) => `Vom Administrator dieses Rechners in ${file} festgelegt.`,
 		keptOrganization: (file: string) => `Von deiner Organisation in ${file} festgelegt.`,
 		blockedByPolicy: (by: string) =>
@@ -152,7 +151,7 @@ export const catalog = {
 		nameMissing: "Gib einen Namen ein.",
 		nameTooLong: (max: number) => `Verwende für den Namen höchstens ${max} Zeichen.`,
 		allKinds: "Alle Arten",
-		notOffered: "Du darfst dies hier nicht erstellen.",
+		notOffered: "Das darfst du hier nicht erstellen.",
 		privateChoice: "Privat",
 		privateChoiceHint: "Nur du und Personen, die du hinzufügst, sehen es.",
 		search: "Suchen",
@@ -172,22 +171,22 @@ export const catalog = {
 		inviteNoteLabel: "Name",
 		inviteNotePlaceholder: "Leo",
 		inviteNoteLine:
-			"Der Name des Links für die Admins hier. Ein Link für eine Person schlägt ihn den Eingeladenen auch als ihren Namen vor.",
+			"Der Name des Links für die Admins hier. Ein einmalig nutzbarer Link schlägt ihn der eingeladenen Person außerdem als Namen vor.",
 		inviteOptions: "Optionen",
 		inviteOptionsLine: (uses: string, valid: string) => `${uses} · gültig für ${valid}`,
 		inviteOptionsGroup: (line: string, group: string) => `${line} · in ${group}`,
-		usesLine: (count: number) => (count === 1 ? "Einmalig" : `${count} Verwendungen`),
+		usesLine: (count: number) => (count === 1 ? "Einmalig" : `${formatNumber(count)} Verwendungen`),
 		usesUnlimitedLine: "Unbegrenzt oft",
-		usesUnsetLine: "Anzahl der Verwendungen fehlt",
+		usesUnsetLine: "Anzahl der Verwendungen nicht festgelegt",
 		usesOne: "Einmalig",
 		expiresIn: "Gültig für",
-		days: (count: number) => (count === 1 ? "1 Tag" : `${count} Tage`),
+		days: (count: number) => (count === 1 ? "1 Tag" : `${formatNumber(count)} Tage`),
 		inviteGroup: "Auch in eine Gruppe",
 		groupNone: "Keine",
 		createLink: "Link erstellen",
-		inviteLinkAgain: "Seine Zeile unter „Per Link teilen“ zeigt ihn wieder.",
+		inviteLinkAgain: "Du findest ihn wieder in seiner Zeile unter „Per Link teilen“.",
 		inviteLinkLocal:
-			"Dieser Link funktioniert nur auf diesem Gerät: Dieses Pi hat keine Adresse, die andere erreichen.",
+			"Dieser Link funktioniert nur auf diesem Gerät: Dieses Pi hat keine Adresse, die andere erreichen können.",
 		inviteLink: "Der Einladungslink",
 		inviteLinkFor: (note: string) => `Der Einladungslink (${note})`,
 		copy: "Kopieren",
@@ -202,8 +201,8 @@ export const catalog = {
 		shareOf: (name: string) => `${name} teilen`,
 		peopleWithAccess: "Personen mit Zugriff",
 		shareByLink: "Per Link teilen",
-		shareByLinkNote: "Für Personen, die noch nicht in diesem Pi sind: Wer den Link hat, kommt mit seiner Rolle dazu.",
-		inviteByLink: (name: string) => (name === "" ? "Jemand Neues per Link einladen" : `„${name}“ per Link einladen`),
+		shareByLinkNote: "Für Personen, die noch nicht in diesem Pi sind: Wer den Link hat, tritt mit dessen Rolle bei.",
+		inviteByLink: (name: string) => (name === "" ? "Neue Person per Link einladen" : `„${name}“ per Link einladen`),
 		newGroupNamed: (name: string) => (name === "" ? "Neue Gruppe" : `Neue Gruppe „${name}“`),
 		addPeople: "Zugriff hinzufügen",
 		addPeopleBack: "Zurück zu „Teilen“",
@@ -218,28 +217,28 @@ export const catalog = {
 		pickerBrowseWorkspaces: "Nach Arbeitsbereich durchsuchen",
 		pickerAllSessions: "Alle Sitzungen",
 		pickerOtherSessions: "Andere Sitzungen",
-		pickerBackToTab: (tab: string) => `Zurück: ${tab}`,
+		pickerBackToTab: (tab: string) => `Zurück zu „${tab}“`,
 		pickerBackWorkspaces: "Zurück zu den Arbeitsbereichen",
 		pickerBackSessions: "Zurück zu den Sitzungen",
 		pickerSessionStarted: (at: number) => `Beginn: ${formatTime(at, UNTIL)}`,
 		pickerSessionContext: (place: string, time: string) => `${place} · ${time}`,
-		pickerMemberCount: (count: number) => (count === 1 ? "1 Mitglied" : `${count} Mitglieder`),
-		pickerAgentScope: "Der Zugriff gilt für den Hauptagenten und die Unteragenten dieser Sitzung.",
+		pickerMemberCount: (count: number) => (count === 1 ? "1 Mitglied" : `${formatNumber(count)} Mitglieder`),
+		pickerAgentScope: "Der Zugriff gilt für den Hauptagenten und die Subagenten dieser Sitzung.",
 		clearRecipientSearch: "Empfängersuche leeren",
 		addAgentPrivate:
-			"Pi macht diese Sitzung privat, um einzuschränken, wer die neuen Berechtigungen der Agenten nutzen kann. Nur Admins behalten geerbten Zugriff.",
+			"Pi macht diese Sitzung privat, um einzuschränken, wer den neuen Zugriff der Agenten nutzen kann. Nur Admins behalten geerbten Zugriff.",
 		inviteLinkOpen: "Einladungslink",
 		useInheritedFrom: (role: string, place: string) => `Geerbte Rolle verwenden (${role} aus ${place})`,
 		useInheritedAbove: (role: string) => `Geerbte Rolle verwenden (${role})`,
 		roleList: (roles: readonly string[]) => roles.join(", "),
-		whyHere: (role: string, by: string) => `${role}, hier festgelegt durch ${by}`,
-		whyThing: (role: string, by: string) => `${role}, an diesem Ding festgelegt durch ${by}`,
-		whyAt: (role: string, place: string, by: string) => `${role}, bei ${place} festgelegt durch ${by}`,
-		whyLinkHere: (role: string, maker: string) => `${role}, hier festgelegt über einen Einladungslink von ${maker}`,
+		whyHere: (role: string, by: string) => `${role}, hier von ${by} festgelegt`,
+		whyThing: (role: string, by: string) => `${role}, an diesem Ding von ${by} festgelegt`,
+		whyAt: (role: string, place: string, by: string) => `${role}, in ${place} von ${by} festgelegt`,
+		whyLinkHere: (role: string, maker: string) => `${role}, hier über einen Einladungslink von ${maker} festgelegt`,
 		whyLinkThing: (role: string, maker: string) =>
-			`${role}, an diesem Ding festgelegt über einen Einladungslink von ${maker}`,
+			`${role}, an diesem Ding über einen Einladungslink von ${maker} festgelegt`,
 		whyLinkAt: (role: string, place: string, maker: string) =>
-			`${role}, bei ${place} festgelegt über einen Einladungslink von ${maker}`,
+			`${role}, in ${place} über einen Einladungslink von ${maker} festgelegt`,
 		whyElevated: (role: string, elevated: string) => `${role}, ${elevated}`,
 		whyAlsoElevated: (line: string, elevated: string) => `${line}; ${elevated}`,
 		whyLimited: (line: string, role: string) => `${line}, hier auf ${role} begrenzt`,
@@ -249,11 +248,11 @@ export const catalog = {
 		elevatedShort: "erhoben",
 		placeAbove: "einem Ort darüber",
 		takeBackElevation: "Admin zurücknehmen",
-		byRemoved: "eine entfernte Person",
-		bySystemOwner: "das System als Eigentümer",
-		bySystemMaker: "das System als Ersteller",
-		bySystemOwnAgents: "das System als eigene Agenten dieses Orts",
-		byPlugin: (name: string) => `das Plugin ${name}`,
+		byRemoved: "einer entfernten Person",
+		bySystemOwner: "dem System als Eigentümer",
+		bySystemMaker: "dem System als Ersteller",
+		bySystemOwnAgents: "dem System für die eigenen Agenten dieses Orts",
+		byPlugin: (name: string) => `dem Plugin ${name}`,
 		privateLabel: "Privat",
 		privateHint: "Geerbte Rollen enden hier; geerbte Admins behalten Zugriff.",
 		privateTitle: "Diesen Ort privat machen?",
@@ -263,16 +262,16 @@ export const catalog = {
 		privateGo: "Privat machen",
 		openLinks: "Offene Einladungslinks",
 		linkThisPlace: "dieser Ort",
-		linkUsed: (used: number, uses: number) => `${used} von ${uses}`,
+		linkUsed: (used: number, uses: number) => `${formatNumber(used)} von ${formatNumber(uses)}`,
 		linkUnlimited: "unbegrenzt",
-		linkUsedUnlimited: (used: number) => `${used} von unbegrenzt`,
+		linkUsedUnlimited: (used: number) => `${formatNumber(used)} von unbegrenzt`,
 		linkExpiresOn: (at: number) => `läuft am ${formatTime(at, UNTIL)} ab`,
 		linkSheetLine: (target: string) => `Einladungslink · ${target}`,
 		linkPointsTo: "Führt zu",
 		linkExpires: "Läuft ab",
 		linkExpiresAt: (at: number) => formatTime(at, UNTIL),
 		linkMadeBy: "Erstellt von",
-		linkJoins: "Führt in Gruppe",
+		linkJoins: "Beitritt zur Gruppe",
 		linkCame: "Darüber beigetreten",
 		linkShow: "Link anzeigen",
 		linkNotKept:
@@ -283,11 +282,13 @@ export const catalog = {
 		revokeTitle: (name: string) => `„${name}“ widerrufen?`,
 		revokeText: "Niemand kann ihn mehr verwenden.",
 		revokePeople: (count: number) =>
-			count === 1 ? "Auch 1 Person Zugriff entziehen" : `Auch ${count} Personen Zugriff entziehen`,
+			count === 1
+				? "Auch 1 Person den Zugriff entziehen"
+				: `Auch ${formatNumber(count)} Personen den Zugriff entziehen`,
 		revokePeopleLine: (names: string) =>
-			`Für ${names} entfällt nur, was dieser Link gegeben hat: Eine Rolle, die sie sonst haben, bleibt.`,
+			`Für ${names} entfällt nur, was dieser Link gegeben hat: Eine anderweitig vergebene Rolle bleibt.`,
 		revokePeopleGroupLine: (names: string, group: string) =>
-			`Für ${names} entfällt nur, was dieser Link gegeben hat (seine Rolle, die Mitgliedschaft in ${group}): Was sie sonst haben, bleibt.`,
+			`Für ${names} entfällt nur, was dieser Link gegeben hat (seine Rolle, die Mitgliedschaft in ${group}): Alles andere bleibt.`,
 		revokeGoesLine: (names: string, count: number) =>
 			`${names} ${count === 1 ? "ist" : "sind"} nur über diesen Link beigetreten und ${count === 1 ? "wird" : "werden"} aus diesem Pi entfernt. Die Anmeldungen werden beendet.`,
 		open: "Öffnen",
@@ -308,11 +309,12 @@ export const catalog = {
 		roleLabel: "Rolle",
 		roleIn: (role: string, place: string) => `${role} in ${place}`,
 		notHere: "Nicht hier",
-		removeNote: (name: string) => `Entfernt die Rolle hier; ${name} bleibt in Pi mit den Rechten an anderen Orten.`,
+		removeNote: (name: string) =>
+			`Entfernt die Rolle hier; ${name} bleibt in diesem Pi, mit den Rechten an anderen Orten.`,
 		removeThingNote: (name: string) =>
 			`Entfernt die Rolle an diesem Ding; ${name} behält die Rechte an anderen Orten.`,
 		notHereNote: (name: string, place: string, from: string) =>
-			`${name} verliert den Zugriff auf ${place} und behält ${from}.`,
+			`${name} verliert den Zugriff auf ${place} und behält den auf ${from}.`,
 		ownerNote: "Eigentümer erreichen jeden Ort.",
 		allGroups: "Alle Gruppen",
 		loadingGroups: "Gruppen werden geladen…",
@@ -325,9 +327,9 @@ export const catalog = {
 		allPeopleLine: "Zugriff und Anmeldungen für dieses Pi verwalten.",
 		noPeopleYet: "Bisher nur die Eigentümer.",
 		noRoles: "Keine Rollen",
-		rolesCount: (role: string, count: number) => (count === 1 ? role : `${role} · +${count - 1}`),
-		signInsLastUsed: (at: number) => `Zuletzt verwendet ${formatTime(at, UNTIL)}`,
-		signInsCount: (count: number) => (count === 1 ? "1 Anmeldung" : `${count} Anmeldungen`),
+		rolesCount: (role: string, count: number) => (count === 1 ? role : `${role} · +${formatNumber(count - 1)}`),
+		signInsLastUsed: (at: number) => `Zuletzt verwendet am ${formatTime(at, UNTIL)}`,
+		signInsCount: (count: number) => (count === 1 ? "1 Anmeldung" : `${formatNumber(count)} Anmeldungen`),
 		signIns: "Anmeldungen",
 		noSignIns: "Nicht angemeldet",
 		personSheetLine: (what: string) => `Person · ${what}`,
@@ -347,11 +349,11 @@ export const catalog = {
 		removeFromPiText: (name: string) =>
 			`Die Rollen und Gruppenmitgliedschaften von ${name} werden entfernt, die offenen Einladungslinks widerrufen und die Anmeldungen beendet. Was die Person erstellt hat, bleibt erhalten, ebenso die Rollen, die sie anderen gegeben hat.`,
 		removeAct: "Entfernen",
-		removeFromPiNote: "Entfernen nimmt die Person aus allen Orten; was sie erstellt hat, bleibt erhalten.",
+		removeFromPiNote: "Entfernen nimmt die Person aus allen Orten heraus; was sie erstellt hat, bleibt erhalten.",
 		revokeDirectAccess: "Direkten Zugriff entziehen",
 		revokeDirectAccessTitle: (name: string) => `Direkten Zugriff für ${name} entziehen?`,
 		revokeDirectAccessText: (provider: string) =>
-			`Dadurch werden die Rollen, die die Person direkt erhalten hat, in diesem Pi entfernt, auch auf einzelnen Dingen. Über Gruppen kann sie weiterhin Zugriff haben. Synchronisierte Mitgliedschaften werden in ${provider} verwaltet.`,
+			`Dadurch werden die Rollen, die die Person direkt erhalten hat, in diesem Pi entfernt, auch an einzelnen Dingen. Über Gruppen kann sie weiterhin Zugriff haben. Synchronisierte Mitgliedschaften werden in ${provider} verwaltet.`,
 		managedRosterPerson: (provider: string) =>
 			`Verwaltet von ${provider}. Ändere dort die Organisationsmitgliedschaft.`,
 		managedRosterGroup: (provider: string) =>
@@ -367,24 +369,24 @@ export const catalog = {
 		removeOwnerText: (name: string) =>
 			`${name} verliert die Befugnisse eines Eigentümers und die Admin-Rolle in Global, die dazugehört. Die Rollen an Orten bleiben.`,
 		removeOwnerAct: "Als Eigentümer entfernen",
-		machineOwnerLine: "Der Eigentümer dieses Rechners: immer Eigentümer.",
+		machineOwnerLine: "Der Eigentümer dieses Rechners ist immer Eigentümer.",
 		removeFromGroup: (group: string) => `Aus ${group} entfernen`,
 		removeMemberNote: (name: string, group: string) =>
 			`Entfernt ${name} aus ${group}; die Person behält ihre Rechte an anderen Orten.`,
 		removeMemberKeptNote: (name: string, group: string) =>
-			`Nimmt die von Hand hinzugefügte Mitgliedschaft heraus; ${name} bleibt über eine andere Quelle in ${group}.`,
-		memberNoPage: "Die Seite dieser Person öffnet sich an einem Ort, den du mit ihr teilst.",
+			`Nimmt die manuell hinzugefügte Mitgliedschaft heraus; ${name} bleibt über eine andere Quelle in ${group}.`,
+		memberNoPage: "Die Seite dieser Person lässt sich von einem Ort aus öffnen, den du mit ihr teilst.",
 		usedIn: "Verwendet in",
 		roleInPlace: (place: string) => `Rolle in ${place}`,
 		noRole: "Keine Rolle",
 		groupName: "Gruppe",
 		groupManagedBy: (place: string) => `Gruppe · verwaltet von ${place}`,
 		groupNote: (place: string) =>
-			`Die Admins von ${place} fügen Mitglieder hinzu und entfernen sie. Gib der Gruppe hier eine Rolle oder tritt ihr über einen Einladungslink bei.`,
+			`Die Admins von ${place} fügen Mitglieder hinzu und entfernen sie. Gib der Gruppe hier eine Rolle oder lade Personen per Einladungslink in die Gruppe ein.`,
 		roleHere: "Rolle hier",
 		openGroup: "Gruppe öffnen",
 		noShareHere: "Dort kannst du keine Rollen ändern.",
-		inviteRole: "Ihre Rolle",
+		inviteRole: "Rolle",
 		inviteTargetGone: "Nicht mehr verfügbar",
 		inviteUses: "Verwendungen",
 		usesNumber: "Eine Anzahl",
@@ -416,7 +418,7 @@ export const catalog = {
 		membersHidden: "Du kannst nicht sehen, wer in dieser Gruppe ist.",
 		addMember: "Mitglied hinzufügen",
 		deleteGroupText: (name: string, members: number) =>
-			`${members === 0 ? `Niemand ist in ${name}.` : members === 1 ? "Das Mitglied bleibt in diesem Pi und verlässt die Gruppe." : `Die ${members} Mitglieder bleiben in diesem Pi und verlassen die Gruppe.`} Die Rollen und offenen Einladungslinks von ${name} entfallen. Das lässt sich nicht rückgängig machen.`,
+			`${members === 0 ? `Niemand ist in ${name}.` : members === 1 ? "Das Mitglied bleibt in diesem Pi und verlässt die Gruppe." : `Die ${formatNumber(members)} Mitglieder bleiben in diesem Pi und verlassen die Gruppe.`} Die Rollen und offenen Einladungslinks von ${name} entfallen. Das lässt sich nicht rückgängig machen.`,
 		account: "Konto",
 		profile: "Profil",
 		preferences: "Präferenzen",
@@ -438,14 +440,16 @@ export const catalog = {
 		moveUnseenThings: (count: number) =>
 			count === 1
 				? "1 weiteres Ding, das du nicht sehen kannst"
-				: `${count} weitere Dinge, die du nicht sehen kannst`,
+				: `${formatNumber(count)} weitere Dinge, die du nicht sehen kannst`,
 		moveLostPeople: (names: string) => `Nicht mehr hier: ${names}`,
-		moveUnseenPeople: (count: number) => (count === 1 ? "1 weitere Person" : `${count} weitere Personen`),
+		moveUnseenPeople: (count: number) =>
+			count === 1 ? "1 weitere Person" : `${formatNumber(count)} weitere Personen`,
 		moveGroupUses: (count: number) =>
 			count === 1
 				? "1 Verwendung einer dort nicht nutzbaren Gruppe wird entfernt"
-				: `${count} Verwendungen dort nicht nutzbarer Gruppen werden entfernt`,
-		moveChoices: (count: number, what: string, thing: string) => `${what}: ${count} verwenden hier ${thing}`,
+				: `${formatNumber(count)} Verwendungen dort nicht nutzbarer Gruppen werden entfernt`,
+		moveChoices: (count: number, what: string, thing: string) =>
+			`${what}: ${thing} wird hier ${count === 1 ? "einmal" : `${formatNumber(count)}-mal`} verwendet`,
 		moveUnseenThing: "ein Ding, das du nicht sehen kannst",
 		moveArchivedLeftOut: "Archivierte Orte darunter werden nicht mitgezählt.",
 		rowActions: (name: string) => `Aktionen für ${name}`,

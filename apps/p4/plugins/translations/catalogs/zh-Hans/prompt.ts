@@ -11,7 +11,7 @@ export const catalog = {
 		agentsFilesHidden: "此处已停用：此处及下级不读取任何 AGENTS.md 文件。",
 		tickRead: "读取",
 		tickEdit: "编辑",
-		text: "智能体在这里应该做什么？",
+		text: "智能体在此处应该做什么？",
 		autosave: "更改会自动保存。",
 		retry: "重试",
 		empty: "还没有指令。",

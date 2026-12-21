@@ -1,6 +1,6 @@
 // Korean catalog for pi.mcp.
 
-import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
+import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/mcp";
 
 export const catalog = {
@@ -36,7 +36,7 @@ export const catalog = {
 		noTools: "사용할 수 있는 도구가 없습니다.",
 		connecting: "연결 중…",
 		connected: "연결됨",
-		connectedTools: (count: number) => `연결됨 · 도구 ${count}개`,
+		connectedTools: (count: number) => `연결됨 · 도구 ${formatNumber(count)}개`,
 		signIn: "로그인 필요",
 		failed: "연결할 수 없음",
 		retrying: "Pi가 잠시 후 다시 시도합니다.",
@@ -68,7 +68,8 @@ export const catalog = {
 		stdioNeedsDevice: "'이 기기'를 사용할 수 있는 사용자만 이 기기에서 프로그램을 실행할 수 있습니다.",
 		notConnected: "서버가 연결되어 있지 않습니다.",
 		movingToSource: "로그인이 옮겨 간 주소로 옮기는 중입니다.",
-		sourceFixed: "이 서버의 주소와 Pi의 로그인 방식은 Pi의 다른 부분에서 정해지므로 여기서 변경할 수 없습니다.",
+		sourceFixed:
+			"이 서버의 주소와 Pi가 이 서버에 로그인하는 방식은 Pi의 다른 부분에서 정해지므로 여기서 변경할 수 없습니다.",
 		sourceGoneLabel: "더 이상 없는 계정",
 		sourceGoneProblem: "Pi가 이 서버에 로그인할 때 쓰는 계정이 더 이상 Pi에 없습니다.",
 		keptField: (file: string) => `주소가 ${file}에 설정되어 있어 여기서 변경할 수 없습니다.`,
@@ -82,7 +83,7 @@ export const catalog = {
 		projectFile: "프로젝트의 파일",
 		servers: "서버",
 		filesHidden: "여기서 비활성화됨: 여기와 그 아래에서는 mcp.json 서버가 실행되지 않습니다.",
-		noMachine: "에이전트가 여기서 이 머신으로 작업할 수 없으므로 프로그램을 시작할 수 없습니다.",
+		noMachine: "여기서는 에이전트가 이 머신에서 작업할 수 없으므로 프로그램을 시작할 수 없습니다.",
 		filesReading: "읽는 중…",
 		filesStopped: "세션이 실행 중이 아닙니다. mcp.json 서버는 세션과 함께 시작됩니다.",
 		filesNone: "여기서 실행되는 mcp.json 서버가 없습니다.",

@@ -73,9 +73,9 @@ export const catalog = {
 		cardBoardSteps: (count: number) =>
 			count === 1 ? "1 paso en el tablero" : `${formatNumber(count)} pasos en el tablero`,
 		itemMade: "Creado",
-		cardMadeSomething: "Algo creado",
+		cardMadeSomething: "Se creó algo",
 		clearTitle: "¿Vaciar este tablero?",
-		clearText: "Todos sus elementos desaparecen, para todos.",
+		clearText: "Se borran todos sus elementos, para todo el mundo.",
 		clearAct: "Vaciar",
 		empty: "Dibuja con el lápiz o escribe un texto.",
 		viewOnly: "Puedes ver este tablero, pero no dibujar en él.",

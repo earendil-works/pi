@@ -1,6 +1,6 @@
 // Korean catalog for pi.onboarding.
 
-import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
+import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/onboarding";
 
 export const catalog = {
@@ -17,17 +17,17 @@ export const catalog = {
 		backHome: "홈으로 돌아가기",
 		onlyOwners: "소유자만 이 투어를 진행할 수 있습니다.",
 		global: "전역",
-		slotLabel: "모델 제공자: 추가하는 항목",
-		modelsCount: (count: number) => `모델 ${count}개`,
+		slotLabel: "모델 제공자: 추가 중인 항목",
+		modelsCount: (count: number) => `모델 ${formatNumber(count)}개`,
 		addProvider: "다른 제공자 추가",
 		providerPickModel: "새 세션이 시작할 때 사용할 모델을 선택하세요.",
 		blockAgent: "에이전트",
 		blockApp: "앱",
 		configureYourPi: "내 Pi를 구성하세요.",
 		providerText: "Pi가 작동하려면 모델이 필요합니다.",
-		providerAdded: "내 Pi의 첫 번째 항목: 모델 제공자.",
+		providerAdded: "내 Pi의 첫 번째 항목은 모델 제공자입니다.",
 		addMoreLater: "항목은 언제든 더 추가할 수 있습니다.",
-		machineText: "모델이 작업할 곳이 필요합니다: 바로 이 컴퓨터입니다.",
+		machineText: "모델에게는 작업할 곳이 필요합니다. 바로 이 컴퓨터입니다.",
 		machineName: "이 기기",
 		defaultsName: "세션 기본값",
 		toolsName: "코딩 도구",
@@ -50,9 +50,9 @@ export const catalog = {
 		toolBash: "Bash",
 		toolBashNote: "셸에서 명령을 실행합니다.",
 		agentsText: "AGENTS.md 파일은 에이전트에게 나와 내 프로젝트에 대해 알려 줍니다.",
-		agentsServerGlobal: "내 파일, 이 컴퓨터",
-		agentsServerGlobalNote: "~/.config/pi/AGENTS.md: 내가 일하는 방식, 모든 세션에 적용됩니다.",
-		agentsMachineGlobal: "내 파일, 다른 머신",
+		agentsServerGlobal: "내 파일(이 컴퓨터)",
+		agentsServerGlobalNote: "~/.config/pi/AGENTS.md: 내가 일하는 방식을 담으며 모든 세션에 적용됩니다.",
+		agentsMachineGlobal: "내 파일(다른 머신)",
 		agentsMachineGlobalNote: "나중에 추가하는 머신에 있는 같은 파일로, 세션이 그 머신에서 작업할 때 적용됩니다.",
 		agentsWorkingFolder: "프로젝트별 파일",
 		agentsWorkingFolderNote: "세션 폴더와 그 위의 모든 폴더에 있는 AGENTS.md.",
@@ -64,7 +64,7 @@ export const catalog = {
 		skillsProject: "프로젝트별 스킬",
 		skillsProjectNote: "세션 폴더의 .pi/skills, 그리고 그 폴더부터 Git 루트까지의 .agents/skills.",
 		thingsText:
-			"내 Pi는 항목으로 이루어집니다: 모델 제공자, 머신, 지침, 스킬. 항목은 위치에 있으며, 전역이 첫 번째 위치입니다.",
+			"내 Pi는 모델 제공자, 머신, 지침, 스킬 같은 항목으로 이루어집니다. 항목은 위치에 있으며, 전역이 첫 번째 위치입니다.",
 		placesText: "항목은 위치에 있습니다. 전역이 첫 번째 위치입니다.",
 		sessionText: "세션도 전역 안에 있는 위치입니다.",
 		sessionMore: "전역의 모든 항목이 세션에서도 작동합니다.",
@@ -77,7 +77,7 @@ export const catalog = {
 		share: "공유",
 		anywhereText: "Pi Roam과 모든 세션은 인터넷 브라우저가 있는 어떤 기기에서도 열 수 있습니다.",
 		remoteSwitch: "원격 세션",
-		remoteHint: "어떤 브라우저에서든 Radius를 통해 이 Pi에 접속하세요.",
+		remoteHint: "어떤 브라우저에서든 Radius를 통해 이 Pi에 접속할 수 있습니다.",
 		anywhereLink: "내 Pi의 주소",
 		copy: "복사",
 		radius: "Radius",
@@ -88,7 +88,7 @@ export const catalog = {
 		cancel: "취소",
 		showQr: "QR 코드 보기",
 		anywhereScan: "휴대폰 카메라로 스캔하세요.",
-		anywhereQr: "QR 코드로 된 내 Pi의 주소",
+		anywhereQr: "내 Pi 주소의 QR 코드",
 		anywhereConnecting: "Radius에 연결하는 중…",
 		making: "세션을 만드는 중…",
 		makeAnew: "새로 만들기",

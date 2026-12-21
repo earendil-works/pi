@@ -5,8 +5,6 @@ import type { messages } from "@earendil-works/p4/v1/web/chrome";
 
 const USED: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" };
 const DAY: Intl.DateTimeFormatOptions = { dateStyle: "medium" };
-const DATE: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" };
-const TIME: Intl.DateTimeFormatOptions = { hour: "numeric", minute: "2-digit" };
 
 export const catalog = {
 	namespace: "pi.chrome",
@@ -27,14 +25,16 @@ export const catalog = {
 		policyShort: "Stratégie",
 		updatesAvailable: (count: number) =>
 			count <= 1 ? `${formatNumber(count)} mise à jour de plugin` : `${formatNumber(count)} mises à jour de plugins`,
-		updatesShort: (count: number) => (count <= 1 ? `${count} mise à jour` : `${count} mises à jour`),
+		updatesShort: (count: number) =>
+			count <= 1 ? `${formatNumber(count)} mise à jour` : `${formatNumber(count)} mises à jour`,
 		plugins: "Plugins",
 		policyTitle: "Stratégie",
 		policyAllApplied: "Tous les paramètres sont appliqués",
 		policyEmpty: "Aucune stratégie définie",
 		policyReadFailed: "Impossible de lire un fichier de stratégie",
 		policyUsingPrevious: "La dernière version lisible d’un fichier de stratégie est utilisée",
-		policyNotApplied: (count: number) => (count <= 1 ? `${count} non appliqué` : `${count} non appliqués`),
+		policyNotApplied: (count: number) =>
+			count <= 1 ? `${formatNumber(count)} non appliqué` : `${formatNumber(count)} non appliqués`,
 		policyDevice: "Stratégie de l’appareil",
 		policyOrganization: "Stratégie de votre organisation",
 		policyPiJson: "Le pi.json de ce Pi",
@@ -49,10 +49,10 @@ export const catalog = {
 		policyWaitingFor: (what: string) => `En attente de ${what}`,
 		policyFailed: (why: string) => `Impossible d’appliquer : ${why}`,
 		policyLocked: (fields: string) => `Verrouillé : ${fields}`,
-		policyHeldClosed: (why: string) => `Maintenu fermé : ${why}`,
+		policyHeldClosed: (why: string) => `Maintenu verrouillé : ${why}`,
 		policyReleased: (why: string) => `Pas en vigueur : ${why}`,
 		policyRestriction: (make: string, allow: number, deny: number) =>
-			`make : ${make}, autorisés : ${allow}, refusés : ${deny}`,
+			`make : ${make}, autorisés : ${formatNumber(allow)}, refusés : ${formatNumber(deny)}`,
 		pluginsFailed: (count: number) =>
 			count <= 1 ? `${formatNumber(count)} plugin en échec` : `${formatNumber(count)} plugins en échec`,
 		restartWhy: (file: string, more: number) =>
@@ -60,10 +60,14 @@ export const catalog = {
 				? `Redémarrage nécessaire : ${file} a changé`
 				: `Redémarrage nécessaire : ${file} et ${more === 1 ? "1 autre fichier" : `${formatNumber(more)} autres fichiers`} ont changé`,
 		changesToApply: (count: number) =>
-			count <= 1 ? `${count} modification à appliquer` : `${count} modifications à appliquer`,
+			count <= 1
+				? `${formatNumber(count)} modification à appliquer`
+				: `${formatNumber(count)} modifications à appliquer`,
 		noChanges: "Aucune modification en attente",
 		applyChanges: (count: number) =>
-			count <= 1 ? `Appliquer ${count} modification` : `Appliquer ${count} modifications`,
+			count <= 1
+				? `Appliquer ${formatNumber(count)} modification`
+				: `Appliquer ${formatNumber(count)} modifications`,
 		applying: "Application…",
 		restartFiles:
 			"Des fichiers de base ont changé depuis le démarrage du serveur ; un redémarrage les prend en compte :",
@@ -72,7 +76,8 @@ export const catalog = {
 		restartAsk: "Redémarrer le serveur ?",
 		restartWhat:
 			"Il s’arrête et redémarre aussitôt avec les fichiers modifiés. Les sessions en cours se mettent en pause puis reprennent ; les pages ouvertes se rechargent.",
-		restartFileCount: (count: number) => (count <= 1 ? `${count} fichier` : `${count} fichiers`),
+		restartFileCount: (count: number) =>
+			count <= 1 ? `${formatNumber(count)} fichier` : `${formatNumber(count)} fichiers`,
 		whatChanged: "Ce qui a changé",
 		toApplyHeading: "À appliquer",
 		whyFiles: "fichiers modifiés",
@@ -83,8 +88,7 @@ export const catalog = {
 		restartPolicyWhy: "Redémarrage nécessaire : la stratégie de l’appareil a changé",
 		restartPolicy: "stratégie de l’appareil",
 		policyChanged: (fields: string, origins: string) => `Stratégie de l’appareil modifiée : ${fields} (${origins})`,
-		policyInvalid:
-			"La stratégie de l’appareil a un problème. Le prochain démarrage sera refusé tant qu’il n’est pas corrigé :",
+		policyInvalid: "La stratégie de l’appareil a un problème. Pi refusera de démarrer tant qu’il n’est pas corrigé :",
 		policyCheck: "pi-roam config check en dit plus.",
 		ownFolderOff: (origin: string) =>
 			`Vos dossiers de plugins (pi-roam paths: plugins) ne sont pas chargés : défini par la stratégie de l’appareil (${origin})`,
@@ -114,7 +118,8 @@ export const catalog = {
 		lineInstall: "Installation nécessaire",
 		lineOffPending: "Désactivé · pas encore retiré partout",
 		lineOnPending: "Activé · pas encore exécuté partout",
-		needs: (count: number) => (count <= 1 ? `Requiert ${count} plugin` : `Requiert ${count} plugins`),
+		needs: (count: number) =>
+			count <= 1 ? `Requiert ${formatNumber(count)} plugin` : `Requiert ${formatNumber(count)} plugins`,
 		required: "Requis",
 		requiredByPolicy: (origin: string) => `Requis par la stratégie de l’appareil (${origin})`,
 		requiredBySource: (source: string, origin: string) =>
@@ -129,19 +134,19 @@ export const catalog = {
 		switchOwed: (why: string) =>
 			`Basculé, mais pas encore sur tous les hôtes : ${why}. Appliquez, ou basculez à nouveau.`,
 		refusedUnknown: (name: string) => `Aucun plugin ne s’appelle ${name}.`,
-		cantSwitch: (plugin: string, why: string) => `Impossible de basculer ${plugin} : ${why}.`,
-		refusedAlso: (plugins: string) => `Cela bascule aussi ${plugins}.`,
+		cantSwitch: (plugin: string, why: string) => `Impossible d’activer ou de désactiver ${plugin} : ${why}.`,
+		refusedAlso: (plugins: string) => `Cela active ou désactive aussi ${plugins}.`,
 		alsoOffAsk: (title: string) => `Désactiver ${title} ?`,
 		alsoOffWhat: "Les plugins restés activés fonctionnent sans lui.",
 		alsoOffRow: (titles: string) => `Désactiver aussi ${titles} (ils en ont besoin)`,
-		offAct: (count: number) => `Désactiver ${count} plugins`,
+		offAct: (count: number) => `Désactiver ${formatNumber(count)} ${count <= 1 ? "plugin" : "plugins"}`,
 		offOne: (title: string) => `Désactiver ${title}`,
 		alsoOnAsk: (title: string) => `Activer ${title} ?`,
 		alsoOnWhat: "S’ils restent désactivés, il fonctionne sans eux.",
 		alsoOnRow: (titles: string) => `Activer aussi ${titles} (il en a besoin)`,
-		onAct: (count: number) => `Activer ${count} plugins`,
+		onAct: (count: number) => `Activer ${formatNumber(count)} ${count <= 1 ? "plugin" : "plugins"}`,
 		onOne: (title: string) => `Activer ${title}`,
-		refusedWhy: "Pourquoi c’est refusé",
+		refusedWhy: "Motif du refus",
 		shadowedBy: (folder: string) => `Masqué par ${folder} : ce Pi charge sa propre copie`,
 		morePlugins: "Autres plugins",
 		pluginState: "État",
@@ -172,8 +177,8 @@ export const catalog = {
 		applyAll: "Appliquer",
 		recheckMoved: "Ce plugin a changé de dossier depuis qu’il a été appliqué : Appliquer prend en compte les deux.",
 		recheckAmbiguous:
-			"Deux dossiers revendiquent le nom de ce plugin : retirez ou renommez l’un d’eux, puis Appliquer.",
-		recheckShadowed: "La propre copie du Pi masque celle-ci : vérifiez plutôt celle-là à nouveau.",
+			"Deux dossiers revendiquent le nom de ce plugin : retirez ou renommez l’un d’eux, puis appliquez.",
+		recheckShadowed: "La copie propre à ce Pi masque celle-ci : vérifiez plutôt celle-là.",
 		recheckGone: "Ce dossier n’est plus listé.",
 		failsOnServer: "Échec sur le serveur",
 		failsOnPage: "Échec sur la page",
@@ -202,7 +207,7 @@ export const catalog = {
 		turnOnWith: (name: string) => `Activer aussi ${name}`,
 		install: "Installer",
 		installing: "Installation…",
-		rolloutOwed: (why: string) => `Pas encore exécuté partout : ${why}. Appliquer réessaie.`,
+		rolloutOwed: (why: string) => `Pas encore exécuté partout : ${why}. Appliquez pour réessayer.`,
 		rolloutFailed: "Son chargement a échoué sur certains hôtes : la dernière application indique où.",
 		switchNotDone: "L’activation de ce qu’il requiert n’a pas abouti.",
 		restartToLoad: "Redémarrez pour charger ses modules natifs.",
@@ -243,23 +248,24 @@ export const catalog = {
 		removeWhatNone: "Ses plugins s’arrêtent ; leurs données sont conservées.",
 		neededBy: (plugin: string, requires: string) => `${plugin} requiert ${requires}`,
 		dismiss: "Ignorer",
-		updateAll: (count: number) => `Tout mettre à jour (${count})`,
+		updateAll: (count: number) => `Tout mettre à jour (${formatNumber(count)})`,
 		updatingAll: "Mise à jour…",
 		pluginUpdates: "Mises à jour des plugins",
 		checkNow: "Vérifier maintenant",
 		checking: "Vérification…",
-		checkedAt: (time: number) => `Vérifié le ${formatTime(time, DATE)} à ${formatTime(time, TIME)}`,
+		checkedAt: (time: number) => `Vérifié le ${formatTime(time, USED)}`,
 		notChecked: "Pas encore vérifié",
 		checkAutomatically: "Vérifier automatiquement",
 		setIn: (file: string) => `Défini dans ${file}`,
 		whatsNew: "Nouveautés",
-		updatedFrom: (version: string) => `Mis à jour depuis ${version}`,
+		updatedFrom: (version: string) => `Mis à jour à partir de la version ${version}`,
 		earlierUnmarked: "Les versions antérieures ne sont pas signalées dans son journal des modifications.",
 		hostReloaded: "rechargé",
 		hostStopped: "arrêté",
 		hostFailed: "en échec",
 		applyFailedShort: "Échec",
-		changesShort: (count: number) => (count <= 1 ? `${count} modification` : `${count} modifications`),
+		changesShort: (count: number) =>
+			count <= 1 ? `${formatNumber(count)} modification` : `${formatNumber(count)} modifications`,
 		connecting: "Connexion…",
 		offline: "Hors ligne",
 		account: (name: string) => `${name}, vos paramètres`,
@@ -269,9 +275,9 @@ export const catalog = {
 		signOutRefused: "Ce navigateur ne peut pas être déconnecté ici : un autre fournisseur de connexion l’a connecté.",
 		menu: "Menu",
 		nothingToShow: "Rien à afficher ici pour l’instant.",
-		openPlugins: "Ouvrir Plugins",
+		openPlugins: "Ouvrir la page Plugins",
 		notFound: "Il n’y a rien à cette adresse.",
-		stopped: "Cette vue s’est arrêtée sur une erreur.",
+		stopped: "Cette vue s’est arrêtée à cause d’une erreur.",
 		details: "Détails",
 		you: "Vous",
 		yourPreferences: "Vos préférences",
@@ -313,13 +319,13 @@ export const catalog = {
 		otherSignIns: "Autres connexions",
 		noOtherSignIns: "Aucun autre navigateur ni appareil n’est connecté à votre nom.",
 		aBrowser: "Un navigateur",
-		lastUsed: (time: number) => `Utilisé le ${formatTime(time, DATE)} à ${formatTime(time, TIME)}`,
+		lastUsed: (time: number) => `Dernière utilisation le ${formatTime(time, USED)}`,
 		signedIn: (time: number) => `Connecté le ${formatTime(time, DAY)}`,
 		signedInWith: (time: number, via: string) => `Connecté le ${formatTime(time, DAY)} avec ${via}`,
 		signOutOf: (name: string) => `Déconnecter ${name}`,
 		signOutOfAsk: (name: string) => `Déconnecter ${name} ?`,
 		signOutOfWhat: (time: number) =>
-			`Dernière utilisation : ${formatTime(time, USED)}. Il devra se connecter à nouveau.`,
+			`Dernière utilisation le ${formatTime(time, USED)}. Il devra se connecter à nouveau.`,
 		signedOut: (name: string) => `${name} déconnecté`,
 		signOutHere: "Se déconnecter de ce navigateur",
 		signOutHereAsk: "Se déconnecter de ce navigateur ?",

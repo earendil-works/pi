@@ -25,7 +25,7 @@ export const catalog = {
 		maxBytes: "Tamaño",
 		limitsNote:
 			"Las lecturas de archivos y los comandos devuelven hasta estos límites. Los comandos muestran las últimas líneas y guardan la salida completa en un archivo.",
-		lines: (count: number) => `${formatNumber(count)} líneas`,
+		lines: (count: number) => (count === 1 ? "1 línea" : `${formatNumber(count)} líneas`),
 		kilobytes: (count: number) => `${formatNumber(count)} KB`,
 		cardRunning: (command: string) => `Ejecutando ${command}`,
 		cardRan: (command: string) => `Se ejecutó ${command}`,

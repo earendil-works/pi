@@ -49,7 +49,7 @@ export const catalog = {
 		moment: (at: number) => formatTime(at, MOMENT),
 		clock: (at: number) => formatTime(at, CLOCK),
 		estimatedTokens: (n: number) => `~${formatNumber(n, COMPACT)} tokens`,
-		chars: (n: number) => `${formatNumber(n)} caracteres`,
+		chars: (n: number) => (n === 1 ? "1 carácter" : `${formatNumber(n)} caracteres`),
 		entry: (n: number) => `Entrada ${formatNumber(n)}`,
 
 		// Overview
@@ -66,7 +66,7 @@ export const catalog = {
 		workerProcess: "Proceso de trabajo",
 		pid: "Id del proceso",
 		runtime: "Entorno de ejecución",
-		uptime: "En ejecución desde hace",
+		uptime: "Tiempo en ejecución",
 		memory: "Memoria (RSS)",
 		heap: "Heap de JavaScript",
 		heapOf: (used: number, total: number) => `${formatBytes(used)} de ${formatBytes(total)}`,

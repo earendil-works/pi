@@ -64,8 +64,9 @@ export const catalog = {
 		search: "Buscar modelos",
 		noneFound: "No se han encontrado modelos.",
 		notAvailable: "No disponible aquí",
-		noProviders: "No hay modelos aquí: los aporta un proveedor de modelos de este espacio de trabajo o superior",
-		noModelsHere: "No hay modelos aquí: los aporta un proveedor de modelos de este lugar o superior.",
+		noProviders:
+			"No hay modelos aquí: los aporta un proveedor de modelos de este espacio de trabajo o de un lugar superior",
+		noModelsHere: "No hay modelos aquí: los aporta un proveedor de modelos de este lugar o de uno superior.",
 		addProvider: "Añadir un proveedor de modelos",
 		noModelsNotice: (noProviders: string) => `${noProviders}. Los mensajes no reciben respuesta hasta que haya uno.`,
 		modelGone: (model: string) =>
@@ -94,7 +95,7 @@ export const catalog = {
 		checkOauthIgnored: "Los inicios de sesión con OAuth se hacen en la app: oauth no se aplica.",
 		checkAppKeys: "La clave se define con Iniciar sesión, y los encabezados en sus filas: no en la configuración.",
 		checkAdminLiteral:
-			'Una clave en un archivo que cualquier usuario de este equipo puede leer: usa "$NAME" o "!command" en su lugar.',
+			'Una clave en un archivo que cualquiera en este equipo puede leer: usa "$NAME" o "!command" en su lugar.',
 		checkModelTwice: (at: number) => `El modelo ${at} aparece dos veces.`,
 		checkModelKey: "Un modelo o una sustitución no admite clave: defínela en el proveedor.",
 		checkModelHeaders:
@@ -112,13 +113,14 @@ export const catalog = {
 		noModelsRefresh: "Los modelos de este endpoint son los de su configuración: añádelos en sus ajustes.",
 		composeNoApi: (model: string) => `Modelo ${model}: no hay "api", ni en el proveedor ni en el modelo.`,
 		composeNoAddress: (model: string) => `Modelo ${model}: no hay "baseUrl", ni en el proveedor ni en el modelo.`,
-		keyMissing: (names: string) => `Su clave lee ${names}, que no está definida en el shell de inicio de sesión.`,
+		keyMissing: (names: string) =>
+			`Su clave se lee de ${names}, que no está definida en el shell de inicio de sesión.`,
 		keyFailed: "El comando de su clave falló.",
 		keyStopped: "Ahora no se pueden leer las variables del shell de inicio de sesión.",
 		headerMissing: (header: string, names: string) =>
-			`El encabezado ${header} lee ${names}, que no está definida en el shell de inicio de sesión.`,
+			`El encabezado ${header} se lee de ${names}, que no está definida en el shell de inicio de sesión.`,
 		headerFailed: (header: string) => `El comando del encabezado ${header} falló.`,
-		keySlow: "Su clave ha tardado demasiado.",
+		keySlow: "Su clave tardó demasiado.",
 		configStale: "La configuración de este modelo ha cambiado mientras tanto. Vuelve a intentarlo.",
 		keySwitched: "Su clave ha cambiado mientras se hacía la solicitud. Vuelve a intentarlo.",
 		addressChanged: "Vuelve a iniciar sesión: su dirección ha cambiado.",
@@ -126,7 +128,7 @@ export const catalog = {
 		authHeaderNoKey: "El encabezado Bearer necesita una clave.",
 		ownersOnly:
 			"Solo un propietario puede cambiar este proveedor: su clave o un encabezado lee una variable o ejecuta un comando.",
-		headerReference: "Solo un propietario define una variable o un comando, en Clave.",
+		headerReference: "Solo un propietario puede definir una variable o un comando, en Clave.",
 		keyValueLiteral: "Un valor de clave lee una variable o ejecuta un comando: escribe una clave con Iniciar sesión.",
 		changedMeanwhile: "Ha cambiado mientras tanto: recarga.",
 		signInAtAddress: "Inicia sesión para su dirección en sus Ajustes.",

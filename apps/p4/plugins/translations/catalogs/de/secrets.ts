@@ -14,11 +14,11 @@ export const catalog = {
 		vaultFailed: "Auf den gespeicherten Wert konnte nicht zugegriffen werden. Versuche es erneut.",
 		recoveryKeyWrong: "Dieser Schlüssel öffnet die Anmeldungen dieser Sicherung nicht.",
 		noRecoveryKey:
-			"Die Anmeldungen dieses Pi liegen in einem Tresor mit eigenem Schlüssel: Es gibt keinen Wiederherstellungsschlüssel anzuzeigen.",
+			"Die Anmeldungen dieses Pi liegen in einem Tresor mit eigenem Schlüssel: Es gibt keinen Wiederherstellungsschlüssel zum Anzeigen.",
 		recoveryKey: "Wiederherstellungsschlüssel",
 		recoveryKeyShow: "Anzeigen",
 		recoveryKeyWhy:
-			"Deine Anmeldungen sind mit diesem Schlüssel verschlüsselt, der nie in einer Sicherung liegt. Bewahre ihn sicher auf: Wer dieses Pi wiederherstellt, braucht ihn, um die Anmeldungen zurückzubekommen.",
+			"Deine Anmeldungen sind mit diesem Schlüssel verschlüsselt, der nie in einer Sicherung liegt. Bewahre ihn sicher auf: Beim Wiederherstellen dieses Pi brauchst du ihn, um deine Anmeldungen zurückzubekommen.",
 		recoveryKeyCopy: "Kopieren",
 		recoveryKeyCopied: "Kopiert",
 		vault: "Tresor",
@@ -56,9 +56,9 @@ export const catalog = {
 		rotate: "Schlüssel erneuern",
 		resumeMigration: "Wechsel fortsetzen",
 		cancelMigration: "Wechsel abbrechen",
-		migrationPreparing: "Der Tresorwechsel wartet auf das Umschalten. Setze ihn hier fort oder brich ihn ab.",
+		migrationPreparing: "Ein Tresorwechsel wartet auf das Umschalten. Setze ihn hier fort oder brich ihn ab.",
 		migrationTransferring:
-			"Der neue Tresor ist aktiv. Setze den Wechsel fort, um die übrigen Zugangsdaten neu zu verschlüsseln.",
+			"Ein Tresorwechsel hat vor dem Abschluss zum neuen Tresor umgeschaltet. Setze ihn fort, um die übrigen Zugangsdaten neu zu verschlüsseln.",
 		migrationWorking: "Schlüsselspeicher wird aktualisiert…",
 		migrationFailed:
 			"Der Tresorwechsel konnte nicht abgeschlossen werden. Prüfe den aktuellen Tresor und versuche es erneut.",

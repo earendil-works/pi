@@ -37,7 +37,7 @@ export const catalog = {
 		deviceLinkHint:
 			"Un lien à usage unique connecte un autre navigateur ou appareil à votre nom. Ouvrez-le là-bas, ou scannez son code QR.",
 		deviceLinkHere:
-			"Un lien à usage unique connecte un autre navigateur à votre nom, sur cet appareil uniquement : ce Pi n’a aucun nom d’hôte que les autres appareils peuvent joindre.",
+			"Un lien à usage unique connecte un autre navigateur à votre nom, sur cet appareil uniquement : ce Pi n’a aucun nom d’hôte que les autres appareils puissent joindre.",
 		newDeviceLink: "Créer un nouveau lien",
 		deviceLinkOpen: (until: number) =>
 			`Ouvrez ce lien sur l’autre appareil avant ${formatTime(until, UNTIL)}. Il ne fonctionne qu’une fois ; un nouveau lien le remplace.`,

@@ -31,7 +31,7 @@ export const catalog = {
 		onlyLocal: "发往其他主机名的请求都会被拒绝；localhost 始终可用。",
 		notHost: "不是有效的主机名：只能包含字母、数字、点和短横线，冒号后可跟端口（example.com:8443）。",
 		already: "已在列表中。",
-		tooMany: "最多 32 个主机名。",
+		tooMany: "最多可添加 32 个主机名。",
 		signInElsewhere: "从另一台设备登录",
 		offerHost: "在此添加主机名后，其他设备即可通过该主机名访问此 Pi（由反向代理或隧道转发到此 Pi）。",
 		offerOpen: "添加主机名",

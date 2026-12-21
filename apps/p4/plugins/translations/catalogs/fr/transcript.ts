@@ -39,11 +39,11 @@ export const catalog = {
 	messages: {
 		sessionView: "Conversation",
 		denied: "Vous ne pouvez pas lire cette conversation.",
-		missing: "Cette conversation n’est pas ici.",
+		missing: "Cette conversation est introuvable ici.",
 		messageUnavailable: "Ce message n’est pas disponible.",
 		composerUnavailable: "Vous ne pouvez pas écrire dans cette conversation ici.",
 		loading: "Chargement…",
-		loadingConversation: "Chargement de la conversation",
+		loadingConversation: "Chargement de la conversation…",
 		earlier: "Messages précédents",
 		loadingEarlier: "Chargement des messages précédents…",
 		start: "Début de la conversation",
@@ -120,7 +120,7 @@ export const catalog = {
 		questionExpired: "Question expirée",
 		questionClosed: "Question fermée",
 		requestReply: "Mise à jour de la demande",
-		requestStatusResolved: "Demande traitée",
+		requestStatusResolved: "Demande résolue",
 		requestStatusDeclined: "Refusée",
 		requestStatusExpired: "Expirée",
 		requestStatusClosed: "Fermée",
@@ -146,7 +146,7 @@ export const catalog = {
 		copy: "Copier",
 		detailGroup: "Transcription",
 		detail: "Niveau de détail",
-		detailHint: "Quelle part de chaque tour la transcription affiche",
+		detailHint: "Ce que la transcription affiche de chaque tour",
 		detailLevel: (level: number): string =>
 			level === 1
 				? "Réponses seulement"
@@ -216,11 +216,11 @@ export const catalog = {
 		uploading: (name: string) => `Import de ${name}`,
 		uploadFailedTip: (why: string) => `Échec de l’import : ${why}`,
 		fileSize: (bytes: number) => formatBytes(bytes),
-		uploadsAtSend: "Importé à l’envoi",
+		uploadsAtSend: "Sera importé à l’envoi",
 		sendingOnce: (files: number) =>
 			files <= 1
-				? "Envoi dès que le fichier est importé"
-				: `Envoi dès que les ${formatNumber(files)} fichiers sont importés`,
+				? "Envoi dès que le fichier sera importé"
+				: `Envoi dès que les ${formatNumber(files)} fichiers seront importés`,
 		attachNothing: "rien ici n’accepte de fichiers",
 		handedUploading: "Import des fichiers…",
 		handedSending: "Envoi…",
@@ -242,7 +242,7 @@ export const catalog = {
 		leftOut: (names: readonly string[], limit: string) =>
 			`${names.length === 1 ? "1 fichier n’a pas été joint" : `${formatNumber(names.length)} fichiers n’ont pas été joints`} : ${names
 				.map((name) => `${name} dépasse ${limit}`)
-				.join(", et ")}.`,
+				.join(" et ")}.`,
 		dropFiles: "Déposez des fichiers pour les joindre",
 		dropMentions: "Déposez pour mentionner",
 		modelRefused: (name: string, reason: string) => `${name} n’a pas été choisi : ${reason}`,
@@ -257,7 +257,7 @@ export const catalog = {
 		messageRole: "message",
 		someone: "Quelqu’un",
 		anAgent: "Agent",
-		subagentFailed: (name: string) => `${name} · échec`,
+		subagentFailed: (name: string) => `${name} · en échec`,
 		openSubagent: (name: string) => `Ouvrir ${name}`,
 		subagentStopped: (name: string) => `${name} · arrêté`,
 		showMore: "Afficher plus",
@@ -272,7 +272,7 @@ export const catalog = {
 		pathChoose: "Lequel ?",
 		pathNotFound: (path: string, folder: string) => `Rien ne s’appelle ${path} dans ${folder} ni en dessous.`,
 		pathNotThere: (path: string) => `${path} n’existe pas à cet endroit.`,
-		pathPartial: "Le dossier est volumineux : la recherche a pu en manquer.",
+		pathPartial: "Le dossier est volumineux : la recherche n’a peut-être pas tout trouvé.",
 		itemOpen: (name: string) => `Ouvrir ${name}`,
 		itemNotAvailable: "Non disponible",
 		pictureClose: "Fermer",
@@ -301,7 +301,7 @@ export const catalog = {
 				? "Taux de succès du cache : aucune requête pour l’instant"
 				: `Taux de succès du cache : ${formatNumber(rate, PERCENT)}`,
 		cacheName: "Taux de succès du cache",
-		cacheTitle: "Taux de succès du cache, dernière requête",
+		cacheTitle: "Taux de succès du cache (dernière requête)",
 		cacheRead: "Lu dans le cache",
 		cacheWritten: "Écrit dans le cache",
 		cacheMissed: "Hors cache",
@@ -313,7 +313,7 @@ export const catalog = {
 		costCompact: (amount: number) => formatNumber(amount, KILODOLLARS),
 		costFigureName: (amount: number) => `Coût de cette conversation : ${exactDollars(amount)}`,
 		costName: "Coût",
-		costTitle: "Coût, cette conversation",
+		costTitle: "Coût de cette conversation",
 		costInput: "Entrée",
 		costOutput: "Sortie",
 		costCacheRead: "Lectures du cache",

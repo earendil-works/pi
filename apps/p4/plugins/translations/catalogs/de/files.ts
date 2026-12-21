@@ -87,7 +87,7 @@ export const catalog = {
 		linkNotFound: (path: string, folder: string) => `Keine Datei namens ${path} in ${folder} oder darunter.`,
 		linkNotThere: (path: string) => `${path} gibt es dort nicht.`,
 		linkPartial: "Der Ordner ist groß: Die Suche hat womöglich nicht alles gefunden.",
-		uploadPlace: "Hochladen",
+		uploadPlace: "Hochgeladen",
 		unavailable: "Pi kann dies nicht lesen",
 		notRead: "Pi konnte dies nicht lesen",
 		mentionFolder: "Diesen Ordner erwähnen",

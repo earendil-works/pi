@@ -32,13 +32,13 @@ export const catalog = {
 		requestElevationHours: "4 小時後",
 		requestElevationDay: "1 天後",
 		requestElevationWeek: "1 週後",
-		requestElevationRenewal: (lasted: string) => `再次申請：上次給予的管理員權限期限為「${lasted}」。`,
-		requestElevationLastedTakeBack: "直到收回為止",
+		requestElevationRenewal: (lasted: string) => `再次申請：上次給予的管理員權限${lasted}。`,
+		requestElevationLastedTakeBack: "維持到被收回為止",
 		requestElevationLastedFor: (minutes: number) => {
-			if (minutes < 60) return `${minutes} 分鐘`;
-			if (minutes < 24 * 60) return `${Math.round(minutes / 60)} 小時`;
-			if (minutes < 7 * 24 * 60) return `${Math.round(minutes / (24 * 60))} 天`;
-			return `${Math.round(minutes / (7 * 24 * 60))} 週`;
+			if (minutes < 60) return `維持了 ${minutes} 分鐘`;
+			if (minutes < 24 * 60) return `維持了 ${Math.round(minutes / 60)} 小時`;
+			if (minutes < 7 * 24 * 60) return `維持了 ${Math.round(minutes / (24 * 60))} 天`;
+			return `維持了 ${Math.round(minutes / (7 * 24 * 60))} 週`;
 		},
 		requestApprove: "核准",
 		requestElevationApproved: (place: string, name: string, until: number | null) => {
@@ -179,13 +179,13 @@ export const catalog = {
 		copyLink: "複製連結",
 		shareCommand: "共用…",
 		copyInviteLink: "複製邀請連結…",
-		inviteAs: "複製邀請連結，邀請的角色為",
+		inviteAs: "複製邀請連結，角色為",
 		inviteDefaults: "不限使用次數，有效期 1 天",
 		inviteDefaultsAdmin: "限 1 人，有效期 1 天",
 		shareOf: (name: string) => `共用 ${name}`,
 		peopleWithAccess: "有存取權的使用者",
 		shareByLink: "透過連結共用",
-		shareByLinkNote: "適用於尚未加入此 Pi 的使用者：任何持有連結的人都會以其角色加入。",
+		shareByLinkNote: "適用於尚未加入此 Pi 的使用者：任何持有連結的人都能以連結設定的角色加入。",
 		inviteByLink: (name: string) => (name === "" ? "透過連結邀請新成員" : `透過連結邀請「${name}」`),
 		newGroupNamed: (name: string) => (name === "" ? "新群組" : `新群組「${name}」`),
 		addPeople: "新增存取權",
@@ -275,7 +275,7 @@ export const catalog = {
 		deleteOpen: "刪除…",
 		deletePlaceText:
 			"其中的所有內容都會一併刪除：下層的位置，以及其中的每個項目，包括您看不到的項目。此動作無法復原。",
-		deleteNote: "「刪除」會為所有人移除它，所有地方都不再顯示。",
+		deleteNote: "「刪除」會將它從所有地方移除，對所有人都生效。",
 		hideNote: (place: string) => `「在此停用」會在此位置及下層關閉它；它仍保留在 ${place}。`,
 		hiddenOverride: "此處已停用：這些項目在此處及下層都不適用。",
 		hiddenHereLine: (place: string) => `在 ${place} 及下層停用的繼承項目`,
@@ -332,14 +332,14 @@ export const catalog = {
 		makeOwner: "設為擁有者",
 		makeOwnerTitle: (name: string) => `要將 ${name} 設為擁有者嗎？`,
 		makeOwnerText: (name: string) =>
-			`擁有者可以在這部機器上執行任何操作，包括管理其登入與金鑰。${name} 將能看到所有使用者與位置，並可變更其中的一切。`,
+			`擁有者可以在這台機器上執行任何操作，包括管理其登入與金鑰。${name} 將能看到所有使用者與位置，並可變更其中的一切。`,
 		makeOwnerAct: "設為擁有者",
 		removeOwner: "移除擁有者身分",
 		removeOwnerTitle: (name: string) => `要移除 ${name} 的擁有者身分嗎？`,
 		removeOwnerText: (name: string) =>
 			`${name} 將失去擁有者的權限，以及隨之而來的全域管理員角色。其在各位置的角色會保留。`,
 		removeOwnerAct: "移除擁有者身分",
-		machineOwnerLine: "這部機器的擁有者：永遠是擁有者。",
+		machineOwnerLine: "這台機器的擁有者：一律為擁有者。",
 		removeFromGroup: (group: string) => `從 ${group} 移除`,
 		removeMemberNote: (name: string, group: string) => `將 ${name} 從 ${group} 移除；其在其他地方的權限不受影響。`,
 		removeMemberKeptNote: (name: string, group: string) =>
@@ -386,7 +386,7 @@ export const catalog = {
 		membersHidden: "您無法查看此群組的成員。",
 		addMember: "新增成員",
 		deleteGroupText: (name: string, members: number) =>
-			`${members === 0 ? `${name} 沒有任何成員。` : `其 ${members} 位成員將離開 ${name}，但仍留在此 Pi 中。`}${name} 的角色與開放中的邀請連結都會移除。此動作無法復原。`,
+			`${members === 0 ? `${name} 沒有任何成員。` : `${members} 位成員將離開 ${name}，但仍會留在此 Pi 中。`}${name} 的角色與開放中的邀請連結都會移除。此動作無法復原。`,
 		account: "帳號",
 		profile: "個人資料",
 		preferences: "偏好設定",
@@ -408,7 +408,7 @@ export const catalog = {
 		moveUnseenThings: (count: number) => `另有 ${count} 個您看不到的項目`,
 		moveLostPeople: (names: string) => `將不再位於此處：${names}`,
 		moveUnseenPeople: (count: number) => `另有 ${count} 位使用者`,
-		moveGroupUses: (count: number) => `將移除 ${count} 處對群組的使用，這些群組在該處無法使用`,
+		moveGroupUses: (count: number) => `有 ${count} 處使用的群組在該處無法使用，將會移除`,
 		moveChoices: (count: number, what: string, thing: string) => `${what}：此處有 ${count} 個項目使用 ${thing}`,
 		moveUnseenThing: "一個您看不到的項目",
 		moveArchivedLeftOut: "下層已封存的位置不計入。",

@@ -43,7 +43,7 @@ export const catalog = {
 		messageUnavailable: "Diese Nachricht ist nicht verfügbar.",
 		composerUnavailable: "Du kannst hier nicht an diese Unterhaltung senden.",
 		loading: "Wird geladen…",
-		loadingConversation: "Unterhaltung wird geladen",
+		loadingConversation: "Unterhaltung wird geladen…",
 		earlier: "Frühere Nachrichten",
 		loadingEarlier: "Frühere Nachrichten werden geladen…",
 		start: "Beginn der Unterhaltung",
@@ -76,10 +76,10 @@ export const catalog = {
 		pickModel: "Modell auswählen",
 		used: (tool: string, count: number) =>
 			count === 1 ? `${tool} verwendet` : `${tool} ${formatNumber(count)}-mal verwendet`,
-		failures: (count: number) => `${count} fehlgeschlagen`,
+		failures: (count: number) => `${formatNumber(count)} fehlgeschlagen`,
 		working: "Arbeitet…",
 		thinking: "Denkt nach…",
-		steps: (count: number) => (count === 1 ? "1 Schritt" : `${count} Schritte`),
+		steps: (count: number) => (count === 1 ? "1 Schritt" : `${formatNumber(count)} Schritte`),
 		stepTime: (ms: number) =>
 			ms < 1000
 				? `${Math.round(ms)} ms`
@@ -100,23 +100,26 @@ export const catalog = {
 		runningScript: "Ein Skript wird ausgeführt",
 		questionAsked: "Agent hat eine Frage gestellt",
 		questionAsking: "Agent stellt eine Frage",
-		elevationAsked: "Agent hat um Admin gebeten",
-		elevationAsking: "Agent bittet um Admin",
-		elevationDropped: "Agent hat Admin abgegeben",
-		elevationDropping: "Agent gibt Admin ab",
-		elevationEndedPlain: "Admin des Agenten ist beendet",
-		elevationExpired: (place: string) => `Admin des Agenten in ${place} ist beendet: Die Zeit ist abgelaufen`,
-		elevationTakenBack: (place: string) => `Admin des Agenten in ${place} wurde zurückgenommen`,
-		elevationTakenBackBy: (place: string, by: string) => `${by} hat Admin des Agenten in ${place} zurückgenommen`,
-		elevationRemoved: (place: string) => `Admin des Agenten in ${place} ist beendet: Der Ort wurde gelöscht`,
-		thingRequested: "Agent hat um ein Ding gebeten",
-		thingRequesting: "Agent bittet um ein Ding",
+		elevationAsked: "Agent hat die Admin-Rolle angefragt",
+		elevationAsking: "Agent fragt die Admin-Rolle an",
+		elevationDropped: "Agent hat die Admin-Rolle abgegeben",
+		elevationDropping: "Agent gibt die Admin-Rolle ab",
+		elevationEndedPlain: "Die Admin-Rolle des Agenten ist beendet",
+		elevationExpired: (place: string) =>
+			`Die Admin-Rolle des Agenten in ${place} ist beendet: Die Zeit ist abgelaufen`,
+		elevationTakenBack: (place: string) => `Die Admin-Rolle des Agenten in ${place} wurde zurückgenommen`,
+		elevationTakenBackBy: (place: string, by: string) =>
+			`${by} hat die Admin-Rolle des Agenten in ${place} zurückgenommen`,
+		elevationRemoved: (place: string) =>
+			`Die Admin-Rolle des Agenten in ${place} ist beendet: Der Ort wurde gelöscht`,
+		thingRequested: "Agent hat ein Ding angefragt",
+		thingRequesting: "Agent fragt ein Ding an",
 		questionReply: "Antwort auf eine Frage",
 		questionResolved: "Frage beantwortet",
 		questionDeclined: "Frage abgelehnt",
 		questionExpired: "Frage abgelaufen",
-		questionClosed: "Frage geschlossen",
-		requestReply: "Anfrage aktualisiert",
+		questionClosed: "Frage abgeschlossen",
+		requestReply: "Update zur Anfrage",
 		requestStatusResolved: "Anfrage erledigt",
 		requestStatusDeclined: "Abgelehnt",
 		requestStatusExpired: "Abgelaufen",
@@ -126,17 +129,17 @@ export const catalog = {
 				? `${place === "first" ? "Ein" : "ein"} Skript ausgeführt`
 				: `${formatNumber(count)} Skripte ausgeführt`,
 		scriptCalls: (count: number, failed: number) =>
-			`${count === 1 ? "1 Aufruf" : `${count} Aufrufe`}${failed === 0 ? "" : `, ${failed} fehlgeschlagen`}`,
+			`${count === 1 ? "1 Aufruf" : `${formatNumber(count)} Aufrufe`}${failed === 0 ? "" : `, ${formatNumber(failed)} fehlgeschlagen`}`,
 		script: "Skript",
 		output: "Ausgabe",
 		stepsTitle: "Schritte",
-		stepsEmpty: "Wähle in der Unterhaltung eine Arbeitszeile des Agenten, um ihre Schritte zu sehen.",
+		stepsEmpty: "Wähle in der Unterhaltung einen Lauf des Agenten, um seine Schritte zu sehen.",
 		runFurther: "Dieser Lauf liegt weiter zurück in der Unterhaltung.",
 		loadEarlier: "Frühere Nachrichten laden",
 		runGone: "Dieser Lauf ist nicht in dieser Unterhaltung.",
 		detailGroup: "Unterhaltung",
 		detail: "Detailgrad",
-		detailHint: "Wie viel von jedem Zug die Unterhaltung zeigt",
+		detailHint: "Wie viel die Unterhaltung von jeder Antwort zeigt",
 		detailLevel: (level: number): string =>
 			level === 1 ? "Nur Antworten" : level === 2 ? "Standard" : level === 3 ? "Mit Gedanken" : "Jeder Schritt",
 		input: "Eingabe",
@@ -144,7 +147,7 @@ export const catalog = {
 		images: (count: number) => (count === 1 ? "Bild" : "Bilder"),
 		noOutput: "Keine Ausgabe.",
 		outputNotKept: "Die Ausgabe dieses Aufrufs wird nach seinem Ende nicht aufbewahrt.",
-		runningNow: "Läuft…",
+		runningNow: "Wird ausgeführt…",
 		copy: "Kopieren",
 		message: "Nachricht",
 		placeholder: "Nachricht an Pi…",
@@ -156,7 +159,7 @@ export const catalog = {
 		chatMessage: "Chat",
 		noModelChosen: "Kein Modell ausgewählt",
 		chooseModel: "Modell auswählen",
-		restoresSubagent: "Senden stellt diesen Subagenten wieder her",
+		restoresSubagent: "Beim Senden wird dieser Subagent wiederhergestellt",
 		send: "Senden",
 		steer: "Steuern",
 		queue: "Einreihen",
@@ -167,7 +170,7 @@ export const catalog = {
 		queueCommand: "Nachricht einreihen",
 		sendOtherCommand: "Im Chatmodus an Pi senden, sonst an die Personen",
 		chatModeCommand: "Chatmodus ein- oder ausschalten",
-		stopCommand: "Agent stoppen",
+		stopCommand: "Agenten stoppen",
 		stopRun: "Lauf stoppen",
 		detailCommand: "Detailgrad…",
 		compactCommand: "Kontext zusammenfassen…",
@@ -181,7 +184,7 @@ export const catalog = {
 			"Dieser Entwurf kann auf diesem Gerät nicht gespeichert werden: Der Browserspeicher ist voll oder deaktiviert.",
 		suggestions: "Vorschläge",
 		nothingFound: "Nichts gefunden",
-		searching: "Suche läuft…",
+		searching: "Wird gesucht…",
 		goInto: "In diesen Ordner wechseln",
 		more: "Mehr",
 		mentioned: (label: string, what: string) => `${label} · ${what}`,
@@ -189,11 +192,11 @@ export const catalog = {
 		mentionOpensWarned: (label: string, what: string, warning: string) => `@${label}, ${what}: ${warning}`,
 		mentionOpensAfter: (what: string) => `, ${what}`,
 		mentionOpensAfterWarned: (what: string, warning: string) => `, ${what}: ${warning}`,
-		unavailable: "Pi kann dies nicht lesen",
-		notRead: "Pi konnte dies nicht lesen",
+		unavailable: "Pi kann das nicht lesen",
+		notRead: "Pi konnte das nicht lesen",
 		pasted: "Eingefügt",
 		pastedText: "eingefügter Text",
-		lines: (count: number) => (count === 1 ? "1 Zeile" : `${count} Zeilen`),
+		lines: (count: number) => (count === 1 ? "1 Zeile" : `${formatNumber(count)} Zeilen`),
 		quoted: "Zitierte Antwort:",
 		quotedShort: "Zitat:",
 		quotedResponse: "zitierte Antwort",
@@ -211,7 +214,7 @@ export const catalog = {
 		sendingOnce: (files: number) =>
 			files === 1
 				? "Wird gesendet, sobald die Datei hochgeladen ist"
-				: `Wird gesendet, sobald ${files} Dateien hochgeladen sind`,
+				: `Wird gesendet, sobald ${formatNumber(files)} Dateien hochgeladen sind`,
 		attachNothing: "hier nimmt nichts Dateien an",
 		handedUploading: "Dateien werden hochgeladen…",
 		handedSending: "Wird gesendet…",
@@ -219,19 +222,19 @@ export const catalog = {
 		didntUpload: (failed: readonly { readonly name: string; readonly why: string }[]) =>
 			failed.length === 1
 				? `${failed[0]?.name} wurde nicht hochgeladen: ${sentence(failed[0]?.why ?? "")}`
-				: `${failed.length} Dateien wurden nicht hochgeladen: ${failed.map(({ name, why }) => `${name} (${why})`).join(", ")}.`,
+				: `${formatNumber(failed.length)} Dateien wurden nicht hochgeladen: ${failed.map(({ name, why }) => `${name} (${why})`).join(", ")}.`,
 		retry: "Erneut versuchen",
-		retryGone: "wohin sie hochgeladen werden sollte, ist hier nicht mehr verfügbar; hänge sie erneut an",
+		retryGone: "das Ziel des Hochladens ist hier nicht mehr verfügbar; hänge die Datei erneut an",
 		uploadStranded: (names: readonly string[]) =>
 			names.length === 1
-				? `Nicht gesendet: Das Hochladen von ${names[0]} begann vor einem Update. Sende, sobald die Datei angekommen ist, oder entferne sie.`
-				: `Nicht gesendet: Das Hochladen von ${names.join(", ")} begann vor einem Update. Sende, sobald die Dateien angekommen sind, oder entferne sie.`,
+				? `Nicht gesendet: Das Hochladen von ${names[0]} begann vor einem Update. Sende, sobald sie hochgeladen ist, oder entferne sie.`
+				: `Nicht gesendet: Das Hochladen von ${names.join(", ")} begann vor einem Update. Sende, sobald sie hochgeladen sind, oder entferne sie.`,
 		uploadUnheld: (names: readonly string[]) =>
 			names.length === 1
 				? `Nicht gesendet: ${names[0]} wurde vor einem Update angehängt. Hänge die Datei erneut an, oder entferne sie.`
 				: `Nicht gesendet: ${names.join(", ")} wurden vor einem Update angehängt. Hänge sie erneut an, oder entferne sie.`,
 		leftOut: (names: readonly string[], limit: string) =>
-			`${names.length === 1 ? "1 Datei wurde" : `${names.length} Dateien wurden`} nicht angehängt: ${names
+			`${names.length === 1 ? "1 Datei wurde" : `${formatNumber(names.length)} Dateien wurden`} nicht angehängt: ${names
 				.map((name) => `${name} ist größer als ${limit}`)
 				.join(", und ")}.`,
 		dropFiles: "Dateien zum Anhängen ablegen",
@@ -252,15 +255,15 @@ export const catalog = {
 		subagentStopped: (name: string) => `${name} · gestoppt`,
 		showMore: "Mehr anzeigen",
 		showLess: "Weniger anzeigen",
-		imageOf: (index: number, count: number) => `Bild ${index} von ${count}`,
+		imageOf: (index: number, count: number) => `Bild ${formatNumber(index)} von ${formatNumber(count)}`,
 		morePictures: (count: number) => `+${formatNumber(count)}`,
 		pictureFailed: "Das Bild konnte nicht geladen werden.",
 		pictureCount: (index: number, count: number) => `${formatNumber(index)} von ${formatNumber(count)}`,
 		pictureActions: "Aktionen",
 		pictureDownload: "Herunterladen",
-		pictureOpen: "In Tab öffnen",
-		pathChoose: "Welche Datei?",
-		pathNotFound: (path: string, folder: string) => `Nichts namens ${path} in ${folder} oder darunter.`,
+		pictureOpen: "In neuem Tab öffnen",
+		pathChoose: "Welche davon?",
+		pathNotFound: (path: string, folder: string) => `In ${folder} und darunter gibt es nichts namens ${path}.`,
 		pathNotThere: (path: string) => `${path} gibt es dort nicht.`,
 		pathPartial: "Der Ordner ist groß: Die Suche hat womöglich nicht alles gefunden.",
 		itemOpen: (name: string) => `${name} öffnen`,
@@ -268,11 +271,11 @@ export const catalog = {
 		pictureClose: "Schließen",
 		picturePrevious: "Vorheriges Bild",
 		pictureNext: "Nächstes Bild",
-		queuedSteer: "Wartend (Steuerung)",
-		queuedFollowUp: "Wartend (Folgenachricht)",
+		queuedSteer: "Eingereiht (Steuern)",
+		queuedFollowUp: "Eingereiht (Folgenachricht)",
 		editQueued: "Bearbeiten",
 		cancelQueued: "Abbrechen",
-		queuedGone: "Diese Nachricht wartete nicht mehr.",
+		queuedGone: "Diese Nachricht war nicht mehr eingereiht.",
 		contextSize: (size: number | null) => `/${size === null ? "–" : formatNumber(size, TOKENS)}`,
 		contextFigureName: (used: number, size: number | null) =>
 			size === null
@@ -291,7 +294,7 @@ export const catalog = {
 				? "Cache-Trefferquote: noch keine Anfrage"
 				: `Cache-Trefferquote: ${formatNumber(rate, PERCENT)}`,
 		cacheName: "Cache-Trefferquote",
-		cacheTitle: "Cache-Trefferquote, letzte Anfrage",
+		cacheTitle: "Cache-Trefferquote der letzten Anfrage",
 		cacheRead: "Aus dem Cache",
 		cacheWritten: "In den Cache geschrieben",
 		cacheMissed: "Nicht im Cache",
@@ -303,7 +306,7 @@ export const catalog = {
 		costCompact: (amount: number) => formatNumber(amount, KILODOLLARS),
 		costFigureName: (amount: number) => `Kosten dieser Unterhaltung: ${exactDollars(amount)}`,
 		costName: "Kosten",
-		costTitle: "Kosten, diese Unterhaltung",
+		costTitle: "Kosten dieser Unterhaltung",
 		costInput: "Eingabe",
 		costOutput: "Ausgabe",
 		costCacheRead: "Cache-Lesen",

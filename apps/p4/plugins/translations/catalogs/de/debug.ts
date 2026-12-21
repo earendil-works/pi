@@ -28,7 +28,7 @@ export const catalog = {
 			"Die Sitzungsinfo braucht die Rolle Bearbeiter in dieser Sitzung: Sie zeigt den Prompt der Agenten und alle Speicher der Sitzung.",
 		conversation: "Unterhaltung",
 		conversationName: (name: string, key: string) => `${name} · ${key}`,
-		main: "Haupt",
+		main: "Hauptunterhaltung",
 		copy: "Kopieren",
 		copied: "Kopiert",
 		none: "Keine",
@@ -138,7 +138,7 @@ export const catalog = {
 		arguments: "Argumente",
 		role: "Rolle",
 		called: "Aufgerufen",
-		noResultYet: "Offen",
+		noResultYet: "Ausstehend",
 		noResultYetNote: "Noch kein Ergebnis: läuft noch, oder der Lauf endete vor der Antwort",
 		images: "Bilder",
 		error: "Fehler",
@@ -149,7 +149,7 @@ export const catalog = {
 		// Prompt
 		promptInEffect: "Geltender System-Prompt",
 		promptNote:
-			"Aus den pi.system-Einträgen im Kontext nachgespielt: genau das, was das Modell bekommen hat, in seiner Reihenfolge.",
+			"Aus den pi.system-Einträgen im Kontext rekonstruiert: genau das, was das Modell bekommen hat, in seiner Reihenfolge.",
 		sectionCount: (n: number) => (n === 1 ? "1 Abschnitt" : `${formatNumber(n)} Abschnitte`),
 		copyPrompt: "Prompt kopieren",
 		toolsInEffect: "Geltende Werkzeuge",

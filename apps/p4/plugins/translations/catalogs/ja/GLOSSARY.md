@@ -156,3 +156,20 @@ goes.
 | Reading… (files being read) | 読み取り中… | Loading… stays 読み込み中… |
 | entry (a conversation's, Durable's) | エントリー | an entry in models.json: 項目 |
 | Copied (a file's Git status) | コピー | the toast after copying: コピーしました |
+| login (a stored credential) | ログイン情報 | sign in stays サインイン |
+| someone / a session (name unknown) | 不明なユーザー / 不明なセッション | |
+| works on (a machine or folder) | 作業する | 動作 is for programs and servers |
+| meanwhile (a change during an action) | 途中で / 操作中に / 編集中に | never a bare その間に |
+| Load more (with a noun) | ＜noun＞をさらに表示 | |
+| live task (Durable's); Rendered (Markdown) | アクティブなタスク; レンダリング表示 | |
+| no longer here (a machine, an account) | ここにはもうない… | never 存在しなくなった |
+| Switch … and change … (tick label); See which … run | …のオン/オフと…の変更; …を確認 | |
+| the agent's answer | 回答 | never 返答 |
+| counts in card summaries | object + を + count + verb (`ロールを3件変更`) | never `3件のロールを変更` |
+| Kill (a terminal); Show less | 強制終了; 折りたたむ | |
+| Settled; You already answered | 解決済み; 自分が回答済み | |
+| Try again (sign-in); Retry | もう一度試す; 再試行 | |
+| Ends (an elevation); When I take it back | 終了時期; 自分で取り消したとき | |
+| roster group | 同期されたグループ | |
+| lock states: Held closed; Not in force | 利用不可のまま; 未適用 | |
+| a colon joining two clauses in an explanation | two sentences or `〜ため、` | not `：` |

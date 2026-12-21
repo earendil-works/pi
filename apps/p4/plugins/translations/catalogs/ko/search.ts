@@ -8,7 +8,7 @@ export const catalog = {
 	locale: "ko",
 	messages: {
 		searchMessages: "메시지 검색…",
-		searchMessagesFor: (query: string) => `'${query}'(으)로 메시지 검색`,
+		searchMessagesFor: (query: string) => `메시지에서 '${query}' 검색`,
 		messagePlaceholder: "단어나 문구를 입력하세요…",
 		messageSearchIdle: "모든 세션에서 메시지 검색",
 		messageTooLong: (limit: number) => `${formatNumber(limit)}자 이하로 입력하세요.`,

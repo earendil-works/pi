@@ -8,11 +8,11 @@ export const catalog = {
 	locale: "zh-Hans",
 	messages: {
 		noWork: "应用、重启、启用或停用插件以及更改插件来源，都需要此会话的智能体拥有在本设备上工作的权限。",
-		notStartable: (problems: string) => `未重启：服务器无法以检出代码的当前状态启动；它将继续运行。${problems}`,
+		notStartable: (problems: string) => `未重启：以检出代码的当前状态，服务器将无法启动；服务器继续运行。${problems}`,
 		olderBase:
-			"未重启：服务器运行的基础版本比其控制插件旧；它将继续运行。请在其所在机器的终端中运行一次 pi-roam restart 来重启它。",
+			"未重启：服务器运行的基础程序比其控制插件旧；服务器继续运行。请在其所在机器的终端中运行一次 pi-roam restart 来重启它。",
 		policyRefuses: (problems: string) =>
-			`未重启：设备策略存在启动时会被拒绝的问题，因此服务器将继续运行。\n${problems}`,
+			`未重启：设备策略存在会导致启动被拒绝的问题，因此服务器继续运行。\n${problems}`,
 		cardApplying: "正在应用插件更改",
 		cardApplied: "已应用插件更改",
 		cardApplyFailed: "应用失败",
@@ -94,7 +94,7 @@ export const catalog = {
 		itemRetried: "已重试",
 		itemAllSources: "所有插件来源",
 		itemSource: "一个插件来源",
-		itemWorking: "处理中",
+		itemWorking: "正在处理",
 		itemFailed: "失败",
 		itemPlugins: "插件",
 		itemOpenPlugins: "打开插件",

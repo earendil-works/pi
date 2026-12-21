@@ -20,7 +20,7 @@ export const catalog = {
 		signingIn: "Connexion à Radius…",
 		signedInAs: "Connecté en tant que",
 		lastSignedInAs: "Dernière connexion en tant que",
-		sessionEnded: "Reconnectez-vous à Radius : votre connexion a pris fin.",
+		sessionEnded: "Reconnectez-vous à Radius : votre connexion a pris fin.",
 		otherAccount: "Le compte Radius a changé. Reconnectez-vous.",
 		apiKey: "Connectez-vous avec votre navigateur ou un code ; une clé d’API ne peut pas être utilisée ici.",
 		signInEnded: "Cette connexion a déjà été utilisée ou a expiré. Reconnectez-vous.",
@@ -33,7 +33,7 @@ export const catalog = {
 		turnOnRemote: "Activer l’accès à distance",
 		remoteDeviceOpen: "Sur l’autre appareil, ouvrez ce Pi dans Radius et connectez-vous à Radius depuis celui-ci.",
 		remoteAddressLabel: "Ce Pi dans Radius",
-		remoteAddressQr: "Ce Pi dans Radius en QR code",
+		remoteAddressQr: "Ce Pi dans Radius sous forme de QR code",
 		profileLabel: "Radius",
 		profileLinked: "Associé",
 		profileAccount: "Paramètres du compte",
@@ -62,7 +62,7 @@ export const catalog = {
 		ownerOnlyModels: "Seul un propriétaire de ce Pi peut activer ou désactiver les modèles Radius.",
 		modelsTitle: "Modèles Radius",
 		modelsSignedIn: "Connecté via Global → Connexion Radius",
-		modelsSignedOut: "Global → Connexion Radius nécessite une connexion",
+		modelsSignedOut: "Connexion requise dans Global → Connexion Radius",
 		modelsSignIn:
 			"Les modèles Radius utilisent la connexion de ce Pi : connectez-vous dans Global → Connexion Radius.",
 		modelsOff: "Les modèles de Radius sont désactivés pour ce Pi.",
@@ -73,7 +73,7 @@ export const catalog = {
 		toolsHint:
 			"Ajoute un serveur MCP nommé radius pour que les agents puissent utiliser les outils Radius avec cette connexion.",
 		integrationHint:
-			"Désactiver un interrupteur supprime le fournisseur ou le serveur correspondant. Le supprimer désactive aussi son interrupteur.",
+			"Désactiver une de ces options supprime le fournisseur ou le serveur correspondant. Supprimer celui-ci désactive aussi son option.",
 		ownerOnlyTools: "Seul un propriétaire de ce Pi peut choisir si les outils Radius sont dans Pi.",
 		mcpSource: "le compte Radius de ce Pi",
 		mcpSignedOut: "Ce Pi n’est pas connecté à Radius. Un propriétaire le connecte dans Global → Connexion Radius.",
@@ -82,7 +82,7 @@ export const catalog = {
 		online: "En ligne",
 		offline: "Hors ligne",
 		unknown: "Inconnu",
-		lastSeen: (at: string) => `Vu pour la dernière fois le ${formatTime(at, MOMENT)}`,
+		lastSeen: (at: string) => `Vue pour la dernière fois le ${formatTime(at, MOMENT)}`,
 		inPi: "Dans Pi",
 		deletedByHand: "Supprimée dans Pi",
 		notInPi: "Pas encore dans Pi",
@@ -90,7 +90,7 @@ export const catalog = {
 		addToPi: "Ajouter à Pi",
 		addMachine: "Ajouter une machine",
 		addHint:
-			"Exécutez l’une de ces commandes sur la machine à ajouter. Elle installe l’agent Radius (pi-env), qui connecte la machine à Radius. La machine apparaît ensuite ici parmi vos machines, et d’elle-même dans Pi tant que l’interrupteur est activé.",
+			"Exécutez l’une de ces commandes sur la machine à ajouter. Elle installe l’agent Radius (pi-env), qui connecte la machine à Radius. La machine apparaît ensuite ici parmi vos machines, et d’elle-même dans Pi tant que l’option est activée.",
 		asking: "Demande d’un code à Radius…",
 		expires: (at: string) => `Le code ne fonctionne qu’une fois, jusqu’au ${formatTime(at, MOMENT)}.`,
 		shell: "macOS et Linux",
@@ -151,7 +151,7 @@ export const catalog = {
 		remote: "Accès à distance",
 		remoteSwitch: "Accès à distance",
 		remoteHint:
-			"Ouvrez ce Pi via Radius depuis n’importe quel navigateur. Les personnes avec qui vous partagez peuvent aussi se connecter.",
+			"Ouvrez ce Pi via Radius depuis n’importe quel navigateur. Les personnes avec qui vous le partagez peuvent aussi se connecter.",
 		statusLabel: "État",
 		remoteOff: "Désactivé",
 		remoteConnecting: "Connexion…",
@@ -166,7 +166,7 @@ export const catalog = {
 		ownerOnlyName: "Seul un propriétaire de ce Pi peut modifier son nom dans Radius.",
 		remoteFailed: "Radius a refusé ce Pi. Les détails indiquent sa réponse.",
 		remoteNotEnabled:
-			"Radius n’a pas encore activé l’accès à distance pour ce compte. Contactez l’administrateur de votre Radius. Ce Pi continue d’essayer entre-temps.",
+			"Radius n’a pas encore activé l’accès à distance pour ce compte. Demandez à votre administrateur Radius. Ce Pi continue d’essayer entre-temps.",
 		remoteTaken: "Une autre copie de ce Pi est en ligne dans Radius. Ce Pi se connecte dès qu’elle se déconnecte.",
 		remoteRateLimited: "Ce Pi a tenté de joindre Radius trop souvent. Il réessaie dans une minute.",
 		remoteLost: "Ce Pi a perdu sa connexion à Radius. Il réessaie.",

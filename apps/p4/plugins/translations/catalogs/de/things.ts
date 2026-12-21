@@ -30,7 +30,7 @@ export const catalog = {
 		requestAskerUnavailable: "Die anfragende Person ist nicht mehr verfügbar.",
 		requestTypeUnavailable: "Dieser Anfragetyp ist nicht verfügbar.",
 		requestLifetime: "Die Anfrage kann nicht so lange offen bleiben.",
-		requestRecipients: "Mindestens eine der ausgewählten Personen darf diese Anfrage nicht beantworten.",
+		requestRecipients: "Mindestens ein Empfänger darf diese Anfrage nicht beantworten.",
 		requestNobody: "Niemand darf diese Anfrage beantworten.",
 		requestQuorum: "Diese Anfrage benötigt mehr Antworten, als es Empfänger gibt.",
 		requestSettled: "Diese Anfrage ist bereits abgeschlossen.",
@@ -42,34 +42,35 @@ export const catalog = {
 		notOffered:
 			"Diese Person kann hier nicht hinzugefügt werden: Weise ihr zuerst eine Rolle an einem gemeinsamen Ort zu oder lade sie ein.",
 		groupNotOffered:
-			"Dieser Gruppe kann gerade kein neuer Zugriff gewährt werden. Wähle eine andere Person oder Gruppe.",
+			"Dieser synchronisierten Gruppe kann kein neuer Zugriff gewährt werden. Wähle einen anderen Empfänger.",
 		markBelow: "Hier wurde bereits ein neuerer Wert gespeichert.",
 		groupNotManaged: "Die Mitglieder dieser Gruppe werden von ihrer Verwaltung geändert, nicht hier.",
 		ownersOnly: "Nur Eigentümer können das tun.",
 		ownerNotRemoved: "Eigentümer können hier nicht entfernt werden.",
 		personPluginManaged: "Diese Person wird von einem Plugin verwaltet.",
 		personLocallyManaged: "Diese Person wird in Pi verwaltet.",
-		machineOwnerStays: "Der eigene Eigentümer dieses Pi bleibt Eigentümer: Der Eigentümer-Link meldet ihn an.",
+		machineOwnerStays:
+			"Der Eigentümer dieses Rechners bleibt Eigentümer: Über den Eigentümer-Link meldet man sich als diese Person an.",
 		fromAboveOnly: "Nur geerbte Dinge können hier deaktiviert oder aktiviert werden.",
 		staysPrivate: "Dies bleibt privat, solange seine Agenten außerhalb davon eine Rolle haben.",
 		ownerRow:
 			"Die Rolle eines Eigentümers in Global ergibt sich aus seinem Eigentümerstatus: Sie kann hier nicht geändert werden.",
 		roleUnknown: "Diese Rolle wird hier nicht angeboten.",
-		noRoleThere: "Sie haben hier keine Rolle: Gib ihnen zuerst eine.",
+		noRoleThere: "Diese Person hat hier keine Rolle: Gib ihr zuerst eine.",
 		linkNotOpen:
-			"Dieser Link ist nicht mehr offen, daher lässt sich nicht zeigen, wen er gebracht hat: Widerrufe ihn, ohne Personen zu entfernen.",
+			"Dieser Link ist nicht mehr offen, daher lässt sich nicht zeigen, wer darüber beigetreten ist: Widerrufe ihn, ohne Personen zu entfernen.",
 		leafHoldsNoWorkspaces: "Dies kann keine Arbeitsbereiche enthalten.",
 		appliesOnlyBelow:
 			"Dies gilt nur für Arbeitsbereiche, die darunter erstellt werden, und dieser Ort enthält keine.",
 		mayNotMake: "Du darfst dies hier nicht erstellen.",
-		makePeopleOnly: "Nur Personen erstellen dies: Bitte eine Person darum.",
+		makePeopleOnly: "Nur Personen erstellen dies: Frag eine Person.",
 		makeAgentsNoUse: "Agenten können diese Art nicht verwenden und erstellen sie daher nicht.",
 		needsViewer: "Dafür ist hier die Rolle Betrachter erforderlich.",
 		needsParticipant: "Dafür ist hier die Rolle Teilnehmer erforderlich.",
 		needsEditor: "Dafür ist hier die Rolle Bearbeiter erforderlich.",
 		needsAdmin: "Dafür ist hier die Rolle Admin erforderlich.",
 		makePrivateNeedsAdmin: "Agenten machen dies nur dort privat, wo sie Admin sind.",
-		elevationEnded: "Wähle ein Ende, das in der Zukunft liegt.",
+		elevationEnded: "Wähle einen Endzeitpunkt in der Zukunft.",
 		oneHere: "Dieser Ort hat bereits eines: Bearbeite es.",
 		notWorkspaceBelow: "Dies ist kein untergeordneter Arbeitsbereich.",
 		stillMaking: "Dies wird noch eingerichtet. Versuche es gleich erneut.",
@@ -86,7 +87,7 @@ export const catalog = {
 		keptArchived: "Dies ist archiviert. Stelle es wieder her, um es erneut zu verwenden.",
 		fixedStays: "Dies gehört zu seinem Arbeitsbereich: Es kann nicht entfernt oder verschoben werden.",
 		keptStaysPi: (file: string) =>
-			`Festgelegt in der Datei ${file} dieses Pi. Bearbeite die Datei, um es zu ändern oder zu entfernen.`,
+			`In der Datei ${file} dieses Pi festgelegt. Bearbeite die Datei, um es zu ändern oder zu entfernen.`,
 		keptStaysAdmin: (file: string) => `Vom Administrator dieses Rechners in ${file} festgelegt.`,
 		keptStaysOrganization: (file: string) => `Von deiner Organisation in ${file} festgelegt.`,
 		staleConfig: "Die Konfigurationsdatei hat sich inzwischen geändert: Der neuere Stand gilt.",
@@ -143,10 +144,10 @@ export const catalog = {
 		policyBadMatcher: "Keine Webadresse mit Host: Die Art ist nicht verfügbar.",
 		policyWorkspaceKind: "Arten von Arbeitsbereichen können nicht eingeschränkt werden.",
 		policyNotRestrictable: "Diese Art kann nicht eingeschränkt werden.",
-		policyValueNotSeeded: "Werte und Sperren gibt es nur für eine Art, von der Pi ein Ding hält.",
+		policyValueNotSeeded: "Werte und Sperren gibt es nur für eine Art, von der Pi genau ein Ding führt.",
 		policyNoSuchField: "Diese Art hat kein solches Feld.",
 		policyFieldInvalid: "Kein gültiger Wert für dieses Feld.",
-		policyNoLock: "Diese Art nimmt Werte, aber keine Sperre.",
+		policyNoLock: "Diese Art akzeptiert Werte, aber keine Sperre.",
 		policyNotAThing: 'Kein Name eines Dings: Schreibe "<kind>:<key>" oder "<kind>".',
 		policyFieldOverridden: (by: string): string =>
 			by === "admin"
@@ -158,10 +159,10 @@ export const catalog = {
 		policyPushFailed: "Die Übernahme ist fehlgeschlagen. Sie wird erneut versucht.",
 		policyLockWaiting: (seed: string): string => `Wartet auf ${seed}`,
 		policyLockFieldFailed: (field: string): string => `${field} kann nicht angewendet werden`,
-		policyLockNotHeld: "Der Speicher hält den festgelegten Wert nicht.",
+		policyLockNotHeld: "Der Speicher enthält den gesperrten Wert nicht.",
 		policyLockFailed: "Es konnte nicht angewendet werden.",
 		policyNeedsRuns: (field: string): string =>
-			`Bei dieser Art lässt sich nur das Anlegen verbieten: nichts zu ${field === "deny" ? "verbieten" : "erlauben"}, daher ist sie nicht verfügbar.`,
+			`Bei dieser Art lässt sich nur das Erstellen verhindern: nichts zu ${field === "deny" ? "verbieten" : "erlauben"}, daher ist sie nicht verfügbar.`,
 		policyKept: (by: string) =>
 			by === "pi"
 				? "Von pi.json gehalten."
@@ -177,7 +178,7 @@ export const catalog = {
 		renameFailed: (why: string) => `Das hat nicht funktioniert: ${why}`,
 		textTooLong: "Der Text wäre länger als erlaubt.",
 		textUnconfirmed:
-			"Bearbeitungen, während diese Seite lange weg war, konnten nicht bestätigt werden und wurden nicht übernommen.",
+			"Bearbeitungen, die gemacht wurden, während diese Seite lange inaktiv war, konnten nicht bestätigt werden und wurden nicht übernommen.",
 		textSplitsCharacter: "Eine Ersetzung würde ein Zeichen teilen.",
 		textMoved: "Der Text wurde inzwischen neu geordnet: Versuche es erneut.",
 		textAgent: "Agent",

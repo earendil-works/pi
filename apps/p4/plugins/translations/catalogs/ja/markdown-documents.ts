@@ -1,6 +1,6 @@
 // Japanese catalog for pi.markdown-documents.
 
-import type { MessagesOf, Translation } from "@earendil-works/p4/v1";
+import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/markdown-documents";
 
 export const catalog = {
@@ -20,7 +20,7 @@ export const catalog = {
 		commentLabel: "コメント",
 		add: "追加",
 		cancel: "キャンセル",
-		comments: (count: number) => `送信するコメント：${count}件`,
+		comments: (count: number) => `送信するコメント：${formatNumber(count)}件`,
 		deleted: "コメント対象のテキストは削除されました。",
 		send: "送信",
 		clear: "すべてクリア",

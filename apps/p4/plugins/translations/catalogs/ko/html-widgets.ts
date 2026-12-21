@@ -24,8 +24,8 @@ export const catalog = {
 		editNotFound: "바꿀 텍스트가 위젯에 없습니다.",
 		editNotUnique: "바꿀 텍스트가 위젯에 두 번 이상 있습니다.",
 		editEmpty: "변경하면 위젯이 비게 됩니다.",
-		tooLarge: "위젯이 2 MiB보다 커집니다.",
-		stateRefused: "위젯이 상태를 변경한 내용이 올바르지 않습니다.",
-		stateTooLarge: "위젯의 상태가 1 MiB보다 커집니다.",
+		tooLarge: "위젯 크기가 2 MiB를 넘게 됩니다.",
+		stateRefused: "위젯의 상태 변경이 올바르지 않습니다.",
+		stateTooLarge: "위젯의 상태 크기가 1 MiB를 넘게 됩니다.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

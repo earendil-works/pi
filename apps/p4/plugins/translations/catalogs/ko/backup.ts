@@ -1,6 +1,6 @@
 // Korean catalog for pi.backup.
 
-import { formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
+import { formatNumber, formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/backup";
 
 /** How a time shows (a state's start, a backup's last one): one options object, so one formatter per language. */
@@ -67,7 +67,7 @@ export const catalog = {
 						: days === 1
 							? `마지막 백업: 어제 ${formatTime(at, CLOCK)}`
 							: `마지막 백업: ${formatTime(at, WHEN)}`
-			} · 세션 ${sessions}개`,
+			} · 세션 ${formatNumber(sessions)}개`,
 		restoreUnnamed: "이름 없는 Pi",
 		restoreKey: "복구 키",
 		restoreKeyNote:
@@ -85,7 +85,7 @@ export const catalog = {
 		machineUnavailable: "지금은 이 폴더가 있는 머신에 연결할 수 없습니다.",
 		folderMissing: (path: string) => `지금은 ${path} 폴더가 없습니다(드라이브나 공유 폴더가 연결되어 있지 않나요?).`,
 		notAFolder: (path: string) => `${path}은(는) 폴더가 아닙니다.`,
-		noAccess: (path: string) => `Pi는 ${path}에 쓸 수 없습니다.`,
+		noAccess: (path: string) => `Pi에는 ${path}에 쓸 권한이 없습니다.`,
 		notAbsolute: (path: string) =>
 			`${path}은(는) 전체 경로가 아닙니다. 머신의 파일 시스템 최상위부터 시작하는 경로를 입력하세요.`,
 		insidePiData: "백업은 Pi 자체 데이터 폴더 안에 둘 수 없습니다.",
@@ -107,10 +107,12 @@ export const catalog = {
 		restoreStuck:
 			"복원된 Pi를 표시한 뒤 복원에 실패했고, 그 표시를 지우지 못했습니다. 지금 Pi는 변경 사항을 받지 않으며, 다음에 시작할 때 복원된 Pi로 시작될 수 있습니다.",
 		restorePulling: (done: number, total: number) =>
-			total === 0 ? "Pi를 복원하는 중…" : `Pi를 복원하는 중… 세션 ${total}개 중 ${done}개`,
+			total === 0
+				? "Pi를 복원하는 중…"
+				: `Pi를 복원하는 중… 세션 ${formatNumber(total)}개 중 ${formatNumber(done)}개`,
 		restoreElsewhere: "복원하는 동안 다른 곳에서 한 변경 사항은 유지되지 않습니다.",
 		restoreCancel: "취소",
 		notSupervised:
-			"복원 후 이 Pi를 다시 시작해 줄 것이 없습니다. 포그라운드(pi-roam server)에서 실행 중입니다. pi-roam start로 시작한 뒤 복원하세요.",
+			"이 Pi는 포그라운드(pi-roam server)에서 실행 중이라 복원 후 다시 시작해 줄 것이 없습니다. pi-roam start로 시작한 뒤 복원하세요.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

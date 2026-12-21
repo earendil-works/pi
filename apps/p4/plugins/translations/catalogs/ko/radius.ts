@@ -18,8 +18,8 @@ export const catalog = {
 			"Radius 모델, 도구, 머신, 원격 액세스를 사용하려면 이 Pi를 Radius에 로그인하세요. 사용량은 Radius가 조직에 청구합니다.",
 		signIn: "Radius에 로그인",
 		signingIn: "Radius에 로그인하는 중…",
-		signedInAs: "로그인 계정:",
-		lastSignedInAs: "마지막 로그인 계정:",
+		signedInAs: "로그인 계정",
+		lastSignedInAs: "마지막 로그인 계정",
 		sessionEnded: "Radius 로그인이 끝났습니다. Radius에 다시 로그인하세요.",
 		otherAccount: "Radius 계정이 바뀌었습니다. 다시 로그인하세요.",
 		apiKey: "브라우저나 코드로 로그인하세요. 여기서는 API 키를 사용할 수 없습니다.",
@@ -68,7 +68,7 @@ export const catalog = {
 		toolsSwitch: "Pi에 Radius 도구 추가",
 		toolsHint: "에이전트가 이 로그인으로 Radius 도구를 사용할 수 있도록 radius라는 MCP 서버를 추가합니다.",
 		integrationHint: "스위치를 끄면 해당 제공자나 서버가 삭제됩니다. 제공자나 서버를 삭제해도 스위치가 꺼집니다.",
-		ownerOnlyTools: "이 Pi의 소유자만 Pi에 Radius 도구를 둘지 바꿀 수 있습니다.",
+		ownerOnlyTools: "이 Pi의 소유자만 Pi에 Radius 도구를 추가하거나 제거할 수 있습니다.",
 		mcpSource: "이 Pi의 Radius 계정",
 		mcpSignedOut: "이 Pi는 Radius에 로그인되어 있지 않습니다. 소유자가 전역 → Radius 연결에서 로그인할 수 있습니다.",
 		noMachines: "아직 Radius에 머신이 없습니다.",
@@ -112,7 +112,7 @@ export const catalog = {
 			"이 기기에 Radius 에이전트(pi-env)를 설치해 Radius의 내 머신으로 만들고, 다른 Pi에서 연결할 수 있게 합니다. 끄면 Radius에서 제거됩니다.",
 		deviceSignedOut: "이 기기를 Radius에 추가하려면 전역 → Radius 연결에서 이 Pi를 Radius에 로그인하세요.",
 		deviceStopped: "실행 중 아님",
-		deviceByHand: "직접 설치함",
+		deviceByHand: "직접 설치됨",
 		deviceVersion: (version: string) => `pi-env ${version}`,
 		deviceOther: (gateway: string) =>
 			`이 기기의 Radius 에이전트는 다른 Radius 계정 또는 다른 Radius(${gateway})에 연결되어 있습니다. 이 Pi의 계정을 사용하려면 교체하세요.`,
@@ -159,7 +159,7 @@ export const catalog = {
 		remoteFailed: "Radius가 이 Pi를 거부했습니다. Radius의 응답은 세부 정보에 있습니다.",
 		remoteNotEnabled:
 			"Radius가 아직 이 계정의 원격 액세스를 켜지 않았습니다. Radius 관리자에게 문의하세요. 그동안 이 Pi는 계속 시도합니다.",
-		remoteTaken: "이 Pi의 다른 사본이 Radius에 온라인 상태입니다. 그 사본이 나가면 이 Pi가 온라인이 됩니다.",
+		remoteTaken: "이 Pi의 다른 사본이 Radius에 온라인 상태입니다. 그 사본의 연결이 끊기면 이 Pi가 온라인이 됩니다.",
 		remoteRateLimited: "이 Pi가 Radius에 너무 자주 연결을 시도했습니다. 1분 뒤에 다시 시도합니다.",
 		remoteLost: "이 Pi와 Radius의 연결이 끊어졌습니다. 다시 시도합니다.",
 		remoteSignIn: "Radius",
@@ -170,7 +170,7 @@ export const catalog = {
 		noForward: "이 포트 포워딩은 더 이상 없습니다.",
 		tooManyForwards: (count: number) =>
 			`이 기기에는 이미 포트 포워딩이 ${formatNumber(count)}개 있습니다. 먼저 하나를 닫으세요.`,
-		ownPort: (port: number) => `포트 ${port}은(는) 이 Pi가 직접 사용하는 포트입니다. 포워딩되지 않습니다.`,
+		ownPort: (port: number) => `포트 ${port}은(는) 이 Pi가 직접 사용하는 포트이므로 포워딩되지 않습니다.`,
 		forwardsFailed: "머신의 포트 포워딩에 연결하지 못했습니다. 무엇이 잘못되었는지는 세부 정보에 있습니다.",
 		machineNoForwards:
 			"이 머신의 Radius 에이전트(pi-env)는 포트를 포워딩하기에 너무 오래되었습니다. 머신에서 업데이트하세요.",

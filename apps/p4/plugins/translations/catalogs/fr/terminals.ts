@@ -90,7 +90,8 @@ export const catalog = {
 		noTerminal: "Ce terminal n’existe plus.",
 		noSignIn: "Les terminaux ne s’ouvrent que dans un navigateur connecté.",
 		notPresent: "Vous n’êtes pas dans cette session.",
-		tooManyTerminals: (limit: number) => `Les agents ont déjà ${limit} terminaux ouverts ici : fermez-en un d’abord.`,
+		tooManyTerminals: (limit: number) =>
+			`Les agents ont déjà ${formatNumber(limit)} terminaux ouverts ici : fermez-en un d’abord.`,
 		notWorkedOn: "Aucune conversation de cette session ne travaille sur cette machine.",
 		windowEnded: "Le programme de ce terminal s’est terminé.",
 		unknownKey: (key: string) => `${key} n’est pas un nom de touche.`,

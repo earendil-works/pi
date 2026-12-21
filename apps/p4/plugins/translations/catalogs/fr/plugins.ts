@@ -14,7 +14,7 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.auth": {
 			title: "Méthodes de connexion",
 			description:
-				"Les connexions à des services externes : les tentatives et leurs formulaires, et les retours du navigateur reçus sur l’adresse de rappel propre à Pi.",
+				"Les parcours de connexion à des services externes : les tentatives et leurs formulaires, et les retours du navigateur reçus sur l’adresse de rappel propre à Pi.",
 		},
 		"pi.backup": {
 			title: "Sauvegarde",
@@ -36,9 +36,9 @@ export const pluginTexts: PluginTextsEntry = {
 			description: "L’app de programmation et ses types d’espaces de travail : les projets et leurs sessions.",
 		},
 		"pi.commands": {
-			title: "Commandes et touches",
+			title: "Commandes et raccourcis",
 			description:
-				"Les commandes, la palette de commandes et les raccourcis clavier, avec un éditeur pour les touches de chaque personne.",
+				"Les commandes, la palette de commandes et les raccourcis clavier, avec un éditeur pour les raccourcis de chaque personne.",
 		},
 		"pi.control": {
 			title: "Plugins",
@@ -68,7 +68,7 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.files": {
 			title: "Fichiers",
 			description:
-				"Les fichiers d’une machine depuis une session : navigation, aperçus, téléchargements et envois, et les pièces jointes de la zone de saisie.",
+				"Les fichiers d’une machine depuis une session : navigation, aperçus, téléchargements et imports, et les pièces jointes de la zone de saisie.",
 		},
 		"pi.harness": {
 			title: "Environnement d’exécution des agents",
@@ -135,12 +135,12 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.providers": {
 			title: "Fournisseurs de modèles",
-			description: "L’interface des fournisseurs de modèles et ses types, et l’origine d’une connexion.",
+			description: "L’interface des fournisseurs de modèles et ses types, et la provenance des identifiants.",
 		},
 		"pi.public-address": {
 			title: "Adresse publique",
 			description:
-				"Les noms d’hôte auxquels ce Pi répond en plus de localhost, comme celui qu’un proxy inverse ou un tunnel lui transmet.",
+				"Les noms d’hôte auxquels ce Pi répond en plus de localhost, comme celui pour lequel un proxy inverse ou un tunnel lui transmet les requêtes.",
 		},
 		"pi.radius": {
 			title: "Radius",
@@ -159,7 +159,7 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.secrets": {
 			title: "Secrets",
 			description:
-				"Les valeurs chiffrées, les clés de récupération et la migration entre les coffres fichier, Trousseau macOS et plugin.",
+				"Les valeurs chiffrées, les clés de récupération et la migration entre coffre fichier, trousseau macOS et coffres de plugins.",
 		},
 		"pi.sessions": {
 			title: "Sessions",

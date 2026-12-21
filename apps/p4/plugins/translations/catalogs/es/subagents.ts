@@ -16,8 +16,8 @@ export const catalog = {
 		toolsNote: "Los agentes delegan partes de una tarea en subagentes y reciben sus informes.",
 		switchLabel: "Iniciar subagentes y enviarles mensajes",
 		listTitle: "Subagentes",
-		runningCount: (count: number) => `${count} en ejecución`,
-		failedCount: (count: number) => (count === 1 ? "1 fallido" : `${count} fallidos`),
+		runningCount: (count: number) => `${formatNumber(count)} en ejecución`,
+		failedCount: (count: number) => (count === 1 ? "1 fallido" : `${formatNumber(count)} fallidos`),
 		summaryLabel: (title: string, counts: string) => `${title}: ${counts}`,
 		filter: "Filtrar por nombre",
 		groupFailed: "Fallidos",
@@ -26,7 +26,7 @@ export const catalog = {
 		archiveDone: "Archivar todos",
 		archived: "Archivados",
 		noArchived: "No hay subagentes archivados",
-		forked: "Bifurcado de la conversación principal",
+		forked: "Bifurcado desde la conversación principal",
 		working: "Trabajando",
 		elapsed: (seconds: number) =>
 			seconds < 60
@@ -46,8 +46,8 @@ export const catalog = {
 		itemStarted: "Iniciado",
 		calls: (count: number, place: "first" | "later") =>
 			count === 1
-				? `${place === "first" ? "Subagente" : "subagente"} llamado`
-				: `${place === "first" ? "Subagentes" : "subagentes"} llamados ${formatNumber(count)} veces`,
+				? `${place === "first" ? "Llamada" : "llamada"} a un subagente`
+				: `${formatNumber(count)} llamadas a subagentes`,
 		messaged: (name: string) => `Mensaje enviado a ${name}`,
 		messagedUnnamed: "Mensaje enviado a un subagente",
 		readAnswer: (name: string) => `Respuesta de ${name} leída`,
@@ -58,7 +58,7 @@ export const catalog = {
 		stoppedUnnamed: "Subagente detenido",
 		archivedAgent: (name: string) => `${name} archivado`,
 		archivedUnnamed: "Subagente archivado",
-		called: "Llamada a subagente",
+		called: "Llamada a un subagente",
 		listed: "Subagentes listados",
 		openAgent: (name: string) => `Abrir la transcripción de ${name}`,
 	} satisfies Partial<MessagesOf<typeof messages>>,

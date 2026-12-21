@@ -17,7 +17,7 @@ export const catalog = {
 		toolClassifiersLine: "Gibt eine Kategorie, eine Bewertung oder eine Ja-Nein-Antwort zurück.",
 		toolImages: "Bilder erzeugen",
 		toolImagesLine: "Speichert erzeugte Bilder auf dem Rechner der Sitzung.",
-		cardClassifying: (model: string) => `Klassifizierung mit ${model}`,
+		cardClassifying: (model: string) => `Wird mit ${model} klassifiziert`,
 		cardClassifyingNothing: "Wird klassifiziert",
 		cardClassified: (model: string) => `Mit ${model} klassifiziert`,
 		cardClassifiedNothing: "Klassifiziert",

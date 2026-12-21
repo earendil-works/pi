@@ -18,12 +18,12 @@ export const catalog = {
 		change: (host: string) => `Cambiar ${host}`,
 		remove: (host: string) => `Quitar ${host}`,
 		removeTitle: (host: string) => `¿Quitar ${host}?`,
-		removeText: "A partir de entonces se rechazan las solicitudes para él.",
+		removeText: "A partir de ese momento se rechazan las solicitudes dirigidas a él.",
 		removeHere:
 			"Esta página lo usa: dejará de funcionar en cuanto se quite. Abre el Pi en localhost o en otro nombre de host para continuar.",
 		removeAct: "Quitar",
 		editTitle: "Cambiar nombre de host",
-		editText: "A partir de entonces se rechazan las solicitudes para el nombre antiguo.",
+		editText: "A partir de ese momento se rechazan las solicitudes dirigidas al nombre antiguo.",
 		editHere:
 			"Esta página lo usa: dejará de funcionar en cuanto cambie. Abre el Pi en el nombre nuevo para continuar.",
 		hostName: "Nombre de host",
@@ -37,7 +37,7 @@ export const catalog = {
 		tooMany: "Como máximo 32 nombres de host.",
 		signInElsewhere: "Iniciar sesión desde otro dispositivo",
 		offerHost:
-			"Otros dispositivos llegan a este Pi en un nombre de host que le reenvía un proxy inverso o un túnel, una vez añadido aquí.",
+			"Otros dispositivos llegan a este Pi en un nombre de host que le reenvía un proxy inverso o un túnel, una vez que lo añadas aquí.",
 		offerOpen: "Añadir un nombre de host",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

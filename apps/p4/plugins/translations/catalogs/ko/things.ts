@@ -27,7 +27,7 @@ export const catalog = {
 		tickSetHome: "모든 사용자의 홈 설정",
 		tickChange: "그룹 관리",
 		requestPlaceUnavailable: "워크스페이스를 사용할 수 없습니다.",
-		requestAskerUnavailable: "요청한 사용자를 더 이상 사용할 수 없습니다.",
+		requestAskerUnavailable: "요청한 사용자가 더 이상 없습니다.",
 		requestTypeUnavailable: "이 요청 유형을 사용할 수 없습니다.",
 		requestLifetime: "요청을 그렇게 오래 열어 둘 수 없습니다.",
 		requestRecipients: "받는 사람 중 하나 이상이 이 요청에 응답할 수 없습니다.",
@@ -40,7 +40,7 @@ export const catalog = {
 		requestAnswerInvalid: "응답이 올바르지 않습니다.",
 		requestChooseAnswer: "제시된 응답 중 하나를 선택하세요.",
 		notOffered: "이 사용자를 여기에 추가할 수 없습니다. 먼저 함께 속한 위치에서 역할을 부여하거나 초대하세요.",
-		groupNotOffered: "이 그룹에는 새 접근 권한을 부여할 수 없습니다. 다른 받는 사람을 선택하세요.",
+		groupNotOffered: "이 동기화된 그룹에는 새 접근 권한을 부여할 수 없습니다. 다른 받는 사람을 선택하세요.",
 		markBelow: "여기에 이미 더 새로운 값이 저장되어 있습니다.",
 		groupNotManaged: "이 그룹의 멤버는 여기가 아니라 그룹을 관리하는 곳에서 변경됩니다.",
 		ownersOnly: "소유자만 이 작업을 할 수 있습니다.",
@@ -49,10 +49,10 @@ export const catalog = {
 		personLocallyManaged: "이 사용자는 Pi에서 관리합니다.",
 		machineOwnerStays: "이 Pi의 원래 소유자는 계속 소유자입니다. 소유자 링크가 이 사용자로 로그인합니다.",
 		fromAboveOnly: "여기서는 상속된 항목만 비활성화하거나 활성화할 수 있습니다.",
-		staysPrivate: "이 항목의 에이전트가 외부에 역할을 가지고 있는 동안에는 비공개로 유지됩니다.",
-		ownerRow: "전역에서 소유자의 역할은 소유자이기 때문에 주어지므로 여기서 변경할 수 없습니다.",
+		staysPrivate: "이 위치의 에이전트가 이 위치 밖에 역할을 가지고 있는 동안에는 비공개로 유지됩니다.",
+		ownerRow: "전역에서의 소유자 역할은 소유자에게 자동으로 주어지므로 여기서 변경할 수 없습니다.",
 		roleUnknown: "여기서는 이 역할을 부여할 수 없습니다.",
-		noRoleThere: "여기에 역할이 없습니다. 먼저 역할을 부여하세요.",
+		noRoleThere: "이 사용자는 여기에 역할이 없습니다. 먼저 역할을 부여하세요.",
 		linkNotOpen:
 			"이 링크는 더 이상 유효하지 않아 이 링크로 참여한 사용자를 표시할 수 없습니다. 사용자를 제거하지 않고 링크를 철회하세요.",
 		leafHoldsNoWorkspaces: "여기에는 워크스페이스를 둘 수 없습니다.",
@@ -65,7 +65,7 @@ export const catalog = {
 		needsEditor: "여기서 편집자 역할이 필요합니다.",
 		needsAdmin: "여기서 관리자 역할이 필요합니다.",
 		makePrivateNeedsAdmin: "에이전트는 자신이 관리자인 곳에서만 이 항목을 비공개로 만듭니다.",
-		elevationEnded: "미래의 종료 시점을 선택하세요.",
+		elevationEnded: "지금 이후의 종료 시점을 선택하세요.",
 		oneHere: "이 위치에는 이미 하나가 있습니다. 그 항목을 편집하세요.",
 		notWorkspaceBelow: "이 워크스페이스 아래에 있는 워크스페이스가 아닙니다.",
 		stillMaking: "아직 설정 중입니다. 잠시 후 다시 시도하세요.",
@@ -148,10 +148,10 @@ export const catalog = {
 			`이 종류는 만들기를 막는 것만 가능합니다. ${field === "deny" ? "거부" : "허용"}할 대상이 없으므로 사용할 수 없습니다.`,
 		policyKept: (by: string) =>
 			by === "pi"
-				? "pi.json에서 관리합니다."
+				? "pi.json에서 관리하는 항목입니다."
 				: by === "organization"
-					? "조직 정책에서 관리합니다."
-					: "기기 정책에서 관리합니다.",
+					? "조직 정책에서 관리하는 항목입니다."
+					: "기기 정책에서 관리하는 항목입니다.",
 		policyKeptInside: (by: string) =>
 			by === "pi"
 				? "안에 pi.json에서 관리하는 항목이 있습니다. 먼저 밖으로 옮기세요."
@@ -160,8 +160,8 @@ export const catalog = {
 					: "안에 기기 정책에서 관리하는 항목이 있습니다. 먼저 밖으로 옮기세요.",
 		renameFailed: (why: string) => `이름을 바꾸지 못했습니다: ${why}`,
 		textTooLong: "텍스트가 허용된 길이보다 길어집니다.",
-		textUnconfirmed: "이 페이지를 오랫동안 떠나 있는 동안 한 편집은 확인할 수 없어 저장되지 않았습니다.",
-		textSplitsCharacter: "바꾸기가 문자를 나누게 됩니다.",
+		textUnconfirmed: "이 페이지의 연결이 오랫동안 끊긴 사이에 한 편집은 확인할 수 없어 저장되지 않았습니다.",
+		textSplitsCharacter: "바꾸면 한 문자가 중간에서 나뉩니다.",
 		textMoved: "그사이 텍스트가 재구성되었습니다. 다시 시도하세요.",
 		textAgent: "에이전트",
 		textNotFound: "바꿀 텍스트가 본문에 없습니다.",

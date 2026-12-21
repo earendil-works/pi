@@ -10,7 +10,7 @@ export const catalog = {
 		kindTitle: "Adresse publique",
 		tickRead: "Lire",
 		tickEdit: "Modifier",
-		help: "Les noms d’hôte auxquels ce Pi répond en plus de localhost : celui qu’un proxy inverse ou un tunnel lui transmet.",
+		help: "Les noms d’hôte auxquels ce Pi répond en plus de localhost : celui pour lequel un proxy inverse ou un tunnel lui transmet les requêtes.",
 		hosts: "Noms d’hôte",
 		none: "Aucun pour l’instant.",
 		add: "Ajouter",
@@ -36,7 +36,7 @@ export const catalog = {
 		already: "Déjà dans la liste.",
 		signInElsewhere: "Se connecter depuis un autre appareil",
 		offerHost:
-			"Les autres appareils joignent ce Pi par un nom d’hôte qu’un proxy inverse ou un tunnel lui transmet, une fois ce nom ajouté ici.",
+			"Les autres appareils joignent ce Pi par un nom d’hôte pour lequel un proxy inverse ou un tunnel lui transmet les requêtes, une fois ce nom ajouté ici.",
 		offerOpen: "Ajouter un nom d’hôte",
 		tooMany: "32 noms d’hôte au maximum.",
 	} satisfies MessagesOf<typeof messages>,

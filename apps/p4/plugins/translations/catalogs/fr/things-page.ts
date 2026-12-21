@@ -19,7 +19,7 @@ export const catalog = {
 			"Qui peut répondre : les administrateurs de l’espace de travail demandé (ou le propriétaire s’il n’y en a aucun).",
 		requestRoleApproved: (role: string, place: string, name: string, at: number) => {
 			const grant = place ? `${role} dans ${place}` : role;
-			return `${name ? `${name} a approuvé le rôle ${grant}` : `Approuvé : ${grant}`} · ${formatTime(at, SHORT_TIME)}`;
+			return `${name ? `${name} a accordé le rôle ${grant}` : `Rôle accordé : ${grant}`} · ${formatTime(at, SHORT_TIME)}`;
 		},
 		requestReviewElevation: "Examiner…",
 		requestElevationTitle: "Droits d’administrateur pour un agent",
@@ -30,7 +30,7 @@ export const catalog = {
 			`Un agent (nom de session non disponible) demande les droits d’administrateur dans ${place}`,
 		requestElevationEnds: "Fin",
 		requestElevationHour: "Dans 1 heure",
-		requestElevationTakeBack: "Quand je les retire",
+		requestElevationTakeBack: "Quand je les retirerai",
 		requestElevationMinutes: "Dans 15 minutes",
 		requestElevationHours: "Dans 4 heures",
 		requestElevationDay: "Dans un jour",
@@ -39,18 +39,18 @@ export const catalog = {
 			`Nouvelle demande : la dernière fois, les droits d’administrateur ont été accordés ${lasted}.`,
 		requestElevationLastedTakeBack: "jusqu’à leur retrait",
 		requestElevationLastedFor: (minutes: number) => {
-			const span = (count: number, one: string, many: string) =>
-				count === 1 ? `pendant ${one}` : `pendant ${formatNumber(count)} ${many}`;
-			if (minutes < 60) return span(minutes, "une minute", "minutes");
-			if (minutes < 24 * 60) return span(Math.round(minutes / 60), "une heure", "heures");
-			if (minutes < 7 * 24 * 60) return span(Math.round(minutes / (24 * 60)), "un jour", "jours");
-			return span(Math.round(minutes / (7 * 24 * 60)), "une semaine", "semaines");
+			const span = (count: number, one: string, unit: string, many: string) =>
+				count === 1 ? `pendant ${one}` : `pendant ${formatNumber(count)} ${count < 1 ? unit : many}`;
+			if (minutes < 60) return span(minutes, "une minute", "minute", "minutes");
+			if (minutes < 24 * 60) return span(Math.round(minutes / 60), "une heure", "heure", "heures");
+			if (minutes < 7 * 24 * 60) return span(Math.round(minutes / (24 * 60)), "un jour", "jour", "jours");
+			return span(Math.round(minutes / (7 * 24 * 60)), "une semaine", "semaine", "semaines");
 		},
 		requestApprove: "Approuver",
 		requestElevationApproved: (place: string, name: string, until: number | null) => {
-			const grant = place ? `les droits d’administrateur dans ${place}` : "les droits d’administrateur";
+			const grant = place ? ` dans ${place}` : "";
 			const end = until === null ? "jusqu’à leur retrait" : `jusqu’à ${formatTime(until, SHORT_TIME)}`;
-			return `${name ? `${name} a approuvé ${grant}` : `Approuvé : ${grant}`} ${end}`;
+			return `${name ? `${name} a accordé les droits d’administrateur${grant}` : `Droits d’administrateur accordés${grant}`} ${end}`;
 		},
 		requestReviewMake: "Créer…",
 		requestMakeTitle: (name: string) => (name ? `Créer ${name}` : "Créer un élément"),
@@ -66,7 +66,7 @@ export const catalog = {
 		requestTitle: "Demande",
 		requestAsked: "L’agent a envoyé une demande",
 		requestOpen: "En attente de réponse",
-		requestResolved: "Répondue",
+		requestResolved: "Résolue",
 		requestDeclined: "Refusée",
 		requestExpired: "Expirée",
 		requestClosed: "Fermée",
@@ -78,7 +78,7 @@ export const catalog = {
 			"Saisissez une réponse de 1 à 4 000 caractères ou sélectionnez l’une des réponses proposées.",
 		questionAnswer: "Votre réponse",
 		questionSubmit: "Envoyer",
-		questionSubmitting: "Envoi en cours…",
+		questionSubmitting: "Envoi…",
 		requestDecline: "Refuser",
 		requestSendFailed: "Impossible d’envoyer votre décision. Vérifiez la demande et réessayez.",
 		name: "Nom",
@@ -97,7 +97,7 @@ export const catalog = {
 		searchPeople: "Rechercher des personnes et des agents",
 		partyYou: (name: string) => `${name} (vous)`,
 		hereNow: "Ici en ce moment",
-		newHere: "Nouvel élément ici",
+		newHere: "Créer ici",
 		disabledHere: "Désactivé ici",
 		hiddenHere: (count: number) => `Désactivé ici (${formatNumber(count)})`,
 		showHere: "Activer",
@@ -106,9 +106,9 @@ export const catalog = {
 		ownersOnly: "propriétaires uniquement",
 		noneFoundHere: "Aucun résultat.",
 		topFixed: "Le niveau supérieur de ce Pi : impossible de le déplacer ou de l’archiver.",
-		fixedLine: "Fait partie de cet espace de travail : impossible de le retirer ou de le déplacer.",
+		fixedLine: "Fait partie de cet espace de travail : impossible de le supprimer ou de le déplacer.",
 		keptPi: (file: string) =>
-			`Défini dans le fichier ${file} de ce Pi. Modifiez ce fichier pour le changer ou le retirer.`,
+			`Défini dans le fichier ${file} de ce Pi. Modifiez ce fichier pour le changer ou le supprimer.`,
 		keptAdmin: (file: string) => `Défini par l’administrateur de cette machine dans ${file}.`,
 		keptOrganization: (file: string) => `Défini par votre organisation dans ${file}.`,
 		blockedByPolicy: (by: string) =>
@@ -144,7 +144,7 @@ export const catalog = {
 		openDefault: "Ouvrir avec la vue par défaut",
 		orOpenIn: "Ou l’ouvrir dans :",
 		more: "Charger plus",
-		newIn: (name: string) => `Nouveau dans ${name}`,
+		newIn: (name: string) => `Créer dans ${name}`,
 		recommendedHere: "Recommandé ici",
 		places: "Emplacements",
 		things: "Éléments",
@@ -158,7 +158,7 @@ export const catalog = {
 		allKinds: "Tous les types",
 		notOffered: "Vous ne pouvez pas créer ceci ici.",
 		privateChoice: "Privé",
-		privateChoiceHint: "Seuls vous et les personnes que vous ajoutez le voient.",
+		privateChoiceHint: "Visible uniquement par vous et les personnes que vous ajoutez.",
 		search: "Rechercher",
 		overrideHere: "Remplacer ici",
 		nothingToAdd: "Rien à ajouter ici.",
@@ -180,16 +180,17 @@ export const catalog = {
 		inviteOptions: "Options",
 		inviteOptionsLine: (uses: string, valid: string) => `${uses} · valable ${valid}`,
 		inviteOptionsGroup: (line: string, group: string) => `${line} · dans ${group}`,
-		usesLine: (count: number) => (count === 1 ? "Usage unique" : `${formatNumber(count)} utilisations`),
+		usesLine: (count: number) =>
+			count === 1 ? "Usage unique" : `${formatNumber(count)} ${count < 1 ? "utilisation" : "utilisations"}`,
 		usesUnlimitedLine: "Utilisations illimitées",
 		usesUnsetLine: "Nombre d’utilisations non défini",
 		usesOne: "Usage unique",
-		expiresIn: "Valable",
+		expiresIn: "Durée de validité",
 		days: (count: number) => `${formatNumber(count)} ${count <= 1 ? "jour" : "jours"}`,
 		inviteGroup: "Ajouter aussi à un groupe",
 		groupNone: "Aucun",
 		createLink: "Créer le lien",
-		inviteLinkAgain: "Sa ligne sous « Partager par lien » l’affiche à nouveau.",
+		inviteLinkAgain: "Vous le retrouverez dans sa ligne sous « Partager par lien ».",
 		inviteLinkLocal: "Ce lien ne fonctionne que sur cet appareil : ce Pi n’a pas d’adresse joignable par d’autres.",
 		inviteLink: "Le lien d’invitation",
 		inviteLinkFor: (note: string) => `Le lien d’invitation (${note})`,
@@ -206,7 +207,7 @@ export const catalog = {
 		peopleWithAccess: "Personnes ayant accès",
 		shareByLink: "Partager par lien",
 		shareByLinkNote:
-			"Pour les personnes qui ne sont pas encore dans ce Pi : toute personne disposant du lien rejoint avec son rôle.",
+			"Pour les personnes qui ne sont pas encore dans ce Pi : toute personne disposant du lien entre avec le rôle qu’il attribue.",
 		inviteByLink: (name: string) =>
 			name === "" ? "Inviter une nouvelle personne par lien" : `Inviter « ${name} » par lien`,
 		newGroupNamed: (name: string) => (name === "" ? "Nouveau groupe" : `Nouveau groupe « ${name} »`),
@@ -257,7 +258,7 @@ export const catalog = {
 		byRemoved: "une personne retirée",
 		bySystemOwner: "le système, en tant que propriétaire",
 		bySystemMaker: "le système, en tant que créateur",
-		bySystemOwnAgents: "le système, en tant qu’agents propres à cet emplacement",
+		bySystemOwnAgents: "le système, pour les agents de cet emplacement",
 		byPlugin: (name: string) => `le plugin ${name}`,
 		privateLabel: "Privé",
 		privateHint: "Les rôles hérités s’arrêtent ici ; les administrateurs hérités gardent l’accès.",
@@ -305,7 +306,7 @@ export const catalog = {
 		deleteOpen: "Supprimer…",
 		deletePlaceText:
 			"Tout ce qu’il contient est supprimé avec lui : les emplacements en dessous et tous les éléments qui s’y trouvent, y compris ceux que vous ne voyez pas. Cette action est irréversible.",
-		deleteNote: "« Supprimer » le retire pour tout le monde, partout.",
+		deleteNote: "« Supprimer » le supprime pour tout le monde, partout.",
 		hideNote: (place: string) =>
 			`« Désactiver ici » le désactive dans cet emplacement et en dessous ; il reste dans ${place}.`,
 		hiddenOverride: "Désactivé ici : aucun ne s’applique ici ni en dessous.",

@@ -1,6 +1,6 @@
 // Korean catalog for pi.commands.
 
-import { formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
+import { formatNumber, formatTime, type MessagesOf, type Translation } from "@earendil-works/p4/v1";
 import type { messages } from "@earendil-works/p4/v1/commands";
 
 const RESULT_FORMATS = {
@@ -25,13 +25,13 @@ export const catalog = {
 		resultTime: (at: number, format: keyof typeof RESULT_FORMATS) => formatTime(at, RESULT_FORMATS[format]),
 		nothingFound: "결과 없음",
 		searching: "검색 중…",
-		more: (title: string) => `${title} 더 보기`,
+		more: (title: string) => `${title} 추가 작업`,
 		changeKeys: "단축키 변경…",
 		removeChip: (label: string) => `${label}에서 돌아가기`,
 		failed: (title: string, why: string) => `${title} 실패: ${why}`,
 		editorTitle: "키보드 단축키",
-		editorSummary: (count: number) => `내가 변경한 명령 ${count}개`,
-		editorSkipped: (count: number) => `변경 ${count}건 건너뜀`,
+		editorSummary: (count: number) => `내가 변경한 명령 ${formatNumber(count)}개`,
+		editorSkipped: (count: number) => `변경 ${formatNumber(count)}건 건너뜀`,
 		editorSearch: "명령 검색",
 		editorByKeys: "키를 눌러 검색",
 		editorPressKeys: "키를 누르세요…",
@@ -87,7 +87,7 @@ export const catalog = {
 		editorArgsJsonOptional: "키가 명령에 전달하는 값 (JSON, 없으면 비워 두기)",
 		editorArgsNeeded: "이 명령에는 값이 필요합니다",
 		editorArgsRefused: (reason: string) => `명령이 이 값을 받지 않습니다: ${reason}`,
-		editorShowAllKeys: (count: number) => `키 ${count}개 모두 보기`,
-		editorShowFewerKeys: "키 적게 보기",
+		editorShowAllKeys: (count: number) => `키 ${formatNumber(count)}개 모두 보기`,
+		editorShowFewerKeys: "간략히 보기",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;
