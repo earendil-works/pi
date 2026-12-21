@@ -35,8 +35,9 @@ lets a new person join. A person sees and ends their own sign-ins; the owners en
   as it opens), or press **Sign in another device** in This Pi's Public address. Open the link it shows on the other device (Copy it, or scan its QR code) before
   the time it says; it signs that browser in as you, and its sign-in shows in your list ("with Sign-in link"), where
   you can sign it out. **Make a new link** replaces the one shown. With a host name in Public address the link opens
-  there, from anywhere. Without one, on `localhost` the link works only in another browser on this machine (the page
-  says so); on a page that came through Radius none is made. Then the other ways show under it: an owner whose Pi has
+  there, from anywhere. Without one, the other ways come first, and below them **Sign in another browser on this device**
+  makes a link only on a press: on `localhost` it works only in another browser on this machine (the page says so); on
+  a page that came through Radius none is made. The other ways: an owner whose Pi has
   remote access sees its page in Radius, to open on the other device and sign in with Radius there (or a link to
   turning remote access on), and whoever may change Public address sees how to add a host name.
 - **Joining by invite**: open the link someone sent; give **Your name** ("The name the others here see.") and press
@@ -57,7 +58,8 @@ lets a new person join. A person sees and ends their own sign-ins; the owners en
   (the public address's first, as https: `PublicAddresses`' `host` address), else at the page's loopback address.
   Never through a relay, also when the relay's address ranks first for invites: through a relay (Radius) a sign-in
   counts only as the identity the relay names, so a page that came through one gets no link while the Pi has no host
-  name. Without a host name the panel shows the parts other plugins add at `device` (`PublicAddressParts`). Any process
+  name. Without a host name the panel shows the parts other plugins add at `device` (`PublicAddressParts`) first and makes
+  no link at once. Any process
   of the owner's
   OS user may ask the server for one over the data directory's socket: Pi trusts that user.
 - A valid owner link always signs in, whoever the browser is signed in as. On an invite link, a browser signed in as a

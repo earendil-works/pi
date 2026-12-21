@@ -676,8 +676,9 @@ describe("the person's own modal route's sign-ins, Sign out and close on a deskt
 });
 
 describe("the person's own sign-ins in their modal route", () => {
-	it("signs in another device in a section of its own: a link made at the page's origin as it opens, once", async () => {
+	it("signs in another device in a section of its own: without a host name, a link at the page's origin on a press", async () => {
 		const page = await opened(at("another-device"));
+		await page.user.click(await page.screen.findByRole("button", { name: "Sign in another browser on this device" }));
 		await waitFor(() =>
 			assert.equal(
 				document.querySelector<HTMLInputElement>("[data-another-device] [data-device-link-url]")?.value,

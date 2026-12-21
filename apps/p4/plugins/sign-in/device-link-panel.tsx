@@ -2,11 +2,11 @@
 // button that makes one for the person on this page (`MySignIns.linkDevice`, at the address the server decides), or,
 // opened to show one (`start: "link"`), a link made at once, once per mount. Made, the link shows in a field with Copy,
 // its QR code to scan with the other device, and until when it works; one on a loopback address says to open it in
-// another browser on this device, with no QR code. The button then makes a new one, which replaces it. Once it expired, it goes and a line says so. A refusal
-// (a page a relay serves, the Pi with no host name) shows under the button. Without a host name (`PublicBase`'s
-// `host`) a link opens only in another browser on this device, which the hint says on a loopback address, and the ways
-// other plugins offer to reach the Pi follow (`PublicAddressParts` at `device`: the relay's address to sign in at, an
-// offer of a host name).
+// another browser on this device, with no QR code. The button then makes a new one, which replaces it. Once it
+// expired, it goes and a line says so. A refusal (a page a relay serves, the Pi with no host name) shows under the
+// button. Without a host name (`PublicBase`'s `host`) no link reaches another device: the ways other plugins offer to
+// reach the Pi come first (`PublicAddressParts` at `device`: the relay's address to sign in at, an offer of a host
+// name), then the button making a link for another browser on this device, made only on a press.
 
 import { Button, CopyButton, Input, Stack } from "@earendil-works/elanor-react";
 import { type EpochMs, isLoopback, PublicBase } from "@earendil-works/p4/v1";
@@ -39,7 +39,9 @@ const HOST = ["host"] as const;
 export function DeviceLinkPanel({ start = "hint" }: { readonly start?: DeviceLinkStart }) {
 	const hold = useHeld(MySignIns, {}, NO_READ);
 	const origins = useHeld(PublicBase, {}, HOST);
-	// Not known yet or at all (loading, failed, unavailable): as with one, the server decides where the link opens.
+	// Waited for: without a host name no link is made at once.
+	if (origins.kind === "loading") return null;
+	// Not known (failed, unavailable): as with one, the server decides where the link opens.
 	const hosted = origins.kind !== "ready" || origins.held.data.host !== null;
 	switch (hold.kind) {
 		case "loading":
@@ -51,12 +53,19 @@ export function DeviceLinkPanel({ start = "hint" }: { readonly start?: DeviceLin
 		case "ready":
 			return (
 				<Stack align="stretch" className={styles.panel} data-device-link="" gap="small">
-					<Maker
-						held={hold.held}
-						hint={!hosted && isLoopback(new URL(location.href)) ? "deviceLinkHere" : "deviceLinkHint"}
-						start={start}
-					/>
-					{hosted ? null : <PublicAddressPartsAt slot="device" />}
+					{hosted ? (
+						<Maker held={hold.held} hint="deviceLinkHint" label="signInAnotherDevice" start={start} />
+					) : (
+						<>
+							<PublicAddressPartsAt slot="device" />
+							<Maker
+								held={hold.held}
+								hint={isLoopback(new URL(location.href)) ? "deviceLinkHere" : "deviceLinkHint"}
+								label="signInAnotherBrowser"
+								start="hint"
+							/>
+						</>
+					)}
 				</Stack>
 			);
 	}
@@ -67,11 +76,14 @@ function Maker({
 	held,
 	start,
 	hint,
+	label,
 }: {
 	readonly held: Held<typeof MySignIns, typeof NO_READ>;
 	readonly start: DeviceLinkStart;
 	/** What a link does, shown before one is made: only on this device with no host name on a loopback address. */
 	readonly hint: "deviceLinkHint" | "deviceLinkHere";
+	/** The button making the first link: for another browser on this device when no link reaches another one. */
+	readonly label: "signInAnotherDevice" | "signInAnotherBrowser";
 }) {
 	const { t } = useMessages(messages);
 	const action = useAction(held);
@@ -98,7 +110,7 @@ function Maker({
 				onClick={() => void make()}
 				pending={action.pending}
 			>
-				{made === undefined ? t("signInAnotherDevice") : t("newDeviceLink")}
+				{made === undefined ? t(label) : t("newDeviceLink")}
 			</Button>
 			<ErrorLine text={action.error} />
 		</>

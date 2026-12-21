@@ -34,6 +34,7 @@ export const catalog = {
 		relayedSignInFailed:
 			"Die Anmeldung bei diesem Pi hat nicht geklappt. Lade die Seite neu, um es erneut zu versuchen.",
 		signInAnotherDevice: "Weiteres Gerät anmelden",
+		signInAnotherBrowser: "Weiteren Browser auf diesem Gerät anmelden",
 		deviceLinkHint:
 			"Ein einmaliger Link meldet einen weiteren Browser oder ein weiteres Gerät als dich an. Öffne ihn dort oder scanne seinen QR-Code.",
 		deviceLinkHere:

@@ -32,6 +32,7 @@ export const catalog = {
 		noAccess: (owner: string) => `您沒有此 Pi 的存取權。請向${spaced(owner)}要求共用此 Pi。`,
 		relayedSignInFailed: "無法讓您登入此 Pi。請重新載入再試一次。",
 		signInAnotherDevice: "登入另一部裝置",
+		signInAnotherBrowser: "登入這部裝置上的另一個瀏覽器",
 		deviceLinkHint: "一次性連結可讓另一個瀏覽器或裝置以您的身分登入。請在該處開啟連結，或掃描它的 QR 碼。",
 		deviceLinkHere: "一次性連結可讓另一個瀏覽器以您的身分登入，但僅限這部裝置：此 Pi 沒有其他裝置能連線的主機名稱。",
 		newDeviceLink: "建立新連結",

@@ -31,6 +31,7 @@ export const messages = signInPlugin.messages({
 		noAccess: (owner: string) => `You don't have access to this Pi. Ask ${owner} to share it with you.`,
 		relayedSignInFailed: "Couldn't sign you in to this Pi. Reload to try again.",
 		signInAnotherDevice: "Sign in another device",
+		signInAnotherBrowser: "Sign in another browser on this device",
 		deviceLinkHint: "A one-time link signs one more browser or device in as you. Open it there, or scan its QR code.",
 		deviceLinkHere:
 			"A one-time link signs one more browser in as you, on this device only: this Pi has no host name other devices reach.",
