@@ -111,6 +111,9 @@ function swapPage(fn: (page: OpenedPage, view: string) => Promise<void>): Promis
 			const view = pathTo([pi, A], "?view=swap-pane.pane");
 			await page.open(view);
 			await page.browser.wait(`${PANE}?.dataset.swapPane === "g0"`);
+			// The page's font loaded first: a pane scrolled while it loads is moved by Chromium's scroll anchoring as the
+			// text is drawn again in it (100 px became 98), so its position kept at a step would not be the one set.
+			await page.browser.wait(`document.fonts.status === "loaded"`);
 			await fn(page, view);
 		},
 		{ plugins: PLUGINS },

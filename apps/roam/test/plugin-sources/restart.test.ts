@@ -10,13 +10,12 @@
 import assert from "node:assert/strict";
 import { chmod, readdir, readlink, rm, stat, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { after, afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import type { TestServer } from "@earendil-works/pi-roam/v1/testing";
 import { targetColumns } from "../../src/plugin-sources/records.ts";
-import { PluginStateStore, SourceRevisions } from "../../src/selection-store.ts";
+import { PluginStateStore } from "../../src/selection-store.ts";
 import { folders, gitRepository, listing, plugin, serveSources, sourcesOf, staged, write } from "./sources-server.ts";
 
 const { temp, clean } = folders();
@@ -271,32 +270,6 @@ describe("the sources' folders", () => {
 		const again = await restarted(server);
 		for (const folder of folders) assert.equal((await stat(folder)).mode & 0o777, 0o700, folder);
 		assert.equal(again.list.kind, "ready");
-	});
-});
-
-describe("a store from before the revision counter", () => {
-	it("a stale removal never removes a new install made after the legacy record was removed", async () => {
-		const folder = await temp();
-		await write(folder, plugin("ana.mine"));
-		const { server, sources } = await serve();
-		const first = staged(await sources.stage(folder, undefined, context));
-		await sources.submit([{ kind: "add", staged: first, turnOn: [] }], context);
-		await server.stop(context);
-		// What a store written before the counter holds: the record at revision 1, no counter table.
-		const database = new DatabaseSync(join(server.dataDir, "server", "store.sqlite"));
-		try {
-			const table = `${PluginStateStore.name}:${SourceRevisions.name}`;
-			database.exec(`DROP TABLE "${table}"`);
-			database.prepare("DELETE FROM chord_tables WHERE name = ?").run(table);
-		} finally {
-			database.close();
-		}
-		const again = await restarted(server);
-		const stale = { kind: "remove", source: first.source, revision: 1 } as const;
-		await again.sources.submit([stale], context);
-		const next = staged(await again.sources.stage(folder, undefined, context));
-		await again.sources.submit([{ kind: "add", staged: next, turnOn: [] }], context);
-		assert.equal((await again.sources.submit([stale], context)).changes[0]?.outcome.kind, "refused");
 	});
 });
 

@@ -210,7 +210,6 @@ export function servePluginStateStore(host: FacetHost<PiRoamPrincipal>, config: 
 		const apps = self.table(AppSources);
 		const records = self.table(SourceRecords);
 		const revisions = self.table(SourceRevisions);
-		/** The highest revision of the sources' records in `tx` (0 with none): one row per source, read whole. */
 		return {
 			readSources: async (_args, ctx) => {
 				// One row per source: the owner's list (plugins.md §7, a small table read whole).
