@@ -58,7 +58,9 @@ final class PageNavigation: WebPage.NavigationDeciding {
 				}
 				if url.scheme == "about" { return .allow }
 			}
-			if action.navigationType == .linkActivated, ["http", "https", "mailto"].contains(url.scheme ?? "") {
+			// `x-apple.systempreferences:` opens System Settings at a pane (This device's row: Login Items).
+			let outside = ["http", "https", "mailto", "x-apple.systempreferences"]
+			if action.navigationType == .linkActivated, outside.contains(url.scheme ?? "") {
 				open(url)
 			}
 			return .cancel

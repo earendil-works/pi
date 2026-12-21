@@ -201,17 +201,19 @@ test plan ("Starting the Pi", below):
   piece's `node_modules` (Pi Roam, its dependencies, esbuild) with its links replaced by what they name, every pi-env
   piece's daemon and the Node piece's esbuild; and `build.json`, which build this is.
 - `scripts/build-app.sh` makes the Release app of the variant `PI_VARIANT` names (dev by default, "Variants"), in
-  derived data of that variant's own (`build/dd-<variant>`), without signing it and puts the payload in. `PI_FEED_URL`
-  and `PI_SPARKLE_PUBLIC_KEY` in the environment, the update channel's appcast and EdDSA public key, go into its
+  derived data of that variant's own (`build/dd-<variant>`), without signing it and puts the payload in, and the
+  variant's LaunchAgent for This Mac's pi-env agent ("This Mac's agent", below). `PI_FEED_URL` and
+  `PI_SPARKLE_PUBLIC_KEY` in the environment, the update channel's appcast and EdDSA public key, go into its
   `Info.plist`: both, or neither for an app with no updater; one alone fails the build. Its `CFBundleVersion` is the
   commit's committer time in UTC to the minute (`202612100214`), which Sparkle orders builds by; its short version, the
   one people read, Pi Roam's (`apps/roam/package.json`'s `version`, `1.10.0`), which each of its releases raises.
 - `scripts/sign-app.sh <app>` signs under the release's signing policy. Before the first signature it checks the app
   against ordinary packaging mistakes: no special file, no link leaving its folder, the update policy, the bundle id,
-  the pinned Node, and native code (Mach-O, ELF, PE) only where it belongs (the app's executable, Sparkle, the payload's
-  code of `scripts/pins/payload-code.txt`, pi-env's daemons for the other systems). Then it signs from the innermost
-  code outwards, writing the payload's `MANIFEST` (each file's sha256 and size) before it seals the app, and checks
-  each signature it made. Its header lists every check and step.
+  the pinned Node, the variant's LaunchAgent exactly as `scripts/launch-agent.sh` writes it, and native code (Mach-O,
+  ELF, PE) only where it belongs (the app's executable, Sparkle, the payload's code of `scripts/pins/payload-code.txt`,
+  pi-env's daemons for the other systems). Then it signs from the innermost code outwards, writing the payload's
+  `MANIFEST` (each file's sha256 and size) before it seals the app, and checks each signature it made. Its header lists
+  every check and step.
 - `scripts/smoke-app.sh <app>` checks that the app runs its own Pi: the payload copied with the app's own code and
   checked against every hash, that Pi Roam starts in a bare environment and signs in, and that a session's worker runs
   the shipped worker bundle with its WebAssembly. It runs the checkout's copy code, test probe and socket client
@@ -892,6 +894,41 @@ The tests never register a login item: PiKit's run the table and the model on st
 (`-askToKeepPiRunning NO`, the arguments domain), and the one UI test that answers it answers Stop (a Debug build stops
 no Pi) and puts back the user defaults it wrote.
 
+## This Mac's agent
+
+This Mac's pi-env agent (`packages/env/docs/agent.md`) keeps the Mac reachable through Radius ("This device"). macOS's
+privacy system (TCC) attributes a process to the program launchd started for its chain. A LaunchAgent of the bare
+`pi-env` makes prompts say "pi-env", and what a person granted Pi Roam does not reach it. So the app runs the agent as
+its own child, and TCC counts the agent and what it runs as the app (verified with a probe app).
+
+- **Managers.** pi-env records who manages the enrollment's service (`managedBy` in `agent.json`): none, `pi-roam` (a
+  server started from the command line) or `app:<bundle id>`. A manager runs the service only while `managedBy` names
+  it and never touches another's. The servers the app starts get `PI_ROAM_APP_ID` and `PI_ROAM_APP_NAME`
+  (`piRoamEnvironment`), so they enroll the Mac as the app's and name it. Taking over another manager's enrollment is
+  a person's click on This device's row.
+- **The launch file**, `Contents/Library/LaunchAgents/<bundle id>.pi-env-agent.plist` (`scripts/launch-agent.sh`,
+  written by `build-app.sh`, checked by `sign-app.sh`), runs the app's executable with `--pi-env-agent`. launchd
+  restarts it only after a failed exit, and with its default `ThrottleInterval` (10 s between starts, which pi-env's
+  `kickstart -k` after an install waits out too). Debug builds have none.
+- **The agent mode** (`PiEnv/AgentMode.swift`) runs no UI. It spawns `<pi-env data>/bin/pi-env agent --managed-by
+  app:<bundle id>`: the installed binary, which pi-env's own updates replace, its data folder from the bundled pi-env's
+  `paths --json`. It forwards SIGTERM, SIGINT and SIGHUP and exits with the agent's status. The agent exits 0 when the
+  enrollment is not the app's, so launchd does not restart it.
+- **The upkeep** (`PiEnv/AgentService.swift`, its rule in `PiEnv/AgentUpkeep.swift`) checks at launch and whenever
+  pi-env's data folder changes (`PiEnv/FileWatch.swift`). Not from the disk image, where it would register the image's
+  copy. It reads the runtime copy's `pi-env status` and keeps the LaunchAgent registered exactly while the enrollment
+  is the app's. Failures are logged (`pi-env` category), never fatal.
+- **Login Items**: a link to `x-apple.systempreferences:` in the page (This device's row, while the app's background
+  item is off) opens System Settings at that pane, never the browser (`PageNavigation.swift`).
+- **An older Pi Roam on the same Mac** runs an older pi-env's `install` as its update rule. That pi-env takes the
+  app's service for its own launchd one: it boots out the app's job and installs `dev.pi.env`, keeping `managedBy` the
+  app's, while macOS still says the app's service is registered. So the upkeep also reads the service pi-env records:
+  if it is not the app's, it runs `pi-env install --managed-by app:<bundle id> --service-name <label>` (not a
+  take-over: the manager is the app already); if launchd has not loaded the app's job, it registers it again.
+
+PiKit tests the rule, the upkeep over a stand-in pi-env and registration (no test registers a LaunchAgent), the watch
+and the agent mode; the scripts' tests the launch file. TCC's attribution and launchd itself are not tested here.
+
 ## History: Back, Forward and Home
 
 The bar's first item, after the window buttons and before Home and the switcher, is Back and Forward, as Finder's and
@@ -1040,16 +1077,17 @@ to an address of the Pi that answers a file to save (`Content-Disposition: attac
 - `PiKit/`: a Swift package with all the code, its strings and its unit tests, one target (`PiKit`, its files in
   `Sources/`) and its tests (`PiKitTests`, in `Tests/`). Its files are in one level of folders by area: `Window/` (the
   window, its chrome and full screen), `Page/` (the web page: bridge, navigation, sign-in), `Pi/` (which Pi, its runtime
-  copy, starting it, talking to it) and `Installation/` (the app's own copy: the move to Applications, the updates),
-  with `PiAppDelegate.swift`, the loggers (`Logger+Pi.swift`) and what the app's parts observe (`Observers.swift`) at
-  the root. The tests mirror the areas, plus `Support/` (helpers several test files share) and `Scripts/` (tests of
-  `scripts/`). The files that need no UI (`SafeAreas.swift`, `WindowState.swift`, `HostBridgeWire.swift`,
-  `BridgeOutbox.swift`, `PagePointer.swift`, `PageRoute.swift`, `PageSignIn.swift`, `ChildProcess.swift`,
-  `CommandChannel.swift`, `LocalSocket.swift`, `LocalPiState.swift`, `RadiusAccountSignInState.swift`,
-  `BackgroundState.swift`, `LoginEnvironment.swift`, `Pi.swift`, `PiConnection.swift`, `PiDataStore.swift`,
-  `PiDirectoryState.swift`, `Quarantine.swift`, `AppName.swift`, `RadiusCommands.swift`, `RadiusConnection.swift`,
-  `DeepLink.swift`, `LinkFailure.swift`, `PiLookUp.swift`, `Runtime.swift`, `AppLocation.swift`, `Relaunch.swift`,
-  `UpdateMachine.swift`, `Logger+Pi.swift`) import no AppKit, WebKit, SwiftUI or Sparkle and stay nonisolated, a rule
+  copy, starting it, talking to it), `PiEnv/` (This Mac's pi-env agent, run as the app: "This Mac's agent") and
+  `Installation/` (the app's own copy: the move to Applications, the updates), with `PiAppDelegate.swift`, the loggers
+  (`Logger+Pi.swift`) and what the app's parts observe (`Observers.swift`) at the root. The tests mirror the areas, plus
+  `Support/` (helpers several test files share) and `Scripts/` (tests of `scripts/`). The files that need no UI
+  (`SafeAreas.swift`, `WindowState.swift`, `HostBridgeWire.swift`, `BridgeOutbox.swift`, `PagePointer.swift`,
+  `PageRoute.swift`, `PageSignIn.swift`, `ChildProcess.swift`, `CommandChannel.swift`, `LocalSocket.swift`,
+  `LocalPiState.swift`, `RadiusAccountSignInState.swift`, `BackgroundState.swift`, `LoginEnvironment.swift`, `Pi.swift`,
+  `PiConnection.swift`, `PiDataStore.swift`, `PiDirectoryState.swift`, `Quarantine.swift`, `AppName.swift`,
+  `RadiusCommands.swift`, `RadiusConnection.swift`, `DeepLink.swift`, `LinkFailure.swift`, `PiLookUp.swift`,
+  `Runtime.swift`, `AppLocation.swift`, `Relaunch.swift`, `UpdateMachine.swift`, `AgentMode.swift`, `AgentUpkeep.swift`,
+  `FileWatch.swift`, `Logger+Pi.swift`) import no AppKit, WebKit, SwiftUI or Sparkle and stay nonisolated, a rule
   reviews hold. Two import no UI either but are `@MainActor`, the window's actor: `PageModel.swift` (the window's table
   run over a `PageView`: what the window does, testable without WebKit) and `SignInGroup.swift` (a Pi's windows signing
   in); their run's tasks call back into them, which a nonisolated class could not. `PageHost.swift` is the WebKit side

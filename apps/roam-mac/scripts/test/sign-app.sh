@@ -2,9 +2,10 @@
 # shellcheck disable=SC2154 # lib.sh's variables ($scratch, $feed, $key, $dl): test-scripts.sh sources it first
 # scripts/sign-app.sh's signing policy, on an app holding Sparkle as the Release build embeds it: a special file, a link
 # leaving its folder, a folder another account cannot enter, and for a release the update policy (values and their
-# types) each fail it. With a payload of the listed code, small programs of their architectures and a Node the copied
-# scripts pin, it signs ad hoc and checks every signature; native code anywhere else, a listed file of another
-# architecture, a changed Node, or an app of the other variant fails it.
+# types) each fail it. With a payload of the listed code, small programs of their architectures, a Node the copied
+# scripts pin and the variant's LaunchAgent, it signs ad hoc and checks every signature; native code anywhere else, a
+# listed file of another architecture, a changed Node, a missing or changed LaunchAgent, or an app of the other variant
+# fails it.
 
 # What sign-app.sh says of the fixture app after `$@` changed it (run in the app's folder), signed as the environment
 # says.
@@ -110,8 +111,8 @@ test_a_release_with_another_key_fails() {
 }
 
 # Signs the fixture app with a payload of scripts/pins/payload-code.txt's files, each a small program of its
-# architecture, and a pi-env daemon of Linux, by a copy of the scripts whose pins name that Node, after `$@` changed it
-# (run in the app's folder).
+# architecture, a pi-env daemon of Linux and the variant's LaunchAgent as build-app.sh writes it, by a copy of the
+# scripts whose pins name that Node, after `$@` changed it (run in the app's folder).
 sign_payload() {
 	local runtime="$scratch/Pi Roam Dev.app/Contents/Resources/runtime" tree="$scratch/tree" path architecture
 	sparkle_app "$scratch/Pi Roam Dev.app"
@@ -123,6 +124,14 @@ sign_payload() {
 	done < <(grep -v -e '^#' -e '^$' scripts/pins/payload-code.txt)
 	mkdir -p "$runtime/pi-roam/node_modules/@earendil-works/pi-env/bin/pi-env-linux-x64"
 	printf '\177ELF\2\1\1' >"$runtime/pi-roam/node_modules/@earendil-works/pi-env/bin/pi-env-linux-x64/pi-env"
+	(
+		source scripts/variant.sh
+		source scripts/launch-agent.sh
+		load_variant
+		load_launch_agent
+		mkdir -p "$scratch/Pi Roam Dev.app/$(dirname "$launch_agent_file")"
+		launch_agent >"$scratch/Pi Roam Dev.app/$launch_agent_file"
+	)
 	mkdir -p "$tree/App"
 	cp -R scripts Config "$tree/"
 	cp App/Info.plist App/Pi.entitlements "$tree/App/"
@@ -164,6 +173,13 @@ test_a_node_other_than_the_pinned_one_fails() {
 	mkdir -p "$runtime/node/bin"
 	cp /usr/bin/true "$runtime/node/bin/node"
 	expect_failure "node/bin/node is not the pinned Node" scripts/sign-app.sh "$scratch/Pi Roam Dev.app"
+}
+
+test_a_missing_or_changed_launch_agent_fails() {
+	local plist=Contents/Library/LaunchAgents/com.earendil.pi-roam.dev.pi-env-agent.plist
+	expect_failure "$plist is not the variant's" sign_payload rm "$plist"
+	rm -rf "$scratch/Pi Roam Dev.app" "$scratch/tree"
+	expect_failure "$plist is not the variant's" sign_payload plutil -replace RunAtLoad -bool NO "$plist"
 }
 
 test_an_app_of_the_other_variant_fails() {

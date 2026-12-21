@@ -83,11 +83,7 @@ enum ChildProcess {
 		let exited = Latch<ChildEnd>()
 		// One thread per program, blocked in `waitpid`: it reaps the program, also one that ended at once (a kqueue
 		// registered after the end would never hear of it).
-		Thread.detachNewThread {
-			var status: Int32 = 0
-			while waitpid(pid, &status, 0) < 0, errno == EINTR {}
-			exited.set(status & 0x7f == 0 ? .exited((status >> 8) & 0xff) : .signalled(status & 0x7f))
-		}
+		Thread.detachNewThread { exited.set(reap(pid)) }
 		let end: ChildEnd
 		if let ended = await exited.value(within: deadline) {
 			end = ended
@@ -99,6 +95,13 @@ enum ChildProcess {
 		}
 		return ChildOutcome(
 			end: end, output: await output?.taken(within: grace) ?? Data(), errors: await errors.taken(within: grace))
+	}
+
+	/// Blocks the thread until `pid` ends.
+	static func reap(_ pid: pid_t) -> ChildEnd {
+		var status: Int32 = 0
+		while waitpid(pid, &status, 0) < 0, errno == EINTR {}
+		return status & 0x7f == 0 ? .exited((status >> 8) & 0xff) : .signalled(status & 0x7f)
 	}
 
 	/// Ends the process group `pid` leads: SIGTERM, then 2 s for what is left of it, then SIGKILL; returns once the
@@ -114,11 +117,13 @@ enum ChildProcess {
 		_ = await exited.value(within: nil)
 	}
 
-	/// What a spawned program leads: a process group of its own (a step the app waits for and may end whole), or a
-	/// session of its own (one that outlives the app: launchd ends what is left in an app's process group).
+	/// What a spawned program leads: a process group of its own (a step the app waits for and may end whole), a
+	/// session of its own (one that outlives the app: launchd ends what is left in an app's process group), or nothing
+	/// (the agent mode's child: launchd ends it with the job).
 	enum Leading {
 		case group
 		case session
+		case nothing
 	}
 
 	/// Spawns `path` with `arguments` as the leader of what `leading` says, its signals as a fresh process has them, no
@@ -131,10 +136,11 @@ enum ChildProcess {
 		var attributes: posix_spawnattr_t?
 		posix_spawnattr_init(&attributes)
 		defer { posix_spawnattr_destroy(&attributes) }
-		let lead =
+		let lead: Int32 =
 			switch leading {
 			case .group: POSIX_SPAWN_SETPGROUP
 			case .session: POSIX_SPAWN_SETSID
+			case .nothing: 0
 			}
 		posix_spawnattr_setflags(
 			&attributes, Int16(lead | POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK))

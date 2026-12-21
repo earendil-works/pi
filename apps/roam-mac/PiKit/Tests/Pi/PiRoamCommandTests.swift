@@ -96,6 +96,17 @@ import Testing
 		#expect(fixture.homes == [given, given])
 	}
 
+	// The Radius plugin reads them: the servers the app starts manage This Mac's pi-env agent as the app.
+	@Test func everyPiRoamRunsWithTheAppsBundleIdentifierAndName() {
+		let home = URL(filePath: "/Users/x/", directoryHint: .isDirectory)
+		#expect(
+			piRoamEnvironment(["PATH": "/bin"], home: home, appID: "com.earendil.pi-roam.dev", appName: "Pi Roam Dev")
+				== [
+					"PATH": "/bin", "HOME": "/Users/x", "PI_ROAM_APP_ID": "com.earendil.pi-roam.dev",
+					"PI_ROAM_APP_NAME": "Pi Roam Dev",
+				])
+	}
+
 	@Test func aCheckoutWithoutPiRoamFails() async throws {
 		let fixture = try StandInRuntime()
 		defer { fixture.done() }

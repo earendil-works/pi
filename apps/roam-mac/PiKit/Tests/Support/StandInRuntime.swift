@@ -1,6 +1,6 @@
 // A payload the tests make (StandInRuntime), shared by the start's, the runtime copies', Pi Roam's and This Mac's
 // tests: its Node a stand-in script that records how it is run and acts as `node --version`, `pi-roam start` and
-// `pi-roam list --json`.
+// `pi-roam list --json`; its pi-env, if any, the test's script.
 
 import CryptoKit
 import Darwin
@@ -34,7 +34,8 @@ struct StandInRuntime {
 	/// The pi-roam command's path in a payload.
 	static let roam = "pi-roam/node_modules/@earendil-works/pi-roam/dist/pi-roam.js"
 
-	init(differing: Bool = false) throws {
+	/// `piEnv` gives the payload's pi-env script for the fixture's folder.
+	init(differing: Bool = false, piEnv: ((URL) -> String)? = nil) throws {
 		folder = URL(filePath: "/tmp", directoryHint: .isDirectory)
 			.appending(path: "local-pi-\(UUID().uuidString.prefix(8))", directoryHint: .isDirectory)
 		let node = """
@@ -58,11 +59,12 @@ struct StandInRuntime {
 			fi
 			echo "Pi Roam on x, port 1. Open http://127.0.0.1:1/_pi-roam/sign-in/owner/#secret"
 			"""
-		let files = [
+		var files = [
 			"build.json": #"{ "commit": "abc123", "committedAt": "2026-12-01T15:04:05Z", "node": "v26.13.1" }"#,
 			"node/bin/node": node,
 			Self.roam: "the command",
 		]
+		files[piEnvPath] = piEnv?(folder)
 		var manifest = ""
 		for path in files.keys.sorted() {
 			let data = Data(files[path]!.utf8)
@@ -73,7 +75,9 @@ struct StandInRuntime {
 			let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
 			manifest += "\(hash) \(differing && path == "build.json" ? data.count + 1 : data.count) \(path)\n"
 		}
-		try #require(chmod(payload.appending(path: "node/bin/node").path(percentEncoded: false), 0o755) == 0)
+		for path in ["node/bin/node", piEnvPath] where files[path] != nil {
+			try #require(chmod(payload.appending(path: path).path(percentEncoded: false), 0o755) == 0)
+		}
 		try Data(manifest.utf8).write(to: payload.appending(path: "MANIFEST"))
 	}
 

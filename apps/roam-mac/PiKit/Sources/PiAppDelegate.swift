@@ -5,13 +5,14 @@
 // (MenuBarItem.swift) for the app's life, and runs the launch's steps in their order once the app finished launching,
 // where the move's alert can show: first the background's step, which at a launch by the login item (the app opening at
 // login, said by the launch's Apple event, `keyAELaunchedAsLogInItem`) closes the window SwiftUI opened and leaves the
-// Dock (Background.swift); then the move; then, unless the app moved and quits, the updater's start, only where the app
-// stays unasked (a writable volume: from a read-only one Sparkle cannot replace the app, yet a failed check counts as
-// its last), the start of the Pis the person left switched on (the default Pi, at login every one: LocalPis.swift) and
-// the directory's first refresh (nothing lists Pis before: from a disk image it would copy the runtime before the
-// move). It gives the Dock its menu of Pis (PiMenuContent.swift): a pick brings forward a window showing that Pi, else
-// opens one (HIG, Dock menus); with ⌥, a new one. AppKit asks for it as the menu opens, which the directory takes as a
-// menu opening (AppKit may tell no menu's tracking for the Dock's).
+// Dock (Background.swift); then the move; then, unless the app moved and quits, the updater's start and the check of
+// This Mac's agent's service (AgentService.swift), only where the app stays unasked (a writable volume: from a
+// read-only one Sparkle cannot replace the app, yet a failed check counts as its last), the start of the Pis the person
+// left switched on (the default Pi, at login every one: LocalPis.swift) and the directory's first refresh (nothing
+// lists Pis before: from a disk image it would copy the runtime before the move). It gives the Dock its menu of Pis
+// (PiMenuContent.swift): a pick brings forward a window showing that Pi, else opens one (HIG, Dock menus); with ⌥, a
+// new one. AppKit asks for it as the menu opens, which the directory takes as a menu opening (AppKit may tell no menu's
+// tracking for the Dock's).
 //
 // The launch window and the window of a reopen with none are SwiftUI's own (its scene's default value, the default Pi).
 // The menu bar item, AppKit's, opens windows through SwiftUI's `openWindow`, which no view's environment reaches there:
@@ -53,6 +54,7 @@ public final class PiAppDelegate: NSObject, NSApplicationDelegate {
 	private var accountSource: (any PiSource)?
 	/// The menu bar item, made as the app finished launching.
 	private var menuBarItem: MenuBarItem?
+	private var agentService: AgentService?
 	/// Opens the Pis' pages the app's deep links name: each its Pi's window, or nothing.
 	private let linkOpener: LinkOpener
 
@@ -81,6 +83,7 @@ public final class PiAppDelegate: NSObject, NSApplicationDelegate {
 				channel: localPis.defaultPi.channel, confirmSignOut: SignOutAlert.confirm),
 			windowOpener: opener, windows: windows, linkOpener: linkOpener)
 		accountSource = radius
+		agentService = .forApp(payload: payload, copies: copies, bundle: .main)
 	}
 
 	/// The delegate running the launch with `localPis`, `directory`, `appMove`, `updater`, `background`,
@@ -164,13 +167,14 @@ public final class PiAppDelegate: NSObject, NSApplicationDelegate {
 	}
 
 	/// The launch's steps for the app at `bundle`, on a read-only volume or not (`readOnly`), at login or not
-	/// (`login`): the move first, then, unless the app moved and quits, the updater's start, the starts of the Pis
-	/// left switched on and the directory's first refresh.
+	/// (`login`): the move first, then, unless the app moved and quits, the updater's start and the agent's service's
+	/// check where the app stays unasked, the starts of the Pis left switched on and the directory's first refresh.
 	func launch(_ bundle: URL, readOnly: Bool, login: Bool = false) {
-		appMove.atLaunch(bundle, readOnly: readOnly) { [localPis, directory, updater] stay in
+		appMove.atLaunch(bundle, readOnly: readOnly) { [localPis, directory, updater, agentService] stay in
 			switch stay {
 			case .notNeeded:
 				updater?.start()
+				agentService?.check()
 			case .declined, .failed:
 				// Still on the read-only volume.
 				break

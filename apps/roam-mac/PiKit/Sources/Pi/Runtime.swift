@@ -27,6 +27,9 @@ private let nodePath = "node/bin/node"
 /// The pi-roam command's path in a payload.
 private let piRoamPath = "pi-roam/node_modules/@earendil-works/pi-roam/dist/pi-roam.js"
 
+/// This Mac's pi-env daemon's path in a payload (scripts/pins/payload-code.txt).
+let piEnvPath = "pi-roam/node_modules/@earendil-works/pi-env/bin/pi-env-darwin-arm64/pi-env"
+
 /// A copy of the payload, ready to run.
 struct RuntimeCopy: Sendable, Equatable {
 	/// The sha256 of the payload's manifest, in hex: the name of the copy's folder.
@@ -43,6 +46,9 @@ struct RuntimeCopy: Sendable, Equatable {
 
 	/// The copy's pi-roam command, which the copy's Node runs.
 	var roam: URL { directory.appending(path: piRoamPath, directoryHint: .notDirectory) }
+
+	/// The copy's pi-env.
+	var piEnv: URL { directory.appending(path: piEnvPath, directoryHint: .notDirectory) }
 }
 
 /// Which build a payload is, as `scripts/payload.sh` writes it into its `build.json`.

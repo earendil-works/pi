@@ -4,13 +4,13 @@
 # script in a tree of its own, so nothing would build into this checkout). It makes the variant's app at build/<its
 # name> with the committer time in UTC to the minute as its version, whatever the commit's own time zone or the build
 # machine's, and Pi Roam's version as its short version (a repository of its own, with one commit at the time given, and
-# a stand-in xcodebuild).
+# a stand-in xcodebuild), with the variant's LaunchAgent.
 
 # A copy of build-app.sh in $scratch/repo/apps/roam-mac, beside Config/App.xcconfig and an apps/roam/package.json of
 # version $1 (1.10.0 by default).
 tree() {
 	mkdir -p "$scratch/repo/apps/roam-mac/scripts" "$scratch/repo/apps/roam-mac/Config" "$scratch/repo/apps/roam"
-	cp scripts/build-app.sh scripts/variant.sh "$scratch/repo/apps/roam-mac/scripts/"
+	cp scripts/build-app.sh scripts/variant.sh scripts/launch-agent.sh "$scratch/repo/apps/roam-mac/scripts/"
 	cp Config/App.xcconfig "$scratch/repo/apps/roam-mac/Config/"
 	echo "{ \"name\": \"@earendil-works/pi-roam\", \"version\": \"${1:-1.10.0}\" }" \
 		>"$scratch/repo/apps/roam/package.json"
@@ -75,6 +75,32 @@ test_the_public_variant_is_pi_roam_app() {
 	local said
 	said="$(built 2026-12-10T03:14:59Z 1.11.2 public "Pi Roam.app")"
 	[ "$said" = "PI_VARIANT=public CURRENT_PROJECT_VERSION=202612100314 MARKETING_VERSION=1.11.2 " ] || fail "$said"
+}
+
+# Fails unless the app at build/$1 holds the LaunchAgent of the bundle id $2 and the product name $3.
+expect_launch_agent() {
+	local plist="$scratch/repo/apps/roam-mac/build/$1/Contents/Library/LaunchAgents/$2.pi-env-agent.plist" json key value
+	json="$(plutil -convert json -o - "$plist")" || fail "no LaunchAgent at $plist"
+	[ "$(jq -r 'keys | length' <<<"$json")" = 7 ] || fail "not 7 keys: $json"
+	while IFS=$'\t' read -r key value; do
+		[ "$(jq -c --arg key "$key" '.[$key]' <<<"$json")" = "$value" ] || fail "$key is not $value: $json"
+	done <<-KEYS
+		Label	"$2.pi-env-agent"
+		BundleProgram	"Contents/MacOS/$3"
+		ProgramArguments	["Contents/MacOS/$3","--pi-env-agent"]
+		RunAtLoad	true
+		KeepAlive	{"SuccessfulExit":false}
+		ProcessType	"Background"
+		AssociatedBundleIdentifiers	["$2"]
+	KEYS
+}
+
+test_each_variants_app_carries_its_launch_agent() {
+	built 2026-12-10T03:14:59Z 1.10.0 "" "Pi Roam Dev.app" >/dev/null
+	expect_launch_agent "Pi Roam Dev.app" com.earendil.pi-roam.dev "Pi Roam Dev"
+	rm -rf "$scratch/repo"
+	built 2026-12-10T03:14:59Z 1.10.0 public "Pi Roam.app" >/dev/null
+	expect_launch_agent "Pi Roam.app" com.earendil.pi-roam "Pi Roam"
 }
 
 test_a_pi_roam_version_of_another_form_fails() {

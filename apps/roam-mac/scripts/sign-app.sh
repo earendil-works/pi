@@ -6,6 +6,7 @@
 #   - let every account enter the folders above Sparkle, which loads from there;
 #   - carry the bundle id of the variant PI_VARIANT names (scripts/variant.sh) and, for a release, exactly the update
 #     channel of PI_FEED_URL and PI_SPARKLE_PUBLIC_KEY, with Sparkle's other keys as App/Info.plist sets them;
+#   - hold exactly the variant's LaunchAgent (scripts/launch-agent.sh);
 #   - hold the pinned Node (scripts/pins/pins.env), the file that gets the JIT entitlements;
 #   - hold native code (Mach-O, ELF, PE, found by content) only where it belongs: the app's executable, Sparkle's
 #     framework, the payload's code of scripts/pins/payload-code.txt (each of its one architecture), and pi-env's
@@ -37,7 +38,9 @@ cd "$(dirname "$0")/.."
 source scripts/pins/pins.env
 source scripts/signing-identity.sh
 source scripts/variant.sh
+source scripts/launch-agent.sh
 load_variant || exit 1
+load_launch_agent
 load_signing_settings || exit 1
 resolved="$(signing_identity)" || exit 1
 identity="${resolved%% *}"
@@ -85,6 +88,8 @@ fi
 	fail "the app's bundle id is not $bundle_id"
 echo "$NODE_BINARY_SHA256  $runtime/node/bin/node" | shasum -a 256 -c - >/dev/null 2>&1 ||
 	fail "node/bin/node is not the pinned Node $NODE_VERSION"
+cmp -s <(launch_agent) "$app/$launch_agent_file" ||
+	fail "$launch_agent_file is not the variant's LaunchAgent (scripts/launch-agent.sh writes it)"
 # The manifest's lines cannot hold a newline, and shasum escapes a backslash.
 odd="$(find "$runtime" \( -name $'*\n*' -o -name '*\\*' \) -print -quit)"
 [ -z "$odd" ] || fail "a payload path holds a newline or a backslash: $odd"

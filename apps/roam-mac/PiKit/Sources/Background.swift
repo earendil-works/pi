@@ -177,23 +177,31 @@ extension Background.Actions {
 	}
 }
 
-/// Where a login item stands.
-enum LoginItemStatus: Equatable {
-	/// Not registered.
+/// `SMAppService.Status`, for the login item and This Mac's pi-env agent (PiEnv/AgentService.swift).
+enum ServiceStatus: Equatable, Sendable {
 	case notRegistered
-	/// Registered: the app opens at login.
 	case enabled
-	/// Registered, but the person turned it off in System Settings: it waits for their approval.
+	/// Turned off by the person in System Settings.
 	case requiresApproval
-	/// macOS finds no such item.
+	/// Also an agent before its first registration.
 	case notFound
+
+	init(_ status: SMAppService.Status) {
+		switch status {
+		case .notRegistered: self = .notRegistered
+		case .enabled: self = .enabled
+		case .requiresApproval: self = .requiresApproval
+		case .notFound: self = .notFound
+		@unknown default: self = .notFound
+		}
+	}
 }
 
 /// The app's login item, which the tests replace: no test registers the app.
 @MainActor
 protocol LoginItem {
 	/// Where it stands.
-	var status: LoginItemStatus { get }
+	var status: ServiceStatus { get }
 	/// Registers it (`registered`) or unregisters it; a failure is logged.
 	func set(registered: Bool)
 	/// The app launched: while registered, macOS does not reopen the app at login as one that ran at logout.
@@ -210,15 +218,7 @@ final class MainAppLoginItem: LoginItem {
 	/// Whether it turned AppKit's relaunch at login off.
 	private var relaunchOff = false
 
-	var status: LoginItemStatus {
-		switch SMAppService.mainApp.status {
-		case .notRegistered: .notRegistered
-		case .enabled: .enabled
-		case .requiresApproval: .requiresApproval
-		case .notFound: .notFound
-		@unknown default: .notFound
-		}
-	}
+	var status: ServiceStatus { ServiceStatus(SMAppService.mainApp.status) }
 
 	func set(registered: Bool) {
 		do {

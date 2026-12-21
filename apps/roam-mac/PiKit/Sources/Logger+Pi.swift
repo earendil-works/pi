@@ -13,6 +13,8 @@ extension Logger {
 	static let pis = Logger(subsystem: piSubsystem, category: "pis")
 	/// The app's starts of this Mac's Pis (LocalPi.swift).
 	static let localPi = Logger(subsystem: piSubsystem, category: "local-pi")
+	/// This Mac's pi-env agent: the agent mode and its service's upkeep.
+	static let piEnv = Logger(subsystem: piSubsystem, category: "pi-env")
 	/// Radius: its commands, its listing, the connection to its Pis and the default Pi's sign-in (RadiusCommands.swift,
 	/// RadiusSource.swift, RadiusConnection.swift, RadiusAccountSignIn.swift, BrowserSignIn.swift).
 	static let radius = Logger(subsystem: piSubsystem, category: "radius")

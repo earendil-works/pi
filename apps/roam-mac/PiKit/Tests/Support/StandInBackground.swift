@@ -65,7 +65,7 @@ final class StandInBackground {
 /// A login item that records whether it is registered.
 @MainActor
 final class StandInLoginItem: LoginItem {
-	var status = LoginItemStatus.notRegistered
+	var status = ServiceStatus.notRegistered
 	/// What the model set, in order.
 	private(set) var set: [Bool] = []
 	/// How many launches it was told of.

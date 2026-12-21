@@ -1223,9 +1223,10 @@ extension OnScreen {
 		/// reaches the navigation decider with no target frame), and where it goes.
 		enum FollowedLink: String, CaseIterable, Sendable {
 			case toAnotherSite, toAnotherSiteInANewWindow, toThePisOwnPageInANewWindow, toAMailInANewWindow
+			case toSystemSettings
 
 			/// The link's `target`, `nil` for none.
-			var target: String? { self == .toAnotherSite ? nil : "_blank" }
+			var target: String? { [.toAnotherSite, .toSystemSettings].contains(self) ? nil : "_blank" }
 
 			/// Where the link goes, for the Pi at `pi` and another site at `other`.
 			func href(pi: URL, other: URL) -> String {
@@ -1233,6 +1234,7 @@ extension OnScreen {
 				case .toAnotherSite, .toAnotherSiteInANewWindow: "\(other.absoluteString)/w/x"
 				case .toThePisOwnPageInANewWindow: "\(pi.absoluteString)/w/x"
 				case .toAMailInANewWindow: "mailto:ann@example.com"
+				case .toSystemSettings: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension"
 				}
 			}
 		}

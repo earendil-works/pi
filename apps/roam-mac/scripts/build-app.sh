@@ -1,9 +1,9 @@
 #!/bin/bash
 # Builds the app as it ships, unsigned (ERNDL-1375), in the variant PI_VARIANT names (scripts/variant.sh; dev by
 # default): a Release build without code signing, with the payload (scripts/payload.sh, which runs first: Node and this
-# commit's Pi Roam) in Contents/Resources/runtime. This is CI's build job, which holds no key (ERNDL-1089);
-# scripts/sign-app.sh signs the result. The artifact travels as an archive that keeps file modes
-# (scripts/app-zip.sh), not as loose files.
+# commit's Pi Roam) in Contents/Resources/runtime and the variant's LaunchAgent (scripts/launch-agent.sh). This is
+# CI's build job, which holds no key (ERNDL-1089); scripts/sign-app.sh signs the result. The artifact travels as an
+# archive that keeps file modes (scripts/app-zip.sh), not as loose files.
 #
 # The update channel comes from the environment (ERNDL-1383): PI_FEED_URL, its appcast, and PI_SPARKLE_PUBLIC_KEY, its
 # EdDSA public key, go into the app's Info.plist (SUFeedURL, SUPublicEDKey): both, or neither, for an app with no
@@ -19,7 +19,9 @@ set -euo pipefail
 unset CDPATH
 cd "$(dirname "$0")/.."
 source scripts/variant.sh
+source scripts/launch-agent.sh
 load_variant || exit 1
+load_launch_agent
 case "${PI_FEED_URL:+feed}/${PI_SPARKLE_PUBLIC_KEY:+key}" in
 	feed/ | /key) echo "build-app: PI_FEED_URL and PI_SPARKLE_PUBLIC_KEY go together: set both, or neither" >&2 && exit 1 ;;
 esac
@@ -43,4 +45,6 @@ app="build/$app_name"
 rm -rf "$app"
 ditto "build/dd-$variant/Build/Products/Release/$app_name" "$app"
 ditto build/runtime "$app/Contents/Resources/runtime"
+mkdir -p "$app/$(dirname "$launch_agent_file")"
+launch_agent >"$app/$launch_agent_file"
 echo "$app"
