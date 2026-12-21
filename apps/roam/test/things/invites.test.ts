@@ -286,7 +286,8 @@ describe("redeeming a link", () => {
 		assert.ok(rowsAt(ws).includes(`person/${leo.id}:editor<invite/${invite}`));
 		// The membership's source is the link (what revoking with `removePeople` takes back).
 		assert.deepEqual(memberships(ids.person(leo.id)), [`${kids}<invite/${invite}`]);
-		assert.equal(w.rows("invites").length, 0);
+		// Used up, kept: a revoke still takes back what it gave; redeemed again, it is no link.
+		assert.partialDeepStrictEqual(w.rows("invites"), [{ invite, used: 1 }]);
 		assert.deepEqual(await store.redeemInvite({ link, person: ids.person(leo.id) }, context), {
 			kind: "refused",
 			reason: "invalid",
@@ -488,7 +489,60 @@ describe("revoking a link: the people it made", () => {
 		assert.equal((await store.spendInvite({ link, person: redeemed.person }, context)).kind, "lost");
 	});
 
-	it("refuses a session's agents its people for a link no longer open, in the commit; without them it ends it", async () => {
+	it("revokes a used-up link with its people, for a person and for a session's agents", async () => {
+		// A link's people are what its revoke takes back, also once it is used up (the row is kept for it).
+		const { ws, anna } = await family();
+		const once = await asManager(anna.principal, ws, (ref, ctx) => ref.invite!({ role: "viewer" }, ctx));
+		const kim = await store.redeemInvite({ link: linkOf(once.url), name: "Kim" }, context);
+		assert.ok(kim.kind === "made");
+		assert.equal((await store.spendInvite({ link: linkOf(once.url), person: kim.person }, context)).kind, "spent");
+		await asManager(anna.principal, ws, (ref, ctx) =>
+			ref.revokeInvite!({ invite: once.invite, removePeople: true }, ctx),
+		);
+		assert.ok(!w.rows("persons").some((row) => row.person === kim.person), "a person's revoke takes Kim");
+		const twice = await asManager(anna.principal, ws, (ref, ctx) => ref.invite!({ role: "viewer", uses: 2 }, ctx));
+		const people: string[] = [];
+		for (const name of ["Mia", "Bo"]) {
+			const redeemed = await store.redeemInvite({ link: linkOf(twice.url), name }, context);
+			assert.ok(redeemed.kind === "made");
+			people.push(redeemed.person);
+		}
+		const session = ids.session("s-revoking-used");
+		await store.setRole(
+			{ workspace: ws, party: { kind: "agent", session }, role: "admin", source: BY, by: BY },
+			context,
+		);
+		await store.revokeInvite(
+			{ workspace: ws, invite: twice.invite, removePeople: true, caller: { kind: "agent", session } },
+			context,
+		);
+		assert.ok(
+			!w.rows("persons").some((row) => people.includes(row.person as string)),
+			"the agents' revoke takes Mia and Bo",
+		);
+		assert.ok(!w.rows("invites").some((row) => row.invite === twice.invite), "revoked: gone");
+	});
+
+	it("keeps a used-up link through a visit while its place is archived, so its revoke still takes its people", async () => {
+		const { ws, anna } = await family();
+		const once = await asManager(anna.principal, ws, (ref, ctx) => ref.invite!({ role: "viewer" }, ctx));
+		const link = linkOf(once.url);
+		const kim = await store.redeemInvite({ link, name: "Kim" }, context);
+		assert.ok(kim.kind === "made");
+		assert.equal((await store.spendInvite({ link, person: kim.person }, context)).kind, "spent");
+		await store.setArchived({ parent: pi, workspace: ws, archived: true }, context);
+		assert.deepEqual(await store.redeemInvite({ link, name: "Again" }, context), {
+			kind: "refused",
+			reason: "invalid",
+		});
+		await store.setArchived({ parent: pi, workspace: ws, archived: false }, context);
+		await asManager(anna.principal, ws, (ref, ctx) =>
+			ref.revokeInvite!({ invite: once.invite, removePeople: true }, ctx),
+		);
+		assert.ok(!w.rows("persons").some((row) => row.person === kim.person), "the revoke takes Kim");
+	});
+
+	it("refuses a session's agents its people for a link a newcomer still signs in with, in the commit; without them it ends it", async () => {
 		// The agents revoke without a sheet: only whom `InviteLink` showed them goes, never a newcomer mid-sign-in.
 		const { ws, anna } = await family();
 		const made = await asManager(anna.principal, ws, (ref, ctx) => ref.invite!({ role: "viewer" }, ctx));
@@ -504,7 +558,7 @@ describe("revoking a link: the people it made", () => {
 				{ workspace: ws, invite: made.invite, removePeople, caller: { kind: "agent", session } },
 				context,
 			);
-		await refused(revoke(true), "invalid", "linkNotOpen");
+		await refused(revoke(true), "invalid", "linkNotShown");
 		assert.ok(
 			w.rows("persons").some((row) => row.person === redeemed.person),
 			"Kim stays",
@@ -779,6 +833,25 @@ describe("expired links and cleanup", () => {
 		t.mock.method(Date, "now", () => later);
 		await store.createInvite({ workspace: ws, note: "fresh", role: "editor", by: BY }, context);
 		assert.equal(w.rows("invites").length, 2, "100 swept, one left, the fresh one");
+	});
+
+	it("keeps an expired link that brought someone, for its revoke; sweeps one nobody used", async (t: TestContext) => {
+		const { ws } = await family();
+		const used = await store.createInvite(
+			{ workspace: ws, note: "used", role: "viewer", uses: "unlimited", expires: 1000, by: BY },
+			context,
+		);
+		assert.equal((await store.redeemInvite({ link: used.link, name: "Kim" }, context)).kind, "made");
+		const unused = await store.createInvite(
+			{ workspace: ws, note: "unused", role: "viewer", expires: 1000, by: BY },
+			context,
+		);
+		const later = Date.now() + 2000;
+		t.mock.method(Date, "now", () => later);
+		await store.createInvite({ workspace: ws, note: "fresh", role: "viewer", by: BY }, context);
+		const left = w.rows("invites").map((row) => row.invite);
+		assert.ok(left.includes(used.invite), "the used one stays");
+		assert.ok(!left.includes(unused.invite), "the unused one is swept");
 	});
 
 	it("an automated source's cleanup takes its links, the rows they wrote, the persons nothing keeps", async () => {

@@ -200,7 +200,9 @@ import Testing
 		) {
 			["PATH": "\(tools.path(percentEncoded: false)):/usr/bin:/bin"]
 		}
-		await #expect(throws: PiRoamCommandError.noNode) { try await roam.run(["list", "--json"], deadline: .seconds(30)) }
+		await #expect(throws: PiRoamCommandError.noNode) {
+			try await roam.run(["list", "--json"], deadline: .seconds(30))
+		}
 		try FileManager.default.copyItem(
 			at: fixture.payload.appending(path: "node/bin/node"), to: tools.appending(path: "node"))
 		let outcome = try await roam.run(["list", "--json"], deadline: .seconds(30))
@@ -209,7 +211,9 @@ import Testing
 
 	@Test func withNeitherPayloadNorCheckoutThereIsNoPiRoam() async throws {
 		let roam = PiRoamCommand(.none)
-		await #expect(throws: PiRoamCommandError.noPiRoam) { try await roam.run(["list", "--json"], deadline: .seconds(30)) }
+		await #expect(throws: PiRoamCommandError.noPiRoam) {
+			try await roam.run(["list", "--json"], deadline: .seconds(30))
+		}
 	}
 
 	@Test func theAppsPiRoamIsItsPayloadsElseItsInfoPlistsCheckoutElseNone() throws {

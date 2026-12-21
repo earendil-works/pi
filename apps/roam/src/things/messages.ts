@@ -67,7 +67,8 @@ export const messages = thingsPlugin.messages({
 		ownerRow: "An owner's role in Global comes with being an owner: it can't be changed here.",
 		roleUnknown: "This role isn't offered here.",
 		noRoleThere: "They have no role here: give them one first.",
-		linkNotOpen: "This link is no longer open, so whom it brought can't be shown: revoke it without removing people.",
+		linkNotShown:
+			"Whom this link brought can't be shown now (someone is still signing in with it, or its thing is gone): revoke it without removing people.",
 		leafHoldsNoWorkspaces: "This holds no workspaces.",
 		appliesOnlyBelow: "This only applies to workspaces made below it, and this place holds none.",
 		mayNotMake: "You may not make this here.",

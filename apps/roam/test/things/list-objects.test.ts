@@ -1988,7 +1988,7 @@ describe("the confirmations' previews and the selected rows", () => {
 		await holdingRows<LinkPerson>(asOwner, InviteLink, { workspace: other, invite }, "people", async (rows) => {
 			assert.deepEqual(rows(), []);
 		});
-		// A link that expires has no people from then on, with no write.
+		// A link that expires keeps its people (what its revoke takes back), with no write.
 		const brief = await store.createInvite(
 			{ workspace: family, role: "viewer", uses: "unlimited", expires: 1500, by },
 			context,
@@ -1999,12 +1999,11 @@ describe("the confirmations' previews and the selected rows", () => {
 			InviteLink,
 			{ workspace: family, invite: brief.invite },
 			"people",
-			async (rows, list, ctx) => {
+			async (rows) => {
 				assert.deepEqual(
 					rows().map(({ name }) => name),
 					["Ed"],
 				);
-				await until(list, () => rows().length === 0, within("the brief link expired", ctx));
 			},
 		);
 	});

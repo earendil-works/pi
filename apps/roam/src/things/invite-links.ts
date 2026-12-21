@@ -1,5 +1,6 @@
-// A workspace's open invite links as Share lists them for its Admins (target §10, §18; `InviteLinks`): every link made
-// there that is neither used up nor expired (a revoked one is gone from the table) and whose thing, for a link to one,
+// A workspace's invite links as Share lists them for its Admins (target §10, §18; `InviteLinks`): every link made
+// there that is open (neither used up nor expired), or used up or expired with people it brought still here (kept for
+// its revoke, which takes back what it gave; a revoked one is gone from the table), and whose thing, for a link to one,
 // is available there (one moved away, archived or hidden there is left out, unredeemable, until it comes back), each
 // with the rung it gives, its target (the workspace, or one thing there, named), its uses, the group it joins, its
 // expiry and who made it. One open link's people are a list of their own (`InviteLink`, held while its sheet shows):
@@ -27,7 +28,7 @@ export type InviteLinksSource = { readonly workspace: WorkspaceId; readonly aske
 /** No rows: the caller holds no Share there. */
 const NOTHING: Computed<never> = { rows: [], rowOf: () => undefined };
 
-/** The open links of `source`'s workspace, for a Share holder (Admin) there; none for anyone else. */
+/** The links of `source`'s workspace (open, or closed with people), for a Share holder (Admin) there; none else. */
 export function inviteLinks(r: ListReads, { workspace, asker }: InviteLinksSource): Computed<LinkRow> {
 	const here = hereOf(r, workspace, asker);
 	if (here === undefined || !here.own.ticks.includes("share")) return NOTHING;
@@ -36,8 +37,8 @@ export function inviteLinks(r: ListReads, { workspace, asker }: InviteLinksSourc
 	// Who made each link shown: their label's change (a rename, the reader coming to see an agent) asks it again.
 	const named = new Set<PartyKey>();
 	for (const link of r.c.invites.index("here").get(workspace).values()) {
-		if (!linkOpen(link, now)) continue;
 		if (link.target !== NO_TARGET && !here.access.things.has(link.target)) continue;
+		if (!linkOpen(link, now) && !broughtAny(r, link)) continue;
 		rows.push(linkRow(r, link, here));
 		for (const maker of setterOf(link.by)) named.add(maker);
 	}
@@ -88,21 +89,31 @@ function peopleOf(r: ListReads, link: InviteLine, here: Here): LinkPerson[] {
 export type LinkPeopleSource = { readonly workspace: WorkspaceId; readonly asker: Caller; readonly invite: InviteId };
 
 /**
- * The people open link `invite` of `source`'s workspace brought (`InviteLink`, `peopleOf`), for a Share holder (Admin)
- * there while the link is open there and its thing, for a link to one, is available there (as Share's links list shows
- * it); none for anyone else, and none for a link used up, expired, revoked or made elsewhere. The World asks it again
+ * The people link `invite` of `source`'s workspace brought (`InviteLink`, `peopleOf`), for a Share holder (Admin)
+ * there while its thing, for a link to one, is available there, open or not (a used-up link's people are what its revoke
+ * takes back); none for anyone else, and none for a link revoked or made elsewhere. The World asks it again
  * as it asks the links lists (`world.ts`).
  */
 export function linkPeople(r: ListReads, { workspace, asker, invite }: LinkPeopleSource): Computed<LinkPerson> {
 	const here = hereOf(r, workspace, asker);
 	if (here === undefined || !here.own.ticks.includes("share")) return NOTHING;
 	const link = r.c.invites.get({ invite });
-	if (link === undefined || link.workspace !== workspace || !linkOpen(link, r.now())) return NOTHING;
+	if (link === undefined || link.workspace !== workspace) return NOTHING;
 	if (link.target !== NO_TARGET && !here.access.things.has(link.target)) return NOTHING;
 	const rows = peopleOf(r, link, here);
 	// Whose role rows decide `goes`, and whose names it shows: their changes ask it again.
 	const named = new Set<PartyKey>(rows.map(({ person }) => partyKey({ kind: "person", person })));
 	return { rows, rowOf: () => undefined, named };
+}
+
+/** Whether `link` brought anyone still here: a role row, a group membership or a person it wrote (indexes by source). */
+function broughtAny(r: ListReads, link: InviteLine): boolean {
+	const key = sourceKey({ kind: "invite", invite: link.invite });
+	return (
+		r.c.roles.index("bySource").get(key).size > 0 ||
+		r.c.groupMembers.index("bySource").get(key).size > 0 ||
+		r.c.persons.index("byMaker").get(key).size > 0
+	);
 }
 
 /**

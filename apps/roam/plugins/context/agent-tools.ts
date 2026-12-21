@@ -64,8 +64,8 @@ const Config = obj({ disabled: Disabled, searchLimit: SearchLimit });
 /** The context tools kind's tools for the agents, as `thingTools` takes them. */
 export const CONTEXT_TOOLS_DECLARATION: KindToolsDeclaration = {
 	description:
-		"Context tools: search and read your own conversation's earlier messages (also after a compaction or handoff); " +
-		"which of search, read and handoff the agents at and below their place get.",
+		"Context tools: search and read your earlier messages, also after a compaction or handoff; turn search, read " +
+		"and handoff on or off for agents.",
 	instructions: HISTORY_INSTRUCTIONS,
 	tools: (objects) =>
 		managedTools(objects.here, ContextToolsKind, [make(objects), config(), switchOne(), configure()]),

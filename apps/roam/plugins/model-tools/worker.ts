@@ -3,7 +3,7 @@
 // `disabled`), so the next request lacks a tool switched off, and the kind's own tools while `manage` is off
 // (`managedPart`). A call is checked again (its thing still the nearest
 // given, its reference live with Use, its switch on now), so a call the model emitted before the harness dropped a tool
-// is refused; a call already running finishes. No model tools thing held (Pi ships none): no tools.
+// is refused; a call already running finishes. No model tools thing held: no tools.
 //
 // The tools call models through the harness's `Models` (`api.models`), fetched for the call by the providers plugin
 // (`TypedModels`), and write images through the conversation's environment (`api.env`), never through the thing.

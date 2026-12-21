@@ -71,13 +71,13 @@ describe("invite links from a script", () => {
 		assert.equal(persons.includes(newcomer.person), false, "Nia removed with the link's people");
 	});
 
-	it("revokes a link no longer listed only without its people, which it can't show first", async () => {
+	it("revokes a link a newcomer still signs in with only without its people, which it can't show first", async () => {
 		const team = await w.placeWithAgents("Pending", "admin");
 		const { link, invite } = await w.store.createInvite(
 			{ workspace: team, role: "viewer", uses: 1, by: w.by() },
 			context,
 		);
-		// Its newcomer mid-sign-in: the one-use link marked with them, no longer listed as open.
+		// Its newcomer mid-sign-in: the one-use link marked with them, listed as used.
 		assert.equal((await w.store.redeemInvite({ link, name: "Mid" }, context)).kind, "made");
 		const why = await w.script(`
 			const ws = (name) => tools["pi__things__workspace__" + name];
@@ -91,8 +91,8 @@ describe("invite links from a script", () => {
 		assert.deepEqual(
 			why,
 			{
-				listed: 0,
-				withPeople: `things: link ${invite} is no longer open: its people can't be shown, so none are removed`,
+				listed: 1,
+				withPeople: `things: link ${invite} isn't shown (a newcomer still signing in, or its thing gone): none of its people are removed`,
 				without: {},
 			},
 			"refused with its people, revoked without",

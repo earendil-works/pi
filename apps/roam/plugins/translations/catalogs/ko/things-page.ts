@@ -253,6 +253,7 @@ export const catalog = {
 		privateAdmins: "상속된 관리자는 계속 접근할 수 있습니다.",
 		privateGo: "비공개로 만들기",
 		openLinks: "유효한 초대 링크",
+		usedLinks: "사용된 초대 링크",
 		linkThisPlace: "이 위치",
 		linkUsed: (used: number, uses: number) => `${formatNumber(used)}회 사용 / ${formatNumber(uses)}회`,
 		linkUnlimited: "무제한",

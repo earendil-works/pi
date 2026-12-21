@@ -90,8 +90,15 @@ foreach ($folder in $Publish) {
   $layout = Join-Path $work $arch
   # A second folder of the same architecture would be copied into the first's layout.
   if (Test-Path -LiteralPath $layout) { throw "two publish folders for $arch" }
-  Copy-Item -Recurse -LiteralPath $folder $layout
-  Get-ChildItem -Recurse -Filter *.pdb -LiteralPath $layout | Remove-Item
+  # The publish folder's files into the layout, its debug symbols (.pdb) left out: they never ship, and Native AOT's
+  # are a large part of the folder, so they are skipped rather than copied and deleted again.
+  $root = $folder.TrimEnd('\')
+  foreach ($file in Get-ChildItem -Recurse -File -Force -LiteralPath $root) {
+    if ($file.Extension -eq '.pdb') { continue }
+    $target = $layout + $file.FullName.Substring($root.Length)
+    [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target))
+    [IO.File]::Copy($file.FullName, $target)
+  }
   Copy-Item -Recurse -Force (Join-Path $PSScriptRoot 'Assets\*') (New-Item -ItemType Directory -Force "$layout\Assets")
   Manifest $arch (Join-Path $layout 'AppxManifest.xml')
   if ($withFeed) { Copy-Item -LiteralPath $feed $layout }

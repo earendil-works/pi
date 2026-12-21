@@ -55,7 +55,8 @@ export const catalog = {
 		ownerRow: "擁有者在全域的角色隨擁有者身分而來，無法在此變更。",
 		roleUnknown: "此處不提供此角色。",
 		noRoleThere: "對方在此處沒有角色：請先給予一個角色。",
-		linkNotOpen: "此連結已不再開放，因此無法顯示透過它加入的使用者：請只撤銷連結，不要一併移除使用者。",
+		linkNotShown:
+			"現在無法顯示透過此連結加入的使用者（有人仍在用它登入，或其項目已不存在）：請只撤銷連結，不移除使用者。",
 		leafHoldsNoWorkspaces: "此處無法包含工作區。",
 		appliesOnlyBelow: "此項目只適用於在其下層建立的工作區，而此位置沒有任何下層工作區。",
 		mayNotMake: "您不能在此建立此項目。",

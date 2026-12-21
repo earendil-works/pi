@@ -92,8 +92,7 @@ const ServerInfo = obj({
 /** The MCP server kind's tools for the agents, as `thingTools` takes them. */
 export const AGENT_TOOLS: KindToolsDeclaration = {
 	description:
-		"MCP servers: Model Context Protocol servers whose tools reach the agents at and below their place (make, " +
-		"configure, ask a person to sign in).",
+		"MCP servers: make, configure, ask a person to sign in; their tools reach the agents at and below their place.",
 	instructions:
 		"A server's own tools are in the code-mode namespace `mcp__<alias>` once it connects; read its status with " +
 		"`config`. When the status is `signIn`, ask a person with `ask_sign_in`. You never sign in yourself. " +

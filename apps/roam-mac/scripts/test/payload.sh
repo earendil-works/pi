@@ -108,15 +108,15 @@ test_the_runtime_is_the_build_s_pieces_with_their_links_made_what_they_name() {
 			./pi-roam
 			./pi-roam/node_modules
 			./pi-roam/node_modules/@earendil-works
-			./pi-roam/node_modules/@earendil-works/pi-roam
-			./pi-roam/node_modules/@earendil-works/pi-roam/dist
-			./pi-roam/node_modules/@earendil-works/pi-roam/dist/pi-roam.js
 			./pi-roam/node_modules/@earendil-works/pi-env
 			./pi-roam/node_modules/@earendil-works/pi-env/bin
 			./pi-roam/node_modules/@earendil-works/pi-env/bin/pi-env-darwin-arm64
 			./pi-roam/node_modules/@earendil-works/pi-env/bin/pi-env-darwin-arm64/pi-env
 			./pi-roam/node_modules/@earendil-works/pi-env/bin/pi-env-linux-x64
 			./pi-roam/node_modules/@earendil-works/pi-env/bin/pi-env-linux-x64/pi-env
+			./pi-roam/node_modules/@earendil-works/pi-roam
+			./pi-roam/node_modules/@earendil-works/pi-roam/dist
+			./pi-roam/node_modules/@earendil-works/pi-roam/dist/pi-roam.js
 			./pi-roam/node_modules/@esbuild
 			./pi-roam/node_modules/@esbuild/darwin-arm64
 			./pi-roam/node_modules/@esbuild/darwin-arm64/bin

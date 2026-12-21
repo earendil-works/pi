@@ -1576,7 +1576,7 @@ export class World {
 		if (!(list instanceof RowsSource)) return;
 		const invite = this.#linkPeople.get(list);
 		if (invite !== undefined) {
-			// Once expired it has nothing more to tell (the sweep removes the link later).
+			// Once expired it has nothing more to tell (a link that brought someone is kept for its revoke).
 			const link = this.c.invites.get({ invite });
 			const open = link !== undefined && link.expiresAt > this.#clock.now();
 			this.#linkExpiries.set(list, "next", null, open ? link.expiresAt : undefined);
@@ -1584,10 +1584,12 @@ export class World {
 		}
 		if (!this.#links.has(list)) return;
 		let next: number | undefined;
-		// A links list's rows are link rows (`InviteLinks`), the Pi's each with its link (`AllInviteLinks`).
+		const now = this.#clock.now();
+		// A links list's rows are link rows (`InviteLinks`), the Pi's each with its link (`AllInviteLinks`). Only an
+		// expiry still ahead: a link expired already (kept while its people are here) has no expiry left to tell.
 		for (const row of list.rows as readonly (LinkRow | PiLinkRow)[]) {
 			const { expiresAt } = "link" in row ? row.link : row;
-			if (next === undefined || expiresAt < next) next = expiresAt;
+			if (expiresAt > now && (next === undefined || expiresAt < next)) next = expiresAt;
 		}
 		this.#linkExpiries.set(list, "next", null, next === undefined ? undefined : (next as EpochMs));
 	}

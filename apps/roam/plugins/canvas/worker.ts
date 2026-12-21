@@ -46,9 +46,7 @@ const OPEN = agentTool(Workspace.name, "open");
 
 export default defineFacet((_host, self) => {
 	thingTools(self, BoardKind, {
-		description:
-			"Boards: shared canvases people and you sketch on together, live (pencil strokes, shapes, arrows, text); " +
-			`you see one as a picture with view and draw on it with draw; show one beside the conversation with ${OPEN}.`,
+		description: "Boards: canvases people and you sketch on together live (pencil strokes, shapes, arrows, text).",
 		instructions: INSTRUCTIONS,
 		tools: ({ here }) => [make(here), view(), read(), draw(), change(), erase()],
 	});

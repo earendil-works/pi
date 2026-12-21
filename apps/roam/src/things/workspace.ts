@@ -253,7 +253,7 @@ export const Workspace = thingsPlugin.remote("workspace", {
 		/**
 		 * Ends invite link `invite`, made here, at once (a newcomer mid-sign-in included); `removePeople` also unsets the
 		 * rows it wrote and removes the persons it made whom nothing else keeps. A session's agents take its people only
-		 * while the link is open and its people shown (`InviteLink`), checked in the commit (`linkNotOpen`).
+		 * while its people are shown (`InviteLink`: open, or used up or expired), checked in the commit (`linkNotShown`).
 		 */
 		revokeInvite: method(obj({ invite: str<InviteId>(), removePeople: bool() })),
 		/** Makes a group this workspace manages; answers its id (no row: Share gives it one). */

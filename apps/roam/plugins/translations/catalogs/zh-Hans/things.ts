@@ -55,7 +55,8 @@ export const catalog = {
 		ownerRow: "所有者在全局中的角色随所有者身份而来：不能在此更改。",
 		roleUnknown: "此处不提供此角色。",
 		noRoleThere: "该用户在此处没有角色：请先为其授予一个角色。",
-		linkNotOpen: "此链接已失效，因此无法显示通过它加入的用户：请在不移除用户的情况下撤销它。",
+		linkNotShown:
+			"现在无法显示通过此链接加入的用户（有人仍在用它登录，或其项目已不存在）：请在不移除用户的情况下撤销它。",
 		leafHoldsNoWorkspaces: "此处不包含工作区。",
 		appliesOnlyBelow: "此项仅适用于在其下级创建的工作区，而此位置下没有工作区。",
 		mayNotMake: "你无权在此处创建此类条目。",

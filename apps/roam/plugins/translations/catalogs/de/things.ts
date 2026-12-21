@@ -58,8 +58,8 @@ export const catalog = {
 			"Die Rolle eines Eigentümers in Global ergibt sich aus seinem Eigentümerstatus: Sie kann hier nicht geändert werden.",
 		roleUnknown: "Diese Rolle wird hier nicht angeboten.",
 		noRoleThere: "Diese Person hat hier keine Rolle: Gib ihr zuerst eine.",
-		linkNotOpen:
-			"Dieser Link ist nicht mehr offen, daher lässt sich nicht zeigen, wer darüber beigetreten ist: Widerrufe ihn, ohne Personen zu entfernen.",
+		linkNotShown:
+			"Wen dieser Link gebracht hat, lässt sich gerade nicht zeigen (jemand meldet sich noch damit an, oder sein Ding ist weg): widerrufe ihn, ohne Personen zu entfernen.",
 		leafHoldsNoWorkspaces: "Dies kann keine Arbeitsbereiche enthalten.",
 		appliesOnlyBelow:
 			"Dies gilt nur für Arbeitsbereiche, die darunter erstellt werden, und dieser Ort enthält keine.",

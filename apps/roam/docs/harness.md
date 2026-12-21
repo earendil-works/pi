@@ -78,7 +78,7 @@ const DOCUMENT_FROM = `\`document\` from ${agentTool(Workspace.name, "things")} 
 
 export default defineFacet((_host, self) => {
 	thingTools(self, DocumentKind, {
-		description: "Documents: Markdown you write for a person (a plan, a report, notes) …",
+		description: "Documents: Markdown for a person (a plan, a report, notes) …",
 		instructions: INSTRUCTIONS,
 		tools: ({ here }) => [make(here), write(), edit(), read()],
 	});

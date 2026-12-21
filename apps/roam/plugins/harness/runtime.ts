@@ -37,7 +37,6 @@ import {
 	type Conversation,
 	createFitImagesExtension,
 	createRegistry,
-	type Extension,
 	fitImages,
 	Harness,
 	hold,
@@ -444,11 +443,22 @@ async function open(runtime: WorkerRuntime, sources: Sources, opening: Context):
 		withChordHost(runtime.host, withAbortSignal(opening.abortSignal!, BACKGROUND_CONTEXT)),
 	);
 	const registry = createRegistry();
-	// Both assigned before anything calls back: Durable asks for models, environments and its creation hook, and the
-	// settings for the models or the harness, only once the root is made below.
+	// Made before Durable opens: its open publishes the commit that puts the runs a stopped worker left back to pending,
+	// and Durable reads its settings for that publication (and for each run end it delivers), whose selection names code
+	// mode. Its sandbox is made at the first script, so making it early costs nothing.
+	const codemode = sessionCodemode(
+		() => workerSandbox(runtime.codemode),
+		() => {
+			const now = sources.codemode();
+			return now.kind === "on" ? now.maxOutputTokens : undefined;
+		},
+	);
+	// Both need the open Durable and are assigned right after its open returns. Nothing its open awaits ends a run or
+	// makes a conversation (the reconcile pass it schedules publishes only after it returns), so it asks for the models,
+	// environments and its creation hook, and `settings` for the models or this Durable, only for later work: a task
+	// once work resumes, the root made below, a run end.
 	let parts!: AgentParts;
 	let durable!: Harness;
-	let codemode!: Extension;
 	const settings = new ConversationSettings({
 		// Ended before any settings were known: nothing is wanted anywhere, as with no session here.
 		settings: () => (sources.settings.value?.known === false ? null : sources.settings.value),
@@ -491,13 +501,6 @@ async function open(runtime: WorkerRuntime, sources: Sources, opening: Context):
 				onReport: (report) => reportError(`pi-roam harness: ${runtime.session}`, report, BACKGROUND_CONTEXT),
 			},
 			context,
-		);
-		codemode = sessionCodemode(
-			() => workerSandbox(runtime.codemode),
-			() => {
-				const now = sources.codemode();
-				return now.kind === "on" ? now.maxOutputTokens : undefined;
-			},
 		);
 		// A subagent's tools allowlist is made of the tools installed now: a change of them is followed while there is
 		// one, but not the follower's own reply installs (the follow under way takes them). Counted after the install

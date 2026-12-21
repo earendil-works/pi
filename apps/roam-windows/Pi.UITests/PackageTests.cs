@@ -1,16 +1,17 @@
 // The app as an MSIX package (ERNDL-1387): the bundle `PI_BUNDLE` names, packed with the channel feed `PI_FEED` (a
-// directory address; `tools/vm package-test`, test-signed). The bundle holds a package for x64 and one for ARM64, and
-// Windows installs this PC's. It installs for the person signed in, without admin rights (the tests run with the
-// desktop session's limited token), as "Pi Roam" by "Earendil Inc"; the package carries its channel's App Installer
-// file, naming the feed and this very bundle, where the app reads its feed (ERNDL-1388). Launched as Start launches it
-// (its AUMID) on a PC where Pi Roam never ran, it shows its page, and its data lands in the real
-// %LocalAppData%\Earendil.PiDev, not in the package's private folder: the manifest's win32App (packagedClassicApp
-// redirects the folders the app creates under AppData to the package's LocalCache, which an uninstall deletes;
-// ERNDL-1219, "What MSIX imposes"; the mutation fails the test, measured). Started through its app execution alias, it
-// gets its command line, so `--dir` chooses its Pi (PiChoice in Pi.Core). Only packages of the bundle's family (its
-// name and signer) are touched: any installed before goes first, the bundle's once the tests end; a release-signed
-// Earendil.PiDev stays. The app's data stays, as after any uninstall; the person's data folder, moved aside for the
-// test, is put back, also by the next run after a killed one.
+// directory address; `tools/vm package-test`, test-signed), or without a feed when PI_FEED is unset (`tools/vm
+// package-test --no-feed`: a development package). The bundle holds a package for x64 and one for ARM64, and Windows
+// installs this PC's. It installs for the person signed in, without admin rights (the tests run with the desktop
+// session's limited token), as "Pi Roam" by "Earendil Inc"; the package carries its channel's App Installer file,
+// naming the feed and this very bundle, where the app reads its feed (ERNDL-1388), and packed without a feed neither
+// architecture's package carries one. Launched as Start launches it (its AUMID) on a PC where Pi Roam never ran, it
+// shows its page, and its data lands in the real %LocalAppData%\Earendil.PiDev, not in the package's private folder:
+// the manifest's win32App (packagedClassicApp redirects the folders the app creates under AppData to the package's
+// LocalCache, which an uninstall deletes; ERNDL-1219, "What MSIX imposes"; the mutation fails the test, measured).
+// Started through its app execution alias, it gets its command line, so `--dir` chooses its Pi (PiChoice in Pi.Core).
+// Only packages of the bundle's family (its name and signer) are touched: any installed before goes first, the bundle's
+// once the tests end; a release-signed Earendil.PiDev stays. The app's data stays, as after any uninstall; the person's
+// data folder, moved aside for the test, is put back, also by the next run after a killed one.
 using System.Diagnostics;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
@@ -36,7 +37,11 @@ public sealed class PackageTests
 	static readonly XNamespace BundleXml = "http://schemas.microsoft.com/appx/2013/bundle";
 	static readonly XNamespace InstallerXml = "http://schemas.microsoft.com/appx/appinstaller/2021";
 
-	static string feed = null!;
+	static string bundle = null!;
+
+	/// <summary>The feed the bundle was packed with; null when it was packed without one.</summary>
+	static string? feed;
+
 	static XElement bundleManifest = null!;
 	static Package? installed;
 
@@ -57,10 +62,9 @@ public sealed class PackageTests
 	public static async Task Install(TestContext context)
 	{
 		// Trust boundaries: the environment `tools/vm package-test` sets, and the bundle it names.
-		var bundle = Environment.GetEnvironmentVariable("PI_BUNDLE")
+		bundle = Environment.GetEnvironmentVariable("PI_BUNDLE")
 			?? throw new InvalidOperationException("PI_BUNDLE names no bundle: run tools/vm package-test");
-		feed = Environment.GetEnvironmentVariable("PI_FEED")
-			?? throw new InvalidOperationException("PI_FEED names no feed: run tools/vm package-test");
+		feed = Environment.GetEnvironmentVariable("PI_FEED");
 		using (var zip = ZipFile.OpenRead(bundle))
 		using (var stream = zip.GetEntry("AppxMetadata/AppxBundleManifest.xml")!.Open())
 			bundleManifest = XDocument.Load(stream).Root!;
@@ -108,9 +112,29 @@ public sealed class PackageTests
 		Assert.AreEqual(own, installed!.Id.Architecture);
 	}
 
+	/// <summary>
+	/// Packed with a feed, the installed package carries the channel's file naming the feed and this bundle (verify.ps1
+	/// checks that both architectures' packages carry the channel's very file). Packed without one, neither architecture's
+	/// package carries a Pi.appinstaller, read from the bundle: a development package names no feed and never updates.
+	/// </summary>
 	[TestMethod]
-	public void ThePackageCarriesItsChannelsAppInstallerFileNamingThisBundle()
+	public void ThePackageCarriesItsChannelsAppInstallerFileNamingThisBundleOrNoneWithoutAFeed()
 	{
+		if (feed is null)
+		{
+			using var zip = ZipFile.OpenRead(bundle);
+			foreach (var package in bundleManifest.Element(BundleXml + "Packages")!.Elements(BundleXml + "Package"))
+			{
+				var name = (string)package.Attribute("FileName")!;
+				// A zip entry's stream does not seek, which reading the package's own zip needs.
+				using var bytes = new MemoryStream();
+				using (var stream = zip.GetEntry(name)!.Open()) stream.CopyTo(bytes);
+				using var inner = new ZipArchive(bytes);
+				Assert.IsNull(
+					inner.GetEntry("Pi.appinstaller"), $"{name}, packed without a feed, carries Pi.appinstaller");
+			}
+			return;
+		}
 		var file = XDocument.Load(Path.Combine(installed!.InstalledPath, "Pi.appinstaller")).Root!;
 		Assert.AreEqual(feed + "Pi.appinstaller", (string?)file.Attribute("Uri"));
 		var main = file.Element(InstallerXml + "MainBundle")!;

@@ -11,6 +11,7 @@
 // spends nothing, and only the completion that spends it keeps its sign-in.
 
 import {
+	and,
 	type EpochMs,
 	epochNow,
 	epochPlus,
@@ -37,7 +38,7 @@ import type { Caller, Source } from "./contract.ts";
 import { NO_GROUP, NO_PERSON, partyKey, sourceKey } from "./contract.ts";
 import type { InviteUses } from "./lists.ts";
 import { messages } from "./messages.ts";
-import { type InviteId, Invites, linkOpen, NO_TARGET, type PeopleTables, type PeopleWrites } from "./people.ts";
+import { type InviteId, Invites, NO_TARGET, type PeopleTables, type PeopleWrites } from "./people.ts";
 import { outsideSubtree, type RoleWrites, usableAt } from "./role-rows.ts";
 import { higherRole, type Rung } from "./rungs.ts";
 import { type Changes, pathOf, Roles, type Tables } from "./tables.ts";
@@ -179,12 +180,12 @@ export class InviteWrites {
 	 * role at its target (a higher row of theirs there kept), and joins them to the link's group. A newcomer who gave no
 	 * name is asked for one (`asks`, with the inviter's note for a one-use link: a link many use names none of them):
 	 * the link checked as for a redemption, nothing written.
-	 * A one-use link goes when a signed-in person redeems it; redeemed by a new person it is marked with them (`spend`
-	 * removes it once their sign-in is issued), and a link so marked answers that person again to a newcomer without
-	 * redeeming, whatever name comes. A link used up goes (a one-use link redeemed by a new person once spent).
+	 * A one-use link is used up when a signed-in person redeems it; redeemed by a new person it is marked with them
+	 * (`spend` unmarks it once their sign-in is issued), and a link so marked answers that person again to a newcomer
+	 * without redeeming, whatever name comes. A link used up is kept, so a revoke still takes back what it gave.
 	 *
-	 * Refused, writing nothing: `invalid` for a link unknown or with a wrong secret (a spent link leaves no row);
-	 * `expired` (it stays until the sweep, so it keeps saying so); `gone` into a workspace gone (the link is only
+	 * Refused, writing nothing: `invalid` for a link unknown, with a wrong secret, or used up; `expired` (it stays, so it
+	 * keeps saying so; the sweep drops one nobody used); `gone` into a workspace gone (the link is only
 	 * cleared: a cleanup no check holds back). Every other refusal is its check's, at the write's turn (`redeemable`):
 	 * `inviter` for a maker no longer holding Share there or failing its group's manager check, `invalid` for a
 	 * signed-in person who doesn't exist, a link expired by then, `groupGone` for a link whose group is gone. A refused
@@ -194,6 +195,9 @@ export class InviteWrites {
 		// The row read at the write's turn (the body holds the store's line).
 		const row = await this.#valid(tx, link);
 		if (row === undefined) return REFUSED.invalid;
+		// Used up (kept, so a revoke still takes back what it gave): no link any more, as one never made; before
+		// anything else, so a visit into a workspace gone or archived never clears it either.
+		if (row.redeemedBy === "" && row.uses !== "unlimited" && row.used >= row.uses) return REFUSED.invalid;
 		if (!this.#tree.isLive(row.workspace)) {
 			tx.delete(this.#t.invites, { invite: row.invite });
 			return REFUSED.gone;
@@ -217,10 +221,8 @@ export class InviteWrites {
 					await this.#people.createPerson(tx, { name: who.name, madeBy: { kind: "invite", invite: row.invite } });
 		await this.#bringIn(tx, row, person);
 		const used = row.used + 1;
-		if (row.uses === 1) {
-			if (who.kind === "named") tx.put(this.#t.invites, { ...row, used, redeemedBy: person });
-			else tx.delete(this.#t.invites, { invite: row.invite });
-		} else if (row.uses !== "unlimited" && used >= row.uses) tx.delete(this.#t.invites, { invite: row.invite });
+		// Kept when used up: a revoke takes back what it gave until the link is revoked or its place removed.
+		if (row.uses === 1 && who.kind === "named") tx.put(this.#t.invites, { ...row, used, redeemedBy: person });
 		else tx.put(this.#t.invites, { ...row, used });
 		return who.kind === "named" ? made(row, person, who.name, opens) : { kind: "joined", ...opens };
 	}
@@ -239,13 +241,14 @@ export class InviteWrites {
 
 	/**
 	 * Spends `link`, a one-use link marked with new person `person`, once their sign-in is issued: `spent` for the one
-	 * completion that removes it, `lost` for any other (another completion spent it first, or it is gone): its sign-in
+	 * completion that unmarks it (the link kept, used up, for its revoke), `lost` for any other (another completion spent it first, or it is gone): its sign-in
 	 * must not stand.
 	 */
 	async spend(tx: Tx, link: string, person: PersonId): Promise<Spent> {
 		const row = await this.#valid(tx, link);
 		if (row === undefined || row.redeemedBy !== person) return LOST;
-		tx.delete(this.#t.invites, { invite: row.invite });
+		// Spent: kept, no longer marked, so it answers nobody again and a revoke still takes back what it gave.
+		tx.put(this.#t.invites, { ...row, redeemedBy: NO_PERSON });
 		return SPENT;
 	}
 
@@ -299,10 +302,13 @@ export class InviteWrites {
 		});
 	}
 
-	/** Deletes up to `SWEEP` links expired by `now`, the oldest first (index `by_expiry`). */
+	/**
+	 * Deletes up to `SWEEP` links expired by `now` that nobody used, the oldest first (index `by_used_expiry`): a used
+	 * one is kept for its revoke, which takes back what it gave.
+	 */
 	async #sweep(tx: Tx, now: EpochMs): Promise<void> {
 		const expired = query(Invites)
-			.where((r) => lte(r.expiresAt, now))
+			.where((r) => and(lte(r.expiresAt, now), eq(r.used, 0)))
 			.orderBy((r) => r.expiresAt, "asc");
 		for (const { invite } of (await tx.page(this.#t.invites, expired, SWEEP)).items) {
 			tx.delete(this.#t.invites, { invite });
@@ -354,24 +360,28 @@ export function inviteRefusal(
 
 /**
  * Throws why link `invite` may not be revoked in `workspace`: no link of that id made there; for an agent taking its
- * people, a link no longer open and shown (`linkNotOpen`).
+ * people, a link whose people aren't shown (`linkNotShown`: a newcomer still signing in, its thing gone).
  */
 export function revokeRefusal(
 	asks: Pick<Asks, "reads" | "available">,
 	{ workspace, invite, removePeople }: { workspace: WorkspaceId; invite: string; removePeople: boolean },
 	caller: Caller | undefined,
-	now: number,
 ): void {
 	const row = asks.reads.invites.get({ invite: invite as InviteId });
 	if (row?.workspace !== workspace) throw invalid("args", `things: no link ${invite} here`);
-	// An agent's revoke takes its people only while the link is open and shown, so it saw whom it removes
-	// (`InviteLink`, its `invite_link`): not one expired, used up or waiting on its newcomer's sign-in, nor one whose
-	// thing is no longer there. A person's revoke sheet cancels a newcomer mid-sign-in on purpose.
+	// An agent's revoke takes its people only while the link is shown, so it saw whom it removes (`InviteLink`, its
+	// `invite_link`): open, or used up or expired with people it brought; not one waiting on its newcomer's sign-in,
+	// nor one whose thing is no longer there. A person's revoke sheet cancels a newcomer mid-sign-in on purpose.
 	if (!removePeople || caller?.kind !== "agent") return;
-	if (linkOpen(row, now) && (row.target === NO_TARGET || asks.available(workspace, row.target) !== undefined)) return;
-	throw invalid("args", `things: link ${invite} is no longer open: its people can't be shown, so none are removed`, {
-		message: messages.message("linkNotOpen"),
-	});
+	if (row.redeemedBy === "" && (row.target === NO_TARGET || asks.available(workspace, row.target) !== undefined))
+		return;
+	throw invalid(
+		"args",
+		`things: link ${invite} isn't shown (a newcomer still signing in, or its thing gone): none of its people are removed`,
+		{
+			message: messages.message("linkNotShown"),
+		},
+	);
 }
 
 /** An open link shown again (`InviteWrites.link`): the link, and its target and group, which `linkCheck` checks. */

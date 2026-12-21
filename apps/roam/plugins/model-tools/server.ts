@@ -1,7 +1,8 @@
 // The model tools plugin on the server: the model tools kind registered with the things layer (`thingServer`, target
 // §4). Each thing's switches are one row of the plugin's own table keyed by the thing (`ModelToolsStore`), written by
-// its `making` before the commit that makes it and gone with the thing. The plugin makes no thing itself, and its kind
-// has no seed, so the files set no values of it (target §4 "Policy": values are a seeded kind's).
+// its `making` before the commit that makes it and gone with the thing. The plugin makes no thing itself but through its
+// `seed`; it takes no values from the files (no `policy.value`), and every write of `disabled` passes the lock check in
+// its commit.
 
 import {
 	arr,

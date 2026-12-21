@@ -1755,7 +1755,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					guarded(
 						caller,
 						(c) => shareCheck({ workspace: args.workspace }, c),
-						(asks) => revokeRefusal(asks, args, caller, SYSTEM_CLOCK.now()),
+						(asks) => revokeRefusal(asks, args, caller),
 					),
 				),
 			redeemInvite: ({ link, person, name }, ctx) =>

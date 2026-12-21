@@ -56,8 +56,8 @@ export const catalog = {
 		ownerRow: "El rol de un propietario en Global viene de ser propietario: no se puede cambiar aquí.",
 		roleUnknown: "Este rol no se ofrece aquí.",
 		noRoleThere: "No tiene ningún rol aquí: dale uno primero.",
-		linkNotOpen:
-			"Este enlace ya no está activo, así que no se puede mostrar a quién trajo: revócalo sin quitar a nadie.",
+		linkNotShown:
+			"Ahora no se puede mostrar a quién trajo este enlace (alguien aún está iniciando sesión con él, o su elemento ya no está): revócalo sin quitar a nadie.",
 		leafHoldsNoWorkspaces: "Esto no contiene espacios de trabajo.",
 		appliesOnlyBelow:
 			"Esto solo se aplica a los espacios de trabajo creados debajo, y este lugar no contiene ninguno.",

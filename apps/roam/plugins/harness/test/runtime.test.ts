@@ -2,7 +2,8 @@
 // paused, with the root conversation; work resumes once what the agent holds is applied and ready (no holding given:
 // at once); a submit reaches the model the session chose, its request naming Pi Roam, and as its own entry takes none
 // of the kinds the transcript draws itself; the always-installed extensions are in every conversation;
-// the worker counts busy while a sleep is armed; tool results' images are fitted before they are stored; a kind's hooks
+// the worker counts busy while a sleep is armed; a worker opened on a crash's store mid-run has Durable's open read
+// its settings without a report; tool results' images are fitted before they are stored; a kind's hooks
 // apply while one of its things is held (a block, target §12's gate as a part, a let go waking a parked call to be
 // checked again, install order, a running phase keeping its hooks, an image an `afterTool` returns fitted, a throwing
 // `afterTool` reported, a throwing `beforeTool` a block).
@@ -10,6 +11,10 @@
 // A case reaching the server to change grants or reload things gets its own server (`ownWorld`).
 
 import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { after, afterEach, before, describe, it, mock } from "node:test";
 import { deflateSync } from "node:zlib";
 import { createContextKey, withContextValue } from "@earendil-works/chord/context";
@@ -1926,6 +1931,36 @@ describe("a worker restart", () => {
 			);
 		} finally {
 			await first.close(context);
+		}
+	});
+
+	it("after a crash mid-run, Durable's open reads the harness's settings without a report", async (t) => {
+		// Durable's open publishes the commit that puts the cut-off run back to pending, and reads the harness's settings
+		// for it: their selection names code mode, which must exist by then (else a reported TypeError).
+		const first = await toolsWorld();
+		world = first;
+		const id = await submitRun(await first.harness(context), "r-crash");
+		await entered.promise;
+		// What a crash now leaves on disk: the store as it is, the run's tasks running.
+		const crashed = join(await mkdtemp(join(tmpdir(), "pi-roam-crash-")), "store.sqlite");
+		t.after(() => rm(dirname(crashed), { recursive: true, force: true }));
+		{
+			using db = new DatabaseSync(first.path, { readOnly: true });
+			db.exec(`VACUUM INTO '${crashed.replaceAll("'", "''")}'`);
+		}
+		await first.close(context);
+		const reported: string[] = [];
+		mock.method(console, "error", (...args: unknown[]) => void reported.push(args.join(" ")));
+		try {
+			world = await toolsWorld({ at: crashed });
+			assert.equal(await settled(await world.harness(context), id), "done");
+			assert.deepEqual(
+				reported.filter((line) => line.includes("pi-roam harness")),
+				[],
+				"no harness report while Durable opens on a crash's store",
+			);
+		} finally {
+			mock.restoreAll();
 		}
 	});
 });

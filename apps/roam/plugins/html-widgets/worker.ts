@@ -60,9 +60,8 @@ import { escaped } from "./own.ts";
 export default defineFacet((_host, self) => {
 	thingTools(self, WidgetKind, {
 		description:
-			"Widgets: HTML you make for a person (a chart, a form, a small tool) in a sandboxed frame, every version kept; " +
-			"its state is saved and shared live between everyone who opens it and you; you can see and act on their open " +
-			"copy, and it can send you values.",
+			"Widgets: HTML you make for a person (a chart, a form, a small tool), its state shared live with you; it can " +
+			"send you values.",
 		instructions: INSTRUCTIONS,
 		tools: ({ here }) => [make(here), write(), edit(), read(), state(), changeState(), errors(), frames(), run()],
 	});
