@@ -200,7 +200,7 @@ being the one run of Pi Roam's release test (the npm form is tested where it is 
 checks by its sha256 and its entries before it unpacks it (`apps/p4-mac/scripts/unpack-build.sh`). Its `build-app` job
 assembles the app's runtime from the tar (`apps/p4-mac/scripts/payload.sh`: the Pi Roam piece, the darwin-arm64 Node
 piece and every pi-env piece, each checked against the manifest, the Pi Roam piece's links replaced by what they name);
-for the nightly, when its `check` job says the run publishes (main, `ci.yml` passed, newer than the channel's:
+for the nightly, when its `plan` job says the run publishes (main, `ci.yml` passed, newer than the channel's:
 `apps/p4-mac/scripts/channel.sh`'s rule) and the app's and the release scripts' tests passed too, `publish-cli` runs
 step 3.
 
@@ -224,7 +224,7 @@ step 3.
    has `PI_ROAM_PI_ENV_DAEMONS`, `ESBUILD_BINARY_PATH` or `LD_LIBRARY_PATH`) and Pi Roam's release test on its Node.
    On Linux it checks the server's memory map for the packaged libatomic, so a system copy can't hide a broken runtime;
 3. the publish, one channel at a time (concurrency group `dl-pi-roam-nightly`, never cancelled): `channel.sh` asks
-   pi-roam's channel under that lock (`check` asked the app's; only a commit newer than pi-roam's publishes), then
+   pi-roam's channel under that lock (`plan` asked the app's; only a commit newer than pi-roam's publishes), then
    `apps/p4-mac/scripts/publish-cli.sh`, `publish-app.sh`'s sibling for a manifest, checks every piece against the
    manifest, uploads every piece, then the manifest, each request with a GitHub Actions OIDC token for dl, and checks
    that dl serves the manifest byte for byte. It is a job of its own in the Mac app's environment (`p2-mac-release`),

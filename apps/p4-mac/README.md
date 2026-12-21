@@ -295,40 +295,25 @@ page, as WebKit draws nothing there: the wait fails, with the app's log, the Pi'
 ## CI
 
 One workflow, `.github/workflows/pi-roam-mac-release.yml` (ERNDL-1089), tests, builds and checks the app for the run's
-own commit, and on main signs and publishes it. Its jobs, in order, each on a fresh runner (the Mac jobs on macOS 27,
-`xcode-27`; `check`, `model-data`, `build-pi-roam` and `publish-cli` on Ubuntu):
+own commit, and on main signs and publishes it. Its header lists the jobs and what each does; the decisions behind them:
 
-- `check` decides whether the run publishes: only main's schedule or a dispatch on main, only once `ci.yml` passed for
-  the commit (it waits for that run, up to 45 minutes), and only a commit newer than the channel's, in git's history and
-  by its version (`scripts/channel.sh`). Otherwise the run publishes nothing and says why in a notice; it never signs an
-  older commit in its place (owner, 2026-12-08). A scheduled run that publishes nothing builds nothing.
-- `model-data` fetches pi-ai's gitignored model data (`npm run hydrate:model-data`, from the model catalogs upstream)
-  once for the run, tried up to 3 times, as the artifact `pi-roam-model-data`: `test-app` and `build-pi-roam` build
-  with that data, so one run builds and tests one snapshot of it, and one refused request upstream costs a retry, not
-  the run.
-- `test-app` tests the app's code: swift-format and PiKit's tests (`test-pikit.sh`), and the app, its UI tests and the
-  packaged app's tests compiled without running them.
-- `test-scripts` tests the release scripts: ShellCheck and shfmt, and the release scripts' tests (`test-scripts.sh`).
-- `build-daemons` builds every system's pi-env daemon (`env-daemons.yml`).
-- `build-pi-roam` builds Pi Roam: a run's one build, which the app and Pi Roam's command-line install both ship
-  (`apps/p4/docs/install.md`, "The build"), tried as installed with Pi Roam's release test, as one tar,
-  `pi-roam-build.tar`. That trial is the one run of the release test: against the pieces this run ships. The npm form
-  is tested where it is published (`build-binaries.yml`).
-- `build-app` makes the unsigned app: `scripts/unpack-build.sh` checks the tar by its sha256
-  and its names, `payload.sh` assembles the payload from it, then `build-app.sh`, and the app as `scripts/app-zip.sh`'s
-  zip. When the run publishes, the app carries the channel's feed and public Sparkle key
-  (`PI_FEED_URL`, `PI_SPARKLE_PUBLIC_KEY`: the nightly's `nightly`, a dispatch's `channel`, `nightly` or `test`) and
-  has an updater; otherwise it has none.
-- `sign`, when the run publishes and `test-app`, `test-scripts` and `build-app` passed: signs the app under the signing
-  policy (`sign-app.sh`), notarizes and staples it (`notarize.sh`), and packs it into a DMG that is signed (`dmg.sh`),
-  notarized and stapled in turn.
-- `verify` checks the DMG and the app in it as Gatekeeper sees them (`verify-release.sh`), runs the smoke test on that
-  app and writes its contents report: what it checks is what ships.
-- `verify-ad-hoc`, when the run does not publish: signs the app ad hoc under the same policy, smoke-tests it and packs it
-  (`dmg.sh`). A job of its own rather than a mode of `verify`, so each reads straight through.
-- `publish-app` puts the DMG on its channel ("Publishing an update").
-- `publish-cli`, for `nightly` only and once `test-app`, `test-scripts` and `build-pi-roam` passed, publishes the same
-  build's pieces to dl's `pi-roam` (`apps/p4/docs/install.md`, "The build"); neither publish waits for the other.
+- A run publishes only its own commit, and only when `plan` finds it newer than the channel's build (git's history and
+  the version, `scripts/channel.sh`) and `ci.yml` passed for it: a red `ci.yml` means no build that night, and no older
+  commit is signed in its place (owner, 2026-12-08). `plan` asks before anything is built, so no notarization is spent
+  on a build no one gets (owner, 2026-12-10); a scheduled run that publishes nothing builds nothing.
+- pi-ai's model data is gitignored and fetched from catalogs upstream that change by the hour and sometimes refuse a
+  request (an HTTP 429 failed a run's test). `model-data` fetches it once, so the run builds and tests one snapshot, and
+  one refusal costs a retry, not the run.
+- The app and the command-line install ship one build, `build-pi-roam`'s (`apps/p4/docs/install.md`, "The build"), and
+  Pi Roam's release test runs once, in its trial, against the pieces this run ships. The npm form is tested where it is
+  published (`build-binaries.yml`).
+- `verify` checks the DMG that ships and the app copied out of it: what it checks is what people install.
+  `verify-ad-hoc` is a job of its own rather than a mode of `verify`, so each reads straight through and no job
+  without keys waits for one with keys.
+- Neither publish waits for the other; each asks its channel again under that channel's lock (one publish per channel
+  at a time, never cut off, as dl's guarantees assume).
+- Timeouts are 20 minutes, a few times each job's usual time: `sign` and `publish-app` 45 (notarization's waits, the
+  deltas), `plan` 50 (it waits up to 45 for `ci.yml`).
 
 A `test` dispatch publishes none of the pieces; the tar stays an artifact of about 360 MB for 30 days.
 
@@ -339,13 +324,13 @@ gh workflow run pi-roam-mac-release.yml --ref main -f channel=test       # publi
 gh workflow run pi-roam-mac-release.yml --ref <branch or tag>             # builds and checks that ref, signed ad hoc
 ```
 
-Only main signs and publishes. When `check` publishes nothing because `ci.yml` failed for the commit, make `ci.yml`
+Only main signs and publishes. When `plan` publishes nothing because `ci.yml` failed for the commit, make `ci.yml`
 green for it first (`gh run rerun <id> --failed` for a flaky test, a fix for a real failure); then rerun the run if it
 is the same commit, or start a new run if it is a newer one. `channel=test` is no dry run: it signs, notarizes and
 publishes to the `test` channel; `channel=nightly` ships to the installed nightlies.
 
 Only `sign`, `publish-app` and `publish-cli` hold keys, all in the environment `p2-mac-release`, which deploys from main
-only, and only when `check` says the run publishes: `sign` the certificate and the notary key, `publish-app` the
+only, and only when `plan` says the run publishes: `sign` the certificate and the notary key, `publish-app` the
 channel's Sparkle key and GitHub's OIDC tokens for dl, `publish-cli` those tokens alone (dl requires the token's
 `environment` claim). They run only Apple's and Sparkle's tools and the checkout's scripts, nothing of the app; the
 workflow, the scripts and the code they sign are one commit. The team and the kind of certificate are the workflow's
@@ -469,8 +454,8 @@ and runs:
   it.
 
 Whether a run publishes is `scripts/channel.sh`'s answer: only a commit ahead of the channel's in git's history whose
-version is higher too. The check job asks before anything is built (only a newer commit is signed), the
-publish-app job again once it holds the channel's lock (one publish per channel at a time), and hands the channel's
+version is higher too. `plan` asks before anything is built (only a newer commit is signed), `publish-app`
+again once it holds the channel's lock (one publish per channel at a time), and hands the channel's
 version to `appcast.sh`, whose feed must be in that state: a run that another run's publish overtook publishes nothing,
 and a re-run of this run after it published fails, for a person to look.
 
