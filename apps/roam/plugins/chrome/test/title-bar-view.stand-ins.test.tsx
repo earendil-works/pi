@@ -70,15 +70,16 @@ describe("the top bar on stand-ins", () => {
 describe("the connection on stand-ins", () => {
 	for (const viewport of [DESKTOP, PHONE]) {
 		it(`updates one polite, non-interactive status with the matching icon (${viewport.phone ? "phone" : "desktop"})`, async () => {
-			// The registry takes its first contribution by plugin name, ahead of the page's always-connected stand-in.
+			// The registry takes its first contribution by plugin name (`a-…` sorts before the base's `pi`), ahead of the
+			// page's always-connected stand-in.
 			const state = standInValue<ConnectionState>("connected");
 			const facet = defineFacet((host) =>
-				contribute(host, "roam-test-connection.state", (self) => {
+				contribute(host, "a-test-connection.state", (self) => {
 					self.contribute(PageConnection, state.watch(self));
 				}),
 			);
 			page = await chromeStandIns(
-				{ address: "/", viewport, facets: [{ name: "roam-test-connection", facet }] },
+				{ address: "/", viewport, facets: [{ name: "a-test-connection", facet }] },
 				context,
 			);
 			const status = await waitFor(() => {

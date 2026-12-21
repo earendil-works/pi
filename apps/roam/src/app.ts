@@ -134,8 +134,8 @@ export const BASE_PREFIX = "/_pi-roam/";
 
 /**
  * The base routes' old prefix: only the sign-in providers' and relays' routes are still served there
- * (`/_p4/sign-in/`, `plugins/sign-in/providers.ts`), as Radius's shell opens `/_p4/sign-in/radius/` and desktop apps
- * released before the rename reach a Radius Pi there; until it goes (`docs/install.md`, "Open"), no relay is asked for
+ * (`/_p4/sign-in/`, `plugins/sign-in/providers.ts`), as a relay's shell may still open a sign-in there and desktop apps
+ * released before the rename ask a relayed Pi there; until it goes (`docs/install.md`, "Open"), no relay is asked for
  * a route under it (`PiRelays`).
  */
 export const OLD_BASE_PREFIX = "/_p4/";

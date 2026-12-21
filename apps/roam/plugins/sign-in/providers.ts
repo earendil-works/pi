@@ -13,9 +13,9 @@ import { RELAYED_PAGE_CSP, relayedRoute } from "./relayed.ts";
 const METHODS = ["GET", "POST"] as const;
 
 /**
- * The providers' routes' old prefix, the only base routes still served under `/_p4/`: Radius's shell opens
- * `/_p4/sign-in/radius/`, and desktop apps released before the rename reach a Radius Pi there. It goes once neither
- * does (`docs/install.md`, "Open").
+ * The providers' routes' old prefix, the only base routes still served under `/_p4/`: a relay's shell may still open a
+ * sign-in there, and desktop apps released before the rename ask a relayed Pi there. It goes once neither does
+ * (`docs/install.md`, "Open").
  */
 const OLD_SIGN_IN_PREFIX = "/_p4/sign-in/";
 

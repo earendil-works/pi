@@ -1965,11 +1965,11 @@ it("keeps a card's words while it rereads after a decline, then says who settled
 it("drops a card's last read at once on a change of access and after a reconnect", async (test) => {
 	const connection = standInValue<ConnectionState>("connected");
 	const facet = defineFacet((host) =>
-		contribute(host, "roam-test-connection.state", (self) => {
+		contribute(host, "a-test-connection.state", (self) => {
 			self.contribute(PageConnection, connection.watch(self));
 		}),
 	);
-	const { world, card, ready } = await openInline(test, {}, { facets: [{ name: "roam-test-connection", facet }] });
+	const { world, card, ready } = await openInline(test, {}, { facets: [{ name: "a-test-connection", facet }] });
 	await card.findByText(QUESTION);
 	const placeholder = "Agent sent a request";
 	const afterAccess = replyLater<RequestView>(ready);

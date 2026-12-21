@@ -82,8 +82,6 @@ const INVENTORY = [
 	"acme__tally__tally__add",
 	"acme__tally__tally__make",
 	"acme__tally__tally__read",
-	"roam_test_harness_probe__counter__add",
-	"roam_test_harness_probe__counter__list",
 	"pi__agent_to_agent__messages__answer",
 	"pi__agent_to_agent__messages__config",
 	"pi__agent_to_agent__messages__inbox",
@@ -232,6 +230,8 @@ const INVENTORY = [
 	"pi__tools__coding__configure",
 	"pi__tools__coding__make",
 	"pi__tools__coding__switch",
+	"roam_test_harness_probe__counter__add",
+	"roam_test_harness_probe__counter__list",
 	"walk__wait",
 ];
 
