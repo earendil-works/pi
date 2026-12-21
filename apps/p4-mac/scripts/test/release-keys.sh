@@ -53,9 +53,12 @@ ca() {
 		-out "$scratch/$1.pem" 2>/dev/null
 }
 
+# The person's name: a "/" and a "\" that -subj would read as its own, and letters beyond ASCII.
+name='Zoë A/B\C'
+
 # A pending request, as request-certificate leaves it.
 request() {
-	printf 'Test Person\ntest@example.com\n' | expect_success_saying "Wrote $pending/request.csr" \
+	printf '%s\ntest@example.com\n' "$name" | expect_success_saying "Wrote $pending/request.csr" \
 		release_keys request-certificate
 }
 
@@ -73,6 +76,8 @@ test_a_certificate_of_the_workflows_team_is_uploaded_with_its_chain() {
 	stand_ins
 	request
 	issue "$scratch/apple.cer" "Developer ID Application: Test" "$team" "$pending/key.pem"
+	openssl asn1parse -in "$pending/request.csr" | grep -qF "UTF8STRING        :$name" ||
+		fail "the request does not name $name: $(openssl req -in "$pending/request.csr" -noout -subject)"
 	# From another folder, with a relative path: the script reads the person's files from where they are.
 	said="$(cd "$scratch" && expect_success release_keys upload-certificate apple.cer)"
 	grep -qF "Certificate: Developer ID Application: Test ($team)" <<<"$said" || fail "no certificate named: $said"

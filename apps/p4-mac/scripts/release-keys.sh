@@ -99,7 +99,8 @@ request_certificate() {
 	trap 'rm -rf "$request"' EXIT
 	# genrsa's stderr is progress dots, shown only when it fails.
 	said="$(umask 077 && "$OPENSSL" genrsa -out "$request/key.pem" 2048 2>&1)" || fail "no key made: $said"
-	"$OPENSSL" req -new -key "$request/key.pem" -out "$request/request.csr" -subj "/emailAddress=$email/CN=$name/C=AT"
+	"$OPENSSL" req -new -utf8 -key "$request/key.pem" -out "$request/request.csr" \
+		-subj "/emailAddress=$(subject_value "$email")/CN=$(subject_value "$name")/C=AT"
 	mv "$request" "$PENDING"
 	trap - EXIT
 	cat <<-EOF
@@ -110,6 +111,13 @@ request_certificate() {
 		3. Download the certificate, then run:
 		   $0 upload-certificate ~/Downloads/developerID_application.cer
 	EOF
+}
+
+# Prints $1 escaped for openssl's -subj, which splits at "/" and reads "\" as an escape, so the subject holds it as
+# typed (-utf8 above keeps letters beyond ASCII).
+subject_value() {
+	local value="${1//\\/\\\\}"
+	printf "%s\n" "${value//\//\\/}"
 }
 
 upload_certificate() {
