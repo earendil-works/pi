@@ -11,7 +11,7 @@ services are reachable as port forwards. In Radius such a machine is a server ro
 pi-env install [--gateway URL] [--code CODE | --code-stdin] [--name NAME] [--state DIR] [--no-service]
                [--service-name NAME] [--managed-by NAME] [--force]
 pi-env enroll [--gateway URL] [--code CODE | --code-stdin] [--name NAME] [--state DIR]
-pi-env agent [--state DIR]
+pi-env agent [--state DIR] [--managed-by NAME]
 pi-env status [--state DIR]
 pi-env uninstall [--state DIR] [--keep-state] [--keep-registration] [--force]
 pi-env paths [--state DIR] [--json]
@@ -27,8 +27,8 @@ or stay in `~/.pi/env` on a machine enrolled there ("Files" below).
 - `install` enrolls (below), copies the running binary to `<data>/bin/pi-env` (through a new file, so a running
   agent's binary is never written over), installs and starts the user service, and prints as its last stdout line
   `{"server_id", "organization_id", "public_origin", "service", "notes", "linger", "changed", "binary"}`: `service` is
-  one of `systemd-user`, `launchd`, `schtasks`, `termux`, `none`; `notes` are what the owner should know (how to start
-  the agent without a service, lingering that failed, an agent that was stopped and not started again), also printed
+  one of `systemd-user`, `launchd`, `schtasks`, `termux`, `app`, `none`; `notes` are what the owner should know (how to
+  start the agent without a service, lingering that failed, an agent that was stopped and not started again), also printed
   to stderr; `linger` is whether systemd lingering is on (`null` without systemd, and when nothing changed);
   `changed` is `false` only when `install` changed nothing (below); `binary` is `replaced` or `kept`. `--no-service`
   skips the service (`service: "none"`); `--service-name` names the service (default `dev.pi.env` for launchd,
@@ -49,18 +49,18 @@ or stay in `~/.pi/env` on a machine enrolled there ("Files" below).
     kind, `none` with `--no-service`, and the same name) is installed and `running`: then `install` neither stops nor
     restarts the agent, and prints `changed: false`, `binary: "kept"`, no `notes`. Running an installer again
     leaves the agent's sessions alone.
-  - `--managed-by NAME` records who installed the agent in `agent.json` (`managedBy`; Pi Roam passes `pi-roam`, an
-    install by hand nothing). An install without it keeps the recorded value; a new value alone is recorded without
-    a restart. It changes only who cleans up: Pi Roam's server uninstall removes an agent it manages.
+  - `--managed-by NAME` records who manages the agent's service (`managedBy`, "Managers" below). An install without
+    it keeps the recorded value; a new value alone is recorded without a restart unless it changes the service kind.
 - `enroll` only enrolls, and prints the same JSON without `service`, `notes` and `linger`. It refuses to enroll anew
   while an agent runs with this state; `install` restarts the agent instead.
-- `agent` runs the relay host in the foreground: what the service runs.
+- `agent` runs the relay host in the foreground: what the service runs. With `--managed-by NAME` it logs why and exits
+  0 when the enrollment's manager isn't `NAME` (rule 4 in "Managers"). A stop (SIGTERM, SIGINT, SIGHUP) exits 0.
 - `status` prints `{enrolled, dataDir, stateDir, serverId, organizationId, principalId, gateway, name, publicOrigin,
   service: {kind, name, state}, relay, managedBy, version}` (each `null` when unknown), where `managedBy` and
   `version` are what `agent.json` records, and `service.state` is `running`, `stopped`, `not_installed` or `unknown` and `relay` is what the
   agent last wrote to `status.json` (`{relay: "connecting"|"connected"|"retrying"|"revoked"|"stopped", error?, pid,
   serverId, updatedAt}`). An agent writes `stopped`, with the reason (`signal 15`, ...), when it exits.
-- `uninstall` unregisters the machine, then stops and removes the service and, unless `--keep-state`, the data and
+- `uninstall` unregisters the machine, then stops and removes the service (an app's only stops) and, unless `--keep-state`, the data and
   state directories, and prints `{"uninstalled": true, "stateRemoved", "unregistered"}`. To unregister, it stops the
   agent (so it cannot refresh its token meanwhile) and revokes its own grant (RFC 7009):
   `POST <gateway>/v1/oauth/revoke` with `token=<refresh token>`, `client_id=pi-env`,
@@ -81,6 +81,31 @@ X25519MLKEM768 when the gateway supports it, as Radius does: a session recorded 
 decrypted once that curve falls, and the connection carries the refresh token and every session's commands and files.
 A TLS 1.3 gateway without it gets X25519 in the same round trip (rustls sends that share too); P-384 is preferred over
 X25519 and P-256 only when a gateway asks for another group or speaks TLS 1.2.
+
+## Managers
+
+`managedBy` in `agent.json` names who manages the agent's service: none (installed by hand or by the pi.dev
+installer), `pi-roam` (a Pi Roam server run from the command line) or `app:<id>` (an app; on macOS its bundle id).
+
+1. A manager runs the service only while `managedBy` names it; an app removes its own registration otherwise.
+2. Nobody touches another manager's service.
+3. Taking over is explicit: `install --managed-by <new>` keeps the enrollment and records the new manager.
+4. `agent --managed-by <manager>` exits 0 when another manager or nothing is enrolled, so a former manager's service
+   that still runs ends.
+
+An app's service (kind `app`, macOS only) is a LaunchAgent in the app's bundle that the app registers and removes. It
+runs the app's executable, which starts `pi-env agent --managed-by app:<id>` as its child, so macOS's privacy system
+counts the agent as the app. pi-env only starts and stops it:
+
+- `install` with an app's manager records `service: {kind: "app", name: <label>}`, the label from `--service-name`
+  (needed when none is recorded), and writes no plist. Elsewhere than on macOS it needs `--no-service`.
+- Start: `launchctl kickstart -k gui/<uid>/<label>` when the job is loaded, else a note. `kickstart` waits until the
+  job's `ThrottleInterval` (10 s by default) since its last start has passed.
+- Stop: `launchctl kill SIGTERM` and the stop by pid. The agent exits 0, which `KeepAlive` (`SuccessfulExit: false`)
+  doesn't restart.
+- `status` reads `launchctl print gui/<uid>/<label>`; `uninstall` only stops it.
+- Changing the manager to an app's removes pi-env's own service (`bootout`, plist deleted); changing it back
+  installs pi-env's own again and leaves the app's job to the app.
 
 ## Enrollment
 
@@ -117,7 +142,7 @@ Where they go is the platform's convention, as for every Pi tool ([paths.md](pat
 
 | file | directory | content |
 |---|---|---|
-| `agent.json` | data | `{gateway, serverId, organizationId, principalId, publicOrigin, name, service: {kind, name}, managedBy?, version?}`: `managedBy` who installed the agent (`install --managed-by`), `version` the version of `bin/pi-env` |
+| `agent.json` | data | `{gateway, serverId, organizationId, principalId, publicOrigin, name, service: {kind, name}, managedBy?, version?}`: `managedBy` who manages the agent's service (`install --managed-by`, "Managers"), `version` the version of `bin/pi-env` |
 | `credentials.json` | data | `{access_token, refresh_token, expires_at}` (milliseconds since the epoch), mode 0600 |
 | `forwards.json` | data | `{forwards: [{id, port, name?, public?, tag?}]}` |
 | `bin/pi-env` | data | the installed binary the service runs |
@@ -245,6 +270,7 @@ the socket's lock.
 |---|---|---|
 | Linux | systemd user unit `~/.config/systemd/user/<name>.service` running `<data>/bin/pi-env agent` (`Restart=always`, `RestartSec=2`), `daemon-reload`, `enable`, `restart`; then `loginctl enable-linger $USER`, with a warning when that fails. Without a user systemd (`systemctl --user show-environment` fails): `none`, with `nohup` and crontab `@reboot` instructions | compiles (clippy for aarch64 and x86_64 musl); not run |
 | macOS | LaunchAgent `~/Library/LaunchAgents/<label>.plist` (`RunAtLoad`, `KeepAlive`, `ThrottleInterval` 5), `launchctl bootout` then `bootstrap` in `gui/$UID`, else `user/$UID` (no GUI session, as over SSH) | yes: `test/agent-launchd.test.ts` |
+| macOS, managed by an app | the app's LaunchAgent (kind `app`, "Managers") | yes: `test/agent-launchd.test.ts`, with a stand-in for the app's job |
 | Windows | scheduled task `<name>` at logon of the current user (`InteractiveToken`, no time limit, restart on failure every minute), created from UTF-16 task XML with `schtasks /Create /XML`, started with `schtasks /Run` | **unvalidated**: compiles (clippy for x86_64-pc-windows-msvc); a console window may show while the agent runs |
 | Android (Termux) | `~/.termux/boot/<name>` (needs the Termux:Boot app) and a start now, detached; no restart after a crash | **unvalidated**: compiles (clippy for aarch64-linux-android) |
 
@@ -274,9 +300,9 @@ pi-env sessions through it with `Connection` and a small bridge (`test/fixtures/
 
 ```sh
 npx vitest --run test/agent.test.ts
-PI_ENV_TEST_LAUNCHD=1 npx vitest --run test/agent-launchd.test.ts   # macOS: loads and removes a real LaunchAgent
+PI_ENV_TEST_LAUNCHD=1 npx vitest --run test/agent-launchd.test.ts   # macOS: loads and removes real LaunchAgents
 ```
 
-The LaunchAgent test is opt-in because it registers a job in the user's launchd domain (macOS announces it as a new
+The LaunchAgent test is opt-in because it registers jobs in the user's launchd domain (macOS announces it as a new
 background item). The agent tests are skipped on Windows. Cross-checking other targets from macOS needs a C compiler
 for AWS-LC (aws-lc-rs, rustls' cryptography), for example `zig cc -target <triple>` as `CC_<target>`.

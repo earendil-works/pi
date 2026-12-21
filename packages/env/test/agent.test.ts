@@ -1,12 +1,13 @@
 // `pi-env agent` against a fake Radius (fixtures/agent-relay.ts): enrollment and refresh, env channels running pi-env
 // sessions, the forward operations and proxy, reconnecting, replacement and revocation; installing again (no
-// downgrade, no restart without a change) and uninstalling (unregistering at the gateway).
+// downgrade, no restart without a change), managers and an app's service, and uninstalling (unregistering at the
+// gateway).
 
 import { type ChildProcess, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import { type AddressInfo, createServer as createNetServer, type Socket } from "node:net";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { getOrThrow } from "@earendil-works/pi-durable/env";
@@ -61,8 +62,11 @@ function lastJson(stdout: string): Record<string, unknown> {
 }
 
 /** A running `pi-env agent`; killed when the tests end. */
-function startAgent(state: string): { child: ChildProcess; log: () => string } {
-	const child = spawn(daemon, ["agent", "--state", state], { stdio: ["ignore", "ignore", "pipe"], env: AGENT_ENV });
+function startAgent(state: string, ...args: string[]): { child: ChildProcess; log: () => string } {
+	const child = spawn(daemon, ["agent", "--state", state, ...args], {
+		stdio: ["ignore", "ignore", "pipe"],
+		env: AGENT_ENV,
+	});
 	let log = "";
 	child.stderr?.on("data", (chunk: Buffer) => {
 		log += chunk.toString("utf8");
@@ -1043,6 +1047,86 @@ describe.skipIf(process.platform === "win32")("pi-env agent", () => {
 			expect(await install()).toMatchObject({ binary: "replaced" });
 			expect(readFileSync(binary()).equals(readFileSync(daemon))).toBe(true);
 			expect(config().version).toBe(version);
+		});
+	});
+
+	describe("managers", () => {
+		let fake: FakeRelay;
+		let dir: string;
+		// No job has this label; test/agent-launchd.test.ts loads real ones.
+		const label = `dev.pi.env.test-app-${process.pid}`;
+		const config = () => JSON.parse(readFileSync(join(dir, "agent.json"), "utf8")) as Record<string, unknown>;
+		const install = async (...args: string[]) => {
+			const result = await cli(["install", "--state", dir, ...args]);
+			expect(result.code, result.stderr).toBe(0);
+			return lastJson(result.stdout);
+		};
+
+		beforeAll(async () => {
+			fake = await new FakeRelay().start();
+			cleanups.push(() => fake.close());
+			dir = stateDir();
+			await install("--gateway", fake.url, "--code", fake.code(), "--no-service");
+		});
+
+		it.each([
+			{
+				enrolled: true,
+				manager: "app:com.example",
+				why: "the agent is managed by nobody (installed by hand)",
+			},
+			{ enrolled: false, manager: "pi-roam", why: "not enrolled" },
+		])("exits 0 for another manager than the enrollment's: $why", async ({ enrolled, manager, why }) => {
+			const at = enrolled ? dir : stateDir();
+			const result = await cli(["agent", "--state", at, "--managed-by", manager]);
+			expect(result.code, result.stderr).toBe(0);
+			expect(result.stderr).toContain(`not starting for ${manager}: ${why}`);
+			if (enrolled) expect(readFileSync(join(at, "agent.log"), "utf8")).toContain(why);
+		});
+
+		it("runs for its manager and exits 0 when stopped", async () => {
+			await install("--managed-by", "pi-roam", "--no-service");
+			const connected = fake.waitForHost();
+			const running = startAgent(dir, "--managed-by", "pi-roam");
+			await connected;
+			// launchd's KeepAlive (SuccessfulExit: false) on an app's job restarts only a failed exit.
+			const exited = new Promise<number | null>((done) => running.child.on("exit", done));
+			running.child.kill("SIGTERM");
+			expect(await exited).toBe(0);
+		}, 30_000);
+
+		it.runIf(process.platform === "darwin")(
+			"records an app's service that isn't loaded, writing no plist",
+			async () => {
+				const unnamed = await cli(["install", "--state", dir, "--managed-by", "app:com.example"]);
+				expect(unnamed.code).toBe(1);
+				expect(unnamed.stderr).toContain("--service-name");
+				expect(config().managedBy).toBe("pi-roam");
+				const taken = await install("--managed-by", "app:com.example", "--service-name", label);
+				expect(taken).toMatchObject({
+					service: "app",
+					notes: [`The app's service ${label} is not loaded: the app starts it.`],
+				});
+				expect(config()).toMatchObject({ managedBy: "app:com.example", service: { kind: "app", name: label } });
+				expect(existsSync(join(homedir(), "Library", "LaunchAgents", `${label}.plist`))).toBe(false);
+				const status = lastJson((await cli(["status", "--state", dir])).stdout);
+				expect(status.service).toEqual({ kind: "app", name: label, state: "not_installed" });
+				// Without --managed-by, the recorded app and label stay.
+				expect(await install()).toMatchObject({ service: "app" });
+				expect(config()).toMatchObject({ managedBy: "app:com.example", service: { kind: "app", name: label } });
+				const uninstalled = await cli(["uninstall", "--state", dir]);
+				expect(uninstalled.code, uninstalled.stderr).toBe(0);
+				expect(existsSync(dir)).toBe(false);
+			},
+			30_000,
+		);
+
+		it.skipIf(process.platform === "darwin")("refuses an app's service off macOS", async () => {
+			const refused = await cli(["install", "--state", dir, "--managed-by", "app:com.example"]);
+			expect(refused.code).toBe(1);
+			expect(refused.stderr).toContain("macOS only");
+			expect(await install("--managed-by", "app:com.example", "--no-service")).toMatchObject({ service: "none" });
+			expect(config().managedBy).toBe("app:com.example");
 		});
 	});
 

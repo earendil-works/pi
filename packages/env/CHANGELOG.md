@@ -2,6 +2,15 @@
 
 ## [Unreleased]
 
+### Added
+
+- Service kind `app` (macOS): with `--managed-by app:<id>`, `install` records the app's LaunchAgent (`--service-name` is its label) instead of installing its own, starts it with `launchctl kickstart -k` when loaded and stops it with `launchctl kill SIGTERM`; it never loads, unloads, writes or deletes the app's job. Changing the manager to an app's removes pi-env's own LaunchAgent, keeping the enrollment; changing it back installs it again (`docs/agent.md`, "Managers").
+- `pi-env agent --managed-by NAME` logs why and exits 0 when the enrollment's manager isn't `NAME`.
+
+### Changed
+
+- `pi-env agent` exits 0 when stopped by SIGTERM, SIGINT or SIGHUP (before, 128 plus the signal), so an app's job (`KeepAlive` with `SuccessfulExit: false`) stays stopped.
+
 ## [1.11.0] - 2026-12-21
 
 ### Breaking Changes

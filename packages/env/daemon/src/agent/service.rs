@@ -1,6 +1,7 @@
 //! The user service that keeps `pi-env agent` running: a systemd user unit on Linux, a LaunchAgent on macOS, a
 //! scheduled task at logon on Windows, a Termux:Boot script on Android; `none` where none of these exists, with
-//! instructions to start the agent another way. Windows and Termux are not validated yet (docs/agent.md).
+//! instructions to start the agent another way; on macOS an app's LaunchAgent (kind `app`), which pi-env only starts
+//! and stops. Windows and Termux are not validated yet (docs/agent.md).
 
 use super::state::{ServiceRecord, State};
 use std::path::Path;
@@ -16,6 +17,8 @@ pub struct Installed {
 
 /// The kinds `install` reports.
 pub const NONE: &str = "none";
+/// An app's LaunchAgent (macOS): the app registers and removes it; pi-env never loads, unloads, writes or deletes it.
+pub const APP: &str = "app";
 #[cfg(target_os = "linux")]
 const SYSTEMD: &str = "systemd-user";
 #[cfg(target_os = "macos")]
@@ -36,18 +39,46 @@ pub fn default_name() -> &'static str {
     platform::DEFAULT_NAME
 }
 
+/// Start the app's service when the app has loaded it; else a note says the app starts it.
+#[cfg(target_os = "macos")]
+pub fn start_app(label: &str) -> Result<Installed, String> {
+    platform::start_app(label)
+}
+
+/// Start the service again after a failed `install` or `uninstall` stopped it.
+pub fn restart(state: &State, record: &ServiceRecord) {
+    match record.kind.as_str() {
+        NONE => {}
+        #[cfg(target_os = "macos")]
+        APP => {
+            let _ = platform::start_app(&record.name);
+        }
+        _ => {
+            let _ = install(state, Some(&record.name));
+        }
+    }
+}
+
 /// Stop the service, so its binary can be replaced; it is started again by `install`.
 pub fn stop(state: &State, record: &ServiceRecord) {
     match record.kind.as_str() {
         NONE => stop_process(state),
+        #[cfg(target_os = "macos")]
+        APP => platform::stop_app(record),
         _ => platform::stop(state, record),
     }
 }
 
-/// Stop and remove the service.
+/// Stop and remove the service; an app's is only stopped.
 pub fn uninstall(state: &State, record: &ServiceRecord) -> Result<(), String> {
     match record.kind.as_str() {
         NONE => {
+            stop_process(state);
+            Ok(())
+        }
+        #[cfg(target_os = "macos")]
+        APP => {
+            platform::stop_app(record);
             stop_process(state);
             Ok(())
         }
@@ -271,6 +302,37 @@ mod platform {
             }
         }
         "not_installed"
+    }
+
+    pub fn start_app(label: &str) -> Result<Installed, String> {
+        let [gui, _] = domains();
+        let target = format!("{gui}/{label}");
+        let mut notes = Vec::new();
+        // Apps register in the GUI domain only.
+        if run("launchctl", &["print", &target]).is_ok() {
+            run("launchctl", &["kickstart", "-k", &target])?;
+        } else {
+            notes.push(format!(
+                "The app's service {label} is not loaded: the app starts it."
+            ));
+        }
+        Ok(Installed {
+            record: ServiceRecord {
+                kind: APP.into(),
+                name: label.into(),
+            },
+            notes,
+            linger: None,
+        })
+    }
+
+    /// The agent exits 0, which the job's `KeepAlive` (`SuccessfulExit: false`) doesn't restart.
+    pub fn stop_app(record: &ServiceRecord) {
+        let [gui, _] = domains();
+        let _ = run(
+            "launchctl",
+            &["kill", "SIGTERM", &format!("{gui}/{}", record.name)],
+        );
     }
 
     fn plist_path(label: &str) -> PathBuf {
