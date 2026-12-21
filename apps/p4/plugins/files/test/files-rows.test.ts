@@ -58,7 +58,7 @@ describe("the Files pane's rows on a phone", { skip: BROWSER_SKIP }, () => {
 			};
 			const card = await browser.box("[data-files-upload-row]");
 			const replace = await target("notes.md ersetzen");
-			const cancel = await target("Upload von notes.md abbrechen");
+			const cancel = await target("Hochladen von notes.md abbrechen");
 			assert.ok(replace.x + replace.width <= cancel.x && cancel.x + cancel.width <= card.x + card.width);
 			await browser.click("[data-files-cancel]");
 			await browser.wait(`document.querySelector("[data-files-upload-row]") === null`);

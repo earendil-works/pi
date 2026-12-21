@@ -297,7 +297,7 @@ describe("the MCP files seen from a session", { skip: BROWSER_SKIP }, () => {
 			await shows(w, '[data-mcp-file-off="project"]');
 			assert.match(
 				await textOf(w, '[data-mcp-file-off="project"]'),
-				/\.pi\/mcp\.json is there but isn't read here: turn on "The project's file"/,
+				/\.pi\/mcp\.json is there but isn't read here: turn on “The project's file”/,
 			);
 			noErrors(w);
 		} finally {

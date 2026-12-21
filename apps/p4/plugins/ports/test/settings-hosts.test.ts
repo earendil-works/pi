@@ -109,7 +109,12 @@ describe("Port forwards in Settings", { skip: BROWSER_SKIP }, () => {
 				await press(w, `[data-coding-item="${w.deployFix}"] [data-coding-more]`);
 				await press(w, '[data-coding-action="pi.coding.settings"]');
 				if (viewport.phone) await browser.wait(`!document.querySelector('[data-coding-drawer]')`);
-				await press(w, `[data-coding-session-settings="things"] [data-things-row="${ports}"]`);
+				// Session Settings groups things by kind as a project's do: the forwards sit in the Agent tools group.
+				await press(
+					w,
+					`[data-coding-session-settings="things"] [data-things-interface-group="${AgentToolsV1.name}"]`,
+				);
+				await press(w, `[data-coding-session-settings="things"] [data-things-kind-item="${ports}"]`);
 				await browser.settled('[data-ports-settings="session"] [data-ports-forward="f2"]');
 				await browser.wait(`document.querySelector('[data-ports-settings="session"] [data-ports-setup]') !== null`);
 				await snap("session");

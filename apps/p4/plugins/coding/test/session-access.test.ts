@@ -2,7 +2,7 @@
 // phone's width (400 px) and a desktop's (1300 px), on the coding world (Pi > p3 > Deploy fix, Loose ends at Pi) with
 // Ann an Editor of p3, Team infra (a group) and Kim given roles in Deploy fix, and a Private session, Secret, in p3 with
 // Kim in it. The rail marks p3 and Deploy fix with people (shared there) and Secret with a lock, Loose ends nothing.
-// Deploy fix's chip: nobody here, "2 with access"; Kim and Ann here (Ann from p3, not the session's), "Ann, Kim".
+// Deploy fix's chip: nobody here, "2 with access"; Kim and Ann here (Ann from p3, not the session's), "Ann and Kim".
 // Secret's: a lock, "Kim". The labels keep the access counts.
 
 import assert from "node:assert/strict";
@@ -123,7 +123,7 @@ for (const { name, viewport, phone } of LOOKS) {
 				assert.equal(await label(w), "Ann and Kim are here · Shared with 2 people or groups");
 				assert.equal(
 					await browser.evaluate(`document.querySelector("[data-coding-here]").textContent`),
-					"Ann, Kim",
+					"Ann and Kim",
 				);
 				await browser.settled("[data-coding-session]");
 				await browser.screenshot(join(SHOTS, `access-here-${name}.png`));

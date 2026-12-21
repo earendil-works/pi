@@ -34,7 +34,7 @@ for (const [form, viewport] of [
 					await holder(w);
 					await openInvite(w);
 					await w.page.browser.wait(
-						`document.querySelector("[data-things-invite-agent-machines]")?.textContent === "This session's agent works on: Box, This device"`,
+						`document.querySelector("[data-things-invite-agent-machines]")?.textContent === "This session's agent works on: Box and This device"`,
 					);
 					// The machines don't depend on the link: still shown once the link is a Viewer's.
 					await pick(w, "[data-things-invite-role]", "viewer");
@@ -43,7 +43,7 @@ for (const [form, viewport] of [
 						await w.page.browser.evaluate<string | undefined>(
 							`document.querySelector("[data-things-invite-agent-machines]")?.textContent`,
 						),
-						"This session's agent works on: Box, This device",
+						"This session's agent works on: Box and This device",
 						"the agents' machines stay as the link changes",
 					);
 					assert.deepEqual(w.page.browser.errors, []);
