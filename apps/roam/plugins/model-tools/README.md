@@ -9,9 +9,9 @@ the images go.
 
 - **Model tools** (kind `pi.model-tools.tools`): a configuration thing with two switches, `classifiers` (gives
   `classify`) and `images` (gives `generate_images`); `models` comes with either. One made where none is in effect
-  starts with both on; one made over another (Override here) starts from its switches. Pi ships none: a person makes
-  one at a place (Editor; an agent needs Admin), and the agents at and below it get the tools switched on; a nearer one
-  overrides it. One per place.
+  starts with both on; one made over another (Override here) starts from its switches. Pi seeds one, both on, so every
+  session has the tools unless a place hides it or a nearer one switches them off; a person makes one at a place
+  (Editor; an agent needs Admin) to override it there. One per place.
 - **The three tools**, behind code mode, named under the kind's namespace: `pi__model_tools__tools__classify`,
   `pi__model_tools__tools__generate_images`, `pi__model_tools__tools__models`.
 - **Tool cards** in the transcript for the three ("Classifying", "Generating images", "Listing models").
