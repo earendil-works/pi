@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2154 # lib.sh's variables ($scratch, $feed, $key, $dl): test-scripts.sh sources it first
-# scripts/publish.sh (ERNDL-1384), against a stand-in of dl and of GitHub's token endpoint
+# scripts/publish-app.sh (ERNDL-1384), against a stand-in of dl and of GitHub's token endpoint
 # (scripts/test/stand-in-dl.py): the files of appcast.sh's upload list in order, the feed last, each request with a
 # token of its own for dl's origin and the file's sha256; an answer of 503 is tried again with a new token and only the
 # last answer read; any other failure fails at once and publishes no feed; a channel another run moved fails it, and
@@ -11,7 +11,7 @@ sha="$(printf 'a%.0s' {1..40})"
 version=202612100001
 files=("Pi-$version.dmg" "Pi$version-202612100000.delta")
 
-# What publish.sh says publishing appcast.sh's output (a DMG, a delta and a feed listing them) to the stand-in's
+# What publish-app.sh says publishing appcast.sh's output (a DMG, a delta and a feed listing them) to the stand-in's
 # channel `pi-mac-dev/nightly` (stand_in_dl first). Each file is its name unless the test put it there, the DMG $1
 # random bytes if given.
 publish() {
@@ -31,7 +31,7 @@ publish() {
 	printf '%s\n' "${files[@]}" appcast.xml >"$out/upload"
 	echo "$version" >"$scratch/dl/version"
 	ACTIONS_ID_TOKEN_REQUEST_URL="$dl/token?api-version=2.0" ACTIONS_ID_TOKEN_REQUEST_TOKEN=request \
-		scripts/publish.sh "$out" "$dl/pi-mac-dev/nightly/appcast.xml" "$sha"
+		scripts/publish-app.sh "$out" "$dl/pi-mac-dev/nightly/appcast.xml" "$sha"
 }
 
 test_the_files_go_first_then_the_feed_each_with_a_token_of_its_own_and_a_503_is_tried_again() {
@@ -70,7 +70,7 @@ test_a_feed_dl_serves_otherwise_than_published_fails() {
 	expect_failure "is not the feed published" publish
 }
 
-# 64 MiB and a byte: the smallest DMG publish.sh uploads in parts.
+# 64 MiB and a byte: the smallest DMG publish-app.sh uploads in parts.
 large=$((64 * 1024 * 1024 + 1))
 
 test_a_file_over_64_MiB_goes_up_in_parts_each_request_with_a_token_of_its_own_and_a_503_is_tried_again() {

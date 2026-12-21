@@ -157,7 +157,7 @@ installer reads. Any other reader parses it as JSON.
 
 `format` changes when a reader must know: format 1 named the build's piece `p4` (`p4-<build>.tar.gz`), format 2 names it
 `pi-roam`. Format 1 is no longer published: the channel holds a build of format 2, and a commit CI publishes is newer
-than the channel's, so `publish-pieces.sh` and `build-pi-roam` read only format 2 (`publish-pieces.sh` refuses any
+than the channel's, so `publish-cli.sh` and `build-pi-roam` read only format 2 (`publish-cli.sh` refuses any
 other). The installer, in pi.dev's repository, still reads both (the key by the format) and refuses any other with "run
 the current one"; dl still takes both.
 
@@ -225,7 +225,7 @@ step 3.
    On Linux it checks the server's memory map for the packaged libatomic, so a system copy can't hide a broken runtime;
 3. the publish, one channel at a time (concurrency group `dl-pi-roam-nightly`, never cancelled): `channel.sh` asks
    pi-roam's channel under that lock (`check` asked the app's; only a commit newer than pi-roam's publishes), then
-   `apps/p4-mac/scripts/publish-pieces.sh`, `publish.sh`'s sibling for a manifest, checks every piece against the
+   `apps/p4-mac/scripts/publish-cli.sh`, `publish-app.sh`'s sibling for a manifest, checks every piece against the
    manifest, uploads every piece, then the manifest, each request with a GitHub Actions OIDC token for dl, and checks
    that dl serves the manifest byte for byte. It is a job of its own in the Mac app's environment (`p2-mac-release`),
    as dl requires the token's `environment` claim, naming none of its secrets: an environment's secrets reach only a

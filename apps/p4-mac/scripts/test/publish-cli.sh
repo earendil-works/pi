@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2154 # lib.sh's variables ($scratch, $dl): test-scripts.sh sources it first
-# scripts/publish-pieces.sh (ERNDL-1827), against a stand-in of dl and of GitHub's token endpoint
+# scripts/publish-cli.sh (ERNDL-1827), against a stand-in of dl and of GitHub's token endpoint
 # (scripts/test/stand-in-dl.py): every piece the manifest names, then the manifest, each request with a token of its
 # own for dl's origin and the file's sha256; an answer of 503 is tried again with a new token; any other failure fails
 # at once and publishes no manifest; a manifest of another commit, of format 1 (its Pi Roam piece `pieces.p4`, a build
@@ -47,11 +47,11 @@ pieces_folder() {
 	MANIFEST
 }
 
-# What publish-pieces.sh says publishing $scratch/out to the stand-in's channel `pi-roam/nightly` (stand_in_dl first).
+# What publish-cli.sh says publishing $scratch/out to the stand-in's channel `pi-roam/nightly` (stand_in_dl first).
 publish() {
 	echo "$build" >"$scratch/dl/version"
 	ACTIONS_ID_TOKEN_REQUEST_URL="$dl/token?api-version=2.0" ACTIONS_ID_TOKEN_REQUEST_TOKEN=request \
-		scripts/publish-pieces.sh "$scratch/out" "$dl/pi-roam/nightly/manifest.json" "$sha"
+		scripts/publish-cli.sh "$scratch/out" "$dl/pi-roam/nightly/manifest.json" "$sha"
 }
 
 test_the_pieces_go_first_then_the_manifest_each_with_a_token_of_its_own_and_a_503_is_tried_again() {

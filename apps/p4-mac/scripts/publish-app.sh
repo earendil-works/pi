@@ -12,17 +12,17 @@
 # A failure before the feed leaves the channel as it was: files no feed lists yet are replaced by a re-run. In a re-run
 # after the feed was published, the publish-app job's channel check (scripts/channel.sh) finds the channel at this run's
 # commit and fails, for a person to look.
-# scripts/test/publish.sh runs it against a stand-in of dl on the loopback, over http.
+# scripts/test/publish-app.sh runs it against a stand-in of dl on the loopback, over http.
 #
-#   ./scripts/publish.sh <folder> <feed URL> <commit>
+#   ./scripts/publish-app.sh <folder> <feed URL> <commit>
 set -euo pipefail
 unset CDPATH
 [ $# = 3 ] || {
-	echo "usage: publish.sh <folder> <feed URL> <commit>" >&2
+	echo "usage: publish-app.sh <folder> <feed URL> <commit>" >&2
 	exit 1
 }
 fail() {
-	echo "publish: $*" >&2
+	echo "publish-app: $*" >&2
 	exit 1
 }
 folder="$(cd "$1" && pwd)"
@@ -77,7 +77,7 @@ request() {
 			-H "Authorization: Bearer $bearer" "${arguments[@]}" "$url")" || status=none
 		case "$status" in
 			2??) cat "$work/answer" && return ;;
-			5?? | none) [ "$attempt" = 3 ] || { echo "publish: $name answered $status; again" >&2 && sleep 10; } ;;
+			5?? | none) [ "$attempt" = 3 ] || { echo "publish-app: $name answered $status; again" >&2 && sleep 10; } ;;
 			*) fail "$name: $status $(cat "$work/answer")" ;;
 		esac
 	done
@@ -126,7 +126,7 @@ put_parts() {
 while IFS= read -r file; do
 	[ "$file" != "$feed_name" ] || break
 	size="$(stat -f %z "$archives/$file")"
-	echo "publish: $file ($size bytes)"
+	echo "publish-app: $file ($size bytes)"
 	if [ "$size" -gt "$parts_above" ]; then
 		put_parts "$archives/$file" "$prefix$file"
 	else
@@ -140,4 +140,4 @@ answer="$(put "$archives/$feed_name" "$feed")"
 curl -sSf --retry 3 --max-time 120 -A 'pi-release/publish' -H 'Cache-Control: no-cache' \
 	-o "$work/served.xml" "$feed" || fail "cannot read $feed"
 cmp -s "$work/served.xml" "$archives/$feed_name" || fail "$feed is not the feed published"
-echo "publish: $feed has $sha, version $newest"
+echo "publish-app: $feed has $sha, version $newest"

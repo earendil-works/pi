@@ -3,15 +3,14 @@
 # scripts/appcast.sh (ERNDL-1384): the channel's next appcast and deltas, with the Sparkle tools of PiKit's resolved
 # package (the version scripts/pins/pins.env pins), a throwaway EdDSA key, apps holding Sparkle (lib.sh) in HFS+ DMGs as
 # dmg.sh makes them, and a stand-in of dl (scripts/test/stand-in-dl.py) on which each test publishes what the script
-# made, as publish.sh does. A channel's first build gets a signed feed of one item; a later one a delta from each of
-# the seven newest builds, and the feed keeps the newest seven. Each refused: an old build changed on the channel; a
+# made, as publish-app.sh does. A channel's first build gets a signed feed of one item; a later one a delta from each of
+# the three newest builds, and the feed keeps the newest seven. Each refused: an old build changed on the channel; a
 # feed whose signature fails; one signed with the channel's key all the same but listing a build elsewhere, by a bare
 # name, with no signature of Sparkle's form, or a version twice; a feed not in the state the channel was found in; a
 # build not newer than the channel's, carrying another key, following another feed, for another minimum macOS, whose
-# code signature does not hold, or that breaks a rule of Sparkle's deltas; a key that is none, never said. A mount
-# that comes up empty, as on CI's runner, is copied from again; one that never mounts fails, said. What these
-# tests cannot reach, as generate_appcast makes none of them: a new feed whose signature fails, older items it changed
-# or dropped, a delta that applies but gives another app, duplicate deltas; the script checks them anyway.
+# code signature does not hold, or that breaks a rule of Sparkle's deltas; a key that is none, never said; a DMG that
+# does not mount, said. What these tests cannot reach, as generate_appcast makes none of them: a new feed whose
+# signature fails, older items it changed or dropped, duplicate deltas; the script checks them anyway.
 
 # The tests' throwaway key pair: the private seed and the public key.
 source Tests/sparkle-test-key.env
@@ -87,7 +86,7 @@ appcast() {
 		"$scratch/out-$1"
 }
 
-# Puts what appcast.sh made in $1 on the channel as publish.sh does: the files, then the feed; the channel is then at
+# Puts what appcast.sh made in $1 on the channel as publish-app.sh does: the files, then the feed; the channel is then at
 # the new DMG's version.
 publish() {
 	local name
@@ -118,8 +117,8 @@ channel_with() {
 	said="$(printf '%s' "$secret" | CFFIXED_USER_HOME="$scratch/home" "$tools/generate_appcast" --ed-key-file - \
 		--download-url-prefix "${feed%/*}/files/" --maximum-versions 7 "$archives" 2>&1)" ||
 		fail "generate_appcast failed: $said"
-	# Its unmounts may still be running: appcast.sh mounts the same DMGs' copies (scripts/settle-images.sh).
-	scripts/settle-images.sh "$scratch"
+	# Its unmounts may still be running, and appcast.sh mounts copies of the same DMGs.
+	while hdiutil info | grep -q "image-path *: .*$(basename "$scratch")/"; do sleep 0.5; done
 	cp "$archives"/*.dmg "$archives"/*.delta "$channel/files/"
 	cp "$archives/appcast.xml" "$channel/"
 	current="$(version $(($1 - 1)))"
@@ -146,22 +145,21 @@ test_the_channels_first_build_gets_a_feed_of_one_signed_item() {
 		fail "generate_appcast's cache in the user's home changed"
 }
 
-test_a_build_gets_a_delta_from_each_of_the_seven_newest_builds_and_the_feed_keeps_seven() {
+test_a_build_gets_a_delta_from_each_of_the_three_newest_builds_and_the_feed_keeps_seven() {
 	local minute expected="" said
 	channel_with 7
 	build 7
 	said="$(expect_success appcast 7)"
-	# delta.sh says this once per delta it makes or checks: step 4 checks none of those step 3 made.
-	[ "$(grep -c 'the old app copied' <<<"$said")" = 7 ] || fail "not 7 deltas made and checked: $said"
-	for minute in 6 5 4 3 2 1 0; do expected+="Pi-Roam$(version 7)-$(version "$minute").delta"$'\n'; done
+	[ "$(grep -c 'appcast: the delta from .* made after' <<<"$said")" = 3 ] || fail "not 3 deltas made: $said"
+	for minute in 6 5 4; do expected+="Pi-Roam$(version 7)-$(version "$minute").delta"$'\n'; done
 	[ "$(cat "$scratch/out-7/upload")" = "Pi-Roam-$(version 7).dmg"$'\n'"${expected}appcast.xml" ] ||
 		fail "upload: $(cat "$scratch/out-7/upload")"
 	publish "$scratch/out-7"
 	[ "$(listed | awk -F '\t' '$1 == "item" { print $2 }' | tr '\n' ' ')" = \
 		"$(for minute in 7 6 5 4 3 2 1; do printf '%s ' "$(version "$minute")"; done)" ] || fail "items: $(listed)"
-	# The newest item's deltas, from each of the seven builds before it, the one the feed dropped included.
+	# The newest item's deltas, from each of the three builds before it.
 	[ "$(listed | awk -F '\t' 'NR > 1 && $1 == "item" { exit } NR > 1 { print $6 }' | sort | tr '\n' ' ')" = \
-		"$(for minute in 0 1 2 3 4 5 6; do printf '%s ' "$(version "$minute")"; done)" ] || fail "deltas: $(listed)"
+		"$(for minute in 4 5 6; do printf '%s ' "$(version "$minute")"; done)" ] || fail "deltas: $(listed)"
 }
 
 test_a_build_gets_deltas_from_builds_of_both_names_named_as_dl_takes_them() {
@@ -281,47 +279,26 @@ test_a_build_whose_signature_does_not_hold_is_refused() {
 }
 
 test_a_build_breaking_a_rule_of_sparkles_deltas_is_refused() {
-	local said
 	channel_with 1
 	app 1
 	# A plain file with a code signature, kept as extended attributes, which Sparkle's deltas refuse.
 	codesign --force --sign - "$app/Contents/Resources/build.txt" 2>/dev/null
 	sign_sparkle_app "$app"
 	dmg 1
-	! said="$(appcast 1 2>&1)" || fail "succeeded: $said"
-	grep -qF "no delta from $(version 0) made before generate_appcast" <<<"$said" || fail "$said"
-	grep -qF "the new item's deltas start from not from each of $(version 0)" <<<"$said" || fail "$said"
+	expect_failure "BinaryDelta made no delta from $(version 0)" appcast 1
 }
 
-# A `hdiutil` first on the PATH whose first $1 attaches answer success and mount nothing, as an attach answered with a
-# mount about to go does on CI's runner; every other call is the real one's (generate_appcast calls /usr/bin/hdiutil).
-flaky_hdiutil() {
+test_a_dmg_that_does_not_mount_fails_said() {
+	stand_in_channel
+	build 0
 	mkdir -p "$scratch/bin"
-	echo "$1" >"$scratch/bin/misses"
 	cat >"$scratch/bin/hdiutil" <<-'HDIUTIL'
 		#!/bin/bash
-		misses="$(dirname "$0")/misses"
-		if [ "$1" = attach ] && [ "$(cat "$misses")" -gt 0 ]; then
-			echo $(($(cat "$misses") - 1)) >"$misses"
-			exit 0
-		fi
+		[ "$1" != attach ] || exit 1
 		exec /usr/bin/hdiutil "$@"
 	HDIUTIL
 	chmod +x "$scratch/bin/hdiutil"
-}
-
-test_a_mount_that_goes_away_is_copied_from_again() {
-	stand_in_channel
-	build 0
-	flaky_hdiutil 2
-	PATH="$scratch/bin:$PATH" expect_success appcast 0 >/dev/null
-}
-
-test_a_dmg_that_never_mounts_fails_said() {
-	stand_in_channel
-	build 0
-	flaky_hdiutil 9
-	PATH="$scratch/bin:$PATH" expect_failure "/Pi-Roam-$(version 0).dmg in 3 tries" appcast 0
+	PATH="$scratch/bin:$PATH" expect_failure "cannot mount" appcast 0
 }
 
 test_a_key_that_is_no_sparkle_key_is_refused_unsaid() {

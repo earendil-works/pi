@@ -448,20 +448,20 @@ and runs:
 - `scripts/sparkle-tools.sh`: Sparkle's command-line tools of the version the app embeds, from Sparkle's Swift package
   artifact checked against the sha256 in `scripts/pins/pins.env` (one version with `PiKit/Package.swift`);
 - `scripts/appcast.sh`: reads the channel's feed, which must be in the state the job found the channel in, checks its
-  signature and every build it lists, downloads the DMGs of the 7 newest and checks each against its item, and refuses a
+  signature and every build it lists, downloads the DMGs of the 3 newest and checks each against its item, and refuses a
   build not newer than those, following another feed or for another minimum macOS (Sparkle would then keep the older
   macOS's builds as a branch of its own and make their deltas again: raising the deployment target needs its own change
-  there); then Sparkle's `generate_appcast` writes the new item (its minimum macOS and Apple silicon read from the
-  bundle), a delta from each of the 7 newest older builds and the signed feed, which keeps the 7 newest versions
-  (owner, 2026-12-08). `appcast.sh` makes the deltas first, 2 at a time (`scripts/delta.sh`), as `generate_appcast`
-  makes them one after another and takes any it finds made; one `appcast.sh` cannot make is left to it. It names a
-  delta after the new app, `Pi Roam<new>-<old>.delta`; dl takes no space in a name, so `appcast.sh` renames each
-  `Pi-Roam<new>-<old>.delta`, its URL in the feed with it, and signs the feed again. It checks what that made on its
-  own: the signatures, the other items exactly as listed, each delta applied to its old app gives the new app file for
-  file, exactly one delta from each downloaded build. The sizes go to the job's summary.
-  A build is `Pi-Roam-<version>.dmg` on the channel, holding `Pi Roam.app`; the channel's oldest builds are
-  `Pi-<version>.dmg`, holding `Pi.app`, and new builds get deltas from them as from any other;
-- `scripts/publish.sh`: uploads the DMG and the deltas, a file over 64 MiB in parts (no request body may pass the
+  there). It makes a delta from each of the 3 newest builds to the new app with Sparkle's BinaryDelta, 2 at a time, then
+  Sparkle's `generate_appcast` writes the new item (its minimum macOS and Apple silicon read from the bundle) with those
+  deltas and the signed feed, which keeps the 7 newest versions (owner, 2026-12-08). An installed app more than 3
+  builds behind downloads the DMG; Sparkle checks a delta where it is applied, and an app that cannot apply one
+  downloads the DMG too. It names a delta after the new app, `Pi Roam<new>-<old>.delta`; dl takes no space in a name, so
+  `appcast.sh` renames each `Pi-Roam<new>-<old>.delta`, its URL in the feed with it, and signs the feed again. It
+  checks what that made on its own: the signatures, the other items exactly as listed, exactly one delta from each
+  downloaded build. The sizes go to the job's summary. A build is `Pi-Roam-<version>.dmg` on the channel, holding
+  `Pi Roam.app`; the channel's oldest builds are `Pi-<version>.dmg`, holding `Pi.app`, and new builds get deltas from
+  them as from any other;
+- `scripts/publish-app.sh`: uploads the DMG and the deltas, a file over 64 MiB in parts (no request body may pass the
   `earendil.com` zone's 100 MB; earendil-pkg's README, "Large files, in parts"), then the feed, which moves the channel
   (each request with its own GitHub OIDC token for dl; a 5xx answer is tried again), and checks that the channel serves
   it.
@@ -475,8 +475,8 @@ and a re-run of this run after it published fails, for a person to look.
 A delta is small only if a build changes no file it need not change: Sparkle compares file by file, and a file with an
 extended attribute holding a code signature makes no delta at all (only Mach-O files and bundles are signed, by
 `sign-app.sh`). `scripts/test/appcast.sh` runs `appcast.sh` against a stand-in of dl on the loopback
-(`scripts/test/stand-in-dl.py`) with the Sparkle tools of PiKit's resolved package; `scripts/test/publish.sh` runs
-`publish.sh` against it, and `scripts/test/publish-pieces.sh` runs `publish-pieces.sh`, which publishes Pi Roam's pieces
+(`scripts/test/stand-in-dl.py`) with the Sparkle tools of PiKit's resolved package; `scripts/test/publish-app.sh` runs
+`publish-app.sh` against it, and `scripts/test/publish-cli.sh` runs `publish-cli.sh`, which publishes Pi Roam's pieces
 (`publish-cli`), against it too.
 
 ## Several Pis

@@ -22,9 +22,9 @@
 #   verify          after sign: the DMG and the app in it as Gatekeeper sees them (verify-release.sh), that app's Pi
 #                   (smoke-app.sh), its contents report.
 #   verify-ad-hoc   when the run does not publish: the app signed ad hoc under the same policy, its Pi, the DMG packed.
-#   publish-app     after verify: the channel's next appcast and deltas (appcast.sh), uploaded to dl (publish.sh).
+#   publish-app     after verify: the channel's next appcast and deltas (appcast.sh), uploaded to dl (publish-app.sh).
 #   publish-cli     the nightly only, after test-app, test-scripts and build-pi-roam: the pieces and their manifest
-#                   uploaded to dl's pi-roam (publish-pieces.sh).
+#                   uploaded to dl's pi-roam (publish-cli.sh).
 #
 # Pi Roam's release test runs once, in build-pi-roam, against the pieces this run ships. The npm form is tested where
 # it is published (build-binaries.yml).
@@ -791,11 +791,11 @@ jobs:
         if: steps.channel.outputs.publish == 'true'
         env:
           FEED: ${{ needs.check.outputs.feed }}
-        run: ./scripts/publish.sh "$RUNNER_TEMP/appcast" "$FEED" "$GITHUB_SHA"
+        run: ./scripts/publish-app.sh "$RUNNER_TEMP/appcast" "$FEED" "$GITHUB_SHA"
 
   # Publishes the pieces to pi-roam's nightly on dl.earendil.com (apps/p4/docs/install.md; earendil-pkg's README, "Pi
   # Roam manifests"). It names none of the environment's secrets, so it gets none: it holds only GitHub's OIDC token for
-  # dl. It runs this checkout's scripts (channel.sh, unpack-build.sh, publish-pieces.sh) with curl and jq, on
+  # dl. It runs this checkout's scripts (channel.sh, unpack-build.sh, publish-cli.sh) with curl and jq, on
   # build-pi-roam's tar, checked by its sha256 and its entries. One publish of pi-roam's nightly at a time, never cut
   # off: dl's guarantees assume it. It does not wait for the app's publish, nor the app's for it.
   publish-cli:
@@ -841,7 +841,7 @@ jobs:
           path: ${{ runner.temp }}/in
           skip-decompress: true
 
-      # Its sha256 first, then its entries, so nothing unpacks elsewhere (scripts/unpack-build.sh). publish-pieces.sh
+      # Its sha256 first, then its entries, so nothing unpacks elsewhere (scripts/unpack-build.sh). publish-cli.sh
       # checks each piece against the manifest before it uploads anything.
       - name: Check and unpack the pieces
         if: steps.channel.outputs.publish == 'true'
@@ -851,4 +851,4 @@ jobs:
 
       - name: Publish
         if: steps.channel.outputs.publish == 'true'
-        run: ./scripts/publish-pieces.sh "$RUNNER_TEMP/pieces" "$DL_ROAM/nightly/manifest.json" "$GITHUB_SHA"
+        run: ./scripts/publish-cli.sh "$RUNNER_TEMP/pieces" "$DL_ROAM/nightly/manifest.json" "$GITHUB_SHA"

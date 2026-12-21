@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -I
-# Reads a Sparkle appcast for scripts/appcast.sh and publish.sh (ERNDL-1384) and prints its enclosures, one per line,
-# tab-separated, in the feed's order:
+# Reads a Sparkle appcast for scripts/appcast.sh and publish-app.sh (ERNDL-1384) and prints its enclosures, one per
+# line, tab-separated, in the feed's order:
 #
 #   item   <version> <url> <length> <edSignature> <minimumSystemVersion>
 #   delta  <version> <url> <length> <edSignature> <deltaFrom>

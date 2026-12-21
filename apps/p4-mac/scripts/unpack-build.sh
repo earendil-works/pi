@@ -7,7 +7,7 @@
 # with (its umask is 022), which build-pi-roam packs as they are: 644, the folder 755 (a folder without its search
 # bit would hide what is in it from the check below); then it unpacks into a fresh folder of its own and refuses a file
 # with more than one link (bsdtar lists a hard link whose header carries a size as a regular file), so nothing lands
-# elsewhere or names another file. Whoever takes a piece checks it against the manifest (payload.sh, publish-pieces.sh).
+# elsewhere or names another file. Whoever takes a piece checks it against the manifest (payload.sh, publish-cli.sh).
 # Not bounded: the tar's size or its entries' count, as in app-zip.sh: a huge one fails the job (a full disk), which is
 # a matter of availability, not of what lands where. build-pi-roam and publish-cli (Ubuntu) and build-app (macOS) run
 # it: bash, tar and shasum of either system.
