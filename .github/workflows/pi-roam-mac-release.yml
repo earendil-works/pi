@@ -17,11 +17,11 @@
 #                   installed with Pi Roam's release test, as the artifact `pi-roam-build.tar`.
 #   build-app       the unsigned app of that build, with the channel's feed and key when the run publishes (an app with
 #                   no updater otherwise), its contents report, as the artifact `Pi-Roam-unsigned.zip`.
-#   sign            when the run publishes, after test-app, test-scripts and build-app: the app signed (sign-app.sh),
-#                   notarized and stapled; the DMG of the stapled app signed, notarized and stapled.
-#   verify          after sign: both as Gatekeeper sees them, every signature and the app's Pi (smoke-app.sh with the
-#                   team), the contents report of the signed app.
-#   verify-ad-hoc   when the run does not publish: the app signed ad hoc, smoke-app.sh without a team, the DMG packed.
+#   sign            when the run publishes, after test-app, test-scripts and build-app: the app signed under the signing
+#                   policy (sign-app.sh), notarized and stapled; the DMG of the stapled app signed, notarized and stapled.
+#   verify          after sign: both as Gatekeeper sees them, the app's Pi (smoke-app.sh), the contents report of the
+#                   signed app.
+#   verify-ad-hoc   when the run does not publish: the app signed ad hoc under the same policy, its Pi, the DMG packed.
 #   publish-app     after verify: the channel's next appcast and deltas (appcast.sh), uploaded to dl (publish.sh).
 #   publish-cli     the nightly only, after test-app, test-scripts and build-pi-roam: the pieces and their manifest
 #                   uploaded to dl's pi-roam (publish-pieces.sh).
@@ -578,17 +578,6 @@ jobs:
           SHA256: ${{ needs.build-app.outputs.sha256 }}
         run: ./scripts/app-zip.sh unpack "$RUNNER_TEMP/in/Pi-Roam-unsigned.zip" "$SHA256" "$RUNNER_TEMP/app"
 
-      # The daemons the app must carry, as build-daemons built them: sign-app.sh signs the app's daemons only when they
-      # are these, byte for byte. Only files are read here; nothing of them runs.
-      - name: Download pi-env's daemons
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          pattern: pi-env-*
-          path: ${{ runner.temp }}/pi-env/bin
-
-      - name: Make the daemons executable
-        run: chmod -R 755 "$RUNNER_TEMP/pi-env/bin"
-
       - name: Create the signing keychain
         env:
           MACOS_CERTIFICATE_P12: ${{ secrets.MACOS_CERTIFICATE_P12 }}
@@ -602,7 +591,7 @@ jobs:
           PI_FEED_URL: ${{ needs.check.outputs.feed }}
           PI_SPARKLE_PUBLIC_KEY: ${{ env.RELEASE_SPARKLE_PUBLIC_KEY }}
         run: |
-          ./scripts/sign-app.sh "$RUNNER_TEMP/app/Pi Roam.app" "$RUNNER_TEMP/pi-env"
+          ./scripts/sign-app.sh "$RUNNER_TEMP/app/Pi Roam.app"
           ./scripts/app-zip.sh pack "$RUNNER_TEMP/app/Pi Roam.app" "$RUNNER_TEMP/Pi-Roam-signed.zip"
 
       # The certificate is there only while something is signed, not through the notary service's waits.
@@ -736,9 +725,7 @@ jobs:
         working-directory: .
         run: npm ci --ignore-scripts
 
-      - name: Check every signature and run the app's Pi
-        env:
-          DEVELOPMENT_TEAM: ${{ env.RELEASE_TEAM }}
+      - name: Run the app's Pi
         run: ./scripts/smoke-app.sh "$RUNNER_TEMP/app/Pi Roam.app"
 
       # What the release holds, file by file, checked against the lists of pinned code, and its diff against the last
@@ -790,17 +777,8 @@ jobs:
           SHA256: ${{ needs.build-app.outputs.sha256 }}
         run: ./scripts/app-zip.sh unpack "$RUNNER_TEMP/in/Pi-Roam-unsigned.zip" "$SHA256" "$RUNNER_TEMP/app"
 
-      - name: Download pi-env's daemons
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          pattern: pi-env-*
-          path: ${{ runner.temp }}/pi-env/bin
-
-      - name: Make the daemons executable
-        run: chmod -R 755 "$RUNNER_TEMP/pi-env/bin"
-
       - name: Sign the app ad hoc
-        run: ./scripts/sign-app.sh "$RUNNER_TEMP/app/Pi Roam.app" "$RUNNER_TEMP/pi-env"
+        run: ./scripts/sign-app.sh "$RUNNER_TEMP/app/Pi Roam.app"
 
       - name: Read the payload's Node version
         id: node

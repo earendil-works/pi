@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# The release's signing settings (ERNDL-1326), sourced by sign-app.sh, smoke-app.sh and dmg.sh from apps/p4-mac: two
+# The release's signing settings (ERNDL-1326), sourced by sign-app.sh and dmg.sh from apps/p4-mac: two
 # settings with Xcode's names, as pi-roam-mac-release.yml sets them from its RELEASE_TEAM and RELEASE_IDENTITY
 # (ERNDL-1089), else from an optional .env there, which git ignores:
 #
@@ -8,7 +8,7 @@
 #
 # A variable in the environment wins over the file, also when it is empty: both set empty sign ad hoc for one run. The
 # file is read, never run: `KEY=value` lines of these two keys (the value may be in double quotes), blank lines and
-# comment lines; anything else fails. Signing takes both or neither (neither: ad hoc); the smoke test reads the team.
+# comment lines; anything else fails. Signing takes both or neither (neither: ad hoc).
 
 # Loads the two settings from ./.env where the environment does not set them, and checks that a team is a Team ID
 # (ten capital letters or digits): a trailing comment in .env would otherwise surface as "no identity of team … # …".

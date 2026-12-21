@@ -3,8 +3,8 @@
 # scripts/payload.sh on a small build laid out as `pieces:p4:local` writes it (a manifest, a Pi Roam piece with its five
 # links, two platforms' Node pieces, two pi-env pieces): the runtime is the darwin-arm64 Node, the Pi Roam piece's
 # node_modules with its links made what they name and the other platform's esbuild left out, and build.json, with the
-# modes sign-app.sh pins under any umask, also with CDPATH set. A call without a build folder or with "" for one (also
-# from a folder holding a build), a missing one, one without a manifest, a piece whose sha256 or size is not the
+# modes the app's copy keeps under any umask, also with CDPATH set. A call without a build folder or with "" for one
+# (also from a folder holding a build), a missing one, one without a manifest, a piece whose sha256 or size is not the
 # manifest's, a build of another commit and a link of the Pi Roam piece besides its five are refused, and leave no runtime,
 # also where an earlier run left one. The script runs as a copy in a repository of its own, whose commit the build
 # names.
@@ -125,7 +125,7 @@ test_the_runtime_is_the_build_s_pieces_with_their_links_made_what_they_name() {
 		TREE
 	)" ] || fail "the runtime is not the build's: $(cd "$runtime" && find . | LC_ALL=C sort)"
 	[ -z "$(find "$runtime" -type l)" ] || fail "the runtime holds a link"
-	# Under umask 002 too, as sign-app.sh's pins expect: folders 755, files 644 or 755.
+	# Under umask 002 too: folders 755, files 644 or 755.
 	odd="$(find "$runtime" \( \( -type d ! -perm 755 \) -o \( -type f ! -perm 644 ! -perm 755 \) \) \
 		-exec stat -f '%Lp %N' {} +)"
 	[ -z "$odd" ] || fail "modes: $odd"

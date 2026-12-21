@@ -1,60 +1,33 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2154 # lib.sh's variables ($scratch, $feed, $key, $dl): test-scripts.sh sources it first
-# scripts/sign-app.sh's checks before its first signature (ERNDL-1383), on an app holding Sparkle as the Release build
-# embeds it, with no payload: an app as built gets past them to the payload's check; the links, Sparkle's pins and the
-# folders above it, and for a release the update policy (values and their types), each fail it otherwise; a pi-env folder
-# without bin/ fails it at once. With a payload of a Node and a pi-env daemon, signed by a copy of the scripts pinning
-# that Node, against a pi-env folder of that daemon, a changed Node or daemon fails it.
+# scripts/sign-app.sh's signing policy, on an app holding Sparkle as the Release build embeds it: a special file, a link
+# leaving its folder, a folder another account cannot enter, and for a release the update policy (values and their
+# types) each fail it. With a payload of the listed code, small programs of their architectures and a Node the copied
+# scripts pin, it signs ad hoc and checks every signature; native code anywhere else, a listed file of another
+# architecture, or a changed Node fails it.
 
 # What sign-app.sh says of the fixture app after `$@` changed it (run in the app's folder), signed as the environment
 # says.
 sign() {
 	sparkle_app "$scratch/Pi Roam.app"
-	mkdir -p "$scratch/pi-env/bin"
 	(cd "$scratch/Pi Roam.app" && "$@")
-	scripts/sign-app.sh "$scratch/Pi Roam.app" "$scratch/pi-env"
+	scripts/sign-app.sh "$scratch/Pi Roam.app"
 }
-
-test_a_pi_env_folder_without_bin_fails() {
-	sparkle_app "$scratch/Pi Roam.app"
-	expect_failure "has no bin/ of pi-env's daemons" scripts/sign-app.sh "$scratch/Pi Roam.app" "$scratch"
-}
-
-framework=Contents/Frameworks/Sparkle.framework
 
 test_an_app_as_built_reaches_the_payload_check() {
 	expect_failure "runtime is missing" sign true
-}
-
-test_a_link_besides_the_list_fails() {
-	expect_failure "the bundle's links are not scripts/pins/bundle-links.txt's" sign ln -s /tmp Contents/Resources
-}
-
-test_a_listed_link_pointing_elsewhere_fails() {
-	expect_failure "$framework/Versions/Current does not point to B" \
-		sign bash -c "rm $framework/Versions/Current && ln -s /tmp $framework/Versions/Current"
 }
 
 test_a_special_file_fails() {
 	expect_failure "the bundle holds a special file" sign mkfifo Contents/pipe
 }
 
-test_a_changed_sparkle_file_fails() {
-	expect_failure "Sparkle.framework is not what scripts/pins/sparkle-files.txt pins" \
-		sign bash -c "printf x >>$framework/Versions/B/Updater.app/Contents/Info.plist"
+test_an_absolute_link_fails() {
+	expect_failure "Contents/tmp points outside its folder: /tmp" sign ln -s /tmp Contents/tmp
 }
 
-test_a_sparkle_file_with_another_mode_fails() {
-	expect_failure "Sparkle.framework is not what scripts/pins/sparkle-files.txt pins" \
-		sign chmod 644 "$framework/Versions/B/Autoupdate"
-}
-
-test_a_missing_or_extra_sparkle_file_fails() {
-	expect_failure "Sparkle.framework is not what scripts/pins/sparkle-files.txt pins" \
-		sign rm -r "$framework/Versions/B/Resources/de.lproj"
-	rm -rf "$scratch/Pi Roam.app"
-	expect_failure "Sparkle.framework is not what scripts/pins/sparkle-files.txt pins" \
-		sign touch "$framework/Versions/B/Resources/extra"
+test_a_link_climbing_out_of_its_folder_fails() {
+	expect_failure "Contents/up points outside its folder: ../.." sign ln -s ../.. Contents/up
 }
 
 test_a_folder_another_account_cannot_enter_fails() {
@@ -136,36 +109,59 @@ test_a_release_with_another_key_fails() {
 		release "$feed" "$(head -c 32 /dev/zero | tr '\0' '\10' | base64)" true
 }
 
-# Signs the fixture app with a payload of just a Node and one pi-env daemon, by a copy of the scripts whose pins name
-# that Node, against a pi-env folder of that daemon, after `$@` changed it (run in the app's folder).
+# Signs the fixture app with a payload of scripts/pins/payload-code.txt's files, each a small program of its
+# architecture, and a pi-env daemon of Linux, by a copy of the scripts whose pins name that Node, after `$@` changed it
+# (run in the app's folder).
 sign_payload() {
-	local runtime="$scratch/Pi Roam.app/Contents/Resources/runtime" tree="$scratch/tree"
-	local pi_env="$runtime/pi-roam/node_modules/@earendil-works/pi-env"
+	local runtime="$scratch/Pi Roam.app/Contents/Resources/runtime" tree="$scratch/tree" path architecture
 	sparkle_app "$scratch/Pi Roam.app"
-	mkdir -p "$runtime/node/bin" "$pi_env/bin/pi-env-darwin-arm64" "$tree/App"
-	cp /usr/bin/true "$runtime/node/bin/node"
-	echo daemon >"$pi_env/bin/pi-env-darwin-arm64/pi-env"
-	chmod 755 "$pi_env/bin/pi-env-darwin-arm64/pi-env"
+	cp /usr/bin/true "$scratch/Pi Roam.app/Contents/MacOS/Pi Roam"
+	echo 'int main(void) { return 0; }' >"$scratch/main.c"
+	while IFS=$'\t' read -r path _ architecture; do
+		mkdir -p "$(dirname "$runtime/$path")"
+		cc -arch "$architecture" -o "$runtime/$path" "$scratch/main.c"
+	done < <(grep -v -e '^#' -e '^$' scripts/pins/payload-code.txt)
+	mkdir -p "$runtime/pi-roam/node_modules/@earendil-works/pi-env/bin/pi-env-linux-x64"
+	printf '\177ELF\2\1\1' >"$runtime/pi-roam/node_modules/@earendil-works/pi-env/bin/pi-env-linux-x64/pi-env"
+	mkdir -p "$tree/App"
 	cp -R scripts Config "$tree/"
 	cp App/Info.plist App/Pi.entitlements "$tree/App/"
+	(cd "$scratch/Pi Roam.app" && "$@")
 	sed -i '' "s/^NODE_BINARY_SHA256=.*/NODE_BINARY_SHA256=$(shasum -a 256 <"$runtime/node/bin/node" | cut -c1-64)/" \
 		"$tree/scripts/pins/pins.env"
-	mkdir -p "$scratch/pi-env"
-	cp -Rp "$pi_env/bin" "$scratch/pi-env/"
-	(cd "$scratch/Pi Roam.app" && "$@")
-	"$tree/scripts/sign-app.sh" "$scratch/Pi Roam.app" "$scratch/pi-env"
+	"$tree/scripts/sign-app.sh" "$scratch/Pi Roam.app"
 }
 
-test_a_payload_as_pinned_reaches_the_code_check() {
-	expect_failure "payload-code:" sign_payload true
+test_a_payload_as_listed_is_signed_and_its_signatures_checked() {
+	local said
+	said="$(expect_success sign_payload true)"
+	grep -q '^signed .*/Pi Roam.app (-)$' <<<"$said" || fail "$said"
+	grep -q '^[0-9a-f]\{64\} [0-9]* node/bin/node$' "$scratch/Pi Roam.app/Contents/Resources/runtime/MANIFEST" ||
+		fail "no MANIFEST line for Node"
+	codesign -d --entitlements - --xml "$scratch/Pi Roam.app/Contents/Resources/runtime/node/bin/node" 2>/dev/null |
+		grep -q com.apple.security.cs.allow-jit || fail "Node has not its entitlements"
 }
 
-test_a_changed_node_fails() {
-	expect_failure "node/bin/node is not the pinned Node" \
-		sign_payload bash -c "printf x >>Contents/Resources/runtime/node/bin/node"
+test_native_code_where_none_belongs_fails() {
+	expect_failure "native code where none belongs (mach-o): Contents/Resources/tool" \
+		sign_payload cp /usr/bin/true Contents/Resources/tool
 }
 
-test_a_changed_daemon_fails() {
-	expect_failure "pi-env's daemons are not those of " sign_payload bash -c \
-		"printf x >>Contents/Resources/runtime/pi-roam/node_modules/@earendil-works/pi-env/bin/pi-env-darwin-arm64/pi-env"
+test_a_daemon_of_another_system_outside_pi_envs_bin_fails() {
+	expect_failure "native code where none belongs (elf): Contents/Resources/runtime/lib.so" \
+		sign_payload bash -c "printf '\177ELF\2\1\1' >Contents/Resources/runtime/lib.so"
+}
+
+test_a_listed_file_of_another_architecture_fails() {
+	expect_failure "pi-roam/node_modules/@esbuild/darwin-arm64/bin/esbuild is no Mach-O file of arm64" \
+		sign_payload bash -c "echo 'int main(void) { return 0; }' | cc -arch x86_64 -x c - \
+			-o Contents/Resources/runtime/pi-roam/node_modules/@esbuild/darwin-arm64/bin/esbuild"
+}
+
+test_a_node_other_than_the_pinned_one_fails() {
+	local runtime="$scratch/Pi Roam.app/Contents/Resources/runtime"
+	sparkle_app "$scratch/Pi Roam.app"
+	mkdir -p "$runtime/node/bin"
+	cp /usr/bin/true "$runtime/node/bin/node"
+	expect_failure "node/bin/node is not the pinned Node" scripts/sign-app.sh "$scratch/Pi Roam.app"
 }

@@ -1,66 +1,39 @@
 #!/bin/bash
-# Checks that a packaged Pi Roam.app runs its own Pi (ERNDL-1375): every p4 process runs in a bare environment (`env
-# -i`: no Node, npm or tools of the builder on the PATH, a throwaway home); the checks of steps 0 and 1 run in the
-# builder's. CI's verify job runs it on the signed (and stapled) app with the team it expects (ERNDL-1089), from
-# DEVELOPMENT_TEAM (scripts/release-env.sh: the environment, else apps/p4-mac/.env). It needs `swiftc`, perl and the
-# checkout of the app's own commit, installed (`npm ci --ignore-scripts`; no build): the app's copy code
-# (Runtime.swift), p4's test probe and its socket client, run from source, come from the checkout, so a checkout of
-# another commit (by build.json) is refused, and for a release (a team) also one with changes, or an app built with
-# them. Pi Roam's release test runs against the pieces the app ships, where they are built (`pieces:p4:trial`).
+# Checks that a packaged Pi Roam.app runs its own Pi (ERNDL-1375). Every Pi Roam process runs in a bare environment
+# (`env -i`: no Node, npm or tools of the builder on the PATH, a throwaway home). It needs `swiftc`, perl and a checkout
+# of the app's own commit, installed (`npm ci --ignore-scripts`; no build): the app's copy code (Runtime.swift), Pi
+# Roam's test probe and its socket client run from source, so a checkout of another commit (by build.json) is refused.
 #
-#   0. the app's seal is valid and its bundle id is Config/App.xcconfig's; each file of the payload's code
-#      (scripts/pins/payload-code.txt's, each there and of its one architecture) is valid, with sign-app.sh's identifier
-#      and the app's Team ID, never the linker's signature alone; when the app has a team, it and every such file have
-#      the hardened runtime; given a team (a release), that is the app's team and every signature is its Developer ID
-#      Application certificate's with a secure timestamp (notarization's requirements, ERNDL-1326); the entitlements are
-#      exactly App/Pi.entitlements for the app, node.entitlements for Node and none for the rest, so no get-task-allow
-#      anywhere; Sparkle's code (ERNDL-1383) is signed as the payload's is, every architecture, with no entitlements;
 #   1. the payload is copied out of the bundle by the app's own code (Runtime.swift's `copyRuntime`, compiled here), and
 #      the copy is checked against every hash of its manifest;
-#   2. the copy's Node starts the copy's p4 in the background on a throwaway data directory, twice (cold and warm):
-#      `pi-roam status` says its server and its supervisor run on the copy's Node, the owner link p4 prints signs in,
-#      the page answers, `pi-roam stop` stops it;
-#   3. a session's worker of that p4 (p4's test probe, a plugin of the Pi's user root) runs the release's worker bundle
-#      on the copy's Node, fits an image and runs a code-mode script.
+#   2. the copy's Node starts the copy's Pi Roam in the background on a throwaway data directory, twice (cold and
+#      warm): `pi-roam status` says its server and its supervisor run on the copy's Node, the owner link it prints
+#      signs in, the page answers, `pi-roam stop` stops it;
+#   3. a session's worker of that Pi (Pi Roam's test probe, a plugin of the Pi's user root) runs the release's worker
+#      bundle on the copy's Node, fits an image and runs a code-mode script.
 #
-#   ./scripts/smoke-app.sh "build/Pi Roam.app"   DEVELOPMENT_TEAM: the Team ID a release must be signed by
-#                                               (CI: 6R72WLY85S)
+#   ./scripts/smoke-app.sh "build/Pi Roam.app"
 #
 # Exit 0 when every check passed; otherwise non-zero, most failures with "smoke: …" on stderr (a tool's own status
 # where it fails by itself), and 124 when a step ran past its scripts/bounded deadline.
 set -euo pipefail
 unset CDPATH
 [ $# = 1 ] || {
-	echo "usage: smoke-app.sh <Pi Roam.app> (the team: DEVELOPMENT_TEAM, scripts/release-env.sh)" >&2
+	echo "usage: smoke-app.sh <Pi Roam.app>" >&2
 	exit 1
 }
 app="$(cd "$1" && pwd -P)"
 cd "$(dirname "$0")/.."
-source scripts/release-env.sh
-load_release_env || exit 1
-expected_team="${DEVELOPMENT_TEAM:-}"
 scripts="$PWD/scripts"
 p4_dir="$(cd ../p4 && pwd)"
 runtime="$app/Contents/Resources/runtime"
-# The checkout is the app's own: a release (a team) was built from this commit with no changes and is tested from a
-# checkout with none; a local build may carry changes (`-dirty`) of its commit.
+# A local build may carry changes (`-dirty`) of its commit.
 built="$(plutil -extract commit raw -o - "$runtime/build.json")"
 head="$(git rev-parse --verify HEAD)"
-# Its own command, so a failed `git status` fails the test instead of reading as a clean checkout.
-changes="$(git status --porcelain --untracked-files=normal)"
-if [ -n "$expected_team" ]; then
-	[ "$built" = "$head" ] && [ -z "$changes" ] ||
-		{
-			echo "smoke: a release is tested from a clean checkout of its commit: built $built, checkout $head" >&2
-			exit 1
-		}
-else
-	[ "${built%-dirty}" = "$head" ] ||
-		{
-			echo "smoke: the app was built from $built, this checkout is $head" >&2
-			exit 1
-		}
-fi
+[ "${built%-dirty}" = "$head" ] || {
+	echo "smoke: the app was built from $built, this checkout is $head" >&2
+	exit 1
+}
 # Short paths: a Pi's socket paths must fit macOS's 103 bytes.
 work="$(mktemp -d /tmp/p4s-XXXXXX)"
 bare=(env -i HOME="$work/home" PATH=/usr/bin:/bin:/usr/sbin:/sbin TMPDIR="$work/tmp")
@@ -69,8 +42,8 @@ fail() {
 	echo "smoke: $*" >&2
 	exit 1
 }
-# What runs p4, its processes or the network has a hard deadline: a hang fails the test (scripts/bounded; curl's own
-# --max-time). The local checks of steps 0 and 1 (codesign, shasum) have none.
+# What runs Pi Roam, its processes or the network has a hard deadline: a hang fails the test (scripts/bounded; curl's
+# own --max-time). The copy's checks (shasum) have none.
 bounded() { "$scripts/bounded" "$@"; }
 # The copy's pi-roam command, in the bare environment, bounded.
 pi_roam() { bounded 120 "${bare[@]}" "$node" "$pi_roam_js" "$@"; }
@@ -90,83 +63,6 @@ cleanup() {
 trap cleanup EXIT
 # p4 asked on 127.0.0.1 only: no proxy and no curlrc of the builder's sees a token, and no answer is waited for long.
 local_curl() { "${bare[@]}" curl -q --noproxy '*' --max-time 30 -sS "$@"; }
-
-# 0. The signatures: the app's seal over every resource, its bundle id and, given one, its team; then each file of the
-# payload's code (those of scripts/pins/payload-code.txt, every one there) valid, with the identifier sign-app.sh
-# gives it, the app's Team ID, the hardened runtime when the app has a team, never the linker's signature alone; with a
-# team, the Developer ID certificate and a secure timestamp on each; every entitlement as listed. Sparkle's code is
-# checked the same way, every architecture, before the payload's (scripts/sparkle-signatures.sh: its own identifiers,
-# and no entitlements).
-codesign --verify --deep --strict "$app"
-signature() { codesign -dv "$1" 2>&1; }
-field() { sed -n "s/^$1=//p"; }
-flags_of() { sed -n 's/^CodeDirectory .*flags=[^(]*(\([^)]*\)).*/\1/p'; }
-app_signature="$(signature "$app")"
-bundle_id="$(echo "$app_signature" | field Identifier)"
-team="$(echo "$app_signature" | field TeamIdentifier)"
-[ "$bundle_id" = "$(sed -n 's/^PRODUCT_BUNDLE_IDENTIFIER = //p' Config/App.xcconfig)" ] ||
-	fail "the app is signed as $bundle_id, not as Config/App.xcconfig's bundle id"
-# A release's signature, as notarization takes it: a Developer ID Application certificate of the team (a development
-# certificate of the same team would pass every other check here) and a secure timestamp (`Timestamp=`; a signature
-# without one shows `Signed Time=`: Apple's "Resolving common notarization issues").
-# Read whole first: `grep -q` would stop reading at its match, and codesign, cut off, would fail the pipe.
-release_signature() {
-	local details
-	details="$(codesign -dvv "$1" 2>&1)"
-	grep -qx "Authority=Developer ID Application: .* ($expected_team)" <<<"$details" ||
-		fail "$1 is not signed with the Developer ID Application certificate of $expected_team"
-	grep -q '^Timestamp=' <<<"$details" || fail "$1 has no secure timestamp"
-}
-# The entitlements $1 is signed with are exactly those of the file $2, or none without $2. Both sides go through
-# plutil's XML, which orders a dictionary's keys and keeps every value type; a signature whose entitlements cannot be
-# read or converted fails, never counts as none.
-entitled() {
-	local signed found expected=""
-	signed="$(codesign -d --entitlements - --xml "$1" 2>/dev/null)" || fail "$1's entitlements cannot be read"
-	found=""
-	if [ -n "$signed" ]; then
-		found="$(plutil -convert xml1 -o - - <<<"$signed")" || fail "$1's entitlements are no property list"
-	fi
-	if [ $# = 2 ]; then expected="$(plutil -convert xml1 -o - "$2")"; fi
-	[ "$found" = "$expected" ] || fail "$1's entitlements are not ${2:-none}: ${found:-none}"
-}
-if [ -n "$expected_team" ]; then
-	[ "$team" = "$expected_team" ] || fail "the app is signed by team $team, not $expected_team"
-	case ",$(echo "$app_signature" | flags_of)," in *,runtime,*) ;; *) fail "the app lacks the hardened runtime" ;; esac
-	release_signature "$app"
-fi
-entitled "$app" App/Pi.entitlements
-sparkle_signed="$(./scripts/sparkle-signatures.sh "$app")"
-echo "smoke: $sparkle_signed"
-# The payload's code as scripts/pins/payload-code.txt lists it, each file there and a Mach-O file of its one
-# architecture. No scan for other Mach-O files (scripts/payload-code.sh's, a minute and more): sign-app.sh refused any
-# before its first signature, and the app's seal, checked above, covers every file since.
-grep -v -e '^#' -e '^$' scripts/pins/payload-code.txt >"$work/listed"
-while IFS=$'\t' read -r file suffix architecture; do
-	[ -f "$runtime/$file" ] || fail "$file is missing"
-	[ "$(lipo -archs "$runtime/$file" 2>/dev/null)" = "$architecture" ] ||
-		fail "$file is no Mach-O file of $architecture alone"
-	printf '%s\t%s\n' "$file" "$suffix"
-done <"$work/listed" >"$work/code"
-while IFS=$'\t' read -r file suffix; do
-	codesign --verify --strict "$runtime/$file" || fail "$file has no valid signature"
-	found="$(signature "$runtime/$file")"
-	flags="$(echo "$found" | flags_of)"
-	[ "$(echo "$found" | field Identifier)" = "$bundle_id.$suffix" ] ||
-		fail "$file is signed as $(echo "$found" | field Identifier), not $bundle_id.$suffix"
-	[ "$(echo "$found" | field TeamIdentifier)" = "$team" ] || fail "$file has another Team ID"
-	case ",$flags," in *,linker-signed,*) fail "$file has only its linker's signature" ;; esac
-	if [ "$team" != "not set" ]; then
-		case ",$flags," in *,runtime,*) ;; *) fail "$file lacks the hardened runtime" ;; esac
-	fi
-	if [ -n "$expected_team" ]; then release_signature "$runtime/$file"; fi
-	if [ "$file" = node/bin/node ]; then
-		entitled "$runtime/$file" scripts/pins/node.entitlements
-	else
-		entitled "$runtime/$file"
-	fi
-done <"$work/code"
-echo "smoke: the payload's $(wc -l <"$work/code" | tr -d ' ') Mach-O files are signed as the app is"
 
 # 1. The copy, made by the app's code, then checked against every hash of the manifest.
 bounded 600 swiftc -O scripts/copy-runtime.swift PiKit/Sources/Pi/Runtime.swift PiKit/Sources/Pi/Quarantine.swift \

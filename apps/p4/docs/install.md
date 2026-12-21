@@ -71,8 +71,7 @@ small file:
   build's own: CI builds them from the commit in the same run (`env-daemons.yml` with `stamp`), with the version
   `<pi-env's version>-build.<build>` (`1.10.0-build.202612140837`), which pi-env orders after that release and by the
   build, so an installed agent takes each newer build (`packages/env/docs/agent.md`); no npm release of pi-env is
-  needed. The Mac app's signing checks the app's daemons against the same run's (`sign-app.sh`). A server needs every
-  system's daemon, because it deploys them to SSH hosts; a machine needs its own.
+  needed. A server needs every system's daemon, because it deploys them to SSH hosts; a machine needs its own.
 - **Pi Roam:** the `node_modules` of `npm run release:p4:local`'s install (`scripts/release-local.ts`), without npm's
   `.bin` links and hidden lock, pi-env's `bin/` and the `@esbuild/<platform>` package: what is left is JavaScript and
   the same for every platform; `bin/pi-roam`, the launcher (`scripts/pi-roam-launcher.sh`, below), which belongs to the

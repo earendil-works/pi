@@ -14,8 +14,8 @@
 # Each piece is checked against the manifest (its size and sha256) before it is unpacked, and the manifest must name
 # this checkout's commit, from which build-app.sh builds the app around the payload. The Pi Roam piece's launcher,
 # bin/pi-roam, is the command-line install's and stays out: the app starts pi-roam.js on its own Node (LocalPi.swift).
-# No link ships, as the app's copy and sign-app.sh take files only; sign-app.sh checks Node and the daemons against the
-# pins again and writes the manifest after signing. The build itself left out what is one platform's or names its build
+# No link ships, as the app's copy takes files only; sign-app.sh checks Node against its pin and writes the manifest
+# after signing. The build itself left out what is one platform's or names its build
 # folder (apps/p4/scripts/install-pieces.ts). Needs jq.
 #
 #   ./scripts/payload.sh <build folder>   → build/runtime
@@ -50,7 +50,7 @@ checked() {
 	echo "$build/files/$file"
 }
 
-# The modes sign-app.sh's pins expect (`folder 755 bin/`), and the app's copy keeps, whatever the caller's umask.
+# The modes the app's copy keeps (folders 755, files 644 or 755), whatever the caller's umask.
 umask 022
 mkdir -p build
 stage="$(mktemp -d build/.payload-XXXXXX)"

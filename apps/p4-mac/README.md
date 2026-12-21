@@ -163,10 +163,9 @@ if the pinned package has left the pool, snapshot.debian.org).
 Downloads are kept in `$TMPDIR/p4-pieces-cache/`. It also needs every system's
 pi-env daemon in `packages/env/bin/` (`pi-env-<system>/pi-env`, mode 0755): `scripts/nightly-daemons.sh
 ../../packages/env` puts the latest nightly's there, each piece checked against its manifest. The app ships the pi-env
-pieces `pieces:p4:local` makes of them, and `sign-app.sh` refuses any other daemon than those of the folder it is given
-(here `packages/env`). CI builds them from the commit instead, in the same run (`env-daemons.yml` with `stamp`, their
-version `<version>-build.<build>`), and checks the app's against those artifacts before it signs: no daemon pin moves
-by hand, and no npm release of pi-env is needed for the app or dl's pieces.
+pieces `pieces:p4:local` makes of them. CI builds them from the commit instead, in the same run (`env-daemons.yml` with
+`stamp`, their version `<version>-build.<build>`): no daemon pin moves by hand, and no npm release of pi-env is needed
+for the app or dl's pieces.
 
 Signed ad hoc by default. A release signature (ERNDL-1326) comes from two settings with Xcode's names, the Team ID and
 the kind of certificate, which `pi-roam-mac-release.yml` sets from its `RELEASE_TEAM` and `RELEASE_IDENTITY`
@@ -179,10 +178,8 @@ CODE_SIGN_IDENTITY="Developer ID Application"
 ```
 
 The scripts sign with the one valid identity of that kind whose certificate is that team's (`scripts/release-env.sh`),
-with the hardened runtime and a secure timestamp. With `DEVELOPMENT_TEAM` set, the smoke test requires the team's
-Developer ID Application certificate and a clean checkout of the app's commit: another kind (an "Apple Development"
-identity, for a local trial of the hardened runtime) signs, but fails the smoke test. Only these scripts sign a
-release; Xcode's own builds stay ad hoc without the hardened runtime (ERNDL-1326, decision 1). The app's entitlements
+with the hardened runtime and a secure timestamp, and checks each signature it made (the team, the hardened runtime,
+the timestamp, the entitlements). Only these scripts sign a release; Xcode's own builds stay ad hoc without the hardened runtime (ERNDL-1326, decision 1). The app's entitlements
 (`App/Pi.entitlements`) are the camera and the microphone, which the hardened runtime refuses without them, and Apple
 events, contacts, calendars (and reminders), photos and location, for the programs the agents run in the Pi's shell, which
 the system attributes to the app (their usage strings are in `Config/App.xcconfig`); Node's
@@ -208,17 +205,16 @@ test plan ("Starting the Pi", below):
   `Info.plist`: both, or neither for an app with no updater; one alone fails the build. Its version is the commit's
   (`scripts/build-version.sh`): `CFBundleVersion` the committer time in UTC to the minute (`202612100214`), which
   Sparkle orders builds by, the short version that day (`2026.12.10`).
-- `scripts/sign-app.sh <app> <pi-env folder>` first checks the artifact against the checkout, before anything in it
-  changes, and refuses what no list pins: links, Sparkle's files, the update policy, the bundle id, Node, a Mach-O file
-  of the payload not in `scripts/pins/payload-code.txt`; and pi-env's daemons other than those of the folder's `bin/`
-  (in CI the run's own build of them). Then it signs from the innermost code outwards, writing
-  the payload's `MANIFEST` (each file's sha256 and size) before it seals the app. Its header lists every check and step.
-- `scripts/smoke-app.sh <app>` checks that the app runs its own Pi: each signature and its entitlements (with
-  `DEVELOPMENT_TEAM`, CI's, that they are that team's Developer ID with the hardened runtime and a secure timestamp),
-  the payload copied with the app's own code and checked against every hash, that Pi Roam starts in a bare environment
-  and signs in, and that a session's worker runs the shipped worker bundle with its WebAssembly. It runs the checkout's
-  copy code, test probe and socket client (installed, not built), so the checkout must be the app's commit (checked).
-  Its header lists every step.
+- `scripts/sign-app.sh <app>` signs under the release's signing policy. Before the first signature it checks the app
+  against ordinary packaging mistakes: no special file, no link leaving its folder, the update policy, the bundle id,
+  the pinned Node, and native code (Mach-O, ELF, PE) only where it belongs (the app's executable, Sparkle, the payload's
+  code of `scripts/pins/payload-code.txt`, pi-env's daemons for the other systems). Then it signs from the innermost
+  code outwards, writing the payload's `MANIFEST` (each file's sha256 and size) before it seals the app, and checks
+  each signature it made. Its header lists every check and step.
+- `scripts/smoke-app.sh <app>` checks that the app runs its own Pi: the payload copied with the app's own code and
+  checked against every hash, that Pi Roam starts in a bare environment and signs in, and that a session's worker runs
+  the shipped worker bundle with its WebAssembly. It runs the checkout's copy code, test probe and socket client
+  (installed, not built), so the checkout must be the app's commit (checked). Its header lists every step.
 
 The Pi never runs from the bundle: `copyRuntime` (`Runtime.swift`) clones the payload into a folder named by its
 manifest's sha256 and checks it there. So the payload's Mach-O files stay in `Contents/Resources/runtime/`, against
@@ -325,12 +321,12 @@ own commit, and on main signs and publishes it. Its jobs, in order, each on a fr
   `scripts/app-zip.sh`'s zip. When the run publishes, the app carries the channel's feed and public Sparkle key
   (`PI_FEED_URL`, `PI_SPARKLE_PUBLIC_KEY`: the nightly's `nightly`, a dispatch's `channel`, `nightly` or `test`) and
   has an updater; otherwise it has none.
-- `sign`, when the run publishes and `test-app`, `test-scripts` and `build-app` passed: signs the app (`sign-app.sh`),
-  notarizes and staples it (`notarize.sh`), and packs it into a DMG that is signed (`dmg.sh`), notarized and stapled in
+- `sign`, when the run publishes and `test-app`, `test-scripts` and `build-app` passed: signs the app under the signing
+  policy (`sign-app.sh`), notarizes and staples it (`notarize.sh`), and packs it into a DMG that is signed (`dmg.sh`), notarized and stapled in
   turn.
-- `verify` checks both as Gatekeeper sees them (`verify-release.sh`), runs the smoke test with the expected team and
-  writes the signed app's contents report.
-- `verify-ad-hoc`, when the run does not publish: signs the app ad hoc, smoke-tests it without a team and packs it
+- `verify` checks both as Gatekeeper sees them (`verify-release.sh`), runs the smoke test and writes the signed app's
+  contents report.
+- `verify-ad-hoc`, when the run does not publish: signs the app ad hoc under the same policy, smoke-tests it and packs it
   (`dmg.sh`). A job of its own rather than a mode of `verify`, so each reads straight through.
 - `publish-app` puts the DMG on its channel ("Publishing an update").
 - `publish-cli`, for `nightly` only and once `test-app`, `test-scripts` and `build-pi-roam` passed, publishes the same
@@ -467,8 +463,7 @@ current build as JSON (`<channel>`). The job holds the channel's Sparkle key and
 and runs:
 
 - `scripts/sparkle-tools.sh`: Sparkle's command-line tools of the version the app embeds, from Sparkle's Swift package
-  artifact checked against the sha256 in `scripts/pins/pins.env` (one version with `PiKit/Package.swift` and
-  `scripts/pins/sparkle-files.txt`);
+  artifact checked against the sha256 in `scripts/pins/pins.env` (one version with `PiKit/Package.swift`);
 - `scripts/appcast.sh`: reads the channel's feed, which must be in the state the job found the channel in, checks its
   signature and every build it lists, downloads the DMGs of the 7 newest and checks each against its item, and refuses a
   build not newer than those, following another feed or for another minimum macOS (Sparkle would then keep the older

@@ -6,13 +6,10 @@
 # its start of a named Pi picked in the menu bar item, ERNDL-1220: it takes the screen briefly). scripts/dmg.sh packs
 # the result. The build goes into a folder of this run's own in $TMPDIR, removed at the end; it needs what the README's
 # "Package" names, pi-env's daemons in the checkout's packages/env/bin among it (scripts/nightly-daemons.sh puts the
-# nightly's there), which the app carries and sign-app.sh checks the app's against.
+# nightly's there), which the app carries.
 #
 #   ./scripts/package-app.sh   signed by the identity scripts/release-env.sh names (the environment, else .env), ad hoc
 #                              without one
-#
-# The smoke test reads the same settings: with DEVELOPMENT_TEAM set it checks the team's Developer ID signature and
-# needs a clean checkout of the app's commit (scripts/smoke-app.sh), as CI's verify job does.
 #
 # Environment (optional): PI_FEED_URL and PI_SPARKLE_PUBLIC_KEY, the update channel's appcast and EdDSA public key,
 # which scripts/build-app.sh puts into the app (ERNDL-1383). Without them the app has no updater.
@@ -28,7 +25,7 @@ trap 'rm -rf "$build"' EXIT
 (cd ../.. && npm run pieces:p4:local -- --out "$build")
 ./scripts/payload.sh "$build"
 ./scripts/build-app.sh
-./scripts/sign-app.sh "build/Pi Roam.app" ../../packages/env
+./scripts/sign-app.sh "build/Pi Roam.app"
 ./scripts/smoke-app.sh "build/Pi Roam.app"
 # Derived data of its own, with no Debug products, besides the test emptying the DYLD_ paths XCTest points at them
 # (README, "Starting the Pi"). TEST_RUNNER_PI_APP names the app just built, also when the environment names another.

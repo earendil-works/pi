@@ -3,7 +3,7 @@
 # (`pi-env-<system>/pi-env`, mode 755), for a local build of the app (scripts/package-app.sh), which needs every system's
 # daemon and has no CI run that built them. Each piece is checked against the nightly's manifest (size and sha256)
 # before it is unpacked; a bin/ there before is replaced. CI never uses this: its runs build the daemons from the
-# commit (env-daemons.yml) and sign-app.sh checks the app's against those.
+# commit (env-daemons.yml).
 #
 #   ./scripts/nightly-daemons.sh <pi-env folder>     (usually the checkout's packages/env)
 #

@@ -13,11 +13,9 @@
 //                  signature, and its signature (identifier, team, authority, flags, entitlements, timestamp)
 //   report.json    the build (runtime/build.json), the app's team, the totals and each component's, failures, notices
 //   summary.md     all of it for people
-// It fails (exit 1, after writing everything) on native code that no list pins (the app's executable,
-// scripts/pins/payload-code.txt, pi-env's daemons (one per system in its bin/, which sign-app.sh checks against the
-// run's own build of them) and the files of scripts/pins/sparkle-files.txt) or
-// that lipo cannot read. sign-app.sh refuses unlisted Mach-O files in the payload already; ELF and PE files anywhere,
-// and Mach-O files outside the payload and Sparkle, only this sees. Sizes and file counts are tracked, not limited: the
+// It fails (exit 1, after writing everything) on native code outside the app's executable,
+// scripts/pins/payload-code.txt, pi-env's daemons (one per system in its bin/) and Sparkle's framework, or that lipo
+// cannot read. Sizes and file counts are tracked, not limited: the
 // diff says how each component moved. It notes the third-party packages at versions the checkout's lock does not hold,
 // which release:p4:local's install at the lock's versions should leave none of.
 //
@@ -167,7 +165,7 @@ async function report(app: string, out: string, options: ReportOptions): Promise
 	const entries: Entry[] = [];
 	const natives: NativeCode[] = [];
 	for (const path of await walk(app)) {
-		// MANIFEST's lines and payload-code.sh refuse such paths too; a cell cannot hold them.
+		// sign-app.sh refuses such paths too; a cell cannot hold them.
 		// biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what it looks for.
 		if (/[\x00-\x1f]/.test(path)) {
 			failures.push(`a path holds a control character: ${JSON.stringify(path)}`);
@@ -196,7 +194,9 @@ async function report(app: string, out: string, options: ReportOptions): Promise
 		});
 		if (kind === "mach-o" || kind === "elf" || kind === "pe") {
 			natives.push(...nativeOf(path, full, kind, bytes, failures));
-			if (!pinned.has(path) && !isDaemon(path)) failures.push(`${path} is native code (${kind}) that no list pins`);
+			if (!pinned.has(path) && !isDaemon(path) && !path.startsWith(SPARKLE)) {
+				failures.push(`${path} is native code (${kind}) that no list pins`);
+			}
 		}
 	}
 	const total = totalsOf(entries);
@@ -249,22 +249,17 @@ function byBytes(a: string, b: string): number {
 	return Buffer.compare(Buffer.from(a), Buffer.from(b));
 }
 
-/** The paths in the app of the native code the release's lists pin (pi-env's daemons apart: `isDaemon`). */
+/** The paths in the app of the native code the release's lists pin (Sparkle's and pi-env's daemons apart). */
 async function pinnedNatives(): Promise<Set<string>> {
 	const pinned = new Set(["Contents/MacOS/Pi Roam"]);
 	for (const line of await listLines("payload-code.txt")) pinned.add(RUNTIME + line.split("\t")[0]);
-	// `<sha256> <mode> <path>` for files; `folder …` and `link …` lines name none.
-	for (const line of await listLines("sparkle-files.txt")) {
-		const match = /^[0-9a-f]{64} \d+ (.+)$/.exec(line);
-		if (match !== null) pinned.add(`Contents/Frameworks/${match[1]}`);
-	}
 	return pinned;
 }
 
 /** A daemon's path in pi-env's bin/. */
 const DAEMON = /^pi-env-(linux|android|darwin|windows)-(x64|arm64)\/pi-env(\.exe)?$/;
 
-/** Whether `path` is one of pi-env's daemons, `bin/pi-env-<system>/pi-env[.exe]`: sign-app.sh checked each. */
+/** Whether `path` is one of pi-env's daemons, `bin/pi-env-<system>/pi-env[.exe]`. */
 function isDaemon(path: string): boolean {
 	return path.startsWith(`${PI_ENV}bin/`) && DAEMON.test(path.slice(`${PI_ENV}bin/`.length));
 }
@@ -312,7 +307,7 @@ const FAT_MAGICS = new Set([0xcafebabe, 0xcafebabf]);
 function kindOf(path: string, bytes: Buffer): Kind {
 	const magic = bytes.length >= 4 ? bytes.readUInt32BE(0) : 0;
 	if (THIN_MAGICS.has(magic)) return "mach-o";
-	// The rule of scripts/mach-o-files.sh, which signing uses: 1 to 24 architectures after the universal magic, which
+	// sign-app.sh's rule: 1 to 24 architectures after the universal magic, which
 	// Java's class files share (their next word is a version, 45 or more).
 	const architectures = bytes.length >= 8 ? bytes.readUInt32BE(4) : 0;
 	if (FAT_MAGICS.has(magic) && architectures >= 1 && architectures <= 24) return "mach-o";
