@@ -13,13 +13,12 @@ SWIFT_APPROACHABLE_CONCURRENCY = YES
 SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES
 
 // Ad-hoc signed, run on this Mac only. A release is signed by scripts/sign-app.sh alone, with DEVELOPMENT_TEAM and
-// CODE_SIGN_IDENTITY from scripts/release-env.sh (ERNDL-1326): no team here.
+// CODE_SIGN_IDENTITY from scripts/signing-identity.sh (ERNDL-1326): no team here.
 CODE_SIGN_STYLE = Manual
 CODE_SIGN_IDENTITY = -
 DEVELOPMENT_TEAM =
 
-// What Xcode's own builds carry; scripts/build-app.sh gives the app the commit's (scripts/build-version.sh), which
-// Sparkle orders builds by.
+// What Xcode's own builds carry; scripts/build-app.sh gives the app the commit's, which Sparkle orders builds by.
 MARKETING_VERSION = 0.1
 CURRENT_PROJECT_VERSION = 1
 GENERATE_INFOPLIST_FILE = YES

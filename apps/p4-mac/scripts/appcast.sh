@@ -3,7 +3,7 @@
 # job runs it before scripts/publish-app.sh uploads them, with Sparkle's tools (scripts/sparkle-tools.sh) and the
 # channel's EdDSA key:
 #
-#   1. the new app: its CFBundleVersion is a commit's UTC minute (scripts/build-version.sh), its SUFeedURL is
+#   1. the new app: its CFBundleVersion is a commit's UTC minute (scripts/build-app.sh), its SUFeedURL is
 #      <feed URL>, so a build is only ever published to the channel it follows, and its minimum macOS
 #      (LSMinimumSystemVersion);
 #   2. the channel's feed, in the state <channel version> says the channel is in (scripts/channel.sh's answer, which the
@@ -158,7 +158,7 @@ copy_app "$work/new.dmg" "$new_app"
 took "the new app copied"
 info="$new_app/Contents/Info.plist"
 version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$info")" || fail "$dmg holds no app with a version"
-[[ "$version" =~ ^[0-9]{12}$ ]] || fail "the app's version $version is no commit minute (scripts/build-version.sh)"
+[[ "$version" =~ ^[0-9]{12}$ ]] || fail "the app's version $version is no commit minute (scripts/build-app.sh)"
 app_feed="$(/usr/libexec/PlistBuddy -c 'Print :SUFeedURL' "$info" 2>/dev/null || true)"
 [ "$app_feed" = "$feed" ] || fail "the app follows ${app_feed:-no feed}, not $feed"
 macos="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$info")" || fail "the app names no minimum macOS"

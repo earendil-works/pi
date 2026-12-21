@@ -80,7 +80,7 @@ small file:
   macOS and Linux platform `node_modules/@esbuild/<platform>/` with the npm package's own `package.json` and
   `bin/esbuild -> ../../../../node/bin/esbuild`, which esbuild resolves (its `lib/main.js`, by
   `require.resolve("@esbuild/<platform>/bin/esbuild")`, through links). `<build>` is the build's version: its commit's
-  committer time in UTC to the minute (`202612140837`), as the Mac app's (`apps/p4-mac/scripts/build-version.sh`).
+  committer time in UTC to the minute (`202612140837`), as the Mac app's (`apps/p4-mac/scripts/build-app.sh`).
 
 A file's name says what is in it, and a name never comes back with other bytes: the Node pin, the esbuild version, the
 pi-env version and the build are in the names. Archives are gzip, not xz: `tar -xzf` works on every system the machine

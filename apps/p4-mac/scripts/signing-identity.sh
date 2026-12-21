@@ -1,7 +1,7 @@
 # shellcheck shell=bash
-# The release's signing settings (ERNDL-1326), sourced by sign-app.sh and dmg.sh from apps/p4-mac: two
-# settings with Xcode's names, as pi-roam-mac-release.yml sets them from its RELEASE_TEAM and RELEASE_IDENTITY
-# (ERNDL-1089), else from an optional .env there, which git ignores:
+# The release's signing identity (ERNDL-1326), sourced by sign-app.sh and dmg.sh from apps/p4-mac: two settings with
+# Xcode's names, as pi-roam-mac-release.yml sets them from its RELEASE_TEAM and RELEASE_IDENTITY (ERNDL-1089), else
+# from an optional .env there, which git ignores:
 #
 #   DEVELOPMENT_TEAM      the Team ID a release is signed by, e.g. 6R72WLY85S
 #   CODE_SIGN_IDENTITY    the kind of certificate, as Xcode names it: "Developer ID Application" for a release
@@ -12,30 +12,30 @@
 
 # Loads the two settings from ./.env where the environment does not set them, and checks that a team is a Team ID
 # (ten capital letters or digits): a trailing comment in .env would otherwise surface as "no identity of team … # …".
-load_release_env() {
-	if [ -f .env ]; then load_release_file || return 1; fi
+load_signing_settings() {
+	if [ -f .env ]; then load_signing_file || return 1; fi
 	# Classes, not ranges: a range like A-Z follows the locale's collation in bash 3.2 and lets lower case through.
 	local team_id='^[[:upper:][:digit:]]{10}$'
 	if [ -n "${DEVELOPMENT_TEAM:-}" ] && ! [[ $DEVELOPMENT_TEAM =~ $team_id ]]; then
-		echo "release-env: DEVELOPMENT_TEAM is no Team ID: $DEVELOPMENT_TEAM" >&2
+		echo "signing-identity: DEVELOPMENT_TEAM is no Team ID: $DEVELOPMENT_TEAM" >&2
 		return 1
 	fi
 }
 
 # Reads ./.env's settings into the environment where it does not set them.
-load_release_file() {
+load_signing_file() {
 	local line key value
 	while IFS= read -r line || [ -n "$line" ]; do
 		case "$line" in
 			'' | '#'*) continue ;;
 			DEVELOPMENT_TEAM=* | CODE_SIGN_IDENTITY=*) ;;
-			*) echo "release-env: $PWD/.env: not a signing setting: $line" >&2 && return 1 ;;
+			*) echo "signing-identity: $PWD/.env: not a signing setting: $line" >&2 && return 1 ;;
 		esac
 		key="${line%%=*}"
 		value="${line#*=}"
 		case "$value" in
 			\"*\") value="${value:1:${#value}-2}" ;;
-			\"*) echo "release-env: $PWD/.env: a quoted value runs on past its quote: $line" >&2 && return 1 ;;
+			\"*) echo "signing-identity: $PWD/.env: a quoted value runs on past its quote: $line" >&2 && return 1 ;;
 		esac
 		if [ -z "${!key+set}" ]; then export "$key=$value"; fi
 	done <.env
@@ -45,10 +45,10 @@ load_release_file() {
 # set, else the one valid code-signing identity in the keychain search list whose name starts with CODE_SIGN_IDENTITY
 # and whose certificate's Team ID (its subject's OU) is DEVELOPMENT_TEAM. None or several fail: codesign given a name
 # would pick by itself, perhaps another team's certificate of the same kind.
-release_identity() {
+signing_identity() {
 	if [ -z "${DEVELOPMENT_TEAM:-}" ] && [ -z "${CODE_SIGN_IDENTITY:-}" ]; then echo "- -" && return 0; fi
 	if [ -z "${DEVELOPMENT_TEAM:-}" ] || [ -z "${CODE_SIGN_IDENTITY:-}" ]; then
-		echo "release-env: set DEVELOPMENT_TEAM and CODE_SIGN_IDENTITY together, or neither for an ad-hoc build" >&2
+		echo "signing-identity: set DEVELOPMENT_TEAM and CODE_SIGN_IDENTITY together, or neither for an ad-hoc build" >&2
 		return 1
 	fi
 	local hash name found="" found_name="" certificates
@@ -63,7 +63,7 @@ release_identity() {
 		# The same identity in two keychains is listed twice.
 		[ "$found" != "$hash" ] || continue
 		if [ -n "$found" ]; then
-			echo "release-env: several identities $CODE_SIGN_IDENTITY of team $DEVELOPMENT_TEAM" >&2
+			echo "signing-identity: several identities $CODE_SIGN_IDENTITY of team $DEVELOPMENT_TEAM" >&2
 			return 1
 		fi
 		found="$hash"
@@ -72,7 +72,7 @@ release_identity() {
 	if [ -z "$found" ]; then
 		# `-v` lists only identities whose certificate chain is complete: a .p12 imported without Apple's Developer ID
 		# intermediate on the machine shows up as none.
-		echo "release-env: no valid identity $CODE_SIGN_IDENTITY of team $DEVELOPMENT_TEAM (a valid one needs its" \
+		echo "signing-identity: no valid identity $CODE_SIGN_IDENTITY of team $DEVELOPMENT_TEAM (a valid one needs its" \
 			"certificate chain, Apple's intermediate included, in the keychain search list)" >&2
 		return 1
 	fi

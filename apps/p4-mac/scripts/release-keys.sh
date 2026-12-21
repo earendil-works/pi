@@ -36,8 +36,8 @@ fail() {
 
 # apps/p4-mac, absolute: the script never changes folder, so the person's file arguments stay theirs.
 app="$(cd "$(dirname "$0")/.." && pwd)"
-# shellcheck source=scripts/release-env.sh
-source "$app/scripts/release-env.sh"
+# shellcheck source=scripts/signing-identity.sh
+source "$app/scripts/signing-identity.sh"
 REPO="${REPO:-earendil-works/pi}"
 # p2-mac's name: dl.earendil.com takes uploads only from a run in this environment (earendil-pkg's src/dl/config.ts),
 # so it changes there and in the workflow together.
@@ -133,7 +133,7 @@ upload_certificate() {
 	[ "$key_hash" = "$cert_hash" ] || fail "$cer is not for the key in $PENDING"
 	identity="$(subject_field commonName "$work/cert.pem")"
 	unit="$(subject_field organizationalUnitName "$work/cert.pem")"
-	# What release-env.sh's release_identity picks: the kind's name, the Team ID as the subject's OU.
+	# What signing-identity.sh's signing_identity picks: the kind's name, the Team ID as the subject's OU.
 	case "$identity" in "$kind: "*) ;; *) fail "not a $kind certificate: $identity" ;; esac
 	[ "$unit" = "$team" ] || fail "$identity is of team $unit, pi-roam-mac-release.yml signs with team $team"
 	check_chain "$work/cert.pem" "$work/ca.pem"
@@ -155,8 +155,8 @@ upload_certificate() {
 	rm -rf "$PENDING"
 	echo "  removed $PENDING"
 	# The upload is done, so only a warning: local signing (.env) needs exactly one valid identity of the team and kind.
-	if ! said="$(DEVELOPMENT_TEAM="$team" CODE_SIGN_IDENTITY="$kind" release_identity 2>&1)"; then
-		echo "warning: local release signing fails: ${said#release-env: }" >&2
+	if ! said="$(DEVELOPMENT_TEAM="$team" CODE_SIGN_IDENTITY="$kind" signing_identity 2>&1)"; then
+		echo "warning: local release signing fails: ${said#signing-identity: }" >&2
 		echo "  If it found several: after a renewal the old certificate, still valid, is in your login keychain" \
 			"too; delete it in Keychain Access." >&2
 	fi

@@ -89,7 +89,7 @@ jobs:
           STAMP: ${{ inputs.stamp }}
         run: |
           if [ "$STAMP" = true ]; then
-            # The commit's time, as the Mac app and dl's manifest name the build (apps/p4-mac/scripts/build-version.sh).
+            # The commit's time, as the Mac app and dl's manifest name the build (apps/p4-mac/scripts/build-app.sh).
             PI_ENV_BUILD="$(TZ=UTC git log -1 --format=%cd --date=format-local:%Y%m%d%H%M)"
             export PI_ENV_BUILD
           fi

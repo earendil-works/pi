@@ -5,7 +5,7 @@
 
 test_it_writes_build_dist_pi_roam_dmg() {
 	mkdir -p "$scratch/tree/scripts" "$scratch/tree/Config"
-	cp scripts/dmg.sh scripts/release-env.sh scripts/bounded "$scratch/tree/scripts/"
+	cp scripts/dmg.sh scripts/signing-identity.sh scripts/bounded "$scratch/tree/scripts/"
 	cp Config/App.xcconfig "$scratch/tree/Config/"
 	sparkle_app "$scratch/app/Pi Roam.app"
 	sign_sparkle_app "$scratch/app/Pi Roam.app"

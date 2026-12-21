@@ -174,9 +174,10 @@ DEVELOPMENT_TEAM=6R72WLY85S
 CODE_SIGN_IDENTITY="Developer ID Application"
 ```
 
-The scripts sign with the one valid identity of that kind whose certificate is that team's (`scripts/release-env.sh`),
-with the hardened runtime and a secure timestamp, and checks each signature it made (the team, the hardened runtime,
-the timestamp, the entitlements). Only these scripts sign a release; Xcode's own builds stay ad hoc without the hardened runtime (ERNDL-1326, decision 1). The app's entitlements
+The scripts sign with the one valid identity of that kind whose certificate is that team's
+(`scripts/signing-identity.sh`), with the hardened runtime and a secure timestamp, and `sign-app.sh` checks each
+signature it made (the team, the hardened runtime, the timestamp, the entitlements). Only these scripts sign a release;
+Xcode's own builds stay ad hoc without the hardened runtime (ERNDL-1326, decision 1). The app's entitlements
 (`App/Pi.entitlements`) are the camera and the microphone, which the hardened runtime refuses without them, and Apple
 events, contacts, calendars (and reminders), photos and location, for the programs the agents run in the Pi's shell, which
 the system attributes to the app (their usage strings are in `Config/App.xcconfig`); Node's
@@ -199,9 +200,9 @@ test plan ("Starting the Pi", below):
   piece's daemon and the Node piece's esbuild; and `build.json`, which build this is.
 - `scripts/build-app.sh` makes the Release app without signing it and puts the payload in. `PI_FEED_URL` and
   `PI_SPARKLE_PUBLIC_KEY` in the environment, the update channel's appcast and EdDSA public key, go into its
-  `Info.plist`: both, or neither for an app with no updater; one alone fails the build. Its version is the commit's
-  (`scripts/build-version.sh`): `CFBundleVersion` the committer time in UTC to the minute (`202612100214`), which
-  Sparkle orders builds by, the short version that day (`2026.12.10`).
+  `Info.plist`: both, or neither for an app with no updater; one alone fails the build. Its version is the commit's:
+  `CFBundleVersion` the committer time in UTC to the minute (`202612100214`), which Sparkle orders builds by, the short
+  version that day (`2026.12.10`).
 - `scripts/sign-app.sh <app>` signs under the release's signing policy. Before the first signature it checks the app
   against ordinary packaging mistakes: no special file, no link leaving its folder, the update policy, the bundle id,
   the pinned Node, and native code (Mach-O, ELF, PE) only where it belongs (the app's executable, Sparkle, the payload's

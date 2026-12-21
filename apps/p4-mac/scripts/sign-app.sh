@@ -17,14 +17,14 @@
 # signature: its identifier, its entitlements exactly as listed, and for a release the team, the hardened runtime and a
 # secure timestamp.
 #
-# The identity is the one DEVELOPMENT_TEAM and CODE_SIGN_IDENTITY name (scripts/release-env.sh); neither signs ad hoc.
-# A run that fails after its first signature leaves the app half signed: sign the unsigned app again.
+# The identity is the one DEVELOPMENT_TEAM and CODE_SIGN_IDENTITY name (scripts/signing-identity.sh); neither signs ad
+# hoc. A run that fails after its first signature leaves the app half signed: sign the unsigned app again.
 #
 #   ./scripts/sign-app.sh <Pi Roam.app>
 set -euo pipefail
 unset CDPATH
 [ $# = 1 ] || {
-	echo "usage: sign-app.sh <Pi Roam.app> (the identity: scripts/release-env.sh)" >&2
+	echo "usage: sign-app.sh <Pi Roam.app> (the identity: scripts/signing-identity.sh)" >&2
 	exit 1
 }
 fail() {
@@ -35,9 +35,9 @@ fail() {
 app="$(cd "$1" && pwd -P)"
 cd "$(dirname "$0")/.."
 source scripts/pins/pins.env
-source scripts/release-env.sh
-load_release_env || exit 1
-resolved="$(release_identity)" || exit 1
+source scripts/signing-identity.sh
+load_signing_settings || exit 1
+resolved="$(signing_identity)" || exit 1
 identity="${resolved%% *}"
 runtime="$app/Contents/Resources/runtime"
 sparkle="$app/Contents/Frameworks/Sparkle.framework"

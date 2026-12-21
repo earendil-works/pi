@@ -3,7 +3,7 @@
 # decides whether a run publishes, and its publish-app job, which asks again once it holds the channel's lock (another
 # run may have published meanwhile); publish-cli asks the same of pi-roam's channel (apps/p4/docs/install.md), whose
 # version is its manifest's build, by the same rule. A commit is newer when it is ahead of the channel's commit in git's
-# history and its version (scripts/build-version.sh: its committer minute in UTC, read from GitHub) is higher too, as
+# history and its version (scripts/build-app.sh: its committer minute in UTC, read from GitHub) is higher too, as
 # Sparkle orders builds and scripts/appcast.sh requires: a child committed in its parent's minute is not newer and waits
 # for the next commit. Prints one line, `<word> <version>: <why>`: the channel's version is `none` while it has no
 # build, and the publish-app job hands it to scripts/appcast.sh as the state the channel's feed must be in. The words:

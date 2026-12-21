@@ -35,7 +35,7 @@ test_a_folder_another_account_cannot_enter_fails() {
 }
 
 # Signs as a release of team ABCDE12345, with the channel given as `$1` and `$2`, by a stand-in identity: `security`
-# first on the PATH, which shows a self-signed certificate of that team, as release-env.sh asks for it.
+# first on the PATH, which shows a self-signed certificate of that team, as signing-identity.sh asks for it.
 release() {
 	local certificate="$scratch/certificate.pem" sha1
 	/usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -days 1 -keyout "$scratch/key.pem" -out "$certificate" \
