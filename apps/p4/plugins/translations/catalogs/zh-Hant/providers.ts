@@ -102,7 +102,7 @@ export const catalog = {
 		checkNoModels: "未列出任何模型。",
 		checkCompatibleApi:
 			"須使用下列其中一種 API：openai-completions、openai-responses、anthropic-messages、google-generative-ai、mistral-conversations。",
-		checkNoAddress: "需要網址（baseUrl），設定在供應商上或每個模型上。",
+		checkNoAddress: "需要在供應商或每個模型上設定網址（baseUrl）。",
 		checkAddress: "網址須以 http:// 或 https:// 開頭。",
 		compatibleName: "相容端點",
 		compatibleKey: "API 金鑰",

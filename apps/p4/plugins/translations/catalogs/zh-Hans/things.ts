@@ -47,7 +47,7 @@ export const catalog = {
 		ownersOnly: "只有所有者可以执行此操作。",
 		ownerNotRemoved: "不能在此移除所有者。",
 		personPluginManaged: "此用户由插件管理。",
-		personLocallyManaged: "此用户在 Pi 中管理。",
+		personLocallyManaged: "此用户由 Pi 管理。",
 		machineOwnerStays: "此 Pi 自身的所有者始终是所有者：所有者链接以其身份登录。",
 		fromAboveOnly: "此处只能停用或启用继承的条目。",
 		staysPrivate: "只要其智能体在此位置之外拥有角色，此位置就保持私有。",

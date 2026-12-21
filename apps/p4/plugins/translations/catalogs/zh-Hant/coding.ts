@@ -127,7 +127,7 @@ export const catalog = {
 		rename: "重新命名",
 		newThing: "新增…",
 		openSettings: "開啟設定",
-		openRowMenu: "開啟列選單",
+		openRowMenu: "開啟此列的選單",
 		newSession: "新增工作階段",
 		pinSession: "釘選工作階段",
 		unpinSession: "取消釘選工作階段",

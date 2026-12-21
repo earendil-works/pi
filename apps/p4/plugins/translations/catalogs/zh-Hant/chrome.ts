@@ -59,7 +59,7 @@ export const catalog = {
 		noChanges: "沒有待套用的變更",
 		applyChanges: (count: number) => `套用 ${count} 項變更`,
 		applying: "套用中…",
-		restartFiles: "伺服器啟動後，基礎檔案已有變更；重新啟動即可套用：",
+		restartFiles: "伺服器啟動後，基礎程式碼檔案已有變更；重新啟動即可套用：",
 		restart: "重新啟動",
 		restarting: "重新啟動中…",
 		restartAsk: "要重新啟動伺服器嗎？",

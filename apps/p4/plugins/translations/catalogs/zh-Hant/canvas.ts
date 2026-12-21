@@ -9,7 +9,7 @@ export const catalog = {
 	locale: "zh-Hant",
 	messages: {
 		kindTitle: "白板",
-		tickRead: "查看",
+		tickRead: "檢視",
 		tickDraw: "繪圖",
 		tickWipe: "清除白板",
 		tickSnapshot: "保留快照",

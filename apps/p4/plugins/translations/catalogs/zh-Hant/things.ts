@@ -150,7 +150,7 @@ export const catalog = {
 		textSplitsCharacter: "取代會將一個字元拆開。",
 		textMoved: "文字在此期間已重新編排：請再試一次。",
 		textAgent: "代理",
-		textNotFound: "要取代的文字不在文字中。",
-		textNotUnique: "要取代的文字在文字中出現不只一次。",
+		textNotFound: "要取代的文字不在這段文字中。",
+		textNotUnique: "要取代的文字在這段文字中出現不只一次。",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

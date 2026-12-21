@@ -33,7 +33,7 @@ export const catalog = {
 		already: "已在清單中。",
 		tooMany: "最多 32 個主機名稱。",
 		signInElsewhere: "從另一部裝置登入",
-		offerHost: "在這裡新增主機名稱後，其他裝置即可透過反向 Proxy 或通道轉送到此 Pi 的主機名稱連線到它。",
+		offerHost: "在這裡新增主機名稱後，其他裝置即可透過反向 Proxy 或通道轉送過來的主機名稱連線到此 Pi。",
 		offerOpen: "新增主機名稱",
 	} satisfies MessagesOf<typeof messages>,
 } satisfies Translation;

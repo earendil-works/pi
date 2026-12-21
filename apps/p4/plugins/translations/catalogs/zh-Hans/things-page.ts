@@ -257,7 +257,7 @@ export const catalog = {
 		linkJoins: "加入群组",
 		linkCame: "通过此链接加入",
 		linkShow: "显示链接",
-		linkNotKept: "此链接创建时尚不支持再次显示链接。如需再次共享，请新建一个链接。",
+		linkNotKept: "此链接创建时，尚不支持再次显示链接。如需再次共享，请新建一个链接。",
 		revoke: "撤销",
 		revokeOpen: "撤销…",
 		revokeLink: (name: string) => `撤销“${name}”…`,

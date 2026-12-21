@@ -13,7 +13,7 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.auth": {
 			title: "登入方式",
-			description: "與外部服務的登入流程：登入嘗試及其表單，以及 Pi 自己的回呼網址所接收的瀏覽器返回。",
+			description: "與外部服務的登入流程：登入嘗試及其表單，以及 Pi 自己的回呼網址所接收的瀏覽器導回。",
 		},
 		"pi.backup": {
 			title: "備份",
@@ -120,7 +120,7 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.public-address": {
 			title: "公開網址",
-			description: "除了 localhost 之外此 Pi 會回應的主機名稱，例如反向 Proxy 或通道轉送到它的主機名稱。",
+			description: "除了 localhost 之外，此 Pi 會回應的主機名稱，例如反向 Proxy 或通道轉送到它的主機名稱。",
 		},
 		"pi.radius": {
 			title: "Radius",

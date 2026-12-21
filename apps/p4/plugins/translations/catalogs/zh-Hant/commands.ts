@@ -60,7 +60,7 @@ export const catalog = {
 		editorFileHeld: (path: string, problems: string) =>
 			`無法讀取 ${path}：${problems}。目前沿用其最後一次有效的按鍵設定。`,
 		editorFileUnread: (path: string, problems: string) => `無法讀取 ${path}：${problems}。`,
-		editorFileKept: (path: string) => `${path} 中有無法使用的編輯；目前沿用其最後一次有效的按鍵設定。`,
+		editorFileKept: (path: string) => `${path} 中有無法使用的變更；目前沿用其最後一次有效的按鍵設定。`,
 		editorPiSkipped: (path: string, command: string, reason: string) => `${path} 略過了 ${command}：${reason}`,
 		editorUnknown: "沒有外掛程式宣告此指令",
 		editorUnknownGroup: "未由任何外掛程式宣告",

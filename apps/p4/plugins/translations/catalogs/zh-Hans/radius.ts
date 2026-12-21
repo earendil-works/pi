@@ -82,7 +82,7 @@ export const catalog = {
 		addToPi: "添加到 Pi",
 		addMachine: "添加机器",
 		addHint:
-			"在要添加的机器上运行以下任一命令。它会安装 Radius 代理程序（pi-env），将该机器连接到 Radius。之后它会显示在此处你的机器中；开关开启时，也会自动显示在 Pi 中。",
+			"在要添加的机器上运行以下任一命令。它会安装 Radius 代理程序（pi-env），将该机器连接到 Radius。之后它会显示在此处的机器列表中；开关开启时，也会自动显示在 Pi 中。",
 		asking: "正在向 Radius 申请注册码…",
 		expires: (at: string) => `此注册码只能使用一次，有效期至 ${formatTime(at, MOMENT)}。`,
 		shell: "macOS 和 Linux",
