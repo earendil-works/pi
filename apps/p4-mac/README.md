@@ -363,6 +363,22 @@ environment (earendil-pkg's `src/dl/config.ts`; it still takes the file's former
 run under the new one has published): GitHub's token names the run's top-level workflow, so a publish reached from any
 other workflow is refused, and the file keeps its name.
 
+`scripts/release-keys.sh` uploads those keys as the environment's secrets, each checked first:
+
+- `request-certificate` makes the signing key and a CSR to upload to Apple; `upload-certificate <file.cer>` checks
+  Apple's certificate against that key, the workflow's team and kind, and Apple's Developer ID G2 intermediate (its
+  chain to the Apple roots macOS trusts), then uploads both. It also imports them into the login keychain (the backup,
+  and local release signing through `.env`), warns unless local signing then finds exactly that one identity (after a
+  renewal the old certificate is there too: delete it), and deletes the pending key.
+- `upload-notary-key <AuthKey_ID.p8> <issuer ID>` uploads an App Store Connect API key once notarytool accepted it.
+- `upload-sparkle-key` uploads the Sparkle key in the login keychain, only when its public key is the workflow's. It
+  never makes one: a new key would stop the installed apps' updates.
+- `create-environment` creates the environment with deployments from main only; `status` lists which secrets
+  are uploaded and when, never their values.
+
+Run it yourself in a terminal, not through an agent: the keys go from files and the keychain straight into `gh secret
+set`, never to the output. Its header lists the commands.
+
 The app moves between the jobs as `scripts/app-zip.sh`'s zip, checked by its sha256 and its names (all inside
 `Pi Roam.app/`) before it is unpacked into a fresh folder; Pi Roam's build as `pi-roam-build.tar`, which `build-app`
 and `publish-cli` check the same way with `scripts/unpack-build.sh` (only the manifest and its pieces, no link); the

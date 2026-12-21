@@ -33,7 +33,7 @@
 # when check says the run publishes. sign holds the certificate and the notary key, publish-app the channel's Sparkle
 # key and GitHub's OIDC token for dl, publish-cli only that token (dl takes pi-roam only from that environment). No
 # other job holds a key. dl takes the channels of pi-mac-dev and pi-roam only from this file on main in that
-# environment, so its name stays.
+# environment, so its name stays. apps/p4-mac/scripts/release-keys.sh uploads the keys.
 #
 # A run of any other ref builds, tests and checks the app the same way, signed ad hoc: `gh workflow run
 # pi-roam-mac-release.yml --ref <branch or tag>`. Pull requests and pushes can be added as triggers (`pull_request` and
