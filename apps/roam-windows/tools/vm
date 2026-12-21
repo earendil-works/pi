@@ -573,7 +573,10 @@ if ('$FEED') { \$channel = @{ Channel = '$FEED' } }
 if (\$bundles.Count -ne 1) { throw ('pack.ps1 wrote ' + \$bundles.Count + ' bundles, not one') }
 & '$REMOTE\\Package\\sign.ps1' -Path \$bundles[0].FullName -Thumbprint \$cert.Thumbprint
 'bundle: ' + \$bundles[0].FullName" | tee "$log" || {
-		code=${PIPESTATUS[0]}
+		# PowerShell's code when it failed, else the pipeline's (tee's: a log that could not be written).
+		local statuses=("${PIPESTATUS[@]}")
+		code=${statuses[0]}
+		[ "$code" != 0 ] || code=${statuses[1]}
 		rm -f "$log"
 		exit "$code"
 	}
