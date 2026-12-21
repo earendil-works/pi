@@ -16,9 +16,8 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 MAC=$HERE/../../roam-mac/App
 WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
-
-# variants.conf's value of $1.
-conf() { sed -n "s/^$1 = //p" "$HERE/variants.conf"; }
+# shellcheck source=variant.sh
+. "$HERE/variant.sh"
 
 # The SVG $1 with every fill $2, at $3 (`` for the SVG as it is).
 art() {
@@ -37,10 +36,22 @@ logo() {
 }
 
 # variant <variant> <svg> <plated fill> <unplated fill> <light unplated fill>; a fill of `` keeps the SVG's colours.
+# The variant's logos folder is emptied first, so it must be one folder of Assets (Assets/<name>), and its icon a file
+# name: anything else fails before anything is removed or written.
 variant() {
-	local out icon plated=$WORK/plated.svg unplated=$WORK/unplated.svg light=$WORK/light.svg scale size
-	out=$HERE/$(conf "PI_LOGOS_$1")
-	icon=$HERE/../Pi/Assets/$(conf "PI_ICON_$1")
+	local logos icon out plated=$WORK/plated.svg unplated=$WORK/unplated.svg light=$WORK/light.svg scale size
+	logos=$(variant_value LOGOS "$1")
+	icon=$(variant_value ICON "$1")
+	[[ $logos =~ ^Assets/[A-Za-z0-9_-]+$ ]] || {
+		echo "logos: PI_LOGOS_$1 is $logos, not Assets/<name>" >&2
+		exit 1
+	}
+	[[ $icon =~ ^[A-Za-z0-9_-]+\.ico$ ]] || {
+		echo "logos: PI_ICON_$1 is $icon, not <name>.ico" >&2
+		exit 1
+	}
+	out=$HERE/$logos
+	icon=$HERE/../Pi/Assets/$icon
 	art "$2" "$3" "$plated"
 	art "$2" "$4" "$unplated"
 	art "$2" "$5" "$light"
