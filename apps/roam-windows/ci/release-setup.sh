@@ -1,19 +1,24 @@
 #!/usr/bin/env bash
 # Sets up what pi-roam-windows-release.yml signs and publishes with (ERNDL-1327, ERNDL-1710): its two GitHub
-# environments, and the Azure identity its release job signs in as, allowed to sign with Earendil Inc.'s Artifact
-# Signing certificate profile. The Windows counterpart of apps/p2-mac/scripts/release-secrets.sh, but nothing secret
-# passes through it: azure/login trades the job's GitHub OIDC token for the identity's token (a federated credential),
-# so pi-windows-release holds three IDs and no secret, and this script handles IDs and names only. Two people run it:
+# environments, one per variant (README, "Variants"), and the Azure identity their release jobs sign in as, allowed to
+# sign with Earendil Inc.'s Artifact Signing certificate profile. The Windows counterpart of
+# apps/roam-mac/scripts/release-keys.sh, but nothing secret passes through it: azure/login trades the job's GitHub OIDC
+# token for the identity's token (a federated credential per environment), so each environment holds three IDs and no
+# secret, and this script handles IDs and names only. The environments' names are the workflow's DEV_ENVIRONMENT
+# (pi-roam-windows-dev-release: Pi Roam Dev's nightly and test) and PUBLIC_ENVIRONMENT (pi-roam-windows-release: Pi
+# Roam's stable). Two people run it:
 #
 #   an admin of the repository (GitHub), first and last:
-#     ci/release-setup.sh environments     create pi-windows-release and pi-windows-nightly-publish, deploying from
-#                                          main only
-#     then pi-windows-release's variables AZURE_CLIENT_ID, AZURE_TENANT_ID and AZURE_SUBSCRIPTION_ID with
+#     ci/release-setup.sh environments     create both environments, deploying from main only; the public one with the
+#                                          signed-in gh user among its required reviewers (self-review allowed, so one
+#                                          person can approve their own run; more reviewers in the repository's
+#                                          Settings, Environments), the dev one with none set here
+#     then each environment's variables AZURE_CLIENT_ID, AZURE_TENANT_ID and AZURE_SUBSCRIPTION_ID with
 #     `gh variable set`, as azure prints the commands with the IDs
 #   someone who may register apps in the Azure tenant and assign roles on the profile, after `az login`:
 #     ci/release-setup.sh azure            check the account and the profile (Active, its subject, the account's URI),
 #                                          then make or reuse the app registration, its service principal, its
-#                                          federated credential for pi-windows-release and its role on the profile
+#                                          federated credential for each environment and its role on the profile
 #   anyone:
 #     ci/release-setup.sh status           what is set up, by name (with az signed in, the Azure side too, and
 #                                          whether the workflow's constants are the account's and the profile's)
@@ -24,39 +29,53 @@
 # artifact-signing extension on first use). Docs: Microsoft Learn's "Assign roles in Artifact Signing", "Set up signing
 # integrations to use Artifact Signing", "az artifact-signing", "Create a trust relationship between an app and an
 # external identity provider" and "Authenticate to Azure from GitHub Actions by OpenID Connect"; GitHub Docs' "REST API
-# endpoints for deployment environments", "... for deployment branch policies" and "OpenID Connect reference".
+# endpoints for deployment environments" (required reviewers among them), "... for deployment branch policies" and
+# "OpenID Connect reference".
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 REPO="${REPO:-earendil-works/pi}"
-RELEASE=pi-windows-release
-PUBLISH=pi-windows-nightly-publish
 ACCOUNT="${ARTIFACT_SIGNING_ACCOUNT:-earendilcodesigning}"
 PROFILE="${ARTIFACT_SIGNING_PROFILE:-earendil-public}"
 WORKFLOW=../../.github/workflows/pi-roam-windows-release.yml
-# The identity: one app registration of this name, its service principal, and one federated credential that takes
-# GitHub's tokens for jobs in pi-windows-release (the token's `sub` in the repository's default format).
-APP_NAME="$REPO $RELEASE"
-CREDENTIAL="$RELEASE"
+# The identity: one app registration of this name for both variants, its service principal, and one federated
+# credential per environment, named after it, that takes GitHub's tokens for jobs in that environment (the token's
+# `sub` in the repository's default format).
+APP_NAME="$REPO pi-roam-windows"
 ISSUER=https://token.actions.githubusercontent.com
-SUBJECT="repo:$REPO:environment:$RELEASE"
 AUDIENCE=api://AzureADTokenExchange
 # A built-in role, called Trusted Signing Certificate Profile Signer before; its ID stays.
 ROLE_NAME="Artifact Signing Certificate Profile Signer"
 ROLE_ID=2837e146-70d7-4cfd-ad55-7efa6464f958
+# An environment's branch policy that deploys from its branch policies only, as GitHub states it.
+MAIN_ONLY='{"protected_branches":false,"custom_branch_policies":true}'
 
 fail() {
 	echo "release-setup: $*" >&2
 	exit 1
 }
 
-environments() {
-	oidc_subject || fail "the federated credential's subject would not match (above)"
-	main_only "$RELEASE"
-	main_only "$PUBLISH"
+# Prints the workflow's setting $1 (a top-level `env:` entry).
+workflow_setting() {
+	local value
+	value="$(sed -n "s/^  $1: //p" "$WORKFLOW")"
+	[ -n "$value" ] || fail "pi-roam-windows-release.yml sets no $1"
+	echo "$value"
 }
 
-# Fails, saying why, unless GitHub's tokens for an environment's jobs have the subject the federated credential names:
+DEV_ENVIRONMENT="$(workflow_setting DEV_ENVIRONMENT)"
+PUBLIC_ENVIRONMENT="$(workflow_setting PUBLIC_ENVIRONMENT)"
+
+# The subject of GitHub's tokens for jobs in environment $1, which its federated credential names.
+token_subject() { echo "repo:$REPO:environment:$1"; }
+
+environments() {
+	oidc_subject || fail "the federated credentials' subjects would not match (above)"
+	protect "$DEV_ENVIRONMENT" null
+	protect "$PUBLIC_ENVIRONMENT" "$(gh api user --jq .id)"
+}
+
+# Fails, saying why, unless GitHub's tokens for an environment's jobs have the subject the federated credentials name:
 # the default format with the repository's name (immutable subjects, opted into, name its IDs too).
 oidc_subject() {
 	local template
@@ -64,28 +83,46 @@ oidc_subject() {
 	if ! jq -e --arg prefix "repo:$REPO" \
 		'.use_default and (.use_immutable_subject | not) and (.sub_claim_prefix // $prefix) == $prefix' \
 		<<<"$template" >/dev/null; then
-		echo "release-setup: $REPO's OIDC subject is not $SUBJECT's format: $template" >&2
+		echo "release-setup: $REPO's OIDC subject is not $(token_subject "<environment>")'s format: $template" >&2
 		return 1
 	fi
 }
 
-# Makes environment $1 deploy from the branch main only, or says it does already. Another branch or tag allowed fails.
-main_only() {
-	local policy policies others
-	policy="$(environment_policy "$1")"
-	case "$policy" in
-		'{"protected_branches":false,"custom_branch_policies":true}')
-			echo "$1: deploys from its branch policies only (unchanged)"
-			;;
-		*)
-			gh api -X PUT "repos/$REPO/environments/$1" --input - >/dev/null <<-EOF
-				{ "deployment_branch_policy": { "protected_branches": false, "custom_branch_policies": true } }
-			EOF
-			if [ "$policy" = none ]; then echo "$1: created, deploying from its branch policies only"; else
-				echo "$1: deploys from its branch policies only (was ${policy/null/any branch})"
-			fi
-			;;
-	esac
+# Makes environment $1 deploy from the branch main only and, given a GitHub user's ID $2 (null: none), have that user
+# among its required reviewers, self-review allowed so one person can approve a run they started; or says it does
+# already. Reviewers it has stay: a PUT sets an environment's whole protection, so it names them again. Another branch
+# or tag allowed fails.
+protect() {
+	local environment policy reviewed policies others
+	environment="$(environment_settings "$1")"
+	policy="$(jq -rc 'if . == {} then "none" else .deployment_branch_policy end' <<<"$environment")"
+	reviewed="$(jq --argjson me "$2" '$me == null or any(.protection_rules[]?; .type == "required_reviewers"
+		and (.prevent_self_review | not) and any(.reviewers[]; .type == "User" and .reviewer.id == $me))' \
+		<<<"$environment")"
+	if [ "$policy" = "$MAIN_ONLY" ] && [ "$reviewed" = true ]; then
+		echo "$1: deploys from its branch policies only (unchanged)"
+	else
+		jq -c --argjson me "$2" --argjson policy "$MAIN_ONLY" '[.protection_rules[]?
+			| select(.type == "required_reviewers")] as $rules
+			| ([$rules[].reviewers[] | { type, id: .reviewer.id }] + if $me then [{ type: "User", id: $me }] else [] end
+				| unique_by([.type, .id])) as $reviewers
+			| { deployment_branch_policy: $policy }
+			+ if $reviewers == [] then {} else {
+				reviewers: $reviewers,
+				prevent_self_review: (if $me then false else ($rules[0].prevent_self_review // false) end) } end' \
+			<<<"$environment" | gh api -X PUT "repos/$REPO/environments/$1" --input - >/dev/null
+		case "$policy" in
+			none) echo "$1: created, deploying from its branch policies only" ;;
+			"$MAIN_ONLY") echo "$1: deploys from its branch policies only (unchanged)" ;;
+			*) echo "$1: deploys from its branch policies only (was ${policy/null/any branch})" ;;
+		esac
+	fi
+	if [ "$2" != null ]; then
+		if [ "$reviewed" = true ]; then echo "$1: you among its required reviewers, self-review allowed (unchanged)"; else
+			echo "$1: you added to its required reviewers, self-review allowed (more in the repository's Settings," \
+				"Environments, $1, Required reviewers)"
+		fi
+	fi
 	policies="$(branch_policies "$1")"
 	if grep -qx "branch main" <<<"$policies"; then echo "$1: branch main (unchanged)"; else
 		gh api -X POST "repos/$REPO/environments/$1/deployment-branch-policies" -f name=main -f type=branch >/dev/null
@@ -95,12 +132,12 @@ main_only() {
 	[ -z "$others" ] || fail "$1 also deploys from $others: remove that in the repository's Settings, Environments"
 }
 
-# Environment $1's deployment branch policy as GitHub states it (`null`: any branch), `none` when it does not exist.
-environment_policy() {
+# Environment $1 as GitHub lists it (its branch policy, `null` for any branch, and its protection rules), `{}` when it
+# does not exist.
+environment_settings() {
 	local pages
 	pages="$(gh api --paginate "repos/$REPO/environments?per_page=100")" || exit 1
-	jq -rsc --arg name "$1" '[.[].environments[] | select(.name == $name) | .deployment_branch_policy] |
-		if length == 0 then "none" else .[0] end' <<<"$pages"
+	jq -sc --arg name "$1" '[.[].environments[] | select(.name == $name)] | .[0] // {}' <<<"$pages"
 }
 
 # Environment $1's branch policies, a line `<type> <name>` each.
@@ -132,15 +169,19 @@ azure() {
 	else
 		echo "  service principal: object ID $principal_id (unchanged)"
 	fi
-	find_credential
-	if [ -z "$credential" ]; then
-		az ad app federated-credential create --id "$app_id" -o json --parameters "$(jq -cn \
-			--arg name "$CREDENTIAL" --arg issuer "$ISSUER" --arg subject "$SUBJECT" --arg audience "$AUDIENCE" \
-			'{ name: $name, issuer: $issuer, subject: $subject, audiences: [$audience] }')" >/dev/null
-		echo "  federated credential $CREDENTIAL: created, for $SUBJECT"
-	else
-		echo "  federated credential $credential: for $SUBJECT (unchanged)"
-	fi
+	local environment
+	for environment in "$DEV_ENVIRONMENT" "$PUBLIC_ENVIRONMENT"; do
+		find_credential "$environment"
+		if [ -z "$credential" ]; then
+			az ad app federated-credential create --id "$app_id" -o json --parameters "$(jq -cn \
+				--arg name "$environment" --arg issuer "$ISSUER" --arg subject "$(token_subject "$environment")" \
+				--arg audience "$AUDIENCE" '{ name: $name, issuer: $issuer, subject: $subject, audiences: [$audience] }')" \
+				>/dev/null
+			echo "  federated credential $environment: created, for $(token_subject "$environment")"
+		else
+			echo "  federated credential $credential: for $(token_subject "$environment") (unchanged)"
+		fi
+	done
 	find_assignment
 	if [ -z "$assignment" ]; then
 		az role assignment create --assignee-object-id "$principal_id" --assignee-principal-type ServicePrincipal \
@@ -149,13 +190,15 @@ azure() {
 	else
 		echo "  role $ROLE_NAME on $PROFILE: assigned (unchanged)"
 	fi
-	cat <<-EOF
-
-		For the repository's admin (after ci/release-setup.sh environments):
-		  gh variable set AZURE_CLIENT_ID --env $RELEASE --repo $REPO --body $app_id
-		  gh variable set AZURE_TENANT_ID --env $RELEASE --repo $REPO --body $tenant
-		  gh variable set AZURE_SUBSCRIPTION_ID --env $RELEASE --repo $REPO --body $subscription
-	EOF
+	echo
+	echo "For the repository's admin (after ci/release-setup.sh environments):"
+	for environment in "$DEV_ENVIRONMENT" "$PUBLIC_ENVIRONMENT"; do
+		cat <<-EOF
+			  gh variable set AZURE_CLIENT_ID --env $environment --repo $REPO --body $app_id
+			  gh variable set AZURE_TENANT_ID --env $environment --repo $REPO --body $tenant
+			  gh variable set AZURE_SUBSCRIPTION_ID --env $environment --repo $REPO --body $subscription
+		EOF
+	done
 }
 
 # Reads az's signed-in tenant and subscription into $tenant and $subscription; fails when az is not signed in.
@@ -224,17 +267,18 @@ find_principal() {
 	principal_id="$(az ad sp list --filter "appId eq '$app_id'" -o json | jq -r '.[].id')"
 }
 
-# The name of the app's federated credential for $SUBJECT into $credential, empty when there is none. One for the
-# subject with other audiences, or the name taken by another subject, fails.
+# The name of the app's federated credential for environment $1's tokens into $credential, empty when there is none.
+# One for the subject with other audiences, or the environment's name taken by another subject, fails.
 find_credential() {
-	local credentials
+	local credentials subject
+	subject="$(token_subject "$1")"
 	credentials="$(az ad app federated-credential list --id "$app_id" -o json)"
-	credential="$(jq -r --arg issuer "$ISSUER" --arg subject "$SUBJECT" --arg audience "$AUDIENCE" \
+	credential="$(jq -r --arg issuer "$ISSUER" --arg subject "$subject" --arg audience "$AUDIENCE" \
 		'.[] | select(.issuer == $issuer and .subject == $subject) |
 		if .audiences == [$audience] then .name else error("\(.name) has audiences \(.audiences)") end' \
-		<<<"$credentials")" || fail "the federated credential for $SUBJECT must have only the audience $AUDIENCE"
-	[ -n "$credential" ] || ! jq -e --arg name "$CREDENTIAL" 'any(.[]; .name == $name)' <<<"$credentials" >/dev/null ||
-		fail "the app's federated credential $CREDENTIAL is not for $SUBJECT"
+		<<<"$credentials")" || fail "the federated credential for $subject must have only the audience $AUDIENCE"
+	[ -n "$credential" ] || ! jq -e --arg name "$1" 'any(.[]; .name == $name)' <<<"$credentials" >/dev/null ||
+		fail "the app's federated credential $1 is not for $subject"
 }
 
 # The role assignment of $ROLE_ID to the service principal on the profile into $assignment, empty when there is none.
@@ -247,15 +291,19 @@ find_assignment() {
 
 status() {
 	echo "$REPO"
-	oidc_subject && echo "  OIDC subject of $RELEASE's jobs: $SUBJECT"
-	local environment policy variables
-	for environment in "$RELEASE" "$PUBLISH"; do
-		policy="$(environment_policy "$environment")"
-		case "$policy" in
+	oidc_subject && echo "  OIDC subject of an environment's jobs: $(token_subject "<environment>")"
+	local environment settings variables
+	for environment in "$DEV_ENVIRONMENT" "$PUBLIC_ENVIRONMENT"; do
+		settings="$(environment_settings "$environment")"
+		case "$(jq -rc 'if . == {} then "none" else .deployment_branch_policy end' <<<"$settings")" in
 			none) echo "  $environment: missing" && continue ;;
 			null) echo "  $environment: deploys from any branch" ;;
 			*) echo "  $environment: deploys from $(branch_policies "$environment" | paste -sd, -)" ;;
 		esac
+		jq -r '[.protection_rules[]? | select(.type == "required_reviewers")][0] // null
+			| if . == null then "    required reviewers: none" else "    required reviewers: \([.reviewers[]
+				| .reviewer.login // .reviewer.slug] | join(", ")) (self-review \(if .prevent_self_review then
+				"prevented" else "allowed" end))" end' <<<"$settings"
 		variables="$(gh variable list --env "$environment" --repo "$REPO" --json name |
 			jq -r '[.[].name] | join(", ")')"
 		echo "    variables: ${variables:-none}"
@@ -271,8 +319,10 @@ status() {
 	echo "app registration \"$APP_NAME\": client ID $app_id"
 	find_principal
 	if [ -z "$principal_id" ]; then echo "  service principal: missing" && return; fi
-	find_credential
-	echo "  federated credential for $SUBJECT: ${credential:-missing}"
+	for environment in "$DEV_ENVIRONMENT" "$PUBLIC_ENVIRONMENT"; do
+		find_credential "$environment"
+		echo "  federated credential for $(token_subject "$environment"): ${credential:-missing}"
+	done
 	find_assignment
 	if [ -n "$assignment" ]; then echo "  role $ROLE_NAME on $PROFILE: assigned"; else
 		echo "  role $ROLE_NAME on $PROFILE: missing"
