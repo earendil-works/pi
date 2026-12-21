@@ -76,8 +76,12 @@ REMOTE_FIXTURE='C:\dev\roam\plugins\host-bridge\spec\fixture'
 PUBLISH='C:\dev\roam-windows-publish'
 PACKAGE='C:\dev\roam-windows-package'
 DEVTOOLS_PORT=9222
-# The app's two variants, each defined once (README, "Variants").
-VARIANTS=$APP/Package/variants.conf
+# The app's two variants, each defined once (README, "Variants"), and the one a command packs: dev unless --variant
+# names another (PI_VARIANT from the environment is not read).
+# shellcheck source=../Package/variant.sh
+. "$APP/Package/variant.sh"
+PI_VARIANT=dev
+load_variant
 
 # ——— Targets: where the VM is, how to reach it, how to see its screen ———
 
@@ -450,17 +454,11 @@ if (Test-Path -LiteralPath \$folder) { Remove-Item -Recurse -Force -LiteralPath 
 if (\$LASTEXITCODE) { exit \$LASTEXITCODE }"
 }
 
-# The value of variants.conf's PI_$1_$2: of the key $1 (NAME, FILE, ...) and the variant $2.
-variant_value() { sed -n "s/^PI_$1_$2 = //p" "$VARIANTS"; }
-
-# Sets VARIANT from $1, the value of --variant: dev or public, else the command is refused.
+# Takes $1, the value of --variant, as the variant (variant.sh's load_variant), else the command is refused.
 set_variant() {
-	case ${1:-} in
-		dev | public) VARIANT=$1 ;;
-		*) echo "--variant is dev or public" >&2; exit 2 ;;
-	esac
+	PI_VARIANT=${1:-}
+	load_variant || exit 2
 }
-VARIANT=dev
 
 # The Names of the test packages tools/vm and the tests ever made, as a PowerShell list: both variants', and the earlier
 # dev app's Earendil.PiDev. Only those of the test certificates are ever removed: a release-signed one stays.
@@ -553,17 +551,27 @@ datetime.datetime(year, day // 100, day % 100, minute // 100, minute % 100)' "$v
 		echo "package: a version is YYYY.MMDD.HHMM.0, its parts without leading zeros" >&2
 		exit 2
 	fi
-	echo "== $VARIANT, version $version${FEED:+, feed ${FEED}Pi.appinstaller}"
+	echo "== $variant, version $version${FEED:+, feed ${FEED}Pi.appinstaller}"
 	sync
 	publish_synced win-arm64
 	publish_synced win-x64
-	BUNDLE="$PACKAGE\\$(variant_value FILE "$VARIANT")_$version.msixbundle"
-	ps "$TEST_CERTIFICATE
+	# pack.ps1 alone names the bundle: the one it wrote, its path on the line `bundle=`.
+	local out code
+	out=$(ps "$TEST_CERTIFICATE
 \$channel = @{}
 if ('$FEED') { \$channel = @{ Channel = '$FEED' } }
 & '$REMOTE\\Package\\sign.ps1' -Path '$PUBLISH\\win-arm64\\Pi.exe', '$PUBLISH\\win-x64\\Pi.exe' -Thumbprint \$cert.Thumbprint
-& '$REMOTE\\Package\\pack.ps1' -Publish '$PUBLISH\\win-arm64', '$PUBLISH\\win-x64' -Variant $VARIANT -Version '$version' -Publisher \$cert.Subject -Out '$PACKAGE' @channel
-& '$REMOTE\\Package\\sign.ps1' -Path '$BUNDLE' -Thumbprint \$cert.Thumbprint"
+& '$REMOTE\\Package\\pack.ps1' -Publish '$PUBLISH\\win-arm64', '$PUBLISH\\win-x64' -Variant $variant -Version '$version' -Publisher \$cert.Subject -Out '$PACKAGE' @channel
+\$bundles = @(Get-ChildItem '$PACKAGE' -Filter *.msixbundle -File)
+if (\$bundles.Count -ne 1) { throw ('pack.ps1 wrote ' + \$bundles.Count + ' bundles, not one') }
+& '$REMOTE\\Package\\sign.ps1' -Path \$bundles[0].FullName -Thumbprint \$cert.Thumbprint
+'bundle=' + \$bundles[0].FullName" | tr -d '\r') || {
+		code=$?
+		printf '%s\n' "$out"
+		exit "$code"
+	}
+	grep -v '^bundle=' <<<"$out" || true
+	BUNDLE=$(sed -n 's/^bundle=//p' <<<"$out")
 }
 
 # Installs the bundle in the desktop session, as the person would (tools/install-package.ps1), which holds the lock
@@ -612,12 +620,11 @@ minute_version() {
 }
 
 update_packages() {
-	local now old new file
+	local now old new
 	now=$(date -u +%s)
 	old=$(minute_version $((now - 60)))
 	new=$(minute_version "$now")
-	file=$(variant_value FILE "$VARIANT")
-	echo "== $VARIANT, N-1 $old, N $new"
+	echo "== $variant, N-1 $old, N $new"
 	sync
 	ps "Set-Location '$REMOTE'; $ARCH; $TEST_CERTIFICATE
 \$feedSubject = 'CN=localhost, O=Pi update test feed'
@@ -657,8 +664,11 @@ function Publish([string]\$Name, [string]\$Informational) {
 # Packs the publish folder \$Name as the variant's \$Version for \$Signer, signed, into $UPDATE\\\$Out.msixbundle.
 function Pack([string]\$Name, [string]\$Version, \$Signer, [string]\$Out) {
 	\$work = '$UPDATE\\pack-' + \$Out
-	\$bundle = \$work + '\\${file}_' + \$Version + '.msixbundle'
-	& '$REMOTE\\Package\\pack.ps1' -Publish ('$UPDATE\\publish-' + \$Name) -Variant $VARIANT -Version \$Version -Publisher \$Signer.Subject -Out \$work -Channel '$UPDATE_FEED'
+	& '$REMOTE\\Package\\pack.ps1' -Publish ('$UPDATE\\publish-' + \$Name) -Variant $variant -Version \$Version -Publisher \$Signer.Subject -Out \$work -Channel '$UPDATE_FEED'
+	# pack.ps1 alone names the bundle: the one it wrote.
+	\$bundles = @(Get-ChildItem \$work -Filter *.msixbundle -File)
+	if (\$bundles.Count -ne 1) { throw ('pack.ps1 wrote ' + \$bundles.Count + ' bundles, not one') }
+	\$bundle = \$bundles[0].FullName
 	& '$REMOTE\\Package\\sign.ps1' -Path \$bundle -Thumbprint \$Signer.Thumbprint
 	Move-Item \$bundle ('$UPDATE\\' + \$Out + '.msixbundle')
 	if (\$Out -eq 'new') { Move-Item (\$work + '\\Pi.appinstaller') '$UPDATE\\Pi.appinstaller' }
