@@ -2,7 +2,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AgentMessage } from "@earendil-works/pi-agent-core";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { SqliteSessionStorage } from "@earendil-works/pi-storage-sqlite-node";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CodingAgentSqliteSessionRepository } from "../src/core/sqlite-session-repository.ts";
 
 function createUserMessage(text: string): AgentMessage {
@@ -28,6 +29,8 @@ function createAssistantMessage(text: string): AgentMessage {
 		timestamp: Date.now(),
 	};
 }
+
+const appendEntry = SqliteSessionStorage.prototype.appendEntry;
 
 describe("CodingAgentSqliteSessionRepository", () => {
 	let root: string;
@@ -98,6 +101,116 @@ describe("CodingAgentSqliteSessionRepository", () => {
 		await repo.deleteById("source");
 		expect((await repo.list()).map((item) => item.id)).toEqual(["fork"]);
 		await expect(repo.openById("source")).rejects.toMatchObject({ code: "not_found" });
+	});
+
+	it("forks at an entry behind a compaction with the whole history and no dangling parent", async () => {
+		const source = await repo.create({ cwd: root, id: "source" });
+		const earlier = await source.appendMessage(createUserMessage("earlier"));
+		const kept = await source.appendMessage(createAssistantMessage("first kept"));
+		await source.appendCompaction("summary", kept, 500);
+		const quoted = await source.appendMessage(createAssistantMessage("quote here"));
+		const tip = await source.appendMessage(createUserMessage("later"));
+		await source.close();
+
+		for (const [id, entryId, copied] of [
+			["mid", quoted, 4],
+			["tip", tip, 5],
+			["before", tip, 4],
+		] as const) {
+			const fork = await repo.fork("source", {
+				cwd: root,
+				id,
+				entryId,
+				position: id === "before" ? "before" : "at",
+			});
+			const entries = await fork.getEntries();
+			expect(entries).toHaveLength(copied);
+			expect(entries[0]).toMatchObject({ id: earlier, parentId: null });
+			expect(await fork.getLeafId()).toBe(id === "before" ? quoted : entryId);
+			// The context is still the compacted one: summary, kept tail, then what followed.
+			const roles = (await fork.buildContext()).messages.map((message) => message.role);
+			expect(roles).toEqual(
+				id === "tip"
+					? ["compactionSummary", "assistant", "assistant", "user"]
+					: ["compactionSummary", "assistant", "assistant"],
+			);
+			// The copy is a usable session: it reopens and takes new entries.
+			await fork.appendMessage(createUserMessage("follow-up"));
+			await fork.close();
+			const reopened = await repo.openById(id);
+			expect(await reopened.getEntries()).toHaveLength(copied + 1);
+			await reopened.close();
+		}
+
+		// A fork of a fork keeps the history too.
+		const nested = await repo.fork("mid", { cwd: root, id: "nested", entryId: quoted, position: "at" });
+		expect((await nested.getEntries()).map((entry) => entry.id)).toContain(earlier);
+		expect(await nested.getLeafId()).toBe(quoted);
+		await nested.close();
+	});
+
+	it("forks at a tool result in uncompacted history", async () => {
+		const source = await repo.create({ cwd: root, id: "source" });
+		await source.appendMessage(createUserMessage("one"));
+		await source.appendMessage(createAssistantMessage("calls a tool"));
+		const result = await source.appendMessage({
+			role: "toolResult",
+			toolCallId: "call-1",
+			toolName: "bash",
+			content: [{ type: "text", text: "done" }],
+			isError: false,
+			timestamp: Date.now(),
+		});
+		await source.appendMessage(createAssistantMessage("after the tool"));
+		await source.close();
+
+		const fork = await repo.fork("source", { cwd: root, id: "fork", entryId: result, position: "at" });
+		expect((await fork.buildContext()).messages.map((message) => message.role)).toEqual([
+			"user",
+			"assistant",
+			"toolResult",
+		]);
+		expect(await fork.getLeafId()).toBe(result);
+		await fork.close();
+	});
+
+	it("leaves no session behind when a fork fails", async () => {
+		const source = await repo.create({ cwd: root, id: "source" });
+		await source.appendMessage(createUserMessage("one"));
+		const reply = await source.appendMessage(createAssistantMessage("two"));
+		await source.close();
+
+		await expect(
+			repo.fork("source", { cwd: root, id: "fork", entryId: "missing", position: "at" }),
+		).rejects.toMatchObject({
+			code: "invalid_fork_target",
+		});
+		// A taken id fails before anything is created, and must not cost the session that owns it.
+		await expect(
+			repo.fork("source", { cwd: root, id: "source", entryId: reply, position: "at" }),
+		).rejects.toBeDefined();
+		expect((await repo.list()).map((item) => [item.id, item.messageCount])).toEqual([["source", 2]]);
+
+		// The copy fails part-way: the half-written session is removed.
+		let appended = 0;
+		const append = vi.spyOn(SqliteSessionStorage.prototype, "appendEntry").mockImplementation(async function (
+			this: SqliteSessionStorage,
+			entry,
+		) {
+			if (++appended === 2) throw new Error("disk full");
+			return appendEntry.call(this, entry);
+		});
+		await expect(repo.fork("source", { cwd: root, id: "fork", entryId: reply, position: "at" })).rejects.toThrow(
+			"disk full",
+		);
+		append.mockRestore();
+		expect((await repo.list()).map((item) => [item.id, item.messageCount])).toEqual([["source", 2]]);
+		const retried = await repo.fork("source", { cwd: root, id: "fork", entryId: reply, position: "at" });
+		expect(await retried.getEntries()).toHaveLength(2);
+		await retried.close();
+		const reopened = await repo.openById("source");
+		expect(await reopened.getEntries()).toHaveLength(2);
+		await reopened.close();
 	});
 
 	it("discards empty sessions but retains sessions with messages", async () => {

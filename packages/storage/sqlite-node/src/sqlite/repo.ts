@@ -33,6 +33,48 @@ async function configureSqliteDatabase(db: SqliteDatabase): Promise<void> {
 	await db.exec("PRAGMA busy_timeout=5000");
 }
 
+/** Remove every row of a session in one transaction. Returns false when the session did not exist. */
+async function deleteSessionRows(db: SqliteDatabase, sessionId: string): Promise<boolean> {
+	let deleted = false;
+	await db.transaction(async () => {
+		await db.prepare("DELETE FROM branch_entries WHERE session_id = ?").run(sessionId);
+		await db.prepare("DELETE FROM session_search_fts WHERE session_id = ?").run(sessionId);
+		await db.prepare("DELETE FROM session_entries WHERE session_id = ?").run(sessionId);
+		await db.prepare("DELETE FROM entry_materialized WHERE session_id = ?").run(sessionId);
+		await db.prepare("DELETE FROM session_materialized WHERE session_id = ?").run(sessionId);
+		await db.prepare("DELETE FROM session_sequences WHERE session_id = ?").run(sessionId);
+		deleted = (await db.prepare("DELETE FROM sessions WHERE id = ?").run(sessionId)).changes > 0;
+	});
+	return deleted;
+}
+
+/**
+ * The entries a fork copies, from the root of the tree to the fork point.
+ *
+ * The path the source hands out may begin at a compaction's first kept entry,
+ * whose parent lies before the cut. A copy that started there would hold an
+ * entry pointing at a parent it does not contain, which the new session cannot
+ * place on a branch. The fork therefore carries the whole ancestry; the
+ * compaction entry on the path still bounds what is sent to the model.
+ */
+async function getWholePathToFork(
+	source: SessionStorage,
+	options: { entryId?: string; position?: "before" | "at" },
+): Promise<SessionTreeEntry[]> {
+	const entries = await getEntriesToFork(source, options);
+	const copied = new Set(entries.map((entry) => entry.id));
+	let parentId = entries[0]?.parentId ?? null;
+	const ancestors: SessionTreeEntry[] = [];
+	while (parentId !== null && !copied.has(parentId)) {
+		const parent = await source.getEntry(parentId);
+		if (!parent) throw new SessionError("invalid_session", `Entry ${parentId} not found`);
+		ancestors.unshift(parent);
+		copied.add(parent.id);
+		parentId = parent.parentId;
+	}
+	return [...ancestors, ...entries];
+}
+
 async function cleanupSessionStorage(storage: SessionStorage): Promise<void> {
 	const maybeClosable = storage as SessionStorage & { cleanup?: () => Promise<void> };
 	if (typeof maybeClosable.cleanup === "function") {
@@ -143,18 +185,9 @@ export class SqliteSessionRepo implements SqliteSessionRepoApi {
 	async delete(metadata: SqliteSessionMetadata): Promise<void> {
 		const db = await this.openDatabase();
 		try {
-			await db.transaction(async () => {
-				await db.prepare("DELETE FROM branch_entries WHERE session_id = ?").run(metadata.id);
-				await db.prepare("DELETE FROM session_search_fts WHERE session_id = ?").run(metadata.id);
-				await db.prepare("DELETE FROM session_entries WHERE session_id = ?").run(metadata.id);
-				await db.prepare("DELETE FROM entry_materialized WHERE session_id = ?").run(metadata.id);
-				await db.prepare("DELETE FROM session_materialized WHERE session_id = ?").run(metadata.id);
-				await db.prepare("DELETE FROM session_sequences WHERE session_id = ?").run(metadata.id);
-				const result = await db.prepare("DELETE FROM sessions WHERE id = ?").run(metadata.id);
-				if (result.changes === 0) {
-					throw new SessionError("not_found", `Session not found: ${metadata.id}`);
-				}
-			});
+			if (!(await deleteSessionRows(db, metadata.id))) {
+				throw new SessionError("not_found", `Session not found: ${metadata.id}`);
+			}
 		} finally {
 			await db.close();
 		}
@@ -167,25 +200,32 @@ export class SqliteSessionRepo implements SqliteSessionRepoApi {
 		const source = await this.open(sourceMetadata);
 		let forkedEntries: SessionTreeEntry[];
 		try {
-			forkedEntries = await getEntriesToFork(source.getStorage(), options);
+			forkedEntries = await getWholePathToFork(source.getStorage(), options);
 		} finally {
 			await cleanupSessionStorage(source.getStorage());
 		}
 		const db = await this.openDatabase();
+		const id = options.id ?? createSessionId();
+		let created = false;
 		try {
-			const id = options.id ?? createSessionId();
 			const storage = await SqliteSessionStorage.create(db, await this.getDatabasePath(), {
 				cwd: options.cwd,
 				sessionId: id,
 				parentSessionId: options.parentSessionId ?? sourceMetadata.id,
 				metadata: options.metadata ?? sourceMetadata.metadata,
 			});
+			created = true;
 			for (const entry of forkedEntries) {
 				await storage.appendEntry(entry);
 			}
 			return toSession(storage);
 		} catch (error) {
-			await db.close();
+			// A fork that could not be completed leaves nothing behind; only the session this call created is removed.
+			try {
+				if (created) await deleteSessionRows(db, id);
+			} finally {
+				await db.close();
+			}
 			throw error;
 		}
 	}
