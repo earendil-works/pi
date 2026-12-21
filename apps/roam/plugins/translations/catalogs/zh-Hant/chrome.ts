@@ -72,8 +72,8 @@ export const catalog = {
 		toApplyHeading: "待套用",
 		whyFiles: "檔案已變更",
 		whyInstall: "需要安裝相依套件",
-		whyOn: "正在啟用",
-		whyOff: "正在停用",
+		whyOn: "待啟用",
+		whyOff: "待停用",
 		whySource: "已安裝新版本",
 		restartPolicyWhy: "需要重新啟動：裝置原則已變更",
 		restartPolicy: "裝置原則",
@@ -178,7 +178,7 @@ export const catalog = {
 		pageErrorHits: (count: number, pages: number) =>
 			`在 ${formatNumber(pages)} 個頁面中發生 ${formatNumber(count)} 次`,
 		pageErrorFrom: (name: string, owner: boolean, at: number) =>
-			`來自${name === "" ? "某人" : ` ${name}`}${owner ? "（擁有者）" : ""} · 最近一次：${formatTime(at, USED)}`,
+			`來自${name === "" ? "某人" : afterHan(name)}${owner ? "（擁有者）" : ""} · 最近一次：${formatTime(at, USED)}`,
 		addPlugin: "新增外掛程式",
 		addPluginSource: "來源",
 		addPluginHint: "npm:…、git:…、Git URL，或伺服器所在機器上的資料夾（完整路徑或 ~/…）",
@@ -212,7 +212,7 @@ export const catalog = {
 		stepLooking: "查詢中…",
 		stepFetching: "擷取中…",
 		stepInstalling: "安裝中…",
-		stepPublishing: "發佈中…",
+		stepPublishing: "發布中…",
 		stepRemoving: "移除中…",
 		sourcePending: (why: string) => `尚未存入磁碟：${why}`,
 		sourceFailed: (why: string) => `無法安裝：${why}`,

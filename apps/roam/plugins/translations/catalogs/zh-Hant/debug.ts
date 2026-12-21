@@ -7,8 +7,14 @@ import { afterHan } from "./spacing.ts";
 // Module constants: `formatTime` and `formatNumber` cache their formatters per language and options object.
 const MOMENT: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "medium" };
 const CLOCK: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" };
-const COMPACT: Intl.NumberFormatOptions = { notation: "compact", maximumFractionDigits: 1 };
-const DOLLARS: Intl.NumberFormatOptions = { style: "currency", currency: "USD", maximumFractionDigits: 4 };
+const DOLLARS: Intl.NumberFormatOptions = {
+	style: "currency",
+	currency: "USD",
+	currencyDisplay: "narrowSymbol",
+	maximumFractionDigits: 4,
+};
+// Token counts as Taiwan's developers write them (200K, 1M): zh-Hant's own compact notation gives 20萬.
+const COMPACT = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
 
 /** A span of milliseconds the way the trace shows it: 840 毫秒, 2.4 秒, 3 分 12 秒. */
 function duration(ms: number): string {
@@ -25,7 +31,7 @@ export const catalog = {
 		title: "工作階段資訊",
 		loading: "載入中…",
 		refresh: "重新整理",
-		noAccess: "「工作階段資訊」需要您在此工作階段具備編輯者角色：它會顯示代理的提示詞與工作階段的所有儲存區。",
+		noAccess: "「工作階段資訊」需要您在此工作階段具備編輯者角色：它會顯示 Agent 的提示詞與工作階段的所有儲存區。",
 		conversation: "對話",
 		conversationName: (name: string, key: string) => `${name} · ${key}`,
 		main: "主要",
@@ -37,18 +43,18 @@ export const catalog = {
 		tabOverview: "總覽",
 		tabTrace: "追蹤",
 		tabPrompt: "提示詞",
-		tabContext: "上下文",
+		tabContext: "Context",
 		tabTasks: "任務",
 		tabData: "資料",
 		tabs: "工作階段資訊區段",
 		count: (n: number) => formatNumber(n),
-		compact: (n: number) => formatNumber(n, COMPACT),
+		compact: (n: number) => COMPACT.format(n),
 		bytes: (n: number) => formatBytes(n),
 		dollars: (n: number) => formatNumber(n, DOLLARS),
 		duration,
 		moment: (at: number) => formatTime(at, MOMENT),
 		clock: (at: number) => formatTime(at, CLOCK),
-		estimatedTokens: (n: number) => `約 ${formatNumber(n, COMPACT)} 個 Token`,
+		estimatedTokens: (n: number) => `約 ${COMPACT.format(n)} 個 Token`,
 		chars: (n: number) => `${formatNumber(n)} 個字元`,
 		entry: (n: number) => `條目 ${formatNumber(n)}`,
 
@@ -72,7 +78,7 @@ export const catalog = {
 		heapOf: (used: number, total: number) => `${formatBytes(used)} / ${formatBytes(total)}`,
 		storage: "儲存空間",
 		folder: "資料夾",
-		storageNote: "Worker 的私人資料夾：其儲存區保存 Durable 的對話、條目、文件與任務。",
+		storageNote: "Worker 的私人資料夾：其儲存區存放 Durable 的對話、條目、文件與任務。",
 		durable: "Durable",
 		scheduling: "排程",
 		workToRun: "待執行的工作",
@@ -94,10 +100,10 @@ export const catalog = {
 		toolCalls: "工具呼叫",
 		errors: "錯誤",
 		cacheHit: "快取命中",
-		contextPerRequest: "每次請求的上下文",
+		contextPerRequest: "每次請求的 Context",
 		contextPerRequestNote: "每次模型呼叫的輸入 Token；較深的部分是從供應商的快取讀取的。",
 		contextBar: (n: number, cached: number) =>
-			`${formatNumber(n, COMPACT)} 個 Token，其中 ${formatNumber(cached, COMPACT)} 個來自快取`,
+			`${COMPACT.format(n)} 個 Token，其中 ${COMPACT.format(cached)} 個來自快取`,
 		earlierRun: "在已載入的條目之前開始",
 		loadEarlier: "載入較早的條目",
 		noEntries: "這裡還沒有任何內容。",
@@ -110,8 +116,8 @@ export const catalog = {
 			].filter((part) => part !== undefined);
 			return parts.length === 0 ? "提示詞已變更" : `提示詞已變更：${parts.join("；")}`;
 		},
-		compacted: "上下文已壓縮",
-		reset: "上下文已重設",
+		compacted: "Context 已壓縮",
+		reset: "Context 已重設",
 		otherEntry: (kind: string) => kind,
 		modelCall: (model: string) => model,
 		nestedNote: "指令碼發出的呼叫：依序排列其耗時。",
@@ -142,13 +148,13 @@ export const catalog = {
 
 		// Prompt
 		promptInEffect: "目前生效的系統提示詞",
-		promptNote: "從上下文中的 pi.system 條目重播：完全依照傳送給模型的內容與順序。",
+		promptNote: "從 Context 中的 pi.system 條目重播：完全依照傳送給模型的內容與順序。",
 		sectionCount: (n: number) => `${formatNumber(n)} 個區段`,
 		copyPrompt: "複製提示詞",
 		toolsInEffect: "目前生效的工具",
 		toolCount: (n: number) => `${formatNumber(n)} 個工具`,
-		renderedNothing: "代理會產生、但目前沒有內容的區段",
-		agent: "代理",
+		renderedNothing: "Agent 會產生、但目前沒有內容的區段",
+		agent: "Agent",
 		workingFolder: "工作資料夾",
 		turnLimit: "回合上限",
 		instructions: "指示",
@@ -160,7 +166,7 @@ export const catalog = {
 		systemEntries: "系統條目",
 
 		// Context
-		nextRequest: "下一次請求的上下文",
+		nextRequest: "下一次請求的 Context",
 		contextNote: "大小依字元數估算（約 4 個字元為 1 個 Token）；上一次請求的 Token 數由供應商提供。",
 		startsAt: "起點",
 		start: "對話的開頭",
@@ -174,7 +180,7 @@ export const catalog = {
 		size: "大小",
 
 		// Tasks
-		tasksNote: "Durable 進行中的任務，隨變化即時更新：每次執行的生成、其工具呼叫、壓縮與子代理。",
+		tasksNote: "Durable 進行中的任務，隨變化即時更新：每次執行的生成、其工具呼叫、壓縮與子 Agent。",
 		noTasks: "沒有進行中的任務：目前沒有任何東西在執行或等待。",
 		state: "狀態",
 		background: "背景",
@@ -187,7 +193,7 @@ export const catalog = {
 		// Data
 		documents: "文件",
 		record: "對話資料",
-		agentThing: "代理項目（伺服器的資料列）",
+		agentThing: "Agent 項目（伺服器的資料列）",
 		entries: "條目",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

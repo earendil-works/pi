@@ -60,7 +60,7 @@ export const catalog = {
 		keyRotated: "已輪替金鑰",
 		newVaultKey: (vault: string) => `${beforeHan(vault)}現在存放新的加密金鑰。`,
 		saveNewKey: "儲存您的新復原金鑰",
-		newKeyWarning: "任何擁有此金鑰和您備份的人都能解密您已儲存的機密。關閉此視窗前，請另外妥善保存。",
+		newKeyWarning: "任何擁有此金鑰和您備份的人都能解密您已儲存的機密。關閉此視窗前，請另外妥善保管。",
 		revealNewKey: "顯示金鑰",
 		oldBackupKey: "此變更之前建立的備份仍需要原本的復原金鑰。",
 		done: "完成",

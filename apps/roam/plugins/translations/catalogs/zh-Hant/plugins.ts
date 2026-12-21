@@ -7,9 +7,9 @@ export const pluginTexts: PluginTextsEntry = {
 	locale: "zh-Hant",
 	plugins: {
 		"pi.agent-to-agent": {
-			title: "代理間通訊",
+			title: "Agent 間通訊",
 			description:
-				"工作階段的主代理可傳訊息給其代理網路中其他工作階段的代理、向它們提問及停止它們，並回覆傳訊息給它的代理。",
+				"工作階段的主 Agent 可傳訊息給其 Agent 網路中其他工作階段的 Agent、向它們提問及停止它們，並回覆傳訊息給它的 Agent。",
 		},
 		"pi.auth": {
 			title: "登入方式",
@@ -21,7 +21,7 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.canvas": {
 			title: "畫布",
-			description: "使用者和代理即時一起繪製的共用白板，並顯示每個人的游標。",
+			description: "使用者和 Agent 即時一起繪製的共用白板，並顯示每個人的游標。",
 		},
 		"pi.chrome": {
 			title: "頁面框架",
@@ -37,11 +37,11 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.control": {
 			title: "外掛程式",
-			description: "擁有者的外掛程式檢視：外掛程式的狀態、套用與重新啟動，供使用者和代理使用。",
+			description: "擁有者的外掛程式檢視：外掛程式的狀態、套用與重新啟動，供使用者和 Agent 使用。",
 		},
 		"pi.context": {
-			title: "上下文工具",
-			description: "代理處理自身上下文的工具：搜尋及讀取對話中較早的訊息，並交接給全新的上下文。",
+			title: "Context 工具",
+			description: "Agent 處理自身 Context 的工具：搜尋及讀取對話中較早的訊息，並交接給全新的 Context。",
 		},
 		"pi.debug": {
 			title: "工作階段資訊",
@@ -50,7 +50,7 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.docs": {
 			title: "說明文件",
-			description: "告訴每個代理 Pi 和 Pi Roam 是什麼，並讓代理閱讀 Pi Roam 及每個外掛程式的說明文件。",
+			description: "告訴每個 Agent Pi 和 Pi Roam 是什麼，並讓 Agent 閱讀 Pi Roam 及每個外掛程式的說明文件。",
 		},
 		"pi.environments": {
 			title: "機器",
@@ -61,8 +61,8 @@ export const pluginTexts: PluginTextsEntry = {
 			description: "從工作階段存取機器的檔案：瀏覽、預覽、下載與上傳，以及輸入框的附件。",
 		},
 		"pi.harness": {
-			title: "代理框架",
-			description: "代理在工作階段背景工作程序上的執行環境：各類型的工具與元件，以及代理的項目工具。",
+			title: "Agent 框架",
+			description: "Agent 在工作階段背景工作程序上的執行環境：各類型的工具與元件，以及 Agent 的項目工具。",
 		},
 		"pi.home": {
 			title: "首頁",
@@ -75,15 +75,15 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.html-widgets": {
 			title: "HTML 小工具",
-			description: "代理撰寫的 HTML 小工具，保留每個版本，各自顯示在獨立的沙箱框架中。",
+			description: "Agent 撰寫的 HTML 小工具，保留每個版本，各自顯示在獨立的沙盒框架中。",
 		},
 		"pi.layout": {
 			title: "窗格配置",
-			description: "頁面的窗格格線：分割、標籤與移動窗格。",
+			description: "頁面的窗格格線：分割、分頁及移動窗格。",
 		},
 		"pi.markdown-documents": {
 			title: "Markdown 文件",
-			description: "代理和使用者撰寫的 Markdown 文件，保留每個版本，並可將意見傳送給工作階段的代理。",
+			description: "Agent 和使用者撰寫的 Markdown 文件，保留每個版本，並可將意見傳送給工作階段的 Agent。",
 		},
 		"pi.mcp": {
 			title: "MCP 伺服器",
@@ -91,16 +91,16 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.mentions": {
 			title: "提及",
-			description: "輸入框中的提及：@ 使用者、代理及其他提及類型，傳送時會為代理展開。",
+			description: "輸入框中的提及：@ 使用者、Agent 及其他提及類型，傳送時會為 Agent 展開。",
 		},
 		"pi.model-tools": {
 			title: "模型工具",
-			description: "代理的圖片產生與分類器工具，使用其模型供應商提供的模型。",
+			description: "Agent 的圖片產生與分類器工具，使用其模型供應商提供的模型。",
 		},
 		"pi.onboarding": {
 			title: "打造您的 Pi",
 			description:
-				"為擁有者導覽您實際的 Pi：全域的項目、工作階段及其代理、它能做出什麼，以及手機上的 Pi。可從「首頁」或「程式設計」中的新工作階段，透過「帶我看看」開啟。",
+				"為擁有者導覽您實際的 Pi：全域的項目、工作階段及其 Agent、它能做出什麼，以及手機上的 Pi。可從「首頁」或「程式設計」中的新工作階段，透過「帶我看看」開啟。",
 		},
 		"pi.ports": {
 			title: "連接埠轉送",
@@ -112,7 +112,7 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.prompt": {
 			title: "提示詞",
-			description: "會進入代理提示詞的內容：指示、AGENTS.md 檔案、技能和提示詞範本。",
+			description: "會進入 Agent 提示詞的內容：指示、AGENTS.md 檔案、技能和提示詞範本。",
 		},
 		"pi.providers": {
 			title: "模型供應商",
@@ -140,7 +140,7 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.sessions": {
 			title: "工作階段",
-			description: "工作階段工作區類型及其代理。",
+			description: "工作階段工作區類型及其 Agent。",
 		},
 		"pi.shell-env": {
 			title: "Shell 環境",
@@ -155,8 +155,8 @@ export const pluginTexts: PluginTextsEntry = {
 			description: "作為機器的 SSH 主機：其連線、金鑰，以及擁有者的 ssh 別名。",
 		},
 		"pi.subagents": {
-			title: "子代理",
-			description: "工作階段的代理啟動的子代理、它們在對話紀錄中的卡片，以及切換至子代理。",
+			title: "子 Agent",
+			description: "工作階段的 Agent 啟動的子 Agent、它們在對話紀錄中的卡片，以及切換至子 Agent。",
 		},
 		"pi.git": {
 			title: "Git",
@@ -164,7 +164,7 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.terminals": {
 			title: "終端機",
-			description: "工作階段的終端機，由機器的常駐程式保持執行，並提供代理使用的終端機工具。",
+			description: "工作階段的終端機，由機器的常駐程式保持執行，並提供 Agent 使用的終端機工具。",
 		},
 		"pi.things": {
 			title: "工作區",
@@ -181,7 +181,7 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.vcs": {
 			title: "版本控制",
 			description:
-				"以審查形式呈現工作階段的變更：從基礎分支到工作副本的堆疊、差異，以及使用者與代理之間的意見。後端（Git）由其他外掛程式提供。",
+				"以審查形式呈現工作階段的變更：從基礎分支到工作副本的堆疊、差異，以及使用者與 Agent 之間的意見。後端（Git）由其他外掛程式提供。",
 		},
 		"pi.translations": {
 			title: "翻譯",

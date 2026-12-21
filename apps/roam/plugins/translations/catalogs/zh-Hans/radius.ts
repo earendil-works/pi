@@ -23,7 +23,7 @@ export const catalog = {
 		otherAccount: "Radius 账号已更改。请重新登录。",
 		apiKey: "请通过浏览器或验证码登录；此处不能使用 API 密钥。",
 		signInEnded: "该登录已被使用或已失效。请重新登录。",
-		otherGateway: "此 Pi 的 Radius 已更改。请重新登录。",
+		otherGateway: "此 Pi 连接的 Radius 网关已更改，请重新登录。",
 		signOut: "退出 Radius 登录",
 		signOutTitle: "让此 Pi 退出 Radius 登录？",
 		signOutHint: "在重新登录之前，Radius 的模型、工具、机器和远程访问都将停止。单独登录的模型提供商不受影响。",
@@ -64,7 +64,7 @@ export const catalog = {
 		accountPolicyApplying: "正在应用此 Pi 的 Radius 账号的设备策略。请稍后重试。",
 		modelsUnlisted: "暂时无法列出 Radius 的模型。",
 		toolsSwitch: "将 Radius 工具添加到 Pi",
-		toolsHint: "添加名为 radius 的 MCP 服务器，让智能体通过此登录使用 Radius 工具。",
+		toolsHint: "添加名为 radius 的 MCP 服务器，让 Agent 通过此登录使用 Radius 工具。",
 		integrationHint: "关闭开关会删除对应的提供商或服务器。删除它们也会关闭对应的开关。",
 		ownerOnlyTools: "只有此 Pi 的所有者才能更改 Pi 中是否包含 Radius 工具。",
 		mcpSource: "此 Pi 的 Radius 账号",
@@ -113,9 +113,9 @@ export const catalog = {
 		deviceByHand: "手动安装",
 		deviceVersion: (version: string) => `pi-env ${version}`,
 		deviceOther: (gateway: string) =>
-			`本设备的 Radius 代理程序已连接到另一个 Radius 账号或 Radius（${gateway}）。替换它即可使用此 Pi 的账号。`,
+			`本设备的 Radius 代理程序已连接到其他 Radius 账号或网关（${gateway}）。替换它即可使用此 Pi 的账号。`,
 		deviceOtherNamed: (name: string, gateway: string) =>
-			`本设备的 Radius 代理程序以“${name}”的名称连接到另一个 Radius 账号或 Radius（${gateway}）。替换它即可使用此 Pi 的账号。`,
+			`本设备的 Radius 代理程序以“${name}”的名称连接到其他 Radius 账号或网关（${gateway}）。替换它即可使用此 Pi 的账号。`,
 		deviceReplace: "替换为此 Pi 的账号",
 		deviceReplaceTitle: "替换本设备的 Radius 代理程序？",
 		deviceReplaceHint:
@@ -132,7 +132,7 @@ export const catalog = {
 		deviceChanged: "本设备的 Radius 代理程序在此期间已更改。请重新查看，然后再试一次。",
 		ownerOnlyDevice: "只有此 Pi 的所有者才能将本设备添加到 Radius 或从中移除。",
 		signedInAgain: "此 Pi 在此期间已重新登录 Radius。请重试。",
-		notAgent: "只有在此机器上工作的会话智能体才能连接到它。",
+		notAgent: "只有在此机器上工作的会话 Agent 才能连接到它。",
 		staleTarget: "与此机器的连接已失效。请重新请求该机器。",
 		machineOffline:
 			"此机器未连接到 Radius：它已关机或处于睡眠状态，或者其 pi-env 代理程序未运行。请启动它，然后重试。",
@@ -140,7 +140,7 @@ export const catalog = {
 		connectFailed: "无法通过 Radius 连接到此机器。详细信息中说明了出错原因。",
 		remote: "远程访问",
 		remoteSwitch: "远程访问",
-		remoteHint: "可在任意浏览器中通过 Radius 打开此 Pi。你共享给的用户也能连接。",
+		remoteHint: "可在任意浏览器中通过 Radius 打开此 Pi。获得你共享权限的用户也能连接。",
 		statusLabel: "状态",
 		remoteOff: "已关闭",
 		remoteConnecting: "正在连接…",

@@ -8,21 +8,35 @@ const CLOCK: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit", 
 const WEEKDAY: Intl.DateTimeFormatOptions = { weekday: "long" };
 const DAY: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" };
 const DAY_IN_YEAR: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric" };
-const TOKENS: Intl.NumberFormatOptions = {
+// Token counts as Chinese developers write them ("200K", "1M"), not Chinese compact notation's "20万": English's
+// compact form, whatever the page's language.
+const TOKENS = new Intl.NumberFormat("en", {
 	notation: "compact",
 	maximumFractionDigits: 1,
 	maximumSignificantDigits: 3,
 	roundingPriority: "lessPrecision",
+});
+// Dollars, here and below, with the plain "$" ("$12.40"), not Chinese's "US$".
+const DOLLARS: Intl.NumberFormatOptions = {
+	style: "currency",
+	currency: "USD",
+	currencyDisplay: "narrowSymbol",
+	maximumFractionDigits: 0,
 };
-const DOLLARS: Intl.NumberFormatOptions = { style: "currency", currency: "USD", maximumFractionDigits: 0 };
 const KILODOLLARS: Intl.NumberFormatOptions = {
 	style: "currency",
 	currency: "USD",
+	currencyDisplay: "narrowSymbol",
 	notation: "compact",
 	maximumFractionDigits: 1,
 };
-const CENTS: Intl.NumberFormatOptions = { style: "currency", currency: "USD" };
-const FRACTION: Intl.NumberFormatOptions = { style: "currency", currency: "USD", maximumSignificantDigits: 2 };
+const CENTS: Intl.NumberFormatOptions = { style: "currency", currency: "USD", currencyDisplay: "narrowSymbol" };
+const FRACTION: Intl.NumberFormatOptions = {
+	style: "currency",
+	currency: "USD",
+	currencyDisplay: "narrowSymbol",
+	maximumSignificantDigits: 2,
+};
 const PERCENT: Intl.NumberFormatOptions = { style: "percent" };
 const LIST = new Intl.ListFormat("zh-Hans", { type: "conjunction" });
 
@@ -101,18 +115,18 @@ export const catalog = {
 		statusCancelled: "已取消",
 		ranScript: "已运行脚本",
 		runningScript: "正在运行脚本",
-		questionAsked: "智能体已提问",
+		questionAsked: "Agent 已提问",
 		questionAsking: "正在提问",
-		elevationAsked: "智能体已申请管理员权限",
+		elevationAsked: "Agent 已申请管理员权限",
 		elevationAsking: "正在申请管理员权限",
-		elevationDropped: "智能体已放弃管理员权限",
+		elevationDropped: "Agent 已放弃管理员权限",
 		elevationDropping: "正在放弃管理员权限",
-		elevationEndedPlain: "智能体的管理员权限已结束",
-		elevationExpired: (place: string) => `智能体在“${place}”的管理员权限已结束：期限已到`,
-		elevationTakenBack: (place: string) => `智能体在“${place}”的管理员权限已被收回`,
-		elevationTakenBackBy: (place: string, by: string) => `${beforeHan(by)}收回了智能体在“${place}”的管理员权限`,
-		elevationRemoved: (place: string) => `智能体在“${place}”的管理员权限已结束：该位置已被删除`,
-		thingRequested: "智能体已请求条目",
+		elevationEndedPlain: "Agent 的管理员权限已结束",
+		elevationExpired: (place: string) => `Agent 在“${place}”的管理员权限已结束：期限已到`,
+		elevationTakenBack: (place: string) => `Agent 在“${place}”的管理员权限已被收回`,
+		elevationTakenBackBy: (place: string, by: string) => `${beforeHan(by)}收回了 Agent 在“${place}”的管理员权限`,
+		elevationRemoved: (place: string) => `Agent 在“${place}”的管理员权限已结束：该位置已被删除`,
+		thingRequested: "Agent 已请求条目",
 		thingRequesting: "正在请求条目",
 		questionReply: "问题回复",
 		questionResolved: "问题已回答",
@@ -135,7 +149,7 @@ export const catalog = {
 		script: "脚本",
 		output: "输出",
 		stepsTitle: "步骤",
-		stepsEmpty: "在对话记录中点击智能体的一次运行，即可查看其步骤。",
+		stepsEmpty: "在对话记录中点击 Agent 的一次运行，即可查看其步骤。",
 		runFurther: "此次运行位于对话中更早的位置。",
 		loadEarlier: "加载更早的消息",
 		runGone: "此次运行不在此对话中。",
@@ -161,9 +175,9 @@ export const catalog = {
 		chatMessage: "聊天",
 		noModelChosen: "未选择模型",
 		chooseModel: "选择模型",
-		restoresSubagent: "发送后将恢复此子智能体",
+		restoresSubagent: "发送后将恢复此子 Agent",
 		send: "发送",
-		steer: "引导",
+		steer: "插话",
 		queue: "排队",
 		sendToPi: "发送给 Pi",
 		sendToPeople: "发送给用户",
@@ -172,7 +186,7 @@ export const catalog = {
 		queueCommand: "将消息加入队列",
 		sendOtherCommand: "聊天模式下发送给 Pi，否则发送给用户",
 		chatModeCommand: "开启或关闭聊天模式",
-		stopCommand: "停止智能体",
+		stopCommand: "停止 Agent",
 		stopRun: "停止运行",
 		detailCommand: "详细程度…",
 		compactCommand: "压缩上下文…",
@@ -243,7 +257,7 @@ export const catalog = {
 		you: "你",
 		messageRole: "消息",
 		someone: "某人",
-		anAgent: "智能体",
+		anAgent: "Agent",
 		subagentFailed: (name: string) => `${name} · 失败`,
 		openSubagent: (name: string) => `打开${afterHan(name)}`,
 		subagentStopped: (name: string) => `${name} · 已停止`,
@@ -265,12 +279,12 @@ export const catalog = {
 		pictureClose: "关闭",
 		picturePrevious: "上一张图片",
 		pictureNext: "下一张图片",
-		queuedSteer: "已排队（引导）",
+		queuedSteer: "待插话",
 		queuedFollowUp: "已排队（后续消息）",
 		editQueued: "编辑",
 		cancelQueued: "取消",
 		queuedGone: "该消息已不在队列中。",
-		contextSize: (size: number | null) => `/${size === null ? "–" : formatNumber(size, TOKENS)}`,
+		contextSize: (size: number | null) => `/${size === null ? "–" : TOKENS.format(size)}`,
 		contextFigureName: (used: number, size: number | null) =>
 			size === null
 				? `上下文：${formatNumber(used)} 个 Token`
@@ -280,8 +294,8 @@ export const catalog = {
 		contextShare: (share: number) => `已使用 ${formatNumber(share, PERCENT)}`,
 		contextUsed: "已使用",
 		contextFree: "剩余",
-		contextOf: (size: number) => `/ ${formatNumber(size, TOKENS)}`,
-		tokenCount: (count: number) => formatNumber(count, TOKENS),
+		contextOf: (size: number) => `/ ${TOKENS.format(size)}`,
+		tokenCount: (count: number) => TOKENS.format(count),
 		cacheFigure: (rate: number | null) => `命中 ${rate === null ? "–" : formatNumber(rate, PERCENT)}`,
 		cacheFigureName: (rate: number | null) =>
 			rate === null ? "缓存命中率：尚无请求" : `缓存命中率：${formatNumber(rate, PERCENT)}`,

@@ -7,8 +7,9 @@ export const pluginTexts: PluginTextsEntry = {
 	locale: "zh-Hans",
 	plugins: {
 		"pi.agent-to-agent": {
-			title: "智能体间通信",
-			description: "会话的主智能体向其网络中其他会话的智能体发送消息、提问或让其停止，并回复向它发来消息的智能体。",
+			title: "Agent 间通信",
+			description:
+				"会话的主 Agent 向其网络中其他会话的 Agent 发送消息、提问或让其停止，并回复向它发来消息的 Agent。",
 		},
 		"pi.auth": {
 			title: "登录方式",
@@ -20,7 +21,7 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.canvas": {
 			title: "画布",
-			description: "用户和智能体一起实时绘制的共享白板，显示每个人的光标。",
+			description: "用户和 Agent 一起实时绘制的共享白板，显示每个人的光标。",
 		},
 		"pi.chrome": {
 			title: "页面框架",
@@ -36,11 +37,11 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.control": {
 			title: "插件",
-			description: "所有者的插件视图：插件状态、应用和重启，供用户和智能体使用。",
+			description: "所有者的插件视图：插件状态、应用和重启，供用户和 Agent 使用。",
 		},
 		"pi.context": {
 			title: "上下文工具",
-			description: "智能体处理自身上下文的工具：搜索和读取其对话中较早的消息，以及交接到新的上下文。",
+			description: "Agent 处理自身上下文的工具：搜索和读取其对话中较早的消息，以及交接到新的上下文。",
 		},
 		"pi.debug": {
 			title: "会话信息",
@@ -49,7 +50,7 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.docs": {
 			title: "文档",
-			description: "告诉每个智能体 Pi 和 Pi Roam 是什么，并让它阅读 Pi Roam 的文档和每个插件的文档。",
+			description: "告诉每个 Agent Pi 和 Pi Roam 是什么，并让它阅读 Pi Roam 的文档和每个插件的文档。",
 		},
 		"pi.environments": {
 			title: "机器",
@@ -60,8 +61,8 @@ export const pluginTexts: PluginTextsEntry = {
 			description: "从会话访问机器上的文件：浏览、预览、下载和上传，以及输入框的附件。",
 		},
 		"pi.harness": {
-			title: "智能体运行环境",
-			description: "智能体在会话工作进程中的运行时：各类型的工具和部件，以及智能体操作条目的工具。",
+			title: "Agent 运行环境",
+			description: "Agent 在会话工作进程中的运行时：各类型的工具和部件，以及 Agent 操作条目的工具。",
 		},
 		"pi.home": {
 			title: "主页",
@@ -74,7 +75,7 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.html-widgets": {
 			title: "HTML 小组件",
-			description: "智能体编写的 HTML 小组件，保留所有版本，每个小组件都显示在独立的沙盒框架中。",
+			description: "Agent 编写的 HTML 小组件，保留所有版本，每个小组件都显示在独立的沙盒框架中。",
 		},
 		"pi.layout": {
 			title: "窗格布局",
@@ -82,7 +83,7 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.markdown-documents": {
 			title: "Markdown 文档",
-			description: "智能体和用户编写的 Markdown 文档，保留每个版本，评论会发送给会话的智能体。",
+			description: "Agent 和用户编写的 Markdown 文档，保留每个版本，评论会发送给会话的 Agent。",
 		},
 		"pi.mcp": {
 			title: "MCP 服务器",
@@ -90,16 +91,16 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.mentions": {
 			title: "提及",
-			description: "输入框中的提及：@ 用户、智能体和其他提及类型，发送时为智能体展开。",
+			description: "输入框中的提及：@ 用户、Agent 和其他提及类型，发送时为 Agent 展开。",
 		},
 		"pi.model-tools": {
 			title: "模型工具",
-			description: "智能体的图像生成和分类器工具，使用其模型提供商提供的模型。",
+			description: "Agent 的图像生成和分类器工具，使用其模型提供商提供的模型。",
 		},
 		"pi.onboarding": {
 			title: "打造你的 Pi",
 			description:
-				"面向所有者的真实 Pi 导览：全局的条目、会话及其智能体、它能创建的内容，以及手机上的 Pi。“带我看看”可从主页或编程中的新会话打开导览。",
+				"面向所有者的真实 Pi 导览：全局的条目、会话及其 Agent、它能创建的内容，以及手机上的 Pi。“带我看看”可从主页或编程中的新会话打开导览。",
 		},
 		"pi.ports": {
 			title: "端口转发",
@@ -111,7 +112,7 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.prompt": {
 			title: "提示词",
-			description: "进入智能体提示词的内容：指令、AGENTS.md 文件、技能和提示词模板。",
+			description: "进入 Agent 提示词的内容：指令、AGENTS.md 文件、技能和提示词模板。",
 		},
 		"pi.providers": {
 			title: "模型提供商",
@@ -137,7 +138,7 @@ export const pluginTexts: PluginTextsEntry = {
 			title: "机密",
 			description: "加密的值、恢复密钥，以及在文件、macOS 钥匙串和插件保险库之间的迁移。",
 		},
-		"pi.sessions": { title: "会话", description: "会话工作区类型及其智能体。" },
+		"pi.sessions": { title: "会话", description: "会话工作区类型及其 Agent。" },
 		"pi.shell-env": {
 			title: "Shell 环境",
 			description: "服务器所在机器上登录 Shell 的环境，随其启动文件的变化而更新。",
@@ -151,8 +152,8 @@ export const pluginTexts: PluginTextsEntry = {
 			description: "作为机器的 SSH 主机：它们的连接、密钥和所有者的 SSH 别名。",
 		},
 		"pi.subagents": {
-			title: "子智能体",
-			description: "会话的智能体启动的子智能体、它们在对话记录中的卡片，以及切换到某个子智能体。",
+			title: "子 Agent",
+			description: "会话的 Agent 启动的子 Agent、它们在对话记录中的卡片，以及切换到某个子 Agent。",
 		},
 		"pi.git": {
 			title: "Git",
@@ -160,7 +161,7 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.terminals": {
 			title: "终端",
-			description: "会话的终端，由机器的守护进程保持运行，以及智能体的终端工具。",
+			description: "会话的终端，由机器的守护进程保持运行，以及 Agent 的终端工具。",
 		},
 		"pi.things": {
 			title: "工作区",
@@ -177,7 +178,7 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.vcs": {
 			title: "版本控制",
 			description:
-				"以评审形式呈现会话的更改：从基础分支到工作副本的提交栈、差异，以及用户与智能体之间的评审意见。后端（Git）由其他插件提供。",
+				"以评审形式呈现会话的更改：从基础分支到工作副本的提交栈、差异，以及用户与 Agent 之间的评审意见。后端（Git）由其他插件提供。",
 		},
 		"pi.translations": {
 			title: "翻译",

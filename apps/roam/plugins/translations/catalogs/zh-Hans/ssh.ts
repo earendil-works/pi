@@ -78,7 +78,7 @@ export const catalog = {
 		noEdit: "你没有更改此 SSH 主机的权限。",
 		systemOwnerOnly: "只有所有者可以使用此机器的 SSH 配置；请选择其他登录方式。",
 		noPasswordHere: "此服务器无法用密码登录（Windows 的 OpenSSH 不保持主连接）。",
-		notAgent: "只有在此机器上工作的会话智能体才能连接到它。",
+		notAgent: "只有在此机器上工作的会话 Agent 才能连接到它。",
 		staleHandle: "此机密已失效（已被使用或等待过久）。请重新输入。",
 		badKey: "这不是 Pi 可用的私钥，或者密码短语错误。",
 		noSuchHost: "主机不存在：请检查主机名。",

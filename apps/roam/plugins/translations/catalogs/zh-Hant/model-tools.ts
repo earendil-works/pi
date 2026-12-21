@@ -9,11 +9,11 @@ export const catalog = {
 	locale: "zh-Hant",
 	messages: {
 		kindTitle: "模型工具",
-		hiddenLine: "此處已停用：此處及下層的代理不會取得模型工具。",
+		hiddenLine: "此處已停用：此處及下層的 Agent 不會取得模型工具。",
 		tickRead: "查看哪些工具已開啟",
 		tickUse: "使用已開啟的工具",
 		tickEdit: "開啟或關閉工具",
-		toolsNote: "代理會使用您的模型供應商所提供的圖片模型和分類器模型。",
+		toolsNote: "Agent 會使用您的模型供應商所提供的圖片模型和分類器模型。",
 		toolClassifiers: "分類文字和圖片",
 		toolClassifiersLine: "傳回標籤、分數或是非答案。",
 		toolImages: "產生圖片",

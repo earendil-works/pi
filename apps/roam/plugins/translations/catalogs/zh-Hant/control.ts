@@ -9,7 +9,7 @@ export const catalog = {
 	locale: "zh-Hant",
 	messages: {
 		noWork:
-			"套用變更、重新啟動、啟用或停用外掛程式，以及變更外掛程式來源，都需要此工作階段的代理在這部裝置上具備「在此工作」權限。",
+			"套用變更、重新啟動、啟用或停用外掛程式，以及變更外掛程式來源，都需要此工作階段的 Agent 在這部裝置上具備「在此工作」權限。",
 		notStartable: (problems: string) =>
 			`未重新啟動：以目前的程式碼，伺服器將無法啟動，因此目前的伺服器會繼續執行。${problems}`,
 		olderBase:
@@ -50,11 +50,11 @@ export const catalog = {
 		cardTurnedOnMany: (count: number) => `已啟用 ${formatNumber(count)} 個外掛程式`,
 		cardTurnedOff: (plugin: string) => `已停用${afterHan(plugin)}`,
 		cardTurnedOffMany: (count: number) => `已停用 ${formatNumber(count)} 個外掛程式`,
-		cardSwitching: "正在切換外掛程式",
-		cardSwitched: "已切換外掛程式",
-		cardSwitchFailed: "切換失敗",
+		cardSwitching: "正在變更外掛程式狀態",
+		cardSwitched: "已變更外掛程式狀態",
+		cardSwitchFailed: "變更外掛程式狀態失敗",
 		cardSwitches: (count: number, _place: "first" | "later") =>
-			count === 1 ? `已切換外掛程式` : `已切換外掛程式 ${formatNumber(count)} 次`,
+			count === 1 ? `已變更外掛程式狀態` : `已變更外掛程式狀態 ${formatNumber(count)} 次`,
 		cardSourcesReading: "正在讀取外掛程式來源",
 		cardSourcesRead: "已讀取外掛程式來源",
 		cardSourcesFailed: "讀取外掛程式來源失敗",
@@ -115,8 +115,8 @@ export const catalog = {
 		itemPlugins: "外掛程式",
 		itemOpenPlugins: "開啟「外掛程式」",
 		toolsTitle: "外掛程式工具",
-		toolsNote: "代理可以變更此 Pi 上執行的內容。這些工具需要這部裝置的「在此工作」權限。",
-		toolsHidden: "此處已停用：此處及下層的代理不會取得外掛程式工具。",
+		toolsNote: "Agent 可以變更此 Pi 上執行的內容。這些工具需要這部裝置的「在此工作」權限。",
+		toolsHidden: "此處已停用：此處及下層的 Agent 不會取得外掛程式工具。",
 		groupRuntime: "伺服器與診斷",
 		groupPlugins: "已安裝的外掛程式",
 		groupSources: "來源與更新",

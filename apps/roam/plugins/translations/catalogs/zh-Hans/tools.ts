@@ -8,11 +8,11 @@ export const catalog = {
 	locale: "zh-Hans",
 	messages: {
 		kindTitle: "编程工具",
-		hiddenLine: "此处已停用：此处及下级的智能体不会获得编程工具。",
+		hiddenLine: "此处已停用：此处及下级的 Agent 不会获得编程工具。",
 		tickRead: "查看哪些工具已开启及其限制",
 		tickUse: "使用已开启的工具",
 		tickEdit: "开启或关闭工具并更改其限制",
-		toolsNote: "智能体在其会话所在的机器上读取、写入和编辑文件，并运行命令。",
+		toolsNote: "Agent 在其会话所在的机器上读取、写入和编辑文件，并运行命令。",
 		toolRead: "读取文件",
 		toolWrite: "写入文件",
 		toolEdit: "编辑文件",

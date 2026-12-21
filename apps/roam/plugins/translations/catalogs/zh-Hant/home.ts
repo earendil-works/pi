@@ -28,7 +28,7 @@ export const catalog = {
 		comingSoon: "即將推出",
 		pickProvider: "選擇模型供應商",
 		signInRadius: "登入 Radius",
-		signInOpenRouter: "使用 OpenRouter 登入",
+		signInOpenRouter: "登入 OpenRouter",
 		radiusWhy: "為您的 Pi 擴充更多功能、掌控力與效率。",
 		radiusPoints: "推論、漫遊、多人協作。",
 		pointInference: "推論",

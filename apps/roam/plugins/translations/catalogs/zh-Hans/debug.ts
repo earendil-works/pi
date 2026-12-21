@@ -6,8 +6,16 @@ import type { messages } from "@earendil-works/pi-roam/v1/debug";
 // Module constants: `formatTime` and `formatNumber` cache their formatters per language and options object.
 const MOMENT: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "medium" };
 const CLOCK: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" };
-const COMPACT: Intl.NumberFormatOptions = { notation: "compact", maximumFractionDigits: 1 };
-const DOLLARS: Intl.NumberFormatOptions = { style: "currency", currency: "USD", maximumFractionDigits: 4 };
+// Token counts as Chinese developers write them ("200K", "1M"), not Chinese compact notation's "20万": English's
+// compact form, whatever the page's language.
+const TOKENS = new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 });
+// Dollars with the plain "$" ("$0.0312"), not Chinese's "US$".
+const DOLLARS: Intl.NumberFormatOptions = {
+	style: "currency",
+	currency: "USD",
+	currencyDisplay: "narrowSymbol",
+	maximumFractionDigits: 4,
+};
 
 /** A span of milliseconds the way the trace shows it: 840 毫秒, 2.4 秒, 3 分 12 秒. */
 function duration(ms: number): string {
@@ -24,7 +32,7 @@ export const catalog = {
 		title: "会话信息",
 		loading: "加载中…",
 		refresh: "刷新",
-		noAccess: "会话信息需要此会话的编辑者角色：它会显示智能体的提示词和会话的所有存储。",
+		noAccess: "会话信息需要此会话的编辑者角色：它会显示 Agent 的提示词和会话的所有存储。",
 		conversation: "对话",
 		conversationName: (name: string, key: string) => `${name} · ${key}`,
 		main: "主对话",
@@ -41,13 +49,13 @@ export const catalog = {
 		tabData: "数据",
 		tabs: "会话信息分区",
 		count: (n: number) => formatNumber(n),
-		compact: (n: number) => formatNumber(n, COMPACT),
+		compact: (n: number) => TOKENS.format(n),
 		bytes: (n: number) => formatBytes(n),
 		dollars: (n: number) => formatNumber(n, DOLLARS),
 		duration,
 		moment: (at: number) => formatTime(at, MOMENT),
 		clock: (at: number) => formatTime(at, CLOCK),
-		estimatedTokens: (n: number) => `约 ${formatNumber(n, COMPACT)} Token`,
+		estimatedTokens: (n: number) => `约 ${TOKENS.format(n)} Token`,
 		chars: (n: number) => `${formatNumber(n)} 个字符`,
 		entry: (n: number) => `第 ${formatNumber(n)} 条记录`,
 
@@ -95,8 +103,7 @@ export const catalog = {
 		cacheHit: "缓存命中",
 		contextPerRequest: "每次请求的上下文",
 		contextPerRequestNote: "每次模型调用的输入 Token；颜色较深的部分读取自提供商的缓存。",
-		contextBar: (n: number, cached: number) =>
-			`${formatNumber(n, COMPACT)} Token，其中 ${formatNumber(cached, COMPACT)} 来自缓存`,
+		contextBar: (n: number, cached: number) => `${TOKENS.format(n)} Token，其中 ${TOKENS.format(cached)} 来自缓存`,
 		earlierRun: "开始于已加载的记录之前",
 		loadEarlier: "加载更早的记录",
 		noEntries: "此处还没有内容。",
@@ -146,8 +153,8 @@ export const catalog = {
 		copyPrompt: "复制提示词",
 		toolsInEffect: "当前生效的工具",
 		toolCount: (n: number) => `${formatNumber(n)} 个工具`,
-		renderedNothing: "智能体渲染但当前没有显示内容的部分",
-		agent: "智能体",
+		renderedNothing: "Agent 渲染但当前没有显示内容的部分",
+		agent: "Agent",
 		workingFolder: "工作文件夹",
 		turnLimit: "轮次上限",
 		instructions: "指令",
@@ -173,7 +180,7 @@ export const catalog = {
 		size: "大小",
 
 		// Tasks
-		tasksNote: "Durable 的活动任务，实时变化：每次运行的生成、工具调用、压缩和子智能体。",
+		tasksNote: "Durable 的活动任务，实时变化：每次运行的生成、工具调用、压缩和子 Agent。",
 		noTasks: "没有活动任务：没有正在运行或等待的内容。",
 		state: "状态",
 		background: "后台",
@@ -186,7 +193,7 @@ export const catalog = {
 		// Data
 		documents: "文档",
 		record: "对话数据记录",
-		agentThing: "智能体条目（服务器上的行）",
+		agentThing: "Agent 条目（服务器上的行）",
 		entries: "记录",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

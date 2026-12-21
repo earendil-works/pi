@@ -8,21 +8,34 @@ const CLOCK: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit", 
 const WEEKDAY: Intl.DateTimeFormatOptions = { weekday: "long" };
 const DAY: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" };
 const DAY_IN_YEAR: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", year: "numeric" };
-const TOKENS: Intl.NumberFormatOptions = {
+// Token counts and large amounts as Taiwan's developers write them (200K, 1M, $1.2K): zh-Hant's own compact notation
+// gives 20萬.
+const TOKENS = new Intl.NumberFormat("en", {
 	notation: "compact",
 	maximumFractionDigits: 1,
 	maximumSignificantDigits: 3,
 	roundingPriority: "lessPrecision",
-};
-const DOLLARS: Intl.NumberFormatOptions = { style: "currency", currency: "USD", maximumFractionDigits: 0 };
-const KILODOLLARS: Intl.NumberFormatOptions = {
+});
+const KILODOLLARS = new Intl.NumberFormat("en", {
 	style: "currency",
 	currency: "USD",
 	notation: "compact",
 	maximumFractionDigits: 1,
+});
+// "$12.40", not zh-Hant's "US$12.40".
+const DOLLARS: Intl.NumberFormatOptions = {
+	style: "currency",
+	currency: "USD",
+	currencyDisplay: "narrowSymbol",
+	maximumFractionDigits: 0,
 };
-const CENTS: Intl.NumberFormatOptions = { style: "currency", currency: "USD" };
-const FRACTION: Intl.NumberFormatOptions = { style: "currency", currency: "USD", maximumSignificantDigits: 2 };
+const CENTS: Intl.NumberFormatOptions = { style: "currency", currency: "USD", currencyDisplay: "narrowSymbol" };
+const FRACTION: Intl.NumberFormatOptions = {
+	style: "currency",
+	currency: "USD",
+	currencyDisplay: "narrowSymbol",
+	maximumSignificantDigits: 2,
+};
 const PERCENT: Intl.NumberFormatOptions = { style: "percent" };
 const LIST = new Intl.ListFormat("zh-Hant", { type: "conjunction" });
 
@@ -61,16 +74,16 @@ export const catalog = {
 		copied: "已複製",
 		thought: "思考過程",
 		note: "附註",
-		compacted: "上下文已壓縮",
-		handoff: "上下文已交接",
-		viewSummaryLabel: "上下文已壓縮，檢視摘要",
-		viewNoteLabel: "上下文已交接，檢視附註",
+		compacted: "Context 已壓縮",
+		handoff: "Context 已交接",
+		viewSummaryLabel: "Context 已壓縮，檢視摘要",
+		viewNoteLabel: "Context 已交接，檢視附註",
 		compactionSummary: "壓縮摘要",
 		handoffNote: "交接附註",
 		summaryTab: (entry: number) => `摘要 #${entry}`,
 		handoffTab: (entry: number) => `交接 #${entry}`,
-		reset: "新的上下文",
-		compacting: "正在壓縮上下文…",
+		reset: "新的 Context",
+		compacting: "正在壓縮 Context…",
 		cancelCompaction: "取消",
 		cancelCompactionLabel: "取消壓縮",
 		stopped: "已停止",
@@ -101,18 +114,19 @@ export const catalog = {
 		statusCancelled: "已取消",
 		ranScript: "已執行指令碼",
 		runningScript: "正在執行指令碼",
-		questionAsked: "代理已提出問題",
+		questionAsked: "Agent 已提出問題",
 		questionAsking: "正在提出問題",
-		elevationAsked: "代理已申請管理員權限",
+		elevationAsked: "Agent 已申請管理員權限",
 		elevationAsking: "正在申請管理員權限",
-		elevationDropped: "代理已放棄管理員權限",
+		elevationDropped: "Agent 已放棄管理員權限",
 		elevationDropping: "正在放棄管理員權限",
-		elevationEndedPlain: "代理的管理員權限已結束",
-		elevationExpired: (place: string) => `代理在${spaced(place)}的管理員權限已結束：時間已到`,
-		elevationTakenBack: (place: string) => `代理在${spaced(place)}的管理員權限已被收回`,
-		elevationTakenBackBy: (place: string, by: string) => `${beforeHan(by)}收回了代理在${spaced(place)}的管理員權限`,
-		elevationRemoved: (place: string) => `代理在${spaced(place)}的管理員權限已結束：該位置已被刪除`,
-		thingRequested: "代理已請求項目",
+		elevationEndedPlain: "Agent 的管理員權限已結束",
+		elevationExpired: (place: string) => `Agent 在${spaced(place)}的管理員權限已結束：時間已到`,
+		elevationTakenBack: (place: string) => `Agent 在${spaced(place)}的管理員權限已被收回`,
+		elevationTakenBackBy: (place: string, by: string) =>
+			`${beforeHan(by)}收回了 Agent 在${spaced(place)}的管理員權限`,
+		elevationRemoved: (place: string) => `Agent 在${spaced(place)}的管理員權限已結束：該位置已被刪除`,
+		thingRequested: "Agent 已請求項目",
 		thingRequesting: "正在請求項目",
 		questionReply: "問題回覆",
 		questionResolved: "問題已回答",
@@ -136,7 +150,7 @@ export const catalog = {
 		script: "指令碼",
 		output: "輸出",
 		stepsTitle: "步驟",
-		stepsEmpty: "在對話紀錄中點選代理的一次執行，即可查看其步驟。",
+		stepsEmpty: "在對話紀錄中點選 Agent 的一次執行，即可查看其步驟。",
 		runFurther: "此次執行位於對話中較早的位置。",
 		loadEarlier: "載入較早的訊息",
 		runGone: "此次執行不在此對話中。",
@@ -162,9 +176,9 @@ export const catalog = {
 		chatMessage: "聊天",
 		noModelChosen: "尚未選擇模型",
 		chooseModel: "選擇模型",
-		restoresSubagent: "傳送訊息會還原此子代理",
+		restoresSubagent: "傳送訊息會還原此子 Agent",
 		send: "傳送",
-		steer: "引導",
+		steer: "插話",
 		queue: "排入佇列",
 		sendToPi: "傳送給 Pi",
 		sendToPeople: "傳送給使用者",
@@ -173,15 +187,15 @@ export const catalog = {
 		queueCommand: "將訊息排入佇列",
 		sendOtherCommand: "聊天模式下傳送給 Pi，否則傳送給使用者",
 		chatModeCommand: "開啟或關閉聊天模式",
-		stopCommand: "停止代理",
+		stopCommand: "停止 Agent",
 		stopRun: "停止執行",
 		detailCommand: "詳細程度…",
-		compactCommand: "壓縮上下文…",
+		compactCommand: "壓縮 Context…",
 		compactTitle: "摘要的自訂指示（選填）",
 		compactNow: "立即壓縮",
 		compactWith: (instructions: string) => `依此指示壓縮：${instructions}`,
 		commandsTitle: "指令",
-		compactHint: "[指示] · 手動壓縮工作階段的上下文",
+		compactHint: "[指示] · 手動壓縮工作階段的 Context",
 		close: "關閉",
 		draftNotSaved: "無法在這部裝置上儲存此草稿：瀏覽器的儲存空間已滿或已停用。",
 		suggestions: "建議",
@@ -240,7 +254,7 @@ export const catalog = {
 		you: "您",
 		messageRole: "訊息",
 		someone: "某人",
-		anAgent: "代理",
+		anAgent: "Agent",
 		subagentFailed: (name: string) => `${name} · 失敗`,
 		openSubagent: (name: string) => `開啟${afterHan(name)}`,
 		subagentStopped: (name: string) => `${name} · 已停止`,
@@ -262,23 +276,23 @@ export const catalog = {
 		pictureClose: "關閉",
 		picturePrevious: "上一張圖片",
 		pictureNext: "下一張圖片",
-		queuedSteer: "已排入佇列（引導）",
+		queuedSteer: "待插話",
 		queuedFollowUp: "已排入佇列（後續訊息）",
 		editQueued: "編輯",
 		cancelQueued: "取消",
 		queuedGone: "該訊息已不在佇列中。",
-		contextSize: (size: number | null) => `/${size === null ? "–" : formatNumber(size, TOKENS)}`,
+		contextSize: (size: number | null) => `/${size === null ? "–" : TOKENS.format(size)}`,
 		contextFigureName: (used: number, size: number | null) =>
 			size === null
-				? `上下文：${formatNumber(used)} 個 Token`
-				: `上下文：已使用 ${formatNumber(used)} 個 Token，共 ${formatNumber(size)} 個`,
-		contextName: "上下文",
-		contextUnknownName: "上下文：載入較早的訊息後才能得知",
+				? `Context：${formatNumber(used)} 個 Token`
+				: `Context：已使用 ${formatNumber(used)} 個 Token，共 ${formatNumber(size)} 個`,
+		contextName: "Context",
+		contextUnknownName: "Context：載入較早的訊息後才能得知",
 		contextShare: (share: number) => `已使用 ${formatNumber(share, PERCENT)}`,
 		contextUsed: "已使用",
 		contextFree: "可用",
-		contextOf: (size: number) => `共 ${formatNumber(size, TOKENS)}`,
-		tokenCount: (count: number) => formatNumber(count, TOKENS),
+		contextOf: (size: number) => `共 ${TOKENS.format(size)}`,
+		tokenCount: (count: number) => TOKENS.format(count),
 		cacheFigure: (rate: number | null) => `快取 ${rate === null ? "–" : formatNumber(rate, PERCENT)}`,
 		cacheFigureName: (rate: number | null) =>
 			rate === null ? "快取命中率：尚無請求" : `快取命中率：${formatNumber(rate, PERCENT)}`,
@@ -292,7 +306,7 @@ export const catalog = {
 		costLessThan: (amount: number) => `<${formatNumber(amount, CENTS)}`,
 		costCents: (amount: number) => formatNumber(amount, CENTS),
 		costDollars: (amount: number) => formatNumber(amount, DOLLARS),
-		costCompact: (amount: number) => formatNumber(amount, KILODOLLARS),
+		costCompact: (amount: number) => KILODOLLARS.format(amount),
 		costFigureName: (amount: number) => `此對話的費用：${exactDollars(amount)}`,
 		costName: "費用",
 		costTitle: "費用（此對話）",

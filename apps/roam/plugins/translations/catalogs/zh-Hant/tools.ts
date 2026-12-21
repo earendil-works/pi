@@ -9,11 +9,11 @@ export const catalog = {
 	locale: "zh-Hant",
 	messages: {
 		kindTitle: "程式設計工具",
-		hiddenLine: "此處已停用：此處及下層的代理不會取得程式設計工具。",
+		hiddenLine: "此處已停用：此處及下層的 Agent 不會取得程式設計工具。",
 		tickRead: "查看已開啟的工具及其上限",
 		tickUse: "使用已開啟的工具",
 		tickEdit: "開啟或關閉工具並變更其上限",
-		toolsNote: "代理會在其工作階段所在的機器上讀取、寫入、編輯檔案及執行指令。",
+		toolsNote: "Agent 會在其工作階段所在的機器上讀取、寫入、編輯檔案及執行指令。",
 		toolRead: "讀取檔案",
 		toolWrite: "寫入檔案",
 		toolEdit: "編輯檔案",

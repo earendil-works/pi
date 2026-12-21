@@ -2,12 +2,13 @@
 
 import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/pi-roam/v1";
 import type { messages } from "@earendil-works/pi-roam/v1/control";
+import { afterHan } from "./spacing.ts";
 
 export const catalog = {
 	namespace: "pi.control",
 	locale: "zh-Hans",
 	messages: {
-		noWork: "应用、重启、启用或停用插件以及更改插件来源，都需要此会话的智能体拥有在本设备上工作的权限。",
+		noWork: "应用、重启、启用或停用插件以及更改插件来源，都需要此会话的 Agent 拥有在本设备上工作的权限。",
 		notStartable: (problems: string) => `未重启：以检出代码的当前状态，服务器将无法启动；服务器继续运行。${problems}`,
 		olderBase:
 			"未重启：服务器运行的基础程序比其控制插件旧；服务器继续运行。请在其所在机器的终端中运行一次 pi-roam restart 来重启它。",
@@ -33,18 +34,18 @@ export const catalog = {
 		cardErrorsRead: "已读取页面错误",
 		cardErrorsFailed: "读取页面错误失败",
 		cardErrorsReads: (count: number) => (count === 1 ? `已读取页面错误` : `已读取页面错误 ${formatNumber(count)} 次`),
-		cardTurningOn: (plugin: string) => `正在启用 ${plugin}`,
+		cardTurningOn: (plugin: string) => `正在启用${afterHan(plugin)}`,
 		cardTurningOnMany: (count: number) => `正在启用 ${formatNumber(count)} 个插件`,
-		cardTurningOff: (plugin: string) => `正在停用 ${plugin}`,
+		cardTurningOff: (plugin: string) => `正在停用${afterHan(plugin)}`,
 		cardTurningOffMany: (count: number) => `正在停用 ${formatNumber(count)} 个插件`,
-		cardTurnedOn: (plugin: string) => `已启用 ${plugin}`,
+		cardTurnedOn: (plugin: string) => `已启用${afterHan(plugin)}`,
 		cardTurnedOnMany: (count: number) => `已启用 ${formatNumber(count)} 个插件`,
-		cardTurnedOff: (plugin: string) => `已停用 ${plugin}`,
+		cardTurnedOff: (plugin: string) => `已停用${afterHan(plugin)}`,
 		cardTurnedOffMany: (count: number) => `已停用 ${formatNumber(count)} 个插件`,
-		cardSwitching: "正在切换插件",
-		cardSwitched: "已切换插件",
-		cardSwitchFailed: "切换失败",
-		cardSwitches: (count: number) => (count === 1 ? `已切换插件` : `已切换插件 ${formatNumber(count)} 次`),
+		cardSwitching: "正在更改插件状态",
+		cardSwitched: "已更改插件状态",
+		cardSwitchFailed: "更改插件状态失败",
+		cardSwitches: (count: number) => (count === 1 ? `已更改插件状态` : `已更改插件状态 ${formatNumber(count)} 次`),
 		cardSourcesReading: "正在读取插件来源",
 		cardSourcesRead: "已读取插件来源",
 		cardSourcesFailed: "读取插件来源失败",
@@ -99,8 +100,8 @@ export const catalog = {
 		itemPlugins: "插件",
 		itemOpenPlugins: "打开插件页面",
 		toolsTitle: "插件工具",
-		toolsNote: "智能体可以更改此 Pi 上运行的内容。这些工具需要在本设备上工作的权限。",
-		toolsHidden: "此处已停用：此处及下级的智能体不会获得插件工具。",
+		toolsNote: "Agent 可以更改此 Pi 上运行的内容。这些工具需要在本设备上工作的权限。",
+		toolsHidden: "此处已停用：此处及下级的 Agent 不会获得插件工具。",
 		groupRuntime: "服务器与诊断",
 		groupPlugins: "已安装的插件",
 		groupSources: "来源与更新",

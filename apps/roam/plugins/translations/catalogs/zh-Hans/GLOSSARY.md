@@ -21,7 +21,7 @@ says how the work goes.
   `删除 ${name}` where `${name}` is always Latin), none next to full-width punctuation. A value that may be Chinese
   takes the helpers of `spacing.ts` instead (glossary below).
 - **Kept as is:** product and protocol names and code: Pi, Pi Roam, Radius, MCP, SSH, Git, GitHub, npm, Node,
-  AGENTS.md, JSON, URL, HTTP, API, OAuth, Token; file names, commands, keys, anything in backticks; keyboard keys
+  AGENTS.md, JSON, URL, HTTP, API, OAuth, Token, Agent; file names, commands, keys, anything in backticks; keyboard keys
   (Esc, Enter, ⌘K).
 - **Placeholders:** every `${…}` of the English stays, its expression unchanged; move it where Chinese word order needs
   it. A sentence is one message with its values as parameters (a card's verb takes its object: `Opened by ${person}` →
@@ -52,8 +52,8 @@ says how the work goes.
 | thing | 条目 | anything kept in a place: a document, a login, a setting |
 | kind (of thing) | 类型 | |
 | configuration (a kind someone sets up) | 配置 | |
-| agent; main agent; subagent | 智能体; 主智能体; 子智能体 | |
-| agent network; Agent to agent | 智能体网络; 智能体间通信 | |
+| agent; main agent; subagent | Agent; 主 Agent; 子 Agent | kept English, as AGENTS.md (a native reviewer: 智能体 reads as marketing copy); never 智能体 |
+| agent network; Agent to agent | Agent 网络; Agent 间通信 | |
 | person, people | 用户 | |
 | member | 成员 | |
 | owner | 所有者 | |
@@ -65,7 +65,7 @@ says how the work goes.
 | Read / Write / Use / Edit (ticks) | 读取 / 写入 / 使用 / 编辑 | |
 | Make / Move / Rename / Share (ticks) | 创建 / 移动 / 重命名 / 共享 | |
 | Disable (the Hide tick's label) | 停用 | as in 在此停用 |
-| Present (workspace tick: being let in and seen there) | 在场 | |
+| Present (workspace tick: being let in and seen there) | 可进入 | not 在场 (reads as an attendance check) |
 | Request (tick); a request; Inbox | 请求; 请求; 收件箱 | 收件箱 only for the requests' Inbox |
 | inbox (a session's: who may message it) | 消息接收范围 | its label reads 来自其他会话的消息 (`已设置会话的消息接收范围`); never 收件箱 |
 | elevation (Admin for a while, given by a person) | 权限提升 | ask for Admin: 申请管理员权限 |
@@ -112,13 +112,13 @@ says how the work goes.
 | inherit, inherited; Inherit things | 继承; 继承条目 | |
 | kept by a file or policy | 由 … 管理 | |
 | this machine's administrator | 系统管理员 | 管理员 is the Admin role |
-| Radius agent (pi-env, a program) | Radius 代理程序 | 智能体 only for AI agents |
+| Radius agent (pi-env, a program) | Radius 代理程序 | Agent only for AI agents |
 | entry (a stored record) | 记录 | 条目 stays for things |
 | Conversation record (debug) | 对话数据记录 | 对话记录 is the transcript |
 | host; port; proxy; daemon | 主机; 端口; 代理; 守护进程 | |
 | home folder (`~`) | 主目录 | 主页 is the app's home |
 | keyboard key; shortcut | 按键; 快捷键 | 密钥 only for keys that unlock |
-| Steer / Queue | 引导 / 排队 | |
+| Steer / Queue; Queued (steer) | 插话 / 排队; 待插话 | 引导 reads as an onboarding tutorial |
 | thinking level; detail level | 思考级别; 详细程度 | |
 | comment; thread; resolve | 评论; 讨论; 解决 | review comment stays 评审意见 |
 | revoke; approve / decline; expired | 撤销; 批准 / 拒绝; 已过期 | |
@@ -152,7 +152,7 @@ says how the work goes.
 | "Leave it empty to …" | 留空则… | not 留空：… |
 | Ink; a step in a board summary | 墨色; 次 (`3 次白板操作`) | |
 | answer (an agent's); reply to a message | 回答; 回复 | |
-| here; this machine; that machine; this computer | 此处; 此机器; 该机器; 此电脑 | never 这里/这台/那台 |
+| here; this machine; that machine; this computer | 此处; 此机器; 该机器; 这台电脑 | never 这里/那台; 此电脑 reads as Windows' This PC |
 | switch X on and off | 开启或关闭 X | never 开关 as a verb |
 | Thought; Note (a step's text) | 已思考; 说明 | 备注 reads as a memo |
 | attach; attachment | 附加; 附件 | |
@@ -169,3 +169,11 @@ says how the work goes.
 | CH (cache hit rate, a figure); follow-up (queued) | 命中; 后续消息 | |
 | Dismiss (an upload's row) | 关闭 … 的上传提示 | |
 | Doesn't work? | 遇到问题？ | |
+| Sign in with X (a provider, Radius) | 登录 X | 使用 X 登录 reads as a third-party sign-in ("Sign in with Google") |
+| Inference; Roaming (Radius's points); Reasoning (a model's) | 模型推理; 远程漫游; 支持推理 | bare 推理 / 漫游 are ambiguous (漫游: mobile roaming) |
+| mode (a file's, in a diff) | 文件权限 | |
+| Watching only (a terminal) | 仅查看 | 观看 reads as a livestream |
+| Toggling plugins (a card without the plugins' names) | 更改插件状态 | 切换 reads as swapping one for another |
+| turning on / off (a change waiting for Apply) | 待启用 / 待停用 | 正在… only for what runs now |
+| what an invite link added (revoking it) | 权限 | not 内容 (reads as what the person made) |
+| token counts (figures) | 200K, 1M (English compact form) | not 20万; dollars with "$", not "US$" (`currencyDisplay: "narrowSymbol"`) |

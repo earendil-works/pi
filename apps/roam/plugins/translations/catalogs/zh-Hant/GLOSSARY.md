@@ -21,8 +21,8 @@ change. The README's "Translating" says how the work goes.
   to full-width punctuation. A parameter that may be either (a name, a place, a title) gets its space from the
   helpers in `spacing.ts` (`afterHan`, `beforeHan`, `spaced`), never a fixed one.
 - **Kept as is:** product and protocol names and code: Pi, Pi Roam, Radius, MCP, SSH, Git, GitHub, npm, Node,
-  AGENTS.md, JSON, URL, HTTP, API, OAuth, Token; file names, commands, keys, anything in backticks; keyboard keys
-  (Esc, Enter, ⌘K).
+  AGENTS.md, JSON, URL, HTTP, API, OAuth, Token, Agent, Context; file names, commands, keys, anything in backticks;
+  keyboard keys (Esc, Enter, ⌘K).
 - **Placeholders:** every `${…}` of the English stays, its expression unchanged; move it where Chinese word order needs
   it. A sentence is one message with its values as parameters (a card's verb takes its object: `Opened by ${person}` →
   `由 ${person} 開啟`); where the code still builds a text from pieces in English order, phrase each piece to read whole
@@ -32,7 +32,9 @@ change. The README's "Translating" says how the work goes.
   (places), 天 / 小時 / 分鐘 / 秒; a parameter the text no longer needs keeps its place as `_count`. Numbers through
   the same helper the English or German uses (`formatNumber(n)`).
 - **Dates, times, money, bytes, percentages:** the same helpers and `Intl` options as the German catalog
-  (`formatTime(at, OPTIONS)`, `formatNumber`, `formatBytes`): the page's language formats them. `toLocaleString("de")`
+  (`formatTime(at, OPTIONS)`, `formatNumber`, `formatBytes`): the page's language formats them. US dollars with
+  `currencyDisplay: "narrowSymbol"` (`$12.40`, not `US$12.40`); short token counts and short dollars through an `en`
+  compact formatter of the catalog's own (`200K`, `1M`, `$1.2K`), never zh-Hant's `20萬`. `toLocaleString("de")`
   in the German becomes `toLocaleString("zh-Hant")`. Relative words: 今天, 昨天, 剛剛, `${n} 分鐘前`.
 - **Cards** (a tool call's line): done and under way as `已…` / `正在…` (`已建立白板` / `正在建立白板`).
 - **States:** a one-word state label as `…中` (`Loading…` → `載入中…`, `Retrying` → `重試中`, `Connecting…` →
@@ -58,8 +60,8 @@ change. The README's "Translating" says how the work goes.
 | thing | 項目 | anything kept in a place: a document, a login, a setting |
 | kind (of thing) | 類型 | |
 | configuration (a kind someone sets up) | 設定項 | a form's Configuration section, the configuration read: 設定 |
-| agent; main agent; subagent | 代理; 主代理; 子代理 | |
-| agent network; Agent to agent | 代理網路; 代理間通訊 | |
+| agent; main agent; subagent | Agent; 主 Agent; 子 Agent | kept English, as Token: 代理 reads as a proxy or a deputy; a half-width space next to Chinese (`子 Agent`, `某個 Agent`), none next to full-width punctuation |
+| agent network; Agent to agent | Agent 網路; Agent 間通訊 | |
 | person, people | 使用者 | |
 | member | 成員 | |
 | owner | 擁有者 | |
@@ -67,11 +69,12 @@ change. The README's "Translating" says how the work goes.
 | role | 角色 | |
 | Viewer / Participant / Editor / Admin | 檢視者 / 參與者 / 編輯者 / 管理員 | |
 | None (no role) | 無 | |
+| Kept out (a role of none that keeps someone out) | 無存取權 | not 已排除 (reads as an issue resolved) |
 | tick (one right) | 權限 | |
 | Read / Write / Use / Edit (ticks) | 讀取 / 寫入 / 使用 / 編輯 | |
 | Make / Move / Rename / Share (ticks) | 建立 / 移動 / 重新命名 / 共用 | |
 | Disable (the Hide tick's label) | 停用 | as in 在此停用 |
-| Present (workspace tick: being let in and seen there) | 在場 | |
+| Present (workspace tick: being let in and seen there) | 進入此處 | not 在場 (reads as an attendance check) |
 | Request (tick); a request; Inbox | 請求; 請求; 收件匣 | 收件匣 is the requests' Inbox only |
 | a session's inbox (who may message it; label "Messages from other sessions") | 訊息接收設定 (label: 來自其他工作階段的訊息) | never 收件匣; Set a session's inbox → 已變更工作階段的訊息接收設定 |
 | elevation (Admin for a while, given by a person) | 權限提升 | ask for Admin: 申請管理員權限 |
@@ -97,7 +100,7 @@ change. The README's "Translating" says how the work goes.
 | conversation; transcript | 對話; 對話紀錄 | |
 | message; input; mention | 訊息; 輸入; 提及 | |
 | run; turn | 執行; 回合 | |
-| context; compaction; handoff | 上下文; 壓縮; 交接 | |
+| context (the model's); compaction; handoff | Context; 壓縮; 交接 | Context kept English, as Token and Agent (not 上下文, mainland usage): `Context 視窗`, `Context 工具` |
 | cost | 費用 | |
 | document; Markdown documents; widget; board | 文件; Markdown 文件; 小工具; 白板 | |
 | board items | 元素 | 項目 stays for things |
@@ -111,7 +114,7 @@ change. The README's "Translating" says how the work goes.
 | home | 首頁 | |
 | policy; device policy | 原則; 裝置原則 | |
 | upload; download | 上傳; 下載 | |
-| New / Add / Remove / Delete | 新增 / 新增 / 移除 / 刪除 | New as an unseen badge: 新 |
+| New / Add / Remove / Delete | 新增 / 新增 / 移除 / 刪除 | New as an unseen badge: 新; New here (make a thing here): 在此新增 |
 | Cancel / Close / Back / Done / Retry | 取消 / 關閉 / 返回 / 完成 / 重試 | Done as a state (a group of finished subagents): 已完成 |
 | Copy / Copied; Loading…; Show more | 複製 / 已複製; 載入中…; 顯示更多 | |
 | online / offline; default | 線上 / 離線; 預設 | |
@@ -124,22 +127,22 @@ change. The README's "Translating" says how the work goes.
 | Source (a plugin's); Source (a file's text view) | 來源; 原始碼 | |
 | Started (a time); started (a state) | 開始時間; 已啟動 | |
 | Up (a terminal key); Up (a folder) | 上; 上一層 | |
-| Context compacted | 上下文已壓縮 | |
+| Context compacted | Context 已壓縮 | |
 | You (an author, a presence name) | 您 | `${name}（您）` |
 | inherit, inherited; Inherit things | 繼承; 繼承項目 | |
 | kept by a file or policy | 由…管理 | |
 | this machine's administrator | 系統管理員 | 管理員 is the Admin role |
-| Radius agent (pi-env, a program) | Radius 代理程式 | 代理 alone is the AI agent |
+| Radius agent (pi-env, a program) | Radius 代理程式 | the AI agent is Agent |
 | entry (a stored record) | 條目 | 項目 stays for things |
 | Conversation record (debug) | 對話資料 | 對話紀錄 is the transcript |
-| host; port; proxy; daemon | 主機; 連接埠; Proxy; 常駐程式 | 代理 is the agent, so proxy stays Latin: reverse proxy 反向 Proxy |
-| home folder (`~`) | 主資料夾 | |
+| host; port; proxy; daemon | 主機; 連接埠; Proxy; 常駐程式 | proxy stays Latin, apart from 代理程式: reverse proxy 反向 Proxy |
+| home folder (`~`), Home | 家目錄 | not 主資料夾 |
 | command; script; argument | 指令; 指令碼; 引數 | |
-| Steer / Queue | 引導 / 排入佇列 | |
+| Steer / Queue; Queued (steer) | 插話 / 排入佇列; 待插話 | not 引導 (reads as an onboarding guide) |
 | thinking level; detail level | 思考等級; 詳細程度 | |
 | comment; thread; resolve | 意見; 討論串; 標示為已解決 | as in 審查意見 |
 | revoke; approve / decline; expired | 撤銷; 核准 / 拒絕; 已過期 | |
-| turn plugins on / off | 啟用 / 停用 | |
+| turn plugins on / off | 啟用 / 停用 | pending in the To apply list: 待啟用 / 待停用; Switch plugins (a card): 變更外掛程式狀態 (切換 reads as swapping one for another) |
 | theme; Docs | 佈景主題; 說明文件 | 文件 stays for documents |
 | QR code; orange | QR 碼; 橘色 | |
 | durations | 毫秒 / 秒 / 分 | |
@@ -149,6 +152,14 @@ change. The README's "Translating" says how the work goes.
 | someone (unknown author) | 某人 | not 某位使用者 |
 | Session info (pane); composer | 工作階段資訊; 輸入框 | |
 | status code | 狀態碼 | |
+| code: an OAuth authorization code; a device or sign-in code; Radius' enrollment code; exit code | 授權碼; 驗證碼; 註冊碼; 結束代碼 | never a bare 代碼 for a sign-in code |
+| gateway (a Radius) | 閘道 | `其他 Radius 閘道（${gateway}）` |
+| sandbox | 沙盒 | not 沙箱 |
+| publish | 發布 | not 發佈 |
+| store, keep (data) | 存放 (a store holds); 保留 (kept to show again); 儲存 (saved) | not 保存 |
+| file mode | 檔案權限 | |
+| Sign in with (a service: Radius, OpenRouter) | 登入 Radius | not 使用 … 登入 (reads as single sign-on) |
+| nobody, no one (people and agents) | 沒有任何使用者或 Agent | never 對象 (reads as a partner) |
 | works on no machine / folder | 沒有使用任何機器 / 沒有工作資料夾 | not 未在任何…上運作 |
 | The details say what went wrong | 詳細資料會說明錯誤原因 | |
 | Try signing in again; timed out; meanwhile | 請重新登入。; 逾時; 在此期間 | |
@@ -157,7 +168,7 @@ change. The README's "Translating" says how the work goes.
 | See … (a tick's sentence) | 查看 | 檢視 as the one-word label |
 | Kill (a terminal) | 強制結束 | |
 | Note (a run's step); Handoff note; a board's note | 附註; 交接附註; 備註 | |
-| SSH: public / private key; passphrase; fingerprint; identity file; jump host | 公開金鑰 / 私密金鑰; 密碼短語; 指紋; 身分檔案; 跳板主機 | |
+| SSH: public / private key; passphrase; fingerprint; identity file; jump host | 公開金鑰 / 私密金鑰; 密碼片語; 指紋; 身分檔案; 跳板主機 | |
 | Chat mode; Cache hit rate | 聊天模式; 快取命中率 | |
 | a value shown as a pill in a sentence (coding start screen) | no `spaced()` | the page trims the words around the pill |
 | key binding (a command's keys) | 快速鍵 | `N commands changed by you` → `您已變更 N 個指令的快速鍵` |
