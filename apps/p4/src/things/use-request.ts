@@ -11,7 +11,7 @@ import { type Choice, ChoiceForm, type RequestFormProps, type RequestLocation, R
 type Detail = { kind: "ready"; view: RequestView } | { kind: "failed" | "unavailable" };
 
 /** How a request settled, as its words need it (the card's outcome line, a settlement's row in a transcript). */
-export type Settled = {
+export type RequestSettlement = {
 	readonly kind: NonNullable<RequestView["outcome"]>["kind"];
 	/** Who answered or declined, when the reader may see it and one person did. */
 	readonly by?: { readonly person: PersonId; readonly name: string };
@@ -21,8 +21,8 @@ export type Settled = {
 		| { readonly kind: "text"; readonly text: string };
 };
 
-/** `view`'s outcome as `Settled`; `choices`, its default form's, name a choice answered. */
-function settledOf(view: RequestView, choices: readonly Choice[] | undefined): Settled | undefined {
+/** `view`'s outcome as `RequestSettlement`; `choices`, its default form's, name a choice answered. */
+function settledOf(view: RequestView, choices: readonly Choice[] | undefined): RequestSettlement | undefined {
 	const { outcome } = view;
 	if (outcome === null) return undefined;
 	if (outcome.kind === "declined")
@@ -47,7 +47,7 @@ function settledOf(view: RequestView, choices: readonly Choice[] | undefined): S
 }
 
 /** A resolved request's result as a choice of `choices` (each one field of a scalar, or none) or a written text. */
-function answerOf(result: JsonValue | undefined, choices: readonly Choice[] | undefined): Settled["answer"] {
+function answerOf(result: JsonValue | undefined, choices: readonly Choice[] | undefined): RequestSettlement["answer"] {
 	if (result === undefined) return undefined;
 	// Checked just before: `checkValue` doesn't narrow.
 	if (checkValue(QuestionAnswer, result) === undefined)

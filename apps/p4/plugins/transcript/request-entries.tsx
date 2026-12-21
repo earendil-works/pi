@@ -23,7 +23,7 @@ import {
 	type EntryRecord,
 	ReplyIcon,
 	RequestCard,
-	type Settled,
+	type RequestSettlement,
 	useMessages,
 	useRequest,
 } from "@earendil-works/p4/v1/web";
@@ -168,7 +168,7 @@ function Settlement({
 
 /** A settlement's words: what was answered (a choice's label, the text written), else how it ended. */
 function settledWords(
-	settled: Settled,
+	settled: RequestSettlement,
 	t: Translator<(typeof messages)["namespace"], MessagesOf<typeof messages>>,
 ): string {
 	const { answer } = settled;

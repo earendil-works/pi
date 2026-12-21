@@ -12,8 +12,8 @@ import {
 import {
 	type ChoiceFormProps,
 	type RequestCard,
+	type RequestSettlement,
 	RequestSheet,
-	type Settled,
 	SheetFrame,
 	useMessages,
 	useMessageText,
@@ -136,7 +136,7 @@ export function RequestCardView({ request, at }: ComponentProps<typeof RequestCa
  * Who settled a request and how, under its words: "Declined by Ada", "Ada answered: Yes", "Answered by Ada". A role or
  * elevation granted says it in its own decision line; an expiry or a closing only in the status chip.
  */
-function SettledLine({ type, settled }: { readonly type: string; readonly settled: Settled }) {
+function SettledLine({ type, settled }: { readonly type: string; readonly settled: RequestSettlement }) {
 	const { t } = useMessages(page);
 	const grant = (type === AskRole.name || type === AskElevation.name) && settled.kind === "resolved";
 	if (grant || settled.by === undefined) return null;
@@ -159,7 +159,7 @@ function SettledLine({ type, settled }: { readonly type: string; readonly settle
 
 /** An answer's words: a choice's button label (Yes, No, Allow, or its own), or the text written. */
 function answerWords(
-	answer: NonNullable<Settled["answer"]>,
+	answer: NonNullable<RequestSettlement["answer"]>,
 	t: Translator<(typeof page)["namespace"], MessagesOf<typeof page>>,
 ): string {
 	return answer.kind === "text" ? answer.text : choiceWords(answer.label, t);

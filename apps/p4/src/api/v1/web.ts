@@ -336,4 +336,4 @@ export {
 	RequestSheet,
 	requestForm,
 } from "../../things/request-forms.ts";
-export { type Settled, useRequest } from "../../things/use-request.ts";
+export { type RequestSettlement, useRequest } from "../../things/use-request.ts";
