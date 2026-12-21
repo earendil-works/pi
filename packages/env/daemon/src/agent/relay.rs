@@ -91,9 +91,7 @@ pub fn run(agent: Arc<Agent>) -> ! {
                 thread::sleep(REVOKED_RETRY);
                 continue;
             }
-            Err(TokenFailure::Replaced) => {
-                exit(&agent, "credentials.json changed: enrolled again", 0)
-            }
+            Err(TokenFailure::Replaced) => enrolled_again(&agent),
             Err(TokenFailure::Failed(message)) => {
                 retry = wait(&agent, &message, retry);
                 continue;
@@ -138,6 +136,11 @@ fn wait(agent: &Agent, message: &str, retry: Duration) -> Duration {
     report(agent, json!({ "relay": "retrying", "error": message }));
     thread::sleep(retry);
     (retry * 2).min(super::scaled(RETRY_MAX))
+}
+
+/// Exit when the machine was enrolled again; a failed exit, so every service starts the agent again with the new state.
+fn enrolled_again(agent: &Agent) -> ! {
+    exit(agent, "credentials.json changed: enrolled again", 1)
 }
 
 /// Stop the agent: kill the commands of every session, log and report why, and exit with `code`. A service manager
@@ -568,9 +571,7 @@ impl Host {
         loop {
             let token = match self.agent.tokens.access(stale.as_deref()) {
                 Ok(token) => token,
-                Err(TokenFailure::Replaced) => {
-                    exit(&self.agent, "credentials.json changed: enrolled again", 0)
-                }
+                Err(TokenFailure::Replaced) => enrolled_again(&self.agent),
                 Err(failure) => return Err(failure.to_string()),
             };
             match open_socket(&self.agent, &path, CHANNEL_SUBPROTOCOL, &token) {

@@ -14,8 +14,8 @@ const EXIT_GRACE: Duration = Duration::from_millis(200);
 /// Printed before the environment, so whatever the login files print is skipped.
 const MARKER: &str = "__PI_ENV_LOGIN_ENVIRONMENT__";
 
-/// Replace this process's environment with the login shell's. Call before any other thread starts: changing the
-/// environment is not thread-safe.
+/// Replace this process's environment with the login shell's. Call before any thread that reads the environment
+/// starts: changing it is not thread-safe.
 pub fn adopt() -> Result<usize, String> {
     let shell = login_shell();
     let variables = capture(&shell)?;
@@ -27,7 +27,7 @@ pub fn adopt() -> Result<usize, String> {
         .filter(|key| !keep.contains(key.as_str()))
         .collect();
     for key in stale {
-        // SAFETY: no other thread runs yet (the caller's contract).
+        // SAFETY: no other thread reads the environment (the caller's contract).
         unsafe { std::env::remove_var(key) };
     }
     for (key, value) in &variables {

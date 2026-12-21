@@ -184,6 +184,39 @@ impl State {
         self.write_json("credentials.json", &value, true)
     }
 
+    /// Lock `agent.lock` in the data directory until the file is dropped: every change to the enrollment holds it.
+    pub fn lock(&self) -> Result<File, String> {
+        self.create()?;
+        let path = self.path("agent.lock");
+        let failed = |error: io::Error| format!("{}: {error}", path.display());
+        loop {
+            let file = OpenOptions::new()
+                .create(true)
+                .truncate(false)
+                .write(true)
+                .open(&path)
+                .map_err(failed)?;
+            file.lock().map_err(failed)?;
+            // An uninstall may have removed the directory while this one waited.
+            let held = crate::sys::identity(&file.metadata().map_err(failed)?);
+            if fs::metadata(&path).is_ok_and(|now| crate::sys::identity(&now) == held) {
+                return Ok(file);
+            }
+            self.create()?;
+        }
+    }
+
+    /// Forget what an agent of an earlier grant reported.
+    pub fn clear_status(&self) -> Result<(), String> {
+        let path = self.state_dir.join("status.json");
+        match fs::remove_file(&path) {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => {
+                Err(format!("{}: {error}", path.display()))
+            }
+            _ => Ok(()),
+        }
+    }
+
     /// What the running agent last reported (`status.json`), if anything.
     pub fn status(&self) -> Option<Value> {
         read_json(&self.state_dir.join("status.json"))

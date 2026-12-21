@@ -57,7 +57,7 @@ impl Pty {
         }
         Ok(Foreground::Job {
             pid: group as u32,
-            name: process_name(group),
+            name: crate::sys::process_name(group),
         })
     }
 }
@@ -77,26 +77,6 @@ fn winsize(cols: u16, rows: u16) -> libc::winsize {
         ws_xpixel: 0,
         ws_ypixel: 0,
     }
-}
-
-/// A process's name, if it still runs and the system tells.
-#[cfg(target_vendor = "apple")]
-fn process_name(pid: libc::pid_t) -> Option<String> {
-    let mut buffer = [0u8; 256];
-    // SAFETY: proc_name writes at most `buffer.len()` bytes and returns how many.
-    let length = unsafe { libc::proc_name(pid, buffer.as_mut_ptr().cast(), buffer.len() as u32) };
-    (length > 0).then(|| String::from_utf8_lossy(&buffer[..length as usize]).into_owned())
-}
-
-#[cfg(any(target_os = "linux", target_os = "android"))]
-fn process_name(pid: libc::pid_t) -> Option<String> {
-    let name = std::fs::read_to_string(format!("/proc/{pid}/comm")).ok()?;
-    Some(name.trim_end().to_string()).filter(|name| !name.is_empty())
-}
-
-#[cfg(not(any(target_vendor = "apple", target_os = "linux", target_os = "android")))]
-fn process_name(_pid: libc::pid_t) -> Option<String> {
-    None
 }
 
 fn cloexec(fd: libc::c_int) -> io::Result<()> {

@@ -39,7 +39,7 @@ pub fn default_name() -> &'static str {
     platform::DEFAULT_NAME
 }
 
-/// Start the app's service when the app has loaded it; else a note says the app starts it.
+/// Start the app's service when the app has loaded it; else the app starts it when it registers it.
 #[cfg(target_os = "macos")]
 pub fn start_app(label: &str) -> Result<Installed, String> {
     platform::start_app(label)
@@ -90,7 +90,7 @@ pub fn uninstall(state: &State, record: &ServiceRecord) -> Result<(), String> {
 pub fn status(state: &State, record: &ServiceRecord) -> &'static str {
     match record.kind.as_str() {
         NONE => {
-            if agent_pid(state).is_some_and(alive) {
+            if running_agent(state).is_some() {
                 "running"
             } else {
                 "stopped"
@@ -106,7 +106,7 @@ pub fn running_agent(state: &State) -> Option<u32> {
     if status["relay"] == "stopped" {
         return None;
     }
-    agent_pid(state).filter(|pid| *pid != std::process::id() && alive(*pid))
+    agent_pid(state).filter(|pid| *pid != std::process::id() && is_agent(*pid))
 }
 
 /// Stop the service (if `record` names one) and any agent still running with this state, and wait up to 5 seconds
@@ -194,10 +194,18 @@ fn alive(_pid: u32) -> bool {
     false
 }
 
-/// Stop an agent started without a service manager, by the pid it reported.
+/// Whether `pid` still runs pi-env: an agent that ended without reporting it left its pid to other programs.
+fn is_agent(pid: u32) -> bool {
+    #[cfg(unix)]
+    return alive(pid) && crate::sys::process_name(pid as i32).as_deref() == Some("pi-env");
+    #[cfg(windows)]
+    alive(pid)
+}
+
+/// Stop the agent running with this state by its pid.
 fn stop_process(state: &State) {
     #[cfg(unix)]
-    if let Some(pid) = agent_pid(state).filter(|pid| alive(*pid) && *pid != std::process::id()) {
+    if let Some(pid) = running_agent(state) {
         // SAFETY: plain signal delivery to the agent's own process.
         unsafe {
             libc::kill(pid as i32, libc::SIGTERM);
@@ -290,38 +298,47 @@ mod platform {
 
     pub fn status(_state: &State, record: &ServiceRecord) -> &'static str {
         for domain in domains() {
-            if let Ok(output) = run(
-                "launchctl",
-                &["print", &format!("{domain}/{}", record.name)],
-            ) {
-                return if output.contains("state = running") {
-                    "running"
-                } else {
-                    "stopped"
-                };
+            match print(&format!("{domain}/{}", record.name)) {
+                Ok(Some(output)) if output.contains("state = running") => return "running",
+                Ok(Some(_)) => return "stopped",
+                Ok(None) => {}
+                Err(_) => return "unknown",
             }
         }
         "not_installed"
     }
 
+    /// `launchctl print` of a job; `None` when the job isn't loaded.
+    fn print(target: &str) -> Result<Option<String>, String> {
+        let output = Command::new("launchctl")
+            .args(["print", target])
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|error| format!("launchctl: {error}"))?;
+        match output.status.code() {
+            Some(0) => Ok(Some(String::from_utf8_lossy(&output.stdout).into_owned())),
+            // No such domain (no GUI session, as over SSH), no such job.
+            Some(112 | 113) => Ok(None),
+            _ => Err(format!(
+                "launchctl print {target}: {}",
+                String::from_utf8_lossy(&output.stderr).trim()
+            )),
+        }
+    }
+
     pub fn start_app(label: &str) -> Result<Installed, String> {
         let [gui, _] = domains();
         let target = format!("{gui}/{label}");
-        let mut notes = Vec::new();
         // Apps register in the GUI domain only.
-        if run("launchctl", &["print", &target]).is_ok() {
+        if print(&target)?.is_some() {
             run("launchctl", &["kickstart", "-k", &target])?;
-        } else {
-            notes.push(format!(
-                "The app's service {label} is not loaded: the app starts it."
-            ));
         }
         Ok(Installed {
             record: ServiceRecord {
                 kind: APP.into(),
                 name: label.into(),
             },
-            notes,
+            notes: Vec::new(),
             linger: None,
         })
     }
@@ -559,7 +576,7 @@ mod platform {
     }
 
     pub fn status(state: &State, record: &ServiceRecord) -> &'static str {
-        if agent_pid(state).is_some_and(alive) {
+        if running_agent(state).is_some() {
             "running"
         } else if script_path(&record.name).exists() {
             "stopped"

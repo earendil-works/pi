@@ -64,6 +64,26 @@ pub fn identity(metadata: &Metadata) -> (u64, u64) {
     (metadata.dev(), metadata.ino())
 }
 
+/// A process's name, if it still runs and the system tells.
+#[cfg(target_vendor = "apple")]
+pub fn process_name(pid: libc::pid_t) -> Option<String> {
+    let mut buffer = [0u8; 256];
+    // SAFETY: proc_name writes at most `buffer.len()` bytes and returns how many.
+    let length = unsafe { libc::proc_name(pid, buffer.as_mut_ptr().cast(), buffer.len() as u32) };
+    (length > 0).then(|| String::from_utf8_lossy(&buffer[..length as usize]).into_owned())
+}
+
+#[cfg(any(target_os = "linux", target_os = "android"))]
+pub fn process_name(pid: libc::pid_t) -> Option<String> {
+    let name = std::fs::read_to_string(format!("/proc/{pid}/comm")).ok()?;
+    Some(name.trim_end().to_string()).filter(|name| !name.is_empty())
+}
+
+#[cfg(not(any(target_vendor = "apple", target_os = "linux", target_os = "android")))]
+pub fn process_name(_pid: libc::pid_t) -> Option<String> {
+    None
+}
+
 /// Node's `os.tmpdir()`; Termux's Node falls back to `$PREFIX/tmp`.
 pub fn tmpdir() -> String {
     let configured = ["TMPDIR", "TMP", "TEMP"]

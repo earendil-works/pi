@@ -9,7 +9,7 @@ services are reachable as port forwards. In Radius such a machine is a server ro
 
 ```text
 pi-env install [--gateway URL] [--code CODE | --code-stdin] [--name NAME] [--state DIR] [--no-service]
-               [--service-name NAME] [--managed-by NAME] [--force]
+               [--service-name NAME] [--managed-by NAME] [--take-over] [--force]
 pi-env enroll [--gateway URL] [--code CODE | --code-stdin] [--name NAME] [--state DIR]
 pi-env agent [--state DIR] [--managed-by NAME]
 pi-env status [--state DIR]
@@ -51,14 +51,20 @@ or stay in `~/.pi/env` on a machine enrolled there ("Files" below).
     leaves the agent's sessions alone.
   - `--managed-by NAME` records who manages the agent's service (`managedBy`, "Managers" below). An install without
     it keeps the recorded value; a new value alone is recorded without a restart unless it changes the service kind.
+    On an enrolled machine whose recorded manager (or none) isn't `NAME`, `install --managed-by NAME` refuses (exit 1,
+    nothing changed, the message names the recorded manager) unless `--take-over` is given or it enrolls anew (a code,
+    or the device flow with another gateway).
+    `install`, `enroll` and `uninstall` each hold `agent.lock` in the data directory for their whole run, so no other
+    one changes the enrollment between that check and the install.
 - `enroll` only enrolls, and prints the same JSON without `service`, `notes` and `linger`. It refuses to enroll anew
   while an agent runs with this state; `install` restarts the agent instead.
 - `agent` runs the relay host in the foreground: what the service runs. With `--managed-by NAME` it logs why and exits
-  0 when the enrollment's manager isn't `NAME` (rule 4 in "Managers"). A stop (SIGTERM, SIGINT, SIGHUP) exits 0.
+  0 when the enrollment's manager isn't `NAME` (rule 4 in "Managers"). A stop (SIGTERM, SIGINT, SIGHUP) exits 0, also
+  while it starts; exiting to be started again with a new enrollment exits 1.
 - `status` prints `{enrolled, dataDir, stateDir, serverId, organizationId, principalId, gateway, name, publicOrigin,
   service: {kind, name, state}, relay, managedBy, version}` (each `null` when unknown), where `managedBy` and
   `version` are what `agent.json` records, and `service.state` is `running`, `stopped`, `not_installed` or `unknown` and `relay` is what the
-  agent last wrote to `status.json` (`{relay: "connecting"|"connected"|"retrying"|"revoked"|"stopped", error?, pid,
+  agent of the current enrollment (its `serverId`; a new grant clears it) last wrote to `status.json` (`{relay: "connecting"|"connected"|"retrying"|"revoked"|"stopped", error?, pid,
   serverId, updatedAt}`). An agent writes `stopped`, with the reason (`signal 15`, ...), when it exits.
 - `uninstall` unregisters the machine, then stops and removes the service (an app's only stops) and, unless `--keep-state`, the data and
   state directories, and prints `{"uninstalled": true, "stateRemoved", "unregistered"}`. To unregister, it stops the
@@ -87,25 +93,29 @@ X25519 and P-256 only when a gateway asks for another group or speaks TLS 1.2.
 `managedBy` in `agent.json` names who manages the agent's service: none (installed by hand or by the pi.dev
 installer), `pi-roam` (a Pi Roam server run from the command line) or `app:<id>` (an app; on macOS its bundle id).
 
-1. A manager runs the service only while `managedBy` names it; an app removes its own registration otherwise.
+1. A manager runs the service only while `managedBy` names it.
 2. Nobody touches another manager's service.
-3. Taking over is explicit: `install --managed-by <new>` keeps the enrollment and records the new manager.
-4. `agent --managed-by <manager>` exits 0 when another manager or nothing is enrolled, so a former manager's service
-   that still runs ends.
+3. Taking over is explicit: `install --managed-by <new> --take-over` keeps the enrollment and records the new
+   manager; without `--take-over` the install refuses.
+4. `agent --managed-by <manager>` exits 0 when another manager or nothing is enrolled.
 
-An app's service (kind `app`, macOS only) is a LaunchAgent in the app's bundle that the app registers and removes. It
-runs the app's executable, which starts `pi-env agent --managed-by app:<id>` as its child, so macOS's privacy system
-counts the agent as the app. pi-env only starts and stops it:
+An app's service (kind `app`, macOS only) is a LaunchAgent in the app's bundle. The app keeps it registered; it runs
+the app's executable, which execs `<data>/bin/pi-env agent --managed-by app:<id>`, so macOS's privacy system counts
+the agent as the app, and by rule 4 it runs only while the enrollment names the app. pi-env only starts and stops it:
 
-- `install` with an app's manager records `service: {kind: "app", name: <label>}`, the label from `--service-name`
-  (needed when none is recorded), and writes no plist. Elsewhere than on macOS it needs `--no-service`.
-- Start: `launchctl kickstart -k gui/<uid>/<label>` when the job is loaded, else a note. `kickstart` waits until the
-  job's `ThrottleInterval` (10 s by default) since its last start has passed.
-- Stop: `launchctl kill SIGTERM` and the stop by pid. The agent exits 0, which `KeepAlive` (`SuccessfulExit: false`)
-  doesn't restart.
-- `status` reads `launchctl print gui/<uid>/<label>`; `uninstall` only stops it.
-- Changing the manager to an app's removes pi-env's own service (`bootout`, plist deleted); changing it back
-  installs pi-env's own again and leaves the app's job to the app.
+- `install` with an app's manager records `service: {kind: "app", name: <label>}` and writes no plist. The label comes
+  from `--service-name`, or the recorded one when the manager stays the same app. `--no-service` refuses an app's
+  manager and drops a recorded one, as `uninstall --keep-state` does: the always registered job would start an agent.
+  Elsewhere than on macOS an app's manager is refused.
+- Start: `launchctl kickstart -k gui/<uid>/<label>` when the job is loaded; when it isn't, the agent starts once the
+  app registers it. `kickstart` waits until the job's `ThrottleInterval` (10 s by default) since its last start has
+  passed. When the start fails, `agent.json` names the previous manager and service again, and that service runs.
+- Stop: `launchctl kill SIGTERM`, and the agent's pid when `status.json` reports it running and the process is
+  `pi-env`. The agent exits 0, which `KeepAlive` (`SuccessfulExit: false`) doesn't restart.
+- `status` reads `launchctl print gui/<uid>/<label>` (`unknown` when that fails otherwise than for a job that isn't
+  loaded); `uninstall` only stops it.
+- Changing the manager to an app's removes pi-env's own service (`bootout`, plist deleted) and fails when its job
+  stays loaded; changing it back installs pi-env's own again and leaves the app's job to the app.
 
 ## Enrollment
 
@@ -147,6 +157,7 @@ Where they go is the platform's convention, as for every Pi tool ([paths.md](pat
 | `forwards.json` | data | `{forwards: [{id, port, name?, public?, tag?}]}` |
 | `bin/pi-env` | data | the installed binary the service runs |
 | `task.xml` | data | Windows only: the scheduled task's definition |
+| `agent.lock` | data | held by `install`, `enroll` and `uninstall` while they run |
 | `status.json` | state | the relay state the running agent reports (see `status`) |
 | `agent.log` | state | the agent's log, moved to `agent.log.1` at 1 MiB (one generation kept) |
 

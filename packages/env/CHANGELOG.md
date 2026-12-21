@@ -4,12 +4,15 @@
 
 ### Added
 
-- Service kind `app` (macOS): with `--managed-by app:<id>`, `install` records the app's LaunchAgent (`--service-name` is its label) instead of installing its own, starts it with `launchctl kickstart -k` when loaded and stops it with `launchctl kill SIGTERM`; it never loads, unloads, writes or deletes the app's job. Changing the manager to an app's removes pi-env's own LaunchAgent, keeping the enrollment; changing it back installs it again (`docs/agent.md`, "Managers").
+- Service kind `app` (macOS): with `--managed-by app:<id>`, `install` records the app's LaunchAgent (`--service-name` is its label) instead of installing its own, starts it with `launchctl kickstart -k` when loaded and stops it with `launchctl kill SIGTERM`; it never loads, unloads, writes or deletes the app's job. Changing the manager to an app's removes pi-env's own LaunchAgent, keeping the enrollment; changing it back installs it again. A failed start leaves the previous manager and service recorded and running. `--no-service` and `uninstall --keep-state` leave no app as manager (`docs/agent.md`, "Managers").
 - `pi-env agent --managed-by NAME` logs why and exits 0 when the enrollment's manager isn't `NAME`.
+- `pi-env install --take-over`: on an enrolled machine, `install --managed-by NAME` now refuses without changing anything when another manager (or none) is recorded, unless `--take-over` is given or it enrolls anew (`--code`, or the device flow with another gateway). `install`, `enroll` and `uninstall` hold a lock (`agent.lock` in the data directory) for their whole run, so concurrent ones no longer interleave.
 
 ### Changed
 
-- `pi-env agent` exits 0 when stopped by SIGTERM, SIGINT or SIGHUP (before, 128 plus the signal), so an app's job (`KeepAlive` with `SuccessfulExit: false`) stays stopped.
+- `pi-env agent` exits 0 when stopped by SIGTERM, SIGINT or SIGHUP (before, 128 plus the signal), also while it starts, so an app's job (`KeepAlive` with `SuccessfulExit: false`) stays stopped. Exiting because the machine was enrolled again exits 1 (before, 0), so every service starts it again.
+- `pi-env status` reports `relay` only for the current enrollment (the report's `serverId`), and a new grant clears it. `service.state` is `unknown` when `launchctl print` fails for another reason than a job that isn't loaded.
+- `install` and `uninstall` stop an agent by its pid only while `status.json` reports it running and that process still is `pi-env`.
 
 ## [1.11.0] - 2026-12-21
 

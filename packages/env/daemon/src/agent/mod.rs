@@ -44,14 +44,14 @@ use relay::{Agent, Tokens};
 use serde_json::{Value, json};
 use state::{AgentConfig, Credentials, State};
 use std::io::Read;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 const DEFAULT_GATEWAY: &str = "https://radius.pi.dev";
 
 /// The setup commands and their options; installers look for an option here to learn whether this pi-env has it.
 pub const USAGE: &str = "usage:
   pi-env install [--gateway URL] [--code CODE | --code-stdin] [--name NAME] [--state DIR] [--no-service]
-                 [--service-name NAME] [--managed-by NAME] [--force]
+                 [--service-name NAME] [--managed-by NAME] [--take-over] [--force]
   pi-env enroll [--gateway URL] [--code CODE | --code-stdin] [--name NAME] [--state DIR]
   pi-env agent [--state DIR] [--managed-by NAME]
   pi-env status [--state DIR]
@@ -106,6 +106,8 @@ struct Options {
     service_name: Option<String>,
     json: bool,
     managed_by: Option<String>,
+    /// `install`: let `--managed-by` replace another manager.
+    take_over: bool,
     /// `install`: replace the installed binary even with an older or the same version. `uninstall`: go on when the
     /// gateway cannot unregister the machine.
     force: bool,
@@ -124,6 +126,7 @@ impl Options {
                 "--no-service",
                 "--service-name",
                 "--managed-by",
+                "--take-over",
                 "--force",
             ],
             "enroll" => &["--gateway", "--code", "--code-stdin", "--name", "--state"],
@@ -143,6 +146,7 @@ impl Options {
             service_name: None,
             json: false,
             managed_by: None,
+            take_over: false,
             force: false,
             keep_registration: false,
         };
@@ -166,6 +170,7 @@ impl Options {
                 "--managed-by" => {
                     options.managed_by = Some(value()?).filter(|name| !name.trim().is_empty())
                 }
+                "--take-over" => options.take_over = true,
                 "--code-stdin" => code_stdin = true,
                 "--no-service" => options.no_service = true,
                 "--json" => options.json = true,
@@ -232,6 +237,7 @@ fn enroll(options: &Options) -> Result<AgentConfig, String> {
         return Err("enrollment: the token response lacks the owner or a refresh token".into());
     };
     state.create()?;
+    state.clear_status()?;
     state.write_credentials(&Credentials {
         access_token: grant.access_token.clone(),
         refresh_token,
@@ -309,6 +315,7 @@ fn kept(options: &Options) -> Result<Option<AgentConfig>, String> {
 
 /// `enroll`: refused while an agent runs on this state, which would later write its old grant over the new one.
 fn enroll_command(options: &Options) -> Result<(), String> {
+    let _lock = options.state.lock()?;
     if kept(options)?.is_none()
         && let Some(pid) = service::running_agent(&options.state)
     {
@@ -324,15 +331,27 @@ fn enroll_command(options: &Options) -> Result<(), String> {
 /// `install`: enroll, put the binary in place and (re)start the service; nothing at all when the installed agent
 /// already is what it would make (`unchanged`).
 fn install(options: &Options) -> Result<(), String> {
-    // TODO: take a file lock in the data directory around `install` and `uninstall`: two Pis on one computer (the Mac
-    // app and a dev server, say) may both run `install` at their start, and nothing keeps them apart yet.
     let state = &options.state;
+    let _lock = state.lock()?;
     let existing = state.agent()?;
+    // Enrolling anew (a code, the device flow) is the person's own choice.
+    if let Some(manager) = &options.managed_by
+        && !options.take_over
+        && let Some(kept) = kept(options)?
+    {
+        let recorded = kept.managed_by.as_deref();
+        if recorded != Some(manager.as_str()) {
+            return Err(format!(
+                "the agent is managed by {}: pass --take-over to manage it as {manager}",
+                recorded.unwrap_or("nobody")
+            ));
+        }
+    }
     let setup = setup(options, existing.as_ref())?;
     if let Some(config) = unchanged(options, &setup)? {
         return install_nothing(options, config);
     }
-    let previous = existing.and_then(|config| config.service);
+    let previous = existing.as_ref().and_then(|config| config.service.clone());
     // Stopped before enrolling, so it cannot write its old grant over the new one, and before the binary is replaced
     // (on Windows a running binary cannot be).
     let stopped = service::stop_agent(state, previous.as_ref());
@@ -355,31 +374,29 @@ fn install(options: &Options) -> Result<(), String> {
         config.managed_by = options.managed_by.clone();
     }
     let mut installed = match &setup {
-        Setup::Skipped => service::Installed {
-            record: state::ServiceRecord {
-                kind: service::NONE.into(),
-                name: "pi-env".into(),
-            },
-            notes: service::skipped_notes(state),
-            linger: None,
-        },
-        Setup::Own { name } => service::install(state, Some(name))?,
+        Setup::Skipped => {
+            // An app's service runs whenever the app is registered, which is always.
+            if config.managed_by.as_deref().is_some_and(is_app) {
+                config.managed_by = None;
+            }
+            let installed = service::Installed {
+                record: state::ServiceRecord {
+                    kind: service::NONE.into(),
+                    name: "pi-env".into(),
+                },
+                notes: service::skipped_notes(state),
+                linger: None,
+            };
+            recorded(state, &mut config, installed)?
+        }
+        Setup::Own { name } => {
+            let installed = service::install(state, Some(name))?;
+            recorded(state, &mut config, installed)?
+        }
         #[cfg(target_os = "macos")]
         Setup::App { label } => {
-            // Else launchd would start a second agent from pi-env's own service.
-            if let Some(own) = previous
-                .as_ref()
-                .filter(|record| record.kind != service::NONE && record.kind != service::APP)
-            {
-                service::uninstall(state, own)?;
-            }
-            // Before the start: the agent exits unless agent.json names its manager.
-            config.service = Some(state::ServiceRecord {
-                kind: service::APP.into(),
-                name: label.clone(),
-            });
-            state.write_agent(&config)?;
-            service::start_app(label)?
+            let manager = existing.and_then(|config| config.managed_by);
+            install_app(state, &mut config, manager, previous.as_ref(), label)?
         }
     };
     if let (Some(pid), service::NONE) = (stopped, installed.record.kind.as_str()) {
@@ -391,8 +408,6 @@ fn install(options: &Options) -> Result<(), String> {
     for note in &installed.notes {
         eprintln!("{note}");
     }
-    config.service = Some(installed.record.clone());
-    state.write_agent(&config)?;
     let mut line = enrollment_json(&config, Some(&installed.record.kind));
     line["notes"] = json!(installed.notes);
     line["linger"] = json!(installed.linger);
@@ -400,6 +415,68 @@ fn install(options: &Options) -> Result<(), String> {
     line["binary"] = json!(binary.text());
     println!("{line}");
     Ok(())
+}
+
+/// Record the service `install` set up in `agent.json`.
+fn recorded(
+    state: &State,
+    config: &mut AgentConfig,
+    installed: service::Installed,
+) -> Result<service::Installed, String> {
+    config.service = Some(installed.record.clone());
+    state.write_agent(config)?;
+    Ok(installed)
+}
+
+/// Record the app's service and start it. When that fails, `agent.json` names the previous manager and service again,
+/// and that service runs again.
+#[cfg(target_os = "macos")]
+fn install_app(
+    state: &State,
+    config: &mut AgentConfig,
+    previous_manager: Option<String>,
+    previous: Option<&state::ServiceRecord>,
+    label: &str,
+) -> Result<service::Installed, String> {
+    let restore = |config: &mut AgentConfig, error: String| {
+        config.managed_by = previous_manager.clone();
+        config.service = previous.cloned();
+        let _ = state.write_agent(config);
+        if let Some(record) = previous {
+            service::restart(state, record);
+        }
+        Err(error)
+    };
+    if let Some(own) =
+        previous.filter(|record| record.kind != service::NONE && record.kind != service::APP)
+    {
+        // Else launchd would start a second agent from pi-env's own service.
+        let removed = service::uninstall(state, own);
+        if let Err(error) = removed {
+            return restore(config, error);
+        }
+        if service::status(state, own) != "not_installed" {
+            return restore(
+                config,
+                format!("could not unload pi-env's own service {}", own.name),
+            );
+        }
+    }
+    config.service = Some(state::ServiceRecord {
+        kind: service::APP.into(),
+        name: label.into(),
+    });
+    // Before the start: the agent exits unless agent.json names its manager.
+    state.write_agent(config)?;
+    match service::start_app(label) {
+        Ok(installed) => Ok(installed),
+        Err(error) => restore(config, error),
+    }
+}
+
+/// Whether `manager` is an app (`app:<id>`).
+fn is_app(manager: &str) -> bool {
+    manager.starts_with("app:")
 }
 
 /// The service `install` sets up.
@@ -417,13 +494,18 @@ enum Setup {
 /// An app's service when the manager is `app:<id>` (macOS only), else pi-env's own.
 fn setup(options: &Options, existing: Option<&AgentConfig>) -> Result<Setup, String> {
     if options.no_service {
+        if let Some(app) = options
+            .managed_by
+            .as_deref()
+            .filter(|manager| is_app(manager))
+        {
+            return Err(format!("{app} runs the agent's service: drop --no-service"));
+        }
         return Ok(Setup::Skipped);
     }
-    let manager = options
-        .managed_by
-        .as_deref()
-        .or_else(|| existing.and_then(|config| config.managed_by.as_deref()));
-    let Some(app) = manager.filter(|manager| manager.starts_with("app:")) else {
+    let recorded = existing.and_then(|config| config.managed_by.as_deref());
+    let manager = options.managed_by.as_deref().or(recorded);
+    let Some(app) = manager.filter(|manager| is_app(manager)) else {
         let name = options
             .service_name
             .as_deref()
@@ -432,15 +514,17 @@ fn setup(options: &Options, existing: Option<&AgentConfig>) -> Result<Setup, Str
     };
     #[cfg(not(target_os = "macos"))]
     return Err(format!(
-        "the agent is managed by {app}: an app runs the agent's service on macOS only; pass --no-service"
+        "the agent is managed by {app}: apps run the agent's service on macOS only"
     ));
     #[cfg(target_os = "macos")]
     {
-        let recorded = existing
+        // Another app's label is never this app's.
+        let label = existing
+            .filter(|_| recorded == Some(app))
             .and_then(|config| config.service.as_ref())
             .filter(|record| record.kind == service::APP)
             .map(|record| record.name.clone());
-        match options.service_name.clone().or(recorded) {
+        match options.service_name.clone().or(label) {
             Some(label) => Ok(Setup::App { label }),
             None => Err(format!(
                 "the agent is managed by {app}: --service-name must name the launchd label of the app's service"
@@ -632,7 +716,9 @@ fn status(state: &State) -> Value {
         "name": config.as_ref().and_then(|config| config.name.as_ref()),
         "publicOrigin": config.as_ref().and_then(|config| config.public_origin.as_ref()),
         "service": service,
-        "relay": state.status(),
+        "relay": state.status().filter(|relay| {
+            config.as_ref().is_some_and(|config| relay["serverId"] == config.server_id.as_str())
+        }),
         "managedBy": config.as_ref().and_then(|config| config.managed_by.as_ref()),
         "version": config.as_ref().and_then(|config| config.version.as_ref()),
     })
@@ -643,6 +729,7 @@ fn status(state: &State) -> Value {
 /// `--force`.
 fn uninstall(options: &Options) -> Result<(), String> {
     let state = &options.state;
+    let _lock = state.lock()?;
     let config = state.agent()?;
     let record = config.as_ref().and_then(|config| config.service.clone());
     // Stopped first, so the agent cannot refresh the token while it is revoked.
@@ -669,7 +756,15 @@ fn uninstall(options: &Options) -> Result<(), String> {
     if let Some(record) = &record {
         service::uninstall(state, record)?;
     }
-    if !options.keep_state {
+    if options.keep_state {
+        // An app's service runs whenever the app is registered, which is always.
+        if let Some(mut config) =
+            config.filter(|config| config.managed_by.as_deref().is_some_and(is_app))
+        {
+            config.managed_by = None;
+            state.write_agent(&config)?;
+        }
+    } else {
         for dir in [&state.dir, &state.state_dir] {
             match std::fs::remove_dir_all(dir) {
                 Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
@@ -705,6 +800,17 @@ fn unregister(options: &Options, config: Option<&AgentConfig>) -> Result<bool, S
 
 fn run_agent(options: &Options) -> Result<(), String> {
     let state = options.state.clone();
+    // First, so that a stop while the agent starts is a successful exit too (an app's launchd job restarts only after
+    // a failed one).
+    let started = Arc::new(OnceLock::<Arc<Agent>>::new());
+    {
+        let started = started.clone();
+        crate::sys::on_exit_signal(move |signal| match started.get() {
+            // Stopping the agent (the service manager's SIGTERM) leaves no command of any session running.
+            Some(agent) => relay::exit(agent, &format!("signal {signal}"), 0),
+            None => std::process::exit(0),
+        });
+    }
     let config = state.agent()?;
     if let Some(manager) = &options.managed_by
         && let Some(why) = other_manager(manager, config.as_ref())
@@ -714,8 +820,7 @@ fn run_agent(options: &Options) -> Result<(), String> {
         log::line(&format!("not starting for {manager}: {why}"));
         return Ok(());
     }
-    // Before any other thread starts: changing the environment is not thread-safe, and threads inherit the signal
-    // mask the exit handler sets.
+    // Before the agent's threads start: changing the environment is not thread-safe (the signal thread reads none).
     #[cfg(unix)]
     let login = login_env::adopt();
     let config = config.ok_or("not enrolled: run pi-env install or pi-env enroll first")?;
@@ -733,14 +838,7 @@ fn run_agent(options: &Options) -> Result<(), String> {
         state: state.clone(),
         config,
     });
-    {
-        let agent = agent.clone();
-        // Stopping the agent (the service manager's SIGTERM) leaves no command of any session running. Exit 0: an
-        // app's launchd job restarts only after a failed exit.
-        crate::sys::on_exit_signal(move |signal| {
-            relay::exit(&agent, &format!("signal {signal}"), 0)
-        });
-    }
+    let _ = started.set(agent.clone());
     log::open(state.state_dir.join("agent.log"));
     log::line(&format!(
         "pi-env agent {} for server {} at {}",

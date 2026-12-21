@@ -962,7 +962,8 @@ describe.skipIf(process.platform === "win32")("pi-env agent", () => {
 			writeFileSync(join(dir, "credentials.json"), JSON.stringify(replaced));
 			fake.invalidateAccess();
 			fake.host?.terminate();
-			expect(await exited).toBe(0);
+			// A failed exit, so a service that restarts only those (an app's) starts it with the new enrollment.
+			expect(await exited).toBe(1);
 			expect(JSON.parse(readFileSync(join(dir, "credentials.json"), "utf8"))).toEqual(replaced);
 			expect(relayStatus()).toMatchObject({ relay: "stopped", error: "credentials.json changed: enrolled again" });
 		}, 30_000);
@@ -1084,8 +1085,37 @@ describe.skipIf(process.platform === "win32")("pi-env agent", () => {
 			if (enrolled) expect(readFileSync(join(at, "agent.log"), "utf8")).toContain(why);
 		});
 
+		it.each([
+			{ args: [], refused: true },
+			{ args: ["--take-over"], refused: false },
+			// Enrolling anew: a code, the device flow with another gateway.
+			{ args: ["--code"], refused: false },
+			{ args: ["--gateway"], refused: false },
+		])("refuses to replace another manager without --take-over ($args)", async ({ args, refused }) => {
+			// Its own relay: a fake relay serves the machine enrolled last.
+			const relay = await new FakeRelay().start();
+			cleanups.push(() => relay.close());
+			const at = stateDir();
+			expect((await cli(["enroll", "--gateway", relay.url, "--code", relay.code(), "--state", at])).code).toBe(0);
+			const device = await new FakeRelay().start();
+			cleanups.push(() => device.close());
+			device.deviceApproved = true;
+			const values: Record<string, () => string> = { "--code": () => relay.code(), "--gateway": () => device.url };
+			const extra = args.flatMap((arg) => (values[arg] ? [arg, values[arg]()] : [arg]));
+			const result = await cli(["install", "--state", at, "--managed-by", "pi-roam", "--no-service", ...extra]);
+			const managedBy = JSON.parse(readFileSync(join(at, "agent.json"), "utf8")).managedBy;
+			if (refused) {
+				expect(result.code).toBe(1);
+				expect(result.stderr).toContain("the agent is managed by nobody: pass --take-over");
+				expect(managedBy).toBeUndefined();
+			} else {
+				expect(result.code, result.stderr).toBe(0);
+				expect(managedBy).toBe("pi-roam");
+			}
+		});
+
 		it("runs for its manager and exits 0 when stopped", async () => {
-			await install("--managed-by", "pi-roam", "--no-service");
+			await install("--managed-by", "pi-roam", "--no-service", "--take-over");
 			const connected = fake.waitForHost();
 			const running = startAgent(dir, "--managed-by", "pi-roam");
 			await connected;
@@ -1095,18 +1125,112 @@ describe.skipIf(process.platform === "win32")("pi-env agent", () => {
 			expect(await exited).toBe(0);
 		}, 30_000);
 
+		it("exits 0 when stopped while it starts", async () => {
+			const started = join(stateDir(), "started");
+			const shell = join(stateDir(), "slow-shell");
+			writeFileSync(shell, `#!/bin/sh\ntouch '${started}'\nsleep 30\n`, { mode: 0o755 });
+			const child = spawn(daemon, ["agent", "--state", dir], {
+				stdio: "ignore",
+				env: { ...AGENT_ENV, SHELL: shell },
+			});
+			cleanups.push(() => child.kill("SIGKILL"));
+			const exited = new Promise<number | null>((done) => child.on("exit", done));
+			await until(() => existsSync(started), "the login shell");
+			child.kill("SIGTERM");
+			expect(await exited).toBe(0);
+		}, 30_000);
+
+		it.each(["stopped", "connected"])("never signals a process by a stale pid (relay %s)", async (relay) => {
+			const config = JSON.parse(readFileSync(join(dir, "agent.json"), "utf8"));
+			const other = stateDir();
+			const service =
+				process.platform === "darwin" ? { kind: "app", name: label } : { kind: "none", name: "pi-env" };
+			writeFileSync(join(other, "agent.json"), JSON.stringify({ ...config, service }));
+			// The agent ended without reporting it, and another program got its pid.
+			const bystander = spawn("sleep", ["30"], { stdio: "ignore" });
+			cleanups.push(() => bystander.kill("SIGKILL"));
+			writeFileSync(
+				join(other, "status.json"),
+				JSON.stringify({ relay, pid: bystander.pid, serverId: config.serverId }),
+			);
+			const result = await cli(["uninstall", "--state", other, "--keep-registration"]);
+			expect(result.code, result.stderr).toBe(0);
+			expect(bystander.exitCode).toBeNull();
+			expect(alive(bystander.pid as number)).toBe(true);
+		});
+
+		it("reports the relay only for the current enrollment", async () => {
+			const at = stateDir();
+			const enroll = (code: string) => cli(["enroll", "--gateway", fake.url, "--code", code, "--state", at]);
+			expect((await enroll(fake.code())).code).toBe(0);
+			const serverId = JSON.parse(readFileSync(join(at, "agent.json"), "utf8")).serverId as string;
+			const report = (server: string) =>
+				writeFileSync(join(at, "status.json"), JSON.stringify({ relay: "revoked", pid: 1, serverId: server }));
+			const relay = async () => lastJson((await cli(["status", "--state", at])).stdout).relay;
+			report("another-server");
+			expect(await relay()).toBeNull();
+			report(serverId);
+			expect(await relay()).toMatchObject({ relay: "revoked", serverId });
+			// A new grant for the same server: the report was the old grant's.
+			expect((await enroll(fake.reenrollCode(serverId))).code).toBe(0);
+			expect(await relay()).toBeNull();
+		});
+
+		it("checks the manager under the lock every change to the enrollment holds", async () => {
+			const other = await new FakeRelay().start();
+			cleanups.push(() => other.close());
+			// A device flow (a new enrollment) holds the lock until it is approved, then records another manager.
+			const moving = spawn(
+				daemon,
+				["install", "--state", dir, "--gateway", other.url, "--managed-by", "someone-else", "--no-service"],
+				{ stdio: ["ignore", "ignore", "pipe"], env: AGENT_ENV },
+			);
+			let prompt = "";
+			moving.stderr.on("data", (chunk: Buffer) => {
+				prompt += chunk.toString("utf8");
+			});
+			const moved = new Promise<number | null>((done) => moving.on("close", done));
+			await until(() => prompt.includes("ABCD-EFGH"), "the device code");
+			let checkedAt = 0;
+			const checked = cli(["install", "--state", dir, "--managed-by", "pi-roam", "--no-service"]).then((result) => {
+				checkedAt = Date.now();
+				return result;
+			});
+			await new Promise((resume) => setTimeout(resume, 500));
+			expect(checkedAt).toBe(0);
+			const approvedAt = Date.now();
+			other.deviceApproved = true;
+			expect(await moved).toBe(0);
+			const result = await checked;
+			expect(checkedAt).toBeGreaterThan(approvedAt);
+			expect(result.code).toBe(1);
+			expect(result.stderr).toContain("the agent is managed by someone-else: pass --take-over");
+			expect(config().managedBy).toBe("someone-else");
+		}, 30_000);
+
+		it("needs the app's service for an app's manager", async () => {
+			const refused = await cli([
+				"install",
+				"--state",
+				dir,
+				"--managed-by",
+				"app:com.example",
+				"--take-over",
+				"--no-service",
+			]);
+			expect(refused.code).toBe(1);
+			expect(refused.stderr).toContain("drop --no-service");
+		});
+
 		it.runIf(process.platform === "darwin")(
 			"records an app's service that isn't loaded, writing no plist",
 			async () => {
-				const unnamed = await cli(["install", "--state", dir, "--managed-by", "app:com.example"]);
+				const unnamed = await cli(["install", "--state", dir, "--managed-by", "app:com.example", "--take-over"]);
 				expect(unnamed.code).toBe(1);
 				expect(unnamed.stderr).toContain("--service-name");
-				expect(config().managedBy).toBe("pi-roam");
-				const taken = await install("--managed-by", "app:com.example", "--service-name", label);
-				expect(taken).toMatchObject({
-					service: "app",
-					notes: [`The app's service ${label} is not loaded: the app starts it.`],
-				});
+				const taken = await install("--managed-by", "app:com.example", "--take-over", "--service-name", label);
+				// The app starts it once it registers it.
+				expect(taken).toMatchObject({ service: "app", notes: [] });
 				expect(config()).toMatchObject({ managedBy: "app:com.example", service: { kind: "app", name: label } });
 				expect(existsSync(join(homedir(), "Library", "LaunchAgents", `${label}.plist`))).toBe(false);
 				const status = lastJson((await cli(["status", "--state", dir])).stdout);
@@ -1114,19 +1238,28 @@ describe.skipIf(process.platform === "win32")("pi-env agent", () => {
 				// Without --managed-by, the recorded app and label stay.
 				expect(await install()).toMatchObject({ service: "app" });
 				expect(config()).toMatchObject({ managedBy: "app:com.example", service: { kind: "app", name: label } });
-				const uninstalled = await cli(["uninstall", "--state", dir]);
-				expect(uninstalled.code, uninstalled.stderr).toBe(0);
-				expect(existsSync(dir)).toBe(false);
+				// Another app's label is never reused.
+				const other = await cli(["install", "--state", dir, "--managed-by", "app:com.other", "--take-over"]);
+				expect(other.code).toBe(1);
+				expect(other.stderr).toContain("--service-name");
 			},
 			30_000,
 		);
 
+		it.runIf(process.platform === "darwin").each([
+			["install", "--no-service"],
+			["uninstall", "--keep-state", "--keep-registration"],
+		])("leaves no app as manager after %s %s", async (...command) => {
+			await install("--managed-by", "app:com.example", "--take-over", "--service-name", label);
+			const result = await cli([...command, "--state", dir]);
+			expect(result.code, result.stderr).toBe(0);
+			expect(config().managedBy).toBeUndefined();
+		});
+
 		it.skipIf(process.platform === "darwin")("refuses an app's service off macOS", async () => {
-			const refused = await cli(["install", "--state", dir, "--managed-by", "app:com.example"]);
+			const refused = await cli(["install", "--state", dir, "--managed-by", "app:com.example", "--take-over"]);
 			expect(refused.code).toBe(1);
 			expect(refused.stderr).toContain("macOS only");
-			expect(await install("--managed-by", "app:com.example", "--no-service")).toMatchObject({ service: "none" });
-			expect(config().managedBy).toBe("app:com.example");
 		});
 	});
 

@@ -153,7 +153,16 @@ describe.runIf(process.platform === "darwin" && process.env.PI_ENV_TEST_LAUNCHD 
 				await until(() => job(appLabel)?.includes("last exit code = 0"), "the app's job to stop");
 				expect(job(appLabel)).not.toContain("state = running");
 				connected = relay.waitForHost();
-				const taken = await cli(["install", "--state", state, "--managed-by", manager, "--service-name", appLabel]);
+				const taken = await cli([
+					"install",
+					"--state",
+					state,
+					"--managed-by",
+					manager,
+					"--take-over",
+					"--service-name",
+					appLabel,
+				]);
 				expect(taken.code, taken.stderr).toBe(0);
 				expect(lastJson(taken.stdout)).toMatchObject({ service: "app", changed: true, notes: [] });
 				expect(existsSync(plist)).toBe(false);
@@ -165,7 +174,16 @@ describe.runIf(process.platform === "darwin" && process.env.PI_ENV_TEST_LAUNCHD 
 					service: { kind: "app", name: appLabel, state: "running" },
 				});
 				connected = relay.waitForHost();
-				const back = await cli(["install", "--state", state, "--managed-by", "pi-roam", "--service-name", label]);
+				const back = await cli([
+					"install",
+					"--state",
+					state,
+					"--managed-by",
+					"pi-roam",
+					"--take-over",
+					"--service-name",
+					label,
+				]);
 				expect(back.code, back.stderr).toBe(0);
 				expect(lastJson(back.stdout)).toMatchObject({ service: "launchd", changed: true });
 				await connected;
