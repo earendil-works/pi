@@ -19,8 +19,8 @@
 #                   no updater otherwise), its contents report, as the artifact `Pi-Roam-unsigned.zip`.
 #   sign            when the run publishes, after test-app, test-scripts and build-app: the app signed under the signing
 #                   policy (sign-app.sh), notarized and stapled; the DMG of the stapled app signed, notarized and stapled.
-#   verify          after sign: both as Gatekeeper sees them, the app's Pi (smoke-app.sh), the contents report of the
-#                   signed app.
+#   verify          after sign: the DMG and the app in it as Gatekeeper sees them (verify-release.sh), that app's Pi
+#                   (smoke-app.sh), its contents report.
 #   verify-ad-hoc   when the run does not publish: the app signed ad hoc under the same policy, its Pi, the DMG packed.
 #   publish-app     after verify: the channel's next appcast and deltas (appcast.sh), uploaded to dl (publish.sh).
 #   publish-cli     the nightly only, after test-app, test-scripts and build-pi-roam: the pieces and their manifest
@@ -558,7 +558,6 @@ jobs:
     permissions:
       contents: read
     outputs:
-      app-sha256: ${{ steps.app.outputs.sha256 }}
       dmg-sha256: ${{ steps.dmg.outputs.sha256 }}
     steps:
       - name: Checkout
@@ -608,11 +607,7 @@ jobs:
         run: ./scripts/notarize.sh submit "$RUNNER_TEMP/Pi-Roam-signed.zip"
 
       - name: Staple the app
-        id: app
-        run: |
-          ./scripts/notarize.sh staple "$RUNNER_TEMP/app/Pi Roam.app"
-          sha256="$(./scripts/app-zip.sh pack "$RUNNER_TEMP/app/Pi Roam.app" "$RUNNER_TEMP/out/Pi-Roam.zip")"
-          echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
+        run: ./scripts/notarize.sh staple "$RUNNER_TEMP/app/Pi Roam.app"
 
       - name: Create the signing keychain again
         env:
@@ -627,6 +622,7 @@ jobs:
           CODE_SIGN_IDENTITY: ${{ env.RELEASE_IDENTITY }}
         run: |
           ./scripts/dmg.sh "$RUNNER_TEMP/app/Pi Roam.app"
+          mkdir -p "$RUNNER_TEMP/out"
           mv build/dist/Pi-Roam.dmg "$RUNNER_TEMP/out/Pi-Roam.dmg"
 
       - name: Delete the signing keychain again
@@ -646,14 +642,6 @@ jobs:
           ./scripts/notarize.sh staple "$RUNNER_TEMP/out/Pi-Roam.dmg"
           sha256="$(shasum -a 256 "$RUNNER_TEMP/out/Pi-Roam.dmg" | cut -c1-64)"
           echo "sha256=$sha256" >> "$GITHUB_OUTPUT"
-
-      - name: Upload the app
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          path: ${{ runner.temp }}/out/Pi-Roam.zip
-          archive: false
-          retention-days: 30
-          if-no-files-found: error
 
       - name: Upload the DMG
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -676,13 +664,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Download the app
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: Pi-Roam.zip
-          path: ${{ runner.temp }}/in
-          skip-decompress: true
-
       - name: Download the DMG
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -690,19 +671,16 @@ jobs:
           path: ${{ runner.temp }}/in
           skip-decompress: true
 
-      - name: Unpack the app and check the DMG
+      # The DMG as sign made it, then what it holds as Gatekeeper sees it; the app copied out of it is what the steps
+      # below run and report.
+      - name: Check the DMG as Gatekeeper does
         id: unpack
         env:
-          APP_SHA256: ${{ needs.sign.outputs.app-sha256 }}
           DMG_SHA256: ${{ needs.sign.outputs.dmg-sha256 }}
-        run: |
-          ./scripts/app-zip.sh unpack "$RUNNER_TEMP/in/Pi-Roam.zip" "$APP_SHA256" "$RUNNER_TEMP/app"
-          echo "$DMG_SHA256  $RUNNER_TEMP/in/Pi-Roam.dmg" | shasum -a 256 -c -
-
-      - name: Check them as Gatekeeper does
-        env:
           DEVELOPMENT_TEAM: ${{ env.RELEASE_TEAM }}
-        run: ./scripts/verify-release.sh "$RUNNER_TEMP/app/Pi Roam.app" "$RUNNER_TEMP/in/Pi-Roam.dmg"
+        run: |
+          echo "$DMG_SHA256  $RUNNER_TEMP/in/Pi-Roam.dmg" | shasum -a 256 -c -
+          ./scripts/verify-release.sh "$RUNNER_TEMP/in/Pi-Roam.dmg" "$RUNNER_TEMP/app"
 
       # Also after a failed step: the contents report below runs on this Node.
       - name: Read the payload's Node version
@@ -739,7 +717,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           ./scripts/contents.sh "$RUNNER_TEMP/app/Pi Roam.app" "$RUNNER_TEMP/contents" Pi-contents \
-            "$RUNNER_TEMP/in/Pi-Roam.dmg" "$RUNNER_TEMP/in/Pi-Roam.zip"
+            "$RUNNER_TEMP/in/Pi-Roam.dmg"
 
       - name: Upload the contents report
         if: ${{ !cancelled() && steps.contents.outcome != 'skipped' }}

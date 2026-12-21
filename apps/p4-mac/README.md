@@ -322,10 +322,10 @@ own commit, and on main signs and publishes it. Its jobs, in order, each on a fr
   (`PI_FEED_URL`, `PI_SPARKLE_PUBLIC_KEY`: the nightly's `nightly`, a dispatch's `channel`, `nightly` or `test`) and
   has an updater; otherwise it has none.
 - `sign`, when the run publishes and `test-app`, `test-scripts` and `build-app` passed: signs the app under the signing
-  policy (`sign-app.sh`), notarizes and staples it (`notarize.sh`), and packs it into a DMG that is signed (`dmg.sh`), notarized and stapled in
-  turn.
-- `verify` checks both as Gatekeeper sees them (`verify-release.sh`), runs the smoke test and writes the signed app's
-  contents report.
+  policy (`sign-app.sh`), notarizes and staples it (`notarize.sh`), and packs it into a DMG that is signed (`dmg.sh`),
+  notarized and stapled in turn.
+- `verify` checks the DMG and the app in it as Gatekeeper sees them (`verify-release.sh`), runs the smoke test on that
+  app and writes its contents report: what it checks is what ships.
 - `verify-ad-hoc`, when the run does not publish: signs the app ad hoc under the same policy, smoke-tests it and packs it
   (`dmg.sh`). A job of its own rather than a mode of `verify`, so each reads straight through.
 - `publish-app` puts the DMG on its channel ("Publishing an update").
@@ -380,8 +380,8 @@ The app moves between the jobs as `scripts/app-zip.sh`'s zip, checked by its sha
 and `publish-cli` check the same way with `scripts/unpack-build.sh` (only the manifest and its pieces, no link); the
 signing keychain is `scripts/keychain.sh`'s. A run leaves `pi-roam-build.tar` (30 days when it publishes, else 7),
 `Pi-Roam-unsigned.zip` (7 days), `pi-roam-model-data` (3 days) and `Pi-contents-build` (90 days); a run that signs
-also `Pi-Roam.zip` (the stapled app) and `Pi-Roam.dmg` (30 days), `Pi-contents` (90 days); every run `build-daemons`'
-`pi-env-*` daemons (the repository's default retention), which `build-pi-roam`, `sign` and `verify-ad-hoc` take. The
+also `Pi-Roam.dmg` (30 days) and `Pi-contents` (90 days); every run `build-daemons`' `pi-env-*` daemons (the
+repository's default retention), which `build-pi-roam` takes. The
 files have no space in their names, unlike the app: dl takes none (earendil-pkg's `src/dl/names.ts`), and one name
 serves the build, CI and dl.
 
