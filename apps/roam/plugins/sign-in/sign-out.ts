@@ -7,6 +7,7 @@
 
 import { contribute, type FacetHost, forbidden, type PiRoamPrincipal, SIGN_OUT_PATH } from "@earendil-works/pi-roam/v1";
 import { Http } from "@earendil-works/pi-roam/v1/server";
+import { baseRoutes } from "./base-routes.ts";
 import { RelayedIdentities, SignIns } from "./contract.server.ts";
 import { signInPlugin } from "./plugin.ts";
 import { relayedOf } from "./relayed.ts";
@@ -17,7 +18,8 @@ export function serveSignOut(host: FacetHost<PiRoamPrincipal>): void {
 	contribute(host, signInPlugin.id("sign-out"), (self) => {
 		const relays = self.registry(RelayedIdentities);
 		self.contribute(Http, {
-			routes: {
+			// Under the old prefix too (`baseRoutes`).
+			routes: baseRoutes({
 				[`POST ${SIGN_OUT_PATH}`]: {
 					handler: async (request, ctx) => {
 						// Not public: Chord answered 401 to a request no authenticator recognized, so this one has a
@@ -40,7 +42,7 @@ export function serveSignOut(host: FacetHost<PiRoamPrincipal>): void {
 						return { kind: "json", value: null, status: 204 };
 					},
 				},
-			},
+			}),
 		});
 	});
 }

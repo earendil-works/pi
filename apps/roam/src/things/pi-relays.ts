@@ -46,10 +46,7 @@ function relaysOf(table: readonly TableItem<PiRelay>[]): {
 	};
 }
 
-/**
- * The first segments of the base's routes: its prefix's and its old prefix's (`_pi-roam`, `_p4`; `/_p4/sign-in/` is
- * still served, `OLD_BASE_PREFIX`).
- */
+/** The first segments of the base's routes: its prefix's and its old prefix's (`_pi-roam`, `_p4`), both served. */
 const BASE_SEGMENTS: ReadonlySet<string> = new Set([BASE_PREFIX.slice(1, -1), OLD_BASE_PREFIX.slice(1, -1)]);
 
 /**

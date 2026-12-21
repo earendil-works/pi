@@ -34,8 +34,8 @@ private let starting = #"{"kind":"starting","pid":4242,"workers":[]}"#
 		#expect(held.requests == [#"{"kind":"status"}"#, #"{"kind":"command","name":"owner-link"}"#])
 	}
 
-	/// Pi Roam names its owner link under `/_pi-roam/`, and serves its sign-in routes under the old `/_p4/` too: either
-	/// is the Pi's.
+	/// Pi Roam names its owner link under `/_pi-roam/`, and serves its routes under the old `/_p4/` too: either is the
+	/// Pi's.
 	@Test(arguments: ["/_pi-roam/sign-in/owner/", "/_p4/sign-in/owner/"])
 	func `an owner link under either of Pi Roam's own prefixes is the Pi's`(_ path: String) async throws {
 		let link = "http://127.0.0.1:8789\(path)#token"

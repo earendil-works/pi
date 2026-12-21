@@ -32,7 +32,7 @@ import Testing
 		#expect(PageRoute.isSignInDocument(document, of: origin))
 		#expect(!PageRoute.isRoute("/_pi-roam/signed-in") && !PageRoute.isRoute("/_pi-roam/sign-in/owner/x"))
 		#expect(PageRoute.isRoute("/w/_pi-roam/x") && PageRoute.isRoute("/_pi-roam"))
-		// The old prefix, where Pi Roam still serves its sign-in routes: no route either.
+		// The old prefix, where Pi Roam serves its routes too: no route either.
 		#expect(!PageRoute.isRoute("/_p4/sign-in/radius/x"))
 		#expect(PageRoute.isRoute("/w/_p4/x") && PageRoute.isRoute("/_p4"))
 		#expect(PageRoute.route(of: URL(string: "http://127.0.0.1:8789/_pi-roam/invite/x")!) == nil)

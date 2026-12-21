@@ -19,9 +19,9 @@
 // `/_pi-roam/signed-in` for a sign-in only: a navigation back to it in the page's history (Alt+Left) is cancelled
 // (PageNavigation), since it never says ready and the window would stay covered.
 //
-// Pi Roam serves its own routes under `/_pi-roam/`, and its sign-in routes under the old `/_p4/` too
-// (`apps/roam/docs/install.md`, "Open"): the window asks under `/_pi-roam/`, takes an owner link or a route under
-// either, and redeems an owner link where it points.
+// Pi Roam serves its own routes under `/_pi-roam/`, and under the old `/_p4/` too (`apps/roam/docs/install.md`,
+// "Open"): the window asks under `/_pi-roam/`, takes an owner link or a route under either, and redeems an owner link
+// where it points.
 using System.Text.Json;
 
 namespace Pi.Core;
@@ -80,9 +80,8 @@ public static class PageSignIn
 	};
 
 	/// <summary>
-	/// The prefixes of Pi Roam's own routes: <c>/_pi-roam/</c>, and the old <c>/_p4/</c>, where it still serves its
-	/// sign-in routes. The window asks under the first (<see cref="Path"/>) and takes either from the Pi (an owner link,
-	/// a route).
+	/// The prefixes of Pi Roam's own routes: <c>/_pi-roam/</c>, and the old <c>/_p4/</c>, where it serves them too.
+	/// The window asks under the first (<see cref="Path"/>) and takes either from the Pi (an owner link, a route).
 	/// </summary>
 	public static readonly IReadOnlyList<string> OwnPrefixes = ["/_pi-roam/", "/_p4/"];
 

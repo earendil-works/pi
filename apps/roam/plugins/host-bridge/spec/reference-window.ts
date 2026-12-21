@@ -441,7 +441,7 @@ export class ReferenceWindow {
 
 /**
  * `route` if it is one the window may load after a sign-in: not under `/_pi-roam/`, nor under `/_p4/`, the base's old
- * prefix, where its sign-in routes are still served (only the app's own steps use them).
+ * prefix, where its routes are served too (only the app's own steps use them).
  */
 function known(route: string | undefined): string | undefined {
 	return route === undefined || route.startsWith("/_pi-roam/") || route.startsWith("/_p4/") ? undefined : route;

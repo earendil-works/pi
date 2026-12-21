@@ -1511,7 +1511,7 @@
 		{
 			"name": "a route under /_p4/ is never loaded after a sign-in: the root instead",
 			"apps": "both",
-			"route": "/_p4/sign-in/radius/x",
+			"route": "/_p4/sign-in/owner/x",
 			"steps": [
 				{
 					"event": { "kind": "connected" },

@@ -592,8 +592,8 @@ reach an error, log or state. Tests assert the code and the key.
 **Routes** carry bytes a browser reads or sends directly (downloads, uploads, streams); everything else is a member.
 Contribute `Http`'s `routes` from `contribute(host, <plugin>Plugin.id("<route>"), …)` (`sign-in/providers.ts`); a
 handler answers an `HttpResponse` (`json`, `bytes`, `error`). A plugin's routes live under `/x/<name>/`
-(`/x/pi.markdown-documents/save`), made by `<plugin>Plugin.route(path)`; the base's own stay under `/_pi-roam/` (the
-sign-in routes under the old `/_p4/sign-in/` too, `install.md`, "Open"). A route
+(`/x/pi.markdown-documents/save`), made by `<plugin>Plugin.route(path)`; the base's own stay under `/_pi-roam/` (and
+under the old `/_p4/` too, `install.md`, "Open"). A route
 about a thing reads `request.query` as the trust boundary it is, holds the thing **as the person**
 (`ctx.get(Kind.contract, { workspace, thing })`: admission applies), answers 403 when the member is absent, and ends a
 body the moment the hold loses it (`abortWhenLost(ref, member, controller, ctx)`, `/v1/server`). Every way out

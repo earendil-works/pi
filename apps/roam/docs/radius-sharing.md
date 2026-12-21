@@ -170,7 +170,7 @@ while the listing can't be read `unreachable`.
    below).
 3. The relay's sign-in route (`/_pi-roam/sign-in/radius/`, served by the sign-in plugin from `RelayedIdentities`,
    `plugins/sign-in/relayed.ts`; also at its old address `/_p4/sign-in/radius/`, which Radius's shell opens, as every
-   sign-in route is served under `/_p4/sign-in/` too) resolves the principal: the owner as the machine's
+   base route is served under `/_p4/` too) resolves the principal: the owner as the machine's
    owner; a user through
    `SignInFlow.complete({ provider: "radius" | "radius:<gateway>", subject: user, makes: "none", … })`, the identity
    roster sync wrote, kept only when the person is in `RolePersons`. No identity, or no role: a page saying the person

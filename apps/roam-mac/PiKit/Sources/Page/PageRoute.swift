@@ -1,7 +1,7 @@
 // Where a page of a Pi is: its route (the path, query and fragment of a page on the Pi's origin, as the window keeps it
 // and loads it again), the address a route has on the Pi's origin, and Pi Roam's own path the app signs in at
 // (`/_pi-roam/signed-in`). That page and every other one under Pi Roam's own prefixes, `/_pi-roam/` and the old
-// `/_p4/` (where Pi Roam still serves its sign-in routes, `/_p4/sign-in/`), belong to the app's own steps, never a
+// `/_p4/` (where Pi Roam serves every one of its own routes too), belong to the app's own steps, never a
 // route. Origins compare as a browser serializes them (Origin.swift: a missing port is the scheme's default).
 
 import Foundation
@@ -11,8 +11,7 @@ enum PageRoute {
 	/// Pi Roam's page that answers 200 to a valid sign-in as `Bearer`, 401 otherwise (its `SIGNED_IN_PATH`).
 	static let signedInPath = "/_pi-roam/signed-in"
 
-	/// The prefixes of Pi Roam's own routes: `/_pi-roam/`, and the old `/_p4/`, where it still serves its sign-in
-	/// routes (`/_p4/sign-in/`).
+	/// The prefixes of Pi Roam's own routes: `/_pi-roam/`, and the old `/_p4/`, where it serves them too.
 	static let ownPrefixes = ["/_pi-roam/", "/_p4/"]
 
 	/// Whether `route` (a path with its query and fragment) is the window's to keep and load again: one of the Pi's

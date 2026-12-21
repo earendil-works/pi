@@ -119,7 +119,7 @@ public sealed class LocalPiChannelTests
 	[TestMethod]
 	public async Task AnOwnerLinkUnderEitherPrefixIsThePisAndNoOtherRoute()
 	{
-		// Pi Roam names its owner link under `/_pi-roam/`, and serves its sign-in routes under the old `/_p4/` too.
+		// Pi Roam names its owner link under `/_pi-roam/`, and serves its routes under the old `/_p4/` too.
 		await File.WriteAllTextAsync(Path.Join(directory, "server.key"), Key, TestContext.CancellationToken);
 		string link = "";
 		await using var holder = Holder.Start(directory, Key, request =>

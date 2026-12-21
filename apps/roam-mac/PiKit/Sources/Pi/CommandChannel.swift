@@ -67,7 +67,7 @@ struct CommandChannel: Hashable {
 		}
 		// The owner link's page on the Pi's own origin, with its token: the app redeems it there, from the Pi's
 		// document, and nowhere else. Under either of Pi Roam's own prefixes: it names it under `/_pi-roam/`, and
-		// serves its sign-in routes under the old `/_p4/` too.
+		// serves its routes under the old `/_p4/` too.
 		guard link.scheme == "http", link.host() == "127.0.0.1", link.port == origin.port,
 			PageRoute.ownPrefixes.contains(where: { link.path() == "\($0)sign-in/owner/" }),
 			link.fragment()?.isEmpty == false

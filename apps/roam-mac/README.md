@@ -270,9 +270,9 @@ start one with `pi-roam`).
   answer gets Start Pi. A named Pi's cover, before any start of it, says what the directory says of it (stopped, with
   Start Pi). A start that ended ends the windows' wait for the Pi at once (that wait's second counts no more).
 - **Pi Roam's own addresses.** The window signs in under Pi Roam's prefix (`/_pi-roam/signed-in`, a Radius Pi's
-  `/_pi-roam/sign-in/radius/`; an owner link's token goes to the link's own address). Pi Roam still serves its sign-in
-  routes under the old prefix `/_p4/sign-in/` (`apps/roam/docs/install.md`, "Open"): the app takes an owner link under
-  either prefix (`CommandChannel.swift`) and keeps no route under either as the window's (`PageRoute.swift`).
+  `/_pi-roam/sign-in/radius/`; an owner link's token goes to the link's own address). Pi Roam serves its routes under
+  the old prefix `/_p4/` too (`apps/roam/docs/install.md`, "Open"): the app takes an owner link under either prefix
+  (`CommandChannel.swift`) and keeps no route under either as the window's (`PageRoute.swift`).
 
 `AppTests/LaunchTests.swift` checks it end to end on the packaged app (the `PackagedApp` test plan, which
 `package-app.sh` runs; it takes the screen, as the UI tests do): launched in a home of its own,

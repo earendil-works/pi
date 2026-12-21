@@ -9,8 +9,8 @@ import WebKit
 @testable import PiKit
 
 @Suite(.serialized, .timeLimit(.minutes(1)), .app) @MainActor struct PageSignInTests {
-	/// To the link's own address, under either of Pi Roam's own prefixes (it serves its sign-in routes under the old
-	/// `/_p4/` too).
+	/// To the link's own address, under either of Pi Roam's own prefixes (it serves its routes under the old `/_p4/`
+	/// too).
 	@Test(arguments: ["/_pi-roam/sign-in/owner/", "/_p4/sign-in/owner/"])
 	func aRedeemedLinksTokenIsPostedFromTheDocumentAndPiRoamsSignInKept(_ path: String) async throws {
 		let pi = try RecordingServer(Self.roam { _ in Self.answer(#"{"token":"signed-in","open":"/elsewhere"}"#) })

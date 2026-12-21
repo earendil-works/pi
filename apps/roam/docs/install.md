@@ -308,14 +308,20 @@ or `openssl`, and the enrollment code on standard input, never on a command line
 - **pi-env per system for the server:** "both" downloads all eight daemons; fetching a remote system's daemon from
   dl when an SSH host first needs it would leave seven out.
 - **Analytics** (ERNDL-1795): pi.dev counts the script's downloads; dl's downloads do not reach pi.dev.
-- **The old sign-in prefix `/_p4/sign-in/`.** The base's routes live under `/_pi-roam/` only, and the links the server
-  makes name it (the owner link `/_pi-roam/sign-in/owner/#<token>`, invite links, Radius's `join_prefix`); the macOS
-  and Windows apps ask there (`/_pi-roam/signed-in`, a Radius Pi's `/_pi-roam/sign-in/radius/`). One exception: the
-  sign-in providers' and relays' routes are served under `/_p4/sign-in/<name>/` too, because Radius's shell (another
-  repository) still opens `/_p4/sign-in/radius/` and desktop apps released before the rename reach a Radius Pi there.
-  Once Radius's shell opens `/_pi-roam/sign-in/radius/` and no desktop app from before the rename is in use, it goes:
-  `OLD_SIGN_IN_PREFIX` and its routes in `plugins/sign-in/providers.ts` (with the providers test's case for it),
-  `OLD_BASE_PREFIX` in `src/app.ts` with the `_p4` segment `src/things/pi-relays.ts` refuses (`BASE_SEGMENTS`), the
-  host bridge's rule (`known` in `plugins/host-bridge/spec/reference-window.ts`) and its conformance case for `/_p4/`,
-  and `/_p4/` in the apps' own prefixes (`PageRoute.ownPrefixes` in the macOS app, `PageSignIn.OwnPrefixes` in the
+- **The old prefix `/_p4/`.** The base's routes live under `/_pi-roam/`, and the links the server makes name it (the
+  owner link `/_pi-roam/sign-in/owner/#<token>`, invite links, the device link, Radius's `join_prefix`); the macOS and
+  Windows apps ask there (`/_pi-roam/signed-in`, a Radius Pi's `/_pi-roam/sign-in/radius/`) and take an owner link or
+  a route under either prefix. Every base route is served under the old `/_p4/` too (`baseRoutes`, the base's in
+  `src/base-routes.ts`, the sign-in plugin's in its `base-routes.ts`; a page asked there names its addresses there,
+  `asRequested`): desktop apps released before the rename ask there (`/_p4/signed-in`, `/_p4/sign-in/radius/`,
+  `/_p4/sign-out`), and Radius's shell (another repository) still opens `/_p4/sign-in/radius/`. Once no desktop app
+  from before the rename is in use and Radius's shell opens `/_pi-roam/sign-in/radius/`, `/_p4/` goes:
+  `OLD_BASE_PREFIX` in `src/app.ts` and `src/base-routes.ts` (with `test/base-routes.test.ts`) and its uses in
+  `src/server.ts` (`SIGNED_IN`, `pageFacet`); the sign-in plugin's `base-routes.ts` with its uses (`invite.ts`,
+  `owner.ts`, `device-link.ts`, `providers.ts`, `sign-out.ts`) and its tests' cases for `/_p4/` (`base-routes.test.ts`,
+  `invite.test.ts`, `owner.test.ts`, `providers.test.ts`, `sign-out.test.ts`), the boot test's and the Radius
+  plugin's (`OLD_SIGN_IN_ROUTE` in `test/remote-world.ts`); the `_p4` segment
+  `src/things/pi-relays.ts` refuses (`BASE_SEGMENTS`, with its cases in `test/things/pi-relays.test.ts`); the host
+  bridge's rule (`known` in `plugins/host-bridge/spec/reference-window.ts`) and its conformance case for `/_p4/`; and
+  `/_p4/` in the apps' own prefixes (`PageRoute.ownPrefixes` in the macOS app, `PageSignIn.OwnPrefixes` in the
   Windows app) and the macOS app's deep link refusal (`DeepLink.swift`).

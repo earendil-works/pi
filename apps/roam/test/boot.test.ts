@@ -2,8 +2,8 @@
 // the link's page posts its fragment's token to the owner provider, which answers a sign-in token (no cookie set); a
 // client links with that token as its link's second subprotocol, as the page does; `Me` answers the owner's person; a
 // document made by server code in Pi (the boot plugin's command) is readable and writable by the owner. The base's
-// routes answer under `/_pi-roam/`, under the old prefix `/_p4/` only its sign-in routes (Radius's shell opens
-// `/_p4/sign-in/radius/`), and a sign-out ends the sign-in.
+// routes answer under `/_pi-roam/` and under the old prefix `/_p4/` alike (desktop apps released before the rename ask
+// there, Radius's shell opens `/_p4/sign-in/radius/`), and a sign-out there ends the sign-in.
 
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
@@ -34,7 +34,7 @@ const run = promisify(execFile);
 /** The owner link's route, where the owner link points. */
 const OWNER_PATH = "/_pi-roam/sign-in/owner/";
 
-/** The owner link's route under the old prefix, served as every sign-in provider's route is there. */
+/** The owner link's route under the base routes' old prefix, served as every base route is there. */
 const OLD_OWNER_PATH = "/_p4/sign-in/owner/";
 
 /** The boot plugin (`test/plugins/boot/`): its command makes a document in Pi by server code. */
@@ -60,8 +60,8 @@ it("signs the owner in through the owner link of a fresh Pi, who reads and write
 	const [, port, fragment] = printed;
 	const origin = `http://127.0.0.1:${port}`;
 
-	// The link's page (signed out), also under the old prefix of the sign-in routes; then the post of the fragment's
-	// token to the link's address, as the desktop apps post it: a sign-in token, no cookie.
+	// The link's page (signed out), also under the old prefix; then the post of the fragment's token to the link's
+	// address, as the desktop apps post it: a sign-in token, no cookie.
 	for (const at of [OWNER_PATH, OLD_OWNER_PATH]) {
 		const page = await fetch(`${origin}${at}`);
 		assert.equal(page.status, 200, at);
@@ -82,18 +82,14 @@ it("signs the owner in through the owner link of a fresh Pi, who reads and write
 		body: JSON.stringify({ token: fragment }),
 	});
 	assert.equal(again.status, 403);
-	// The base's other routes under `/_pi-roam/` only: the sign-in check, the invite page and its files. Under `/_p4/`
-	// a GET gets the page, as any path no route serves (the sign-in check refuses no token there), and a post nothing.
-	for (const at of ["signed-in", "invite/", "invite/link.css", "invite/tokens.css"]) {
-		const headers = { authorization: `Bearer ${token}` };
-		assert.equal((await fetch(`${origin}/_pi-roam/${at}`, { headers })).status, 200, at);
-	}
-	const refused = { authorization: "Bearer never-given" };
-	assert.equal((await fetch(`${origin}/_pi-roam/signed-in`, { headers: refused })).status, 401);
-	const old = await fetch(`${origin}/_p4/signed-in`, { headers: refused });
-	assert.deepEqual([old.status, old.headers.get("content-type")?.startsWith("text/html")], [200, true], "the page");
-	for (const at of ["sign-out", "invite/"]) {
-		assert.equal((await fetch(`${origin}/_p4/${at}`, { method: "POST", headers: refused })).status, 404, at);
+	// The base's other routes under both prefixes: the sign-in check, the invite page and its files.
+	for (const prefix of ["/_pi-roam/", "/_p4/"]) {
+		for (const at of ["signed-in", "invite/", "invite/link.css", "invite/tokens.css"]) {
+			const headers = { authorization: `Bearer ${token}` };
+			assert.equal((await fetch(`${origin}${prefix}${at}`, { headers })).status, 200, `${prefix}${at}`);
+		}
+		const refused = { authorization: "Bearer never-given" };
+		assert.equal((await fetch(`${origin}${prefix}signed-in`, { headers: refused })).status, 401, prefix);
 	}
 
 	// A document made by server code in Pi (Pi's id read from the launched store, see the boot plugin).
@@ -135,9 +131,9 @@ it("signs the owner in through the owner link of a fresh Pi, who reads and write
 	await write.writeText({ markdown: "booted" }, context);
 	assert.equal((await read.readText({}, context)).markdown, "booted");
 
-	// A sign-out ends the sign-in (the client closed first: the sign-out closes its link).
+	// A sign-out under the old prefix ends the sign-in (the client closed first: the sign-out closes its link).
 	await client.close(context);
-	const out = await fetch(`${origin}/_pi-roam/sign-out`, {
+	const out = await fetch(`${origin}/_p4/sign-out`, {
 		method: "POST",
 		headers: { authorization: `Bearer ${token}` },
 	});

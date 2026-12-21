@@ -403,7 +403,7 @@ names; facets register with `defineFacet`, the things layer's helpers (`thingSer
   inside a path segment (an app's piece, a tab key: `~v.pi.transcript.session`), since no name holds `/` or `~`. A
   plugin's HTTP routes live under `/x/<plugin>/` (`/x/acme.polls/export`); the base's own stay under `/_pi-roam/`
   (`route(path)` builds the path; sign-in serves `/_pi-roam/sign-in/`, `/_pi-roam/sign-out` and the invite page at
-  `INVITE_PATH`, `/_pi-roam/invite/`, base paths; the sign-in routes also under the old `/_p4/sign-in/`, where
+  `INVITE_PATH`, `/_pi-roam/invite/`, base paths; every base route also under the old `/_p4/`, where
   Radius's shell opens its sign-in, `install.md`, "Open"). No short aliases: they would bring the clashes back.
   `VIEW_ID_PATTERN` is a view's or an app's id: dot-separated kebab-case parts, each starting with a letter, at most 256
   characters.
@@ -4933,7 +4933,7 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   its sign-ins; `identities.ofProvider({ provider })` lists one provider's identities, each with its person, live
   (version 3, with `personOf`). `SignIns.rows.ofProvider({ provider })` lists one provider's sign-ins by subject (version 3). `SignInProviders` holds one value per provider (its name, title and
   routes), served under `/_pi-roam/sign-in/<name>/` (a base path, as `/_pi-roam/sign-out` is, also under the old
-  `/_p4/sign-in/<name>/`: a relay's page asked there posts there), public. A URL token rides in `?pi-roam-token=`.
+  `/_p4/sign-in/<name>/`, as every base route is: a page asked there names its addresses there), public. A URL token rides in `?pi-roam-token=`.
   `RelayedIdentities` (`/v1/server/sign-in`, one value per relay by its name,
   [`radius-sharing.md`](https://github.com/earendil-works/pi/blob/main/apps/roam/docs/radius-sharing.md)) says who stands
   behind a request a relay (Chord's `HttpRelay`) verified: the owner, an identity (`provider`, `subject`), an admission

@@ -62,7 +62,7 @@ public sealed class PageSignInTests
 		Assert.IsNull(
 			PageSignIn.Token(new Uri("http://127.0.0.1:8789/_pi-roam/sign-in/invite/#t"), Pi), "an invite link");
 		Assert.IsNull(PageSignIn.Token(new Uri("http://127.0.0.1:8789/_pi-roam/sign-in/owner/#"), Pi), "an empty one");
-		// Pi Roam serves its sign-in routes under the old `/_p4/` too: either is the owner's route.
+		// Pi Roam serves its routes under the old `/_p4/` too: either is the owner's route.
 		Assert.AreEqual("t", PageSignIn.Token(new Uri("http://127.0.0.1:8789/_p4/sign-in/owner/#t"), Pi));
 		Assert.IsNull(PageSignIn.Token(new Uri("http://127.0.0.1:8789/_p4/sign-in/invite/#t"), Pi), "an invite link");
 	}

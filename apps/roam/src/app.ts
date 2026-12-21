@@ -128,15 +128,15 @@ export const TOKEN_PROTOCOL = "pi.token.";
 
 /**
  * Where the base's own routes live (the page's sign-in check, signing in and out, the invite page): `/_pi-roam/` and
- * below. Plugins' routes live under `/x/<plugin>/`.
+ * below, also under `OLD_BASE_PREFIX`. Plugins' routes live under `/x/<plugin>/`.
  */
 export const BASE_PREFIX = "/_pi-roam/";
 
 /**
- * The base routes' old prefix: only the sign-in providers' and relays' routes are still served there
- * (`/_p4/sign-in/`, `plugins/sign-in/providers.ts`), as a relay's shell may still open a sign-in there and desktop apps
- * released before the rename ask a relayed Pi there; until it goes (`docs/install.md`, "Open"), no relay is asked for
- * a route under it (`PiRelays`).
+ * The base routes' old prefix, every one of them served there too (`baseRoutes`): the desktop apps released before
+ * the rename ask there (`/_p4/signed-in`, a Radius Pi's `/_p4/sign-in/radius/`) and Radius's shell opens its sign-in
+ * there. No relay is asked for a route under it (`PiRelays`). It goes once neither asks there
+ * (`docs/install.md`, "Open").
  */
 export const OLD_BASE_PREFIX = "/_p4/";
 

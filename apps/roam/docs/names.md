@@ -217,7 +217,7 @@ order, by `PluginPath`.
 | files | `server.ts`, `worker.ts`, `web.tsx`; `plugin.ts` (the maker), `contract.ts` (shared), `contract.<host>.ts`; `store.ts`, `messages.ts`, `<thing>-view.tsx`; one file per concept | `markdown-documents/` |
 | view id, app id, modal route id | the kind's name while it has one view, else `<name>.<view>`; an app `<name>.app`; a modal route `<name>.<what>`; made once in `contract.ts` (a modal route's in `contract.web.ts`) as an exported token, `<What>View`, `<What>App` or `<What>ModalRoute`, that everything naming it imports (its component named apart: `DocumentScreen`, `CodingAppView`, `MeModalRoutePart`) | `export const DocumentView = markdownDocumentsPlugin.view("document")`, `SessionView` (`pi.transcript.session`), `CodingApp` (`pi.coding.app`), `MeModalRoute` (`pi.chrome.me`) |
 | test hook | `data-<what>` on what a browser test finds | `data-pane-layout` (`layout/`) |
-| route | under `/x/<name>/`, made by `htmlWidgetsPlugin.route(path)` (sign-in serves under `/_pi-roam/sign-in/`, a base path, and under the old `/_p4/sign-in/` too) | `/x/pi.html-widgets/frame` (`html-widgets/own.ts`) |
+| route | under `/x/<name>/`, made by `htmlWidgetsPlugin.route(path)` (sign-in serves under `/_pi-roam/sign-in/`, a base path, and under the old `/_p4/sign-in/` too, as every base route is) | `/x/pi.html-widgets/frame` (`html-widgets/own.ts`) |
 | a name in a shared space | `<name>.<short>` through `<plugin>Plugin.id(short)`: page slots and localStorage keys, list screen ids, Durable extension and signal names, store owners (the harness's Durable storage), telemetry counters, `PluginError` codes; a key of a name and other parts joined by `:` | `thingsPlugin.id("world-computes")`, `pollsPlugin.id("closed")` |
 | short, never prefixed | ticks, members, events, columns, indexes, message keys, summary fields, piece segments (one plugin's object scopes them); direct tools' names (a model API's ~64-character limit) and other always-installed tools' `<noun>__<verb>`; `ServerCommands` names (people type them). Not a kind's tools or namespace: those are its declared name in agent form, prefix included, with no length limit behind code mode (row above) | `write`, `read`, `walk__wait`, `owner-link` |
 | log and error text | starts with `<plugin>: ` | `markdown-documents: the document is 2.4 MiB (…); at most 2 MiB` (`server.ts`) |
@@ -265,5 +265,5 @@ one name from `/v1`, so a value of one where another belongs doesn't compile.
   inbox item; pi-ai's tool call), keeps its field names (`id`); a type Pi Roam declares follows the rule, also for a
   value from Durable or pi-ai (a transcript's `ToolCall.toolCall`, a queued row's `item`).
 - The host bridge's region `id` is a wire format the native hosts share, kept as it is.
-- The sign-in routes keep their old prefix `/_p4/sign-in/` beside `/_pi-roam/sign-in/` (`install.md`, "Open"):
-  Radius's shell opens its sign-in there, and desktop apps released before the rename reach a Radius Pi there.
+- The base's routes keep their old prefix `/_p4/` beside `/_pi-roam/` (`baseRoutes`, `install.md`, "Open"): desktop
+  apps released before the rename ask there, and Radius's shell opens its sign-in there.

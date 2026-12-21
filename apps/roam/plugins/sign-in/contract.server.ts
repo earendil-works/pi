@@ -26,8 +26,8 @@ import { PersonSignIns } from "./contract.ts";
 import { signInPlugin } from "./plugin.ts";
 
 /**
- * Where every provider's routes live: `/_pi-roam/sign-in/<name>/` and below, public; served under the old
- * `/_p4/sign-in/` too while a relay's shell may open it (`providers.ts`).
+ * Where every provider's routes live: `/_pi-roam/sign-in/<name>/` and below, public; served under the base routes' old
+ * prefix too (`/_p4/sign-in/<name>/`, `baseRoutes`).
  */
 export const SIGN_IN_PREFIX = "/_pi-roam/sign-in/";
 

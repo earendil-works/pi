@@ -1,12 +1,13 @@
 // Signing a page out (`sign-out.ts`). On the plugin's host: a `POST` to the sign-out route with a sign-in's token ends
-// that sign-in, answers 204 and has the base close its links, by a bearer token as by a URL token (both of the
-// authenticator's paths mark the principals they make, which a spread, `Object.assign`, JSON or a structured clone
-// drops); one whose sign-in a request just before ended answers 204 too, and so does one whose plugin reloaded between
-// its authentication and its handler; a sign-in another authenticator issued is refused (403) and nothing ends, also
-// when its token has the plugin's format. On Pi Roam's real server the same after a real edit and apply of the plugin
-// (its code built and evaluated again) between a request's authentication and its handler. On Pi Roam's real server:
-// the answer, then its links close, another sign-in of the same person staying; a request without a token, or with one
-// ended already, gets Chord's 401, as every route that needs a principal answers.
+// that sign-in, answers 204 and has the base close its links (also under the base routes' old prefix, `/_p4/`), by a
+// bearer token as by a URL token (both of the authenticator's paths mark the principals they make, which a spread,
+// `Object.assign`, JSON or a structured clone drops); one whose sign-in a request just before ended answers 204 too,
+// and so does one whose plugin reloaded between its authentication and its handler; a sign-in another authenticator
+// issued is refused (403) and nothing ends, also when its token has the plugin's format. On Pi Roam's real server the
+// same after a real edit and apply of the plugin (its code built and evaluated again) between a request's
+// authentication and its handler. On Pi Roam's real server: the answer, then its links close, another sign-in of the
+// same person staying; a request without a token, or with one ended already, gets Chord's 401, as every route that
+// needs a principal answers.
 // roam-test: heavy (launches a copy of Pi Roam or applies with builds: a few at once, scripts/test-plan.ts)
 
 import assert from "node:assert/strict";
@@ -151,6 +152,19 @@ describe("the sign-out route", () => {
 			assert.equal(await out(w, signedIn.token), 204);
 			assert.deepEqual(await left(w, signedIn.person), []);
 			assert.deepEqual(w.closed, [signedIn.signIn]);
+		} finally {
+			await w.close(context);
+		}
+	});
+
+	// Desktop apps released before the rename sign out there.
+	it("is served under the base routes' old prefix too", async () => {
+		const w = await signInWorld(context);
+		try {
+			const signedIn = await ada(w);
+			const sent = request("/_p4/sign-out", { method: "POST", token: signedIn.token });
+			assert.equal((await w.fetch(sent)).status, 204);
+			assert.deepEqual(await left(w, signedIn.person), []);
 		} finally {
 			await w.close(context);
 		}

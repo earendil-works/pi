@@ -1,8 +1,8 @@
 // The owner provider (`owner.ts`): the command `owner-link` makes a one-time link at the server's origin under the
 // provider's prefix (`/_pi-roam/sign-in/owner/`); its page reads the fragment and posts it; the post signs the
-// machine's owner in (a token the page keeps, no cookie) once, also when posted under the old `/_p4/sign-in/owner/`,
-// which the providers' routes are served at too; the link is valid 10 minutes, a fresh one drops the previous, a wrong
-// token or body is refused; the command is refused before the server listens. A refused link names the person the
+// machine's owner in (a token the page keeps, no cookie) once, also under the base routes' old prefix
+// (`/_p4/sign-in/owner/`, its page there posting there); the link is valid 10 minutes, a fresh one drops the previous,
+// a wrong token or body is refused; the command is refused before the server listens. A refused link names the person the
 // browser is still signed in as (its bearer token; their name now), and nobody for an anonymous browser or an ended
 // sign-in; a valid link signs the owner in whoever the browser is.
 
@@ -33,7 +33,7 @@ async function ownerLink(at: SignInWorld): Promise<{ url: string; token: string 
 const post = (at: SignInWorld, body: unknown, signIn?: string) =>
 	at.fetch(request(OWNER_PATH, { method: "POST", body, ...(signIn === undefined ? {} : { token: signIn }) }));
 
-/** The owner route under the old prefix, served as every provider's route is (`providers.ts`). */
+/** The owner route under the base routes' old prefix, served too (`baseRoutes`). */
 const OLD_OWNER_PATH = "/_p4/sign-in/owner/";
 
 /** A sign-in issued for `person` named `name`: its id and token. */
@@ -69,9 +69,11 @@ describe("the owner link", () => {
 		assert.equal((await post(w, { token })).status, 403, "used up");
 	});
 
-	it("is redeemed under the old /_p4/sign-in/owner/ too, once: one link under both", async () => {
+	it("is redeemed under the old /_p4/sign-in/owner/ too, its page there posting there, once: one link under both", async () => {
 		w = await signInWorld(context);
 		const { token } = await ownerLink(w);
+		const html = await (await w.fetch(request(OLD_OWNER_PATH))).text();
+		assert.ok(html.includes(`fetch(${JSON.stringify(OLD_OWNER_PATH)}, { method: 'POST'`));
 		const signed = await w.fetch(request(OLD_OWNER_PATH, { method: "POST", body: { token } }));
 		assert.equal(signed.status, 200);
 		assert.equal((await post(w, { token })).status, 403, "used up: one link under both");
