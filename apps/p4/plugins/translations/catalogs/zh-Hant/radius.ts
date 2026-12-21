@@ -10,7 +10,7 @@ export const catalog = {
 	locale: "zh-Hant",
 	messages: {
 		plugin: "Radius",
-		connectionTitle: "Radius 連線",
+		connectionTitle: "連線",
 		radiusMachine: "Radius 機器",
 		tickManage: "管理",
 		tickEdit: "編輯",
@@ -57,7 +57,7 @@ export const catalog = {
 		modelsSwitch: "將 Radius 模型新增至 Pi",
 		modelsHint: "新增一個以此 Pi 的 Radius 登入運作的模型供應商。",
 		ownerOnlyModels: "只有此 Pi 的擁有者可以開啟或關閉 Radius 模型。",
-		modelsTitle: "Radius 模型",
+		modelsTitle: "模型",
 		modelsSignedIn: "已透過「全域 → Radius 連線」登入",
 		modelsSignedOut: "需要在「全域 → Radius 連線」登入",
 		modelsSignIn: "Radius 模型使用此 Pi 的登入：請在「全域 → Radius 連線」登入。",

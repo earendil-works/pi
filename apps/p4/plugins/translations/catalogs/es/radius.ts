@@ -10,7 +10,7 @@ export const catalog = {
 	locale: "es",
 	messages: {
 		plugin: "Radius",
-		connectionTitle: "Conexión con Radius",
+		connectionTitle: "Conexión",
 		radiusMachine: "Equipo de Radius",
 		tickManage: "Gestionar",
 		tickEdit: "Editar",
@@ -61,7 +61,7 @@ export const catalog = {
 		modelsSwitch: "Añadir los modelos de Radius a Pi",
 		modelsHint: "Añade un proveedor de modelos que usa el inicio de sesión de este Pi en Radius.",
 		ownerOnlyModels: "Solo un propietario de este Pi puede activar o desactivar los modelos de Radius.",
-		modelsTitle: "Modelos de Radius",
+		modelsTitle: "Modelos",
 		modelsSignedIn: "Sesión iniciada a través de Global → Conexión con Radius",
 		modelsSignedOut: "Falta iniciar sesión en Global → Conexión con Radius",
 		modelsSignIn:

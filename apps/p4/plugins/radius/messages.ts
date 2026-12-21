@@ -11,7 +11,7 @@ const MOMENT: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "sh
 export const messages = radiusPlugin.messages({
 	en: {
 		plugin: "Radius",
-		connectionTitle: "Radius connection",
+		connectionTitle: "Connection",
 		radiusMachine: "Radius machine",
 		tickManage: "Manage",
 		tickEdit: "Edit",
@@ -60,7 +60,7 @@ export const messages = radiusPlugin.messages({
 		modelsSwitch: "Add Radius models to Pi",
 		modelsHint: "Adds a model provider that uses this Pi's Radius sign-in.",
 		ownerOnlyModels: "Only an owner of this Pi can turn Radius models on or off.",
-		modelsTitle: "Radius models",
+		modelsTitle: "Models",
 		modelsSignedIn: "Signed in through Global → Radius connection",
 		modelsSignedOut: "Global → Radius connection needs a sign-in",
 		modelsSignIn: "Radius models use this Pi's sign-in: sign in under Global → Radius connection.",
