@@ -46,16 +46,23 @@ final class ThisMacSource: PiSource {
 	/// The names owners gave the running Pis at Radius, by their data directories' paths.
 	@ObservationIgnored private var radiusNames: [String: String] = [:]
 
-	/// How long `pi-roam list` may take: it asks each Pi's sockets, at most a few seconds each when one does not
-	/// answer.
+	/// How long a run of `pi-roam list` or `status` may take.
+	@ObservationIgnored private let deadline: Duration
+
+	/// How long a run of `pi-roam list` or `status` may take by default: `list` asks each Pi's sockets, at most a few
+	/// seconds each when one does not answer.
 	static let deadline = Duration.seconds(10)
 
 	/// This Mac's Pis in `place` (the app's) as `pi-roam` lists them, the default Pi always among them, their Radius
-	/// server ids kept in `defaults`.
-	init(roam: PiRoamCommand, place: Pi.Place = Pi.place, defaults: UserDefaults = .standard) {
+	/// server ids kept in `defaults`; each run of pi-roam at most `deadline`.
+	init(
+		roam: PiRoamCommand, place: Pi.Place = Pi.place, defaults: UserDefaults = .standard,
+		deadline: Duration = ThisMacSource.deadline
+	) {
 		self.roam = roam
 		self.place = place
 		self.defaults = defaults
+		self.deadline = deadline
 	}
 
 	/// This Mac's Pis, by their names.
@@ -84,7 +91,7 @@ final class ThisMacSource: PiSource {
 
 	/// Pi Roam's own Pis, as `pi-roam list --json` gives them.
 	private func listedByPiRoam() async throws -> [Listed] {
-		let outcome = try await roam.run(["list", "--json"], deadline: Self.deadline)
+		let outcome = try await roam.run(["list", "--json"], deadline: deadline)
 		guard outcome.end == .exited(0) else { throw ListFailure.ended(outcome.end, line: outcome.lastErrorLine) }
 		return try await Self.read(outcome.output)
 	}
@@ -95,7 +102,7 @@ final class ThisMacSource: PiSource {
 		let found = try await Self.folders(in: pis)
 		let roam = roam
 		let place = place
-		let deadline = Self.deadline
+		let deadline = deadline
 		let asked = try await withThrowingTaskGroup(of: (Int, Listed?).self) { group in
 			for index in found.indices {
 				let folder = found[index]
