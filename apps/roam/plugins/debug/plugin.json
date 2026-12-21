@@ -3,6 +3,5 @@
 	"name": "pi.debug",
 	"title": "Session info",
 	"description": "Session Info: a debugging view into a session, its conversations, resolved prompt and tools, a trace of each run, its Durable tasks and documents, and where it is stored.",
-	"icon": "info",
-	"default": "off"
+	"icon": "info"
 }

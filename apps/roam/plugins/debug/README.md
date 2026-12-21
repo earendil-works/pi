@@ -1,7 +1,7 @@
 # Session Info
 
 A debugging view into a session, for people building and running Pi: everything its worker stores and runs, in one pane
-beside the conversation. Off by default; turn it on in Plugins, then add **Session Info** from a session's "+" menu.
+beside the conversation. On by default: add **Session Info** from a session's "+" menu.
 Agents get no tools from it.
 
 ## What it adds
@@ -47,8 +47,8 @@ page of older entries.
 - It only reads: nothing in the pane changes the session.
 
 ## Configuration
-Off by default (`plugin.json`'s `"default": "off"`). An owner turns it on on the Plugins page, or with
-`pi-roam plugin on pi.debug` while the Pi runs (`pi.json`'s `plugins.on` for a stopped one).
+On by default. An owner turns it off on the Plugins page, or with `pi-roam plugin off pi.debug` while the Pi runs
+(`pi.json`'s `plugins.off` for a stopped one).
 
 ## More
 `pi:sessions` and `pi:harness` ("What runs where": a session's worker, Durable, the prompt and extensions),
