@@ -26,7 +26,12 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { useOpenCommandMenu } from "@earendil-works/pi-roam/v1/web/commands";
 import { useMachines } from "@earendil-works/pi-roam/v1/web/environments";
-import { LocationCommand, LocationPage, LocationPicker, type LocationPreset } from "@earendil-works/pi-roam/v1/web/sessions";
+import {
+	LocationCommand,
+	LocationPage,
+	LocationPicker,
+	type LocationPreset,
+} from "@earendil-works/pi-roam/v1/web/sessions";
 import { Fragment, type ReactNode } from "react";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";

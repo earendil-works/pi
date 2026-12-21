@@ -14,7 +14,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	type FolderPath,
 	idOf,
-	type P4Principal,
+	type PiRoamPrincipal,
 	Request,
 	RequestInbox,
 	type SessionId,
@@ -194,7 +194,7 @@ function answerIn(session: SessionId): Promise<ConversationView> {
 }
 
 /** `session`'s main conversation, as the caller of `ctx` holds it. */
-async function mainOf(session: SessionId, ctx: Ctx<P4Principal>) {
+async function mainOf(session: SessionId, ctx: Ctx<PiRoamPrincipal>) {
 	const things = await ctx.get(ThingsList, { workspace: session, kind: AgentKind.name, from: "" });
 	const [row] = (await until(things.list, (list) => list.rows.length > 0, within("the agent's row", ctx))).rows;
 	const agent = await ctx.get(AgentKind.contract, { workspace: session, thing: idOf(AgentKind, row!)! });
@@ -256,10 +256,10 @@ function textOf(entry: EntryRecord): string | undefined {
 	return message.content.map((part) => (part.type === "text" ? part.text : "")).join("");
 }
 
-function asServer<T>(fn: (ctx: Ctx<P4Principal>) => Promise<T>): Promise<T> {
+function asServer<T>(fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>): Promise<T> {
 	return t.host.root(fn, context);
 }
 
-async function as<T>(who: PagePerson, fn: (ctx: Ctx<P4Principal>) => Promise<T>): Promise<T> {
+async function as<T>(who: PagePerson, fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>): Promise<T> {
 	return (await t.client(who, context)).root(fn, context);
 }

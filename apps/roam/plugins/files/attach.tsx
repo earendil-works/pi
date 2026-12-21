@@ -12,7 +12,12 @@ import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { mentionPart } from "@earendil-works/pi-roam/v1/mentions";
 import { type Action, type Hold, useAction, useMessages } from "@earendil-works/pi-roam/v1/web";
-import { type Attach, type AttacherProps, type AttachReport, composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
+import {
+	type Attach,
+	type AttacherProps,
+	type AttachReport,
+	composerPart,
+} from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import type { Files } from "./contract.ts";
 import { FileMention } from "./file-mention.ts";
