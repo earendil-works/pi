@@ -3,7 +3,7 @@
 //
 // Back is the person's Back inside the window's Pi, as a browser's Back button gives it, over WebKit's back-forward
 // list, which the page's history owner already follows as the person's own (an open sheet closes first). Back goes to
-// the item right behind the current one, Forward to the one right ahead, as WebKit's own Back and its swipe do, but
+// the item right behind the current one, Forward to the one right ahead, as WebKit's own Back does, but
 // only to a page of the Pi on its origin now (`PageRoute.isPage`; `PiWindowModel.step`, `go`). The list holds more
 // than the person's steps: every sign-in leaves the app's `/_pi-roam/signed-in` in it (a fresh window's list is
 // `[/_pi-roam/signed-in, /w/abc]`), which never says `ready`. Back stops there: what lies behind is the history of a

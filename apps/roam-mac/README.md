@@ -940,7 +940,6 @@ PiWindow.swift): the view graph keeps a strong one past a switch and a close, an
   ⌘[). Each item reads where the window in front can go as a focused value (`historyMoves(of:)`), not by observing the
   page: a menu item observes only as its menu opens, and its key would act on the state it had then (⌘[ after Home did
   nothing until the menu was opened).
-- **The trackpad's swipe** (WebKit's, two fingers) while the page is shown.
 - **The mouse's side buttons** over the window and its full-screen bar, the fourth Back, the fifth Forward; the page no
   longer gets them as its own mouse events. SwiftUI has no API for them and no menu item takes them: the app's look at
   the events does (`SideButtons.swift`).
@@ -1038,9 +1037,6 @@ to an address of the Pi that answers a file to save (`Content-Disposition: attac
   page, and the window does not move. The answer is a frame and its way to the app old: a control the page paints in
   that time under a resting pointer can lose a press to a drag. While the page is covered, the whole bar drags the
   window.
-- The trackpad's swipe is WebKit's, offered wherever WebKit's list has an item that way: on the first page after a
-  sign-in, where Back is disabled, a swipe back is offered all the same, and the page swipes back to where it was (the
-  sign-in's document is refused, `PageNavigation.swift`).
 - The toolbar's flexible space, which makes the bar 52 points tall, takes right-clicks across the middle of the bar:
   the page gets no context menu there.
 - A navigation the page starts right after a download's click (a second download among them) replaces the download
