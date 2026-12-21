@@ -270,6 +270,7 @@ export const catalog = {
 		privateAdmins: "Los administradores heredados mantienen el acceso.",
 		privateGo: "Hacer privado",
 		openLinks: "Enlaces de invitación activos",
+		usedLinks: "Enlaces de invitación usados",
 		linkThisPlace: "este lugar",
 		linkUsed: (used: number, uses: number) => `${formatNumber(used)} de ${formatNumber(uses)}`,
 		linkUnlimited: "ilimitados",

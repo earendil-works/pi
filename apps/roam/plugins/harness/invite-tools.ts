@@ -1,5 +1,6 @@
 // The agents' invite tools (target §6, §10): an invite link to a place or to a thing there (`invite`), what a newcomer
-// to a session would reach besides it (`preview_invite`), a place's open links (`invites`), one link's address again
+// to a session would reach besides it (`preview_invite`), a place's links (`invites`: open ones, and used-up or expired
+// ones whose people are still here), one link's address again
 // (`invite_link`) and its end (`revoke_invite`). Each acts as the agents through the place's `Workspace` (the session
 // when no `workspace` is given) with Share (Admin) there, as Share's invite sheet does, checked again in each write's
 // commit. A link's address is the Pi's public one; without a public address it is a path on this machine (`local`).
@@ -167,7 +168,7 @@ function previewInviteTool(session: WorkspaceId) {
 	});
 }
 
-/** An open link as `invites` answers it. */
+/** A link as `invites` answers it (open, or used up or expired with people still here). */
 const LinkRow = obj({
 	invite: InviteArg,
 	note: described(str(), "Its name; empty for none."),
@@ -179,13 +180,14 @@ const LinkRow = obj({
 	expiresAt: described(EpochMs, "When it stops working (epoch ms)."),
 });
 
-/** `invites`: a place's open invite links. */
+/** `invites`: a place's invite links. */
 function invitesTool(session: WorkspaceId) {
 	return defineTool({
 		name: agentTool(Workspace.name, "invites"),
 		description:
-			"The open invite links made at a place (needs Share there): neither revoked, used up nor expired. Answers " +
-			"`{ rows }`.",
+			"The invite links made at a place (needs Share there): the open ones, and those used up (`used` = `uses`) or " +
+			"expired (`expiresAt` past) whose people are still here, kept so a revoke can take back what they gave; a " +
+			"revoked one is gone. Answers `{ rows }`.",
 		parameters: obj({ workspace: PlaceArg }),
 		structuredOutputSchema: obj({ rows: arr(LinkRow) }),
 		replay: "safe",
@@ -235,15 +237,15 @@ const LinkAnswer = obj({
 	),
 });
 
-/** `invite_link`: an open link's address again. */
+/** `invite_link`: a link's address again while open, and its people. */
 function inviteLinkTool(session: WorkspaceId) {
 	return defineTool({
 		name: agentTool(Workspace.name, "invite-link"),
 		description:
-			"An open invite link made at a place (needs Share there): its address again, and the people it brought, each " +
-			"with whether revoking it with `removePeople` removes them from this Pi. Answers `{ url, local?, withheld?, " +
-			"people }`; `url` is `null` for a link gone, used up or expired, made before links were kept to show again, " +
-			"or one whose address you may not hand out (`withheld`).",
+			"An invite link made at a place (needs Share there): its address again while it is open, and the people it " +
+			"brought (also once it is used up or expired), each with whether revoking it with `removePeople` removes them " +
+			"from this Pi. Answers `{ url, local?, withheld?, people }`; `url` is `null` for a link gone, used up or " +
+			"expired, made before links were kept to show again, or one whose address you may not hand out (`withheld`).",
 		parameters: obj({ invite: InviteArg, workspace: PlaceArg }),
 		structuredOutputSchema: LinkAnswer,
 		replay: "safe",
@@ -263,15 +265,16 @@ function inviteLinkTool(session: WorkspaceId) {
 	});
 }
 
-/** `revoke_invite`: an open link ended at once. */
+/** `revoke_invite`: a link ended at once, with its people or without. */
 function revokeInviteTool(session: WorkspaceId) {
 	return defineTool({
 		name: REVOKE_INVITE_TOOL,
 		description:
-			"Ends an open invite link made at a place at once (needs Share there). With `removePeople`, also takes back " +
-			"the roles and memberships it gave, and removes from this Pi the people it made whom nothing else keeps (" +
-			`\`${agentTool(Workspace.name, "invite-link")}\`'s \`people\` with \`goes\`): tell the person who and ask first; ` +
-			"only for a link `invites` lists (one no longer open is revoked without its people, or by a person). Answers `{}`.",
+			"Ends an invite link made at a place at once, open or used up or expired (needs Share there). With " +
+			"`removePeople`, also takes back the roles and memberships it gave, and removes from this Pi the people it made " +
+			`whom nothing else keeps (\`${agentTool(Workspace.name, "invite-link")}\`'s \`people\` with \`goes\`): tell the ` +
+			"person who and ask first; only for a link `invites` lists (a link someone is still signing in with is " +
+			"revoked without its people, or by a person). Answers `{}`.",
 		parameters: obj({
 			invite: InviteArg,
 			removePeople: described(
@@ -283,7 +286,7 @@ function revokeInviteTool(session: WorkspaceId) {
 		structuredOutputSchema: obj({}),
 		execute: async ({ invite, removePeople, workspace }, _api, context) => {
 			await chord(async (ctx) => {
-				// Its people go only while the link is open and shown (the commit checks it): whom `invite_link` showed.
+				// Its people go only while they are shown (the commit checks it): whom `invite_link` showed.
 				const share = await placeWith(workspace ?? session, "share", "revoke invite links", ctx);
 				await share.revokeInvite({ invite, removePeople }, ctx);
 			}, context);
@@ -311,9 +314,9 @@ async function withheld<T>(read: Promise<T>): Promise<T | typeof WITHHELD> {
 	}
 }
 
-/** The people open link `invite` of `at` brought, each with whether a revoke with its people removes them. */
+/** The people link `invite` of `at` brought, each with whether a revoke with its people removes them. */
 async function peopleOf(at: WorkspaceId, invite: InviteId, ctx: Ctx<PiRoamPrincipal>) {
-	// A link no longer open has no people (its object admits no one).
+	// A link revoked, or one whose thing is gone there, has no people (none are shown).
 	const brought = await unlessNotGiven(ctx.get(InviteLink, { workspace: at, invite }));
 	const rows = brought === undefined ? [] : await readOnce(brought.people, ctx);
 	return rows.map(({ person, name, goes }) => ({ person, name, goes }));

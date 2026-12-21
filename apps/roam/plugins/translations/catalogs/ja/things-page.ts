@@ -255,6 +255,7 @@ export const catalog = {
 		privateAdmins: "継承された管理者は引き続き参加できます。",
 		privateGo: "非公開にする",
 		openLinks: "有効な招待リンク",
+		usedLinks: "使用済みの招待リンク",
 		linkThisPlace: "この場所",
 		linkUsed: (used: number, uses: number) => `${formatNumber(used)}/${formatNumber(uses)}回`,
 		linkUnlimited: "無制限",

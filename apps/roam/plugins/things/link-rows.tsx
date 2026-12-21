@@ -1,6 +1,8 @@
-// Share's open invite links as rows (target §10, §18, §20), for its Share holders: `InviteLinks { workspace }` (whole
-// and live; a thing's Share only the links to that thing, a group's page only the links joining that group), soonest to
-// expire first, under "Open invite links", nothing while there are none. A row: the inviter's note (else the thing it
+// Share's invite links as rows (target §10, §18, §20), for its Share holders: `InviteLinks { workspace }` (whole and
+// live; a thing's Share only the links to that thing, a group's page only the links joining that group), soonest to
+// expire first: the open ones under "Open invite links", the ones used up or expired that still have people here under
+// "Used invite links" (their sheet never shows the address again: only who came, and Revoke to take it back), nothing
+// while there are none. A row: the inviter's note (else the thing it
 // points at, else "Invite link"), and under it its role, uses and expiry ("Participant · 1 of 1 · expires in 6 days");
 // in Share, its Revoke at its end (Revoke's question below, at once); pressing the row opens its sheet (`LinkSheet`,
 // the row's sheet of the one rule): Show link (its address again, `Workspace.inviteLink`, to copy), where it points,
@@ -82,14 +84,32 @@ export function LinkRows({
 	if (shown === undefined || shown.length === 0) return null;
 	const link = shown.find((row) => row.invite === open);
 	const revoked = shown.find((row) => row.invite === revoking);
+	// Read at each render: the list is asked again when a link expires.
+	const now = Date.now();
+	const opened = shown.filter((row) => isOpen(row, now));
+	const used = shown.filter((row) => !isOpen(row, now));
 	return (
 		<>
-			<RowHeading>{t("openLinks")}</RowHeading>
-			<RowList data={{ "data-things-links": workspace }}>
-				{shown.map((row) => (
-					<LinkRowView key={row.invite} link={row} onOpen={setOpen} onRevoke={setRevoking} />
-				))}
-			</RowList>
+			{opened.length === 0 ? null : (
+				<>
+					<RowHeading>{t("openLinks")}</RowHeading>
+					<RowList data={{ "data-things-links": workspace }}>
+						{opened.map((row) => (
+							<LinkRowView key={row.invite} link={row} onOpen={setOpen} onRevoke={setRevoking} />
+						))}
+					</RowList>
+				</>
+			)}
+			{used.length === 0 ? null : (
+				<>
+					<RowHeading>{t("usedLinks")}</RowHeading>
+					<RowList data={{ "data-things-used-links": workspace }}>
+						{used.map((row) => (
+							<LinkRowView key={row.invite} link={row} onOpen={setOpen} onRevoke={setRevoking} />
+						))}
+					</RowList>
+				</>
+			)}
 			{revoked === undefined ? null : (
 				<RevokeAsk link={revoked} onClose={() => setRevoking(undefined)} share={share} workspace={workspace} />
 			)}
@@ -104,6 +124,11 @@ export function LinkRows({
 			)}
 		</>
 	);
+}
+
+/** Whether `link` still lets people in at `now`: not expired, uses left (a closed one is kept for its revoke). */
+function isOpen(link: LinkRow, now: number): boolean {
+	return link.expiresAt > now && (link.uses === "unlimited" || link.used < link.uses);
 }
 
 /** A link's name: the inviter's note, else the thing it points at, else "Invite link". */
@@ -192,7 +217,7 @@ function RevokeAsk({
 
 /**
  * A link's sheet over the live `link` (`undefined` while its list doesn't say: drawn as last seen), closing once it is
- * `gone` (its ready list leaves it out: revoked elsewhere, used up or expired), for Share holder `share` of `workspace`,
+ * `gone` (its ready list leaves it out: revoked elsewhere, or closed with nobody left), for Share holder `share` of `workspace`,
  * where the link was made (see the file's head).
  */
 export function LinkSheet({
@@ -250,7 +275,9 @@ function LinkSheetOf({
 			{({ close }) => (
 				<>
 					<GoneCloses close={close} gone={gone} />
-					{share === undefined ? null : <ShowLink invite={shown.invite} share={share} />}
+					{share === undefined || !isOpen(shown, Date.now()) ? null : (
+						<ShowLink invite={shown.invite} share={share} />
+					)}
 					<RowList>
 						<ValueRow
 							label={t("linkPointsTo")}

@@ -250,6 +250,7 @@ export const catalog = {
 		privateAdmins: "繼承的管理員仍可進入。",
 		privateGo: "設為私人",
 		openLinks: "開放中的邀請連結",
+		usedLinks: "已使用的邀請連結",
 		linkThisPlace: "此位置",
 		linkUsed: (used: number, uses: number) => `${used} / ${uses}`,
 		linkUnlimited: "不限",

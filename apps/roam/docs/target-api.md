@@ -1780,8 +1780,8 @@ switch:
     **`__preview_invite({ workspace? })`**: `InviteAgents { workspace, agentsOn: MachineV1 }`, the machines a newcomer
     to a session would reach through its agents (none outside a session), what the invite sheet shows.
     **`__invites({ workspace? })`** (`InviteLinks`' rows: `{ invite, note, role, thing?, uses, used, group?, expiresAt
-    }`), **`__invite_link({ invite, workspace? })`** (`inviteLink`, `{ url, local?, people }`: `url` `null` for a link
-    gone; `people` the link's own object's, `InviteLink`, as `{ person, name, goes }`, `goes` whether a revoke with its
+    }`, used-up and expired ones with people too), **`__invite_link({ invite, workspace? })`** (`inviteLink`, `{ url,
+    local?, people }`: `url` `null` for a link closed or gone; `people` the link's own object's, `InviteLink`, as `{ person, name, goes }`, `goes` whether a revoke with its
     people removes them from the Pi) and **`__revoke_invite({ invite, removePeople, workspace? })`**, whose description
     says that `removePeople` also removes the people the link made whom nothing else keeps: tell the person first.
   - **`__groups({ workspace?, for? })`**: the groups of `PickerList` there (`{ group, name, members? }`): Share's
@@ -4672,9 +4672,10 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   a session's (its agent's machines on Share's invite sheet), none elsewhere; it doesn't depend on the link, so a sheet
   holds it once, live. `Workspace.revokeInvite({ invite, removePeople })` (Share) ends a link at once (its newcomer mid-sign-in included) and, with `removePeople`, takes back the rows it
   wrote and the memberships it added (and the persons it made whom nothing else keeps: below). A session's agents take a
-  link's people only while it is open and its people shown (`InviteLink`), checked in the commit (`linkNotOpen`): they
-  revoke without seeing a sheet, so never one expired, used up, waiting on its newcomer's sign-in or whose thing is
-  gone. Making a group is `Workspace.makeGroup({ name })` (Share), managed by that
+  link's people only while its people are shown (`InviteLink`), checked in the commit (`linkNotShown`): they revoke
+  without seeing a sheet, so never one waiting on its newcomer's sign-in or whose thing is gone. A link used up or
+  expired keeps its row (a revoke takes back what it gave, open or not) until it is revoked or its place is removed;
+  the sweep at a new link drops only expired links nobody used. Making a group is `Workspace.makeGroup({ name })` (Share), managed by that
   workspace; removing one is `Workspace.removeGroup({ group })` (Share), checked at the write's turn: Share there and
   the group's manager check (Share at a workspace-managed group's managing workspace, an owner for a people-managed
   one). The removal takes the group's memberships, every role row and elevation naming it and the invite links joining
@@ -4768,14 +4769,17 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   target, a row whose source is the link (a row they have there already is kept when it is higher), and joins its group.
   A guest is such a person: no flag, no cap; they see the people list wherever they have a role, like anyone with a role
   there. A link whose group is gone is refused, and a group's removal takes the links naming it. A refused redemption
-  names its reason, and the link's page words it: `invalid` (no such link, a wrong secret, used up or revoked: a spent
-  link leaves no row), `expired` (an expired link stays until the sweep at the next new link, so it keeps saying so),
+  names its reason, and the link's page words it: `invalid` (no such link, a wrong secret, used up or revoked: a used-up
+  link is kept for its revoke but answers as none), `expired` (an expired link stays, so it keeps saying so; the sweep
+  at the next new link drops one nobody used),
   `gone` (its workspace removed or archived: the link is cleared, so a second visit says `invalid`; or its thing not
   available at the link's workspace, moved away, archived or hidden there: the link stays and redeems again once the
   thing is back), `inviter` (its maker lacks Share there), `groupGone`. A redeemed link opens its workspace, or,
   for a link to a thing, the thing at the workspace it lives in (`/w/<path>/t/<thing>`), wherever the link was made: a
   newcomer whose only role is their row on the thing is let in on it there, the workspaces of its path inert crumbs
-  (`Locate` places it for them at its home only). Share lists a workspace's open links, each opening the people who came
+  (`Locate` places it for them at its home only). Share lists a workspace's links, open ones and those used up or
+  expired whose people are still here ("Used invite links": their sheet shows who came and Revoke, never the address
+  again), each opening the people who came
   through it (section 18): `InviteLinks { workspace }`, whole and live, admitted for Share holders (Admin) there; the
   owners' overview of every place's is `AllInviteLinks {}` (whole and live, admitted for owners only: rows `PiLinkRow {
   invite, link, workspace, place }`, each link as its workspace's Share shows it to an owner, with where it was made;
@@ -4783,10 +4787,11 @@ action.run((ctx) => rename.renamePerson({ name: "Leonardo" }, ctx));
   link's expiry), and of every group `AllGroups {}` (the same way: rows `PiGroupRow { group, name, managedBy, place,
   members }`, `place` the managing workspace's name, `members` the persons in it); rows `LinkRow { invite, note, role,
   target, uses, used, group, expiresAt, by }` (`target` `null` for the workspace, else the thing with its name); a link
-  to a thing not available there (moved away, archived, hidden) is left out until it is back. One open link's people
+  to a thing not available there (moved away, archived, hidden) is left out until it is back; a link closed (used up,
+  expired) only while someone it brought is still here. One link's people
   are an object of their own, held by its sheet (Share's, Group's, All invite links') and its Revoke: `InviteLink {
   workspace, invite }` (`useInviteLink(workspace, invite)`, `/v1/web/kit`'s; Share there, an owner everywhere through
-  Pi's Admin row; none for a link not open there), `people: listOf({ person, name, opens, goes })` by person, whole
+  Pi's Admin row; open or not, none for a link revoked or made elsewhere), `people: listOf({ person, name, opens, goes })` by person, whole
   and live: the persons whose role rows or group memberships the link wrote, and the persons it made (also one whose row
   the link wrote is removed), what `removePeople` takes (one who kept a higher row of their own and only joined
   its group is among them); `opens` as a share row's; `goes` when such a revoke removes them from the Pi by the
@@ -10369,7 +10374,7 @@ The things store's tables (names as section 2 gives them; columns as they serve 
 | `pi.things.archive-clock` | `clock` | the last archive's value: the next is the time, or one past the last when the clock went back (section 8) |
 | `pi.things.places` | `thing` | a thing's one place (no linking: one row per thing): `workspace`, `kind`; by workspace (the things living there), by `workspace` and `kind` (`by_kind`: one thing per workspace of an `override` kind, checked by key at make and move); `archivedAt` |
 | `pi.things.requests` | `request` | workspace, request type and version, input, `why`, asker and optional retry key, frozen rule and visibility policy, expiry, settled outcome and revision (section 13) |
-| `pi.things.invites` | `invite` | an invite link (section 10): its secret's hash and (version 2) the secret itself, `""` for a link made before, read by key only to show the link again (`inviteLink`), workspace, `target` (a thing, or none: the workspace), `role` (a rung), `note`, expiry, `uses` and `used` (a count, or unlimited), the group it joins, its maker (`by`, a person's or an agent's kept for the recheck, or an automated source's), and the new person a one-use link made whose sign-in isn't issued yet (`redeemedBy`); by expiry (the sweep), by maker, by workspace, by group (each a cleanup) |
+| `pi.things.invites` | `invite` | an invite link (section 10): its secret's hash and (version 2) the secret itself, `""` for a link made before, read by key only to show the link again (`inviteLink`), workspace, `target` (a thing, or none: the workspace), `role` (a rung), `note`, expiry, `uses` and `used` (a count, or unlimited), the group it joins, its maker (`by`, a person's or an agent's kept for the recheck, or an automated source's), and the new person a one-use link made whose sign-in isn't issued yet (`redeemedBy`); by expiry (the sweep of expired links nobody used: a used one is kept for its revoke), by maker, by workspace, by group (each a cleanup) |
 | `pi.things.secrets` | `token` | a record a plugin binds to a thing (`ThingRecords`, version 3): the owning ordinary thing, whether the reservation is committed and the plugin owning it (`owner`; every row before version 3 the secrets plugin's); indexed by owner, committed state and thing, and by thing and owner (section 15) |
 | `pi.preferences.values` | `person`, `key` | the value (JSON) and the preference version it was written at (section 16) |
 | `pi.things.home` | `mark` | the install's default app, one row (`home`): `app`, its id (section 21, "Home"; `DefaultApp`) |

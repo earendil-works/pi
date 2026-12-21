@@ -249,6 +249,7 @@ export const catalog = {
 		privateAdmins: "继承的管理员仍可进入。",
 		privateGo: "设为私有",
 		openLinks: "有效的邀请链接",
+		usedLinks: "已使用的邀请链接",
 		linkThisPlace: "此位置",
 		linkUsed: (used: number, uses: number) => `已用 ${formatNumber(used)}/${formatNumber(uses)} 次`,
 		linkUnlimited: "不限",

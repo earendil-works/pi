@@ -59,8 +59,8 @@ export const catalog = {
 			"Le rôle d’un propriétaire dans Global découle de son statut de propriétaire : il ne peut pas être modifié ici.",
 		roleUnknown: "Ce rôle n’est pas proposé ici.",
 		noRoleThere: "Cette personne n’a aucun rôle ici : attribuez-lui-en d’abord un.",
-		linkNotOpen:
-			"Ce lien n’est plus actif, les personnes qu’il a fait entrer ne peuvent donc pas être affichées : révoquez-le sans retirer de personnes.",
+		linkNotShown:
+			"Impossible d’afficher maintenant qui ce lien a fait venir (quelqu’un s’y connecte encore, ou son élément n’est plus là) : révoquez-le sans retirer personne.",
 		leafHoldsNoWorkspaces: "Ceci ne contient aucun espace de travail.",
 		appliesOnlyBelow:
 			"Ceci ne s’applique qu’aux espaces de travail créés en dessous, et cet emplacement n’en contient aucun.",

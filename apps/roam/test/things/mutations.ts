@@ -2170,10 +2170,25 @@ const REVIEW_1503: readonly Mutation[] = [
 		tests: ["test/things/list-objects.test.ts"],
 	},
 	{
+		rule: "a used-up link, kept for its revoke, redeems for nobody",
+		file: "src/things/invites.ts",
+		find: '\t\tif (row.redeemedBy === "" && row.uses !== "unlimited" && row.used >= row.uses) return REFUSED.invalid;\n',
+		replace: "",
+		tests: ["test/things/invites.test.ts"],
+	},
+	{
+		rule: "the sweep keeps an expired link that brought someone, for its revoke",
+		file: "src/things/invites.ts",
+		find: ".where((r) => and(lte(r.expiresAt, now), eq(r.used, 0)))",
+		replace: ".where((r) => lte(r.expiresAt, now))",
+		tests: ["test/things/invites.test.ts"],
+		fails: "the used one stays",
+	},
+	{
 		rule: "the links list leaves out a link whose thing isn't available there",
 		file: "src/things/invite-links.ts",
-		find: "\t\tif (link.target !== NO_TARGET && !here.access.things.has(link.target)) continue;\n\t\trows.push(linkRow(r, link, here));",
-		replace: "\t\trows.push(linkRow(r, link, here));",
+		find: "\t\tif (link.target !== NO_TARGET && !here.access.things.has(link.target)) continue;\n\t\tif (!linkOpen",
+		replace: "\t\tif (!linkOpen",
 		tests: ["test/things/list-objects.test.ts"],
 	},
 	{

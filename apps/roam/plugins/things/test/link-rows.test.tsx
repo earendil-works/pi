@@ -1,8 +1,9 @@
-// An open invite link's row and sheet (`link-rows.tsx`) on page stand-ins (page audit round 2, things-a P10): the row
+// An invite link's row and sheet (`link-rows.tsx`) on page stand-ins (page audit round 2, things-a P10): the row
 // says when the link expires by its date and time, never a count from now that goes stale with no clock to render it
 // again; the sheet lists the people the link brought from its own object (`InviteLink`, things-a M1), and Revoke's
 // question, asked once they are known, says what the removal does only while Remove is asked for, and only what the
-// link added; Share's list asks the same question from a link's row, its Revoke at the row's end.
+// link added; Share's list asks the same question from a link's row, its Revoke at the row's end, and lists a link used
+// up (or expired) that brought people under "Used invite links", its sheet never showing its address again.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -79,6 +80,18 @@ describe("an open invite link", () => {
 		await waitFor(() => assert.ok(asked().includes("only what this link added"), asked()));
 		await page.user.click(document.querySelector("[data-things-revoke-people]")!);
 		await waitFor(() => assert.ok(!asked().includes("Leo lose"), `no consequence once unchecked: ${asked()}`));
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("lists a used-up link under its own heading, its sheet with its people and Revoke but never its address", async () => {
+		page.render(<LinkRows share={SHARE} thing={undefined} workspace={pi} />);
+		await waitFor(() => assert.ok(shows(`[data-things-used-links] [data-things-link="${LINK.invite}"]`)));
+		assert.ok(!shows("[data-things-links]"), "no open links: no open heading");
+		assert.ok(document.body.textContent?.includes("Used invite links"));
+		await page.user.click(document.querySelector(`[data-things-link="${LINK.invite}"]`)!);
+		await waitFor(() => assert.ok(shows('[data-things-link-people="1"]'), "whom it brought"));
+		assert.ok(shows("[data-things-link-revoke]"), "its Revoke");
+		assert.ok(!shows("[data-things-link-show]"), "its address never again");
 		assert.deepEqual(page.errors, []);
 	});
 

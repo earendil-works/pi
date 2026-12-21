@@ -290,6 +290,8 @@ export const page = thingsPlugin.messages(
 			privateGo: "Make private",
 			// Share's open invite links and a link's sheet (`link-rows.tsx`).
 			openLinks: "Open invite links",
+			// Links used up or expired that brought people still here: kept so a revoke can take back what they gave.
+			usedLinks: "Used invite links",
 			linkThisPlace: "this place",
 			linkUsed: (used: number, uses: number) => `${used} of ${uses}`,
 			linkUnlimited: "unlimited",
