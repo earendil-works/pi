@@ -191,7 +191,9 @@ describe("the document kind's tools", () => {
 			await script(
 				`return await tools.pi__markdown_documents__document__write({ document: "${document}", markdown: "y" });`,
 			),
-			{ error: `Error: you may read ${document} but not write it (ask a person for a role there)` },
+			{
+				error: `Error: you may read ${document} but not write it (pi__things__workspace__ask_elevation asks for Admin for your session or a place above it)`,
+			},
 		);
 	});
 });

@@ -14,13 +14,16 @@ import {
 import { expectCollected, settledHeap } from "../../support.ts";
 import { HOST_PACKAGES, KINDS, tempRoot, writePlugin } from "./support.ts";
 
-/** A plugin `notes` whose worker facet's `fail` throws from `helper.ts` line 3. */
+/** How many `failing` plugins were written: each one's script differs, so no two cases share a registry entry. */
+let written = 0;
+
+/** A plugin `notes` whose worker facet's `fail` throws from `helper.ts` line 3; its script is its own (its digest). */
 async function failing(): Promise<{ script: BuiltScript; plugin: Plugin }> {
 	const root = await tempRoot();
+	const id = ++written;
 	await writePlugin(root, "notes", {
 		"worker.ts": 'import { helper } from "./helper.ts";\nexport default { setup: () => {}, fail: () => helper() };',
-		"helper.ts":
-			'// A helper.\nexport function helper(): never {\n\tthrow new Error("helper failed at " + Date.now());\n}',
+		"helper.ts": `// A helper.\nexport function helper(): never {\n\tthrow new Error("helper ${id} failed");\n}`,
 	});
 	const { plugins } = await discoverPlugins([root], { kinds: KINDS }, context);
 	const plugin = plugins[0]!;

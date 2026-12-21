@@ -159,8 +159,7 @@ describe("the session make", () => {
 		const editors = await place("Editors", "editor");
 		const refusal =
 			`Error: you may not make ${agentKind(SessionWorkspace.name)} in ${editors}: making it Private needs Admin ` +
-			"there (agents); pass `shared: true` to make it shared (or ask for Admin there: " +
-			"pi__things__workspace__ask_elevation)";
+			`there (agents; pi__things__workspace__ask_elevation asks for Admin for your session or a place above it); pass \`shared: true\` to make it shared`;
 		assert.deepEqual(await make(editors), { error: refusal }, "an Editor's unshared make: its fix");
 		// The nearest session defaults keep sessions unshared: a make leaving `shared` out is refused alike.
 		const defaults = { model: null, location: null, shared: false, opensWith: null };
@@ -250,7 +249,9 @@ describe("reading and editing the session", () => {
 		const name = `Untouched ${Date.now()}`;
 		assert.deepEqual(
 			await script(`return await tools.pi__sessions__session__configure({ name: "${name}", shared: false });`),
-			{ error: "Error: sessions: you may not make this session shared or Private (ask a person for Share (Admin))" },
+			{
+				error: "Error: sessions: you may not make this session shared or Private: it needs Share (Admin) (pi__things__workspace__ask_elevation asks for Admin for your session or a place above it)",
+			},
 			"refused without Share",
 		);
 		const agentThing = (await agentStore.agents.ofSession.page({ session: sessionOf(h.workspace) }, 1, context))
@@ -265,7 +266,7 @@ describe("reading and editing the session", () => {
 			assert.deepEqual(
 				await script(`return await tools.pi__sessions__session__configure({ name: "${name}", thinking: "low" });`),
 				{
-					error: "Error: sessions: you may not choose this session's model or location (ask a person for Configure)",
+					error: "Error: sessions: you may not choose this session's model or location: it needs Configure (pi__things__workspace__ask_elevation asks for Admin for your session or a place above it)",
 				},
 				"refused while Configure is gone",
 			);
@@ -433,7 +434,7 @@ describe("editing another session with edit", () => {
 		assert.deepEqual(
 			await edit(viewed.session, 'model: { provider: "p1", model: "m1", thinking: "high" }, name: "Renamed"'),
 			{
-				error: `Error: sessions: you may not choose session ${viewed.session}'s model or location (ask a person for Configure)`,
+				error: `Error: sessions: you may not choose session ${viewed.session}'s model or location: it needs Configure (pi__things__workspace__ask_elevation asks for Admin for your session or a place above it)`,
 			},
 			"no Configure on its agent thing",
 		);
@@ -602,7 +603,7 @@ describe("editing the session on stand-ins", () => {
 		const none = stubbedEdit(1, { thinkingLevel: "off" });
 		await assert.rejects(none.run({ thinking: "high" }), /this conversation has no model yet: give `model`/);
 		const unshared = stubbedEdit(1, running);
-		await assert.rejects(unshared.run({ name: "x", shared: false }), /ask a person for Share/);
+		await assert.rejects(unshared.run({ name: "x", shared: false }), /it needs Share \(Admin\)/);
 		assert.deepEqual([...none.written, ...unshared.written], [], "nothing written");
 	});
 });

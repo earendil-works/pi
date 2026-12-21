@@ -25,7 +25,11 @@ export const messages = vcsPlugin.messages({
 		noBase: "No base branch found",
 		/** The range picker's entries. */
 		allChanges: "All changes",
-		uncommitted: "Uncommitted changes",
+		uncommitted: "Uncommitted",
+		/** The switch between the uncommitted changes and the branch's. */
+		scope: "Changes to show",
+		branchScope: "Branch",
+		allCommits: (count: number) => `Show all ${count} commits`,
 		commits: (count: number) => (count === 1 ? "1 commit" : `${count} commits`),
 		stackCut: "Older commits aren't listed.",
 		pickHint: "Click a revision to see it alone, Shift-click another to see a span.",

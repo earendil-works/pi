@@ -244,20 +244,15 @@ describe("move from a script", () => {
 			};
 		`);
 		const noMoveTo = (target: string) =>
-			`you may not move ${target} into ${viewed}: your role there gives no Move (ask a person)`;
+			`you may not move ${target} into ${viewed}: your role there gives no Move (pi__things__workspace__ask_elevation asks for Admin for your session or a place above it)`;
 		assert.deepEqual(
 			[why.placeNoMoveTo, why.previewNoMoveTo, why.thingNoMoveTo],
 			[noMoveTo(inner), noMoveTo(inner), noMoveTo(doc)],
 			"no Move in `to` refused",
 		);
-		assert.match(
-			String(why.placeNoMove),
-			new RegExp(`^you may not move ${below}: your role where it lives gives no Move`),
-		);
-		assert.match(
-			String(why.thingNoMove),
-			new RegExp(`^you may not move ${there}: your role where it lives gives no Move`),
-		);
+		const noMove = (target: string) =>
+			`you may not move ${target}: your role where it lives gives no Move (pi__things__workspace__ask_elevation asks for Admin for your session or a place above it)`;
+		assert.deepEqual([why.placeNoMove, why.thingNoMove], [noMove(below), noMove(there)], "no Move where it is");
 		const noPlace = (workspace: string) =>
 			`${workspace} is no place you have a role in (pi__things__workspace__workspaces lists them; pi__things__workspace__ask_elevation asks for Admin for your session or a place above it)`;
 		assert.deepEqual(
@@ -268,7 +263,7 @@ describe("move from a script", () => {
 		assert.match(String(why.thingAway), new RegExp(`^${elsewhere} is no thing living at a place that you can reach`));
 		assert.equal(why.thingGone, String(why.thingAway).replace(elsewhere, "t_nothing"));
 		const notAdmin = (target: string) =>
-			`you may not move ${target}: you aren't its Admin, and a move changes who gets it, as sharing does (ask a person)`;
+			`you may not move ${target}: you aren't its Admin, and a move changes who gets it, as sharing does (pi__things__workspace__ask_elevation asks for Admin for your session or a place above it)`;
 		assert.deepEqual(
 			[why.placeNotAdmin, why.previewNotAdmin, why.thingNotAdmin],
 			[notAdmin(plain), notAdmin(plain), notAdmin(doc)],

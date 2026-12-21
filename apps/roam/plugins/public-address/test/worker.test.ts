@@ -88,7 +88,9 @@ describe("the public address's tools", () => {
 			await script(
 				`return await tools.pi__public_address__address__configure({ address: "${address}", add: ["a.example"] });`,
 			),
-			{ error: `Error: you may read ${address} but not edit it (ask a person for a role there)` },
+			{
+				error: `Error: you may read ${address} but not edit it (pi__things__workspace__ask_elevation asks for Admin for your session or a place above it)`,
+			},
 		);
 	});
 

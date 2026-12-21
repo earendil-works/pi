@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { InMemoryModelsStore } from "@earendil-works/pi-ai";
+import * as providers from "@earendil-works/pi-ai/providers/all";
 import {
 	DEFAULT_RADIUS_GATEWAY,
 	getRadiusAllModelsFromConfig,
@@ -198,6 +199,102 @@ describe("Radius provider", () => {
 			await respond(plan, model);
 			await respond(payg, model);
 			expect(notify).toHaveBeenCalledTimes(2);
+		} finally {
+			session.dispose();
+		}
+	});
+
+	it.each(["recommended", "unavailable", "failed", "offline", "saved", "explicit"] as const)(
+		"selects the public Radius model at startup: %s",
+		async (scenario) => {
+			if (scenario === "offline") vi.stubEnv("PI_OFFLINE", "1");
+			const config = radiusConfig(`${DEFAULT_RADIUS_GATEWAY}/v1`);
+			const bundled = "deepseek-v4.1-flash";
+			const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
+				if (scenario === "failed") throw new Error("private upstream details");
+				return Response.json({
+					...config,
+					models: [config.models[0], { ...config.models[0], id: bundled }],
+					defaultModel: scenario === "unavailable" ? "disabled" : "auto",
+				});
+			});
+			// Unrelated credentials in the developer's environment must not affect startup.
+			vi.spyOn(providers, "builtinProviders").mockReturnValue([providers.radiusProvider()]);
+			const modelRuntime = await ModelRuntime.create({
+				credentials: AuthStorage.inMemory({ radius: { type: "api_key", key: "test-key" } }),
+				modelsPath: null,
+			});
+			const cached = modelRuntime.getModel("radius", bundled)!;
+			if (scenario === "saved") {
+				writeFileSync(
+					join(tempDir, "settings.json"),
+					JSON.stringify({ defaultProvider: "radius", defaultModel: bundled }),
+				);
+			}
+			const { session, modelFallbackMessage } = await createAgentSession({
+				cwd: tempDir,
+				agentDir: tempDir,
+				sessionManager: SessionManager.inMemory(tempDir),
+				modelRuntime,
+				model: scenario === "explicit" ? cached : undefined,
+			});
+			try {
+				expect(session.model).toMatchObject({
+					provider: "radius",
+					id: scenario === "recommended" ? "auto" : bundled,
+				});
+				expect(fetch).toHaveBeenCalledTimes(["offline", "saved", "explicit"].includes(scenario) ? 0 : 1);
+				expect(modelFallbackMessage).toBe(
+					scenario === "failed"
+						? `Could not refresh the Radius model catalog. Using radius/${bundled}`
+						: undefined,
+				);
+			} finally {
+				session.dispose();
+			}
+		},
+	);
+
+	it.each([
+		{ previous: undefined, expected: "recommended" },
+		{ previous: "previous", expected: "previous" },
+		{ previous: "gone", expected: "first" },
+	])("discovers a custom gateway before selecting $expected (previous: $previous)", async ({ previous, expected }) => {
+		const gateway = "https://radius.example";
+		const config = radiusConfig(`${gateway}/v1`);
+		const models = ["first", "recommended", "previous"].map((id) => ({ ...config.models[0], id }));
+		const fetch = vi
+			.spyOn(globalThis, "fetch")
+			.mockImplementation(async () => Response.json({ ...config, models, defaultModel: "recommended" }));
+		const modelsPath = join(tempDir, "models.json");
+		writeFileSync(modelsPath, JSON.stringify({ providers: { "radius-dev": { baseUrl: gateway, oauth: "radius" } } }));
+		vi.spyOn(providers, "builtinProviders").mockReturnValue([]);
+		const modelRuntime = await ModelRuntime.create({
+			credentials: AuthStorage.inMemory({ "radius-dev": radiusOAuthCredential(config.baseUrl) }),
+			modelsStore: new InMemoryModelsStore(),
+			modelsPath,
+		});
+		const sessionManager = SessionManager.inMemory(tempDir);
+		if (previous) {
+			sessionManager.appendModelChange("radius-dev", previous);
+			sessionManager.appendMessage({ role: "user", content: "hello", timestamp: Date.now() });
+			writeFileSync(
+				join(tempDir, "settings.json"),
+				JSON.stringify({ defaultProvider: "radius-dev", defaultModel: "first" }),
+			);
+		}
+		const { session, modelFallbackMessage } = await createAgentSession({
+			cwd: tempDir,
+			agentDir: tempDir,
+			sessionManager,
+			modelRuntime,
+		});
+		try {
+			expect(session.model).toMatchObject({ provider: "radius-dev", id: expected });
+			expect(modelFallbackMessage).toBe(
+				previous === "gone" ? "Could not restore model radius-dev/gone. Using radius-dev/first" : undefined,
+			);
+			expect(fetch).toHaveBeenCalledTimes(1);
 		} finally {
 			session.dispose();
 		}

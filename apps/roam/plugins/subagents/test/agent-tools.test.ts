@@ -122,11 +122,13 @@ describe("the subagent tools' tools", () => {
 				await script("return await tools.pi__subagents__tools__make({ enabled: false });"),
 			],
 			[
-				{ error: `Error: you may read ${thing} but not edit it (ask a person for a role there)` },
+				{
+					error: `Error: you may read ${thing} but not edit it (pi__things__workspace__ask_elevation asks for Admin for your session or a place above it)`,
+				},
 				{
 					error:
 						`Error: you may not make pi__subagents__tools in ${h.workspace}: making it needs Admin there ` +
-						`(agents); if one lives there already, change that one (find it with ` +
+						`(agents; pi__things__workspace__ask_elevation asks for Admin for your session or a place above it); if one lives there already, change that one (find it with ` +
 						`pi__things__workspace__things; api("pi__subagents__tools") lists its tools)`,
 				},
 			],

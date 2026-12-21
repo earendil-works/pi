@@ -2,9 +2,9 @@
 # shellcheck disable=SC2154 # lib.sh's variables ($scratch): ci/test.sh sources it first
 # ci/release-setup.sh (ERNDL-1327, ERNDL-1710), against stand-ins of GitHub's and Azure's command-line tools that keep
 # what they were asked to make in $scratch/state and log every call: environments made deploying from main only, once;
-# variables that are no GUID refused before any call; the Azure identity made once and found again (an app registration,
-# its service principal, a federated credential for the release environment, the signer's role on the profile), never
-# a second; a profile that is not Active fails before anything is made.
+# the Azure identity made once and found again (an app registration, its service principal, a federated credential for
+# the release environment, the signer's role on the profile), never a second, and the admin's `gh variable set`
+# commands printed with its IDs; a profile that is not Active fails before anything is made.
 
 client=11111111-1111-1111-1111-111111111111
 tenant=22222222-2222-2222-2222-222222222222
@@ -72,8 +72,6 @@ stand_ins() {
 					*) exit 9 ;;
 				esac
 				;;
-			"variable get") cat "$env/$5/vars/$3" 2>/dev/null ;;
-			"variable set") printf '%s' "$9" >"$env/$5/vars/$3" ;;
 			"variable list") ls "$env/$4/vars" | jq -R '{ name: . }' | jq -s . ;;
 			*) exit 9 ;;
 		esac
@@ -171,6 +169,14 @@ stand_ins() {
 	for list in apps sps credentials assignments; do echo '[]' >"$az/$list.json"; done
 }
 
+# The commands azure prints for the repository's admin, for the client ID $1 and the repository $2 (default
+# earendil-works/pi).
+variables_commands() {
+	local set="  gh variable set" to="--env pi-windows-release --repo ${2:-earendil-works/pi} --body"
+	printf '%s\n' "$set AZURE_CLIENT_ID $to $1" "$set AZURE_TENANT_ID $to $tenant" \
+		"$set AZURE_SUBSCRIPTION_ID $to $subscription"
+}
+
 # The profile, its status $1, with an active and an expired certificate of the publisher.
 profile() {
 	jq -n --arg id "$account_id/certificateProfiles/earendil-public" --arg status "$1" --arg subject "$publisher" '{
@@ -217,22 +223,6 @@ test_a_repository_whose_oidc_subject_differs_is_refused_before_any_change() {
 	[ "$(calls "api -X")" = 0 ] || fail "it changed: $(cat "$scratch/state/log")"
 }
 
-test_variables_refuse_what_is_no_guid_and_a_second_run_changes_nothing() {
-	stand_ins
-	release_setup environments >/dev/null
-	expect_failure "AZURE_TENANT_ID: earendil is no GUID" release_setup variables "$client" earendil "$subscription"
-	expect_failure "AZURE_CLIENT_ID: ${client}0 is no GUID" \
-		release_setup variables "${client}0" "$tenant" "$subscription"
-	expect_failure "usage: variables" release_setup variables "$client" "$tenant"
-	[ "$(calls "variable")" = 0 ] || fail "calls: $(cat "$scratch/state/log")"
-	expect_success release_setup variables "$client" "$tenant" "$subscription" >/dev/null
-	[ "$(cat "$scratch/state/env/pi-windows-release/vars/AZURE_TENANT_ID")" = "$tenant" ] || fail "no tenant set"
-	[ "$(calls "variable set")" = 3 ] || fail "calls: $(cat "$scratch/state/log")"
-	[ "$(expect_success release_setup variables "$client" "$tenant" "$subscription" | grep -c "(unchanged)")" = 3 ] ||
-		fail "the second run changed"
-	[ "$(calls "variable set")" = 3 ] || fail "the second run set: $(cat "$scratch/state/log")"
-}
-
 test_azure_makes_the_identity_once_and_a_second_run_changes_nothing() {
 	stand_ins
 	local az="$scratch/state/az" said app principal
@@ -242,7 +232,7 @@ test_azure_makes_the_identity_once_and_a_second_run_changes_nothing() {
 	grep -qF "certificate profile earendil-public: Active, PublicTrust, subject $publisher" <<<"$said" ||
 		fail "no subject: $said"
 	grep -qF "account earendilcodesigning: URI https://eus.codesigning.azure.net" <<<"$said" || fail "no URI: $said"
-	grep -qxF "  ci/release-setup.sh variables $app $tenant $subscription" <<<"$said" || fail "no command: $said"
+	[[ "$said" == *"$(variables_commands "$app")"* ]] || fail "no commands: $said"
 	jq -e --arg app "$app" --argjson credential "$credential" \
 		'. == [{ app: $app, name: "pi-windows-release" } + $credential]' "$az/credentials.json" >/dev/null ||
 		fail "credential: $(cat "$az/credentials.json")"
@@ -254,6 +244,10 @@ test_azure_makes_the_identity_once_and_a_second_run_changes_nothing() {
 	said="$(expect_success release_setup azure)"
 	[ "$(grep -c "(unchanged)" <<<"$said")" = 4 ] || fail "the second run: $said"
 	[ "$(calls " create ")" = 4 ] || fail "the second run made more: $(cat "$scratch/state/log")"
+	# Another repository's identity is an app of its own, and its commands name that repository.
+	said="$(REPO=octo-org/octo-repo expect_success release_setup azure)"
+	app="$(jq -r '.[] | select(.displayName == "octo-org/octo-repo pi-windows-release") | .appId' "$az/apps.json")"
+	[[ "$said" == *"$(variables_commands "$app" octo-org/octo-repo)"* ]] || fail "no commands: $said"
 }
 
 test_azure_reuses_an_app_credential_and_assignment_made_before() {
@@ -269,7 +263,7 @@ test_azure_reuses_an_app_credential_and_assignment_made_before() {
 	jq -n --arg scope "$scope" --arg role "$role" '[{ id: "assignment", principalId: "principal", scope: $scope,
 		roleDefinitionId: "/providers/Microsoft.Authorization/roleDefinitions/\($role)" }]' >"$az/assignments.json"
 	said="$(expect_success release_setup azure)"
-	grep -qxF "  ci/release-setup.sh variables $client $tenant $subscription" <<<"$said" || fail "no command: $said"
+	[[ "$said" == *"$(variables_commands "$client")"* ]] || fail "no commands: $said"
 	grep -qF "federated credential github: for" <<<"$said" || fail "credential not found: $said"
 	[ "$(calls " create ")" = 0 ] || fail "made a second: $(cat "$scratch/state/log")"
 }
@@ -287,7 +281,7 @@ test_status_names_what_is_set_up() {
 	stand_ins
 	local said
 	release_setup environments >/dev/null
-	release_setup variables "$client" "$tenant" "$subscription" >/dev/null
+	touch "$scratch/state/env/pi-windows-release/vars/"{AZURE_CLIENT_ID,AZURE_TENANT_ID,AZURE_SUBSCRIPTION_ID}
 	release_setup azure >/dev/null
 	said="$(expect_success release_setup status)"
 	grep -qxF "  pi-windows-release: deploys from branch main" <<<"$said" || fail "no environment: $said"
@@ -299,6 +293,5 @@ test_status_names_what_is_set_up() {
 		fail "no assignment: $said"
 	# The real workflow's constants, which are the profile's and the account's.
 	[ "$(grep -c "^  the workflow's [A-Z_]* is that$" <<<"$said")" = 4 ] || fail "the workflow's constants: $said"
-	[ "$(calls " create ")" = 4 ] && [ "$(calls "variable set")" = 3 ] ||
-		fail "status changed: $(cat "$scratch/state/log")"
+	[ "$(calls " create ")" = 4 ] || fail "status changed: $(cat "$scratch/state/log")"
 }

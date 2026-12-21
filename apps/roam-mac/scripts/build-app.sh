@@ -8,7 +8,9 @@
 # EdDSA public key, go into the app's Info.plist (SUFeedURL, SUPublicEDKey): both, or neither, for an app with no
 # updater; one alone fails the build.
 #
-# The version is the commit's (scripts/build-version.sh): CFBundleVersion its UTC minute, the short version its day.
+# The version is the commit's (ERNDL-1218, ERNDL-1384): CFBundleVersion its committer time in UTC to the minute
+# (`202612100214`), which Sparkle orders builds by, the short version that day (`2026.12.10`), the one people read.
+# scripts/channel.sh makes the same version from GitHub's committer time, so a change here changes it there too.
 #
 #   ./scripts/build-app.sh   → build/Pi Roam.app, unsigned (build/runtime must exist)
 set -euo pipefail
@@ -21,7 +23,7 @@ esac
 	echo "build-app: build/runtime is missing (scripts/payload.sh makes it)" >&2
 	exit 1
 }
-versions="$(scripts/build-version.sh)"
+versions="$(TZ=UTC git log -1 --format=%cd --date='format-local:%Y%m%d%H%M %Y.%m.%d')"
 read -r version short_version <<<"$versions"
 
 xcodebuild -quiet -scheme Pi -configuration Release -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO \

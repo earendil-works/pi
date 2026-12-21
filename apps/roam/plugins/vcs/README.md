@@ -57,8 +57,11 @@ await tools.pi__vcs__tools__comment({ path: "src/move.ts", line: 40, endLine: 52
   "Main conversation" or a subagent by its name (one working in a worktree, say). The address names the conversation,
   so a link or a reload shows the same one; it reads again at the end of that conversation's turns.
 - **Changes** (the session's tab): the branch and its base (`live → origin/main`) over two parts, each scrolling on
-  its own. The navigator: the revisions (uncommitted changes first, then commits newest first) to pick what is shown
-  (All changes, one revision with a click, a span with Shift-click another), then the range's files as a tree
+  its own. With both uncommitted changes and commits, a switch over them picks what is shown: **Uncommitted** (the
+  working copy against the last commit, where it opens: what the agent is working on) or **Branch** (everything since
+  the base). The navigator: for Branch the commits, newest first, to pick what is shown (All changes, uncommitted ones
+  included; one commit with a click, a span with Shift-click another; the newest five listed, the rest on "Show all"),
+  then the range's files as a tree
   (folders open, a chain of single folders as one row, each file with how it changed and its lines). The diffs: every
   file's, a click on a file in the tree jumping to it. In a wide pane the navigator is a column beside the diffs; in a
   narrow one (beside the chat, a phone) it folds into a bar over them ("20 files changed +1368 −182"), open while there

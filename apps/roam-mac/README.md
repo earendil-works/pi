@@ -42,7 +42,6 @@ xcodebuild test -scheme Pi -testPlan PackagedApp -derivedDataPath build/apptests
 scripts/test-pikit.sh                                    # the package's tests, no Xcode project (windows open briefly, no pointer; in Xcode: the scheme PiKit)
 scripts/test-scripts.sh                                  # the release scripts' tests (scripts/test/)
 shellcheck scripts/*.sh scripts/test/*.sh && shfmt -d scripts   # the scripts' lint and format
-scripts/check-ts.sh                                      # scripts/contents.ts: tsc and Biome (after `npm ci --ignore-scripts` at the root)
 xcrun swift-format lint --strict -r PiKit App UITests AppTests scripts   # the Swift files' lint, as test-pikit.sh runs it first
 xcrun swift-format format -i -r PiKit App UITests AppTests scripts         # applies the format
 ```
@@ -75,8 +74,9 @@ answer, the switches' choices). The page's side of the bridge is tested in Pi Ro
 
 `scripts/test-pikit.sh` runs `swift test` (arguments passed on, `--filter` for one suite) and fails unless Swift
 Testing reported a run that passed (its header says why). `scripts/test-scripts.sh` runs the release scripts' tests,
-Bash files in `scripts/test/` (one per script), each test under `scripts/bounded 300`, on fixtures made from Sparkle's
-package artifact; the scripts' tests in Swift are `PiKit/Tests/Scripts/`, which `test-pikit.sh` runs.
+Bash files in `scripts/test/` (one per script), each test in a shell of its own under `scripts/bounded 300`, as many at
+a time as the Mac has cores, on fixtures made from Sparkle's package artifact. Each test makes its own fixtures: an app
+carries its test's stand-in feed, whose port differs from test to test.
 
 The checks of the sources, which CI's test job runs too:
 
@@ -94,8 +94,6 @@ The checks of the sources, which CI's test job runs too:
   swift-format breaks no comment or string literal: those stay within 120 columns by hand (a comment reflowed, a
   literal split with `+` or a multi-line literal's line continuation), except a string catalog's key, which stays
   whole.
-- **TypeScript:** `scripts/contents.ts`, until it moves to Swift, against `tsconfig.json` (type stripping's rules) and
-  `biome.json` (the linter settings of `apps/roam`), with the checkout's tsc and Biome (`scripts/check-ts.sh`).
 
 The UI tests also need an awake session (WebKit draws nothing while the Mac is locked) and no other window taking focus;
 they need no Screen Recording. Which process macOS asks Accessibility for is not yet known. The tests that hold a key (a
@@ -163,10 +161,9 @@ if the pinned package has left the pool, snapshot.debian.org).
 Downloads are kept in `$TMPDIR/pi-roam-pieces-cache/`. It also needs every system's
 pi-env daemon in `packages/env/bin/` (`pi-env-<system>/pi-env`, mode 0755): `scripts/nightly-daemons.sh
 ../../packages/env` puts the latest nightly's there, each piece checked against its manifest. The app ships the pi-env
-pieces `pieces:roam:local` makes of them, and `sign-app.sh` refuses any other daemon than those of the folder it is given
-(here `packages/env`). CI builds them from the commit instead, in the same run (`env-daemons.yml` with `stamp`, their
-version `<version>-build.<build>`), and checks the app's against those artifacts before it signs: no daemon pin moves
-by hand, and no npm release of pi-env is needed for the app or dl's pieces.
+pieces `pieces:roam:local` makes of them. CI builds them from the commit instead, in the same run (`env-daemons.yml` with
+`stamp`, their version `<version>-build.<build>`): no daemon pin moves by hand, and no npm release of pi-env is needed
+for the app or dl's pieces.
 
 Signed ad hoc by default. A release signature (ERNDL-1326) comes from two settings with Xcode's names, the Team ID and
 the kind of certificate, which `pi-roam-mac-release.yml` sets from its `RELEASE_TEAM` and `RELEASE_IDENTITY`
@@ -178,11 +175,10 @@ DEVELOPMENT_TEAM=6R72WLY85S
 CODE_SIGN_IDENTITY="Developer ID Application"
 ```
 
-The scripts sign with the one valid identity of that kind whose certificate is that team's (`scripts/release-env.sh`),
-with the hardened runtime and a secure timestamp. With `DEVELOPMENT_TEAM` set, the smoke test requires the team's
-Developer ID Application certificate and a clean checkout of the app's commit: another kind (an "Apple Development"
-identity, for a local trial of the hardened runtime) signs, but fails the smoke test. Only these scripts sign a
-release; Xcode's own builds stay ad hoc without the hardened runtime (ERNDL-1326, decision 1). The app's entitlements
+The scripts sign with the one valid identity of that kind whose certificate is that team's
+(`scripts/signing-identity.sh`), with the hardened runtime and a secure timestamp, and `sign-app.sh` checks each
+signature it made (the team, the hardened runtime, the timestamp, the entitlements). Only these scripts sign a release;
+Xcode's own builds stay ad hoc without the hardened runtime (ERNDL-1326, decision 1). The app's entitlements
 (`App/Pi.entitlements`) are the camera and the microphone, which the hardened runtime refuses without them, and Apple
 events, contacts, calendars (and reminders), photos and location, for the programs the agents run in the Pi's shell, which
 the system attributes to the app (their usage strings are in `Config/App.xcconfig`); Node's
@@ -205,20 +201,19 @@ test plan ("Starting the Pi", below):
   piece's daemon and the Node piece's esbuild; and `build.json`, which build this is.
 - `scripts/build-app.sh` makes the Release app without signing it and puts the payload in. `PI_FEED_URL` and
   `PI_SPARKLE_PUBLIC_KEY` in the environment, the update channel's appcast and EdDSA public key, go into its
-  `Info.plist`: both, or neither for an app with no updater; one alone fails the build. Its version is the commit's
-  (`scripts/build-version.sh`): `CFBundleVersion` the committer time in UTC to the minute (`202612100214`), which
-  Sparkle orders builds by, the short version that day (`2026.12.10`).
-- `scripts/sign-app.sh <app> <pi-env folder>` first checks the artifact against the checkout, before anything in it
-  changes, and refuses what no list pins: links, Sparkle's files, the update policy, the bundle id, Node, a Mach-O file
-  of the payload not in `scripts/pins/payload-code.txt`; and pi-env's daemons other than those of the folder's `bin/`
-  (in CI the run's own build of them). Then it signs from the innermost code outwards, writing
-  the payload's `MANIFEST` (each file's sha256 and size) before it seals the app. Its header lists every check and step.
-- `scripts/smoke-app.sh <app>` checks that the app runs its own Pi: each signature and its entitlements (with
-  `DEVELOPMENT_TEAM`, CI's, that they are that team's Developer ID with the hardened runtime and a secure timestamp),
-  the payload copied with the app's own code and checked against every hash, that Pi Roam starts in a bare environment
-  and signs in, and that a session's worker runs the shipped worker bundle with its WebAssembly. It runs the checkout's
-  copy code, test probe and socket client (installed, not built), so the checkout must be the app's commit (checked).
-  Its header lists every step.
+  `Info.plist`: both, or neither for an app with no updater; one alone fails the build. Its version is the commit's:
+  `CFBundleVersion` the committer time in UTC to the minute (`202612100214`), which Sparkle orders builds by, the short
+  version that day (`2026.12.10`).
+- `scripts/sign-app.sh <app>` signs under the release's signing policy. Before the first signature it checks the app
+  against ordinary packaging mistakes: no special file, no link leaving its folder, the update policy, the bundle id,
+  the pinned Node, and native code (Mach-O, ELF, PE) only where it belongs (the app's executable, Sparkle, the payload's
+  code of `scripts/pins/payload-code.txt`, pi-env's daemons for the other systems). Then it signs from the innermost
+  code outwards, writing the payload's `MANIFEST` (each file's sha256 and size) before it seals the app, and checks
+  each signature it made. Its header lists every check and step.
+- `scripts/smoke-app.sh <app>` checks that the app runs its own Pi: the payload copied with the app's own code and
+  checked against every hash, that Pi Roam starts in a bare environment and signs in, and that a session's worker runs
+  the shipped worker bundle with its WebAssembly. It runs the checkout's copy code, test probe and socket client
+  (installed, not built), so the checkout must be the app's commit (checked). Its header lists every step.
 
 The Pi never runs from the bundle: `copyRuntime` (`Runtime.swift`) clones the payload into a folder named by its
 manifest's sha256 and checks it there. So the payload's Mach-O files stay in `Contents/Resources/runtime/`, against
@@ -299,45 +294,27 @@ page, as WebKit draws nothing there: the wait fails, with the app's log, the Pi'
 ## CI
 
 One workflow, `.github/workflows/pi-roam-mac-release.yml` (ERNDL-1089), tests, builds and checks the app for the run's
-own commit, and on main signs and publishes it. Its jobs, in order, each on a fresh runner (the Mac jobs on macOS 27,
-`xcode-27`; `check`, `model-data`, `build-pi-roam` and `publish-cli` on Ubuntu):
+own commit, and on main signs and publishes it. Its header lists the jobs and what each does; the decisions behind them:
 
-- `check` decides whether the run publishes: only main's schedule or a dispatch on main, only once `ci.yml` passed for
-  the commit (it waits for that run, up to 45 minutes), and only a commit newer than the channel's, in git's history and
-  by its version (`scripts/channel.sh`). Otherwise the run publishes nothing and says why in a notice; it never signs an
-  older commit in its place (owner, 2026-12-08). A scheduled run that publishes nothing builds nothing.
-- `model-data` fetches pi-ai's gitignored model data (`npm run hydrate:model-data`, from the model catalogs upstream)
-  once for the run, tried up to 3 times, as the artifact `pi-roam-model-data`: `test-app` and `build-pi-roam` build
-  with that data, so one run builds and tests one snapshot of it, and one refused request upstream costs a retry, not
-  the run.
-- `test-app` tests the app's code: swift-format and PiKit's tests (`test-pikit.sh`), and the app, its UI tests and the
-  packaged app's tests compiled without running them.
-- `test-scripts` tests the release scripts: ShellCheck and shfmt, `contents.ts` (`check-ts.sh`) and the release
-  scripts' tests (`test-scripts.sh`).
-- `build-daemons` builds every system's pi-env daemon (`env-daemons.yml`).
-- `build-pi-roam` builds Pi Roam: a run's one build, which the app and Pi Roam's command-line install both ship
-  (`apps/roam/docs/install.md`, "The build"), tried as installed with Pi Roam's release test, as one tar,
-  `pi-roam-build.tar`. That trial is the one run of the release test: against the pieces this run ships. The npm form
-  is tested where it is published (`build-binaries.yml`).
-- `build-app` makes the unsigned app: `scripts/unpack-build.sh` checks the tar by its sha256
-  and its names, `payload.sh` assembles the payload from it, then `build-app.sh`, the contents report, and the app as
-  `scripts/app-zip.sh`'s zip. When the run publishes, the app carries the channel's feed and public Sparkle key
-  (`PI_FEED_URL`, `PI_SPARKLE_PUBLIC_KEY`: the nightly's `nightly`, a dispatch's `channel`, `nightly` or `test`) and
-  has an updater; otherwise it has none.
-- `sign`, when the run publishes and `test-app`, `test-scripts` and `build-app` passed: signs the app (`sign-app.sh`),
-  notarizes and staples it (`notarize.sh`), and packs it into a DMG that is signed (`dmg.sh`), notarized and stapled in
-  turn.
-- `verify` checks both as Gatekeeper sees them (`verify-release.sh`), runs the smoke test with the expected team and
-  writes the signed app's contents report.
-- `verify-ad-hoc`, when the run does not publish: signs the app ad hoc, smoke-tests it without a team and packs it
-  (`dmg.sh`). A job of its own rather than a mode of `verify`, so each reads straight through.
-- `publish-app` puts the DMG on its channel ("Publishing an update").
-- `publish-cli`, for `nightly` only and once `test-app`, `test-scripts` and `build-pi-roam` passed, publishes the same
-  build's pieces to dl's `pi-roam` (`apps/roam/docs/install.md`, "The build"); neither publish waits for the other.
+- A run publishes only its own commit, and only when `plan` finds it newer than the channel's build (git's history and
+  the version, `scripts/channel.sh`) and `ci.yml` passed for it: a red `ci.yml` means no build that night, and no older
+  commit is signed in its place (owner, 2026-12-08). `plan` asks before anything is built, so no notarization is spent
+  on a build no one gets (owner, 2026-12-10); a scheduled run that publishes nothing builds nothing.
+- pi-ai's model data is gitignored and fetched from catalogs upstream that change by the hour and sometimes refuse a
+  request (an HTTP 429 failed a run's test). `model-data` fetches it once, so the run builds and tests one snapshot, and
+  one refusal costs a retry, not the run.
+- The app and the command-line install ship one build, `build-pi-roam`'s (`apps/roam/docs/install.md`, "The build"), and
+  Pi Roam's release test runs once, in its trial, against the pieces this run ships. The npm form is tested where it is
+  published (`build-binaries.yml`).
+- `verify` checks the DMG that ships and the app copied out of it: what it checks is what people install.
+  `verify-ad-hoc` is a job of its own rather than a mode of `verify`, so each reads straight through and no job
+  without keys waits for one with keys.
+- Neither publish waits for the other; each asks its channel again under that channel's lock (one publish per channel
+  at a time, never cut off, as dl's guarantees assume).
+- Timeouts are 20 minutes, a few times each job's usual time: `sign` and `publish-app` 45 (notarization's waits, the
+  deltas), `plan` 50 (it waits up to 45 for `ci.yml`).
 
-A `test` dispatch publishes none of the pieces; the tar stays an artifact of about 360 MB for 30 days. A run that fails
-after the app published (`publish-cli`, say) is red, and the next contents diff skips it as its baseline
-(`previous-contents.sh` takes only successful runs).
+A `test` dispatch publishes none of the pieces; the tar stays an artifact of about 360 MB for 30 days.
 
 The nightly schedule, pull requests and pushes are paused; the workflow runs only when dispatched:
 
@@ -346,13 +323,13 @@ gh workflow run pi-roam-mac-release.yml --ref main -f channel=test       # publi
 gh workflow run pi-roam-mac-release.yml --ref <branch or tag>             # builds and checks that ref, signed ad hoc
 ```
 
-Only main signs and publishes. When `check` publishes nothing because `ci.yml` failed for the commit, make `ci.yml`
+Only main signs and publishes. When `plan` publishes nothing because `ci.yml` failed for the commit, make `ci.yml`
 green for it first (`gh run rerun <id> --failed` for a flaky test, a fix for a real failure); then rerun the run if it
 is the same commit, or start a new run if it is a newer one. `channel=test` is no dry run: it signs, notarizes and
 publishes to the `test` channel; `channel=nightly` ships to the installed nightlies.
 
 Only `sign`, `publish-app` and `publish-cli` hold keys, all in the environment `p2-mac-release`, which deploys from main
-only, and only when `check` says the run publishes: `sign` the certificate and the notary key, `publish-app` the
+only, and only when `plan` says the run publishes: `sign` the certificate and the notary key, `publish-app` the
 channel's Sparkle key and GitHub's OIDC tokens for dl, `publish-cli` those tokens alone (dl requires the token's
 `environment` claim). They run only Apple's and Sparkle's tools and the checkout's scripts, nothing of the app; the
 workflow, the scripts and the code they sign are one commit. The team and the kind of certificate are the workflow's
@@ -362,43 +339,48 @@ environment (earendil-pkg's `src/dl/config.ts`; it still takes the file's former
 run under the new one has published): GitHub's token names the run's top-level workflow, so a publish reached from any
 other workflow is refused, and the file keeps its name.
 
+`scripts/release-keys.sh` uploads those keys as the environment's secrets, each checked first:
+
+- `request-certificate` makes the signing key and a CSR to upload to Apple; `upload-certificate <file.cer>` checks
+  Apple's certificate against that key, the workflow's team and kind, and Apple's Developer ID G2 intermediate (its
+  chain to the Apple roots macOS trusts), then uploads both. It also imports them into the login keychain (the backup,
+  and local release signing through `.env`), warns unless local signing then finds exactly that one identity (after a
+  renewal the old certificate is there too: delete it), and deletes the pending key.
+- `upload-notary-key <AuthKey_ID.p8> <issuer ID>` uploads an App Store Connect API key once notarytool accepted it.
+- `upload-sparkle-key` uploads the Sparkle key in the login keychain, only when its public key is the workflow's. It
+  never makes one: a new key would stop the installed apps' updates.
+- `create-environment` creates the environment with deployments from main only; `status` lists which secrets
+  are uploaded and when, never their values.
+
+Run it yourself in a terminal, not through an agent: the keys go from files and the keychain straight into `gh secret
+set`, never to the output. Its header lists the commands.
+
 The app moves between the jobs as `scripts/app-zip.sh`'s zip, checked by its sha256 and its names (all inside
 `Pi Roam.app/`) before it is unpacked into a fresh folder; Pi Roam's build as `pi-roam-build.tar`, which `build-app`
 and `publish-cli` check the same way with `scripts/unpack-build.sh` (only the manifest and its pieces, no link); the
 signing keychain is `scripts/keychain.sh`'s. A run leaves `pi-roam-build.tar` (30 days when it publishes, else 7),
-`Pi-Roam-unsigned.zip` (7 days), `pi-roam-model-data` (3 days) and `Pi-contents-build` (90 days); a run that signs
-also `Pi-Roam.zip` (the stapled app) and `Pi-Roam.dmg` (30 days), `Pi-contents` (90 days); every run `build-daemons`'
-`pi-env-*` daemons (the repository's default retention), which `build-pi-roam`, `sign` and `verify-ad-hoc` take. The
-files have no space in their names, unlike the app: dl takes none (earendil-pkg's `src/dl/names.ts`), and one name
-serves the build, CI and dl.
+`Pi-Roam-unsigned.zip` (7 days) and `pi-roam-model-data` (3 days); a run that signs also `Pi-Roam.dmg` (30 days) and
+`Pi-contents` (90 days); every run `build-daemons`' `pi-env-*` daemons (the repository's default retention), which
+`build-pi-roam` takes. The files have no space in their names, unlike the app: dl takes none (earendil-pkg's
+`src/dl/names.ts`), and one name serves the build, CI and dl.
 
 ### The contents report
 
-The signing checks say the app is ours, intact and accepted by Gatekeeper, not what it holds. The contents report
-says that, file by file, and what changed since the last signed build (`scripts/contents.sh`, ERNDL-1089).
-`build-app` writes it for the unsigned app before uploading anything (`Pi-contents-build`), `verify` for the signed app
-(`Pi-contents`); both keep it 90 days and show it in the job's summary. Each is compared with the report of its own
-kind (signing alone adds the app's code seal and the payload's MANIFEST) from the newest successful run of
-`pi-roam-mac-release.yml` on main created before this run that signed (it holds `Pi-contents`) and whose reports have
-not expired, of either channel (`scripts/previous-contents.sh`), or of the file's former name, `p4-mac-release.yml`,
-whose runs GitHub keeps under it. Without such a run there is no diff.
-
-- `files.tsv`, `packages.tsv`, `native.tsv`, `report.json` and `summary.md`, as `scripts/contents.ts`'s header
-  describes them.
-- **Rules that fail the job:** native code that no list pins or that `lipo` cannot read. Sizes and file counts are
-  tracked, not limited (owner, 2026-12-12): the diff says how each component moved; the DMG's 150 MB is `dmg.sh`'s and
-  verify's.
-- **A notice:** third-party packages at versions the checkout's `package-lock.json` does not hold.
-- **The diff** (`diff.md`, its baseline found by `scripts/previous-contents.sh`) warns, never fails, on what a person
-  should look at, native code first; `scripts/contents.ts`'s header lists the warnings.
+The signing policy decides what ships; the contents report says what it holds, file by file, and what changed since
+the channel's current build (`scripts/contents.sh`, ERNDL-1089). `verify` writes it for the signed app it copied out of
+the DMG (`Pi-contents`, kept 90 days) and shows it in the job's summary: every file and link with its size, mode and
+sha256 (`files.tsv`), every package of the payload with its version (`packages.tsv`), the code `sign-app.sh` signs
+with its architectures, identifier, team and entitlements (`code.tsv`), and the totals of each part (`summary.md`). Its
+diff compares with the report of the run that published the channel's current build, which the channel names (`run`
+in its JSON): the parts' sizes, the packages added, removed or at another version, the code whose signature changed,
+and the files added and removed. It never fails the job: sizes are tracked, not limited (owner, 2026-12-12), and the
+DMG's 150 MB is `dmg.sh`'s and `verify`'s.
 
 There is no secret scan of the app (owner, 2026-12-10): what it holds comes from the repository, which GitHub's secret
 scanning covers, and from npm, which is public; the build job has no secret.
 
-To compare two releases by hand: `gh run download <run> -n Pi-contents -D <folder>` for each, then
-`node scripts/contents.ts diff <older> <newer>`; to report on a local build: `scripts/contents.sh "build/Pi Roam.app"
-<folder> Pi-contents-build` (the diff needs `gh`'s sign-in). Both need Node 26 (CI's, from `scripts/pins/pins.env`), and
-so do the scripts' tests (`scripts/test-scripts.sh`).
+To report on a local build: `scripts/contents.sh "build/Pi Roam.app" build/dist/Pi-Roam.dmg
+https://dl.earendil.com/pi-mac-dev/nightly <folder>` (the diff needs `gh`'s sign-in).
 
 ## Updates
 
@@ -450,38 +432,37 @@ current build as JSON (`<channel>`). The job holds the channel's Sparkle key and
 and runs:
 
 - `scripts/sparkle-tools.sh`: Sparkle's command-line tools of the version the app embeds, from Sparkle's Swift package
-  artifact checked against the sha256 in `scripts/pins/pins.env` (one version with `PiKit/Package.swift` and
-  `scripts/pins/sparkle-files.txt`);
+  artifact checked against the sha256 in `scripts/pins/pins.env` (one version with `PiKit/Package.swift`);
 - `scripts/appcast.sh`: reads the channel's feed, which must be in the state the job found the channel in, checks its
-  signature and every build it lists, downloads the DMGs of the 7 newest and checks each against its item, and refuses a
+  signature and every build it lists, downloads the DMGs of the 3 newest and checks each against its item, and refuses a
   build not newer than those, following another feed or for another minimum macOS (Sparkle would then keep the older
   macOS's builds as a branch of its own and make their deltas again: raising the deployment target needs its own change
-  there); then Sparkle's `generate_appcast` writes the new item (its minimum macOS and Apple silicon read from the
-  bundle), a delta from each of the 7 newest older builds and the signed feed, which keeps the 7 newest versions
-  (owner, 2026-12-08). `appcast.sh` makes the deltas first, 2 at a time (`scripts/delta.sh`), as `generate_appcast`
-  makes them one after another and takes any it finds made; one `appcast.sh` cannot make is left to it. It names a
-  delta after the new app, `Pi Roam<new>-<old>.delta`; dl takes no space in a name, so `appcast.sh` renames each
-  `Pi-Roam<new>-<old>.delta`, its URL in the feed with it, and signs the feed again. It checks what that made on its
-  own: the signatures, the other items exactly as listed, each delta applied to its old app gives the new app file for
-  file, exactly one delta from each downloaded build. The sizes go to the job's summary.
-  A build is `Pi-Roam-<version>.dmg` on the channel, holding `Pi Roam.app`; the channel's oldest builds are
-  `Pi-<version>.dmg`, holding `Pi.app`, and new builds get deltas from them as from any other;
-- `scripts/publish.sh`: uploads the DMG and the deltas, a file over 64 MiB in parts (no request body may pass the
+  there). It makes a delta from each of the 3 newest builds to the new app with Sparkle's BinaryDelta, 2 at a time, then
+  Sparkle's `generate_appcast` writes the new item (its minimum macOS and Apple silicon read from the bundle) with those
+  deltas and the signed feed, which keeps the 7 newest versions (owner, 2026-12-08). An installed app more than 3
+  builds behind downloads the DMG; Sparkle checks a delta where it is applied, and an app that cannot apply one
+  downloads the DMG too. It names a delta after the new app, `Pi Roam<new>-<old>.delta`; dl takes no space in a name, so
+  `appcast.sh` renames each `Pi-Roam<new>-<old>.delta`, its URL in the feed with it, and signs the feed again. It
+  checks what that made on its own: the signatures, the other items exactly as listed, exactly one delta from each
+  downloaded build. The sizes go to the job's summary. A build is `Pi-Roam-<version>.dmg` on the channel, holding
+  `Pi Roam.app`; the channel's oldest builds are `Pi-<version>.dmg`, holding `Pi.app`, and new builds get deltas from
+  them as from any other;
+- `scripts/publish-app.sh`: uploads the DMG and the deltas, a file over 64 MiB in parts (no request body may pass the
   `earendil.com` zone's 100 MB; earendil-pkg's README, "Large files, in parts"), then the feed, which moves the channel
   (each request with its own GitHub OIDC token for dl; a 5xx answer is tried again), and checks that the channel serves
   it.
 
 Whether a run publishes is `scripts/channel.sh`'s answer: only a commit ahead of the channel's in git's history whose
-version is higher too. The check job asks before anything is built (only a newer commit is signed), the
-publish-app job again once it holds the channel's lock (one publish per channel at a time), and hands the channel's
+version is higher too. `plan` asks before anything is built (only a newer commit is signed), `publish-app`
+again once it holds the channel's lock (one publish per channel at a time), and hands the channel's
 version to `appcast.sh`, whose feed must be in that state: a run that another run's publish overtook publishes nothing,
 and a re-run of this run after it published fails, for a person to look.
 
 A delta is small only if a build changes no file it need not change: Sparkle compares file by file, and a file with an
 extended attribute holding a code signature makes no delta at all (only Mach-O files and bundles are signed, by
 `sign-app.sh`). `scripts/test/appcast.sh` runs `appcast.sh` against a stand-in of dl on the loopback
-(`scripts/test/stand-in-dl.py`) with the Sparkle tools of PiKit's resolved package; `scripts/test/publish.sh` runs
-`publish.sh` against it, and `scripts/test/publish-pieces.sh` runs `publish-pieces.sh`, which publishes Pi Roam's pieces
+(`scripts/test/stand-in-dl.py`) with the Sparkle tools of PiKit's resolved package; `scripts/test/publish-app.sh` runs
+`publish-app.sh` against it, and `scripts/test/publish-cli.sh` runs `publish-cli.sh`, which publishes Pi Roam's pieces
 (`publish-cli`), against it too.
 
 ## Several Pis

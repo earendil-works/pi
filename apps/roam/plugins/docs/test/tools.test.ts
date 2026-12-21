@@ -155,7 +155,12 @@ describe("the docs tools", () => {
 			`return await tools.pi__docs__tools__switch({ thing: "${own}", tool: "list", on: true });`,
 		);
 		assert.equal(switched.isError, true);
-		assert.match(switched.text, /may read .* but not edit it/);
+		assert.ok(
+			switched.text.includes(
+				`you may read ${own} but not edit it (pi__things__workspace__ask_elevation asks for Admin for your session or a place above it)`,
+			),
+			switched.text,
+		);
 	});
 
 	it("lack the kind's own tools while `manage` is off, and refuse a call of them", async () => {

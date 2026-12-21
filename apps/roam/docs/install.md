@@ -71,8 +71,7 @@ small file:
   build's own: CI builds them from the commit in the same run (`env-daemons.yml` with `stamp`), with the version
   `<pi-env's version>-build.<build>` (`1.10.0-build.202612140837`), which pi-env orders after that release and by the
   build, so an installed agent takes each newer build (`packages/env/docs/agent.md`); no npm release of pi-env is
-  needed. The Mac app's signing checks the app's daemons against the same run's (`sign-app.sh`). A server needs every
-  system's daemon, because it deploys them to SSH hosts; a machine needs its own.
+  needed. A server needs every system's daemon, because it deploys them to SSH hosts; a machine needs its own.
 - **Pi Roam:** the `node_modules` of `npm run release:roam:local`'s install (`scripts/release-local.ts`), without npm's
   `.bin` links and hidden lock, pi-env's `bin/` and the `@esbuild/<platform>` package: what is left is JavaScript and
   the same for every platform; `bin/pi-roam`, the launcher (`scripts/pi-roam-launcher.sh`, below), which belongs to the
@@ -81,7 +80,7 @@ small file:
   macOS and Linux platform `node_modules/@esbuild/<platform>/` with the npm package's own `package.json` and
   `bin/esbuild -> ../../../../node/bin/esbuild`, which esbuild resolves (its `lib/main.js`, by
   `require.resolve("@esbuild/<platform>/bin/esbuild")`, through links). `<build>` is the build's version: its commit's
-  committer time in UTC to the minute (`202612140837`), as the Mac app's (`apps/roam-mac/scripts/build-version.sh`).
+  committer time in UTC to the minute (`202612140837`), as the Mac app's (`apps/roam-mac/scripts/build-app.sh`).
 
 A file's name says what is in it, and a name never comes back with other bytes: the Node pin, the esbuild version, the
 pi-env version and the build are in the names. Archives are gzip, not xz: `tar -xzf` works on every system the machine
@@ -158,7 +157,7 @@ installer reads. Any other reader parses it as JSON.
 
 `format` changes when a reader must know: format 1 named the build's piece `p4` (`p4-<build>.tar.gz`), format 2 names it
 `pi-roam`. Format 1 is no longer published: the channel holds a build of format 2, and a commit CI publishes is newer
-than the channel's, so `publish-pieces.sh` and `build-pi-roam` read only format 2 (`publish-pieces.sh` refuses any
+than the channel's, so `publish-cli.sh` and `build-pi-roam` read only format 2 (`publish-cli.sh` refuses any
 other). The installer, in pi.dev's repository, still reads both (the key by the format) and refuses any other with "run
 the current one"; dl still takes both.
 
@@ -201,7 +200,7 @@ being the one run of Pi Roam's release test (the npm form is tested where it is 
 checks by its sha256 and its entries before it unpacks it (`apps/roam-mac/scripts/unpack-build.sh`). Its `build-app` job
 assembles the app's runtime from the tar (`apps/roam-mac/scripts/payload.sh`: the Pi Roam piece, the darwin-arm64 Node
 piece and every pi-env piece, each checked against the manifest, the Pi Roam piece's links replaced by what they name);
-for the nightly, when its `check` job says the run publishes (main, `ci.yml` passed, newer than the channel's:
+for the nightly, when its `plan` job says the run publishes (main, `ci.yml` passed, newer than the channel's:
 `apps/roam-mac/scripts/channel.sh`'s rule) and the app's and the release scripts' tests passed too, `publish-cli` runs
 step 3.
 
@@ -225,8 +224,8 @@ step 3.
    has `PI_ROAM_PI_ENV_DAEMONS`, `ESBUILD_BINARY_PATH` or `LD_LIBRARY_PATH`) and Pi Roam's release test on its Node.
    On Linux it checks the server's memory map for the packaged libatomic, so a system copy can't hide a broken runtime;
 3. the publish, one channel at a time (concurrency group `dl-pi-roam-nightly`, never cancelled): `channel.sh` asks
-   pi-roam's channel under that lock (`check` asked the app's; only a commit newer than pi-roam's publishes), then
-   `apps/roam-mac/scripts/publish-pieces.sh`, `publish.sh`'s sibling for a manifest, checks every piece against the
+   pi-roam's channel under that lock (`plan` asked the app's; only a commit newer than pi-roam's publishes), then
+   `apps/roam-mac/scripts/publish-cli.sh`, `publish-app.sh`'s sibling for a manifest, checks every piece against the
    manifest, uploads every piece, then the manifest, each request with a GitHub Actions OIDC token for dl, and checks
    that dl serves the manifest byte for byte. It is a job of its own in the Mac app's environment (`p2-mac-release`),
    as dl requires the token's `environment` claim, naming none of its secrets: an environment's secrets reach only a

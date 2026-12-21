@@ -55,6 +55,7 @@ import {
 	type KindToolsDeclaration,
 	MAKER_NOTE,
 	makeWorkspaceAsAgents,
+	ROLE_FIX,
 	type SessionObjects,
 	topLevel,
 	WORKSPACE_FROM,
@@ -79,7 +80,7 @@ type Followed = RegistryValue<WorkerSettings | undefined | null>;
 export function sessionToolsOf(settings: Followed): KindToolsDeclaration {
 	return {
 		description:
-			"Sessions: places with an agent of their own; make one in a workspace, read and change your own settings or another session's (config, configure), archive your own.",
+			"Sessions: make one, read and change settings (name, model, the machine and folder it works in), archive.",
 		tools: ({ here, agent }) => [
 			makeSession(here),
 			readSession(here, agent, settings),
@@ -132,19 +133,15 @@ function makeSession(here: SessionObjects["here"]) {
 }
 
 /**
- * `error` with the fix for a Private session refused for want of Admin (the nearest defaults' unshared, or `shared:
- * false`): pass `shared: true`, or ask for an elevation; any other refusal as it came.
+ * `error` with the other fix for a Private session refused for want of Admin (the nearest defaults' unshared, or
+ * `shared: false`): pass `shared: true`; any other refusal as it came.
  */
 function withSharedHint(error: unknown): unknown {
 	if (!isChordError(error) || error.code !== "forbidden") return error;
 	// A things layer refusal's details carry the message people read; its namespace and key name the refusal.
 	const message = (error.details as { readonly message?: MessageData } | undefined)?.message;
 	if (message?.namespace !== thingsMessages.namespace || message.key !== "makePrivateNeedsAdmin") return error;
-	return forbidden(
-		`${error.message}; pass \`shared: true\` to make it shared (or ask for Admin there: ` +
-			`${agentTool(Workspace.name, "ask-elevation")})`,
-		{ message },
-	);
+	return forbidden(`${error.message}; pass \`shared: true\` to make it shared`, { message });
 }
 
 /** A session's settings' fields: its name and the fields of Session defaults, its location the one it works in. */
@@ -457,9 +454,9 @@ async function runningChoice(api: Pick<ToolExecutionApi, "agent">, context: Cont
 	};
 }
 
-/** The refusal of a change the agents' grant here doesn't give, naming the tick a person may give. */
+/** The refusal of a change the agents' grant here doesn't give, naming the tick it needs. */
 function refuse(what: string, tick: string): never {
-	throw forbidden(`sessions: you may not ${what} (ask a person for ${tick})`);
+	throw forbidden(`sessions: you may not ${what}: it needs ${tick} (${ROLE_FIX})`);
 }
 
 /** The refusal of `session` as another session to edit: one for no session and one whose agents they can't reach. */

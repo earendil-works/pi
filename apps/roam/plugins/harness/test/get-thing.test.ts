@@ -6,7 +6,8 @@
 // through the session and at its place). A failure that is no no-access denial (a contract version the server no
 // longer serves, a cancelled call; `catchingUp`, a broken binding, a deadline and a cancellation at each of the three
 // steps) is thrown as it came, with no further get; a principal that is no worker throws. `getThingWith` answers the
-// thing with a tick granted, else refuses with what the agents may do with it and the fix.
+// thing with a tick granted, else refuses with what the agents may do with it and the fix (none for a tick for
+// people only).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -236,7 +237,11 @@ describe("getThing", () => {
 			const writing = await getThingWith(Board, above, "write", ctx);
 			assert.equal(typeof writing.doWrite, "function");
 			await assert.rejects(getThingWith(Board, above, "draw", ctx), {
-				message: `you may read ${above} but not draw it (ask a person for a role there)`,
+				message: `you may read ${above} but not draw it (pi__things__workspace__ask_elevation asks for Admin for your session or a place above it)`,
+			});
+			// A tick for people only: no role or elevation gives it agents, so no fix is named.
+			await assert.rejects(getThingWith(Board, above, "look", ctx), {
+				message: `you may read ${above} but not look it (people only)`,
 			});
 		});
 	});

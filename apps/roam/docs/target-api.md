@@ -204,7 +204,7 @@ The contracts' names (each described in its section):
 | control | `ControlPlugins`, `FailingOrder`, `FailingPlugin`, `messages`, `PluginDetails`, `PluginEntry`, `PluginEntryOrder`, `PluginEntryState`, `PluginFileRef`, `PluginsStatus`, `PluginState`, `ProblemOrder`, `TOPICS_PAGE`, `TopicRow` | `agentsHoldWork`, `EntryInputs` (a type), `entryState` |  |  |
 | environments | `MachineFetch`, `MachineId`, `MachineRow`, `Machines`, `MachineStatus`, `MachineV1`, `messages`, `plainFetch`, `ThisDevice` | `checkMachine`, `KeptTerminals`, `keptTerminals`, `MachineAnswer`, `machineAnswer`, `machineAvailable`, `MachineConnection`, `MachineConnections`, `MachineConnector`, `MachineDenial`, `machineDenial`, `machineFetch`, `machineGone`, `machineHome`, `MachineHost`, `MachineHosts`, `MachineKeep`, `MachinePlatform`, `machineScratch`, `machineStatus`, `machineTick`, `placedLocation`, `reachMachine`, `reconnectMachine`, `scratchRootOf` | `MachineEnvironment`, `MachineEnvs`, `MachineFetcher`, `MachineFetches`, `MachineProcess`, `MachineProcesses`, `MachineProcessOptions`, `MachineProcessStarter`, `MachineUploader`, `MachineUploads` | `MachineSettingsExtras`, `MachineSettingsPart`, `MachineSettingsPartProps`, `MachineSettingsParts`, `MachinesHold`, `useMachines` |
 | files | `DownloadLasts`, `FileContent`, `FileEntry`, `FileEntryKind`, `FileName`, `FilePath`, `Files`, `FILES_PAGE`, `FILES_TEXT_MAX`, `FILES_UPLOAD_MAX`, `FilesCompleted`, `FileShown`, `FilesFound`, `FileType`, `FileTypes`, `fileTypes`, `FolderEntry`, `FolderEntryOrder`, `FolderListing`, `FolderRead`, `FoundEntry`, `HomeRead`, `messages`, `ReadFailure`, `ShownEntry` |  |  | `FileLinking`, `FileLinkingContext`, `FileLinks`, `FileLinksProps`, `FileLinksProvider`, `FilePane`, `FilePicker`, `FilesPane`, `FileViewer`, `fileViewer`, `FileViewerProps`, `FileViewers`, `FolderPicker`, `PickerProps`, `useFileLink`, `ViewedFile`, `ViewerStatus` |
-| harness | `AgentToolsV1`, `CodemodeKind`, `conversationId`, `ConversationKey`, `conversationKey`, `DrawnEntry`, `drawnInput`, `ExpandedInput`, `ExpandedMention`, `INPUT_ENTRY`, `inputAuthor`, `InputAuthor`, `inputDraft`, `inputMentions`, `Location`, `LocationInput`, `MANAGE`, `messages`, `ModelChoice`, `PlacedMention`, `PLACES_SWITCHES`, `PlacesToolsId`, `PlacesToolsKind`, `saidParts`, `SentMention`, `ShownThing`, `ShownThings`, `switchesValue`, `switchOf`, `THINKING_LEVELS`, `ThinkingLevel`, `ToolsAllowlist`, `toolSwitches` | `serveToolSwitches` | `againAll`, `againWhen`, `answered`, `CodeModeReply`, `CodeModeTool`, `Deadline`, `defineTool`, `DirectTool`, `ExactPart`, `getThing`, `getThingWith`, `GivenAnswer`, `HarnessEffects`, `HarnessLocation`, `HarnessPart`, `HarnessPlugins`, `HarnessSettings`, `HarnessTool`, `HeldThing`, `HeldThings`, `Holding`, `inEffectAt`, `InterfaceHarness`, `InterfaceHarnessParts`, `InterfaceHeld`, `interfaceSlot`, `KindPart`, `KindTool`, `KindTools`, `KindToolsDeclaration`, `KindToolsEntry`, `KnownSettings`, `makeAsAgents`, `MAKER_NOTE`, `makeWorkspaceAsAgents`, `managedPart`, `managedTools`, `noPlace`, `OpenHarness`, `RunSettings`, `SessionHarness`, `SessionObjects`, `SessionSettings`, `shownText`, `Shows`, `SwitchedNamespace`, `switchedTools`, `switchesTools`, `thingHarness`, `ThingHarness`, `ThingHarnessParts`, `thingTools`, `topLevel`, `WORKSPACE_FROM`, `workspaceTools` | `LimitRow`, `LimitRowProps`, `ManageRow`, `SwitchesPage`, `SwitchLabel`, `switchesPage` |
+| harness | `AgentToolsV1`, `CodemodeKind`, `conversationId`, `ConversationKey`, `conversationKey`, `DrawnEntry`, `drawnInput`, `ExpandedInput`, `ExpandedMention`, `INPUT_ENTRY`, `inputAuthor`, `InputAuthor`, `inputDraft`, `inputMentions`, `Location`, `LocationInput`, `MANAGE`, `messages`, `ModelChoice`, `PlacedMention`, `PLACES_SWITCHES`, `PlacesToolsId`, `PlacesToolsKind`, `saidParts`, `SentMention`, `ShownThing`, `ShownThings`, `switchesValue`, `switchOf`, `THINKING_LEVELS`, `ThinkingLevel`, `ToolsAllowlist`, `toolSwitches` | `serveToolSwitches` | `againAll`, `againWhen`, `answered`, `CodeModeReply`, `CodeModeTool`, `Deadline`, `defineTool`, `DirectTool`, `ExactPart`, `getThing`, `getThingWith`, `GivenAnswer`, `HarnessEffects`, `HarnessLocation`, `HarnessPart`, `HarnessPlugins`, `HarnessSettings`, `HarnessTool`, `HeldThing`, `HeldThings`, `Holding`, `inEffectAt`, `InterfaceHarness`, `InterfaceHarnessParts`, `InterfaceHeld`, `interfaceSlot`, `KindPart`, `KindTool`, `KindTools`, `KindToolsDeclaration`, `KindToolsEntry`, `KnownSettings`, `makeAsAgents`, `MAKER_NOTE`, `makeWorkspaceAsAgents`, `managedPart`, `managedTools`, `noPlace`, `OpenHarness`, `ROLE_FIX`, `RunSettings`, `SessionHarness`, `SessionObjects`, `SessionSettings`, `shownText`, `Shows`, `SwitchedNamespace`, `switchedTools`, `switchesTools`, `thingHarness`, `ThingHarness`, `ThingHarnessParts`, `thingTools`, `topLevel`, `WORKSPACE_FROM`, `workspaceTools` | `LimitRow`, `LimitRowProps`, `ManageRow`, `SwitchesPage`, `SwitchLabel`, `switchesPage` |
 | home | `HomeApp`, `messages` |  |  | `Act`, `BuildingLogo`, `GlobalThingsOf`, `Hero`, `homePart`, `HomeParts`, `MarkFlight`, `Mini`, `ProviderChoice`, `ProviderSquare`, `SlotSquare`, `SquareGroup`, `ThingSquare` (and their props' types) |
 | html-widgets | `AskId`, `EDITS_MAX`, `ERROR_MAX`, `ErrorKind`, `ErrorReport`, `ErrorReports`, `ERRORS_MAX`, `FrameAnswer`, `FrameAsk`, `FrameId`, `FrameRow`, `FrameSeen`, `messages`, `PRESENCE_MAX`, `PresentRow`, `RUN_CODE_MAX`, `RUN_FIELDS`, `RUN_VALUE_MAX`, `RUN_WAIT_MAX_MS`, `RUN_WAIT_MS`, `RunAnswer`, `RunArgs`, `SEND_MAX`, `SendArgs`, `STATE_BYTES_MAX`, `STATE_OPS_MAX`, `StateOps`, `VersionRead`, `VersionRow`, `WIDGET_BYTES_MAX`, `WidgetEdit`, `WidgetEdits`, `WidgetError`, `WidgetErrors`, `WidgetFrame`, `WidgetHtml`, `WidgetId`, `WidgetKind`, `WidgetSend`, `WidgetSendData`, `WidgetState`, `WidgetStateValue`, `WidgetVersion`, `WidgetView` |  |  |  |
 | layout |  |  |  | `activatePane`, `applyPaneEdit`, `closePanes`, `groupOf`, `groupsOf`, `keepPane`, `keepPanes`, `markPending`, `messages`, `openPane`, `openPending`, `Pane`, `PaneDrop`, `PaneDropAt`, `PaneEdge`, `PaneEdit`, `PaneFocus`, `PaneGroup`, `PaneGroupId`, `PaneId`, `PaneLayout`, `PaneLayoutProps`, `PaneNode`, `PaneShown`, `panesOf`, `PaneSplit`, `PaneTab`, `PaneTabActions`, `PaneTabBar`, `PaneTabBarProps`, `PaneTabMenu`, `PaneTabMenuProps`, `PaneTabModel`, `PaneTabProps`, `paneTree`, `parsePaneTree`, `replacePane`, `splitPane`, `startPaneDrag`, `usePaneShown` |
@@ -1473,29 +1473,29 @@ function add() {
   from the declaration, else from its part (`HarnessPart.description`, `instructions`). The `codemode` section lists
   each namespace on one line; a script looks its tools up with `api(kind)`.
 - **`getThing(Kind, thing, ctx)`** (`/v1/worker/harness`): a thing for this call scope, as the session's agents. Opened
-  through the session (where it lives in it or comes down to it; rule (c), section 11), else at its place
-  (`ThingPlace`, section 14), where the agents' role there holds. The things layer's no-access denial at a step goes on
-  to the next; every other failure (`catchingUp`, a deadline, a cancellation) is thrown as it came. Unreachable is one
-  refusal whatever the cause, naming no place. A thing the holding holds shares its wire hold. Known limit: a thing
-  coming down to a third place where the agents have a role is not opened there by id. **`getThingWith(Kind, thing,
-  tick, ctx)`** is what a tool acting on a thing calls: `getThing`, then the tick, typed with what it gives, or the
-  refusal with what the agents may do and the fix ("you may read n_rp but not write it (ask a person for a role
-  there)").
-- **Making as the agents:** `makeAsAgents(here, workspace, Kind, { name, input }, ctx)` and
-  `makeWorkspaceAsAgents(here, workspace, Kind, { name, input }, ctx)` (`/v1/worker/harness`; `ctx` the tool's call
-  scope, `chord`, so another place's `Workspace` is held for the call and released with it) make through the place's
-  `Workspace` held as the agents (`here` for the session; `workspace` may be left out for a thing), checked at the
-  commit as the caller. A place without a role (absent, unseen or inert) is one refusal, `noPlace(workspace)` ("w9 is no
-  place you have a role in (pi__things__workspace__workspaces lists them)"); a kind its `makes` lacks is refused from
-  the kind's own `make` ("making it needs Admin there (agents)", "people only: ask a person", "s1 is a session, which
-  holds no workspaces", for an `appliesOnlyBelow` kind (section 3) with ": it shapes only workspaces made below its
-  place" after it), and for an `override` kind (one per place) "if one lives there already, change that one (find it
-  with pi__things__workspace__things; api("<kind>") lists its tools)"; a Private workspace without Admin at its parent
-  "making it Private needs Admin there (agents)"; the agents get no role of their own on what they make (`MAKER_NOTE`
-  ends every make tool's description; `WORKSPACE_FROM` says where a `workspace` comes from). `inEffectAt(here,
-  workspace, Kind, ctx)` opens the thing in effect at a place (an Override here's prefill: the values left out are those
-  in effect there, the first values where none is). `answered(value)` is a tool's answer (its text and its structured
-  output).
+  through the session (where it lives in it or comes down to it; rule (c), section 11), else at its place (`ThingPlace`,
+  section 14), where the agents' role there holds. The things layer's no-access denial at a step goes on to the next;
+  every other failure (`catchingUp`, a deadline, a cancellation) is thrown as it came. Unreachable is one refusal
+  whatever the cause, naming no place. A thing the holding holds shares its wire hold. Known limit: a thing coming down
+  to a third place where the agents have a role is not opened there by id. **`getThingWith(Kind, thing, tick, ctx)`** is
+  what a tool acting on a thing calls: `getThing`, then the tick, typed with what it gives, or the refusal with what the
+  agents may do and the fix, `ROLE_FIX` below ("you may read n_rp but not write it (pi__things__workspace__ask_elevation
+  asks for Admin for your session or a place above it)"; "people only" for a tick for people only).
+- **Making as the agents:** `makeAsAgents(here, workspace, Kind, { name, input }, ctx)` and `makeWorkspaceAsAgents(here,
+  workspace, Kind, { name, input }, ctx)` (`/v1/worker/harness`; `ctx` the tool's call scope, `chord`, so another
+  place's `Workspace` is held for the call and released with it) make through the place's `Workspace` held as the agents
+  (`here` for the session; `workspace` may be left out for a thing), checked at the commit as the caller. A place
+  without a role (absent, unseen or inert) is one refusal, `noPlace(workspace)` ("w9 is no place you have a role in
+  (pi__things__workspace__workspaces lists them; <ROLE_FIX>)"); a kind its `makes` lacks is refused from the kind's own
+  `make` ("making it needs Admin there (agents; <ROLE_FIX>)", "people only: ask a person", "s1 is a session, which holds
+  no workspaces", for an `appliesOnlyBelow` kind (section 3) with ": it shapes only workspaces made below its place"
+  after it), and for an `override` kind (one per place) "if one lives there already, change that one (find it with
+  pi__things__workspace__things; api("<kind>") lists its tools)"; a Private workspace without Admin at its parent
+  "making it Private needs Admin there (agents; <ROLE_FIX>)"; the agents get no role of their own on what they make
+  (`MAKER_NOTE` ends every make tool's description; `WORKSPACE_FROM` says where a `workspace` comes from).
+  `inEffectAt(here, workspace, Kind, ctx)` opens the thing in effect at a place (an Override here's prefill: the values
+  left out are those in effect there, the first values where none is). `answered(value)` is a tool's answer (its text
+  and its structured output).
 - **A partial change is the kind's method, applied in its store's commit:** a tool that changes one field or one switch
   calls a method that merges it there (Session defaults' `setFields`, coding tools' `switchTool`), never a whole value
   built from what it read: a script runs its calls in parallel, and two whole-value writes from one snapshot undo each
@@ -10512,7 +10512,7 @@ function make(here: SessionObjects["here"]) {
 
 - **`read`** pages a notebook in its order (`page`, checked at the call; `next` goes into `after`; `replay: "safe"`);
   **`add`**, **`edit`**, **`remove`** and **`order`** change one, each opening it with `getThingWith` and Write at
-  the call (its refusal otherwise: "you may read n_rp but not write it (ask a person for a role there)"). A
+  the call (its refusal otherwise: "you may read n_rp but not write it (<ROLE_FIX>)"). A
   notebook's id comes from `pi__things__workspace__things` or the make's answer; there is no list tool.
 - **The make with a first note** is one make: the kind's `making` adds the note before the make's commit, so the first
   note is there when the notebook becomes visible; a refused make removes it.

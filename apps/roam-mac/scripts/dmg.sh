@@ -2,22 +2,22 @@
 # Packs a signed Pi Roam.app into build/dist/Pi-Roam.dmg: HFS+ (APFS compresses to more than twice the size), lzfse
 # (ULFO) rather than LZMA (ULMO), since Gatekeeper's first check and the move to Applications decompress every file:
 # ULMO saves 14 MB but makes each take close to a minute instead of seconds. Signed with the identity of
-# scripts/release-env.sh, or unsigned without one; the app goes in as it is, never signed again. Notarizing and stapling
-# the DMG are CI's. The image is built in a scratch folder and moved into place only once every check passed, so a
+# scripts/signing-identity.sh, or unsigned without one; the app goes in as it is, never signed again. Notarizing and
+# stapling the DMG are CI's. The image is built in a scratch folder and moved into place only once every check passed, so a
 # failed run leaves no DMG.
 #
 #   ./scripts/dmg.sh <Pi Roam.app>   → build/dist/Pi-Roam.dmg
 set -euo pipefail
 unset CDPATH
 [ $# = 1 ] || {
-	echo "usage: dmg.sh <Pi Roam.app> (the identity: scripts/release-env.sh)" >&2
+	echo "usage: dmg.sh <Pi Roam.app> (the identity: scripts/signing-identity.sh)" >&2
 	exit 1
 }
 app="$(cd "$1" && pwd)"
 cd "$(dirname "$0")/.."
-source scripts/release-env.sh
-load_release_env || exit 1
-resolved="$(release_identity)" || exit 1
+source scripts/signing-identity.sh
+load_signing_settings || exit 1
+resolved="$(signing_identity)" || exit 1
 identity="${resolved%% *}"
 bundle_id="$(sed -n 's/^PRODUCT_BUNDLE_IDENTIFIER = //p' Config/App.xcconfig)"
 fail() {

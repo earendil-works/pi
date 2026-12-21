@@ -24,6 +24,7 @@ import { noPlace } from "./agent-make.ts";
 import { notLivingAt, unlessNotGiven } from "./get-thing.ts";
 import { answered, defineTool } from "./harness-part.ts";
 import { RENAME_TOOL } from "./rename-card.ts";
+import { ROLE_FIX } from "./role-fix.ts";
 
 /** A name as `Workspace.setName` and `renameThing` take it. */
 const Name = str({ min: 1, max: NAME_MAX });
@@ -70,5 +71,5 @@ async function livingThere(at: WorkspaceId, thing: ThingId, ctx: Ctx<PiRoamPrinc
 
 /** The refusal of a rename where the agents' role doesn't give Rename. */
 function mayNotRename(at: WorkspaceId): Error {
-	return forbidden(`you may not rename at ${at}: your role there gives no Rename (ask a person for a role there)`);
+	return forbidden(`you may not rename at ${at}: your role there gives no Rename (${ROLE_FIX})`);
 }

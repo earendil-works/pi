@@ -31,16 +31,16 @@ holds and opens in its area), `tool-allowlist.ts`
 (a subagent's tools allowlist as its Durable tools filter), `runtime.ts` (open, ready, resume, submit, end), `agent-parts.ts` and `installs.ts` (calling parts,
 installing them), `settings.ts` (choices into Durable), `codemode.ts`.
 
-A worker facet imports the harness's contract from `@earendil-works/pi-roam/v1/worker/harness` (bundled into the facet as
-a copy, like every built-in's contract): `thingTools`, `workspaceTools`, `thingHarness`, `defineTool` (Durable's, typed
+A worker facet imports the harness's contract from `@earendil-works/pi-roam/v1/worker/harness` (bundled into the facet as a
+copy, like every built-in's contract): `thingTools`, `workspaceTools`, `thingHarness`, `defineTool` (Durable's, typed
 with Pi Roam's `direct?` and `scope?`), `answered`, `getThing`, `getThingWith`, `makeAsAgents`, `makeWorkspaceAsAgents`,
-`inEffectAt`, `noPlace`, `MAKER_NOTE`, `WORKSPACE_FROM`, `againWhen`, `againAll`, `switchedTools`, `switchesTools`,
-`managedPart`, `managedTools`, the types `SessionObjects`, `HeldThing` and `KindToolsDeclaration`. The agent tools'
-other pieces: `AgentToolsV1`, `toolSwitches`, `switchesValue`, `switchOf`, `MANAGE`, `CodemodeKind`, `PlacesToolsKind`
-from `/v1/harness`; `serveToolSwitches` from `/v1/server/harness`; `switchesPage`, `ManageRow`, `LimitRow` from
-`/v1/web/harness`. From the base's `@earendil-works/pi-roam/v1/worker` (the worker loads one instance): `chord`,
-`hold`, and Durable's values (`hook`, `ToolTask`, `defineExtension`, `section`). Schemas (`obj`, `str`, `opt`, ...),
-`agentTool`, `Workspace`, `WorkspaceId`, `withTicks` and `defineFacet` come from `@earendil-works/pi-roam/v1`.
+`inEffectAt`, `noPlace`, `ROLE_FIX`, `MAKER_NOTE`, `WORKSPACE_FROM`, `againWhen`, `againAll`, `switchedTools`,
+`switchesTools`, `managedPart`, `managedTools`, the types `SessionObjects`, `HeldThing` and `KindToolsDeclaration`. The
+agent tools' other pieces: `AgentToolsV1`, `toolSwitches`, `switchesValue`, `switchOf`, `MANAGE`, `CodemodeKind`,
+`PlacesToolsKind` from `/v1/harness`; `serveToolSwitches` from `/v1/server/harness`; `switchesPage`, `ManageRow`,
+`LimitRow` from `/v1/web/harness`. From the base's `@earendil-works/pi-roam/v1/worker` (the worker loads one instance):
+`chord`, `hold`, and Durable's values (`hook`, `ToolTask`, `defineExtension`, `section`). Schemas (`obj`, `str`, `opt`,
+...), `agentTool`, `Workspace`, `WorkspaceId`, `withTicks` and `defineFacet` come from `@earendil-works/pi-roam/v1`.
 
 ### Acting or shaping
 
@@ -146,16 +146,18 @@ function edit() {
   failure that is no "no access" (`catchingUp`, a deadline, a cancellation) is thrown as it came. A thing the holding
   holds shares its wire hold. Known limit: a thing coming down to a third place where the agents have a role is not
   opened there by id. A tool acting on a thing calls **`getThingWith(Kind, thing, tick, ctx)`**: `getThing`, then the
-  tick it needs, typed with what it gives; without it, "you may read n_rp but not write it (ask a person for a role
-  there)".
+  tick it needs, typed with what it gives; without it, "you may read n_rp but not write it
+  (pi__things__workspace__ask_elevation asks for Admin for your session or a place above it)". Every refusal for want
+  of a role includes that fix, **`ROLE_FIX`** (`role-fix.ts`), the refusal naming the role it lacks; one no role or
+  elevation lifts doesn't ("people only", or Admin there already).
 - **Making:** `makeAsAgents(here, workspace, Kind, { name, input }, ctx)` and `makeWorkspaceAsAgents(...)` (`ctx` the
   tool's `chord` scope) make as the agents through the place's `Workspace`; refusals say only what the agents can see:
-  no role there (`noPlace`), the kind's own `make` ("making it needs Admin there (agents)", "people only: ask a
-  person", "s1 is a session, which holds no workspaces", for an `appliesOnlyBelow` kind with ": it shapes only
+  no role there (`noPlace`), the kind's own `make` ("making it needs Admin there (agents; <ROLE_FIX>)", "people only:
+  ask a person", "s1 is a session, which holds no workspaces", for an `appliesOnlyBelow` kind with ": it shapes only
   workspaces made below its place" after it), and for an `override` kind (one per place) "if one lives there already,
   change that one (find it with pi__things__workspace__things; api("<kind>") lists its tools)"; a Private workspace
-  where they aren't Admin of its parent "making it Private needs Admin there (agents)". End every make tool's
-  description with `MAKER_NOTE` (agents get no role of their own on what they make), and say where a `workspace`
+  where they aren't Admin of its parent "making it Private needs Admin there (agents; <ROLE_FIX>)". End every make
+  tool's description with `MAKER_NOTE` (agents get no role of their own on what they make), and say where a `workspace`
   comes from with `WORKSPACE_FROM`. `inEffectAt(here, workspace, Kind, ctx)` opens the one in effect at a place (an
   Override here's prefill: what the tool is not given comes from it, the kind's first values where none is).
 - **Arguments are parsed JSON:** one left out is absent, never `undefined`. A make passes its input on by rest-spread
@@ -844,9 +846,6 @@ Paths under `apps/roam/plugins/`.
 
 ## Planned (target-api §6, §13)
 
-- `getThingWith`'s refusal naming `pi__things__workspace__ask_elevation` beside "ask a person for a role there", as the
-  things tools' own do (`place-with.ts`): [ERNDL-1921 Agents: a kind tool's refusal names ask_role as its fix, as the
-  things tools' do](https://linear.app/earendil/issue/ERNDL-1921).
 - A sleeping worker stops ([ERNDL-1414 The waker: sleeping workers stop, the server wakes them (takes over Durable's
   sleeps)](https://linear.app/earendil/issue/ERNDL-1414)).
 - Subagents: [sessions.md](sessions.md).

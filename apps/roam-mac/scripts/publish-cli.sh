@@ -7,21 +7,21 @@
 # read), then the manifest (`PUT <manifest URL>?sha=<commit>`), which dl checks (every piece an uploaded file of the
 # channel with its size and sha256, the layout the installer reads) and which moves the channel. Then it checks that the
 # channel has this commit at the manifest's build (another run's newer publish fails it), and that dl serves the
-# manifest byte for byte. Requests as scripts/publish.sh makes them, the Mac app's: each with a GitHub Actions OIDC
+# manifest byte for byte. Requests as scripts/publish-app.sh makes them, the Mac app's: each with a GitHub Actions OIDC
 # token of its own for dl's origin, so it runs in a job with `id-token: write` only; an answer of 5xx, or none, is tried
-# again with a new one. A sibling of publish.sh, not a mode of it: that one publishes an appcast on macOS (plutil,
-# stat -f), this one a manifest on any runner (jq), and the Mac app's signed path stays as it was.
-# scripts/test/publish-pieces.sh runs it against a stand-in of dl on the loopback, over http.
+# again with a new one. A sibling of publish-app.sh, not a mode of it: that one publishes an appcast on macOS (plutil,
+# stat -f), this one a manifest on any runner (jq).
+# scripts/test/publish-cli.sh runs it against a stand-in of dl on the loopback, over http.
 #
-#   ./scripts/publish-pieces.sh <folder> <manifest URL> <commit>
+#   ./scripts/publish-cli.sh <folder> <manifest URL> <commit>
 set -euo pipefail
 unset CDPATH
 [ $# = 3 ] || {
-	echo "usage: publish-pieces.sh <folder> <manifest URL> <commit>" >&2
+	echo "usage: publish-cli.sh <folder> <manifest URL> <commit>" >&2
 	exit 1
 }
 fail() {
-	echo "publish-pieces: $*" >&2
+	echo "publish-cli: $*" >&2
 	exit 1
 }
 folder="$(cd "$1" && pwd)"
@@ -73,12 +73,12 @@ put() {
 	for attempt in 1 2 3; do
 		bearer="$(token)"
 		rm -f "$work/answer"
-		status="$(curl -sS --max-time 900 -A 'pi-release/publish-pieces' -o "$work/answer" -w '%{http_code}' \
+		status="$(curl -sS --max-time 900 -A 'pi-release/publish-cli' -o "$work/answer" -w '%{http_code}' \
 			-H "Authorization: Bearer $bearer" \
 			-H "x-content-sha256: $(shasum -a 256 "$1" | cut -c1-64)" --upload-file "$1" "$2?sha=$sha")" || status=none
 		case "$status" in
 			2??) cat "$work/answer" && return ;;
-			5?? | none) [ "$attempt" = 3 ] || { echo "publish-pieces: PUT $2 answered $status; again" >&2 && sleep 10; } ;;
+			5?? | none) [ "$attempt" = 3 ] || { echo "publish-cli: PUT $2 answered $status; again" >&2 && sleep 10; } ;;
 			*) fail "PUT $2: $status $(cat "$work/answer")" ;;
 		esac
 	done
@@ -86,14 +86,14 @@ put() {
 }
 
 while read -r file _ size; do
-	echo "publish-pieces: $file ($size bytes)"
+	echo "publish-cli: $file ($size bytes)"
 	put "$folder/files/$file" "$prefix$file" >/dev/null
 done <"$work/pieces"
 
 answer="$(put "$manifest" "$manifest_url")"
 [ "$(jq -r .sha <<<"$answer")" = "$sha" ] && [ "$(jq -r .version <<<"$answer")" = "$build" ] ||
 	fail "the channel has $(jq -r .sha <<<"$answer") at $(jq -r .version <<<"$answer"), not $sha at $build: $answer"
-curl -sSf --retry 3 --max-time 120 -A 'pi-release/publish-pieces' -H 'Cache-Control: no-cache' \
+curl -sSf --retry 3 --max-time 120 -A 'pi-release/publish-cli' -H 'Cache-Control: no-cache' \
 	-o "$work/served.json" "$manifest_url" || fail "cannot read $manifest_url"
 cmp -s "$work/served.json" "$manifest" || fail "$manifest_url is not the manifest published"
-echo "publish-pieces: $manifest_url has $sha, build $build"
+echo "publish-cli: $manifest_url has $sha, build $build"

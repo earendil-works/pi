@@ -5775,8 +5775,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1547: a tool's thing without the tick it needs is refused with what the agents may do and the fix",
 		file: "plugins/harness/get-thing.ts",
-		find: "if (granted === undefined) throw mayNot(thing, tick, (ref as { readonly granted: ReadonlySet<string> }).granted);",
-		replace: "if (granted === undefined) return ref as never;",
+		find: "\tif (granted === undefined) {\n",
+		replace: "\tif (granted === undefined) return ref as never;\n\tif (granted === null) {\n",
 		tests: [
 			"plugins/harness/test/get-thing.test.ts",
 			"plugins/markdown-documents/test/worker.test.ts",

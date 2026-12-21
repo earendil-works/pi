@@ -34,6 +34,7 @@ export type RadiusGatewayImageModel = {
 export type RadiusGatewayConfig = {
 	baseUrl: string;
 	models: RadiusGatewayModel[];
+	defaultModel?: string;
 	decision?: RadiusGatewayClassifierModel[];
 	images?: RadiusGatewayImageModel[];
 };
@@ -88,10 +89,11 @@ function isRadiusGatewayModel(value: unknown): value is RadiusGatewayModel {
 
 function sanitizeRadiusGatewayConfig(config: unknown): RadiusGatewayConfig | undefined {
 	if (typeof config !== "object" || config === null || Array.isArray(config)) return undefined;
-	const { baseUrl, models, decision, images } = config as Partial<RadiusGatewayConfig>;
+	const { baseUrl, models, defaultModel, decision, images } = config as Partial<RadiusGatewayConfig>;
 	if (typeof baseUrl !== "string" || !Array.isArray(models)) return undefined;
 	return {
 		baseUrl,
+		defaultModel: typeof defaultModel === "string" ? defaultModel : undefined,
 		models: models.filter(isRadiusGatewayModel).map((model) => ({ ...model })),
 		...(Array.isArray(decision)
 			? { decision: decision.filter(isRadiusGatewayClassifierModel).map((model) => ({ ...model })) }

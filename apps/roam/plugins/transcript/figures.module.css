@@ -119,9 +119,9 @@
 /*
  * A narrow composer (its panel up to 40rem, as Elanor's footer switches: a phone's, a narrow pane's). The panel is the
  * figures' nearest container, Elanor's `composer`, which a CSS module can't name (its names are scoped to the file).
- * The figures stand 8px apart, the meter shorter and 6px from its figure; the context's size is left out after the
- * tokens used (its meter shows how full the window is; its name and its popover say the size), and the cache hit rate
- * goes (the context's popover shows the cache's detail then, `WhileHidden` in `figures.tsx`), so the model picker
+ * The figures stand 8px apart; the context shows its meter only, no figure (the meter shows how full the window is;
+ * its name and its popover say the tokens used and the size; while loading the meter stands empty), and the cache hit
+ * rate goes (the context's popover shows the cache's detail then, `WhileHidden` in `figures.tsx`), so the model picker
  * and the figures fit one line on a phone.
  */
 @container (inline-size <= 40rem) {
@@ -129,15 +129,12 @@
 		--figure-reach: calc(var(--semantic-dimension-space-gap-small) / 2);
 	}
 
-	.figure {
-		gap: var(--semantic-dimension-space-control-gap-medium);
+	/* Without a text it has no baseline: it stands as tall as the row, the meter centred on the cost's line. */
+	.figure[data-figure="context"] {
+		align-self: stretch;
 	}
 
-	.track {
-		inline-size: var(--semantic-dimension-size-medium);
-	}
-
-	.size,
+	.figure[data-figure="context"] :is([data-figure-value], [data-figure-loading]),
 	.figure[data-figure="cache"] {
 		display: none;
 	}

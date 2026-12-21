@@ -42,6 +42,7 @@ import {
 import { answered, defineTool } from "./harness-part.ts";
 import { readOnce } from "./list-reads.ts";
 import { PlaceArg, placeWith } from "./place-with.ts";
+import { ROLE_FIX } from "./role-fix.ts";
 
 /** A group's id, as the tools take it. */
 const GroupArg = described(
@@ -272,5 +273,5 @@ async function groupChanged(group: GroupId, ctx: Ctx<PiRoamPrincipal>) {
 
 /** The refusal of changing `group`, which the agents may see but don't manage. */
 function notManaged(group: GroupId): Error {
-	return forbidden(`you may not change ${group}: only its manager may (Share at its managing place)`);
+	return forbidden(`you may not change ${group}: only its manager may (Share at its managing place; ${ROLE_FIX})`);
 }

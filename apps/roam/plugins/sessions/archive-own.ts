@@ -35,7 +35,13 @@ import {
 	hookTask,
 	LiveDoc,
 } from "@earendil-works/pi-roam/v1/worker";
-import { answered, defineTool, type SessionObjects, topLevel } from "@earendil-works/pi-roam/v1/worker/harness";
+import {
+	answered,
+	defineTool,
+	ROLE_FIX,
+	type SessionObjects,
+	topLevel,
+} from "@earendil-works/pi-roam/v1/worker/harness";
 import { OwnAgent } from "./own.ts";
 import { sessionsPlugin } from "./plugin.ts";
 
@@ -63,7 +69,7 @@ export function archiveOwnTool(here: SessionObjects["here"]) {
 			if (!(await topLevel(api, context)))
 				throw forbidden("sessions: a subagent can't archive the session; it is your owner's");
 			if (withTicks(here, "move") === undefined)
-				throw forbidden("sessions: you may not archive this session (ask a person for Move: Editor)");
+				throw forbidden(`sessions: you may not archive this session: it needs Move (Editor) (${ROLE_FIX})`);
 			await api.commit(async (tx) => {
 				const run = (await tx.doc(LiveDoc, api.conversationId)).run;
 				// Recorded for every run Durable starts now; only one started by an older version lacks it.
