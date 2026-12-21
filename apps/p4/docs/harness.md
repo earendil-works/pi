@@ -368,8 +368,9 @@ server: its `send` is `SessionHarness.submit` with the author the server code de
   tools rather than supplying that metadata yourself. Register the type on the server with `workerRaise: true`.
   An admitted raise places a card in the asking conversation and sends a notice there on settlement (an input: it
   starts a turn). For a plugin request the notice contains only `{ request, status }`; Question still delivers its
-  checked answer. A type declared with `notice: false` gets no notice: for a gate (a `beforeTool` hook parking the
-  asking call), whose call learns the outcome itself; its card shows it. Register the
+  checked answer. A type declared with `notice: false` gets no notice: its settlement wakes the raising task instead
+  (`RequestSettled`), for a gate (a `beforeTool` hook raising it from the call it parks: `withRequestInvocation({
+  conversationId, callId: call.id, taskId }, context)`); its card shows the outcome. Register the
   form in the plugin's web facet with `requestForm` to offer it in the transcript and Inbox.
 - **`direct: true`** offers the tool to the model too. The harness owns Durable's `deferred` and `callers`.
 
@@ -419,8 +420,10 @@ section.render({ conversationId: conversation as ConversationId, env, shown } as
 
 `hooks` from a part apply only while a thing of the kind is held (an acting kind's gate, on its tools' declaration,
 is installed with the tools instead: "Tools on a kind"). A gate is `beforeTool` returning `undefined` (pass),
-`{ block: "why" }`, or `{ sleep: { signals, until } }` (park until a signal). The base has no approvals machinery: the
-plugin asks people and delivers the answer (Durable's `harness.signal()` with the slot's task id).
+`{ block: "why" }`, or `{ sleep: { signals, until } }` (park until a signal). To ask a person, raise a `notice: false`
+request from the call and sleep on `RequestSettled`: Things wakes the call when it settles (recipes.md "I want a person
+to approve an agent's tool call"); any other answer the plugin delivers itself (Durable's `harness.signal()` with the
+slot's task id).
 
 - Every wake (an answer, an extension installed or removed, a reopen) runs every `beforeTool` again from the top: key
   the question by the arguments, memoize deadlines (`api.memo`), keep side effects idempotent.

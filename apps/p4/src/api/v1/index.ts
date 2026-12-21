@@ -669,6 +669,7 @@ export {
 	SessionRequestDelivery,
 	SessionRequestDeliveryResult,
 	SessionRequestDeliveryV2,
+	SessionRequestDeliveryV3,
 	SessionRequestPage,
 	SessionRequestReceipt,
 	SessionRequestRow,

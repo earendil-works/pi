@@ -21,9 +21,11 @@ import {
 	type ConversationId,
 	type Harness,
 	LiveDoc,
+	RequestSettled,
 	type SubmissionDraft,
 	type SubmissionId,
 	type SubmissionRecord,
+	type TaskId,
 	type WatchEnd,
 } from "@earendil-works/p4/v1/worker";
 import { type OpenHarness, SessionHarness, SessionSettings } from "@earendil-works/p4/v1/worker/harness";
@@ -64,6 +66,7 @@ export function serveRequestDeliveries(host: FacetHost<P4Principal>): void {
 			accepts: {
 				1: { methods: { deliver: { args: (old) => old } } },
 				2: { methods: { deliver: { args: (old) => old } } },
+				3: { methods: { deliver: { args: (old) => old } } },
 			},
 			admit: (_params, principal) =>
 				constant(principal.kind === "server" ? allow({}) : deny("sessions: the server only delivers requests")),
@@ -86,6 +89,20 @@ export async function placeRequestDelivery(
 	// Even display-only writes can resume Durable's scheduler.
 	await open.ready(context);
 	if (open.closing) throw new Error("sessions: the request's worker is closing");
+	if (delivery.kind === "wake") {
+		// A signal starts Durable's scheduling: only now, so the woken call finds the parts back (its gate among them).
+		const { status, result } = delivery;
+		const value = result === undefined ? { status } : { status, result };
+		const sent = await durable.signal(
+			Number(delivery.task) as TaskId,
+			RequestSettled,
+			delivery.request,
+			value,
+			context,
+		);
+		// A task ended meanwhile (the call refused or stopped, its conversation archived) takes nothing: nothing to place.
+		return sent === "delivered" || sent === "duplicate" ? { kind: "delivered", entry: "" } : { kind: "gone" };
+	}
 	const conversation = await durable.conversation(id, context);
 	if (conversation === undefined) return { kind: "gone" };
 	// Keep the legacy `raised:` key distinct from `card:` so retries find the original submission.

@@ -8902,7 +8902,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "A registered request type must opt in to worker raises",
 		file: "src/things/request-store.ts",
-		find: "if (this.#declaration(ask.type)?.workerRaise !== true) throw unavailableType();",
+		find: "if (declared?.workerRaise !== true) throw unavailableType();",
 		replace: "",
 		tests: ["test/things/request-session.test.ts"],
 		fails: "Missing expected rejection",
@@ -8918,9 +8918,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "Every admitted worker request records its conversation origin",
 		file: "src/things/request-store.ts",
-		find: "const receipt = await this.#raise(tx, { ...ask, workspace, by, key: retryKey }, origin);",
+		find: "const receipt = await this.#raise(tx, { ...ask, workspace, by, key: retryKey }, parked);",
 		replace:
-			"const receipt = await this.#raise(tx, { ...ask, workspace, by, key: retryKey }, ask.type === Question.name ? origin : undefined);",
+			"const receipt = await this.#raise(tx, { ...ask, workspace, by, key: retryKey }, ask.type === Question.name ? parked : undefined);",
 		tests: ["test/things/request-session.test.ts"],
 		fails: "an admitted worker raise records its origin",
 	},
@@ -9840,12 +9840,12 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "a month on, at another place: the last approval's place, until taken back",
 	},
 	{
-		rule: "A request type without notice places no status entry when it settles",
+		rule: "A request type without notice wakes its raising task instead of placing a status entry",
 		file: "src/things/request-store.ts",
-		find: "\t\t\trow.notice\n",
-		replace: "\t\t\ttrue\n",
+		find: "\t\t\tif (task === undefined) return delivery;\n",
+		replace: "\t\t\treturn delivery;\n",
 		tests: ["test/things/request-session.test.ts"],
-		fails: "settling a type without notice places no status entry",
+		fails: "settling a type without notice wakes its raising task, and places no status entry",
 	},
 	{
 		rule: "A request goes with its workspace's removal",

@@ -241,7 +241,7 @@ test("a worker can raise only a registered type that opts in and permits agents"
 	assert.deepEqual(w.rows("requests"), []);
 });
 
-test("a type without notice places its card and no status entry when it settles", async (t) => {
+test("a type without notice places its card and wakes its raising task instead of a status entry when it settles", async (t) => {
 	const deliveries: SessionRequestDelivery[] = [];
 	const { w, a, recipient } = await setup(
 		t,
@@ -269,15 +269,26 @@ test("a type without notice places its card and no status entry when it settles"
 		() => w.runs(DELIVERY_JOB),
 		(runs) => runs === 0,
 	);
+	const { conversation, toolCall } = review.origin;
 	assert.deepEqual(
-		deliveries.map(({ kind }) => kind),
-		["card"],
-		"settling a type without notice places no status entry",
+		deliveries,
+		[
+			{ kind: "card", request, conversation, toolCall },
+			// The raising task (the invocation): a gate's parked call, woken with the status and the result.
+			{
+				kind: "wake",
+				request,
+				conversation,
+				task: review.invocation,
+				status: "resolved",
+				result: { accepted: true },
+			},
+		],
+		"settling a type without notice wakes its raising task, and places no status entry",
 	);
-	assert.equal(w.rows("request-conversations")[0]?.delivery, null);
 });
 
-test("a type without notice stays silent when it settles after its type is gone", async (t) => {
+test("a type without notice still only wakes its task when it settles after its type is gone", async (t) => {
 	const deliveries: SessionRequestDelivery[] = [];
 	const { w, a, recipient } = await setup(
 		t,
@@ -309,8 +320,8 @@ test("a type without notice stays silent when it settles after its type is gone"
 	);
 	assert.deepEqual(
 		deliveries.map(({ kind }) => kind),
-		["card"],
-		"a type without notice stays silent whether its type is registered or not",
+		["card", "wake"],
+		"a type without notice wakes its task, never a status entry, whether its type is registered or not",
 	);
 });
 

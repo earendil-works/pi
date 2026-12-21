@@ -306,13 +306,16 @@ export class RequestStore {
 		session: SessionId,
 		{ origin, invocation, workspace = session, ...ask }: Static<typeof SessionRequestRaise>,
 	): Promise<SessionRequestReceipt> {
-		if (this.#declaration(ask.type)?.workerRaise !== true) throw unavailableType();
+		const declared = this.#declaration(ask.type);
+		if (declared?.workerRaise !== true) throw unavailableType();
 		const by = { kind: "agent", session } as const;
 		const retryKey = `worker-ask:${origin.conversation}:${invocation}:${origin.toolCall}`;
 		if (ask.type === AskRole.name)
 			throw invalid("args", "things: a role is no longer asked for: ask for an elevation (Admin) instead");
 		if (ask.type !== AskElevation.name) {
-			const receipt = await this.#raise(tx, { ...ask, workspace, by, key: retryKey }, origin);
+			// A type without notice wakes the task that raised it (a gate's parked call) when it settles: its invocation.
+			const parked = declared.notice === false ? { ...origin, task: invocation } : origin;
+			const receipt = await this.#raise(tx, { ...ask, workspace, by, key: retryKey }, parked);
 			return { request: receipt.request, status: receipt.status === "open" ? "open" : receipt.status.kind };
 		}
 		if (ask.to !== undefined) throw invalid("args", "things: an elevation is answered by the workspace's Admins");
@@ -1050,8 +1053,19 @@ export class RequestStore {
 		return row !== undefined && (kind === "raised" ? row.entry === undefined : row.delivery === "pending");
 	}
 
-	/** Loads the checked Question answer only for a still-pending, retained delivery. */
+	/**
+	 * Loads the checked Question answer only for a still-pending, retained delivery; a `notice: false` request's notice
+	 * is its raising task's wake, with a resolved one's result.
+	 */
 	async resolveDelivery(tx: Tx, delivery: RequestEntryReference): Promise<SessionRequestDelivery | undefined> {
+		if (delivery.kind === "notice") {
+			if (!(await this.deliveryPending(tx, delivery))) return undefined;
+			const row = await tx.get(this.#rows, { request: delivery.request });
+			const task = row?.notice === false ? row.origin?.task : undefined;
+			if (task === undefined) return delivery;
+			const result = row?.outcome?.kind === "resolved" ? row.outcome.result : undefined;
+			return { ...delivery, kind: "wake", task, ...(result === undefined ? {} : { result }) };
+		}
 		if (delivery.kind !== "settled" || delivery.status !== "resolved")
 			return (await this.deliveryPending(tx, delivery)) ? delivery : undefined;
 		const row = await tx.get(this.#rows, { request: delivery.request });
@@ -1119,8 +1133,8 @@ export class RequestStore {
 			row.by.kind === "agent" &&
 			row.origin !== undefined &&
 			row.type !== Question.name &&
-			// A type whose asker learns the outcome otherwise places no status entry, so it starts no turn: as raised.
-			row.notice
+			// Its status entry, as raised; a type without notice starts no turn, but wakes its raising task (`wake`).
+			(row.notice || row.origin.task !== undefined)
 		) {
 			const destinations = query(RequestConversations).where((r) => eq(r.request, request));
 			for await (const { conversation } of tx.rows(this.#conversations, destinations)) {

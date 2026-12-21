@@ -5205,8 +5205,9 @@ ShareList { workspace, thing? } → whole, one row per party with a row on the p
 keeps the tool for every other call. Example: Leo wants to see each risky `bash` command in Deploy fix before it runs
 and say yes or no from his phone, even an hour later. **Rule:** the base has no approvals machinery. A plugin that wants
 approvals, or a policy, gives the harness Durable hooks: `beforeTool` sees each call and passes it, blocks it, or parks
-it (`sleep`) until an answer comes, and the plugin brings its own way of asking a person and handing the answer back,
-for example a Durable signal the parked call sleeps on. The hooks come from three places: an acting kind's tools'
+it (`sleep`) until an answer comes. To ask a person, the hook raises a request from the call it parks (a type with
+`notice: false`, section 13): its card shows under the call, and Things wakes the parked call when it settles
+(`RequestSettled`); another way of asking is the plugin's own, for example a Durable signal it delivers itself. The hooks come from three places: an acting kind's tools'
 declaration (`KindToolsDeclaration.hooks`, section 6), installed with its tools whether or not a thing is held; a
 shaping kind's part (`hooks`, section 6), applied only while a thing of the kind is held; or an always-installed
 extension (`HarnessPlugins`), in every conversation of every session. A gate matches a kind's tool by its installed
@@ -5369,9 +5370,12 @@ await ws.raise({ type: Question.name, input: { question: "When is the review?" }
   during a restore and catch up when the store is live.
 - **Deliver.** An admitted `raiseAsAgents` records the asking conversation and queues a stored card in the same write.
   On settlement, Things queues a notice for each recorded conversation: an input that tells the agent, so it starts a
-  turn (a steer while one runs). A type declared with `notice: false` gets none: its asker learns the outcome another
-  way, as a gate parking the asking tool call does, and the card shows it. Neither delivery needs the request type
-  still registered. An elevation ask shared by several conversations has one card and one notice in each. An elevation's end
+  turn (a steer while one runs). A type declared with `notice: false` gets none (decided at the raise and stored with
+  the request): a worker raise of it records its invocation as the raising task (`origin.task`), and its settlement
+  wakes that task instead, once the session's worker is ready: `RequestSettled` (`/v1/worker`) under the request's
+  id, its status and a resolved one's result, which a gate parking the asking call reads on its next pass (recipes.md
+  "I want a person to approve an agent's tool call"); the card shows the outcome. A task ended meanwhile takes
+  nothing. Neither delivery needs the request type still registered. An elevation ask shared by several conversations has one card and one notice in each. An elevation's end
   (its time, another's Take back or its place's removal; not the agents' own drop) is recorded in the commit that
   deleted it (`pi.things.elevation-ends`) and told by the same job, kind `elevation`, in the session's main conversation
   as it was at the first try, kept for the retries (`SessionRequestDelivery`, entry `pi.things.elevation-ended`); an

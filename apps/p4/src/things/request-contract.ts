@@ -297,7 +297,8 @@ export const SessionRequestRaise = obj({
 export const SessionRequestWrites = evolve(SessionRequestWritesV1, (e) => e.args("raise", SessionRequestRaise));
 
 const SessionDeliveryFields = { request: RequestId, ...OrdinaryOriginFields };
-const SettlementStatus = oneOf("resolved", "declined", "expired", "closed");
+/** How a request settled, as its deliveries say it. */
+export const SettlementStatus = oneOf("resolved", "declined", "expired", "closed");
 
 /** The original Question delivery wire, also accepted from persisted v1 jobs. */
 export const QuestionDelivery = union([
@@ -335,22 +336,38 @@ const ConversationDeliveries = [
 /** The server's delivery to one conversation, version 2 (before an elevation's end): kept for older holders. */
 export const SessionRequestDeliveryV2 = union(ConversationDeliveries);
 
+/** An elevation's end (`elevation`, target §11 "Elevations"), as delivered to the conversation chosen for it. */
+const ElevationDelivery = obj({
+	kind: lit("elevation"),
+	id: str({ min: 1, max: 400 }),
+	conversation: DurableIdText,
+	text: str({ max: 2000 }),
+	// What the transcript shows people: where it held and who took it back, by name, and why it ended.
+	place: str({ max: 400 }),
+	why: ElevationEnd,
+	by: opt(str({ max: 400 })),
+});
+
+/** The server's delivery to a session, version 3 (before a parked task's wake): kept for older holders. */
+export const SessionRequestDeliveryV3 = union([...ConversationDeliveries, ElevationDelivery]);
+
 /**
  * The server's delivery to a session: Question's checked answer, other worker requests' card and status to their
- * conversation; and an elevation's end (`elevation`, target §11 "Elevations") to the conversation chosen for it (the
- * session's main as it was first tried), its text the agent reads and `id` what makes a placement once only.
+ * conversation; an elevation's end (`elevation`) to the conversation chosen for it (the session's main as it was first
+ * tried), its text the agent reads and `id` what makes a placement once only; and a `notice: false` request's
+ * settlement (`wake`) to the task that raised it (a gate's parked call), as `RequestSettled` keyed by the request: its
+ * status, and a resolved one's result.
  */
 export const SessionRequestDelivery = union([
 	...ConversationDeliveries,
+	ElevationDelivery,
 	obj({
-		kind: lit("elevation"),
-		id: str({ min: 1, max: 400 }),
+		request: RequestId,
 		conversation: DurableIdText,
-		text: str({ max: 2000 }),
-		// What the transcript shows people: where it held and who took it back, by name, and why it ended.
-		place: str({ max: 400 }),
-		why: ElevationEnd,
-		by: opt(str({ max: 400 })),
+		kind: lit("wake"),
+		task: DurableIdText,
+		status: SettlementStatus,
+		result: opt(RequestValue),
 	}),
 ]);
 export type SessionRequestDelivery = Static<typeof SessionRequestDelivery>;
