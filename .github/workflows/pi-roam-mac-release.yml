@@ -11,12 +11,12 @@
 #                   as the artifact `pi-roam-model-data`, which test-app and build-pi-roam take.
 #   test-app        the app's code: swift-format and PiKit's tests (scripts/test-pikit.sh), the app and its tests
 #                   compiled.
-#   test-scripts    the release scripts: linted, contents.ts checked, their tests (scripts/test-scripts.sh).
+#   test-scripts    the release scripts: linted, their tests (scripts/test-scripts.sh).
 #   build-daemons   env-daemons.yml with `stamp`: every system's pi-env daemon, as artifacts named `pi-env-*`.
 #   build-pi-roam   Pi Roam's pieces with those daemons, which the app and the command-line install ship, tried as
 #                   installed with Pi Roam's release test, as the artifact `pi-roam-build.tar`.
 #   build-app       the unsigned app of that build, with the channel's feed and key when the run publishes (an app with
-#                   no updater otherwise), its contents report, as the artifact `Pi-Roam-unsigned.zip`.
+#                   no updater otherwise), as the artifact `Pi-Roam-unsigned.zip`.
 #   sign            when the run publishes, after test-app, test-scripts and build-app: the app signed under the signing
 #                   policy (sign-app.sh), notarized and stapled; the DMG of the stapled app signed, notarized and stapled.
 #   verify          after sign: the DMG and the app in it as Gatekeeper sees them (verify-release.sh), that app's Pi
@@ -280,7 +280,7 @@ jobs:
           xcodebuild build-for-testing -quiet -scheme Pi -derivedDataPath build/dd CODE_SIGNING_ALLOWED=NO \
             -destination 'platform=macOS,arch=arm64'
 
-  # The release scripts. contents.ts's check takes the checkout's tsc and Biome; no test needs the checkout built.
+  # The release scripts: no test needs the checkout installed.
   test-scripts:
     needs: check
     if: needs.check.outputs.build == 'true'
@@ -320,28 +320,6 @@ jobs:
           chmod +x "$bin/shfmt"
           "$bin/shellcheck" scripts/*.sh scripts/test/*.sh
           "$bin/shfmt" -d scripts
-
-      # The payload's Node: contents.ts and its tests run on it. The runner's login shell has an older one.
-      - name: Read the payload's Node version
-        id: node
-        run: |
-          source scripts/pins/pins.env
-          echo "version=${NODE_VERSION#v}" >> "$GITHUB_OUTPUT"
-
-      - name: Setup Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: ${{ steps.node.outputs.version }}
-          package-manager-cache: false
-
-      - name: Install the checkout
-        working-directory: .
-        run: npm ci --ignore-scripts
-
-      # contents.ts's types, lint and format, with the checkout's tsc and Biome. It goes when F4 moves contents.ts to
-      # Swift.
-      - name: Check contents.ts
-        run: ./scripts/check-ts.sh
 
       - name: The release scripts' tests
         run: ./scripts/test-scripts.sh
@@ -470,7 +448,6 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
-      actions: read # the last signed build's contents report
     outputs:
       sha256: ${{ steps.pack.outputs.sha256 }}
     steps:
@@ -498,39 +475,6 @@ jobs:
           PI_FEED_URL: ${{ needs.check.outputs.feed }}
           PI_SPARKLE_PUBLIC_KEY: ${{ needs.check.outputs.public-key }}
         run: ./scripts/build-app.sh
-
-      # The contents report runs scripts/contents.ts on the payload's Node version.
-      - name: Read the payload's Node version
-        id: node
-        run: |
-          source scripts/pins/pins.env
-          echo "version=${NODE_VERSION#v}" >> "$GITHUB_OUTPUT"
-
-      - name: Setup Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: ${{ steps.node.outputs.version }}
-          package-manager-cache: false
-
-      # The unsigned app's contents and their diff against the last signed build's Pi-contents-build report, before
-      # anything of it is uploaded: native code no list pins stops the run here, before any job signs, notarizes or
-      # uploads it.
-      - name: Report the contents
-        id: contents
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: ./scripts/contents.sh "build/Pi Roam.app" "$RUNNER_TEMP/contents" Pi-contents-build
-
-      # Also when the report failed, so it can be read. It holds no app. Kept 90 days: a signed run's report is a later
-      # build's baseline (scripts/previous-contents.sh).
-      - name: Upload the contents report
-        if: ${{ !cancelled() && steps.contents.outcome != 'skipped' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: Pi-contents-build
-          path: ${{ runner.temp }}/contents
-          retention-days: 90
-          if-no-files-found: warn
 
       - name: Pack the app
         id: pack
@@ -657,7 +601,7 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
-      actions: read # the last signed build's contents report
+      actions: read # the contents report of the run that published the channel's build
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -674,7 +618,6 @@ jobs:
       # The DMG as sign made it, then what it holds as Gatekeeper sees it; the app copied out of it is what the steps
       # below run and report.
       - name: Check the DMG as Gatekeeper does
-        id: unpack
         env:
           DMG_SHA256: ${{ needs.sign.outputs.dmg-sha256 }}
           DEVELOPMENT_TEAM: ${{ env.RELEASE_TEAM }}
@@ -682,16 +625,13 @@ jobs:
           echo "$DMG_SHA256  $RUNNER_TEMP/in/Pi-Roam.dmg" | shasum -a 256 -c -
           ./scripts/verify-release.sh "$RUNNER_TEMP/in/Pi-Roam.dmg" "$RUNNER_TEMP/app"
 
-      # Also after a failed step: the contents report below runs on this Node.
       - name: Read the payload's Node version
         id: node
-        if: ${{ !cancelled() && steps.unpack.outcome == 'success' }}
         run: |
           source scripts/pins/pins.env
           echo "version=${NODE_VERSION#v}" >> "$GITHUB_OUTPUT"
 
       - name: Setup Node.js
-        if: ${{ !cancelled() && steps.unpack.outcome == 'success' }}
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: ${{ steps.node.outputs.version }}
@@ -706,27 +646,22 @@ jobs:
       - name: Run the app's Pi
         run: ./scripts/smoke-app.sh "$RUNNER_TEMP/app/Pi Roam.app"
 
-      # What the release holds, file by file, checked against the lists of pinned code, and its diff against the last
-      # signed build (any channel), in the job's summary with the DMG's and the zip's sizes. Also after a failed step,
-      # so a failed run still says what changed. Kept 90 days: a signed run's report is a later build's baseline
-      # (scripts/previous-contents.sh).
+      # Kept 90 days: the next build's diff reads the report of the run that published the channel's build.
       - name: Report the contents
-        id: contents
-        if: ${{ !cancelled() && steps.unpack.outcome == 'success' }}
         env:
           GH_TOKEN: ${{ github.token }}
+          CHANNEL: ${{ needs.check.outputs.channel }}
         run: |
-          ./scripts/contents.sh "$RUNNER_TEMP/app/Pi Roam.app" "$RUNNER_TEMP/contents" Pi-contents \
-            "$RUNNER_TEMP/in/Pi-Roam.dmg"
+          ./scripts/contents.sh "$RUNNER_TEMP/app/Pi Roam.app" "$RUNNER_TEMP/in/Pi-Roam.dmg" "$DL_APP/$CHANNEL" \
+            "$RUNNER_TEMP/contents"
 
       - name: Upload the contents report
-        if: ${{ !cancelled() && steps.contents.outcome != 'skipped' }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Pi-contents
           path: ${{ runner.temp }}/contents
           retention-days: 90
-          if-no-files-found: warn
+          if-no-files-found: error
 
   # verify's counterpart for a run that signs nothing: a job of its own rather than a second mode of verify, so each
   # reads straight through, and no job without keys waits for one with keys.

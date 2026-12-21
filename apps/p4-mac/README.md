@@ -42,7 +42,6 @@ xcodebuild test -scheme Pi -testPlan PackagedApp -derivedDataPath build/apptests
 scripts/test-pikit.sh                                    # the package's tests, no Xcode project (windows open briefly, no pointer; in Xcode: the scheme PiKit)
 scripts/test-scripts.sh                                  # the release scripts' tests (scripts/test/)
 shellcheck scripts/*.sh scripts/test/*.sh && shfmt -d scripts   # the scripts' lint and format
-scripts/check-ts.sh                                      # scripts/contents.ts: tsc and Biome (after `npm ci --ignore-scripts` at the root)
 xcrun swift-format lint --strict -r PiKit App UITests AppTests scripts   # the Swift files' lint, as test-pikit.sh runs it first
 xcrun swift-format format -i -r PiKit App UITests AppTests scripts         # applies the format
 ```
@@ -94,8 +93,6 @@ The checks of the sources, which CI's test job runs too:
   swift-format breaks no comment or string literal: those stay within 120 columns by hand (a comment reflowed, a
   literal split with `+` or a multi-line literal's line continuation), except a string catalog's key, which stays
   whole.
-- **TypeScript:** `scripts/contents.ts`, until it moves to Swift, against `tsconfig.json` (type stripping's rules) and
-  `biome.json` (the linter settings of `apps/p4`), with the checkout's tsc and Biome (`scripts/check-ts.sh`).
 
 The UI tests also need an awake session (WebKit draws nothing while the Mac is locked) and no other window taking focus;
 they need no Screen Recording. Which process macOS asks Accessibility for is not yet known. The tests that hold a key (a
@@ -309,16 +306,15 @@ own commit, and on main signs and publishes it. Its jobs, in order, each on a fr
   the run.
 - `test-app` tests the app's code: swift-format and PiKit's tests (`test-pikit.sh`), and the app, its UI tests and the
   packaged app's tests compiled without running them.
-- `test-scripts` tests the release scripts: ShellCheck and shfmt, `contents.ts` (`check-ts.sh`) and the release
-  scripts' tests (`test-scripts.sh`).
+- `test-scripts` tests the release scripts: ShellCheck and shfmt, and the release scripts' tests (`test-scripts.sh`).
 - `build-daemons` builds every system's pi-env daemon (`env-daemons.yml`).
 - `build-pi-roam` builds Pi Roam: a run's one build, which the app and Pi Roam's command-line install both ship
   (`apps/p4/docs/install.md`, "The build"), tried as installed with Pi Roam's release test, as one tar,
   `pi-roam-build.tar`. That trial is the one run of the release test: against the pieces this run ships. The npm form
   is tested where it is published (`build-binaries.yml`).
 - `build-app` makes the unsigned app: `scripts/unpack-build.sh` checks the tar by its sha256
-  and its names, `payload.sh` assembles the payload from it, then `build-app.sh`, the contents report, and the app as
-  `scripts/app-zip.sh`'s zip. When the run publishes, the app carries the channel's feed and public Sparkle key
+  and its names, `payload.sh` assembles the payload from it, then `build-app.sh`, and the app as `scripts/app-zip.sh`'s
+  zip. When the run publishes, the app carries the channel's feed and public Sparkle key
   (`PI_FEED_URL`, `PI_SPARKLE_PUBLIC_KEY`: the nightly's `nightly`, a dispatch's `channel`, `nightly` or `test`) and
   has an updater; otherwise it has none.
 - `sign`, when the run publishes and `test-app`, `test-scripts` and `build-app` passed: signs the app under the signing
@@ -332,9 +328,7 @@ own commit, and on main signs and publishes it. Its jobs, in order, each on a fr
 - `publish-cli`, for `nightly` only and once `test-app`, `test-scripts` and `build-pi-roam` passed, publishes the same
   build's pieces to dl's `pi-roam` (`apps/p4/docs/install.md`, "The build"); neither publish waits for the other.
 
-A `test` dispatch publishes none of the pieces; the tar stays an artifact of about 360 MB for 30 days. A run that fails
-after the app published (`publish-cli`, say) is red, and the next contents diff skips it as its baseline
-(`previous-contents.sh` takes only successful runs).
+A `test` dispatch publishes none of the pieces; the tar stays an artifact of about 360 MB for 30 days.
 
 The nightly schedule, pull requests and pushes are paused; the workflow runs only when dispatched:
 
@@ -379,39 +373,28 @@ The app moves between the jobs as `scripts/app-zip.sh`'s zip, checked by its sha
 `Pi Roam.app/`) before it is unpacked into a fresh folder; Pi Roam's build as `pi-roam-build.tar`, which `build-app`
 and `publish-cli` check the same way with `scripts/unpack-build.sh` (only the manifest and its pieces, no link); the
 signing keychain is `scripts/keychain.sh`'s. A run leaves `pi-roam-build.tar` (30 days when it publishes, else 7),
-`Pi-Roam-unsigned.zip` (7 days), `pi-roam-model-data` (3 days) and `Pi-contents-build` (90 days); a run that signs
-also `Pi-Roam.dmg` (30 days) and `Pi-contents` (90 days); every run `build-daemons`' `pi-env-*` daemons (the
-repository's default retention), which `build-pi-roam` takes. The
-files have no space in their names, unlike the app: dl takes none (earendil-pkg's `src/dl/names.ts`), and one name
-serves the build, CI and dl.
+`Pi-Roam-unsigned.zip` (7 days) and `pi-roam-model-data` (3 days); a run that signs also `Pi-Roam.dmg` (30 days) and
+`Pi-contents` (90 days); every run `build-daemons`' `pi-env-*` daemons (the repository's default retention), which
+`build-pi-roam` takes. The files have no space in their names, unlike the app: dl takes none (earendil-pkg's
+`src/dl/names.ts`), and one name serves the build, CI and dl.
 
 ### The contents report
 
-The signing checks say the app is ours, intact and accepted by Gatekeeper, not what it holds. The contents report
-says that, file by file, and what changed since the last signed build (`scripts/contents.sh`, ERNDL-1089).
-`build-app` writes it for the unsigned app before uploading anything (`Pi-contents-build`), `verify` for the signed app
-(`Pi-contents`); both keep it 90 days and show it in the job's summary. Each is compared with the report of its own
-kind (signing alone adds the app's code seal and the payload's MANIFEST) from the newest successful run of
-`pi-roam-mac-release.yml` on main created before this run that signed (it holds `Pi-contents`) and whose reports have
-not expired, of either channel (`scripts/previous-contents.sh`), or of the file's former name, `p4-mac-release.yml`,
-whose runs GitHub keeps under it. Without such a run there is no diff.
-
-- `files.tsv`, `packages.tsv`, `native.tsv`, `report.json` and `summary.md`, as `scripts/contents.ts`'s header
-  describes them.
-- **Rules that fail the job:** native code that no list pins or that `lipo` cannot read. Sizes and file counts are
-  tracked, not limited (owner, 2026-12-12): the diff says how each component moved; the DMG's 150 MB is `dmg.sh`'s and
-  verify's.
-- **A notice:** third-party packages at versions the checkout's `package-lock.json` does not hold.
-- **The diff** (`diff.md`, its baseline found by `scripts/previous-contents.sh`) warns, never fails, on what a person
-  should look at, native code first; `scripts/contents.ts`'s header lists the warnings.
+The signing policy decides what ships; the contents report says what it holds, file by file, and what changed since
+the channel's current build (`scripts/contents.sh`, ERNDL-1089). `verify` writes it for the signed app it copied out of
+the DMG (`Pi-contents`, kept 90 days) and shows it in the job's summary: every file and link with its size, mode and
+sha256 (`files.tsv`), every package of the payload with its version (`packages.tsv`), the code `sign-app.sh` signs
+with its architectures, identifier, team and entitlements (`code.tsv`), and the totals of each part (`summary.md`). Its
+diff compares with the report of the run that published the channel's current build, which the channel names (`run`
+in its JSON): the parts' sizes, the packages added, removed or at another version, the code whose signature changed,
+and the files added and removed. It never fails the job: sizes are tracked, not limited (owner, 2026-12-12), and the
+DMG's 150 MB is `dmg.sh`'s and `verify`'s.
 
 There is no secret scan of the app (owner, 2026-12-10): what it holds comes from the repository, which GitHub's secret
 scanning covers, and from npm, which is public; the build job has no secret.
 
-To compare two releases by hand: `gh run download <run> -n Pi-contents -D <folder>` for each, then
-`node scripts/contents.ts diff <older> <newer>`; to report on a local build: `scripts/contents.sh "build/Pi Roam.app"
-<folder> Pi-contents-build` (the diff needs `gh`'s sign-in). Both need Node 26 (CI's, from `scripts/pins/pins.env`), and
-so do the scripts' tests (`scripts/test-scripts.sh`).
+To report on a local build: `scripts/contents.sh "build/Pi Roam.app" build/dist/Pi-Roam.dmg
+https://dl.earendil.com/pi-mac-dev/nightly <folder>` (the diff needs `gh`'s sign-in).
 
 ## Updates
 

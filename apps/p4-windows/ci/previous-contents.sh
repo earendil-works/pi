@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Downloads the contents report (Package/contents.ps1, artifact <name>) of the newest signed nightly before this run
-# (ERNDL-1710), as apps/p4-mac/scripts/previous-contents.sh does for the macOS app: the newest run of
-# pi-roam-windows-release.yml on main that succeeded, was started by the schedule or a dispatch, started before this run
-# (never this run; a re-run of an old run gets an older baseline), and whose artifact has not expired. Prints that run's
-# id; nothing when there is none (the first report, or none kept in 90 days). A failed query fails the script.
+# (ERNDL-1710): the newest run of pi-roam-windows-release.yml on main that succeeded, was started by the schedule or a
+# dispatch, started before this run (never this run; a re-run of an old run gets an older baseline), and whose artifact
+# has not expired. Prints that run's id; nothing when there is none (the first report, or none kept in 90 days). A
+# failed query fails the script.
 # pi-roam-windows-ci.yml's runs ask too, for their diff; their test-signed reports are never a baseline.
 #
 #   GH_TOKEN=<token with actions: read> ci/previous-contents.sh <name> <folder>   (the folder must not exist)
