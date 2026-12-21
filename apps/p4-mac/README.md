@@ -74,8 +74,9 @@ answer, the switches' choices). The page's side of the bridge is tested in Pi Ro
 
 `scripts/test-pikit.sh` runs `swift test` (arguments passed on, `--filter` for one suite) and fails unless Swift
 Testing reported a run that passed (its header says why). `scripts/test-scripts.sh` runs the release scripts' tests,
-Bash files in `scripts/test/` (one per script), each test under `scripts/bounded 300`, on fixtures made from Sparkle's
-package artifact; the scripts' tests in Swift are `PiKit/Tests/Scripts/`, which `test-pikit.sh` runs.
+Bash files in `scripts/test/` (one per script), each test in a shell of its own under `scripts/bounded 300`, as many at
+a time as the Mac has cores, on fixtures made from Sparkle's package artifact. Each test makes its own fixtures: an app
+carries its test's stand-in feed, whose port differs from test to test.
 
 The checks of the sources, which CI's test job runs too:
 

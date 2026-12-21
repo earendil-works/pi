@@ -1,11 +1,11 @@
 #!/usr/bin/python3 -I
 # A stand-in of dl.earendil.com and of GitHub's OIDC token endpoint on the loopback, for the publishing scripts' tests
-# (scripts/test/appcast.sh, publish-app.sh, publish-cli.sh and contents.sh; ERNDL-1384). It serves the folder <root>
-# and writes its port to <port file> once it listens; it ends when the shell that started it does.
+# (scripts/test/appcast.sh, publish-app.sh, publish-cli.sh, contents.sh and channel.sh; ERNDL-1384). It serves the
+# folder <root> and writes its port to <port file> once it listens; it ends when the shell that started it does.
 #
 #   GET /token?…&audience=<origin>   {"value": "token-<n>"}, a new token each time
-#   GET <path>                       <root>/<path>.serve if there is one, else <root>/<path>; 404
-#                                    {"error": "Not found"} for no file
+#   GET <path>                       <root>/<path>.serve if there is one, else <root>/<path>; for no file 404 with
+#                                    <root>/<path>.404 if there is one, else {"error": "Not found"}
 #   PUT <path>?sha=<commit>          stores the body at <root>/<path>; 400 when the body is not its x-content-sha256; a
 #                                    feed (.xml, .json) answers {"sha", "version"} from <root>/winner (else the PUT's
 #                                    commit) and <root>/version, a file 201
@@ -66,7 +66,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         name = url.path.lstrip("/")
         body = read(name + ".serve", read(name))
         if body is None or os.path.isdir(os.path.join(ROOT, name)):
-            return self.answer(404, {"error": "Not found"})
+            return self.answer(404, read(name + ".404", {"error": "Not found"}))
         self.answer(200, body)
 
     # The request's URL, query and body, logged as `<method> <path><kind> <authorization>`; a status failures.json

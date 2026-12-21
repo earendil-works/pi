@@ -86,8 +86,8 @@ appcast() {
 		"$scratch/out-$1"
 }
 
-# Puts what appcast.sh made in $1 on the channel as publish-app.sh does: the files, then the feed; the channel is then at
-# the new DMG's version.
+# Puts what appcast.sh made in $1 on the channel as publish-app.sh does: the files, then the feed; the channel is then
+# at the new DMG's version.
 publish() {
 	local name
 	while read -r name; do
