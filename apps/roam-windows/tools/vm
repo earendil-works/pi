@@ -456,7 +456,12 @@ if (\$LASTEXITCODE) { exit \$LASTEXITCODE }"
 
 # Takes $1, the value of --variant, as the variant (variant.sh's load_variant), else the command is refused.
 set_variant() {
-	PI_VARIANT=${1:-}
+	# An empty value would be load_variant's default, dev: refused, as anything else but dev or public.
+	[ -n "${1:-}" ] || {
+		echo "--variant needs dev or public" >&2
+		exit 2
+	}
+	PI_VARIANT=$1
 	load_variant || exit 2
 }
 
@@ -555,9 +560,11 @@ datetime.datetime(year, day // 100, day % 100, minute // 100, minute % 100)' "$v
 	sync
 	publish_synced win-arm64
 	publish_synced win-x64
-	# pack.ps1 alone names the bundle: the one it wrote, its path on the line `bundle=`.
-	local out code
-	out=$(ps "$TEST_CERTIFICATE
+	# pack.ps1 alone names the bundle: the one it wrote, its path on the last line (`bundle: <path>`), the output shown
+	# as it comes and kept to read that line.
+	local log code
+	log=$(mktemp /tmp/pi-vm-package.XXXXXX)
+	ps "$TEST_CERTIFICATE
 \$channel = @{}
 if ('$FEED') { \$channel = @{ Channel = '$FEED' } }
 & '$REMOTE\\Package\\sign.ps1' -Path '$PUBLISH\\win-arm64\\Pi.exe', '$PUBLISH\\win-x64\\Pi.exe' -Thumbprint \$cert.Thumbprint
@@ -565,13 +572,17 @@ if ('$FEED') { \$channel = @{ Channel = '$FEED' } }
 \$bundles = @(Get-ChildItem '$PACKAGE' -Filter *.msixbundle -File)
 if (\$bundles.Count -ne 1) { throw ('pack.ps1 wrote ' + \$bundles.Count + ' bundles, not one') }
 & '$REMOTE\\Package\\sign.ps1' -Path \$bundles[0].FullName -Thumbprint \$cert.Thumbprint
-'bundle=' + \$bundles[0].FullName" | tr -d '\r') || {
-		code=$?
-		printf '%s\n' "$out"
+'bundle: ' + \$bundles[0].FullName" | tee "$log" || {
+		code=${PIPESTATUS[0]}
+		rm -f "$log"
 		exit "$code"
 	}
-	grep -v '^bundle=' <<<"$out" || true
-	BUNDLE=$(sed -n 's/^bundle=//p' <<<"$out")
+	BUNDLE=$(tail -1 "$log" | tr -d '\r' | sed -n 's/^bundle: //p')
+	rm -f "$log"
+	[ -n "$BUNDLE" ] || {
+		echo "package: pack.ps1's bundle not named" >&2
+		exit 1
+	}
 }
 
 # Installs the bundle in the desktop session, as the person would (tools/install-package.ps1), which holds the lock
