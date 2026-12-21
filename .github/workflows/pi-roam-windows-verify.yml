@@ -203,13 +203,13 @@ jobs:
           retention-days: ${{ inputs.signed && 90 || 30 }}
           if-no-files-found: warn
 
-      # The package's tests (README, "Tests"), but the one that asserts an install without admin rights: the runner
-      # runs as an administrator with UAC off (GitHub's runner reference).
+      # The package's tests (README, "Tests"), but those that need a limited token (category LimitedToken: the install
+      # without admin rights): the runner runs as an administrator with UAC off (GitHub's runner reference).
       - name: The package's tests
         env:
           PI_FEED: ${{ inputs.channel-url }}
         run: |
           $env:PI_BUNDLE = "$env:RUNNER_TEMP\in\$env:BUNDLE"
           dotnet test Pi.UITests -v:minimal --logger 'console;verbosity=normal' `
-            --filter 'TestCategory=Package&Name!=TheBundleInstallsForThePersonWithoutAdminRightsAsPiByEarendil'
+            --filter 'TestCategory=Package&TestCategory!=LimitedToken'
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
