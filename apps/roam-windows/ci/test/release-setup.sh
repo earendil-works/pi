@@ -345,6 +345,32 @@ test_azure_reuses_an_app_credential_and_assignment_made_before() {
 	[ "$(calls " create ")" = 0 ] || fail "made a second: $(cat "$scratch/state/log")"
 }
 
+test_the_app_of_before_renamed_keeps_its_client_id_and_its_old_credential_is_named_unexpected() {
+	stand_ins
+	local az="$scratch/state/az" said
+	# The identity of before the variants, its app renamed to the script's: its credential for pi-windows-release, its
+	# role on the profile.
+	jq -n --arg client "$client" '[{ displayName: "earendil-works/pi pi-roam-windows", appId: $client }]' \
+		>"$az/apps.json"
+	jq -n --arg client "$client" '[{ appId: $client, id: "principal" }]' >"$az/sps.json"
+	jq -n --arg client "$client" --argjson old "$(credential pi-windows-release)" \
+		'[{ app: $client, name: "pi-windows-release" } + $old]' >"$az/credentials.json"
+	jq -n --arg scope "$account_id/certificateProfiles/earendil-public" --arg role "$role" '[{ id: "assignment",
+		principalId: "principal", scope: $scope,
+		roleDefinitionId: "/providers/Microsoft.Authorization/roleDefinitions/\($role)" }]' >"$az/assignments.json"
+	said="$(expect_success release_setup azure)"
+	[[ "$said" == *"$(variables_commands "$client")"* ]] || fail "not the old client ID: $said"
+	[ "$(calls " create ")" = 2 ] || fail "made more than the two credentials: $(cat "$scratch/state/log")"
+	jq -e 'map(.name) == ["pi-windows-release", "pi-roam-windows-dev-release", "pi-roam-windows-release"]' \
+		"$az/credentials.json" >/dev/null || fail "credentials: $(cat "$az/credentials.json")"
+	release_setup environments >/dev/null
+	said="$(expect_success release_setup status)"
+	local old="repo:earendil-works/pi:environment:pi-windows-release"
+	grep -qxF "  federated credential pi-windows-release: unexpected, for $old (remove it unless it is wanted)" \
+		<<<"$said" || fail "the old credential not named: $said"
+	[ "$(grep -c "unexpected" <<<"$said")" = 1 ] || fail "others named unexpected: $said"
+}
+
 test_azure_refuses_a_credential_named_for_an_environment_but_for_another_subject() {
 	stand_ins
 	local az="$scratch/state/az"

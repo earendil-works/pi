@@ -6,22 +6,32 @@
 # token for the identity's token (a federated credential per environment), so each environment holds three IDs and no
 # secret, and this script handles IDs and names only. The environments' names are the workflow's DEV_ENVIRONMENT
 # (pi-roam-windows-dev-release: Pi Roam Dev's nightly and test) and PUBLIC_ENVIRONMENT (pi-roam-windows-release: Pi
-# Roam's stable). Two people run it:
+# Roam's stable). Two people run it, in this order (README, "CI"):
 #
-#   an admin of the repository (GitHub), first and last:
+#   1. someone who may register apps in the Azure tenant, once, where the signing identity of before the variants
+#      exists: rename its app registration to this script's (APP_NAME), so azure reuses it and its client ID stays:
+#        az ad app update --id <its client ID> --display-name "earendil-works/pi pi-roam-windows"
+#   2. an admin of the repository (GitHub):
 #     ci/release-setup.sh environments     create both environments, deploying from main only; the public one with the
 #                                          signed-in gh user among its required reviewers (self-review allowed, so one
 #                                          person can approve their own run; more reviewers in the repository's
 #                                          Settings, Environments), the dev one with none set here
-#     then each environment's variables AZURE_CLIENT_ID, AZURE_TENANT_ID and AZURE_SUBSCRIPTION_ID with
-#     `gh variable set`, as azure prints the commands with the IDs
-#   someone who may register apps in the Azure tenant and assign roles on the profile, after `az login`:
+#   3. someone who may register apps in the Azure tenant and assign roles on the profile, after `az login`:
 #     ci/release-setup.sh azure            check the account and the profile (Active, its subject, the account's URI),
-#                                          then make or reuse the app registration, its service principal, its
-#                                          federated credential for each environment and its role on the profile
-#   anyone:
-#     ci/release-setup.sh status           what is set up, by name (with az signed in, the Azure side too, and
-#                                          whether the workflow's constants are the account's and the profile's)
+#                                          then make or reuse the app registration (renamed in 1: the client ID it
+#                                          prints is that app's), its service principal, its federated credential for
+#                                          each environment and its role on the profile
+#   4. the admin: each environment's variables AZURE_CLIENT_ID, AZURE_TENANT_ID and AZURE_SUBSCRIPTION_ID with
+#      `gh variable set`, as azure prints the commands with the IDs
+#   5. anyone:
+#     ci/release-setup.sh status           what is set up, by name (with az signed in, the Azure side too: any
+#                                          federated credential of the app but the two named unexpected, and whether
+#                                          the workflow's constants are the account's and the profile's)
+#   6. last, once the variants publish: retire what was before them, by hand. The app's federated credential
+#      pi-windows-release (az ad app federated-credential delete --id <client ID> --federated-credential-id
+#      pi-windows-release), then the environments pi-windows-release and pi-windows-nightly-publish (gh api -X DELETE
+#      repos/earendil-works/pi/environments/<name>): dl's pi-windows-dev then has no environment it takes a publish
+#      from, frozen for the installed packages of before the variants that read its feed.
 #
 # Each part can run again: what is set up already stays, and it says so. REPO overrides the repository (default
 # earendil-works/pi), ARTIFACT_SIGNING_ACCOUNT and ARTIFACT_SIGNING_PROFILE the account and the profile (default
@@ -118,7 +128,9 @@ protect() {
 		esac
 	fi
 	if [ "$2" != null ]; then
-		if [ "$reviewed" = true ]; then echo "$1: you among its required reviewers, self-review allowed (unchanged)"; else
+		if [ "$reviewed" = true ]; then
+			echo "$1: you among its required reviewers, self-review allowed (unchanged)"
+		else
 			echo "$1: you added to its required reviewers, self-review allowed (more in the repository's Settings," \
 				"Environments, $1, Required reviewers)"
 		fi
@@ -181,8 +193,8 @@ azure() {
 		if [ -z "$credential" ]; then
 			az ad app federated-credential create --id "$app_id" -o json --parameters "$(jq -cn \
 				--arg name "$environment" --arg issuer "$ISSUER" --arg subject "$(token_subject "$environment")" \
-				--arg audience "$AUDIENCE" '{ name: $name, issuer: $issuer, subject: $subject, audiences: [$audience] }')" \
-				>/dev/null
+				--arg audience "$AUDIENCE" \
+				'{ name: $name, issuer: $issuer, subject: $subject, audiences: [$audience] }')" >/dev/null
 			echo "  federated credential $environment: created, for $(token_subject "$environment")"
 		else
 			echo "  federated credential $credential: for $(token_subject "$environment") (unchanged)"
@@ -329,6 +341,10 @@ status() {
 		find_credential "$environment"
 		echo "  federated credential for $(token_subject "$environment"): ${credential:-missing}"
 	done
+	az ad app federated-credential list --id "$app_id" -o json | jq -r --arg issuer "$ISSUER" \
+		--arg dev "$(token_subject "$DEV_ENVIRONMENT")" --arg public "$(token_subject "$PUBLIC_ENVIRONMENT")" \
+		'.[] | select(.issuer != $issuer or (.subject != $dev and .subject != $public))
+		| "  federated credential \(.name): unexpected, for \(.subject) (remove it unless it is wanted)"'
 	find_assignment
 	if [ -n "$assignment" ]; then echo "  role $ROLE_NAME on $PROFILE: assigned"; else
 		echo "  role $ROLE_NAME on $PROFILE: missing"

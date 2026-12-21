@@ -469,18 +469,36 @@ is Active, prints its subject and the account's URI and compares them, the accou
 reuses the app registration, its service principal, the federated credential for each environment and the role
 Artifact Signing Certificate Profile Signer on the profile, and prints the `gh variable set` commands with the IDs for
 both environments, which the admin runs. `ci/release-setup.sh status` shows what is set up (each environment's branch
-policy, reviewers and variables; the app, its credentials and its role), and compares the workflow's constants as
-`azure` does; every part can run again and changes only what is missing.
+policy, reviewers and variables; the app, its two credentials, any other credential of it as unexpected, and its
+role), and compares the workflow's constants as `azure` does; every part can run again and changes only what is
+missing. GitHub's environment names ignore case: `environments` and `status` refuse an environment named in another
+case than the workflow's, which a change would reach with its reviewers unseen.
 
-To set up the variants' release, in this order:
+To set up the variants' release, in this order (`ci/release-setup.sh`'s header too). The Azure side reuses the
+signing identity made before the variants (app registration `earendil-works/pi pi-windows-release`, client ID
+`74167ed3-882b-42be-85f7-58c5a681c304`), renamed, so its client ID and the variables' values stay:
 
 ```sh
-ci/release-setup.sh environments   # an admin of the repository
-ci/release-setup.sh azure          # someone with rights in the Azure tenant, after az login
-# the admin: the six `gh variable set` commands azure printed, AZURE_CLIENT_ID, AZURE_TENANT_ID and
-# AZURE_SUBSCRIPTION_ID for pi-roam-windows-dev-release and for pi-roam-windows-release
-ci/release-setup.sh status         # anyone
+# 1. someone with rights in the Azure tenant: the app registration renamed to the script's name
+az ad app update --id 74167ed3-882b-42be-85f7-58c5a681c304 --display-name "earendil-works/pi pi-roam-windows"
+# 2. an admin of the repository
+ci/release-setup.sh environments
+# 3. someone with rights in the Azure tenant, after az login: it reuses the renamed app, and the client ID it prints
+#    must be 74167ed3-882b-42be-85f7-58c5a681c304
+ci/release-setup.sh azure
+# 4. the admin: the six `gh variable set` commands azure printed, AZURE_CLIENT_ID, AZURE_TENANT_ID and
+#    AZURE_SUBSCRIPTION_ID for pi-roam-windows-dev-release and for pi-roam-windows-release
+# 5. anyone: it names the old federated credential pi-windows-release unexpected until step 6
+ci/release-setup.sh status
+# 6. last, once the variants publish: what was before them retired, the old credential, then the old environments
+az ad app federated-credential delete --id 74167ed3-882b-42be-85f7-58c5a681c304 \
+  --federated-credential-id pi-windows-release
+gh api -X DELETE repos/earendil-works/pi/environments/pi-windows-release
+gh api -X DELETE repos/earendil-works/pi/environments/pi-windows-nightly-publish
 ```
+
+Without `pi-windows-nightly-publish`, dl's `pi-windows-dev` takes no publish any more: it stays as it is for the
+installed packages of before the variants (`Earendil.PiDev`), which read its feed and get no update to either variant.
 
 - `ci/publish-zip.ps1`: the publish folders, debug symbols included, between the build job and the jobs that sign them
   or keep their symbols, checked by SHA-256 and entry by entry before anything is written.
