@@ -78,10 +78,10 @@ import {
 	clampReasoning,
 } from "./simple-options.ts";
 import {
-	hasExceededStrictToolLimits,
-	isStrictToolLimitErrorMessage,
-	markStrictToolLimitsExceeded,
-} from "./strict-tool-limits.ts";
+	haveStrictToolsBeenRejected,
+	markStrictToolsRejected,
+	strictToolRejectionReason,
+} from "./strict-tool-rejections.ts";
 import { splitErrorToolResultImages, transformMessages } from "./transform-messages.ts";
 
 export type BedrockThinkingDisplay = "summarized" | "omitted";
@@ -292,7 +292,7 @@ export const stream: StreamFunction<"bedrock-converse-stream", BedrockOptions> =
 			const inferenceMaxTokens = options.maxTokens ?? (isAnthropicClaudeModel(model) ? model.maxTokens : undefined);
 			const initialSystemMessage = getInitialSystemMessage(normalizedContext.messages);
 			const initialSystemPrompt = initialSystemMessage ? getSystemMessageText(initialSystemMessage) : undefined;
-			let disablePreferredStrictTools = hasExceededStrictToolLimits(options.sessionId);
+			let disablePreferredStrictTools = haveStrictToolsBeenRejected(options.sessionId);
 			let response: ConverseStreamCommandOutput;
 			for (;;) {
 				const tools = convertToolConfig(
@@ -327,18 +327,19 @@ export const stream: StreamFunction<"bedrock-converse-stream", BedrockOptions> =
 						disablePreferredStrictTools ||
 						!tools.hasPreferredStrictTools ||
 						!(error instanceof BedrockRuntimeServiceException) ||
-						error.name !== "ValidationException" ||
-						!isStrictToolLimitErrorMessage(error.message)
+						error.name !== "ValidationException"
 					) {
 						throw error;
 					}
+					const reason = strictToolRejectionReason(error.message);
+					if (reason === undefined) throw error;
 					disablePreferredStrictTools = true;
-					markStrictToolLimitsExceeded(options.sessionId);
+					markStrictToolsRejected(options.sessionId);
 					appendAssistantMessageDiagnostic(output, {
 						type: "bedrock_strict_tools_fallback",
 						timestamp: Date.now(),
 						error: { message: error.message },
-						details: { reason: "strict_tool_limits_exceeded" },
+						details: { reason },
 					});
 				}
 			}
