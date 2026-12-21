@@ -32,7 +32,7 @@ import {
 	type Static,
 } from "@earendil-works/p4/v1";
 import { type MachineId, MachineRow, Machines, MachineV1, ThisDevice } from "@earendil-works/p4/v1/environments";
-import { Files, type FilesReach } from "@earendil-works/p4/v1/files";
+import { Files, type FilesReach, type NearestFolder } from "@earendil-works/p4/v1/files";
 import { ids } from "@earendil-works/p4/v1/testing";
 import {
 	type PageStandIns,
@@ -173,6 +173,7 @@ function opened(
 	agentTicks: readonly string[] = ["read", "configure"],
 	location?: LocationChoiceOrNull,
 	machines: StandIn = SERVED,
+	nearest: (path: string) => NearestFolder | Promise<NearestFolder> = nearestOf,
 ): Promise<PageStandIns> {
 	const defaults =
 		location === undefined
@@ -213,7 +214,7 @@ function opened(
 					case "makeFolder":
 						return (args as { readonly path: string }).path;
 					case "nearestFolder":
-						return nearestOf((args as { readonly path: string }).path);
+						return nearest((args as { readonly path: string }).path);
 					case "moveLocation":
 						return null;
 					case "search":
@@ -268,6 +269,14 @@ function completed({ folder }: { readonly folder: string }) {
 		],
 		partial: lastName(folder) === "big",
 	};
+}
+
+/** A prior prefix can find the same folder. Wait for the answer to the whole query before picking it. */
+async function foundFolder(title: string): Promise<void> {
+	await waitFor(() => {
+		assert.deepEqual(rows(), [title]);
+		assert.ok(document.querySelector("[data-command-menu] [data-command-row][data-disabled]") === null);
+	});
 }
 
 /** The menu's field. */
@@ -419,7 +428,7 @@ describe("Change location… on the start screen", () => {
 		await openMenu(page, "Change location…");
 		await pick(page, "Change location…");
 		await page.user.type(field(), "proj");
-		await waitFor(() => assert.deepEqual(rows(), ["~/dev/proj"]));
+		await foundFolder("~/dev/proj");
 		assert.deepEqual(asked(page, "search").at(-1), { folder: "/home/box", query: "proj", only: "folders" });
 		await pick(page, "~/dev/proj");
 		await waitFor(menuClosed);
@@ -443,6 +452,44 @@ describe("Change location… on the start screen", () => {
 		await waitFor(() => assert.equal(picked.length, 1));
 		assert.deepEqual(picked, [folderOn(device, "/home/this/code")]);
 		assert.deepEqual(asked(page, "folder"), [{ path: "/home/this/code" }]);
+	});
+
+	it("keeps the previous listing disabled until the machine answers, even when typing back to the same path", async () => {
+		const longer = Promise.withResolvers<NearestFolder>();
+		const again = Promise.withResolvers<NearestFolder>();
+		let repeated = false;
+		page = await opened(undefined, undefined, SERVED, (path) => {
+			if (path === "/home/this/cod") return longer.promise;
+			if (path === "/home/this/co" && repeated) return again.promise;
+			return nearestOf(path);
+		});
+		page.render(<Start value={null} />);
+		await openMenu(page, "Change location…");
+		await pick(page, "Change location…");
+		await page.user.type(field(), "~/co");
+		const listing = ["~/code", "Create ~/co"];
+		await waitFor(() => assert.deepEqual(rows(), listing));
+		repeated = true;
+		const disabled = () => document.querySelectorAll("[data-command-menu] [data-command-row][data-disabled]").length;
+		try {
+			await page.user.keyboard("d");
+			await waitFor(() => assert.deepEqual(asked(page!, "nearestFolder").at(-1), { path: "/home/this/cod" }));
+			assert.deepEqual(rows(), listing, "neither a speculative Use nor Create for the new path");
+			assert.equal(disabled(), 2);
+			await page.user.keyboard("{Backspace}");
+			await waitFor(() => assert.deepEqual(asked(page!, "nearestFolder").at(-1), { path: "/home/this/co" }));
+			assert.deepEqual(rows(), listing);
+			assert.equal(disabled(), 2, "the earlier Create is still stale");
+		} finally {
+			// The folder appeared in the meantime. The superseded answer must not replace this listing.
+			again.resolve({ missing: [] });
+			longer.resolve({ missing: ["cod"] });
+		}
+		await waitFor(() => assert.deepEqual(rows(), ["Use ~/co", "~/code"]));
+		assert.equal(disabled(), 0);
+		await pick(page, "~/code");
+		await waitFor(() => assert.deepEqual(picked, [folderOn(device, "/home/this/code")]));
+		assert.deepEqual(asked(page, "makeFolder"), []);
 	});
 
 	it("offers Create for a typed path not there, after the folders its start names; a pick makes it, then hands it over", async () => {
@@ -586,7 +633,7 @@ describe("Change location… on the start screen", () => {
 		await pick(page, "Change location…");
 		await waitFor(() => assert.deepEqual(chips(), ["page:Change location", "own:box", "own:proj"]));
 		await page.user.type(field(), "dev");
-		await waitFor(() => assert.deepEqual(rows(), ["dev/proj"], "said below the place's folder"));
+		await foundFolder("dev/proj");
 		assert.deepEqual(asked(page, "search").at(-1), { folder: "/home/box/proj", query: "dev", only: "folders" });
 		await page.user.clear(field());
 		await page.user.type(field(), "dev/c");
@@ -608,7 +655,7 @@ describe("Change location… on the start screen", () => {
 		await page.user.keyboard("{Backspace}");
 		await waitFor(() => assert.deepEqual(chips(), ["page:Change location", "own:box"]));
 		await page.user.type(field(), "dev");
-		await waitFor(() => assert.deepEqual(rows(), ["~/dev/proj"]));
+		await foundFolder("~/dev/proj");
 		assert.deepEqual(asked(page, "search").at(-1), { folder: "/home/box", query: "dev", only: "folders" });
 	});
 
@@ -619,7 +666,7 @@ describe("Change location… on the start screen", () => {
 		await pick(page, "Change location…");
 		await waitFor(() => assert.deepEqual(chips(), ["page:Change location", "own:this"]));
 		await page.user.type(field(), "dev");
-		await waitFor(() => assert.deepEqual(rows(), ["~/dev/proj"]));
+		await foundFolder("~/dev/proj");
 		assert.deepEqual(asked(page, "search").at(-1), { folder: "/home/this", query: "dev", only: "folders" });
 	});
 
@@ -630,7 +677,7 @@ describe("Change location… on the start screen", () => {
 		await pick(page, "Change location…");
 		await waitFor(() => assert.deepEqual(chips(), ["page:Change location", "own:box", "own:proj-wt"]));
 		await page.user.type(field(), "dev");
-		await waitFor(() => assert.deepEqual(rows(), ["dev/proj"]));
+		await foundFolder("dev/proj");
 		assert.deepEqual(asked(page, "search").at(-1), { folder: "/home/box/proj-wt", query: "dev", only: "folders" });
 		await page.close(context);
 		page = await opened();
@@ -654,7 +701,7 @@ describe("Change location… on the start screen", () => {
 		await waitFor(() => assert.ok(rows().includes("Home"), rows().join(", ")));
 		assert.deepEqual(chips(), ["page:Change location", "own:box"], "a scratch folder is no base");
 		await page.user.type(field(), "dev");
-		await waitFor(() => assert.deepEqual(rows(), ["~/dev/proj"]));
+		await foundFolder("~/dev/proj");
 		assert.deepEqual(asked(page, "search").at(-1), { folder: "/home/box", query: "dev", only: "folders" });
 	});
 

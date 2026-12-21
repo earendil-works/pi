@@ -40,7 +40,7 @@ export const CommandGroup = commandsWeb.component<{ readonly title: MessageData;
  * One choice on a menu page. `onPick`: a pick (a press, Enter) closes the menu, gives the focus back to where it was
  * and runs it; an answer with `page` opens the menu again on that page (Backspace in the empty field goes back up).
  * `onContinue`: the choice goes on within the page (a folder's subfolders, another machine): Tab on it runs it, and so
- * does a pick of a choice without `onPick`; the menu stays open.
+ * does a pick of a choice without `onPick`; the menu stays open. A `disabled` choice does neither.
  */
 export const CommandItem = commandsWeb.component<CommandItemProps>("command-item");
 
@@ -56,6 +56,7 @@ export const CommandResultContent = commandsWeb.component<CommandResultContentPr
 
 /** What a choice on a menu page does (see `CommandItem`): a pick, a continue, or both. */
 export type CommandItemProps = {
+	readonly disabled?: boolean | undefined;
 	readonly title: string;
 	readonly hint?: string | undefined;
 	readonly icon?: ComponentType | undefined;

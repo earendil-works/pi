@@ -616,7 +616,9 @@ folder (`Files.search` with `only: "folders"`), a path typed (`~/code/`, a full 
 lists that folder's subfolders (`Files.complete`) under "Use <path>" (a path the machine says isn't there,
 `Files.nearestFolder`, asked only for a person with Use on it: after them "Create <path>", its hint how many folders
 it makes past one, its pick making them, `Files.makeFolder`), and Tab on a folder (`onContinue`) types its path to go
-into it, as Browse… does for the current folder. The base is the folder the location works in on the
+into it, as Browse… does for the current folder. While the next search or listing of the same folder runs, the last
+answer stays visible but disabled, including its Use or Create. Only the new answer can be picked or continued.
+The base is the folder the location works in on the
 machine shown (a worktree, a folder picked at Global), or the preset's folder where it lies below that or is a scratch
 folder (below the machine's scratch root, `Files`' `home` read's `scratch`); a second chip after the machine's
 (Backspace takes it away first), the folders below it said by their path there (`apps/p4`); none at the home, or once
