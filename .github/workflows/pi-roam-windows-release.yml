@@ -174,7 +174,7 @@ jobs:
           [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::A signed build runs on main only"; exit 1; }
           channel="${INPUT_CHANNEL:-nightly}"
           source apps/roam-windows/Package/variant.sh
-          variant="$(channel_variant "$channel")"
+          variant="$(channel_variant "$channel")" || { echo "::error::No channel $channel"; exit 1; }
           dl_app="$(variant_value DL_APP "$variant")"
           [ "$channel" != stable ] || [ -n "$INPUT_SHA" ] ||
             { echo "::error::stable publishes only the commit a dispatch names: run it with -f sha=<commit>"; exit 1; }
