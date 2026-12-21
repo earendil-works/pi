@@ -106,7 +106,7 @@ env:
   DEV_SPARKLE_PUBLIC_KEY: /rnLd1LHVu9oVlTPhqJVh6JFGEqmXDrceoiU2ZpAA6Y=
   PUBLIC_DL_APP: pi-roam-mac
   PUBLIC_ENVIRONMENT: pi-roam-mac-release
-  PUBLIC_SPARKLE_PUBLIC_KEY: none (release-keys.sh public make-sparkle-key)
+  PUBLIC_SPARKLE_PUBLIC_KEY: zvLSCXSJ4eJdULUcNTgW4Yu4OLdNp2mKgRJQ3OdJJZY=
 
 defaults:
   run:
