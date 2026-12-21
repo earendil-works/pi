@@ -17,6 +17,8 @@ export default defineFacet((_host, self) => {
 	thingPage(self, CounterKind, {
 		title: messages.message("kindTitle"),
 		icon: AddIcon,
+		// Content: people make counters and count in them. A kind whose things shape a place instead (settings, a
+		// service, credentials, machines) is configuration and says `configuration: true` here.
 		views: [
 			{ id: CounterView, title: messages.message("view"), area: "main", component: CounterScreen, read: ["count"] },
 		],

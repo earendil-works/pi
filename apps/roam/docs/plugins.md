@@ -276,6 +276,19 @@ const DocumentKind = markdownDocumentsPlugin.thing("document", {
 | `input` | what a make hands over, checked on the server; never a secret |
 | `seed` | `{ name, input }`: the plugin seeds one in Pi, fixed there (the only one without `make`); server code finds it with `OneThing { kind }`; its fields may take values (and a lock) from the config files through `thingServer`'s `policy.value` (§3, "A seeded kind's values from the files") |
 
+- **Configuration or content: say which on the page.** A kind is *configuration* when its things shape a place and
+  what happens there and below: settings, a service it reaches, credentials, machines, instructions (coding tools,
+  model providers, SSH hosts, a speech service). It is *content* when people make, open and work in its things (a
+  document, a board, a counter). Configuration declares itself in its page registration, one line in `thingPage`:
+
+  ```tsx
+  thingPage(self, SpeechKind, { title, icon, views: [], configuration: true, settings: { component: SpeechSettings } });
+  ```
+
+  Then Pi Roam treats it as configuration: it is shared through its place (no Share of its own on its face), a
+  session's "+ New" folds it under Configuration, and the coding rail's listing of a place's content leaves it out. Content leaves the line
+  out (`false`). A kind with no `thingPage` at all counts as configuration, but one registered without the line is
+  content, so a configuration kind with a Settings part must say so.
 - **One tick lets a party in;** a member no tick gives is there for everyone let in. Put every member under a tick or
   say in a comment why it is plain.
 - **An editing tick gives the reading one** (`write: { gives: ["read", …] }`). Writing without reading is its own tick

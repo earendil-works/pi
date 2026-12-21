@@ -3243,9 +3243,9 @@ See: target [§12](target-api.md#12-approvals-and-policies-a-plugins-hooks),
 
 ### I want a view for my kind, and its piece of the address
 
-`thingPage` registers the kind's title, icon, views and Settings part; each view names what it reads (`read`) and gets
-the thing as the person reads it (`held`: those members' values in `held.data`, what each granted tick lets them do in
-`held.can`) and its piece of the address (`route`). A view declares its piece's shape (`RouteShape`) and changes it
+`thingPage` registers the kind's title, icon, views and Settings part, and whether the kind is configuration; each view
+names what it reads (`read`) and gets the thing as the person reads it (`held`: those members' values in `held.data`,
+what each granted tick lets them do in `held.can`) and its piece of the address (`route`). A view declares its piece's shape (`RouteShape`) and changes it
 with `route.go` (a history step) or `route.replace`; it never writes the address.
 
 ```tsx
@@ -3274,6 +3274,22 @@ import { TALLY_READ, TallyScreen } from "./tally-view.tsx";
     settings: { component: TallySettings, read: SETTINGS_READ },
   });
 ```
+
+A tally is content: people make one and count in it. A kind whose things shape a place instead (settings, a service it
+reaches, credentials, machines: coding tools, model providers, SSH hosts) is configuration, and says so in the same
+call, usually with no views and a Settings part:
+
+```tsx
+  thingPage(self, SpeechKind, {
+    title: messages.message("speech"),
+    icon: CloudIcon,
+    views: [],
+    configuration: true, // shared through its place, folded under Configuration in a session's "+ New"
+    settings: { component: SpeechSettings, read: SPEECH_READ },
+  });
+```
+
+Left out, a registered kind counts as content (`pi:plugins` §2, "Configuration or content").
 ```ts
 // rc-tally/tally-route.ts
 import type { RouteShape } from "@earendil-works/pi-roam/v1/web";
