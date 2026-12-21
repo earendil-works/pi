@@ -13,10 +13,13 @@
 #
 # Each job runs on a fresh runner and gets only the environment it names:
 #   pick      the commit the jobs build and check (still on main), its version (ci/version.sh, from GitHub's record of
-#             the commit), the channel's addresses and the publisher. release and publish check out this workflow's own
-#             revision instead (below).
+#             the commit), the channel's addresses and the publisher. symbols, release and publish check out this
+#             workflow's own revision instead (below).
 #   build     pi-roam-windows-build.yml: `dotnet publish` for win-x64 and win-arm64, both folders in one zip with its
 #             SHA-256. No key.
+#   symbols   the build's debug symbols: every .pdb of both folders, unpacked from the zip as checked
+#             (ci/publish-zip.ps1), kept as the artifact Pi-symbols-<version> for 90 days. No key. Beside release, so it
+#             never delays the signing; publish waits for it.
 #   release   in pi-windows-release: azure/login through OIDC (no stored secret), the Artifact Signing dlib pinned by
 #             SHA-256, ci/sign-pack.ps1 (Pi.exe signed in each folder, every other program checked to be Microsoft's,
 #             packed with the channel's file, the bundle signed). It checks out this workflow's own revision and runs
@@ -215,6 +218,61 @@ jobs:
     permissions:
       contents: read
 
+  # Keeps the build's debug symbols (owner, 2026-12-21): they never go into the app, but a crash dump of this build
+  # becomes a full stack only with this build's very .pdb files, and a Native AOT build cannot be made again byte for
+  # byte. Every .pdb of the zip, under win-arm64\ and win-x64\ as published, in the artifact Pi-symbols-<version> for
+  # 90 days. They come from the build, not from what release signed: signing Pi.exe leaves its debug identity (the GUID
+  # and age a debugger matches a .pdb by) as it was. It runs beside release and holds no key; publish waits for it: a
+  # failed upload fails the run before anything is published, since a published build without its symbols is what this
+  # job prevents.
+  symbols:
+    needs: [pick, build]
+    runs-on: windows-2025
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      # As release: this workflow revision's script unpacks the zip.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          sparse-checkout: apps/roam-windows/ci
+          persist-credentials: false
+
+      - name: Download the publish folders
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.build.outputs.artifact }}
+          path: ${{ runner.temp }}/in
+          skip-decompress: true
+
+      # Each folder's Pi.pdb at least: Pi.exe's, which a crash dump of the app needs.
+      - name: Take the symbols out
+        env:
+          ZIP: ${{ needs.build.outputs.artifact }}
+          SHA256: ${{ needs.build.outputs.sha256 }}
+        run: |
+          ci\publish-zip.ps1 -Unpack "$env:RUNNER_TEMP\in\$env:ZIP" -Sha256 $env:SHA256 -Destination "$env:RUNNER_TEMP\publish"
+          foreach ($runtime in 'win-arm64', 'win-x64') {
+            $folder = "$env:RUNNER_TEMP\publish\$runtime"
+            if (-not (Test-Path -LiteralPath "$folder\Pi.pdb")) { throw "the $runtime build has no Pi.pdb" }
+            foreach ($file in Get-ChildItem -LiteralPath $folder -Recurse -File | Where-Object Extension -eq '.pdb') {
+              $name = $runtime + $file.FullName.Substring($folder.Length)
+              $target = New-Item -ItemType Directory -Force (Split-Path -Parent "$env:RUNNER_TEMP\symbols\$name")
+              Move-Item -LiteralPath $file.FullName $target
+              '{0} {1:N1} MB' -f $name, ($file.Length / 1MB)
+            }
+          }
+
+      - name: Upload the symbols
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Pi-symbols-${{ needs.pick.outputs.version }}
+          path: ${{ runner.temp }}/symbols
+          retention-days: 90
+          if-no-files-found: error
+
   # Signs as Earendil Inc. (ERNDL-1327): pi-roam-windows-ci.yml's sign steps with Artifact Signing in place of the
   # throwaway certificate. Skipped with build when pick found nothing to build.
   release:
@@ -341,10 +399,10 @@ jobs:
 
   # Publishes the verified bundle to its channel on dl.earendil.com (earendil-pkg's README, "dl.earendil.com: desktop
   # apps"). It holds GitHub's OIDC token for dl (no stored upload token) and runs this workflow revision's scripts on
-  # the bundle release made (checked by its SHA-256). One publish per channel at a time, never cut off: dl's guarantees
-  # assume it.
+  # the bundle release made (checked by its SHA-256), once symbols kept the build's debug symbols. One publish per
+  # channel at a time, never cut off: dl's guarantees assume it.
   publish:
-    needs: [pick, release, verify]
+    needs: [pick, release, verify, symbols]
     runs-on: ubuntu-latest
     environment: pi-windows-nightly-publish
     concurrency:

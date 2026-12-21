@@ -334,8 +334,8 @@ Four workflows (ERNDL-1710), each job on a fresh runner, as the macOS app's:
   of the release's steps); pushes to main are paused until the first runs are reliable, so for now a dispatch on main
   makes its commit signable.
 - `.github/workflows/pi-roam-windows-build.yml` is the build both call (`workflow_call`) on a commit's SHA: win-x64 and
-  win-arm64 published with Native AOT on `windows-2025` (ARM64 cross-compiled), both folders in one zip
-  (`ci/publish-zip.ps1`). No key.
+  win-arm64 published with Native AOT on `windows-2025` (ARM64 cross-compiled), both folders as published, their debug
+  symbols (`.pdb`) among them, in one zip (`ci/publish-zip.ps1`). No key.
 - `.github/workflows/pi-roam-windows-verify.yml` is the check both call on a signed bundle: `verify.ps1`, the contents
   report and its diff against the newest signed nightly (on x64), and the package's tests on `windows-2025` (x64) and
   `windows-11-arm` (ARM64), less the one that asserts an install without admin rights (GitHub's runners run as
@@ -349,6 +349,12 @@ Four workflows (ERNDL-1710), each job on a fresh runner, as the macOS app's:
   `earendil-public` (PublicTrust, ERNDL-1353) in the account `earendilcodesigning`, as the profile's subject
   `CN=Earendil Inc, O=Earendil Inc, L=Wilmington, S=Delaware, C=US`: the workflow's constants, which
   `ci/release-setup.sh azure` and `status` check against Azure's.
+
+**Debug symbols** (owner, 2026-12-21) never go into the app, but every signed build's are kept: a tester's crash dump
+becomes a full stack only with that very build's `.pdb` files, and a Native AOT build can't be made again byte for
+byte. The release's job `symbols` takes every `.pdb` of the build's zip, under `win-arm64/` and `win-x64/`, into the
+run's artifact `Pi-symbols-<version>` (the bundle's version), kept 90 days. It runs beside the signing and holds no key;
+publishing waits for it, so no build is published without its symbols. CI's test-signed builds keep none.
 
 `pick` takes the newest commit that main holds (its tip or behind it), whose `ci.yml` run for a push to main succeeded
 and whose `pi-roam-windows-ci.yml` run for a push or a dispatch, from any branch, succeeded (a pull request's run does
@@ -397,8 +403,8 @@ gh variable set AZURE_TENANT_ID --env pi-windows-release --repo earendil-works/p
 gh variable set AZURE_SUBSCRIPTION_ID --env pi-windows-release --repo earendil-works/pi --body f6e5abbb-4f4e-4c0b-865b-6c5a4ff0ada5
 ```
 
-- `ci/publish-zip.ps1`: the publish folders between the build job and the signing job, checked by SHA-256 and entry by
-  entry before anything is written.
+- `ci/publish-zip.ps1`: the publish folders, debug symbols included, between the build job and the jobs that sign them
+  or keep their symbols, checked by SHA-256 and entry by entry before anything is written.
 - `ci/sign-pack.ps1`: the signing job's work, with either certificate: `code.ps1`, each `Pi.exe` signed, `pack.ps1`,
   the bundle signed.
 - `ci/version.sh`: a commit's version, from the committer time GitHub records.

@@ -1,10 +1,10 @@
 # Builds the Windows app of Pi Roam (apps/roam-windows) for one commit, unsigned and unpacked: the build both
 # pi-roam-windows-ci.yml and pi-roam-windows-release.yml run, called by them as a job (ERNDL-1710).
 #
-#   build  `dotnet publish` (Release, Native AOT) for win-x64 and win-arm64 on x64, both folders in one zip
-#          (ci/publish-zip.ps1) uploaded as it is (`archive: false`) for the caller's `retention-days`, with its
-#          SHA-256, which the signing job checks before it unpacks anything. No key, no environment, no secret: it runs
-#          the commit's code and publishes nothing.
+#   build  `dotnet publish` (Release, Native AOT) for win-x64 and win-arm64 on x64, both folders as published, their
+#          debug symbols (.pdb) among them, in one zip (ci/publish-zip.ps1) uploaded as it is (`archive: false`) for
+#          the caller's `retention-days`, with its SHA-256, which a job checks before it unpacks anything. No key, no
+#          environment, no secret: it runs the commit's code and publishes nothing.
 #
 # The caller decides the commit (never a branch, which could move before the job starts). What the package is signed
 # with, its version, publisher and channel are the signing job's: the build knows none of them. A caller grants the job
