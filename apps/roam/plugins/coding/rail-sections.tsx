@@ -563,8 +563,11 @@ const WorkspaceItem = memo(function WorkspaceItem({
 	);
 });
 
-/** What shows below a workspace's row: its level while open (see `WorkspaceItem`), nothing while folded. */
-function Below({ row, model }: PlaceLevelProps) {
+/**
+ * What shows below a workspace's row: its level while open (see `WorkspaceItem`; a pinned session's things too,
+ * `rail-pinned.tsx`), nothing while folded.
+ */
+export function Below({ row, model }: PlaceLevelProps) {
 	const opening = model.state.useOpening(row.workspace);
 	if (row.presence.kind === "inert")
 		return (

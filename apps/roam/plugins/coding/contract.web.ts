@@ -74,8 +74,7 @@ export type RailRow =
 			readonly access: RowAccess | undefined;
 			/**
 			 * The kinds of the things living right there that the reader is let in on (`ChildPresence`'s `kinds`), as its
-			 * level's children list shows them; `undefined` where none says it: an inert place, a session a Selection
-			 * lists (Pinned).
+			 * level's children list or a Selection (Pinned) shows them; `undefined` where none says it: an inert place.
 			 */
 			readonly kinds: readonly KindName[] | undefined;
 	  }

@@ -810,7 +810,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a session folds with all things shown only where something lives there",
 		file: `${C}/rail-model.ts`,
-		find: "return row.kinds === undefined || row.kinds.length > 0;",
+		find: "return (row.kinds?.length ?? 0) > 0;",
 		replace: "return true;",
 		tests: MODEL,
 		fails: "nothing lives there",

@@ -993,7 +993,7 @@ export class Views implements WorldReads {
 
 	/**
 	 * Line `line`'s row in every children list right above it (a view right in its parent: `here`), for every viewer:
-	 * its own access (`ownAccess`) or the kinds living there (`kindsHere`, `#kindsAt`) may have changed.
+	 * its own access (`ownAccess`) may have changed.
 	 */
 	#ownAccessOf(line: WorkspaceLine, touch: (view: View, candidate: Candidate) => void): void {
 		for (const view of this.#here.get(line.parent) ?? []) {
@@ -1004,13 +1004,17 @@ export class Views implements WorldReads {
 	}
 
 	/**
-	 * Workspace `workspace`'s row in every children list right above it: the kinds of the things living there it shows
-	 * (`kindsHere`) may have changed. A row projected as before sends nothing (its list's window diffs it).
+	 * Workspace `workspace`'s row in every view that can hold it (the children list right above it, a Selection over
+	 * it): the kinds of the things living there it shows (`kindsHere`) may have changed. A row projected as before sends
+	 * nothing (its list's window diffs it).
 	 */
 	#kindsAt(workspace: WorkspaceId, touch: (view: View, candidate: Candidate) => void): void {
 		this.#lineKey.workspace = workspace;
 		const line = this.c.workspaces.get(this.#lineKey);
-		if (line !== undefined) this.#ownAccessOf(line, touch);
+		if (line === undefined) return;
+		this.#ancestors(line.pathText, false, (view) => {
+			if (view.selects("line", line.kind)) touch(view, { table: "line", workspace });
+		});
 	}
 
 	/** Forgets every viewer's place keys at and below the workspace with path text `pathText` (index `under`). */

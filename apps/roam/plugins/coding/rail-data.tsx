@@ -114,7 +114,7 @@ export type ShownPins = ReadonlySet<WorkspaceId> | undefined;
 /** What Pinned draws of a Selection row (not the list's sort keys). */
 export type PinnedRow = Pick<
 	SelectionRow<WorkspaceId>,
-	"row" | "kind" | "name" | "parent" | "touchedAt" | "attention" | "summary" | "marks"
+	"row" | "kind" | "name" | "parent" | "touchedAt" | "attention" | "summary" | "kinds" | "marks"
 >;
 
 /** The built-in sections' own reads on the level source, not part of a plugin's LevelSource. */

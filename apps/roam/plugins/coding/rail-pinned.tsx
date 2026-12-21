@@ -16,7 +16,7 @@ import { messages } from "./messages.ts";
 import styles from "./rail.module.css";
 import { type PinnedRow, usePinSource, useShownPins } from "./rail-data.tsx";
 import type { RailModel } from "./rail-model.ts";
-import { MoreItem } from "./rail-sections.tsx";
+import { Below, MoreItem } from "./rail-sections.tsx";
 
 /** The Pinned section, or nothing (see the file's head). */
 export function PinnedSection({ root, model }: { readonly root: WorkspaceId; readonly model: RailModel }) {
@@ -48,21 +48,26 @@ export function PinnedSection({ root, model }: { readonly root: WorkspaceId; rea
 	);
 }
 
-/** A pinned session's item: its row, made again only when its Selection row changes (so its line stays memoized). */
+/**
+ * A pinned session's item: its row, made again only when its Selection row changes (so its line stays memoized), and
+ * its things below it while its fold is open, as a tree row's.
+ */
 const PinnedItem = memo(function PinnedItem({ row, model }: { readonly row: PinnedRow; readonly model: RailModel }) {
 	const railRow = useMemo(() => railRowOf(row), [row]);
 	return (
 		<SideNavigation.Item data-coding-pinned-item={row.row}>
 			<RailRowView model={model} row={railRow} />
+			<Below model={model} row={railRow} />
 		</SideNavigation.Item>
 	);
 });
 
 /**
- * A pinned session's rail row: present (a Selection lists only rows its reader is present in) with the row's facts and
- * marks; its path its parent and itself, all a Selection's row names (`RailRow`).
+ * A pinned session's rail row: present (a Selection lists only rows its reader is present in) with the row's facts,
+ * the kinds living there (it folds by them as a tree row does) and marks; its path its parent and itself, all a
+ * Selection's row names (`RailRow`).
  */
-function railRowOf(row: PinnedRow): RailRow {
+function railRowOf(row: PinnedRow): RailRow & { readonly kind: "workspace" } {
 	const { touchedAt, attention, summary, marks } = row;
 	return {
 		kind: "workspace",
@@ -71,8 +76,8 @@ function railRowOf(row: PinnedRow): RailRow {
 		name: row.name,
 		path: [row.parent, row.row],
 		presence: { kind: "present", touchedAt, attention, summary, marks },
-		// A Selection's row says nothing of the place's own access or what lives there: no mark, no fold of its own.
+		// A Selection's row says nothing of the place's own access: no mark here.
 		access: undefined,
-		kinds: undefined,
+		kinds: row.kinds,
 	};
 }

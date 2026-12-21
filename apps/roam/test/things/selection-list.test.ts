@@ -43,7 +43,7 @@ import { NO_PARENT } from "../../src/things/tables.ts";
 import type { World as Engine } from "../../src/things/world.ts";
 import type { Ref } from "../../src/things/world-view.ts";
 import { eventually } from "../until.ts";
-import { TestArea, TestSession } from "./kinds.ts";
+import { Board, TestArea, TestSession, Tools } from "./kinds.ts";
 import { type World, worldWithEngine } from "./world.ts";
 
 const testNames = plugin("test");
@@ -345,6 +345,41 @@ describe("the server's Selections", () => {
 			holding(ann.principal, { selection: ByPlace.name, workspace: PI_WORKSPACE }, async () => {}),
 			"notGiven",
 		);
+	});
+});
+
+describe("what lives in a row's workspace (`kinds`)", () => {
+	/** The kinds each row of `held` shows, by name: `Name:kind+kind`. */
+	const kindsOf = (held: Held) =>
+		held
+			.rows()
+			.map(({ name, kinds }) => `${name}:${kinds.join("+")}`)
+			.sort()
+			.join();
+
+	it("says a workspace row's kinds as its children row does, live through a Selection deep below too", async () => {
+		const team = await plain(pi, "Team");
+		const folder = await plain(team, "Folder");
+		const ann = await person("Ann", team);
+		const deep = await session(folder, "Deep", 1);
+		const near = await session(team, "Near", 2);
+		const board = (workspace: WorkspaceId, name: string, kind = Board.name) =>
+			store.make({ kind, name, workspace, input: {}, by: BY }, context);
+		await board(near, "Tools", Tools.name);
+		await holding(ann.principal, { selection: ByPlace.name, workspace: team }, async (held, ctx) => {
+			assert.equal(kindsOf(held), "Deep:,Near:", "a kind that gives people nothing left out");
+			const plan = await board(deep, "Plan");
+			assert.equal(kindsOf(held), `Deep:${Board.name},Near:`, "a board made two levels below");
+			await store.move({ workspace: near, from: deep, thing: plan }, context);
+			assert.equal(kindsOf(held), `Deep:,Near:${Board.name}`, "moved from Deep to Near");
+			await store.setRole(
+				{ workspace: near, thing: plan, party: ann.party, role: "none", source: BY, by: BY },
+				context,
+			);
+			await until(held.ref.list, () => kindsOf(held) === "Deep:,Near:", within("Ann's None on the plan", ctx));
+			await store.remove({ workspace: near, thing: plan }, context);
+			assert.equal(kindsOf(held), "Deep:,Near:");
+		});
 	});
 });
 

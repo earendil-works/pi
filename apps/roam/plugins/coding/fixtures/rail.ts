@@ -641,8 +641,8 @@ function fixture(state: State): RailFixture {
 						menuPins.set(workspace, { kind: "ready", value: { path, pin } });
 						if (!pinnedIds.includes(workspace)) return child;
 						const marks = { [Pinned.name]: true };
-						const { touchedAt, attention, summary } = presence;
-						pins.push({ row: workspace, name, kind, parent, touchedAt, attention, summary, marks });
+						const { touchedAt, attention, summary, kinds } = presence;
+						pins.push({ row: workspace, name, kind, parent, touchedAt, attention, summary, kinds, marks });
 						return { ...child, presence: { ...presence, marks } };
 					});
 		levels.set(parent, { ...held, may: recorded(held.may), children });

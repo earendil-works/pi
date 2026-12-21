@@ -5925,11 +5925,12 @@ const list = await ctx.get(SelectionList,
   view built after a restart measures from its own now. The list's params never move with time: screens with equal
   params share the World's view of that key. There is no list of kept ids: a screen that also shows rows it has open
   (a session's tab) merges them with the Selection's rows itself.
-- **A row** (`SelectionRow`) is `{ row, kind, name, parent, touchedAt, attention, summary, marks, g, m1, n1, s1, m2, n2,
+- **A row** (`SelectionRow`) is `{ row, kind, name, parent, touchedAt, attention, summary, kinds, marks, g, m1, n1, s1, m2, n2,
   s2, t }`: its key `row` (a workspace's id or a thing's, a `SelectionRowKey`: the ids share one space; typed by the
   Selection's kinds, `SelectionRow<WorkspaceId>` over workspace kinds only, `SelectionRow<ThingId>` over thing kinds
   only, either over both, an interface or every kind), its kind and name, the workspace it sits in (`parent`), its
-  facts, its summary in its kind's current shape, the marks the viewer has stored on it, and its place in the order as
+  facts, its summary in its kind's current shape, the kinds living there (`kinds`: a workspace's as its children row has
+  them, live by the same changes, section 14 "Child row"; none for a thing), the marks the viewer has stored on it, and its place in the order as
   fields of its own (`SelectionRowOrder`: `g`, `m1`, `n1`, `s1`, `m2`, `n2`, `s2`, `t`, `row`), so a list's kept end is
   restored exactly after a restart: `g` the group, each fact, summary or mark key three fields (`m` true when missing,
   so a missing one sorts last both ways; `n` a number's value, negated when descending; `s` a text summary field's value
@@ -7577,10 +7578,10 @@ its own registries. Its parts from several plugins come in Chord's plugin order 
   the hold follows `children` until the row unmounts. The number of rows drawn limits these holds.
 
   Unless the things switch shows none, the rail holds the management listing (`useManagedThings`) of each open present
-  level and of an open session. A session row folds only where it holds what the switch shows, by its children row's
-  `kinds` (content: a kind its page doesn't register as configuration; all: any kind; a Pinned row, which says none,
-  folds with all shown), so a session holding nothing has no fold; opened with content shown it lists its content
-  alone. It holds `ThingKindsView` (`useKindGrouping`) with it. Each section holds what it draws.
+  level and of an open session. A session row folds only where it holds what the switch shows, by its row's `kinds`
+  (a children row's, or Pinned's Selection row's alike; content: a kind its page doesn't register as configuration;
+  all: any kind), so a session holding nothing has no fold; opened, in the tree or in Pinned, it lists its things below
+  it, with content shown its content alone. It holds `ThingKindsView` (`useKindGrouping`) with it. Each section holds what it draws.
 
   A row's menu holds the `Workspace`s its items read: the row's own and its parent's, or a thing's level. The menu
   shares any of these holds the tree already has. A dialog the menu opens keeps them. A session's menu also holds
@@ -8109,7 +8110,7 @@ which its agent thing publishes after its own commits (section 9):
 
 ```ts
 // things: a row as a Selection shows it, for any kind
-SelectionRow = { row, kind, name, parent, touchedAt, attention, summary, marks /* the viewer's stored, by name */, ... }
+SelectionRow = { row, kind, name, parent, touchedAt, attention, summary, kinds, marks /* the viewer's stored, by name */, ... }
 // sessions (section 9): what the agent thing publishes for S
 touchedAt = its newest input's or final answer's time (its making's at first; a run's steps never move it)
 attention = "failed" | "working" (a conversation busy) | "none"
@@ -8214,7 +8215,7 @@ serveSelections(host, [PinnedSessions]);
 
 // Pinned stays mounted for the app's life. Using the app's screen keeps one list across moves.
 const pinned = useSelection(PinnedSessions, { workspace: root, screen: CodingApp });
-// Each rail row is present and keeps the Selection row's facts and marks.
+// Each rail row is present and keeps the Selection row's facts, kinds (its fold, as a tree row's) and marks.
 // The Selection row names only the parent and the session, so the rail row's path has just those two ids.
 if (pinned.kind === "ready") pinned.rows.map((row) => <RailRowView model={model} row={railRowOf(row)} />);
 // For Pin and Unpin, the session row's menu holds the reader's `MyMarks` while open.

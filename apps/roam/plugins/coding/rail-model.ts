@@ -530,9 +530,8 @@ function holdsOwn(row: RailRow): boolean {
 }
 
 /**
- * Whether a present session's row folds over its things: it holds what the switch shows (its children row's `kinds`),
- * with content alone a content kind, with all of them any kind. A row that doesn't say what it holds (a session Pinned
- * lists) folds with all of them shown, its listing telling once opened.
+ * Whether a present session's row folds over its things: it holds what the switch shows (its row's `kinds`, a children
+ * list's or Pinned's Selection's alike), with content alone a content kind, with all of them any kind.
  */
 function sessionFolds(row: RailRow, things: RailThings, isContent: RailInputs["isContent"]): boolean {
 	if (row.kind !== "workspace" || row.presence.kind !== "present" || row.workspaceKind !== SessionWorkspace.name)
@@ -543,7 +542,7 @@ function sessionFolds(row: RailRow, things: RailThings, isContent: RailInputs["i
 		case "content":
 			return row.kinds?.some(isContent) === true;
 		case "all":
-			return row.kinds === undefined || row.kinds.length > 0;
+			return (row.kinds?.length ?? 0) > 0;
 	}
 }
 

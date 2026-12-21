@@ -1111,6 +1111,7 @@ export class StandInModel {
 			name: shown.name,
 			parent: shown.parent,
 			...shown.facts,
+			kinds: place === undefined ? [] : kindsLetIn(place.things),
 			marks: this.#marksOf(row),
 			g: "",
 			m1: false,

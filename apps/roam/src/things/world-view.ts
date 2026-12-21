@@ -965,6 +965,7 @@ export class View {
 			attention: row.attention as Attention,
 			// A summary in its shape is the stored JSON (or its kind's migration of it), checked at its write.
 			summary: this.summaryOf(row) as SelectionRow["summary"],
+			kinds: thing ? NO_KINDS : this.#w.kindsHere(this.state, ref),
 			marks,
 		};
 	}
@@ -1010,6 +1011,9 @@ export class View {
 		return marks;
 	}
 }
+
+/** A thing's row holds no things (`SelectionRow`'s `kinds`). */
+const NO_KINDS: KindName[] = [];
 
 /** An inert child's presence: one value. */
 const INERT: ChildRow["presence"] = { kind: "inert" };

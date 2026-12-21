@@ -24,6 +24,7 @@ function selectionRow(attention: SelectionRow["attention"], answered: number, re
 		touchedAt: answeredAt,
 		attention,
 		summary: { run: "idle", busy: 0, answeredAt, main: ROOT_MAIN },
+		kinds: [],
 		marks: read === undefined ? {} : { [ReadAt.name]: read },
 		g: "",
 		m1: false,

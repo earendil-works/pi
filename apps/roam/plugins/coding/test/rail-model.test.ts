@@ -334,9 +334,9 @@ describe("the rail model's things", () => {
 		const all = stateOf("things");
 		assert.equal(all.model.folds(configured), true);
 		assert.equal(all.model.folds(at(all, RAIL.rateLimit)), false, "nothing lives there");
-		// A row that doesn't say what it holds (Pinned's): it folds with all things shown, never with content alone.
+		// A row that doesn't say what it holds folds with neither: what it holds decides, a Pinned row's as a tree row's.
 		const unsaid = { ...at(content, RAIL.fixDeploy), kinds: undefined };
-		assert.equal(all.model.folds(unsaid), true);
+		assert.equal(all.model.folds(unsaid), false);
 		assert.equal(content.model.folds(unsaid), false);
 	});
 
