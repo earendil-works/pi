@@ -1131,7 +1131,7 @@ export async function handlePackageCommand(
 		return true;
 	}
 	reportSettingsErrors(settingsManager, "package command");
-	const selfUpdateNpmCommand = settingsManager.getGlobalSettings().npmCommand;
+	const selfUpdateNpmCommand = settingsManager.getGlobalOrManagedSetting("npmCommand");
 
 	const packageManager = new DefaultPackageManager({ cwd, agentDir, settingsManager });
 
@@ -1241,7 +1241,7 @@ export async function handlePackageCommand(
 				}
 				if (updateTargetIncludesSelf(target)) {
 					const configuredSelfUpdateArgv = getConfiguredSelfUpdateArgv(
-						settingsManager.getGlobalSettings().selfUpdateCommand,
+						settingsManager.getGlobalOrManagedSetting("selfUpdateCommand"),
 					);
 					// A configured command is explicit user intent, so it replaces the managed install path too.
 					const managedInstallRoot = configuredSelfUpdateArgv ? undefined : getActiveManagedInstallRoot();

@@ -9,6 +9,7 @@ import { CONFIG_DIR_NAME, getAgentDir } from "../config.ts";
 import { normalizePath, resolvePath } from "../utils/paths.ts";
 import { stripBom } from "../utils/text.ts";
 import { DEFAULT_HTTP_IDLE_TIMEOUT_MS, parseHttpIdleTimeoutMs } from "./http-dispatcher.ts";
+import { readManagedPreferences, readSystemSettings } from "./managed-settings.ts";
 import { SETTINGS_DEFAULTS } from "./settings-defaults.ts";
 import type {
 	CacheWarmingMode,
@@ -163,6 +164,11 @@ export type SettingsScope = "global" | "project";
 
 export interface SettingsManagerCreateOptions {
 	projectTrusted?: boolean;
+	/**
+	 * Settings an administrator manages. They win over user, project, and override values.
+	 * When omitted, `create` reads the system settings file and the macOS managed plist.
+	 */
+	managedSettings?: Partial<Settings>;
 }
 
 export interface SettingsStorage {
@@ -170,14 +176,19 @@ export interface SettingsStorage {
 }
 
 export interface SettingsError {
-	scope: SettingsScope;
+	scope: SettingsScope | "managed";
 	path?: string;
 	error: Error;
 }
 
 type SettingsPaths = Partial<Record<SettingsScope, string>>;
 
-function toSettingsError(scope: SettingsScope, error: unknown, path?: string): SettingsError {
+interface ManagedSettingsLoad {
+	settings: Settings;
+	errors: SettingsError[];
+}
+
+function toSettingsError(scope: SettingsError["scope"], error: unknown, path?: string): SettingsError {
 	return {
 		scope,
 		...(path ? { path } : {}),
@@ -286,6 +297,9 @@ export class SettingsManager {
 	private writeQueue: Promise<void> = Promise.resolve();
 	private errors: SettingsError[];
 	private settingsPaths: SettingsPaths;
+	private loadManagedSettings: () => ManagedSettingsLoad;
+	private managedSettings: Settings;
+	private overrides: Settings = {};
 
 	private constructor(
 		storage: SettingsStorage,
@@ -296,6 +310,7 @@ export class SettingsManager {
 		initialErrors: SettingsError[] = [],
 		projectTrusted = true,
 		settingsPaths: SettingsPaths = {},
+		loadManagedSettings: () => ManagedSettingsLoad,
 	) {
 		this.storage = storage;
 		this.globalSettings = initialGlobal;
@@ -303,9 +318,13 @@ export class SettingsManager {
 		this.projectTrusted = projectTrusted;
 		this.globalSettingsLoadError = globalLoadError;
 		this.projectSettingsLoadError = projectLoadError;
-		this.errors = [...initialErrors];
 		this.settingsPaths = settingsPaths;
-		this.settings = deepMergeSettings(this.globalSettings, this.projectSettings);
+		this.loadManagedSettings = loadManagedSettings;
+		const managed = loadManagedSettings();
+		this.managedSettings = managed.settings;
+		this.errors = [...initialErrors, ...managed.errors];
+		this.settings = {};
+		this.recompute();
 	}
 
 	/** Create a SettingsManager that loads from files */
@@ -317,22 +336,35 @@ export class SettingsManager {
 		const resolvedCwd = resolvePath(cwd);
 		const resolvedAgentDir = resolvePath(agentDir);
 		const storage = new FileSettingsStorage(resolvedCwd, resolvedAgentDir);
-		return SettingsManager.fromStorageWithPaths(storage, options, {
-			global: join(resolvedAgentDir, "settings.json"),
-			project: join(resolvedCwd, CONFIG_DIR_NAME, "settings.json"),
-		});
+		return SettingsManager.fromStorageWithPaths(
+			storage,
+			options,
+			{
+				global: join(resolvedAgentDir, "settings.json"),
+				project: join(resolvedCwd, CONFIG_DIR_NAME, "settings.json"),
+			},
+			options.managedSettings === undefined
+				? SettingsManager.loadManagedSettingsFromDisk
+				: SettingsManager.fixedManagedSettings(options.managedSettings),
+		);
 	}
 
 	/** Create a SettingsManager from an arbitrary storage backend */
 	static fromStorage(storage: SettingsStorage, options: SettingsManagerCreateOptions = {}): SettingsManager {
-		return SettingsManager.fromStorageWithPaths(storage, options);
+		return SettingsManager.fromStorageWithPaths(
+			storage,
+			options,
+			{},
+			SettingsManager.fixedManagedSettings(options.managedSettings ?? {}),
+		);
 	}
 
 	/** Create a manager while retaining optional file paths for reported storage errors. */
 	private static fromStorageWithPaths(
 		storage: SettingsStorage,
 		options: SettingsManagerCreateOptions,
-		settingsPaths: SettingsPaths = {},
+		settingsPaths: SettingsPaths,
+		loadManagedSettings: () => ManagedSettingsLoad,
 	): SettingsManager {
 		const projectTrusted = options.projectTrusted ?? true;
 		const globalLoad = SettingsManager.tryLoadFromStorage(storage, "global");
@@ -354,7 +386,27 @@ export class SettingsManager {
 			initialErrors,
 			projectTrusted,
 			settingsPaths,
+			loadManagedSettings,
 		);
+	}
+
+	private static fixedManagedSettings(settings: Partial<Settings>): () => ManagedSettingsLoad {
+		const migrated = SettingsManager.migrateSettings(structuredClone(settings) as Record<string, unknown>);
+		return () => ({ settings: migrated, errors: [] });
+	}
+
+	/** Read the system settings file, then the managed plist over it. */
+	private static loadManagedSettingsFromDisk(): ManagedSettingsLoad {
+		let settings: Settings = {};
+		const errors: SettingsError[] = [];
+		for (const read of [readSystemSettings(), readManagedPreferences()]) {
+			if (read.kind === "loaded") {
+				settings = deepMergeSettings(settings, SettingsManager.migrateSettings(read.settings));
+			} else if (read.kind === "invalid") {
+				errors.push(toSettingsError("managed", read.error, read.path));
+			}
+		}
+		return { settings, errors };
 	}
 
 	/** Create an in-memory SettingsManager (no file I/O) */
@@ -471,9 +523,24 @@ export class SettingsManager {
 		return settings as Settings;
 	}
 
-	/** A copy of the effective settings: global and project settings merged, with overrides. */
+	/** A copy of the effective settings. Managed keys win over override, project, and user values. */
 	getSettings(): Settings {
 		return structuredClone(this.settings);
+	}
+
+	/** A copy of the managed settings: the system settings file with the managed plist over it. */
+	getManagedSettings(): Settings {
+		return structuredClone(this.managedSettings);
+	}
+
+	/** The managed value of a setting when set, otherwise the global value. Project settings cannot change it. */
+	getGlobalOrManagedSetting<K extends keyof Settings>(key: K): Settings[K] {
+		return structuredClone(this.managedSettings[key] ?? this.globalSettings[key]);
+	}
+
+	private recompute(): void {
+		const fileSettings = deepMergeSettings(this.globalSettings, this.projectSettings);
+		this.settings = deepMergeSettings(deepMergeSettings(fileSettings, this.overrides), this.managedSettings);
 	}
 
 	getGlobalSettings(): Settings {
@@ -500,7 +567,7 @@ export class SettingsManager {
 		if (!trusted) {
 			this.projectSettings = {};
 			this.projectSettingsLoadError = null;
-			this.settings = deepMergeSettings(this.globalSettings, this.projectSettings);
+			this.recompute();
 			return;
 		}
 
@@ -510,7 +577,7 @@ export class SettingsManager {
 		if (projectLoad.error) {
 			this.recordError("project", projectLoad.error);
 		}
-		this.settings = deepMergeSettings(this.globalSettings, this.projectSettings);
+		this.recompute();
 	}
 
 	async reload(): Promise<void> {
@@ -528,6 +595,10 @@ export class SettingsManager {
 		this.modifiedNestedFields.clear();
 		this.modifiedProjectFields.clear();
 		this.modifiedProjectNestedFields.clear();
+		this.overrides = {};
+		const managed = this.loadManagedSettings();
+		this.managedSettings = managed.settings;
+		this.errors.push(...managed.errors);
 
 		const projectLoad = SettingsManager.tryLoadFromStorage(this.storage, "project", this.projectTrusted);
 		if (!projectLoad.error) {
@@ -538,12 +609,13 @@ export class SettingsManager {
 			this.recordError("project", projectLoad.error);
 		}
 
-		this.settings = deepMergeSettings(this.globalSettings, this.projectSettings);
+		this.recompute();
 	}
 
-	/** Apply additional overrides on top of current settings */
+	/** Apply additional overrides above user and project settings, and below managed settings. */
 	applyOverrides(overrides: Partial<Settings>): void {
-		this.settings = deepMergeSettings(this.settings, overrides);
+		this.overrides = deepMergeSettings(this.overrides, overrides);
+		this.recompute();
 	}
 
 	/** Mark a global field as modified during this session */
@@ -643,7 +715,7 @@ export class SettingsManager {
 	}
 
 	private save(): void {
-		this.settings = deepMergeSettings(this.globalSettings, this.projectSettings);
+		this.recompute();
 
 		if (this.globalSettingsLoadError) {
 			return;
@@ -661,7 +733,7 @@ export class SettingsManager {
 	private saveProjectSettings(settings: Settings): void {
 		this.assertProjectTrustedForWrite();
 		this.projectSettings = structuredClone(settings);
-		this.settings = deepMergeSettings(this.globalSettings, this.projectSettings);
+		this.recompute();
 
 		if (this.projectSettingsLoadError) {
 			return;
@@ -1034,7 +1106,7 @@ export class SettingsManager {
 	}
 
 	getDefaultProjectTrust(): DefaultProjectTrust {
-		const value = this.globalSettings.defaultProjectTrust;
+		const value = this.getGlobalOrManagedSetting("defaultProjectTrust");
 		return value === "always" || value === "never" ? value : SETTINGS_DEFAULTS.defaultProjectTrust;
 	}
 
