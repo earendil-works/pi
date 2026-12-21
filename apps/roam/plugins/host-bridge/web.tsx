@@ -31,25 +31,32 @@ export default defineFacet((host) => {
 		if (transport === undefined) return;
 		self.contribute(HostKeepsSignIn, true);
 		// Only the native apps keep a separate title bar. The Radius shell keeps sign-in too, but shares the row.
-		if (appChannel() !== undefined) self.contribute(HostNeedsSeparateBar, true);
+		const app = appChannel() !== undefined;
+		if (app) self.contribute(HostNeedsSeparateBar, true);
 		const rail = self.writable<number | null>(null);
 		self.contribute(HostPhoneRail, rail);
 		// Started at once with the theme this browser saw last, not after the person's preference answers: the host
 		// holds its cover until `ready`, and the page draws before its connection is up. The preference follows.
 		const opened = self.open(
-			async () =>
-				new SignedInBridge(
+			async () => {
+				// The native apps turn off the trackpad's swipe through the history, so the root's sideways rubber band,
+				// which reset.css keeps for a browser's swipe, would only bounce the whole page (WebKit).
+				if (app) document.documentElement.style.overscrollBehaviorX = "none";
+				return new SignedInBridge(
 					transport,
 					(base, left) => {
 						linkBase.set(base);
 						rail.set(left);
 					},
 					rememberedTheme(),
-				),
+				);
+			},
 			(bridge, reason) => {
 				bridge.stop();
 				// Replaced (reload), the properties stay until the next code's hello, so the layout does not jump.
-				if (reason.kind === "end") removeSafeAreas();
+				if (reason.kind !== "end") return;
+				removeSafeAreas();
+				document.documentElement.style.removeProperty("overscroll-behavior-x");
 			},
 		);
 		self.onLive(async (ctx) => {

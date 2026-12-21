@@ -107,7 +107,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a removal of the plugin takes the properties off",
 		file: `${H}/web.tsx`,
-		find: 'if (reason.kind === "end") removeSafeAreas();',
+		find: "removeSafeAreas();\n",
 		replace: "",
 		tests: [`${H}/test/web.test.ts`],
 		fails: "the removal takes the properties off",
