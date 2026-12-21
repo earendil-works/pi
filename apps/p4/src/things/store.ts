@@ -318,6 +318,8 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const caches = openCaches(self, t);
 		const people = new PeopleWrites(t);
 		const requestAccess = self.writable(uuidv7());
+		// Moved when a removal deleted requests: a deleted row need not have been anyone's newest.
+		const requestDeletions = self.writable(uuidv7());
 		const requestWrites = self.writable(0);
 		const requestWritten = () => requestWrites.set(requestWrites.value + 1);
 		const afterRequestWrite = <R>(committed: Promise<R>): Promise<R> =>
@@ -858,13 +860,13 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 						// cut; its own agents' elevations elsewhere go with their session: nobody to tell).
 						await tellEnded(tx, await elevationWrites.at(tx, workspace), REMOVED);
 						// Its requests, and what it renewed if it is a session (`ElevationApprovals`).
-						requestsGone = await requests.workspaceGone(tx, workspace);
+						requestsGone = await requests.clearWorkspace(tx, workspace);
 						return tree.clear(tx, changes, workspace, kind);
 					},
 					ctx,
 				);
-				// A deleted request need not have supplied the Inbox's newest recipient revision.
-				if (requestsGone) requestAccess.set(uuidv7());
+				// A deleted request need not have supplied the Inbox's newest recipient revision. No change of access.
+				if (requestsGone) requestDeletions.set(uuidv7());
 				return archived;
 			},
 			sweptArchived: () => world?.archivedSwept(),
@@ -1178,6 +1180,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			...q,
 			...requests.queries(self),
 			requestAccessRevision: self.derive([requestAccess], ([revision]) => revision),
+			requestDeletions: self.derive([requestDeletions], ([revision]) => revision),
 			inboxPage: ({ person, ...args }, ctx) => self.tx((tx) => requests.page(tx, person, args), ctx),
 			inboxActionablePage: ({ person, ...args }, ctx) =>
 				self.tx((tx) => requests.actionablePage(tx, person, args), ctx),

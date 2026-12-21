@@ -6,17 +6,9 @@ import { createElement, useCallback, useEffect, useLayoutEffect, useMemo, useRef
 import { accessOf } from "./inbox-revision.ts";
 import { Me } from "./me.ts";
 import { QuestionAnswer, Request, type RequestId, RequestInbox, type RequestView } from "./request-contract.ts";
-import {
-	ChoiceForm,
-	type Registration,
-	type RequestFormProps,
-	type RequestLocation,
-	RequestViews,
-} from "./request-forms.ts";
+import { type Choice, ChoiceForm, type RequestFormProps, type RequestLocation, RequestViews } from "./request-forms.ts";
 
 type Detail = { kind: "ready"; view: RequestView } | { kind: "failed" | "unavailable" };
-
-type Choice = NonNullable<Registration["choices"]>[number];
 
 /** How a request settled, as its words need it (the card's outcome line, a settlement's row in a transcript). */
 export type Settled = {
@@ -40,19 +32,30 @@ function settledOf(view: RequestView, choices: readonly Choice[] | undefined): S
 	if (outcome.kind !== "resolved") return { kind: outcome.kind };
 	const answered = (outcome.answers ?? view.answers ?? []).filter(({ answer }) => answer !== null);
 	const [one] = answered;
-	const by = answered.length === 1 && one?.name !== undefined ? { person: one.person, name: one.name } : undefined;
+	// One person answered: their own answer, by them (a custom rule's result may decide otherwise than they answered).
+	// Several, or none shown: the result, by nobody.
+	if (answered.length === 1 && one?.name !== undefined) {
+		const answer = answerOf(one.answer, choices);
+		return {
+			kind: "resolved",
+			by: { person: one.person, name: one.name },
+			...(answer === undefined ? {} : { answer }),
+		};
+	}
 	const answer = answerOf(outcome.result, choices);
-	return { kind: "resolved", ...(by === undefined ? {} : { by }), ...(answer === undefined ? {} : { answer }) };
+	return { kind: "resolved", ...(answer === undefined ? {} : { answer }) };
 }
 
 /** A resolved request's result as a choice of `choices` (each one field of a scalar, or none) or a written text. */
 function answerOf(result: JsonValue | undefined, choices: readonly Choice[] | undefined): Settled["answer"] {
 	if (result === undefined) return undefined;
+	// Checked just before: `checkValue` doesn't narrow.
 	if (checkValue(QuestionAnswer, result) === undefined)
 		return { kind: "text", text: (result as { readonly text: string }).text };
 	if (typeof result !== "object" || result === null || Array.isArray(result)) return undefined;
 	const fields = Object.entries(result);
 	const choice = choices?.find(({ value }) => {
+		// A default form's choice is an object of at most one scalar field (`choicesOf`).
 		const wanted = Object.entries(value as Record<string, JsonValue>);
 		return wanted.length === fields.length && wanted.every(([name, scalar]) => result[name] === scalar);
 	});
@@ -71,7 +74,10 @@ function matches(view: RequestView, at: RequestLocation | undefined): boolean {
 	);
 }
 
-/** Read the selected request. A revision, reconnect or write invalidates both the displayed data and the actions. */
+/**
+ * Read the selected request. A revision, reconnect or write invalidates its actions until a fresh read; `shown` keeps the
+ * last read's display meanwhile, unless access changed or the link was lost since (see `stillShown`).
+ */
 export function useRequest(request: RequestId | undefined, options?: { at?: RequestLocation; onRefresh?: () => void }) {
 	const [retaking, setRetaking] = useState(false);
 	const { at, onRefresh } = options ?? {};
@@ -92,6 +98,12 @@ export function useRequest(request: RequestId | undefined, options?: { at?: Requ
 	const revision = inbox.kind === "ready" ? inbox.held.data.revision : undefined;
 	const connection = useRegistry(PageConnection);
 	const connected = connection === undefined || connection === "connected";
+	// Each link the page has had: a read made over an earlier one may be older than anything the server sends after a
+	// reconnect (access lost meanwhile), so it is never shown again.
+	const [link, setLink] = useState(0);
+	useEffect(() => {
+		if (!connected) setLink((before) => before + 1);
+	}, [connected]);
 	const read = useAction(held).overlap;
 	const write = useAction(held);
 	const [retry, setRetry] = useState(0);
@@ -116,8 +128,8 @@ export function useRequest(request: RequestId | undefined, options?: { at?: Requ
 	// A successful write that advanced revision has already triggered its reread.
 	const refresh = attempt?.visit !== visit || (sent && attempt.revision !== revision) ? undefined : attempt;
 	const generation = useMemo(
-		() => ({ visit, revision, retry, connected, refresh }),
-		[visit, revision, retry, connected, refresh],
+		() => ({ visit, revision, retry, connected, link, refresh }),
+		[visit, revision, retry, connected, link, refresh],
 	);
 	const active = useRef<typeof generation | undefined>(undefined);
 	useLayoutEffect(() => {
@@ -199,11 +211,11 @@ export function useRequest(request: RequestId | undefined, options?: { at?: Requ
 			? result.read.view
 			: undefined;
 	// It also stays shown while a reread is on its way (an answer just sent, another request's change), so the card keeps
-	// its words instead of flashing its placeholder; unless access changed since it was read (a role, a place, a move):
-	// then it may show what the reader no longer may see, and goes at once.
+	// its words instead of flashing its placeholder; unless access changed since it was read (a role, a place, a move),
+	// or it was read over an earlier link: then it may show what the reader no longer may see, and goes at once.
 	const stillShown =
 		previous !== undefined &&
-		result !== undefined &&
+		result?.generation.link === link &&
 		revision !== undefined &&
 		result.generation.revision !== undefined &&
 		accessOf(result.generation.revision) === accessOf(revision)

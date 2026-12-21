@@ -27,6 +27,7 @@ export const catalog = {
 		tickSetHome: "모든 사용자의 홈 설정",
 		tickChange: "그룹 관리",
 		requestPlaceUnavailable: "워크스페이스를 사용할 수 없습니다.",
+		requestSessionUnavailable: "요청한 세션이 더 이상 없습니다.",
 		requestAskerUnavailable: "요청한 사용자가 더 이상 없습니다.",
 		requestTypeUnavailable: "이 요청 유형을 사용할 수 없습니다.",
 		requestLifetime: "요청을 그렇게 오래 열어 둘 수 없습니다.",

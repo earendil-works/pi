@@ -28,6 +28,7 @@ export const catalog = {
 		tickSetHome: "為所有人設定首頁",
 		tickChange: "管理群組",
 		requestPlaceUnavailable: "無法使用此工作區。",
+		requestSessionUnavailable: "找不到提出請求的工作階段。",
 		requestAskerUnavailable: "找不到提出請求的使用者。",
 		requestTypeUnavailable: "無法使用此請求類型。",
 		requestLifetime: "請求無法保持開啟這麼久。",

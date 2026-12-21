@@ -133,12 +133,13 @@ export function RequestCardView({ request, at }: ComponentProps<typeof RequestCa
 }
 
 /**
- * Who settled a request and how, under its words: "Declined by Ada", "Ada answered: Yes", "Answered by Ada". Role and
- * elevation asks say it in their own decision line; an expiry or a closing only in the status chip.
+ * Who settled a request and how, under its words: "Declined by Ada", "Ada answered: Yes", "Answered by Ada". A role or
+ * elevation granted says it in its own decision line; an expiry or a closing only in the status chip.
  */
 function SettledLine({ type, settled }: { readonly type: string; readonly settled: Settled }) {
 	const { t } = useMessages(page);
-	if (type === AskRole.name || type === AskElevation.name || settled.by === undefined) return null;
+	const grant = (type === AskRole.name || type === AskElevation.name) && settled.kind === "resolved";
+	if (grant || settled.by === undefined) return null;
 	const { name } = settled.by;
 	const { answer } = settled;
 	const words =
@@ -160,9 +161,15 @@ function SettledLine({ type, settled }: { readonly type: string; readonly settle
 function answerWords(
 	answer: NonNullable<Settled["answer"]>,
 	t: Translator<(typeof page)["namespace"], MessagesOf<typeof page>>,
-) {
-	if (answer.kind === "text") return answer.text;
-	const { label } = answer;
+): string {
+	return answer.kind === "text" ? answer.text : choiceWords(answer.label, t);
+}
+
+/** A default form's choice's words: none is Allow, a boolean Yes or No, else its own label. The form's buttons too. */
+function choiceWords(
+	label: boolean | string | undefined,
+	t: Translator<(typeof page)["namespace"], MessagesOf<typeof page>>,
+): string {
 	return label === undefined
 		? t("requestAllow")
 		: typeof label === "boolean"
@@ -170,13 +177,18 @@ function answerWords(
 			: label;
 }
 
-function sheetStatus({ shown: view, canAnswer }: ReturnType<typeof useRequest>): keyof typeof statusMessage {
+function sheetStatus({
+	view: fresh,
+	shown: view,
+	canAnswer,
+}: ReturnType<typeof useRequest>): keyof typeof statusMessage {
 	const outcome = view?.outcome?.kind;
 	if (outcome === "expired" || outcome === "closed" || outcome === "declined") return outcome;
 	if (view?.youDeclined) return "declined";
 	if (view?.youAnswered) return "answered";
 	if (outcome === "resolved") return "settled";
-	return canAnswer ? "open" : "readOnly";
+	// While a reread is on its way the last read's state stays: its actions only wait.
+	return canAnswer || (fresh === undefined && view?.canAnswer === true) ? "open" : "readOnly";
 }
 
 export function RequestSheetView({ state, requester, navigation }: ComponentProps<typeof RequestSheet>) {
@@ -364,13 +376,7 @@ export function ChoiceFormView({ choices, pending, canAnswer, answer, decline, f
 	const yesNo = choices.length === 2 && choices[0]?.label === true && choices[1]?.label === false;
 	const ordered = yesNo ? choices.toReversed() : choices;
 	const labels = choiceLabels(
-		ordered.map(({ label }) =>
-			label === undefined
-				? t("requestAllow")
-				: typeof label === "boolean"
-					? t(label ? "requestYes" : "requestNo")
-					: label,
-		),
+		ordered.map(({ label }) => choiceWords(label, t)),
 		t("requestDecline"),
 	);
 	return (

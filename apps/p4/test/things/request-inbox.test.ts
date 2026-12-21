@@ -137,6 +137,7 @@ function seed(
 				closedAt: NO_TIME,
 				outcome: null,
 				revision: id,
+				notice: true,
 				...fields,
 			};
 			requestPut.run(...requests.encode(row).params);

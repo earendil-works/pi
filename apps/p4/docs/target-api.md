@@ -5314,7 +5314,7 @@ await ws.raise({ type: Question.name, input: { question: "When is the review?" }
   same visibility rules as the Inbox.
 - **Follow from server code.** `RequestOutcomeOf({ request })` (`/v1/server`, server code only) holds one request's
   `outcome`, live: `{ kind: "open" }`, the settled `RequestOutcome` as stored, or `{ kind: "gone" }` (no such request,
-  or one its workspace's removal took). It is a value, not an event: a holder that comes after the settlement reads it
+  or one the removal of its workspace, or of the session that asked it, took). It is a value, not an event: a holder that comes after the settlement reads it
   at once. Raise with a `key` (a gate: the call it gates); after a restart, raising again with the same key answers the
   same request, so the raiser holds it again and misses no settlement, also one made while it was down. Its `kind` and
   `result` are final; its answers lose people removed since and are not read again through a newer answer form. A
@@ -5339,7 +5339,7 @@ await ws.raise({ type: Question.name, input: { question: "When is the review?" }
   live workspace above it and uses that place's eligible Admins (no `to`); a new invocation joins the one pending for
   the same session and place, an exact retry reads the request it raised or joined (its receipt). The input is a
   renewal (`{ renewal: { lasted, workspace } }`) when the session had an elevation ask approved before, however long
-  ago and wherever (`pi.things.elevation-approvals`: its last approval, kept past the request's retention, gone with
+  ago and wherever (`pi.things.elevation-approvals`: its last approval, kept past the request itself, gone with
   the session; a declined or expired ask leaves it), with that one's place and how long it was given for, so the form
   says "again" and starts from its end, and from its place where that is offered. An answer is checked at its commit: the
   answerer still an Admin addressee, Share at the chosen place, which is the asked one or one between it and the
@@ -5383,8 +5383,8 @@ await ws.raise({ type: Question.name, input: { question: "When is the review?" }
   status. Question keeps its existing delivery, including checked answer text on resolution, visible to anyone who can
   read that conversation. The pending job stores a reference, not the answer: it reads the checked result from the
   retained request once the bridge is available. When the store finds older delivery jobs, it requeues pending
-  placements from the retained requests and drops the old records even if the bridge is absent. Purging a request does
-  not remove a reply already committed in the transcript. A server raise attributed to agents does not supply a
+  placements from the retained requests and drops the old records even if the bridge is absent. Deleting a request
+  (its place's removal) does not remove a reply already committed in the transcript. A server raise attributed to agents does not supply a
   conversation, and retries of older plugin requests without an origin do not create one. Recovery can place a queued
   reply after a model failure. If the run policy withdraws queued inputs on failure, delivery saves the reply as a
   passive entry. A deliberate Stop leaves the reply queued for a later turn. Archiving a subagent withdraws its unplaced
@@ -5417,8 +5417,8 @@ While a reread is on its way (an answer just sent, a new revision), the card and
 words and outcome (`useRequest`'s `shown`), so nothing flashes; only the actions wait for the fresh read, and a reread
 that finds the request gone or no longer given hides it. A change of access (the revision's second part: roles,
 places, a move) drops the last read at once, as it may show what the reader no longer may see. The Question form keeps the person's own text field mounted
-during that check. The Make form keeps its kind's draft and any running sign-in mounted but inert during a reread; a
-lost response grant or inline address unmounts it. A settled card says who settled it and how under its words
+during that check. The Make form keeps its kind's draft and any running sign-in mounted but hidden and inert during a
+reread; a lost response grant or inline address unmounts it. A settled card says who settled it and how under its words
 (`useRequest`'s `settled`: "Declined by Ada", "Ada answered: Yes"); role and elevation asks in their own decision line.
 
 For a simple type, `requestForm(self, Type)` makes its schemas available to the page. The default `ChoiceForm`
@@ -10354,7 +10354,7 @@ The things store's tables (names as section 2 gives them; columns as they serve 
 | `pi.things.workspaces` | `workspace` | the workspace's own line (it is no thing, section 8): `kind` (its workspace kind), `name`, `view` and `opensApp` (its Opens with: a view's id, or an app's with `opensApp` set; `""`: none), `private` (rows from above stop here), `madeBy`, `madeByKey`, `madeAt`, its row facts (section 14); no `path` column: the path is read from `pathText`, the one stored copy a move rewrites |
 | `pi.things.elevations` | `at`, `partyKey` | an elevation (section 11, "Elevations"): `at` (a workspace), `party`, `by` (the approving person), `grantedAt`, `until` (`NO_TIME`: until taken back), `request` (the request that granted it, `""`: none); by `at` (the key's prefix), by party and archive, by `until` (the store's timer); `archivedAt` |
 | `pi.things.elevation-ends` | `id` | an elevation's end its agents are still to be told of (section 13, "Deliver"): `id` (uuidv7: the notice's identity, its delivery's key, the placement's dedupe key), `session`, `at`, `place` (its name at the end), `end` (expired, taken back by whom, removed), `conversation` (chosen before the first try, kept for the retries); written in the commit that deleted the elevation, deleted once placed or found to have no place |
-| `pi.things.elevation-approvals` | `session` | a session's agents' last approved elevation ask (section 13, "Raise"): `request`, `workspace`, `lasted` (0: until taken back); what any later ask of theirs renews, kept past the request's retention, gone with the session's removal |
+| `pi.things.elevation-approvals` | `session` | a session's agents' last approved elevation ask (section 13, "Raise"): `request`, `workspace`, `lasted` (0: until taken back); what any later ask of theirs renews, kept past the request itself, gone with the session's removal |
 | `archivedAt` on `pi.things.things`, `pi.things.workspaces`, `pi.things.places`, `pi.things.roles`, `pi.things.elevations`, `pi.things.switches`, `pi.things.marks` | (a column) | 0 while the row is live, else the value of the archive that holds it out (section 8); every cache keeps the live rows only. Indexes for an archive's reads: `archived_under` (lines by path), `archived_children` (lines by parent: read by nothing since the archive list reads by path; kept until the version reset before the release, [ERNDL-1192](https://linear.app/earendil/issue/ERNDL-1192)), `archived_party`, `archived_item`, `archived_row` (rows by the party, item or row they name). `archived` on `pi.things.workspaces`: whether `archivedAt` is set (a copy of `archivedAt !== 0`, kept only so the index `archived_paths` (`archived`, `pathText`, `workspace`) seeks a subtree's archived lines: a move's report asks whether any is below, the archive list seeks each one a restore brings back), written with `archivedAt` by the archive and the restore |
 | `pi.things.marks` | `person`, `row`, `mark` | a person's mark on a row (section 14, "Row facts, summaries and marks"): its value as the mark's schema says; none stored for a mark at its fallback; by row (a removed row's marks go with it) and by person and mark (a list over one person's marks) |
 | `pi.things.kind-forms` | `kind` | each kind as the store last registered it: its summary's form in use (version and fingerprint, version 0 for none) and a thing kind's table (whom each tick is for, its `atLeast`, its `here`, the ticks each gives, whether it overrides; `here` from the table's version 2, a version 1 record read with every tick's `here` false), recorded at every registration, so an uninstalled kind's things are answered by its last record (section 7, things-decisions 184) |

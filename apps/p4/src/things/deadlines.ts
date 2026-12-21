@@ -1,4 +1,4 @@
-// One live loop over a store's nearest deadline (the request store's expiries and purges, the elevations' ends): it waits
+// One live loop over a store's nearest deadline (the request store's expiries, the elevations' ends): it waits
 // for the earliest one, applies it in a write of its own that checks it again at its turn, reads the next, and wakes
 // early when a commit changed what is nearest; it pauses while a restore runs and retries a failed turn with backoff.
 

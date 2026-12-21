@@ -366,8 +366,10 @@ server: its `send` is `SessionHarness.submit` with the author the server code de
   binds the active Durable invocation there, so a tool does not take a session or reply destination from the agent.
   The server authenticates the session but trusts the worker facet's invocation metadata. Use `raiseAsAgents` from
   tools rather than supplying that metadata yourself. Register the type on the server with `workerRaise: true`.
-  An admitted raise places a card in the asking conversation and sends a notice there on settlement. For a plugin
-  request the notice contains only `{ request, status }`; Question still delivers its checked answer. Register the
+  An admitted raise places a card in the asking conversation and sends a notice there on settlement (an input: it
+  starts a turn). For a plugin request the notice contains only `{ request, status }`; Question still delivers its
+  checked answer. A type declared with `notice: false` gets no notice: for a gate (a `beforeTool` hook parking the
+  asking call), whose call learns the outcome itself; its card shows it. Register the
   form in the plugin's web facet with `requestForm` to offer it in the transcript and Inbox.
 - **`direct: true`** offers the tool to the model too. The harness owns Durable's `deferred` and `callers`.
 

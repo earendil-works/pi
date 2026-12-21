@@ -9842,7 +9842,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "A request type without notice places no status entry when it settles",
 		file: "src/things/request-store.ts",
-		find: "\t\t\tthis.#declaration(row.type)?.notice !== false\n",
+		find: "\t\t\trow.notice\n",
 		replace: "\t\t\ttrue\n",
 		tests: ["test/things/request-session.test.ts"],
 		fails: "settling a type without notice places no status entry",
@@ -9858,7 +9858,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "A request deleted with its workspace moves the Inbox's revision",
 		file: "src/things/store.ts",
-		find: "\t\t\t\tif (requestsGone) requestAccess.set(uuidv7());\n",
+		find: "\t\t\t\tif (requestsGone) requestDeletions.set(uuidv7());\n",
 		replace: "",
 		tests: ["test/things/request-session.test.ts"],
 		fails: "the asker's request deleted",

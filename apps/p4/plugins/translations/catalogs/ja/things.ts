@@ -28,6 +28,7 @@ export const catalog = {
 		tickChange: "グループを管理",
 		requestPlaceUnavailable: "ワークスペースは利用できません。",
 		requestAskerUnavailable: "リクエストしたユーザーは利用できなくなりました。",
+		requestSessionUnavailable: "リクエストしたセッションは利用できなくなりました。",
 		requestTypeUnavailable: "このリクエストの種類は利用できません。",
 		requestLifetime: "リクエストをそれほど長く開いたままにすることはできません。",
 		requestRecipients: "このリクエストに回答する権限のない宛先が含まれています。",

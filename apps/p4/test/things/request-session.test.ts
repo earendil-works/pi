@@ -277,6 +277,43 @@ test("a type without notice places its card and no status entry when it settles"
 	assert.equal(w.rows("request-conversations")[0]?.delivery, null);
 });
 
+test("a type without notice stays silent when it settles after its type is gone", async (t) => {
+	const deliveries: SessionRequestDelivery[] = [];
+	const { w, a, recipient } = await setup(
+		t,
+		deliveryFacet(async (delivery) => {
+			deliveries.push(delivery);
+			return { kind: "delivered", entry: `committed ${delivery.kind}` };
+		}),
+		[REVIEWS],
+	);
+	const worker = { kind: "worker", session: a } as const;
+	const { request } = await from(w, worker, async (ctx) =>
+		(await ctx.get(SessionRequestWrites, { session: a })).raise(
+			{ ...review, type: GateReview.name, to: [recipient.person] },
+			ctx,
+		),
+	);
+	// Its plugin gone (a restart before it registers again, an uninstall): the raise decided, not the registry now.
+	await w.reload(
+		REVIEWS.name,
+		context,
+		defineFacet(() => {}),
+	);
+	await from(w, worker, async (ctx) =>
+		(await ctx.get(SessionRequestWrites, { session: a })).withdraw({ request }, ctx),
+	);
+	await eventually(
+		() => w.runs(DELIVERY_JOB),
+		(runs) => runs === 0,
+	);
+	assert.deepEqual(
+		deliveries.map(({ kind }) => kind),
+		["card"],
+		"a type without notice stays silent whether its type is registered or not",
+	);
+});
+
 test("a registered worker request settles through its own form and delivers status only", async (t) => {
 	const deliveries: SessionRequestDelivery[] = [];
 	const { w, a, recipient } = await setup(
@@ -822,6 +859,8 @@ test("an archived asking session's removal deletes its requests elsewhere and mo
 			await watching.stop();
 		}
 	});
+	// A request asked from the removed session would outlive the removal meant to take it.
+	await refused(raise(a), "invalid", "requestSessionUnavailable");
 });
 
 test("only the asking worker can read status and page its open and settled requests", async (t) => {

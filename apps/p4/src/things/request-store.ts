@@ -175,6 +175,12 @@ export class RequestStore {
 			throw invalid("args", `things: the asker ${by.person} is no longer a person here`, {
 				message: messages.message("requestAskerUnavailable"),
 			});
+		// A session's agents ask only while it is live: one archived or removed has no work, and a request asked from a
+		// removed session would outlive the removal meant to take it.
+		if (by.kind === "agent" && (reads.rules.walkOf(by.session)?.length ?? 0) === 0)
+			throw invalid("args", `things: the asking session ${by.session} is unavailable`, {
+				message: messages.message("requestSessionUnavailable"),
+			});
 		const type = this.#declaration(args.type);
 		const recorded = await tx.get(this.#forms, { type: args.type });
 		if (type === undefined || !requestFormAllows(type, recorded)) throw unavailableType();
@@ -267,6 +273,8 @@ export class RequestStore {
 			closedAt: NO_TIME,
 			outcome: null,
 			revision: request,
+			// Decided now: the type may be gone, or changed, when the request settles.
+			notice: type.notice !== false,
 		});
 		for (const person of recipients)
 			tx.put(this.#addressees, { request, person, eligible: true, closed: false, reply: null, revision: request });
@@ -578,14 +586,13 @@ export class RequestStore {
 		tx.put(this.#approvals, { session: agents.session, request: row.request, workspace: grant.workspace, lasted });
 	}
 
-	/** Forgets what `workspace` renews if it is a session (`ElevationApprovals`): its removal's clear, archived too. */
 	/**
 	 * Workspace `workspace`, cleared by its removal: the requests living in it and those its agents asked (if it is a
 	 * session), with their recipients, conversations and invocations, and what it renewed. A request stays until then
 	 * (no retention): its cards and Inbox history keep reading it. Whether a request was deleted (the Inbox's revision
 	 * then moves: a deleted row need not have been its newest).
 	 */
-	async workspaceGone(tx: Tx, workspace: WorkspaceId): Promise<boolean> {
+	async clearWorkspace(tx: Tx, workspace: WorkspaceId): Promise<boolean> {
 		const session = sessionOf(workspace);
 		tx.delete(this.#approvals, { session });
 		// Index by_place and by_session, each in its own order; a request found by both is deleted once.
@@ -1112,8 +1119,8 @@ export class RequestStore {
 			row.by.kind === "agent" &&
 			row.origin !== undefined &&
 			row.type !== Question.name &&
-			// A type whose asker learns the outcome otherwise places no status entry, so it starts no turn.
-			this.#declaration(row.type)?.notice !== false
+			// A type whose asker learns the outcome otherwise places no status entry, so it starts no turn: as raised.
+			row.notice
 		) {
 			const destinations = query(RequestConversations).where((r) => eq(r.request, request));
 			for await (const { conversation } of tx.rows(this.#conversations, destinations)) {

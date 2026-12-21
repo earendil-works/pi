@@ -40,6 +40,7 @@ export const messages = thingsPlugin.messages({
 		tickChange: "Manage the group",
 		requestPlaceUnavailable: "The workspace is unavailable.",
 		requestAskerUnavailable: "The person asking is no longer available.",
+		requestSessionUnavailable: "The session asking is no longer available.",
 		requestTypeUnavailable: "The request type is unavailable.",
 		requestLifetime: "The request can't stay open that long.",
 		requestRecipients: "One or more recipients may not answer this request.",

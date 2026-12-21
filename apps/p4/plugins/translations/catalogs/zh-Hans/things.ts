@@ -29,6 +29,7 @@ export const catalog = {
 		tickChange: "管理群组",
 		requestPlaceUnavailable: "该工作区不可用。",
 		requestAskerUnavailable: "发出请求的用户已不可用。",
+		requestSessionUnavailable: "发出请求的会话已不可用。",
 		requestTypeUnavailable: "该请求类型不可用。",
 		requestLifetime: "请求的有效期不能这么长。",
 		requestRecipients: "一个或多个接收者无权答复此请求。",

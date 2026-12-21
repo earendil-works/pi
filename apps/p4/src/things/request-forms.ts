@@ -35,7 +35,8 @@ export type RequestFormProps<I, A> = {
 	decline(why?: string, ctx?: Context): Promise<void>;
 };
 
-type Choice = { readonly value: JsonValue; readonly label: boolean | string | undefined };
+/** One of a default form's answers: its value, and its button's label (none: Allow; a boolean: Yes or No). */
+export type Choice = { readonly value: JsonValue; readonly label: boolean | string | undefined };
 export type ChoiceFormProps = RequestFormProps<JsonValue, JsonValue> & { readonly choices: readonly Choice[] };
 export const ChoiceForm = defineComponent<ChoiceFormProps>("pi.things.choice-form");
 
@@ -56,7 +57,7 @@ type FormOptions<I> = {
 	readonly keepDraft?: boolean;
 };
 
-export type Registration = FormOptions<JsonValue> & {
+type Registration = FormOptions<JsonValue> & {
 	readonly type: RequestType;
 	readonly Form?: ComponentType<RequestFormProps<JsonValue, JsonValue>>;
 	readonly choices?: readonly Choice[];

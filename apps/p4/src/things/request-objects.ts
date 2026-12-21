@@ -91,8 +91,9 @@ export function serveRequestObjects(host: FacetHost<P4Principal>): void {
 			const store = self.get(ThingsStore, {});
 			const latest = self.liveQuery(store.inboxChanges.latest, { person }, { first: 1 });
 			return {
-				revision: self.derive([latest, store.requestAccessRevision], ([page, access]) =>
-					inboxRevision(page.rows[0], access),
+				revision: self.derive(
+					[latest, store.requestDeletions, store.requestAccessRevision],
+					([page, deleted, access]) => inboxRevision(page.rows[0], deleted, access),
 				),
 				count: (_args, ctx) => store.inboxCount({ person }, ctx),
 				page: async (args, ctx) => projectPage(await store.inboxPage({ ...args, person }, ctx), principal, ctx),

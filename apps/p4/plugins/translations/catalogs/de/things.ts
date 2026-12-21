@@ -28,6 +28,7 @@ export const catalog = {
 		tickChange: "Gruppe verwalten",
 		requestPlaceUnavailable: "Der Arbeitsbereich ist nicht verfügbar.",
 		requestAskerUnavailable: "Die anfragende Person ist nicht mehr verfügbar.",
+		requestSessionUnavailable: "Die anfragende Sitzung ist nicht mehr verfügbar.",
 		requestTypeUnavailable: "Dieser Anfragetyp ist nicht verfügbar.",
 		requestLifetime: "Die Anfrage kann nicht so lange offen bleiben.",
 		requestRecipients: "Mindestens ein Empfänger darf diese Anfrage nicht beantworten.",

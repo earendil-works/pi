@@ -30,7 +30,8 @@ export function WaitingSheet({
 	const { previous, next, retry } = useWaitingNavigation(request, select, list, inbox.declines.items, onClose);
 	const state = useRequest(request, { onRefresh: () => inbox.refresh(inbox.serverRevision) });
 	const controls = useRef<HTMLDivElement>(null);
-	const description = state.view?.description;
+	// The last read's, so a reread doesn't announce it again.
+	const description = state.shown?.description;
 	useEffect(() => {
 		if (controls.current && description) announce(description, controls.current);
 	}, [description]);

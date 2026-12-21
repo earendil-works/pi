@@ -26,7 +26,8 @@ export function InboxDetail({
 	/** Direct links have no sheet to close. */
 	readonly onBack?: () => void;
 }) {
-	const { view, unavailable, failed, retry } = state;
+	// The last read stays shown while a reread is on its way (`shown`): the requester line doesn't flash.
+	const { shown: view, unavailable, failed, retry } = state;
 	const { t } = useMessages(messages);
 	const back = useRef<HTMLButtonElement>(null);
 	useEffect(() => back.current?.focus(), []);
@@ -49,19 +50,27 @@ export function InboxDetail({
 	if (unavailable)
 		return detail(<InboxEmpty icon={<InfoIcon aria-hidden="true" />}>{t("requestUnavailable")}</InboxEmpty>);
 	if (failed) return detail(<InboxError onRetry={retry}>{t("requestLoadFailed")}</InboxError>);
-	return detail(<RequestSheet state={state} requester={view && <Requester view={view} icon={state.icon} />} />);
+	return detail(
+		<RequestSheet
+			state={state}
+			requester={view && <Requester view={view} fresh={state.view !== undefined} icon={state.icon} />}
+		/>,
+	);
 }
 
+/** Who asked and when; the way to its session only on a fresh read (`fresh`): the last read's address may be stale. */
 function Requester({
 	view,
+	fresh,
 	icon,
 }: {
 	readonly view: RequestView;
+	readonly fresh: boolean;
 	readonly icon: ReturnType<typeof useRequest>["icon"];
 }) {
 	const { t } = useMessages(messages);
 	const source = useInboxSource();
-	const entry = requestEntry(view);
+	const entry = fresh ? requestEntry(view) : undefined;
 	const narrow = useNarrowViewport();
 	return (
 		<InboxSource
