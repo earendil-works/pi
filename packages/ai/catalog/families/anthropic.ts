@@ -14,8 +14,9 @@ function stripPrefix(modelId: string): string {
 export function supportsClaudeMidConvoEffort(modelId: string): boolean {
 	const id = stripPrefix(modelId);
 	return (
-		/^claude-opus-(?:5|5[.-]5)(?:-\d{8})?$/.test(id) ||
-		/^claude-(?:sonnet|haiku)-5[.-]5(?:-\d{8})?$/.test(id) ||
+		/^claude-opus-5(?:[.-][56])?(?:-\d{8})?$/.test(id) ||
+		/^claude-sonnet-5[.-][56](?:-\d{8})?$/.test(id) ||
+		/^claude-haiku-5[.-]5(?:-\d{8})?$/.test(id) ||
 		/^claude-(?:fable|mythos)-5[.-][12](?:-\d{8})?$/.test(id)
 	);
 }
@@ -23,8 +24,9 @@ export function supportsClaudeMidConvoEffort(modelId: string): boolean {
 /** Models that accept system messages and tool changes after the conversation starts. */
 export function supportsClaudeMidConvoChanges(modelId: string): boolean {
 	return (
-		/^claude-opus-(?:4[.-]8|5(?:[.-]5)?)(?:-\d{8})?$/.test(modelId) ||
-		/^claude-(?:sonnet|haiku)-5[.-]5(?:-\d{8})?$/.test(modelId) ||
+		/^claude-opus-(?:4[.-]8|5(?:[.-][56])?)(?:-\d{8})?$/.test(modelId) ||
+		/^claude-sonnet-5[.-][56](?:-\d{8})?$/.test(modelId) ||
+		/^claude-haiku-5[.-]5(?:-\d{8})?$/.test(modelId) ||
 		/^claude-(?:fable|mythos)-5(?:[.-][12])?(?:-\d{8})?$/.test(modelId)
 	);
 }
@@ -132,7 +134,7 @@ function anthropicModelId(modelId: string): string {
 		.replace(/(\d)\.(\d)/g, "$1-$2");
 }
 
-/** models.dev may list Opus 5.5, Sonnet 5.5, and Haiku 5.5 before their effort metadata is complete. */
+/** models.dev may list Opus 5.5/5.6, Sonnet 5.5/5.6, and Haiku 5.5 before their effort metadata is complete. */
 export const CLAUDE_55_THINKING_LEVELS: ThinkingLevelMap = {
 	minimal: null,
 	low: "low",
