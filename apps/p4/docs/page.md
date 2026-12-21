@@ -24,7 +24,11 @@ kind's page side), §18 (components and hooks), §21 (views, apps, the address, 
   chrome's `ChromeChoice`). The fallback is data (`JsonValue` or `undefined`): the context keeps the first ask's for the
   page's life, so a function there would keep that plugin generation's code after every apply. Callbacks go in a
   provider's value.
-- Texts come from `messages.ts` (`useMessages(messages).t`).
+- Texts come from `messages.ts` (`useMessages(messages).t`). A part of the page inside a sentence (a picker, a chip, a
+  name in bold) is a value of its message: pass `slot(index)` (`/v1/web`) for it and draw the text with
+  `<Sentence text slots />`, which puts each part where the language put its slot and keeps it mounted while the
+  sentence changes shape; `sentenceParts(text)` cuts the text into words and slots for a sentence drawn otherwise
+  (`plugins/coding/start-where.tsx`, `plugins/home/caption.tsx`). Recipe: "I want texts in the reader's language".
 - A heavy library in base page code (`src/web/page.tsx` and what it imports: a formula renderer, a highlighter) loads
   with a literal `import("katex")`: Chord builds it as a chunk of its own, fetched at the first call, sharing the page's
   modules (one React). A fully dynamic `import(x)` fails the build, naming its file, also in a package the base

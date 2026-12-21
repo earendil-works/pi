@@ -145,7 +145,7 @@ says how the work goes.
 | Clear (a board); clear (a choice) | 清空; 清除 | |
 | Kill (a terminal); abort | 终止; 中止 | |
 | a list joined in a sentence | 、 | |
-| a value that may be Latin or Chinese next to Chinese text (a person, a place, a session, an app, a kind or plugin title, a file name) | the spacing helpers of `spacing.ts`: `afterHan` (Chinese before it), `beforeHan` (Chinese after it), `spaced` (both) | the space only beside Latin letters and digits; none before full-width punctuation (`停用${afterHan(title)}？`); a value always Latin (a path, a model, a port, a provider) keeps the fixed space |
+| a value that may be Latin or Chinese next to Chinese text (a person, a place, a session, an app, a kind or plugin title, a file name) | the spacing helpers of `spacing.ts`: `afterHan` (Chinese before it), `beforeHan` (Chinese after it), `spaced` (both) | the space only beside Latin letters and digits; none before full-width punctuation (`停用${afterHan(title)}？`); a value always Latin (a path, a model, a port, a provider) keeps the fixed space; a slot (`/v1/web`'s `slot(index)`, a part of the page in the sentence) is a mark the helpers can't read: the page spaces it, not the catalog |
 | backup target ("where backups go") | 备份目标 | 位置 is kept for places |
 | status code; exit code; header (HTTP); login shell | 状态码; 退出码; 请求头; 登录 Shell | |
 | diff layouts Unified / Split; Detached; revision | 统一 / 分栏; 分离头指针; 修订 | |

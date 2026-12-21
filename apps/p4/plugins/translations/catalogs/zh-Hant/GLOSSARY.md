@@ -144,7 +144,7 @@ change. The README's "Translating" says how the work goes.
 | QR code; orange | QR 碼; 橘色 | |
 | durations | 毫秒 / 秒 / 分 | |
 | a list joined in a sentence | 、 | |
-| a value that may be Latin or Chinese next to Chinese text (a name, a place, a title, a kind, an app, a session, a file) | the shared spacing helpers in `spacing.ts`: `afterHan` (after Chinese), `beforeHan` (before), `spaced` (between) | the space unless the value's edge is Chinese or full-width punctuation; a fixed space only beside values always Latin or digits (numbers, paths, commands, versions, keys) |
+| a value that may be Latin or Chinese next to Chinese text (a name, a place, a title, a kind, an app, a session, a file) | the shared spacing helpers in `spacing.ts`: `afterHan` (after Chinese), `beforeHan` (before), `spaced` (between) | the space unless the value's edge is Chinese or full-width punctuation; a fixed space only beside values always Latin or digits (numbers, paths, commands, versions, keys); a slot (`/v1/web`'s `slot(index)`, a part of the page in the sentence) is a mark the helpers can't read: the page spaces it, not the catalog |
 | Work here (machine tick) | 在此工作 | in a sentence: 「在此工作」權限 |
 | someone (unknown author) | 某人 | not 某位使用者 |
 | Session info (pane); composer | 工作階段資訊; 輸入框 | |

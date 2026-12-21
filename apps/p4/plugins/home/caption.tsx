@@ -4,13 +4,12 @@
 // swatch: the slot's, a thing's, or the provider's mark. The caption is a polite live region, so each change is read.
 
 import type { KindName, ThingId } from "@earendil-works/p4/v1";
-import { useMessages } from "@earendil-works/p4/v1/web";
+import { Sentence, sentenceParts, slot, useMessages } from "@earendil-works/p4/v1/web";
 import type { ReactNode, Ref } from "react";
 import styles from "./caption.module.css";
 import type { GlobalThing } from "./global-things.ts";
 import { messages } from "./messages.ts";
 import { Mark } from "./provider-mark.tsx";
-import { slot, slotted } from "./slots.ts";
 
 /** What the caption says (see the file's head); `others` hides the second line until its moment. */
 export type CaptionLine =
@@ -63,9 +62,7 @@ export function Caption({ line, hot, onHot, captionRef, othersRef }: CaptionProp
 /** What was added (`addedLine`), its name in bold where the reader's language puts it. */
 function AddedLine({ name }: { readonly name: string }) {
 	const { t } = useMessages(messages);
-	return slotted(t("addedLine", slot(0))).map((part) =>
-		part.kind === "text" ? part.text : <b key={part.index}>{name}</b>,
-	);
+	return <Sentence slots={[<b key="name">{name}</b>]} text={t("addedLine", slot(0))} />;
 }
 
 /** The punctuation right after a name (a comma, a full stop, 、): it stays on the name's line. */
@@ -86,7 +83,7 @@ function OthersLine({
 }) {
 	const { t } = useMessages(messages);
 	const marks = named.map((_, index) => slot(index));
-	const parts = slotted(t("othersLine", marks));
+	const parts = sentenceParts(t("othersLine", marks));
 	const shown: ReactNode[] = [];
 	// The punctuation glued to the name before it, left out of the words that follow.
 	let glued = "";

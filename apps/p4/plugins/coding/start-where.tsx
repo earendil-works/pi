@@ -8,13 +8,22 @@
 // place's own folder first, the way back to it. Where's pill opens its place page, which offers "Choose a folder…" in every state: a folder instead
 // of a project, at Global. A × follows once either differs from where the screen starts over (the rail's root, the
 // location its Defaults give), putting both back, as "No project" on Where's page does. Each shape is one message with
-// the pills as its values (`sentence.ts`), so each language orders its words around them.
+// the pills as its slots (`/v1/web`'s `slot`), so each language orders its words around them.
 
 import { Button, IconButton, Tooltip } from "@earendil-works/elanor-react";
 import { Pi, type WorkspaceId } from "@earendil-works/p4/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/p4/v1/environments";
 import type { LocationChoice, LocationChoiceOrNull } from "@earendil-works/p4/v1/sessions";
-import { CloseIcon, FolderIcon, useMessages, useNames, useThings, useWorkspace } from "@earendil-works/p4/v1/web";
+import {
+	CloseIcon,
+	FolderIcon,
+	sentenceParts,
+	slot,
+	useMessages,
+	useNames,
+	useThings,
+	useWorkspace,
+} from "@earendil-works/p4/v1/web";
 import { useOpenCommandMenu } from "@earendil-works/p4/v1/web/commands";
 import { useMachines } from "@earendil-works/p4/v1/web/environments";
 import { LocationCommand, LocationPage, LocationPicker, type LocationPreset } from "@earendil-works/p4/v1/web/sessions";
@@ -22,7 +31,6 @@ import { Fragment, type ReactNode } from "react";
 import styles from "./coding.module.css";
 import { messages } from "./messages.ts";
 import { PlacePicker } from "./place-picker.tsx";
-import { MARKS, piecesOf } from "./sentence.ts";
 
 /**
  * Where the session works, as the sentence shows it: the place's default (its Defaults' choice, none picked or the pick
@@ -124,7 +132,7 @@ export function StartWhere({
 	return (
 		<>
 			{command}
-			<Sentence
+			<PillSentence
 				end={reset}
 				parts={[
 					<PlacePicker
@@ -136,7 +144,7 @@ export function StartWhere({
 						value={where}
 					/>,
 				]}
-				text={scratch === undefined ? t("workIn", MARKS[0]) : t("work", MARKS[0])}
+				text={scratch === undefined ? t("workIn", slot(0)) : t("work", slot(0))}
 			/>
 		</>
 	);
@@ -167,7 +175,7 @@ function ProjectSentence({
 	return (
 		<>
 			{location?.kind === "picked" ? (
-				<Sentence
+				<PillSentence
 					parts={[
 						place,
 						<LocationPicker
@@ -180,10 +188,10 @@ function ProjectSentence({
 							workspace={where}
 						/>,
 					]}
-					text={t("workOnIn", MARKS[0], MARKS[1])}
+					text={t("workOnIn", slot(0), slot(1))}
 				/>
 			) : (
-				<Sentence parts={[place]} text={t("workOn", MARKS[0])} />
+				<PillSentence parts={[place]} text={t("workOn", slot(0))} />
 			)}
 			{location?.kind !== "default" || open === undefined ? null : (
 				<ChangeFolder
@@ -203,11 +211,11 @@ function ProjectSentence({
 }
 
 /**
- * `text` (a message rendered with `MARKS`) with `parts` in their marks' places: each part a group with the words before
- * it, which never wraps; the words after the last part, then `end`, join the last group. The words are trimmed: the
- * group's gap sets them apart from the parts.
+ * `text` (a message rendered with `slot(index)` values) with `parts` in their slots' places: each part a group with the
+ * words before it, which never wraps; the words after the last part, then `end`, join the last group. The words are
+ * trimmed: the group's gap sets them apart from the parts.
  */
-function Sentence({
+function PillSentence({
 	text,
 	parts,
 	end,
@@ -218,8 +226,8 @@ function Sentence({
 }) {
 	const groups: ReactNode[][] = [];
 	let words: ReactNode[] = [];
-	for (const [at, piece] of piecesOf(text).entries()) {
-		if (piece.kind === "part") {
+	for (const [at, piece] of sentenceParts(text).entries()) {
+		if (piece.kind === "slot") {
 			// Keyed by its value, a part stays mounted when the sentence changes shape around it.
 			groups.push([...words, <Fragment key={`part-${piece.index}`}>{parts[piece.index]}</Fragment>]);
 			words = [];
@@ -306,8 +314,8 @@ function WithoutProject({
 	const parts = [t("withoutProject"), name];
 	return (
 		<span data-coding-start-scratch="">
-			{piecesOf(t("withoutProjectAt", MARKS[0], MARKS[1])).map((piece, at) =>
-				piece.kind === "part" ? (
+			{sentenceParts(t("withoutProjectAt", slot(0), slot(1))).map((piece, at) =>
+				piece.kind === "slot" ? (
 					parts[piece.index]
 				) : (
 					// biome-ignore lint/suspicious/noArrayIndexKey: the message's pieces, in its order.

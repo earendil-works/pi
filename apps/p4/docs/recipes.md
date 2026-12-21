@@ -3474,6 +3474,31 @@ import { messages } from "../messages.ts";
 it("has every text", () => checkCatalog(messages));
 ```
 
+A part of the page inside a sentence (a picker, a chip, a name in bold) is one of the message's values, never a
+sentence split into messages around it: the page passes `slot(index)` as the value, and `Sentence` puts the part where
+the language put its slot (a German or Japanese sentence orders its words around it as it must).
+
+```ts
+// rc-gauge/messages.ts (en)
+    setBy: (person: string) => `Set by ${person}`,
+```
+```tsx
+// rc-gauge/meter-view.tsx
+import { Sentence, slot, useMessages } from "@earendil-works/p4/v1/web";
+
+  const { t } = useMessages(messages);
+  return (
+    <p>
+      <Sentence slots={[<b key="person">{name}</b>]} text={t("setBy", slot(0))} />
+    </p>
+  );
+```
+
+A slot's value is a mark, not the part's words: a catalog never looks at it (the Chinese catalogs' spacing helpers
+leave it alone; the page sets the part apart). Drawing the words yourself (styled, or punctuation kept on the part's
+line): `sentenceParts(text)` cuts the text into `{ kind: "text", text }` and `{ kind: "slot", index }`, as the coding
+app's start screen does (`apps/p4/plugins/coding/start-where.tsx`).
+
 See: target [§2, §5](target-api.md#5-a-things-page-side-thingpage); [`plugins.md`](plugins.md).
 
 ### I want a card for my tool
