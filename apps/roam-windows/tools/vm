@@ -27,10 +27,10 @@
 #                               is <dir>Pi.appinstaller and its bundle <dir>files/Pi_<version>.msixbundle, as on
 #                               dl.earendil.com (the channel file is written beside the bundle), else it names none and
 #                               never updates
-#   tools/vm package-test [--feed <https://host/dir/>] [version]
+#   tools/vm package-test [--feed <https://host/dir/> | --no-feed] [version]
 #                               stop the Debug build's Pi, package (with an address that never resolves unless --feed
-#                               names one), then the package's tests (Pi.UITests, category Package), which install the
-#                               bundle and remove it at their end
+#                               names one; --no-feed: none, a development package), then the package's tests
+#                               (Pi.UITests, category Package), which install the bundle and remove it at their end
 #   tools/vm update-test [filter]
 #                               two packages of this VM's architecture whose feed is https://localhost:8765/ (N-1,
 #                               and N whose only changed file is Pi.exe), N's channel file and a bundle signed with
@@ -555,13 +555,20 @@ exit \$LASTEXITCODE"
 # (ERNDL-1388) finds no update while the tests run.
 TEST_FEED='https://feed.invalid/pi-windows-dev/test/'
 
-# package, then the package's tests (category Package) on its bundle and feed; the Debug build's Pi is stopped first
-# (its WebView2 holds the data folder the tests move aside).
+# package, then the package's tests (category Package) on its bundle and feed: the feed --feed names, none with
+# --no-feed (PI_FEED unset), else TEST_FEED. The Debug build's Pi is stopped first (its WebView2 holds the data folder
+# the tests move aside).
 package_test() {
-	local feed=()
-	[[ " $* " == *" --feed "* ]] || feed=(--feed "$TEST_FEED")
+	local args=() feed=(--feed "$TEST_FEED") arg
+	for arg in "$@"; do
+		if [ "$arg" = --no-feed ]; then feed=(); else args+=("$arg"); fi
+	done
+	if [[ " $* " == *" --feed "* ]]; then
+		[[ " $* " != *" --no-feed "* ]] || { echo "package-test: --feed or --no-feed, not both" >&2; exit 2; }
+		feed=()
+	fi
 	stop
-	package ${feed[@]+"${feed[@]}"} "$@"
+	package ${feed[@]+"${feed[@]}"} ${args[@]+"${args[@]}"}
 	run_ui_tests "TestCategory=Package" "'PI_BUNDLE=$BUNDLE', 'PI_FEED=$FEED'"
 }
 

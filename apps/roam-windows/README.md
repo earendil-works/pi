@@ -185,10 +185,12 @@ How the tests are written (owner, 2026-11-27 and 2026-11-28; the macOS app follo
   their run (light or dark, animation effects, text size) and put them back, also when they fail; a run killed at
   `tools/vm`'s timeout leaves them changed.
 - **The package** (`PackageTests.cs`, category Package, `tools/vm package-test` on the bundle `PI_BUNDLE` names,
-  packed with the feed `PI_FEED`; the other commands leave them out): the bundle holds x64 and ARM64 and installs
-  this PC's, for the person with the desktop session's limited token, as "Pi Roam" by Earendil Inc (the signer's CN,
-  which App Installer shows, and the manifest's publisher name, which Start and Settings show: one spelling); the
-  package carries its channel's `Pi.appinstaller`, naming the feed and this very bundle; launched from its AUMID on a
+  packed with the feed `PI_FEED`, or without one when it is unset (`package-test --no-feed`); the other commands leave
+  them out): the bundle holds x64 and ARM64 and installs this PC's, for the person with the desktop session's limited
+  token, as "Pi Roam" by Earendil Inc (the signer's CN, which App Installer shows, and the manifest's publisher name,
+  which Start and Settings show: one spelling); the package carries its channel's `Pi.appinstaller`, naming the feed
+  and this very bundle, and packed without a feed neither architecture's package carries one (mutation-checked: a
+  `pack.ps1` that puts the template into a package without a feed fails it); launched from its AUMID on a
   PC where Pi Roam never ran, it shows its page and writes its data to `%LocalAppData%\Earendil.PiDev`, nothing to the
   package's `LocalCache` (mutation-checked: `packagedClassicApp` fails it); started through its alias `pi-app` with
   `--dir` naming a directory where no Pi runs, it waits for that Pi instead of showing the stand-in's page. The tests
