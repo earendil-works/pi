@@ -113,6 +113,17 @@ export const catalog = {
 		deviceSignedOut: "이 기기를 Radius에 추가하려면 전역 → Radius 연결에서 이 Pi를 Radius에 로그인하세요.",
 		deviceStopped: "실행 중 아님",
 		deviceByHand: "직접 설치됨",
+		deviceManagedBy: (manager: string) => `${manager}에서 관리됨`,
+		deviceManagedByCommand: "pi-roam 명령으로 관리됨",
+		deviceManage: "이 Pi의 앱에서 에이전트 실행",
+		deviceManageNamed: (app: string) => `${app}에서 에이전트 실행`,
+		deviceLoginItemOff:
+			"이 Pi 앱의 백그라운드 항목이 꺼져 있어 이 Mac에 연결할 수 없습니다. 시스템 설정 › 일반 › 로그인 항목 및 확장 프로그램에서 켜세요.",
+		deviceLoginItemOffNamed: (app: string) =>
+			`${app}의 백그라운드 항목이 꺼져 있어 이 Mac에 연결할 수 없습니다. 시스템 설정 › 일반 › 로그인 항목 및 확장 프로그램에서 켜세요.`,
+		deviceLoginItemsOpen: "로그인 항목 및 확장 프로그램 열기",
+		deviceManageHint:
+			"그러면 에이전트가 이 Pi를 시작한 앱으로 실행됩니다. 시스템은 앱의 이름으로 접근 권한을 요청하고, 앱에 허용한 권한이 에이전트에도 적용됩니다. Radius 연결은 그대로 유지됩니다.",
 		deviceVersion: (version: string) => `pi-env ${version}`,
 		deviceOther: (gateway: string) =>
 			`이 기기의 Radius 에이전트는 다른 Radius 계정 또는 다른 Radius(${gateway})에 연결되어 있습니다. 이 Pi의 계정을 사용하려면 교체하세요.`,

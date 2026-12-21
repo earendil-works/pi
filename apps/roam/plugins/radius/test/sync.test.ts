@@ -13,7 +13,8 @@
 // after any wait (a removal's entry put back while it still says its going: a hand deletion told meanwhile stands), and
 // never resumes. This device's own agent (a stand-in daemon) is never a Radius machine: its row says This device, and
 // a thing made of it before it was known goes; an owner adds This device to Radius through the Radius thing (an Admin
-// who is no owner is refused), the listing then marking it, and removes it again.
+// who is no owner is refused), the listing then marking it, and removes it again. On a server the macOS app started
+// (`PI_ROAM_APP_ID`) it is added as the app's, and an owner can hand it to the app.
 
 import assert from "node:assert/strict";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -625,30 +626,45 @@ describe("who may change the machines in Pi", () => {
 	});
 });
 
-describe("This device's own agent", { skip: process.platform === "win32" ? "no agent on Windows" : false }, () => {
-	let standIn: PiEnvStandIn;
-	beforeEach(async () => {
-		standIn = await piEnvStandIn({
-			status: NOT_ENROLLED,
-			version: "1.9.0",
-			notes: [],
-			unregisterFails: false,
-			enrollAs: null,
-		});
-		// This computer's daemon is the stand-in for the server started now (the device agent finds it at its start).
-		process.env.PI_ROAM_PI_ENV_DAEMONS = standIn.bin;
-		w = await radiusWorld({ leaveOut });
+let standIn: PiEnvStandIn;
+
+/** A Radius world on a fresh stand-in daemon, its server started by app `app` (none: the command line). */
+async function agentWorld(app: { readonly id: string; readonly name: string } | undefined): Promise<void> {
+	standIn = await piEnvStandIn({
+		status: NOT_ENROLLED,
+		version: "1.9.0",
+		notes: [],
+		unregisterFails: false,
+		enrollAs: null,
 	});
-	afterEach(async () => {
-		const errors = [...(w?.t.errors ?? [])];
-		try {
-			await w?.close();
-		} finally {
-			delete process.env.PI_ROAM_PI_ENV_DAEMONS;
-			await standIn.close();
-		}
-		assert.deepEqual(errors, []);
-	});
+	// The device agent reads both at the server's start.
+	process.env.PI_ROAM_PI_ENV_DAEMONS = standIn.bin;
+	if (app !== undefined) {
+		process.env.PI_ROAM_APP_ID = app.id;
+		process.env.PI_ROAM_APP_NAME = app.name;
+	}
+	w = await radiusWorld({ leaveOut });
+}
+
+/** Closes `agentWorld`'s world; the server reported no error. */
+async function closeAgentWorld(): Promise<void> {
+	const errors = [...(w?.t.errors ?? [])];
+	try {
+		await w?.close();
+	} finally {
+		delete process.env.PI_ROAM_PI_ENV_DAEMONS;
+		delete process.env.PI_ROAM_APP_ID;
+		delete process.env.PI_ROAM_APP_NAME;
+		await standIn.close();
+	}
+	assert.deepEqual(errors, []);
+}
+
+const NO_AGENT = process.platform === "win32" ? "no agent on Windows" : false;
+
+describe("This device's own agent", { skip: NO_AGENT }, () => {
+	beforeEach(() => agentWorld(undefined));
+	afterEach(closeAgentWorld);
 
 	/** The stand-in's agent enrolled as Radius machine `server` with the Pi's sign-in `access`, installed by hand. */
 	async function enrolled(server: string, access: RadiusAccessValue): Promise<void> {
@@ -722,6 +738,45 @@ describe("This device's own agent", { skip: process.platform === "win32" ? "no a
 		await w.managing((account, ctx) => account.setDevice({ on: false }, ctx));
 		assert.equal((await standIn.state()).status.enrolled, false, "uninstalled");
 		assert.equal((await w.managing(async (account) => account.device.value)).kind, "off");
+	});
+});
+
+describe("This device's own agent on a server an app started", { skip: NO_AGENT }, () => {
+	const APP = "com.earendil.pi-roam.dev";
+	const MANAGED = ["--managed-by", `app:${APP}`, "--service-name", `${APP}.pi-env-agent`];
+	beforeEach(() => agentWorld({ id: APP, name: "Pi Roam Dev" }));
+	afterEach(closeAgentWorld);
+
+	it("is added as the app's, and one the pi-roam command manages is handed to the app on an owner's word", async () => {
+		const access = await w.signIn();
+		const studio = w.radius.add("studio");
+		await standIn.set({
+			...(await standIn.state()),
+			enrollAs: { serverId: studio, organizationId: access.organization, principalId: access.principal },
+		});
+		await w.managing((account, ctx) => account.setDevice({ on: true }, ctx));
+		const enrolling = (await standIn.calls()).find((call) => call.args[0] === "install");
+		assert.deepEqual(enrolling?.args.slice(4, 8), MANAGED, "enrolled as the app's");
+		// The pi-roam command took it back meanwhile.
+		const state = await standIn.state();
+		await standIn.set({ ...state, status: { ...state.status, managedBy: "pi-roam" } });
+		await w.sync();
+		const device = await w.managing(async (account) => account.device.value);
+		assert.deepEqual(device.kind === "on" ? device.manager : device.kind, {
+			kind: "other",
+			by: { kind: "command" },
+			handOver: { name: "Pi Roam Dev" },
+		});
+		const admin = await person(w.t, { name: "Ada", in: [w.pi], role: "admin" }, context);
+		await assert.rejects(
+			w.managing((account, ctx) => account.manageDevice({}, ctx), admin),
+			(error: { code?: string }) => error.code === "forbidden",
+			"an Admin who is no owner is refused",
+		);
+		await w.managing((account, ctx) => account.manageDevice({}, ctx));
+		const installs = (await standIn.calls()).filter((call) => call.args[0] === "install");
+		assert.deepEqual(installs.at(-1), { args: ["install", ...MANAGED], stdin: "" }, "handed over, no code");
+		assert.equal(w.radius.enrollments.length, 1, "no new code");
 	});
 });
 

@@ -111,6 +111,17 @@ export const catalog = {
 		deviceSignedOut: "请先在“全局 → Radius 连接”中将此 Pi 登录 Radius，才能将本设备添加到 Radius。",
 		deviceStopped: "未运行",
 		deviceByHand: "手动安装",
+		deviceManagedBy: (manager: string) => `由 ${manager} 管理`,
+		deviceManagedByCommand: "由 pi-roam 命令管理",
+		deviceManage: "让此 Pi 的应用运行代理程序",
+		deviceManageNamed: (app: string) => `让 ${app} 运行代理程序`,
+		deviceLoginItemOff:
+			"此 Pi 的应用的后台项目已关闭，因此无法访问这台 Mac。请在“系统设置 › 通用 › 登录项与扩展”中将其打开。",
+		deviceLoginItemOffNamed: (app: string) =>
+			`${app} 的后台项目已关闭，因此无法访问这台 Mac。请在“系统设置 › 通用 › 登录项与扩展”中将其打开。`,
+		deviceLoginItemsOpen: "打开登录项与扩展",
+		deviceManageHint:
+			"之后代理程序将以启动此 Pi 的应用身份运行：系统会以该应用的名义请求访问权限，你授予该应用的权限也适用于代理程序。它与 Radius 的连接保持不变。",
 		deviceVersion: (version: string) => `pi-env ${version}`,
 		deviceOther: (gateway: string) =>
 			`本设备的 Radius 代理程序已连接到其他 Radius 账号或网关（${gateway}）。替换它即可使用此 Pi 的账号。`,

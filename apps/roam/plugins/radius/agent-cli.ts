@@ -17,7 +17,6 @@ import {
 	str,
 	union,
 } from "@earendil-works/pi-roam/v1";
-import { MANAGED_BY_PI } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { radiusError } from "./problems.ts";
 import { open } from "./radius-api.ts";
@@ -31,7 +30,7 @@ const StatusAnswer = open(
 		principalId: union([str(), nul()]),
 		gateway: union([str(), nul()]),
 		name: union([str(), nul()]),
-		service: union([open(obj({ state: str() })), nul()]),
+		service: union([open(obj({ kind: str(), state: str() })), nul()]),
 		relay: union([open(obj({ relay: str() })), nul()]),
 		managedBy: union([str(), nul()]),
 		version: union([str(), nul()]),
@@ -47,6 +46,14 @@ const InstallAnswer = open(obj({ notes: arr(str()) }));
 /** What an install answered (see `InstallAnswer`). */
 export type Installed = Static<typeof InstallAnswer>;
 
+/**
+ * Who runs the agent's service for this server: the `pi-roam` command, or the app that started the server (its bundle
+ * id and display name), which runs it as itself so macOS counts the agent's file access as the app's.
+ */
+export type DeviceManager =
+	| { readonly kind: "command" }
+	| { readonly kind: "app"; readonly app: string; readonly name: string | null };
+
 /** An enrollment: the one-time code, the gateway that issued it, the agent's name at Radius. */
 export type AgentEnrollment = { readonly code: string; readonly gateway: string; readonly name: string };
 
@@ -61,8 +68,10 @@ export type Registration = "unregister" | "tryUnregister" | "keep";
 export type AgentCli = {
 	/** The agent now. */
 	status(context: Context): Promise<AgentStatus>;
-	/** Enrolls the agent with `enrollment` as a Pi's (`managedBy` Pi Roam), installs and starts its service. */
+	/** Enrolls the agent with `enrollment` under this server's manager, installs and starts its service. */
 	enroll(enrollment: AgentEnrollment, context: Context): Promise<Installed>;
+	/** Makes this server's manager the enrolled agent's, keeping its enrollment. */
+	manage(context: Context): Promise<Installed>;
 	/** Installs this daemon's binary for the enrolled agent, unless the installed one is as new or newer (pi-env's rule). */
 	upgrade(context: Context): Promise<Installed>;
 	/** Stops and removes the agent's service and files; its registration as `registration` says. */
@@ -77,14 +86,17 @@ const READ_MS = 15_000;
 /** How long an install or uninstall may take: it talks to Radius, copies the binary and sets up the service. */
 const CHANGE_MS = 180_000;
 
-/** The agent commands of the daemon at `daemon`. */
-export function agentCli(daemon: string): AgentCli {
+/** The agent commands of the daemon at `daemon`, for a server of `manager`. */
+export function agentCli(daemon: string, manager: DeviceManager): AgentCli {
+	const managed = managerArgs(manager);
 	return {
 		status: async (context) => answerOf(StatusAnswer, await run(daemon, ["status"], undefined, READ_MS, context)),
 		enroll: async ({ code, gateway, name }, context) => {
-			const args = ["install", "--code-stdin", "--gateway", gateway, "--managed-by", MANAGED_BY_PI, "--name", name];
+			const args = ["install", "--code-stdin", "--gateway", gateway, ...managed, "--name", name];
 			return answerOf(InstallAnswer, await run(daemon, args, code, CHANGE_MS, context));
 		},
+		manage: async (context) =>
+			answerOf(InstallAnswer, await run(daemon, ["install", ...managed], undefined, CHANGE_MS, context)),
 		upgrade: async (context) =>
 			answerOf(InstallAnswer, await run(daemon, ["install"], undefined, CHANGE_MS, context)),
 		uninstall: async (registration, context) => {
@@ -97,6 +109,29 @@ export function agentCli(daemon: string): AgentCli {
 			return version;
 		},
 	};
+}
+
+/** After an app's bundle id, its agent service's label: the launch file the app carries is named so. */
+const APP_SERVICE = ".pi-env-agent";
+
+/** The flags naming `manager` to `pi-env install`. */
+function managerArgs(manager: DeviceManager): readonly string[] {
+	const managedBy = ["--managed-by", managedByOf(manager)];
+	return manager.kind === "app" ? [...managedBy, "--service-name", `${manager.app}${APP_SERVICE}`] : managedBy;
+}
+
+/** The `managedBy` of the `pi-roam` command, and what starts an app's (its bundle id after it). */
+export const MANAGED_BY_COMMAND = "pi-roam";
+export const MANAGED_BY_APP = "app:";
+
+/** The `managedBy` pi-env records for `manager`. */
+export function managedByOf(manager: DeviceManager): string {
+	return manager.kind === "app" ? `${MANAGED_BY_APP}${manager.app}` : MANAGED_BY_COMMAND;
+}
+
+/** Whether `managedBy` names a Pi's manager (the `pi-roam` command or an app), not a hand install. */
+export function isPiManaged(managedBy: string | null): boolean {
+	return managedBy === MANAGED_BY_COMMAND || managedBy?.startsWith(MANAGED_BY_APP) === true;
 }
 
 /** The flags of each way to uninstall. */

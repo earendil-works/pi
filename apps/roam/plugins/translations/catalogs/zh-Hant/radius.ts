@@ -112,6 +112,17 @@ export const catalog = {
 		deviceSignedOut: "請先在「全域 → Radius 連線」將此 Pi 登入 Radius，才能將這部裝置新增至 Radius。",
 		deviceStopped: "未執行",
 		deviceByHand: "手動安裝",
+		deviceManagedBy: (manager: string) => `由 ${manager} 管理`,
+		deviceManagedByCommand: "由 pi-roam 指令管理",
+		deviceManage: "讓此 Pi 的應用程式執行代理程式",
+		deviceManageNamed: (app: string) => `讓 ${app} 執行代理程式`,
+		deviceLoginItemOff:
+			"此 Pi 的應用程式背景項目已關閉，因此無法連線到這部 Mac。請在「系統設定 › 一般 › 登入項目與延伸功能」中開啟。",
+		deviceLoginItemOffNamed: (app: string) =>
+			`${app} 的背景項目已關閉，因此無法連線到這部 Mac。請在「系統設定 › 一般 › 登入項目與延伸功能」中開啟。`,
+		deviceLoginItemsOpen: "打開登入項目與延伸功能",
+		deviceManageHint:
+			"之後代理程式會以啟動此 Pi 的應用程式身分執行：系統會以該應用程式的名義要求存取權限，您允許該應用程式的權限也適用於代理程式。它與 Radius 的連線保持不變。",
 		deviceVersion: (version: string) => `pi-env ${version}`,
 		deviceOther: (gateway: string) =>
 			`這部裝置的 Radius 代理程式已連線到其他 Radius 帳號或其他 Radius 閘道（${gateway}）。請取代它，改用此 Pi 的帳號。`,

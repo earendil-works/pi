@@ -15,7 +15,7 @@ import { type Applied, thingServer } from "@earendil-works/pi-roam/v1/server";
 import type { AccountSwitch } from "./account-lock.ts";
 import { RadiusAccountSignIn } from "./account-sign-in.ts";
 import { RadiusAccount } from "./contract.ts";
-import { RadiusDeviceAgent } from "./device-agent.ts";
+import { deviceAgentV1, RadiusDeviceAgent } from "./device-agent.ts";
 import { McpSync } from "./mcp-sync.ts";
 import { messages } from "./messages.ts";
 import { ownerOnly } from "./owner.ts";
@@ -112,8 +112,13 @@ export function serveAccount(host: FacetHost<PiRoamPrincipal>): void {
 					await owner(DEVICE_OWNER_ONLY, ctx);
 					return replaceDevice(device, sync, ctx);
 				},
+				manageDevice: async (_args, ctx) => {
+					await owner(DEVICE_OWNER_ONLY, ctx);
+					return device.manage({}, ctx);
+				},
 			};
 		},
+		accepts: { 1: { state: { device: deviceAgentV1 } } },
 		// Pi's switches from the files (device policy's values and lock): booleans, as stored. A push writes each given
 		// switch store-only (its pass woken, not awaited); a lock withholds no tick, it keeps the switch's value.
 		policy: {

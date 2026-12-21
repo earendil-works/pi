@@ -81,6 +81,7 @@ function radiusPage() {
 					setRemoteName: (args, ctx) => answer("setRemoteName", args, ctx),
 					setDevice: (args, ctx) => answer("setDevice", args, ctx),
 					replaceDevice: (args, ctx) => answer("replaceDevice", args, ctx),
+					manageDevice: (args, ctx) => answer("manageDevice", args, ctx),
 				})),
 			],
 		},

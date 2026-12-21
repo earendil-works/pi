@@ -69,8 +69,10 @@ return await api("mcp__radius"); // what Radius's tools are and how to call them
     seen and whether it is in Pi (Add to Pi, Add it back for one deleted in Pi; This device for this device's own
     agent), **Add a machine**: a one-time code with the commands that install Radius's agent on it (macOS and Linux;
     Windows PowerShell, experimental), and **Add this device to Radius**: the switch, how its agent stands (online,
-    who installed it, its version) and the notes of its last install (on Linux, whether the agent keeps running after
-    you log out). An agent connected to another Radius account offers **Replace it with this Pi's account**.
+    who manages it when that isn't this Pi, its version) and the notes of its last install (on Linux, whether the agent
+    keeps running after you log out). An agent connected to another Radius account offers **Replace it with this Pi's
+    account**; in the macOS app, one another manager runs offers **Let <app> run the agent**, and one the app runs
+    whose background item is off says so, with a link to Login Items & Extensions.
 - **This device's Settings** (owners only): the same switch under "Radius".
 - Other Admins, and anyone seeing the settings from below, read the same without the controls.
 - **Radius models' Settings:** its models, "Models last refreshed" with "Refresh models" (Manage), its prompt cache settings,
@@ -100,9 +102,15 @@ return await api("mcp__radius"); // what Radius's tools are and how to call them
 - **This device at Radius:**
   - **One agent per user of the computer.** Every Pi of that user, a manual install and the desktop apps share it: Pi
     shows what `pi-env status` reports, never a copy in its store, and never starts a second agent.
-  - **On** asks Radius for a fresh code and installs the agent with it, recorded as installed by a Pi. **Off**
+  - **On** asks Radius for a fresh code and installs the agent with it under this server's manager (below). **Off**
     unregisters it at Radius with its own grant and uninstalls it; when it can't (offline, already revoked), the Pi's
     sign-in removes it at Radius and it is uninstalled anyway. Sessions other Pis have on it stop.
+  - **Managers.** pi-env records who runs the agent's service (`managedBy`): `pi-roam` for a server the command line
+    started, `app:<bundle id>` for one the macOS app started (`PI_ROAM_APP_ID`; macOS then asks for access in the app's
+    name), none when installed by hand. The server judges who manages the agent; the app's server takes over an agent
+    another manager runs only on an owner's click, keeping the enrollment. While the app's service stays unloaded (its
+    background item off) longer than an agent gets to connect, the row says so. Both Pi managers count as a Pi's in
+    the rules below.
   - **Adopt:** an agent of the Pi's account installed by hand shows on ("Installed by hand"), is updated like a Pi's,
     and Off removes it after a question naming that. An agent of another account or Radius is only replaced, after a
     question.
@@ -141,6 +149,8 @@ return await api("mcp__radius"); // what Radius's tools are and how to call them
 - **`PI_ROAM_RADIUS_GATEWAY`**: the Radius gateway the Pi signs in to (its origin, `https:` or a loopback `http:`;
   Radius's own otherwise). A sign-in is bound to the gateway that issued it.
 - **`PI_ROAM_RADIUS_SHELL`**: the Radius shell's origin for a gateway other than Radius's own.
+- **`PI_ROAM_APP_ID`**, **`PI_ROAM_APP_NAME`**: the bundle id and display name of the app that started the server,
+  set by the macOS app: This device's agent is then the app's (`app:<bundle id>`), the name used in its wording.
 
 ## Open
 

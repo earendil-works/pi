@@ -1,6 +1,6 @@
 // This device's Radius agent on a machine's Settings (`this-device-part.tsx`, through `MachineSettingsExtras`) on page
-// stand-ins: for an owner on This device's Settings, the switch under a Radius heading, its On asked of the object;
-// read only where the Settings are; nothing on another machine's Settings, nothing where the platform has no agent,
+// stand-ins: for an owner on This device's Settings, the switch under a Radius heading, its On (and an app's take-over)
+// asked of the object; read only where the Settings are; nothing on another machine's Settings, nothing where the platform has no agent,
 // and nothing for anyone the object doesn't admit (it admits owners only); signed out, it says why.
 
 import assert from "node:assert/strict";
@@ -61,6 +61,11 @@ describe("This device's Radius agent on a machine's Settings", () => {
 											{ contract: RadiusThisDevice.name, params, method: "replaceDevice", args },
 											ctx,
 										),
+									manageDevice: (args, ctx) =>
+										calls.answer(
+											{ contract: RadiusThisDevice.name, params, method: "manageDevice", args },
+											ctx,
+										),
 								}),
 								{ admit: () => constant(owner ? allow({}) : deny("owners only")) },
 							),
@@ -90,6 +95,31 @@ describe("This device's Radius agent on a machine's Settings", () => {
 			assert.deepEqual(
 				on.log.calls.map(({ method, args }) => ({ method, args })),
 				[{ method: "setDevice", args: { on: true } }],
+			),
+		);
+		assert.deepEqual(on.errors, []);
+	});
+
+	it("lets an owner have this server's app take over an agent another manager runs", async () => {
+		const on = await opened(thisDevice, {
+			kind: "on",
+			managedBy: "pi-roam",
+			version: "1.9.0",
+			service: "running",
+			relay: "connected",
+			notes: [],
+			manager: { kind: "other", by: { kind: "command" }, handOver: { name: "Pi Roam" } },
+		});
+		const manage = await waitFor(() => {
+			const found = document.querySelector<HTMLElement>("[data-radius-this-device] [data-radius-device-manage]");
+			assert.ok(found !== null, "the offer");
+			return found;
+		});
+		await on.user.click(manage);
+		await waitFor(() =>
+			assert.deepEqual(
+				on.log.calls.map(({ method, args }) => ({ method, args })),
+				[{ method: "manageDevice", args: {} }],
 			),
 		);
 		assert.deepEqual(on.errors, []);

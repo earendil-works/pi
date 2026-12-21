@@ -2729,7 +2729,10 @@ which a watchdog kills when the worker dies without its close; on Windows only w
   thing the sync made of it before goes as one gone from Radius. An owner adds This device to Radius from the Radius
   thing (`device`, `setDevice`, `replaceDevice`) or This device's Settings (`RadiusThisDevice`): the plugin's
   `RadiusDeviceAgent`, which adopts an agent of the Pi's account installed by hand, installs it again at the server's
-  start when its version differs, and uninstalls one of the Pi's account Radius revoked that a Pi installed.
+  start when its version differs, and uninstalls one of the Pi's account Radius revoked that a Pi installed. A server
+  enrolls it under its own manager (the app that started it, `PI_ROAM_APP_ID`, else the `pi-roam` command), judges an
+  agent on against it (`DeviceAgent`'s `manager`), and takes over one another manager runs only on an owner's word
+  (`manageDevice`).
 - **Machine paths: one spelling, the machine's.** A path a person, an agent or a program typed (`C:/Users/ANNA/work/`,
   NFC `한글` where the disk keeps NFD, a link, an 8.3 name) is not the machine's spelling, and two spellings of one folder
   compared as text are two folders; case folding in JavaScript is not NTFS's either (`ς` and `σ`). So the machine

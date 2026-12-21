@@ -119,6 +119,17 @@ export const catalog = {
 		deviceSignedOut: "Connectez ce Pi à Radius dans Global → Connexion Radius pour ajouter cet appareil à Radius.",
 		deviceStopped: "Arrêté",
 		deviceByHand: "Installé manuellement",
+		deviceManagedBy: (manager: string) => `Géré par ${manager}`,
+		deviceManagedByCommand: "Géré par la commande pi-roam",
+		deviceManage: "Faire exécuter l’agent par l’app de ce Pi",
+		deviceManageNamed: (app: string) => `Faire exécuter l’agent par ${app}`,
+		deviceLoginItemOff:
+			"L’élément en arrière-plan de l’app de ce Pi est désactivé : ce Mac est donc injoignable. Activez-le dans Réglages Système › Général › Ouverture et extensions.",
+		deviceLoginItemOffNamed: (app: string) =>
+			`L’élément en arrière-plan de ${app} est désactivé : ce Mac est donc injoignable. Activez-le dans Réglages Système › Général › Ouverture et extensions.`,
+		deviceLoginItemsOpen: "Ouvrir Ouverture et extensions",
+		deviceManageHint:
+			"L’agent s’exécute alors en tant que l’app qui a lancé ce Pi : le système demande l’accès au nom de l’app, et ce que vous avez autorisé pour l’app vaut aussi pour l’agent. Sa connexion à Radius reste telle quelle.",
 		deviceVersion: (version: string) => `pi-env ${version}`,
 		deviceOther: (gateway: string) =>
 			`L’agent Radius de cet appareil est connecté à un autre compte Radius ou à un autre Radius (${gateway}). Remplacez-le pour utiliser le compte de ce Pi.`,

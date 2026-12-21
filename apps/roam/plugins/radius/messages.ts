@@ -118,6 +118,17 @@ export const messages = radiusPlugin.messages({
 		deviceSignedOut: "Sign this Pi in to Radius under Global → Radius connection to add this device to Radius.",
 		deviceStopped: "Not running",
 		deviceByHand: "Installed by hand",
+		deviceManagedBy: (manager: string) => `Managed by ${manager}`,
+		deviceManagedByCommand: "Managed by the pi-roam command",
+		deviceManage: "Let this Pi's app run the agent",
+		deviceManageNamed: (app: string) => `Let ${app} run the agent`,
+		deviceLoginItemOff:
+			"The background item of this Pi's app is off, so this Mac can't be reached. Turn it on in System Settings › General › Login Items & Extensions.",
+		deviceLoginItemOffNamed: (app: string) =>
+			`${app}'s background item is off, so this Mac can't be reached. Turn it on in System Settings › General › Login Items & Extensions.`,
+		deviceLoginItemsOpen: "Open Login Items & Extensions",
+		deviceManageHint:
+			"The agent then runs as the app that started this Pi: the system asks for access in the app's name, and what you allowed the app reaches the agent. It stays connected to Radius as it is.",
 		deviceVersion: (version: string) => `pi-env ${version}`,
 		deviceOther: (gateway: string) =>
 			`This device's Radius agent is connected to another Radius account or Radius (${gateway}). Replace it to use this Pi's account.`,

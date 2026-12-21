@@ -12,9 +12,14 @@
 // account that Radius revoked and a Pi installed is uninstalled. Neither rule touches another account's agent. The
 // agent is read at the start, after each change, at each sync pass, and every few seconds while it connects (`settle`);
 // its commands run one at a time.
+//
+// This server enrolls the agent under its own manager (`PI_ROAM_APP_ID`'s app, else the `pi-roam` command). It takes
+// over an agent another manager runs only on an owner's word (`manage`): the manager before then stops its service.
 
 import {
 	type Context,
+	epochNow,
+	evolve,
 	type FacetHost,
 	method,
 	type NativeWatchable,
@@ -24,15 +29,25 @@ import {
 	type Problem,
 	type Reference,
 	reportError,
+	type Static,
 	sleep,
 	str,
 	union,
 	type Writable,
 } from "@earendil-works/pi-roam/v1";
 import { piEnvDaemons, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
-import { type AgentCli, type AgentStatus, agentCli } from "./agent-cli.ts";
+import {
+	type AgentCli,
+	type AgentStatus,
+	agentCli,
+	type DeviceManager,
+	isPiManaged,
+	MANAGED_BY_APP,
+	MANAGED_BY_COMMAND,
+	managedByOf,
+} from "./agent-cli.ts";
 import { RadiusAccess, type RadiusAccessValue } from "./contract.server.ts";
-import { type AgentRelay, type AgentService, DeviceAgent, MANAGED_BY_PI } from "./contract.ts";
+import { type AgentManager, type AgentRelay, type AgentService, DeviceAgent, DeviceAgentV1 } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { radiusPlugin } from "./plugin.ts";
 import { problemOf, radiusError } from "./problems.ts";
@@ -45,11 +60,11 @@ import { RadiusApi } from "./radius-api.ts";
  * file's head; each answers once the agent was read again after it). No caller is checked: the Radius thing and This
  * device's Settings admit owners only.
  */
-export const RadiusDeviceAgent = radiusPlugin.local("device-agent", {
+const RadiusDeviceAgentV1 = radiusPlugin.local("device-agent", {
 	version: 1,
 	params: {},
 	members: {
-		device: DeviceAgent,
+		device: DeviceAgentV1,
 		server: union([str(), nul()]),
 		read: method(obj({}), union([str(), nul()])),
 		enable: method(obj({})),
@@ -58,15 +73,28 @@ export const RadiusDeviceAgent = radiusPlugin.local("device-agent", {
 	},
 });
 
+/** Version 2: `device` judged against this server's manager, and `manage` (see the file's head). */
+export const RadiusDeviceAgent = evolve(RadiusDeviceAgentV1, (e) =>
+	e.state("device", DeviceAgent).addMethod("manage", obj({}), nul()),
+);
+
+/** Agent `device` as version 1 of its contracts has it: without `manager`. */
+export function deviceAgentV1(device: DeviceAgent): Static<typeof DeviceAgentV1> {
+	if (device.kind !== "on") return device;
+	const { manager: _, ...v1 } = device;
+	return v1;
+}
+
 /**
- * The agent as last read: not yet, none to read (no daemon for this computer, or Windows), its status, or why reading
- * it failed (with the server id the read before knew: a failed read must not make the sync take This device's agent
- * for a Radius machine and make it again).
+ * The agent as last read: not yet, none to read (no daemon for this computer, or Windows), its status (`appOff`: the
+ * app's service unloaded for longer than an agent gets to connect), or why reading it failed (with the server id the
+ * read before knew: a failed read must not make the sync take This device's agent for a Radius machine and make it
+ * again).
  */
 export type AgentRead =
 	| { readonly kind: "reading" }
 	| { readonly kind: "none" }
-	| { readonly kind: "read"; readonly status: AgentStatus }
+	| { readonly kind: "read"; readonly status: AgentStatus; readonly appOff: boolean }
 	| { readonly kind: "failed"; readonly problem: Problem; readonly server: string | null };
 
 /** Not read yet. */
@@ -74,64 +102,86 @@ const READING: AgentRead = { kind: "reading" };
 
 /** Serves `RadiusDeviceAgent` on `host`. */
 export function serveDeviceAgent(host: FacetHost<PiRoamPrincipal>): void {
-	host.serve(RadiusDeviceAgent, (_params, self) => {
-		const access = self.registry(RadiusAccess);
-		const runtime = self.registry(ServerRuntime);
-		const read = self.writable<AgentRead>(READING);
-		const notes = self.writable<string[]>([]);
-		const agent = new DeviceAgentControl({
-			cli: localCli(),
-			access,
-			api: self.get(RadiusApi, {}),
-			name: () => runtime.value.machine.hostname,
-			read,
-			notes,
-			settleMs: SETTLE_MS,
-		});
-		const state = self.derive([read, notes, access], ([last, kept, now]) => stateOf(last, kept, now));
-		self.onLive(async (ctx) => {
-			await agent.read(ctx);
-		});
-		// Its first reading on since the start: the update rule (a failure is reported, never retried before a restart).
-		self.on(state, async ({ value }, ctx) => {
-			if (value.kind !== "on") return;
-			// An agent just started reaches the relay within seconds: read until it says how that went, so the row does not
-			// show "Connecting…" until the next sync pass.
-			if (value.relay === "connecting" || value.relay === "unknown") void agent.settle(ctx);
-			await agent.upgradeOnce(ctx);
-		});
-		return {
-			device: state,
-			server: self.derive([read], ([last]) => serverOf(last)),
-			read: (_args, ctx) => agent.read(ctx),
-			enable: async (_args, ctx) => {
-				await agent.enable(ctx);
-				return null;
-			},
-			disable: async (_args, ctx) => {
-				await agent.disable(ctx);
-				return null;
-			},
-			replace: async (_args, ctx) => {
-				await agent.replace(ctx);
-				return null;
-			},
-		};
-	});
+	host.serve(
+		RadiusDeviceAgent,
+		(_params, self) => {
+			const access = self.registry(RadiusAccess);
+			const runtime = self.registry(ServerRuntime);
+			const read = self.writable<AgentRead>(READING);
+			const notes = self.writable<string[]>([]);
+			const manager = managerOf(process.env.PI_ROAM_APP_ID, process.env.PI_ROAM_APP_NAME);
+			const agent = new DeviceAgentControl({
+				cli: localCli(manager),
+				manager,
+				access,
+				api: self.get(RadiusApi, {}),
+				name: () => runtime.value.machine.hostname,
+				read,
+				notes,
+				settleMs: SETTLE_MS,
+				clock: epochNow,
+			});
+			const state = self.derive([read, notes, access], ([last, kept, now]) => stateOf(last, kept, now, manager));
+			self.onLive(async (ctx) => {
+				await agent.read(ctx);
+			});
+			// Its first reading on since the start: the update rule (a failure is reported, never retried before a restart).
+			self.on(state, async ({ value }, ctx) => {
+				if (value.kind !== "on") return;
+				// An agent just started reaches the relay within seconds: read until it says how that went, so the row does not
+				// show "Connecting…" until the next sync pass.
+				if (value.relay === "connecting" || value.relay === "unknown") void agent.settle(ctx);
+				await agent.upgradeOnce(ctx);
+			});
+			return {
+				device: state,
+				server: self.derive([read], ([last]) => serverOf(last)),
+				read: (_args, ctx) => agent.read(ctx),
+				enable: async (_args, ctx) => {
+					await agent.enable(ctx);
+					return null;
+				},
+				disable: async (_args, ctx) => {
+					await agent.disable(ctx);
+					return null;
+				},
+				replace: async (_args, ctx) => {
+					await agent.replace(ctx);
+					return null;
+				},
+				manage: async (_args, ctx) => {
+					await agent.manage(ctx);
+					return null;
+				},
+			};
+		},
+		{ accepts: { 1: { state: { device: deviceAgentV1 } } } },
+	);
 }
 
-/** How long the agent is given between two reads while it connects (`settle`). */
-const SETTLE_MS = 2_000;
+const COMMAND: DeviceManager = { kind: "command" };
+
+/**
+ * The manager of a server the app `appId` named `name` started (`PI_ROAM_APP_ID`, `PI_ROAM_APP_NAME`); no id: the
+ * `pi-roam` command's.
+ */
+function managerOf(appId: string | undefined, name: string | undefined): DeviceManager {
+	if (appId === undefined || appId === "") return COMMAND;
+	return { kind: "app", app: appId, name: name === undefined || name === "" ? null : name };
+}
 
 /**
  * This computer's agent commands: none on Windows (its service, a scheduled task, is not validated yet) or where
  * Pi Roam finds no daemon for this computer.
  */
-function localCli(): AgentCli | undefined {
+function localCli(manager: DeviceManager): AgentCli | undefined {
 	if (process.platform === "win32") return undefined;
 	const daemon = piEnvDaemons().local;
-	return daemon === undefined ? undefined : agentCli(daemon);
+	return daemon === undefined ? undefined : agentCli(daemon, manager);
 }
+
+/** How long the agent is given between two reads while it connects (`settle`). */
+const SETTLE_MS = 2_000;
 
 /**
  * What the agent's rules work with: its commands (`undefined`: none on this computer), the Pi's Radius access, Radius's
@@ -140,12 +190,14 @@ function localCli(): AgentCli | undefined {
  */
 export type DeviceAgentParts = {
 	readonly cli: AgentCli | undefined;
+	readonly manager: DeviceManager;
 	readonly access: NativeWatchable<RadiusAccessValue | undefined>;
 	readonly api: Pick<Reference<typeof RadiusApi>, "enroll" | "remove">;
 	readonly name: () => string;
 	readonly read: Writable<AgentRead>;
 	readonly notes: Writable<string[]>;
 	readonly settleMs: number;
+	readonly clock: () => number;
 };
 
 /** How many reads `settle` gives an agent to connect: half a minute at its pace; the sync pass reads on after it. */
@@ -162,6 +214,8 @@ export class DeviceAgentControl {
 	#upgraded = false;
 	/** Whether `settle` reads already. */
 	#settling = false;
+	/** When a read first found the app's service not loaded (`undefined`: the last read found it loaded, or no app's). */
+	#unloadedSince: number | undefined;
 
 	constructor(parts: DeviceAgentParts) {
 		this.#parts = parts;
@@ -226,6 +280,19 @@ export class DeviceAgentControl {
 		});
 	}
 
+	/** Lets this server's app run the agent, keeping its enrollment; refused on a server no app started. */
+	manage(context: Context): Promise<void> {
+		return this.#line.run(async () => {
+			const { manager, notes } = this.#parts;
+			if (manager.kind !== "app") throw radiusError(messages.message("deviceChanged"), "no app started this Pi");
+			const now = await this.#now(context);
+			if (now.kind !== "on") throw refusal(now);
+			if (now.manager.kind !== "other") return;
+			notes.set((await this.#cli().manage(context)).notes);
+			await this.#look(context);
+		});
+	}
+
 	/**
 	 * Reads the agent every `settleMs`, at most `SETTLE_READS` times, while it is on and its relay says nothing yet or
 	 * that it connects; one at a time. A failure is reported.
@@ -237,7 +304,7 @@ export class DeviceAgentControl {
 			for (let left = SETTLE_READS; left > 0; left--) {
 				await sleep(this.#parts.settleMs, context);
 				await this.read(context);
-				const now = stateOf(this.#parts.read.value, this.#parts.notes.value, this.#parts.access.value);
+				const now = this.#state();
 				if (now.kind !== "on" || (now.relay !== "connecting" && now.relay !== "unknown")) return;
 			}
 		} catch (error) {
@@ -273,7 +340,13 @@ export class DeviceAgentControl {
 	/** Reads the agent now, then how it stands. */
 	async #now(context: Context): Promise<DeviceAgent> {
 		await this.#look(context);
-		return stateOf(this.#parts.read.value, this.#parts.notes.value, this.#parts.access.value);
+		return this.#state();
+	}
+
+	/** How the agent stands, as last read. */
+	#state(): DeviceAgent {
+		const { read, notes, access, manager } = this.#parts;
+		return stateOf(read.value, notes.value, access.value, manager);
 	}
 
 	/**
@@ -287,17 +360,31 @@ export class DeviceAgentControl {
 		try {
 			let status = await cli.status(context);
 			const now = access.value;
-			if (now !== undefined && isOwn(status, now) && isRevoked(status) && status.managedBy === MANAGED_BY_PI) {
+			if (now !== undefined && isOwn(status, now) && isRevoked(status) && isPiManaged(status.managedBy)) {
 				await cli.uninstall("keep", context);
 				notes.set([]);
 				status = await cli.status(context);
 			}
-			read.set({ kind: "read", status });
+			read.set({ kind: "read", status, appOff: this.#appOff(status) });
 		} catch (error) {
 			if (context.abortSignal?.aborted === true) throw error;
 			const problem = problemOf(error, messages.message("deviceFailed"));
 			read.set({ kind: "failed", problem, server: serverOf(read.value) });
 		}
+	}
+
+	/**
+	 * Whether the app's service has stayed unloaded (its background item off) longer than `settle` gives an agent to
+	 * connect: right after an enrollment the app loads it within seconds, so no hint flashes meanwhile.
+	 */
+	#appOff(status: AgentStatus): boolean {
+		if (status.service?.kind !== "app" || status.service.state !== "not_installed") {
+			this.#unloadedSince = undefined;
+			return false;
+		}
+		const now = this.#parts.clock();
+		this.#unloadedSince ??= now;
+		return now - this.#unloadedSince >= this.#parts.settleMs * SETTLE_READS;
 	}
 
 	/**
@@ -340,8 +427,16 @@ function isRevoked(status: AgentStatus): boolean {
 	return status.enrolled && status.relay?.relay === "revoked";
 }
 
-/** How the agent stands, read as `read`, with the notes of the last install `notes`, for the Pi's access `access`. */
-export function stateOf(read: AgentRead, notes: string[], access: RadiusAccessValue | undefined): DeviceAgent {
+/**
+ * How the agent stands, read as `read`, with the notes of the last install `notes`, for the Pi's access `access` and
+ * this server's `manager`.
+ */
+export function stateOf(
+	read: AgentRead,
+	notes: string[],
+	access: RadiusAccessValue | undefined,
+	manager: DeviceManager,
+): DeviceAgent {
 	switch (read.kind) {
 		case "reading":
 			return READING_STATE;
@@ -364,7 +459,26 @@ export function stateOf(read: AgentRead, notes: string[], access: RadiusAccessVa
 		service: serviceOf(status),
 		relay: relayOf(status),
 		notes,
+		manager: judged(status.managedBy, read.appOff, manager),
 	};
+}
+
+const THIS: AgentManager = { kind: "this" };
+
+/** An `on` agent managed by `managedBy` against this server's `manager`, its app's service off when `appOff`. */
+function judged(managedBy: string | null, appOff: boolean, manager: DeviceManager): AgentManager {
+	if (managedBy !== managedByOf(manager)) {
+		return { kind: "other", by: byOf(managedBy), handOver: manager.kind === "app" ? { name: manager.name } : null };
+	}
+	return manager.kind === "app" && appOff ? { kind: "loginItemOff", app: { name: manager.name } } : THIS;
+}
+
+/** Who `managedBy` names, for the page: an app by its bundle id, another manager by pi-env's name for it. */
+function byOf(managedBy: string | null): Extract<AgentManager, { kind: "other" }>["by"] {
+	if (managedBy === null) return { kind: "hand" };
+	if (managedBy === MANAGED_BY_COMMAND) return { kind: "command" };
+	const name = managedBy.startsWith(MANAGED_BY_APP) ? managedBy.slice(MANAGED_BY_APP.length) : managedBy;
+	return { kind: "named", name };
 }
 
 const READING_STATE: DeviceAgent = { kind: "reading" };

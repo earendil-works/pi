@@ -3,7 +3,8 @@
 // lingering), or why it can't be used; an agent installed by hand that Radius revoked offers its uninstall; an agent
 // of another account or Radius offers Replace, after a question. Nothing while it is unread or where the platform has
 // none. Drawn in Global → Radius's machines and on This device's Settings, read only for anyone but an owner
-// (`changes` none); one column, desktop and phone alike.
+// (`changes` none); one column, desktop and phone alike. Who manages it, a take-over and the app's background item
+// show as the server judged them (`AgentManager`).
 
 import type { MessagesOf, Translator } from "@earendil-works/pi-roam/v1";
 import {
@@ -20,13 +21,17 @@ import {
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
-import { type DeviceAgent, MANAGED_BY_PI } from "./contract.ts";
+import type { AgentManager, DeviceAgent } from "./contract.ts";
 import { messages } from "./messages.ts";
 import type { RadiusThisDevice } from "./own.ts";
 import { ProblemNotice } from "./problem-notice.tsx";
 
 /** An owner's changes to the agent, as the Radius thing and This device's Settings give them. */
-export type DeviceChanges = Pick<PlainAccess<typeof RadiusThisDevice>, "setDevice" | "replaceDevice"> & Owned;
+export type DeviceChanges = Pick<PlainAccess<typeof RadiusThisDevice>, "setDevice" | "replaceDevice" | "manageDevice"> &
+	Owned;
+
+/** macOS's System Settings at Login Items & Extensions. */
+const LOGIN_ITEMS = "x-apple.systempreferences:com.apple.LoginItems-Settings.extension";
 
 /** The question open: removing an agent installed by hand, or replacing another account's. */
 type Asking = "remove" | "replace" | undefined;
@@ -43,7 +48,10 @@ export function DeviceAgentRows({
 	const switching = useAction(changes);
 	const [asking, setAsking] = useState<Asking>(undefined);
 	const on = device.kind === "on";
-	const byHand = on && device.managedBy !== MANAGED_BY_PI;
+	const other = on && device.manager.kind === "other" ? device.manager : undefined;
+	const byHand = other?.by.kind === "hand";
+	const handOver = other?.handOver ?? null;
+	const loginItemOff = on && device.manager.kind === "loginItemOff" ? device.manager.app : null;
 	// A live update can withdraw the action while the question is open. Don't let an old answer act on a new agent.
 	const question = byHand ? "remove" : device.kind === "other" ? "replace" : undefined;
 	if (asking !== undefined && (changes === undefined || asking !== question)) setAsking(undefined);
@@ -77,7 +85,22 @@ export function DeviceAgentRows({
 						description={<span data-radius-device-relay={device.relay}>{stateLine(device, t)}</span>}
 					/>
 				) : null}
-				{device.kind === "revoked" && device.managedBy !== MANAGED_BY_PI && changes !== undefined ? (
+				{handOver !== null && changes !== undefined ? (
+					<ActionRow
+						data={{ "data-radius-device-manage": "" }}
+						disabled={switching.pending}
+						label={handOver.name === null ? t("deviceManage") : t("deviceManageNamed", handOver.name)}
+						onChoose={() => void switching.run((ctx) => changes.manageDevice({}, ctx))}
+					/>
+				) : null}
+				{loginItemOff !== null ? (
+					<ActionRow
+						data={{ "data-radius-device-login-items": "" }}
+						href={LOGIN_ITEMS}
+						label={t("deviceLoginItemsOpen")}
+					/>
+				) : null}
+				{device.kind === "revoked" && changes !== undefined ? (
 					<ActionRow
 						danger
 						data={{ "data-radius-device-uninstall": "" }}
@@ -103,6 +126,12 @@ export function DeviceAgentRows({
 						</RowNote>
 					))
 				: null}
+			{handOver !== null && changes !== undefined ? <RowNote>{t("deviceManageHint")}</RowNote> : null}
+			{loginItemOff !== null ? (
+				<RowNote data={{ "data-radius-device-login-item-off": "" }}>
+					{loginItemOff.name === null ? t("deviceLoginItemOff") : t("deviceLoginItemOffNamed", loginItemOff.name)}
+				</RowNote>
+			) : null}
 			{device.kind === "other" ? (
 				<RowNote data={{ "data-radius-device-other": "" }}>
 					{device.name === null
@@ -136,12 +165,24 @@ export function isShown(device: DeviceAgent): boolean {
 /** The plugin's texts in the page's language (`useMessages(messages).t`). */
 type Words = Translator<(typeof messages)["namespace"], MessagesOf<typeof messages>>;
 
-/** How agent `device`, on, stands: its link to Radius, who installed it, its version. */
+/** How agent `device`, on, stands: its link to Radius, who manages it unless this server does, its version. */
 function stateLine(device: Extract<DeviceAgent, { kind: "on" }>, t: Words): string {
 	const parts = [relayWords(device, t)];
-	if (device.managedBy !== MANAGED_BY_PI) parts.push(t("deviceByHand"));
+	if (device.manager.kind === "other") parts.push(byWords(device.manager.by, t));
 	if (device.version !== null) parts.push(t("deviceVersion", device.version));
 	return parts.join(" · ");
+}
+
+/** Who manages an agent, in words. */
+function byWords(by: Extract<AgentManager, { kind: "other" }>["by"], t: Words): string {
+	switch (by.kind) {
+		case "hand":
+			return t("deviceByHand");
+		case "command":
+			return t("deviceManagedByCommand");
+		case "named":
+			return t("deviceManagedBy", by.name);
+	}
 }
 
 /** Its link to Radius in words: as remote access words it, and not running where its relay or service is stopped. */

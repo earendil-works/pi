@@ -122,6 +122,17 @@ export const catalog = {
 			"このデバイスをRadiusに追加するには、「グローバル → Radius接続」でこのPiをRadiusにサインインしてください。",
 		deviceStopped: "停止中",
 		deviceByHand: "手動でインストール済み",
+		deviceManagedBy: (manager: string) => `${manager}が管理`,
+		deviceManagedByCommand: "pi-roamコマンドが管理",
+		deviceManage: "このPiのアプリでエージェントを実行",
+		deviceManageNamed: (app: string) => `${app}でエージェントを実行`,
+		deviceLoginItemOff:
+			"このPiのアプリのバックグラウンド項目がオフのため、このMacに接続できません。システム設定 › 一般 › ログイン項目と機能拡張でオンにしてください。",
+		deviceLoginItemOffNamed: (app: string) =>
+			`${app}のバックグラウンド項目がオフのため、このMacに接続できません。システム設定 › 一般 › ログイン項目と機能拡張でオンにしてください。`,
+		deviceLoginItemsOpen: "ログイン項目と機能拡張を開く",
+		deviceManageHint:
+			"エージェントは、このPiを起動したアプリとして実行されます。システムはアプリの名前でアクセスを求め、アプリに許可した内容はエージェントにも適用されます。Radiusへの接続はそのままです。",
 		deviceVersion: (version: string) => `pi-env ${version}`,
 		deviceOther: (gateway: string) =>
 			`このデバイスのRadiusエージェントは、別のRadiusアカウントまたは別のRadius（${gateway}）に接続されています。このPiのアカウントを使うには置き換えてください。`,

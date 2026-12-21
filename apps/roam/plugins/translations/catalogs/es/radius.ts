@@ -122,6 +122,17 @@ export const catalog = {
 			"Inicia sesión en Radius con este Pi en Global → Conexión con Radius para añadir este dispositivo a Radius.",
 		deviceStopped: "No se está ejecutando",
 		deviceByHand: "Instalado a mano",
+		deviceManagedBy: (manager: string) => `Gestionado por ${manager}`,
+		deviceManagedByCommand: "Gestionado por el comando pi-roam",
+		deviceManage: "Hacer que la app de este Pi ejecute el agente",
+		deviceManageNamed: (app: string) => `Hacer que ${app} ejecute el agente`,
+		deviceLoginItemOff:
+			"El ítem en segundo plano de la app de este Pi está desactivado, así que no se puede acceder a este Mac. Actívalo en Ajustes del Sistema › General › Ítems de inicio y extensiones.",
+		deviceLoginItemOffNamed: (app: string) =>
+			`El ítem en segundo plano de ${app} está desactivado, así que no se puede acceder a este Mac. Actívalo en Ajustes del Sistema › General › Ítems de inicio y extensiones.`,
+		deviceLoginItemsOpen: "Abrir Ítems de inicio y extensiones",
+		deviceManageHint:
+			"El agente se ejecuta entonces como la app que inició este Pi: el sistema pide acceso en nombre de la app, y lo que le permitiste a la app también vale para el agente. Su conexión con Radius sigue igual.",
 		deviceVersion: (version: string) => `pi-env ${version}`,
 		deviceOther: (gateway: string) =>
 			`El agente de Radius de este dispositivo está conectado a otra cuenta de Radius o a otro Radius (${gateway}). Reemplázalo para usar la cuenta de este Pi.`,

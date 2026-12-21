@@ -161,39 +161,93 @@ export const AgentRelay = oneOf("connecting", "connected", "retrying", "stopped"
 /** How This device's pi-env agent's link to Radius's relay stands (see `AgentRelay`). */
 export type AgentRelay = Static<typeof AgentRelay>;
 
+/** The states of `DeviceAgent` before and after `on`, and `on`'s fields in version 1. */
+const BEFORE_ON = [
+	obj({ kind: lit("reading") }),
+	obj({ kind: lit("unavailable"), why: oneOf("platform", "signedOut") }),
+	obj({ kind: lit("failed"), problem: Problem }),
+	obj({ kind: lit("off") }),
+] as const;
+const AFTER_ON = [
+	obj({ kind: lit("other"), gateway: union([str(), nul()]), name: union([str(), nul()]) }),
+	obj({ kind: lit("revoked"), managedBy: union([str(), nul()]) }),
+] as const;
+const ON_V1 = {
+	kind: lit("on"),
+	managedBy: union([str(), nul()]),
+	version: union([str(), nul()]),
+	service: AgentService,
+	relay: AgentRelay,
+	notes: arr(str()),
+};
+
+/** The app that started this server, by its display name (`null`: it gave none). */
+const ThisApp = obj({ name: union([str(), nul()]) });
+
+/** Who manages an agent that isn't this server's: none (installed by hand), the `pi-roam` command, or by name. */
+const ManagedBy = union([
+	obj({ kind: lit("hand") }),
+	obj({ kind: lit("command") }),
+	obj({ kind: lit("named"), name: str() }),
+]);
+
+/**
+ * An `on` agent against this server's manager: `this` (it runs it), `loginItemOff` (this server's app runs it, but
+ * macOS doesn't: the app's background item is off), or `other` (`handOver`: this server's app may take it over; `null`
+ * on a server no app started).
+ */
+export const AgentManager = union([
+	obj({ kind: lit("this") }),
+	obj({ kind: lit("loginItemOff"), app: ThisApp }),
+	obj({ kind: lit("other"), by: ManagedBy, handOver: union([ThisApp, nul()]) }),
+]);
+
+/** An `on` agent against this server's manager (see `AgentManager`). */
+export type AgentManager = Static<typeof AgentManager>;
+
 /**
  * This device's pi-env agent (one per user of the computer, shared by every Pi and install of that user) as `pi-env
  * status` reports it and the Pi's sign-in judges it: `reading` (not read yet since the server started), `unavailable`
  * (`platform`: no pi-env daemon for this computer, or Windows, whose service is not supported yet; `signedOut`: the Pi
  * isn't signed in to Radius), `failed` (the agent couldn't be read: why), `off` (not enrolled), `on` (enrolled with the
- * Pi's gateway, organization and principal: who installed it, `managedBy` (`"pi-roam"` when a Pi did, `null` when it was
- * installed by hand), its binary's version, its service and relay, and the notes of the last install a Pi ran, Linux's
+ * Pi's gateway, organization and principal: who installed it, `managedBy` (a Pi's manager, `null` when it was installed
+ * by hand), its binary's version, its service and relay, and the notes of the last install a Pi ran, Linux's
  * lingering among them), `other` (enrolled with another account or gateway: that gateway and the agent's name there)
  * or `revoked` (of the Pi's account, and Radius revoked it: removed at Radius; left as it is when it was installed by
  * hand).
  */
-export const DeviceAgent = union([
-	obj({ kind: lit("reading") }),
-	obj({ kind: lit("unavailable"), why: oneOf("platform", "signedOut") }),
-	obj({ kind: lit("failed"), problem: Problem }),
-	obj({ kind: lit("off") }),
-	obj({
-		kind: lit("on"),
-		managedBy: union([str(), nul()]),
-		version: union([str(), nul()]),
-		service: AgentService,
-		relay: AgentRelay,
-		notes: arr(str()),
-	}),
-	obj({ kind: lit("other"), gateway: union([str(), nul()]), name: union([str(), nul()]) }),
-	obj({ kind: lit("revoked"), managedBy: union([str(), nul()]) }),
-]);
+export const DeviceAgentV1 = union([...BEFORE_ON, obj(ON_V1), ...AFTER_ON]);
+
+/** This device's pi-env agent (version 1 above), `on` also judged against this server's manager. */
+export const DeviceAgent = union([...BEFORE_ON, obj({ ...ON_V1, manager: AgentManager }), ...AFTER_ON]);
 
 /** This device's pi-env agent (see `DeviceAgent`). */
 export type DeviceAgent = Static<typeof DeviceAgent>;
 
-/** The `managedBy` a Pi installs This device's agent with: Pi Roam's (installed by hand: none). */
-export const MANAGED_BY_PI = "pi-roam";
+/** What Manage gives in version 1. */
+const MANAGE_V1 = [
+	"account",
+	"sync",
+	"listing",
+	"machines",
+	"models",
+	"tools",
+	"remote",
+	"remoteStatus",
+	"remoteName",
+	"device",
+	"signIn",
+	"signOut",
+	"setSync",
+	"addMachine",
+	"enroll",
+	"setModels",
+	"setTools",
+	"setRemote",
+	"setRemoteName",
+	"setDevice",
+	"replaceDevice",
+] as const;
 
 /**
  * The Pi's Radius sign-in: one in Pi, seeded, fixed there, signed in by the owner (`account.ts`). Manage (people, an
@@ -214,7 +268,7 @@ export const MANAGED_BY_PI = "pi-roam";
  * it, an agent installed by hand too; `replaceDevice`: an agent of another account or gateway removed and this
  * account's installed).
  */
-export const RadiusAccount = radiusPlugin.thing("account", {
+const RadiusAccountV1 = radiusPlugin.thing("account", {
 	version: 1,
 	seed: { name: "Radius", input: {} },
 	input: obj({}),
@@ -228,7 +282,7 @@ export const RadiusAccount = radiusPlugin.thing("account", {
 		remote: bool(),
 		remoteStatus: RemoteStatus,
 		remoteName: RemoteName,
-		device: DeviceAgent,
+		device: DeviceAgentV1,
 	},
 	methods: {
 		/** Signs the Pi in with the caller's finished sign-in `attempt` (by browser or code) of a Radius account. */
@@ -258,32 +312,18 @@ export const RadiusAccount = radiusPlugin.thing("account", {
 		manage: {
 			label: messages.message("tickManage"),
 			for: "people",
-			gives: [
-				"account",
-				"sync",
-				"listing",
-				"machines",
-				"models",
-				"tools",
-				"remote",
-				"remoteStatus",
-				"remoteName",
-				"device",
-				"signIn",
-				"signOut",
-				"setSync",
-				"addMachine",
-				"enroll",
-				"setModels",
-				"setTools",
-				"setRemote",
-				"setRemoteName",
-				"setDevice",
-				"replaceDevice",
-			],
+			gives: MANAGE_V1,
 		},
 	},
 });
+
+/** Version 2: `device` judged against this server's manager, and `manageDevice` (its app takes the agent over). */
+export const RadiusAccount = RadiusAccountV1.evolve((e) =>
+	e
+		.state("device", DeviceAgent)
+		.addMethod("manageDevice", obj({}), nul())
+		.changeTick("manage", { gives: [...MANAGE_V1, "manageDevice"] }),
+);
 
 /** The Radius thing's id: the one thing of `RadiusAccount` in Pi. */
 export type RadiusAccountId = IdOf<typeof RadiusAccount>;
