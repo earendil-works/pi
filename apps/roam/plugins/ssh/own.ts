@@ -151,11 +151,10 @@ export type PresentedRow = Static<typeof PresentedRow>;
  * `machine`'s Settings. Secrets staged for it (each under a one-time handle, kept a while on the server, then dropped;
  * one per use and draft, a few at a time) and its last Test connection, live: `run` its state, `steps` and
  * `presented` (the keys the host showed) its rows. For a person who may make SSH hosts in `workspace` (a make) or holds
- * Edit on `machine`; Make or Edit is checked again where a handle is used and where a test runs. Version 3: the
- * machine is a param, the run's steps and presented keys lists of their own (version 2's holders are refused).
+ * Edit on `machine`; Make or Edit is checked again where a handle is used and where a test runs.
  */
 export const SshDraft = sshPlugin.remote("draft", {
-	version: 3,
+	version: 1,
 	params: { workspace: WorkspaceId, machine: DraftMachine },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -212,7 +211,7 @@ export type SshTarget = Static<typeof SshTarget>;
  * answers its `SshTarget`.
  */
 export const SshTargets = sshPlugin.remote("targets", {
-	version: 2,
+	version: 1,
 	params: { workspace: WorkspaceId, machine: SshHostId },
 	hostAddress: () => Server(),
 	admission: obj({}),

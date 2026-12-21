@@ -27,11 +27,10 @@ export type MachineSettingsPart = {
 };
 
 /** The parts added to every machine's Settings, in plugin order; a part name given twice keeps the first. */
-// 2: entries as an array, each with `slot` (it was one entry per plugin, with no slot).
 export const MachineSettingsParts = environmentsPlugin.registry<
 	readonly MachineSettingsPart[],
 	readonly MachineSettingsPart[]
->("machine-settings-parts", { version: 2 });
+>("machine-settings-parts", { version: 1 });
 
 /** Composes `MachineSettingsParts` (see the registry). */
 export function composeMachineSettingsParts(

@@ -2,18 +2,18 @@
 import { defineFacet, forbidden, isChordError } from "@earendil-works/pi-roam/v1";
 import { thingAs, thingInterface, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { serveAlarm } from "./alarm.ts";
-import { ManualMeter, type MeterId, MeterV1 } from "./contract.ts";
+import { ManualMeter, Meter, type MeterId } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { GaugeStore, serveStore } from "./store.ts";
 
 export default defineFacet((host) => {
-	thingInterface(host, MeterV1); // one owner per interface: its history
+	thingInterface(host, Meter); // one owner per interface: its history
 	serveStore(host);
 	serveAlarm(host);
 	thingServer(host, ManualMeter, {
 		implement: ({ thing, workspace, self }) => {
 			const store = self.get(GaugeStore, {});
-			const asMeter = thingAs(self, MeterV1); // in the factory: the registries are its dependencies
+			const asMeter = thingAs(self, Meter); // in the factory: the registries are its dependencies
 			return {
 				level: () =>
 					self.derive(

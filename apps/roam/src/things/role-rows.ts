@@ -148,17 +148,6 @@ export class RoleWrites {
 		return null;
 	}
 
-	/**
-	 * Deletes every maker's row naming a session's agents, archived ones too: an older store's, written before agents got
-	 * none (target §8). Run as the store opens, before it serves anything; a seek of index `by_source_party`, which
-	 * finds nothing once swept.
-	 */
-	async dropAgentMakerRows(tx: Tx): Promise<null> {
-		const maker = sourceKey({ kind: "system", as: "maker" });
-		tx.deleteWhere(this.#t.roles, (r) => and(eq(r.sourceKey, maker), prefix(r.partyKey, AGENT_KEY_PREFIX)));
-		return null;
-	}
-
 	/** Writes the system's row `of` (see `SystemRowOf`), the one function that writes them. */
 	async systemRow(tx: Tx, of: SystemRowOf): Promise<null> {
 		switch (of.kind) {

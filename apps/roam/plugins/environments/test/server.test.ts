@@ -38,7 +38,7 @@ import {
 import { BOXES, TestBox } from "../../../test/test-machine.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { world } from "../../../test/things/world.ts";
-import { type MachineId, MachineV1, ThisDevice } from "../contract.ts";
+import { Machine, type MachineId, ThisDevice } from "../contract.ts";
 import environmentsServer from "../server.ts";
 
 const testNames = plugin("test");
@@ -64,7 +64,7 @@ const AS_MACHINE: PluginFacet<PiRoamPrincipal> = {
 	name: "test-as-machine",
 	facet: defineFacet((host) => {
 		host.serve(AsMachine, (_params, self) => {
-			const asMachine = thingAs(self, MachineV1);
+			const asMachine = thingAs(self, Machine);
 			return {
 				status: async (at, ctx) => {
 					try {

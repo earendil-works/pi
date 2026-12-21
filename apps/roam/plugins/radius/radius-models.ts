@@ -54,9 +54,7 @@ import { ProviderSync } from "./provider-sync.ts";
  * without a usable sign-in, and with its words when it fails). Server code of this plugin only.
  */
 export const RadiusModelsOffered = radiusPlugin.local("models-offered", {
-	// The models an ordered member and a definition by id, a read that failed told as data (`catalog`), and the
-	// gateway's list with `refreshedAt` and `refresh`. 4: `typed`.
-	version: 4,
+	version: 1,
 	params: {},
 	members: {
 		rows: ModelRows,

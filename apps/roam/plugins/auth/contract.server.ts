@@ -121,7 +121,7 @@ export const CredentialFlows = authPlugin.registry<
 	readonly CredentialFlow[],
 	ReadonlyMap<FlowName, TableItem<CredentialFlow>>
 >("credential-flows", {
-	version: 4,
+	version: 1,
 });
 
 /** A finished sign-in, adopted: its flow, the thing it signed in for (`null`: none) and its credential. */
@@ -138,7 +138,7 @@ export const Adopted = obj({
  * and adopts a sign-in for its thing behind the thing's tick.
  */
 export const CredentialSignIns = authPlugin.local("credential-sign-ins", {
-	version: 8,
+	version: 1,
 	params: { person: PersonId },
 	members: {
 		/** The person's current sign-in: running, finished (its credential waiting), or ended; `null`: none. */

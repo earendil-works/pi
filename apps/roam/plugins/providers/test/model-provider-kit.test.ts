@@ -1,5 +1,5 @@
 // The built-in model provider kinds against the model provider interface's contract test kit (`modelProviderCases`,
-// `/v1/testing`, `ModelProviderV5`): what every model provider kind keeps, for a provider a person made with an API
+// `/v1/testing`, `ModelProvider`): what every model provider kind keeps, for a provider a person made with an API
 // key; one with a live catalog (a stand-in for pi.dev), one without (the server fetches none); and a configured one,
 // whose request names its model and the revision of its definition (`request`).
 

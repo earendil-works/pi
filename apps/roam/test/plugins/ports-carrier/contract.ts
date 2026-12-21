@@ -3,7 +3,7 @@
 // carrier's own controls, which a test reaches through the carriers registry.
 
 import { obj } from "@earendil-works/pi-roam/v1";
-import { type MachineId, MachineV1 } from "@earendil-works/pi-roam/v1/environments";
+import { Machine, type MachineId } from "@earendil-works/pi-roam/v1/environments";
 import type { ForwardStatus } from "@earendil-works/pi-roam/v1/ports";
 import type { ForwardCarrier } from "@earendil-works/pi-roam/v1/server/ports";
 import { testPortsPlugin } from "./plugin.ts";
@@ -11,7 +11,7 @@ import { testPortsPlugin } from "./plugin.ts";
 /** A box: its forwards carried by the test carrier. */
 export const Box = testPortsPlugin.thing("box", {
 	make: { atLeast: "editor", for: "people" },
-	implements: MachineV1,
+	implements: Machine,
 	version: 1,
 	ticks: {},
 	input: obj({}),
@@ -20,7 +20,7 @@ export const Box = testPortsPlugin.thing("box", {
 /** A machine no carrier carries. */
 export const Bare = testPortsPlugin.thing("bare", {
 	make: { atLeast: "editor", for: "people" },
-	implements: MachineV1,
+	implements: Machine,
 	version: 1,
 	ticks: {},
 	input: obj({}),

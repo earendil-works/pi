@@ -24,7 +24,7 @@ import {
 	WorkspaceId,
 	whileFollowed,
 } from "@earendil-works/pi-roam/v1";
-import { MachineId, MachineV1 } from "@earendil-works/pi-roam/v1/environments";
+import { Machine, MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { givesTo, type Things } from "@earendil-works/pi-roam/v1/server";
 import {
 	type MachineDenial,
@@ -122,7 +122,7 @@ export function placeAccess(
 ): Watchable<PlaceAccess> {
 	return self.derive([givesTo(self, workspace, caller)], ([given]) => {
 		const answer = Object.hasOwn(given, machine) ? given[machine] : undefined;
-		return accessOf(caller, machine, answer?.implements === MachineV1.name ? answer : undefined);
+		return accessOf(caller, machine, answer?.implements === Machine.name ? answer : undefined);
 	});
 }
 

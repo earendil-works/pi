@@ -45,8 +45,8 @@ import {
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { MachineV1 } from "@earendil-works/pi-roam/v1/environments";
-import { ModelProviderV2 } from "@earendil-works/pi-roam/v1/providers";
+import { Machine } from "@earendil-works/pi-roam/v1/environments";
+import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import { Gives, ServerRuntime, type Subtree, serveSelections, WorkerRunners } from "@earendil-works/pi-roam/v1/server";
 import { AgentKind } from "@earendil-works/pi-roam/v1/sessions";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
@@ -237,8 +237,8 @@ const choice = (agentThing: string, session: SessionId, machine: ThingId, provid
 		{
 			agentThing: ids.thing(agentThing, AgentKind),
 			session,
-			model: { provider: ids.thing(provider, ModelProviderV2), model: ids.model("m"), thinking: "off" },
-			location: { machine: ids.thing(machine, MachineV1), folder: ids.folder("/work") },
+			model: { provider: ids.thing(provider, ModelProvider), model: ids.model("m"), thinking: "off" },
+			location: { machine: ids.thing(machine, Machine), folder: ids.folder("/work") },
 			standIn: "",
 		},
 		context,

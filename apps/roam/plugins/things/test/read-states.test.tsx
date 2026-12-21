@@ -20,7 +20,7 @@ import {
 	type ShareRow,
 	thingsMessages,
 } from "@earendil-works/pi-roam/v1";
-import { MachineV1 } from "@earendil-works/pi-roam/v1/environments";
+import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import { ids, Place } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, type PageStandInsOptions, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
 import { useHeld } from "@earendil-works/pi-roam/v1/web";
@@ -192,7 +192,7 @@ describe("the things plugin's reads, refused or failed", () => {
 	it("say on the invite sheet that the agents' read was refused", async () => {
 		const page = await open({ serve: [refused(InviteAgents, true)] });
 		function Sheet() {
-			const held = useHeld(InviteAgents, { workspace: team, agentsOn: MachineV1.name }, ["agents"]);
+			const held = useHeld(InviteAgents, { workspace: team, agentsOn: Machine.name }, ["agents"]);
 			return (
 				<>
 					<p data-sibling={held.kind} />
@@ -214,7 +214,7 @@ describe("the things plugin's reads, refused or failed", () => {
 	it("say Not available on the invite sheet for the agents' read refused without words", async () => {
 		const page = await open({ serve: [refused(InviteAgents, false)] });
 		function Sheet() {
-			const held = useHeld(InviteAgents, { workspace: team, agentsOn: MachineV1.name }, ["agents"]);
+			const held = useHeld(InviteAgents, { workspace: team, agentsOn: Machine.name }, ["agents"]);
 			return (
 				<>
 					<p data-sibling={held.kind} />

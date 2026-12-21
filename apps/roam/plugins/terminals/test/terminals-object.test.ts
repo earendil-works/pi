@@ -370,8 +370,8 @@ describe("resizing", () => {
 });
 
 describe("the declaration", () => {
-	it("changes only with its version: 4 took the resize and theme methods", () => {
+	it("changes only with its version: 1 has the resize and theme methods", () => {
 		const { name, version, fingerprint } = Terminals;
-		assert.deepEqual([name, version, fingerprint], ["pi.terminals.terminals", 4, "c80403a6f00180c1"]);
+		assert.deepEqual([name, version, fingerprint], ["pi.terminals.terminals", 1, "c80403a6f00180c1"]);
 	});
 });

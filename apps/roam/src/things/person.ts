@@ -41,8 +41,7 @@ export type PersonGroup = Static<typeof PersonGroup>;
 
 /** A person: their info and groups for themselves and the owners; their name changed by themselves. */
 export const Person = thingsPlugin.remote("person", {
-	// 2: a group row's `home`.
-	version: 2,
+	version: 1,
 	params: { person: PersonId },
 	hostAddress: () => Server(),
 	admission: obj({}),

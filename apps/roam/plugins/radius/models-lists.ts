@@ -3,7 +3,7 @@
 // catalog (`AccountCatalog`: the models, when they were checked, the gateway's origin they came from). Owned and
 // written only by `RadiusModelsOffered` (`radius-models.ts`), through pi-ai's `ModelsStore` over one sign-in's row
 // (`SignInList`), which copies pi-ai's entry field by field, stamps it with Pi Roam's own clock as it saves it
-// (`checkedAt`, 0 only for a version 1 cell that had none: never checked), and saves only the models Pi Roam can use,
+// (`checkedAt`, 0: never checked), and saves only the models Pi Roam can use,
 // each id once (`usableModels`, the providers plugin's check of a catalog): the rest are left out, as pi.dev's catalogs
 // leave them out, and a list none of whose models is usable is refused, nothing saved (an empty list is saved: the
 // organization has no models). What is shown is the saved list, never pi-ai's copy of the gateway's answer. Only the
@@ -15,58 +15,17 @@
 // providers plugin keeps a login's own list in a table of its own too, `account-catalogs`, for its own reason: a
 // request's auth reads the login's row, which must not carry hundreds of models.)
 
-import {
-	arr,
-	type Context,
-	evolveTable,
-	json,
-	ne,
-	num,
-	obj,
-	opt,
-	type PiRoamPrincipal,
-	type Static,
-	type StoreSelf,
-	str,
-	unknown,
-} from "@earendil-works/pi-roam/v1";
+import { type Context, json, ne, type PiRoamPrincipal, type StoreSelf, str } from "@earendil-works/pi-roam/v1";
 import type { AnyModel, ModelsStore, ModelsStoreEntry } from "@earendil-works/pi-roam/v1/server";
 import { AccountCatalog, usableModels } from "@earendil-works/pi-roam/v1/server/providers";
 import { radiusPlugin } from "./plugin.ts";
 
-/** Version 1's cell: pi-ai's `ModelsStoreEntry` as it was. */
-const StoredEntryV1 = obj({
-	models: arr(unknown()),
-	lastModified: opt(num()),
-	checkedAt: opt(num()),
-	etag: opt(str()),
-	source: opt(str()),
-});
-
-/** One sign-in's list, version 1: its id and pi-ai's entry. Kept for the stores it wrote. */
-export const ListsV1 = radiusPlugin.table("models-lists", {
+/** One sign-in's list: its id and its catalog (`AccountCatalog`). */
+const Lists = radiusPlugin.table("models-lists", {
 	version: 1,
-	columns: { signIn: str(), entry: json(StoredEntryV1, { version: 1 }) },
+	columns: { signIn: str(), entry: json(AccountCatalog, { version: 1 }) },
 	key: ["signIn"],
 });
-
-/**
- * One sign-in's list, version 2: the entry is an `AccountCatalog`. A version 1 cell keeps its models, check time (none:
- * 0, due at once) and origin; pi.dev's `lastModified` and `etag` go (the gateway's list has neither).
- */
-const Lists = evolveTable(ListsV1, (t) =>
-	t.json(
-		"entry",
-		json(AccountCatalog, {
-			version: 2,
-			migrate: (old) => {
-				// A version 1 cell passed its schema when it was written.
-				const v1 = old as Static<typeof StoredEntryV1>;
-				return { models: v1.models, checkedAt: v1.checkedAt ?? 0, source: v1.source };
-			},
-		}),
-	),
-);
 
 /** The lists' reads and writes, each one transaction (see the file's head). */
 export type ModelsLists = {

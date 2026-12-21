@@ -237,7 +237,7 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${P}/test/store-configuration.test.ts`],
 	},
 	{
-		rule: "ERNDL-1422: a configured provider refuses a request that names no model (a version 4 holder)",
+		rule: "ERNDL-1422: a configured provider refuses a request that names no model",
 		file: `${P}/model-provider.ts`,
 		find: 'if (setup.value.kind !== "none") throw refusal("needs-model", provider, messages.message("needsModel"));',
 		replace: "",
@@ -323,14 +323,6 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: 'if (found === undefined) return { answer: { kind: "changed" } };',
 		tests: [`${P}/test/model-provider-store.test.ts`],
 		fails: "the old authorization refreshed the new secret",
-	},
-	{
-		rule: "version 3's rows that were no login go as the store opens",
-		file: `${P}/model-provider-store.ts`,
-		find: 'else if (keyFrom === "secret") noLogins.push(provider);',
-		replace: 'else if (keyFrom === "secret") continue;',
-		tests: [`${P}/test/model-provider-store.test.ts`],
-		fails: "a linked provider's row goes",
 	},
 	{
 		rule: "a stale rotation cannot settle new credential metadata",

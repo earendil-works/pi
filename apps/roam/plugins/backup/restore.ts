@@ -283,7 +283,7 @@ async function pull(
 function targetIdIn(serverStore: string): BackupTargetId | undefined {
 	const database = new DatabaseSync(serverStore, { readOnly: true });
 	try {
-		// The table's one row, whichever version wrote it (its key column is `id` at version 1, `slot` later).
+		// The table's one row, whatever its key column is named.
 		const row = database
 			.prepare(`SELECT target FROM "${backupPlugin.id("store")}:${backupPlugin.id("target")}" LIMIT 1`)
 			.get();

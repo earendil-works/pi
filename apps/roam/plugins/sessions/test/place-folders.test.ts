@@ -14,7 +14,7 @@ import {
 	until,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { type MachineId, MachineV1, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import { Machine, type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { OneThing } from "@earendil-works/pi-roam/v1/server";
 import { ids, within } from "@earendil-works/pi-roam/v1/testing";
 import { SessionFolders } from "../place-folders.ts";
@@ -27,7 +27,7 @@ let device: MachineId;
 beforeEach(async () => {
 	s = await sessionsServer(context, await withMachines(context));
 	const one = await s.n.host.get(OneThing, { kind: ThisDevice.name }, context);
-	device = ids.thing(await until(one.thing, (id) => id !== "", within("This device", context)), MachineV1);
+	device = ids.thing(await until(one.thing, (id) => id !== "", within("This device", context)), Machine);
 	one.release();
 });
 
@@ -71,7 +71,7 @@ describe("a session's folders", () => {
 			location: { kind: "folder", location: { machine: device, folder: work } },
 		});
 		await folders(await foldersOf(session, device, held), [work], "the main conversation's folder");
-		await folders(await foldersOf(session, ids.thing("box", MachineV1), held), [], "none on another machine");
+		await folders(await foldersOf(session, ids.thing("box", Machine), held), [], "none on another machine");
 	});
 
 	it("add each subagent's own folder, none for one following the session, and drop an archived one's", async () => {

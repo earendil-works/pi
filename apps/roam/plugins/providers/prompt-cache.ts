@@ -1,4 +1,4 @@
-// A model provider's prompt cache settings changed on the server (`ModelProviderV4`'s `setPromptCache`), for the
+// A model provider's prompt cache settings changed on the server (`ModelProvider`'s `setPromptCache`), for the
 // built-in kinds' store and for a kind that keeps them as a thing value.
 
 import type { Ctx, PiRoamPrincipal, ThingValueAt } from "@earendil-works/pi-roam/v1";

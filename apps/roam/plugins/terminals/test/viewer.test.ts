@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { readFile } from "node:fs/promises";
 import { afterEach, describe, it } from "node:test";
-import { MachineV1 } from "@earendil-works/pi-roam/v1/environments";
+import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import type { RemoteTerminal, WebSocketHandle } from "@earendil-works/pi-roam/v1/server";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import type { TerminalId } from "../contract.ts";
@@ -106,7 +106,7 @@ const ROW: StoredTerminal = {
 	terminal: "t" as TerminalId,
 	number: 1,
 	name: "",
-	location: { machine: ids.thing("m", MachineV1), folder: ids.folder("/") },
+	location: { machine: ids.thing("m", Machine), folder: ids.folder("/") },
 	opener: { kind: "person", person: ids.person("ann") },
 	openedAt: ids.epochMs(1),
 	run: { kind: "running" },

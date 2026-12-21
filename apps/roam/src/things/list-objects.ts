@@ -121,31 +121,28 @@ const From = oneOf("", "here", "above");
 
 /** The things a caller sees in a workspace (`ThingsList`), nearest last, one source per caller and filter. */
 const ThingRows = thingsPlugin.local("thing-rows", {
-	// 3: a row's `kept`. 4: a row's `blocked`. 5: a row's `places`.
-	version: 5,
+	version: 1,
 	params: { workspace: WorkspaceId, callerKey: CallerKey, kind: KindName, from: From },
 	members: { rows: ThingRowOrder },
 });
 
 /** The parties with a role at a workspace, or on a thing there (`""`: none), as one caller sees them (`ShareList`). */
 const ShareRows = thingsPlugin.local("share-rows", {
-	// 2: rows without `inherited` and `whenPrivate`, with `extrasHere`. 3: a row's `elevation` (`ShareList` 3).
-	version: 3,
+	version: 1,
 	params: { workspace: WorkspaceId, callerKey: CallerKey, thing: ThingId },
 	members: { rows: ShareRowOrder },
 });
 
 /** A workspace's open invite links, for one caller holding Share there (`InviteLinks`). */
 const LinkRows = thingsPlugin.local("link-rows", {
-	// 2: rows without their people.
-	version: 2,
+	version: 1,
 	params: { workspace: WorkspaceId, callerKey: CallerKey },
 	members: { rows: LinkRowOrder },
 });
 
 /** The persons and groups a picker offers one caller in a workspace (`PickerList`), "people" or "inviteGroup". */
 const PickerRows = thingsPlugin.local("picker-rows", {
-	version: 4,
+	version: 1,
 	params: { workspace: WorkspaceId, callerKey: CallerKey, purpose: oneOf("people", "inviteGroup") },
 	members: { rows: PickerRowOrder },
 });
@@ -155,30 +152,28 @@ const PickerRows = thingsPlugin.local("picker-rows", {
  * for the query `search` set last (the input of its rows: a new query starts its windows again).
  */
 const AgentRows = thingsPlugin.local("agent-rows", {
-	version: 2,
+	version: 1,
 	params: { workspace: WorkspaceId, callerKey: CallerKey, screen: str(), parent: WorkspaceId },
 	members: { rows: AgentPickRowOrder, search: method(obj({ query: Query })) },
 });
 
 /** The management listing of a workspace for one caller and filter (`ManagedThingsList`). */
 const ManagedRows = thingsPlugin.local("managed-rows", {
-	// 3: a row's `kept`. 4: a row's `blocked`. 5: a row's `places`.
-	version: 5,
+	version: 1,
 	params: { workspace: WorkspaceId, callerKey: CallerKey, kind: KindName, from: From },
 	members: { rows: ManagedRowOrder },
 });
 
 /** The archive list of a workspace for one caller (`ArchivedList`), read from the store. */
 const ArchivedRows = thingsPlugin.local("archived-rows", {
-	version: 2,
+	version: 1,
 	params: { workspace: WorkspaceId, callerKey: CallerKey },
 	members: { rows: ArchivedRowOrder },
 });
 
 /** Every open invite link in the Pi, for one owner (`AllInviteLinks`). */
 const PiLinkRows = thingsPlugin.local("pi-link-rows", {
-	// 2: rows without their people.
-	version: 2,
+	version: 1,
 	params: { callerKey: CallerKey },
 	members: { rows: PiLinkRowOrder },
 });
@@ -192,17 +187,14 @@ const PiGroupRows = thingsPlugin.local("pi-group-rows", {
 
 /** Every person in the Pi, for one owner (`AllPeople`). */
 const PiPersonRows = thingsPlugin.local("pi-person-rows", {
-	// 2: a row's `machineOwner`. 3: its roles summed up, its groups gone.
-	// 4: a roster-created person's provider and whether they have direct grants.
-	version: 4,
+	version: 1,
 	params: { callerKey: CallerKey },
 	members: { rows: PiPersonRowOrder },
 });
 
 /** The workspaces at or below one where one caller has a role, of a kind or holding workspaces (`RolePlaces`). */
 const RolePlaceRows = thingsPlugin.local("role-place-rows", {
-	// 4: `activity`.
-	version: 4,
+	version: 1,
 	params: {
 		under: WorkspaceId,
 		callerKey: CallerKey,
@@ -216,8 +208,7 @@ const RolePlaceRows = thingsPlugin.local("role-place-rows", {
 
 /** The workspaces and things of one `TargetNames` chunk one caller may hold, by id (`TargetNames`). */
 const TargetNameRows = thingsPlugin.local("target-name-rows", {
-	// 2: `at`.
-	version: 2,
+	version: 1,
 	params: { callerKey: CallerKey, workspaces: str(), things: str(), at: WorkspaceId },
 	members: { workspaces: TargetWorkspaceOrder, things: TargetThingOrder },
 });
@@ -488,10 +479,7 @@ function serveRolePlaces(host: FacetHost<PiRoamPrincipal>): void {
 
 /** Where one target sits for one caller (`Locate`): the World's keyed answer, followed. */
 const Located = thingsPlugin.local("located", {
-	// 3: its answer's `group` placement (`Locate` 3). 4: a people row without `inherited` and `whenPrivate`, with
-	// `extrasHere` (`Locate` 4). 5: a thing row's `kept` (`Locate` 5). 6: a thing row's `blocked` (`Locate` 6). 7: a
-	// thing row's `places` (`Locate` 7). 8: a people row's `elevation` (`Locate` 8).
-	version: 8,
+	version: 1,
 	params: {
 		workspace: WorkspaceId,
 		thing: ThingId,

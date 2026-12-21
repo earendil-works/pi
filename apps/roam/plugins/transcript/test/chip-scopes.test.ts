@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { type JsonValue, obj, type TableItem, WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { MachineV1 } from "@earendil-works/pi-roam/v1/environments";
+import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import type { Location } from "@earendil-works/pi-roam/v1/harness";
 import {
 	defineMentionType,
@@ -52,7 +52,7 @@ const chip = (type: MentionTypeName, subject: JsonValue, id = "c") => ({
 const HERE = ids.workspace("here");
 const WHERE: MentionWhere = { workspace: HERE };
 
-const CODE: Location = { machine: ids.thing("m1", MachineV1), folder: ids.folder("/code") };
+const CODE: Location = { machine: ids.thing("m1", Machine), folder: ids.folder("/code") };
 
 describe("where the composer's sources look", () => {
 	it("is its own place first, then each chip's place in the draft's order, each once", () => {

@@ -315,14 +315,6 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "nothing after it",
 	},
 	{
-		rule: "subagents: a carrier stored by version 1 admits its first message once",
-		file: `${S}/tasks.ts`,
-		find: "attempt === 1 && input.plainRequest === true ?",
-		replace: "attempt === 1 ?",
-		tests: [`${S}/test/migration.test.ts`],
-		fails: "the version 1 caller's admission and the upgraded carrier's: one",
-	},
-	{
 		rule: "subagents: a spawn's card opens the conversation it resolved",
 		file: `${S}/card.tsx`,
 		find: "const conversation = resolved(call);",

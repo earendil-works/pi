@@ -11,7 +11,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { allow, constant, BACKGROUND_CONTEXT as context, type WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { MachineV1 } from "@earendil-works/pi-roam/v1/environments";
+import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns, standIn, standInValue } from "@earendil-works/pi-roam/v1/testing/page";
@@ -31,7 +31,7 @@ const session = ids.session("s");
 const files = ids.thing("files", McpFilesKind);
 
 /** The session's machine. */
-const LOCAL = ids.thing("local", MachineV1);
+const LOCAL = ids.thing("local", Machine);
 
 /** A part's route: none. */
 const NO_ROUTE = { value: undefined, inner: [], go: () => {}, replace: () => {} };

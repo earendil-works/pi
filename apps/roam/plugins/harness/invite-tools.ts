@@ -36,7 +36,7 @@ import {
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { MachineV1 } from "@earendil-works/pi-roam/v1/environments";
+import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import { chord } from "@earendil-works/pi-roam/v1/worker";
 import { unlessNotGiven } from "./get-thing.ts";
 import { answered, defineTool } from "./harness-part.ts";
@@ -160,7 +160,7 @@ function previewInviteTool(session: WorkspaceId) {
 				await chord(async (ctx) => {
 					const at = workspace ?? session;
 					await placeWith(at, "share", "invite", ctx);
-					const agents = await ctx.get(InviteAgents, { workspace: at, agentsOn: MachineV1.name });
+					const agents = await ctx.get(InviteAgents, { workspace: at, agentsOn: Machine.name });
 					return { machines: (await readOnce(agents.agents, ctx)).map(({ thing }) => thing) };
 				}, context),
 			),

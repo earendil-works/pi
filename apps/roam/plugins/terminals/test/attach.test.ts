@@ -6,12 +6,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Static } from "@earendil-works/pi-roam/v1";
-import { type MachineAccess, type MachineRow, MachineV1 } from "@earendil-works/pi-roam/v1/environments";
+import { Machine, type MachineAccess, type MachineRow } from "@earendil-works/pi-roam/v1/environments";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { type AccessWatch, followAccess } from "../attach.ts";
 import { CLOSE_ACCESS } from "../socket-protocol.ts";
 
-const MACHINE = ids.thing("m", MachineV1);
+const MACHINE = ids.thing("m", Machine);
 
 /** A watch as `followAccess` reads one: the case calls its listener and ends it. */
 function standInWatch() {

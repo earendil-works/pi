@@ -32,7 +32,6 @@ import {
 	type Static,
 	str,
 	type TableDefinition,
-	type Tx,
 } from "@earendil-works/pi-roam/v1";
 import { pluginNameProblem } from "./api/v1/shared/plugin.ts";
 import { Artifact, PluginOnOff, PluginSourceKey } from "./api/v1/shared/plugin-state.ts";
@@ -126,7 +125,7 @@ export const SourceRecords = pluginState.table("source-records", {
 /**
  * The last revision any source record was given, in one row (`at: "last"`): a record's revision is never given twice,
  * also across a removal and a new install of the same source, so a change made against a removed record never
- * matches its successor. A store from before it has no row: the next revision is then above every stored one.
+ * matches its successor. No row: none was given yet.
  */
 export const SourceRevisions = pluginState.table("source-revisions", {
 	version: 1,
@@ -180,7 +179,7 @@ const PublishedSources = obj({ records: arr(SourceRecordValue) });
 
 /** The plugins' state the base keeps; each write one transaction. */
 export const PluginStateStore = pluginState.local("store", {
-	version: 2,
+	version: 1,
 	params: {},
 	members: {
 		/** Writes each switch's row whole, stamped now. */
@@ -212,11 +211,6 @@ export function servePluginStateStore(host: FacetHost<PiRoamPrincipal>, config: 
 		const records = self.table(SourceRecords);
 		const revisions = self.table(SourceRevisions);
 		/** The highest revision of the sources' records in `tx` (0 with none): one row per source, read whole. */
-		const highestRevision = async (tx: Tx): Promise<number> => {
-			let highest = 0;
-			for await (const { revision } of tx.rows(records, query(SourceRecords))) highest = Math.max(highest, revision);
-			return highest;
-		};
 		return {
 			readSources: async (_args, ctx) => {
 				// One row per source: the owner's list (plugins.md §7, a small table read whole).
@@ -234,10 +228,9 @@ export function servePluginStateStore(host: FacetHost<PiRoamPrincipal>, config: 
 							if (!config.current(PiConfigFile.name, generation)) throw new PiConfigMoved();
 						});
 					}
-					// The last revision given; a store from before the counter starts above every record it holds, read
-					// before anything of this publication is deleted, and kept with its first write, a removal's too.
+					// The last revision given (none yet: 0), kept with every publication's write, a removal's too.
 					const kept = await tx.get(revisions, { at: LAST });
-					let last = kept?.last ?? (await highestRevision(tx));
+					let last = kept?.last ?? 0;
 					for (const source of publication.appRemoved) tx.delete(apps, { source });
 					for (const row of publication.app) tx.put(apps, row);
 					for (const source of publication.recordsRemoved) tx.delete(records, { source });

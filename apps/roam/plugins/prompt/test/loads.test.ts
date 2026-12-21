@@ -21,7 +21,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { awaitWithContext, type Context, BACKGROUND_CONTEXT as context, withCancel } from "@earendil-works/pi-roam/v1";
-import { MachineV1 } from "@earendil-works/pi-roam/v1/environments";
+import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import {
 	type ConversationKey,
 	conversationId,
@@ -37,7 +37,7 @@ import { AgentsLoads } from "../loads.ts";
 import { projectContextSections } from "../project-context.ts";
 
 const ON: AgentsFilesSwitches = { serverGlobal: true, machineGlobal: true, workingFolder: true };
-const MACHINE = ids.thing("this-device", MachineV1);
+const MACHINE = ids.thing("this-device", Machine);
 const MAIN = conversationId(ROOT_CONVERSATION);
 const SUB = conversationKey(conversationId("7" as ConversationKey));
 
@@ -460,8 +460,8 @@ describe("the AGENTS.md sections over the loads", () => {
 		await writeFile(join(folder, "home", ".config", "pi", "AGENTS.md"), "Global rules.");
 		const work = await workIn("work", "Use npm.");
 		// The agents hold the machine they work on, named by people "gpu"; its home has the server's path.
-		const machine = { thing: MACHINE, implements: MachineV1.name, ref: { name: { value: "gpu" } } };
-		loads.attachHolding({ value: { things: new Map([[MachineV1.name, [machine]]]) } } as never);
+		const machine = { thing: MACHINE, implements: Machine.name, ref: { name: { value: "gpu" } } };
+		loads.attachHolding({ value: { things: new Map([[Machine.name, [machine]]]) } } as never);
 		locations = { [ROOT_CONVERSATION]: work };
 		loads.sync(locations);
 		await loads.ready(context);

@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { allow, constant, BACKGROUND_CONTEXT as context, ordered, type WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { ListedProvider, ModelProviderV5, SessionModels } from "@earendil-works/pi-roam/v1/providers";
+import { ListedProvider, ModelProvider, SessionModels } from "@earendil-works/pi-roam/v1/providers";
 import { AgentKind, FIRST_DEFAULTS, SessionDefaultsKind, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import {
@@ -26,7 +26,7 @@ const pi = ids.workspace("pi");
 const session = ids.workspace("session");
 const anna = ids.person("anna");
 const PI_KIND = ids.kind("pi.things.pi");
-const PROVIDER = ids.thing("openrouter", ModelProviderV5);
+const PROVIDER = ids.thing("openrouter", ModelProvider);
 
 /** The models a new session's agents get at Pi: one provider (`provider`), or none, the list whole either way. */
 function models(provider: boolean): StandIn {

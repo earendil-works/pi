@@ -207,7 +207,7 @@ export type PromptCacheSettingsProps = {
 };
 
 /**
- * A model provider's prompt cache settings in its Settings part (`ModelProviderV4`'s `promptCache`), shown only while
+ * A model provider's prompt cache settings in its Settings part (`ModelProvider`'s `promptCache`), shown only while
  * its models have prompt cache tiers (pi-ai's `model.promptCache`, as the server reads them from the provider's
  * definitions): a heading, then "Cache retention  Short (5 minutes) ›" (pi-ai's tiers, each with the lifetimes its
  * models give it) and the "Keep cache warm" switch, each changed at once; the refusal under them. Any model provider

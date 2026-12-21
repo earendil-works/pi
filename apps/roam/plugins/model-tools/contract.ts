@@ -9,7 +9,7 @@
 // Agents switch them only at Admin: it changes what agents may do. Data only: every facet imports it.
 
 import { admin, arr, bool, editor, type IdOf, method, obj, oneOf, str, viewer } from "@earendil-works/pi-roam/v1";
-import { AgentToolsV1, MANAGE } from "@earendil-works/pi-roam/v1/harness";
+import { AgentTools, MANAGE } from "@earendil-works/pi-roam/v1/harness";
 import { messages } from "./messages.ts";
 import { modelToolsPlugin } from "./plugin.ts";
 
@@ -47,7 +47,7 @@ export const Disabled = arr(ModelSwitch);
 export const ModelToolsKind = modelToolsPlugin.thing("tools", {
 	// One of the agent tools, under their heading in Settings. No members of its own: implementing it at version 1
 	// leaves the kind's contract as it was (a test pins it).
-	implements: AgentToolsV1,
+	implements: AgentTools,
 	version: 1,
 	// Override here: people at Editor make one nearer, agents only at Admin (it changes what agents may do).
 	make: { atLeast: { people: editor, agents: admin } },

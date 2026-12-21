@@ -27,8 +27,7 @@ import { SkillOrder, SkillsList, SkippedOrder } from "./skills-list.ts";
 
 /** The skills at one location, found once for every holder (see the file's head). Server only. */
 export const SkillsAt = promptPlugin.local("skills-at", {
-	// 3: a folder or path in either system's spelling (`FolderPath`: a Windows one too); 4: `within`; 5: `place` (a look bound to a place).
-	version: 5,
+	version: 1,
 	params: { machine: ListedMachine, kind: KindName, folder: ListedFolder, place: ListedPlace },
 	members: { status: LookStatus, skills: SkillOrder, skipped: SkippedOrder },
 });

@@ -106,8 +106,7 @@ export type RegisteredApps = {
 };
 
 /** Every app (see `RegisteredApps`). */
-// 2: `chrome` (it was `frame`).
-export const Apps = thingsPlugin.registry<readonly RegisteredApp[], RegisteredApps>("apps", { version: 2 });
+export const Apps = thingsPlugin.registry<readonly RegisteredApp[], RegisteredApps>("apps", { version: 1 });
 
 /** Registers an app. */
 export function appView<R = undefined>(self: FacetSelf, app: AppView<R>): void {

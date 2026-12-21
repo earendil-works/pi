@@ -42,9 +42,8 @@ const EncryptedValues = secretsPlugin.table("encrypted-values", {
 
 const VaultSelectionDocument = secretsPlugin.document("vault-custody", {
 	schema: VaultSelection,
-	version: 2,
+	version: 1,
 	initial: (): VaultSelection => ({ primaryVault: null, activeMigration: null }),
-	migrate: (old) => ({ primaryVault: old.active as RegisteredVault | null, activeMigration: null }),
 	persist: true,
 	checkpointWhen: () => true,
 });
@@ -57,8 +56,7 @@ const InsertResult = union([
 
 /** Local encrypted-value storage. Neither plaintext nor encryption keys are accepted by this contract. */
 export const EncryptedValueStore = secretsPlugin.local("encrypted-value-store", {
-	// 2: `adopt`. 3: `dropSource`. 4: Settings' binding query and selection watch.
-	version: 4,
+	version: 1,
 	params: {},
 	members: {
 		rows: queries(EncryptedValue, { all: obj({}) }),

@@ -32,9 +32,7 @@ import {
 	type Ctx,
 	EpochMs,
 	eq,
-	evolveTable,
 	type FacetHost,
-	gt,
 	invalid,
 	json,
 	map,
@@ -134,10 +132,14 @@ import { Turns } from "./turns.ts";
 
 /**
  * Every model provider (`provider`: its id; `providerType`: its pi-ai provider's), how it signs in, its opaque Secrets
- * token, when its credential was last unusable (0: it works), its model ids (`null`: all of the provider's), and
- * which server host holds it for a refresh (`""`: none).
+ * token, when its credential was last unusable (0: it works), its model ids (`null`: all of the provider's), which
+ * server host holds it for a refresh (`""`: none), its prompt cache settings (`PromptCache`: `longCache` for the long
+ * retention, `warmCache` whether a session's worker keeps the cache warm), where the key comes from when not from
+ * Secrets (`keyFrom`: `secret`; `config-value`, an owner's "$NAME" or "!command" in `keyValue`, its text; `none`),
+ * indexed to find the key values to follow, and the route a stored credential was signed in for (`signedFor`; absent:
+ * the default route).
  */
-export const RowsV1 = providersPlugin.table("model-providers", {
+export const Rows = providersPlugin.table("model-providers", {
 	version: 1,
 	columns: {
 		provider: ProviderId,
@@ -147,68 +149,15 @@ export const RowsV1 = providersPlugin.table("model-providers", {
 		failedAt: EpochMs,
 		models: json(union([arr(ModelId), nul()]), { version: 1 }),
 		holder: str(),
+		longCache: bool({ default: false }),
+		warmCache: bool({ default: true }),
+		keyFrom: str<KeyFrom>({ default: "secret" }),
+		keyValue: str({ default: "" }),
+		signedFor: opt(json(Route, { version: 1 })),
 	},
 	key: ["provider"],
+	indexes: { by_key_from: ["keyFrom", "provider"] },
 });
-
-/**
- * Version 2: the environment variable its key follows (`variable`, `""`: none, the key used as stored; version 1's
- * rows have none), indexed to find a variable's logins. Version 7 drops it.
- */
-const RowsV2 = evolveTable(RowsV1, (t) =>
-	t.add("variable", str({ default: "" })).index("by_variable", ["variable", "provider"]),
-);
-
-/**
- * Version 3: `linked` on a provider with no credential of its own (made by the Radius plugin), `signIn` only on that
- * plugin's own credential (its thing's id as `provider`). Version 4 drops both.
- */
-export const RowsV3 = evolveTable(RowsV2, (t) =>
-	t
-		.add("linked", bool({ default: false }))
-		.add("signIn", str({ default: "" }))
-		.index("by_sign_in", ["signIn", "provider"]),
-);
-
-/**
- * Version 4: every row is a model provider's own login. Version 3's rows that are not (linked rows, without a token,
- * and the Radius plugin's credential, whose token is cleared here) are left without a token, which no login has: the
- * store deletes them as it opens (the Radius plugin keeps its credential itself, signed in again once).
- */
-export const RowsV4 = evolveTable(RowsV3, (t) =>
-	t
-		.update({ where: (row) => gt(row.signIn, ""), set: { token: "" } })
-		.drop("linked")
-		.drop("signIn"),
-);
-
-/**
- * Version 5: its prompt cache settings (`PromptCache`): `longCache` for the long retention, `warmCache` whether a
- * session's worker keeps the cache warm; version 4's rows have the defaults (`DEFAULT_PROMPT_CACHE`).
- */
-export const RowsV5 = evolveTable(RowsV4, (t) =>
-	t.add("longCache", bool({ default: false })).add("warmCache", bool({ default: true })),
-);
-
-/**
- * Version 6: where the key comes from when not from Secrets (`keyFrom`: `secret`, version 5's rows; `config-value`, an
- * owner's "$NAME" or "!command" in `keyValue`, its text; `none`), indexed to find the key values to follow; and the
- * route a stored credential was signed in for (`signedFor`; absent: the default route, which every version 5
- * credential had).
- */
-export const RowsV6 = evolveTable(RowsV5, (t) =>
-	t
-		.add("keyFrom", str<KeyFrom>({ default: "secret" }))
-		.add("keyValue", str({ default: "" }))
-		.add("signedFor", opt(json(Route, { version: 1 })))
-		.index("by_key_from", ["keyFrom", "provider"]),
-);
-
-/**
- * Version 7: no login follows a variable: `variable` goes with its index `by_variable`, and a login that followed one
- * keeps the key it last took, used as stored from now on.
- */
-export const Rows = evolveTable(RowsV6, (t) => t.drop("variable"));
 
 /**
  * An app-made provider's configuration (a kept one's is its file entry): JSON records, checked at each write by
@@ -264,21 +213,10 @@ export function serveModelProviderStore(host: FacetHost<PiRoamPrincipal>): void 
 			self.open(
 				async (ctx) => {
 					// Every secret of a provider but its own goes (one a sign-in cancelled meanwhile put too); a provider whose
-					// key is not a stored one keeps none. A stored key's row without a token is one of version 3's that was
-					// no login (see `RowsV4`), its secrets not the store's.
-					const noLogins: ProviderId[] = [];
-					for await (const { provider, token, keyFrom } of rows.rows(query(Rows), ctx)) {
+					// key is not a stored one keeps none.
+					for await (const { provider, token } of rows.rows(query(Rows), ctx)) {
 						if (token !== "") await secrets.keepOnly({ thing: provider, tokens: [token] }, ctx);
-						else if (keyFrom === "secret") noLogins.push(provider);
 						else await secrets.keepOnly({ thing: provider }, ctx);
-					}
-					if (noLogins.length > 0) {
-						await self.tx(async (tx) => {
-							for (const provider of noLogins) {
-								tx.delete(rows, { provider });
-								tx.delete(configs, { provider });
-							}
-						}, ctx);
 					}
 					// A catalog left behind (of a secret no longer selected, or of a login gone) goes: a login's own few. One
 					// of a key value or a file's key stays while its login is there: its account shows it only while that is
@@ -1176,7 +1114,7 @@ function noProvider(provider: ProviderId): Error {
 }
 
 /**
- * What a request is bound to: no configuration (a version 4 holder's), the configuration now, or the revision of its
+ * What a request is bound to: no configuration (`authorize({})`), the configuration now, or the revision of its
  * model's definition (resolved from the configuration now: one that moved without moving the model pairs with it).
  */
 type Binding =

@@ -6,7 +6,7 @@
 
 import { Button } from "@earendil-works/elanor-react";
 import type { ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { ModelProviderV5 } from "@earendil-works/pi-roam/v1/providers";
+import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import { AddThing, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { useRef, useState } from "react";
 import styles from "./defaults-act.module.css";
@@ -49,7 +49,7 @@ export function ConnectedAct({
 			</div>
 			{adding ? (
 				<AddThing
-					kind={ModelProviderV5}
+					kind={ModelProvider}
 					onAdded={() => setAdding(false)}
 					onClose={() => setAdding(false)}
 					workspace={pi}

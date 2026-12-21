@@ -78,7 +78,7 @@ table, query, list) mean what `packages/chord/docs/design.md` §2 says. A new wo
 | Configure, Sign in | a model provider's two ticks (Admin's) over its configuration (connection, headers, custom models, overrides) and its key: Configure for all, Sign in for people | Edit, Settings, Login |
 | compatible endpoint | a model provider for any server speaking an API pi-ai knows at an address (`pi.providers.compatible`: a local Ollama, a company gateway), its models its configuration's | custom provider, OpenAI-compatible |
 | key value | a provider's key or header given as pi's `models.json` writes it, `"$NAME"` (a variable of the login shell) or `"!command"` (its output), resolved per request; an owner's in the app, or a file's | reference (a thing's in another place), secret, env key |
-| machine | a thing implementing `MachineV1`: This device, an SSH host | environment, host |
+| machine | a thing implementing `Machine`: This device, an SSH host | environment, host |
 | This device | the machine Pi Roam's server runs on | local machine, localhost |
 | Global Radius | the Radius account thing at Global (`RadiusAccount`): the Pi's Radius sign-in | Radius login, root Radius |
 | machine rule | who may use a machine: a person needs Use (hands-on) or Read (watching), an agent Work (`checkMachine`, `machineAccess`) | access check |
@@ -202,7 +202,7 @@ order, by `PluginPath`.
 | maker | `<plugin>Plugin` in `plugin.ts` (`/v1`'s `plugin`); `<plugin>Web` in `contract.web.ts` for component tokens (`/v1/web`'s) | `markdownDocumentsPlugin` |
 | kind | `<name>.<kind>`, lower case; with one kind the two may be the same word | `markdownDocumentsPlugin.thing("document", …)` (`contract.ts`) |
 | kind constant | `<Thing>Kind` | `DocumentKind` |
-| interface | `<name>.<noun>`; constants `<Noun>V1`, `<Noun>V2` | `pi.environments.machine`, `MachineV1` |
+| interface | `<name>.<noun>`; constant `<Noun>`, a later version's `<Noun>V2` | `pi.environments.machine`, `Machine` |
 | workspace kind | `<name>.<noun>`; constant `<Noun>` or `<Noun>Workspace` | `pi.coding.project`, `SessionWorkspace` |
 | tick | a verb, lower case, never a member's name; label key `tick<Name>` | `write`, `tickWrite` |
 | store, tables | `<name>.store`; `<name>.<rows>` | `htmlWidgetsPlugin.local("store", …)`, `htmlWidgetsPlugin.table("versions", …)` (`html-widgets/store.ts`) |

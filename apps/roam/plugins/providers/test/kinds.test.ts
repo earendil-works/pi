@@ -5,10 +5,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { builtinProviders } from "@earendil-works/pi-ai/providers/all";
-import { bool, editor, lit, obj, str, union } from "@earendil-works/pi-roam/v1";
-import { builtInModelProviders, COMPATIBLE_TYPE, ModelProviderInput, ModelProviderV1 } from "../contract.ts";
+import { COMPATIBLE_TYPE } from "../contract.ts";
 import { BUILT_IN_PROVIDERS, type BuiltInProvider } from "../kinds.ts";
-import { providersPlugin } from "../plugin.ts";
 import { signInLabels } from "./server-world.ts";
 
 describe("the built-in provider list", () => {
@@ -38,29 +36,5 @@ describe("the built-in provider list", () => {
 			listed.filter(({ deviceCode }) => deviceCode === true).map(({ providerType }) => providerType),
 			["github-copilot", "kimi-coding", "meta", "xai"],
 		);
-	});
-});
-
-describe("the built-in kinds' history", () => {
-	// A reviewer's reproduction: version 2's step was rewritten with a later version's sources.
-	it("keeps every published version's fingerprint: version 2 as published", () => {
-		const PublishedSource = union([
-			obj({ kind: lit("stored") }),
-			obj({ kind: lit("env"), variable: str({ min: 1 }), followed: bool() }),
-		]);
-		const published = providersPlugin
-			.thing("anthropic", {
-				implements: ModelProviderV1,
-				version: 1,
-				make: { atLeast: editor, for: "people" },
-				ticks: {},
-				input: ModelProviderInput,
-			})
-			.evolve((e) => e.addState("source", PublishedSource));
-		const now = builtInModelProviders().find(({ name }) => name === "pi.providers.anthropic")!;
-		const v2 = (
-			versions: readonly { readonly contract: { readonly version: number; readonly fingerprint: string } }[],
-		) => versions.find(({ contract }) => contract.version === 2)?.contract.fingerprint;
-		assert.equal(v2(now.info.versions), v2(published.info.versions));
 	});
 });

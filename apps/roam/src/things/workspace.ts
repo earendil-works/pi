@@ -131,13 +131,7 @@ export const InviteExpires = int({ min: MINUTE, max: 90 * DAY });
  * `makeWorkspace`.
  */
 export const Workspace = thingsPlugin.remote("workspace", {
-	// 2: `makeWorkspace` takes no starter things. 3: `removeGroup`. 4: the row facts leave `info` for `activity`. 5: the
-	// plugin roles offered here (`roles`, given by `share`), which `setRole` checks `extras` against; `moveReport` and
-	// `invitePreview` leave for the objects `MovePreview` and `InvitePreview`, `InviteAgents`; a child row's `leaf`.
-	// 6: people with Request may raise a request. 7: a present child row's own access (`RowAccess`). 8: `inviteLink`.
-	// 9: `setRole` changes the rung only (no `extras`); `setRoleExtra` one plugin role. 10: `takeBack` (an elevation
-	// here); a present child row's `elevated` (`RowAccess`).
-	version: 10,
+	version: 1,
 	// `""` is Pi, resolved on the server: a page starts a reader's tree at `useWorkspace(PI_WORKSPACE)` without naming
 	// Pi's id (a param can't be optional: Chord's params are required scalars).
 	params: { workspace: WorkspaceId },

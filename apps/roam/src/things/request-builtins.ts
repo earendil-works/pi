@@ -68,11 +68,9 @@ export type ThingRequestAnswer = Static<typeof ThingRequestAnswer>;
 
 /** The store freezes the target category when it accepts the worker's kind or interface name. */
 export const ThingRequestForm = thingsPlugin.request(THING_REQUEST_SHORT, {
-	version: 2,
+	version: 1,
 	input: MakeInput,
 	answer: Choice,
-	// Version 1 has no suggestions. Its target and chosen answer already fit the current schemas.
-	migrate: { input: (old) => old as Static<typeof MakeInput>, answer: (old) => old as Static<typeof Choice> },
 	workerRaise: true,
 	describe: ({ kind }) => `Make ${kind}`,
 	// The fixed electorate and the current right to answer both come from Make, not a single rung.

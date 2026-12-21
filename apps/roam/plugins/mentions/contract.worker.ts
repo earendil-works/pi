@@ -146,7 +146,7 @@ export const SlashRewrites = mentionsPlugin.registry<SlashRewrite, SlashRewrite 
  * with no subject). Refuses a subject its type's schema refuses (wire input).
  */
 export const Expansion = mentionsPlugin.local("expansion", {
-	version: 2,
+	version: 1,
 	params: {},
 	members: {
 		expand: method(

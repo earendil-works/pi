@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { memberNames, ticksOf } from "@earendil-works/pi-roam/v1";
 import { TestBox } from "../../../test/test-machine.ts";
-import { Machines, MachineV1, ThisDevice } from "../contract.ts";
+import { Machine, Machines, ThisDevice } from "../contract.ts";
 import { MachineKeeper } from "../own.server.ts";
 
 /** A contract's ticks: name, label key, audience as the kind records it, what it gives (sorted). */
@@ -25,7 +25,7 @@ const rungsOf = (
 
 describe("the machine interface", () => {
 	it("declares a plain status, Read and Use for people (Use gives Read) and Work for agents, none giving a member", () => {
-		assert.equal(MachineV1.name, "pi.environments.machine");
+		assert.equal(Machine.name, "pi.environments.machine");
 		assert.deepEqual(ticks(ThisDevice), [
 			["read", "tickRead", "people", []],
 			["use", "tickUse", "people", ["read"]],
@@ -49,7 +49,7 @@ describe("the machine interface", () => {
 
 describe("This device", () => {
 	it("implements the interface with no tick or member of its own", () => {
-		assert.equal(ThisDevice.info.interface, MachineV1);
+		assert.equal(ThisDevice.info.interface, Machine);
 		assert.deepEqual(memberNames(ThisDevice.contract).methods, []);
 	});
 
@@ -73,17 +73,15 @@ describe("another plugin's machine kind", () => {
 	});
 });
 
-// The keeper's version 3: a machine's id checked as `MachineId` (1 to 200 characters), where version 2 took any text;
-// its version 4: its `home` a placed folder of either system (`FolderPath`), and `place`; its version 5: `scratch`. The
-// list's version 4: a list by folded name (a row's `sortName`), where version 3 was a plain array in id order; its
-// version 5: a row's `access` in place of `usable`.
+// The keeper: a machine's id checked as `MachineId` (1 to 200 characters), its `home` a placed folder of either system
+// (`FolderPath`). The list: a list by folded name (a row's `sortName`), a row's `access`.
 describe("the machine picker's list and the keeper", () => {
 	it("change their declaration only with their version", () => {
 		assert.deepEqual(
 			[Machines, MachineKeeper].map(({ name, version, fingerprint }) => [name, version, fingerprint]),
 			[
-				["pi.environments.machines", 5, "2d7069598f60544a"],
-				["pi.environments.keeper", 5, "3b802087ea52faba"],
+				["pi.environments.machines", 1, "2d7069598f60544a"],
+				["pi.environments.keeper", 1, "3b802087ea52faba"],
 			],
 		);
 	});

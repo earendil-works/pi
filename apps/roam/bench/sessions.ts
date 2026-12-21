@@ -18,7 +18,7 @@
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { BACKGROUND_CONTEXT as context, type PiRoamPrincipal, type SessionId, until } from "@earendil-works/pi-roam/v1";
-import { ModelProviderV2 } from "@earendil-works/pi-roam/v1/providers";
+import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import { callerKey, SessionAccess, Things } from "@earendil-works/pi-roam/v1/server";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { FactsPublisher, healFacts } from "../plugins/sessions/facts.ts";
@@ -98,7 +98,7 @@ const reached: number[] = [];
 	);
 	for (let round = 0; round < ROUNDS; round++) {
 		const model = {
-			provider: ids.thing("p1", ModelProviderV2),
+			provider: ids.thing("p1", ModelProvider),
 			model: ids.model(`m${round}`),
 			thinking: "off",
 		} as const;

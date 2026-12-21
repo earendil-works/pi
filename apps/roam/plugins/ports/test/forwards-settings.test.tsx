@@ -19,7 +19,7 @@ import {
 	PluginError,
 	type Static,
 } from "@earendil-works/pi-roam/v1";
-import { type MachineId, MachineRow, Machines, MachineV1 } from "@earendil-works/pi-roam/v1/environments";
+import { Machine, type MachineId, MachineRow, Machines } from "@earendil-works/pi-roam/v1/environments";
 import { RadiusAccount, messages as radius } from "@earendil-works/pi-roam/v1/radius";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { DESKTOP, ids, PHONE } from "@earendil-works/pi-roam/v1/testing";
@@ -41,7 +41,7 @@ const pi = ids.workspace("pi");
 const account = ids.thing("account", RadiusAccount);
 const ports = ids.thing("ports", PortsKind);
 // A machine's id as the page reads it: any thing implementing the machine interface.
-const box = ids.thing("box", MachineV1) as MachineId;
+const box = ids.thing("box", Machine) as MachineId;
 
 /** The tools' switches off: none. */
 const ALL_ON: PortsSwitch[] = [];
@@ -179,7 +179,7 @@ describe("port forwards' Settings", () => {
 });
 
 /** An old host: a machine whose kind carries no forwards. */
-const bare = ids.thing("bare", MachineV1) as MachineId;
+const bare = ids.thing("bare", Machine) as MachineId;
 
 /** Its row at Pi. */
 const BARE: Static<typeof MachineRow> = { ...BOX, machine: bare, name: "Old host", sortName: "old host" };

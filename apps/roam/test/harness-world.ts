@@ -48,7 +48,7 @@ import {
 	type InputAuthor,
 	PlacesToolsKind,
 } from "@earendil-works/pi-roam/v1/harness";
-import { ModelProviderV2 } from "@earendil-works/pi-roam/v1/providers";
+import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import { callerKey } from "@earendil-works/pi-roam/v1/server";
 import { AgentKind } from "@earendil-works/pi-roam/v1/sessions";
 import { builtInPlugin, ids, placesTools, pluginFacet } from "@earendil-works/pi-roam/v1/testing";
@@ -91,7 +91,7 @@ export const FAUX = fauxProvider({
 });
 
 /** The model-provider thing giving the faux provider (its id is the provider's name). */
-export const PROVIDER_ID = ids.thing("provider-1", ModelProviderV2);
+export const PROVIDER_ID = ids.thing("provider-1", ModelProvider);
 
 /** The model choice naming the faux provider's model. */
 export const CHOICE = { provider: PROVIDER_ID, model: ids.model("m1"), thinking: "off" } as const;

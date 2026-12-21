@@ -46,7 +46,7 @@ import { agentsStandIn } from "../../../test/agent-stand-in.ts";
 import { at, codingStandIns, DEPLOY_FIX, LOOSE, P3, PI, sessionModels } from "../../../test/coding-stand-ins.tsx";
 import { type ConversationTick, conversationStandIn } from "../../../test/conversation-stand-in.ts";
 import { pathTo } from "../../../test/page-tools.ts";
-import { CardKind, ShapeV1, TagKind } from "../../../test/plugins/chrome-kinds/contract.ts";
+import { CardKind, Shape, TagKind } from "../../../test/plugins/chrome-kinds/contract.ts";
 import chromeKinds from "../../../test/plugins/chrome-kinds/web.tsx";
 import codingSide from "../../../test/plugins/coding-side/web.tsx";
 import { Review } from "../../../test/plugins/request-raise-probe/contract.ts";
@@ -1608,7 +1608,7 @@ it("doesn't submit an empty input for a missing Make plugin", async (test) => {
 });
 
 it("names Make requests in the Inbox and requires a matching implementation for an interface", async () => {
-	const input = { kind: ShapeV1.name, category: "interface" } as const;
+	const input = { kind: Shape.name, category: "interface" } as const;
 	const provider = { kind: builtInKindOf("anthropic")!.name, category: "kind" } as const;
 	const world = fixture([
 		question(FIRST, { type: ThingRequestForm.name, input, description: ThingRequestForm.describeInput(input) }),

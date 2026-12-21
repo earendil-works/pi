@@ -46,7 +46,7 @@ import {
 	type CanvasSendData,
 	type ItemId,
 	type NewItem,
-	type SendArgsV4,
+	type SendArgs,
 } from "../contract.ts";
 
 let t: TestServer;
@@ -116,7 +116,7 @@ async function boardHere(name: string, where: WorkspaceId = place): Promise<Boar
 }
 
 /** `who` sends `args` from `board`, holding it in the session. */
-function send(who: PagePerson, board: BoardId, args: SendArgsV4) {
+function send(who: PagePerson, board: BoardId, args: SendArgs) {
 	return as(who, async (ctx) =>
 		(await ctx.get(BoardKind.contract, { workspace: place, thing: board })).send!(args, ctx),
 	);

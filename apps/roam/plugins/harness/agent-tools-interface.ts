@@ -5,4 +5,4 @@
 import { harnessPlugin } from "./plugin.ts";
 
 /** Implemented by every kind giving the agents a set of tools (coding tools, code mode, context tools, ...). */
-export const AgentToolsV1 = harnessPlugin.interface("agent-tools", { version: 1, ticks: {} });
+export const AgentTools = harnessPlugin.interface("agent-tools", { version: 1, ticks: {} });

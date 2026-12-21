@@ -25,7 +25,7 @@ import {
 	union,
 	viewer,
 } from "@earendil-works/pi-roam/v1";
-import { AgentToolsV1, switchSchemas } from "@earendil-works/pi-roam/v1/harness";
+import { AgentTools, switchSchemas } from "@earendil-works/pi-roam/v1/harness";
 import { ANSWER_ENTRIES_MAX, ControlAnswer, SAID_MAX } from "@earendil-works/pi-roam/v1/sessions";
 import { messages } from "./messages.ts";
 import { agentToAgentPlugin } from "./plugin.ts";
@@ -108,7 +108,7 @@ const Entries = int({ min: 1, max: ANSWER_ENTRIES_MAX });
  * object (`SessionInbox`), decided at the session.
  */
 export const MessagesKind = agentToAgentPlugin.thing("messages", {
-	implements: AgentToolsV1,
+	implements: AgentTools,
 	version: 1,
 	make: { atLeast: admin },
 	// Whoever may share a place sets its network: hiding, moving or removing one changes who reaches whom.

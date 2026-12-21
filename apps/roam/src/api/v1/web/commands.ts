@@ -119,10 +119,9 @@ export const Commands = defineRegistry<readonly Command<unknown>[], DeclaredComm
 
 /**
  * The key changes in effect (the device policy's file, the Pi's and the person's preference), as the commands plugin
- * merges them: the first contribution; none, the plugins' defaults alone. Served by the base's page facet. Version 2
- * adds `admin` (a version 1 contribution has none).
+ * merges them: the first contribution; none, the plugins' defaults alone. Served by the base's page facet.
  */
-export const KeyRules = defineRegistry<KeyRulesValue, KeyRulesValue | undefined>("pi.key-rules", { version: 2 });
+export const KeyRules = defineRegistry<KeyRulesValue, KeyRulesValue | undefined>("pi.key-rules", { version: 1 });
 
 /** The command menu (the commands plugin's contribution, the first); served by the base's page facet. */
 export const CommandMenu = defineRegistry<CommandMenuValue, CommandMenuValue | undefined>("pi.command-menu", {

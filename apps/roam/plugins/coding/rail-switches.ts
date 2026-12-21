@@ -6,10 +6,10 @@ import { usePageSlot } from "@earendil-works/pi-roam/v1/web";
 import type { RailSwitches } from "./rail-model.ts";
 import { codingWeb } from "./web-plugin.ts";
 
-/** The person's switch on this device; a version 1 record (on or off) isn't read: the first value shows. */
+/** The person's switch on this device. */
 const Switches = codingWeb.pageSlot<RailSwitches>("sidebar", {
 	initial: { things: "content" },
-	stored: { version: 2, schema: obj({ things: oneOf("none", "content", "all") }) },
+	stored: { version: 1, schema: obj({ things: oneOf("none", "content", "all") }) },
 });
 
 /** The person's switch on this device, and its change. */

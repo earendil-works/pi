@@ -4,9 +4,8 @@
 // approval writing the elevation (the approver's, its end, the request), Privacy and the settlement in one commit,
 // checked at that commit (Share at the chosen place, the place between the asked one and the session, an end ahead, the
 // ask not expired); a decline; a renewal of the session's last approved ask, wherever and however long ago (a declined
-// or expired one counting for nothing); the Role ask it replaced, refused, and an older store's open ones expired as it
-// opens; the agents told when an elevation ends, by its time (the store closed or its place archived), another's Take
-// back or its place's removal, never of their own drop, each end once, in the conversation chosen at its first try,
+// or expired one counting for nothing); the Role ask it replaced, refused; the agents told when an elevation ends, by
+// its time (the store closed or its place archived), another's Take back or its place's removal, never of their own drop, each end once, in the conversation chosen at its first try,
 // also after a restart; the request access asked again as an elevation comes or goes, not as its end alone changes.
 // Separate worlds keep permission changes and clocks apart.
 
@@ -454,8 +453,8 @@ test("expiry at the committing turn rolls back the staged elevation, Privacy and
 	assert.equal(w.rows("request-addressees")[0]?.respondedAt, null);
 });
 
-test("a role ask is no longer raised; an older store's open one expires as the store opens", async (t) => {
-	const { w, as, worker, session, raise } = await setup(t);
+test("a role ask is no longer raised", async (t) => {
+	const { as, worker, session } = await setup(t);
 	await as(worker, async (ctx) => {
 		const writes = await ctx.get(SessionRequestWrites, { session });
 		await assert.rejects(
@@ -468,28 +467,6 @@ test("a role ask is no longer raised; an older store's open one expires as the s
 			"a role ask is refused, naming its replacement",
 		);
 	});
-	const { request } = await raise();
-	await w.stop(context);
-	// As an older store holds it: an open Role ask.
-	const db = new DatabaseSync(w.path);
-	try {
-		db.prepare(`UPDATE "pi.things.store:pi.things.requests" SET "type" = ?, "input" = ? WHERE "request" = ?`).run(
-			AskRole.name,
-			JSON.stringify({ role: "editor" }),
-			request,
-		);
-	} finally {
-		db.close();
-	}
-	const again = await world(context, [], { at: w.path });
-	t.after(() => again.close(context));
-	await eventually(
-		() =>
-			again.host.root(async (ctx) => (await ctx.get(SessionRequests, { session })).read({ request }, ctx), context, {
-				principal: { kind: "worker", session },
-			}),
-		(row) => row.status === "expired",
-	);
 });
 
 test("tells the agents of an elevation's end by its time and of another's Take back, never of their own drop", async (t) => {

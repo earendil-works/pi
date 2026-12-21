@@ -11,8 +11,8 @@ import { environmentsPlugin } from "./plugin.ts";
  */
 export const MachineKeeper = environmentsPlugin.local("keeper", {
 	// `machine` checked as `MachineId` (1 to 200 characters); `home` a placed folder in either system's spelling
-	// (`FolderPath`: a Windows folder too); `place`; `scratch`.
-	version: 5,
+	// (`FolderPath`: a Windows folder too).
+	version: 1,
 	params: {},
 	members: {
 		/**

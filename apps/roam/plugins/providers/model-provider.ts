@@ -4,11 +4,11 @@
 // the configuration's members need Configure, `signInAt` Sign in. Its `making` hook has the store keep the maker's own
 // finished sign-in through Auth before the make commits.
 //
-// A request is authorized for the model and the revision of its definition it was built from (`ModelProviderV5`): the
+// A request is authorized for the model and the revision of its definition it was built from (`ModelProvider`'s `authorize`): the
 // store checks the model's revision in the provider's turn and resolves the key and headers from the configuration
 // then (once more when it moved meanwhile), and the kind checks the model's revision again once the auth is out, so a
-// request never pairs one definition with auth for another. A holder of version 4 (`authorize({})`) is answered only while the provider has no configuration:
-// exactly today's request. A provider whose key or a header is an owner's value takes owners' configuration changes
+// request never pairs one definition with auth for another. A request naming neither (`authorize({})`) is answered
+// only while the provider has no configuration. A provider whose key or a header is an owner's value takes owners' configuration changes
 // only (`OwnerAccess`, checked again by the store).
 
 import {
@@ -39,8 +39,6 @@ import {
 	DEFAULT_PROMPT_CACHE,
 	type HeaderShown,
 	type LoginSourceInfo,
-	type LoginSourceInfoV7,
-	type LoginSourceInfoV8,
 	type ModelCatalog,
 	type ModelId,
 	type ModelProviderInfo,
@@ -118,17 +116,6 @@ export function serveBuiltInKind(
 		deleted: async (provider, ctx) => {
 			await (await ctx.get(ModelProviderStore, {})).remove({ provider }, ctx);
 		},
-		// Versions 2 to 7 knew a stored key and a variable's: a key from an owner's value or none shows as stored.
-		// Version 8 also knew the login import's variable: today's sources are among its own.
-		accepts: {
-			8: { state: { source: sourceV8 } },
-			2: { state: { source: sourceV7 } },
-			3: { state: { source: sourceV7 } },
-			4: { state: { source: sourceV7 } },
-			5: { state: { source: sourceV7 } },
-			6: { state: { source: sourceV7 } },
-			7: { state: { source: sourceV7 } },
-		},
 	});
 }
 
@@ -136,7 +123,7 @@ export function serveBuiltInKind(
 type ProviderOf = Pick<ModelProviderType, "providerType" | "name">;
 
 /**
- * The members every configurable model provider kind has (the built-in kinds' version 8, the compatible kind's 1) for
+ * The members every configurable model provider kind has (the built-in kinds', the compatible kind's) for
  * `caller`'s object of model provider `provider` of pi-ai provider `type`, signing in through `flow`: its `info`,
  * models, source, last request's problem, configuration and its setters, prompt cache, `authorize` bound to a model's
  * definition and `signInAt` (`members`); and the store, account and setup they read, for each kind's own refresh and
@@ -179,8 +166,8 @@ function providerMembers(
 			{ model, revision }: { readonly model?: ModelId; readonly revision?: string },
 			ctx: Ctx<PiRoamPrincipal>,
 		): Promise<RequestAuth> => {
-			// A holder of version 4 names neither: today's request, while there is no configuration (the store checks it
-			// again before and after the key is resolved).
+			// A request naming neither is answered while there is no configuration (the store checks it again before and
+			// after the key is resolved).
 			if (model === undefined && revision === undefined) {
 				if (setup.value.kind !== "none") throw refusal("needs-model", provider, messages.message("needsModel"));
 				return store.authorize({ provider }, ctx);
@@ -291,19 +278,7 @@ export function serveCompatibleKind(host: FacetHost<PiRoamPrincipal>): void {
 		deleted: async (provider, ctx) => {
 			await (await ctx.get(ModelProviderStore, {})).remove({ provider }, ctx);
 		},
-		// Version 1 also knew the login import's variable: today's sources are among its own.
-		accepts: { 1: { state: { source: sourceV8 } } },
 	});
-}
-
-/** `source` as versions 2 to 7 show it: a key from an owner's value, or none, as stored. */
-function sourceV7(source: LoginSourceInfo): LoginSourceInfoV7 {
-	return source.kind === "stored" ? source : STORED_INFO;
-}
-
-/** `source` as version 8 shows it: the same (it knew every source there is now). */
-function sourceV8(source: LoginSourceInfo): LoginSourceInfoV8 {
-	return source;
 }
 
 /** A stored key, as everyone let in sees it. */

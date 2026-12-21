@@ -32,7 +32,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, describe, it, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { type Context, BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
-import { MachineV1, plainFetch } from "@earendil-works/pi-roam/v1/environments";
+import { Machine, plainFetch } from "@earendil-works/pi-roam/v1/environments";
 import type { ConversationKey, Location } from "@earendil-works/pi-roam/v1/harness";
 import { ids, ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing";
 import {
@@ -58,7 +58,7 @@ const FILES = ids.thing("files", McpFilesKind);
 /** The fake server as a program. */
 const PROGRAM = fileURLToPath(new URL("./stdio-server.ts", import.meta.url));
 
-const MACHINE = ids.thing("this-device", MachineV1);
+const MACHINE = ids.thing("this-device", Machine);
 const SUB = "7" as ConversationKey;
 
 /** The case's folder, with the home and the working folders in it. */

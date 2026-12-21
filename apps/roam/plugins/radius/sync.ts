@@ -72,8 +72,7 @@ const MachineRows = ordered(RadiusMachineRow, { key: ["server"], order: ["name",
  * it: `made` (after a make's commit) and `gone` (after a delete).
  */
 export const RadiusSync = radiusPlugin.local("sync", {
-	// 6: a row's `inPi` may be `thisDevice`.
-	version: 6,
+	version: 1,
 	params: {},
 	members: {
 		on: bool(),

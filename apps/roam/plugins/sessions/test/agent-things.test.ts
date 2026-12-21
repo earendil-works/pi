@@ -191,7 +191,7 @@ describe("AgentThings", () => {
 /** The session's agent thing as the World answers its worker. */
 const ANSWER = {
 	kind: AgentKind.name,
-	version: 5,
+	version: 1,
 	ticks: [],
 	depth: 0,
 	name: "Agents",

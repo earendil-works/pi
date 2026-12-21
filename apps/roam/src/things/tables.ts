@@ -8,7 +8,6 @@ import {
 	arr,
 	bool,
 	EpochMs,
-	evolveTable,
 	type GroupId,
 	ItemKey,
 	int,
@@ -98,20 +97,28 @@ export const RunsStored = union([
 	obj({ kind: lit("command"), command: str(), args: arr(str()), folder: union([nul(), str()]) }),
 ]);
 
-/** A thing's `runsState` (what it runs, `policy.ts`): no fact recorded yet (an older thing, never judged). */
+/** A thing's `runsState` (what it runs, `policy.ts`): no fact recorded yet (never judged). */
 export const UNJUDGED = 0;
 /** A thing's `runsState`: its fact is recorded, `runs` its committed value. */
 export const SET = 1;
 /** A change of what it runs is marked and not settled yet: the thing is closed for everyone until it is. */
 export const CHANGING = 2;
 
+/** A thing nobody keeps from a config file (`keptBy`). */
+export const NOT_KEPT = "" as PluginName;
+
 /**
- * Version 1 of every thing: its kind (the interface it implements is its kind's, as registered now: target §7), its
- * name, its own default view (`""`: none), who made it and when, whether it is a fixed thing (written in its
- * workspace's make commit, never changed: target §8), and its row facts. Kept for the history and for the test that
- * opens an old store.
+ * Every thing: its kind (the interface it implements is its kind's, as registered now: target §7), its name, its own
+ * default view (`""`: none), who made it and when, whether it is a fixed thing (written in its workspace's make commit,
+ * never changed: target §8), and its row facts. Who keeps it in step with a config file and from where (target §8,
+ * "Kept things"): the keeper's name (`keptBy`, `NOT_KEPT`: nobody), the config layer of the entry it was kept from
+ * (`keptLayer`, display only: written once the entry's value is applied), and the file's name (`keptFile`); written in
+ * a kept make's first commit, never added to a live thing; only a kept make's live step changes the layer. What it
+ * runs for device policy (target §4, "Policy"; only things of a kind whose things run something have one): its fact's
+ * state (`runsState`: `UNJUDGED` until the activation pass records it, `SET`, `CHANGING` while a change is marked), the
+ * committed value when set (`runs`, placed), and the mark's token while changing (`runsMark`, `""` otherwise).
  */
-export const ThingsV1 = thingsPlugin.table("things", {
+export const Things = thingsPlugin.table("things", {
 	version: 1,
 	columns: {
 		thing: ThingId,
@@ -124,49 +131,28 @@ export const ThingsV1 = thingsPlugin.table("things", {
 		fixed: bool(),
 		...ROW_FACTS,
 		...ARCHIVED_AT,
+		keptBy: str<PluginName>({ default: NOT_KEPT }),
+		keptLayer: str({ default: "" }),
+		keptFile: str({ default: "" }),
+		runsState: int({ default: UNJUDGED }),
+		runs: opt(json(RunsStored, { version: 1 })),
+		runsMark: str({ default: "" }),
 	},
 	key: ["thing"],
-	// A plugin's seeded thing of a kind (`one.ts`), and the cleanup's "made by a source"; the live rows (the cache's
-	// load).
-	indexes: { by_maker: ["madeByKey", "kind"], live: ["archivedAt", "thing"] },
+	indexes: {
+		// A plugin's seeded thing of a kind (`one.ts`), and the cleanup's "made by a source".
+		by_maker: ["madeByKey", "kind"],
+		// The live rows (the cache's load).
+		live: ["archivedAt", "thing"],
+		// A keeper's things from one file (`ThingsStore.kept.ofKeeper`).
+		by_keeper: ["keptBy", "keptFile", "thing"],
+		// The activation pass's pages: a kind's live things not set yet.
+		pending_runs: ["runsState", "kind", "archivedAt", "thing"],
+		// A kind's live things (the cache's `byKind`): what a change of the kind's policy judges again.
+		by_kind: ["kind", "archivedAt"],
+	},
 	exposes: ThingColumns,
 });
-
-/** A thing nobody keeps from a config file (`keptBy`). Declared before `Things`: `evolveTable` runs its edit at once. */
-export const NOT_KEPT = "" as PluginName;
-
-/**
- * Every thing (version 2): version 1's columns, and who keeps it in step with a config file and from where (target
- * §8, "Kept things"): the keeper's name (`keptBy`, `NOT_KEPT`: nobody), the config layer of the entry it was kept
- * from (`keptLayer`, display only: written once the entry's value is applied), and the file's name (`keptFile`).
- * Written in a kept make's first commit, never added to a live thing; only a kept make's live step changes the layer.
- * Old rows get the defaults: nobody keeps them.
- */
-export const ThingsV2 = evolveTable(ThingsV1, (t) =>
-	t
-		.add("keptBy", str<PluginName>({ default: NOT_KEPT }))
-		.add("keptLayer", str({ default: "" }))
-		.add("keptFile", str({ default: "" }))
-		// A keeper's things from one file (`ThingsStore.kept.ofKeeper`).
-		.index("by_keeper", ["keptBy", "keptFile", "thing"]),
-);
-
-/**
- * Every thing (version 3): version 2's columns, and what it runs for device policy (target §4, "Policy"; only things
- * of a kind whose things run something have one): its fact's state (`runsState`: `UNJUDGED` until the activation pass
- * records it, `SET`, `CHANGING` while a change is marked), the committed value when set (`runs`, placed), and the
- * mark's token while changing (`runsMark`, `""` otherwise). Old rows are unjudged.
- */
-export const Things = evolveTable(ThingsV2, (t) =>
-	t
-		.add("runsState", int({ default: UNJUDGED }))
-		.add("runs", opt(json(RunsStored, { version: 1 })))
-		.add("runsMark", str({ default: "" }))
-		// The activation pass's pages: a kind's live things not set yet.
-		.index("pending_runs", ["runsState", "kind", "archivedAt", "thing"])
-		// A kind's live things (the cache's `byKind`): what a change of the kind's policy judges again.
-		.index("by_kind", ["kind", "archivedAt"]),
-);
 
 /**
  * The tree: each workspace's own line (a workspace is no thing, target §8): its workspace kind, name, what it opens
@@ -207,14 +193,11 @@ export const Workspaces = thingsPlugin.table("workspaces", {
 	// attention (the views' plans); a kind's lines by folded name and by activity (stored; no cache keeps them in order
 	// since the agents picker became a view reading its sessions' lines by key); the live lines (the cache's load); the
 	// lines one archive took under a path (a restore's); whether any archived line lies under a path (a move's report,
-	// and the archive list's seeks past each archived subtree: `archived` an equality, so the subtree's range seeks); a
-	// parent's archived children (read by nothing: the archive list seeks by path; it goes with the tables' version
-	// reset before the release, not by a version of its own).
+	// and the archive list's seeks past each archived subtree: `archived` an equality, so the subtree's range seeks).
 	indexes: {
 		live: ["archivedAt", "workspace"],
 		archived_under: ["archivedAt", "pathText"],
 		archived_paths: ["archived", "pathText", "workspace"],
-		archived_children: ["parent", "archivedAt", "workspace"],
 		by_name: ["kind", "sort", "workspace"],
 		by_activity: ["kind", "touchedAt", "workspace"],
 		children: ["parent", "workspace"],
@@ -253,64 +236,39 @@ export const Places = thingsPlugin.table("places", {
 	},
 });
 
-/** Version 1: each committed secret and the ordinary Thing controlling its lifecycle, keyed by its token. */
-const SecretsV1 = thingsPlugin.table("secrets", {
-	version: 1,
-	columns: { token: str(), thing: ThingId },
-	key: ["token"],
-	indexes: { by_thing: ["thing", "token"] },
-});
-
-/**
- * A secret's ordinary Thing and whether its ciphertext write has been committed, keyed by token. Version 2 keeps the
- * writes not yet committed here too (`committed: false`); a version 1 row is a committed one, and the writes version 1
- * keeps apart (`PendingSecretsV1`) move here as the store goes live (`movePendingSecrets`).
- */
-export const Secrets = evolveTable(SecretsV1, (t) =>
-	t
-		.add("committed", bool({ default: true }))
-		.dropIndex("by_thing")
-		.index("by_commit_thing", ["committed", "thing"]),
-);
-
-/** The owner of every record stored without one: the secrets plugin's name (the column's default). */
+/** The owner of a record put without one: the secrets plugin's name (the column's default). */
 export const SECRETS_OWNER = "pi.secrets" as PluginName;
 
 /**
  * Records a plugin binds to a thing (`ThingRecords`): its token (unique across owners), the thing, whether its write
- * was committed, and the plugin owning it (`owner`), whose cleanup step runs when the thing is retired
- * (`ThingCleanups`). Version 3 of `Secrets` adds the owner: every row of an earlier version is the secrets plugin's.
- * Its stored name reads "secrets", for stores of earlier versions; the name is settled at the clean first release
- * (stores reset to version 1).
+ * was committed (`committed: false` while it is not), and the plugin owning it (`owner`), whose cleanup step runs when
+ * the thing is retired (`ThingCleanups`).
  */
-export const ThingRecords = evolveTable(Secrets, (t) =>
-	t
-		.add("owner", str<PluginName>({ default: SECRETS_OWNER }))
-		.dropIndex("by_commit_thing")
-		.index("by_owner_commit_thing", ["owner", "committed", "thing"])
-		.index("by_thing_owner", ["thing", "owner"]),
-);
-
-/**
- * Version 1's secret writes not yet committed to `secrets`: still declared so a store of version 1 keeps them until
- * they move into `Secrets` as `committed: false`; nothing writes it.
- */
-export const PendingSecretsV1 = thingsPlugin.table("pending-secrets", {
+export const ThingRecords = thingsPlugin.table("records", {
 	version: 1,
-	columns: { token: str(), thing: ThingId },
+	columns: {
+		token: str(),
+		thing: ThingId,
+		committed: bool({ default: true }),
+		owner: str<PluginName>({ default: SECRETS_OWNER }),
+	},
 	key: ["token"],
+	indexes: {
+		by_owner_commit_thing: ["owner", "committed", "thing"],
+		by_thing_owner: ["thing", "owner"],
+	},
 });
 
 /**
- * A role row, version 1 (target §11): `party`'s role at `at`, a workspace (it holds there and below) or a thing (that
- * thing only), a rung or `none` (removed there), with the plugin roles it adds (`extras`); what wrote it (`source`:
- * `manual` by hand, the system, an invite link; what a cleanup or a link's revoke takes back) and who set it (`by`: a
- * person, a session's agents, the system or a plugin; Share's "Why?" only, no cleanup reads it). One row per party and
- * place or thing. By party (a person's or group's removal, an agent's archive), by source (a cleanup, a link's
- * people), by place or thing (Share's list, a removal), by archive. Kept for the history and for the test that opens
- * an old store.
+ * A role row (target §11): `party`'s role at `at`, a workspace (it holds there and below) or a thing (that thing only),
+ * a rung or `none` (removed there), with the plugin roles it adds (`extras`); what wrote it (`source`: `manual` by
+ * hand, the system, an invite link; what a cleanup or a link's revoke takes back) and who set it (`by`: a person, a
+ * session's agents, the system or a plugin; Share's "Why?" only, no cleanup reads it). One row per party and place or
+ * thing. By party (a person's or group's removal, an agent's archive), by source and party (a cleanup, a link's
+ * people; the open's sweep of a session's agents' maker rows, `store.ts`, agents get none: target §8, seeks the
+ * agents' among the makers' rows, never walking people's), by place or thing (Share's list, a removal), by archive.
  */
-export const RolesV1 = thingsPlugin.table("roles", {
+export const Roles = thingsPlugin.table("roles", {
 	version: 1,
 	columns: {
 		at: ThingOrWorkspaceId,
@@ -329,22 +287,13 @@ export const RolesV1 = thingsPlugin.table("roles", {
 	// (`by_setter`): an automated source's cleanup takes the rows its links wrote, the links spent or gone too.
 	indexes: {
 		by_party: ["partyKey"],
-		by_source: ["sourceKey"],
 		by_setter: ["byKey", "sourceKey"],
 		by_at: ["at"],
 		live: ["archivedAt", "at", "partyKey"],
 		archived_party: ["partyKey", "archivedAt"],
+		by_source_party: ["sourceKey", "partyKey"],
 	},
 });
-
-/**
- * Every role row (version 2): version 1's, its rows by source found by party too (`by_source_party`, which serves
- * `by_source`'s reads): the open's sweep of a session's agents' maker rows (`store.ts`, agents get none: target §8)
- * seeks the agents' among the makers' rows, never walking people's.
- */
-export const Roles = evolveTable(RolesV1, (t) =>
-	t.dropIndex("by_source").index("by_source_party", ["sourceKey", "partyKey"]),
-);
 
 /** An elevation's `request` when no request granted it. */
 export const NO_REQUEST = "" as RequestId;
@@ -422,26 +371,6 @@ export const Marks = thingsPlugin.table("marks", {
 });
 
 /**
- * A kind's ticks as it last registered them, version 1 of the record (before `here`): kept for the history and for the
- * test that opens an old store.
- */
-export const RecordedTicksV1 = obj({
-	version: int(),
-	ticks: arr(obj({ name: str(), for: TickFor, atLeast: Reach, gives: arr(str()) })),
-	override: bool(),
-});
-
-/**
- * A kind's ticks as it last registered them, version 2 of the record (before `placeAtLeast`): kept for the history and
- * for the test that opens an old store.
- */
-export const RecordedTicksV2 = obj({
-	version: int(),
-	ticks: arr(obj({ name: str(), for: TickFor, atLeast: Reach, here: bool(), gives: arr(str()) })),
-	override: bool(),
-});
-
-/**
  * A kind's ticks as it last registered them (`kind-forms.ts`): its contract's version; each tick the things layer
  * knows, whom it is for, its reach (the lowest rung and the plugin roles that have it), whether that rung is read at
  * the place a thing is opened through (`here`) and the known ticks it gives directly, what its rung table is built
@@ -459,56 +388,21 @@ export const RecordedTicks = obj({
 export type RecordedTicks = Static<typeof RecordedTicks>;
 
 /**
- * Each kind as this store last registered it (target §14, `kind-forms.ts`), cached, across restarts, version 1: its
- * ticks recorded without `here`. Kept for the history and for the test that opens an old store.
+ * Each kind as this store last registered it (target §14, `kind-forms.ts`), cached, across restarts: the form of its
+ * summary in use (`summaries.ts`: the version and its schema's fingerprint, what the stored summaries of the kind were
+ * written in; version 0: none recorded) and a thing kind's ticks (`null`: a workspace kind's, whose ticks are the
+ * `Workspace` contract's).
  */
-export const KindFormsV1 = thingsPlugin.table("kind-forms", {
+export const KindForms = thingsPlugin.table("kind-forms", {
 	version: 1,
 	columns: {
 		kind: KindName,
 		version: int(),
 		fingerprint: str(),
-		ticks: json(union([RecordedTicksV1, nul()]), { version: 1 }),
+		ticks: json(union([RecordedTicks, nul()]), { version: 1 }),
 	},
 	key: ["kind"],
 });
-
-/**
- * Each kind as this store last registered it (target §14, `kind-forms.ts`), cached, across restarts, version 2: its
- * ticks recorded with `here`, without `placeAtLeast`. Kept for the history and for the test that opens an old store.
- */
-export const KindFormsV2 = evolveTable(KindFormsV1, (t) =>
-	t.json("ticks", json(union([RecordedTicksV2, nul()]), { version: 2, migrate: (old) => withHere(old) })),
-);
-
-/** A version 1 cell (`old`) read as version 2: each tick read where its rung lives (`here` false). */
-function withHere(old: unknown): Static<typeof RecordedTicksV2> | null {
-	// Version 1's cells passed its schema when they were written.
-	const v1 = old as Static<typeof RecordedTicksV1> | null;
-	return v1 === null ? null : { ...v1, ticks: v1.ticks.map((tick) => ({ ...tick, here: false })) };
-}
-
-/**
- * Each kind as this store last registered it (target §14, `kind-forms.ts`), cached, across restarts (version 3): the
- * form of its summary in use (`summaries.ts`: the version and its schema's fingerprint, what the stored summaries of
- * the kind were written in; version 0: none recorded) and a thing kind's ticks (`null`: a workspace kind's, whose
- * ticks are the `Workspace` contract's), each with its `here`, and its `placeAtLeast`: a record version 2 wrote asks
- * none (`null`), as no kind did before it; the kind's next registration records it anew.
- */
-export const KindForms = evolveTable(KindFormsV2, (t) =>
-	t.json(
-		"ticks",
-		json(union([RecordedTicks, nul()]), {
-			version: 3,
-			// A cell migrates on access from the version it was stored at: version 1's through version 2.
-			migrate: (old, from) => {
-				// Version 2's cells passed its schema when they were written.
-				const v2 = from === 1 ? withHere(old) : (old as Static<typeof RecordedTicksV2> | null);
-				return v2 === null ? null : { ...v2, placeAtLeast: null };
-			},
-		}),
-	),
-);
 
 /**
  * The last archive's value (`archive.ts`): one row. An archive takes the clock's time, or one past the last value when

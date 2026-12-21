@@ -17,7 +17,7 @@ import {
 	type ThingValueOptions,
 	viewer,
 } from "@earendil-works/pi-roam/v1";
-import { AgentToolsV1 } from "./agent-tools-interface.ts";
+import { AgentTools } from "./agent-tools-interface.ts";
 import { messages } from "./messages.ts";
 
 /** The switch of a tool switches kind's own tools (make, config, switch): on, the agents may manage these switches. */
@@ -32,7 +32,7 @@ export const MANAGE = "manage";
 export function toolSwitches<const N extends string>(tools: readonly [N, ...N[]], seed: string) {
 	const { Tool, Disabled } = switchSchemas(tools);
 	return {
-		implements: AgentToolsV1,
+		implements: AgentTools,
 		version: 1,
 		make: { atLeast: { people: editor, agents: admin } },
 		override: true,
@@ -52,11 +52,7 @@ export function toolSwitches<const N extends string>(tools: readonly [N, ...N[]]
 	} as const;
 }
 
-/**
- * The schemas of a tool switches kind over `tools` and `manage`: one switch (`Tool`), the switches off (`Disabled`).
- * What its next version over more tools takes (`Kind.evolve`: `state("disabled", Disabled)`, `method("switchTool",
- * obj({ tool: Tool, on: bool() }), Disabled)` and its `input`).
- */
+/** The schemas of a tool switches kind over `tools` and `manage`: one switch (`Tool`), the switches off (`Disabled`). */
 export function switchSchemas<const N extends string>(tools: readonly [N, ...N[]]) {
 	const Tool = oneOf(...tools, MANAGE);
 	return { Tool, Disabled: arr(Tool) };
@@ -64,15 +60,11 @@ export function switchSchemas<const N extends string>(tools: readonly [N, ...N[]
 
 /**
  * The options of a tool switches kind's value per thing over `tools` and `manage`: the switches off, every switch on
- * until written (`<plugin>Plugin.thingValue(Kind, "switches", switchesValue(TOOLS))`). A kind given more tools stores
- * its value at a later version (`next`: the version and the `migrate` from the ones before, data.md): the switches
- * are in the schema, so a new one changes the stored value's fingerprint.
+ * until written (`<plugin>Plugin.thingValue(Kind, "switches", switchesValue(TOOLS))`). The switches are in the schema,
+ * so a new one changes the stored value's fingerprint: a new version of the value (data.md).
  */
-export function switchesValue(
-	tools: readonly [string, ...string[]],
-	next?: Pick<ThingValueOptions<string[]>, "version" | "migrate">,
-): ThingValueOptions<string[]> {
-	return { version: 1, ...next, schema: switchSchemas(tools).Disabled, empty: [] };
+export function switchesValue(tools: readonly [string, ...string[]]): ThingValueOptions<string[]> {
+	return { version: 1, schema: switchSchemas(tools).Disabled, empty: [] };
 }
 
 /** A tool's switch: the last part of its name (`pi__docs__tools__list`'s is `list`). */

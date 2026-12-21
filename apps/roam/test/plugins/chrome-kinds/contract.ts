@@ -10,7 +10,7 @@ import { chromeKindsPlugin } from "./plugin.ts";
 export const label = (key: string) => ({ namespace: chromeKindsPlugin.name, key, params: [] });
 
 /** A shape: a size, for everyone to use. */
-export const ShapeV1 = chromeKindsPlugin.interface("shape", {
+export const Shape = chromeKindsPlugin.interface("shape", {
 	version: 1,
 	state: { size: str() },
 	ticks: { use: { label: label("use"), for: "people", atLeast: "viewer" } },
@@ -19,7 +19,7 @@ export const ShapeV1 = chromeKindsPlugin.interface("shape", {
 /** A card: a shape with two views of its own. */
 export const CardKind = chromeKindsPlugin.thing("card", {
 	make: { atLeast: "editor" },
-	implements: ShapeV1,
+	implements: Shape,
 	version: 1,
 	ticks: {},
 });

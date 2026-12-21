@@ -6,7 +6,7 @@
 //
 // Another plugin's kind's request (Radius's models, the test kind) keeps its address (the auth's per-credential
 // endpoint pi-ai laid over it) and takes its auth through `Models` (`apiKey.resolve`: `authorize({})`). A request of
-// this plugin's kinds is bound to its definition (`ModelProviderV5`): `resolve` only lets every request with Use
+// this plugin's kinds is bound to its definition (`ModelProvider`): `resolve` only lets every request with Use
 // through, `check` says whether the provider is usable from its plain status, and at dispatch the request authorizes
 // with its model and the revision of the definition it holds. Refused `stale` (the configuration changed meanwhile), it
 // takes the newer definition once it is here (waiting for it within the request's one budget) and tries once more. It
@@ -50,7 +50,7 @@ import {
 } from "@earendil-works/pi-roam/v1/worker";
 import type { InterfaceHeld } from "@earendil-works/pi-roam/v1/worker/harness";
 import type { BoundAt, RequestBinding, SentRequest } from "./cache-warming.ts";
-import type { ModelId, ModelProviderV5, ProviderId, RequestAuth } from "./contract.ts";
+import type { ModelId, ModelProvider, ProviderId, RequestAuth } from "./contract.ts";
 import { accountTypeOf, NOT_OFFERED, REQUEST_BUDGET_MS } from "./own.ts";
 import { providersPlugin } from "./plugin.ts";
 import { apisOf } from "./provider-apis.ts";
@@ -110,7 +110,7 @@ type Run = (
 ) => AssistantMessageEventStream;
 
 /** Model provider `held`'s provider: see the file's head. */
-export function heldProvider(held: InterfaceHeld<typeof ModelProviderV5>, source: ProviderSource): Provider {
+export function heldProvider(held: InterfaceHeld<typeof ModelProvider>, source: ProviderSource): Provider {
 	const { thing, kind, ref } = held;
 	const name = ref.info.value.providerName;
 	const bound = accountTypeOf(kind) !== undefined;

@@ -335,7 +335,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the picker lists only things of a kind implementing the machine interface",
 		file: `${E}/machines.ts`,
-		find: "idOf(MachineV1, { thing: thing as ThingId, kind, implements: face })",
+		find: "idOf(Machine, { thing: thing as ThingId, kind, implements: face })",
 		replace: "(thing as MachineId)",
 		tests: MACHINES,
 	},
@@ -494,22 +494,6 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "\t\tenv,\n\t\thome: dataDir,\n\t\thidden,",
 		tests: HOSTS,
 		fails: "This device's home: the server option's",
-	},
-	{
-		rule: "the machine kinds' connectors are version 4 (a host has its home, its fetch and its uploads)",
-		file: `${E}/contract.server.ts`,
-		find: "// A connector's host has `home`, `fetch` and `uploads`.\n\t{ version: 4 },",
-		replace: "{ version: 3 },",
-		tests: RULE,
-		fails: "no version 3 connector",
-	},
-	{
-		rule: "the keeper's registry is version 4 (a reached host has its home, its fetch and its uploads)",
-		file: `${E}/contract.server.ts`,
-		find: "// A reached host has `home`, `fetch` and `uploads`.\n\tversion: 4,",
-		replace: "version: 3,",
-		tests: RULE,
-		fails: "the reader waiting on version 3",
 	},
 	{
 		rule: "the machine line shown last stays while the conversation's machine still loads (kv-audit F3)",

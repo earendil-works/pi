@@ -61,8 +61,7 @@ const SignIns = mcpPlugin.document("file-sign-ins", {
 
 /** The MCP files things' switches and sign-ins, and their writes. */
 export const McpFilesStore = mcpPlugin.local("files-store", {
-	// The switches and the sign-ins.
-	version: 2,
+	version: 1,
 	params: {},
 	members: {
 		/** MCP files thing `key`'s switches: `get` answers `undefined` until first written, `at` `FIRST_SWITCHES`. */

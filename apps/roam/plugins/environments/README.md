@@ -80,8 +80,8 @@ await tools.pi__sessions__session__configure({ location: { machine: box.thing, f
 - Work is the agents' from Viewer up, so any role the session's agents have on a machine, or at a place above it,
   lets them work there; Use is people's from Editor up, read at the place the machine is opened through (target §11,
   "A thing from above": a tick declared `here`); See from Viewer up.
-- A change of Use's rung or its `here` is a change of the interface's version 1 in place, no new version: an
-  interface's identity leaves rungs and `here` out (target §7).
+- Use's rung and its `here` can change without a new version of the interface: an interface's identity leaves rungs
+  and `here` out (target §7).
 - A machine the device policy blocks is never connected to. Device policy may restrict machines as a whole (an entry
   for the interface binds every machine kind) or a kind that lets it (SSH hosts); This device is never restricted.
 - Each machine has an uploads folder, one folder per session below it (files a message attaches, images the agents

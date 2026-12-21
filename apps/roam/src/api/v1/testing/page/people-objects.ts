@@ -111,14 +111,14 @@ const ArchivedRows = standInsPlugin.local("archived-rows", {
 
 /** The places the person has a role in, the source of `RolePlaces.list`. */
 const RolePlaceRows = standInsPlugin.local("role-place-rows", {
-	version: 2,
+	version: 1,
 	params: { under: WorkspaceId, kind: str(), containers: bool(), makes: str() },
 	members: { rows: RolePlaceRowOrder },
 });
 
 /** What the picker offers for a purpose, the source of `PickerList.list`. */
 const PickerRows = standInsPlugin.local("picker-rows", {
-	version: 3,
+	version: 1,
 	params: { purpose: oneOf("people", "inviteGroup") },
 	members: { rows: PickerRowOrder },
 });
@@ -128,7 +128,7 @@ const PickerRows = standInsPlugin.local("picker-rows", {
  * (`AgentsPicker`).
  */
 const AgentRows = standInsPlugin.local("agent-rows", {
-	version: 2,
+	version: 1,
 	params: { workspace: WorkspaceId, screen: str(), parent: WorkspaceId },
 	members: { rows: AgentPickRowOrder, search: method(obj({ query: str() })) },
 });

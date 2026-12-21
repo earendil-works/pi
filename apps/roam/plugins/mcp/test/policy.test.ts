@@ -8,15 +8,12 @@
 // runs and no sign-in is selected where the policy holds the server back, and the connection tries again once it
 // relaxes; a connect under way is abandoned once the policy holds the server back (a new one once relaxed), and an
 // attempt captured at an old address never lists its tools once the address moved to another allowed one, nor runs at
-// all while the thing's fact committed another address than the one it captured. An older
-// store's servers (a document of each version 1 to 5, their things' rows unjudged, as the things table's version 3
-// reads an older row) are settled from their documents by the activation pass at the next start.
+// all while the thing's fact committed another address than the one it captured.
 
 import assert from "node:assert/strict";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { after, afterEach, before, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, until, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { makeThing, ServerRuntime, ThingBlocks, Things } from "@earendil-works/pi-roam/v1/server";
@@ -25,7 +22,7 @@ import { eventually } from "../../../test/until.ts";
 import { McpConnection } from "../connection.ts";
 import { type McpServerId, McpServerKind, type McpStatus } from "../contract.ts";
 import { mcpPlugin } from "../plugin.ts";
-import { LEGACY_LIFE, McpStore } from "../store.ts";
+import { McpStore } from "../store.ts";
 import { httpMcp } from "./http-server.ts";
 
 let server: TestServer;
@@ -328,74 +325,6 @@ describe("a connection's attempts under device policy, against servers of the te
 		} finally {
 			await a.close();
 			await b.close();
-		}
-	});
-});
-
-describe("an older store at the next start", () => {
-	/** Each older version's stored server at `url`, as that version wrote it (no sign-in). */
-	const OLD: Readonly<Record<number, (url: string) => object>> = {
-		1: (url) => ({ transport: { kind: "http", url } }),
-		2: (url) => ({ transport: { kind: "http", url }, token: "", retired: [] }),
-		3: (url) => ({ transport: { kind: "http", url }, source: "", token: "", retired: [] }),
-		4: (url) => ({ transport: { kind: "http", url }, source: "", token: "", retired: [] }),
-		5: (url) => ({ transport: { kind: "http", url }, alias: "", source: "", token: "", retired: [] }),
-	};
-
-	/**
-	 * Leaves the stopped store at `dataDir` as an older version left it: server `server`'s document of version `version`
-	 * at `url`, its thing's row unjudged (what the things table's version 3 reads an older row as).
-	 */
-	function leaveOlder(dataDir: string, server: McpServerId, version: number, url: string): void {
-		using db = new DatabaseSync(join(dataDir, "server", "store.sqlite"));
-		const { id } = db
-			.prepare("SELECT id FROM chord_documents WHERE owner = ? AND key = ? AND retired_at IS NULL")
-			.get(McpStore.name, server) as { id: number };
-		db.prepare("UPDATE chord_documents SET version = ? WHERE id = ?").run(version, id);
-		const { changes } = db
-			.prepare("UPDATE chord_revisions SET version = ?, content = ? WHERE document_id = ?")
-			.run(version, JSON.stringify(OLD[version]!(url)), id);
-		assert.equal(changes, 1, "the document's one revision, a checkpoint");
-		const { name } = db
-			.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE '%:pi.things.things'")
-			.get() as { name: string };
-		const row = db
-			.prepare(`UPDATE "${name}" SET runsState = 0, runs = NULL, runsMark = '' WHERE thing = ?`)
-			.run(server);
-		assert.equal(row.changes, 1, "the thing's row unjudged");
-	}
-
-	it("settles each server's row from its document of versions 1 to 5 through the activation pass", async () => {
-		let t = await testServer({}, context);
-		try {
-			const things = await t.host.get(Things, {}, context);
-			const home = await things.pi({}, context);
-			const servers: [McpServerId, number, string][] = [];
-			for (const version of [1, 2, 3, 4, 5]) {
-				const url = `https://v${version}.example/mcp`;
-				const { thing } = await makeThing(
-					things,
-					McpServerKind,
-					{ workspace: home, name: `v${version}`, input: { transport: { kind: "http", url } }, by: BY },
-					context,
-				);
-				servers.push([thing as McpServerId, version, url]);
-			}
-			await t.stop(context);
-			for (const [server, version, url] of servers) leaveOlder(t.dataDir, server, version, url);
-			t = await t.restart(context);
-			const now = await t.host.get(Things, {}, context);
-			const store = await t.host.get(McpStore, {}, context);
-			for (const [server, version, url] of servers) {
-				const row = await eventually(
-					() => now.judgedRow({ thing: server }, context),
-					(judged) => judged?.runsState === 1,
-				);
-				assert.deepEqual(row?.runs, { kind: "url", url }, `version ${version}'s server settled at its address`);
-				assert.equal((await store.servers.get(server, context))?.life, LEGACY_LIFE, `version ${version}'s life`);
-			}
-		} finally {
-			await t.close(context);
 		}
 	});
 });

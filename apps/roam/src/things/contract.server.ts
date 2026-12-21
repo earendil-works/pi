@@ -77,6 +77,7 @@ import {
 	KeptFrom,
 	KeptRemoval,
 	ManagedBy,
+	NamedSource,
 	type NEW_AGENTS,
 	OpensWith,
 	Party,
@@ -145,7 +146,7 @@ export type PluginGroupSource = { readonly kind: "connected" | "verified"; reado
 export const PluginGroupSources = thingsPlugin.registry<
 	PluginGroupSource | null,
 	ReadonlyMap<string, TableItem<PluginGroupSource>>
->("plugin-group-sources", { version: 2 });
+>("plugin-group-sources", { version: 1 });
 
 /**
  * Where others reach this Pi, as a plugin names it. `relay`: through a plugin that relays it, `base` where a copied
@@ -163,10 +164,9 @@ export type PublicAddress =
  * withdraws a contribution; a second of a kind is reported, the first kept), empty with none. The invite links and the
  * page's copied addresses take the first.
  */
-// 2: contributions tagged by `kind`, a relay's and a host name's both kept, best first; 3: a relay's `base`.
 export const PublicAddresses = thingsPlugin.registry<PublicAddress | null, readonly PublicAddress[]>(
 	"public-addresses",
-	{ version: 3 },
+	{ version: 1 },
 );
 
 /**
@@ -555,26 +555,7 @@ export const RestoreId = str<RestoreId>();
 
 /** The things layer's store: every table's rows as named queries (each a key or index search), and every write. */
 export const ThingsStore = thingsPlugin.local("store", {
-	// 6: `makeWorkspace` takes no starter things. 7: a group member row says whether `removeMember` takes it. 8: the
-	// records plugins bind to things (`records`, `*Record`), each with its owner, for the secrets' own; no `endSignIns`
-	// (the sign-in plugin's `PeopleSignIns.endSignIns`). 9: `checkRecordThing` (named for what it checks). 10:
-	// `renameGroup` and `removeGroup`. 11: `removeMember` takes the caller, checked at the write's turn. 12: a person's
-	// group row's `home`. 13: `make`'s `key`. 14: `setOwner`. 15: `make`'s `fixed`. 16: `beginRestore`, `endRestore`,
-	// `markRestoreStuck` and `stuckRestore`. 17: no `invitePreview` (the World's `InvitePreview` list answered it; removed since).
-	// 18: `syncPluginPeople` and `syncPluginGroups`. 19: kept things: `make`'s and `remove`'s `kept`, `kept`, `keptOf`,
-	// `restoring`, a thing row's `kept`. 20: `markRuns`, `settleRuns`, `judgedRow`, `policyReport`.
-	// 21: revoke a synced person's direct grants. 22: the Inbox's page, count and change queries. 23: the seeded
-	// kinds' pushes and locks (`PUSH_MEMBERS`). 24: `reportPush`, `policyValues`. 25: raising and responding to requests.
-	// 26: the actionable Inbox page. 27: the worker's request reads and writes. 28: the internal role raise.
-	// 29: the internal Make request raise and the Make target in request heads. 30: a push step's begin and end, a
-	// settle by what was read, a lock's expiry. 31: one typed worker raise replaces the Question-only worker raise
-	// and the two internal Role and Make raises (no stored changes).
-	// 32: `setPushed` takes every field a step answered at once. 33: `readRequest` can select an exact card. 34: a push
-	// step's claim is its caller's (`pushStep`, `endPushStep` by `claim`). 35: `inviteLink`. 36: its `caller`.
-	// 37: `setRung` and `setRoleExtra`, each changing one part of a role row. 38: elevations (`elevations`, `elevate`,
-	// `takeBack`). 39: `requestOutcomes`, a request's outcome by id (`RequestOutcomeOf`). 40: `requestDeletions`, moved by a
-	// removal's deleted requests (the Inbox's revision).
-	version: 40,
+	version: 1,
 	params: {},
 	members: {
 		...RUNS_MEMBERS,
@@ -852,10 +833,11 @@ export const ThingsStore = thingsPlugin.local("store", {
 		 */
 		addToGroup: method(obj({ group: GroupId, person: PersonId, source: Source, caller: opt(Caller) })),
 		/**
-		 * Replaces the groups sign-in provider `provider` put `person` in with `groups` (names; a group of the provider
-		 * of that name is made when missing): only `SignInFlow` calls it, so provider groups change only through it.
+		 * Replaces the groups the named source `source` (a sign-in provider's) put `person` in with `groups` (names; a
+		 * group of the source of that name is made when missing): only `SignInFlow` calls it, so a provider's groups
+		 * change only through it.
 		 */
-		setProviderGroups: method(obj({ provider: str(), person: PersonId, groups: arr(str({ min: 1, max: 200 })) })),
+		setSourceGroups: method(obj({ source: NamedSource, person: PersonId, groups: arr(str({ min: 1, max: 200 })) })),
 		/** Takes `source`'s row of `person` in `group` away (another source's row keeps them in). */
 		removeFromGroup: method(obj({ group: GroupId, person: PersonId, source: Source })),
 		/**
@@ -1001,8 +983,7 @@ export const ThingsStore = thingsPlugin.local("store", {
  * names its owner; a plugin reads and writes its own records only by convention (server code is trusted).
  */
 export const ThingRecords = thingsPlugin.local("thing-records", {
-	// 2: `checkThing` (named for what it checks).
-	version: 2,
+	version: 1,
 	params: {},
 	members: {
 		/** The committed records: `one` (an owner's by token on a thing), `ofThing` (an owner's on a thing, by token). */
@@ -1031,11 +1012,7 @@ export const ThingRecords = thingsPlugin.local("thing-records", {
  * gets for a thing now. Trusted: server code only.
  */
 export const Things = thingsPlugin.local("things", {
-	// 2: `remove`, `rename`, `nameOf`, `owner`. 3: `makeWorkspace` takes no starter things. 4: `kindOf`. 5: `make`'s
-	// `key`. 6: `make`'s `fixed`. 7: `beginRestore`, `endRestore`, `markRestoreStuck` and `stuckRestore`. 8: kept
-	// things: `make`'s and `remove`'s `kept`, `kept`, `keptOf`, `restoring`. 9: `markRuns`, `settleRuns`, `judgedRow`.
-	// 10: raise a request as trusted server code.
-	version: 10,
+	version: 1,
 	params: {},
 	members: {
 		raise: method(obj(ServerRequestFields), RaisedRequest),
@@ -1191,9 +1168,7 @@ export const HasWorkspaceOfKind = thingsPlugin.local("has-workspace-of-kind", {
  * spent, the machine's owner). Trusted: server code only.
  */
 export const People = thingsPlugin.local("people", {
-	// 2: `named`, `owner`, `createPerson`, `setProviderGroups`, `redeemInvite`, `spendInvite` (the sign-in plugin's).
-	// 3: `syncPluginPeople` and `syncPluginGroups`.
-	version: 3,
+	version: 1,
 	params: {},
 	members: {
 		persons: queries(PersonName, { ofIds: obj({ persons: arr(PersonId) }) }),
@@ -1207,8 +1182,8 @@ export const People = thingsPlugin.local("people", {
 		syncPluginPeople: method(PluginPeopleSnapshot, arr(obj({ subject: str(), person: PersonId }))),
 		/** Applies the verified group snapshot of a connected plugin. */
 		syncPluginGroups: method(PluginGroupSnapshot),
-		/** Sets the groups provider `provider` puts `person` in (by name; see `ThingsStore.setProviderGroups`). */
-		setProviderGroups: method(obj({ provider: str(), person: PersonId, groups: arr(str({ min: 1, max: 200 })) })),
+		/** Sets the groups named source `source` puts `person` in (by name; see `ThingsStore.setSourceGroups`). */
+		setSourceGroups: method(obj({ source: NamedSource, person: PersonId, groups: arr(str({ min: 1, max: 200 })) })),
 		/** Redeems invite link `link` for a signed-in `person` or a newcomer named `name` (see `ThingsStore.redeemInvite`). */
 		redeemInvite: method(
 			obj({ link: str({ max: 1000 }), person: opt(PersonId), name: opt(str({ min: 1, max: 200 })) }),
@@ -1470,7 +1445,7 @@ export type AccessHandle = {
  * reloaded store's index replaces the old one and nothing is module state. Composed: the one contribution, the things
  * store's (server code is trusted: no other plugin contributes a handle).
  */
-export const AccessHandles = thingsPlugin.registry<AccessHandle, AccessHandle | undefined>("access", { version: 3 });
+export const AccessHandles = thingsPlugin.registry<AccessHandle, AccessHandle | undefined>("access", { version: 1 });
 
 /**
  * The installed policy snapshot (target §4, "Policy"): the things store's, a changing native value, read-only (no write
@@ -1549,13 +1524,10 @@ export type ServedBinding = BindingIdentity & { readonly contract: Contract };
  */
 export type RegisteredKind = KindInfo & { readonly served: readonly ServedBinding[]; readonly policy: KindFacts };
 
-/**
- * Every registered kind, by name, each with its plugin (the first by plugin name wins a name; a second is reported).
- * 2: a kind's policy facts.
- */
+/** Every registered kind, by name, each with its plugin (the first by plugin name wins a name; a second is reported). */
 export const ThingKinds = thingsPlugin.registry<RegisteredKind, ReadonlyMap<KindName, TableItem<RegisteredKind>>>(
 	"kinds",
-	{ version: 2 },
+	{ version: 1 },
 );
 
 /** An interface as its owner registered it (`thingInterface`): its name and every version's identity, oldest first. */
@@ -1568,11 +1540,11 @@ export type InterfaceEntry = {
 
 /**
  * Every interface's owner registration, by name, with its plugin (one plugin owns a name: its object `<name>.kind` is
- * served once). 2: `restrict`.
+ * served once).
  */
 export const ThingInterfaces = thingsPlugin.registry<InterfaceEntry, ReadonlyMap<KindName, TableItem<InterfaceEntry>>>(
 	"interfaces",
-	{ version: 2 },
+	{ version: 1 },
 );
 
 /**
@@ -1587,9 +1559,9 @@ export const WorkspaceKinds = thingsPlugin.registry<
 /** A kind's or workspace kind's hooks on the server, by its name (`thingServer`'s, `workspaceServer`'s). */
 export type KindHook = RegisteredHooks & { readonly kind: KindName };
 
-/** The kinds' and workspace kinds' hooks, by name (one name space: one plugin serves a name). 2: `policy`. */
+/** The kinds' and workspace kinds' hooks, by name (one name space: one plugin serves a name). */
 export const KindHooks = thingsPlugin.registry<KindHook, ReadonlyMap<KindName, TableItem<KindHook>>>("kind-hooks", {
-	version: 2,
+	version: 1,
 });
 
 /** Every declared mark, by name, each with its plugin (`serveMarks`: the first by plugin name wins a name). */

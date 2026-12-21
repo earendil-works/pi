@@ -1,4 +1,4 @@
-// The secrets server facet: VaultV1's owner and the built-in file vault's make-time provisioning and custody; the file
+// The secrets server facet: Vault's owner and the built-in file vault's make-time provisioning and custody; the file
 // vault, the kind's one thing, is fixed in Pi (target §3's `one`).
 
 import assert from "node:assert/strict";

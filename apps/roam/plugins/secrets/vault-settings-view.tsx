@@ -13,7 +13,7 @@ import {
 	Text,
 } from "@earendil-works/elanor-react";
 import { compareNames, type KindName, type ThingId, withAbortSignal } from "@earendil-works/pi-roam/v1";
-import { ModelProviderV5 } from "@earendil-works/pi-roam/v1/providers";
+import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import { RadiusAccount } from "@earendil-works/pi-roam/v1/radius";
 import {
 	ActionRow,
@@ -127,7 +127,7 @@ function SecretInventory({ held }: { readonly held: SettingsHold }) {
 					{[...things.values()].sort(compareNames).map(({ thing, workspace, kind, name }) => {
 						const title = names.thing(kind, name);
 						const group = grouping?.groupOf(kind);
-						const kindLabel = group?.key === ModelProviderV5.name ? group.title : names.kind(kind);
+						const kindLabel = group?.key === ModelProvider.name ? group.title : names.kind(kind);
 						return (
 							<Table.Row key={thing}>
 								<Table.HeaderCell scope="row">{title}</Table.HeaderCell>

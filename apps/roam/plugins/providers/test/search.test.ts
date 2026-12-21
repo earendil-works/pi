@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { ModelProviderV2 } from "../contract.ts";
+import { ModelProvider } from "../contract.ts";
 import { filtered, modelSearch } from "../search.ts";
 import { own } from "./own-ids.ts";
 
@@ -20,13 +20,13 @@ describe("search", () => {
 		});
 		const rows = [
 			{
-				provider: ids.thing("a", ModelProviderV2),
+				provider: ids.thing("a", ModelProvider),
 				name: "Anthropic",
 				providerName: "Anthropic",
 				models: [model("claude-sonnet-4", "Claude Sonnet 4"), model("claude-haiku", "Claude Haiku")],
 			},
 			{
-				provider: ids.thing("b", ModelProviderV2),
+				provider: ids.thing("b", ModelProvider),
 				name: "OpenAI",
 				providerName: "OpenAI",
 				models: [model("gpt-5", "GPT-5")],
@@ -53,7 +53,7 @@ describe("search", () => {
 		const cost = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 		const rows = [
 			{
-				provider: ids.thing("m", ModelProviderV2),
+				provider: ids.thing("m", ModelProvider),
 				name: "Mistral",
 				providerName: "Mistral",
 				models: [

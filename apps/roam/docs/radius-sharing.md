@@ -83,7 +83,7 @@ The relay's answer to the host link's upgrade already carries forward templates 
   random and the Pi's own: it stays across reconnects, and a Pi registered again under another account gets a new
   one, which ends the old links.
 
-The radius plugin keeps both with the registration they belong to (`remote.ts`, the `remote` document's version 2), so
+The radius plugin keeps both with the registration they belong to (`remote.ts`, the `remote` document), so
 they hold across reconnects and restarts and go with a new server id; they are this Pi's public addresses while
 remote access is on and the Pi signed in to Radius (whether the link is up at this moment or not). The things layer
 offers one place to ask for them, the registry `PublicAddresses` (`/v1/server`, one contribution of each kind, best

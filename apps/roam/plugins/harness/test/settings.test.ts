@@ -11,8 +11,8 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it, mock } from "node:test";
 import { defineExtension, defineTask, defineTool, Harness, MemoryStorage } from "@earendil-works/pi-durable";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
-import { MachineV1 } from "@earendil-works/pi-roam/v1/environments";
-import { ModelProviderV2 } from "@earendil-works/pi-roam/v1/providers";
+import { Machine } from "@earendil-works/pi-roam/v1/environments";
+import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import { ids, ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing";
 import {
 	AgentDoc,
@@ -32,11 +32,11 @@ import { ConversationSettings, locationsOf } from "../settings.ts";
 /** The test's model-provider thing `provider-1` gives a provider under its id, with models `m1` and `m2`. */
 const faux = fauxProvider({ provider: "provider-1", models: [{ id: "m1" }, { id: "m2" }] });
 const CHOICE: ModelChoice = {
-	provider: ids.thing("provider-1", ModelProviderV2),
+	provider: ids.thing("provider-1", ModelProvider),
 	model: ids.model("m1"),
 	thinking: "high",
 };
-const MACHINE = { machine: ids.thing("this-device", MachineV1), folder: ids.folder("/work") };
+const MACHINE = { machine: ids.thing("this-device", Machine), folder: ids.folder("/work") };
 
 /** A subagent's owner task (never run here). */
 const OWNER = defineTask<null, { phase: "run" }, null>({
@@ -221,14 +221,14 @@ describe("a conversation's own choice", () => {
 		await owned.configure({ thinkingLevel: "high" }, context);
 		t.state.settings = {
 			...t.state.settings,
-			location: { machine: ids.thing("this-device", MachineV1), folder: ids.folder("/elsewhere") },
+			location: { machine: ids.thing("this-device", Machine), folder: ids.folder("/elsewhere") },
 		};
 		await t.settings.follow(context);
 		assert.equal((await t.agent(child)).thinking, "high");
 		// ...and goes once the entry is walked again: the conversation follows its entry (its location moved here).
 		const moved = {
 			...entry,
-			location: { machine: ids.thing("this-device", MachineV1), folder: ids.folder("/moved") },
+			location: { machine: ids.thing("this-device", Machine), folder: ids.folder("/moved") },
 		};
 		t.state.settings = settingsOf(null, new Map([[conversationKey(child), moved]]));
 		await t.settings.follow(context);
@@ -640,7 +640,7 @@ describe("a conversation's location", () => {
 		await t.durable.root(context);
 		const child = await subagentOf(t.durable);
 		assert.deepEqual(await t.settings.location(child, context), MACHINE);
-		const own = { machine: ids.thing("this-device", MachineV1), folder: ids.folder("/own") };
+		const own = { machine: ids.thing("this-device", Machine), folder: ids.folder("/own") };
 		t.state.settings = settingsOf(null, new Map([[ROOT_CONVERSATION, { location: own }]]));
 		assert.deepEqual(await t.settings.location(child, context), own);
 		t.state.settings = settingsOf(null, new Map([[conversationKey(child), { location: null }]]));
@@ -651,7 +651,7 @@ describe("a conversation's location", () => {
 });
 
 describe("where each conversation works (`locationsOf`)", () => {
-	const OWN = { machine: ids.thing("this-device", MachineV1), folder: ids.folder("/own") };
+	const OWN = { machine: ids.thing("this-device", Machine), folder: ids.folder("/own") };
 	const SUB = conversationKey(7 as ConversationId);
 
 	it("is the main conversation's and each own location as the settings want them; nowhere is left out", () => {

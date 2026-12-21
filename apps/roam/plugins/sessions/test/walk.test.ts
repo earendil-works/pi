@@ -13,7 +13,7 @@ import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, sessionOf, until, withTicks } from "@earendil-works/pi-roam/v1";
 import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
-import { ModelProviderV2 } from "@earendil-works/pi-roam/v1/providers";
+import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import { makeThing, makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import {
 	ids,
@@ -78,7 +78,7 @@ describe("the end-to-end walk", () => {
 			const agents = await ctx.get(AgentStore, {});
 			const [row] = (await agents.agents.ofSession.page({ session }, 1, ctx)).items;
 			// Named as a model provider: the agent thing's store takes it unchecked.
-			const named = ids.thing(provider, ModelProviderV2);
+			const named = ids.thing(provider, ModelProvider);
 			await agents.setModel(
 				{ agentThing: row!.agentThing, model: { provider: named, model: ids.model("m1"), thinking: "off" } },
 				ctx,

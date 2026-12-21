@@ -73,8 +73,6 @@ before the send. The text may have changed since: read it before editing. Treat 
   the session a document is in: this one is in none." A send carries 1 to 50 comments of at most 4,000 characters each;
   a retried send is placed once.
 - The server reads each quote from the text itself at the send, so a comment can't put words in the document's mouth.
-- Documents made before the live text start from their newest old version at their first open; their old versions go
-  with the document.
 
 ## More
 

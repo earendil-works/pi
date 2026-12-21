@@ -18,9 +18,8 @@ export type PiSetting = {
 };
 
 /** Every plugin's rows, by `order`, ties in plugin order; a `part` contributed twice is reported, the first kept. */
-// 2: entries as an array, each with `slot` and `part` (they were `section`, left out for This Pi, and `key`).
 export const PiSettings = thingsPlugin.registry<readonly PiSetting[], readonly PiSetting[]>("pi-settings", {
-	version: 2,
+	version: 1,
 });
 
 /** Composes `PiSettings` (see the registry). */

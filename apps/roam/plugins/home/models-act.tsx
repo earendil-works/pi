@@ -4,7 +4,7 @@
 // provider choice's rows (value-rows.module.css).
 
 import type { ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { ModelProviderV5, type ProviderRows } from "@earendil-works/pi-roam/v1/providers";
+import { ModelProvider, type ProviderRows } from "@earendil-works/pi-roam/v1/providers";
 import { AddThing, ChevronRightIcon, KeyIcon, SettingsIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { firstOffered, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { useId, useState } from "react";
@@ -74,7 +74,7 @@ export function ModelsRows({
 			</div>
 			{adding ? (
 				<AddThing
-					kind={ModelProviderV5}
+					kind={ModelProvider}
 					onAdded={() => setAdding(false)}
 					onClose={() => setAdding(false)}
 					workspace={pi}

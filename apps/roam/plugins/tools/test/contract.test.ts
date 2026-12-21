@@ -3,18 +3,16 @@
 // switch: no whole-list setter; `configure`, the values given); its ticks: Read (for all, Viewer: the state), Use (the
 // agents', Viewer: Read, having the tools at all) and Edit (for all: Read, `switchTool` and `configure`, a person's at
 // Editor, the agents' at Admin); made by people at Editor and agents at Admin (Override here), overriding, seeded in Pi
-// with every tool on; one of the agent tools (`AgentToolsV1`), which leaves version 1's contract as it was; and its
+// with every tool on; one of the agent tools (`AgentTools`); and its
 // tools named as Durable's coding tools, its switches those and `manage` last (manage is not a tool). What these settings do (who is let in, hiding, stacking, seeding) is the
 // things layer's, tested there.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { admin, arr, bool, editor, memberNames, method, obj, ticksOf, viewer } from "@earendil-works/pi-roam/v1";
-import { AgentToolsV1 } from "@earendil-works/pi-roam/v1/harness";
+import { memberNames, ticksOf } from "@earendil-works/pi-roam/v1";
+import { AgentTools } from "@earendil-works/pi-roam/v1/harness";
 import { createCodingTools } from "@earendil-works/pi-roam/v1/worker";
-import { CODING_SWITCHES, CODING_TOOLS, CodingTool, CodingToolsKind, CodingToolsKindV1 } from "../contract.ts";
-import { messages } from "../messages.ts";
-import { toolsPlugin } from "../plugin.ts";
+import { CODING_SWITCHES, CODING_TOOLS, CodingToolsKind } from "../contract.ts";
 
 describe("the coding tools kind", () => {
 	it("declares the switched-off tools and the output limits as state, switchTool and configure, beside the name", () => {
@@ -57,28 +55,8 @@ describe("the coding tools kind", () => {
 		);
 	});
 
-	it("is one of the agent tools, and implementing them leaves version 1's contract as it was", () => {
-		assert.equal(CodingToolsKind.info.interface?.name, AgentToolsV1.name);
-		// Version 1 as it was declared before it implemented the agent tools: stored kind forms keep its fingerprint.
-		const before = toolsPlugin.thing("coding", {
-			version: 1,
-			make: { atLeast: { people: editor, agents: admin } },
-			override: true,
-			state: { disabled: arr(CodingTool) },
-			methods: { switchTool: method(obj({ tool: CodingTool, on: bool() }), arr(CodingTool)) },
-			ticks: {
-				read: { label: messages.message("tickRead"), gives: ["disabled"], atLeast: viewer },
-				use: { label: messages.message("tickUse"), for: "agents", gives: ["read"], atLeast: viewer },
-				edit: {
-					label: messages.message("tickEdit"),
-					gives: ["read", "switchTool"],
-					atLeast: { people: editor, agents: admin },
-				},
-			},
-			input: obj({ disabled: arr(CodingTool) }),
-			seed: { name: "Coding tools", input: { disabled: [] } },
-		});
-		assert.equal(CodingToolsKindV1.contract.fingerprint, before.contract.fingerprint);
+	it("is one of the agent tools", () => {
+		assert.equal(CodingToolsKind.info.interface?.name, AgentTools.name);
 	});
 
 	it("names its tools as Durable's coding tools, in Durable's order, and its switches those and manage last", () => {

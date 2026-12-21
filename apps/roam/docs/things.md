@@ -82,7 +82,7 @@ that won the race ends in a fresh make.
 
 **Kept things** (`kept.ts`): a keyed thing a plugin (its keeper) keeps in step with an entry of a config file. The make
 carries `kept` (`KeptClaim`: keeper, layer, file and the file's generation it was decided from), only from server code,
-in Pi, with a key and not fixed; its row's `keptBy`, `keptLayer` and `keptFile` (`Things` version 2, index
+in Pi, with a key and not fixed; its row's `keptBy`, `keptLayer` and `keptFile` (`Things`, index
 `by_keeper`) are written in its first commit, never on a live thing nobody keeps (`keptOtherwise`). The make checks
 the generation current (`ServerRuntime.config.current`, through `MakeStore.configCurrent`) before `making` and again in
 its commit's check (`staleConfig`). A live kept thing of the id takes the kept live step (`store.ts` `keptLive`): one
@@ -162,6 +162,11 @@ store refuses fails `MovePreview`'s source, which a holder waits out as a depend
 
 **Roster group offers.** An open people picker follows `PluginGroupSources` as well as the usual presence changes.
 A roster group is offered only after its connected source has finished syncing, even when the group has no members.
+A roster's groups and memberships are the things layer's named source `synced-groups/<plugin>/<provider>/<scope>`
+(`plugin-groups.ts`, `pluginGroupManager`; key `plugin/pi.things/synced-groups/…`, one prefix for every roster), the
+people it enrolls made by `enrollment/<plugin>` (`plugin/pi.things/enrollment/<plugin>`); a sign-in provider's people and
+groups are the sign-in plugin's named source `<provider>` (`plugin/pi.sign-in/<provider>`). `groupRosterPlugin` reads
+the roster's plugin from its source.
 `setRole` checks again at the commit, so a pick made before a switch cannot create a dormant grant. Existing role
 rows stay editable or removable; a None row that only stops inheritance cannot be turned into a grant while the
 source is unavailable.
@@ -257,7 +262,8 @@ the rest are [testing.md](testing.md)'s.
   them first (a locked kind's new registration is gated from its first answer, never offered or answered ungated
   between); holds catch up; a make that started under the old registration is refused.
 - **Typed ids:** the layer makes the `ThingId`s, `WorkspaceId`s (a session's as `SessionId` through `sessionOf`),
-  `PersonId`s and `GroupId`s, every key (`partyKey`, `callerKeyOf`, `sourceKey`, `itemKey`, `managedByKey`) and its
+  `PersonId`s and `GroupId`s, every key (`partyKey`, `callerKeyOf`, `sourceKey`, `itemKey`, `managedByKey`; a plugin's
+  source `plugin/<plugin>`, its named source `plugin/<plugin>/<name>`, a plugin's name holding no `/`) and its
   constants (`NEW_AGENTS`, a new session's own agents' caller key; `NO_PARENT`, the parent of Pi's line; `NO_KIND`, any kind in
   a list filter; `NO_VIEW`, `NOT_ARCHIVED` (`/v1`'s `NO_TIME`), `NO_GROUP`, `NO_PERSON`, `NOT_ASKED`; a time ahead is
   `epochPlus`'s). A plugin's declared name is a `PluginName` (`plugin().name`, or `pluginOfName(kind)`: a kind's name

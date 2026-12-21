@@ -12,7 +12,6 @@ import {
 	EpochMs,
 	epochNow,
 	eq,
-	evolveTable,
 	type FacetHost,
 	gt,
 	int,
@@ -48,8 +47,7 @@ import { canvasPlugin } from "./plugin.ts";
 
 /** Every board's items, keyed by the board's thing id; its named query and every write. */
 export const CanvasStore = canvasPlugin.local("store", {
-	// 2: `restore`; 3: `textOf`; 4: snapshots, `transform`, `restyle`, `retext`, `reorder` and `present` gone.
-	version: 4,
+	version: 1,
 	params: {},
 	members: {
 		/** Board `board`'s items, by `z` (the lowest first); those above stacking position `after` (`above`). */
@@ -109,35 +107,21 @@ const Items = canvasPlugin.table("items", {
 });
 
 /**
- * One row per board that was ever added to: its next stacking number, and how many items, points and snapshots it
- * holds (exported for the test that opens a version 1 store).
+ * One row per board that was ever added to: its next stacking number, how many items and points it holds, how many
+ * characters its texts hold (`TEXT_TOTAL_MAX`) and how many erased items it keeps to restore (`ERASED_MAX`).
  */
-export const BoardsV1 = canvasPlugin.table("boards", {
+const Boards = canvasPlugin.table("boards", {
 	version: 1,
-	columns: { board: BoardId, nextZ: int(), items: int(), points: int(), snapshots: int() },
+	columns: {
+		board: BoardId,
+		nextZ: int(),
+		items: int(),
+		points: int(),
+		chars: int({ default: 0 }),
+		erased: int({ default: 0 }),
+	},
 	key: ["board"],
 });
-
-/**
- * Version 2: how many characters the board's texts hold (`TEXT_TOTAL_MAX`) and how many bytes its snapshots take
- * (`SNAPSHOT_BYTES_MAX`). A board from version 1 starts at 0 for both, counted from its next change on: a version 1
- * board is a few hours old at most, its texts and snapshots far below either bound.
- */
-const BoardsV2 = evolveTable(BoardsV1, (t) =>
-	t.add("chars", int({ default: 0 })).add("snapshotBytes", int({ default: 0 })),
-);
-
-/**
- * Version 3: how many erased items the board keeps to restore (`ERASED_MAX`). A board from version 2 starts at 0, as
- * it kept none.
- */
-const BoardsV3 = evolveTable(BoardsV2, (t) => t.add("erased", int({ default: 0 })));
-
-/**
- * Version 4: no snapshots (the board kind's version 4 has none), so no counts of them. A version 3 board's counts of
- * them go; its snapshots' rows (`pi.canvas.snapshots`, never taken from a page or a tool) stay unread.
- */
-const Boards = evolveTable(BoardsV3, (t) => t.drop("snapshots").drop("snapshotBytes"));
 
 /**
  * One row per erased item a board keeps to restore: its row as it was, and when it went. Index `by_erased`: a board's

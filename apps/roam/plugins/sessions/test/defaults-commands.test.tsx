@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { allow, constant, BACKGROUND_CONTEXT as context, ordered } from "@earendil-works/pi-roam/v1";
 import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
-import { ListedProvider, ModelProviderV1, SessionModels } from "@earendil-works/pi-roam/v1/providers";
+import { ListedProvider, ModelProvider, SessionModels } from "@earendil-works/pi-roam/v1/providers";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import {
 	type PageStandIns,
@@ -50,7 +50,7 @@ const PI = ids.workspace("pi");
 const PROJECT = ids.workspace("webshop");
 const PROJECT_KIND = ids.kind("pi.coding.project");
 const DEFAULTS = ids.thing("defaults", SessionDefaultsKind);
-const provider = ids.thing("anthropic", ModelProviderV1);
+const provider = ids.thing("anthropic", ModelProvider);
 const SONNET: ModelChoice = { provider, model: ids.model("sonnet"), thinking: "high" };
 const HAIKU: ModelChoice = { provider, model: ids.model("haiku"), thinking: "low" };
 

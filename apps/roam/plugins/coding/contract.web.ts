@@ -121,10 +121,9 @@ export type CodingRailSection = {
  * Every plugin's rail sections, by `order`, ties in plugin order; a `part` contributed twice is reported, the first
  * kept.
  */
-// 2: `part` and `component` (they were `id` and `section`), `slot` required (it was `"body"` when left out).
 export const CodingRailSections = codingPlugin.registry<readonly CodingRailSection[], readonly CodingRailSection[]>(
 	"rail-sections",
-	{ version: 2 },
+	{ version: 1 },
 );
 
 /**

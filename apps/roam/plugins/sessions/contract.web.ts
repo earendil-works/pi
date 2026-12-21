@@ -67,7 +67,7 @@ export const ConversationPicker = sessionsWeb.component<ConversationPickerProps>
 
 /**
  * The first-login ask at `workspace`: while no model provider reaches a new session's agents there, a notice with Sign
- * in (the add sheet over the kinds implementing `ModelProviderV5`; a subscription or an API key, chosen in the
+ * in (the add sheet over the kinds implementing `ModelProvider`; a subscription or an API key, chosen in the
  * provider's form), gone once one does. Wherever a session is about to be made:
  * Home, a project's view, and the coding app's start, which shows it once a Send finds no model.
  */

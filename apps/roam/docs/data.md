@@ -1,9 +1,11 @@
 # Changing stored data: versions and migrations
 
-Every change to stored data bumps its version, with a migration and a test that opens the old store; nothing stored is
-edited in place. Chord refuses a store whose recorded version has another definition: the
-owning object fails `broken`, its data unread. For the things store that stops the Pi, as dropping a column from the
-secrets table (`things.secrets`) in place at version 1 would.
+Pi Roam's first release starts every stored definition at version 1: each table, `json(...)` column, document, thing
+value, the shared texts' store and each kind is declared once, in its shape at the release, with no history before it.
+From then on every change to stored data bumps its version, with a migration and a test that opens the old store;
+nothing stored is edited in place. Chord refuses a store whose recorded version has another definition: the owning
+object fails `broken`, its data unread. For the things store that stops the Pi, as dropping a column from the records
+table (`things.records`) in place at version 1 would.
 
 ## What is stored, and what versions it
 
@@ -26,10 +28,10 @@ A brand changes nothing stored: `str<ThingId>()` is `str()` in the fingerprint, 
 doesn't compile. Renaming a column changes the fingerprint: an `evolveTable` step.
 
 A stored column (a `json(...)` cell's schema too) carries no pattern and no bounds: the wire's schemas check what is
-written, so a changed rule there changes nothing stored. The location columns show why: their version 1 keeps
-`FolderPath`'s `^/`, so taking a Windows folder (`C:\Users\anna`) needs a version and a `migrate` per table; from
-version 2 they store `{ machine: str<MachineId>(), folder: FolderColumn }` (`plugins/sessions/tables.ts`,
-`StoredLocationOrNull`).
+written, so a changed rule there changes nothing stored. The location columns show why: had they stored `FolderPath`
+with its `^/`, taking a Windows folder (`C:\Users\anna`) would have needed a version and a `migrate` per table; they
+store `{ machine: str<MachineId>(), folder: FolderColumn }` (`plugins/sessions/tables.ts`, `StoredLocationOrNull`), the
+folder without a pattern.
 
 Ids are opaque too: a new id format is no stored-data change. New UUID ids are UUIDv7s (`uuidv7()`, `/v1`), whose
 mint order gives new keys locality in their index; stored UUIDv4s stay as they are (target §2, "Typed
@@ -49,14 +51,14 @@ workspaces and don't move (§8, "The built-in workspace kinds"). A plugin regist
 ## A table: `evolveTable`
 
 ```ts
-// things/tables.ts: the column goes in version 2; version 1 stays, it is the history's base
-const SecretsV1 = thingsPlugin.table("secrets", {
+// notes/store.ts: the column goes in version 2; version 1 stays, it is the history's base
+const TagsV1 = notesPlugin.table("tags", {
 	version: 1,
-	columns: { tokenHash: str(), thing: ThingId, vault: ThingId, vaultKind: str(), reference: str() },
-	key: ["tokenHash"],
-	indexes: { by_thing: ["thing", "tokenHash"], by_vault: ["vault", "tokenHash"] },
+	columns: { note: str(), tag: str(), color: str() },
+	key: ["note", "tag"],
+	indexes: { by_color: ["color", "note", "tag"] },
 });
-export const Secrets = evolveTable(SecretsV1, (t) => t.drop("vaultKind"));
+export const Tags = evolveTable(TagsV1, (t) => t.drop("color"));
 ```
 
 The edits, in the order the editor's types enforce (`packages/chord/src/store/table-evolve.ts`):
@@ -71,9 +73,11 @@ The edits, in the order the editor's types enforce (`packages/chord/src/store/ta
 | `drop(name)` | a non-key column goes, its indexes first |
 | `index(name, columns)`, `dropIndex(name)` | an index over non-`opt` `str`, `int` or `bool` columns, ending with the key |
 
-- One `evolveTable` per version. Keep every version in code and never change a shipped step: a store or backup of any
-  older version replays them all. The one exception: a `rows` patch that threw is fixed in place, at its version
-  ("A patch that threw", below).
+- One `evolveTable` per version. Versions start at 1 at the first release and grow with migrations from there: keep
+  every version since the release in code and never change a shipped step, since a store or backup of any older
+  version replays them all. The one exception: a `rows` patch that threw is fixed in place, at its version ("A patch
+  that threw", below). (Before the release, Pi Roam's own definitions were collapsed to version 1 with their shapes
+  then; a separate command converted the development stores. That reset is not a pattern for a shipped plugin.)
 - A key column can only be renamed; a different key is a new table whose rows code of your own moves: a design
   question, settled before building.
 - Runnable: `packages/chord/test/examples/22-migrations.ts` (rename, add, `rows`, drop, index over two deployments).
@@ -198,25 +202,23 @@ thingServer(host, NoteKind, {
   wait `contract_mismatch`. Decide in version 1 what each tick gives ([plugins.md](plugins.md) §2).
 - A new `input` must still accept pending makes' stored input (new fields optional). Only a kind with a `made`
   stores its input (with each pending make, for the `made` job); one gaining a `made` starts storing it from that
-  version on (the session's agent kind at version 2: its version 1 stores none, so nothing migrates).
+  version on (its earlier versions stored none, so nothing migrates).
 - Rules: [target-api.md](target-api.md) §4 "Older holders" and §23; Chord `design.md` §27.
 
 ## A contract's version
 
 A `local` or `remote` contract's `version` is the wire's: a member change bumps it (or `evolve`s it, with
-`accepts`); holders of the old one wait `contract_mismatch`. Nothing stored migrates with it: bumping `DocumentsStore`
-migrates no version, and a table changed beside it still needs `evolveTable`. A registry's `version` is the same kind of
-bump: a value whose shape changes (`pi.server-runtime`'s `home` replacing `workRoot`, a machine kind's connector giving
-its `home`) is a new version, so a reader or contributor built against the old one is never bound.
+`accepts`); holders of the old one wait `contract_mismatch`. Nothing stored migrates with it: bumping a store's
+local contract migrates no version, and a table changed beside it still needs `evolveTable`. A registry's `version` is
+the same kind of bump: a value whose shape changes (a field renamed, a required one added) is a new version, so a reader
+or contributor built against the old one is never bound.
 
 ## The test every change needs
 
 Write rows with the old definition, close the store, open it with the new code, and read them back. Here the notes
 plugin's version 2 adds `pinned` (`evolveTable(RowsV1, (t) => t.add("pinned", bool({ default: false })))`); the notes
-plugin had this test (it is gone, taken over by Markdown documents); one like it type-checks and passes today (the
-things store's records tables have one written from their old versions' SQL: `test/things/records-old-stores.test.ts`;
-`pi.things.things` version 2, which adds a kept thing's `keptBy`, `keptLayer` and `keptFile` with their defaults and no
-data step, has one written from version 1's SQL: `test/things/things-old-store.test.ts`):
+plugin had this test (it is gone, taken over by Markdown documents); one like it type-checks and passes against
+today's API (Pi Roam's own definitions start at version 1 at the first release, so none of its stores has one yet):
 
 ```ts
 // test/store.test.ts: version 1 writes through an object of the store's own name, so the table is the same one
@@ -274,10 +276,9 @@ the first discovery, before any facet is served, so the start reads these tables
 (`readSelectionStore`, after a staged restore is taken and before the store opens). The base writes them only through
 the local (`switch`; `publishSources`, a publication of plugin sources: the app's rows and the records, written and
 removed in one transaction, each record's `revision` raised above the last one any record was given
-(`source-revisions`, one row: a revision is never given twice, also across a removal and a new install of the same
-source; a store from before it starts above every record it holds, read before its first publication deletes
-anything, and keeps that mark from then on, a removal's publication too), refused when `pi.json` has a newer generation than the one
-the publication was judged against; `readSources` reads both whole); it never writes SQL.
+(`source-revisions`, one row, none before the first publication: a revision is never given twice, also across a
+removal and a new install of the same source; every publication keeps the mark, a removal's too), refused when
+`pi.json` has a newer generation than the one the publication was judged against; `readSources` reads both whole); it never writes SQL.
 
 - **Each table's record in Chord's catalog is checked first** (`chord_tables`: its version, state and fingerprint),
   with the refusals Chord's activation makes (`checkRecorded`, a copy pinned to Chord by
@@ -291,7 +292,7 @@ the publication was judged against; `readSources` reads both whole); it never wr
   can't.
 - **Each cell is a trust boundary:** a stored plugin name is checked with `pluginNameProblem`, the sources' kinds and
   states against their sets, each artifact rebuilt and checked with `Artifact`; a bad cell fails the start naming its
-  table. A table that is absent reads empty, on its own (a store from before the sources' tables has `switches` only).
+  table. A table that is absent reads empty, on its own (a fresh store has none of them yet).
 
 ## Latency and cost
 
@@ -313,9 +314,9 @@ the publication was judged against; `readSources` reads both whole); it never wr
 
 ```ts
 // A column removed in place: stores written by version 1 refuse to open ("version 1 is recorded with another definition")
-export const Secrets = thingsPlugin.table("secrets", { version: 1, columns: { tokenHash: str(), thing: str(), vault: str(), reference: str() }, … });
+export const Tags = notesPlugin.table("tags", { version: 1, columns: { note: str(), tag: str() }, … });
 // right: version 1 kept, the drop is version 2
-export const Secrets = evolveTable(SecretsV1, (t) => t.drop("vaultKind"));
+export const Tags = evolveTable(TagsV1, (t) => t.drop("color"));
 
 // A json column's schema changed at its version: the owner fails `broken`
 order: json(obj({ newestFirst: bool() }), { version: 1 })

@@ -7,7 +7,7 @@
 // by the location asked: `WORK`, else This device's home), and turns the kinds' switches (`switches`).
 
 import { allow, type Context, constant, ordered } from "@earendil-works/pi-roam/v1";
-import { type MachineId, MachineV1, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import { Machine, type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import {
 	AgentKind,
 	ConversationInfo,
@@ -109,7 +109,7 @@ export async function promptComposer(
 			builtIns: ["prompt"],
 			probes: false,
 			piThings: [
-				{ thing: DEVICE, kind: ThisDevice.name, implements: MachineV1.name, name: "This device", ticks: ["use"] },
+				{ thing: DEVICE, kind: ThisDevice.name, implements: Machine.name, name: "This device", ticks: ["use"] },
 				{
 					thing: TEMPLATES,
 					kind: TemplatesKind.name,

@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
-import { MachineV1, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import { Machine, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { INPUT_ENTRY, inputMentions } from "@earendil-works/pi-roam/v1/harness";
 import type { MentionTypeName } from "@earendil-works/pi-roam/v1/mentions";
 import { builtInPlugin, ids, pluginFacet, ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing";
@@ -39,14 +39,14 @@ const DEVICE_HELD = {
 	workspace: ids.workspace("w1"),
 	depth: 1,
 	kind: ThisDevice.name,
-	implements: MachineV1.name,
+	implements: Machine.name,
 	// The fixture's reference: live with Work (the machine part checks both at the call), named.
 	ref: { name: { value: "This device" }, state: { value: { kind: "live" } }, granted: new Set(["work"]) },
 	granted: new Set(["work"]),
 } as unknown as HeldThing;
 
 /** The machine part's slot: the holding's machines for the environments plugin's part, named as a Pi names it. */
-const MACHINES_SLOT = interfaceSlot(MachineV1.name, "environments");
+const MACHINES_SLOT = interfaceSlot(Machine.name, "environments");
 
 /** A holding of the fixture's model provider and This device while `held`. */
 const holding = (held: boolean) =>

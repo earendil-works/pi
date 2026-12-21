@@ -1,7 +1,7 @@
 // Persons (`people.ts`, T1a; target §10): the machine owner's person made at the store's first start, named
 // after the machine's user and marked, once (a reload or a restart makes no second); persons made by a source, with no
 // owner flag; groups and their members, one row per source (another source's row keeps a person in), and
-// `removeMember` keeping a provider's and a share's rows (theirs to rewrite); persons' and groups' ids are UUIDv7s, sorting
+// `removeMember` keeping a named source's and a share's rows (theirs to rewrite); persons' and groups' ids are UUIDv7s, sorting
 // in the order they were made.
 
 import assert from "node:assert/strict";
@@ -79,29 +79,24 @@ describe("groups", () => {
 	});
 });
 
-describe("a provider's groups", () => {
-	it("are replaced per person by `setProviderGroups`, made when missing, other sources' rows kept", async () => {
+describe("a named source's groups", () => {
+	it("are replaced per person by `setSourceGroups`, made when missing, other sources' rows kept", async () => {
+		const source = { kind: "plugin", plugin: ids.plugin("pi.sign-in"), name: "radius" } as const;
 		const ada = await store.createPerson({ name: "Ada", madeBy: BY }, context);
-		await store.setProviderGroups(
-			{ provider: ids.thing("radius"), person: ada, groups: ["staff", "admins"] },
-			context,
-		);
+		await store.setSourceGroups({ source, person: ada, groups: ["staff", "admins"] }, context);
 		const names = async () => {
 			const rows = (await store.groupMembers.ofPerson.page({ person: ada }, 10, context)).items;
 			const groups = (await store.groups.ofIds.page({ groups: rows.map(({ group }) => group) }, 10, context)).items;
 			return groups.map(({ name, managedBy }) => `${name} ${managedBy.kind}`).sort();
 		};
-		assert.deepEqual(await names(), ["admins provider", "staff provider"]);
+		assert.deepEqual(await names(), ["admins plugin", "staff plugin"]);
 		const kids = await store.makeGroup({ name: "Kids", managedBy: { kind: "people" } }, context);
 		await store.addToGroup({ group: kids, person: ada, source: BY }, context);
-		await store.setProviderGroups({ provider: ids.thing("radius"), person: ada, groups: ["staff"] }, context);
-		assert.deepEqual(await names(), ["Kids people", "staff provider"]);
+		await store.setSourceGroups({ source, person: ada, groups: ["staff"] }, context);
+		assert.deepEqual(await names(), ["Kids people", "staff plugin"]);
 		// The same name again is the same group.
 		const before = w.rows("groups").length;
-		await store.setProviderGroups(
-			{ provider: ids.thing("radius"), person: ada, groups: ["staff", "admins"] },
-			context,
-		);
+		await store.setSourceGroups({ source, person: ada, groups: ["staff", "admins"] }, context);
 		assert.equal(w.rows("groups").length, before);
 	});
 });

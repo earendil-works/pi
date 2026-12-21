@@ -15,7 +15,7 @@ import {
 	ordered,
 	type Static,
 } from "@earendil-works/pi-roam/v1";
-import { type MachineId, MachineRow, Machines, MachineV1, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import { Machine, type MachineId, MachineRow, Machines, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { Files } from "@earendil-works/pi-roam/v1/files";
 import type { Location } from "@earendil-works/pi-roam/v1/harness";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
@@ -32,8 +32,8 @@ import { LocationPickerView } from "../location-picker.tsx";
 import { RecentFolders } from "../own.ts";
 
 const pi = ids.workspace("pi");
-const device = ids.thing("device", MachineV1) as MachineId;
-const box = ids.thing("box", MachineV1) as MachineId;
+const device = ids.thing("device", Machine) as MachineId;
+const box = ids.thing("box", Machine) as MachineId;
 
 /** The machines' order as `Machines` lists them. */
 const MachineOrder = ordered(MachineRow, { key: ["machine"], order: ["sortName", "machine"] });

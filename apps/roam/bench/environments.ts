@@ -31,7 +31,7 @@ import {
 	until,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { type MachineId, Machines, MachineV1, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import { Machine, type MachineId, Machines, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import {
 	Connection,
 	LocalExecutionEnv,
@@ -234,10 +234,10 @@ const worker = await testPlugin(
 );
 const parts = await until(
 	await worker.host.registry(InterfaceHarnessParts, context),
-	(table) => table.has(MachineV1.name),
+	(table) => table.has(Machine.name),
 	context,
 );
-const machinePart = parts.get(MachineV1.name)![0]!.value.part;
+const machinePart = parts.get(Machine.name)![0]!.value.part;
 // A held This device as the holding gives it: the part reads its thing, kind and grant, and its reference's state,
 // grant and name at the call.
 const held1 = {
@@ -245,7 +245,7 @@ const held1 = {
 	workspace: "s1",
 	depth: 0,
 	kind: ThisDevice.name,
-	implements: MachineV1.name,
+	implements: Machine.name,
 	ref: { name: { value: "This device" }, state: { value: { kind: "live" } }, granted: new Set(["work"]) },
 	granted: new Set(["work"]),
 } as unknown as InterfaceHeld;
@@ -292,7 +292,7 @@ const boxKeep = (await boxed.host.registry(MachineConnections, context)).value;
 const keptBoxes: MachineId[] = [];
 for (let i = 0; i < KEPT; i++) {
 	const made = await makeThing(boxThings, TestBox, { workspace: boxPi, name: `box ${i}`, input: {}, by: BY }, context);
-	keptBoxes.push(ids.thing(made.thing, MachineV1));
+	keptBoxes.push(ids.thing(made.thing, Machine));
 }
 const keptBefore = await heap();
 for (const machine of keptBoxes) await reachMachine(boxThings, boxKeep, boxPi, machine, context);

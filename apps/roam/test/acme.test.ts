@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, ThingKindsView, until, Workspace } from "@earendil-works/pi-roam/v1";
 import { McpServerKind } from "@earendil-works/pi-roam/v1/mcp";
-import { builtInKindOf, builtInModelProviders, ModelProviderV5 } from "@earendil-works/pi-roam/v1/providers";
+import { builtInKindOf, builtInModelProviders, ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import { makeThing, ThingBlocks, Things } from "@earendil-works/pi-roam/v1/server";
 import { ids, owner, type TestServer, testServer, within } from "@earendil-works/pi-roam/v1/testing";
 
@@ -28,7 +28,7 @@ const RADIUS_PROVIDER = builtInKindOf("radius")!.name;
 /** Acme's device policy. */
 const ACME_POLICY = {
 	kinds: {
-		[ModelProviderV5.name]: { make: "none" },
+		[ModelProvider.name]: { make: "none" },
 		[RADIUS_PROVIDER]: { make: "kind" },
 		"pi.radius.models": { make: "kind" },
 		[McpServerKind.name]: { allow: [{ url: ACME }] },

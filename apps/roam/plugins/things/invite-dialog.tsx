@@ -25,7 +25,7 @@ import {
 	type ThingListRow,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { MachineV1 } from "@earendil-works/pi-roam/v1/environments";
+import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import {
 	GroupIcon,
 	InputRow,
@@ -470,7 +470,7 @@ function SessionMachines({
 	const listed = useThings(workspace);
 	const agents = useHeld(
 		InviteAgents,
-		share === undefined ? undefined : { workspace, agentsOn: MachineV1.name },
+		share === undefined ? undefined : { workspace, agentsOn: Machine.name },
 		AGENTS,
 	);
 	const rows = listed.kind === "ready" ? listed.rows : undefined;
@@ -489,7 +489,7 @@ const AGENTS = ["agents"] as const;
 
 /**
  * For a session, the machines its own agents work on now (the World's answer, `InviteAgents`, the things
- * implementing `MachineV1` they have a tick on): what the newcomer reaches through the agent when they may send to it,
+ * implementing `Machine` they have a tick on): what the newcomer reaches through the agent when they may send to it,
  * shown apart from their own use; nothing where no agent has a machine (outside a session no agents' rows exist).
  */
 function AgentMachines({

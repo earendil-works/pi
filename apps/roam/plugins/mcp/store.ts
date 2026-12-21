@@ -1,7 +1,7 @@
 // The mcp plugin's store (`pi.mcp.store`): each MCP server's own data, one document per server keyed by its id.
 // Read by key, never listed: a document, not a table. It checks no caller and touches no secret: `McpSignIns` is its
 // one writer. A new address drops the sign-in (it was the old address's); a selected token whose address changed
-// meanwhile is refused. The alias names the server's tools only: a sign-in is the thing's, whatever its alias. Older documents migrate when read.
+// meanwhile is refused. The alias names the server's tools only: a sign-in is the thing's, whatever its alias.
 //
 // `setTransport` is the one write of a live transport change, whoever asks (a person over the wire, a sign-in source,
 // the keeper of this Pi's `mcp.json`): it never makes a document (`make` does), writes nothing for the same transport,
@@ -102,71 +102,26 @@ const Stored = obj({
 	life: str(),
 });
 
-/** The life of a document no make of this version wrote: an older version's, or none made yet. */
+/** The life of a document no make wrote: the initial one, before any make. */
 export const LEGACY_LIFE = "legacy";
 
 /** An MCP server's stored data (see `Stored`). */
 export type StoredServer = Static<typeof Stored>;
 
-/**
- * Version 1's stored server: its transport and, in some documents, its token as `secret` with the retired ones.
- */
-const StoredV1 = obj({ transport: StoredTransport, secret: opt(str()), retired: opt(arr(str())) });
-
-/** Version 2's stored server: no source. */
-const StoredV2 = obj({ transport: StoredTransport, token: str(), retired: arr(str()) });
-
-/** Version 4's stored server: no alias. */
-const StoredV4 = obj({ transport: StoredTransport, source: str(), token: str(), retired: arr(str()) });
-
-/** Version 5's stored server: no life. */
-const StoredV5 = obj({ transport: StoredTransport, alias: str(), source: str(), token: str(), retired: arr(str()) });
-
-/** A server stored by version `from` (1 to 5) as version 6 stores it: its alias its name's, its life the legacy one. */
-function migrateServer(old: object, from: number): StoredServer {
-	// Each older version's documents are that version's (the store checked them when they were written).
-	switch (from) {
-		case 1: {
-			const v1 = old as Static<typeof StoredV1>;
-			return {
-				transport: v1.transport,
-				alias: "",
-				source: "",
-				token: v1.secret ?? "",
-				retired: v1.retired ?? [],
-				life: LEGACY_LIFE,
-			};
-		}
-		case 2:
-			return { ...(old as Static<typeof StoredV2>), alias: "", source: "", life: LEGACY_LIFE };
-		case 5:
-			return { ...(old as Static<typeof StoredV5>), life: LEGACY_LIFE };
-		default:
-			// Version 3's documents are version 4's shape, their folder checked by a stricter schema when written.
-			return { ...(old as Static<typeof StoredV4>), alias: "", life: LEGACY_LIFE };
-	}
-}
-
 /** Every MCP server's data, by its id; absent until made (`at` answers no transport). */
 const Servers = mcpPlugin.document("servers", {
 	schema: Stored,
-	// 6: `life`.
-	version: 6,
+	version: 1,
 	keyed: true,
 	persist: true,
 	initial: (): StoredServer => ({ transport: null, alias: "", source: "", token: "", retired: [], life: LEGACY_LIFE }),
-	migrate: migrateServer,
 	// Each write replaces the whole value: only the latest is kept, and a load replays nothing.
 	checkpointWhen: () => true,
 });
 
 /** The MCP servers' data and its writes. */
 export const McpStore = mcpPlugin.local("store", {
-	// Tokens and ids; a server's `source`, set by `make`; `setToken` answers whether it selected the token; a folder or
-	// path in either system's spelling (`FolderPath`: a Windows one too); `setAlias`. 7: `setTransport`'s `writer` and
-	// its answer; it never makes a document. 8: `setTransport`'s `life`, `recover`, `setToken` refused while device
-	// policy holds the server back; a document's `life`.
-	version: 8,
+	version: 1,
 	params: {},
 	members: {
 		/** MCP server `key`'s data: `get` answers `undefined` until it is made, `at` no transport. */

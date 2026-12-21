@@ -34,9 +34,7 @@ export function filesOf(machine: RadiusMachineId): string {
  * deletes its thing). Owners only. Enrolling one is the Radius thing's (`RadiusAccount.enroll`).
  */
 export const RadiusMachines = radiusPlugin.remote("machines", {
-	// 2: `machines`, what owners' pages show (they called `list` once before). 3: `machines` a list, its state
-	// `listing`; no `list` (the sync lists). 4: no `enroll` (the Radius thing's). 5: a row's `inPi` may be `thisDevice`.
-	version: 5,
+	version: 1,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),

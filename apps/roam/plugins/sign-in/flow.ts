@@ -7,7 +7,6 @@ import {
 	and,
 	type Ctx,
 	eq,
-	evolveTable,
 	type FacetHost,
 	inArray,
 	PersonId,
@@ -22,21 +21,23 @@ import { SignInFlow, SignIns } from "./contract.server.ts";
 import { signInPlugin } from "./plugin.ts";
 
 /**
- * Version 1 of the identities: one row per identity, the provider, the subject it proved, the person it is. Kept for
- * the history.
+ * One row per identity: the provider, the subject it proved, the person it is, and a person's identities by
+ * `by_person`. One whose person a removal took counts as unknown at its next completion (its row replaced).
  */
-export const IdentitiesV1 = signInPlugin.table("identities", {
+export const Identities = signInPlugin.table("identities", {
 	version: 1,
 	columns: { provider: str(), subject: str(), person: PersonId },
 	key: ["provider", "subject"],
+	indexes: { by_person: ["person", "provider", "subject"] },
 });
 
 /**
- * One row per identity: the provider, the subject it proved, the person it is, and a person's identities by
- * `by_person` (version 2). One whose person a removal took counts as unknown at its next completion (its row
- * replaced).
+ * Provider `provider`'s source, a named source of the sign-in plugin's (`plugin/pi.sign-in/<provider>`): who made the
+ * people it signs in first, and the groups it puts them in.
  */
-export const Identities = evolveTable(IdentitiesV1, (t) => t.index("by_person", ["person", "provider", "subject"]));
+function providerSource(provider: string) {
+	return { kind: "plugin", plugin: signInPlugin.name, name: provider } as const;
+}
 
 /** How many sign-ins one read of an identity's takes; read whole, page after page. */
 const PAGE = 100;
@@ -99,7 +100,7 @@ export function serveFlow(host: FacetHost<PiRoamPrincipal>): void {
 					if (row !== null) person = row;
 					else {
 						if (makes === "none") return { kind: "refused" as const, reason: "unknown" as const };
-						const made = await people.createPerson({ name, madeBy: { kind: "provider", name: provider } }, ctx);
+						const made = await people.createPerson({ name, madeBy: providerSource(provider) }, ctx);
 						await self.tx(async (tx) => {
 							tx.put(identities, { provider, subject, person: made });
 							return null;
@@ -107,7 +108,10 @@ export function serveFlow(host: FacetHost<PiRoamPrincipal>): void {
 						person = { person: made, name };
 					}
 					if (groups !== undefined) {
-						await people.setProviderGroups({ provider, person: person.person, groups: [...groups] }, ctx);
+						await people.setSourceGroups(
+							{ source: providerSource(provider), person: person.person, groups: [...groups] },
+							ctx,
+						);
 					}
 					const issued = await signIns.issue({ ...person, provider, subject, label, kind }, ctx);
 					// A removal since the read above (or since the person was made): its sign-outs (`revokeOf`) may

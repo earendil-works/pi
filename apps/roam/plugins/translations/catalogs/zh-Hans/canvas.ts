@@ -12,7 +12,6 @@ export const catalog = {
 		tickRead: "查看",
 		tickDraw: "绘制",
 		tickWipe: "清空白板",
-		tickSnapshot: "保留快照",
 		fullItems: (max: number) => `此白板已满：最多可容纳 ${formatNumber(max)} 个元素。请擦除一些元素后再添加。`,
 		fullPoints: (max: number) =>
 			`此白板无法再容纳更多笔画：所有笔画合计最多 ${formatNumber(max)} 个点。请擦除一些笔画后再绘制。`,

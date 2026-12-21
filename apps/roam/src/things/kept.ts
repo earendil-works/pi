@@ -1,5 +1,5 @@
 // Things kept from config files (target §8, "Kept things"): a keyed thing a plugin (its keeper) keeps in step with an
-// entry of a config file. Its row records the keeper, the entry's layer and the file (`Things`' version 2), written in
+// entry of a config file. Its row records the keeper, the entry's layer and the file (`Things`), written in
 // the make's first commit and never added to a live thing. It lives only in Pi: nobody moves it, and only server code
 // removes it (its keeper, by convention: the store can't tell plugins' server code apart); people and agents rename,
 // share, disable below Pi and sign in to it as to any thing.
@@ -13,7 +13,7 @@ import type { KeptFrom } from "./contract.ts";
 import { messages, refusalKey } from "./messages.ts";
 import { NOT_KEPT } from "./tables.ts";
 
-/** A thing row's kept columns (`Things`' version 2). */
+/** A thing row's kept columns (`Things`). */
 export type KeptColumns = {
 	readonly keptBy: KeptFrom["keeper"];
 	readonly keptLayer: string;

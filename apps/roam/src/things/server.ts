@@ -104,47 +104,40 @@ export default defineFacet((host, self) => {
 	});
 	host.serve(ThingReferencesRegistry, { compose: (table) => table.map(({ value }) => value) });
 	// Every kind's and workspace kind's data for workers and pages, following the registries.
-	host.serve(
-		ThingKindsView,
-		(_params, _principal, self) => {
-			// The refusals told last (see `policies`).
-			let lastPolicies: Record<string, PolicyRefusal> | undefined;
-			return {
-				kinds: self.derive([self.registry(ThingKinds), self.registry(ThingInterfaces)], ([table, owners]) =>
-					Object.fromEntries([...table].map(([name, item]) => [name, kindView(item.value, owners)])),
+	host.serve(ThingKindsView, (_params, _principal, self) => {
+		// The refusals told last (see `policies`).
+		let lastPolicies: Record<string, PolicyRefusal> | undefined;
+		return {
+			kinds: self.derive([self.registry(ThingKinds), self.registry(ThingInterfaces)], ([table, owners]) =>
+				Object.fromEntries([...table].map(([name, item]) => [name, kindView(item.value, owners)])),
+			),
+			interfaces: self.derive([self.registry(ThingInterfaces)], ([owners]) =>
+				Object.fromEntries(
+					// The owner's history handed on, not copied (values handed to Chord never change; see `kindView`).
+					[...owners].map(([name, item]) => [
+						name,
+						{ plugin: pluginPathOf(item), versions: item.value.versions as InterfaceIdentity[] },
+					]),
 				),
-				interfaces: self.derive([self.registry(ThingInterfaces)], ([owners]) =>
-					Object.fromEntries(
-						// The owner's history handed on, not copied (values handed to Chord never change; see `kindView`).
-						[...owners].map(([name, item]) => [
-							name,
-							{ plugin: pluginPathOf(item), versions: item.value.versions as InterfaceIdentity[] },
-						]),
-					),
-				),
-				workspaceKinds: self.derive([self.registry(WorkspaceKinds)], ([table]) =>
-					Object.fromEntries([...table].map(([name, item]) => [name, workspaceKindView(item.value)])),
-				),
-				// Before the store installed a policy nothing is refused yet: a make waits for its policy anyway. An install
-				// that changes no refusal keeps the last value, so pages are sent nothing.
-				policies: self.derive([self.registry(ThingKinds), self.registry(PolicySnapshots)], ([table, now]) => {
-					const refused: Record<string, PolicyRefusal> = {};
-					if (now !== undefined)
-						for (const [name, { value }] of table) {
-							const refusal = policyRefusalOf(now, value.policy);
-							if (refusal !== undefined) refused[name] = refusal;
-						}
-					if (lastPolicies !== undefined && sameRefusals(lastPolicies, refused)) return lastPolicies;
-					lastPolicies = refused;
-					return refused;
-				}),
-			};
-		},
-		{
-			// Version 1 has this version's members but `policies` (unread by it).
-			accepts: { 1: {} },
-		},
-	);
+			),
+			workspaceKinds: self.derive([self.registry(WorkspaceKinds)], ([table]) =>
+				Object.fromEntries([...table].map(([name, item]) => [name, workspaceKindView(item.value)])),
+			),
+			// Before the store installed a policy nothing is refused yet: a make waits for its policy anyway. An install
+			// that changes no refusal keeps the last value, so pages are sent nothing.
+			policies: self.derive([self.registry(ThingKinds), self.registry(PolicySnapshots)], ([table, now]) => {
+				const refused: Record<string, PolicyRefusal> = {};
+				if (now !== undefined)
+					for (const [name, { value }] of table) {
+						const refusal = policyRefusalOf(now, value.policy);
+						if (refusal !== undefined) refused[name] = refusal;
+					}
+				if (lastPolicies !== undefined && sameRefusals(lastPolicies, refused)) return lastPolicies;
+				lastPolicies = refused;
+				return refused;
+			}),
+		};
+	});
 	// The things layer's own workspace kind, the root.
 	workspaceServer(host, Pi, {});
 	serveStore(host);

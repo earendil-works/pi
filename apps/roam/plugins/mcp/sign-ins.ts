@@ -51,11 +51,7 @@ import { McpStore, McpWriter, SetTransportResult } from "./store.ts";
 
 /** The MCP servers' sign-ins and transports, as written (see the file's head). */
 export const McpSignIns = mcpPlugin.local("sign-ins", {
-	// `keep` takes the caller's attempt, not the OAuth state; a folder or path in either system's spelling
-	// (`FolderPath`: a Windows one too); `setAlias`. 6: `make`; `setTransport`'s `writer` and its answer. 7:
-	// `setTransport`'s `life`; `followSource` judged by device policy, followed again when the policy changes, and
-	// answered once asked. 8: `refusedMoves`.
-	version: 8,
+	version: 1,
 	params: {},
 	members: {
 		/** Makes MCP server `server` reach `transport`, with no sign-in source: its document written. */

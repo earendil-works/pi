@@ -41,7 +41,7 @@ import {
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { AttemptId } from "@earendil-works/pi-roam/v1/auth";
-import { MachineId, MachineV1 } from "@earendil-works/pi-roam/v1/environments";
+import { Machine, MachineId } from "@earendil-works/pi-roam/v1/environments";
 import {
 	callerOfPrincipal,
 	createMcpAuthProvider,
@@ -278,7 +278,7 @@ export function serveFileCredentials(host: FacetHost<PiRoamPrincipal>): void {
 				const read = Object.hasOwn(given, files) ? given[files]?.ticks.includes("read") === true : false;
 				if (!read) throw forbidden(`mcp: the agents don't read ${files} here`);
 				const answer = Object.hasOwn(given, machine) ? given[machine] : undefined;
-				if (answer?.implements !== MachineV1.name || !machineAvailable(caller, answer)) {
+				if (answer?.implements !== Machine.name || !machineAvailable(caller, answer)) {
 					throw forbidden(`mcp: the agents don't work on machine ${machine} here`);
 				}
 				return { files, key: serverKey(mcpNamespace(alias), url, machine), url, machine, workspace };

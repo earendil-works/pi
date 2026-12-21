@@ -7,7 +7,7 @@
 // failure, never as another machine.
 
 import { type IdOf, idOf, type SessionId, type ThingListRow, type WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { type MachineId, MachineV1, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import { Machine, type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { AgentKind } from "@earendil-works/pi-roam/v1/sessions";
 import { type Hold, useErrorText, useThing, useThings, type WholeHold } from "@earendil-works/pi-roam/v1/web";
@@ -104,7 +104,7 @@ function homeStart(devices: WholeHold<ThingListRow>, errorText: (error: unknown)
 	if (devices.kind === "loading") return LOADING;
 	if (devices.kind === "failed") return { kind: "failed", error: errorText(devices.error) };
 	const device = devices.kind === "ready" ? devices.rows.at(-1) : undefined;
-	const machine = device === undefined ? undefined : idOf(MachineV1, device);
+	const machine = device === undefined ? undefined : idOf(Machine, device);
 	// The list answered without This device, or refused: nowhere to start.
 	return machine === undefined ? NONE : { kind: "at", machine, folder: undefined };
 }

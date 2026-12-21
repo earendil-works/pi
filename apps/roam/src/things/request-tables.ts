@@ -1,6 +1,6 @@
 // The things store's request tables.
 
-import { arr, bool, evolveTable, int, json, lit, nul, obj, opt, str, union } from "@earendil-works/chord";
+import { arr, bool, int, json, lit, nul, obj, opt, str, union } from "@earendil-works/chord";
 import { EpochMs, PersonId, SessionId, SourceKey, WorkspaceId } from "../api/v1/shared/ids.ts";
 import { Source } from "./contract.ts";
 import { thingsPlugin } from "./plugin.ts";
@@ -15,8 +15,12 @@ import {
 import { RequestRuleData } from "./request-rules.ts";
 import type { Rung } from "./rungs.ts";
 
-/** A request's input, resolution rule, routing, and eventual outcome, as version 1 stored it. */
-export const RequestsV1 = thingsPlugin.table("requests", {
+/**
+ * A request's input, resolution rule, routing, and eventual outcome, and whether settling it tells the asking
+ * conversation (`notice`: its type's at the raise; a type gone or changed by the settlement decides nothing). A closed
+ * request stays until its place's removal.
+ */
+export const Requests = thingsPlugin.table("requests", {
 	version: 1,
 	columns: {
 		request: RequestId,
@@ -43,6 +47,7 @@ export const RequestsV1 = thingsPlugin.table("requests", {
 		revision: str(),
 		delivery: opt(str<RequestDeliveryStatus>()),
 		removed: opt(int()),
+		notice: bool({ default: true }),
 	},
 	key: ["request"],
 	indexes: {
@@ -52,18 +57,10 @@ export const RequestsV1 = thingsPlugin.table("requests", {
 		by_asker: ["byKey", "closedAt", "request"],
 		by_open_key: ["byKey", "workspace", "type", "key", "closedAt"],
 		by_deadline: ["closedAt", "expiresAt", "request"],
-		by_closed: ["closedAt", "request"],
 		by_attention: ["attentionAt"],
 		by_request_key: ["byKey", "type", "key", "request"],
 	},
 });
-
-/**
- * Version 2: `notice`, whether settling tells the asking conversation (its type's at the raise: a type gone or changed
- * by the settlement decides nothing; every older request did); no index of closed requests, which only their purge
- * read (a closed request stays until its place's removal).
- */
-export const Requests = evolveTable(RequestsV1, (t) => t.add("notice", bool({ default: true })).dropIndex("by_closed"));
 
 const Reply = union([
 	obj({ kind: lit("answer"), version: int(), value: RequestValue }),

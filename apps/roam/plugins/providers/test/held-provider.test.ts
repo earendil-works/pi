@@ -22,7 +22,7 @@ import {
 import type { InterfaceHeld } from "@earendil-works/pi-roam/v1/worker/harness";
 import type { SentRequest } from "../cache-warming.ts";
 import { CompatibleStreams, compatibleProvider } from "../compatible-requests.ts";
-import { COMPATIBLE_APIS, type ModelProviderV5, type PromptCache } from "../contract.ts";
+import { COMPATIBLE_APIS, type ModelProvider, type PromptCache } from "../contract.ts";
 import { type Defined, heldProvider } from "../held-provider.ts";
 import { modelsSource } from "./provider-source.ts";
 
@@ -38,7 +38,7 @@ const held = (auth: object, promptCache: PromptCache = { retention: "short", war
 			promptCache: { value: promptCache },
 			authorize: async () => ({ auth }),
 		},
-	}) as unknown as InterfaceHeld<typeof ModelProviderV5>;
+	}) as unknown as InterfaceHeld<typeof ModelProvider>;
 
 /** Nothing told of the requests sent. */
 const unheard = () => {};
@@ -165,7 +165,7 @@ describe("a bound request (the providers plugin's own kinds)", () => {
 			},
 		};
 		const held = { thing: "P", kind: "pi.providers.anthropic", ref } as unknown as InterfaceHeld<
-			typeof ModelProviderV5
+			typeof ModelProvider
 		>;
 		return { held, asked };
 	};
@@ -282,7 +282,7 @@ describe("a bound request's errors", () => {
 				const h = {
 					...held({ apiKey: "dummy-test-key", headers: { "X-Service": value } }),
 					kind: "pi.providers.compatible",
-				} as InterfaceHeld<typeof ModelProviderV5>;
+				} as InterfaceHeld<typeof ModelProvider>;
 				const model = { ...faux.provider.getModels()[0]!, provider: "P", api, baseUrl: "http://127.0.0.1:1/v1" };
 				const provider = heldProvider(h, {
 					...modelsSource(() => [model]),
@@ -438,9 +438,7 @@ describe("an image or classifier call", () => {
 				return { auth: { apiKey: "secret-key", baseUrl: "https://account.example.invalid" } };
 			},
 		};
-		const h = { thing: "P", kind: "pi.providers.openrouter", ref } as unknown as InterfaceHeld<
-			typeof ModelProviderV5
-		>;
+		const h = { thing: "P", kind: "pi.providers.openrouter", ref } as unknown as InterfaceHeld<typeof ModelProvider>;
 		const { seen, code } = recording("denied for secret-key");
 		const provider = heldProvider(h, { ...source(["draw"], "r1"), code: async () => code });
 		const models = createModels();
@@ -466,7 +464,7 @@ describe("a bound request's errors, as HTTP sent its values", () => {
 			const h = {
 				...held({ apiKey: "demo-key", headers: { "X-Service": value } }),
 				kind: "pi.providers.compatible",
-			} as InterfaceHeld<typeof ModelProviderV5>;
+			} as InterfaceHeld<typeof ModelProvider>;
 			const model = {
 				...faux.provider.getModels()[0]!,
 				provider: "P",

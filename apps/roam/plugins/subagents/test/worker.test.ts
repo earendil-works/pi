@@ -65,9 +65,8 @@ import {
 } from "../../../test/harness-world.ts";
 import { asAgents } from "../../../test/sessions-server.ts";
 import { eventually } from "../../../test/until.ts";
-import { migrateCarrier } from "../legacy.ts";
 import { type SubagentAction, subagentTool } from "../names.ts";
-import { Anchor, carrier, requestOf } from "../tasks.ts";
+import { Anchor, carrier } from "../tasks.ts";
 import { subagentTools } from "../tool.ts";
 import subagentsFacet from "../worker.ts";
 
@@ -1131,63 +1130,6 @@ describe("orphans", () => {
 			async () => (await reopened.durable.getTask(anchor, context))?.state.status,
 			(status) => status === "terminal",
 		);
-	});
-});
-
-describe("a carrier stored by an earlier version", () => {
-	it("migrates by what its checkpoint holds: a plain delivery on today's path, the rest on version 1's own", () => {
-		const author = { kind: "conversation", conversation: "1", name: "main" };
-		const input = { to: 3, name: "old", text: "Old task", author, first: false, steer: true };
-		const kept = { to: 3, name: "old", text: "Old task", author, first: false };
-		const once = { reply: true };
-		const outcome = { state: "answered", text: "Done." };
-		const target = { main: "1", run: "a9" };
-		for (const [from, checkpoint] of [
-			[{ phase: "setup" }, { phase: "setup" }],
-			[{ phase: "deliver" }, { phase: "deliver" }],
-			[
-				{ phase: "settled", attempt: 1, joined: 7 },
-				{ phase: "v1settled", attempt: 1, joined: 7 },
-			],
-			[
-				{ phase: "report", outcome, target },
-				{ phase: "v1report", outcome, target },
-			],
-			[
-				{ phase: "handed", outcome, target, waiter: 12 },
-				{ phase: "v1handed", outcome, target, waiter: 12 },
-			],
-		] as const)
-			assert.deepEqual(migrateCarrier(input, from, 1), { input: kept, checkpoint }, from.phase);
-		for (const [from, checkpoint] of [
-			[{ phase: "deliver" }, { phase: "v1deliver", once }],
-			[
-				{ phase: "settled", attempt: 2 },
-				{ phase: "v1settled", attempt: 2, once },
-			],
-			[{ phase: "ask" }, { phase: "v1ask", once }],
-		] as const)
-			assert.deepEqual(
-				migrateCarrier({ ...input, once }, from, 1),
-				{ input: kept, checkpoint },
-				`one-shot ${from.phase}`,
-			);
-	});
-
-	it("version 2's keep their first request id, admitted once with what the spawn submitted", () => {
-		const input = {
-			to: 3,
-			name: "two",
-			text: "Task",
-			author: { kind: "conversation", conversation: "1", name: "main" },
-			first: true,
-		};
-		assert.deepEqual(migrateCarrier(input, { phase: "settled" }, 2), {
-			input: { ...input, plainRequest: true },
-			checkpoint: { phase: "settled", attempt: 1 },
-		});
-		assert.equal(requestOf(5 as never, { plainRequest: true }, 1), "subagent:5");
-		assert.equal(requestOf(5 as never, {}, 1), "subagent:5:1", "version 1's, and today's");
 	});
 });
 

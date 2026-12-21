@@ -41,7 +41,7 @@ export type ShellVariableFollower = {
 export const ShellVariableFollowers = shellEnvPlugin.registry<
 	readonly ShellVariableFollower[],
 	ReadonlyMap<string, TableItem<ShellVariableFollower>>
->("followers", { version: 2 });
+>("followers", { version: 1 });
 
 /**
  * The login shell's environment on the server's machine, one object for the server. It follows the variables its followers
@@ -49,8 +49,7 @@ export const ShellVariableFollowers = shellEnvPlugin.registry<
  * of the startup files it read (Windows: of its registry's environment), never on a clock. Server code only.
  */
 export const ShellEnv = shellEnvPlugin.local("env", {
-	// 4: no `read` (the login import's one-off read): its followers are told the values.
-	version: 4,
+	version: 1,
 	params: {},
 	members: {},
 });

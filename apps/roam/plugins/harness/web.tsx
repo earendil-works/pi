@@ -11,7 +11,7 @@ import {
 	thingPage,
 } from "@earendil-works/pi-roam/v1/web";
 import { toolCard } from "@earendil-works/pi-roam/v1/web/transcript";
-import { AgentToolsV1 } from "./agent-tools-interface.ts";
+import { AgentTools } from "./agent-tools-interface.ts";
 import { ARCHIVE_CARD, ARCHIVE_TOOL, RESTORE_CARD, RESTORE_TOOL } from "./archive-card.ts";
 import { CodemodeKind } from "./codemode-kind.ts";
 import { CodemodeMake, CodemodeSettings } from "./codemode-settings.tsx";
@@ -51,7 +51,7 @@ import { switchesPage } from "./tool-switches-page.tsx";
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 	// Every kind giving the agents tools is configuration, shared through its place: no Share on its face.
-	interfaceHeading(self, AgentToolsV1, {
+	interfaceHeading(self, AgentTools, {
 		title: messages.message("agentTools"),
 		icon: SmartToyIcon,
 		face: { share: false },

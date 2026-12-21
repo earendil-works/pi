@@ -56,9 +56,7 @@ export type TrackProgress = Static<typeof TrackProgress>;
  * removed, and answers it; `reach` records the step reached; `finish` that the track's end was reached.
  */
 export const Onboarding = onboardingPlugin.remote("tracks", {
-	// 2: the craft track and the steps share (as a step), project, instructions and plugins gone. 3: restart gone.
-	// 4: `startedAt`. 5: `startedAt` gone.
-	version: 5,
+	version: 1,
 	params: {},
 	hostAddress: () => Server(),
 	// An owner-only object's admission carries no data.

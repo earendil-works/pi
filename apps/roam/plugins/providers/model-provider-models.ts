@@ -1,6 +1,6 @@
 // One model provider's models on the server (`ModelProviderModels`, target §14), shared by every session and page.
 // Its rows are the thing's own `models` list read as the server through the interface, at the version a session's
-// worker holds (`ModelProviderV5`), so any kind implementing it lists its models the same way, and a kind too old for
+// worker holds (`ModelProvider`), so any kind implementing it lists its models the same way, and a kind too old for
 // the worker to run is refused here (`interface_version`, reported once) and lists none. The list is followed only
 // while read, each change told as splices, so an unchanged model sends nothing. While the thing is removed or its place
 // archived it lists no models (and keeps the provider's last name and refresh), no failure.
@@ -39,7 +39,7 @@ import {
 	withCancel,
 } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime, Things, thingAs } from "@earendil-works/pi-roam/v1/server";
-import { type ModelInfo, type ModelProviderInfo, ModelProviderV5, ModelsRefreshedAt, ProviderId } from "./contract.ts";
+import { type ModelInfo, ModelProvider, type ModelProviderInfo, ModelsRefreshedAt, ProviderId } from "./contract.ts";
 import { ModelRows } from "./model-rows.ts";
 import { ModelProviderAccount } from "./own.server.ts";
 import { accountTypeOf, ModelProviderModels } from "./own.ts";
@@ -53,8 +53,7 @@ import { providersPlugin } from "./plugin.ts";
  * member (`rows`) the remote object lists.
  */
 export const ProviderModelRows = providersPlugin.local("provider-model-rows", {
-	// `defined`: which composition its account's definitions are (this plugin's kinds).
-	version: 4,
+	version: 1,
 	params: { provider: ProviderId },
 	members: { providerName: str(), refreshedAt: ModelsRefreshedAt, defined: str(), rows: ModelRows },
 });
@@ -63,10 +62,10 @@ export const ProviderModelRows = providersPlugin.local("provider-model-rows", {
 export function serveModelProviderModels(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(ProviderModelRows, ({ provider }, self) => {
 		const runtime = self.registry(ServerRuntime);
-		const asProvider = thingAs(self, ModelProviderV5);
+		const asProvider = thingAs(self, ModelProvider);
 		/** `read` of the thing, held as the server for as long as `lifetime` lasts. */
 		const heldThing = async <T>(
-			read: (ref: InterfaceRef<typeof ModelProviderV5>) => Watchable<T>,
+			read: (ref: InterfaceRef<typeof ModelProvider>) => Watchable<T>,
 			lifetime: Context,
 		): Promise<Watchable<T>> => {
 			const held = Promise.withResolvers<Watchable<T>>();
@@ -159,7 +158,7 @@ export function serveModelProviderModels(host: FacetHost<PiRoamPrincipal>): void
 		 * the server's hold while removed or its place archived, `forbidden`: no failure); while not given, its last
 		 * value, `none` before it had one, and attached anew once it is given again.
 		 */
-		const followed = <T>(read: (ref: InterfaceRef<typeof ModelProviderV5>) => Watchable<T>, none: T) => {
+		const followed = <T>(read: (ref: InterfaceRef<typeof ModelProvider>) => Watchable<T>, none: T) => {
 			let last = none;
 			return self.follow<boolean, T>(given, async (isGiven, observer, context) => {
 				if (!isGiven) return { value: last, detach: () => {} };

@@ -30,9 +30,9 @@ import {
 	untilAborted,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { MachineV1 } from "@earendil-works/pi-roam/v1/environments";
+import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import { conversationKey } from "@earendil-works/pi-roam/v1/harness";
-import { ModelProviderV2 } from "@earendil-works/pi-roam/v1/providers";
+import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import { OneThing, Things } from "@earendil-works/pi-roam/v1/server";
 import { builtInPlugin, ids, pluginFacet, ROOT_CONVERSATION, within } from "@earendil-works/pi-roam/v1/testing";
 import {
@@ -251,7 +251,7 @@ describe("the settings", () => {
 		const settings = await worker.host.registry(SessionSettings, context);
 		const first = await until(settings, (value) => value !== undefined, within("the settings", context));
 		assert.deepEqual([first?.ended, known(first)?.model], [false, null]);
-		const model = { provider: ids.thing("p1", ModelProviderV2), model: ids.model("m1"), thinking: "low" } as const;
+		const model = { provider: ids.thing("p1", ModelProvider), model: ids.model("m1"), thinking: "low" } as const;
 		await s.store.setModel({ agentThing: agent, model }, context);
 		await until(settings, (value) => known(value)?.model?.model === "m1", within("the model", context));
 		await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: true }, context);
@@ -267,7 +267,7 @@ describe("the settings", () => {
 		const worker = await workerOf(session);
 		const settings = await worker.host.registry(SessionSettings, context);
 		await until(settings, (value) => value !== undefined, within("the settings", context));
-		const location = { machine: ids.thing("box", MachineV1), folder: ids.folder("/w") };
+		const location = { machine: ids.thing("box", Machine), folder: ids.folder("/w") };
 		await s.store.moveLocation({ agentThing: agent, conversation: ROOT_CONVERSATION, location }, context);
 		const moved = await until(
 			settings,
@@ -278,7 +278,7 @@ describe("the settings", () => {
 			conversation: ROOT_CONVERSATION,
 			location,
 		});
-		const model = { provider: ids.thing("p1", ModelProviderV2), model: ids.model("m1"), thinking: "low" } as const;
+		const model = { provider: ids.thing("p1", ModelProvider), model: ids.model("m1"), thinking: "low" } as const;
 		await s.store.setModel({ agentThing: agent, model }, context);
 		const defaults = await until(
 			settings,
@@ -415,7 +415,7 @@ describe("an archive freezes the session's work", () => {
 				await until(own.state, (state) => state.kind === "failed", within("the second denial", context));
 				await worker.reload(SESSIONS, context);
 				await until(settings, (value) => value?.ended === true, within("ended after the reload", context));
-				const location = { machine: ids.thing("box", MachineV1), folder: ids.folder("/w") };
+				const location = { machine: ids.thing("box", Machine), folder: ids.folder("/w") };
 				await s.store.moveLocation({ agentThing: agent, conversation: ROOT_CONVERSATION, location }, context);
 				await archive(false);
 				await until(
@@ -482,7 +482,7 @@ describe("an archive freezes the session's work", () => {
 					await s.store.moveLocation(
 						{
 							agentThing: agent,
-							location: { machine: ids.thing("box", MachineV1), folder: ids.folder("/restored") },
+							location: { machine: ids.thing("box", Machine), folder: ids.folder("/restored") },
 						},
 						context,
 					);
@@ -1083,7 +1083,7 @@ describe("the settings while their members open", () => {
 				assert.equal(first, "ended");
 				await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: false }, context);
 				await until(settings, (value) => value?.ended === false, within("the restore", context));
-				const location = { machine: ids.thing("box", MachineV1), folder: ids.folder("/w") };
+				const location = { machine: ids.thing("box", Machine), folder: ids.folder("/w") };
 				await s.store.moveLocation({ agentThing: agent, conversation: ROOT_CONVERSATION, location }, context);
 				await until(
 					settings,
@@ -1565,7 +1565,7 @@ describe("reloads while in use", () => {
 		await worker.reload(SESSIONS, context);
 		await until(held, (value) => (value?.things.get(slot)?.length ?? 0) > 0, within("the holding again", context));
 		const settings = await worker.host.registry(SessionSettings, context);
-		const model = { provider: ids.thing("p1", ModelProviderV2), model: ids.model("m9"), thinking: "low" } as const;
+		const model = { provider: ids.thing("p1", ModelProvider), model: ids.model("m9"), thinking: "low" } as const;
 		await s.store.setModel({ agentThing: agent, model }, context);
 		await until(
 			settings,
@@ -1635,7 +1635,7 @@ describe("reloads while in use", () => {
 		const settings = await worker.host.registry(SessionSettings, context);
 		await until(settings, (value) => value !== undefined, within("the settings", context));
 		await s.n.world.reload(SESSIONS, context);
-		const model = { provider: ids.thing("p1", ModelProviderV2), model: ids.model("m8"), thinking: "low" } as const;
+		const model = { provider: ids.thing("p1", ModelProvider), model: ids.model("m8"), thinking: "low" } as const;
 		await s.store.setModel({ agentThing: agent, model }, context);
 		await until(
 			settings,

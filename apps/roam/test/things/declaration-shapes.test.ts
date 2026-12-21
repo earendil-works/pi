@@ -29,13 +29,13 @@ const environmentsPlugin = plugin("pi.environments");
 const providersPlugin = plugin("pi.providers");
 
 const label = (key: string) => ({ namespace: "t", key, params: [] });
-const MachineV1 = environmentsPlugin.interface("machine", {
+const Machine = environmentsPlugin.interface("machine", {
 	version: 1,
 	state: { status: oneOf("ready", "unavailable") },
 	ticks: { use: { label: label("use"), for: "people" }, work: { label: label("work"), for: "agents" } },
 });
 const ThisDevice = environmentsPlugin.thing("this-device", {
-	implements: MachineV1,
+	implements: Machine,
 	version: 1,
 	seed: { name: "This device", input: {} },
 	input: obj({}),
@@ -48,7 +48,7 @@ export const worker = defineFacet((host, self) => {
 	self.contribute(MachineEnvs, [{ kind: ThisDevice.name, env: async () => "" }]);
 	contribute(host, "pi.environments.machine-part", (part) => {
 		const envs = part.registry(MachineEnvs);
-		thingHarness(part, MachineV1, (things) => ({
+		thingHarness(part, Machine, (things) => ({
 			description: String(things.filter((h) => envs.value.has(h.kind)).length),
 		}));
 	});

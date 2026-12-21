@@ -3,10 +3,10 @@
 
 import { constant, defineFacet } from "@earendil-works/pi-roam/v1";
 import { thingInterface, thingServer } from "@earendil-works/pi-roam/v1/server";
-import { CardKind, ShapeV1, TagKind } from "./contract.ts";
+import { CardKind, Shape, TagKind } from "./contract.ts";
 
 export default defineFacet((host) => {
-	thingInterface(host, ShapeV1);
+	thingInterface(host, Shape);
 	thingServer(host, CardKind, { implement: () => ({ size: constant("") }) });
 	thingServer(host, TagKind, { implement: () => ({}) });
 });

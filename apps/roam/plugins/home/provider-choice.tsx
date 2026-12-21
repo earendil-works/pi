@@ -12,7 +12,7 @@
 
 import type { IdOf, KindName, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { type AttemptId, flowOf } from "@earendil-works/pi-roam/v1/auth";
-import { BUILT_IN_PROVIDERS, builtInKindOf, ModelProviderV5 } from "@earendil-works/pi-roam/v1/providers";
+import { BUILT_IN_PROVIDERS, builtInKindOf, ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import { RadiusAccount, RadiusModels } from "@earendil-works/pi-roam/v1/radius";
 import {
 	AddThing,
@@ -107,7 +107,7 @@ export function ProviderChoice({ pi, radius, models, onSignedIn }: ProviderChoic
 				</SignInResume>
 				{adding ? (
 					<AddThing
-						kind={ModelProviderV5}
+						kind={ModelProvider}
 						onAdded={() => {
 							setAdding(false);
 							onSignedIn(NO_SOURCE);

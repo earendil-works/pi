@@ -28,7 +28,7 @@ import {
 import { callerKey, callerOfPrincipal, Gives, givesTo, NEW_AGENTS } from "@earendil-works/pi-roam/v1/server";
 import { accessOfTicks } from "./access.ts";
 import { type MachineAnswer, MachineConnections } from "./contract.server.ts";
-import { MachineRow, Machines, MachineV1 } from "./contract.ts";
+import { Machine, MachineRow, Machines } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { environmentsPlugin } from "./plugin.ts";
 
@@ -43,8 +43,7 @@ const MachineOrder = ordered(MachineRow, { key: ["machine"], order: ["sortName",
  * machine rule reads a party of `audience` (a person's Use and Read, an agent's Work).
  */
 const MachineRows = environmentsPlugin.local("machine-rows", {
-	// 2: `audience` in place of the tick asked, for a row's `access`.
-	version: 2,
+	version: 1,
 	params: { workspace: WorkspaceId, callerKey: CallerKey, audience: oneOf("people", "agents") },
 	members: { rows: MachineOrder },
 });
@@ -109,7 +108,7 @@ function accessOf(mine: Answers, agents: Answers, audience: Audience): Access[] 
 	const machines = Object.entries(mine).flatMap(([thing, answer]) => {
 		// The answers are keyed by thing id: `Object.entries` gives the key as text.
 		const { kind, implements: face } = answer;
-		const machine = idOf(MachineV1, { thing: thing as ThingId, kind, implements: face });
+		const machine = idOf(Machine, { thing: thing as ThingId, kind, implements: face });
 		if (machine === undefined) return [];
 		return [
 			{

@@ -13,7 +13,7 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, sessionOf, until, type WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { MachineV1, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import { Machine, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { makeWorkspace, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
 import {
 	BROWSER_SKIP,
@@ -55,7 +55,7 @@ function madeAt(server: OpenedPage["server"], folder: string) {
 		const things = await ctx.get(Things, {});
 		const pi = await things.pi({}, ctx);
 		const by = (await owner(server, ctx)).person;
-		const machine = ids.thing(device, MachineV1);
+		const machine = ids.thing(device, Machine);
 		const location = { machine, folder: ids.folder(folder) };
 		const { workspace } = await makeWorkspace(
 			things,

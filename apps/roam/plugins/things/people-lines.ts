@@ -14,7 +14,7 @@ import { page } from "./page-messages.ts";
 export type PeopleTexts = {
 	/**
 	 * "Managed by Family" (`workspaceName`: the managing workspace's name, `undefined` off the reader's paths), the
-	 * owners, a share's, a provider's, a plugin's.
+	 * owners, a share's, a plugin's or its named source's (a provider's, a roster's).
 	 */
 	manager(managedBy: ManagedBy, workspaceName: string | undefined): string;
 	/** The displayed name of a plugin that manages roster entries. */
@@ -33,9 +33,11 @@ export function usePeopleTexts(plugins: readonly PluginName[]): PeopleTexts {
 	// One object while the language and the plugins' titles stay.
 	return useMemo((): PeopleTexts => {
 		const pluginTitle = (plugin: PluginName) => shown?.get(plugin)?.title ?? plugin;
-		const providerTitle = (name: string) => {
-			const plugin = groupRosterPlugin(name);
-			return plugin === undefined ? name : pluginTitle(plugin);
+		// A plugin's named source (a sign-in provider's, a roster's) by its roster plugin's title, else by its name.
+		const sourceTitle = (by: Extract<ManagedBy, { readonly kind: "plugin" }>) => {
+			if (by.name === undefined) return pluginTitle(by.plugin);
+			const plugin = groupRosterPlugin(by);
+			return plugin === undefined ? by.name : pluginTitle(plugin);
 		};
 		return {
 			pluginTitle,
@@ -45,10 +47,8 @@ export function usePeopleTexts(plugins: readonly PluginName[]): PeopleTexts {
 						return t("managedByOwners");
 					case "workspace":
 						return workspaceName === undefined ? t("managedElsewhere") : t("managedByNamed", workspaceName);
-					case "provider":
-						return t("managedByProvider", providerTitle(managedBy.name));
 					case "plugin":
-						return t("managedByProvider", pluginTitle(managedBy.plugin));
+						return t("managedByProvider", sourceTitle(managedBy));
 				}
 			},
 			sources: (sources) => {
@@ -63,11 +63,8 @@ export function usePeopleTexts(plugins: readonly PluginName[]): PeopleTexts {
 						case "thing":
 							texts.add(t("throughShare"));
 							break;
-						case "provider":
-							texts.add(t("fromSource", providerTitle(source.name)));
-							break;
 						case "plugin":
-							texts.add(t("fromSource", pluginTitle(source.plugin)));
+							texts.add(t("fromSource", sourceTitle(source)));
 							break;
 					}
 				}
@@ -82,19 +79,14 @@ export function useManagerTexts(managedBy: ManagedBy | undefined): PeopleTexts {
 	return usePeopleTexts(useMemo(() => (managedBy === undefined ? [] : pluginsNamedBy([managedBy], [])), [managedBy]));
 }
 
-/** The plugins that `managers` and `sources` name (a plugin, or a provider's plugin), each once, sorted. */
+/** The plugins that `managers` and `sources` name (a plugin, or a roster's plugin), each once, sorted. */
 export function pluginsNamedBy(managers: readonly ManagedBy[], sources: readonly Source[]): PluginName[] {
 	const names = new Set<PluginName>();
 	const add = (plugin: PluginName | undefined) => {
 		if (plugin !== undefined) names.add(plugin);
 	};
-	for (const managedBy of managers) {
-		if (managedBy.kind === "plugin") add(managedBy.plugin);
-		if (managedBy.kind === "provider") add(groupRosterPlugin(managedBy.name));
-	}
-	for (const source of sources) {
-		if (source.kind === "plugin") add(source.plugin);
-		if (source.kind === "provider") add(groupRosterPlugin(source.name));
+	for (const by of [...managers, ...sources]) {
+		if (by.kind === "plugin") add(by.name === undefined ? by.plugin : groupRosterPlugin(by));
 	}
 	return [...names].sort();
 }

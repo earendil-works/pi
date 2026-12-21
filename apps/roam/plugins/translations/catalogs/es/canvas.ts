@@ -11,7 +11,6 @@ export const catalog = {
 		tickRead: "Ver",
 		tickDraw: "Dibujar",
 		tickWipe: "Vaciar el tablero",
-		tickSnapshot: "Guardar instantáneas",
 		fullItems: (max: number) =>
 			`Este tablero está lleno: admite como máximo ${formatNumber(max)} elementos. Borra algunos para añadir más.`,
 		fullPoints: (max: number) =>

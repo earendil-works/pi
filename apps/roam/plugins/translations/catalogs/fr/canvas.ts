@@ -11,7 +11,6 @@ export const catalog = {
 		tickRead: "Voir",
 		tickDraw: "Dessiner",
 		tickWipe: "Vider le tableau",
-		tickSnapshot: "Conserver des instantanés",
 		fullItems: (max: number) =>
 			`Ce tableau est plein : il contient au plus ${formatNumber(max)} éléments. Effacez-en quelques-uns pour en ajouter d’autres.`,
 		fullPoints: (max: number) =>

@@ -9,7 +9,6 @@ import {
 	epochNow,
 	epochPlus,
 	eq,
-	evolveTable,
 	type FacetHost,
 	FolderColumn,
 	int,
@@ -81,8 +80,7 @@ export type CallBegun = Static<typeof CallBegun>;
 
 /** Every session's terminals and the agents' keyed calls; their named queries and every write. */
 export const TerminalsStore = terminalsPlugin.local("store", {
-	// 2: a folder or path in either system's spelling (`FolderPath`: a Windows one too).
-	version: 2,
+	version: 1,
 	params: {},
 	members: {
 		/** Session `session`'s terminals as its list shows them, oldest first. */
@@ -124,22 +122,19 @@ export const TerminalsStore = terminalsPlugin.local("store", {
 /** A terminal's id as a column (columns carry no bounds: the arguments' schemas check them). */
 const TerminalColumn = str<TerminalId>();
 
-/** One row per terminal. Index `by_opened`: a session's terminals in the order they opened. */
-export const TerminalsV1 = terminalsPlugin.table("terminals", {
+/**
+ * One row per terminal, its location stored without pattern or bounds (a column takes none: the wire's `Location`
+ * checks them), so a folder in either system's spelling. Index `by_opened`: a session's terminals in the order they
+ * opened.
+ */
+const Terminals = terminalsPlugin.table("terminals", {
 	version: 1,
 	columns: {
 		session: SessionId,
 		terminal: TerminalColumn,
 		number: int(),
 		name: str(),
-		// Version 1's cell, frozen: a POSIX folder only.
-		location: json(
-			obj({
-				machine: str<MachineId>({ min: 1, max: 200 }),
-				folder: str({ min: 1, max: 4096, pattern: "^/" }),
-			}),
-			{ version: 1 },
-		),
+		location: json(obj({ machine: str<MachineId>(), folder: FolderColumn }), { version: 1 }),
 		opener: json(Caller, { version: 1 }),
 		openedAt: EpochMs,
 		run: json(TerminalRun, { version: 1 }),
@@ -149,21 +144,6 @@ export const TerminalsV1 = terminalsPlugin.table("terminals", {
 	key: ["session", "terminal"],
 	indexes: { by_opened: ["session", "openedAt"] },
 });
-
-/**
- * One row per terminal (see `TerminalsV1`), version 2: its location stored without pattern or bounds (a column takes
- * none: the wire's `Location` checks them), so a folder in either system's spelling; a version 1 cell is one already.
- */
-const Terminals = evolveTable(TerminalsV1, (t) =>
-	t.json(
-		"location",
-		// A version 1 cell passed its stricter schema when it was written: a value of this one too.
-		json(obj({ machine: str<MachineId>(), folder: FolderColumn }), {
-			version: 2,
-			migrate: (old) => old as Location,
-		}),
-	),
-);
 
 /** One row per keyed call of the agents. Index `by_time`: a session's calls by when they began. */
 const Calls = terminalsPlugin.table("calls", {

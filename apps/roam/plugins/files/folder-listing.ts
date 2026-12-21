@@ -75,8 +75,7 @@ const Within = oneOf("machine", "place");
  * folders and its uploads folder fails its read and lists nothing.
  */
 const FolderRows = filesPlugin.local("folder-rows", {
-	// 2: a path in either system's spelling (`FilePath`: a Windows one too); 3: `hidden`; 4: `within`.
-	version: 4,
+	version: 1,
 	params: {
 		workspace: WorkspaceId,
 		machine: MachineId,

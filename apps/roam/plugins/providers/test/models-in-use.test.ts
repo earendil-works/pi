@@ -51,8 +51,7 @@ import { CacheWarming } from "../cache-warming.ts";
 import {
 	builtInModelProviders,
 	type ModelId,
-	ModelProviderV2,
-	type ModelProviderV4,
+	ModelProvider,
 	NO_CONFIG,
 	type ProviderId,
 	SessionModels,
@@ -77,7 +76,7 @@ afterEach(() => s.close());
 /** What one case gets: the session's id, the held model provider, two of its models, and the case's own parts. */
 type Case = {
 	readonly session: SessionId;
-	readonly held: InterfaceHeld<typeof ModelProviderV4>;
+	readonly held: InterfaceHeld<typeof ModelProvider>;
 	readonly models: readonly ModelId[];
 	readonly ctx: Ctx<PiRoamPrincipal>;
 };
@@ -93,12 +92,12 @@ async function withSession<T>(fn: (c: Case) => Promise<T>): Promise<T> {
 	return s.host.root(
 		async (ctx) => {
 			const ref = await ctx.get(Anthropic.contract, { workspace: session, thing });
-			const held: InterfaceHeld<typeof ModelProviderV4> = {
+			const held: InterfaceHeld<typeof ModelProvider> = {
 				thing,
 				workspace: session,
 				depth: 0,
 				kind: Anthropic.name,
-				implements: ModelProviderV2.name,
+				implements: ModelProvider.name,
 				ref,
 				granted: ref.granted,
 			};
@@ -367,7 +366,7 @@ function settable<T>(initial: T) {
 const STAND_IN = ids.session("s");
 
 /** The stand-in session's model provider. */
-const P = ids.thing("P", ModelProviderV2);
+const P = ids.thing("P", ModelProvider);
 
 /**
  * The models in use over a stand-in session: `SessionModels` listing provider `P` (complete), its rows offering `rows`,
@@ -887,7 +886,7 @@ describe("a request whose configuration moves while its key resolves", () => {
 /** What a worker-level case gets: its session's held provider, the store, a folder of its own and its requests. */
 type Requests = {
 	readonly session: SessionId;
-	readonly held: InterfaceHeld<typeof ModelProviderV4>;
+	readonly held: InterfaceHeld<typeof ModelProvider>;
 	readonly store: Reference<typeof ModelProviderStore>;
 	readonly account: Reference<typeof ModelProviderAccount>;
 	readonly code: ReturnType<typeof recordingCode>;

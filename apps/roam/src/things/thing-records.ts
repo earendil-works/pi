@@ -12,7 +12,6 @@ import {
 	type PluginName,
 	query,
 	type Static,
-	type TableOf,
 	type ThingId,
 	type Tx,
 } from "@earendil-works/pi-roam/v1";
@@ -23,7 +22,7 @@ import {
 	ThingRecords,
 	ThingsStore,
 } from "./contract.server.ts";
-import { NOT_ARCHIVED, PendingSecretsV1, ThingRecords as RecordsTable, SECRETS_OWNER, type Tables } from "./tables.ts";
+import { NOT_ARCHIVED, ThingRecords as RecordsTable, type Tables } from "./tables.ts";
 
 type CommitResult = Static<typeof RecordCommitResult>;
 type ReserveResult = Static<typeof RecordReserveResult>;
@@ -158,22 +157,4 @@ class RecordWriteChanged extends Error {}
 export function refusedRecordWrite(error: unknown): typeof CHANGED {
 	if (error instanceof RecordWriteChanged) return CHANGED;
 	throw error;
-}
-
-/**
- * Moves version 1's uncommitted secret writes (`PendingSecretsV1`) into the records, in `tx`, as the secrets plugin's
- * uncommitted records (`committed: false`), where later versions keep them; moves none after the first run (nothing
- * writes the old table).
- */
-export async function movePendingSecrets(
-	records: Tables["records"],
-	pendingV1: TableOf<typeof PendingSecretsV1>,
-	tx: Tx,
-): Promise<void> {
-	const pending: { token: string; thing: ThingId }[] = [];
-	for await (const { token, thing } of tx.rows(pendingV1, query(PendingSecretsV1))) pending.push({ token, thing });
-	for (const { token, thing } of pending) {
-		tx.put(records, { owner: SECRETS_OWNER, token, thing, committed: false });
-		tx.delete(pendingV1, { token });
-	}
 }

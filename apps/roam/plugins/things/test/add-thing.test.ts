@@ -16,7 +16,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { QUERY_MAX } from "@earendil-works/pi-roam/v1";
-import { AgentToolsV1 } from "@earendil-works/pi-roam/v1/harness";
+import { AgentTools } from "@earendil-works/pi-roam/v1/harness";
 import { BROWSER_SKIP, ids, type PageWorld, PHONE, pageWorld } from "@earendil-works/pi-roam/v1/testing";
 import { TRACK_TRAVERSALS, TRAVERSALS_SETTLED } from "../../../test/held-traversals.ts";
 import {
@@ -191,7 +191,7 @@ const PLACE = "pi.test-places.place";
 const PROVIDER = "pi.providers.model-provider";
 const ANTHROPIC = "pi.providers.anthropic";
 const TOOLS = "pi.tools.coding";
-const AGENT_TOOLS = `[data-things-interface="${AgentToolsV1.name}"]`;
+const AGENT_TOOLS = `[data-things-interface="${AgentTools.name}"]`;
 const BOARD = "pi.canvas.board";
 const WIDGET = "pi.html-widgets.widget";
 const DOCUMENT = "pi.markdown-documents.document";
@@ -420,7 +420,7 @@ describe("the add sheet in a session", { skip: BROWSER_SKIP }, () => {
 				);
 				// Through Agent tools to a kind's make step and back: the fold still open.
 				await browser.click(tools);
-				await browser.click(`[data-things-interface-step="${AgentToolsV1.name}"] [data-things-make="${TOOLS}"]`);
+				await browser.click(`[data-things-interface-step="${AgentTools.name}"] [data-things-make="${TOOLS}"]`);
 				// As with sign-in, wait for the form to load before aiming at the centred dialog's Back button.
 				await w.shows(`[data-things-make-step="${TOOLS}"] [data-things-make-go]:enabled`);
 				assert.ok(
@@ -432,7 +432,7 @@ describe("the add sheet in a session", { skip: BROWSER_SKIP }, () => {
 					})()`),
 					"the Make footer spans the sheet, its button stays inset",
 				);
-				await backThroughGroup(w, AgentToolsV1.name);
+				await backThroughGroup(w, AgentTools.name);
 				await w.shows(tools);
 				// The search ignores the fold: the matching kind in Things, marked; the fold's row gone.
 				await browser.type("[data-things-add-query]", "coding");

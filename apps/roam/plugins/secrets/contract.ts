@@ -9,14 +9,14 @@ export { messages } from "./messages.ts";
 export { VaultSettingsKind } from "./vault-settings.ts";
 
 /** Implemented by each vault kind; Secrets stores its encrypted values separately. */
-export const VaultV1 = secretsPlugin.interface("vault", {
+export const Vault = secretsPlugin.interface("vault", {
 	version: 1,
 	ticks: {},
 });
 
 /** File-backed custodians; Pi seeds its built-in key vault. */
 export const FileVaultKind = secretsPlugin.thing("file", {
-	implements: VaultV1,
+	implements: Vault,
 	version: 1,
 	seed: { name: "Built-in key vault", input: {} },
 	input: obj({}),

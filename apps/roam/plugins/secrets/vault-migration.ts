@@ -28,7 +28,7 @@ type Values = Reference<typeof EncryptedValueStore>;
 
 /** Server-private control for migration to a newly made vault Thing. */
 export const VaultMigration = secretsPlugin.local("vault-migration", {
-	version: 2,
+	version: 1,
 	params: {},
 	members: {
 		status: method(obj({}), VaultSelection),

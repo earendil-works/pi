@@ -20,7 +20,7 @@ import { fileURLToPath } from "node:url";
 import { crc32, deflateSync } from "node:zlib";
 import { BACKGROUND_CONTEXT as context, sessionOf, until, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
-import { type MachineId, MachineV1, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import { Machine, type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { OneThing } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
@@ -122,7 +122,7 @@ async function mentionWorld(viewport: Viewport, opened: Opened = "session"): Pro
 	await writeFile(join(dir, "src", "app.ts"), "export const app = 1;");
 	await writeFile(join(dir, "zqabc.txt"), "burst");
 	await writeFile(join(dir, "shot.png"), png(SHOT.width, SHOT.height));
-	const made = { path: [] as WorkspaceId[], device: ids.thing("", MachineV1) };
+	const made = { path: [] as WorkspaceId[], device: ids.thing("", Machine) };
 	const page = await openPage(
 		{
 			plugins: [TEST_MODEL_PROVIDER, ANSWER],

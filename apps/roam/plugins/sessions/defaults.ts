@@ -1,18 +1,15 @@
 // The session defaults on the server (`pi.sessions.defaults`, target §20): each defaults thing's values, one row each.
 // The things its values name (a location's machine, a model's provider) are indexed columns, so a move's report counts
 // the defaults naming a thing without reading every row. A folder is placed on its machine before it is written (the
-// folder as the machine spells it). A stored location has no pattern or bounds (a Windows folder too); version 1's
-// cells, a POSIX folder only, are read as they are. From version 3 a location is a choice (`LocationChoice`): a folder,
-// or a scratch folder made for each session; an older cell's folder is a folder choice, and its `null` (This device's
-// home then) is read as the first choice, a scratch folder on This device. Pi's defaults take values from the config
-// files (`defaults-policy.ts`).
+// folder as the machine spells it). A stored location has no pattern or bounds (a Windows folder too). A location is a
+// choice (`LocationChoice`): a folder, or a scratch folder made for each session; `null` is the first choice, a scratch
+// folder on This device. Pi's defaults take values from the config files (`defaults-policy.ts`).
 
 import {
 	arr,
 	bool,
 	type Ctx,
 	eq,
-	evolveTable,
 	type FacetHost,
 	idOf,
 	inArray,
@@ -25,7 +22,6 @@ import {
 	type PiRoamPrincipal,
 	queries,
 	query,
-	type Schema,
 	type Static,
 	str,
 	ThingId,
@@ -53,44 +49,7 @@ import { convertDefaults, DEFAULTS_FILE_FIELDS } from "./defaults-policy.ts";
 import { messages } from "./messages.ts";
 import { withPlacedChoice } from "./placed-fields.ts";
 import { sessionsPlugin } from "./plugin.ts";
-import { LocationOrNullV1, NO_MACHINE, providerOf, StoredLocation, StoredLocationOrNull } from "./tables.ts";
-
-/** The defaults (`SessionDefaults`) as a cell stores them, with `location` as its location's schema. */
-function storedDefaults<L>(location: Schema<L>) {
-	return obj({ model: ModelChoiceOrNull, location, shared: bool(), opensWith: ViewOrNull });
-}
-
-/**
- * Each defaults thing's values, and the things they name (`machine`, `provider`: `NO_MACHINE`, `NO_PROVIDER` for none;
- * indexes `by_machine`, `by_provider`).
- */
-export const RowsV1 = sessionsPlugin.table("defaults", {
-	version: 1,
-	columns: {
-		sessionDefaults: SessionDefaultsId,
-		// As version 1 stores them: a POSIX folder only.
-		defaults: json(storedDefaults(LocationOrNullV1), { version: 1 }),
-		machine: str<MachineId>(),
-		provider: str<ProviderId>(),
-	},
-	key: ["sessionDefaults"],
-	indexes: { by_machine: ["machine", "sessionDefaults"], by_provider: ["provider", "sessionDefaults"] },
-});
-
-/** The defaults as a version 2 cell stores them: a location or `null` (This device's home then). */
-const DefaultsV2 = storedDefaults(StoredLocationOrNull);
-
-/**
- * Each defaults thing's values (see `RowsV1`), version 2: the location stored without pattern or bounds
- * (`StoredLocationOrNull`); a version 1 cell is one already, read as it is.
- */
-export const RowsV2 = evolveTable(RowsV1, (t) =>
-	t.json(
-		"defaults",
-		// A version 1 cell passed its stricter schema when it was written: a value of this one too.
-		json(DefaultsV2, { version: 2, migrate: (old) => old as Static<typeof DefaultsV2> }),
-	),
-);
+import { NO_MACHINE, providerOf, StoredLocation } from "./tables.ts";
 
 /** A location choice as a cell stores it (`LocationChoiceOrNull`), its folder without pattern or bounds. */
 const StoredChoiceOrNull = union([
@@ -99,23 +58,29 @@ const StoredChoiceOrNull = union([
 	nul(),
 ]);
 
+/** The defaults (`SessionDefaults`) as a cell stores them. */
+const StoredDefaults = obj({
+	model: ModelChoiceOrNull,
+	location: StoredChoiceOrNull,
+	shared: bool(),
+	opensWith: ViewOrNull,
+});
+
 /**
- * Each defaults thing's values (see `RowsV2`), version 3: the location a choice (`StoredChoiceOrNull`); an older
- * cell's folder becomes a folder choice, its `null` stays (now the first choice: a scratch folder on This device).
+ * Each defaults thing's values, and the things they name (`machine`, `provider`: `NO_MACHINE`, `NO_PROVIDER` for none;
+ * indexes `by_machine`, `by_provider`).
  */
-const Rows = evolveTable(RowsV2, (t) =>
-	t.json(
-		"defaults",
-		json(storedDefaults(StoredChoiceOrNull), {
-			version: 3,
-			// Versions 1 and 2 passed `storedDefaults(StoredLocationOrNull)` (version 1's a stricter one) when written.
-			migrate: (old) => {
-				const { location, ...rest } = old as Static<typeof DefaultsV2>;
-				return { ...rest, location: location === null ? null : { kind: "folder", location } } as SessionDefaults;
-			},
-		}),
-	),
-);
+const Rows = sessionsPlugin.table("defaults", {
+	version: 1,
+	columns: {
+		sessionDefaults: SessionDefaultsId,
+		defaults: json(StoredDefaults, { version: 1 }),
+		machine: str<MachineId>(),
+		provider: str<ProviderId>(),
+	},
+	key: ["sessionDefaults"],
+	indexes: { by_machine: ["machine", "sessionDefaults"], by_provider: ["provider", "sessionDefaults"] },
+});
 
 /** A defaults thing as a move's report reads it: its id and the things its values name (none: `NO_MACHINE`, ...). */
 export const DefaultsNames = obj({
@@ -132,8 +97,7 @@ const PLACED_FIELDS = { ...DefaultsFields, location: opt(LocationChoiceOrNull) }
 
 /** The defaults things' values: one by thing, and the writes. Server code of this plugin only: it checks no caller. */
 export const DefaultsStore = sessionsPlugin.local("defaults-store", {
-	// 2: a folder or path in either system's spelling (`FolderPath`: a Windows one too); 3: the location a choice.
-	version: 3,
+	version: 1,
 	params: {},
 	members: {
 		/** Defaults thing `sessionDefaults`' values (none: no such thing). */

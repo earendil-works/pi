@@ -141,7 +141,7 @@ export function serveThingsObjects(host: FacetHost<PiRoamPrincipal>): void {
 			createPerson: (args, ctx) => store.createPerson(args, ctx),
 			syncPluginPeople: (args, ctx) => store.syncPluginPeople(args, ctx),
 			syncPluginGroups: (args, ctx) => store.syncPluginGroups(args, ctx),
-			setProviderGroups: (args, ctx) => store.setProviderGroups(args, ctx),
+			setSourceGroups: (args, ctx) => store.setSourceGroups(args, ctx),
 			redeemInvite: (args, ctx) => store.redeemInvite(args, ctx),
 			spendInvite: (args, ctx) => store.spendInvite(args, ctx),
 		};

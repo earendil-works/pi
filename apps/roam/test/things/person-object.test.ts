@@ -10,6 +10,7 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	type GroupId,
+	type ManagedBy,
 	Person,
 	type PersonId,
 	type PiRoamPrincipal,
@@ -212,39 +213,44 @@ describe("a person's groups", () => {
 		const managers = [
 			{ kind: "people" },
 			{ kind: "workspace", workspace: ids.workspace("w1") },
-			{ kind: "provider", name: "radius" },
+			{ kind: "plugin", plugin: ids.plugin("pi.sign-in"), name: "radius" },
 			{ kind: "plugin", plugin: ids.plugin("acme.polls") },
 		] as const;
 		for (const managedBy of managers) {
-			const group = await store.makeGroup({ name: managedBy.kind, managedBy }, context);
+			const group = await store.makeGroup({ name: managerName(managedBy), managedBy }, context);
 			await store.addToGroup({ group, person: leo.person, source: BY }, context);
 		}
 		await holding(leo, leo.person, async (ref, ctx) => {
 			await until(ref.groups, (list) => list.rows.length === managers.length, within("the groups", ctx));
 			assert.deepEqual(
 				Object.fromEntries(ref.groups.value.rows.map((row) => [row.name, row.home])),
-				{ people: pi, workspace: ids.workspace("w1"), provider: pi, plugin: pi },
+				{ people: pi, workspace: ids.workspace("w1"), "plugin radius": pi, plugin: pi },
 				"a group row's home is its managing workspace, else Pi",
 			);
 		});
 	});
 
-	it("reads each manager back from its key: owners, a workspace, a share, a provider, a plugin", async () => {
+	it("reads each manager back from its key: owners, a workspace, a plugin's named source, a plugin", async () => {
 		const leo = await person("Leo");
 		const managers = [
 			{ kind: "people" },
 			{ kind: "workspace", workspace: ids.workspace("w1") },
-			{ kind: "provider", name: "radius" },
+			{ kind: "plugin", plugin: ids.plugin("pi.sign-in"), name: "radius" },
 			{ kind: "plugin", plugin: ids.plugin("acme.polls") },
 		] as const;
 		for (const managedBy of managers) {
-			const group = await store.makeGroup({ name: managedBy.kind, managedBy }, context);
+			const group = await store.makeGroup({ name: managerName(managedBy), managedBy }, context);
 			await store.addToGroup({ group, person: leo.person, source: BY }, context);
 		}
 		await holding(leo, leo.person, async (ref, ctx) => {
 			await until(ref.groups, (list) => list.rows.length === managers.length, within("the groups", ctx));
 			const byName = new Map(ref.groups.value.rows.map((row) => [row.name, row.managedBy]));
-			for (const managedBy of managers) assert.deepEqual(byName.get(managedBy.kind), managedBy);
+			for (const managedBy of managers) assert.deepEqual(byName.get(managerName(managedBy)), managedBy);
 		});
 	});
 });
+
+/** A test group's name for its manager `managedBy`: its kind, and a named source's name. */
+function managerName(managedBy: ManagedBy): string {
+	return managedBy.kind === "plugin" && managedBy.name !== undefined ? `plugin ${managedBy.name}` : managedBy.kind;
+}

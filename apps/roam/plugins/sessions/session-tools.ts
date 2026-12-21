@@ -46,7 +46,7 @@ import {
 	type ModelChoice,
 	ThinkingLevel,
 } from "@earendil-works/pi-roam/v1/harness";
-import { type ModelId, ModelProviderV2, type ProviderId } from "@earendil-works/pi-roam/v1/providers";
+import { type ModelId, ModelProvider, type ProviderId } from "@earendil-works/pi-roam/v1/providers";
 import { chord, type ToolExecutionApi } from "@earendil-works/pi-roam/v1/worker";
 import {
 	answered,
@@ -237,7 +237,7 @@ function editSession(here: SessionObjects["here"], agent: SessionObjects["agent"
 			"conversation then work nowhere (no folder: file tools and commands cannot run), and so do new conversations " +
 			"and subagents without a location of their own. `model` takes a model's " +
 			`\`provider\` and \`model\` (a mentioned model's, \`<mention type="pi__providers__model" …>\`, or a row of ` +
-			`${agentTool(ModelProviderV2.name, "models")}) with a \`thinking\` level; \`thinking\` alone changes only ` +
+			`${agentTool(ModelProvider.name, "models")}) with a \`thinking\` level; \`thinking\` alone changes only ` +
 			"the level of the model you run on now (a mentioned level's `level`); a model that thinks less uses its " +
 			"nearest level. To change model and level, give both in one call. `name` renames the session; " +
 			"`shared: false` makes it Private (needs Share, Admin). Change only what you were asked to; a mention alone " +

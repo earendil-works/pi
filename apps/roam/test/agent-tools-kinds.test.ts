@@ -8,7 +8,7 @@ import { describe, it } from "node:test";
 import { ContextToolsKind } from "@earendil-works/pi-roam/v1/context";
 import { PluginToolsKind } from "@earendil-works/pi-roam/v1/control";
 import { DocsToolsKind } from "@earendil-works/pi-roam/v1/docs";
-import { AgentToolsV1, CodemodeKind, PlacesToolsKind } from "@earendil-works/pi-roam/v1/harness";
+import { AgentTools, CodemodeKind, PlacesToolsKind } from "@earendil-works/pi-roam/v1/harness";
 import { ModelToolsKind } from "@earendil-works/pi-roam/v1/model-tools";
 import { PortsKind } from "@earendil-works/pi-roam/v1/ports";
 import { SubagentToolsKind } from "@earendil-works/pi-roam/v1/subagents";
@@ -34,9 +34,7 @@ const KINDS = [
 describe("the agent tools", () => {
 	it("are every tools kind, each implementing the agent tools interface and overriding", () => {
 		assert.deepEqual(
-			KINDS.filter(({ info }) => info.interface?.name !== AgentToolsV1.name || !info.override).map(
-				({ name }) => name,
-			),
+			KINDS.filter(({ info }) => info.interface?.name !== AgentTools.name || !info.override).map(({ name }) => name),
 			[],
 		);
 	});

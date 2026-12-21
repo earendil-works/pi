@@ -10,9 +10,6 @@ export const messages = controlPlugin.messages({
 			"Applying, restarting, switching plugins and changing plugin sources need Work on This device for this session's agents.",
 		notStartable: (problems: string) =>
 			`Not restarted: the server would not start on the checkout as it is; it keeps running. ${problems}`,
-		olderBase:
-			"Not restarted: the server runs an older base than its control plugin; it keeps running. Restart it once " +
-			"from a terminal on its machine with pi-roam restart.",
 		policyRefuses: (problems: string) =>
 			`Not restarted: the device policy has a problem the start would refuse, so it keeps running.\n${problems}`,
 		cardApplying: "Applying plugin changes",

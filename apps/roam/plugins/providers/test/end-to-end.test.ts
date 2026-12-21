@@ -27,7 +27,7 @@ import {
 import { FAUX_MODELS, FauxModelProvider, fauxServer, scripted } from "../../../test/faux-model-provider.ts";
 import { SENDER } from "../../../test/harness-world.ts";
 import { ModelDefinitions } from "../contract.server.ts";
-import { type ModelId, ModelProviderV2, type ProviderId } from "../contract.ts";
+import { type ModelId, ModelProvider, type ProviderId } from "../contract.ts";
 import { ModelProviderCode } from "../contract.worker.ts";
 import { own } from "./own-ids.ts";
 import { type ProvidersServer, providersServer } from "./server-world.ts";
@@ -60,14 +60,14 @@ async function held(
 		workspace,
 		depth: 0,
 		kind: FauxModelProvider.name,
-		implements: ModelProviderV2.name,
+		implements: ModelProvider.name,
 		ref: ref as unknown as HeldThing["ref"],
 		granted: ref.granted,
 	};
 }
 
 /** The interface part's slot: where the sessions plugin's holding lists the model providers for this plugin's part. */
-const PROVIDERS_SLOT = interfaceSlot(ModelProviderV2.name, "pi.providers");
+const PROVIDERS_SLOT = interfaceSlot(ModelProvider.name, "pi.providers");
 
 /** A holding's lists of `things` (model providers of the test kind): under their kind, and at the interface part's slot. */
 const listed = (things: readonly HeldThing[]) =>
@@ -157,8 +157,8 @@ describe("the providers on the real harness", () => {
 		worker = await workerWorld(s.host, session, context);
 		const { context: holds } = withCancel(context);
 		const one = await held(worker, session, thing, holds);
-		const part = (await worker.host.registry(InterfaceHarnessParts, context)).value.get(ModelProviderV2.name)![0]!
-			.value.part;
+		const part = (await worker.host.registry(InterfaceHarnessParts, context)).value.get(ModelProvider.name)![0]!.value
+			.part;
 		// The part's own call, as the harness makes it; its objects are only read by its effect.
 		const stop = part([one] as never, {} as never).again!(() => {});
 		stop();

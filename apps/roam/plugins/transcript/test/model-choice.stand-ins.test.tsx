@@ -6,13 +6,13 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
-import { ModelProviderV2 } from "@earendil-works/pi-roam/v1/providers";
+import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
 import { waitFor } from "@testing-library/dom";
 import { type ShownModelChoice, useModelChoice } from "../model-choice.ts";
 
-const provider = ids.thing("anthropic", ModelProviderV2);
+const provider = ids.thing("anthropic", ModelProvider);
 const SAVED: ModelChoice = { provider, model: ids.model("haiku"), thinking: "off" };
 const FIRST: ModelChoice = { provider, model: ids.model("sonnet"), thinking: "off" };
 const SECOND: ModelChoice = { provider, model: ids.model("opus"), thinking: "off" };

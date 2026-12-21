@@ -13,7 +13,7 @@ import {
 	until,
 } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
-import { ModelProviderV2 } from "@earendil-works/pi-roam/v1/providers";
+import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import { ids, ROOT_CONVERSATION, within } from "@earendil-works/pi-roam/v1/testing";
 import { ConversationChoice, type ConversationInfo } from "../contract.ts";
 import { type SessionsServer, sessionsServer } from "./sessions.ts";
@@ -27,7 +27,7 @@ beforeEach(async () => {
 afterEach(() => s.close());
 
 const model = (id: string) => ({
-	provider: ids.thing("p", ModelProviderV2),
+	provider: ids.thing("p", ModelProvider),
 	model: ids.model(id),
 	thinking: "off" as const,
 });

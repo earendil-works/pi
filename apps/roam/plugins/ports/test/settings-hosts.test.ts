@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
-import { AgentToolsV1 } from "@earendil-works/pi-roam/v1/harness";
+import { AgentTools } from "@earendil-works/pi-roam/v1/harness";
 import { messages as radius } from "@earendil-works/pi-roam/v1/radius";
 import { ForwardCarriers } from "@earendil-works/pi-roam/v1/server/ports";
 import { BROWSER_SKIP, DESKTOP, ids, PHONE, SHOTS } from "@earendil-works/pi-roam/v1/testing";
@@ -33,7 +33,7 @@ describe("Port forwards in Settings", { skip: BROWSER_SKIP }, () => {
 				const things = await w.store((store, ctx) => store.placesIn(w.pi, ctx));
 				const ports = things.find(({ kind }) => kind === PortsKind.name)!.thing;
 				await w.page.open(pathTo([w.pi], "/-/~settings?app=pi.coding.app"));
-				await press(w, `[data-things-interface-group="${AgentToolsV1.name}"]`);
+				await press(w, `[data-things-interface-group="${AgentTools.name}"]`);
 				await press(w, `[data-things-kind-item="${ports}"]`);
 				const create = `[data-ports-forward-port="${box}"]`;
 				await browser.settled(create);
@@ -112,7 +112,7 @@ describe("Port forwards in Settings", { skip: BROWSER_SKIP }, () => {
 				// Session Settings groups things by kind as a project's do: the forwards sit in the Agent tools group.
 				await press(
 					w,
-					`[data-coding-session-settings="things"] [data-things-interface-group="${AgentToolsV1.name}"]`,
+					`[data-coding-session-settings="things"] [data-things-interface-group="${AgentTools.name}"]`,
 				);
 				await press(w, `[data-coding-session-settings="things"] [data-things-kind-item="${ports}"]`);
 				await browser.settled('[data-ports-settings="session"] [data-ports-forward="f2"]');

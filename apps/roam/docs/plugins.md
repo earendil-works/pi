@@ -177,7 +177,7 @@ acme-tools/                          apps/roam/plugins/      (the root is one re
   `ComponentProps<typeof SheetFrame>` (React's), never a props type of the index. A built-in plugin's contract files:
   `@earendil-works/pi-roam/v1/<plugin>` (its `contract.ts`) and `/v1/<facet>/<plugin>` (`contract.server.ts`, `.worker.ts`,
   `.web.ts`: only that facet's part):
-  the shared names from the one, the facet's from the other (`import { MachineV1 } from
+  the shared names from the one, the facet's from the other (`import { Machine } from
   "@earendil-works/pi-roam/v1/environments"`, `import { checkMachine } from "@earendil-works/pi-roam/v1/server/environments"`).
   Your own files; other files of your root by relative path (copies); your
   npm dependencies (bundled). A web facet also gets the host packages (React, React DOM with `react-dom/client`,
@@ -243,8 +243,7 @@ The built-ins follow the same split; `apps/roam/package.json` maps theirs as `/v
 A kind is data holding one Chord contract (`Kind.contract`) with one `version`.
 
 ```ts
-// markdown-documents/contract.ts (shortened, as a new kind declares it; the shipped `DocumentKind` reaches the same
-// members by evolving its earlier versions, §6)
+// markdown-documents/contract.ts (shortened)
 export const DocumentText = markdownDocumentsPlugin.text("text"); // text, textOpen, textEdit, textSelect, textCursors
 const DocumentKind = markdownDocumentsPlugin.thing("document", {
 	version: 1,
@@ -423,9 +422,7 @@ thingServer(host, DocumentKind, {
 	making: async ({ thing, input }, ctx) => {           // the first text, before the commit that makes the thing
 		await Text.start(thing, input.markdown ?? "", ctx);
 	},
-	deleted: async (thing, ctx) => {                     // what the kind keeps of its own (the text goes with the thing)
-		await (await ctx.get(DocumentsStore, {})).clear({ document: thing }, ctx);
-	},
+	// no `deleted`: the text goes with the thing, and the kind keeps nothing else of its own
 });
 ```
 
@@ -536,7 +533,7 @@ workspaceServer(host, Project, {
 A workspace's own state lives in things it is made with (`things` in `making`'s answer, one commit; `fixed: true`:
 never removed or moved). Any non-leaf place may hold it; `Recommended` says where it is offered first.
 
-**Interfaces** are one contract many kinds implement (`MachineV1` and `ThisDevice` in `environments/contract.ts`): the
+**Interfaces** are one contract many kinds implement (`Machine` and `ThisDevice` in `environments/contract.ts`): the
 owner declares it (`<plugin>Plugin.interface`) and registers it (`thingInterface`); a kind declares `implements`;
 consumers hold through it, never naming a kind (`thingAs` on the server, `thingHarness(self, Interface, part)` on the
 worker; the page holds a kind's own things only).
@@ -601,8 +598,9 @@ releases what it opened, once.
 
 ## 6. Versions and migrations
 
-Every change to stored data (a table, a `json` column, a document, a kind's ticks or input) bumps its version, with a
-migration and a test that opens the old store; nothing is edited in place. How: [data.md](data.md).
+Stored data starts at version 1 with Pi Roam's first release. From then on every change to it (a table, a `json`
+column, a document, a kind's ticks or input) bumps its version, with a migration and a test that opens the old store;
+nothing is edited in place. How: [data.md](data.md).
 
 ## 7. The shared rules
 
@@ -826,15 +824,14 @@ memoize what you compose ([page.md](page.md), "Identity", with the code).
 ## 10. Reference code
 
 Under `apps/roam/plugins/`.
-- **markdown-documents** (it took over notes as the model kind): `contract.ts` (`DocumentKind`, earlier versions
-  evolved: a text added with `addMembers`), `server.ts` (`thingServer` with `texts`; `Text.at`, `Text.start` in
-  `making`, `check`), `store.ts` (`DocumentsStore`: the versions kept from before the live text, read by the text's
-  first open), `document-view.tsx` (`useCollabText`, `TextEditor`), `messages.ts`, `web.tsx`.
+- **markdown-documents** (it took over notes as the model kind): `contract.ts` (`DocumentKind`, its text's members
+  spread into its declaration), `server.ts` (`thingServer` with `texts`; `Text.at`, `Text.start` in `making`, `check`),
+  `document-view.tsx` (`useCollabText`, `TextEditor`), `messages.ts`, `web.tsx`.
 - **html-widgets**: `store.ts` (`WidgetsStore`, `serveStore`: a table keyed by the thing, its named queries),
   `server.ts` (`newestOf`, the newest version live per holder through a live query).
 - **tools**: `contract.ts` (`CodingToolsKind`: a switch as state, `disabled`, Read for all, Use for agents, Edit per
   party, `seed`, `override`), `server.ts` (`CodingToolsStore`, a store keyed by the thing, `making` and `deleted`).
-- **environments**: `contract.ts` (`MachineV1`, an interface; `ThisDevice`, a kind implementing it),
+- **environments**: `contract.ts` (`Machine`, an interface; `ThisDevice`, a kind implementing it),
   `contract.server.ts` (`machineAnswer`, `checkMachine`: a cross-plugin rule), `machines.ts` (`serveMachines`, constant
   admissions over `givesTo`), `keeper.ts` (`Keeper`: native connections
   shared by every caller, kept and dropped by entry identity, callers waiting as removable waiters).

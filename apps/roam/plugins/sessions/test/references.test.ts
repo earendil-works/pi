@@ -13,8 +13,8 @@ import {
 	type ThingId,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { type MachineId, MachineV1 } from "@earendil-works/pi-roam/v1/environments";
-import { ModelProviderV2 } from "@earendil-works/pi-roam/v1/providers";
+import { Machine, type MachineId } from "@earendil-works/pi-roam/v1/environments";
+import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import type { Subtree } from "@earendil-works/pi-roam/v1/server";
 import { ids, Place, ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing";
 import { TestBox } from "../../../test/test-machine.ts";
@@ -35,7 +35,7 @@ afterEach(() => s.close());
 /** Defaults whose location is on `machine`. */
 const on = (machine: string): SessionDefaults => ({
 	model: null,
-	location: { kind: "folder", location: { machine: ids.thing(machine, MachineV1), folder: ids.folder("/d") } },
+	location: { kind: "folder", location: { machine: ids.thing(machine, Machine), folder: ids.folder("/d") } },
 	shared: true,
 	opensWith: null,
 });
@@ -66,7 +66,7 @@ describe("a move's report", () => {
 		// The box's make answers its id; a box is a machine.
 		const box = ids.thing(
 			await s.n.things.make({ kind: TestBox.name, workspace: a, name: "Box", input: {}, by: BY }, context),
-			MachineV1,
+			Machine,
 		);
 		const moved = await plain("W", a);
 		const first = await workingOn("S1", moved, box);
@@ -105,9 +105,9 @@ describe("the two reads", () => {
 	});
 	/** Ids of workspaces holding no session, which only weigh a subtree. */
 	const padding = Array.from({ length: 1000 }, (_, i) => `empty-${i}`);
-	const at = (machine: string) => ({ machine: ids.thing(machine, MachineV1), folder: ids.folder("/w") });
+	const at = (machine: string) => ({ machine: ids.thing(machine, Machine), folder: ids.folder("/w") });
 	const model = (provider: string) => ({
-		provider: ids.thing(provider, ModelProviderV2),
+		provider: ids.thing(provider, ModelProvider),
 		model: ids.model("m"),
 		thinking: "off" as const,
 	});
@@ -132,7 +132,7 @@ describe("the two reads", () => {
 			{
 				agentThing: agent("a2"),
 				conversation: ROOT_CONVERSATION,
-				location: { machine: ids.thing("m1", MachineV1), folder: ids.folder("/x") },
+				location: { machine: ids.thing("m1", Machine), folder: ids.folder("/x") },
 			},
 			context,
 		);

@@ -1,10 +1,10 @@
 // The harness plugin on the server: the agent tools interface registered with the things layer (`thingInterface`,
 // target §7), the code mode kind served (`thingServer`, target §4) over its value per thing, and the places and things
-// tools (`places-tools.ts`, their switches a value per thing, an older version's holders given its switches alone).
+// tools (`places-tools.ts`, their switches a value per thing).
 
 import { defineFacet } from "@earendil-works/pi-roam/v1";
 import { thingInterface, thingServer } from "@earendil-works/pi-roam/v1/server";
-import { AgentToolsV1 } from "./agent-tools-interface.ts";
+import { AgentTools } from "./agent-tools-interface.ts";
 import { CodemodeKind, CodemodeState, FIRST_CODEMODE } from "./codemode-kind.ts";
 import { servePlacesTools } from "./places-tools.ts";
 import { harnessPlugin } from "./plugin.ts";
@@ -27,7 +27,7 @@ function offOf(names: readonly string[]): (typeof MANAGE)[] {
 }
 
 export default defineFacet((host) => {
-	thingInterface(host, AgentToolsV1);
+	thingInterface(host, AgentTools);
 	servePlacesTools(host);
 	thingServer(host, CodemodeKind, {
 		values: [CodemodeValue],

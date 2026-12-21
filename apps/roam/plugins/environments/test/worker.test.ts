@@ -66,7 +66,7 @@ import { serveHarnessParts } from "../../../test/harness-parts.ts";
 import { talked } from "../../../test/program.ts";
 import { BOX_ENVS, BOXES, type BoxEnv, boxEnvs, TestBox } from "../../../test/test-machine.ts";
 import { BY, workerObjects } from "../../../test/things/kind-server.ts";
-import { MachineV1, ThisDevice } from "../contract.ts";
+import { Machine, ThisDevice } from "../contract.ts";
 import { MachineEnvs, MachineFetches, MachineProcesses, type MachineProcessOptions } from "../contract.worker.ts";
 import environmentsServer from "../server.ts";
 
@@ -131,10 +131,10 @@ async function worker(
 async function machinePartOf(built: TestedPlugin<PiRoamPrincipal>) {
 	const parts = await until(
 		await built.host.registry(InterfaceHarnessParts, context),
-		(table) => table.has(MachineV1.name),
+		(table) => table.has(Machine.name),
 		within("the machine part", context),
 	);
-	const entries = parts.get(MachineV1.name)!;
+	const entries = parts.get(Machine.name)!;
 	assert.equal(entries.length, 1);
 	return entries[0]!.value.part;
 }
@@ -146,23 +146,23 @@ async function machinePartOf(built: TestedPlugin<PiRoamPrincipal>) {
 async function giving<T>(
 	built: TestedPlugin<PiRoamPrincipal>,
 	holdings: readonly Holding[],
-	fn: (part: HarnessPart, ctx: Ctx<PiRoamPrincipal>, held: readonly InterfaceHeld<typeof MachineV1>[]) => Promise<T>,
+	fn: (part: HarnessPart, ctx: Ctx<PiRoamPrincipal>, held: readonly InterfaceHeld<typeof Machine>[]) => Promise<T>,
 ): Promise<T> {
 	const part = await machinePartOf(built);
 	return n.host.root(
 		async (ctx) => {
-			const held: InterfaceHeld<typeof MachineV1>[] = [];
+			const held: InterfaceHeld<typeof Machine>[] = [];
 			for (const { thing, Kind, granted } of holdings) {
 				const ref = await ctx.get(Kind.contract, { workspace: s1, thing });
 				held.push({
 					// Held as the machine interface: one of its things.
-					thing: ids.thing(thing, MachineV1),
+					thing: ids.thing(thing, Machine),
 					workspace: s1,
 					depth: 1,
 					kind: Kind.name,
-					implements: MachineV1.name,
+					implements: Machine.name,
 					// The kind's real object, as the holding hands it to an interface part (typed as the interface).
-					ref: ref as unknown as InterfaceHeld<typeof MachineV1>["ref"],
+					ref: ref as unknown as InterfaceHeld<typeof Machine>["ref"],
 					granted: granted === undefined ? ref.granted : new Set(granted),
 				});
 			}
@@ -323,11 +323,11 @@ describe("the environment", () => {
 		let checks = 0;
 		const work = new Set(["work"]);
 		const allowed = {
-			thing: ids.thing("box", MachineV1),
+			thing: ids.thing("box", Machine),
 			workspace: ids.workspace("s1"),
 			depth: 0,
 			kind: TestBox.name,
-			implements: MachineV1.name,
+			implements: Machine.name,
 			granted: work,
 			// A reference counting reads of its current grant.
 			ref: {
@@ -489,14 +489,14 @@ describe("where tools run", () => {
 	});
 
 	it("keeps the line shown last while the conversation's machine still loads (a cold worker): no line dropped", async () => {
-		const box = ids.thing("box", MachineV1);
+		const box = ids.thing("box", Machine);
 		const part = await machinePartOf(await worker([BOX_ENVS], harnessAt(at(box, "/srv"))));
 		const held = (state: "loading" | "live") => ({
 			thing: box,
 			workspace: ids.workspace("s1"),
 			depth: 0,
 			kind: TestBox.name,
-			implements: MachineV1.name,
+			implements: Machine.name,
 			granted: new Set(["work"]),
 			ref: { name: { value: "box" }, state: { value: { kind: state } }, granted: new Set(["work"]) },
 		});

@@ -33,7 +33,7 @@ import { flowOf } from "@earendil-works/pi-roam/v1/auth";
 import { Gives, makeThing, Things } from "@earendil-works/pi-roam/v1/server";
 import { CredentialSignIns } from "@earendil-works/pi-roam/v1/server/auth";
 import { RestoreCarryOvers, restoreCarryOver } from "@earendil-works/pi-roam/v1/server/backup";
-import { BUILT_IN_PROVIDERS, builtInKindOf, ModelProviderV1, ProviderId, ProviderTypeId } from "./contract.ts";
+import { BUILT_IN_PROVIDERS, builtInKindOf, ModelProvider, ProviderId, ProviderTypeId } from "./contract.ts";
 import { type LoginPlace, ModelProviderStore, Route } from "./own.server.ts";
 import { providersPlugin } from "./plugin.ts";
 import { sameRoute } from "./provider-config.ts";
@@ -164,7 +164,7 @@ async function providersInPi(
 	const answers = (await ctx.get(Gives, { workspace: pi, callerKey: owner })).answers.value;
 	return Object.entries(answers).flatMap(([thing, answer]) => {
 		// The answers are keyed by thing id: a model provider's when its kind implements the interface; depth 0: in Pi.
-		const provider = answer.depth === 0 ? idOf(ModelProviderV1, { ...answer, thing: thing as ThingId }) : undefined;
+		const provider = answer.depth === 0 ? idOf(ModelProvider, { ...answer, thing: thing as ThingId }) : undefined;
 		return provider === undefined ? [] : [{ provider, name: answer.name }];
 	});
 }

@@ -21,7 +21,12 @@ const KIDS: StandInGroup = {
 	info: { group: kids, name: "Kids", managedBy: { kind: "people" } },
 	members: [
 		{ person: leo, name: "Leo", source: { kind: "manual" }, removable: true },
-		{ person: leo, name: "Leo", source: { kind: "provider", name: "radius" }, removable: false },
+		{
+			person: leo,
+			name: "Leo",
+			source: { kind: "plugin", plugin: ids.plugin("pi.sign-in"), name: "radius" },
+			removable: false,
+		},
 	],
 	ticks: ["change"],
 };
@@ -78,7 +83,11 @@ describe("a group's hold on stand-ins", () => {
 						...KIDS,
 						info: {
 							...KIDS.info,
-							managedBy: { kind: "provider", name: "synced-groups/pi.radius/radius/example" },
+							managedBy: {
+								kind: "plugin",
+								plugin: ids.plugin("pi.things"),
+								name: "synced-groups/pi.radius/radius/example",
+							},
 						},
 						ticks: [],
 					},
@@ -122,7 +131,7 @@ describe("a group's hold on stand-ins", () => {
 				{
 					person: leo,
 					name: "Leo",
-					source: { kind: "provider", name: "synced-groups/acme.directory/kids" },
+					source: { kind: "plugin", plugin: ids.plugin("pi.things"), name: "synced-groups/acme.directory/kids" },
 					removable: false,
 				},
 			],

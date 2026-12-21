@@ -4,9 +4,9 @@
 import assert from "node:assert/strict";
 import { afterEach, it } from "node:test";
 import { allow, constant, BACKGROUND_CONTEXT as context, memberNames, ordered } from "@earendil-works/pi-roam/v1";
-import { MachineRow, Machines, MachineV1 } from "@earendil-works/pi-roam/v1/environments";
+import { Machine, MachineRow, Machines } from "@earendil-works/pi-roam/v1/environments";
 import { Files } from "@earendil-works/pi-roam/v1/files";
-import { ListedProvider, ModelProviderV2, SessionModels } from "@earendil-works/pi-roam/v1/providers";
+import { ListedProvider, ModelProvider, SessionModels } from "@earendil-works/pi-roam/v1/providers";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import {
 	type PageStandIns,
@@ -32,7 +32,7 @@ import { withPlacedChoice } from "../placed-fields.ts";
 
 const pi = ids.workspace("pi");
 const thing = ids.thing("defaults", SessionDefaultsKind);
-const provider = ids.thing("test", ModelProviderV2);
+const provider = ids.thing("test", ModelProvider);
 
 /** The models a new session's agents get at Pi: none, the list whole. */
 const MODELS: StandIn = (() => {
@@ -56,7 +56,7 @@ const MODELS: StandIn = (() => {
 	};
 })();
 
-const machine = ids.thing("box", MachineV1);
+const machine = ids.thing("box", Machine);
 
 /** One machine with a home folder but no recent picks. */
 const MACHINES: StandIn = (() => {

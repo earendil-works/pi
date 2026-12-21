@@ -1,7 +1,7 @@
 // The ssh plugin's store (`pi.ssh.store`): each SSH host's own data, one document per host keyed by its id.
 // Read by key, never listed: a document, not a table. It checks no caller and orders nothing: `SshAccess` is its one
 // writer. No secret itself ever reaches it, only the vault's tokens; replaced ones wait here until they left the agent
-// and the vault. Version 1's documents migrate when read.
+// and the vault.
 
 import {
 	arr,
@@ -19,21 +19,6 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { SshHostId } from "./contract.ts";
 import { sshPlugin } from "./plugin.ts";
-
-/** Version 1's stored host: the key inside the address, Pi's key's token and public key beside it. */
-export const StoredV1 = obj({
-	address: obj({
-		host: str(),
-		user: opt(str()),
-		port: opt(int()),
-		key: union([obj({ kind: lit("managed") }), obj({ kind: lit("system"), identityFile: opt(str()) })]),
-	}),
-	hostKeys: arr(str()),
-	token: str(),
-	publicKey: str(),
-	revision: int(),
-	retired: arr(obj({ token: str(), publicKey: str() })),
-});
 
 /** A host's sign-in as stored: the vault's tokens (`passphrase`: `""` for a key without one), never a secret. */
 const StoredSignIn = union([
@@ -63,21 +48,10 @@ const Stored = obj({
 /** An SSH host's stored data (see `Stored`). */
 export type StoredHost = Static<typeof Stored>;
 
-/** Version 1's host as version 2 stores it: Pi's key or the machine's own, moved out of the address. */
-export function migrateHost(old: Static<typeof StoredV1>): StoredHost {
-	const { host, user, port, key } = old.address;
-	const address = { host, ...(port === undefined ? {} : { port }), ...(user === undefined ? {} : { user }) };
-	const signIn: StoredSignIn =
-		key.kind === "managed"
-			? { kind: "managed", token: old.token, publicKey: old.publicKey }
-			: { kind: "system", ...(key.identityFile === undefined ? {} : { identityFile: key.identityFile }) };
-	return { address, hostKeys: old.hostKeys, signIn, revision: old.revision, retired: old.retired };
-}
-
 /** Every SSH host's data, by its id; absent until made (`at` answers a blank host). */
 const Hosts = sshPlugin.document("hosts", {
 	schema: Stored,
-	version: 2,
+	version: 1,
 	keyed: true,
 	persist: true,
 	initial: () => ({
@@ -87,15 +61,13 @@ const Hosts = sshPlugin.document("hosts", {
 		revision: 0,
 		retired: [],
 	}),
-	// The only older version is 1.
-	migrate: (old) => migrateHost(old as Static<typeof StoredV1>),
 	// Each write replaces the whole value: only the latest is kept, and a load replays nothing.
 	checkpointWhen: () => true,
 });
 
 /** The SSH hosts' data and its writes. */
 export const SshStore = sshPlugin.local("store", {
-	version: 2,
+	version: 1,
 	params: {},
 	members: {
 		/** SSH host `key`'s data: `get` answers `undefined` until it is made, `at` a blank host. */

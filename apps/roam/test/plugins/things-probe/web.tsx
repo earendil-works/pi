@@ -27,7 +27,7 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
-import { ModelProviderV2 } from "@earendil-works/pi-roam/v1/providers";
+import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import {
 	AddThing,
 	HostedView,
@@ -53,9 +53,9 @@ export default defineFacet((_host, self) => {
 });
 
 /** What `?of=` narrows a component to: documents, or the model providers' interface. */
-const OF: Readonly<Record<string, typeof DocumentKind | typeof ModelProviderV2>> = {
+const OF: Readonly<Record<string, typeof DocumentKind | typeof ModelProvider>> = {
 	documents: DocumentKind,
-	providers: ModelProviderV2,
+	providers: ModelProvider,
 };
 
 /** What an app with its own Move, Archive and Delete offers on its Settings faces (the coding app's choice). */
@@ -136,7 +136,7 @@ function Probe({
 	readonly w: WorkspaceId;
 	readonly t: ThingId;
 	readonly party: { readonly p: PersonId; readonly g: GroupId };
-	readonly of: typeof DocumentKind | typeof ModelProviderV2 | undefined;
+	readonly of: typeof DocumentKind | typeof ModelProvider | undefined;
 	readonly from: WorkspaceId | null;
 	readonly start: { readonly kind: KindName; readonly overrides?: ThingId } | undefined;
 }) {

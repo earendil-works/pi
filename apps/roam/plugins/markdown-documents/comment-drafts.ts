@@ -11,8 +11,6 @@
 // (`sending`, kept across a reload) they don't change: what the server may have placed is never sent again in another
 // batch; a refused send leaves them to change again. An anchor named anew (`TextSession.rangeOf` across a fold) is the
 // same comment: it keeps the request id, and so does one seen deleted.
-//
-// Version 2: version 1's comments were on one version of the document, by offsets; its records start empty.
 
 import { arr, bool, nullable, obj, type Static, str, TextAnchor, uuidv7 } from "@earendil-works/pi-roam/v1";
 import { COMMENT_MAX, COMMENTS_MAX, QUOTE_MAX } from "./contract.ts";
@@ -41,7 +39,7 @@ export type DraftComments = Static<typeof DraftComments>;
 /** Each document's comments not sent yet, by the document's id (`null`: none). */
 export const CommentDrafts = markdownDocumentsWeb.pageSlot<DraftComments | null>("comment-drafts", {
 	initial: null,
-	stored: { version: 2, schema: nullable(DraftComments), evict: "last" },
+	stored: { version: 1, schema: nullable(DraftComments), evict: "last" },
 });
 
 /** `comments` as drafts, with a request id of their own, not being sent; `null` for none. */

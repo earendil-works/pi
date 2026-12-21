@@ -73,7 +73,7 @@ export const MachineEnvs = environmentsPlugin.registry<
 >(
 	"envs",
 	// An entry has `process`, `fetch` and `uploads`.
-	{ version: 4 },
+	{ version: 1 },
 );
 
 /**

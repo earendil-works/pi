@@ -36,9 +36,9 @@ import {
 	type ViewId,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { type MachineId, MachineV1, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import { Machine, type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
-import { ModelProviderV2 } from "@earendil-works/pi-roam/v1/providers";
+import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import { callerKey, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
 import { MachineConnections, MachineHosts, scratchRootOf } from "@earendil-works/pi-roam/v1/server/environments";
 import {
@@ -135,7 +135,7 @@ async function rowOf(session: SessionId) {
 /** Session `session`'s scratch folder on This device (its host's scratch root), placed as the machine spells it. */
 async function deviceScratch(session: SessionId): Promise<string> {
 	const one = await s.n.host.get(OneThing, { kind: ThisDevice.name }, context);
-	const device = ids.thing(await until(one.thing, (id) => id !== "", within("This device", context)), MachineV1);
+	const device = ids.thing(await until(one.thing, (id) => id !== "", within("This device", context)), Machine);
 	one.release();
 	const keep = (await s.n.host.registry(MachineConnections, context)).value;
 	const host = await keep.reach(device, ThisDevice.name, context);
@@ -190,7 +190,7 @@ describe("making a session", () => {
 		const ann = await s.n.person("Ann");
 		const provider = ids.thing(
 			await testModelProvider({ host: s.n.host }, { workspace: s.n.pi, by: ann }, context),
-			ModelProviderV2,
+			ModelProvider,
 		);
 		const MODEL = { provider, model: ids.model("faux-1"), thinking: "medium" } as const;
 		await piDefaults({ model: MODEL, location: null, shared: true, opensWith: null });
@@ -204,7 +204,7 @@ describe("making a session", () => {
 		const ann = await s.n.person("Ann");
 		const provider = ids.thing(
 			await testModelProvider({ host: s.n.host }, { workspace: s.n.pi, by: ann }, context),
-			ModelProviderV2,
+			ModelProvider,
 		);
 		const far = { provider, model: ids.model("faux-1"), thinking: "medium" } as const;
 		const near = { provider, model: ids.model("faux-thinking"), thinking: "low" } as const;
@@ -240,7 +240,7 @@ describe("making a session", () => {
 		const ann = await s.n.person("Ann");
 		const provider = ids.thing(
 			await testModelProvider({ host: s.n.host }, { workspace: s.n.pi, by: ann }, context),
-			ModelProviderV2,
+			ModelProvider,
 		);
 		const rows = async () => (await s.store.agents.all.page({}, 100, context)).items.length;
 		const before = await rows();
@@ -347,10 +347,10 @@ describe("where a session starts (R41)", () => {
 		// A box is a machine.
 		const box = ids.thing(
 			await s.n.things.make({ kind: TestBox.name, workspace: s.n.pi, name: "Box", input: {}, by: BY }, context),
-			MachineV1,
+			Machine,
 		);
 		const one = await s.n.host.get(OneThing, { kind: ThisDevice.name }, context);
-		const device = ids.thing(await until(one.thing, (id) => id !== "", within("This device", context)), MachineV1);
+		const device = ids.thing(await until(one.thing, (id) => id !== "", within("This device", context)), Machine);
 		/** Session `name` made by Ann with `input`; its id. */
 		const byAnn = async (name: string, input: object) =>
 			sessionOf(
@@ -430,10 +430,10 @@ describe("where a session starts (R41)", () => {
 			machine: device,
 			folder,
 		});
-		const elsewhere = { kind: "folder", location: { machine: ids.thing("elsewhere", MachineV1), folder } } as const;
+		const elsewhere = { kind: "folder", location: { machine: ids.thing("elsewhere", Machine), folder } } as const;
 		await refused(s.session("Elsewhere", { location: elsewhere }), "invalid", "notHere");
 		await refused(
-			s.session("Elsewhere", { location: { kind: "scratch", machine: ids.thing("elsewhere", MachineV1) } }),
+			s.session("Elsewhere", { location: { kind: "scratch", machine: ids.thing("elsewhere", Machine) } }),
 			"invalid",
 			"scratchNoMachine",
 		);
@@ -444,7 +444,7 @@ describe("where a session starts (R41)", () => {
 			model: null,
 			location: {
 				kind: "folder",
-				location: { machine: ids.thing("gone", MachineV1), folder: ids.folder("/preset") },
+				location: { machine: ids.thing("gone", Machine), folder: ids.folder("/preset") },
 			},
 			shared: true,
 			opensWith: null,

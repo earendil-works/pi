@@ -344,7 +344,7 @@ describe("the private file migration", () => {
 			let stores = await storesOf(server);
 			const thing = await server.thing();
 			const interrupted = interruptAfterCommit(t, () =>
-				server.w.rows("secrets").some((row) => row.thing === thing && row.committed === 1),
+				server.w.rows("records").some((row) => row.thing === thing && row.committed === 1),
 			);
 			await assert.rejects(stores.secrets.put({ thing, value: VALUE }, interrupted), /interrupted after commit/);
 			const [record] = (await stores.things.records.ofThing.page({ owner: SECRETS_OWNER, thing }, 1, context)).items;
@@ -501,7 +501,7 @@ describe("the private file migration", () => {
 				await old;
 				const retry = await secrets.put({ thing, value: VALUE }, context);
 				assert.equal((await rowOf(stores, thing, retry)).row.vault, switched.primaryVault?.vault);
-				assert.equal(server.w.rows("secrets").filter((row) => row.committed === 0).length, 0);
+				assert.equal(server.w.rows("records").filter((row) => row.committed === 0).length, 0);
 			} finally {
 				deliver.resolve();
 				await old;
@@ -670,7 +670,7 @@ describe("the private file migration", () => {
 
 			const interrupted = interruptAfterCommit(
 				t,
-				() => !server.w.rows("secrets").some((row) => row.token === token),
+				() => !server.w.rows("records").some((row) => row.token === token),
 			);
 			await assert.rejects(secrets.remove(binding, interrupted), /interrupted after commit/);
 			assert.ok(await values.read(binding, context));

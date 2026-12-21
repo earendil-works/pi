@@ -21,7 +21,7 @@ import { ids, within } from "@earendil-works/pi-roam/v1/testing";
 import { fauxProvider } from "@earendil-works/pi-roam/v1/worker";
 import { collected } from "../../../test/until.ts";
 import { ModelProviderTypes } from "../contract.server.ts";
-import { ModelProviderV2, type ProviderId, type ProviderTypeId } from "../contract.ts";
+import { ModelProvider, type ProviderId, type ProviderTypeId } from "../contract.ts";
 import { modelDefinition, modelInfo } from "../model-definitions.ts";
 import { ModelProviderAccount, ModelProviderStore } from "../own.server.ts";
 import { own } from "./own-ids.ts";
@@ -124,7 +124,7 @@ describe("the account", () => {
 			(
 				await s!.host.get(ModelProviderAccount, { provider, providerType: own.providerType(providerType) }, context)
 			).definition({ model: own.model("small") }, context);
-		const none = ids.thing("no-row", ModelProviderV2);
+		const none = ids.thing("no-row", ModelProvider);
 		assert.deepEqual(await accountModelsOf(s, none, "test-gated"), []);
 		assert.equal(await definition(none, "test-gated"), null);
 		assert.deepEqual(await accountModelsOf(s, thing, "test-other"), []);

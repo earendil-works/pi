@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, until, type WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { type MachineId, MachineV1, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import { Machine, type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { OneThing } from "@earendil-works/pi-roam/v1/server";
 import {
 	BROWSER_SKIP,
@@ -91,7 +91,7 @@ async function pickerWorld(viewport: Viewport, role: "owner" | "noUse" = "owner"
 		context,
 	);
 	const ref = await page.server.host.get(OneThing, { kind: ThisDevice.name }, context);
-	const device = ids.thing(await until(ref.thing, (id) => id !== "", within("This device", context)), MachineV1);
+	const device = ids.thing(await until(ref.thing, (id) => id !== "", within("This device", context)), Machine);
 	const { browser } = page;
 	await recordFrames(page);
 	await page.open(role === "owner" ? `/w/${pi}` : `/w/${pi}/${team}`);

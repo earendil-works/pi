@@ -7,14 +7,13 @@
 import {
 	type Caller,
 	type FacetHost,
-	type ListOf,
 	type PersonId,
 	type PiRoamPrincipal,
 	sessionOf,
 } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { checkModel, placedMove } from "./choice-checks.ts";
-import { AgentKind, type ConversationInfo, type SubagentRow } from "./contract.ts";
+import { AgentKind } from "./contract.ts";
 import { FactsPublisher } from "./facts.ts";
 import { withPlacedLocation } from "./placed-fields.ts";
 import { AgentStore } from "./store.ts";
@@ -94,32 +93,7 @@ export function serveAgentThing(host: FacetHost<PiRoamPrincipal>): void {
 		deleted: async (agentThing, ctx) => {
 			await (await ctx.get(AgentStore, {})).remove({ agentThing }, ctx);
 		},
-		// Versions 1 to 3 and 5 have this version's members but those added since (unread by them); among them only the
-		// input differs. Version 4's archived conversations are the archived subagents, without whether one was forked.
-		accepts: {
-			1: {},
-			2: {},
-			3: {},
-			4: { state: { archivedConversations: ({ archivedSubagents }) => archivedConversationsOf(archivedSubagents) } },
-			5: {},
-		},
 	});
-}
-
-/** Each `archivedSubagents` value's mapping for version 4, held only as long as the value is. */
-const ARCHIVED_V4 = new WeakMap<ListOf<SubagentRow>, ListOf<ConversationInfo>>();
-
-/**
- * Version 4's archived conversations made of a value of `archivedSubagents`: the rows without `forked`, made once per
- * value (the mapping gets A's whole state at each change, a main conversation's report too, and keeps the list then).
- */
-function archivedConversationsOf(list: ListOf<SubagentRow>): ListOf<ConversationInfo> {
-	let mapped = ARCHIVED_V4.get(list);
-	if (mapped === undefined) {
-		mapped = { rows: list.rows.map(({ forked: _forked, ...row }) => row), moreAfter: list.moreAfter };
-		ARCHIVED_V4.set(list, mapped);
-	}
-	return mapped;
 }
 
 /** The person whose recent folders a move by `caller` writes: theirs when it is a person's, else none. */

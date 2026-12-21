@@ -7,49 +7,31 @@
 // for it, a late report of the target before dropped) and cleared, and a choice that does not open is refused with why,
 // the last good one kept; of two picks the latest committed is stored, an earlier one checked after it refused at its
 // commit, one cancelled before its commit counting for nothing, the count going on from the saved pick after a live
-// reload; a store version 1 wrote opens with its states nobody's target and its counts none.
+// reload.
 
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { mkdir, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { describe, it } from "node:test";
 import {
-	arr,
 	BACKGROUND_CONTEXT as context,
 	contribute,
-	createHost,
 	defineFacet,
-	type Facet,
-	type Host,
 	isChordError,
-	method,
-	NO_TIME,
 	obj,
-	openStore,
-	type PiRoamPrincipal,
 	type Problem,
-	Server,
 	type SessionId,
-	sqliteBackend,
 	str,
-	unknown,
 	until,
 	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
-import {
-	callerKey,
-	openNodeSqliteDatabase,
-	ServerRuntime,
-	type SessionSyncStore,
-} from "@earendil-works/pi-roam/v1/server";
+import { ServerRuntime, type SessionSyncStore } from "@earendil-works/pi-roam/v1/server";
 import { ids, refused, thingsStore, within } from "@earendil-works/pi-roam/v1/testing";
 import { CatchUp } from "../catch-up.ts";
-import { BackupKind, type BackupState, type BackupStatus, type BackupTargetId, Counts } from "../contract.ts";
+import { BackupKind, type BackupState, type BackupStatus, type BackupTargetId, type Counts } from "../contract.ts";
 import { messages, stoppedMessage } from "../messages.ts";
 import { BackupsList, type DeviceId, SessionBackup, type SessionBackupRow, type StateKind } from "../own.ts";
-import { backupPlugin } from "../plugin.ts";
-import { BackupStore, Sessions, SessionsV1, StateCounts } from "../store.ts";
+import { BackupStore } from "../store.ts";
 import { BackupTargets } from "../targets.ts";
 import {
 	asOwner,
@@ -582,126 +564,3 @@ describe("where backups go", () => {
 		});
 	});
 });
-
-/** The counts as version 1 of the store kept them (every row's, whatever its target). */
-const CountsV1 = backupPlugin.document("counts", {
-	schema: Counts,
-	version: 1,
-	initial: () => ({ synced: 0, retrying: 0, paused: 0, stopped: 0 }),
-	persist: true,
-	checkpointWhen: () => true,
-});
-
-/** Version 1 of the store, written through an object of the store's own name, so its tables are the same ones. */
-const OldStore = backupPlugin.local("store", { version: 1, params: {}, members: { fill: method() } });
-
-/** Session `n`'s id. */
-const old = (n: number) => ids.session(`old-${n}`);
-
-/** Writes, with version 1's definitions, three sessions' states (one per stored kind with a sentence) and a tracked one. */
-const oldFacet = defineFacet((host) => {
-	host.serve(OldStore, (_params, self) => {
-		const rows = self.table(SessionsV1);
-		const counts = self.document(CountsV1);
-		return {
-			fill: (ctx) =>
-				self.tx(async (tx) => {
-					tx.put(rows, { session: old(1), kind: "synced", state: { kind: "synced" }, changedAt: ids.epochMs(1) });
-					const retrying = { kind: "retrying", error: "connect ECONNREFUSED" } as const;
-					tx.put(rows, { session: old(2), kind: "retrying", state: retrying, changedAt: ids.epochMs(2) });
-					const stopped = { kind: "stopped", reason: "invalid_target", error: "backup: target unusable" } as const;
-					tx.put(rows, { session: old(3), kind: "stopped", state: stopped, changedAt: ids.epochMs(3) });
-					tx.put(rows, { session: old(4), kind: "none", changedAt: NO_TIME });
-					Object.assign(await tx.draft(counts), { synced: 1, retrying: 1, paused: 0, stopped: 1 });
-					return null;
-				}, ctx),
-		};
-	});
-});
-
-/** Version 2 of the store's tables read through an object of the store's own name: its rows and counts as they open. */
-const NewStore = backupPlugin.local("store", {
-	version: 2,
-	params: {},
-	members: { read: method(obj({}), obj({ rows: arr(unknown()), counts: Counts })) },
-});
-
-/** Reads, with version 2's definitions, the four sessions' rows and the counts. */
-const newFacet = defineFacet((host) => {
-	host.serve(NewStore, (_params, self) => {
-		const rows = self.table(Sessions);
-		const counts = self.document(StateCounts);
-		return {
-			read: (_args, ctx) =>
-				self.tx(
-					async (tx) => ({
-						rows: await Promise.all([1, 2, 3, 4].map((n) => tx.get(rows, { session: old(n) }))),
-						counts: counts.value,
-					}),
-					ctx,
-				),
-		};
-	});
-});
-
-describe("a store version 1 wrote", () => {
-	it("opens with its states nobody's target (none counted or listed), each sentence the details of the plugin's message", async () => {
-		const path = join(await mkdtemp(join(tmpdir(), "pi-roam-backup-store-")), "store.db");
-		try {
-			await on(path, oldFacet, async (host) => {
-				await (await host.get(OldStore, {}, context)).fill(context);
-			});
-			await on(path, newFacet, async (host) => {
-				const read = await (await host.get(NewStore, {}, context)).read({}, context);
-				assert.deepEqual(read.counts, NONE, "version 1's counts were of every target: none now");
-				// The rows as the probe read them from the table: its own rows, of its columns.
-				const rows = read.rows as readonly (
-					| { readonly target: string; readonly state?: BackupState }
-					| undefined
-				)[];
-				const [synced, retrying, stopped, tracked] = rows;
-				// The rows version 1 left name no target (`""`): no chosen target counts or lists them.
-				assert.deepEqual(
-					rows.map((row) => row?.target),
-					["", "", "", ""],
-				);
-				assert.deepEqual(synced?.state, { kind: "synced" });
-				assert.deepEqual(retrying?.state, {
-					kind: "retrying",
-					problem: { message: messages.message("uploadFailed"), details: "connect ECONNREFUSED" },
-				});
-				assert.deepEqual(stopped?.state, {
-					kind: "stopped",
-					reason: "invalid_target",
-					problem: { message: stoppedMessage("invalid_target"), details: "backup: target unusable" },
-				});
-				assert.deepEqual(
-					tracked,
-					{ session: old(4), target: "", kind: "none", changedAt: NO_TIME },
-					"still tracked",
-				);
-			});
-		} finally {
-			await rm(dirname(path), { recursive: true, force: true });
-		}
-	});
-});
-
-/** A host on the store file at `path` with `facet` loaded, for `work`; closed after it. */
-async function on(path: string, facet: Facet<PiRoamPrincipal>, work: (host: Host<PiRoamPrincipal>) => Promise<void>) {
-	const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context);
-	const host = createHost<PiRoamPrincipal>({
-		address: Server(),
-		principal: { kind: "server" },
-		principalKey: callerKey,
-		store,
-		onError: (error) => assert.fail(error.kind),
-	});
-	try {
-		await host.load([{ name: backupPlugin.name, facet }], context);
-		await work(host);
-	} finally {
-		await host.close(context);
-		await store.close(context);
-	}
-}

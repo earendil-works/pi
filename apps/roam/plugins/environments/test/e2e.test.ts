@@ -51,7 +51,7 @@ import {
 } from "../../../test/harness-world.ts";
 import { TestBox } from "../../../test/test-machine.ts";
 import { eventually } from "../../../test/until.ts";
-import { MachineV1, ThisDevice } from "../contract.ts";
+import { Machine, ThisDevice } from "../contract.ts";
 import { MachineEnvs } from "../contract.worker.ts";
 import { environmentsPlugin } from "../plugin.ts";
 import environmentsWorker from "../worker.ts";
@@ -70,14 +70,14 @@ const DEVICE_HELD = {
 	workspace: ids.workspace("w1"),
 	depth: 1,
 	kind: ThisDevice.name,
-	implements: MachineV1.name,
+	implements: Machine.name,
 	// The fixture's reference: live with Work (the part checks both at the call), named.
 	ref: { name: { value: "This device" }, state: { value: { kind: "live" } }, granted: new Set(["work"]) },
 	granted: new Set(["work"]),
 } as unknown as HeldThing;
 
 /** The machine part's slot: where the sessions plugin's holding lists the machines for this plugin's part. */
-const MACHINES_SLOT = interfaceSlot(MachineV1.name, "pi.environments");
+const MACHINES_SLOT = interfaceSlot(Machine.name, "pi.environments");
 
 /** A holding of the fixture's model provider, the tools, and This device while `held` (also at the machine part's slot). */
 const holding = (held: boolean) =>
@@ -168,7 +168,7 @@ describe("a lookup while This device's old connection closes", () => {
 			await closing.promise;
 			await until(
 				await world.host.registry(InterfaceHarnessParts, context),
-				(parts) => parts.has(MachineV1.name),
+				(parts) => parts.has(Machine.name),
 				within("the new machine part", context),
 			);
 			await harness.ready(context);

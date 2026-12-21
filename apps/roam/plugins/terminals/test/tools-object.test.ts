@@ -13,7 +13,7 @@
 import assert from "node:assert/strict";
 import { after, afterEach, before, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, withAbortSignal } from "@earendil-works/pi-roam/v1";
-import { MachineV1 } from "@earendil-works/pi-roam/v1/environments";
+import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import { ids, refused, type TestServer, thingsStore } from "@earendil-works/pi-roam/v1/testing";
 import { BY } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
@@ -136,7 +136,7 @@ describe("opening", () => {
 	});
 
 	it("refuses a machine no conversation of the session works on", async () => {
-		const elsewhere = { machine: ids.thing("elsewhere", MachineV1), folder: ids.folder(w.dir) };
+		const elsewhere = { machine: ids.thing("elsewhere", Machine), folder: ids.folder(w.dir) };
 		await asAgents(w, (tools, ctx) =>
 			refused(tools.open({ key: "k", location: elsewhere, wait: QUIET }, ctx), "invalid", "notWorkedOn"),
 		);
@@ -295,9 +295,8 @@ describe("closing", () => {
 });
 
 describe("the declaration", () => {
-	it("changes only with its version: 3 tells a machine that can't tell what is in front of a shell", () => {
-		// Version 2 took `foregroundUnknown` without a bump: its fingerprint changed, its version not.
+	it("changes only with its version: 1 tells a machine that can't tell what is in front of a shell", () => {
 		const { name, version, fingerprint } = TerminalTools;
-		assert.deepEqual([name, version, fingerprint], ["pi.terminals.terminal-tools", 3, "bca4cea3a5789df6"]);
+		assert.deepEqual([name, version, fingerprint], ["pi.terminals.terminal-tools", 1, "bca4cea3a5789df6"]);
 	});
 });

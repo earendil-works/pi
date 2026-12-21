@@ -229,7 +229,10 @@ describe("who changes a group's members", () => {
 		const owner = await store.machineOwner({}, context);
 		const principal = { kind: "person", person: owner.person, name: owner.name } as const;
 		const kids = await store.makeGroup({ name: "Kids", managedBy: { kind: "people" } }, context);
-		const staff = await store.makeGroup({ name: "Staff", managedBy: { kind: "provider", name: "radius" } }, context);
+		const staff = await store.makeGroup(
+			{ name: "Staff", managedBy: { kind: "plugin", plugin: ids.plugin("pi.sign-in"), name: "radius" } },
+			context,
+		);
 		await holding(principal, kids, async (ref) =>
 			assert.deepEqual([...ref.granted].sort(), ["addMember", "change", "removeMember", "renameGroup"]),
 		);
@@ -307,7 +310,7 @@ describe("who changes a group's members", () => {
 		const g = await store.makeWorkspaceGroup({ workspace: session, name: "G" }, context);
 		const p = await person("P", session);
 		const kept = [
-			{ kind: "provider", name: "radius" },
+			{ kind: "plugin", plugin: ids.plugin("pi.sign-in"), name: "radius" },
 			{ kind: "thing", thing: ids.thing("share") },
 		] as const;
 		for (const source of kept) await store.addToGroup({ group: g, person: p.person, source }, context);
@@ -330,7 +333,7 @@ describe("who changes a group's members", () => {
 			{ principal: { kind: "worker", session: sessionOf(session) } },
 		);
 		const rows = await store.groupMembers.one.page({ group: g, person: p.person }, 10, context);
-		assert.deepEqual(rows.items.map(({ source }) => source.kind).sort(), ["provider", "thing"]);
+		assert.deepEqual(rows.items.map(({ source }) => source.kind).sort(), ["plugin", "thing"]);
 	});
 });
 
@@ -420,7 +423,10 @@ describe("a group renamed and removed by its manager", () => {
 		);
 		assert.equal((await store.groups.one.page({ group: kids }, 1, context)).items[0]?.name, "Kids");
 		const owner = await store.machineOwner({}, context);
-		const staff = await store.makeGroup({ name: "Staff", managedBy: { kind: "provider", name: "radius" } }, context);
+		const staff = await store.makeGroup(
+			{ name: "Staff", managedBy: { kind: "plugin", plugin: ids.plugin("pi.sign-in"), name: "radius" } },
+			context,
+		);
 		const asOwner = { kind: "person", person: owner.person } as const;
 		await denied(
 			store.removeGroup({ workspace: pi, group: staff, caller: asOwner }, context),

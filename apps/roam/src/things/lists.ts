@@ -496,8 +496,7 @@ const From = oneOf("", "here", "above");
  * first holds, before Pi's id answers.
  */
 export const ThingsList = thingsPlugin.remote("things-list", {
-	// 3: a row's `kept`. 4: a row's `blocked`. 5: a row's `places`.
-	version: 5,
+	version: 1,
 	params: { workspace: WorkspaceId, kind: KindName, from: From },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -510,8 +509,7 @@ export const ThingsList = thingsPlugin.remote("things-list", {
  * listing, `useManagedThings`).
  */
 export const ManagedThingsList = thingsPlugin.remote("managed-things-list", {
-	// 3: a row's `kept`. 4: a row's `blocked`. 5: a row's `places`.
-	version: 5,
+	version: 1,
 	params: { workspace: WorkspaceId, kind: KindName, from: From },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -530,8 +528,7 @@ export const ManagedThingsList = thingsPlugin.remote("managed-things-list", {
  * row facts change (for a reader that wants it: every turn of a session below changes it).
  */
 export const RolePlaces = thingsPlugin.remote("role-places", {
-	// 3: `kind` and `containers` for the page-made `kinds` set. 4: `activity`.
-	version: 4,
+	version: 1,
 	params: { under: WorkspaceId, kind: str(), containers: bool(), makes: str(), activity: bool() },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -544,9 +541,7 @@ export const RolePlaces = thingsPlugin.remote("role-places", {
  * the thing) that is present there, the owners always among them; kept live as rows, groups, names and Private change.
  */
 export const ShareList = thingsPlugin.remote("share-list", {
-	// 2: a row without `inherited` and `whenPrivate` (`PartyInherited`, `PrivatePreview`), with `extrasHere`. 3: a row's
-	// `elevation`.
-	version: 3,
+	version: 1,
 	params: { workspace: WorkspaceId, thing: ThingId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -559,8 +554,7 @@ export const ShareList = thingsPlugin.remote("share-list", {
  * revoked, used up or expired.
  */
 export const InviteLinks = thingsPlugin.remote("invite-links", {
-	// 2: a row without its people (`InviteLink`).
-	version: 2,
+	version: 1,
 	params: { workspace: WorkspaceId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -662,8 +656,7 @@ export const PersonRoles = thingsPlugin.remote("person-roles", {
  * as its workspace's Share lists it, with where it was made; a link leaves it when it is revoked, used up or expired.
  */
 export const AllInviteLinks = thingsPlugin.remote("all-invite-links", {
-	// 2: a row's link without its people (`InviteLink`).
-	version: 2,
+	version: 1,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -690,10 +683,7 @@ export const AllGroups = thingsPlugin.remote("all-groups", {
  * person ends every hold of them, so a call over one could not answer; the flag is an owner's act on a person too.
  */
 export const AllPeople = thingsPlugin.remote("all-people", {
-	// 2: no `endSignIns` (the sign-in plugin's `PeopleSignIns.endSignIns`). 3: `setOwner`; a row's `machineOwner`. 4: a
-	// row's roles summed up (`firstRole`, `roleCount`), its groups gone (`PersonRoles`, `Person.groups`).
-	// 5: roster ownership and bulk revocation of direct grants.
-	version: 5,
+	version: 1,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -723,7 +713,7 @@ export const AllPeople = thingsPlugin.remote("all-people", {
  * write.
  */
 export const PickerList = thingsPlugin.remote("picker-list", {
-	version: 4,
+	version: 1,
 	params: { workspace: WorkspaceId, purpose: oneOf("people", "inviteGroup") },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -737,7 +727,7 @@ export const PickerList = thingsPlugin.remote("picker-list", {
  * sessions directly in one workspace. The search matches title prefixes and, without `parent`, workspace prefixes.
  */
 export const AgentsPicker = thingsPlugin.remote("agents-picker", {
-	version: 3,
+	version: 1,
 	params: { workspace: WorkspaceId, screen: str(), parent: WorkspaceId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -752,7 +742,7 @@ export const AgentsPicker = thingsPlugin.remote("agents-picker", {
  * newest archived first, a page at a time.
  */
 export const ArchivedList = thingsPlugin.remote("archived-list", {
-	version: 2,
+	version: 1,
 	params: { workspace: WorkspaceId, screen: str() },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -767,7 +757,7 @@ export const ArchivedList = thingsPlugin.remote("archived-list", {
  * owner's only), or the server (present everywhere, every row, no marks); an unknown name is denied.
  */
 export const SelectionList = thingsPlugin.remote("selection-list", {
-	version: 2,
+	version: 1,
 	params: { screen: str(), selection: str(), workspace: WorkspaceId },
 	hostAddress: () => Server(),
 	admission: obj({}),

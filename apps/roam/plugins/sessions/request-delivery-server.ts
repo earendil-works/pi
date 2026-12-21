@@ -8,7 +8,7 @@ import {
 	type SessionId,
 } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime, SessionDeliveries, Things } from "@earendil-works/pi-roam/v1/server";
-import { QuestionDeliveries, RequestDeliveries } from "./own.ts";
+import { RequestDeliveries } from "./own.ts";
 import { sessionsPlugin } from "./plugin.ts";
 
 export function serveRequestDeliveryBridge(host: FacetHost<PiRoamPrincipal>): void {
@@ -39,11 +39,10 @@ export function serveRequestDeliveryBridge(host: FacetHost<PiRoamPrincipal>): vo
 				if (destination?.archived) throw new Error("sessions: request delivery is waiting for an archived session");
 
 				try {
-					return await runtime.value.host.root(async (root) => {
-						// The original wire still works with a worker serving version 1.
-						if (question) return (await root.get(QuestionDeliveries, { session })).deliver(delivery, root);
-						return (await root.get(RequestDeliveries, { session })).deliver(delivery, root);
-					}, context);
+					return await runtime.value.host.root(
+						async (root) => (await root.get(RequestDeliveries, { session })).deliver(delivery, root),
+						context,
+					);
 				} catch (error) {
 					// A worker can close as its session departs. A temporary close is retryable.
 					context.abortSignal?.throwIfAborted();

@@ -647,7 +647,7 @@ describe("a redemption does all the link says, or nothing (round 1)", () => {
 
 	it("retires a link with its group: a group's removal takes the links naming it", async () => {
 		const { ws } = await family();
-		const provider: Source = { kind: "provider", name: "directory" };
+		const provider: Source = { kind: "plugin", plugin: ids.plugin("pi.sign-in"), name: "directory" };
 		const team = await store.makeGroup({ name: "Team", managedBy: provider }, context);
 		await store.createInvite({ workspace: ws, role: "editor", note: "x", group: team, by: BY }, context);
 		const kept = await store.createInvite({ workspace: ws, role: "editor", note: "y", by: BY }, context);
@@ -707,7 +707,7 @@ describe("a redemption does all the link says, or nothing (round 1)", () => {
 
 	it("removed persons take the links they made; whom they brought in stays", async () => {
 		const { ws } = await family();
-		const provider: Source = { kind: "provider", name: "fixture" };
+		const provider: Source = { kind: "plugin", plugin: ids.plugin("pi.sign-in"), name: "fixture" };
 		const sam = await store.createPerson({ name: "Sam", madeBy: provider }, context);
 		const party: Party = { kind: "person", person: sam };
 		await store.setRole({ workspace: ws, party, role: "admin", source: provider, by: provider }, context);

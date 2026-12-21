@@ -29,7 +29,7 @@ import {
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { MachineId } from "@earendil-works/pi-roam/v1/environments";
-import { AgentToolsV1, ConversationKey, MANAGE } from "@earendil-works/pi-roam/v1/harness";
+import { AgentTools, ConversationKey, MANAGE } from "@earendil-works/pi-roam/v1/harness";
 import { messages } from "./messages.ts";
 import { portsPlugin } from "./plugin.ts";
 
@@ -123,7 +123,7 @@ const Disabled = arr(PortsSwitch);
  */
 export const PortsKind = portsPlugin.thing("forwards", {
 	// One of the agent tools, under their heading in Settings; implementing it at version 1 keeps the kind's fingerprint.
-	implements: AgentToolsV1,
+	implements: AgentTools,
 	version: 1,
 	// Override here: people at Editor make one nearer, agents only at Admin (it changes what agents may do).
 	make: { atLeast: { people: editor, agents: admin } },
@@ -186,8 +186,7 @@ export const PortsId = str<PortsId>();
  * made public or closed tells its row alone). Its admission carries the machine's kind.
  */
 export const ForwardsOn = portsPlugin.remote("forwards-on", {
-	// Version 2: its state is `status` and `forwards` (a list).
-	version: 2,
+	version: 1,
 	params: { workspace: WorkspaceId, forwards: PortsId, machine: MachineId },
 	hostAddress: () => Server(),
 	admission: obj({ kind: KindName }),

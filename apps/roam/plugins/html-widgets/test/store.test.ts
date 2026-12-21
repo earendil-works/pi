@@ -1,8 +1,6 @@
-// The HTML widgets store (`store.ts`): the errors table's version 2 migrates version 1, its history's base (no store kept
-// this table at version 1): a store version 1 wrote (each error `{ text, at }`, no reporter) opens with version 2, its
-// errors read as none. A widget's state (`changeState`, `states`): absent until first changed; a change's ops applied
-// in one step, all or none, each change one revision more; a whole replacement (`r`), an unsafe path and an unknown verb
-// refused (Delta's validator), and an op whose path leads to nothing, with nothing written; at most 1 MiB of JSON, by
+// The HTML widgets store (`store.ts`): a widget's state (`changeState`, `states`): absent until first changed; a
+// change's ops applied in one step, all or none, each change one revision more; a whole replacement (`r`), an unsafe
+// path and an unknown verb refused (Delta's validator), and an op whose path leads to nothing, with nothing written; at most 1 MiB of JSON, by
 // its UTF-8 bytes, also for two changes landing together; array splices and permutations (150,000 items in one splice),
 // text appended and cut; `clear` retires it; it outlives a new version and a reopened store. Two fresh frames
 // (`state-bridge.ts`) ticking different boxes as the agents' instructions teach keep both ticks.
@@ -13,52 +11,23 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
-	arr,
 	BACKGROUND_CONTEXT as context,
 	createHost,
 	defineFacet,
-	EpochMs,
 	type Facet,
 	type Host,
-	int,
-	method,
-	obj,
 	openStore,
 	type PiRoamPrincipal,
 	type Reference,
 	Server,
 	sqliteBackend,
-	str,
 } from "@earendil-works/pi-roam/v1";
 import { callerKey, openNodeSqliteDatabase } from "@earendil-works/pi-roam/v1/server";
 import { ids, refused } from "@earendil-works/pi-roam/v1/testing";
-import { STATE_BYTES_MAX, STATE_OPS_MAX, WidgetId, WidgetKind } from "../contract.ts";
+import { STATE_BYTES_MAX, STATE_OPS_MAX, WidgetKind } from "../contract.ts";
 import { htmlWidgetsPlugin } from "../plugin.ts";
 import { stateBridge, type WidgetStateApi } from "../state-bridge.ts";
-import { ErrorsV1, serveStore, WidgetsStore } from "../store.ts";
-
-/** Version 1's store: an object of the store's own name, so its table is the same one. */
-const OldStore = htmlWidgetsPlugin.local("store", {
-	version: 1,
-	params: {},
-	members: {
-		put: method(obj({ widget: WidgetId, version: int(), errors: arr(obj({ text: str(), at: EpochMs })) })),
-	},
-});
-
-/** Serves `OldStore`: puts a row of the errors table as version 1 declared it. */
-const oldFacet = defineFacet((host) => {
-	host.serve(OldStore, (_params, self) => {
-		const errors = self.table(ErrorsV1);
-		return {
-			put: (row, ctx) =>
-				self.tx(async (tx) => {
-					tx.put(errors, row);
-					return null;
-				}, ctx),
-		};
-	});
-});
+import { serveStore, WidgetsStore } from "../store.ts";
 
 let path: string;
 
@@ -67,31 +36,6 @@ beforeEach(async () => {
 });
 
 afterEach(() => rm(join(path, ".."), { recursive: true, force: true }));
-
-describe("an old store", () => {
-	it("version 1's errors open with version 2, read as none: they name no reporter", async () => {
-		const widget = ids.thing("chart", WidgetKind);
-		const row = {
-			widget,
-			version: 3,
-			errors: [
-				{ text: "TypeError: x is undefined", at: ids.epochMs(1_765_000_000_000) },
-				{ text: "", at: ids.epochMs(1_765_000_000_001) },
-			],
-		};
-		await on(oldFacet, async (host) => {
-			await (await host.get(OldStore, {}, context)).put(row, context);
-		});
-		await on(
-			defineFacet((host) => serveStore(host)),
-			async (host) => {
-				const store = await host.get(WidgetsStore, {}, context);
-				const read = await store.errors.ofWidget.page({ widget }, 10, context);
-				assert.deepEqual(read.items, [{ version: 3, errors: [] }]);
-			},
-		);
-	});
-});
 
 /** The store's own facet: `WidgetsStore` served alone. */
 const STORE = defineFacet((host) => serveStore(host));

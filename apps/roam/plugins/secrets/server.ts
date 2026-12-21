@@ -1,4 +1,4 @@
-// The secrets plugin's server facet: server-only value operations, VaultV1's owner, the built-in file vault's key custody,
+// The secrets plugin's server facet: server-only value operations, Vault's owner, the built-in file vault's key custody,
 // the vault's part of a restore's carry-over (`restore-carry-over.ts`), the owner's recovery key (`vault-recovery.ts`)
 // and its check against a staged restore (`staged-recovery-key.ts`).
 
@@ -24,7 +24,7 @@ import {
 	thingServer,
 } from "@earendil-works/pi-roam/v1/server";
 import { Secrets } from "./contract.server.ts";
-import { FileVaultKind, VaultV1 } from "./contract.ts";
+import { FileVaultKind, Vault } from "./contract.ts";
 import { EncryptedValueStore, serveEncryptedValueStore } from "./encrypted-value-store.ts";
 import { fileVaultBackend, fileVaultOf } from "./file-vault.ts";
 import { MacKeychainKind } from "./keychain-kind.ts";
@@ -101,7 +101,7 @@ export function serveSecrets(host: FacetHost<PiRoamPrincipal>, keychain: VaultBa
 			fileVaultBackend(() => runtime.value.dataDir),
 		);
 	});
-	thingInterface(host, VaultV1);
+	thingInterface(host, Vault);
 	if (keychain !== undefined) {
 		thingServer(host, MacKeychainKind, { implement: () => ({}) });
 		contribute(host, secretsPlugin.id("keychain-backend"), (self) => self.contribute(VaultBackends, keychain));

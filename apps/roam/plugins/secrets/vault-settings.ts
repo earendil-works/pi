@@ -49,7 +49,7 @@ export type VaultChange = Static<typeof VaultChange>;
 
 /** Recovery text is returned only to the caller that completes a file-vault migration. */
 export const VaultSettings = secretsPlugin.remote("vault-settings", {
-	version: 2,
+	version: 1,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),

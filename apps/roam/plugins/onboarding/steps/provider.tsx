@@ -8,7 +8,7 @@
 
 import { Button } from "@earendil-works/elanor-react";
 import { type ThingId, ThingKindsView, type WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { ModelProviderV5, type ProviderRows } from "@earendil-works/pi-roam/v1/providers";
+import { ModelProvider, type ProviderRows } from "@earendil-works/pi-roam/v1/providers";
 import {
 	AddThing,
 	ErrorLine,
@@ -219,7 +219,7 @@ function Connected({
 	const makes = useWatch(held.kind === "ready" ? held.held.can.present?.makes : undefined);
 	const view = useHeld(ThingKindsView, {}, KINDS);
 	const kinds = view.kind === "ready" ? view.held.data.kinds : undefined;
-	const maker = makes?.some((kind) => kinds?.[kind]?.implements === ModelProviderV5.name) === true;
+	const maker = makes?.some((kind) => kinds?.[kind]?.implements === ModelProvider.name) === true;
 	const [adding, setAdding] = useState(false);
 	return (
 		<div className={`${styles.stack} ${styles.connected}`} data-tour-connected="">
@@ -251,7 +251,7 @@ function Connected({
 			) : null}
 			{adding ? (
 				<AddThing
-					kind={ModelProviderV5}
+					kind={ModelProvider}
 					onAdded={() => setAdding(false)}
 					onClose={() => setAdding(false)}
 					workspace={pi}

@@ -16,7 +16,7 @@
 
 import { Button, Input, Stack, Text } from "@earendil-works/elanor-react";
 import { idOf, PI_WORKSPACE, type Problem, type WorkspaceId, withAbortSignal } from "@earendil-works/pi-roam/v1";
-import { MachineV1 } from "@earendil-works/pi-roam/v1/environments";
+import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import type { Location } from "@earendil-works/pi-roam/v1/harness";
 import { RadiusAccount } from "@earendil-works/pi-roam/v1/radius";
 import {
@@ -456,12 +456,7 @@ function RestoreMachines({ pi }: { readonly pi: WorkspaceId }) {
 				</Button>
 			</Stack>
 			{adding ? (
-				<AddThing
-					kind={MachineV1}
-					onAdded={() => setAdding(false)}
-					onClose={() => setAdding(false)}
-					workspace={pi}
-				/>
+				<AddThing kind={Machine} onAdded={() => setAdding(false)} onClose={() => setAdding(false)} workspace={pi} />
 			) : null}
 		</Stack>
 	);

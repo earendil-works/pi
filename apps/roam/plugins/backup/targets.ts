@@ -65,8 +65,8 @@ export type BackupTargetType = {
 /** The target types, by name: plugins contribute them (the first by plugin name wins a name). */
 export const BackupTargets = backupPlugin.registry<BackupTargetType, ReadonlyMap<string, TableItem<BackupTargetType>>>(
 	"targets",
-	// 2: `open` answers the settings a choice stores: one open places them and checks them.
-	{ version: 2 },
+	// `open` answers the settings a choice stores: one open places them and checks them.
+	{ version: 1 },
 );
 
 /** Serves `BackupTargets` on `host`: the first by plugin name wins a target type's name. */

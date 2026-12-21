@@ -20,7 +20,7 @@ import { radiusPlugin } from "./plugin.ts";
  * following after), and `gone` (the server was deleted).
  */
 export const McpSync = radiusPlugin.local("mcp-sync", {
-	version: 2,
+	version: 1,
 	params: {},
 	members: {
 		on: bool(),

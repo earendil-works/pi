@@ -37,7 +37,7 @@ import type {
 	Things,
 } from "@earendil-works/pi-roam/v1/server";
 import { accessOfTicks } from "./access.ts";
-import { type MachineAccess, type MachineFetch, type MachineId, type MachineStatus, MachineV1 } from "./contract.ts";
+import { Machine, type MachineAccess, type MachineFetch, type MachineId, type MachineStatus } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { MachineKeeper } from "./own.server.ts";
 import { environmentsPlugin } from "./plugin.ts";
@@ -59,7 +59,7 @@ export async function machineAnswer(
 	context: Context,
 ): Promise<MachineAnswer> {
 	const answer = await things.answerOf({ workspace, thing: machine, callerKey: callerKeyOf(caller) }, context);
-	return answer !== null && answer.implements === MachineV1.name ? answer : undefined;
+	return answer !== null && answer.implements === Machine.name ? answer : undefined;
 }
 
 /**
@@ -210,7 +210,7 @@ export type MachineConnector = {
 export const MachineHosts = environmentsPlugin.registry<MachineConnector, ReadonlyMap<KindName, MachineConnector>>(
 	"hosts",
 	// A connector's host has `home`, `fetch` and `uploads`.
-	{ version: 4 },
+	{ version: 1 },
 );
 
 /** The keeper's side for server code: a machine's kept host, and its status as the keeper last saw it. */
@@ -229,7 +229,7 @@ export type MachineKeep = {
 /** The keeper's one contribution (`keeper.ts`): a new value at each change of a machine's status. */
 export const MachineConnections = environmentsPlugin.registry<MachineKeep, MachineKeep>("connections", {
 	// A reached host has `home`, `fetch` and `uploads`.
-	version: 4,
+	version: 1,
 });
 
 /**
@@ -249,7 +249,7 @@ export async function reachMachine(
 		context,
 	);
 	if (answer === null) return undefined;
-	const id = idOf(MachineV1, { thing: machine, kind: answer.kind, implements: answer.implements });
+	const id = idOf(Machine, { thing: machine, kind: answer.kind, implements: answer.implements });
 	return id === undefined ? undefined : keep.reach(id, answer.kind, context);
 }
 

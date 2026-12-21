@@ -1,39 +1,20 @@
-// The cached provider probe (the providers plugin's worker tests): two model provider kinds with faux models answering
-// what the thing's script says (the test model provider's scripts: `callAnswer`), "ok" without one. `CachedProvider` is
-// born on the model provider interface's current version, its models with prompt cache tiers and prices at which
-// warming pays off, so a session's worker warms them: `cached-1` (entries of 12 s: a refresh every 2 s) and
-// `cached-slow` (5 minutes); `OldProvider` stops at version 3, a kind too old for a session's worker. The worker's
-// probe lists the requests its models got.
+// The cached provider probe (the providers plugin's worker tests): a model provider kind with faux models answering
+// what the thing's script says (the test model provider's scripts: `callAnswer`), "ok" without one, its models with
+// prompt cache tiers and prices at which warming pays off, so a session's worker warms them: `cached-1` (entries of
+// 12 s: a refresh every 2 s) and `cached-slow` (5 minutes). The worker's probe lists the requests its models got.
 
 import { arr, editor, int, method, obj, opt, Session, SessionId, type Static, str } from "@earendil-works/pi-roam/v1";
-import {
-	type ModelId,
-	ModelProviderV2,
-	ModelProviderV3,
-	ModelProviderV5,
-	type ProviderTypeId,
-} from "@earendil-works/pi-roam/v1/providers";
+import { type ModelId, ModelProvider, type ProviderTypeId } from "@earendil-works/pi-roam/v1/providers";
 import { cachedProviderPlugin } from "./plugin.ts";
 
-/** A model provider kind implementing `ModelProviderV5` from its first version (no older history). */
+/** A model provider kind implementing `ModelProvider`. */
 export const CachedProvider = cachedProviderPlugin.thing("cached", {
-	implements: ModelProviderV5,
+	implements: ModelProvider,
 	version: 1,
 	make: { atLeast: editor, for: "people" },
 	ticks: {},
 	input: obj({ script: opt(arr(str({ max: 10_000 }))) }),
 });
-
-/** A model provider kind implementing `ModelProviderV2`, then `ModelProviderV3`, never the version workers hold. */
-export const OldProvider = cachedProviderPlugin
-	.thing("old", {
-		implements: ModelProviderV2,
-		version: 1,
-		make: { atLeast: editor, for: "people" },
-		ticks: {},
-		input: obj({}),
-	})
-	.evolve((e) => e, { implements: ModelProviderV3 });
 
 /** The pi-ai provider id of its models (the probe's own). */
 export const CACHED_PROVIDER = "cached" as ProviderTypeId;

@@ -4,7 +4,6 @@
 import {
 	arr,
 	bool,
-	evolve,
 	KindName,
 	map,
 	nul,
@@ -91,10 +90,11 @@ export const PolicyRefusalView = obj({
 });
 
 /**
- * Every registered kind's and workspace kind's data, by name, for workers and pages: plain data, for anyone connected
- * (version 1).
+ * Every registered kind's and workspace kind's data, by name, for workers and pages: plain data, for anyone connected;
+ * and the kinds the installed device policy refuses to make, by name, each with why and by which layer (`policies`,
+ * target §4 "Policy"): apart from `kinds`, so a policy change leaves every kind's data as it is.
  */
-const ThingKindsViewV1 = thingsPlugin.remote("kinds", {
+export const ThingKindsView = thingsPlugin.remote("kinds", {
 	version: 1,
 	params: {},
 	hostAddress: () => Server(),
@@ -106,15 +106,9 @@ const ThingKindsViewV1 = thingsPlugin.remote("kinds", {
 		 * contribution is told apart by) and the identity of every version of its history.
 		 */
 		interfaces: map(obj({ plugin: PluginPath, versions: arr(IdentityValue) })),
+		policies: map(PolicyRefusalView),
 	},
 });
-
-/**
- * Every registered kind's and workspace kind's data (version 2): version 1's, and the kinds the installed device
- * policy refuses to make, by name, each with why and by which layer (`policies`, target §4 "Policy"): apart from
- * `kinds`, so a policy change leaves every kind's data as it is.
- */
-export const ThingKindsView = evolve(ThingKindsViewV1, (e) => e.addState("policies", map(PolicyRefusalView)));
 
 /**
  * `info` as workers and pages read it, with the interfaces' owners `owners` installed now: plain data, made once per

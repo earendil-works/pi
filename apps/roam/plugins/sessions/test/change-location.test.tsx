@@ -31,7 +31,7 @@ import {
 	parentPath,
 	type Static,
 } from "@earendil-works/pi-roam/v1";
-import { type MachineId, MachineRow, Machines, MachineV1, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import { Machine, type MachineId, MachineRow, Machines, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { Files, type FilesReach, type NearestFolder } from "@earendil-works/pi-roam/v1/files";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import {
@@ -70,9 +70,9 @@ const SESSION = ids.session("deploy-fix");
 const AGENT = ids.thing("agent", AgentKind);
 const MAIN = ids.conversation("1");
 const DEFAULTS = ids.thing("defaults", SessionDefaultsKind);
-const device = ids.thing("device", MachineV1) as MachineId;
-const box = ids.thing("box", MachineV1) as MachineId;
-const off = ids.thing("off", MachineV1) as MachineId;
+const device = ids.thing("device", Machine) as MachineId;
+const box = ids.thing("box", Machine) as MachineId;
+const off = ids.thing("off", Machine) as MachineId;
 
 /** The machines' order as `Machines` lists them. */
 const MachineOrder = ordered(MachineRow, { key: ["machine"], order: ["sortName", "machine"] });

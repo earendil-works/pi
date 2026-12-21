@@ -1,4 +1,4 @@
-// Kept things' test fixtures (`kept.test.ts`, `things-old-store.test.ts`): a kind a keeper keeps, a workspace made with
+// Kept things' test fixtures (`kept.test.ts`): a kind a keeper keeps, a workspace made with
 // one, and the base's runtime with the config files' fence answering from the generations a test sets.
 
 import {

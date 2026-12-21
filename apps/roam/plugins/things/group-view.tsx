@@ -117,7 +117,7 @@ function GroupParts({
 	if (held.kind !== "ready") return null;
 	const { info } = held.held.data;
 	const change = held.held.can.change;
-	const roster = info.managedBy.kind === "provider" ? groupRosterPlugin(info.managedBy.name) : undefined;
+	const roster = groupRosterPlugin(info.managedBy);
 	const place = info.managedBy.kind === "workspace" ? info.managedBy.workspace : workspace;
 	return (
 		<>
@@ -152,7 +152,7 @@ function ManagerLine({
 		managedBy.kind === "workspace" ? path.find((row) => row.workspace === managedBy.workspace) : undefined;
 	const named = onPath === undefined ? undefined : names.place(onPath.kind, onPath.name);
 	// The roster note below the role controls names the provider and where to make changes.
-	if (managedBy.kind === "provider" && groupRosterPlugin(managedBy.name) !== undefined) return null;
+	if (groupRosterPlugin(managedBy) !== undefined) return null;
 	return (
 		<span className={styles.line} data-things-group-manager="">
 			{managedBy.kind === "workspace" && named !== undefined

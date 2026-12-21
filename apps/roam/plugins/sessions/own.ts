@@ -5,7 +5,6 @@ import {
 	arr,
 	bool,
 	type EpochMs,
-	evolve,
 	FolderPath,
 	int,
 	KindName,
@@ -15,14 +14,11 @@ import {
 	nul,
 	obj,
 	opt,
-	QuestionDelivery,
 	Server,
 	Session,
 	SessionId,
 	SessionRequestDelivery,
 	SessionRequestDeliveryResult,
-	SessionRequestDeliveryV2,
-	SessionRequestDeliveryV3,
 	type Static,
 	str,
 	ThingId,
@@ -116,7 +112,7 @@ export type FollowedSettings = Static<typeof FollowedSettings>;
  */
 export const OwnAgent = sessionsPlugin.remote("own-agent", {
 	// The worker and the server restart together (an older holder waits `contract_mismatch`).
-	version: 7,
+	version: 1,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -157,38 +153,29 @@ export type GivenRow = Static<typeof GivenRow>;
  * worker's holding holds. A list: a change of one thing's answer tells that row alone.
  */
 export const AgentThings = sessionsPlugin.remote("agent-things", {
-	version: 2,
+	version: 1,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	state: { things: listOf(GivenRow) },
 });
 
-export const QuestionDeliveries = sessionsPlugin.remote("deliveries", {
+/**
+ * The server's deliveries to a session's worker: a request's entries and settlements to their conversation, an
+ * elevation's end to the conversation the server chose for it, a `notice: false` request's settlement to the task that
+ * raised it (`wake`); `main`, the session's main conversation now, what the server chooses for an elevation's end
+ * before its first try.
+ */
+export const RequestDeliveries = sessionsPlugin.remote("deliveries", {
 	version: 1,
 	params: { session: SessionId },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
-	methods: { deliver: method(QuestionDelivery, SessionRequestDeliveryResult) },
+	methods: {
+		deliver: method(SessionRequestDelivery, SessionRequestDeliveryResult),
+		main: method(obj({}), ConversationKey),
+	},
 });
-
-/** The server's request deliveries to the worker owning the destination conversation, version 2. */
-const RequestDeliveriesV2 = evolve(QuestionDeliveries, (e) => e.args("deliver", SessionRequestDeliveryV2));
-
-/**
- * Version 3: an elevation's end to the conversation the server chose for it; `main`, the session's main conversation
- * now, what the server chooses for an elevation's end before its first try.
- */
-const RequestDeliveriesV3 = evolve(RequestDeliveriesV2, (e) =>
-	e.args("deliver", SessionRequestDeliveryV3).addMethod("main", obj({}), ConversationKey),
-);
-
-/**
- * The server's deliveries to a session's worker: a request's entries and settlements to their conversation, an
- * elevation's end to the conversation the server chose for it, a `notice: false` request's settlement to the task that
- * raised it (`wake`, version 4); `main`, the session's main conversation now.
- */
-export const RequestDeliveries = evolve(RequestDeliveriesV3, (e) => e.args("deliver", SessionRequestDelivery));
 
 /**
  * The person's recent folders on machine `machine` (the folder picker's Recent: folders of sessions they made or moved
@@ -196,7 +183,7 @@ export const RequestDeliveries = evolve(RequestDeliveriesV3, (e) => e.args("deli
  * a use moves its folder alone.
  */
 export const RecentFolders = sessionsPlugin.remote("recent-folders", {
-	version: 3,
+	version: 1,
 	params: { machine: MachineId },
 	hostAddress: () => Server(),
 	admission: obj({}),

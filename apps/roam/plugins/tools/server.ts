@@ -10,7 +10,6 @@ import {
 	type Ctx,
 	defineFacet,
 	eq,
-	evolveTable,
 	type FacetHost,
 	int,
 	json,
@@ -26,10 +25,8 @@ import { type Applied, checkLocks, policySnapshot, thingServer } from "@earendil
 import {
 	CODING_CHANGE_FIELDS,
 	CODING_SWITCHES,
-	CODING_TOOLS,
 	CodingChange,
 	CodingSwitch,
-	type CodingTool,
 	CodingToolsId,
 	CodingToolsKind,
 	CodingValues,
@@ -40,28 +37,27 @@ import {
 import { toolsPlugin } from "./plugin.ts";
 
 /**
- * Version 1: each coding tools thing's switches off, by thing. Stored as plain names: a tool a later Durable drops (and
- * the kind's `CODING_TOOLS` with it) leaves its name in rows written before, which a read leaves out. Kept as the
- * history's base (a test writes it).
+ * Each coding tools thing's switches off and values (`maxLines`, `maxBytes`), by thing. Stored as plain names: a tool a
+ * later Durable drops (and the kind's `CODING_TOOLS` with it) leaves its name in rows written before, which a read
+ * leaves out.
  */
-export const RowsV1 = toolsPlugin.table("coding", {
+const Rows = toolsPlugin.table("coding", {
 	version: 1,
-	columns: { codingTools: CodingToolsId, disabled: json(arr(str({ max: 64 })), { version: 1 }) },
+	columns: {
+		codingTools: CodingToolsId,
+		disabled: json(arr(str({ max: 64 })), { version: 1 }),
+		maxLines: int({ default: DEFAULT_MAX_LINES }),
+		maxBytes: int({ default: DEFAULT_MAX_BYTES }),
+	},
 	key: ["codingTools"],
 });
-
-/** Version 2: also each thing's values (`maxLines`, `maxBytes`); a row of version 1 takes Durable's defaults. */
-const Rows = evolveTable(RowsV1, (t) =>
-	t.add("maxLines", int({ default: DEFAULT_MAX_LINES })).add("maxBytes", int({ default: DEFAULT_MAX_BYTES })),
-);
 
 /**
  * The coding tools things' switches: one by thing, and the writes. Server code of this plugin only: it checks no
  * caller.
  */
 export const CodingToolsStore = toolsPlugin.local("coding-store", {
-	// 2: the values (`values`, `configure`; `set` takes them).
-	version: 2,
+	version: 1,
 	params: {},
 	members: {
 		/** Coding tools `codingTools`' switches off the kind knows, in its order (none: no such thing). */
@@ -91,9 +87,6 @@ export const CodingToolsStore = toolsPlugin.local("coding-store", {
  */
 const inKindOrder = (names: readonly string[]): CodingSwitch[] =>
 	CODING_SWITCHES.filter((name) => names.includes(name));
-
-/** The tools among switches off `off`: what version 1's holders read (they know no `manage`). */
-const toolsOf = (off: readonly CodingSwitch[]) => CODING_TOOLS.filter((tool) => off.includes(tool));
 
 /** A coding tools thing's switches while its row is not there (its `making` wrote one; none only once it went). */
 const NONE: readonly CodingSwitch[] = [];
@@ -158,19 +151,11 @@ export default defineFacet((host) => {
 			},
 			lock: { withholds: ["edit"] },
 		},
-		// Version 1 knows the tools' switches alone: it reads and is answered them without `manage`; its switch, always a
-		// tool's, passes as it is.
-		accepts: {
-			1: {
-				state: { disabled: toolsOf },
-				methods: { switchTool: { args: (old: { tool: CodingTool; on: boolean }) => old, result: toolsOf } },
-			},
-		},
 	});
 });
 
-/** Serves the coding tools things' store on `host` (also what a test of an older store opens). */
-export function serveCodingToolsStore(host: FacetHost<PiRoamPrincipal>): void {
+/** Serves the coding tools things' store on `host`. */
+function serveCodingToolsStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(CodingToolsStore, (_params, self) => {
 		const rows = self.table(Rows);
 		const policy = policySnapshot(self);

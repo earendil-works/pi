@@ -2,7 +2,7 @@
 // providers apart by their interface, Session defaults told by kind), each in effect, with no badge and no icon; no
 // Radius thing. Home's own rules (in effect, its order) are Home's tests'.
 
-import { ModelProviderV5 } from "@earendil-works/pi-roam/v1/providers";
+import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import { SessionDefaultsKind } from "@earendil-works/pi-roam/v1/sessions";
 import { componentOf, useThings } from "@earendil-works/pi-roam/v1/web";
 import {
@@ -22,7 +22,7 @@ function GlobalThingsStandIn({ pi, children }: GlobalThingsOfProps) {
 		const providers: GlobalThing[] = [];
 		for (const row of listed.rows) {
 			if (!row.letIn || row.hidden) continue;
-			(row.implements === ModelProviderV5.name ? providers : things).push({
+			(row.implements === ModelProvider.name ? providers : things).push({
 				thing: row.thing,
 				kind: row.kind,
 				name: row.name,

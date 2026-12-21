@@ -15,14 +15,14 @@ import {
 import { thingServer } from "@earendil-works/pi-roam/v1/server";
 import { ids, type KindServer, kindServer, refused, within } from "@earendil-works/pi-roam/v1/testing";
 import { GaugeAlarm } from "../alarm.ts";
-import { ManualMeter, type MeterId, MeterV1 } from "../contract.ts";
+import { ManualMeter, Meter, type MeterId } from "../contract.ts";
 import { gaugePlugin } from "../plugin.ts";
 import gaugeServer from "../server.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
 /** Another plugin's meter: a weather sensor implementing `acme.gauge.meter`, its level always 70. */
-const Sensor = plugin("acme.weather").thing("sensor", { implements: MeterV1, version: 1, ticks: {}, input: obj({}) });
+const Sensor = plugin("acme.weather").thing("sensor", { implements: Meter, version: 1, ticks: {}, input: obj({}) });
 
 /** The weather plugin's server facet: a sensor reads 70. */
 const WEATHER = {

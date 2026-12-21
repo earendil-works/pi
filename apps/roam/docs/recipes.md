@@ -899,19 +899,19 @@ import { messages } from "./messages.ts";
 import { gaugePlugin } from "./plugin.ts";
 
 /** A meter, whatever measures it: its level, read through Read. */
-export const MeterV1 = gaugePlugin.interface("meter", {
+export const Meter = gaugePlugin.interface("meter", {
   version: 1,
   state: { level: int({ min: 0, max: 100 }) },
   ticks: { read: { label: messages.message("tickRead"), gives: ["level"], atLeast: viewer } },
 });
 
 /** A meter's id, whatever its kind: a thing implementing `acme.gauge.meter`. */
-export type MeterId = IdOf<typeof MeterV1>;
+export type MeterId = IdOf<typeof Meter>;
 export const MeterId = str<MeterId>();
 
 /** A meter set by hand: the interface's level and Read, plus its own Set. */
 export const ManualMeter = gaugePlugin.thing("manual", {
-  implements: MeterV1,
+  implements: Meter,
   version: 1,
   make: { atLeast: editor, for: "people" },
   methods: {
@@ -934,11 +934,11 @@ export const ManualMeter = gaugePlugin.thing("manual", {
 // rc-gauge/alarm.ts
 import { type FacetHost, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { thingAs } from "@earendil-works/pi-roam/v1/server";
-import { MeterV1 } from "./contract.ts";
+import { Meter } from "./contract.ts";
 
 export function serveAlarm(host: FacetHost<PiRoamPrincipal>): void {
   host.serve(GaugeAlarm, (_params, self) => {
-    const asMeter = thingAs(self, MeterV1); // in the factory: the registries are its dependencies
+    const asMeter = thingAs(self, Meter); // in the factory: the registries are its dependencies
     return {
       high: async ({ workspace, meter }, ctx) => {
         const held = await asMeter({ workspace, thing: meter }, ctx); // the real object, admitted by its kind
@@ -956,17 +956,17 @@ export function serveAlarm(host: FacetHost<PiRoamPrincipal>): void {
 ```ts
 // rc-gauge/server.ts
 import { thingInterface } from "@earendil-works/pi-roam/v1/server";
-import { MeterV1 } from "./contract.ts";
+import { Meter } from "./contract.ts";
 
-  thingInterface(host, MeterV1); // one owner per interface: its history
+  thingInterface(host, Meter); // one owner per interface: its history
 ```
 ```tsx
 // rc-gauge/web.tsx
 import { BuildIcon, interfaceHeading, thingPage } from "@earendil-works/pi-roam/v1/web";
-import { ManualMeter, MeterV1 } from "./contract.ts";
+import { ManualMeter, Meter } from "./contract.ts";
 import { messages } from "./messages.ts";
 
-  interfaceHeading(self, MeterV1, { title: messages.message("meter"), icon: BuildIcon });
+  interfaceHeading(self, Meter, { title: messages.message("meter"), icon: BuildIcon });
   thingPage(self, ManualMeter, { title: messages.message("manual"), icon: BuildIcon, views: [] });
 ```
 ```ts
@@ -979,7 +979,7 @@ import { ManualMeter } from "./contract.ts";
 
 - Registration and ticks across an interface: [`plugins.md`](plugins.md) §4.
 - The kind comes from an authority (the caller's answer, the held list, `useLocate`), never from a list row.
-- On the worker: `thingHarness(self, MeterV1, part)` over every implementing kind (the page holds a kind's own things
+- On the worker: `thingHarness(self, Meter, part)` over every implementing kind (the page holds a kind's own things
   only); `makes` lists each implementing kind the caller may make.
 
 Test: `rc-gauge/test/server.test.ts`, "is held through the interface by server code".
@@ -1939,13 +1939,13 @@ caller's answer there: `givesTo(self, workspace, caller)` live, declared in the 
 // rc-gauge/server.ts
 import { forbidden, isChordError } from "@earendil-works/pi-roam/v1";
 import { thingAs } from "@earendil-works/pi-roam/v1/server";
-import { type MeterId, MeterV1 } from "./contract.ts";
+import { type MeterId, Meter } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { GaugeStore } from "./store.ts";
 
     implement: ({ thing, workspace, self }) => {
       const store = self.get(GaugeStore, {});
-      const asMeter = thingAs(self, MeterV1); // in the factory: the registries are its dependencies
+      const asMeter = thingAs(self, Meter); // in the factory: the registries are its dependencies
       return {
         // …
         // A method naming another thing holds it as the caller (`ctx`), through the interface: its own kind admits
@@ -2776,7 +2776,7 @@ describe("a secret", () => {
 - Never the value in state, a make input, a log or a feature plugin's store row: a credential comes into a make as a
   one-time sign-in attempt that `making` puts into `Secrets` (the model provider kinds).
 - Every `put` uses Pi's active vault. The owner can change it under Settings → Things → Vault. To offer a vault,
-  serve a `VaultV1` kind and contribute its backend to `VaultBackends` on compatible hosts. Set `migration.label` for
+  serve a `Vault` kind and contribute its backend to `VaultBackends` on compatible hosts. Set `migration.label` for
   the name shown in Settings and provide `migration.input` if the kind's make needs input beyond an empty object.
 - Secrets stores authenticated ciphertext and the vault's expected key fingerprint; the file vault stores its one
   32-byte key. A Chord backup carries ciphertext and the fingerprint, not the key. Keep and restore the key file
@@ -2785,7 +2785,7 @@ describe("a secret", () => {
   the new Pi's vault and drops the unreadable file-vault values (target §15, "The vault over a restore"). Use `valueUnavailable(error)` to
   tell when a value can't be read here (`vault-failed` passes on).
 - A successful write promotes pending Things metadata only after its ciphertext exists. Before going live Secrets
-  removes abandoned reservations and provisional ciphertext and sweeps encrypted rows with no committed `things.secrets`
+  removes abandoned reservations and provisional ciphertext and sweeps encrypted rows with no committed `things.records`
   record.
 - Model Providers keep only the token and safe account metadata. Sign-in selects a new secret; refresh replaces the
   leased secret.

@@ -13,12 +13,12 @@ import {
 	type ThingId,
 } from "@earendil-works/pi-roam/v1";
 import { ThingInterfaces, ThingKinds, Things } from "@earendil-works/pi-roam/v1/server";
-import { FileVaultKind, VaultV1 } from "./contract.ts";
+import { FileVaultKind, Vault } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { secretsPlugin } from "./plugin.ts";
 
 /**
- * Key-only storage for a kind implementing VaultV1. Account access must be independent of Secrets.
+ * Key-only storage for a kind implementing Vault. Account access must be independent of Secrets.
  * Honor context cancellation, never log keys or credentials, and retain keys for older backups.
  * Report absent keys as `pi.secrets.key-missing` and access refusals as `pi.secrets.access-denied`.
  */
@@ -66,7 +66,7 @@ export function vaultBackendByKind(self: Pick<Self<PiRoamPrincipal>, "registry">
 		const owner = kinds.value.get(kind);
 		if (
 			owner === undefined ||
-			selectBinding(VaultV1.identity, kind, owner, interfaces.value.get(VaultV1.name)).kind === "refused"
+			selectBinding(Vault.identity, kind, owner, interfaces.value.get(Vault.name)).kind === "refused"
 		)
 			throw secretError("vault-failed");
 		const backend = backends.value.get(backendKey(kind, owner.plugin))?.value;

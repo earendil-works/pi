@@ -108,9 +108,8 @@ export type HomePart = {
 };
 
 /** Every plugin's parts of Home, by part name in plugin order (the first wins a name; a second is reported). */
-// 3: `component` (it was `way`).
 export const HomeParts = homePlugin.registry<readonly HomePart[], ReadonlyMap<string, TableItem<HomePart>>>("parts", {
-	version: 3,
+	version: 1,
 });
 
 /** Contributes `part` to Home. */

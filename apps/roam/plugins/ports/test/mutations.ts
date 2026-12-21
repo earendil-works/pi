@@ -23,7 +23,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "a machine's forwards show only to a reader with Read",
 		file: `${P}/forwards-on.ts`,
-		find: "if (!reads || seen === undefined || seen.implements !== MachineV1.name) return NOT_LET_IN;",
+		find: "if (!reads || seen === undefined || seen.implements !== Machine.name) return NOT_LET_IN;",
 		replace: "if (seen === undefined) return NOT_LET_IN;",
 		tests: SERVER,
 		fails: "the viewer denied",

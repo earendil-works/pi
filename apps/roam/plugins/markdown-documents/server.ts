@@ -1,31 +1,25 @@
 // The Markdown documents plugin on the server: the kind over its live text (`DocumentText`, kept by the base: one per
 // document, persisted as it changes, retired with the document) and the send (`sends.ts`). The things layer makes,
 // links, admits and deletes documents. A make's first text is the text's before the commit that makes the document
-// (`making`). A document made before documents had a live text starts, at its text's first open, from its newest
-// version (`store.ts`); its old versions go when it goes (`deleted`). Versions 1 and 2 of the kind are accepted from no
-// holder.
+// (`making`).
 
-import { type Ctx, callerKeyOf, defineFacet, invalid, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
-import { documentSource, Gives, ServerRuntime, thingServer, WorkspaceKindOf } from "@earendil-works/pi-roam/v1/server";
-import { DOCUMENT_BYTES_MAX, type DocumentId, DocumentKind, DocumentText } from "./contract.ts";
+import { callerKeyOf, defineFacet, invalid } from "@earendil-works/pi-roam/v1";
+import { Gives, ServerRuntime, thingServer, WorkspaceKindOf } from "@earendil-works/pi-roam/v1/server";
+import { DOCUMENT_BYTES_MAX, DocumentKind, DocumentText } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { markdownDocumentsPlugin } from "./plugin.ts";
 import { sent } from "./sends.ts";
-import { DocumentsStore, serveStore } from "./store.ts";
 
 /**
  * Every document's live text: a person's typing bounded by `DOCUMENT_BYTES_MAX` UTF-16 code units, a server edit (the
- * agents', a make's) by as many bytes of UTF-8, checked before anything is written; its first open starts from the
- * document's newest old version, if it has one.
+ * agents', a make's) by as many bytes of UTF-8, checked before anything is written.
  */
 const Text = markdownDocumentsPlugin.textServer(DocumentKind, DocumentText, {
 	maxLength: DOCUMENT_BYTES_MAX,
 	check: checkSize,
-	source: ({ thing, store }) => documentSource(store, { seed: (ctx) => newestVersion(thing, ctx) }),
 });
 
 export default defineFacet((host) => {
-	serveStore(host);
 	thingServer(host, DocumentKind, {
 		texts: [Text],
 		implement: ({ thing, workspace, caller, self }) => {
@@ -52,27 +46,13 @@ export default defineFacet((host) => {
 		},
 		/**
 		 * A new document's first text (empty when the make gave none), before the commit that makes it: every read finds
-		 * it from then on, and only documents made before the live text read their old versions.
+		 * it from then on.
 		 */
 		making: async ({ thing, input }, ctx) => {
 			await Text.start(thing, input.markdown ?? "", ctx);
 		},
-		/** Its old versions go with it (its text goes with it too, the base's). `clear` is safe to repeat. */
-		deleted: async (thing, ctx) => {
-			await (await ctx.get(DocumentsStore, {})).clear({ document: thing }, ctx);
-		},
 	});
 });
-
-/** Document `document`'s newest old version; empty for a document that has none. */
-async function newestVersion(document: DocumentId, ctx: Ctx<PiRoamPrincipal>): Promise<string> {
-	const store = await ctx.get(DocumentsStore, {});
-	try {
-		return (await store.newest({ document }, ctx)) ?? "";
-	} finally {
-		store.release();
-	}
-}
 
 /** Refuses a text past `DOCUMENT_BYTES_MAX` of UTF-8, saying its size. */
 function checkSize(text: string): void {

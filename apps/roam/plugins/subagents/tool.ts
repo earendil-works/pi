@@ -439,7 +439,7 @@ async function spawn(call: Call, args: Static<typeof SpawnArgs>) {
 		return { value: { name, conversation: key, tools: given, note }, conversation: key };
 	}
 	const child = (await api.conversation(made.conversation, context))!;
-	await child.submit(messageDraft(task, author, requestOf(made.carrier, {}, 1), made.carrier), context);
+	await child.submit(messageDraft(task, author, requestOf(made.carrier, 1), made.carrier), context);
 	const uncached = fork && (model !== undefined || tools !== undefined);
 	const value = {
 		name,

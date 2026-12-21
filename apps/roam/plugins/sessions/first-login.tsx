@@ -1,12 +1,12 @@
 // The first-login ask (`FirstLogin`, target §20, §21): shown when no model provider reaches a new session's agents. It
 // reads `SessionModels`' list only, never a provider's models, which a picker's hooks follow. The one ask for every
 // built-in drawing it (the coding app's start, a project's view). For one who may make a model provider there a notice
-// with Sign in, which opens the add sheet over the kinds implementing `ModelProviderV5`; for anyone else a line that
+// with Sign in, which opens the add sheet over the kinds implementing `ModelProvider`; for anyone else a line that
 // the owner signs in. It goes once a provider reaches them.
 
 import { Button, EmptyState } from "@earendil-works/elanor-react";
 import { ThingKindsView, type WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { ModelProviderV5, SessionModels } from "@earendil-works/pi-roam/v1/providers";
+import { ModelProvider, SessionModels } from "@earendil-works/pi-roam/v1/providers";
 import { AddThing, ErrorLine, useHeld, useMessages, useWatch, useWorkspace } from "@earendil-works/pi-roam/v1/web";
 import { useState } from "react";
 import { messages } from "./messages.ts";
@@ -55,7 +55,7 @@ function FirstLoginAt({ workspace }: FirstLoginProps) {
 	// The provider's add sheet stays while it is open, also once a provider coming reaches them meanwhile.
 	const sheet = adding ? (
 		<AddThing
-			kind={ModelProviderV5}
+			kind={ModelProvider}
 			onAdded={() => setAdding(false)}
 			onClose={() => setAdding(false)}
 			workspace={workspace}
@@ -63,7 +63,7 @@ function FirstLoginAt({ workspace }: FirstLoginProps) {
 	) : null;
 	const failed = [list, held, view].find((hold) => hold.kind === "failed");
 	if (owns && failed !== undefined) return <ErrorLine text={failed.error} />;
-	const maker = makes?.some((kind) => kinds?.[kind]?.implements === ModelProviderV5.name) === true;
+	const maker = makes?.some((kind) => kinds?.[kind]?.implements === ModelProvider.name) === true;
 	if (reached) return sheet;
 	if (!complete && !asked) return null;
 	if (makes === undefined || kinds === undefined) return null;

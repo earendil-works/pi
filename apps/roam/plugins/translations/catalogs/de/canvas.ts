@@ -11,7 +11,6 @@ export const catalog = {
 		tickRead: "Ansehen",
 		tickDraw: "Zeichnen",
 		tickWipe: "Board leeren",
-		tickSnapshot: "Snapshots aufbewahren",
 		fullItems: (max: number) =>
 			`Dieses Board ist voll: Es fasst höchstens ${formatNumber(max)} Elemente. Radiere einige aus, um mehr hinzuzufügen.`,
 		fullPoints: (max: number) =>

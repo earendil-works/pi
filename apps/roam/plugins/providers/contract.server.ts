@@ -102,8 +102,7 @@ export type ModelDefinitionSource = {
 };
 
 /** The model definitions by kind name: one entry per kind; the first by plugin name wins, a duplicate is reported. */
-// 2: `typed`, a kind's image and classifier models.
 export const ModelDefinitions = providersPlugin.registry<
 	readonly ModelDefinitionSource[],
 	ReadonlyMap<KindName, TableItem<ModelDefinitionSource>>
->("model-definitions", { version: 2 });
+>("model-definitions", { version: 1 });

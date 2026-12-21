@@ -38,7 +38,6 @@ import {
 	readSelectionStore,
 	type SourceRecord,
 	SourceRecords,
-	SourceRevisions,
 	servePluginStateStore,
 } from "../src/selection-store.ts";
 
@@ -212,69 +211,6 @@ describe("publishSources: a revision is never given twice", () => {
 					again.records.map((record) => record.revision),
 					[2],
 					"a revision given before is not given again",
-				);
-			});
-		});
-	});
-
-	it("a store from before the counter: the next revision of a record is above its stored one", async () => {
-		await inStore(async (file) => {
-			const { revision: _revision, ...tools } = TOOLS;
-			await on(file, storeFacet, async (host) => {
-				const store = await host.get(PluginStateStore, {}, context);
-				for (let write = 0; write < 3; write++)
-					await store.publishSources({ app: [], appRemoved: [], records: [tools], recordsRemoved: [] }, context);
-			});
-			// What a store written before the counter holds: the records at their revisions, no counter table.
-			withDatabase(file, (database) => {
-				database.exec(`DROP TABLE "${sqlName(SourceRevisions)}"`);
-				database.prepare("DELETE FROM chord_tables WHERE name = ?").run(sqlName(SourceRevisions));
-			});
-			await on(file, storeFacet, async (host) => {
-				const store = await host.get(PluginStateStore, {}, context);
-				const next = await store.publishSources(
-					{ app: [], appRemoved: [], records: [tools], recordsRemoved: [] },
-					context,
-				);
-				assert.deepEqual(
-					next.records.map((record) => record.revision),
-					[4],
-				);
-			});
-		});
-	});
-});
-
-describe("publishSources: a store from before the counter", () => {
-	it("a record removed before any rewrite: its revision is not given again to a new install of its source", async () => {
-		await inStore(async (file) => {
-			const { revision: _revision, ...tools } = TOOLS;
-			await on(file, storeFacet, async (host) => {
-				const store = await host.get(PluginStateStore, {}, context);
-				await store.publishSources({ app: [], appRemoved: [], records: [tools], recordsRemoved: [] }, context);
-			});
-			// What a store written before the counter holds: the record at revision 1, no counter table.
-			withDatabase(file, (database) => {
-				database.exec(`DROP TABLE "${sqlName(SourceRevisions)}"`);
-				database.prepare("DELETE FROM chord_tables WHERE name = ?").run(sqlName(SourceRevisions));
-			});
-			await on(file, storeFacet, async (host) => {
-				const store = await host.get(PluginStateStore, {}, context);
-				await store.publishSources(
-					{ app: [], appRemoved: [], records: [], recordsRemoved: [TOOLS.source] },
-					context,
-				);
-			});
-			await on(file, storeFacet, async (host) => {
-				const store = await host.get(PluginStateStore, {}, context);
-				const again = await store.publishSources(
-					{ app: [], appRemoved: [], records: [tools], recordsRemoved: [] },
-					context,
-				);
-				assert.deepEqual(
-					again.records.map((record) => record.revision),
-					[2],
-					"a legacy revision is not given again",
 				);
 			});
 		});

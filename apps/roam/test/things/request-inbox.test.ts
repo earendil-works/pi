@@ -9,14 +9,12 @@ import {
 	type ColumnsOf,
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
-	createHost,
 	custom,
 	defineFacet,
 	epochNow,
 	epochPlus,
 	first as firstResponse,
 	isChordError,
-	memoryLinkPair,
 	NO_TIME,
 	obj,
 	oneOf,
@@ -45,7 +43,6 @@ import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { builtInPlugin, ids, pluginFacet, within } from "@earendil-works/pi-roam/v1/testing";
 import { ThingsStore } from "../../src/things/contract.server.ts";
 import { NO_WORKSPACE, sourceKey } from "../../src/things/contract.ts";
-import { RequestInboxV1 } from "../../src/things/request-contract.ts";
 import { majority } from "../../src/things/request-rules.ts";
 import { RequestAddressees, Requests } from "../../src/things/request-tables.ts";
 import type { RequestType } from "../../src/things/request-type.ts";
@@ -354,62 +351,6 @@ test("shows a reader their own answer of an open ballot whose tally shows once i
 	const [row] = (await snapshot(w, ana)).rows;
 	assert.equal(row?.answers, undefined, "the others' answers hidden until it closes");
 	assert.deepEqual(row?.yourAnswer, { text: "Yes" }, "their own answer shown");
-});
-
-test("a version 1 Inbox holder reads both sections, count and live revision from a version 2 server", async (t) => {
-	const { first: w, place, ana } = await setup(t);
-	assert.equal(RequestInboxV1.version, 1);
-	assert.equal(RequestInbox.version, 2);
-	const [toServer, fromClient] = memoryLinkPair();
-	const reader = createHost<PiRoamPrincipal>({ onError: (error) => assert.fail(`Inbox holder error ${error.kind}`) });
-	w.host.accept(fromClient, { principal: ana }, context);
-	reader.connect(toServer, { principal: { kind: "server" } }, context);
-	try {
-		await reader.load([], context);
-		const legacy = reader.hold(RequestInboxV1, {}, context);
-		await until(legacy.state, (state) => state.kind === "live", within("version 1 Inbox is ready", context));
-		assert.equal(await legacy.count({}, context), 0);
-		const empty = legacy.revision.value;
-		const { request } = await raiseQuestion(w, place, [ana.person]);
-		const raised = await until(
-			legacy.revision,
-			(revision) => revision !== empty,
-			within("version 1 saw the raise", context),
-		);
-		await asInbox(w, ana, async (ctx) => {
-			const current = await ctx.get(RequestInbox, {});
-			assert.equal(raised, current.revision.value);
-			assert.equal(await legacy.count({}, context), 1);
-			const open = await legacy.page({ closed: false, limit: 10 }, context);
-			assert.deepEqual(
-				open.rows.map((row) => row.request),
-				[request],
-			);
-			assert.deepEqual(open, await current.page({ closed: false, limit: 10 }, ctx));
-			await answerQuestion(w, ana, request, "Yes");
-			const answered = await until(
-				legacy.revision,
-				(revision) => revision !== raised,
-				within("version 1 saw settlement", context),
-			);
-			await until(
-				current.revision,
-				(revision) => revision === answered,
-				within("version 2 saw the same revision", ctx),
-			);
-			assert.equal(await legacy.count({}, context), 0);
-			assert.deepEqual(await legacy.page({ closed: false, limit: 10 }, context), { rows: [] });
-			const closed = await legacy.page({ closed: true, limit: 10 }, context);
-			assert.deepEqual(
-				closed.rows.map((row) => row.request),
-				[request],
-			);
-			assert.deepEqual(closed, await current.page({ closed: true, limit: 10 }, ctx));
-		});
-		legacy.release();
-	} finally {
-		await reader.close(context);
-	}
 });
 
 test("the actionable cursor skips newer ineligible memberships and walks exactly the count", async (t) => {

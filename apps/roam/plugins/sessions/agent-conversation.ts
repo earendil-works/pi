@@ -48,7 +48,7 @@ type Returned = Omit<ReturnRow, "person">;
  * (`null` for a key that is no conversation).
  */
 export const Followed = sessionsPlugin.local("followed-conversation", {
-	version: 2,
+	version: 1,
 	params: { conversation: ConversationKey },
 	members: { raw: unknown(), view: unknown(), returns: whileFollowed(unknown()) },
 });

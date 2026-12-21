@@ -19,7 +19,7 @@ import {
 	str,
 	viewer,
 } from "@earendil-works/pi-roam/v1";
-import { AgentToolsV1 } from "./agent-tools-interface.ts";
+import { AgentTools } from "./agent-tools-interface.ts";
 import { messages } from "./messages.ts";
 import { harnessPlugin } from "./plugin.ts";
 import { MANAGE } from "./tool-switches.ts";
@@ -70,7 +70,7 @@ export const CodemodeInput = obj({
  * to agents.
  */
 export const CodemodeKind = harnessPlugin.thing("codemode", {
-	implements: AgentToolsV1,
+	implements: AgentTools,
 	version: 1,
 	// Override here: people at Editor make one nearer, agents only at Admin (it changes what agents may do).
 	make: { atLeast: { people: editor, agents: admin } },

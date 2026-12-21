@@ -5,7 +5,6 @@ import type { ConversationId, InputEntry, UserInput } from "@earendil-works/pi-d
 import {
 	arr,
 	type Brand,
-	evolve,
 	FolderPath,
 	int,
 	type JsonValue,
@@ -31,7 +30,7 @@ import { senderText } from "./own.ts";
 import { harnessPlugin } from "./plugin.ts";
 
 // The agent tools interface, under whose heading a place's Settings groups every kind giving the agents tools.
-export { AgentToolsV1 } from "./agent-tools-interface.ts";
+export { AgentTools } from "./agent-tools-interface.ts";
 // Code mode: whether the agents get it, and a script's default output budget.
 export {
 	CODEMODE_CHANGE_FIELDS,
@@ -386,23 +385,6 @@ export const ShownThing = obj({ thing: ThingId });
 export type ShownThing = Static<typeof ShownThing>;
 
 /**
- * What the agents show the people viewing session `session` (the things tools' `open`), on its worker: each `shown`
- * event is a thing for every session area showing the session when it comes to open beside it, without taking the
- * focus, whichever conversation the area shows (a subagent's too). An event, never kept: a page opening the session
- * later gets only the call's card. Its tick is named like the agent thing's Read (`admitBySessionAccess`), which every
- * holder has.
- */
-const ShownThingsV1 = harnessPlugin.remote("shown-things", {
-	version: 1,
-	params: { session: SessionId },
-	hostAddress: ({ session }) => Session({ session }),
-	admission: obj({}),
-	state: {},
-	events: { shown: ShownThing },
-	ticks: { read: { gives: ["shown"] } },
-});
-
-/**
  * A side entry the agents opened for the people viewing their session: its token's name (`SidePartToken.name`) and its
  * value (a terminal's id): the session area opens it beside the conversation, without taking the focus.
  */
@@ -412,9 +394,18 @@ export const ShownPart = obj({ part: str({ max: 200 }), value: str({ max: 200 })
 export type ShownPart = Static<typeof ShownPart>;
 
 /**
- * Version 2: also `shownPart`, a side entry the agents opened (a terminal `pi__terminals__tools__open` opened), which every session
- * area showing the session opens beside it, without taking the focus, as a shown thing.
+ * What the agents show the people viewing session `session` (the things tools' `open`), on its worker: each `shown`
+ * event is a thing, and each `shownPart` a side entry the agents opened (a terminal `pi__terminals__tools__open`
+ * opened), for every session area showing the session when it comes to open beside it, without taking the focus,
+ * whichever conversation the area shows (a subagent's too). Events, never kept: a page opening the session later gets
+ * only the call's card. Its tick is named like the agent thing's Read (`admitBySessionAccess`), which every holder has.
  */
-export const ShownThings = evolve(ShownThingsV1, (e) =>
-	e.addEvent("shownPart", ShownPart).changeTick("read", { gives: ["shown", "shownPart"] }),
-);
+export const ShownThings = harnessPlugin.remote("shown-things", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: ({ session }) => Session({ session }),
+	admission: obj({}),
+	state: {},
+	events: { shown: ShownThing, shownPart: ShownPart },
+	ticks: { read: { gives: ["shown", "shownPart"] } },
+});

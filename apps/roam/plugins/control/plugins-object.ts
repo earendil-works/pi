@@ -56,8 +56,7 @@ const NO_SUPERVISOR = "control: no supervisor would start the server again";
  * values it is made of, and lets them go with its last window; see the file's head).
  */
 const PluginLists = controlPlugin.local("plugin-lists", {
-	// 3: the errors pages hit (`pageErrors`).
-	version: 3,
+	version: 1,
 	params: {},
 	members: { plugins: PluginEntryOrder, problems: ProblemOrder, failing: FailingOrder, pageErrors: PageErrorOrder },
 });

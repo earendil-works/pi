@@ -11,9 +11,6 @@ export const catalog = {
 			"Para aplicar, reiniciar, activar o desactivar complementos y cambiar fuentes de complementos, los agentes de esta sesión necesitan el permiso «Trabajar aquí» en Este dispositivo.",
 		notStartable: (problems: string) =>
 			`No se reinició: el servidor no arrancaría con el checkout tal como está; sigue en ejecución. ${problems}`,
-		olderBase:
-			"No se reinició: el servidor ejecuta una base más antigua que su complemento de control; sigue en ejecución. " +
-			"Reinícialo una vez desde un terminal en su equipo con pi-roam restart.",
 		policyRefuses: (problems: string) =>
 			`No se reinició: la política del dispositivo tiene un problema que el arranque rechazaría, así que sigue en ejecución.\n${problems}`,
 		cardApplying: "Aplicando cambios de complementos",

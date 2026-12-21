@@ -32,7 +32,7 @@ import {
 	until,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { MachineV1 } from "@earendil-works/pi-roam/v1/environments";
+import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import { FileVaultKind } from "@earendil-works/pi-roam/v1/secrets";
 import { OneThing, type ServerConfig, ServerRuntime, ThingBlocks } from "@earendil-works/pi-roam/v1/server";
 import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
@@ -711,7 +711,7 @@ describe("an SSH host device policy holds back", () => {
 				drafting(ann, (draft, ctx) => draft.test({ address: ADDRESS, hostKeys: [] }, ctx), workspace, machine),
 			);
 		const blocks = await k.host.get(ThingBlocks, { thing: box, kind: SshHost.name }, context);
-		await policy({ [MachineV1.name]: { make: "none" } });
+		await policy({ [Machine.name]: { make: "none" } });
 		await until(blocks.judged, ({ block }) => block?.reason === "noMake", within("held back", context));
 		// Its answer withheld: the agent's Work, the Editor's Edit and Pi's offer to make SSH hosts with it.
 		await eventually(async () => {

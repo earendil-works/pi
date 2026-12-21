@@ -1191,8 +1191,8 @@ const PEOPLE_PAGES: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1273 r1: Remove's rule is the store's (one predicate)",
 		file: "src/things/contract.ts",
-		find: 'return source.kind !== "provider" && source.kind !== "thing";',
-		replace: 'return source.kind !== "provider";',
+		find: 'return !(source.kind === "thing" || (source.kind === "plugin" && source.name !== undefined));',
+		replace: 'return !(source.kind === "plugin" && source.name !== undefined);',
 		tests: ["test/things/people.test.ts"],
 	},
 	{
@@ -2675,11 +2675,11 @@ const SHARE: readonly Mutation[] = [
 		fails: "a link many use names none of them",
 	},
 	{
-		rule: "a link made before secrets were kept is never shown again",
+		rule: "a link that kept no secret is never shown again",
 		file: "src/things/invites.ts",
 		find: 'if (row === undefined || row.workspace !== workspace || row.secret === "") return undefined;',
 		replace: "if (row === undefined || row.workspace !== workspace) return undefined;",
-		tests: ["test/things/invites-old-store.test.ts"],
+		tests: ["test/things/invites-no-secret.test.ts"],
 		fails: "no link to show for an old one",
 	},
 	{
@@ -2701,7 +2701,7 @@ const SHARE: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1503 step 3: the invite sheet holds the agents' machines for a session (page audit: InviteAgents)",
 		file: "plugins/things/invite-dialog.tsx",
-		find: "share === undefined ? undefined : { workspace, agentsOn: MachineV1.name },",
+		find: "share === undefined ? undefined : { workspace, agentsOn: Machine.name },",
 		replace: "undefined,",
 		tests: ["plugins/things/test/invite-machines.stand-ins.test.tsx"],
 		fails: "This session's agent works on: Box, This device",
@@ -8951,15 +8951,6 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 
 	{
-		rule: "Version 1 worker raises adapt to Question",
-		file: "src/things/request-objects.ts",
-		find: "accepts: { 1: { methods: { raise: { args: (ask) => ({ ...ask, type: Question.name }) } } } },",
-		replace: 'accepts: { 1: { methods: { raise: { args: (ask) => ({ ...ask, type: "unknown" }) } } } },',
-		tests: ["test/things/request-worker-compat.test.ts"],
-		fails: "The request type is unavailable.",
-	},
-
-	{
 		rule: "A worker may only hold its own session request history",
 		file: "src/things/request-objects.ts",
 		find: 'session !== NO_WORKSPACE && principal.kind === "worker" && principal.session === session',
@@ -9004,14 +8995,6 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "\t\t\t\t\tconst delivery = (await store.resolve(args, once)) ?? args.delivery;",
 		tests: ["test/things/request-session.test.ts"],
 		fails: "only a request still there when the bridge returns may be sent",
-	},
-	{
-		rule: "Legacy Question delivery jobs retire their answer-bearing records without a bridge",
-		file: "src/things/request-delivery.ts",
-		find: "\t\tfor (const { id } of blocked) await retired.abort(id, ctx);\n",
-		replace: "",
-		tests: ["test/things/request-session.test.ts"],
-		fails: "no legacy copy remains without the bridge",
 	},
 	{
 		rule: "The actionable Inbox cursor requires another eligible row",
@@ -9520,14 +9503,6 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "an Editor's Private make refused",
 	},
 	{
-		rule: "ERNDL-1551: an older store's agent maker rows are deleted at its open",
-		file: "src/things/store.ts",
-		find: "\t\t\t\t\tawait roles.dropAgentMakerRows(tx);\n",
-		replace: "",
-		tests: ["test/things/roles-old-store.test.ts"],
-		fails: "the agents' maker rows gone, the rest kept",
-	},
-	{
 		rule: "ERNDL-1551: a link's revoke reads its rows in index `by_source_party`'s order, no page sorted",
 		file: "src/things/invites.ts",
 		find: '\t\t\t.orderBy((r) => r.partyKey, "asc");',
@@ -9776,14 +9751,6 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "nothing of their own drop: the next note Ada's",
 	},
 	{
-		rule: "ERNDL-1551: the places tools' ask_role switch reads as ask_elevation's",
-		file: "plugins/harness/places-tools.ts",
-		find: 'migrate: (old) => (old as string[]).map((name) => ASK_ROLE_RENAMED[name as "ask_role"] ?? name),',
-		replace: 'migrate: (old) => (old as string[]).filter((name) => name !== "ask_role"),',
-		tests: ["plugins/harness/test/places-tools.test.ts"],
-		fails: "ask_role's off reads as ask_elevation's off; version 1 sees and flips it as ask_role",
-	},
-	{
 		rule: "ERNDL-1551: the ends a store recorded are told once it goes live, also after a restart before it did",
 		file: "src/things/store.ts",
 		find: "await write((tx) => elevationEnds.startAll(tx), ctx);",
@@ -9869,21 +9836,6 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "\t\ttx.delete(this.#approvals, { session });\n",
 		replace: "",
 		tests: ["test/things/request-elevation.test.ts"],
-	},
-	{
-		rule: "ERNDL-1551: a version 1 holder flips ask_role as ask_elevation",
-		file: "plugins/harness/tool-switches-server.ts",
-		find: "const args = (old: { tool: string; on: boolean }) => ({ ...old, tool: now.get(old.tool) ?? old.tool });",
-		replace: "const args = (old: { tool: string; on: boolean }) => old;",
-		tests: ["plugins/harness/test/places-tools.test.ts"],
-	},
-	{
-		rule: "ERNDL-1551: a version 1 holder reads ask_elevation's switch as ask_role's",
-		file: "plugins/harness/tool-switches-server.ts",
-		find: "current.map((name) => earlier.get(name) ?? name).filter((name) => knew.has(name));",
-		replace: "current.filter((name) => knew.has(name));",
-		tests: ["plugins/harness/test/places-tools.test.ts"],
-		fails: "ask_role's off reads as ask_elevation's off; version 1 sees and flips it as ask_role",
 	},
 	{
 		rule: "ERNDL-1551: a restore's plan leaves out the elevations its expire deleted",

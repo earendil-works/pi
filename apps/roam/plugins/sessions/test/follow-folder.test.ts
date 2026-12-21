@@ -18,10 +18,10 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import {
+	Machine,
 	type MachineAccess,
 	type MachineId,
 	Machines,
-	MachineV1,
 	ThisDevice,
 } from "@earendil-works/pi-roam/v1/environments";
 import { callerKey, OneThing, SessionAccess } from "@earendil-works/pi-roam/v1/server";
@@ -47,7 +47,7 @@ const PLUGINS = ["test/plugins/move-probe"];
 /** This device's id in `w`'s Pi, once made. */
 async function device(w: PageWorld): Promise<MachineId> {
 	const ref = await w.page.server.host.get(OneThing, { kind: ThisDevice.name }, context);
-	return ids.thing(await until(ref.thing, (id) => id !== "", within("This device", context)), MachineV1);
+	return ids.thing(await until(ref.thing, (id) => id !== "", within("This device", context)), Machine);
 }
 
 /** Makes session defaults in `workspace` whose location is `folder` on `machine`. */
@@ -192,7 +192,7 @@ describe("the folder option", { skip: BROWSER_SKIP }, () => {
 				await w.store((store, ctx) =>
 					store.make({ kind: EditBox.name, workspace: noUse, name: "Box", input: {}, by: BY }, ctx),
 				),
-				MachineV1,
+				Machine,
 			);
 			for (const [to, on] of [
 				[b, machine],

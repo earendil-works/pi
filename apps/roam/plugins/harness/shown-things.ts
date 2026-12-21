@@ -11,8 +11,7 @@ import { harnessPlugin } from "./plugin.ts";
 
 /** The worker's one emitter of shown things: `show` emits `shown` to every holder of `ShownThings`. */
 export const Shows = harnessPlugin.local("shows", {
-	// 2: `shownPart` and `showPart`, a side entry opened.
-	version: 2,
+	version: 1,
 	params: {},
 	members: {
 		shown: event(ShownThing),

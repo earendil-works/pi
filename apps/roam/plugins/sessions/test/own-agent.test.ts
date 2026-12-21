@@ -18,8 +18,8 @@ import {
 	type SessionId,
 	until,
 } from "@earendil-works/pi-roam/v1";
-import { MachineV1 } from "@earendil-works/pi-roam/v1/environments";
-import { ModelProviderV2 } from "@earendil-works/pi-roam/v1/providers";
+import { Machine } from "@earendil-works/pi-roam/v1/environments";
+import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import { Things } from "@earendil-works/pi-roam/v1/server";
 import { ids, ROOT_CONVERSATION, within } from "@earendil-works/pi-roam/v1/testing";
 import { RowFacts } from "../../../test/things/faults.ts";
@@ -97,11 +97,11 @@ describe("the settings", () => {
 		await holding({ kind: "worker", session }, session, async (own, ctx) => {
 			assert.deepEqual(own.settings.value, { main: ROOT_CONVERSATION, model: null, location: null });
 			await until(own.choices, (list) => list !== undefined && list.rows.length === 0, within("no choices", ctx));
-			const model = { provider: ids.thing("p1", ModelProviderV2), model: ids.model("m1"), thinking: "low" } as const;
+			const model = { provider: ids.thing("p1", ModelProvider), model: ids.model("m1"), thinking: "low" } as const;
 			await s.store.setModel({ agentThing: agent, model }, context);
 			await until(own.settings, (value) => value?.model?.model === "m1", within("the default model", ctx));
 			// The main conversation moved: its own choice; the move dropped: no choice of its own left.
-			const location = { machine: ids.thing("box", MachineV1), folder: ids.folder("/w") };
+			const location = { machine: ids.thing("box", Machine), folder: ids.folder("/w") };
 			await s.store.moveLocation({ agentThing: agent, conversation: ROOT_CONVERSATION, location }, context);
 			const choices = await until(own.choices, (list) => list?.rows.length === 1, within("the choice", ctx));
 			assert.deepEqual(choices, { rows: [{ conversation: ROOT_CONVERSATION, location }], moreAfter: false });

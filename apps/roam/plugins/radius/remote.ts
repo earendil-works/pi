@@ -87,7 +87,7 @@ import { ReportedAccess } from "./reported-access.ts";
  * name at Radius (`name`), `setOn` and `setName` (each answered once stored; the link follows).
  */
 export const RadiusRemote = radiusPlugin.local("remote", {
-	version: 3,
+	version: 1,
 	params: {},
 	members: {
 		on: bool(),
@@ -117,18 +117,7 @@ type Registration = Static<typeof Registration>;
 /** The switch, the registration (`null`: none made yet), and the name an owner gave the Pi (`null`: none). */
 export const Remote = radiusPlugin.document("remote", {
 	schema: obj({ on: bool(), registration: union([Registration, nul()]), name: union([str(), nul()]) }),
-	// 2: a registration's `addresses`; 3: the `name`.
-	version: 3,
-	// An older value, checked by its version's schema as it was written: version 1's registration has no addresses
-	// named yet, and neither version has a name.
-	migrate: (old, from) => {
-		if (from === 1) {
-			const { on, registration } = old as { on: boolean; registration: Omit<Registration, "addresses"> | null };
-			return { on, registration: registration === null ? null : { ...registration, addresses: null }, name: null };
-		}
-		const { on, registration } = old as { on: boolean; registration: Registration | null };
-		return { on, registration, name: null };
-	},
+	version: 1,
 	initial: () => ({ on: false, registration: null, name: null }),
 	persist: true,
 	// One small value: a checkpoint each time keeps it a single row.

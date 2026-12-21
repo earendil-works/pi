@@ -1,4 +1,4 @@
-// The contract test kit of a model provider kind (`ModelProviderV5`): what every implementation keeps, as cases a
+// The contract test kit of a model provider kind (`ModelProvider`): what every implementation keeps, as cases a
 // plugin's test runs against a provider of its kind that a person made and signed in.
 
 import assert from "node:assert/strict";
@@ -16,7 +16,7 @@ import type { AttemptId } from "@earendil-works/pi-roam/v1/auth";
 import {
 	DEFAULT_PROMPT_CACHE,
 	type ModelId,
-	type ModelProviderV5,
+	type ModelProvider,
 	type ProviderId,
 } from "@earendil-works/pi-roam/v1/providers";
 import { ModelRows } from "@earendil-works/pi-roam/v1/server/providers";
@@ -28,7 +28,7 @@ type Person = Extract<PiRoamPrincipal, { kind: "person" }>;
 /** A provider under test: the host it lives on, where, its kind's contract, and who holds it. */
 export type ModelProviderUnderTest = {
 	readonly host: Pick<Host<PiRoamPrincipal>, "root">;
-	/** Its kind, implementing `ModelProviderV5`: the cases hold the provider through its contract. */
+	/** Its kind, implementing `ModelProvider`: the cases hold the provider through its contract. */
 	readonly Kind: { readonly contract: Contract };
 	readonly workspace: WorkspaceId;
 	readonly provider: ProviderId;
@@ -41,15 +41,15 @@ export type ModelProviderUnderTest = {
 	/** A session's agents there (Use). */
 	readonly agent: Extract<PiRoamPrincipal, { kind: "worker" }>;
 	/**
-	 * What a request of a provider whose auth is per model names (`ModelProviderV5`): a model it offers and the revision
+	 * What a request of a provider whose auth is per model names (`ModelProvider`): a model it offers and the revision
 	 * of its definition now. Given for a configured provider; none for one that answers `authorize({})`.
 	 */
 	readonly request?: { readonly model: ModelId; readonly revision: string };
 };
 
-/** Defines the cases of `ModelProviderV5`'s contract for what `setup` makes, fresh for each case, under `name`. */
+/** Defines the cases of `ModelProvider`'s contract for what `setup` makes, fresh for each case, under `name`. */
 export function modelProviderCases(name: string, setup: (t: TestContext) => Promise<ModelProviderUnderTest>): void {
-	describe(`${name}: ModelProviderV2's contract`, () => {
+	describe(`${name}: a model provider's info, auth and sign-in`, () => {
 		it("shows everyone let in its info (its pi-ai provider, signed in, its models listed) and every model once, by name", async (t) => {
 			const under = await setup(t);
 			const { info, list } = await holding(under, under.reader, async (ref) => {
@@ -90,7 +90,7 @@ export function modelProviderCases(name: string, setup: (t: TestContext) => Prom
 		});
 	});
 
-	describe(`${name}: ModelProviderV3's contract`, () => {
+	describe(`${name}: a model provider's refresh`, () => {
 		it("shows everyone let in when its models were last refreshed, and alike whether they have a live catalog", async (t) => {
 			const under = await setup(t);
 			const catalogOf = (principal: PiRoamPrincipal) =>
@@ -129,7 +129,7 @@ export function modelProviderCases(name: string, setup: (t: TestContext) => Prom
 		});
 	});
 
-	describe(`${name}: ModelProviderV4's contract`, () => {
+	describe(`${name}: a model provider's prompt cache settings`, () => {
 		it("shows everyone let in its prompt cache settings, pi's defaults until changed", async (t) => {
 			const under = await setup(t);
 			for (const principal of [under.maker, under.reader, under.agent]) {
@@ -157,13 +157,13 @@ export function modelProviderCases(name: string, setup: (t: TestContext) => Prom
 		});
 	});
 
-	describe(`${name}: ModelProviderV5's contract`, () => {
+	describe(`${name}: a model provider's auth per model`, () => {
 		it("answers a request bound to its model's definition; a configured one refuses none and another revision", async (t) => {
 			const under = await setup(t);
 			const { request } = under;
-			// A provider whose auth isn't per model answers a version 4 holder's `{}` (the V2 case above asks it so).
+			// A provider whose auth isn't per model answers `{}` (the auth case above asks it so).
 			if (request === undefined) {
-				t.skip("its auth isn't per model: the version 4 case answers it");
+				t.skip("its auth isn't per model: the auth case answers it");
 				return;
 			}
 			await holding(under, under.agent, async (ref) => {
@@ -180,14 +180,14 @@ export function modelProviderCases(name: string, setup: (t: TestContext) => Prom
 function holding<T>(
 	under: ModelProviderUnderTest,
 	principal: PiRoamPrincipal,
-	fn: (ref: InterfaceRef<typeof ModelProviderV5>) => Promise<T>,
+	fn: (ref: InterfaceRef<typeof ModelProvider>) => Promise<T>,
 ): Promise<T> {
 	const { host, Kind, workspace, provider } = under;
 	return host.root(
 		async (ctx) => {
 			const ref = await ctx.get(Kind.contract, { workspace, thing: provider }, { readyTimeout: 2000 });
-			// A kind implementing ModelProviderV5 serves its members (its `implements`, checked at its registration).
-			return fn(ref as unknown as InterfaceRef<typeof ModelProviderV5>);
+			// A kind implementing ModelProvider serves its members (its `implements`, checked at its registration).
+			return fn(ref as unknown as InterfaceRef<typeof ModelProvider>);
 		},
 		context,
 		{ principal },

@@ -45,22 +45,38 @@ export const SomeFilesSwitches = obj({ machineFile: opt(bool()), projectFile: op
 /** The switches a thing starts with: the machine's file on, the project's off. */
 export const FIRST_SWITCHES: McpFilesSwitches = { machineFile: true, projectFile: false };
 
-/** Version 1 of MCP files: the switches alone. */
-const McpFilesKindV1 = mcpPlugin.thing("files", {
+/**
+ * MCP files (see the file's head). Read gives the switches and the sign-ins kept for the servers its files name by URL
+ * (`signIns`: each server's key, `serverKey`, to a revision that changes when its sign-in is replaced; keys are no
+ * secret); Edit sets the switches (`set`), signs a person in to one (`startSignIn` starts the caller's, its attempt
+ * their page follows, for the server named `alias` at `url` as reached from `machine`, which the caller must be allowed
+ * to use there; `signIn` keeps their finished one) and drops one (`signOut`). Only people sign in.
+ */
+export const McpFilesKind = mcpPlugin.thing("files", {
 	version: 1,
 	make: { atLeast: { people: editor, agents: admin } },
 	override: true,
-	state: SWITCHES,
+	state: { ...SWITCHES, signIns: map(str()) },
 	methods: {
 		/** Sets the switches given; the others stay. */
 		set: method(SomeFilesSwitches),
+		startSignIn: method(
+			obj({ method: str({ min: 1, max: 100 }), alias: McpAlias, url: McpUrl, machine: MachineId }),
+			AttemptId,
+		),
+		signIn: method(obj({ attempt: AttemptId }), nul()),
+		signOut: method(obj({ key: McpServerKey }), nul()),
 	},
 	ticks: {
-		read: { label: messages.message("filesTickRead"), gives: ["machineFile", "projectFile"], atLeast: viewer },
+		read: {
+			label: messages.message("filesTickRead"),
+			gives: ["machineFile", "projectFile", "signIns"],
+			atLeast: viewer,
+		},
 		// An editing tick gives the reading one: nobody changes switches they can't see.
 		edit: {
 			label: messages.message("filesTickEdit"),
-			gives: ["read", "set"],
+			gives: ["read", "set", "startSignIn", "signIn", "signOut"],
 			atLeast: { people: editor, agents: admin },
 		},
 	},
@@ -68,27 +84,6 @@ const McpFilesKindV1 = mcpPlugin.thing("files", {
 	input: SomeFilesSwitches,
 	seed: { name: "mcp.json", input: {} },
 });
-
-/**
- * MCP files (see the file's head): version 2. Read also gives the sign-ins kept for the servers its files name by URL
- * (`signIns`: each server's key, `serverKey`, to a revision that changes when its sign-in is replaced; keys are no
- * secret), Edit also signs a person in to one (`startSignIn` starts the caller's, its attempt their page follows,
- * for the server named `alias` at `url` as reached from `machine`, which the caller must be allowed to use there;
- * `signIn` keeps their finished one) and drops one (`signOut`). Only people sign in.
- */
-export const McpFilesKind = McpFilesKindV1.evolve((e) =>
-	e
-		.addState("signIns", map(str()))
-		.addMethod(
-			"startSignIn",
-			obj({ method: str({ min: 1, max: 100 }), alias: McpAlias, url: McpUrl, machine: MachineId }),
-			AttemptId,
-		)
-		.addMethod("signIn", obj({ attempt: AttemptId }), nul())
-		.addMethod("signOut", obj({ key: McpServerKey }), nul())
-		.changeTick("read", { gives: ["machineFile", "projectFile", "signIns"] })
-		.changeTick("edit", { gives: ["read", "set", "startSignIn", "signIn", "signOut"] }),
-);
 
 /** An MCP files thing's id. */
 export type McpFilesId = IdOf<typeof McpFilesKind>;

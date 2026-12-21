@@ -2,8 +2,8 @@
 // worker's target (Work on the host needs no mutation of its own: an SSH host gives agents no other tick, so without
 // Work an agent has no answer on it at all), staged secrets (their person's, used once), a new host needing newly
 // trusted keys, a replaced sign-in leaving the vault, the trusted keys written and forgotten, one write at a time, the
-// owner's own setup, a new sign-in reconnecting, Test connection's findings, the askpass broker, the old store's
-// migration, the worker's connections, Pi's agent, the route, and another system's daemon. The end-to-end and tester
+// owner's own setup, a new sign-in reconnecting, Test connection's findings, the askpass broker, the worker's
+// connections, Pi's agent, the route, and another system's daemon. The end-to-end and tester
 // cases need an sshd and `PI_ROAM_PI_ENV_DAEMONS` (a copy has no cargo build).
 // Run by hand, not by `npm test`:
 //   node --conditions=source --disable-warning=ExperimentalWarning plugins/ssh/test/mutations.ts
@@ -16,7 +16,6 @@ const E2E = [`${S}/test/e2e.test.ts`];
 const DAEMONS = ["test/daemons.test.ts"];
 const TESTER = [`${S}/test/tester.test.ts`];
 const ASKPASS = [`${S}/test/askpass.test.ts`];
-const STORE = [`${S}/test/store.test.ts`];
 const AGENT = [`${S}/test/agent.test.ts`];
 const CONNECTIONS = [`${S}/test/host-connections.test.ts`];
 const ROUTE = [`${S}/test/route.test.ts`];
@@ -158,14 +157,6 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "",
 		tests: ASKPASS,
 		fails: "a grant used up answers nothing",
-	},
-	{
-		rule: "an old store's hosts keep Pi's key",
-		file: `${S}/store.ts`,
-		find: 'key.kind === "managed"',
-		replace: 'key.kind === "system"',
-		tests: STORE,
-		fails: "Pi's key moved into the sign-in",
 	},
 	{
 		rule: "a new revision replaces a worker's connection",

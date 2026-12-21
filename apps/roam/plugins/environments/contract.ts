@@ -1,4 +1,4 @@
-// The machines (target §7, §14): the machine interface (`MachineV1`) and This device, the machine Pi Roam runs on.
+// The machines (target §7, §14): the machine interface (`Machine`) and This device, the machine Pi Roam runs on.
 // Read and Use (people) and Work (agents) give no member: other plugins read them (`machineAccess`) to decide what a
 // caller does on the machine there.
 // Data only (`@earendil-works/pi-roam/v1/environments`): every facet imports it.
@@ -32,7 +32,7 @@ export const MachineStatus = oneOf("ready", "unavailable");
  * through: target §11) is hands-on (terminals, every file, uploads, starting sessions there); Work lets a session's
  * agents run commands there.
  */
-export const MachineV1 = environmentsPlugin.interface("machine", {
+export const Machine = environmentsPlugin.interface("machine", {
 	version: 1,
 	// Plain: everyone let in sees it.
 	state: { status: MachineStatus },
@@ -60,14 +60,14 @@ export type MachineFetch = (input: string | URL | Request, init?: RequestInit) =
 export const plainFetch: MachineFetch = (input, init) => fetch(input, init);
 
 /** A machine's id: a thing of any kind implementing `pi.environments.machine`. */
-export type MachineId = IdOf<typeof MachineV1>;
+export type MachineId = IdOf<typeof Machine>;
 
 /** A machine's id at the wire: what params and arguments naming a machine take. */
 export const MachineId = str<MachineId>({ min: 1, max: 200 });
 
 /** This device: the machine Pi Roam runs on, one per Pi, made by this plugin in Pi (made again if deleted). */
 export const ThisDevice = environmentsPlugin.thing("this-device", {
-	implements: MachineV1,
+	implements: Machine,
 	version: 1,
 	seed: { name: "This device", input: {} },
 	input: obj({}),
@@ -107,9 +107,7 @@ export const MachineRow = obj({
  * agent present in `workspace`.
  */
 export const Machines = environmentsPlugin.remote("machines", {
-	// 2: a row's `status`. 3: a row's `machine` checked as `MachineId` (1 to 200 characters). 4: `machines` a list by
-	// name, a row's `sortName`. 5: a row's `access` in place of `usable` (its `use`).
-	version: 5,
+	version: 1,
 	params: { workspace: WorkspaceId },
 	hostAddress: () => Server(),
 	// A present caller's admission carries no data.

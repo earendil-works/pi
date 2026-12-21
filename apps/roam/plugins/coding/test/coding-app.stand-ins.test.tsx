@@ -16,7 +16,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { constant, BACKGROUND_CONTEXT as context, Workspace } from "@earendil-works/pi-roam/v1";
-import { ModelProviderV2, type ProviderId } from "@earendil-works/pi-roam/v1/providers";
+import { ModelProvider, type ProviderId } from "@earendil-works/pi-roam/v1/providers";
 import { SessionDefaultsKind } from "@earendil-works/pi-roam/v1/sessions";
 import { DESKTOP, ids, PHONE, targetPath } from "@earendil-works/pi-roam/v1/testing";
 import {
@@ -301,7 +301,7 @@ describe("the coding app's main area on stand-ins", () => {
 		await page.user.click(await present("[data-coding-start-composer] [data-composer-send]"));
 		await present("[data-sessions-first-login]");
 		assert.ok(field.textContent?.includes("Tidy the build"), "the message kept");
-		providers.set([ids.thing("test", ModelProviderV2)]);
+		providers.set([ids.thing("test", ModelProvider)]);
 		await waitFor(() => assert.ok(document.querySelector("[data-sessions-first-login]") === null, "gone"));
 		assert.deepEqual(page.errors, []);
 	});

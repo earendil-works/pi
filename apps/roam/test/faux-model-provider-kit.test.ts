@@ -1,5 +1,5 @@
 // The test model provider kind (`/v1/testing`'s `TEST_MODEL_PROVIDER`, `pi.test-model-provider.faux`) against
-// `ModelProviderV3`'s contract test kit (`modelProviderCases`): made by the owner in a session's place, held by the
+// `ModelProvider`'s contract test kit (`modelProviderCases`): made by the owner in a session's place, held by the
 // owner (Manage), a Viewer of Pi and the session's agents; a person let in nowhere is refused. Its models have no live
 // catalog: `modelsRefreshedAt` `none`, `refreshModels` refused.
 

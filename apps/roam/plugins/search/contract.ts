@@ -104,8 +104,7 @@ export type HistoryMatches = Static<typeof HistoryMatches>;
 
 /** A session worker's search of its own session's history (the index it feeds; only a worker may hold it). */
 export const SearchHistory = searchPlugin.remote("history", {
-	// 2: served through the public contract, its fields no longer described.
-	version: 2,
+	version: 1,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({ session: SessionId }),

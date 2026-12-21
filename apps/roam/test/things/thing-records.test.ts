@@ -63,7 +63,7 @@ describe("Thing records", () => {
 			kind: "collision",
 		});
 		assert.deepEqual((await thingRecords.records.ofThing.page({ owner: OWNER, thing }, 1, context)).items, [record]);
-		assert.equal(running.rows("secrets").length, 1);
+		assert.equal(running.rows("records").length, 1);
 		assert.equal(await thingRecords.pending({ owner: OWNER }, context), null);
 
 		// A workspace's id where a thing's belongs: what the store refuses at run time.
@@ -80,7 +80,7 @@ describe("Thing records", () => {
 		assert.deepEqual(await thingRecords.reserve(pending, context), { kind: "reserved" });
 		assert.deepEqual(await thingRecords.pending({ owner: OWNER }, context), pending);
 		await thingRecords.cancelPending({ ...pending, thing: ids.thing("other-thing") }, context);
-		assert.equal(running.rows("secrets").length, 1);
+		assert.equal(running.rows("records").length, 1);
 		const committed = { ...pending, token: "other-token" };
 		assert.deepEqual(await thingRecords.reserve(committed, context), { kind: "reserved" });
 		assert.deepEqual(await thingRecords.commit(committed, context), { kind: "committed" });
@@ -90,7 +90,7 @@ describe("Thing records", () => {
 		assert.deepEqual(await thingRecords.pending({ owner: OWNER }, context), pending);
 		await thingRecords.cancelPending(pending, context);
 		assert.equal(await thingRecords.pending({ owner: OWNER }, context), null);
-		assert.equal(running.rows("secrets").length, 1);
+		assert.equal(running.rows("records").length, 1);
 		assert.equal(await thingRecords.isBound(committed, context), true);
 		assert.deepEqual(await thingRecords.commit(pending, context), { kind: "changed" });
 	});

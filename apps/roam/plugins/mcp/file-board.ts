@@ -52,8 +52,7 @@ type BySession = Record<string, string[]>;
 
 /** One session's last report, in memory: gone with the board, once neither its worker nor a page holds it. */
 const FileBoard = mcpPlugin.local("file-board", {
-	// 2: a folder or path in either system's spelling (`FolderPath`: a Windows one too).
-	version: 2,
+	version: 1,
 	params: { session: SessionId },
 	members: { status: union([FileStatus, nul()]), put: method(Reported) },
 });

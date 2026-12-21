@@ -407,8 +407,7 @@ function makeOwner(name: string, local: Local) {
 	/** The session of the agent whose server edit shows as its cursor; `null`: none shows. */
 	const ShownSession = nullable(SessionId);
 	return local(name, {
-		// 2: `key`, one owner per text of a thing.
-		version: 2,
+		version: 1,
 		params: { thing: ThingId, key: TextKey },
 		members: {
 			/** The log window clients follow. */

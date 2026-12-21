@@ -71,8 +71,7 @@ export type MoveReport = Static<typeof MoveReport>;
  * places below), so it is never a mix of two moments (`move-preview.ts`).
  */
 export const MovePreview = thingsPlugin.remote("move-preview", {
-	// 2: a lost party without `inherited` and `whenPrivate` (nothing read them).
-	version: 2,
+	version: 1,
 	params: { parent: WorkspaceId, workspace: WorkspaceId, to: WorkspaceId },
 	hostAddress: () => Server(),
 	admission: obj({}),

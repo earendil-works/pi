@@ -48,8 +48,7 @@ export type MySignIn = Static<typeof MySignIn>;
  * or the server is refused.
  */
 export const MySignIns = signInPlugin.remote("mine", {
-	// 2: `linkDevice`.
-	version: 2,
+	version: 1,
 	params: {},
 	hostAddress: () => Server(),
 	state: { list: listOf(MySignIn) },
@@ -81,7 +80,7 @@ export type PersonSignIns = Static<typeof PersonSignIns>;
  * its person's row alone); and ending a person's sign-ins. Owners only (`admitOwner`): any other caller is denied.
  */
 export const PeopleSignIns = signInPlugin.remote("people", {
-	version: 3,
+	version: 1,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),

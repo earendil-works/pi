@@ -20,12 +20,11 @@ import {
 	type PluginFacet,
 	plugin,
 	Question,
-	QuestionDelivery,
 	Request,
 	type RequestId,
 	RequestInbox,
-	SessionId,
-	SessionRequestDelivery,
+	type SessionId,
+	type SessionRequestDelivery,
 	type SessionRequestDeliveryResult,
 	SessionRequests,
 	SessionRequestWrites,
@@ -36,8 +35,6 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { raiseAsServer, SessionDeliveries, serveRequestTypes, Things } from "@earendil-works/pi-roam/v1/server";
 import { ids, refused, thingsStore, within } from "@earendil-works/pi-roam/v1/testing";
-import { CHAINED, RetryState } from "../../src/things/jobs.ts";
-import { RequestV1 } from "../../src/things/request-contract.ts";
 import { RequestStore } from "../../src/things/request-store.ts";
 import { eventually } from "../until.ts";
 import { TestArea, TestSession } from "./kinds.ts";
@@ -67,7 +64,6 @@ const REVIEWS = {
 const HOUR = 60 * 60_000;
 const BRIDGE = "test.session-deliveries";
 const DELIVERY_JOB = "pi.things.place-request";
-const LEGACY_DELIVERY_JOB = "pi.things.deliver-request";
 const PRIVATE_ANSWER = "Private answer";
 const denied = (error: unknown) => isChordError(error, "forbidden");
 const missing = "missing-request" as RequestId;
@@ -218,8 +214,6 @@ test("worker writes bind the exact worker, target, eligible people and durable o
 		assert.ok(held.read && held.answer);
 		const view = await held.read({}, ctx);
 		assert.equal(view.conversation, undefined);
-		const legacy = await ctx.get(RequestV1, { request: own });
-		assert.deepEqual(await legacy.read!({}, ctx), view);
 		await assert.rejects(
 			() => held.answer!({ answer: { text: "Maybe" } }, ctx),
 			(error) => isChordError(error, "invalid"),
@@ -669,99 +663,6 @@ function deliveryRuns(path: string, job = DELIVERY_JOB, namespace = "chord.jobs"
 		.prepare(DELIVERY_RUNS)
 		.all(namespace, job)
 		.map(({ content }) => String(content));
-}
-
-/** Write the old run definition and answer into a stopped store's real settlement record. */
-function writeLegacyJob(path: string, version: 1 | 2, request: RequestId) {
-	const old = plugin("pi.things").job("deliver-request", {
-		version,
-		args: obj({
-			session: SessionId,
-			delivery: version === 1 ? QuestionDelivery : SessionRequestDelivery,
-			...CHAINED,
-		}),
-		result: obj({}),
-		state: RetryState,
-		persist: { resume: "rerun" },
-	});
-	using db = new DatabaseSync(path);
-	const key = `settled:${request}`;
-	for (const { document_id, content } of db.prepare(DELIVERY_RUNS).all("chord.jobs", DELIVERY_JOB)) {
-		const record = JSON.parse(String(content));
-		if (record.key !== key) continue;
-		const { changes } = db.prepare("UPDATE chord_revisions SET content = ? WHERE document_id = ?").run(
-			JSON.stringify({
-				...record,
-				version,
-				fingerprint: old.fingerprint,
-				args: { ...record.args, delivery: { ...record.args.delivery, answer: { text: PRIVATE_ANSWER } } },
-			}),
-			document_id!,
-		);
-		assert.equal(changes, 1);
-		assert.equal(
-			db
-				.prepare(`UPDATE chord_documents SET kind = ? WHERE id = ? OR
-					(namespace = 'chord.job-states' AND kind = ? AND key = (SELECT key FROM chord_documents WHERE id = ?))`)
-				.run(LEGACY_DELIVERY_JOB, document_id!, DELIVERY_JOB, document_id!).changes,
-			2,
-			"move both the legacy run and its retry state",
-		);
-		return;
-	}
-	assert.fail(`no stored job with key ${key}`);
-}
-
-for (const version of [1, 2] as const) {
-	test(`rewrites a v${version} Question job on reopen while its bridge is missing`, { timeout: 15_000 }, async (t) => {
-		const { w, a, respond } = await setup(
-			t,
-			defineFacet(() => {}),
-		);
-		const { request } = await from(w, { kind: "worker", session: a }, async (ctx) =>
-			(await ctx.get(SessionRequestWrites, { session: a })).raise(
-				{ ...ask, input: { question: "Legacy ask?" } },
-				ctx,
-			),
-		);
-		await respond(request, "answer");
-		await w.stop(context);
-		writeLegacyJob(w.path, version, request);
-		assert.match(deliveryRuns(w.path, LEGACY_DELIVERY_JOB).join("\n"), /Private answer/);
-
-		const reopened = await world(context, [{ name: BRIDGE, facet: defineFacet(() => {}) }], { at: w.path });
-		t.after(() => reopened.close(context));
-		await thingsStore(reopened.host, context);
-		await eventually(() => {
-			assert.deepEqual(
-				deliveryRuns(reopened.path, LEGACY_DELIVERY_JOB),
-				[],
-				"no legacy copy remains without the bridge",
-			);
-			assert.deepEqual(deliveryRuns(reopened.path, LEGACY_DELIVERY_JOB, "chord.job-states"), []);
-			const stored = deliveryRuns(reopened.path);
-			assert.doesNotMatch(stored.join("\n"), /Private answer/);
-			const settlements = stored.map((text) => JSON.parse(text)).filter(({ key }) => key === `settled:${request}`);
-			assert.partialDeepStrictEqual(settlements, [
-				{ version: 2, args: { delivery: { request, kind: "settled", status: "resolved" } } },
-			]);
-		});
-
-		const delivered: SessionRequestDelivery[] = [];
-		await reopened.reload(
-			BRIDGE,
-			context,
-			deliveryFacet(async (delivery) => {
-				delivered.push(delivery);
-				return { kind: "delivered", entry: "committed" };
-			}),
-		);
-		await eventually(() => assert.equal(reopened.runs(DELIVERY_JOB), 0));
-		assert.deepEqual(
-			delivered.filter(({ kind }) => kind === "settled"),
-			[{ kind: "settled", request, ...ask.origin, status: "resolved", answer: { text: PRIVATE_ANSWER } }],
-		);
-	});
 }
 
 for (const failure of ["throws", "rejects"] as const) {

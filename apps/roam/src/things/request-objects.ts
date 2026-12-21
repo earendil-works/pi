@@ -28,7 +28,6 @@ import {
 	type StoredRequestPage,
 	type StoredRequestView,
 } from "./request-contract.ts";
-import { Question } from "./request-question.ts";
 import { thingRequestKinds } from "./request-thing.ts";
 
 const NOT_GIVEN = messages.message("notGiven");
@@ -62,7 +61,6 @@ export function serveRequestObjects(host: FacetHost<PiRoamPrincipal>): void {
 			};
 		},
 		{
-			accepts: { 1: { methods: { read: { args: (old) => old } } } },
 			admit: ({ request }, principal, self) => {
 				if (principal.kind !== "person") return constant(DENIED);
 				const { person } = principal;
@@ -101,7 +99,7 @@ export function serveRequestObjects(host: FacetHost<PiRoamPrincipal>): void {
 					projectPage(await store.inboxActionablePage({ ...args, person }, ctx), principal, ctx),
 			};
 		},
-		{ accepts: { 1: {} }, admit: (_params, principal) => constant(principal.kind === "person" ? allow({}) : DENIED) },
+		{ admit: (_params, principal) => constant(principal.kind === "person" ? allow({}) : DENIED) },
 	);
 	host.serve(
 		SessionRequests,
@@ -120,7 +118,7 @@ export function serveRequestObjects(host: FacetHost<PiRoamPrincipal>): void {
 				requestSchema: async ({ kind }) => targets.target(kind).schema as Record<string, JsonValue>,
 			};
 		},
-		{ accepts: { 1: {} }, admit: admitSessionWorker },
+		{ admit: admitSessionWorker },
 	);
 	host.serve(
 		SessionRequestWrites,
@@ -135,11 +133,7 @@ export function serveRequestObjects(host: FacetHost<PiRoamPrincipal>): void {
 				withdraw: ({ request }, ctx) => store.withdrawSessionRequest({ session, request }, ctx),
 			};
 		},
-		{
-			// Version 1 raises Questions at the default workspace, the worker's own session.
-			accepts: { 1: { methods: { raise: { args: (ask) => ({ ...ask, type: Question.name }) } } } },
-			admit: admitSessionWorker,
-		},
+		{ admit: admitSessionWorker },
 	);
 }
 

@@ -9,10 +9,8 @@ import {
 	arr,
 	bool,
 	Caller,
-	ChangeAnswer,
 	ConfigFileReport,
 	EpochMs,
-	evolve,
 	FolderPath,
 	int,
 	lit,
@@ -33,19 +31,8 @@ import {
 	str,
 	union,
 } from "@earendil-works/pi-roam/v1";
-import {
-	InstallAnswer,
-	SOURCE_TEXT,
-	SourceRow,
-	SourceRowV1,
-	SourceRowV2,
-	SourcesChanged,
-	SwitchedAnswer,
-} from "./contract.ts";
+import { InstallAnswer, SOURCE_TEXT, SourceRow, SourcesChanged, SwitchedAnswer } from "./contract.ts";
 import { controlPlugin } from "./plugin.ts";
-
-/** An apply's fields as holders of version 9 and before get them: its plugins and its record. */
-const APPLIED_V9 = { plugins: arr(str()), record: ApplyRecord };
 
 /** A plugin an apply touched with errors pages hit at its answer: its name as the record's lines name it, how many. */
 export const AppliedPageErrors = arr(obj({ plugin: str(), errors: int() }));
@@ -60,7 +47,7 @@ export type AppliedPageErrors = Static<typeof AppliedPageErrors>;
  * base was compared), and of the plugins it touched those with errors pages hit at its answer (`pageErrors`: none
  * for an apply that published their scripts anew, which clears them; the pages load the new scripts after it).
  */
-export const APPLIED = { ...APPLIED_V9, pageErrors: AppliedPageErrors };
+export const APPLIED = { plugins: arr(str()), record: ApplyRecord, pageErrors: AppliedPageErrors };
 
 /** An apply as the agents get it (see `APPLIED`). */
 export const AgentApplied = obj(APPLIED);
@@ -110,60 +97,6 @@ export const AgentPluginList = obj({ plugins: arr(AgentPluginRow) });
 export type AgentPluginList = Static<typeof AgentPluginList>;
 
 /**
- * The session's agents' control of the server, held by the session's worker only. `started` is when the server
- * process started (constant for its life, also across a plugin reload), so a restart's caller tells a new server from
- * the one it asked; `failedStarts` the starts that died before this one served (its supervisor tried again), and `log`
- * the server's log, which says why. `apply()` builds the changed plugins and rolls them out (the server, the running
- * workers, this one too, the page) and answers the record; `restart()` answers, then the server closes and its
- * supervisor starts it again. Both refuse unless the session's agents hold Work on This device (`forbidden`);
- * `restart()` also on a server no supervisor runs (`unavailable`: it would only stop), and where the start would not
- * serve (`unavailable`: the checkout, each problem with what to run, or the device policy's problems:
- * `ServerRuntime.startCheck`). `config({ check? })` answers the
- * config files' report (`check`: read everything again and wait for the owners' reports), also only with Work on This
- * device. Version 2: `failedStarts`, `log`; version 3: `config`.
- */
-const AgentPluginsV3 = controlPlugin.remote("agent-plugins", {
-	version: 3,
-	params: { session: SessionId },
-	hostAddress: () => Server(),
-	admission: obj({}),
-	state: { started: EpochMs, failedStarts: arr(FailedStart), log: str() },
-	methods: {
-		apply: method(obj({}), obj(APPLIED_V9)),
-		restart: method(obj({}), obj({})),
-		config: method(obj({ check: opt(bool()) }), AgentConfig),
-	},
-});
-
-/**
- * Version 4 adds `list` (every listed plugin with its switch and state, `AgentPluginRow`) and `switch` (plugins turned on
- * or off through `ServerRuntime.plugins.change`, answered refused, delivered or owed), both only with Work on This
- * device.
- */
-const AgentPluginsV4 = evolve(AgentPluginsV3, (e) =>
-	e.addMethod("list", obj({}), AgentPluginList).addMethod("switch", SwitchRequest, ChangeAnswer),
-);
-
-/**
- * Version 5 adds the plugin sources (`pi.control.sources`), each only with Work on This device as apply: `sources` (the
- * rows), `install` (look up and install in one call: no confirm, as the call itself shows in the transcript),
- * `removeSource`, `update` (one source, or every source with an update), `retrySource` and `checkUpdates` (reads
- * only; the rows after).
- */
-const AgentPluginsV5 = evolve(AgentPluginsV4, (e) =>
-	e
-		.addMethod("sources", obj({}), arr(SourceRowV1))
-		.addMethod("install", obj({ source: SOURCE_TEXT, turnOn: opt(arr(PluginName)) }), InstallAnswer)
-		.addMethod("removeSource", obj({ source: PluginSourceKey }), SourcesChanged)
-		.addMethod("update", obj({ source: opt(PluginSourceKey) }), SourcesChanged)
-		.addMethod("retrySource", obj({ source: PluginSourceKey }), SourcesChanged)
-		.addMethod("checkUpdates", obj({}), arr(SourceRowV1)),
-);
-
-/** Version 6: `switch` answers each switched plugin's state after the change too (`SwitchedAnswer`). */
-const AgentPluginsV6 = evolve(AgentPluginsV5, (e) => e.result("switch", SwitchedAnswer));
-
-/**
  * A new plugin's answer (the agents' `new`, `pi-roam plugin new` through the control plugin's `plugin-new`): the folder
  * the scaffold made, always, with its files; the install of it as a folder source as the sources answered it, or
  * `not_known` (its answer was lost: the sources object released, a disconnect); the lines the command prints and the
@@ -180,26 +113,6 @@ export const NewPluginAnswer = obj({
 
 /** A new plugin's answer (see `NewPluginAnswer`). */
 export type NewPluginAnswer = Static<typeof NewPluginAnswer>;
-
-/**
- * Version 7 adds `new`: a plugin repository written into a new folder on the server's machine
- * (`ServerRuntime.newPlugin`) and added as a folder source (`NewPluginAnswer`), only with Work on This device.
- */
-const AgentPluginsV7 = evolve(AgentPluginsV6, (e) => e.addMethod("new", NewPluginArgs, NewPluginAnswer));
-
-/** Version 8: the sources' rows say the Pi Roam version that runs beside a `needs_p4` source's range (`SourceRowV2`). */
-const AgentPluginsV8 = evolve(AgentPluginsV7, (e) =>
-	e.result("sources", arr(SourceRowV2)).result("checkUpdates", arr(SourceRowV2)),
-);
-
-/**
- * Version 9: the worker asks how the server started only after a restart. Binding the object must not read the
- * restart check's members: agents can still apply on a running base without them. Like restart, only with Work on
- * This device.
- */
-const AgentPluginsV9 = evolve(AgentPluginsV8, (e) =>
-	e.removeState("failedStarts").removeState("log").addMethod("howStarted", obj({}), ServerStart),
-);
 
 /**
  * An error pages hit as the agents read it (`PageError`): its plugin by its declared name (its Chord name where it has
@@ -231,15 +144,44 @@ export const AgentPageErrors = obj({ errors: arr(AgentPageError), dropped: int()
 export type AgentPageErrors = Static<typeof AgentPageErrors>;
 
 /**
- * Version 10 adds `errors` (the errors pages hit, `ServerRuntime.plugins.pageErrors`, one plugin's when named), and an
- * apply answers the plugins it touched that have page errors at its answer (`pageErrors`); both only with Work on This
- * device.
+ * The session's agents' control of the server, held by the session's worker only, each member only while the session's
+ * agents hold Work on This device (`forbidden` else). `started` is when the server process started (constant for its
+ * life, also across a plugin reload), so a restart's caller tells a new server from the one it asked; `howStarted` the
+ * starts that died before this one served (its supervisor tried again) and the server's log, which says why (asked only
+ * after a restart, never at binding). `apply()` builds the changed plugins and rolls them out (the server, the running workers, this one too,
+ * the page) and answers the record and the plugins it touched that have page errors at its answer; `restart()`
+ * answers, then the server closes and its supervisor starts it again: refused on a server no supervisor runs
+ * (`unavailable`: it would only stop), and where the start would not serve (`unavailable`: the checkout, each problem
+ * with what to run, or the device policy's problems: `ServerRuntime.startCheck`). `config({ check? })` answers the
+ * config files' report (`check`: read everything again and wait for the owners' reports). `list` gives every listed
+ * plugin with its switch and state (`AgentPluginRow`); `switch` turns plugins on or off through
+ * `ServerRuntime.plugins.change` and answers each switched plugin's state after the change (`SwitchedAnswer`). The
+ * plugin sources (`pi.control.sources`): `sources` (the rows), `install` (look up and install in one call: no confirm,
+ * as the call itself shows in the transcript), `removeSource`, `update` (one source, or every source with an update),
+ * `retrySource` and `checkUpdates` (reads only; the rows after). `new` writes a plugin repository into a new folder on
+ * the server's machine (`ServerRuntime.newPlugin`) and adds it as a folder source (`NewPluginAnswer`). `errors` reads
+ * the errors pages hit (`ServerRuntime.plugins.pageErrors`, one plugin's when named).
  */
-const AgentPluginsV10 = evolve(AgentPluginsV9, (e) =>
-	e.addMethod("errors", obj({ plugin: opt(PluginName) }), AgentPageErrors).result("apply", AgentApplied),
-);
-
-/** Version 11: a source's state `needs_p4` is `needs_pi_roam`, Pi Roam's name (`SourceRow`'s `SourceState`). */
-export const AgentPlugins = evolve(AgentPluginsV10, (e) =>
-	e.result("sources", arr(SourceRow)).result("checkUpdates", arr(SourceRow)),
-);
+export const AgentPlugins = controlPlugin.remote("agent-plugins", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { started: EpochMs },
+	methods: {
+		apply: method(obj({}), AgentApplied),
+		restart: method(obj({}), obj({})),
+		config: method(obj({ check: opt(bool()) }), AgentConfig),
+		list: method(obj({}), AgentPluginList),
+		switch: method(SwitchRequest, SwitchedAnswer),
+		sources: method(obj({}), arr(SourceRow)),
+		install: method(obj({ source: SOURCE_TEXT, turnOn: opt(arr(PluginName)) }), InstallAnswer),
+		removeSource: method(obj({ source: PluginSourceKey }), SourcesChanged),
+		update: method(obj({ source: opt(PluginSourceKey) }), SourcesChanged),
+		retrySource: method(obj({ source: PluginSourceKey }), SourcesChanged),
+		checkUpdates: method(obj({}), arr(SourceRow)),
+		new: method(NewPluginArgs, NewPluginAnswer),
+		howStarted: method(obj({}), ServerStart),
+		errors: method(obj({ plugin: opt(PluginName) }), AgentPageErrors),
+	},
+});

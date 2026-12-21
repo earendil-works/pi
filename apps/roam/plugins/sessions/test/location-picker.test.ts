@@ -22,7 +22,7 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, until, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
-import { MachineV1, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import { Machine, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { makeWorkspace, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
 import {
 	BROWSER_SKIP,
@@ -184,7 +184,7 @@ async function madeAt(page: OpenedPage, folder: string): Promise<void> {
 		const things = await ctx.get(Things, {});
 		const pi = await things.pi({}, ctx);
 		const by = (await owner(page.server, ctx)).person;
-		const location = { machine: ids.thing(device, MachineV1), folder: ids.folder(join(home, folder)) };
+		const location = { machine: ids.thing(device, Machine), folder: ids.folder(join(home, folder)) };
 		await makeWorkspace(
 			things,
 			SessionWorkspace,

@@ -65,8 +65,7 @@ import { openOwnersTarget } from "./uploads.ts";
 
 /** The onboarding's restore, for the backup thing's members (`server.ts`). */
 export const Onboarding = backupPlugin.local("onboarding", {
-	// 3: `restoring` and `cancelRestore`. 4: `restore`'s `key`.
-	version: 4,
+	version: 1,
 	params: {},
 	members: {
 		/** Whether this Pi is new: no session anywhere (see `used`). */

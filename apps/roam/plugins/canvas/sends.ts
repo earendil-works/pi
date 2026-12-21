@@ -25,7 +25,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { callerKey, SessionAccess } from "@earendil-works/pi-roam/v1/server";
 import { SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { type BoardId, CanvasSend, type CanvasSendData, type SendArgsV4 } from "./contract.ts";
+import { type BoardId, CanvasSend, type CanvasSendData, type SendArgs } from "./contract.ts";
 import { messages } from "./messages.ts";
 
 /** Where a send goes and what it reads: the board as its caller sees it, and the objects the kind's factory got. */
@@ -48,7 +48,7 @@ export type SendTarget = {
  */
 export async function sent(
 	{ host, workspace, board, given, place }: SendTarget,
-	{ region, note, requestId }: SendArgsV4,
+	{ region, note, requestId }: SendArgs,
 	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<null> {
 	const principal = ctx.principal;

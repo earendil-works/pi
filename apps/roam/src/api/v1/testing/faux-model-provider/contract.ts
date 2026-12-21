@@ -3,34 +3,22 @@
 // (`FAUX_TYPED_MODELS`) answering fixed results, for tests of tools that call them.
 
 import { arr, editor, type JsonObject, obj, opt, plugin, str } from "@earendil-works/pi-roam/v1";
-import {
-	type ModelId,
-	ModelProviderV2,
-	ModelProviderV3,
-	ModelProviderV4,
-	ModelProviderV5,
-	type ProviderTypeId,
-} from "@earendil-works/pi-roam/v1/providers";
+import { type ModelId, ModelProvider, type ProviderTypeId } from "@earendil-works/pi-roam/v1/providers";
 
 /** The maker of the test model provider's names (its plugin name, target §2 "Names"). */
 export const fauxPlugin = plugin("pi.test-model-provider");
 
 /**
- * The test model provider kind; version 2 implements `ModelProviderV3` (no live catalog: no Refresh), version 3
- * `ModelProviderV4` (its prompt cache settings a thing value), version 4 `ModelProviderV5` (its `authorize` ignores a
- * request's model and revision).
+ * The test model provider kind: no live catalog (no Refresh), its prompt cache settings a thing value, its `authorize`
+ * ignoring a request's model and revision.
  */
-export const FauxModelProvider = fauxPlugin
-	.thing("faux", {
-		implements: ModelProviderV2,
-		version: 1,
-		make: { atLeast: editor, for: "people" },
-		ticks: {},
-		input: obj({ script: opt(arr(str({ max: 10_000 }))) }),
-	})
-	.evolve((e) => e, { implements: ModelProviderV3 })
-	.evolve((e) => e, { implements: ModelProviderV4 })
-	.evolve((e) => e, { implements: ModelProviderV5 });
+export const FauxModelProvider = fauxPlugin.thing("faux", {
+	implements: ModelProvider,
+	version: 1,
+	make: { atLeast: editor, for: "people" },
+	ticks: {},
+	input: obj({ script: opt(arr(str({ max: 10_000 }))) }),
+});
 
 /** The pi-ai provider id of its models (made here, the test kind's own). */
 export const FAUX_PROVIDER = "faux" as ProviderTypeId;

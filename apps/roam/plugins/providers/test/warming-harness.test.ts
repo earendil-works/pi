@@ -18,7 +18,7 @@ import {
 } from "@earendil-works/pi-roam/v1/worker";
 import type { InterfaceHeld } from "@earendil-works/pi-roam/v1/worker/harness";
 import { CacheWarming } from "../cache-warming.ts";
-import type { ModelProviderV5, ProviderId } from "../contract.ts";
+import type { ModelProvider, ProviderId } from "../contract.ts";
 import { heldProvider } from "../held-provider.ts";
 import { modelsSource } from "./provider-source.ts";
 
@@ -96,7 +96,7 @@ async function open(
 			promptCache: { value: { retention: "short", warm: true } },
 			authorize: async () => ({ auth: { apiKey: "faux" } }),
 		},
-	} as unknown as InterfaceHeld<typeof ModelProviderV5>;
+	} as unknown as InterfaceHeld<typeof ModelProvider>;
 	const provider = heldProvider(held, {
 		...modelsSource(() => [model]),
 		code: async () => faux.provider,

@@ -14,40 +14,21 @@
 // - a run: with backup on and a target, it waits for each due session's worker.
 
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
 import { describe, it, mock } from "node:test";
 import {
-	arr,
-	bool,
 	type Context,
 	BACKGROUND_CONTEXT as context,
-	createHost,
-	defineFacet,
-	type Facet,
-	type Host,
-	int,
-	method,
-	NO_TIME,
-	obj,
-	openStore,
-	type PiRoamPrincipal,
 	type Problem,
-	Server,
 	type SessionId,
-	sqliteBackend,
-	str,
 	withCancel,
 } from "@earendil-works/pi-roam/v1";
-import { callerKey, openNodeSqliteDatabase, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
+import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { ids, thingsStore } from "@earendil-works/pi-roam/v1/testing";
 import { eventually } from "../../../test/until.ts";
-import { CatchUp, CaughtUp, CaughtUpV1, holdWorker, type WorkerHold, walkLiveSessions } from "../catch-up.ts";
+import { CatchUp, holdWorker, type WorkerHold, walkLiveSessions } from "../catch-up.ts";
 import type { BackupStatus, BackupTargetId } from "../contract.ts";
 import { messages, stoppedMessage } from "../messages.ts";
 import { SessionBackup } from "../own.ts";
-import { backupPlugin } from "../plugin.ts";
 import { BackupStore } from "../store.ts";
 import {
 	archive,
@@ -501,84 +482,3 @@ describe("a run", () => {
 		});
 	});
 });
-
-/** The catch-up's table written and read through objects of the catch-up's own name, so it is the same table. */
-const OldCatchUp = backupPlugin.local("catch-up", { version: 2, params: {}, members: { fill: method() } });
-const NewCatchUp = backupPlugin.local("catch-up", {
-	version: 3,
-	params: {},
-	members: { read: method(obj({}), arr(obj({ session: str(), done: bool(), failures: int() }))) },
-});
-
-/** Session `n`'s id. */
-const old = (n: number) => ids.session(`old-${n}`);
-
-describe("a catch-up table version 1 wrote", () => {
-	it("opens with every session caught up due again, once: its state is a target's now (the store's version 2)", async () => {
-		const path = join(await mkdtemp(join(tmpdir(), "pi-roam-backup-catch-up-")), "store.db");
-		const target = "target-1" as BackupTargetId;
-		const row = { target, firstFailedAt: NO_TIME, retryAt: NO_TIME, givenUp: false };
-		const oldFacet = defineFacet((host) =>
-			host.serve(OldCatchUp, (_params, self) => {
-				const rows = self.table(CaughtUpV1);
-				return {
-					fill: (ctx) =>
-						self.tx(async (tx) => {
-							tx.put(rows, { session: old(1), done: true, failures: 0, ...row });
-							tx.put(rows, { session: old(2), done: false, failures: 2, ...row });
-							return null;
-						}, ctx),
-				};
-			}),
-		);
-		const newFacet = defineFacet((host) =>
-			host.serve(NewCatchUp, (_params, self) => {
-				const rows = self.table(CaughtUp);
-				return {
-					read: (_args, ctx) =>
-						self.tx(async (tx) => {
-							const found = [];
-							for (const n of [1, 2]) {
-								const one = await tx.get(rows, { session: old(n) });
-								if (one !== undefined)
-									found.push({ session: one.session, done: one.done, failures: one.failures });
-							}
-							return found;
-						}, ctx),
-				};
-			}),
-		);
-		try {
-			await on(path, oldFacet, async (host) => {
-				await (await host.get(OldCatchUp, {}, context)).fill(context);
-			});
-			await on(path, newFacet, async (host) => {
-				assert.deepEqual(await (await host.get(NewCatchUp, {}, context)).read({}, context), [
-					{ session: old(1), done: false, failures: 0 },
-					{ session: old(2), done: false, failures: 2 },
-				]);
-			});
-		} finally {
-			await rm(dirname(path), { recursive: true, force: true });
-		}
-	});
-});
-
-/** A host on the store file at `path` with `facet` loaded, for `work`; closed after it. */
-async function on(path: string, facet: Facet<PiRoamPrincipal>, work: (host: Host<PiRoamPrincipal>) => Promise<void>) {
-	const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context);
-	const host = createHost<PiRoamPrincipal>({
-		address: Server(),
-		principal: { kind: "server" },
-		principalKey: callerKey,
-		store,
-		onError: (error) => assert.fail(error.kind),
-	});
-	try {
-		await host.load([{ name: backupPlugin.name, facet }], context);
-		await work(host);
-	} finally {
-		await host.close(context);
-		await store.close(context);
-	}
-}

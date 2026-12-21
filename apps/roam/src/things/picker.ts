@@ -165,7 +165,7 @@ function groupRow(row: {
 	const { group, name } = row;
 	const party = { kind: "group", group } as const;
 	const manager = managedByOf(row.managedByKey);
-	const rosterPlugin = manager.kind === "provider" ? groupRosterPlugin(manager.name) : undefined;
+	const rosterPlugin = groupRosterPlugin(manager);
 	return {
 		partyKey: partyKey(party),
 		party,

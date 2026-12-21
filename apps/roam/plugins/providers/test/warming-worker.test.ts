@@ -1,6 +1,6 @@
-// Prompt cache warming on a real session's worker (`cache-warming.ts` under `worker.ts`), with a kind born on the model
-// provider interface's current version whose model warms (the cached provider probe): its session lists it and a turn
-// on it runs, a kind that stops at an older version is not offered, and archiving the session while a run is armed
+// Prompt cache warming on a real session's worker (`cache-warming.ts` under `worker.ts`), with a model provider kind
+// whose model warms (the cached provider probe): its session lists it and a turn on it runs, and archiving the session
+// while a run is armed
 // lets the worker exit cleanly (its close publishes nothing to its withdrawn busy count). When a warmed conversation's
 // run ends, a subagent's stops warming at once (nobody answers it) while the top-level one warms on, idle.
 
@@ -24,7 +24,6 @@ import {
 	CACHED_MODELS,
 	CachedProvider,
 	CachedRequests,
-	OldProvider,
 } from "../../../test/plugins/cached-provider/contract.ts";
 import { WorkerSleepProbe } from "../../../test/plugins/worker-sleep/contract.ts";
 import { asAgents } from "../../../test/sessions-server.ts";
@@ -39,8 +38,8 @@ const PROBES = ["cached-provider", "worker-sleep"].map((name) =>
 	fileURLToPath(new URL(`../../../test/plugins/${name}`, import.meta.url)),
 );
 
-/** A server with the probes, and a session in Pi with a thing of each probe kind. */
-type Rig = { t: TestServer; session: SessionId; cached: ProviderId; old: ProviderId };
+/** A server with the probes, and a session in Pi with a cached provider. */
+type Rig = { t: TestServer; session: SessionId; cached: ProviderId };
 
 async function rig(): Promise<Rig> {
 	// Without search: its indexing of the new transcript entries counts in `WorkerBusy` too while a pass runs, so the
@@ -67,10 +66,9 @@ async function rig(): Promise<Rig> {
 	});
 	return t.host.root(async (ctx) => {
 		const things = await ctx.get(Things, {});
-		// Both kinds implement the model provider interface: their things are model providers.
+		// The kind implements the model provider interface: its things are model providers.
 		const cached = (await makeThing(things, CachedProvider, input("Cached"), ctx)).thing as ProviderId;
-		const old = (await makeThing(things, OldProvider, input("Old"), ctx)).thing as ProviderId;
-		return { t, session, cached, old };
+		return { t, session, cached };
 	}, context);
 }
 
@@ -83,7 +81,7 @@ describe("warming on a session's worker", () => {
 		await r.t.close(context);
 	});
 
-	it("lists a kind born on the current interface version, not one that stops at an older one", async () => {
+	it("lists the kind's provider", async () => {
 		const models = await r.t.host.get(SessionModels, { workspace: r.session, agents: "own" }, context);
 		try {
 			await until(models.complete, (complete) => complete, within("the session's models", context));

@@ -31,9 +31,9 @@ import {
 	type Writable,
 	withCancel,
 } from "@earendil-works/pi-roam/v1";
-import { MachineV1 } from "@earendil-works/pi-roam/v1/environments";
+import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import type { MentionTypeName } from "@earendil-works/pi-roam/v1/mentions";
-import { ModelProviderV2 } from "@earendil-works/pi-roam/v1/providers";
+import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import {
 	builtInPlugin,
 	ids,
@@ -134,7 +134,7 @@ type Own = NonNullable<ReturnType<KnownSettings["conversations"]["get"]>>;
 const CALLER = createContextKey<object>("test caller");
 
 /** A model provider the models get later (its thing's id is its provider's name). */
-const LATE = ids.thing("late-1", ModelProviderV2);
+const LATE = ids.thing("late-1", ModelProvider);
 
 /** Whether Durable's scheduling runs (work resumed). */
 const scheduling = async (w: HarnessWorld) => (await (await w.harness(context)).durable.inspect(context)).scheduling;
@@ -3056,7 +3056,7 @@ describe("a tool's environment", () => {
 		const read = createCodingTools().tools!.find(({ name }) => name === "read")!;
 		world = await harnessWorld(context, {
 			holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Files.name]: [] }),
-			settings: { ...SETTINGS, location: { machine: ids.thing("nowhere", MachineV1), folder: ids.folder("/w") } },
+			settings: { ...SETTINGS, location: { machine: ids.thing("nowhere", Machine), folder: ids.folder("/w") } },
 			facets: [partFacet("test.files", Files, () => ({ tools: [{ ...read, direct: true }] }))],
 		});
 		const harness = await world.harness(context);
@@ -3075,8 +3075,8 @@ describe("a tool's environment", () => {
 describe("where a conversation works", () => {
 	it("moves at once: a run under way takes the new place from its next tool call, and the next run starts there", async () => {
 		const Files = testNames.thing("files", { version: 1, ticks: {}, input: obj({}) });
-		const START = { machine: ids.thing("box", MachineV1), folder: ids.folder("/start") };
-		const MOVED = { machine: ids.thing("box", MachineV1), folder: ids.folder("/moved") };
+		const START = { machine: ids.thing("box", Machine), folder: ids.folder("/start") };
+		const MOVED = { machine: ids.thing("box", Machine), folder: ids.folder("/moved") };
 		// Each call's environment: its folder as its id and working folder (no tool here reads a file).
 		const seen: (string | undefined)[] = [];
 		// Where the harness says the main conversation works, as each call saw it.
@@ -3468,7 +3468,7 @@ describe("a pair only loading keeps its give, for a bounded time", () => {
 
 describe("the main conversation (the settings' `main`)", () => {
 	it("is the one the settings name: a send without a conversation and the session's location follow it", async () => {
-		const location = { machine: ids.thing("this-device", MachineV1), folder: ids.folder("/work") };
+		const location = { machine: ids.thing("this-device", Machine), folder: ids.folder("/work") };
 		const settings = { ...SETTINGS, location };
 		world = await harnessWorld(context, { settings, holding: holdingOf({}) });
 		const harness = await world.harness(context);

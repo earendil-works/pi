@@ -44,7 +44,6 @@ import type {
 	SessionSettings,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { StopsDoc } from "@earendil-works/pi-roam/v1/worker/sessions";
-import { type LegacyState, migrateCarrier, v1Ask, v1Deliver, v1Handed, v1Report, v1Settled } from "./legacy.ts";
 import { type Outcome, outcomeOf, reportAuthor } from "./outcome.ts";
 import { subagentsPlugin } from "./plugin.ts";
 
@@ -92,17 +91,11 @@ export type Delivered = { answer: number; stops: number };
  */
 export const DeliveredDoc = defineDoc<{ senders: { [sender: string]: Delivered } }>({
 	kind: subagentsPlugin.id("delivered"),
-	version: 3,
+	version: 1,
 	scope: "conversation",
 	history: "latest",
 	fork: "initial",
 	initial: () => ({ senders: {} }),
-	// Versions 1 and 2 hold one mark, the main agent's (every report of theirs went to it); version 1's is the newest
-	// entry a Stop was reported at, no count, so no stop counts as reported.
-	migrate: (value, from) => {
-		const { delivered, stops } = value as { delivered: number; stops?: number };
-		return { senders: { [MAIN_SENDER]: { answer: delivered, stops: from === 2 ? stops! : 0 } } };
-	},
 	// A mark per sender (the session's subagents at most), rewritten whole.
 	checkpointWhen: () => true,
 });
@@ -125,24 +118,20 @@ export type CarrierInput = {
 	readonly first: boolean;
 	/** A script's waiting call's: answered, not reported; `reply`: a schema's, asked once more; `archive`: a one-shot. */
 	readonly waits?: { readonly reply: boolean; readonly archive: boolean };
-	/** Its first submission's request id without the attempt (version 2's): admitted once with what it submitted. */
-	readonly plainRequest?: true;
 	/** The subagent that sent it, which its report goes back to; absent: the main agent's (main as A names it then). */
 	readonly from?: ConversationId;
 };
 
 /**
  * A carrier's phase: waiting for the registration (a spawn's); delivering; waiting for its `attempt`'s settlement (the
- * message, or the one ask for a schema's reply); asking for the reply; archiving a one-shot that answered; and the
- * phases of a version 1 task (`legacy.ts`).
+ * message, or the one ask for a schema's reply); asking for the reply; archiving a one-shot that answered.
  */
 export type CarrierState =
 	| { phase: "setup" }
 	| { phase: "deliver" }
 	| { phase: "settled"; attempt: 1 | 2 }
 	| { phase: "ask" }
-	| { phase: "archive"; outcome: Outcome }
-	| LegacyState;
+	| { phase: "archive"; outcome: Outcome };
 
 /** A carrier's runtime. */
 export type CarrierRuntime = TaskRuntime<CarrierInput, CarrierState, Outcome | null, object>;
@@ -156,11 +145,10 @@ export const ASK_REPLY = "Call the reply tool with your result; your answer must
 /** The carrier task's definition over `sources` (the facet's: a reload makes it anew, as the extension it comes with). */
 export function carrier(sources: SubagentSources) {
 	return defineTask<CarrierInput, CarrierState, Outcome | null>({
-		// The stored name of version 1 and 2's reporter: renaming it would orphan stored tasks.
+		// Its stored name: renaming it would orphan stored tasks.
 		name: subagentsPlugin.id("reporter"),
-		version: 3,
+		version: 1,
 		initial: (input) => (input.first ? { phase: "setup" } : { phase: "deliver" }),
-		migrate: migrateCarrier,
 		phases: {
 			setup: async (task, runtime, context) => {
 				const { to, name } = task.input;
@@ -186,10 +174,7 @@ export function carrier(sources: SubagentSources) {
 				const { to, text, author } = task.input;
 				const target = (await runtime.conversation(to, context))!;
 				return runtime.commit(async (tx) => {
-					await target.admit(
-						tx,
-						messageDraft(text, author, requestOf(runtime.taskId, task.input, 1), runtime.taskId, 1),
-					);
+					await target.admit(tx, messageDraft(text, author, requestOf(runtime.taskId, 1), runtime.taskId, 1));
 					return sleepOn(1);
 				}, context);
 			},
@@ -227,10 +212,7 @@ export function carrier(sources: SubagentSources) {
 				const { to, author } = task.input;
 				const target = (await runtime.conversation(to, context))!;
 				return runtime.commit(async (tx) => {
-					await target.admit(
-						tx,
-						messageDraft(ASK_REPLY, author, requestOf(runtime.taskId, task.input, 2), runtime.taskId, 2),
-					);
+					await target.admit(tx, messageDraft(ASK_REPLY, author, requestOf(runtime.taskId, 2), runtime.taskId, 2));
 					return sleepOn(2);
 				}, context);
 			},
@@ -238,11 +220,6 @@ export function carrier(sources: SubagentSources) {
 				await archived(sources, task.input.to, context);
 				return runtime.commit(() => done(task.state.checkpoint.outcome), context);
 			},
-			v1deliver: (task, runtime, context) => v1Deliver(sources, runtime, task.input, task.state.checkpoint, context),
-			v1settled: (task, runtime, context) => v1Settled(sources, runtime, task.input, task.state.checkpoint, context),
-			v1ask: (task, runtime, context) => v1Ask(runtime, task.input, task.state.checkpoint, context),
-			v1report: (task, runtime, context) => v1Report(runtime, task.input, task.state.checkpoint, context),
-			v1handed: (task, runtime, context) => v1Handed(runtime, task.input, task.state.checkpoint, context),
 		},
 		abort: (_task, runtime, context) =>
 			runtime.commit(() => ({ status: "terminal", outcome: { status: "aborted" } }), context),
@@ -284,15 +261,13 @@ export function done(outcome: Outcome | null) {
 	return { status: "terminal", outcome: { status: "completed", result: outcome } } as const;
 }
 
-/**
- * A carrier asleep until its `attempt`'s settlement arrives (an early one wakes it at once), at `checkpoint`
- * (version 3's `settled`; a version 1 carrier's own, `legacy.ts`).
- */
-export function sleepOn(attempt: 1 | 2, checkpoint: CarrierState = { phase: "settled", attempt }) {
+/** A carrier asleep until its `attempt`'s settlement arrives (an early one wakes it at once), at `settled`. */
+function sleepOn(attempt: 1 | 2) {
+	const checkpoint: CarrierState = { phase: "settled", attempt };
 	return { status: "sleeping" as const, signals: [SubmissionSettled.key(settledKey(attempt))], checkpoint };
 }
 
-/** The settlement signal's key of `attempt` (version 1's keys: its messages admitted then still wake it). */
+/** The settlement signal's key of `attempt`. */
 function settledKey(attempt: 1 | 2): string {
 	return `settled-${attempt}`;
 }
@@ -383,11 +358,11 @@ async function markOf(tx: Tx, to: ConversationId, sender: string): Promise<Deliv
 }
 
 /**
- * The request id of a carrier's `attempt`: `subagent:<carrier>:<attempt>`, as version 1 made it (a version 2 carrier's
- * first: `subagent:<carrier>`). The spawn submits its task under the same id as its carrier: admitted once.
+ * The request id of a carrier's `attempt`: `subagent:<carrier>:<attempt>`. The spawn submits its task under the same id
+ * as its carrier: admitted once.
  */
-export function requestOf(carrierId: TaskId, input: Pick<CarrierInput, "plainRequest">, attempt: 1 | 2): string {
-	return attempt === 1 && input.plainRequest === true ? `subagent:${carrierId}` : `subagent:${carrierId}:${attempt}`;
+export function requestOf(carrierId: TaskId, attempt: 1 | 2): string {
+	return `subagent:${carrierId}:${attempt}`;
 }
 
 /**

@@ -43,7 +43,7 @@ import {
 	shownText,
 	thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
-import { type MachineFetch, MachineV1, plainFetch, ThisDevice } from "./contract.ts";
+import { Machine, type MachineFetch, plainFetch, ThisDevice } from "./contract.ts";
 import {
 	type MachineEnvironment,
 	MachineEnvs,
@@ -60,7 +60,7 @@ import { localMode, thisDeviceEnvs } from "./local-mode.ts";
 import { environmentsPlugin } from "./plugin.ts";
 
 /** A machine the agent holds, of any kind. */
-type Machine = InterfaceHeld<typeof MachineV1>;
+type HeldMachine = InterfaceHeld<typeof Machine>;
 
 export default defineFacet((host, self) => {
 	const mode = localMode(piEnvDaemons().local, process.platform);
@@ -111,7 +111,7 @@ export default defineFacet((host, self) => {
 		// prompt names the machine of the request's own environment (Durable resolves it before the sections), never a
 		// location read again; a program starts where an environment runs.
 		const given = new WeakMap<ExecutionEnv, Given>();
-		thingHarness(part, MachineV1, (things) => machinePart(things, envs, given, locationOf));
+		thingHarness(part, Machine, (things) => machinePart(things, envs, given, locationOf));
 		part.contribute(MachineProcesses, {
 			start: async (env, options, context) => {
 				const at = given.get(env);
@@ -165,7 +165,7 @@ type Entries = RegistryValue<ReadonlyMap<KindName, MachineEnvironment>>;
  * already running finishes).
  */
 function machinePart(
-	things: readonly Machine[],
+	things: readonly HeldMachine[],
 	envs: Entries,
 	given: WeakMap<ExecutionEnv, Given>,
 	locationOf: LocationOf,
@@ -205,7 +205,7 @@ function machinePart(
 }
 
 /** Whether held machine `held` lets the agents work there now: its reference live, granting Work. */
-function worksNow(held: Machine): boolean {
+function worksNow(held: HeldMachine): boolean {
 	return held.ref.state.value.kind === "live" && held.ref.granted.has("work");
 }
 
@@ -214,7 +214,7 @@ function worksNow(held: Machine): boolean {
  * longer lets the agents work there, or its kind has no entry on this worker now.
  */
 async function startOn(
-	held: Machine,
+	held: HeldMachine,
 	envs: Entries,
 	location: HarnessLocation,
 	options: MachineProcessOptions,
@@ -231,7 +231,7 @@ async function startOn(
  * agents work there, or its kind has no entry on this worker any more.
  */
 async function fetchOn(
-	held: Machine,
+	held: HeldMachine,
 	envs: Entries,
 	input: Parameters<MachineFetch>[0],
 	init: RequestInit | undefined,
@@ -247,7 +247,7 @@ async function fetchOn(
  * The uploads folder of held machine `held` through its kind's entry now: refused once the machine no longer lets the
  * agents work there, or its kind has no entry on this worker any more.
  */
-async function uploadsOn(held: Machine, envs: Entries, context: Context): Promise<string> {
+async function uploadsOn(held: HeldMachine, envs: Entries, context: Context): Promise<string> {
 	const entry = envs.value.get(held.kind);
 	if (entry === undefined || !worksNow(held))
 		throw forbidden(`environments: machine ${held.thing} no longer lets the agents work there`);

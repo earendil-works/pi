@@ -63,11 +63,6 @@ export function serveRequestDeliveries(host: FacetHost<PiRoamPrincipal>): void {
 			};
 		},
 		{
-			accepts: {
-				1: { methods: { deliver: { args: (old) => old } } },
-				2: { methods: { deliver: { args: (old) => old } } },
-				3: { methods: { deliver: { args: (old) => old } } },
-			},
 			admit: (_params, principal) =>
 				constant(principal.kind === "server" ? allow({}) : deny("sessions: the server only delivers requests")),
 		},

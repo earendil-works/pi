@@ -19,7 +19,7 @@ import {
 	builtInModelProviders,
 	COMPATIBLE_TYPE,
 	CompatibleKind,
-	ModelProviderV5,
+	ModelProvider,
 	type ProviderTypeId,
 } from "./contract.ts";
 import { labelsOf, piAiFlow } from "./credential-flows.ts";
@@ -41,7 +41,7 @@ import { serveSessionModels } from "./session-models.ts";
 
 export default defineFacet((host, self) => {
 	// Device policy may restrict the kinds implementing it (an admin's entry for the interface binds them all).
-	thingInterface(host, ModelProviderV5, { restrict: true });
+	thingInterface(host, ModelProvider, { restrict: true });
 	host.serve(ModelProviderTypes, { compose: firstByKey((type: ModelProviderType) => type.providerType) });
 	host.serve(ModelDefinitions, { compose: firstByKey((source: ModelDefinitionSource) => source.kind) });
 	serveModelProviderStore(host);

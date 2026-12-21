@@ -66,9 +66,7 @@ export const TemplateOrder = ordered(TemplateRow, { key: ["source", "path"], ord
  * the words of the rule that refused.
  */
 export const TemplatesList = promptPlugin.remote("templates-list", {
-	// `templates` is a list, how the look stands `status`; a folder or path in either system's spelling (`FolderPath`:
-	// a Windows one too). Version 1's holders are refused.
-	version: 3,
+	version: 1,
 	params: { workspace: WorkspaceId, machine: ListedMachine, folder: ListedFolder },
 	hostAddress: () => Server(),
 	// The machine's kind, from the server's answer: which connector reaches it.

@@ -707,7 +707,7 @@ Under `apps/roam/`:
 | a command | `src/bin.ts` (usage, `status`), `src/local-socket.ts` (`ServerStatus`), `plugins/control/server.ts` |
 | how workers run | `plugins/runner/{local-runner,worker-process,server,worker}.ts`; `src/server.ts` (`usedRunner`, `startWorker`) |
 | apply, restart needed | `src/applying.ts`, `src/base-code.ts`, `test/apply.test.ts`, `test/bases.test.ts` |
-| a restart refused, the supervisor's tries | `src/start-check.ts`, `src/supervisor.ts`, `plugins/control/restart.ts`, `test/start-check.test.ts`, `test/command.test.ts` ("the supervisor"), `plugins/control/test/older-base.test.ts` |
+| a restart refused, the supervisor's tries | `src/start-check.ts`, `src/supervisor.ts`, `plugins/control/restart.ts`, `test/start-check.test.ts`, `test/command.test.ts` ("the supervisor") |
 | links and sign-ins at the route | `src/links.ts`, `src/route-recovery.ts`, `plugins/sign-in/sign-ins.ts` |
 | an API name | `target-api.md` §2, `test/entry-points.test.ts`, `test/api.test.ts` |
 | release, worker flags | `src/install.ts`, `test/release/release.test.ts` |

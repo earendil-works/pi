@@ -1,8 +1,8 @@
 // The sign-in plugin's share of the base's routes under both prefixes: each of its routes under `/_pi-roam/` is served
 // under the old prefix `/_p4/` too, until it goes (`docs/install.md`, "Open"): desktop apps released before the rename
-// ask there (a Radius Pi's sign-in, signing out), Radius's shell opens its sign-in there, and pages loaded before the
-// rename post there. A page asked under the old prefix names its addresses there (`asRequested`). The base serves its own routes so too (`src/base-routes.ts`):
-// `/v1` names neither prefix, so each keeps them.
+// ask there (a relayed Pi's sign-in, signing out), a relay's shell opens its sign-in there, and pages loaded before the
+// rename post there. A page asked under the old prefix names its addresses there (`asRequested`). The base serves its
+// own routes so too (`src/base-routes.ts`): `/v1` names neither prefix, so each keeps them.
 
 import type { HttpRoute, HttpRouteOptions } from "@earendil-works/pi-roam/v1/server";
 

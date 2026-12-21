@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { ModelProviderV2, type ProviderId, type ProviderRows } from "../contract.ts";
+import { ModelProvider, type ProviderId, type ProviderRows } from "../contract.ts";
 import { groupedModels, listedProviders, rankedModels } from "../model-list.ts";
 
 const COST = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
@@ -14,7 +14,7 @@ const model = (id: string, name: string) => ({
 	contextWindow: 1,
 	cost: COST,
 });
-const provider = (id: string): ProviderId => ids.thing(id, ModelProviderV2);
+const provider = (id: string): ProviderId => ids.thing(id, ModelProvider);
 
 const ANTHROPIC = provider("a");
 const OPENAI = provider("o");

@@ -1086,7 +1086,7 @@ describe("the groups an invite may join", () => {
 		await group("of team", { kind: "workspace", workspace: team });
 		await group("of deploy", { kind: "workspace", workspace: deploy });
 		await group("of people", { kind: "people" });
-		await group("of a provider", { kind: "provider", name: "radius" });
+		await group("of a provider", { kind: "plugin", plugin: ids.plugin("pi.sign-in"), name: "radius" });
 		await picking(ann.principal, { workspace: deploy, purpose: "inviteGroup" }, async (held) => {
 			assert.deepEqual(labels(held.rows()), ["of deploy", "of team"]);
 			await group("of team too", { kind: "workspace", workspace: team });

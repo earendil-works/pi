@@ -69,6 +69,7 @@ import {
 	serverSocket,
 	supervisorSocket,
 } from "./local-socket.ts";
+import { migrateDataDir } from "./migrate/migrate.ts";
 import { type CommandRun, type NewCommandPi, pluginCheckCommand, pluginNewCommand } from "./plugin-kit/commands.ts";
 import { type PluginPolicy, PolicyRefused, pluginPolicyOf } from "./plugin-policy.ts";
 import { SourcesRefused } from "./plugin-sources/plugin-sources.ts";
@@ -138,6 +139,11 @@ Commands:
              folder on a machine (your Radius machines once the Pi signs in to Radius; another one is connected in
              the new Pi's page, its link printed); then whose backup (--device: that one). --from <folder>: a folder
              on this computer, without asking, into a Pi not made yet
+  migrate [--dry-run]
+             Convert a stopped Pi's data from before Pi Roam's first release (its stores' versions reset to 1): a
+             converted copy is checked, then takes the data directory's place, the old one kept beside it as
+             <data>.pre-reset-<time>. Refused, changing nothing, for data it does not know. --dry-run converts and
+             checks the copy, prints what would change, and removes it
 
 Options:
   --pi <name>   The Pi of that name (lower case letters, digits, - and _); "default" is the default Pi
@@ -154,6 +160,7 @@ Options:
   --from <path> For restore: a backup folder on this computer
   --radius      For restore: your Radius account
   --device <id> For restore: whose backup, when the folder holds several Pis'
+  --dry-run     For migrate: convert and check a copy, change nothing
   --version     Print Pi Roam's version
   --help        Print this help`;
 
@@ -243,6 +250,7 @@ type Flags = {
 	readonly title?: string;
 	readonly description?: string;
 	readonly release?: string;
+	readonly "dry-run"?: boolean;
 };
 
 const { values, positionals } = commandLine();
@@ -270,6 +278,7 @@ function commandLine() {
 				description: { type: "string" },
 				release: { type: "string" },
 				version: { type: "boolean" },
+				"dry-run": { type: "boolean" },
 				help: { type: "boolean" },
 			},
 			allowPositionals: true,
@@ -298,6 +307,7 @@ async function run([command = "start", ...rest]: readonly string[], flags: Flags
 	if (flags.json === true && !["paths", "list", "plugin", "config"].includes(command)) usage();
 	if (flags.only === true && command !== "plugin") usage();
 	if (flags.yes === true && command !== "plugin") usage();
+	if (flags["dry-run"] === true && command !== "migrate") usage();
 	const newFlags = [flags.name, flags.title, flags.description, flags.release].some((flag) => flag !== undefined);
 	if (newFlags && command !== "plugin") usage();
 	const restores = command === "restore";
@@ -323,6 +333,7 @@ async function run([command = "start", ...rest]: readonly string[], flags: Flags
 		else if (command === "paths") paths(dirs, flags.json === true);
 		else if (command === "plugin") await pluginCommand(rest, flags);
 		else if (command === "config") await config(dirs, configCheck, flags.json === true);
+		else if (command === "migrate") await migrate(dirs.data, flags["dry-run"] === true);
 		else if (command === "restore") {
 			if (flags.from !== undefined) await requireMissingOrEmpty(dirs.data);
 			await restore(dirs, port, fromFlags(flags), flags.device);
@@ -331,6 +342,23 @@ async function run([command = "start", ...rest]: readonly string[], flags: Flags
 		console.error(error instanceof Error ? error.message : String(error));
 		process.exit(1);
 	}
+}
+
+/**
+ * Converts the stopped Pi's data directory `dataDir` from before Pi Roam's first release (`migrate/migrate.ts`),
+ * printing what each store's conversion did; a refusal prints its reasons, nothing changed.
+ */
+async function migrate(dataDir: string, dryRun: boolean): Promise<void> {
+	const report = await migrateDataDir(dataDir, { dryRun });
+	for (const { store, lines } of report.stores) {
+		if (lines.length === 0) continue;
+		console.log(store);
+		for (const line of lines) console.log(`  ${line}`);
+	}
+	const converted = `${report.stores.length} stores converted and checked`;
+	if (dryRun) console.log(`${converted} in a copy (dry run): nothing changed in ${dataDir}`);
+	else if (report.backup === undefined) console.log(`finished the migration of ${dataDir} a previous run began`);
+	else console.log(`${converted}; ${dataDir} is converted, the data as it was kept in ${report.backup}`);
 }
 
 /**

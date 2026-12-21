@@ -17,7 +17,7 @@ import {
 import { thingServer } from "@earendil-works/pi-roam/v1/server";
 import { ids, owner as machineOwner, refused } from "@earendil-works/pi-roam/v1/testing";
 import { Secrets, withSecret } from "../contract.server.ts";
-import { FileVaultKind, VaultRecovery, VaultV1 } from "../contract.ts";
+import { FileVaultKind, Vault, VaultRecovery } from "../contract.ts";
 import { MacKeychainKind } from "../keychain-kind.ts";
 import { VaultBackends } from "../vault-backends.ts";
 import { VaultSettings } from "../vault-settings.ts";
@@ -40,7 +40,7 @@ async function asOwner<T>(
 
 const configPlugin = plugin("test-configured-vault");
 const ConfiguredVault = configPlugin.thing("vault", {
-	implements: VaultV1,
+	implements: Vault,
 	version: 1,
 	input: obj({ account: str({ min: 1 }) }),
 	ticks: {},

@@ -11,7 +11,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { constant, BACKGROUND_CONTEXT as context, ordered, sessionOf } from "@earendil-works/pi-roam/v1";
-import { type MachineId, MachineV1, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import { Machine, type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import {
 	AgentKind,
 	ConversationInfo,
@@ -132,7 +132,7 @@ describe("the Files pane on stand-ins", () => {
 						{
 							thing: device,
 							kind: ThisDevice.name,
-							implements: MachineV1.name,
+							implements: Machine.name,
 							name: "This device",
 							ticks: start === "hidden" ? [] : ["use"],
 						},

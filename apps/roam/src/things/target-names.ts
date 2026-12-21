@@ -73,8 +73,7 @@ export const TargetThingOrder = ordered(TargetThing, { key: ["thing"] });
  * param).
  */
 export const TargetNames = thingsPlugin.remote("target-names", {
-	// 2: `at`.
-	version: 2,
+	version: 1,
 	params: {
 		workspaces: str({ max: TARGET_NAMES_TEXT }),
 		things: str({ max: TARGET_NAMES_TEXT }),

@@ -13,7 +13,7 @@ import { allow, constant, BACKGROUND_CONTEXT as context, ordered } from "@earend
 import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { AgentsFilesKind, SkillsKind } from "@earendil-works/pi-roam/v1/prompt";
-import { ListedProvider, ModelProviderV5, SessionModels } from "@earendil-works/pi-roam/v1/providers";
+import { ListedProvider, ModelProvider, SessionModels } from "@earendil-works/pi-roam/v1/providers";
 import { FIRST_DEFAULTS, SessionDefaultsKind } from "@earendil-works/pi-roam/v1/sessions";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import {
@@ -59,7 +59,7 @@ import { GLOBAL_THINGS } from "./global-things-stand-in.tsx";
 const pi = ids.workspace("pi");
 const anna = ids.person("anna");
 const PI_KIND = ids.kind("pi.things.pi");
-const OPENROUTER = ids.thing("openrouter", ModelProviderV5);
+const OPENROUTER = ids.thing("openrouter", ModelProvider);
 const CLAUDE: ModelChoice = { provider: OPENROUTER, model: ids.model("claude"), thinking: "medium" };
 const HAIKU: ModelChoice = { provider: OPENROUTER, model: ids.model("haiku"), thinking: "low" };
 
@@ -80,7 +80,7 @@ const SEEDED: readonly StandInThing[] = [
 ];
 
 /** OpenRouter connected in Global. */
-const CONNECTED = thing("openrouter", "pi.providers.openrouter", "OpenRouter", { implements: ModelProviderV5.name });
+const CONNECTED = thing("openrouter", "pi.providers.openrouter", "OpenRouter", { implements: ModelProvider.name });
 
 /**
  * The models a new session's agents get at Pi: OpenRouter's (so the defaults' Claude is a choice), none listed, the
@@ -352,7 +352,7 @@ describe("the Global steps", () => {
 
 		it("holds one provider square: the one Session defaults' model is of, in place with no arrival", async () => {
 			const ANTHROPIC = thing("anthropic", "pi.providers.anthropic", "Anthropic", {
-				implements: ModelProviderV5.name,
+				implements: ModelProvider.name,
 			});
 			await opened([...SEEDED, ANTHROPIC, CONNECTED]);
 			page?.render(

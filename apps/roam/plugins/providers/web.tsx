@@ -4,7 +4,7 @@ import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { flowOf } from "@earendil-works/pi-roam/v1/auth";
 import { Components, componentOf, interfaceHeading, NeurologyIcon, thingPage } from "@earendil-works/pi-roam/v1/web";
 import { compatibleMake } from "./compatible-make.tsx";
-import { builtInModelProviders, CompatibleKind, ModelProviderV5 } from "./contract.ts";
+import { builtInModelProviders, CompatibleKind, ModelProvider } from "./contract.ts";
 import {
 	ModelChoices,
 	ModelCommands,
@@ -34,7 +34,7 @@ import { signInMake } from "./sign-in-make.tsx";
 
 export default defineFacet((_host, self) => {
 	// A login is configuration: shared through its place, never on its own (no Share on its face, no invite to it).
-	interfaceHeading(self, ModelProviderV5, {
+	interfaceHeading(self, ModelProvider, {
 		title: messages.message("modelProvider"),
 		icon: NeurologyIcon,
 		face: { share: false },

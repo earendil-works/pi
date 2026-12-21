@@ -1,4 +1,4 @@
-// The subagent tools kind's declaration as the things layer reads it (target §3, §18): version 2, its state (`enabled`,
+// The subagent tools kind's declaration as the things layer reads it (target §3, §18): version 1, its state (`enabled`,
 // the switch, and `disabled`, the switches off besides it) and methods (`set`, `switchTool`); its ticks: Read (for
 // all, Viewer: `enabled`, `disabled`), Use (the agents', Viewer: Read, the `subagent` tool while on) and Edit (for all:
 // Read, `set` and `switchTool`, a person's at Editor, the agents' at Admin); made by people at Editor and agents at
@@ -11,10 +11,10 @@ import { memberNames, ticksOf } from "@earendil-works/pi-roam/v1";
 import { SubagentToolsKind } from "../contract.ts";
 
 describe("the subagent tools kind", () => {
-	it("is version 2: the switches as state, set and switchTool, beside the name every thing has", () => {
-		assert.equal(SubagentToolsKind.contract.version, 2);
+	it("is version 1: the switches as state, set and switchTool, beside the name every thing has", () => {
+		assert.equal(SubagentToolsKind.contract.version, 1);
 		assert.deepEqual(memberNames(SubagentToolsKind.contract), {
-			state: ["name", "enabled", "disabled"],
+			state: ["enabled", "disabled", "name"],
 			methods: ["set", "switchTool"],
 			events: [],
 		});

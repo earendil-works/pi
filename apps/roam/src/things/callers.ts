@@ -62,7 +62,7 @@ export const MANUAL: Source = { kind: "manual" };
 
 /**
  * Whose act something done in `by`'s name is, as a row's source: a person's or an agent's is by hand (`MANUAL`), as
- * `sourceOfPrincipal` says of a principal; an automated source's (a thing, a provider, a plugin) its own.
+ * `sourceOfPrincipal` says of a principal; an automated source's (a thing, a plugin or its named source) its own.
  */
 export function actsAs(by: Source): Source {
 	return by.kind === "person" || by.kind === "agent" ? MANUAL : by;
@@ -85,7 +85,7 @@ export function actorOfPrincipal(principal: PiRoamPrincipal): Source {
 
 /**
  * Whom `by` (who makes a thing) writes as in a kind's `making` (a note's author): a person or a session's agent as
- * itself; a thing, a sign-in provider or a plugin as the server.
+ * itself; a thing or a plugin (a sign-in provider's named source too) as the server.
  */
 export function callerOf(by: Source): Caller {
 	switch (by.kind) {
@@ -94,7 +94,6 @@ export function callerOf(by: Source): Caller {
 		case "agent":
 			return { kind: "agent", session: by.session };
 		case "thing":
-		case "provider":
 		case "plugin":
 		case "system":
 		case "invite":

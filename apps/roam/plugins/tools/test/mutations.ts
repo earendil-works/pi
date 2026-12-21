@@ -21,8 +21,9 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "Read is for everyone, people included",
 		file: `${T}/contract.ts`,
-		find: 'read: { label: messages.message("tickRead"), gives: ["disabled"], atLeast: viewer },',
-		replace: 'read: { label: messages.message("tickRead"), for: "agents", gives: ["disabled"], atLeast: viewer },',
+		find: 'read: { label: messages.message("tickRead"), gives: ["disabled", "maxLines", "maxBytes"], atLeast: viewer },',
+		replace:
+			'read: { label: messages.message("tickRead"), for: "agents", gives: ["disabled", "maxLines", "maxBytes"], atLeast: viewer },',
 		tests: CONTRACT,
 	},
 	{
@@ -35,8 +36,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "Edit is the agents' only at Admin",
 		file: `${T}/contract.ts`,
-		find: 'gives: ["read", "switchTool"],\n\t\t\tatLeast: { people: editor, agents: admin },',
-		replace: 'gives: ["read", "switchTool"],\n\t\t\tatLeast: editor,',
+		find: 'gives: ["read", "switchTool", "configure"],\n\t\t\tatLeast: { people: editor, agents: admin },',
+		replace: 'gives: ["read", "switchTool", "configure"],\n\t\t\tatLeast: editor,',
 		tests: CONTRACT,
 	},
 	{

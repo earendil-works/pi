@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 import { type Context, constant, ordered } from "@earendil-works/pi-roam/v1";
-import { type MachineId, MachineV1, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import { Machine, type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { AgentKind, ConversationInfo, ConversationSetting, type SendPart } from "@earendil-works/pi-roam/v1/sessions";
 import { ids, type Viewport } from "@earendil-works/pi-roam/v1/testing";
 import { insertText, type PageStandIns, standIn, standInRows } from "@earendil-works/pi-roam/v1/testing/page";
@@ -92,7 +92,7 @@ export async function filesComposer(
 			builtIns: ["files"],
 			probes: false,
 			piThings: [
-				{ thing: DEVICE, kind: ThisDevice.name, implements: MachineV1.name, name: "This device", ticks: ["use"] },
+				{ thing: DEVICE, kind: ThisDevice.name, implements: Machine.name, name: "This device", ticks: ["use"] },
 			],
 			sessionThings: [{ thing: AGENT, kind: AgentKind.name, name: "Agents", ticks: ["read"] }],
 			serve: [

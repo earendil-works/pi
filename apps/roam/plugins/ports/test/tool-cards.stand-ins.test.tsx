@@ -16,7 +16,7 @@ import {
 	type Static,
 	sessionOf,
 } from "@earendil-works/pi-roam/v1";
-import { type MachineId, MachineRow, Machines, MachineV1 } from "@earendil-works/pi-roam/v1/environments";
+import { Machine, type MachineId, MachineRow, Machines } from "@earendil-works/pi-roam/v1/environments";
 import { DESKTOP, ids } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, type StandIn, standInRows } from "@earendil-works/pi-roam/v1/testing/page";
 import { waitFor, within } from "@testing-library/dom";
@@ -28,7 +28,7 @@ import { OPEN_TOOL } from "../tool-names.ts";
 
 const ports = ids.thing("ports", PortsKind);
 // A machine's id as the page reads it: any thing implementing the machine interface.
-const box = ids.thing("box", MachineV1) as MachineId;
+const box = ids.thing("box", Machine) as MachineId;
 
 /** The session's build box. */
 const BOX: Static<typeof MachineRow> = {

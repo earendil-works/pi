@@ -24,7 +24,7 @@ import {
 	type Watchable,
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { MachineId, MachineV1 } from "@earendil-works/pi-roam/v1/environments";
+import { Machine, MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { callerKey, callerOfPrincipal, givesTo, type KeptTerminal, Things } from "@earendil-works/pi-roam/v1/server";
 import {
 	type KeptTerminals,
@@ -52,8 +52,7 @@ import { terminalsPlugin } from "./plugin.ts";
  * `kill` ends one (see `kill`), then reads them again, after any read under way, while a list reads them.
  */
 const KeptRows = terminalsPlugin.local("kept-rows", {
-	// 2: a row's folder in either system's spelling (`FolderPath`: a Windows one too).
-	version: 2,
+	version: 1,
 	params: { workspace: WorkspaceId, machine: MachineId },
 	members: { rows: MachineTerminalOrder, kill: method(obj({ kept: KeptId })) },
 });
@@ -308,7 +307,7 @@ function admitUser(
 	return self.derive([givesTo(self, workspace, caller)], ([answers]) => {
 		// `machine` is the caller's text: an inherited property of the answers is no answer.
 		const answer = Object.hasOwn(answers, machine) ? answers[machine] : undefined;
-		const denial = machineDenial(machine, caller, answer?.implements === MachineV1.name ? answer : undefined);
+		const denial = machineDenial(machine, caller, answer?.implements === Machine.name ? answer : undefined);
 		return denial === undefined ? ADMITTED : deny(denial.text, denial.message);
 	});
 }

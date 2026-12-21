@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { isDeepStrictEqual } from "node:util";
 import { allow, constant, BACKGROUND_CONTEXT as context, ordered } from "@earendil-works/pi-roam/v1";
-import { ListedProvider, ModelProviderV5, SessionModels } from "@earendil-works/pi-roam/v1/providers";
+import { ListedProvider, ModelProvider, SessionModels } from "@earendil-works/pi-roam/v1/providers";
 import { AgentKind, FIRST_DEFAULTS, SessionDefaultsKind, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import {
@@ -37,7 +37,7 @@ import onboardingWeb from "../web.tsx";
 const pi = ids.workspace("pi");
 const session = ids.workspace("session");
 const anna = ids.person("anna");
-const PROVIDER = ids.thing("openrouter", ModelProviderV5);
+const PROVIDER = ids.thing("openrouter", ModelProvider);
 
 /** The models a new session's agents get at Pi: one provider (`provider`), or none; the list whole. */
 function models(provider: boolean): StandIn {
@@ -72,7 +72,7 @@ const CONNECTED: readonly StandInThing[] = [
 		kind: ids.kind("pi.providers.openrouter"),
 		name: "OpenRouter",
 		ticks: ["read", "edit"],
-		implements: ModelProviderV5.name,
+		implements: ModelProvider.name,
 	},
 	{ thing: ids.thing("defaults"), kind: SessionDefaultsKind.name, name: "Session defaults", ticks: ["read", "edit"] },
 ];

@@ -40,9 +40,7 @@ export type HistoryQuery = Static<typeof HistoryQuery>;
 
 /** The Pi's derived transcript index. Only the search facet's server code holds it. */
 export const SearchIndex = searchPlugin.local("index", {
-	// 2: `trim`. 3: `matchingSessions` and `visibleMatches`. 4: `history` for Code Mode. 5: `history`'s fields
-	// undescribed (the context tools describe them).
-	version: 5,
+	version: 1,
 	params: {},
 	members: {
 		/** Starts at zero for each conversation; null when the session was permanently deleted. */

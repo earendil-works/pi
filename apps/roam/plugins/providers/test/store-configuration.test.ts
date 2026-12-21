@@ -233,7 +233,7 @@ describe("a configuration write", () => {
 		assert.equal(row?.method, "api_key");
 		assert.equal(storedProvider(s.w, provider)?.token, "");
 		assert.equal(
-			s.w.rows("secrets").some((one) => one.thing === provider && one.token === token),
+			s.w.rows("records").some((one) => one.thing === provider && one.token === token),
 			false,
 			"its secret is gone",
 		);
@@ -321,7 +321,7 @@ describe("a kept provider", () => {
 		assert.equal(row?.method, "api_key");
 		assert.equal(storedProvider(s.w, provider)?.token, "");
 		assert.equal(
-			s.w.rows("secrets").some((one) => one.thing === provider && one.token === token),
+			s.w.rows("records").some((one) => one.thing === provider && one.token === token),
 			false,
 			"its secret is gone",
 		);
@@ -548,14 +548,14 @@ describe("a key value's row", () => {
 		store = await s.host.get(ModelProviderStore, {}, context);
 		assert.equal((await rowOf(provider))?.keyFrom, "config-value");
 		assert.equal(
-			s.w.rows("secrets").some((one) => one.thing === provider),
+			s.w.rows("records").some((one) => one.thing === provider),
 			false,
 		);
 		assert.equal(await keyOf(provider), "sk-command");
 	});
 });
 
-describe("a request that names no model (a version 4 holder's)", () => {
+describe("a request that names no model", () => {
 	// A reviewer's reproduction: a configuration landing while its key resolved still handed out the new key.
 	it("is refused needs-model when a configuration lands while its key resolves", async (t) => {
 		const maker = await s.person("Ana");

@@ -19,7 +19,14 @@ export async function withKids(
 		store.addToGroup({ group: ids.group(kids), person: leo, source: { kind: "manual" } }, ctx),
 	);
 	await w.store((store, ctx) =>
-		store.addToGroup({ group: ids.group(kids), person: leo, source: { kind: "provider", name: "radius" } }, ctx),
+		store.addToGroup(
+			{
+				group: ids.group(kids),
+				person: leo,
+				source: { kind: "plugin", plugin: ids.plugin("pi.sign-in"), name: "radius" },
+			},
+			ctx,
+		),
 	);
 	return { kids: ids.group(kids), leo };
 }

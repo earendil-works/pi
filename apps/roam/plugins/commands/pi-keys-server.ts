@@ -25,7 +25,7 @@ import {
 } from "@earendil-works/pi-roam/v1/server";
 import { type Entries, entriesOf } from "./keybindings-file.ts";
 import { KEYS_REPORTER, KeybindingsFile } from "./own.server.ts";
-import { type KeysLayerStatus, PiKeys, PiKeysFile, type StoredChanges, statusV1 } from "./own.ts";
+import { type KeysLayerStatus, PiKeys, PiKeysFile, type StoredChanges } from "./own.ts";
 
 /** The file's state as the reader gives it: both layers, raw entries by command id. */
 type KeysState = ConfigState<Record<string, unknown>, Record<string, unknown>>;
@@ -55,8 +55,6 @@ export function servePiKeys(host: FacetHost<PiRoamPrincipal>): void {
 			// Every person signed in reads the Pi's keys: they are the defaults everyone starts from.
 			admit: (_params, principal) =>
 				constant(principal.kind === "person" ? allow({ person: principal.person }) : NOT_PERSON),
-			// Version 1 has `keys` alone: a page from before reads the Pi's layer.
-			accepts: { 1: {} },
 		},
 	);
 	host.serve(
@@ -70,18 +68,7 @@ export function servePiKeys(host: FacetHost<PiRoamPrincipal>): void {
 				})),
 			};
 		},
-		{
-			admit: admitOwner,
-			// Version 1 showed the Pi's layer as a path and a status.
-			accepts: {
-				1: {
-					state: {
-						path: ({ layers }) => statusV1(layers.pi).path,
-						status: ({ layers }) => statusV1(layers.pi).status,
-					},
-				},
-			},
-		},
+		{ admit: admitOwner },
 	);
 }
 

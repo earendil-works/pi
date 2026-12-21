@@ -70,8 +70,7 @@ type WorkspaceAdmitted = { readonly granted: TickName<typeof Workspace>[]; reado
  * while its own `activity` is followed.
  */
 const WorkspaceLineInfo = thingsPlugin.local("workspace-line", {
-	// 2: the row's facts leave `line` for `activity`.
-	version: 2,
+	version: 1,
 	params: { workspace: WorkspaceId },
 	members: { line: union([LineInfo, nul()]), activity: whileFollowed(union([WorkspaceActivity, nul()])) },
 });
@@ -91,8 +90,7 @@ const PlaceRoles = thingsPlugin.local("place-roles", {
  * workspace and viewer, its rows the cached lines projected for the caller (present or inert).
  */
 const ChildRows = thingsPlugin.local("child-rows", {
-	// 2: a row's `leaf`. 3: a present row's own access. 4: its `elevated`.
-	version: 4,
+	version: 1,
 	params: { workspace: WorkspaceId, callerKey: CallerKey },
 	members: { rows: ChildRowOrder },
 });

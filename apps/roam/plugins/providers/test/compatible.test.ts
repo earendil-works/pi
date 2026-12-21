@@ -26,7 +26,7 @@ import {
 	COMPATIBLE_TYPE,
 	CompatibleKind,
 	type ModelId,
-	ModelProviderV2,
+	ModelProvider,
 	type ProviderId,
 } from "../contract.ts";
 import { ModelProviderAccount } from "../own.server.ts";
@@ -50,7 +50,7 @@ async function make(maker: Person, workspace: SessionId, input: object) {
 		context,
 	);
 	// A thing of the compatible kind: a model provider.
-	return ids.thing(made, ModelProviderV2);
+	return ids.thing(made, ModelProvider);
 }
 
 /** A compatible endpoint made by a new person in a new session, signed in with `sk-local`. */
@@ -219,7 +219,7 @@ modelProviderCases("pi.providers.compatible", async (t) => {
 		},
 		context,
 	);
-	const provider = ids.thing(made, ModelProviderV2);
+	const provider = ids.thing(made, ModelProvider);
 	const model = "qwen" as ModelId;
 	await own.host.root(
 		async (ctx) => {

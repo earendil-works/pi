@@ -257,8 +257,7 @@ export type FlowChoice = Static<typeof FlowChoice>;
  * credential stays on the server, with the person who signed in, until then.
  */
 export const CredentialSignIn = authPlugin.remote("credential-sign-in", {
-	// A page of an older version reloads.
-	version: 5,
+	version: 1,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),

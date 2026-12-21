@@ -22,7 +22,7 @@ import {
 	str,
 	viewer,
 } from "@earendil-works/pi-roam/v1";
-import { AgentToolsV1, MANAGE } from "@earendil-works/pi-roam/v1/harness";
+import { AgentTools, MANAGE } from "@earendil-works/pi-roam/v1/harness";
 import { messages } from "./messages.ts";
 import { contextPlugin } from "./plugin.ts";
 
@@ -70,7 +70,7 @@ export type ContextValues = Static<typeof ContextValues>;
 
 /** The context tools: which are switched off and their values (state), changed with Edit; Use gives them to agents. */
 export const ContextToolsKind = contextPlugin.thing("tools", {
-	implements: AgentToolsV1,
+	implements: AgentTools,
 	version: 1,
 	// Override here: people at Editor make one nearer, agents only at Admin (it changes what agents may do).
 	make: { atLeast: { people: editor, agents: admin } },

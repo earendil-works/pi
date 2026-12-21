@@ -21,7 +21,7 @@ import {
 	type JsonObject,
 	type Writable,
 } from "@earendil-works/pi-roam/v1";
-import { MachineV1, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import { Machine, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { CodemodeKind, DEFAULT_MAX_OUTPUT_TOKENS } from "@earendil-works/pi-roam/v1/harness";
 import { builtInPlugin, ids, pluginFacet } from "@earendil-works/pi-roam/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall, ROOT_CONVERSATION_ID } from "@earendil-works/pi-roam/v1/worker";
@@ -56,13 +56,13 @@ const DEVICE_HELD = {
 	workspace: ids.workspace("w1"),
 	depth: 1,
 	kind: ThisDevice.name,
-	implements: MachineV1.name,
+	implements: Machine.name,
 	ref: { name: { value: "This device" }, state: { value: { kind: "live" } }, granted: new Set(["work"]) },
 	granted: new Set(["work"]),
 } as unknown as HeldThing;
 
 /** The machine part's slot: the holding's machines for the environments plugin's part, named as a Pi names it. */
-const MACHINES_SLOT = interfaceSlot(MachineV1.name, "environments");
+const MACHINES_SLOT = interfaceSlot(Machine.name, "environments");
 
 /** What the agents' Use grants on a coding tools thing: Use, the Read it gives, and the switches. */
 const USE = new Set(["use", "read", "disabled", "maxLines", "maxBytes"]);

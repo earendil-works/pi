@@ -9,14 +9,14 @@ import {
 	type ThingSettingsProps,
 	thingPage,
 } from "@earendil-works/pi-roam/v1/web";
-import { MachineV1, ThisDevice } from "./contract.ts";
+import { Machine, ThisDevice } from "./contract.ts";
 import { composeMachineSettingsParts, MachineSettingsExtras, MachineSettingsParts } from "./machine-settings-parts.ts";
 import { messages } from "./messages.ts";
 
 export default defineFacet((host, self) => {
 	host.serve(MachineSettingsParts, { compose: composeMachineSettingsParts });
 	// A machine is configuration: shared through its place, never on its own (no Share on its face, no invite to it).
-	interfaceHeading(self, MachineV1, { title: messages.message("machines"), icon: BuildIcon, face: { share: false } });
+	interfaceHeading(self, Machine, { title: messages.message("machines"), icon: BuildIcon, face: { share: false } });
 	thingPage(self, ThisDevice, {
 		title: messages.message("thisDevice"),
 		icon: ComputerIcon,

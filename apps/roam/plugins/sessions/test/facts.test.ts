@@ -1,6 +1,6 @@
 // The session's row facts (target §9, "The session's row facts"; ERNDL-1250 test 11): derived from the agent thing's
 // row (last active at its newest message, else its making; failed, working, or nothing; the summary without a failure's
-// detail, its main conversation's key, version 1's read with the root's), compared field by field; a move of the main
+// detail, its main conversation's key), compared field by field; a move of the main
 // conversation is published as a report's change is; the start pass runs at the plugin's start (a crash between a report's commit and
 // its publication heals then), asks only for the stale rows, reads the World's facts with no SQL, never writes an older
 // row's facts over a report's (each publication reads the row at its own turn), and skips an archived session until it
@@ -18,7 +18,7 @@ import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { Things } from "@earendil-works/pi-roam/v1/server";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { eventually } from "../../../test/until.ts";
-import { AgentKind, ROOT_MAIN, type RunState, SessionSummary } from "../contract.ts";
+import { AgentKind, ROOT_MAIN, type RunState } from "../contract.ts";
 import { FactsPublisher, factsOf, healFacts, sameFacts } from "../facts.ts";
 import { OwnAgent, type Report } from "../own.ts";
 import { asWorker, SESSIONS, type SessionsServer, sessionsServer } from "./sessions.ts";
@@ -67,13 +67,6 @@ describe("the facts of a row", () => {
 		assert.ok(!sameFacts(factsOf(ROW), factsOf({ ...ROW, answeredAt: ids.epochMs(1) })));
 		assert.ok(!sameFacts(factsOf(ROW), factsOf({ ...ROW, run: { kind: "failed", reason: "x" } })));
 		assert.ok(!sameFacts(factsOf(ROW), factsOf({ ...ROW, main: "2" as ConversationKey })));
-	});
-
-	it("read a version 1 summary stored before `main` with the root conversation as its main", () => {
-		const stored = { run: "idle", busy: 0, answeredAt: 5 };
-		const { migrate } = SessionSummary;
-		assert.ok(migrate !== undefined, "version 2 migrates version 1");
-		assert.deepEqual(migrate(stored, 1), { ...stored, main: ROOT_MAIN });
 	});
 });
 

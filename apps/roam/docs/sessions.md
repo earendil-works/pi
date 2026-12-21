@@ -19,7 +19,7 @@ through `/v1/web/sessions`, `modelOfferedCheck` through `/v1/server/sessions`, `
 
 **The main conversation** is a choice on the agent thing (target §9, "Who is main"): A's `main`, written by the
 server (`setMain`, which publishes the session's summary with it), followed by the worker in `SessionSettings.main`,
-read by pages with `useMainConversation(session)` from the session's summary (`SessionSummary`'s `main`, version 2:
+read by pages with `useMainConversation(session)` from the session's summary (`SessionSummary`'s `main`:
 the session's own hold, never a list and A; loading until it answers: draw the loading rows, never another
 conversation). Never compare a key with the root's
 to ask "is it main"; a "main only" check is the calling conversation's record (`topLevel`, `/v1/worker/harness`).
@@ -314,9 +314,8 @@ compaction is already running"); the summary placed at once when idle, else at t
 waiting `compact` answers as for any aborted one), a blocking one, which its run waits for and which aborted alone would
 fail the run, by stopping the conversation as Stop does (the run "Stopped", a hand-asked compaction with it); one no
 longer listed is left as it ended; an automatic one cancelled may start again at the run's next step, as in pi). One
-local object per conversation follows Durable's view and its `ReturnsDoc` once, however many people read them. Its
-contract is at version 11: a page's holder
-built against an older version gets `contract_mismatch` and reloads.
+local object per conversation follows Durable's view and its `ReturnsDoc` once, however many people read them. A page's
+holder built against another version of its contract gets `contract_mismatch` and reloads.
 
 **Only its sender takes a queued input back** (`withdraw` checks the queued item's author against the caller, by
 person: any of their sign-ins), never a holder of Stop: Stop withdraws every person's typed queued message at once,
@@ -810,9 +809,9 @@ const hold = useThing(AgentKind, session, own, read);
 Paths under `apps/roam/plugins/`.
 
 - Facet files listing one `serveX(host)` per concept: `sessions/server.ts`, `sessions/worker.ts`.
-- Kind, workspace, summary and mark: `sessions/contract.ts` (`AgentKind` with its versions, `SessionWorkspace`,
+- Kind, workspace, summary and mark: `sessions/contract.ts` (`AgentKind`, `SessionWorkspace`,
   `SessionSummary`, `ReadAt`); worker-server objects there too (`OwnAgent`, `AgentThings`, `SessionStart`).
-- A private store and its tables: `sessions/store.ts`, `sessions/tables.ts` (`Agents` evolved from `AgentsV1`); the
+- A private store and its tables: `sessions/store.ts`, `sessions/tables.ts` (`Agents`); the
   smallest kind with its own data: `sessions/defaults.ts` (`DefaultsStore`).
 - The agent thing: `sessions/agent-thing.ts` (`serveAgentThing`); the session's `making`: `sessions/session.ts`;
   `sessions/start-location.ts` (`startLocation`); checks beyond a tick: `sessions/choice-checks.ts` (`checkModel`,

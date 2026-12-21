@@ -20,7 +20,7 @@ import {
 	until,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { ModelProviderV2 } from "@earendil-works/pi-roam/v1/providers";
+import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import type { Requirement } from "@earendil-works/pi-roam/v1/server";
 import { modelOfferedCheck } from "@earendil-works/pi-roam/v1/server/sessions";
 import { builtInPlugin, ids, pluginFacet, testModelProvider } from "@earendil-works/pi-roam/v1/testing";
@@ -202,7 +202,7 @@ describe("a `check` requirement: the sessions plugin's model check (ERNDL-1260)"
 			const require = (provider: string, model: string) => {
 				FIXED.requires = [
 					modelOfferedCheck(space, {
-						provider: ids.thing(provider, ModelProviderV2),
+						provider: ids.thing(provider, ModelProvider),
 						model: ids.model(model),
 						thinking: "off",
 					}),

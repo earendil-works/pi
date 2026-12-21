@@ -43,7 +43,7 @@ import { CompatibleStreams } from "./compatible-requests.ts";
 import {
 	type ModelId,
 	type ModelInfo,
-	type ModelProviderV5,
+	type ModelProvider,
 	type ModelsRefreshedAt,
 	type ProviderId,
 	SessionModels,
@@ -54,7 +54,7 @@ import { ModelProviderModels, NOT_OFFERED, WorkerDefinitions } from "./own.ts";
 import { providersPlugin } from "./plugin.ts";
 
 /** A model provider held as the interface. */
-type Held = InterfaceHeld<typeof ModelProviderV5>;
+type Held = InterfaceHeld<typeof ModelProvider>;
 
 /** No models (a provider none of whose models is held). */
 const NONE: readonly Model<Api>[] = Object.freeze([]);

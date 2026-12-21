@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { allow, constant, BACKGROUND_CONTEXT as context, deny } from "@earendil-works/pi-roam/v1";
-import { MachineV1 } from "@earendil-works/pi-roam/v1/environments";
+import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns, standInValue } from "@earendil-works/pi-roam/v1/testing/page";
 import { useHeld } from "@earendil-works/pi-roam/v1/web";
@@ -17,8 +17,8 @@ import { RadiusThisDevice } from "../own.ts";
 import radiusWeb from "../web.tsx";
 
 const pi = ids.workspace("pi");
-const thisDevice = ids.thing("device", MachineV1);
-const box = ids.thing("box", MachineV1);
+const thisDevice = ids.thing("device", Machine);
+const box = ids.thing("box", Machine);
 const account = ids.thing("radius", RadiusAccount);
 
 /** The part's switch. */

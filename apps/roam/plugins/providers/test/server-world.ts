@@ -42,7 +42,7 @@ import { Board } from "../../../test/things/kinds.ts";
 import type { World } from "../../../test/things/world.ts";
 import { vaultRoot, vaultWorld } from "../../../test/vault-world.ts";
 import { ModelProviderTypes } from "../contract.server.ts";
-import { builtInModelProvider, ModelInfo, ModelProviderV2, ProviderId, ProviderTypeId } from "../contract.ts";
+import { builtInModelProvider, ModelInfo, ModelProvider, ProviderId, ProviderTypeId } from "../contract.ts";
 import { labelsOf, piAiFlow, type SignInLabels } from "../credential-flows.ts";
 import { ModelProviderAccount, type ProviderSignIn } from "../own.server.ts";
 import { providersPlugin } from "../plugin.ts";
@@ -200,7 +200,7 @@ async function startProvidersServer(
 				context,
 			);
 			// A thing of a model provider kind: the test's model provider.
-			return ids.thing(made, ModelProviderV2);
+			return ids.thing(made, ModelProvider);
 		},
 		thing: async () => {
 			const made = await things.make(
@@ -208,7 +208,7 @@ async function startProvidersServer(
 				context,
 			);
 			// The store tests' model provider: the store keys its rows by any thing's id.
-			return ids.thing(made, ModelProviderV2);
+			return ids.thing(made, ModelProvider);
 		},
 		restart: async () => {
 			await stop();

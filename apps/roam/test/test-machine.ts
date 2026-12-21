@@ -17,7 +17,7 @@ import {
 	str,
 	type Writable,
 } from "@earendil-works/pi-roam/v1";
-import { type MachineFetch, type MachineId, MachineV1, plainFetch } from "@earendil-works/pi-roam/v1/environments";
+import { Machine, type MachineFetch, type MachineId, plainFetch } from "@earendil-works/pi-roam/v1/environments";
 import { thingServer } from "@earendil-works/pi-roam/v1/server";
 import {
 	type MachineConnection,
@@ -37,7 +37,7 @@ const label = (key: string) => ({ namespace: "test", key, params: [] });
 
 /** A box: a machine kind of another plugin, with its own Edit tick (Editor), made by people. */
 export const TestBox = testNames.thing("box", {
-	implements: MachineV1,
+	implements: Machine,
 	version: 1,
 	make: { atLeast: editor, for: "people" },
 	state: { label: str() },

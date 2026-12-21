@@ -6,7 +6,7 @@
 import { Button } from "@earendil-works/elanor-react";
 import { idOf, ThingKindsView, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
-import { ModelProviderV5 } from "@earendil-works/pi-roam/v1/providers";
+import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import { SessionDefaultsKind } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	ErrorLine,
@@ -115,5 +115,5 @@ export function useMakesProviders(pi: WorkspaceId): boolean {
 	const makes = useWatch(held.kind === "ready" ? held.held.can.present?.makes : undefined);
 	const view = useHeld(ThingKindsView, {}, KINDS);
 	const kinds = view.kind === "ready" ? view.held.data.kinds : undefined;
-	return makes?.some((kind) => kinds?.[kind]?.implements === ModelProviderV5.name) === true;
+	return makes?.some((kind) => kinds?.[kind]?.implements === ModelProvider.name) === true;
 }

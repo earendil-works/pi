@@ -186,13 +186,7 @@ export type LoginPlace = Static<typeof LoginPlace>;
  * and only here. Server code of this plugin only: it checks no caller (the things layer admits them).
  */
 export const ModelProviderStore = providersPlugin.local("model-providers", {
-	// 14: no logins following a variable: no `notFollowed`, `following`, `keyChanged` or `setNotFollowed`, no row
-	// `source`. 15: kept providers, `createKept` and `settleKept`. 16: `authorize` only without a configuration,
-	// `catalogAuth` with its key source, `saveCatalog` bound to it. 17: a carried login's route (`logins`, `placeOf`,
-	// `LoginPlace.signInAgain`'s revision). 18: `request`'s `modelRevision`, checked in its turn. 19: `request` bound
-	// to its model's revision alone, resolving from the configuration now. 20: a row's `keyDigest`; a catalog bound to
-	// its key's identity, kept across a restart while that is the key.
-	version: 20,
+	version: 1,
 	params: {},
 	members: {
 		/**
@@ -310,7 +304,7 @@ export const ModelProviderStore = providersPlugin.local("model-providers", {
 		/** Removes a model provider's row and its own catalog. Safe to repeat. */
 		remove: method(obj({ provider: ProviderId })),
 		/**
-		 * One request's auth for model provider `provider` with no configuration (a version 4 holder's `authorize({})`):
+		 * One request's auth for model provider `provider` with no configuration (`authorize({})`):
 		 * refused `pi.providers.needs-model` when a configuration is there before or after its key was resolved. A stored
 		 * credential is refreshed here when it expired (one request at a time per provider).
 		 */
@@ -402,8 +396,7 @@ export type ProviderCatalogModels = Static<typeof ProviderCatalogModels>;
  * only (`provider-catalog.ts`).
  */
 export const ProviderCatalog = providersPlugin.local("provider-catalog", {
-	// `catalogAt`: which pi.dev catalog the models are, for an account's own catalog built from it. 3: `typed`.
-	version: 3,
+	version: 1,
 	params: { providerType: ProviderTypeId },
 	members: {
 		models: ProviderCatalogModels,
@@ -428,8 +421,7 @@ export const ProviderCatalog = providersPlugin.local("provider-catalog", {
  * provider's catalog is.
  */
 export const ModelProviderAccount = providersPlugin.local("model-provider-account", {
-	// Its models composed with its configuration: `bound`, `model` and `defined`. 5: `typed`.
-	version: 5,
+	version: 1,
 	params: { provider: ProviderId, providerType: ProviderTypeId },
 	members: {
 		rows: ModelRows,
@@ -512,7 +504,7 @@ export const ListedOrder = ordered(ListedProvider, { key: ["provider"], order: [
  */
 export const SessionModelSet = providersPlugin.local("session-model-set", {
 	// Keyed by a workspace and which agents there; the set one member, the listed providers an ordered member.
-	version: 3,
+	version: 1,
 	params: { workspace: WorkspaceId, agents: oneOf("own", "new") },
 	members: { set: ProviderSet, listed: ListedOrder },
 });

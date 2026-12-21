@@ -110,7 +110,10 @@ describe("a completion", () => {
 
 	it("treats an identity whose person a removal took as unknown: a new person", async () => {
 		const ada = signedIn(await complete("ada@idp"));
-		await store.deleteEverythingFrom({ source: { kind: "provider", name: "idp" } }, context);
+		await store.deleteEverythingFrom(
+			{ source: { kind: "plugin", plugin: ids.plugin("pi.sign-in"), name: "idp" } },
+			context,
+		);
 		assert.equal((await store.person(ada.person, context)) === undefined ? 0 : 1, 0);
 		// The removal's sign-outs run after its commit.
 		await eventually(

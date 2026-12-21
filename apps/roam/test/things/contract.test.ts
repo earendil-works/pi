@@ -12,6 +12,7 @@ import { callerKey } from "@earendil-works/pi-roam/v1/server";
 import {
 	itemKey,
 	managedByKey,
+	managedByOf,
 	partyKey,
 	partyOf,
 	pluginOfName,
@@ -47,11 +48,19 @@ describe("the shared keys", () => {
 	});
 
 	it("key a source and a manager alike, so a source's cleanup finds the groups it manages; an item by its thing", () => {
-		const sources: Extract<Source, { kind: "provider" | "plugin" }>[] = [
-			{ kind: "provider", name: "radius" },
+		const sources: Extract<Source, { kind: "plugin" }>[] = [
+			{ kind: "plugin", plugin: ids.plugin("pi.sign-in"), name: "radius/example" },
 			{ kind: "plugin", plugin: ids.plugin("p4-ssh") },
 		];
-		for (const source of sources) assert.equal(managedByKey(source), sourceKey(source));
+		for (const source of sources) {
+			assert.equal(managedByKey(source), sourceKey(source));
+			assert.deepEqual(managedByOf(managedByKey(source)), source, "a manager read back from its key");
+		}
+		assert.deepEqual(
+			sources.map((source) => sourceKey(source)),
+			["plugin/pi.sign-in/radius/example", "plugin/p4-ssh"],
+			"a named source's key names its plugin, then its name",
+		);
 		assert.deepEqual(
 			[managedByKey({ kind: "people" }), managedByKey({ kind: "workspace", workspace: ids.workspace("w") })],
 			["people", "workspace/w"],

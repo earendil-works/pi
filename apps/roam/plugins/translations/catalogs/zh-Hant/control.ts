@@ -12,9 +12,6 @@ export const catalog = {
 			"套用變更、重新啟動、啟用或停用外掛程式，以及變更外掛程式來源，都需要此工作階段的 Agent 在這部裝置上具備「在此工作」權限。",
 		notStartable: (problems: string) =>
 			`未重新啟動：以目前的程式碼，伺服器將無法啟動，因此目前的伺服器會繼續執行。${problems}`,
-		olderBase:
-			"未重新啟動：伺服器執行的基礎程式碼比它的控制外掛程式舊，因此它會繼續執行。" +
-			"請在伺服器所在機器的終端機中執行 pi-roam restart，手動重新啟動一次。",
 		policyRefuses: (problems: string) =>
 			`未重新啟動：裝置原則有問題，會導致啟動遭拒，因此它會繼續執行。\n${problems}`,
 		cardApplying: "正在套用外掛程式變更",

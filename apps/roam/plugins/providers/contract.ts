@@ -7,7 +7,6 @@ import {
 	bool,
 	EpochMs,
 	editor,
-	evolveInterface,
 	type IdOf,
 	int,
 	listOf,
@@ -121,34 +120,6 @@ export const SignInMethod = oneOf("api_key", "oauth");
 export type SignInMethod = Static<typeof SignInMethod>;
 
 /**
- * Version 7's sources: stored, or a key the login import followed from a variable, and whether the server followed it
- * then. Kept for its history (versions 2 to 7 of the built-in kinds).
- */
-const LoginSourceInfoV7 = union([
-	obj({ kind: lit("stored") }),
-	obj({ kind: lit("env"), variable: str({ min: 1 }), followed: bool() }),
-]);
-
-/**
- * Version 3's sources: also the Pi's own Radius sign-in (the Radius plugin's provider over it). Kept for its history.
- */
-const LoginSourceInfoV3 = union([LoginSourceInfoV7, obj({ kind: lit("radius") })]);
-
-/**
- * Version 8's sources (the built-in kinds', and the compatible kind's version 1): also a variable of the login shell
- * the login import copied (`env`). Kept for their history.
- */
-const LoginSourceInfoV8 = union([
-	obj({ kind: lit("stored") }),
-	obj({ kind: lit("env"), variable: str({ min: 1 }), followed: bool() }),
-	obj({ kind: lit("config-value"), where: oneOf("file", "app"), variables: arr(str()), command: bool() }),
-	obj({ kind: lit("none") }),
-]);
-
-/** Version 8's sources (see `LoginSourceInfoV8`). */
-export type LoginSourceInfoV8 = Static<typeof LoginSourceInfoV8>;
-
-/**
  * Where a model provider's key comes from, as everyone let in on it sees it, never a value or a command's text: stored
  * (a sign-in in Secrets), an owner's key value (`config-value`, `where` `app`; a file's, `file`: the variables it reads
  * and whether it runs a command), or none (it needs a sign-in).
@@ -161,9 +132,6 @@ export const LoginSourceInfo = union([
 
 /** Where a model provider's key comes from, as everyone let in on it sees it (see `LoginSourceInfo`). */
 export type LoginSourceInfo = Static<typeof LoginSourceInfo>;
-
-/** Version 7's sources (see `LoginSourceInfoV7`). */
-export type LoginSourceInfoV7 = Static<typeof LoginSourceInfoV7>;
 
 /** A model's prices per million tokens: input, output, cache reads and writes. */
 export const ModelCost = obj({ input: num(), output: num(), cacheRead: num(), cacheWrite: num() });
@@ -200,7 +168,7 @@ export type ModelCatalog = Static<typeof ModelCatalog>;
  * What everyone let in on a model provider sees of its login: its pi-ai provider (`providerType` its id,
  * `providerName` its name, "Anthropic"), how it signed in, whether its credential needs sign-in again (`signInAgain`),
  * and whether its models can be listed now (`catalog`). Its account's models are a list of their own
- * (`ModelProviderV2`'s `models`).
+ * (`ModelProvider`'s `models`).
  */
 export const ModelProviderInfo = obj({
 	providerType: ProviderTypeId,
@@ -223,68 +191,6 @@ export const RequestAuth = obj({
 /** One model request's auth (see `RequestAuth`). */
 export type RequestAuth = Static<typeof RequestAuth>;
 
-/** Version 1's `info`: also its account's models, one value. Kept for its history. */
-const ModelProviderInfoV1 = obj({
-	providerType: ProviderTypeId,
-	providerName: str(),
-	method: SignInMethod,
-	status: oneOf("signedIn", "signInAgain"),
-	models: arr(ModelInfo),
-});
-
-/**
- * Version 1 of the model provider interface: `info` with its account's models in it. A kind born on it starts its
- * chain here (`implements: ModelProviderV1`) and moves on with `evolve(…, { implements: ModelProviderV2 })`.
- */
-export const ModelProviderV1 = providersPlugin.interface("model-provider", {
-	version: 1,
-	// Plain: everyone let in sees it.
-	state: { info: ModelProviderInfoV1 },
-	methods: {
-		/** One request's auth, as the provider's credential gives it now (refreshed here when it expired). */
-		authorize: method(obj({}), RequestAuth),
-		/** The caller's own finished sign-in (`attempt`, of this model provider's flow) replaces its credential. */
-		signInAgain: method(obj({ attempt: AttemptId })),
-	},
-	ticks: {
-		// People see a login that applies to them (its plain `info`: the account line, the models): Viewer.
-		read: { label: messages.message("tickRead"), for: "people", atLeast: viewer },
-		// Agents use a login that comes down at any rung; signing in again is its Admin's (its maker is).
-		use: { label: messages.message("tickUse"), for: "agents", gives: ["authorize"], atLeast: viewer },
-		manage: { label: messages.message("tickManage"), for: "people", gives: ["read", "signInAgain"] },
-	},
-});
-
-/**
- * A model provider (`pi.providers.model-provider`): `info` (its login) and `models` (its account's models, a list by
- * name then id, an unchanged model keeping its row) for everyone let in on it; Read, for people (Viewer), lets them in
- * (no member: a settings section shows the login that applies to them); Use, for agents (Viewer), gives `authorize`
- * (one request's auth, refreshed on the server when it expired); Manage, for people (Admin's: its maker), gives Read
- * and `signInAgain` (the caller's finished sign-in replaces the credential). Version 2 holds the models in their own
- * list, not in `info` (each change sent as the rows it changes, the status line not drawn again for a model), and
- * says whether they can be listed now (`info.catalog`):
- * a holder of a kind version implementing version 1 (an older page) sees no models until it reloads.
- */
-export const ModelProviderV2 = evolveInterface(
-	ModelProviderV1,
-	// Plain, both: everyone let in sees them.
-	(e) => e.state("info", ModelProviderInfo).addState("models", listOf(ModelInfo)),
-	// Version 1's `info` carries the models and no catalog; a mapping sees only `info`, so an old holder gets none.
-	{
-		1: {
-			state: {
-				info: ({ providerType, providerName, method, status }: ModelProviderInfo) => ({
-					providerType,
-					providerName,
-					method,
-					status,
-					models: [],
-				}),
-			},
-		},
-	},
-);
-
 /**
  * When a model provider's models were last refreshed from their live catalog: `none` (its models have no live catalog
  * here now: nothing to refresh; it may change, as Radius's models' while the Pi has no usable sign-in), `never` (they
@@ -298,19 +204,6 @@ export const ModelsRefreshedAt = union([
 
 /** When a model provider's models were last refreshed (see `ModelsRefreshedAt`). */
 export type ModelsRefreshedAt = Static<typeof ModelsRefreshedAt>;
-
-/**
- * The model provider interface, version 3: when its models were last refreshed from their live catalog
- * (`modelsRefreshedAt`, plain: everyone let in sees it), and `refreshModels` under Manage (refreshes them now,
- * whatever the last refresh's time; refused where they have no live catalog, and when the refresh fails). Version 2's
- * holders keep working: they get neither.
- */
-export const ModelProviderV3 = evolveInterface(ModelProviderV2, (e) =>
-	e
-		.addState("modelsRefreshedAt", ModelsRefreshedAt)
-		.addMethod("refreshModels", obj({}), nul())
-		.changeTick("manage", { gives: ["read", "signInAgain", "refreshModels"] }),
-);
 
 /**
  * Which of pi-ai's prompt cache retention tiers a request asks for: `short` or `long`. How long each lasts is the
@@ -343,33 +236,52 @@ export const PromptCacheChange = obj({ retention: opt(PromptCacheRetention), war
 export type PromptCacheChange = Static<typeof PromptCacheChange>;
 
 /**
- * The model provider interface, version 4: its prompt cache settings (`promptCache`, plain: everyone let in sees them,
- * the agents' requests follow them) and `setPromptCache` under Manage (changes the fields given; answers the settings
- * as committed). Version 3's holders get neither.
+ * A model provider (`pi.providers.model-provider`): `info` (its login), `models` (its account's models, a list by name
+ * then id, an unchanged model keeping its row; each change sent as the rows it changes), when its models were last
+ * refreshed from their live catalog (`modelsRefreshedAt`) and its prompt cache settings (`promptCache`, the agents'
+ * requests follow them), all plain: everyone let in on it sees them. Read, for people (Viewer), lets them in (no member:
+ * a settings section shows the login that applies to them); Use, for agents (Viewer), gives `authorize` (one request's
+ * auth, refreshed on the server when it expired); Manage, for people (Admin's: its maker), gives Read, `signInAgain`
+ * (the caller's finished sign-in replaces the credential), `refreshModels` (refreshes them now, whatever the last
+ * refresh's time; refused where they have no live catalog, and when the refresh fails) and `setPromptCache` (changes
+ * the fields given; answers the settings as committed). `authorize` may name the model a request is for and the
+ * revision of its definition (`model`, `revision`, both or neither): a kind whose definitions depend on a configuration
+ * (the providers plugin's) answers only for the model and revision a request was built from (another revision:
+ * `pi.providers.stale`; a configured provider asked with neither: `pi.providers.needs-model`); a kind without one
+ * ignores them.
  */
-export const ModelProviderV4 = evolveInterface(ModelProviderV3, (e) =>
-	e
-		.addState("promptCache", PromptCache)
-		.addMethod("setPromptCache", PromptCacheChange, PromptCache)
-		.changeTick("manage", { gives: ["read", "signInAgain", "refreshModels", "setPromptCache"] }),
-);
-
-/**
- * The model provider interface, version 5: `authorize` may name the model a request is for and the revision of its
- * definition (`model`, `revision`, both or neither). A kind whose definitions depend on a configuration (the providers
- * plugin's) answers only for the model and revision a request was built from (another revision: `pi.providers.stale`;
- * a configured provider asked with neither: `pi.providers.needs-model`); a kind without one ignores them. Version 4's
- * holders call it with `{}`.
- */
-export const ModelProviderV5 = evolveInterface(
-	ModelProviderV4,
-	(e) => e.args("authorize", obj({ model: opt(ModelId), revision: opt(str({ max: 64 })) })),
-	// Version 4's arguments, mapped old to current: `{}` is a valid version 5 argument as it is.
-	{ 4: { methods: { authorize: { args: (old: Record<string, never>) => old } } } },
-);
+export const ModelProvider = providersPlugin.interface("model-provider", {
+	version: 1,
+	// Plain, all: everyone let in sees them.
+	state: {
+		info: ModelProviderInfo,
+		models: listOf(ModelInfo),
+		modelsRefreshedAt: ModelsRefreshedAt,
+		promptCache: PromptCache,
+	},
+	methods: {
+		/** One request's auth, as the provider's credential gives it now (refreshed here when it expired). */
+		authorize: method(obj({ model: opt(ModelId), revision: opt(str({ max: 64 })) }), RequestAuth),
+		/** The caller's own finished sign-in (`attempt`, of this model provider's flow) replaces its credential. */
+		signInAgain: method(obj({ attempt: AttemptId })),
+		refreshModels: method(obj({}), nul()),
+		setPromptCache: method(PromptCacheChange, PromptCache),
+	},
+	ticks: {
+		// People see a login that applies to them (its plain `info`: the account line, the models): Viewer.
+		read: { label: messages.message("tickRead"), for: "people", atLeast: viewer },
+		// Agents use a login that comes down at any rung; signing in again is its Admin's (its maker is).
+		use: { label: messages.message("tickUse"), for: "agents", gives: ["authorize"], atLeast: viewer },
+		manage: {
+			label: messages.message("tickManage"),
+			for: "people",
+			gives: ["read", "signInAgain", "refreshModels", "setPromptCache"],
+		},
+	},
+});
 
 /** A model provider's id: a thing of any kind implementing `pi.providers.model-provider`. */
-export type ProviderId = IdOf<typeof ModelProviderV5>;
+export type ProviderId = IdOf<typeof ModelProvider>;
 export const ProviderId = str<ProviderId>();
 
 /** One prompt cache retention tier a model offers, with how long its entries live (pi-ai's `model.promptCache`). */
@@ -395,11 +307,8 @@ export const ModelProviderPromptCache = providersPlugin.remote("model-provider-p
 	state: { tiers: arr(PromptCacheTier) },
 });
 
-/** Version 7's make input: a person's finished sign-in, never a secret. */
-export const ModelProviderInput = obj({ attempt: AttemptId });
-
 /** A make's input: a person's finished sign-in (none only for a provider kept from a file: the server sets that). */
-const ModelProviderInputV8 = obj({ attempt: opt(AttemptId) });
+export const ModelProviderInput = obj({ attempt: opt(AttemptId) });
 
 /** A model's fields as Settings and the `config` tool show them (pi-ai's `Model`, the parts the model sheet draws). */
 export const ModelFields = obj({
@@ -473,7 +382,7 @@ const ReplaceConfigArgs = obj({ config: map(unknown()), revision: ConfigRevision
 const SignInAtArgs = obj({ attempt: AttemptId, revision: ConfigRevision });
 
 /**
- * A configurable model provider's state, methods and ticks (the built-in kinds' version 8, the compatible kind):
+ * A configurable model provider's state, methods and ticks (the built-in kinds' and the compatible kind's):
  * Configure (Admin's, for all: its maker, owners, agents a person gave Admin) gives `config`, `model` and the setters;
  * Sign in (Admin's, people) gives `signInAt`.
  */
@@ -502,59 +411,23 @@ const CONFIG_TICKS = {
 	signIn: { label: messages.message("tickSignIn"), gives: ["signInAt"], for: "people" },
 } as const;
 
-/** Whom the configurable ticks are for, as a kind's step takes it (`KindData.for`). */
-const CONFIG_FOR = { signIn: "people" } as const;
-
-/** Version 3's input: a person's finished sign-in, or a link to the Pi's Radius sign-in. Kept for its history. */
-const ModelProviderInputV3 = obj({ attempt: opt(AttemptId), source: opt(lit("radius")) });
-
 /**
- * The kind of pi-ai's built-in provider `providerType`, `<plugin>.<id>`: a model provider people make by signing in.
- * Version 2 adds `source` (where its credential comes from, `LoginSourceInfo`), plain: everyone let in sees it, as
- * `info`. Version 3 adds the Radius plugin's link (a source and a make input); version 4 drops it (the Radius
- * plugin's models are its own kind's; version 3's holders are refused, an older page reloads); version 5
- * implements `ModelProviderV2` (its models a list of their own: a holder of an older version sees none until it
- * reloads); version 6 implements `ModelProviderV3` (`modelsRefreshedAt`, `refreshModels`); version 7 implements
- * `ModelProviderV4` (`promptCache`, `setPromptCache`); version 8 implements `ModelProviderV5` (a request bound to its
- * model's definition) and is configurable (`CONFIG_STATE`: Configure and Sign in, the key's source with owners' key
- * values and none, the last request's `problem`), its make's sign-in optional for a provider kept from a file; version
- * 9 drops the login import's `env` source (no login follows a variable).
+ * The kind of pi-ai's built-in provider `providerType`, `<plugin>.<id>`: a model provider people make by signing in,
+ * configurable (`CONFIG_STATE`: Configure and Sign in), its key's source (`source`, `LoginSourceInfo`: a sign-in, an
+ * owner's key value, none) and the last request's `problem`, plain: everyone let in sees them, as `info`. Its make's
+ * sign-in is optional for a provider kept from a file.
  */
 export function builtInModelProvider(providerType: string) {
-	return providersPlugin
-		.thing(providerType, {
-			implements: ModelProviderV1,
-			version: 1,
-			// A person signs in; an agent asks.
-			make: { atLeast: editor, for: "people" },
-			// The interface's ticks only until version 8 adds Configure and Sign in.
-			ticks: {},
-			input: ModelProviderInput,
-		})
-		.evolve((e) => e.addState("source", LoginSourceInfoV7))
-		.evolve((e) => e.state("source", LoginSourceInfoV3), { input: ModelProviderInputV3 })
-		.evolve((e) => e.state("source", LoginSourceInfoV7), { input: ModelProviderInput })
-		.evolve((e) => e, { implements: ModelProviderV2 })
-		.evolve((e) => e, { implements: ModelProviderV3 })
-		.evolve((e) => e, { implements: ModelProviderV4 })
-		.evolve(
-			(e) =>
-				e
-					.state("source", LoginSourceInfoV8)
-					.addState("problem", RequestProblem)
-					.addState("config", CONFIG_STATE.config)
-					.addMethod("model", obj({ model: ModelId }), ModelView)
-					.addMethod("setConnection", ConnectionPatch, ProviderConfigView)
-					.addMethod("setHeader", SetHeaderArgs, ProviderConfigView)
-					.addMethod("setModel", SetModelArgs, ProviderConfigView)
-					.addMethod("setOverride", SetOverrideArgs, ProviderConfigView)
-					.addMethod("replaceConfig", ReplaceConfigArgs, ProviderConfigView)
-					.addMethod("signInAt", SignInAtArgs, nul())
-					.addTick("configure", CONFIG_TICKS.configure)
-					.addTick("signIn", { label: CONFIG_TICKS.signIn.label, gives: CONFIG_TICKS.signIn.gives }),
-			{ implements: ModelProviderV5, input: ModelProviderInputV8, for: CONFIG_FOR },
-		)
-		.evolve((e) => e.state("source", LoginSourceInfo));
+	return providersPlugin.thing(providerType, {
+		implements: ModelProvider,
+		version: 1,
+		// A person signs in; an agent asks.
+		make: { atLeast: editor, for: "people" },
+		state: { source: LoginSourceInfo, problem: RequestProblem, ...CONFIG_STATE },
+		methods: CONFIG_METHODS,
+		ticks: CONFIG_TICKS,
+		input: ModelProviderInput,
+	});
 }
 
 /** A built-in model provider kind (`builtInModelProvider`'s). */
@@ -562,8 +435,8 @@ export type BuiltInModelProvider = ReturnType<typeof builtInModelProvider>;
 
 /**
  * One kind per pi-ai built-in provider, in `BUILT_IN_PROVIDERS`' order (pinned to pi-ai by a test), made at the first
- * call: every plugin importing this contract has its own copy of it, and 44 histories of 9 versions are not made in
- * a copy that never asks for them (a worker's start pays each copy).
+ * call: every plugin importing this contract has its own copy of it, and 44 kinds are not made in a copy that never
+ * asks for them (a worker's start pays each copy).
  */
 export function builtInModelProviders(): readonly BuiltInModelProvider[] {
 	allBuiltInKinds ??= BUILT_IN_PROVIDERS.map(({ providerType }) => builtInKindOf(providerType)!);
@@ -578,23 +451,20 @@ let allBuiltInKinds: readonly BuiltInModelProvider[] | undefined;
  * (no catalog), its key a typed one in Secrets or an owner's key value (a local server takes any key). Configurable as
  * the built-in kinds are (`CONFIG_STATE`); who sees its address: Configure only. A person makes one with its
  * connection (`api`, `baseUrl`, an http(s) address checked on the server) and a finished sign-in of its own flow (one
- * method, a typed key); one kept from models.json passes neither. Version 2 drops the login import's
- * `env` source, as the built-in kinds' version 9.
+ * method, a typed key); one kept from models.json passes neither.
  */
-export const CompatibleKind = providersPlugin
-	.thing("compatible", {
-		implements: ModelProviderV5,
-		version: 1,
-		make: { atLeast: editor, for: "people" },
-		state: { source: LoginSourceInfoV8, problem: RequestProblem, ...CONFIG_STATE },
-		methods: CONFIG_METHODS,
-		ticks: CONFIG_TICKS,
-		input: obj({
-			connection: opt(obj({ api: CompatibleApi, baseUrl: str({ min: 1, max: 2000 }) })),
-			attempt: opt(AttemptId),
-		}),
-	})
-	.evolve((e) => e.state("source", LoginSourceInfo));
+export const CompatibleKind = providersPlugin.thing("compatible", {
+	implements: ModelProvider,
+	version: 1,
+	make: { atLeast: editor, for: "people" },
+	state: { source: LoginSourceInfo, problem: RequestProblem, ...CONFIG_STATE },
+	methods: CONFIG_METHODS,
+	ticks: CONFIG_TICKS,
+	input: obj({
+		connection: opt(obj({ api: CompatibleApi, baseUrl: str({ min: 1, max: 2000 }) })),
+		attempt: opt(AttemptId),
+	}),
+});
 
 /**
  * The model provider kind of pi-ai's built-in provider `providerType` (its entry of `builtInModelProviders()`, named
@@ -679,8 +549,8 @@ export type ListedProvider = Static<typeof ListedProvider>;
  */
 export const SessionModels = providersPlugin.remote("session-models", {
 	// Keyed by a workspace and which agents there, `NewSessionModels` merged in; the providers with their names one
-	// list (`listed`). 5: `typed`.
-	version: 5,
+	// list (`listed`).
+	version: 1,
 	params: { workspace: WorkspaceId, agents: oneOf("own", "new") },
 	hostAddress: () => Server(),
 	admission: obj({}),

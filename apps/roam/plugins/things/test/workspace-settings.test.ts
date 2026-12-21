@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { MachineV1 } from "@earendil-works/pi-roam/v1/environments";
+import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
 import { BROWSER_SKIP, ids, pageWorld, SHOTS, type Viewport } from "@earendil-works/pi-roam/v1/testing";
 import { press } from "../../../test/page-tools.ts";
@@ -19,7 +19,7 @@ const PHONE: Viewport = { width: 400, height: 860, phone: true };
 const DESKTOP: Viewport = { width: 1300, height: 900, phone: false };
 
 /** The machines' group row. */
-const MACHINES = `[data-things-interface-group="${MachineV1.name}"]`;
+const MACHINES = `[data-things-interface-group="${Machine.name}"]`;
 
 for (const [form, viewport] of [
 	["desktop", DESKTOP],

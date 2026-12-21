@@ -41,7 +41,11 @@ describe("a group's manager", { skip: BROWSER_SKIP }, () => {
 			const ann = await w.person("Ann");
 			await w.store((store, ctx) =>
 				store.addToGroup(
-					{ group: kids, person: ids.person(ann), source: { kind: "provider", name: "radius" } },
+					{
+						group: kids,
+						person: ids.person(ann),
+						source: { kind: "plugin", plugin: ids.plugin("pi.sign-in"), name: "radius" },
+					},
 					ctx,
 				),
 			);

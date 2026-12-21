@@ -63,8 +63,7 @@ export type UrlTokenLasts = Static<typeof UrlTokenLasts>;
  * element's reads).
  */
 export const SignIns = signInPlugin.local("sign-ins", {
-	// 3: `rows.ofProvider`.
-	version: 3,
+	version: 1,
 	params: {},
 	members: {
 		/**
@@ -140,9 +139,7 @@ const Completed = union([
  * `revokeIdentity` ends every sign-in of an identity; `identities` lists them.
  */
 export const SignInFlow = signInPlugin.local("flow", {
-	// 2: `syncPeople` enrolls a verified roster without issuing sign-ins. 3: `identities` and `personOf`. 4:
-	// `identities.ofPerson`.
-	version: 4,
+	version: 1,
 	params: {},
 	members: {
 		/**

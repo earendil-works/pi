@@ -1,10 +1,10 @@
 // The model provider interface and its built-in kinds (`contract.ts`; target §7): one kind per built-in provider,
-// `pi.providers.<id>`, each implementing version 5 of `pi.providers.model-provider` with the interface's members and
+// `pi.providers.<id>`, each implementing `pi.providers.model-provider` with the interface's members and
 // ticks (`info`, `models`, `modelsRefreshedAt` and `promptCache` plain; Use for agents giving `authorize`, Manage for
 // people giving `signInAgain`, `refreshModels` and `setPromptCache`), its own plain `source` and `problem`, and its
 // configuration (Configure, Admin's for all, giving `config`, `model` and the setters; Sign in, Admin's for people,
-// giving `signInAt`), at version 9, made by people with the make input `{ attempt? }`. Version 5 of the interface
-// loads with its mapping of version 4's `authorize` arguments. The compatible kind has the same members and ticks. The provider and sign-in ids have their
+// giving `signInAt`), all at version 1, made by people with the make input `{ attempt? }`. The compatible kind has the
+// same members and ticks. The provider and sign-in ids have their
 // own brands, so another plugin's id of the same noun (backup's device id) never passes for one of them.
 
 import assert from "node:assert/strict";
@@ -15,9 +15,7 @@ import {
 	builtInModelProviders,
 	CompatibleKind,
 	type ModelId,
-	ModelProviderV2,
-	ModelProviderV4,
-	ModelProviderV5,
+	ModelProvider,
 	type ProviderTypeId,
 } from "../contract.ts";
 import { BUILT_IN_PROVIDERS } from "../kinds.ts";
@@ -29,16 +27,16 @@ describe("the built-in kinds", () => {
 			builtInModelProviders().map(({ name }) => name),
 			BUILT_IN_PROVIDERS.map(({ providerType }) => `pi.providers.${providerType}`),
 		);
-		assert.ok(builtInModelProviders().every(({ name }) => name !== ModelProviderV2.name));
+		assert.ok(builtInModelProviders().every(({ name }) => name !== ModelProvider.name));
 	});
 
 	it("each implements the interface with its members and ticks, its own plain source and problem and its configuration, made by people from Editor", () => {
 		for (const Kind of builtInModelProviders()) {
-			assert.equal(Kind.info.interface?.name, ModelProviderV5.name);
-			assert.equal(Kind.info.interface?.version, 5);
-			assert.equal(Kind.contract.version, 9);
+			assert.equal(Kind.info.interface?.name, ModelProvider.name);
+			assert.equal(Kind.info.interface?.version, 1);
+			assert.equal(Kind.contract.version, 1);
 			assert.deepEqual(Kind.info.make, { atLeast: { people: "editor", agents: "editor" }, for: "people" });
-			const face = memberNames(ModelProviderV5.contract);
+			const face = memberNames(ModelProvider.contract);
 			const own = memberNames(Kind.contract);
 			assert.deepEqual(own.state.toSorted(), [...face.state, "source", "problem", "config"].toSorted());
 			assert.deepEqual(
@@ -75,11 +73,11 @@ describe("the built-in kinds", () => {
 		}
 	});
 
-	it("leave the compatible kind as configurable as they are: the same members and ticks at its version 1", () => {
+	it("leave the compatible kind as configurable as they are: the same members and ticks", () => {
 		const Anthropic = builtInModelProviders().find(({ name }) => name === "pi.providers.anthropic")!;
 		assert.equal(CompatibleKind.name, "pi.providers.compatible");
-		assert.equal(CompatibleKind.info.interface?.version, 5);
-		assert.equal(CompatibleKind.contract.version, 2);
+		assert.equal(CompatibleKind.info.interface?.version, 1);
+		assert.equal(CompatibleKind.contract.version, 1);
 		const own = memberNames(CompatibleKind.contract);
 		const builtIn = memberNames(Anthropic.contract);
 		assert.deepEqual(
@@ -87,11 +85,6 @@ describe("the built-in kinds", () => {
 			{ state: builtIn.state.toSorted(), methods: builtIn.methods.toSorted() },
 		);
 		assert.deepEqual(CompatibleKind.info.for, Anthropic.info.for);
-	});
-
-	it("are made on version 5 of the interface, which maps version 4's authorize arguments as they are", () => {
-		assert.equal(ModelProviderV5.version, 5);
-		assert.equal(ModelProviderV5.step?.previous, ModelProviderV4);
 	});
 });
 

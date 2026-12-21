@@ -18,7 +18,14 @@ import {
 import type { GroupLine, Reads } from "./caches.ts";
 import type { Cleanup } from "./cleanup.ts";
 import type { PluginGroupSnapshot, PluginGroupSource, PluginRosterScope } from "./contract.server.ts";
-import { GROUP_ROSTER_PREFIX, managedByKey, type Party, sourceKey } from "./contract.ts";
+import {
+	GROUP_ROSTER_PREFIX,
+	groupRosterPlugin,
+	managedByKey,
+	type Party,
+	sourceKey,
+	THINGS_PLUGIN,
+} from "./contract.ts";
 import { messages } from "./messages.ts";
 import { GroupMembers, Groups } from "./people.ts";
 import { enrolledIn } from "./plugin-people.ts";
@@ -26,7 +33,8 @@ import { roleKey } from "./role-rows.ts";
 import type { Role } from "./rungs.ts";
 import type { Changes, Tables } from "./tables.ts";
 
-const MEMBERS = sourceKey({ kind: "provider", name: GROUP_ROSTER_PREFIX });
+// Every roster's membership key starts with it: the things layer's named sources `synced-groups/…`.
+const MEMBERS = sourceKey({ kind: "plugin", plugin: THINGS_PLUGIN, name: GROUP_ROSTER_PREFIX });
 
 /** Keeps memberships only for connected sources. On startup no persisted membership has been reverified. */
 export function suspendPluginGroups(
@@ -43,7 +51,7 @@ export function unverifiedRosterGroup(
 	{ managedBy, managedByKey }: Pick<GroupLine, "managedBy" | "managedByKey">,
 	verified: (key: ManagedByKey) => boolean,
 ): boolean {
-	return managedBy.kind === "provider" && managedBy.name.startsWith(GROUP_ROSTER_PREFIX) && !verified(managedByKey);
+	return groupRosterPlugin(managedBy) !== undefined && !verified(managedByKey);
 }
 
 /** Refuses a fresh grant to an inactive roster group, but allows edits to grants and blocks on inheritance. */
@@ -115,10 +123,14 @@ export async function syncPluginGroups(
 	return null;
 }
 
-/** A stable manager and membership source, scoped by plugin, provider deployment and roster. */
+/**
+ * A stable manager and membership source, scoped by plugin, provider deployment and roster: the things layer's named
+ * source `synced-groups/<plugin>/<provider>/<scope>` (each part URI-encoded), which syncs the plugin's roster.
+ */
 export function pluginGroupManager({ plugin, provider, scope }: PluginRosterScope) {
 	return {
-		kind: "provider",
+		kind: "plugin",
+		plugin: THINGS_PLUGIN,
 		name: GROUP_ROSTER_PREFIX + [plugin, provider, scope].map(encodeURIComponent).join("/"),
 	} as const;
 }

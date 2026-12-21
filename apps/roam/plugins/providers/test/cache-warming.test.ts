@@ -39,7 +39,7 @@ import {
 import type { InterfaceHeld } from "@earendil-works/pi-roam/v1/worker/harness";
 import { collected } from "../../../test/until.ts";
 import { CacheWarming, type SentRequest } from "../cache-warming.ts";
-import type { ModelProviderV5, ProviderId } from "../contract.ts";
+import type { ModelProvider, ProviderId } from "../contract.ts";
 import { heldProvider } from "../held-provider.ts";
 import { modelsSource } from "./provider-source.ts";
 
@@ -735,7 +735,7 @@ describe("a refresh's dispatch, after its auth", () => {
 					return { auth: { apiKey: "faux" } };
 				},
 			},
-		} as unknown as InterfaceHeld<typeof ModelProviderV5>;
+		} as unknown as InterfaceHeld<typeof ModelProvider>;
 		const faux = fauxProvider({ provider: "recording", models: [{ id: "m" }] });
 		const provider = heldProvider(held, {
 			...modelsSource(() => [current.model]),
@@ -811,7 +811,7 @@ describe("a refresh's dispatch, after its auth", () => {
 						auth: { apiKey: "k", baseUrl: moved ? "https://two.invalid" : "https://one.invalid" },
 					}),
 				},
-			} as unknown as InterfaceHeld<typeof ModelProviderV5>;
+			} as unknown as InterfaceHeld<typeof ModelProvider>;
 			const faux = fauxProvider({ provider: "recording", models: [{ id: "m" }] });
 			const provider = heldProvider(held, {
 				...modelsSource(() => [MODEL]),

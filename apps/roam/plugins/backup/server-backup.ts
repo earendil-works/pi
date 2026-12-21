@@ -46,8 +46,8 @@ import { openOwnersTarget, Uploads } from "./uploads.ts";
 
 /** The server store's backup: where it stands, and one upload now (the relay's, before a session's slot). */
 export const ServerBackup = backupPlugin.local("server", {
-	// 2: a state says why as a problem (`BackupState` version 2); a status is the chosen target's only.
-	version: 2,
+	// A status is the chosen target's only.
+	version: 1,
 	params: {},
 	members: {
 		/**

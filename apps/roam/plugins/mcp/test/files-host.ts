@@ -6,7 +6,7 @@
 // its start about a quarter of a second. Run by `node --conditions=source` with this file.
 
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
-import { MachineV1 } from "@earendil-works/pi-roam/v1/environments";
+import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import { conversationKey, type Location } from "@earendil-works/pi-roam/v1/harness";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { ROOT_CONVERSATION_ID } from "@earendil-works/pi-roam/v1/worker";
@@ -18,7 +18,7 @@ import { McpFilesKind } from "../files-kind.ts";
 /** The MCP files thing the agents hold. */
 const FILES = ids.thing("files", McpFilesKind);
 
-const location: Location = { machine: ids.thing("this-device", MachineV1), folder: ids.folder(process.argv[2]!) };
+const location: Location = { machine: ids.thing("this-device", Machine), folder: ids.folder(process.argv[2]!) };
 const programs = await thisDevicePrograms(context);
 const files = new FileServers();
 files.attach({ env: ({ folder }: Location) => programs.env(folder, context) } as unknown as OpenHarness);

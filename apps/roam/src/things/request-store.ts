@@ -649,16 +649,6 @@ export class RequestStore {
 		return outcome;
 	}
 
-	/**
-	 * Makes every open Role ask (replaced by elevations: none is raised any more) due now, so the deadlines' loop expires
-	 * it through the ordinary path (its outcome recorded, its agents told). Index `by_deadline`: the open requests, few.
-	 */
-	retireRoleAsks(tx: Tx): void {
-		tx.updateWhere(this.#rows, (r) => and(eq(r.closedAt, NO_TIME), eq(r.type, AskRole.name)), {
-			expiresAt: epochNow(),
-		});
-	}
-
 	/** Reads only the indexed head: the first open deadline. */
 	async deadline(tx: Tx): Promise<RequestDeadline | null> {
 		const open = query(Requests)
@@ -1012,34 +1002,6 @@ export class RequestStore {
 		))
 			members.push(row);
 		return members;
-	}
-
-	/** Rebuilds outstanding placements from their stored origins, before retiring old delivery jobs. */
-	async requeueDeliveries(tx: Tx, deliveries: RequestDeliveries): Promise<void> {
-		for await (const row of tx.rows(
-			this.#rows,
-			query(Requests).where((r) => eq(r.type, Question.name)),
-		)) {
-			const asking = ordinaryOrigin(row);
-			if (asking === undefined) continue;
-			const { session, ...origin } = asking;
-			const { request, outcome } = row;
-			if (row.entry === undefined) deliveries.start(tx, session, { ...origin, kind: "raised", request });
-			if (row.delivery === "pending" && outcome !== null)
-				deliveries.start(tx, session, { ...origin, kind: "settled", request, status: outcome.kind });
-		}
-		for await (const { request, conversation, toolCall, card, delivery } of tx.rows(
-			this.#conversations,
-			query(RequestConversations),
-		)) {
-			if (card !== "pending" && delivery !== "pending") continue;
-			const row = await tx.get(this.#rows, { request });
-			if (row?.by.kind !== "agent") continue;
-			if (card === "pending")
-				deliveries.start(tx, row.by.session, { kind: "card", request, conversation, toolCall });
-			if (delivery === "pending" && row.outcome !== null)
-				deliveries.start(tx, row.by.session, { kind: "notice", request, conversation, status: row.outcome.kind });
-		}
 	}
 
 	/** Whether a delivery still needs an acknowledgement and its request is retained. */

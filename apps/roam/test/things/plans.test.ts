@@ -505,14 +505,12 @@ describe("the plans of the things store's queries", () => {
 			);
 			for (const plan of revokeReads)
 				assert.ok(!plan.some((step) => step.includes("TEMP B-TREE")), `a revoke's page sorts: ${plan.join(" | ")}`);
-			// Of everything read since the start, no table of the store is read whole, but version 1's pending secrets,
-			// which the store moves into `secrets` as it goes live (`movePendingSecrets`): empty after the first start;
-			// and the values pushed from the config files, read whole as the store opens (a row per field a file sets);
-			// and the elevations' ends still to tell, read whole as the store goes live (a row per end not yet placed).
+			// Of everything read since the start, no table of the store is read whole, but the values pushed from the
+			// config files, read whole as the store opens (a row per field a file sets), and the elevations' ends still
+			// to tell, read whole as the store goes live (a row per end not yet placed).
 			const scans = [...ever].filter(
 				(sql) =>
 					sql.includes(`"${T}.`) &&
-					!sql.includes(`"${T}.pending-secrets"`) &&
 					!sql.includes(`"${T}.policy-pushed"`) &&
 					!sql.includes(`"${T}.elevation-ends"`) &&
 					plan(sql).some((step) => /^SCAN t( |$)/.test(step)),

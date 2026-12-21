@@ -223,11 +223,11 @@ function encryptedValueCount(running: World): number {
 }
 
 function pendingSecretCount(running: World): number {
-	return running.rows("secrets").filter((row) => row.committed === 0).length;
+	return running.rows("records").filter((row) => row.committed === 0).length;
 }
 
 function committedSecretCount(running: World): number {
-	return running.rows("secrets").filter((row) => row.committed === 1).length;
+	return running.rows("records").filter((row) => row.committed === 1).length;
 }
 
 async function crashCopy(t: TestContext, running: World, name: string): Promise<string> {
@@ -477,7 +477,7 @@ describe("Secrets operations", () => {
 			(count) => count === 0,
 		);
 		assert.equal(encryptedValueCount(running), 0);
-		assert.equal(running.rows("secrets").length, 0);
+		assert.equal(running.rows("records").length, 0);
 		assert.equal(probe.calls.length, 0, "a workspace owner requested a vault key");
 	});
 
@@ -623,7 +623,7 @@ describe("Secrets operations", () => {
 				await readValue(next, thing, saved, FIRST);
 				assert.equal(pendingSecretCount(running), 0);
 				assert.equal(encryptedValueCount(running), 1);
-				assert.equal(running.rows("secrets").length, 1);
+				assert.equal(running.rows("records").length, 1);
 				const fresh = await next.put({ thing, value: SECOND }, context);
 				await readValue(next, thing, fresh, SECOND);
 				assert.equal(encryptedValueCount(running), 2);
@@ -658,7 +658,7 @@ describe("Secrets operations", () => {
 			await readValue(next, thing, fresh, SECOND);
 			assert.equal(pendingSecretCount(running), 0);
 			assert.equal(encryptedValueCount(running), 2);
-			assert.equal(running.rows("secrets").length, 2);
+			assert.equal(running.rows("records").length, 2);
 		} finally {
 			pause.release();
 			await Promise.allSettled([putting]);
@@ -692,7 +692,7 @@ describe("Secrets operations", () => {
 			await readValue(next, thing, saved, FIRST);
 			assert.equal(pendingSecretCount(running), 0);
 			assert.equal(encryptedValueCount(running), 1);
-			assert.equal(running.rows("secrets").length, 1);
+			assert.equal(running.rows("records").length, 1);
 			const fresh = await next.put({ thing, value: SECOND }, context);
 			await readValue(next, thing, fresh, SECOND);
 		});
@@ -715,7 +715,7 @@ describe("Secrets operations", () => {
 			await next.host.get(Secrets, {}, context);
 			assert.equal(pendingSecretCount(next), 0);
 			assert.equal(encryptedValueCount(next), 0);
-			assert.equal(next.rows("secrets").length, 0);
+			assert.equal(next.rows("records").length, 0);
 		} finally {
 			pause.release();
 			await Promise.allSettled([putting]);
@@ -751,7 +751,7 @@ describe("Secrets operations", () => {
 			await next.host.get(Secrets, {}, context);
 			assert.equal(pendingSecretCount(next), 0);
 			assert.equal(encryptedValueCount(next), 0);
-			assert.equal(next.rows("secrets").length, 0);
+			assert.equal(next.rows("records").length, 0);
 		} finally {
 			release.resolve();
 			await Promise.allSettled([putting]);
@@ -779,7 +779,7 @@ describe("Secrets operations", () => {
 			const database = new DatabaseSync(crashed);
 			try {
 				database.exec(`
-					DELETE FROM "pi.things.store:pi.things.secrets" WHERE committed = 0;
+					DELETE FROM "pi.things.store:pi.things.records" WHERE committed = 0;
 					WITH RECURSIVE sequence(n) AS (
 						SELECT 1
 						UNION ALL SELECT n + 1 FROM sequence WHERE n < 51
@@ -805,7 +805,7 @@ describe("Secrets operations", () => {
 			const next = await openAt(crashed);
 			await next.host.get(Secrets, {}, context);
 			assert.equal(encryptedValueCount(next), 0);
-			assert.equal(next.rows("secrets").length, 0);
+			assert.equal(next.rows("records").length, 0);
 		} finally {
 			release.resolve();
 			await Promise.allSettled([putting]);
@@ -856,7 +856,7 @@ describe("Secrets operations", () => {
 		await readValue(recovered, thing, token, FIRST);
 		assert.equal(pendingSecretCount(next), 0);
 		assert.equal(encryptedValueCount(next), 1);
-		assert.equal(next.rows("secrets").length, 1);
+		assert.equal(next.rows("records").length, 1);
 	});
 
 	it("uses the fixed vault regardless of workspace Thing switches and defaults", async (t) => {

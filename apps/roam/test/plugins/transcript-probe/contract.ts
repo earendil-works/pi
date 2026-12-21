@@ -18,7 +18,7 @@ import {
 	str,
 } from "@earendil-works/pi-roam/v1";
 import { InputAuthor } from "@earendil-works/pi-roam/v1/harness";
-import { type ModelId, ModelProviderV5, type ProviderTypeId } from "@earendil-works/pi-roam/v1/providers";
+import { type ModelId, ModelProvider, type ProviderTypeId } from "@earendil-works/pi-roam/v1/providers";
 import { transcriptProbePlugin } from "./plugin.ts";
 
 /**
@@ -27,7 +27,7 @@ import { transcriptProbePlugin } from "./plugin.ts";
  * probe lets it (`letAnswer`).
  */
 export const ProbeProvider = transcriptProbePlugin.thing("provider", {
-	implements: ModelProviderV5,
+	implements: ModelProvider,
 	version: 1,
 	make: { atLeast: editor, for: "people" },
 	ticks: {},

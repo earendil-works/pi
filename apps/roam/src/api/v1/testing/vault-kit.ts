@@ -1,4 +1,4 @@
-// The contract test kit of a vault kind's key custody (`VaultBackend`, `/v1/server/secrets`): what every `VaultV1`
+// The contract test kit of a vault kind's key custody (`VaultBackend`, `/v1/server/secrets`): what every `Vault`
 // keeps, as cases a plugin's test runs against its own backend. Fingerprints are SHA-256 of the key in lowercase hex; a
 // provision never replaces a key; a load answers a fresh 32-byte buffer of exactly that key, never provisions, and
 // reports an absent key as `pi.secrets.key-missing`; vaults' keys are apart.

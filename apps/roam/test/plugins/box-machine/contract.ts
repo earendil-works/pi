@@ -5,7 +5,7 @@
 // beside the move probe's. Its page facet contributes the catalog naming Edit (a page naming the box's ticks draws it).
 
 import { obj } from "@earendil-works/pi-roam/v1";
-import { MachineV1 } from "@earendil-works/pi-roam/v1/environments";
+import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import { boxMachinePlugin } from "./plugin.ts";
 
 const label = (key: string) => ({ namespace: boxMachinePlugin.name, key, params: [] });
@@ -13,7 +13,7 @@ const label = (key: string) => ({ namespace: boxMachinePlugin.name, key, params:
 /** A box a person may edit without using it. */
 export const EditBox = boxMachinePlugin.thing("box", {
 	make: { atLeast: "editor", for: "people" },
-	implements: MachineV1,
+	implements: Machine,
 	version: 1,
 	ticks: { edit: { label: label("edit"), for: "people", atLeast: "participant" } },
 	input: obj({}),

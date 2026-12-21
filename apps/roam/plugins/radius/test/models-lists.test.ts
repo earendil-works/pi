@@ -2,8 +2,7 @@
 // is saved under its id as the gateway gave it, less the models Pi Roam can't use, at Pi Roam's own time of the save;
 // signing out deletes it; a list of a sign-in no longer current goes, whether another sign-in takes its place or the Pi
 // starts signed out; a saved list that can't be read says the models can't be listed (`modelsUnlisted`). And on a store
-// alone: a list version 1 saved (pi-ai's entry) reads as version 2's `AccountCatalog`, its models, check time (none: 0)
-// and origin kept; a save stores Pi Roam's time of it, never pi-ai's check time.
+// alone: a save stores Pi Roam's time of it, never pi-ai's check time.
 
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -12,7 +11,6 @@ import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
-	arr,
 	BACKGROUND_CONTEXT as context,
 	createHost,
 	defineFacet,
@@ -23,13 +21,11 @@ import {
 	num,
 	obj,
 	openStore,
-	opt,
 	type PiRoamPrincipal,
 	Server,
 	sqliteBackend,
 	str,
 	union,
-	unknown,
 	until,
 } from "@earendil-works/pi-roam/v1";
 import { type AnyModel, callerKey, openNodeSqliteDatabase } from "@earendil-works/pi-roam/v1/server";
@@ -38,7 +34,7 @@ import { TEST_PLACES, type TestServer, testServer, within } from "@earendil-work
 import { signInRadius } from "../../../test/radius-stand-in.ts";
 import { eventually } from "../../../test/until.ts";
 import { RadiusAccountSignIn } from "../account-sign-in.ts";
-import { ListsV1, modelsLists, SignInList } from "../models-lists.ts";
+import { modelsLists, SignInList } from "../models-lists.ts";
 import { radiusPlugin } from "../plugin.ts";
 import { type GatewayModel, gatewayModel } from "./radius.ts";
 import { type RadiusWorld, radiusWorld } from "./radius-world.ts";
@@ -208,43 +204,9 @@ function eachWithStoreFile(): void {
 	afterEach(() => rm(join(path, ".."), { recursive: true, force: true }));
 }
 
-/** Version 1's owner of the lists: an object of `RadiusModelsOffered`'s name, so its table is the same one. */
-const OldLists = radiusPlugin.local("models-offered", {
-	version: 3,
-	params: {},
-	members: {
-		put: method(
-			obj({
-				signIn: str(),
-				entry: obj({
-					models: arr(unknown()),
-					lastModified: opt(num()),
-					checkedAt: opt(num()),
-					etag: opt(str()),
-					source: opt(str()),
-				}),
-			}),
-		),
-	},
-});
-
-/** Serves `OldLists`: puts a row of the lists as version 1 declared them. */
-const oldFacet = defineFacet((host) => {
-	host.serve(OldLists, (_params, self) => {
-		const lists = self.table(ListsV1);
-		return {
-			put: (row, ctx) =>
-				self.tx(async (tx) => {
-					tx.put(lists, row);
-					return null;
-				}, ctx),
-		};
-	});
-});
-
 /** The current owner of the lists: a read, and a save of a pi-ai entry checked at `checkedAt` (`SignInList.write`). */
 const NewLists = radiusPlugin.local("models-offered", {
-	version: 3,
+	version: 1,
 	params: {},
 	members: {
 		read: method(obj({ signIn: str() }), union([AccountCatalog, nul()])),
@@ -283,39 +245,6 @@ describe("a save", () => {
 			const saved = await lists.read({ signIn: "s1" }, context);
 			assert.ok(saved !== null && saved.checkedAt !== 1, "not pi-ai's");
 			assert.ok(saved.checkedAt >= before && saved.checkedAt <= after, "Pi Roam's clock at the save");
-		});
-	});
-});
-
-describe("an old store", () => {
-	eachWithStoreFile();
-
-	it("reads version 1's lists as `AccountCatalog`s: models, check time (none: 0) and origin kept", async () => {
-		const model = gatewayModel("org-alpha");
-		await on(path, oldFacet, async (host) => {
-			const lists = await host.get(OldLists, {}, context);
-			const entry = { models: [model], lastModified: 5, checkedAt: 1_000, etag: '"e1"', source: "https://gw" };
-			await lists.put({ signIn: "checked", entry }, context);
-			await lists.put({ signIn: "unchecked", entry: { models: [model] } }, context);
-		});
-		await on(path, newFacet, async (host) => {
-			const lists = await host.get(NewLists, {}, context);
-			const checked = await lists.read({ signIn: "checked" }, context);
-			assert.deepEqual(
-				{ models: checked?.models, checkedAt: checked?.checkedAt, source: checked?.source },
-				{ models: [model], checkedAt: 1_000, source: "https://gw" },
-			);
-			assert.deepEqual(
-				Object.keys(checked ?? {}).sort(),
-				["checkedAt", "models", "source"],
-				"pi.dev's validators gone",
-			);
-			const unchecked = await lists.read({ signIn: "unchecked" }, context);
-			assert.deepEqual(
-				{ models: unchecked?.models, checkedAt: unchecked?.checkedAt, source: unchecked?.source },
-				{ models: [model], checkedAt: 0, source: undefined },
-				"due at once",
-			);
 		});
 	});
 });

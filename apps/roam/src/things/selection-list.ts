@@ -62,7 +62,7 @@ export const SELECTION_PAGE = 50;
  * view of that key, one source for every screen asking it (each screen's list keeps its own windows over it).
  */
 const SelectionSource = thingsPlugin.local("selection-source", {
-	version: 2,
+	version: 1,
 	params: { selection: str(), workspace: WorkspaceId, callerKey: CallerKey },
 	members: { rows: SelectionRowOrder },
 });

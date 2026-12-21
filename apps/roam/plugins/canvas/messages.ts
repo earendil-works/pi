@@ -11,7 +11,6 @@ export const messages = canvasPlugin.messages({
 		tickRead: "Look",
 		tickDraw: "Draw",
 		tickWipe: "Clear the board",
-		tickSnapshot: "Keep snapshots",
 		fullItems: (max: number) =>
 			`This board is full: it holds ${formatNumber(max)} items at most. Erase some items to add more.`,
 		fullPoints: (max: number) =>

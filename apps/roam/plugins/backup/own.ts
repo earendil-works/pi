@@ -53,8 +53,7 @@ export type SessionBackupRow = Static<typeof SessionBackupRow>;
  * lists).
  */
 export const BackupsList = backupPlugin.remote("list", {
-	// 2: a target's sessions (`target`), a state's problem (`BackupState` version 2).
-	version: 2,
+	version: 1,
 	params: { workspace: WorkspaceId, backup: BackupId, screen: str(), target: BackupTargetId, state: StateKind },
 	hostAddress: () => Server(),
 	// Admitted while the caller's answer on the backup thing gives Manage (`server.ts`).
@@ -143,8 +142,7 @@ export const BACKUP_PAUSED = backupPlugin.id("paused");
  * metadata at the target, what it is a copy of and from which Pi server filled in by the server, never the worker.
  */
 export const SessionBackup = backupPlugin.remote("session", {
-	// 2: a report's state says why as a problem (`BackupState` version 2).
-	version: 2,
+	version: 1,
 	params: {},
 	hostAddress: () => Server(),
 	// A session's worker only (`server.ts`): its admission carries the worker's session.

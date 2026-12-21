@@ -33,7 +33,7 @@ import { thingServer } from "@earendil-works/pi-roam/v1/server";
 import { ids, refused, testModelProvider, within } from "@earendil-works/pi-roam/v1/testing";
 import { FauxModelProvider, fauxServer } from "../../../test/faux-model-provider.ts";
 import { collected } from "../../../test/until.ts";
-import { builtInModelProviders, DEFAULT_PROMPT_CACHE, ModelInfo, ModelProviderV2, SessionModels } from "../contract.ts";
+import { builtInModelProviders, DEFAULT_PROMPT_CACHE, ModelInfo, ModelProvider, SessionModels } from "../contract.ts";
 import { ModelRows, modelRows } from "../model-rows.ts";
 import { SessionModelSet } from "../own.server.ts";
 import { ModelProviderModels, NOT_OFFERED } from "../own.ts";
@@ -118,7 +118,7 @@ describe("SessionModels", () => {
 			const notOffered = (error: { readonly code?: unknown }) => error.code === NOT_OFFERED;
 			await assert.rejects(ref.definition!({ provider: near, model: own.model("no-such-model") }, ctx), notOffered);
 			await assert.rejects(
-				ref.definition!({ provider: ids.thing("elsewhere", ModelProviderV2), model }, ctx),
+				ref.definition!({ provider: ids.thing("elsewhere", ModelProvider), model }, ctx),
 				notOffered,
 			);
 		});

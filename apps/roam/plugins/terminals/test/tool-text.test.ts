@@ -4,7 +4,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { MachineV1 } from "@earendil-works/pi-roam/v1/environments";
+import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import type { TerminalId } from "../contract.ts";
 import { captureText, closeText, listText, readText } from "../tool-text.ts";
@@ -55,7 +55,7 @@ describe("the other answers' texts", () => {
 			"window 2 · ended\ndone",
 		);
 		assert.equal(listText([]), "No terminals.");
-		const location = { machine: ids.thing("m1", MachineV1), folder: ids.folder("/home/anna/webshop") };
+		const location = { machine: ids.thing("m1", Machine), folder: ids.folder("/home/anna/webshop") };
 		assert.equal(
 			listText([
 				{ window: 1, terminal: TERMINAL, name: "dev", location, opener: "agent", running: true, foreground: "npm" },

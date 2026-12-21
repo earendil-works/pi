@@ -41,7 +41,7 @@ describe("callers", () => {
 				callerOf({ kind: "person", person: ids.person("ann") }),
 				callerOf({ kind: "agent", session: ids.session("s1") }),
 				callerOf({ kind: "thing", thing: ids.thing("share") }),
-				callerOf({ kind: "provider", name: "radius" }),
+				callerOf({ kind: "plugin", plugin: ids.plugin("pi.sign-in"), name: "radius" }),
 				callerOf({ kind: "plugin", plugin: ids.plugin("p4-ssh") }),
 			],
 			[

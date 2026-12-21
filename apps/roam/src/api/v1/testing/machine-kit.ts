@@ -1,4 +1,4 @@
-// The contract test kit of a machine kind's connector (`MachineConnector`): what every implementation of `MachineV1`
+// The contract test kit of a machine kind's connector (`MachineConnector`): what every implementation of `Machine`
 // keeps, as cases a plugin's test runs against its own connector.
 
 import assert from "node:assert/strict";

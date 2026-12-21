@@ -3,13 +3,13 @@
 import { createHash, randomBytes } from "node:crypto";
 import { contribute, defineFacet, obj, plugin, type ThingId } from "@earendil-works/pi-roam/v1";
 import { thingServer } from "@earendil-works/pi-roam/v1/server";
-import { VaultV1 } from "../contract.ts";
+import { Vault } from "../contract.ts";
 import { SECRET_KEY_BYTES, secretError, VaultBackends } from "../vault-backends.ts";
 
 export const onePasswordPlugin = plugin("roam-test-one-password");
 
 export const OnePasswordVault = onePasswordPlugin.thing("vault", {
-	implements: VaultV1,
+	implements: Vault,
 	version: 1,
 	input: obj({}),
 	ticks: {},

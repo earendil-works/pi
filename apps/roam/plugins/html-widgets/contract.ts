@@ -314,9 +314,7 @@ export const WidgetView = htmlWidgetsPlugin.view("widget");
  * the sandbox keeps a widget from.
  */
 export const WidgetKind = htmlWidgetsPlugin.thing("widget", {
-	// 2: `widgetState` and `changeState`; 3: `present`; 4: `present`'s rows say whether each frame is in front
-	// (`visible`).
-	version: 4,
+	version: 1,
 	make: { atLeast: editor },
 	state: {
 		/** The newest version (its number, when it was written); live for every reader, watched or not. */
@@ -396,8 +394,7 @@ export const WidgetId = str<WidgetId>();
  * (`closed`). Admitted for a person who may read the widget.
  */
 export const WidgetFrame = htmlWidgetsPlugin.remote("frame", {
-	// 2: `present`.
-	version: 2,
+	version: 1,
 	params: { workspace: WorkspaceId, widget: WidgetId, version: WidgetVersion, frame: FrameId },
 	hostAddress: () => Server(),
 	admission: obj({}),

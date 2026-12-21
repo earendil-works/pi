@@ -11,7 +11,6 @@ export const catalog = {
 		tickRead: "보기",
 		tickDraw: "그리기",
 		tickWipe: "보드 비우기",
-		tickSnapshot: "스냅샷 보관",
 		fullItems: (max: number) =>
 			`이 보드가 가득 찼습니다. 요소는 최대 ${formatNumber(max)}개까지 담을 수 있습니다. 더 추가하려면 요소를 몇 개 지우세요.`,
 		fullPoints: (max: number) =>

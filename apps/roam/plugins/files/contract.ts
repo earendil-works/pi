@@ -229,12 +229,7 @@ export const FILES_PAGE = 200;
  * admits them afresh.
  */
 export const Files = filesPlugin.remote("files", {
-	// 2: `search`; 3: `complete`; 4: `page`; 5: `attach`; 6: `home` followed state (no method), a folder's entries a
-	// `FolderListing` of its own; 7: paths in either system's spelling (`FilePath`: a Windows one too), `folder`,
-	// `complete`'s placed folder; 8: `search`'s `only` (folders alone, a location picker's search); 9: `home`'s
-	// `scratch`; 10: `access`, the admission's reach; 11: `makeFolder`, `nearestFolder`. An older holder gets
-	// `contract_mismatch` (a page from before reloads).
-	version: 11,
+	version: 1,
 	params: { workspace: WorkspaceId, machine: MachineId },
 	hostAddress: () => Server(),
 	admission: FilesAdmitted,
@@ -329,8 +324,7 @@ export const FILES_UPLOAD_MAX = 2 * 1024 * 1024 * 1024;
  * its read with `outsideFolders` and lists nothing; the place's folders changing reads it again.
  */
 export const FolderListing = filesPlugin.remote("folder", {
-	// 2: a path in either system's spelling (`FilePath`: a Windows one too); 3: `hidden`.
-	version: 3,
+	version: 1,
 	params: {
 		workspace: WorkspaceId,
 		machine: MachineId,
@@ -357,8 +351,7 @@ export const FolderListing = filesPlugin.remote("folder", {
  * uploads folder (its links followed) fails with `outsideFolders`, read again when the place's folders change.
  */
 export const FileShown = filesPlugin.remote("file", {
-	// 2: a path in either system's spelling (`FilePath`: a Windows one too).
-	version: 2,
+	version: 1,
 	params: { workspace: WorkspaceId, machine: MachineId, path: FilePath },
 	hostAddress: () => Server(),
 	admission: FilesAdmitted,

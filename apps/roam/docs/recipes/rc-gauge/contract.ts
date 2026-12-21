@@ -6,19 +6,19 @@ import { messages } from "./messages.ts";
 import { gaugePlugin } from "./plugin.ts";
 
 /** A meter, whatever measures it: its level, read through Read. */
-export const MeterV1 = gaugePlugin.interface("meter", {
+export const Meter = gaugePlugin.interface("meter", {
 	version: 1,
 	state: { level: int({ min: 0, max: 100 }) },
 	ticks: { read: { label: messages.message("tickRead"), gives: ["level"], atLeast: viewer } },
 });
 
 /** A meter's id, whatever its kind: a thing implementing `acme.gauge.meter`. */
-export type MeterId = IdOf<typeof MeterV1>;
+export type MeterId = IdOf<typeof Meter>;
 export const MeterId = str<MeterId>();
 
 /** A meter set by hand: the interface's level and Read, plus its own Set. */
 export const ManualMeter = gaugePlugin.thing("manual", {
-	implements: MeterV1,
+	implements: Meter,
 	version: 1,
 	make: { atLeast: editor, for: "people" },
 	methods: {

@@ -11,7 +11,7 @@
 import { type IdOf, idOf, type KindName, PublicBase, type ThingId, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { BackupKind } from "@earendil-works/pi-roam/v1/backup";
 import { McpServerKind } from "@earendil-works/pi-roam/v1/mcp";
-import { ModelProviderV5 } from "@earendil-works/pi-roam/v1/providers";
+import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import { PublicAddressKind } from "@earendil-works/pi-roam/v1/public-address";
 import { RadiusAccount } from "@earendil-works/pi-roam/v1/radius";
 import { SessionDefaultsKind } from "@earendil-works/pi-roam/v1/sessions";
@@ -96,7 +96,7 @@ export function useGlobalThings(pi: WorkspaceId): GlobalThings {
 		const providers: GlobalThing[] = [];
 		for (const row of listed.rows) {
 			if (!row.letIn || row.hidden) continue;
-			const provider = row.implements === ModelProviderV5.name;
+			const provider = row.implements === ModelProvider.name;
 			const isRadius = row.kind === RadiusAccount.name;
 			const off =
 				isRadius && account !== undefined && account !== "signedIn"
@@ -158,7 +158,7 @@ export function useFloorThings(pi: WorkspaceId, things: readonly GlobalThing[]):
 		() =>
 			listed.kind === "ready"
 				? listed.rows
-						.filter((row) => row.letIn && !row.hidden && row.implements === ModelProviderV5.name)
+						.filter((row) => row.letIn && !row.hidden && row.implements === ModelProvider.name)
 						.map((row) => row.kind)
 				: NO_KINDS,
 		[listed],

@@ -20,7 +20,7 @@ import {
 	until,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { MachineV1 } from "@earendil-works/pi-roam/v1/environments";
+import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import { builtInPlugin, ids, pluginFacet, within } from "@earendil-works/pi-roam/v1/testing";
 import { type SessionsServer, sessionsServer, withMachines } from "../../../test/sessions-server.ts";
 import { BY } from "../../../test/things/kind-server.ts";
@@ -86,7 +86,7 @@ function known(folder: string): FileStatus {
 		thing: null,
 		places: [
 			{
-				machine: ids.thing("m", MachineV1),
+				machine: ids.thing("m", Machine),
 				folder: ids.folder(folder),
 				state: { kind: "read", files: [], replaced: [] },
 				servers: [],

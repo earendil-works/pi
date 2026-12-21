@@ -25,7 +25,7 @@ import {
 	ConnectionPatch,
 	HeaderName,
 	ModelId,
-	ModelProviderV2,
+	ModelProvider,
 	ModelView,
 	ProviderConfigView,
 	ProviderId,
@@ -39,7 +39,7 @@ import { providersPlugin } from "./plugin.ts";
 /** The models tool: the session's model providers with their models, filtered by `query`. */
 export function modelsTool(inUse: ModelsInUse) {
 	return defineTool({
-		name: agentTool(ModelProviderV2.name, "models"),
+		name: agentTool(ModelProvider.name, "models"),
 		description:
 			"The models this session's agents may use, with each one's provider and id. Grouped by model provider: each " +
 			"provider's id (`provider`), its name (`name`) and `providerName`, and its models (`model`, `name`, `reasoning`, `contextWindow`, " +
@@ -86,7 +86,7 @@ export function configTools(kindOf: (provider: ProviderId) => KindName | undefin
 	};
 	return [
 		defineTool({
-			name: agentTool(ModelProviderV2.name, "config"),
+			name: agentTool(ModelProvider.name, "config"),
 			description:
 				"A model provider's configuration (pi's models.json entry less its key): its connection (`baseUrl`, `api`, " +
 				"`compat`, `authHeader`), its headers (a plain one's value; an owner's variable or command, never its text), " +
@@ -108,7 +108,7 @@ export function configTools(kindOf: (provider: ProviderId) => KindName | undefin
 			},
 		}),
 		defineTool({
-			name: agentTool(ModelProviderV2.name, "configure"),
+			name: agentTool(ModelProvider.name, "configure"),
 			description:
 				"Changes one part of a model provider's configuration and answers it as committed: `connection` (the fields " +
 				"given; `null` clears one; a new address or API needs a person to sign in again), `header` (a plain value; " +

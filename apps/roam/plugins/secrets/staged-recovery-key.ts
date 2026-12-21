@@ -189,15 +189,14 @@ async function primaryValues(path: string): Promise<StagedValues> {
 /** A staged store opened read-only. */
 type StagedStore = Awaited<ReturnType<typeof openNodeSqliteDatabase>>;
 
-/** The staged store's primary vault, from its vault selection document (`vault-custody`, either version). */
+/** The staged store's primary vault, from its vault selection document (`vault-custody`). */
 async function primaryVault(database: StagedStore): Promise<RegisteredVault | undefined> {
 	const address = { owner: EncryptedValueStore.name, namespace: "chord", kind: secretsPlugin.id("vault-custody") };
 	const record = await findDocument(database, address);
 	if (record === undefined) return undefined;
-	const { value, version } = await loadContent(database, record.id, "current");
-	// A document this plugin wrote, read back from a file (a trust boundary): version 1 named the vault `active`.
-	const named = (value as { readonly primaryVault?: unknown; readonly active?: unknown } | null) ?? {};
-	const primary = version === 1 ? named.active : named.primaryVault;
+	const { value } = await loadContent(database, record.id, "current");
+	// A document this plugin wrote, read back from a file (a trust boundary).
+	const primary = (value as { readonly primaryVault?: unknown } | null)?.primaryVault;
 	return checkValue(RegisteredVault, primary) === undefined ? (primary as RegisteredVault) : undefined;
 }
 

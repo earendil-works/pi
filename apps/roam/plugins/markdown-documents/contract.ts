@@ -6,10 +6,8 @@
 
 import {
 	arr,
-	EpochMs,
 	editor,
 	type IdOf,
-	int,
 	method,
 	nul,
 	obj,
@@ -124,87 +122,49 @@ export const DocumentComments = markdownDocumentsPlugin.entry<DocumentCommentsDa
  */
 export const DocumentView = markdownDocumentsPlugin.view("document");
 
-/** A version's number in versions 1 and 2 of the kind. */
-const DocumentVersion = int({ min: 1 });
-
 /**
- * Versions 1 and 2 of the kind kept every version: these were its members' schemas. Their holders are refused
- * (`server.ts` accepts none): a page and a worker load the newest kind with the server.
+ * A document: its live text. Read follows it (`text` and the text's reading members: a reader's cursor shows too),
+ * reads it whole (`readText`) and sends comments to the agent of the session it lives in (`send`, by the calling
+ * person); Write includes Read and edits it: typing (`textEdit`), a whole new text applied as the one stretch that
+ * differs (`writeText`), or exact replacements (`edit`), each merged with whoever types.
  */
-const VersionRow = obj({ version: DocumentVersion, writtenAt: EpochMs });
-const VersionRead = obj({ version: DocumentVersion, writtenAt: EpochMs, markdown: str() });
-const VersionSendArgs = obj({
-	version: DocumentVersion,
-	comments: arr(obj({ start: int({ min: 0 }), end: int({ min: 1 }), text: str({ min: 1, max: COMMENT_MAX }) }), {
-		min: 1,
-		max: COMMENTS_MAX,
-	}),
-	requestId: str({ min: 1, max: 160 }),
-});
-
-/** Version 1 of the document kind: `writeVersion` took `base` as optional, and there was no `saveUrl`. */
-const DocumentKindV1 = markdownDocumentsPlugin.thing("document", {
+export const DocumentKind = markdownDocumentsPlugin.thing("document", {
 	version: 1,
 	make: { atLeast: editor },
-	state: {
-		/** The newest version (its number, when it was written); live for every reader, watched or not. */
-		newest: VersionRow,
-	},
+	state: { ...DocumentText.state },
 	methods: {
-		/** Version `version` whole (the newest when left out); refused for a version the document doesn't have. */
-		readVersion: method(obj({ version: opt(DocumentVersion) }), VersionRead),
 		/**
-		 * Writes the next version whole; answers its number. With `base`, refused unless `base` is the newest: a writer
-		 * who started from an older version would undo what was written since.
+		 * Applies `edits` in order to the text now, each `old` occurring exactly once in the text it applies to, merged
+		 * with whoever types. Refused, writing nothing, when one doesn't apply.
 		 */
-		writeVersion: method(obj({ markdown: DocumentMarkdown, base: opt(DocumentVersion) }), DocumentVersion),
-		/**
-		 * Writes the next version as the newest with `edits` applied in order, each `old` occurring exactly once in the
-		 * text it applies to; answers its number. Refused, writing nothing, when one doesn't apply.
-		 */
-		edit: method(obj({ edits: DocumentEdits }), DocumentVersion),
+		edit: method(obj({ edits: DocumentEdits }), nul()),
 		/** Delivers the calling person's comments to the main agent of the session the document lives in. */
-		send: method(VersionSendArgs, nul()),
+		send: method(SendArgs, nul()),
+		/** The text now, whole. */
+		readText: method(obj({}), obj({ markdown: str() })),
+		/** Writes a whole new text, applied as the one stretch that differs, merged with whoever types. */
+		writeText: method(obj({ markdown: DocumentMarkdown }), nul()),
+		...DocumentText.methods,
 	},
+	events: { ...DocumentText.events },
 	ticks: {
 		// Sending comes with reading: what a person may send is decided by the session's agent (`send` checks Send
 		// there), so a reader who may not prompt that agent sends nothing.
-		read: { label: messages.message("tickRead"), gives: ["newest", "readVersion", "send"], atLeast: viewer },
+		read: {
+			label: messages.message("tickRead"),
+			gives: ["readText", "send", ...DocumentText.reads],
+			atLeast: viewer,
+		},
 		// An editing tick gives the reading one (target §3): nobody writes a document they can't see.
-		write: { label: messages.message("tickWrite"), gives: ["read", "writeVersion", "edit"], atLeast: participant },
+		write: {
+			label: messages.message("tickWrite"),
+			gives: ["read", "writeText", "edit", ...DocumentText.writes],
+			atLeast: participant,
+		},
 	},
 	/** The first text (empty when left out). */
 	input: obj({ markdown: opt(DocumentMarkdown) }),
 });
-
-/** Version 2 of the document kind: every whole write named its `base`, and a page saved through `saveUrl`. */
-const DocumentKindV2 = DocumentKindV1.evolve((e) =>
-	e
-		.args("writeVersion", obj({ markdown: DocumentMarkdown, base: DocumentVersion }))
-		.addMethod("saveUrl", obj({ base: DocumentVersion }), obj({ url: str() }))
-		.changeTick("write", { gives: ["read", "writeVersion", "edit", "saveUrl"] }),
-);
-
-/**
- * A document (version 3): its live text. Read follows it (`text` and the text's reading members: a reader's cursor
- * shows too), reads it whole (`readText`) and sends comments to the agent of the session it lives in (`send`, by the
- * calling person); Write includes Read and edits it: typing (`textEdit`), a whole new text applied as the one stretch
- * that differs (`writeText`), or exact replacements (`edit`), each merged with whoever types.
- */
-export const DocumentKind = DocumentKindV2.evolve((e) =>
-	e
-		.removeState("newest")
-		.removeMethod("readVersion")
-		.removeMethod("writeVersion")
-		.removeMethod("saveUrl")
-		.result("edit", nul())
-		.args("send", SendArgs)
-		.addMethod("readText", obj({}), obj({ markdown: str() }))
-		.addMethod("writeText", obj({ markdown: DocumentMarkdown }), nul())
-		.addMembers(DocumentText)
-		.changeTick("read", { gives: ["readText", "send", ...DocumentText.reads] })
-		.changeTick("write", { gives: ["read", "writeText", "edit", ...DocumentText.writes] }),
-);
 
 /** A document's id: a thing of `DocumentKind`. */
 export type DocumentId = IdOf<typeof DocumentKind>;

@@ -1,6 +1,6 @@
 // The coding tools kind (`pi.tools.coding`, target §3, §6, §18): the agent's read, write, edit and bash on the machine
 // its conversation works on, and the most output read and bash return (`maxLines`, `maxBytes`). One of the agent
-// tools (`AgentToolsV1`): a place's Settings shows it under that heading.
+// tools (`AgentTools`): a place's Settings shows it under that heading.
 // A switch is no tick: Edit flips one tool in the store's commit (`switchTool`), so flips at once by several people or
 // calls all hold; callers get no whole-list setter, and `configure` changes only the values it is given (the whole
 // list is replaced only at the thing's making and by the config files' value, pushed when it changes; a lock there
@@ -27,7 +27,7 @@ import {
 	str,
 	viewer,
 } from "@earendil-works/pi-roam/v1";
-import { AgentToolsV1, MANAGE } from "@earendil-works/pi-roam/v1/harness";
+import { AgentTools, MANAGE } from "@earendil-works/pi-roam/v1/harness";
 import { messages } from "./messages.ts";
 import { toolsPlugin } from "./plugin.ts";
 
@@ -47,9 +47,6 @@ export const CodingTool = oneOf(...CODING_TOOLS);
 /** A coding tool's name (see `CodingTool`). */
 export type CodingTool = (typeof CODING_TOOLS)[number];
 
-/** The coding tools switched off at version 1 (absent: on). */
-const DisabledV1 = arr(CodingTool);
-
 /**
  * The coding tools kind's switches in the order Settings shows them: the tools, then `manage` (on, the agents get the
  * kind's own tools: `make`, `config`, `switch`, `configure`).
@@ -64,36 +61,6 @@ export type CodingSwitch = (typeof CODING_SWITCHES)[number];
 
 /** The coding tools switches switched off (absent: on). */
 export const Disabled = arr(CodingSwitch);
-
-/**
- * Version 1 of the coding tools: which are switched off (state), switched with Edit; Read shows them, Use gives them
- * to agents. Kept as the history's base (a test holds it as an older holder); its switches are the tools alone.
- */
-export const CodingToolsKindV1 = toolsPlugin.thing("coding", {
-	// No members of its own: implementing it at version 1 leaves the kind's contract as it was (a test pins it).
-	implements: AgentToolsV1,
-	version: 1,
-	// Override here: people at Editor make one nearer, agents only at Admin (it changes what agents may do).
-	make: { atLeast: { people: editor, agents: admin } },
-	override: true,
-	state: { disabled: DisabledV1 },
-	methods: {
-		// One switch flipped in the store's commit, the others kept: two at once both hold. Answers `disabled` then.
-		switchTool: method(obj({ tool: CodingTool, on: bool() }), DisabledV1),
-	},
-	ticks: {
-		read: { label: messages.message("tickRead"), gives: ["disabled"], atLeast: viewer },
-		use: { label: messages.message("tickUse"), for: "agents", gives: ["read"], atLeast: viewer },
-		// An editing tick gives the reading one (target §3).
-		edit: {
-			label: messages.message("tickEdit"),
-			gives: ["read", "switchTool"],
-			atLeast: { people: editor, agents: admin },
-		},
-	},
-	input: obj({ disabled: DisabledV1 }),
-	seed: { name: "Coding tools", input: { disabled: [] } },
-});
 
 /** The most lines read and bash return before the values say otherwise: Durable's own (a test pins it). */
 export const DEFAULT_MAX_LINES = 2000;
@@ -120,23 +87,36 @@ export const CodingValues = obj({ maxLines: MaxLines, maxBytes: MaxBytes });
 export type CodingValues = Static<typeof CodingValues>;
 
 /**
- * The coding tools, version 2: also the most output read and bash return (`maxLines`, `maxBytes`, read with Read),
- * changed with Edit (`configure`); a make may give them; and the switch `manage` beside the tools (`disabled`,
- * `switchTool`). Things made at version 1 read Durable's defaults (their rows take them as they migrate); version 1's
- * holders see neither the values nor `manage` (`server.ts` maps them).
+ * The coding tools: which switches are off (`disabled`: the tools, and `manage`), switched with Edit (`switchTool`), and
+ * the most output read and bash return (`maxLines`, `maxBytes`), changed with Edit (`configure`); Read shows them, Use
+ * gives them to agents. A make may give the values.
  */
-export const CodingToolsKind = CodingToolsKindV1.evolve(
-	(e) =>
-		e
-			.state("disabled", Disabled)
-			.method("switchTool", obj({ tool: CodingSwitch, on: bool() }), Disabled)
-			.addState("maxLines", int())
-			.addState("maxBytes", int())
-			.addMethod("configure", CodingChange, CodingValues)
-			.changeTick("read", { gives: ["disabled", "maxLines", "maxBytes"] })
-			.changeTick("edit", { gives: ["read", "switchTool", "configure"] }),
-	{ input: obj({ disabled: Disabled, ...CODING_CHANGE_FIELDS }) },
-);
+export const CodingToolsKind = toolsPlugin.thing("coding", {
+	// No members of its own: implementing it leaves the kind's contract as it is (a test pins it).
+	implements: AgentTools,
+	version: 1,
+	// Override here: people at Editor make one nearer, agents only at Admin (it changes what agents may do).
+	make: { atLeast: { people: editor, agents: admin } },
+	override: true,
+	state: { disabled: Disabled, maxLines: int(), maxBytes: int() },
+	methods: {
+		// One switch flipped in the store's commit, the others kept: two at once both hold. Answers `disabled` then.
+		switchTool: method(obj({ tool: CodingSwitch, on: bool() }), Disabled),
+		configure: method(CodingChange, CodingValues),
+	},
+	ticks: {
+		read: { label: messages.message("tickRead"), gives: ["disabled", "maxLines", "maxBytes"], atLeast: viewer },
+		use: { label: messages.message("tickUse"), for: "agents", gives: ["read"], atLeast: viewer },
+		// An editing tick gives the reading one (target §3).
+		edit: {
+			label: messages.message("tickEdit"),
+			gives: ["read", "switchTool", "configure"],
+			atLeast: { people: editor, agents: admin },
+		},
+	},
+	input: obj({ disabled: Disabled, ...CODING_CHANGE_FIELDS }),
+	seed: { name: "Coding tools", input: { disabled: [] } },
+});
 
 /** A coding tools thing's id. */
 export type CodingToolsId = IdOf<typeof CodingToolsKind>;

@@ -21,8 +21,8 @@ import {
 	sqliteBackend,
 	type ThingId,
 } from "@earendil-works/pi-roam/v1";
-import { MachineV1 } from "@earendil-works/pi-roam/v1/environments";
-import { ModelProviderV2 } from "@earendil-works/pi-roam/v1/providers";
+import { Machine } from "@earendil-works/pi-roam/v1/environments";
+import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import { callerKey } from "@earendil-works/pi-roam/v1/server";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { assertPlans, first, pages, recorded } from "../../../test/things/plans.ts";
@@ -51,10 +51,10 @@ const D1 = ids.thing("d1", SessionDefaultsKind);
 const D2 = ids.thing("d2", SessionDefaultsKind);
 
 /** A machine and a model's provider every seeded choice names. */
-const AT = { machine: ids.thing("m1", MachineV1), folder: ids.folder("/w") } as const;
+const AT = { machine: ids.thing("m1", Machine), folder: ids.folder("/w") } as const;
 /** The person whose recent folders the seeded makes and moves write. */
 const ANN = ids.person("ann");
-const MODEL = { provider: ids.thing("p1", ModelProviderV2), model: ids.model("m"), thinking: "off" } as const;
+const MODEL = { provider: ids.thing("p1", ModelProvider), model: ids.model("m"), thinking: "off" } as const;
 
 describe("the plans of the agent thing's store's reads", () => {
 	it("search their index or the key, and never sort", async () => {

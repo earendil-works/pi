@@ -37,7 +37,7 @@ import {
 	reconnectMachine,
 	scratchRootOf,
 } from "../contract.server.ts";
-import { type MachineId, MachineV1, ThisDevice } from "../contract.ts";
+import { Machine, type MachineId, ThisDevice } from "../contract.ts";
 import environmentsServer from "../server.ts";
 import { deviceUploads } from "../this-device.ts";
 
@@ -87,7 +87,7 @@ async function thisDevice(server: KindServer<typeof ThisDevice>): Promise<Machin
 	const one = await server.host.get(OneThing, { kind: ThisDevice.name }, context);
 	const found = await until(one.thing, (thing) => thing !== "", within("This device", context));
 	one.release();
-	return ids.thing(found, MachineV1);
+	return ids.thing(found, Machine);
 }
 
 /** This device's host, reached through the keeper as server code reaches it in Pi. */

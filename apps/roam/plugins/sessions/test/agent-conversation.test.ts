@@ -19,28 +19,22 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import type { Message } from "@earendil-works/pi-ai";
 import {
 	AssistantEntry,
-	bytes,
 	CompactionEntry,
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	isChordError,
-	method,
-	obj,
 	type PiRoamPrincipal,
 	type RefState,
-	Session,
-	SessionId,
+	type SessionId,
 	SystemEntry,
-	str,
 	UserEntry,
-	unknown,
 	until,
 	type WithTicks,
 	withCancel,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { ConversationKey, conversationKey, INPUT_ENTRY, inputChat } from "@earendil-works/pi-roam/v1/harness";
+import { conversationKey, INPUT_ENTRY, inputChat } from "@earendil-works/pi-roam/v1/harness";
 import { ids, ROOT_CONVERSATION, refused, within } from "@earendil-works/pi-roam/v1/testing";
 import {
 	type CompactionStatus,
@@ -69,12 +63,9 @@ import {
 	type AgentThingId,
 	type ChatData,
 	ChatEntry,
-	EntriesPage,
-	EntriesQuery,
-	ImageRef,
+	type EntriesPage,
 	type ImageReference,
 } from "../contract.ts";
-import { sessionsPlugin } from "../plugin.ts";
 import { StopsDoc } from "../stop.ts";
 import { type SessionsServer, sessionsServer } from "./sessions.ts";
 
@@ -1003,41 +994,6 @@ describe("cancelling a running compaction", () => {
 			assert.deepEqual(answerTexts(await viewWith(feed, 1, ctx)), ["one"], "the run answered");
 		});
 		run.resolve();
-	});
-});
-
-// Astra, ERNDL-1496 review round 1 (must 1): `submit` took `{ text }` before it took `{ parts }`; a page from before
-// must not reach the new worker with the old shape.
-describe("an older holder", () => {
-	it("a holder of version 1 (submit with text) is told contract_mismatch, never served", async () => {
-		const ann = await s.n.person("Ann");
-		// Version 1 as it was.
-		const old = sessionsPlugin.remote("agent-conversation", {
-			version: 1,
-			params: { session: SessionId, conversation: ConversationKey },
-			hostAddress: ({ session }) => Session({ session }),
-			admission: obj({}),
-			state: { view: unknown() },
-			methods: {
-				entries: method(EntriesQuery, EntriesPage),
-				image: method(ImageRef, bytes()),
-				submit: method(obj({ text: str({ min: 1, max: 1_000_000 }), requestId: str({ min: 1, max: 200 }) })),
-				abort: method(),
-			},
-			ticks: {
-				read: { gives: ["view", "entries", "image"] },
-				send: { gives: ["submit"] },
-				stop: { gives: ["abort"] },
-			},
-		});
-		await assert.rejects(
-			w.host.root(
-				(ctx) => ctx.get(old, { session, conversation: ROOT_CONVERSATION }, { readyTimeout: 2000 }),
-				context,
-				{ principal: ann },
-			),
-			(error) => isChordError(error, "contract_mismatch"),
-		);
 	});
 });
 

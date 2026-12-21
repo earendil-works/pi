@@ -6,7 +6,7 @@
 // with a person's typing; exact replacements, each old text exactly once, else nothing written; followed live across a
 // reload of the plugin), size (2 MiB of UTF-8, counted in bytes, for a server edit; a person's typing bounded in code
 // units), a released document collected, and a send's refusals here (not a person, a document living in no session;
-// the rest end to end in `send.test.ts`). The old versions' seed and the restart: `old-store.test.ts`.
+// the rest end to end in `send.test.ts`).
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";

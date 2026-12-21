@@ -51,7 +51,7 @@ afterEach(async () => {
  */
 function secretsOf(dataDir: string, account: ThingId): readonly number[] {
 	using db = new DatabaseSync(join(dataDir, "server", "store.sqlite"), { readOnly: true });
-	return ["pi.things.store:pi.things.secrets", "pi.secrets.encrypted-value-store:pi.secrets.encrypted-values"].map(
+	return ["pi.things.store:pi.things.records", "pi.secrets.encrypted-value-store:pi.secrets.encrypted-values"].map(
 		(table) => (db.prepare(`SELECT COUNT(*) AS n FROM "${table}" WHERE thing = ?`).get(account) as { n: number }).n,
 	);
 }

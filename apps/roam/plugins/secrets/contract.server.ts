@@ -49,9 +49,7 @@ export type Sealed = Static<typeof Sealed>;
  * cannot hold this contract.
  */
 export const Secrets = secretsPlugin.local("secrets", {
-	// 2: `keepOnly`; `retire` is the plugin's own. 3: `seal`, `unseal`, and `keepOnly` keeps several (`tokens`).
-	// 4: `stageRecoveryKey`, `unstageRecoveryKey`.
-	version: 4,
+	version: 1,
 	params: {},
 	members: {
 		/** Stores `value` for `thing` using Pi's primary key vault and returns its opaque token. */

@@ -10,7 +10,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { constant, BACKGROUND_CONTEXT as context, type ThingId, type WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { MachineV1 } from "@earendil-works/pi-roam/v1/environments";
+import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import { RadiusAccount } from "@earendil-works/pi-roam/v1/radius";
 import { FIRST_DEFAULTS, SessionDefaultsKind } from "@earendil-works/pi-roam/v1/sessions";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
@@ -70,7 +70,7 @@ const DEFAULTS = standIn(SessionDefaultsKind, ({ answer }) => ({
 			...FIRST_DEFAULTS,
 			location: {
 				kind: "folder",
-				location: { machine: ids.thing("local", MachineV1), folder: ids.folder("/work") },
+				location: { machine: ids.thing("local", Machine), folder: ids.folder("/work") },
 			},
 		}),
 	setFields: (args, ctx) => answer("setFields", args, ctx),

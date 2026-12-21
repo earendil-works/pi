@@ -15,8 +15,8 @@ import {
 	sessionOf,
 	until,
 } from "@earendil-works/pi-roam/v1";
-import { type MachineId, MachineV1, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
-import { ModelProviderV2 } from "@earendil-works/pi-roam/v1/providers";
+import { Machine, type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import { OneThing } from "@earendil-works/pi-roam/v1/server";
 import { ids, refused, testModelProvider, within } from "@earendil-works/pi-roam/v1/testing";
 import { kindHooks } from "../../../test/things/kind-hooks.ts";
@@ -33,7 +33,7 @@ let root: string;
 beforeEach(async () => {
 	s = await sessionsServer(context, [...(await withMachines(context)), ...(await withModels(context))]);
 	const one = await s.n.host.get(OneThing, { kind: ThisDevice.name }, context);
-	device = ids.thing(await until(one.thing, (id) => id !== "", within("This device", context)), MachineV1);
+	device = ids.thing(await until(one.thing, (id) => id !== "", within("This device", context)), Machine);
 	one.release();
 	root = await s.folder("");
 });
@@ -90,7 +90,7 @@ describe("a person's recent folders", () => {
 			await counted(held, 2, ctx);
 			assert.deepEqual(names(await shown(held, ctx)), ["/c", "/a"]);
 		});
-		await recent(ann, ids.thing("box", MachineV1), async (held, ctx) =>
+		await recent(ann, ids.thing("box", Machine), async (held, ctx) =>
 			assert.deepEqual(names(await shown(held, ctx)), []),
 		);
 	});
@@ -117,7 +117,7 @@ describe("a person's recent folders", () => {
 		const ann = await s.n.person("Ann");
 		const provider = ids.thing(
 			await testModelProvider({ host: s.n.host }, { workspace: s.n.pi, by: ann }, context),
-			ModelProviderV2,
+			ModelProvider,
 		);
 		for (const folder of ["/a", "/b", "/c", "/d", "/e"]) await make(ann, folder);
 		await refused(

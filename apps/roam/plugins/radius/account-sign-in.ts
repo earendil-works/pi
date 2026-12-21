@@ -84,9 +84,7 @@ export type CarriedSignIn = Static<typeof CarriedSignIn>;
  * are a restore's carry-over (`restore-carry-over.ts`).
  */
 export const RadiusAccountSignIn = radiusPlugin.local("account-sign-in", {
-	// 3: `carried`, `carriedHeld`, `adopt`. 4: the commands' sign-in by browser (`startCommandSignIn`'s `way`). 5:
-	// `account`'s `user` may be `null` (Radius named nobody).
-	version: 5,
+	version: 1,
 	params: {},
 	members: {
 		account: AccountState,
@@ -144,10 +142,7 @@ type State = Static<typeof State>;
  */
 const Kept = radiusPlugin.document("global-sign-in", {
 	schema: obj({ state: State, consumed: union([str(), nul()]) }),
-	// 2: `consumed`.
-	version: 2,
-	// The one older version, 1, is `{ state }` with this `State`, checked by its schema as it was written: read as is.
-	migrate: (old) => ({ state: (old as { state: State }).state, consumed: null }),
+	version: 1,
 	initial: () => ({ state: { kind: "signedOut" as const }, consumed: null }),
 	persist: true,
 	checkpointWhen: () => true,

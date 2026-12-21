@@ -17,7 +17,7 @@ import {
 	reportError,
 	withCancel,
 } from "@earendil-works/pi-roam/v1";
-import { MachineV1 } from "@earendil-works/pi-roam/v1/environments";
+import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import { type ConversationKey, conversationKey, type Location } from "@earendil-works/pi-roam/v1/harness";
 import type { ConversationId, ExecutionEnv } from "@earendil-works/pi-roam/v1/worker";
 import type { Holding, InterfaceHeld, OpenHarness } from "@earendil-works/pi-roam/v1/worker/harness";
@@ -200,10 +200,10 @@ export class AgentsLoads {
 	#machineName({ machine }: Location): string | undefined {
 		for (const things of this.#held?.value?.things.values() ?? []) {
 			for (const held of things) {
-				// A kind implementing `MachineV1` has the interface's members, its name among them, which `HeldThing`'s
+				// A kind implementing `Machine` has the interface's members, its name among them, which `HeldThing`'s
 				// reference of any kind can't show.
-				if (held.thing === machine && held.implements === MachineV1.name)
-					return (held as unknown as InterfaceHeld<typeof MachineV1>).ref.name.value;
+				if (held.thing === machine && held.implements === Machine.name)
+					return (held as unknown as InterfaceHeld<typeof Machine>).ref.name.value;
 			}
 		}
 		return undefined;

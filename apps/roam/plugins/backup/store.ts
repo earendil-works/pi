@@ -11,26 +11,22 @@ import {
 	checkValue,
 	EpochMs,
 	eq,
-	evolveTable,
 	type FacetHost,
 	int,
 	invalid,
 	type JsonValue,
 	json,
-	lit,
 	method,
 	NO_TIME,
 	ne,
 	nul,
 	obj,
-	oneOf,
 	opt,
 	type PiRoamPrincipal,
 	type Problem,
 	queries,
 	query,
 	SessionId,
-	type Static,
 	str,
 	type TableItem,
 	type Tx,
@@ -48,7 +44,7 @@ import {
 	Counts,
 	TargetChoice,
 } from "./contract.ts";
-import { messages, stoppedMessage } from "./messages.ts";
+import { messages } from "./messages.ts";
 import { SessionBackupRow, StateKind } from "./own.ts";
 import { backupPlugin } from "./plugin.ts";
 import { BackupTargets, type BackupTargetType, openChoice } from "./targets.ts";
@@ -58,8 +54,7 @@ import { BackupTargets, type BackupTargetType, openChoice } from "./targets.ts";
  * state at the chosen target.
  */
 export const BackupStore = backupPlugin.local("store", {
-	// 2: a state is a target's (`report`'s `target`, the queries' `target`), and says why as a problem.
-	version: 2,
+	version: 1,
 	params: {},
 	members: {
 		/** Whether the Pi is backed up: every session and the server's own store. */
@@ -135,49 +130,24 @@ const Targets = backupPlugin.table("target", {
 const PI = { slot: "pi" };
 
 /**
- * Where a store's backup stood, as version 1 of the sessions table stored it: why it retries or stopped as an English
- * sentence (`error`). Kept for the table's history and its migration (`stateOfV1`).
+ * One row per session whose upload began here, keyed by the session: its state at a target (`target`, the chosen
+ * target's id when it was stored; `""` for a row with no state), missing until its first report, and `changedAt`, when
+ * its kind last changed. Written only when the state changes, never per report. `kind` is `state`'s kind as text,
+ * `none` without one, because the owner's list reads it through the index `by_target` (target, state and time), and a
+ * `json(...)` column has no index. A row of another target is no state at the chosen one: not counted, not listed.
  */
-const BackupStateV1 = union([
-	obj({ kind: lit("synced") }),
-	obj({ kind: lit("retrying"), error: str() }),
-	obj({ kind: lit("paused"), reason: oneOf("off", "no_target") }),
-	obj({
-		kind: lit("stopped"),
-		reason: oneOf("diverged", "behind", "refused", "invalid_target", "catch_up_failed"),
-		error: str(),
-	}),
-]);
-
-/** Where a store's backup stood, as version 1 stored it. */
-type BackupStateV1 = Static<typeof BackupStateV1>;
-
-/**
- * One row per session whose upload began here, keyed by the session: its state, missing until its first report, and
- * `changedAt`, when its kind last changed. Written only when the state changes, never per report. `kind` is `state`'s
- * kind as text, `none` without one, because the owner's list reads it through the index `by_state`, and a `json(...)`
- * column has no index. Version 1, kept as the history's base (and for the test that opens a store it wrote).
- */
-export const SessionsV1 = backupPlugin.table("sessions", {
+export const Sessions = backupPlugin.table("sessions", {
 	version: 1,
-	columns: { session: SessionId, kind: str(), state: opt(json(BackupStateV1, { version: 1 })), changedAt: EpochMs },
+	columns: {
+		session: SessionId,
+		kind: str(),
+		state: opt(json(BackupState, { version: 1 })),
+		changedAt: EpochMs,
+		target: str({ default: "" }),
+	},
 	key: ["session"],
-	indexes: { by_state: ["kind", "changedAt"] },
+	indexes: { by_target: ["target", "kind", "changedAt"] },
 });
-
-/**
- * The sessions' rows (see version 1 above), version 2: each state is a target's (`target`, the chosen target's id when
- * it was stored; `""` for a row with no state, and for the rows version 1 left, whose target nobody knows), listed by
- * target, state and time (`by_target`); and a state says why as a problem (`BackupState` version 2: a version 1 cell's
- * sentence becomes its details). A row of another target is no state at the chosen one: not counted, not listed.
- */
-export const Sessions = evolveTable(SessionsV1, (t) =>
-	t
-		.add("target", str({ default: "" }))
-		.json("state", json(BackupState, { version: 2, migrate: (old) => stateOfV1(old as BackupStateV1) }))
-		.dropIndex("by_state")
-		.index("by_target", ["target", "kind", "changedAt"]),
-);
 
 /**
  * How many sessions are in each state, kept as the rows change: in the same commit as the row whose state changes.
@@ -186,10 +156,8 @@ export const Sessions = evolveTable(SessionsV1, (t) =>
  */
 export const StateCounts = backupPlugin.document("counts", {
 	schema: Counts,
-	// 2: the chosen target's sessions only. Version 1's counts (every row whatever its target) migrate to none: its
-	// rows are no target's at the sessions table's version 2.
-	version: 2,
-	migrate: () => ({ ...NONE_COUNTED }),
+	// The chosen target's sessions only.
+	version: 1,
 	initial: () => ({ ...NONE_COUNTED }),
 	persist: true,
 	// One small value: a checkpoint each time keeps it a single row.
@@ -438,26 +406,6 @@ function sameProblem(a: Problem, b: Problem): boolean {
 		x.params.length === y.params.length &&
 		x.params.every((param, at) => param === y.params[at])
 	);
-}
-
-/**
- * A version 1 state as version 2 says it: its sentence becomes the details of the plugin's message for its kind and
- * reason (the target's own reason it lost is not recovered).
- */
-function stateOfV1(old: BackupStateV1): BackupState {
-	switch (old.kind) {
-		case "synced":
-		case "paused":
-			return old;
-		case "retrying":
-			return { kind: "retrying", problem: { message: messages.message("uploadFailed"), details: old.error } };
-		case "stopped":
-			return {
-				kind: "stopped",
-				reason: old.reason,
-				problem: { message: stoppedMessage(old.reason), details: old.error },
-			};
-	}
 }
 
 /** Moves one session from state `from` (`undefined`: not counted yet) to state `to` in `counts`. */

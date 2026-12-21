@@ -25,23 +25,11 @@ import {
 const DeliveryArgs = obj({ session: SessionId, delivery: RequestDeliveryReference, ...CHAINED });
 type DeliveryArgs = Static<typeof DeliveryArgs>;
 
-// 2: an elevation's end (`kind: "elevation"`, its row in `ElevationEnds`). A run of version 1 holds one of the kinds
-// version 1 had, each still taken with the same fields, so its adapter is the identity (nothing for a test to map).
 const RequestDeliveryJob = thingsPlugin.job("place-request", {
-	version: 2,
+	version: 1,
 	args: DeliveryArgs,
 	result: obj({}),
 	state: RetryState,
-	persist: { resume: "rerun" },
-	accepts: { 1: { args: (old) => old as DeliveryArgs, result: (old) => old as Record<string, never> } },
-});
-
-// v1/v2 included the answer in the arguments. Declare but do not accept those versions so Chord exposes their
-// blocked records without invoking them. A reload adapter would leave the original arguments on disk.
-const RetiredDeliveryJob = thingsPlugin.job("deliver-request", {
-	version: 3,
-	args: obj({}),
-	result: obj({}),
 	persist: { resume: "rerun" },
 });
 
@@ -68,7 +56,6 @@ export function serveRequestDeliveries(
 		choose(id: string, chosen: string, ctx: Ctx<PiRoamPrincipal>): Promise<string | undefined>;
 		resolve(args: DeliveryArgs, ctx: Ctx<PiRoamPrincipal>): Promise<SessionRequestDelivery | undefined>;
 		acknowledge(args: DeliveryArgs, result: SessionRequestDeliveryResult, ctx: Ctx<PiRoamPrincipal>): Promise<void>;
-		requeue(deliveries: RequestDeliveries, ctx: Ctx<PiRoamPrincipal>): Promise<void>;
 	},
 ): RequestDeliveries {
 	const bridge = self.registry(SessionDeliveries);
@@ -128,15 +115,5 @@ export function serveRequestDeliveries(
 			tx.start(job, args, { key: deliveryKey(args) });
 		},
 	};
-	const retired = self.job(RetiredDeliveryJob, { run: async () => ({}) });
-	// On reload, existing invocations may reach `blocked` after the new declaration goes live.
-	self.on(retired.running, async (_change, ctx) => {
-		const blocked = retired.running.value.filter(({ version, phase }) => version <= 2 && phase === "blocked");
-		if (blocked.length === 0) return;
-		// Commit the replacements before dropping the blocked records (and their retry state). If interrupted, starting
-		// them again is safe: the jobs and the conversation's submissions both keep their original dedupe keys.
-		await store.requeue(deliveries, ctx);
-		for (const { id } of blocked) await retired.abort(id, ctx);
-	});
 	return deliveries;
 }

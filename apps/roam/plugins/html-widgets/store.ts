@@ -12,7 +12,6 @@ import {
 	EpochMs,
 	epochNow,
 	eq,
-	evolveTable,
 	type FacetHost,
 	int,
 	invalid,
@@ -29,7 +28,6 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { assertDeltaOp, type DeltaOp } from "@earendil-works/pi-roam/v1/server";
 import {
-	ERROR_MAX,
 	ERRORS_MAX,
 	type ErrorReport,
 	ErrorReports,
@@ -52,8 +50,7 @@ import { htmlWidgetsPlugin } from "./plugin.ts";
 
 /** Every widget's versions and errors, keyed by the widget's thing id; its named queries and every write. */
 export const WidgetsStore = htmlWidgetsPlugin.local("store", {
-	// 2: `states` and `changeState`.
-	version: 2,
+	version: 1,
 	params: {},
 	members: {
 		/** Widget `widget`'s versions, the newest first; version `version` of it alone (`one`: none when it has none). */
@@ -107,27 +104,15 @@ const Versions = htmlWidgetsPlugin.table("versions", {
 	key: ["widget", "version"],
 });
 
-/** Version 1 of `Errors`: each error its text and when it first came (`{ text, at }`). */
-export const ErrorsV1 = htmlWidgetsPlugin.table("errors", {
+/**
+ * One row per widget whose newest version reported something, each error its kind and who reported it (`WidgetError`);
+ * a new version removes it.
+ */
+const Errors = htmlWidgetsPlugin.table("errors", {
 	version: 1,
-	columns: {
-		widget: WidgetId,
-		version: int(),
-		errors: json(arr(obj({ text: str({ max: ERROR_MAX }), at: EpochMs })), { version: 1 }),
-	},
+	columns: { widget: WidgetId, version: int(), errors: json(arr(WidgetError), { version: 1 }) },
 	key: ["widget"],
 });
-
-/**
- * One row per widget whose newest version reported something; a new version removes it. Version 2: each error says its
- * kind and who reported it (`WidgetError`). Version 1 is its history's base only: no store kept this table at version 1
- * (its rows were the earlier plugin's, under another name), but stores record version 2 now, so both stay. Were version
- * 1's errors ever read, they would read as none: they name no reporter, and giving them one (the server's, trusted)
- * would tell the agent untrusted text came from trusted code.
- */
-const Errors = evolveTable(ErrorsV1, (t) =>
-	t.json("errors", json(arr(WidgetError), { version: 2, migrate: (): WidgetError[] => [] })),
-);
 
 /** Serves `WidgetsStore` on `host`. */
 export function serveStore(host: FacetHost<PiRoamPrincipal>): void {

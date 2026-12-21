@@ -23,7 +23,7 @@ the agent, from `harness-part.ts` (what a part and a tool are made of): `thingHa
 (`parent-move.ts`: a workspace's parent with Move), `hide-tools.ts`, `share-tools.ts`, `invite-tools.ts`,
 `group-tools.ts` (`place-with.ts`: a place's `Workspace` with the tick a tool needs; `list-reads.ts`: lists read for
 one call, a page of a paged one): the places and things tools, given through `pi.harness.places`
-(`places-kind.ts`), their cards in `web.tsx`), the agent tools pieces (`agent-tools-interface.ts`: `AgentToolsV1` and its
+(`places-kind.ts`), their cards in `web.tsx`), the agent tools pieces (`agent-tools-interface.ts`: `AgentTools` and its
 heading; `tool-switches.ts`, `tool-switches-server.ts`, `tool-switches-worker.ts`, `tool-switches-page.tsx`: the block
 of a kind that only switches tools; `managed-tools.ts`, `manage-row.tsx`: the `manage` switch's part, guard and row), `shown-things.ts` (what the agents show the people viewing the session: the worker's `Shows`, which `open`
 emits on and any part may, re-exposed as `ShownThings { session }`'s event, which the coding app's session frame
@@ -36,7 +36,7 @@ copy, like every built-in's contract): `thingTools`, `workspaceTools`, `thingHar
 with Pi Roam's `direct?` and `scope?`), `answered`, `getThing`, `getThingWith`, `makeAsAgents`, `makeWorkspaceAsAgents`,
 `inEffectAt`, `noPlace`, `ROLE_FIX`, `MAKER_NOTE`, `WORKSPACE_FROM`, `againWhen`, `againAll`, `switchedTools`,
 `switchesTools`, `managedPart`, `managedTools`, the types `SessionObjects`, `HeldThing` and `KindToolsDeclaration`. The
-agent tools' other pieces: `AgentToolsV1`, `toolSwitches`, `switchesValue`, `switchOf`, `MANAGE`, `CodemodeKind`,
+agent tools' other pieces: `AgentTools`, `toolSwitches`, `switchesValue`, `switchOf`, `MANAGE`, `CodemodeKind`,
 `PlacesToolsKind` from `/v1/harness`; `serveToolSwitches` from `/v1/server/harness`; `switchesPage`, `ManageRow`,
 `LimitRow` from `/v1/web/harness`. From the base's `@earendil-works/pi-roam/v1/worker` (the worker loads one instance):
 `chord`, `hold`, and Durable's values (`hook`, `ToolTask`, `defineExtension`, `section`). Schemas (`obj`, `str`, `opt`,
@@ -447,7 +447,7 @@ step together, queued follow-ups one next run: two subagents' reports are read i
 
 Every set of tools a part gives the agents is given by a thing, so a place can switch each tool off (an acting kind's
 tools are installed always, an agent tools kind's own make/config/switch/configure among them, each gated by its
-switches where they apply). A kind that gives tools implements the agent tools interface (`AgentToolsV1` from `/v1/harness`, no members):
+switches where they apply). A kind that gives tools implements the agent tools interface (`AgentTools` from `/v1/harness`, no members):
 a place's Settings shows all of them under one heading, "Agent tools", as it shows model providers under theirs. Each
 is an `override` kind seeded in Pi: the nearest held with Use decides, a place overrides Pi's (Override here) or hides
 it (none of its tools there), and a quiet place holds none.
@@ -492,12 +492,10 @@ Make stages all choices together and keeps its checkboxes fixed while the form s
 `switchesPage` also takes `more`, a component given the Settings part's props and drawn after the switches: the agent
 to agent kind's session inbox, shown where its thing's face is opened at a session.
 
-A tool added later is a switch more, and the switches are in the kind's schemas and its value's: the kind's next
-version (`Kind.evolve` with `switchSchemas(TOOLS)`'s `Tool` and `Disabled`: `state("disabled", Disabled)`,
-`method("switchTool", …)`, its `input`), the value at the next version (`switchesValue(TOOLS, { version: 2, migrate })`:
-an older value is a list of switches the new version knows, kept as it is), and `serveToolSwitches`' `older` naming
-each earlier version's switches, so a holder of one reads and is answered those alone (`plugins/control/contract.ts`,
-`plugin-tools.ts`; its test opens a store version 1 wrote).
+A tool added later is a switch more, and the switches are in the kind's schemas (`switchSchemas(TOOLS)`'s `Tool` and
+`Disabled`) and its value's (`switchesValue(TOOLS)`), so adding one changes both: the kind's next version
+(`Kind.evolve`: `state("disabled", Disabled)`, `method("switchTool", …)`, its `input`) and the value's, with a
+`migrate` (an older value is a list of switches the new version knows, kept as it is; [data.md](data.md)).
 
 `switchedTools` follows the switches, not only the grant: a flip gives the part again, so the next request lacks the
 tool, and a call is checked again (its thing still the nearest, Use held, its switch on now). A section that must stay

@@ -672,7 +672,7 @@ describe("Locate, served by the World", () => {
 		const bob = await person("Bob", pi);
 		for (const managedBy of [
 			{ kind: "people" },
-			{ kind: "provider", name: "radius" },
+			{ kind: "plugin", plugin: ids.plugin("pi.sign-in"), name: "radius" },
 			{ kind: "plugin", plugin: ids.plugin("test.maker") },
 		] as const) {
 			const group = await store.makeGroup({ name: "Crew", managedBy }, context);

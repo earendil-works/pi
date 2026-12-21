@@ -31,7 +31,6 @@ import { type ServerHooks, Things, thingInterface, thingServer } from "@earendil
 import { ids, refused, thingsStore } from "@earendil-works/pi-roam/v1/testing";
 import { ThingRequest } from "@earendil-works/pi-roam/v1/worker";
 import { ThingRequestForm } from "../../src/things/request-builtins.ts";
-import { SessionRequestsV1 } from "../../src/things/request-contract.ts";
 import { RequestStore } from "../../src/things/request-store.ts";
 import { TreeWrites } from "../../src/things/tree.ts";
 import { eventually } from "../until.ts";
@@ -545,9 +544,7 @@ describe("a worker's Make request", () => {
 		await as(worker, async (ctx) => {
 			await refused(ctx.get(Request, { request }), "forbidden");
 			const ref = await ctx.get(SessionRequests, { session });
-			const legacy = await ctx.get(SessionRequestsV1, { session });
 			const row = await ref.read({ request }, ctx);
-			assert.deepEqual(await legacy.read({ request }, ctx), row);
 			assert.deepEqual(row, {
 				request,
 				type: ThingRequest.name,

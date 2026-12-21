@@ -7,7 +7,6 @@
 import {
 	arr,
 	type Brand,
-	bool,
 	Caller,
 	EpochMs,
 	editor,
@@ -60,7 +59,7 @@ export const TEXT_MAX = 2_000;
  */
 export const TEXT_TOTAL_MAX = 500_000;
 
-/** The most items one call names (an add, a move, an erase, a send's selection). */
+/** The most items one call names (an add, a change, an erase, a restore). */
 export const ITEMS_PER_CALL = 500;
 
 /** The longest note a send carries, in characters. */
@@ -68,21 +67,6 @@ export const NOTE_MAX = 4_000;
 
 /** How far from the origin a board's coordinates go, either way: a board has no edge people meet. */
 export const REACH = 1_000_000;
-
-/**
- * The most snapshots a board keeps: a snapshot past it is refused until one is removed (no oldest dropped behind the
- * keeper's back). Small, so the board's list of them is read whole.
- */
-export const SNAPSHOTS_MAX = 50;
-
-/**
- * The most bytes a board's snapshots take together (their items as JSON, 50 MiB): an ordinary board's snapshot is a
- * few hundred kilobytes at most, so this only stops copies of full boards from filling the store.
- */
-export const SNAPSHOT_BYTES_MAX = 50 * 1024 * 1024;
-
-/** The longest name a snapshot takes, in characters. */
-export const SNAPSHOT_NAME_MAX = 200;
 
 /** A coordinate on the board, in board units: x grows to the right, y down. */
 export const Coordinate = num({ min: -REACH, max: REACH });
@@ -251,31 +235,6 @@ export const Motion = union([
 /** What everyone holding the board sees move (see `Motion`). */
 export type Motion = Static<typeof Motion>;
 
-/** A snapshot's own id: the server's (`uuidv7()`), so a board's snapshots sort by when they were taken. */
-export type SnapshotId = Brand<string, "pi.canvas.snapshot">;
-export const SnapshotId = str<SnapshotId>({ min: 1, max: 64 });
-
-/** A snapshot's name: what it was kept for ("Before the review"). */
-export const SnapshotName = str({ min: 1, max: SNAPSHOT_NAME_MAX });
-
-/** A snapshot as the board lists it: its id, its name, when and by whom it was taken, and how many items it holds. */
-export const Snapshot = obj({ snapshot: SnapshotId, name: str(), takenAt: EpochMs, by: Caller, items: int() });
-
-/** A snapshot as the board lists it (see `Snapshot`). */
-export type Snapshot = Static<typeof Snapshot>;
-
-/** A snapshot read whole: as listed, with its items as they were when it was taken, by `z`. */
-export const SnapshotRead = obj({
-	snapshot: SnapshotId,
-	name: str(),
-	takenAt: EpochMs,
-	by: Caller,
-	items: arr(Item),
-});
-
-/** A snapshot read whole (see `SnapshotRead`). */
-export type SnapshotRead = Static<typeof SnapshotRead>;
-
 /** One open view of a board: an id its page mints each time a view of the board mounts. */
 export type TabId = Brand<string, "pi.canvas.tab">;
 export const TabId = str<TabId>({ min: 1, max: 64, pattern: "^[A-Za-z0-9_-]+$" });
@@ -297,21 +256,12 @@ export const Viewer = obj({
 /** One open view of a board (see `Viewer`). */
 export type Viewer = Static<typeof Viewer>;
 
-/** What a person sends the agent: the items they selected, or a region of the board. */
-export const Selection = union([
-	obj({ kind: lit("items"), items: arr(ItemId, { min: 1, max: ITEMS_PER_CALL }) }),
-	obj({ kind: lit("region"), region: Rect }),
-]);
-
-/** What a person sends the agent (see `Selection`). */
-export type Selection = Static<typeof Selection>;
-
 /**
- * What a person sends to the agent of the session the board lives in: their selection, an optional note, and an id
- * the page chose (a retried send with the same id is placed once).
+ * What a person sends to the agent of the session the board lives in: what their view shows (`region`), an optional
+ * note, and an id the page chose (a retried send with the same id is placed once).
  */
 export const SendArgs = obj({
-	selection: Selection,
+	region: Rect,
 	note: opt(str({ min: 1, max: NOTE_MAX })),
 	// The server places it as `<board>:<id>`, within the 200 characters an input's request id may have.
 	requestId: str({ min: 1, max: 160 }),
@@ -342,16 +292,20 @@ export const BoardView = canvasPlugin.view("board");
 export const CanvasSend = canvasPlugin.entry<CanvasSendData>("send");
 
 /**
- * A board (version 1; `BoardKind` below is the current version). Read looks: the items (`items`, the whole board), who
- * has it open (`here`), what moves (`motion`), one's own cursor shown to the others (`point`), and a selection sent to
- * the agent of the session the board lives in (`send`, by the calling person). Draw includes Read and changes the
- * board: `add`, then `transform`, `restyle`, `retext`, `reorder` and `erase` (anyone's items: a shared sketch), each
- * changing only what it names on the rows as stored and answering what it applied; and `sketch`, showing the others
- * what one draws or drags as it happens. Wipe, people's and Admin's, clears the board (`clear`). Snapshots are kept
- * copies of the board at a moment people want to remember, read only: Read lists them and reads one whole; Snapshot,
- * Admin's, takes and removes them. Nothing restores one onto the board.
+ * A board. Read looks: the items (`items`, the whole board), who has it open (`here`), what moves (`motion`), one's own
+ * cursor shown to the others (`point`), the board read now (`readItems`: the items in `region`, past stacking position
+ * `after`, the first `first` of them and how many more follow, filtered on the server so a page sends only itself, what
+ * an agent's tool reads without following the list), and what the caller's view shows sent to the agent of the session
+ * the board lives in (`send`, by the calling person). Draw includes Read and changes the board: `add`, `change` (any of
+ * a box's fields, a look's, a text's words, all in one transaction, so a field left out is never written back over
+ * someone's change) and `erase` (anyone's items: a shared sketch), each changing only what it names on the rows as
+ * stored and answering what it applied; `restore`, putting erased items back, each exactly as it was before its erase
+ * (its author, its place in the stacking order) and only while it is still gone, so two people undoing one erase
+ * restore it once, and an item someone added again under its id stays theirs; and `sketch`, showing the others what one
+ * draws or drags as it happens. Wipe, people's and Admin's, clears the board (`clear`; a clear keeps nothing to
+ * restore).
  */
-const BoardKindV1 = canvasPlugin.thing("board", {
+export const BoardKind = canvasPlugin.thing("board", {
 	version: 1,
 	make: { atLeast: editor },
 	state: {
@@ -359,8 +313,6 @@ const BoardKindV1 = canvasPlugin.thing("board", {
 		items: listOf(Item),
 		/** Who has the board open now where the caller sees it, one row per open view. */
 		here: arr(Viewer),
-		/** The board's snapshots, the oldest first: read whole (`SNAPSHOTS_MAX` bounds them). */
-		snapshots: listOf(Snapshot),
 	},
 	events: { motion: Motion },
 	methods: {
@@ -370,128 +322,45 @@ const BoardKindV1 = canvasPlugin.thing("board", {
 		sketch: method(Sketch),
 		/** Adds items, drawn now by the caller; answers the ids taken (an id already on the board is taken as it is). */
 		add: method(obj({ items: arr(NewItem, { min: 1, max: ITEMS_PER_CALL }) }), arr(ItemId)),
-		/** Moves, resizes or rotates items; answers those applied (an erased one is skipped). */
-		transform: method(obj({ placements: arr(Placement, { min: 1, max: ITEMS_PER_CALL }) }), arr(ItemId)),
-		/** Changes items' look, only the fields given; answers those applied. */
-		restyle: method(obj({ items: arr(ItemId, { min: 1, max: ITEMS_PER_CALL }), style: StylePatch }), arr(ItemId)),
-		/** Changes a text's words; answers whether it was there to change. Refused for an item that is no text. */
-		retext: method(obj({ item: ItemId, text: str({ min: 1, max: TEXT_MAX }) }), bool()),
-		/** Brings items to the front or sends them to the back, in the order given; answers those applied. */
-		reorder: method(
-			obj({ items: arr(ItemId, { min: 1, max: ITEMS_PER_CALL }), to: oneOf("front", "back") }),
-			arr(ItemId),
-		),
 		/** Removes items, anyone's; answers those removed. */
 		erase: method(obj({ items: arr(ItemId, { min: 1, max: ITEMS_PER_CALL }) }), arr(ItemId)),
 		/** Removes every item of the board. */
 		clear: method(),
-		/** Snapshot `snapshot` whole, its items as they were when it was taken. Refused for one the board doesn't have. */
-		readSnapshot: method(obj({ snapshot: SnapshotId }), SnapshotRead),
-		/** Keeps a copy of the board as it is now under `name`; answers its id. Refused past `SNAPSHOTS_MAX`. */
-		takeSnapshot: method(obj({ name: SnapshotName }), SnapshotId),
-		/** Removes snapshot `snapshot` (nothing for one already gone). */
-		removeSnapshot: method(obj({ snapshot: SnapshotId })),
-		/** Delivers the calling person's selection to the main agent of the session the board lives in. */
+		/** Delivers the calling person's view of the board to the main agent of the session the board lives in. */
 		send: method(SendArgs, nul()),
-	},
-	ticks: {
-		// Sending comes with looking: what a person may send is decided by the session's agent (`send` checks Send
-		// there), so a reader who may not prompt that agent sends nothing.
-		read: {
-			label: messages.message("tickRead"),
-			gives: ["items", "here", "motion", "point", "send", "snapshots", "readSnapshot"],
-			atLeast: viewer,
-		},
-		// An editing tick gives the reading one (target §3): nobody draws on a board they can't see.
-		draw: {
-			label: messages.message("tickDraw"),
-			gives: ["read", "add", "transform", "restyle", "retext", "reorder", "erase", "sketch"],
-			atLeast: participant,
-		},
-		// Admin's (no `atLeast`), people's: clearing takes everyone's work at once, and an agent never does.
-		wipe: { label: messages.message("tickWipe"), for: "people", gives: ["read", "clear"] },
-		// Admin's (no `atLeast`): which moments of a board are kept is its admins' call.
-		snapshot: { label: messages.message("tickSnapshot"), gives: ["read", "takeSnapshot", "removeSnapshot"] },
-	},
-	input: obj({}),
-});
-
-/**
- * Version 2 of the board kind: Read reads the board now (`readItems`: the items in `region`, past stacking position
- * `after`, the first `first` of them and how many more follow, filtered on the server so a page sends only itself) and
- * lists its snapshots now (`listSnapshots`), what an agent's tool reads without following the lists; Draw changes items
- * by what each change names (`change`: any of a box's fields, a look's, a text's words, all in one transaction, so a
- * field left out is never written back over someone's change). Version 1's holders are refused (`server.ts` accepts
- * none): no released Pi had it.
- */
-const BoardKindV2 = BoardKindV1.evolve((e) =>
-	e
-		.addMethod(
-			"readItems",
+		/** The items in `region` past stacking position `after`, the first `first` of them, and how many more follow. */
+		readItems: method(
 			obj({
 				region: opt(Rect),
 				after: opt(int()),
 				first: opt(int({ min: 1, max: ITEMS_MAX })),
 			}),
 			obj({ items: arr(Item), more: int() }),
-		)
-		.addMethod("listSnapshots", obj({}), arr(Snapshot))
-		.addMethod("change", obj({ changes: arr(ItemChange, { min: 1, max: ITEMS_PER_CALL }) }), arr(ItemId))
-		.changeTick("read", {
-			gives: ["items", "here", "motion", "point", "send", "snapshots", "readSnapshot", "readItems", "listSnapshots"],
-		})
-		.changeTick("draw", {
-			gives: ["read", "add", "transform", "restyle", "retext", "reorder", "erase", "sketch", "change"],
-		}),
-);
-
-/**
- * Version 3 of the board kind: Draw puts erased items back (`restore`): each exactly as it was before its erase (its
- * author, its place in the stacking order), and only while it is still gone, so two people undoing one erase restore it
- * once, and an item someone added again under its id stays theirs. A clear keeps nothing to restore. Version 2's
- * holders are refused: the page and the worker ship with the server.
- */
-const BoardKindV3 = BoardKindV2.evolve((e) =>
-	e
-		.addMethod("restore", obj({ items: arr(ItemId, { min: 1, max: ITEMS_PER_CALL }) }), arr(ItemId))
-		.changeTick("draw", {
-			gives: ["read", "add", "transform", "restyle", "retext", "reorder", "erase", "sketch", "change", "restore"],
-		}),
-);
-
-/** What a person sends the agent, version 4 on: what their view shows (`region`) and a note. */
-export const SendArgsV4 = obj({
-	region: Rect,
-	note: opt(str({ min: 1, max: NOTE_MAX })),
-	// The server places it as `<board>:<id>`, within the 200 characters an input's request id may have.
-	requestId: str({ min: 1, max: 160 }),
+		),
+		/** Changes items by what each change names, in one transaction; answers those applied. */
+		change: method(obj({ changes: arr(ItemChange, { min: 1, max: ITEMS_PER_CALL }) }), arr(ItemId)),
+		/** Puts erased items back as they were before their erase, those still gone; answers those restored. */
+		restore: method(obj({ items: arr(ItemId, { min: 1, max: ITEMS_PER_CALL }) }), arr(ItemId)),
+	},
+	ticks: {
+		// Sending comes with looking: what a person may send is decided by the session's agent (`send` checks Send
+		// there), so a reader who may not prompt that agent sends nothing.
+		read: {
+			label: messages.message("tickRead"),
+			gives: ["items", "here", "motion", "point", "send", "readItems"],
+			atLeast: viewer,
+		},
+		// An editing tick gives the reading one (target §3): nobody draws on a board they can't see.
+		draw: {
+			label: messages.message("tickDraw"),
+			gives: ["read", "add", "erase", "sketch", "change", "restore"],
+			atLeast: participant,
+		},
+		// Admin's (no `atLeast`), people's: clearing takes everyone's work at once, and an agent never does.
+		wipe: { label: messages.message("tickWipe"), for: "people", gives: ["read", "clear"] },
+	},
+	input: obj({}),
 });
-
-/** What a person sends (see `SendArgsV4`). */
-export type SendArgsV4 = Static<typeof SendArgsV4>;
-
-/**
- * Version 4 of the board kind: what no page or tool calls goes. Snapshots (the Snapshot tick, `snapshots`,
- * `takeSnapshot`, `readSnapshot`, `removeSnapshot`, `listSnapshots`), the Draw methods `change` covers (`transform`,
- * `restyle`, `retext`, `reorder`), and the item selection of `send`: a person sends what their view shows, a region.
- * Version 3's holders are refused: the page and the worker ship with the server.
- */
-export const BoardKind = BoardKindV3.evolve((e) =>
-	e
-		.removeTick("snapshot")
-		.removeState("snapshots")
-		.removeMethod("takeSnapshot")
-		.removeMethod("readSnapshot")
-		.removeMethod("removeSnapshot")
-		.removeMethod("listSnapshots")
-		.removeMethod("transform")
-		.removeMethod("restyle")
-		.removeMethod("retext")
-		.removeMethod("reorder")
-		.args("send", SendArgsV4)
-		.changeTick("read", { gives: ["items", "here", "motion", "point", "send", "readItems"] })
-		.changeTick("draw", { gives: ["read", "add", "erase", "sketch", "change", "restore"] }),
-);
 
 /** How many erased items a board keeps to restore: the oldest erased goes first past it. */
 export const ERASED_MAX = 1_000;

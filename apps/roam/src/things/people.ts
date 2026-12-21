@@ -7,7 +7,6 @@ import {
 	type Brand,
 	EpochMs,
 	eq,
-	evolveTable,
 	GroupId,
 	int,
 	invalid,
@@ -31,9 +30,11 @@ import { THINGS } from "./callers.ts";
 import {
 	ManagedBy,
 	managedByKey,
+	type NamedSource,
 	type Source,
 	Source as SourceSchema,
 	sourceKey,
+	THINGS_PLUGIN,
 	takenByRemoveMember,
 } from "./contract.ts";
 import { InviteUses } from "./lists.ts";
@@ -124,11 +125,13 @@ export const OwnerMark = thingsPlugin.table("owner", {
  * picks their own name), until when (ms), how often it may be used (`uses`: a count or `unlimited`) and how often it
  * was (`used`), the group it joins too (`""`: none), who made it (`by`: a person or an agent, kept to check their Share
  * again at redemption, or an automated source, whose cleanup takes it), and for a one-use link redeemed by a new person
- * whose sign-in is not issued yet, that person (`redeemedBy`, `""`: none). Its secret is checked by its hash. By
- * expiry (the sweep), by maker (a source's or a removed person's cleanup), by workspace (a removed workspace's; Share's
- * links list), by target (a removed thing's), by group (a removed group's).
+ * whose sign-in is not issued yet, that person (`redeemedBy`, `""`: none), and its secret (`secret`, `""` for a link
+ * that kept none) so its Share holders can copy the link again (`Workspace.inviteLink`); redemption checks its hash.
+ * Never in the World's cache: read by key only. By expiry (the sweep), by maker (a source's or a removed person's
+ * cleanup), by workspace (a removed workspace's; Share's links list), by target (a removed thing's), by group (a
+ * removed group's).
  */
-export const InvitesV1 = thingsPlugin.table("invites", {
+export const Invites = thingsPlugin.table("invites", {
 	version: 1,
 	columns: {
 		invite: str<InviteId>(),
@@ -144,6 +147,7 @@ export const InvitesV1 = thingsPlugin.table("invites", {
 		by: json(SourceSchema, { version: 1 }),
 		byKey: SourceKey,
 		redeemedBy: PersonId,
+		secret: str({ default: "" }),
 	},
 	key: ["invite"],
 	indexes: {
@@ -154,12 +158,6 @@ export const InvitesV1 = thingsPlugin.table("invites", {
 		by_group: ["group"],
 	},
 });
-
-/**
- * Version 2 keeps the link's secret (`secret`, `""` for a link made before) so its Share holders can copy the link
- * again (`Workspace.inviteLink`); redemption still checks the hash. Never in the World's cache: read by key only.
- */
-export const Invites = evolveTable(InvitesV1, (t) => t.add("secret", str({ default: "" })));
 
 /** An invite link's target when it is the workspace itself. */
 export const NO_TARGET = "" as ThingId;
@@ -176,11 +174,14 @@ export function linkOpen(
 export type InviteId = Brand<string, "pi.things.invite">;
 
 const ENROLLMENT = "enrollment/";
-const ENROLLMENT_KEY = sourceKey({ kind: "provider", name: ENROLLMENT });
+const ENROLLMENT_KEY = sourceKey({ kind: "plugin", plugin: THINGS_PLUGIN, name: ENROLLMENT });
 
-/** The lifecycle source of people imported by a plugin's roster, not people it made for other reasons. */
+/**
+ * The lifecycle source of people imported by a plugin's roster, not people it made for other reasons: the things
+ * layer's named source `enrollment/<plugin>`.
+ */
 export function enrollmentSource(plugin: PluginName): Source {
-	return { kind: "provider", name: ENROLLMENT + plugin };
+	return { kind: "plugin", plugin: THINGS_PLUGIN, name: ENROLLMENT + plugin };
 }
 
 /** The plugin managing a roster-created person, as recorded on the person's row. */
@@ -290,7 +291,10 @@ export class PeopleWrites {
 		return null;
 	}
 
-	/** Takes `person` out of `group`: every row of theirs there but a provider's and a thing's (theirs to rewrite). */
+	/**
+	 * Takes `person` out of `group`: every row of theirs there but a plugin's named source's and a thing's (theirs to
+	 * rewrite).
+	 */
 	async removeMember(tx: Tx, { group, person }: { group: GroupId; person: PersonId }): Promise<null> {
 		const rows = query(GroupMembers).where((m) => and(eq(m.group, group), eq(m.person, person)));
 		for await (const row of tx.rows(this.#t.groupMembers, rows)) {
@@ -301,16 +305,15 @@ export class PeopleWrites {
 	}
 
 	/**
-	 * Replaces the groups sign-in provider `provider` put `person` in with the groups named `names` (one of the
-	 * provider's groups of a missing name is made, managed by the provider): the person's rows of the provider's source
-	 * (index `by_person`), and the provider's groups (index `by_manager`, few).
+	 * Replaces the groups the named source `source` (a sign-in provider's) put `person` in with the groups named `names`
+	 * (one of the source's groups of a missing name is made, managed by it): the person's rows of the source (index
+	 * `by_person`), and the source's groups (index `by_manager`, few).
 	 */
-	async setProviderGroups(
+	async setSourceGroups(
 		tx: Tx,
-		{ provider, person, groups: names }: { provider: string; person: PersonId; groups: readonly string[] },
+		{ source, person, groups: names }: { source: NamedSource; person: PersonId; groups: readonly string[] },
 	): Promise<null> {
 		await this.#mustBePerson(tx, person);
-		const source: Source = { kind: "provider", name: provider };
 		const key = sourceKey(source);
 		const manager = managedByKey(source);
 		const byName = new Map<string, GroupId>();

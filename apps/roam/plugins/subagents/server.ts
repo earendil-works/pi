@@ -20,9 +20,7 @@ const ON: Static<typeof Switch> = { enabled: true, disabled: [] };
 /** Each subagent tools thing's switches, by thing. */
 const Switches = subagentsPlugin.document("switches", {
 	schema: Switch,
-	// 2: `disabled`. Version 1's documents (`{ enabled }`, checked when written) had every other switch on.
-	version: 2,
-	migrate: (old) => ({ enabled: (old as { readonly enabled: boolean }).enabled, disabled: [] }),
+	version: 1,
 	keyed: true,
 	persist: true,
 	initial: () => ON,
@@ -33,8 +31,7 @@ const Switches = subagentsPlugin.document("switches", {
 
 /** The subagent tools things' switches and their writes. Server code of this plugin only: it checks no caller. */
 export const SubagentToolsStore = subagentsPlugin.local("switches-store", {
-	// 2: the switches' `disabled`, `set`'s fields each optional, `switchTool`.
-	version: 2,
+	version: 1,
 	params: {},
 	members: {
 		/** Thing `key`'s switches: `get` answers `undefined` until first written, `at` all on. */
@@ -89,8 +86,6 @@ export default defineFacet((host) => {
 			},
 		};
 	});
-	// Version 1 is served through the agent tools interface's mappings (its members need none): a holder of it, only code
-	// from before the switch, reads Use alone as the tool's permission until it reloads, which every apply makes it do.
 	thingServer(host, SubagentToolsKind, {
 		implement: ({ thing: subagentTools, self }) => {
 			const store = self.get(SubagentToolsStore, {});

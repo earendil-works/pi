@@ -21,7 +21,7 @@ import {
 	type Watchable,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { MachineId, MachineV1 } from "@earendil-works/pi-roam/v1/environments";
+import { Machine, MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { callerOfPrincipal, givesTo } from "@earendil-works/pi-roam/v1/server";
 import { ForwardCarriers } from "./contract.server.ts";
 import { Forward, ForwardStatus, ForwardsOn, type MachineForwards, type PortsId } from "./contract.ts";
@@ -111,7 +111,7 @@ function admitReader(
 	return self.derive([answers], ([given]) => {
 		const reads = Object.hasOwn(given, forwards) && given[forwards]!.ticks.includes("read");
 		const seen = Object.hasOwn(given, machine) ? given[machine]! : undefined;
-		if (!reads || seen === undefined || seen.implements !== MachineV1.name) return NOT_LET_IN;
+		if (!reads || seen === undefined || seen.implements !== Machine.name) return NOT_LET_IN;
 		if (last?.kind !== "allow" || last.value.kind !== seen.kind) last = allow({ kind: seen.kind });
 		return last;
 	});

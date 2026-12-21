@@ -277,12 +277,12 @@ const TEXT_STORE_VERSION = 1;
 /** The version of a declaration's keys document (`Keys`): its own, the log's and snapshot's staying where they are. */
 const TEXT_KEYS_VERSION = 1;
 
-/** The version of a declaration's store contract (its members): 2 tracks a thing's keyed texts. */
-const TEXT_STORE_CONTRACT_VERSION = 2;
+/** The version of a declaration's store contract (its members). */
+const TEXT_STORE_CONTRACT_VERSION = 1;
 
 /**
  * Where a thing's text of `key` is kept in the declaration's store: the thing's own text (key `""`) under the thing's
- * id, as it always was; a keyed one under `<thing>/<key>`.
+ * id; a keyed one under `<thing>/<key>`.
  */
 export function storedAs(thing: ThingId, key: string): ThingId {
 	// A store key is a string: a keyed text's is no thing's id, only a place in the store.

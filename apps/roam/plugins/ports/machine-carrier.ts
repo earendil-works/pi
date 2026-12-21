@@ -10,7 +10,7 @@ import {
 	type TableItem,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { type MachineId, MachineV1 } from "@earendil-works/pi-roam/v1/environments";
+import { Machine, type MachineId } from "@earendil-works/pi-roam/v1/environments";
 import type { Things } from "@earendil-works/pi-roam/v1/server";
 import { checkMachine } from "@earendil-works/pi-roam/v1/server/environments";
 import type { ForwardCarrier } from "./contract.server.ts";
@@ -26,7 +26,7 @@ export async function carrierFor(
 	context: Context,
 ): Promise<ForwardCarrier> {
 	const answer = await things.answerOf({ workspace, thing: machine, callerKey: callerKeyOf(caller) }, context);
-	const machineAnswer = answer !== null && answer.implements === MachineV1.name ? answer : undefined;
+	const machineAnswer = answer !== null && answer.implements === Machine.name ? answer : undefined;
 	checkMachine(machine, caller, machineAnswer);
 	const carrier = machineAnswer === undefined ? undefined : carriers.get(machineAnswer.kind)?.value;
 	if (carrier === undefined) {

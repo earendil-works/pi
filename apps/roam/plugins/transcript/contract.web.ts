@@ -501,7 +501,7 @@ export type EntryRendererEntry = {
 export const EntryRenderers = transcriptPlugin.registry<
 	readonly EntryRendererEntry[],
 	ReadonlyMap<string, TableItem<EntryRendererEntry>>
->("entry-renderers", { version: 2 }); // 2: a renderer gets `{ kind, data }` and `committed`, not the entry record
+>("entry-renderers", { version: 1 });
 
 /**
  * Draws the entries of `entry`'s kind with `Render` in every transcript (its data typed by the kind, never checked).
@@ -716,7 +716,7 @@ export type ToolCardEntry = { readonly tool: string; readonly card: ToolCard };
 export const ToolCards = transcriptPlugin.registry<
 	readonly ToolCardEntry[],
 	ReadonlyMap<string, TableItem<ToolCardEntry>>
->("tool-cards", { version: 2 });
+>("tool-cards", { version: 1 });
 
 /** Gives tool `tool`'s calls the card `card` in every transcript. */
 export function toolCard(self: FacetSelf, tool: string, card: ToolCard): void {
@@ -1129,12 +1129,10 @@ export type ComposerPart =
 	  };
 
 /** Every plugin's composer parts, by part name in plugin order (the first wins a name; a second is reported). */
-// 2: the button slots' `component` (it was `button`).
-// 3: the `attach` slot's `component` (it was `attacher`).
 export const ComposerParts = transcriptPlugin.registry<
 	readonly ComposerPart[],
 	ReadonlyMap<string, TableItem<ComposerPart>>
->("composer-parts", { version: 3 });
+>("composer-parts", { version: 1 });
 
 /** Contributes `part` to every composer that takes its slot. */
 export function composerPart(self: FacetSelf, part: ComposerPart): void {

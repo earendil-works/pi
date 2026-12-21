@@ -3,8 +3,7 @@
 // `info` for everyone let in (provider, its name, how it signed in, status, whether its models can be listed) and its
 // `models` list, never the credential; `authorize` only for agents with Use (a person and an agent without Use lack
 // it); `signInAgain` only with Manage (at Admin: its maker and the owner). Providers persists the Secrets token instead
-// of the credential; deleting the thing clears provider metadata before Things runs generic Secrets cleanup. A holder
-// of version 1 of the interface (a page from before) reads its info with no models.
+// of the credential; deleting the thing clears provider metadata before Things runs generic Secrets cleanup.
 
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -25,7 +24,7 @@ import { CredentialSignIns } from "@earendil-works/pi-roam/v1/server/auth";
 import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
 import { ids, refused, within } from "@earendil-works/pi-roam/v1/testing";
 import { eventually } from "../../../test/until.ts";
-import { builtInModelProviders, ModelProviderV2, type ProviderId } from "../contract.ts";
+import { builtInModelProviders, ModelProvider, type ProviderId } from "../contract.ts";
 import { ModelProviderStore } from "../own.server.ts";
 import { providersPlugin } from "../plugin.ts";
 import { own } from "./own-ids.ts";
@@ -90,7 +89,7 @@ describe("making a model provider", () => {
 			),
 			true,
 		);
-		assert.ok(s.w.rows("secrets").some((secret) => secret.thing === thing && secret.token === token));
+		assert.ok(s.w.rows("records").some((secret) => secret.thing === thing && secret.token === token));
 
 		const { info, models } = await holding(ann, s.pi, thing, async (ref) => {
 			const watch = await ref.models.watch(context);
@@ -157,7 +156,7 @@ describe("making a model provider", () => {
 								const signIn = await holdProviderSignIn(
 									s.host,
 									{
-										provider: ids.thing(thing, ModelProviderV2),
+										provider: ids.thing(thing, ModelProvider),
 										providerType: own.providerType("anthropic"),
 										flow: flowOf(Anthropic),
 										credential: { type: "api_key", key: "sk-faux-refused" },
@@ -170,7 +169,7 @@ describe("making a model provider", () => {
 							},
 							deleted: async (thing, ctx) => {
 								const store = await ctx.get(ModelProviderStore, {});
-								await store.remove({ provider: ids.thing(thing, ModelProviderV2) }, ctx);
+								await store.remove({ provider: ids.thing(thing, ModelProvider) }, ctx);
 							},
 						}),
 					),
@@ -188,7 +187,7 @@ describe("making a model provider", () => {
 			},
 			context,
 		);
-		const thing = ids.thing(await entered.promise, ModelProviderV2);
+		const thing = ids.thing(await entered.promise, ModelProvider);
 		try {
 			await s.things.setArchived({ parent: s.pi, workspace: workspace, archived: true }, context);
 			release.resolve();
@@ -200,7 +199,7 @@ describe("making a model provider", () => {
 		await eventually(
 			() => ({
 				metadata: storedProvider(s.w, thing),
-				secret: s.w.rows("secrets").some((row) => row.thing === thing),
+				secret: s.w.rows("records").some((row) => row.thing === thing),
 			}),
 			(state) => state.metadata === undefined && !state.secret,
 		);
@@ -290,14 +289,14 @@ describe("ticks", () => {
 			assert.equal(ref.signInAgain, undefined);
 		});
 		const before = storedProvider(s.w, thing);
-		const secretBefore = s.w.rows("secrets").find((secret) => secret.thing === thing);
+		const secretBefore = s.w.rows("records").find((secret) => secret.thing === thing);
 		assert.ok(before !== undefined && secretBefore !== undefined);
 		const again = await s.signIn(ann, flowOf(Anthropic), "api_key", "sk-second");
 		await holding(ann, ws, thing, async (ref) => ref.signInAgain!({ attempt: again }, context));
 		const after = storedProvider(s.w, thing);
 		assert.ok(typeof after?.token === "string" && typeof before.token === "string");
 		assert.notEqual(after.token, before.token, "sign-in again reused the old secret");
-		const bindings = s.w.rows("secrets").filter((secret) => secret.thing === thing);
+		const bindings = s.w.rows("records").filter((secret) => secret.thing === thing);
 		assert.equal(bindings.length, 1, "sign-in retained the displaced secret");
 		const secrets = await s.host.get(Secrets, {}, context);
 		await assert.rejects(secrets.get({ thing, token: before.token }, context), { code: "pi.secrets.access-denied" });
@@ -310,43 +309,18 @@ describe("ticks", () => {
 	});
 });
 
-describe("a holder of version 1 of the interface", () => {
-	it("binds the kind's older versions and reads their info without models, until it reloads", async () => {
-		const ann = await s.person("Ann");
-		const thing = await s.make(ann, s.pi, Anthropic);
-		await s.host.root(
-			async (ctx) => {
-				// Version 1 (before `source`) and version 4 (the last before ModelProviderV2): a page from before holds one.
-				for (const at of [0, 3]) {
-					const { contract } = Anthropic.info.versions[at]!;
-					const ref = await ctx.get(contract, { workspace: s.pi, thing }, { readyTimeout: 2000 });
-					// The chain's contracts are typed as any version's: these are version 1's interface (`info` with models).
-					const held = ref as unknown as {
-						readonly info: { readonly value: { models: unknown[]; status: string } };
-					};
-					const info = held.info.value;
-					assert.deepEqual(info.models, [], `version ${contract.version} reads no models`);
-					assert.equal(info.status, "signedIn");
-				}
-			},
-			context,
-			{ principal: ann },
-		);
-	});
-});
-
 describe("deletion", () => {
 	it("removes provider metadata and its secret once the thing is deleted", async () => {
 		const ann = await s.person("Ann");
 		const thing = await s.make(ann, s.pi, Anthropic);
 		const store = await s.host.get(ModelProviderStore, {}, context);
 		assert.equal((await store.rows.one.page({ provider: thing }, 1, context)).items.length, 1);
-		assert.ok(s.w.rows("secrets").some((secret) => secret.thing === thing));
+		assert.ok(s.w.rows("records").some((secret) => secret.thing === thing));
 		await s.things.remove({ workspace: s.pi, thing }, context);
 		await eventually(
 			async () => ({
 				metadata: (await store.rows.one.page({ provider: thing }, 1, context)).items.length,
-				secret: s.w.rows("secrets").some((row) => row.thing === thing),
+				secret: s.w.rows("records").some((row) => row.thing === thing),
 			}),
 			(state) => state.metadata === 0 && !state.secret,
 		);

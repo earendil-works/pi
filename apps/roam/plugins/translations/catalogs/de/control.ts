@@ -11,9 +11,6 @@ export const catalog = {
 			"Zum Anwenden von Änderungen, Neustarten, Ein- und Ausschalten von Plugins und Ändern von Plugin-Quellen benötigen die Agenten dieser Sitzung „Hier arbeiten“ auf „Dieses Gerät“.",
 		notStartable: (problems: string) =>
 			`Nicht neu gestartet: Der Server würde mit dem Checkout in seinem jetzigen Zustand nicht starten; er läuft weiter. ${problems}`,
-		olderBase:
-			"Nicht neu gestartet: Der Server läuft auf einer älteren Basis als sein Steuerungs-Plugin; er läuft weiter. " +
-			"Starte ihn einmal in einem Terminal auf seinem Rechner mit pi-roam restart neu.",
 		policyRefuses: (problems: string) =>
 			`Nicht neu gestartet: Die Geräterichtlinie hat ein Problem, an dem der Start scheitern würde, daher läuft der Server weiter.\n${problems}`,
 		cardApplying: "Plugin-Änderungen werden angewendet",

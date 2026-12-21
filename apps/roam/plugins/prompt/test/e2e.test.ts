@@ -32,7 +32,7 @@ import {
 	type ThingId,
 	ThingsList,
 } from "@earendil-works/pi-roam/v1";
-import { MachineV1, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import { Machine, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import {
 	builtInPlugin,
 	ids,
@@ -122,13 +122,13 @@ const DEVICE_HELD = {
 	workspace: ids.workspace("w1"),
 	depth: 3,
 	kind: ThisDevice.name,
-	implements: MachineV1.name,
+	implements: Machine.name,
 	ref: { name: { value: "This device" }, state: { value: { kind: "live" } }, granted: new Set(["work"]) },
 	granted: new Set(["work"]),
 } as unknown as HeldThing;
 
 /** The machine part's slot: the holding's machines for the environments plugin's part, named as a Pi names it. */
-const MACHINES_SLOT = interfaceSlot(MachineV1.name, "environments");
+const MACHINES_SLOT = interfaceSlot(Machine.name, "environments");
 
 let world: HarnessWorld | undefined;
 /** The AGENTS.md files case's folder: the machine's home and the working folder are in it. */

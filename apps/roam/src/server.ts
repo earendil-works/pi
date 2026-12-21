@@ -125,6 +125,7 @@ import { CHECKOUT, PLUGIN_API, PLUGIN_HOSTS, ROOT, WEB_ENTRY } from "./install.t
 import { A_DAY, INSTALLABLE_CSP, INSTALLABLE_HEAD, installableFiles } from "./installable.ts";
 import { SignInLinks } from "./links.ts";
 import { channelName, type ServerAnswer, type ServerStatus, serverSocket, takeSocket } from "./local-socket.ts";
+import { refusePreResetData } from "./migrate/pre-reset-check.ts";
 import { ObservedPlugins } from "./observed-plugins.ts";
 import { pageErrorsFacet } from "./page-errors-server.ts";
 import { PageErrorsStore } from "./page-errors-store.ts";
@@ -353,6 +354,8 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		// Data staged to replace this Pi's (a restore's) is taken before anything opens it.
 		startStep("taking staged data");
 		await takeStaged(dataDir);
+		// A pre-reset build's data would get the reset's store schema at its first open, and open in neither build.
+		refusePreResetData(dataDir);
 		await privateDirectory(join(dataDir, "server"));
 		const { policy } = options;
 		const sourcesRoot = sourceDirs(dataDir).sources;

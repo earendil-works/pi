@@ -8,7 +8,7 @@ import { join } from "node:path";
 import type { FolderPath } from "@earendil-works/pi-roam/v1";
 import { piEnvDaemons } from "@earendil-works/pi-roam/v1/server";
 import { ids, machineConnectorCases } from "@earendil-works/pi-roam/v1/testing";
-import { MachineV1 } from "../contract.ts";
+import { Machine } from "../contract.ts";
 import type { LocalMode } from "../local-mode.ts";
 import { thisDeviceConnector } from "../this-device.ts";
 
@@ -29,7 +29,7 @@ for (const [name, mode] of modes) {
 				stateDir: join(dir, "state"),
 				home: dir as FolderPath,
 			})),
-			machine: ids.thing("this-device", MachineV1),
+			machine: ids.thing("this-device", Machine),
 		};
 	});
 }

@@ -203,7 +203,6 @@ import {
 	NO_REQUEST,
 	NOT_ARCHIVED,
 	opensWithOf,
-	PendingSecretsV1,
 	Places,
 	PolicyPushed,
 	pathOf,
@@ -218,7 +217,7 @@ import {
 	Things,
 	Workspaces,
 } from "./tables.ts";
-import { movePendingSecrets, RecordWrites, refusedRecordWrite } from "./thing-records.ts";
+import { RecordWrites, refusedRecordWrite } from "./thing-records.ts";
 import { subtreeOf, ThingReferencesRegistry } from "./thing-references.ts";
 import {
 	comesDownTo,
@@ -278,8 +277,6 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			home: self.table(HomeMark),
 			...openPeopleTables(self),
 		};
-		// Version 1's uncommitted secret writes: read once, as the store goes live (`movePendingSecrets`).
-		const pendingSecretsV1 = self.table(PendingSecretsV1);
 		const kinds = self.registry(ThingKinds);
 		const requestTypes = self.registry(RequestTypes);
 		const requestForms = self.table(RequestForms);
@@ -622,12 +619,6 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					// recorded here and told once the store is live (`startAll`: a job starts only then). No archive list is
 					// open yet: none to tell of an archived one's end.
 					await tellEnded(tx, await elevationWrites.expire(tx, epochNow(), { archivedUnder: new Set() }), EXPIRED);
-					// Role asks are replaced by elevations: an older store's open ones expire now (the deadlines' loop
-					// closes them, telling their agents).
-					requests.retireRoleAsks(tx);
-					// An older store's maker rows of agents, gone before anything reads them. Last: a read of the roles table
-					// after a bulk write on it in one transaction is refused (`read_after_bulk`).
-					await roles.dropAgentMakerRows(tx);
 					return owner.person;
 				}, ctx);
 				// `pi.json`'s state attached first and its first value installed before the World is made: no gap, and
@@ -982,7 +973,6 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 							: requests.resolveDelivery(tx, delivery),
 					ctx,
 				),
-			requeue: (placements, ctx) => gated((tx) => requests.requeueDeliveries(tx, placements), ctx),
 			acknowledge: ({ delivery }, result, ctx) =>
 				gated(async (tx) => {
 					if (delivery.kind === "elevation") elevationEnds.told(tx, delivery.id);
@@ -1025,8 +1015,6 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			// Live first: what arrives while the store goes live (a reload, a job's wake) finds it live, never a gap.
 			live = ctx;
 			world?.views.redeclaredFor(notifySummaries(ctx));
-			// A version 1 store's uncommitted secret writes, into the records as uncommitted ones (tables.ts).
-			await self.tx((tx) => movePendingSecrets(t.records, pendingSecretsV1, tx), ctx);
 			// The ends the open recorded (or an earlier run's, still to tell), their deliveries started.
 			await write((tx) => elevationEnds.startAll(tx), ctx);
 			await seeding.all(ctx);
@@ -1776,7 +1764,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					ctx,
 				).catch(refusedRedemption),
 			spendInvite: ({ link, person }, ctx) => write((tx) => invites.spend(tx, link, person), ctx),
-			setProviderGroups: (args, ctx) => write((tx) => people.setProviderGroups(tx, args), ctx),
+			setSourceGroups: (args, ctx) => write((tx) => people.setSourceGroups(tx, args), ctx),
 			removeFromGroup: (args, ctx) => write((tx) => people.removeFromGroup(tx, args), ctx),
 			removeMember: ({ caller, ...args }, ctx) =>
 				write((tx) => people.removeMember(tx, args), ctx, managerChecked(caller, args.group)),

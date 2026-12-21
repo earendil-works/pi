@@ -8,7 +8,7 @@
 
 import { type Context, constant, ordered, type ThingId, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
-import { type MachineId, MachineV1, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import { Machine, type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import {
 	AgentKind,
 	ConversationInfo,
@@ -81,7 +81,7 @@ export function placeStandIns(
 					{
 						thing: DEVICE,
 						kind: ThisDevice.name,
-						implements: MachineV1.name,
+						implements: Machine.name,
 						name: "This device",
 						ticks: ["use"],
 					},

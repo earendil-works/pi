@@ -28,7 +28,7 @@ import {
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
-import { type MachineId, MachineV1, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import { Machine, type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { envPathsOn, OneThing } from "@earendil-works/pi-roam/v1/server";
 import { AgentConversation, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
@@ -72,7 +72,7 @@ type AttachWorld = {
  */
 async function attachWorld(viewport: Viewport, at: "session" | "start" = "session"): Promise<AttachWorld> {
 	const dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-attach-")));
-	const made = { path: [] as WorkspaceId[], device: ids.thing("", MachineV1) };
+	const made = { path: [] as WorkspaceId[], device: ids.thing("", Machine) };
 	const page = await openPage(
 		{
 			plugins: [TEST_MODEL_PROVIDER, ANSWER],

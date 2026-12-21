@@ -39,8 +39,7 @@ import { attachPulsed } from "./pulse-reads.ts";
 
 /** One move's report for one caller (`MovePreview`): read from the store at each pulse. */
 const MoveReported = thingsPlugin.local("move-reported", {
-	// 2: `MovePreview` 2's report.
-	version: 2,
+	version: 1,
 	params: { parent: WorkspaceId, workspace: WorkspaceId, to: WorkspaceId, callerKey: CallerKey },
 	members: { report: MoveReport },
 });

@@ -102,8 +102,7 @@ export type CarriedSignIn = Static<typeof CarriedSignIn>;
 
 /** The SSH hosts' one writer: see the file's head. */
 export const SshAccess = sshPlugin.local("access", {
-	// 5: `adopt`, `stageCarried`, `dropStaged`, `prepareServed`, `stale`.
-	version: 5,
+	version: 1,
 	params: {},
 	members: {
 		/**
@@ -217,8 +216,8 @@ function oldHostKeyAlias(machine: SshHostId): string {
 /** Each person's last Test connection, in memory: a page follows it; a restart forgets it. */
 const Runs = sshPlugin.document("runs", {
 	schema: obj({ run: union([KeptRun, nul()]) }),
-	// 3: the run names the draft it was asked through. Kept in memory only, so nothing older is ever read.
-	version: 3,
+	// Kept in memory only.
+	version: 1,
 	keyed: true,
 	initial: () => ({ run: null }),
 });
@@ -226,7 +225,7 @@ const Runs = sshPlugin.document("runs", {
 /** Each host's last connection problem, in memory: a restart forgets it until the next connection. */
 const Problems = sshPlugin.document("problems", {
 	schema: obj({ problem: union([Problem, nul()]) }),
-	version: 2,
+	version: 1,
 	keyed: true,
 	initial: () => ({ problem: null }),
 });

@@ -206,12 +206,6 @@ export const ConversationSetting = obj({
 export type ConversationSetting = Static<typeof ConversationSetting>;
 
 /**
- * Where a new session starts: a checked location (an asked one, the Defaults' preset, or This device's home resolved
- * at the make), or nowhere (no machine the maker may use). Version 2 to 5 of the agent kind's input.
- */
-const StartLocationV2 = union([obj({ kind: lit("at"), location: Location }), obj({ kind: lit("nowhere") })]);
-
-/**
  * Where a new session starts: a checked folder (`at`: an asked one or the Defaults' preset), a scratch folder made for
  * it at the make (`scratch`: asked, the preset, or the first choice, on This device), or nowhere (no machine the maker
  * may use).
@@ -224,84 +218,6 @@ export const StartLocation = union([
 
 /** Where a new session starts (see `StartLocation`). */
 export type StartLocation = Static<typeof StartLocation>;
-
-/**
- * A session's agent thing (target §9): one per session, a fixed thing made in the session's own make commit, owning
- * the session's data. Its state is given by no tick (anyone let in on it reads the agents, the model, the location,
- * the settings); Read sees the transcripts on the worker, Send writes to the agents (every message: a turn, a steering
- * message, a queued follow-up), Stop stops a run, and Configure chooses models, locations and compaction, each
- * including Read (an editing tick gives the reading one, target §3: nobody configures agents whose transcripts they
- * can't see).
- */
-export const AgentKindV1 = sessionsPlugin.thing("agent", {
-	version: 1,
-	/** The session's resolved start values, named in the session's `making`. */
-	input: obj({
-		model: ModelChoiceOrNull,
-		location: union([
-			obj({ kind: lit("at"), location: Location }),
-			obj({ kind: lit("ownFolder"), machine: str<MachineId>({ max: 200 }) }),
-			obj({ kind: lit("nowhere") }),
-		]),
-	}),
-	state: {
-		/** The main conversation and the subagents' conversations, newest first, whole: what the worker reported. */
-		conversations: listOf(ConversationInfo),
-		/** The model new top-level conversations are made with. */
-		model: ModelChoiceOrNull,
-		/** Where new top-level conversations work. */
-		location: LocationOrNull,
-		/** Each conversation's own choices, whole; an entry goes when its conversation ends. */
-		settings: listOf(ConversationSetting),
-	},
-	methods: {
-		/**
-		 * Chooses a conversation's model, or the session's default for new top-level conversations (no `conversation`).
-		 */
-		setModel: method(obj({ conversation: opt(ConversationKey), model: ModelChoiceOrNull })),
-		/**
-		 * Moves a conversation (`null`: it follows its owner again), or the session's default (no `conversation`), to the
-		 * folder the machine places the one asked at; a move of the main conversation moves the session's default too, in
-		 * the same write, from the one placing. Answers the location written.
-		 */
-		moveLocation: method(obj({ conversation: opt(ConversationKey), location: LocationInputOrNull }), LocationOrNull),
-		/** Chooses a conversation's compaction (`null`: cleared, back to the run settings). */
-		setCompaction: method(obj({ conversation: ConversationKey, compaction: CompactionOrNull })),
-	},
-	ticks: {
-		read: { label: messages.message("tickRead"), for: "all", atLeast: viewer },
-		// An editing tick gives the reading one (target §3): nobody writes to or configures agents whose transcripts
-		// they can't see.
-		// People's until agents may reach other sessions.
-		send: { label: messages.message("tickSend"), for: "people", gives: ["read"], atLeast: participant },
-		stop: { label: messages.message("tickStop"), for: "people", gives: ["read"], atLeast: participant },
-		configure: {
-			label: messages.message("tickConfigure"),
-			for: "all",
-			gives: ["read", "setModel", "moveLocation", "setCompaction"],
-			atLeast: editor,
-		},
-	},
-});
-
-/**
- * Version 2: the input's start location is `at` or `nowhere` (no folder of its own per session: a session starts in
- * This device's home). The members are version 1's. Version 1 stores no input (it has no `made`), so nothing
- * migrates; from version 2 on, A's `made` stores its input with each pending make, so a later change to the input
- * must accept stored ones.
- */
-export const AgentKindV2 = AgentKindV1.evolve((e) => e, {
-	input: obj({ model: ModelChoiceOrNull, location: StartLocationV2 }),
-});
-
-/**
- * Version 3: the input's stand-in name (`standIn`: the make's name when its maker chose none, which the session's
- * first message replaces; absent or `""`: a name someone chose). Optional, so the inputs version 2's pending makes
- * stored still pass. The members are version 1's.
- */
-export const AgentKindV3 = AgentKindV2.evolve((e) => e, {
-	input: obj({ model: ModelChoiceOrNull, location: StartLocationV2, standIn: opt(str({ max: 200 })) }),
-});
 
 /**
  * A subagent the main agent spawned (its conversation, made on the worker), registered on A in one write with its first
@@ -331,55 +247,95 @@ export const AddAgentInput = obj({ ...ADD_AGENT, location: opt(LocationInputOrNu
 export type AddAgentInput = Static<typeof AddAgentInput>;
 
 /**
- * Version 4 (target §9, "Who is main", "Subagents"): `main`, the session's main conversation (Durable's root for a new
- * session; `setMain` moves it, a switch of the session's tree; `null` while A's row is not read);
- * `addAgent`, a subagent spawned on the worker registered with its first choices (agents only); the archived subagents
- * (`archivedConversations`, the fold, followed only while watched; `conversations` keeps the others); `setTools`, a
- * subagent's tools allowlist (Configure, agents only: the main agent sets it, people are refused); `archiveAgent` (the
- * tick Archive, Participant and above, Stop's level: archiving stops work; never the main conversation). Older holders
- * read the members they know.
+ * A session's agent thing (target §9): one per session, a fixed thing made in the session's own make commit, owning
+ * the session's data. Its state is given by no tick (anyone let in on it reads the agents, the model, the location,
+ * the settings, the main conversation and the subagents); Read sees the transcripts on the worker, Send writes to the
+ * agents (every message: a turn, a steering message, a queued follow-up), Stop stops a run, Configure chooses models,
+ * locations, compaction and the main conversation, Archive archives a subagent (Participant and above, Stop's level:
+ * archiving stops work; never the main conversation), and Spawn, the agents' only (Editor, as Configure), registers a
+ * subagent and sets its tools: a person's Configure offers neither. Each includes Read (an editing tick gives the
+ * reading one, target §3: nobody configures agents whose transcripts they can't see). Its `made` stores its input with
+ * each pending make, so a later change to the input must accept stored ones.
  */
-export const AgentKindV4 = AgentKindV3.evolve(
-	(e) =>
-		e
-			.addState("main", union([ConversationKey, nul()]))
-			.addMethod("setMain", obj({ conversation: ConversationKey }), nul())
-			.addMethod("addAgent", AddAgentInput, nul())
-			.addState("archivedConversations", listOf(ConversationInfo))
-			.addMethod("setTools", obj({ conversation: ConversationKey, tools: union([ToolsAllowlist, nul()]) }), nul())
-			.addMethod("archiveAgent", obj({ conversation: ConversationKey, archived: bool() }), nul())
-			.changeTick("configure", {
-				gives: ["read", "setModel", "moveLocation", "setCompaction", "setTools", "setMain", "addAgent"],
-			})
-			.addTick("archive", { label: messages.message("tickArchive"), gives: ["read", "archiveAgent"] }),
-	{ for: { archive: "all" }, atLeast: { archive: participant } },
-);
-
-/**
- * Version 5 (target §9, "Subagents"): the registered subagents as lists of their own, not archived and archived
- * (`subagents`, `archivedSubagents`: `SubagentRow`, newest first, each followed only while watched), so no page joins
- * the conversations with the registry; `archivedConversations` goes (`archivedSubagents` in its place; holders of
- * version 4 read it from there). The tick Spawn, the agents' only (Editor, as Configure), gives `addAgent` and
- * `setTools`: a person's Configure offers neither.
- */
-export const AgentKindV5 = AgentKindV4.evolve(
-	(e) =>
-		e
-			.addState("subagents", listOf(SubagentRow))
-			.addState("archivedSubagents", listOf(SubagentRow))
-			.removeState("archivedConversations")
-			.changeTick("configure", { gives: ["read", "setModel", "moveLocation", "setCompaction", "setMain"] })
-			.addTick("spawn", { label: messages.message("tickSpawn"), gives: ["read", "addAgent", "setTools"] }),
-	{ for: { spawn: "agents" }, atLeast: { spawn: editor } },
-);
-
-/**
- * Version 6: the input's start location may be a scratch folder made for the session (`StartLocation`'s `scratch`),
- * which A's `made` keeps out of its maker's recent folders. A superset of version 5's, so the inputs its pending makes
- * stored still pass. The members are version 5's.
- */
-export const AgentKind = AgentKindV5.evolve((e) => e, {
+export const AgentKind = sessionsPlugin.thing("agent", {
+	version: 1,
+	/**
+	 * The session's resolved start values, named in the session's `making`: the model, the start location (a scratch
+	 * folder made for the session is kept out of its maker's recent folders) and the stand-in name (`standIn`: the
+	 * make's name when its maker chose none, which the session's first message replaces; absent or `""`: a name someone
+	 * chose).
+	 */
 	input: obj({ model: ModelChoiceOrNull, location: StartLocation, standIn: opt(str({ max: 200 })) }),
+	state: {
+		/** The main conversation and the subagents' conversations, newest first, whole: what the worker reported. */
+		conversations: listOf(ConversationInfo),
+		/** The model new top-level conversations are made with. */
+		model: ModelChoiceOrNull,
+		/** Where new top-level conversations work. */
+		location: LocationOrNull,
+		/** Each conversation's own choices, whole; an entry goes when its conversation ends. */
+		settings: listOf(ConversationSetting),
+		/**
+		 * The session's main conversation (target §9, "Who is main": Durable's root for a new session; `setMain` moves
+		 * it, a switch of the session's tree; `null` while A's row is not read).
+		 */
+		main: union([ConversationKey, nul()]),
+		/**
+		 * The registered subagents not archived (target §9, "Subagents"; `SubagentRow`, newest first, followed only while
+		 * watched), so no page joins the conversations with the registry.
+		 */
+		subagents: listOf(SubagentRow),
+		/** The archived subagents (as `subagents`). */
+		archivedSubagents: listOf(SubagentRow),
+	},
+	methods: {
+		/**
+		 * Chooses a conversation's model, or the session's default for new top-level conversations (no `conversation`).
+		 */
+		setModel: method(obj({ conversation: opt(ConversationKey), model: ModelChoiceOrNull })),
+		/**
+		 * Moves a conversation (`null`: it follows its owner again), or the session's default (no `conversation`), to the
+		 * folder the machine places the one asked at; a move of the main conversation moves the session's default too, in
+		 * the same write, from the one placing. Answers the location written.
+		 */
+		moveLocation: method(obj({ conversation: opt(ConversationKey), location: LocationInputOrNull }), LocationOrNull),
+		/** Chooses a conversation's compaction (`null`: cleared, back to the run settings). */
+		setCompaction: method(obj({ conversation: ConversationKey, compaction: CompactionOrNull })),
+		/** Makes `conversation` the session's main conversation. */
+		setMain: method(obj({ conversation: ConversationKey }), nul()),
+		/** Registers a subagent spawned on the worker with its first choices (agents only). */
+		addAgent: method(AddAgentInput, nul()),
+		/** Sets a subagent's tools allowlist (`null`: everything again; agents only: the main agent sets it). */
+		setTools: method(obj({ conversation: ConversationKey, tools: union([ToolsAllowlist, nul()]) }), nul()),
+		/** Archives a subagent, or brings it back (never the main conversation). */
+		archiveAgent: method(obj({ conversation: ConversationKey, archived: bool() }), nul()),
+	},
+	ticks: {
+		read: { label: messages.message("tickRead"), for: "all", atLeast: viewer },
+		// An editing tick gives the reading one (target §3): nobody writes to or configures agents whose transcripts
+		// they can't see.
+		// People's until agents may reach other sessions.
+		send: { label: messages.message("tickSend"), for: "people", gives: ["read"], atLeast: participant },
+		stop: { label: messages.message("tickStop"), for: "people", gives: ["read"], atLeast: participant },
+		configure: {
+			label: messages.message("tickConfigure"),
+			for: "all",
+			gives: ["read", "setModel", "moveLocation", "setCompaction", "setMain"],
+			atLeast: editor,
+		},
+		archive: {
+			label: messages.message("tickArchive"),
+			for: "all",
+			gives: ["read", "archiveAgent"],
+			atLeast: participant,
+		},
+		spawn: {
+			label: messages.message("tickSpawn"),
+			for: "agents",
+			gives: ["read", "addAgent", "setTools"],
+			atLeast: editor,
+		},
+	},
 });
 
 /** A session's agent thing's id (see `AgentKind`). */
@@ -388,22 +344,8 @@ export type AgentThingId = IdOf<typeof AgentKind>;
 /** A session's agent thing's id as a schema (see `AgentKind`). */
 export const AgentThingId = str<AgentThingId>();
 
-/**
- * Durable's root conversation's key (its id is always 1): a new session's main conversation, and that of every session
- * whose row `Agents` version 1 or 2 stored, or whose summary version 1 did (those name no main: theirs is the root).
- */
+/** Durable's root conversation's key (its id is always 1): a new session's main conversation. */
 export const ROOT_MAIN = "1" as ConversationKey;
-
-/** `SessionSummary`'s fields of version 1, before `main`. */
-const SUMMARY_V1_FIELDS = {
-	run: oneOf("idle", "busy", "failed", "stopped"),
-	reason: opt(str({ max: 200 })),
-	busy: int({ min: 0 }),
-	answeredAt: int<EpochMs>({ min: 0 }),
-};
-
-/** `SessionSummary`'s version 1: what a migration reads. */
-const SessionSummaryV1 = obj(SUMMARY_V1_FIELDS);
 
 /**
  * What every list shows of a session (target §9, "The session's row facts"), to anyone who sees its row: nothing a tick
@@ -413,15 +355,19 @@ const SessionSummaryV1 = obj(SUMMARY_V1_FIELDS);
  * its foot; a step of a run never moves it) over the session's top-level conversations, 0 before the first, which
  * only moves forward and moves with each new final answer the worker reports: a person's read mark
  * (`pi.sessions.read-at`, the newest answer's time they saw) below it makes the session unread; `main`: the main
- * conversation's key, what the session's screen shows first (version 2), so a page holds its conversation without
- * reading the agent thing first.
+ * conversation's key, what the session's screen shows first, so a page holds its conversation without reading the
+ * agent thing first.
  */
 export const SessionSummary = defineSummary({
-	version: 2,
-	schema: obj({ ...SUMMARY_V1_FIELDS, main: ConversationKey }),
+	version: 1,
+	schema: obj({
+		run: oneOf("idle", "busy", "failed", "stopped"),
+		reason: opt(str({ max: 200 })),
+		busy: int({ min: 0 }),
+		answeredAt: int<EpochMs>({ min: 0 }),
+		main: ConversationKey,
+	}),
 	fields: ["run", "busy", "answeredAt"],
-	// Version 1 stored no main: the root's, as every session's was until `setMain` (none called it then).
-	migrate: (old) => ({ ...(old as Static<typeof SessionSummaryV1>), main: ROOT_MAIN }),
 });
 
 /** A session's summary (see `SessionSummary`). */
@@ -507,14 +453,6 @@ export const DefaultsFields = {
 	opensWith: opt(ViewOrNull),
 };
 
-/** The session defaults as version 1 of their kind has them: a location (`null`: This device's home), no scratch. */
-const SessionDefaultsV1 = obj({
-	model: ModelChoiceOrNull,
-	location: LocationOrNull,
-	shared: bool(),
-	opensWith: ViewOrNull,
-});
-
 /**
  * Session defaults (target §20, "Session defaults"): the nearest at or above a workspace gives what a new session made
  * there starts with. Read sees them (people and agents); Edit includes Read and changes the fields given (`setFields`,
@@ -523,16 +461,16 @@ const SessionDefaultsV1 = obj({
  * don't: they change what agents do). A Pi has its one "Session defaults" thing; more are made in workspaces below
  * (Override here), by the same rungs, never in a session: nothing is made below one (`appliesOnlyBelow`).
  */
-export const SessionDefaultsKindV1 = sessionsPlugin.thing("defaults", {
+export const SessionDefaultsKind = sessionsPlugin.thing("defaults", {
 	version: 1,
 	make: { atLeast: { people: editor, agents: admin } },
 	override: true,
 	// Read only when a session is made below the place one lives in: none is made in a session.
 	appliesOnlyBelow: true,
-	state: { defaults: SessionDefaultsV1 },
+	state: { defaults: SessionDefaults },
 	methods: {
 		// The fields given replace theirs in the store's commit, the others kept: two changes at once both hold.
-		setFields: method(obj({ ...DefaultsFields, location: opt(LocationInputOrNull) }), SessionDefaultsV1),
+		setFields: method(obj(DefaultsFields), SessionDefaults),
 	},
 	ticks: {
 		read: { label: messages.message("tickRead"), gives: ["defaults"], atLeast: viewer },
@@ -545,27 +483,9 @@ export const SessionDefaultsKindV1 = sessionsPlugin.thing("defaults", {
 	},
 	// Placed by whoever builds them (a project's making places its folder in its parent; the page's form takes the
 	// picker's folders): a fixed thing made with its workspace can't reach a machine from it before its commit.
-	input: obj({ defaults: SessionDefaultsV1 }),
-	seed: {
-		name: "Session defaults",
-		input: { defaults: { model: null, location: null, shared: true, opensWith: null } },
-	},
+	input: obj({ defaults: SessionDefaults }),
+	seed: { name: "Session defaults", input: { defaults: FIRST_DEFAULTS } },
 });
-
-/**
- * Version 2: the location is a `LocationChoice` (a folder, or a scratch folder made for each session; `null`: a
- * scratch folder on This device, no longer its home), in the values, `setFields` and the input. Version 1's holders
- * are refused (`defaults.ts` accepts none): a page and a worker load the newest kind with the server. The kind has no
- * `made`, so no pending make stored an input.
- */
-export const SessionDefaultsKind = SessionDefaultsKindV1.evolve(
-	(e) =>
-		e.state("defaults", SessionDefaults).args("setFields", obj(DefaultsFields)).result("setFields", SessionDefaults),
-	{
-		input: obj({ defaults: SessionDefaults }),
-		seed: { name: "Session defaults", input: { defaults: FIRST_DEFAULTS } },
-	},
-);
 
 /** A session defaults thing's id (see `SessionDefaultsKind`). */
 export type SessionDefaultsId = IdOf<typeof SessionDefaultsKind>;
@@ -747,8 +667,8 @@ export const COMPACT_COMMAND = "compact";
  * transcript plugin draws it.
  */
 export const AgentConversation = sessionsPlugin.remote("agent-conversation", {
-	// An older holder waits `contract_mismatch` (a page from before reloads). 11: a send's `to` (chat mode).
-	version: 11,
+	// An older holder waits `contract_mismatch` (a page from before reloads).
+	version: 1,
 	params: { session: SessionId, conversation: ConversationKey },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
@@ -825,8 +745,7 @@ export const ANSWER_ENTRIES_MAX = 100;
  * Stop go through `AgentConversation` instead, as the person.
  */
 export const SessionControl = sessionsPlugin.remote("control", {
-	// 2: an answer's `author`.
-	version: 2,
+	version: 1,
 	params: { session: SessionId },
 	hostAddress: ({ session }) => Session({ session }),
 	admission: obj({}),
@@ -877,7 +796,7 @@ export const SessionPresence = sessionsPlugin.remote(
 	"presence",
 	{
 		// Nothing stored: a page from before reloads.
-		version: 2,
+		version: 1,
 		params: { session: SessionId },
 		hostAddress: () => Server(),
 		admission: obj({}),
@@ -895,7 +814,7 @@ export const SessionHere = sessionsPlugin.remote(
 	"here",
 	{
 		// A page from before reloads.
-		version: 2,
+		version: 1,
 		params: { session: SessionId },
 		hostAddress: () => Server(),
 		admission: obj({}),

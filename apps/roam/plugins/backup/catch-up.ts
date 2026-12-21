@@ -23,7 +23,6 @@ import {
 	epochNow,
 	epochPlus,
 	eq,
-	evolveTable,
 	type FacetHost,
 	type Host,
 	inArray,
@@ -69,8 +68,7 @@ const LiveSessions = backupPlugin.selection("live-sessions", {
 
 /** The catch-up's own data and its wait for a session's report, for the server's door and its loop. */
 export const CatchUp = backupPlugin.local("catch-up", {
-	// A report's state says why as a problem (`BackupState` version 2).
-	version: 3,
+	version: 1,
 	params: {},
 	members: {
 		/**
@@ -104,7 +102,7 @@ export const CatchUp = backupPlugin.local("catch-up", {
  * failed, since when (`firstFailedAt`), when it may be tried again (`retryAt`) and whether it was given up. One row per
  * session: a row of another target counts as none.
  */
-export const CaughtUpV1 = backupPlugin.table("caught-up", {
+export const CaughtUp = backupPlugin.table("caught-up", {
 	version: 1,
 	columns: {
 		session: SessionId,
@@ -117,15 +115,6 @@ export const CaughtUpV1 = backupPlugin.table("caught-up", {
 	},
 	key: ["session"],
 });
-
-/**
- * The catch-up rows (see version 1 above), version 2: a version 1 row caught up is due again, once. The backup store's
- * states are a target's (its sessions table's version 2), and the states its version 1 stores name no target, so the
- * overview counts none of them; a session's next `synced` report gives its state its target again, and the catch-up's
- * wake is what brings it for sessions nobody opens (a worker start each, two at a time, its upload finding nothing
- * new).
- */
-export const CaughtUp = evolveTable(CaughtUpV1, (t) => t.update({ set: { done: false } }));
 
 /** How long a session may fail to catch up before it is given up. */
 const GIVE_UP_MS = 7 * 24 * 60 * 60 * 1000;

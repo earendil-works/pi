@@ -49,8 +49,7 @@ export type { BuiltInModelProvider };
  * secret or names a workspace or a thing.
  */
 export const ModelProviderModels = providersPlugin.remote("model-provider-models", {
-	// `defined`: which composition its definitions are, for a worker to fetch the models in use again.
-	version: 4,
+	version: 1,
 	params: { provider: ProviderId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -70,8 +69,7 @@ export const NOT_OFFERED = providersPlugin.id("not-offered");
  * plugin's kind `plain`, as its kind defines it. Admitted as `SessionModels` is; it hands out definitions, never auth.
  */
 export const WorkerDefinitions = providersPlugin.remote("worker-definitions", {
-	// 2: every listed provider's, tagged (was: this plugin's kinds only).
-	version: 2,
+	version: 1,
 	params: { workspace: WorkspaceId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -109,8 +107,7 @@ export function accountTypeOf(kind: KindName): ProviderTypeId | undefined {
  * never a stored secret. Owners only (`admitOwner`).
  */
 export const ProviderKeys = providersPlugin.remote("keys", {
-	// 2: each set answers the revision it committed (what the owner's sheet binds its next save to).
-	version: 2,
+	version: 1,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),

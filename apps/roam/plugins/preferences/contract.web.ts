@@ -40,10 +40,9 @@ export type PreferenceView = {
 export type PreferenceControlProps = { readonly label: string; readonly description: string | undefined };
 
 /** The preferences' rows of the person's own modal route, in plugin and contribution order. */
-// 2: the component draws the whole row from its title and line (it drew a control named by the row's ids).
 export const PreferenceViews = preferencesPlugin.registry<readonly PreferenceView[], readonly PreferenceView[]>(
 	"views",
-	{ version: 2 },
+	{ version: 1 },
 );
 
 /** Adds the preference's row to the person's own modal route, in its group. */
@@ -90,9 +89,8 @@ export function preferenceSection(self: FacetSelf, entry: PreferenceSection): vo
 export type ProfileRow = { readonly slot: "profile"; readonly part: string; readonly component: ComponentType };
 
 /** The rows plugins add to the profile of the person's own modal route, in plugin order, one per part. */
-// 2: `slot` and `part` (it was `name`).
 export const ProfileRows = preferencesPlugin.registry<readonly ProfileRow[], readonly ProfileRow[]>("profile-rows", {
-	version: 2,
+	version: 1,
 });
 
 /** Adds a row to the profile of the person's own modal route. */

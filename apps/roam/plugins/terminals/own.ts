@@ -139,9 +139,7 @@ const PAGE_COLORS = {
  * (`at`), never the server's choice.
  */
 export const Terminals = terminalsPlugin.remote("terminals", {
-	// 3: a terminal's location and `open`'s `at` in either system's spelling (`FolderPath` answered, `LocationInput`
-	// asked). 4: `resize` and `theme` methods (they were the attach socket's messages).
-	version: 4,
+	version: 1,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	// A present caller's admission carries no data.
@@ -272,9 +270,7 @@ export type WindowTarget = Static<typeof WindowTarget>;
  * conversations works. Writes take a `key`: a call with a key the server has seen answers the first call's result.
  */
 export const TerminalTools = terminalsPlugin.remote("terminal-tools", {
-	// 2: a folder or path in either system's spelling (`FolderPath`: a Windows one too). 3: `foregroundUnknown`, a
-	// machine that can't tell what is in front of a shell (Windows).
-	version: 3,
+	version: 1,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -378,8 +374,7 @@ export const MachineTerminalOrder = ordered(MachineTerminalRow, { key: ["kept"],
  * does: its row removed too), refused while the program may still run.
  */
 export const MachineTerminals = terminalsPlugin.remote("machine-terminals", {
-	// 3: a folder or path in either system's spelling (`FolderPath`: a Windows one too).
-	version: 3,
+	version: 1,
 	params: { workspace: WorkspaceId, machine: MachineId },
 	hostAddress: () => Server(),
 	// An admitted person's admission carries no data.

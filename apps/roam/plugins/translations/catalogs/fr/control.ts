@@ -11,9 +11,6 @@ export const catalog = {
 			"Pour appliquer des modifications, redémarrer, activer ou désactiver des plugins et modifier les sources de plugins, les agents de cette session ont besoin du droit Travailler sur « Cet appareil ».",
 		notStartable: (problems: string) =>
 			`Pas de redémarrage : le serveur ne démarrerait pas avec le code source dans son état actuel ; il continue de tourner. ${problems}`,
-		olderBase:
-			"Pas de redémarrage : le serveur exécute une base plus ancienne que son plugin de contrôle ; il continue de tourner. " +
-			"Redémarrez-le une fois depuis un terminal sur sa machine avec pi-roam restart.",
 		policyRefuses: (problems: string) =>
 			`Pas de redémarrage : la stratégie de l’appareil contient un problème qui ferait échouer le démarrage, le serveur continue donc de tourner.\n${problems}`,
 		cardApplying: "Application des modifications de plugins",

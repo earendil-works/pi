@@ -561,8 +561,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "ERNDL-1503: Configure on the agent thing at Editor: a group's Editor row on a project reaches its sessions",
 		file: `${S}/contract.ts`,
-		find: 'gives: ["read", "setModel", "moveLocation", "setCompaction"],\n\t\t\tatLeast: editor,',
-		replace: 'gives: ["read", "setModel", "moveLocation", "setCompaction"],\n\t\t\tatLeast: admin,',
+		find: 'gives: ["read", "setModel", "moveLocation", "setCompaction", "setMain"],\n\t\t\tatLeast: editor,',
+		replace: 'gives: ["read", "setModel", "moveLocation", "setCompaction", "setMain"],\n\t\t\tatLeast: admin,',
 		tests: ACCESS,
 		fails: "Kim's ticks on S's agent through G's Editor row on P",
 	},
@@ -777,13 +777,6 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: STORE,
 	},
 	{
-		rule: "Conversations 4: a row named as the main conversation is no subagent",
-		file: `${S}/tables.ts`,
-		find: '.update({ where: (row) => ne(row.name, "main"), set: { subagent: 1 } })',
-		replace: ".update({ set: { subagent: 1 } })",
-		tests: STORE,
-	},
-	{
 		rule: "a conversation's choice is the session's for the main conversation",
 		file: `${S}/conversation-choice.ts`,
 		find: "if (row !== undefined && row.main === conversation) return row.model;",
@@ -797,14 +790,6 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: 'case "worker":\n\t\t\treturn constant(LET_IN);',
 		tests: [`${S}/test/conversation-choice.test.ts`],
 		fails: "the worker of its own session refused",
-	},
-	{
-		rule: "a holder of version 4 keeps its archived conversations while the archived subagents stay",
-		file: `${S}/agent-thing.ts`,
-		find: "ARCHIVED_V4.set(list, mapped);",
-		replace: "",
-		tests: THING,
-		fails: "the same mapped list",
 	},
 	{
 		rule: "a use in the oldest kept one's millisecond ranks by code point",
@@ -821,22 +806,6 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "self.liveQuery(store.agents.one, { agentThing }, { first: 1 })",
 		tests: THING,
 		fails: "no probe and no run of a desired read",
-	},
-	{
-		rule: "the agent kind serves a holder of version 1 through accepts",
-		file: `${S}/agent-thing.ts`,
-		find: "\t\taccepts: {\n\t\t\t1: {},",
-		replace: "\t\taccepts: {",
-		tests: THING,
-		fails: "does not match the served v5",
-	},
-	{
-		rule: "the session defaults' stored definition is not edited in place",
-		file: `${S}/contract.ts`,
-		find: "\tlocation: LocationOrNull,\n\tshared: bool(),\n\topensWith: ViewOrNull,",
-		replace: "\tlocation: LocationOrNull,\n\tshared: opt(bool()),\n\topensWith: ViewOrNull,",
-		tests: STORE,
-		fails: "a history edited in place",
 	},
 	{
 		rule: "a person keeps five recent folders per machine",
@@ -869,14 +838,6 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "standIn: name",
 		tests: SESSION,
 		fails: "a name someone chose has no stand-in",
-	},
-	{
-		rule: "ERNDL-1593: version 1's agents read with no stand-in name",
-		file: `${S}/tables.ts`,
-		find: 't.add("standIn", str({ default: "" }))',
-		replace: 't.add("standIn", str({ default: "Session" }))',
-		tests: [`${S}/test/tables.test.ts`],
-		fails: "a session made before has no stand-in name",
 	},
 	{
 		rule: "ERNDL-1593: the server renames only while the name is still the stand-in",
@@ -945,8 +906,8 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "subagents: a subagent's registration and tools are the agents' Spawn, no person's",
 		file: `${S}/contract.ts`,
-		find: '{ for: { spawn: "agents" }, atLeast: { spawn: editor } }',
-		replace: '{ for: { spawn: "all" }, atLeast: { spawn: editor } }',
+		find: 'for: "agents",\n\t\t\tgives: ["read", "addAgent", "setTools"],',
+		replace: 'for: "all",\n\t\t\tgives: ["read", "addAgent", "setTools"],',
 		tests: THING,
 	},
 	{

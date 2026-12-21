@@ -49,7 +49,7 @@ import {
 	reachMachine,
 	reconnectMachine,
 } from "../contract.server.ts";
-import { type MachineId, MachineV1, ThisDevice } from "../contract.ts";
+import { Machine, type MachineId, ThisDevice } from "../contract.ts";
 import environmentsServer from "../server.ts";
 
 /** The environments plugin as a test host loads it. */
@@ -95,7 +95,7 @@ async function makeBox(name: string): Promise<MachineId> {
 	const things = await w.host.get(Things, {}, context);
 	const pi = await things.pi({}, context);
 	const made = await makeThing(things, TestBox, { workspace: pi, name, input: {}, by: BY }, context);
-	return ids.thing(made.thing, MachineV1);
+	return ids.thing(made.thing, Machine);
 }
 
 /** The keeper's side as the server reads it now. */
@@ -156,7 +156,7 @@ describe("one connection per machine", () => {
 		const one = await w.host.get(OneThing, { kind: ThisDevice.name }, context);
 		const found = await until(one.thing, (thing) => thing !== "", within("This device", context));
 		one.release();
-		const device = await reachIn(ids.thing(found, MachineV1));
+		const device = await reachIn(ids.thing(found, Machine));
 		const host = await reachBox();
 		assert.equal((host?.env as { box?: string } | undefined)?.box, box, "the box through the box's connector");
 		assert.ok(device !== undefined && device !== host, "This device through its own connector");
@@ -404,7 +404,7 @@ describe("a machine device policy holds back (its judgement, ThingBlocks)", () =
 		);
 		const made = await makeThing(things, TestBox, { workspace: area, name: "Area box", input: {}, by: BY }, context);
 		const archived = (on: boolean) => store.setArchived({ parent: pi, workspace: area, archived: on }, context);
-		return { machine: ids.thing(made.thing, MachineV1), archived };
+		return { machine: ids.thing(made.thing, Machine), archived };
 	}
 
 	/** A reach of `machine` as the keeper takes it, with no lookup of its own. */
@@ -497,7 +497,7 @@ describe("a machine device policy restricts", () => {
 	it("is never reached while the machines' interface may not be made, and connects again once relaxed", async () => {
 		const host = await reachBox();
 		const blocks = await w.host.get(ThingBlocks, { thing: box, kind: TestBox.name }, context);
-		await policy({ [MachineV1.name]: { make: "none" } });
+		await policy({ [Machine.name]: { make: "none" } });
 		await until(
 			blocks.judged,
 			({ block }) => block?.reason === "noMake",
@@ -606,7 +606,7 @@ describe("a machine's home (machineHome)", () => {
 		await asServer(async (ctx) => {
 			const pi = await (await ctx.get(Things, {})).pi({}, ctx);
 			assert.equal(await machineHome(pi, box, ctx), BOX_HOME, "the box's home");
-			assert.equal(await machineHome(pi, ids.thing("no-such-thing", MachineV1), ctx), null);
+			assert.equal(await machineHome(pi, ids.thing("no-such-thing", Machine), ctx), null);
 		});
 		assert.equal(boxes.connects, 1, "one connect: the keeper's, kept");
 		await asServer((ctx) => reconnectMachine(box, ctx));

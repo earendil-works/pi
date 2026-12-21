@@ -23,6 +23,7 @@ import {
 	num,
 	obj,
 	oneOf,
+	opt,
 	type PartyKey,
 	PersonId,
 	PluginName,
@@ -84,30 +85,36 @@ export function pluginOfName(name: KindName): PluginName {
 }
 
 /**
- * What wrote a row a cleanup may take back: a thing (a bot: what it wrote goes with it), a sign-in provider,
- * a plugin. Automated sources only: what a person or an agent does by hand is no source's (`manual`).
+ * What wrote a row a cleanup may take back: a thing (a bot: what it wrote goes with it), or a plugin, as itself or as
+ * one of its named sources (`name`: the sign-in plugin's providers, the things layer's rosters, each its own source).
+ * Automated sources only: what a person or an agent does by hand is no source's (`manual`).
  */
 const THING_SOURCE = obj({ kind: lit("thing"), thing: ThingId });
-// A sign-in provider's arm is the sign-in plugin's word in a generic source: it becomes a plugin's named source at the
-// clean first-release reset (ERNDL-1192), when stores restart and stored `provider/<name>` keys need no migration.
-const PROVIDER_SOURCE = obj({ kind: lit("provider"), name: str() });
-const PLUGIN_SOURCE = obj({ kind: lit("plugin"), plugin: PluginName });
-export const CleanupSource = union([THING_SOURCE, PROVIDER_SOURCE, PLUGIN_SOURCE]);
+const PLUGIN_SOURCE = obj({ kind: lit("plugin"), plugin: PluginName, name: opt(str()) });
+export const CleanupSource = union([THING_SOURCE, PLUGIN_SOURCE]);
 
 /** What a cleanup takes back the rows of (see `CleanupSource`). */
 export type CleanupSource = Static<typeof CleanupSource>;
 
-/** Namespace of provider names belonging to a plugin's synced groups. */
+/** A plugin's named source (see `CleanupSource`): a sign-in provider's, as the sign-in plugin names it. */
+export const NamedSource = obj({ kind: lit("plugin"), plugin: PluginName, name: str({ min: 1 }) });
+
+/** A plugin's named source (see `NamedSource`). */
+export type NamedSource = Static<typeof NamedSource>;
+
+/** The beginning of the names of the things layer's sources of a plugin's synced groups (`pluginGroupManager`). */
 export const GROUP_ROSTER_PREFIX = "synced-groups/";
 
-/** The plugin behind a synced group's provider name, without the provider deployment or organization. */
-export function groupRosterPlugin(provider: string): PluginName | undefined {
-	if (!provider.startsWith(GROUP_ROSTER_PREFIX)) return undefined;
-	const end = provider.indexOf("/", GROUP_ROSTER_PREFIX.length);
+/**
+ * The plugin whose roster syncs the groups `by` manages or the memberships it wrote: `by` is the things layer's named
+ * source `synced-groups/<plugin>/…`; `undefined` for any other.
+ */
+export function groupRosterPlugin(by: ManagedBy | Source): PluginName | undefined {
+	if (by.kind !== "plugin" || by.plugin !== THINGS_PLUGIN || by.name?.startsWith(GROUP_ROSTER_PREFIX) !== true)
+		return undefined;
+	const end = by.name.indexOf("/", GROUP_ROSTER_PREFIX.length);
 	// The roster source names its declaring plugin immediately after the prefix.
-	return end > GROUP_ROSTER_PREFIX.length
-		? (provider.slice(GROUP_ROSTER_PREFIX.length, end) as PluginName)
-		: undefined;
+	return end > GROUP_ROSTER_PREFIX.length ? (by.name.slice(GROUP_ROSTER_PREFIX.length, end) as PluginName) : undefined;
 }
 
 /**
@@ -142,7 +149,6 @@ export const Source = union([
 	obj({ kind: lit("invite"), invite: str<InviteId>() }),
 	obj({ kind: lit("system"), as: SystemRow }),
 	THING_SOURCE,
-	PROVIDER_SOURCE,
 	PLUGIN_SOURCE,
 ]);
 
@@ -150,11 +156,11 @@ export const Source = union([
 export type Source = Static<typeof Source>;
 
 /**
- * Whether a membership row of `source` is one `Group.removeMember` takes: every source's but a provider's and a thing's
- * (theirs to rewrite). The store's write and the group page's Remove ask the same.
+ * Whether a membership row of `source` is one `Group.removeMember` takes: every source's but a plugin's named source's
+ * and a thing's (theirs to rewrite). The store's write and the group page's Remove ask the same.
  */
 export function takenByRemoveMember(source: Source): boolean {
-	return source.kind !== "provider" && source.kind !== "thing";
+	return !(source.kind === "thing" || (source.kind === "plugin" && source.name !== undefined));
 }
 
 /**
@@ -177,14 +183,13 @@ export const Item = obj({ kind: lit("thing"), thing: ThingId });
 export type Item = Static<typeof Item>;
 
 /**
- * Who changes a group's members (target §10): owners (`people`), one workspace (holders of Share there), a sign-in
- * provider (only through `SignInFlow`), or a plugin.
+ * Who changes a group's members (target §10): owners (`people`), one workspace (holders of Share there), or a plugin,
+ * as itself or as one of its named sources (a sign-in provider: only through `SignInFlow`; a synced roster).
  */
 export const ManagedBy = union([
 	obj({ kind: lit("people") }),
 	obj({ kind: lit("workspace"), workspace: WorkspaceId }),
-	obj({ kind: lit("provider"), name: str() }),
-	obj({ kind: lit("plugin"), plugin: PluginName }),
+	PLUGIN_SOURCE,
 ]);
 
 /** Who changes a group's members (see `ManagedBy`). */
@@ -360,14 +365,15 @@ export const INVITE_KEY_PREFIX = "invite/";
 export const SYSTEM_KEY_PREFIX = "system/";
 
 /**
- * The key of `source`; a thing's, a provider's and a plugin's are the same texts as `managedByKey` makes (a source's
- * cleanup finds the groups it manages by it).
+ * The key of `source`; a thing's and a plugin's are the same texts as `managedByKey` makes (a source's cleanup finds
+ * the groups it manages by it): `plugin/<plugin>`, a named source `plugin/<plugin>/<name>` (a plugin's name holds no
+ * `/`).
  */
 export function sourceKey(source: Source): SourceKey {
 	return sourceText(source) as SourceKey;
 }
 
-/** The text of `source`'s key (see `sourceKey`), which a manager's key shares for a thing, a provider and a plugin. */
+/** The text of `source`'s key (see `sourceKey`), which a manager's key shares for a thing and a plugin. */
 function sourceText(source: Source): string {
 	switch (source.kind) {
 		case "person":
@@ -376,10 +382,8 @@ function sourceText(source: Source): string {
 			return `agent/${source.session}`;
 		case "thing":
 			return `thing/${source.thing}`;
-		case "provider":
-			return `provider/${source.name}`;
 		case "plugin":
-			return `plugin/${source.plugin}`;
+			return source.name === undefined ? `plugin/${source.plugin}` : `plugin/${source.plugin}/${source.name}`;
 		case "invite":
 			return `${INVITE_KEY_PREFIX}${source.invite}`;
 		case "system":
@@ -408,7 +412,7 @@ export function thingOfItemKey(key: ItemKey): ThingId {
 	return key.slice(THING_ITEM.length) as ThingId;
 }
 
-/** The key of `by`: as `sourceKey` for a thing, a provider and a plugin, so a source's cleanup finds its groups. */
+/** The key of `by`: as `sourceKey` for a plugin, so a source's cleanup finds its groups. */
 export function managedByKey(by: ManagedBy): ManagedByKey {
 	switch (by.kind) {
 		case "people":
@@ -426,12 +430,10 @@ export function managedByOf(key: ManagedByKey): ManagedBy {
 	const at = key.indexOf("/");
 	// The id `managedByKey` wrote after the `/`, typed as it was (the key's text holds no type).
 	const id = key.slice(at + 1);
-	switch (key.slice(0, at)) {
-		case "workspace":
-			return { kind: "workspace", workspace: id as WorkspaceId };
-		case "provider":
-			return { kind: "provider", name: id };
-		default:
-			return { kind: "plugin", plugin: id as PluginName };
-	}
+	if (key.slice(0, at) === "workspace") return { kind: "workspace", workspace: id as WorkspaceId };
+	// A plugin's name holds no `/`: what follows the first one is its source's name.
+	const named = id.indexOf("/");
+	return named === -1
+		? { kind: "plugin", plugin: id as PluginName }
+		: { kind: "plugin", plugin: id.slice(0, named) as PluginName, name: id.slice(named + 1) };
 }

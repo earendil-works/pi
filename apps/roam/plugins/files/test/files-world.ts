@@ -13,7 +13,7 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
-import { type MachineId, MachineV1, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import { Machine, type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { OneThing } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
@@ -77,7 +77,7 @@ export async function filesWorld(
 		await symlink(join(dir, "src", "docs"), join(dir, "shortcut"));
 	}
 	// Not made yet: the ids before the rows are made.
-	const made = { path: [] as WorkspaceId[], session: ids.session(""), device: ids.thing("", MachineV1) };
+	const made = { path: [] as WorkspaceId[], session: ids.session(""), device: ids.thing("", Machine) };
 	const page = await openPage(
 		{
 			plugins: [TEST_MODEL_PROVIDER, ANSWER],

@@ -2,8 +2,6 @@
 // what moves on it (`motion.ts`) and the send (`sends.ts`). The things layer makes, links, admits and deletes boards. A
 // new board starts empty; its items go when the thing goes (`deleted`), its text items' words with
 // them (the base retires a thing's texts); a text item's words are a shared text by the item's id (`board-texts.ts`).
-// Version 1 of the kind is accepted
-// from no holder.
 
 import {
 	type Ctx,

@@ -4,8 +4,8 @@
 // changes the model it names (a new revision, a new composition `defined`) and keeps every other model's revision; a
 // custom model is listed and defined without headers, shown as added. A request is bound to its model's definition:
 // `authorize({})` is today's request only while there is no configuration (then `needs-model`), a named model at its
-// definition's revision is answered, another revision refused `stale`, a model not offered refused. A holder of version 7
-// sees an owner's key value as stored, and gets `needs-model` once configured. An Admin who is no owner can't change a
+// definition's revision is answered, another revision refused `stale`, a model not offered refused. An Admin who is no
+// owner can't change a
 // provider whose key is an owner's value. A route change asks for a sign-in again; a sign-in at the configuration's
 // revision is for its route. One server for the file: each case makes its own people, workspace and provider.
 
@@ -13,7 +13,6 @@ import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
-	type InterfaceRef,
 	type PiRoamPrincipal,
 	type Reference,
 	type SessionId,
@@ -26,7 +25,6 @@ import {
 	builtInModelProviders,
 	type ModelId,
 	ModelProviderPromptCache,
-	type ModelProviderV4,
 	NO_CONFIG,
 	type ProviderId,
 } from "../contract.ts";
@@ -210,28 +208,6 @@ describe("a request", () => {
 				ref.authorize!({ model: "nope" as ModelId, revision: bound.revision }, context),
 			),
 			coded("not-offered"),
-		);
-	});
-
-	it("of a holder of version 7: an owner's key value shows as stored, and {} is refused once configured", async () => {
-		const { maker, ws, thing, store } = await made("Fay");
-		await s.things.setOwner({ person: maker.person, owner: true }, context);
-		await store.setKeyValue({ provider: thing, keyValue: "!echo sk-command", revision: NO_CONFIG }, context);
-		const older = Anthropic.info.versions.find(({ contract }) => contract.version === 7)!;
-		await s.host.root(
-			async (ctx) => {
-				const old = (await ctx.get(
-					older.contract,
-					{ workspace: ws, thing },
-					{ readyTimeout: 2000 },
-				)) as unknown as InterfaceRef<typeof ModelProviderV4> & {
-					readonly source: { readonly value: unknown };
-				};
-				assert.deepEqual(old.source.value, { kind: "stored" });
-				await assert.rejects(old.authorize!({}, ctx), coded("needs-model"));
-			},
-			context,
-			{ principal: agentOf(ws) },
 		);
 	});
 });

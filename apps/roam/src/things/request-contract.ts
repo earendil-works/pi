@@ -4,7 +4,6 @@ import {
 	arr,
 	type Brand,
 	bool,
-	evolve,
 	int,
 	lit,
 	MessageSchema,
@@ -159,22 +158,20 @@ export type RequestView = Static<typeof RequestView>;
 export const RequestReadAt = obj({ session: SessionId, conversation: str(), entry: str() });
 export type RequestReadAt = Static<typeof RequestReadAt>;
 
-export const RequestV1 = thingsPlugin.remote("request", {
+/** A person's request. The store rechecks response and withdrawal authority in the committing transaction. */
+export const Request = thingsPlugin.remote("request", {
 	version: 1,
 	params: { request: RequestId },
 	hostAddress: () => Server(),
 	admission: obj({}),
 	methods: {
-		read: method(obj({}), RequestView),
+		read: method(obj({ at: opt(RequestReadAt) }), RequestView),
 		answer: method(obj({ answer: RequestValue }), union([RequestOutcome, nul()])),
 		decline: method(obj({ why: opt(RequestWhy) }), union([RequestOutcome, nul()])),
 		withdraw: method(obj({}), RequestOutcome),
 	},
 	ticks: { view: { gives: ["read"] }, respond: { gives: ["answer", "decline"] }, ask: { gives: ["withdraw"] } },
 });
-
-/** A person's request. The store rechecks response and withdrawal authority in the committing transaction. */
-export const Request = evolve(RequestV1, (e) => e.args("read", obj({ at: opt(RequestReadAt) })));
 
 /** The stored target of an internal Make request; registry changes cannot switch its category. */
 export const ThingRequestTargetFields = { kind: KindName, category: oneOf("kind", "interface") };
@@ -201,8 +198,11 @@ export const RequestPageFields = { after: opt(RequestId), limit: int({ min: 1, m
 export const RequestInboxFields = { closed: bool(), ...RequestPageFields };
 export const RequestInboxPage = obj({ rows: arr(RequestView), next: opt(RequestId) });
 
-/** The signed-in person's Inbox, with separately paged open and closed sections. */
-export const RequestInboxV1 = thingsPlugin.remote("request-inbox", {
+/**
+ * The signed-in person's Inbox, with separately paged open and closed sections, and a page with the same actionable
+ * membership as count.
+ */
+export const RequestInbox = thingsPlugin.remote("request-inbox", {
 	version: 1,
 	params: {},
 	hostAddress: () => Server(),
@@ -211,13 +211,9 @@ export const RequestInboxV1 = thingsPlugin.remote("request-inbox", {
 	methods: {
 		count: method(obj({}), int()),
 		page: method(obj(RequestInboxFields), RequestInboxPage),
+		actionablePage: method(obj(RequestPageFields), RequestInboxPage),
 	},
 });
-
-/** Adds a page with the same actionable membership as count. */
-export const RequestInbox = evolve(RequestInboxV1, (e) =>
-	e.addMethod("actionablePage", obj(RequestPageFields), RequestInboxPage),
-);
 
 /** A worker's request status, with only the fields safe to quote in its transcript. */
 const SessionRequestStatus = oneOf("open", "resolved", "declined", "expired", "closed");
@@ -241,8 +237,11 @@ export const SessionRequestPageArgs = obj({
 });
 export const SessionRequestPage = obj({ rows: arr(SessionRequestRow), next: opt(SessionRequestCursor) });
 
-/** Status of the requests raised by a session, held by that session's worker. */
-export const SessionRequestsV1 = thingsPlugin.remote("session-requests", {
+/**
+ * Status of the requests raised by a session, held by that session's worker, which can also discover the JSON Schema
+ * of the suggestions a Make request accepts (`requestSchema`).
+ */
+export const SessionRequests = thingsPlugin.remote("session-requests", {
 	version: 1,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
@@ -250,37 +249,12 @@ export const SessionRequestsV1 = thingsPlugin.remote("session-requests", {
 	methods: {
 		page: method(SessionRequestPageArgs, SessionRequestPage),
 		read: method(obj({ request: RequestId }), SessionRequestRow),
+		requestSchema: method(obj({ kind: KindName }), map(RequestValue)),
 	},
 });
-
-/** The worker can also discover the JSON Schema of the suggestions a Make request accepts. */
-export const SessionRequests = evolve(SessionRequestsV1, (e) =>
-	e.addMethod("requestSchema", obj({ kind: KindName }), map(RequestValue)),
-);
 
 const OriginToolCall = str({ min: 1, max: 400 });
 const OrdinaryOriginFields = { conversation: DurableIdText, toolCall: OriginToolCall };
-
-// Older workers can ask a Question at their own session and withdraw it.
-const SessionRequestWritesV1 = thingsPlugin.remote("session-request-writes", {
-	version: 1,
-	params: { session: SessionId },
-	hostAddress: () => Server(),
-	admission: obj({}),
-	methods: {
-		raise: method(
-			obj({
-				input: QuestionInput,
-				why: RequestWhy,
-				to: opt(arr(PersonId)),
-				origin: obj(OrdinaryOriginFields),
-				invocation: DurableIdText,
-			}),
-			SessionRequestReceipt,
-		),
-		withdraw: method(obj({ request: RequestId }), SessionRequestReceipt),
-	},
-});
 
 /** A typed raise from the trusted worker runtime, with the invocation identity supplied by its harness. */
 export const SessionRequestRaise = obj({
@@ -294,13 +268,22 @@ export const SessionRequestRaise = obj({
 });
 
 /** The session's worker can raise registered worker-enabled types and withdraw its own requests. */
-export const SessionRequestWrites = evolve(SessionRequestWritesV1, (e) => e.args("raise", SessionRequestRaise));
+export const SessionRequestWrites = thingsPlugin.remote("session-request-writes", {
+	version: 1,
+	params: { session: SessionId },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	methods: {
+		raise: method(SessionRequestRaise, SessionRequestReceipt),
+		withdraw: method(obj({ request: RequestId }), SessionRequestReceipt),
+	},
+});
 
 const SessionDeliveryFields = { request: RequestId, ...OrdinaryOriginFields };
 /** How a request settled, as its deliveries say it. */
 export const SettlementStatus = oneOf("resolved", "declined", "expired", "closed");
 
-/** The original Question delivery wire, also accepted from persisted v1 jobs. */
+/** Question's delivery: its entry when raised, its checked answer when settled. */
 export const QuestionDelivery = union([
 	obj({ ...SessionDeliveryFields, kind: lit("raised") }),
 	obj({
@@ -333,9 +316,6 @@ const ConversationDeliveries = [
 	obj({ request: RequestId, conversation: DurableIdText, kind: lit("notice"), status: SettlementStatus }),
 ] as const;
 
-/** The server's delivery to one conversation, version 2 (before an elevation's end): kept for older holders. */
-export const SessionRequestDeliveryV2 = union(ConversationDeliveries);
-
 /** An elevation's end (`elevation`, target §11 "Elevations"), as delivered to the conversation chosen for it. */
 const ElevationDelivery = obj({
 	kind: lit("elevation"),
@@ -347,9 +327,6 @@ const ElevationDelivery = obj({
 	why: ElevationEnd,
 	by: opt(str({ max: 400 })),
 });
-
-/** The server's delivery to a session, version 3 (before a parked task's wake): kept for older holders. */
-export const SessionRequestDeliveryV3 = union([...ConversationDeliveries, ElevationDelivery]);
 
 /**
  * The server's delivery to a session: Question's checked answer, other worker requests' card and status to their

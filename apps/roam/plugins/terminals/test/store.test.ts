@@ -1,8 +1,7 @@
 // The terminals store (`store.ts`) on SQLite alone. Pins: a new terminal takes the lowest number its session has free
 // and opens after its newest; an end is recorded once; the agents' read cursor never moves back; a keyed call is new,
 // then begun, then done with its result, and forgotten when dropped; clearing a session removes its terminals and
-// calls; a store written before Windows folders (the location column's version 1) reads its POSIX folder as written and
-// stores a Windows one. Plans (testing.md rule 6): each named query and each write's read searches its index or the
+// calls; a location is stored in either system's spelling. Plans (testing.md rule 6): each named query and each write's read searches its index or the
 // key, never sorts.
 
 import assert from "node:assert/strict";
@@ -17,27 +16,24 @@ import {
 	defineFacet,
 	type Facet,
 	type Host,
-	method,
-	obj,
 	openStore,
 	type PiRoamPrincipal,
 	type Reference,
 	Server,
 	sqliteBackend,
 } from "@earendil-works/pi-roam/v1";
-import { MachineV1 } from "@earendil-works/pi-roam/v1/environments";
+import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import { callerKey, openNodeSqliteDatabase } from "@earendil-works/pi-roam/v1/server";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { assertPlans, pages, type Recorded, recorded } from "../../../test/things/plans.ts";
 import type { TerminalId } from "../contract.ts";
-import { terminalsPlugin } from "../plugin.ts";
-import { serveStore, TerminalsStore, TerminalsV1 } from "../store.ts";
+import { serveStore, TerminalsStore } from "../store.ts";
 
 const T = "pi.terminals.store:pi.terminals.terminals";
 
 const S1 = ids.session("s1");
 const S2 = ids.session("s2");
-const AT = { machine: ids.thing("m1", MachineV1), folder: ids.folder("/w") };
+const AT = { machine: ids.thing("m1", Machine), folder: ids.folder("/w") };
 const ANN = { kind: "person", person: ids.person("ann") } as const;
 
 /** A terminal's id in a test. */
@@ -157,42 +153,11 @@ describe("the plans", () => {
 	});
 });
 
-describe("a store written before Windows folders (the location column at version 1, POSIX only)", () => {
-	/** The old writer, at the store's own object name, so the table is the same one. */
-	const OldStore = terminalsPlugin.local("store", {
-		version: 1,
-		params: {},
-		members: { put: method(obj({})) },
-	});
-	const old = defineFacet((facet) => {
-		facet.serve(OldStore, (_params, self) => {
-			const rows = self.table(TerminalsV1);
-			return {
-				put: (_args, ctx) =>
-					self.tx(async (tx) => {
-						tx.put(rows, {
-							session: S1,
-							terminal: terminal("old"),
-							number: 1,
-							name: "",
-							location: AT,
-							opener: ANN,
-							openedAt: ids.epochMs(1),
-							run: { kind: "running" },
-							kept: "",
-							readAt: 0,
-						});
-						return null;
-					}, ctx),
-			};
-		});
-	});
-
-	it("opens with today's code: the old folder reads as written, a Windows one is stored beside it", async (t) => {
+describe("a terminal's location", () => {
+	it("is stored in either system's spelling: a POSIX folder and a Windows one read as written", async (t) => {
 		const dir = await mkdtemp(join(tmpdir(), "pi-roam-terminals-paths-"));
 		t.after(() => rm(dir, { recursive: true, force: true }));
 		const path = join(dir, "store.sqlite");
-		await on(path, old, async (at) => (await at.get(OldStore, {}, context)).put({}, context));
 		await on(
 			path,
 			defineFacet((facet) => serveStore(facet)),
@@ -200,7 +165,11 @@ describe("a store written before Windows folders (the location column at version
 				const opened = await at.get(TerminalsStore, {}, context);
 				const windows = { machine: AT.machine, folder: ids.folder("C:\\Users\\ann") };
 				await opened.insert(
-					{ session: S1, terminal: terminal("new"), name: "", location: windows, opener: ANN },
+					{ session: S1, terminal: terminal("posix"), name: "", location: AT, opener: ANN },
+					context,
+				);
+				await opened.insert(
+					{ session: S1, terminal: terminal("windows"), name: "", location: windows, opener: ANN },
 					context,
 				);
 				const { items } = await opened.terminals.ofSession.page({ session: S1 }, 10, context);

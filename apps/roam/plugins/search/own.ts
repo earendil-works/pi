@@ -61,8 +61,7 @@ export type FeedTrim = Static<typeof FeedTrim>;
 
 /** A session worker's write-only access to the index. */
 export const SearchFeed = searchPlugin.remote("feed", {
-	// 2: repair a conversation whose bookmark outlived its transcript tail.
-	version: 2,
+	version: 1,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({ session: SessionId }),
