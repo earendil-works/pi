@@ -1641,11 +1641,9 @@ every reference it took when it settles. A tool's `ToolExecutionApi` (`api.conve
 The harness plugin's places and things tools (`plugins/harness/agent-tools.ts`, over the things layer's lists and
 objects: `Locate`, `ThingsList`, `RolePlaces`, `Workspace`), given through the places and things tools thing in effect
 (`pi.harness.places`, an agent tools kind: a switch per tool, harness.md "Agent tools"), their namespace
-`pi__things__workspace`, the `Workspace` contract's agent form ("What you can reach: things here and from above, and
-the workspaces you have a role in; showing a thing to the people viewing the session; renaming, moving, archiving,
-restoring and removing places and things; hiding things from above; who has a role, giving roles, Private, invite links
-and groups (Share); asking people questions, for Admin at a place (an elevation, given up when done) or for a thing,
-and checking request status."), its
+`pi__things__workspace`, the `Workspace` contract's agent form ("What you can reach: places and things here and
+above, workspaces; show one to people; rename, move, archive, restore, remove, hide; roles, invites, groups; ask people
+questions, for Admin (an elevation) or for a thing."), its
 instructions (`api()`'s) what every tool of it needs: where each id comes from, an optional `workspace` the session
 when left out, and the role each kind of act needs (Editor to rename and move, Admin to hide and for Share); a tool's own
 rules (a preview to read and the person to ask first, the Private rule) are in its description, so they go with its
@@ -1827,8 +1825,8 @@ Problem: a person tells the agent of a session in Pi Roam to change a plugin ("m
 and the agent edits its files; the change must reach what runs, and an edit of Pi's own code needs a restart, without
 the person leaving for a shell. Rule: the agents get what `pi-roam apply` and `pi-roam restart` do from a shell on the
 server's machine, with the same power: only while the session's agents hold Work on This device, that machine. Installed
-in every conversation, behind code mode, the namespace `pi__control__plugins` ("Apply your edits of Pi's plugins … and
-restart the server …"):
+in every conversation, behind code mode, the namespace `pi__control__plugins` ("Pi's plugins: … apply your edits; restart
+the server …"):
 
 ```ts
 // a script, after the agent edited plugins/markdown-documents/document-view.tsx

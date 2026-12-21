@@ -33,19 +33,15 @@ import { type Budget, thingMention } from "@earendil-works/pi-roam/v1/worker/men
 import { DocumentEdits, DocumentId, DocumentKind, DocumentMarkdown } from "./contract.ts";
 
 /**
- * The open tool's installed name, which the namespace's line, make and the instructions name (a document shows beside
- * the transcript through it).
+ * The open tool's installed name, which make and the instructions name (a document shows beside the transcript
+ * through it).
  */
 const OPEN = agentTool(Workspace.name, "open");
 
 export default defineFacet((_host, self) => {
 	thingTools(self, DocumentKind, {
-		// The namespace's line, in every request: a person sees a document only once it is shown to them, so the line
-		// names the tool that shows it, not only the instructions an agent may not read.
 		description:
-			`Documents: Markdown you write for a person (a plan, a report, notes) and show them beside the conversation ` +
-			`with ${OPEN}; they read it rendered, edit it with you live and, for one in your session, send its main agent ` +
-			"comments on it.",
+			"Documents: Markdown for a person (a plan, a report, notes), edited live with you; shown beside the conversation.",
 		instructions: INSTRUCTIONS,
 		tools: ({ here }) => [make(here), write(), edit(), read()],
 	});

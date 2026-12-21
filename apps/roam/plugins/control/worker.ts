@@ -132,11 +132,8 @@ export default defineFacet((host, self) => {
 			{
 				name: CONTROL_TOOLS,
 				description:
-					"Apply your edits of Pi's plugins (their files on the server's machine), restart the server for " +
-					"edits of its own code, read its config files (why a value is what it is), read the errors " +
-					"people's pages hit in the plugins' page code, list the plugins, " +
-					"turn plugins on and off, install, update, remove and retry plugin sources (npm, git, a " +
-					"folder), and make a new plugin; each needs Work on This device.",
+					"Pi's plugins: list, install, update, remove, turn on and off, make one, apply your edits; restart " +
+					"the server; read config files and page errors; each needs Work on This device.",
 			},
 		);
 	});
