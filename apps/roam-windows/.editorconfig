@@ -1,6 +1,6 @@
 # The Windows app's C# formatting, which `dotnet format` applies (tools/vm format): tabs three columns wide and lines up
 # to 120 columns, as the repo's Biome configuration; LF line ends. dotnet format does not wrap long lines: wrap by hand.
-# C# and CI's shell scripts (below): the other files keep their own (the PowerShell scripts CRLF through
+# C# and the shell scripts (below): the other files keep their own (the PowerShell scripts CRLF through
 # .gitattributes, the projects 2 spaces).
 root = true
 
@@ -14,7 +14,7 @@ indent_size = 3
 tab_width = 3
 max_line_length = 120
 
-# CI's scripts (ci/), as the macOS app's: shfmt reads this (CI runs plain `shfmt -d ci`).
+# The shell scripts (ci/, Package/), as the macOS app's: shfmt reads this (CI runs plain `shfmt -d ci Package`).
 [*.sh]
 charset = utf-8
 end_of_line = lf

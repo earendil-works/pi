@@ -9,7 +9,8 @@
 # `on:`). Each job runs on a fresh runner:
 #   version   the commit's version (ci/version.sh, from GitHub's record of the commit, never from a build runner), and
 #             the test publisher and channel the build is packed for
-#   scripts   the publishing scripts linted (shellcheck, shfmt) and tested (ci/test.sh)
+#   scripts   the publishing scripts and Package's shell scripts linted (shellcheck, shfmt), the publishing scripts
+#             tested (ci/test.sh)
 #   test      Pi.Core's tests and `dotnet format --verify-no-changes`
 #   build     pi-roam-windows-build.yml: `dotnet publish` for win-x64 and win-arm64, both folders in one zip with its
 #             SHA-256
@@ -109,8 +110,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Cone mode also checks out the files of apps/roam-windows itself: .editorconfig, .shellcheckrc. Package for
-          # the variants' names (Package/variants.conf), which ci/variant.sh reads; the release workflow because
-          # ci/release-setup.sh reads its constants (cone mode brings .github/workflows' files along).
+          # its shell scripts, linted here, and the variants' values (Package/variants.conf), which Package/variant.sh
+          # reads for ci/; the release workflow because ci/release-setup.sh reads its constants (cone mode brings
+          # .github/workflows' files along).
           sparse-checkout: |
             apps/roam-windows/ci
             apps/roam-windows/Package
@@ -139,8 +141,8 @@ jobs:
             "https://github.com/mvdan/sh/releases/download/v$SHFMT_VERSION/shfmt_v${SHFMT_VERSION}_linux_amd64"
           echo "$SHFMT_SHA256  $bin/shfmt" | sha256sum -c -
           chmod +x "$bin/shfmt"
-          "$bin/shellcheck" ci/*.sh ci/test/*.sh
-          "$bin/shfmt" -d ci
+          "$bin/shellcheck" ci/*.sh ci/test/*.sh Package/*.sh
+          "$bin/shfmt" -d ci Package
 
       - name: The publishing scripts' tests
         run: ci/test.sh

@@ -486,7 +486,6 @@ ci/release-setup.sh status         # anyone
   or keep their symbols, checked by SHA-256 and entry by entry before anything is written.
 - `ci/sign-pack.ps1`: the signing job's work, with either certificate: `code.ps1`, each `Pi.exe` signed, `pack.ps1`
   with the variant (`-Variant`), which names the bundle, the bundle signed.
-- `ci/variant.sh`: a variant's identity and bundle file name from `Package/variants.conf`, for the shell scripts.
 - `ci/version.sh`: a commit's version, from the committer time GitHub records.
 - `ci/channel.sh`: how a commit stands to the channel (newer, published by this run, older), by git's history, the
   version and dl's run order.
@@ -495,9 +494,9 @@ ci/release-setup.sh status         # anyone
 - `ci/previous-contents.sh`: the variant's newest signed contents report (`pi-roam-windows-release.yml`'s), for the
   diff.
 - `ci/release-setup.sh`: the release's GitHub environments and Azure signing identity (above).
-- `ci/test.sh`: the tests of `variant.sh`, `version.sh`, `channel.sh` and `publish.sh`, against a stand-in of dl
-  (`ci/test/stand-in-dl.py`), and of `release-setup.sh`, against stand-ins of `gh` and `az`; run by CI on Linux after
-  shellcheck and `shfmt -d ci` (`.shellcheckrc`, `.editorconfig`); on a Mac too.
+- `ci/test.sh`: the tests of `Package/variant.sh` (as `ci/` reads it), `version.sh`, `channel.sh` and `publish.sh`,
+  against a stand-in of dl (`ci/test/stand-in-dl.py`), and of `release-setup.sh`, against stand-ins of `gh` and `az`;
+  run by CI on Linux after shellcheck and `shfmt -d ci Package` (`.shellcheckrc`, `.editorconfig`); on a Mac too.
 
 ## Known limits
 

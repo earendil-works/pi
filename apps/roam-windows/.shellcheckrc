@@ -1,4 +1,5 @@
-# ShellCheck's settings for ci/ (CI runs `shellcheck ci/*.sh ci/test/*.sh` from apps/roam-windows). Each script is
+# ShellCheck's settings for ci/ and Package/ (CI runs `shellcheck ci/*.sh ci/test/*.sh Package/*.sh` from
+# apps/roam-windows). Each script is
 # checked in its shebang's dialect; a sourced file without one names its dialect in a directive at its top. Sourced
 # files are found beside the script, or from apps/roam-windows, where ci/test.sh sources `ci/test/...`.
 source-path=SCRIPTDIR
