@@ -2,7 +2,7 @@
 # SSH's session 0), with the user's limited token, as the person installs it, holding the VM's lock while it runs
 # (lock.ps1). A Pi of the package running is ended. An installed package of the bundle's family (its name and
 # signer, read from the bundle) at the same or a later version is removed first: a rebuild, or a package of HEAD after
-# one of edits (whose version is the minute it was made). Packages of other signers (a release-signed Earendil.PiDev)
+# one of edits (whose version is the minute it was made). Packages of other signers (a release-signed one)
 # are left alone. The app's data stays, as after any uninstall.
 #   install-package.ps1 -Bundle <file.msixbundle> -Lock <lock file> -RunId <the tools/vm run's lock id>
 param(
