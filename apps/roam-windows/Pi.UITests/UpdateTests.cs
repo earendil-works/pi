@@ -3,8 +3,9 @@
 // `https://localhost:8765/Pi.appinstaller`), whose Name the tests read from the channel's file: `old.msixbundle` (N-1),
 // `new.msixbundle` (N, whose only changed file is Pi.exe), `Pi.appinstaller` (the channel's file naming N) and
 // `other.msixbundle` (signed with another certificate). FeedServer plays dl.earendil.com (ERNDL-1608). The suite runs
-// on a PC where Pi has no data (the data folder moved aside and put back at its end); each test installs N-1 as the
-// person does, with no last check kept (so the app checks at launch), and launches it from Start's AUMID:
+// on a PC where Pi has no data (the data folder moved aside and put back at its end, or by the next run after a killed
+// one: DataAside.cs); each test installs N-1 as the person does, with no last check kept (so the app checks at
+// launch), and launches it from Start's AUMID:
 // - the app finds N and downloads it, under 3 MB, while its page stays shown and answers UI Automation (the download
 //   held open meanwhile); Restart to Update, clicked with real input, ends on N, started again by Windows with
 //   `--updated`; quitting and launching once no process of the package runs ends on N too (a launch right after
@@ -40,9 +41,13 @@ public sealed class UpdateTests
 	static readonly TimeSpan Patience = TimeSpan.FromMinutes(3);
 
 	static readonly PackageManager Packages = new();
-	/// <summary>The packages' Name, the channel's file's: their app's data folder's name too.</summary>
+	/// <summary>The packages' Name, the channel's file's.</summary>
 	static string name = null!;
-	static string Data => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), name);
+
+	/// <summary>Their app's data folder (its package's Name), the person's moved aside while the suite runs.</summary>
+	static DataAside data = null!;
+
+	static string Data => data.Data;
 	static string folder = null!;
 	static PackageVersion oldVersion;
 	static PackageVersion newVersion;
@@ -50,12 +55,6 @@ public sealed class UpdateTests
 	/// <summary>The test packages' signer (tools/vm's test certificate), and the other bundle's.</summary>
 	static string publisher = null!, otherPublisher = null!;
 	static FeedServer? server;
-
-	/// <summary>Where the person's own data folder waits while the suite runs.</summary>
-	static string Aside => $"{Data}.update-test-{Run:n}";
-
-	/// <summary>This run's own, so the person's data folder never meets a folder of another run's.</summary>
-	static readonly Guid Run = Guid.NewGuid();
 
 	/// <summary>
 	/// Whether the suite owns the data folder: the person's was moved aside (or there was none). Only then does the
@@ -78,7 +77,10 @@ public sealed class UpdateTests
 		otherPublisher = BundlePublisher(Path.Combine(folder, "other.msixbundle"));
 		// The channel's layout on dl.earendil.com (ERNDL-1608), as tools/vm packs it: a bundle under files/.
 		StringAssert.StartsWith(newBundlePath, "/files/", StringComparison.Ordinal);
-		if (Directory.Exists(Data)) Directory.Move(Data, Aside);
+		// A killed run's aside first: then the person's data folder, whichever it is, goes aside.
+		data = new DataAside(name, "update-test");
+		data.PutBack();
+		data.MoveAside();
 		ownsData = true;
 	}
 
@@ -110,7 +112,7 @@ public sealed class UpdateTests
 		finally
 		{
 			PiApp.RemoveFolder(Data);
-			if (Directory.Exists(Aside)) Directory.Move(Aside, Data);
+			data.PutBack();
 		}
 	}
 

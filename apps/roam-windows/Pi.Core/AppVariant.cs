@@ -19,6 +19,9 @@ public sealed record AppVariant(string Name, string DisplayName, string Alias, s
 	/// <summary>The public variant: Pi Roam.</summary>
 	public static AppVariant Public { get; }
 
+	/// <summary>Both variants, dev first.</summary>
+	public static IReadOnlyList<AppVariant> All => [Dev, Public];
+
 	static AppVariant()
 	{
 		using var stream = typeof(AppVariant).Assembly.GetManifestResourceStream("variants.conf")!;

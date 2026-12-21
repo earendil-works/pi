@@ -47,17 +47,16 @@ public sealed class PackageTests
 
 	static Package? installed;
 
-	/// <summary>The bundle's identity's Name: the package's, and its data folder's (AppPackage.DataFolder).</summary>
+	/// <summary>
+	/// The variant's data folder (AppPackage.DataFolder: its package's Name), the person's moved aside while the data
+	/// test runs.
+	/// </summary>
+	static DataAside data = null!;
+
+	/// <summary>The bundle's identity's Name: the package's.</summary>
 	static string Name => (string)bundleManifest.Element(BundleXml + "Identity")!.Attribute("Name")!;
 
 	static string Local => Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-	static string Data => Path.Combine(Local, Name);
-
-	/// <summary>
-	/// Where the person's data folder waits while a test runs: one name, so a run killed meanwhile leaves it where the
-	/// next run puts it back from.
-	/// </summary>
-	static string Aside => Data + ".package-test";
 
 	/// <summary>
 	/// Puts back a data folder a killed run left aside, then installs the bundle as the person installs it, for this
@@ -73,9 +72,10 @@ public sealed class PackageTests
 		using (var zip = ZipFile.OpenRead(bundle))
 		using (var stream = zip.GetEntry("AppxMetadata/AppxBundleManifest.xml")!.Open())
 			bundleManifest = XDocument.Load(stream).Root!;
-		variant = new[] { AppVariant.Dev, AppVariant.Public }.SingleOrDefault(known => known.Name == Name)
+		variant = AppVariant.All.SingleOrDefault(known => known.Name == Name)
 			?? throw new InvalidOperationException($"{bundle} is {Name}, no variant of the app");
-		PutBack();
+		data = new DataAside(Name, "package-test");
+		data.PutBack();
 		await Remove();
 		var result = await Packages.AddPackageByUriAsync(new Uri(bundle), new AddPackageOptions());
 		if (result.ExtendedErrorCode is not null)
@@ -89,7 +89,12 @@ public sealed class PackageTests
 		if (installed is not null) await Remove();
 	}
 
+	/// <summary>
+	/// Of its own category too: CI's runners install as administrators (UAC off), so CI leaves it out
+	/// (<c>TestCategory!=LimitedToken</c>).
+	/// </summary>
 	[TestMethod]
+	[TestCategory("LimitedToken")]
 	public void TheBundleInstallsForThePersonWithoutAdminRightsAsItsVariantByEarendil()
 	{
 		Assert.IsFalse(
@@ -162,7 +167,7 @@ public sealed class PackageTests
 	public void ThePackagedAppsDataLandsInLocalAppDataNotInThePackagesPrivateFolder()
 	{
 		var redirected = Path.Combine(Local, "Packages", installed!.Id.FamilyName, "LocalCache", "Local", Name);
-		if (Directory.Exists(Data)) Directory.Move(Data, Aside);
+		data.MoveAside();
 		try
 		{
 			using (var app = PiApp.LaunchPackaged(installed.Id.FamilyName + "!Pi"))
@@ -172,14 +177,15 @@ public sealed class PackageTests
 			}
 			Assert.IsFalse(Directory.Exists(redirected), $"the app's data went to the package's {redirected}");
 			Assert.IsTrue(
-				Directory.Exists(Data) && Directory.EnumerateFiles(Data, "*", SearchOption.AllDirectories).Any(),
-				$"nothing written to {Data}");
+				Directory.Exists(data.Data) &&
+					Directory.EnumerateFiles(data.Data, "*", SearchOption.AllDirectories).Any(),
+				$"nothing written to {data.Data}");
 		}
 		finally
 		{
 			// The test's data first, once WebView2 let go of it; then the person's back.
-			PiApp.RemoveFolder(Data);
-			PutBack();
+			PiApp.RemoveFolder(data.Data);
+			data.PutBack();
 		}
 	}
 
@@ -198,23 +204,6 @@ public sealed class PackageTests
 		using var app = PiApp.AttachPackaged(Process.Start(start)!);
 		PiApp.Until(
 			() => $"waiting for the chosen Pi (the cover says {app.CoverSays})", () => app.CoverSays == "waiting for Pi");
-	}
-
-	/// <summary>
-	/// Puts the person's data folder back from <see cref="Aside"/>, if it is there. A data folder in its place (the
-	/// test's, which WebView2 still held or a killed run left, or one the app made since) is never deleted: it is kept
-	/// under a name of its own, said in the test's output.
-	/// </summary>
-	static void PutBack()
-	{
-		if (!Directory.Exists(Aside)) return;
-		if (Directory.Exists(Data))
-		{
-			var kept = $"{Data}.package-test-{DateTime.UtcNow:yyyyMMddHHmmss}";
-			Directory.Move(Data, kept);
-			Console.WriteLine($"{Data} was in the way of the person's data folder: kept as {kept}");
-		}
-		Directory.Move(Aside, Data);
 	}
 
 	/// <summary>The packages of the bundle's family (its name and signer) installed for this user.</summary>
