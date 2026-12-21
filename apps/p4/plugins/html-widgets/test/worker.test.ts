@@ -173,7 +173,7 @@ describe("the widget kind's tools", () => {
 		assert.deepEqual(
 			await script(`return await tools.pi__html_widgets__widget__write({ widget: "${widget}", html: "<p>y</p>" });`),
 			{
-				error: `Error: you may read ${widget} but not write it (ask a person for a role there)`,
+				error: `Error: you may read ${widget} but not write it (pi__things__workspace__ask_elevation asks for Admin for your session or a place above it)`,
 			},
 		);
 	});

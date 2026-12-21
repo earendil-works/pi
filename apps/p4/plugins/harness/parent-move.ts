@@ -20,6 +20,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { noPlace } from "./agent-make.ts";
 import { unlessNotGiven } from "./get-thing.ts";
+import { ROLE_FIX } from "./role-fix.ts";
 
 /** What the agents do to a workspace through its parent, as the refusals name it. */
 export type ParentAct = "remove" | "archive" | "restore" | "move";
@@ -85,7 +86,7 @@ export async function located(
 
 /** The refusal of `act` where the agents' role gives no Move. */
 export function mayNot(act: ParentAct, target: string): Error {
-	return forbidden(`you may not ${act} ${target}: your role where it lives gives no Move (ask a person)`);
+	return forbidden(`you may not ${act} ${target}: your role where it lives gives no Move (${ROLE_FIX})`);
 }
 
 /** The refusal of `act` on Pi, which lives in no place. */

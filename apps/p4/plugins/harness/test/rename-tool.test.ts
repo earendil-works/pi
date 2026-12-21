@@ -141,7 +141,10 @@ describe("rename from a script", () => {
 			`${unseen} is no place you have a role in (pi__things__workspace__workspaces lists them; pi__things__workspace__ask_elevation asks for Admin for your session or a place above it)`,
 		);
 		assert.equal(gone, unseenPlace!.replace(unseen, "w_nothing"));
-		assert.match(noRename!, new RegExp(`^you may not rename at ${viewed}: your role there gives no Rename`));
+		assert.equal(
+			noRename,
+			`you may not rename at ${viewed}: your role there gives no Rename (pi__things__workspace__ask_elevation asks for Admin for your session or a place above it)`,
+		);
 		assert.match(notHere!, new RegExp(`^${above} is no thing living in ${h.workspace} that you can reach`));
 		assert.deepEqual(
 			[await nameOf(unseen), await nameOf(viewed), await thingName(above)],

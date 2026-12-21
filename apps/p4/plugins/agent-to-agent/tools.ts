@@ -23,7 +23,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { ANSWER_ENTRIES_MAX } from "@earendil-works/p4/v1/sessions";
 import { chord } from "@earendil-works/p4/v1/worker";
-import { answered, defineTool, getThingWith, type Holding } from "@earendil-works/p4/v1/worker/harness";
+import { answered, defineTool, getThingWith, type Holding, ROLE_FIX } from "@earendil-works/p4/v1/worker/harness";
 import {
 	Answers,
 	Cursor,
@@ -165,7 +165,9 @@ export function inboxTool() {
 						if (inbox === undefined) return held.inbox.value;
 						const edit = withTicks(held, "edit");
 						if (edit === undefined)
-							throw forbidden(`agent-to-agent: setting session ${session}'s inbox needs Admin there`);
+							throw forbidden(
+								`agent-to-agent: setting session ${session}'s inbox needs Admin there (${ROLE_FIX})`,
+							);
 						return await edit.setInbox({ inbox }, ctx);
 					} finally {
 						held.release();

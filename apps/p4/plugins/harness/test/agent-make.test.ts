@@ -133,12 +133,12 @@ describe("makeAsAgents", () => {
 			await refused(makeWorkspaceAsAgents(here, viewed, TestArea, { name: "a", input: {} as never }, ctx)),
 		]);
 		assert.deepEqual(texts, [
-			`you may not make test__defaults in ${s1}: making it needs Admin there (agents); if one lives there ` +
+			`you may not make test__defaults in ${s1}: making it needs Admin there (agents; pi__things__workspace__ask_elevation asks for Admin for your session or a place above it); if one lives there ` +
 				"already, change that one (find it with pi__things__workspace__things; " +
 				'api("test__defaults") lists its tools)',
 			`you may not make test__login in ${s1}: people only: ask a person`,
 			`you may not make test__tools in ${s1}: only its plugin makes it`,
-			`you may not make test__area in ${viewed}: making it needs Editor there (agents)`,
+			`you may not make test__area in ${viewed}: making it needs Editor there (agents; pi__things__workspace__ask_elevation asks for Admin for your session or a place above it)`,
 		]);
 	});
 
@@ -208,7 +208,7 @@ describe("makeAsAgents", () => {
 		);
 		assert.equal(
 			asEditor,
-			`you may not make ${agentKind(TestArea.name)} in ${project}: making it Private needs Admin there (agents)`,
+			`you may not make ${agentKind(TestArea.name)} in ${project}: making it Private needs Admin there (agents; pi__things__workspace__ask_elevation asks for Admin for your session or a place above it)`,
 			"an Editor's Private make refused",
 		);
 		await give(project, agentsOf(s1), "admin");

@@ -41,6 +41,7 @@ import { notLivingAt, unlessNotGiven } from "./get-thing.ts";
 import { answered, defineTool } from "./harness-part.ts";
 import { MOVE_TOOL, type MovedDetails } from "./move-card.ts";
 import { located, moveAt, type ParentMove, parentWithMove } from "./parent-move.ts";
+import { ROLE_FIX } from "./role-fix.ts";
 
 /** Where `workspace` and `to` come from, as the descriptions say it. */
 const PLACE_FROM = `a row's \`workspace\` of ${agentTool(Workspace.name, "workspaces")}`;
@@ -223,7 +224,7 @@ async function destination(to: WorkspaceId, target: string, ctx: Ctx<P4Principal
 	if (place?.makes === undefined) throw noPlace(to);
 	const move = withTicks(place, "move");
 	if (move === undefined) {
-		throw forbidden(`you may not move ${target} into ${to}: your role there gives no Move (ask a person)`);
+		throw forbidden(`you may not move ${target} into ${to}: your role there gives no Move (${ROLE_FIX})`);
 	}
 	return move;
 }
@@ -231,7 +232,7 @@ async function destination(to: WorkspaceId, target: string, ctx: Ctx<P4Principal
 /** The refusal of a move of `target` the agents aren't Admin of: a move changes who gets it, so needs Share on it. */
 function notAdmin(target: string): Error {
 	return forbidden(
-		`you may not move ${target}: you aren't its Admin, and a move changes who gets it, as sharing does (ask a person)`,
+		`you may not move ${target}: you aren't its Admin, and a move changes who gets it, as sharing does (${ROLE_FIX})`,
 	);
 }
 

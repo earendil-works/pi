@@ -137,6 +137,8 @@ describe("skills", () => {
 		});
 		const again = await script(`return await tools.pi__prompt__skills__make({});`);
 		assert.match(String(again.error), /already/);
+		// Admin there already: an elevation gives nothing more, so the refusal doesn't offer one.
+		assert.doesNotMatch(String(again.error), /ask_elevation/);
 	});
 
 	it("set only the switches given, two sets at once both holding", async () => {

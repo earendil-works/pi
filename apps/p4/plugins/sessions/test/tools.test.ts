@@ -142,7 +142,8 @@ describe("session defaults' tools", () => {
 			await script(`return await tools.pi__sessions__defaults__make({ workspace: "${editor}", shared: false });`),
 			{
 				error:
-					`Error: you may not make pi__sessions__defaults in ${editor}: making it needs Admin there (agents); ` +
+					`Error: you may not make pi__sessions__defaults in ${editor}: making it needs Admin there (agents; ` +
+					`pi__things__workspace__ask_elevation asks for Admin for your session or a place above it); ` +
 					`if one lives there already, change that one (find it with pi__things__workspace__things; ` +
 					`api("pi__sessions__defaults") lists its tools)`,
 			},
@@ -213,7 +214,9 @@ describe("session defaults' tools", () => {
 			await script(
 				`return await tools.pi__sessions__defaults__configure({ defaults: "${defaults}", shared: false });`,
 			),
-			{ error: `Error: you may read ${defaults} but not edit it (ask a person for a role there)` },
+			{
+				error: `Error: you may read ${defaults} but not edit it (pi__things__workspace__ask_elevation asks for Admin for your session or a place above it)`,
+			},
 		);
 	});
 });

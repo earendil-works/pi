@@ -18,6 +18,7 @@ import {
 } from "@earendil-works/p4/v1";
 import { noPlace } from "./agent-make.ts";
 import { unlessNotGiven } from "./get-thing.ts";
+import { ROLE_FIX } from "./role-fix.ts";
 
 /** The `Workspace` ticks the things tools act through here, each with how its refusal names it. */
 const TICKS = {
@@ -61,8 +62,5 @@ export async function presentPlace(at: WorkspaceId, ctx: Ctx<P4Principal>): Prom
 
 /** The refusal of `doing` at `at`, where the agents' role gives no `tick`. */
 export function mayNotAt(at: WorkspaceId, tick: PlaceTick, doing: string): Error {
-	return forbidden(
-		`you may not ${doing} at ${at}: your role there gives no ${TICKS[tick]} (ask a person for that role there; ` +
-			`${agentTool(Workspace.name, "ask-elevation")} asks for Admin for your session or a place above it)`,
-	);
+	return forbidden(`you may not ${doing} at ${at}: your role there gives no ${TICKS[tick]} (${ROLE_FIX})`);
 }

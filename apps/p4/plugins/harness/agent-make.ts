@@ -28,8 +28,10 @@ import {
 	type WorkspaceId,
 	type WorkspaceKind,
 	type WorkspaceKindView,
+	withTicks,
 } from "@earendil-works/p4/v1";
 import { unlessNotGiven } from "./get-thing.ts";
+import { ROLE_FIX } from "./role-fix.ts";
 
 /** The sentence every make tool's description ends with: agents get no maker's row (target §11). */
 export const MAKER_NOTE =
@@ -134,7 +136,7 @@ async function translated<T>(
 		if (key === "makePrivateNeedsAdmin")
 			throw forbidden(
 				`you may not make ${agentKind(Kind.name)} in ${place.info.value.workspace}: making it Private needs Admin ` +
-					"there (agents)",
+					`there (agents; ${ROLE_FIX})`,
 				{ message: messages.message(key) },
 			);
 		if (key !== undefined && MAKE_REFUSALS.has(key)) throw await mayNotMake(place, Kind, ctx);
@@ -199,6 +201,8 @@ async function mayNotMake(
 		workspaceKind !== undefined || kind?.appliesOnlyBelow === true
 			? holdsNone(workspace, placeKind, kinds.workspaceKinds.value[placeKind])
 			: undefined;
+	// Agents that are Admin there already (one of an override kind lives there) gain nothing by an elevation.
+	const fix = withTicks(place, "share") === undefined ? `; ${ROLE_FIX}` : "";
 	const why =
 		none !== undefined
 			? workspaceKind === undefined
@@ -208,7 +212,7 @@ async function mayNotMake(
 				? "only its plugin makes it"
 				: make.for === "people"
 					? "people only: ask a person"
-					: `making it needs ${RUNG_NAMES[make.atLeast.agents]} there (agents)`;
+					: `making it needs ${RUNG_NAMES[make.atLeast.agents]} there (agents${fix})`;
 	const one =
 		none === undefined && kind?.override === true
 			? `; if one lives there already, change that one (find it with ${agentTool(Workspace.name, "things")}; ` +

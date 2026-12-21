@@ -28,6 +28,7 @@ import {
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/p4/v1";
+import { ROLE_FIX } from "./role-fix.ts";
 
 /**
  * A thing of `Kind` for this call scope, as the session's agents: opened through the session, else at its place
@@ -70,15 +71,19 @@ export async function getThingWith<K extends AnyKind, const T extends TickName<K
 ): Promise<WithTicks<K["contract"], [T]>> {
 	const ref = await getThing(Kind, thing, ctx);
 	const granted = withTicks(ref, tick);
-	// Every reference has `granted`, which TypeScript can't see of a generic kind's contract's reference.
-	if (granted === undefined) throw mayNot(thing, tick, (ref as { readonly granted: ReadonlySet<string> }).granted);
+	if (granted === undefined) {
+		// A tick for people only is given agents by no role or elevation.
+		const fix = Kind.info.for[tick] === "people" ? "people only" : ROLE_FIX;
+		// Every reference has `granted`, which TypeScript can't see of a generic kind's contract's reference.
+		throw mayNot(thing, tick, (ref as { readonly granted: ReadonlySet<string> }).granted, fix);
+	}
 	return granted;
 }
 
-/** The refusal of a tool that needs tick `tick` on `thing`, opened with `granted` (see `getThingWith`). */
-function mayNot(thing: string, tick: string, granted: ReadonlySet<string>): Error {
+/** The refusal of a tool that needs tick `tick` on `thing`, opened with `granted` (see `getThingWith`), and its `fix`. */
+function mayNot(thing: string, tick: string, granted: ReadonlySet<string>, fix: string): Error {
 	const may = granted.has("read") ? `you may read ${thing} but not ${tick} it` : `you may not ${tick} ${thing}`;
-	return forbidden(`${may} (ask a person for a role there)`);
+	return forbidden(`${may} (${fix})`);
 }
 
 /**

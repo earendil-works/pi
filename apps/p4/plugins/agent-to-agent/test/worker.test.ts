@@ -211,7 +211,9 @@ describe("the inbox tool", () => {
 			await script(
 				`return await tools.pi__agent_to_agent__messages__inbox({ session: "${me()}", inbox: "replies" });`,
 			),
-			{ error: `Error: agent-to-agent: setting session ${me()}'s inbox needs Admin there` },
+			{
+				error: `Error: agent-to-agent: setting session ${me()}'s inbox needs Admin there (pi__things__workspace__ask_elevation asks for Admin for your session or a place above it)`,
+			},
 		);
 	});
 

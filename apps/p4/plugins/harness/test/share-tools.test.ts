@@ -169,7 +169,7 @@ describe("Share from a script", () => {
 			};
 		`);
 		const noShare = (at: WorkspaceId, doing: string) =>
-			`you may not ${doing} at ${at}: your role there gives no Share (Admin) (ask a person for that role there; ` +
+			`you may not ${doing} at ${at}: your role there gives no Share (Admin) (` +
 			"pi__things__workspace__ask_elevation asks for Admin for your session or a place above it)";
 		assert.equal(why.offered, false, "no plugin roles offered without Share");
 		assert.deepEqual(

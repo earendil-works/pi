@@ -107,7 +107,9 @@ describe("the end-to-end walk", () => {
 			assert.equal(status, "done");
 			assert.match(
 				tool,
-				new RegExp(`you may read ${groceries} but not write it \\(ask a person for a role there\\)`),
+				new RegExp(
+					`you may read ${groceries} but not write it \\(pi__things__workspace__ask_elevation asks for Admin for your session or a place above it\\)`,
+				),
 			);
 			assert.match(
 				tool,

@@ -259,7 +259,9 @@ describe("the board kind's tools", () => {
 		)) as { error?: string };
 		assert.match(
 			refused.error ?? "",
-			new RegExp(`you may read ${board} but not .*\\(ask a person for a role there\\)`),
+			new RegExp(
+				`you may read ${board} but not .*\\(pi__things__workspace__ask_elevation asks for Admin for your session or a place above it\\)`,
+			),
 		);
 	});
 });

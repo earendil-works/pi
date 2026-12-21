@@ -127,7 +127,9 @@ describe("archiving its own session", () => {
 			assert.equal((await h.ask("archive yourself", context)).status, "done");
 			assert.deepEqual(
 				scripted(),
-				{ error: "sessions: you may not archive this session (ask a person for Move: Editor)" },
+				{
+					error: "sessions: you may not archive this session: it needs Move (Editor) (pi__things__workspace__ask_elevation asks for Admin for your session or a place above it)",
+				},
 				"refused at the call without Move",
 			);
 			await runEnded();

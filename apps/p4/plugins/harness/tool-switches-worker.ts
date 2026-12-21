@@ -47,6 +47,7 @@ import {
 	type SessionObjects,
 } from "./harness-part.ts";
 import { managedPart, managedTools } from "./managed-tools.ts";
+import { ROLE_FIX } from "./role-fix.ts";
 import { thingHarness } from "./thing-harness.ts";
 import { thingTools } from "./thing-tools.ts";
 import { MANAGE, switchOf } from "./tool-switches.ts";
@@ -268,5 +269,5 @@ async function opened(Kind: AnyKind, thing: ThingId, tick: "read" | "edit", ctx:
 	if (granted !== undefined) return granted;
 	const may =
 		withTick(ref, "read") !== undefined ? `you may read ${thing} but not ${tick} it` : `you may not ${tick} ${thing}`;
-	throw forbidden(`${may} (ask a person for a role there)`);
+	throw forbidden(`${may} (${ROLE_FIX})`);
 }
