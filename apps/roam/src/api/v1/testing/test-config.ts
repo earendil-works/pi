@@ -4,7 +4,7 @@
 // a folder of the test's own, trusted as its user's), for the real reader `thingsHost` and `testServer` open with their
 // `admin` option.
 
-import type { FacetHost, P4Principal } from "@earendil-works/pi-roam/v1";
+import type { FacetHost, PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { ConfigFiles, type ConfigState, type ServerConfig } from "@earendil-works/pi-roam/v1/server";
 import { ATTACH_DECLARED, configCandidates } from "../../../config/config-file.ts";
 import { type AdminPiConfig, type PiConfig, PiConfigFile } from "../../../config/pi-config.ts";
@@ -34,7 +34,7 @@ export function standInConfig(): ServerConfig {
  * Serves the declared config files (`ConfigFiles`) on `host` as the base composes them: for a test's own `pi.server`
  * facet, so a plugin that declares a file and follows it loads there.
  */
-export function serveConfigFiles(host: FacetHost<P4Principal>): void {
+export function serveConfigFiles(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(ConfigFiles, { compose: configCandidates });
 }
 

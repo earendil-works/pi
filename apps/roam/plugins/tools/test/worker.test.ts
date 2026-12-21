@@ -16,7 +16,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
-	type P4Principal,
+	type PiRoamPrincipal,
 	until,
 	type WorkspaceId,
 	withAbortSignal,
@@ -60,7 +60,7 @@ afterEach(async () => {
 /** Runs `fn` with s1's agent holding coding tools `things` there: the part given for them, and the held things. */
 const giving = <T>(
 	things: readonly CodingToolsId[],
-	fn: (part: HarnessPart, ctx: Ctx<P4Principal>, held: readonly HeldThing<typeof CodingToolsKind>[]) => Promise<T>,
+	fn: (part: HarnessPart, ctx: Ctx<PiRoamPrincipal>, held: readonly HeldThing<typeof CodingToolsKind>[]) => Promise<T>,
 ) => n.giving({ session: S1, workspace: s1 }, things, fn);
 
 /** `part`'s tool `name`. */
@@ -245,13 +245,13 @@ describe("the coding tools' harness part", () => {
 
 	it("lets a session's own agents read and use the tools but not switch them; a setup agent with Admin switches", async () => {
 		const own = await n.thingIn(s1, "Own", { disabled: [] });
-		const worker: P4Principal = { kind: "worker", session: S1 };
+		const worker: PiRoamPrincipal = { kind: "worker", session: S1 };
 		assert.deepEqual(await n.granted(worker, s1, own), ["disabled", "maxBytes", "maxLines", "read", "use"]);
 		// A setup agent: session s2's agents with Admin at Pi.
 		const S2 = ids.session("s2");
 		await n.workspace(S2);
 		await n.role(n.pi, n.pi, { kind: "agent", session: S2 }, "admin");
-		const setup: P4Principal = { kind: "worker", session: S2 };
+		const setup: PiRoamPrincipal = { kind: "worker", session: S2 };
 		const tools = await seeded(n);
 		await n.holding(setup, n.pi, tools, (ref, ctx) =>
 			withTicks(ref, "edit")!.switchTool({ tool: "bash", on: false }, ctx),

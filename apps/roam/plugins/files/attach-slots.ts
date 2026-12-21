@@ -13,8 +13,8 @@ import {
 	type FacetHost,
 	method,
 	obj,
-	type P4Principal,
 	PersonId,
+	type PiRoamPrincipal,
 	str,
 } from "@earendil-works/pi-roam/v1";
 import { MachineId } from "@earendil-works/pi-roam/v1/environments";
@@ -45,7 +45,7 @@ const SLOT_MS = 60_000;
 type Slot = { readonly person: PersonId; readonly secret: string; readonly expiresAt: EpochMs };
 
 /** Serves `AttachSlots` on `host`. */
-export function serveAttachSlots(host: FacetHost<P4Principal>): void {
+export function serveAttachSlots(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(AttachSlots, () => {
 		// By machine, then by path: a path is one machine's spelling.
 		const slots = new Map<MachineId, Map<string, Slot>>();

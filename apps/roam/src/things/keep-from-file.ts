@@ -28,7 +28,7 @@ import {
 	type KindName,
 	type MessageData,
 	type NativeWatchable,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginName,
 	reportError,
 	type Self,
@@ -130,7 +130,7 @@ export type KeepSpec<T, A> = {
 	 * Who makes a new thing, read once per pass: the plugin, or the Pi's owner. `ctx` for `ctx.get` only; `context`
 	 * (cancelled by a newer wake) for every call that may wait.
 	 */
-	readonly by: (ctx: Ctx<P4Principal>, context: Context) => Promise<Source>;
+	readonly by: (ctx: Ctx<PiRoamPrincipal>, context: Context) => Promise<Source>;
 	/** Where key `key`'s entry is in a layer's value (`/mcpServers/<key>`, escaped): what every record names. */
 	readonly pointer: (key: string) => string;
 	/** A layer's raw entries by file key, pure and synchronous: what a preparation is bound to. */
@@ -142,7 +142,7 @@ export type KeepSpec<T, A> = {
 	 */
 	readonly entries: (
 		read: LayerValue<T, A>,
-		ctx: Ctx<P4Principal>,
+		ctx: Ctx<PiRoamPrincipal>,
 		context: Context,
 	) => Promise<ReadonlyMap<string, LayerEntry>>;
 };
@@ -210,7 +210,7 @@ const NONE_APPLIED: Applied = {};
 
 /** Keeps the things `spec` derives from config file `file` in step with it, from `self`'s object (the file's head). */
 export function keepThingsFrom<T, A>(
-	self: Self<P4Principal>,
+	self: Self<PiRoamPrincipal>,
 	file: ConfigFileDef<T, A>,
 	spec: KeepSpec<T, A>,
 ): KeptState {
@@ -281,7 +281,7 @@ export function keepThingsFrom<T, A>(
 	const settled = self.derive([prepared, applied], ([p, a]) => settledIds(p, a));
 
 	/** One pass over the newest values (see the file's head); `context` is cancelled by a newer wake. */
-	const pass = async (ctx: Ctx<P4Principal>, context: Context): Promise<void> => {
+	const pass = async (ctx: Ctx<PiRoamPrincipal>, context: Context): Promise<void> => {
 		const s = state.value;
 		const raw = rawOf(s);
 		if (things.restoring.value) {
@@ -525,7 +525,7 @@ async function decide<T, A>(
 	pi: WorkspaceId,
 	rows: readonly { readonly thing: ThingId; readonly kind: KindName }[],
 	applied: Applied,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 	context: Context,
 ): Promise<Decided> {
 	const layers = new Map<StateLayer, ReadonlyMap<string, LayerEntry>>();
@@ -677,7 +677,7 @@ function stillWinning<T, A>(s: ConfigState<T, A>, r: RawLayers, entry: PreparedE
  * first parts are the baseline (the first pass reads them anyway). A change of another kind's part raises nothing.
  */
 function changeCount<V, P>(
-	self: Self<P4Principal>,
+	self: Self<PiRoamPrincipal>,
 	source: NativeWatchable<V>,
 	partsOf: (value: V) => readonly P[] | undefined,
 	same: (a: P, b: P) => boolean,

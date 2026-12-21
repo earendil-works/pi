@@ -37,10 +37,10 @@ import {
 	obj,
 	oneOf,
 	opt,
-	type P4Principal,
 	PartyKey,
 	PersonId,
 	PI_WORKSPACE,
+	type PiRoamPrincipal,
 	PluginName,
 	Problem,
 	queries,
@@ -1627,12 +1627,12 @@ type SessionDelivery = {
 	deliver(
 		session: SessionId,
 		delivery: SessionRequestDelivery,
-		context: Ctx<P4Principal>,
+		context: Ctx<PiRoamPrincipal>,
 	): Promise<SessionRequestDeliveryResult>;
 	/** The session's main conversation now (`DurableIdText`), where an elevation's end goes; gone for a session that isn't. */
 	main(
 		session: SessionId,
-		context: Ctx<P4Principal>,
+		context: Ctx<PiRoamPrincipal>,
 	): Promise<{ readonly kind: "main"; readonly conversation: string } | { readonly kind: "gone" }>;
 };
 
@@ -1655,7 +1655,7 @@ export const SessionDeliveries = thingsPlugin.registry<SessionDelivery, SessionD
  */
 export type ThingCleanup = {
 	readonly owner: PluginName;
-	retire(thing: ThingId, context: Ctx<P4Principal>): Promise<void>;
+	retire(thing: ThingId, context: Ctx<PiRoamPrincipal>): Promise<void>;
 };
 
 /** Every owner's `ThingCleanup`, by owner (the first by plugin name; a second for one owner is reported). */

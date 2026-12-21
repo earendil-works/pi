@@ -10,7 +10,7 @@ import {
 	type Context,
 	contribute,
 	type FacetHost,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	type RefState,
 	until,
@@ -28,7 +28,7 @@ import { sessionsPlugin } from "./plugin.ts";
 type Known = Extract<Settings, { known: true }>;
 
 /** Serves the settings follower on `host`. */
-export function serveSettings(host: FacetHost<P4Principal>): void {
+export function serveSettings(host: FacetHost<PiRoamPrincipal>): void {
 	contribute(host, sessionsPlugin.id("settings"), (self) => {
 		const runtime = self.registry(WorkerRuntime);
 		const published = self.writable<Settings | undefined>(undefined);

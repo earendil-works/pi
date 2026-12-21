@@ -15,7 +15,7 @@ import {
 	defineFacet,
 	editor,
 	method,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	participant,
 	plugin,
@@ -52,7 +52,7 @@ const Lathe = testNames.thing("lathe", {
 });
 
 /** The lathe's plugin as a host loads it. */
-const LATHE: PluginFacet<P4Principal> = {
+const LATHE: PluginFacet<PiRoamPrincipal> = {
 	name: "p4-test-lathe",
 	facet: defineFacet((host) => thingServer(host, Lathe, { implement: () => ({ doTune: async () => null }) })),
 };

@@ -14,7 +14,7 @@ import * as web from "@earendil-works/pi-roam/v1/web";
 import { pluginNameProblem } from "../src/api/v1/shared/plugin.ts";
 import { PLUGIN_ICONS, pluginTsName, quoted, readManifest, reservedName } from "../src/plugin-manifest.ts";
 
-const P4 = "9.9.9";
+const ROAM = "9.9.9";
 
 /** A valid manifest of someone else's plugin, with `fields` over it. */
 function manifest(fields: Record<string, unknown> = {}): string {
@@ -29,14 +29,14 @@ function manifest(fields: Record<string, unknown> = {}): string {
 
 /** `text`'s refusal, failing when it was read. */
 function refusal(text: string, origin: "earendil" | "installed" | "yours" = "yours") {
-	const read = readManifest(text, origin, P4);
+	const read = readManifest(text, origin, ROAM);
 	assert.equal(read.kind, "refused", text);
 	return read as Extract<typeof read, { kind: "refused" }>;
 }
 
 describe("readManifest", () => {
 	it("reads a valid manifest with its defaults", () => {
-		const read = readManifest(manifest(), "yours", P4);
+		const read = readManifest(manifest(), "yours", ROAM);
 		assert.deepEqual(read, {
 			kind: "read",
 			manifest: {
@@ -62,7 +62,7 @@ describe("readManifest", () => {
 					default: "off",
 				}),
 				"installed",
-				P4,
+				ROAM,
 			);
 			assert.equal(read.kind, "read", schema);
 			if (read.kind !== "read") return;
@@ -116,7 +116,7 @@ describe("readManifest", () => {
 	it("takes each field at its bound and refuses it one past, never cutting it", () => {
 		const name = `acme.${"a".repeat(MANIFEST_BOUNDS.name - 5)}`;
 		assert.equal(name.length, MANIFEST_BOUNDS.name);
-		assert.equal(readManifest(manifest({ name }), "yours", P4).kind, "read");
+		assert.equal(readManifest(manifest({ name }), "yours", ROAM).kind, "read");
 		assert.equal(
 			refusal(manifest({ name: `${name}b` })).error,
 			`plugin.json: name: "${name}…": longer than 128 characters`,
@@ -126,7 +126,7 @@ describe("readManifest", () => {
 			["description", MANIFEST_BOUNDS.description],
 			["version", MANIFEST_BOUNDS.version],
 		] as const) {
-			const at = readManifest(manifest({ [field]: "x".repeat(max) }), "yours", P4);
+			const at = readManifest(manifest({ [field]: "x".repeat(max) }), "yours", ROAM);
 			assert.equal(at.kind === "read" && at.manifest[field].length, max, field);
 			assert.equal(
 				refusal(manifest({ [field]: "x".repeat(max + 1) })).error,
@@ -137,7 +137,7 @@ describe("readManifest", () => {
 
 	it("counts a field's characters as code points: a character outside the Basic Multilingual Plane is one", () => {
 		const wide = "\u{1F600}";
-		assert.equal(readManifest(manifest({ title: wide.repeat(MANIFEST_BOUNDS.title) }), "yours", P4).kind, "read");
+		assert.equal(readManifest(manifest({ title: wide.repeat(MANIFEST_BOUNDS.title) }), "yours", ROAM).kind, "read");
 		assert.equal(
 			refusal(manifest({ title: wide.repeat(MANIFEST_BOUNDS.title + 1) })).error,
 			`plugin.json: title: longer than ${MANIFEST_BOUNDS.title} characters`,
@@ -150,11 +150,11 @@ describe("readManifest", () => {
 			title: "Markdown documents",
 			description: "Markdown documents.",
 		});
-		const read = readManifest(shipped, "earendil", P4);
-		assert.equal(read.kind === "read" && read.manifest.version, P4);
+		const read = readManifest(shipped, "earendil", ROAM);
+		assert.equal(read.kind === "read" && read.manifest.version, ROAM);
 		assert.deepEqual(read.kind === "read" && read.warnings, []);
-		const written = readManifest(JSON.stringify({ ...JSON.parse(shipped), version: "1.0.0" }), "earendil", P4);
-		assert.equal(written.kind === "read" && written.manifest.version, P4);
+		const written = readManifest(JSON.stringify({ ...JSON.parse(shipped), version: "1.0.0" }), "earendil", ROAM);
+		assert.equal(written.kind === "read" && written.manifest.version, ROAM);
 		assert.deepEqual(written.kind === "read" && written.warnings, [
 			"version: a shipped plugin's version is Pi Roam's; leave it out",
 		]);
@@ -170,7 +170,7 @@ describe("readManifest", () => {
 	});
 
 	it("warns on an unknown icon (the default icon shows), an unknown field and a $schema not a string, and still reads", () => {
-		const read = readManifest(manifest({ icon: "rocket_launch", homepage: "https://acme.example" }), "yours", P4);
+		const read = readManifest(manifest({ icon: "rocket_launch", homepage: "https://acme.example" }), "yours", ROAM);
 		assert.equal(read.kind, "read");
 		if (read.kind !== "read") return;
 		assert.equal(read.manifest.icon, null);
@@ -178,7 +178,7 @@ describe("readManifest", () => {
 			'icon: "rocket_launch" is no icon of Pi Roam\'s set; the default icon shows',
 			'unknown field "homepage"',
 		]);
-		const schema = readManifest(manifest({ $schema: 3 }), "yours", P4);
+		const schema = readManifest(manifest({ $schema: 3 }), "yours", ROAM);
 		assert.deepEqual(schema.kind === "read" && schema.warnings, ["$schema: not a string"]);
 	});
 });
@@ -189,7 +189,7 @@ describe("quoted", () => {
 		assert.equal(quoted(at), JSON.stringify(at));
 		assert.equal(quoted(`${at}b`), JSON.stringify(`${at}…`));
 		const icon = `${"a".repeat(64)}b`;
-		const read = readManifest(manifest({ icon }), "yours", P4);
+		const read = readManifest(manifest({ icon }), "yours", ROAM);
 		assert.deepEqual(read.kind === "read" && read.warnings, [
 			`icon: "${icon}" is no icon of Pi Roam's set; the default icon shows`,
 		]);

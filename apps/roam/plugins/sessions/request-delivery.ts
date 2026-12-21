@@ -10,7 +10,7 @@ import {
 	epochNow,
 	type FacetHost,
 	type JsonValue,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type SessionRequestDelivery,
 	type SessionRequestDeliveryResult,
 	until,
@@ -32,7 +32,7 @@ import { type OpenHarness, SessionHarness, SessionSettings } from "@earendil-wor
 import { RequestDeliveries } from "./own.ts";
 import { StopsDoc } from "./stop.ts";
 
-export function serveRequestDeliveries(host: FacetHost<P4Principal>): void {
+export function serveRequestDeliveries(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(
 		RequestDeliveries,
 		(_params, _principal, _admitted, self) => {

@@ -15,7 +15,7 @@ import {
 	nul,
 	obj,
 	opt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	queries,
 	query,
 	type Static,
@@ -71,7 +71,7 @@ export const DeviceForwardsStore = radiusPlugin.local("device-forwards", {
 const byPort = (_args: Record<never, never>) => query(Rows).orderBy((row) => row.port, "asc");
 
 /** Serves `DeviceForwardsStore` on `host`. */
-export function serveDeviceForwards(host: FacetHost<P4Principal>): void {
+export function serveDeviceForwards(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(DeviceForwardsStore, (_params, self) => {
 		const rows = self.table(Rows);
 		return {

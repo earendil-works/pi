@@ -14,7 +14,7 @@ import {
 	method,
 	obj,
 	opt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	participant,
 	plugin,
@@ -126,7 +126,7 @@ export function boardFacetOf(kind: ThingKind) {
 }
 
 /** The board's plugin as a host loads it. */
-export const BOARD_FACET: PluginFacet<P4Principal> = { name: BOARD_PATH, facet: boardFacet };
+export const BOARD_FACET: PluginFacet<PiRoamPrincipal> = { name: BOARD_PATH, facet: boardFacet };
 
 /** The board's plugin as a host loads it (the name the tests import). */
 export const BOARD = BOARD_FACET;
@@ -246,7 +246,7 @@ export const Chained = testNames.thing("chained", {
 });
 
 /** The chained kind's plugin as a host loads it (`world`'s `more`). */
-export const CHAINED_FACET: PluginFacet<P4Principal> = {
+export const CHAINED_FACET: PluginFacet<PiRoamPrincipal> = {
 	name: "p4-test-chained",
 	facet: defineFacet((host) => thingServer(host, Chained, { implement: () => ({ doPublish: async () => null }) })),
 };
@@ -312,7 +312,7 @@ export function spacesFacetOf({ session }: { readonly session: boolean }) {
 export const spacesFacet = spacesFacetOf({ session: true });
 
 /** The workspace tests' kinds' plugin as a host loads it. */
-export const SPACES: PluginFacet<P4Principal> = { name: SPACES_PLUGIN, facet: spacesFacet };
+export const SPACES: PluginFacet<PiRoamPrincipal> = { name: SPACES_PLUGIN, facet: spacesFacet };
 
 /** No kinds and no workspace kinds: the make catalog of an index tested without kinds' data (`makes` empty). */
 export const NO_CATALOG = () => catalogOf(new Map(), new Map(), OPEN_POLICY);
@@ -448,4 +448,4 @@ export const fixedFacet = defineFacet((host) => {
 });
 
 /** The fixed things' fixtures' plugin as a host loads it. */
-export const FIXED_FACET: PluginFacet<P4Principal> = { name: FIXED_PLUGIN, facet: fixedFacet };
+export const FIXED_FACET: PluginFacet<PiRoamPrincipal> = { name: FIXED_PLUGIN, facet: fixedFacet };

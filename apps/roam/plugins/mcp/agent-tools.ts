@@ -19,7 +19,7 @@ import {
 	obj,
 	oneOf,
 	opt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	SessionRequestReceipt,
 	str,
 	ThingPlace,
@@ -240,7 +240,7 @@ function askSignIn(here: SessionObjects["here"]) {
 const FIRST_CONNECT_MS = 10_000;
 
 /** `status` once its first connect ended, waiting at most `FIRST_CONNECT_MS` under `ctx`; as it is then otherwise. */
-async function settledStatus(status: NativeWatchable<McpStatus>, ctx: Ctx<P4Principal>): Promise<McpStatus> {
+async function settledStatus(status: NativeWatchable<McpStatus>, ctx: Ctx<PiRoamPrincipal>): Promise<McpStatus> {
 	if (!firstConnect(status.value)) return status.value;
 	try {
 		return await until(
@@ -260,7 +260,7 @@ async function settledStatus(status: NativeWatchable<McpStatus>, ctx: Ctx<P4Prin
  * Where the people asked hold `server`: the session (`session`), where it lives in or comes down to it, else its place
  * (`ThingPlace`): the form holds it there as the person.
  */
-async function heldAt(server: McpServerId, session: WorkspaceId, ctx: Ctx<P4Principal>): Promise<WorkspaceId> {
+async function heldAt(server: McpServerId, session: WorkspaceId, ctx: Ctx<PiRoamPrincipal>): Promise<WorkspaceId> {
 	try {
 		await ctx.get(McpServerKind.contract, { workspace: session, thing: server });
 		return session;

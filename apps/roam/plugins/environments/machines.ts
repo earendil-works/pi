@@ -18,7 +18,7 @@ import {
 	type KindName,
 	oneOf,
 	ordered,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Static,
 	sortedSplices,
 	type ThingId,
@@ -50,7 +50,7 @@ const MachineRows = environmentsPlugin.local("machine-rows", {
 });
 
 /** Serves `Machines` and its source (`MachineRows`) on `host`: for a person or an agent present in the workspace. */
-export function serveMachines(host: FacetHost<P4Principal>): void {
+export function serveMachines(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(MachineRows, ({ workspace, callerKey: caller, audience }, self) => {
 		const mine = self.get(Gives, { workspace, callerKey: caller }).answers;
 		const agents = givesTo(self, workspace, NEW_AGENTS);
@@ -159,7 +159,7 @@ const PRESENT: Admission<Record<string, never>> = allow({});
  */
 function admitPresent(
 	{ workspace }: { readonly workspace: WorkspaceId },
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	self: AdmitSelf,
 ): Watchable<Admission<Record<string, never>>> {
 	const caller = callerOfPrincipal(principal);

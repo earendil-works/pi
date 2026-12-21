@@ -63,7 +63,7 @@ type Holding = { apply(grant: number): void; publications(): number };
 const { release } = parseArgs({ options: { release: { type: "string" } } }).values;
 
 /** Node's arguments that run `pi-roam`: the release installed in `--release`, else this checkout's source. */
-const P4 =
+const ROAM =
 	release === undefined
 		? COMMAND
 		: [join(release, "install", "node_modules", "@earendil-works", "pi-roam", "dist", "pi-roam.js")];
@@ -224,12 +224,12 @@ async function workers(): Promise<void> {
 				results.memory("worker, idle, no harness plugin (the skeleton's worker)", await fleet.settled(), BUDGET),
 			);
 		}
-		const alone = await Fleet.start(P4, join(root, "alone"), PROBE_PLUGIN, env, WORKERS);
+		const alone = await Fleet.start(ROAM, join(root, "alone"), PROBE_PLUGIN, env, WORKERS);
 		await alone.run(async () =>
 			results.memory("worker, idle, the harness open, nothing held", await alone.settled(), BUDGET),
 		);
 		const eager = await Fleet.start(
-			P4,
+			ROAM,
 			join(root, "eager"),
 			HBENCH,
 			{ ...env, PI_ROAM_HBENCH_PROVIDER: "eager" },
@@ -238,7 +238,7 @@ async function workers(): Promise<void> {
 		await eager.run(async () =>
 			results.memory("worker, idle, the bench plugin, its provider loaded at start", await eager.settled(), BUDGET),
 		);
-		const fleet = await Fleet.start(P4, join(root, "lazy"), HBENCH, env, WORKERS);
+		const fleet = await Fleet.start(ROAM, join(root, "lazy"), HBENCH, env, WORKERS);
 		await fleet.run(() => memoryTest(fleet));
 		await processorAlone();
 		// p3's old base, as its memory test recorded it (4 workers, with the coding tools, a subagent tool, two

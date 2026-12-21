@@ -27,8 +27,8 @@ import {
 	isChordError,
 	mayMake,
 	NO_TIME,
-	type P4Principal,
 	type Party,
+	type PiRoamPrincipal,
 	partyKey,
 	type Reference,
 	type Source,
@@ -192,7 +192,7 @@ describe("an elevation through the store", () => {
 		);
 
 	/** Runs `fn` with `project`'s `Workspace` held as S1's agents. */
-	const holding = <T>(fn: (ref: Reference<typeof Workspace>, ctx: Ctx<P4Principal>) => Promise<T>) =>
+	const holding = <T>(fn: (ref: Reference<typeof Workspace>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>) =>
 		w.host.root(async (ctx) => fn(await ctx.get(Workspace, { workspace: project }), ctx), context, {
 			principal: { kind: "worker", session: sessionOf(s1) },
 		});

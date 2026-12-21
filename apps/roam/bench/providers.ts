@@ -25,8 +25,8 @@ import { runInNewContext } from "node:vm";
 import {
 	type Contract,
 	BACKGROUND_CONTEXT as context,
-	type P4Principal,
 	type ParamsOf,
+	type PiRoamPrincipal,
 	type Reference,
 	type SessionId,
 	until,
@@ -125,7 +125,7 @@ async function piWith(count: number): Promise<ProvidersServer & { readonly ann: 
 }
 
 /** Session `session`'s worker. */
-function worker(session: SessionId): P4Principal {
+function worker(session: SessionId): PiRoamPrincipal {
 	return { kind: "worker", session };
 }
 
@@ -135,7 +135,7 @@ type Held<C extends Contract> = { readonly ref: Reference<C>; release(): void };
 /** `Type` at `params` held as `principal` on the server's host until released. */
 async function holdAs<C extends Contract>(
 	s: ProvidersServer,
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	Type: C,
 	params: ParamsOf<C>,
 ): Promise<Held<C>> {

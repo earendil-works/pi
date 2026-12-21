@@ -11,7 +11,7 @@ import {
 	keyed,
 	method,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Static,
 	type StringSchema,
 	type ThingKind,
@@ -86,7 +86,7 @@ export const SkillsStore = skills.Store;
 export const TemplatesStore = templates.Store;
 
 /** Serves the skills kind and the prompt templates kind, each over its store, and the stores. */
-export function serveSwitchesKinds(host: FacetHost<P4Principal>): void {
+export function serveSwitchesKinds(host: FacetHost<PiRoamPrincipal>): void {
 	serveSwitchesKind(host, SkillsKind, skills, SKILLS_SWITCHES);
 	serveSwitchesKind(host, TemplatesKind, templates, TEMPLATES_SWITCHES);
 }
@@ -96,7 +96,7 @@ export function serveSwitchesKinds(host: FacetHost<P4Principal>): void {
  * reads them live, `set` writes those given, a make's input the first ones, gone with the thing.
  */
 function serveSwitchesKind<C extends (typeof SkillsKind | typeof TemplatesKind)["contract"]>(
-	host: FacetHost<P4Principal>,
+	host: FacetHost<PiRoamPrincipal>,
 	Kind: ThingKind<C, Static<typeof SomeSkillsSwitches>, undefined>,
 	{ documents, Store }: SwitchesStore<IdOf<typeof Kind>>,
 	fields: typeof SKILLS_SWITCHES | typeof TEMPLATES_SWITCHES,
@@ -128,9 +128,9 @@ function serveSwitchesKind<C extends (typeof SkillsKind | typeof TemplatesKind)[
 			return {
 				user: () => self.derive([value], ([switches]) => switches.user),
 				project: () => self.derive([value], ([switches]) => switches.project),
-				set: (switches: Static<typeof SomeSkillsSwitches>, ctx: Ctx<P4Principal>) =>
+				set: (switches: Static<typeof SomeSkillsSwitches>, ctx: Ctx<PiRoamPrincipal>) =>
 					store.set({ thing, switches }, ctx),
-			} as Omit<Implementation<C, Ctx<P4Principal>>, "name">;
+			} as Omit<Implementation<C, Ctx<PiRoamPrincipal>>, "name">;
 		},
 		making: async ({ thing, input }, ctx) => {
 			if (input.user === undefined && input.project === undefined) return;

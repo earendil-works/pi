@@ -7,7 +7,7 @@
 // keeps their finished one, under the key its own target gives; `signOut` drops one by its key. Pi's switches may come
 // from the files, and a lock there withholds Edit (`policy`, target §4 "Policy").
 
-import type { FacetHost, P4Principal } from "@earendil-works/pi-roam/v1";
+import type { FacetHost, PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { type Applied, Things, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { CredentialSignIns } from "@earendil-works/pi-roam/v1/server/auth";
 import { checkMachine, machineAnswer } from "@earendil-works/pi-roam/v1/server/environments";
@@ -18,7 +18,7 @@ import { McpFilesStore } from "./files-store.ts";
 import { MCP_FILES_FLOW, personOf } from "./own.ts";
 
 /** Serves the MCP files kind on `host`. */
-export function serveMcpFiles(host: FacetHost<P4Principal>): void {
+export function serveMcpFiles(host: FacetHost<PiRoamPrincipal>): void {
 	thingServer(host, McpFilesKind, {
 		implement: ({ thing, workspace, caller, self }) => {
 			const store = self.get(McpFilesStore, {});

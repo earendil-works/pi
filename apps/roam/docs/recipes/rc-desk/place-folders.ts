@@ -1,6 +1,6 @@
 // The desk's folders source for `pi.files`' `PlaceFolders`: a desk's folder on the machine asked, live from the store,
 // none for a workspace that is no desk (no row: every source is asked for every place).
-import type { FacetHost, FolderPath, P4Principal } from "@earendil-works/pi-roam/v1";
+import type { FacetHost, FolderPath, PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { PLACE_FOLDERS_SOURCE } from "@earendil-works/pi-roam/v1/server/files";
 import { deskPlugin } from "./plugin.ts";
 import { DeskStore } from "./store.ts";
@@ -9,7 +9,7 @@ import { DeskStore } from "./store.ts";
 export const DeskFolders = deskPlugin.local("place-folders", PLACE_FOLDERS_SOURCE);
 
 /** Serves `DeskFolders` on `host`. */
-export function serveDeskFolders(host: FacetHost<P4Principal>): void {
+export function serveDeskFolders(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(DeskFolders, ({ workspace, machine }, self) => {
 		const store = self.get(DeskStore, {});
 		const row = self.liveQuery(store.folders.of, { desk: workspace }, { first: 1 });

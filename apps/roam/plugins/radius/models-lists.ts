@@ -24,7 +24,7 @@ import {
 	num,
 	obj,
 	opt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Static,
 	type StoreSelf,
 	str,
@@ -83,7 +83,7 @@ export type ModelsLists = {
 };
 
 /** The lists of `self`'s object (in its factory: it owns the table). */
-export function modelsLists(self: StoreSelf<P4Principal>): ModelsLists {
+export function modelsLists(self: StoreSelf<PiRoamPrincipal>): ModelsLists {
 	const lists = self.table(Lists);
 	return {
 		read: (signIn, context) => self.tx(async (tx) => (await tx.get(lists, { signIn }))?.entry, context),

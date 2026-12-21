@@ -35,9 +35,9 @@ import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	ordered,
-	type P4Principal,
 	PAGE_SIGN_IN_STORAGE,
 	type PiPersonRow,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	plugin,
 	SIGN_OUT_PATH,
@@ -175,7 +175,7 @@ function deeper(onPiece: OnPiece): void {
 	onPiece(["deeper"], "push");
 }
 
-const preferences: PluginFacet<P4Principal> = {
+const preferences: PluginFacet<PiRoamPrincipal> = {
 	name: "x-me-probe",
 	facet: defineFacet((_host, self) => {
 		self.contribute(Translations, words.translations);
@@ -321,7 +321,7 @@ async function opened(
 	address: string,
 	viewport: Viewport = DESKTOP,
 	owner = false,
-	host?: PluginFacet<P4Principal>,
+	host?: PluginFacet<PiRoamPrincipal>,
 ): Promise<PageStandIns> {
 	const row = annaRow("Anna", owner);
 	page = await pageStandIns(

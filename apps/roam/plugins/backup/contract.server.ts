@@ -4,7 +4,7 @@
 // sign-in) would be gone after the restart. Each plugin with such a step exports what it set up before the restore is
 // staged, and applies it on top of the restored Pi after the restart (`carry-over.ts`).
 
-import type { Ctx, JsonValue, P4Principal, Schema, Static, TableItem } from "@earendil-works/pi-roam/v1";
+import type { Ctx, JsonValue, PiRoamPrincipal, Schema, Static, TableItem } from "@earendil-works/pi-roam/v1";
 import { type CARRY_OVER_STAGES, readCarryOverFile } from "./own.server.ts";
 import { backupPlugin } from "./plugin.ts";
 
@@ -42,9 +42,9 @@ export type RestoreCarryOver<S extends Schema = Schema> = {
 	readonly name: string;
 	readonly stage: CarryOverStage;
 	readonly schema: S;
-	exported(ctx: Ctx<P4Principal>): Promise<Static<S> | null>;
-	refreshed?(ctx: Ctx<P4Principal>): Promise<Static<S> | null>;
-	apply(record: Static<S>, ctx: Ctx<P4Principal>): Promise<void>;
+	exported(ctx: Ctx<PiRoamPrincipal>): Promise<Static<S> | null>;
+	refreshed?(ctx: Ctx<PiRoamPrincipal>): Promise<Static<S> | null>;
+	apply(record: Static<S>, ctx: Ctx<PiRoamPrincipal>): Promise<void>;
 	readonly finish?: CarryOverFinish<S>;
 };
 
@@ -56,8 +56,8 @@ export type RestoreCarryOver<S extends Schema = Schema> = {
  * again at the next pass, so `run` gives the same result run again.
  */
 export type CarryOverFinish<S extends Schema = Schema> = {
-	checkpoint(record: Static<S>, ctx: Ctx<P4Principal>): Promise<JsonValue>;
-	run(checkpoint: JsonValue, ctx: Ctx<P4Principal>): Promise<void>;
+	checkpoint(record: Static<S>, ctx: Ctx<PiRoamPrincipal>): Promise<JsonValue>;
+	run(checkpoint: JsonValue, ctx: Ctx<PiRoamPrincipal>): Promise<void>;
 };
 
 /** A carry-over whose record has `schema`'s shape, as the registry takes it (see `RestoreCarryOver`). */

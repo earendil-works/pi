@@ -20,7 +20,7 @@ import {
 	evolveTable,
 	type Facet,
 	method,
-	type P4Principal,
+	type PiRoamPrincipal,
 	plugin,
 	Server,
 	str,
@@ -546,8 +546,8 @@ async function inStore(work: (file: string) => Promise<void>): Promise<void> {
  */
 async function on(
 	file: string,
-	facet: Facet<P4Principal>,
-	work: (host: Host<P4Principal>) => Promise<void>,
+	facet: Facet<PiRoamPrincipal>,
+	work: (host: Host<PiRoamPrincipal>) => Promise<void>,
 	onError: (error: HostError) => void = (error) => assert.fail(error.kind),
 ) {
 	const store = await openPrivateStore(file, context);

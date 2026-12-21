@@ -16,7 +16,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	contribute,
 	defineFacet,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
@@ -38,7 +38,7 @@ afterEach(() => w?.close(context));
 type Answer = Exclude<PiLookUp, { readonly kind: "notClaimed" }> | undefined;
 
 /** A test relay's plugin and the ids it was asked. */
-type Relay = { readonly plugin: PluginFacet<P4Principal>; readonly asked: string[] };
+type Relay = { readonly plugin: PluginFacet<PiRoamPrincipal>; readonly asked: string[] };
 
 /** A relay's plugin named `name`, answering `answer` for every id. */
 function relay(name: string, answer: Answer): Relay {
@@ -48,7 +48,7 @@ function relay(name: string, answer: Answer): Relay {
 /** A relay's plugin named `name`, looking every id up with `lookUp`. */
 function looking(name: string, lookUp: () => Promise<Answer>): Relay {
 	const asked: string[] = [];
-	const plugin: PluginFacet<P4Principal> = {
+	const plugin: PluginFacet<PiRoamPrincipal> = {
 		name,
 		facet: defineFacet((host) =>
 			contribute(host, `${name}.relay`, (self) => {

@@ -48,7 +48,7 @@ import Testing
 		#expect(fixture.runs == [])
 	}
 
-	@Test func withNoPiTheCopysNodeRunsOnceThenP4StartsTheDefaultPiWithoutDir() async throws {
+	@Test func withNoPiTheCopysNodeRunsOnceThenPiRoamStartsTheDefaultPiWithoutDir() async throws {
 		let fixture = try StandInRuntime()
 		defer { fixture.done() }
 		let pi = fixture.localPi()
@@ -60,7 +60,7 @@ import Testing
 		#expect(fixture.runs == expected, "the copy's Node, never the payload's")
 	}
 
-	@Test func p4StartRunsWithTheAppsHomeFolderAsHome() async throws {
+	@Test func piRoamStartRunsWithTheAppsHomeFolderAsHome() async throws {
 		// The app finds the default Pi under its home folder (`CFFIXED_USER_HOME` moves it), p4 under `HOME`.
 		let fixture = try StandInRuntime()
 		defer { fixture.done() }
@@ -68,10 +68,10 @@ import Testing
 		pi.startAsked()
 		try await settled(pi)
 		#expect(pi.state == .started)
-		#expect(fixture.homes == [P4CommandTests.home], "the app's home, not the login shell's HOME")
+		#expect(fixture.homes == [PiRoamCommandTests.home], "the app's home, not the login shell's HOME")
 	}
 
-	@Test func aPiThatIsOnlyStartingIsLeftToP4Start() async throws {
+	@Test func aPiThatIsOnlyStartingIsLeftToPiRoamStart() async throws {
 		let fixture = try StandInRuntime()
 		defer { fixture.done() }
 		let held = try HeldSocket(status: #"{"kind":"starting","pid":4242,"workers":[]}"#, command: nil)
@@ -83,7 +83,7 @@ import Testing
 		#expect(fixture.runs.count == 2, "pi-roam start ran: it waits for a starting Pi itself")
 	}
 
-	@Test func aFailedStartShowsP4sLineAndTheLogItNamesAndTryAgainStartsAnew() async throws {
+	@Test func aFailedStartShowsPiRoamsLineAndTheLogItNamesAndTryAgainStartsAnew() async throws {
 		let fixture = try StandInRuntime()
 		defer { fixture.done() }
 		fixture.touch(fixture.fail)
@@ -114,7 +114,7 @@ import Testing
 		#expect(pi.state == .failed(.timedOut))
 	}
 
-	@Test func aP4StartThatCannotBeSpawnedFailsAsNotSpawned() async throws {
+	@Test func aPiRoamStartThatCannotBeSpawnedFailsAsNotSpawned() async throws {
 		let fixture = try StandInRuntime()
 		defer { fixture.done() }
 		// A login environment over `ARG_MAX` (the most for arguments and environment together), with a margin:
@@ -166,7 +166,7 @@ import Testing
 		#expect(fixture.runs == [])
 	}
 
-	@Test func p4RunsOnTheDefaultPiPlainlyOnAnotherWithItsName() {
+	@Test func piRoamRunsOnTheDefaultPiPlainlyOnAnotherWithItsName() {
 		let copy = RuntimeCopy(
 			key: "k", directory: URL(filePath: "/r/k", directoryHint: .isDirectory),
 			build: RuntimeBuild(commit: "c", committedAt: .now, node: "v26.13.1"))
@@ -176,7 +176,7 @@ import Testing
 		#expect(LocalPi.arguments(copy, "dev", "start") == [p4, "--pi", "dev", "start"])
 	}
 
-	@Test func aStopRunsTheCopysP4StopInTheAppsEnvironmentAndReturnsOnceItEnded() async throws {
+	@Test func aStopRunsTheCopysPiRoamStopInTheAppsEnvironmentAndReturnsOnceItEnded() async throws {
 		let fixture = try StandInRuntime()
 		defer { fixture.done() }
 		let pi = fixture.localPi()

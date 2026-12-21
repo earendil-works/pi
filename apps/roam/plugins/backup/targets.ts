@@ -8,7 +8,7 @@ import {
 	checkValue,
 	type FacetHost,
 	type MessageData,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Schema,
 	type SessionId,
 	type TableItem,
@@ -70,7 +70,7 @@ export const BackupTargets = backupPlugin.registry<BackupTargetType, ReadonlyMap
 );
 
 /** Serves `BackupTargets` on `host`: the first by plugin name wins a target type's name. */
-export function serveTargets(host: FacetHost<P4Principal>): void {
+export function serveTargets(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(BackupTargets, {
 		compose: (table) => {
 			const byName = new Map<string, (typeof table)[number]>();

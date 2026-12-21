@@ -1,4 +1,4 @@
-// The p4 the app runs to list this Mac's Pis (P4Command.swift), on a payload the test makes (StandInRuntime,
+// The p4 the app runs to list this Mac's Pis (PiRoamCommand.swift), on a payload the test makes (StandInRuntime,
 // Support/StandInRuntime.swift), whose stand-in Node acts as `pi-roam list --json`: a Release app runs its runtime
 // copy's p4 with the copy's Node, in the app's own environment, from the home folder, its output kept; a Debug build
 // runs its checkout's `apps/roam/src/bin.ts` from source with the first Node on the login shell's `PATH` (a folder or a
@@ -13,28 +13,28 @@ import Testing
 
 @testable import PiKit
 
-@Suite(.timeLimit(.minutes(1))) @MainActor struct P4CommandTests {
+@Suite(.timeLimit(.minutes(1))) @MainActor struct PiRoamCommandTests {
 	/// The home folder as a program's working directory says it.
 	static var home: String {
 		let home = URL.homeDirectory.path(percentEncoded: false)
 		return home.hasSuffix("/") ? String(home.dropLast()) : home
 	}
 
-	/// A checkout in the folder of `fixture`, with p4's command if `withP4`.
-	private static func checkout(in fixture: StandInRuntime, withP4: Bool = true) throws -> URL {
+	/// A checkout in the folder of `fixture`, with p4's command if `withPiRoam`.
+	private static func checkout(in fixture: StandInRuntime, withPiRoam: Bool = true) throws -> URL {
 		let checkout = fixture.folder.appending(path: "checkout", directoryHint: .isDirectory)
 		let src = checkout.appending(path: "apps/roam/src", directoryHint: .isDirectory)
 		try FileManager.default.createDirectory(at: src, withIntermediateDirectories: true)
-		if withP4 { try Data().write(to: src.appending(path: "bin.ts")) }
+		if withPiRoam { try Data().write(to: src.appending(path: "bin.ts")) }
 		return checkout
 	}
 
-	@Test func aReleaseAppRunsItsRuntimeCopysP4InItsOwnEnvironmentFromTheHomeFolder() async throws {
+	@Test func aReleaseAppRunsItsRuntimeCopysPiRoamInItsOwnEnvironmentFromTheHomeFolder() async throws {
 		let fixture = try StandInRuntime()
 		defer { fixture.done() }
 		try Data(#"{"v":1,"pis":[]}"#.utf8).write(to: fixture.listing)
 		let reads = Counter()
-		let p4 = P4Command(.runtime(payload: fixture.payload, copies: RuntimeCopies(root: fixture.root))) {
+		let p4 = PiRoamCommand(.runtime(payload: fixture.payload, copies: RuntimeCopies(root: fixture.root))) {
 			reads.add()
 			return ["PATH": "/usr/bin:/bin", "PI_TEST_MARK": "login"]
 		}
@@ -48,14 +48,14 @@ import Testing
 		#expect(reads.count == 0, "the login shell not read")
 	}
 
-	@Test func aDebugBuildRunsItsCheckoutsP4WithTheLoginShellsNodeReadOnce() async throws {
+	@Test func aDebugBuildRunsItsCheckoutsPiRoamWithTheLoginShellsNodeReadOnce() async throws {
 		let fixture = try StandInRuntime()
 		defer { fixture.done() }
 		try Data(#"{"v":1,"pis":[]}"#.utf8).write(to: fixture.listing)
 		let checkout = try Self.checkout(in: fixture)
 		let reads = Counter()
 		let path = "/nowhere:\(fixture.payload.appending(path: "node/bin").path(percentEncoded: false)):/usr/bin:/bin"
-		let p4 = P4Command(.checkout(checkout)) {
+		let p4 = PiRoamCommand(.checkout(checkout)) {
 			reads.add()
 			return ["PATH": path, "PI_TEST_MARK": "login"]
 		}
@@ -72,7 +72,7 @@ import Testing
 		#expect(reads.count == 1, "the login shell read once")
 	}
 
-	@Test func everyP4RunsWithItsHomeFolderAsHome() async throws {
+	@Test func everyPiRoamRunsWithItsHomeFolderAsHome() async throws {
 		// The app finds the default Pi under its home folder (`CFFIXED_USER_HOME` moves it), p4 under `HOME`: a login
 		// shell's HOME elsewhere is not p4's. A home of the test's own, for both programs: the one given, not the
 		// app's.
@@ -84,11 +84,11 @@ import Testing
 		let checkout = try Self.checkout(in: fixture)
 		let path = "\(fixture.payload.appending(path: "node/bin").path(percentEncoded: false)):/usr/bin:/bin"
 		let login = ["PATH": path, "HOME": "/elsewhere"]
-		let programs: [P4Command.Program] = [
+		let programs: [PiRoamCommand.Program] = [
 			.checkout(checkout), .runtime(payload: fixture.payload, copies: RuntimeCopies(root: fixture.root)),
 		]
 		for program in programs {
-			let outcome = try await P4Command(program, home: home) { login }.run(
+			let outcome = try await PiRoamCommand(program, home: home) { login }.run(
 				["list", "--json"], deadline: .seconds(30))
 			#expect(outcome.end == .exited(0))
 		}
@@ -96,12 +96,12 @@ import Testing
 		#expect(fixture.homes == [given, given])
 	}
 
-	@Test func aCheckoutWithoutP4Fails() async throws {
+	@Test func aCheckoutWithoutPiRoamFails() async throws {
 		let fixture = try StandInRuntime()
 		defer { fixture.done() }
-		let checkout = try Self.checkout(in: fixture, withP4: false)
-		let p4 = P4Command(.checkout(checkout)) { ["PATH": "/usr/bin:/bin"] }
-		await #expect(throws: P4CommandError.noCheckout(checkout)) {
+		let checkout = try Self.checkout(in: fixture, withPiRoam: false)
+		let p4 = PiRoamCommand(.checkout(checkout)) { ["PATH": "/usr/bin:/bin"] }
+		await #expect(throws: PiRoamCommandError.noCheckout(checkout)) {
 			try await p4.run(["list"], deadline: .seconds(30))
 		}
 	}
@@ -129,7 +129,7 @@ import Testing
 			try #require(chmod(node, 0o755) == 0)
 		}
 		let bin = fixture.payload.appending(path: "node/bin").path(percentEncoded: false)
-		let p4 = P4Command(.checkout(try Self.checkout(in: fixture))) {
+		let p4 = PiRoamCommand(.checkout(try Self.checkout(in: fixture))) {
 			["PATH": "\(first.path(percentEncoded: false)):\(bin):/usr/bin:/bin"]
 		}
 		let outcome = try await p4.run(["list", "--json"], deadline: .seconds(30))
@@ -145,7 +145,7 @@ import Testing
 		try FileManager.default.createDirectory(at: links, withIntermediateDirectories: true)
 		try FileManager.default.createSymbolicLink(
 			at: links.appending(path: "node"), withDestinationURL: fixture.payload.appending(path: "node/bin/node"))
-		let p4 = P4Command(.checkout(try Self.checkout(in: fixture))) {
+		let p4 = PiRoamCommand(.checkout(try Self.checkout(in: fixture))) {
 			["PATH": "\(links.path(percentEncoded: false)):/usr/bin:/bin"]
 		}
 		let outcome = try await p4.run(["list", "--json"], deadline: .seconds(30))
@@ -179,14 +179,14 @@ import Testing
 		defer { fixture.done() }
 		try Data(#"{"v":1,"pis":[]}"#.utf8).write(to: fixture.listing)
 		let homebrew = fixture.payload.appending(path: "node/bin/node")
-		let p4 = P4Command(.checkout(try Self.checkout(in: fixture)), fallbackNode: homebrew) {
+		let p4 = PiRoamCommand(.checkout(try Self.checkout(in: fixture)), fallbackNode: homebrew) {
 			["PATH": "/usr/bin:/bin"]
 		}
 		let outcome = try await p4.run(["list", "--json"], deadline: .seconds(30))
 		#expect(outcome.end == .exited(0))
 		let node = homebrew.path(percentEncoded: false)
 		#expect(fixture.runs.count == 1 && fixture.runs.allSatisfy { $0.hasPrefix("\(node) ") }, "\(fixture.runs)")
-		#expect(P4Command.homebrewNode == URL(filePath: "/opt/homebrew/bin/node"))
+		#expect(PiRoamCommand.homebrewNode == URL(filePath: "/opt/homebrew/bin/node"))
 	}
 
 	@Test func noNodeFailsAndNodeIsLookedForAgain() async throws {
@@ -195,24 +195,24 @@ import Testing
 		try Data(#"{"v":1,"pis":[]}"#.utf8).write(to: fixture.listing)
 		let tools = fixture.folder.appending(path: "tools", directoryHint: .isDirectory)
 		try FileManager.default.createDirectory(at: tools, withIntermediateDirectories: true)
-		let p4 = P4Command(
+		let p4 = PiRoamCommand(
 			.checkout(try Self.checkout(in: fixture)), fallbackNode: fixture.folder.appending(path: "no-node")
 		) {
 			["PATH": "\(tools.path(percentEncoded: false)):/usr/bin:/bin"]
 		}
-		await #expect(throws: P4CommandError.noNode) { try await p4.run(["list", "--json"], deadline: .seconds(30)) }
+		await #expect(throws: PiRoamCommandError.noNode) { try await p4.run(["list", "--json"], deadline: .seconds(30)) }
 		try FileManager.default.copyItem(
 			at: fixture.payload.appending(path: "node/bin/node"), to: tools.appending(path: "node"))
 		let outcome = try await p4.run(["list", "--json"], deadline: .seconds(30))
 		#expect(outcome.end == .exited(0))
 	}
 
-	@Test func withNeitherPayloadNorCheckoutThereIsNoP4() async throws {
-		let p4 = P4Command(.none)
-		await #expect(throws: P4CommandError.noP4) { try await p4.run(["list", "--json"], deadline: .seconds(30)) }
+	@Test func withNeitherPayloadNorCheckoutThereIsNoPiRoam() async throws {
+		let p4 = PiRoamCommand(.none)
+		await #expect(throws: PiRoamCommandError.noPiRoam) { try await p4.run(["list", "--json"], deadline: .seconds(30)) }
 	}
 
-	@Test func theAppsP4IsItsPayloadsElseItsInfoPlistsCheckoutElseNone() throws {
+	@Test func theAppsPiRoamIsItsPayloadsElseItsInfoPlistsCheckoutElseNone() throws {
 		let folder = try temporaryDirectory()
 		defer { try? FileManager.default.removeItem(at: folder) }
 		let copies = RuntimeCopies(root: folder.appending(path: "copies"))
@@ -227,21 +227,21 @@ import Testing
 			return try #require(Bundle(url: bundle))
 		}
 		let checkout = try bundle("checkout", ["PiCheckout": "/Users/x/pi/apps/roam-mac/../.."])
-		let program = P4Command.forApp(payload: payload, copies: copies, bundle: checkout).program
+		let program = PiRoamCommand.forApp(payload: payload, copies: copies, bundle: checkout).program
 		guard case .runtime(let found, let foundCopies) = program else {
 			Issue.record("a payload's p4 is its copy's, not \(program)")
 			return
 		}
 		#expect(found == payload)
 		#expect(foundCopies === copies)
-		let fromCheckout = P4Command.forApp(payload: nil, copies: copies, bundle: checkout).program
+		let fromCheckout = PiRoamCommand.forApp(payload: nil, copies: copies, bundle: checkout).program
 		guard case .checkout(let folder) = fromCheckout else {
 			Issue.record("a checkout's p4 is its checkout's, not \(fromCheckout)")
 			return
 		}
 		#expect(folder.path(percentEncoded: false) == "/Users/x/pi/", "standardized")
 		for empty in [try bundle("empty", ["PiCheckout": ""]), try bundle("none", [:])] {
-			let program = P4Command.forApp(payload: nil, copies: copies, bundle: empty).program
+			let program = PiRoamCommand.forApp(payload: nil, copies: copies, bundle: empty).program
 			guard case .none = program else {
 				Issue.record("no checkout named, no p4, not \(program)")
 				continue

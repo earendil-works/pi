@@ -6,7 +6,7 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	isChordError,
-	type P4Principal,
+	type PiRoamPrincipal,
 	Question,
 	type Reference,
 	Request,
@@ -22,7 +22,7 @@ import { refusalKey } from "../../src/things/messages.ts";
 import { TestArea } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
-type Person = Extract<P4Principal, { kind: "person" }>;
+type Person = Extract<PiRoamPrincipal, { kind: "person" }>;
 
 const BY = { kind: "plugin", plugin: ids.plugin("test.request-answer") } as const;
 const INPUT = { question: "Ship now?", choices: ["Yes", "Later"] };
@@ -55,11 +55,11 @@ async function place(name: string) {
 	return { person, role, raise };
 }
 
-function asPerson<T>(principal: Person, act: (ctx: Ctx<P4Principal>) => Promise<T>): Promise<T> {
+function asPerson<T>(principal: Person, act: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>): Promise<T> {
 	return w.host.root(act, context, { principal });
 }
 
-async function responder(ctx: Ctx<P4Principal>, request: RequestId) {
+async function responder(ctx: Ctx<PiRoamPrincipal>, request: RequestId) {
 	const held = withTicks(await ctx.get(Request, { request }), "respond");
 	assert.ok(held);
 	return held;

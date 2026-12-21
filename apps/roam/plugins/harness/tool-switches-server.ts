@@ -3,7 +3,15 @@
 // time in the value's transaction (two flips at once both hold), and retired with its thing by the base.
 // `serveToolSwitches` registers a plugin's kind over it.
 
-import type { Contract, Ctx, FacetHost, P4Principal, ThingId, ThingKind, ThingValue } from "@earendil-works/pi-roam/v1";
+import type {
+	Contract,
+	Ctx,
+	FacetHost,
+	PiRoamPrincipal,
+	ThingId,
+	ThingKind,
+	ThingValue,
+} from "@earendil-works/pi-roam/v1";
 import { type ThingImplementArgs, type ThingImplementation, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { MANAGE } from "./tool-switches.ts";
 
@@ -15,7 +23,7 @@ import { MANAGE } from "./tool-switches.ts";
  * switch renamed since (`renamed`: its earlier name to its name now) by the name it knows, both ways.
  */
 export function serveToolSwitches<C extends Contract, I extends { readonly disabled: readonly string[] }, F>(
-	host: FacetHost<P4Principal>,
+	host: FacetHost<PiRoamPrincipal>,
 	Kind: ThingKind<C, I, F>,
 	tools: readonly string[],
 	Switches: ThingValue<ThingKind<C, I, F>, string[]>,
@@ -44,7 +52,7 @@ export function serveToolSwitches<C extends Contract, I extends { readonly disab
 			const switches = Switches.at(self, thing as never);
 			return {
 				disabled: () => self.derive([switches.value], ([off]) => inOrder(off)),
-				switchTool: async ({ tool, on }: { tool: string; on: boolean }, ctx: Ctx<P4Principal>) => {
+				switchTool: async ({ tool, on }: { tool: string; on: boolean }, ctx: Ctx<PiRoamPrincipal>) => {
 					// The switches as this flip wrote them, the others as the value held them then.
 					let written: string[] = [];
 					await switches.update((off) => {
@@ -55,7 +63,7 @@ export function serveToolSwitches<C extends Contract, I extends { readonly disab
 				},
 			};
 		},
-		making: async ({ thing, input }: { thing: ThingId; input: I }, ctx: Ctx<P4Principal>) => {
+		making: async ({ thing, input }: { thing: ThingId; input: I }, ctx: Ctx<PiRoamPrincipal>) => {
 			await Switches.start(thing as never, inOrder(input.disabled), ctx);
 		},
 	};

@@ -12,7 +12,7 @@ import {
 	NOT_ASKED,
 	obj,
 	opt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	str,
 	ThingId,
 	Workspace,
@@ -47,7 +47,7 @@ export function renameTool(session: WorkspaceId) {
 }
 
 /** Renames `thing` living at `at`, else `at` itself, to `name`, as the agents. */
-async function renamed(name: string, at: WorkspaceId, thing: ThingId | undefined, ctx: Ctx<P4Principal>) {
+async function renamed(name: string, at: WorkspaceId, thing: ThingId | undefined, ctx: Ctx<PiRoamPrincipal>) {
 	const place = await unlessNotGiven(ctx.get(Workspace, { workspace: at }));
 	// Present there (`makes` is a present holder's), else no place for them, whether it exists or not.
 	if (place?.makes === undefined) throw noPlace(at);
@@ -62,7 +62,7 @@ async function renamed(name: string, at: WorkspaceId, thing: ThingId | undefined
 }
 
 /** Refuses `thing` unless it lives at `at` and the agents are let in on it (`Locate` from there). */
-async function livingThere(at: WorkspaceId, thing: ThingId, ctx: Ctx<P4Principal>): Promise<void> {
+async function livingThere(at: WorkspaceId, thing: ThingId, ctx: Ctx<PiRoamPrincipal>): Promise<void> {
 	const answer = (await unlessNotGiven(ctx.get(Locate, { ...NOT_ASKED, workspace: at, thing })))?.located.value;
 	if (answer?.kind === "ready" && answer.placement === "here" && answer.row.letIn) return;
 	throw notLivingAt(thing, at);

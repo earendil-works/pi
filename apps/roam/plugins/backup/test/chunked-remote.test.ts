@@ -4,7 +4,12 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { type Ctx, BACKGROUND_CONTEXT as context, isChordError, type P4Principal } from "@earendil-works/pi-roam/v1";
+import {
+	type Ctx,
+	BACKGROUND_CONTEXT as context,
+	isChordError,
+	type PiRoamPrincipal,
+} from "@earendil-works/pi-roam/v1";
 import { ChunkedRemote } from "../chunked-remote.ts";
 import { CHUNK_BYTES } from "../own.ts";
 
@@ -28,7 +33,7 @@ function chunked(): { readonly remote: ChunkedRemote; readonly asked: Asked } {
 		abort: async () => null,
 	};
 	const remote = new ChunkedRemote("s1", (fn, ctx) =>
-		fn(relay as unknown as Parameters<typeof fn>[0], ctx as Ctx<P4Principal>),
+		fn(relay as unknown as Parameters<typeof fn>[0], ctx as Ctx<PiRoamPrincipal>),
 	);
 	return { remote, asked };
 }

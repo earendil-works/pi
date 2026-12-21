@@ -18,8 +18,8 @@ import {
 	editor,
 	type FollowObserver,
 	obj,
-	type P4Principal,
 	type Party,
+	type PiRoamPrincipal,
 	plugin,
 	type Reference,
 	type Role,
@@ -567,7 +567,7 @@ describe("RolePlaces, the object", () => {
 		const r = await plain(q, "R");
 		const person = await store.createPerson({ name: "Ann", madeBy: BY }, context);
 		const ann: Party = { kind: "person", person };
-		const principal: P4Principal = { kind: "person", person, name: "Ann" };
+		const principal: PiRoamPrincipal = { kind: "person", person, name: "Ann" };
 		const give = (at: WorkspaceId) =>
 			store.setRole({ workspace: at, party: ann, role: "editor", source: BY, by: BY }, context);
 		await give(p);

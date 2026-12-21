@@ -17,7 +17,7 @@ import {
 	type CommitChanges,
 	BACKGROUND_CONTEXT as context,
 	epochNow,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type SessionId,
 	type Source,
 	sessionOf,
@@ -126,7 +126,7 @@ results.time("the largest project archived or restored: a report queued behind i
 // Every session archived one by one: the project's archive list, as a member present there sees it (its results keep
 // their names from when it was the project's archived fold, so they stay comparable).
 for (const id of sessions) await store.setArchived({ parent: project, workspace: id, archived: true }, context);
-const principal: P4Principal = { kind: "person", person: member, name: "Member" };
+const principal: PiRoamPrincipal = { kind: "person", person: member, name: "Member" };
 const opens: number[] = [];
 const changes: number[] = [];
 const held: number[] = [];

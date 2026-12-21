@@ -13,16 +13,16 @@ import { fileURLToPath } from "node:url";
 import { PI_ROAM_CODE, piRoamCodeAt } from "../src/pi-roam-code.ts";
 
 /** This checkout's `apps/roam`, and its repository. */
-const P4 = realpathSync(fileURLToPath(new URL("..", import.meta.url)));
-const REPOSITORY = join(P4, "..", "..");
+const ROAM = realpathSync(fileURLToPath(new URL("..", import.meta.url)));
+const REPOSITORY = join(ROAM, "..", "..");
 
 describe("Pi Roam's code", () => {
 	it("is this checkout's p4 folder, and its dependencies' own packages through the workspace links", () => {
 		assert.deepEqual(PI_ROAM_CODE, {
-			root: P4,
-			plugins: join(P4, "plugins"),
-			api: join(P4, "src", "api"),
-			web: join(P4, "src", "web"),
+			root: ROAM,
+			plugins: join(ROAM, "plugins"),
+			api: join(ROAM, "src", "api"),
+			web: join(ROAM, "src", "web"),
 			chord: join(REPOSITORY, "packages", "chord", "dist"),
 			chordDocs: join(REPOSITORY, "packages", "chord", "docs"),
 			durable: join(REPOSITORY, "packages", "durable", "dist"),

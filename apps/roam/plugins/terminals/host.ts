@@ -15,7 +15,7 @@ import {
 	type FacetHost,
 	type FolderPath,
 	invalid,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	type RegistryTable,
 	type RegistryValue,
@@ -83,7 +83,7 @@ export const RunningTerminalsRegistry = terminalsPlugin.registry<RunningTerminal
 export const TerminalHostObject = terminalsPlugin.local("host", { version: 1, params: {}, members: {} });
 
 /** Serves the host on `host`, the registry with it, and holds the host for the plugin's life. */
-export function serveHost(host: FacetHost<P4Principal>): void {
+export function serveHost(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(RunningTerminalsRegistry, { compose: theHost });
 	host.serve(TerminalHostObject, (_params, self) => {
 		const terminals = new TerminalHost(

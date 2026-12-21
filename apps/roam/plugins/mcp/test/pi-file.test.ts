@@ -21,7 +21,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	isChordError,
 	type JsonValue,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type ThingId,
 	until,
 	type WorkspaceId,
@@ -447,7 +447,7 @@ describe("this Pi's mcp.json", () => {
 		const thing = idOf("linear");
 		const things = await server.host.get(Things, {}, context);
 		const owner = await things.owner({}, context);
-		const principal: P4Principal = { kind: "person", person: owner, name: "Owner" };
+		const principal: PiRoamPrincipal = { kind: "person", person: owner, name: "Owner" };
 		const key = await server.host.root(
 			async (ctx) => {
 				const ref = await ctx.get(McpServerKind.contract, { workspace: pi, thing: thing as never });

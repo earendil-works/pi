@@ -9,7 +9,7 @@ import {
 	forbidden,
 	isChordError,
 	type JsonValue,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type SessionId,
 	type Static,
 	type TickName,
@@ -35,7 +35,7 @@ const NOT_GIVEN = messages.message("notGiven");
 const DENIED = deny("things: the request is not given to this caller", NOT_GIVEN);
 
 /** Serves each request view under the caller's authenticated person or session. */
-export function serveRequestObjects(host: FacetHost<P4Principal>): void {
+export function serveRequestObjects(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(
 		Request,
 		({ request }, principal, _admitted, self) => {
@@ -143,7 +143,7 @@ export function serveRequestObjects(host: FacetHost<P4Principal>): void {
 	);
 }
 
-function admitSessionWorker({ session }: { session: SessionId }, principal: P4Principal) {
+function admitSessionWorker({ session }: { session: SessionId }, principal: PiRoamPrincipal) {
 	return constant(
 		session !== NO_WORKSPACE && principal.kind === "worker" && principal.session === session ? allow({}) : DENIED,
 	);
@@ -151,8 +151,8 @@ function admitSessionWorker({ session }: { session: SessionId }, principal: P4Pr
 
 async function projectPage(
 	{ rows, ...page }: Static<typeof StoredRequestPage>,
-	principal: P4Principal,
-	ctx: Ctx<P4Principal>,
+	principal: PiRoamPrincipal,
+	ctx: Ctx<PiRoamPrincipal>,
 ) {
 	const bySession = new Map<SessionId, Promise<boolean>>();
 	const mayRead = (session: SessionId) => {
@@ -174,7 +174,11 @@ async function projectRequest(
 	return conversation === undefined ? view : { ...view, conversation };
 }
 
-async function mayReadTranscript(session: SessionId, principal: P4Principal, ctx: Ctx<P4Principal>): Promise<boolean> {
+async function mayReadTranscript(
+	session: SessionId,
+	principal: PiRoamPrincipal,
+	ctx: Ctx<PiRoamPrincipal>,
+): Promise<boolean> {
 	try {
 		const { answer } = await ctx.get(
 			SessionAccess,

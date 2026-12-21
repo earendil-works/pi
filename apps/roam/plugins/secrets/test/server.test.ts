@@ -10,7 +10,7 @@ import { describe, it, type TestContext } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	type P4Principal,
+	type PiRoamPrincipal,
 	PluginError,
 	type PluginFacet,
 	until,
@@ -29,10 +29,10 @@ import { secretsPlugin } from "../plugin.ts";
 import secretsServer from "../server.ts";
 import { SECRET_KEY_BYTES } from "../vault-backends.ts";
 
-const SECRETS: PluginFacet<P4Principal> = { name: "pi.secrets", facet: secretsServer };
+const SECRETS: PluginFacet<PiRoamPrincipal> = { name: "pi.secrets", facet: secretsServer };
 const BY = { kind: "plugin", plugin: ids.plugin("test.maker") } as const;
 
-function runtime(dataDir: () => string): PluginFacet<P4Principal> {
+function runtime(dataDir: () => string): PluginFacet<PiRoamPrincipal> {
 	return {
 		name: "pi.server",
 		facet: defineFacet((host) =>

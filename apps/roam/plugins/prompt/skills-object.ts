@@ -2,7 +2,7 @@
 // for every holder. The skills folders are watched whole before a look (where the environment can). Admitted by the
 // machine rule, with the machine's kind as its admission.
 
-import { type Admission, deny, type FacetHost, KindName, type P4Principal } from "@earendil-works/pi-roam/v1";
+import { type Admission, deny, type FacetHost, KindName, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { MachineConnections } from "@earendil-works/pi-roam/v1/server/environments";
 import { inFolders } from "@earendil-works/pi-roam/v1/server/files";
 import { ListedFolder, ListedMachine, ListedPlace } from "./listed-location.ts";
@@ -34,7 +34,7 @@ export const SkillsAt = promptPlugin.local("skills-at", {
 });
 
 /** Serves `SkillsList` and `SkillsAt` on `host`. */
-export function serveSkillsList(host: FacetHost<P4Principal>): void {
+export function serveSkillsList(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(
 		SkillsAt,
 		({ machine, kind, folder, place }, self) => {

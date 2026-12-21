@@ -25,7 +25,7 @@ import {
 	idOf,
 	type KindName,
 	type NativeWatchable,
-	type P4Principal,
+	type PiRoamPrincipal,
 	PluginError,
 	type RefState,
 	type Self,
@@ -79,7 +79,7 @@ type Answers = Readonly<
 const EMPTY: ProviderSet = { complete: false, providers: [], rows: [], kinds: {} };
 
 /** Serves the provider sets and `SessionModels` on `host`. */
-export function serveSessionModels(host: FacetHost<P4Principal>): void {
+export function serveSessionModels(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(SessionModelSet, ({ workspace, agents }, self) =>
 		providerSet(
 			self,
@@ -158,7 +158,7 @@ export async function offeredKind(
 	provider: ProviderId,
 	model: ModelId,
 	source: SourceOf,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<KindName> {
 	const offered = offersOf(set).get(provider);
 	const kind = Object.hasOwn(set.kinds, provider) ? set.kinds[provider] : undefined;
@@ -177,7 +177,7 @@ async function typedRows(
 	set: ProviderSet,
 	type: TypedModelType,
 	source: SourceOf,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<TypedProviderRows[]> {
 	const read = await Promise.all(
 		set.rows.map(async ({ provider, name, providerName }) => {
@@ -217,7 +217,7 @@ function notOffered(provider: ProviderId, model: ModelId) {
  * A provider set's members over `answers` (the agents' answers in a workspace): it holds what they give through a
  * `ProviderHolding`, as the server, for as long as the object lives.
  */
-function providerSet(self: Self<P4Principal>, answers: Watchable<Answers>) {
+function providerSet(self: Self<PiRoamPrincipal>, answers: Watchable<Answers>) {
 	const runtime = self.registry(ServerRuntime);
 	const published = self.writable<ProviderSet>(EMPTY);
 	const holding = self.open(
@@ -269,7 +269,7 @@ type Held = {
  * list whenever a held value or the set changes; never a provider before its rows.
  */
 class ProviderHolding {
-	readonly #host: Host<P4Principal>;
+	readonly #host: Host<PiRoamPrincipal>;
 	readonly #out: Writable<ProviderSet>;
 	readonly #context: Context;
 	/** The providers the agents may Use, nearest last, and each one's kind. */
@@ -281,7 +281,7 @@ class ProviderHolding {
 	readonly #held = new Map<ProviderId, Held>();
 	#ended = false;
 
-	constructor(host: Host<P4Principal>, out: Writable<ProviderSet>, context: Context) {
+	constructor(host: Host<PiRoamPrincipal>, out: Writable<ProviderSet>, context: Context) {
 		this.#host = host;
 		this.#out = out;
 		this.#context = context;
@@ -469,7 +469,7 @@ const NOT_PRESENT = deny("providers: not present in this workspace", messages.me
  */
 function admitAgents(
 	{ workspace, agents }: { readonly workspace: WorkspaceId; readonly agents: "own" | "new" },
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	self: AdmitSelf,
 ): Watchable<Admission<Granted>> {
 	if (principal.kind === "server") return constant(WORKER);

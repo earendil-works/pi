@@ -26,7 +26,7 @@ import {
 	NO_TIME,
 	nul,
 	type OrderedValueObserver,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type TickName,
 	union,
 	type Watchable,
@@ -98,7 +98,7 @@ const ChildRows = thingsPlugin.local("child-rows", {
 });
 
 /** Serves `Workspace` on `host`, and its sources. */
-export function serveWorkspace(host: FacetHost<P4Principal>): void {
+export function serveWorkspace(host: FacetHost<PiRoamPrincipal>): void {
 	serveSources(host);
 	host.serve(
 		Workspace,
@@ -223,7 +223,7 @@ const NOTHING: Makes = [];
  */
 function admitWorkspace(
 	{ workspace }: { readonly workspace: WorkspaceId },
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	self: AdmitSelf,
 ): Watchable<Admission<WorkspaceAdmitted>> {
 	const caller = callerKey(principal);
@@ -268,7 +268,7 @@ function inertInfo(workspace: WorkspaceId, line: LineInfo | null): WorkspaceInfo
 }
 
 /** Serves `Workspace`'s sources: its line and its children, each following the World the store contributes. */
-function serveSources(host: FacetHost<P4Principal>): void {
+function serveSources(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(PiWorkspace, (_params, self) => {
 		const handles = self.registry(AccessHandles);
 		// A store object that ended ends the attachment: the next store's handle attaches again.

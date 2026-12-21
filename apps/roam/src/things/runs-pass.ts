@@ -13,7 +13,7 @@ import {
 	eq,
 	gt,
 	type KindName,
-	type P4Principal,
+	type PiRoamPrincipal,
 	query,
 	reportError,
 	type TableItem,
@@ -42,7 +42,7 @@ export const NOTHING_ASKED: PassOver = { kind: "kinds", kinds: new Set() };
 /** What the pass reads: the store's tables and a transaction on them, the registries now. */
 export type RunsPassSources = {
 	readonly t: Tables;
-	readonly read: <R>(fn: (tx: Tx) => Promise<R>, ctx: Ctx<P4Principal>) => Promise<R>;
+	readonly read: <R>(fn: (tx: Tx) => Promise<R>, ctx: Ctx<PiRoamPrincipal>) => Promise<R>;
 	readonly kinds: () => ReadonlyMap<KindName, TableItem<RegisteredKind>>;
 	readonly hooks: () => ReadonlyMap<KindName, TableItem<KindHook>>;
 };
@@ -59,7 +59,7 @@ export class RunsPass {
 	}
 
 	/** One pass under the routine's `ctx` over the registered kinds `over` names whose things run something. */
-	async run(over: PassOver, ctx: Ctx<P4Principal>): Promise<void> {
+	async run(over: PassOver, ctx: Ctx<PiRoamPrincipal>): Promise<void> {
 		for (const { value } of this.#s.kinds().values()) {
 			if (ctx.abortSignal?.aborted === true) return;
 			if (value.policy.restrict !== "runs" || (over.kind === "kinds" && !over.kinds.has(value.name))) continue;
@@ -74,7 +74,7 @@ export class RunsPass {
 	}
 
 	/** Hands each live row of kind `kind` in state `state` to the kind's `recover`, page by page. */
-	async #kind(kind: KindName, state: number, ctx: Ctx<P4Principal>): Promise<void> {
+	async #kind(kind: KindName, state: number, ctx: Ctx<PiRoamPrincipal>): Promise<void> {
 		const { t } = this.#s;
 		let after = "" as ThingId;
 		for (;;) {

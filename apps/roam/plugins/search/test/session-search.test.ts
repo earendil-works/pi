@@ -5,8 +5,8 @@ import { afterEach, beforeEach, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	epochOf,
-	type P4Principal,
 	type Party,
+	type PiRoamPrincipal,
 	type Role,
 	type SessionId,
 	sessionOf,
@@ -123,7 +123,7 @@ it("refuses a session worker's search hold", async () => {
 	);
 });
 
-type Person = Extract<P4Principal, { kind: "person" }>;
+type Person = Extract<PiRoamPrincipal, { kind: "person" }>;
 
 async function session(name: string, parent: WorkspaceId, shared = true): Promise<SessionId> {
 	const workspace = sessionOf(

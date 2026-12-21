@@ -13,7 +13,7 @@ import {
 	idOf,
 	isChordError,
 	type NativeWatchable,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	type RefState,
 	type SessionId,
@@ -34,7 +34,7 @@ import type { Target } from "./rules.ts";
 export type InEffect = { readonly thing: MessagesId; readonly place: WorkspaceId };
 
 /** Session `session`'s agent to agent thing in effect, read in `root` (the server's); `undefined`: none. */
-export async function inEffectAt(session: WorkspaceId, root: Ctx<P4Principal>): Promise<InEffect | undefined> {
+export async function inEffectAt(session: WorkspaceId, root: Ctx<PiRoamPrincipal>): Promise<InEffect | undefined> {
 	const things = await root.get(ThingsList, { workspace: session, kind: MessagesKind.name, from: "" });
 	try {
 		const rows = await whileLive(
@@ -72,7 +72,7 @@ export function inEffectIn(rows: readonly ThingListRow[], workspace: WorkspaceId
 async function whileLive<T>(
 	ref: { readonly state: NativeWatchable<RefState> },
 	read: (ctx: Context) => Promise<T>,
-	root: Ctx<P4Principal>,
+	root: Ctx<PiRoamPrincipal>,
 ): Promise<T> {
 	const scope = withCancel(root);
 	const states = await ref.state.watch(root);
@@ -105,7 +105,7 @@ export type LiveSession = { readonly name: string; readonly private: boolean };
  * a workspace of another kind). An archived or removed workspace gives nobody anything, the server neither: its hold is
  * denied, which is that answer; every other failure is thrown.
  */
-export async function sessionNow(session: WorkspaceId, root: Ctx<P4Principal>): Promise<LiveSession | undefined> {
+export async function sessionNow(session: WorkspaceId, root: Ctx<PiRoamPrincipal>): Promise<LiveSession | undefined> {
 	let place: Reference<typeof Workspace>;
 	try {
 		place = await root.get(Workspace, { workspace: session });
@@ -128,7 +128,7 @@ export async function sessionNow(session: WorkspaceId, root: Ctx<P4Principal>): 
 }
 
 /** Whether session `from`'s agents are Admin at workspace `at` now (Share, Admin's alone, in their answer there). */
-export async function agentsAdminAt(from: SessionId, at: WorkspaceId, root: Ctx<P4Principal>): Promise<boolean> {
+export async function agentsAdminAt(from: SessionId, at: WorkspaceId, root: Ctx<PiRoamPrincipal>): Promise<boolean> {
 	const things = await root.get(Things, {});
 	const answer = await things.answerOf(
 		{ workspace: at, thing: at, callerKey: callerKeyOf({ kind: "agent", session: from }) },
@@ -141,7 +141,7 @@ export async function agentsAdminAt(from: SessionId, at: WorkspaceId, root: Ctx<
  * Session `target` as a target of session `from`'s agents (see `Target`), read in `root`; gone also when it went while
  * it was read.
  */
-export async function targetOf(from: SessionId, target: SessionId, root: Ctx<P4Principal>): Promise<Target> {
+export async function targetOf(from: SessionId, target: SessionId, root: Ctx<PiRoamPrincipal>): Promise<Target> {
 	try {
 		const live = await sessionNow(target, root);
 		if (live === undefined) return GONE;

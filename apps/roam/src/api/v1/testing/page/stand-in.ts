@@ -17,7 +17,7 @@ import {
 	memberNames,
 	type OrderedMember,
 	type OrderedRows,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Schema,
 	type Self,
 	type SessionId,
@@ -44,7 +44,7 @@ import { StandInRows, StandInValue } from "./sources.ts";
 export type StandIn = {
 	readonly session?: SessionId;
 	readonly serve: (
-		host: FacetHost<P4Principal>,
+		host: FacetHost<PiRoamPrincipal>,
 		calls: {
 			record(call: StandInCall): void;
 			answer(call: StandInCall, context: Context): Promise<never>;
@@ -63,7 +63,7 @@ export type StandInThingArgs<K extends AnyKind> = {
 	readonly thing: IdOf<K>;
 	readonly caller: Caller;
 	readonly granted: ReadonlySet<TickName<K["contract"]>>;
-	readonly self: Self<P4Principal>;
+	readonly self: Self<PiRoamPrincipal>;
 	readonly answer: (method: string, args: unknown, context: Context) => Promise<never>;
 };
 
@@ -81,9 +81,9 @@ export function standIn<K extends AnyKind>(
 			const methods = new Set(memberNames(Kind.contract).methods);
 			const factory = (
 				{ workspace, thing }: ThingParams,
-				_principal: P4Principal,
+				_principal: PiRoamPrincipal,
 				{ granted, caller }: ThingAdmitted,
-				self: Self<P4Principal>,
+				self: Self<PiRoamPrincipal>,
 			) => {
 				const params = { workspace, thing };
 				const grant = self.get(ThingGrants, params).grant;
@@ -105,7 +105,7 @@ export function standIn<K extends AnyKind>(
 				);
 				return { ...recorded, name: self.derive([grant], ([{ name }]) => name) };
 			};
-			const admit = ({ workspace, thing }: ThingParams, principal: P4Principal, self: AdmitSelf) =>
+			const admit = ({ workspace, thing }: ThingParams, principal: PiRoamPrincipal, self: AdmitSelf) =>
 				self.derive([self.get(ThingGrants, { workspace, thing }).grant], ([{ ticks, kind }]) =>
 					ticks.length === 0 || kind !== Kind.name
 						? DENIED
@@ -172,14 +172,18 @@ export class StandInList<S extends Schema> extends StandInRows<S> implements Sta
 		});
 	}
 
-	readonly serve = (host: FacetHost<P4Principal>): void => {
+	readonly serve = (host: FacetHost<PiRoamPrincipal>): void => {
 		host.serve(this.#source, (_params, self) => ({ rows: this.ordered(self) as OrderedRows<unknown> }));
 	};
 
 	/** The rows as the list `list` of the object `self` builds: whole, or a page at a time (`options.first`). */
-	list(self: Self<P4Principal>, list: string): WholeList<Static<S>>;
-	list(self: Self<P4Principal>, list: string, options: ListOptions): ListHandle<Static<S>>;
-	list(self: Self<P4Principal>, list: string, options?: ListOptions): WholeList<Static<S>> | ListHandle<Static<S>> {
+	list(self: Self<PiRoamPrincipal>, list: string): WholeList<Static<S>>;
+	list(self: Self<PiRoamPrincipal>, list: string, options: ListOptions): ListHandle<Static<S>>;
+	list(
+		self: Self<PiRoamPrincipal>,
+		list: string,
+		options?: ListOptions,
+	): WholeList<Static<S>> | ListHandle<Static<S>> {
 		// The source's rows are `S`'s (see the constructor).
 		const rows = self.get(this.#source, {}).rows as OrderedRows<Static<S>>;
 		return options === undefined ? self.list(list, rows) : self.list(list, rows, options);

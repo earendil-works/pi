@@ -11,7 +11,7 @@ import {
 	Locate,
 	type LocateAnswer,
 	NOT_ASKED,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type ThingId,
 	type WithTicks,
 	Workspace,
@@ -39,7 +39,7 @@ export async function offOwnPath(
 	workspace: WorkspaceId,
 	session: WorkspaceId,
 	act: ParentAct,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<void> {
 	const own = await located(session, undefined, ctx);
 	if (own?.kind === "ready" && own.path.some((row) => row.workspace === workspace)) throw ownPath(act);
@@ -52,7 +52,7 @@ export async function offOwnPath(
 export async function parentWithMove(
 	workspace: WorkspaceId,
 	act: ParentAct,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<ParentMove> {
 	const answer = await located(workspace, undefined, ctx);
 	if (answer?.kind !== "ready" || answer.placement !== "workspace" || !answer.row.present) throw noPlace(workspace);
@@ -66,7 +66,7 @@ export async function moveAt(
 	parent: WorkspaceId,
 	target: string,
 	act: ParentAct,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<ParentMove["move"]> {
 	const move = withTicks(await unlessNotGiven(ctx.get(Workspace, { workspace: parent })), "move");
 	if (move === undefined) throw mayNot(act, target);
@@ -77,7 +77,7 @@ export async function moveAt(
 export async function located(
 	at: WorkspaceId,
 	thing: ThingId | undefined,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<LocateAnswer | undefined> {
 	const params = { ...NOT_ASKED, workspace: at, ...(thing === undefined ? {} : { thing }) };
 	return (await unlessNotGiven(ctx.get(Locate, params)))?.located.value;

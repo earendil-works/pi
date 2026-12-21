@@ -13,7 +13,7 @@
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { type Context, type Host, type P4Principal, until } from "@earendil-works/pi-roam/v1";
+import { type Context, type Host, type PiRoamPrincipal, until } from "@earendil-works/pi-roam/v1";
 import { FileVaultKind } from "@earendil-works/pi-roam/v1/secrets";
 import { OneThing, ServerCommands } from "@earendil-works/pi-roam/v1/server";
 import { RadiusAccess, type RadiusAccessValue } from "@earendil-works/pi-roam/v1/server/radius";
@@ -282,7 +282,7 @@ export async function startOAuthRadius(): Promise<StandInRadius> {
  * Connects the Pi of `host` (a test's server) to the stand-in Radius its `PI_ROAM_RADIUS_GATEWAY` names, through the
  * owner's command `radius-login` (a new Radius login), once the stand-in approves at once: the access then.
  */
-export async function signInRadius(host: Host<P4Principal>, context: Context): Promise<RadiusAccessValue> {
+export async function signInRadius(host: Host<PiRoamPrincipal>, context: Context): Promise<RadiusAccessValue> {
 	await vaultSeeded(host, context);
 	const commands = (await host.registry(ServerCommands, context)).value;
 	await commands.get("radius-login")?.run(context);
@@ -293,7 +293,7 @@ export async function signInRadius(host: Host<P4Principal>, context: Context): P
 }
 
 /** Waits until the server `host` seeded its built-in vault: a login's credential can't be kept before. */
-export async function vaultSeeded(host: Host<P4Principal>, context: Context): Promise<void> {
+export async function vaultSeeded(host: Host<PiRoamPrincipal>, context: Context): Promise<void> {
 	const vault = await host.get(OneThing, { kind: FileVaultKind.name }, context);
 	await until(vault.thing, (thing) => thing !== "", within("the built-in vault", context));
 	vault.release();

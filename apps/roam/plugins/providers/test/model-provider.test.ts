@@ -12,8 +12,8 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	type P4Principal,
 	type PersonId,
+	type PiRoamPrincipal,
 	type Reference,
 	type ThingId,
 	until,
@@ -46,7 +46,7 @@ afterEach(() => s.close());
 
 /** Runs `fn` with `principal`'s model provider `thing` held in `workspace`, as the interface's contract. */
 const holding = <T>(
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	workspace: WorkspaceId,
 	thing: ProviderId,
 	fn: (ref: Reference<typeof Anthropic.contract>) => Promise<T>,
@@ -257,7 +257,7 @@ describe("ticks", () => {
 		const ann = await s.person("Ann");
 		const ws = await s.workspace("s1");
 		const thing = await s.make(ann, ws, Anthropic);
-		const agent: P4Principal = { kind: "worker", session: ws };
+		const agent: PiRoamPrincipal = { kind: "worker", session: ws };
 		const auth = await holding(agent, ws, thing, async (ref) => ref.authorize!({}, context));
 		assert.equal(auth.auth.apiKey, "sk-test");
 		await holding(ann, ws, thing, async (ref) => assert.equal(ref.authorize, undefined));

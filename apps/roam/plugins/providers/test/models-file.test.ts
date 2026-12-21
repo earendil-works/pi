@@ -19,7 +19,7 @@ import {
 	configReportLines,
 	BACKGROUND_CONTEXT as context,
 	namedThing,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	type ThingId,
 	until,
@@ -48,7 +48,7 @@ const ANTHROPIC_TYPE = "anthropic" as ProviderTypeId;
 
 let t: TestServer;
 let pi: WorkspaceId;
-let ann: P4Principal;
+let ann: PiRoamPrincipal;
 
 before(async () => {
 	t = await testServer({ leaveOut: signInBuiltIns() }, context);

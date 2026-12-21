@@ -24,7 +24,7 @@ import { fileURLToPath } from "node:url";
 import { isDeepStrictEqual } from "node:util";
 import {
 	BACKGROUND_CONTEXT as context,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	type SessionId,
 	type Source,
@@ -56,7 +56,7 @@ import { frames } from "../../../test/transcript-page.ts";
 const PROBE = fileURLToPath(new URL("../../../test/plugins/transcript-probe/", import.meta.url));
 
 /** A person, as the test model provider is made by one. */
-type Person = Extract<P4Principal, { kind: "person" }>;
+type Person = Extract<PiRoamPrincipal, { kind: "person" }>;
 
 /** Who makes the sessions: the test. */
 const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };

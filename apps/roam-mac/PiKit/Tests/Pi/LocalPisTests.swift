@@ -26,7 +26,7 @@ import Testing
 		return "\(node) \(copy.appending(path: StandInRuntime.p4).path(percentEncoded: false)) \(arguments)"
 	}
 
-	@Test func oneStartPerPiOfThisMacKeptNoneForARadiusPiOrANameP4DoesNotTake() throws {
+	@Test func oneStartPerPiOfThisMacKeptNoneForARadiusPiOrANamePiRoamDoesNotTake() throws {
 		let fixture = try StandInRuntime()
 		defer { fixture.done() }
 		let pis = fixture.localPis()

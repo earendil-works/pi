@@ -17,7 +17,7 @@ import type { Context } from "@earendil-works/chord/context";
 import type { HttpRequest, ListenAddress } from "@earendil-works/chord/http";
 import type { JsonValue } from "@earendil-works/chord/json";
 import type { PluginScript, RolloutHost, RolloutResult } from "@earendil-works/chord/plugins";
-import type { P4Principal } from "../../app.ts";
+import type { PiRoamPrincipal } from "../../app.ts";
 import type { AppliedFolder, AppliedIdentity } from "../../applied-plugins.ts";
 import type { ServerConfig } from "../../config/config-file.ts";
 import type { FailedStart } from "../../files.ts";
@@ -405,7 +405,7 @@ export type ServerRuntime = {
 	 * named).
 	 */
 	readonly machine: { readonly user: string; readonly hostname: string };
-	readonly host: Host<P4Principal>;
+	readonly host: Host<PiRoamPrincipal>;
 	readonly store: ChordStore;
 	/**
 	 * The route to session workers: `retry`, `recover` and `suspend` an address. A `retry` or `recover` asked while the

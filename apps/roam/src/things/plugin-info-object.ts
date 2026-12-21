@@ -10,7 +10,7 @@ import {
 	constant,
 	deny,
 	type FacetHost,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginRow,
 	type Watchable,
 } from "@earendil-works/pi-roam/v1";
@@ -19,7 +19,7 @@ import { excludedNames } from "../excluded-names.ts";
 import { manifestFields, OffPlugins, PluginInfo, type PluginInfoRow } from "./plugin-info.ts";
 
 /** Serves `PluginInfo` and `OffPlugins` on `host`. */
-export function servePluginInfo(host: FacetHost<P4Principal>): void {
+export function servePluginInfo(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(
 		PluginInfo,
 		({ name }, _principal, _admitted, self) => {
@@ -54,7 +54,7 @@ const PERSON: Admission<Record<string, never>> = allow({});
 /** A signed-in person; anyone else (a session's agent, the server) denied. */
 function admitPerson(
 	_params: unknown,
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	_self: AdmitSelf,
 ): Watchable<Admission<Record<string, never>>> {
 	return constant(principal.kind === "person" ? PERSON : NOT_A_PERSON);

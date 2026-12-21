@@ -12,7 +12,7 @@ import {
 	epochOf,
 	type FacetHost,
 	forbidden,
-	type P4Principal,
+	type PiRoamPrincipal,
 } from "@earendil-works/pi-roam/v1";
 import { type ApplyResult, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { AgentPlugins } from "./agent-contract.ts";
@@ -41,14 +41,14 @@ const NO_SUPERVISOR =
 	"restart it";
 
 /** Serves `pi.control.agent-plugins` on `host`. */
-export function serveAgentPlugins(host: FacetHost<P4Principal>): void {
+export function serveAgentPlugins(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(
 		AgentPlugins,
 		({ session }, _principal, _admitted, self) => {
 			const runtime = self.registry(ServerRuntime);
 			const sources = self.get(SourcesObject, {});
 			/** Refuses unless the session's agents hold Work on This device. */
-			const mayControl = async (ctx: Ctx<P4Principal>) => {
+			const mayControl = async (ctx: Ctx<PiRoamPrincipal>) => {
 				if (!(await agentsHoldWork(session, ctx)))
 					throw forbidden(NO_WORK, { message: messages.message("noWork") });
 			};

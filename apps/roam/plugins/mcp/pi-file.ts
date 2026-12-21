@@ -13,7 +13,7 @@ import {
 	type FacetHost,
 	isChordError,
 	type JsonValue,
-	type P4Principal,
+	type PiRoamPrincipal,
 	pathParts,
 	type Static,
 	type WorkspaceId,
@@ -48,7 +48,7 @@ const BY = { kind: "plugin", plugin: mcpPlugin.name } as const;
 const SYSTEM = process.platform === "win32" ? "windows" : "posix";
 
 /** Keeps this Pi's and its administrator's mcp.json servers in step, for the host's life (the file's head). */
-export function serveMcpPiFile(host: FacetHost<P4Principal>): void {
+export function serveMcpPiFile(host: FacetHost<PiRoamPrincipal>): void {
 	contribute(host, mcpPlugin.id("keeper"), (self) => {
 		const signIns = self.get(McpSignIns, {});
 		const things = self.get(Things, {});
@@ -60,7 +60,7 @@ export function serveMcpPiFile(host: FacetHost<P4Principal>): void {
 			entry: Extract<PiFileEntry, { kind: "server" }>,
 			layer: LayerValue<McpFileValue, McpFileValue>["layer"],
 			pi: WorkspaceId,
-			ctx: Ctx<P4Principal>,
+			ctx: Ctx<PiRoamPrincipal>,
 			context: Context,
 		): Promise<LayerEntry> => {
 			const { transport } = entry.input;

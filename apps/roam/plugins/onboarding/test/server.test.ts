@@ -10,7 +10,7 @@ import { after, before, describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	isChordError,
-	type P4Principal,
+	type PiRoamPrincipal,
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
@@ -32,7 +32,7 @@ after(() => t?.close(context));
 type Held = Awaited<ReturnType<typeof t.host.get<typeof Onboarding>>>;
 
 /** `fn` run with `principal`'s onboarding. */
-function as<T>(principal: P4Principal, fn: (onboarding: Held) => Promise<T>): Promise<T> {
+function as<T>(principal: PiRoamPrincipal, fn: (onboarding: Held) => Promise<T>): Promise<T> {
 	return t.host.root(async (ctx) => fn(await ctx.get(Onboarding, {})), context, { principal });
 }
 
@@ -40,7 +40,7 @@ function as<T>(principal: P4Principal, fn: (onboarding: Held) => Promise<T>): Pr
 let owners = 0;
 
 /** A new owner of the test Pi. */
-async function newOwner(): Promise<P4Principal> {
+async function newOwner(): Promise<PiRoamPrincipal> {
 	const made = await person(t, { name: `Owner ${++owners}` }, context);
 	if (made.kind !== "person") throw new Error("a person");
 	await (await thingsStore(t.host, context)).setOwner({ person: made.person, owner: true }, context);
@@ -48,7 +48,7 @@ async function newOwner(): Promise<P4Principal> {
 }
 
 /** `principal`'s tracks now. */
-function tracksOf(principal: P4Principal): Promise<readonly TrackProgress[]> {
+function tracksOf(principal: PiRoamPrincipal): Promise<readonly TrackProgress[]> {
 	return as(principal, async (onboarding) => onboarding.tracks.value);
 }
 

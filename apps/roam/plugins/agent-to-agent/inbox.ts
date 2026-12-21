@@ -3,14 +3,14 @@
 // and writer of the store's inboxes: `SessionInbox` (`inbox-object.ts`), the facts and other plugins' server code
 // (`contract.server.ts`) come through it.
 
-import { type Ctx, invalid, type P4Principal, type SessionId } from "@earendil-works/pi-roam/v1";
+import { type Ctx, invalid, type PiRoamPrincipal, type SessionId } from "@earendil-works/pi-roam/v1";
 import type { Inbox, InboxState } from "./contract.ts";
 import { A2AStore } from "./own.server.ts";
 import { forgetRemoved } from "./removed.ts";
 import { inboxState } from "./rules.ts";
 
 /** Session `session`'s inbox as its Settings shows it, the session Private now when `isPrivate`. */
-export async function inboxNow(session: SessionId, isPrivate: boolean, ctx: Ctx<P4Principal>): Promise<InboxState> {
+export async function inboxNow(session: SessionId, isPrivate: boolean, ctx: Ctx<PiRoamPrincipal>): Promise<InboxState> {
 	const row = await (await ctx.get(A2AStore, {})).inboxOf({ session }, ctx);
 	return inboxState(row ?? undefined, isPrivate);
 }
@@ -23,7 +23,7 @@ export async function inboxSet(
 	session: SessionId,
 	inbox: Inbox,
 	isPrivate: boolean,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<InboxState> {
 	await (await ctx.get(A2AStore, {})).setInbox({ session, inbox, whilePrivate: isPrivate }, ctx);
 	if (await forgetRemoved([session], ctx)) throw invalid("args", `agent-to-agent: no live session ${session}`);

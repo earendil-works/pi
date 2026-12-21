@@ -15,7 +15,7 @@ import {
 	type JsonValue,
 	type MessageData,
 	nul,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	ThingByKey,
 	union,
@@ -38,7 +38,7 @@ type Store = Reference<typeof BackupStore>;
 /** Each field of `inputs` in its stored form (see the file's head). */
 export async function convertBackup(
 	{ enabled, target }: { readonly enabled?: FieldInput; readonly target?: FieldInput },
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<{ readonly enabled?: Converted<boolean>; readonly target?: Converted<TargetChoice | null> }> {
 	const place =
 		target === undefined
@@ -79,7 +79,7 @@ const WAITS_FOR_TARGET: MessageData = messages.message("policyWaitsForTarget");
  * Target file value `value` (checked against `TargetChoice` or `null`) in its stored form: a folder's machine named by
  * key resolved; a Radius target without its organization left out.
  */
-async function targetOf(value: JsonValue, ctx: Ctx<P4Principal>): Promise<Converted<TargetChoice | null>> {
+async function targetOf(value: JsonValue, ctx: Ctx<PiRoamPrincipal>): Promise<Converted<TargetChoice | null>> {
 	if (value === null) return { kind: "converted", value: null };
 	// Checked against `TargetChoice` in the compile; its settings are the target type's (a trust boundary: a file).
 	const choice = value as { type: string; settings: unknown };
@@ -101,7 +101,7 @@ async function targetOf(value: JsonValue, ctx: Ctx<P4Principal>): Promise<Conver
 }
 
 /** The backup's fields as the store holds them now: the target without its own id. */
-export async function readBackup(store: Store, ctx: Ctx<P4Principal>): Promise<Values> {
+export async function readBackup(store: Store, ctx: Ctx<PiRoamPrincipal>): Promise<Values> {
 	const enabled = await until(store.enabled, () => true, ctx);
 	const chosen = await until(store.target, () => true, ctx);
 	return {
@@ -115,7 +115,7 @@ export async function readBackup(store: Store, ctx: Ctx<P4Principal>): Promise<V
 export async function applyBackup(
 	store: Store,
 	values: Partial<Values>,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<{ readonly enabled?: Applied; readonly target?: Applied }> {
 	const answers: { enabled?: Applied; target?: Applied } = {};
 	if (values.enabled === false) answers.enabled = await written(() => store.setEnabled(false, ctx));

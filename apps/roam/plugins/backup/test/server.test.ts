@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, isChordError, type P4Principal } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, isChordError, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { ids, refused, thingsStore } from "@earendil-works/pi-roam/v1/testing";
 import { BY } from "../../../test/things/kind-server.ts";
 import { BackupKind } from "../contract.ts";
@@ -25,7 +25,7 @@ import {
 } from "./backup-world.ts";
 
 /** A session's worker. */
-const WORKER: P4Principal = { kind: "worker", session: ids.session("s1") };
+const WORKER: PiRoamPrincipal = { kind: "worker", session: ids.session("s1") };
 
 /** Whether `SessionBackup.enabled` shows backup on, for session `s1`'s worker. */
 function workerSees({ t }: BackupWorld): Promise<boolean> {
@@ -94,7 +94,7 @@ describe("who may use what", () => {
 				{ workspace: world.pi, party: { kind: "person", person: id }, role: "editor", source: BY, by: BY },
 				context,
 			);
-			const leo: P4Principal = { kind: "person", person: id, name: "Leo" };
+			const leo: PiRoamPrincipal = { kind: "person", person: id, name: "Leo" };
 			for (const principal of [leo, WORKER]) {
 				await assert.rejects(asOwner(world, async () => null, principal));
 				await assert.rejects(listed(world, "synced", principal), (error) => isChordError(error, "forbidden"));

@@ -16,7 +16,7 @@ import {
 	KindName,
 	lit,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	reportError,
 	type Static,
 	type StoreSelf,
@@ -131,7 +131,7 @@ export type PendingMakesStore = {
 	 * Resolves once `make`'s kind's hooks differ from the ones current now (new code, or its plugin back:
 	 * `untilRegistrationChange`).
 	 */
-	changed(make: PendingMake, ctx: Ctx<P4Principal>): Promise<void>;
+	changed(make: PendingMake, ctx: Ctx<PiRoamPrincipal>): Promise<void>;
 	/** In `tx`: the lifecycle's cleanup of `row` (its kind's `deleted`) starts with its commit. */
 	retireIn(tx: Tx, row: RetireArgs): void;
 	/**
@@ -150,7 +150,7 @@ type Retries = RetryCtx["state"]["value"];
 
 /** The pending makes of one store object: its two jobs (the file's head). */
 export class PendingMakesRun {
-	readonly #self: StoreSelf<P4Principal>;
+	readonly #self: StoreSelf<PiRoamPrincipal>;
 	readonly #store: PendingMakesStore;
 	readonly #making: JobHandle<PendingMake, Record<string, never>, undefined>;
 	readonly #made: JobHandle<Committed, Record<string, never>, Retries>;
@@ -163,7 +163,7 @@ export class PendingMakesRun {
 	>();
 
 	/** The two jobs of the store object `self` (its factory's), over `store`. */
-	constructor(self: StoreSelf<P4Principal>, store: PendingMakesStore) {
+	constructor(self: StoreSelf<PiRoamPrincipal>, store: PendingMakesStore) {
 		this.#self = self;
 		this.#store = store;
 		this.#making = self.job(MakingJob, {
@@ -225,7 +225,7 @@ export class PendingMakesRun {
 	 */
 	async begin(
 		{ makes, ...make }: PendingMake & { readonly makes: "thing" | "workspace" },
-		ctx: Ctx<P4Principal>,
+		ctx: Ctx<PiRoamPrincipal>,
 	): Promise<void> {
 		const pending = this.#pending(make.thing);
 		try {
@@ -273,7 +273,7 @@ export class PendingMakesRun {
 	}
 
 	/** The committed makes whose `made` has not succeeded yet (`ThingsStore.madePending`), from the job's runs. */
-	madePending(self: StoreSelf<P4Principal>): Watchable<MadePending[]> {
+	madePending(self: StoreSelf<PiRoamPrincipal>): Watchable<MadePending[]> {
 		return self.derive([this.#made.running], ([runs]) =>
 			runs.flatMap((run) =>
 				run.phase === "blocked"
@@ -308,7 +308,7 @@ export class PendingMakesRun {
 	 * thing itself goes (a starter thing may live on through another link). Reads the outstanding runs and their keyed
 	 * paths, never the subtree.
 	 */
-	async cut(cut: (workspace: WorkspaceId) => boolean, ctx: Ctx<P4Principal>): Promise<void> {
+	async cut(cut: (workspace: WorkspaceId) => boolean, ctx: Ctx<PiRoamPrincipal>): Promise<void> {
 		const told: Promise<void>[] = [];
 		for (const run of this.#made.running.value) {
 			// A workspace's make made a workspace's id.
@@ -322,7 +322,7 @@ export class PendingMakesRun {
 	}
 
 	/** Things `things` were removed (after the removal's commit): the `made` still pending for them is aborted. */
-	removed(things: ReadonlySet<ThingId>, ctx: Ctx<P4Principal>): void {
+	removed(things: ReadonlySet<ThingId>, ctx: Ctx<PiRoamPrincipal>): void {
 		for (const run of this.#made.running.value) {
 			// A run's key is its make's thing.
 			if (run.phase === "running" && run.key !== undefined && things.has(run.key as ThingId))
@@ -334,7 +334,7 @@ export class PendingMakesRun {
 	 * Aborts run `id`, the `made` of `thing`; settles once the abort did. A failure is reported, never left unhandled:
 	 * the abort waits for the hook to end, and the store ending first (a close, a stop) rejects it.
 	 */
-	#abort(id: string, thing: ThingOrWorkspaceId, ctx: Ctx<P4Principal>): Promise<void> {
+	#abort(id: string, thing: ThingOrWorkspaceId, ctx: Ctx<PiRoamPrincipal>): Promise<void> {
 		return this.#made.abort(id, ctx).then(
 			() => {},
 			(error) => reportError(`things: aborting the made of ${thing}`, error, ctx),
@@ -342,7 +342,7 @@ export class PendingMakesRun {
 	}
 
 	/** Whether thing `thing` is there now (its `made` may run while its row is). */
-	#exists(thing: ThingOrWorkspaceId, ctx: Ctx<P4Principal>): Promise<boolean> {
+	#exists(thing: ThingOrWorkspaceId, ctx: Ctx<PiRoamPrincipal>): Promise<boolean> {
 		return this.#self.tx((tx) => this.#store.exists(tx, thing), ctx);
 	}
 
@@ -350,7 +350,7 @@ export class PendingMakesRun {
 	 * Calls `made` for `make`; a workspace's hook is known by its abort signal while it runs (`cut` waits for that
 	 * signal to fire, not for the hook to end).
 	 */
-	async #call(made: Made, make: Committed, ctx: Ctx<P4Principal>): Promise<void> {
+	async #call(made: Made, make: Committed, ctx: Ctx<PiRoamPrincipal>): Promise<void> {
 		const signal = make.made.of === "workspace" ? ctx.abortSignal : undefined;
 		if (signal !== undefined) this.#inHook.set(make.thing, signal);
 		try {
@@ -377,7 +377,7 @@ export class PendingMakesRun {
 	 * A `made` waiting for a registration (its hooks, or new code after a crash loop): counted when the wait starts,
 	 * what a test (and an operator) can see of a run that waits.
 	 */
-	#waiting<T>(wait: () => Promise<T>, ctx: Ctx<P4Principal>): Promise<T> {
+	#waiting<T>(wait: () => Promise<T>, ctx: Ctx<PiRoamPrincipal>): Promise<T> {
 		ctx.telemetry.metrics?.counter(MADE_WAITS).add(1);
 		return wait();
 	}
@@ -388,7 +388,7 @@ export class PendingMakesRun {
 	 * reported), it waits for a registration change and checks again. A hook's throw ends the try (`retrying` tries
 	 * again).
 	 */
-	async #madeOnce(make: Committed, ctx: Ctx<P4Principal>): Promise<void> {
+	async #madeOnce(make: Committed, ctx: Ctx<PiRoamPrincipal>): Promise<void> {
 		for (;;) {
 			// A workspace stands while it is on a live path (not cut, nor below a cut one, whatever the sweep reached),
 			// read with no wait before the call, so a cut never misses a hook starting; a thing while its row is there.

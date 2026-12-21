@@ -23,8 +23,8 @@ import {
 	nul,
 	obj,
 	opt,
-	type P4Principal,
 	PersonId,
+	type PiRoamPrincipal,
 	queries,
 	query,
 	SessionId,
@@ -255,7 +255,7 @@ export const AgentStore = sessionsPlugin.local("store", {
 });
 
 /** Serves `AgentStore` on `host`. */
-export function serveStore(host: FacetHost<P4Principal>): void {
+export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(SessionRemoved, { compose: (table) => table.map(({ value }) => value) });
 	host.serve(AgentStore, (_params, self) => {
 		const agents = self.table(Agents);
@@ -268,7 +268,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		const onRow = (
 			agentThing: AgentThingId,
 			change: (tx: Tx, row: AgentLine) => Promise<void>,
-			ctx: Ctx<P4Principal>,
+			ctx: Ctx<PiRoamPrincipal>,
 		) =>
 			self.tx(async (tx) => {
 				const row = await tx.get(agents, { agentThing });

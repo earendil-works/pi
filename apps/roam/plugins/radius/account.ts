@@ -9,7 +9,7 @@ import {
 	type FacetHost,
 	forbidden,
 	type MessageData,
-	type P4Principal,
+	type PiRoamPrincipal,
 } from "@earendil-works/pi-roam/v1";
 import { type Applied, thingServer } from "@earendil-works/pi-roam/v1/server";
 import type { AccountSwitch } from "./account-lock.ts";
@@ -38,7 +38,7 @@ const NAME_OWNER_ONLY = messages.message("ownerOnlyName");
 const DEVICE_OWNER_ONLY = messages.message("ownerOnlyDevice");
 
 /** Serves the Radius thing on `host`. */
-export function serveAccount(host: FacetHost<P4Principal>): void {
+export function serveAccount(host: FacetHost<PiRoamPrincipal>): void {
 	thingServer(host, RadiusAccount, {
 		// Manage gives every member: built only for a caller holding it, a person (Manage is for people).
 		implement: ({ caller, self }) => {
@@ -51,7 +51,7 @@ export function serveAccount(host: FacetHost<P4Principal>): void {
 			const device = self.get(RadiusDeviceAgent, {});
 			const person = caller.kind === "person" ? caller.person : undefined;
 			/** The caller, an owner, or a refusal saying `message`. */
-			const owner = async (message: MessageData, ctx: Ctx<P4Principal>) => {
+			const owner = async (message: MessageData, ctx: Ctx<PiRoamPrincipal>) => {
 				if (person === undefined) throw forbidden("radius: only an owner may", { message });
 				await ownerOnly(person, message, ctx);
 				return person;

@@ -11,7 +11,7 @@ import { afterEach, describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	plugin,
 } from "@earendil-works/pi-roam/v1";
@@ -75,7 +75,7 @@ function Throws(): never {
 	throw new Error("the modal route threw");
 }
 
-const modalRoutes: PluginFacet<P4Principal> = {
+const modalRoutes: PluginFacet<PiRoamPrincipal> = {
 	name: "x-modal-route-probe",
 	facet: defineFacet((_host, self) => {
 		modalRouteView(self, { id: PROBE, component: Probe, route: WORD });

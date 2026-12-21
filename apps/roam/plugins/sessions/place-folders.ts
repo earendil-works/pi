@@ -7,7 +7,7 @@
 // conversation's own folder and put another in its place), and nothing of the conversations' activity: a subagent's
 // report changes none of what it reads. Its folders are a set, sorted, the same array while it is the same.
 
-import type { FacetHost, FolderPath, P4Principal, SessionId } from "@earendil-works/pi-roam/v1";
+import type { FacetHost, FolderPath, PiRoamPrincipal, SessionId } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { PLACE_FOLDERS_SOURCE, sameFolders } from "@earendil-works/pi-roam/v1/server/files";
@@ -20,7 +20,7 @@ import { AgentStore, type DesiredRow } from "./store.ts";
 export const SessionFolders = sessionsPlugin.local("place-folders", PLACE_FOLDERS_SOURCE);
 
 /** Serves `SessionFolders` on `host`. */
-export function serveSessionFolders(host: FacetHost<P4Principal>): void {
+export function serveSessionFolders(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(SessionFolders, ({ workspace, machine }, self) => {
 		// Any place is asked, not only sessions: `SessionOf` names no agent thing for a workspace that is no session.
 		const agentThing = self.get(SessionOf, { session: workspace as SessionId }).agentThing;

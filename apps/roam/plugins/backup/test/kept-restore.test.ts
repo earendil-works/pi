@@ -13,7 +13,7 @@ import { describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	type KindName,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type ThingId,
 	type WithTicks,
 	withTicks,
@@ -51,7 +51,7 @@ async function checked(server: TestServer): Promise<void> {
 /** Runs `fn` with the backup thing held by `owner` (Manage: every member). */
 async function asOwner<T>(
 	server: TestServer,
-	owner: P4Principal,
+	owner: PiRoamPrincipal,
 	fn: (backup: WithTicks<typeof BackupKind.contract, ["manage"]>) => Promise<T>,
 ): Promise<T> {
 	const client = await server.client(owner, context);
@@ -100,7 +100,7 @@ describe("a restored Pi's kept things", () => {
 			// Backed up to the folder, its server store up to date.
 			const machine = await oneOf(first, ThisDevice.name);
 			const { person: ownerPerson, name } = await machineOwner(first, context);
-			const owner: P4Principal = { kind: "person", person: ownerPerson, name };
+			const owner: PiRoamPrincipal = { kind: "person", person: ownerPerson, name };
 			const client = await first.client(owner, context);
 			try {
 				const ref = await client.get(

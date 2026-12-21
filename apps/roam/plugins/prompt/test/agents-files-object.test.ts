@@ -19,7 +19,7 @@ import {
 	followMembers,
 	type Host,
 	type KindName,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	until,
 	viewer,
@@ -49,7 +49,7 @@ type World = {
 	readonly project: WorkspaceId;
 	readonly machine: MachineId;
 	readonly anna: PagePerson;
-	readonly client: Host<P4Principal>;
+	readonly client: Host<PiRoamPrincipal>;
 	/** The case's folder: the home and the working folder are in it. */
 	readonly folder: string;
 	readonly work: string;
@@ -102,7 +102,7 @@ afterEach(async () => {
 /** The list at `folder` (the working folder unless given) held by `client` (the owner's unless given). */
 function held(
 	folder: FolderPath | typeof HOME_FOLDER = w!.work as FolderPath,
-	client: Host<P4Principal> = w!.client,
+	client: Host<PiRoamPrincipal> = w!.client,
 ): Reference<typeof AgentsFilesList> {
 	return client.hold(AgentsFilesList, { workspace: w!.project, machine: w!.machine, folder }, context);
 }

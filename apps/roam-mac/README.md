@@ -47,7 +47,7 @@ xcrun swift-format lint --strict -r PiKit App UITests AppTests scripts   # the S
 xcrun swift-format format -i -r PiKit App UITests AppTests scripts         # applies the format
 ```
 
-The UI tests start their own Pi Roam from this checkout's source, one per test class (`UITests/Support/P4.swift`; after
+The UI tests start their own Pi Roam from this checkout's source, one per test class (`UITests/Support/PiRoam.swift`; after
 `npm ci --ignore-scripts && npm run build` at the root), on the Node `PI_ROAM_NODE` names, else Homebrew's: the tests' runner
 has launchd's `PATH`. Give it to xcodebuild as `TEST_RUNNER_PI_ROAM_NODE=<path>` in its environment, to ⌘U as `PI_ROAM_NODE` in
 the scheme's or the test plan's environment. Each runs in a home of its own, `/tmp/p4ui-XXXX`, with the Pis the class
@@ -491,7 +491,7 @@ Each window shows one Pi and can be switched to another in place:
 
 - **The directory of Pis** (`PiDirectory.swift`, which the app's delegate owns and the windows read from the
   environment): its sources' Pis (`Pi.swift`: an identity, a state, routes best first), merged by identity. Two sources:
-  - This Mac (`ThisMacSource.swift`): `pi-roam list --json` run by the app's `pi-roam` (`P4Command.swift`: a Release
+  - This Mac (`ThisMacSource.swift`): `pi-roam list --json` run by the app's `pi-roam` (`PiRoamCommand.swift`: a Release
     app's runtime copy, a Debug build's checkout), its answer read as wire input; the default Pi always listed, the one
     the app starts. Each Pi says the Radius server id it registered as: a running Pi is asked (the Radius plugin's
     command `radius-status`, `RadiusCommands.swift`), the answer kept per data directory in the user defaults

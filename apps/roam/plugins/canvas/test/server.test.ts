@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	until,
 } from "@earendil-works/pi-roam/v1";
@@ -324,7 +324,7 @@ describe("a text item's words, shared", () => {
 
 describe("what moves on a board", () => {
 	/** Listens to `ref`'s motion from now; `heard` resolves with the first `count` events. */
-	async function hearing(ref: Reference<typeof BoardKind.contract>, count: number, ctx: Ctx<P4Principal>) {
+	async function hearing(ref: Reference<typeof BoardKind.contract>, count: number, ctx: Ctx<PiRoamPrincipal>) {
 		const heard: Motion[] = [];
 		const all = Promise.withResolvers<Motion[]>();
 		await ref.motion!.on(({ value }) => {
@@ -415,7 +415,7 @@ describe("what moves on a board", () => {
 });
 
 /** Waits until every motion sent before it has reached `ref`: a motion of `ref`'s own caller round-trips after them. */
-async function theirsSettled(ref: Reference<typeof BoardKind.contract>, ctx: Ctx<P4Principal>) {
+async function theirsSettled(ref: Reference<typeof BoardKind.contract>, ctx: Ctx<PiRoamPrincipal>) {
 	const back = Promise.withResolvers<void>();
 	await ref.motion!.on(({ value }) => value.kind === "cancel" && value.item === "settle" && back.resolve(), ctx);
 	await ref.sketch!({ kind: "cancel", item: item("settle") }, ctx);

@@ -13,7 +13,7 @@ import {
 	contribute,
 	defineFacet,
 	type Host,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	type SessionId,
 	type Source,
@@ -104,7 +104,7 @@ export default defineFacet((host) => {
 const BY: Source = { kind: "plugin", plugin: cmbenchPlugin.name };
 
 /** Makes session `name` right below Pi on the server's `host` as the bench plugin; its id. */
-function benchSession(host: Host<P4Principal>, name: string, context: Context): Promise<SessionId> {
+function benchSession(host: Host<PiRoamPrincipal>, name: string, context: Context): Promise<SessionId> {
 	return host.root(async (ctx) => {
 		const things = await ctx.get(Things, {});
 		const pi = await things.pi({}, ctx);

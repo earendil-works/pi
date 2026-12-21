@@ -7,14 +7,14 @@ import {
 	type Ctx,
 	callerKeyOf,
 	forbidden,
-	type P4Principal,
 	type PersonId,
+	type PiRoamPrincipal,
 } from "@earendil-works/pi-roam/v1";
 import { OwnerAccess } from "@earendil-works/pi-roam/v1/server";
 import { messages } from "./messages.ts";
 
 /** `caller` as the owner it must be: their person id; refused for anyone else. */
-export async function ownerOf(caller: Caller, ctx: Ctx<P4Principal>): Promise<PersonId> {
+export async function ownerOf(caller: Caller, ctx: Ctx<PiRoamPrincipal>): Promise<PersonId> {
 	if (caller.kind === "person") {
 		const access = await ctx.get(OwnerAccess, { callerKey: callerKeyOf(caller) });
 		if (access.owner.value) return caller.person;

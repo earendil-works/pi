@@ -9,7 +9,7 @@ import {
 	bool,
 	defineFacet,
 	marked,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	plugin,
 	type SelectionSpec,
@@ -46,7 +46,7 @@ export const ProjectSessions = testNames.selection("project-sessions", {
 });
 
 /** The sidebar's plugin: its mark and its Selections registered. */
-export const LISTS: PluginFacet<P4Principal> = {
+export const LISTS: PluginFacet<PiRoamPrincipal> = {
 	name: "p4-test-session-lists",
 	facet: defineFacet((host) => {
 		serveMarks(host, [Pinned]);

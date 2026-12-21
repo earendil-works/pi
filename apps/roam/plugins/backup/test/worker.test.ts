@@ -23,7 +23,7 @@ import {
 	method,
 	nul,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	plugin,
 	Server,
@@ -174,7 +174,7 @@ const writer = defineFacet((host) => {
 /** The plugin's worker facet on session `s1`, linked to the stand-in server. */
 async function withWorkerFacet(
 	test: (t: Awaited<ReturnType<typeof testPlugin>>) => Promise<void>,
-	more: readonly PluginFacet<P4Principal>[] = [],
+	more: readonly PluginFacet<PiRoamPrincipal>[] = [],
 ): Promise<void> {
 	const t = await testPlugin(
 		PLUGIN,
@@ -443,7 +443,7 @@ let observed = 0;
  * A harness open before the backup's worker facet starts: a stand-in whose Durable only counts `observeCommits` (the
  * members `followUrgent` uses; a cast: the rest of `OpenHarness` is never read).
  */
-const openHarness: PluginFacet<P4Principal> = {
+const openHarness: PluginFacet<PiRoamPrincipal> = {
 	name: "backup-test-open-harness",
 	facet: defineFacet((host) =>
 		contribute(host, "open-harness", (self) =>

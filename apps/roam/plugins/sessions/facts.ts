@@ -15,7 +15,7 @@ import {
 	type FacetHost,
 	method,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	reportError,
 	SessionId,
@@ -86,7 +86,7 @@ function sameSummary(a: SessionSummary, b: SessionSummary): boolean {
  * Serves `FactsPublisher` on `host`: a `local` with empty params lives as long as the host, so its start pass runs once
  * at the host's start.
  */
-export function serveFacts(host: FacetHost<P4Principal>): void {
+export function serveFacts(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(FactsPublisher, (_params, self) => {
 		const store = self.get(AgentStore, {});
 		const things = self.get(Things, {});

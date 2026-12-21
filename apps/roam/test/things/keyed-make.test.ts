@@ -14,7 +14,7 @@ import {
 	int,
 	isChordError,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	plugin,
 	type Reference,
@@ -52,7 +52,7 @@ const KEPT = {
 };
 
 /** The kept kind's plugin. */
-const KEPT_FACET: PluginFacet<P4Principal> = {
+const KEPT_FACET: PluginFacet<PiRoamPrincipal> = {
 	name: "p4-test-kept",
 	facet: defineFacet((host) =>
 		thingServer(host, Kept, {
@@ -263,7 +263,7 @@ describe("a keyed make", () => {
 
 	it("is server code's alone: a make over the wire takes no key", async () => {
 		const owner = (await store.machineOwner({}, context)).person;
-		const principal: P4Principal = { kind: "person", person: owner, name: "Owner" };
+		const principal: PiRoamPrincipal = { kind: "person", person: owner, name: "Owner" };
 		const refused = await w.host.root(
 			async (ctx) => {
 				const here = await ctx.get(Workspace, { workspace: pi });

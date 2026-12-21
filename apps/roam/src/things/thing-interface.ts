@@ -9,7 +9,7 @@ import {
 	contribute,
 	type FacetHost,
 	type KindName,
-	type P4Principal,
+	type PiRoamPrincipal,
 	reportError,
 	type TableItem,
 } from "@earendil-works/pi-roam/v1";
@@ -25,7 +25,7 @@ import { thingsPlugin } from "./plugin.ts";
  * of them, and a device policy that can't be read blocks them); else such an entry is reported, never applied.
  */
 export function thingInterface(
-	host: FacetHost<P4Principal>,
+	host: FacetHost<PiRoamPrincipal>,
 	face: ThingInterface,
 	options: { readonly restrict?: true } = {},
 ): void {
@@ -92,7 +92,7 @@ export function interfaceReports(
 /**
  * Tells, from a host-lifetime object of the things layer, each of `interfaceReports` once per pair of registrations.
  */
-export function serveInterfaceReports(host: FacetHost<P4Principal>): void {
+export function serveInterfaceReports(host: FacetHost<PiRoamPrincipal>): void {
 	contribute(host, thingsPlugin.id("interface-reports"), (self) => {
 		const kinds = self.registry(ThingKinds);
 		const owners = self.registry(ThingInterfaces);

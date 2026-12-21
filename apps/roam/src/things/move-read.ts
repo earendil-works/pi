@@ -6,7 +6,7 @@ import {
 	type Context,
 	forbidden,
 	type Host,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	type ThingId,
 	type WorkspaceId,
@@ -18,7 +18,7 @@ import { Workspace } from "./workspace.ts";
 
 /** Moves `workspace` from right below `parent` to right below `to` through `parent`'s `Workspace`, held for it. */
 export async function moveFrom(
-	host: Host<P4Principal>,
+	host: Host<PiRoamPrincipal>,
 	{
 		parent,
 		workspace,
@@ -36,7 +36,7 @@ export async function moveFrom(
 
 /** Moves `thing`, living in `from`, to `to` through `to`'s `Workspace` (`moveThing`: Move at both ends, Share's check on it), held for it. */
 export async function moveThingTo(
-	host: Host<P4Principal>,
+	host: Host<PiRoamPrincipal>,
 	{ thing, from, to }: { readonly thing: ThingId; readonly from: WorkspaceId; readonly to: WorkspaceId },
 	context: Context,
 ): Promise<void> {

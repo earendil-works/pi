@@ -10,7 +10,7 @@ import {
 	epochNow,
 	epochPlus,
 	type FacetHost,
-	type P4Principal,
+	type PiRoamPrincipal,
 } from "@earendil-works/pi-roam/v1";
 import {
 	hashToken,
@@ -37,7 +37,7 @@ export const OWNER = "owner";
 export const OWNER_PATH = `${SIGN_IN_PREFIX}${OWNER}/`;
 
 /** Serves the owner provider and the command `owner-link` on `host`. */
-export function serveOwner(host: FacetHost<P4Principal>): void {
+export function serveOwner(host: FacetHost<PiRoamPrincipal>): void {
 	const ownerLink = new OwnerLink();
 	contribute(host, signInPlugin.id("owner"), (self) => {
 		const runtime = self.registry(ServerRuntime);

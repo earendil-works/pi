@@ -38,7 +38,7 @@ import {
 	createHost,
 	epochNow,
 	type HostFailures,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type ReloadReport,
 	Server,
 	until,
@@ -258,8 +258,8 @@ function webPlugins(dir: string, hook: SelectionHook) {
  * What `web` serves the pages, as a page holds it (its `WebScripts`, on a host of the test's own): `digest()`, the
  * digest of plugin `p`'s script now; `close`, the host's.
  */
-async function servedBy(web: WebSurface<P4Principal>) {
-	const host = createHost<P4Principal>({ address: Server(), principal: { kind: "server" }, onError: () => {} });
+async function servedBy(web: WebSurface<PiRoamPrincipal>) {
+	const host = createHost<PiRoamPrincipal>({ address: Server(), principal: { kind: "server" }, onError: () => {} });
 	await host.load([{ name: "chord.web", facet: web.facet }], context);
 	return {
 		digest: async (): Promise<string | undefined> => {
@@ -762,7 +762,7 @@ describe("the one apply path", () => {
 		await writeFile(join(dir, "plugins", "p", "plugin.json"), P_MANIFEST);
 		await writeFile(join(dir, "plugins", "p", "web.ts"), "export default { v: 1 };\n");
 		const plugins = observedWeb(dir);
-		const web = webSurface<P4Principal>({ plugins, entry: main, routes: false }, own.context);
+		const web = webSurface<PiRoamPrincipal>({ plugins, entry: main, routes: false }, own.context);
 		const served = await servedBy(web);
 		try {
 			const bases = new BaseRecords(

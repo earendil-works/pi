@@ -43,8 +43,8 @@ const QUIET = 'import { defineFacet } from "@earendil-works/pi-roam/v1";\nexport
 const FIXTURE_SERVER = `import { contribute, defineFacet, plugin } from "@earendil-works/pi-roam/v1";
 import { ServerCommands } from "@earendil-works/pi-roam/v1/server";
 
-const counted = globalThis as { p4FixtureEvaluations?: number };
-counted.p4FixtureEvaluations = (counted.p4FixtureEvaluations ?? 0) + 1;
+const counted = globalThis as { piRoamFixtureEvaluations?: number };
+counted.piRoamFixtureEvaluations = (counted.piRoamFixtureEvaluations ?? 0) + 1;
 
 export default defineFacet((host) => {
 	contribute(host, plugin("${FIXTURE}").id("ping"), (self) => {
@@ -54,7 +54,7 @@ export default defineFacet((host) => {
 `;
 
 /** How many times the fixture's server facet was evaluated in this process. */
-const evaluations = () => (globalThis as { p4FixtureEvaluations?: number }).p4FixtureEvaluations ?? 0;
+const evaluations = () => (globalThis as { piRoamFixtureEvaluations?: number }).piRoamFixtureEvaluations ?? 0;
 
 /** Writes the fixture (folder `fixture`) into `root`, on or off by default. */
 async function fixture(root: string, initial: "on" | "off" = "on"): Promise<void> {

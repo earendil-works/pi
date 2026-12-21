@@ -28,7 +28,7 @@ import {
 	type FacetHost,
 	type NativeWatchable,
 	NO_TIME,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	type RegistryValue,
 	reportError,
@@ -60,7 +60,7 @@ import { MAIN_NAME, OwnAgent, type Report } from "./own.ts";
 import { sessionsPlugin } from "./plugin.ts";
 
 /** Serves the reporter on `host`. */
-export function serveReporter(host: FacetHost<P4Principal>): void {
+export function serveReporter(host: FacetHost<PiRoamPrincipal>): void {
 	contribute(host, sessionsPlugin.id("reporter"), (self) => {
 		const runtime = self.registry(WorkerRuntime);
 		const harnesses = self.registry(SessionHarness);

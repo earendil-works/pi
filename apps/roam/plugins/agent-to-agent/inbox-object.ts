@@ -11,7 +11,7 @@ import {
 	allow,
 	deny,
 	type FacetHost,
-	type P4Principal,
+	type PiRoamPrincipal,
 	Workspace,
 } from "@earendil-works/pi-roam/v1";
 import { callerOfPrincipal, givesTo, WorkspaceKindOf } from "@earendil-works/pi-roam/v1/server";
@@ -22,7 +22,7 @@ import { SessionInbox } from "./own.ts";
 import { inboxState } from "./rules.ts";
 
 /** Serves `SessionInbox` on `host` (see the file's head). */
-export function serveSessionInbox(host: FacetHost<P4Principal>): void {
+export function serveSessionInbox(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(
 		SessionInbox,
 		({ session }, _principal, _admitted, self) => {
@@ -44,7 +44,7 @@ const EDIT = allow({ granted: ["edit"] });
 const NOT_HERE: Admission<never> = deny("agent-to-agent: no session of yours there");
 
 /** `SessionInbox`'s admission (see the file's head): one constant per answer, so an unchanged one re-admits nobody. */
-const admitAtSession: Admit<typeof SessionInbox, P4Principal> = ({ session }, principal, self) => {
+const admitAtSession: Admit<typeof SessionInbox, PiRoamPrincipal> = ({ session }, principal, self) => {
 	const caller = callerOfPrincipal(principal);
 	// The tick a caller's party kind edits an inbox with: Rename (Editor's) for a person, Share (Admin's) for agents.
 	const edits = caller.kind === "person" ? "rename" : "share";

@@ -21,8 +21,8 @@ import { join } from "node:path";
 import { describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
-	type P4Principal,
 	PI_WORKSPACE,
+	type PiRoamPrincipal,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import {
@@ -45,7 +45,7 @@ import { starterOpensWith } from "../../../test/starter-coding.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 
 /** The page's person. */
-type Person = Extract<P4Principal, { kind: "person" }>;
+type Person = Extract<PiRoamPrincipal, { kind: "person" }>;
 
 /**
  * The radius-access test plugin: with the radius plugin left out it serves `RadiusAccess` (not connected), so the

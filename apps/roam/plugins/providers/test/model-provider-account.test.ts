@@ -11,7 +11,7 @@ import { afterEach, describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	type Provider,
 	until,
@@ -134,7 +134,7 @@ describe("the account", () => {
 
 	it("tells a provider that won't load as data (catalog failed, no models), and lists them once a new entry loads", async () => {
 		/** The test provider's registry entry: its module loads, or not. */
-		const entry = (loads: boolean): PluginFacet<P4Principal> => ({
+		const entry = (loads: boolean): PluginFacet<PiRoamPrincipal> => ({
 			name: "test-gated",
 			facet: defineFacet((_host, self) =>
 				self.contribute(ModelProviderTypes, [
@@ -262,7 +262,7 @@ describe("the account", () => {
 				return provider.getModels();
 			},
 		};
-		const other = (): PluginFacet<P4Principal> => ({
+		const other = (): PluginFacet<PiRoamPrincipal> => ({
 			name: "test-other",
 			facet: defineFacet((_host, self) =>
 				self.contribute(ModelProviderTypes, [

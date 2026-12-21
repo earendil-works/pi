@@ -15,7 +15,7 @@ import {
 	type FolderPath,
 	followMembers,
 	type Host,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	sessionOf,
 	until,
@@ -38,7 +38,7 @@ type World = {
 	readonly project: WorkspaceId;
 	readonly session: WorkspaceId;
 	readonly machine: MachineId;
-	readonly client: Host<P4Principal>;
+	readonly client: Host<PiRoamPrincipal>;
 	/** The case's folder: the working folder is in it. */
 	readonly folder: string;
 	readonly work: string;
@@ -104,7 +104,7 @@ async function putTemplate(folder: string, name: string, text = `The ${name} tem
 /** The list at `folder` (the working folder unless given) held by `client` (the owner's unless given). */
 function held(
 	folder: FolderPath | typeof HOME_FOLDER = w!.work as FolderPath,
-	client: Host<P4Principal> = w!.client,
+	client: Host<PiRoamPrincipal> = w!.client,
 ): Reference<typeof TemplatesList> {
 	return client.hold(TemplatesList, { workspace: w!.project, machine: w!.machine, folder }, context);
 }
@@ -216,7 +216,7 @@ describe("who may see the prompt templates a location gives", () => {
 
 	it("lets in a session's agents with Work on the machine", async () => {
 		await putTemplate(w!.work, "review");
-		const agents: P4Principal = { kind: "worker", session: sessionOf(w!.session) };
+		const agents: PiRoamPrincipal = { kind: "worker", session: sessionOf(w!.session) };
 		const found = await w!.t.host.root(
 			async (ctx) => {
 				const ref = await ctx.get(TemplatesList, {

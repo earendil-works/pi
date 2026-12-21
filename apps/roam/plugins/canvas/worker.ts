@@ -16,7 +16,7 @@ import {
 	lit,
 	obj,
 	opt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	str,
 	Workspace,
@@ -278,7 +278,7 @@ type ReadWindow = { readonly region?: Rect; readonly after?: number; readonly fi
 async function itemsOf(
 	board: BoardId,
 	window: ReadWindow,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<{ items: Item[]; more: number }> {
 	const ref = await getThingWith(BoardKind, board, "read", ctx);
 	const { region, after, first } = window;
@@ -298,7 +298,7 @@ function pictureOf(items: readonly Item[], region: Rect): { readonly data: strin
 }
 
 /** The session whose agents make the call (its workspace is the session's id), or none for any other caller. */
-function sessionOfCall(ctx: Ctx<P4Principal>): WorkspaceId | undefined {
+function sessionOfCall(ctx: Ctx<PiRoamPrincipal>): WorkspaceId | undefined {
 	return ctx.principal?.kind === "worker" ? ctx.principal.session : undefined;
 }
 
@@ -309,7 +309,7 @@ const ENCODER = new TextEncoder();
  * A mentioned board as the model reads it: its picture (while the budget has an image), then its items as JSON within
  * the budget's bytes; what is left is said in `cut`, with the tool that reads it whole.
  */
-async function boardMention(board: Reference<typeof BoardKind.contract>, budget: Budget, ctx: Ctx<P4Principal>) {
+async function boardMention(board: Reference<typeof BoardKind.contract>, budget: Budget, ctx: Ctx<PiRoamPrincipal>) {
 	// Read, as it is now: without it the agents may not look at the board (its ids, no content).
 	const reader = withTicks(board, "read");
 	if (reader === undefined) return { kind: "unavailable" } as const;

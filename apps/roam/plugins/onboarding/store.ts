@@ -12,8 +12,8 @@ import {
 	nullable,
 	obj,
 	opt,
-	type P4Principal,
 	PersonId,
+	type PiRoamPrincipal,
 	queries,
 	query,
 	str,
@@ -76,7 +76,7 @@ export const OnboardingStore = onboardingPlugin.local("store", {
 });
 
 /** Serves `OnboardingStore` on `host`. */
-export function serveStore(host: FacetHost<P4Principal>): void {
+export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(OnboardingStore, (_params, self) => {
 		const rows = self.table(Progress);
 		return {

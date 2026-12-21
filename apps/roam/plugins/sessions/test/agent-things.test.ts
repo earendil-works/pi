@@ -9,7 +9,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	createHost,
 	defineFacet,
-	type P4Principal,
+	type PiRoamPrincipal,
 	Server,
 	until,
 } from "@earendil-works/pi-roam/v1";
@@ -108,7 +108,7 @@ describe("AgentThings", () => {
 		const session = ids.session("robot");
 		const agent = ids.thing("agent", AgentKind);
 		let fail = (_failed: boolean) => {};
-		const host = createHost<P4Principal>({
+		const host = createHost<PiRoamPrincipal>({
 			address: Server(),
 			principal: { kind: "server" },
 			principalKey: callerKey,

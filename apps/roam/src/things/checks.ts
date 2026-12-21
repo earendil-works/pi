@@ -11,7 +11,7 @@ import {
 	type GroupId,
 	invalid,
 	type KindName,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type TableItem,
 	type ThingId,
 	type ThingOrWorkspaceId,
@@ -81,7 +81,7 @@ export type CheckSources = {
 	readonly policy: () => PolicyNow;
 	readonly workspaceKinds: () => ReadonlyMap<KindName, TableItem<WorkspaceKindInfo>>;
 	readonly interfaces: () => OwnerHistories;
-	readonly context: () => Ctx<P4Principal>;
+	readonly context: () => Ctx<PiRoamPrincipal>;
 };
 
 /** The store's checks over its caches `c`. */

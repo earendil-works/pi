@@ -28,7 +28,7 @@ import {
 	method,
 	nul,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Presence,
 	str,
 	union,
@@ -74,7 +74,7 @@ type Look = {
 type ByBoard = Record<string, Record<string, Viewer[]>>;
 
 /** Serves `BoardsHere` and `BoardViewer` on `host`. */
-export function serveHere(host: FacetHost<P4Principal>): void {
+export function serveHere(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(BoardsHere, (_params, self) => {
 		// Each view's look, by tab, then caller: kept only for views still held (`self.on` below drops the rest).
 		const looks = new Map<TabId, Map<CallerKey, Look>>();
@@ -122,11 +122,11 @@ export function serveHere(host: FacetHost<P4Principal>): void {
 		// only leave it out when next read, and keep its look in memory.
 		self.on(references, ({ value: held }) => {
 			// The holds by tab, then caller: one pass over them, then a lookup per look.
-			const byTab = new Map<TabId, Map<CallerKey, Presence<typeof BoardViewer, P4Principal>[]>>();
+			const byTab = new Map<TabId, Map<CallerKey, Presence<typeof BoardViewer, PiRoamPrincipal>[]>>();
 			for (const one of held) {
 				if (one.principal === undefined) continue;
 				const byOwner =
-					byTab.get(one.params.tab) ?? new Map<CallerKey, Presence<typeof BoardViewer, P4Principal>[]>();
+					byTab.get(one.params.tab) ?? new Map<CallerKey, Presence<typeof BoardViewer, PiRoamPrincipal>[]>();
 				const owner = callerKey(one.principal);
 				byOwner.set(owner, [...(byOwner.get(owner) ?? []), one]);
 				byTab.set(one.params.tab, byOwner);
@@ -193,7 +193,7 @@ function remember(
 }
 
 /** Whether `held` is the hold of view `who` showing `look`'s board where `look` says. */
-function heldBy(held: Presence<typeof BoardViewer, P4Principal>, who: Owner, look: Look): boolean {
+function heldBy(held: Presence<typeof BoardViewer, PiRoamPrincipal>, who: Owner, look: Look): boolean {
 	return (
 		held.params.tab === who.tab &&
 		held.params.board === look.board &&
@@ -211,7 +211,7 @@ export const NO_VIEWERS: Viewer[] = [];
  * didn't leave), each workspace's rows from `previous` while they are the same, each board's object too.
  */
 function byBoard(
-	held: readonly Presence<typeof BoardViewer, P4Principal>[],
+	held: readonly Presence<typeof BoardViewer, PiRoamPrincipal>[],
 	lookOf: (who: Owner) => Look | undefined,
 	previous: ByBoard,
 ): ByBoard {
@@ -300,7 +300,7 @@ const NO_LOOK: Admission<never> = deny("canvas: no access to this board");
  * of the board kind they are let in on with Read; Draw gives it, and an answer's ticks hold the ticks they give);
  * nobody else.
  */
-const looker: Admit<typeof BoardViewer, P4Principal> = ({ workspace, board }, principal, self) => {
+const looker: Admit<typeof BoardViewer, PiRoamPrincipal> = ({ workspace, board }, principal, self) => {
 	if (principal.kind === "server") return constant(NO_LOOK);
 	const { answers } = self.get(Gives, { workspace, callerKey: callerKey(principal) });
 	// Own keys only: a board id is no key of the object's prototype.

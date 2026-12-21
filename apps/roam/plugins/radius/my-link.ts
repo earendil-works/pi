@@ -3,7 +3,7 @@
 // roster's sync, a sign-in through Radius) or the owner's through Radius (`RemoteOwnerSignIn`). The link goes to that
 // account's settings at the gateway's Radius shell.
 
-import { type FacetHost, forbidden, type P4Principal } from "@earendil-works/pi-roam/v1";
+import { type FacetHost, forbidden, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { radiusGateway } from "@earendil-works/pi-roam/v1/server";
 import { SignInFlow } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { shellOf } from "./gateway.ts";
@@ -11,7 +11,7 @@ import { MyRadiusLink, type RadiusLink } from "./own.ts";
 import { RemoteOwnerSignIn, rosterProvider } from "./remote-identities.ts";
 
 /** Serves `MyRadiusLink` on `host`. */
-export function serveMyLink(host: FacetHost<P4Principal>): void {
+export function serveMyLink(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(MyRadiusLink, (_params, principal, self) => {
 		if (principal.kind !== "person") throw forbidden("radius: `MyRadiusLink` is a person's own");
 		const gateway = radiusGateway();

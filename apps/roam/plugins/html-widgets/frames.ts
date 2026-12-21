@@ -36,7 +36,7 @@ import {
 	method,
 	obj,
 	opt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Presence,
 	type Schema,
 	str,
@@ -112,7 +112,7 @@ type ValuesByWidget = Readonly<Record<string, Readonly<Record<string, JsonValue>
 const NO_ASKS: FrameAsk[] = [];
 
 /** Serves `OpenFrames` and `WidgetFrame` on `host`. */
-export function serveOpenFrames(host: FacetHost<P4Principal>): void {
+export function serveOpenFrames(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(OpenFrames, (_params, self) => {
 		// Kept only for frames still held: each change of the holds drops the rest (`gone`).
 		const claims = new Map<FrameId, Claim>();
@@ -308,7 +308,7 @@ function withoutAsk(by: AsksByFrame, frame: FrameId, id: AskId): AsksByFrame {
  * Whether `held` is frame `frame`'s hold that `claim` names: that frame, its widget, its person (another frame of the
  * same person keeps no claim of a frame whose hold went).
  */
-function heldBy(held: Presence<typeof WidgetFrame, P4Principal>, frame: FrameId, claim: Claim): boolean {
+function heldBy(held: Presence<typeof WidgetFrame, PiRoamPrincipal>, frame: FrameId, claim: Claim): boolean {
 	return (
 		held.params.frame === frame &&
 		held.params.widget === claim.widget &&
@@ -334,7 +334,7 @@ function answerOf(answer: FrameAnswer): RunAnswer {
  * each widget's rows from `previous` while they are the same.
  */
 function byWidget(
-	held: readonly Presence<typeof WidgetFrame, P4Principal>[],
+	held: readonly Presence<typeof WidgetFrame, PiRoamPrincipal>[],
 	claims: ReadonlyMap<FrameId, Claim>,
 	said: ReadonlyMap<FrameId, Said>,
 	closed: ReadonlySet<FrameId>,
@@ -393,7 +393,7 @@ const NO_READ: Admission<never> = deny("html-widgets: no access to this widget")
  * `WidgetFrame`'s admission: a person who may read the widget where they see it (live: a thing of the widget kind they
  * are let in on with Read; Write gives it, and an answer's ticks hold the ticks they give); nobody else.
  */
-const reader: Admit<typeof WidgetFrame, P4Principal> = ({ workspace, widget }, principal, self) => {
+const reader: Admit<typeof WidgetFrame, PiRoamPrincipal> = ({ workspace, widget }, principal, self) => {
 	if (principal.kind !== "person") return constant(NO_READ);
 	const { answers } = self.get(Gives, { workspace, callerKey: callerKey(principal) });
 	// Own keys only: a widget id is no key of the object's prototype.

@@ -16,7 +16,7 @@ import {
 	defineFacet,
 	type FolderPath,
 	type Host,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	type Reference,
 	type SessionId,
@@ -57,12 +57,12 @@ import type { Recording } from "./things/world.ts";
 const ENVIRONMENTS = "environments";
 
 /** The environments plugin and a second machine kind (`test.box`): This device in Pi, boxes people make. */
-export async function withMachines(context: Context): Promise<readonly PluginFacet<P4Principal>[]> {
+export async function withMachines(context: Context): Promise<readonly PluginFacet<PiRoamPrincipal>[]> {
 	return [await pluginFacet(builtInPlugin(ENVIRONMENTS), "server", context), BOXES];
 }
 
 /** Auth, Providers and the test model provider (`testModelProvider`): models a session's agents are offered. */
-export async function withModels(context: Context): Promise<readonly PluginFacet<P4Principal>[]> {
+export async function withModels(context: Context): Promise<readonly PluginFacet<PiRoamPrincipal>[]> {
 	return [
 		await pluginFacet(builtInPlugin("auth"), "server", context),
 		await pluginFacet(builtInPlugin("providers"), "server", context),
@@ -156,9 +156,9 @@ export function testRunner(kept: Iterable<SessionId> = []): TestRunner {
  */
 export async function sessionsServer(
 	context: Context,
-	beside: readonly PluginFacet<P4Principal>[] = [],
+	beside: readonly PluginFacet<PiRoamPrincipal>[] = [],
 	telemetry: Recording = "recorded",
-	sessions?: PluginFacet<P4Principal>,
+	sessions?: PluginFacet<PiRoamPrincipal>,
 	workers?: WorkerStandIn,
 ): Promise<SessionsServer> {
 	const facet = sessions ?? (await pluginFacet(ROOT, "server", context));
@@ -185,8 +185,8 @@ export async function sessionsServer(
 	// The server's host as the base's is (the providers plugin holds through it), but `SessionStart` recorded in its
 	// roots instead of routed (this tier has no workers): every other hold of a root goes to the test's host (a choice's
 	// check holds `SessionModels` as the server).
-	let real: Host<P4Principal> | undefined;
-	const root = async <T>(fn: (ctx: Ctx<P4Principal>) => Promise<T>, ctx: Context) =>
+	let real: Host<PiRoamPrincipal> | undefined;
+	const root = async <T>(fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>, ctx: Context) =>
 		(await hostOf.promise).root(
 			(inner) =>
 				fn(
@@ -208,7 +208,7 @@ export async function sessionsServer(
 				),
 			ctx,
 		);
-	const recording = new Proxy({} as Host<P4Principal>, {
+	const recording = new Proxy({} as Host<PiRoamPrincipal>, {
 		get: (_target, name) => {
 			if (name === "root") return root;
 			const value = Reflect.get(real!, name, real);
@@ -218,13 +218,13 @@ export async function sessionsServer(
 	const runners: TestRunner[] = [];
 	// The runner the route would use, as the base composes it (the wraps over the one runner), on the test's host once
 	// it is there (the start pass asks for it as the host loads).
-	const hostOf = Promise.withResolvers<Host<P4Principal>>();
+	const hostOf = Promise.withResolvers<Host<PiRoamPrincipal>>();
 	let used: ReturnType<typeof usedRunner> | undefined;
 	const runner = async (ctx: Context) => {
 		used ??= usedRunner(await hostOf.promise, context);
 		return used.now(ctx);
 	};
-	const base: PluginFacet<P4Principal> = {
+	const base: PluginFacet<PiRoamPrincipal> = {
 		name: "pi.server",
 		facet: defineFacet((facet) => {
 			serveConfigFiles(facet);
@@ -326,7 +326,7 @@ export async function sessionsServer(
 export function asWorker<T>(
 	s: SessionsServer,
 	session: SessionId,
-	fn: (ctx: Ctx<P4Principal>) => Promise<T>,
+	fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 	context: Context,
 ): Promise<T> {
 	return s.n.host.root(fn, context, { principal: { kind: "worker", session } });
@@ -335,9 +335,9 @@ export function asWorker<T>(
 /** Runs `fn` as `principal` holding workspace `workspace`'s `Workspace` on `s`'s host. */
 export function onWorkspace<T>(
 	s: SessionsServer,
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	workspace: WorkspaceId,
-	fn: (ref: Reference<typeof Workspace>, ctx: Ctx<P4Principal>) => Promise<T>,
+	fn: (ref: Reference<typeof Workspace>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 	context: Context,
 ): Promise<T> {
 	return s.n.host.root(
@@ -357,7 +357,7 @@ export function workspaceMethods(ref: Reference<typeof Workspace>): readonly str
 /** The ticks and members `principal` is granted on thing `thing` of `Kind` held at `workspace`, sorted. */
 export function grantedOn(
 	s: SessionsServer,
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	workspace: WorkspaceId,
 	Kind: ThingKind,
 	thing: ThingId,
@@ -383,9 +383,9 @@ export function grantedOn(
  * switch conversations), checked as for them.
  */
 export async function asAgents<T>(
-	host: Host<P4Principal>,
+	host: Host<PiRoamPrincipal>,
 	session: SessionId,
-	fn: (agent: Reference<(typeof AgentKind)["contract"]>, ctx: Ctx<P4Principal>) => Promise<T>,
+	fn: (agent: Reference<(typeof AgentKind)["contract"]>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 	context: Context,
 ): Promise<T> {
 	const thing = await agentThingOf(host, session, context);
@@ -408,7 +408,7 @@ export async function asAgents<T>(
  * made in the session's own make.
  */
 export async function agentThingOf(
-	host: Host<P4Principal>,
+	host: Host<PiRoamPrincipal>,
 	session: SessionId,
 	context: Context,
 ): Promise<AgentThingId> {

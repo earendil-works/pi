@@ -9,7 +9,7 @@ import {
 	constant,
 	deny,
 	type FacetHost,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Watchable,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
@@ -21,7 +21,7 @@ import { RadiusTargets } from "./own.ts";
 import { works } from "./works.ts";
 
 /** Serves `RadiusTargets` on `host`. */
-export function serveTargets(host: FacetHost<P4Principal>): void {
+export function serveTargets(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(
 		RadiusTargets,
 		({ workspace, machine }, principal, _admitted, self) => {
@@ -51,7 +51,7 @@ const WORKING: Admission<Record<string, never>> = allow({});
 /** `RadiusTargets`' admission: an agent whose answer on `machine` in `workspace` is a Radius machine's with Work, live. */
 function admitWorking(
 	{ workspace, machine }: { readonly workspace: WorkspaceId; readonly machine: RadiusMachineId },
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	self: AdmitSelf,
 ): Watchable<Admission<Record<string, never>>> {
 	const caller = callerOfPrincipal(principal);

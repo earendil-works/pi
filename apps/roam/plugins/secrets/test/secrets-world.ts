@@ -5,7 +5,7 @@
 import {
 	BACKGROUND_CONTEXT as context,
 	type Host,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	type SessionId,
 	sessionOf,
@@ -22,7 +22,7 @@ import secretsFacet from "../server.ts";
 /** The secrets plugin and the things plugin on a test host, with what the cases set up there. */
 export type SecretsServer = {
 	readonly w: World;
-	readonly host: Host<P4Principal>;
+	readonly host: Host<PiRoamPrincipal>;
 	readonly things: TestThings;
 	/** Pi's workspace, the root. */
 	readonly pi: WorkspaceId;
@@ -37,13 +37,13 @@ export type SecretsServer = {
 
 /** Starts the secrets plugin's server facet on the things plugin's test host, beside `more`. */
 export async function secretsServer(
-	more: readonly PluginFacet<P4Principal>[] = [],
+	more: readonly PluginFacet<PiRoamPrincipal>[] = [],
 	facet = secretsFacet,
 ): Promise<SecretsServer> {
 	return start(await vaultRoot("p4-secrets"), [{ name: "pi.secrets", facet }, ...more]);
 }
 
-async function start(root: string, facets: readonly PluginFacet<P4Principal>[]): Promise<SecretsServer> {
+async function start(root: string, facets: readonly PluginFacet<PiRoamPrincipal>[]): Promise<SecretsServer> {
 	const { w, stop, close } = await vaultWorld(root, facets);
 	const { host } = w;
 	const things = await thingsStore(host, context);

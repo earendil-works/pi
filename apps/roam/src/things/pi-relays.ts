@@ -3,7 +3,7 @@
 import {
 	type Context,
 	type FacetHost,
-	type P4Principal,
+	type PiRoamPrincipal,
 	reportError,
 	type TableItem,
 } from "@earendil-works/pi-roam/v1";
@@ -11,7 +11,7 @@ import { BASE_PREFIX, OLD_BASE_PREFIX } from "../app.ts";
 import { type PiLookUp, type PiRelay, PiRelays } from "./contract.server.ts";
 
 /** Serves `PiRelays` on `host`: every relay kept, composed into one (`relaysOf`). */
-export function servePiRelays(host: FacetHost<P4Principal>): void {
+export function servePiRelays(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(PiRelays, { compose: relaysOf });
 }
 

@@ -22,7 +22,7 @@ import {
 	idOf,
 	obj,
 	opt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	type Static,
 	str,
@@ -54,7 +54,7 @@ const CarriedLogins = arr(Carried);
 type Carried = Static<typeof Carried>;
 
 /** Contributes the model providers' carry-over on `host`. */
-export function contributeCarryOver(host: FacetHost<P4Principal>): void {
+export function contributeCarryOver(host: FacetHost<PiRoamPrincipal>): void {
 	contribute(host, providersPlugin.id("carry-over"), (self) => {
 		const store = self.get(ModelProviderStore, {});
 		const things = self.get(Things, {});
@@ -101,7 +101,7 @@ export function contributeCarryOver(host: FacetHost<P4Principal>): void {
  * Where carried login `login` goes among model providers `among` (see `ModelProviderStore.placeOf`); `undefined` for a
  * provider type no kind serves.
  */
-async function placeOf(login: Carried, among: readonly ProviderId[], ctx: Ctx<P4Principal>) {
+async function placeOf(login: Carried, among: readonly ProviderId[], ctx: Ctx<PiRoamPrincipal>) {
 	if (builtInKindOf(login.providerType) === undefined) return undefined;
 	const store = await ctx.get(ModelProviderStore, {});
 	const { providerType, credential, signedFor } = login;
@@ -116,7 +116,11 @@ async function placeOf(login: Carried, among: readonly ProviderId[], ctx: Ctx<P4
  * file's head). Answers the model provider that holds it; none for a login of another route with nowhere configured
  * for it.
  */
-async function applyLogin(login: Carried, place: LoginPlace, ctx: Ctx<P4Principal>): Promise<ProviderId | undefined> {
+async function applyLogin(
+	login: Carried,
+	place: LoginPlace,
+	ctx: Ctx<PiRoamPrincipal>,
+): Promise<ProviderId | undefined> {
 	// Only logins of a provider type a kind serves are pending.
 	const Kind = builtInKindOf(login.providerType)!;
 	const store = await ctx.get(ModelProviderStore, {});
@@ -153,7 +157,7 @@ async function applyLogin(login: Carried, place: LoginPlace, ctx: Ctx<P4Principa
  */
 async function providersInPi(
 	things: Reference<typeof Things>,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<{ readonly provider: ProviderId; readonly name: string }[]> {
 	const pi = await things.pi({}, ctx);
 	const owner = callerKeyOf({ kind: "person", person: await things.owner({}, ctx) });

@@ -2,7 +2,7 @@
 // Never listed, sorted or searched, so a document, not a table. It checks no caller (the things layer admits). Server
 // only.
 
-import { type FacetHost, keyed, method, obj, type P4Principal } from "@earendil-works/pi-roam/v1";
+import { type FacetHost, keyed, method, obj, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { InstructionsId, InstructionsText } from "./contract.ts";
 import { promptPlugin } from "./plugin.ts";
 
@@ -39,7 +39,7 @@ export const PromptStore = promptPlugin.local("store", {
 });
 
 /** Serves `PromptStore` on `host`. */
-export function serveStore(host: FacetHost<P4Principal>): void {
+export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(PromptStore, (_params, self) => {
 		const instructions = self.document(Texts);
 		return {

@@ -15,7 +15,7 @@ import {
 	type KindName,
 	listOf,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	type Provider,
 	type Reference,
@@ -55,7 +55,7 @@ export function testProviderKind(name: string) {
 }
 
 /** A person's principal. */
-export type Person = Extract<P4Principal, { kind: "person" }>;
+export type Person = Extract<PiRoamPrincipal, { kind: "person" }>;
 
 /** A test provider and the flow name it signs in as (a test kind's, or a flow of no model provider). */
 export type TestProvider = { readonly flow: FlowName; readonly provider: Provider };
@@ -63,7 +63,7 @@ export type TestProvider = { readonly flow: FlowName; readonly provider: Provide
 /** Providers, Auth and Things on a test host, with what the cases set up there. */
 export type ProvidersServer = {
 	readonly w: World;
-	readonly host: Host<P4Principal>;
+	readonly host: Host<PiRoamPrincipal>;
 	readonly things: TestThings;
 	/** Pi's workspace, the root. */
 	readonly pi: WorkspaceId;
@@ -83,11 +83,11 @@ export type ProvidersServer = {
 	 * Lets `principal` in on session `session`'s agent thing (a Viewer row on it: `SessionAccess` answers it), or takes
 	 * them out (a None row).
 	 */
-	agent(session: SessionId, principal: P4Principal, letIn: boolean): Promise<void>;
+	agent(session: SessionId, principal: PiRoamPrincipal, letIn: boolean): Promise<void>;
 	/** Runs `fn` as `principal` with their `CredentialSignIn`. */
 	signInAs<T>(
-		principal: P4Principal,
-		fn: (sign: Reference<typeof CredentialSignIn>, ctx: Ctx<P4Principal>) => Promise<T>,
+		principal: PiRoamPrincipal,
+		fn: (sign: Reference<typeof CredentialSignIn>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 	): Promise<T>;
 	/** `person` signs in to `flow` by `method`, answering each question with `answer`: the finished attempt's id. */
 	signIn(person: Person, flow: FlowName, method: string, answer?: string): Promise<AttemptId>;
@@ -111,7 +111,7 @@ export type ProvidersServerOptions = { readonly modelCatalogOrigin?: string };
  */
 export async function providersServer(
 	providers: readonly TestProvider[] = [],
-	more: readonly PluginFacet<P4Principal>[] = [],
+	more: readonly PluginFacet<PiRoamPrincipal>[] = [],
 	options: ProvidersServerOptions = {},
 ): Promise<ProvidersServer> {
 	const root = await vaultRoot("p4-providers");
@@ -126,7 +126,7 @@ export function providersServerIn(root: string): Promise<ProvidersServer> {
 async function startProvidersServer(
 	root: string,
 	providers: readonly TestProvider[],
-	more: readonly PluginFacet<P4Principal>[],
+	more: readonly PluginFacet<PiRoamPrincipal>[],
 	options: ProvidersServerOptions,
 ): Promise<ProvidersServer> {
 	const { w, stop, close } = await vaultWorld(
@@ -221,7 +221,7 @@ async function startProvidersServer(
 
 /** Holds a test credential in Auth and returns the attempt for the provider store to adopt. */
 export async function holdProviderSignIn(
-	host: Host<P4Principal>,
+	host: Host<PiRoamPrincipal>,
 	{
 		person = ids.person("test-provider"),
 		flow,
@@ -310,7 +310,7 @@ export const AccountModels = providersPlugin.remote("test-account-models", {
 });
 
 /** Serves `AccountModels`, which `accountModelsOf` reads: a facet a case starts its server with. */
-export const accountModels: PluginFacet<P4Principal> = {
+export const accountModels: PluginFacet<PiRoamPrincipal> = {
 	name: "test.account-models",
 	facet: defineFacet((host) =>
 		host.serve(

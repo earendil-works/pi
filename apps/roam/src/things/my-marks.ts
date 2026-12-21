@@ -9,8 +9,8 @@ import {
 	deny,
 	type FacetHost,
 	invalid,
-	type P4Principal,
 	type PersonId,
+	type PiRoamPrincipal,
 	type TableItem,
 	type ThingOrWorkspaceId,
 	type Tx,
@@ -27,7 +27,7 @@ import type { Tables } from "./tables.ts";
  * whose fallback is no value of its schema is refused (its plugin fails to load): a row with no mark would hold none of
  * the mark's own values, and setting it back would be refused.
  */
-export function serveMarks(host: FacetHost<P4Principal>, marks: readonly Mark[]): void {
+export function serveMarks(host: FacetHost<PiRoamPrincipal>, marks: readonly Mark[]): void {
 	for (const mark of marks) {
 		const reason = checkValue(mark.schema, mark.fallback);
 		if (reason !== undefined) throw new Error(`serveMarks: ${mark.name}'s fallback is no value of it: ${reason}`);
@@ -36,7 +36,7 @@ export function serveMarks(host: FacetHost<P4Principal>, marks: readonly Mark[])
 }
 
 /** Serves `MyMarks` on `host`: a person's own marks, set through the store. */
-export function serveMyMarks(host: FacetHost<P4Principal>): void {
+export function serveMyMarks(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(
 		MyMarks,
 		(_params, _principal, { person }, self) => {

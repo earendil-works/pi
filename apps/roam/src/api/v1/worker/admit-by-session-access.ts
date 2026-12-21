@@ -14,7 +14,7 @@ import {
 	type TickName,
 	ticksOf,
 } from "@earendil-works/chord";
-import { callerKey, type P4Principal } from "../../../app.ts";
+import { callerKey, type PiRoamPrincipal } from "../../../app.ts";
 import { SessionAccess } from "../shared/session-access.ts";
 import { WorkerRuntime } from "../worker.ts";
 
@@ -22,11 +22,11 @@ import { WorkerRuntime } from "../worker.ts";
  * The admission of a session worker's object of contract `Type` from the session's agent thing (see the file's head):
  * for a contract whose admission declares no data of its own (`admission: obj({})`).
  */
-export function admitBySessionAccess<C extends Contract>(Type: C): Admit<C, P4Principal> {
+export function admitBySessionAccess<C extends Contract>(Type: C): Admit<C, PiRoamPrincipal> {
 	// The names `ticksOf` lists are the contract's ticks: its tick names.
 	const declared = ticksOf(Type).map(({ name }) => name) as TickName<C>[];
 	const all = allow({ granted: declared });
-	const admit = (_params: unknown, principal: P4Principal, self: AdmitSelf) => {
+	const admit = (_params: unknown, principal: PiRoamPrincipal, self: AdmitSelf) => {
 		const session = self.registry(WorkerRuntime).value.session;
 		switch (principal.kind) {
 			case "server":
@@ -45,5 +45,5 @@ export function admitBySessionAccess<C extends Contract>(Type: C): Admit<C, P4Pr
 	};
 	// `C` is generic here: TypeScript can't resolve its admitted type; every decision is `granted` of its own ticks,
 	// which a contract declaring no admission data of its own admits.
-	return admit as unknown as Admit<C, P4Principal>;
+	return admit as unknown as Admit<C, PiRoamPrincipal>;
 }

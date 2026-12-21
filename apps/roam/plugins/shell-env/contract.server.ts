@@ -4,7 +4,7 @@
 // own `process.env`, which nothing here writes. Values reach only the server code that asked: never a page, a worker,
 // a log or a trace.
 
-import type { Ctx, NativeWatchable, P4Principal, TableItem } from "@earendil-works/pi-roam/v1";
+import type { Ctx, NativeWatchable, PiRoamPrincipal, TableItem } from "@earendil-works/pi-roam/v1";
 import { shellEnvPlugin } from "./plugin.ts";
 
 export {
@@ -33,8 +33,8 @@ export {
 export type ShellVariableFollower = {
 	readonly follower: string;
 	readonly names: NativeWatchable<readonly string[]>;
-	changed(name: string, value: string | undefined, ctx: Ctx<P4Principal>): Promise<void>;
-	notFollowed(names: readonly string[], ctx: Ctx<P4Principal>): Promise<void>;
+	changed(name: string, value: string | undefined, ctx: Ctx<PiRoamPrincipal>): Promise<void>;
+	notFollowed(names: readonly string[], ctx: Ctx<PiRoamPrincipal>): Promise<void>;
 };
 
 /** The followers, by name: the first by plugin name keeps a name, a second is reported. */

@@ -25,7 +25,7 @@ import { ProviderDoc } from "@earendil-works/pi-durable";
 import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
 import {
 	BACKGROUND_CONTEXT,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Provider,
 	type RegistryValue,
 	Session,
@@ -107,7 +107,7 @@ export type TestHarness = {
 	 */
 	readonly workspace: WorkspaceId;
 	/** The current worker's host. A restart makes a new one. */
-	readonly host: Host<P4Principal>;
+	readonly host: Host<PiRoamPrincipal>;
 	/** What the worker hosts reported, the current one's and the earlier ones' (a restart's). */
 	readonly errors: readonly HostError[];
 	/**
@@ -448,9 +448,9 @@ function fixtureFacet(
 	model: RecordingModel,
 	settings: SessionSettings | "followed",
 	beside: { readonly mentions: boolean },
-): Facet<P4Principal> {
+): Facet<PiRoamPrincipal> {
 	const providers = [model.provider];
-	return defineFacet<P4Principal>((host, self) => {
+	return defineFacet<PiRoamPrincipal>((host, self) => {
 		serveHolding(host);
 		// The sessions plugin's kinds' tools and its mention type, as its worker facet gives them (the fixture stands in
 		// for that facet). In a Pi the mentions plugin always runs beside it; here only when the test loads it: a
@@ -467,7 +467,7 @@ function fixtureFacet(
 
 /** One worker: its host, its plugins' runtime, its open harness (live), and its stop (host, then store; once). */
 type Worker = {
-	readonly host: Host<P4Principal>;
+	readonly host: Host<PiRoamPrincipal>;
 	readonly plugins: PluginRuntime;
 	readonly harness: RegistryValue<OpenHarness | undefined>;
 	stop(context: Context): Promise<void>;
@@ -485,10 +485,10 @@ async function openOf(worker: Worker, context: Context): Promise<OpenHarness> {
  */
 async function startWorker(
 	at: {
-		readonly server: Host<P4Principal>;
+		readonly server: Host<PiRoamPrincipal>;
 		readonly session: SessionId;
 		readonly dir: string;
-		readonly fixture: Facet<P4Principal>;
+		readonly fixture: Facet<PiRoamPrincipal>;
 		readonly errors: HostError[];
 	},
 	scripts: readonly PluginScript[],
@@ -496,7 +496,7 @@ async function startWorker(
 ): Promise<Worker> {
 	const { server, session, dir, fixture, errors } = at;
 	const store: ChordStore = await openPrivateStore(join(dir, "store.sqlite"), context);
-	const host = createHost<P4Principal>({
+	const host = createHost<PiRoamPrincipal>({
 		address: Session({ session }),
 		principal: workerPrincipal(session),
 		principalKey: callerKey,

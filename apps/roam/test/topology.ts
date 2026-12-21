@@ -24,7 +24,7 @@ import type { Context } from "@earendil-works/chord/context";
 import { createHttp, type HttpError } from "@earendil-works/chord/http";
 import { openNodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
 import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
-import { BACKGROUND_CONTEXT, type P4Principal, Server, Session } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT, type PiRoamPrincipal, Server, Session } from "@earendil-works/pi-roam/v1";
 import type { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { callerKey } from "@earendil-works/pi-roam/v1/server";
 import { builtInPlugin, ids, pluginFacet } from "@earendil-works/pi-roam/v1/testing";
@@ -47,7 +47,7 @@ import probeWorker from "./plugins/probe/worker.ts";
 const READY = 5000;
 
 /** A plugin as a host loads it. */
-type Plugin = { readonly name: string; readonly facet: Facet<P4Principal> };
+type Plugin = { readonly name: string; readonly facet: Facet<PiRoamPrincipal> };
 
 /** The server's plugins, by name: the base's own and the probe. */
 const SERVER_PLUGINS: readonly Plugin[] = [
@@ -75,11 +75,11 @@ const WORKER_PLUGINS: readonly Plugin[] = [
 ];
 
 /** One session's worker in the topology. */
-type Worker = { readonly host: Host<P4Principal>; readonly store: ChordStore; facets: readonly Plugin[] };
+type Worker = { readonly host: Host<PiRoamPrincipal>; readonly store: ChordStore; facets: readonly Plugin[] };
 
 /** A running topology. */
 export type Topology = {
-	readonly server: Host<P4Principal>;
+	readonly server: Host<PiRoamPrincipal>;
 	/** The session workers started so far, by session id. */
 	readonly workers: ReadonlyMap<string, Worker>;
 	/** What the hosts reported in the background, and the workers whose `close` was called (idle). */
@@ -94,7 +94,7 @@ export type Topology = {
 	/** The sum of the server's metric `name` so far (`chord.query.runs`, `chord.query.probes`, ...). */
 	count(name: string): number;
 	/** A client host connected to the server as `principal`, loaded with no plugins. */
-	client(principal: P4Principal): Promise<Host<P4Principal>>;
+	client(principal: PiRoamPrincipal): Promise<Host<PiRoamPrincipal>>;
 	/** Reloads plugin `name` on the server (or on session `session`'s worker): every object of it restarts. */
 	reload(name: string, session?: string): Promise<void>;
 	close(): Promise<void>;
@@ -112,10 +112,10 @@ export async function topology(context: Context, idleMs = 60_000, agents: Agents
 	const errors: Topology["errors"][number][] = [];
 	const closed: string[] = [];
 	const workers = new Map<string, Worker>();
-	const clients: Host<P4Principal>[] = [];
+	const clients: Host<PiRoamPrincipal>[] = [];
 	const store = await storeAt(context);
 	const telemetry = new InMemoryTelemetryContext();
-	const server = createHost<P4Principal>({
+	const server = createHost<PiRoamPrincipal>({
 		address: Server(),
 		principal: SERVER,
 		principalKey: callerKey,
@@ -129,7 +129,7 @@ export async function topology(context: Context, idleMs = 60_000, agents: Agents
 	const startWorker = async (address: Address<typeof Session>) => {
 		const session = address.params.session;
 		const workerStore = await storeAt(context);
-		const host = createHost<P4Principal>({
+		const host = createHost<PiRoamPrincipal>({
 			address,
 			principal: workerPrincipal(session),
 			principalKey: callerKey,
@@ -221,7 +221,7 @@ export async function topology(context: Context, idleMs = 60_000, agents: Agents
 				.reduce((sum, metric) => sum + metric.value, 0),
 		client: async (principal) => {
 			const [toServer, fromClient] = memoryLinkPair();
-			const client = createHost<P4Principal>({ readyTimeout: READY, onError: (error) => errors.push(error) });
+			const client = createHost<PiRoamPrincipal>({ readyTimeout: READY, onError: (error) => errors.push(error) });
 			server.accept(fromClient, { principal }, context);
 			client.connect(toServer, { principal: SERVER }, context);
 			await client.load([], context);

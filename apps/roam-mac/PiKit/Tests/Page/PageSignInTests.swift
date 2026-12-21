@@ -10,7 +10,7 @@ import WebKit
 @Suite(.serialized, .timeLimit(.minutes(1)), .app) @MainActor struct PageSignInTests {
 	/// To the link's own address: Pi Roam names it under `/_p4/` until step 2 of the rename, then `/_pi-roam/`.
 	@Test(arguments: ["/_pi-roam/sign-in/owner/", "/_p4/sign-in/owner/"])
-	func aRedeemedLinksTokenIsPostedFromTheDocumentAndP4sSignInKept(_ path: String) async throws {
+	func aRedeemedLinksTokenIsPostedFromTheDocumentAndPiRoamsSignInKept(_ path: String) async throws {
 		let pi = try RecordingServer(Self.p4 { _ in Self.answer(#"{"token":"signed-in","open":"/elsewhere"}"#) })
 		defer { pi.close() }
 		let page = try await Self.signInDocument(of: pi)

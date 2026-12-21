@@ -9,7 +9,7 @@ import {
 	constant,
 	deny,
 	type FacetHost,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Watchable,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
@@ -21,7 +21,7 @@ import { messages } from "./messages.ts";
 import { SshTargets } from "./own.ts";
 
 /** Serves `SshTargets` on `host`. */
-export function serveTargets(host: FacetHost<P4Principal>): void {
+export function serveTargets(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(
 		SshTargets,
 		({ machine }, _principal, _admitted, self) => {
@@ -44,7 +44,7 @@ const WORKING: Admission<Record<string, never>> = allow({});
 /** `SshTargets`' admission: an agent whose answer on `machine` in `workspace` is an SSH host's with Work, live. */
 function admitWorking(
 	{ workspace, machine }: { readonly workspace: WorkspaceId; readonly machine: SshHostId },
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	self: AdmitSelf,
 ): Watchable<Admission<Record<string, never>>> {
 	const caller = callerOfPrincipal(principal);

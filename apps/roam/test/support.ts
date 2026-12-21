@@ -24,7 +24,7 @@ import {
 	contribute,
 	defineFacet,
 	type Host,
-	type P4Principal,
+	type PiRoamPrincipal,
 	plugin,
 	Session,
 	SessionId,
@@ -200,16 +200,16 @@ export function harnessBuiltIns(...tested: string[]): string[] {
 }
 
 /** A person the tests sign in as. */
-export const ANN: P4Principal = { kind: "person", person: ids.person("ann"), name: "Ann" };
+export const ANN: PiRoamPrincipal = { kind: "person", person: ids.person("ann"), name: "Ann" };
 
 /**
  * Lets `principal` in on session `session`'s agent thing on the server `host` (the agents probe's `SessionAccess`), so
  * the route admits it to that session's worker; `ticks` default to Read and Send.
  */
 export function letIn(
-	host: Host<P4Principal>,
+	host: Host<PiRoamPrincipal>,
 	session: SessionId,
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	context: Context,
 	ticks: readonly string[] = ["read", "send"],
 ): Promise<null> {
@@ -222,9 +222,9 @@ export function letIn(
 
 /** Takes `principal` out of session `session`'s agent thing again: the route cuts its holds on the worker off. */
 export function shut(
-	host: Host<P4Principal>,
+	host: Host<PiRoamPrincipal>,
 	session: SessionId,
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	context: Context,
 ): Promise<null> {
 	return host.root(

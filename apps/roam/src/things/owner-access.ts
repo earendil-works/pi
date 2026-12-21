@@ -8,7 +8,7 @@ import {
 	constant,
 	deny,
 	type FacetHost,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Watchable,
 } from "@earendil-works/pi-roam/v1";
 import { callerKey } from "@earendil-works/pi-roam/v1/server";
@@ -16,7 +16,7 @@ import { callerOfKey } from "./callers.ts";
 import { OwnerAccess, ThingsStore } from "./contract.server.ts";
 
 /** Serves `OwnerAccess` on `host`: a person's flag from their row, live (none while the row is gone); nobody else's. */
-export function serveOwnerAccess(host: FacetHost<P4Principal>): void {
+export function serveOwnerAccess(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(OwnerAccess, ({ callerKey: caller }, self) => {
 		const of = callerOfKey(caller);
 		if (of.kind !== "person") return { owner: constant(false) };
@@ -34,7 +34,7 @@ const NOT_OWNER: Admission<never> = deny("things: the owner's only");
  */
 export function admitOwner(
 	_params: unknown,
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	self: AdmitSelf,
 ): Watchable<Admission<Record<string, never>>> {
 	const access = self.get(OwnerAccess, { callerKey: callerKey(principal) });

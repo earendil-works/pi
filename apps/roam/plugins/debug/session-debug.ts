@@ -5,7 +5,14 @@
 import { readdir, stat } from "node:fs/promises";
 // machine-paths: this worker's own data folder, on the server's machine (never a machine's path).
 import { join } from "node:path";
-import { type Context, type FacetHost, invalid, type P4Principal, unknown, until } from "@earendil-works/pi-roam/v1";
+import {
+	type Context,
+	type FacetHost,
+	invalid,
+	type PiRoamPrincipal,
+	unknown,
+	until,
+} from "@earendil-works/pi-roam/v1";
 import { type ConversationKey, conversationId } from "@earendil-works/pi-roam/v1/harness";
 import {
 	admitBySessionAccess,
@@ -28,7 +35,7 @@ const FollowedTasks = debugPlugin.local("followed-tasks", {
 });
 
 /** Serves `SessionDebug` on `host`, and the one follow of the task graph behind it. */
-export function serveSessionDebug(host: FacetHost<P4Principal>): void {
+export function serveSessionDebug(host: FacetHost<PiRoamPrincipal>): void {
 	// No linger: a follower left after its last reader would keep the worker from its idle stop.
 	host.serve(FollowedTasks, (_params, self) => {
 		const harness = self.registry(SessionHarness);

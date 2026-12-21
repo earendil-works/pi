@@ -14,8 +14,8 @@ import {
 	nul,
 	obj,
 	opt,
-	type P4Principal,
 	PersonId,
+	type PiRoamPrincipal,
 	str,
 	type TableItem,
 	ThingId,
@@ -112,7 +112,7 @@ export type CredentialFlow = {
 			 */
 			readonly target?: unknown;
 		},
-		ctx: Ctx<P4Principal>,
+		ctx: Ctx<PiRoamPrincipal>,
 	): Promise<JsonValue>;
 };
 
@@ -201,7 +201,7 @@ export async function saveSignInCredential<Metadata>(
 	) =>
 		| { readonly value: unknown; readonly metadata: Metadata }
 		| Promise<{ readonly value: unknown; readonly metadata: Metadata }>,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<{ readonly token: string; readonly metadata: Metadata }> {
 	const signIns = await ctx.get(CredentialSignIns, { person });
 	const secrets = await ctx.get(Secrets, {});

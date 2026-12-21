@@ -36,7 +36,7 @@ import {
 	type Host,
 	isChordError,
 	lastName,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	type SessionId,
 	type SignInId,
@@ -110,12 +110,12 @@ afterEach(async () => {
 const someone = (name = "Ann") => person(server, { name, in: [pi] }, context);
 
 /** Takes Use on This device in Pi from `who`, leaving Read (a row on the machine: Viewer). */
-async function readOnly(who: P4Principal & { kind: "person" }): Promise<void> {
+async function readOnly(who: PiRoamPrincipal & { kind: "person" }): Promise<void> {
 	await machineRole(who, "viewer");
 }
 
 /** Gives `who` `role` on This device in Pi (`none`: nothing of it). */
-async function machineRole(who: P4Principal & { kind: "person" }, role: "viewer" | "none") {
+async function machineRole(who: PiRoamPrincipal & { kind: "person" }, role: "viewer" | "none") {
 	await server.host.root(async (ctx) => {
 		const things = await thingsStore(server.host, ctx);
 		const party = { kind: "person", person: who.person } as const;
@@ -124,7 +124,9 @@ async function machineRole(who: P4Principal & { kind: "person" }, role: "viewer"
 }
 
 /** `who`'s client and its `Files` on This device in Pi. */
-async function filesOf(who: P4Principal): Promise<{ client: Host<P4Principal>; files: Reference<typeof Files> }> {
+async function filesOf(
+	who: PiRoamPrincipal,
+): Promise<{ client: Host<PiRoamPrincipal>; files: Reference<typeof Files> }> {
 	const client = await server.client(who, context);
 	return { client, files: await client.get(Files, { workspace: pi, machine: device }, context) };
 }
@@ -149,7 +151,7 @@ type Shown = { readonly folders: boolean; readonly hidden: boolean };
 const PANE: Shown = { folders: false, hidden: false };
 
 /** `who`'s listing of folder `path` on This device in Pi (the entries `shown` names), on a screen of its own. */
-async function listingOf(who: P4Principal, path: string, shown = PANE): Promise<Reference<typeof FolderListing>> {
+async function listingOf(who: PiRoamPrincipal, path: string, shown = PANE): Promise<Reference<typeof FolderListing>> {
 	const client = await server.client(who, context);
 	return client.get(FolderListing, { workspace: pi, machine: device, path, ...shown, screen: "s1" }, context);
 }
@@ -191,7 +193,7 @@ async function signedIn(who: Person): Promise<Person & { readonly signIn: SignIn
 }
 
 /** Runs `fn` with `who`'s `Files` on This device in Pi, held as `who` on the server. */
-function as<T>(who: Person, fn: (files: Reference<typeof Files>, ctx: Ctx<P4Principal>) => Promise<T>): Promise<T> {
+function as<T>(who: Person, fn: (files: Reference<typeof Files>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>): Promise<T> {
 	return server.host.root(async (ctx) => fn(await ctx.get(Files, { workspace: pi, machine: device }), ctx), context, {
 		principal: who,
 	});
@@ -794,7 +796,7 @@ async function participantOf(folder: string): Promise<{ readonly session: Worksp
 }
 
 /** `who`'s `Files` on This device in `workspace`, on a client of their own. */
-async function filesIn(who: P4Principal, workspace: WorkspaceId): Promise<Reference<typeof Files>> {
+async function filesIn(who: PiRoamPrincipal, workspace: WorkspaceId): Promise<Reference<typeof Files>> {
 	const client = await server.client(who, context);
 	return client.get(Files, { workspace, machine: device }, context);
 }

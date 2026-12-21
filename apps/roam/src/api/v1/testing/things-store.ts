@@ -7,9 +7,9 @@ import type {
 	GroupId,
 	Host,
 	KindName,
-	P4Principal,
 	Party,
 	PersonId,
+	PiRoamPrincipal,
 	Reference,
 	Source,
 	Static,
@@ -201,10 +201,10 @@ export type TestThings = {
  * Each host's facade: one binding of the things store per host for its life (a test asks often; a binding per ask
  * would pile up until the host closes). A failed start is forgotten, so the next ask tries again.
  */
-const facades = new WeakMap<Host<P4Principal>, Promise<TestThings>>();
+const facades = new WeakMap<Host<PiRoamPrincipal>, Promise<TestThings>>();
 
 /** The things layer's data on `host` (a test server's, a kind server's), written and read as server code. */
-export function thingsStore(host: Host<P4Principal>, context: Context): Promise<TestThings> {
+export function thingsStore(host: Host<PiRoamPrincipal>, context: Context): Promise<TestThings> {
 	let facade = facades.get(host);
 	if (facade === undefined) {
 		const opening = openFacade(host, context);
@@ -218,7 +218,7 @@ export function thingsStore(host: Host<P4Principal>, context: Context): Promise<
 }
 
 /** `host`'s things store bound once, Pi read: its facade; the binding released when Pi can't be read. */
-async function openFacade(host: Host<P4Principal>, context: Context): Promise<TestThings> {
+async function openFacade(host: Host<PiRoamPrincipal>, context: Context): Promise<TestThings> {
 	const store = await host.get(ThingsStore, {}, context);
 	try {
 		return testThings(store, await store.pi({}, context));

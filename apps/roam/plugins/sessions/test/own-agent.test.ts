@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	type RefState,
 	type SessionId,
@@ -53,9 +53,9 @@ const denied = (state: RefState) => state.kind === "failed" && state.cause.kind 
 
 /** Runs `fn` with `principal` holding session `session`'s `OwnAgent`. */
 function holding<T>(
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	session: SessionId,
-	fn: (own: Reference<typeof OwnAgent>, ctx: Ctx<P4Principal>) => Promise<T>,
+	fn: (own: Reference<typeof OwnAgent>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 ) {
 	return s.n.host.root(async (ctx) => fn(await ctx.get(OwnAgent, { session }, { readyTimeout: 500 }), ctx), context, {
 		principal,

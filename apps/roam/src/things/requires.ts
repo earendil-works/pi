@@ -8,7 +8,7 @@ import {
 	type Context,
 	type Ctx,
 	forbidden,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type ThingId,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
@@ -29,13 +29,13 @@ export type Requirement =
 			readonly caller: Caller | "agents";
 			readonly tick?: string;
 	  }
-	| { readonly kind: "check"; readonly check: (context: Ctx<P4Principal>) => Promise<void> };
+	| { readonly kind: "check"; readonly check: (context: Ctx<PiRoamPrincipal>) => Promise<void> };
 
 /** An `answer` requirement. */
 type AnswerRequirement = Extract<Requirement, { readonly kind: "answer" }>;
 
 /** Runs `fn` on the server's host as the server, bounded by `context`. */
-export type AsServer = (fn: (ctx: Ctx<P4Principal>) => Promise<void>, context: Context) => Promise<void>;
+export type AsServer = (fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<void>, context: Context) => Promise<void>;
 
 /** Throws (`forbidden`, `requirementLost`) at the first of `requires` not holding in `asks` (the commit's step). */
 export function checkRequirements(asks: Asks, requires: readonly Requirement[]): void {

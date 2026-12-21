@@ -45,14 +45,14 @@ type Need = { readonly from: string; readonly name: string; readonly found: stri
 export function releaseLock(lock: Lock, p4: string, tarballs: ReadonlyMap<string, Tarball>): Lock {
 	if (lock.lockfileVersion < 2) throw new Error(`release-lock: a lock of version ${lock.lockfileVersion}, not 2 or 3`);
 	const workspaces = workspacesOf(lock);
-	const p4Name = workspaces.get(p4);
-	if (p4Name === undefined) throw new Error(`release-lock: ${p4} is no workspace package of the lock`);
+	const piRoamName = workspaces.get(p4);
+	if (piRoamName === undefined) throw new Error(`release-lock: ${p4} is no workspace package of the lock`);
 	const needs = runtimeNeeds(lock, p4);
 	const placed = new Set(needs.map(({ found }) => found));
 	const versions = versionsByName(lock, placed);
 	// A package's place in the install, by its place in the repository's tree.
 	const placeOf = (place: string): string => {
-		if (place === p4) return `node_modules/${p4Name}`;
+		if (place === p4) return `node_modules/${piRoamName}`;
 		const entry = lock.packages[place]!;
 		if (entry.link === true) return `node_modules/${workspaces.get(entry.resolved!)}`;
 		const name = nameAt(place);
@@ -67,8 +67,8 @@ export function releaseLock(lock: Lock, p4: string, tarballs: ReadonlyMap<string
 		return tarball;
 	};
 	const packages: Record<string, LockEntry> = {
-		"": { dependencies: { [p4Name]: tarballOf(p4Name).spec } },
-		[placeOf(p4)]: workspaceEntry(lock.packages[p4]!, tarballOf(p4Name)),
+		"": { dependencies: { [piRoamName]: tarballOf(piRoamName).spec } },
+		[placeOf(p4)]: workspaceEntry(lock.packages[p4]!, tarballOf(piRoamName)),
 	};
 	for (const place of placed) {
 		const at = placeOf(place);

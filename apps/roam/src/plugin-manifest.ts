@@ -21,7 +21,7 @@ export type MakerName =
  * warnings, or why it is refused. The name is judged first and answered even when another field is refused, so the
  * selection's name rules judge before the other fields'. A shipped plugin (`origin` `"earendil"`) takes p4's version.
  */
-export function readManifest(text: string, origin: PluginOrigin, p4Version: string): ManifestRead {
+export function readManifest(text: string, origin: PluginOrigin, piRoamVersion: string): ManifestRead {
 	let parsed: unknown;
 	try {
 		parsed = JSON.parse(text);
@@ -39,7 +39,7 @@ export function readManifest(text: string, origin: PluginOrigin, p4Version: stri
 	// The check above made it a plugin name.
 	const pluginName = name as PluginName;
 	const warnings: string[] = [];
-	const read = readFields(fields, origin, p4Version, warnings);
+	const read = readFields(fields, origin, piRoamVersion, warnings);
 	if (read.kind === "refused") return refused(read.error, pluginName);
 	for (const key of Object.keys(fields)) if (!KNOWN_FIELDS.has(key)) warnings.push(`unknown field ${quoted(key)}`);
 	if (fields.$schema !== undefined && typeof fields.$schema !== "string") warnings.push("$schema: not a string");
@@ -75,12 +75,12 @@ function refused(why: string, name: PluginName | undefined): ManifestRead {
 function readFields(
 	fields: Readonly<Record<string, unknown>>,
 	origin: PluginOrigin,
-	p4Version: string,
+	piRoamVersion: string,
 	warnings: string[],
 ):
 	| { readonly kind: "read"; readonly fields: Omit<PluginManifest, "name"> }
 	| { readonly kind: "refused"; readonly error: string } {
-	const version = versionOf(fields.version, origin, p4Version, warnings);
+	const version = versionOf(fields.version, origin, piRoamVersion, warnings);
 	if (version.kind === "refused") return version;
 	const title = boundedText(fields.title, "title", MANIFEST_BOUNDS.title);
 	if (title.kind === "refused") return title;
@@ -109,10 +109,10 @@ function readFields(
 type Field<T> = { readonly kind: "value"; readonly value: T } | { readonly kind: "refused"; readonly error: string };
 
 /** The version: required outside the shipped plugins (at most 256 characters), p4's in them (a written one warns). */
-function versionOf(value: unknown, origin: PluginOrigin, p4Version: string, warnings: string[]): Field<string> {
+function versionOf(value: unknown, origin: PluginOrigin, piRoamVersion: string, warnings: string[]): Field<string> {
 	if (origin === "earendil") {
 		if (value !== undefined) warnings.push("version: a shipped plugin's version is Pi Roam's; leave it out");
-		return { kind: "value", value: p4Version };
+		return { kind: "value", value: piRoamVersion };
 	}
 	if (value === undefined)
 		return { kind: "refused", error: "version: missing (every plugin outside Pi Roam's own has one)" };

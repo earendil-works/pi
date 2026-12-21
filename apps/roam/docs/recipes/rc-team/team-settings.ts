@@ -1,5 +1,5 @@
 // The install's team settings: an object only owners hold (Chord admits them while they have the owner flag).
-import { bool, type FacetHost, method, obj, type P4Principal, Server } from "@earendil-works/pi-roam/v1";
+import { bool, type FacetHost, method, obj, type PiRoamPrincipal, Server } from "@earendil-works/pi-roam/v1";
 import { admitOwner } from "@earendil-works/pi-roam/v1/server";
 import { teamPlugin } from "./plugin.ts";
 import { TeamStore } from "./store.ts";
@@ -15,7 +15,7 @@ export const TeamSettings = teamPlugin.remote("settings", {
 });
 
 /** Serves `TeamSettings` on `host`, owners only. */
-export function serveTeamSettings(host: FacetHost<P4Principal>): void {
+export function serveTeamSettings(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(
 		TeamSettings,
 		(_params, _principal, _admitted, self) => {

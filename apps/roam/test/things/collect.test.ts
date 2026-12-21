@@ -12,7 +12,7 @@ import {
 	defineFacet,
 	type FacetSelf,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	plugin,
 } from "@earendil-works/pi-roam/v1";
 import { workspaceServer } from "@earendil-works/pi-roam/v1/server";
@@ -39,7 +39,7 @@ describe("the collector", () => {
 			thingHarness(self, Board, () => ({}));
 			thingHarness(self, Defaults, () => ({}));
 		});
-		const host = createHost<P4Principal>({
+		const host = createHost<PiRoamPrincipal>({
 			readyTimeout: 2000,
 			onError: (error) => assert.fail(JSON.stringify(error)),
 		});

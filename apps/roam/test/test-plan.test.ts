@@ -40,7 +40,7 @@ const SLOW_SUFFIX = `(${"slow"})`;
 
 describe("the files a whole run takes", () => {
 	it("include the hot-swap lanes and controls, which no plugin's test folder holds", () => {
-		const files = globSync([...TEST_FILES], { cwd: P4 });
+		const files = globSync([...TEST_FILES], { cwd: ROAM });
 		for (const file of [
 			"test/hot-swap-controls.test.ts",
 			"test/hot-swap-together.test.ts",
@@ -143,7 +143,7 @@ describe("the run's facet build cache", () => {
 		mkdirSync(logs, { recursive: true });
 		// A folder where the job's log goes: the runner can't open the log for writing.
 		if (ending === "log error")
-			mkdirSync(join(logs, `${relative(P4, file).replaceAll("/", "__")}.log`), { recursive: true });
+			mkdirSync(join(logs, `${relative(ROAM, file).replaceAll("/", "__")}.log`), { recursive: true });
 		const preload = join(dir, "no-node.mjs");
 		writeFileSync(preload, `process.execPath = ${JSON.stringify(join(dir, "missing-node"))};`);
 		// The runner's own run, not a child of this one; its temporary folder `dir`, with or without a cache the caller
@@ -155,7 +155,7 @@ describe("the run's facet build cache", () => {
 				"--disable-warning=ExperimentalWarning",
 				...(ending === "spawn error" ? ["--import", preload] : []),
 				RUNNER,
-				relative(P4, file),
+				relative(ROAM, file),
 				"--no-page",
 				"--timings",
 				join(dir, "timings.json"),
@@ -163,7 +163,7 @@ describe("the run's facet build cache", () => {
 				logs,
 			],
 			{
-				cwd: P4,
+				cwd: ROAM,
 				encoding: "utf8",
 				env: { ...env, TMPDIR: dir, ...(cache === undefined ? {} : { PI_ROAM_FACET_CACHE: cache }) },
 			},
@@ -216,7 +216,7 @@ describe("the run's facet build cache", () => {
 
 /** The runner, and the folder it runs files from. */
 const RUNNER = fileURLToPath(new URL("../scripts/test.ts", import.meta.url));
-const P4 = fileURLToPath(new URL("..", import.meta.url));
+const ROAM = fileURLToPath(new URL("..", import.meta.url));
 
 describe("the runner's options", () => {
 	it("takes --name and --node-arg before or after a file", () => {
@@ -230,14 +230,14 @@ describe("the runner's options", () => {
 				test("chosen", () => assert.ok(process.execArgv.includes("--conditions=chosen")));
 				test("other", () => assert.fail("not selected"));`,
 			);
-			const path = relative(P4, file);
+			const path = relative(ROAM, file);
 			const options = ["--name", "chosen", "--node-arg=--conditions=chosen"];
 			for (const args of [
 				[path, ...options],
 				[...options, path],
 			]) {
 				const run = spawnSync(process.execPath, [RUNNER, ...args, "--logs", join(dir, "logs")], {
-					cwd: P4,
+					cwd: ROAM,
 					env: { ...process.env, NODE_TEST_CONTEXT: undefined },
 					encoding: "utf8",
 					timeout: 60_000,
@@ -268,13 +268,17 @@ describe("the runner's report", () => {
 				});`,
 			);
 			const logs = join(dir, "logs");
-			const run = spawnSync(process.execPath, [RUNNER, relative(P4, file), "--logs", logs, "--file-timeout", "30"], {
-				cwd: P4,
-				// The runner must count the spec reporter's totals even when Node colours them.
-				env: { ...process.env, NODE_TEST_CONTEXT: undefined, FORCE_COLOR: "1" },
-				encoding: "utf8",
-				timeout: 60_000,
-			});
+			const run = spawnSync(
+				process.execPath,
+				[RUNNER, relative(ROAM, file), "--logs", logs, "--file-timeout", "30"],
+				{
+					cwd: ROAM,
+					// The runner must count the spec reporter's totals even when Node colours them.
+					env: { ...process.env, NODE_TEST_CONTEXT: undefined, FORCE_COLOR: "1" },
+					encoding: "utf8",
+					timeout: 60_000,
+				},
+			);
 			assert.ifError(run.error);
 			assert.equal(run.status, 1, run.stderr);
 			const log = stripVTControlCharacters(readFileSync(join(logs, readdirSync(logs)[0]), "utf8"));

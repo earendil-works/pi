@@ -11,7 +11,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	DefaultApp,
 	isChordError,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	until,
 	withTicks,
@@ -22,8 +22,8 @@ import { ThingsStore } from "../../src/things/contract.server.ts";
 import { THINGS, type World, world } from "./world.ts";
 
 let w: World;
-let owner: P4Principal;
-let leo: P4Principal;
+let owner: PiRoamPrincipal;
+let leo: PiRoamPrincipal;
 
 beforeEach(async () => {
 	w = await world(context);
@@ -41,7 +41,7 @@ afterEach(() => w.close(context));
 
 /** `fn` with `principal`'s reference to `DefaultApp`, in a scope of theirs. */
 function holding<T>(
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	fn: (ref: Reference<typeof DefaultApp>, ctx: Context) => Promise<T>,
 ): Promise<T> {
 	return w.host.root(async (ctx) => fn(await ctx.get(DefaultApp, {}), ctx), context, { principal });

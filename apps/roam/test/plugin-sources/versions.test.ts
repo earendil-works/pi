@@ -8,8 +8,8 @@ import {
 	type NpmOffer,
 	npmOffers,
 	npmUpdate,
-	p4PeerRange,
 	peerRangeFits,
+	piRoamPeerRange,
 } from "../../src/plugin-sources/versions.ts";
 
 describe("peerRangeFits", () => {
@@ -19,14 +19,14 @@ describe("peerRangeFits", () => {
 	});
 });
 
-describe("p4PeerRange", () => {
+describe("piRoamPeerRange", () => {
 	it("reads the declared range, none, or why it can't", () => {
 		const peer = (range: unknown) => ({ peerDependencies: { "@earendil-works/pi-roam": range } });
-		assert.equal(p4PeerRange(peer("^1.12.0")), "^1.12.0");
-		assert.equal(p4PeerRange({ name: "x" }), undefined);
-		assert.equal(p4PeerRange({ peerDependencies: { react: "^19" } }), undefined);
+		assert.equal(piRoamPeerRange(peer("^1.12.0")), "^1.12.0");
+		assert.equal(piRoamPeerRange({ name: "x" }), undefined);
+		assert.equal(piRoamPeerRange({ peerDependencies: { react: "^19" } }), undefined);
 		for (const pkg of [null, "x", { peerDependencies: 3 }, peer(3), peer("not a range")]) {
-			const range = p4PeerRange(pkg);
+			const range = piRoamPeerRange(pkg);
 			assert.equal(typeof range === "object" && range.kind, "unreadable", JSON.stringify(pkg));
 		}
 	});

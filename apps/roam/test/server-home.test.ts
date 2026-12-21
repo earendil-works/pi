@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { describe, it, type TestContext } from "node:test";
 import { createHost, defineRegistry, type HostError } from "@earendil-works/chord";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
-import { defineFacet, type P4Principal, plugin, until } from "@earendil-works/pi-roam/v1";
+import { defineFacet, type PiRoamPrincipal, plugin, until } from "@earendil-works/pi-roam/v1";
 import type { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { ids, within } from "@earendil-works/pi-roam/v1/testing";
 import { openConfig } from "../src/config/config-reader.ts";
@@ -112,7 +112,7 @@ async function oldReaderWaits(version: number, t: TestContext): Promise<void> {
 	const old = defineRegistry<never, { readonly home: string }>("pi.server-runtime", { version });
 	const Probe = plugin("test.old-runtime").local("probe", { version: 1, params: {}, members: {} });
 	const errors: HostError[] = [];
-	const host = createHost<P4Principal>({ onError: (error) => errors.push(error) });
+	const host = createHost<PiRoamPrincipal>({ onError: (error) => errors.push(error) });
 	t.after(() => host.close(context));
 	const core = serverCoreFacet({ home: ids.folder("/home/test") } as ServerRuntime);
 	const reader = defineFacet((facet) =>

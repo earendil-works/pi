@@ -19,10 +19,10 @@ import { fileURLToPath } from "node:url";
 import { type BuildOptions, build, type Metafile } from "esbuild";
 
 /** p4's directory in the checkout. */
-export const P4 = fileURLToPath(new URL("../", import.meta.url));
+export const ROAM = fileURLToPath(new URL("../", import.meta.url));
 
 /** The repository's root: where esbuild, TypeScript and the workspace packages resolve from. */
-export const REPOSITORY = join(P4, "..", "..");
+export const REPOSITORY = join(ROAM, "..", "..");
 
 /** The package the bundle leaves to `node_modules`: esbuild runs a binary of its own. */
 const EXTERNAL = ["esbuild"];
@@ -44,8 +44,8 @@ export type Built = {
 };
 
 /** Builds p4's `dist` into `dist` (emptied first): `apps/roam/dist` unless a test names another. */
-export async function buildRelease(dist: string = join(P4, "dist")): Promise<Built> {
-	const manifest = JSON.parse(await readFile(join(P4, "package.json"), "utf8")) as Manifest;
+export async function buildRelease(dist: string = join(ROAM, "dist")): Promise<Built> {
+	const manifest = JSON.parse(await readFile(join(ROAM, "package.json"), "utf8")) as Manifest;
 	const workspaces = await workspacePackages(Object.keys(manifest.dependencies));
 	checkVersions(manifest, Object.fromEntries(workspaces.map(({ name, version }) => [name, version])));
 	checkSharedPins(manifest, workspaces);
@@ -55,14 +55,14 @@ export async function buildRelease(dist: string = join(P4, "dist")): Promise<Bui
 	// One build per process, no chunk shared between them: a chunk the worker shared with the server would bring it
 	// esbuild's JS API, `ws`, HTTP and the server side of Chord's workers (about 1.5 MiB per worker, and its start).
 	const bundle = async (name: string, entry: string) =>
-		(await build({ ...options, entryPoints: { [name]: join(P4, entry) } })).metafile;
+		(await build({ ...options, entryPoints: { [name]: join(ROAM, entry) } })).metafile;
 	const [main, worker, codemode, supervisor, minimum] = await Promise.all([
 		bundle("main", "src/bin.ts"),
 		bundle("worker", "src/worker.ts"),
 		bundle("codemode-worker", "src/codemode-worker.ts"),
 		bundle("supervisor", "src/supervisor.ts"),
 		// No banner: the launcher loads it on any Node, before anything else, and it imports nothing.
-		build({ ...options, banner: {}, entryPoints: { "minimum-node": join(P4, "src", "minimum-node.ts") } }).then(
+		build({ ...options, banner: {}, entryPoints: { "minimum-node": join(ROAM, "src", "minimum-node.ts") } }).then(
 			(built) => built.metafile,
 		),
 	]);
@@ -83,7 +83,9 @@ export async function buildRelease(dist: string = join(P4, "dist")): Promise<Bui
 	// The API modules and the page's entry, compiled against the workspace's sources: their declarations name Chord's
 	// types through the package (`import("@earendil-works/chord")`), as an install resolves them.
 	const tsc = join(REPOSITORY, "node_modules", "typescript", "bin", "tsc");
-	execFileSync(process.execPath, [tsc, "-p", join(P4, "tsconfig.build.json"), "--outDir", dist], { stdio: "inherit" });
+	execFileSync(process.execPath, [tsc, "-p", join(ROAM, "tsconfig.build.json"), "--outDir", dist], {
+		stdio: "inherit",
+	});
 	await copyImportedStyles(dist);
 	await checkCompiledImports(dist);
 	const files = await readdir(dist, { recursive: true, withFileTypes: true });
@@ -167,7 +169,7 @@ export async function copyImportedStyles(dist: string): Promise<void> {
 
 /** Copies the stylesheet `target` (in `dist`) from the checkout, then the stylesheets it imports by a relative path. */
 async function copyStyle(dist: string, target: string): Promise<void> {
-	const source = join(P4, relative(dist, target));
+	const source = join(ROAM, relative(dist, target));
 	await copyFile(source, target);
 	for (const [, path] of (await readFile(source, "utf8")).matchAll(CSS_IMPORT)) {
 		await copyStyle(dist, join(dirname(target), path!));
@@ -177,7 +179,7 @@ async function copyStyle(dist: string, target: string): Promise<void> {
 /** The esbuild options of one process's bundle in `dist`. */
 export function bundleOptions(dist: string) {
 	return {
-		absWorkingDir: P4,
+		absWorkingDir: ROAM,
 		outdir: dist,
 		bundle: true,
 		// Within one process's build only: what an entry imports lazily (`import()`) stays a chunk of its own, loaded

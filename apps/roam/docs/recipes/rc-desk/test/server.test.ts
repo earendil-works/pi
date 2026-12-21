@@ -7,7 +7,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, type P4Principal, until, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	type PiRoamPrincipal,
+	until,
+	type WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { makeWorkspace, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
 import { ids, person, refused, type TestServer, testServer, within } from "@earendil-works/pi-roam/v1/testing";
@@ -61,7 +66,7 @@ async function deskAt(folder?: string): Promise<WorkspaceId> {
 }
 
 /** The note at `path` as `who` reads it from `workspace`. */
-function read(who: P4Principal, workspace: WorkspaceId, path: string): Promise<{ text: string }> {
+function read(who: PiRoamPrincipal, workspace: WorkspaceId, path: string): Promise<{ text: string }> {
 	return t.host.root(
 		async (ctx) => (await ctx.get(Note, { workspace, machine: device, path })).read({}, ctx),
 		context,

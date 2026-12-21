@@ -22,7 +22,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	type Host,
 	isChordError,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type SessionId,
 	sessionOf,
 	sqliteBackend,
@@ -306,7 +306,7 @@ describe("a stored backup on, started under device policy's off", () => {
 type Managed = WithTicks<typeof BackupKind.contract, ["manage"]>;
 
 /** The backup thing, held through `client` (a page's link) as its principal, the owner. */
-async function held(t: TestServer, client: Host<P4Principal>): Promise<Managed> {
+async function held(t: TestServer, client: Host<PiRoamPrincipal>): Promise<Managed> {
 	const pi = await (await t.host.get(Things, {}, context)).pi({}, context);
 	const ref = await client.get(
 		BackupKind.contract,

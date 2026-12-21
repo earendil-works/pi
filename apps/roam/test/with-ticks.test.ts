@@ -15,7 +15,7 @@ import {
 	createHost,
 	defineFacet,
 	method,
-	type P4Principal,
+	type PiRoamPrincipal,
 	plugin,
 	type Reference,
 	Server,
@@ -109,7 +109,7 @@ type Tick = "read" | "write" | "moderate" | "export";
 
 /** A host serving `Notes` granting `granted`, and a reference of it. */
 async function held(granted: readonly Tick[], t: { after(fn: () => unknown): void }) {
-	const host = createHost<P4Principal>({ address: Server(), principal: { kind: "server" }, onError: () => {} });
+	const host = createHost<PiRoamPrincipal>({ address: Server(), principal: { kind: "server" }, onError: () => {} });
 	t.after(() => host.close(context));
 	const facet = defineFacet((served) =>
 		served.serve(Notes, () => ({ list: () => constant(["a"]), add: async () => null, remove: async () => null }), {

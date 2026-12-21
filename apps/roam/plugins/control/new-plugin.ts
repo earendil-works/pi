@@ -13,7 +13,7 @@ import {
 	invalid,
 	type JsonValue,
 	NewPluginArgs,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 } from "@earendil-works/pi-roam/v1";
 import { ServerCommands, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
@@ -69,7 +69,7 @@ const RESTART_BY = "pi-roam restart";
 /**
  * Serves the command `plugin-new` (`pi-roam plugin new` with a Pi running): its arguments checked, the answer whole.
  */
-export function serveNewPluginCommand(host: FacetHost<P4Principal>): void {
+export function serveNewPluginCommand(host: FacetHost<PiRoamPrincipal>): void {
 	contribute(host, controlPlugin.id("plugin-new"), (self) => {
 		const runtime = self.registry(ServerRuntime);
 		const sources = self.get(SourcesObject, {});

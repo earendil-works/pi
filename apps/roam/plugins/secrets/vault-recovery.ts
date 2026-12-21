@@ -1,7 +1,7 @@
 // Serves the owner's recovery key (`VaultRecovery`, `contract.ts`): the built-in file vault's key shown as text, for the
 // owner to keep and type on the restore card of a new Pi (`Secrets.stageRecoveryKey` checks it there).
 
-import type { FacetHost, P4Principal } from "@earendil-works/pi-roam/v1";
+import type { FacetHost, PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { admitOwner } from "@earendil-works/pi-roam/v1/server";
 import { VaultRecovery } from "./contract.ts";
 import { EncryptedValueStore } from "./encrypted-value-store.ts";
@@ -11,7 +11,7 @@ import { withVaultKey } from "./secret-encryption.ts";
 import { secretError, vaultBackendLookup } from "./vault-backends.ts";
 
 /** Serves `VaultRecovery` on `host`, untraced: an answer is the key. */
-export function serveVaultRecovery(host: FacetHost<P4Principal>): void {
+export function serveVaultRecovery(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(
 		VaultRecovery,
 		(_params, _principal, _admitted, self) => {

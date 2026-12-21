@@ -5,11 +5,11 @@
 import { KINDS } from "./app.ts";
 
 /** p4's own package: always the host's, whatever the host packages given. */
-const P4 = "@earendil-works/pi-roam";
+const ROAM = "@earendil-works/pi-roam";
 
 /** The host packages by package name (`@base-ui/react/button` is `@base-ui/react`), p4 itself among them. */
 export const HOST_PACKAGES: ReadonlySet<string> = new Set([
-	P4,
+	ROAM,
 	...Object.values(KINDS).flatMap(({ hostPackages }) =>
 		hostPackages.map((name) =>
 			name
@@ -34,7 +34,7 @@ export function hostDependencyIn(
 	for (const field of INSTALLED_FIELDS) {
 		const deps = fields[field];
 		if (typeof deps !== "object" || deps === null) continue;
-		const name = Object.keys(deps).find((each) => each === P4 || hosts.has(each));
+		const name = Object.keys(deps).find((each) => each === ROAM || hosts.has(each));
 		if (name !== undefined) return { field, name };
 	}
 	return undefined;

@@ -8,7 +8,7 @@ import {
 	type FacetHost,
 	invalid,
 	type KindName,
-	type P4Principal,
+	type PiRoamPrincipal,
 	reportError,
 	type TableItem,
 	type ThingId,
@@ -27,7 +27,7 @@ import type { Made } from "./tree.ts";
  */
 export type SeedingStore = {
 	kinds(): ReadonlyMap<KindName, TableItem<KindInfo>>;
-	read<R>(fn: (tx: Tx) => Promise<R>, ctx: Ctx<P4Principal>): Promise<R>;
+	read<R>(fn: (tx: Tx) => Promise<R>, ctx: Ctx<PiRoamPrincipal>): Promise<R>;
 	readonly make: MakeStore;
 	seeded(kind: KindName, thing: ThingId): void;
 };
@@ -56,7 +56,7 @@ export class OneSeeding {
 	 * Kind `kind`'s seeded thing: the one its plugin made, else one made in Pi through the make path, with the input of
 	 * the generation registered now; `invalid` for a kind that asks for none.
 	 */
-	thing(kind: KindName, ctx: Ctx<P4Principal>): Promise<string> {
+	thing(kind: KindName, ctx: Ctx<PiRoamPrincipal>): Promise<string> {
 		const running = this.#seeding.get(kind);
 		if (running !== undefined) return running;
 		const seeded = this.#seed(kind, ctx);
@@ -72,7 +72,7 @@ export class OneSeeding {
 	 * Every kind that asks for a seeded thing has it, once its kind is registered: at the start, and when the registries
 	 * change. A failure is reported once per registration; the next start, or a change, tries again.
 	 */
-	async all(ctx: Ctx<P4Principal>): Promise<void> {
+	async all(ctx: Ctx<PiRoamPrincipal>): Promise<void> {
 		for (const [kind, { value }] of this.#store.kinds()) {
 			if (value.seed === undefined) continue;
 			await this.thing(kind, ctx).catch(() => {});
@@ -85,7 +85,7 @@ export class OneSeeding {
 	 * already) is tried once more. A registration whose seed failed otherwise is left as it was (reported once, tried
 	 * again at the next start or registry change), and a refusal never keeps a later real failure from being reported.
 	 */
-	async afterRestore(ctx: Ctx<P4Principal>): Promise<void> {
+	async afterRestore(ctx: Ctx<PiRoamPrincipal>): Promise<void> {
 		for (const [kind, { value }] of this.#store.kinds()) {
 			if (value.seed === undefined) continue;
 			await this.#seeding.get(kind)?.catch(() => {});
@@ -98,7 +98,7 @@ export class OneSeeding {
 	 * `thing`'s work, one per kind at a time. An attempt that fails while its kind's registration changed (a reinstall
 	 * that joined it) is made again with the new one; an unchanged registration's failure ends it.
 	 */
-	async #seed(kind: KindName, ctx: Ctx<P4Principal>): Promise<string> {
+	async #seed(kind: KindName, ctx: Ctx<PiRoamPrincipal>): Promise<string> {
 		const { kinds, read, make: store } = this.#store;
 		for (;;) {
 			const entry = kinds().get(kind);
@@ -166,7 +166,7 @@ const NO_THING = "" as ThingId;
  * Serves `OneThing` on `host`: the id of the thing the kind's plugin made of it (`""` while none exists, and for a kind
  * that asks for none).
  */
-export function serveOne(host: FacetHost<P4Principal>): void {
+export function serveOne(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(OneThing, ({ kind }, self) => {
 		const kinds = self.registry(ThingKinds);
 		const store = self.get(ThingsStore, {});

@@ -247,9 +247,9 @@ it("reads the notes version 1 wrote", async () => {
 });
 
 /** A host on the store file at `path` with `facet` loaded, for `work`; closed after it. */
-async function on(path: string, facet: Facet<P4Principal>, work: (host: Host<P4Principal>) => Promise<void>) {
+async function on(path: string, facet: Facet<PiRoamPrincipal>, work: (host: Host<PiRoamPrincipal>) => Promise<void>) {
 	const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context);
-	const host = createHost<P4Principal>({ address: Server(), principal: { kind: "server" }, principalKey: callerKey,
+	const host = createHost<PiRoamPrincipal>({ address: Server(), principal: { kind: "server" }, principalKey: callerKey,
 		store, onError: (error) => assert.fail(error.kind) });
 	try {
 		await host.load([{ name: "notes", facet }], context);

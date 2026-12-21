@@ -14,7 +14,7 @@ import {
 	method,
 	obj,
 	oneOf,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	participant,
 	plugin,
@@ -76,7 +76,7 @@ export const DEVICE_BUILDS: string[] = [];
 export const DEVICE_HOOKS: string[] = [];
 
 /** The device interface's owner plugin: the interface registered, and the local device served. */
-export const DEVICES: PluginFacet<P4Principal> = {
+export const DEVICES: PluginFacet<PiRoamPrincipal> = {
 	name: "test-devices",
 	facet: defineFacet((host) => {
 		thingInterface(host, Device);
@@ -109,7 +109,7 @@ export const RemoteStore = testNames.local("remote-store", {
 });
 
 /** The remote device's plugin: its store, and its kind with its address kept there (its hooks recorded). */
-export const REMOTE: PluginFacet<P4Principal> = {
+export const REMOTE: PluginFacet<PiRoamPrincipal> = {
 	name: "test-remote",
 	facet: defineFacet((host) => {
 		host.serve(RemoteStore, (_params, self) => {
@@ -174,7 +174,7 @@ export const EMPTY = defineFacet(() => {});
 export async function reloadKind(
 	w: World,
 	plugin: string,
-	facet: Facet<P4Principal>,
+	facet: Facet<PiRoamPrincipal>,
 	kind = Remote.name,
 ): Promise<void> {
 	const hooks = await w.host.registry(KindHooks, BACKGROUND_CONTEXT);

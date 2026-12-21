@@ -12,7 +12,7 @@ import {
 	thingsMessages as messages,
 	NOT_ASKED,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	ThingId,
 	ThingPlace,
 	Workspace,
@@ -57,7 +57,7 @@ export function openTool(session: WorkspaceId) {
  * session, coming down to it (`Locate` from the session, the rows `things` lists); hidden there, it doesn't count. One
  * refusal for every other case, naming no place. The page's card and the session's area place a thing by the same rule.
  */
-async function checkReachable(thing: ThingId, session: WorkspaceId, ctx: Ctx<P4Principal>): Promise<void> {
+async function checkReachable(thing: ThingId, session: WorkspaceId, ctx: Ctx<PiRoamPrincipal>): Promise<void> {
 	const place = await unlessNotGiven(ctx.get(ThingPlace, { thing }));
 	if (place !== undefined && (await letInFrom(place.workspace.value, thing, ctx))) return;
 	if (await letInFrom(session, thing, ctx)) return;
@@ -72,7 +72,7 @@ async function checkReachable(thing: ThingId, session: WorkspaceId, ctx: Ctx<P4P
  * Whether the agents are let in on `thing` as `Locate` sees it from `workspace`: living there or coming down to it. A
  * thing hidden there is not: its row says what a Hide holder would get were it shown, not what they hold there.
  */
-async function letInFrom(workspace: WorkspaceId, thing: ThingId, ctx: Ctx<P4Principal>): Promise<boolean> {
+async function letInFrom(workspace: WorkspaceId, thing: ThingId, ctx: Ctx<PiRoamPrincipal>): Promise<boolean> {
 	const answer = (await unlessNotGiven(ctx.get(Locate, { ...NOT_ASKED, workspace, thing })))?.located.value;
 	if (answer?.kind !== "ready") return false;
 	if (answer.placement !== "here" && answer.placement !== "above") return false;

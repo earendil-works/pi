@@ -13,8 +13,8 @@ import {
 	contribute,
 	type FacetHost,
 	INVITE_PATH,
-	type P4Principal,
 	type PersonId,
+	type PiRoamPrincipal,
 	type Reference,
 	reportError,
 	type SignInId,
@@ -45,7 +45,7 @@ export const INVITE = "invite";
  * under the old prefix, `baseRoutes`, for invite links made and pages loaded before the upgrade; a page asked there
  * names its addresses there).
  */
-export function serveInvite(host: FacetHost<P4Principal>): void {
+export function serveInvite(host: FacetHost<PiRoamPrincipal>): void {
 	contribute(host, signInPlugin.id("invite"), (self) => {
 		const relays = self.registry(RelayedIdentities);
 		const page = {

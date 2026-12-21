@@ -5,7 +5,7 @@
 import { randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Context, P4Principal, PluginFacet, SignInId } from "@earendil-works/pi-roam/v1";
+import type { Context, PiRoamPrincipal, PluginFacet, SignInId } from "@earendil-works/pi-roam/v1";
 import type { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { standInConfig } from "@earendil-works/pi-roam/v1/testing";
 import { SIGNED_IN, serverCoreFacet } from "../../../test/base.ts";
@@ -13,7 +13,7 @@ import { type World, world } from "../../../test/things/world.ts";
 import signInServer from "../server.ts";
 
 /** The sign-in plugin as a host loads it. */
-export const SIGN_IN: PluginFacet<P4Principal> = { name: "pi.sign-in", facet: signInServer };
+export const SIGN_IN: PluginFacet<PiRoamPrincipal> = { name: "pi.sign-in", facet: signInServer };
 
 /** A world with the sign-in plugin: the sign-ins whose links the base was asked to close, in order. */
 export type SignInWorld = World & { readonly closed: SignInId[] };
@@ -24,7 +24,7 @@ export type SignInWorld = World & { readonly closed: SignInId[] };
  */
 export async function signInWorld(
 	context: Context,
-	more: readonly PluginFacet<P4Principal>[] = [],
+	more: readonly PluginFacet<PiRoamPrincipal>[] = [],
 	{ listening = true, at }: { readonly listening?: boolean; readonly at?: string } = {},
 ): Promise<SignInWorld> {
 	const closed: SignInId[] = [];

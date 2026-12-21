@@ -20,7 +20,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	type FolderPath,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	sleep,
 	until,
@@ -73,7 +73,7 @@ beforeEach(async () => {
 	dir = await realpath(await mkdtemp(join(tmpdir(), "p4-mcp-")));
 	// A test's home: made here, a full path.
 	home = dir as FolderPath;
-	const runtime: PluginFacet<P4Principal> = {
+	const runtime: PluginFacet<PiRoamPrincipal> = {
 		name: "pi.server",
 		facet: defineFacet((host) => {
 			// This Pi's mcp.json, absent (`standInConfig`): `McpStore` fences its keeper's writes by it.
@@ -129,7 +129,7 @@ function makeAs(person: Person, transport: McpTransportInput, where = k.pi): Pro
 }
 
 /** Waits, holding `server` as `person` in Pi, until its status passes `done`; that status, and the tools' names then. */
-function statusOf(person: P4Principal, server: McpServerId, done: (status: McpStatus) => boolean) {
+function statusOf(person: PiRoamPrincipal, server: McpServerId, done: (status: McpStatus) => boolean) {
 	return k.holding(person, k.pi, server, async (ref, ctx) => {
 		const read = withTicks(ref, "read")!;
 		const status = await until(read.status, done, within("the status", ctx));
@@ -187,7 +187,7 @@ describe("connecting", () => {
 		const ann = await k.person("Ann");
 		const session = ids.session("s1");
 		const here = await k.workspace(session);
-		const agents: P4Principal = { kind: "worker", session };
+		const agents: PiRoamPrincipal = { kind: "worker", session };
 		const where = async (transport: McpTransportInput) => {
 			const server = await makeAs(ann, transport, here);
 			return k.holding(agents, here, server, async (ref, ctx) => {

@@ -20,7 +20,7 @@ import {
 	type NativeWatchable,
 	nul,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Problem,
 	type Reference,
 	reportError,
@@ -73,7 +73,7 @@ export type AgentRead =
 const READING: AgentRead = { kind: "reading" };
 
 /** Serves `RadiusDeviceAgent` on `host`. */
-export function serveDeviceAgent(host: FacetHost<P4Principal>): void {
+export function serveDeviceAgent(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(RadiusDeviceAgent, (_params, self) => {
 		const access = self.registry(RadiusAccess);
 		const runtime = self.registry(ServerRuntime);

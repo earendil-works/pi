@@ -21,7 +21,7 @@ import {
 	nul,
 	obj,
 	opt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	queries,
 	query,
 	SessionId,
@@ -177,7 +177,7 @@ const Calls = terminalsPlugin.table("calls", {
 const CALLS_KEPT_MS = 24 * 60 * 60 * 1000;
 
 /** Serves `TerminalsStore` on `host`. */
-export function serveStore(host: FacetHost<P4Principal>): void {
+export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(TerminalsStore, (_params, self) => {
 		const terminals = self.table(Terminals);
 		const calls = self.table(Calls);

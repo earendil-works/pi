@@ -11,8 +11,8 @@ import {
 	BACKGROUND_CONTEXT as context,
 	createHost,
 	openStore,
-	type P4Principal,
 	type PersonId,
+	type PiRoamPrincipal,
 	Server,
 	sqliteBackend,
 } from "@earendil-works/pi-roam/v1";
@@ -38,7 +38,7 @@ describe("the plans of the sign-in plugin's reads", () => {
 		const recording = recorded(/pi\.sign-in\.(sign-ins|flow):/);
 		const { ever, reads, runs, plan, plansOf } = recording;
 		const store = await openStore(sqliteBackend(new NodeSqliteDatabase(recording.database)), context);
-		const host = createHost<P4Principal>({
+		const host = createHost<PiRoamPrincipal>({
 			address: Server(),
 			principal: { kind: "server" },
 			// As the server's: one person, one caller on every device.

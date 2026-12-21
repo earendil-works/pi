@@ -37,7 +37,7 @@ import {
 	obj,
 	openStore,
 	opt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	Server,
 	type SessionId,
@@ -1528,11 +1528,11 @@ const RUNTIME_BASE = storeBase(() => undefined);
 /** A host on the store file at `path` with `facets` loaded, for `work`; closed after it. */
 async function on(
 	path: string,
-	facets: readonly PluginFacet<P4Principal>[],
-	work: (host: Host<P4Principal>) => Promise<void>,
+	facets: readonly PluginFacet<PiRoamPrincipal>[],
+	work: (host: Host<PiRoamPrincipal>) => Promise<void>,
 ): Promise<void> {
 	const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context);
-	const host = createHost<P4Principal>({
+	const host = createHost<PiRoamPrincipal>({
 		address: Server(),
 		principal: { kind: "server" },
 		principalKey: callerKey,

@@ -1,6 +1,6 @@
 // The public addresses (`PublicAddresses`: a relay's, then a host name's) and the page's view of them (`PublicBase`).
 
-import { type FacetHost, keyedEntries, type P4Principal } from "@earendil-works/pi-roam/v1";
+import { type FacetHost, keyedEntries, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { type PublicAddress, PublicAddresses } from "./contract.server.ts";
 import { PublicBase } from "./public-base.ts";
 
@@ -8,7 +8,7 @@ import { PublicBase } from "./public-base.ts";
  * Serves `PublicAddresses` (the first contribution of each kind that is not `null`, best first; a second of a kind
  * reported) and `PublicBase` on `host`.
  */
-export function servePublicAddresses(host: FacetHost<P4Principal>): void {
+export function servePublicAddresses(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(PublicAddresses, {
 		compose: (table, { report }) => {
 			const byKind = keyedEntries(table, (value) => (value === null ? undefined : { [value.kind]: value }), report);

@@ -12,7 +12,7 @@ import {
 	type JobHandle,
 	KindName,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Static,
 	type StoreSelf,
 	type Tx,
@@ -71,13 +71,13 @@ export type RemovalStore = {
 	 * A workspace below `workspace` with no workspace below it, if any (the named query `workspaces.children`, one keyed
 	 * read a level): the sweep's next, deepest first, so every line it leaves still names its parent.
 	 */
-	below(workspace: WorkspaceId, ctx: Ctx<P4Principal>): Promise<WorkspaceId | undefined>;
+	below(workspace: WorkspaceId, ctx: Ctx<PiRoamPrincipal>): Promise<WorkspaceId | undefined>;
 	/**
 	 * Clears workspace `workspace` in one write: everything written there and its line (if still there); its kind's
 	 * delete hook and its telling started. `kind` is its workspace kind when its line was cut (else read from its line).
 	 * Answers whether the line was an archived one.
 	 */
-	clear(workspace: WorkspaceId, kind: KindName | undefined, ctx: Ctx<P4Principal>): Promise<boolean>;
+	clear(workspace: WorkspaceId, kind: KindName | undefined, ctx: Ctx<PiRoamPrincipal>): Promise<boolean>;
 	/**
 	 * A removal's sweep cleared archived workspaces below the removed one (the caches told nothing of them): told once,
 	 * at its end, to what reads them (a move's report, `pulses.ts`).
@@ -106,7 +106,7 @@ export type Removal = {
 };
 
 /** Declares the things store's `pi.things.remove` and `pi.things.gone` jobs on `self` (see the file's head). */
-export function serveRemoval(self: StoreSelf<P4Principal>, store: RemovalStore): Removal {
+export function serveRemoval(self: StoreSelf<PiRoamPrincipal>, store: RemovalStore): Removal {
 	const remove: JobHandle<RemoveArgs, unknown, unknown> = self.job(Remove, {
 		run: async ({ workspace, kind, crashedIn }, ctx) => {
 			// The store's own code crashed: it changes with the next process (a restart, an upgrade), never in this one.
@@ -168,7 +168,7 @@ export function serveRemoval(self: StoreSelf<P4Principal>, store: RemovalStore):
  * them all again). Who to tell is taken now, each hook looked up as it is called (a plugin may reload during the one
  * before; one gone is skipped).
  */
-async function tellOnce(workspace: WorkspaceId, store: RemovalStore, ctx: Ctx<P4Principal>): Promise<void> {
+async function tellOnce(workspace: WorkspaceId, store: RemovalStore, ctx: Ctx<PiRoamPrincipal>): Promise<void> {
 	const failed: unknown[] = [];
 	for (const kind of store.workspaceGoneNames()) {
 		const workspaceGone = store.workspaceGoneOf(kind);

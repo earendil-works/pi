@@ -20,7 +20,7 @@ import {
 	type Host,
 	type HostError,
 	openStore,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	Server,
 	sqliteBackend,
@@ -33,7 +33,7 @@ import thingsServer from "../../../things/server.ts";
 import { serveConfigFiles, standInConfig, testAdmin } from "./test-config.ts";
 
 /** The things plugin as a host loads it. */
-export const THINGS: PluginFacet<P4Principal> = { name: "pi.things", facet: thingsServer };
+export const THINGS: PluginFacet<PiRoamPrincipal> = { name: "pi.things", facet: thingsServer };
 
 /**
  * The base's `ServerRuntime` as far as the things plugin and the server code holding things read it (the machine's
@@ -43,7 +43,7 @@ export const THINGS: PluginFacet<P4Principal> = { name: "pi.things", facet: thin
  * base's place (as `pi.server`, the base's name: `world` loads it unless `more` brings a `pi.server` of its own);
  * loaded beside `THINGS`.
  */
-export function runtimeFacet(config: ServerConfig, host?: () => Host<P4Principal>): PluginFacet<P4Principal> {
+export function runtimeFacet(config: ServerConfig, host?: () => Host<PiRoamPrincipal>): PluginFacet<PiRoamPrincipal> {
 	return {
 		name: "pi.server",
 		facet: defineFacet((facetHost) => {
@@ -66,11 +66,11 @@ export function runtimeFacet(config: ServerConfig, host?: () => Host<P4Principal
 }
 
 /** The base's runtime with a config reader that sets no file (`runtimeFacet`, `standInConfig`). */
-export const RUNTIME: PluginFacet<P4Principal> = runtimeFacet(standInConfig());
+export const RUNTIME: PluginFacet<PiRoamPrincipal> = runtimeFacet(standInConfig());
 
 /** A running test host. */
 export type ThingsHost = {
-	readonly host: Host<P4Principal>;
+	readonly host: Host<PiRoamPrincipal>;
 	/** Answers `request` through Chord's HTTP component. */
 	fetch(request: Request): Promise<Response>;
 	/** The store's SQLite file. */
@@ -99,7 +99,7 @@ export type ThingsHost = {
 	 * Renews plugin `name`'s facet object (or replaces it with `facet`): its objects restart, as after an edit. A reload
 	 * whose new code fails throws, and the plugin keeps its old code.
 	 */
-	reload(name: string, context: Context, facet?: Facet<P4Principal>): Promise<void>;
+	reload(name: string, context: Context, facet?: Facet<PiRoamPrincipal>): Promise<void>;
 	/** Closes the host and its store, keeping the file (a restart: a next world opens it with `at`). */
 	stop(context: Context): Promise<void>;
 	/**
@@ -143,7 +143,7 @@ export type ThingsHostOptions = {
  */
 export async function thingsHost(
 	context: Context,
-	more: readonly PluginFacet<P4Principal>[] = [],
+	more: readonly PluginFacet<PiRoamPrincipal>[] = [],
 	{ at, recording = "recorded", without = [], reloadDrainTimeout, admin, configDir: given }: ThingsHostOptions = {},
 ): Promise<ThingsHost> {
 	const dir = await mkdtemp(join(tmpdir(), "p4-things-"));
@@ -165,7 +165,7 @@ export async function thingsHost(
 	}
 	const recorder = recording === "recorded" ? new InMemoryTelemetryContext() : undefined;
 	const errors: HostError[] = [];
-	const host = createHost<P4Principal>({
+	const host = createHost<PiRoamPrincipal>({
 		address: Server(),
 		principal: { kind: "server" },
 		// As the server's: one person, one caller on every device.
@@ -178,7 +178,7 @@ export async function thingsHost(
 	});
 	const base = ownRuntime ? [] : [runtimeFacet(reader ?? standInConfig(), () => host)];
 	const http = createHttp(host, { onError: (error) => console.error("thingsHost: http:", error) }, context);
-	let facets: readonly PluginFacet<P4Principal>[] = [
+	let facets: readonly PluginFacet<PiRoamPrincipal>[] = [
 		{ name: "chord.http", facet: http.facet },
 		THINGS,
 		...base,

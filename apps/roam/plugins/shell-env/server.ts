@@ -14,7 +14,7 @@ import {
 	type FacetHost,
 	keyedEntries,
 	type NativeWatchable,
-	type P4Principal,
+	type PiRoamPrincipal,
 	reportError,
 	type TableItem,
 	untilAborted,
@@ -37,7 +37,7 @@ type Subscription = {
  * Serves `ShellEnv` and `ShellVariableFollowers` on `host`: follows through a watch on what `deps` answers when the first
  * variable is followed.
  */
-export function serveShellEnv(host: FacetHost<P4Principal>, deps: () => WatchDeps): void {
+export function serveShellEnv(host: FacetHost<PiRoamPrincipal>, deps: () => WatchDeps): void {
 	host.serve(ShellVariableFollowers, {
 		compose: (table, { report }) =>
 			keyedEntries(table, (followers) => Object.fromEntries(followers.map((one) => [one.follower, one])), report),
@@ -57,7 +57,7 @@ export function serveShellEnv(host: FacetHost<P4Principal>, deps: () => WatchDep
 			/** Whether the last read failed while watching: nothing is followed until a read succeeds. */
 			let unread = false;
 			/** The object's own context while it is live: what entries are told under, and what watches their names. */
-			const live = Promise.withResolvers<Ctx<P4Principal>>();
+			const live = Promise.withResolvers<Ctx<PiRoamPrincipal>>();
 			self.onLive(async (ctx) => {
 				live.resolve(ctx);
 				await untilAborted(ctx).finally(() => {
@@ -74,7 +74,7 @@ export function serveShellEnv(host: FacetHost<P4Principal>, deps: () => WatchDep
 			const tell = async (
 				name: string,
 				subscription: Subscription,
-				what: (entry: ShellVariableFollower, ctx: Ctx<P4Principal>) => Promise<void>,
+				what: (entry: ShellVariableFollower, ctx: Ctx<PiRoamPrincipal>) => Promise<void>,
 				about: string,
 			) => {
 				const ctx = await live.promise;

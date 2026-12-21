@@ -38,7 +38,7 @@ public sealed class PiChoiceTests
 	}
 
 	[TestMethod]
-	public void WhatP4RefusesIsRefused()
+	public void WhatPiRoamRefusesIsRefused()
 	{
 		var together = new PiChoice.Refused("--pi and --dir can't be given together.");
 		Assert.AreEqual(together, Of("--pi", "dev", "--dir", @"C:\Pis\dev"));

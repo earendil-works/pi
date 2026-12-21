@@ -12,8 +12,8 @@ import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	isChordError,
-	type P4Principal,
 	type Party,
+	type PiRoamPrincipal,
 	type Reference,
 	type Source,
 	sessionOf,
@@ -271,7 +271,7 @@ describe("a fixed thing", () => {
 			context,
 		);
 		const fixture = ids.thing(String(w.rows("things").find((row) => row.kind === Fixture.name)?.thing));
-		const principal: P4Principal = { kind: "person", person: person, name: "Ada" };
+		const principal: PiRoamPrincipal = { kind: "person", person: person, name: "Ada" };
 		return { team, room, fixture, principal, person };
 	}
 

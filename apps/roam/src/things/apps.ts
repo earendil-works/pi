@@ -5,8 +5,8 @@ import type {
 	FacetHost,
 	FacetSelf,
 	MessageData,
-	P4Principal,
 	PathRow,
+	PiRoamPrincipal,
 	TableItem,
 	ViewId,
 	WorkspaceId,
@@ -143,7 +143,7 @@ function drawnBy(id: ViewId, View: ComponentType<RegisteredAppProps>): Component
 }
 
 /** Serves `Apps` on the page (the things layer's web facet). */
-export function serveApps(host: FacetHost<P4Principal>): void {
+export function serveApps(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(Apps, {
 		compose: (table, { report }) => {
 			const byId = collectedByKey(table, (entry) => entry.id, report);

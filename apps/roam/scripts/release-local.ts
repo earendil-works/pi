@@ -15,7 +15,7 @@ import { execFileSync } from "node:child_process";
 import { lstat, mkdir, readdir, readFile, readlink, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { parseArgs } from "node:util";
-import { buildRelease, P4, REPOSITORY, type WorkspacePackage, workspacePackage } from "./build-release.ts";
+import { buildRelease, REPOSITORY, ROAM, type WorkspacePackage, workspacePackage } from "./build-release.ts";
 import { type Lock, releaseLock, type Tarball } from "./release-lock.ts";
 
 const USAGE = `Usage: npm run release:roam:local -- --out <dir> [--force] [--skip-test] [--bench]
@@ -248,7 +248,7 @@ function pack(directory: string, tarballs: string): Packed {
 /** Runs a script of p4's checkout against the install `install`. */
 function run(args: readonly string[], install: string): void {
 	execFileSync(args[0]!, args.slice(1), {
-		cwd: P4,
+		cwd: ROAM,
 		stdio: "inherit",
 		env: { ...process.env, PI_ROAM_RELEASE: install },
 	});
@@ -268,7 +268,7 @@ if (import.meta.main) {
 		console.log(USAGE);
 		process.exit(values.help ? 0 : 2);
 	}
-	const manifest = JSON.parse(await readFile(join(P4, "package.json"), "utf8")) as {
+	const manifest = JSON.parse(await readFile(join(ROAM, "package.json"), "utf8")) as {
 		readonly dependencies: Readonly<Record<string, string>>;
 	};
 	const workspace = await workspaceDependencies(manifest.dependencies);
@@ -278,7 +278,7 @@ if (import.meta.main) {
 	console.log(`Built ${built.dist}: ${built.files.length} files, ${(built.bytes / 1024).toFixed(0)} KiB of bundles`);
 	const tarballs = join(out, "tarballs");
 	await mkdir(tarballs);
-	const p4 = pack(P4, tarballs);
+	const p4 = pack(ROAM, tarballs);
 	const dependencies = workspace.map(({ directory }) => pack(directory, tarballs));
 	// What npm shipped, not what the folder held: the tarball itself carries every daemon, runnable.
 	// There: `prepareRelease` refused a workspace without it.
@@ -304,7 +304,7 @@ if (import.meta.main) {
 	};
 	await writeFile(join(install, "package.json"), `${JSON.stringify(consumer, null, "\t")}\n`);
 	const repositoryLock = JSON.parse(await readFile(join(REPOSITORY, "package-lock.json"), "utf8")) as Lock;
-	const lock = releaseLock(repositoryLock, relative(REPOSITORY, P4), own);
+	const lock = releaseLock(repositoryLock, relative(REPOSITORY, ROAM), own);
 	await writeFile(join(install, "package-lock.json"), `${JSON.stringify(lock, null, "\t")}\n`);
 	npm(["ci", "--omit=dev", "--no-audit", "--no-fund"], install);
 	await symlink(commandLink("pi-roam"), join(out, "pi-roam"));

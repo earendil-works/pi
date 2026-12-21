@@ -22,8 +22,8 @@ import {
 	invalid,
 	method,
 	obj,
-	type P4Principal,
 	type ParamsOf,
+	type PiRoamPrincipal,
 	plugin,
 	type Reference,
 	type SessionId,
@@ -54,10 +54,10 @@ afterEach(() => s.close());
 
 /** Runs `fn` with `Type` at `params` held as `principal`. */
 const holding = <C extends Contract, T>(
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	Type: C,
 	params: ParamsOf<C>,
-	fn: (ref: Reference<C>, ctx: Ctx<P4Principal>) => Promise<T>,
+	fn: (ref: Reference<C>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 ) => s.host.root(async (ctx) => fn(await ctx.get(Type, params, { readyTimeout: 2000 }), ctx), context, { principal });
 
 /** `ref`'s providers once complete. */
@@ -67,7 +67,7 @@ const completed = async (ref: Reference<typeof SessionModels>, what: string) => 
 };
 
 /** Session `session`'s worker. */
-const worker = (session: SessionId): P4Principal => ({ kind: "worker", session });
+const worker = (session: SessionId): PiRoamPrincipal => ({ kind: "worker", session });
 
 /** Who writes the cases' rows. */
 const BY_MAKER = { kind: "plugin", plugin: ids.plugin("test.maker") } as const;

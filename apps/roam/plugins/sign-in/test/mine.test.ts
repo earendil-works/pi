@@ -9,8 +9,8 @@ import { describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	isChordError,
-	type P4Principal,
 	type PersonId,
+	type PiRoamPrincipal,
 	type SignInId,
 	until,
 } from "@earendil-works/pi-roam/v1";
@@ -31,7 +31,7 @@ describe("a person's own sign-ins", () => {
 			const laptop = await issue(ada, "Ada", "laptop");
 			const phone = await issue(ada, "Ada", "phone");
 			const bos = await issue(bo, "Bo", "desk");
-			const principal: P4Principal = { kind: "person", person: ada, name: "Ada", signIn: laptop.signIn };
+			const principal: PiRoamPrincipal = { kind: "person", person: ada, name: "Ada", signIn: laptop.signIn };
 			await w.host.root(
 				async (ctx) => {
 					const mine = await ctx.get(MySignIns, {});
@@ -120,7 +120,7 @@ describe("a person's own sign-ins", () => {
 			} finally {
 				Date.now = now;
 			}
-			const principal: P4Principal = { kind: "person", person: ada, name: "Ada", signIn: second.signIn };
+			const principal: PiRoamPrincipal = { kind: "person", person: ada, name: "Ada", signIn: second.signIn };
 			await w.host.root(
 				async (ctx) => {
 					const mine = await ctx.get(MySignIns, {});
@@ -169,7 +169,7 @@ describe("a person's own sign-ins", () => {
 				Date.now = now;
 			}
 			// The oldest, used least recently: the last of the order.
-			const principal: P4Principal = { kind: "person", person: ada, name: "Ada", signIn: issued[0]!.signIn };
+			const principal: PiRoamPrincipal = { kind: "person", person: ada, name: "Ada", signIn: issued[0]!.signIn };
 			await w.host.root(
 				async (ctx) => {
 					const mine = await ctx.get(MySignIns, {});
@@ -240,7 +240,7 @@ describe("a person's own sign-ins", () => {
 					context,
 				);
 			const laptop = await issue("laptop");
-			const principal: P4Principal = { kind: "person", person: ada, name: "Ada", signIn: laptop.signIn };
+			const principal: PiRoamPrincipal = { kind: "person", person: ada, name: "Ada", signIn: laptop.signIn };
 			await w.host.root(
 				async (ctx) => {
 					const mine = await ctx.get(MySignIns, {});

@@ -23,7 +23,7 @@ export type { ConfigGeneration };
 
 import type { ConfigFileReport } from "../api/v1/shared/config-report.ts";
 import type { PluginPath } from "../api/v1/shared/ids.ts";
-import type { P4Principal } from "../app.ts";
+import type { PiRoamPrincipal } from "../app.ts";
 import { type ConfigDisplay, checkDisplay, type ShownValue } from "./display.ts";
 import type { ConfigFormat } from "./formats.ts";
 import type { AdminPiConfig, PiConfig } from "./pi-config.ts";
@@ -265,7 +265,7 @@ export type ConfigFile<T, A> = {
 
 /** The config file `file` for this object (call it in a factory: `self.registry` is declared there). */
 export function configFile<T, A>(
-	self: Pick<Self<P4Principal>, "registry">,
+	self: Pick<Self<PiRoamPrincipal>, "registry">,
 	file: ConfigFileDef<T, A>,
 ): ConfigFile<T, A> {
 	const runtime = self.registry(ServerRuntime);

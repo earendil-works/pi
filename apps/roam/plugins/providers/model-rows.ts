@@ -5,7 +5,7 @@
 import {
 	type OrderedRows,
 	ordered,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Self,
 	sortedSplices,
 	type Watchable,
@@ -20,7 +20,10 @@ export const ModelRows = ordered(ModelInfo, { key: ["model"], order: ["name", "m
  * sorted, then each change of `models` told as the splices that make it (none for a value with the same rows; after a
  * failure the next value whole, also when it is the same: a failed member waits for a value).
  */
-export function modelRows(self: Self<P4Principal>, models: Watchable<readonly ModelInfo[]>): OrderedRows<ModelInfo> {
+export function modelRows(
+	self: Self<PiRoamPrincipal>,
+	models: Watchable<readonly ModelInfo[]>,
+): OrderedRows<ModelInfo> {
 	const sorted = (rows: readonly ModelInfo[]) => rows.toSorted((a, b) => ModelRows.compare(a, b));
 	return self.ordered(async (observer, ctx) => {
 		const watch = await models.watch(ctx);

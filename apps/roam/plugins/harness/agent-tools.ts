@@ -53,8 +53,8 @@ import {
 	obj,
 	oneOf,
 	opt,
-	type P4Principal,
 	PI_WORKSPACE,
+	type PiRoamPrincipal,
 	type Reference,
 	type RolePlaceRow,
 	RolePlaces,
@@ -243,7 +243,7 @@ export function placesTools(session: SessionId): CodeModeTool[] {
  * Serves the extension on a session's worker: one object for the worker's life, holding the session's `Locate` (for
  * the `where` section, which reads what may be made from the open harness's objects).
  */
-export function serveAgentTools(host: FacetHost<P4Principal>): void {
+export function serveAgentTools(host: FacetHost<PiRoamPrincipal>): void {
 	contribute(host, harnessPlugin.id("things"), (self) => {
 		const runtime = self.registry(WorkerRuntime);
 		const harness = self.registry(SessionHarness);
@@ -350,7 +350,7 @@ async function thingsAt(
 	at: WorkspaceId,
 	kind: string | undefined,
 	namespaces: ToolNamespaces,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<ThingRow[]> {
 	const view = await ctx.get(ThingKindsView, {});
 	const kinds = view.kinds.value;
@@ -447,7 +447,7 @@ export function marked(rows: readonly ThingListRow[], at: WorkspaceId, facts: Ro
 async function placesBelow(
 	under: WorkspaceId | undefined,
 	kind: string | undefined,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<PlaceRow[]> {
 	const root = under ?? PI_WORKSPACE;
 	const named = kind === undefined ? "" : await workspaceKindNamed(kind, ctx);
@@ -498,7 +498,7 @@ export function withInert(rows: readonly RolePlaceRow[], under: WorkspaceId): Pl
  * The workspace kind an agent form `form` names; the kinds view is read only for it (a lookup without `kind` needs
  * none).
  */
-async function workspaceKindNamed(form: string, ctx: Ctx<P4Principal>): Promise<KindName> {
+async function workspaceKindNamed(form: string, ctx: Ctx<PiRoamPrincipal>): Promise<KindName> {
 	const known = (await ctx.get(ThingKindsView, {})).workspaceKinds.value;
 	return kindNamed(form, "workspace kind", (name) => name in known);
 }

@@ -19,8 +19,8 @@ import {
 	type Contract,
 	contribute,
 	type FacetHost,
-	type P4Principal,
 	type ParamsOf,
+	type PiRoamPrincipal,
 	pageBinding,
 	type Reference,
 	type RefState,
@@ -49,7 +49,7 @@ import { AgentThings, type GivenRow } from "./own.ts";
 import { sessionsPlugin } from "./plugin.ts";
 
 /** Serves the holding on `host`: it follows the agent's things, the parts and the server's bindings. */
-export function serveHolding(host: FacetHost<P4Principal>): void {
+export function serveHolding(host: FacetHost<PiRoamPrincipal>): void {
 	// Once per worker: it lives as long as the worker's host.
 	contribute(host, sessionsPlugin.id("holding"), (self) => {
 		const runtime = self.registry(WorkerRuntime);

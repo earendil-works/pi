@@ -4,7 +4,14 @@
 // store's handle attaches again), the installed policy's report for owners (`PolicyReportView`), and what the config
 // files fix on seeded kinds (`FilePolicy` for anyone signed in, `PolicyValuesView` for owners).
 
-import type { FacetHost, KindName, NativeWatchable, P4Principal, Self, Watchable } from "@earendil-works/pi-roam/v1";
+import type {
+	FacetHost,
+	KindName,
+	NativeWatchable,
+	PiRoamPrincipal,
+	Self,
+	Watchable,
+} from "@earendil-works/pi-roam/v1";
 import {
 	AccessHandles,
 	attachToWorld,
@@ -22,7 +29,7 @@ import type { PolicyNow } from "./policy.ts";
 import { PolicyReportView } from "./policy-report.ts";
 
 /** The installed policy snapshot, declared in a factory (`self`'s): read `.value` anywhere, a transaction included. */
-export function policySnapshot(self: Pick<Self<P4Principal>, "registry">): NativeWatchable<PolicyNow | undefined> {
+export function policySnapshot(self: Pick<Self<PiRoamPrincipal>, "registry">): NativeWatchable<PolicyNow | undefined> {
 	return self.registry(PolicySnapshots);
 }
 
@@ -32,7 +39,10 @@ export function policySnapshot(self: Pick<Self<P4Principal>, "registry">): Nativ
  * but not in force (`gates`: what the store holds may not be what the lock keeps). Live, declared in a factory (`self`'s):
  * an effect (an upload, a link) follows it, not only before it starts.
  */
-export function effectsOpen(self: Pick<Self<P4Principal>, "registry" | "derive">, kind: KindName): Watchable<boolean> {
+export function effectsOpen(
+	self: Pick<Self<PiRoamPrincipal>, "registry" | "derive">,
+	kind: KindName,
+): Watchable<boolean> {
 	return self.derive(
 		[self.registry(PolicySnapshots), self.registry(ThingKinds)],
 		([now, kinds]) => now !== undefined && kinds.has(kind) && !now.gates.has(kind),
@@ -40,7 +50,7 @@ export function effectsOpen(self: Pick<Self<P4Principal>, "registry" | "derive">
 }
 
 /** Serves the policy's registries, `ThingBlocks`, `PolicyReportView`, `FilePolicy` and `PolicyValuesView` on `host`. */
-export function servePolicy(host: FacetHost<P4Principal>): void {
+export function servePolicy(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(PolicySnapshots, { compose: ([first]) => first?.value });
 	host.serve(KeptDeclarations, { compose: (table) => table.flatMap(({ value }) => value) });
 	host.serve(LockedKeeps, { compose: (table) => table.map(({ value }) => value) });

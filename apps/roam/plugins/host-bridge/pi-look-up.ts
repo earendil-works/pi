@@ -11,7 +11,7 @@ import {
 	invalid,
 	type JsonValue,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Static,
 	str,
 } from "@earendil-works/pi-roam/v1";
@@ -28,7 +28,7 @@ const LookUpArgs = obj({
 });
 
 /** Contributes the command `pi-look-up` on `host`. */
-export function servePiLookUp(host: FacetHost<P4Principal>): void {
+export function servePiLookUp(host: FacetHost<PiRoamPrincipal>): void {
 	contribute(host, hostBridgePlugin.id("pi-look-up"), (self) => {
 		const relays = self.registry(PiRelays);
 		self.contribute(ServerCommands, {

@@ -8,7 +8,7 @@ import type {
 	Host,
 	KindName,
 	MessageData,
-	P4Principal,
+	PiRoamPrincipal,
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { thingsPlugin } from "./plugin.ts";
@@ -26,7 +26,7 @@ export type MoveOfferArgs = {
 	readonly workspace: WorkspaceId;
 	readonly kind: KindName;
 	readonly to: WorkspaceId;
-	readonly host: Host<P4Principal>;
+	readonly host: Host<PiRoamPrincipal>;
 };
 
 /** A workspace kind's plugin's option for moves of workspaces of `kinds` (see the file's head). */

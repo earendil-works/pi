@@ -10,7 +10,7 @@ import {
 	int,
 	method,
 	openStore,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	plugin,
 	Server,
@@ -29,9 +29,9 @@ const Writer = backupTestPlugin.local("writer", { version: 1, params: {}, member
  * A store with its outbox on and a writer of `Rows`, with `more` facets beside it: `add` commits one row; `close`
  * closes the host and the store.
  */
-export async function storeWithWriter(more: readonly PluginFacet<P4Principal>[] = []) {
+export async function storeWithWriter(more: readonly PluginFacet<PiRoamPrincipal>[] = []) {
 	const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(":memory:")), context, { outbox: true });
-	const host = createHost<P4Principal>({
+	const host = createHost<PiRoamPrincipal>({
 		address: Server(),
 		principal: { kind: "server" },
 		store,

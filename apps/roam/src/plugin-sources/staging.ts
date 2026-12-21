@@ -34,7 +34,7 @@ import {
 	sourceLabel,
 	symlinkName,
 } from "./source.ts";
-import { npmCandidates, npmViewWant, offerNeeds, PI_ROAM_PACKAGE, p4PeerRange, peerRangeFits } from "./versions.ts";
+import { npmCandidates, npmViewWant, offerNeeds, PI_ROAM_PACKAGE, peerRangeFits, piRoamPeerRange } from "./versions.ts";
 
 /** A plugin of a staged source as the preview shows it, by its final Chord name. */
 export type StagedPlugin = {
@@ -617,7 +617,7 @@ async function readPackages(
 		const fields = await packageJson(pkg.dir);
 		const name = typeof fields.name === "string" ? fields.name : relative(dirname(plugin.dir), pkg.dir) || ".";
 		hostDependency(fields, name, at);
-		const range = p4PeerRange(fields);
+		const range = piRoamPeerRange(fields);
 		if (typeof range === "object") throw new Refusal(`${name}: ${range.why}`);
 		if (range === undefined) warnings.push(`${name} declares no ${PI_ROAM_PACKAGE} peer range`);
 		else if (!peerRangeFits(range, at.pi.version)) {

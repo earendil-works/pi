@@ -11,7 +11,7 @@ import {
 	agentKind,
 	agentTool,
 	BACKGROUND_CONTEXT as context,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type SessionId,
 	sessionOf,
 	uuidv7,
@@ -70,7 +70,7 @@ async function session(): Promise<SessionId> {
 }
 
 /** Gives the session's agents Viewer at `workspace`, as the owner. */
-async function giveAgents(workspace: WorkspaceId, me: P4Principal): Promise<void> {
+async function giveAgents(workspace: WorkspaceId, me: PiRoamPrincipal): Promise<void> {
 	await t.host.root(
 		async (ctx) => {
 			const share = withTicks(await ctx.get(Workspace, { workspace }), "share")!;
@@ -82,7 +82,7 @@ async function giveAgents(workspace: WorkspaceId, me: P4Principal): Promise<void
 }
 
 /** What the composer's check answers for a mention of `session`, asked as `person` (the owner: Send). */
-async function check(session: SessionId, person: P4Principal): Promise<readonly string[]> {
+async function check(session: SessionId, person: PiRoamPrincipal): Promise<readonly string[]> {
 	return await h.host.root(
 		async (ctx) =>
 			withTicks(await ctx.get(Mentions, { session: h.session, conversation: ROOT_CONVERSATION }), "send")!.check(

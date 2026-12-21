@@ -14,7 +14,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	idOf,
 	isChordError,
-	type P4Principal,
+	type PiRoamPrincipal,
 	until,
 	type WithTicks,
 	type WorkspaceId,
@@ -30,7 +30,7 @@ const OTHER_HOST = fileURLToPath(new URL("../../../test/plugins/other-host/", im
 let t: TestServer;
 let pi: WorkspaceId;
 let address: PublicAddressId;
-let admin: P4Principal;
+let admin: PiRoamPrincipal;
 
 before(async () => {
 	t = await testServer({ plugins: [OTHER_HOST] }, context);
@@ -49,8 +49,8 @@ after(() => t?.close(context));
 
 /** The public address held as `principal`, with Edit, for `fn`; rejects without it. */
 function editing<T>(
-	principal: P4Principal,
-	fn: (edit: WithTicks<typeof PublicAddressKind.contract, ["edit"]>, ctx: Ctx<P4Principal>) => Promise<T>,
+	principal: PiRoamPrincipal,
+	fn: (edit: WithTicks<typeof PublicAddressKind.contract, ["edit"]>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 ): Promise<T> {
 	return t.host.root(
 		async (ctx) => {

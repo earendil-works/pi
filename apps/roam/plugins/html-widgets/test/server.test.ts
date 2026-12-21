@@ -21,7 +21,7 @@ import { fileURLToPath } from "node:url";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	until,
 	withAbortSignal,
@@ -297,13 +297,13 @@ const frameId = (name: string) => name as FrameId;
 
 /** Runs `fn` as `who` with frame `frame` of widget `widget` (version 1, seen from Pi) held open, and the widget. */
 function withFrame<T>(
-	who: P4Principal,
+	who: PiRoamPrincipal,
 	widget: WidgetId,
 	frame: FrameId,
 	fn: (
 		held: Reference<typeof WidgetFrame>,
 		ref: Reference<typeof WidgetKind.contract>,
-		ctx: Ctx<P4Principal>,
+		ctx: Ctx<PiRoamPrincipal>,
 	) => Promise<T>,
 ) {
 	return n.host.root(

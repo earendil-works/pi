@@ -17,7 +17,7 @@ import { setImmediate as tick } from "node:timers/promises";
 import { createHost, type HostError, type Link, memoryLinkPair, openStore, sqliteBackend } from "@earendil-works/chord";
 import { type Context, BACKGROUND_CONTEXT as context, withAbortSignal } from "@earendil-works/chord/context";
 import { openNodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
-import { contribute, defineFacet, type P4Principal, Session, until, WebScripts } from "@earendil-works/pi-roam/v1";
+import { contribute, defineFacet, type PiRoamPrincipal, Session, until, WebScripts } from "@earendil-works/pi-roam/v1";
 import {
 	type HttpRequest,
 	LinkOpened,
@@ -56,7 +56,7 @@ import { warmWorkers } from "./worker-cache.ts";
 async function hostWith(t: TestContext, plugins: Readonly<Record<string, ReturnType<typeof defineFacet>>>) {
 	const errors: HostError[] = [];
 	const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(":memory:")), context);
-	const host = createHost<P4Principal>({ store, onError: (error) => errors.push(error) });
+	const host = createHost<PiRoamPrincipal>({ store, onError: (error) => errors.push(error) });
 	t.after(async () => {
 		await host.close(context);
 		await store.close(context);

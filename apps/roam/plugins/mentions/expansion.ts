@@ -22,7 +22,7 @@ import {
 	invalid,
 	isChordError,
 	type JsonValue,
-	type P4Principal,
+	type PiRoamPrincipal,
 	reportError,
 	withCancel,
 } from "@earendil-works/pi-roam/v1";
@@ -86,7 +86,7 @@ export function expandAt(open: OpenHarness, objects: SessionObjects, conversatio
 }
 
 /** Serves `Expansion` on the session's worker. */
-export function serveExpansion(host: FacetHost<P4Principal>): void {
+export function serveExpansion(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(Expansion, (_params, self) => {
 		const harness = self.registry(SessionHarness);
 		const expanders = self.registry(MentionExpanders);
@@ -140,7 +140,7 @@ export function serveExpansion(host: FacetHost<P4Principal>): void {
 }
 
 /** Where the types expand: at `at`, as the agents in call scopes of the session's worker's `host`. */
-type AsAgents = { readonly at: ExpandAt; readonly host: Host<P4Principal> };
+type AsAgents = { readonly at: ExpandAt; readonly host: Host<PiRoamPrincipal> };
 
 /**
  * `said` as the slash rewrite `rewrite` gives it, as the agents (`agents`: in a call scope of its own) until

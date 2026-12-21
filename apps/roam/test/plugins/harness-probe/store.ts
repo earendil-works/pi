@@ -10,7 +10,7 @@ import {
 	method,
 	nul,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	queries,
 	query,
 	union,
@@ -41,7 +41,7 @@ const Rows = harnessProbePlugin.table("rows", {
 });
 
 /** Serves `CounterStore` on `host`. */
-export function serveStore(host: FacetHost<P4Principal>): void {
+export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(CounterStore, (_params, self) => {
 		const rows = self.table(Rows);
 		return {

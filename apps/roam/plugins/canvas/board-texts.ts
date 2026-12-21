@@ -17,7 +17,7 @@ import {
 	deny,
 	type FacetHost,
 	forbidden,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 } from "@earendil-works/pi-roam/v1";
 import { callerKey, callerOfPrincipal, Gives } from "@earendil-works/pi-roam/v1/server";
@@ -29,7 +29,7 @@ import { CanvasStore } from "./store.ts";
 export const BoardTexts = canvasPlugin.textServer(BoardKind, BoardText, { maxLength: 2_000 });
 
 /** Serves `BoardTextView` on `host`: a text item's words for an editor (see the file's head). */
-export function serveBoardTexts(host: FacetHost<P4Principal>): void {
+export function serveBoardTexts(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(
 		BoardTextView,
 		({ workspace, board, item }, principal, _admitted, self) => {
@@ -75,7 +75,7 @@ async function copied(
 	board: BoardId,
 	item: ItemId,
 	words: string,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<void> {
 	if (words === "") return;
 	await store.change({ board, changes: [{ item, text: words }] }, ctx);
@@ -91,7 +91,7 @@ export async function retexted(
 	item: ItemId,
 	words: string,
 	caller: Caller,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<boolean> {
 	const before = await store.textOf({ board, item }, ctx);
 	if (before === null) return false;
@@ -108,7 +108,7 @@ export async function retexted(
 }
 
 /** Retires the texts of `items` on board `board` (an erase, a clear): safe for items that had none. */
-export async function retired(board: BoardId, items: readonly ItemId[], ctx: Ctx<P4Principal>): Promise<void> {
+export async function retired(board: BoardId, items: readonly ItemId[], ctx: Ctx<PiRoamPrincipal>): Promise<void> {
 	for (const item of items) await BoardTexts.retire(board, item, ctx);
 }
 
@@ -117,7 +117,7 @@ const OPEN: Admission<Record<string, never>> = allow({});
 const NO_LOOK: Admission<never> = deny("canvas: no access to this board");
 
 /** `BoardTextView`'s admission: a person or a session's agents who may look at the board where they see it. */
-const reader: Admit<typeof BoardTextView, P4Principal> = ({ workspace, board }, principal, self) => {
+const reader: Admit<typeof BoardTextView, PiRoamPrincipal> = ({ workspace, board }, principal, self) => {
 	if (principal.kind === "server") return constant(NO_LOOK);
 	const { answers } = self.get(Gives, { workspace, callerKey: callerKey(principal) });
 	return self.derive([answers], ([given]) => {

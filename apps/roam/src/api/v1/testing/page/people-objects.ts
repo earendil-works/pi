@@ -24,9 +24,9 @@ import {
 	method,
 	obj,
 	oneOf,
-	type P4Principal,
 	Person,
 	PersonId,
+	type PiRoamPrincipal,
 	str,
 	ThingId,
 	WorkspaceId,
@@ -170,7 +170,7 @@ const GroupSeeds = standInsPlugin.local("group-seeds", {
 
 /** Serves the things layer's people lists from `model` on `host`, their methods through `calls`. */
 export function servePeople(
-	host: FacetHost<P4Principal>,
+	host: FacetHost<PiRoamPrincipal>,
 	model: StandInModel,
 	calls: StandInCalls,
 	containers: ReadonlySet<KindName>,
@@ -353,7 +353,7 @@ export function servePeople(
 }
 
 /** The lists' sources: each one of the model's answers, ordered. */
-function serveSources(host: FacetHost<P4Principal>, model: StandInModel, containers: ReadonlySet<KindName>): void {
+function serveSources(host: FacetHost<PiRoamPrincipal>, model: StandInModel, containers: ReadonlySet<KindName>): void {
 	host.serve(ShareRows, ({ workspace, thing }, self) => ({
 		// A thing's parties when one is asked (`""`: none), else the place's.
 		rows: model.sharing(workspace, thing).ordered(self),

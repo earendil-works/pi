@@ -29,7 +29,7 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	type ThingId,
 	until,
@@ -79,7 +79,7 @@ const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const S1 = ids.session("s1");
 
 /** The session's worker. */
-const WORKER: P4Principal = { kind: "worker", session: S1 };
+const WORKER: PiRoamPrincipal = { kind: "worker", session: S1 };
 
 /** A held machine as a test names it: its thing, its kind, and the grant as published (the reference's by default). */
 type Holding = {
@@ -91,7 +91,7 @@ type Holding = {
 let n: KindServer<typeof ThisDevice>;
 let s1: WorkspaceId;
 let device: ThingId;
-const workers: TestedPlugin<P4Principal>[] = [];
+const workers: TestedPlugin<PiRoamPrincipal>[] = [];
 
 beforeEach(async () => {
 	n = await kindServer({ name: "pi.environments", root: ROOT, server: environmentsServer }, ThisDevice, context, [
@@ -119,16 +119,16 @@ async function oneThing(except = ""): Promise<ThingId> {
  * `SessionHarness` (`harness`: none open by default, as before it opens).
  */
 async function worker(
-	stubs: readonly PluginFacet<P4Principal>[] = [],
-	harness: PluginFacet<P4Principal> = harnessAt(undefined),
-): Promise<TestedPlugin<P4Principal>> {
+	stubs: readonly PluginFacet<PiRoamPrincipal>[] = [],
+	harness: PluginFacet<PiRoamPrincipal> = harnessAt(undefined),
+): Promise<TestedPlugin<PiRoamPrincipal>> {
 	const built = await testPlugin(ROOT, { kind: "worker", session: S1, stubs: [harness, ...stubs] }, context);
 	workers.push(built);
 	return built;
 }
 
 /** The interface-wide part for `pi.environments.machine` the worker contributes. */
-async function machinePartOf(built: TestedPlugin<P4Principal>) {
+async function machinePartOf(built: TestedPlugin<PiRoamPrincipal>) {
 	const parts = await until(
 		await built.host.registry(InterfaceHarnessParts, context),
 		(table) => table.has(MachineV1.name),
@@ -144,9 +144,9 @@ async function machinePartOf(built: TestedPlugin<P4Principal>) {
  * given for them (a conversation's location is what Durable asks the part's `env` with).
  */
 async function giving<T>(
-	built: TestedPlugin<P4Principal>,
+	built: TestedPlugin<PiRoamPrincipal>,
 	holdings: readonly Holding[],
-	fn: (part: HarnessPart, ctx: Ctx<P4Principal>, held: readonly InterfaceHeld<typeof MachineV1>[]) => Promise<T>,
+	fn: (part: HarnessPart, ctx: Ctx<PiRoamPrincipal>, held: readonly InterfaceHeld<typeof MachineV1>[]) => Promise<T>,
 ): Promise<T> {
 	const part = await machinePartOf(built);
 	return n.host.root(
@@ -195,7 +195,7 @@ function rendered(
  * The harness plugin's kinds' parts' registries and its `SessionHarness`: with `location`, an open harness whose every
  * conversation works there; none open without.
  */
-function harnessAt(location: HarnessLocation | undefined): PluginFacet<P4Principal> {
+function harnessAt(location: HarnessLocation | undefined): PluginFacet<PiRoamPrincipal> {
 	return {
 		name: "pi.harness",
 		facet: defineFacet((host, self) => {
@@ -212,7 +212,11 @@ function harnessAt(location: HarnessLocation | undefined): PluginFacet<P4Princip
 const at = (machine: ThingId, folder: string): HarnessLocation => ({ machine, folder: ids.folder(folder) });
 
 /** Starts programs where `env` runs, through `built`'s starter. */
-async function starting(built: TestedPlugin<P4Principal>, env: ExecutionEnv | undefined, ctx: Ctx<P4Principal>) {
+async function starting(
+	built: TestedPlugin<PiRoamPrincipal>,
+	env: ExecutionEnv | undefined,
+	ctx: Ctx<PiRoamPrincipal>,
+) {
 	assert.ok(env !== undefined, "an environment to start in");
 	const starter = (await built.host.registry(MachineProcesses, context)).value;
 	return (options: MachineProcessOptions) => starter.start(env, options, ctx);
@@ -230,7 +234,7 @@ describe("the worker facet", () => {
 	});
 
 	it("keeps the first environment of a kind by plugin name and reports the second", async () => {
-		const duplicate: PluginFacet<P4Principal> = {
+		const duplicate: PluginFacet<PiRoamPrincipal> = {
 			name: "zz-duplicate",
 			facet: defineFacet((_host, self) => {
 				self.contribute(MachineEnvs, [
@@ -386,7 +390,11 @@ describe("programs", () => {
 });
 
 /** Sends requests from where `env` runs, through `built`'s fetcher. */
-async function fetching(built: TestedPlugin<P4Principal>, env: ExecutionEnv | undefined, ctx: Ctx<P4Principal>) {
+async function fetching(
+	built: TestedPlugin<PiRoamPrincipal>,
+	env: ExecutionEnv | undefined,
+	ctx: Ctx<PiRoamPrincipal>,
+) {
 	assert.ok(env !== undefined, "an environment to send from");
 	return (await built.host.registry(MachineFetches, context)).value.fetch(env, ctx);
 }
@@ -516,7 +524,7 @@ describe("This device's modes on the worker", () => {
 	const WINDOWS = process.platform === "win32";
 
 	/** The parent process of a shell `env` runs a command in: this process (Node), or the worker's daemon. */
-	async function parentOf(env: ExecutionEnv, ctx: Ctx<P4Principal>): Promise<number> {
+	async function parentOf(env: ExecutionEnv, ctx: Ctx<PiRoamPrincipal>): Promise<number> {
 		const output: string[] = [];
 		const ran = await env.exec("echo $PPID", { onOutput: (text) => output.push(text) }, ctx);
 		assert.ok(ran.ok && ran.value.exitCode === 0);
@@ -524,7 +532,7 @@ describe("This device's modes on the worker", () => {
 	}
 
 	/** The parent process of a program started where `env` runs: this process (Node), or the worker's daemon. */
-	async function programParent(built: TestedPlugin<P4Principal>, env: ExecutionEnv, ctx: Ctx<P4Principal>) {
+	async function programParent(built: TestedPlugin<PiRoamPrincipal>, env: ExecutionEnv, ctx: Ctx<PiRoamPrincipal>) {
 		const start = await starting(built, env, ctx);
 		let output = "";
 		const program = await start({
@@ -538,7 +546,7 @@ describe("This device's modes on the worker", () => {
 	}
 
 	/** A program started where `env` runs that runs until it is killed. */
-	async function lasting(built: TestedPlugin<P4Principal>, env: ExecutionEnv, ctx: Ctx<P4Principal>) {
+	async function lasting(built: TestedPlugin<PiRoamPrincipal>, env: ExecutionEnv, ctx: Ctx<PiRoamPrincipal>) {
 		return (await starting(built, env, ctx))({ argv: ["sleep", "1000"], onStdout: () => {} });
 	}
 

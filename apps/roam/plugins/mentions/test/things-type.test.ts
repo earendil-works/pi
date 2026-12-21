@@ -15,7 +15,7 @@ import {
 	agentKind,
 	type Contract,
 	BACKGROUND_CONTEXT as context,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type ThingId,
 	type ThingKind,
 	uuidv7,
@@ -122,7 +122,7 @@ async function make<C extends Contract, F>(
 async function check(
 	Kind: { readonly name: string },
 	things: readonly ThingId[],
-	person: P4Principal,
+	person: PiRoamPrincipal,
 ): Promise<readonly string[]> {
 	return await h.host.root(
 		async (ctx) =>

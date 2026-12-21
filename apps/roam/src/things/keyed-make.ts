@@ -26,7 +26,7 @@ import {
 	type Ctx,
 	invalid,
 	type KindName,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type ThingId,
 	until,
 	type Watchable,
@@ -47,7 +47,7 @@ export type KeyedRun =
  * A keyed make's step on a live thing of its id, under the claim: answered (`"live"`, changed or not), or gone
  * meanwhile (`"gone"`: the id's row is read again).
  */
-export type LiveStep = (thing: ThingId, ctx: Ctx<P4Principal>) => Promise<"live" | "gone">;
+export type LiveStep = (thing: ThingId, ctx: Ctx<PiRoamPrincipal>) => Promise<"live" | "gone">;
 
 /** A plain keyed make's live step: the live thing is answered as it is. */
 export const ANSWER_LIVE: LiveStep = async () => "live";
@@ -62,7 +62,7 @@ export type KeyedStore = {
 	/** The unsettled runs of each of the store's jobs keyed by a thing's id (`making`, `made`, `retire`). */
 	readonly runs: readonly Watchable<readonly KeyedRun[]>[];
 	/** Where thing `thing`'s row is on disk now (see `Standing`). */
-	standing(thing: ThingId, ctx: Ctx<P4Principal>): Promise<Standing>;
+	standing(thing: ThingId, ctx: Ctx<PiRoamPrincipal>): Promise<Standing>;
 };
 
 /**
@@ -91,7 +91,7 @@ export class KeyedMakes {
 		key: string,
 		makeAt: (thing: ThingId) => Promise<unknown>,
 		live: LiveStep,
-		ctx: Ctx<P4Principal>,
+		ctx: Ctx<PiRoamPrincipal>,
 	): Promise<ThingId> {
 		const thing = derivedId(this.#store.pi(), kind, key);
 		await this.#claim(thing, ctx);
@@ -106,7 +106,7 @@ export class KeyedMakes {
 	 * Takes the claim on `thing`: at once while none holds it, else once the makes before this one ended; a make whose
 	 * `ctx` is cancelled while it waits leaves the line and holds nothing.
 	 */
-	async #claim(thing: ThingId, ctx: Ctx<P4Principal>): Promise<void> {
+	async #claim(thing: ThingId, ctx: Ctx<PiRoamPrincipal>): Promise<void> {
 		const waiting = this.#claims.get(thing);
 		if (waiting === undefined) {
 			this.#claims.set(thing, new Set());
@@ -149,7 +149,7 @@ export class KeyedMakes {
 		thing: ThingId,
 		makeAt: (thing: ThingId) => Promise<unknown>,
 		live: LiveStep,
-		ctx: Ctx<P4Principal>,
+		ctx: Ctx<PiRoamPrincipal>,
 	): Promise<ThingId> {
 		for (;;) {
 			switch (await this.#store.standing(thing, ctx)) {
@@ -170,7 +170,7 @@ export class KeyedMakes {
 	}
 
 	/** Resolves once no run of the store's jobs keyed by `thing` is unsettled. */
-	async #settled(thing: ThingId, ctx: Ctx<P4Principal>): Promise<void> {
+	async #settled(thing: ThingId, ctx: Ctx<PiRoamPrincipal>): Promise<void> {
 		const keyed = (runs: readonly KeyedRun[]) => runs.some((run) => run.phase !== "blocked" && run.key === thing);
 		// A run's `finish` may start another one keyed by the id in its commit (an abandoned `making` starts the
 		// retirement): asked again until none is unsettled.

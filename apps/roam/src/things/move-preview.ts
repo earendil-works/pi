@@ -17,7 +17,7 @@ import {
 	type Context,
 	deny,
 	type FacetHost,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Watchable,
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
@@ -49,7 +49,7 @@ const MoveReported = thingsPlugin.local("move-reported", {
 const MOVE_REPORT_READS = thingsPlugin.id("move-report-reads");
 
 /** Serves `MovePreview` on `host` over its source object `MoveReported` (see the file's head). */
-export function serveMovePreview(host: FacetHost<P4Principal>): void {
+export function serveMovePreview(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(MoveReported, ({ parent, workspace, to, callerKey: key }, self) => {
 		const handles = self.registry(AccessHandles);
 		// As a list's source: a store object that ended ends the attachment, the next store's handle attaches again.
@@ -110,7 +110,7 @@ function admitMover(
 		workspace,
 		to,
 	}: { readonly parent: WorkspaceId; readonly workspace: WorkspaceId; readonly to: WorkspaceId },
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	self: AdmitSelf,
 ): Watchable<Admission<Record<string, never>>> {
 	const key = callerKey(principal);

@@ -11,7 +11,7 @@
 import { defineFacet, type Facet } from "@earendil-works/chord";
 import type { Context } from "@earendil-works/chord/context";
 import { Authenticators, type HttpRequest } from "@earendil-works/chord/http";
-import type { P4Principal, PluginName, Rung, SignInId, WorkspaceId } from "@earendil-works/pi-roam/v1";
+import type { PiRoamPrincipal, PluginName, Rung, SignInId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { newToken } from "@earendil-works/pi-roam/v1/server";
 import { ThingsStore } from "../../../things/contract.server.ts";
 import type { PagePerson } from "./open-page.ts";
@@ -55,24 +55,24 @@ export function person(
 /** A test server's sign-ins. */
 export type TestSignIns = {
 	/** The facet the test server loads. */
-	readonly facet: Facet<P4Principal>;
+	readonly facet: Facet<PiRoamPrincipal>;
 	/** A new token that authenticates as `principal` for the server's life; none once it stopped. */
-	issue(principal: P4Principal): string;
+	issue(principal: PiRoamPrincipal): string;
 	/** The server stopped: every token ends, and its principal is let go. */
 	close(): void;
 };
 
 /** New sign-ins for one test server: tokens live as long as it does. */
 export function testSignIns(): TestSignIns {
-	const issued = new Map<string, P4Principal>();
+	const issued = new Map<string, PiRoamPrincipal>();
 	let closed = false;
-	const principalOf = (request: HttpRequest): P4Principal | undefined => {
+	const principalOf = (request: HttpRequest): PiRoamPrincipal | undefined => {
 		const header = request.headers.get("authorization");
 		const token = header === null ? undefined : /^Bearer\s+(\S+)$/i.exec(header)?.[1];
 		return token === undefined ? undefined : issued.get(token);
 	};
 	// A test's tokens are never revoked: a link stays until it or the server closes (the base records it).
-	const facet = defineFacet<P4Principal>((_host, self) => self.contribute(Authenticators, principalOf));
+	const facet = defineFacet<PiRoamPrincipal>((_host, self) => self.contribute(Authenticators, principalOf));
 	return {
 		facet,
 		issue: (principal) => {

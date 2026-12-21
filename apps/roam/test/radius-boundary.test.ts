@@ -13,7 +13,7 @@ import { join, relative } from "node:path";
 import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
-const P4 = fileURLToPath(new URL("..", import.meta.url));
+const ROAM = fileURLToPath(new URL("..", import.meta.url));
 
 /** The folders whose code must not name Radius. */
 const FOLDERS = ["src", "plugins/sign-in", "plugins/things"];
@@ -55,8 +55,8 @@ describe("Radius in its plugin alone", () => {
 	it("is named by no code of the base, the sign-in plugin or the things plugin but the files listed", async () => {
 		const naming: string[] = [];
 		for (const folder of FOLDERS) {
-			for (const path of await codeFiles(join(P4, folder))) {
-				const file = relative(P4, path);
+			for (const path of await codeFiles(join(ROAM, folder))) {
+				const file = relative(ROAM, path);
 				if (KNOWN.has(file)) continue;
 				const lines = (await readFile(path, "utf8")).split("\n");
 				lines.forEach((line, at) => {

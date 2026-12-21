@@ -3,7 +3,7 @@
 // plugin's step for removed persons; `worldWithEngine` catches the store's live World.
 
 import { mock } from "node:test";
-import { type Context, defineFacet, type P4Principal, type PluginFacet } from "@earendil-works/pi-roam/v1";
+import { type Context, defineFacet, type PiRoamPrincipal, type PluginFacet } from "@earendil-works/pi-roam/v1";
 import { PersonsRemoved } from "@earendil-works/pi-roam/v1/server";
 import { type ThingsHost, type ThingsHostOptions, thingsHost } from "../../src/api/v1/testing/things-host.ts";
 import { AccessHandles } from "../../src/things/contract.server.ts";
@@ -23,16 +23,16 @@ export {
 /** A things host (`thingsHost`) with the test kinds (`BOARD`, `SPACES`) loaded before `more`. */
 export function world(
 	context: Context,
-	more: readonly PluginFacet<P4Principal>[] = [],
+	more: readonly PluginFacet<PiRoamPrincipal>[] = [],
 	options: ThingsHostOptions = {},
 ): Promise<ThingsHost> {
 	return thingsHost(context, [BOARD, SPACES, ...more], options);
 }
 
 /** A stand-in for the sign-in plugin's step for removed persons (`PersonsRemoved`): the persons it ended, in order. */
-export function personsRemovedStub(): { readonly plugin: PluginFacet<P4Principal>; readonly ended: string[] } {
+export function personsRemovedStub(): { readonly plugin: PluginFacet<PiRoamPrincipal>; readonly ended: string[] } {
 	const ended: string[] = [];
-	const plugin: PluginFacet<P4Principal> = {
+	const plugin: PluginFacet<PiRoamPrincipal> = {
 		name: "test-persons-removed",
 		facet: defineFacet((_host, self) =>
 			self.contribute(PersonsRemoved, async (persons) => {
@@ -49,7 +49,7 @@ export function personsRemovedStub(): { readonly plugin: PluginFacet<P4Principal
  */
 export async function worldWithEngine(
 	context: Context,
-	more: readonly PluginFacet<P4Principal>[] = [],
+	more: readonly PluginFacet<PiRoamPrincipal>[] = [],
 	options: ThingsHostOptions = {},
 ): Promise<{ readonly w: ThingsHost; readonly engine: TheWorld }> {
 	const w = await world(context, more, options);

@@ -21,7 +21,7 @@ import {
 	defineFacet,
 	isChordError,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	plugin,
 	type Reference,
@@ -1400,7 +1400,7 @@ const held = (thing: string): HeldThing => ({ thing }) as unknown as HeldThing;
 const hookWorld = (
 	Kind: { readonly name: string },
 	things: readonly HeldThing[],
-	facets: readonly PluginFacet<P4Principal>[],
+	facets: readonly PluginFacet<PiRoamPrincipal>[],
 ) =>
 	harnessWorld(context, {
 		holding: holdingOf({ [ModelProviderKind.name]: [PROVIDER], [Kind.name]: things }),

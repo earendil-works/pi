@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	until,
 	type WorkspaceId,
@@ -45,9 +45,9 @@ export type E2eWorld = {
 	readonly t: TestServer;
 	readonly h: TestHarness;
 	readonly workspace: WorkspaceId;
-	readonly owner: Extract<P4Principal, { kind: "person" }>;
+	readonly owner: Extract<PiRoamPrincipal, { kind: "person" }>;
 	/** Runs `fn` with the owner's `SshDraft`. */
-	drafting<T>(fn: (draft: Reference<typeof SshDraft>, ctx: Ctx<P4Principal>) => Promise<T>): Promise<T>;
+	drafting<T>(fn: (draft: Reference<typeof SshDraft>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>): Promise<T>;
 	/** Runs Test connection as the owner (in the world's workspace) and waits for its end: its last state. */
 	test(args: TestArgs): Promise<TestRun>;
 	/** Makes an SSH host named `name` as the owner with `input`. */

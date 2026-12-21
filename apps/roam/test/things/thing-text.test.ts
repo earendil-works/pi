@@ -23,7 +23,7 @@ import {
 	method,
 	obj,
 	opt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	participant,
 	plugin,
 	type Reference,
@@ -177,7 +177,7 @@ async function padOfBoth(): Promise<ThingId> {
 }
 
 /** Session `name`'s agents, Participants on `thing`: their principal (their session a place under Pi, named `name`). */
-async function agentOn(thing: ThingId, name: string): Promise<P4Principal> {
+async function agentOn(thing: ThingId, name: string): Promise<PiRoamPrincipal> {
 	const workspace = await k.things.makeWorkspace(
 		{ kind: Place.name, workspace: k.pi, name, input: {}, by: BY },
 		context,
@@ -192,7 +192,7 @@ async function agentOn(thing: ThingId, name: string): Promise<P4Principal> {
 type Editor = { session: TextSession; doc: Text; cursors: ShownCursor[]; refused: unknown[] };
 
 /** Opens an editor on `ref`: a session sending once per turn of the event loop. */
-async function editorOn(ref: Reference<typeof Pad.contract>, ctx: Ctx<P4Principal>): Promise<Editor> {
+async function editorOn(ref: Reference<typeof Pad.contract>, ctx: Ctx<PiRoamPrincipal>): Promise<Editor> {
 	const editor = {} as Editor;
 	editor.cursors = [];
 	editor.refused = [];
@@ -234,7 +234,7 @@ function type(editor: Editor, from: number, to: number, insert: string): void {
 }
 
 /** Waits until every editor has nothing pending and shows `text` (the owner's, read through the first one). */
-async function settled(editors: readonly Editor[], ref: Reference<typeof Pad.contract>, ctx: Ctx<P4Principal>) {
+async function settled(editors: readonly Editor[], ref: Reference<typeof Pad.contract>, ctx: Ctx<PiRoamPrincipal>) {
 	// The sessions' state is no watchable: polled.
 	await eventually(() => editors.every((editor) => !editor.session.pending), Boolean);
 	const owner = await textNow(ref, ctx);
@@ -246,7 +246,7 @@ async function settled(editors: readonly Editor[], ref: Reference<typeof Pad.con
 }
 
 /** The owner's text now, through a fresh snapshot. */
-async function textNow(ref: Reference<typeof Pad.contract>, ctx: Ctx<P4Principal>): Promise<string> {
+async function textNow(ref: Reference<typeof Pad.contract>, ctx: Ctx<PiRoamPrincipal>): Promise<string> {
 	return (await ref.textOpen!({}, ctx)).snapshot.text;
 }
 

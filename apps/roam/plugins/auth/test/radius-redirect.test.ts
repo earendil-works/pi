@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type P4Principal, until } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, type PiRoamPrincipal, until } from "@earendil-works/pi-roam/v1";
 import { type Attempt, CredentialSignIn, flowOf } from "@earendil-works/pi-roam/v1/auth";
 import { builtInKindOf } from "@earendil-works/pi-roam/v1/providers";
 import { CredentialSignIns, OAUTH_CALLBACK_PATH } from "@earendil-works/pi-roam/v1/server/auth";
@@ -17,7 +17,7 @@ const RADIUS = flowOf(builtInKindOf("radius")!);
 
 let radius: StandInRadius;
 let pi: TestServer;
-let ann: Extract<P4Principal, { kind: "person" }>;
+let ann: Extract<PiRoamPrincipal, { kind: "person" }>;
 let gatewayBefore: string | undefined;
 
 beforeEach(async () => {

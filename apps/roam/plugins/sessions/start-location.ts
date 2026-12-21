@@ -9,7 +9,7 @@ import {
 	type Ctx,
 	type IdOf,
 	invalid,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Source,
 	type ThingId,
 	type WorkspaceId,
@@ -49,7 +49,7 @@ const NOWHERE: Started = { location: { kind: "nowhere" }, requires: [] };
 /** Resolves where a session made in `parent` by `by` starts (see the file's head). */
 export async function startLocation(
 	{ parent, session, asked, preset, by }: StartAsked,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<Started> {
 	const caller = callerOf(by);
 	const things = await ctx.get(Things, {});
@@ -100,7 +100,7 @@ async function scratchOn(
 	machine: MachineId,
 	session: WorkspaceId,
 	requires: readonly Requirement[],
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<Started | undefined> {
 	const folder = await machineScratch(parent, machine, session, ctx);
 	return folder === null ? undefined : { location: { kind: "scratch", location: { machine, folder } }, requires };

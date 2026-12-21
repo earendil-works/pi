@@ -2,7 +2,7 @@
 // turning the switch back on restores its id and saved model choices work again. Neither turning it off nor deleting
 // it by hand touches the Pi's sign-in or a Radius model provider with its own sign-in.
 
-import { bool, contribute, type FacetHost, method, obj, type P4Principal } from "@earendil-works/pi-roam/v1";
+import { bool, contribute, type FacetHost, method, obj, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { builtInKindOf, ProviderId } from "@earendil-works/pi-roam/v1/providers";
 import { LockedKeeps, makeThing, Things, thingIdFor } from "@earendil-works/pi-roam/v1/server";
 import { RadiusAccount, RadiusModels } from "./contract.ts";
@@ -56,7 +56,7 @@ const V1_KEY = radiusPlugin.id("models");
 export const MODELS_KEY = "models";
 
 /** Keeps Radius's models in Global while the switch is on. */
-export function serveProviderSync(host: FacetHost<P4Principal>): void {
+export function serveProviderSync(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(ProviderSync, (_params, self) => {
 		const things = self.get(Things, {});
 		const kept = self.document(ModelsSwitch);

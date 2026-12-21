@@ -13,7 +13,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	PluginError,
 	type PluginFacet,
 	plugin,
@@ -48,7 +48,7 @@ import { VaultMigration } from "../vault-migration.ts";
 
 const testNames = plugin("test");
 
-const SECRETS: PluginFacet<P4Principal> = { name: "pi.secrets", facet: secretsServer };
+const SECRETS: PluginFacet<PiRoamPrincipal> = { name: "pi.secrets", facet: secretsServer };
 const BY = { kind: "plugin", plugin: ids.plugin("test.maker") } as const;
 const FIRST = Uint8Array.from({ length: 113 }, (_, index) => (97 * index + 71) & 255);
 const SECOND = Uint8Array.from({ length: 127 }, (_, index) => (59 * index + 19) & 255);
@@ -61,7 +61,7 @@ const ERROR_MESSAGES = {
 	"vault-failed": { text: "Secret vault failed", message: messages.message("vaultFailed") },
 } as const;
 
-function runtime(dataDir: string): PluginFacet<P4Principal> {
+function runtime(dataDir: string): PluginFacet<PiRoamPrincipal> {
 	return {
 		name: "pi.server",
 		facet: defineFacet((host) =>
@@ -127,7 +127,7 @@ function custodian(t: TestContext) {
 
 async function setup(
 	t: TestContext,
-	more: readonly PluginFacet<P4Principal>[] = [],
+	more: readonly PluginFacet<PiRoamPrincipal>[] = [],
 	options: Pick<WorldOptions, "reloadDrainTimeout"> = {},
 ) {
 	const root = await mkdtemp(join(tmpdir(), "p4-secrets-operations-"));
@@ -249,7 +249,7 @@ function secretMakingPlugin(
 	deleted: ((thing: ThingId) => Promise<void>) | undefined = undefined,
 ) {
 	const kind = plugin(`p4-test-${name}`).thing(name, { version: 1, ticks: {} });
-	const facet: PluginFacet<P4Principal> = {
+	const facet: PluginFacet<PiRoamPrincipal> = {
 		name: `p4-test-${name}`,
 		facet: defineFacet((host) =>
 			thingServer(host, kind, {
@@ -455,7 +455,7 @@ describe("Secrets operations", () => {
 			leaf: false,
 			input: obj({}),
 		});
-		const plugin: PluginFacet<P4Principal> = {
+		const plugin: PluginFacet<PiRoamPrincipal> = {
 			name: "p4-test-secret-making-workspace",
 			facet: defineFacet((host) =>
 				workspaceServer(host, kind, {

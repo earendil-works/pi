@@ -31,7 +31,7 @@ import {
 	isChordError,
 	num,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	plugin,
 	type SessionId,
 	str,
@@ -233,7 +233,7 @@ afterEach(async () => {
 });
 
 /** Runs `fn` as `principal`, in a call scope on the worker. */
-function as<T>(principal: P4Principal, fn: (ctx: Ctx<P4Principal>) => Promise<T>): Promise<T> {
+function as<T>(principal: PiRoamPrincipal, fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>): Promise<T> {
 	return w.host.root(fn, context, { principal });
 }
 
@@ -247,7 +247,7 @@ const mention = (type: { readonly name: string }, subject: unknown, label: strin
 });
 
 /** Sends `parts` as `principal` with request id `requestId`; the input entry the main conversation got last. */
-async function send(principal: P4Principal, parts: SendPart[], requestId: string = uuidv7()): Promise<EntryRecord> {
+async function send(principal: PiRoamPrincipal, parts: SendPart[], requestId: string = uuidv7()): Promise<EntryRecord> {
 	faux.setResponses([fauxAssistantMessage("ok")]);
 	await as(principal, async (ctx) => {
 		const feed = withTicks(await ctx.get(AgentConversation, { session, conversation: ROOT_CONVERSATION }), "send");

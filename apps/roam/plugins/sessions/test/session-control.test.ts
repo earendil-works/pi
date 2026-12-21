@@ -21,7 +21,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	plugin,
 	type RequestId,
 	withCancel,
@@ -69,7 +69,7 @@ import { StopsDoc, stopConversation } from "../stop.ts";
 const CONTROL = { name: "pi.sessions", facet: defineFacet((host) => serveSessionControl(host)) };
 
 /** The server, the only caller `SessionControl` admits. */
-const SERVER: P4Principal = { kind: "server" };
+const SERVER: PiRoamPrincipal = { kind: "server" };
 
 /** A CI plugin's webhook speaking for no person. */
 const CI: InputAuthor = { kind: "plugin", plugin: ids.plugin("acme.ci"), name: "CI" };
@@ -86,12 +86,12 @@ beforeEach(async () => {
 afterEach(() => world.close(context));
 
 /** The session's `SessionControl`, held in `ctx`. */
-const holdControl = (ctx: Ctx<P4Principal>) => ctx.get(SessionControl, { session: world.session });
+const holdControl = (ctx: Ctx<PiRoamPrincipal>) => ctx.get(SessionControl, { session: world.session });
 
 /** Runs `fn` with the session's `SessionControl` held as `principal` (the server unless given). */
 function controlling<T>(
-	fn: (control: Awaited<ReturnType<typeof holdControl>>, ctx: Ctx<P4Principal>) => Promise<T>,
-	principal: P4Principal = SERVER,
+	fn: (control: Awaited<ReturnType<typeof holdControl>>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
+	principal: PiRoamPrincipal = SERVER,
 ): Promise<T> {
 	return world.host.root(async (ctx) => fn(await holdControl(ctx), ctx), context, { principal });
 }
@@ -140,7 +140,7 @@ async function stops(harness: OpenHarness): Promise<number> {
 describe("SessionControl's admission", () => {
 	it("admits the server only: a person or the session's worker is refused", async () => {
 		const session = world.session;
-		const send = (principal: P4Principal) =>
+		const send = (principal: PiRoamPrincipal) =>
 			controlling((control, ctx) => control.send({ text: "hi", author: SENDER, requestId: "r" }, ctx), principal);
 		await refused(send({ kind: "person", person: SENDER.person, name: SENDER.name }));
 		await refused(send({ kind: "worker", session }));
@@ -505,7 +505,7 @@ async function coldWorkerStop(
 	stop: (
 		opened: OpenHarness,
 		control: Awaited<ReturnType<typeof holdControl>>,
-		ctx: Ctx<P4Principal>,
+		ctx: Ctx<PiRoamPrincipal>,
 	) => Promise<unknown>,
 ): Promise<void> {
 	const Desk = plugin("test").thing("desk", { version: 1, ticks: {}, input: obj({}) });

@@ -6,7 +6,7 @@ import { after, before, describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	isChordError,
-	type P4Principal,
+	type PiRoamPrincipal,
 	Question,
 	RequestInbox,
 	type Rung,
@@ -18,7 +18,7 @@ import { ids, type TestThings, thingsStore, within } from "@earendil-works/pi-ro
 import { TestArea, TestSession } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
-type Person = Extract<P4Principal, { kind: "person" }>;
+type Person = Extract<PiRoamPrincipal, { kind: "person" }>;
 
 const BY = { kind: "plugin", plugin: ids.plugin("test.workspace-request") } as const;
 const ASK = { type: Question.name, input: { question: "Ship now?" }, why: "Release ready" };
@@ -117,7 +117,7 @@ describe("Workspace.raise", () => {
 			await store.makeWorkspace({ workspace, kind: TestSession.name, name: "Agent", input: {}, by: BY }, context),
 		);
 		await store.setRole({ workspace, party: { kind: "agent", session }, role: "admin", source: BY, by: BY }, context);
-		const principals: P4Principal[] = [{ kind: "server" }, { kind: "worker", session }];
+		const principals: PiRoamPrincipal[] = [{ kind: "server" }, { kind: "worker", session }];
 		for (const principal of principals) {
 			await w.host.root(
 				async (ctx) => {

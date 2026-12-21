@@ -11,7 +11,7 @@ import {
 	KindName,
 	type NativeWatchable,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginName,
 	type Static,
 	type StoreSelf,
@@ -80,7 +80,7 @@ export type LifecycleStore = {
 	/** The owners' steps for a deleted thing's records (`ThingCleanups`), by owner. */
 	readonly cleanups: NativeWatchable<ReadonlyMap<string, TableItem<ThingCleanup>>>;
 	/** The plugins owning a record of `thing`, committed or not. */
-	recordOwners(thing: ThingId, context: Ctx<P4Principal>): Promise<readonly PluginName[]>;
+	recordOwners(thing: ThingId, context: Ctx<PiRoamPrincipal>): Promise<readonly PluginName[]>;
 	/** The incarnation of this process (the store's own context's, `incarnationOf`). */
 	incarnation(): string;
 	/** The process's running calls (`calls.ts`): what a try waits for before it runs again. */
@@ -94,11 +94,11 @@ export type Lifecycle = {
 	/** In `tx`: the run starts with its commit (both or neither). */
 	retireIn(tx: Tx, row: RetireArgs): void;
 	/** On its own (a refused make's undo): the run's start committed when this resolves. */
-	retire(row: RetireArgs, ctx: Ctx<P4Principal>): Promise<void>;
+	retire(row: RetireArgs, ctx: Ctx<PiRoamPrincipal>): Promise<void>;
 };
 
 /** Declares the things store's `pi.things.retire` job on `self` (see the file's head). */
-export function serveLifecycle(self: StoreSelf<P4Principal>, store: LifecycleStore): Lifecycle {
+export function serveLifecycle(self: StoreSelf<PiRoamPrincipal>, store: LifecycleStore): Lifecycle {
 	const job: JobHandle<RetireArgs, unknown, unknown> = self.job(Retire, {
 		run: async (row, ctx) => {
 			await passCrashGate(row.crashedIn, (gate) => untilRetirementCodeChange(row, store, gate), ctx);
@@ -128,7 +128,7 @@ export function serveLifecycle(self: StoreSelf<P4Principal>, store: LifecycleSto
  * One run of `row`'s retirement: its kind's `deleted` (looked up as it is called, waited for while no plugin registers
  * the kind), then each record owner's cleanup (waited for until its plugin contributes it).
  */
-async function retireOnce(row: RetireArgs, store: LifecycleStore, ctx: Ctx<P4Principal>): Promise<void> {
+async function retireOnce(row: RetireArgs, store: LifecycleStore, ctx: Ctx<PiRoamPrincipal>): Promise<void> {
 	// The hook looked up as it is called: its plugin may reload meanwhile.
 	const now = await untilRegistered(
 		store.hooks,
@@ -155,7 +155,11 @@ async function retireOnce(row: RetireArgs, store: LifecycleStore, ctx: Ctx<P4Pri
  * of the thing, another contribution than now (compared by value: a registry composes new entries for unchanged
  * contributors, and another plugin's reload changes nothing here). The losing wait ends with it.
  */
-async function untilRetirementCodeChange(row: RetireArgs, store: LifecycleStore, ctx: Ctx<P4Principal>): Promise<void> {
+async function untilRetirementCodeChange(
+	row: RetireArgs,
+	store: LifecycleStore,
+	ctx: Ctx<PiRoamPrincipal>,
+): Promise<void> {
 	// As a thing's id: a workspace holds no records, so for one this finds no owner.
 	const owners = await store.recordOwners(row.thing as ThingId, ctx);
 	const hook = store.hooks.value.get(row.kind)?.value;

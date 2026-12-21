@@ -23,7 +23,9 @@ export function peerRangeFits(range: string, version: string): boolean {
  * The `@earendil-works/pi-roam` peer range `pkg` (a parsed `package.json`: a trust boundary) declares: undefined when it
  * declares none, or why it can't be read (no object, a range that isn't text or semver can't read).
  */
-export function p4PeerRange(pkg: unknown): string | undefined | { readonly kind: "unreadable"; readonly why: string } {
+export function piRoamPeerRange(
+	pkg: unknown,
+): string | undefined | { readonly kind: "unreadable"; readonly why: string } {
 	if (typeof pkg !== "object" || pkg === null) return { kind: "unreadable", why: "package.json is no object" };
 	const peers = "peerDependencies" in pkg ? pkg.peerDependencies : undefined;
 	if (peers === undefined) return undefined;
@@ -91,7 +93,7 @@ export function npmCandidates(offers: readonly NpmOffer[], want: NpmWant): reado
 
 /** What `offer` needs of p4 that `p4` isn't: its peer range, or why it can't be read; undefined when it fits. */
 export function offerNeeds(offer: NpmOffer, p4: string): string | undefined {
-	const range = p4PeerRange({ peerDependencies: offer.peerDependencies });
+	const range = piRoamPeerRange({ peerDependencies: offer.peerDependencies });
 	if (range === undefined) return undefined;
 	if (typeof range !== "string") return range.why;
 	return peerRangeFits(range, p4) ? undefined : range;

@@ -12,7 +12,7 @@ import {
 	defineFacet,
 	forbidden,
 	NO_TIME,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	type Self,
 	type Watchable,
@@ -70,7 +70,7 @@ const NO_VERSION: VersionRow = { version: 1, writtenAt: NO_TIME };
 
 /** The document's newest version: the key's last row. */
 function newestOf(
-	self: Self<P4Principal>,
+	self: Self<PiRoamPrincipal>,
 	store: Reference<typeof DocumentsStore>,
 	document: DocumentId,
 ): Watchable<VersionRow> {
@@ -82,7 +82,11 @@ function newestOf(
  * Address `path` signed in as `principal`'s sign-in for one request (the page asks again for each save), refused for a
  * caller signed in otherwise (an agent, a bearer token): a link carries no bearer token.
  */
-async function signedUrl(principal: P4Principal | undefined, path: string, ctx: Ctx<P4Principal>): Promise<string> {
+async function signedUrl(
+	principal: PiRoamPrincipal | undefined,
+	path: string,
+	ctx: Ctx<PiRoamPrincipal>,
+): Promise<string> {
 	if (principal?.kind !== "person" || principal.signIn === undefined) {
 		throw forbidden("markdown-documents: saving through the page needs a person's sign-in", {
 			message: messages.message("noSignIn"),

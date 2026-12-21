@@ -11,7 +11,7 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	type KindName,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type SessionId,
 	sessionOf,
 	until,
@@ -107,7 +107,7 @@ async function locationOf(session: SessionId) {
 }
 
 /** Runs `fn` as the machine's owner (Admin at Pi). */
-async function asOwner<T>(fn: (ctx: Ctx<P4Principal>) => Promise<T>): Promise<T> {
+async function asOwner<T>(fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>): Promise<T> {
 	const { person, name } = await machineOwner(s.n, context);
 	return s.n.host.root(fn, context, { principal: { kind: "person", person, name } });
 }

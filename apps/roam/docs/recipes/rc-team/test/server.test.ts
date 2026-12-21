@@ -7,7 +7,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	type Host,
 	isChordError,
-	type P4Principal,
+	type PiRoamPrincipal,
 	until,
 	Workspace,
 	type WorkspaceId,
@@ -98,7 +98,7 @@ describe("filing from server code", () => {
 });
 
 describe("the owners' team settings", () => {
-	const holds = (principal: P4Principal) =>
+	const holds = (principal: PiRoamPrincipal) =>
 		w.host.root(
 			async (ctx) => {
 				try {
@@ -143,7 +143,9 @@ describe("the board line in a move's dialog", () => {
 		await w.host.root(
 			async (ctx) => {
 				// The page's host as the dialog hands it over: its holds are the person's (a host is all the option uses).
-				const host = { get: (Type: never, params: never) => ctx.get(Type, params) } as unknown as Host<P4Principal>;
+				const host = {
+					get: (Type: never, params: never) => ctx.get(Type, params),
+				} as unknown as Host<PiRoamPrincipal>;
 				const offer = await opensOnBoard.offer({ workspace: team, kind: Team.name, to: pi, host }, ctx);
 				assert.ok(offer !== undefined, "offered to an Editor, who has Rename");
 				const party = { kind: "person", person: leo.person } as const;

@@ -20,7 +20,7 @@ import {
 	NO_TIME,
 	obj,
 	openStore,
-	type P4Principal,
+	type PiRoamPrincipal,
 	plugin,
 	Question,
 	Server,
@@ -74,7 +74,7 @@ describe("the plans of the things store's queries", () => {
 		const recording = recorded(/things\.store:/);
 		const { database, ever, plan, plansOf, reads, runs, unrecorded } = recording;
 		const store = await openStore(sqliteBackend(new NodeSqliteDatabase(database)), context);
-		const host = createHost<P4Principal>({
+		const host = createHost<PiRoamPrincipal>({
 			address: Server(),
 			principal: { kind: "server" },
 			store,

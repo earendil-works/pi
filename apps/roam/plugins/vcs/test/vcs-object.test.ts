@@ -16,7 +16,7 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	type FolderPath,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	type SessionId,
 	sessionOf,
@@ -111,14 +111,17 @@ function here() {
 }
 
 /** Runs `fn` with `Vcs` of the session held as `who`. */
-function as<T>(who: P4Principal, fn: (review: Reference<typeof Vcs>, ctx: Ctx<P4Principal>) => Promise<T>): Promise<T> {
+function as<T>(
+	who: PiRoamPrincipal,
+	fn: (review: Reference<typeof Vcs>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
+): Promise<T> {
 	return w.server.host.root(async (ctx) => fn(await ctx.get(Vcs, { session: w.session }), ctx), context, {
 		principal: who,
 	});
 }
 
 /** The session's own worker: its agents. */
-function agents(): P4Principal {
+function agents(): PiRoamPrincipal {
 	return { kind: "worker", session: w.session };
 }
 

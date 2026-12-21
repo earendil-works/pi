@@ -13,8 +13,8 @@ import {
 	oneOf,
 	opt,
 	ordered,
-	P4Principal,
 	PersonId,
+	PiRoamPrincipal,
 	queries,
 	SignInId,
 	type Static,
@@ -42,7 +42,7 @@ const SignInRow = obj({
 	subject: str(),
 	label: str(),
 	kind: oneOf("browser", "device"),
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	createdAt: EpochMs,
 	lastUsedAt: EpochMs,
 });
@@ -100,7 +100,7 @@ export const SignIns = signInPlugin.local("sign-ins", {
 			obj({ signIn: SignInId, token: str() }),
 		),
 		/** The principal `token` authenticates as, or `null` (unknown, revoked, expired, malformed). */
-		verify: method(str(), union([P4Principal, nul()])),
+		verify: method(str(), union([PiRoamPrincipal, nul()])),
 		/**
 		 * Ends sign-in `signIn` of person `person` at once: its token authenticates nothing more, and its open links
 		 * close. Whether it ended one: `false` when `person` has no sign-in `signIn` (another's is never ended).

@@ -24,7 +24,7 @@ import {
 	lit,
 	obj,
 	opt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	type Static,
 	str,
@@ -75,7 +75,7 @@ const RecordHost = obj({
 const CarriedHosts = obj({ hosts: arr(RecordHost) });
 
 /** Contributes the SSH hosts' carry-over on `host`. */
-export function contributeCarryOver(host: FacetHost<P4Principal>): void {
+export function contributeCarryOver(host: FacetHost<PiRoamPrincipal>): void {
 	contribute(host, sshPlugin.id("carry-over"), (self) => {
 		const uses = {
 			things: self.get(Things, {}),
@@ -99,7 +99,7 @@ export function hostsCarryOver({
 	readonly store: Reference<typeof SshStore>;
 	readonly access: Reference<typeof SshAccess>;
 	readonly secrets: Reference<typeof Secrets>;
-	readonly reconnect: (machine: SshHostId, ctx: Ctx<P4Principal>) => Promise<void>;
+	readonly reconnect: (machine: SshHostId, ctx: Ctx<PiRoamPrincipal>) => Promise<void>;
 }) {
 	return restoreCarryOver(CarriedHosts, {
 		name: sshPlugin.id("hosts"),
@@ -162,7 +162,7 @@ function unreadable(error: unknown): undefined {
 /** The SSH hosts in Pi with their names, as the machine's owner is let in on them there. */
 async function hostsInPi(
 	things: Reference<typeof Things>,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<{ readonly thing: SshHostId; readonly name: string }[]> {
 	const pi = await things.pi({}, ctx);
 	const owner = callerKeyOf({ kind: "person", person: await things.owner({}, ctx) });
@@ -178,7 +178,7 @@ async function hostsInPi(
 async function addressesInPi(
 	things: Reference<typeof Things>,
 	store: Reference<typeof SshStore>,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<{ readonly thing: SshHostId; readonly address: SshAddress }[]> {
 	const found: { readonly thing: SshHostId; readonly address: SshAddress }[] = [];
 	for (const { thing } of await hostsInPi(things, ctx)) {
@@ -193,7 +193,7 @@ async function exportedSignIn(
 	secrets: Reference<typeof Secrets>,
 	machine: SshHostId,
 	signIn: StoredSignIn,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<Static<typeof RecordSignIn>> {
 	// Encoded from a view: no copy of the secret is left behind.
 	const read = (token: string) =>

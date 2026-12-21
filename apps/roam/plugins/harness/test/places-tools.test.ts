@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	type P4Principal,
+	type PiRoamPrincipal,
 	until,
 	type WorkspaceId,
 	withTicks,
@@ -41,7 +41,7 @@ describe("the places and things tools' switches of version 1", () => {
 		);
 		let seeded: string;
 		let pi: WorkspaceId;
-		let ann: P4Principal;
+		let ann: PiRoamPrincipal;
 		try {
 			pi = old.pi;
 			const one = await old.host.get(OneThing, { kind: PlacesToolsKindV1.name }, context);

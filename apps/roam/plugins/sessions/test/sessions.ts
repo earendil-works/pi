@@ -4,7 +4,7 @@
 import {
 	type Context,
 	defineFacet,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	type Reference,
 } from "@earendil-works/pi-roam/v1";
@@ -31,7 +31,7 @@ export {
 export const SESSIONS = "pi.sessions";
 
 /** The store tests' base: no catalog origin to ping and no runner, so the start pass waits. */
-export function storeBase(currentWorker: ServerRuntime["currentWorker"]): PluginFacet<P4Principal> {
+export function storeBase(currentWorker: ServerRuntime["currentWorker"]): PluginFacet<PiRoamPrincipal> {
 	return {
 		name: "pi.server",
 		facet: defineFacet((facet) => {
@@ -59,7 +59,7 @@ export type SessionsServer = Shared & { readonly store: Reference<typeof AgentSt
  */
 export async function sessionsServer(
 	context: Context,
-	beside: readonly PluginFacet<P4Principal>[] = [],
+	beside: readonly PluginFacet<PiRoamPrincipal>[] = [],
 	telemetry: Recording = "recorded",
 ): Promise<SessionsServer> {
 	const s = await shared(context, beside, telemetry, { name: SESSIONS, facet: sessionsFacet });

@@ -33,10 +33,10 @@ import {
 	type GroupId,
 	isChordError,
 	type KindName,
-	type P4Principal,
 	type Party,
 	type PersonId,
 	PI_WORKSPACE,
+	type PiRoamPrincipal,
 	plugin,
 	type Reference,
 	type Role,
@@ -629,14 +629,14 @@ describe("the World against the reference", () => {
 const BOARD_TICKS: ReadonlySet<string> = new Set(ticksOf(Board.contract).map(({ name }) => name));
 
 /** The principal behind `caller`. */
-function principalOf(caller: Caller): P4Principal {
+function principalOf(caller: Caller): PiRoamPrincipal {
 	return caller.kind === "person"
 		? { kind: "person", person: caller.person, name: caller.person }
 		: { kind: "worker", session: caller.session };
 }
 
 /** The ticks a reference to board `thing` in `workspace`, held as `principal`, is granted: Chord's closure. */
-function grantedTicks(w: World, principal: P4Principal, workspace: WorkspaceId, thing: ThingId): Promise<string[]> {
+function grantedTicks(w: World, principal: PiRoamPrincipal, workspace: WorkspaceId, thing: ThingId): Promise<string[]> {
 	return w.host.root(
 		async (ctx) => {
 			const ref = await ctx.get(Board.contract, { workspace, thing }, { readyTimeout: 2000 });
@@ -667,7 +667,7 @@ describe("answers read as data against a reference's granted ticks", () => {
 			context,
 		);
 		assert.deepEqual(answer?.ticks, ["look", "read", "write"]);
-		const principal: P4Principal = { kind: "person", person: bob, name: "Bob" };
+		const principal: PiRoamPrincipal = { kind: "person", person: bob, name: "Bob" };
 		assert.deepEqual(await grantedTicks(w, principal, pi, board), ["look", "read", "write"]);
 	});
 

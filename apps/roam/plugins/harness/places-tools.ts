@@ -5,7 +5,7 @@
 // `ask_elevation`'s, and an older version's holder reads and is answered the switches it knows alone, `ask_elevation`'s
 // as `ask_role`, and flips `ask_role` as `ask_elevation`.
 
-import type { FacetHost, P4Principal } from "@earendil-works/pi-roam/v1";
+import type { FacetHost, PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { PLACES_SWITCHES, PLACES_SWITCHES_V1, PLACES_SWITCHES_V2, PlacesToolsKind } from "./places-kind.ts";
 import { harnessPlugin } from "./plugin.ts";
 import { switchesValue } from "./tool-switches.ts";
@@ -26,7 +26,7 @@ export const PlacesSwitches = harnessPlugin.thingValue(
 );
 
 /** Serves the places and things tools kind on `host`, older holders given their switches alone (`ask_role` too). */
-export function servePlacesTools(host: FacetHost<P4Principal>): void {
+export function servePlacesTools(host: FacetHost<PiRoamPrincipal>): void {
 	serveToolSwitches(
 		host,
 		PlacesToolsKind,

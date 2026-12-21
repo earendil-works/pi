@@ -13,7 +13,12 @@ import { describe, it } from "node:test";
 import { defineRegistry, local } from "@earendil-works/chord";
 import { HostProvider, useRegistry } from "@earendil-works/chord/react";
 import { applying } from "@earendil-works/chord/surfaces";
-import { BACKGROUND_CONTEXT as context, createHost, defineFacet, type P4Principal } from "@earendil-works/pi-roam/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	createHost,
+	defineFacet,
+	type PiRoamPrincipal,
+} from "@earendil-works/pi-roam/v1";
 import { waitFor } from "@testing-library/dom";
 import { type ComponentType, memo, useState } from "react";
 import { flushSync } from "react-dom";
@@ -86,7 +91,7 @@ function Shell() {
 describe("a replaced generation a page component kept", () => {
 	it("is collected once the page mounted anew at the apply's end", async () => {
 		const errors: unknown[] = [];
-		const host = createHost<P4Principal>({ onError: (error) => void errors.push(error) });
+		const host = createHost<PiRoamPrincipal>({ onError: (error) => void errors.push(error) });
 		// Only its weak reference kept here: the plugin's facet keeps the entry.
 		const zero = await (async () => {
 			const first = generation(0);
@@ -133,7 +138,7 @@ describe("a replaced generation a page component kept", () => {
 
 	it("keeps a slow successor's older generation at most until the next reload", async () => {
 		const errors: unknown[] = [];
-		const host = createHost<P4Principal>({ onError: (error) => void errors.push(error) });
+		const host = createHost<PiRoamPrincipal>({ onError: (error) => void errors.push(error) });
 		const container = document.createElement("div");
 		document.body.append(container);
 		const root = createRoot(container);

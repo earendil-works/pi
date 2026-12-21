@@ -1,6 +1,6 @@
 // A consumer of the interface: server code that holds any meter through `acme.gauge.meter`, never naming
 // its kind.
-import { bool, type FacetHost, method, obj, type P4Principal, WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { bool, type FacetHost, method, obj, type PiRoamPrincipal, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { thingAs } from "@earendil-works/pi-roam/v1/server";
 import { MeterId, MeterV1 } from "./contract.ts";
 import { gaugePlugin } from "./plugin.ts";
@@ -13,7 +13,7 @@ export const GaugeAlarm = gaugePlugin.local("alarm", {
 });
 
 /** Serves `GaugeAlarm` on `host`. */
-export function serveAlarm(host: FacetHost<P4Principal>): void {
+export function serveAlarm(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(GaugeAlarm, (_params, self) => {
 		const asMeter = thingAs(self, MeterV1); // in the factory: the registries are its dependencies
 		return {

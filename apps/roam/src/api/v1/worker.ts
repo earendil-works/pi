@@ -5,7 +5,7 @@
 import { type ChordStore, defineRegistry, type Host } from "@earendil-works/chord";
 import type { Context } from "@earendil-works/chord/context";
 import type { ImageProcessor } from "@earendil-works/pi-durable/tools";
-import type { P4Principal } from "../../app.ts";
+import type { PiRoamPrincipal } from "../../app.ts";
 // Load `/v1` before the things contracts below, including when a plugin imports only `/v1/worker`.
 import "./index.ts";
 import type { SessionId } from "./shared/ids.ts";
@@ -120,7 +120,7 @@ export {
 export type WorkerRuntime = {
 	/** The session's id. */
 	readonly session: SessionId;
-	readonly host: Host<P4Principal>;
+	readonly host: Host<PiRoamPrincipal>;
 	readonly store: ChordStore;
 	/** The worker's private directory (its store lives in it). */
 	readonly dir: string;

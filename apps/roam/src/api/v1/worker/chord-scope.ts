@@ -7,13 +7,13 @@
 
 import type { Contract, Ctx, Host, ParamsOf, Reference } from "@earendil-works/chord";
 import { type Context, createContextKey, withContextValue } from "@earendil-works/chord/context";
-import type { P4Principal } from "../../../app.ts";
+import type { PiRoamPrincipal } from "../../../app.ts";
 
 /** The key under which a Durable context carries the session worker's host. */
-const ChordHostKey = createContextKey<Host<P4Principal>>("pi.chord-host");
+const ChordHostKey = createContextKey<Host<PiRoamPrincipal>>("pi.chord-host");
 
 /** `context` carrying `host`, for `chord()` in every context derived from it (the harness's base context). */
-export function withChordHost(host: Host<P4Principal>, context: Context): Context {
+export function withChordHost(host: Host<PiRoamPrincipal>, context: Context): Context {
 	return withContextValue(ChordHostKey, host, context);
 }
 
@@ -22,7 +22,7 @@ export function withChordHost(host: Host<P4Principal>, context: Context): Contex
  * settles, `context` aborting it; `context` is a Durable context of the harness. A context without the worker's host is
  * a programming error of the caller: it throws.
  */
-export function chord<T>(fn: (ctx: Ctx<P4Principal>) => Promise<T>, context: Context): Promise<T> {
+export function chord<T>(fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>, context: Context): Promise<T> {
 	return hostOf("chord", context).root(fn, context);
 }
 
@@ -42,7 +42,7 @@ export function hold<C extends Contract>(Type: C, params: ParamsOf<C>, context: 
 }
 
 /** The worker's host `context` carries; throws for a context without it (a programming error of `caller`'s caller). */
-function hostOf(caller: string, context: Context): Host<P4Principal> {
+function hostOf(caller: string, context: Context): Host<PiRoamPrincipal> {
 	const host = context.value(ChordHostKey);
 	if (host === undefined) throw new Error(`${caller}: this context carries no worker host (not a harness context)`);
 	return host;

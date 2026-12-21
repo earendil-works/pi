@@ -4,7 +4,7 @@
 // routes are public (whoever signs in is no one yet) and read from the registries at each request, so a provider's
 // routes come and go with it. A removed provider's sign-ins stay until revoked.
 
-import { contribute, type FacetHost, keyedEntries, type P4Principal } from "@earendil-works/pi-roam/v1";
+import { contribute, type FacetHost, keyedEntries, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { Http, type HttpRoute } from "@earendil-works/pi-roam/v1/server";
 import { asRequested, baseRoutes } from "./base-routes.ts";
 import { RelayedIdentities, SIGN_IN_PREFIX, SignInProviders } from "./contract.server.ts";
@@ -15,7 +15,7 @@ import { RELAYED_PAGE_CSP, relayedRoute } from "./relayed.ts";
 const METHODS = ["GET", "POST"] as const;
 
 /** Serves `SignInProviders` on `host`, and its providers' routes. */
-export function serveProviders(host: FacetHost<P4Principal>): void {
+export function serveProviders(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(SignInProviders, {
 		compose: (table, { report }) => {
 			const byName = keyedEntries(table, (provider) => ({ [provider.name]: provider }), report);

@@ -4,7 +4,7 @@
 import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	type Provider,
 } from "@earendil-works/pi-roam/v1";
@@ -37,7 +37,7 @@ function apiKeyProvider(): Provider {
 }
 
 /** The providers plugin's server with the `test-key` kind and `more`; `login` makes a login there. */
-export async function keyWorld(more: readonly PluginFacet<P4Principal>[] = []): Promise<{
+export async function keyWorld(more: readonly PluginFacet<PiRoamPrincipal>[] = []): Promise<{
 	readonly s: ProvidersServer;
 	login(key: string): Promise<ProviderId>;
 }> {

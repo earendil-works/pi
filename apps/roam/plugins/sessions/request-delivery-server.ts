@@ -1,11 +1,17 @@
 // The Things delivery job reaches a session's worker as the server, after the Things transaction has committed.
 
-import { type Context, contribute, type FacetHost, type P4Principal, type SessionId } from "@earendil-works/pi-roam/v1";
+import {
+	type Context,
+	contribute,
+	type FacetHost,
+	type PiRoamPrincipal,
+	type SessionId,
+} from "@earendil-works/pi-roam/v1";
 import { ServerRuntime, SessionDeliveries, Things } from "@earendil-works/pi-roam/v1/server";
 import { QuestionDeliveries, RequestDeliveries } from "./own.ts";
 import { sessionsPlugin } from "./plugin.ts";
 
-export function serveRequestDeliveryBridge(host: FacetHost<P4Principal>): void {
+export function serveRequestDeliveryBridge(host: FacetHost<PiRoamPrincipal>): void {
 	contribute(host, sessionsPlugin.id("request-delivery-bridge"), (self) => {
 		const things = self.get(Things, {});
 		const runtime = self.registry(ServerRuntime);

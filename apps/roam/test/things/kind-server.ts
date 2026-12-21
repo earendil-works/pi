@@ -11,7 +11,7 @@ import {
 	type Host,
 	isChordError,
 	type KindName,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type ThingId,
 	until,
 } from "@earendil-works/pi-roam/v1";
@@ -31,10 +31,10 @@ export function refusalKey(error: unknown): string {
 }
 
 /** Kind `kind`'s value hooks (`policy.value`) as registered on `host`: each run as server code, in a root of its own. */
-export async function valueHooksOf(host: Host<P4Principal>, kind: KindName) {
+export async function valueHooksOf(host: Host<PiRoamPrincipal>, kind: KindName) {
 	const value = (await host.registry(KindHooks, context)).value.get(kind)?.value.policy?.value;
 	if (value === undefined) throw new Error(`${kind} takes no values`);
-	const run = <T>(fn: (ctx: Ctx<P4Principal>) => Promise<T>) => host.root(fn, context);
+	const run = <T>(fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>) => host.root(fn, context);
 	return {
 		fields: value.fields,
 		read: (thing: ThingId) => run((ctx) => value.read(thing, ctx)),
@@ -46,19 +46,19 @@ export async function valueHooksOf(host: Host<P4Principal>, kind: KindName) {
 }
 
 /** Waits until a lock from the config files on kind `kind` is in force on `host` (`what` names the wait). */
-export async function lockedOn(host: Host<P4Principal>, kind: KindName, what: string): Promise<void> {
+export async function lockedOn(host: Host<PiRoamPrincipal>, kind: KindName, what: string): Promise<void> {
 	const snapshot = await host.registry(PolicySnapshots, context);
 	await until(snapshot, (now) => now?.locked.has(kind) === true, within(what, context));
 }
 
 /** Waits until a lock from the config files on kind `kind` is held closed on `host` (`what` names the wait). */
-export async function heldClosedOn(host: Host<P4Principal>, kind: KindName, what: string): Promise<void> {
+export async function heldClosedOn(host: Host<PiRoamPrincipal>, kind: KindName, what: string): Promise<void> {
 	const snapshot = await host.registry(PolicySnapshots, context);
 	await until(snapshot, (now) => now?.gates.get(kind)?.kind === "heldClosed", within(what, context));
 }
 
 /** The registration kind `kind`'s lock on `host` is in force for now (`undefined`: not in force). */
-export async function lockRegistration(host: Host<P4Principal>, kind: KindName): Promise<unknown> {
+export async function lockRegistration(host: Host<PiRoamPrincipal>, kind: KindName): Promise<unknown> {
 	return (await host.registry(PolicySnapshots, context)).value?.locked.get(kind)?.registration;
 }
 
@@ -67,7 +67,7 @@ export async function lockRegistration(host: Host<P4Principal>, kind: KindName):
  * gated the new one, which came in force again; `what` names the wait).
  */
 export async function lockedAnewOn(
-	host: Host<P4Principal>,
+	host: Host<PiRoamPrincipal>,
 	kind: KindName,
 	before: unknown,
 	what: string,

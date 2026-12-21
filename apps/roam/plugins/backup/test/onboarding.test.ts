@@ -38,7 +38,7 @@ import {
 	contribute,
 	defineFacet,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	sessionOf,
 	until,
 	withCancel,
@@ -899,7 +899,7 @@ const PROBE_BY = { kind: "plugin", plugin: ids.plugin("p4-test-backup-probe") } 
 /** Runs `fn` with the backup thing held by `t`'s owner, through a client of theirs. */
 async function heldByOwner<T>(t: TestServer, fn: (backup: Managed) => Promise<T>): Promise<T> {
 	const { person, name } = await machineOwner(t, context);
-	const owner: P4Principal = { kind: "person", person, name };
+	const owner: PiRoamPrincipal = { kind: "person", person, name };
 	const client = await t.client(owner, context);
 	try {
 		const pi = await (await t.host.get(Things, {}, context)).pi({}, context);

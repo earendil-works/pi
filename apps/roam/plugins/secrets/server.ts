@@ -10,7 +10,7 @@ import {
 	type FacetHost,
 	method,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	ThingId,
 } from "@earendil-works/pi-roam/v1";
@@ -77,7 +77,7 @@ export default defineFacet((host) =>
 );
 
 /** Serves Secrets and the custodians available on this server. */
-export function serveSecrets(host: FacetHost<P4Principal>, keychain: VaultBackend | undefined): void {
+export function serveSecrets(host: FacetHost<PiRoamPrincipal>, keychain: VaultBackend | undefined): void {
 	// A deleted thing's secrets are retired with it, in the things store's retirement of the thing.
 	contribute(host, secretsPlugin.id("cleanup"), (self) => {
 		const things = self.get(ThingRecords, {});

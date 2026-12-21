@@ -12,7 +12,7 @@ import {
 	defineFacet,
 	int,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	plugin,
 	Question,
 	type Reference,
@@ -30,7 +30,7 @@ import { custom, majority } from "../../src/things/request-rules.ts";
 import { Board, TestArea } from "./kinds.ts";
 import { personsRemovedStub, type World, world } from "./world.ts";
 
-type Person = Extract<P4Principal, { kind: "person" }>;
+type Person = Extract<PiRoamPrincipal, { kind: "person" }>;
 
 const source = { kind: "plugin", plugin: ids.plugin("test.request-lifecycle") } as const;
 const Poll = plugin(source.plugin).request("poll", {
@@ -88,7 +88,7 @@ function requestAs<T>(
 	w: World,
 	principal: Person,
 	request: RequestId,
-	act: (ref: Reference<typeof Request>, ctx: Ctx<P4Principal>) => Promise<T>,
+	act: (ref: Reference<typeof Request>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 ): Promise<T> {
 	return w.host.root(async (ctx) => act(await ctx.get(Request, { request }), ctx), context, { principal });
 }

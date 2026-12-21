@@ -20,8 +20,8 @@ import {
 	method,
 	obj,
 	opt,
-	type P4Principal,
 	PersonId,
+	type PiRoamPrincipal,
 	PluginName,
 	Problem,
 	reportError,
@@ -100,7 +100,7 @@ export const McpSignIns = mcpPlugin.local("sign-ins", {
 });
 
 /** Serves `McpSignIns` on `host`. */
-export function serveSignIns(host: FacetHost<P4Principal>): void {
+export function serveSignIns(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(McpSignIns, (_params, self) => {
 		const store = self.get(McpStore, {});
 		const secrets = self.get(Secrets, {});
@@ -121,7 +121,7 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 			() => {},
 		);
 		/** Takes `server`'s retired tokens out of Secrets and off the store's list, as best it can. */
-		const cleanUp = async (server: McpServerId, ctx: Ctx<P4Principal>) => {
+		const cleanUp = async (server: McpServerId, ctx: Ctx<PiRoamPrincipal>) => {
 			try {
 				const retired = (await store.servers.get(server, ctx))?.retired ?? [];
 				if (retired.length === 0) return;
@@ -136,7 +136,7 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 		 * Moves `server` to its source's address now, bound to the document read (`life`): a device policy refusal
 		 * leaves it where it is (the next policy change follows it again).
 		 */
-		const followSource = async (server: McpServerId, ctx: Ctx<P4Principal>) => {
+		const followSource = async (server: McpServerId, ctx: Ctx<PiRoamPrincipal>) => {
 			const stored = await store.servers.get(server, ctx);
 			if (stored === undefined || stored.source === "") return refused(server, undefined);
 			const url = sources.value.get(stored.source)?.url();
@@ -206,7 +206,7 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 			const { context: held, cancel } = withCancel(live);
 			waitingLive.set(server, cancel);
 			/** Whether the thing came back live; none to wait for once its document isn't the one this was armed for. */
-			const hold = async (root: Ctx<P4Principal>): Promise<boolean> => {
+			const hold = async (root: Ctx<PiRoamPrincipal>): Promise<boolean> => {
 				// Armed first, then checked: a deletion that retired the document before this (its follow came late) left
 				// nothing to wait for, and one after cancels this wait.
 				if ((await store.servers.get(server, root))?.life !== life) return false;

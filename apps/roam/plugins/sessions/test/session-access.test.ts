@@ -14,8 +14,8 @@ import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	editor,
-	type P4Principal,
 	type Party,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	plugin,
 	type Reference,
@@ -46,7 +46,7 @@ const One = plugin("test").thing("one", {
 });
 
 /** The plugin serving `One`. */
-const ONE_FACET: PluginFacet<P4Principal> = {
+const ONE_FACET: PluginFacet<PiRoamPrincipal> = {
 	name: "test-one",
 	facet: defineFacet((host) => thingServer(host, One, { implement: () => ({}) })),
 };
@@ -63,10 +63,10 @@ afterEach(() => s.close());
 
 /** Runs `fn` with `principal` holding `SessionAccess { session, callerKey: caller }`. */
 function asking<T>(
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	session: SessionId,
 	caller: CallerKey,
-	fn: (answer: Reference<typeof SessionAccess>["answer"], ctx: Ctx<P4Principal>) => Promise<T>,
+	fn: (answer: Reference<typeof SessionAccess>["answer"], ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 ) {
 	return s.n.host.root(
 		async (ctx) =>
@@ -130,9 +130,9 @@ describe("the answer", () => {
 
 /** Runs `fn` as `principal` holding `workspace`'s `Workspace`. */
 const onWorkspace = <T>(
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	workspace: WorkspaceId,
-	fn: (ref: Reference<typeof Workspace>, ctx: Ctx<P4Principal>) => Promise<T>,
+	fn: (ref: Reference<typeof Workspace>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 ) => holding(s, principal, workspace, fn, context);
 
 describe("ERNDL-1503's own case: a group's Editor row on a project", () => {

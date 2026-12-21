@@ -10,7 +10,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	createHost,
 	memoryLinkPair,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type SessionId,
 	until,
 	type WorkspaceId,
@@ -193,7 +193,7 @@ async function guest(
 	name: string,
 	role: "viewer" | "participant" | "editor" | "admin" = "participant",
 	at: WorkspaceId = w.deployFix,
-): Promise<Extract<P4Principal, { kind: "person" }>> {
+): Promise<Extract<PiRoamPrincipal, { kind: "person" }>> {
 	const person = await w.store(async (store, ctx) => {
 		const made = await store.createPerson({ name, madeBy: BY }, ctx);
 		await store.setRole({ workspace: at, party: { kind: "person", person: made }, role, source: BY, by: BY }, ctx);
@@ -203,9 +203,9 @@ async function guest(
 }
 
 /** A tab of `principal`'s on session `session`: a host linked to the page's server holding its presence, live. */
-async function tab(w: CodingWorld, principal: P4Principal, session: SessionId) {
+async function tab(w: CodingWorld, principal: PiRoamPrincipal, session: SessionId) {
 	const [toServer, fromClient] = memoryLinkPair();
-	const page = createHost<P4Principal>({ onError: () => {} });
+	const page = createHost<PiRoamPrincipal>({ onError: () => {} });
 	w.page.server.host.accept(fromClient, { principal }, context);
 	page.connect(toServer, { principal: { kind: "server" } }, context);
 	await page.load([], context);
@@ -253,7 +253,7 @@ for (const { name, viewport } of LOOKS) {
 	describe(`who else is here at ${name} px`, { skip: BROWSER_SKIP }, () => {
 		it("shows the others here, opens Share with Here now, and follows them leaving", async () => {
 			const w = await world(viewport);
-			const tabs: ReturnType<typeof createHost<P4Principal>>[] = [];
+			const tabs: ReturnType<typeof createHost<PiRoamPrincipal>>[] = [];
 			try {
 				const { browser } = w.page;
 				await w.page.open(deployFix(w));
@@ -345,7 +345,7 @@ for (const { name, viewport } of LOOKS) {
 		// reader with its history entry kept, and the next Back closed an invisible sheet.
 		it("keeps the Share sheet open, with its entry, when the last other person leaves", async () => {
 			const w = await world(viewport);
-			let leos: ReturnType<typeof createHost<P4Principal>> | undefined;
+			let leos: ReturnType<typeof createHost<PiRoamPrincipal>> | undefined;
 			try {
 				const { browser } = w.page;
 				await w.page.open(deployFix(w));
@@ -420,7 +420,7 @@ for (const { name, viewport } of LOOKS) {
 		// then by role and name, the list scrolling in its own box.
 		it("Share for 30 people: actions on top, a filter, here first then by role and name, its own scroll", async () => {
 			const w = await world(viewport);
-			const tabs: ReturnType<typeof createHost<P4Principal>>[] = [];
+			const tabs: ReturnType<typeof createHost<PiRoamPrincipal>>[] = [];
 			try {
 				const { browser } = w.page;
 				const roles = ["viewer", "participant", "editor", "admin"] as const;
@@ -496,7 +496,7 @@ for (const { name, viewport } of LOOKS) {
 
 		it("shows to a reader without Send, who has no composer", async () => {
 			const w = await world(viewport, "guest");
-			let leos: ReturnType<typeof createHost<P4Principal>> | undefined;
+			let leos: ReturnType<typeof createHost<PiRoamPrincipal>> | undefined;
 			try {
 				const { browser } = w.page;
 				await w.page.open(deployFix(w));
@@ -636,7 +636,7 @@ for (const { viewport } of LOOKS) {
 		{ skip: BROWSER_SKIP },
 		async () => {
 			const w = await codingWorld(viewport, "light", "owner", ["test/plugins/transcript-answer"]);
-			const tabs: ReturnType<typeof createHost<P4Principal>>[] = [];
+			const tabs: ReturnType<typeof createHost<PiRoamPrincipal>>[] = [];
 			try {
 				const { browser, server } = w.page;
 				await browser.call("Page.addScriptToEvaluateOnNewDocument", {

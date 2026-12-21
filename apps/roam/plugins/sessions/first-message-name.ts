@@ -8,7 +8,7 @@
 import {
 	type Ctx,
 	type Host,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	type SessionId,
 	Workspace,
@@ -19,10 +19,10 @@ import type { AgentStore } from "./store.ts";
 /** Names session `session` `name` if it still has its stand-in name (see the file's head), as the server on `host`. */
 export async function nameSession(
 	store: Reference<typeof AgentStore>,
-	host: Host<P4Principal>,
+	host: Host<PiRoamPrincipal>,
 	session: SessionId,
 	name: string,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<void> {
 	const [row] = (await store.agents.ofSession.page({ session }, 1, ctx)).items;
 	if (row === undefined || row.standIn === "") return;

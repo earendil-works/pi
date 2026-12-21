@@ -7,7 +7,7 @@ import {
 	contribute,
 	type FacetHost,
 	type KindName,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type ThingId,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
@@ -32,7 +32,7 @@ export type Subtree = {
 export type ThingReferences = {
 	readonly name: string;
 	/** The counts of the stored choices naming each of `things` in the workspaces `under` holds (none: left out). */
-	references(things: readonly ThingId[], under: Subtree, ctx: Ctx<P4Principal>): Promise<readonly ChoiceCount[]>;
+	references(things: readonly ThingId[], under: Subtree, ctx: Ctx<PiRoamPrincipal>): Promise<readonly ChoiceCount[]>;
 };
 
 /** Every plugin's `ThingReferences`, in plugin order (`serveThingReferences`). */
@@ -42,7 +42,7 @@ export const ThingReferencesRegistry = thingsPlugin.registry<ThingReferences, re
 );
 
 /** Contributes `references` to every move's report from `host`'s plugin (server code). */
-export function serveThingReferences(host: FacetHost<P4Principal>, references: ThingReferences): void {
+export function serveThingReferences(host: FacetHost<PiRoamPrincipal>, references: ThingReferences): void {
 	contribute(host, `${references.name}.thing-references`, (self) =>
 		self.contribute(ThingReferencesRegistry, references),
 	);

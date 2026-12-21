@@ -3,13 +3,13 @@
 // app (a key typed is a sign-in's, a header typed a plain one); the store checks the rest at its commit (a key value,
 // the configuration still at the revision given). Owners only: admitted by the owner flag, live.
 
-import type { FacetHost, P4Principal } from "@earendil-works/pi-roam/v1";
+import type { FacetHost, PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { admitOwner } from "@earendil-works/pi-roam/v1/server";
 import { ModelProviderStore } from "./own.server.ts";
 import { ProviderKeys } from "./own.ts";
 
 /** Serves `ProviderKeys` on `host`. */
-export function serveProviderKeys(host: FacetHost<P4Principal>): void {
+export function serveProviderKeys(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(
 		ProviderKeys,
 		(_params, _principal, _admitted, self) => {

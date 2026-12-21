@@ -33,7 +33,7 @@ import {
 	int,
 	memoryLinkPair,
 	method,
-	type P4Principal,
+	type PiRoamPrincipal,
 	plugin,
 	Server,
 	str,
@@ -56,7 +56,7 @@ const Counted = testNames.remote("counted", {
 
 /** A host serving `Counted`, and how many objects it made. */
 async function counting(t: { after(fn: () => unknown): void }) {
-	const host = createHost<P4Principal>({ address: Server(), principal: { kind: "server" }, onError: () => {} });
+	const host = createHost<PiRoamPrincipal>({ address: Server(), principal: { kind: "server" }, onError: () => {} });
 	t.after(() => host.close(context));
 	const made = { count: 0 };
 	const facet = defineFacet((served) =>
@@ -355,7 +355,7 @@ describe("held references", () => {
 
 	it("a host's store goes with its host", async () => {
 		const store = (() => {
-			const host = createHost<P4Principal>({ onError: () => {} });
+			const host = createHost<PiRoamPrincipal>({ onError: () => {} });
 			return new WeakRef(heldStoreOf(host));
 		})();
 		assert.ok(await collected([store]));
@@ -373,7 +373,7 @@ const Shown = testNames.remote("shown", {
 
 /** A page's host linked to a server serving `Shown`, and the kinds of the messages the page sent so far. */
 async function linked(t: { after(fn: () => unknown): void }) {
-	const server = createHost<P4Principal>({ address: Server(), principal: { kind: "server" }, onError: () => {} });
+	const server = createHost<PiRoamPrincipal>({ address: Server(), principal: { kind: "server" }, onError: () => {} });
 	t.after(() => server.close(context));
 	const facet = defineFacet((served) =>
 		served.serve(Shown, ({ id }, _principal, self) => {
@@ -390,7 +390,7 @@ async function linked(t: { after(fn: () => unknown): void }) {
 		}),
 	);
 	await server.load([{ name: "shown", facet }], context);
-	const page = createHost<P4Principal>({ onError: () => {} });
+	const page = createHost<PiRoamPrincipal>({ onError: () => {} });
 	t.after(() => page.close(context));
 	await page.load([], context);
 	const [toPage, toServer] = memoryLinkPair();
@@ -725,7 +725,7 @@ describe("held references across a plugin apply", () => {
 
 	// Astra, slice 4b round 1, must 1: the drain released a reference its own release had taken again.
 	it("a drain whose release takes another lingering reference again leaves that one with its taker", async (t) => {
-		const host = createHost<P4Principal>({ address: Server(), principal: { kind: "server" }, onError: () => {} });
+		const host = createHost<PiRoamPrincipal>({ address: Server(), principal: { kind: "server" }, onError: () => {} });
 		t.after(() => host.close(context));
 		const apply = applies();
 		const store = new HeldStore(host, apply.reloads, { lingerMs: 3_600_000, cap: 4 });

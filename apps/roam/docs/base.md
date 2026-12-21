@@ -28,7 +28,7 @@ after 1, 2, 4, 8 and 16 s, then it gives up), the
 | `files.ts` | a Pi's directories by kind (`PiDirs`: config, data, state, cache where the platform puts each, `piDirsOn`, or `--dir`'s one), private modes, the config folder's and plugin roots' checks (`checkConfigDir`, `checkPluginRoots`), the port a Pi picked (`<data>/port.json`), `openPrivateStore`, `writePrivate`, the staged data a start takes (`takeStaged`) |
 | `config/` | the config reader (target §28): `openConfig` before the server starts, one publisher per declared file (`publisher.ts`: settle, generations, held values), each observation walking and reading every source (`observation.ts`, `walk.ts`, `trust.ts`, `formats.ts`, `os-policy.ts`), the watch plan on Chord's file watcher (`watch-plan.ts`), `pi.json`'s schemas and rules (`pi-config.ts`), what may be shown (`display.ts`), the declarations and `configFile` (`config-file.ts`, `/v1/server`), where a value came from (`config-origin.ts`) |
 | `server.ts`, `worker.ts` | the bootstraps: socket or session lock, store, host, plugins, the route, `ServerRuntime`, `WorkerRuntime` |
-| `app.ts` | `P4Principal`, `callerKey`, `API`, `KINDS` (facet kinds and their host packages), the base's addresses (`SIGN_OUT_PATH`, `INVITE_PATH`, under `BASE_PREFIX`; `OLD_BASE_PREFIX`) |
+| `app.ts` | `PiRoamPrincipal`, `callerKey`, `API`, `KINDS` (facet kinds and their host packages), the base's addresses (`SIGN_OUT_PATH`, `INVITE_PATH`, under `BASE_PREFIX`; `OLD_BASE_PREFIX`) |
 | `base-routes.ts` (`baseRoutes`) | the base's own routes under `/_pi-roam/` and the old `/_p4/` too, until step 3 of the rename (`install.md`, "Open"); the sign-in plugin serves its share so too (its `base-routes.ts`) |
 | `things/` | the things layer: kinds, workspaces, people and groups, ticks, the World, lists, records bound to things, and the page's registries, view host and view order; the core facets `pi.things` on the server and the page ([things.md](things.md)) |
 | `api/v1/shared/ids.ts`, `api/v1/testing/test-ids.ts` | the typed ids (`WorkspaceId`, `SessionId`, `ThingId`, keys, `KindName`, `EpochMs` with `epochNow`, `epochPlus`, `epochOf` and `NO_TIME`, `FolderPath`, `WorkspacePath`, `ViewId`, `PI_WORKSPACE`; target §2) and the tests' `ids` (`/v1/testing`) |
@@ -666,7 +666,7 @@ Under `apps/roam/`:
   `closeAll` (last first, each runs, one `AggregateError`).
 - `src/worker.ts` `workerRuntime` (the process values with their ending), `workerEnding` (latch, `allSettled`, then
   `close`), `workerCoreFacet`.
-- `src/current-workers.ts`; `src/followed-value.ts` (a `self.follow` source); `src/app.ts` (`P4Principal`, `callerKey`).
+- `src/current-workers.ts`; `src/followed-value.ts` (a `self.follow` source); `src/app.ts` (`PiRoamPrincipal`, `callerKey`).
 - `src/api/v1/index.ts` `contribute`, `until`.
 - Contracts to cite per field: `src/api/v1/server.ts` (`ServerRuntime`; `WorkerRunner`, `WorkerRunnerWrap`; `newToken`,
   `hashToken`, `matchesHash`); `src/api/v1/worker.ts` (`WorkerRuntime`, `WorkerBusy`);

@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { type Ctx, BACKGROUND_CONTEXT as context, type P4Principal, until } from "@earendil-works/pi-roam/v1";
+import { type Ctx, BACKGROUND_CONTEXT as context, type PiRoamPrincipal, until } from "@earendil-works/pi-roam/v1";
 import { Machines } from "@earendil-works/pi-roam/v1/environments";
 import { type ExecutionEnv, Things } from "@earendil-works/pi-roam/v1/server";
 import { MachineConnections, reachMachine } from "@earendil-works/pi-roam/v1/server/environments";
@@ -44,7 +44,7 @@ let radius: StandInRadius;
 let dir: string;
 let t: TestServer;
 let h: TestHarness;
-let owner: Extract<P4Principal, { kind: "person" }>;
+let owner: Extract<PiRoamPrincipal, { kind: "person" }>;
 
 before(async () => {
 	if (DAEMON_SKIP !== false) return;
@@ -93,7 +93,7 @@ async function reach(box: RadiusMachineId) {
 }
 
 /** Runs `fn` as the owner. */
-function asOwner<T>(fn: (ctx: Ctx<P4Principal>) => Promise<T>): Promise<T> {
+function asOwner<T>(fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>): Promise<T> {
 	return t.host.root(fn, context, { principal: owner });
 }
 

@@ -19,7 +19,7 @@ import {
 	isChordError,
 	type MessageData,
 	thingsMessages as messages,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	ThingPlace,
 	type TickName,
@@ -37,7 +37,7 @@ import {
 export async function getThing<K extends AnyKind>(
 	Kind: K,
 	thing: IdOf<K>,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<Reference<K["contract"]>> {
 	const { principal } = ctx;
 	if (principal?.kind !== "worker") throw new Error(`getThing ${Kind.name}: a session worker's call scope only`);
@@ -66,7 +66,7 @@ export async function getThingWith<K extends AnyKind, const T extends TickName<K
 	Kind: K,
 	thing: IdOf<K>,
 	tick: T,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<WithTicks<K["contract"], [T]>> {
 	const ref = await getThing(Kind, thing, ctx);
 	const granted = withTicks(ref, tick);

@@ -21,8 +21,8 @@ import {
 	method,
 	NO_TIME,
 	openStore,
-	type P4Principal,
 	type Party,
+	type PiRoamPrincipal,
 	plugin,
 	prefix,
 	type Role,
@@ -122,7 +122,7 @@ function sourcesOf(
 const PROBE_MACHINE_OWNER = ids.person("probe-machine-owner");
 
 /** The store's read of an archived list at its turn, over the probe's tables and `world`'s rules (as the store's). */
-function readArchived(self: StoreSelf<P4Principal>, t: Tables, world: () => World): WorldSources["archived"] {
+function readArchived(self: StoreSelf<PiRoamPrincipal>, t: Tables, world: () => World): WorldSources["archived"] {
 	return (source, read) =>
 		self.tx(async (tx) => {
 			read.started();
@@ -169,7 +169,7 @@ const Probe = testNames.local("world-probe", { version: 1, params: {}, members: 
 /** What the probe opened (one probe host at a time). */
 let probed:
 	| {
-			readonly self: StoreSelf<P4Principal>;
+			readonly self: StoreSelf<PiRoamPrincipal>;
 			readonly t: Tables;
 			readonly caches: Caches;
 			readonly world: World;
@@ -256,7 +256,7 @@ export async function probe(t: TestContext, with_: ProbeKinds = probeKinds(), no
 	const file = join(dir, "probe.sqlite");
 	const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(file)), context);
 	const recorder = new InMemoryTelemetryContext();
-	const host = createHost<P4Principal>({
+	const host = createHost<PiRoamPrincipal>({
 		address: Server(),
 		principal: { kind: "server" },
 		store,

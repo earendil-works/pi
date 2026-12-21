@@ -30,8 +30,8 @@ import {
 	lt,
 	obj,
 	oneOf,
-	P4Principal,
 	PersonId,
+	PiRoamPrincipal,
 	query,
 	reportError,
 	SignInId,
@@ -98,7 +98,7 @@ export const SignInsTable = signInPlugin.table("sign-ins", {
 		subject: str(),
 		label: str(),
 		kind: json(oneOf("browser", "device"), { version: 1 }),
-		principal: json(P4Principal, { version: 1 }),
+		principal: json(PiRoamPrincipal, { version: 1 }),
 		person: PersonId,
 		createdAt: EpochMs,
 		lastUsedAt: EpochMs,
@@ -159,7 +159,7 @@ const CarriedSignIns = obj({ id: str({ min: 1 }), signIns: arr(CarriedSignIn) })
  */
 function restored(row: CarriedSignIn, owner: { readonly person: PersonId; readonly name: string }) {
 	const { person, name } = owner;
-	const principal: P4Principal = { kind: "person", person, name, signIn: row.signIn };
+	const principal: PiRoamPrincipal = { kind: "person", person, name, signIn: row.signIn };
 	return { ...row, subject: row.provider === OWNER ? person : row.subject, person, principal };
 }
 
@@ -172,7 +172,7 @@ type UrlTokens = Readonly<Record<UrlTokenLasts, Map<string, UrlToken>>>;
 /**
  * Serves `SignIns` on `host`, its authenticator, its link check and its step for removed persons (`PersonsRemoved`).
  */
-export function serveSignIns(host: FacetHost<P4Principal>): void {
+export function serveSignIns(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(SignIns, (_params, self) => {
 		const table = self.table(SignInsTable);
 		const imports = self.table(CarriedImportsTable);
@@ -385,7 +385,7 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 				const secret = newToken(32);
 				const now = epochNow();
 				const hash = hashToken(secret);
-				const signedIn: P4Principal = { kind: "person", person, name, signIn };
+				const signedIn: PiRoamPrincipal = { kind: "person", person, name, signIn };
 				await self.tx(async (tx) => {
 					tx.put(table, {
 						signIn,
@@ -443,15 +443,15 @@ export function serveSignIns(host: FacetHost<P4Principal>): void {
 const ISSUED: unique symbol = Symbol.for(signInPlugin.id("issued"));
 
 /** A principal this plugin's authenticator signed a request in as: `ISSUED`'s mark on it. */
-type Issued = P4Principal & { readonly [ISSUED]?: true };
+type Issued = PiRoamPrincipal & { readonly [ISSUED]?: true };
 
 /** `principal` marked as this plugin's: a new object (the row's stays as it is) with the mark not enumerable. */
-function issued(principal: P4Principal): Issued {
+function issued(principal: PiRoamPrincipal): Issued {
 	return Object.defineProperty({ ...principal }, ISSUED, { value: true });
 }
 
 /** Whether this plugin's authenticator signed in the request `principal` is of (see `ISSUED`). */
-export function issuedHere(principal: P4Principal): boolean {
+export function issuedHere(principal: PiRoamPrincipal): boolean {
 	return (principal as Issued)[ISSUED] === true;
 }
 
@@ -459,7 +459,7 @@ export function issuedHere(principal: P4Principal): boolean {
 type SignInRow = SignedIn & { readonly hash: string; readonly lastUsedAt: EpochMs };
 
 /** A sign-in a token is of: its identity (provider and subject) and its principal. */
-type SignedIn = { readonly provider: string; readonly subject: string; readonly principal: P4Principal };
+type SignedIn = { readonly provider: string; readonly subject: string; readonly principal: PiRoamPrincipal };
 
 /**
  * Whether sign-in `signedIn` is honoured on a request `relayed` describes (Rule 2): always unrelayed; relayed, only

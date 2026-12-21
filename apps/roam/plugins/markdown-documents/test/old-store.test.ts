@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
@@ -25,7 +25,7 @@ import oldServer from "./old-plugin/server.ts";
 const NAME = "pi.markdown-documents";
 
 /** The plugin as it is now. */
-const DOCUMENTS: PluginFacet<P4Principal> = { name: NAME, facet: documentsServer };
+const DOCUMENTS: PluginFacet<PiRoamPrincipal> = { name: NAME, facet: documentsServer };
 
 describe("a store the plugin's version before the live text wrote", () => {
 	it("opens a document on its newest version, keeps what is typed since across a restart, and clears the versions with it", async () => {

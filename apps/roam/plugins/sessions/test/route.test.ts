@@ -9,7 +9,7 @@ import { afterEach, describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	isChordError,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type SessionId,
 	sessionOf,
 	until,
@@ -36,7 +36,7 @@ const asServer = <T>(fn: (store: TestThings) => Promise<T>) =>
 	t!.server.root(async (ctx) => fn(await thingsStore(t!.server, ctx)), context);
 
 /** A person named `name` present in `workspace`; their principal. */
-async function person(name: string, workspace: WorkspaceId): Promise<Extract<P4Principal, { kind: "person" }>> {
+async function person(name: string, workspace: WorkspaceId): Promise<Extract<PiRoamPrincipal, { kind: "person" }>> {
 	const id = await asServer(async (store) => {
 		const made = await store.createPerson({ name, madeBy: BY }, context);
 		await store.setRole(
@@ -75,7 +75,7 @@ async function privateSession() {
 const rowOn = (
 	session: SessionId,
 	agent: AgentThingId,
-	principal: Extract<P4Principal, { kind: "person" }>,
+	principal: Extract<PiRoamPrincipal, { kind: "person" }>,
 	role: "none" | "participant",
 ) =>
 	asServer((store) =>

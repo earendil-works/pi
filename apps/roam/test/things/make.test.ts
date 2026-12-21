@@ -25,9 +25,9 @@ import {
 	mayMake,
 	type NativeWatchable,
 	obj,
-	type P4Principal,
 	type Party,
 	type PersonId,
+	type PiRoamPrincipal,
 	plugin,
 	type Reference,
 	type Role,
@@ -136,7 +136,7 @@ const plain = (parent: WorkspaceId, name = "Team") =>
 async function person(
 	name: string,
 	workspace: WorkspaceId,
-): Promise<{ principal: P4Principal; party: Party; person: PersonId }> {
+): Promise<{ principal: PiRoamPrincipal; party: Party; person: PersonId }> {
 	const id = await store.createPerson({ name, madeBy: BY }, context);
 	const party: Party = { kind: "person", person: id };
 	await store.setRole({ workspace, party, role: "editor", source: BY, by: BY }, context);
@@ -149,9 +149,9 @@ const rung = (workspace: WorkspaceId, party: Party, role: Role) =>
 
 /** Runs `fn` as `principal` holding `workspace`'s `Workspace`. */
 function holding<T>(
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	workspace: WorkspaceId,
-	fn: (ref: Reference<typeof Workspace>, ctx: Ctx<P4Principal>) => Promise<T>,
+	fn: (ref: Reference<typeof Workspace>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 ): Promise<T> {
 	return w.host.root(async (ctx) => fn(await ctx.get(Workspace, { workspace }, { readyTimeout: 500 }), ctx), context, {
 		principal,

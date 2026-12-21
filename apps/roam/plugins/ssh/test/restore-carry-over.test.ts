@@ -20,7 +20,7 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	until,
 } from "@earendil-works/pi-roam/v1";
@@ -70,7 +70,7 @@ beforeEach(async () => {
 	dir = await mkdtemp(join(tmpdir(), "p4-ssh-carry-"));
 	dataDir = join(dir, "data");
 	await mkdir(dataDir, { mode: 0o700 });
-	const runtime: PluginFacet<P4Principal> = {
+	const runtime: PluginFacet<PiRoamPrincipal> = {
 		name: "pi.server",
 		facet: defineFacet((host) =>
 			host.serve(ServerRuntime, {
@@ -85,7 +85,7 @@ beforeEach(async () => {
 		),
 	};
 	// The backup plugin's registry alone: its server facet needs the sessions' world.
-	const registry: PluginFacet<P4Principal> = {
+	const registry: PluginFacet<PiRoamPrincipal> = {
 		name: "pi.backup",
 		facet: defineFacet((host) => host.serve(RestoreCarryOvers, { compose: (table) => byName(table) })),
 	};
@@ -121,12 +121,12 @@ async function carryOver(): Promise<RestoreCarryOver> {
 }
 
 /** Runs `fn` as the server, as the backup plugin runs a carry-over. */
-function asServer<T>(fn: (ctx: Ctx<P4Principal>) => Promise<T>): Promise<T> {
+function asServer<T>(fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>): Promise<T> {
 	return k.host.root(fn, context);
 }
 
 /** The machine's owner, as a principal. */
-async function owner(): Promise<Extract<P4Principal, { kind: "person" }>> {
+async function owner(): Promise<Extract<PiRoamPrincipal, { kind: "person" }>> {
 	const { person, name } = await machineOwner(k, context);
 	return { kind: "person", person, name };
 }
@@ -148,12 +148,12 @@ async function make(name: string, address: SshAddress, signIn: SignInChoice): Pr
 }
 
 /** Stages through the owner's draft in Pi. */
-async function staging<T>(fn: (draft: Awaited<ReturnType<typeof draftOf>>, ctx: Ctx<P4Principal>) => Promise<T>) {
+async function staging<T>(fn: (draft: Awaited<ReturnType<typeof draftOf>>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>) {
 	const principal = await owner();
 	return k.host.root(async (ctx) => fn(await draftOf(ctx), ctx), context, { principal });
 }
 
-const draftOf = (ctx: Ctx<P4Principal>) => ctx.get(SshDraft, { workspace: k.pi, machine: "" });
+const draftOf = (ctx: Ctx<PiRoamPrincipal>) => ctx.get(SshDraft, { workspace: k.pi, machine: "" });
 
 /** A new private key, OpenSSH format, with `passphrase`: its text. */
 function newKey(passphrase: string): string {
@@ -383,7 +383,7 @@ describe("applied, its edges", () => {
 		// The restored Pi has a host of the carried host's id at another address: the carried one is made anew.
 		await restoredAs(box, LAB);
 		const key = newKey("phrase");
-		const settings = (ctx: Ctx<P4Principal>) => ctx.get(SshDraft, { workspace: k.pi, machine: box });
+		const settings = (ctx: Ctx<PiRoamPrincipal>) => ctx.get(SshDraft, { workspace: k.pi, machine: box });
 		const principal = await owner();
 		const own = await k.host.root(
 			async (ctx) => (await settings(ctx)).stageKey({ key, passphrase: "phrase" }, ctx),

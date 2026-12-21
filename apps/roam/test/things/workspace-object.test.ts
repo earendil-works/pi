@@ -34,9 +34,9 @@ import {
 	mayMake,
 	NO_KIND,
 	obj,
-	type P4Principal,
 	type Party,
 	type PersonId,
+	type PiRoamPrincipal,
 	PlaceNeeds,
 	plugin,
 	type Reference,
@@ -132,7 +132,7 @@ async function person(
 	name: string,
 	workspace: WorkspaceId,
 	given: Role = "editor",
-): Promise<{ principal: P4Principal; party: Party; person: PersonId }> {
+): Promise<{ principal: PiRoamPrincipal; party: Party; person: PersonId }> {
 	const id = await store.createPerson({ name, madeBy: BY }, context);
 	const party: Party = { kind: "person", person: id };
 	await role(workspace, party, given);
@@ -146,9 +146,9 @@ async function owner() {
 
 /** Runs `fn` as `principal` holding `workspace`'s `Workspace`. */
 function holding<T>(
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	workspace: WorkspaceId,
-	fn: (ref: Reference<typeof Workspace>, ctx: Ctx<P4Principal>) => Promise<T>,
+	fn: (ref: Reference<typeof Workspace>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 ): Promise<T> {
 	return w.host.root(async (ctx) => fn(await ctx.get(Workspace, { workspace }, { readyTimeout: 500 }), ctx), context, {
 		principal,
@@ -581,7 +581,7 @@ describe("a kind asking a rung at the place (`placeAtLeast`)", () => {
 		const needing = <T>(
 			at: WorkspaceId,
 			kind: KindName,
-			fn: (ref: Reference<typeof PlaceNeeds>, ctx: Ctx<P4Principal>) => Promise<T>,
+			fn: (ref: Reference<typeof PlaceNeeds>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 		) =>
 			w.host.root(
 				async (ctx) => {
@@ -1196,7 +1196,7 @@ async function member(name: string, ...where: readonly string[]) {
 	const id = await store.createPerson({ name, madeBy: BY }, context);
 	const party: Party = { kind: "person", person: id };
 	for (const at of where) await role(ids.workspace(at), party, "editor");
-	const principal: P4Principal = { kind: "person", person: id, name };
+	const principal: PiRoamPrincipal = { kind: "person", person: id, name };
 	return { principal, party, id };
 }
 
@@ -1209,9 +1209,9 @@ type ExpandedHold = {
 
 /** Runs `fn` as `principal` holding workspace `at` (`""`: Pi), its `info` and `children` followed. */
 function expanded(
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	at: WorkspaceId,
-	fn: (held: ExpandedHold, ctx: Ctx<P4Principal>) => Promise<void>,
+	fn: (held: ExpandedHold, ctx: Ctx<PiRoamPrincipal>) => Promise<void>,
 ): Promise<void> {
 	return w.host.root(
 		async (ctx) => {
@@ -1232,7 +1232,7 @@ const childNames = (rows: readonly ChildRow[]) => rows.map(({ name }) => name).s
 const stands = (rows: readonly ChildRow[]) => rows.map(({ name, presence }) => `${name}:${presence.kind}`).sort();
 
 /** Waits until `held`'s children are named `expected` (sorted). */
-const childrenShow = (held: ExpandedHold, expected: readonly string[], ctx: Ctx<P4Principal>) =>
+const childrenShow = (held: ExpandedHold, expected: readonly string[], ctx: Ctx<PiRoamPrincipal>) =>
 	until(
 		held.ref.children,
 		(list) => list !== undefined && childNames(list.rows).join() === [...expected].sort().join(),
@@ -1682,7 +1682,7 @@ describe("the paths to presence", () => {
 });
 
 /** The refusal `principal` gets holding workspace `at`: its code and its message's key. */
-async function refusalOf(principal: P4Principal, at: WorkspaceId): Promise<unknown> {
+async function refusalOf(principal: PiRoamPrincipal, at: WorkspaceId): Promise<unknown> {
 	try {
 		await w.host.root(
 			async (ctx) => void (await ctx.get(Workspace, { workspace: at }, { readyTimeout: 500 })).info.value,

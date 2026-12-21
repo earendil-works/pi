@@ -13,7 +13,7 @@ import {
 	createHost,
 	defineFacet,
 	type HostError,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	plugin,
 	until,
@@ -97,9 +97,9 @@ describe("refusing a machine", () => {
 
 describe("the registries' versions", () => {
 	/** A host with `facets` loaded; what it reported. */
-	async function hostWith(t: TestContext, facets: readonly PluginFacet<P4Principal>[]) {
+	async function hostWith(t: TestContext, facets: readonly PluginFacet<PiRoamPrincipal>[]) {
 		const errors: HostError[] = [];
-		const host = createHost<P4Principal>({ onError: (error) => errors.push(error) });
+		const host = createHost<PiRoamPrincipal>({ onError: (error) => errors.push(error) });
 		t.after(() => host.close(context));
 		await host.load(facets, context);
 		return { host, errors };

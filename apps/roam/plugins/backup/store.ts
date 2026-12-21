@@ -25,7 +25,7 @@ import {
 	obj,
 	oneOf,
 	opt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Problem,
 	queries,
 	query,
@@ -200,7 +200,7 @@ export const StateCounts = backupPlugin.document("counts", {
 const NONE_COUNTED: Counts = { synced: 0, retrying: 0, paused: 0, stopped: 0 };
 
 /** Serves `BackupStore` on `host`. */
-export function serveStore(host: FacetHost<P4Principal>): void {
+export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(BackupStore, (_params, self) => {
 		const settings = self.document(Settings);
 		const targetRows = self.table(Targets);
@@ -227,16 +227,21 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 		 * Refuses, at the commit, a change of `field` from `from` to `to` that a lock forbids, or one whose call `ctx` was
 		 * cancelled by then.
 		 */
-		const checkLock = (tx: Tx, field: "enabled" | "target", from: JsonValue, to: JsonValue, ctx: Ctx<P4Principal>) =>
-			tx.check(() => checkLocks(policy, BackupKind.name, seed.thing.value, [{ field, from, to }], ctx));
+		const checkLock = (
+			tx: Tx,
+			field: "enabled" | "target",
+			from: JsonValue,
+			to: JsonValue,
+			ctx: Ctx<PiRoamPrincipal>,
+		) => tx.check(() => checkLocks(policy, BackupKind.name, seed.thing.value, [{ field, from, to }], ctx));
 		/**
 		 * Whether a workspace of session `session`'s id exists, live or archived (a report comes from that session's own
 		 * worker, so its kind needs no check).
 		 */
-		const exists = async (session: SessionId, ctx: Ctx<P4Principal>) =>
+		const exists = async (session: SessionId, ctx: Ctx<PiRoamPrincipal>) =>
 			(await things.archivedOf({ workspaces: [session] }, ctx)).length > 0;
 		/** Forgets session `session`: its row, and its count when the row is the chosen target's. */
-		const forget = (session: SessionId, ctx: Ctx<P4Principal>) =>
+		const forget = (session: SessionId, ctx: Ctx<PiRoamPrincipal>) =>
 			self.tx(async (tx) => {
 				const row = await tx.get(rows, { session });
 				if (row === undefined) return null;
@@ -385,7 +390,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 async function checkedChoice(
 	types: ReadonlyMap<string, TableItem<BackupTargetType>>,
 	choice: TargetChoice,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<TargetChoice> {
 	const opened = await openChoice(types, choice, ctx);
 	if (opened.kind !== "open") {

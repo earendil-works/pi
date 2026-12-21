@@ -19,7 +19,7 @@ import {
 	type Host,
 	method,
 	oneOf,
-	type P4Principal,
+	type PiRoamPrincipal,
 	plugin,
 	type SessionId,
 	str,
@@ -272,10 +272,10 @@ describe("the session's objects", () => {
 		const session = await s.session("Robot");
 		await s.n.things.make({ kind: Card.name, workspace: session, name: "Card", input: {}, by: BY }, context);
 		// Every host's holds (the worker's among them) counted by contract: none of the card's kind.
-		const prototype = Object.getPrototypeOf(s.n.host) as Host<P4Principal>;
+		const prototype = Object.getPrototypeOf(s.n.host) as Host<PiRoamPrincipal>;
 		const holdOf = prototype.hold;
 		const holds = new Map<string, number>();
-		t.mock.method(prototype, "hold", function (this: Host<P4Principal>, ...args: Parameters<typeof holdOf>) {
+		t.mock.method(prototype, "hold", function (this: Host<PiRoamPrincipal>, ...args: Parameters<typeof holdOf>) {
 			holds.set(args[0].name, (holds.get(args[0].name) ?? 0) + 1);
 			return holdOf.apply(this, args);
 		});

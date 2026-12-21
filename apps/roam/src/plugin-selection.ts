@@ -98,7 +98,7 @@ export type SelectionSnapshot = {
 export class PluginSelection {
 	readonly #roots: readonly SelectionRoot[];
 	readonly #originOf: (plugin: Plugin) => PluginOrigin;
-	readonly #p4Version: string;
+	readonly #piRoamVersion: string;
 	/** Each folder's last readable name, by its root and real path: only the folders of the last judgement adopted. */
 	#claims: ReadonlyMap<string, PluginName> = new Map();
 	/**
@@ -109,12 +109,12 @@ export class PluginSelection {
 
 	/**
 	 * Over p4's configured `roots` (any order), `originOf` the origin of a plugin of the sources' root (by its link), with
-	 * `p4Version` the shipped plugins' version.
+	 * `piRoamVersion` the shipped plugins' version.
 	 */
-	constructor(roots: readonly SelectionRoot[], originOf: (plugin: Plugin) => PluginOrigin, p4Version: string) {
+	constructor(roots: readonly SelectionRoot[], originOf: (plugin: Plugin) => PluginOrigin, piRoamVersion: string) {
 		this.#roots = roots;
 		this.#originOf = originOf;
-		this.#p4Version = p4Version;
+		this.#piRoamVersion = piRoamVersion;
 	}
 
 	/**
@@ -190,7 +190,7 @@ export class PluginSelection {
 		return {
 			manifest:
 				manifest.kind === "text"
-					? readManifest(manifest.text, root.origin, this.#p4Version)
+					? readManifest(manifest.text, root.origin, this.#piRoamVersion)
 					: manifest.kind === "none"
 						? MISSING
 						: { kind: "unshown", why: manifest.why },

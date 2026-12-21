@@ -11,7 +11,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	type FolderPath,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	until,
 } from "@earendil-works/pi-roam/v1";
@@ -42,7 +42,7 @@ export function vaultRoot(prefix: string): Promise<string> {
  */
 export async function vaultWorld(
 	root: string,
-	facets: readonly PluginFacet<P4Principal>[],
+	facets: readonly PluginFacet<PiRoamPrincipal>[],
 	options: { readonly home?: FolderPath; readonly modelCatalogOrigin?: string } = {},
 ): Promise<VaultWorld> {
 	const dataDir = join(root, "data");

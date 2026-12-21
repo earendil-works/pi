@@ -27,7 +27,7 @@ import {
 	type KindName,
 	type NativeWatchable,
 	type OrderedMember,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Schema,
 	sortedSplices,
 	type Watchable,
@@ -300,7 +300,7 @@ export function admitByMachineRule(
  */
 export function admitPartiesByMachineRule(
 	params: { readonly workspace: WorkspaceId; readonly machine: MachineId },
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	self: AdmitSelf,
 	denial: Admission<never>,
 ): Watchable<Admission<MachineAdmission>> {

@@ -15,7 +15,7 @@ import {
 	lit,
 	obj,
 	opt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	PluginName,
 	type PluginSourceKey,
 	type Schema,
@@ -52,7 +52,7 @@ const UpdateArgs = obj({ source: opt(SOURCE_TEXT), base: opt(SOURCE_TEXT) });
 const RESTART_BY = "pi-roam restart";
 
 /** Serves the plugin source commands on `host`, one object per command. */
-export function serveSourceCommands(host: FacetHost<P4Principal>): void {
+export function serveSourceCommands(host: FacetHost<PiRoamPrincipal>): void {
 	command(host, "plugin-look-up", async (sources, args, ctx) => {
 		const { source, base } = checked(LookUpArgs, args);
 		return json(await sources.lookUp(base === undefined ? { source } : { source, base }, ctx));
@@ -97,7 +97,7 @@ export function serveSourceCommands(host: FacetHost<P4Principal>): void {
 type Sources = ReturnType<typeof sourcesOf>;
 
 /** `self`'s reference to the sources object. */
-function sourcesOf(self: StoreSelf<P4Principal>) {
+function sourcesOf(self: StoreSelf<PiRoamPrincipal>) {
 	return self.get(SourcesObject, {});
 }
 
@@ -106,7 +106,7 @@ type Request = PluginSources["request"];
 
 /** Contributes command `name` running `run` over the sources object (and the base's reading of a source's text). */
 function command(
-	host: FacetHost<P4Principal>,
+	host: FacetHost<PiRoamPrincipal>,
 	name: string,
 	run: (sources: Sources, args: JsonValue | undefined, context: Context, request: Request) => Promise<JsonValue>,
 ): void {

@@ -21,7 +21,7 @@ import {
 	nul,
 	obj,
 	oneOf,
-	type P4Principal,
+	type PiRoamPrincipal,
 	query,
 	str,
 	ThingId,
@@ -92,7 +92,7 @@ const NO_MODELS: readonly Model<Api>[] = [];
 const CARRIED_HOLD_MS = 30_000;
 
 /** Serves `RadiusCredential` on `host`. */
-export function serveCredential(host: FacetHost<P4Principal>): void {
+export function serveCredential(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(
 		RadiusCredential,
 		(_params, self) => {

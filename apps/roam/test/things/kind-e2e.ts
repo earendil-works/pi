@@ -12,8 +12,8 @@ import type {
 	Context,
 	Host,
 	KindName,
-	P4Principal,
 	Party,
+	PiRoamPrincipal,
 	Role,
 	ThingId,
 	WorkspaceId,
@@ -38,7 +38,7 @@ export type KindE2E = {
 	/** Sets `party`'s row on `thing` in Pi to `role` (`none` included). */
 	role(thing: ThingId, party: Party, role: Role): Promise<unknown>;
 	/** A client signed in as `principal`. */
-	client(principal: P4Principal): Promise<Host<P4Principal>>;
+	client(principal: PiRoamPrincipal): Promise<Host<PiRoamPrincipal>>;
 	/**
 	 * Edits a facet of the built-in plugin in folder `folder` (Chord's name of it too; one of `edited`), its server facet unless `facet`
 	 * names another (`web.tsx`), so its built script changes, and applies it: what the apply did. A comment alone would

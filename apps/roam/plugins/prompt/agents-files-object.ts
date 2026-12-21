@@ -3,7 +3,14 @@
 // the server's own, before a look. The list admits by the machine rule, with the machine's kind as its admission: which
 // connector reaches it, and whether it is the server's own machine.
 
-import { type Admission, constant, deny, type FacetHost, KindName, type P4Principal } from "@earendil-works/pi-roam/v1";
+import {
+	type Admission,
+	constant,
+	deny,
+	type FacetHost,
+	KindName,
+	type PiRoamPrincipal,
+} from "@earendil-works/pi-roam/v1";
 import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { callerOfPrincipal, type ExecutionEnv } from "@earendil-works/pi-roam/v1/server";
 import { MachineConnections } from "@earendil-works/pi-roam/v1/server/environments";
@@ -36,7 +43,7 @@ export const AgentsFilesAt = promptPlugin.local("agents-files-at", {
 });
 
 /** Serves `AgentsFilesList` and `AgentsFilesAt` on `host`; `server` reads the server's own machine. */
-export function serveAgentsFilesList(host: FacetHost<P4Principal>, server: ExecutionEnv): void {
+export function serveAgentsFilesList(host: FacetHost<PiRoamPrincipal>, server: ExecutionEnv): void {
 	host.serve(
 		AgentsFilesAt,
 		({ machine, kind, folder, place }, self) => {

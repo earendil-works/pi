@@ -15,7 +15,7 @@ import {
 	type FacetHost,
 	type KindName,
 	type OrderedValueObserver,
-	type P4Principal,
+	type PiRoamPrincipal,
 	SelectionList,
 	str,
 	type TableItem,
@@ -48,7 +48,7 @@ import type { ViewHold } from "./world-views.ts";
  * Registers `selections` on `host` (a plugin's server facet): each in `Selections` while the plugin is installed (the
  * first by plugin name wins a name).
  */
-export function serveSelections(host: FacetHost<P4Principal>, selections: readonly Selection[]): void {
+export function serveSelections(host: FacetHost<PiRoamPrincipal>, selections: readonly Selection[]): void {
 	for (const selection of selections) {
 		contribute(host, `${selection.name}.selection`, (self) => self.contribute(Selections, selection));
 	}
@@ -68,7 +68,7 @@ const SelectionSource = thingsPlugin.local("selection-source", {
 });
 
 /** Serves `SelectionList` on `host` over its source object `SelectionSource`. */
-export function serveSelectionList(host: FacetHost<P4Principal>): void {
+export function serveSelectionList(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(SelectionSource, ({ selection, workspace, callerKey: caller }, self) => {
 		const handles = self.registry(AccessHandles);
 		// A store object that ended ends the attachment: the next store's handle attaches again.
@@ -126,7 +126,7 @@ function viewerOf(caller: Caller): SelectionViewer {
  */
 function admitSelection(
 	{ selection, workspace }: { readonly selection: string; readonly workspace: WorkspaceId },
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	self: AdmitSelf,
 ): Watchable<Admission<Present>> {
 	const selections = self.registry(Selections);

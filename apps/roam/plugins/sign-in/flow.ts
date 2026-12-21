@@ -10,8 +10,8 @@ import {
 	evolveTable,
 	type FacetHost,
 	inArray,
-	type P4Principal,
 	PersonId,
+	type PiRoamPrincipal,
 	query,
 	type SignInId,
 	str,
@@ -42,7 +42,7 @@ export const Identities = evolveTable(IdentitiesV1, (t) => t.index("by_person", 
 const PAGE = 100;
 
 /** Serves `SignInFlow` on `host`. */
-export function serveFlow(host: FacetHost<P4Principal>): void {
+export function serveFlow(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(SignInFlow, (_params, self) => {
 		const identities = self.table(Identities);
 		const signIns = self.get(SignIns, {});
@@ -70,7 +70,7 @@ export function serveFlow(host: FacetHost<P4Principal>): void {
 			}
 			return mapped;
 		};
-		const personOf = async (provider: string, subject: string, ctx: Ctx<P4Principal>) =>
+		const personOf = async (provider: string, subject: string, ctx: Ctx<PiRoamPrincipal>) =>
 			self.tx(async (tx) => (await tx.get(identities, { provider, subject }))?.person, ctx);
 		return {
 			identities: self.queries(

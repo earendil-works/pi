@@ -16,7 +16,7 @@ import {
 	type FollowObserver,
 	KindName,
 	ordered,
-	type P4Principal,
+	type PiRoamPrincipal,
 	sortedSplices,
 	type Watchable,
 	type WorkspaceId,
@@ -42,7 +42,7 @@ const MachinePorts = portsPlugin.local("machine-ports", {
 const NONE: MachineForwards = { status: { kind: "none" }, forwards: [] };
 
 /** Serves `ForwardsOn` and its source (`MachinePorts`) on `host`. */
-export function serveForwardsOn(host: FacetHost<P4Principal>): void {
+export function serveForwardsOn(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(MachinePorts, ({ machine, kind }, self) => {
 		const carriers = self.registry(ForwardCarriers);
 		const followed = self.follow(carriers, async (table, observer, ctx) => {
@@ -102,7 +102,7 @@ function admitReader(
 		forwards,
 		machine,
 	}: { readonly workspace: WorkspaceId; readonly forwards: PortsId; readonly machine: MachineId },
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	self: AdmitSelf,
 ): Watchable<Admission<{ kind: KindName }>> {
 	const answers = givesTo(self, workspace, callerOfPrincipal(principal));

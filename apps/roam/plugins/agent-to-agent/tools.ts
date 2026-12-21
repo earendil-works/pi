@@ -16,7 +16,7 @@ import {
 	int,
 	obj,
 	opt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	SessionId,
 	Workspace,
 	withTicks,
@@ -66,7 +66,7 @@ function inEffect(held: Held): MessagesId {
 }
 
 /** The thing in effect for this call, with Use (the broker's methods). */
-const using = (held: Held, ctx: Ctx<P4Principal>) => getThingWith(MessagesKind, inEffect(held), "use", ctx);
+const using = (held: Held, ctx: Ctx<PiRoamPrincipal>) => getThingWith(MessagesKind, inEffect(held), "use", ctx);
 
 /** The broker tools over the holding `held` (see the file's head). */
 export function brokerTools(held: Held) {

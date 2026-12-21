@@ -22,7 +22,7 @@ import {
 	nullable,
 	num,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	queries,
 	query,
 	str,
@@ -168,7 +168,7 @@ const Erased = canvasPlugin.table("erased", {
 const NEW_BOARD = { nextZ: 0, items: 0, points: 0, chars: 0, erased: 0 };
 
 /** Serves `CanvasStore` on `host`. */
-export function serveStore(host: FacetHost<P4Principal>): void {
+export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(CanvasStore, (_params, self) => {
 		const items = self.table(Items);
 		const boards = self.table(Boards);

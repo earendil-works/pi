@@ -18,7 +18,7 @@ import {
 	nul,
 	obj,
 	openStore,
-	type P4Principal,
+	type PiRoamPrincipal,
 	Server,
 	sqliteBackend,
 	str,
@@ -168,9 +168,13 @@ describe("the stored remote access", () => {
 });
 
 /** A host on the store file at `path` with `facet` loaded as the Radius plugin, for `work`; closed after it. */
-async function onStore(path: string, facet: Facet<P4Principal>, work: (host: Host<P4Principal>) => Promise<void>) {
+async function onStore(
+	path: string,
+	facet: Facet<PiRoamPrincipal>,
+	work: (host: Host<PiRoamPrincipal>) => Promise<void>,
+) {
 	const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context);
-	const host = createHost<P4Principal>({
+	const host = createHost<PiRoamPrincipal>({
 		address: Server(),
 		principal: { kind: "server" },
 		principalKey: callerKey,

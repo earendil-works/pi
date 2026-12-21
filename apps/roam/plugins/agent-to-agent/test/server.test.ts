@@ -20,7 +20,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	forbidden,
 	isChordError,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type SessionId,
 	type ThingId,
 	ThingsList,
@@ -354,7 +354,7 @@ describe("a session archived after its hold answered", () => {
 	 * `ctx` as the facts read through it, archiving session `session` (below `place`) right after the hold of a
 	 * `contract` answered, before any member of it is read.
 	 */
-	const archivingAfter = (ctx: Ctx<P4Principal>, contract: string, place: WorkspaceId, session: SessionId) =>
+	const archivingAfter = (ctx: Ctx<PiRoamPrincipal>, contract: string, place: WorkspaceId, session: SessionId) =>
 		new Proxy(ctx, {
 			get: (of, name) =>
 				name === "get"

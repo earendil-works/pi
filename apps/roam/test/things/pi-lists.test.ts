@@ -10,8 +10,8 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
-	type P4Principal,
 	type PersonId,
+	type PiRoamPrincipal,
 	type Reference,
 	type Source,
 	until,
@@ -31,7 +31,7 @@ const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 let w: World;
 let store: Reference<typeof ThingsStore>;
 let pi: WorkspaceId;
-let owner: Extract<P4Principal, { kind: "person" }>;
+let owner: Extract<PiRoamPrincipal, { kind: "person" }>;
 
 beforeEach(async () => {
 	w = await world(context);
@@ -52,8 +52,8 @@ const person = (name: string) => store.createPerson({ name, madeBy: BY }, contex
 
 /** Runs `fn` as `principal` holding `AllGroups`, its list followed (as its sheet follows it). */
 function holdingGroups<T>(
-	principal: P4Principal,
-	fn: (ref: Reference<typeof AllGroups>, ctx: Ctx<P4Principal>) => Promise<T>,
+	principal: PiRoamPrincipal,
+	fn: (ref: Reference<typeof AllGroups>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 ): Promise<T> {
 	return w.host.root(
 		async (ctx) => {
@@ -69,8 +69,8 @@ function holdingGroups<T>(
 
 /** Runs `fn` as `principal` holding `AllInviteLinks`, its list followed (as its sheet follows it). */
 function holdingLinks<T>(
-	principal: P4Principal,
-	fn: (ref: Reference<typeof AllInviteLinks>, ctx: Ctx<P4Principal>) => Promise<T>,
+	principal: PiRoamPrincipal,
+	fn: (ref: Reference<typeof AllInviteLinks>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 ): Promise<T> {
 	return w.host.root(
 		async (ctx) => {

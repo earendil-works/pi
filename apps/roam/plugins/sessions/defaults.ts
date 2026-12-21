@@ -22,7 +22,7 @@ import {
 	nul,
 	obj,
 	opt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	queries,
 	query,
 	type Schema,
@@ -161,7 +161,7 @@ export const DefaultsStore = sessionsPlugin.local("defaults-store", {
 });
 
 /** Serves `DefaultsStore` and the defaults kind on `host`. */
-export function serveDefaults(host: FacetHost<P4Principal>): void {
+export function serveDefaults(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(DefaultsStore, (_params, self) => {
 		const rows = self.table(Rows);
 		/** Puts defaults thing `sessionDefaults`' row: its values and the things they name. */
@@ -287,7 +287,7 @@ function chosenMachine(location: LocationChoiceOrNull): MachineId {
  * row of the server's `ThingsList` of the kind (nearest last, the World's order) that isn't hidden there, its values
  * from its store; none there: the first values.
  */
-export async function nearestDefaults(workspace: WorkspaceId, ctx: Ctx<P4Principal>): Promise<SessionDefaults> {
+export async function nearestDefaults(workspace: WorkspaceId, ctx: Ctx<PiRoamPrincipal>): Promise<SessionDefaults> {
 	const things = await ctx.get(ThingsList, { workspace, kind: SessionDefaultsKind.name, from: "" });
 	// The list is sent only while followed: one look, then let go.
 	const listed = await things.list.watch(ctx);

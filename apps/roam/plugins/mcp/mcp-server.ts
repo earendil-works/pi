@@ -8,7 +8,7 @@
 // by every holder and ends with its last holder. Device policy may restrict what its servers reach: a make's input is
 // prepared (its transport placed) once, judged, and handed to `making`.
 
-import { type Ctx, type FacetHost, forbidden, invalid, type P4Principal } from "@earendil-works/pi-roam/v1";
+import { type Ctx, type FacetHost, forbidden, invalid, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { callerOf, Things, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { CredentialSignIns } from "@earendil-works/pi-roam/v1/server/auth";
 import { McpConnection } from "./connection.ts";
@@ -21,7 +21,7 @@ import { McpSignIns } from "./sign-ins.ts";
 import { McpStore } from "./store.ts";
 
 /** Serves the MCP server kind on `host`. */
-export function serveMcpServer(host: FacetHost<P4Principal>): void {
+export function serveMcpServer(host: FacetHost<PiRoamPrincipal>): void {
 	thingServer(host, McpServerKind, {
 		// Device policy may restrict what its servers reach (`allow`, `deny`): a server's prepared input is its transport
 		// placed, which runs its URL or its program; the store recovers a thing's fact from its document.
@@ -49,7 +49,7 @@ export function serveMcpServer(host: FacetHost<P4Principal>): void {
 			// Pinned for this object: loaded before it goes live, kept while it lives.
 			const stored = store.servers.at(thing);
 			/** Refuses a change of a server whose address and sign-in its source keeps. */
-			const unsourced = async (_ctx: Ctx<P4Principal>) => {
+			const unsourced = async (_ctx: Ctx<PiRoamPrincipal>) => {
 				if (stored.value.source === "") return;
 				throw invalid("args", `mcp: ${thing}'s address and sign-in are its sign-in source's`, {
 					message: messages.message("sourceFixed"),

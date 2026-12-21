@@ -9,7 +9,7 @@ import {
 	type FacetHost,
 	map,
 	ordered,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Presence,
 	SessionId,
 	sortedSplices,
@@ -42,7 +42,7 @@ const HereRows = sessionsPlugin.local("here-rows", {
 });
 
 /** Serves `SessionPresence`, `SessionHere` and what is behind them (`Presences`, `HereRows`) on `host`. */
-export function servePresence(host: FacetHost<P4Principal>): void {
+export function servePresence(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(Presences, (_params, self) => {
 		// The rows of the last change: a session's row kept when its people are the same.
 		let last: BySession = {};
@@ -108,7 +108,7 @@ const NOBODY: PresentPerson[] = [];
  * the same, in the same order.
  */
 export function bySession(
-	references: readonly Presence<typeof SessionPresence, P4Principal>[],
+	references: readonly Presence<typeof SessionPresence, PiRoamPrincipal>[],
 	previous: BySession,
 ): BySession {
 	const grouped = new Map<SessionId, Map<string, PresentPerson>>();

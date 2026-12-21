@@ -11,8 +11,8 @@ import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	map,
-	type P4Principal,
 	type Party,
+	type PiRoamPrincipal,
 	plugin,
 	type Reference,
 	type Role,
@@ -61,7 +61,7 @@ beforeEach(async () => {
 afterEach(() => w.close(context));
 
 /** A person put into Pi: their principal and party. */
-async function person(name: string): Promise<{ principal: P4Principal; party: Party; key: CallerKey }> {
+async function person(name: string): Promise<{ principal: PiRoamPrincipal; party: Party; key: CallerKey }> {
 	const id = await store.createPerson({ name, madeBy: BY }, context);
 	const party: Party = { kind: "person", person: id };
 	await store.setRole({ workspace: pi, party, role: "editor", source: BY, by: BY }, context);

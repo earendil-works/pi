@@ -19,7 +19,7 @@ import {
 	type Host,
 	invalid,
 	type KindName,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	sessionOf,
 	until,
@@ -43,7 +43,7 @@ import type { DocumentsStore } from "./store.ts";
 /** Where a send goes and what it reads: the document as its caller sees it, and the objects the kind's factory got. */
 export type SendTarget = {
 	/** The server's host: the send is delivered as the server, which alone `SessionControl` admits. */
-	readonly host: Pick<Host<P4Principal>, "root">;
+	readonly host: Pick<Host<PiRoamPrincipal>, "root">;
 	readonly workspace: WorkspaceId;
 	readonly document: DocumentId;
 	readonly store: Reference<typeof DocumentsStore>;
@@ -63,7 +63,7 @@ export type SendTarget = {
 export async function sent(
 	{ host, workspace, document, store, given, place }: SendTarget,
 	{ version, comments, requestId }: SendArgs,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<null> {
 	const principal = ctx.principal;
 	if (principal?.kind !== "person") throw forbidden("markdown-documents: only a person sends comments");

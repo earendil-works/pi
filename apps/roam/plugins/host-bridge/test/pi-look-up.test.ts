@@ -16,7 +16,7 @@ import {
 	contribute,
 	defineFacet,
 	type JsonValue,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 } from "@earendil-works/pi-roam/v1";
 import { type PiLookUp, PiRelays, ServerCommands } from "@earendil-works/pi-roam/v1/server";
@@ -39,7 +39,7 @@ let asked: string[] = [];
 let answer: Exclude<PiLookUp, { readonly kind: "notClaimed" }> | undefined;
 
 /** A relay answering `answer` for every id, each id asked kept in `asked`. */
-const RELAY_PLUGIN: PluginFacet<P4Principal> = {
+const RELAY_PLUGIN: PluginFacet<PiRoamPrincipal> = {
 	name: "test-relay",
 	facet: defineFacet((host) =>
 		contribute(host, "test-relay.relay", (self) => {
@@ -53,7 +53,7 @@ const RELAY_PLUGIN: PluginFacet<P4Principal> = {
 	),
 };
 
-let t: TestedPlugin<P4Principal>;
+let t: TestedPlugin<PiRoamPrincipal>;
 
 before(async () => {
 	t = await testPlugin(ROOT, { kind: "server", stubs: [RELAY_PLUGIN] }, context);

@@ -18,7 +18,7 @@ import {
 	isChordError,
 	type JsonValue,
 	NO_TIME,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	type Self,
 	type Watchable,
@@ -136,7 +136,7 @@ const NO_VALUES: Readonly<Record<string, JsonValue>> = {};
  * widget's leave both objects as they were.
  */
 function presentOf(
-	self: Self<P4Principal>,
+	self: Self<PiRoamPrincipal>,
 	hub: Reference<typeof OpenFrames>,
 	widget: WidgetId,
 ): Watchable<PresentRow[]> {
@@ -180,7 +180,7 @@ const NO_VERSION: VersionRow = { version: 1, writtenAt: NO_TIME };
 
 /** The widget's newest version: the key's last row. */
 function newestOf(
-	self: Self<P4Principal>,
+	self: Self<PiRoamPrincipal>,
 	store: Reference<typeof WidgetsStore>,
 	widget: WidgetId,
 ): Watchable<VersionRow> {
@@ -190,7 +190,7 @@ function newestOf(
 
 /** What the newest version reported: its stored row while it is the newest's, else none for the newest. */
 function errorsOf(
-	self: Self<P4Principal>,
+	self: Self<PiRoamPrincipal>,
 	store: Reference<typeof WidgetsStore>,
 	widget: WidgetId,
 	newest: Watchable<VersionRow>,
@@ -203,7 +203,7 @@ function errorsOf(
 }
 
 /** A person's name as their sign-in says it now, `""` for anyone else (an agent, the server). */
-function nameOf(principal: P4Principal | undefined): string {
+function nameOf(principal: PiRoamPrincipal | undefined): string {
 	return principal?.kind === "person" ? principal.name : "";
 }
 
@@ -213,9 +213,9 @@ function nameOf(principal: P4Principal | undefined): string {
  */
 async function signedUrl(
 	signIns: Reference<typeof SignIns>,
-	principal: P4Principal | undefined,
+	principal: PiRoamPrincipal | undefined,
 	path: string,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<string> {
 	if (principal?.kind !== "person" || principal.signIn === undefined) {
 		throw forbidden("html-widgets: framing a widget needs a person's sign-in", {
@@ -229,7 +229,7 @@ async function signedUrl(
 const FRAME_SOURCES: Readonly<Record<string, readonly string[]>> = { "frame-src": ["'self'"] };
 
 /** Serves the widget route on `host`, and lets the Pi's page frame it. */
-function serveFrames(host: FacetHost<P4Principal>): void {
+function serveFrames(host: FacetHost<PiRoamPrincipal>): void {
 	contribute(host, htmlWidgetsPlugin.id("frames"), (self) => {
 		self.contribute(Http, {
 			csp: FRAME_SOURCES,

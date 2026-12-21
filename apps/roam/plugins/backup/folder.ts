@@ -13,7 +13,7 @@ import {
 	type FolderPath,
 	isFullPath,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	pathBelow,
 	type SessionId,
 	type Static,
@@ -29,7 +29,7 @@ import { backupPlugin } from "./plugin.ts";
 import { BackupTargets, type BackupTargetType, type Opened, type OpenTarget } from "./targets.ts";
 
 /** Contributes the folder target type on `host`, its slots named with this Pi server's device. */
-export function serveFolderTarget(host: FacetHost<P4Principal>): void {
+export function serveFolderTarget(host: FacetHost<PiRoamPrincipal>): void {
 	contribute(host, backupPlugin.id("folder-target"), (self) => {
 		const keep = self.registry(MachineConnections);
 		const things = self.get(Things, {});

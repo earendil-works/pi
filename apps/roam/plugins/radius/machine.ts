@@ -3,7 +3,7 @@
 // entry stands once the thing does. A thing deleted by hand isn't made again; the machine stays enrolled at Radius
 // (removing it there is `RadiusMachines.remove`).
 
-import type { FacetHost, P4Principal } from "@earendil-works/pi-roam/v1";
+import type { FacetHost, PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { thingServer } from "@earendil-works/pi-roam/v1/server";
 import { machineGone, machineStatus } from "@earendil-works/pi-roam/v1/server/environments";
 import { RadiusMachine } from "./contract.ts";
@@ -12,7 +12,7 @@ import { RadiusStore } from "./store.ts";
 import { RadiusSync } from "./sync.ts";
 
 /** Serves the Radius machine kind on `host`. */
-export function serveMachine(host: FacetHost<P4Principal>): void {
+export function serveMachine(host: FacetHost<PiRoamPrincipal>): void {
 	thingServer(host, RadiusMachine, {
 		implement: ({ thing, self }) => {
 			const store = self.get(RadiusStore, {});

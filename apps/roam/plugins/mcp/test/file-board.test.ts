@@ -13,7 +13,7 @@ import {
 	createHost,
 	type Host,
 	memoryLinkPair,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	type RefState,
 	type SessionId,
@@ -31,7 +31,7 @@ import { type FileStatus, McpFileReport, McpFileStatus } from "../file-status.ts
 const MCP = "mcp";
 
 let s: SessionsServer;
-const opened: Host<P4Principal>[] = [];
+const opened: Host<PiRoamPrincipal>[] = [];
 
 beforeEach(async () => {
 	s = await sessionsServer(context, [
@@ -49,7 +49,7 @@ afterEach(async () => {
 });
 
 /** A person named `name` with a role (`participant`) in `workspace`; their principal. */
-async function person(name: string, workspace: WorkspaceId): Promise<P4Principal> {
+async function person(name: string, workspace: WorkspaceId): Promise<PiRoamPrincipal> {
 	const made = await s.n.things.createPerson({ name, madeBy: BY }, context);
 	await s.n.things.setRole(
 		{ workspace, party: { kind: "person", person: made }, role: "participant", source: BY, by: BY },
@@ -59,9 +59,9 @@ async function person(name: string, workspace: WorkspaceId): Promise<P4Principal
 }
 
 /** A host of `principal`'s linked to the server, as a worker's or a page's: a link and an incarnation of its own. */
-async function linked(principal: P4Principal): Promise<Host<P4Principal>> {
+async function linked(principal: PiRoamPrincipal): Promise<Host<PiRoamPrincipal>> {
 	const [toServer, fromClient] = memoryLinkPair();
-	const host = createHost<P4Principal>({ onError: () => {} });
+	const host = createHost<PiRoamPrincipal>({ onError: () => {} });
 	opened.push(host);
 	s.n.host.accept(fromClient, { principal }, context);
 	host.connect(toServer, { principal: { kind: "server" } }, context);
@@ -75,7 +75,7 @@ async function worker(session: SessionId) {
 }
 
 /** `principal`'s page holding session `session`'s status. */
-async function page(principal: P4Principal, session: SessionId) {
+async function page(principal: PiRoamPrincipal, session: SessionId) {
 	return (await linked(principal)).hold(McpFileStatus, { session }, context);
 }
 

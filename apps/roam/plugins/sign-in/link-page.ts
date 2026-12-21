@@ -9,7 +9,7 @@
 // stylesheets under the invite address (the base serves them there too), where a relay may let a request through that
 // it lets nowhere else before a sign-in.
 
-import { type Ctx, type P4Principal, type PersonId, SIGN_IN_STORAGE } from "@earendil-works/pi-roam/v1";
+import { type Ctx, type PersonId, type PiRoamPrincipal, SIGN_IN_STORAGE } from "@earendil-works/pi-roam/v1";
 import type { HttpResponse, HttpRoute } from "@earendil-works/pi-roam/v1/server";
 import { People, type RefusalReason } from "@earendil-works/pi-roam/v1/server";
 import { messages } from "./messages.ts";
@@ -105,7 +105,7 @@ export type SignedInPerson = { readonly person: PersonId; readonly name: string 
  */
 export async function signedInPerson(ctx: Ctx): Promise<SignedInPerson | undefined> {
 	// The server authenticated it: a p4 principal (Chord types an HTTP route's principal as any app's).
-	const me = ctx.principal as P4Principal | undefined;
+	const me = ctx.principal as PiRoamPrincipal | undefined;
 	if (me?.kind !== "person") return undefined;
 	return (await (await ctx.get(People, {})).named({ person: me.person }, ctx)) ?? undefined;
 }

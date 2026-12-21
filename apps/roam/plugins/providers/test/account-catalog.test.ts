@@ -10,7 +10,7 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	epochNow,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginError,
 	type Reference,
 	until,
@@ -153,7 +153,7 @@ function holdingAccount<T>(
 	fn: (
 		account: Reference<typeof ModelProviderAccount>,
 		store: Reference<typeof ModelProviderStore>,
-		ctx: Ctx<P4Principal>,
+		ctx: Ctx<PiRoamPrincipal>,
 	) => Promise<T>,
 ): Promise<T> {
 	return s!.host.root(async (ctx) => {

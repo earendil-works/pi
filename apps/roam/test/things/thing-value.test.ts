@@ -16,7 +16,7 @@ import {
 	isChordError,
 	method,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	participant,
 	plugin,
 	type Reference,
@@ -355,7 +355,7 @@ describe("declaring and serving a value", () => {
  */
 async function runningIncrement(
 	ref: Reference<typeof Tally.contract>,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<{ readonly go: () => void; readonly refused: Promise<string | null> }> {
 	const entered = Promise.withResolvers<void>();
 	const go = Promise.withResolvers<void>();
@@ -379,7 +379,7 @@ async function scoreOfAnn(): Promise<ThingId> {
 /** Runs `fn` with Ann holding score `score` in Pi. */
 function holdingScore<T>(
 	score: ThingId,
-	fn: (ref: Reference<typeof Score.contract>, ctx: Ctx<P4Principal>) => Promise<T>,
+	fn: (ref: Reference<typeof Score.contract>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 ): Promise<T> {
 	return k.host.root(
 		async (ctx) => fn(await ctx.get(Score.contract, { workspace: k.pi, thing: score }), ctx),

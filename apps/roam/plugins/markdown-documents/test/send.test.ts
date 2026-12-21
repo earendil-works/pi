@@ -15,7 +15,7 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	idOf,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type SessionId,
 	sessionOf,
 	type TextAnchor,
@@ -82,7 +82,7 @@ async function documentHere(name: string, markdown = MARKDOWN): Promise<Document
 }
 
 /** Runs `fn` as `who`, over a link signed in as them. */
-async function as<T>(who: PagePerson, fn: (ctx: Ctx<P4Principal>) => Promise<T>): Promise<T> {
+async function as<T>(who: PagePerson, fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>): Promise<T> {
 	return (await t.client(who, context)).root(fn, context);
 }
 

@@ -13,8 +13,8 @@ import {
 	contribute,
 	defineFacet,
 	isChordError,
-	type P4Principal,
 	type PersonId,
+	type PiRoamPrincipal,
 	plugin,
 	until,
 } from "@earendil-works/pi-roam/v1";
@@ -70,13 +70,13 @@ function relaying() {
 }
 
 /** A person of the Pi named `name`, as their page's principal. */
-async function someone(at: SignInWorld, name: string): Promise<P4Principal> {
+async function someone(at: SignInWorld, name: string): Promise<PiRoamPrincipal> {
 	const { person: id } = await person(at, { name }, context);
 	return { kind: "person", person: id, name };
 }
 
 /** A device link made by `principal` on their page at `origin`. */
-function linkOf(at: SignInWorld, principal: P4Principal, origin = LOCAL) {
+function linkOf(at: SignInWorld, principal: PiRoamPrincipal, origin = LOCAL) {
 	return at.host.root(async (ctx) => (await ctx.get(MySignIns, {})).linkDevice({ origin }, ctx), context, {
 		principal,
 	});
@@ -101,7 +101,7 @@ async function signedInAs(at: SignInWorld, response: Response): Promise<PersonId
 }
 
 /** `principal`'s person (a person's principal). */
-const personOf = (principal: P4Principal) => (principal.kind === "person" ? principal.person : undefined);
+const personOf = (principal: PiRoamPrincipal) => (principal.kind === "person" ? principal.person : undefined);
 
 describe("a device link", () => {
 	it("is made at the page's origin; its page posts the fragment; it signs one browser in as its maker once", async () => {

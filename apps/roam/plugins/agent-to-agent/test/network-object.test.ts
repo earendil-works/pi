@@ -11,7 +11,7 @@ import { isDeepStrictEqual } from "node:util";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	until,
 	type WorkspaceId,
@@ -35,9 +35,9 @@ type Note = Reference<typeof NetworkInEffect>;
 
 /** Runs `fn` as `principal` holding the network in effect at `workspace`. */
 function holding<T>(
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	workspace: WorkspaceId,
-	fn: (note: Note, ctx: Ctx<P4Principal>) => Promise<T>,
+	fn: (note: Note, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 ): Promise<T> {
 	return w.s.n.host.root(
 		async (ctx) => {
@@ -54,7 +54,7 @@ function holding<T>(
 }
 
 /** Waits until `note` shows `wanted`. */
-function shows(note: Note, wanted: NetworkShown, what: string, ctx: Ctx<P4Principal>): Promise<NetworkShown> {
+function shows(note: Note, wanted: NetworkShown, what: string, ctx: Ctx<PiRoamPrincipal>): Promise<NetworkShown> {
 	return until(note.network, (now) => isDeepStrictEqual(now, wanted), within(what, ctx));
 }
 

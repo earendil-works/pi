@@ -18,7 +18,7 @@ import {
 	type Outcome,
 	obj,
 	opt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	reportError,
 	type Static,
 	sleep,
@@ -47,7 +47,7 @@ export const RetryState = thingsPlugin.document("job-retry", {
 });
 
 /** The run's ctx of a job with `RetryState`. */
-export type RetryCtx = JobCtx<P4Principal, Static<typeof Retries>>;
+export type RetryCtx = JobCtx<PiRoamPrincipal, Static<typeof Retries>>;
 
 /** The args a job started again after `restart_limit` carries: the incarnation of the process its finish ran in. */
 export const CHAINED = { crashedIn: opt(str()) };
@@ -60,7 +60,7 @@ export const FIRST_DELAY = 1_000;
 export const LONGEST = 60_000;
 
 /** This host's incarnation (Chord mints one per process): a run's or the store's own `ctx`'s. */
-export function incarnationOf(ctx: Ctx<P4Principal>): string {
+export function incarnationOf(ctx: Ctx<PiRoamPrincipal>): string {
 	return ctx.incarnation;
 }
 

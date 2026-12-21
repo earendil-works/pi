@@ -42,7 +42,7 @@ import { benchResults } from "./support/result.ts";
  * Node's arguments that run the `pi-roam` command: the release installed in `--release`, else this checkout's source.
  */
 const { release } = parseArgs({ options: { release: { type: "string" } } }).values;
-const P4 =
+const ROAM =
 	release === undefined
 		? COMMAND
 		: [join(release, "install", "node_modules", "@earendil-works", "pi-roam", "dist", "pi-roam.js")];
@@ -65,7 +65,7 @@ try {
 	const firstApplies: number[] = [];
 	for (let i = 0; i <= RUNS; i++) {
 		const started = performance.now();
-		const server = await launchTracked(P4, join(root, `launch-${i % 2}`), env);
+		const server = await launchTracked(ROAM, join(root, `launch-${i % 2}`), env);
 		launches.push(performance.now() - started);
 		await withServer(server, async () => firstApplies.push(await apply(server.dataDir)));
 	}
@@ -76,7 +76,7 @@ try {
 	await mkdir(dataDir, { mode: 0o700 });
 	await cp(PROBE, join(dataDir, "plugins", "probe"), { recursive: true });
 	await cp(GC_PLUGIN, join(dataDir, "plugins", "gc"), { recursive: true });
-	const server = await launchTracked(P4, dataDir, env);
+	const server = await launchTracked(ROAM, dataDir, env);
 	try {
 		const starts: number[] = [];
 		for (let i = 0; i <= RUNS; i++) {

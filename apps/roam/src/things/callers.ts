@@ -1,7 +1,13 @@
 // Who calls, as a `Caller`, from its other forms; and the source and history actor a principal writes as.
 // A caller key comes in params, which are server code's, so any other text is refused.
 
-import { type CallerKey, invalid, type P4Principal, type PersonId, type SessionId } from "@earendil-works/pi-roam/v1";
+import {
+	type CallerKey,
+	invalid,
+	type PersonId,
+	type PiRoamPrincipal,
+	type SessionId,
+} from "@earendil-works/pi-roam/v1";
 import { type Caller, NEW_AGENTS, type Source, THINGS_PLUGIN } from "./contract.ts";
 
 /** The server as a caller. */
@@ -28,7 +34,7 @@ export function callerOfKey(key: CallerKey): Caller {
 }
 
 /** Who `principal` is as a caller: a person, a session's agent (its worker), the server. */
-export function callerOfPrincipal(principal: P4Principal): Caller {
+export function callerOfPrincipal(principal: PiRoamPrincipal): Caller {
 	switch (principal.kind) {
 		case "person":
 			return { kind: "person", person: principal.person };
@@ -47,7 +53,7 @@ export const THINGS: Source = { kind: "plugin", plugin: THINGS_PLUGIN };
  * session's agent (their acts for others stay when they go: no cleanup reaches them), the things layer (`THINGS`) for
  * the server. Not who made a thing: that is `actorOfPrincipal`.
  */
-export function sourceOfPrincipal(principal: P4Principal): Source {
+export function sourceOfPrincipal(principal: PiRoamPrincipal): Source {
 	return principal.kind === "server" ? THINGS : MANUAL;
 }
 
@@ -66,7 +72,7 @@ export function actsAs(by: Source): Source {
  * Who acts as `principal`, kept as history (a thing's or a workspace's `madeBy`): a person, a session's agent, or (the
  * server) the things layer (`THINGS`).
  */
-export function actorOfPrincipal(principal: P4Principal): Source {
+export function actorOfPrincipal(principal: PiRoamPrincipal): Source {
 	switch (principal.kind) {
 		case "person":
 			return { kind: "person", person: principal.person };

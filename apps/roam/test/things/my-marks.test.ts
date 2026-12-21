@@ -15,7 +15,7 @@ import {
 	int,
 	isChordError,
 	MyMarks,
-	type P4Principal,
+	type PiRoamPrincipal,
 	plugin,
 	type Reference,
 	type Source,
@@ -54,7 +54,7 @@ beforeEach(async () => {
 afterEach(() => w.close(context));
 
 /** A person put into `workspace`; their principal. */
-async function person(name: string, workspace?: WorkspaceId): Promise<Extract<P4Principal, { kind: "person" }>> {
+async function person(name: string, workspace?: WorkspaceId): Promise<Extract<PiRoamPrincipal, { kind: "person" }>> {
 	const id = await store.createPerson({ name, madeBy: BY }, context);
 	if (workspace !== undefined)
 		await store.setRole(
@@ -66,7 +66,7 @@ async function person(name: string, workspace?: WorkspaceId): Promise<Extract<P4
 
 /** Sets a mark as `principal`. */
 function set(
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	args: { workspace: WorkspaceId; row: ThingOrWorkspaceId; mark: string; value: unknown },
 ) {
 	return w.host.root(

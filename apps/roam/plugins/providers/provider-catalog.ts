@@ -25,7 +25,7 @@ import {
 	invalid,
 	type JsonValue,
 	type Model,
-	type P4Principal,
+	type PiRoamPrincipal,
 	PluginError,
 	reportError,
 	type Writable,
@@ -62,7 +62,7 @@ type Listed = { readonly model: Model<Api>; readonly info: ModelInfo };
 type CheckOutcome = { readonly kind: "done" } | { readonly kind: "failed"; readonly reason: string };
 
 /** Serves `ProviderCatalog` on `host`. */
-export function serveProviderCatalog(host: FacetHost<P4Principal>): void {
+export function serveProviderCatalog(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(ProviderCatalog, ({ providerType }, self) => {
 		const types = self.registry(ModelProviderTypes);
 		const runtime = self.registry(ServerRuntime);
@@ -120,7 +120,7 @@ export function serveProviderCatalog(host: FacetHost<P4Principal>): void {
  */
 export async function catalogModelsOf(
 	providerType: ProviderTypeId,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<readonly Model<Api>[]> {
 	const { value } = (await ctx.get(ProviderCatalog, { providerType })).models;
 	// The catalog's models are pi-ai's `Model`s (`unknown` in its schema: this file puts them there).

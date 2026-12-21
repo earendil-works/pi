@@ -13,8 +13,8 @@ import {
 	type NativeWatchable,
 	obj,
 	opt,
-	type P4Principal,
 	type PersonId,
+	type PiRoamPrincipal,
 	type Problem,
 	type SessionId,
 	type Static,
@@ -122,7 +122,7 @@ const NOT_OWN: Admission<never> = deny("mcp: a session's own worker only");
 /** The admission of an object only session `session`'s own worker holds (its file servers' report and sign-ins). */
 export function ownWorker(
 	{ session }: { readonly session: SessionId },
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 ): Watchable<Admission<Record<string, never>>> {
 	return constant(principal.kind === "worker" && principal.session === session ? OWN_WORKER : NOT_OWN);
 }

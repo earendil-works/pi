@@ -12,7 +12,7 @@ thing; the World answers who may do what and serves the lists. Pages are React o
 
 "p4" was Pi Roam's development name; the command is `pi-roam`, the package `@earendil-works/pi-roam` (in
 `apps/roam`), its install pieces `pi-roam-<build>.tar.gz`, its variables `PI_ROAM_*`. "p4" stays only where it can't
-change yet (wire and stored values), in code names (`P4Principal`), and in text this rename leaves as it is: decision
+change yet (wire and stored values), in code names (`PiRoamPrincipal`), and in text this rename leaves as it is: decision
 logs, Linear titles, Chord's docs and CHANGELOGs.
 
 **How we work** ([process.md](process.md)): small commits on main, seen running first in a Pi served from your own

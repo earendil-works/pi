@@ -30,7 +30,7 @@ import {
 	type JsonValue,
 	type MessageData,
 	type Model,
-	type P4Principal,
+	type PiRoamPrincipal,
 	uuidv7,
 	type Watchable,
 } from "@earendil-works/pi-roam/v1";
@@ -85,7 +85,7 @@ type Listed = readonly { readonly model: Model<Api>; readonly info: ModelInfo }[
 type TypedModel = ModelTypeMap["image" | "classifier"];
 
 /** Serves `ModelProviderAccount` on `host`. */
-export function serveModelProviderAccount(host: FacetHost<P4Principal>): void {
+export function serveModelProviderAccount(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(ModelProviderAccount, ({ provider, providerType }, self) => {
 		const store = self.get(ModelProviderStore, {});
 		const row = self.liveQuery(store.rows.one, { provider }, { first: 1 });
@@ -196,7 +196,7 @@ export function serveModelProviderAccount(host: FacetHost<P4Principal>): void {
 				const { result } = compositionOf(cutOf(rows, savedNow(), now), current);
 				return result.kind === "models" ? result.defined : "";
 			}),
-			refresh: (_args: Record<string, never>, ctx: Ctx<P4Principal>) =>
+			refresh: (_args: Record<string, never>, ctx: Ctx<PiRoamPrincipal>) =>
 				own === undefined ? providerCatalog.refresh({}, ctx) : own.refresh(),
 			definition: async ({ model }) => {
 				const found = modelNow(model)?.found;
@@ -557,7 +557,7 @@ export async function accountDefinition(
 	providerType: ProviderTypeId,
 	provider: ProviderId,
 	model: ModelId,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<JsonValue | undefined> {
 	const account = await ctx.get(ModelProviderAccount, { provider, providerType });
 	// The account's definitions are plain JSON (`modelDefinition` made them so; `unknown` in the schema).
@@ -571,7 +571,7 @@ export async function accountDefinition(
 export async function accountTyped(
 	providerType: ProviderTypeId,
 	provider: ProviderId,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<readonly TypedModelInfo[]> {
 	return (await ctx.get(ModelProviderAccount, { provider, providerType })).typed.value;
 }

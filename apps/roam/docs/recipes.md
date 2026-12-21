@@ -356,7 +356,7 @@ export const TallyKind = tallyPlugin.thing("tally", {
 
 ```ts
 // rc-tally/store.ts
-import { eq, type FacetHost, int, type P4Principal, query } from "@earendil-works/pi-roam/v1";
+import { eq, type FacetHost, int, type PiRoamPrincipal, query } from "@earendil-works/pi-roam/v1";
 import { TallyId } from "./contract.ts";
 import { tallyPlugin } from "./plugin.ts";
 
@@ -368,7 +368,7 @@ const Rows = tallyPlugin.table("rows", {
 });
 
 /** Serves `TallyStore` on `host`. */
-export function serveStore(host: FacetHost<P4Principal>): void {
+export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
   host.serve(TallyStore, (_params, self) => {
     const rows = self.table(Rows);
     return {
@@ -797,7 +797,7 @@ method that changes state emits after its write committed.
 
 ```ts
 // rc-tally/counting.ts
-import { event, type FacetHost, int, method, obj, type P4Principal } from "@earendil-works/pi-roam/v1";
+import { event, type FacetHost, int, method, obj, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { Counted, TallyId } from "./contract.ts";
 import { tallyPlugin } from "./plugin.ts";
 import { TallyStore } from "./store.ts";
@@ -813,7 +813,7 @@ export const TallyCounting = tallyPlugin.local("counting", {
 });
 
 /** Serves `TallyCounting` on `host`. */
-export function serveCounting(host: FacetHost<P4Principal>): void {
+export function serveCounting(host: FacetHost<PiRoamPrincipal>): void {
   host.serve(TallyCounting, ({ tally }, self) => {
     const store = self.get(TallyStore, {});
     const counted = self.events<{ count: number }>();
@@ -932,11 +932,11 @@ export const ManualMeter = gaugePlugin.thing("manual", {
 
 ```ts
 // rc-gauge/alarm.ts
-import { type FacetHost, type P4Principal } from "@earendil-works/pi-roam/v1";
+import { type FacetHost, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { thingAs } from "@earendil-works/pi-roam/v1/server";
 import { MeterV1 } from "./contract.ts";
 
-export function serveAlarm(host: FacetHost<P4Principal>): void {
+export function serveAlarm(host: FacetHost<PiRoamPrincipal>): void {
   host.serve(GaugeAlarm, (_params, self) => {
     const asMeter = thingAs(self, MeterV1); // in the factory: the registries are its dependencies
     return {
@@ -1064,7 +1064,7 @@ import { Desk, Note } from "./contract.ts";
 
 ```ts
 // rc-desk/place-folders.ts
-import type { FacetHost, FolderPath, P4Principal } from "@earendil-works/pi-roam/v1";
+import type { FacetHost, FolderPath, PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { PLACE_FOLDERS_SOURCE } from "@earendil-works/pi-roam/v1/server/files";
 import { deskPlugin } from "./plugin.ts";
 import { DeskStore } from "./store.ts";
@@ -1073,7 +1073,7 @@ import { DeskStore } from "./store.ts";
 export const DeskFolders = deskPlugin.local("place-folders", PLACE_FOLDERS_SOURCE);
 
 /** Serves `DeskFolders` on `host`. */
-export function serveDeskFolders(host: FacetHost<P4Principal>): void {
+export function serveDeskFolders(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(DeskFolders, ({ workspace, machine }, self) => {
 		const store = self.get(DeskStore, {});
 		const row = self.liveQuery(store.folders.of, { desk: workspace }, { first: 1 });
@@ -1674,17 +1674,17 @@ export async function setUpHome(
 
 ```ts
 // rc-ops/test/ops.test.ts
-import { type Ctx, BACKGROUND_CONTEXT as context, type P4Principal } from "@earendil-works/pi-roam/v1";
+import { type Ctx, BACKGROUND_CONTEXT as context, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 
 /** Runs `fn` as trusted server code. */
-function asServer<T>(fn: (ctx: Ctx<P4Principal>) => Promise<T>): Promise<T> {
+function asServer<T>(fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>): Promise<T> {
   return t.host.root(fn, context);
 }
 ```
 ```ts
 // rc-ops/test/ops.test.ts
 /** Runs `fn` as `who`, over a link signed in as them: what their page or a script of theirs does. */
-async function as<T>(who: PagePerson, fn: (ctx: Ctx<P4Principal>) => Promise<T>): Promise<T> {
+async function as<T>(who: PagePerson, fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>): Promise<T> {
   return (await t.client(who, context)).root(fn, context);
 }
 ```
@@ -2128,7 +2128,7 @@ import {
   type Context,
   forbidden,
   type Host,
-  type P4Principal,
+  type PiRoamPrincipal,
   Workspace,
   type WorkspaceId,
   withTicks,
@@ -2164,7 +2164,7 @@ export const opensOnBoard: MoveOption = {
 };
 
 /** Whether the person may rename `workspace` and set what it opens with (Rename there), read through `host` and let go. */
-async function mayRename(host: Host<P4Principal>, workspace: WorkspaceId, context: Context): Promise<boolean> {
+async function mayRename(host: Host<PiRoamPrincipal>, workspace: WorkspaceId, context: Context): Promise<boolean> {
   const there = await host.get(Workspace, { workspace }, context);
   try {
     return withTicks(there, "rename") !== undefined;
@@ -3771,7 +3771,7 @@ kind and the transcript draws it as the author's message with your renderer's bo
 
 ```ts
 // acme-ci/server.ts
-import { type Ctx, type P4Principal, type SessionId } from "@earendil-works/pi-roam/v1";
+import { type Ctx, type PiRoamPrincipal, type SessionId } from "@earendil-works/pi-roam/v1";
 import { type ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import { CiRun } from "./contract.ts"; // ciPlugin.entry<{ status: string; url: string }>("run")
@@ -3782,7 +3782,7 @@ export async function told(
   runtime: { readonly value: ServerRuntime },
   session: SessionId,
   run: { readonly status: string; readonly url: string; readonly deliveryId: string },
-  ctx: Ctx<P4Principal>,
+  ctx: Ctx<PiRoamPrincipal>,
 ): Promise<void> {
   await runtime.value.host.root(async (root) =>
     (await root.get(SessionControl, { session })).send({

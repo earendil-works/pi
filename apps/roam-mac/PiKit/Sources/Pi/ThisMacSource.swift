@@ -1,5 +1,5 @@
 // The source "This Mac": the Pis of this Mac, as `pi-roam list --json` gives them (p4 owns what a Pi is), run through
-// P4Command.swift. Its answer is wire input, a trust boundary: version 1 only, a state p4 has no code for is `unknown`
+// PiRoamCommand.swift. Its answer is wire input, a trust boundary: version 1 only, a state p4 has no code for is `unknown`
 // (the codes, not the text's words), a Pi without its data directory or with a name p4 does not take (`Pi.isPiName`:
 // the name goes into the cover's command) is left out and logged; a bad answer, or a run that failed, keeps the Pis
 // before in the listing `failed` and is logged.
@@ -32,7 +32,7 @@ final class ThisMacSource: PiSource {
 
 	private(set) var listing = PiListing.loading
 
-	@ObservationIgnored private let p4: P4Command
+	@ObservationIgnored private let p4: PiRoamCommand
 	/// The app's home folder, whose Pis folder holds the default Pi.
 	@ObservationIgnored private let home: URL
 	/// Where the Pis' Radius server ids are kept.
@@ -46,7 +46,7 @@ final class ThisMacSource: PiSource {
 
 	/// This Mac's Pis as `pi-roam` lists them, the default Pi in the home folder `home` (the app's) always among them,
 	/// their Radius server ids kept in `defaults`.
-	init(p4: P4Command, home: URL = .homeDirectory, defaults: UserDefaults = .standard) {
+	init(p4: PiRoamCommand, home: URL = .homeDirectory, defaults: UserDefaults = .standard) {
 		self.p4 = p4
 		self.home = home
 		self.defaults = defaults

@@ -19,9 +19,9 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	INVITE_PATH,
-	type P4Principal,
 	type Party,
 	type PersonId,
+	type PiRoamPrincipal,
 	type Reference,
 	type Role,
 	type Source,
@@ -65,7 +65,7 @@ async function person(
 	name: string,
 	workspace: WorkspaceId,
 	role: Role = "editor",
-): Promise<{ principal: P4Principal; party: Party; id: string }> {
+): Promise<{ principal: PiRoamPrincipal; party: Party; id: string }> {
 	const id = await store.createPerson({ name, madeBy: BY }, context);
 	const party: Party = { kind: "person", person: id };
 	await store.setRole({ workspace, party, role, source: BY, by: BY }, context);
@@ -78,9 +78,9 @@ const roleOf = (workspace: WorkspaceId, party: Party, role: Role) =>
 
 /** Runs `fn` as `principal` holding `workspace`'s `Workspace`, once its `invite` is granted. */
 function asManager<T>(
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	workspace: WorkspaceId,
-	fn: (ref: Reference<typeof Workspace>, ctx: Ctx<P4Principal>) => Promise<T>,
+	fn: (ref: Reference<typeof Workspace>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 ): Promise<T> {
 	return w.host.root(
 		async (ctx) => {

@@ -1,13 +1,13 @@
 // `PeopleSignIns` on the server: every person's sign-ins counted, and ending a non-owner's sign-ins. Owners only.
 
-import { type FacetHost, invalid, type P4Principal } from "@earendil-works/pi-roam/v1";
+import { type FacetHost, invalid, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { admitOwner, callerKey, OwnerAccess } from "@earendil-works/pi-roam/v1/server";
 import { SignIns } from "./contract.server.ts";
 import { PeopleSignIns } from "./contract.ts";
 import { messages } from "./messages.ts";
 
 /** Serves `PeopleSignIns` on `host`. */
-export function servePeople(host: FacetHost<P4Principal>): void {
+export function servePeople(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(
 		PeopleSignIns,
 		(_params, _principal, _admitted, self) => {

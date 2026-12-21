@@ -4,14 +4,14 @@
 // layer by layer (the plugins' defaults, the device policy's, the Pi's, the person's). Until they first answer, none:
 // the defaults alone. A side that didn't change keeps its map, so a change of one never rebuilds the others.
 
-import { contribute, type FacetHost, type P4Principal } from "@earendil-works/pi-roam/v1";
+import { contribute, type FacetHost, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { MyPreferences, readPreferenceValue } from "@earendil-works/pi-roam/v1/preferences";
 import { type KeyChange, KeyRules, type KeyRulesValue } from "@earendil-works/pi-roam/v1/web/kit";
 import { Keys, PiKeys, type StoredChanges } from "./own.ts";
 import { commandsPlugin } from "./plugin.ts";
 
 /** Contributes the changes in effect to `KeyRules` from `host`'s page facet. */
-export function contributeKeyRules(host: FacetHost<P4Principal>): void {
+export function contributeKeyRules(host: FacetHost<PiRoamPrincipal>): void {
 	contribute(host, commandsPlugin.id("key-rules"), (self) => {
 		const rules = self.writable<KeyRulesValue>(NO_RULES);
 		self.contribute(KeyRules, rules);

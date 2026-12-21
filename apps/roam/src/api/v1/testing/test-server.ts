@@ -41,7 +41,7 @@ import {
 import type { ApplyResult, ServerRuntime, WorkerState } from "@earendil-works/pi-roam/v1/server";
 import { InMemoryTelemetryContext } from "@earendil-works/pi-telemetry";
 import { WebSocket } from "ws";
-import { callerKey, KINDS, type P4Principal, SERVER, workerPrincipal } from "../../../app.ts";
+import { callerKey, KINDS, type PiRoamPrincipal, SERVER, workerPrincipal } from "../../../app.ts";
 import { type ConfigReader, openConfig } from "../../../config/config-reader.ts";
 import { configPlaces, NO_ADMIN } from "../../../config/places.ts";
 import { inOneDirectory, type PiDirs, serverLog } from "../../../files.ts";
@@ -96,19 +96,19 @@ const NO_LANGUAGE_PICK = defineFacet((host) => {
  * `WorkerRuntime.close` does (nothing by default; a real worker exits).
  */
 export type TestedFacet =
-	| { readonly kind: "server"; readonly stubs?: readonly PluginFacet<P4Principal>[] }
+	| { readonly kind: "server"; readonly stubs?: readonly PluginFacet<PiRoamPrincipal>[] }
 	| {
 			readonly kind: "worker";
 			readonly session: SessionId;
 			readonly idleMs?: number;
 			readonly close?: () => void;
-			readonly stubs?: readonly PluginFacet<P4Principal>[];
+			readonly stubs?: readonly PluginFacet<PiRoamPrincipal>[];
 			/**
 			 * The facets of a stand-in server the worker's host is linked to, as a real worker is to its server (the
 			 * worker's principal on that link): what serves the server contracts the facet holds (stand-ins of the plugins
 			 * it uses there). Without it the worker has no server.
 			 */
-			readonly server?: readonly PluginFacet<P4Principal>[];
+			readonly server?: readonly PluginFacet<PiRoamPrincipal>[];
 	  };
 
 /**
@@ -120,7 +120,7 @@ export async function testPlugin(
 	root: string,
 	facet: TestedFacet,
 	context: Context,
-): Promise<TestedPlugin<P4Principal>> {
+): Promise<TestedPlugin<PiRoamPrincipal>> {
 	// The test's own folder: its directories and This device's home inside, so its close removes only what it made and
 	// nothing works in the real home. Real paths, private, as `ServerRuntime` promises (on macOS the temporary folder is
 	// behind a link).
@@ -130,7 +130,7 @@ export async function testPlugin(
 	const dir = dirs.data;
 	const home = await homeIn(own);
 	const { reader } = await openConfig(await configPlaces(dirs.config, NO_ADMIN), context);
-	let server: Host<P4Principal> | undefined;
+	let server: Host<PiRoamPrincipal> | undefined;
 	// A worker's processor, as a real worker has one (nothing of it loads before its first image); a server has none.
 	const worker = facet.kind === "worker" ? { facet, images: await createNodePiImages({ worker: false }) } : undefined;
 	const host =
@@ -142,7 +142,7 @@ export async function testPlugin(
 					modules: WORKER_MODULES,
 				};
 	try {
-		const tested = await chordTestPlugin<P4Principal>(
+		const tested = await chordTestPlugin<PiRoamPrincipal>(
 			root,
 			{
 				kind: facet.kind,
@@ -183,12 +183,12 @@ export async function testPlugin(
  * worker's does) and linked to `worker`, session `session`'s worker host, as the server's route links a worker.
  */
 function standInServer(
-	worker: Host<P4Principal>,
+	worker: Host<PiRoamPrincipal>,
 	session: SessionId,
-	facets: readonly PluginFacet<P4Principal>[],
+	facets: readonly PluginFacet<PiRoamPrincipal>[],
 	context: Context,
-): Host<P4Principal> {
-	const server = createHost<P4Principal>({
+): Host<PiRoamPrincipal> {
+	const server = createHost<PiRoamPrincipal>({
 		address: Server(),
 		principal: SERVER,
 		principalKey: callerKey,
@@ -225,7 +225,7 @@ function testDirs(own: string): PiDirs {
  * does not listen.
  */
 function serverStubs(
-	host: Host<P4Principal>,
+	host: Host<PiRoamPrincipal>,
 	store: ChordStore,
 	dirs: PiDirs,
 	home: FolderPath,
@@ -287,7 +287,7 @@ function serverStubs(
 /** The base's facet of a worker on the test's host, as a real worker loads it. */
 function workerStubs(
 	facet: Extract<TestedFacet, { readonly kind: "worker" }>,
-	host: Host<P4Principal>,
+	host: Host<PiRoamPrincipal>,
 	store: ChordStore,
 	dir: string,
 	images: ImageProcessor,
@@ -427,7 +427,7 @@ export type TestServer = {
 	/** Where it listens on `127.0.0.1`. */
 	readonly port: number;
 	/** The server's host: `host.root` runs code as the server; its registries are the base's (`ServerRuntime`, ...). */
-	readonly host: Host<P4Principal>;
+	readonly host: Host<PiRoamPrincipal>;
 	/** The data directory's user root (`<data directory>/plugins`), where a test writes plugins of its own to apply. */
 	readonly userRoot: string;
 	/**
@@ -454,12 +454,16 @@ export type TestServer = {
 	 * (the `Host` it sends; the listener's own address by default), so Chord admits its link from that origin
 	 * (`ctx.admittedOrigin`): a loopback name with the port, or a host a plugin allows (`https://<host>`).
 	 */
-	client(principal: P4Principal, context: Context, options?: { readonly host?: string }): Promise<Host<P4Principal>>;
+	client(
+		principal: PiRoamPrincipal,
+		context: Context,
+		options?: { readonly host?: string },
+	): Promise<Host<PiRoamPrincipal>>;
 	/**
 	 * A new token signed in as `principal`, for a request's `Authorization: Bearer <token>` (an HTTP route's test); its
 	 * tokens and their principals go when the server stops.
 	 */
-	token(principal: P4Principal): string;
+	token(principal: PiRoamPrincipal): string;
 	/** Each session's worker as the runner the base uses sees it (the one runner with the wraps over it). */
 	workers(context: Context): Promise<Readonly<Record<SessionId, WorkerState>>>;
 	/**
@@ -626,7 +630,7 @@ async function startTestServer(
 			context,
 		);
 		const host = server.runtime.host;
-		const clients: Host<P4Principal>[] = [];
+		const clients: Host<PiRoamPrincipal>[] = [];
 		/** Set once the server closed: only then may its data directory go. */
 		let closed = false;
 		/** Set once a restart's server runs: the data directory is its own from then on. */
@@ -819,12 +823,12 @@ async function clientWith(
 	headers: Readonly<Record<string, string>>,
 	port: number,
 	context: Context,
-): Promise<Host<P4Principal>> {
+): Promise<Host<PiRoamPrincipal>> {
 	// `ws`'s client: Node's own (undici) sends no `Host` but the address's.
 	const socket = new WebSocket(`ws://127.0.0.1:${port}/chord`, { headers });
 	// A get waits as a page's does (the host's default deadline): a first hold may wait for the worker plugins' first
 	// build and a fork, and no deadline of a test's own races the machine (a fixed one failed under load).
-	const client = createHost<P4Principal>({ onError: (error) => console.error("client:", error) });
+	const client = createHost<PiRoamPrincipal>({ onError: (error) => console.error("client:", error) });
 	client.connect(webSocketLink(socket), { principal: { kind: "server" } }, context);
 	await client.load([], context);
 	return client;

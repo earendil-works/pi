@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type ThingId,
 	until,
 	type WithTicks,
@@ -106,7 +106,10 @@ export type RemoteWorld = {
 	readonly access: RadiusAccessValue;
 	t: TestServer;
 	/** Runs `fn` with the world's Radius thing held as `principal` (its owner by default). */
-	managing<T>(fn: (account: Managed, ctx: Ctx<P4Principal>) => Promise<T>, principal?: P4Principal): Promise<T>;
+	managing<T>(
+		fn: (account: Managed, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
+		principal?: PiRoamPrincipal,
+	): Promise<T>;
 	/** Turns remote access on or off as the owner. */
 	setRemote(on: boolean): Promise<null>;
 	/** Waits until the Radius thing's remote status passes `done`; the status then. */
@@ -170,8 +173,8 @@ export async function remoteWorld(options: Pick<TestServerOptions, "leaveOut" | 
 /** Runs `fn` with the Radius thing of `server` held as `principal` (its owner by default). */
 export async function managing<T>(
 	server: TestServer,
-	fn: (account: Managed, ctx: Ctx<P4Principal>) => Promise<T>,
-	principal?: P4Principal,
+	fn: (account: Managed, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
+	principal?: PiRoamPrincipal,
 ): Promise<T> {
 	const as = principal ?? (await machineOwner(server, context));
 	return server.host.root(

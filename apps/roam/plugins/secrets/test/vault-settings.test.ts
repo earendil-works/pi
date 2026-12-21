@@ -8,7 +8,7 @@ import {
 	contribute,
 	defineFacet,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	plugin,
 	type Reference,
 	str,
@@ -32,7 +32,7 @@ afterEach(async () => {
 
 async function asOwner<T>(
 	on: SecretsServer,
-	run: (settings: Reference<typeof VaultSettings>, ctx: Ctx<P4Principal>) => Promise<T>,
+	run: (settings: Reference<typeof VaultSettings>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 ): Promise<T> {
 	const principal = await machineOwner(on, context);
 	return on.host.root(async (ctx) => run(await ctx.get(VaultSettings, {}), ctx), context, { principal });

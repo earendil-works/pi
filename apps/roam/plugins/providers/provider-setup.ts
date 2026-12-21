@@ -12,7 +12,7 @@
 import {
 	type FacetHost,
 	type JsonValue,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type ThingId,
 	uuidv7,
 	type WorkspaceId,
@@ -42,7 +42,7 @@ import { sameJson } from "./same-json.ts";
 export const NO_SETUP: EffectiveSetup = { kind: "none" };
 
 /** Serves `ProviderSetup` on `host`. */
-export function serveProviderSetup(host: FacetHost<P4Principal>): void {
+export function serveProviderSetup(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(ProviderSetup, ({ provider }, self) => {
 		const store = self.get(ModelProviderStore, {});
 		const things = self.get(Things, {});

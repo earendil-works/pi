@@ -11,7 +11,7 @@ import {
 	type JsonValue,
 	type KindName,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	participant,
 	plugin,
 	Request,
@@ -56,7 +56,7 @@ const Advanced = kinds.thing("advanced", {
 	make: { atLeast: editor },
 	ticks: {},
 });
-type Person = Extract<P4Principal, { kind: "person" }>;
+type Person = Extract<PiRoamPrincipal, { kind: "person" }>;
 
 async function setup(t: TestContext) {
 	const preparing = new Map<string, () => Promise<void>>();
@@ -115,7 +115,7 @@ async function setup(t: TestContext) {
 		await role(principal, rung);
 		return principal;
 	};
-	const as = <R>(principal: P4Principal, act: (ctx: Ctx<P4Principal>) => Promise<R>) =>
+	const as = <R>(principal: PiRoamPrincipal, act: (ctx: Ctx<PiRoamPrincipal>) => Promise<R>) =>
 		w.host.root(act, context, { principal });
 	let attempts = 0;
 	const raise = (
@@ -139,7 +139,7 @@ async function setup(t: TestContext) {
 	const asRespondent = <R>(
 		principal: Person,
 		request: RequestId,
-		act: (held: Awaited<ReturnType<typeof responder>>, ctx: Ctx<P4Principal>) => Promise<R>,
+		act: (held: Awaited<ReturnType<typeof responder>>, ctx: Ctx<PiRoamPrincipal>) => Promise<R>,
 	) => as(principal, async (ctx) => act(await responder(request, ctx), ctx));
 	const answer = (
 		principal: Person,
@@ -187,7 +187,7 @@ async function setup(t: TestContext) {
 	};
 }
 
-async function responder(request: RequestId, ctx: Ctx<P4Principal>) {
+async function responder(request: RequestId, ctx: Ctx<PiRoamPrincipal>) {
 	const held = withTicks(await ctx.get(Request, { request }), "respond");
 	assert.ok(held);
 	return held;

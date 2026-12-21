@@ -23,7 +23,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
-	type P4Principal,
+	type PiRoamPrincipal,
 	sourceKey,
 	type ThingId,
 	until,
@@ -422,7 +422,7 @@ describe("a pass a lock closes the effects of", () => {
 			} as unknown as SyncParts;
 			const sync = new MachineSync(parts);
 			// The sync reads only the context's abort signal and hands it to its parts.
-			const running = sync.run(withAbortSignal(ended.signal, context) as Ctx<P4Principal>);
+			const running = sync.run(withAbortSignal(ended.signal, context) as Ctx<PiRoamPrincipal>);
 			try {
 				await arrived.promise;
 				open.value = false;
@@ -481,7 +481,7 @@ describe("a removal a lock stops", () => {
 		} as unknown as SyncParts;
 		const sync = new MachineSync(parts);
 		// The sync reads only the context's abort signal and hands it to its parts.
-		const ctx = withAbortSignal(ended.signal, context) as Ctx<P4Principal>;
+		const ctx = withAbortSignal(ended.signal, context) as Ctx<PiRoamPrincipal>;
 		const running = sync.run(ctx);
 		try {
 			await arrived.promise;
@@ -556,7 +556,7 @@ describe("the wait between passes", () => {
 			},
 		} as unknown as SyncParts;
 		// The sync reads only the context's abort signal and hands it to its parts.
-		const running = new MachineSync(parts).run(withAbortSignal(ended.signal, context) as Ctx<P4Principal>);
+		const running = new MachineSync(parts).run(withAbortSignal(ended.signal, context) as Ctx<PiRoamPrincipal>);
 		try {
 			await written.promise;
 		} finally {

@@ -31,8 +31,8 @@ import {
 	epochNow,
 	Locate,
 	NOT_ASKED,
-	type P4Principal,
 	type PersonId,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	plugin,
 	type Reference,
@@ -90,13 +90,13 @@ const Newest = benchPlugin.selection("newest", {
 	depth: "here",
 	sort: [{ by: "touchedAt", dir: "desc" }],
 });
-const VIEWS: PluginFacet<P4Principal> = {
+const VIEWS: PluginFacet<PiRoamPrincipal> = {
 	name: "p4-bench-move-views",
 	facet: defineFacet((host) => serveSelections(host, [ByPlace, Newest])),
 };
 
 // The sessions plugin's base parts: no worker current, no runner (its start pass waits).
-const BASE: PluginFacet<P4Principal> = {
+const BASE: PluginFacet<PiRoamPrincipal> = {
 	name: "pi.server",
 	facet: defineFacet((facet) => {
 		facet.serve(ServerRuntime, {
@@ -109,7 +109,7 @@ const BASE: PluginFacet<P4Principal> = {
 		facet.serve(WorkerRunners, { compose: () => undefined });
 	}),
 };
-const SESSIONS_PLUGIN: PluginFacet<P4Principal> = { name: "pi.sessions", facet: sessionsFacet };
+const SESSIONS_PLUGIN: PluginFacet<PiRoamPrincipal> = { name: "pi.sessions", facet: sessionsFacet };
 
 // The World's part of each commit, timed around `World.apply`; the World itself kept for the report.
 const applies: number[] = [];
@@ -447,7 +447,7 @@ const held = unrelated.map(({ person: id, workspace }) =>
 	),
 );
 if (unrelated.length > 0) await allReady;
-const principal: P4Principal = { kind: "person", person: member, name: "Member" };
+const principal: PiRoamPrincipal = { kind: "person", person: member, name: "Member" };
 await w.host.root(
 	async (ctx) => {
 		const children = await ctx.get(Workspace, { workspace: project });

@@ -9,7 +9,7 @@ import {
 	type Context,
 	type FacetHost,
 	idOf,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	ThingsList,
 	untilAborted,
@@ -25,7 +25,7 @@ import { McpSettingsServers } from "./settings-servers.ts";
 import { McpStore, type StoredServer } from "./store.ts";
 
 /** Serves `McpSettingsServers` on `host`. */
-export function serveSettingsKeys(host: FacetHost<P4Principal>): void {
+export function serveSettingsKeys(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(
 		McpSettingsServers,
 		({ session }, _principal, _admitted, self) => {

@@ -23,7 +23,7 @@ import {
 } from "@earendil-works/chord";
 import type { Context } from "@earendil-works/chord/context";
 import type { NativeWatchable } from "@earendil-works/chord/watch";
-import type { P4Principal } from "../../app.ts";
+import type { PiRoamPrincipal } from "../../app.ts";
 import { SessionId } from "./shared/ids.ts";
 import { reportSink } from "./shared/report-sink.ts";
 
@@ -515,8 +515,8 @@ export {
 	forgetSignIn,
 	INVITE_PATH,
 	LINK_PROTOCOL,
-	P4Principal,
 	PAGE_SIGN_IN_STORAGE,
+	PiRoamPrincipal,
 	SIGN_IN_STORAGE,
 	SIGN_OUT_PATH,
 	TOKEN_PROTOCOL,
@@ -870,8 +870,8 @@ export { Problem } from "./shared/problem.ts";
 export { type WithTicks, withTicks } from "./shared/with-ticks.ts";
 
 /** Defines a facet of Pi Roam: its factories get Pi Roam's principals. */
-export function defineFacet(setup: (host: FacetHost<P4Principal>, self: FacetSelf) => void) {
-	return chordFacet<P4Principal>(setup);
+export function defineFacet(setup: (host: FacetHost<PiRoamPrincipal>, self: FacetSelf) => void) {
+	return chordFacet<PiRoamPrincipal>(setup);
 }
 
 /** The server: one per Pi. */
@@ -890,9 +890,9 @@ export type ColumnsOf<D> = D extends TableDefinition<infer C, readonly string[]>
  * derive, a writable or a native needs an object to declare them in, and this is that object.
  */
 export function contribute(
-	host: FacetHost<P4Principal>,
+	host: FacetHost<PiRoamPrincipal>,
 	name: string,
-	register: (self: StoreSelf<P4Principal>) => void,
+	register: (self: StoreSelf<PiRoamPrincipal>) => void,
 ): void {
 	host.serve(local(name, { version: 1, params: {}, members: {} }), (_params, self) => {
 		register(self);

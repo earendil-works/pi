@@ -5,7 +5,7 @@
 // off or a lock on the account is being applied or held closed (`effectsOpen`): a kept server restored while its
 // removal waits isn't usable meanwhile.
 
-import { bool, contribute, type FacetHost, method, obj, type P4Principal } from "@earendil-works/pi-roam/v1";
+import { bool, contribute, type FacetHost, method, obj, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { McpServerId, McpServerKind } from "@earendil-works/pi-roam/v1/mcp";
 import { effectsOpen, LockedKeeps, makeThing, Things } from "@earendil-works/pi-roam/v1/server";
 import { McpSignInSources } from "@earendil-works/pi-roam/v1/server/mcp";
@@ -58,7 +58,7 @@ function mcpUrl(gateway: string): string {
 }
 
 /** Serves `McpSync` on `host`, and contributes the plugin's sign-in source. */
-export function serveMcpSync(host: FacetHost<P4Principal>): void {
+export function serveMcpSync(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(McpSync, (_params, self) => {
 		const things = self.get(Things, {});
 		const access = self.registry(RadiusAccess);

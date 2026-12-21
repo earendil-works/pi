@@ -16,7 +16,7 @@ import {
 	isChordError,
 	type ListOf,
 	mayMake,
-	type P4Principal,
+	type PiRoamPrincipal,
 	PluginError,
 	type Reference,
 	type SessionId,
@@ -64,8 +64,8 @@ async function refusal(promise: Promise<unknown>): Promise<string> {
 
 /** Runs `fn` with `principal`'s `RadiusMachines`. */
 function radiusAs<T>(
-	principal: P4Principal,
-	fn: (machines: Reference<typeof RadiusMachines>, ctx: Ctx<P4Principal>) => Promise<T>,
+	principal: PiRoamPrincipal,
+	fn: (machines: Reference<typeof RadiusMachines>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 ): Promise<T> {
 	return w.t.host.root(async (ctx) => fn(await ctx.get(RadiusMachines, {}), ctx), context, { principal });
 }
@@ -208,7 +208,7 @@ describe("a worker's way to a Radius machine", () => {
 	it("is refused to all but a session's agent working there", async () => {
 		await w.signIn();
 		const box = await w.machineOf(w.radius.add("Laptop"));
-		const target = (principal: P4Principal) =>
+		const target = (principal: PiRoamPrincipal) =>
 			w.t.host.root(
 				async (ctx) => (await ctx.get(RadiusTargets, { workspace: w.pi, machine: box })).target(ctx),
 				context,

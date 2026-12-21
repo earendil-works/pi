@@ -16,7 +16,7 @@ import {
 	type ChildRow,
 	BACKGROUND_CONTEXT as context,
 	type ListOf,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Source,
 	type ThingId,
 	until,
@@ -59,7 +59,7 @@ const make = (parent: WorkspaceId, name: string, kind = TestArea.name) =>
 	store.makeWorkspace({ kind, workspace: parent, name, input: {}, by: BY }, context);
 
 /** A person put into each of `where`: their principal. */
-async function person(name: string, ...where: readonly WorkspaceId[]): Promise<P4Principal> {
+async function person(name: string, ...where: readonly WorkspaceId[]): Promise<PiRoamPrincipal> {
 	const id = await store.createPerson({ name, madeBy: BY }, context);
 	for (const at of where)
 		await store.setRole(
@@ -71,7 +71,7 @@ async function person(name: string, ...where: readonly WorkspaceId[]): Promise<P
 
 /** Runs `fn` as `principal` with `at`'s children watched (the level expanded), once its first value is in. */
 function expanded<T>(
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	at: WorkspaceId,
 	fn: (children: Watchable<ListOf<ChildRow>>) => Promise<T>,
 ): Promise<T> {
@@ -106,7 +106,7 @@ results.time("a large level: its first value, whole", firsts);
 results.memory("a large level: the heap one open level holds", held);
 
 // The same level watched by 30 persons: one child made, until the last of them shows it.
-const watchers: P4Principal[] = [];
+const watchers: PiRoamPrincipal[] = [];
 for (let i = 0; i < WATCHERS; i++) watchers.push(await person(`Watcher ${i}`, level));
 const diffs: number[] = [];
 for (let round = 0; round < ROUNDS; round++) {
@@ -212,7 +212,7 @@ results.memory("the coding rail, team 50: the heap its open levels hold", railHe
 const shownIn = projects.slice(0, 3);
 const renamed = await person("Renamed", ...shownIn);
 if (renamed.kind !== "person") throw new Error("lists: a person");
-const holders: P4Principal[] = [];
+const holders: PiRoamPrincipal[] = [];
 for (let i = 0; i < 10; i++) holders.push(await person(`Holder ${i}`, ...shownIn));
 const renames: number[] = [];
 const renameHeap: number[] = [];

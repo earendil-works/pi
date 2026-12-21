@@ -23,9 +23,9 @@ import {
 	nul,
 	obj,
 	opt,
-	type P4Principal,
 	Party,
 	PickerList,
+	type PiRoamPrincipal,
 	PrivatePreview,
 	pluginRolesOf,
 	QUERY_MAX,
@@ -163,7 +163,7 @@ function rolesTool(session: WorkspaceId) {
 async function rolesAt(
 	at: WorkspaceId,
 	thing: ThingId | undefined,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<Static<typeof Roles>> {
 	const place = await presentPlace(at, ctx);
 	const list = await unlessNotGiven(ctx.get(ShareList, { workspace: at, thing: thing ?? NO_THING }));
@@ -182,7 +182,7 @@ async function offeredAt(
 	place: Reference<typeof Workspace>,
 	at: WorkspaceId,
 	thing: ThingId | undefined,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<Offered | undefined> {
 	const share = withTicks(place, "share");
 	if (share === undefined) return undefined;
@@ -244,7 +244,7 @@ async function candidatesAt(
 	at: WorkspaceId,
 	query: string,
 	after: number | undefined,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<Static<typeof Candidates>> {
 	await placeWith(at, "share", "give roles", ctx);
 	const people: Static<typeof Candidate>[] = [];

@@ -30,7 +30,7 @@ import {
 	nul,
 	obj,
 	opt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	PluginName,
 	reportError,
 	type Static,
@@ -211,7 +211,7 @@ export const McpStore = mcpPlugin.local("store", {
 });
 
 /** Serves `McpStore` on `host`. */
-export function serveStore(host: FacetHost<P4Principal>): void {
+export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(McpStore, (_params, self) => {
 		const servers = self.document(Servers);
 		// This Pi's mcp.json: its keeper's writes are fenced by the generation they were decided from.
@@ -240,7 +240,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			report: (server, error, ctx) => reportError(`mcp: what ${server} runs couldn't be recovered`, error, ctx),
 		});
 		const pend = (server: McpServerId) => pending.pend(server);
-		const write = async (server: McpServerId, change: (draft: StoredServer) => void, ctx: Ctx<P4Principal>) =>
+		const write = async (server: McpServerId, change: (draft: StoredServer) => void, ctx: Ctx<PiRoamPrincipal>) =>
 			line.run(server, ctx, async () => {
 				await servers.change(server, change, ctx);
 				return null;

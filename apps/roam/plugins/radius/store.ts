@@ -2,7 +2,16 @@
 // The last connection problem is in memory only (a restart forgets it until the next connection). Read by key, never
 // listed. It checks no caller: the machine kind's hooks write and clear a machine, the channels report problems.
 
-import { type FacetHost, keyed, method, nul, obj, type P4Principal, Problem, union } from "@earendil-works/pi-roam/v1";
+import {
+	type FacetHost,
+	keyed,
+	method,
+	nul,
+	obj,
+	type PiRoamPrincipal,
+	Problem,
+	union,
+} from "@earendil-works/pi-roam/v1";
 import { MachineFacts, RadiusMachineId } from "./contract.ts";
 import { radiusPlugin } from "./plugin.ts";
 
@@ -44,7 +53,7 @@ export const RadiusStore = radiusPlugin.local("store", {
 });
 
 /** Serves `RadiusStore` on `host`. */
-export function serveStore(host: FacetHost<P4Principal>): void {
+export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(RadiusStore, (_params, self) => {
 		const machines = self.document(Machines);
 		const problems = self.document(Problems);

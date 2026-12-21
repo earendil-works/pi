@@ -13,7 +13,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	type JsonValue,
 	type KindName,
-	type P4Principal,
+	type PiRoamPrincipal,
 	sessionOf,
 	type ThingId,
 	until,
@@ -66,7 +66,7 @@ import { RADIUS_BUILT_INS } from "./radius-world.ts";
 let radius: StandInRadius;
 let t: TestServer;
 /** A person's principal. */
-type Person = Extract<P4Principal, { kind: "person" }>;
+type Person = Extract<PiRoamPrincipal, { kind: "person" }>;
 
 let owner: Person;
 let pi: WorkspaceId;
@@ -95,7 +95,10 @@ async function close(): Promise<void> {
 type Managed = WithTicks<typeof RadiusAccount.contract, ["manage"]>;
 
 /** Runs `fn` with the Radius thing held as `principal` (the owner by default). */
-function asManager<T>(fn: (account: Managed, ctx: Ctx<P4Principal>) => Promise<T>, principal: P4Principal = owner) {
+function asManager<T>(
+	fn: (account: Managed, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
+	principal: PiRoamPrincipal = owner,
+) {
 	return t.host.root(
 		async (ctx) => {
 			const thing = await oneOf(RadiusAccount.name, ctx);
@@ -109,7 +112,7 @@ function asManager<T>(fn: (account: Managed, ctx: Ctx<P4Principal>) => Promise<T
 }
 
 /** The one thing of `kind` in Pi, once made. */
-async function oneOf(kind: KindName, ctx: Ctx<P4Principal>): Promise<ThingId> {
+async function oneOf(kind: KindName, ctx: Ctx<PiRoamPrincipal>): Promise<ThingId> {
 	return until((await ctx.get(OneThing, { kind })).thing, (thing) => thing !== "", within(`the one ${kind}`, ctx));
 }
 

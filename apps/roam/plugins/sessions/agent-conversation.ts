@@ -14,7 +14,7 @@ import {
 	type FacetHost,
 	forbidden,
 	invalid,
-	type P4Principal,
+	type PiRoamPrincipal,
 	unknown,
 	until,
 	whileFollowed,
@@ -54,7 +54,7 @@ export const Followed = sessionsPlugin.local("followed-conversation", {
 });
 
 /** Serves `AgentConversation` on `host`, and the one follow per conversation behind it. */
-export function serveAgentConversation(host: FacetHost<P4Principal>): void {
+export function serveAgentConversation(host: FacetHost<PiRoamPrincipal>): void {
 	// No linger: a follower left after its last reader would keep the worker from its idle stop.
 	host.serve(Followed, ({ conversation }, self) => {
 		const harness = self.registry(SessionHarness);
@@ -221,7 +221,7 @@ export function serveAgentConversation(host: FacetHost<P4Principal>): void {
  * `admitBySessionAccess`) but send nothing here: Send is the people's tick, and their code submits through
  * `SessionHarness` with an author of its own.
  */
-function authorOf(principal: P4Principal | undefined): Extract<InputAuthor, { kind: "person" }> {
+function authorOf(principal: PiRoamPrincipal | undefined): Extract<InputAuthor, { kind: "person" }> {
 	// `undefined`: no principal, which Chord never runs a remote call with; refused all the same, as no person.
 	if (principal?.kind !== "person") throw forbidden(`sessions: a ${principal?.kind} sends through SessionHarness`);
 	return { kind: "person", person: principal.person, name: principal.name };

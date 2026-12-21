@@ -8,7 +8,7 @@ import {
 	eq,
 	type FacetHost,
 	invalid,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginName,
 	query,
 	type Static,
@@ -31,7 +31,7 @@ type ThingPhase = "live" | "making" | "none";
 type RecordTables = Pick<Tables, "things" | "records">;
 
 /** Serves `ThingRecords` on `host`, over the things store. */
-export function serveThingRecords(host: FacetHost<P4Principal>): void {
+export function serveThingRecords(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(ThingRecords, (_params, self) => {
 		const store = self.get(ThingsStore, {});
 		return {

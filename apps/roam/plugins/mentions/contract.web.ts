@@ -15,7 +15,7 @@ import {
 	nul,
 	num,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	recursive,
 	type Static,
 	str,
@@ -135,7 +135,7 @@ export type LookProps<R extends JsonValue> = {
  */
 export type DragFile = {
 	readonly name: string;
-	readonly url: (ctx: Ctx<P4Principal>) => Promise<string>;
+	readonly url: (ctx: Ctx<PiRoamPrincipal>) => Promise<string>;
 };
 
 /** What a type's `PathReader` is rendered with: where the conversation shows, and where it reports its reading. */

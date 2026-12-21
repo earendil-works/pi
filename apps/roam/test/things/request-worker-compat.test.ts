@@ -12,8 +12,8 @@ import {
 	obj,
 	oneOf,
 	opt,
-	type P4Principal,
 	PersonId,
+	type PiRoamPrincipal,
 	Question,
 	Request,
 	type RequestId,
@@ -94,9 +94,9 @@ async function setup(t: TestContext) {
 	return { w, session, recipient, deliveries };
 }
 
-async function reader(w: World, principal: P4Principal, t: TestContext) {
+async function reader(w: World, principal: PiRoamPrincipal, t: TestContext) {
 	const [server, client] = memoryLinkPair();
-	const host = createHost<P4Principal>({ onError: (error) => assert.fail(`request reader error ${error.kind}`) });
+	const host = createHost<PiRoamPrincipal>({ onError: (error) => assert.fail(`request reader error ${error.kind}`) });
 	t.after(() => host.close(context));
 	w.host.accept(server, { principal }, context);
 	host.connect(client, { principal: { kind: "server" } }, context);

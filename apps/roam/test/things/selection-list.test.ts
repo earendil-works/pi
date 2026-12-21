@@ -20,9 +20,9 @@ import {
 	isChordError,
 	marked,
 	type OrderedValueCall,
-	type P4Principal,
 	type Party,
 	PI_WORKSPACE,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	plugin,
 	type Reference,
@@ -107,10 +107,10 @@ const Late = testNames.selection("late", { kinds: [TestSession], depth: "here", 
 const VIEWS = [Newest, Recent, ByPlace, Everything, PinnedOnes, Unpinned];
 
 /** The server as a principal. */
-const SERVER: P4Principal = { kind: "server" };
+const SERVER: PiRoamPrincipal = { kind: "server" };
 
 /** The test plugin registering `views` (and the pin mark). */
-const viewsPlugin = (views: readonly Selection[]): PluginFacet<P4Principal> => ({
+const viewsPlugin = (views: readonly Selection[]): PluginFacet<PiRoamPrincipal> => ({
 	name: VIEWS_PLUGIN,
 	facet: defineFacet((host) => {
 		serveMarks(host, [Pinned]);
@@ -150,7 +150,7 @@ async function person(name: string, ...workspaces: WorkspaceId[]) {
 	const party: Party = { kind: "person", person: id };
 	for (const workspace of workspaces)
 		await store.setRole({ workspace, party, role: "editor", source: BY, by: BY }, context);
-	const principal: P4Principal = { kind: "person", person: id, name };
+	const principal: PiRoamPrincipal = { kind: "person", person: id, name };
 	return { id, party, principal };
 }
 
@@ -163,9 +163,9 @@ type Held = {
 
 /** Runs `fn` as `principal` holding Selection `selection` under `workspace` on screen `screen`, its list followed. */
 function holding(
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	{ selection, workspace, screen = "screen" }: { selection: string; workspace: WorkspaceId; screen?: string },
-	fn: (held: Held, ctx: Ctx<P4Principal>) => Promise<void>,
+	fn: (held: Held, ctx: Ctx<PiRoamPrincipal>) => Promise<void>,
 ): Promise<void> {
 	return w.host.root(
 		async (ctx) => {
@@ -223,7 +223,7 @@ describe("who holds a World view", () => {
 			"selectionOwners",
 		);
 		const owner = await store.machineOwner({}, context);
-		const principal: P4Principal = { kind: "person", person: owner.person, name: owner.name };
+		const principal: PiRoamPrincipal = { kind: "person", person: owner.person, name: owner.name };
 		await holding(principal, { selection: Everything.name, workspace: pi }, async (held) => {
 			assert.ok(names(held.rows()).includes("Team"));
 		});

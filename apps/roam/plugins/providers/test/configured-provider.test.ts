@@ -14,7 +14,7 @@ import { after, before, describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	type InterfaceRef,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	type SessionId,
 	until,
@@ -69,7 +69,7 @@ async function made(name: string) {
 
 /** Runs `fn` with `principal`'s model provider `thing` held in `workspace`, as its kind's contract. */
 const holding = <T>(
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	workspace: WorkspaceId,
 	thing: ProviderId,
 	fn: (ref: Reference<typeof Anthropic.contract>) => Promise<T>,
@@ -81,7 +81,7 @@ const holding = <T>(
 	);
 
 /** The session's agents' principal. */
-const agentOf = (ws: SessionId): P4Principal => ({ kind: "worker", session: ws });
+const agentOf = (ws: SessionId): PiRoamPrincipal => ({ kind: "worker", session: ws });
 
 /** Gives the session's agents role `role` on `thing`. */
 const agentRole = (ws: SessionId, thing: ProviderId, role: "admin" | "viewer") =>

@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, isChordError, type P4Principal, until } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, isChordError, type PiRoamPrincipal, until } from "@earendil-works/pi-roam/v1";
 import { ServerCommands } from "@earendil-works/pi-roam/v1/server";
 import { ids, within } from "@earendil-works/pi-roam/v1/testing";
 import { Probe } from "./plugins/probe/contract.ts";
@@ -14,7 +14,7 @@ import { ANN, letIn, shut } from "./support.ts";
 import { type Topology, topology } from "./topology.ts";
 import { eventually } from "./until.ts";
 
-const BOB: P4Principal = { kind: "person", person: ids.person("bob"), name: "Bob" };
+const BOB: PiRoamPrincipal = { kind: "person", person: ids.person("bob"), name: "Bob" };
 
 let running: Topology | undefined;
 

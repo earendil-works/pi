@@ -11,7 +11,7 @@ import {
 	defineFacet,
 	type Facet,
 	type OpensWith,
-	type P4Principal,
+	type PiRoamPrincipal,
 } from "@earendil-works/pi-roam/v1";
 import {
 	BROWSER_SKIP,
@@ -35,7 +35,7 @@ import { StarterStore, starterPass } from "../starter.ts";
 const NAME = ids.plugin("pi.coding");
 
 /** The coding plugin's facet without its starter: its kind alone, as before the plugin first started in this Pi. */
-const KINDS_ONLY: Facet<P4Principal> = defineFacet((host) => serveProject(host));
+const KINDS_ONLY: Facet<PiRoamPrincipal> = defineFacet((host) => serveProject(host));
 
 /** The coding app, as an Opens with names it. */
 const CODING: OpensWith = { kind: "app", app: ids.view("pi.coding.app") };
@@ -45,7 +45,7 @@ let s: SessionsServer | undefined;
 afterEach(() => s?.close());
 
 /** A test server with the coding plugin's facet `facet`. */
-async function serverWith(facet: Facet<P4Principal>): Promise<SessionsServer> {
+async function serverWith(facet: Facet<PiRoamPrincipal>): Promise<SessionsServer> {
 	s = await sessionsServer(context, [
 		...(await withMachines(context)),
 		...(await withModels(context)),

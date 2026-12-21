@@ -4,13 +4,13 @@
 // the session's. The session's agent thing is found as `SessionAccess` finds it (`SessionOf`). For people let in on it
 // and the server (`admitLetIn`): no worker holds it.
 
-import type { FacetHost, P4Principal } from "@earendil-works/pi-roam/v1";
+import type { FacetHost, PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { ConversationChoice } from "./contract.ts";
 import { admitLetIn, SessionOf } from "./session-access.ts";
 import { AgentStore } from "./store.ts";
 
 /** Serves `ConversationChoice` on `host`. */
-export function serveConversationChoice(host: FacetHost<P4Principal>): void {
+export function serveConversationChoice(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(
 		ConversationChoice,
 		({ session, conversation }, _principal, _admitted, self) => {

@@ -16,7 +16,7 @@ import {
 	type FacetHost,
 	type FollowObserver,
 	forbidden,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	SessionId,
 	sortedSplices,
@@ -50,7 +50,7 @@ const ScreenRows = terminalsPlugin.local("screen-rows", {
 type Told = Parameters<FollowObserver<TerminalScreen[]>["advance"]>[0];
 
 /** Serves `Terminals` and its screens' source on `host`: for a person or an agent present in the session. */
-export function serveTerminals(host: FacetHost<P4Principal>): void {
+export function serveTerminals(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(ScreenRows, ({ session }, self) => {
 		const running = self.registry(RunningTerminalsRegistry);
 		return {
@@ -221,7 +221,7 @@ const PRESENT: Admission<Record<string, never>> = allow({});
  */
 export function admitPresent(
 	{ session }: { readonly session: SessionId },
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	self: AdmitSelf,
 ): Watchable<Admission<Record<string, never>>> {
 	const answers = givesTo(self, session, callerOfPrincipal(principal));

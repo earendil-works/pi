@@ -24,7 +24,7 @@ import {
 	NewPluginArgs,
 	obj,
 	opt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	PluginName,
 	PluginSourceKey,
 	type Reference,
@@ -384,7 +384,7 @@ function switchTool(session: SessionId) {
 function sourceTools(session: SessionId) {
 	/** Runs `call` on the session's `pi.control.agent-plugins` in `context`. */
 	const agents = <T>(
-		call: (ref: Reference<typeof AgentPlugins>, ctx: Ctx<P4Principal>) => Promise<T>,
+		call: (ref: Reference<typeof AgentPlugins>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 		context: Context,
 	) => chord(async (ctx) => call(await ctx.get(AgentPlugins, { session }), ctx), context);
 	/** The rows as a tool answers them: whole, with their lines as the text. */

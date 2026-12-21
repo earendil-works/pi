@@ -6,7 +6,7 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type ThingId,
 	until,
 } from "@earendil-works/pi-roam/v1";
@@ -41,7 +41,7 @@ const flow = defineFacet((_host, self) =>
 );
 
 /** Opaque tokens bound to this Thing by Secrets. */
-async function bindings(thing: ThingId, ctx: Ctx<P4Principal>): Promise<string[]> {
+async function bindings(thing: ThingId, ctx: Ctx<PiRoamPrincipal>): Promise<string[]> {
 	const records = await ctx.get(ThingRecords, {});
 	const { items } = await records.records.ofThing.page({ thing, owner: SECRETS_OWNER }, 10, ctx);
 	return items.map(({ token }) => token);

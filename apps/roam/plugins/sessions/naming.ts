@@ -8,7 +8,7 @@ import {
 	type Context,
 	contribute,
 	type FacetHost,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	type RegistryValue,
 	until,
@@ -33,7 +33,7 @@ import { OwnAgent } from "./own.ts";
 import { sessionsPlugin } from "./plugin.ts";
 
 /** Serves the naming on `host` (see the file's head). */
-export function serveNaming(host: FacetHost<P4Principal>): void {
+export function serveNaming(host: FacetHost<PiRoamPrincipal>): void {
 	contribute(host, sessionsPlugin.id("naming"), (self) => {
 		const runtime = self.registry(WorkerRuntime);
 		const harnesses = self.registry(SessionHarness);

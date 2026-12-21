@@ -9,7 +9,7 @@
 // pending; the wait ends on a value, a stop, the name's withdrawal (then missing) or the caller's context ending.
 // Values stay in this object's memory, never logged.
 
-import { contribute, type FacetHost, type P4Principal } from "@earendil-works/pi-roam/v1";
+import { contribute, type FacetHost, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { type ConfigState, configFile, type KeptDeclaration } from "@earendil-works/pi-roam/v1/server";
 import { ShellVariableFollowers } from "@earendil-works/pi-roam/v1/server/shell-env";
 import { parseConfigValue, variablesOf } from "./config-value.ts";
@@ -32,7 +32,7 @@ type VariableState =
 type ReadAnswer = { values: Record<string, string>; missing: string[]; stopped: string[] };
 
 /** Serves `ProviderVariables` on `host`, followed for the server's life. */
-export function serveProviderVariables(host: FacetHost<P4Principal>): void {
+export function serveProviderVariables(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(
 		ProviderVariables,
 		(_params, self) => {

@@ -18,7 +18,7 @@ import { tmpdir } from "node:os";
 import { delimiter, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { bounded } from "./bounded.ts";
-import { P4, REPOSITORY } from "./build-release.ts";
+import { REPOSITORY, ROAM } from "./build-release.ts";
 import { realOf, within } from "./release-local.ts";
 import { type TarEntry, writeTarGz } from "./tar-gz.ts";
 
@@ -526,7 +526,7 @@ async function piRoamPiece(
 	if (installed.version !== esbuild.version) {
 		throw new Error(`install-pieces: the release installed esbuild ${installed.version}, not ${esbuild.version}`);
 	}
-	const entries = await piRoamEntries(nodeModules, join(P4, "scripts", "pi-roam-launcher.sh"), esbuild.packages);
+	const entries = await piRoamEntries(nodeModules, join(ROAM, "scripts", "pi-roam-launcher.sh"), esbuild.packages);
 	const file = `pi-roam-${build}.tar.gz`;
 	const written = await writeTarGz(join(files, file), entries, piRoamFileCheck([release, await realpath(release)]));
 	return { file, ...written };
@@ -596,7 +596,7 @@ if (import.meta.main) {
 	const piEnvVersion = daemonVersion(
 		execFileSync(join(daemons, daemonPath(platform)), ["--version"], { encoding: "utf8", timeout: 60_000 }),
 	);
-	const p4 = JSON.parse(await readFile(join(P4, "package.json"), "utf8")) as {
+	const p4 = JSON.parse(await readFile(join(ROAM, "package.json"), "utf8")) as {
 		readonly dependencies: Readonly<Record<string, string>>;
 	};
 	const esbuildVersion = p4.dependencies.esbuild!;

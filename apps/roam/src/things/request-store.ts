@@ -20,9 +20,9 @@ import {
 	NO_TIME,
 	not,
 	obj,
-	type P4Principal,
 	type PartyKey,
 	type PersonId,
+	type PiRoamPrincipal,
 	query,
 	type RowOf,
 	reportError,
@@ -130,7 +130,7 @@ export class RequestStore {
 	readonly #thingKinds;
 
 	constructor(
-		self: StoreSelf<P4Principal>,
+		self: StoreSelf<PiRoamPrincipal>,
 		forms: Table<ColumnsOf<typeof RequestForms>, readonly ["type"]>,
 		reads: () => ListReads,
 		types: () => ReadonlyMap<string, TableItem<RequestType>>,
@@ -372,7 +372,7 @@ export class RequestStore {
 	}
 
 	/** The indexed keys a Request admission follows, the newest change to a person's Inbox, and a request's outcome. */
-	queries(self: StoreSelf<P4Principal>) {
+	queries(self: StoreSelf<PiRoamPrincipal>) {
 		return {
 			inboxChanges: self.queries(
 				this.#addressees,

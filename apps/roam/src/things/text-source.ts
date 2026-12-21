@@ -17,7 +17,7 @@ import {
 	method,
 	obj,
 	opt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Self,
 	type Static,
 	type StoreSelf,
@@ -51,7 +51,7 @@ export type SourceEdits = {
 	 * Makes the text `next`, applied as mutations merged with whoever types: with `base` (the text the source last
 	 * had, a file's content before the change on disk), only what changed from `base` to `next`; without, the whole.
 	 */
-	setText(next: string, ctx: Ctx<P4Principal>, options?: { readonly base?: string }): Promise<void>;
+	setText(next: string, ctx: Ctx<PiRoamPrincipal>, options?: { readonly base?: string }): Promise<void>;
 };
 
 /**
@@ -62,17 +62,17 @@ export type TextSource = {
 	/** The log window clients follow (the kind's text member). */
 	readonly log: Watchable<TextLog>;
 	/** Runs `step` in the source's transaction on the state as committed; its row is published and persisted in it. */
-	commit<R>(step: (current: OwnerState) => TextStep<R>, ctx: Ctx<P4Principal>): Promise<R>;
+	commit<R>(step: (current: OwnerState) => TextStep<R>, ctx: Ctx<PiRoamPrincipal>): Promise<R>;
 	/**
 	 * Answers `look` on the state as committed, writing nothing: at once from the state the source keeps when the log it
 	 * publishes is that state's (a cursor's check of its client), else in its transaction. `look` changes nothing.
 	 */
-	read<R>(look: (current: OwnerState) => R, ctx: Ctx<P4Principal>): Promise<R>;
+	read<R>(look: (current: OwnerState) => R, ctx: Ctx<PiRoamPrincipal>): Promise<R>;
 	/**
 	 * Gives a text nothing was stored for yet its first state, `text` (a new thing's, from its make's input): answers
 	 * whether it did (`false`: one is stored already, which stays). After it, every read finds `text`, never the seed.
 	 */
-	start(text: string, ctx: Ctx<P4Principal>): Promise<boolean>;
+	start(text: string, ctx: Ctx<PiRoamPrincipal>): Promise<boolean>;
 	/** Starts bringing in outside changes through `edits` (a file's watcher); answers the stop. None for a document. */
 	follow?(edits: SourceEdits): () => void;
 };
@@ -88,7 +88,7 @@ export type TextStoreHandle = {
 	/** The thing's log window, pinned while the owner lives. */
 	readonly log: Watchable<TextLog>;
 	/** Runs `fn` on the thing's log and snapshot drafts in the store's transaction. */
-	change<R>(fn: (log: TextLog, snapshot: StoredSnapshot) => R, ctx: Ctx<P4Principal>): Promise<R>;
+	change<R>(fn: (log: TextLog, snapshot: StoredSnapshot) => R, ctx: Ctx<PiRoamPrincipal>): Promise<R>;
 };
 
 /**
@@ -110,7 +110,7 @@ export const CHECKPOINT_AT_LEAST = 64 * 1024;
  */
 export function documentSource(
 	store: TextStoreHandle,
-	options: { readonly seed?: (ctx: Ctx<P4Principal>) => Promise<string> } = {},
+	options: { readonly seed?: (ctx: Ctx<PiRoamPrincipal>) => Promise<string> } = {},
 ): TextSource {
 	// The state as last committed and the weight of the rows after the snapshot, kept beside the stored drafts: a step
 	// that finds another counter stored (a commit that failed after its step ran) rebuilds both from them.
@@ -256,7 +256,7 @@ function insertedOf(mutation: Mutation): string {
 type TextWriter = {
 	readonly name: string;
 	readonly contract: TextStoreOwner["Store"];
-	change<R>(thing: ThingId, fn: (log: TextLog, snapshot: StoredSnapshot) => R, ctx: Ctx<P4Principal>): Promise<R>;
+	change<R>(thing: ThingId, fn: (log: TextLog, snapshot: StoredSnapshot) => R, ctx: Ctx<PiRoamPrincipal>): Promise<R>;
 };
 
 /**
@@ -355,10 +355,10 @@ const EMPTY_IDS = IdList.new().saveCompact();
 
 /** Serves the store `owner` declares on `host`, with its writer in `TextWriters`. */
 export function serveTextStore(
-	host: FacetHost<P4Principal>,
+	host: FacetHost<PiRoamPrincipal>,
 	{ name, Logs, Snapshots, Keys, Store }: TextStoreOwner,
 ): void {
-	host.serve(Store, (_params, self: StoreSelf<P4Principal>) => {
+	host.serve(Store, (_params, self: StoreSelf<PiRoamPrincipal>) => {
 		const logs = self.document(Logs);
 		const snapshots = self.document(Snapshots);
 		const keys = self.document(Keys);
@@ -400,7 +400,7 @@ export function serveTextStore(
  * each change, so a reload's new store serves it; one of another version is refused, never handed this version's step.
  */
 export function textStoreHandle(
-	self: Self<P4Principal>,
+	self: Self<PiRoamPrincipal>,
 	{ name, Store }: TextStoreOwner,
 	thing: ThingId,
 ): TextStoreHandle {

@@ -9,7 +9,7 @@ import {
 	forbidden,
 	type Host,
 	invalid,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type SessionId,
 	until,
 	withAbortSignal,
@@ -21,7 +21,7 @@ import { messages } from "./messages.ts";
 
 /** What a send needs: the server's host (the input is placed as the server), the session, the drafts, the request. */
 export type SendDrafts = {
-	readonly host: Pick<Host<P4Principal>, "root">;
+	readonly host: Pick<Host<PiRoamPrincipal>, "root">;
 	readonly session: SessionId;
 	readonly drafts: readonly Comment[];
 	readonly requestId: string;
@@ -34,7 +34,7 @@ export type SendDrafts = {
  */
 export async function sendDrafts(
 	{ host, session, drafts, requestId }: SendDrafts,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<void> {
 	const principal = ctx.principal;
 	if (principal?.kind !== "person") throw forbidden("vcs: only a person sends comments");

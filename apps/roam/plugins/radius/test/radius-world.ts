@@ -11,8 +11,8 @@ import {
 	BACKGROUND_CONTEXT as context,
 	type Host,
 	type KindName,
-	type P4Principal,
 	type Party,
+	type PiRoamPrincipal,
 	type Reference,
 	type Role,
 	type SessionId,
@@ -61,7 +61,7 @@ export const RADIUS_BUILT_INS = [
 ];
 
 /** A person's principal. */
-export type Person = Extract<P4Principal, { kind: "person" }>;
+export type Person = Extract<PiRoamPrincipal, { kind: "person" }>;
 
 /** The Radius thing as a Manage holder holds it. */
 export type Managed = WithTicks<typeof RadiusAccount.contract, ["manage"]>;
@@ -78,7 +78,10 @@ export type RadiusWorld = {
 	/** Connects the Pi (the owner's command, approved at once): the access then. */
 	signIn(): Promise<RadiusAccessValue>;
 	/** Runs `fn` with the Radius thing held as `principal` (the owner by default) with Manage. */
-	managing<T>(fn: (account: Managed, ctx: Ctx<P4Principal>) => Promise<T>, principal?: P4Principal): Promise<T>;
+	managing<T>(
+		fn: (account: Managed, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
+		principal?: PiRoamPrincipal,
+	): Promise<T>;
 	/** A sync pass, waited for. */
 	sync(): Promise<void>;
 	/** The Radius machines living in Pi, by name. */
@@ -86,24 +89,24 @@ export type RadiusWorld = {
 	/** The Radius machine of Radius server `server` living in Pi, once a sync made it. */
 	machineOf(server: string): Promise<RadiusMachineId>;
 	/** Runs `fn` with Pi's `Workspace` held as the owner: what their page does by hand. */
-	ownerAtPi<T>(fn: (pi: Reference<typeof Workspace>, ctx: Ctx<P4Principal>) => Promise<T>): Promise<T>;
+	ownerAtPi<T>(fn: (pi: Reference<typeof Workspace>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>): Promise<T>;
 	/** Sets `party`'s row at `workspace`, or on `thing` there, to `role`. */
 	role(workspace: WorkspaceId, party: Party, role: Role, thing?: ThingId): Promise<void>;
 	/** A workspace right below Pi where session `session`'s agents are Editors (as in a session of their own). */
 	workspace(session: SessionId): Promise<WorkspaceId>;
 	/** Holds Radius machine `thing` in `workspace` as `principal`. */
 	holding<T>(
-		principal: P4Principal,
+		principal: PiRoamPrincipal,
 		workspace: WorkspaceId,
 		thing: RadiusMachineId,
-		fn: (ref: Reference<typeof RadiusMachine.contract>, ctx: Ctx<P4Principal>) => Promise<T>,
+		fn: (ref: Reference<typeof RadiusMachine.contract>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 	): Promise<T>;
 	/**
 	 * Runs `fn` with Radius's models in Pi held on `server` (the world's by default) by the owner, with Manage, their
 	 * list followed, once the plugin made them.
 	 */
 	holdingModels<T>(
-		fn: (ref: Reference<typeof RadiusModels.contract>, ctx: Ctx<P4Principal>) => Promise<T>,
+		fn: (ref: Reference<typeof RadiusModels.contract>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 		server?: TestServer,
 	): Promise<T>;
 	close(): Promise<void>;
@@ -210,12 +213,12 @@ export async function radiusWorld(
 }
 
 /** A sync pass on the server `host`, waited for. */
-export async function syncNow(host: Host<P4Principal>): Promise<void> {
+export async function syncNow(host: Host<PiRoamPrincipal>): Promise<void> {
 	await (await host.get(RadiusSync, {}, context)).wake({}, context);
 }
 
 /** The Radius machines living in workspace `pi` of the server `host`, by name. */
-export async function machinesIn(host: Host<P4Principal>, pi: WorkspaceId): Promise<readonly InPi[]> {
+export async function machinesIn(host: Host<PiRoamPrincipal>, pi: WorkspaceId): Promise<readonly InPi[]> {
 	const store = await thingsStore(host, context);
 	const machines = await host.get(RadiusStore, {}, context);
 	const here = await store.placesIn(pi, context);
@@ -231,7 +234,7 @@ export async function machinesIn(host: Host<P4Principal>, pi: WorkspaceId): Prom
 }
 
 /** The one thing of `kind` in Pi, once made. */
-async function oneOf(kind: KindName, ctx: Ctx<P4Principal>): Promise<ThingId> {
+async function oneOf(kind: KindName, ctx: Ctx<PiRoamPrincipal>): Promise<ThingId> {
 	return until((await ctx.get(OneThing, { kind })).thing, (thing) => thing !== "", within(`the one ${kind}`, ctx));
 }
 
@@ -248,7 +251,7 @@ export async function accessUntil(
 export type McpInPi = { readonly thing: ThingId; readonly name: string };
 
 /** The MCP servers living in workspace `pi` of the server `host`. */
-export async function mcpServersIn(host: Host<P4Principal>, pi: WorkspaceId): Promise<readonly McpInPi[]> {
+export async function mcpServersIn(host: Host<PiRoamPrincipal>, pi: WorkspaceId): Promise<readonly McpInPi[]> {
 	const store = await thingsStore(host, context);
 	const here = await store.placesIn(pi, context);
 	return here.filter((place) => place.kind === McpServerKind.name).map(({ thing, name }) => ({ thing, name }));

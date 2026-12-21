@@ -27,9 +27,9 @@ import {
 	type JsonValue,
 	type KindName,
 	type ManagedByKey,
-	type P4Principal,
 	type PartyKey,
 	type PersonId,
+	type PiRoamPrincipal,
 	type PluginName,
 	type Problem,
 	query,
@@ -261,7 +261,7 @@ const EMPTY_REPORT: MoveReport = {
 };
 
 /** Serves `ThingsStore` on `host`. */
-export function serveStore(host: FacetHost<P4Principal>): void {
+export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(ThingsStore, (_params, self) => {
 		const t = {
 			things: self.table(Things),
@@ -704,7 +704,7 @@ export function serveStore(host: FacetHost<P4Principal>): void {
 			archived: async (source, observer) => world?.attachArchived(source, observer),
 		});
 		// The store's own context while it is live: what effects after a commit and a kind's seeded thing run under.
-		let live: Ctx<P4Principal> | undefined;
+		let live: Ctx<PiRoamPrincipal> | undefined;
 		/**
 		 * A transaction of a write a restore refuses (`restores.ts`): refused at its turn on the line, so one that began
 		 * before a restore has committed and none after it runs. Every write of the store's data goes through it: `write`'s
@@ -1998,7 +1998,7 @@ const NONE: DeleteOf = { kind: "none" };
 const WAIT: DeleteOf = { kind: "wait" };
 
 /** Every named query of the store, each with the index its condition and order search; `pi` answers Pi's id. */
-function namedQueries(self: StoreSelf<P4Principal>, t: Tables, pi: () => WorkspaceId) {
+function namedQueries(self: StoreSelf<PiRoamPrincipal>, t: Tables, pi: () => WorkspaceId) {
 	return {
 		things: self.queries(
 			t.things,

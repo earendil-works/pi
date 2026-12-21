@@ -11,7 +11,7 @@ import {
 	type EpochMs,
 	isChordError,
 	MyMarks,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type SessionId,
 } from "@earendil-works/pi-roam/v1";
 import { ReadAt } from "@earendil-works/pi-roam/v1/sessions";
@@ -22,7 +22,7 @@ import { markRead } from "../mark-read.ts";
 
 let s: SessionsServer;
 let session: SessionId;
-let leo: Extract<P4Principal, { kind: "person" }>;
+let leo: Extract<PiRoamPrincipal, { kind: "person" }>;
 
 beforeEach(async () => {
 	s = await sessionsServer(context);

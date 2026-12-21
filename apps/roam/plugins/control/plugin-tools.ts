@@ -3,7 +3,7 @@
 // stored at version 2, a value of version 1 read as it is, and a holder of version 1 reads and is answered the
 // switches it knows alone.
 
-import type { FacetHost, P4Principal } from "@earendil-works/pi-roam/v1";
+import type { FacetHost, PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { switchesValue } from "@earendil-works/pi-roam/v1/harness";
 import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
 import { PLUGIN_SWITCHES, PLUGIN_SWITCHES_V1, PluginToolsKind } from "./contract.ts";
@@ -21,6 +21,6 @@ export const PluginSwitches = controlPlugin.thingValue(
 );
 
 /** Serves the plugin tools kind on `host`, version 1's holders given its switches alone. */
-export function servePluginTools(host: FacetHost<P4Principal>): void {
+export function servePluginTools(host: FacetHost<PiRoamPrincipal>): void {
 	serveToolSwitches(host, PluginToolsKind, PLUGIN_SWITCHES, PluginSwitches, { 1: PLUGIN_SWITCHES_V1 });
 }

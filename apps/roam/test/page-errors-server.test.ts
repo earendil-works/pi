@@ -9,8 +9,8 @@ import { after, before, describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	isChordError,
-	type P4Principal,
 	type PageError,
+	type PiRoamPrincipal,
 } from "@earendil-works/pi-roam/v1";
 import { type PageErrorsView, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { ids, owner, person, type TestServer, testServer, thingsStore } from "@earendil-works/pi-roam/v1/testing";
@@ -44,7 +44,7 @@ function one(message: string): PageErrorsReport {
 }
 
 /** Reports `report` as `who`'s page does. */
-async function report(who: P4Principal, sent: PageErrorsReport): Promise<void> {
+async function report(who: PiRoamPrincipal, sent: PageErrorsReport): Promise<void> {
 	const client = await server.client(who, context);
 	await client.root(async (ctx) => (await ctx.get(PageErrors, {})).report(sent, ctx), context);
 }
@@ -86,7 +86,7 @@ describe("a page's report of its errors", () => {
 	});
 
 	it("refuses a session's worker", async () => {
-		const worker: P4Principal = { kind: "worker", session: ids.session("s1") };
+		const worker: PiRoamPrincipal = { kind: "worker", session: ids.session("s1") };
 		await assert.rejects(report(worker, one("Error: a worker's")), (error) => isChordError(error, "forbidden"));
 		assert.equal(entry("Error: a worker's"), undefined);
 	});

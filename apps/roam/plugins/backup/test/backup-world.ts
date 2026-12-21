@@ -16,7 +16,7 @@ import {
 	type Host,
 	idOf,
 	type KindName,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	type SessionId,
 	sessionOf,
@@ -49,7 +49,7 @@ const PLUGIN = fileURLToPath(new URL("../", import.meta.url));
 /** What a backup test gets. */
 export type BackupWorld = {
 	readonly t: Awaited<ReturnType<typeof testPlugin>>;
-	readonly owner: P4Principal;
+	readonly owner: PiRoamPrincipal;
 	/** Pi's workspace. */
 	readonly pi: WorkspaceId;
 	/** This device's machine id. */
@@ -62,7 +62,7 @@ export type BackupWorld = {
 /** Runs `test` on the plugin's server facet, with `more` stubs beside the plugins it reaches. */
 export async function withBackup(
 	test: (world: BackupWorld) => Promise<void>,
-	more: readonly PluginFacet<P4Principal>[] = [],
+	more: readonly PluginFacet<PiRoamPrincipal>[] = [],
 ): Promise<void> {
 	const stubs = [
 		await pluginFacet(builtInPlugin("sessions"), "server", context),
@@ -86,7 +86,7 @@ export async function withBackup(
 }
 
 /** The one thing of kind `kind` in Pi, once the things layer made it, read on `host` (a test's or a server's). */
-export async function oneOf({ host }: { readonly host: Host<P4Principal> }, kind: KindName): Promise<ThingId> {
+export async function oneOf({ host }: { readonly host: Host<PiRoamPrincipal> }, kind: KindName): Promise<ThingId> {
 	const one = await host.get(OneThing, { kind }, context);
 	try {
 		return await until(one.thing, (thing) => thing !== "", within(`the one ${kind}`, context));
@@ -101,8 +101,8 @@ export type Managed = WithTicks<typeof BackupKind.contract, ["manage"]>;
 /** Runs `fn` with the backup thing held as `principal` (the owner by default); rejects without Manage. */
 export async function asOwner<T>(
 	world: BackupWorld,
-	fn: (backup: Managed, ctx: Ctx<P4Principal>) => Promise<T>,
-	principal: P4Principal = world.owner,
+	fn: (backup: Managed, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
+	principal: PiRoamPrincipal = world.owner,
 ): Promise<T> {
 	const thing = await oneOf(world.t, BackupKind.name);
 	return world.t.root(
@@ -124,7 +124,7 @@ export async function asOwner<T>(
 export async function listed(
 	world: BackupWorld,
 	state: StateKind,
-	principal: P4Principal = world.owner,
+	principal: PiRoamPrincipal = world.owner,
 ): Promise<SessionId[]> {
 	const backup = backupOf(await oneOf(world.t, BackupKind.name));
 	const chosen = await targetOf(world);
@@ -197,12 +197,12 @@ export async function opened({ t }: BackupWorld, type: string, settings: unknown
 }
 
 /** The facets each host is loaded with, caught (by `catchLoads`) so a case can reload one plugin with new code. */
-export type CaughtLoads = (host: Host<P4Principal>) => readonly PluginFacet<P4Principal>[];
+export type CaughtLoads = (host: Host<PiRoamPrincipal>) => readonly PluginFacet<PiRoamPrincipal>[];
 
 /** Catches every host's `load` from now on, for `reloadBackup`. */
 export function catchLoads(t: TestContext): CaughtLoads {
 	// Every host's class: the one `createHost` makes.
-	const prototype = Object.getPrototypeOf(createHost<P4Principal>({ onError: () => {} })) as Host<P4Principal>;
+	const prototype = Object.getPrototypeOf(createHost<PiRoamPrincipal>({ onError: () => {} })) as Host<PiRoamPrincipal>;
 	const load = t.mock.method(prototype, "load");
 	return (host) => load.mock.calls.filter((call) => call.this === host).at(-1)!.arguments[0];
 }

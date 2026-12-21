@@ -5,7 +5,7 @@
 // caller who is no person refused. One server for the file: every case makes people of its own.
 
 import { after, before, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type P4Principal, type PersonId, until } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, type PersonId, type PiRoamPrincipal, until } from "@earendil-works/pi-roam/v1";
 import { SignInFlow } from "@earendil-works/pi-roam/v1/server/sign-in";
 import {
 	owner as machineOwner,
@@ -41,7 +41,7 @@ async function identify(provider: string, subject: string, person: PersonId): Pr
  * passes `next`.
  */
 function linkOf(
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	first: (link: RadiusLink) => boolean,
 	then?: () => Promise<void>,
 	next?: (link: RadiusLink) => boolean,

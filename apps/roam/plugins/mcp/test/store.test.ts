@@ -25,7 +25,7 @@ import {
 	obj,
 	openStore,
 	opt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	Server,
 	type Static,
 	sqliteBackend,
@@ -372,9 +372,9 @@ describe("a version 5 store", () => {
 });
 
 /** A host on the store file at `path` with `facet` loaded, for `work`; closed after it. */
-async function on(facet: Facet<P4Principal>, work: (host: Host<P4Principal>) => Promise<void>): Promise<void> {
+async function on(facet: Facet<PiRoamPrincipal>, work: (host: Host<PiRoamPrincipal>) => Promise<void>): Promise<void> {
 	const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context);
-	const host = createHost<P4Principal>({
+	const host = createHost<PiRoamPrincipal>({
 		address: Server(),
 		principal: { kind: "server" },
 		principalKey: callerKey,

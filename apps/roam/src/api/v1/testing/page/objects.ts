@@ -24,8 +24,8 @@ import {
 	KindName,
 	obj,
 	oneOf,
-	type P4Principal,
 	PI_WORKSPACE,
+	type PiRoamPrincipal,
 	str,
 	ThingId,
 	type TickName,
@@ -126,7 +126,7 @@ export const PRESENT = allow({});
 /** An admission of a place's object, by the person's standing at the place it names. */
 type AdmitAt = (
 	params: { readonly workspace: WorkspaceId },
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	self: AdmitSelf,
 ) => ReturnType<typeof admitStanding>;
 
@@ -161,7 +161,7 @@ function ownerOf(me: MeValue): boolean {
 }
 
 /** An admission of an owner (`StandInModel.me`), live: an owner made or unmade is admitted or denied at once. */
-export function admitOwner(_params: unknown, _principal: P4Principal, self: AdmitSelf) {
+export function admitOwner(_params: unknown, _principal: PiRoamPrincipal, self: AdmitSelf) {
 	return self.derive([self.get(SignedInRows, {}).me], ([me]) => (ownerOf(me) ? PRESENT : DENIED));
 }
 
@@ -170,7 +170,7 @@ export function admitOwner(_params: unknown, _principal: P4Principal, self: Admi
  * kinds, file policy and public base as the test seeds them.
  */
 export function serveStandIns(
-	host: FacetHost<P4Principal>,
+	host: FacetHost<PiRoamPrincipal>,
 	model: StandInModel,
 	person: StandInPerson,
 	calls: StandInCalls,
@@ -271,7 +271,7 @@ const NO_TICKS: "set"[] = [];
 
 /** Serves `Workspace` and its children's rows. */
 function serveWorkspace(
-	host: FacetHost<P4Principal>,
+	host: FacetHost<PiRoamPrincipal>,
 	model: StandInModel,
 	calls: StandInCalls,
 	containers: ReadonlySet<KindName>,
@@ -330,7 +330,7 @@ function serveWorkspace(
 }
 
 /** Serves the things lists, the management listing and the Selections' lists (a `more` recorded in `calls`). */
-function serveLists(host: FacetHost<P4Principal>, model: StandInModel, calls: StandInCalls): void {
+function serveLists(host: FacetHost<PiRoamPrincipal>, model: StandInModel, calls: StandInCalls): void {
 	host.serve(ThingRows, ({ workspace, kind, from }, self) => ({
 		rows: model.things(workspace, kind, from, false).ordered(self),
 	}));

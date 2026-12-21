@@ -4,7 +4,7 @@ import {
 	type Context,
 	forbidden,
 	type Host,
-	type P4Principal,
+	type PiRoamPrincipal,
 	Workspace,
 	type WorkspaceId,
 	withTicks,
@@ -41,7 +41,7 @@ export const opensOnBoard: MoveOption = {
 };
 
 /** Whether the person may rename `workspace` and set what it opens with (Rename there), read through `host` and let go. */
-async function mayRename(host: Host<P4Principal>, workspace: WorkspaceId, context: Context): Promise<boolean> {
+async function mayRename(host: Host<PiRoamPrincipal>, workspace: WorkspaceId, context: Context): Promise<boolean> {
 	const there = await host.get(Workspace, { workspace }, context);
 	try {
 		return withTicks(there, "rename") !== undefined;

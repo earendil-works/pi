@@ -8,7 +8,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	createHost,
 	openStore,
-	type P4Principal,
+	type PiRoamPrincipal,
 	Server,
 	sqliteBackend,
 } from "@earendil-works/pi-roam/v1";
@@ -22,7 +22,7 @@ describe("the plan of the onboarding store's query", () => {
 	it("reads the key, and never sorts", async () => {
 		const recording = recorded(/onboarding\.store:/);
 		const store = await openStore(sqliteBackend(new NodeSqliteDatabase(recording.database)), context);
-		const host = createHost<P4Principal>({
+		const host = createHost<PiRoamPrincipal>({
 			address: Server(),
 			principal: { kind: "server" },
 			store,

@@ -11,7 +11,7 @@ import {
 	type FacetHost,
 	method,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	queries,
 	query,
 	Workspace,
@@ -41,7 +41,7 @@ export const StarterStore = codingPlugin.local("starter-store", {
 });
 
 /** Serves the starter's record and its pass on `host`. */
-export function serveStarter(host: FacetHost<P4Principal>): void {
+export function serveStarter(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(StarterStore, (_params, self) => {
 		const rows = self.table(Rows);
 		return {
@@ -65,7 +65,7 @@ export function serveStarter(host: FacetHost<P4Principal>): void {
 }
 
 /** The pass (see the file's head); the tests run it to its end. */
-export async function starterPass(ctx: Ctx<P4Principal>): Promise<void> {
+export async function starterPass(ctx: Ctx<PiRoamPrincipal>): Promise<void> {
 	const things = await ctx.get(Things, {});
 	const store = await ctx.get(StarterStore, {});
 	const pi = await things.pi({}, ctx);

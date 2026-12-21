@@ -12,8 +12,8 @@ import {
 	type Ctx,
 	type FacetHost,
 	keyedEntries,
-	type P4Principal,
 	PI_WORKSPACE,
+	type PiRoamPrincipal,
 	SIGN_IN_STORAGE,
 	type SignInId,
 	until,
@@ -44,7 +44,7 @@ export type Relayed =
 	  };
 
 /** Serves `RelayedIdentities` on `host`: one source per relay, a second of one relay reported, the first kept. */
-export function serveRelayed(host: FacetHost<P4Principal>): void {
+export function serveRelayed(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(RelayedIdentities, {
 		compose: (table, { report }) => {
 			const byRelay = keyedEntries(table, (source) => ({ [source.relay]: source }), report);

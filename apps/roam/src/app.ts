@@ -10,14 +10,14 @@ import { type CallerKey, PersonId, SessionId, SignInId } from "./api/v1/shared/i
  * worker, or the server. A person signed in carries the sign-in it came with (`signIn`, its id): the base records each
  * link under it, so a revoke closes that sign-in's links; absent for a person server code acts as.
  */
-export const P4Principal = union([
+export const PiRoamPrincipal = union([
 	obj({ kind: lit("person"), person: PersonId, name: str(), signIn: opt(SignInId) }),
 	obj({ kind: lit("worker"), session: SessionId }),
 	obj({ kind: lit("server") }),
 ]);
 
-/** Who someone is in p4 (see `P4Principal`). */
-export type P4Principal = Static<typeof P4Principal>;
+/** Who someone is in p4 (see `PiRoamPrincipal`). */
+export type PiRoamPrincipal = Static<typeof PiRoamPrincipal>;
 
 /** p4's API: its package and its versions (newest first). */
 export const API = { name: "@earendil-works/pi-roam", versions: ["v1"] } as const;
@@ -64,10 +64,10 @@ export const KINDS = {
 } as const;
 
 /** The server's principal. */
-export const SERVER: P4Principal = { kind: "server" };
+export const SERVER: PiRoamPrincipal = { kind: "server" };
 
 /** The principal of session `session`'s worker. */
-export function workerPrincipal(session: SessionId): P4Principal {
+export function workerPrincipal(session: SessionId): PiRoamPrincipal {
 	return { kind: "worker", session };
 }
 
@@ -77,7 +77,7 @@ export function workerPrincipal(session: SessionId): P4Principal {
  * person is one caller on every device, whatever their sign-in (Chord's default key, the whole principal as JSON, would
  * split their objects per sign-in).
  */
-export function callerKey(principal: P4Principal): CallerKey {
+export function callerKey(principal: PiRoamPrincipal): CallerKey {
 	// The one writer of a principal's caller key (the things layer's `callerKeyOf` writes the same texts of a caller).
 	switch (principal.kind) {
 		case "server":

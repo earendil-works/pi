@@ -14,7 +14,7 @@ import {
 	method,
 	nul,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	PluginError,
 	type Static,
 	str,
@@ -53,7 +53,7 @@ const CarriedVault = obj({ vault: ThingId, fingerprint: str({ pattern: "^[a-f0-9
 type CarriedVault = Static<typeof CarriedVault>;
 
 /** Serves `VaultCarryOver` on `host`, which contributes the vault's carry-over. */
-export function serveVaultCarryOver(host: FacetHost<P4Principal>, hasKeychain: boolean): void {
+export function serveVaultCarryOver(host: FacetHost<PiRoamPrincipal>, hasKeychain: boolean): void {
 	host.serve(VaultCarryOver, (_params, self) => {
 		const values = self.get(EncryptedValueStore, {});
 		const things = self.get(Things, {});

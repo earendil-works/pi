@@ -11,8 +11,8 @@ import type {
 	KindName,
 	LocateAnswer,
 	MessageData,
-	P4Principal,
 	PersonId,
+	PiRoamPrincipal,
 	TableItem,
 	ViewId,
 	WorkspaceId,
@@ -328,7 +328,7 @@ export function drawn<T extends { readonly kind: "ready" }>(
 }
 
 /** Serves the view registries of this file on the page (the things layer's web facet). */
-export function serveViewRegistries(host: FacetHost<P4Principal>): void {
+export function serveViewRegistries(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(WorkspaceViews, {
 		compose: (table, { report }) => registeredWorkspaceViews(collectedByKey(table, (entry) => entry.id, report)),
 	});

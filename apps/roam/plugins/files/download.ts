@@ -18,7 +18,7 @@ import {
 	contribute,
 	type FacetHost,
 	isChordError,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	type TableItem,
 	withAbortSignal,
@@ -34,7 +34,7 @@ import { filesPlugin } from "./plugin.ts";
 import { onEnd, startTransfer } from "./transfer.ts";
 
 /** Serves the download route and the page route on `host`. */
-export function serveDownload(host: FacetHost<P4Principal>): void {
+export function serveDownload(host: FacetHost<PiRoamPrincipal>): void {
 	contribute(host, filesPlugin.id("download"), (self) => {
 		const things = self.get(Things, {});
 		const keep = self.registry(MachineConnections);

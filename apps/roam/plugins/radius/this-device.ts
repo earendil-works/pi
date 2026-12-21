@@ -2,7 +2,7 @@
 // makes to it from there or from the Radius thing (`setDevice`, `replaceDevice`): each wakes the sync once the agent
 // changed, so the listing marks This device's row at once (and the sync deletes a Radius machine made of it before).
 
-import type { Ctx, FacetHost, P4Principal, Reference } from "@earendil-works/pi-roam/v1";
+import type { Ctx, FacetHost, PiRoamPrincipal, Reference } from "@earendil-works/pi-roam/v1";
 import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { admitOwner, OneThing } from "@earendil-works/pi-roam/v1/server";
 import { RadiusDeviceAgent } from "./device-agent.ts";
@@ -10,7 +10,7 @@ import { RadiusThisDevice } from "./own.ts";
 import { RadiusSync } from "./sync.ts";
 
 /** Serves `RadiusThisDevice` on `host`. */
-export function serveThisDevice(host: FacetHost<P4Principal>): void {
+export function serveThisDevice(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(
 		RadiusThisDevice,
 		(_params, _principal, _admitted, self) => {
@@ -32,7 +32,7 @@ export async function setDevice(
 	device: Reference<typeof RadiusDeviceAgent>,
 	sync: Reference<typeof RadiusSync>,
 	on: boolean,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<null> {
 	if (on) await device.enable({}, ctx);
 	else await device.disable({}, ctx);
@@ -44,7 +44,7 @@ export async function setDevice(
 export async function replaceDevice(
 	device: Reference<typeof RadiusDeviceAgent>,
 	sync: Reference<typeof RadiusSync>,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<null> {
 	await device.replace({}, ctx);
 	await sync.wake({}, ctx);

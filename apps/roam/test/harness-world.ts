@@ -31,7 +31,7 @@ import {
 	memoryLinkPair,
 	obj,
 	openStore,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	plugin,
 	Session,
@@ -77,7 +77,7 @@ const testNames = plugin("test");
 export const SENDER = { kind: "person", person: ids.person("p1"), name: "Ann" } as const satisfies InputAuthor;
 
 /** The harness plugin's worker facet as a worker loads it, built as a Pi builds it. */
-export function harnessFacet(context: Context): Promise<PluginFacet<P4Principal>> {
+export function harnessFacet(context: Context): Promise<PluginFacet<PiRoamPrincipal>> {
 	return pluginFacet(builtInPlugin("harness"), "worker", context);
 }
 
@@ -146,11 +146,11 @@ export type Held = { readonly things: Holding["things"] };
 
 /** A harness on a test worker, and what the test sets. */
 export type HarnessWorld = {
-	readonly host: Host<P4Principal>;
+	readonly host: Host<PiRoamPrincipal>;
 	/** The worker's session (a real one on its server). */
 	readonly session: SessionId;
 	/** The server it is linked to, and the world's own sessions server when it started one (closed with the world). */
-	readonly server: Host<P4Principal>;
+	readonly server: Host<PiRoamPrincipal>;
 	readonly sessions: SessionsServer | undefined;
 	/**
 	 * The session's objects as the holding publishes them, held as the worker (live once the world started); none for a
@@ -174,7 +174,7 @@ export type HarnessWorld = {
 	/** The open harness, once it is open. */
 	harness(context: Context): Promise<OpenHarness>;
 	/** Renews plugin `name`'s facet object (or replaces it with `facet`): its objects restart, as after an edit. */
-	reload(name: string, context: Context, facet?: Facet<P4Principal>): Promise<void>;
+	reload(name: string, context: Context, facet?: Facet<PiRoamPrincipal>): Promise<void>;
 	/** Closes the worker's host and its store, keeping the file. */
 	stop(context: Context): Promise<void>;
 	/** Stops it (if it still runs) and removes its directory (unless the file was a given one, `at`). */
@@ -184,9 +184,9 @@ export type HarnessWorld = {
 /** What a world starts with. */
 export type WorldOptions = {
 	/** The harness plugin's worker facet: its build by default (the harness plugin's own tests pass its module). */
-	readonly harness?: PluginFacet<P4Principal>;
+	readonly harness?: PluginFacet<PiRoamPrincipal>;
 	/** More facets, loaded after the harness's. */
-	readonly facets?: readonly PluginFacet<P4Principal>[];
+	readonly facets?: readonly PluginFacet<PiRoamPrincipal>[];
 	/** Without the sessions plugin's stand-in: nothing gives a holding or settings. */
 	readonly standIn?: false;
 	readonly holding?: Held;
@@ -201,7 +201,7 @@ export type WorldOptions = {
 	 * A server host the worker links to, as its parent (the server's objects are reached over the link), and the session
 	 * there the worker is for; without them the world starts a sessions server of its own and a session in it.
 	 */
-	readonly server?: Host<P4Principal>;
+	readonly server?: Host<PiRoamPrincipal>;
 	readonly session?: SessionId;
 	/** Told each time the worker asks to stop (`WorkerRuntime.close`), from the world's start on. */
 	readonly onClose?: () => void;
@@ -233,7 +233,7 @@ export async function harnessWorld(context: Context, options: WorldOptions = {})
 	const path = options.at ?? join(dir, "store.sqlite");
 	const store: ChordStore = await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context);
 	const errors: HostError[] = [];
-	const host = createHost<P4Principal>({
+	const host = createHost<PiRoamPrincipal>({
 		address: Session({ session: id }),
 		principal: { kind: "worker", session: id },
 		// Keyed as `src/worker.ts` keys its host (Chord's rule: every host alike): one object per person, shared by
@@ -321,7 +321,7 @@ export async function harnessWorld(context: Context, options: WorldOptions = {})
 			object.contribute(SessionSettings, writables.settings);
 		});
 	});
-	let facets: readonly PluginFacet<P4Principal>[] = [
+	let facets: readonly PluginFacet<PiRoamPrincipal>[] = [
 		{ name: "pi.worker", facet: base },
 		options.harness ?? (await harnessFacet(context)),
 		{ name: "test.session", facet: session },
@@ -399,7 +399,7 @@ export async function harnessWorld(context: Context, options: WorldOptions = {})
 }
 
 /** The agents' things extension (`pi.harness.things`) as `host`'s `HarnessPlugins` holds it. */
-export async function thingsExtension(host: Host<P4Principal>, context: Context): Promise<Extension> {
+export async function thingsExtension(host: Host<PiRoamPrincipal>, context: Context): Promise<Extension> {
 	// The harness plugin's name for it (`harnessPlugin.id("things")`): its `where` section; the tools are the places and
 	// things tools' part's, here as they are made for the worker's session, unguarded.
 	const extension = (await host.registry(HarnessPlugins, context)).value.get("pi.harness.things")!.value;
@@ -411,8 +411,8 @@ export async function thingsExtension(host: Host<P4Principal>, context: Context)
  * agent kind's thing living in the session, on `server`), once both are live.
  */
 export async function pairOf(
-	host: Host<P4Principal>,
-	server: Host<P4Principal>,
+	host: Host<PiRoamPrincipal>,
+	server: Host<PiRoamPrincipal>,
 	session: SessionId,
 	context: Context,
 ): Promise<Pick<Holding, "here" | "agent">> {
@@ -430,6 +430,6 @@ export function partFacet<K extends ThingKind, P>(
 	name: string,
 	Kind: K,
 	part: (things: readonly HeldThing<K>[], objects: SessionObjects) => ExactPart<P>,
-): PluginFacet<P4Principal> {
+): PluginFacet<PiRoamPrincipal> {
 	return { name, facet: defineFacet((_host, self) => thingHarness(self, Kind, part)) };
 }

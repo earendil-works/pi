@@ -8,7 +8,7 @@ import {
 	type Context,
 	contribute,
 	type FacetHost,
-	type P4Principal,
+	type PiRoamPrincipal,
 	reportError,
 	untilAborted,
 } from "@earendil-works/pi-roam/v1";
@@ -22,7 +22,7 @@ import { type McpFilesId, McpFilesKind } from "./files-kind.ts";
 import { mcpPlugin } from "./plugin.ts";
 
 /** Reports the status of `files` (the parts' too) to the session's `McpFileReport` from an object on `host`. */
-export function serveFileReport(host: FacetHost<P4Principal>, files: FileServers): void {
+export function serveFileReport(host: FacetHost<PiRoamPrincipal>, files: FileServers): void {
 	contribute(host, mcpPlugin.id("file-report"), (self) => {
 		const runtime = self.registry(WorkerRuntime);
 		const held = self.registry(HeldThings);

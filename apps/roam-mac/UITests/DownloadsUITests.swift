@@ -1,5 +1,5 @@
 // The page's downloads as a person makes them, against a p4 from this checkout the tests start for this class
-// (`Support/P4.swift`), through XCUIAutomation: Export in the account's Keyboard shortcuts (a link with `download` to a
+// (`Support/PiRoam.swift`), through XCUIAutomation: Export in the account's Keyboard shortcuts (a link with `download` to a
 // `data:` address) saves `pi-keys.json` into the home's Downloads folder, and the Downloads button comes at the bar's
 // trailing end, after the switcher; it opens the list, which shows the file, and closes it again, and View › Show
 // Downloads opens it again. A held ⌥⌘L opens the list once, its repeats skipped, and a second closes it (with the
@@ -15,12 +15,12 @@ final class DownloadsUITests: XCTestCase {
 	private var kept: KeptDefaults?
 
 	/// The p4 this class's tests show: started by its first test, stopped after its last (the class's `tearDown()`).
-	private static var p4: P4?
+	private static var p4: PiRoam?
 
 	override func setUp() async throws {
 		continueAfterFailure = false
 		kept = KeptDefaults()
-		if Self.p4 == nil { Self.p4 = try await P4.start(pis: ["default"]) }
+		if Self.p4 == nil { Self.p4 = try await PiRoam.start(pis: ["default"]) }
 		app = XCUIApplication()
 		app.launchEnvironment["CFFIXED_USER_HOME"] = try XCTUnwrap(Self.p4?.root).path
 		// The question whether to keep the Pi servers running stopped, as a person's answer would (PiUITests).

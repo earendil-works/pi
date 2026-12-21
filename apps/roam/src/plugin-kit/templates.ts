@@ -10,7 +10,7 @@ import { NODE_ENGINE, TOOL_PINS } from "./pins.ts";
 export type NewPluginNames = { readonly name: string; readonly title: string; readonly description: string };
 
 /** Which p4 the repository depends on: the published package, or a local release's tarballs (`--p4 <release>`). */
-export type P4Source =
+export type PiRoamSource =
 	| { readonly kind: "published"; readonly root: string; readonly version: string }
 	| {
 			readonly kind: "release";
@@ -51,7 +51,7 @@ export const RECIPE_FOLDER = "docs/recipes/rc-counter";
  */
 export function repositoryFiles(
 	names: NewPluginNames,
-	p4: P4Source,
+	p4: PiRoamSource,
 	recipe: Readonly<Record<RecipeFile, string>>,
 ): ReadonlyMap<string, string> {
 	const maker = makerName(names.name);
@@ -199,7 +199,7 @@ const SCRIPTS = {
  * a peer (`^` its version: `/v1` changes only by a `/v2`) and an exact dev dependency (a release's tarball with its
  * workspace packages as `overrides`), the tools p4 is checked with.
  */
-function packageJson(name: string, p4: P4Source): string {
+function packageJson(name: string, p4: PiRoamSource): string {
 	const fields = {
 		name: name.replaceAll(".", "-"),
 		version: "0.1.0",

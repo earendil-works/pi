@@ -10,8 +10,8 @@ import {
 	isChordError,
 	Locate,
 	NOT_ASKED,
-	type P4Principal,
 	type PersonId,
+	type PiRoamPrincipal,
 	type Reference,
 	type SessionId,
 	type ThingId,
@@ -21,7 +21,7 @@ import { type SearchHit, type SearchPlace, type SearchQuery, SessionSearch } fro
 import { SearchIndex } from "./own.server.ts";
 
 /** Serves transcript search to a person; no method takes a caller or session filter from the wire. */
-export function serveSessionSearch(host: FacetHost<P4Principal>): void {
+export function serveSessionSearch(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(
 		SessionSearch,
 		(_params, _principal, { person }, self) => {
@@ -42,7 +42,7 @@ async function search(
 	index: Reference<typeof SearchIndex>,
 	person: PersonId,
 	{ query, limit }: SearchQuery,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<SearchHit[]> {
 	const candidates = await index.matchingSessions({ query }, ctx);
 	const visible = new Set<SessionId>();
@@ -68,7 +68,7 @@ async function search(
 	return [];
 }
 
-async function mayReadLive(person: PersonId, session: SessionId, ctx: Ctx<P4Principal>): Promise<boolean> {
+async function mayReadLive(person: PersonId, session: SessionId, ctx: Ctx<PiRoamPrincipal>): Promise<boolean> {
 	const access = await sessionAccess(session, person, ctx);
 	try {
 		return hasRead(access) !== null;
@@ -80,7 +80,7 @@ async function mayReadLive(person: PersonId, session: SessionId, ctx: Ctx<P4Prin
 async function places(
 	person: PersonId,
 	sessions: readonly SessionId[],
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<Map<SessionId, SearchPlace>> {
 	const values = await Promise.all(sessions.map((session) => searchPlace(person, session, ctx)));
 	const found = new Map<SessionId, SearchPlace>();
@@ -88,7 +88,11 @@ async function places(
 	return found;
 }
 
-async function searchPlace(person: PersonId, session: SessionId, ctx: Ctx<P4Principal>): Promise<SearchPlace | null> {
+async function searchPlace(
+	person: PersonId,
+	session: SessionId,
+	ctx: Ctx<PiRoamPrincipal>,
+): Promise<SearchPlace | null> {
 	const access = await sessionAccess(session, person, ctx);
 	try {
 		const given = hasRead(access);
@@ -106,7 +110,7 @@ async function searchPlace(person: PersonId, session: SessionId, ctx: Ctx<P4Prin
 	return null;
 }
 
-function sessionAccess(session: SessionId, person: PersonId, ctx: Ctx<P4Principal>) {
+function sessionAccess(session: SessionId, person: PersonId, ctx: Ctx<PiRoamPrincipal>) {
 	return ctx.get(SessionAccess, { session, callerKey: callerKeyOf({ kind: "person", person }) });
 }
 
@@ -115,7 +119,7 @@ function hasRead(access: Reference<typeof SessionAccess>) {
 	return given?.ticks.includes("read") === true ? given : null;
 }
 
-async function locateSession(session: SessionId, thing: ThingId, ctx: Ctx<P4Principal>) {
+async function locateSession(session: SessionId, thing: ThingId, ctx: Ctx<PiRoamPrincipal>) {
 	try {
 		const locate = await ctx.get(Locate, { ...NOT_ASKED, workspace: session, thing });
 		try {

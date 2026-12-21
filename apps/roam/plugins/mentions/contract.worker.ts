@@ -14,7 +14,7 @@ import {
 	type JsonValue,
 	method,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	str,
 	type TableItem,
 } from "@earendil-works/pi-roam/v1";
@@ -92,12 +92,12 @@ export type MentionTypeWorker<R extends JsonValue> = {
 	 */
 	readonly ids: (subject: R) => readonly MentionAttribute[];
 	/** Whether the agents may read what `subject` names now: no content read (a grant, a thing opened for the call). */
-	readonly available: (subject: R, at: ExpandAt, ctx: Ctx<P4Principal>) => Availability | Promise<Availability>;
+	readonly available: (subject: R, at: ExpandAt, ctx: Ctx<PiRoamPrincipal>) => Availability | Promise<Availability>;
 	/**
 	 * What the model reads of `subject`, within `budget` (checking again itself: the grant may have changed since
 	 * `available`); the plugin wraps it in its `<mention>` block.
 	 */
-	readonly expand: (subject: R, at: ExpandAt, budget: Budget, ctx: Ctx<P4Principal>) => Promise<Expanded>;
+	readonly expand: (subject: R, at: ExpandAt, budget: Budget, ctx: Ctx<PiRoamPrincipal>) => Promise<Expanded>;
 };
 
 /** One type's worker side, as `MentionExpanders` keeps it (its subject's type erased). */
@@ -130,7 +130,7 @@ export type Said = { readonly text: string; readonly mentions: readonly PlacedMe
  * scope of the session's worker of its own, as an expansion is) before the mentions expand: the said text that takes
  * the send's place, with every mention placed in it exactly once, in the text's order; `undefined`: sent as typed.
  */
-export type SlashRewrite = (said: Said, at: ExpandAt, ctx: Ctx<P4Principal>) => Promise<Said | undefined>;
+export type SlashRewrite = (said: Said, at: ExpandAt, ctx: Ctx<PiRoamPrincipal>) => Promise<Said | undefined>;
 
 /** The one rewrite of a send starting with `/` (a second contribution is reported; `null`: none). */
 export const SlashRewrites = mentionsPlugin.registry<SlashRewrite, SlashRewrite | null>("slash-rewrites", {

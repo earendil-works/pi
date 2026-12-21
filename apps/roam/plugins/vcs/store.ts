@@ -15,7 +15,7 @@ import {
 	method,
 	obj,
 	opt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	queries,
 	query,
 	SessionId,
@@ -86,7 +86,7 @@ const Comments = vcsPlugin.table("comments", {
 });
 
 /** Serves `CommentsStore` on `host`. */
-export function serveStore(host: FacetHost<P4Principal>): void {
+export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(CommentsStore, (_params, self) => {
 		const comments = self.table(Comments);
 		// Index `by_time`: the session fixed, then `at`.

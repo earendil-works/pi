@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
-	type P4Principal,
+	type PiRoamPrincipal,
 	until,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
@@ -46,7 +46,11 @@ afterEach(() => n.close());
  */
 const giving = <T>(
 	things: readonly InstructionsId[],
-	fn: (part: HarnessPart, ctx: Ctx<P4Principal>, held: readonly HeldThing<typeof InstructionsKind>[]) => Promise<T>,
+	fn: (
+		part: HarnessPart,
+		ctx: Ctx<PiRoamPrincipal>,
+		held: readonly HeldThing<typeof InstructionsKind>[],
+	) => Promise<T>,
 	workspace: WorkspaceId = s1,
 ) => n.giving({ session: S1, workspace }, things, fn);
 

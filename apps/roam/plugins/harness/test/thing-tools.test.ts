@@ -13,7 +13,7 @@ import {
 	type Host,
 	type HostError,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	str,
 } from "@earendil-works/pi-roam/v1";
@@ -23,7 +23,7 @@ import { defineTool, type SessionObjects } from "../harness-part.ts";
 import harnessParts from "../thing-parts.ts";
 import { type KindTool, KindTools, thingTools, workspaceTools } from "../thing-tools.ts";
 
-let host: Host<P4Principal> | undefined;
+let host: Host<PiRoamPrincipal> | undefined;
 let errors: HostError[] = [];
 
 afterEach(async () => {
@@ -33,8 +33,8 @@ afterEach(async () => {
 });
 
 /** A worker host with the things plugin's worker facet and `more`. */
-async function workerHost(more: readonly PluginFacet<P4Principal>[]): Promise<Host<P4Principal>> {
-	host = createHost<P4Principal>({ readyTimeout: 2000, onError: (error) => errors.push(error) });
+async function workerHost(more: readonly PluginFacet<PiRoamPrincipal>[]): Promise<Host<PiRoamPrincipal>> {
+	host = createHost<PiRoamPrincipal>({ readyTimeout: 2000, onError: (error) => errors.push(error) });
 	const loaded = await host.load(
 		[...workerBase(() => host!), { name: "test.harness-parts", facet: harnessParts }, ...more],
 		context,

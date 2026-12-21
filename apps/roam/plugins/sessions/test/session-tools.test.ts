@@ -25,8 +25,8 @@ import {
 	agentKind,
 	BACKGROUND_CONTEXT as context,
 	type Host,
-	type P4Principal,
 	type Party,
+	type PiRoamPrincipal,
 	type Reference,
 	type Role,
 	type SessionId,
@@ -513,7 +513,7 @@ function stubbedEdit(
 		// The conversation's record, as the tool reads it in a commit that writes nothing.
 		commit: async (fn: (tx: unknown) => unknown) => fn({ conversation: async () => record_ }),
 	};
-	const host = { root: (fn: (scope: unknown) => Promise<unknown>) => fn(context) } as unknown as Host<P4Principal>;
+	const host = { root: (fn: (scope: unknown) => Promise<unknown>) => fn(context) } as unknown as Host<PiRoamPrincipal>;
 	const run = (args: object) => tool.execute(args as never, api as never, withChordHost(host, context));
 	return { written, run };
 }

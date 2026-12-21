@@ -31,8 +31,8 @@ import {
 	method,
 	nul,
 	oneOf,
-	type P4Principal,
 	type PageBinding,
+	type PiRoamPrincipal,
 	PluginError,
 	pageBinding,
 	plugin,
@@ -125,7 +125,10 @@ async function boxes<I extends ThingInterface>(t: TestContext, Interface: I, box
 		(as) => as !== undefined,
 	);
 	/** Holds the box as the interface in a call scope and runs `use` on it there (the reference goes with the scope). */
-	const hold = <T>(use: (ref: InterfaceRef<I>, ctx: Ctx<P4Principal>) => Promise<T> | T, principal?: P4Principal) =>
+	const hold = <T>(
+		use: (ref: InterfaceRef<I>, ctx: Ctx<PiRoamPrincipal>) => Promise<T> | T,
+		principal?: PiRoamPrincipal,
+	) =>
 		w!.host.root(
 			async (ctx) => use(await holder.as!({ workspace: pi, thing: ids.thing(thing, Interface) }, ctx), ctx),
 			context,

@@ -7,7 +7,7 @@ import {
 	type Context,
 	type Ctx,
 	type FacetSelf,
-	type P4Principal,
+	type PiRoamPrincipal,
 	PluginError,
 	type Reference,
 	until,
@@ -105,7 +105,7 @@ const CHECK_MS = 5_000;
 async function offered(
 	subject: ModelSubject,
 	at: ExpandAt,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 	waiting: Context,
 ): Promise<{ readonly model: Defined; readonly listed: Reference<typeof SessionModels> } | undefined> {
 	const models = withTicks(

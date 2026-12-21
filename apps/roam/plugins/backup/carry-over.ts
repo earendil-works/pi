@@ -25,7 +25,7 @@ import {
 	type FacetHost,
 	type JsonValue,
 	keyedEntries,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	type RegistryTable,
 	reportError,
@@ -44,7 +44,7 @@ type CarriedRecord = CarryOverFile["records"][number];
 type Cleanup = NonNullable<CarryOverFile["cleanups"]>[number];
 
 /** Serves `RestoreCarryOvers` on `host`, and applies a carried file once the restored Pi is live. */
-export function serveCarryOvers(host: FacetHost<P4Principal>): void {
+export function serveCarryOvers(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(RestoreCarryOvers, {
 		compose: (table, { report }) => carryOversByName(table, report),
 	});
@@ -99,7 +99,7 @@ function validFiling(name: string, carryOver: RestoreCarryOver): boolean {
  */
 export async function exportCarryOver(
 	carryOvers: ReadonlyMap<string, TableItem<RestoreCarryOver>>,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<CarryOverFile | undefined> {
 	const records: CarriedRecord[] = [];
 	// Held only once there is something to seal: a Pi with nothing to carry needs no vault.
@@ -128,7 +128,7 @@ export async function exportCarryOver(
 export async function refreshCarryOver(
 	carryOvers: ReadonlyMap<string, TableItem<RestoreCarryOver>>,
 	file: CarryOverFile | undefined,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<CarryOverFile | undefined> {
 	if (file === undefined) return undefined;
 	const records: CarriedRecord[] = [];
@@ -153,7 +153,7 @@ async function sealedRecord(
 	carryOver: RestoreCarryOver,
 	record: unknown,
 	secrets: Reference<typeof Secrets>,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<CarriedRecord> {
 	const value = new TextEncoder().encode(carriedJson(name, carryOver, record));
 	try {
@@ -231,7 +231,7 @@ export async function stageCarryOver(staged: string, file: CarryOverFile | undef
 export async function applyCarryOver(
 	dataDir: string,
 	carryOvers: ReadonlyMap<string, TableItem<RestoreCarryOver>>,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<void> {
 	const file = await readCarried(dataDir, ctx);
 	if (file === undefined) return;
@@ -275,7 +275,7 @@ type Pass = {
 async function applyRecords(
 	pass: Pass,
 	carryOvers: ReadonlyMap<string, TableItem<RestoreCarryOver>>,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<boolean> {
 	for (const record of pass.left) {
 		if (record.applied === true) continue;
@@ -302,7 +302,7 @@ async function applyRecords(
 async function checkpointRecords(
 	pass: Pass,
 	carryOvers: ReadonlyMap<string, TableItem<RestoreCarryOver>>,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<boolean> {
 	if (pass.left.length === 0) return true;
 	const cleanups: Cleanup[] = [];
@@ -324,7 +324,7 @@ async function checkpointRecords(
 async function runCleanups(
 	pass: Pass,
 	carryOvers: ReadonlyMap<string, TableItem<RestoreCarryOver>>,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<void> {
 	for (const cleanup of pass.cleanups) {
 		const carryOver = carryOvers.get(cleanup.name)?.value;
@@ -364,7 +364,7 @@ async function opened(
 	record: CarriedRecord,
 	carryOver: RestoreCarryOver,
 	secrets: Reference<typeof Secrets>,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<{ readonly record: unknown } | undefined> {
 	const chunks: Uint8Array[] = [];
 	// The chunks joined: plaintext too, cleared with them.
@@ -402,7 +402,7 @@ async function opened(
  * Data directory `dataDir`'s carry-over file; `undefined` when there is none. One this code did not write (a trust
  * boundary: a file on disk) is dropped and reported: its records can't be applied.
  */
-async function readCarried(dataDir: string, ctx: Ctx<P4Principal>): Promise<CarryOverFile | undefined> {
+async function readCarried(dataDir: string, ctx: Ctx<PiRoamPrincipal>): Promise<CarryOverFile | undefined> {
 	return await readCarryOverFile(dataDir, async () => {
 		// By a fixed reason: the check names where in the file, and a file on disk may name anything.
 		const why = "it is not JSON of the carry-over file's format";

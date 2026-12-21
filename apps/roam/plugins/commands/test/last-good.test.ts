@@ -18,7 +18,7 @@ import {
 	method,
 	obj,
 	openStore,
-	type P4Principal,
+	type PiRoamPrincipal,
 	Server,
 	sqliteBackend,
 	str,
@@ -50,7 +50,7 @@ const TABLE = "pi.commands.pi-keys-source:pi.commands.last-good";
 /** Writes version 1's row into the server store at `path`, as the plugin before the reader kept it. */
 async function writeVersion1(path: string, changes: StoredChanges): Promise<void> {
 	const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context);
-	const host = createHost<P4Principal>({
+	const host = createHost<PiRoamPrincipal>({
 		address: Server(),
 		principal: { kind: "server" },
 		principalKey: callerKey,

@@ -1,11 +1,11 @@
 // The machine kinds' connectors served (`MachineHosts`): the registry keyed by kind.
 // The first connector by plugin name keeps a kind.
 
-import type { FacetHost, KindName, P4Principal, TableItem } from "@earendil-works/pi-roam/v1";
+import type { FacetHost, KindName, PiRoamPrincipal, TableItem } from "@earendil-works/pi-roam/v1";
 import { type MachineConnector, MachineHosts } from "./contract.server.ts";
 
 /** Serves `MachineHosts` on `host`, the first by plugin name keeping a kind. */
-export function serveHosts(host: FacetHost<P4Principal>): void {
+export function serveHosts(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(MachineHosts, { compose: byKind });
 }
 

@@ -21,7 +21,7 @@ import {
 	type FacetHost,
 	invalid,
 	type JsonValue,
-	type P4Principal,
+	type PiRoamPrincipal,
 	reportError,
 	sleep,
 	type ThingId,
@@ -85,7 +85,7 @@ type Held = {
 };
 
 /** Serves `CredentialSignIns` and `CredentialSignIn` on `host`. */
-export function serveCredentialSignIns(host: FacetHost<P4Principal>, returns: OAuthReturnHandler): void {
+export function serveCredentialSignIns(host: FacetHost<PiRoamPrincipal>, returns: OAuthReturnHandler): void {
 	// One object per person (its params): what it holds is theirs alone.
 	host.serve(
 		CredentialSignIns,
@@ -108,7 +108,7 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>, returns: OA
 			let closed = false;
 			const lifetime = new AbortController();
 			/** The object's own context while it is live: what a flow runs under, after `start` answered. */
-			const live = Promise.withResolvers<Ctx<P4Principal>>();
+			const live = Promise.withResolvers<Ctx<PiRoamPrincipal>>();
 			self.onLive(async (ctx) => {
 				live.resolve(ctx);
 				await untilAborted(ctx).finally(() => {
@@ -287,7 +287,7 @@ export function serveCredentialSignIns(host: FacetHost<P4Principal>, returns: OA
 		CredentialSignIn,
 		(_params, principal, _admitted, self) => {
 			// Admitted only for a person (`admitPerson`): the principal is one.
-			const { person } = principal as Extract<P4Principal, { kind: "person" }>;
+			const { person } = principal as Extract<PiRoamPrincipal, { kind: "person" }>;
 			const own = self.get(CredentialSignIns, { person });
 			const flows = self.registry(CredentialFlows);
 			return {
@@ -314,7 +314,7 @@ const PERSON: Admission<Record<never, never>> = allow({});
 const NOT_A_PERSON = deny("auth: only a person signs in here", messages.message("noAttempt"));
 
 /** Admits any person principal (an attempt alone makes nothing: Make is checked at the make). */
-function admitPerson(_params: object, principal: P4Principal, _self: AdmitSelf): Watchable<Admission<object>> {
+function admitPerson(_params: object, principal: PiRoamPrincipal, _self: AdmitSelf): Watchable<Admission<object>> {
 	return constant(principal.kind === "person" ? PERSON : NOT_A_PERSON);
 }
 
@@ -464,7 +464,7 @@ function signIn(
 	options: Parameters<CredentialFlow["run"]>[1],
 	running: Running,
 	returns: OAuthReturnHandler,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 	reports: Reports,
 ): Promise<JsonValue> {
 	const { browserOrigin } = options;

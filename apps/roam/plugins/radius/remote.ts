@@ -35,7 +35,7 @@ import {
 	method,
 	nul,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Problem,
 	reportError,
 	type Static,
@@ -156,7 +156,7 @@ const REMOTE_OFF: MachineForwards["status"] = {
 };
 
 /** Serves `RadiusRemote` on `host`, and holds it for the plugin's life. */
-export function serveRemote(host: FacetHost<P4Principal>): void {
+export function serveRemote(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(RadiusRemote, (_params, self) => {
 		const remote = self.document(Remote);
 		const lock = accountLock(self);

@@ -16,7 +16,7 @@ import {
 	type JsonValue,
 	obj,
 	opt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	str,
 	Workspace,
@@ -77,7 +77,7 @@ const ENCODER = new TextEncoder();
  * A mentioned widget as the model reads it: its newest version's HTML from the start, within `budget` (whole lines);
  * what is left is said in `cut`, with the tool that reads it whole.
  */
-async function widgetText(widget: Reference<typeof WidgetKind.contract>, budget: Budget, ctx: Ctx<P4Principal>) {
+async function widgetText(widget: Reference<typeof WidgetKind.contract>, budget: Budget, ctx: Ctx<PiRoamPrincipal>) {
 	// Source, as it is now: without it the agents may not read the widget's HTML (its ids, no content).
 	const read = withTicks(widget, "source");
 	if (read === undefined) return { kind: "unavailable" } as const;

@@ -161,7 +161,7 @@ import Testing
 		#expect(jar.all.isEmpty)
 	}
 
-	@Test func itsSignInIsP4sRadiusSignInOnThePisOriginAndAPiThatGaveNoneIsWaitedForBackingOff() async throws {
+	@Test func itsSignInIsPiRoamsRadiusSignInOnThePisOriginAndAPiThatGaveNoneIsWaitedForBackingOff() async throws {
 		let pi = try TestPi()
 		defer { pi.close() }
 		let connection = Self.connection(pi, Jar())

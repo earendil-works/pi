@@ -1,7 +1,7 @@
 // The files a drag starting on the page carries out of it (`spec/README.md`, "Capabilities", `fileDrag`).
 // Read in `dragstart`, after the source's own handler (the page's root takes the event before the window).
 
-import { type Ctx, checkValue, type JsonValue, type P4Principal, type TableItem } from "@earendil-works/pi-roam/v1";
+import { type Ctx, checkValue, type JsonValue, type PiRoamPrincipal, type TableItem } from "@earendil-works/pi-roam/v1";
 import { droppedMentions, type MentionTypeEntry } from "@earendil-works/pi-roam/v1/web/mentions";
 import type { OfferedFile } from "./file-drag.ts";
 
@@ -9,7 +9,7 @@ import type { OfferedFile } from "./file-drag.ts";
 export function dragFiles(
 	data: DataTransfer,
 	types: ReadonlyMap<string, TableItem<MentionTypeEntry>> | undefined,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): readonly OfferedFile[] {
 	const dragged = droppedMentions(data);
 	if (dragged === undefined) return [];

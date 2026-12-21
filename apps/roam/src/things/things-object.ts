@@ -9,7 +9,7 @@ import {
 	type FacetHost,
 	type JsonValue,
 	type KindName,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	type Static,
 	type ThingId,
@@ -44,7 +44,7 @@ const OPEN = { kind: "open" } as const;
 const GONE = { kind: "gone" } as const;
 
 /** Serves `Things`, `People`, `WorkspaceKindOf`, `RequestOutcomeOf` and `HasWorkspaceOfKind` on `host`. */
-export function serveThingsObjects(host: FacetHost<P4Principal>): void {
+export function serveThingsObjects(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(Things, (_params, self) => {
 		const store = self.get(ThingsStore, {});
 		return {
@@ -210,7 +210,7 @@ export function keyedThingId(pi: WorkspaceId, named: Extract<NamedThing, { kind:
  * its kind), one whose key doesn't read left out. Read once: nothing is followed. Server code, under the caller's
  * scoped root (a seeded thing's hold goes with it).
  */
-export async function thingNamed(byKey: ThingByKey, ctx: Ctx<P4Principal>): Promise<Converted<ThingId>> {
+export async function thingNamed(byKey: ThingByKey, ctx: Ctx<PiRoamPrincipal>): Promise<Converted<ThingId>> {
 	const named = namedThing(byKey);
 	switch (named.kind) {
 		case "invalid":

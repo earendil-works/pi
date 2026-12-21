@@ -18,7 +18,7 @@ import {
 	type KindName,
 	method,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	plugin,
 	type Reference,
@@ -76,7 +76,7 @@ const Lamp = testNames.thing("lamp", {
 });
 
 /** A world with the machine kind's plugin, its hooks recorded in `calls`, and `more` plugins. */
-async function machineWorld(t: TestContext, calls: string[], more: readonly PluginFacet<P4Principal>[] = []) {
+async function machineWorld(t: TestContext, calls: string[], more: readonly PluginFacet<PiRoamPrincipal>[] = []) {
 	const facet = defineFacet((host) =>
 		thingServer(host, Machine, {
 			implement: () => ({ doUse: async () => null }),

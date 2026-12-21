@@ -12,7 +12,7 @@ import {
 	method,
 	obj,
 	opt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Static,
 	str,
 	union,
@@ -108,7 +108,7 @@ export const SshStore = sshPlugin.local("store", {
 });
 
 /** Serves `SshStore` on `host`. */
-export function serveStore(host: FacetHost<P4Principal>): void {
+export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(SshStore, (_params, self) => {
 		const hosts = self.document(Hosts);
 		return {

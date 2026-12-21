@@ -8,7 +8,12 @@
 import assert from "node:assert/strict";
 import { dirname } from "node:path";
 import { afterEach, describe, it } from "node:test";
-import { type Ctx, BACKGROUND_CONTEXT as context, type P4Principal, type Reference } from "@earendil-works/pi-roam/v1";
+import {
+	type Ctx,
+	BACKGROUND_CONTEXT as context,
+	type PiRoamPrincipal,
+	type Reference,
+} from "@earendil-works/pi-roam/v1";
 import { ids, owner as machineOwner, refused } from "@earendil-works/pi-roam/v1/testing";
 import { BY } from "../../../test/things/kind-server.ts";
 import { VaultRecovery } from "../contract.ts";
@@ -30,14 +35,14 @@ afterEach(async () => {
 /** Runs `fn` with `server`'s `VaultRecovery` as `principal`. */
 function as<T>(
 	on: SecretsServer,
-	principal: P4Principal,
-	fn: (recovery: Reference<typeof VaultRecovery>, ctx: Ctx<P4Principal>) => Promise<T>,
+	principal: PiRoamPrincipal,
+	fn: (recovery: Reference<typeof VaultRecovery>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 ): Promise<T> {
 	return on.host.root(async (ctx) => fn(await ctx.get(VaultRecovery, {}), ctx), context, { principal });
 }
 
 /** `on`'s machine owner, as a principal. */
-async function ownerOf(on: SecretsServer): Promise<P4Principal> {
+async function ownerOf(on: SecretsServer): Promise<PiRoamPrincipal> {
 	const { person, name } = await machineOwner(on, context);
 	return { kind: "person", person, name };
 }
@@ -46,7 +51,7 @@ describe("the owner's recovery key", () => {
 	it("refuses anyone but the owner: another person, a session's agent, an outsider", async () => {
 		server = await secretsServer();
 		const other = await server.things.createPerson({ name: "Bea", madeBy: BY }, context);
-		const principals: P4Principal[] = [
+		const principals: PiRoamPrincipal[] = [
 			{ kind: "person", person: other, name: "Bea" },
 			{ kind: "worker", session: ids.session("s1") },
 			{ kind: "person", person: ids.person("outsider"), name: "Out" },

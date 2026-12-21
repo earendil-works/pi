@@ -10,8 +10,8 @@ import {
 	isChordError,
 	Locate,
 	NOT_ASKED,
-	type P4Principal,
 	type PathRow,
+	type PiRoamPrincipal,
 	type Reference,
 	Workspace,
 	type WorkspaceId,
@@ -65,7 +65,7 @@ export function workspaceExpander(self: FacetSelf): void {
 }
 
 /** Workspace `workspace`'s path from Pi as the agents see it; `undefined` where they have no role (or it is gone). */
-async function pathTo(workspace: WorkspaceId, ctx: Ctx<P4Principal>): Promise<readonly PathRow[] | undefined> {
+async function pathTo(workspace: WorkspaceId, ctx: Ctx<PiRoamPrincipal>): Promise<readonly PathRow[] | undefined> {
 	try {
 		const { located } = await ctx.get(Locate, { ...NOT_ASKED, workspace });
 		return located.value.kind === "ready" ? located.value.path : undefined;
@@ -79,7 +79,7 @@ async function pathTo(workspace: WorkspaceId, ctx: Ctx<P4Principal>): Promise<re
 async function defaultsAt(
 	here: Reference<typeof Workspace>,
 	workspace: WorkspaceId,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<DefaultsAt | undefined> {
 	try {
 		const nearest = await inEffectAt(here, workspace, SessionDefaultsKind, ctx);
@@ -106,7 +106,7 @@ const NONE: DefaultsAt = { kind: "none" };
 const UNREAD: DefaultsAt = { kind: "unread" };
 
 /** What the defaults at `workspace` give a session working there, and how to work in their folder: lines of text. */
-async function defaultsText(workspace: WorkspaceId, at: DefaultsAt, ctx: Ctx<P4Principal>): Promise<string[]> {
+async function defaultsText(workspace: WorkspaceId, at: DefaultsAt, ctx: Ctx<PiRoamPrincipal>): Promise<string[]> {
 	switch (at.kind) {
 		case "none":
 			return [
@@ -148,7 +148,7 @@ async function defaultsText(workspace: WorkspaceId, at: DefaultsAt, ctx: Ctx<P4P
 async function machineName(
 	workspace: WorkspaceId,
 	machine: string,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<string | undefined> {
 	try {
 		// A list: followed for one look, then let go.

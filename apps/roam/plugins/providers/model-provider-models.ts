@@ -28,8 +28,8 @@ import {
 	type FacetHost,
 	type InterfaceRef,
 	isChordError,
-	type P4Principal,
 	PI_WORKSPACE,
+	type PiRoamPrincipal,
 	type RefState,
 	sortedSplices,
 	str,
@@ -60,7 +60,7 @@ export const ProviderModelRows = providersPlugin.local("provider-model-rows", {
 });
 
 /** Serves `ModelProviderModels` and its source (`ProviderModelRows`) on `host`. */
-export function serveModelProviderModels(host: FacetHost<P4Principal>): void {
+export function serveModelProviderModels(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(ProviderModelRows, ({ provider }, self) => {
 		const runtime = self.registry(ServerRuntime);
 		const asProvider = thingAs(self, ModelProviderV5);
@@ -265,7 +265,7 @@ const ADMITTED: Admission<Record<never, never>> = allow({});
 /** Admits the server, sessions' workers and any signed-in person: nothing in the object is secret. */
 export function admitSignedIn(
 	_params: object,
-	_principal: P4Principal,
+	_principal: PiRoamPrincipal,
 	_self: AdmitSelf,
 ): Watchable<Admission<object>> {
 	return constant(ADMITTED);

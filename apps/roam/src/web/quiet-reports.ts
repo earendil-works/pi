@@ -12,13 +12,13 @@ import {
 	type Host,
 	type HostError,
 	OffPlugins,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginName,
 } from "@earendil-works/pi-roam/v1";
 import { aboutExcluded } from "../excluded-names.ts";
 
 /** What Chord's page reports (`startPage`'s `onError`). */
-type ClientError = Parameters<NonNullable<PageOptions<P4Principal>["onError"]>>[0];
+type ClientError = Parameters<NonNullable<PageOptions<PiRoamPrincipal>["onError"]>>[0];
 
 /** The page's reporter's filter (see the file's head). */
 export class QuietReports {
@@ -46,7 +46,7 @@ export class QuietReports {
 	}
 
 	/** Holds `OffPlugins` on `host` for the page's life: each value it takes once live judges what is held. */
-	started(host: Host<P4Principal>): void {
+	started(host: Host<PiRoamPrincipal>): void {
 		const ref = host.hold(OffPlugins, {}, BACKGROUND_CONTEXT);
 		// Its state: live again after a reconnect, it gives the names known now (unchanged names send no new value).
 		void ref.state

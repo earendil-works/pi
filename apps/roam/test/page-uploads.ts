@@ -45,15 +45,15 @@ export async function uploadsIn(browser: Browser, mode: "hold" | "fail" | "abort
 		window.heldUploads = [];
 		window.uploadCount = 0;
 		XMLHttpRequest.prototype.open = function (method, url, ...rest) {
-			this.p4Url = String(url);
+			this.piRoamUrl = String(url);
 			return open.call(this, method, url, ...rest);
 		};
 		XMLHttpRequest.prototype.abort = function () {
-			this.p4Aborted = true;
+			this.piRoamAborted = true;
 			return abort.call(this);
 		};
 		XMLHttpRequest.prototype.send = function (body) {
-			if (!this.p4Url.includes("/x/pi.files/upload/")) return send.call(this, body);
+			if (!this.piRoamUrl.includes("/x/pi.files/upload/")) return send.call(this, body);
 			window.uploadCount += 1;
 			if (window.uploadMode === "pass") return send.call(this, body);
 			if (window.uploadMode === "fail") {
@@ -73,7 +73,7 @@ export async function uploadsIn(browser: Browser, mode: "hold" | "fail" | "abort
 		// A request aborted while held is not sent.
 		window.releaseUploads = () => {
 			window.uploadMode = "pass";
-			for (const { request, go } of window.heldUploads.splice(0)) if (request.p4Aborted !== true) go();
+			for (const { request, go } of window.heldUploads.splice(0)) if (request.piRoamAborted !== true) go();
 		};
 	})()`);
 }

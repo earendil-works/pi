@@ -10,7 +10,7 @@ import {
 	defineFacet,
 	type FolderPath,
 	type Host,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 } from "@earendil-works/pi-roam/v1";
 import { type ServerConfig, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
@@ -25,9 +25,9 @@ import { configPlaces } from "../src/config/places.ts";
  */
 export function deviceRuntime(
 	dir: string,
-	host: () => Host<P4Principal>,
+	host: () => Host<PiRoamPrincipal>,
 	config: ServerConfig = standInConfig(),
-): PluginFacet<P4Principal> {
+): PluginFacet<PiRoamPrincipal> {
 	const paths = { home: dir as FolderPath, dataDir: join(dir, "data"), stateDir: join(dir, "state") };
 	return {
 		name: "pi.server",

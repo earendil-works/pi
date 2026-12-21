@@ -8,8 +8,8 @@ import {
 	arr,
 	type JobHandle,
 	obj,
-	type P4Principal,
 	PersonId,
+	type PiRoamPrincipal,
 	type RegistryTable,
 	type RegistryValue,
 	type Static,
@@ -61,7 +61,7 @@ export type PersonsRemovedRuns = {
 };
 
 /** Declares the things store's `pi.things.sign-out` job on `self` (see the file's head). */
-export function servePersonsRemoved(self: StoreSelf<P4Principal>, store: PersonsRemovedStore): PersonsRemovedRuns {
+export function servePersonsRemoved(self: StoreSelf<PiRoamPrincipal>, store: PersonsRemovedStore): PersonsRemovedRuns {
 	const { steps } = store;
 	const job: JobHandle<PersonsRemovedArgs, unknown, unknown> = self.job(PersonsRemovedJob, {
 		run: async ({ persons, crashedIn }, ctx) => {

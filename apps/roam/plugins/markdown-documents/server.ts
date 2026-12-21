@@ -5,7 +5,7 @@
 // version (`store.ts`); its old versions go when it goes (`deleted`). Versions 1 and 2 of the kind are accepted from no
 // holder.
 
-import { type Ctx, callerKeyOf, defineFacet, invalid, type P4Principal } from "@earendil-works/pi-roam/v1";
+import { type Ctx, callerKeyOf, defineFacet, invalid, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { documentSource, Gives, ServerRuntime, thingServer, WorkspaceKindOf } from "@earendil-works/pi-roam/v1/server";
 import { DOCUMENT_BYTES_MAX, type DocumentId, DocumentKind, DocumentText } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -65,7 +65,7 @@ export default defineFacet((host) => {
 });
 
 /** Document `document`'s newest old version; empty for a document that has none. */
-async function newestVersion(document: DocumentId, ctx: Ctx<P4Principal>): Promise<string> {
+async function newestVersion(document: DocumentId, ctx: Ctx<PiRoamPrincipal>): Promise<string> {
 	const store = await ctx.get(DocumentsStore, {});
 	try {
 		return (await store.newest({ document }, ctx)) ?? "";

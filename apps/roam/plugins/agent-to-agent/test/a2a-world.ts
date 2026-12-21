@@ -7,7 +7,7 @@ import {
 	type Context,
 	type Ctx,
 	forbidden,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	type SessionId,
 	type ThingId,
@@ -44,20 +44,20 @@ export type A2AWorld = {
 	asAgents<T>(
 		session: SessionId,
 		thing: ThingId,
-		fn: (ref: Messages, ctx: Ctx<P4Principal>) => Promise<T>,
+		fn: (ref: Messages, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 	): Promise<T>;
 	/** Runs `fn` as `principal` holding thing `thing` at `where`. */
 	as<T>(
-		principal: P4Principal,
+		principal: PiRoamPrincipal,
 		where: WorkspaceId,
 		thing: ThingId,
-		fn: (ref: Messages, ctx: Ctx<P4Principal>) => Promise<T>,
+		fn: (ref: Messages, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 	): Promise<T>;
 	/** Runs `fn` as `principal` holding session `session`'s inbox (`SessionInbox`). */
 	inbox<T>(
-		principal: P4Principal,
+		principal: PiRoamPrincipal,
 		session: SessionId,
-		fn: (inbox: SessionInboxRef, ctx: Ctx<P4Principal>) => Promise<T>,
+		fn: (inbox: SessionInboxRef, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 	): Promise<T>;
 	close(): Promise<void>;
 };

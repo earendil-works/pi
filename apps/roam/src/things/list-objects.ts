@@ -39,10 +39,10 @@ import {
 	type OrderedRows,
 	obj,
 	oneOf,
-	type P4Principal,
 	PartyKey,
 	PersonId,
 	PI_WORKSPACE,
+	type PiRoamPrincipal,
 	type RolePlaceRow,
 	RolePlaces,
 	type Self,
@@ -265,7 +265,7 @@ const InheritedValue = thingsPlugin.local("inherited-value", {
 });
 
 /** Serves the computed lists' sources and list objects, and `Locate`, on `host`. */
-export function serveLists(host: FacetHost<P4Principal>): void {
+export function serveLists(host: FacetHost<PiRoamPrincipal>): void {
 	serveLocate(host);
 	servePlace(host);
 	servePlaceNeeds(host);
@@ -405,7 +405,7 @@ export function serveLists(host: FacetHost<P4Principal>): void {
  * Serves `ArchivedList` over its source object: the archive list read from the store through the World
  * (`World.attachArchived`), for a caller present or inert in its workspace (a person or a session's agents).
  */
-function serveArchived(host: FacetHost<P4Principal>): void {
+function serveArchived(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(ArchivedRows, ({ workspace, callerKey: caller }, self) => {
 		const handles = self.registry(AccessHandles);
 		// As a list's source: a store object that ended ends the attachment, the next store's handle attaches again.
@@ -443,7 +443,7 @@ function serveArchived(host: FacetHost<P4Principal>): void {
  * caller has a role (`World.attachRolePlaces`, `role-places.ts`), read whole, for a caller present or inert at `under`
  * (a person or a session's agents).
  */
-function serveRolePlaces(host: FacetHost<P4Principal>): void {
+function serveRolePlaces(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(RolePlaceRows, ({ under, callerKey: caller, kind, containers, makes, activity }, self) => {
 		const handles = self.registry(AccessHandles);
 		// As a list's source: a store object that ended ends the attachment, the next store's handle attaches again.
@@ -504,7 +504,7 @@ const Located = thingsPlugin.local("located", {
 });
 
 /** Serves `Locate` on `host` over its source object `Located`, admitted by its answer (one `denied` for every case). */
-function serveLocate(host: FacetHost<P4Principal>): void {
+function serveLocate(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(Located, ({ callerKey: caller, ...target }, self) => {
 		const handles = self.registry(AccessHandles);
 		// As a list's source: a store object that ended ends the attachment, the next store's handle attaches again.
@@ -541,7 +541,7 @@ function serveLocate(host: FacetHost<P4Principal>): void {
  * ids for the caller (`World.attachTargetNames`, `target-names-view.ts`), read whole; a side asking nothing attaches
  * nothing. For a person or a session's agents; a chunk of more than `TARGET_NAMES_CHUNK` ids is refused.
  */
-function serveTargetNames(host: FacetHost<P4Principal>): void {
+function serveTargetNames(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(TargetNameRows, ({ callerKey: caller, workspaces, things, at }, self) => {
 		const handles = self.registry(AccessHandles);
 		// As a list's source: a store object that ended ends the attachment, the next store's handle attaches again.
@@ -618,7 +618,7 @@ const Placed = thingsPlugin.local("placed", {
  * Serves `ThingPlace` on `host` over its source object `Placed`, admitted by its answer (one `denied` for every case),
  * its state the answer's workspace.
  */
-function servePlace(host: FacetHost<P4Principal>): void {
+function servePlace(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(Placed, ({ thing, callerKey: caller }, self) => {
 		const handles = self.registry(AccessHandles);
 		// As a list's source: a store object that ended ends the attachment, the next store's handle attaches again.
@@ -663,7 +663,7 @@ const PlacesNeeded = thingsPlugin.local("places-needed", {
 });
 
 /** Serves `PlaceNeeds` on `host` over its source object `PlacesNeeded`, for a caller present at its workspace. */
-function servePlaceNeeds(host: FacetHost<P4Principal>): void {
+function servePlaceNeeds(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(PlacesNeeded, ({ workspace, kind, callerKey: caller }, self) => {
 		const handles = self.registry(AccessHandles);
 		// As a list's source: a store object that ended ends the attachment, the next store's handle attaches again.
@@ -704,7 +704,7 @@ const ArchivedPlaced = thingsPlugin.local("archived-placed", {
  * Serves `ArchivedPlace` on `host` over its source object `ArchivedPlaced` (`World.attachArchived` of one workspace),
  * admitted while it finds the workspace's row (one `denied` for every other case), its state the row's parent and name.
  */
-function serveArchivedPlace(host: FacetHost<P4Principal>): void {
+function serveArchivedPlace(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(ArchivedPlaced, ({ workspace, callerKey: caller }, self) => {
 		const handles = self.registry(AccessHandles);
 		// As a list's source: a store object that ended ends the attachment, the next store's handle attaches again.
@@ -768,7 +768,7 @@ function rowsOf<T extends JsonValue>(self: Self, source: ComputedSource): Ordere
  * over the World's source, or a party's inherited role, a value followed as `Locate`'s is; admitted for a Share holder
  * (Admin) at its workspace (a person's roles: the owners).
  */
-function servePreviews(host: FacetHost<P4Principal>): void {
+function servePreviews(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(LinkPeopleRows, ({ workspace, callerKey: caller, invite }, self) => ({
 		rows: rowsOf(self, { list: "linkPeople", workspace, asker: callerOfKey(caller), invite }),
 	}));
@@ -862,7 +862,7 @@ function servePreviews(host: FacetHost<P4Principal>): void {
 /** A list object's admission: the caller present in its workspace (their answer on its own thing, through `Gives`). */
 function admitPresent(
 	{ workspace }: { readonly workspace: WorkspaceId },
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	self: AdmitSelf,
 ): Watchable<Admission<Present>> {
 	const gives = self.get(Gives, { workspace, callerKey: callerKey(principal) }).answers;
@@ -875,7 +875,7 @@ function admitPresent(
  */
 function admitPresentAtHeld(
 	{ workspace }: { readonly workspace: WorkspaceId },
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	self: AdmitSelf,
 ): Watchable<Admission<Present>> {
 	const gives = self.get(Gives, { workspace, callerKey: callerKey(principal) }).answers;
@@ -890,7 +890,7 @@ function admitPresentAtHeld(
  */
 function admitSharer(
 	{ workspace }: { readonly workspace: WorkspaceId },
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	self: AdmitSelf,
 ): Watchable<Admission<Present>> {
 	const gives = self.get(Gives, { workspace, callerKey: callerKey(principal) }).answers;
@@ -905,7 +905,7 @@ function admitSharer(
  */
 function admitStanding(
 	{ workspace }: { readonly workspace: WorkspaceId },
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	self: AdmitSelf,
 ): Watchable<Admission<Present>> {
 	const caller = callerKey(principal);

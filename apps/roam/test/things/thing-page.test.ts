@@ -24,8 +24,8 @@ import {
 	type Host,
 	type HostError,
 	obj,
-	type P4Principal,
 	Pi,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	plugin,
 	Translations,
@@ -82,7 +82,7 @@ const View = () => null;
 /** The things plugin's web facet without its components (`web.tsx` imports them; Node loads no `.tsx`). */
 const thingsWeb = defineFacet((served, self) => servePageRegistries(served, self));
 
-let host: Host<P4Principal> | undefined;
+let host: Host<PiRoamPrincipal> | undefined;
 let errors: HostError[] = [];
 
 afterEach(async () => {
@@ -92,10 +92,10 @@ afterEach(async () => {
 });
 
 /** A page host with the things plugin's web facet and `more`. */
-async function pageHost(more: readonly PluginFacet<P4Principal>[]): Promise<Host<P4Principal>> {
-	host = createHost<P4Principal>({ readyTimeout: 2000, onError: (error) => errors.push(error) });
+async function pageHost(more: readonly PluginFacet<PiRoamPrincipal>[]): Promise<Host<PiRoamPrincipal>> {
+	host = createHost<PiRoamPrincipal>({ readyTimeout: 2000, onError: (error) => errors.push(error) });
 	// The page's kit serves `Translations` (`startPage`); here a test's host does.
-	const kit = { name: "chord.kit", facet: translationsFacet<P4Principal>() };
+	const kit = { name: "chord.kit", facet: translationsFacet<PiRoamPrincipal>() };
 	const loaded = await host.load([kit, { name: "pi.things", facet: thingsWeb }, ...more], context);
 	assert.deepEqual(loaded.failed, []);
 	return host;

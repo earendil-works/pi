@@ -15,8 +15,8 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	MyMarks,
-	type P4Principal,
 	PI_WORKSPACE,
+	type PiRoamPrincipal,
 	type SessionId,
 	type Source,
 	sessionOf,
@@ -219,7 +219,7 @@ describe("the session's own view", { skip: BROWSER_SKIP }, () => {
 async function annaWithSessions(viewport: Viewport, ...names: readonly string[]) {
 	let pi = PI_WORKSPACE;
 	const sessions: SessionId[] = [];
-	let anna: Extract<P4Principal, { kind: "person" }> | undefined;
+	let anna: Extract<PiRoamPrincipal, { kind: "person" }> | undefined;
 	const page = await openPage(
 		{
 			plugins: [ANSWER],
@@ -248,7 +248,7 @@ async function annaWithSessions(viewport: Viewport, ...names: readonly string[])
 		},
 		context,
 	);
-	const asAnna = <T>(fn: (ctx: Ctx<P4Principal>) => Promise<T>) =>
+	const asAnna = <T>(fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>) =>
 		page.server.host.root(fn, context, { principal: anna! });
 	return {
 		page,

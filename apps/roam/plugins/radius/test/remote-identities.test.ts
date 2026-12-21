@@ -23,8 +23,8 @@ import {
 	INVITE_PATH,
 	LINK_PROTOCOL,
 	Me,
-	type P4Principal,
 	type PersonId,
+	type PiRoamPrincipal,
 	SIGN_IN_STORAGE,
 	SIGN_OUT_PATH,
 	TOKEN_PROTOCOL,
@@ -385,7 +385,7 @@ describe("the sign-in through Radius", () => {
 	it("keeps the owner's /chord link open as the owner, and ends it when the host link drops", async () => {
 		await w.online();
 		const token = await relayedSignIn();
-		const client = createHost<P4Principal>({ onError: (error) => console.error(error) });
+		const client = createHost<PiRoamPrincipal>({ onError: (error) => console.error(error) });
 		try {
 			// The subprotocols the page's link offers: p4's, then its sign-in's token.
 			const answer = await w.relay.socket("/chord", [

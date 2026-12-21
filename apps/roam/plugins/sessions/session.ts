@@ -6,7 +6,7 @@
 // its own (its agent thing's `making` does, and its `made` its maker's recent folder), so it has no
 // `deleted` or `made`.
 
-import type { FacetHost, P4Principal } from "@earendil-works/pi-roam/v1";
+import type { FacetHost, PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { workspaceServer } from "@earendil-works/pi-roam/v1/server";
 import { modelOfferedCheck } from "./choice-checks.ts";
 import { AgentKind, SessionWorkspace } from "./contract.ts";
@@ -14,7 +14,7 @@ import { nearestDefaults } from "./defaults.ts";
 import { startLocation } from "./start-location.ts";
 
 /** Serves the session workspace kind on `host`. */
-export function serveSessionWorkspace(host: FacetHost<P4Principal>): void {
+export function serveSessionWorkspace(host: FacetHost<PiRoamPrincipal>): void {
 	workspaceServer(host, SessionWorkspace, {
 		making: async ({ thing: session, parent, name, input, by }, ctx) => {
 			const defaults = await nearestDefaults(parent, ctx);

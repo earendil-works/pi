@@ -17,8 +17,8 @@ import {
 	Locate,
 	ManagedThingsList,
 	NO_KIND,
-	type P4Principal,
 	type PersonId,
+	type PiRoamPrincipal,
 	type Reference,
 	sessionOf,
 	type ThingId,
@@ -468,9 +468,9 @@ describe("the reads", () => {
 	it("lists and Locate carry `kept`; a layer change patches them", async () => {
 		const thing = await keep(1);
 		const owner = await store.machineOwner({}, context);
-		const principal: P4Principal = { kind: "person", person: owner.person, name: owner.name };
+		const principal: PiRoamPrincipal = { kind: "person", person: owner.person, name: owner.name };
 		await w.host.root(
-			async (ctx: Ctx<P4Principal>) => {
+			async (ctx: Ctx<PiRoamPrincipal>) => {
 				const list = await ctx.get(ThingsList, { workspace: pi, kind: NO_KIND, from: "" });
 				const located = await ctx.get(Locate, {
 					workspace: pi,
@@ -520,9 +520,9 @@ describe("the reads", () => {
 		await store.setRole({ workspace: pi, party, role: "editor", source: BY, by: BY }, context);
 		for (const thing of [kept, plain])
 			await store.setRole({ workspace: pi, thing, party, role: "none", source: BY, by: BY }, context);
-		const principal: P4Principal = { kind: "person", person, name: "Kim" };
+		const principal: PiRoamPrincipal = { kind: "person", person, name: "Kim" };
 		const rows = await w.host.root(
-			async (ctx: Ctx<P4Principal>) => {
+			async (ctx: Ctx<PiRoamPrincipal>) => {
 				const list = await ctx.get(ManagedThingsList, { workspace: pi, kind: Kept.name, from: "" });
 				return until(list.list, (now) => now?.rows.some((row) => row.thing === plain) === true, ctx);
 			},

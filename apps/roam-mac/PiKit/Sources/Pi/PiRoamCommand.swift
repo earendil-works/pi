@@ -12,7 +12,7 @@
 // checkout's p4, the Node on the `PATH`) run off the main actor.
 //
 // Every p4 the app runs, this one and the start's (LocalPi.swift), has `HOME` set to the app's home folder
-// (`p4Environment`): the app finds the default Pi under `URL.homeDirectory`, which `CFFIXED_USER_HOME` moves, while p4
+// (`piRoamEnvironment`): the app finds the default Pi under `URL.homeDirectory`, which `CFFIXED_USER_HOME` moves, while p4
 // reads `HOME`, which the app's and the login shell's environments keep at the real one. So both agree on where this
 // Mac's Pis are, also for an app given a home of its own (the UI tests' temporary home).
 
@@ -20,9 +20,9 @@ import Darwin
 import Foundation
 
 /// Why p4 could not be run.
-enum P4CommandError: Error, Equatable {
+enum PiRoamCommandError: Error, Equatable {
 	/// The app has neither a payload nor a checkout.
-	case noP4
+	case noPiRoam
 	/// The checkout has no `apps/roam/src/bin.ts`.
 	case noCheckout(URL)
 	/// No Node: none on the login shell's `PATH`, none of Homebrew's.
@@ -31,7 +31,7 @@ enum P4CommandError: Error, Equatable {
 
 /// The pi-roam command the app runs, other than the start's.
 @MainActor
-final class P4Command {
+final class PiRoamCommand {
 	/// Which p4 it is.
 	enum Program {
 		/// The runtime copy's p4 of the bundle's payload `payload`, its copies `copies`.
@@ -56,7 +56,7 @@ final class P4Command {
 	/// The p4 `program` names, run with `home` as its home folder (the app's; a test's own); a checkout's runs with the
 	/// Node on the `PATH` of what `environment` gives, else `fallbackNode` (Homebrew's).
 	init(
-		_ program: Program, home: URL = .homeDirectory, fallbackNode: URL = P4Command.homebrewNode,
+		_ program: Program, home: URL = .homeDirectory, fallbackNode: URL = PiRoamCommand.homebrewNode,
 		environment: @escaping @Sendable () async -> [String: String] = { await LoginEnvironment.read() }
 	) {
 		self.program = program
@@ -70,13 +70,13 @@ final class P4Command {
 
 	/// The app's p4: the runtime copy's of the bundle's payload `payload` (its copies `copies`), else the checkout
 	/// the Info.plist of `bundle` names (`PiCheckout`, a Debug build's), else none.
-	static func forApp(payload: URL?, copies: RuntimeCopies, bundle: Bundle) -> P4Command {
-		if let payload { return P4Command(.runtime(payload: payload, copies: copies)) }
+	static func forApp(payload: URL?, copies: RuntimeCopies, bundle: Bundle) -> PiRoamCommand {
+		if let payload { return PiRoamCommand(.runtime(payload: payload, copies: copies)) }
 		// A trust boundary of a kind: the bundle's Info.plist, empty in a Release build.
 		guard let path = bundle.object(forInfoDictionaryKey: "PiCheckout") as? String, !path.isEmpty else {
-			return P4Command(.none)
+			return PiRoamCommand(.none)
 		}
-		return P4Command(.checkout(URL(filePath: path, directoryHint: .isDirectory).standardizedFileURL))
+		return PiRoamCommand(.checkout(URL(filePath: path, directoryHint: .isDirectory).standardizedFileURL))
 	}
 
 	/// Runs p4 with `arguments` to its end, at most `deadline`, from its home folder, its output kept.
@@ -96,16 +96,16 @@ final class P4Command {
 			let copy = try await copies.copy(of: payload)
 			return (
 				copy.node, [copy.p4.path(percentEncoded: false)],
-				p4Environment(ProcessInfo.processInfo.environment, home: home)
+				piRoamEnvironment(ProcessInfo.processInfo.environment, home: home)
 			)
 		case .checkout(let checkout):
 			let bin = checkout.appending(path: "apps/roam/src/bin.ts", directoryHint: .notDirectory)
-			guard await Self.exists(bin) else { throw P4CommandError.noCheckout(checkout) }
+			guard await Self.exists(bin) else { throw PiRoamCommandError.noCheckout(checkout) }
 			let node = try await checkoutNode()
 			let flags = ["--conditions=source", "--disable-warning=ExperimentalWarning"]
-			return (node.url, flags + [bin.path(percentEncoded: false)], p4Environment(node.environment, home: home))
+			return (node.url, flags + [bin.path(percentEncoded: false)], piRoamEnvironment(node.environment, home: home))
 		case .none:
-			throw P4CommandError.noP4
+			throw PiRoamCommandError.noPiRoam
 		}
 	}
 
@@ -114,7 +114,7 @@ final class P4Command {
 	private func checkoutNode() async throws -> (url: URL, environment: [String: String]) {
 		if let node { return node }
 		let environment = await environment()
-		guard let url = await Self.node(in: environment, else: fallbackNode) else { throw P4CommandError.noNode }
+		guard let url = await Self.node(in: environment, else: fallbackNode) else { throw PiRoamCommandError.noNode }
 		node = (url, environment)
 		return (url, environment)
 	}
@@ -147,7 +147,7 @@ final class P4Command {
 
 /// `environment` with `HOME` the home folder `home` (the app's, `URL.homeDirectory`), without its trailing slash, for
 /// a p4 the app runs: p4 finds this Mac's Pis under `HOME`, the app under its home folder.
-func p4Environment(_ environment: [String: String], home: URL = .homeDirectory) -> [String: String] {
+func piRoamEnvironment(_ environment: [String: String], home: URL = .homeDirectory) -> [String: String] {
 	var path = home.path(percentEncoded: false)
 	while path.count > 1, path.hasSuffix("/") { path.removeLast() }
 	var environment = environment

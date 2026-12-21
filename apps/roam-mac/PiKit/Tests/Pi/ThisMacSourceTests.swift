@@ -46,12 +46,12 @@ import Testing
 		("supervisorNotAnswering", .notAnswering), ("unproven", .notAnswering), ("supervisorUnproven", .notAnswering),
 		("unknown", .unknown),
 	])
-	func everyStateP4GivesIsReadByItsCode(_ code: String, _ state: Pi.State) async throws {
+	func everyStatePiRoamGivesIsReadByItsCode(_ code: String, _ state: Pi.State) async throws {
 		let answer = Self.answer(#"{"name":"dev","state":"\#(code)","port":null,"dataDir":"/pis/dev"}"#)
 		#expect(try await Self.read(answer) == [Self.listed("dev", state)])
 	}
 
-	@Test func aStateP4HasNoCodeForIsUnknownItsTextsWordsToo() async throws {
+	@Test func aStatePiRoamHasNoCodeForIsUnknownItsTextsWordsToo() async throws {
 		let answer = Self.answer(
 			#"{"name":"dev","state":"sleeping","port":1,"dataDir":"/pis/dev"}"#,
 			#"{"name":"test","port":null,"dataDir":"/pis/test","error":"pi-roam: it failed"}"#,
@@ -62,7 +62,7 @@ import Testing
 			])
 	}
 
-	@Test func aPiWithoutANameP4TakesOrAnAbsoluteDataDirectoryIsLeftOut() async throws {
+	@Test func aPiWithoutANamePiRoamTakesOrAnAbsoluteDataDirectoryIsLeftOut() async throws {
 		// A name p4 does not take would go into the cover's command.
 		let answer = Self.answer(
 			#"{"name":"dev","state":"running","port":1}"#,
@@ -94,8 +94,8 @@ import Testing
 	private static let home = URL(filePath: "/home", directoryHint: .isDirectory)
 
 	/// The p4 of the payload of `fixture`.
-	private static func p4(_ fixture: StandInRuntime) -> P4Command {
-		P4Command(.runtime(payload: fixture.payload, copies: RuntimeCopies(root: fixture.root)))
+	private static func p4(_ fixture: StandInRuntime) -> PiRoamCommand {
+		PiRoamCommand(.runtime(payload: fixture.payload, copies: RuntimeCopies(root: fixture.root)))
 	}
 
 	/// The source on the payload of `fixture`.
@@ -120,7 +120,7 @@ import Testing
 	}
 
 	@Test func itIsLoadingUntilItsFirstAnswer() {
-		let source = ThisMacSource(p4: P4Command(.none), home: Self.home)
+		let source = ThisMacSource(p4: PiRoamCommand(.none), home: Self.home)
 		#expect(source.listing == .loading)
 		#expect(source.title == "This Mac")
 	}
@@ -140,7 +140,7 @@ import Testing
 				== .loaded([Self.defaultPi(.stopped), .standIn("dev", .running), .standIn("test", .stopped)]))
 	}
 
-	@Test func theDefaultPiIsListedAlsoWhenP4DoesNot() async throws {
+	@Test func theDefaultPiIsListedAlsoWhenPiRoamDoesNot() async throws {
 		let fixture = try StandInRuntime()
 		defer { fixture.done() }
 		try Self.list(fixture, #"{"name":"dev","state":"running","port":5,"dataDir":"/pis/dev"}"#)
@@ -232,7 +232,7 @@ import Testing
 		#expect(source.listing.pis.last?.radiusServer == nil, "nothing kept to keep")
 	}
 
-	@Test func aRunningPiIsNamedByTheNameItsOwnerGaveItAtRadiusAPiThatDoesNotRunByP4s() async throws {
+	@Test func aRunningPiIsNamedByTheNameItsOwnerGaveItAtRadiusAPiThatDoesNotRunByPiRoams() async throws {
 		let fixture = try StandInRuntime()
 		defer { fixture.done() }
 		let defaults = TestDefaults()
@@ -259,17 +259,17 @@ import Testing
 		#expect(try await dev("running") == "dev", "dropped once it stopped")
 	}
 
-	@Test func withNoP4TheListingFailsWithTheDefaultPiListed() async {
-		let source = ThisMacSource(p4: P4Command(.none), home: Self.home)
+	@Test func withNoPiRoamTheListingFailsWithTheDefaultPiListed() async {
+		let source = ThisMacSource(p4: PiRoamCommand(.none), home: Self.home)
 		await source.refresh()
-		#expect(source.listing == .failed(why: "\(P4CommandError.noP4)", [Self.defaultPi(.unknown)]))
+		#expect(source.listing == .failed(why: "\(PiRoamCommandError.noPiRoam)", [Self.defaultPi(.unknown)]))
 	}
 }
 
 /// The real p4 of this checkout, from source with `PI_ROAM_NODE`, else the login shell's Node, on a temporary home: a Pi
 /// that started once and stopped (its data folder holds `server/`, as p4 lists it), one running, and a folder of one
 /// never started (left out).
-@Suite(.timeLimit(.minutes(2))) @MainActor struct ThisMacSourceRealP4Tests {
+@Suite(.timeLimit(.minutes(2))) @MainActor struct ThisMacSourceRealPiRoamTests {
 	/// The environment p4 runs in, with the folder of `PI_ROAM_NODE` first on its `PATH` when that is set.
 	///
 	/// CI sets `PI_ROAM_NODE` to its pinned Node, which p4 accepts, as the UI tests take theirs; without it, the login
@@ -282,7 +282,7 @@ import Testing
 		return environment
 	}
 
-	@Test func theCheckoutsP4ListsTheHomesPis() async throws {
+	@Test func theCheckoutsPiRoamListsTheHomesPis() async throws {
 		let home = try temporaryDirectory()
 		defer { try? FileManager.default.removeItem(at: home) }
 		let pis = Pi.pisFolder(home: home)
@@ -305,7 +305,7 @@ import Testing
 				#"{"kind":"running","pid":4242,"workers":[],"port":51235,"version":"0.0.1","startedAt":1,"failing":[]}"#,
 			command: nil, in: try data("live"))
 		defer { held.close() }
-		let p4 = P4Command(.checkout(Checkout.root), home: home, environment: Self.environment)
+		let p4 = PiRoamCommand(.checkout(Checkout.root), home: home, environment: Self.environment)
 		// p4's first start from source reads its whole module graph from a cold disk: on a CI runner that alone can
 		// outlast the list's deadline (`ThisMacSource.deadline`, the app's). One start first, unbounded by it, so the
 		// list's own run is what that deadline bounds.

@@ -48,7 +48,7 @@ import { benchResults, failOverBudget } from "./support/result.ts";
 const { release } = parseArgs({ options: { release: { type: "string" } } }).values;
 
 /** Node's arguments that run `pi-roam`: the release installed in `--release`, else this checkout's source. */
-const P4 =
+const ROAM =
 	release === undefined
 		? COMMAND
 		: [join(release, "install", "node_modules", "@earendil-works", "pi-roam", "dist", "pi-roam.js")];
@@ -79,7 +79,7 @@ const AFTER = [10, 50, 100] as const;
 async function workers(): Promise<void> {
 	const root = await mkdtemp(join(tmpdir(), "p4-bench-codemode-"));
 	try {
-		const fleet = await Fleet.start(P4, join(root, "fleet"), CMBENCH, process.env, WORKERS);
+		const fleet = await Fleet.start(ROAM, join(root, "fleet"), CMBENCH, process.env, WORKERS);
 		await fleet.run(async () => {
 			const script = async () => {
 				const began = performance.now();

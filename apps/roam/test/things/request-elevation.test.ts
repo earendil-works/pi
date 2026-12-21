@@ -22,7 +22,7 @@ import {
 	epochPlus,
 	isChordError,
 	NO_TIME,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	Request,
 	type RequestId,
@@ -57,7 +57,7 @@ const ask = {
 const HOUR = 3_600_000;
 const denied = (error: unknown) => isChordError(error, "forbidden");
 const invalid = (error: unknown) => isChordError(error, "invalid");
-type Person = Extract<P4Principal, { kind: "person" }>;
+type Person = Extract<PiRoamPrincipal, { kind: "person" }>;
 type Attempt = { readonly invocation: string; readonly origin: typeof ask.origin };
 
 function raiseElevation(w: World, session: SessionId, workspace: WorkspaceId, attempt: Attempt) {
@@ -119,7 +119,7 @@ async function setup(t: TestContext, delivered?: SessionRequestDelivery[], choic
 		kind: "person",
 		...(await (await w.host.get(People, {}, context)).owner({}, context)),
 	};
-	const as = <T>(principal: P4Principal, fn: (ctx: Ctx<P4Principal>) => Promise<T>) =>
+	const as = <T>(principal: PiRoamPrincipal, fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>) =>
 		w.host.root(fn, context, { principal });
 	let attempts = 0;
 	const raise = (
@@ -130,7 +130,7 @@ async function setup(t: TestContext, delivered?: SessionRequestDelivery[], choic
 	const respond = <R>(
 		who: Person,
 		request: RequestId,
-		fn: (held: Awaited<ReturnType<typeof responder>>, ctx: Ctx<P4Principal>) => Promise<R>,
+		fn: (held: Awaited<ReturnType<typeof responder>>, ctx: Ctx<PiRoamPrincipal>) => Promise<R>,
 	) => as(who, async (ctx) => fn(await responder(request, ctx), ctx));
 	const answer = (who: Person, request: RequestId, at = workspace, until: EpochMs = epochPlus(epochNow(), HOUR)) =>
 		respond(who, request, (held, ctx) => held.answer({ answer: { workspace: at, until } }, ctx));
@@ -165,7 +165,7 @@ async function setup(t: TestContext, delivered?: SessionRequestDelivery[], choic
 	};
 }
 
-async function responder(request: RequestId, ctx: Ctx<P4Principal>) {
+async function responder(request: RequestId, ctx: Ctx<PiRoamPrincipal>) {
 	const held = withTicks(await ctx.get(Request, { request }), "respond");
 	assert.ok(held);
 	return held;
@@ -851,7 +851,7 @@ test("tells no archived session of an end a restore sweeps, a live one of its ar
 	const told: SessionId[] = [];
 	// As the sessions plugin's bridge checks it: a session gone or archived takes nothing.
 	let things: Reference<typeof Things> | undefined;
-	const gone = async (session: SessionId, ctx: Ctx<P4Principal>) =>
+	const gone = async (session: SessionId, ctx: Ctx<PiRoamPrincipal>) =>
 		(await things!.archivedOf({ workspaces: [session] }, ctx))[0]?.archived !== false;
 	const bridge = defineFacet((_host, self) =>
 		self.contribute(SessionDeliveries, {

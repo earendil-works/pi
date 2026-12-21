@@ -20,7 +20,7 @@ import {
 	type MessageData,
 	mayMake,
 	thingsMessages as messages,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	ThingKindsView,
 	ThingsList,
@@ -44,7 +44,7 @@ export async function makeAsAgents<K extends AnyKind>(
 	workspace: WorkspaceId | undefined,
 	Kind: K,
 	{ name, input }: MakeFields<NoInfer<InputOf<K>>>,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<IdOf<K>> {
 	const place = await placeOf(here, workspace, ctx);
 	await offered(place, Kind, ctx);
@@ -60,7 +60,7 @@ export async function makeWorkspaceAsAgents<K extends WorkspaceKind>(
 	workspace: WorkspaceId,
 	Kind: K,
 	{ name, input }: MakeFields<NoInfer<InputOf<K>>>,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<WorkspaceId> {
 	const place = await placeOf(here, workspace, ctx);
 	await offered(place, Kind, ctx);
@@ -79,7 +79,7 @@ export async function inEffectAt<K extends AnyKind>(
 	here: Reference<typeof Workspace>,
 	workspace: WorkspaceId | undefined,
 	Kind: K,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<Reference<K["contract"]> | undefined> {
 	const place = await placeOf(here, workspace, ctx);
 	const at = place.info.value.workspace;
@@ -103,7 +103,7 @@ export async function inEffectAt<K extends AnyKind>(
 async function placeOf(
 	here: Reference<typeof Workspace>,
 	workspace: WorkspaceId | undefined,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<Reference<typeof Workspace>> {
 	if (workspace === undefined || workspace === here.info.value.workspace) return here;
 	const held = await unlessNotGiven(ctx.get(Workspace, { workspace }));
@@ -112,7 +112,11 @@ async function placeOf(
 }
 
 /** Refuses a make of `Kind` that `place`'s `makes` doesn't offer the agents, with the kind's own rule. */
-async function offered(place: Reference<typeof Workspace>, Kind: { readonly name: KindName }, ctx: Ctx<P4Principal>) {
+async function offered(
+	place: Reference<typeof Workspace>,
+	Kind: { readonly name: KindName },
+	ctx: Ctx<PiRoamPrincipal>,
+) {
 	// `placeOf` answers a present holder only: it has `makes`.
 	if (!mayMake(place.makes!.value, Kind)) throw await mayNotMake(place, Kind, ctx);
 }
@@ -125,7 +129,7 @@ async function translated<T>(
 	made: Promise<T>,
 	place: Reference<typeof Workspace>,
 	Kind: { readonly name: KindName },
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<T> {
 	try {
 		return await made;
@@ -178,7 +182,7 @@ function refusalKey(error: unknown): string | undefined {
 async function mayNotMake(
 	place: Reference<typeof Workspace>,
 	Kind: { readonly name: KindName },
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ) {
 	const kinds = await ctx.get(ThingKindsView, {});
 	// Device policy decides before anyone's role does: its refusal, by its layer, ends the question.

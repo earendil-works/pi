@@ -31,7 +31,7 @@ import {
 	type KindName,
 	type MessageData,
 	type NativeObserver,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type RegistryTable,
 	type RegistryValue,
 	reportError,
@@ -67,7 +67,7 @@ import { MachineKeeper } from "./own.server.ts";
 import { environmentsPlugin } from "./plugin.ts";
 
 /** Serves the keeper on `host`, `MachineConnections` with it, and holds the keeper for the plugin's life. */
-export function serveKeeper(host: FacetHost<P4Principal>): void {
+export function serveKeeper(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(MachineConnections, { compose: theKeeper });
 	host.serve(MachineKeeper, (_params, self) => {
 		const runtime = self.registry(ServerRuntime);
@@ -197,7 +197,7 @@ type GateState =
 class Keeper {
 	readonly #connectors: Connectors;
 	/** The host whose root holds the machines' judgements. */
-	readonly #host: () => Pick<Host<P4Principal>, "root">;
+	readonly #host: () => Pick<Host<PiRoamPrincipal>, "root">;
 	readonly #entries = new Map<MachineId, Entry>();
 	/** Each machine's judgement held, from its first reach until its connection is dropped. */
 	readonly #gates = new Map<MachineId, Gate>();
@@ -211,7 +211,7 @@ class Keeper {
 	/** What `MachineConnections` gets: a new value at each status change. */
 	readonly published: Writable<MachineKeep>;
 
-	constructor(connectors: Connectors, host: () => Pick<Host<P4Principal>, "root">, self: Pick<Self, "writable">) {
+	constructor(connectors: Connectors, host: () => Pick<Host<PiRoamPrincipal>, "root">, self: Pick<Self, "writable">) {
 		this.#connectors = connectors;
 		this.#host = host;
 		this.published = self.writable(this.#keep());
@@ -323,7 +323,7 @@ class Keeper {
 			const refusal = refusalOf(machine, kind, state);
 			if (refusal !== undefined && this.#gates.get(machine) === gate) this.#drop(machine, refusal);
 		};
-		const hold = async (root: Ctx<P4Principal>): Promise<void> => {
+		const hold = async (root: Ctx<PiRoamPrincipal>): Promise<void> => {
 			const blocks = await root.get(ThingBlocks, { thing: machine, kind });
 			const watch = await blocks.judged.watch(held.context);
 			try {

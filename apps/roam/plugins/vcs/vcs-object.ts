@@ -20,7 +20,7 @@ import {
 	forbidden,
 	invalid,
 	isFullPath,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	type SessionId,
 	type TableItem,
@@ -55,7 +55,7 @@ import { CommentsStore } from "./store.ts";
 type Found = { readonly host: MachineHost; readonly backend: VcsBackend; readonly root: FolderPath };
 
 /** Serves `Vcs` on `host`: for a person or an agent present in the session. */
-export function serveVcs(host: FacetHost<P4Principal>): void {
+export function serveVcs(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(
 		Vcs,
 		({ session }, principal, _admitted, self) => {
@@ -253,7 +253,7 @@ async function linesOf(found: Found, path: string, line: number, endLine: number
 }
 
 /** Who writes a comment, and their name now (a person's; an agent is "Agent", which the page says in its language). */
-function authorOf(principal: P4Principal, caller: Caller): { author: Caller; authorName: string } {
+function authorOf(principal: PiRoamPrincipal, caller: Caller): { author: Caller; authorName: string } {
 	return { author: caller, authorName: principal.kind === "person" ? principal.name : "" };
 }
 
@@ -279,7 +279,7 @@ const PRESENT: Admission<Record<string, never>> = allow({});
  */
 function admitPresent(
 	{ session }: { readonly session: SessionId },
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	self: AdmitSelf,
 ): Watchable<Admission<Record<string, never>>> {
 	const answers = givesTo(self, session, callerOfPrincipal(principal));

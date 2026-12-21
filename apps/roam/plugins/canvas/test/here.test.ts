@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	until,
 	type WorkspaceId,
@@ -56,13 +56,13 @@ const VIEWPORT: Rect = { x: 0, y: 0, w: 800, h: 600 };
  * too, on server `on` (the file's by default).
  */
 function viewing<T>(
-	who: P4Principal,
+	who: PiRoamPrincipal,
 	board: BoardId,
 	view: TabId,
 	fn: (
 		viewer: Reference<typeof BoardViewer>,
 		ref: Reference<typeof BoardKind.contract>,
-		ctx: Ctx<P4Principal>,
+		ctx: Ctx<PiRoamPrincipal>,
 	) => Promise<T>,
 	where: WorkspaceId = n.pi,
 	on: KindServer<typeof BoardKind> = n,

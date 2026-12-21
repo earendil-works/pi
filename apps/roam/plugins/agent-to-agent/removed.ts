@@ -3,12 +3,12 @@
 // record, a grant) reads after its commit whether the sessions it named still exist (live or archived: archived ones
 // keep theirs), and forgets those gone: the removal's commit comes before its cleanup, so a write after it sees it.
 
-import type { Ctx, P4Principal, SessionId } from "@earendil-works/pi-roam/v1";
+import type { Ctx, PiRoamPrincipal, SessionId } from "@earendil-works/pi-roam/v1";
 import { Things } from "@earendil-works/pi-roam/v1/server";
 import { A2AStore } from "./own.server.ts";
 
 /** Forgets those of `sessions` removed for good, read after a write naming them; answers whether any was. */
-export async function forgetRemoved(sessions: readonly SessionId[], ctx: Ctx<P4Principal>): Promise<boolean> {
+export async function forgetRemoved(sessions: readonly SessionId[], ctx: Ctx<PiRoamPrincipal>): Promise<boolean> {
 	const found = await (await ctx.get(Things, {})).archivedOf({ workspaces: [...sessions] }, ctx);
 	const removed = sessions.filter((session) => !found.some(({ workspace }) => workspace === session));
 	if (removed.length === 0) return false;

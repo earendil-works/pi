@@ -22,7 +22,7 @@ import {
 	type Link,
 	memoryLinkPair,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	plugin,
 	type RefState,
 	type SessionId,
@@ -1649,7 +1649,7 @@ describe("SessionStart", () => {
 	it("is held by the server only", async () => {
 		const session = await s.session("Robot");
 		const worker = await workerOf(session);
-		const state = (principal: P4Principal) =>
+		const state = (principal: PiRoamPrincipal) =>
 			worker.host.root(
 				async (ctx) => (await ctx.get(SessionStart, { session }, { readyTimeout: 500 })).state.value,
 				context,

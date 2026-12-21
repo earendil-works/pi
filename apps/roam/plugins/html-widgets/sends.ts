@@ -13,7 +13,7 @@ import {
 	type Host,
 	invalid,
 	type KindName,
-	type P4Principal,
+	type PiRoamPrincipal,
 	sessionOf,
 	until,
 	type Watchable,
@@ -28,7 +28,7 @@ import { tag } from "./own.ts";
 /** Where a send goes and what it reads: the widget as its caller sees it, and the objects the kind's factory got. */
 export type SendTarget = {
 	/** The server's host: the send is delivered as the server, which alone `SessionControl` admits. */
-	readonly host: Pick<Host<P4Principal>, "root">;
+	readonly host: Pick<Host<PiRoamPrincipal>, "root">;
 	readonly workspace: WorkspaceId;
 	readonly widget: WidgetId;
 	/** What the caller gets where they see the widget (`Gives`' answers): whether it lives there, and its name. */
@@ -45,7 +45,7 @@ export type SendTarget = {
 export async function sent(
 	{ host, workspace, widget, given, place }: SendTarget,
 	{ version, json, requestId }: { readonly version: number; readonly json: string; readonly requestId: string },
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<null> {
 	const principal = ctx.principal;
 	if (principal?.kind !== "person") throw forbidden("html-widgets: only a person's frame sends");

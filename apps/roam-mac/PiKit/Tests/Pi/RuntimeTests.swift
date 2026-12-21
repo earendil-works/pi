@@ -105,7 +105,7 @@ import Testing
 		fixture.done()
 	}
 
-	@Test func theCopyLandsUnderTheManifestsKeyAndAnswersItsBuildNodeAndP4() throws {
+	@Test func theCopyLandsUnderTheManifestsKeyAndAnswersItsBuildNodeAndPiRoam() throws {
 		let copy = try fixture.copy()
 		#expect(copy.key == (try fixture.key))
 		#expect(copy.directory.lastPathComponent == copy.key)
@@ -191,7 +191,7 @@ import Testing
 	}
 
 	@Test(arguments: ["build.json", "node/bin/node", "pi-roam/node_modules/@earendil-works/pi-roam/dist/pi-roam.js"])
-	func aManifestWithoutTheBuildNodeOrP4IsRefused(path: String) throws {
+	func aManifestWithoutTheBuildNodeOrPiRoamIsRefused(path: String) throws {
 		var files = Fixture.files
 		files[path] = nil
 		try fixture.writeManifest(files)

@@ -18,7 +18,7 @@ import {
 	defineFacet,
 	method,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	plugin,
 	type Reference,
 	Server,
@@ -108,17 +108,17 @@ const harnessStubs = defineFacet((host) => {
 const MCP = fileURLToPath(new URL("../", import.meta.url));
 
 /** The reports the stand-in received so far. */
-function reports(t: TestedPlugin<P4Principal>): Promise<readonly FileStatus[]> {
+function reports(t: TestedPlugin<PiRoamPrincipal>): Promise<readonly FileStatus[]> {
 	return t.root(async (ctx) => (await ctx.get(Switch, {})).reports({}, ctx), context);
 }
 
 /** Sets the stand-in's `missing`. */
-function setMissing(t: TestedPlugin<P4Principal>, value: boolean): Promise<unknown> {
+function setMissing(t: TestedPlugin<PiRoamPrincipal>, value: boolean): Promise<unknown> {
 	return t.root(async (ctx) => (await ctx.get(Switch, {})).setMissing(value, ctx), context);
 }
 
 describe("the worker's report (stand-in server)", () => {
-	let t: TestedPlugin<P4Principal>;
+	let t: TestedPlugin<PiRoamPrincipal>;
 
 	beforeEach(async () => {
 		t = await testPlugin(

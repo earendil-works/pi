@@ -6,7 +6,7 @@ import {
 	defineFacet,
 	type FacetHost,
 	type FacetSelf,
-	type P4Principal,
+	type PiRoamPrincipal,
 	Translations,
 } from "@earendil-works/pi-roam/v1";
 import { FolderIcon, useHeld } from "@earendil-works/pi-roam/v1/web";
@@ -45,7 +45,7 @@ function DefaultAppHold(): null {
 }
 
 /** Serves the page registries on `host` and contributes the things layer's own entries and texts through `self`. */
-export function servePageRegistries(host: FacetHost<P4Principal>, self: FacetSelf): void {
+export function servePageRegistries(host: FacetHost<PiRoamPrincipal>, self: FacetSelf): void {
 	host.serve(ThingPages, {
 		compose: (table, { report }) => collectedByKey(table, (page) => page.kind, report),
 	});

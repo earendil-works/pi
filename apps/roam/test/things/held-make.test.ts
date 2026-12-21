@@ -8,8 +8,8 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	isChordError,
-	type P4Principal,
 	type Party,
+	type PiRoamPrincipal,
 	type Reference,
 	type Source,
 	until,
@@ -45,8 +45,8 @@ async function mayMakeBoards(party: Party): Promise<void> {
 
 /** Runs `fn` as `principal` holding Team's `Workspace`. */
 function holding<T>(
-	principal: P4Principal,
-	fn: (ref: Reference<typeof Workspace>, ctx: Ctx<P4Principal>) => Promise<T>,
+	principal: PiRoamPrincipal,
+	fn: (ref: Reference<typeof Workspace>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 ): Promise<T> {
 	return w.host.root(
 		async (ctx) => fn(await ctx.get(Workspace, { workspace: team }, { readyTimeout: 500 }), ctx),
@@ -61,7 +61,7 @@ const boards = () => w.rows("places").filter((row) => row.workspace === team && 
 describe("a make through a held `Workspace`", () => {
 	it("makes as the holder where their `makes` offers the kind, and is refused `forbidden` where it offers nothing", async () => {
 		const id = await store.createPerson({ name: "Ada", madeBy: BY }, context);
-		const ada: P4Principal = { kind: "person", person: id, name: "Ada" };
+		const ada: PiRoamPrincipal = { kind: "person", person: id, name: "Ada" };
 		// A Viewer there: present, offered nothing to make.
 		await store.setRole(
 			{ workspace: team, party: { kind: "person", person: id }, role: "viewer", source: BY, by: BY },

@@ -11,7 +11,7 @@ import {
 	defineFacet,
 	keyedEntries,
 	type NativeWatchable,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	type TableItem,
 	untilAborted,
@@ -24,7 +24,7 @@ import {
 
 /** The stand-in: its facet, what is set, what each follower follows, and `set`, a change of the shell's variables. */
 export type ShellStandIn = {
-	readonly plugin: PluginFacet<P4Principal>;
+	readonly plugin: PluginFacet<PiRoamPrincipal>;
 	readonly held: Map<string, string>;
 	readonly followed: Map<string, readonly string[]>;
 	/** Sets variable `name` to `value` (`undefined`: unsets it) and tells its followers; settles once they took it. */
@@ -61,7 +61,7 @@ export function shellStandIn(): ShellStandIn {
 			followed.clear();
 			const registry = self.registry(ShellVariableFollowers);
 			const subscribers = new Map<string, Subscriber>();
-			const live = Promise.withResolvers<Ctx<P4Principal>>();
+			const live = Promise.withResolvers<Ctx<PiRoamPrincipal>>();
 			self.onLive(async (ctx) => {
 				live.resolve(ctx);
 				await untilAborted(ctx);

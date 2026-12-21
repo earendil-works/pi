@@ -25,7 +25,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	isChordError,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	type Reference,
 	type SessionId,
@@ -80,7 +80,7 @@ beforeEach(async () => {
 
 /** The kind server of SSH hosts, its runtime reading the config files through `config`. */
 async function sshServerOn(config: ServerConfig): Promise<KindServer<typeof SshHost>> {
-	const runtime: PluginFacet<P4Principal> = {
+	const runtime: PluginFacet<PiRoamPrincipal> = {
 		name: "pi.server",
 		facet: defineFacet((host) =>
 			host.serve(ServerRuntime, {
@@ -133,7 +133,7 @@ async function stored(thing: SshHostId) {
 }
 
 /** The machine's owner, as a principal. */
-async function owner(): Promise<Extract<P4Principal, { kind: "person" }>> {
+async function owner(): Promise<Extract<PiRoamPrincipal, { kind: "person" }>> {
 	const { person, name } = await machineOwner(k, context);
 	return { kind: "person", person, name };
 }
@@ -143,8 +143,8 @@ type Draft = Reference<typeof SshDraft>;
 
 /** Runs `fn` with `person`'s own `SshDraft` in `where` (Pi by default), of a make or of host `machine`'s Settings. */
 function drafting<T>(
-	person: P4Principal,
-	fn: (draft: Draft, ctx: Ctx<P4Principal>) => Promise<T>,
+	person: PiRoamPrincipal,
+	fn: (draft: Draft, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 	where: WorkspaceId = k.pi,
 	machine: SshHostId | "" = "",
 ): Promise<T> {
@@ -155,7 +155,7 @@ function drafting<T>(
 
 /** Makes an SSH host in `where` as `person`, with `signIn` (their staged handle) and `input`'s rest. */
 function makeAs(
-	person: Extract<P4Principal, { kind: "person" }>,
+	person: Extract<PiRoamPrincipal, { kind: "person" }>,
 	signIn: SignInChoice,
 	where: WorkspaceId = k.pi,
 	input: Omit<SshHostInput, "signIn"> = { address: ADDRESS, hostKeys: [HOST_KEY] },
@@ -445,10 +445,10 @@ describe("Test connection's rights", () => {
 		);
 		const redeemed = await k.things.redeemInvite({ link, name: "Gus" }, context);
 		if (redeemed.kind !== "made") throw new Error(`the guest's invite redeemed as ${redeemed.kind}`);
-		const gus: P4Principal = { kind: "person", person: redeemed.person, name: "Gus" };
+		const gus: PiRoamPrincipal = { kind: "person", person: redeemed.person, name: "Gus" };
 		const elsewhere = await k.workspace(ids.session("s9"));
 		const theirs = await makeAs(await owner(), { kind: "system" }, elsewhere);
-		const test = (person: P4Principal, machine: SshHostId | undefined, signIn: SignInChoice | undefined) =>
+		const test = (person: PiRoamPrincipal, machine: SshHostId | undefined, signIn: SignInChoice | undefined) =>
 			drafting(
 				person,
 				(draft, ctx) =>
@@ -640,7 +640,7 @@ describe("the workers' targets", () => {
 		const ann = await k.person("Ann", workspace);
 		const staged = await drafting(ann, (draft, ctx) => draft.stageManagedKey(ctx), workspace);
 		const box = await makeAs(ann, { kind: "managed", handle: staged.handle }, workspace);
-		const agent: P4Principal = { kind: "worker", session };
+		const agent: PiRoamPrincipal = { kind: "worker", session };
 		const target = await targetOf(session, workspace, box);
 		assert.deepEqual(
 			[target.host, target.user, target.port, target.hostKeyAlias],
@@ -648,7 +648,7 @@ describe("the workers' targets", () => {
 		);
 		assert.equal(await readFile(target.identityFile!, "utf8"), `${staged.publicKey}\n`, "the public key file");
 		assert.equal(target.identityAgent, agentPaths(dataDir).socket, "Pi's agent holds the key");
-		const hold = (principal: P4Principal) =>
+		const hold = (principal: PiRoamPrincipal) =>
 			k.host.root(async (ctx) => (await ctx.get(SshTargets, { workspace, machine: box })).release(), context, {
 				principal,
 			});

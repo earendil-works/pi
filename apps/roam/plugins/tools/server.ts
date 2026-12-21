@@ -16,7 +16,7 @@ import {
 	json,
 	method,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	queries,
 	query,
 	str,
@@ -102,7 +102,7 @@ const NONE: readonly CodingSwitch[] = [];
 const DEFAULTS: CodingValues = { maxLines: DEFAULT_MAX_LINES, maxBytes: DEFAULT_MAX_BYTES };
 
 /** Coding tools `codingTools`' switches off as stored now, in the kind's order (none: no row). */
-async function storedDisabled(codingTools: CodingToolsId, ctx: Ctx<P4Principal>): Promise<CodingSwitch[]> {
+async function storedDisabled(codingTools: CodingToolsId, ctx: Ctx<PiRoamPrincipal>): Promise<CodingSwitch[]> {
 	const store = await ctx.get(CodingToolsStore, {});
 	return (await store.disabled.ofCodingTools.page({ codingTools }, 1, ctx)).items[0] ?? [];
 }
@@ -170,7 +170,7 @@ export default defineFacet((host) => {
 });
 
 /** Serves the coding tools things' store on `host` (also what a test of an older store opens). */
-export function serveCodingToolsStore(host: FacetHost<P4Principal>): void {
+export function serveCodingToolsStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(CodingToolsStore, (_params, self) => {
 		const rows = self.table(Rows);
 		const policy = policySnapshot(self);
@@ -193,7 +193,7 @@ export function serveCodingToolsStore(host: FacetHost<P4Principal>): void {
 			from: CodingSwitch[],
 			disabled: CodingSwitch[],
 			values: CodingValues,
-			ctx: Ctx<P4Principal>,
+			ctx: Ctx<PiRoamPrincipal>,
 		) => {
 			tx.check(() =>
 				checkLocks(policy, CodingToolsKind.name, codingTools, [{ field: "disabled", from, to: disabled }], ctx),

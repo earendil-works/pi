@@ -26,7 +26,7 @@ import {
 	method,
 	obj,
 	openStore,
-	type P4Principal,
+	type PiRoamPrincipal,
 	Server,
 	type Static,
 	sqliteBackend,
@@ -73,7 +73,7 @@ let restored: TestServer;
 type Managed = WithTicks<typeof RadiusAccount.contract, ["manage"]>;
 
 /** Runs `fn` with the Radius thing on `t` held by its owner with Manage. */
-async function asOwner<T>(t: TestServer, fn: (account: Managed, ctx: Ctx<P4Principal>) => Promise<T>): Promise<T> {
+async function asOwner<T>(t: TestServer, fn: (account: Managed, ctx: Ctx<PiRoamPrincipal>) => Promise<T>): Promise<T> {
 	const owner = await machineOwner(t, context);
 	return t.host.root(
 		async (ctx) => {
@@ -89,7 +89,7 @@ async function asOwner<T>(t: TestServer, fn: (account: Managed, ctx: Ctx<P4Princ
 }
 
 /** The Radius thing's id, once seeded. */
-async function radiusThing(ctx: Ctx<P4Principal>): Promise<ThingId> {
+async function radiusThing(ctx: Ctx<PiRoamPrincipal>): Promise<ThingId> {
 	const one = await ctx.get(OneThing, { kind: RadiusAccount.name });
 	return until(one.thing, (thing) => thing !== "", within("the Radius thing", ctx));
 }
@@ -434,7 +434,7 @@ async function asVersion1(dataDir: string, state: Static<typeof StateV1>): Promi
 		db.close();
 	}
 	const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context);
-	const host: Host<P4Principal> = createHost<P4Principal>({
+	const host: Host<PiRoamPrincipal> = createHost<PiRoamPrincipal>({
 		address: Server(),
 		principal: { kind: "server" },
 		principalKey: callerKey,

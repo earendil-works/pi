@@ -5,7 +5,7 @@ import {
 	type Context,
 	checkValue,
 	type FacetHost,
-	type P4Principal,
+	type PiRoamPrincipal,
 	PluginError,
 	type Reference,
 	type ThingId,
@@ -30,12 +30,12 @@ import type { VaultSelection } from "./vault-selection.ts";
 import { type VaultOption, type VaultPosition, VaultSettings } from "./vault-settings.ts";
 
 /** Serves the owner's Vault screen. The recovery text never enters a traced method or a watchable. */
-export function serveVaultSettings(host: FacetHost<P4Principal>): void {
+export function serveVaultSettings(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(
 		VaultSettings,
 		(_params, principal, _admitted, self) => {
 			// admitOwner only admits a person with the live owner flag.
-			const { person } = principal as Extract<P4Principal, { kind: "person" }>;
+			const { person } = principal as Extract<PiRoamPrincipal, { kind: "person" }>;
 			const things = self.get(Things, {});
 			const records = self.get(ThingRecords, {});
 			const values = self.get(EncryptedValueStore, {});

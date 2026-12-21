@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	type Context,
 	BACKGROUND_CONTEXT as context,
-	type P4Principal,
+	type PiRoamPrincipal,
 	until,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
@@ -48,7 +48,7 @@ function keeper(reach: MachineKeep["reach"]): MachineKeep {
 }
 
 /** A transfer of `names` (`undefined`: no `*`) on This device in Pi started as `who` with `keep`. */
-function started(who: P4Principal, keep: MachineKeep, names: string | undefined): Promise<Started> {
+function started(who: PiRoamPrincipal, keep: MachineKeep, names: string | undefined): Promise<Started> {
 	return server.host.root(async (ctx) => {
 		const things = await ctx.get(Things, {});
 		const params = { workspace: pi, machine: device, ...(names === undefined ? {} : { "*": names }) };

@@ -3,7 +3,7 @@
 // are no more than the subtree's workspaces; else what `under` holds, by key. Neither read visits more than that many
 // index entries (and one) to decide.
 
-import type { Ctx, FacetHost, MessageData, P4Principal, QueryPage, ThingId } from "@earendil-works/pi-roam/v1";
+import type { Ctx, FacetHost, MessageData, PiRoamPrincipal, QueryPage, ThingId } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import type { ProviderId } from "@earendil-works/pi-roam/v1/providers";
 import { type Subtree, serveThingReferences } from "@earendil-works/pi-roam/v1/server";
@@ -17,7 +17,7 @@ import { AgentStore } from "./store.ts";
 type Tally = { readonly thing: ThingId; readonly what: MessageData; readonly count: number };
 
 /** Serves the sessions plugin's `ThingReferences` on `host`. */
-export function serveReferences(host: FacetHost<P4Principal>): void {
+export function serveReferences(host: FacetHost<PiRoamPrincipal>): void {
 	serveThingReferences(host, {
 		name: sessionsPlugin.id("choices"),
 		references: async (things, under, ctx) => {
@@ -39,7 +39,7 @@ const DEFAULTS = messages.message("choiceDefaults");
 export async function sessionChoices(
 	things: readonly ThingId[],
 	under: Subtree,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<readonly Tally[]> {
 	if (under.workspaces.size === 0) return [];
 	const store = await ctx.get(AgentStore, {});
@@ -85,7 +85,7 @@ export async function sessionChoices(
 export async function defaultsChoices(
 	things: readonly ThingId[],
 	under: Subtree,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<readonly Tally[]> {
 	if (under.workspaces.size === 0) return [];
 	const store = await ctx.get(DefaultsStore, {});

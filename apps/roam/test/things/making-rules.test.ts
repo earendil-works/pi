@@ -22,9 +22,9 @@ import {
 	type KindName,
 	mayMake,
 	NO_KIND,
-	type P4Principal,
 	type Party,
 	type PersonId,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	plugin,
 	type Reference,
@@ -100,7 +100,7 @@ const Preset = testNames.thing("preset", {
 });
 
 /** The making table's own kinds' plugin. */
-const MAKING: PluginFacet<P4Principal> = {
+const MAKING: PluginFacet<PiRoamPrincipal> = {
 	name: "test-making",
 	facet: defineFacet((host) => {
 		thingServer(host, Thread, { implement: () => ({}) });
@@ -119,7 +119,7 @@ let pi: WorkspaceId;
 let p: WorkspaceId;
 let s: WorkspaceId;
 let kim: {
-	readonly principal: P4Principal;
+	readonly principal: PiRoamPrincipal;
 	readonly party: Party;
 	readonly caller: { kind: "person"; person: PersonId };
 };
@@ -141,20 +141,20 @@ beforeEach(async () => {
 
 afterEach(() => w.close(context));
 
-const AGENTS = (): P4Principal => ({ kind: "worker", session: sessionOf(s) });
+const AGENTS = (): PiRoamPrincipal => ({ kind: "worker", session: sessionOf(s) });
 
 const role = (workspace: WorkspaceId, party: Party, given: Role) =>
 	store.setRole({ workspace, party, role: given, source: BY, by: BY }, context);
 
 /** What `principal` may make at `workspace`, and the refusal (code and message key, or "made") of making `kind` there. */
 function attempt(
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	workspace: WorkspaceId,
 	kind: KindName,
 	thing = true,
 ): Promise<{ readonly offered: boolean; readonly made: string }> {
 	return w.host.root(
-		async (ctx: Ctx<P4Principal>) => {
+		async (ctx: Ctx<PiRoamPrincipal>) => {
 			const ref = await ctx.get(Workspace, { workspace }, { readyTimeout: 500 });
 			await until(ref.makes!, (makes) => makes !== undefined, within("makes", ctx));
 			const offered = mayMake(ref.makes!.value, { name: kind });
@@ -330,7 +330,7 @@ describe("the making table (step 2's rows)", () => {
 
 	it("21-23: a quiet place hides every thing from above, override kinds' too; its own stay; a shown override applies", async () => {
 		const owner = await store.machineOwner({}, context);
-		const asOwner: P4Principal = { kind: "person", person: owner.person, name: owner.name };
+		const asOwner: PiRoamPrincipal = { kind: "person", person: owner.person, name: owner.name };
 		const notes = await store.make({ kind: Board.name, workspace: p, name: "Notes", input: {}, by: BY }, context);
 		const pisDefaults = await store.make(
 			{ kind: Defaults.name, workspace: pi, name: "Pi's", input: {}, by: BY },
@@ -346,7 +346,7 @@ describe("the making table (step 2's rows)", () => {
 		/** The owner's things at the quiet place: shown ones in the list's order (nearest last), and hidden ones. */
 		const things = () =>
 			w.host.root(
-				async (ctx: Ctx<P4Principal>) => {
+				async (ctx: Ctx<PiRoamPrincipal>) => {
 					const ref = await ctx.get(
 						ThingsList,
 						{ workspace: quiet, kind: NO_KIND, from: "" },
@@ -373,7 +373,7 @@ describe("the making table (step 2's rows)", () => {
 		assert.deepEqual(await things(), { shown: [fixture!.thing], hidden: [notes, pisDefaults].sort(), defaults: [] });
 		const hide = (workspace: WorkspaceId, shown: boolean) =>
 			w.host.root(
-				async (ctx: Ctx<P4Principal>) => {
+				async (ctx: Ctx<PiRoamPrincipal>) => {
 					const ref = await ctx.get(Workspace, { workspace }, { readyTimeout: 500 });
 					await until(ref.state, () => ref.hideThing !== undefined, within("Hide", ctx));
 					return ref.hideThing!({ thing: pisDefaults, shown }, ctx).then(
@@ -400,12 +400,12 @@ describe("the making table (step 2's rows)", () => {
 
 /** Makes `kind` named "New" in `workspace` as `principal` with `input`: its id, or the refusal's key. */
 function makeAs(
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	workspace: WorkspaceId,
 	ask: { readonly kind: KindName; readonly input: unknown },
 ): Promise<string> {
 	return w.host.root(
-		async (ctx: Ctx<P4Principal>) => {
+		async (ctx: Ctx<PiRoamPrincipal>) => {
 			const ref = await ctx.get(Workspace, { workspace }, { readyTimeout: 500 });
 			await until(ref.makes!, (makes) => makes !== undefined, within("makes", ctx));
 			return ref.makeWorkspace!({ ...ask, name: "New" }, ctx).then(
@@ -422,7 +422,7 @@ function makeAs(
 /** The last row of `kind` Kim's things list at `workspace` shows: the one that applies there. */
 async function applying(workspace: WorkspaceId, kind: KindName): Promise<ThingId | undefined> {
 	return w.host.root(
-		async (ctx: Ctx<P4Principal>) => {
+		async (ctx: Ctx<PiRoamPrincipal>) => {
 			const ref = await ctx.get(ThingsList, { workspace, kind, from: "" }, { readyTimeout: 500 });
 			(await ref.list.watch(ctx)).start(async () => {});
 			await until(ref.list, (list) => list !== undefined, within("the list", ctx));
@@ -644,7 +644,7 @@ describe("an additive kind (instructions' shape): any number per place", () => {
 		const listed = async () => {
 			let things: readonly string[] = [];
 			await w.host.root(
-				async (ctx: Ctx<P4Principal>) => {
+				async (ctx: Ctx<PiRoamPrincipal>) => {
 					const ref = await ctx.get(
 						ThingsList,
 						{ workspace: q, kind: Guide.name, from: "" },

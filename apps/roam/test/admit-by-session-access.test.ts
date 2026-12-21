@@ -14,7 +14,7 @@ import {
 	memoryLinkPair,
 	method,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	plugin,
 	type RefState,
 	Server,
@@ -39,9 +39,9 @@ const Chat = testNames.remote("chat", {
 	ticks: { read: { gives: ["doLook"] }, send: { gives: ["doSend", "read"] }, stop: { gives: ["doStop"] } },
 });
 
-const ANN: P4Principal = { kind: "person", person: ids.person("ann"), name: "Ann" };
+const ANN: PiRoamPrincipal = { kind: "person", person: ids.person("ann"), name: "Ann" };
 
-const hosts: Host<P4Principal>[] = [];
+const hosts: Host<PiRoamPrincipal>[] = [];
 
 afterEach(async () => {
 	for (const host of hosts.splice(0).reverse()) await host.close(context);
@@ -54,7 +54,7 @@ const Answers = testNames.registry<Answer, Answer>("answers", { version: 1 });
 /** A stand-in server serving `SessionAccess` with Ann's answer as `answer` sets it, and worker `s1` linked to it. */
 async function setUp() {
 	let answer: Writable<Answer> | undefined;
-	const server = createHost<P4Principal>({
+	const server = createHost<PiRoamPrincipal>({
 		address: Server(),
 		principal: { kind: "server" },
 		principalKey: callerKey,
@@ -80,7 +80,7 @@ async function setUp() {
 		],
 		context,
 	);
-	const worker = createHost<P4Principal>({
+	const worker = createHost<PiRoamPrincipal>({
 		address: Session({ session: ids.session("s1") }),
 		principal: { kind: "worker", session: ids.session("s1") },
 		principalKey: callerKey,

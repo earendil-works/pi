@@ -18,8 +18,8 @@ import type {
 	Contract,
 	KindName,
 	ManagedRow,
-	P4Principal,
 	PersonId,
+	PiRoamPrincipal,
 	ThingId,
 	ViewId,
 	WorkspaceId,
@@ -503,7 +503,7 @@ export type MakeIn = <C extends Contract, I, F>(
 
 /** `makeIn` (see `MakeIn`): holds the workspace for the call and releases it after. */
 export function useMakeIn(): MakeIn {
-	const host = useHost<P4Principal>();
+	const host = useHost<PiRoamPrincipal>();
 	return useCallback(
 		async (workspace: WorkspaceId, Kind: AnyKind, args: MakeFields<unknown>, context: Context) => {
 			const ref = await host.get(Workspace, { workspace }, context);

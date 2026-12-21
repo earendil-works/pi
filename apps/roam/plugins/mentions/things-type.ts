@@ -11,7 +11,7 @@ import {
 	type FacetSelf,
 	type IdOf,
 	isChordError,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	type ThingKind,
 } from "@earendil-works/pi-roam/v1";
@@ -32,7 +32,7 @@ export type ThingMentionWorker<K extends MentionableKind> = {
 	readonly expand?: (
 		ref: Reference<K["contract"]>,
 		budget: Budget,
-		ctx: Ctx<P4Principal>,
+		ctx: Ctx<PiRoamPrincipal>,
 	) => Promise<
 		| {
 				readonly kind: "expanded";
@@ -56,7 +56,7 @@ export function thingMention<K extends MentionableKind>(
 	parts: ThingMentionWorker<K> = {},
 ): void {
 	/** The thing `subject` names, opened for the call in `ctx` with a tick granted; `undefined` when it isn't. */
-	const opened = async ({ thing }: ThingSubject, ctx: Ctx<P4Principal>) => {
+	const opened = async ({ thing }: ThingSubject, ctx: Ctx<PiRoamPrincipal>) => {
 		try {
 			// A mention's thing is of its type's kind, or refused as one: `getThing` checks it.
 			const ref = await getThing(Kind, thing as IdOf<K>, ctx);

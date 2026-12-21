@@ -36,7 +36,7 @@ import {
 	KindName,
 	type MessageData,
 	type NativeWatchable,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	type Static,
 	type ThingId,
@@ -70,7 +70,7 @@ export const PolicyPush = thingsPlugin.local("policy-push", {
 export const STEP_DEADLINE = 60_000;
 
 /** Serves `PolicyPush` on `host`. */
-export function servePolicyPush(host: FacetHost<P4Principal>): void {
+export function servePolicyPush(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(PolicyPush, ({ kind }, self) => {
 		const store = self.get(ThingsStore, {});
 		const policy = policySnapshot(self);
@@ -147,12 +147,12 @@ type PusherSources = {
 	/** Whether a restore runs now (the restore gate's own word, set in the restore's first transaction). */
 	readonly restoring: () => boolean;
 	/** Runs `fn` under a scoped root of the server's host (its holds released at its end), cancelled with `context`. */
-	readonly root: <T>(fn: (ctx: Ctx<P4Principal>) => Promise<T>, context: Context) => Promise<T>;
+	readonly root: <T>(fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>, context: Context) => Promise<T>;
 	/**
 	 * The server's host, for what a step does at the store once it may have outlived this pusher (its references go
 	 * with the pusher's object, at the end of its drain).
 	 */
-	readonly host: () => Host<P4Principal>;
+	readonly host: () => Host<PiRoamPrincipal>;
 	/** Raises the wake though no input changed: a seed the step waits on was made while it converted. */
 	readonly missed: () => void;
 };
@@ -314,7 +314,7 @@ class Pusher {
 	 * for the waits before `apply`. The step is known to the store while it runs (its receipts are fenced by removals).
 	 * Throws when a field may succeed on a retry, or a hook threw, after recording, settling and reporting.
 	 */
-	async step(ctx: Ctx<P4Principal>, context: Context): Promise<void> {
+	async step(ctx: Ctx<PiRoamPrincipal>, context: Context): Promise<void> {
 		const { store } = this.#s;
 		if (this.#s.restoring()) return;
 		const registration = this.#s.registration();
@@ -373,7 +373,7 @@ class Pusher {
 	 * record that throws ends it as `s.failure`. `false` when it stopped short with nothing to settle or report (a
 	 * restore begun or a newer wake before `apply`). A newer wake's cancelling of a wait is thrown.
 	 */
-	async #push(s: Step, ctx: Ctx<P4Principal>, context: Context, host: Host<P4Principal>): Promise<boolean> {
+	async #push(s: Step, ctx: Ctx<PiRoamPrincipal>, context: Context, host: Host<PiRoamPrincipal>): Promise<boolean> {
 		const { store } = this.#s;
 		try {
 			s.converted = await this.#convert(s.hook, s.seed, s.inputs, context);
@@ -496,7 +496,7 @@ class Pusher {
 	 * Binds step `s`'s lock request `serial` to its seed and the converted values of its locked fields (the store gates a
 	 * released or held closed request again first, its attempt starting now).
 	 */
-	async #bind(s: Step, serial: number, ctx: Ctx<P4Principal>): Promise<void> {
+	async #bind(s: Step, serial: number, ctx: Ctx<PiRoamPrincipal>): Promise<void> {
 		const values: Record<string, unknown> = {};
 		for (const field of s.lock?.fields ?? []) {
 			const result = s.converted?.get(field);
@@ -511,7 +511,7 @@ class Pusher {
 	 * the store (the step's own when nothing was pushed), which the store judges against the bound values. A read the
 	 * store doesn't take (the deadline released the request meanwhile) is made again under a new gate.
 	 */
-	async #settle(s: Step, lock: NonNullable<Step["lock"]>, ctx: Ctx<P4Principal>, context: Context): Promise<void> {
+	async #settle(s: Step, lock: NonNullable<Step["lock"]>, ctx: Ctx<PiRoamPrincipal>, context: Context): Promise<void> {
 		const { store } = this.#s;
 		const settle = (
 			outcome: { kind: "failed"; why: MessageData } | { kind: "read"; read: Record<string, unknown> },
@@ -595,7 +595,7 @@ class Pusher {
 	 * Tells the store how each field the files set stands after a step of `generation` (`Things`' report of `pi.json`'s
 	 * values, `PolicyValuesView`), with why the lock isn't in force yet.
 	 */
-	async #report(generation: number, fields: ReadonlyMap<string, Reported>, ctx: Ctx<P4Principal>): Promise<void> {
+	async #report(generation: number, fields: ReadonlyMap<string, Reported>, ctx: Ctx<PiRoamPrincipal>): Promise<void> {
 		await this.#s.store.reportPush(
 			{ kind: this.#kind, generation, fields: Object.fromEntries(fields), why: this.#why },
 			ctx,
@@ -610,8 +610,8 @@ class Pusher {
 	async #record(
 		pushed: readonly { readonly field: string; readonly file: JsonValue }[],
 		generation: number,
-		host: Host<P4Principal>,
-		ctx: Ctx<P4Principal>,
+		host: Host<PiRoamPrincipal>,
+		ctx: Ctx<PiRoamPrincipal>,
 	): Promise<void> {
 		if (pushed.length === 0) return;
 		const values = Object.fromEntries(pushed.map(({ field, file }) => [field, file]));
@@ -623,7 +623,7 @@ class Pusher {
 	 * its attempt began (the gate's `since`) or a change of the gate; at the deadline the store fails it with the step's
 	 * last reason, only while that attempt is still being applied (a request gated again has a deadline of its own).
 	 */
-	async deadlines(ctx: Ctx<P4Principal>): Promise<void> {
+	async deadlines(ctx: Ctx<PiRoamPrincipal>): Promise<void> {
 		const { store } = this.#s;
 		for (;;) {
 			const gate = this.#s.policy.value?.gates.get(this.#kind);
@@ -662,9 +662,9 @@ function unescapedSegment(segment: string): string {
  * does at the store once it may have outlived its pusher, whose own references go with its object.
  */
 async function atStore<T>(
-	host: Host<P4Principal>,
-	fn: (things: Reference<typeof ThingsStore>, scoped: Ctx<P4Principal>) => Promise<T>,
-	ctx: Ctx<P4Principal>,
+	host: Host<PiRoamPrincipal>,
+	fn: (things: Reference<typeof ThingsStore>, scoped: Ctx<PiRoamPrincipal>) => Promise<T>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<T> {
 	return host.root(async (scoped) => fn(await scoped.get(ThingsStore, {}), scoped), withoutAbortSignal(ctx));
 }

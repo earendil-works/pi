@@ -15,7 +15,7 @@ import {
 	obj,
 	oneOf,
 	opt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Schema,
 	str,
 } from "@earendil-works/pi-roam/v1";
@@ -37,7 +37,7 @@ export const RadiusApi = radiusPlugin.local("api", {
 });
 
 /** Serves `RadiusApi` on `host`. */
-export function serveApi(host: FacetHost<P4Principal>): void {
+export function serveApi(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(RadiusApi, (_params, self) => {
 		const access = self.registry(RadiusAccess);
 		return {

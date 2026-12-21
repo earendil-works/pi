@@ -19,7 +19,7 @@ import {
 	epochOf,
 	type FacetHost,
 	invalid,
-	type P4Principal,
+	type PiRoamPrincipal,
 	ResetEntry,
 	until,
 } from "@earendil-works/pi-roam/v1";
@@ -36,7 +36,7 @@ import { SessionControl } from "./contract.ts";
 import { stopConversation, workEnded } from "./stop.ts";
 
 /** Serves `SessionControl` on a session's worker `host`. */
-export function serveSessionControl(host: FacetHost<P4Principal>): void {
+export function serveSessionControl(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(
 		SessionControl,
 		(_params, _principal, _admitted, self) => {
@@ -126,7 +126,7 @@ const SERVER: Admission<Record<string, never>> = allow({});
 const NOT_SERVER: Admission<never> = deny("sessions: a session's control takes the server only");
 
 /** `SessionControl`'s admission: the server, which decided whom it acts for; never a person or a worker. */
-const serverOnly: Admit<typeof SessionControl, P4Principal> = (_params, principal) =>
+const serverOnly: Admit<typeof SessionControl, PiRoamPrincipal> = (_params, principal) =>
 	constant(principal.kind === "server" ? SERVER : NOT_SERVER);
 
 /** Who sent an input, as its request ids are scoped: the person, the session, the conversation or the plugin. */

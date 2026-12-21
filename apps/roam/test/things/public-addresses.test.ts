@@ -12,7 +12,7 @@ import {
 	contribute,
 	defineFacet,
 	INVITE_PATH,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	PublicBase,
 	type Source,
@@ -45,9 +45,9 @@ afterEach(() => w?.close(context));
 function contributor(
 	name: string,
 	initial: PublicAddress | null,
-): { plugin: PluginFacet<P4Principal>; set(value: PublicAddress | null): void } {
+): { plugin: PluginFacet<PiRoamPrincipal>; set(value: PublicAddress | null): void } {
 	let writable: Writable<PublicAddress | null> | undefined;
-	const plugin: PluginFacet<P4Principal> = {
+	const plugin: PluginFacet<PiRoamPrincipal> = {
 		name,
 		facet: defineFacet((host) =>
 			contribute(host, `${name}.addresses`, (self) => {
@@ -60,7 +60,7 @@ function contributor(
 }
 
 /** Pi's id and its first person, an Admin there. */
-async function admin(): Promise<{ pi: WorkspaceId; principal: P4Principal }> {
+async function admin(): Promise<{ pi: WorkspaceId; principal: PiRoamPrincipal }> {
 	const store = await w!.host.get(ThingsStore, {}, context);
 	const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 	const person = await store.createPerson({ name: "Anna", madeBy: BY }, context);
@@ -72,7 +72,7 @@ async function admin(): Promise<{ pi: WorkspaceId; principal: P4Principal }> {
 }
 
 /** An invite link to `pi` as `principal` makes it. */
-function invite(pi: WorkspaceId, principal: P4Principal): Promise<string> {
+function invite(pi: WorkspaceId, principal: PiRoamPrincipal): Promise<string> {
 	return w!.host.root(
 		async (ctx) => {
 			const ref = await ctx.get(Workspace, { workspace: pi });
@@ -86,7 +86,7 @@ function invite(pi: WorkspaceId, principal: P4Principal): Promise<string> {
 
 /** `PublicBase`'s `member` as `principal` reads it, once it passes `done`. */
 function originUntil(
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	done: (origin: string | null) => boolean,
 	member: "base" | "host" = "base",
 ): Promise<string | null> {

@@ -19,7 +19,7 @@ import {
 	deny,
 	type FacetHost,
 	invalid,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type SessionId,
 	type Watchable,
 } from "@earendil-works/pi-roam/v1";
@@ -53,7 +53,7 @@ const ESC = 0x1b;
 const ESCAPE_PAUSE_MS = 100;
 
 /** Serves `TerminalTools` on `host`: for the session's own worker while the session is live. */
-export function serveTerminalTools(host: FacetHost<P4Principal>): void {
+export function serveTerminalTools(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(
 		TerminalTools,
 		({ session }, _principal, _admitted, self) => {
@@ -257,7 +257,7 @@ const ADMITTED: Admission<Record<string, never>> = allow({});
 /** `TerminalTools`' admission: session `session`'s own worker, while its agents are present there (live). */
 function admitOwnWorker(
 	{ session }: { readonly session: SessionId },
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	self: AdmitSelf,
 ): Watchable<Admission<Record<string, never>>> {
 	if (principal.kind !== "worker" || principal.session !== session) return constant(NOT_ITS_WORKER);

@@ -24,7 +24,7 @@ import {
 	type KindName,
 	lit,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	reportError,
 	type Self,
 	type SingletonHandle,
@@ -84,9 +84,9 @@ const MAKING: Place = { kind: "making" };
  */
 export type Keeping = {
 	readonly on: Watchable<boolean>;
-	setOn(on: boolean, ctx: Ctx<P4Principal>): Promise<null>;
-	writeSwitch(on: boolean, ctx: Ctx<P4Principal>): Promise<null>;
-	gone(thing: ThingId, ctx: Ctx<P4Principal>): Promise<null>;
+	setOn(on: boolean, ctx: Ctx<PiRoamPrincipal>): Promise<null>;
+	writeSwitch(on: boolean, ctx: Ctx<PiRoamPrincipal>): Promise<null>;
+	gone(thing: ThingId, ctx: Ctx<PiRoamPrincipal>): Promise<null>;
 };
 
 /**
@@ -95,12 +95,12 @@ export type Keeping = {
  * now), `what` naming it in reports.
  */
 export function keepOne(
-	self: Self<P4Principal>,
+	self: Self<PiRoamPrincipal>,
 	kept: SingletonHandle<Kept>,
 	field: AccountSwitch,
 	kind: KindName,
 	what: string,
-	make: (ctx: Ctx<P4Principal>) => Promise<ThingId | undefined>,
+	make: (ctx: Ctx<PiRoamPrincipal>) => Promise<ThingId | undefined>,
 ): Keeping {
 	const access = self.registry(RadiusAccess);
 	const things = self.get(Things, {});
@@ -110,7 +110,7 @@ export function keepOne(
 	let line: Promise<unknown> = Promise.resolve();
 
 	/** Changes the document by `change`, refused at its commit while a lock keeps the switch (`field`) as it is. */
-	const write = (change: { on?: boolean; place?: Place }, ctx: Ctx<P4Principal>) =>
+	const write = (change: { on?: boolean; place?: Place }, ctx: Ctx<PiRoamPrincipal>) =>
 		self.tx(async (tx) => {
 			const draft = await tx.draft(kept);
 			const from = draft.on;
@@ -124,7 +124,7 @@ export function keepOne(
 	 * Clears the place of thing `thing` (gone) and turns the switch off, so it isn't made again; while a lock keeps the
 	 * switch on, the place alone, if it still names `thing`: a pass makes it again (answers whether it was locked).
 	 */
-	const forget = async (thing: ThingId, ctx: Ctx<P4Principal>): Promise<boolean> => {
+	const forget = async (thing: ThingId, ctx: Ctx<PiRoamPrincipal>): Promise<boolean> => {
 		try {
 			await write({ on: false, place: NONE }, ctx);
 			return false;
@@ -141,7 +141,7 @@ export function keepOne(
 	 * Puts the place back as made with thing `thing` after its removal was refused while going: the switch on too (a
 	 * refusal of the place, an archived one), or, while a lock keeps the switch as it is, the place alone.
 	 */
-	const keepMade = async (thing: ThingId, ctx: Ctx<P4Principal>) => {
+	const keepMade = async (thing: ThingId, ctx: Ctx<PiRoamPrincipal>) => {
 		const now = kept.value.place;
 		if (now.kind !== "going" || now.thing !== thing) return;
 		const made: Place = { kind: "made", thing };
@@ -154,7 +154,7 @@ export function keepOne(
 	};
 
 	/** Deletes the plugin's thing `thing`; none is the plugin's once it is gone (unless another is meanwhile). */
-	const removeOne = async (thing: ThingId, ctx: Ctx<P4Principal>) => {
+	const removeOne = async (thing: ThingId, ctx: Ctx<PiRoamPrincipal>) => {
 		await things.remove({ thing }, ctx);
 		const { place } = kept.value;
 		if (place.kind === "going" && place.thing === thing) await write({ place: NONE }, ctx);
@@ -165,7 +165,7 @@ export function keepOne(
 	 * being made, or its deletion's word lost) is deleted by hand (the switch off) when it was made, and none when it was
 	 * going; one still there while going (its deletion didn't finish) is deleted again.
 	 */
-	const reconcile = async (ctx: Ctx<P4Principal>) => {
+	const reconcile = async (ctx: Ctx<PiRoamPrincipal>) => {
 		const { place } = kept.value;
 		if (place.kind !== "made" && place.kind !== "going") return;
 		if ((await things.nameOf({ thing: place.thing }, ctx)) !== null) {
@@ -180,7 +180,7 @@ export function keepOne(
 	 * Removes thing `thing`, going; refused (a lock keeping it came in after the switch turned off, or its place is
 	 * archived), the place is made again and the refusal thrown: an owner turning the switch off learns why.
 	 */
-	const removeGoing = async (thing: ThingId, ctx: Ctx<P4Principal>) => {
+	const removeGoing = async (thing: ThingId, ctx: Ctx<PiRoamPrincipal>) => {
 		try {
 			await removeOne(thing, ctx);
 		} catch (error) {
@@ -193,7 +193,7 @@ export function keepOne(
 	 * Makes the plugin's thing and claims the one its make answers (none made: none); a failed make leaves none, for the
 	 * next pass.
 	 */
-	const makeOne = async (ctx: Ctx<P4Principal>) => {
+	const makeOne = async (ctx: Ctx<PiRoamPrincipal>) => {
 		await write({ place: MAKING }, ctx);
 		let thing: ThingId | undefined;
 		try {
@@ -208,7 +208,7 @@ export function keepOne(
 	};
 
 	/** Makes Pi follow the switch: on and connected, one thing; off, none of the plugin's; nothing while closed. */
-	const follow = async (ctx: Ctx<P4Principal>) => {
+	const follow = async (ctx: Ctx<PiRoamPrincipal>) => {
 		if (!open.value) return;
 		await reconcile(ctx);
 		const { on, place } = kept.value;
@@ -234,13 +234,13 @@ export function keepOne(
 	 * thing is kept, as device policy says; a restart finding it going does the same), nor one its context's end cut
 	 * short.
 	 */
-	const unawaited = (failed: string, ctx: Ctx<P4Principal>, job = () => follow(ctx)) =>
+	const unawaited = (failed: string, ctx: Ctx<PiRoamPrincipal>, job = () => follow(ctx)) =>
 		inLine(job).catch((error: unknown) => {
 			if (ctx.abortSignal?.aborted !== true && !isKeptRefusal(error)) reportError(failed, error, ctx);
 		});
 
 	// The access's first value (the start), each change (a connect) and the effects opening: a pass.
-	const passFor = (ctx: Ctx<P4Principal>) => unawaited(`radius: the ${what} was not made`, ctx);
+	const passFor = (ctx: Ctx<PiRoamPrincipal>) => unawaited(`radius: the ${what} was not made`, ctx);
 	self.on(access, (_call, ctx) => passFor(ctx));
 	self.on(open, ({ value }, ctx) => (value ? passFor(ctx) : undefined));
 	/**
@@ -248,7 +248,7 @@ export function keepOne(
 	 * meanwhile), only while the switch is on and no thing is the plugin's. It never carries out a switch-off: that is
 	 * its own pass's, so whoever turned the switch hears how it went.
 	 */
-	const retryMake = (ctx: Ctx<P4Principal>) =>
+	const retryMake = (ctx: Ctx<PiRoamPrincipal>) =>
 		unawaited(`radius: the ${what} was not made`, ctx, async () => {
 			const { on, place } = kept.value;
 			if (on && (place.kind === "none" || place.kind === "making")) await follow(ctx);

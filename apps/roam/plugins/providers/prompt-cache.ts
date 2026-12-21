@@ -1,7 +1,7 @@
 // A model provider's prompt cache settings changed on the server (`ModelProviderV4`'s `setPromptCache`), for the
 // built-in kinds' store and for a kind that keeps them as a thing value.
 
-import type { Ctx, P4Principal, ThingValueAt } from "@earendil-works/pi-roam/v1";
+import type { Ctx, PiRoamPrincipal, ThingValueAt } from "@earendil-works/pi-roam/v1";
 import type { PromptCache, PromptCacheChange } from "./contract.ts";
 
 /** `current` with `change`'s fields given, the others kept. */
@@ -13,7 +13,7 @@ export function changedPromptCache(current: PromptCache, change: PromptCacheChan
 export async function setPromptCache(
 	value: ThingValueAt<PromptCache>,
 	change: PromptCacheChange,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<PromptCache> {
 	let committed: PromptCache | undefined;
 	await value.update((current) => {

@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 } from "@earendil-works/pi-roam/v1";
 import { ids, type TestedPlugin, testPlugin } from "@earendil-works/pi-roam/v1/testing";
@@ -34,7 +34,7 @@ const ROOT = fileURLToPath(new URL("../", import.meta.url));
  * What the harness plugin gives the worker's other plugins: the kinds' parts' registries, the session's settings and
  * harness (none).
  */
-const STUBS: readonly PluginFacet<P4Principal>[] = [
+const STUBS: readonly PluginFacet<PiRoamPrincipal>[] = [
 	{
 		name: "pi.harness",
 		facet: defineFacet((host) => {
@@ -45,7 +45,7 @@ const STUBS: readonly PluginFacet<P4Principal>[] = [
 	},
 ];
 
-let tested: TestedPlugin<P4Principal>;
+let tested: TestedPlugin<PiRoamPrincipal>;
 
 before(async () => {
 	tested = await testPlugin(ROOT, { kind: "worker", session: ids.session("s1"), stubs: STUBS }, context);

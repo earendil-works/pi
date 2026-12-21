@@ -17,8 +17,8 @@ import {
 	isChordError,
 	NO_THING,
 	NO_TIME,
-	type P4Principal,
 	type Party,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	partyKey,
 	plugin,
@@ -66,7 +66,7 @@ const Poll = forums.thing("poll", {
 });
 
 /** The thread's and the poll's plugin. */
-const THREADS: PluginFacet<P4Principal> = {
+const THREADS: PluginFacet<PiRoamPrincipal> = {
 	name: "p4-test-threads",
 	facet: defineFacet((host) => {
 		thingServer(host, Thread, { implement: () => ({}) });

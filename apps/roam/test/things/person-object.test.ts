@@ -10,9 +10,9 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	type GroupId,
-	type P4Principal,
 	Person,
 	type PersonId,
+	type PiRoamPrincipal,
 	type Reference,
 	type Source,
 	until,
@@ -27,7 +27,7 @@ const SHARE: Source = { kind: "thing", thing: ids.thing("a-share") };
 
 let w: World;
 let store: Reference<typeof ThingsStore>;
-let owner: Extract<P4Principal, { kind: "person" }>;
+let owner: Extract<PiRoamPrincipal, { kind: "person" }>;
 
 beforeEach(async () => {
 	w = await world(context);
@@ -39,15 +39,15 @@ beforeEach(async () => {
 afterEach(() => w.close(context));
 
 /** A person made by `madeBy`; their principal. */
-async function person(name: string, madeBy: Source = BY): Promise<Extract<P4Principal, { kind: "person" }>> {
+async function person(name: string, madeBy: Source = BY): Promise<Extract<PiRoamPrincipal, { kind: "person" }>> {
 	return { kind: "person", person: await store.createPerson({ name, madeBy }, context), name };
 }
 
 /** Runs `fn` as `principal` holding person `person`, its groups followed (as a page showing them follows them). */
 function holding<T>(
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	person: PersonId,
-	fn: (ref: Reference<typeof Person>, ctx: Ctx<P4Principal>) => Promise<T>,
+	fn: (ref: Reference<typeof Person>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 ): Promise<T> {
 	return w.host.root(
 		async (ctx) => {

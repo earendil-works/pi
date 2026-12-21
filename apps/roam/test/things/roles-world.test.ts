@@ -16,8 +16,8 @@ import {
 	BACKGROUND_CONTEXT as context,
 	type FollowObserver,
 	NO_KIND,
-	type P4Principal,
 	type Party,
+	type PiRoamPrincipal,
 	type Reference,
 	type Source,
 	sessionOf,
@@ -267,9 +267,9 @@ describe("through the store", () => {
 		(await store.workspaces.one.page({ workspace }, 1, context)).items[0]!.private;
 
 	/** `principal`'s things list at `workspace` (kept order: nearest last). */
-	function listed(principal: P4Principal, workspace: WorkspaceId): Promise<readonly ThingListRow[]> {
+	function listed(principal: PiRoamPrincipal, workspace: WorkspaceId): Promise<readonly ThingListRow[]> {
 		return w.host.root(
-			async (ctx: Ctx<P4Principal>) => {
+			async (ctx: Ctx<PiRoamPrincipal>) => {
 				const ref = await ctx.get(ThingsList, { workspace, kind: NO_KIND, from: "" }, { readyTimeout: 500 });
 				(await ref.list.watch(ctx)).start(async () => {});
 				await until(ref.list, (list) => list !== undefined, within("the list", ctx));
@@ -326,7 +326,7 @@ describe("through the store", () => {
 		const here = await make(session, "Here");
 		const closed = await make(session, "Closed");
 		await role(session, agents, "none", closed);
-		const worker: P4Principal = { kind: "worker", session: sessionOf(session) };
+		const worker: PiRoamPrincipal = { kind: "worker", session: sessionOf(session) };
 		assert.deepEqual(
 			(await listed(worker, session)).map(({ thing }) => thing),
 			[above, here],
@@ -339,7 +339,7 @@ describe("through the store", () => {
 		const s = await plain(p, "S");
 		const person = await store.createPerson({ name: "Kim", madeBy: BY }, context);
 		const kim: Party = { kind: "person", person };
-		const asKim: P4Principal = { kind: "person", person, name: "Kim" };
+		const asKim: PiRoamPrincipal = { kind: "person", person, name: "Kim" };
 		const group = await store.makeGroup({ name: "G", managedBy: { kind: "people" } }, context);
 		await store.addToGroup({ group, person, source: BY }, context);
 		const notebook = await make(p, "N");
@@ -366,7 +366,7 @@ describe("through the store", () => {
 		const p = await plain(pi, "P");
 		const s = await plain(p, "S");
 		const owner = await store.machineOwner({}, context);
-		const asOwner: P4Principal = { kind: "person", person: owner.person, name: owner.name };
+		const asOwner: PiRoamPrincipal = { kind: "person", person: owner.person, name: owner.name };
 		const notes = await make(p, "Notes");
 		const pisDefaults = await make(pi, "Pi's Defaults", Defaults.name);
 		const tools = await make(pi, "Coding tools", Tools.name);

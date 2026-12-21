@@ -474,14 +474,14 @@ describe("a file attached in the composer", { skip: BROWSER_SKIP }, () => {
 			await backspace(w);
 			await browser.wait(`document.querySelector(${JSON.stringify(`${FIELD} [data-selected]`)}) !== null`);
 			assert.equal(
-				await browser.evaluate<boolean>("window.heldUploads[0].request.p4Aborted === true"),
+				await browser.evaluate<boolean>("window.heldUploads[0].request.piRoamAborted === true"),
 				false,
 				"selected, it goes on",
 			);
 			await backspace(w);
 			await browser.wait(`document.querySelector(${JSON.stringify(chip)}) === null`);
 			// Its request aborted with the chip: released, it is not sent, and nothing lands.
-			await browser.wait("window.heldUploads[0].request.p4Aborted === true");
+			await browser.wait("window.heldUploads[0].request.piRoamAborted === true");
 			await browser.evaluate("window.releaseUploads()");
 			assert.deepEqual((await uploaded(w)).names, [], "a cancelled upload lands nothing");
 			noErrors(w);

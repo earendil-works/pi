@@ -12,7 +12,7 @@ import {
 	lit,
 	method,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	SessionId,
 	union,
@@ -68,7 +68,7 @@ type Ticket = Ticketed & {
 const CONNECT_FAILED = messages.message("connectFailed");
 
 /** Serves `RadiusChannels` and `RadiusHolder` on `host`. */
-export function serveChannels(host: FacetHost<P4Principal>): void {
+export function serveChannels(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(RadiusHolder, ({ workspace, machine, session }, self) => {
 		const caller = { kind: "agent", session } as const;
 		const answers = givesTo(self, workspace, caller);
@@ -79,7 +79,7 @@ export function serveChannels(host: FacetHost<P4Principal>): void {
 		const access = self.registry(RadiusAccess);
 		const store = self.get(RadiusStore, {});
 		// The object's own context while it is live: what channels open and agents' Work is followed under.
-		const live = Promise.withResolvers<Ctx<P4Principal>>();
+		const live = Promise.withResolvers<Ctx<PiRoamPrincipal>>();
 		const tickets = new Map<string, Ticket>();
 		// Each agent ticket's follow of its Work, ended when the ticket goes.
 		const stops = new Map<string, AbortController>();

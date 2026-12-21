@@ -10,7 +10,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import {
 	BACKGROUND_CONTEXT,
 	type Ctx,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	until,
 	uuidv7,
@@ -41,7 +41,7 @@ export async function walkedAdd<T>(
 	board: BoardId,
 	items: readonly NewItem[],
 	add: () => Promise<T>,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<T> {
 	const { here, point, sketch } = sketcher;
 	if (here === undefined || point === undefined || sketch === undefined) return add();

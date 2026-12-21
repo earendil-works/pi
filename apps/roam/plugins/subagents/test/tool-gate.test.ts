@@ -11,7 +11,7 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	until,
 	type WorkspaceId,
 	withTicks,
@@ -32,7 +32,7 @@ const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const S1 = ids.session("s1");
 
 /** Session s1's worker: who holds the agents' things. */
-const WORKER: P4Principal = { kind: "worker", session: S1 };
+const WORKER: PiRoamPrincipal = { kind: "worker", session: S1 };
 
 /** The subagents plugin's server facet and the things plugin's on a test host. */
 type World = Awaited<ReturnType<typeof world>>;
@@ -86,7 +86,7 @@ async function switchTo(enabled: boolean): Promise<void> {
 }
 
 /** Runs `fn` with Pi's subagent tools held as s1's worker, as the holding hands them to the part. */
-function holding<T>(fn: (held: HeldSubagentTools, ctx: Ctx<P4Principal>) => Promise<T>): Promise<T> {
+function holding<T>(fn: (held: HeldSubagentTools, ctx: Ctx<PiRoamPrincipal>) => Promise<T>): Promise<T> {
 	return n.holding(WORKER, s1, pi, (ref, ctx) => {
 		// A kind's contract is remote, so its reference has `granted`, as the holding reads it.
 		const { granted } = ref as unknown as { readonly granted: ReadonlySet<string> };

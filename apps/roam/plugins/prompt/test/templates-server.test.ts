@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import {
 	BACKGROUND_CONTEXT as context,
 	isChordError,
-	type P4Principal,
+	type PiRoamPrincipal,
 	until,
 	Workspace,
 	type WorkspaceId,
@@ -30,7 +30,7 @@ const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const PROMPT = ids.plugin("pi.prompt");
 
 /** The session's agent of workspace `s1`. */
-const AGENT: P4Principal = { kind: "worker", session: ids.session("s1") };
+const AGENT: PiRoamPrincipal = { kind: "worker", session: ids.session("s1") };
 
 /** What Read grants: the tick and the switches it gives. */
 const READ = ["project", "read", "user"];
@@ -52,7 +52,7 @@ async function stored(thing: string) {
  * What `principal` gets making prompt templates in `workspace` through it, once the place offers a make: the new thing's id, or
  * `"refused <key>"` (the refusal's message key).
  */
-function makeAs(principal: P4Principal, workspace: WorkspaceId): Promise<string> {
+function makeAs(principal: PiRoamPrincipal, workspace: WorkspaceId): Promise<string> {
 	return n.host.root(
 		async (ctx) => {
 			const ref = await ctx.get(Workspace, { workspace });

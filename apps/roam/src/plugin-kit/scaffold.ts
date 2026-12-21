@@ -24,7 +24,7 @@ import { parseSource } from "../plugin-sources/source.ts";
 import { newPluginProblems } from "./input.ts";
 import {
 	derivedTitle,
-	type P4Source,
+	type PiRoamSource,
 	RECIPE_FILES,
 	RECIPE_FOLDER,
 	type RecipeFile,
@@ -39,7 +39,7 @@ import {
 export async function scaffoldPlugin(
 	request: NewPluginArgs,
 	home: string,
-	p4: P4Source,
+	p4: PiRoamSource,
 	avoid: readonly string[],
 	context: Context,
 ): Promise<MadePlugin> {

@@ -8,7 +8,7 @@ import { afterEach, describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	plugin,
 } from "@earendil-works/pi-roam/v1";
@@ -22,7 +22,7 @@ const probe = plugin("x-modal-route-view");
 const ONE = probe.modalRoute("one");
 const TWO = probe.modalRoute("two");
 
-const modalRoutes: PluginFacet<P4Principal> = {
+const modalRoutes: PluginFacet<PiRoamPrincipal> = {
 	name: "x-modal-route-view",
 	facet: defineFacet((_host, self) => {
 		modalRouteView(self, { id: ONE, component: () => null });

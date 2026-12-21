@@ -16,7 +16,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	type FolderPath,
 	idOf,
-	type P4Principal,
+	type PiRoamPrincipal,
 	pathParts,
 	type SessionId,
 	sessionOf,
@@ -87,12 +87,12 @@ function made({ model, location }: { model?: ModelChoice; location?: LocationInp
 }
 
 /** Runs `fn` as the owner, over a link signed in as them, as their page does. */
-async function asOwner<T>(fn: (ctx: Ctx<P4Principal>) => Promise<T>): Promise<T> {
+async function asOwner<T>(fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>): Promise<T> {
 	return (await t.client(owner, context)).root(fn, context);
 }
 
 /** Session `session`'s agent thing, held as the owner in `ctx`. */
-async function agentOf(session: SessionId, ctx: Ctx<P4Principal>) {
+async function agentOf(session: SessionId, ctx: Ctx<PiRoamPrincipal>) {
 	const things = await ctx.get(ThingsList, { workspace: session, kind: AgentKind.name, from: "" });
 	const [row] = (await until(things.list, (list) => list.rows.length > 0, within("A's row", ctx))).rows;
 	return ctx.get(AgentKind.contract, { workspace: session, thing: idOf(AgentKind, row!)! });

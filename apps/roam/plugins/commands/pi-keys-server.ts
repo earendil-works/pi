@@ -14,7 +14,7 @@ import {
 	contribute,
 	deny,
 	type FacetHost,
-	type P4Principal,
+	type PiRoamPrincipal,
 } from "@earendil-works/pi-roam/v1";
 import {
 	admitOwner,
@@ -34,7 +34,7 @@ type KeysState = ConfigState<Record<string, unknown>, Record<string, unknown>>;
 type KeysLayer = LayerRead<Record<string, unknown>>;
 
 /** Serves the file's objects on `host` (the facet contributes its declaration, `KeybindingsFile`). */
-export function servePiKeys(host: FacetHost<P4Principal>): void {
+export function servePiKeys(host: FacetHost<PiRoamPrincipal>): void {
 	// Host-lifetime: each generation reported, also while no page holds the keys.
 	contribute(host, KEYS_REPORTER, (own) => {
 		const file = configFile(own, KeybindingsFile);

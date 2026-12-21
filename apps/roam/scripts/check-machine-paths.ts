@@ -67,10 +67,10 @@ const OS_FILE_SYSTEM = {
 type Finding = { readonly file: string; readonly line: number; readonly rule: string; readonly text: string };
 
 /** p4's own folder: what the guard checks when no folder is named. */
-const P4 = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const ROAM = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
 /** The folders named, or p4's own. */
-const FOLDERS = process.argv.length > 2 ? process.argv.slice(2).map((folder) => resolve(folder)) : [P4];
+const FOLDERS = process.argv.length > 2 ? process.argv.slice(2).map((folder) => resolve(folder)) : [ROAM];
 
 const findings: Finding[] = [];
 

@@ -14,7 +14,7 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	idOf,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type SessionId,
 	sessionOf,
 	ThingsList,
@@ -68,12 +68,12 @@ before(async () => {
 after(() => t?.close(context));
 
 /** Runs `fn` as the owner (the session's maker), over a link signed in as them. */
-async function asOwner<T>(fn: (ctx: Ctx<P4Principal>) => Promise<T>): Promise<T> {
+async function asOwner<T>(fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>): Promise<T> {
 	return (await t.client(owner, context)).root(fn, context);
 }
 
 /** The session's main conversation's feed, held as the owner in `ctx`. */
-async function mainFeed(ctx: Ctx<P4Principal>) {
+async function mainFeed(ctx: Ctx<PiRoamPrincipal>) {
 	const things = await ctx.get(ThingsList, { workspace: session, kind: AgentKind.name, from: "" });
 	const [row] = (await until(things.list, (list) => list.rows.length > 0, within("A's row", ctx))).rows;
 	const agent = await ctx.get(AgentKind.contract, { workspace: session, thing: idOf(AgentKind, row!)! });

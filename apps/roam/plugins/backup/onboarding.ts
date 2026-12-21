@@ -31,7 +31,7 @@ import {
 	method,
 	obj,
 	opt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	PluginError,
 	type Problem,
 	type Reference,
@@ -103,7 +103,7 @@ type Running = {
 };
 
 /** Serves `Onboarding` on `host`. */
-export function serveOnboarding(host: FacetHost<P4Principal>): void {
+export function serveOnboarding(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(Onboarding, (_params, self) => {
 		const things = self.get(Things, {});
 		const targets = self.registry(BackupTargets);
@@ -231,7 +231,7 @@ async function restoreOn(
 	things: Reference<typeof Things>,
 	parts: RestoreParts,
 	{ target, device, key }: { readonly target: TargetChoice; readonly device: string; readonly key?: string },
-	root: Ctx<P4Principal>,
+	root: Ctx<PiRoamPrincipal>,
 ): Promise<void> {
 	const { own, dataDir } = parts;
 	// The old Pi's key file the restore wrote, once written: removed again if the restore fails before its mark.
@@ -305,7 +305,7 @@ async function restoreOn(
  * removes again (`removeStaged`).
  */
 async function stageKey(
-	root: Ctx<P4Principal>,
+	root: Ctx<PiRoamPrincipal>,
 	dataDir: string,
 	key: string,
 	context: Context,
@@ -326,7 +326,7 @@ async function stageKey(
  * Removes what a restore staged in `dataDir`, unmarked, and the old Pi's key file it wrote (`written`, through the
  * secrets plugin, held under `root`); a failure is reported (the next start drops a leftover staging folder).
  */
-async function removeStaged(dataDir: string, written: ThingId | null, root: Ctx<P4Principal>): Promise<void> {
+async function removeStaged(dataDir: string, written: ThingId | null, root: Ctx<PiRoamPrincipal>): Promise<void> {
 	await rm(stagedDir(dataDir), { recursive: true, force: true }).catch((removing: unknown) =>
 		reportError("backup: what a failed restore staged could not be removed", removing, BACKGROUND_CONTEXT),
 	);

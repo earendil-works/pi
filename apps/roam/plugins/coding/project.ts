@@ -3,7 +3,7 @@
 // so a session made in the project starts in its folder: the one thing a project comes with. The maker must still use
 // that machine at the commit, and the model must be one a new session's agents there are offered.
 
-import { type Ctx, type FacetHost, forbidden, type P4Principal } from "@earendil-works/pi-roam/v1";
+import { type Ctx, type FacetHost, forbidden, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { callerOf, OneThing, type Requirement, Things, workspaceServer } from "@earendil-works/pi-roam/v1/server";
 import {
@@ -18,7 +18,7 @@ import { Project } from "./contract.ts";
 import { messages } from "./messages.ts";
 
 /** Serves the project workspace kind on `host`. */
-export function serveProject(host: FacetHost<P4Principal>): void {
+export function serveProject(host: FacetHost<PiRoamPrincipal>): void {
 	workspaceServer(host, Project, {
 		making: async ({ parent, input, by }, ctx) => {
 			const above = await nearestDefaults(parent, ctx);
@@ -59,7 +59,7 @@ export function serveProject(host: FacetHost<P4Principal>): void {
  * This device's machine (Pi's `pi.environments.this-device`), refused when there is none to start a
  * project on.
  */
-async function thisDevice(ctx: Ctx<P4Principal>): Promise<MachineId> {
+async function thisDevice(ctx: Ctx<PiRoamPrincipal>): Promise<MachineId> {
 	const device = (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value;
 	if (device === "") throw forbidden("coding: no machine for the project", { message: messages.message("noMachine") });
 	// This device's one thing implements the machine interface.

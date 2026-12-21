@@ -8,7 +8,7 @@ import {
 	type Ctx,
 	isChordError,
 	type NativeWatchable,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	until,
 } from "@earendil-works/pi-roam/v1";
@@ -50,7 +50,7 @@ async function templateAt(
 	name: string,
 	held: NativeWatchable<Holding | undefined | null>,
 	at: ExpandAt,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<{ readonly path: string; readonly env: ToolsAt["env"] } | undefined> {
 	const switches = heldSwitches(held, TemplatesKind);
 	if (switches === undefined) return undefined;

@@ -18,7 +18,7 @@ import {
 	configReportLines,
 	BACKGROUND_CONTEXT as context,
 	isChordError,
-	type P4Principal,
+	type PiRoamPrincipal,
 	until,
 } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
@@ -53,7 +53,7 @@ async function started(): Promise<void> {
 
 /** The changes `principal` reads, held, once both layers are `expected`. */
 async function keysAre(
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	expected: { readonly keys: StoredChanges; readonly admin: StoredChanges },
 ): Promise<void> {
 	const ref = await (await t.client(principal, context)).get(PiKeys, {}, context);

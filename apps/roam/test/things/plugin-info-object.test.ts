@@ -12,7 +12,7 @@ import {
 	defineFacet,
 	isChordError,
 	OffPlugins,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	PluginInfo,
 	type PluginName,
@@ -30,7 +30,7 @@ import { type World, world } from "./world.ts";
 /** The judged discovery the test's runtime serves. */
 const discovery = new FollowedValue<DiscoveryRows>({ plugins: [], problems: [] });
 let w: World;
-let leo: P4Principal;
+let leo: PiRoamPrincipal;
 
 /** A row of folder `folder` whose manifest names `name`, with its verdict and switch. */
 function row(
@@ -63,7 +63,7 @@ function row(
 }
 
 /** The base's runtime as far as these objects read it: the machine, the judged discovery and its `byName`. */
-const RUNTIME: PluginFacet<P4Principal> = {
+const RUNTIME: PluginFacet<PiRoamPrincipal> = {
 	name: "pi.server",
 	facet: defineFacet((host) =>
 		host.serve(ServerRuntime, {
@@ -117,7 +117,7 @@ beforeEach(() => {
 });
 
 /** `fn` with `principal`'s scope. */
-function as<T>(principal: P4Principal, fn: (ctx: Ctx<P4Principal>) => Promise<T>): Promise<T> {
+function as<T>(principal: PiRoamPrincipal, fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>): Promise<T> {
 	return w.host.root(fn, context, { principal });
 }
 
@@ -167,8 +167,8 @@ describe("OffPlugins", () => {
 describe("who reads them", () => {
 	it("refuses a session's agent and the server", async () => {
 		const forbidden = (error: unknown) => isChordError(error) && error.code === "forbidden";
-		const agent: P4Principal = { kind: "worker", session: ids.session("s1") };
-		const reads: ((ctx: Ctx<P4Principal>) => Promise<unknown>)[] = [
+		const agent: PiRoamPrincipal = { kind: "worker", session: ids.session("s1") };
+		const reads: ((ctx: Ctx<PiRoamPrincipal>) => Promise<unknown>)[] = [
 			(ctx) => ctx.get(PluginInfo, { name: "acme.polls" as PluginName }, { readyTimeout: 500 }),
 			(ctx) => ctx.get(OffPlugins, {}, { readyTimeout: 500 }),
 		];

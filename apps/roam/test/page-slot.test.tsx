@@ -21,8 +21,8 @@ import {
 	memoryLinkPair,
 	nullable,
 	obj,
-	type P4Principal,
 	type PersonId,
+	type PiRoamPrincipal,
 	Server,
 	str,
 	type Writable,
@@ -436,7 +436,7 @@ async function knownPage(): Promise<PageStandIns> {
 // ERNDL-1797: a `Me` whose member had no value for the page's reference when the slots first followed it made Chord's
 // watch reject, and the slots never learnt the person: a stored part stayed at `initial` for the page's life.
 describe("page slots and a Me failed when first followed", () => {
-	const hosts: Host<P4Principal>[] = [];
+	const hosts: Host<PiRoamPrincipal>[] = [];
 	afterEach(async () => {
 		for (const host of hosts.splice(0).reverse()) await host.close(context);
 	});
@@ -464,7 +464,7 @@ describe("page slots and a Me failed when first followed", () => {
 // `Me` has no value, however long; queued writes reach storage once the person is known, and a record met meanwhile is
 // read through the declaration that reads the part next, its readers told.
 describe("page slots while the person is unknown", () => {
-	const hosts: Host<P4Principal>[] = [];
+	const hosts: Host<PiRoamPrincipal>[] = [];
 	afterEach(async () => {
 		for (const host of hosts.splice(0).reverse()) await host.close(context);
 	});
@@ -869,18 +869,18 @@ describe("page slots while the person is unknown", () => {
  * A page host as Anna on a server whose `Me` failed after another holder (`other`) saw Anna: the person is unknown to
  * slots following it until `good` is set again; the hosts closed through `hosts`.
  */
-async function failedMe(hosts: Host<P4Principal>[]): Promise<{
-	readonly page: Host<P4Principal>;
+async function failedMe(hosts: Host<PiRoamPrincipal>[]): Promise<{
+	readonly page: Host<PiRoamPrincipal>;
 	readonly good: Writable<boolean>;
 	readonly other: { release(): void };
 	readonly errors: readonly unknown[];
 }> {
-	const anne: P4Principal = { kind: "person", person: anna, name: "Anna" };
+	const anne: PiRoamPrincipal = { kind: "person", person: anna, name: "Anna" };
 	// The server's Me: Anna while `good` holds, a failure otherwise.
 	let good: Writable<boolean> | undefined;
 	const errors: unknown[] = [];
 	const onError = (error: unknown) => void errors.push(error);
-	const server = createHost<P4Principal>({
+	const server = createHost<PiRoamPrincipal>({
 		address: Server(),
 		principal: { kind: "server" },
 		principalKey: callerKey,
@@ -905,7 +905,7 @@ async function failedMe(hosts: Host<P4Principal>[]): Promise<{
 		],
 		context,
 	);
-	const page = createHost<P4Principal>({ principal: anne, principalKey: callerKey, onError });
+	const page = createHost<PiRoamPrincipal>({ principal: anne, principalKey: callerKey, onError });
 	hosts.push(server, page);
 	await page.load([], context);
 	const [up, down] = memoryLinkPair();

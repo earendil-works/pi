@@ -2,7 +2,7 @@
 // (one public address in Pi, so one value), and their change. Server only; it checks no caller (the things layer
 // admits the thing's holders; the admission reads it as the server).
 
-import { type FacetHost, invalid, method, obj, type P4Principal } from "@earendil-works/pi-roam/v1";
+import { type FacetHost, invalid, method, obj, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { HOSTS_MAX, Hosts, HostsChange } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { hostOf } from "./own.ts";
@@ -31,7 +31,7 @@ export const PublicAddressStore = publicAddressPlugin.local("store", {
 });
 
 /** Serves `PublicAddressStore` on `host`. */
-export function serveStore(host: FacetHost<P4Principal>): void {
+export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(PublicAddressStore, (_params, self) => {
 		const stored = self.document(Stored);
 		return {

@@ -9,7 +9,7 @@ import {
 	bool,
 	defineFacet,
 	editor,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	plugin,
 	viewer,
@@ -95,7 +95,7 @@ export const lampFacet = defineFacet((host) =>
 );
 
 /** The lamp's plugin as a test host loads it. */
-export const LAMP: PluginFacet<P4Principal> = { name: LAMP_PATH, facet: lampFacet };
+export const LAMP: PluginFacet<PiRoamPrincipal> = { name: LAMP_PATH, facet: lampFacet };
 
 /** The lamp's plugin with no kind (reloaded with `lampFacet` later). */
-export const LAMP_OFF: PluginFacet<P4Principal> = { name: LAMP_PATH, facet: defineFacet(() => {}) };
+export const LAMP_OFF: PluginFacet<PiRoamPrincipal> = { name: LAMP_PATH, facet: defineFacet(() => {}) };

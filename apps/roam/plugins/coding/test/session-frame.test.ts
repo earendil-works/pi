@@ -14,7 +14,7 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	MyMarks,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type SessionId,
 	until,
 	Workspace,
@@ -236,7 +236,7 @@ describe("the session frame", { skip: BROWSER_SKIP }, () => {
 	it("draws the main conversation A names, a moved one with never a frame of the root's (desktop)", async () => {
 		const w = await codingWorld(DESKTOP, "light", "owner", [ANSWER]);
 		try {
-			const writer = (ctx: Ctx<P4Principal>) => ctx.get(TranscriptAnswer, { session: w.deployFix });
+			const writer = (ctx: Ctx<PiRoamPrincipal>) => ctx.get(TranscriptAnswer, { session: w.deployFix });
 			const branch = await w.page.server.host.root(async (ctx) => {
 				const answer = await writer(ctx);
 				await answer.answer({ text: "On the root." }, ctx);

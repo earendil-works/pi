@@ -39,9 +39,9 @@ import {
 	type KindName,
 	kindOfAgent,
 	Locate,
-	type P4Principal,
 	type PathRow,
 	PI_WORKSPACE,
+	type PiRoamPrincipal,
 	type Presence,
 	type RolePlaceRow,
 	RolePlaces,
@@ -415,7 +415,7 @@ describe("the where line", () => {
 });
 
 describe("the where section on a cold worker", () => {
-	let host: Host<P4Principal> | undefined;
+	let host: Host<PiRoamPrincipal> | undefined;
 
 	after(async () => {
 		await host?.close(context);
@@ -424,7 +424,7 @@ describe("the where section on a cold worker", () => {
 	it("keeps the line shown last until the session's path has come (a cold worker's first request): no null patch", async () => {
 		// No server: the session's `Locate` never comes.
 		const errors: unknown[] = [];
-		host = createHost<P4Principal>({ readyTimeout: 2000, onError: (error) => errors.push(error) });
+		host = createHost<PiRoamPrincipal>({ readyTimeout: 2000, onError: (error) => errors.push(error) });
 		const loaded = await host.load(
 			[...workerBase(() => host!), { name: "pi.agent-tools", facet: defineFacet((h) => serveAgentTools(h)) }],
 			context,
@@ -523,7 +523,7 @@ describe("the extension in a session", () => {
 	): Promise<unknown> {
 		const tool = await extensionTool(verb);
 		const host = {
-			root: <T>(fn: (ctx: Ctx<P4Principal>) => Promise<T>, scope: Context) =>
+			root: <T>(fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>, scope: Context) =>
 				h.host.root((ctx) => {
 					const get = async (Type: Contract, params: object) =>
 						(await seen(Type)) ?? got(Type, await ctx.get(Type as never, params as never));
@@ -533,7 +533,11 @@ describe("the extension in a session", () => {
 		};
 		// The stand-in host answers only `root`, all `chord` reads of it; the call's agent, only what `things` reads.
 		const api = { agent: async () => ({ extensions: [], callable: [] }) };
-		return tool.execute(args as never, api as never, withChordHost(host as unknown as Host<P4Principal>, context));
+		return tool.execute(
+			args as never,
+			api as never,
+			withChordHost(host as unknown as Host<PiRoamPrincipal>, context),
+		);
 	}
 
 	it("lists what is in the session with what the agents may do, and where it lives, named", async () => {
@@ -599,7 +603,7 @@ describe("the extension in a session", () => {
 			[ThingsList, Locate, RolePlaces].map(async (Type) => {
 				const refs = t.host.references(Type);
 				const mine = (entries: readonly Presence[]) =>
-					entries.filter(({ principal }) => (principal as P4Principal | undefined)?.kind === "worker").length;
+					entries.filter(({ principal }) => (principal as PiRoamPrincipal | undefined)?.kind === "worker").length;
 				const watch = await refs.watch(context);
 				// Each rise of the worker's holds is a hold made.
 				const seen = { before: mine(watch.value), last: mine(watch.value), made: 0 };

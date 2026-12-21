@@ -24,8 +24,8 @@ import {
 	defineFacet,
 	mayMake,
 	NO_KIND,
-	type P4Principal,
 	type Party,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	type SessionId,
 	sessionOf,
@@ -78,7 +78,7 @@ let s: SessionsServer;
  * A connector for This device whose connect fails, first by plugin name (`MachineHosts` keeps the first per kind), so
  * the keeper never reaches This device.
  */
-const UNREACHABLE_DEVICE: PluginFacet<P4Principal> = {
+const UNREACHABLE_DEVICE: PluginFacet<PiRoamPrincipal> = {
 	name: "a.unreachable-device",
 	facet: defineFacet((host) => {
 		contribute(host, "a.unreachable-device.connector", (self) =>
@@ -118,7 +118,7 @@ const plainIn = (parent: WorkspaceId, name: string) =>
 const lineOf = (workspace: WorkspaceId) => s.n.world.rows("workspaces").find((row) => row.workspace === workspace);
 
 /** The ticks `caller`'s answer on `thing` at `workspace` carries, with what they give, sorted (none: not let in). */
-const ticksOn = async (workspace: WorkspaceId, thing: ThingId, caller: P4Principal) =>
+const ticksOn = async (workspace: WorkspaceId, thing: ThingId, caller: PiRoamPrincipal) =>
 	s.n.host.root(async (ctx) => {
 		const answer = await (await ctx.get(Things, {})).answerOf(
 			{ workspace, thing, callerKey: callerKey(caller) },
@@ -273,7 +273,7 @@ describe("making a session", () => {
 			["Ann", []],
 			["Bob", []],
 		]);
-		const following = async (who: P4Principal & { name: string }, then: () => Promise<void>) =>
+		const following = async (who: PiRoamPrincipal & { name: string }, then: () => Promise<void>) =>
 			onWorkspace(
 				s,
 				who,
@@ -504,7 +504,7 @@ describe("a session's own agents and a setup agent (ERNDL-1503)", () => {
 			SessionDefaultsKind,
 		);
 		const session = await s.session("S", {}, p);
-		const agents: P4Principal = { kind: "worker", session };
+		const agents: PiRoamPrincipal = { kind: "worker", session };
 		// Configure and Spawn on their own agent thing.
 		assert.deepEqual(
 			await ticksOn(session, await s.agentOf(session), agents),
@@ -543,7 +543,7 @@ describe("a session's own agents and a setup agent (ERNDL-1503)", () => {
 		assert.equal(lineOf(setup)?.private, 0);
 		await s.n.role(p, p, party, "admin");
 		assert.equal(lineOf(setup)?.private, 1, "its session Private in the same commit");
-		const setupAgents: P4Principal = { kind: "worker", session: setup };
+		const setupAgents: PiRoamPrincipal = { kind: "worker", session: setup };
 		assert.ok((await grantedOn(s, setupAgents, p, SessionDefaultsKind, above, context)).includes("setFields"));
 		await onWorkspace(
 			s,

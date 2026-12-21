@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	type P4Principal,
+	type PiRoamPrincipal,
 	until,
 	type WorkspaceId,
 	withTicks,
@@ -40,7 +40,7 @@ describe("the plugin tools' switches of version 1", () => {
 		);
 		let seeded: string;
 		let pi: WorkspaceId;
-		let ann: P4Principal;
+		let ann: PiRoamPrincipal;
 		try {
 			pi = old.pi;
 			const one = await old.host.get(OneThing, { kind: PluginToolsKindV1.name }, context);

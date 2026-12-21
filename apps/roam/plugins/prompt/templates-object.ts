@@ -2,7 +2,7 @@
 // prompt templates once for every holder. The templates folders are watched before a look (where the environment
 // can). Admitted by the machine rule, with the machine's kind as its admission.
 
-import { type Admission, deny, type FacetHost, KindName, type P4Principal } from "@earendil-works/pi-roam/v1";
+import { type Admission, deny, type FacetHost, KindName, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { MachineConnections } from "@earendil-works/pi-roam/v1/server/environments";
 import { inFolders } from "@earendil-works/pi-roam/v1/server/files";
 import { ListedFolder, ListedMachine, ListedPlace } from "./listed-location.ts";
@@ -33,7 +33,7 @@ export const TemplatesAt = promptPlugin.local("templates-at", {
 });
 
 /** Serves `TemplatesList` and `TemplatesAt` on `host`. */
-export function serveTemplatesList(host: FacetHost<P4Principal>): void {
+export function serveTemplatesList(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(
 		TemplatesAt,
 		({ machine, kind, folder, place }, self) => {

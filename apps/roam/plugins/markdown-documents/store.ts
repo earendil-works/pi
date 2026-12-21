@@ -11,7 +11,7 @@ import {
 	method,
 	nullable,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	query,
 	str,
 } from "@earendil-works/pi-roam/v1";
@@ -41,7 +41,7 @@ export const Versions = markdownDocumentsPlugin.table("versions", {
 });
 
 /** Serves `DocumentsStore` on `host`. */
-export function serveStore(host: FacetHost<P4Principal>): void {
+export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(DocumentsStore, (_params, self) => {
 		const versions = self.table(Versions);
 		return {

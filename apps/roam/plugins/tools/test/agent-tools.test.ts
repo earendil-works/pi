@@ -26,8 +26,8 @@ import {
 	BACKGROUND_CONTEXT as context,
 	type Host,
 	Locate,
-	type P4Principal,
 	type Party,
+	type PiRoamPrincipal,
 	type Presence,
 	type Role,
 	sessionOf,
@@ -453,7 +453,7 @@ async function holdsOf(Type: Contract, thing: string, during: () => Promise<unkn
 		entries.filter(
 			({ params, principal }) =>
 				(params as { readonly thing?: string }).thing === thing &&
-				(principal as P4Principal | undefined)?.kind === "worker",
+				(principal as PiRoamPrincipal | undefined)?.kind === "worker",
 		).length;
 	const watch = await refs.watch(context);
 	let max = count(watch.value);
@@ -498,7 +498,7 @@ function stubbed(path: readonly string[] | "denied" | Error, given: SessionObjec
 	// The stand-ins answer only what the make reads of them.
 	const objects = { here, agent: undefined, given } as unknown as SessionObjects;
 	const make = AGENT_TOOLS.tools(objects).find(({ name }) => name === "make")!;
-	const host = { root: (fn: (scope: unknown) => Promise<unknown>) => fn(ctx) } as unknown as Host<P4Principal>;
+	const host = { root: (fn: (scope: unknown) => Promise<unknown>) => fn(ctx) } as unknown as Host<PiRoamPrincipal>;
 	const run = (scope: Context) =>
 		make.execute({ disabled: ["bash"] } as never, {} as never, withChordHost(host, scope));
 	return { made, run };

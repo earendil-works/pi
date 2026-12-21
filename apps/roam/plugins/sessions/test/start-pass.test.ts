@@ -17,7 +17,7 @@ import {
 	createHost,
 	defineFacet,
 	type EpochMs,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	Server,
 	Session,
@@ -79,7 +79,7 @@ async function reported(session: SessionId, busy: number, wakeAt: EpochMs | null
 const settled = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 /** A wraps plugin contributing `wrap` (reload it with another to change the wraps). */
-const wrapsPlugin = (wrap: WorkerRunnerWrap): PluginFacet<P4Principal>["facet"] =>
+const wrapsPlugin = (wrap: WorkerRunnerWrap): PluginFacet<PiRoamPrincipal>["facet"] =>
 	defineFacet((host) => contribute(host, "test.wrap", (self) => self.contribute(WorkerRunnerWraps, wrap)));
 
 /**
@@ -329,7 +329,7 @@ describe("the runner the route uses", () => {
 		await reported(session, 1, null);
 		const used = usedRunner(s.n.host, context);
 		// The real route: it resolves under its own context and retries on the next runner when the old one refuses.
-		const routes = createHost<P4Principal>({
+		const routes = createHost<PiRoamPrincipal>({
 			address: Server(),
 			principal: { kind: "server" },
 			principalKey: callerKey,

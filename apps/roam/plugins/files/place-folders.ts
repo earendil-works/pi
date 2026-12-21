@@ -15,7 +15,7 @@ import {
 	type FollowAttachment,
 	type FollowObserver,
 	type Host,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	type RefState,
 	type RegistryValue,
@@ -36,7 +36,7 @@ import {
 const LINGER_MS = 60_000;
 
 /** Serves `PlaceFoldersOf` on `host`. */
-export function servePlaceFoldersOf(host: FacetHost<P4Principal>): void {
+export function servePlaceFoldersOf(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(
 		PlaceFoldersOf,
 		({ workspace, machine }, self) => {
@@ -79,7 +79,7 @@ type StateWatch = Awaited<ReturnType<SourceRef["state"]["watch"]>>;
  * `observer` at each change.
  */
 class PlaceSources {
-	readonly #host: Host<P4Principal>;
+	readonly #host: Host<PiRoamPrincipal>;
 	readonly #entries: RegistryValue<Entries>;
 	readonly #at: ReachAt;
 	readonly #observer: FollowObserver<unknown>;
@@ -93,7 +93,7 @@ class PlaceSources {
 	#attached = false;
 
 	constructor(
-		host: Host<P4Principal>,
+		host: Host<PiRoamPrincipal>,
 		entries: RegistryValue<Entries>,
 		at: ReachAt,
 		observer: FollowObserver<unknown>,
@@ -190,7 +190,7 @@ class HeldSource {
 	#released = false;
 
 	constructor(
-		host: Host<P4Principal>,
+		host: Host<PiRoamPrincipal>,
 		source: PlaceFoldersSource,
 		at: ReachAt,
 		changed: () => void,

@@ -16,8 +16,8 @@ import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	isChordError,
-	type P4Principal,
 	type PersonId,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	SIGN_OUT_PATH,
 	type SignInId,
@@ -85,7 +85,7 @@ async function out(w: SignInWorld, token: string): Promise<number> {
  * An authenticator of another plugin whose tokens have the sign-in plugin's format (`<id>.<secret>`): `token` signs in
  * as `principal`, whose sign-in is the token's id.
  */
-function foreignAuthenticator(token: string, principal: P4Principal): PluginFacet<P4Principal> {
+function foreignAuthenticator(token: string, principal: PiRoamPrincipal): PluginFacet<PiRoamPrincipal> {
 	return {
 		name: "test.foreign",
 		facet: defineFacet((_host, self) =>
@@ -110,16 +110,16 @@ function asHttp(sent: Request): HttpRequest {
 }
 
 /** The principal `w`'s authenticators sign `sent` in as, asked in order as the HTTP component asks them. */
-async function authenticated(w: SignInWorld, sent: HttpRequest): Promise<P4Principal | undefined> {
+async function authenticated(w: SignInWorld, sent: HttpRequest): Promise<PiRoamPrincipal | undefined> {
 	for (const { authenticate } of (await w.host.registry(Authenticators, context)).value) {
-		const principal = (await authenticate(sent, context)) as P4Principal | undefined;
+		const principal = (await authenticate(sent, context)) as PiRoamPrincipal | undefined;
 		if (principal !== undefined) return principal;
 	}
 	return undefined;
 }
 
 /** A wrap around the sign-out route that ends the request's sign-in first, as a request just before would. */
-const ENDED_JUST_BEFORE: PluginFacet<P4Principal> = {
+const ENDED_JUST_BEFORE: PluginFacet<PiRoamPrincipal> = {
 	name: "test.ended-before",
 	facet: defineFacet((_host, self) =>
 		self.contribute(Http, {
@@ -130,7 +130,7 @@ const ENDED_JUST_BEFORE: PluginFacet<P4Principal> = {
 					scope: "all",
 					route: `POST ${SIGN_OUT_PATH}`,
 					wrap: async (sent, next, ctx) => {
-						const principal = ctx.principal as Extract<P4Principal, { kind: "person" }>;
+						const principal = ctx.principal as Extract<PiRoamPrincipal, { kind: "person" }>;
 						const signIns = await ctx.get(SignIns, {});
 						assert.equal(
 							await signIns.revoke({ person: principal.person, signIn: principal.signIn! }, ctx),
@@ -185,7 +185,7 @@ describe("the sign-out route", () => {
 	// Astra, ERNDL-1271 round 2, must 1: the route told its own sign-ins by the token's format.
 	it("refuses a sign-in another authenticator issued, ending nothing, also with a token of the plugin's format", async () => {
 		const token = "elsewhere.a-secret-of-its-own";
-		const principal: P4Principal = {
+		const principal: PiRoamPrincipal = {
 			kind: "person",
 			person: ids.person("ada"),
 			name: "Ada",
@@ -234,7 +234,7 @@ describe("the sign-out route", () => {
 				spread: { ...principal },
 				assign: Object.assign({}, principal),
 				clone: structuredClone(principal),
-				json: JSON.parse(JSON.stringify(principal)) as P4Principal,
+				json: JSON.parse(JSON.stringify(principal)) as PiRoamPrincipal,
 			};
 			for (const [how, copy] of Object.entries(copies)) {
 				assert.deepEqual(copy, principal, how);
@@ -341,9 +341,9 @@ describe("signing out on p4's server", () => {
 					return { person: ada, ...made };
 				}, context);
 				const sent = asHttp(request(SIGN_OUT_PATH, { method: "POST", token: issued.token }));
-				let principal: P4Principal | undefined;
+				let principal: PiRoamPrincipal | undefined;
 				for (const { authenticate } of (await e.t.host.registry(Authenticators, context)).value) {
-					principal ??= (await authenticate(sent, context)) as P4Principal | undefined;
+					principal ??= (await authenticate(sent, context)) as PiRoamPrincipal | undefined;
 				}
 				const handlerOf = (router: Router) => {
 					const route = router.route("POST", SIGN_OUT_PATH);

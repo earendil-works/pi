@@ -18,7 +18,7 @@ import {
 	contribute,
 	type FacetHost,
 	isChordError,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	WorkspaceId,
 	withAbortSignal,
@@ -36,7 +36,7 @@ export function savePath(workspace: WorkspaceId, document: DocumentId, base: num
 }
 
 /** Serves the save route on `host`. */
-export function serveSave(host: FacetHost<P4Principal>): void {
+export function serveSave(host: FacetHost<PiRoamPrincipal>): void {
 	contribute(host, markdownDocumentsPlugin.id("save"), (self) => {
 		self.contribute(Http, {
 			routes: {

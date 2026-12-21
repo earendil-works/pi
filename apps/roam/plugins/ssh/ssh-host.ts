@@ -4,7 +4,7 @@
 // (the server user's configuration, agent and key files) is an owner's, and a saved secret never goes to a new
 // destination.
 
-import { type FacetHost, ordered, type P4Principal, type Static, sortedSplices } from "@earendil-works/pi-roam/v1";
+import { type FacetHost, ordered, type PiRoamPrincipal, type Static, sortedSplices } from "@earendil-works/pi-roam/v1";
 import { thingServer } from "@earendil-works/pi-roam/v1/server";
 import { machineGone, machineStatus, reconnectMachine } from "@earendil-works/pi-roam/v1/server/environments";
 import { SshAccess } from "./access.ts";
@@ -24,7 +24,7 @@ const HostKeyRows = sshPlugin.local("host-key-rows", {
 });
 
 /** Serves the SSH host kind and its keys' rows (`HostKeyRows`) on `host`. */
-export function serveSshHost(host: FacetHost<P4Principal>): void {
+export function serveSshHost(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(HostKeyRows, ({ machine }, self) => {
 		const value = self.get(SshStore, {}).hosts.at(machine);
 		return {

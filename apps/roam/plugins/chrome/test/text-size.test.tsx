@@ -11,7 +11,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	type FacetSelf,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 } from "@earendil-works/pi-roam/v1";
 import type { PageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
@@ -34,7 +34,7 @@ const annaKeys = defineFacet((_host, self: FacetSelf) => {
 /** The app's page at `A` (`address`), its chrome's holds mounted (the text size's handlers among them). */
 async function opened(
 	address = `/w/${PI}/${A}/${C}?app=p4-test-app.app`,
-	facets: readonly PluginFacet<P4Principal>[] = [],
+	facets: readonly PluginFacet<PiRoamPrincipal>[] = [],
 ): Promise<PageStandIns> {
 	page = await chromeStandIns({ address, facets }, context);
 	await waitFor(() => assert.ok(document.querySelector("[data-items]") !== null, "the app drawn"));

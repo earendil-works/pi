@@ -11,7 +11,7 @@ import {
 	deny,
 	type FacetHost,
 	type GroupId,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Static,
 	type TickName,
 	type Watchable,
@@ -33,7 +33,7 @@ type GroupAdmitted = { readonly granted: TickName<typeof Group>[]; readonly info
 const DENIED: Admission<never> = deny("things: this group is not present for you", messages.message("notGiven"));
 
 /** Serves `Group` and `GroupAccess` on `host`. */
-export function serveGroup(host: FacetHost<P4Principal>): void {
+export function serveGroup(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(
 		Group,
 		({ group }, principal, admitted, self) => {
@@ -83,7 +83,7 @@ export function serveGroup(host: FacetHost<P4Principal>): void {
  */
 function admitGroup(
 	{ group }: { readonly group: GroupId },
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	self: AdmitSelf,
 ): Watchable<Admission<GroupAdmitted>> {
 	const row = self.liveQuery(self.get(ThingsStore, {}).groups.one, { group }, { first: 1 });

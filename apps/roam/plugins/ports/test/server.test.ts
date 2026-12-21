@@ -13,7 +13,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	isChordError,
 	type KindName,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type ThingId,
 	until,
 	type WorkspaceId,
@@ -87,20 +87,20 @@ async function refusedAs(promise: Promise<unknown>, key: string, what: string): 
 
 /** Runs `fn` with port forwards held in Pi as `as`. */
 function holding<T>(
-	as: P4Principal,
-	fn: (held: Awaited<ReturnType<typeof hold>>, ctx: Ctx<P4Principal>) => Promise<T>,
+	as: PiRoamPrincipal,
+	fn: (held: Awaited<ReturnType<typeof hold>>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 ): Promise<T> {
 	return t.host.root(async (ctx) => fn(await hold(ctx), ctx), context, { principal: as });
 }
 
 /** Port forwards in Pi, as `ctx`'s principal. */
-function hold(ctx: Ctx<P4Principal>) {
+function hold(ctx: Ctx<PiRoamPrincipal>) {
 	return ctx.get(PortsKind.contract, { workspace: things.pi, thing: ports });
 }
 
 /** Machine `machine`'s forwards in `workspace` as `as`, once they pass `done`. */
 function forwardsUntil(
-	as: P4Principal,
+	as: PiRoamPrincipal,
 	machine: MachineId,
 	done: (now: MachineForwards) => boolean,
 	workspace: WorkspaceId = things.pi,

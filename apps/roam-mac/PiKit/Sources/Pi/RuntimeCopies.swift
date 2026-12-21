@@ -1,5 +1,5 @@
 // The app's copies of its payload for this run (Runtime.swift's `copyRuntime`), which the start of the Pi
-// (LocalPi.swift) and the p4 This Mac's source runs (P4Command.swift) share: a payload is copied when first needed,
+// (LocalPi.swift) and the p4 This Mac's source runs (PiRoamCommand.swift) share: a payload is copied when first needed,
 // once per run, and a second caller while it is copied waits for that copy. A failed copy is not kept: the next caller
 // (the cover's Try Again, the next refresh) copies again.
 //

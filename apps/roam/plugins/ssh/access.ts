@@ -31,8 +31,8 @@ import {
 	nul,
 	obj,
 	opt,
-	type P4Principal,
 	PersonId,
+	type PiRoamPrincipal,
 	Problem,
 	type Reference,
 	reportError,
@@ -232,7 +232,7 @@ const Problems = sshPlugin.document("problems", {
 });
 
 /** Serves `SshAccess` on `host`. */
-export function serveAccess(host: FacetHost<P4Principal>): void {
+export function serveAccess(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(SshAccess, (_params, self) => {
 		const store = self.get(SshStore, {});
 		const secrets = self.get(Secrets, {});
@@ -249,7 +249,7 @@ export function serveAccess(host: FacetHost<P4Principal>): void {
 		);
 		const staging = new Staging();
 		// The object's own context while it is live: what a test reports under, after `test` answered.
-		const live = Promise.withResolvers<Ctx<P4Principal>>();
+		const live = Promise.withResolvers<Ctx<PiRoamPrincipal>>();
 		self.onLive(async (ctx) => {
 			live.resolve(ctx);
 			await untilAborted(ctx).finally(async () => {
@@ -308,7 +308,11 @@ export function serveAccess(host: FacetHost<P4Principal>): void {
 			trusted.set(machine, hostKeys);
 		};
 		/** Takes `stored`'s retired secrets out of the agent and the vault, then off the list. */
-		const cleanUp = async (machine: SshHostId, stored: StoredHost, ctx: Ctx<P4Principal>): Promise<StoredHost> => {
+		const cleanUp = async (
+			machine: SshHostId,
+			stored: StoredHost,
+			ctx: Ctx<PiRoamPrincipal>,
+		): Promise<StoredHost> => {
 			if (stored.retired.length === 0) return stored;
 			for (const { token, publicKey } of stored.retired) {
 				if (publicKey !== "") await agent.value.remove(publicKey);
@@ -319,7 +323,7 @@ export function serveAccess(host: FacetHost<P4Principal>): void {
 			return cleaned;
 		};
 		/** Records host `machine`'s last connection problem, unless a newer one's stands (see `report`). */
-		const recordProblem = (machine: SshHostId, problem: Problem | null, ctx: Ctx<P4Principal>) =>
+		const recordProblem = (machine: SshHostId, problem: Problem | null, ctx: Ctx<PiRoamPrincipal>) =>
 			problems.change(
 				machine,
 				(draft) => {
@@ -332,7 +336,7 @@ export function serveAccess(host: FacetHost<P4Principal>): void {
 			machine: SshHostId,
 			choice: SignInChoice,
 			person: PersonId | undefined,
-			ctx: Ctx<P4Principal>,
+			ctx: Ctx<PiRoamPrincipal>,
 		): Promise<StoredSignIn> => {
 			if (choice.kind === "system") return choice;
 			if (choice.kind === "password" && !mastersSupported()) throw noPasswordHere();
@@ -355,7 +359,7 @@ export function serveAccess(host: FacetHost<P4Principal>): void {
 			args: TestArgs,
 			machine: DraftOf["machine"],
 			person: PersonId,
-			ctx: Ctx<P4Principal>,
+			ctx: Ctx<PiRoamPrincipal>,
 		): Promise<TestSignIn> => {
 			switch (choice.kind) {
 				case "system":
@@ -386,7 +390,7 @@ export function serveAccess(host: FacetHost<P4Principal>): void {
 			}
 		};
 		/** Stored SSH host `machine`; an error if there is none. */
-		const hostOf = async (machine: SshHostId, ctx: Ctx<P4Principal>): Promise<StoredHost> => {
+		const hostOf = async (machine: SshHostId, ctx: Ctx<PiRoamPrincipal>): Promise<StoredHost> => {
 			const found = await store.hosts.get(machine, ctx);
 			if (found === undefined) throw new Error(`ssh: no SSH host ${machine}`);
 			return found;
@@ -395,13 +399,13 @@ export function serveAccess(host: FacetHost<P4Principal>): void {
 		 * `prepared`, a failure recorded as the host's last problem: in its lock, in order with the writes, so a change
 		 * made since never gets an older preparation's word.
 		 */
-		const recorded = (machine: SshHostId, found: StoredHost, ctx: Ctx<P4Principal>): Promise<SshTarget> =>
+		const recorded = (machine: SshHostId, found: StoredHost, ctx: Ctx<PiRoamPrincipal>): Promise<SshTarget> =>
 			prepared(machine, found, ctx).catch(async (error: unknown) => {
 				await recordProblem(machine, problemOf(error), ctx);
 				throw error;
 			});
 		/** Prepares host `machine`, stored as `found`, for a connection (`prepare`, `prepareServed`), in its lock. */
-		const prepared = async (machine: SshHostId, found: StoredHost, ctx: Ctx<P4Principal>): Promise<SshTarget> => {
+		const prepared = async (machine: SshHostId, found: StoredHost, ctx: Ctx<PiRoamPrincipal>): Promise<SshTarget> => {
 			const stored = await cleanUp(machine, found, ctx);
 			if (!sameKeys(trusted.get(machine), stored.hostKeys)) await trust(machine, stored.address, stored.hostKeys);
 			const base = {
@@ -441,7 +445,7 @@ export function serveAccess(host: FacetHost<P4Principal>): void {
 			}
 		};
 		/** Refuses `person` this machine's own SSH setup unless they are an owner. */
-		const ownerOnly = async (person: PersonId, ctx: Ctx<P4Principal>): Promise<void> => {
+		const ownerOnly = async (person: PersonId, ctx: Ctx<PiRoamPrincipal>): Promise<void> => {
 			// A caller key reads the person's id alone (the name is no part of it).
 			const access = await ctx.get(OwnerAccess, { callerKey: callerKey({ kind: "person", person, name: "" }) });
 			if (access.owner.value) return;
@@ -453,7 +457,7 @@ export function serveAccess(host: FacetHost<P4Principal>): void {
 		const ownPins = async (
 			args: TestArgs,
 			machine: DraftOf["machine"],
-			ctx: Ctx<P4Principal>,
+			ctx: Ctx<PiRoamPrincipal>,
 		): Promise<readonly string[]> => {
 			const stored = machine === "" ? undefined : await store.hosts.get(machine, ctx);
 			if (stored === undefined) return [];
@@ -769,7 +773,7 @@ async function savedSignIn(
 	secrets: Reference<typeof Secrets>,
 	machine: SshHostId,
 	signIn: StoredSignIn,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<TestSignIn> {
 	const read = (token: string) => withSecret(secrets, { thing: machine, token }, (bytes) => Buffer.from(bytes), ctx);
 	switch (signIn.kind) {
@@ -801,7 +805,7 @@ async function loadKey(
 	agent: Agent,
 	machine: SshHostId,
 	signIn: Extract<StoredSignIn, { kind: "managed" | "pasted" }>,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<void> {
 	const passphrase = signIn.kind === "pasted" ? signIn.passphrase : "";
 	const grant =
@@ -831,7 +835,7 @@ async function vaulted(
 	machine: SshHostId,
 	kind: "password" | "managed" | "pasted",
 	staged: Staged,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<StoredSignIn> {
 	if (kind === "password") {
 		if (staged.kind !== "password") throw staleHandle();
@@ -851,7 +855,7 @@ async function carried(
 	secrets: Reference<typeof Secrets>,
 	machine: SshHostId,
 	signIn: CarriedSignIn,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<StoredSignIn> {
 	const put = (value: Uint8Array) => secrets.put({ thing: machine, value }, ctx);
 	switch (signIn.kind) {
@@ -879,7 +883,7 @@ async function removeAll(
 	secrets: Reference<typeof Secrets>,
 	machine: SshHostId,
 	tokens: readonly { readonly token: string }[],
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<void> {
 	for (const { token } of tokens) await secrets.remove({ thing: machine, token }, ctx).catch(() => {});
 }
@@ -893,7 +897,7 @@ async function holds(
 	machine: SshHostId,
 	old: StoredHost,
 	carried: { readonly address: SshAddress; readonly hostKeys: readonly string[]; readonly signIn: CarriedSignIn },
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<boolean> {
 	if (!sameAddress(old.address, carried.address) || !sameKeys(old.hostKeys, carried.hostKeys)) return false;
 	const same = (token: string, value: Uint8Array) =>

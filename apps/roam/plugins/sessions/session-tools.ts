@@ -26,7 +26,7 @@ import {
 	type MessageData,
 	obj,
 	opt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	type RegistryValue,
 	SessionId,
@@ -90,7 +90,7 @@ export function sessionToolsOf(settings: Followed): KindToolsDeclaration {
 }
 
 /** The main conversation the worker's settings name, once they are known (a worker without them: refused). */
-async function mainOf(settings: Followed, ctx: Ctx<P4Principal>): Promise<ConversationKey> {
+async function mainOf(settings: Followed, ctx: Ctx<PiRoamPrincipal>): Promise<ConversationKey> {
 	const known = await until(settings, (value) => value !== undefined, ctx);
 	if (known === null || known === undefined || !known.known)
 		throw invalid("args", "sessions: this worker has no session's settings");
@@ -204,7 +204,7 @@ async function settingsOf(
 	agent: SessionObjects["agent"],
 	conversation: ConversationKey,
 	main: ConversationKey,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<SessionSettings> {
 	// The conversations' own choices are a list, with a value only while followed: followed for this read.
 	const rows = (await until(agent.settings, () => true, ctx)).rows;
@@ -315,7 +315,7 @@ async function editOther(
 	here: SessionObjects["here"],
 	session: WorkspaceId,
 	{ thinking, ...edit }: EditArgs,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<Edited> {
 	const { place, agent, main } = await otherSession(here, session, ctx);
 	// A level alone keeps the model the session's main conversation runs on now: read once, with the rest it answers.
@@ -342,7 +342,7 @@ async function editOther(
  * the calling session's, which `session` is not); refused alike where they have no role (`noPlace`, by `inEffectAt`),
  * and where it is no session or they aren't let in on its agent thing (`noSession`).
  */
-async function otherSession(here: SessionObjects["here"], session: WorkspaceId, ctx: Ctx<P4Principal>) {
+async function otherSession(here: SessionObjects["here"], session: WorkspaceId, ctx: Ctx<PiRoamPrincipal>) {
 	// The session's own agent thing: one lives in each session, and none comes down to one (no workspace holds one).
 	const agent = await inEffectAt(here, session, AgentKind, ctx);
 	const place = await ctx.get(Workspace, { workspace: session });
@@ -391,7 +391,7 @@ async function applyEdit(
 	{ conversation, main }: { readonly conversation: ConversationKey; readonly main: ConversationKey },
 	edit: Edit,
 	which: string,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<Written> {
 	const { name, location, shared, opensWith } = edit;
 	// Every tick first, from the references now: nothing is written when one is missing.

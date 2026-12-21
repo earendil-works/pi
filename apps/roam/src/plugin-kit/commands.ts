@@ -22,7 +22,7 @@ import { type CheckFinding, checkPluginRepository } from "./check.ts";
 import { leafProblem } from "./input.ts";
 import { pluginRootsToAvoid } from "./roots.ts";
 import { newTarget, scaffoldPlugin } from "./scaffold.ts";
-import type { P4Source } from "./templates.ts";
+import type { PiRoamSource } from "./templates.ts";
 
 /** What a command printed and its exit code. */
 export type CommandRun = { readonly output: string; readonly code: number };
@@ -153,7 +153,7 @@ const NOT_RUNNING = { kind: "none" } as const;
 /** The repository made in this process, against `p4`, with how to install it. */
 async function offline(
 	request: NewPluginArgs,
-	p4: P4Source,
+	p4: PiRoamSource,
 	avoid: readonly string[],
 	pi: NewCommandPi,
 	context: Context,
@@ -178,7 +178,7 @@ async function offline(
  * release's own command runs it), its tarball's spec and its workspace packages' as the release's consumer manifest
  * (`install/package.json`) names them, a trust boundary: a file on disk.
  */
-async function releaseSource(release: string, pi: NewCommandPi): Promise<P4Source> {
+async function releaseSource(release: string, pi: NewCommandPi): Promise<PiRoamSource> {
 	const path = join(resolve(pi.cwd, release), "install", "package.json");
 	const manifest = JSON.parse(await readFile(path, "utf8")) as {
 		readonly dependencies?: Readonly<Record<string, unknown>>;

@@ -13,7 +13,7 @@ import {
 	deny,
 	type FacetHost,
 	forbidden,
-	type P4Principal,
+	type PiRoamPrincipal,
 	SessionId,
 	type Watchable,
 } from "@earendil-works/pi-roam/v1";
@@ -40,7 +40,7 @@ const NO_AGENT_THING = "" as AgentThingId;
 type SessionAccessAnswer = { agentThing: AgentThingId; ticks: string[] } | null;
 
 /** Serves `SessionOf` and `SessionAccess` on `host`. */
-export function serveSessionAccess(host: FacetHost<P4Principal>): void {
+export function serveSessionAccess(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(SessionOf, ({ session }, self) => {
 		const kind = self.get(WorkspaceKindOf, { workspace: session }).kind;
 		const store = self.get(AgentStore, {});
@@ -76,7 +76,7 @@ export function serveSessionAccess(host: FacetHost<P4Principal>): void {
  * about anyone. `caller` (the params' `callerKey`) is trusted admission code's (the route's, a worker object's
  * admission), never input; this is the trust boundary for a principal asking about someone else.
  */
-function mayAsk(principal: P4Principal, session: SessionId, caller: CallerKey): void {
+function mayAsk(principal: PiRoamPrincipal, session: SessionId, caller: CallerKey): void {
 	switch (principal.kind) {
 		case "server":
 			return;
@@ -96,7 +96,7 @@ function mayAsk(principal: P4Principal, session: SessionId, caller: CallerKey): 
  */
 export function admitLetIn(
 	{ session }: { readonly session: SessionId },
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	self: AdmitSelf,
 ): Watchable<Admission<Record<string, never>>> {
 	switch (principal.kind) {

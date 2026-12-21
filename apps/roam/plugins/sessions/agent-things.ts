@@ -11,7 +11,7 @@ import {
 	deny,
 	type FacetHost,
 	ordered,
-	type P4Principal,
+	type PiRoamPrincipal,
 	SessionId,
 	sortedSplices,
 	type ThingId,
@@ -31,7 +31,7 @@ const GivenRows = sessionsPlugin.local("given-rows", {
 });
 
 /** Serves `AgentThings` on `host`, and the rows it lists. */
-export function serveAgentThings(host: FacetHost<P4Principal>): void {
+export function serveAgentThings(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(
 		AgentThings,
 		({ session }, principal, _admitted, self) => ({

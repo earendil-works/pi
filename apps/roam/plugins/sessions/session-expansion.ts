@@ -10,8 +10,8 @@ import {
 	isChordError,
 	Locate,
 	NOT_ASKED,
-	type P4Principal,
 	type PathRow,
+	type PiRoamPrincipal,
 	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
@@ -58,7 +58,7 @@ export function sessionMentionWorker(self: FacetSelf): void {
  * Session `session`'s path from Pi as the agents see it; `undefined` where they have no role, it is gone, or the id
  * names no session (a subject is wire input).
  */
-async function pathTo(session: WorkspaceId, ctx: Ctx<P4Principal>): Promise<readonly PathRow[] | undefined> {
+async function pathTo(session: WorkspaceId, ctx: Ctx<PiRoamPrincipal>): Promise<readonly PathRow[] | undefined> {
 	try {
 		const { located } = await ctx.get(Locate, { ...NOT_ASKED, workspace: session });
 		if (located.value.kind !== "ready") return undefined;

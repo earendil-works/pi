@@ -7,7 +7,12 @@
 // p4-test: heavy (launches a copy of p4 or applies with builds: a few at once, scripts/test-plan.ts)
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, createHost, type P4Principal, webSocketLink } from "@earendil-works/pi-roam/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	createHost,
+	type PiRoamPrincipal,
+	webSocketLink,
+} from "@earendil-works/pi-roam/v1";
 import { ids, person, testServer } from "@earendil-works/pi-roam/v1/testing";
 import { kindE2E } from "../../../test/things/kind-e2e.ts";
 import { SignIns } from "../contract.server.ts";
@@ -114,7 +119,7 @@ describe("a sign-in's links", () => {
 				assert.equal(link.readyState, WebSocket.OPEN);
 				// A client on the link answers the heartbeat, as a page's does: a silent link closes after 30 s, and the
 				// reload below takes longer than that on a loaded machine.
-				const client = createHost<P4Principal>({ onError: () => {} });
+				const client = createHost<PiRoamPrincipal>({ onError: () => {} });
 				client.connect(webSocketLink(link), { principal: { kind: "server" } }, context);
 				const applied = await e.reload("sign-in");
 				// The sign-ins' object restarted with the plugin's new code (an object without params is named by its

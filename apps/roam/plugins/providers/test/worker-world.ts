@@ -20,7 +20,7 @@ import {
 	type Host,
 	memoryLinkPair,
 	openStore,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	Session,
 	type SessionId,
@@ -43,7 +43,7 @@ import providersWorker from "../worker.ts";
 
 /** A session's worker linked to a test server, and what the test sets. */
 export type WorkerWorld = {
-	readonly host: Host<P4Principal>;
+	readonly host: Host<PiRoamPrincipal>;
 	/** Publishes `held` with the session's objects as the holding's value. */
 	hold(held: Held): void;
 	/** Publishes the session's settings. */
@@ -51,19 +51,19 @@ export type WorkerWorld = {
 	/** The open harness, once it is open. */
 	harness(context: Context): Promise<OpenHarness>;
 	/** Replaces plugin `name`'s facet with `facet` (a live reload of that plugin alone). */
-	reload(name: string, facet: Facet<P4Principal>, context: Context): Promise<void>;
+	reload(name: string, facet: Facet<PiRoamPrincipal>, context: Context): Promise<void>;
 	close(context: Context): Promise<void>;
 };
 
 /** Starts session `session`'s worker linked to `server` (the test server's host). */
 export async function workerWorld(
-	server: Host<P4Principal>,
+	server: Host<PiRoamPrincipal>,
 	session: SessionId,
 	context: Context,
 ): Promise<WorkerWorld> {
 	const dir = await mkdtemp(join(tmpdir(), "p4-providers-worker-"));
 	const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(join(dir, "store.sqlite"))), context);
-	const host = createHost<P4Principal>({
+	const host = createHost<PiRoamPrincipal>({
 		address: Session({ session }),
 		principal: { kind: "worker", session },
 		store,
@@ -96,7 +96,7 @@ export async function workerWorld(
 			object.contribute(SessionSettings, writables.settings);
 		}),
 	);
-	let facets: readonly PluginFacet<P4Principal>[] = [
+	let facets: readonly PluginFacet<PiRoamPrincipal>[] = [
 		{ name: "pi.worker", facet: base },
 		await harnessFacet(context),
 		{ name: "pi.providers", facet: providersWorker },

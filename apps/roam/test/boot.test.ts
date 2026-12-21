@@ -17,7 +17,7 @@ import { promisify } from "node:util";
 import {
 	BACKGROUND_CONTEXT as context,
 	createHost,
-	type P4Principal,
+	type PiRoamPrincipal,
 	TOKEN_PROTOCOL,
 	webSocketLink,
 	withTicks,
@@ -104,7 +104,10 @@ it("signs the owner in through the owner link of a fresh Pi, who reads and write
 
 	// The owner links as the page does: the token as the link's second subprotocol.
 	const socket = new WebSocket(`ws://127.0.0.1:${port}/chord`, [LINK_PROTOCOL, `${TOKEN_PROTOCOL}${token}`]);
-	const client = createHost<P4Principal>({ readyTimeout: 30_000, onError: (error) => console.error("boot:", error) });
+	const client = createHost<PiRoamPrincipal>({
+		readyTimeout: 30_000,
+		onError: (error) => console.error("boot:", error),
+	});
 	t.after(() => client.close(context));
 	client.connect(webSocketLink(socket), { principal: { kind: "server" } }, context);
 	await client.load([], context);

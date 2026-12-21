@@ -11,9 +11,9 @@ import {
 	arr,
 	type FacetHost,
 	obj,
-	type P4Principal,
 	type PersonId,
 	PI_WORKSPACE,
+	type PiRoamPrincipal,
 	reportError,
 	str,
 } from "@earendil-works/pi-roam/v1";
@@ -40,7 +40,7 @@ const IDENTITIES_MAX = 100_000;
 const SIGN_INS_MAX = 100_000;
 
 /** Serves `ReportedAccess` on `host`. */
-export function serveReportedAccess(host: FacetHost<P4Principal>): void {
+export function serveReportedAccess(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(ReportedAccess, ({ provider, owner }, self) => {
 		const identities = self.liveQuery(
 			self.get(SignInFlow, {}).identities.ofProvider,

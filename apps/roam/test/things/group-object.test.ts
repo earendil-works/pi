@@ -19,8 +19,8 @@ import {
 	Group,
 	type GroupId,
 	isChordError,
-	type P4Principal,
 	type Party,
+	type PiRoamPrincipal,
 	type Reference,
 	type Source,
 	sessionOf,
@@ -58,7 +58,7 @@ const plain = (parent: WorkspaceId, name: string) =>
 	store.makeWorkspace({ kind: TestArea.name, workspace: parent, name, input: {}, by: BY }, context);
 
 /** A person (put into `workspace`, if given); their principal. */
-async function person(name: string, workspace?: WorkspaceId): Promise<Extract<P4Principal, { kind: "person" }>> {
+async function person(name: string, workspace?: WorkspaceId): Promise<Extract<PiRoamPrincipal, { kind: "person" }>> {
 	const id = await store.createPerson({ name, madeBy: BY }, context);
 	if (workspace !== undefined)
 		await store.setRole(
@@ -70,9 +70,9 @@ async function person(name: string, workspace?: WorkspaceId): Promise<Extract<P4
 
 /** Runs `fn` as `principal` holding group `group`. */
 function holding<T>(
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	group: GroupId,
-	fn: (ref: Reference<typeof Group>, ctx: Ctx<P4Principal>) => Promise<T>,
+	fn: (ref: Reference<typeof Group>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 ): Promise<T> {
 	return w.host.root(
 		async (ctx) => {

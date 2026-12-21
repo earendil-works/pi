@@ -13,7 +13,7 @@ import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT, type Ctx, type P4Principal } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT, type Ctx, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import type { LocationInput } from "@earendil-works/pi-roam/v1/harness";
 import { ids, ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing";
@@ -23,7 +23,7 @@ import type { Budget, ExpandAt, Expanded } from "@earendil-works/pi-roam/v1/work
 import { ELSEWHERE, FILE_EXPANDER, FOLDER_NAMES, NO_MACHINE, NO_WORK } from "../file-expansion.ts";
 
 /** The expander's call scope: only its context is read (the environment's calls). */
-const ctx = BACKGROUND_CONTEXT as Ctx<P4Principal>;
+const ctx = BACKGROUND_CONTEXT as Ctx<PiRoamPrincipal>;
 
 const MACHINE = ids.thing("m1") as MachineId;
 const OTHER = ids.thing("m2") as MachineId;

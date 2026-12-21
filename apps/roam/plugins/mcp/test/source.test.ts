@@ -22,7 +22,7 @@ import {
 	defineFacet,
 	isChordError,
 	type JsonValue,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	type Source,
 	until,
@@ -115,7 +115,7 @@ beforeEach(async () => {
 	at = http.url;
 	gone.length = 0;
 	goneHeld = undefined;
-	const runtime: PluginFacet<P4Principal> = {
+	const runtime: PluginFacet<PiRoamPrincipal> = {
 		name: "pi.server",
 		facet: defineFacet((host) => {
 			// This Pi's mcp.json, absent (`standInConfig`): `McpStore` fences its keeper's writes by it.
@@ -136,7 +136,7 @@ beforeEach(async () => {
 			});
 		}),
 	};
-	const source: PluginFacet<P4Principal> = {
+	const source: PluginFacet<PiRoamPrincipal> = {
 		name: "test.source",
 		facet: defineFacet((host) =>
 			contribute(host, "test.source.source", (object) => {

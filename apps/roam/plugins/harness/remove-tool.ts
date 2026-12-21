@@ -11,7 +11,7 @@ import {
 	lit,
 	obj,
 	opt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	ThingId,
 	Workspace,
 	WorkspaceId,
@@ -59,7 +59,7 @@ function noTarget(): never {
 }
 
 /** Deletes `thing`, living at `at`, as the agents; its name. */
-async function removeThing(thing: ThingId, at: WorkspaceId, ctx: Ctx<P4Principal>): Promise<RemovedDetails> {
+async function removeThing(thing: ThingId, at: WorkspaceId, ctx: Ctx<PiRoamPrincipal>): Promise<RemovedDetails> {
 	const place = await unlessNotGiven(ctx.get(Workspace, { workspace: at }));
 	// Present there (`makes` is a present holder's), else no place for them, whether it exists or not.
 	if (place?.makes === undefined) throw noPlace(at);
@@ -75,7 +75,7 @@ async function removeThing(thing: ThingId, at: WorkspaceId, ctx: Ctx<P4Principal
 async function removeWorkspace(
 	workspace: WorkspaceId,
 	session: WorkspaceId,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<RemovedDetails> {
 	await offOwnPath(workspace, session, "remove", ctx);
 	const { move, name } = await parentWithMove(workspace, "remove", ctx);

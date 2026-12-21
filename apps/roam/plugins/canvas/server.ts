@@ -9,7 +9,7 @@ import {
 	type Ctx,
 	callerKeyOf,
 	defineFacet,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	type Self,
 	type Watchable,
@@ -88,7 +88,7 @@ export default defineFacet((host) => {
 });
 
 /** The ids of board `board`'s text items now: whose words to retire with them. */
-async function textItems(store: Reference<typeof CanvasStore>, board: BoardId, ctx: Ctx<P4Principal>) {
+async function textItems(store: Reference<typeof CanvasStore>, board: BoardId, ctx: Ctx<PiRoamPrincipal>) {
 	const { items } = await store.items.ofBoard.page({ board }, ITEMS_MAX, ctx);
 	return items.filter(({ body }) => body.kind === "text").map(({ id }) => id);
 }
@@ -101,7 +101,7 @@ async function itemsRead(
 	store: Reference<typeof CanvasStore>,
 	board: BoardId,
 	{ region, after, first }: { region?: Rect; after?: number; first?: number },
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<{ items: Item[]; more: number }> {
 	// `ITEMS_MAX` bounds a board: one page is all of it.
 	const rows = (
@@ -119,7 +119,7 @@ async function itemsRead(
  * while unchanged, so a view moving on another board tells this one's holders nothing.
  */
 function hereOf(
-	self: Self<P4Principal>,
+	self: Self<PiRoamPrincipal>,
 	hub: Reference<typeof BoardsHere>,
 	board: BoardId,
 	workspace: WorkspaceId,

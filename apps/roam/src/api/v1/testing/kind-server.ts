@@ -16,9 +16,9 @@ import {
 	type JsonValue,
 	memberNames,
 	NO_KIND,
-	type P4Principal,
 	type ParamsOf,
 	type Party,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	type Reference,
 	type Role,
@@ -47,7 +47,7 @@ import { type Recording, type ThingsHost, type ThingsHostOptions, thingsHost } f
 import { type TestThings, thingsStore } from "./things-store.ts";
 
 /** The places test plugin, loaded as a module: `workspace` makes its places. */
-const PLACES: PluginFacet<P4Principal> = { name: "pi.test-places", facet: placesServer };
+const PLACES: PluginFacet<PiRoamPrincipal> = { name: "pi.test-places", facet: placesServer };
 
 /** Who sets things up in a kind's tests. */
 export const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
@@ -65,11 +65,11 @@ export async function editorIn(
 }
 
 /** The kind's plugin: its name, its root (for its worker facet), and its server facet. */
-export type KindPlugin = { readonly name: string; readonly root: string; readonly server: Facet<P4Principal> };
+export type KindPlugin = { readonly name: string; readonly root: string; readonly server: Facet<PiRoamPrincipal> };
 
 /** Several callers holding one thing at once, until `release`. */
 export type Holders<K extends ThingKind> = {
-	readonly held: readonly { readonly ref: Reference<K["contract"]>; readonly ctx: Ctx<P4Principal> }[];
+	readonly held: readonly { readonly ref: Reference<K["contract"]>; readonly ctx: Ctx<PiRoamPrincipal> }[];
 	release(): Promise<void>;
 };
 
@@ -98,15 +98,15 @@ export type KindServer<K extends ThingKind> = {
 	role(where: WorkspaceId, thing: ThingOrWorkspaceId, party: Party, role: Role | undefined): Promise<unknown>;
 	/** Runs `fn` with `principal`'s thing `thing` held in `where`. */
 	holding<T>(
-		principal: P4Principal,
+		principal: PiRoamPrincipal,
 		where: WorkspaceId,
 		thing: ThingId,
-		fn: (ref: Reference<K["contract"]>, ctx: Ctx<P4Principal>) => Promise<T>,
+		fn: (ref: Reference<K["contract"]>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 	): Promise<T>;
 	/** What `principal` is granted on `thing` in `where` (ticks and members), sorted. */
-	granted(principal: P4Principal, where: WorkspaceId, thing: ThingId): Promise<string[]>;
+	granted(principal: PiRoamPrincipal, where: WorkspaceId, thing: ThingId): Promise<string[]>;
 	/** Holds `thing` in `where` as each of `principals` at once, in order, until `release`. */
-	holders(principals: readonly P4Principal[], where: WorkspaceId, thing: ThingId): Promise<Holders<K>>;
+	holders(principals: readonly PiRoamPrincipal[], where: WorkspaceId, thing: ThingId): Promise<Holders<K>>;
 	/** The sum of metric `name` so far (`chord.query.runs`, ...): the host's counted work. */
 	count(name: string): number;
 	/** Renews the kind's server facet, as after an edit: its objects restart. */
@@ -120,10 +120,10 @@ export type KindServer<K extends ThingKind> = {
 	giving<T>(
 		at: { readonly session: SessionId; readonly workspace: WorkspaceId },
 		things: readonly IdOf<K>[],
-		fn: (part: HarnessPart, ctx: Ctx<P4Principal>, held: readonly HeldThing<K>[]) => Promise<T>,
+		fn: (part: HarnessPart, ctx: Ctx<PiRoamPrincipal>, held: readonly HeldThing<K>[]) => Promise<T>,
 	): Promise<T>;
 	/** The kind's worker facet, built for session `session`'s worker as it builds it (once per session). */
-	worker(session: SessionId): Promise<TestedPlugin<P4Principal>>;
+	worker(session: SessionId): Promise<TestedPlugin<PiRoamPrincipal>>;
 	close(): Promise<void>;
 };
 
@@ -135,7 +135,7 @@ export function kindServer<K extends ThingKind>(
 	plugin: KindPlugin,
 	Kind: K,
 	context: Context,
-	beside: readonly PluginFacet<P4Principal>[] = [],
+	beside: readonly PluginFacet<PiRoamPrincipal>[] = [],
 ): Promise<KindServer<K>> {
 	return kindServerOn(plugin, Kind, context, beside, "recorded");
 }
@@ -149,7 +149,7 @@ export async function kindServerOn<K extends ThingKind>(
 	plugin: KindPlugin,
 	Kind: K,
 	context: Context,
-	beside: readonly PluginFacet<P4Principal>[],
+	beside: readonly PluginFacet<PiRoamPrincipal>[],
 	recording: Recording,
 	{ admin }: Pick<ThingsHostOptions, "admin"> = {},
 ): Promise<KindServer<K> & { readonly world: ThingsHost }> {
@@ -164,7 +164,7 @@ export async function kindServerOn<K extends ThingKind>(
 	const { pi } = things;
 	// A test's caller follows every state member it holds, as a page showing them does (a `listOf` member has a value
 	// only while followed); the watches end with the reference.
-	const get = async (ctx: Ctx<P4Principal>, workspace: WorkspaceId, thing: ThingId) => {
+	const get = async (ctx: Ctx<PiRoamPrincipal>, workspace: WorkspaceId, thing: ThingId) => {
 		// A kind's contract has the things layer's params, which a generic contract's type cannot say.
 		const params = { workspace, thing } as ParamsOf<K["contract"]>;
 		// `ctx.get` of a generic contract answers a reference TypeScript cannot match to `Reference<K["contract"]>`.
@@ -172,7 +172,7 @@ export async function kindServerOn<K extends ThingKind>(
 		await followAll(ref, memberNames(Kind.contract).state, ctx);
 		return ref;
 	};
-	const workers = new Map<string, Promise<TestedPlugin<P4Principal>>>();
+	const workers = new Map<string, Promise<TestedPlugin<PiRoamPrincipal>>>();
 	const worker = (session: SessionId) => {
 		const built = workers.get(session) ?? testPlugin(plugin.root, { kind: "worker", session }, context);
 		workers.set(session, built);
@@ -223,7 +223,7 @@ export async function kindServerOn<K extends ThingKind>(
 			const contributed = (await worker(session)).contributions(ThingHarnessParts);
 			const entry = contributed.flatMap(({ value }) => value).find(({ kind }) => kind === Kind.name);
 			if (entry === undefined) throw new Error(`${Kind.name}: the worker facet contributes no harness part`);
-			const principal: P4Principal = { kind: "worker", session };
+			const principal: PiRoamPrincipal = { kind: "worker", session };
 			// Each thing's depth from the server's one answer for the session's agents there, as the holding reads it.
 			const depths = await answersOf(host, workspace, principal, context);
 			return host.root(
@@ -273,7 +273,7 @@ export async function kindServerOn<K extends ThingKind>(
 }
 
 /** Follows each of `members` `ref` has (a member not granted it has not), for as long as `ref` is held. */
-async function followAll(ref: object, members: readonly string[], ctx: Ctx<P4Principal>): Promise<void> {
+async function followAll(ref: object, members: readonly string[], ctx: Ctx<PiRoamPrincipal>): Promise<void> {
 	// A reference's state members are watchables, its given ones `undefined` while not granted.
 	const sources = ref as { readonly [member: string]: Watchable<JsonValue> | undefined };
 	// Each with a listener that takes every frame, as a page's: a watch not started would keep its frames pending.
@@ -283,12 +283,12 @@ async function followAll(ref: object, members: readonly string[], ctx: Ctx<P4Pri
 /** Holds one reference per principal, each in a root of its own, until `release`. */
 async function holdAll<K extends ThingKind>(
 	host: ThingsHost["host"],
-	principals: readonly P4Principal[],
-	get: (ctx: Ctx<P4Principal>) => Promise<Reference<K["contract"]>>,
+	principals: readonly PiRoamPrincipal[],
+	get: (ctx: Ctx<PiRoamPrincipal>) => Promise<Reference<K["contract"]>>,
 	context: Context,
 ): Promise<Holders<K>> {
 	const released = Promise.withResolvers<void>();
-	const held: { ref: Reference<K["contract"]>; ctx: Ctx<P4Principal> }[] = [];
+	const held: { ref: Reference<K["contract"]>; ctx: Ctx<PiRoamPrincipal> }[] = [];
 	const roots: Promise<void>[] = [];
 	const release = async () => {
 		released.resolve();
@@ -356,7 +356,7 @@ export function toolNames(part: HarnessPart): readonly string[] {
  * The session's objects a part gets on this tier, in `ctx` (as the session's worker): `workspace`'s `Workspace`, held
  * as the worker; no agent thing and no harness (reading `agent` or waiting for a give throws: `testHarness` has both).
  */
-export async function workerObjects(workspace: WorkspaceId, ctx: Ctx<P4Principal>): Promise<SessionObjects> {
+export async function workerObjects(workspace: WorkspaceId, ctx: Ctx<PiRoamPrincipal>): Promise<SessionObjects> {
 	const here = await ctx.get(Workspace, { workspace });
 	return {
 		here,
@@ -376,7 +376,7 @@ export async function workerObjects(workspace: WorkspaceId, ctx: Ctx<P4Principal
 async function answersOf(
 	host: ThingsHost["host"],
 	workspace: WorkspaceId,
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	context: Context,
 ): Promise<Readonly<Record<string, { readonly depth: number }>>> {
 	const gives = await host.get(Gives, { workspace, callerKey: callerKey(principal) }, context);

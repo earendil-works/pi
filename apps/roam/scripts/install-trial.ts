@@ -17,7 +17,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { askServer } from "../src/local-socket.ts";
 import { bounded, boundedOutput } from "./bounded.ts";
-import { P4, REPOSITORY } from "./build-release.ts";
+import { REPOSITORY, ROAM } from "./build-release.ts";
 import { type Manifest, nativeFile, type Piece, POSIX_NODE_PLATFORMS } from "./install-pieces.ts";
 import { realOf, within } from "./release-local.ts";
 
@@ -171,7 +171,7 @@ if (import.meta.main) {
 	await mkdir(env.TMPDIR);
 	const pi = join(scratch, "pi");
 	await mkdir(pi, { mode: 0o700 });
-	await cp(join(P4, "test", "plugins", "probe"), join(pi, "plugins", "probe"), { recursive: true });
+	await cp(join(ROAM, "test", "plugins", "probe"), join(pi, "plugins", "probe"), { recursive: true });
 	// The launcher runs Node by the build's link, p4 then by its real path (`process.execPath`).
 	const node = await realpath(join(install, "node", nodeName, "bin", "node"));
 	const nodes = [join(build, "node", "bin", "node"), node];
@@ -269,7 +269,7 @@ if (import.meta.main) {
 			"test/release/release.test.ts",
 		],
 		{
-			cwd: P4,
+			cwd: ROAM,
 			env: {
 				...env,
 				PATH: `${join(build, "node", "bin")}:/usr/bin:/bin:/usr/sbin:/sbin`,

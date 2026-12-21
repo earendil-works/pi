@@ -21,7 +21,7 @@ import {
 	method,
 	obj,
 	opt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	PluginError,
 	SessionId,
 	type Static,
@@ -91,7 +91,7 @@ type Current = {
 type Lane = { tail: Promise<void>; queued: number; current: Current | undefined };
 
 /** Serves `Uploads` on `host`. */
-export function serveUploads(host: FacetHost<P4Principal>): void {
+export function serveUploads(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(Uploads, (_params, self) => {
 		const store = self.get(BackupStore, {});
 		const things = self.get(Things, {});
@@ -159,7 +159,7 @@ export function serveUploads(host: FacetHost<P4Principal>): void {
 			await current.streamed.result.catch(() => {});
 		};
 		/** The owner's target, open; refused with why when there is none or it does not open now. */
-		const openTarget = (ctx: Ctx<P4Principal>) => openOwnersTarget(store.target.value, targets.value, ctx);
+		const openTarget = (ctx: Ctx<PiRoamPrincipal>) => openOwnersTarget(store.target.value, targets.value, ctx);
 		/**
 		 * Session `session`'s current upload `upload`, still taking chunks: a session never reaches another's. One whose
 		 * backup went off, or whose target isn't the chosen one any more, is stopped and refused.
@@ -173,7 +173,7 @@ export function serveUploads(host: FacetHost<P4Principal>): void {
 			}
 			return current;
 		};
-		const begin = async (lane: Lane, slot: Static<typeof BeginArgs>, ctx: Ctx<P4Principal>): Promise<Begun> => {
+		const begin = async (lane: Lane, slot: Static<typeof BeginArgs>, ctx: Ctx<PiRoamPrincipal>): Promise<Begun> => {
 			const { session, after, to, archive, copy } = slot;
 			// The target this upload is for, captured at its turn: checked again after every wait before the write.
 			const chosen = store.target.value?.target;

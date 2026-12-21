@@ -38,7 +38,14 @@ import { promisify } from "node:util";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
 import { encodeSnapshot } from "@earendil-works/chord/sync";
 import { processLock } from "@earendil-works/chord/workers/child";
-import { type Host, type KindName, type P4Principal, type ThingId, until, withTicks } from "@earendil-works/pi-roam/v1";
+import {
+	type Host,
+	type KindName,
+	type PiRoamPrincipal,
+	type ThingId,
+	until,
+	withTicks,
+} from "@earendil-works/pi-roam/v1";
 import { BackupKind } from "@earendil-works/pi-roam/v1/backup";
 import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import {
@@ -225,7 +232,7 @@ async function stoppedAfterCrash(t: TestContext, seen: RegExp): Promise<void> {
 }
 
 /** Pi `pi`'s one thing of kind `kind`, once it is made (a seeded thing). */
-async function oneOf(pi: { readonly host: Host<P4Principal> }, kind: KindName): Promise<ThingId> {
+async function oneOf(pi: { readonly host: Host<PiRoamPrincipal> }, kind: KindName): Promise<ThingId> {
 	const one = await pi.host.get(OneThing, { kind }, context);
 	try {
 		return await until(one.thing, (thing) => thing !== "", within(`the one ${kind}`, context));

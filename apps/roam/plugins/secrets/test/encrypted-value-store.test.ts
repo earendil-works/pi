@@ -11,7 +11,7 @@ import {
 	createHost,
 	defineFacet,
 	openStore,
-	type P4Principal,
+	type PiRoamPrincipal,
 	PluginError,
 	type PluginFacet,
 	type Reference,
@@ -25,7 +25,7 @@ import { EncryptedValueStore, serveEncryptedValueStore } from "../encrypted-valu
 import { messages } from "../messages.ts";
 import { secretsPlugin } from "../plugin.ts";
 
-const STORE_PLUGIN: PluginFacet<P4Principal> = {
+const STORE_PLUGIN: PluginFacet<PiRoamPrincipal> = {
 	name: "pi.secrets",
 	facet: defineFacet((host) => serveEncryptedValueStore(host)),
 };
@@ -98,7 +98,7 @@ async function openValues(path: string) {
 }
 
 async function serveValues(store: Awaited<ReturnType<typeof openStore>>) {
-	const host = createHost<P4Principal>({
+	const host = createHost<PiRoamPrincipal>({
 		address: Server(),
 		principal: { kind: "server" },
 		store,

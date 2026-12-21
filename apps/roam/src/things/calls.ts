@@ -3,7 +3,7 @@
 // beside a run may have written after it, so the run runs again once no call runs, until a run had none beside it.
 // One set per server process: a restart starts it empty, and nothing from before the restart still runs.
 
-import { awaitWithContext, type Ctx, type P4Principal } from "@earendil-works/pi-roam/v1";
+import { awaitWithContext, type Ctx, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { thingsPlugin } from "./plugin.ts";
 
 /**
@@ -128,7 +128,7 @@ class CallWatch {
 	}
 
 	/** Resolves once no call runs under the id (at once when none does); `ctx`'s abort rejects it. */
-	idle(ctx: Ctx<P4Principal>): Promise<void> {
+	idle(ctx: Ctx<PiRoamPrincipal>): Promise<void> {
 		if (this.#runningNow() === 0) return Promise.resolve();
 		this.#watched.idle ??= Promise.withResolvers<void>();
 		return awaitWithContext(this.#watched.idle.promise, ctx);
@@ -160,7 +160,7 @@ export async function untilQuiet(
 	calls: RunningCalls,
 	id: string,
 	cleanup: () => Promise<void>,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<void> {
 	const watch = calls.watch(id);
 	try {

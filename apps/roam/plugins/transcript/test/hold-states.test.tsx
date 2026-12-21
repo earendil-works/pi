@@ -13,7 +13,7 @@ import {
 	constant,
 	BACKGROUND_CONTEXT as context,
 	deny,
-	type P4Principal,
+	type PiRoamPrincipal,
 	sessionOf,
 } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
@@ -108,7 +108,7 @@ describe("a conversation's hold that failed", () => {
 });
 
 /** The session's feed on its host, admitted by `admit` (as `admitBySessionAccess` grants ticks), `view` null. */
-function feed(admit: Admit<typeof AgentConversation, P4Principal>): StandIn {
+function feed(admit: Admit<typeof AgentConversation, PiRoamPrincipal>): StandIn {
 	return {
 		session: sessionOf(session),
 		serve: (host, calls) =>

@@ -8,7 +8,12 @@ import assert from "node:assert/strict";
 import { readdir, readFile, realpath } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type P4Principal, until, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	type PiRoamPrincipal,
+	until,
+	type WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { envPathsOn, OneThing } from "@earendil-works/pi-roam/v1/server";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
@@ -40,7 +45,10 @@ afterEach(() => server.close(context));
 const someone = () => person(server, { name: "Ann", in: [pi] }, context);
 
 /** `who`'s `Files.attach` answer for `name`, called as a real sign-in of theirs (the address uses it). */
-async function attached(who: P4Principal & { kind: "person" }, name: string): Promise<{ url: string; path: string }> {
+async function attached(
+	who: PiRoamPrincipal & { kind: "person" },
+	name: string,
+): Promise<{ url: string; path: string }> {
 	return server.host.root(async (ctx) => {
 		const issued = await (await ctx.get(SignIns, {})).issue(
 			{ person: who.person, name: who.name, provider: "test", subject: who.person, label: "test", kind: "browser" },

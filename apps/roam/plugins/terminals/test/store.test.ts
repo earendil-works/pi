@@ -20,7 +20,7 @@ import {
 	method,
 	obj,
 	openStore,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	Server,
 	sqliteBackend,
@@ -44,13 +44,13 @@ const ANN = { kind: "person", person: ids.person("ann") } as const;
 const terminal = (name: string) => name as TerminalId;
 
 let recording: Recorded;
-let host: Host<P4Principal>;
+let host: Host<PiRoamPrincipal>;
 let store: Reference<typeof TerminalsStore>;
 
 beforeEach(async () => {
 	recording = recorded(/pi\.terminals\.store:/);
 	const opened = await openStore(sqliteBackend(new NodeSqliteDatabase(recording.database)), context);
-	host = createHost<P4Principal>({
+	host = createHost<PiRoamPrincipal>({
 		address: Server(),
 		principal: { kind: "server" },
 		principalKey: callerKey,
@@ -214,9 +214,9 @@ describe("a store written before Windows folders (the location column at version
 });
 
 /** A host on the store file at `path` with `facet` loaded, for `work`; closed after it. */
-async function on(path: string, facet: Facet<P4Principal>, work: (at: Host<P4Principal>) => Promise<unknown>) {
+async function on(path: string, facet: Facet<PiRoamPrincipal>, work: (at: Host<PiRoamPrincipal>) => Promise<unknown>) {
 	const opened = await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context);
-	const at = createHost<P4Principal>({
+	const at = createHost<PiRoamPrincipal>({
 		address: Server(),
 		principal: { kind: "server" },
 		principalKey: callerKey,

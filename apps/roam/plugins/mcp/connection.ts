@@ -33,7 +33,7 @@ import {
 	nul,
 	obj,
 	opt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Problem,
 	type Reference,
 	reportError,
@@ -109,7 +109,7 @@ export const McpConnection = mcpPlugin.local("connection", {
 });
 
 /** Serves `McpConnection` on `host`. */
-export function serveConnection(host: FacetHost<P4Principal>): void {
+export function serveConnection(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(McpConnection, ({ server }, self) => {
 		const store = self.get(McpStore, {});
 		const runtime = self.registry(ServerRuntime);
@@ -335,7 +335,7 @@ class Attempts {
 	}
 
 	/** Calls `tool` with `args` while connected, for `ctx`'s caller; a failure outside JSON-RPC checks the server. */
-	async call(tool: string, args: Record<string, unknown>, ctx: Ctx<P4Principal>): Promise<unknown> {
+	async call(tool: string, args: Record<string, unknown>, ctx: Ctx<PiRoamPrincipal>): Promise<unknown> {
 		const live = this.#live;
 		const captured = this.#captured;
 		if (captured !== undefined) this.#admit(captured);

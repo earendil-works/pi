@@ -13,7 +13,7 @@ import {
 	map,
 	method,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Static,
 	str,
 } from "@earendil-works/pi-roam/v1";
@@ -96,7 +96,7 @@ export const McpFilesStore = mcpPlugin.local("files-store", {
 const SWITCH_NAMES = ["machineFile", "projectFile"] as const;
 
 /** Serves `McpFilesStore` on `host`. */
-export function serveFilesStore(host: FacetHost<P4Principal>): void {
+export function serveFilesStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(McpFilesStore, (_params, self) => {
 		const switches = self.document(Switches);
 		const signIns = self.document(SignIns);

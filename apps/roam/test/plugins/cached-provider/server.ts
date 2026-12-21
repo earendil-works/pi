@@ -3,7 +3,14 @@
 // workers, not itself) and given in each request's auth as the test model provider's are, and the models' definitions
 // (`ModelDefinitions`).
 
-import { constant, defineFacet, invalid, type P4Principal, type Self, type ThingId } from "@earendil-works/pi-roam/v1";
+import {
+	constant,
+	defineFacet,
+	invalid,
+	type PiRoamPrincipal,
+	type Self,
+	type ThingId,
+} from "@earendil-works/pi-roam/v1";
 import { DEFAULT_PROMPT_CACHE, type ModelsRefreshedAt } from "@earendil-works/pi-roam/v1/providers";
 import { thingServer } from "@earendil-works/pi-roam/v1/server";
 import { ModelDefinitions, ModelRows, modelRows } from "@earendil-works/pi-roam/v1/server/providers";
@@ -32,7 +39,7 @@ export default defineFacet((host, self) => {
 	const scripts = new Map<ThingId, readonly string[]>();
 	host.serve(CachedModelRows, (_params, object) => ({ rows: modelRows(object, constant(INFOS)) }));
 	/** Version 3's members, which both kinds serve; `thing`'s script in each request's auth. */
-	const common = (thing: ThingId, object: Self<P4Principal>) => ({
+	const common = (thing: ThingId, object: Self<PiRoamPrincipal>) => ({
 		info: constant({
 			providerType: CACHED_PROVIDER,
 			providerName: "Cached",

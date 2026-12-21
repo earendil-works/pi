@@ -7,7 +7,7 @@ import {
 	type FacetHost,
 	type FolderPath,
 	type FollowObserver,
-	type P4Principal,
+	type PiRoamPrincipal,
 } from "@earendil-works/pi-roam/v1";
 import { PlaceFolders, type PlaceFoldersEntry, type PlaceFoldersSource } from "@earendil-works/pi-roam/v1/server/files";
 import { Control, KIND_A, KIND_B, type Mode, SourceA, SourceB } from "./contract.ts";
@@ -54,7 +54,7 @@ export default defineFacet((host, self) => {
 });
 
 /** Serves `Source`, answering the control's mode `which`. */
-function serveSource(host: FacetHost<P4Principal>, Source: PlaceFoldersSource, which: "a" | "b"): void {
+function serveSource(host: FacetHost<PiRoamPrincipal>, Source: PlaceFoldersSource, which: "a" | "b"): void {
 	host.serve(Source, (_params, own) => {
 		const control = own.get(Control, {});
 		own.open(

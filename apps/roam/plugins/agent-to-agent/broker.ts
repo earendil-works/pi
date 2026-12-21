@@ -14,7 +14,7 @@ import {
 	forbidden,
 	type Host,
 	isChordError,
-	type P4Principal,
+	type PiRoamPrincipal,
 	PluginError,
 	type Reference,
 	type SessionId,
@@ -34,7 +34,7 @@ export type Broker = {
 	readonly caller: Caller;
 	/** The thing's switches off, read at the call. */
 	readonly disabled: () => readonly string[];
-	readonly host: Pick<Host<P4Principal>, "root">;
+	readonly host: Pick<Host<PiRoamPrincipal>, "root">;
 };
 
 /** A send's arguments (see `MessagesKind.send`). */
@@ -44,24 +44,25 @@ type Send = { session: SessionId; message: string; steer?: boolean; call: string
 export function brokerMethods(broker: Broker) {
 	const { host } = broker;
 	return {
-		send: (args: Send, ctx: Ctx<P4Principal>): Promise<Sent> => host.root((root) => sent(broker, args, root), ctx),
+		send: (args: Send, ctx: Ctx<PiRoamPrincipal>): Promise<Sent> =>
+			host.root((root) => sent(broker, args, root), ctx),
 		answer: (
 			{ session, entries }: { session: SessionId; entries?: number },
-			ctx: Ctx<P4Principal>,
+			ctx: Ctx<PiRoamPrincipal>,
 		): Promise<Answers> =>
 			host.root(async (root) => {
 				await decided(broker, callerSession(broker.caller), "answer", session, root);
 				const control = await root.get(SessionControl, { session });
 				return control.answer(entries === undefined ? {} : { entries }, root);
 			}, ctx),
-		stop: ({ session }: { session: SessionId }, ctx: Ctx<P4Principal>): Promise<{ stopped: boolean }> =>
+		stop: ({ session }: { session: SessionId }, ctx: Ctx<PiRoamPrincipal>): Promise<{ stopped: boolean }> =>
 			host.root(async (root) => {
 				await decided(broker, callerSession(broker.caller), "stop", session, root);
 				// Always through its Stop: the worker checks the real run (none: nothing stopped).
 				return (await root.get(SessionControl, { session })).stop({}, root);
 			}, ctx),
 		// The sessions are read as the server, but those where the caller's agents are Admin as they see them: `ctx`.
-		list: ({ cursor }: { cursor?: string }, ctx: Ctx<P4Principal>): Promise<ListPage> =>
+		list: ({ cursor }: { cursor?: string }, ctx: Ctx<PiRoamPrincipal>): Promise<ListPage> =>
 			host.root(async (root) => {
 				const from = callerSession(broker.caller);
 				const { mine } = await calledThrough(broker, from, "list", root);
@@ -75,7 +76,11 @@ export function brokerMethods(broker: Broker) {
  * decided, then a message placed and recorded with its grant, or a reply recorded pending with the grant it spends,
  * placed, then recorded placed.
  */
-async function sent(broker: Broker, { session, message, steer, call }: Send, root: Ctx<P4Principal>): Promise<Sent> {
+async function sent(
+	broker: Broker,
+	{ session, message, steer, call }: Send,
+	root: Ctx<PiRoamPrincipal>,
+): Promise<Sent> {
 	const from = callerSession(broker.caller);
 	const request = `a2a:${from}:${call}`;
 	const store = await root.get(A2AStore, {});
@@ -157,7 +162,7 @@ async function calledThrough(
 	broker: Broker,
 	from: SessionId,
 	tool: Verb | "list",
-	root: Ctx<P4Principal>,
+	root: Ctx<PiRoamPrincipal>,
 ): Promise<{ readonly mine: InEffect; readonly own: LiveSession }> {
 	const own = await sessionNow(from, root);
 	if (own === undefined) throw forbidden("agent-to-agent: your session's work ended");
@@ -178,7 +183,7 @@ async function decided(
 	from: SessionId,
 	verb: Verb,
 	target: SessionId,
-	root: Ctx<P4Principal>,
+	root: Ctx<PiRoamPrincipal>,
 ): Promise<{ readonly decision: "start" | "reply"; readonly own: LiveSession }> {
 	const { own } = await calledThrough(broker, from, verb, root);
 	const self = target === from;

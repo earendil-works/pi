@@ -6,7 +6,7 @@
 import {
 	type Context,
 	type KindName,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type WorkspaceId,
 	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
@@ -66,7 +66,7 @@ export type Move = {
  * caller keeps `moved` one object per move, `useMemo`).
  */
 export function useMove(moved: Moving): Move {
-	const host = useHost<P4Principal>();
+	const host = useHost<PiRoamPrincipal>();
 	const parentHold = useHeld(
 		Workspace,
 		moved.moving === "workspace" ? { workspace: moved.parent } : undefined,
@@ -100,7 +100,7 @@ export function useMove(moved: Moving): Move {
  * chosen. One object while what it answers stays (`moved` one object per move, as `useMove`'s).
  */
 export function useMoveRead(moved: Moving, to: WorkspaceId | undefined): MoveRead {
-	const host = useHost<P4Principal>();
+	const host = useHost<PiRoamPrincipal>();
 	const options = useRegistry(MoveOptions);
 	const preview = useHeld(
 		MovePreview,

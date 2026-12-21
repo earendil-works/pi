@@ -9,7 +9,7 @@ import { after, before, describe, it } from "node:test";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
@@ -65,7 +65,7 @@ async function managing(): Promise<string[]> {
 
 /** The session's own code mode as the machine's owner edits it, with Edit. */
 async function edited<T>(
-	fn: (edit: NonNullable<ReturnType<typeof withEdit>>, ctx: Ctx<P4Principal>) => Promise<T>,
+	fn: (edit: NonNullable<ReturnType<typeof withEdit>>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 ): Promise<T> {
 	const owner = await t.client(await machineOwner(t, context), context);
 	return owner.root(async (ctx) => {

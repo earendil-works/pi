@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	type Contract,
 	BACKGROUND_CONTEXT as context,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	type RefState,
 	until,
@@ -57,7 +57,7 @@ function workspaceInPi(name: string): Promise<WorkspaceId> {
 }
 
 /** Who `principal` is to the server: `Me` held over a client signed in as them, once it answered. */
-async function meOf(principal: P4Principal) {
+async function meOf(principal: PiRoamPrincipal) {
 	const client = await t.client(principal, context);
 	const me = client.hold(Me, {}, context);
 	await until(me.state, (state) => state.kind === "live", within("Me", context));

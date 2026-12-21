@@ -12,7 +12,7 @@ import {
 	createHost,
 	createLanguage,
 	defineFacet,
-	type P4Principal,
+	type PiRoamPrincipal,
 	Server,
 	type Translation,
 	Translations,
@@ -72,7 +72,7 @@ it("lists every catalog of the built-in plugins among the sources", () => {
 });
 
 it("contributes the catalogs' functions in each language, plurals and dates among them, through Translations", async () => {
-	const host = createHost<P4Principal>({
+	const host = createHost<PiRoamPrincipal>({
 		address: Server(),
 		principal: { kind: "server" },
 		onError: (error) => assert.fail(JSON.stringify(error)),

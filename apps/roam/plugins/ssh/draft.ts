@@ -16,8 +16,8 @@ import {
 	forbidden,
 	type OrderedMember,
 	ordered,
-	type P4Principal,
 	PersonId,
+	type PiRoamPrincipal,
 	type Schema,
 	sortedSplices,
 	type Watchable,
@@ -44,7 +44,7 @@ const RunRows = sshPlugin.local("run-rows", {
 });
 
 /** Serves `SshDraft` and its rows (`RunRows`) on `host`. */
-export function serveDraft(host: FacetHost<P4Principal>): void {
+export function serveDraft(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(RunRows, ({ person, workspace, machine }, self) => {
 		const run = self.get(SshAccess, {}).runs.at(person);
 		const testOf = ({ run: kept }: Kept) => (shownHere(kept, workspace, machine) ? kept.test : undefined);
@@ -67,7 +67,7 @@ export function serveDraft(host: FacetHost<P4Principal>): void {
 		SshDraft,
 		({ workspace, machine }, principal, _admitted, self) => {
 			// Admitted only for a person (`admitDrafter`): the principal is one.
-			const { person } = principal as Extract<P4Principal, { kind: "person" }>;
+			const { person } = principal as Extract<PiRoamPrincipal, { kind: "person" }>;
 			const access = self.get(SshAccess, {});
 			const run = access.runs.at(person);
 			const rows = self.get(RunRows, { person, workspace, machine });
@@ -133,8 +133,8 @@ function attachRows<R>(run: Watchable<Kept>, order: OrderedMember<Schema<R>>, ro
 async function checkTest(
 	workspace: WorkspaceId,
 	machine: DraftOf["machine"],
-	principal: P4Principal,
-	ctx: Ctx<P4Principal>,
+	principal: PiRoamPrincipal,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<void> {
 	const things = await ctx.get(Things, {});
 	const key = callerKey(principal);
@@ -162,7 +162,7 @@ const NOT_AN_EDITOR = deny("ssh: may not change this SSH host", messages.message
  */
 function admitDrafter(
 	{ workspace, machine }: { readonly workspace: WorkspaceId; readonly machine: DraftOf["machine"] },
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	self: AdmitSelf,
 ): Watchable<Admission<object>> {
 	const caller = callerOfPrincipal(principal);

@@ -2,7 +2,7 @@
 // screens and pickers open without a fetch.
 // Their hooks are tracked by no read tracker: a hold reads what later readers need, never what it renders.
 
-import type { FacetHost, FacetSelf, P4Principal, PluginPath } from "@earendil-works/pi-roam/v1";
+import type { FacetHost, FacetSelf, PiRoamPrincipal, PluginPath } from "@earendil-works/pi-roam/v1";
 import type { ComponentType } from "react";
 import { untracked } from "../api/v1/web/read-tracker.ts";
 import { collect } from "./collect.ts";
@@ -26,7 +26,7 @@ export function pageHold(self: FacetSelf, Hold: ComponentType): void {
 }
 
 /** Serves `PageHolds` on `host`: every contribution's components, flattened in Chord's table order. */
-export function servePageHolds(host: FacetHost<P4Principal>): void {
+export function servePageHolds(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(PageHolds, {
 		compose: (table) =>
 			table.flatMap((item) =>

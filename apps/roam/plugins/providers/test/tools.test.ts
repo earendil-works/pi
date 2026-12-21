@@ -11,7 +11,7 @@ import {
 	type Context,
 	BACKGROUND_CONTEXT as context,
 	type KindName,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	sessionOf,
 	withCancel,
@@ -209,7 +209,7 @@ describe("an owner's key values (ProviderKeys)", () => {
 		const ann = await s.person("Ann");
 		const session = await s.workspace("s1");
 		const thing = await s.make(ann, session, Anthropic);
-		const keys = (principal: P4Principal, fn: (ref: Reference<typeof ProviderKeys>) => Promise<unknown>) =>
+		const keys = (principal: PiRoamPrincipal, fn: (ref: Reference<typeof ProviderKeys>) => Promise<unknown>) =>
 			s.host.root(async (ctx) => fn(await ctx.get(ProviderKeys, {}, { readyTimeout: 2000 })), context, {
 				principal,
 			});

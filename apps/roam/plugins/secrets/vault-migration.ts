@@ -6,8 +6,8 @@ import {
 	KindName,
 	method,
 	obj,
-	type P4Principal,
 	PersonId,
+	type PiRoamPrincipal,
 	type Reference,
 	str,
 	type ThingId,
@@ -48,7 +48,7 @@ export function creationLock(dataDir: string): string {
 }
 
 /** Serves the stages; every published transition is durable and can be retried. */
-export function serveVaultMigration(host: FacetHost<P4Principal>): void {
+export function serveVaultMigration(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(
 		VaultMigration,
 		(_params, self) => {

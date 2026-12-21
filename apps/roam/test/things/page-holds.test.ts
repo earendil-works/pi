@@ -10,7 +10,7 @@ import {
 	createHost,
 	defineFacet,
 	type Host,
-	type P4Principal,
+	type PiRoamPrincipal,
 	translationsFacet,
 } from "@earendil-works/pi-roam/v1";
 import { pageHold } from "@earendil-works/pi-roam/v1/web";
@@ -22,7 +22,7 @@ const First = () => null;
 const Second = () => null;
 const Other = () => null;
 
-let host: Host<P4Principal> | undefined;
+let host: Host<PiRoamPrincipal> | undefined;
 
 afterEach(async () => {
 	await host?.close(context);
@@ -31,7 +31,10 @@ afterEach(async () => {
 
 describe("the page's holds", () => {
 	it("answers every plugin's holds in plugin order, keyed by plugin and place", async () => {
-		host = createHost<P4Principal>({ readyTimeout: 2000, onError: (error) => assert.fail(JSON.stringify(error)) });
+		host = createHost<PiRoamPrincipal>({
+			readyTimeout: 2000,
+			onError: (error) => assert.fail(JSON.stringify(error)),
+		});
 		const things = defineFacet((served, self) => servePageRegistries(served, self));
 		const two = defineFacet((_host, self) => {
 			pageHold(self, First);
@@ -40,7 +43,7 @@ describe("the page's holds", () => {
 		const one = defineFacet((_host, self) => pageHold(self, Other));
 		const loaded = await host.load(
 			[
-				{ name: "chord.kit", facet: translationsFacet<P4Principal>() },
+				{ name: "chord.kit", facet: translationsFacet<PiRoamPrincipal>() },
 				{ name: "pi.things", facet: things },
 				{ name: "b-plugin", facet: two },
 				{ name: "a-plugin", facet: one },

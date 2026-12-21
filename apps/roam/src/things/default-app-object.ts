@@ -9,7 +9,7 @@ import {
 	constant,
 	deny,
 	type FacetHost,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type TickName,
 	type Watchable,
 } from "@earendil-works/pi-roam/v1";
@@ -21,7 +21,7 @@ import { DefaultApp } from "./default-app.ts";
 type DefaultAppAdmitted = { readonly granted: TickName<typeof DefaultApp>[] };
 
 /** Serves `DefaultApp` on `host`. */
-export function serveDefaultApp(host: FacetHost<P4Principal>): void {
+export function serveDefaultApp(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(
 		DefaultApp,
 		(_params, _principal, _admitted, self) => {
@@ -45,7 +45,7 @@ const PERSON: Admission<DefaultAppAdmitted> = allow({ granted: [] });
 /** A person: `set` while they have the owner flag, else nothing given; anyone else denied. */
 function admitDefaultApp(
 	_params: Record<never, never>,
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	self: AdmitSelf,
 ): Watchable<Admission<DefaultAppAdmitted>> {
 	if (principal.kind !== "person") return constant(NOT_A_PERSON);

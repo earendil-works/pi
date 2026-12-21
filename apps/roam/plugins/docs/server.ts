@@ -12,7 +12,7 @@ import {
 	defineFacet,
 	deny,
 	type FollowAttach,
-	type P4Principal,
+	type PiRoamPrincipal,
 } from "@earendil-works/pi-roam/v1";
 import { switchesValue } from "@earendil-works/pi-roam/v1/harness";
 import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
@@ -68,7 +68,7 @@ async function now<T>(attach: FollowAttach<T>, context: Context): Promise<T> {
 }
 
 /** Admits a session's worker with its session; anyone else is denied: the docs tools are the agents'. */
-function workerOnly(_params: object, principal: P4Principal) {
+function workerOnly(_params: object, principal: PiRoamPrincipal) {
 	return constant(
 		principal.kind === "worker" ? allow({ session: principal.session }) : deny("docs: a session's agents only"),
 	);

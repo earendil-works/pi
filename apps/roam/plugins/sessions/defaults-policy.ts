@@ -12,7 +12,7 @@ import {
 	type MessageData,
 	nul,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	ThingByKey,
 	TypedPath,
 	union,
@@ -59,7 +59,7 @@ type Values = FieldValues<typeof SESSION_DEFAULTS_FIELDS>;
  */
 export async function convertDefaults(
 	{ model, location, shared, opensWith }: { readonly [K in keyof Values]?: FieldInput },
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<{ readonly [K in keyof Values]?: Converted<Values[K]> }> {
 	return {
 		...(model === undefined
@@ -91,7 +91,7 @@ function leftOut(input: Extract<FieldInput, { kind: "invalid" }>): Converted<nev
 }
 
 /** The model choice file value `value` (checked against `FileModelChoice`) in its stored form. */
-async function modelOf(value: JsonValue, ctx: Ctx<P4Principal>): Promise<Converted<ModelChoiceOrNull>> {
+async function modelOf(value: JsonValue, ctx: Ctx<PiRoamPrincipal>): Promise<Converted<ModelChoiceOrNull>> {
 	if (value === null) return { kind: "converted", value: null };
 	// Checked against `FileModelChoice` in the compile.
 	const choice = value as { provider: string | ThingByKey; model: string; thinking: string };
@@ -104,7 +104,7 @@ async function modelOf(value: JsonValue, ctx: Ctx<P4Principal>): Promise<Convert
 }
 
 /** The location choice file value `value` (checked against `FileLocationChoice`) in its stored form: a folder placed. */
-async function locationOf(value: JsonValue, ctx: Ctx<P4Principal>): Promise<Converted<LocationChoiceOrNull>> {
+async function locationOf(value: JsonValue, ctx: Ctx<PiRoamPrincipal>): Promise<Converted<LocationChoiceOrNull>> {
 	if (value === null) return { kind: "converted", value: null };
 	// Checked against `FileLocationChoice` in the compile.
 	const choice = value as
@@ -130,7 +130,7 @@ async function locationOf(value: JsonValue, ctx: Ctx<P4Principal>): Promise<Conv
 const NOT_PLACED: MessageData = messages.message("defaultsFolderNotPlaced");
 
 /** The thing a file names: an id as written, or by key (`thingNamed`). */
-async function idOf(named: string | ThingByKey, ctx: Ctx<P4Principal>): Promise<Converted<string>> {
+async function idOf(named: string | ThingByKey, ctx: Ctx<PiRoamPrincipal>): Promise<Converted<string>> {
 	// The file's value is an id or a key, as its schema said (a trust boundary: a file).
 	return typeof named === "string" ? { kind: "converted", value: named } : thingNamed(named, ctx);
 }

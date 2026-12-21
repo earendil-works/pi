@@ -6,7 +6,7 @@ import type {
 	JsonValue,
 	KindName,
 	MessageData,
-	P4Principal,
+	PiRoamPrincipal,
 	Schema,
 	Static,
 	ThingId,
@@ -99,18 +99,18 @@ export type ServerHooks<
 	readonly policy?: PolicyHooks<I, T, P, V>;
 	/** Prepares what is in a new thing before the commit that makes it: a throw makes nothing. */
 	// biome-ignore lint/suspicious/noConfusingVoidType: most hooks answer nothing (`async () => { ... }`), some a view.
-	readonly making?: (made: ThingMaking<I, T, P>, ctx: Ctx<P4Principal>) => Promise<MakingAnswer | void>;
+	readonly making?: (made: ThingMaking<I, T, P>, ctx: Ctx<PiRoamPrincipal>) => Promise<MakingAnswer | void>;
 	/**
 	 * After the commit that made the thing: retried with backoff and at every start until it succeeds, so it is safe to
 	 * repeat; it waits while its plugin is not installed.
 	 */
-	readonly made?: (made: Making<I, T>, ctx: Ctx<P4Principal>) => Promise<void>;
+	readonly made?: (made: Making<I, T>, ctx: Ctx<PiRoamPrincipal>) => Promise<void>;
 	/**
 	 * Clears what is in a thing that went (also one whose commit was refused after `making`); safe to repeat, retried.
 	 */
-	readonly deleted?: (thing: T, ctx: Ctx<P4Principal>) => Promise<void>;
+	readonly deleted?: (thing: T, ctx: Ctx<PiRoamPrincipal>) => Promise<void>;
 	/** Clears what the kind keeps for a workspace that is gone; safe to repeat, retried. */
-	readonly workspaceGone?: (workspace: WorkspaceId, ctx: Ctx<P4Principal>) => Promise<void>;
+	readonly workspaceGone?: (workspace: WorkspaceId, ctx: Ctx<PiRoamPrincipal>) => Promise<void>;
 };
 
 /**
@@ -134,15 +134,15 @@ export type PolicyHooks<
 		readonly convert?: (
 			thing: T,
 			inputs: { readonly [K in keyof F]?: FieldInput },
-			ctx: Ctx<P4Principal>,
+			ctx: Ctx<PiRoamPrincipal>,
 		) => Promise<{ readonly [K in keyof F]?: Converted<FieldValues<F>[K]> }>;
 		/** The owner's committed values of those fields now: a lock is in force only while this equals it. */
-		readonly read: (thing: T, ctx: Ctx<P4Principal>) => Promise<Partial<FieldValues<F>>>;
+		readonly read: (thing: T, ctx: Ctx<PiRoamPrincipal>) => Promise<Partial<FieldValues<F>>>;
 		/** Writes the fields given through the kind's own store (each write passes `checkLocks`); answers per field. */
 		readonly apply: (
 			thing: T,
 			value: Partial<FieldValues<F>>,
-			ctx: Ctx<P4Principal>,
+			ctx: Ctx<PiRoamPrincipal>,
 		) => Promise<{ readonly [K in keyof F]?: Applied }>;
 		/**
 		 * The kind's plugin's own `messages`: the things store renders this plugin's reasons (`leftOut`, `failed`) with
@@ -202,7 +202,7 @@ export type RunsHooks<I, T extends ThingId, P> = {
 	readonly prepare: (
 		input: I,
 		make: { readonly workspace: WorkspaceId; readonly by: Source },
-		ctx: Ctx<P4Principal>,
+		ctx: Ctx<PiRoamPrincipal>,
 	) => Promise<P>;
 	/** What a prepared value runs (pure, synchronous: called in a commit's check and for keepers' declarations). */
 	readonly runsOf: (prepared: P) => ThingRuns;
@@ -212,7 +212,7 @@ export type RunsHooks<I, T extends ThingId, P> = {
 	 * alone, a changing or unjudged one is marked (replacing any leftover) and settled from the committed value
 	 * (`Things.markRuns`, `Things.settleRuns`). Runs in the owner's live context.
 	 */
-	readonly recover: (thing: T, ctx: Ctx<P4Principal>) => Promise<void>;
+	readonly recover: (thing: T, ctx: Ctx<PiRoamPrincipal>) => Promise<void>;
 };
 
 /** A thing's committed value as its store has it, or why it isn't known (a missing document, a null transport). */
@@ -242,21 +242,21 @@ export type WorkspaceHooks<I> = {
 	 * nothing.
 	 */
 	// biome-ignore lint/suspicious/noConfusingVoidType: a hook may answer nothing (`async () => { ... }`).
-	readonly making?: (made: WorkspaceMaking<I>, ctx: Ctx<P4Principal>) => Promise<WorkspaceMakingAnswer | void>;
+	readonly making?: (made: WorkspaceMaking<I>, ctx: Ctx<PiRoamPrincipal>) => Promise<WorkspaceMakingAnswer | void>;
 	/**
 	 * After the commit that made the workspace: retried with backoff and at every start until it succeeds, so it is safe
 	 * to repeat; it waits while its plugin is not installed. The workspace's removal ends it at its cut: its abort
 	 * signal fires before the removal answers, so it heeds the signal before any side effect (no abort takes back a call
 	 * already sent).
 	 */
-	readonly made?: (made: WorkspaceMade, ctx: Ctx<P4Principal>) => Promise<void>;
+	readonly made?: (made: WorkspaceMade, ctx: Ctx<PiRoamPrincipal>) => Promise<void>;
 	/**
 	 * Clears what is in a workspace that went (also one whose commit was refused after `making`); safe to repeat,
 	 * retried.
 	 */
-	readonly deleted?: (workspace: WorkspaceId, ctx: Ctx<P4Principal>) => Promise<void>;
+	readonly deleted?: (workspace: WorkspaceId, ctx: Ctx<PiRoamPrincipal>) => Promise<void>;
 	/** Clears what the kind keeps for a workspace that is gone; safe to repeat, retried. */
-	readonly workspaceGone?: (workspace: WorkspaceId, ctx: Ctx<P4Principal>) => Promise<void>;
+	readonly workspaceGone?: (workspace: WorkspaceId, ctx: Ctx<PiRoamPrincipal>) => Promise<void>;
 };
 
 /**
@@ -268,12 +268,12 @@ export type WorkspaceHooks<I> = {
 export type RegisteredHooks = {
 	readonly makingThing?: (
 		made: ThingMaking<unknown, ThingId, unknown>,
-		ctx: Ctx<P4Principal>,
+		ctx: Ctx<PiRoamPrincipal>,
 		// biome-ignore lint/suspicious/noConfusingVoidType: a hook may answer nothing (`async () => { ... }`).
 	) => Promise<MakingAnswer | void>;
 	readonly makingWorkspace?: (
 		made: WorkspaceMaking<unknown>,
-		ctx: Ctx<P4Principal>,
+		ctx: Ctx<PiRoamPrincipal>,
 		// biome-ignore lint/suspicious/noConfusingVoidType: a hook may answer nothing (`async () => { ... }`).
 	) => Promise<WorkspaceMakingAnswer | void>;
 	readonly made?: (
@@ -281,7 +281,7 @@ export type RegisteredHooks = {
 			readonly input?: unknown;
 			readonly parent?: WorkspaceId;
 		},
-		ctx: Ctx<P4Principal>,
+		ctx: Ctx<PiRoamPrincipal>,
 	) => Promise<void>;
 	readonly deleted?: ServerHooks<unknown>["deleted"];
 	readonly workspaceGone?: ServerHooks<unknown>["workspaceGone"];

@@ -18,7 +18,7 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	type Host,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	sessionOf,
 	until,
@@ -83,7 +83,7 @@ after(async () => {
 
 /** Creates a session holding a managed MCP server and an Editor. Its pages close with the case. */
 async function setup(test: TestContext, provider: Parameters<typeof oauthMcp>[0] = {}, pi = shared) {
-	const pages: Host<P4Principal>[] = [];
+	const pages: Host<PiRoamPrincipal>[] = [];
 	const fake = await oauthMcp(provider);
 	test.after(async () => {
 		try {
@@ -174,7 +174,7 @@ async function echo(w: World, text: string) {
 }
 
 /** Holds Edit and the Editor's own sign-ins once the MCP server's first challenge has arrived. */
-async function editing(w: World, ctx: Ctx<P4Principal>) {
+async function editing(w: World, ctx: Ctx<PiRoamPrincipal>) {
 	const edit = withTicks(await ctx.get(McpServerKind.contract, w.params), "edit");
 	assert.ok(edit);
 	await until(edit.status, (status) => status.kind === "signIn", within("the MCP server's challenge", ctx));
@@ -182,7 +182,7 @@ async function editing(w: World, ctx: Ctx<P4Principal>) {
 }
 
 /** `who`'s page at `host` (the listener's own address by default): its hold of the MCP server's Edit, if granted. */
-async function pageEdit(w: World, who: Extract<P4Principal, { kind: "person" }>, host?: string) {
+async function pageEdit(w: World, who: Extract<PiRoamPrincipal, { kind: "person" }>, host?: string) {
 	const page = await w.pi.client(who, context, host === undefined ? {} : { host });
 	w.pages.push(page);
 	return withTicks(await page.get(McpServerKind.contract, w.params, context), "edit");
@@ -198,7 +198,7 @@ async function startHttps(w: World) {
 type SignIns = Reference<typeof CredentialSignIns>;
 
 /** Waits for the named attempt to ask its question or fail before getting there. */
-function ready(sign: SignIns, id: string, ctx: Ctx<P4Principal>) {
+function ready(sign: SignIns, id: string, ctx: Ctx<PiRoamPrincipal>) {
 	return until(
 		sign.attempt,
 		(each) =>
@@ -208,7 +208,7 @@ function ready(sign: SignIns, id: string, ctx: Ctx<P4Principal>) {
 }
 
 /** Follows the authorization notice to the local fake provider's redirect. */
-async function authorize(w: World, sign: SignIns, id: string, ctx: Ctx<P4Principal>) {
+async function authorize(w: World, sign: SignIns, id: string, ctx: Ctx<PiRoamPrincipal>) {
 	const asking = await ready(sign, id, ctx);
 	assert.ok(asking?.status === "working" && asking.prompt !== null, "the flow offers a paste fallback");
 	assert.equal(asking.prompt.type, "manual_code");
@@ -229,7 +229,7 @@ async function authorize(w: World, sign: SignIns, id: string, ctx: Ctx<P4Princip
 }
 
 /** The attempt that finished exchanging the OAuth response. */
-async function finished(sign: SignIns, id: string, ctx: Ctx<P4Principal>) {
+async function finished(sign: SignIns, id: string, ctx: Ctx<PiRoamPrincipal>) {
 	const ended = await until(
 		sign.attempt,
 		(each) => each?.attempt === id && (each.status === "done" || each.status === "ended"),

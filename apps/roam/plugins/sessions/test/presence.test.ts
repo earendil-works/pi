@@ -14,8 +14,8 @@ import {
 	createHost,
 	type Host,
 	memoryLinkPair,
-	type P4Principal,
 	type PersonId,
+	type PiRoamPrincipal,
 	type Presence,
 	type Reference,
 	type SessionId,
@@ -29,7 +29,7 @@ import { bySession } from "../presence.ts";
 import { type SessionsServer, sessionsServer, withMachines, withModels } from "./sessions.ts";
 
 let s: SessionsServer;
-const opened: Host<P4Principal>[] = [];
+const opened: Host<PiRoamPrincipal>[] = [];
 
 beforeEach(async () => {
 	s = await sessionsServer(context, [...(await withMachines(context)), ...(await withModels(context))]);
@@ -41,7 +41,7 @@ afterEach(async () => {
 });
 
 /** A person named `name` with a role (`participant`) in `workspace`; their principal. */
-async function person(name: string, workspace: WorkspaceId): Promise<Extract<P4Principal, { kind: "person" }>> {
+async function person(name: string, workspace: WorkspaceId): Promise<Extract<PiRoamPrincipal, { kind: "person" }>> {
 	const made = await s.n.things.createPerson({ name, madeBy: BY }, context);
 	await s.n.things.setRole(
 		{ workspace, party: { kind: "person", person: made }, role: "participant", source: BY, by: BY },
@@ -51,9 +51,9 @@ async function person(name: string, workspace: WorkspaceId): Promise<Extract<P4P
 }
 
 /** A tab of `principal`'s: a host of its own linked to the server (as a page's), its `SessionPresence` of `session`. */
-async function tab(principal: P4Principal, session: SessionId) {
+async function tab(principal: PiRoamPrincipal, session: SessionId) {
 	const [toServer, fromClient] = memoryLinkPair();
-	const page = createHost<P4Principal>({ onError: () => {} });
+	const page = createHost<PiRoamPrincipal>({ onError: () => {} });
 	opened.push(page);
 	s.n.host.accept(fromClient, { principal }, context);
 	page.connect(toServer, { principal: { kind: "server" } }, context);
@@ -187,7 +187,7 @@ describe("who is here", () => {
 
 describe("bySession", () => {
 	const session = (id: string) => ids.session(id);
-	const ref = (id: string, principal?: P4Principal): Presence<typeof SessionPresence, P4Principal> => ({
+	const ref = (id: string, principal?: PiRoamPrincipal): Presence<typeof SessionPresence, PiRoamPrincipal> => ({
 		params: { session: session(id) },
 		...(principal === undefined ? {} : { principal }),
 		incarnation: "i",

@@ -1,7 +1,7 @@
 // The harness plugin's tests' world: the shared harness world (`test/harness-world.ts`) on this plugin's own worker
 // facet, loaded as a module of its files (a case may reach into them).
 
-import type { Context, P4Principal, PluginFacet } from "@earendil-works/pi-roam/v1";
+import type { Context, PiRoamPrincipal, PluginFacet } from "@earendil-works/pi-roam/v1";
 import { type HarnessWorld, harnessWorld as shared, type WorldOptions } from "../../../test/harness-world.ts";
 import harnessWorker from "../worker.ts";
 
@@ -25,7 +25,7 @@ export {
 } from "../../../test/harness-world.ts";
 
 /** The harness plugin as a worker loads it: this plugin's module. */
-export const HARNESS: PluginFacet<P4Principal> = { name: "pi.harness", facet: harnessWorker };
+export const HARNESS: PluginFacet<PiRoamPrincipal> = { name: "pi.harness", facet: harnessWorker };
 
 /** Starts the harness on a test worker with the fixture, this plugin's worker facet its module (`HARNESS`). */
 export function harnessWorld(context: Context, options: WorldOptions = {}): Promise<HarnessWorld> {

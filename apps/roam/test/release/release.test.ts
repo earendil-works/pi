@@ -52,7 +52,7 @@ const MODULES = join(PI_ROAM_RELEASE, "node_modules");
 const PACKAGE = join(MODULES, "@earendil-works", "pi-roam");
 
 /** Node's arguments that run the installed command. */
-const P4 = [join(PACKAGE, "dist", "pi-roam.js")];
+const ROAM = [join(PACKAGE, "dist", "pi-roam.js")];
 
 /** The repository's TypeScript: a plugin author's own would do the same. */
 const TSC = fileURLToPath(new URL("../../../../node_modules/typescript/bin/tsc", import.meta.url));
@@ -163,7 +163,7 @@ describe("the installed release", () => {
 			await rm(home, { recursive: true, force: true });
 			await removeShortLink(dataDir);
 		});
-		const p4 = (...args: string[]) => run(process.execPath, [...P4, ...args], { env: envWithHome(home) });
+		const p4 = (...args: string[]) => run(process.execPath, [...ROAM, ...args], { env: envWithHome(home) });
 		try {
 			const started = await p4("--port", "0");
 			// The start line ends with a fresh owner link: the release ships the sign-in plugin, which offers it.
@@ -198,7 +198,7 @@ describe("the installed release", () => {
 				await removeShortLink(dataDir);
 			});
 			const p4 = (...args: string[]) =>
-				run(process.execPath, [...P4, ...args], { env: envWithHome(home), timeout: START_TIMEOUT_MS });
+				run(process.execPath, [...ROAM, ...args], { env: envWithHome(home), timeout: START_TIMEOUT_MS });
 			try {
 				const refused = await p4("--port", "0").then(
 					() => assert.fail("the start was refused"),
@@ -237,7 +237,7 @@ describe("the installed release", () => {
 		// Its sockets' paths may be too long on macOS: the short link they were bound through goes with the case.
 		t.after(() => removeShortLink(piDirsIn(home).data));
 		const p4 = (...args: string[]) =>
-			run(process.execPath, [...P4, ...args], {
+			run(process.execPath, [...ROAM, ...args], {
 				env: withoutXdg({ ...env, HOME: home, PI_ROAM_LOCAL_PI_ENV: "1" }),
 			});
 		assert.match((await p4("--port", "0")).stdout, /^Pi Roam on /m);
@@ -249,7 +249,7 @@ describe("the installed release", () => {
 		// The probe from the Pi's user root: its command starts a session's worker as the server.
 		await mkdir(dataDir, { mode: 0o700 });
 		await cp(PROBE, join(dataDir, "plugins", "probe"), { recursive: true });
-		const server = await launch(P4, dataDir, await homeEnv(t));
+		const server = await launch(ROAM, dataDir, await homeEnv(t));
 		try {
 			const started = await askServer(dataDir, { kind: "command", name: "probe.start" }, 60_000);
 			assert.ok(started.kind === "answered" && started.answer.kind === "answer", JSON.stringify(started));
@@ -321,7 +321,7 @@ describe("the installed release", () => {
 		const dataDir = join(root, "lazy");
 		await mkdir(dataDir, { mode: 0o700 });
 		await cp(PROBE, join(dataDir, "plugins", "probe"), { recursive: true });
-		const server = await launch(P4, dataDir, await homeEnv(t));
+		const server = await launch(ROAM, dataDir, await homeEnv(t));
 		try {
 			const started = await askServer(dataDir, { kind: "command", name: "probe.start" }, 60_000);
 			assert.ok(started.kind === "answered" && started.answer.kind === "answer", JSON.stringify(started));
@@ -341,7 +341,7 @@ describe("the installed release", () => {
 	// Astra M4, ERNDL-1295 review round 1: the case passed with no web step and no page entry.
 	it("builds the page's base bundle from the installed, compiled page entry and web API", async (t) => {
 		const dataDir = join(root, "page");
-		const server = await launch(P4, dataDir, await homeEnv(t));
+		const server = await launch(ROAM, dataDir, await homeEnv(t));
 		// A shipped base file edited after the start, to one that does not parse: a release compares no base (Opus,
 		// review round 6), where a scan would answer it not compared. A comment would not tell the two apart: Chord drops
 		// recorded files under `node_modules`, the install's layout (Astra, review round 7). No case forks a worker
@@ -415,7 +415,7 @@ describe("the installed release", () => {
 			env,
 		}).catch((error: { stdout: string; stderr: string }) => assert.fail(`${error.stdout}\n${error.stderr}`));
 		assert.match(tested.stdout, /# pass 3\n/);
-		const server = await launch(P4, dataDir, await homeEnv(t));
+		const server = await launch(ROAM, dataDir, await homeEnv(t));
 		try {
 			const said = await askServer(dataDir, { kind: "command", name: "hello.greet" }, 30_000);
 			assert.deepEqual(said, { kind: "answered", answer: { kind: "answer", value: "HELLO, P4" } });
@@ -435,7 +435,7 @@ describe("the installed release", () => {
 		const made = await run(
 			process.execPath,
 			[
-				...P4,
+				...ROAM,
 				"plugin",
 				"new",
 				join(dir, "hello"),
@@ -500,7 +500,7 @@ describe("the installed release", () => {
 		);
 		// Installed as a folder source of the installed Pi, its plugin loaded.
 		const dataDir = join(dir, "pi");
-		const server = await launch(P4, dataDir, env);
+		const server = await launch(ROAM, dataDir, env);
 		try {
 			const installed = await askServer(
 				dataDir,
@@ -521,7 +521,7 @@ describe("the installed release", () => {
 			await server.stop();
 		}
 		// The shipped example holds to the release's own check.
-		const example = await run(process.execPath, [...P4, "plugin", "check", join(PACKAGE, "examples", "hello")], {
+		const example = await run(process.execPath, [...ROAM, "plugin", "check", join(PACKAGE, "examples", "hello")], {
 			env,
 			timeout: 60_000,
 		});

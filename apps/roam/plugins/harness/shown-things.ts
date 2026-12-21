@@ -4,7 +4,7 @@
 // which every page showing the session holds, re-exposing that event. Nothing is kept: an event reaches the holders
 // bound when it is emitted.
 
-import { event, type FacetHost, method, type P4Principal } from "@earendil-works/pi-roam/v1";
+import { event, type FacetHost, method, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { admitBySessionAccess } from "@earendil-works/pi-roam/v1/worker";
 import { ShownPart, ShownThing, ShownThings } from "./contract.ts";
 import { harnessPlugin } from "./plugin.ts";
@@ -23,7 +23,7 @@ export const Shows = harnessPlugin.local("shows", {
 });
 
 /** Serves `Shows` and `ShownThings` on `host`. */
-export function serveShownThings(host: FacetHost<P4Principal>): void {
+export function serveShownThings(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(Shows, (_params, self) => {
 		const shown = self.events<ShownThing>();
 		const shownPart = self.events<ShownPart>();

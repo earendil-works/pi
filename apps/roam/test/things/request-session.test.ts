@@ -16,7 +16,7 @@ import {
 	isChordError,
 	memoryLinkPair,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	plugin,
 	Question,
@@ -82,7 +82,11 @@ const deliveryFacet = (deliver: (delivery: SessionRequestDelivery) => Promise<Se
 		}),
 	);
 
-async function setup(t: TestContext, bridge?: Facet<P4Principal>, beside: readonly PluginFacet<P4Principal>[] = []) {
+async function setup(
+	t: TestContext,
+	bridge?: Facet<PiRoamPrincipal>,
+	beside: readonly PluginFacet<PiRoamPrincipal>[] = [],
+) {
 	const w = await world(context, bridge === undefined ? beside : [...beside, { name: BRIDGE, facet: bridge }]);
 	t.after(() => w.close(context));
 	const store = await thingsStore(w.host, context);
@@ -138,9 +142,15 @@ async function setup(t: TestContext, bridge?: Facet<P4Principal>, beside: readon
 	return { w, store, workspace, a, b, recipient, raise, respond };
 }
 
-async function from<A>(w: World, principal: P4Principal, use: (ctx: Ctx<P4Principal>) => Promise<A>): Promise<A> {
+async function from<A>(
+	w: World,
+	principal: PiRoamPrincipal,
+	use: (ctx: Ctx<PiRoamPrincipal>) => Promise<A>,
+): Promise<A> {
 	const [server, client] = memoryLinkPair();
-	const reader = createHost<P4Principal>({ onError: (error) => assert.fail(`request reader error ${error.kind}`) });
+	const reader = createHost<PiRoamPrincipal>({
+		onError: (error) => assert.fail(`request reader error ${error.kind}`),
+	});
 	w.host.accept(server, { principal }, context);
 	reader.connect(client, { principal: { kind: "server" } }, context);
 	try {

@@ -25,7 +25,7 @@ import { describe, it } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { endJobLeftovers, endRun, type ProcessTable, type Seen, signalGroup, startOf } from "../scripts/test-temp.ts";
 
-const P4 = fileURLToPath(new URL("..", import.meta.url));
+const ROAM = fileURLToPath(new URL("..", import.meta.url));
 const RUNNER = fileURLToPath(new URL("../scripts/test.ts", import.meta.url));
 const TEST_TEMP = pathToFileURL(fileURLToPath(new URL("../scripts/test-temp.ts", import.meta.url))).href;
 
@@ -224,8 +224,8 @@ describe("a run's processes", { skip: SIGNALS }, () => {
 			const logs = join(base, "logs");
 			const nested = spawn(
 				process.execPath,
-				[RUNNER, relative(P4, file), "--no-page", "--file-timeout", "4", "--logs", logs],
-				{ cwd: P4, env, stdio: ["ignore", "pipe", "pipe"] },
+				[RUNNER, relative(ROAM, file), "--no-page", "--file-timeout", "4", "--logs", logs],
+				{ cwd: ROAM, env, stdio: ["ignore", "pipe", "pipe"] },
 			);
 			runner = nested;
 			let stdout = "";
@@ -299,8 +299,8 @@ describe("a run's processes", { skip: SIGNALS }, () => {
 			try {
 				const run = spawnSync(
 					process.execPath,
-					[RUNNER, "--serial", "--no-page", "--file-timeout", "10", relative(P4, first), relative(P4, second)],
-					{ cwd: P4, env, encoding: "utf8", timeout: 60_000 },
+					[RUNNER, "--serial", "--no-page", "--file-timeout", "10", relative(ROAM, first), relative(ROAM, second)],
+					{ cwd: ROAM, env, encoding: "utf8", timeout: 60_000 },
 				);
 				assert.ifError(run.error);
 				assert.ok(existsSync(ready), run.stdout);
@@ -331,8 +331,8 @@ describe("a run's processes", { skip: SIGNALS }, () => {
 				await new Promise(() => setInterval(() => {}, 1000));
 			});`,
 		);
-		const runner = spawn(process.execPath, [RUNNER, relative(P4, file), "--no-page", "--file-timeout", "2"], {
-			cwd: P4,
+		const runner = spawn(process.execPath, [RUNNER, relative(ROAM, file), "--no-page", "--file-timeout", "2"], {
+			cwd: ROAM,
 			env,
 			stdio: "ignore",
 		});

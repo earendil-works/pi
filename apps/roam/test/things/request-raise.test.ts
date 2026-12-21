@@ -9,7 +9,7 @@ import {
 	isChordError,
 	NO_TIME,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	plugin,
 	Question,
@@ -23,7 +23,7 @@ import { ids, thingsStore } from "@earendil-works/pi-roam/v1/testing";
 import { TestArea } from "./kinds.ts";
 import { type World, world } from "./world.ts";
 
-type Person = Extract<P4Principal, { kind: "person" }>;
+type Person = Extract<PiRoamPrincipal, { kind: "person" }>;
 
 const by = { kind: "plugin", plugin: ids.plugin("test.raise") } as const;
 const OtherQuestion = plugin("test.raise").request("other-question", {
@@ -35,7 +35,7 @@ const EMPTY_INBOX = { rows: [], count: 0 };
 const recipientRefusal = (error: unknown) =>
 	isChordError(error, "invalid") && error.message === "One or more recipients may not answer this request.";
 
-async function setup(t: TestContext, facets: readonly PluginFacet<P4Principal>[] = []) {
+async function setup(t: TestContext, facets: readonly PluginFacet<PiRoamPrincipal>[] = []) {
 	const w = await world(context, facets);
 	t.after(() => w.close(context));
 	const things = await w.host.get(Things, {}, context);

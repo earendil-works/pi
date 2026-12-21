@@ -26,7 +26,7 @@ import {
 	derivedTitle,
 	HELLO,
 	makerName,
-	type P4Source,
+	type PiRoamSource,
 	RECIPE_FILES,
 	RECIPE_FOLDER,
 	repositoryFiles,
@@ -37,7 +37,7 @@ import { pluginTsName, readManifest } from "../src/plugin-manifest.ts";
 const APP = fileURLToPath(new URL("..", import.meta.url));
 
 /** The p4 the tests scaffold against. */
-const P4: P4Source = { kind: "published", root: APP, version: "1.12.0" };
+const ROAM: PiRoamSource = { kind: "published", root: APP, version: "1.12.0" };
 
 /** Every file the scaffold writes, sorted. */
 const FILES = [
@@ -91,7 +91,7 @@ describe("the files", () => {
 	it("are the listed ones; plugin.json and plugin.ts name one plugin, the maker A's reader judges", async () => {
 		const files = repositoryFiles(
 			{ name: "acme.reading-list", title: "Reading list", description: "Links." },
-			P4,
+			ROAM,
 			await recipe(),
 		);
 		assert.deepEqual([...files.keys()], FILES);
@@ -119,7 +119,7 @@ describe("the files", () => {
 
 	it("the recipe's files with three names replaced and nothing else changed", async () => {
 		const texts = await recipe();
-		const files = repositoryFiles({ name: "acme.reading-list", title: "R", description: "D" }, P4, texts);
+		const files = repositoryFiles({ name: "acme.reading-list", title: "R", description: "D" }, ROAM, texts);
 		for (const file of RECIPE_FILES) {
 			const back = files
 				.get(file)!
@@ -130,7 +130,7 @@ describe("the files", () => {
 		}
 		assert.match(files.get("test/counter-view.test.tsx")!, /facets: \[\{ name: "acme\.reading-list", facet/);
 		// A new name holding the old ones is replaced once.
-		const nested = repositoryFiles({ name: "acme.counter.rc-counter", title: "R", description: "D" }, P4, texts);
+		const nested = repositoryFiles({ name: "acme.counter.rc-counter", title: "R", description: "D" }, ROAM, texts);
 		assert.match(nested.get("contract.ts")!, /rcCounterPlugin\.thing\("counter"/);
 		assert.match(nested.get("test/counter-view.test.tsx")!, /name: "acme\.counter\.rc-counter", facet/);
 	});
@@ -138,14 +138,14 @@ describe("the files", () => {
 	it("package.json: peer ^version, dev dependency exact, the tool pins; a release's tarballs and overrides as they are", async () => {
 		const texts = await recipe();
 		const published = JSON.parse(
-			repositoryFiles({ name: "acme.reading-list", title: "R", description: "D" }, P4, texts).get("package.json")!,
+			repositoryFiles({ name: "acme.reading-list", title: "R", description: "D" }, ROAM, texts).get("package.json")!,
 		);
 		assert.equal(published.name, "acme-reading-list");
 		assert.equal(published.type, "module");
 		assert.deepEqual(published.peerDependencies, { "@earendil-works/pi-roam": "^1.12.0" });
 		assert.equal(published.devDependencies["@earendil-works/pi-roam"], "1.12.0");
 		assert.equal(published.overrides, undefined);
-		const release: P4Source = {
+		const release: PiRoamSource = {
 			kind: "release",
 			root: APP,
 			version: "1.12.0",
@@ -231,7 +231,7 @@ describe("writing", () => {
 	it("writes the repository into a new folder and answers its real path; ~/ reads in the home given", async (t) => {
 		const dir = await scratch(t);
 		await mkdir(join(dir, "home", "code"), { recursive: true });
-		const made = await scaffoldPlugin(request("~/code/reading-list"), join(dir, "home"), P4, [], context);
+		const made = await scaffoldPlugin(request("~/code/reading-list"), join(dir, "home"), ROAM, [], context);
 		assert.deepEqual(made, { folder: join(dir, "home", "code", "reading-list"), files: FILES });
 		assert.deepEqual((await readdir(join(dir, "home", "code"))).sort(), ["reading-list"], "no staging folder left");
 		assert.match(await readFile(join(made.folder, "plugin.ts"), "utf8"), /plugin\("acme\.reading-list"\)/);
@@ -246,7 +246,7 @@ describe("writing", () => {
 		await symlink(join(dir, "nowhere"), join(dir, "link"));
 		for (const name of ["file", "empty", "full", "link"])
 			assert.match(
-				await refusal(() => scaffoldPlugin(request(join(dir, name)), dir, P4, [], context)),
+				await refusal(() => scaffoldPlugin(request(join(dir, name)), dir, ROAM, [], context)),
 				/already exists/,
 			);
 		assert.equal(await readFile(join(dir, "file"), "utf8"), "kept");
@@ -260,7 +260,7 @@ describe("writing", () => {
 		await mkdir(join(dir, ".config"));
 		const roots = [join(dir, ".config", "pi", "plugins")];
 		assert.match(
-			await refusal(() => scaffoldPlugin(request(join(dir, ".config", "pi")), dir, P4, roots, context)),
+			await refusal(() => scaffoldPlugin(request(join(dir, ".config", "pi")), dir, ROAM, roots, context)),
 			/holds the plugin root/,
 		);
 		assert.deepEqual(await readdir(join(dir, ".config")), []);
@@ -276,7 +276,7 @@ describe("writing", () => {
 			join(dir, "plugins", "inner", "polls"),
 		])
 			assert.match(
-				await refusal(() => scaffoldPlugin(request(target), dir, P4, roots, context)),
+				await refusal(() => scaffoldPlugin(request(target), dir, ROAM, roots, context)),
 				/is in or holds the plugin root .*: new makes a plugin as a source in a folder of its own/,
 				target,
 			);
@@ -288,11 +288,11 @@ describe("writing", () => {
 		const dir = await scratch(t);
 		await writeFile(join(dir, "file"), "");
 		assert.match(
-			await refusal(() => scaffoldPlugin(request(join(dir, "gone", "x")), dir, P4, [], context)),
+			await refusal(() => scaffoldPlugin(request(join(dir, "gone", "x")), dir, ROAM, [], context)),
 			/does not exist/,
 		);
 		assert.match(
-			await refusal(() => scaffoldPlugin(request(join(dir, "file", "x")), dir, P4, [], context)),
+			await refusal(() => scaffoldPlugin(request(join(dir, "file", "x")), dir, ROAM, [], context)),
 			/no folder/,
 		);
 	});
@@ -300,8 +300,8 @@ describe("writing", () => {
 	it("two scaffolds of one target at once: one made, one refused, no staging folder left", async (t) => {
 		const dir = await scratch(t);
 		const results = await Promise.allSettled([
-			scaffoldPlugin(request(join(dir, "polls")), dir, P4, [], context),
-			scaffoldPlugin(request(join(dir, "polls")), dir, P4, [], context),
+			scaffoldPlugin(request(join(dir, "polls")), dir, ROAM, [], context),
+			scaffoldPlugin(request(join(dir, "polls")), dir, ROAM, [], context),
 		]);
 		assert.deepEqual(results.map((result) => result.status).sort(), ["fulfilled", "rejected"]);
 		assert.deepEqual(await readdir(dir), ["polls"]);
@@ -317,7 +317,7 @@ describe("writing", () => {
 		await chmod(join(dir, "locked"), 0o500);
 		try {
 			assert.match(
-				await refusal(() => scaffoldPlugin(request(join(dir, "locked", "polls")), dir, P4, [], context)),
+				await refusal(() => scaffoldPlugin(request(join(dir, "locked", "polls")), dir, ROAM, [], context)),
 				/EACCES/,
 			);
 		} finally {
@@ -326,7 +326,7 @@ describe("writing", () => {
 		assert.deepEqual(await readdir(join(dir, "locked")), []);
 		const cancelled = withCancel(context);
 		cancelled.cancel(new Error("stopped"));
-		await refusal(() => scaffoldPlugin(request(join(dir, "polls")), dir, P4, [], cancelled.context));
+		await refusal(() => scaffoldPlugin(request(join(dir, "polls")), dir, ROAM, [], cancelled.context));
 		assert.deepEqual((await readdir(dir)).sort(), ["locked"]);
 	});
 
@@ -343,7 +343,7 @@ describe("writing", () => {
 				},
 			},
 		});
-		const made = await scaffoldPlugin(request(folder), dir, P4, [], late);
+		const made = await scaffoldPlugin(request(folder), dir, ROAM, [], late);
 		assert.equal(made.folder, folder);
 	});
 });
@@ -366,7 +366,7 @@ describe("the longest name", () => {
 		const dir = await scratch(t);
 		const name = `acme.${"a".repeat(60)}-${"b".repeat(62)}`;
 		assert.equal(name.length, 128);
-		const made = await scaffoldPlugin(request(join(dir, "long"), name), dir, P4, [], context);
+		const made = await scaffoldPlugin(request(join(dir, "long"), name), dir, ROAM, [], context);
 		// The repository's Biome base, as an install has it.
 		await mkdir(join(made.folder, "node_modules", "@earendil-works"), { recursive: true });
 		await symlink(APP, join(made.folder, "node_modules", "@earendil-works", "pi-roam"));
@@ -379,13 +379,13 @@ describe("the longest name", () => {
 		assert.deepEqual(pluginTsName(maker.replace(name, "acme.other")), { kind: "name", name: "acme.other" });
 		// `pi-roam plugin check` of the formatted repository: no finding but the dashed name's; a literal changed
 		// after the format, the mismatch.
-		const findings = await checkPluginRepository(made.folder, P4.version, context);
+		const findings = await checkPluginRepository(made.folder, ROAM.version, context);
 		assert.deepEqual(
 			findings.map(({ level, path }) => `${level} ${path}`),
 			["warning plugin.json"],
 		);
 		await writeFile(join(made.folder, "plugin.ts"), maker.replace(name, "acme.other"));
-		const changed = await checkPluginRepository(made.folder, P4.version, context);
+		const changed = await checkPluginRepository(made.folder, ROAM.version, context);
 		assert.ok(
 			changed.some(
 				({ level, path, text }) => level === "error" && path === "plugin.ts" && /names another plugin/.test(text),

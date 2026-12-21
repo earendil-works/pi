@@ -4,8 +4,8 @@ import {
 	type Ctx,
 	invalid,
 	type KindName,
-	type P4Principal,
 	type PersonId,
+	type PiRoamPrincipal,
 	type TableItem,
 	type ThingId,
 	type Tx,
@@ -67,7 +67,7 @@ export async function makeFromRequest(
 	person: PersonId,
 	answer: ThingRequestAnswer,
 	settle: (tx: Tx, thing: ThingId) => Promise<Resolved>,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<Resolved> {
 	const caller = { kind: "person", person } as const;
 	const write = treeMakeWrite(store);

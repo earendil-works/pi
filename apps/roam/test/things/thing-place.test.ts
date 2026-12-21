@@ -15,8 +15,8 @@ import {
 	type FollowObserver,
 	type KindInfo,
 	type KindName,
-	type P4Principal,
 	type Party,
+	type PiRoamPrincipal,
 	plugin,
 	type Reference,
 	type Role,
@@ -66,7 +66,7 @@ async function person(name: string) {
 	const id = await store.createPerson({ name, madeBy: BY }, context);
 	return {
 		party: { kind: "person", person: id } as Party,
-		principal: { kind: "person", person: id, name } as P4Principal,
+		principal: { kind: "person", person: id, name } as PiRoamPrincipal,
 	};
 }
 
@@ -75,9 +75,9 @@ type Refused = { readonly refused: string };
 
 /** Runs `fn` as `principal` holding `ThingPlace` of `thing`; a refused hold answers its code and message. */
 function placing<T>(
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	thing: ThingId,
-	fn: (ref: Reference<typeof ThingPlace>, ctx: Ctx<P4Principal>) => Promise<T>,
+	fn: (ref: Reference<typeof ThingPlace>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 ): Promise<T | Refused> {
 	return w.host
 		.root(async (ctx) => fn(await ctx.get(ThingPlace, { thing }, { readyTimeout: 500 }), ctx), context, { principal })
@@ -88,7 +88,7 @@ function placing<T>(
 }
 
 /** Where `thing` lives as `principal` sees it now, or how it was refused. */
-const placed = (principal: P4Principal, thing: ThingId) =>
+const placed = (principal: PiRoamPrincipal, thing: ThingId) =>
 	placing(principal, thing, async (ref) => ref.workspace.value);
 
 describe("ThingPlace", () => {
@@ -186,7 +186,7 @@ describe("ThingPlace", () => {
 		const other = await make(team, "Other");
 		const [ann, olga] = [await person("Ann"), await person("Olga")];
 		const agents: Party = { kind: "agent", session: sessionOf(s1) };
-		const worker: P4Principal = { kind: "worker", session: sessionOf(s1) };
+		const worker: PiRoamPrincipal = { kind: "worker", session: sessionOf(s1) };
 		await give(team, ann.party, "editor");
 		await give(team, agents, "editor");
 		await give(pi, olga.party, "admin");

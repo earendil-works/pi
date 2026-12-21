@@ -15,7 +15,7 @@ import {
 	method,
 	NO_TIME,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	PluginSourceKey,
 	query,
 	type RowOf,
@@ -86,7 +86,7 @@ export const SourcesStore = controlPlugin.local("sources-store", {
 });
 
 /** Serves `SourcesStore` on `host`. */
-export function serveSourcesStore(host: FacetHost<P4Principal>): void {
+export function serveSourcesStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(SourcesStore, (_params, self) => {
 		const rows = self.table(SourceUpdates);
 		const schedule = self.document(UpdateSchedule);

@@ -7,7 +7,7 @@ import {
 	defineFacet,
 	obj,
 	opt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	plugin,
 	type RequestType,
@@ -22,7 +22,7 @@ import { eventually } from "../until.ts";
 const requests = plugin("test.requests");
 const declaration = { version: 1, input: obj({ question: str() }), answeredBy: { atLeast: "participant" } } as const;
 
-function contributor(...types: readonly RequestType[]): PluginFacet<P4Principal> {
+function contributor(...types: readonly RequestType[]): PluginFacet<PiRoamPrincipal> {
 	return {
 		name: "test.requests",
 		facet: defineFacet((_host, self) => serveRequestTypes(self, types)),

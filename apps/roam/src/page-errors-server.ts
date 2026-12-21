@@ -9,7 +9,7 @@ import {
 	defineFacet,
 	deny,
 	type Facet,
-	type P4Principal,
+	type PiRoamPrincipal,
 } from "@earendil-works/pi-roam/v1";
 import { callerKey, callerOfPrincipal, OwnerAccess } from "@earendil-works/pi-roam/v1/server";
 import { PageErrors } from "./page-errors.ts";
@@ -21,7 +21,7 @@ const PERSON: Admission<{ owner: boolean }> = allow({ owner: false });
 const NOT_PERSON: Admission<never> = deny("pi-roam: only a person's page reports its errors");
 
 /** The base's facet serving `PageErrors` into `store`. */
-export function pageErrorsFacet(store: PageErrorsStore): Facet<P4Principal> {
+export function pageErrorsFacet(store: PageErrorsStore): Facet<PiRoamPrincipal> {
 	return defineFacet((host) =>
 		host.serve(
 			PageErrors,

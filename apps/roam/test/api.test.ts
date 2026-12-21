@@ -14,7 +14,7 @@ import {
 	constant,
 	contribute,
 	defineFacet,
-	type P4Principal,
+	type PiRoamPrincipal,
 	PluginError,
 	plugin,
 	reportError,
@@ -48,7 +48,7 @@ const facet = defineFacet((host) => {
 
 describe("contribute", () => {
 	it("contributes from a host-lifetime object with no members", async () => {
-		const host = createHost<P4Principal>({ onError: () => {} });
+		const host = createHost<PiRoamPrincipal>({ onError: () => {} });
 		await host.load([{ name: "@test/contribute", facet }], context);
 		const greetings = await host.registry(Greetings, context);
 		assert.deepEqual(greetings.value, ["hello Pi"]);
@@ -62,7 +62,7 @@ const Counts = testNames.registry<number, number>("counts", { version: 1 });
 /** A host serving `Counts` with one contributed count, and that count. */
 async function counted() {
 	let count: Writable<number> | undefined;
-	const host = createHost<P4Principal>({ onError: () => {} });
+	const host = createHost<PiRoamPrincipal>({ onError: () => {} });
 	const counting = defineFacet((host) => {
 		host.serve(Counts, { compose: (table) => table.reduce((sum, { value }) => sum + value, 0) });
 		contribute(host, "test.count", (self) => {
@@ -211,7 +211,7 @@ describe("reportError", () => {
 });
 
 /** The files a Node bundle of `entry` reads of p4's own modules (its self-imports by the condition `source`). */
-async function p4InputsOf(entry: string): Promise<Metafile["inputs"]> {
+async function piRoamInputsOf(entry: string): Promise<Metafile["inputs"]> {
 	const result = await build({
 		entryPoints: [fileURLToPath(new URL(entry, import.meta.url))],
 		bundle: true,
@@ -263,7 +263,7 @@ describe("the API's module graphs", () => {
 	});
 
 	it("a session worker's modules never reach `/v1/server`", async () => {
-		const inputs = await p4InputsOf("../src/worker.ts");
+		const inputs = await piRoamInputsOf("../src/worker.ts");
 		assert.ok(
 			Object.keys(inputs).some((file) => file.endsWith("src/api/v1/worker.ts")),
 			"the graph was followed",

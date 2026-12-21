@@ -2,7 +2,7 @@
 // `?modal=<id>[/<segment>…]`, one at a time. Page data only: the server never reads them (a page reads `ModalRoutes`
 // with `useRegistry`).
 
-import type { FacetHost, FacetSelf, ModalRouteId, P4Principal, TableItem } from "@earendil-works/pi-roam/v1";
+import type { FacetHost, FacetSelf, ModalRouteId, PiRoamPrincipal, TableItem } from "@earendil-works/pi-roam/v1";
 import type { RouteShape, ViewRoute } from "@earendil-works/pi-roam/v1/web";
 import type { ComponentType } from "react";
 import type { AnyRouteShape, ErasedRoute } from "../api/v1/web/route.ts";
@@ -65,6 +65,6 @@ export function modalRouteView<R = undefined>(self: FacetSelf, modalRoute: Modal
 }
 
 /** Serves `ModalRoutes` on the page (the things layer's web facet). */
-export function serveModalRoutes(host: FacetHost<P4Principal>): void {
+export function serveModalRoutes(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(ModalRoutes, { compose: (table, { report }) => collectedByKey(table, (entry) => entry.id, report) });
 }

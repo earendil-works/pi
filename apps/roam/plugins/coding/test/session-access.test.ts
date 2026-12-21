@@ -12,7 +12,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	createHost,
 	memoryLinkPair,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type SessionId,
 	sessionOf,
 	until,
@@ -32,8 +32,8 @@ const LOOKS: readonly { readonly name: string; readonly viewport: Viewport; read
 
 /** The world's people and places beyond the coding world's: Ann at p3, Kim and Team infra in Deploy fix, Secret. */
 type Cast = {
-	readonly ann: Extract<P4Principal, { kind: "person" }>;
-	readonly kim: Extract<P4Principal, { kind: "person" }>;
+	readonly ann: Extract<PiRoamPrincipal, { kind: "person" }>;
+	readonly kim: Extract<PiRoamPrincipal, { kind: "person" }>;
 	readonly secret: SessionId;
 };
 
@@ -65,9 +65,9 @@ async function cast(w: CodingWorld): Promise<Cast> {
 }
 
 /** A tab of `principal`'s on session `session`: a host linked to the page's server holding its presence, live. */
-async function tab(w: CodingWorld, principal: P4Principal, session: SessionId) {
+async function tab(w: CodingWorld, principal: PiRoamPrincipal, session: SessionId) {
 	const [toServer, fromClient] = memoryLinkPair();
-	const page = createHost<P4Principal>({ onError: () => {} });
+	const page = createHost<PiRoamPrincipal>({ onError: () => {} });
 	w.page.server.host.accept(fromClient, { principal }, context);
 	page.connect(toServer, { principal: { kind: "server" } }, context);
 	await page.load([], context);
@@ -99,7 +99,7 @@ for (const { name, viewport, phone } of LOOKS) {
 	describe(`a place's own access at ${name} px`, { skip: BROWSER_SKIP }, () => {
 		it("marks the rail, and says in the chip who is here and whom the session is shared with", async () => {
 			const w = await codingWorld(viewport, "light", "owner");
-			const tabs: ReturnType<typeof createHost<P4Principal>>[] = [];
+			const tabs: ReturnType<typeof createHost<PiRoamPrincipal>>[] = [];
 			try {
 				const { browser } = w.page;
 				const { ann, kim, secret } = await cast(w);

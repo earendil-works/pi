@@ -12,7 +12,7 @@ import {
 	int,
 	isChordError,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	plugin,
 	type Reference,
 	Server,
@@ -45,7 +45,7 @@ const OWNERS_ONLY = {
 
 let w: World;
 let store: Reference<typeof ThingsStore>;
-let owner: P4Principal;
+let owner: PiRoamPrincipal;
 
 beforeEach(async () => {
 	w = await world(context, [OWNERS_ONLY]);
@@ -57,7 +57,7 @@ beforeEach(async () => {
 afterEach(() => w.close(context));
 
 /** Whether `principal` holds `OwnersOnly` (`true`), or is refused `forbidden` (`false`). */
-function admitted(principal: P4Principal): Promise<boolean> {
+function admitted(principal: PiRoamPrincipal): Promise<boolean> {
 	return w.host.root(
 		async (ctx) => {
 			try {
@@ -74,7 +74,7 @@ function admitted(principal: P4Principal): Promise<boolean> {
 }
 
 /** `OwnerAccess`' answer for `principal`, as the server's admission asks it. */
-async function ownerFlag(principal: P4Principal): Promise<boolean> {
+async function ownerFlag(principal: PiRoamPrincipal): Promise<boolean> {
 	return (await w.host.get(OwnerAccess, { callerKey: callerKey(principal) }, context)).owner.value;
 }
 
@@ -100,7 +100,7 @@ describe("the owner check", () => {
 describe("the owner check follows the flag", () => {
 	it("admits a person made an owner, live, and denies their held object once the flag is taken", async () => {
 		const id = await store.createPerson({ name: "Leo", madeBy: BY }, context);
-		const leo: P4Principal = { kind: "person", person: id, name: "Leo" };
+		const leo: PiRoamPrincipal = { kind: "person", person: id, name: "Leo" };
 		const access = await w.host.get(OwnerAccess, { callerKey: callerKey(leo) }, context);
 		assert.equal(access.owner.value, false);
 		await store.setOwner({ person: id, owner: true }, context);

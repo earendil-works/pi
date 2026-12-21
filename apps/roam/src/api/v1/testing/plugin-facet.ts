@@ -5,7 +5,7 @@ import { realpath } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { Context } from "@earendil-works/chord/context";
 import { buildFacet, type Discovery, discoverPlugins, evaluateFacet, type Plugin } from "@earendil-works/chord/plugins";
-import type { P4Principal, PluginFacet } from "@earendil-works/pi-roam/v1";
+import type { PiRoamPrincipal, PluginFacet } from "@earendil-works/pi-roam/v1";
 import { KINDS } from "../../../app.ts";
 import { PLUGIN_API, PLUGINS } from "../../../install.ts";
 import { discoverOneRepository } from "../../../repository-discovery.ts";
@@ -40,7 +40,7 @@ export async function pluginFacet(
 	kind: "server" | "worker",
 	context: Context,
 	options: PluginFacetOptions = {},
-): Promise<PluginFacet<P4Principal>> {
+): Promise<PluginFacet<PiRoamPrincipal>> {
 	return builtFacet(dir, kind, MODULES[kind], context, options);
 }
 
@@ -54,7 +54,7 @@ export async function builtFacet(
 	modules: Readonly<Record<string, unknown>>,
 	context: Context,
 	options: PluginFacetOptions = {},
-): Promise<PluginFacet<P4Principal>> {
+): Promise<PluginFacet<PiRoamPrincipal>> {
 	const real = await realpath(dir);
 	const root = options.root === undefined ? undefined : await realpath(options.root);
 	const key = `${kind} ${root ?? ""} ${real}`;
@@ -72,7 +72,7 @@ export async function builtFacet(
  * The facets built in this test process, by kind, root and folder. Module-level by design: tests never reload this
  * module, and a test process loads each plugin it runs from the one build.
  */
-const BUILT = new Map<string, Promise<PluginFacet<P4Principal>>>();
+const BUILT = new Map<string, Promise<PluginFacet<PiRoamPrincipal>>>();
 
 /**
  * Builds and evaluates the facet of `kind` of the plugin in `real`, found in `root`, with `modules` (see
@@ -84,7 +84,7 @@ async function build(
 	kind: keyof typeof KINDS,
 	modules: Readonly<Record<string, unknown>>,
 	context: Context,
-): Promise<PluginFacet<P4Principal>> {
+): Promise<PluginFacet<PiRoamPrincipal>> {
 	return discovered(real, root, context, async (plugin, plugins) => {
 		const options = {
 			hostPackages: Object.keys(modules),
@@ -97,7 +97,7 @@ async function build(
 			? buildFacet(plugin, kind, options, context)
 			: FACET_CACHE.facet(plugin, kind, options, context));
 		if (built.kind === "failed") throw new Error(`pluginFacet: ${real} failed to build:\n${built.errors.join("\n")}`);
-		return { name: plugin.name, facet: evaluateFacet<P4Principal>(built, { hostPackages: modules, plugin }) };
+		return { name: plugin.name, facet: evaluateFacet<PiRoamPrincipal>(built, { hostPackages: modules, plugin }) };
 	});
 }
 

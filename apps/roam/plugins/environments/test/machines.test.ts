@@ -14,7 +14,7 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	type Static,
 	type ThingId,
@@ -64,9 +64,9 @@ const board = (where: WorkspaceId) =>
 
 /** Runs `fn` with `principal` holding `Machines { workspace }`, its rows watched. */
 function picking<T>(
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	workspace: WorkspaceId,
-	fn: (picker: Reference<typeof Machines>, ctx: Ctx<P4Principal>) => Promise<T>,
+	fn: (picker: Reference<typeof Machines>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 ): Promise<T> {
 	return n.host.root(
 		async (ctx) => {
@@ -82,11 +82,11 @@ function picking<T>(
 const rowsWhen = async (
 	picker: Reference<typeof Machines>,
 	done: (rows: readonly Row[]) => boolean,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ) => (await until(picker.machines, ({ rows }) => done(rows), within("the machines", ctx))).rows;
 
 /** `picker`'s rows now (a list: followed for the look). */
-const rowsNow = (picker: Reference<typeof Machines>, ctx: Ctx<P4Principal>) => rowsWhen(picker, () => true, ctx);
+const rowsNow = (picker: Reference<typeof Machines>, ctx: Ctx<PiRoamPrincipal>) => rowsWhen(picker, () => true, ctx);
 
 describe("the rows", () => {
 	it("are every machine the caller is let in on, of every kind, by name, with the machine rule's answer", async () => {
@@ -223,7 +223,7 @@ describe("who may hold it", () => {
 		const family = await n.workspace(ids.session("s1"));
 		const leo = await n.person("Leo", family);
 		const kim = await n.person("Kim", await n.workspace(ids.session("s2")));
-		const agent: P4Principal = { kind: "worker", session: ids.session("s1") };
+		const agent: PiRoamPrincipal = { kind: "worker", session: ids.session("s1") };
 		await picking(agent, family, async (picker, ctx) => {
 			assert.deepEqual(await rowsNow(picker, ctx), [
 				{

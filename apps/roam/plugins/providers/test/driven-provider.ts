@@ -10,7 +10,7 @@ import {
 	constant,
 	defineFacet,
 	invalid,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	plugin,
 } from "@earendil-works/pi-roam/v1";
@@ -28,7 +28,7 @@ export type DrivenMode = "rows" | "helper" | "first-fails" | "unlisted";
 /** A driven provider: its facet, and what the test drives and reads of it. */
 export type DrivenProvider = {
 	/** Served as the test model provider's plugin (`pi.test-model-provider`). */
-	readonly facet: PluginFacet<P4Principal>;
+	readonly facet: PluginFacet<PiRoamPrincipal>;
 	/** Its one model. */
 	readonly model: ModelInfo;
 	/** How many times its source attached. */

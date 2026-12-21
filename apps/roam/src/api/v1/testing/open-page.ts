@@ -4,13 +4,13 @@
 // the sign-in plugin: the page's own check (`/_pi-roam/signed-in`) and its link accept it.
 
 import type { Context } from "@earendil-works/chord/context";
-import { type P4Principal, SIGN_IN_STORAGE } from "@earendil-works/pi-roam/v1";
+import { type PiRoamPrincipal, SIGN_IN_STORAGE } from "@earendil-works/pi-roam/v1";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { Browser, type Viewport } from "./browser.ts";
 import { type TestServer, testServer } from "./test-server.ts";
 
 /** A person a page is signed in as. */
-export type PagePerson = Extract<P4Principal, { readonly kind: "person" }>;
+export type PagePerson = Extract<PiRoamPrincipal, { readonly kind: "person" }>;
 
 /** What a page test starts with. */
 export type OpenPageOptions = {

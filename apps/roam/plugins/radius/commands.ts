@@ -20,7 +20,7 @@ import {
 	lit,
 	obj,
 	opt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Problem,
 	type Reference,
 	type Static,
@@ -87,7 +87,7 @@ const OpenArgs = obj({
 });
 
 /** Contributes the commands on `host`: one object per command, as a registry takes one contribution per object. */
-export function serveCommands(host: FacetHost<P4Principal>): void {
+export function serveCommands(host: FacetHost<PiRoamPrincipal>): void {
 	for (const command of SIGN_IN_COMMANDS) {
 		contribute(host, radiusPlugin.id(command.name), (self) => {
 			const signIn = self.get(RadiusAccountSignIn, {});

@@ -20,8 +20,8 @@ import {
 	NO_TIME,
 	obj,
 	oneOf,
-	type P4Principal,
 	type PersonId,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	plugin,
 	Request,
@@ -85,12 +85,12 @@ const QuestionV2 = requests.request("question", {
 	},
 });
 
-function contributor(type: RequestType): PluginFacet<P4Principal> {
+function contributor(type: RequestType): PluginFacet<PiRoamPrincipal> {
 	return { name: "test.inbox", facet: defineFacet((_host, self) => serveRequestTypes(self, [type])) };
 }
 
 // The sessions plugin looks for runners as p4 serves them; the test host has none.
-const NO_WORKERS: PluginFacet<P4Principal> = {
+const NO_WORKERS: PluginFacet<PiRoamPrincipal> = {
 	name: "test.no-workers",
 	facet: defineFacet((host) => {
 		host.serve(WorkerRunners, { compose: () => undefined });
@@ -161,7 +161,7 @@ function seed(
 	}
 }
 
-async function setup(t: TestContext, more: readonly PluginFacet<P4Principal>[] = [], type: RequestType = Question) {
+async function setup(t: TestContext, more: readonly PluginFacet<PiRoamPrincipal>[] = [], type: RequestType = Question) {
 	const first = await world(context, [contributor(type), ...more]);
 	let reopened: World | undefined;
 	t.after(async () => {
@@ -205,11 +205,11 @@ const response = (person: PersonId): MemberSeed => ({
 	reply: { kind: "answer", version: 1, value: { text: "Yes" } },
 });
 
-function asInbox<A>(w: World, principal: P4Principal, use: (ctx: Ctx<P4Principal>) => Promise<A>) {
+function asInbox<A>(w: World, principal: PiRoamPrincipal, use: (ctx: Ctx<PiRoamPrincipal>) => Promise<A>) {
 	return w.host.root(use, context, { principal });
 }
 
-function snapshot(w: World, principal: P4Principal, closed = false, after?: RequestId, limit = 100) {
+function snapshot(w: World, principal: PiRoamPrincipal, closed = false, after?: RequestId, limit = 100) {
 	return asInbox(w, principal, async (ctx) => {
 		const inbox = await ctx.get(RequestInbox, {});
 		return {
@@ -235,7 +235,7 @@ async function raiseQuestion(w: World, workspace: WorkspaceId, to?: PersonId[]) 
 	);
 }
 
-function answerQuestion(w: World, principal: P4Principal, request: RequestId, text: string) {
+function answerQuestion(w: World, principal: PiRoamPrincipal, request: RequestId, text: string) {
 	return asInbox(w, principal, async (ctx) => {
 		const held = withTicks(await ctx.get(Request, { request }), "respond");
 		assert.ok(held);
@@ -361,7 +361,7 @@ test("a version 1 Inbox holder reads both sections, count and live revision from
 	assert.equal(RequestInboxV1.version, 1);
 	assert.equal(RequestInbox.version, 2);
 	const [toServer, fromClient] = memoryLinkPair();
-	const reader = createHost<P4Principal>({ onError: (error) => assert.fail(`Inbox holder error ${error.kind}`) });
+	const reader = createHost<PiRoamPrincipal>({ onError: (error) => assert.fail(`Inbox holder error ${error.kind}`) });
 	w.host.accept(fromClient, { principal: ana }, context);
 	reader.connect(toServer, { principal: { kind: "server" } }, context);
 	try {

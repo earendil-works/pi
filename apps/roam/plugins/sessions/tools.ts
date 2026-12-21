@@ -13,7 +13,7 @@ import {
 	invalid,
 	obj,
 	opt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	str,
 	Workspace,
 	WorkspaceId,
@@ -63,7 +63,7 @@ const DEFAULTS_FROM = `\`defaults\` from ${agentTool(Workspace.name, "things")} 
  * Gives the session's agents the sessions plugin's tools, from an object of their own on `host` (the session's tools
  * read the worker's settings: a registry is read from an object), and the extension archiving their own session.
  */
-export function sessionTools(host: FacetHost<P4Principal>): void {
+export function sessionTools(host: FacetHost<PiRoamPrincipal>): void {
 	contribute(host, sessionsPlugin.id("tools"), (self) => {
 		const harness = self.registry(SessionHarness);
 		thingTools(self, SessionDefaultsKind, {

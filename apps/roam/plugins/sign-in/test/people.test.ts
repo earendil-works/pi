@@ -7,8 +7,8 @@ import { describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	isChordError,
-	type P4Principal,
 	type PersonId,
+	type PiRoamPrincipal,
 	until,
 } from "@earendil-works/pi-roam/v1";
 import { owner, person } from "@earendil-works/pi-roam/v1/testing";
@@ -30,7 +30,7 @@ describe("every person's sign-ins, for the owners", () => {
 			await issue(ada, "Ada");
 			const second = await issue(ada, "Ada");
 			await issue(bo, "Bo");
-			const principal: P4Principal = { kind: "person", person: me.person, name: me.name };
+			const principal: PiRoamPrincipal = { kind: "person", person: me.person, name: me.name };
 			await w.host.root(
 				async (ctx) => {
 					const people = (await ctx.get(PeopleSignIns, {})).people;
@@ -69,7 +69,7 @@ describe("every person's sign-ins, for the owners", () => {
 				signIns.issue({ person: who, name, provider: "test", subject: who, label: "", kind: "browser" }, context);
 			const adas = await issue(ada, "Ada");
 			await issue(bo, "Bo");
-			const principal: P4Principal = { kind: "person", person: me.person, name: me.name };
+			const principal: PiRoamPrincipal = { kind: "person", person: me.person, name: me.name };
 			await w.host.root(
 				async (ctx) => {
 					const people = (await ctx.get(PeopleSignIns, {})).people;
@@ -129,7 +129,7 @@ describe("every person's sign-ins, for the owners", () => {
 					{ person: who, name, provider: "test", subject: who, label: "", kind: "browser" },
 					context,
 				);
-			const principal: P4Principal = { kind: "person", person: me.person, name: me.name };
+			const principal: PiRoamPrincipal = { kind: "person", person: me.person, name: me.name };
 			await w.host.root(
 				async (ctx) => {
 					const people = await ctx.get(PeopleSignIns, {});
@@ -154,7 +154,7 @@ describe("every person's sign-ins, for the owners", () => {
 		const w = await signInWorld(context);
 		try {
 			const ada = await person(w, { name: "Ada" }, context);
-			const principal: P4Principal = { kind: "person", person: ada.person, name: ada.name };
+			const principal: PiRoamPrincipal = { kind: "person", person: ada.person, name: ada.name };
 			await assert.rejects(
 				w.host.root(async (ctx) => (await ctx.get(PeopleSignIns, {})).people.value, context, { principal }),
 				(error: unknown) => isChordError(error) && error.code === "forbidden",

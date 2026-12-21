@@ -18,7 +18,7 @@ import {
 	type Context,
 	contribute,
 	type FacetHost,
-	type P4Principal,
+	type PiRoamPrincipal,
 	reportError,
 	type SessionId,
 	sessionOf,
@@ -42,7 +42,7 @@ import { sweepGone } from "./sweep.ts";
 const AT_ONCE = 4;
 
 /** Serves the start pass on `host`: an object of the host's life, its pass a routine over the runner the route uses. */
-export function serveStartPass(host: FacetHost<P4Principal>): void {
+export function serveStartPass(host: FacetHost<PiRoamPrincipal>): void {
 	contribute(host, sessionsPlugin.id("start-pass"), (self) => {
 		const store = self.get(AgentStore, {});
 		const things = self.get(Things, {});

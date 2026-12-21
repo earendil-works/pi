@@ -19,7 +19,7 @@ import { KINDS } from "../../src/app.ts";
 import { symlinkName } from "../../src/plugin-sources/source.ts";
 import { type Staged, type StageResult, type StagingContext, stage } from "../../src/plugin-sources/staging.ts";
 
-const P4 = "1.12.0";
+const ROAM = "1.12.0";
 
 /** How long a fixture's git or tar may take: a local repository or a small archive answers at once. */
 const FIXTURE_MS = 30_000;
@@ -106,7 +106,7 @@ async function npmRan(log: string): Promise<string[]> {
 async function context(overrides: Partial<StagingContext> = {}): Promise<StagingContext> {
 	const lines: string[] = [];
 	return {
-		version: P4,
+		version: ROAM,
 		kinds: Object.keys(KINDS),
 		hostPackages: new Set(["react", "react-dom"]),
 		copies: await temp(),

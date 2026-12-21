@@ -24,7 +24,7 @@ import {
 	method,
 	obj,
 	openStore,
-	type P4Principal,
+	type PiRoamPrincipal,
 	plugin,
 	Server,
 	sqliteBackend,
@@ -68,7 +68,7 @@ async function opened(dir: string, outbox: boolean) {
 	const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(join(dir, `${outbox}.sqlite`))), context, {
 		outbox,
 	});
-	const host = createHost<P4Principal>({
+	const host = createHost<PiRoamPrincipal>({
 		address: Server(),
 		principal: { kind: "server" },
 		store,
@@ -93,7 +93,7 @@ async function opened(dir: string, outbox: boolean) {
 }
 
 /** Closes what `opened` opened. */
-async function closed({ store, host }: { store: ChordStore; host: Host<P4Principal> }): Promise<void> {
+async function closed({ store, host }: { store: ChordStore; host: Host<PiRoamPrincipal> }): Promise<void> {
 	await host.close(context);
 	await store.close(context);
 }

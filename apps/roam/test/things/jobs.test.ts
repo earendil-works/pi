@@ -25,7 +25,7 @@ import {
 	editor,
 	method,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	type PluginName,
 	plugin,
@@ -102,7 +102,7 @@ const facet = () =>
 const PLUGIN = ids.plugin("fragile");
 
 /** The sign-in plugin's place: its `PersonsRemoved` step does as `behaviour` says, recording each call's persons. */
-const SIGN_OUTS: PluginFacet<P4Principal> = {
+const SIGN_OUTS: PluginFacet<PiRoamPrincipal> = {
 	name: "test-persons-removed",
 	facet: defineFacet((_host, self) =>
 		self.contribute(PersonsRemoved, async (persons, ctx) => {
@@ -125,7 +125,7 @@ afterEach(async () => {
 });
 
 /** A world with the fragile kind and `more`, on `at` if given. */
-async function open(at?: WorkspaceId, more: readonly PluginFacet<P4Principal>[] = []): Promise<World> {
+async function open(at?: WorkspaceId, more: readonly PluginFacet<PiRoamPrincipal>[] = []): Promise<World> {
 	const w = await world(context, [{ name: PLUGIN, facet: facet() }, ...more], at === undefined ? {} : { at });
 	opened.push(w);
 	return w;
@@ -145,7 +145,7 @@ async function piOf(w: World) {
 async function crashedFiveTimes(
 	w: World,
 	again: (next: World, run: number) => Promise<unknown>,
-	more: readonly PluginFacet<P4Principal>[] = [],
+	more: readonly PluginFacet<PiRoamPrincipal>[] = [],
 ): Promise<World> {
 	for (let crash = 1; crash <= 5; crash++) {
 		await w.crash(context);
@@ -303,7 +303,7 @@ describe("a removed thing's delete (`pi.things.retire`)", () => {
 		const other = ids.plugin("other-records");
 		const cleanings: string[] = [];
 		/** A record owner whose cleanup does `retire`. */
-		const cleanup = (name: PluginName, retire: ThingCleanup["retire"]): PluginFacet<P4Principal> => ({
+		const cleanup = (name: PluginName, retire: ThingCleanup["retire"]): PluginFacet<PiRoamPrincipal> => ({
 			name,
 			facet: defineFacet((_host, self) => self.contribute(ThingCleanups, { owner: name, retire })),
 		});
@@ -465,8 +465,8 @@ describe("a workspace's removal (`pi.things.remove`) and its telling (`pi.things
 	 * `extra` is reloaded with `next`, which composes a new table of `changed` showing nothing new; no sixth call.
 	 */
 	async function noNewCode(
-		extra: PluginFacet<P4Principal>,
-		next: PluginFacet<P4Principal>["facet"],
+		extra: PluginFacet<PiRoamPrincipal>,
+		next: PluginFacet<PiRoamPrincipal>["facet"],
 		changed: (w: World) => Promise<{ readonly value: unknown }>,
 	): Promise<World> {
 		behaviour = "hang";
@@ -531,7 +531,7 @@ describe("the steps for removed persons (`pi.things.sign-out`)", () => {
 			signedOut.push(...persons);
 			await behave(ctx);
 		};
-		const repeated: PluginFacet<P4Principal> = {
+		const repeated: PluginFacet<PiRoamPrincipal> = {
 			name: "test-persons-removed-same",
 			facet: defineFacet((_host, self) => self.contribute(PersonsRemoved, step)),
 		};

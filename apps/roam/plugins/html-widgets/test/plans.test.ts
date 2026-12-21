@@ -9,7 +9,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	createHost,
 	openStore,
-	type P4Principal,
+	type PiRoamPrincipal,
 	Server,
 	type Source,
 	sqliteBackend,
@@ -26,7 +26,7 @@ describe("the plans of the HTML widgets store's queries", () => {
 	it("read the key, and never sort", async () => {
 		const recording = recorded(/widgets\.store:/);
 		const store = await openStore(sqliteBackend(new NodeSqliteDatabase(recording.database)), context);
-		const host = createHost<P4Principal>({
+		const host = createHost<PiRoamPrincipal>({
 			address: Server(),
 			principal: { kind: "server" },
 			store,

@@ -15,7 +15,7 @@ import {
 	type Host,
 	type Link,
 	memoryLinkPair,
-	type P4Principal,
+	type PiRoamPrincipal,
 	plugin,
 	Server,
 	Session,
@@ -38,9 +38,9 @@ const Ping = testNames.remote("ping", {
 });
 
 /** A start as the route gets it. */
-type Start = { readonly link: Link; readonly principal: P4Principal; readonly trusted: true };
+type Start = { readonly link: Link; readonly principal: PiRoamPrincipal; readonly trusted: true };
 
-const SERVER: P4Principal = { kind: "server" };
+const SERVER: PiRoamPrincipal = { kind: "server" };
 
 /** What each test made, closed after it. */
 const made: { close(): Promise<void> }[] = [];
@@ -51,7 +51,7 @@ afterEach(async () => {
 
 /** A server host whose route to session workers resolves through a recovery, each start the next of `starts`. */
 async function served(starts: ((address: Address<typeof Session>) => Promise<Start>)[]) {
-	const server = createHost<P4Principal>({ address: Server(), principal: SERVER, onError: () => {} });
+	const server = createHost<PiRoamPrincipal>({ address: Server(), principal: SERVER, onError: () => {} });
 	made.push({ close: () => server.close(context) });
 	let count = 0;
 	const route = server.route(
@@ -82,7 +82,7 @@ async function served(starts: ((address: Address<typeof Session>) => Promise<Sta
 
 /** A start whose worker host serves `Ping`: its link completes its handshake. */
 async function live(address: Address<typeof Session>): Promise<Start> {
-	const worker = createHost<P4Principal>({
+	const worker = createHost<PiRoamPrincipal>({
 		address,
 		principal: { kind: "worker", session: address.params.session },
 		onError: () => {},
@@ -109,7 +109,7 @@ function dead(ms: number): () => Promise<Start> {
 }
 
 /** A hold of `Ping` on session `id` by `server`, released after the test. */
-function held(server: Host<P4Principal>, id: string) {
+function held(server: Host<PiRoamPrincipal>, id: string) {
 	const hold = server.hold(Ping, { session: ids.session(id) }, context);
 	made.push({ close: async () => hold.release() });
 	return hold;

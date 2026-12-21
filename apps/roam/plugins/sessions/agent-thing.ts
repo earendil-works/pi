@@ -8,8 +8,8 @@ import {
 	type Caller,
 	type FacetHost,
 	type ListOf,
-	type P4Principal,
 	type PersonId,
+	type PiRoamPrincipal,
 	sessionOf,
 } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime, thingServer } from "@earendil-works/pi-roam/v1/server";
@@ -20,7 +20,7 @@ import { withPlacedLocation } from "./placed-fields.ts";
 import { AgentStore } from "./store.ts";
 
 /** Serves the agent kind on `host`. */
-export function serveAgentThing(host: FacetHost<P4Principal>): void {
+export function serveAgentThing(host: FacetHost<PiRoamPrincipal>): void {
 	thingServer(host, AgentKind, {
 		implement: ({ thing: agentThing, workspace, caller, self }) => {
 			const store = self.get(AgentStore, {});

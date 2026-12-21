@@ -14,7 +14,7 @@ import {
 	type JsonValue,
 	method,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	unknown,
 } from "@earendil-works/pi-roam/v1";
 import {
@@ -105,7 +105,7 @@ export const RADIUS_MODEL_DEFINITIONS: ModelDefinitionSource = {
 };
 
 /** Serves `RadiusModelsOffered` and the kind's object on `host`. */
-export function serveRadiusModels(host: FacetHost<P4Principal>): void {
+export function serveRadiusModels(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(RadiusModelsOffered, (_params, self) => {
 		const login = self.get(RadiusAccountSignIn, {});
 		const listing = self.writable<Listing>(NO_LISTING);

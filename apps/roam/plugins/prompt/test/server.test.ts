@@ -11,8 +11,8 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
 	BACKGROUND_CONTEXT as context,
-	type P4Principal,
 	type Party,
+	type PiRoamPrincipal,
 	until,
 	Workspace,
 } from "@earendil-works/pi-roam/v1";
@@ -40,7 +40,7 @@ const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const PROMPT = "pi.prompt";
 
 /** The session's agent of workspace `s1`. */
-const AGENT: P4Principal = { kind: "worker", session: ids.session("s1") };
+const AGENT: PiRoamPrincipal = { kind: "worker", session: ids.session("s1") };
 
 /** What Read grants a person: the tick and the members it gives. */
 const READ = ["read", "text"];
@@ -136,7 +136,7 @@ describe("who gets what in instructions", () => {
 		const s1 = await n.workspace(ids.session("s1"));
 		const pat = await n.person("Pat", s1);
 		await n.role(s1, s1, { kind: "person", person: pat.person }, "participant");
-		const other: P4Principal = { kind: "worker", session: ids.session("s3") };
+		const other: PiRoamPrincipal = { kind: "worker", session: ids.session("s3") };
 		await n.role(s1, s1, { kind: "agent", session: ids.session("s3") }, "viewer");
 		const rules = await n.thingIn(s1);
 		assert.deepEqual(await n.granted(pat, s1, rules), READ, "a Participant reads only");

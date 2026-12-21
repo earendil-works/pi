@@ -8,7 +8,7 @@ import { afterEach, describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 } from "@earendil-works/pi-roam/v1";
 import { SignInFlow, SignInProviders } from "../contract.server.ts";
@@ -22,7 +22,7 @@ afterEach(async () => {
 });
 
 /** A provider plugin `plugin` named `name`: its page answers who it is, its post completes a sign-in. */
-const provider = (plugin: string, name = "idp"): PluginFacet<P4Principal> => ({
+const provider = (plugin: string, name = "idp"): PluginFacet<PiRoamPrincipal> => ({
 	name: plugin,
 	facet: defineFacet((_host, self) =>
 		self.contribute(SignInProviders, {

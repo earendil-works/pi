@@ -17,7 +17,7 @@ import {
 	type KindName,
 	type OpensWith,
 	ordered,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	RequestInbox,
 	SessionElevations,
@@ -250,7 +250,7 @@ export async function codingStandIns(
 	options: Extras & {
 		readonly address: string;
 		readonly viewport?: Viewport;
-		readonly facets?: readonly PluginFacet<P4Principal>[];
+		readonly facets?: readonly PluginFacet<PiRoamPrincipal>[];
 		readonly serve?: readonly StandIn[];
 		readonly allowWarnings?: string;
 		readonly kinds?: Parameters<typeof pageStandIns>[0]["kinds"];

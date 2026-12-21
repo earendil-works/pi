@@ -19,7 +19,7 @@ import {
 	idOf,
 	type KindName,
 	type MessageData,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	type Self,
 	type Static,
@@ -292,7 +292,7 @@ export function machineStatus(
 export async function machineHome(
 	workspace: WorkspaceId,
 	machine: MachineId,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<FolderPath | null> {
 	return (await ctx.get(MachineKeeper, {})).home({ workspace, machine }, ctx);
 }
@@ -308,7 +308,7 @@ export async function machineScratch(
 	workspace: WorkspaceId,
 	machine: MachineId,
 	name: string,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<FolderPath | null> {
 	return (await ctx.get(MachineKeeper, {})).scratch({ workspace, machine, name }, ctx);
 }
@@ -323,7 +323,7 @@ export async function machineScratch(
 export async function placedLocation(
 	workspace: WorkspaceId,
 	{ machine, folder }: { readonly machine: MachineId; readonly folder: string },
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 	context: Context = ctx,
 ): Promise<{ machine: MachineId; folder: FolderPath }> {
 	return {
@@ -336,7 +336,7 @@ export async function placedLocation(
  * What every machine kind's `deleted` calls (an author rule: nothing checks a kind that forgets it): closes the
  * machine's kept connection and forgets its status. Nothing happens for a machine with none.
  */
-export async function machineGone(machine: MachineId, ctx: Ctx<P4Principal>): Promise<void> {
+export async function machineGone(machine: MachineId, ctx: Ctx<PiRoamPrincipal>): Promise<void> {
 	await (await ctx.get(MachineKeeper, {})).forget({ machine }, ctx);
 }
 
@@ -344,6 +344,6 @@ export async function machineGone(machine: MachineId, ctx: Ctx<P4Principal>): Pr
  * What a machine kind calls after a change of its data that needs a new connection (an SSH host's new address): the
  * kept connection closes, and the next reach connects anew. Nothing happens for a machine with none.
  */
-export async function reconnectMachine(machine: MachineId, ctx: Ctx<P4Principal>): Promise<void> {
+export async function reconnectMachine(machine: MachineId, ctx: Ctx<PiRoamPrincipal>): Promise<void> {
 	await (await ctx.get(MachineKeeper, {})).reconnect({ machine }, ctx);
 }

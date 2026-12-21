@@ -7,7 +7,7 @@ import {
 	int,
 	type KeptFrom,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	plugin,
 	type ThingId,
@@ -39,7 +39,7 @@ export const KEPT = {
 };
 
 /** The kept kind's plugin, and the shelf's. */
-export const KEPT_FACET: PluginFacet<P4Principal> = {
+export const KEPT_FACET: PluginFacet<PiRoamPrincipal> = {
 	name: "p4-test-kept",
 	facet: defineFacet((host) => {
 		thingServer(host, Kept, {
@@ -68,7 +68,7 @@ export const GENERATIONS = new Map<string, number>();
  * The base's runtime as the things plugin reads it, with the config files' fence (`config.current`) answering from
  * `GENERATIONS` (C's `ServerRuntime.config`, the part a kept make's fence calls).
  */
-export const RUNTIME_WITH_CONFIG: PluginFacet<P4Principal> = {
+export const RUNTIME_WITH_CONFIG: PluginFacet<PiRoamPrincipal> = {
 	name: "pi.server",
 	facet: defineFacet((host) =>
 		host.serve(ServerRuntime, {

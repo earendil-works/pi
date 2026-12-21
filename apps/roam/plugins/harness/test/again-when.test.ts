@@ -9,7 +9,7 @@ import {
 	createHost,
 	defineFacet,
 	type Host,
-	type P4Principal,
+	type PiRoamPrincipal,
 	plugin,
 	type Writable,
 } from "@earendil-works/pi-roam/v1";
@@ -20,7 +20,7 @@ const testNames = plugin("test");
 
 const Lists = testNames.local("lists", { version: 1, params: {}, members: {} });
 
-let host: Host<P4Principal> | undefined;
+let host: Host<PiRoamPrincipal> | undefined;
 
 afterEach(async () => {
 	await host?.close(context);
@@ -30,7 +30,7 @@ afterEach(async () => {
 /** Two lists the test sets: writables of a host-lifetime object. */
 async function lists(): Promise<readonly Writable<readonly string[]>[]> {
 	const made: Writable<readonly string[]>[] = [];
-	host = createHost<P4Principal>({ onError: (error) => assert.fail(JSON.stringify(error)) });
+	host = createHost<PiRoamPrincipal>({ onError: (error) => assert.fail(JSON.stringify(error)) });
 	const facet = defineFacet((h) =>
 		h.serve(Lists, (_params, self) => {
 			made.push(self.writable<readonly string[]>([]), self.writable<readonly string[]>(["x"]));

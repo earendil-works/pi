@@ -10,8 +10,8 @@ import {
 	json,
 	method,
 	obj,
-	type P4Principal,
 	PersonId,
+	type PiRoamPrincipal,
 	queries,
 	query,
 	str,
@@ -42,7 +42,7 @@ const Values = preferencesPlugin.table("values", {
 });
 
 /** Serves the preference store; validation and writes are part of the same transaction. */
-export function serveStore(host: FacetHost<P4Principal>): void {
+export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(PreferenceStore, (_params, self) => {
 		const values = self.table(Values);
 		const declarations = self.registry(Preferences);

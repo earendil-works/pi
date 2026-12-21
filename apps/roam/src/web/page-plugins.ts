@@ -9,7 +9,7 @@ import {
 	type FailedPlugin,
 	type Host,
 	isChordError,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFailure,
 } from "@earendil-works/pi-roam/v1";
 import { failedPlugins } from "../failure-lines.ts";
@@ -20,12 +20,12 @@ type PagePluginReports = {
 	/** Chord's report of plugins that failed to load: sent once the page has its host. */
 	readonly failed: (failed: readonly PluginFailure[]) => void;
 	/** The page's host, once it has one. */
-	readonly started: (host: Host<P4Principal>) => void;
+	readonly started: (host: Host<PiRoamPrincipal>) => void;
 };
 
 /** The page's reports of its plugins' load failures (see the file's head). */
 export function pagePluginReports(): PagePluginReports {
-	const host = Promise.withResolvers<Host<P4Principal>>();
+	const host = Promise.withResolvers<Host<PiRoamPrincipal>>();
 	return {
 		failed: (failed) => {
 			const reported = failedInPage(failed);
@@ -36,7 +36,7 @@ export function pagePluginReports(): PagePluginReports {
 }
 
 /** Sends `failed` on `host`; a person who is no owner is refused, and the report dropped. */
-function send(host: Host<P4Principal>, failed: FailedPlugin[]): void {
+function send(host: Host<PiRoamPrincipal>, failed: FailedPlugin[]): void {
 	void host
 		.root(async (ctx) => (await ctx.get(PagePlugins, {})).failed({ failed }, ctx), BACKGROUND_CONTEXT)
 		.catch((error: unknown) => {

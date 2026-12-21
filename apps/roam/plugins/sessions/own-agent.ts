@@ -17,7 +17,7 @@ import {
 	forbidden,
 	type Host,
 	invalid,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type SessionId,
 	type Watchable,
 	Workspace,
@@ -32,7 +32,7 @@ import { type FollowedSettings, OwnAgent } from "./own.ts";
 import { AgentStore } from "./store.ts";
 
 /** Serves `OwnAgent` on `host`. */
-export function serveOwnAgent(host: FacetHost<P4Principal>): void {
+export function serveOwnAgent(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(
 		OwnAgent,
 		({ session }, principal, _admitted, self) => {
@@ -78,7 +78,11 @@ export function serveOwnAgent(host: FacetHost<P4Principal>): void {
  * Archives session `session` through its parent's Move, as the server on `host` (let in on every workspace with every
  * tick), the parent read at the call.
  */
-async function archiveSession(host: Host<P4Principal>, session: SessionId, ctx: Ctx<P4Principal>): Promise<void> {
+async function archiveSession(
+	host: Host<PiRoamPrincipal>,
+	session: SessionId,
+	ctx: Ctx<PiRoamPrincipal>,
+): Promise<void> {
 	await host.root(async (server) => {
 		const own = await server.get(Workspace, { workspace: session });
 		try {
@@ -110,7 +114,7 @@ const ENDED = deny("sessions: this session's work ended", messages.message("work
  */
 function admitOwnAgent(
 	{ session }: { readonly session: SessionId },
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	self: AdmitSelf,
 ): Watchable<Admission<Record<never, never>>> {
 	if (principal.kind !== "worker" || principal.session !== session) {

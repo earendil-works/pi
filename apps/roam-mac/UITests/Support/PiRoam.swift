@@ -10,7 +10,7 @@ import XCTest
 /// path has at most 103 bytes. So a Pi named `name` is at `<root>/Library/Application Support/Pi/pis/<name>`, where
 /// the app finds the default one when launched with `CFFIXED_USER_HOME` set to the root.
 @MainActor
-final class P4 {
+final class PiRoam {
 	/// The home the Pis run in, removed once they ended.
 	let root: URL
 	private let wrapper: Process
@@ -32,7 +32,7 @@ final class P4 {
 	///
 	/// - Throws: `Failure` when one did not listen in time, with the servers' error output; on a failure nothing it
 	///   started is left.
-	static func start(pis: [String]) async throws -> P4 {
+	static func start(pis: [String]) async throws -> PiRoam {
 		let deadline = ContinuousClock.now + startLimit
 		do {
 			return try await start(pis: pis, until: deadline)
@@ -47,7 +47,7 @@ final class P4 {
 	///
 	/// A server that ends while another still starts is seen only at the deadline: the output ends with the last
 	/// server, and bash 3.2 has no `wait -n`.
-	private static func start(pis: [String], until deadline: ContinuousClock.Instant) async throws -> P4 {
+	private static func start(pis: [String], until deadline: ContinuousClock.Instant) async throws -> PiRoam {
 		let node = try node()
 		let root = try makeRoot()
 		let input = Pipe()
@@ -70,7 +70,7 @@ final class P4 {
 			throw error
 		}
 		print("p4 wrapper \(wrapper.processIdentifier) in \(root.path)")
-		let p4 = P4(root: root, wrapper: wrapper, input: input)
+		let p4 = PiRoam(root: root, wrapper: wrapper, input: input)
 		let timeout = max(0, ContinuousClock.now.duration(to: deadline) / .seconds(1))
 		let waited = await XCTWaiter.fulfillment(of: [listening.expectation], timeout: timeout)
 		if waited == .completed, listening.listens { return p4 }

@@ -78,7 +78,7 @@ export type ListingFacts = {
 	/** The p4 that runs, which a `needs_p4` source's range doesn't admit. */
 	readonly version: string;
 	readonly failed: ReadonlyMap<PluginSourceKey, Extract<ListedState, { kind: "failed" }>>;
-	readonly needsP4: ReadonlyMap<PluginSourceKey, string>;
+	readonly needsPiRoam: ReadonlyMap<PluginSourceKey, string>;
 	readonly installMarks: readonly string[];
 	readonly home: string;
 };
@@ -145,7 +145,7 @@ function droppedListed(record: SourceRecord | SourceRecordBootstrap, facts: List
 function stateOf(view: SourceView, facts: ListingFacts): ListedState {
 	const failed = facts.failed.get(view.source);
 	if (failed !== undefined && sameInputs(failed.inputs, viewInputs(view))) return failed;
-	const range = facts.needsP4.get(view.source);
+	const range = facts.needsPiRoam.get(view.source);
 	if (range !== undefined && view.mayRun !== undefined) return { kind: "needs_p4", range, runs: facts.version };
 	if (view.kind === "dir" && view.case === "exact_recovery") return { kind: "missing" };
 	if (

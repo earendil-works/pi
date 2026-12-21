@@ -14,7 +14,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	type KindName,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Source,
 	type TableItem,
 	type Tx,
@@ -53,7 +53,7 @@ function checksOver(sources: {
 		workspaceKinds: () => workspaceKinds,
 		interfaces: () => interfaces,
 		// The rules read only its telemetry: a store's live context is a call's.
-		context: () => context as Ctx<P4Principal>,
+		context: () => context as Ctx<PiRoamPrincipal>,
 	});
 	return () => checks.put(tx, {});
 }

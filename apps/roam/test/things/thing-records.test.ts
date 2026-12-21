@@ -5,7 +5,7 @@ import { describe, it, type TestContext } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	plugin,
 	type ThingId,
@@ -26,7 +26,7 @@ const BY = { kind: "plugin", plugin: ids.plugin("test.maker") } as const;
 /** The plugin owning the records these tests bind. */
 const OWNER = ids.plugin("test.records");
 
-async function setup(t: TestContext, more: readonly PluginFacet<P4Principal>[] = []) {
+async function setup(t: TestContext, more: readonly PluginFacet<PiRoamPrincipal>[] = []) {
 	const running = await world(context, more);
 	t.after(() => running.close(context));
 	const things = await running.host.get(ThingsStore, {}, context);
@@ -99,7 +99,7 @@ describe("Thing records", () => {
 		const Maker = testNames.thing("failing-secret-thing", { version: 1, ticks: {} });
 		const entered = Promise.withResolvers<string>();
 		const failMake = Promise.withResolvers<void>();
-		const maker: PluginFacet<P4Principal> = {
+		const maker: PluginFacet<PiRoamPrincipal> = {
 			name: "p4-test-failing-secret-thing",
 			facet: defineFacet((host) =>
 				thingServer(host, Maker, {

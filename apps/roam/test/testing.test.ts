@@ -24,7 +24,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	LocaleChoice,
 	plugin as namesOf,
-	type P4Principal,
+	type PiRoamPrincipal,
 	str,
 	until,
 } from "@earendil-works/pi-roam/v1";
@@ -308,7 +308,7 @@ describe("testServer", () => {
 				fetch(`http://127.0.0.1:${t.port}/_probe/principal`, { headers, signal: context.abortSignal });
 			const signedIn = await asked({ authorization: `Bearer ${t.token(ANN)}` });
 			// A person's token carries a sign-in of its own, as the sign-in plugin's do.
-			const { signIn, ...person } = (await signedIn.json()) as P4Principal & { signIn?: string };
+			const { signIn, ...person } = (await signedIn.json()) as PiRoamPrincipal & { signIn?: string };
 			assert.deepEqual(person, ANN);
 			assert.equal(typeof signIn, "string");
 			assert.equal((await asked({})).status, 401);
@@ -323,7 +323,7 @@ describe("testServer", () => {
 		const t = await testServer({ leaveOut: onlyBuiltIns() }, context);
 		try {
 			const issued = (): WeakRef<object> => {
-				const principal: P4Principal = { kind: "person", person: ids.person("ephemeral"), name: "Ephemeral" };
+				const principal: PiRoamPrincipal = { kind: "person", person: ids.person("ephemeral"), name: "Ephemeral" };
 				t.token(principal);
 				return new WeakRef(principal);
 			};

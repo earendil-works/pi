@@ -5,7 +5,7 @@ import {
 	type Ctx,
 	type JobHandle,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	SessionId,
 	type Static,
 	type StoreSelf,
@@ -58,17 +58,17 @@ export type RequestDeliveries = {
 
 /** Routes each persisted delivery, retrying the same submission until its acknowledgement is committed in Things. */
 export function serveRequestDeliveries(
-	self: StoreSelf<P4Principal>,
+	self: StoreSelf<PiRoamPrincipal>,
 	store: {
 		incarnation(): string;
-		available(args: DeliveryArgs, ctx: Ctx<P4Principal>): Promise<boolean>;
+		available(args: DeliveryArgs, ctx: Ctx<PiRoamPrincipal>): Promise<boolean>;
 		/** Whether elevation end `id` has its conversation chosen (`ElevationEnds.conversation`), or is told already. */
-		chosen(id: string, ctx: Ctx<P4Principal>): Promise<EndConversation>;
+		chosen(id: string, ctx: Ctx<PiRoamPrincipal>): Promise<EndConversation>;
 		/** Elevation end `id`'s conversation: the one chosen before, else `chosen` (kept); none for one told already. */
-		choose(id: string, chosen: string, ctx: Ctx<P4Principal>): Promise<string | undefined>;
-		resolve(args: DeliveryArgs, ctx: Ctx<P4Principal>): Promise<SessionRequestDelivery | undefined>;
-		acknowledge(args: DeliveryArgs, result: SessionRequestDeliveryResult, ctx: Ctx<P4Principal>): Promise<void>;
-		requeue(deliveries: RequestDeliveries, ctx: Ctx<P4Principal>): Promise<void>;
+		choose(id: string, chosen: string, ctx: Ctx<PiRoamPrincipal>): Promise<string | undefined>;
+		resolve(args: DeliveryArgs, ctx: Ctx<PiRoamPrincipal>): Promise<SessionRequestDelivery | undefined>;
+		acknowledge(args: DeliveryArgs, result: SessionRequestDeliveryResult, ctx: Ctx<PiRoamPrincipal>): Promise<void>;
+		requeue(deliveries: RequestDeliveries, ctx: Ctx<PiRoamPrincipal>): Promise<void>;
 	},
 ): RequestDeliveries {
 	const bridge = self.registry(SessionDeliveries);

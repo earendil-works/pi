@@ -11,8 +11,8 @@
 import {
 	type Ctx,
 	invalid,
-	type P4Principal,
 	PI_WORKSPACE,
+	type PiRoamPrincipal,
 	type Reference,
 	RolePlaces,
 	SelectionList,
@@ -59,8 +59,8 @@ type Lister = {
 	readonly mine: InEffect;
 	/** Whether the caller may reply (its `send` on): else the replies pass lists none. */
 	readonly replies: boolean;
-	readonly ctx: Ctx<P4Principal>;
-	readonly root: Ctx<P4Principal>;
+	readonly ctx: Ctx<PiRoamPrincipal>;
+	readonly root: Ctx<PiRoamPrincipal>;
 };
 
 /** Lists a page for `lister` from `cursor` (see the file's head). */
@@ -136,7 +136,7 @@ async function rowsAfter(
 	list: Reference<typeof SelectionList>,
 	after: SessionId | undefined,
 	budget: number,
-	root: Ctx<P4Principal>,
+	root: Ctx<PiRoamPrincipal>,
 ): Promise<{ readonly rows: readonly SelectionRow[]; readonly more: boolean }> {
 	// A list has a window only while followed: the watch keeps it while the page reads.
 	const followed = await list.list.watch(root);

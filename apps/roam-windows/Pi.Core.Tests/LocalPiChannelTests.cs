@@ -30,7 +30,7 @@ public sealed class LocalPiChannelTests
 	public void RemoveDataDirectory() => Directory.Delete(directory, recursive: true);
 
 	[TestMethod]
-	public void ThePipesNameAndTheProofAreP4sWhateverThePathsCase()
+	public void ThePipesNameAndTheProofArePiRoamsWhateverThePathsCase()
 	{
 		Assert.AreEqual(
 			"p4-8fdd03cec1a75aba3896a42cbe2085e2", LocalPiChannel.PipeName(@"C:\Users\Ann\AppData\Local\Pi\pis\default"));

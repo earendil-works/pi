@@ -8,8 +8,8 @@ import {
 	forbidden,
 	type Host,
 	type KindName,
-	type P4Principal,
 	type ParamsOf,
+	type PiRoamPrincipal,
 	type Reference,
 	type ThingId,
 	ThingsList,
@@ -109,7 +109,7 @@ export const followFolder: MoveOption = {
  * `ThingsList` not hidden there (nearest last, as a new session's `making` takes its defaults).
  */
 function nearest(
-	host: Host<P4Principal>,
+	host: Host<PiRoamPrincipal>,
 	workspace: WorkspaceId,
 	kind: KindName,
 	context: Context,
@@ -131,7 +131,7 @@ function nearest(
 
 /** What `read` makes of `Type` with `params`, held for the call. */
 async function held<C extends Contract, T>(
-	host: Host<P4Principal>,
+	host: Host<PiRoamPrincipal>,
 	Type: C,
 	params: ParamsOf<C>,
 	read: (ref: Reference<C>) => T | Promise<T>,

@@ -7,9 +7,9 @@ import type {
 	FacetHost,
 	FollowAttachment,
 	GroupId,
-	P4Principal,
 	PartyKey,
 	PersonId,
+	PiRoamPrincipal,
 	Watchable,
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
@@ -21,7 +21,7 @@ import type { ListReads } from "./list-rows.ts";
 import { NO_PARENT } from "./tables.ts";
 
 /** Serves `RolePersons` on `host`, following the World the store contributes. */
-export function serveRolePersons(host: FacetHost<P4Principal>): void {
+export function serveRolePersons(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(RolePersons, ({ workspace }, self) => {
 		const handles = self.registry(AccessHandles);
 		self.retryOn(handles);

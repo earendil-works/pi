@@ -7,13 +7,13 @@ import {
 	collectedByPlugin,
 	defineFacet,
 	type FacetHost,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 } from "@earendil-works/pi-roam/v1";
 import { InterfaceHarnessParts, KindTools, ThingHarnessParts } from "@earendil-works/pi-roam/v1/worker/harness";
 
 /** Serves the parts' and the kind tools' registries on `host`. */
-export function serveHarnessParts(host: FacetHost<P4Principal>): void {
+export function serveHarnessParts(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(ThingHarnessParts, {
 		compose: (table, { report }) => collectedByKey(table, (part) => part.kind, report),
 	});
@@ -26,7 +26,7 @@ export function serveHarnessParts(host: FacetHost<P4Principal>): void {
 }
 
 /** The registries alone, as a plugin a test's worker loads. */
-export const HARNESS_PARTS: PluginFacet<P4Principal> = {
+export const HARNESS_PARTS: PluginFacet<PiRoamPrincipal> = {
 	name: "test.harness-parts",
 	facet: defineFacet((host) => serveHarnessParts(host)),
 };

@@ -21,7 +21,7 @@ import {
 	method,
 	obj,
 	opt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	queries,
 	query,
 	str,
@@ -130,7 +130,7 @@ const Errors = evolveTable(ErrorsV1, (t) =>
 );
 
 /** Serves `WidgetsStore` on `host`. */
-export function serveStore(host: FacetHost<P4Principal>): void {
+export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(WidgetsStore, (_params, self) => {
 		const versions = self.table(Versions);
 		const errors = self.table(Errors);

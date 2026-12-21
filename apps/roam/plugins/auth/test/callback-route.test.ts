@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { type IncomingMessage, request } from "node:http";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type P4Principal, until } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, type PiRoamPrincipal, until } from "@earendil-works/pi-roam/v1";
 import { type Attempt, type AttemptId, CredentialSignIn } from "@earendil-works/pi-roam/v1/auth";
 import { CredentialSignIns, OAUTH_CALLBACK_PATH } from "@earendil-works/pi-roam/v1/server/auth";
 import { person, type TestServer, testServer, within } from "@earendil-works/pi-roam/v1/testing";
@@ -18,7 +18,7 @@ import { PROBE_HOST as HTTPS_HOST, PROBE_FLOW } from "../../../test/plugins/redi
 const PROBE = new URL("../../../test/plugins/redirect-probe", import.meta.url).pathname;
 
 let pi: TestServer;
-let ann: Extract<P4Principal, { kind: "person" }>;
+let ann: Extract<PiRoamPrincipal, { kind: "person" }>;
 
 beforeEach(async () => {
 	pi = await testServer({ plugins: [PROBE], leaveOut: ["radius"] }, context);

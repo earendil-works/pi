@@ -15,8 +15,8 @@ import {
 	type IdOf,
 	method,
 	obj,
-	type P4Principal,
 	type Party,
+	type PiRoamPrincipal,
 	PluginError,
 	type PluginFacet,
 	plugin,
@@ -60,7 +60,7 @@ const AsMachine = testNames.local("as-machine", {
 });
 
 /** The probe's plugin: `AsMachine` over `thingAs`. */
-const AS_MACHINE: PluginFacet<P4Principal> = {
+const AS_MACHINE: PluginFacet<PiRoamPrincipal> = {
 	name: "test-as-machine",
 	facet: defineFacet((host) => {
 		host.serve(AsMachine, (_params, self) => {
@@ -149,7 +149,7 @@ describe("who gets what", () => {
 		const leo = await n.person("Leo");
 		const owner = await machineOwner(n, context);
 		const deployFix = await n.workspace(ids.session("s1"));
-		const agent: P4Principal = { kind: "worker", session: ids.session("s1") };
+		const agent: PiRoamPrincipal = { kind: "worker", session: ids.session("s1") };
 		assert.deepEqual(await n.granted(leo, n.pi, device), ["read", "use"]);
 		assert.deepEqual(await n.granted({ kind: "person", person: owner.person, name: owner.name }, n.pi, device), [
 			"read",

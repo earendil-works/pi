@@ -15,9 +15,9 @@ import {
 	AllPeople,
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
-	type P4Principal,
 	type PersonId,
 	type PiPersonRow,
+	type PiRoamPrincipal,
 	type Reference,
 	type Source,
 	until,
@@ -38,7 +38,7 @@ const BY: Source = { kind: "plugin", plugin: ids.plugin("test.maker") };
 let w: World;
 let store: Reference<typeof ThingsStore>;
 let pi: WorkspaceId;
-let owner: Extract<P4Principal, { kind: "person" }>;
+let owner: Extract<PiRoamPrincipal, { kind: "person" }>;
 /** The persons whose sign-ins the store ended, in order (`PersonsRemoved`). */
 let ended: string[];
 
@@ -63,14 +63,14 @@ const plain = (name: string, parent = pi) =>
 	store.makeWorkspace({ kind: TestArea.name, workspace: parent, name, input: {}, by: BY }, context);
 
 /** A person made by the test plugin; their principal. */
-async function person(name: string): Promise<Extract<P4Principal, { kind: "person" }>> {
+async function person(name: string): Promise<Extract<PiRoamPrincipal, { kind: "person" }>> {
 	return { kind: "person", person: await store.createPerson({ name, madeBy: BY }, context), name };
 }
 
 /** Runs `fn` as `principal` holding `AllPeople`, its list followed (as the sheet follows it). */
 function holding<T>(
-	principal: P4Principal,
-	fn: (ref: Reference<typeof AllPeople>, ctx: Ctx<P4Principal>) => Promise<T>,
+	principal: PiRoamPrincipal,
+	fn: (ref: Reference<typeof AllPeople>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 ): Promise<T> {
 	return w.host.root(
 		async (ctx) => {
@@ -89,7 +89,8 @@ const rowOf = (ref: Reference<typeof AllPeople>, person: PersonId): PiPersonRow 
 	ref.list.value.rows.find((row) => row.person === person);
 
 /** The caller a store write names for `who`. */
-const callerOf = (who: Extract<P4Principal, { kind: "person" }>) => ({ kind: "person", person: who.person }) as const;
+const callerOf = (who: Extract<PiRoamPrincipal, { kind: "person" }>) =>
+	({ kind: "person", person: who.person }) as const;
 
 describe("every person in the Pi", () => {
 	it("lists each person with a summary of their roles by live place, their rows held alone; an owner among them", async () => {

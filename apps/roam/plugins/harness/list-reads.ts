@@ -2,10 +2,10 @@
 // go (one is sent only while followed), and a page of a paged list (the archive list, the agents picker) after a number
 // of rows, its window grown with the list's `more` until it holds them; nothing stays followed after the call.
 
-import { type Ctx, type P4Principal, until, type Watchable } from "@earendil-works/pi-roam/v1";
+import { type Ctx, type PiRoamPrincipal, until, type Watchable } from "@earendil-works/pi-roam/v1";
 
 /** A member's value as it is now: followed for one look, then let go (a followed member is sent only while followed). */
-export async function valueOnce<T>(member: Watchable<T>, ctx: Ctx<P4Principal>): Promise<T> {
+export async function valueOnce<T>(member: Watchable<T>, ctx: Ctx<PiRoamPrincipal>): Promise<T> {
 	const watched = await member.watch(ctx);
 	const value = watched.value;
 	await watched.stop();
@@ -15,7 +15,7 @@ export async function valueOnce<T>(member: Watchable<T>, ctx: Ctx<P4Principal>):
 /** A whole list's rows as they are now: followed for one look, then let go. */
 export async function readOnce<R>(
 	list: Watchable<{ readonly rows: readonly R[] }>,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<readonly R[]> {
 	return (await valueOnce(list, ctx)).rows;
 }
@@ -23,7 +23,7 @@ export async function readOnce<R>(
 /** A paged list's reference as a page of it reads it: its window and the call growing it. */
 export type PagedList<R> = {
 	readonly list: Watchable<{ readonly rows: readonly R[]; readonly moreAfter: boolean }>;
-	more(ctx: Ctx<P4Principal>): Promise<null>;
+	more(ctx: Ctx<PiRoamPrincipal>): Promise<null>;
 };
 
 /** A page of a paged list: its rows, and where the next page starts while rows follow. */
@@ -38,7 +38,7 @@ export async function pageOf<R>(
 	paged: PagedList<R>,
 	after: number,
 	size: number,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 	before?: () => Promise<void>,
 ): Promise<Page<R>> {
 	const listed = await paged.list.watch(ctx);

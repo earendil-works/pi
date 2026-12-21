@@ -2,7 +2,7 @@
 // All on until first written. Never listed, sorted or searched, so a document, not a table. It checks no caller: the
 // things layer admits them; each write passes the lock check in its commit (the files may lock Pi's switches).
 
-import { type FacetHost, keyed, method, obj, type P4Principal } from "@earendil-works/pi-roam/v1";
+import { type FacetHost, keyed, method, obj, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { checkLocks, policySnapshot } from "@earendil-works/pi-roam/v1/server";
 import { AgentsFilesId, AgentsFilesKind, AgentsFilesSwitches, SomeSwitches } from "./contract.ts";
 import { promptPlugin } from "./plugin.ts";
@@ -41,7 +41,7 @@ export const AgentsFilesStore = promptPlugin.local("agents-files-store", {
 });
 
 /** Serves `AgentsFilesStore` on `host`. */
-export function serveAgentsFilesStore(host: FacetHost<P4Principal>): void {
+export function serveAgentsFilesStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(AgentsFilesStore, (_params, self) => {
 		const switches = self.document(Switches);
 		const policy = policySnapshot(self);

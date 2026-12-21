@@ -14,8 +14,8 @@ import {
 	method,
 	obj,
 	openStore,
-	type P4Principal,
 	PersonId,
+	type PiRoamPrincipal,
 	Server,
 	sqliteBackend,
 	str,
@@ -56,7 +56,7 @@ describe("a version 1 store of identities", () => {
 		const ben = ids.person("ben");
 		try {
 			const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context);
-			const host = createHost<P4Principal>({
+			const host = createHost<PiRoamPrincipal>({
 				address: Server(),
 				principal: { kind: "server" },
 				principalKey: callerKey,

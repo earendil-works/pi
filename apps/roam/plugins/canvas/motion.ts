@@ -3,7 +3,14 @@
 // caller's motion here, stamped with who they are, and hands out `motion`; nothing is stored, and a lost event is
 // replaced by the next.
 
-import { callerKeyOf, event, type FacetHost, method, type P4Principal, WorkspaceId } from "@earendil-works/pi-roam/v1";
+import {
+	callerKeyOf,
+	event,
+	type FacetHost,
+	method,
+	type PiRoamPrincipal,
+	WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
 import { BoardId, Motion } from "./contract.ts";
 import { canvasPlugin } from "./plugin.ts";
 
@@ -19,7 +26,7 @@ export const BoardMotion = canvasPlugin.local("motion", {
 });
 
 /** Serves `BoardMotion` on `host`. */
-export function serveMotion(host: FacetHost<P4Principal>): void {
+export function serveMotion(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(BoardMotion, (_params, self) => {
 		const motion = self.events<Motion>();
 		const budget = motionBudget();

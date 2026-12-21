@@ -11,7 +11,7 @@ import {
 	createHost,
 	defineFacet,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	plugin,
 	Server,
 	str,
@@ -32,9 +32,9 @@ const Desk = testNames.remote("desk", {
 });
 
 /** How many objects `principals` hold one each of, on a server keyed by `key` (default: Chord's). */
-async function objectsFor(principals: readonly P4Principal[], key?: typeof callerKey): Promise<number> {
+async function objectsFor(principals: readonly PiRoamPrincipal[], key?: typeof callerKey): Promise<number> {
 	let built = 0;
-	const host = createHost<P4Principal>({
+	const host = createHost<PiRoamPrincipal>({
 		address: Server(),
 		principal: { kind: "server" },
 		onError: (error) => console.error(error),
@@ -80,8 +80,18 @@ async function objectsFor(principals: readonly P4Principal[], key?: typeof calle
 
 describe("the principal key", () => {
 	it("is one per person over their sign-ins: one object for a person's two devices", async () => {
-		const laptop: P4Principal = { kind: "person", person: ids.person("ada"), name: "Ada", signIn: ids.signIn("s1") };
-		const phone: P4Principal = { kind: "person", person: ids.person("ada"), name: "Ada", signIn: ids.signIn("s2") };
+		const laptop: PiRoamPrincipal = {
+			kind: "person",
+			person: ids.person("ada"),
+			name: "Ada",
+			signIn: ids.signIn("s1"),
+		};
+		const phone: PiRoamPrincipal = {
+			kind: "person",
+			person: ids.person("ada"),
+			name: "Ada",
+			signIn: ids.signIn("s2"),
+		};
 		assert.equal(await objectsFor([laptop, phone], callerKey), 1);
 		// Chord's default key: one per sign-in.
 		assert.equal(await objectsFor([laptop, phone]), 2);

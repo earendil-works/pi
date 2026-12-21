@@ -1,7 +1,7 @@
 // Owns the rebuildable SQLite index and purges it as part of permanent session removal.
 
 import { join } from "node:path";
-import { allow, constant, defineFacet, deny, type P4Principal } from "@earendil-works/pi-roam/v1";
+import { allow, constant, defineFacet, deny, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { SearchHistory } from "./contract.ts";
@@ -70,7 +70,7 @@ export default defineFacet((host, self) => {
 	);
 });
 
-function workerOnly(_params: object, principal: P4Principal) {
+function workerOnly(_params: object, principal: PiRoamPrincipal) {
 	return constant(
 		principal.kind === "worker" ? allow({ session: principal.session }) : deny("search: a session's worker only"),
 	);

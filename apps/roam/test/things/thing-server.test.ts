@@ -20,7 +20,7 @@ import {
 	int,
 	method,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	plugin,
 	type Reference,
 	type Source,
@@ -157,7 +157,7 @@ describe("a kind's object", () => {
 
 describe("a kind's object's calls (target §22)", () => {
 	/** A person principal named `name`. */
-	const person = async (name: string): Promise<Extract<P4Principal, { kind: "person" }>> => ({
+	const person = async (name: string): Promise<Extract<PiRoamPrincipal, { kind: "person" }>> => ({
 		kind: "person",
 		person: await store.createPerson({ name, madeBy: BY }, context),
 		name,

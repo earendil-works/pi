@@ -33,8 +33,8 @@ import {
 	num,
 	obj,
 	opt,
-	type P4Principal,
 	PI_WORKSPACE,
+	type PiRoamPrincipal,
 	query,
 	reportError,
 	SelectionList,
@@ -137,7 +137,7 @@ type Wait = { readonly target: BackupTargetId | undefined; readonly done: (kind:
 export const CATCH_UP_WALKS = backupPlugin.id("catch-up-walks");
 
 /** Serves `CatchUp`, registers `LiveSessions` and runs the catch-up on `host`. */
-export function serveCatchUp(host: FacetHost<P4Principal>): void {
+export function serveCatchUp(host: FacetHost<PiRoamPrincipal>): void {
 	serveSelections(host, [LiveSessions]);
 	host.serve(CatchUp, (_params, self) => {
 		const rows = self.table(CaughtUp);
@@ -153,10 +153,10 @@ export function serveCatchUp(host: FacetHost<P4Principal>): void {
 		 * a report arriving after the `workspaceGone` hook forgot it) is taken back. Read after the write: the removal's
 		 * commit comes before its hook, so a write after the hook finds the session gone here.
 		 */
-		const gone = async (session: SessionId, ctx: Ctx<P4Principal>) =>
+		const gone = async (session: SessionId, ctx: Ctx<PiRoamPrincipal>) =>
 			(await things.archivedOf({ workspaces: [session] }, ctx)).length === 0;
 		/** Deletes session `session`'s row. */
-		const remove = (session: SessionId, ctx: Ctx<P4Principal>) =>
+		const remove = (session: SessionId, ctx: Ctx<PiRoamPrincipal>) =>
 			self.tx(async (tx) => {
 				// Most gone workspaces are no session: nothing written for them.
 				if ((await tx.get(rows, { session })) !== undefined) tx.delete(rows, { session });
@@ -366,7 +366,7 @@ const SESSION_MS = 2 * 60 * 1000;
 
 /** What `holdWorker` holds a worker through: the host whose roots reach it, and the wait for its settled report. */
 export type WorkerHold = {
-	readonly host: Pick<Host<P4Principal>, "root">;
+	readonly host: Pick<Host<PiRoamPrincipal>, "root">;
 	readonly settle: (args: { readonly session: SessionId }, context: Context) => Promise<StateKind>;
 };
 
@@ -412,7 +412,7 @@ const CATCH_UP_SCREEN = backupPlugin.id("catch-up");
  * sessions plugin lists none.
  */
 export async function walkLiveSessions(
-	host: Pick<Host<P4Principal>, "root">,
+	host: Pick<Host<PiRoamPrincipal>, "root">,
 	page: (sessions: SessionId[]) => Promise<boolean>,
 	context: Context,
 ): Promise<void> {

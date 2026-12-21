@@ -11,7 +11,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	createHost,
 	memoryLinkPair,
-	type P4Principal,
+	type PiRoamPrincipal,
 	ThingKindsView,
 	until,
 } from "@earendil-works/pi-roam/v1";
@@ -98,7 +98,7 @@ describe("the things plugin on the server", () => {
 		await w.close(context);
 		w = await world(context, [DEVICES, REMOTE]);
 		const [toServer, fromClient] = memoryLinkPair();
-		const page = createHost<P4Principal>({ onError: (error) => assert.fail(`page error ${error.kind}`) });
+		const page = createHost<PiRoamPrincipal>({ onError: (error) => assert.fail(`page error ${error.kind}`) });
 		w.host.accept(fromClient, { principal: { kind: "person", person: ids.person("p"), name: "P" } }, context);
 		page.connect(toServer, { principal: { kind: "server" } }, context);
 		await page.load([], context);

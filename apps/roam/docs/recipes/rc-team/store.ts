@@ -6,7 +6,7 @@ import {
 	type FacetHost,
 	method,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	queries,
 	query,
 	str,
@@ -41,7 +41,7 @@ const Settings = teamPlugin.table("settings", {
 });
 
 /** Serves `TeamStore` on `host`. */
-export function serveStore(host: FacetHost<P4Principal>): void {
+export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(TeamStore, (_params, self) => {
 		const texts = self.table(Texts);
 		const settings = self.table(Settings);

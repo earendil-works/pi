@@ -17,7 +17,7 @@
 
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
-import { BACKGROUND_CONTEXT as context, type P4Principal, type SessionId, until } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, type PiRoamPrincipal, type SessionId, until } from "@earendil-works/pi-roam/v1";
 import { ModelProviderV2 } from "@earendil-works/pi-roam/v1/providers";
 import { callerKey, SessionAccess, Things } from "@earendil-works/pi-roam/v1/server";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
@@ -65,7 +65,7 @@ const report = (seq: number, busy: number): Report =>
 
 const s = await sessionsServer(context, [], "none");
 const team = await s.n.workspace(ids.session("team"));
-const persons: P4Principal[] = [];
+const persons: PiRoamPrincipal[] = [];
 for (let i = 0; i < READERS; i++) persons.push(await s.n.person(`p${i}`, team));
 const sessions: SessionId[] = [];
 for (let i = 0; i < TEAM; i++) sessions.push(await s.session(`s${String(i).padStart(5, "0")}`, {}, team));

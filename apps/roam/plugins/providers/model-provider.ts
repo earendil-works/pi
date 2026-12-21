@@ -19,8 +19,8 @@ import {
 	type FacetHost,
 	invalid,
 	type JsonValue,
-	type P4Principal,
 	type PersonId,
+	type PiRoamPrincipal,
 	PluginError,
 	type Self,
 	type Watchable,
@@ -72,7 +72,7 @@ type By = { readonly kind: string; readonly person?: PersonId };
 
 /** Serves built-in model provider kind `Kind`, of pi-ai's provider `type` (its flow is named as the kind). */
 export function serveBuiltInKind(
-	host: FacetHost<P4Principal>,
+	host: FacetHost<PiRoamPrincipal>,
 	Kind: BuiltInModelProvider,
 	type: ModelProviderType,
 ): void {
@@ -147,7 +147,7 @@ function providerMembers(
 	caller: Caller,
 	type: ProviderOf,
 	flow: FlowName,
-	self: Self<P4Principal>,
+	self: Self<PiRoamPrincipal>,
 ) {
 	const store = self.get(ModelProviderStore, {});
 	const account = self.get(ModelProviderAccount, { provider, providerType: type.providerType });
@@ -156,7 +156,7 @@ function providerMembers(
 	/** The caller's configuration change through `change`, as an owner or not; answers it as Configure shows it. */
 	const configure = async (
 		change: (owner: boolean) => Promise<StoredConfig>,
-		ctx: Ctx<P4Principal>,
+		ctx: Ctx<PiRoamPrincipal>,
 	): Promise<ProviderConfigView> => storedView(await change(await isOwner(caller, ctx)));
 	const members = {
 		info: infoOf(self, row, account.catalog, setup, type),
@@ -173,11 +173,11 @@ function providerMembers(
 		config: () => self.derive([setup], ([now]) => configView(provider, now) as ProviderConfigView & JsonValue),
 		// A thing whose row is gone has the defaults left.
 		promptCache: self.derive([row], ([{ rows }]) => rows[0]?.promptCache ?? DEFAULT_PROMPT_CACHE),
-		setPromptCache: (change: PromptCacheChange, ctx: Ctx<P4Principal>) =>
+		setPromptCache: (change: PromptCacheChange, ctx: Ctx<PiRoamPrincipal>) =>
 			store.setPromptCache({ provider, change }, ctx),
 		authorize: async (
 			{ model, revision }: { readonly model?: ModelId; readonly revision?: string },
-			ctx: Ctx<P4Principal>,
+			ctx: Ctx<PiRoamPrincipal>,
 		): Promise<RequestAuth> => {
 			// A holder of version 4 names neither: today's request, while there is no configuration (the store checks it
 			// again before and after the key is resolved).
@@ -194,30 +194,32 @@ function providerMembers(
 			checked(await account.bound({ model }, ctx), provider, model, revision);
 			return auth;
 		},
-		model: async ({ model }: { readonly model: ModelId }, ctx: Ctx<P4Principal>): Promise<ModelView> => {
+		model: async ({ model }: { readonly model: ModelId }, ctx: Ctx<PiRoamPrincipal>): Promise<ModelView> => {
 			const found = await account.model({ model }, ctx);
 			if (found === null) throw notOffered(provider, model);
 			return found;
 		},
-		setConnection: (patch: ConnectionPatch, ctx: Ctx<P4Principal>) =>
+		setConnection: (patch: ConnectionPatch, ctx: Ctx<PiRoamPrincipal>) =>
 			configure((owner) => store.setConnection({ provider, owner, patch }, ctx), ctx),
-		setHeader: ({ name, value }: { readonly name: string; readonly value: string | null }, ctx: Ctx<P4Principal>) =>
-			configure((owner) => store.setHeader({ provider, owner, name, value }, ctx), ctx),
+		setHeader: (
+			{ name, value }: { readonly name: string; readonly value: string | null },
+			ctx: Ctx<PiRoamPrincipal>,
+		) => configure((owner) => store.setHeader({ provider, owner, name, value }, ctx), ctx),
 		setModel: (
 			{ model, definition }: { readonly model: ModelId; readonly definition: Record<string, unknown> | null },
-			ctx: Ctx<P4Principal>,
+			ctx: Ctx<PiRoamPrincipal>,
 		) => configure((owner) => store.setModel({ provider, owner, model, definition }, ctx), ctx),
 		setOverride: (
 			{ model, patch }: { readonly model: ModelId; readonly patch: Record<string, unknown> },
-			ctx: Ctx<P4Principal>,
+			ctx: Ctx<PiRoamPrincipal>,
 		) => configure((owner) => store.setOverride({ provider, owner, model, patch }, ctx), ctx),
 		replaceConfig: (
 			{ config, revision }: { readonly config: Record<string, unknown>; readonly revision: ConfigRevision },
-			ctx: Ctx<P4Principal>,
+			ctx: Ctx<PiRoamPrincipal>,
 		) => configure((owner) => store.replaceConfig({ provider, owner, config, revision }, ctx), ctx),
 		signInAt: async (
 			{ attempt, revision }: { readonly attempt: AttemptId; readonly revision: ConfigRevision },
-			ctx: Ctx<P4Principal>,
+			ctx: Ctx<PiRoamPrincipal>,
 		) => {
 			const person = personOf(caller, flow);
 			await store.signInAt(
@@ -240,7 +242,7 @@ const NO_CATALOG: ModelsRefreshedAt = { kind: "none" };
  * Serves the compatible kind (`CompatibleKind`) on `host`: the members every configurable kind has, no catalog to
  * refresh, a sign-in again for the configuration's address now; made with its connection and the maker's key.
  */
-export function serveCompatibleKind(host: FacetHost<P4Principal>): void {
+export function serveCompatibleKind(host: FacetHost<PiRoamPrincipal>): void {
 	const flow = flowOf(CompatibleKind);
 	thingServer(host, CompatibleKind, {
 		// Device policy may restrict making compatible endpoints (`make`, by the kind's entry or the interface's).
@@ -316,7 +318,7 @@ function personOf(by: By, flow: FlowName): PersonId {
 }
 
 /** Whether `caller` is one of the Pi's owners now: a person with the owner flag; an agent or the server never is. */
-async function isOwner(caller: Caller, ctx: Ctx<P4Principal>): Promise<boolean> {
+async function isOwner(caller: Caller, ctx: Ctx<PiRoamPrincipal>): Promise<boolean> {
 	if (caller.kind !== "person") return false;
 	return (await ctx.get(OwnerAccess, { callerKey: callerKeyOf(caller) })).owner.value;
 }
@@ -433,7 +435,7 @@ function headerShown(header: StoredConfig["headers"][number]): HeaderShown {
  * (`catalog`, its account's).
  */
 function infoOf(
-	self: Self<P4Principal>,
+	self: Self<PiRoamPrincipal>,
 	row: Watchable<{ readonly rows: readonly ModelProviderRow[] }>,
 	catalog: Watchable<ModelCatalog>,
 	setup: Watchable<EffectiveSetup>,

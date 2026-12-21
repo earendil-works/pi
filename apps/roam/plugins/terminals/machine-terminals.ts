@@ -16,7 +16,7 @@ import {
 	type FollowObserver,
 	method,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	type RegistryValue,
 	type SessionId,
@@ -59,7 +59,7 @@ const KeptRows = terminalsPlugin.local("kept-rows", {
 });
 
 /** Serves `MachineTerminals` and its source on `host`: for a person with Use on the machine in the workspace. */
-export function serveMachineTerminals(host: FacetHost<P4Principal>): void {
+export function serveMachineTerminals(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(KeptRows, ({ workspace, machine }, self) => {
 		const reach: Reach = {
 			workspace,
@@ -300,7 +300,7 @@ const NOT_A_PERSON: Admission<never> = deny("terminals: a machine's terminals ar
  */
 function admitUser(
 	{ workspace, machine }: { readonly workspace: WorkspaceId; readonly machine: MachineId },
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	self: AdmitSelf,
 ): Watchable<Admission<Record<string, never>>> {
 	const caller = callerOfPrincipal(principal);

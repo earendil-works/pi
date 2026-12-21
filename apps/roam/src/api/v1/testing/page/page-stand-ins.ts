@@ -32,8 +32,8 @@ import {
 	type KeptFrom,
 	type LinkRow,
 	type Makes,
-	type P4Principal,
 	type PersonId,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	type Preference,
 	Server,
@@ -153,7 +153,7 @@ export type PageStandInsOptions = {
 	/** Stand-ins of other plugins' component tokens (`componentOf(SessionFrame, Fake)`). */
 	readonly components?: readonly ComponentEntry[];
 	/** The plugin's own page facets, by their plugin's name (its folder's: `{ name: "markdown-documents", facet: documentsWeb }`). */
-	readonly facets?: readonly PluginFacet<P4Principal>[];
+	readonly facets?: readonly PluginFacet<PiRoamPrincipal>[];
 	/** The built-in plugins whose real page facets load, by folder (`["layout"]`), built as a Pi builds them. */
 	readonly builtIns?: readonly string[];
 	/** The page's address (a path and query), by default home (`/`). */
@@ -235,8 +235,8 @@ export type StandInBehavior = {
 /** A page stand-in (see the file's head). */
 export type PageStandIns = {
 	/** The page's host (what `HostProvider` gives its components) and the stand-in server's. */
-	readonly host: Host<P4Principal>;
-	readonly server: Host<P4Principal>;
+	readonly host: Host<PiRoamPrincipal>;
+	readonly server: Host<PiRoamPrincipal>;
 	/**
 	 * Renders `node` as the page's content: under the page's host, its Markdown engines and the code colors' Shiki (one
 	 * Shiki, as the page's), and its page holds.
@@ -333,7 +333,7 @@ export async function pageStandIns(options: PageStandInsOptions, context: Contex
 			closers,
 			context,
 		);
-		const language = await followActiveLanguage<P4Principal>(
+		const language = await followActiveLanguage<PiRoamPrincipal>(
 			host,
 			[options.language ?? "en"],
 			() => {},
@@ -453,13 +453,22 @@ async function hosts(
 	report: (error: unknown) => void,
 	closers: Closer[],
 	context: Context,
-): Promise<{ readonly server: Host<P4Principal>; readonly host: Host<P4Principal>; readonly frames: StandInFrames }> {
+): Promise<{
+	readonly server: Host<PiRoamPrincipal>;
+	readonly host: Host<PiRoamPrincipal>;
+	readonly frames: StandInFrames;
+}> {
 	const onError = (error: HostError) => report(error);
 	const standIns = options.serve ?? [];
 	const workers = await sessionWorkers(standIns, calls, onError, closers, context);
-	const server = createHost<P4Principal>({ address: Server(), principal: SERVER, principalKey: callerKey, onError });
+	const server = createHost<PiRoamPrincipal>({
+		address: Server(),
+		principal: SERVER,
+		principalKey: callerKey,
+		onError,
+	});
 	closers.push((ctx) => server.close(ctx));
-	const host = createHost<P4Principal>({ principalKey: callerKey, onError });
+	const host = createHost<PiRoamPrincipal>({ principalKey: callerKey, onError });
 	closers.push((ctx) => host.close(ctx));
 	const served = defineFacet((serving) => {
 		serveStandIns(serving, model, person, calls, {
@@ -501,7 +510,7 @@ async function hosts(
 	throwFailed(
 		await host.load(
 			[
-				{ name: "chord.translations", facet: translationsFacet<P4Principal>() },
+				{ name: "chord.translations", facet: translationsFacet<PiRoamPrincipal>() },
 				{ name: "pi.page", facet: pageFacet(CONNECTED) },
 				{ name: "pi.things", facet: thingsPageFacet },
 				...builtIns,
@@ -524,11 +533,11 @@ async function sessionWorkers(
 	onError: (error: HostError) => void,
 	closers: Closer[],
 	context: Context,
-): Promise<ReadonlyMap<SessionId, Host<P4Principal>>> {
-	const workers = new Map<SessionId, Host<P4Principal>>();
+): Promise<ReadonlyMap<SessionId, Host<PiRoamPrincipal>>> {
+	const workers = new Map<SessionId, Host<PiRoamPrincipal>>();
 	for (const { session } of standIns) {
 		if (session === undefined || workers.has(session)) continue;
-		const worker = createHost<P4Principal>({
+		const worker = createHost<PiRoamPrincipal>({
 			address: Session({ session }),
 			principal: workerPrincipal(session),
 			principalKey: callerKey,
@@ -584,12 +593,12 @@ const NO_ANSWERS: StandInAnswers = () => undefined;
  * and replays each mount (its effects run, clean up and run again), so a write during render, a side effect run twice
  * and an effect that doesn't clean up show in the case; the renders counted stay one per commit (`renders.ts`).
  */
-function page(host: Host<P4Principal>, engines: PageEngines, node: ReactNode): ReactNode {
+function page(host: Host<PiRoamPrincipal>, engines: PageEngines, node: ReactNode): ReactNode {
 	return createElement(
 		StrictMode,
 		null,
 		createElement(
-			HostProvider<P4Principal>,
+			HostProvider<PiRoamPrincipal>,
 			{ host },
 			createElement(
 				MarkdownEnginesProvider,
@@ -648,7 +657,7 @@ function behaviorOf(
  * `failHolds` over the page's host `host`: its `hold` wrapped once, throwing for a contract named failing, as a host
  * refusing the hold throws (its params refused, its contract unknown).
  */
-function failingHolds(host: Host<P4Principal>): StandInBehavior["failHolds"] {
+function failingHolds(host: Host<PiRoamPrincipal>): StandInBehavior["failHolds"] {
 	const failing = new Map<string, string>();
 	const hold = host.hold.bind(host);
 	Object.assign(host, {

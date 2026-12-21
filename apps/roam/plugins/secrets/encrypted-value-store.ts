@@ -11,7 +11,7 @@ import {
 	nul,
 	obj,
 	opt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	queries,
 	query,
 	str,
@@ -91,7 +91,7 @@ export const EncryptedValueStore = secretsPlugin.local("encrypted-value-store", 
 });
 
 /** Serves one current encrypted-value row per token, without tracing stored metadata or ciphertext. */
-export function serveEncryptedValueStore(host: FacetHost<P4Principal>): void {
+export function serveEncryptedValueStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(
 		EncryptedValueStore,
 		(_params, self) => {

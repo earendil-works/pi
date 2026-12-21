@@ -16,7 +16,7 @@ import {
 	method,
 	obj,
 	openStore,
-	type P4Principal,
+	type PiRoamPrincipal,
 	Server,
 	sqliteBackend,
 } from "@earendil-works/pi-roam/v1";
@@ -68,9 +68,9 @@ describe("a store written at version 1 (the tour's steps then)", () => {
 });
 
 /** A host on the store file at `path` with `facet` loaded, for `work`; closed after it. */
-async function on(path: string, facet: Facet<P4Principal>, work: (at: Host<P4Principal>) => Promise<unknown>) {
+async function on(path: string, facet: Facet<PiRoamPrincipal>, work: (at: Host<PiRoamPrincipal>) => Promise<unknown>) {
 	const opened = await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context);
-	const at = createHost<P4Principal>({
+	const at = createHost<PiRoamPrincipal>({
 		address: Server(),
 		principal: { kind: "server" },
 		principalKey: callerKey,

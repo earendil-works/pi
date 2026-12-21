@@ -8,7 +8,7 @@ import {
 	type Ctx,
 	forbidden,
 	type KindName,
-	type P4Principal,
+	type PiRoamPrincipal,
 	reportError,
 	type Self,
 	type ThingId,
@@ -26,7 +26,7 @@ import { messages } from "./messages.ts";
 /** A thing held as interface `I` in call scope: where it is held, and the call's context (whose caller holds it). */
 export type InterfaceHolder<I extends ThingInterface> = (
 	params: { readonly workspace: WorkspaceId; readonly thing: IdOf<I> },
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ) => Promise<InterfaceRef<I>>;
 
 /**
@@ -34,7 +34,7 @@ export type InterfaceHolder<I extends ThingInterface> = (
  * the file's head.
  */
 export function thingAs<I extends ThingInterface>(
-	self: Pick<Self<P4Principal>, "registry" | "get">,
+	self: Pick<Self<PiRoamPrincipal>, "registry" | "get">,
 	Interface: I,
 ): InterfaceHolder<I> {
 	const kinds = self.registry(ThingKinds);
@@ -68,7 +68,7 @@ export function thingAs<I extends ThingInterface>(
 }
 
 /** The kind the store records for `thing` (`undefined`: no such thing). */
-async function storedKind(thing: ThingId, ctx: Ctx<P4Principal>): Promise<KindName | undefined> {
+async function storedKind(thing: ThingId, ctx: Ctx<PiRoamPrincipal>): Promise<KindName | undefined> {
 	const store = await ctx.get(ThingsStore, {});
 	return (await store.things.one.page({ thing }, 1, ctx)).items[0]?.kind;
 }

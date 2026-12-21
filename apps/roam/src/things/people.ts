@@ -13,8 +13,8 @@ import {
 	invalid,
 	json,
 	ManagedByKey,
-	type P4Principal,
 	PersonId,
+	type PiRoamPrincipal,
 	PluginName,
 	query,
 	SourceKey,
@@ -204,7 +204,7 @@ export type PeopleTables = {
 };
 
 /** The people tables, opened on `self` (the store's factory). */
-export function openPeopleTables(self: StoreSelf<P4Principal>): PeopleTables {
+export function openPeopleTables(self: StoreSelf<PiRoamPrincipal>): PeopleTables {
 	return {
 		persons: self.table(Persons),
 		groups: self.table(Groups),

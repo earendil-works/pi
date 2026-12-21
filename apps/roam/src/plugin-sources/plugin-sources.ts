@@ -103,7 +103,7 @@ import {
 } from "./staging.ts";
 import { completeRecords, planStart, type StartPlan, startupRecord } from "./start.ts";
 import { sourceUpdate } from "./update-check.ts";
-import { p4PeerRange, peerRangeFits } from "./versions.ts";
+import { peerRangeFits, piRoamPeerRange } from "./versions.ts";
 
 /** A request read from text: its key, label and lossless text, or why not. */
 export type RequestRead =
@@ -247,7 +247,7 @@ export class SourcesBase implements PluginSources {
 	/** The failed state of a listed source, by key, with the inputs it was tried with: in memory, empty at a start. */
 	readonly #failed = new Map<PluginSourceKey, Extract<ListedState, { kind: "failed" }>>();
 	/** Sources whose running copy's p4 peer range this p4 doesn't meet, with the range: read when a copy is linked. */
-	readonly #needsP4 = new Map<PluginSourceKey, string>();
+	readonly #needsPiRoam = new Map<PluginSourceKey, string>();
 	/** Copies staged and not yet submitted or discarded: the start's sweep keeps them. */
 	readonly #staging = new Set<string>();
 	/** What planning a change at its turn takes of this object. */
@@ -542,7 +542,7 @@ export class SourcesBase implements PluginSources {
 
 	/** Reads the p4 peer range of the package linked for `source` at `target`: `needs_p4` when this p4 isn't in it. */
 	async #readPeer(source: PluginSourceKey, target: string): Promise<void> {
-		this.#needsP4.delete(source);
+		this.#needsPiRoam.delete(source);
 		let pkg: unknown;
 		try {
 			pkg = JSON.parse(await readFile(join(target, "package.json"), "utf8"));
@@ -550,8 +550,9 @@ export class SourcesBase implements PluginSources {
 			// No package.json (a folder of facet files), or one npm would refuse too: nothing to say of a p4 range.
 			return;
 		}
-		const range = p4PeerRange(pkg);
-		if (typeof range === "string" && !peerRangeFits(range, this.#options.version)) this.#needsP4.set(source, range);
+		const range = piRoamPeerRange(pkg);
+		if (typeof range === "string" && !peerRangeFits(range, this.#options.version))
+			this.#needsPiRoam.set(source, range);
 	}
 
 	/**
@@ -864,7 +865,7 @@ export class SourcesBase implements PluginSources {
 		const facts = {
 			version: this.#options.version,
 			failed: this.#failed,
-			needsP4: this.#needsP4,
+			needsPiRoam: this.#needsPiRoam,
 			installMarks: this.#installMarks,
 			home: this.#options.home,
 		};
@@ -1469,7 +1470,7 @@ export class SourcesBase implements PluginSources {
 					const there = (await linkTarget(root, link)) !== undefined;
 					await removeLink(root, link);
 					this.#complete.delete(source);
-					this.#needsP4.delete(source);
+					this.#needsPiRoam.delete(source);
 					return { kind: "flipped", changed: there };
 				} catch (error) {
 					return failed("remove", error);

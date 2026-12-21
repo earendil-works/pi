@@ -12,7 +12,7 @@ import {
 	json,
 	method,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	queries,
 	query,
 	str,
@@ -79,7 +79,7 @@ export default defineFacet((host) => {
 			modelTools: ModelToolsId,
 			from: ModelSwitch[],
 			disabled: ModelSwitch[],
-			ctx: Ctx<P4Principal>,
+			ctx: Ctx<PiRoamPrincipal>,
 		) => {
 			tx.check(() =>
 				checkLocks(policy, ModelToolsKind.name, modelTools, [{ field: "disabled", from, to: disabled }], ctx),

@@ -32,8 +32,8 @@ import {
 	forbidden,
 	method,
 	obj,
-	type P4Principal,
 	PersonId,
+	type PiRoamPrincipal,
 	reportError,
 	type Static,
 	str,
@@ -107,7 +107,7 @@ type Kept = {
 const CHALLENGES = 64;
 
 /** Serves `McpFileCredentials` and `McpFileAuth` on `host`. */
-export function serveFileCredentials(host: FacetHost<P4Principal>): void {
+export function serveFileCredentials(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(McpFileCredentials, (_params, self) => {
 		const store = self.get(McpFilesStore, {});
 		const secrets = self.get(Secrets, {});
@@ -155,7 +155,7 @@ export function serveFileCredentials(host: FacetHost<P4Principal>): void {
 			() => {},
 		);
 		/** The provider of server `key` of `files` for `machine`; `undefined` while no sign-in is selected. */
-		const providerOf = async ({ files, key, url, machine, workspace }: FileServerAt, ctx: Ctx<P4Principal>) => {
+		const providerOf = async ({ files, key, url, machine, workspace }: FileServerAt, ctx: Ctx<PiRoamPrincipal>) => {
 			const token = (await store.signIns.get(files, ctx))?.signIns[key]?.token;
 			if (token === undefined) {
 				forgetKept(files, key);

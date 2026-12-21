@@ -26,7 +26,7 @@ import {
 	method,
 	obj,
 	opt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginName,
 	PluginName as PluginNameSchema,
 	type PluginRow,
@@ -97,7 +97,7 @@ const DAY = 24 * 60 * 60_000;
 const NOT_LISTED = "control: no such plugin source is listed";
 
 /** Serves `pi.control.sources` on `host`. */
-export function serveSourcesObject(host: FacetHost<P4Principal>): void {
+export function serveSourcesObject(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(SourcesObject, (_params, self) => {
 		const runtime = self.registry(ServerRuntime);
 		const sources = () => runtime.value.plugins.sources;

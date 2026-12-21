@@ -31,7 +31,7 @@ import {
 	nullable,
 	obj,
 	opt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Self,
 	SessionId,
 	type Static,
@@ -210,9 +210,9 @@ export type SetTextOptions = { readonly base?: string };
 export type TextImplementation<S extends string> = { readonly [K in S]: () => Watchable<TextLog> } & {
 	readonly [K in `${S}Cursors`]: () => EventMember<TextCursor>;
 } & {
-	readonly [K in `${S}Open`]: (args: Static<typeof TextOpenArgs>, ctx: Ctx<P4Principal>) => Promise<TextOpened>;
-} & { readonly [K in `${S}Edit`]: (args: TextEditArgs, ctx: Ctx<P4Principal>) => Promise<TextEdited> } & {
-	readonly [K in `${S}Select`]: (args: Static<typeof TextSelectArgs>, ctx: Ctx<P4Principal>) => Promise<null>;
+	readonly [K in `${S}Open`]: (args: Static<typeof TextOpenArgs>, ctx: Ctx<PiRoamPrincipal>) => Promise<TextOpened>;
+} & { readonly [K in `${S}Edit`]: (args: TextEditArgs, ctx: Ctx<PiRoamPrincipal>) => Promise<TextEdited> } & {
+	readonly [K in `${S}Select`]: (args: Static<typeof TextSelectArgs>, ctx: Ctx<PiRoamPrincipal>) => Promise<null>;
 };
 
 /** A thing's text as one kind object holds it (`ThingText.at`). */
@@ -220,24 +220,24 @@ export type ThingTextAt<S extends string> = {
 	/** The kind's text members for the caller: spread them into `implement`'s answer. */
 	readonly members: TextImplementation<S>;
 	/** The text now and its counter, read on the owner's line. */
-	read(ctx: Ctx<P4Principal>): Promise<TextWritten>;
+	read(ctx: Ctx<PiRoamPrincipal>): Promise<TextWritten>;
 	/**
 	 * Applies `edits` in order to the text now, each `old` occurring exactly once in the text it applies to, as the
 	 * server's own mutations (they merge with whoever types); answers what it committed. Refused, nothing written, when
 	 * one doesn't apply (`textNotFound`, `textNotUnique`, `textSplitsCharacter`) or `check` refuses the text it leaves.
 	 */
-	replace(edits: readonly TextReplacement[], ctx: Ctx<P4Principal>): Promise<TextWritten>;
+	replace(edits: readonly TextReplacement[], ctx: Ctx<PiRoamPrincipal>): Promise<TextWritten>;
 	/**
 	 * Makes the text `text`: without `base`, the one stretch where it differs from the text now (a whole-value write);
 	 * with `base`, the text `text` was made from, only what changed from `base` to `text`, mapped onto the text now, so
 	 * what others wrote since `base` stays (a file changed on disk while people typed). Answers what it committed.
 	 */
-	setText(text: string, ctx: Ctx<P4Principal>, options?: SetTextOptions): Promise<TextWritten>;
+	setText(text: string, ctx: Ctx<PiRoamPrincipal>, options?: SetTextOptions): Promise<TextWritten>;
 	/**
 	 * What each of `anchors` names in the text now (its text and place, or `deleted`), read on the owner's line. Refused
 	 * (`textMoved`) when one is of a lineage the text has left: the page finds it again (`TextSession.rangeOf`) first.
 	 */
-	quote(anchors: readonly TextAnchor[], ctx: Ctx<P4Principal>): Promise<TextQuote[]>;
+	quote(anchors: readonly TextAnchor[], ctx: Ctx<PiRoamPrincipal>): Promise<TextQuote[]>;
 };
 
 /** A shared text per thing of kind `K` (see the file's head). */
@@ -247,18 +247,18 @@ export type ThingText<K extends ThingKind, S extends string> = {
 	 * In a factory only: thing `thing`'s text for `caller`, its owner held while the object lives; with `key`, the
 	 * thing's text of that key (a board's text item), each its own text, ids, members and cursors.
 	 */
-	at(self: Self<P4Principal>, thing: IdOf<K>, caller: Caller, key?: string): ThingTextAt<S>;
+	at(self: Self<PiRoamPrincipal>, thing: IdOf<K>, caller: Caller, key?: string): ThingTextAt<S>;
 	/**
 	 * Gives thing `thing`'s text its first state, `text`, unless one is stored already (answers whether it did): for a
 	 * kind's `making` hook, which runs before the thing exists, so the thing's text is `text` from its first read on
 	 * (no read sees the seed or an empty text). Server code only; no row, no cursor.
 	 */
-	start(thing: IdOf<K>, text: string, ctx: Ctx<P4Principal>, key?: string): Promise<boolean>;
+	start(thing: IdOf<K>, text: string, ctx: Ctx<PiRoamPrincipal>, key?: string): Promise<boolean>;
 	/**
 	 * Retires thing `thing`'s text of `key` (its log and snapshot): the kind's call when what the key named goes (a
 	 * thing's own text, key `""`, retires with the thing). Safe to repeat.
 	 */
-	retire(thing: IdOf<K>, key: string, ctx: Ctx<P4Principal>): Promise<void>;
+	retire(thing: IdOf<K>, key: string, ctx: Ctx<PiRoamPrincipal>): Promise<void>;
 	/**
 	 * Runs `fn` with thing `thing`'s text of `key` for `caller`'s server edits, from any call (`at` is the factory's):
 	 * for a kind's method naming one of many texts (an agent's edit of a board's text item). The owner is held for
@@ -268,7 +268,7 @@ export type ThingText<K extends ThingKind, S extends string> = {
 		thing: IdOf<K>,
 		key: string,
 		caller: Caller,
-		ctx: Ctx<P4Principal>,
+		ctx: Ctx<PiRoamPrincipal>,
 		fn: (text: Omit<ThingTextAt<S>, "members">) => Promise<T>,
 	): Promise<T>;
 	/** Its owner and store, for `thingServer` (`serveThingText`). */
@@ -289,7 +289,7 @@ export type ThingTextOwner = {
 /** A text of kind `K`'s things, of any name, as `thingServer`'s `texts` takes it. */
 export type TextOf<K extends { readonly contract: unknown }> = {
 	readonly "~owner": ThingTextOwner;
-	at(self: Self<P4Principal>, thing: never, caller: Caller): unknown;
+	at(self: Self<PiRoamPrincipal>, thing: never, caller: Caller): unknown;
 } & { readonly "~kind"?: K };
 
 /** The owner's contract: one per thing. */
@@ -347,11 +347,11 @@ export function defineThingText<K extends ThingKind, S extends string>(
 			const implementation = {
 				[short]: () => owner.log,
 				[`${short}Cursors`]: () => owner.cursors,
-				[`${short}Open`]: async (args: Static<typeof TextOpenArgs>, ctx: Ctx<P4Principal>) =>
+				[`${short}Open`]: async (args: Static<typeof TextOpenArgs>, ctx: Ctx<PiRoamPrincipal>) =>
 					owner.open({ ...args, mark: await marked }, ctx),
-				[`${short}Edit`]: async (args: TextEditArgs, ctx: Ctx<P4Principal>) =>
+				[`${short}Edit`]: async (args: TextEditArgs, ctx: Ctx<PiRoamPrincipal>) =>
 					owner.edit({ ...args, mark: await marked }, ctx),
-				[`${short}Select`]: async (args: Static<typeof TextSelectArgs>, ctx: Ctx<P4Principal>) =>
+				[`${short}Select`]: async (args: Static<typeof TextSelectArgs>, ctx: Ctx<PiRoamPrincipal>) =>
 					owner.select({ ...args, mark: await marked, by: cursorOwnerOf(caller, ctx.principal) }, ctx),
 			} as unknown as TextImplementation<S>;
 			return {
@@ -386,7 +386,7 @@ export function defineThingText<K extends ThingKind, S extends string>(
  * Whose `caller`'s cursor is: a person's by their name (a person's caller is the call's principal, which names them), a
  * session's agents' by the session; the server shows none.
  */
-function cursorOwnerOf(caller: Caller, principal: P4Principal | undefined): CursorOwner | null {
+function cursorOwnerOf(caller: Caller, principal: PiRoamPrincipal | undefined): CursorOwner | null {
 	if (caller.kind === "agent") return { kind: "agent", session: caller.session };
 	if (caller.kind === "person" && principal?.kind === "person") return { kind: "person", name: principal.name };
 	return null;
@@ -451,7 +451,7 @@ function makeOwner(name: string, local: Local) {
 }
 
 /** Serves text `owner`'s store and its owner (one per thing) on `host`. */
-export function serveThingText(host: FacetHost<P4Principal>, owner: ThingTextOwner): void {
+export function serveThingText(host: FacetHost<PiRoamPrincipal>, owner: ThingTextOwner): void {
 	serveTextStore(host, owner.store);
 	host.serve(owner.Owner, ({ thing, key }, self) => serveOwner(owner, thing as ThingId, key, self));
 }
@@ -461,8 +461,8 @@ function serveOwner(
 	{ name, store, source: sourceOf, maxLength, check }: ThingTextOwner,
 	thing: ThingId,
 	key: string,
-	self: Self<P4Principal>,
-): Implementation<TextOwnerContract, Ctx<P4Principal>> {
+	self: Self<PiRoamPrincipal>,
+): Implementation<TextOwnerContract, Ctx<PiRoamPrincipal>> {
 	const source = sourceOf({ thing, store: textStoreHandle(self, store, storedAs(thing, key)) });
 	const cursors = self.events<TextCursor>();
 	// When the ids are due a fold (`text-fold.ts`): checked after each batch, measured every so many mutations.
@@ -477,7 +477,7 @@ function serveOwner(
 	// then retires it too (`TextStoreOwner`'s `retire`), whatever the kind remembers.
 	const kept = self.get(store.Store, {});
 	let tracking: Promise<unknown> | undefined;
-	const tracked = async (ctx: Ctx<P4Principal>) => {
+	const tracked = async (ctx: Ctx<PiRoamPrincipal>) => {
 		if (key === "") return;
 		tracking ??= kept.track({ thing, key }, ctx).catch((error: unknown) => {
 			tracking = undefined;
@@ -489,7 +489,7 @@ function serveOwner(
 	 * Folds the ids of lineage `lineage` into a new one: a commit of its own, its row telling every client. Two steps
 	 * finding a fold due at once fold once: the second finds the lineage left.
 	 */
-	const fold = async (lineage: string, ctx: Ctx<P4Principal>) => {
+	const fold = async (lineage: string, ctx: Ctx<PiRoamPrincipal>) => {
 		const folded = await source.commit(
 			(current) =>
 				current.lineage === lineage
@@ -500,7 +500,7 @@ function serveOwner(
 		if (folded) own.clear();
 	};
 	/** The server client of the caller marked `mark`, joined at its first edit. */
-	const ownClient = (mark: string, ctx: Ctx<P4Principal>) => {
+	const ownClient = (mark: string, ctx: Ctx<PiRoamPrincipal>) => {
 		let joining = own.get(mark);
 		if (joining === undefined) {
 			joining = source
@@ -528,7 +528,7 @@ function serveOwner(
 		mark: string,
 		session: SessionId | null,
 		made: (current: OwnerState, bunch: () => string) => Mutation[],
-		ctx: Ctx<P4Principal>,
+		ctx: Ctx<PiRoamPrincipal>,
 	): Promise<TextWritten> => {
 		await tracked(ctx);
 		const me = await ownClient(mark, ctx);
@@ -559,7 +559,7 @@ function serveOwner(
 		session: SessionId | null,
 		text: string,
 		base: string | undefined,
-		ctx: Ctx<P4Principal>,
+		ctx: Ctx<PiRoamPrincipal>,
 	) => serverEdit(mark, session, (current, bunch) => textAsMutations(current, text, base, bunch), ctx);
 	const follow = source.follow;
 	if (follow !== undefined)

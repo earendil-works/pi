@@ -17,7 +17,7 @@ import {
 	type FolderPath,
 	type FollowObserver,
 	type JsonValue,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	until,
 	withTicks,
@@ -107,7 +107,7 @@ afterEach(async () => {
 });
 
 /** The base's runtime: the machine, folders, and the config reader with this case's `mcp.json` (see `FILE`). */
-function runtime(): PluginFacet<P4Principal> {
+function runtime(): PluginFacet<PiRoamPrincipal> {
 	const base = standInConfig();
 	const config = {
 		...base,

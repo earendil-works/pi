@@ -23,7 +23,7 @@ import { runInNewContext } from "node:vm";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	type Reference,
 	type Source,
@@ -69,7 +69,7 @@ const KEPT = results.runs(1_000, 100);
 const WALK_PAGE = 256;
 const BOARDS = 200;
 const BY: Source = { kind: "plugin", plugin: ids.plugin("bench") };
-const ENVIRONMENTS: PluginFacet<P4Principal> = { name: "pi.environments", facet: environmentsServer };
+const ENVIRONMENTS: PluginFacet<PiRoamPrincipal> = { name: "pi.environments", facet: environmentsServer };
 
 // The pickers' heap is read after full collections, as `bench:compare` runs the bench without flags.
 setFlagsFromString("--expose-gc");
@@ -89,7 +89,7 @@ type Seeded = {
 	readonly w: World;
 	readonly team: WorkspaceId;
 	readonly device: ThingId;
-	readonly persons: P4Principal[];
+	readonly persons: PiRoamPrincipal[];
 };
 
 /** Seeds a world recording as `recording`, with `persons` people in the team. */
@@ -105,7 +105,7 @@ async function seeded(recording: Recording, persons: number): Promise<Seeded> {
 		await store.make({ kind: Board.name, workspace: team, name: `board ${i}`, input: {}, by: BY }, context);
 	for (let i = 0; i < 3; i++)
 		await store.make({ kind: TestBox.name, workspace: team, name: `box ${i}`, input: {}, by: BY }, context);
-	const people: P4Principal[] = [];
+	const people: PiRoamPrincipal[] = [];
 	for (let i = 0; i < persons; i++) {
 		const name = `person ${i}`;
 		const id = await store.createPerson({ name, madeBy: BY }, context);
@@ -122,7 +122,7 @@ async function seeded(recording: Recording, persons: number): Promise<Seeded> {
 }
 
 /** Sets `person`'s role in the team: Viewer is below This device's Use (it comes down from Pi), Editor reaches it. */
-async function roleOf(s: Seeded, person: P4Principal, role: "viewer" | "editor"): Promise<void> {
+async function roleOf(s: Seeded, person: PiRoamPrincipal, role: "viewer" | "editor"): Promise<void> {
 	if (person.kind !== "person") throw new Error("a person's role");
 	const store = await s.w.host.get(ThingsStore, {}, context);
 	await store.setRole(
@@ -134,14 +134,14 @@ async function roleOf(s: Seeded, person: P4Principal, role: "viewer" | "editor")
 /** Runs `fn` with `principal` holding the team's `Machines`, watched. */
 function picking<T>(
 	s: Seeded,
-	principal: P4Principal,
-	fn: (picker: Reference<typeof Machines>, ctx: Ctx<P4Principal>) => Promise<T>,
+	principal: PiRoamPrincipal,
+	fn: (picker: Reference<typeof Machines>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 ): Promise<T> {
 	return s.w.host.root(async (ctx) => fn(await holdMachines(ctx, s.team), ctx), context, { principal });
 }
 
 /** `Machines { workspace }` held in `ctx`, its rows watched, once they have a value. */
-async function holdMachines(ctx: Ctx<P4Principal>, workspace: WorkspaceId): Promise<Reference<typeof Machines>> {
+async function holdMachines(ctx: Ctx<PiRoamPrincipal>, workspace: WorkspaceId): Promise<Reference<typeof Machines>> {
 	const picker = await ctx.get(Machines, { workspace });
 	(await picker.machines.watch(ctx)).start(async () => {});
 	await until(picker.machines, ({ rows }) => rows.length > 0, ctx);

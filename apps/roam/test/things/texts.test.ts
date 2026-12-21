@@ -19,7 +19,7 @@ import {
 	type Language,
 	type MessageData,
 	type MessagesReport,
-	type P4Principal,
+	type PiRoamPrincipal,
 	plugin,
 	Server,
 	type TranslationIndex,
@@ -52,7 +52,7 @@ const message = (key: string, ...params: MessageData["params"]): MessageData => 
 });
 
 /** The plugin's own catalogs, and translations another plugin contributes (partial; one message throws). */
-const host = createHost<P4Principal>({ address: Server(), principal: { kind: "server" }, onError: () => {} });
+const host = createHost<PiRoamPrincipal>({ address: Server(), principal: { kind: "server" }, onError: () => {} });
 let index: TranslationIndex;
 
 before(async () => {

@@ -18,7 +18,7 @@ import {
 	map,
 	obj,
 	opt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	plugin,
 	type Reference,
@@ -93,7 +93,7 @@ const Spare = otherNames.thing("spare", {
 });
 
 /** The other kind's plugin (and `Spare`), as loaded; `UNLOADED` serves nothing (the kinds left). */
-const OTHER_FACET: PluginFacet<P4Principal> = {
+const OTHER_FACET: PluginFacet<PiRoamPrincipal> = {
 	name: "p4-test-keeper-other",
 	facet: defineFacet((host) => {
 		thingServer(host, Other, { implement: () => ({}) });
@@ -234,7 +234,7 @@ const KeeperObject = keeperNames.local("keeper", {
 });
 
 /** The kept kind's plugin and the keeper. */
-const KEEPER_FACET: PluginFacet<P4Principal> = {
+const KEEPER_FACET: PluginFacet<PiRoamPrincipal> = {
 	name: "p4-test-keeper",
 	facet: defineFacet((host, self) => {
 		self.contribute(ConfigFiles, [ItemsFile]);
@@ -302,7 +302,7 @@ const CONFIG = {
 const stateNow = () => CONFIG.state.value as unknown as ConfigState<Items, Items>;
 
 /** The base's runtime as far as the things layer and the keeper read it: the machine and the config reader. */
-const RUNTIME: PluginFacet<P4Principal> = {
+const RUNTIME: PluginFacet<PiRoamPrincipal> = {
 	name: "pi.server",
 	facet: defineFacet((host) => {
 		serveConfigFiles(host);

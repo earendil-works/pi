@@ -12,7 +12,7 @@ import {
 	allow,
 	deny,
 	type FacetHost,
-	type P4Principal,
+	type PiRoamPrincipal,
 	ThingsList,
 	Workspace,
 	WorkspaceId,
@@ -36,7 +36,7 @@ export const AgentNetwork = agentToAgentPlugin.local("network", {
 });
 
 /** Serves `AgentNetwork` and `NetworkInEffect` on `host` (see the file's head). */
-export function serveNetwork(host: FacetHost<P4Principal>): void {
+export function serveNetwork(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(AgentNetwork, ({ thing, place }, self) => {
 		const off = Switches.at(self, thing).value;
 		// The server is present everywhere: the place's info names it.
@@ -76,7 +76,7 @@ const PRESENT = allow({});
 const NOT_PRESENT: Admission<never> = deny("agent-to-agent: not present there");
 
 /** `NetworkInEffect`'s admission: the caller present at the workspace (their answer there), live. */
-const admitPresent: Admit<typeof NetworkInEffect, P4Principal> = ({ workspace }, principal, self) =>
+const admitPresent: Admit<typeof NetworkInEffect, PiRoamPrincipal> = ({ workspace }, principal, self) =>
 	self.derive([givesTo(self, workspace, callerOfPrincipal(principal))], ([answers]) =>
 		// `workspace` is the caller's text (an inherited property of the answers object is no row).
 		Object.hasOwn(answers, workspace) ? PRESENT : NOT_PRESENT,

@@ -23,7 +23,7 @@ import {
 	obj,
 	oneOf,
 	opt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	PluginName,
 	plugin,
 	query,
@@ -204,7 +204,7 @@ export class PiConfigMoved extends Error {
 }
 
 /** Serves `PluginStateStore` on `host` (the base's core facet, `pi.server`), fencing publications by `config`. */
-export function servePluginStateStore(host: FacetHost<P4Principal>, config: Pick<ServerConfig, "current">): void {
+export function servePluginStateStore(host: FacetHost<PiRoamPrincipal>, config: Pick<ServerConfig, "current">): void {
 	host.serve(PluginStateStore, (_params, self) => {
 		const switches = self.table(Switches);
 		// The sources' tables belong to this local too: activated with it, so a store has all four.

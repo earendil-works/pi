@@ -15,7 +15,7 @@ import {
 	defineFacet,
 	type Host,
 	openStore,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	Server,
 	sqliteBackend,
@@ -32,14 +32,14 @@ const ANN = ids.session("ann");
 const BOB = ids.session("bob");
 const CID = ids.session("cid");
 
-let host: Host<P4Principal>;
+let host: Host<PiRoamPrincipal>;
 let close: () => Promise<void>;
 let store: Reference<typeof A2AStore>;
 
 /** Opens the store on a SQLite database of `database` (one in memory unless given). */
 async function opened(database = new NodeSqliteDatabase(new DatabaseSync(":memory:"))) {
 	const chordStore = await openStore(sqliteBackend(database), context);
-	host = createHost<P4Principal>({
+	host = createHost<PiRoamPrincipal>({
 		address: Server(),
 		principal: { kind: "server" },
 		store: chordStore,

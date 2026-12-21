@@ -8,7 +8,7 @@ import {
 	contribute,
 	createHost,
 	defineFacet,
-	type P4Principal,
+	type PiRoamPrincipal,
 	Server,
 	type Writable,
 	withCancel,
@@ -114,7 +114,7 @@ function deadline(request: string, at: number): RequestDeadline {
 
 /** Runs the loop on real Chord writables with a test clock and records the writes it asks for. */
 async function scheduler(t: TestContext, initial: RequestDeadline | null, failFirst?: "read" | "write") {
-	const host = createHost<P4Principal>({ address: Server(), principal: { kind: "server" }, onError: () => {} });
+	const host = createHost<PiRoamPrincipal>({ address: Server(), principal: { kind: "server" }, onError: () => {} });
 	const { context: live, cancel } = withCancel(context);
 	const stopped = new Error("request deadline lifetime ended");
 	let outcome: Promise<unknown> | undefined;

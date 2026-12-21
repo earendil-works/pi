@@ -12,7 +12,7 @@ import {
 	type FacetHost,
 	type KindName,
 	type Model,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	reportError,
 	type TableItem,
@@ -32,7 +32,7 @@ import { admitSignedIn, ProviderModelRows } from "./model-provider-models.ts";
 const NO_TIERS: PromptCacheTier[] = [];
 
 /** Serves `ModelProviderPromptCache` on `host`. */
-export function servePromptCacheTiers(host: FacetHost<P4Principal>): void {
+export function servePromptCacheTiers(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(
 		ModelProviderPromptCache,
 		({ provider }, _principal, _admitted, self) => {
@@ -46,7 +46,7 @@ export function servePromptCacheTiers(host: FacetHost<P4Principal>): void {
 			let rows: readonly ModelInfo[] | undefined;
 			let reading = 0;
 			/** The tiers the models listed last offer, as the thing's kind defines them, published unless overtaken. */
-			const read = async (ctx: Ctx<P4Principal>) => {
+			const read = async (ctx: Ctx<PiRoamPrincipal>) => {
 				if (rows === undefined) return;
 				const own = ++reading;
 				// The tiers being read are unknown: none shown meanwhile.
@@ -72,8 +72,8 @@ export function servePromptCacheTiers(host: FacetHost<P4Principal>): void {
 
 /** A routine's handler calling `read` at each call but the first (the value it started on). */
 function changes(
-	read: (ctx: Ctx<P4Principal>) => Promise<void>,
-): (call: unknown, ctx: Ctx<P4Principal>) => Promise<void> {
+	read: (ctx: Ctx<PiRoamPrincipal>) => Promise<void>,
+): (call: unknown, ctx: Ctx<PiRoamPrincipal>) => Promise<void> {
 	let started = false;
 	return async (_call, ctx) => {
 		if (started) await read(ctx);
@@ -90,7 +90,7 @@ async function tiersOf(
 	listed: readonly ModelInfo[],
 	things: Reference<typeof Things>,
 	definitions: ReadonlyMap<KindName, TableItem<ModelDefinitionSource>>,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<PromptCacheTier[]> {
 	try {
 		const kind = await things.kindOf({ thing: provider }, ctx);

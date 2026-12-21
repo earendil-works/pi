@@ -15,7 +15,7 @@ import {
 	method,
 	obj,
 	opt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	queries,
 	query,
 	str,
@@ -67,7 +67,7 @@ const Versions = markdownDocumentsPlugin.table("versions", {
 });
 
 /** Serves `DocumentsStore` on `host`. */
-export function serveStore(host: FacetHost<P4Principal>): void {
+export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(DocumentsStore, (_params, self) => {
 		const versions = self.table(Versions);
 		/** Document `document`'s newest version as stored, read in `tx` (the key's last row). */

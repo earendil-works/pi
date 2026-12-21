@@ -7,7 +7,7 @@
 // Caveat: a copy of the whole data directory made by hand (not a backup and a restore) carries this file along, and the
 // two servers then share an id.
 
-import { type Context, type FacetHost, type P4Principal, uuidv7 } from "@earendil-works/pi-roam/v1";
+import { type Context, type FacetHost, type PiRoamPrincipal, uuidv7 } from "@earendil-works/pi-roam/v1";
 import { type ExecutionEnv, NodeExecutionEnv, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { DeviceId } from "./own.ts";
 import { backupPlugin } from "./plugin.ts";
@@ -16,7 +16,7 @@ import { backupPlugin } from "./plugin.ts";
 export const BackupDevice = backupPlugin.local("device", { version: 1, params: {}, members: { device: DeviceId } });
 
 /** Serves `BackupDevice` on `host`: a failure to read the id fails the object, and the next hold tries again. */
-export function serveDevice(host: FacetHost<P4Principal>): void {
+export function serveDevice(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(BackupDevice, (_params, self) => {
 		const { dataDir } = self.registry(ServerRuntime).value;
 		const device = self.writable(NO_DEVICE);

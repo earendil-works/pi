@@ -20,7 +20,7 @@ import {
 	type NativeWatchable,
 	obj,
 	opt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Problem,
 	type Static,
 	type StoreSelf,
@@ -56,7 +56,7 @@ export type MachineForwardsParts = {
  * followed machine again.
  */
 export function serveMachineForwards(
-	object: StoreSelf<P4Principal>,
+	object: StoreSelf<PiRoamPrincipal>,
 	connections: WeakMap<MachineHost, Connection>,
 ): void {
 	const keep = object.registry(MachineConnections);

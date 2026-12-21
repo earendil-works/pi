@@ -16,7 +16,7 @@ import {
 	type JsonValue,
 	type KindName,
 	type MessageData,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginName,
 	type Schema,
 	type TableItem,
@@ -56,7 +56,7 @@ export type MakeStore = {
 	kinds(): ReadonlyMap<KindName, TableItem<RegisteredKind>>;
 	workspaceKinds(): ReadonlyMap<KindName, TableItem<WorkspaceKindInfo>>;
 	hooks(): ReadonlyMap<KindName, TableItem<KindHook>>;
-	write<R>(fn: (tx: Tx, changes: Changes) => Promise<R>, ctx: Ctx<P4Principal>, checked?: Checked): Promise<R>;
+	write<R>(fn: (tx: Tx, changes: Changes) => Promise<R>, ctx: Ctx<PiRoamPrincipal>, checked?: Checked): Promise<R>;
 	/** Refuses while a restore is under way (`restores.ts`): a make's entry, before anything is prepared. */
 	refuseWrite(): void;
 	/** Why `caller` may not make kind `kind` in `workspace` now (one question of the World, not live): none, they may. */
@@ -64,7 +64,7 @@ export type MakeStore = {
 		workspace: WorkspaceId,
 		caller: Caller,
 		kind: KindName,
-		ctx: Ctx<P4Principal>,
+		ctx: Ctx<PiRoamPrincipal>,
 	): Promise<MakeRefusal | undefined>;
 	/**
 	 * Whether `generation` is config file `file`'s current state (`ServerRuntime.config.current`): synchronous, for a
@@ -160,7 +160,7 @@ type PreparedThing = { readonly part: Part; readonly made: Made<ThingId>; readon
 export async function make<O extends "thing" | "workspace">(
 	store: MakeStore,
 	request: MakeRequest<O>,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 	write: MakeWrite = treeMakeWrite(store),
 ): Promise<MadeId<O>> {
 	// Nothing of a make runs while a restore is under way (its `making`, its pending job); the commit checks again.
@@ -380,7 +380,7 @@ async function prepare<A>(
 	part: Part,
 	makes: "thing" | "workspace",
 	run: (hooks: RegisteredHooks) => Promise<A> | undefined,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<A | undefined> {
 	const hooks = part.hooks;
 	if (hooks === undefined || (makes === "thing" ? hooks.makingThing : hooks.makingWorkspace) === undefined) {
@@ -414,7 +414,7 @@ async function prepareThings(
 	things: readonly WorkspaceThing[],
 	{ by, caller }: { readonly by: Source; readonly caller: "wire" | "server" },
 	parts: Part[],
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<readonly PreparedThing[]> {
 	const kinds = new Set<KindName>();
 	const resolved = things.map(({ kind, name, input, fixed }) => {
@@ -479,7 +479,7 @@ async function preparedOf(
 	input: unknown,
 	given: JsonValue | undefined,
 	make: { readonly workspace: WorkspaceId; readonly by: Source },
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<{ readonly prepared: unknown; readonly runs: ThingRuns } | undefined> {
 	const runs = hooks?.policy?.restrict?.runs;
 	if (runs === undefined) return undefined;

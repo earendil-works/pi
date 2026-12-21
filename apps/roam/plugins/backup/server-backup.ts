@@ -20,7 +20,7 @@ import {
 	type JsonObject,
 	method,
 	nul,
-	type P4Principal,
+	type PiRoamPrincipal,
 	union,
 	until,
 } from "@earendil-works/pi-roam/v1";
@@ -61,7 +61,7 @@ export const ServerBackup = backupPlugin.local("server", {
 });
 
 /** Serves `ServerBackup` on `host`, and keeps it running while the server runs. */
-export function serveServerBackup(host: FacetHost<P4Principal>): void {
+export function serveServerBackup(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(ServerBackup, (_params, self) => {
 		const { store, dataDir } = self.registry(ServerRuntime).value;
 		const backup = self.get(BackupStore, {});

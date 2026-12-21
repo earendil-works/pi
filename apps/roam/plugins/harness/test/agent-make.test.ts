@@ -16,8 +16,8 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	type IdOf,
-	type P4Principal,
 	type Party,
+	type PiRoamPrincipal,
 	type Reference,
 	type Role,
 	type Source,
@@ -70,7 +70,7 @@ const isPrivate = async (workspace: WorkspaceId) => (await store.workspace(works
 /** Runs `fn` as session `session`'s worker with `here`, its `Workspace`, held for the call. */
 function asAgents<T>(
 	session: WorkspaceId,
-	fn: (here: Reference<typeof Workspace>, ctx: Ctx<P4Principal>) => Promise<T>,
+	fn: (here: Reference<typeof Workspace>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 ): Promise<T> {
 	return w.host.root(async (ctx) => fn(await ctx.get(Workspace, { workspace: session }), ctx), context, {
 		principal: { kind: "worker", session: sessionOf(session) },

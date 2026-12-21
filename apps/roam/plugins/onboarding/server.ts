@@ -2,7 +2,13 @@
 // (`Onboarding`, owner-only). A track's session is made at the owner's first press that needs it (`open`), not at the
 // plugin's start, so a Pi whose owners never take the tour gets none.
 
-import { type Ctx, defineFacet, type P4Principal, type PersonId, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import {
+	type Ctx,
+	defineFacet,
+	type PersonId,
+	type PiRoamPrincipal,
+	type WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
 import { admitOwner, makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { Onboarding } from "./contract.ts";
@@ -18,7 +24,7 @@ export default defineFacet((host) => {
 		Onboarding,
 		(_params, principal, _admitted, self) => {
 			// Admitted by `admitOwner`: the caller is a person, an owner.
-			const { person } = principal as Extract<P4Principal, { kind: "person" }>;
+			const { person } = principal as Extract<PiRoamPrincipal, { kind: "person" }>;
 			const store = self.get(OnboardingStore, {});
 			const rows = self.liveQuery(store.progress.ofPerson, { person }, { first: TRACKS });
 			// One `open` at a time per track (this object is the person's, shared by every tab and device): two shown at
@@ -45,7 +51,7 @@ export default defineFacet((host) => {
 			/**
 			 * The track's live session, made in Pi by `person` where none is stored or it was archived or removed.
 			 */
-			async function open(person: PersonId, track: Track, ctx: Ctx<P4Principal>): Promise<WorkspaceId> {
+			async function open(person: PersonId, track: Track, ctx: Ctx<PiRoamPrincipal>): Promise<WorkspaceId> {
 				const live = await liveSession(await store.workspaceOf({ person, track }, ctx), ctx);
 				if (live !== undefined) return live;
 				const things = await ctx.get(Things, {});
@@ -73,7 +79,7 @@ export default defineFacet((host) => {
 const TRACKS = 1;
 
 /** `workspace` where it is live (not archived, not removed); `undefined` for none or one that isn't. */
-async function liveSession(workspace: WorkspaceId | null, ctx: Ctx<P4Principal>): Promise<WorkspaceId | undefined> {
+async function liveSession(workspace: WorkspaceId | null, ctx: Ctx<PiRoamPrincipal>): Promise<WorkspaceId | undefined> {
 	if (workspace === null) return undefined;
 	const things = await ctx.get(Things, {});
 	// A removed workspace is left out of the answer.

@@ -13,7 +13,7 @@ import {
 	obj,
 	oneOf,
 	opt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	str,
 	withCancel,
 } from "@earendil-works/pi-roam/v1";
@@ -179,7 +179,7 @@ async function searchOrNone(
 }
 
 /** The index's object for this call. */
-const searchHistory = (ctx: Ctx<P4Principal>) => ctx.get(SearchHistory, {});
+const searchHistory = (ctx: Ctx<PiRoamPrincipal>) => ctx.get(SearchHistory, {});
 
 /** Why a search gave up waiting for the index. */
 const SEARCH_UNAVAILABLE = new Error("context: the search index is not available");

@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type ThingId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
@@ -88,7 +88,7 @@ async function stored(): Promise<{ readonly disabled: readonly string[]; readonl
 }
 
 /** The session's own context tools held with Edit in `ctx`. */
-async function edited(ctx: Ctx<P4Principal>) {
+async function edited(ctx: Ctx<PiRoamPrincipal>) {
 	const edit = withTicks(
 		await ctx.get(ContextToolsKind.contract, { workspace: h.workspace, thing: own as ContextToolsId }),
 		"edit",

@@ -15,7 +15,12 @@ import { request as httpRequest, type IncomingMessage } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, afterEach, before, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type P4Principal, until, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	type PiRoamPrincipal,
+	until,
+	type WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { type ExecutionEnv, FileError, NodeExecutionEnv, OneThing } from "@earendil-works/pi-roam/v1/server";
 import type { MachineHost } from "@earendil-works/pi-roam/v1/server/environments";
@@ -64,7 +69,7 @@ afterEach(async () => {
 const someone = (name = "Ann") => person(server, { name, in: [pi] }, context);
 
 /** Takes Use on This device in Pi from `who` (Viewer there: Read only). */
-async function withdrawUse(who: P4Principal & { kind: "person" }): Promise<void> {
+async function withdrawUse(who: PiRoamPrincipal & { kind: "person" }): Promise<void> {
 	await server.host.root(async (ctx) => {
 		const things = await thingsStore(server.host, ctx);
 		const party = { kind: "person", person: who.person } as const;
@@ -76,7 +81,7 @@ async function withdrawUse(who: P4Principal & { kind: "person" }): Promise<void>
 const route = (folder: string, name: string) => uploadPath(pi, device, join(folder, name));
 
 /** `who`'s `Files.upload` answer for `name` in `folder`, called as a real sign-in of theirs (the address uses it). */
-async function uploadUrl(who: P4Principal & { kind: "person" }, folder: string, name: string): Promise<string> {
+async function uploadUrl(who: PiRoamPrincipal & { kind: "person" }, folder: string, name: string): Promise<string> {
 	return server.host.root(async (ctx) => {
 		const issued = await (await ctx.get(SignIns, {})).issue(
 			{ person: who.person, name: who.name, provider: "test", subject: who.person, label: "test", kind: "browser" },

@@ -10,7 +10,7 @@ import {
 	type FacetHost,
 	obj,
 	opt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type SessionId,
 	type Static,
 	str,
@@ -24,7 +24,7 @@ import { RadiusSyncRemote } from "./radius-remote.ts";
 import { BackupTargets, type BackupTargetType, type Opened } from "./targets.ts";
 
 /** Contributes the Radius target type on `host`, through the owner's Radius access, its slots named with this Pi. */
-export function serveRadiusTarget(host: FacetHost<P4Principal>): void {
+export function serveRadiusTarget(host: FacetHost<PiRoamPrincipal>): void {
 	contribute(host, backupPlugin.id("radius-target"), (self) => {
 		const access = self.registry(RadiusAccess);
 		const device = self.get(BackupDevice, {});

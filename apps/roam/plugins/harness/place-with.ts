@@ -9,7 +9,7 @@ import {
 	described,
 	forbidden,
 	opt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	type WithTicks,
 	Workspace,
@@ -44,7 +44,7 @@ export async function placeWith<const T extends PlaceTick>(
 	at: WorkspaceId,
 	tick: T,
 	doing: string,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<WithTicks<typeof Workspace, [T]>> {
 	const granted = withTicks(await presentPlace(at, ctx), tick);
 	if (granted === undefined) throw mayNotAt(at, tick, doing);
@@ -52,7 +52,7 @@ export async function placeWith<const T extends PlaceTick>(
 }
 
 /** Place `at`'s `Workspace`, held as the agents for this call where they are present; else the refusal of no place. */
-export async function presentPlace(at: WorkspaceId, ctx: Ctx<P4Principal>): Promise<Reference<typeof Workspace>> {
+export async function presentPlace(at: WorkspaceId, ctx: Ctx<PiRoamPrincipal>): Promise<Reference<typeof Workspace>> {
 	const place = await unlessNotGiven(ctx.get(Workspace, { workspace: at }));
 	// Present there (`makes` is a present holder's), else no place for them, whether it exists or not.
 	if (place?.makes === undefined) throw noPlace(at);

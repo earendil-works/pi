@@ -13,8 +13,8 @@ import {
 	BACKGROUND_CONTEXT as context,
 	type FollowObserver,
 	isChordError,
-	type P4Principal,
 	type Party,
+	type PiRoamPrincipal,
 	type Reference,
 	type Role,
 	type Source,
@@ -451,7 +451,7 @@ describe("TargetNames, the object", () => {
 		const q = await plain(p, "Q");
 		const x = await plain(pi, "X");
 		const person = await store.createPerson({ name: "Ann", madeBy: BY }, context);
-		const principal: P4Principal = { kind: "person", person, name: "Ann" };
+		const principal: PiRoamPrincipal = { kind: "person", person, name: "Ann" };
 		await store.setRole(
 			{ workspace: q, party: { kind: "person", person }, role: "viewer", source: BY, by: BY },
 			context,
@@ -515,7 +515,7 @@ describe("TargetNames, the object", () => {
 			context,
 		);
 		const owner = await store.machineOwner({}, context);
-		const principals: P4Principal[] = [
+		const principals: PiRoamPrincipal[] = [
 			{ kind: "person", person: owner.person, name: "Ann" },
 			{ kind: "worker", session },
 		];

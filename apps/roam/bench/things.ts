@@ -53,10 +53,10 @@ import {
 	obj,
 	oneOf,
 	openStore,
-	type P4Principal,
 	type ParamsOf,
 	type Party,
 	type PersonId,
+	type PiRoamPrincipal,
 	type PluginName,
 	participant,
 	plugin,
@@ -105,7 +105,7 @@ const LABEL = { namespace: "bench", key: "tick", params: [] };
 /** What the bench drives on a side: its host, its board, and its store's writes. */
 type BenchSide = {
 	readonly name: string;
-	readonly host: Host<P4Principal>;
+	readonly host: Host<PiRoamPrincipal>;
 	readonly contract: Contract;
 	readonly boardPlugin: PluginName;
 	readonly pi: WorkspaceId;
@@ -393,7 +393,7 @@ function grantedOf(ticks: readonly BoardTick[]): string {
 const BASELINE_TICKS = new Map<string, readonly BoardTick[]>();
 
 /** A hold's key in `BASELINE_TICKS`. */
-const holdKey = (principal: P4Principal, thing: ThingId) => `${callerKey(principal)} ${thing}`;
+const holdKey = (principal: PiRoamPrincipal, thing: ThingId) => `${callerKey(principal)} ${thing}`;
 
 const bareFacet = defineFacet((host) => {
 	host.serve(Shared, ({ thing }) => ({ title: constant(thing) }));
@@ -501,9 +501,9 @@ const areaFacetOf = (installed: boolean) =>
 	});
 
 /** p4's things layer with its test board (and the baseline's bare kind) on a host of its own. */
-async function p4Side(telemetry: TelemetryContext): Promise<BenchSide> {
+async function piRoamSide(telemetry: TelemetryContext): Promise<BenchSide> {
 	const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(":memory:")), context);
-	const host = createHost<P4Principal>({
+	const host = createHost<PiRoamPrincipal>({
 		address: Server(),
 		principal: { kind: "server" },
 		store,
@@ -591,7 +591,7 @@ async function p4Side(telemetry: TelemetryContext): Promise<BenchSide> {
 
 /** A holder of S2: its principal, where it holds, what, and which of those live there (the rest come from above). */
 type Holder = {
-	readonly principal: P4Principal;
+	readonly principal: PiRoamPrincipal;
 	readonly workspace: WorkspaceId;
 	readonly things: ThingId[];
 	readonly here: ReadonlySet<ThingId>;
@@ -654,9 +654,9 @@ async function seed(side: BenchSide) {
 }
 
 /** A client host linked to `server` as `principal`. */
-async function clientOf(server: Host<P4Principal>, principal: P4Principal): Promise<Host<P4Principal>> {
+async function clientOf(server: Host<PiRoamPrincipal>, principal: PiRoamPrincipal): Promise<Host<PiRoamPrincipal>> {
 	const [toServer, fromClient] = memoryLinkPair();
-	const client = createHost<P4Principal>({ readyTimeout: 60_000, onError: (error) => console.error(error) });
+	const client = createHost<PiRoamPrincipal>({ readyTimeout: 60_000, onError: (error) => console.error(error) });
 	server.accept(fromClient, { principal }, context);
 	client.connect(toServer, { principal: { kind: "server" } }, context);
 	await client.load([], context);
@@ -664,7 +664,7 @@ async function clientOf(server: Host<P4Principal>, principal: P4Principal): Prom
 }
 
 /** How many parties p4's picker (`PickerList`) offers `person` in `workspace`: held from a client, whole. */
-async function pickerOffered(server: Host<P4Principal>, workspace: WorkspaceId, person: PersonId): Promise<number> {
+async function pickerOffered(server: Host<PiRoamPrincipal>, workspace: WorkspaceId, person: PersonId): Promise<number> {
 	const client = await clientOf(server, { kind: "person", person: person, name: person });
 	const ref = client.hold(PickerList, { workspace, purpose: "people" }, context);
 	const watch = await ref.list.watch(context);
@@ -699,11 +699,11 @@ async function measure(which: SideName, recording: "none" | "recorded"): Promise
 					.getMetrics()
 					.filter((metric) => metric.name === name)
 					.reduce((sum, metric) => sum + metric.value, 0);
-	const side = await p4Side(telemetry);
+	const side = await piRoamSide(telemetry);
 	const { holders, piThings, sessions, persons, groups } = await seed(side);
 	await side.reloadThings();
 	const server = side.host;
-	const clients: Host<P4Principal>[] = [];
+	const clients: Host<PiRoamPrincipal>[] = [];
 	for (const { principal } of holders) clients.push(await clientOf(server, principal));
 	const contract = which === "p4-baseline" ? Bare.contract : side.contract;
 	const result: Samples = {};
@@ -713,7 +713,7 @@ async function measure(which: SideName, recording: "none" | "recorded"): Promise
 	for (const holder of holders)
 		for (const thing of holder.things) BASELINE_TICKS.set(holdKey(holder.principal, thing), ticksOf(holder, thing));
 	const held: {
-		principal: P4Principal;
+		principal: PiRoamPrincipal;
 		thing: ThingId;
 		ref: Reference<typeof Board.contract>;
 		expected: string;
@@ -767,7 +767,7 @@ async function measure(which: SideName, recording: "none" | "recorded"): Promise
 async function changes(
 	side: BenchSide,
 	contract: Contract,
-	held: readonly { principal: P4Principal; thing: ThingId; ref: Reference<typeof Board.contract> }[],
+	held: readonly { principal: PiRoamPrincipal; thing: ThingId; ref: Reference<typeof Board.contract> }[],
 	piThings: readonly ThingId[],
 	sessions: readonly { id: SessionId; things: ThingId[] }[],
 	persons: readonly PersonId[],
@@ -897,7 +897,7 @@ async function people(
 	side: BenchSide,
 	groups: readonly GroupId[],
 	sessions: readonly { id: SessionId; things: ThingId[] }[],
-	held: readonly { principal: P4Principal; thing: ThingId; ref: Reference<typeof Board.contract> }[],
+	held: readonly { principal: PiRoamPrincipal; thing: ThingId; ref: Reference<typeof Board.contract> }[],
 	counted: (name: string) => number,
 ): Promise<Samples> {
 	const { pi } = side;
@@ -949,7 +949,7 @@ async function people(
 	const project = await side.parentOf(shared.id);
 	const g = await side.group("project", { kind: "people" });
 	await side.setRole(project, { kind: "group", group: g }, "editor", BY);
-	const watchers: Host<P4Principal>[] = [];
+	const watchers: Host<PiRoamPrincipal>[] = [];
 	const watching: Reference<Contract>[] = [];
 	for (let i = 0; i < 30; i++) {
 		const id = await side.person(`watcher ${i}`, BY);
@@ -1020,7 +1020,7 @@ async function bigGroup(side: BenchSide): Promise<Samples> {
 async function leafCommits(
 	side: BenchSide,
 	leaf: { id: SessionId; things: ThingId[] },
-	held: readonly { principal: P4Principal; thing: ThingId; ref: Reference<typeof Board.contract> }[],
+	held: readonly { principal: PiRoamPrincipal; thing: ThingId; ref: Reference<typeof Board.contract> }[],
 	counted: (name: string) => number,
 ): Promise<{ ms: number[]; reads: number; rows: number }> {
 	const holder = held.find(({ principal, thing }) => principal.kind === "worker" && thing === leaf.things[0])?.ref;

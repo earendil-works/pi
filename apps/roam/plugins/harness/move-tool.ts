@@ -24,8 +24,8 @@ import {
 	type MoveReport,
 	obj,
 	opt,
-	type P4Principal,
 	Party,
+	type PiRoamPrincipal,
 	Rung,
 	type Static,
 	str,
@@ -170,7 +170,7 @@ type Checked = ParentMove & { readonly report: MoveTaken };
  * Moving `workspace` into `to` as the agents, checked: present there, Move in its parent and in `to`, Share in it, and
  * what it would take (`MovePreview`, which refuses the rest as the move would: a leaf, itself or below it).
  */
-async function checked(workspace: WorkspaceId, to: WorkspaceId, ctx: Ctx<P4Principal>): Promise<Checked> {
+async function checked(workspace: WorkspaceId, to: WorkspaceId, ctx: Ctx<PiRoamPrincipal>): Promise<Checked> {
 	const parent = await parentWithMove(workspace, "move", ctx);
 	await destination(to, workspace, ctx);
 	// Present there (`parentWithMove`), so held; Share is the move's own check, said in the agents' words.
@@ -186,7 +186,7 @@ async function checked(workspace: WorkspaceId, to: WorkspaceId, ctx: Ctx<P4Princ
 }
 
 /** Moves `workspace` into `to` through its parent, as the agents; its name and what the move took. */
-async function moveWorkspace(workspace: WorkspaceId, to: WorkspaceId, ctx: Ctx<P4Principal>) {
+async function moveWorkspace(workspace: WorkspaceId, to: WorkspaceId, ctx: Ctx<PiRoamPrincipal>) {
 	const { move, name, report } = await checked(workspace, to, ctx);
 	const groupUses = await move.moveWorkspace({ workspace, to }, ctx);
 	const details: MovedDetails = { name, moved: "workspace" };
@@ -199,7 +199,7 @@ async function moveWorkspace(workspace: WorkspaceId, to: WorkspaceId, ctx: Ctx<P
  * Moves `thing` from where it lives (`at`, checked; found when left out) into `to` through `to`'s `Workspace`, as the
  * agents; its name.
  */
-async function moveThing(thing: ThingId, at: WorkspaceId | undefined, to: WorkspaceId, ctx: Ctx<P4Principal>) {
+async function moveThing(thing: ThingId, at: WorkspaceId | undefined, to: WorkspaceId, ctx: Ctx<PiRoamPrincipal>) {
 	const place = await unlessNotGiven(ctx.get(ThingPlace, { thing }));
 	if (place === undefined || (at !== undefined && place.workspace.value !== at)) throw notLivingAt(thing, at);
 	const from = place.workspace.value;
@@ -217,7 +217,7 @@ async function moveThing(thing: ThingId, at: WorkspaceId | undefined, to: Worksp
 }
 
 /** `to`'s `Workspace` with Move, as the agents, to move `target` there; else the refusal. */
-async function destination(to: WorkspaceId, target: string, ctx: Ctx<P4Principal>) {
+async function destination(to: WorkspaceId, target: string, ctx: Ctx<PiRoamPrincipal>) {
 	const place = await unlessNotGiven(ctx.get(Workspace, { workspace: to }));
 	// Present there (`makes` is a present holder's), else no place for them, whether it exists or not.
 	if (place?.makes === undefined) throw noPlace(to);

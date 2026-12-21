@@ -22,9 +22,9 @@ import {
 	obj,
 	oneOf,
 	opt,
-	type P4Principal,
 	PersonId,
 	PickerList,
+	type PiRoamPrincipal,
 	str,
 	Workspace,
 	type WorkspaceId,
@@ -251,7 +251,7 @@ function removeMemberTool() {
 }
 
 /** Group `group` as the agents see it, for this call; else the one refusal of a group they can't see. */
-async function groupSeen(group: GroupId, ctx: Ctx<P4Principal>) {
+async function groupSeen(group: GroupId, ctx: Ctx<PiRoamPrincipal>) {
 	const held = await unlessNotGiven(ctx.get(Group, { group }));
 	if (held === undefined) {
 		throw forbidden(
@@ -264,7 +264,7 @@ async function groupSeen(group: GroupId, ctx: Ctx<P4Principal>) {
 }
 
 /** Group `group` with its change tick, as the agents; else the refusal naming who changes it. */
-async function groupChanged(group: GroupId, ctx: Ctx<P4Principal>) {
+async function groupChanged(group: GroupId, ctx: Ctx<PiRoamPrincipal>) {
 	const change = withTicks(await groupSeen(group, ctx), "change");
 	if (change === undefined) throw notManaged(group);
 	return change;

@@ -5,7 +5,7 @@
 // On a request a relay with identities verified (`RelayedIdentities`) the answer names where the page leaves to
 // (`{ leave }`, the relay's path): the relay's own sign-in (a cookie) would sign it in again on the next load.
 
-import { contribute, type FacetHost, forbidden, type P4Principal, SIGN_OUT_PATH } from "@earendil-works/pi-roam/v1";
+import { contribute, type FacetHost, forbidden, type PiRoamPrincipal, SIGN_OUT_PATH } from "@earendil-works/pi-roam/v1";
 import { Http } from "@earendil-works/pi-roam/v1/server";
 import { baseRoutes } from "./base-routes.ts";
 import { RelayedIdentities, SignIns } from "./contract.server.ts";
@@ -14,7 +14,7 @@ import { relayedOf } from "./relayed.ts";
 import { issuedHere } from "./sign-ins.ts";
 
 /** Serves the sign-out route on `host`. */
-export function serveSignOut(host: FacetHost<P4Principal>): void {
+export function serveSignOut(host: FacetHost<PiRoamPrincipal>): void {
 	contribute(host, signInPlugin.id("sign-out"), (self) => {
 		const relays = self.registry(RelayedIdentities);
 		self.contribute(Http, {
@@ -23,7 +23,7 @@ export function serveSignOut(host: FacetHost<P4Principal>): void {
 					handler: async (request, ctx) => {
 						// Not public: Chord answered 401 to a request no authenticator recognized, so this one has a
 						// principal.
-						const principal = ctx.principal as P4Principal;
+						const principal = ctx.principal as PiRoamPrincipal;
 						if (principal.kind !== "person" || principal.signIn === undefined) {
 							throw forbidden("sign-in: only a signed-in person signs out");
 						}

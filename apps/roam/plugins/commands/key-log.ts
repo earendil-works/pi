@@ -6,7 +6,7 @@
 // document's root: it holds for the page, survives a reload of this plugin, and needs no state of the module. While it
 // is off the plugin contributes nothing (`undefined`), so the dispatcher builds no press's details for it.
 
-import { contribute, type FacetHost, type P4Principal } from "@earendil-works/pi-roam/v1";
+import { contribute, type FacetHost, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { type KeyDecision, KeyLog, type KeyLogValue } from "@earendil-works/pi-roam/v1/web/kit";
 import { commandsPlugin } from "./plugin.ts";
 
@@ -22,7 +22,7 @@ export function toggleKeyLog(): void {
 }
 
 /** Contributes the log to `KeyLog` from `host`'s page facet while the switch is on, following it as it flips. */
-export function contributeKeyLog(host: FacetHost<P4Principal>): void {
+export function contributeKeyLog(host: FacetHost<PiRoamPrincipal>): void {
 	contribute(host, commandsPlugin.id("key-log"), (self) => {
 		const log = self.writable<KeyLogValue | undefined>(current());
 		self.contribute(KeyLog, log);

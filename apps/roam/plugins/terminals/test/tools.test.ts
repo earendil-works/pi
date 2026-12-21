@@ -6,7 +6,12 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type Host, type P4Principal, type SessionId } from "@earendil-works/pi-roam/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	type Host,
+	type PiRoamPrincipal,
+	type SessionId,
+} from "@earendil-works/pi-roam/v1";
 import { withChordHost } from "@earendil-works/pi-roam/v1/worker";
 import type { HarnessTool } from "@earendil-works/pi-roam/v1/worker/harness";
 import { TerminalTools } from "../own.ts";
@@ -45,7 +50,7 @@ function stubTerminal(output: string, lose: number) {
 		},
 	};
 	// The stand-in answers only what the tools read of it.
-	const host = { root: (fn: (scope: unknown) => Promise<unknown>) => fn(ctx) } as unknown as Host<P4Principal>;
+	const host = { root: (fn: (scope: unknown) => Promise<unknown>) => fn(ctx) } as unknown as Host<PiRoamPrincipal>;
 	return { calls, host };
 }
 
@@ -70,7 +75,7 @@ const tool = (name: string): HarnessTool =>
 	terminalTools(SESSION, async () => undefined).find((each) => each.name === name)!;
 
 /** Runs `name` with `args` once in `host`, as a run of the call `api` scopes. */
-const run = (name: string, args: object, api: object, host: Host<P4Principal>) =>
+const run = (name: string, args: object, api: object, host: Host<PiRoamPrincipal>) =>
 	tool(name).execute(args as never, api as never, withChordHost(host, context)) as Promise<{
 		structuredOutput: { output: string };
 	}>;

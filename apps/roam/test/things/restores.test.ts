@@ -19,7 +19,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	isChordError,
-	type P4Principal,
+	type PiRoamPrincipal,
 	plugin,
 	type Reference,
 	type Source,
@@ -68,10 +68,10 @@ const board = (name = "b") => store.make({ kind: Board.name, name, workspace: pi
 /** Runs `fn` with the board `thing` in Pi held by Pi's owner. */
 async function holdingBoard<T>(
 	thing: ThingId,
-	fn: (board: Reference<typeof Board.contract>, ctx: Ctx<P4Principal>) => Promise<T>,
+	fn: (board: Reference<typeof Board.contract>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 ): Promise<T> {
 	const owner = await store.machineOwner({}, context);
-	const principal: P4Principal = { kind: "person", person: owner.person, name: owner.name };
+	const principal: PiRoamPrincipal = { kind: "person", person: owner.person, name: owner.name };
 	return w.host.root(async (ctx) => fn(await ctx.get(Board.contract, { workspace: pi, thing }), ctx), context, {
 		principal,
 	});

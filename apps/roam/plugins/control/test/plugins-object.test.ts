@@ -20,8 +20,8 @@ import {
 	defineFacet,
 	type HostFailures,
 	isChordError,
-	type P4Principal,
 	type PageError,
+	type PiRoamPrincipal,
 	type PluginMarks,
 	type PluginRow,
 	type PluginsPolicy,
@@ -184,7 +184,7 @@ function base(supervised = false, check: StartCheck = { kind: "ready" }) {
 
 let w: World;
 let b: ReturnType<typeof base>;
-let owner: P4Principal;
+let owner: PiRoamPrincipal;
 
 /** The world over `b`, and its owner. */
 async function start(): Promise<void> {
@@ -219,7 +219,7 @@ function observers(): Record<string, number> {
 describe("pi.control.plugins", () => {
 	it("is the owner's: every other person, an agent and the server are refused", async () => {
 		const leo = await person(w, { name: "Leo" }, context);
-		const refused = async (principal: P4Principal) => {
+		const refused = async (principal: PiRoamPrincipal) => {
 			await assert.rejects(
 				w.host.root((ctx) => ctx.get(ControlPlugins, {}, { readyTimeout: 500 }), context, { principal }),
 				(error) => isChordError(error) && error.code === "forbidden",

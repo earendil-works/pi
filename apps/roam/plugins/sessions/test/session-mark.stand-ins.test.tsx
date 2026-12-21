@@ -12,7 +12,7 @@ import {
 	type Attention,
 	BACKGROUND_CONTEXT as context,
 	type Host,
-	type P4Principal,
+	type PiRoamPrincipal,
 	plugin,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
@@ -149,7 +149,7 @@ function markIn(list: string, id: string): { status: string; name: string | null
 }
 
 /** Counts `host`'s reads of the components' registry from now on. */
-function countReads(host: Host<P4Principal>): { readonly reads: number } {
+function countReads(host: Host<PiRoamPrincipal>): { readonly reads: number } {
 	const counted = { reads: 0 };
 	const registry = host.registry.bind(host);
 	host.registry = ((type: unknown, ctx: Parameters<typeof registry>[1]) => {

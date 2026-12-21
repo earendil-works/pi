@@ -52,7 +52,7 @@ import Testing
 		#expect(Pi.ID.local(name: "dev").name == "dev")
 	}
 
-	@Test func aNameIsP4s() {
+	@Test func aNameIsPiRoams() {
 		for name in ["default", "dev", "a-1_b", "0", String(repeating: "a", count: 32)] {
 			#expect(Pi.isPiName(name), "\(name)")
 		}
@@ -68,7 +68,7 @@ import Testing
 				== .socket(dataDirectory: URL(filePath: "/Users/x/Library/Application Support/Pi/pis/dev/")))
 	}
 
-	@Test func theCommandThatStartsItIsP4ByName() {
+	@Test func theCommandThatStartsItIsPiRoamByName() {
 		#expect(Pi.ID.defaultPi.command == "pi-roam")
 		#expect(Pi.ID.local(name: "dev").command == "pi-roam --pi dev")
 		#expect(Pi.ID.local(name: "a-1_b").command == "pi-roam --pi a-1_b")

@@ -13,7 +13,7 @@ import {
 	type Ctx,
 	isLoopback,
 	type JsonValue,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Static,
 	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
@@ -169,7 +169,7 @@ function httpsReturn(method: string, browserOrigin: string | undefined, returns:
 }
 
 /** The address of HTTP MCP server `server`: refused for a program, and for clear text off this machine. */
-async function addressOf(server: McpServerId, ctx: Ctx<P4Principal>): Promise<string> {
+async function addressOf(server: McpServerId, ctx: Ctx<PiRoamPrincipal>): Promise<string> {
 	const stored = await (await ctx.get(McpStore, {})).servers.get(server, ctx);
 	if (stored?.transport?.kind !== "http") throw new Refusal("Only an MCP server with a web address signs in.");
 	const { url } = stored.transport;

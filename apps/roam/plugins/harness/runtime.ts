@@ -20,7 +20,7 @@ import {
 	epochPlus,
 	forbidden,
 	invalid,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type RegistryValue,
 	ResetEntry,
 	reportError,
@@ -108,7 +108,7 @@ type Opened = {
 const ENDING = new Error("harness: the worker is ending");
 
 /** The harness object's setup (`contribute(host, harnessPlugin.id("runtime"), harnessRuntime)`). */
-export function harnessRuntime(self: StoreSelf<P4Principal>): void {
+export function harnessRuntime(self: StoreSelf<PiRoamPrincipal>): void {
 	const runtime = self.registry(WorkerRuntime);
 	const parts = self.registry(ThingHarnessParts);
 	const interfaces = self.registry(InterfaceHarnessParts);

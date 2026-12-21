@@ -15,7 +15,7 @@ import {
 	type FollowObserver,
 	invalid,
 	type OrderedMember,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginRow,
 	type PluginRowKey,
 	type Schema,
@@ -66,7 +66,7 @@ const PluginLists = controlPlugin.local("plugin-lists", {
 const PLUGIN_ROWS_WINDOW = 200;
 
 /** Serves `pi.control.plugins` and its lists' source on `host`. */
-export function servePluginsObject(host: FacetHost<P4Principal>): void {
+export function servePluginsObject(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(PluginLists, (_params, self) => {
 		const runtime = self.registry(ServerRuntime);
 		const view = () => runtime.value.plugins;

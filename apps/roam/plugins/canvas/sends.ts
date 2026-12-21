@@ -16,7 +16,7 @@ import {
 	type Host,
 	invalid,
 	type KindName,
-	type P4Principal,
+	type PiRoamPrincipal,
 	sessionOf,
 	until,
 	type Watchable,
@@ -31,7 +31,7 @@ import { messages } from "./messages.ts";
 /** Where a send goes and what it reads: the board as its caller sees it, and the objects the kind's factory got. */
 export type SendTarget = {
 	/** The server's host: the send is delivered as the server, which alone `SessionControl` admits. */
-	readonly host: Pick<Host<P4Principal>, "root">;
+	readonly host: Pick<Host<PiRoamPrincipal>, "root">;
 	readonly workspace: WorkspaceId;
 	readonly board: BoardId;
 	/** What the caller gets where they see the board (`Gives`' answers): whether it lives there, and its name. */
@@ -49,7 +49,7 @@ export type SendTarget = {
 export async function sent(
 	{ host, workspace, board, given, place }: SendTarget,
 	{ region, note, requestId }: SendArgsV4,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<null> {
 	const principal = ctx.principal;
 	if (principal?.kind !== "person") throw forbidden("canvas: only a person sends a selection");

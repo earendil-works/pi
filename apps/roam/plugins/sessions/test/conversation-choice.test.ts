@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	until,
 } from "@earendil-works/pi-roam/v1";
@@ -34,10 +34,10 @@ const model = (id: string) => ({
 
 /** Runs `fn` with `principal` holding conversation `conversation`'s choice in `session`. */
 function choiceOf<T>(
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	session: Parameters<SessionsServer["agentOf"]>[0],
 	conversation: ConversationKey,
-	fn: (held: Reference<typeof ConversationChoice>, ctx: Ctx<P4Principal>) => Promise<T>,
+	fn: (held: Reference<typeof ConversationChoice>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 ): Promise<T> {
 	return s.n.host.root(async (ctx) => fn(await ctx.get(ConversationChoice, { session, conversation }), ctx), context, {
 		principal,

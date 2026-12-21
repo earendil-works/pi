@@ -8,7 +8,7 @@ import {
 	nul,
 	obj,
 	opt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Static,
 	str,
 	TypedPath,
@@ -33,7 +33,7 @@ export async function placeOf(
 	here: SessionObjects["here"],
 	to: NonNullable<PlaceInput>,
 	now: Location | null,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<{ readonly location: LocationInput; readonly name: string }> {
 	// A list: followed for one look, then let go.
 	const watch = await (await ctx.get(Machines, { workspace: here.info.value.workspace })).machines.watch(ctx);

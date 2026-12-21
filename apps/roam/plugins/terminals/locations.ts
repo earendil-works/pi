@@ -2,7 +2,7 @@
 // Read as the caller, who is present in the session. A person's terminal opens where a conversation works; an agent's
 // on a machine one of the session's conversations works on.
 
-import { type Ctx, forbidden, type P4Principal, type SessionId, until } from "@earendil-works/pi-roam/v1";
+import { type Ctx, forbidden, type PiRoamPrincipal, type SessionId, until } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import type { ConversationKey, Location } from "@earendil-works/pi-roam/v1/harness";
 import { callerKey, SessionAccess } from "@earendil-works/pi-roam/v1/server";
@@ -19,9 +19,9 @@ export type SessionLocations = {
 };
 
 /** Where `session`'s conversations work, read as the caller of `ctx`. */
-export async function sessionLocations(session: SessionId, ctx: Ctx<P4Principal>): Promise<SessionLocations> {
+export async function sessionLocations(session: SessionId, ctx: Ctx<PiRoamPrincipal>): Promise<SessionLocations> {
 	// The principal of a call that reached an admitted object.
-	const principal = ctx.principal as P4Principal;
+	const principal = ctx.principal as PiRoamPrincipal;
 	const access = await ctx.get(SessionAccess, { session, callerKey: callerKey(principal) });
 	try {
 		const answer = await until(access.answer, (value) => value !== undefined, ctx);

@@ -19,7 +19,7 @@ import { fileURLToPath } from "node:url";
 import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	until,
 	withTicks,
@@ -66,7 +66,7 @@ let files: McpFilesId;
 
 beforeEach(async () => {
 	dir = await realpath(await mkdtemp(join(tmpdir(), "p4-mcp-file-sign-in-")));
-	const runtime: PluginFacet<P4Principal> = {
+	const runtime: PluginFacet<PiRoamPrincipal> = {
 		name: "pi.server",
 		facet: defineFacet((host) => {
 			// This Pi's mcp.json, absent (`standInConfig`): `McpStore` fences its keeper's writes by it.

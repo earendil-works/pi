@@ -12,7 +12,7 @@ import {
 	contribute,
 	type FacetHost,
 	isChordError,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	SessionId,
 	type Static,
@@ -27,7 +27,7 @@ import { CLOSE_ACCESS, CLOSE_FORBIDDEN, CLOSE_GONE, CLOSE_RESTART } from "./sock
 import { Viewer } from "./viewer.ts";
 
 /** Serves the attach socket on `host`. */
-export function serveAttach(host: FacetHost<P4Principal>): void {
+export function serveAttach(host: FacetHost<PiRoamPrincipal>): void {
 	contribute(host, terminalsPlugin.id("attach"), (self) => {
 		const running = self.registry(RunningTerminalsRegistry);
 		self.contribute(Http, {

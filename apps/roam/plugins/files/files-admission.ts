@@ -10,7 +10,7 @@ import {
 	allow,
 	constant,
 	deny,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Watchable,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
@@ -22,7 +22,7 @@ import type { FilesAdmitted } from "./contract.ts";
 /** The admission of `Files`, `FolderListing` and `FileShown`: a person, with their access (see the file's head). */
 export function admitFiles(
 	params: { readonly workspace: WorkspaceId; readonly machine: MachineId },
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	self: AdmitSelf,
 ): Watchable<Admission<FilesAdmitted>> {
 	const caller = callerOfPrincipal(principal);

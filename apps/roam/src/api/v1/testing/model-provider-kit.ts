@@ -8,7 +8,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	type Host,
 	type InterfaceRef,
-	type P4Principal,
+	type PiRoamPrincipal,
 	until,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
@@ -23,11 +23,11 @@ import { ModelRows } from "@earendil-works/pi-roam/v1/server/providers";
 import { within } from "./waits.ts";
 
 /** A person, as the kit's cases hold the provider. */
-type Person = Extract<P4Principal, { kind: "person" }>;
+type Person = Extract<PiRoamPrincipal, { kind: "person" }>;
 
 /** A provider under test: the host it lives on, where, its kind's contract, and who holds it. */
 export type ModelProviderUnderTest = {
-	readonly host: Pick<Host<P4Principal>, "root">;
+	readonly host: Pick<Host<PiRoamPrincipal>, "root">;
 	/** Its kind, implementing `ModelProviderV5`: the cases hold the provider through its contract. */
 	readonly Kind: { readonly contract: Contract };
 	readonly workspace: WorkspaceId;
@@ -39,7 +39,7 @@ export type ModelProviderUnderTest = {
 	/** A person not let in on it. */
 	readonly outsider: Person;
 	/** A session's agents there (Use). */
-	readonly agent: Extract<P4Principal, { kind: "worker" }>;
+	readonly agent: Extract<PiRoamPrincipal, { kind: "worker" }>;
 	/**
 	 * What a request of a provider whose auth is per model names (`ModelProviderV5`): a model it offers and the revision
 	 * of its definition now. Given for a configured provider; none for one that answers `authorize({})`.
@@ -93,7 +93,7 @@ export function modelProviderCases(name: string, setup: (t: TestContext) => Prom
 	describe(`${name}: ModelProviderV3's contract`, () => {
 		it("shows everyone let in when its models were last refreshed, and alike whether they have a live catalog", async (t) => {
 			const under = await setup(t);
-			const catalogOf = (principal: P4Principal) =>
+			const catalogOf = (principal: PiRoamPrincipal) =>
 				holding(under, principal, async (ref) => ref.modelsRefreshedAt.value.kind !== "none");
 			// A refresh may move the time between two reads; whether there is a catalog to refresh never changes.
 			const live = await catalogOf(under.maker);
@@ -179,7 +179,7 @@ export function modelProviderCases(name: string, setup: (t: TestContext) => Prom
 /** Runs `fn` with `under`'s provider held by `principal`, through its kind's contract. */
 function holding<T>(
 	under: ModelProviderUnderTest,
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	fn: (ref: InterfaceRef<typeof ModelProviderV5>) => Promise<T>,
 ): Promise<T> {
 	const { host, Kind, workspace, provider } = under;

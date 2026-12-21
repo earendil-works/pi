@@ -10,7 +10,7 @@ import {
 	type FacetHost,
 	forbidden,
 	type JsonValue,
-	type P4Principal,
+	type PiRoamPrincipal,
 	reportError,
 	until,
 } from "@earendil-works/pi-roam/v1";
@@ -21,7 +21,7 @@ import { MentionExpanders } from "./contract.worker.ts";
 import { expandAt } from "./expansion.ts";
 
 /** Serves `Mentions` on the session's worker. */
-export function serveMentions(host: FacetHost<P4Principal>): void {
+export function serveMentions(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(
 		Mentions,
 		({ conversation }, _principal, _admitted, self) => {

@@ -10,7 +10,7 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	isChordError,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	until,
 	withCancel,
@@ -36,8 +36,8 @@ afterEach(() => done(w));
 
 /** Runs `fn` with `MachineTerminals` of This device, reached from Pi, held as `who`. */
 function onDevice<T>(
-	who: P4Principal,
-	fn: (terminals: Reference<typeof MachineTerminals>, ctx: Ctx<P4Principal>) => Promise<T>,
+	who: PiRoamPrincipal,
+	fn: (terminals: Reference<typeof MachineTerminals>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 ): Promise<T> {
 	return w.server.host.root(
 		async (ctx) => fn(await ctx.get(MachineTerminals, { workspace: w.pi, machine: w.device }), ctx),

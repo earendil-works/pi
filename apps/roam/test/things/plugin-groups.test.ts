@@ -5,7 +5,7 @@ import { it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	type Source,
 	until,
@@ -17,7 +17,7 @@ import { world } from "./world.ts";
 
 it("clears unverified roster memberships on restart without the roster plugin", async () => {
 	const source = { plugin: ids.plugin("test.rosters"), provider: "test", scope: "first" };
-	const plugin: PluginFacet<P4Principal> = {
+	const plugin: PluginFacet<PiRoamPrincipal> = {
 		name: source.plugin,
 		facet: defineFacet((_host, self) => self.contribute(PluginGroupSources, { kind: "verified", source })),
 	};

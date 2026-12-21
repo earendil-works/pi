@@ -22,7 +22,7 @@ import {
 	type NativeWatchable,
 	obj,
 	ordered,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Problem,
 	type Reference,
 	reportError,
@@ -127,7 +127,7 @@ const LISTED: Listing = { kind: "listed" };
 const PASS_MS = 60_000;
 
 /** Serves `RadiusSync` on `host`. */
-export function serveSync(host: FacetHost<P4Principal>): void {
+export function serveSync(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(RadiusSync, (_params, self) => {
 		const synced = self.document(Synced);
 		const listing = self.writable<LastListing>(NOT_LISTED);
@@ -150,7 +150,7 @@ export function serveSync(host: FacetHost<P4Principal>): void {
 		self.onLive((ctx) => sync.run(ctx));
 		const lock = accountLock(self);
 		/** Writes the sync's switch, refused at its commit while device policy's lock keeps it as it is. */
-		const writeOn = (on: boolean, ctx: Ctx<P4Principal>) =>
+		const writeOn = (on: boolean, ctx: Ctx<PiRoamPrincipal>) =>
 			self.tx(async (tx) => {
 				const draft = await tx.draft(synced);
 				const from = draft.on;
@@ -234,7 +234,7 @@ export type SyncParts = {
 	/** Whether Pi may follow the listing: no lock on the account being applied or held closed (`effectsOpen`). */
 	readonly open: Watchable<boolean>;
 	/** The server id This device's agent is enrolled with, read now (`null`: none): never a Radius machine. */
-	readonly thisDevice: (context: Ctx<P4Principal>) => Promise<string | null>;
+	readonly thisDevice: (context: Ctx<PiRoamPrincipal>) => Promise<string | null>;
 };
 
 /** What a failed listing that is no problem of the plugin's says. */
@@ -266,7 +266,7 @@ export class MachineSync {
 	}
 
 	/** Passes until the object ends: one now, then one a minute or when woken. */
-	async run(ctx: Ctx<P4Principal>): Promise<void> {
+	async run(ctx: Ctx<PiRoamPrincipal>): Promise<void> {
 		try {
 			for (;;) {
 				const done = this.#next;
@@ -291,7 +291,7 @@ export class MachineSync {
 	}
 
 	/** Waits until the next pass is due, or the sync is woken; rejects when the object ends. */
-	async #rest(ctx: Ctx<P4Principal>): Promise<void> {
+	async #rest(ctx: Ctx<PiRoamPrincipal>): Promise<void> {
 		try {
 			await sleep(this.#parts.passMs, withAbortSignal(this.#round.signal, ctx));
 		} catch (error) {
@@ -300,7 +300,7 @@ export class MachineSync {
 	}
 
 	/** Makes machine `server`, listed now, in Pi unless a thing of it is there: one deleted by hand comes back. */
-	add(server: string, context: Ctx<P4Principal>): Promise<void> {
+	add(server: string, context: Ctx<PiRoamPrincipal>): Promise<void> {
 		return this.#line.run(async () => {
 			const now = this.#parts.access.value;
 			if (now === undefined) throw radiusError(messages.message("notSignedIn"), "");
@@ -326,7 +326,7 @@ export class MachineSync {
 	async made(
 		thing: RadiusMachineId,
 		input: Static<typeof RadiusMachineInput>,
-		context: Ctx<P4Principal>,
+		context: Ctx<PiRoamPrincipal>,
 	): Promise<void> {
 		if (this.#entryOf(input.server) !== undefined) return;
 		const { server, organization, name } = input;
@@ -334,14 +334,14 @@ export class MachineSync {
 	}
 
 	/** Thing `thing` of machine `server` was deleted: forgotten when the sync deleted it, else remembered as by hand. */
-	async gone(thing: RadiusMachineId, server: string, context: Ctx<P4Principal>): Promise<void> {
+	async gone(thing: RadiusMachineId, server: string, context: Ctx<PiRoamPrincipal>): Promise<void> {
 		const entry = this.#entryOf(server);
 		if (entry === undefined || entry.place.kind === "deleted" || entry.place.thing !== thing) return;
 		await this.write(server, entry.place.kind === "going" ? undefined : { ...entry, place: DELETED }, context);
 	}
 
 	/** Changes machine `server`'s entry to `entry` (`undefined`: forgotten). */
-	write(server: string, entry: Entry | undefined, context: Ctx<P4Principal>): Promise<void> {
+	write(server: string, entry: Entry | undefined, context: Ctx<PiRoamPrincipal>): Promise<void> {
 		return this.#parts.synced.change((draft) => {
 			if (entry === undefined) delete draft.machines[server];
 			else draft.machines[server] = entry;
@@ -352,7 +352,7 @@ export class MachineSync {
 	 * One pass: the listing, This device's agent (read after it: an agent enrolled while the listing was asked for is
 	 * known by then, its install waited for), then Pi following the listing while the sync is on.
 	 */
-	#pass(context: Ctx<P4Principal>): Promise<void> {
+	#pass(context: Ctx<PiRoamPrincipal>): Promise<void> {
 		return this.#line.run(async () => {
 			const now = this.#parts.access.value;
 			if (now === undefined) this.#parts.listing.set(NOT_LISTED);
@@ -368,7 +368,7 @@ export class MachineSync {
 	 * tells splices); `undefined` when it failed, or when the Pi signed in again (or out) while it listed: that answer,
 	 * or its failure, is the access before's, kept nowhere (the change's own pass lists again).
 	 */
-	async #list(now: RadiusAccessValue, context: Ctx<P4Principal>): Promise<readonly ListedMachine[] | undefined> {
+	async #list(now: RadiusAccessValue, context: Ctx<PiRoamPrincipal>): Promise<readonly ListedMachine[] | undefined> {
 		const answered = await this.#parts.api.list(context).then(
 			(machines) => ({ kind: "listed", organization: now.organization, machines }) as const,
 			(error: unknown) => ({ kind: "failed", problem: problemOf(error, FAILED) }) as const,
@@ -386,7 +386,7 @@ export class MachineSync {
 		machines: readonly ListedMachine[],
 		organization: string,
 		here: string | null,
-		context: Ctx<P4Principal>,
+		context: Ctx<PiRoamPrincipal>,
 	): Promise<void> {
 		const listed = new Set<string>();
 		for (const machine of machines) {
@@ -415,7 +415,7 @@ export class MachineSync {
 	 * Forgets machine `server`, gone from Radius or This device: the memory of a hand delete goes with it; a thing goes
 	 * (its `deleted` forgets it).
 	 */
-	async #forget(server: string, entry: Entry, context: Ctx<P4Principal>): Promise<void> {
+	async #forget(server: string, entry: Entry, context: Ctx<PiRoamPrincipal>): Promise<void> {
 		if (entry.place.kind === "deleted") await this.write(server, undefined, context);
 		else await this.#remove(server, entry, entry.place.thing, context);
 	}
@@ -429,7 +429,7 @@ export class MachineSync {
 	}
 
 	/** Makes machine `input` in Pi, keeping its entry; a failure is reported, the next pass tries again. */
-	async #make(input: Static<typeof RadiusMachineInput>, context: Ctx<P4Principal>): Promise<void> {
+	async #make(input: Static<typeof RadiusMachineInput>, context: Ctx<PiRoamPrincipal>): Promise<void> {
 		try {
 			await this.#makeInPi(input, () => this.#following(), context);
 		} catch (error) {
@@ -448,7 +448,7 @@ export class MachineSync {
 	async #makeInPi(
 		input: Static<typeof RadiusMachineInput>,
 		may: () => boolean,
-		context: Ctx<P4Principal>,
+		context: Ctx<PiRoamPrincipal>,
 	): Promise<void> {
 		const { things } = this.#parts;
 		const { server, organization, name } = input;
@@ -469,7 +469,7 @@ export class MachineSync {
 		entry: Entry,
 		thing: RadiusMachineId,
 		name: string,
-		context: Ctx<P4Principal>,
+		context: Ctx<PiRoamPrincipal>,
 	): Promise<void> {
 		const { things } = this.#parts;
 		const now = await things.nameOf({ thing }, context);
@@ -483,7 +483,7 @@ export class MachineSync {
 	 * Deletes thing `thing` of machine `server`, gone from Radius; stopped while its going was written (see
 	 * `#following`), its entry is put back as it was while it still says that going, and a later pass deletes it.
 	 */
-	async #remove(server: string, entry: Entry, thing: RadiusMachineId, context: Ctx<P4Principal>): Promise<void> {
+	async #remove(server: string, entry: Entry, thing: RadiusMachineId, context: Ctx<PiRoamPrincipal>): Promise<void> {
 		await this.write(server, { ...entry, place: { kind: "going", thing } }, context);
 		if (!this.#following()) {
 			// Put back only the going this pass wrote: a hand deletion told meanwhile (`gone`) stands.

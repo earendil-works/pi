@@ -27,7 +27,7 @@ import { HostProvider, useHost } from "@earendil-works/chord/react";
 import { startPage } from "@earendil-works/chord/web";
 import * as ElanorMarkdown from "@earendil-works/elanor-markdown/react";
 import * as Elanor from "@earendil-works/elanor-react";
-import type { ConnectionState, Host, P4Principal } from "@earendil-works/pi-roam/v1";
+import type { ConnectionState, Host, PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
 import type { ReactNode } from "react";
@@ -178,14 +178,14 @@ if (!("navigation" in window)) {
 /** Starts the page signed in with `token`: what its link and its Sign out use, whatever storage keeps later. */
 function start(token: string): void {
 	const reports = pagePluginReports();
-	const host = Promise.withResolvers<Host<P4Principal>>();
+	const host = Promise.withResolvers<Host<PiRoamPrincipal>>();
 	ERRORS.connect(sendOnHost(host.promise));
 	// Every report goes to the console but what concerns a plugin turned off (`quiet-reports.ts`).
 	const quiet = new QuietReports((error) => {
 		console.error("chord page:", error);
 		if (error.kind === "plugins") reports.failed(error.failed);
 	});
-	void startPage<P4Principal>({
+	void startPage<PiRoamPrincipal>({
 		connect: () =>
 			new WebSocket(`${location.origin.replace(/^http/, "ws")}/chord`, [LINK_PROTOCOL, `${TOKEN_PROTOCOL}${token}`]),
 		canRetry: () => stillSignedIn(token),

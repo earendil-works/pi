@@ -22,10 +22,10 @@ import {
 	Locate,
 	LocateAnswer,
 	NOT_ASKED,
-	type P4Principal,
 	type Party,
 	type PersonId,
 	PI_WORKSPACE,
+	type PiRoamPrincipal,
 	type Reference,
 	type Role,
 	type SessionId,
@@ -138,7 +138,7 @@ describe("Locate, served by the World", () => {
 		const party: Party = { kind: "person", person: id };
 		for (const workspace of workspaces)
 			await store.setRole({ workspace, party, role: "editor", source: BY, by: BY }, context);
-		return { id, party, principal: { kind: "person", person: id, name } as P4Principal };
+		return { id, party, principal: { kind: "person", person: id, name } as PiRoamPrincipal };
 	}
 
 	/** Sets `party`'s row at `workspace` to `role`. */
@@ -146,7 +146,7 @@ describe("Locate, served by the World", () => {
 		store.setRole({ workspace, party, role, source: BY, by: BY }, context);
 
 	/** Where `target` sits as `principal` sees it now (`denied` when the hold is). */
-	function located(principal: P4Principal, target: Target): Promise<LocateAnswer | typeof REFUSED> {
+	function located(principal: PiRoamPrincipal, target: Target): Promise<LocateAnswer | typeof REFUSED> {
 		return locating(principal, target, async (ref) => ref.located.value);
 	}
 
@@ -155,7 +155,7 @@ describe("Locate, served by the World", () => {
 
 	/** Runs `fn` as `principal` holding `Locate` of `target`; a denied hold answers `denied`. */
 	function locating<T>(
-		principal: P4Principal,
+		principal: PiRoamPrincipal,
 		{
 			workspace,
 			thing = NOT_ASKED.thing,
@@ -163,7 +163,7 @@ describe("Locate, served by the World", () => {
 			group = NOT_ASKED.group,
 			under = NOT_ASKED.under,
 		}: Target,
-		fn: (ref: Reference<typeof Locate>, ctx: Ctx<P4Principal>) => Promise<T>,
+		fn: (ref: Reference<typeof Locate>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 	): Promise<T | typeof REFUSED> {
 		return w.host
 			.root(
@@ -357,7 +357,7 @@ describe("Locate, served by the World", () => {
 		);
 		const redeemed = await store.redeemInvite({ link, name: "Kim" }, context);
 		assert.ok(redeemed.kind === "made");
-		const kim: P4Principal = { kind: "person", person: redeemed.person, name: "Kim" };
+		const kim: PiRoamPrincipal = { kind: "person", person: redeemed.person, name: "Kim" };
 		assert.equal(rowOf(await located(kim, { workspace: deploy, person: owner }))?.owner, true);
 		// Anyone with a role there sees the people list: Ann's row too.
 		assert.equal(rowOf(await located(kim, { workspace: deploy, person: ann.id }))?.name, "Ann");
@@ -528,7 +528,7 @@ describe("Locate, served by the World", () => {
 		assert.equal((await located(ann.principal, { workspace: team, person: leo.id })).kind, "denied");
 		// The owner too: through a group ended here nobody is present here.
 		const owner = (await store.machineOwner({}, context)).person;
-		const asOwner: P4Principal = { kind: "person", person: owner, name: "Owner" };
+		const asOwner: PiRoamPrincipal = { kind: "person", person: owner, name: "Owner" };
 		assert.equal((await located(asOwner, { workspace: team, person: leo.id })).kind, "denied");
 	});
 
@@ -577,7 +577,7 @@ describe("Locate, served by the World", () => {
 	// Astra, ERNDL-1273 round 3 (must): the server sees a group's members in Group, so Locate finds them for it too.
 	it("locates a group-only member for the server as Group shows it the members", async () => {
 		const { team, kids, leo } = await throughKids();
-		const server: P4Principal = { kind: "server" };
+		const server: PiRoamPrincipal = { kind: "server" };
 		const members = await w.host.root(
 			async (ctx) => {
 				const ref = await ctx.get(Group, { group: kids }, { readyTimeout: 500 });
@@ -610,7 +610,7 @@ describe("Locate, served by the World", () => {
 		const leo = await person("Leo");
 		await store.addToGroup({ group: kids, person: leo.id, source: { kind: "manual" } }, context);
 		const owner = (await store.machineOwner({}, context)).person;
-		const asOwner: P4Principal = { kind: "person", person: owner, name: "Owner" };
+		const asOwner: PiRoamPrincipal = { kind: "person", person: owner, name: "Owner" };
 		return { org, family, room, ann, bob, kids, leo, asOwner };
 	}
 
@@ -656,7 +656,7 @@ describe("Locate, served by the World", () => {
 		// A session's agents: only where they manage it, as `Group` admits them.
 		const lab = await plain(family, "Lab");
 		const agent: Party = { kind: "agent", session: sessionOf(lab) };
-		const worker: P4Principal = { kind: "worker", session: sessionOf(lab) };
+		const worker: PiRoamPrincipal = { kind: "worker", session: sessionOf(lab) };
 		await give(family, agent, "editor");
 		assert.equal((await located(worker, { workspace: family, group: kids })).kind, "denied");
 		await give(family, agent, "admin");
@@ -860,7 +860,7 @@ describe("Locate, served by the World", () => {
 		const lab = await plain(team, "Lab");
 		const agent: Party = { kind: "agent", session: sessionOf(lab) };
 		await store.setRole({ workspace: team, party: agent, role: "editor", source: BY, by: BY }, context);
-		const worker: P4Principal = { kind: "worker", session: sessionOf(lab) };
+		const worker: PiRoamPrincipal = { kind: "worker", session: sessionOf(lab) };
 		const crew = await store.makeWorkspaceGroup({ workspace: team, name: "Crew" }, context);
 		await give(team, { kind: "group", group: crew }, "editor");
 		const leo = await person("Leo");
@@ -952,7 +952,7 @@ describe("Locate of a fixed thing", () => {
 		await until(await w.host.registry(WorkspaceKinds, context), (kinds) => kinds.has(TestRoom.name), context);
 		const pi = (await store.workspaces.children.page({ parent: NO_PARENT }, 1, context)).items[0]!.workspace;
 		const id = await store.createPerson({ name: "Ada", madeBy: BY }, context);
-		const principal: P4Principal = { kind: "person", person: id, name: "Ada" };
+		const principal: PiRoamPrincipal = { kind: "person", person: id, name: "Ada" };
 		const room = await store.makeWorkspace(
 			{ kind: TestRoom.name, name: "Room", workspace: pi, input: {}, by: { kind: "person", person: id } },
 			context,

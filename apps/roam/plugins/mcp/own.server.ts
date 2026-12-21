@@ -11,7 +11,7 @@ import {
 	map,
 	obj,
 	opt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	unknown,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
@@ -54,7 +54,7 @@ export async function placedTransport(
 	transport: McpTransportInput,
 	workspace: WorkspaceId,
 	caller: Caller,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 	context: Context = ctx,
 ): Promise<McpTransport> {
 	if (transport.kind === "http") {

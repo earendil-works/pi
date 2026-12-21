@@ -17,8 +17,8 @@ import {
 	BACKGROUND_CONTEXT,
 	type Host,
 	isChordError,
-	type P4Principal,
 	type PageErrorKind,
+	type PiRoamPrincipal,
 } from "@earendil-works/pi-roam/v1";
 import {
 	PAGE_COMPONENTS_MAX,
@@ -218,7 +218,7 @@ const MINUTE = 60_000;
  * Sends `report` on `host`'s page link as soon as the page has its host; a refusal (a page signed in as no person) is
  * dropped, any other failure said on the console.
  */
-export function sendOnHost(host: Promise<Host<P4Principal>>): (report: PageErrorsReport) => void {
+export function sendOnHost(host: Promise<Host<PiRoamPrincipal>>): (report: PageErrorsReport) => void {
 	return (report) =>
 		void host.then((ready) =>
 			ready

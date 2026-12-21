@@ -15,7 +15,7 @@ import {
 	keyed,
 	method,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Schema,
 	type Self,
 	type StoreSelf,
@@ -51,7 +51,7 @@ export type ThingValueAt<T> = {
 	 * past its return. Refused `released` when the owner no longer serves this value, and `contract_mismatch` when it
 	 * serves another version of it (a method still running across a reload that changed the value).
 	 */
-	update(fn: (current: T) => T, ctx: Ctx<P4Principal>): Promise<null>;
+	update(fn: (current: T) => T, ctx: Ctx<PiRoamPrincipal>): Promise<null>;
 };
 
 /** A value per thing of kind `K` (see the file's head). */
@@ -59,20 +59,20 @@ export type ThingValue<K extends ThingKind, T extends JsonValue> = {
 	/** `<plugin>.<short>`: its owner's name and its document's. */
 	readonly name: string;
 	/** In a factory only: thing `thing`'s value, pinned (loaded before the object goes live) while the object lives. */
-	at(self: Self<P4Principal>, thing: IdOf<K>): ThingValueAt<T>;
+	at(self: Self<PiRoamPrincipal>, thing: IdOf<K>): ThingValueAt<T>;
 	/**
 	 * Writes thing `thing`'s first value, `value`, in one transaction of the value's owner: what a kind's `making` gives
 	 * a thing from its input, before the commit that makes it (a make that fails after it leaves a value its thing never
 	 * reads, retired with nothing). Server code only.
 	 */
-	start(thing: IdOf<K>, value: T, ctx: Ctx<P4Principal>): Promise<null>;
+	start(thing: IdOf<K>, value: T, ctx: Ctx<PiRoamPrincipal>): Promise<null>;
 	/** Its owner's contract and document, for `thingServer` (`serveThingValue`). */
 	readonly "~owner": ThingValueOwner;
 };
 
 /** A value of kind `K`'s things, of any type, as `thingServer`'s `values` takes it. */
 export type ValueOf<K extends { readonly contract: Contract; readonly "~interface"?: unknown }> = {
-	at(self: Self<P4Principal>, thing: IdOf<K>): unknown;
+	at(self: Self<PiRoamPrincipal>, thing: IdOf<K>): unknown;
 	readonly "~owner": ThingValueOwner;
 };
 
@@ -101,7 +101,7 @@ export type ThingValueStore = ReturnType<typeof makeStore>;
 type ThingValueWriter = {
 	readonly name: string;
 	readonly contract: ThingValueStore;
-	update(thing: ThingId, fn: (current: JsonValue) => JsonValue, ctx: Ctx<P4Principal>): Promise<null>;
+	update(thing: ThingId, fn: (current: JsonValue) => JsonValue, ctx: Ctx<PiRoamPrincipal>): Promise<null>;
 };
 
 /**
@@ -162,8 +162,8 @@ export function defineThingValue<K extends ThingKind, T extends JsonValue>(
  * Serves value `owner`'s owner on `host`: its document, its writer in `ThingValueWriters`, and `retire` for its kind's
  * `deleted` (`deletedWithValues`).
  */
-export function serveThingValue(host: FacetHost<P4Principal>, { name, Store, Values }: ThingValueOwner): void {
-	host.serve(Store, (_params, self: StoreSelf<P4Principal>) => {
+export function serveThingValue(host: FacetHost<PiRoamPrincipal>, { name, Store, Values }: ThingValueOwner): void {
+	host.serve(Store, (_params, self: StoreSelf<PiRoamPrincipal>) => {
 		const values = self.document(Values);
 		self.contribute(ThingValueWriters, {
 			name,

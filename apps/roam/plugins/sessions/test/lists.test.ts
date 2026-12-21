@@ -17,7 +17,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	isChordError,
 	MyMarks,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	type Selection,
 	SelectionList,
@@ -90,12 +90,12 @@ async function report(session: SessionId, { lastMessageAt, answeredAt, run = { k
 }
 
 /** Runs `fn` as `principal`. */
-function as<T>(principal: P4Principal, fn: (ctx: Ctx<P4Principal>) => Promise<T>): Promise<T> {
+function as<T>(principal: PiRoamPrincipal, fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>): Promise<T> {
 	return s.n.host.root(fn, context, { principal });
 }
 
 /** Selection `selection` under `workspace` held on screen `screen`, its list followed. */
-async function selection(ctx: Ctx<P4Principal>, selection: Selection, workspace: WorkspaceId, screen = "screen") {
+async function selection(ctx: Ctx<PiRoamPrincipal>, selection: Selection, workspace: WorkspaceId, screen = "screen") {
 	const ref = await ctx.get(SelectionList, { screen, selection: selection.name, workspace }, { readyTimeout: 500 });
 	(await ref.list.watch(ctx)).start(async () => {});
 	await until(ref.list, (list) => list !== undefined, within("the first page", ctx));
@@ -103,7 +103,7 @@ async function selection(ctx: Ctx<P4Principal>, selection: Selection, workspace:
 }
 
 /** `workspace`'s children held, followed. */
-async function children(ctx: Ctx<P4Principal>, workspace: WorkspaceId) {
+async function children(ctx: Ctx<PiRoamPrincipal>, workspace: WorkspaceId) {
 	const ref = await ctx.get(Workspace, { workspace }, { readyTimeout: 500 });
 	(await ref.children.watch(ctx)).start(async () => {});
 	await until(ref.children, (list) => list !== undefined, within("the children", ctx));
@@ -114,7 +114,7 @@ async function children(ctx: Ctx<P4Principal>, workspace: WorkspaceId) {
 function rowsOf(
 	ref: Reference<typeof SelectionList>,
 	ok: (rows: readonly SelectionRow[]) => boolean,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 	what = "the rows",
 ): Promise<readonly SelectionRow[]> {
 	return until(ref.list, (list) => ok(list.rows), within(what, ctx)).then((list) => list.rows);
@@ -125,7 +125,7 @@ async function childOf(
 	ref: Reference<typeof Workspace>,
 	workspace: WorkspaceId,
 	ok: (row: ChildRow | undefined) => boolean,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<ChildRow | undefined> {
 	const list = await until(
 		ref.children,
@@ -139,7 +139,7 @@ async function childOf(
 const rowKeys = (rows: readonly SelectionRow[]) => rows.map(({ row }) => row);
 
 /** Sets the caller's read mark on session `session` to `value`. */
-async function read(ctx: Ctx<P4Principal>, session: SessionId, value: number): Promise<void> {
+async function read(ctx: Ctx<PiRoamPrincipal>, session: SessionId, value: number): Promise<void> {
 	const marks = await ctx.get(MyMarks, {}, { readyTimeout: 500 });
 	await marks.set({ workspace: session, row: session, mark: ReadAt.name, value: ids.epochMs(value) }, ctx);
 }

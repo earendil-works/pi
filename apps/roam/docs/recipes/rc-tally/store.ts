@@ -1,6 +1,6 @@
 // The tally store: one row per tally, keyed by the thing's id (its name and links are the things layer's). Server code
 // of this plugin only: it checks no caller (the things layer admits them).
-import { eq, type FacetHost, int, method, obj, type P4Principal, queries, query } from "@earendil-works/pi-roam/v1";
+import { eq, type FacetHost, int, method, obj, type PiRoamPrincipal, queries, query } from "@earendil-works/pi-roam/v1";
 import { TallyId } from "./contract.ts";
 import { tallyPlugin } from "./plugin.ts";
 
@@ -28,7 +28,7 @@ const Rows = tallyPlugin.table("rows", {
 });
 
 /** Serves `TallyStore` on `host`. */
-export function serveStore(host: FacetHost<P4Principal>): void {
+export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(TallyStore, (_params, self) => {
 		const rows = self.table(Rows);
 		return {

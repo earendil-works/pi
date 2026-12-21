@@ -26,7 +26,7 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	idOf,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type SessionId,
 	sessionOf,
 	ThingsList,
@@ -582,14 +582,14 @@ function textOf(entry: EntryRecord): string {
 /** Runs `fn` with session `session`'s main conversation, as the machine's owner over a link signed in as them. */
 async function onMain<T>(
 	session: SessionId,
-	fn: (feed: Awaited<ReturnType<typeof mainOf>>, ctx: Ctx<P4Principal>) => Promise<T>,
+	fn: (feed: Awaited<ReturnType<typeof mainOf>>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 ): Promise<T> {
 	const client = await t.client(await machineOwner(t, context), context);
 	return client.root(async (ctx) => fn(await mainOf(session, ctx), ctx), context);
 }
 
 /** Session `session`'s main conversation, held in `ctx`, once its agent thing names it. */
-async function mainOf(session: SessionId, ctx: Ctx<P4Principal>) {
+async function mainOf(session: SessionId, ctx: Ctx<PiRoamPrincipal>) {
 	const things = await ctx.get(ThingsList, { workspace: session, kind: AgentKind.name, from: "" });
 	const [row] = (await until(things.list, (list) => list.rows.length > 0, within("A's row", ctx))).rows;
 	const agent = await ctx.get(AgentKind.contract, { workspace: session, thing: idOf(AgentKind, row!)! });

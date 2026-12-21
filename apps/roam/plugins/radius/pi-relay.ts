@@ -6,7 +6,7 @@
 // signed out the answer is `signedOut`, and while the listing can't be read (unreachable, failing, an answer of another
 // shape) `unreachable`.
 
-import { type Context, checkValue, contribute, type FacetHost, type P4Principal } from "@earendil-works/pi-roam/v1";
+import { type Context, checkValue, contribute, type FacetHost, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { PiRelays } from "@earendil-works/pi-roam/v1/server";
 import { RadiusAccountSignIn } from "./account-sign-in.ts";
 import { RadiusAccess, type RadiusAccessValue } from "./contract.server.ts";
@@ -15,7 +15,7 @@ import { radiusPlugin } from "./plugin.ts";
 import { listPis, type PiListing, signedInAs } from "./radius-api.ts";
 
 /** Contributes the Radius plugin's `PiRelay` on `host`. */
-export function servePiRelay(host: FacetHost<P4Principal>): void {
+export function servePiRelay(host: FacetHost<PiRoamPrincipal>): void {
 	contribute(host, radiusPlugin.id("pi-relay"), (self) => {
 		const signIn = self.get(RadiusAccountSignIn, {});
 		const access = self.registry(RadiusAccess);

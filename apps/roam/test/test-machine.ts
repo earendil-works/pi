@@ -11,7 +11,7 @@ import {
 	defineFacet,
 	editor,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	plugin,
 	str,
@@ -49,7 +49,7 @@ export const TestBox = testNames.thing("box", {
  * The box plugin's server facet: a box is ready, its label constant; reached, its host places every folder as asked
  * (`boxHost`), so a location on a box can be written.
  */
-export const BOXES: PluginFacet<P4Principal> = {
+export const BOXES: PluginFacet<PiRoamPrincipal> = {
 	name: "test-boxes",
 	facet: defineFacet((host) => {
 		thingServer(host, TestBox, {
@@ -99,7 +99,7 @@ const BOX_PROCESS = { write: () => {}, closeStdin: () => {}, close: () => {}, ex
  * The box plugin's worker facet: the box kind's environment, a stand-in naming the thing and the folder, and its
  * programs, each start recorded in `starts` (where it was asked to run).
  */
-export function boxEnvs(starts: BoxEnv[] = []): PluginFacet<P4Principal> {
+export function boxEnvs(starts: BoxEnv[] = []): PluginFacet<PiRoamPrincipal> {
 	return {
 		name: "test-boxes",
 		facet: defineFacet((_host, self) => {
@@ -206,7 +206,7 @@ export class BoxConnects {
  * The box plugin's server facet with a connector (`boxes`'s, as `boxes.contributed`): a box's status is the keeper's,
  * its `deleted` calls `machineGone`.
  */
-export function connectedBoxes(boxes: BoxConnects): PluginFacet<P4Principal> {
+export function connectedBoxes(boxes: BoxConnects): PluginFacet<PiRoamPrincipal> {
 	return {
 		name: "test-boxes",
 		facet: defineFacet((host) => {

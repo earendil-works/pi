@@ -15,7 +15,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	type EpochMs,
 	MyMarks,
-	type P4Principal,
+	type PiRoamPrincipal,
 	SelectionList,
 	type SelectionRowKey,
 	type SessionId,
@@ -46,7 +46,7 @@ const s = await sessionsServer(context, [LISTS], "none");
 const area = (parent: WorkspaceId, name: string) =>
 	s.n.things.makeWorkspace({ kind: TestArea.name, workspace: parent, name, input: {}, by: BY }, context);
 const team = await area(s.n.pi, "Team");
-const persons: P4Principal[] = [];
+const persons: PiRoamPrincipal[] = [];
 for (let i = 0; i < PERSONS; i++) persons.push(await s.n.person(`p${i}`, team));
 const project = await area(team, "p0");
 const level: SessionId[] = [];
@@ -87,7 +87,7 @@ const passes: number[] = [];
 /** What the passes answered, summed, so none is optimized away. */
 let unread = 0;
 await s.n.host.root(
-	async (ctx: Ctx<P4Principal>) => {
+	async (ctx: Ctx<PiRoamPrincipal>) => {
 		const active = await ctx.get(SelectionList, {
 			screen: "a",
 			selection: ActiveSessions.name,

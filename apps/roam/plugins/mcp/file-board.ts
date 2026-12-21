@@ -22,7 +22,7 @@ import {
 	method,
 	nul,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Presence,
 	SessionId,
 	type Static,
@@ -59,7 +59,7 @@ const FileBoard = mcpPlugin.local("file-board", {
 });
 
 /** Serves `McpFileReport`, `McpFileStatus` and the board behind them on `host`. */
-export function serveFileBoard(host: FacetHost<P4Principal>): void {
+export function serveFileBoard(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(FileReporters, (_params, self) => {
 		// The rows of the last change: a session's row kept while its incarnations are the same.
 		let last: BySession = {};
@@ -113,7 +113,7 @@ const ADMITTED: Admission<Record<string, never>> = allow({});
 const NO_ACCESS: Admission<never> = deny("mcp: no access to this session");
 
 /** `McpFileStatus`'s admission: a person let in on the session's agent thing (live), the server; no worker. */
-const reader: Admit<typeof McpFileStatus, P4Principal> = ({ session }, principal, self) => {
+const reader: Admit<typeof McpFileStatus, PiRoamPrincipal> = ({ session }, principal, self) => {
 	switch (principal.kind) {
 		case "server":
 			return constant(ADMITTED);
@@ -131,7 +131,7 @@ const reader: Admit<typeof McpFileStatus, P4Principal> = ({ session }, principal
  * `previous` where its incarnations are the same.
  */
 export function bySession(
-	references: readonly Presence<typeof McpFileReport, P4Principal>[],
+	references: readonly Presence<typeof McpFileReport, PiRoamPrincipal>[],
 	previous: BySession,
 ): BySession {
 	const grouped = new Map<SessionId, string[]>();

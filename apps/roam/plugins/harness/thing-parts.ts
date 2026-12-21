@@ -6,13 +6,13 @@ import {
 	collectedByPlugin,
 	defineFacet,
 	type FacetHost,
-	type P4Principal,
+	type PiRoamPrincipal,
 } from "@earendil-works/pi-roam/v1";
 import { InterfaceHarnessParts, ThingHarnessParts } from "./thing-harness.ts";
 import { KindTools } from "./thing-tools.ts";
 
 /** Serves the parts' and the kind tools' registries on `host`. */
-export function serveThingParts(host: FacetHost<P4Principal>): void {
+export function serveThingParts(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(ThingHarnessParts, {
 		compose: (table, { report }) => collectedByKey(table, (part) => part.kind, report),
 	});

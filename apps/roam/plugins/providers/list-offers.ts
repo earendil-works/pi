@@ -1,7 +1,7 @@
 // Whether a model provider list (`SessionModels`, held by the caller as the server) offers a model (target §14).
 // The choice's thinking level is not checked: the harness clamps it at use.
 
-import { type Ctx, type P4Principal, type Reference, until } from "@earendil-works/pi-roam/v1";
+import { type Ctx, type PiRoamPrincipal, type Reference, until } from "@earendil-works/pi-roam/v1";
 import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import type { SessionModels } from "./contract.ts";
 import { ModelProviderModels } from "./own.ts";
@@ -10,7 +10,7 @@ import { ModelProviderModels } from "./own.ts";
 export async function listOffers(
 	list: Reference<typeof SessionModels>,
 	model: ModelChoice,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<boolean> {
 	await until(list.complete, (complete) => complete, ctx);
 	if (!list.providers.value.includes(model.provider)) return false;

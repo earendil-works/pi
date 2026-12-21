@@ -19,7 +19,7 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	isChordError,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	type SignInId,
 	type WorkspaceId,
@@ -295,8 +295,8 @@ async function signedIn(who: Person): Promise<Person & { readonly signIn: SignIn
 
 /** Runs `fn` with the widget held in Pi as `who` on the server. */
 function as<T>(
-	who: P4Principal,
-	fn: (ref: Reference<typeof WidgetKind.contract>, ctx: Ctx<P4Principal>) => Promise<T>,
+	who: PiRoamPrincipal,
+	fn: (ref: Reference<typeof WidgetKind.contract>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 ) {
 	return server.host.root(
 		async (ctx) => fn(await ctx.get(WidgetKind.contract, { workspace: pi, thing: widget }), ctx),

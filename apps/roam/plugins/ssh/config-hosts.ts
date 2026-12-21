@@ -5,7 +5,7 @@ import { execFile } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import type { FacetHost, P4Principal } from "@earendil-works/pi-roam/v1";
+import type { FacetHost, PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { admitOwner } from "@earendil-works/pi-roam/v1/server";
 import { SshConfigHosts } from "./own.ts";
 
@@ -13,7 +13,7 @@ import { SshConfigHosts } from "./own.ts";
 type ConfigHost = { alias: string; port?: number; user?: string };
 
 /** Serves `SshConfigHosts` on `host`. */
-export function serveConfigHosts(host: FacetHost<P4Principal>): void {
+export function serveConfigHosts(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(SshConfigHosts, () => ({ list: () => configHosts() }), { admit: admitOwner });
 }
 

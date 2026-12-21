@@ -13,7 +13,7 @@ import { KINDS } from "../app.ts";
 import { HOST_PACKAGES, hostDependencyIn } from "../host-packages.ts";
 import { type PluginLocation, pluginLocation, readPluginFile } from "../plugin-files.ts";
 import { pluginTsName, quoted, readManifest, reservedName } from "../plugin-manifest.ts";
-import { PI_ROAM_PACKAGE, p4PeerRange, peerRangeFits } from "../plugin-sources/versions.ts";
+import { PI_ROAM_PACKAGE, peerRangeFits, piRoamPeerRange } from "../plugin-sources/versions.ts";
 import { discoverOneRepository } from "../repository-discovery.ts";
 import { exposedFiles, type PackageFiles } from "./exports.ts";
 
@@ -216,7 +216,7 @@ async function checkPackage(
 	const pkg = await packageJson(path, findings);
 	if (pkg === undefined) return;
 	if (pkg.type !== "module") findings.error(path, '"type": "module" is missing: plugins ship as ES modules');
-	const range = p4PeerRange(pkg);
+	const range = piRoamPeerRange(pkg);
 	if (range === undefined) findings.error(path, `peerDependencies needs "${PI_ROAM_PACKAGE}": "^${version}"`);
 	else if (typeof range !== "string") findings.error(path, range.why);
 	else if (!peerRangeFits(range, version))

@@ -17,8 +17,8 @@ import {
 	BACKGROUND_CONTEXT as context,
 	epochNow,
 	epochPlus,
-	type P4Principal,
 	type Party,
+	type PiRoamPrincipal,
 	type Reference,
 	type Source,
 	sessionOf,
@@ -59,7 +59,7 @@ async function person(name: string, where?: string) {
 	const party: Party = { kind: "person", person: id };
 	if (where !== undefined)
 		await store.setRole({ workspace: ids.workspace(where), party, role: "editor", source: BY, by: BY }, context);
-	const principal: P4Principal = { kind: "person", person: id, name };
+	const principal: PiRoamPrincipal = { kind: "person", person: id, name };
 	return { principal, party };
 }
 
@@ -74,9 +74,9 @@ type Held = { readonly ref: Reference<typeof ArchivedList>; rows(): readonly Row
 
 /** Runs `fn` as `principal` holding `workspace`'s archive list, its list followed. */
 function holding(
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	workspace: WorkspaceId,
-	fn: (held: Held, ctx: Ctx<P4Principal>) => Promise<void>,
+	fn: (held: Held, ctx: Ctx<PiRoamPrincipal>) => Promise<void>,
 ): Promise<void> {
 	return w.host.root(
 		async (ctx) => {
@@ -94,7 +94,7 @@ function holding(
 const names = (rows: readonly Row[]) => rows.map(({ name }) => name);
 
 /** Waits until `held`'s names are `expected`. */
-const shows = (held: Held, expected: readonly string[], ctx: Ctx<P4Principal>) =>
+const shows = (held: Held, expected: readonly string[], ctx: Ctx<PiRoamPrincipal>) =>
 	until(
 		held.ref.list,
 		(list) => list !== undefined && names(list.rows).join() === expected.join(),
@@ -116,7 +116,7 @@ describe("the archive list", () => {
 		for (const thing of [open, closed, hidden, session]) {
 			await store.setArchived({ parent: team, workspace: thing, archived: true }, context);
 		}
-		const list = (principal: P4Principal) =>
+		const list = (principal: PiRoamPrincipal) =>
 			new Promise<readonly string[]>((resolve, reject) =>
 				holding(principal, team, async (held) => resolve(names(held.rows()))).catch(reject),
 			);
@@ -261,7 +261,7 @@ describe("the archive lists, told by the writes that change them", () => {
 		const team = await workspace(pi, "Team");
 		const b = await workspace(team, "B");
 		const owner = (await store.machineOwner({}, context)).person;
-		const principal: P4Principal = { kind: "person", person: owner, name: "Owner" };
+		const principal: PiRoamPrincipal = { kind: "person", person: owner, name: "Owner" };
 		await store.setArchived({ parent: team, workspace: b, archived: true }, context);
 		await holding(principal, team, async (held, ctx) => {
 			assert.deepEqual(names(held.rows()), ["B"]);
@@ -665,7 +665,7 @@ describe("the archive list, across the subtree", () => {
 
 	it("leaves a row an archive holds out as it is when it is unset (only archive, restore and removal write one): open and fresh lists agree", async () => {
 		const { project, reader, session, elsewhere, agents } = await openOutside();
-		const principal: P4Principal = {
+		const principal: PiRoamPrincipal = {
 			kind: "person",
 			person: (await store.machineOwner({}, context)).person,
 			name: "Owner",
@@ -731,13 +731,13 @@ describe("the archive list, across the subtree", () => {
 describe("one archived workspace's place", () => {
 	/** Runs `fn` as `principal` holding archived workspace `workspace`'s place. */
 	const placing = (
-		principal: P4Principal,
+		principal: PiRoamPrincipal,
 		workspace: WorkspaceId,
-		fn: (place: Reference<typeof ArchivedPlace>, ctx: Ctx<P4Principal>) => Promise<void>,
+		fn: (place: Reference<typeof ArchivedPlace>, ctx: Ctx<PiRoamPrincipal>) => Promise<void>,
 	) => w.host.root(async (ctx) => fn(await ctx.get(ArchivedPlace, { workspace }), ctx), context, { principal });
 
 	/** What `principal` learns of `workspace`'s place: its name and parent, or `"denied"` (refused `forbidden`). */
-	async function placeOf(principal: P4Principal, workspace: WorkspaceId): Promise<string> {
+	async function placeOf(principal: PiRoamPrincipal, workspace: WorkspaceId): Promise<string> {
 		let found = "denied";
 		try {
 			await placing(principal, workspace, async (place) => {

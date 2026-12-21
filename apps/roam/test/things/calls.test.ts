@@ -14,7 +14,7 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
-	type P4Principal,
+	type PiRoamPrincipal,
 	withCancel,
 } from "@earendil-works/pi-roam/v1";
 import { CLEANUP_RERUNS, RunningCalls, ThingCalls, untilQuiet } from "../../src/things/calls.ts";
@@ -49,7 +49,7 @@ after(async () => {
 });
 
 /** Runs `fn` with a server ctx of the test host (aborted by `abort`, if given). */
-function withCtx<R>(fn: (ctx: Ctx<P4Principal>) => Promise<R>, abort?: AbortSignal): Promise<R> {
+function withCtx<R>(fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<R>, abort?: AbortSignal): Promise<R> {
 	const { context: cancellable, cancel } = withCancel(context);
 	abort?.addEventListener("abort", () => cancel(), { once: true });
 	return w.host.root(fn, cancellable);

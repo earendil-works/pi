@@ -23,8 +23,8 @@ import {
 	Locate,
 	NO_TIME,
 	NOT_ASKED,
-	type P4Principal,
 	type Party,
+	type PiRoamPrincipal,
 	type Reference,
 	SessionElevations,
 	type ShareRow,
@@ -74,7 +74,7 @@ const space = (parent: WorkspaceId, name: string) =>
 async function person(name: string, workspace: WorkspaceId, role: "editor" | "admin") {
 	const id = await store.createPerson({ name, madeBy: BY }, context);
 	await store.setRole({ workspace, party: { kind: "person", person: id }, role, source: BY, by: BY }, context);
-	return { kind: "person", person: id, name } as const satisfies P4Principal;
+	return { kind: "person", person: id, name } as const satisfies PiRoamPrincipal;
 }
 
 /** Elevates S's agents at `workspace`, given by `by`, until `until`. */
@@ -83,11 +83,11 @@ const elevate = (workspace: WorkspaceId, by: Source, until: EpochMs = NO_TIME) =
 
 /** Runs `fn` as `principal` holding S's dock list, followed. */
 function docking(
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	fn: (
 		ref: Reference<typeof SessionElevations>,
 		rows: () => readonly AgentElevation[],
-		ctx: Ctx<P4Principal>,
+		ctx: Ctx<PiRoamPrincipal>,
 	) => Promise<void>,
 ): Promise<void> {
 	return w.host.root(
@@ -337,7 +337,7 @@ describe("the rail's mark", () => {
 
 describe("Share's row of an elevated party", () => {
 	/** Share's rows at `workspace` as `principal` reads them, once ready, by party. */
-	const shared = (principal: P4Principal, workspace: WorkspaceId) =>
+	const shared = (principal: PiRoamPrincipal, workspace: WorkspaceId) =>
 		w.host.root(
 			async (ctx) => {
 				const ref = await ctx.get(ShareList, { workspace, thing: "" as never }, { readyTimeout: 500 });

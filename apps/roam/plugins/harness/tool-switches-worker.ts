@@ -25,7 +25,7 @@ import {
 	obj,
 	oneOf,
 	opt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Static,
 	str,
 	type ThingId,
@@ -61,7 +61,7 @@ export type SwitchedNamespace = NonNullable<CodeModeTool["namespace"]>;
 type Switches = {
 	readonly granted: ReadonlySet<string>;
 	readonly disabled: NativeWatchable<readonly string[]>;
-	switchTool(args: { readonly tool: string; readonly on: boolean }, ctx: Ctx<P4Principal>): Promise<string[]>;
+	switchTool(args: { readonly tool: string; readonly on: boolean }, ctx: Ctx<PiRoamPrincipal>): Promise<string[]>;
 };
 
 /** `ref` with tick `tick` granted, as a tool switches thing's members (see `Switches`); else `undefined`. */
@@ -262,7 +262,12 @@ export function switchesTools(
 }
 
 /** Thing `thing` of `Kind` for this call with tick `tick` (`getThing`); else refused, naming what the agents may do. */
-async function opened(Kind: AnyKind, thing: ThingId, tick: "read" | "edit", ctx: Ctx<P4Principal>): Promise<Switches> {
+async function opened(
+	Kind: AnyKind,
+	thing: ThingId,
+	tick: "read" | "edit",
+	ctx: Ctx<PiRoamPrincipal>,
+): Promise<Switches> {
 	const ref = await getThing(Kind, thing as IdOf<typeof Kind>, ctx);
 	const granted = withTick(ref, tick);
 	if (granted !== undefined) return granted;

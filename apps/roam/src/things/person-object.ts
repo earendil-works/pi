@@ -9,8 +9,8 @@ import {
 	constant,
 	deny,
 	type FacetHost,
-	type P4Principal,
 	type PersonId,
+	type PiRoamPrincipal,
 	type TickName,
 	type Watchable,
 } from "@earendil-works/pi-roam/v1";
@@ -29,7 +29,7 @@ const DENIED: Admission<never> = deny(
 );
 
 /** Serves `Person` on `host`. */
-export function servePerson(host: FacetHost<P4Principal>): void {
+export function servePerson(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(
 		Person,
 		({ person }, _principal, _admitted, self) => {
@@ -57,7 +57,7 @@ export function servePerson(host: FacetHost<P4Principal>): void {
  */
 function admitPerson(
 	{ person }: { readonly person: PersonId },
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	self: AdmitSelf,
 ): Watchable<Admission<PersonAdmitted>> {
 	const row = self.liveQuery(self.get(ThingsStore, {}).persons.one, { person }, { first: 1 });

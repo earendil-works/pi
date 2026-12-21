@@ -12,7 +12,7 @@ import {
 	defineFacet,
 	type Host,
 	method,
-	type P4Principal,
+	type PiRoamPrincipal,
 	plugin,
 	str,
 	withCancel,
@@ -28,7 +28,7 @@ const Probe = testNames.local("probe", {
 	members: { who: method(undefined, str()), wait: method(undefined, str()) },
 });
 
-let host: Host<P4Principal> | undefined;
+let host: Host<PiRoamPrincipal> | undefined;
 
 afterEach(async () => {
 	await host?.close(context);
@@ -36,8 +36,8 @@ afterEach(async () => {
 });
 
 /** A worker host of session s1 serving the probe: `who` answers its caller's principal, `wait` never answers. */
-async function worker(): Promise<Host<P4Principal>> {
-	host = createHost<P4Principal>({
+async function worker(): Promise<Host<PiRoamPrincipal>> {
+	host = createHost<PiRoamPrincipal>({
 		principal: { kind: "worker", session: ids.session("s1") },
 		onError: (error) => assert.fail(JSON.stringify(error)),
 	});

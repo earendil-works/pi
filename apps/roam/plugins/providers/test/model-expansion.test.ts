@@ -11,7 +11,7 @@ import { after, before, describe, it, mock } from "node:test";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
-	type P4Principal,
+	type PiRoamPrincipal,
 	PluginError,
 	until,
 } from "@earendil-works/pi-roam/v1";
@@ -72,7 +72,7 @@ const at = (): ExpandAt => ({
 });
 
 /** Runs `fn` in a call scope of the session's worker, as the mentions plugin runs a type. */
-const asWorker = <T>(fn: (ctx: Ctx<P4Principal>) => Promise<T>): Promise<T> => h.host.root(fn, context);
+const asWorker = <T>(fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>): Promise<T> => h.host.root(fn, context);
 
 describe("a mentioned model", () => {
 	it("is readable while offered and expands to its ids, its name and its provider's name, no content", async () => {
@@ -158,7 +158,7 @@ function stubScope(options: {
 	readonly whileNamed?: () => void;
 	readonly revoked?: () => boolean;
 	readonly stalls?: boolean;
-}): Ctx<P4Principal> {
+}): Ctx<PiRoamPrincipal> {
 	const models = {
 		granted: new Set(["worker"]),
 		complete: standing(options.complete),
@@ -180,7 +180,7 @@ function stubScope(options: {
 			options.whileNamed?.();
 			return { providerName: { value: options.providerName ?? "Faux" } };
 		},
-	} as unknown as Ctx<P4Principal>;
+	} as unknown as Ctx<PiRoamPrincipal>;
 }
 
 const STUB_AT: ExpandAt = {

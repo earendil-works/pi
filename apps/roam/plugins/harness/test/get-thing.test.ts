@@ -20,8 +20,8 @@ import {
 	forbidden,
 	type IdOf,
 	thingsMessages as messages,
-	type P4Principal,
 	type Party,
+	type PiRoamPrincipal,
 	type Role,
 	type Source,
 	sessionOf,
@@ -63,7 +63,7 @@ const agentsOf = (session: WorkspaceId): Party => ({ kind: "agent", session: ses
  */
 function asAgents<T>(
 	session: WorkspaceId,
-	fn: (ctx: Ctx<P4Principal>, gets: string[]) => Promise<T>,
+	fn: (ctx: Ctx<PiRoamPrincipal>, gets: string[]) => Promise<T>,
 	scope = context,
 ): Promise<T> {
 	return w.host.root(
@@ -76,7 +76,7 @@ function asAgents<T>(
 					gets.push(`${Type.name}@${params.workspace ?? "-"}`);
 					return ctx.get(Type, params as never, ...rest);
 				},
-			} as unknown as Ctx<P4Principal>;
+			} as unknown as Ctx<PiRoamPrincipal>;
 			return fn(spied, gets);
 		},
 		scope,
@@ -220,7 +220,7 @@ describe("getThing", () => {
 						if (gets.length === 1) throw notGiven;
 						return { workspace: { value: ids.workspace("w") } };
 					},
-				} as unknown as Ctx<P4Principal>;
+				} as unknown as Ctx<PiRoamPrincipal>;
 				await assert.rejects(getThing(Board, ids.thing("b") as never, ctx), (error) => error === failure);
 				assert.equal(gets.length, step, `${failure.code} at step ${step}`);
 			}

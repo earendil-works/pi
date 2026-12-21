@@ -23,10 +23,10 @@ import {
 	type ManagedBy,
 	matchesWords,
 	NO_TIME,
-	type P4Principal,
 	type Party,
 	type PartyKey,
 	type PickerRow,
+	type PiRoamPrincipal,
 	type Reference,
 	type Role,
 	type SessionId,
@@ -77,7 +77,7 @@ async function person(name: string, ...workspaces: WorkspaceId[]) {
 	const party: Party = { kind: "person", person: id };
 	for (const workspace of workspaces)
 		await store.setRole({ workspace, party, role: "editor", source: BY, by: BY }, context);
-	const principal: P4Principal = { kind: "person", person: id, name };
+	const principal: PiRoamPrincipal = { kind: "person", person: id, name };
 	const caller: Caller = { kind: "person", person: id };
 	return { id, party, principal, caller };
 }
@@ -103,14 +103,14 @@ type Held = {
  * pages loaded by `more`.
  */
 function picking(
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	{
 		workspace,
 		query = "",
 		purpose = "people",
 		parent = NO_WORKSPACE,
 	}: { workspace: WorkspaceId; query?: string; purpose?: "people" | "agents" | "inviteGroup"; parent?: WorkspaceId },
-	fn: (held: Held, ctx: Ctx<P4Principal>) => Promise<void>,
+	fn: (held: Held, ctx: Ctx<PiRoamPrincipal>) => Promise<void>,
 ): Promise<void> {
 	return w.host.root(
 		async (ctx) => {
@@ -194,7 +194,7 @@ describe("whom the picker offers", () => {
 		const owner = await store.machineOwner({}, context);
 		await person("Leo");
 		await store.makeGroup({ name: "Kids", managedBy: { kind: "people" } }, context);
-		const principal: P4Principal = { kind: "person", person: owner.person, name: owner.name };
+		const principal: PiRoamPrincipal = { kind: "person", person: owner.person, name: owner.name };
 		await picking(principal, { workspace: pi }, async (held) => {
 			assert.deepEqual(labels(held.rows()), ["Ann", "Kids", "Leo"]);
 			await person("Bea");
@@ -1097,7 +1097,7 @@ describe("the groups an invite may join", () => {
 			assert.deepEqual(labels(held.rows()), ["of deploy"]);
 		});
 		const owner = await store.machineOwner({}, context);
-		const principal: P4Principal = { kind: "person", person: owner.person, name: owner.name };
+		const principal: PiRoamPrincipal = { kind: "person", person: owner.person, name: owner.name };
 		await picking(principal, { workspace: deploy, purpose: "inviteGroup", query: "of p" }, async (held) => {
 			assert.deepEqual(labels(held.rows()), ["of people"]);
 		});

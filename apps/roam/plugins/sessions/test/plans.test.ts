@@ -15,7 +15,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	createHost,
 	openStore,
-	type P4Principal,
+	type PiRoamPrincipal,
 	Server,
 	type SessionId,
 	sqliteBackend,
@@ -61,7 +61,7 @@ describe("the plans of the agent thing's store's reads", () => {
 		const recording = recorded(/pi\.sessions\.(store|defaults-store):/);
 		const { plansOf, reads } = recording;
 		const store = await openStore(sqliteBackend(new NodeSqliteDatabase(recording.database)), context);
-		const host = createHost<P4Principal>({
+		const host = createHost<PiRoamPrincipal>({
 			address: Server(),
 			principal: { kind: "server" },
 			principalKey: callerKey,
@@ -246,7 +246,7 @@ describe("the plans of the agent thing's store's reads", () => {
 	it("choose the cheaper read for a move's report without visiting every remote use", async () => {
 		const recording = recorded(/pi\.sessions\.store:/);
 		const store = await openStore(sqliteBackend(new NodeSqliteDatabase(recording.database)), context);
-		const host = createHost<P4Principal>({
+		const host = createHost<PiRoamPrincipal>({
 			address: Server(),
 			principal: { kind: "server" },
 			principalKey: callerKey,

@@ -25,7 +25,7 @@ import Foundation
 private let nodePath = "node/bin/node"
 
 /// The pi-roam command's path in a payload.
-private let p4Path = "pi-roam/node_modules/@earendil-works/pi-roam/dist/pi-roam.js"
+private let piRoamPath = "pi-roam/node_modules/@earendil-works/pi-roam/dist/pi-roam.js"
 
 /// A copy of the payload, ready to run.
 struct RuntimeCopy: Sendable, Equatable {
@@ -42,7 +42,7 @@ struct RuntimeCopy: Sendable, Equatable {
 	var node: URL { directory.appending(path: nodePath, directoryHint: .notDirectory) }
 
 	/// The copy's pi-roam command, which the copy's Node runs.
-	var p4: URL { directory.appending(path: p4Path, directoryHint: .notDirectory) }
+	var p4: URL { directory.appending(path: piRoamPath, directoryHint: .notDirectory) }
 }
 
 /// Which build a payload is, as `scripts/payload.sh` writes it into its `build.json`.
@@ -182,7 +182,7 @@ private func manifestEntries(_ manifest: Data) throws -> [String: ManifestEntry]
 			entries.updateValue(ManifestEntry(size: size, sha256: fields[0]), forKey: path) == nil
 		else { throw RuntimeCopyError.badManifest(line: index + 1) }
 	}
-	for path in ["build.json", nodePath, p4Path] where entries[path] == nil {
+	for path in ["build.json", nodePath, piRoamPath] where entries[path] == nil {
 		throw RuntimeCopyError.incompleteManifest(path)
 	}
 	return entries

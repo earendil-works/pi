@@ -19,8 +19,8 @@ import {
 	method,
 	nul,
 	obj,
-	type P4Principal,
 	PersonId,
+	type PiRoamPrincipal,
 	str,
 	union,
 } from "@earendil-works/pi-roam/v1";
@@ -64,7 +64,7 @@ export const DeviceLinks = signInPlugin.local("device-links", {
 });
 
 /** Serves `DeviceLinks`, the `link` provider and its step for removed persons (`PersonsRemoved`) on `host`. */
-export function serveDeviceLinks(host: FacetHost<P4Principal>): void {
+export function serveDeviceLinks(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(DeviceLinks, (_params, self) => {
 		const links = self.table(DeviceLinksTable);
 		return {

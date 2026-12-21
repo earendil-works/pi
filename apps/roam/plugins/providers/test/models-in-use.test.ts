@@ -23,7 +23,7 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	type Model,
-	type P4Principal,
+	type PiRoamPrincipal,
 	PluginError,
 	type Provider,
 	type Reference,
@@ -79,7 +79,7 @@ type Case = {
 	readonly session: SessionId;
 	readonly held: InterfaceHeld<typeof ModelProviderV4>;
 	readonly models: readonly ModelId[];
-	readonly ctx: Ctx<P4Principal>;
+	readonly ctx: Ctx<PiRoamPrincipal>;
 };
 
 /**
@@ -666,7 +666,7 @@ describe("the models in use after a refresh of their provider's models", () => {
 	}
 
 	/** Refreshes the Anthropic catalog now, in `ctx`. */
-	const refreshed = async (ctx: Ctx<P4Principal>) =>
+	const refreshed = async (ctx: Ctx<PiRoamPrincipal>) =>
 		(await ctx.get(ProviderCatalog, { providerType })).refresh({}, ctx);
 
 	it("fetch a model in use again when only its definition changed (its prompt cache tier), no row", async () => {

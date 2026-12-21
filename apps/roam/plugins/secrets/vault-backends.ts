@@ -5,7 +5,7 @@ import {
 	type FacetHost,
 	type KindName,
 	keyedEntries,
-	type P4Principal,
+	type PiRoamPrincipal,
 	PluginError,
 	type Self,
 	selectBinding,
@@ -42,7 +42,7 @@ export const VaultBackends = secretsPlugin.registry<VaultBackend, ReadonlyMap<st
 );
 
 /** Index contributions by both kind and actual plugin path, so a foreign contribution cannot displace the kind's owner. */
-export function serveVaultBackends(host: FacetHost<P4Principal>): void {
+export function serveVaultBackends(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(VaultBackends, {
 		compose: (table, { report }) =>
 			keyedEntries(
@@ -58,7 +58,7 @@ function backendKey(kind: KindName, plugin: string): string {
 }
 
 /** Resolves the backend contributed by the plugin that serves the vault kind. Also used before the seed exists. */
-export function vaultBackendByKind(self: Pick<Self<P4Principal>, "registry">) {
+export function vaultBackendByKind(self: Pick<Self<PiRoamPrincipal>, "registry">) {
 	const kinds = self.registry(ThingKinds);
 	const interfaces = self.registry(ThingInterfaces);
 	const backends = self.registry(VaultBackends);
@@ -78,7 +78,7 @@ export function vaultBackendByKind(self: Pick<Self<P4Principal>, "registry">) {
 export type VaultBackendLookup = ReturnType<typeof vaultBackendLookup>;
 
 /** Resolves a vault's kind from Things and its backend from the current registry. */
-export function vaultBackendLookup(self: Pick<Self<P4Principal>, "get" | "registry">) {
+export function vaultBackendLookup(self: Pick<Self<PiRoamPrincipal>, "get" | "registry">) {
 	const things = self.get(Things, {});
 	const byKind = vaultBackendByKind(self);
 	const forVault = async (vault: ThingId, context: Context): Promise<VaultBackend | undefined> => {

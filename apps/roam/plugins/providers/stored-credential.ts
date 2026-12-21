@@ -28,7 +28,7 @@ import {
 	nul,
 	obj,
 	opt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	PluginError,
 	type Provider,
 	reportError,
@@ -75,7 +75,7 @@ export async function authorizeStored(
 	stored: StoredCredential,
 	pi: Provider,
 	row: CredentialRow,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 	signal?: AbortSignal,
 ): Promise<RequestAuth> {
 	if (cooling(stored.failedAt)) throw needsSignIn(stored.thing);
@@ -161,7 +161,7 @@ function credentialsOf(
 	pi: Provider,
 	row: CredentialRow,
 	authorization: Authorization,
-	context: Ctx<P4Principal>,
+	context: Ctx<PiRoamPrincipal>,
 ): CredentialStore {
 	const { thing, token } = selected;
 	return {
@@ -271,7 +271,7 @@ async function credentialOf(
 
 /** Saves a rotation through a fresh reference that outlives the owner's object or a cancelled caller. */
 async function replaceCredential(
-	host: Host<P4Principal>,
+	host: Host<PiRoamPrincipal>,
 	selected: { readonly thing: ThingId; readonly token: string },
 	credential: Credential,
 ): Promise<void> {
@@ -351,7 +351,7 @@ async function rotatedModels(
 	pi: Provider,
 	next: Credential,
 	row: CredentialRow,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<ModelId[] | null | undefined> {
 	try {
 		return await modelsOf(pi, next, () => row.models(ctx));

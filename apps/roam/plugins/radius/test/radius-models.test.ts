@@ -15,7 +15,7 @@ import { isDeepStrictEqual } from "node:util";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
-	type P4Principal,
+	type PiRoamPrincipal,
 	PluginError,
 	type Reference,
 	until,
@@ -56,7 +56,7 @@ function provider() {
 
 /** Runs `fn` with Radius's models held by the owner once their list was fetched: when it was. */
 function holdingListed<T>(
-	fn: (ref: Reference<typeof RadiusModels.contract>, ctx: Ctx<P4Principal>, fetched: number) => Promise<T>,
+	fn: (ref: Reference<typeof RadiusModels.contract>, ctx: Ctx<PiRoamPrincipal>, fetched: number) => Promise<T>,
 ): Promise<T> {
 	return w.holdingModels(async (ref, ctx) => {
 		const at = await until(ref.modelsRefreshedAt, ({ kind }) => kind === "refreshed", within("fetched", ctx));
@@ -70,7 +70,7 @@ function idsOf(ref: Reference<typeof RadiusModels.contract>): string[] {
 }
 
 /** Waits until `ref` lists exactly `models`. */
-function lists(ref: Reference<typeof RadiusModels.contract>, models: readonly string[], ctx: Ctx<P4Principal>) {
+function lists(ref: Reference<typeof RadiusModels.contract>, models: readonly string[], ctx: Ctx<PiRoamPrincipal>) {
 	return until(
 		ref.models,
 		(now) =>

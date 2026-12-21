@@ -15,7 +15,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	isChordError,
 	MyMarks,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	type SessionId,
 } from "@earendil-works/pi-roam/v1";
@@ -50,10 +50,10 @@ function messageOf(error: unknown): { readonly key: string } | undefined {
  * A sample's surroundings: the page's hooks as stand-ins; the last error recorded (the action's, or the one reported)
  * and every write it started, to wait for.
  */
-function surroundings(marks: Reference<typeof MyMarks>, ctx: Ctx<P4Principal>) {
+function surroundings(marks: Reference<typeof MyMarks>, ctx: Ctx<PiRoamPrincipal>) {
 	const state = { error: undefined as unknown, writes: [] as Promise<unknown>[] };
 	const action = {
-		overlap(fn: (ctx: Ctx<P4Principal>) => Promise<unknown>) {
+		overlap(fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<unknown>) {
 			state.writes.push(
 				fn(ctx).catch((error: unknown) => {
 					state.error = error;
@@ -91,7 +91,7 @@ const SAMPLES: readonly { readonly name: string; readonly code: () => string; re
 
 let s: SessionsServer;
 let session: SessionId;
-let leo: Extract<P4Principal, { kind: "person" }>;
+let leo: Extract<PiRoamPrincipal, { kind: "person" }>;
 
 beforeEach(async () => {
 	s = await sessionsServer(context);

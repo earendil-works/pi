@@ -15,7 +15,7 @@ import {
 	type KindName,
 	method,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	plugin,
 	type Source,
 	str,
@@ -67,7 +67,7 @@ const POLICY = {
 			prepared: obj({ url: str() }),
 			prepare: async ({ url }: { url: string }) => ({ url }),
 			runsOf: ({ url }: { url: string }) => ({ kind: "url", url }) as const,
-			recover: async (thing: ThingId, ctx: Ctx<P4Principal>) => {
+			recover: async (thing: ThingId, ctx: Ctx<PiRoamPrincipal>) => {
 				RECOVERED.push(thing);
 				if (thing === failing) throw new Error("the document can't be read");
 				const things = await ctx.get(Things, {});
@@ -225,7 +225,7 @@ describe("the activation pass", () => {
 	it("runs over only the kinds of the rows to settle a restore brings back, none for nothing to settle", async (t) => {
 		const passes: { readonly over: PassOver; readonly done: Promise<void> }[] = [];
 		const run = RunsPass.prototype.run;
-		t.mock.method(RunsPass.prototype, "run", function (this: RunsPass, over: PassOver, ctx: Ctx<P4Principal>) {
+		t.mock.method(RunsPass.prototype, "run", function (this: RunsPass, over: PassOver, ctx: Ctx<PiRoamPrincipal>) {
 			const done = run.call(this, over, ctx);
 			passes.push({ over, done });
 			return done;

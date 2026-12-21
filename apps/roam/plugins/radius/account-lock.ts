@@ -2,7 +2,7 @@
 // is checked at its commit against a lock of `pi.radius.account` (`checkLocks`: a locked field keeps its bound value, a
 // frozen one refuses any change).
 
-import type { Context, P4Principal, Self } from "@earendil-works/pi-roam/v1";
+import type { Context, PiRoamPrincipal, Self } from "@earendil-works/pi-roam/v1";
 import { checkLocks, OneThing, policySnapshot } from "@earendil-works/pi-roam/v1/server";
 import { type AccountSwitch, RadiusAccount } from "./contract.ts";
 
@@ -14,7 +14,7 @@ export type { AccountSwitch } from "./contract.ts";
  * at the commit), or the call's cancellation when it was cancelled by then.
  */
 export function accountLock(
-	self: Pick<Self<P4Principal>, "registry" | "get">,
+	self: Pick<Self<PiRoamPrincipal>, "registry" | "get">,
 ): (field: AccountSwitch, from: boolean, to: boolean, ctx: Pick<Context, "abortSignal">) => void {
 	const policy = policySnapshot(self);
 	const account = self.get(OneThing, { kind: RadiusAccount.name });

@@ -22,9 +22,9 @@ import {
 	defineFacet,
 	memoryLinkPair,
 	method,
-	type P4Principal,
 	type Party,
 	PI_WORKSPACE,
+	type PiRoamPrincipal,
 	plugin,
 	type Reference,
 	type Role,
@@ -53,7 +53,7 @@ let store: Reference<typeof ThingsStore>;
 let pi: WorkspaceId;
 
 /** A person principal. */
-async function person(name: string): Promise<Extract<P4Principal, { kind: "person" }>> {
+async function person(name: string): Promise<Extract<PiRoamPrincipal, { kind: "person" }>> {
 	return { kind: "person", person: await store.createPerson({ name, madeBy: BY }, context), name };
 }
 
@@ -74,7 +74,7 @@ const plain = (parent: WorkspaceId, name: string) =>
 	store.makeWorkspace({ kind: TestArea.name, workspace: parent, name, input: {}, by: BY }, context);
 
 /** Runs `fn` as `principal`. */
-function as<T>(principal: P4Principal, fn: (ctx: Ctx<P4Principal>) => Promise<T>): Promise<T> {
+function as<T>(principal: PiRoamPrincipal, fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>): Promise<T> {
 	return w.host.root(fn, context, { principal });
 }
 
@@ -162,7 +162,7 @@ describe("a thing held by a person or an agent", () => {
 		await put(pi, { kind: "person", person: ada.person });
 		const thing = await board(pi);
 		const [toServer, fromClient] = memoryLinkPair();
-		const client = createHost<P4Principal>({ onError: (error) => assert.fail(`client error ${error.kind}`) });
+		const client = createHost<PiRoamPrincipal>({ onError: (error) => assert.fail(`client error ${error.kind}`) });
 		w.host.accept(fromClient, { principal: ada }, context);
 		client.connect(toServer, { principal: { kind: "server" } }, context);
 		await client.load([], context);

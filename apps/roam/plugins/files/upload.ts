@@ -17,7 +17,7 @@ import {
 	type FacetHost,
 	isChordError,
 	lastName,
-	type P4Principal,
+	type PiRoamPrincipal,
 	parentPath,
 	type Reference,
 	reportError,
@@ -35,7 +35,7 @@ import { filesPlugin } from "./plugin.ts";
 import { startTransfer } from "./transfer.ts";
 
 /** Serves the upload route on `host`. */
-export function serveUpload(host: FacetHost<P4Principal>): void {
+export function serveUpload(host: FacetHost<PiRoamPrincipal>): void {
 	contribute(host, filesPlugin.id("upload"), (self) => {
 		const things = self.get(Things, {});
 		const keep = self.registry(MachineConnections);
@@ -113,7 +113,7 @@ async function told(
  */
 async function slotTaken(machine: MachineId, path: string, secret: string, ctx: Ctx): Promise<boolean> {
 	// Pi Roam's server signs requests in as its principals only.
-	const person = ctx.principal as P4Principal | undefined;
+	const person = ctx.principal as PiRoamPrincipal | undefined;
 	// `Files` let only a person in (the transfer holds it as the request's principal).
 	if (person?.kind !== "person") return false;
 	const slots = await ctx.get(AttachSlots, {});

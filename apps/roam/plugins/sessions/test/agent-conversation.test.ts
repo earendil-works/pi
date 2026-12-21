@@ -27,7 +27,7 @@ import {
 	isChordError,
 	method,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type RefState,
 	Session,
 	SessionId,
@@ -112,8 +112,8 @@ type Reader = WithTicks<typeof AgentConversation, ["read", "send"]>;
 
 /** Runs `fn` with `principal` holding the feed of `conversation` on the worker, granted Read and Send. */
 function feeding<T>(
-	principal: P4Principal,
-	fn: (feed: Reader, ctx: Ctx<P4Principal>) => Promise<T>,
+	principal: PiRoamPrincipal,
+	fn: (feed: Reader, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 	conversation = ROOT_CONVERSATION,
 ): Promise<T> {
 	return w.host.root(
@@ -129,7 +129,7 @@ function feeding<T>(
 }
 
 /** What `principal` is granted on the main conversation's feed, sorted; `undefined` when denied. */
-async function grantedTo(principal: P4Principal): Promise<string[] | undefined> {
+async function grantedTo(principal: PiRoamPrincipal): Promise<string[] | undefined> {
 	try {
 		return await w.host
 			.root(
@@ -148,7 +148,7 @@ async function grantedTo(principal: P4Principal): Promise<string[] | undefined> 
 }
 
 /** The view once it has `count` entries. */
-async function viewWith(feed: Reader, count: number, ctx: Ctx<P4Principal>) {
+async function viewWith(feed: Reader, count: number, ctx: Ctx<PiRoamPrincipal>) {
 	const value = await until(
 		feed.view,
 		(view) => view !== null && (view as ConversationView).entries.length >= count,
@@ -413,7 +413,7 @@ describe("who sends", () => {
 		const bob = await s.n.person("Bob");
 		FAUX.setResponses([fauxAssistantMessage("one"), fauxAssistantMessage("two")]);
 		const harness = await w.harness(context);
-		const send = (person: P4Principal, text: string) =>
+		const send = (person: PiRoamPrincipal, text: string) =>
 			feeding(person, (feed, ctx) => feed.submit({ parts: [text], whenBusy: "steer", requestId: "same" }, ctx));
 		await send(ann, "from Ann");
 		await send(bob, "from Bob");
@@ -511,7 +511,7 @@ describe("chat mode", () => {
 		const ann = await s.n.person("Ann");
 		const ben = await s.n.person("Ben");
 		FAUX.setResponses([fauxAssistantMessage("booked"), fauxAssistantMessage("you're welcome")]);
-		const say = (person: P4Principal, text: string, to: "agent" | "people", requestId: string) =>
+		const say = (person: PiRoamPrincipal, text: string, to: "agent" | "people", requestId: string) =>
 			feeding(person, (feed, ctx) => feed.submit({ parts: [text], whenBusy: "steer", to, requestId }, ctx));
 		await say(ann, "lunch?", "people", "c1");
 		await say(ben, "at noon", "people", "c2");
@@ -1059,7 +1059,7 @@ function queuedIds(view: ConversationView | null): SubmissionId[] {
 }
 
 /** Two turns answered: earlier context a compaction can cut. */
-async function twoTurns(feed: Reader, harness: OpenHarness, ctx: Ctx<P4Principal>): Promise<void> {
+async function twoTurns(feed: Reader, harness: OpenHarness, ctx: Ctx<PiRoamPrincipal>): Promise<void> {
 	for (const text of ["first", "second"]) {
 		await feed.submit({ parts: [text], whenBusy: "steer", requestId: text }, ctx);
 		await harness.durable.waitForIdle(ctx);
@@ -1107,14 +1107,14 @@ function liveOf(view: unknown): LiveState | undefined {
 }
 
 /** The run of `feed`'s conversation once one runs (`pi.live`'s). */
-function runningOnce(feed: Reader, ctx: Ctx<P4Principal>): Promise<NonNullable<LiveState["run"]>> {
+function runningOnce(feed: Reader, ctx: Ctx<PiRoamPrincipal>): Promise<NonNullable<LiveState["run"]>> {
 	return until(feed.view, (view) => liveOf(view)?.run !== undefined, within("a run running", ctx)).then(
 		(view) => liveOf(view)!.run!,
 	);
 }
 
 /** How many times p4 stopped the main conversation (`StopsDoc`). */
-async function stops(harness: OpenHarness, ctx: Ctx<P4Principal>): Promise<number> {
+async function stops(harness: OpenHarness, ctx: Ctx<PiRoamPrincipal>): Promise<number> {
 	return (await harness.durable.snapshot(StopsDoc, ROOT_CONVERSATION_ID, ctx))?.count ?? 0;
 }
 
@@ -1124,7 +1124,7 @@ function compactionsOf(view: unknown): readonly CompactionStatus[] {
 }
 
 /** The compactions running once one is. */
-function compactionsOnce(feed: Reader, ctx: Ctx<P4Principal>): Promise<readonly CompactionStatus[]> {
+function compactionsOnce(feed: Reader, ctx: Ctx<PiRoamPrincipal>): Promise<readonly CompactionStatus[]> {
 	return until(feed.view, (value) => compactionsOf(value).length > 0, within("a compaction running", ctx)).then(
 		compactionsOf,
 	);

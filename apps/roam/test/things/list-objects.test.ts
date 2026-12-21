@@ -22,11 +22,11 @@ import {
 	NO_KIND,
 	NO_TIME,
 	NOT_ASKED,
-	type P4Principal,
 	type Party,
 	type PartyKey,
 	type PersonId,
 	PI_WORKSPACE,
+	type PiRoamPrincipal,
 	type Reference,
 	type Role,
 	type Source,
@@ -111,7 +111,7 @@ async function person(name: string, workspace?: WorkspaceId, given: Role = "edit
 	const id = await store.createPerson({ name, madeBy: BY }, context);
 	const party: Party = { kind: "person", person: id };
 	if (workspace !== undefined) await role(workspace, party, given);
-	const principal: P4Principal = { kind: "person", person: id, name };
+	const principal: PiRoamPrincipal = { kind: "person", person: id, name };
 	return { principal, party, id, caller: { kind: "person", person: id } as const };
 }
 
@@ -123,10 +123,10 @@ type Held<R> = { readonly ref: Reference<typeof ThingsList>; rows(): readonly R[
  * whole list (hidden last, unnamed agents after the named rows, then by folded name: `compareNames`).
  */
 function holding<R>(
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	List: Contract,
 	params: Record<string, unknown>,
-	fn: (held: Held<R>, ctx: Ctx<P4Principal>) => Promise<void>,
+	fn: (held: Held<R>, ctx: Ctx<PiRoamPrincipal>) => Promise<void>,
 ): Promise<void> {
 	return w.host.root(
 		async (ctx) => {
@@ -246,7 +246,7 @@ describe("hidden things and the management listing", () => {
 		const shown = await board(pi, "shown");
 		const hidden = await board(pi, "hidden");
 		await store.setSwitch({ workspace: team, item: { kind: "thing", thing: hidden }, shown: false }, context);
-		const rows = async (who: P4Principal) => {
+		const rows = async (who: PiRoamPrincipal) => {
 			let seen: readonly { thing: ThingId; hidden: boolean }[] = [];
 			await holding<{ thing: ThingId; hidden: boolean }>(
 				who,
@@ -266,7 +266,7 @@ describe("hidden things and the management listing", () => {
 	});
 
 	/** `who`'s management listing at `workspace` as `[thing, letIn]`, and their things list's things. */
-	const listings = async (who: P4Principal, workspace: WorkspaceId) => {
+	const listings = async (who: PiRoamPrincipal, workspace: WorkspaceId) => {
 		const seen = { managed: [] as (readonly [ThingId, boolean])[], things: [] as ThingId[] };
 		await holding<ThingListRow>(who, ManagedThingsList, { workspace, kind: NO_KIND, from: "" }, async (held) => {
 			seen.managed = held.rows().map(({ thing, letIn }) => [thing, letIn] as const);
@@ -314,7 +314,7 @@ describe("hidden things and the management listing", () => {
 		assert.deepEqual(await listings(dan.principal, team), { managed: [], things: [] });
 		// The kit's Share holder (the owner: Admin where it lives) has its bare row, below too.
 		const owner = await store.machineOwner({}, context);
-		const asOwner: P4Principal = { kind: "person", person: owner.person, name: owner.name };
+		const asOwner: PiRoamPrincipal = { kind: "person", person: owner.person, name: owner.name };
 		assert.deepEqual((await listings(asOwner, team)).managed, [
 			[kit, false],
 			[tools, false],
@@ -343,7 +343,7 @@ describe("hidden things and the management listing", () => {
 		const team = await plain(pi, "Team");
 		const vault = await board(team, "vault", Sealed.name);
 		const owner = await store.machineOwner({}, context);
-		const asOwner: P4Principal = { kind: "person", person: owner.person, name: owner.name };
+		const asOwner: PiRoamPrincipal = { kind: "person", person: owner.person, name: owner.name };
 		for (const at of [pi, team]) assert.deepEqual(await listings(asOwner, at), { managed: [], things: [] }, vault);
 	});
 });
@@ -458,7 +458,7 @@ describe("a workspace's things, nearest last", () => {
 
 describe("a workspace's people (the share list)", () => {
 	/** `who`'s share list at `workspace` (or on `thing` there), each row as `name (from) role [owner]`. */
-	const people = async (who: P4Principal, workspace: WorkspaceId, places: Record<string, string>, thing = "") => {
+	const people = async (who: PiRoamPrincipal, workspace: WorkspaceId, places: Record<string, string>, thing = "") => {
 		let seen: readonly { name: string; from: string | null; role: string; owner: boolean }[] = [];
 		await holding<(typeof seen)[number]>(who, ShareList, { workspace, thing }, async (held) => {
 			seen = held.rows();
@@ -553,7 +553,7 @@ describe("a workspace's people (the share list)", () => {
 		await role(session, ann.party, "editor");
 		await role(session, bob.party, "none");
 		await role(team, { kind: "agent", session: sessionOf(session) }, "editor");
-		const labels = async (who: P4Principal) => {
+		const labels = async (who: PiRoamPrincipal) => {
 			let seen: readonly { partyKey: PartyKey; name: string }[] = [];
 			await holding<{ partyKey: PartyKey; name: string }>(
 				who,
@@ -572,7 +572,7 @@ describe("a workspace's people (the share list)", () => {
 
 describe("the owners' rows", () => {
 	/** `who`'s share list at `workspace`, each row as `name (from) role [owner]`, `from` the list's own name. */
-	const listed = async (who: P4Principal, workspace: WorkspaceId, places: Record<string, string>) => {
+	const listed = async (who: PiRoamPrincipal, workspace: WorkspaceId, places: Record<string, string>) => {
 		let seen: readonly { name: string; from: string | null; role: string; owner: boolean }[] = [];
 		await holding<(typeof seen)[number]>(who, ShareList, { workspace, thing: "" }, async (held) => {
 			seen = held.rows();
@@ -586,7 +586,7 @@ describe("the owners' rows", () => {
 	it("lists every owner from Pi by their Admin row there, also one given a lower role or None below", async () => {
 		const owner = await store.machineOwner({}, context);
 		await store.renamePerson({ person: owner.person, name: "Olga" }, context);
-		const asOwner: P4Principal = { kind: "person", person: owner.person, name: "Olga" };
+		const asOwner: PiRoamPrincipal = { kind: "person", person: owner.person, name: "Olga" };
 		const team = await plain(pi, "Team");
 		const deploy = await plain(team, "Deploy");
 		const ann = await person("Ann", team);
@@ -662,7 +662,7 @@ describe("the owners' rows", () => {
 		await store.addToGroup({ group: admins, person: bea.id, source: BY }, context);
 		await role(deploy, { kind: "group", group: admins }, "admin");
 		const owner = await store.machineOwner({}, context);
-		const asOwner: P4Principal = { kind: "person", person: owner.person, name: owner.name };
+		const asOwner: PiRoamPrincipal = { kind: "person", person: owner.person, name: owner.name };
 		type Row = { party: Party; from: string | null; by: unknown; owner: boolean };
 		const shown = async (workspace: WorkspaceId, who: PersonId) => {
 			let found: Row | undefined;
@@ -879,7 +879,7 @@ describe("a computed list's upkeep", () => {
 	it("names a party's inherited rung: its own without its own row here (Use inherited, `PartyInherited`)", async () => {
 		const team = await plain(pi, "Team");
 		const owner = await store.machineOwner({}, context);
-		const asOwner: P4Principal = { kind: "person", person: owner.person, name: "Owner" };
+		const asOwner: PiRoamPrincipal = { kind: "person", person: owner.person, name: "Owner" };
 		const kim = await person("Kim", pi, "editor");
 		await role(team, kim.party, "viewer");
 		const inherited = await w.host.root(
@@ -897,7 +897,7 @@ describe("a computed list's upkeep", () => {
 		const team = await plain(pi, "Team");
 		await store.setPrivate({ workspace: team, private: true }, context);
 		const owner = await store.machineOwner({}, context);
-		const asOwner: P4Principal = { kind: "person", person: owner.person, name: "Owner" };
+		const asOwner: PiRoamPrincipal = { kind: "person", person: owner.person, name: "Owner" };
 		// Kim's own row is on Team's path (at Pi) but stops at Team (Private); the crew's row is at Team.
 		const kim = await person("Kim", pi, "viewer");
 		const crew = await store.makeGroup({ name: "Crew", managedBy: { kind: "people" } }, context);
@@ -922,7 +922,7 @@ describe("a computed list's upkeep", () => {
 	it("lists no party without a row of its own on the path: a member present through a group is the group's row", async () => {
 		const team = await plain(pi, "Team");
 		const owner = await store.machineOwner({}, context);
-		const asOwner: P4Principal = { kind: "person", person: owner.person, name: "Owner" };
+		const asOwner: PiRoamPrincipal = { kind: "person", person: owner.person, name: "Owner" };
 		const kim = await person("Kim");
 		const crew = await store.makeGroup({ name: "Crew", managedBy: { kind: "people" } }, context);
 		await role(team, { kind: "group", group: crew }, "viewer");
@@ -1081,7 +1081,7 @@ describe("a computed list's upkeep", () => {
 		const g1 = await store.makeWorkspaceGroup({ workspace: team, name: "G1" }, context);
 		const g2 = await store.makeWorkspaceGroup({ workspace: team, name: "G2" }, context);
 		const owner = await store.machineOwner({}, context);
-		const asOwner: P4Principal = { kind: "person", person: owner.person, name: "Owner" };
+		const asOwner: PiRoamPrincipal = { kind: "person", person: owner.person, name: "Owner" };
 		// G1's row set by a thing (shown removed), G2's by Lab's agents (removed while Lab is archived).
 		const maker: Source = { kind: "thing", thing: await board(team, "Maker") };
 		const agents: Source = { kind: "agent", session: sessionOf(lab) };
@@ -1120,7 +1120,7 @@ describe("a computed list's upkeep", () => {
 		const lab = await plain(pi, "Lab");
 		const bob = await person("Bob");
 		const owner = await store.machineOwner({}, context);
-		const asOwner: P4Principal = { kind: "person", person: owner.person, name: "Owner" };
+		const asOwner: PiRoamPrincipal = { kind: "person", person: owner.person, name: "Owner" };
 		const maker: Source = { kind: "thing", thing: await board(team, "Maker") };
 		const agents: Source = { kind: "agent", session: sessionOf(lab) };
 		await store.setRole({ workspace: team, party: bob.party, role: "editor", source: BY, by: maker }, context);
@@ -1638,9 +1638,9 @@ describe("Share on a thing whose ticks are its agents' only", () => {
 	it("shows its people to one who may share it, and to nobody else", async () => {
 		const kit = await board(pi, "Kit", Kit.name);
 		const owner = await store.machineOwner({}, context);
-		const asOwner: P4Principal = { kind: "person", person: owner.person, name: "Owner" };
+		const asOwner: PiRoamPrincipal = { kind: "person", person: owner.person, name: "Owner" };
 		const bea = await person("Bea", pi);
-		const shown = async (who: P4Principal) => {
+		const shown = async (who: PiRoamPrincipal) => {
 			let rows: readonly { readonly name: string; readonly owner: boolean }[] = [];
 			await holding<{ name: string; owner: boolean }>(
 				who,
@@ -1695,7 +1695,7 @@ describe("a link's people", () => {
 		const family = await plain(pi, "Family");
 		const other = await plain(pi, "Other");
 		const owner = await store.machineOwner({}, context);
-		const asOwner: P4Principal = { kind: "person", person: owner.person, name: owner.name };
+		const asOwner: PiRoamPrincipal = { kind: "person", person: owner.person, name: owner.name };
 		const by = { kind: "person", person: owner.person } as const;
 		const { link, invite } = await store.createInvite(
 			{ workspace: family, role: "viewer", uses: "unlimited", by },
@@ -1735,7 +1735,7 @@ describe("a link's people", () => {
 describe("Share's answers from the World", () => {
 	const ThingsAll = { kind: NO_KIND, from: "" } as const;
 	/** `who`'s row of `party` in the share list of `workspace` (on `thing` there). */
-	const shareRowOf = async (who: P4Principal, workspace: WorkspaceId, party: Party, thing = "") => {
+	const shareRowOf = async (who: PiRoamPrincipal, workspace: WorkspaceId, party: Party, thing = "") => {
 		let found: Record<string, unknown> | undefined;
 		await holding<Record<string, unknown>>(who, ShareList, { workspace, thing }, async (held) => {
 			found = held.rows().find((row) => row.partyKey === partyKey(party));
@@ -1750,7 +1750,7 @@ describe("Share's answers from the World", () => {
 		const above = await board(pi, "From Pi");
 		const other = await board(pi, "Other");
 		await role(pi, ann.party, "admin", above);
-		const shares = async (who: P4Principal) => {
+		const shares = async (who: PiRoamPrincipal) => {
 			let seen: Record<string, boolean> = {};
 			await holding<{ name: string; shares: boolean }>(
 				who,
@@ -1892,11 +1892,11 @@ describe("Share's answers from the World, round 2", () => {
  * Rejects as the hold does (a denied caller).
  */
 function holdingRows<R>(
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	List: Contract,
 	params: Record<string, unknown>,
 	member: string,
-	fn: (rows: () => readonly R[], watched: Watchable<unknown>, ctx: Ctx<P4Principal>) => Promise<void>,
+	fn: (rows: () => readonly R[], watched: Watchable<unknown>, ctx: Ctx<PiRoamPrincipal>) => Promise<void>,
 ): Promise<void> {
 	return w.host.root(
 		async (ctx) => {
@@ -1955,7 +1955,7 @@ describe("the confirmations' previews and the selected rows", () => {
 		const family = await plain(pi, "Family");
 		const other = await plain(pi, "Other");
 		const owner = await store.machineOwner({}, context);
-		const asOwner: P4Principal = { kind: "person", person: owner.person, name: owner.name };
+		const asOwner: PiRoamPrincipal = { kind: "person", person: owner.person, name: owner.name };
 		const by = { kind: "person", person: owner.person } as const;
 		const { link, invite } = await store.createInvite(
 			{ workspace: family, role: "viewer", uses: "unlimited", by },
@@ -2014,7 +2014,7 @@ describe("the confirmations' previews and the selected rows", () => {
 		const kim = await person("Kim", team, "viewer");
 		const plan = await board(team, "Plan");
 		const owner = await store.machineOwner({}, context);
-		const asOwner: P4Principal = { kind: "person", person: owner.person, name: owner.name };
+		const asOwner: PiRoamPrincipal = { kind: "person", person: owner.person, name: owner.name };
 		await holdingRows<PersonRoleRow>(asOwner, PersonRoles, { person: kim.id }, "roles", async (rows, list, ctx) => {
 			assert.deepEqual(
 				rows().map(({ place, thing, role: rung }) => [place, thing?.name ?? null, rung]),
@@ -2099,7 +2099,7 @@ describe("the confirmations' previews and the selected rows", () => {
 		const added = await store.redeemInvite({ link, name: "Mia" }, context);
 		assert.ok(added.kind === "made");
 		await role(other, { kind: "person", person: added.person }, "viewer");
-		const asOwner: P4Principal = { ...by, name: owner.name };
+		const asOwner: PiRoamPrincipal = { ...by, name: owner.name };
 		await holdingRows<LinkPerson>(
 			asOwner,
 			InviteLink,
@@ -2133,7 +2133,7 @@ describe("the confirmations' previews and the selected rows", () => {
 			context,
 		);
 		assert.equal((await store.redeemInvite({ link, name: "Mia" }, context)).kind, "made");
-		const asOwner: P4Principal = { ...by, name: owner.name };
+		const asOwner: PiRoamPrincipal = { ...by, name: owner.name };
 		await holdingRows<LinkPerson>(
 			asOwner,
 			InviteLink,
@@ -2153,7 +2153,7 @@ describe("the confirmations' previews and the selected rows", () => {
 		const child = await plain(parent, "Child");
 		const kim = await person("Kim", child, "editor");
 		const owner = await store.machineOwner({}, context);
-		const asOwner: P4Principal = { kind: "person", person: owner.person, name: owner.name };
+		const asOwner: PiRoamPrincipal = { kind: "person", person: owner.person, name: owner.name };
 		holdSweeps(t);
 		await holdingRows<PersonRoleRow>(asOwner, PersonRoles, { person: kim.id }, "roles", async (rows, list, ctx) => {
 			assert.equal(rows().length, 1);

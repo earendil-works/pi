@@ -94,7 +94,7 @@ import {
 	HEAD_SIGNED_OUT,
 	INVITE_PATH,
 	KINDS,
-	type P4Principal,
+	type PiRoamPrincipal,
 	SERVER,
 	SIGN_IN_STORAGE,
 	SIGNED_IN_PATH,
@@ -202,7 +202,7 @@ export type ServerOptions = {
 	/** Where its host records telemetry (none by default): a test server's in-memory recorder, for counted work. */
 	readonly telemetry?: TelemetryContext;
 	/** Facets of the server's own besides the base's, loaded with them (the memory test's telemetry ingest). */
-	readonly facets?: readonly { readonly name: string; readonly facet: Facet<P4Principal> }[];
+	readonly facets?: readonly { readonly name: string; readonly facet: Facet<PiRoamPrincipal> }[];
 	/**
 	 * Page bases kept across the servers of the process (`testServer`'s: one memo per test process over the checkout);
 	 * without one, the server builds its own (Chord's decision "A build memo for test harnesses").
@@ -445,7 +445,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		// The plugins excluded on purpose, read at each report from the installed discovery (once the plugins exist): what
 		// other plugins contribute to their registries or wait for of their types is expected, never reported.
 		let excluded = (): ReadonlySet<PluginName> => NO_NAMES;
-		const host = createHost<P4Principal>({
+		const host = createHost<PiRoamPrincipal>({
 			address: Server(),
 			principal: SERVER,
 			// One person, one caller on every device.
@@ -475,8 +475,8 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				links: {
 					path: "/chord",
 					opened: (request, authenticated, closeLink) => {
-						// Chord's option is not generic in the principal; p4's authenticators answer `P4Principal`s.
-						const principal = authenticated as P4Principal;
+						// Chord's option is not generic in the principal; p4's authenticators answer `PiRoamPrincipal`s.
+						const principal = authenticated as PiRoamPrincipal;
 						// A person's link carries its sign-in: recorded first, so a revoke from now on closes it. One
 						// without (no sign-in plugin issued it) could never be closed by a revoke: it is refused.
 						let dropped: (() => void) | undefined;
@@ -569,7 +569,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		const own = withCancel(withoutAbortSignal(context));
 		closers.push(() => own.cancel(new Error("pi-roam: the server closed")));
 		// The page's base bundle is built at the first page request or apply, whichever comes first.
-		const web = webSurface<P4Principal>(
+		const web = webSurface<PiRoamPrincipal>(
 			{
 				plugins,
 				memo: options.memo,
@@ -969,7 +969,7 @@ type RunnerRegistries = readonly [RegistryValue<WorkerRunner | undefined>, Regis
  * object from one start to the next. The registries are read in `context` (the server's), at the first use. Exported
  * for the base's tests.
  */
-export function usedRunner(host: Host<P4Principal>, context: Context): UsedRunner {
+export function usedRunner(host: Host<PiRoamPrincipal>, context: Context): UsedRunner {
 	const read = registriesOf(host, context);
 	let composed:
 		| { readonly runner: WorkerRunner; readonly wraps: readonly WorkerRunnerWrap[]; readonly value: WorkerRunner }
@@ -1001,7 +1001,7 @@ export function usedRunner(host: Host<P4Principal>, context: Context): UsedRunne
  * The registries of the used runner on `host`, read in `context` at the first call and kept (each caller waits in its
  * own context): `host.registry` refuses once the host closes, and the status still names the workers then.
  */
-function registriesOf(host: Host<P4Principal>, context: Context): (caller: Context) => Promise<RunnerRegistries> {
+function registriesOf(host: Host<PiRoamPrincipal>, context: Context): (caller: Context) => Promise<RunnerRegistries> {
 	let registries: Promise<RunnerRegistries> | undefined;
 	return (caller) => {
 		if (registries === undefined) {
@@ -1050,7 +1050,7 @@ type Answering = {
 		  };
 	/** The plugins failing now on the server and in the page, by manifest name (a folder without one by its path). */
 	failing: () => readonly string[];
-	host: Host<P4Principal> | undefined;
+	host: Host<PiRoamPrincipal> | undefined;
 	runner: UsedRunner | undefined;
 	/** The apply path, once made: a status says what an apply in flight waits on. */
 	applying: Applying | undefined;
@@ -1100,7 +1100,7 @@ const NAMED_MODULES = { ...SERVER_MODULES, "@earendil-works/pi-roam/v1/worker": 
  * upgrade ask under the old prefix, `baseRoutes`): a route that needs a principal, so a refused token gets Chord's 401,
  * and the page forgets it and loads again. A core facet of the listening server.
  */
-export const SIGNED_IN: Facet<P4Principal> = defineFacet<P4Principal>((_host, self) =>
+export const SIGNED_IN: Facet<PiRoamPrincipal> = defineFacet<PiRoamPrincipal>((_host, self) =>
 	self.contribute(Http, {
 		routes: baseRoutes({ [`GET ${SIGNED_IN_PATH}`]: { handler: async () => ({ kind: "json", value: null }) } }),
 	}),
@@ -1114,8 +1114,8 @@ export const SIGNED_IN: Facet<P4Principal> = defineFacet<P4Principal>((_host, se
  * `ConfigFiles` (every declaration of each name, the reader keeps the incumbent; a second declarer is reported) and
  * `ServerCommands` (each name's first command by plugin name; a second one of a name is reported as a conflict).
  */
-export function serverCoreFacet(runtime: ServerRuntime): Facet<P4Principal> {
-	return defineFacet<P4Principal>((host) => {
+export function serverCoreFacet(runtime: ServerRuntime): Facet<PiRoamPrincipal> {
+	return defineFacet<PiRoamPrincipal>((host) => {
 		host.serve(ServerRuntime, { compose: () => runtime });
 		servePluginStateStore(host, runtime.config);
 		host.serve(WorkerRunners, {
@@ -1215,7 +1215,7 @@ function isolated<T>(plugin: PluginPath, run: () => T): T | undefined {
  * admitted. A worker never reaches another session's worker. The server's own holds (the sessions plugin's start pass,
  * its deliveries) are admitted without asking.
  */
-export function admitRoute(principal: P4Principal, address: Address<typeof Session>, self: AdmitSelf) {
+export function admitRoute(principal: PiRoamPrincipal, address: Address<typeof Session>, self: AdmitSelf) {
 	if (principal.kind === "server") return constant(allow(null));
 	if (principal.kind === "worker") return constant(deny("a worker reaches no other session's worker"));
 	const agent = self.get(SessionAccess, { session: address.params.session, callerKey: callerKey(principal) });
@@ -1343,8 +1343,8 @@ export async function pageAssets(): Promise<ReadonlyMap<string, PageAsset>> {
  * The base's page facet: the page's stable files (`pageAssets`) as public routes (those under the invite address under
  * the old prefix too, `baseRoutes`), and the CSP sources the installable app needs on the page (`INSTALLABLE_CSP`).
  */
-function pageFacet(assets: ReadonlyMap<string, PageAsset>): Facet<P4Principal> {
-	return defineFacet<P4Principal>((_host, self) =>
+function pageFacet(assets: ReadonlyMap<string, PageAsset>): Facet<PiRoamPrincipal> {
+	return defineFacet<PiRoamPrincipal>((_host, self) =>
 		self.contribute(Http, { routes: baseRoutes(assetRoutes(assets)), csp: INSTALLABLE_CSP }),
 	);
 }

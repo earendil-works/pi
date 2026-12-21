@@ -30,7 +30,7 @@ import * as v1worker from "@earendil-works/pi-roam/v1/worker";
 import { WorkerBusy, WorkerRuntime } from "@earendil-works/pi-roam/v1/worker";
 import { type FromWorker, type ToWorker, workerControl, workerMessage } from "./api/v1/shared/control.ts";
 import type { PluginName, SessionId } from "./api/v1/shared/ids.ts";
-import { callerKey, type P4Principal, SERVER, workerPrincipal } from "./app.ts";
+import { callerKey, type PiRoamPrincipal, SERVER, workerPrincipal } from "./app.ts";
 import { aboutExcluded } from "./excluded-names.ts";
 import { openPrivateStore, privateDirectory } from "./files.ts";
 
@@ -193,7 +193,7 @@ async function open(
 	// The store's outbox keeps its persisted setting: the backup plugin switches it (`store.setOutbox`) as backup is
 	// turned on or off for the session.
 	const store = await openPrivateStore(join(message.dir, "store.sqlite"), context);
-	const host = createHost<P4Principal>({
+	const host = createHost<PiRoamPrincipal>({
 		address: Session({ session: message.session }),
 		principal: workerPrincipal(message.session),
 		// Every host keys principals alike (Chord's rule): as the server does.
@@ -284,8 +284,8 @@ function fatal(error: unknown): void {
 export const WORKER_MODULES = { "@earendil-works/pi-roam/v1": v1, "@earendil-works/pi-roam/v1/worker": v1worker };
 
 /** The base's facet on a worker: it serves `WorkerRuntime` (the process values) and `WorkerBusy` (the counts' sum). */
-export function workerCoreFacet(runtime: WorkerRuntime): Facet<P4Principal> {
-	return defineFacet<P4Principal>((host) => {
+export function workerCoreFacet(runtime: WorkerRuntime): Facet<PiRoamPrincipal> {
+	return defineFacet<PiRoamPrincipal>((host) => {
 		host.serve(WorkerRuntime, { compose: () => runtime });
 		host.serve(WorkerBusy, { compose: (table) => table.reduce((sum, { value }) => sum + value, 0) });
 	});

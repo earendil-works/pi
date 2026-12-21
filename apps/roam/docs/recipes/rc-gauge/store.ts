@@ -1,5 +1,5 @@
 // The gauge store: each manual meter's level, keyed by its thing.
-import { eq, type FacetHost, int, method, obj, type P4Principal, queries, query } from "@earendil-works/pi-roam/v1";
+import { eq, type FacetHost, int, method, obj, type PiRoamPrincipal, queries, query } from "@earendil-works/pi-roam/v1";
 import { MeterId } from "./contract.ts";
 import { gaugePlugin } from "./plugin.ts";
 
@@ -17,7 +17,7 @@ export const GaugeStore = gaugePlugin.local("store", {
 const Levels = gaugePlugin.table("levels", { version: 1, columns: { meter: MeterId, level: int() }, key: ["meter"] });
 
 /** Serves `GaugeStore` on `host`. */
-export function serveStore(host: FacetHost<P4Principal>): void {
+export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(GaugeStore, (_params, self) => {
 		const levels = self.table(Levels);
 		return {

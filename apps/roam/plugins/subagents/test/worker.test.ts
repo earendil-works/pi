@@ -18,7 +18,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	type JsonValue,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	plugin,
 	type Reference,
 	until,
@@ -183,7 +183,9 @@ async function carriersDone(): Promise<void> {
 }
 
 /** Runs `fn` with the session's agent thing (A) held as its agents. */
-function onA<T>(fn: (a: Reference<(typeof AgentKind)["contract"]>, ctx: Ctx<P4Principal>) => Promise<T>): Promise<T> {
+function onA<T>(
+	fn: (a: Reference<(typeof AgentKind)["contract"]>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
+): Promise<T> {
 	return asAgents(t.host, h.session, fn, context);
 }
 

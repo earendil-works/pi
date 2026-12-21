@@ -15,7 +15,7 @@ import {
 	type FollowObserver,
 	forbidden,
 	invalid,
-	type P4Principal,
+	type PiRoamPrincipal,
 	pathParts,
 	type Reference,
 	type WorkspaceId,
@@ -51,7 +51,7 @@ import { searchFiles } from "./search.ts";
 const LINGER_MS = 60_000;
 
 /** Serves `Files` on `host`: for a person with Use or Read on the machine in the workspace. */
-export function serveFiles(host: FacetHost<P4Principal>): void {
+export function serveFiles(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(
 		Files,
 		({ workspace, machine }, _principal, { access }, self) => {
@@ -298,9 +298,9 @@ async function content(at: MachineHost, path: string, context: Context): Promise
  */
 async function signedUrl(
 	signIns: Reference<typeof SignIns>,
-	principal: P4Principal | undefined,
+	principal: PiRoamPrincipal | undefined,
 	path: string,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 	lasts?: DownloadLasts,
 ): Promise<string> {
 	if (principal?.kind !== "person" || principal.signIn === undefined) {

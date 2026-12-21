@@ -24,7 +24,7 @@ import {
 	method,
 	obj,
 	openStore,
-	type P4Principal,
+	type PiRoamPrincipal,
 	Server,
 	sqliteBackend,
 	until,
@@ -229,11 +229,11 @@ describe("a switches document of version 1", () => {
 /** Runs `work` on a host over the store at `path`, the things layer and `facet` (as the subagents plugin) loaded. */
 async function on(
 	path: string,
-	facet: Facet<P4Principal>,
-	work: (host: Host<P4Principal>) => Promise<void>,
+	facet: Facet<PiRoamPrincipal>,
+	work: (host: Host<PiRoamPrincipal>) => Promise<void>,
 ): Promise<void> {
 	const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context);
-	const host = createHost<P4Principal>({
+	const host = createHost<PiRoamPrincipal>({
 		address: Server(),
 		principal: { kind: "server" },
 		principalKey: callerKey,
@@ -260,7 +260,7 @@ describe("Pi's subagent tools locked by the files", () => {
 			await writeFile(join(dataDir, "pi.json"), JSON.stringify({ kinds }), { mode: 0o600 });
 			await lockedOn(t.host, SubagentToolsKind.name, "the lock in force");
 			assert.equal(await stored(t, pi), false, "the files' value pushed");
-			const principal: P4Principal = { kind: "person", person, name };
+			const principal: PiRoamPrincipal = { kind: "person", person, name };
 			const { pi: piWorkspace } = await thingsStore(t.host, context);
 			const edit = await t.host.root(
 				async (ctx) =>

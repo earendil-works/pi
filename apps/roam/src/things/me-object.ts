@@ -2,12 +2,12 @@
 // A person's name and owner flag are read live from the things store; while their row is gone, their sign-in's name and
 // no owner flag (their sign-ins end with them).
 
-import { constant, type FacetHost, forbidden, type P4Principal } from "@earendil-works/pi-roam/v1";
+import { constant, type FacetHost, forbidden, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { ThingsStore } from "./contract.server.ts";
 import { Me } from "./me.ts";
 
 /** Serves `Me` on `host`. */
-export function serveMe(host: FacetHost<P4Principal>): void {
+export function serveMe(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(Me, (_params, principal, self) => {
 		switch (principal.kind) {
 			case "worker":

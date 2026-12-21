@@ -11,7 +11,7 @@
 //   second, measured);
 // - `warm`: the copy's `node --version`;
 // - `start`: the copy's `pi-roam start` (`pi-roam --pi <name> start` for a named Pi) in that environment with the app's
-//   home folder as `HOME` (P4Command.swift's `p4Environment`), from the home folder, as a person's `pi-roam` starts it.
+//   home folder as `HOME` (PiRoamCommand.swift's `piRoamEnvironment`), from the home folder, as a person's `pi-roam` starts it.
 //   Its standard output carries an owner link: never read. A failure shows p4's last line, and the log it names (`… see
 //   <path>`): the app hardcodes no path of the Pi's files;
 // - `stop`: the copy's `pi-roam [--pi <name>] stop`, bounded, in the app's own environment, when the person switches
@@ -163,7 +163,7 @@ final class LocalPi {
 				let outcome: ChildOutcome
 				do {
 					outcome = try await ChildProcess.run(
-						copy.node, arguments, environment: p4Environment(environment), directory: .homeDirectory,
+						copy.node, arguments, environment: piRoamEnvironment(environment), directory: .homeDirectory,
 						deadline: startDeadline)
 				} catch {
 					Logger.localPi.error(
@@ -198,7 +198,7 @@ final class LocalPi {
 			let copy = try await copies.copy(of: payload)
 			let outcome = try await ChildProcess.run(
 				copy.node, Self.arguments(copy, name, "stop"),
-				environment: p4Environment(ProcessInfo.processInfo.environment), directory: .homeDirectory,
+				environment: piRoamEnvironment(ProcessInfo.processInfo.environment), directory: .homeDirectory,
 				deadline: Self.stopDeadline)
 			Logger.localPi.info(
 				"local Pi \(name, privacy: .public): pi-roam stop ended \(String(describing: outcome.end), privacy: .public)"

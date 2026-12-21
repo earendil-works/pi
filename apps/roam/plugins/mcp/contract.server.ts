@@ -3,7 +3,14 @@
 // token never goes anywhere else; only its plugin's server code makes a server using it, whose address and sign-in
 // nobody changes.
 
-import type { Context, Ctx, MessageData, NativeWatchable, P4Principal, PluginName } from "@earendil-works/pi-roam/v1";
+import type {
+	Context,
+	Ctx,
+	MessageData,
+	NativeWatchable,
+	PiRoamPrincipal,
+	PluginName,
+} from "@earendil-works/pi-roam/v1";
 import type { McpServerId } from "./contract.ts";
 import { mcpPlugin } from "./plugin.ts";
 
@@ -28,7 +35,7 @@ export type McpSignInSource = {
 	url(): string | undefined;
 	token(context: Context): Promise<string | undefined>;
 	readonly changes: NativeWatchable<unknown>;
-	gone(server: McpServerId, ctx: Ctx<P4Principal>): Promise<void>;
+	gone(server: McpServerId, ctx: Ctx<PiRoamPrincipal>): Promise<void>;
 };
 
 /** The sign-in sources, by name: the first by plugin name keeps a name, a second is reported. */

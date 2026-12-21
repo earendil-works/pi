@@ -4,7 +4,7 @@
 
 import { join } from "node:path";
 import type { Context } from "@earendil-works/chord/context";
-import type { P4Principal, WorkspaceId } from "@earendil-works/pi-roam/v1";
+import type { PiRoamPrincipal, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import type { ProviderId } from "@earendil-works/pi-roam/v1/providers";
 import { makeThing, Things } from "@earendil-works/pi-roam/v1/server";
 import { ROOT } from "../../../install.ts";
@@ -22,7 +22,7 @@ export async function testModelProvider(
 	server: Pick<TestServer, "host">,
 	args: {
 		readonly workspace: WorkspaceId;
-		readonly by: Extract<P4Principal, { kind: "person" }>;
+		readonly by: Extract<PiRoamPrincipal, { kind: "person" }>;
 		readonly script?: readonly string[];
 		readonly name?: string;
 	},

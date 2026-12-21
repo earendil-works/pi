@@ -12,7 +12,7 @@ import {
 	contribute,
 	type FacetHost,
 	type JsonValue,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type ThingId,
 } from "@earendil-works/pi-roam/v1";
 import {
@@ -42,7 +42,7 @@ import { apisOf } from "./provider-apis.ts";
 import { routeOf } from "./provider-config.ts";
 
 /** Serves `ModelsKeeper` on `host`, and contributes its declarations to `KeptDeclarations`. */
-export function serveModelsKeeper(host: FacetHost<P4Principal>): void {
+export function serveModelsKeeper(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(ModelsKeeper, (_params, self) => {
 		const things = self.get(Things, {});
 		const store = self.get(ModelProviderStore, {});

@@ -16,7 +16,7 @@ import {
 	type Implementation,
 	memberNames,
 	type NativeWatchable,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Schema,
 	type Self,
 	type ThingId,
@@ -45,7 +45,7 @@ export type ThingImplementArgs<C extends Contract, T extends ThingId = ThingId> 
 	readonly caller: Caller;
 	/** The ticks granted, the ticks those give, and the members they give (Chord's one set). */
 	readonly granted: ReadonlySet<GrantedName<C>>;
-	readonly self: Self<P4Principal>;
+	readonly self: Self<PiRoamPrincipal>;
 };
 
 /**
@@ -60,7 +60,9 @@ export type ThingImplementation<
 	V extends Record<string, Schema> = Record<string, never>,
 > = ServerHooks<I, KindId<C, F>, P, V> & {
 	/** The members of one thing for one caller; members a tick gives as builders, run only for a granted caller. */
-	readonly implement: (args: ThingImplementArgs<C, KindId<C, F>>) => Omit<Implementation<C, Ctx<P4Principal>>, "name">;
+	readonly implement: (
+		args: ThingImplementArgs<C, KindId<C, F>>,
+	) => Omit<Implementation<C, Ctx<PiRoamPrincipal>>, "name">;
 	/**
 	 * Its values (`<plugin>Plugin.thingValue` of this kind, target §4 "A value per thing"): each owner served here, and
 	 * a thing's value retired with it, after the kind's own `deleted`.
@@ -109,7 +111,7 @@ export function thingServer<
 	P = undefined,
 	V extends Record<string, Schema> = Record<string, never>,
 >(
-	host: FacetHost<P4Principal>,
+	host: FacetHost<PiRoamPrincipal>,
 	Kind: ThingKind<C, I, F>,
 	{ implement, accepts, values = [], texts = [], ...hooks }: ThingImplementation<C, I, F, P, V>,
 ): void {
@@ -177,9 +179,9 @@ export function thingServer<
 	// The admission lets a caller in only on a thing of this kind: its id is one of the kind's things'.
 	const factory = (
 		{ workspace, thing }: ThingParams,
-		principal: P4Principal,
+		principal: PiRoamPrincipal,
 		{ granted, caller }: Granted<C, ThingAdmitted>,
-		self: Self<P4Principal>,
+		self: Self<PiRoamPrincipal>,
 	) => {
 		// The members as the kind wrote them (any shape Chord accepts), its methods replaced by counted ones, and `name`
 		// (one live watchable per object attempt: the replacements key their objects by it).
@@ -269,7 +271,7 @@ function isReplacement(mapping: unknown): mapping is Replacement {
  * and may answer the things it is made with, private creation and requirements; its `made` runs after the commit.
  */
 export function workspaceServer<I>(
-	host: FacetHost<P4Principal>,
+	host: FacetHost<PiRoamPrincipal>,
 	Kind: WorkspaceKind<I>,
 	hooks: WorkspaceHooks<I>,
 ): void {

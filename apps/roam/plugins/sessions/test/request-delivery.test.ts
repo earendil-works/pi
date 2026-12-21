@@ -12,7 +12,7 @@ import {
 	defineFacet,
 	type JsonObject,
 	NO_TIME,
-	type P4Principal,
+	type PiRoamPrincipal,
 	Request,
 	type RequestId,
 	RequestInbox,
@@ -301,7 +301,7 @@ it(
 			status: "resolved",
 			answer: { text: "Tuesday" },
 		} as const;
-		const deliver = (principal: P4Principal) =>
+		const deliver = (principal: PiRoamPrincipal) =>
 			world.host.root(
 				async (root) => (await root.get(RequestDeliveries, { session: world.session })).deliver(settled, root),
 				context,
@@ -423,7 +423,8 @@ it("delivers a non-main agent's Question and retries both acknowledgements acros
 	const server = await testServer({ idleMs: 60_000, plugins: [TEST_MODEL_PROVIDER] }, context);
 	test.after(() => server.close(background));
 	const by = await owner(server, context);
-	const asOwner = <T>(use: (ctx: Ctx<P4Principal>) => Promise<T>) => server.host.root(use, context, { principal: by });
+	const asOwner = <T>(use: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>) =>
+		server.host.root(use, context, { principal: by });
 	const store = await thingsStore(server.host, context);
 	const questionModel = await testModelProvider(
 		server,
@@ -595,7 +596,8 @@ it("gives each joined elevation ask's conversation a committed card, delivers on
 	const server = await testServer({ idleMs: 60_000, plugins: [TEST_MODEL_PROVIDER] }, context);
 	test.after(() => server.close(background));
 	const by = await owner(server, context);
-	const asOwner = <T>(use: (ctx: Ctx<P4Principal>) => Promise<T>) => server.host.root(use, context, { principal: by });
+	const asOwner = <T>(use: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>) =>
+		server.host.root(use, context, { principal: by });
 	const store = await thingsStore(server.host, context);
 	const reviewer = await testModelProvider(
 		server,
@@ -659,7 +661,7 @@ it("gives each joined elevation ask's conversation a committed card, delivers on
 	);
 	assert.ok(sub);
 	const branch = sub.conversation;
-	const asWorker = <T>(use: (ctx: Ctx<P4Principal>) => Promise<T>) =>
+	const asWorker = <T>(use: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>) =>
 		server.host.root(use, context, { principal: { kind: "worker", session } });
 	const raise = (
 		type: string,
@@ -830,7 +832,7 @@ it("delivers a registered request from a real subagent tool and wakes only its c
 	test.after(() => server.close(background));
 	const by = await owner(server, context);
 	const { pi: workspace } = await thingsStore(server.host, context);
-	const as = <T>(principal: P4Principal, use: (ctx: Ctx<P4Principal>) => Promise<T>) =>
+	const as = <T>(principal: PiRoamPrincipal, use: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>) =>
 		server.host.root(use, context, { principal });
 	const model = (name: string, script: string[]) =>
 		testModelProvider(server, { workspace, by, name, script }, context);
@@ -873,7 +875,7 @@ it("delivers a registered request from a real subagent tool and wakes only its c
 	test.mock.method(
 		bridge,
 		"deliver",
-		async (to: SessionId, delivery: SessionRequestDelivery, ctx: Ctx<P4Principal>) => {
+		async (to: SessionId, delivery: SessionRequestDelivery, ctx: Ctx<PiRoamPrincipal>) => {
 			const result = await deliver(to, delivery, ctx);
 			if (to !== session || (delivery.kind !== "card" && delivery.kind !== "notice")) return result;
 			const gate = gates[delivery.kind];

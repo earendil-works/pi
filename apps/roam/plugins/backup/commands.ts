@@ -12,7 +12,7 @@ import {
 	lit,
 	obj,
 	opt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Static,
 	str,
 	union,
@@ -40,7 +40,7 @@ const RestoreArgs = obj({ from: From, device: str({ min: 1, max: 200 }) });
  * Contributes `backup-machines`, `backup-list` and `backup-restore` on `host` (one object per command: one contribution
  * each).
  */
-export function serveCommands(host: FacetHost<P4Principal>): void {
+export function serveCommands(host: FacetHost<PiRoamPrincipal>): void {
 	contribute(host, backupPlugin.id("machines-command"), (self) => {
 		const things = self.get(Things, {});
 		const runtime = self.registry(ServerRuntime);
@@ -49,7 +49,7 @@ export function serveCommands(host: FacetHost<P4Principal>): void {
 			run: (context) =>
 				answered(async () => {
 					const pi = await things.pi({}, context);
-					const owner: P4Principal = { kind: "person", person: await things.owner({}, context), name: "" };
+					const owner: PiRoamPrincipal = { kind: "person", person: await things.owner({}, context), name: "" };
 					// A socket command runs for the owner (only the owner's OS user reaches the socket): the machines are
 					// the ones the owner's machine picker lists, read as the owner.
 					const machines = await runtime.value.host.root(

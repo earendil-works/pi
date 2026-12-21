@@ -12,7 +12,7 @@ import {
 	eq,
 	type FacetHost,
 	gt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	query,
 	SessionId,
 	str,
@@ -52,7 +52,7 @@ const Sends = agentToAgentPlugin.table("sends", {
 });
 
 /** Serves `A2AStore` on `host`. */
-export function serveStore(host: FacetHost<P4Principal>): void {
+export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(A2AStore, (_params, self) => {
 		const inboxes = self.table(Inboxes);
 		const grants = self.table(Grants);

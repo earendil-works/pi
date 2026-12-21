@@ -26,8 +26,8 @@ import {
 	nul,
 	obj,
 	opt,
-	type P4Principal,
 	PersonId,
+	type PiRoamPrincipal,
 	Rung,
 	type Static,
 	str,
@@ -312,7 +312,7 @@ async function withheld<T>(read: Promise<T>): Promise<T | typeof WITHHELD> {
 }
 
 /** The people open link `invite` of `at` brought, each with whether a revoke with its people removes them. */
-async function peopleOf(at: WorkspaceId, invite: InviteId, ctx: Ctx<P4Principal>) {
+async function peopleOf(at: WorkspaceId, invite: InviteId, ctx: Ctx<PiRoamPrincipal>) {
 	// A link no longer open has no people (its object admits no one).
 	const brought = await unlessNotGiven(ctx.get(InviteLink, { workspace: at, invite }));
 	const rows = brought === undefined ? [] : await readOnce(brought.people, ctx);

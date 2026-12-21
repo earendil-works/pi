@@ -15,7 +15,7 @@ import {
 	INVITE_PATH,
 	idOf,
 	MovePreview,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type SessionId,
 	type ThingOrWorkspaceId,
 	ThingsList,
@@ -82,12 +82,12 @@ afterEach(async () => {
 });
 
 /** Runs `fn` as trusted server code. */
-function asServer<T>(fn: (ctx: Ctx<P4Principal>) => Promise<T>): Promise<T> {
+function asServer<T>(fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>): Promise<T> {
 	return t.host.root(fn, context);
 }
 
 /** Runs `fn` as `who`, over a link signed in as them: what their page or a script of theirs does. */
-async function as<T>(who: PagePerson, fn: (ctx: Ctx<P4Principal>) => Promise<T>): Promise<T> {
+async function as<T>(who: PagePerson, fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>): Promise<T> {
 	return (await t.client(who, context)).root(fn, context);
 }
 

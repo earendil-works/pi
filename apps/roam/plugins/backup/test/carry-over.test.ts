@@ -35,7 +35,7 @@ import {
 	defineFacet,
 	int,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type TableItem,
 	unknown,
 	until,
@@ -126,7 +126,7 @@ describe("a restore's carry-over", () => {
 	});
 
 	/** Runs `fn` as the server, in a fresh folder standing for both the staging folder and the data directory. */
-	async function inFolder(fn: (ctx: Ctx<P4Principal>) => Promise<void>): Promise<void> {
+	async function inFolder(fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<void>): Promise<void> {
 		dir = await mkdtemp(join(tmpdir(), "p4-carry-over-"));
 		try {
 			await server.host.root(fn, context);

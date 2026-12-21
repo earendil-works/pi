@@ -23,7 +23,7 @@ import {
 	checkPlacement,
 	checkSharedPins,
 	checkVersions,
-	P4,
+	ROAM,
 } from "../scripts/build-release.ts";
 import { API, KINDS } from "../src/app.ts";
 import { filesOf, hostsOf, PLUGIN_API_FILES } from "../src/install.ts";
@@ -218,11 +218,11 @@ describe("the API's compile", () => {
 	});
 
 	it("resolves p4's own API by its package name to the sources package.json exports (tsconfig.build.json's paths)", async () => {
-		const manifest = JSON.parse(await readFile(join(P4, "package.json"), "utf8")) as {
+		const manifest = JSON.parse(await readFile(join(ROAM, "package.json"), "utf8")) as {
 			exports: Record<string, string | { readonly source: string }>;
 		};
 		// tsconfig.build.json is JSON with whole-line comments.
-		const text = await readFile(join(P4, "tsconfig.build.json"), "utf8");
+		const text = await readFile(join(ROAM, "tsconfig.build.json"), "utf8");
 		const config = JSON.parse(
 			text
 				.split("\n")
@@ -249,12 +249,12 @@ async function packed(dir: string): Promise<string> {
 	const pkg = join(dir, "package");
 	await buildRelease(join(pkg, "dist"));
 	const listed = await promisify(execFile)("npm", ["pack", "--dry-run", "--json", "--ignore-scripts"], {
-		cwd: P4,
+		cwd: ROAM,
 		timeout: 120_000,
 	});
 	const [{ files }] = JSON.parse(listed.stdout) as [{ files: readonly { readonly path: string }[] }];
 	for (const { path } of files) {
-		if (path.split("/")[0] !== "dist") await cp(join(P4, path), join(pkg, path));
+		if (path.split("/")[0] !== "dist") await cp(join(ROAM, path), join(pkg, path));
 	}
 	return pkg;
 }
@@ -264,7 +264,7 @@ describe("the packed release's page", () => {
 	// compiled one, which imports the compiled API modules, so the page holds one history owner and one sheets'
 	// coordinator, and nothing of `src/things`.
 	it("builds from the package's files alone, with one copy of the route's and the sheets' modules", async () => {
-		const dir = await mkdtemp(join(P4, ".packed-page-"));
+		const dir = await mkdtemp(join(ROAM, ".packed-page-"));
 		try {
 			const pkg = await packed(dir);
 			const base = await buildBase(
@@ -297,7 +297,7 @@ describe("the packed release's plugin builds", () => {
 	// it, so a name `/v1/web` lacks fails the build there as in a checkout.
 	it("refuse an import of a name the installed API's module lacks, naming the file and the name", async () => {
 		// Use the page test's prefix: `copyApp` skips these transient folders when copying the checkout in parallel.
-		const dir = await mkdtemp(join(P4, ".packed-page-"));
+		const dir = await mkdtemp(join(ROAM, ".packed-page-"));
 		try {
 			const pkg = await packed(dir);
 			const files = filesOf(join(pkg, "dist", "src", "install.js"));

@@ -4,7 +4,7 @@
 // chrome's (`PageRoot`), the test app's page facet, the test plugins a case names and its own facets beside it, at an
 // address; and a host keeping the page's sign-in, as the host bridge's in an app or a framing shell (`HOST_KEEPS`).
 
-import { type Context, defineFacet, type P4Principal, type PluginFacet } from "@earendil-works/pi-roam/v1";
+import { type Context, defineFacet, type PiRoamPrincipal, type PluginFacet } from "@earendil-works/pi-roam/v1";
 import { ids, Place, type Viewport } from "@earendil-works/pi-roam/v1/testing";
 import {
 	type PageStandIns,
@@ -111,7 +111,7 @@ export async function chromeStandIns(
 		readonly inA?: readonly StandInThing[];
 		readonly serve?: readonly StandIn[];
 		/** Facets of the case's own beside them (a contribution a case makes: the person's key changes). */
-		readonly facets?: readonly PluginFacet<P4Principal>[];
+		readonly facets?: readonly PluginFacet<PiRoamPrincipal>[];
 		/** The commands plugin loaded too (the Pi's keys served): the command menu, for a case running commands from it. */
 		readonly commands?: true;
 		/** Why the case crashes a view on purpose (`pageStandIns`' `expectErrors`). */
@@ -120,7 +120,7 @@ export async function chromeStandIns(
 	context: Context,
 ): Promise<PageStandIns> {
 	const who = options.who ?? "anna";
-	const facets: PluginFacet<P4Principal>[] = [
+	const facets: PluginFacet<PiRoamPrincipal>[] = [
 		{ name: "test-app", facet: testApp },
 		...(options.plugins ?? []).map((name) => ({ name, facet: PLUGINS[name] })),
 		...(options.facets ?? []),
@@ -143,7 +143,7 @@ export async function chromeStandIns(
 }
 
 /** A host keeping the page's sign-in, as the host bridge says it in an app or a framing shell: no Sign out offered. */
-export const HOST_KEEPS: PluginFacet<P4Principal> = {
+export const HOST_KEEPS: PluginFacet<PiRoamPrincipal> = {
 	name: "x-host-keeps",
 	facet: defineFacet((_host, self) => {
 		self.contribute(HostKeepsSignIn, true);

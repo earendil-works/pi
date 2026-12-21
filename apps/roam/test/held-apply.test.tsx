@@ -14,7 +14,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	createHost,
 	defineFacet,
-	type P4Principal,
+	type PiRoamPrincipal,
 	plugin,
 	Server,
 } from "@earendil-works/pi-roam/v1";
@@ -98,7 +98,7 @@ function Reader({ commits }: { readonly commits: { count: number } }) {
  */
 async function applied(when: "before" | "during" | "after") {
 	const errors: unknown[] = [];
-	const host = createHost<P4Principal>({ onError: (error) => void errors.push(error) });
+	const host = createHost<PiRoamPrincipal>({ onError: (error) => void errors.push(error) });
 	const first = firstGeneration();
 	const loaded = await host.load([provider, first.plugin], context);
 	assert.deepEqual(loaded.failed, []);

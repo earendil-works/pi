@@ -1,14 +1,14 @@
 // `MySignIns` on the server: a person's own sign-ins, served from `SignIns`' rows of that person, and their device
 // links (`device-link.ts`). One object per person, held by every device of theirs: nothing in it is one device's.
 
-import { type FacetHost, forbidden, mapShared, type P4Principal } from "@earendil-works/pi-roam/v1";
+import { type FacetHost, forbidden, mapShared, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { Http, PublicAddresses } from "@earendil-works/pi-roam/v1/server";
 import { type SignInProvider, SignInProviders, SignIns } from "./contract.server.ts";
 import { type MySignIn, MySignIns } from "./contract.ts";
 import { DeviceLinks, deviceLinkOrigin, deviceLinkUrl } from "./device-link.ts";
 
 /** Serves `MySignIns` on `host`. */
-export function serveMine(host: FacetHost<P4Principal>): void {
+export function serveMine(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(MySignIns, (_params, principal, self) => {
 		if (principal.kind !== "person") throw forbidden("sign-in: `MySignIns` is a person's own");
 		const signIns = self.get(SignIns, {});

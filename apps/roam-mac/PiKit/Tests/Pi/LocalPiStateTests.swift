@@ -100,7 +100,7 @@ import Testing
 		#expect(effects == [])
 	}
 
-	@Test func withNoPiTheRuntimeIsCopiedItsNodeRunOnceThenP4StartedInTheLoginEnvironment() {
+	@Test func withNoPiTheRuntimeIsCopiedItsNodeRunOnceThenPiRoamStartedInTheLoginEnvironment() {
 		var (machine, effects) = Self.taking([.startAsked, .asked(answered: false)])
 		#expect(machine.state == .copying)
 		#expect(effects == [.copy(payload: Self.payload)])
@@ -153,7 +153,7 @@ import Testing
 		#expect(effects == [])
 	}
 
-	@Test func aStopRunsP4StopFromEverySettledStateAndEndsStoppedWhateverItSaid() {
+	@Test func aStopRunsPiRoamStopFromEverySettledStateAndEndsStoppedWhateverItSaid() {
 		for (state, events, payload, starting) in Self.states where !starting && state != .stopping && payload != nil {
 			var (machine, _) = Self.taking(events, payload: payload)
 			#expect(machine.take(.stopAsked) == [.stop(payload: Self.payload)], "from \(state)")

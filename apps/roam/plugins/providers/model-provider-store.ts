@@ -41,7 +41,7 @@ import {
 	NO_TIME,
 	nul,
 	opt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	PluginError,
 	type Provider,
 	query,
@@ -249,7 +249,7 @@ const Device = providersPlugin.table("device", {
 const PI_SLOT = "pi";
 
 /** Serves `ModelProviderStore` on `host`. */
-export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
+export function serveModelProviderStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(
 		ModelProviderStore,
 		(_params, self) => {
@@ -326,7 +326,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 				row: ProviderRow,
 				binding: Extract<Binding, { readonly kind: "model" }>,
 				budget: Context,
-				ctx: Ctx<P4Principal>,
+				ctx: Ctx<PiRoamPrincipal>,
 			) => {
 				const account = await awaitWithContext(
 					ctx.get(ModelProviderAccount, { provider: row.provider, providerType: row.providerType }),
@@ -342,7 +342,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 			const snapshotConfig = (provider: ProviderId, context: Context) =>
 				self.tx((tx: Tx) => tx.get(configs, { provider }), context);
 			/** Model provider `provider`'s setup now (`ProviderSetup`: a back-reference, taken per call). */
-			const setupOf = async (provider: ProviderId, ctx: Ctx<P4Principal>) =>
+			const setupOf = async (provider: ProviderId, ctx: Ctx<PiRoamPrincipal>) =>
 				(await ctx.get(ProviderSetup, { provider })).setup.value;
 			/** Refuses a commit made from models.json's state `generation` once a newer state is there. */
 			const fenced = (generation: number) => {
@@ -392,7 +392,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 					},
 				};
 			};
-			const signedIn = async (providerType: ProviderTypeId, credential: Credential, ctx: Ctx<P4Principal>) => {
+			const signedIn = async (providerType: ProviderTypeId, credential: Credential, ctx: Ctx<PiRoamPrincipal>) => {
 				// A compatible endpoint's key has no pi-ai provider: its models are its configuration's.
 				if (providerType === COMPATIBLE_TYPE) {
 					return { method: credential.type, models: null, failedAt: NO_TIME, ...RELEASED };
@@ -417,7 +417,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 			const selectSignIn = async (
 				mode: SignInMode,
 				{ provider, providerType, person, attempt, flow }: ProviderSignIn,
-				context: Ctx<P4Principal>,
+				context: Ctx<PiRoamPrincipal>,
 			) => {
 				const allowed = (row: ProviderRow | undefined) =>
 					mode.kind === "create" ? row === undefined : row?.providerType === providerType;
@@ -510,7 +510,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 			const configure = async (
 				provider: ProviderId,
 				step: ConfigStep,
-				context: Ctx<P4Principal>,
+				context: Ctx<PiRoamPrincipal>,
 			): Promise<StoredConfig> => {
 				// A kept provider's configuration is its file entry's alone.
 				if (keptSetup(await setupOf(provider, context)) !== undefined) {
@@ -559,7 +559,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 				provider: ProviderId,
 				model: ModelId | undefined,
 				binding: Binding,
-				ctx: Ctx<P4Principal>,
+				ctx: Ctx<PiRoamPrincipal>,
 			): Promise<Resolved> => {
 				const budget = withAbortSignal(AbortSignal.timeout(REQUEST_BUDGET_MS), ctx);
 				// Set: `withAbortSignal` gives it one.
@@ -585,7 +585,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 				model: ModelId | undefined,
 				binding: Binding,
 				budget: Context,
-				ctx: Ctx<P4Principal>,
+				ctx: Ctx<PiRoamPrincipal>,
 			): Promise<Resolved> => {
 				for (let tries = 0; ; tries++) {
 					const before = await bound(provider, binding, budget, ctx);
@@ -621,7 +621,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 			const untilMoved = async <T>(
 				before: Snapshot,
 				budget: Context,
-				ctx: Ctx<P4Principal>,
+				ctx: Ctx<PiRoamPrincipal>,
 				step: (context: Context) => Promise<T>,
 			): Promise<T | { readonly kind: "moved" }> => {
 				const watch = withCancel(budget);
@@ -653,7 +653,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 				provider: ProviderId,
 				binding: Binding,
 				context: Context,
-				ctx: Ctx<P4Principal>,
+				ctx: Ctx<PiRoamPrincipal>,
 			): Promise<Snapshot> => {
 				const now = await awaitWithContext(setupOf(provider, ctx), context);
 				if (now.kind === "pending") throw refusal("kept-pending", provider, now.reason);
@@ -673,7 +673,7 @@ export function serveModelProviderStore(host: FacetHost<P4Principal>): void {
 				{ row, setup, fileKey }: Snapshot,
 				model: ModelId | undefined,
 				budget: Context,
-				ctx: Ctx<P4Principal>,
+				ctx: Ctx<PiRoamPrincipal>,
 			): Promise<{ kind: "auth"; auth: RequestAuth } | { kind: "problem"; problem: KeyProblem }> => {
 				const { provider } = row;
 				// Set: `request` gave the budget one.

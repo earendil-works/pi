@@ -8,7 +8,7 @@ import {
 	type Ctx,
 	forbidden,
 	type Host,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type SessionId,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
@@ -24,10 +24,10 @@ import { messages } from "./messages.ts";
  * the server on `host` (the server's).
  */
 export async function checkModel(
-	host: Host<P4Principal>,
+	host: Host<PiRoamPrincipal>,
 	session: SessionId,
 	model: ModelChoice,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<void> {
 	const offered = await host.root(
 		async (server) =>
@@ -69,7 +69,7 @@ export async function placedMove(
 	session: SessionId,
 	location: LocationInput,
 	caller: Caller,
-	ctx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
 ): Promise<Location> {
 	const things = await ctx.get(Things, {});
 	checkMachine(location.machine, caller, await machineAnswer(things, session, location.machine, caller, ctx));

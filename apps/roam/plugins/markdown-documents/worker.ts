@@ -11,7 +11,7 @@ import {
 	defineFacet,
 	obj,
 	opt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	str,
 	Workspace,
@@ -59,7 +59,11 @@ const ENCODER = new TextEncoder();
  * A mentioned document as the model reads it: its text now from the start, within `budget` (whole lines); what is left
  * is said in `cut`, with the tool that reads it whole.
  */
-async function documentText(document: Reference<typeof DocumentKind.contract>, budget: Budget, ctx: Ctx<P4Principal>) {
+async function documentText(
+	document: Reference<typeof DocumentKind.contract>,
+	budget: Budget,
+	ctx: Ctx<PiRoamPrincipal>,
+) {
 	// Read, as it is now: without it the agents may not read the document (its ids, no content).
 	const read = withTicks(document, "read");
 	if (read === undefined) return { kind: "unavailable" } as const;

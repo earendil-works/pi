@@ -14,8 +14,8 @@ import { fileURLToPath } from "node:url";
 import {
 	BACKGROUND_CONTEXT as context,
 	type EpochMs,
-	type P4Principal,
 	type Party,
+	type PiRoamPrincipal,
 	sessionOf,
 	type ThingId,
 	type WorkspaceId,
@@ -91,7 +91,7 @@ async function script(code: string): Promise<unknown> {
  * Reports `errors` (uncaught) for version `version` of `widget` as an open widget would: as the server, or as `who`, a
  * person let in on the widget.
  */
-async function report(widget: WidgetId, version: number, errors: string[], who?: P4Principal): Promise<void> {
+async function report(widget: WidgetId, version: number, errors: string[], who?: PiRoamPrincipal): Promise<void> {
 	await t.host.root(
 		async (ctx) => {
 			const ref = await ctx.get(WidgetKind.contract, { workspace: h.workspace, thing: widget });

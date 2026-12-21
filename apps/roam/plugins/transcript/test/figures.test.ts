@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
 	BACKGROUND_CONTEXT as context,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type SessionId,
 	type Source,
 	sessionOf,
@@ -93,7 +93,7 @@ async function figuresWorld(look: (typeof LOOKS)[number]) {
 	);
 	const provider = await testModelProvider(
 		world.page.server,
-		{ workspace: world.team, by: world.page.as as Extract<P4Principal, { kind: "person" }> },
+		{ workspace: world.team, by: world.page.as as Extract<PiRoamPrincipal, { kind: "person" }> },
 		context,
 	);
 	await asAgents(

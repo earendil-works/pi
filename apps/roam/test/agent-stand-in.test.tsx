@@ -14,7 +14,7 @@ import { isDeepStrictEqual } from "node:util";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	type SessionId,
 	type Source,
@@ -75,8 +75,8 @@ async function served(
 	session: SessionId,
 	step: Step,
 	where: Location | null,
-	ctx: Ctx<P4Principal>,
-	choiceCtx: Ctx<P4Principal>,
+	ctx: Ctx<PiRoamPrincipal>,
+	choiceCtx: Ctx<PiRoamPrincipal>,
 ) {
 	const own = (row: ConversationInfo): ConversationInfo =>
 		isDeepStrictEqual(row.location, where) ? { ...row, location: null } : row;

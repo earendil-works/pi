@@ -1,4 +1,4 @@
-// The app as a person uses it, against a p4 from this checkout the tests start for this class (`Support/P4.swift`),
+// The app as a person uses it, against a p4 from this checkout the tests start for this class (`Support/PiRoam.swift`),
 // through XCUIAutomation: frames and elements are read through accessibility, clicks and drags are the real pointer's.
 // The page loads through the Pi's command channel and replaces the cover once the page is ready (that the app waits for
 // `ready` is pinned by PageModelTests, when the page says it by `apps/roam/plugins/host-bridge/test/signed-in.test.ts`);
@@ -39,12 +39,12 @@ final class PiUITests: XCTestCase {
 	/// class's `tearDown()`).
 	///
 	/// A failed start is not kept: the next test starts it again.
-	private static var p4: P4?
+	private static var p4: PiRoam?
 
 	override func setUp() async throws {
 		continueAfterFailure = false
 		kept = KeptDefaults()
-		if Self.p4 == nil { Self.p4 = try await P4.start(pis: ["default", "dev"]) }
+		if Self.p4 == nil { Self.p4 = try await PiRoam.start(pis: ["default", "dev"]) }
 		root = Self.p4?.root
 		launch()
 	}
@@ -103,7 +103,7 @@ final class PiUITests: XCTestCase {
 
 	/// p4's page in `window`, uncovered: the web view is out of the accessibility tree while covered, and its label is
 	/// the document's title, which p4's page always has (`<title>Pi Roam</title>`, apps/roam/src/server.ts).
-	private func p4Page(in window: XCUIElement) -> XCUIElement {
+	private func piRoamPage(in window: XCUIElement) -> XCUIElement {
 		window.webViews["Pi Roam"]
 	}
 
@@ -126,7 +126,7 @@ final class PiUITests: XCTestCase {
 
 	func testThePageLoadsThroughTheSocketAndReplacesTheCoverOnceReady() throws {
 		pageShown()
-		XCTAssertTrue(p4Page(in: window).waitForExistence(timeout: 10), "p4's page")
+		XCTAssertTrue(piRoamPage(in: window).waitForExistence(timeout: 10), "p4's page")
 		addScreenshot("loaded")
 	}
 
@@ -221,7 +221,7 @@ final class PiUITests: XCTestCase {
 			let window = app.windows.element(boundBy: index)
 			XCTAssertTrue(
 				window.groups["loading"].waitForNonExistence(timeout: 60), "window \(index) never showed the page")
-			XCTAssertTrue(p4Page(in: window).waitForExistence(timeout: 10), "window \(index) shows p4's page")
+			XCTAssertTrue(piRoamPage(in: window).waitForExistence(timeout: 10), "window \(index) shows p4's page")
 		}
 	}
 
@@ -331,7 +331,7 @@ final class PiUITests: XCTestCase {
 		// A launch window the app opened itself through `openWindow` lost the menus' keys while its page had the focus
 		// (measured, 2026-12-17): the launch window is SwiftUI's own.
 		pageShown()
-		XCTAssertTrue(p4Page(in: window).waitForExistence(timeout: 10), "p4's page shown")
+		XCTAssertTrue(piRoamPage(in: window).waitForExistence(timeout: 10), "p4's page shown")
 		app.typeKey("n", modifierFlags: .command)
 		let opened = app.windows.element(boundBy: 1)
 		XCTAssertTrue(opened.waitForExistence(timeout: 10), "⌘N opened a second window")
@@ -360,7 +360,7 @@ final class PiUITests: XCTestCase {
 		XCTAssertEqual(app.windows.count, 1)
 		wait(until: "the switcher says dev runs") { switcher.value as? String == "dev, Running" }
 		pageShown()
-		XCTAssertTrue(p4Page(in: window).waitForExistence(timeout: 10), "dev's page")
+		XCTAssertTrue(piRoamPage(in: window).waitForExistence(timeout: 10), "dev's page")
 		switcher.click()
 		let pi = switcher.menuItems["default"].firstMatch
 		XCTAssertTrue(pi.waitForExistence(timeout: 10), "default not listed")

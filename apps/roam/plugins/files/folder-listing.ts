@@ -19,7 +19,7 @@ import {
 	method,
 	obj,
 	oneOf,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	type RegistryValue,
 	type Static,
@@ -101,10 +101,10 @@ const READING: FolderRead = { kind: "reading" };
 
 /** Serves `FolderListing`, `FileShown` and what is behind them on `host`, admitted by `admit` (`Files`' rule). */
 export function serveFolderListing(
-	host: FacetHost<P4Principal>,
+	host: FacetHost<PiRoamPrincipal>,
 	admit: (
 		params: { readonly workspace: WorkspaceId; readonly machine: MachineId },
-		principal: P4Principal,
+		principal: PiRoamPrincipal,
 		self: AdmitSelf,
 	) => Watchable<Admission<FilesAdmitted>>,
 ): void {

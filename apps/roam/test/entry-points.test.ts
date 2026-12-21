@@ -144,7 +144,7 @@ describe("the entry points", () => {
 			"NewPluginArgs",
 			"OffPlugins",
 			"OpensWith",
-			"P4Principal",
+			"PiRoamPrincipal",
 			"PAGE_ERROR_PAGES",
 			"PAGE_SIGN_IN_STORAGE",
 			"PI_WORKSPACE",

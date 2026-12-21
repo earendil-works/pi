@@ -77,13 +77,13 @@ import {
 } from "./test-plan.ts";
 import { endJobLeftovers, GRACE_MS, setTestTemp, signalGroup } from "./test-temp.ts";
 
-const P4 = fileURLToPath(new URL("..", import.meta.url));
-const TIMINGS = join(P4, "test", "timings.json");
+const ROAM = fileURLToPath(new URL("..", import.meta.url));
+const TIMINGS = join(ROAM, "test", "timings.json");
 
 // Node's on-disk compile cache for the test processes (session workers have their own, below): a test
 // process loads about 5,000 source files, and warm it starts in about half the time. Kept under the repository's
 // node_modules unless the environment names one.
-process.env.NODE_COMPILE_CACHE ??= join(P4, "..", "..", "node_modules", ".cache", "node-compile");
+process.env.NODE_COMPILE_CACHE ??= join(ROAM, "..", "..", "node_modules", ".cache", "node-compile");
 
 const { values, positionals } = parseArgs({
 	allowPositionals: true,
@@ -256,16 +256,16 @@ function selectFiles(): {
 		named.length > 0
 			? named
 			: [
-					...(values.page ? [] : globSync([...TEST_FILES], { cwd: P4 })),
+					...(values.page ? [] : globSync([...TEST_FILES], { cwd: ROAM })),
 					...(values["no-page"]
 						? []
 						: globSync([...STAND_IN_FILES], {
-								cwd: P4,
+								cwd: ROAM,
 							}).map((file) => `./${file}`)),
 				];
 	const pageFiles = all.filter((file) => file.endsWith(".tsx"));
 	const ts = all.filter((file) => !file.endsWith(".tsx")).sort();
-	const source = new Map(ts.map((file) => [file, readFileSync(join(P4, file), "utf8")]));
+	const source = new Map(ts.map((file) => [file, readFileSync(join(ROAM, file), "utf8")]));
 	// A file with browser cases says so: it reads `BROWSER_SKIP` (or PI_ROAM_BROWSER_TESTS itself) to skip them.
 	const browser = (file: string): boolean => /BROWSER_SKIP|PI_ROAM_BROWSER_TESTS/.test(source.get(file) ?? "");
 	return {
@@ -285,7 +285,7 @@ function selectBrowserFiles(): string[] {
 	if (!values.changed) return browserFiles;
 	const read = (path: string): string | undefined => {
 		try {
-			return readFileSync(join(P4, path), "utf8");
+			return readFileSync(join(ROAM, path), "utf8");
 		} catch {
 			return undefined;
 		}
@@ -335,13 +335,13 @@ function runJob(job: Job, extra: readonly string[]): Promise<void> {
 		const marker = join(runTemp, `job-${++jobCount}`);
 		const env: NodeJS.ProcessEnv = { ...process.env, PI_ROAM_TEST_JOB: marker };
 		if (job.withoutBrowser) delete env.PI_ROAM_BROWSER_TESTS;
-		if (!job.args.includes("--test")) env.PI_ROAM_TEST_ENTRY = realpathSync(join(P4, job.files[0]));
+		if (!job.args.includes("--test")) env.PI_ROAM_TEST_ENTRY = realpathSync(join(ROAM, job.files[0]));
 		// Node writes stdout and stderr synchronously to a regular file. A pipe can still have writes queued
 		// when --test-force-exit ends the process, losing the end of the report.
 		const log = logOf(job);
 		const fd = openSync(log, "w");
 		const child = spawn(process.execPath, [...NODE_TEST, ...CALLER_ARGS, ...extra, ...job.args, ...job.files], {
-			cwd: P4,
+			cwd: ROAM,
 			env,
 			stdio: ["ignore", fd, fd],
 			detached: process.platform !== "win32",

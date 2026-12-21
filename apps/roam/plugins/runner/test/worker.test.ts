@@ -10,7 +10,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	method,
-	type P4Principal,
+	type PiRoamPrincipal,
 	plugin,
 	str,
 } from "@earendil-works/pi-roam/v1";
@@ -49,7 +49,7 @@ async function turns(): Promise<void> {
 }
 
 describe("the runner plugin on a worker", () => {
-	let t: TestedPlugin<P4Principal>;
+	let t: TestedPlugin<PiRoamPrincipal>;
 	/** How often the worker's `close` was called. */
 	let closes = 0;
 	let entered = Promise.withResolvers<void>();

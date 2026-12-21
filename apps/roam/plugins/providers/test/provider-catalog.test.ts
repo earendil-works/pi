@@ -21,7 +21,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	type NativeWatchable,
-	type P4Principal,
+	type PiRoamPrincipal,
 	PluginError,
 	type PluginFacet,
 	type Provider,
@@ -499,7 +499,7 @@ describe("an account's cut", () => {
 	/** An OAuth credential whose access has expired: the next request's auth refreshes it. */
 	const EXPIRED = { type: "oauth", access: "old-access", refresh: "refresh", expires: 1 } as const;
 	/** The cutting provider in the providers registry, ahead of the built-in one (its plugin name sorts first). */
-	const copilotType: PluginFacet<P4Principal> = {
+	const copilotType: PluginFacet<PiRoamPrincipal> = {
 		name: "a-test-copilot",
 		facet: defineFacet((_host, self) =>
 			self.contribute(ModelProviderTypes, [{ providerType: COPILOT, name: "Copilot", load: async () => copilot }]),

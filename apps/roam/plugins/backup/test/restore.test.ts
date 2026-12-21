@@ -24,7 +24,7 @@ import { fileURLToPath } from "node:url";
 import { encodeSnapshot } from "@earendil-works/chord/sync";
 import {
 	BACKGROUND_CONTEXT as context,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type SessionId,
 	sessionOf,
 	type WithTicks,
@@ -75,7 +75,7 @@ async function asOwner<T>(
 	fn: (backup: WithTicks<typeof BackupKind.contract, ["manage"]>) => Promise<T>,
 ): Promise<T> {
 	const { person, name } = await machineOwner(t, context);
-	const owner: P4Principal = { kind: "person", person: person, name };
+	const owner: PiRoamPrincipal = { kind: "person", person: person, name };
 	const client = await t.client(owner, context);
 	try {
 		const pi = await (await t.host.get(Things, {}, context)).pi({}, context);

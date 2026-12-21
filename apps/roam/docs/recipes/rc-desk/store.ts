@@ -6,7 +6,7 @@ import {
 	FolderPath,
 	method,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	queries,
 	query,
 	str,
@@ -33,7 +33,7 @@ const Folders = deskPlugin.table("folders", {
 });
 
 /** Serves `DeskStore` on `host`. */
-export function serveStore(host: FacetHost<P4Principal>): void {
+export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(DeskStore, (_params, self) => {
 		const folders = self.table(Folders);
 		return {

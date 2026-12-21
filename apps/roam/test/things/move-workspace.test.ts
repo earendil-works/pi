@@ -22,8 +22,8 @@ import {
 	isChordError,
 	Locate,
 	obj,
-	type P4Principal,
 	type PersonId,
+	type PiRoamPrincipal,
 	type PluginFacet,
 	plugin,
 	type Reference,
@@ -78,7 +78,7 @@ async function gate(): Promise<void> {
 }
 
 /** A plugin storing one choice per session (a location naming a thing), counted by the thing for a move's report. */
-const REFERENCES: PluginFacet<P4Principal> = {
+const REFERENCES: PluginFacet<PiRoamPrincipal> = {
 	name: "p4-test-references",
 	facet: defineFacet((host) =>
 		serveThingReferences(host, {

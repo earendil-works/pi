@@ -23,7 +23,7 @@ import {
 	thingsMessages as messages,
 	obj,
 	opt,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Static,
 	str,
 	uuidv7,
@@ -126,7 +126,11 @@ export function archivedTool() {
 }
 
 /** Archives workspace `workspace` through its parent, as the agents, never their own session's path; its name. */
-async function archive(workspace: WorkspaceId, session: WorkspaceId, ctx: Ctx<P4Principal>): Promise<ArchivedDetails> {
+async function archive(
+	workspace: WorkspaceId,
+	session: WorkspaceId,
+	ctx: Ctx<PiRoamPrincipal>,
+): Promise<ArchivedDetails> {
 	if (workspace === session)
 		throw forbidden(`you can't archive your own session here: ${SESSION_ARCHIVE} archives it once your run ends`);
 	await offOwnPath(workspace, session, "archive", ctx);
@@ -136,7 +140,7 @@ async function archive(workspace: WorkspaceId, session: WorkspaceId, ctx: Ctx<P4
 }
 
 /** Restores archived workspace `workspace` through the parent `ArchivedPlace` names, as the agents; its name. */
-async function restore(workspace: WorkspaceId, ctx: Ctx<P4Principal>): Promise<ArchivedDetails> {
+async function restore(workspace: WorkspaceId, ctx: Ctx<PiRoamPrincipal>): Promise<ArchivedDetails> {
 	const place = await unlessNotGiven(ctx.get(ArchivedPlace, { workspace }));
 	if (place === undefined) throw notArchived(workspace);
 	const name = place.name.value;

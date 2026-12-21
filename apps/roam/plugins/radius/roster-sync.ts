@@ -4,7 +4,7 @@ import {
 	type Context,
 	contribute,
 	type FacetHost,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	reportError,
 	sleep,
@@ -34,7 +34,7 @@ const REFRESH_MS = 5 * 60_000;
 const RETRY_MS = 60_000;
 
 /** Starts a refresh on connect and repeats it until that connection changes. */
-export function serveRosterSync(host: FacetHost<P4Principal>): void {
+export function serveRosterSync(host: FacetHost<PiRoamPrincipal>): void {
 	contribute(host, radiusPlugin.id("roster-sync"), (self) => {
 		const access = self.registry(RadiusAccess);
 		const groupSource = self.writable<PluginGroupSource | null>(null);

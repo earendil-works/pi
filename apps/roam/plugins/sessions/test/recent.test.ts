@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	sessionOf,
 	until,
@@ -60,18 +60,18 @@ const make = async (person: Person, folder: string, more: object = {}) =>
 const names = (folders: readonly string[]) => folders.map((folder) => folder.slice(root.length));
 
 /** Waits until `held`'s folders are `count` long (the session kind's `made` writes them after the make's commit). */
-const counted = (held: Reference<typeof RecentFolders>, count: number, ctx: Ctx<P4Principal>) =>
+const counted = (held: Reference<typeof RecentFolders>, count: number, ctx: Ctx<PiRoamPrincipal>) =>
 	until(held.folders, (folders) => folders.rows.length === count, within(`${count} recent folders`, ctx));
 
 /** `held`'s folders now: a list has its rows only while followed (`until` follows it for the read). */
-const shown = async (held: Reference<typeof RecentFolders>, ctx: Ctx<P4Principal>) =>
+const shown = async (held: Reference<typeof RecentFolders>, ctx: Ctx<PiRoamPrincipal>) =>
 	(await until(held.folders, () => true, within("the folders", ctx))).rows;
 
 /** Runs `fn` with `principal` holding `RecentFolders { machine }`. */
 function recent<T>(
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	machine: MachineId,
-	fn: (held: Reference<typeof RecentFolders>, ctx: Ctx<P4Principal>) => Promise<T>,
+	fn: (held: Reference<typeof RecentFolders>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 ): Promise<T> {
 	return s.n.host.root(async (ctx) => fn(await ctx.get(RecentFolders, { machine }), ctx), context, { principal });
 }

@@ -19,7 +19,7 @@ import {
 	type IdOf,
 	method,
 	openStore,
-	type P4Principal,
+	type PiRoamPrincipal,
 	Server,
 	sourceKey,
 	sqliteBackend,
@@ -80,7 +80,7 @@ async function waitForModels() {
 }
 
 /** An API-key sign-in ready to use on a Radius login. */
-function loginAttempt(host: Host<P4Principal>, owner: Extract<P4Principal, { kind: "person" }>) {
+function loginAttempt(host: Host<PiRoamPrincipal>, owner: Extract<PiRoamPrincipal, { kind: "person" }>) {
 	return host.root(async (ctx) => {
 		const signIns = await ctx.get(CredentialSignIns, { person: owner.person });
 		return signIns.hold({ flow: flowOf(RadiusLogin), credential: { type: "api_key", key: "own-key" } }, ctx);
@@ -512,9 +512,13 @@ describe("a store whose version 1 kept a provider over the sign-in", () => {
 });
 
 /** A host on the store file at `path` with `facet` loaded as the Radius plugin, for `work`; closed after it. */
-async function onStore(path: string, facet: Facet<P4Principal>, work: (host: Host<P4Principal>) => Promise<void>) {
+async function onStore(
+	path: string,
+	facet: Facet<PiRoamPrincipal>,
+	work: (host: Host<PiRoamPrincipal>) => Promise<void>,
+) {
 	const store = await openStore(sqliteBackend(await openNodeSqliteDatabase(path)), context);
-	const host = createHost<P4Principal>({
+	const host = createHost<PiRoamPrincipal>({
 		address: Server(),
 		principal: { kind: "server" },
 		principalKey: callerKey,

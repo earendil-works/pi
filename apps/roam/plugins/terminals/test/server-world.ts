@@ -13,7 +13,7 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	type FolderPath,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	type SessionId,
 	type SignInId,
@@ -187,8 +187,8 @@ export async function access(w: World, who: Person, level: MachineAccess): Promi
 /** Runs `fn` with `Terminals` of `w`'s session held as `who` on the server. */
 export function as<T>(
 	w: World,
-	who: P4Principal,
-	fn: (terminals: Reference<typeof Terminals>, ctx: Ctx<P4Principal>) => Promise<T>,
+	who: PiRoamPrincipal,
+	fn: (terminals: Reference<typeof Terminals>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 ): Promise<T> {
 	return w.server.host.root(async (ctx) => fn(await ctx.get(Terminals, { session: w.session }), ctx), context, {
 		principal: who,
@@ -198,7 +198,7 @@ export function as<T>(
 /** Runs `fn` with `TerminalTools` of `w`'s session held as the session's own worker (its agents). */
 export function asAgents<T>(
 	w: World,
-	fn: (tools: Reference<typeof TerminalTools>, ctx: Ctx<P4Principal>) => Promise<T>,
+	fn: (tools: Reference<typeof TerminalTools>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
 ): Promise<T> {
 	return w.server.host.root(async (ctx) => fn(await ctx.get(TerminalTools, { session: w.session }), ctx), context, {
 		principal: { kind: "worker", session: w.session },

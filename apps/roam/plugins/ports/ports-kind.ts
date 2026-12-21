@@ -9,7 +9,7 @@ import {
 	type Context,
 	type FacetHost,
 	forbidden,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type SessionId,
 } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
@@ -25,7 +25,7 @@ import { portsPlugin } from "./plugin.ts";
 const PortsSwitches = portsPlugin.thingValue(PortsKind, "switches", switchesValue(PORTS_SWITCHES));
 
 /** Serves `PortsKind` on `host`. */
-export function servePortsKind(host: FacetHost<P4Principal>): void {
+export function servePortsKind(host: FacetHost<PiRoamPrincipal>): void {
 	thingServer(host, PortsKind, {
 		values: [PortsSwitches],
 		implement: ({ thing, workspace, caller, self }) => {

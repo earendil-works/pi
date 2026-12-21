@@ -13,8 +13,8 @@ import {
 	deny,
 	type FacetHost,
 	type KindName,
-	type P4Principal,
 	PI_WORKSPACE,
+	type PiRoamPrincipal,
 	type Reference,
 	type Static,
 	type ThingId,
@@ -62,7 +62,7 @@ export function admitThing(contract: Contract) {
 	const all = ticksOf(contract).map(({ name }) => name);
 	return (
 		{ workspace, thing }: { readonly workspace: WorkspaceId; readonly thing: ThingId },
-		principal: P4Principal,
+		principal: PiRoamPrincipal,
 		self: AdmitSelf,
 	): Watchable<Decision> => {
 		if (principal.kind === "server") {
@@ -123,7 +123,7 @@ function serverDecision<A>(
 }
 
 /** What `principal` (a person or an agent) gets in `workspace`, live. */
-function givesOf(workspace: WorkspaceId, principal: P4Principal, self: AdmitSelf): Watchable<Answers> {
+function givesOf(workspace: WorkspaceId, principal: PiRoamPrincipal, self: AdmitSelf): Watchable<Answers> {
 	return self.get(Gives, { workspace, callerKey: callerKey(principal) }).answers;
 }
 
@@ -161,7 +161,7 @@ const CATCHING_UP: Admission<never> = deny(
  * Serves `Gives` on `host` (what a workspace gives one caller) and `OnPath` (whether it is on a path to where they are
  * present), following the World the store contributes.
  */
-export function serveGives(host: FacetHost<P4Principal>): void {
+export function serveGives(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(OnPath, ({ workspace, callerKey: caller }, self) => {
 		const asker = callerOfKey(caller);
 		// The server is present wherever a workspace exists: no path is inert for it.
@@ -193,7 +193,7 @@ export function serveGives(host: FacetHost<P4Principal>): void {
  */
 export function thingName(
 	{ workspace, thing }: { readonly workspace: WorkspaceId; readonly thing: ThingId },
-	principal: P4Principal,
+	principal: PiRoamPrincipal,
 	self: AdmitSelf,
 ): Watchable<string> {
 	if (principal.kind === "server")

@@ -31,7 +31,7 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	isChordError,
-	type P4Principal,
+	type PiRoamPrincipal,
 	until,
 	withCancel,
 } from "@earendil-works/pi-roam/v1";
@@ -134,10 +134,10 @@ after(async () => {
 });
 
 /** The session's worker, as the agents' tools call. */
-const worker = (): P4Principal => ({ kind: "worker", session: h.session });
+const worker = (): PiRoamPrincipal => ({ kind: "worker", session: h.session });
 
 /** Runs `call` as the session's worker. */
-function asWorker<T>(call: (ctx: Ctx<P4Principal>) => Promise<T>): Promise<T> {
+function asWorker<T>(call: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>): Promise<T> {
 	return t.host.root(call, context, { principal: worker() });
 }
 

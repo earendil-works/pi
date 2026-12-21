@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type SessionId,
 	sessionOf,
 	until,
@@ -70,7 +70,7 @@ async function locations(w: PageWorld, session: SessionId) {
 }
 
 /** The page's person as a principal (a hold's or a caller key's: the name is no part of either). */
-function personOf(w: PageWorld): P4Principal {
+function personOf(w: PageWorld): PiRoamPrincipal {
 	return { ...w.party, name: "page person" };
 }
 

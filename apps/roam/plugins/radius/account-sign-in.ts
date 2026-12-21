@@ -22,8 +22,8 @@ import {
 	method,
 	nul,
 	obj,
-	type P4Principal,
 	PersonId,
+	type PiRoamPrincipal,
 	type Reference,
 	reportError,
 	type Static,
@@ -169,7 +169,7 @@ export type Claim = { readonly generation: number };
 type Made = { readonly kind: "verified"; readonly hash: string } | { readonly kind: "adopted"; readonly of: string };
 
 /** Serves the global sign-in, its command interaction and the common verified bearer for all consumers. */
-export function serveAccountSignIn(host: FacetHost<P4Principal>): void {
+export function serveAccountSignIn(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(
 		RadiusAccountSignIn,
 		(_params, self) => {
@@ -246,7 +246,7 @@ export function serveAccountSignIn(host: FacetHost<P4Principal>): void {
 			 */
 			const browserAttempt = async (
 				interaction: CredentialInteraction,
-				ctx: Ctx<P4Principal>,
+				ctx: Ctx<PiRoamPrincipal>,
 			): Promise<CommandFinished> => {
 				const port = runtime.value.listening()?.port;
 				if (port === undefined) throw new Error("radius: the Pi does not listen yet");
@@ -410,7 +410,7 @@ class SignInFlow {
 		return { signIn, gateway, principal, organization };
 	}
 
-	async signIn(person: PersonId, attempt: AttemptId, claim: Claim, ctx: Ctx<P4Principal>): Promise<void> {
+	async signIn(person: PersonId, attempt: AttemptId, claim: Claim, ctx: Ctx<PiRoamPrincipal>): Promise<void> {
 		const gateway = this.#gateway;
 		if (gateway === undefined) throw radiusError(messages.message("otherGateway"), "PI_ROAM_RADIUS_GATEWAY is wrong");
 		const account = await ctx.get(OneThing, { kind: RadiusAccount.name });
@@ -438,7 +438,7 @@ class SignInFlow {
 	 * signed in at another gateway (it changed over the restart, or none is configured) is reported and dropped,
 	 * nothing changed: the owner signs in again by hand, and the restore's other carry-overs go on.
 	 */
-	async adopt(carried: CarriedSignIn, stopCommand: () => void, ctx: Ctx<P4Principal>): Promise<void> {
+	async adopt(carried: CarriedSignIn, stopCommand: () => void, ctx: Ctx<PiRoamPrincipal>): Promise<void> {
 		const { id, credential, ...pin } = carried;
 		const gateway = this.#gateway;
 		if (gateway === undefined || pin.gateway !== gateway) {
@@ -480,7 +480,7 @@ class SignInFlow {
 		identity: Omit<Identity, "signIn">,
 		made: Made,
 		claim: Claim,
-		ctx: Ctx<P4Principal>,
+		ctx: Ctx<PiRoamPrincipal>,
 	): Promise<string | undefined> {
 		return this.#line.run(async () => {
 			if (!this.holds(claim)) {

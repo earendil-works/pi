@@ -10,7 +10,7 @@ import type {
 	JsonValue,
 	KindName,
 	Model,
-	P4Principal,
+	PiRoamPrincipal,
 	Provider,
 	Reference,
 	TableItem,
@@ -50,7 +50,7 @@ export type StoredCredential = {
  */
 export type CredentialRow = {
 	readonly secrets: Reference<typeof Secrets>;
-	readonly host: Host<P4Principal>;
+	readonly host: Host<PiRoamPrincipal>;
 	/**
 	 * In one transaction: `decide` gets the row (`undefined`: none) and answers what to write on it (`change`, none:
 	 * nothing) and what to answer.
@@ -65,7 +65,7 @@ export type CredentialRow = {
 	 * The models a rotated credential's account is cut from (its provider's live catalog now): read only when its
 	 * provider cuts (`filterModels`).
 	 */
-	models(ctx: Ctx<P4Principal>): Promise<readonly Model<Api>[]>;
+	models(ctx: Ctx<PiRoamPrincipal>): Promise<readonly Model<Api>[]>;
 };
 
 /**
@@ -93,12 +93,12 @@ export const ModelProviderTypes = providersPlugin.registry<
  */
 export type ModelDefinitionSource = {
 	readonly kind: KindName;
-	definition(provider: ProviderId, model: ModelId, ctx: Ctx<P4Principal>): Promise<JsonValue | undefined>;
+	definition(provider: ProviderId, model: ModelId, ctx: Ctx<PiRoamPrincipal>): Promise<JsonValue | undefined>;
 	/**
 	 * Thing `provider`'s image and classifier models now, each one `definition` answers (none: a kind without any). An id
 	 * a chat model of the thing has is never one of them: definitions are looked up by id.
 	 */
-	typed?(provider: ProviderId, ctx: Ctx<P4Principal>): Promise<readonly TypedModelInfo[]>;
+	typed?(provider: ProviderId, ctx: Ctx<PiRoamPrincipal>): Promise<readonly TypedModelInfo[]>;
 };
 
 /** The model definitions by kind name: one entry per kind; the first by plugin name wins, a duplicate is reported. */

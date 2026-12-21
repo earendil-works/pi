@@ -10,7 +10,7 @@ import {
 	type FacetHost,
 	method,
 	obj,
-	type P4Principal,
+	type PiRoamPrincipal,
 	type Reference,
 	type SessionId,
 	sessionOf,
@@ -34,7 +34,7 @@ export const Deletions = backupPlugin.local("deletions", {
 });
 
 /** Serves `Deletions` on `host`. */
-export function serveDeletions(host: FacetHost<P4Principal>): void {
+export function serveDeletions(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(Deletions, (_params, self) => {
 		const store = self.get(BackupStore, {});
 		const catchUp = self.get(CatchUp, {});
