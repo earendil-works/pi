@@ -10,7 +10,7 @@ import Foundation
 /// Some of the dev app's user defaults, as they were when made.
 struct KeptDefaults {
 	/// The dev app's bundle id, whose user defaults these are.
-	static let domain = "com.earendil.pi.dev"
+	static let domain = "com.earendil.pi-roam.dev"
 
 	private let values: [(key: String, value: Any?)]
 

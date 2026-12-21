@@ -1,7 +1,8 @@
 #!/bin/bash
-# Makes the update channel's next appcast and its deltas for a notarized Pi-Roam.dmg (ERNDL-1384), as CI's publish-app
-# job runs it before scripts/publish-app.sh uploads them, with Sparkle's tools (scripts/sparkle-tools.sh) and the
-# channel's EdDSA key:
+# Makes the update channel's next appcast and its deltas for a notarized DMG of the variant PI_VARIANT names
+# (scripts/variant.sh; its file name `Pi-Roam-Dev` and its app `Pi Roam Dev.app` below), as CI's publish-app job runs
+# it before scripts/publish-app.sh uploads them, with Sparkle's tools (scripts/sparkle-tools.sh) and the channel's
+# EdDSA key:
 #
 #   1. the new app: its CFBundleVersion is a commit's UTC minute (scripts/build-app.sh), its SUFeedURL is
 #      <feed URL>, so a build is only ever published to the channel it follows, and its minimum macOS
@@ -10,18 +11,18 @@
 #      publish-app job got holding the channel's lock): its newest item that version, or, for `none`, no feed yet (an
 #      HTTP 404: the channel's first build). The feed is at most 1 MiB and its signature verified; every line it lists
 #      is then checked before anything is downloaded: a URL among the channel's files (<feed URL>'s folder, then
-#      files/), each item's DMG `Pi-Roam-<version>.dmg` holding `Pi Roam.app`, or `Pi-<version>.dmg` holding `Pi.app`
-#      (the channel's oldest builds), of a version older than the new one, no version twice, of the new app's minimum
-#      macOS (another one: below), a length of at most 150 MB (ERNDL-1375) and an EdDSA signature of Sparkle's form.
-#      Then the DMGs of the 3 newest builds, which the deltas start from, each checked against its length and signature;
+#      files/), each item's DMG `Pi-Roam-Dev-<version>.dmg` holding `Pi Roam Dev.app`, of a version older than the new
+#      one, no version twice, of the new app's minimum macOS (another one: below), a length of at most 150 MB
+#      (ERNDL-1375) and an EdDSA signature of Sparkle's form. Then the DMGs of the 3 newest builds, which the deltas
+#      start from, each checked against its length and signature;
 #   3. a delta from each of those builds to the new app (Sparkle's BinaryDelta, as generate_appcast makes them, which
 #      takes a delta it finds made), 2 at a time: BinaryDelta takes about 2 GB and CI's runner has 7. Then Sparkle's
-#      generate_appcast on those DMGs and the new one, named Pi-Roam-<version>.dmg: the feed keeps the 7 newest
+#      generate_appcast on those DMGs and the new one, named Pi-Roam-Dev-<version>.dmg: the feed keeps the 7 newest
 #      versions (the channel's other items as they are listed), and the new item gets the 3 deltas. It signs the new
-#      DMG, the deltas and the feed. It names a delta after the new app, `Pi Roam<new>-<old>.delta`, which dl refuses (a
-#      space, earendil-pkg's src/dl/names.ts): each is renamed `Pi-Roam<new>-<old>.delta`, its URL in the feed with it,
-#      and the feed signed again. Sparkle checks each delta where it is applied: an installed app that cannot apply one
-#      downloads the DMG;
+#      DMG, the deltas and the feed. It names a delta after the new app, `Pi Roam Dev<new>-<old>.delta`, which dl
+#      refuses (a space, earendil-pkg's src/dl/names.ts): each is renamed `Pi-Roam-Dev<new>-<old>.delta`, its URL in the
+#      feed with it, and the feed signed again. Sparkle checks each delta where it is applied: an installed app that
+#      cannot apply one downloads the DMG;
 #   4. checks of what it made, apart from generate_appcast: the feed's signature; its newest item is the new version
 #      with the new DMG, its length and a signature that verifies, which also shows that the key is the one the app
 #      carries (generate_appcast signs no archive whose SUPublicEDKey is another key's); the other items exactly the 6
@@ -75,6 +76,8 @@ current="$4"
 parent="$(cd "$(dirname "$5")" && pwd)" || fail "$(dirname "$5") is no folder"
 target="$parent/$(basename "$5")"
 cd "$(dirname "$0")/.."
+source scripts/variant.sh
+load_variant || exit 1
 feed_name="${feed##*/}"
 prefix="${feed%/*}/files/"
 # The versions a feed keeps (owner, 2026-12-08), and the newest of them a new build gets a delta from.
@@ -140,20 +143,19 @@ settle() {
 	done
 }
 
-# Copies the app out of DMG $1 to $2: `Pi Roam.app`, or the `Pi.app` of the channel's oldest builds.
+# Copies the variant's app out of DMG $1 to $2.
 copy_app() {
-	local point name=Pi\ Roam.app
+	local point
 	settle
 	point="$(mktemp -d "$work/mount-XXXXXX")"
 	hdiutil attach -quiet -nobrowse -readonly -noautoopen -mountpoint "$point" "$1" || fail "cannot mount $1"
-	[ -d "$point/$name" ] || name=Pi.app
-	ditto "$point/$name" "$2" || fail "cannot copy the app out of $1"
+	ditto "$point/$app_name" "$2" || fail "cannot copy the app out of $1"
 	hdiutil detach -quiet "$point" || hdiutil detach -quiet -force "$point"
 }
 
 # 1. The new app.
 cp "$dmg" "$work/new.dmg"
-new_app="$work/new/Pi Roam.app"
+new_app="$work/new/$app_name"
 copy_app "$work/new.dmg" "$new_app"
 took "the new app copied"
 info="$new_app/Contents/Info.plist"
@@ -162,7 +164,7 @@ version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$info")" || fail
 app_feed="$(/usr/libexec/PlistBuddy -c 'Print :SUFeedURL' "$info" 2>/dev/null || true)"
 [ "$app_feed" = "$feed" ] || fail "the app follows ${app_feed:-no feed}, not $feed"
 macos="$(/usr/libexec/PlistBuddy -c 'Print :LSMinimumSystemVersion' "$info")" || fail "the app names no minimum macOS"
-name="Pi-Roam-$version.dmg"
+name="$file_name-$version.dmg"
 
 # 2. The channel's feed, in the state it should be; every line of it checked, then the newest builds downloaded.
 status="$(curl -sS --retry 3 --max-time 120 --max-filesize "$feed_bytes" -A 'pi-release/appcast' \
@@ -186,10 +188,7 @@ while IFS=$'\t' read -r kind old url length signature extra; do
 	[[ "$old" =~ ^[0-9]{12}$ ]] || fail "the channel lists version $old, no commit minute"
 	[[ "$old" < "$version" ]] || fail "the channel already has $old, not older than $version"
 	[ "$extra" = "$macos" ] || fail "the channel's $old is for macOS $extra, this build for $macos: see appcast.sh"
-	# The channel's oldest builds are Pi-<version>.dmg.
-	file="Pi-Roam-$old.dmg"
-	[ "$url" != "${prefix}Pi-$old.dmg" ] || file="Pi-$old.dmg"
-	check_enclosure "$url" "$file" "$length" "$signature"
+	check_enclosure "$url" "$file_name-$old.dmg" "$length" "$signature"
 done <"$work/listed"
 [ -z "$(grep '^item' "$work/listed" | cut -f2 | sort | uniq -d)" ] || fail "the channel lists a version twice"
 # The newest, as `<version>\t<DMG's URL>\t<length>\t<signature>`: the builds the deltas start from.
@@ -205,13 +204,13 @@ took "the channel's builds downloaded"
 
 # 3. The deltas, under the names generate_appcast gives them, each from its old build's app.
 while IFS=$'\t' read -r old url _; do
-	copy_app "$archives/${url#"$prefix"}" "$work/old-$old/Pi Roam.app"
+	copy_app "$archives/${url#"$prefix"}" "$work/old-$old/$app_name"
 done <"$work/old"
 running=0
 while IFS=$'\t' read -r old _; do
 	{
-		"$bin/BinaryDelta" create --version 4 "$work/old-$old/Pi Roam.app" "$new_app" \
-			"$archives/Pi Roam$version-$old.delta" >"$work/delta-$old.log" 2>&1 && touch "$work/delta-$old.made"
+		"$bin/BinaryDelta" create --version 4 "$work/old-$old/$app_name" "$new_app" \
+			"$archives/$product_name$version-$old.delta" >"$work/delta-$old.log" 2>&1 && touch "$work/delta-$old.made"
 		took "the delta from $old made"
 	} &
 	running=$((running + 1))
@@ -232,13 +231,13 @@ mkdir "$work/home"
 CFFIXED_USER_HOME="$work/home" keyed generate_appcast --download-url-prefix "$prefix" \
 	--maximum-versions "$versions" --maximum-deltas "$bases" "$archives" || fail "generate_appcast failed"
 took "generate_appcast done"
-# Its deltas are named after the new app, `Pi Roam<new>-<old>.delta`, their URLs with the space as %20: dl takes no
-# space in a name. Renamed, their URLs with them, and the feed signed again.
-for delta in "$archives/Pi Roam$version-"*.delta; do
+# Its deltas are named after the new app, `Pi Roam Dev<new>-<old>.delta`, their URLs with each space as %20: dl takes
+# no space in a name. Renamed, their URLs with them, and the feed signed again.
+for delta in "$archives/$product_name$version-"*.delta; do
 	[ -e "$delta" ] || continue
-	mv "$delta" "$archives/Pi-Roam${delta#"$archives/Pi Roam"}"
+	mv "$delta" "$archives/$file_name${delta#"$archives/$product_name"}"
 done
-sed -i '' "s|/Pi%20Roam$version-|/Pi-Roam$version-|g" "$archives/$feed_name"
+sed -i '' "s|/${product_name// /%20}$version-|/$file_name$version-|g" "$archives/$feed_name"
 keyed sign_update -- "$archives/$feed_name" >/dev/null || fail "the feed cannot be signed again"
 
 # 4. What it made.
@@ -268,7 +267,7 @@ echo "$name" >"$out/upload"
 	echo "| $name | $(stat -f %z "$archives/$name") |"
 } >"$out/summary.md"
 while IFS=$'\t' read -r _ _ url length signature from; do
-	file="Pi-Roam$version-$from.delta"
+	file="$file_name$version-$from.delta"
 	check_enclosure "$url" "$file" "$length" "$signature"
 	check_signed "$archives/$file" "$length" "$signature"
 	echo "$file" >>"$out/upload"

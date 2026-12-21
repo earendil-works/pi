@@ -1,19 +1,19 @@
 #!/bin/bash
 # Checks the DMG a release ships as Gatekeeper sees it (ERNDL-1089), and the app in it, both notarized for the team
-# DEVELOPMENT_TEAM names, then copies that app to <folder> for the checks that run it (scripts/smoke-app.sh). Nothing of
-# the release runs here.
+# DEVELOPMENT_TEAM names, of the variant PI_VARIANT names (scripts/variant.sh), then copies that app to <folder> for
+# the checks that run it (scripts/smoke-app.sh). Nothing of the release runs here.
 #
 #   1. Gatekeeper is on (`spctl --status`): with assessments off, spctl accepts anything;
 #   2. the DMG: at most 150 MB as it ships, its ticket included (ERNDL-1375, decision 5), intact (`hdiutil verify`),
 #      signed by the team's Developer ID Application certificate with a secure timestamp and dmg.sh's identifier, its
 #      ticket stapled, and Gatekeeper's verdict for opening it, "accepted" from "Notarized Developer ID";
-#   3. what it holds: exactly Pi Roam.app and the link to /Applications;
+#   3. what it holds: exactly the variant's app (`Pi Roam Dev.app`, `Pi Roam.app`) and the link to /Applications;
 #   4. the app: its ticket stapled, and Gatekeeper's verdict for running it, as above.
 #
-#   DEVELOPMENT_TEAM=<team> ./scripts/verify-release.sh <Pi-Roam.dmg> <folder>   → <folder>/Pi Roam.app
+#   DEVELOPMENT_TEAM=<team> ./scripts/verify-release.sh <dmg> <folder>   → <folder>/<the variant's app>
 set -euo pipefail
 unset CDPATH
-usage="usage: DEVELOPMENT_TEAM=<team> verify-release.sh <Pi-Roam.dmg> <folder>"
+usage="usage: DEVELOPMENT_TEAM=<team> verify-release.sh <dmg> <folder>"
 [ $# = 2 ] && [ -n "${DEVELOPMENT_TEAM:-}" ] || {
 	echo "$usage" >&2
 	exit 1
@@ -30,7 +30,8 @@ fail() {
 	echo "verify-release: $*" >&2
 	exit 1
 }
-bundle_id="$(sed -n 's/^PRODUCT_BUNDLE_IDENTIFIER = //p' Config/App.xcconfig)"
+source scripts/variant.sh
+load_variant || exit 1
 work="$(mktemp -d)"
 mounted=""
 cleanup() {
@@ -71,12 +72,12 @@ mkdir "$work/volume"
 hdiutil attach -quiet -nobrowse -readonly -noautoopen -mountpoint "$work/volume" "$dmg"
 mounted="$work/volume"
 held="$(cd "$mounted" && find . -mindepth 1 -maxdepth 1 | LC_ALL=C sort | tr '\n' ' ')"
-[ "$held" = "./Applications ./Pi Roam.app " ] || fail "the DMG holds $held, not Applications and Pi Roam.app"
+[ "$held" = "./Applications ./$app_name " ] || fail "the DMG holds $held, not Applications and $app_name"
 [ -L "$mounted/Applications" ] && [ "$(readlink "$mounted/Applications")" = /Applications ] ||
 	fail "the DMG's Applications is no link to /Applications"
 
 # 4. The app, as a person gets it out of the DMG.
-ditto "$mounted/Pi Roam.app" "$out/Pi Roam.app"
-xcrun stapler validate "$out/Pi Roam.app"
-accepted "$out/Pi Roam.app" --type exec
+ditto "$mounted/$app_name" "$out/$app_name"
+xcrun stapler validate "$out/$app_name"
+accepted "$out/$app_name" --type exec
 echo "verify-release: the DMG holds the notarized app, $bytes bytes; copied to $out"

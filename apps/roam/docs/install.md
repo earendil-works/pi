@@ -164,10 +164,9 @@ the current one"; dl still takes both.
 ## dl.earendil.com
 
 dl (`src/dl/` in the earendil-pkg repository, its README's "Pi Roam manifests") registers `pi-roam` with the channel
-`nightly`, published only by `pi-roam-mac-release.yml` on main from a job of the GitHub environment `p2-mac-release`, as
-`pi-mac-dev` is (dl still takes the file's former name, `p4-mac-release.yml`, until a run under the new one has
-published). A feed named `*.json` is a manifest, published through the path the XML feeds take (newest run wins, listed
-files never change). A publish is refused unless:
+`nightly`, published only by `pi-roam-mac-release.yml` on main from a job of the GitHub environment
+`pi-roam-mac-dev-release`, the dev Mac app's, as that app's `pi-roam-mac-dev` is. A feed named `*.json` is a manifest,
+published through the path the XML feeds take (newest run wins, listed files never change). A publish is refused unless:
 
 - the body is UTF-8 JSON, one object; every object has exactly its keys, none twice (`JSON.parse` keeps the last of two,
   the installer's `grep` the first);
@@ -227,10 +226,10 @@ step 3.
    pi-roam's channel under that lock (`plan` asked the app's; only a commit newer than pi-roam's publishes), then
    `apps/roam-mac/scripts/publish-cli.sh`, `publish-app.sh`'s sibling for a manifest, checks every piece against the
    manifest, uploads every piece, then the manifest, each request with a GitHub Actions OIDC token for dl, and checks
-   that dl serves the manifest byte for byte. It is a job of its own in the Mac app's environment (`p2-mac-release`),
-   as dl requires the token's `environment` claim, naming none of its secrets: an environment's secrets reach only a
-   job that names them, so the signing and Sparkle keys stay out of it. A failed signing or notarization of the app
-   does not hold back the pieces, nor the reverse.
+   that dl serves the manifest byte for byte. It is a job of its own in the dev Mac app's environment
+   (`pi-roam-mac-dev-release`), as dl requires the token's `environment` claim, naming none of its secrets: an
+   environment's secrets reach only a job that names them, so the signing and Sparkle keys stay out of it. A failed
+   signing or notarization of the app does not hold back the pieces, nor the reverse.
 
 ## On disk
 

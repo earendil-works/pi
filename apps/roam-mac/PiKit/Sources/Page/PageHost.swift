@@ -47,8 +47,8 @@ final class PageHost {
 		bridge = HostBridge(configuration: &configuration)
 		navigation = PageNavigation(open: open)
 		page = WebPage(configuration: configuration, navigationDecider: navigation, dialogPresenter: dialogs)
-		// In every configuration while the app is a developer's (`com.earendil.pi.dev`); the packaged app ties it to
-		// its build configuration (ERNDL-1087).
+		// In every configuration and both variants (`com.earendil.pi-roam.dev`, `com.earendil.pi-roam`); tying it to
+		// the packaged app's build configuration is ERNDL-1087's.
 		page.isInspectable = true
 		bridge.outbox.page = page
 		navigation.takesDownloads = { [weak self] in self?.takesDownloads() ?? false }

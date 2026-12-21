@@ -9,8 +9,8 @@
       "comment": "App menu, and a button of the alert that an update is ready: installs the downloaded update and opens the app again",
       "extractionState": "manual"
     },
-    "An update is ready. Restart Pi Roam to update?": {
-      "comment": "The alert after a downloaded update has waited a week; its buttons are Restart to Update and Later",
+    "An update is ready. Restart %@ to update?": {
+      "comment": "The alert after a downloaded update has waited a week; its buttons are Restart to Update and Later. %@ is the app's name (Pi Roam, the dev app's Pi Roam Dev)",
       "extractionState": "manual"
     },
     "Later": {
@@ -65,12 +65,12 @@
       "comment": "Says on the window's cover that Pi's page did not say it is ready",
       "extractionState": "manual"
     },
-    "Move Pi Roam to Applications?": {
-      "comment": "Heads the alert at launch when Pi Roam runs from its disk image or a read-only place: offers to move the app to the Applications folder",
+    "Move %@ to Applications?": {
+      "comment": "Heads the alert at launch when Pi Roam runs from its disk image or a read-only place: offers to move the app to the Applications folder. %@ is the app's name (Pi Roam, the dev app's Pi Roam Dev)",
       "extractionState": "manual"
     },
-    "Pi Roam is running from its disk image. In Applications it starts in seconds and stays when the disk image is ejected.": {
-      "comment": "The text of the alert offering to move Pi Roam to the Applications folder",
+    "%@ is running from its disk image. In Applications it starts in seconds and stays when the disk image is ejected.": {
+      "comment": "The text of the alert offering to move Pi Roam to the Applications folder. %@ is the app's name (Pi Roam, the dev app's Pi Roam Dev)",
       "extractionState": "manual"
     },
     "Move to Applications": {
@@ -81,20 +81,20 @@
       "comment": "A button of the alert at launch: Pi Roam runs from where it is, and asks again at its next launch from there",
       "extractionState": "manual"
     },
-    "Pi Roam couldn't be moved to Applications.": {
-      "comment": "Heads an alert when moving Pi Roam to the Applications folder failed; the reason follows",
+    "%@ couldn't be moved to Applications.": {
+      "comment": "Heads an alert when moving Pi Roam to the Applications folder failed; the reason follows. %@ is the app's name (Pi Roam, the dev app's Pi Roam Dev)",
       "extractionState": "manual"
     },
-    "Pi Roam was moved to Applications, but couldn't reopen automatically.": {
-      "comment": "Heads an alert when Pi Roam was copied to the Applications folder but the copy there could not be set to open by itself once this one quits; this copy keeps running",
+    "%@ was moved to Applications, but couldn't reopen automatically.": {
+      "comment": "Heads an alert when Pi Roam was copied to the Applications folder but the copy there could not be set to open by itself once this one quits; this copy keeps running. %@ is the app's name (Pi Roam, the dev app's Pi Roam Dev)",
       "extractionState": "manual"
     },
-    "Pi Roam keeps running from where it is now. Next time, open Pi Roam from Applications.": {
-      "comment": "Says in the alert that Pi Roam couldn't reopen from the Applications folder after the move: this copy keeps running from where it was opened",
+    "%@ keeps running from where it is now. Next time, open %@ from Applications.": {
+      "comment": "Says in the alert that Pi Roam couldn't reopen from the Applications folder after the move: this copy keeps running from where it was opened. Both %@ are the app's name (Pi Roam, the dev app's Pi Roam Dev)",
       "extractionState": "manual"
     },
-    "Moving Pi Roam to Applications…": {
-      "comment": "Says on the window's cover that the app copies itself to the Applications folder",
+    "Moving %@ to Applications…": {
+      "comment": "Says on the window's cover that the app copies itself to the Applications folder. %@ is the app's name (Pi Roam, the dev app's Pi Roam Dev)",
       "extractionState": "manual"
     },
     "Setting up Pi…": {
@@ -145,8 +145,8 @@
       "comment": "Says on the window's cover why Pi didn't start: starting it did not finish in time",
       "extractionState": "manual"
     },
-    "Quit the Pi Roam app in %@ first.": {
-      "comment": "Says in the alert why Pi Roam couldn't be moved to Applications: a Pi Roam app there is open; %@ is that folder, as /Applications",
+    "Quit the %@ app in %@ first.": {
+      "comment": "Says in the alert why Pi Roam couldn't be moved to Applications: a Pi Roam app there is open; %@ is that folder, as /Applications. The first %@ is the app's name (Pi Roam, the dev app's Pi Roam Dev), the second that folder",
       "extractionState": "manual"
     },
     "Pi stopped while starting, without saying why.": {
@@ -241,8 +241,8 @@
       "comment": "Shows the Pi's home page, as the window shows it when switched to the Pi: the bar's button (the Pi logo) and the History menu's item",
       "extractionState": "manual"
     },
-    "Another app named “%@” is already in %@. Move it to the Trash or rename it, then open Pi Roam again.": {
-      "comment": "Says in the alert why Pi Roam couldn't be moved to Applications and what to do: another app (not a copy of this one) has its name there. The first %@ is that app's name as the Finder shows it (as Pi Roam), the second the folder's (as Applications)",
+    "Another app named “%@” is already in %@. Move it to the Trash or rename it, then open %@ again.": {
+      "comment": "Says in the alert why Pi Roam couldn't be moved to Applications and what to do: another app (not a copy of this one) has its name there. The first %@ is that app's name as the Finder shows it (as Pi Roam), the second the folder's (as Applications). The third %@ is this app's name (Pi Roam, the dev app's Pi Roam Dev)",
       "extractionState": "manual"
     },
     "Radius": {
@@ -353,12 +353,12 @@
       "comment": "The menu bar item's menu: starts the default Pi's Radius sign-in in the person's browser",
       "extractionState": "manual"
     },
-    "Allow Pi Roam to Open at Login…": {
-      "comment": "The menu bar item's menu and the app menu, while macOS waits for the person's approval of the login item: opens System Settings › Login Items",
+    "Allow %@ to Open at Login…": {
+      "comment": "The menu bar item's menu and the app menu, while macOS waits for the person's approval of the login item: opens System Settings › Login Items. %@ is the app's name (Pi Roam, the dev app's Pi Roam Dev)",
       "extractionState": "manual"
     },
-    "About Pi Roam": {
-      "comment": "The app menu's first item: opens the About panel with the app's version, copyright and license",
+    "About %@": {
+      "comment": "The app menu's first item: opens the About panel with the app's version, copyright and license. %@ is the app's name (Pi Roam, the dev app's Pi Roam Dev)",
       "extractionState": "manual"
     },
     "License": {
@@ -417,12 +417,8 @@
       "comment": "The question whether to keep the Pi servers running: what keeping them running gives",
       "extractionState": "manual"
     },
-    "Quit Pi Roam": {
-      "comment": "The app menu and the menu bar item's menu: quits the app, first asking whether to keep the Pi servers running unless the person stopped that question",
-      "extractionState": "manual"
-    },
-    "Pi Roam": {
-      "comment": "The menu bar item's name for VoiceOver: its image is the Pi logo",
+    "Quit %@": {
+      "comment": "The app menu and the menu bar item's menu: quits the app, first asking whether to keep the Pi servers running unless the person stopped that question. %@ is the app's name (Pi Roam, the dev app's Pi Roam Dev)",
       "extractionState": "manual"
     },
     "Stopping Pi…": {

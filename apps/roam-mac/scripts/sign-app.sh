@@ -1,11 +1,11 @@
 #!/bin/bash
-# Signs Pi Roam.app under the release's signing policy (ERNDL-1089, ERNDL-1326), from the innermost code outwards, and
+# Signs the app under the release's signing policy (ERNDL-1089, ERNDL-1326), from the innermost code outwards, and
 # checks every signature it made. Before the first signature the app must:
 #
 #   - hold only files, folders and relative links that stay inside their folder (codesign writes where a link points);
 #   - let every account enter the folders above Sparkle, which loads from there;
-#   - carry Config/App.xcconfig's bundle id and, for a release, exactly the update channel of PI_FEED_URL and
-#     PI_SPARKLE_PUBLIC_KEY, with Sparkle's other keys as App/Info.plist sets them;
+#   - carry the bundle id of the variant PI_VARIANT names (scripts/variant.sh) and, for a release, exactly the update
+#     channel of PI_FEED_URL and PI_SPARKLE_PUBLIC_KEY, with Sparkle's other keys as App/Info.plist sets them;
 #   - hold the pinned Node (scripts/pins/pins.env), the file that gets the JIT entitlements;
 #   - hold native code (Mach-O, ELF, PE, found by content) only where it belongs: the app's executable, Sparkle's
 #     framework, the payload's code of scripts/pins/payload-code.txt (each of its one architecture), and pi-env's
@@ -20,11 +20,11 @@
 # The identity is the one DEVELOPMENT_TEAM and CODE_SIGN_IDENTITY name (scripts/signing-identity.sh); neither signs ad
 # hoc. A run that fails after its first signature leaves the app half signed: sign the unsigned app again.
 #
-#   ./scripts/sign-app.sh <Pi Roam.app>
+#   ./scripts/sign-app.sh <app>
 set -euo pipefail
 unset CDPATH
 [ $# = 1 ] || {
-	echo "usage: sign-app.sh <Pi Roam.app> (the identity: scripts/signing-identity.sh)" >&2
+	echo "usage: sign-app.sh <app> (the identity: scripts/signing-identity.sh)" >&2
 	exit 1
 }
 fail() {
@@ -36,6 +36,8 @@ app="$(cd "$1" && pwd -P)"
 cd "$(dirname "$0")/.."
 source scripts/pins/pins.env
 source scripts/signing-identity.sh
+source scripts/variant.sh
+load_variant || exit 1
 load_signing_settings || exit 1
 resolved="$(signing_identity)" || exit 1
 identity="${resolved%% *}"
@@ -79,7 +81,6 @@ if [ "$identity" != "-" ]; then
 fi
 
 [ -d "$runtime" ] || fail "$runtime is missing (scripts/build-app.sh puts it there)"
-bundle_id="$(sed -n 's/^PRODUCT_BUNDLE_IDENTIFIER = //p' Config/App.xcconfig)"
 [ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")" = "$bundle_id" ] ||
 	fail "the app's bundle id is not $bundle_id"
 echo "$NODE_BINARY_SHA256  $runtime/node/bin/node" | shasum -a 256 -c - >/dev/null 2>&1 ||
@@ -123,7 +124,7 @@ payload=Contents/Resources/runtime
 daemons="$payload/pi-roam/node_modules/@earendil-works/pi-env/bin"
 while IFS=$'\t' read -r kind path; do
 	case "$kind $path" in
-		"mach-o Contents/MacOS/Pi Roam" | "mach-o Contents/Frameworks/Sparkle.framework/"*) continue ;;
+		"mach-o Contents/MacOS/$product_name" | "mach-o Contents/Frameworks/Sparkle.framework/"*) continue ;;
 		"mach-o $payload/"*) grep -qxF -- "${path#"$payload/"}" <(cut -f1 "$work/code") && continue ;;
 		"elf $daemons/pi-env-linux-"*/pi-env | "elf $daemons/pi-env-android-"*/pi-env) continue ;;
 		"pe $daemons/pi-env-windows-"*/pi-env.exe) continue ;;

@@ -166,14 +166,15 @@ import Testing
 		#expect(fixture.runs == [])
 	}
 
-	@Test func piRoamRunsOnTheDefaultPiPlainlyOnAnotherWithItsName() {
+	@Test func piRoamRunsOnThePiItsArgumentsName() {
 		let copy = RuntimeCopy(
 			key: "k", directory: URL(filePath: "/r/k", directoryHint: .isDirectory),
 			build: RuntimeBuild(commit: "c", committedAt: .now, node: "v26.13.1"))
 		let roam = copy.roam.path(percentEncoded: false)
-		#expect(LocalPi.arguments(copy, "default", "start") == [roam, "start"])
-		#expect(LocalPi.arguments(copy, "default", "stop") == [roam, "stop"])
-		#expect(LocalPi.arguments(copy, "dev", "start") == [roam, "--pi", "dev", "start"])
+		#expect(LocalPi.arguments(copy, [], "start") == [roam, "start"])
+		#expect(LocalPi.arguments(copy, [], "stop") == [roam, "stop"])
+		#expect(LocalPi.arguments(copy, ["--pi", "dev"], "start") == [roam, "--pi", "dev", "start"])
+		#expect(LocalPi.arguments(copy, ["--dir", "/d/dev"], "stop") == [roam, "--dir", "/d/dev", "stop"])
 	}
 
 	@Test func aStopRunsTheCopysPiRoamStopInTheAppsEnvironmentAndReturnsOnceItEnded() async throws {

@@ -1,8 +1,8 @@
-// The packaged-app test target: XCUIAutomation against build/Pi Roam.app or PI_APP, which it launches by its path
+// The packaged-app test target: XCUIAutomation against build/Pi Roam Dev.app or PI_APP, which it launches by its path
 // (AppTests/).
 #include "Shared.xcconfig"
 
 PRODUCT_NAME = PiAppTests
-PRODUCT_BUNDLE_IDENTIFIER = com.earendil.pi.dev.apptests
+PRODUCT_BUNDLE_IDENTIFIER = com.earendil.pi-roam.dev.apptests
 // Unsandboxed, as the UI tests' runner (UITests.xcconfig): the tests read the app's Pi and remove their own homes.
 CODE_SIGN_ENTITLEMENTS = Config/UITestRunner.entitlements

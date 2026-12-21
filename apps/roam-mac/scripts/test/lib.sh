@@ -39,9 +39,9 @@ expect_success_saying() {
 	grep -qF -- "$message" <<<"$said" || fail "did not say: $message"$'\n'"$said"
 }
 
-# A Pi Roam.app at $1 holding Sparkle.framework as the Release build embeds it (Sparkle's package artifact, without
+# A Pi Roam Dev.app at $1 holding Sparkle.framework as the Release build embeds it (Sparkle's package artifact, without
 # Headers, Modules and PrivateHeaders) and the checkout's Info.plist with the channel's feed and key and the app's
-# bundle id.
+# bundle id and executable, the dev variant's.
 sparkle_app() {
 	local app="$1" framework="$1/Contents/Frameworks/Sparkle.framework" part
 	mkdir -p "$1/Contents/Frameworks" "$1/Contents/MacOS"
@@ -50,15 +50,15 @@ sparkle_app() {
 	cp App/Info.plist "$app/Contents/Info.plist"
 	plutil -replace SUFeedURL -string "$feed" "$app/Contents/Info.plist"
 	plutil -replace SUPublicEDKey -string "$key" "$app/Contents/Info.plist"
-	plutil -replace CFBundleIdentifier -string com.earendil.pi.dev "$app/Contents/Info.plist"
-	plutil -replace CFBundleExecutable -string "Pi Roam" "$app/Contents/Info.plist"
+	plutil -replace CFBundleIdentifier -string com.earendil.pi-roam.dev "$app/Contents/Info.plist"
+	plutil -replace CFBundleExecutable -string "Pi Roam Dev" "$app/Contents/Info.plist"
 	plutil -replace CFBundlePackageType -string APPL "$app/Contents/Info.plist"
 }
 
 # Signs ad hoc what sign-app.sh signs of the app at $1 (Sparkle inside out, then the app), with an executable for it.
 sign_sparkle_app() {
 	local part
-	cp /usr/bin/true "$1/Contents/MacOS/Pi Roam"
+	cp /usr/bin/true "$1/Contents/MacOS/Pi Roam Dev"
 	grep -v '^#' scripts/pins/sparkle-code.txt | while read -r part; do
 		codesign --force --sign - "$1/Contents/Frameworks/Sparkle.framework/$part" >/dev/null 2>&1
 	done
@@ -66,7 +66,7 @@ sign_sparkle_app() {
 }
 
 # The nightly channel, as CI builds it.
-feed=https://dl.earendil.com/pi-mac-dev/nightly/appcast.xml
+feed=https://dl.earendil.com/pi-roam-mac-dev/nightly/appcast.xml
 key="$(head -c 32 /dev/zero | tr '\0' '\7' | base64)"
 
 # Ad hoc, whatever this Mac's .env says (an empty variable wins over the file).

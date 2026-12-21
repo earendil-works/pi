@@ -19,11 +19,11 @@ at() { printf '{"sha": "%s", "version": "%s", "run": %s}' "$1" "$2" "$3"; }
 channel() {
 	local json="${1:-$(at "$other" 202612100213 100)}"
 	stand_in_dl
-	mkdir -p "$scratch/dl/pi-mac-dev" "$scratch/bin"
+	mkdir -p "$scratch/dl/pi-roam-mac-dev" "$scratch/bin"
 	case "$json" in
-		empty) echo '{"error": "pi-mac-dev has no nightly build yet"}' >"$scratch/dl/pi-mac-dev/nightly.404" ;;
+		empty) echo '{"error": "pi-roam-mac-dev has no nightly build yet"}' >"$scratch/dl/pi-roam-mac-dev/nightly.404" ;;
 		unknown) ;;
-		*) echo "$json" >"$scratch/dl/pi-mac-dev/nightly" ;;
+		*) echo "$json" >"$scratch/dl/pi-roam-mac-dev/nightly" ;;
 	esac
 	cat >"$scratch/bin/gh" <<-'GH'
 		#!/bin/bash
@@ -34,7 +34,7 @@ channel() {
 	GH
 	chmod +x "$scratch/bin/gh"
 	PATH="$scratch/bin:$PATH" GH_TOKEN=token GITHUB_REPOSITORY=earendil-works/pi GITHUB_RUN_ID=200 \
-		STUB_COMMITTED="$committed" STUB_COMPARE="$compare" scripts/channel.sh "$dl/pi-mac-dev/nightly" "$sha"
+		STUB_COMMITTED="$committed" STUB_COMPARE="$compare" scripts/channel.sh "$dl/pi-roam-mac-dev/nightly" "$sha"
 }
 
 # Runs channel with the arguments after $1, which must succeed printing a line that starts with $1.

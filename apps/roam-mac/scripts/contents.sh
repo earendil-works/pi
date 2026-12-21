@@ -1,5 +1,5 @@
 #!/bin/bash
-# The contents report of a signed Pi Roam.app (ERNDL-1089): what it holds, file by file, and what changed since the
+# The contents report of a signed app (ERNDL-1089): what it holds, file by file, and what changed since the
 # channel's current build. It describes; signing decides what ships (scripts/sign-app.sh). The baseline is the report of
 # the run that published that build, which the channel names (`run` in its JSON); a channel with no build yet, or that
 # run's report expired, gives a report without a diff.
@@ -9,14 +9,15 @@
 #   code.tsv       the code sign-app.sh signs: path, architectures, identifier, team, entitlements
 #   summary.md     the totals and each part's, the DMG's size, the code, and the diff
 #
-#   GH_TOKEN=<token with actions: read> ./scripts/contents.sh <Pi Roam.app> <Pi-Roam.dmg> <channel URL> <out>
+#   GH_TOKEN=<token with actions: read> ./scripts/contents.sh <app> <dmg> <channel URL> <out>
 set -euo pipefail
 unset CDPATH
 [ $# = 4 ] || {
-	echo "usage: contents.sh <Pi Roam.app> <Pi-Roam.dmg> <channel URL> <out>" >&2
+	echo "usage: contents.sh <app> <dmg> <channel URL> <out>" >&2
 	exit 1
 }
 app="$(cd "$1" && pwd -P)"
+dmg_name="$(basename "$2")"
 dmg_bytes="$(stat -f %z "$2")"
 channel="$3"
 [ ! -e "$4" ] || {
@@ -89,9 +90,9 @@ part_of() {
 mb() { awk -v b="$1" 'BEGIN { printf "%.2f MB", b / 1e6 }'; }
 
 {
-	echo "## Pi Roam.app $(plutil -extract commit raw -o - "$app/$runtime/build.json")"
+	echo "## $(basename "$app") $(plutil -extract commit raw -o - "$app/$runtime/build.json")"
 	echo
-	echo "Pi-Roam.dmg: $(mb "$dmg_bytes")."
+	echo "$dmg_name: $(mb "$dmg_bytes")."
 	echo
 	echo "| Part | Files | Size |"
 	echo "| -- | --: | --: |"

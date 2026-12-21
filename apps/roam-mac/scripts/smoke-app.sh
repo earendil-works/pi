@@ -1,5 +1,5 @@
 #!/bin/bash
-# Checks that a packaged Pi Roam.app runs its own Pi (ERNDL-1375). Every Pi Roam process runs in a bare environment
+# Checks that a packaged app runs its own Pi (ERNDL-1375). Every Pi Roam process runs in a bare environment
 # (`env -i`: no Node, npm or tools of the builder on the PATH, a throwaway home). It needs `swiftc`, perl and a checkout
 # of the app's own commit, installed (`npm ci --ignore-scripts`; no build): the app's copy code (Runtime.swift), Pi
 # Roam's test probe and its socket client run from source, so a checkout of another commit (by build.json) is refused.
@@ -12,14 +12,14 @@
 #   3. a session's worker of that Pi (Pi Roam's test probe, a plugin of the Pi's user root) runs the release's worker
 #      bundle on the copy's Node, fits an image and runs a code-mode script.
 #
-#   ./scripts/smoke-app.sh "build/Pi Roam.app"
+#   ./scripts/smoke-app.sh "build/Pi Roam Dev.app"
 #
 # Exit 0 when every check passed; otherwise non-zero, most failures with "smoke: …" on stderr (a tool's own status
 # where it fails by itself), and 124 when a step ran past its scripts/bounded deadline.
 set -euo pipefail
 unset CDPATH
 [ $# = 1 ] || {
-	echo "usage: smoke-app.sh <Pi Roam.app>" >&2
+	echo "usage: smoke-app.sh <app>" >&2
 	exit 1
 }
 app="$(cd "$1" && pwd -P)"

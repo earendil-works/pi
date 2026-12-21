@@ -3,9 +3,9 @@
 # scripts/smoke-app.sh: an app built from another commit than the checkout's is refused before anything runs.
 
 test_an_app_of_another_commit_fails() {
-	mkdir -p "$scratch/Pi Roam.app/Contents/Resources/runtime"
+	mkdir -p "$scratch/Pi Roam Dev.app/Contents/Resources/runtime"
 	echo '{"commit": "0000000000000000000000000000000000000000"}' \
-		>"$scratch/Pi Roam.app/Contents/Resources/runtime/build.json"
+		>"$scratch/Pi Roam Dev.app/Contents/Resources/runtime/build.json"
 	expect_failure "smoke: the app was built from 0000000000000000000000000000000000000000" \
-		scripts/smoke-app.sh "$scratch/Pi Roam.app"
+		scripts/smoke-app.sh "$scratch/Pi Roam Dev.app"
 }

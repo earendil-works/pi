@@ -2,16 +2,35 @@
 // for them comes with a second language).
 #include "Shared.xcconfig"
 
-PRODUCT_NAME = Pi Roam
+// The app's two variants, each defined here alone (README, "Variants"): dev, which every local build is, and public,
+// the release of the stable channel. PI_VARIANT picks one (scripts/build-app.sh passes it); the scripts read the
+// variant's names from these lines (scripts/variant.sh).
+PI_VARIANT = dev
+PI_PRODUCT_NAME_dev = Pi Roam Dev
+PI_BUNDLE_ID_dev = com.earendil.pi-roam.dev
+PI_APP_ICON_dev = AppIconDev
+PI_APP_FOLDER_dev = Pi Dev
+PI_PRODUCT_NAME_public = Pi Roam
+PI_BUNDLE_ID_public = com.earendil.pi-roam
+PI_APP_ICON_public = AppIcon
+PI_APP_FOLDER_public = Pi
+PRODUCT_NAME = $(PI_PRODUCT_NAME_$(PI_VARIANT))
+// The app's URL scheme too (App/Info.plist): each variant opens the deep links of its own.
+PRODUCT_BUNDLE_IDENTIFIER = $(PI_BUNDLE_ID_$(PI_VARIANT))
+INFOPLIST_KEY_CFBundleDisplayName = $(PRODUCT_NAME)
+ASSETCATALOG_COMPILER_APPICON_NAME = $(PI_APP_ICON_$(PI_VARIANT))
+// The app's folder in ~/Library/Application Support, App/Info.plist's PiAppFolder: its runtime copies, and the dev
+// app's Pis, each started with pi-roam --dir in its pis/ (README, "Variants"); the public app's Pis are Pi Roam's own.
+PI_APP_FOLDER = $(PI_APP_FOLDER_$(PI_VARIANT))
+// actool makes an .icns in the app of every .icon file it is given: the other variant's stays out of the build.
+PI_OTHER_VARIANT_dev = public
+PI_OTHER_VARIANT_public = dev
+EXCLUDED_SOURCE_FILE_NAMES = $(PI_APP_ICON_$(PI_OTHER_VARIANT_$(PI_VARIANT))).icon
 // An app target is isolated to the main actor by default, as Xcode's app template sets it.
 SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor
 // The strings of the app's Swift code are extracted into string catalogs, as Xcode's app template sets it.
 LOCALIZATION_PREFERS_STRING_CATALOGS = YES
 SWIFT_EMIT_LOC_STRINGS = YES
-// The development identifier, so it never collides with an installed app: the released app is com.earendil.pi
-// (ERNDL-1084, Identifiers).
-PRODUCT_BUNDLE_IDENTIFIER = com.earendil.pi.dev
-INFOPLIST_KEY_CFBundleDisplayName = Pi Roam
 INFOPLIST_KEY_LSApplicationCategoryType = public.app-category.productivity
 INFOPLIST_KEY_NSHumanReadableCopyright = Earendil
 // Two kinds of request reach the system through this app. The page asks for the camera and the microphone through
@@ -47,12 +66,11 @@ PI_CHECKOUT =
 PI_CHECKOUT[config=Debug] = $(SRCROOT)/../..
 // Sparkle.framework is embedded in Contents/Frameworks.
 LD_RUNPATH_SEARCH_PATHS = @executable_path/../Frameworks
-ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon
 ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor
 
-// Not sandboxed: the app reaches the Pi's socket in ~/Library/Application Support/Pi/pis (ERNDL-1087). Xcode's builds
-// are ad hoc without the hardened runtime; a release gets it from scripts/sign-app.sh, with the same entitlements
-// (ERNDL-1326).
+// Not sandboxed: the app reaches the Pi's socket in ~/Library/Application Support/Pi/pis (the dev app's in Pi Dev;
+// ERNDL-1087). Xcode's builds are ad hoc without the hardened runtime; a release gets it from scripts/sign-app.sh, with
+// the same entitlements (ERNDL-1326).
 ENABLE_APP_SANDBOX = NO
 ENABLE_HARDENED_RUNTIME = NO
 CODE_SIGN_ENTITLEMENTS = App/Pi.entitlements

@@ -39,8 +39,8 @@ import Testing
 
 	@Test func theShellStartsWithoutWhatLaunchdGivesTheAppAsAnApp() {
 		let own = LoginEnvironment.own([
-			"HOME": "/Users/x", "XPC_SERVICE_NAME": "application.com.earendil.pi.dev", "XPC_FLAGS": "0x0",
-			"__CFBundleIdentifier": "com.earendil.pi.dev", "__CF_USER_TEXT_ENCODING": "0x1F5:0:0",
+			"HOME": "/Users/x", "XPC_SERVICE_NAME": "application.com.earendil.pi-roam.dev", "XPC_FLAGS": "0x0",
+			"__CFBundleIdentifier": "com.earendil.pi-roam.dev", "__CF_USER_TEXT_ENCODING": "0x1F5:0:0",
 		])
 		#expect(own == ["HOME": "/Users/x", "__CF_USER_TEXT_ENCODING": "0x1F5:0:0"])
 	}

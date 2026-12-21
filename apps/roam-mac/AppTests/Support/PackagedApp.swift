@@ -3,14 +3,16 @@ import Foundation
 import Synchronization
 import XCTest
 
-/// The packaged app (`build/Pi Roam.app`, else the one `PI_APP` names) in a home of its own, and the Pi it starts
+/// The packaged app (`build/Pi Roam Dev.app`, else the one `PI_APP` names) in a home of its own, and the Pi it starts
 /// there, which end with the test runner.
 ///
 /// The home is a short root `/private/tmp/pi-roam-app-XXXX`, as a socket's path has at most 103 bytes. The app is
 /// launched with `CFFIXED_USER_HOME` set to it, so its runtime copy, its WebKit data and its default Pi go there: every
 /// Pi Roam the app runs gets its home folder as `HOME`, so its `pi-roam start` starts the default Pi of the root, never
-/// the person's, its data, config, log and cache in the root (`<root>/Library/Application Support/Pi/pis/default`,
-/// `<root>/.config/pi/server/default`, `<root>/Library/Logs/Pi/pis/default`, `<root>/Library/Caches/Pi/pis/default`).
+/// the person's, its data, config, log and cache in the root: the dev app's in one directory
+/// (`<root>/Library/Application Support/Pi Dev/pis/default`, `pi-roam --dir`), the public app's where Pi Roam keeps
+/// its own (`<root>/Library/Application Support/Pi/pis/default`, `<root>/.config/pi/server/default`,
+/// `<root>/Library/Logs/Pi/pis/default`, `<root>/Library/Caches/Pi/pis/default`).
 /// Its config, written before the first launch, gives it a free port of its own: a default Pi keeps 8799 otherwise,
 /// which the person's own default Pi listens on. The root is `/tmp`'s real path because `proc_pidpath` gives a
 /// process's executable by its real path, which `server()` compares. The app names the root without `/private`
@@ -35,17 +37,20 @@ final class PackagedApp {
 	private let executable: URL
 	/// Its bundle id.
 	private let id: String
+	/// Where it keeps its Pis.
+	private let place: Place
 	/// The person's choices of the Pis switched on, as they were: put back at the end, as the app keeps its user
 	/// defaults in its real domain, not the root (a pick of a stopped Pi switches it on, `LocalPis.swift`).
 	private let choices: CFPropertyList?
 
-	private init(root: URL, wrapper: Process, input: Pipe, url: URL, executable: URL, id: String) {
+	private init(root: URL, wrapper: Process, input: Pipe, url: URL, executable: URL, id: String, place: Place) {
 		self.root = root
 		self.wrapper = wrapper
 		self.input = input
 		self.url = url
 		self.executable = executable
 		self.id = id
+		self.place = place
 		CFPreferencesAppSynchronize(id as CFString)
 		choices = CFPreferencesCopyAppValue(Self.choicesKey as CFString, id as CFString)
 	}
@@ -58,17 +63,24 @@ final class PackagedApp {
 	/// - Throws: `Failure` when the app under test has no executable or bundle id, the runner is sandboxed, or the root
 	///   or the wrapper cannot be made.
 	static func make() throws -> PackagedApp {
-		// `PI_APP` (to xcodebuild: `TEST_RUNNER_PI_APP`), else this checkout's `build/Pi Roam.app`.
+		// `PI_APP` (to xcodebuild: `TEST_RUNNER_PI_APP`), else this checkout's `build/Pi Roam Dev.app`, the dev
+		// variant's, which scripts/package-app.sh builds by default.
 		let url = URL(
 			filePath: ProcessInfo.processInfo.environment["PI_APP"]
-				?? URL(filePath: #filePath).appending(path: "../../../build/Pi Roam.app").standardized.path,
+				?? URL(filePath: #filePath).appending(path: "../../../build/Pi Roam Dev.app").standardized.path,
 			directoryHint: .isDirectory)
-		let appExecutable = url.appending(path: "Contents/MacOS/Pi Roam")
+		// Either variant: its executable and bundle id read from the bundle.
+		guard let bundle = Bundle(url: url), let appExecutable = bundle.executableURL else {
+			throw Failure("no app with an executable at \(url.path)")
+		}
 		guard let executable = realPath(appExecutable) else {
 			let reason = String(cString: strerror(errno))
 			throw Failure("no app executable at \(appExecutable.path): \(reason)")
 		}
-		guard let id = Bundle(url: url)?.bundleIdentifier else { throw Failure("no bundle id in \(url.path)") }
+		guard let id = bundle.bundleIdentifier else { throw Failure("no bundle id in \(url.path)") }
+		guard let folder = bundle.object(forInfoDictionaryKey: "PiAppFolder") as? String, !folder.isEmpty else {
+			throw Failure("no PiAppFolder in \(url.path)")
+		}
 		var template = Array("/private/tmp/pi-roam-app-XXXX".utf8CString)
 		guard
 			let path = template.withUnsafeMutableBufferPointer({ mkdtemp($0.baseAddress).map { String(cString: $0) } })
@@ -93,7 +105,8 @@ final class PackagedApp {
 		}
 		print("pi-roam-app wrapper \(wrapper.processIdentifier) in \(root.path)")
 		let packaged = PackagedApp(
-			root: root, wrapper: wrapper, input: input, url: url, executable: executable, id: id)
+			root: root, wrapper: wrapper, input: input, url: url, executable: executable, id: id,
+			place: Place(folder: folder))
 		do {
 			try packaged.keepFreePort()
 		} catch {
@@ -183,17 +196,21 @@ final class PackagedApp {
 	/// with the `server/` folder a start makes (Pi Roam lists a stopped Pi only once it started) and its config, a free
 	/// port of its own in it.
 	func stoppedPi(_ name: String) throws {
-		let data = root.appending(
-			path: "Library/Application Support/Pi/pis/\(name)/server", directoryHint: .isDirectory)
+		let data = dataDirectory(of: name).appending(path: "server", directoryHint: .isDirectory)
 		try FileManager.default.createDirectory(
 			at: data, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
 		try keepFreePort(of: name)
 	}
 
 	/// Writes the config of the Pi `name` (the default Pi unless given) in the root with a free port of 127.0.0.1:
-	/// else the default Pi would keep Pi Roam's 8799, the person's own default Pi's.
+	/// else the public app's default Pi would keep Pi Roam's 8799, the person's own default Pi's (a Pi with `--dir`
+	/// takes a free one by itself).
 	private func keepFreePort(of name: String = "default") throws {
-		let config = root.appending(path: ".config/pi/server/\(name)", directoryHint: .isDirectory)
+		let config =
+			switch place {
+			case .standard: root.appending(path: ".config/pi/server/\(name)", directoryHint: .isDirectory)
+			case .folder: dataDirectory(of: name)
+			}
 		try FileManager.default.createDirectory(
 			at: config, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
 		// Private, as Pi Roam writes it.
@@ -265,7 +282,8 @@ final class PackagedApp {
 	/// - Throws: `Failure` when there is no copy, `pi-roam status` fails or names no supervisor, or one of them runs
 	///   another executable; `Process.run()`'s error when the copy's Node does not start.
 	func server(of name: String = "default") throws -> pid_t {
-		let runtime = root.appending(path: "Library/Application Support/Pi/runtime", directoryHint: .isDirectory)
+		let runtime = root.appending(
+			path: "Library/Application Support/\(place.folder)/runtime", directoryHint: .isDirectory)
 		let keys = (try? FileManager.default.contentsOfDirectory(atPath: runtime.path)) ?? []
 		guard let key = keys.first(where: { !$0.hasPrefix(".") }) else {
 			throw Failure("no runtime copy in \(root.path)")
@@ -277,7 +295,7 @@ final class PackagedApp {
 		// The root's Pi, as the app's Pi Roam finds it.
 		status.arguments =
 			[copy.appending(path: "pi-roam/node_modules/@earendil-works/pi-roam/dist/pi-roam.js").path, "status"]
-			+ (name == "default" ? [] : ["--pi", name])
+			+ naming(name)
 		status.environment = ["HOME": root.path, "PATH": "/usr/bin:/bin:/usr/sbin:/sbin"]
 		let pipe = Pipe()
 		status.standardOutput = pipe
@@ -302,9 +320,51 @@ final class PackagedApp {
 		return server
 	}
 
-	/// The Pi's server log, if it wrote one.
+	/// The Pi's server log, if it wrote one: in its state directory, the data directory with `--dir`.
 	var serverLog: String? {
-		try? String(contentsOf: root.appending(path: "Library/Logs/Pi/pis/default/logs/server.log"), encoding: .utf8)
+		let state =
+			switch place {
+			case .standard: root.appending(path: "Library/Logs/Pi/pis/default", directoryHint: .isDirectory)
+			case .folder: dataDirectory(of: "default")
+			}
+		return try? String(contentsOf: state.appending(path: "logs/server.log"), encoding: .utf8)
+	}
+
+	/// Where the app under test keeps its Pis, as PiKit's `Pi.Place` reads its `PiAppFolder`.
+	///
+	/// Pi Roam's own place for `Pi` (the public app's), else each Pi in a directory of its own in that folder's `pis`
+	/// (the dev app's, `pi-roam --dir`). The test targets share no file with PiKit.
+	enum Place {
+		/// Pi Roam's own, by name.
+		case standard
+		/// In the folder of that name in Application Support.
+		case folder(String)
+
+		/// The place of the app with the folder `folder` in Application Support.
+		init(folder: String) {
+			self = folder == "Pi" ? .standard : .folder(folder)
+		}
+
+		/// The app's folder in Application Support.
+		var folder: String {
+			switch self {
+			case .standard: "Pi"
+			case .folder(let folder): folder
+			}
+		}
+	}
+
+	/// The data directory of the root's Pi `name`, where the app keeps it.
+	private func dataDirectory(of name: String) -> URL {
+		root.appending(path: "Library/Application Support/\(place.folder)/pis/\(name)", directoryHint: .isDirectory)
+	}
+
+	/// The arguments that name the root's Pi `name` to pi-roam, as the app names it.
+	private func naming(_ name: String) -> [String] {
+		switch place {
+		case .standard: name == "default" ? [] : ["--pi", name]
+		case .folder: ["--dir", dataDirectory(of: name).path(percentEncoded: false)]
+		}
 	}
 
 	/// Ends every process of the root and returns once the wrapper removed it, the person's choices put back; what is
@@ -366,7 +426,7 @@ final class AppLog {
 		stream.arguments = [
 			// The timeout ends a stream whose runner was killed.
 			"stream", "--style", "ndjson", "--level", "info", "--timeout", "20m", "--predicate",
-			#"subsystem == "com.earendil.pi" AND (category == "window" OR category == "local-pi")"#,
+			#"subsystem == "com.earendil.pi-roam" AND (category == "window" OR category == "local-pi")"#,
 		]
 		let pipe = Pipe()
 		stream.standardOutput = pipe

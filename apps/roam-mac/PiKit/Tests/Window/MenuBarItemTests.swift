@@ -87,7 +87,7 @@ extension OnScreen {
 			}
 			#expect(
 				Self.titles(menu) == [
-					"This Mac", "default", "dev", "—", "Radius", "Sign In to Radius…", "—", "Quit Pi Roam",
+					"This Mac", "default", "dev", "—", "Radius", "Sign In to Radius…", "—", "Quit \(AppName.display)",
 				])
 			#expect(menu.items[0].isSectionHeader)
 			#expect(menu.items[1].view != nil && menu.items[2].view != nil, "the Pis are rows")
@@ -129,7 +129,8 @@ extension OnScreen {
 			#expect(
 				Self.titles(menu) == [
 					"This Mac", "default", "—", "Radius", "Signed in to Radius · Earendil", "studio", "away", "old",
-					"Shared with you", "saratoga · Beta", "far · Beta", "Sign Out of Radius", "—", "Quit Pi Roam",
+					"Shared with you", "saratoga · Beta", "far · Beta", "Sign Out of Radius", "—",
+					"Quit \(AppName.display)",
 				])
 			#expect(menu.items.first { $0.title == "Shared with you" }?.isSectionHeader == true)
 			#expect(menu.items.first { $0.title == "saratoga · Beta" }?.isEnabled == true)

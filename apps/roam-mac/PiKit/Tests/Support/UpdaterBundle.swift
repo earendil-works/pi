@@ -29,7 +29,7 @@ enum UpdaterInfo {
 	try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
 	defer { try? FileManager.default.removeItem(at: folder) }
 	let plist: [String: Any] = [
-		"CFBundleIdentifier": "com.earendil.pi.dev.updater-test.\(id)", "CFBundleName": "Pi Roam",
+		"CFBundleIdentifier": "com.earendil.pi-roam.dev.updater-test.\(id)", "CFBundleName": "Pi Roam",
 		"CFBundlePackageType": "APPL",
 		"CFBundleVersion": "1", "CFBundleShortVersionString": "0.1", "SUDefaultsDomain": defaults,
 		// No scheduled check while the test runs: each check is the test's.

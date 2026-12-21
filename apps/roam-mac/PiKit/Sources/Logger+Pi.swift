@@ -1,5 +1,5 @@
 // The app's loggers, one per area of PiKit (its folders) and one for Radius, each named after its category in the
-// subsystem `com.earendil.pi` (AppTests' LaunchTests reads `window` and `local-pi`). Each message starts with what
+// subsystem `com.earendil.pi-roam` (AppTests' LaunchTests reads `window` and `local-pi`). Each message starts with what
 // it is about ("drag:", "move:", "This Mac:"), so a category holds several parts' lines apart.
 
 import OSLog
@@ -22,4 +22,4 @@ extension Logger {
 }
 
 /// The app's log subsystem, which the scripts' predicates name.
-private let piSubsystem = "com.earendil.pi"
+private let piSubsystem = "com.earendil.pi-roam"

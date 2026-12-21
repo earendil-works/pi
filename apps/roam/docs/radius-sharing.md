@@ -123,10 +123,11 @@ token, only carries it.
 
 A person may open a Pi in the Mac app instead of the browser through a deep link that names the Pi by its id at its
 relay and the route of its page: `<bundle id>://open/<pi id>/<route>?<query>`, as
-`com.earendil.pi://open/01a27dfb-…/at/w/<ws>?app=pi.coding.app`. Whoever makes the link (an "Open in Pi" button)
-knows the id; for Radius it is the Pi's server id, which the Pi makes itself (`remote.ts`, `serverOf`). The app
-doesn't read the id: it asks the Pi it runs (its command channel) which Pi that is, and each relay plugin answers for
-the ids it knows. The registry `PiRelays` (`/v1/server`, the things layer's) holds every relay plugin's `PiRelay`
+`com.earendil.pi-roam://open/01a27dfb-…/at/w/<ws>?app=pi.coding.app` (the dev app's `com.earendil.pi-roam.dev://…`).
+Whoever makes the link (an "Open in Pi" button) knows the id; for Radius it is the Pi's server id, which the Pi
+makes itself (`remote.ts`, `serverOf`). The app doesn't read the id: it asks the Pi it runs (its command channel)
+which Pi that is, and each relay plugin answers for the ids it knows. The registry `PiRelays` (`/v1/server`, the things
+layer's) holds every relay plugin's `PiRelay`
 (today `lookUp`, given the id alone; opening a Pi and listing a relay's Pis join it later), asked in plugin order as
 Chord's `Authenticators`: the first answer wins, a relay that throws (also before it makes its promise) is reported
 and skipped, and none is started once the lookup is cancelled. A route that is no page's is `notClaimed` before any

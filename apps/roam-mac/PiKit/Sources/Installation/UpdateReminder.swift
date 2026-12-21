@@ -64,7 +64,8 @@ final class ReminderAlert: NSObject, ReminderQuestion {
 	/// (Escape).
 	static func alert() -> NSAlert {
 		let alert = NSAlert()
-		alert.messageText = String(localized: "An update is ready. Restart Pi Roam to update?", bundle: .module)
+		alert.messageText = String(
+			localized: "An update is ready. Restart \(AppName.display) to update?", bundle: .module)
 		alert.addButton(withTitle: String(localized: "Restart to Update", bundle: .module))
 		alert.addButton(withTitle: String(localized: "Later", bundle: .module)).keyEquivalent = "\u{1b}"
 		return alert

@@ -96,7 +96,7 @@ final class MenuBarItem: NSObject, NSMenuDelegate {
 		let logo = NSImage(resource: .piLogo)
 		logo.isTemplate = true
 		statusItem.button?.image = logo
-		statusItem.button?.setAccessibilityLabel(String(localized: "Pi Roam", bundle: .module))
+		statusItem.button?.setAccessibilityLabel(AppName.display)
 		menu.delegate = self
 		menu.autoenablesItems = false
 		statusItem.menu = menu
@@ -182,12 +182,13 @@ final class MenuBarItem: NSObject, NSMenuDelegate {
 		}
 		if models.background.loginItemNeedsApproval {
 			updates.append(
-				ActionItem(String(localized: "Allow Pi Roam to Open at Login…", bundle: .module)) { [models] in
+				ActionItem(String(localized: "Allow \(AppName.display) to Open at Login…", bundle: .module)) {
+					[models] in
 					models.background.openLoginItemsSettings()
 				})
 		}
 		if !updates.isEmpty { sections.append(updates) }
-		let quit = ActionItem(String(localized: "Quit Pi Roam", bundle: .module)) { [models] in
+		let quit = ActionItem(String(localized: "Quit \(AppName.display)", bundle: .module)) { [models] in
 			models.background.quitChosen()
 		}
 		quit.keyEquivalent = "q"

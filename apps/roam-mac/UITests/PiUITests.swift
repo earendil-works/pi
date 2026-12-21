@@ -228,7 +228,7 @@ final class PiUITests: XCTestCase {
 
 	/// The app under test's bundle, beside the tests' runner.
 	private static var bundle: URL {
-		Bundle.main.bundleURL.deletingLastPathComponent().appending(path: "Pi Roam.app")
+		Bundle.main.bundleURL.deletingLastPathComponent().appending(path: "Pi Roam Dev.app")
 	}
 
 	/// Opens a deep link naming a Pi id no relay knows with the app under test, with `configuration`: of the built
@@ -375,24 +375,23 @@ final class PiUITests: XCTestCase {
 
 	/// Makes a Pi of the home named `name` that started once and is stopped: its data directory with the `server/`
 	/// folder a start makes (Pi Roam lists a stopped Pi only once it started, apps/roam/src/bin.ts `asked`) and its
-	/// config, as Pi Roam left them; removed when the test ends.
+	/// config in it (`--dir`), as Pi Roam left them; removed when the test ends.
 	private func stoppedPi(_ name: String) throws {
 		let files = FileManager.default
-		let data = root.appending(path: "Library/Application Support/Pi/pis/\(name)", directoryHint: .isDirectory)
-		let config = root.appending(path: ".config/pi/server/\(name)", directoryHint: .isDirectory)
-		addTeardownBlock { for folder in [data, config] { try? files.removeItem(at: folder) } }
-		for folder in [data, data.appending(path: "server", directoryHint: .isDirectory), config] {
+		let data = PiRoam.pis(in: root).appending(path: name, directoryHint: .isDirectory)
+		addTeardownBlock { try? files.removeItem(at: data) }
+		for folder in [data, data.appending(path: "server", directoryHint: .isDirectory)] {
 			try files.createDirectory(
 				at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
 		}
 		XCTAssertTrue(
 			files.createFile(
-				atPath: config.appending(path: "pi.json").path, contents: Data(#"{"port":1}"#.utf8),
+				atPath: data.appending(path: "pi.json").path, contents: Data(#"{"port":1}"#.utf8),
 				attributes: [.posixPermissions: 0o600]))
 	}
 
 	func testAStoppedNamedPisCoverSaysSoWithTheCommandThatStartsItAndCopy() throws {
-		// A Debug build carries no runtime: a stopped named Pi's cover shows `pi-roam --pi`.
+		// A Debug build carries no runtime: a stopped named Pi's cover shows `pi-roam --dir` with its directory.
 		app.terminate()
 		try stoppedPi("idle")
 		launch()
@@ -405,7 +404,9 @@ final class PiUITests: XCTestCase {
 		idle.click()
 		let cover = app.windows["idle"].groups["loading"]
 		XCTAssertTrue(cover.staticTexts["idle isn't running."].waitForExistence(timeout: 30), "the cover says so")
-		XCTAssertTrue(cover.staticTexts["pi-roam --pi idle"].exists, "the command that starts it")
+		XCTAssertTrue(
+			cover.staticTexts["pi-roam --dir '\(PiRoam.pis(in: root).path(percentEncoded: false))idle'"].exists,
+			"the command that starts it")
 		// Not pressed: it would write the person's clipboard.
 		XCTAssertTrue(cover.buttons["Copy"].exists, "Copy")
 	}
@@ -432,7 +433,7 @@ final class PiUITests: XCTestCase {
 	///
 	/// The app launched last of its bundle id: XCUIAutomation ends any other at launch.
 	private var running: NSRunningApplication? {
-		NSRunningApplication.runningApplications(withBundleIdentifier: "com.earendil.pi.dev")
+		NSRunningApplication.runningApplications(withBundleIdentifier: "com.earendil.pi-roam.dev")
 			.max { ($0.launchDate ?? .distantPast) < ($1.launchDate ?? .distantPast) }
 	}
 
@@ -459,7 +460,7 @@ final class PiUITests: XCTestCase {
 		XCTAssertTrue(toggle.exists, "dev's switch")
 		XCTAssertEqual(toggle.value as? Int, 1, "on: dev runs")
 		XCTAssertFalse(toggle.isEnabled, "a Debug build starts and stops no Pi")
-		XCTAssertTrue(menu.menuItems["Quit Pi Roam"].exists)
+		XCTAssertTrue(menu.menuItems["Quit Pi Roam Dev"].exists, "the dev app names itself")
 		// The arrow keys move AppKit's highlight onto the row, Return opens its Pi.
 		dev.hover()
 		app.typeKey(.downArrow, modifierFlags: [])
@@ -512,7 +513,9 @@ final class PiUITests: XCTestCase {
 		pickInMenuBarItem("idle")
 		let cover = app.windows["idle"].groups["loading"]
 		XCTAssertTrue(cover.staticTexts["idle isn't running."].waitForExistence(timeout: 30), "the cover says so")
-		XCTAssertTrue(cover.staticTexts["pi-roam --pi idle"].exists, "the command that starts it")
+		XCTAssertTrue(
+			cover.staticTexts["pi-roam --dir '\(PiRoam.pis(in: root).path(percentEncoded: false))idle'"].exists,
+			"the command that starts it")
 	}
 
 	func testClosingTheLastWindowKeepsPiInTheMenuBarAndAPickThereBringsItBack() throws {
@@ -600,7 +603,7 @@ final class PiUITests: XCTestCase {
 		let bar = barHeight
 		app.menuBars.menuItems["Enter Full Screen"].click()
 		wait(until: "in full screen") { [window] in window.exists && window.frame.height > windowed.height + 50 }
-		let appMenu = app.menuBars.menuBarItems["Pi Roam"]
+		let appMenu = app.menuBars.menuBarItems["Pi Roam Dev"]
 		// The pointer in the middle: the menu bar away, the window buttons hidden.
 		window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).hover()
 		wait(until: "the menu bar away") { !appMenu.isHittable }

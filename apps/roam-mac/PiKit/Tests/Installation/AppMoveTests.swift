@@ -143,7 +143,7 @@ import Testing
 		#expect(
 			fixture.happened == [
 				"offered while idle",
-				"told while staying, move failed: Pi Roam couldn't be moved to Applications. \(reason)",
+				"told while staying, move failed: \(AppName.display) couldn't be moved to Applications. \(reason)",
 				"go on, move failed",
 			])
 		#expect(!move.phase.isMoving)
@@ -169,7 +169,7 @@ import Testing
 	@Test(arguments: [
 		(
 			AppMove.Failure.move(reason: "ditto: No space left on device"),
-			"Pi Roam couldn't be moved to Applications.",
+			"\(AppName.display) couldn't be moved to Applications.",
 			"ditto: No space left on device"
 		),
 		(

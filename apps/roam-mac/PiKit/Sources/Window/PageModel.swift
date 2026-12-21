@@ -472,7 +472,7 @@ final class PageModel: SignInGroup.Member {
 		if silenced { effects += next.take(.delivered) }
 		// Each new state in the system log (Logger+Pi.swift), its debug line public: what AppTests' LaunchTests times,
 		// and what whoever develops the app reads
-		// (`log stream --level info --predicate 'subsystem == "com.earendil.pi"'`).
+		// (`log stream --level info --predicate 'subsystem == "com.earendil.pi-roam"'`).
 		if next.state != before { Logger.window.info("window: \(next.state.description, privacy: .public)") }
 		// A load waiting for the next run is for the document it was asked about: a commit since is another's.
 		if case .committed = event { deferredLoad = nil }

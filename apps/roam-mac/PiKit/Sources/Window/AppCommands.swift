@@ -23,18 +23,18 @@ public struct AppCommands: Commands {
 	/// group.
 	public var body: some Commands {
 		CommandGroup(replacing: .appInfo) {
-			Button(LocalizedStringResource("About Pi Roam", bundle: #bundle)) { AboutPanel.show() }
+			Button(LocalizedStringResource("About \(AppName.display)", bundle: #bundle)) { AboutPanel.show() }
 		}
 		CommandGroup(after: .appSettings) {
 			if background.loginItemNeedsApproval {
-				Button(LocalizedStringResource("Allow Pi Roam to Open at Login…", bundle: #bundle)) {
+				Button(LocalizedStringResource("Allow \(AppName.display) to Open at Login…", bundle: #bundle)) {
 					background.openLoginItemsSettings()
 				}
 			}
 			Toggle(LocalizedStringResource("Show in Menu Bar", bundle: #bundle), isOn: $showsMenuBarItem)
 		}
 		CommandGroup(replacing: .appTermination) {
-			Button(LocalizedStringResource("Quit Pi Roam", bundle: #bundle)) { background.quitChosen() }
+			Button(LocalizedStringResource("Quit \(AppName.display)", bundle: #bundle)) { background.quitChosen() }
 				.keyboardShortcut("q")
 		}
 	}

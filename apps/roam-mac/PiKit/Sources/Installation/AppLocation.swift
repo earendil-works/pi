@@ -10,10 +10,8 @@
 // into place: no half-copied app is ever there. A copy of this app already there (the same bundle id) goes to the Trash
 // first, unless it runs; any other app there (another bundle id under this app's name) is never touched, and stops the
 // move. Both are asked again once the copy is ready (the copy takes half a minute, in which the person may open or
-// replace what is there). Once the copy is in place, a copy of this app there under its name from before the rename
-// to Pi Roam, `Pi.app`, goes to the Trash too, unless it runs; any other `Pi.app` (p2's, another bundle id) is left as
-// it is, and so is one that could not go. Then the moved app is started once this one quit, and the disk image is
-// ejected (Relaunch.swift); a translocated original stays where it is (finding it needs a private Security call).
+// replace what is there). Then the moved app is started once this one quit, and the disk image is ejected
+// (Relaunch.swift); a translocated original stays where it is (finding it needs a private Security call).
 
 import Darwin
 import Foundation
@@ -37,14 +35,15 @@ extension AppMoveError: LocalizedError {
 		switch self {
 		case .running(let app):
 			String(
-				localized: "Quit the Pi Roam app in \(app.deletingLastPathComponent().standardizedFileURL.path) first.",
+				localized:
+					"Quit the \(AppName.display) app in \(app.deletingLastPathComponent().standardizedFileURL.path) first.",
 				bundle: .module)
 		case .otherApp(let app, _):
 			// What to do, with the app and its folder named as the Finder shows them (owner, 2026-12-15): `Pi Roam.app`
 			// is "Pi Roam" in "Applications". Over 120 columns: the literal is the string catalog's key, kept whole.
 			String(
 				localized:
-					"Another app named “\(Self.finderName(of: app))” is already in \(Self.finderName(of: app.deletingLastPathComponent())). Move it to the Trash or rename it, then open Pi Roam again.",
+					"Another app named “\(Self.finderName(of: app))” is already in \(Self.finderName(of: app.deletingLastPathComponent())). Move it to the Trash or rename it, then open \(AppName.display) again.",
 				bundle: .module)
 		case .copyFailed(let line), .quarantineKept(let line): line
 		}
@@ -91,11 +90,8 @@ enum AppLocation {
 	/// How long the move's copy may take: 25 to 27 s out of the mounted DMG on an M2.
 	static let copyDeadline = Duration.seconds(600)
 
-	/// The app's name before the rename to Pi Roam: a copy of it there under that name goes once the move is done.
-	static let formerName = "Pi.app"
-
 	/// What is at a path the move may replace.
-	private enum Occupant: Equatable {
+	private enum Occupant {
 		/// Nothing.
 		case none
 		/// An app of another bundle id, or no app (no bundle id): never replaced.
@@ -116,12 +112,11 @@ enum AppLocation {
 	}
 
 	/// Copies the app at `bundle` into `folder`, under its name, without its quarantine: a staging copy first, then a
-	/// copy of itself already there (if any) to the Trash, then the rename, then a copy of itself under `formerName`
-	/// there (if any) to the Trash.
+	/// copy of itself already there (if any) to the Trash, then the rename.
 	///
 	/// Only a copy of itself is replaced, an app of the same bundle id, and not while it runs (`isRunning` says whether
-	/// an app runs from a path); anything else there stops the move, untouched (`otherApp`). Under `formerName` anything
-	/// but such a copy stays, and the move is done whether it went or not. `trash` puts what is at a path in the Trash.
+	/// an app runs from a path); anything else there stops the move, untouched (`otherApp`). `trash` puts what is at a
+	/// path in the Trash.
 	/// Off the caller's actor (`@concurrent`): the walk that takes the quarantine off, the trash and the rename block
 	/// their thread.
 	@concurrent static func move(
@@ -158,14 +153,6 @@ enum AppLocation {
 		} catch {
 			try? FileManager.default.removeItem(at: staging)
 			throw error
-		}
-		let former = folder.appending(path: formerName, directoryHint: .isDirectory)
-		// The move is done: a copy under the former name that could not go stays, as one that runs does. The names
-		// compared as the file system would: on a case-insensitive volume a moved `pi.app` is the former name's file.
-		if bundle.lastPathComponent.lowercased() != formerName.lowercased(),
-			occupant(of: former, own: own, isRunning: isRunning) == .copy
-		{
-			try? trash(former)
 		}
 		return destination
 	}

@@ -7,8 +7,10 @@ import XCTest
 /// Each runs `apps/roam`'s source (`src/bin.ts`) under one bash wrapper whose stdin the runner holds. When the runner
 /// ends in any way, SIGKILL included, the pipe ends: the wrapper sends the servers the SIGTERM they close on, kills
 /// those still running 30 s later, and removes their home. That home is a short root under /tmp, as a socket's
-/// path has at most 103 bytes. So a Pi named `name` is at `<root>/Library/Application Support/Pi/pis/<name>`, where
-/// the app finds the default one when launched with `CFFIXED_USER_HOME` set to the root.
+/// path has at most 103 bytes. The app under test is the dev app, whose Pis are each in a directory of its own in its
+/// folder (`pi-roam --dir`, README's "Variants"): so a Pi named `name` runs as
+/// `--dir <root>/Library/Application Support/Pi Dev/pis/<name>` (`pis`), where the app finds the default one when
+/// launched with `CFFIXED_USER_HOME` set to the root.
 @MainActor
 final class PiRoam {
 	/// The home the Pis run in, removed once they ended.
@@ -20,6 +22,16 @@ final class PiRoam {
 		self.root = root
 		self.wrapper = wrapper
 		self.input = input
+	}
+
+	/// The dev app's folder in Application Support (its `PiAppFolder`, `Pi Dev`).
+	static let appFolder =
+		Bundle(url: Bundle.main.bundleURL.deletingLastPathComponent().appending(path: "Pi Roam Dev.app"))?
+		.object(forInfoDictionaryKey: "PiAppFolder") as? String ?? "Pi Dev"
+
+	/// The folder of the Pis' directories in the home `root`, as the dev app keeps them.
+	static func pis(in root: URL) -> URL {
+		root.appending(path: "Library/Application Support/\(appFolder)/pis", directoryHint: .isDirectory)
 	}
 
 	/// How long the Pis have to print their port lines, over both tries.
@@ -56,7 +68,8 @@ final class PiRoam {
 		output.fileHandleForReading.readabilityHandler = { listening.read($0) }
 		let wrapper = Process()
 		wrapper.executableURL = URL(filePath: "/bin/bash")
-		wrapper.arguments = ["-c", wrapperScript, "pi-roam", root.path, node, bin] + pis
+		wrapper.arguments =
+			["-c", wrapperScript, "pi-roam", root.path, Self.pis(in: root).path(percentEncoded: false), node, bin] + pis
 		// The login session's variables only: the runner's XCTest, DYLD and debugging ones are not Pi Roam's.
 		let session: Set = ["PATH", "USER", "LOGNAME", "SHELL", "TMPDIR"]
 		wrapper.environment = ProcessInfo.processInfo.environment.filter { session.contains($0.key) }
@@ -79,18 +92,18 @@ final class PiRoam {
 		throw Failure(waited == .completed ? "Pi Roam ended: \(errors)" : "Pi Roam did not listen in time: \(errors)")
 	}
 
-	/// The wrapper, run as `bash -c <script> pi-roam <root> <node> <bin> <pi>…`.
+	/// The wrapper, run as `bash -c <script> pi-roam <root> <pis> <node> <bin> <pi>…`.
 	///
 	/// The servers' stdin is /dev/null, as a background job's; once they started, the wrapper writes nothing to the
 	/// runner's pipe, which may be gone. They are signalled by job spec (`%1`…), which bash resolves in its own job
 	/// table and skips for a dead job (a reaped one stays there, marked dead, until the next foreground command ends):
 	/// no signal reaches a pid another process may have now.
 	private static let wrapperScript = #"""
-		root=$1 node=$2 bin=$3
-		shift 3
+		root=$1 pis=$2 node=$3 bin=$4
+		shift 4
 		servers=()
 		for pi; do
-			HOME=$root "$node" --conditions=source --disable-warning=ExperimentalWarning "$bin" server --pi "$pi" \
+			HOME=$root "$node" --conditions=source --disable-warning=ExperimentalWarning "$bin" server --dir "$pis/$pi" \
 				--port 0 2>>"$root/stderr" &
 			servers+=("%$((${#servers[@]} + 1))")
 		done

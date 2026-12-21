@@ -4,12 +4,13 @@
 // word on it; its routes say how a window reaches it, best first.
 //
 // This Mac's Pis are named by Pi Roam's names (`pi-roam --pi <name>`; the default Pi is `default`), their data
-// directories in the Pis folder (`packages/env/docs/paths.md`). A Pi's name is Pi Roam's rule wherever the app reads
-// one (`pi-roam list`'s answer) or uses one (the command a cover offers to copy): it holds nothing a shell reads. A Pi
-// of the Radius account the default Pi is signed in to (RadiusSource.swift) is named by where Radius keeps it: its
-// gateway, its organization and its Radius server id. A Pi of this Mac that registered with Radius says its server id
-// (`radiusServer`), so the directory makes one Pi of it and the account's own Pi of that id, this Mac's; while it runs,
-// it is named by the name an owner gave it at Radius, if any (ThisMacSource.swift).
+// directories in the Pis folder (`packages/env/docs/paths.md`); the dev app keeps its own apart, each in a directory of
+// its own (`Pi.Place`). A Pi's name is Pi Roam's rule wherever the app reads one (`pi-roam list`'s answer) or uses one
+// (the command a cover offers to copy): it holds nothing a shell reads. A Pi of the Radius account the default Pi is
+// signed in to (RadiusSource.swift) is named by where Radius keeps it: its gateway, its organization and its Radius
+// server id. A Pi of this Mac that registered with Radius says its server id (`radiusServer`), so the directory makes
+// one Pi of it and the account's own Pi of that id, this Mac's; while it runs, it is named by the name an owner gave it
+// at Radius, if any (ThisMacSource.swift).
 
 import Foundation
 
@@ -104,6 +105,62 @@ extension Pi {
 	static func dataDirectory(of name: String, home: URL) -> URL {
 		pisFolder(home: home).appending(path: name, directoryHint: .isDirectory)
 	}
+
+	/// Where the app keeps its Pis of this Mac, by its variant (README, "Variants"): the one place each pi-roam the app
+	/// runs is told, and the app's paths are read from.
+	enum Place: Hashable, Sendable {
+		/// Pi Roam's own Pis of the home folder, by name (`pi-roam [--pi <name>]`), listed by `pi-roam list --json`,
+		/// their data directories in `pis` (`Pi.pisFolder`): the public app's, the Pis `pi-roam` in Terminal manages.
+		case standard(pis: URL)
+		/// Each Pi in a directory of its own, `<pis>/<name>` (`pi-roam --dir`: its config, plugins, log and cache
+		/// there too), listed by reading `pis`: the dev app's, `~/Library/Application Support/Pi Dev/pis`, apart from
+		/// Pi Roam's own.
+		case folder(pis: URL)
+
+		/// The folder of its Pis' data directories.
+		var pis: URL {
+			switch self {
+			case .standard(let pis), .folder(let pis): pis
+			}
+		}
+
+		/// The data directory of the Pi `name`.
+		func dataDirectory(of name: String) -> URL {
+			pis.appending(path: name, directoryHint: .isDirectory)
+		}
+
+		/// The arguments that name the Pi `name` to pi-roam: none for the default Pi and `--pi <name>` for another
+		/// one of Pi Roam's own, as a person's `pi-roam` names them; `--dir <its data directory>` in a folder.
+		func arguments(naming name: String) -> [String] {
+			switch self {
+			case .standard: name == Pi.defaultName ? [] : ["--pi", name]
+			case .folder: ["--dir", directoryPath(of: name)]
+			}
+		}
+
+		/// The path of the data directory of the Pi `name` as `--dir` takes it, with no trailing slash.
+		func directoryPath(of name: String) -> String {
+			pis.appending(path: name, directoryHint: .notDirectory).path(percentEncoded: false)
+		}
+
+		/// The place of the app with the folder `folder` in Application Support (its `PiAppFolder`), for the home
+		/// folder `home`: Pi Roam's own for `Pi`, its Pis folder of `home`; else that folder's `pis`.
+		static func of(folder: String, home: URL) -> Place {
+			if folder == "Pi" { return .standard(pis: pisFolder(home: home)) }
+			return .folder(
+				pis: home.appending(path: "Library/Application Support/\(folder)/pis", directoryHint: .isDirectory))
+		}
+	}
+
+	/// The app's folder in Application Support (README, "Variants"): `Pi`, the dev app's `Pi Dev`.
+	///
+	/// Its `Info.plist` key `PiAppFolder`, from `Config/App.xcconfig`; `Pi` where the bundle names none (a test
+	/// runner's). It holds the app's own files (its runtime copies) and names its Pis' place (`place`).
+	static let appFolder =
+		(Bundle.main.object(forInfoDictionaryKey: "PiAppFolder") as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "Pi"
+
+	/// Where the app keeps its Pis, in its home folder (`URL.homeDirectory`).
+	static let place = Place.of(folder: appFolder, home: .homeDirectory)
 }
 
 extension Pi.ID {
@@ -121,30 +178,36 @@ extension Pi.ID {
 		}
 	}
 
-	/// How a window reaches it where no source says: a Pi of this Mac in its data directory in the Pis folder of the
-	/// home folder `home` (the app's), as Pi Roam keeps it; a Radius Pi through Radius, opened by the default Pi there
-	/// in its organization, as the account's own or shared with it as the account lists it (RadiusConnection.swift).
-	func presumedRoute(home: URL = .homeDirectory) -> Pi.Route {
+	/// How a window reaches it where no source says: a Pi of this Mac in its data directory in `place` (the app's), as
+	/// Pi Roam keeps it; a Radius Pi through Radius, opened by the default Pi there in its organization, as the
+	/// account's own or shared with it as the account lists it (RadiusConnection.swift).
+	func presumedRoute(place: Pi.Place = Pi.place) -> Pi.Route {
 		switch self {
 		case .local(let name):
-			.socket(dataDirectory: Pi.dataDirectory(of: name, home: home))
+			.socket(dataDirectory: place.dataDirectory(of: name))
 		case .radius(let gateway, let organization, let server):
 			.radius(
 				gateway: gateway, organization: organization, server: server,
-				via: Pi.dataDirectory(of: Pi.defaultName, home: home))
+				via: place.dataDirectory(of: Pi.defaultName))
 		}
 	}
 
-	/// The command that starts it in Terminal: `pi-roam` for the default Pi, else `pi-roam --pi <name>`; none for a
-	/// name Pi Roam does not take (a value restored from another version, say), which Pi Roam would refuse, and none
-	/// for a Radius Pi, which runs elsewhere.
+	/// The command that starts it in Terminal, in the app's place (`command(place:)`).
+	var command: String? { command(place: Pi.place) }
+
+	/// The command that starts it in Terminal in `place`: `pi-roam` for Pi Roam's own default Pi, else
+	/// `pi-roam --pi <name>`, and `pi-roam --dir '<data directory>'` in a folder; none for a name Pi Roam does not take
+	/// (a value restored from another version, say), which Pi Roam would refuse, and none for a Radius Pi, which runs
+	/// elsewhere.
 	///
-	/// A name Pi Roam takes needs no quoting: it holds nothing the shell reads.
-	var command: String? {
-		switch self {
-		case .local(Pi.defaultName): "pi-roam"
-		case .local(let name) where Pi.isPiName(name): "pi-roam --pi \(name)"
-		case .local, .radius: nil
+	/// A name Pi Roam takes needs no quoting: it holds nothing the shell reads. A data directory is quoted.
+	func command(place: Pi.Place) -> String? {
+		guard case .local(let name) = self, Pi.isPiName(name) else { return nil }
+		switch place {
+		case .standard: return name == Pi.defaultName ? "pi-roam" : "pi-roam --pi \(name)"
+		case .folder:
+			let path = place.directoryPath(of: name).replacing("'", with: #"'\''"#)
+			return "pi-roam --dir '\(path)'"
 		}
 	}
 }

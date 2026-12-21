@@ -4,14 +4,14 @@
 # leaving its folder, a folder another account cannot enter, and for a release the update policy (values and their
 # types) each fail it. With a payload of the listed code, small programs of their architectures and a Node the copied
 # scripts pin, it signs ad hoc and checks every signature; native code anywhere else, a listed file of another
-# architecture, or a changed Node fails it.
+# architecture, a changed Node, or an app of the other variant fails it.
 
 # What sign-app.sh says of the fixture app after `$@` changed it (run in the app's folder), signed as the environment
 # says.
 sign() {
-	sparkle_app "$scratch/Pi Roam.app"
-	(cd "$scratch/Pi Roam.app" && "$@")
-	scripts/sign-app.sh "$scratch/Pi Roam.app"
+	sparkle_app "$scratch/Pi Roam Dev.app"
+	(cd "$scratch/Pi Roam Dev.app" && "$@")
+	scripts/sign-app.sh "$scratch/Pi Roam Dev.app"
 }
 
 test_an_app_as_built_reaches_the_payload_check() {
@@ -64,13 +64,13 @@ test_a_release_without_the_channel_fails() {
 
 test_a_release_of_another_channel_fails() {
 	expect_failure "the app's feed is not PI_FEED_URL" \
-		release https://dl.earendil.com/pi-mac-dev/stable/appcast.xml "$key" true
+		release https://dl.earendil.com/pi-roam-mac-dev/stable/appcast.xml "$key" true
 }
 
 test_a_release_whose_feed_is_not_https_with_a_host_fails() {
 	local url
-	for url in http://dl.earendil.com/pi-mac-dev/nightly/appcast.xml https://:443/appcast.xml; do
-		rm -rf "$scratch/Pi Roam.app"
+	for url in http://dl.earendil.com/pi-roam-mac-dev/nightly/appcast.xml https://:443/appcast.xml; do
+		rm -rf "$scratch/Pi Roam Dev.app"
 		expect_failure "PI_FEED_URL is no https URL with a host" release "$url" "$key" true
 	done
 }
@@ -113,9 +113,9 @@ test_a_release_with_another_key_fails() {
 # architecture, and a pi-env daemon of Linux, by a copy of the scripts whose pins name that Node, after `$@` changed it
 # (run in the app's folder).
 sign_payload() {
-	local runtime="$scratch/Pi Roam.app/Contents/Resources/runtime" tree="$scratch/tree" path architecture
-	sparkle_app "$scratch/Pi Roam.app"
-	cp /usr/bin/true "$scratch/Pi Roam.app/Contents/MacOS/Pi Roam"
+	local runtime="$scratch/Pi Roam Dev.app/Contents/Resources/runtime" tree="$scratch/tree" path architecture
+	sparkle_app "$scratch/Pi Roam Dev.app"
+	cp /usr/bin/true "$scratch/Pi Roam Dev.app/Contents/MacOS/Pi Roam Dev"
 	echo 'int main(void) { return 0; }' >"$scratch/main.c"
 	while IFS=$'\t' read -r path _ architecture; do
 		mkdir -p "$(dirname "$runtime/$path")"
@@ -126,19 +126,19 @@ sign_payload() {
 	mkdir -p "$tree/App"
 	cp -R scripts Config "$tree/"
 	cp App/Info.plist App/Pi.entitlements "$tree/App/"
-	(cd "$scratch/Pi Roam.app" && "$@")
+	(cd "$scratch/Pi Roam Dev.app" && "$@")
 	sed -i '' "s/^NODE_BINARY_SHA256=.*/NODE_BINARY_SHA256=$(shasum -a 256 <"$runtime/node/bin/node" | cut -c1-64)/" \
 		"$tree/scripts/pins/pins.env"
-	"$tree/scripts/sign-app.sh" "$scratch/Pi Roam.app"
+	"$tree/scripts/sign-app.sh" "$scratch/Pi Roam Dev.app"
 }
 
 test_a_payload_as_listed_is_signed_and_its_signatures_checked() {
 	local said
 	said="$(expect_success sign_payload true)"
-	grep -q '^signed .*/Pi Roam.app (-)$' <<<"$said" || fail "$said"
-	grep -q '^[0-9a-f]\{64\} [0-9]* node/bin/node$' "$scratch/Pi Roam.app/Contents/Resources/runtime/MANIFEST" ||
+	grep -q '^signed .*/Pi Roam Dev.app (-)$' <<<"$said" || fail "$said"
+	grep -q '^[0-9a-f]\{64\} [0-9]* node/bin/node$' "$scratch/Pi Roam Dev.app/Contents/Resources/runtime/MANIFEST" ||
 		fail "no MANIFEST line for Node"
-	codesign -d --entitlements - --xml "$scratch/Pi Roam.app/Contents/Resources/runtime/node/bin/node" 2>/dev/null |
+	codesign -d --entitlements - --xml "$scratch/Pi Roam Dev.app/Contents/Resources/runtime/node/bin/node" 2>/dev/null |
 		grep -q com.apple.security.cs.allow-jit || fail "Node has not its entitlements"
 }
 
@@ -159,9 +159,13 @@ test_a_listed_file_of_another_architecture_fails() {
 }
 
 test_a_node_other_than_the_pinned_one_fails() {
-	local runtime="$scratch/Pi Roam.app/Contents/Resources/runtime"
-	sparkle_app "$scratch/Pi Roam.app"
+	local runtime="$scratch/Pi Roam Dev.app/Contents/Resources/runtime"
+	sparkle_app "$scratch/Pi Roam Dev.app"
 	mkdir -p "$runtime/node/bin"
 	cp /usr/bin/true "$runtime/node/bin/node"
-	expect_failure "node/bin/node is not the pinned Node" scripts/sign-app.sh "$scratch/Pi Roam.app"
+	expect_failure "node/bin/node is not the pinned Node" scripts/sign-app.sh "$scratch/Pi Roam Dev.app"
+}
+
+test_an_app_of_the_other_variant_fails() {
+	PI_VARIANT=public expect_failure "the app's bundle id is not com.earendil.pi-roam" sign_payload true
 }
