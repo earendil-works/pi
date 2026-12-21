@@ -194,7 +194,7 @@ describe("how This device's agent stands", () => {
 		assert.deepEqual(off.state(), { kind: "off" });
 		const revoked = control(scripted({ ...ON, managedBy: null, relay: { relay: "revoked" } }), ACCESS);
 		await revoked.agent.read(context);
-		assert.deepEqual(revoked.state(), { kind: "revoked", managedBy: null });
+		assert.deepEqual(revoked.state(), { kind: "revoked", managedBy: null, by: { kind: "hand" } });
 		const out = control(scripted(ON), SIGNED_OUT);
 		await out.agent.read(context);
 		assert.deepEqual(out.state(), { kind: "unavailable", why: "signedOut" });
@@ -298,13 +298,31 @@ describe("replacing another account's agent", () => {
 });
 
 describe("a revoked agent", () => {
-	it("is uninstalled keeping no registration when a Pi installed it, and reads off", async () => {
-		for (const managedBy of ["pi-roam", "app:com.earendil.pi-roam.dev"]) {
+	it("is uninstalled keeping no registration when this server's manager runs it, and reads off", async () => {
+		for (const [server, managedBy] of [
+			[COMMAND, "pi-roam"],
+			[APP, "app:com.earendil.pi-roam"],
+		] as const) {
 			const cli = scripted({ ...ON, managedBy, relay: { relay: "revoked" } });
-			const { agent, state } = control(cli, ACCESS);
+			const { agent, state } = control(cli, ACCESS, server);
 			assert.equal(await agent.read(context), null);
 			assert.deepEqual(cli.ran, ["status", "uninstall keep", "status"], managedBy);
 			assert.deepEqual(state(), { kind: "off" });
+		}
+	});
+
+	it("is left as it is when another Pi's manager runs it, even on Off: that server cleans it up", async () => {
+		for (const [server, managedBy, by] of [
+			[COMMAND, "app:com.earendil.pi-roam", { kind: "named", name: "com.earendil.pi-roam" }],
+			[APP, "pi-roam", { kind: "command" }],
+			[APP, "app:com.earendil.pi-roam.dev", { kind: "named", name: "com.earendil.pi-roam.dev" }],
+		] as const) {
+			const cli = scripted({ ...ON, managedBy, relay: { relay: "revoked" } });
+			const { agent, state } = control(cli, ACCESS, server);
+			await agent.read(context);
+			assert.deepEqual(state(), { kind: "revoked", managedBy, by });
+			await assert.rejects(agent.disable(context), /deviceChanged/);
+			assert.deepEqual(cli.ran, ["status", "status"], managedBy);
 		}
 	});
 
@@ -327,14 +345,10 @@ describe("a revoked agent", () => {
 
 describe("who manages an agent on", () => {
 	it("is judged against this server's manager", async () => {
-		const unnamed: DeviceManager = { ...APP, name: null };
-		const app = (
-			by: Extract<AgentManager, { kind: "other" }>["by"],
-			name: string | null = "Pi Roam",
-		): AgentManager => ({
+		const app = (by: Extract<AgentManager, { kind: "other" }>["by"]): AgentManager => ({
 			kind: "other",
 			by,
-			handOver: { name },
+			handOver: { name: "Pi Roam" },
 		});
 		for (const [server, managedBy, judged] of [
 			[COMMAND, "pi-roam", { kind: "this" }],
@@ -348,7 +362,6 @@ describe("who manages an agent on", () => {
 			[APP, null, app({ kind: "hand" })],
 			[APP, "app:com.earendil.pi-roam.dev", app({ kind: "named", name: "com.earendil.pi-roam.dev" })],
 			[APP, "acme", app({ kind: "named", name: "acme" })],
-			[unnamed, "pi-roam", app({ kind: "command" }, null)],
 		] as const) {
 			const { agent, state } = control(scripted({ ...ON, managedBy }), ACCESS, server);
 			await agent.read(context);
@@ -380,6 +393,27 @@ describe("who manages an agent on", () => {
 		assert.deepEqual(await manager(16_000), THIS);
 		cli.now = unloaded;
 		assert.deepEqual(await manager(17_000), THIS, "unloaded again: its time starts over");
+	});
+
+	it("gives a new enrollment or manager its own time to connect before saying the background item is off", async () => {
+		const unloaded: AgentStatus = {
+			...ON,
+			managedBy: "app:com.earendil.pi-roam",
+			service: { kind: "app", state: "not_installed" },
+		};
+		for (const changed of [
+			{ serverId: "00000000-0000-4000-8000-000000000002" },
+			{ managedBy: "pi-roam" },
+		] satisfies Partial<AgentStatus>[]) {
+			const cli = scripted({ ...unloaded, ...changed });
+			const { agent, state, time } = control(cli, ACCESS, APP, 1_000);
+			await agent.read(context);
+			cli.now = unloaded;
+			time.now = 15_000;
+			await agent.read(context);
+			const now = state();
+			assert.deepEqual(now.kind === "on" ? now.manager : now.kind, { kind: "this" }, Object.keys(changed)[0]);
+		}
 	});
 });
 

@@ -12,6 +12,7 @@ import {
 	checkValue,
 	nul,
 	obj,
+	opt,
 	type Schema,
 	type Static,
 	str,
@@ -31,7 +32,7 @@ const StatusAnswer = open(
 		gateway: union([str(), nul()]),
 		name: union([str(), nul()]),
 		service: union([open(obj({ kind: str(), state: str() })), nul()]),
-		relay: union([open(obj({ relay: str() })), nul()]),
+		relay: union([open(obj({ relay: str(), serverId: opt(str()) })), nul()]),
 		managedBy: union([str(), nul()]),
 		version: union([str(), nul()]),
 	}),
@@ -52,7 +53,7 @@ export type Installed = Static<typeof InstallAnswer>;
  */
 export type DeviceManager =
 	| { readonly kind: "command" }
-	| { readonly kind: "app"; readonly app: string; readonly name: string | null };
+	| { readonly kind: "app"; readonly app: string; readonly name: string };
 
 /** An enrollment: the one-time code, the gateway that issued it, the agent's name at Radius. */
 export type AgentEnrollment = { readonly code: string; readonly gateway: string; readonly name: string };
@@ -90,13 +91,17 @@ const CHANGE_MS = 180_000;
 export function agentCli(daemon: string, manager: DeviceManager): AgentCli {
 	const managed = managerArgs(manager);
 	return {
-		status: async (context) => answerOf(StatusAnswer, await run(daemon, ["status"], undefined, READ_MS, context)),
+		status: async (context) =>
+			ofEnrollment(answerOf(StatusAnswer, await run(daemon, ["status"], undefined, READ_MS, context))),
 		enroll: async ({ code, gateway, name }, context) => {
 			const args = ["install", "--code-stdin", "--gateway", gateway, ...managed, "--name", name];
 			return answerOf(InstallAnswer, await run(daemon, args, code, CHANGE_MS, context));
 		},
 		manage: async (context) =>
-			answerOf(InstallAnswer, await run(daemon, ["install", ...managed], undefined, CHANGE_MS, context)),
+			answerOf(
+				InstallAnswer,
+				await run(daemon, ["install", ...managed, "--take-over"], undefined, CHANGE_MS, context),
+			),
 		upgrade: async (context) =>
 			answerOf(InstallAnswer, await run(daemon, ["install"], undefined, CHANGE_MS, context)),
 		uninstall: async (registration, context) => {
@@ -109,6 +114,15 @@ export function agentCli(daemon: string, manager: DeviceManager): AgentCli {
 			return version;
 		},
 	};
+}
+
+/**
+ * `status` without a relay report of another enrollment: the agent writes it, so one of an enrollment replaced since
+ * (a revoked grant among them) would pass for the new one's until its agent reports.
+ */
+function ofEnrollment(status: AgentStatus): AgentStatus {
+	const reported = status.relay?.serverId;
+	return reported === undefined || reported === status.serverId ? status : { ...status, relay: null };
 }
 
 /** After an app's bundle id, its agent service's label: the launch file the app carries is named so. */
@@ -127,11 +141,6 @@ export const MANAGED_BY_APP = "app:";
 /** The `managedBy` pi-env records for `manager`. */
 export function managedByOf(manager: DeviceManager): string {
 	return manager.kind === "app" ? `${MANAGED_BY_APP}${manager.app}` : MANAGED_BY_COMMAND;
-}
-
-/** Whether `managedBy` names a Pi's manager (the `pi-roam` command or an app), not a hand install. */
-export function isPiManaged(managedBy: string | null): boolean {
-	return managedBy === MANAGED_BY_COMMAND || managedBy?.startsWith(MANAGED_BY_APP) === true;
 }
 
 /** The flags of each way to uninstall. */

@@ -114,12 +114,9 @@ export const catalog = {
 		deviceByHand: "手動安裝",
 		deviceManagedBy: (manager: string) => `由 ${manager} 管理`,
 		deviceManagedByCommand: "由 pi-roam 指令管理",
-		deviceManage: "讓此 Pi 的應用程式執行代理程式",
-		deviceManageNamed: (app: string) => `讓 ${app} 執行代理程式`,
-		deviceLoginItemOff:
-			"此 Pi 的應用程式背景項目已關閉，因此無法連線到這部 Mac。請在「系統設定 › 一般 › 登入項目與延伸功能」中開啟。",
-		deviceLoginItemOffNamed: (app: string) =>
-			`${app} 的背景項目已關閉，因此無法連線到這部 Mac。請在「系統設定 › 一般 › 登入項目與延伸功能」中開啟。`,
+		deviceManage: (app: string) => `讓 ${app} 執行代理程式`,
+		deviceLoginItemOff: (app: string) =>
+			`${app} 的背景項目已關閉，因此無法連線到這部裝置。請在「系統設定 › 一般 › 登入項目與延伸功能」中開啟。`,
 		deviceLoginItemsOpen: "打開登入項目與延伸功能",
 		deviceManageHint:
 			"之後代理程式會以啟動此 Pi 的應用程式身分執行：系統會以該應用程式的名義要求存取權限，您允許該應用程式的權限也適用於代理程式。它與 Radius 的連線保持不變。",
@@ -139,6 +136,10 @@ export const catalog = {
 		deviceRemoveConfirm: "移除",
 		deviceRevoked:
 			"這部裝置已在 Radius 移除。其手動安裝的代理程式會維持原狀。開啟此開關即可重新新增這部裝置，或者解除安裝代理程式。",
+		deviceRevokedBy: (manager: string) =>
+			`這部裝置已在 Radius 移除。其代理程式由 ${manager} 管理，它會在下次執行時將其移除。開啟此開關即可重新新增這部裝置。`,
+		deviceRevokedByCommand:
+			"這部裝置已在 Radius 移除。其代理程式由 pi-roam 指令管理，相應的 Pi 會在下次執行時將其移除。開啟此開關即可重新新增這部裝置。",
 		deviceUninstall: "從這部裝置解除安裝代理程式",
 		deviceFailed: "無法使用這部裝置的 Radius 代理程式（pi-env）。詳細資料會說明錯誤原因。",
 		deviceChanged: "這部裝置的 Radius 代理程式在此期間已變更。請重新查看後再試一次。",

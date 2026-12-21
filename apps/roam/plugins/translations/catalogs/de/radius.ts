@@ -122,12 +122,9 @@ export const catalog = {
 		deviceByHand: "Von Hand installiert",
 		deviceManagedBy: (manager: string) => `Verwaltet von ${manager}`,
 		deviceManagedByCommand: "Verwaltet vom Befehl pi-roam",
-		deviceManage: "Agenten von der App dieses Pi ausführen lassen",
-		deviceManageNamed: (app: string) => `${app} den Agenten ausführen lassen`,
-		deviceLoginItemOff:
-			"Das Hintergrundobjekt der App dieses Pi ist aus, daher ist dieser Mac nicht erreichbar. Schalte es in Systemeinstellungen › Allgemein › Anmeldeobjekte & Erweiterungen ein.",
-		deviceLoginItemOffNamed: (app: string) =>
-			`Das Hintergrundobjekt von ${app} ist aus, daher ist dieser Mac nicht erreichbar. Schalte es in Systemeinstellungen › Allgemein › Anmeldeobjekte & Erweiterungen ein.`,
+		deviceManage: (app: string) => `${app} den Agenten ausführen lassen`,
+		deviceLoginItemOff: (app: string) =>
+			`Das Hintergrundobjekt von ${app} ist aus, daher ist dieses Gerät nicht erreichbar. Schalte es in Systemeinstellungen › Allgemein › Anmeldeobjekte & Erweiterungen ein.`,
 		deviceLoginItemsOpen: "Anmeldeobjekte & Erweiterungen öffnen",
 		deviceManageHint:
 			"Der Agent läuft dann als die App, die dieses Pi gestartet hat: Das System fragt im Namen der App nach Zugriff, und was du der App erlaubt hast, gilt auch für den Agenten. Seine Verbindung zu Radius bleibt, wie sie ist.",
@@ -147,6 +144,10 @@ export const catalog = {
 		deviceRemoveConfirm: "Entfernen",
 		deviceRevoked:
 			"Dieses Gerät wurde bei Radius entfernt. Sein von Hand installierter Agent bleibt, wie er ist. Schalte dies ein, um das Gerät wieder hinzuzufügen, oder deinstalliere den Agenten.",
+		deviceRevokedBy: (manager: string) =>
+			`Dieses Gerät wurde bei Radius entfernt. Sein Agent wird von ${manager} verwaltet, das ihn beim nächsten Start entfernt. Schalte dies ein, um das Gerät wieder hinzuzufügen.`,
+		deviceRevokedByCommand:
+			"Dieses Gerät wurde bei Radius entfernt. Sein Agent wird vom Befehl pi-roam verwaltet, dessen Pi ihn beim nächsten Start entfernt. Schalte dies ein, um das Gerät wieder hinzuzufügen.",
 		deviceUninstall: "Agenten von diesem Gerät deinstallieren",
 		deviceFailed:
 			"Der Radius-Agent (pi-env) dieses Geräts ließ sich nicht verwenden. Die Details zeigen, was schiefging.",

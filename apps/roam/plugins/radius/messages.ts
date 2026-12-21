@@ -120,12 +120,9 @@ export const messages = radiusPlugin.messages({
 		deviceByHand: "Installed by hand",
 		deviceManagedBy: (manager: string) => `Managed by ${manager}`,
 		deviceManagedByCommand: "Managed by the pi-roam command",
-		deviceManage: "Let this Pi's app run the agent",
-		deviceManageNamed: (app: string) => `Let ${app} run the agent`,
-		deviceLoginItemOff:
-			"The background item of this Pi's app is off, so this Mac can't be reached. Turn it on in System Settings › General › Login Items & Extensions.",
-		deviceLoginItemOffNamed: (app: string) =>
-			`${app}'s background item is off, so this Mac can't be reached. Turn it on in System Settings › General › Login Items & Extensions.`,
+		deviceManage: (app: string) => `Let ${app} run the agent`,
+		deviceLoginItemOff: (app: string) =>
+			`${app}'s background item is off, so this device can't be reached. Turn it on in System Settings › General › Login Items & Extensions.`,
 		deviceLoginItemsOpen: "Open Login Items & Extensions",
 		deviceManageHint:
 			"The agent then runs as the app that started this Pi: the system asks for access in the app's name, and what you allowed the app reaches the agent. It stays connected to Radius as it is.",
@@ -145,6 +142,10 @@ export const messages = radiusPlugin.messages({
 		deviceRemoveConfirm: "Remove",
 		deviceRevoked:
 			"This device was removed at Radius. Its agent, installed by hand, is left as it is. Turn this on to add the device again, or uninstall the agent.",
+		deviceRevokedBy: (manager: string) =>
+			`This device was removed at Radius. Its agent is managed by ${manager}, which removes it when it next runs. Turn this on to add the device again.`,
+		deviceRevokedByCommand:
+			"This device was removed at Radius. Its agent is managed by the pi-roam command, whose Pi removes it when it next runs. Turn this on to add the device again.",
 		deviceUninstall: "Uninstall the agent from this device",
 		deviceFailed: "Couldn't use this device's Radius agent (pi-env). The details say what went wrong.",
 		deviceChanged: "This device's Radius agent changed meanwhile. Look at it again, then try once more.",

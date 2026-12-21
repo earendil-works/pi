@@ -14,8 +14,8 @@ import {
 import { type Applied, thingServer } from "@earendil-works/pi-roam/v1/server";
 import type { AccountSwitch } from "./account-lock.ts";
 import { RadiusAccountSignIn } from "./account-sign-in.ts";
-import { RadiusAccount } from "./contract.ts";
-import { deviceAgentV1, RadiusDeviceAgent } from "./device-agent.ts";
+import { type DeviceAgent, RadiusAccount } from "./contract.ts";
+import { RadiusDeviceAgent } from "./device-agent.ts";
 import { McpSync } from "./mcp-sync.ts";
 import { messages } from "./messages.ts";
 import { ownerOnly } from "./owner.ts";
@@ -146,6 +146,20 @@ export function serveAccount(host: FacetHost<PiRoamPrincipal>): void {
 			lock: { withholds: [] },
 		},
 	});
+}
+
+/** Agent `device` as version 1 of the Radius thing has it: without its judgement. */
+function deviceAgentV1(device: DeviceAgent) {
+	switch (device.kind) {
+		case "on": {
+			const { manager: _, ...v1 } = device;
+			return v1;
+		}
+		case "revoked":
+			return { kind: device.kind, managedBy: device.managedBy };
+		default:
+			return device;
+	}
 }
 
 /** The account's switches device policy may set and lock (`account-lock.ts`'s fields). */

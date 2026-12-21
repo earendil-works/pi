@@ -5,7 +5,7 @@
 import type { Ctx, FacetHost, PiRoamPrincipal, Reference } from "@earendil-works/pi-roam/v1";
 import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { admitOwner, OneThing } from "@earendil-works/pi-roam/v1/server";
-import { deviceAgentV1, RadiusDeviceAgent } from "./device-agent.ts";
+import { RadiusDeviceAgent } from "./device-agent.ts";
 import { RadiusThisDevice } from "./own.ts";
 import { RadiusSync } from "./sync.ts";
 
@@ -24,7 +24,7 @@ export function serveThisDevice(host: FacetHost<PiRoamPrincipal>): void {
 				manageDevice: (_args, ctx) => device.manage({}, ctx),
 			};
 		},
-		{ admit: admitOwner, accepts: { 1: { state: { device: deviceAgentV1 } } } },
+		{ admit: admitOwner },
 	);
 }
 

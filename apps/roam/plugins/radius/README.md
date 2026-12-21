@@ -109,16 +109,16 @@ return await api("mcp__radius"); // what Radius's tools are and how to call them
     started, `app:<bundle id>` for one the macOS app started (`PI_ROAM_APP_ID`; macOS then asks for access in the app's
     name), none when installed by hand. The server judges who manages the agent; the app's server takes over an agent
     another manager runs only on an owner's click, keeping the enrollment. While the app's service stays unloaded (its
-    background item off) longer than an agent gets to connect, the row says so. Both Pi managers count as a Pi's in
-    the rules below.
+    background item off) longer than an agent gets to connect, the row says so; a new enrollment or manager gets that
+    time anew. A relay report of an earlier enrollment is not read as the current one's.
   - **Adopt:** an agent of the Pi's account installed by hand shows on ("Installed by hand"), is updated like a Pi's,
     and Off removes it after a question naming that. An agent of another account or Radius is only replaced, after a
     question.
   - **Updates at the start:** once the agent reads on after the server started (a Pi update starts it anew), an agent
     whose version differs from this Pi's pi-env is installed again; pi-env keeps a newer installed binary.
-  - **Removed at Radius:** an agent of this Pi's account that a Pi installed is uninstalled and shows off; one
-    installed by hand is left, the row says it was removed at Radius and offers its uninstall. Another account's agent
-    is never touched.
+  - **Removed at Radius:** an agent of this Pi's account that this server's manager runs is uninstalled and shows off;
+    another manager's is left to its own server, the row saying which removes it; one installed by hand is left too,
+    the row saying it was removed at Radius and offering its uninstall. Another account's agent is never touched.
   - The agent is read at the start, after each change and at every sync pass (about once a minute); its commands run
     one at a time, each with a time limit. Signing out leaves the agent running with its own grant. Windows has no
     switch yet (its service, a scheduled task, is not validated), nor has a Pi without a pi-env daemon for its
@@ -150,7 +150,8 @@ return await api("mcp__radius"); // what Radius's tools are and how to call them
   Radius's own otherwise). A sign-in is bound to the gateway that issued it.
 - **`PI_ROAM_RADIUS_SHELL`**: the Radius shell's origin for a gateway other than Radius's own.
 - **`PI_ROAM_APP_ID`**, **`PI_ROAM_APP_NAME`**: the bundle id and display name of the app that started the server,
-  set by the macOS app: This device's agent is then the app's (`app:<bundle id>`), the name used in its wording.
+  set by the macOS app: This device's agent is then the app's (`app:<bundle id>`), the name (else the bundle id) used
+  in its wording.
 
 ## Open
 

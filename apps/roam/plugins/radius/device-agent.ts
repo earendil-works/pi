@@ -9,9 +9,9 @@
 // adopted: shown on, updated, and removed by Off alike. One of another account or gateway is replaced only on an
 // owner's word. Its own rules: once it reads on after the server started, an agent whose version differs from the
 // daemon's is installed again (pi-env keeps a newer binary itself), so app updates reach it; an agent of the Pi's
-// account that Radius revoked and a Pi installed is uninstalled. Neither rule touches another account's agent. The
-// agent is read at the start, after each change, at each sync pass, and every few seconds while it connects (`settle`);
-// its commands run one at a time.
+// account that Radius revoked and this server's manager runs is uninstalled. Neither rule touches another account's
+// agent. The agent is read at the start, after each change, at each sync pass, and every few seconds while it connects
+// (`settle`); its commands run one at a time.
 //
 // This server enrolls the agent under its own manager (`PI_ROAM_APP_ID`'s app, else the `pi-roam` command). It takes
 // over an agent another manager runs only on an owner's word (`manage`): the manager before then stops its service.
@@ -19,7 +19,6 @@
 import {
 	type Context,
 	epochNow,
-	evolve,
 	type FacetHost,
 	method,
 	type NativeWatchable,
@@ -29,7 +28,6 @@ import {
 	type Problem,
 	type Reference,
 	reportError,
-	type Static,
 	sleep,
 	str,
 	union,
@@ -41,13 +39,12 @@ import {
 	type AgentStatus,
 	agentCli,
 	type DeviceManager,
-	isPiManaged,
 	MANAGED_BY_APP,
 	MANAGED_BY_COMMAND,
 	managedByOf,
 } from "./agent-cli.ts";
 import { RadiusAccess, type RadiusAccessValue } from "./contract.server.ts";
-import { type AgentManager, type AgentRelay, type AgentService, DeviceAgent, DeviceAgentV1 } from "./contract.ts";
+import { type AgentManager, type AgentRelay, type AgentService, DeviceAgent } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { radiusPlugin } from "./plugin.ts";
 import { problemOf, radiusError } from "./problems.ts";
@@ -56,34 +53,23 @@ import { RadiusApi } from "./radius-api.ts";
 
 /**
  * This device's agent: how it stands (`device`), the server id it is enrolled with (`server`, `null`: none), `read` (it
- * read now, answering that server id: the sync's question at each pass), `enable`, `disable` and `replace` (see the
- * file's head; each answers once the agent was read again after it). No caller is checked: the Radius thing and This
- * device's Settings admit owners only.
+ * read now, answering that server id: the sync's question at each pass), `enable`, `disable`, `replace` and `manage`
+ * (see the file's head; each answers once the agent was read again after it). No caller is checked: the Radius thing
+ * and This device's Settings admit owners only.
  */
-const RadiusDeviceAgentV1 = radiusPlugin.local("device-agent", {
-	version: 1,
+export const RadiusDeviceAgent = radiusPlugin.local("device-agent", {
+	version: 2,
 	params: {},
 	members: {
-		device: DeviceAgentV1,
+		device: DeviceAgent,
 		server: union([str(), nul()]),
 		read: method(obj({}), union([str(), nul()])),
 		enable: method(obj({})),
 		disable: method(obj({})),
 		replace: method(obj({})),
+		manage: method(obj({})),
 	},
 });
-
-/** Version 2: `device` judged against this server's manager, and `manage` (see the file's head). */
-export const RadiusDeviceAgent = evolve(RadiusDeviceAgentV1, (e) =>
-	e.state("device", DeviceAgent).addMethod("manage", obj({}), nul()),
-);
-
-/** Agent `device` as version 1 of its contracts has it: without `manager`. */
-export function deviceAgentV1(device: DeviceAgent): Static<typeof DeviceAgentV1> {
-	if (device.kind !== "on") return device;
-	const { manager: _, ...v1 } = device;
-	return v1;
-}
 
 /**
  * The agent as last read: not yet, none to read (no daemon for this computer, or Windows), its status (`appOff`: the
@@ -102,72 +88,68 @@ const READING: AgentRead = { kind: "reading" };
 
 /** Serves `RadiusDeviceAgent` on `host`. */
 export function serveDeviceAgent(host: FacetHost<PiRoamPrincipal>): void {
-	host.serve(
-		RadiusDeviceAgent,
-		(_params, self) => {
-			const access = self.registry(RadiusAccess);
-			const runtime = self.registry(ServerRuntime);
-			const read = self.writable<AgentRead>(READING);
-			const notes = self.writable<string[]>([]);
-			const manager = managerOf(process.env.PI_ROAM_APP_ID, process.env.PI_ROAM_APP_NAME);
-			const agent = new DeviceAgentControl({
-				cli: localCli(manager),
-				manager,
-				access,
-				api: self.get(RadiusApi, {}),
-				name: () => runtime.value.machine.hostname,
-				read,
-				notes,
-				settleMs: SETTLE_MS,
-				clock: epochNow,
-			});
-			const state = self.derive([read, notes, access], ([last, kept, now]) => stateOf(last, kept, now, manager));
-			self.onLive(async (ctx) => {
-				await agent.read(ctx);
-			});
-			// Its first reading on since the start: the update rule (a failure is reported, never retried before a restart).
-			self.on(state, async ({ value }, ctx) => {
-				if (value.kind !== "on") return;
-				// An agent just started reaches the relay within seconds: read until it says how that went, so the row does not
-				// show "Connecting…" until the next sync pass.
-				if (value.relay === "connecting" || value.relay === "unknown") void agent.settle(ctx);
-				await agent.upgradeOnce(ctx);
-			});
-			return {
-				device: state,
-				server: self.derive([read], ([last]) => serverOf(last)),
-				read: (_args, ctx) => agent.read(ctx),
-				enable: async (_args, ctx) => {
-					await agent.enable(ctx);
-					return null;
-				},
-				disable: async (_args, ctx) => {
-					await agent.disable(ctx);
-					return null;
-				},
-				replace: async (_args, ctx) => {
-					await agent.replace(ctx);
-					return null;
-				},
-				manage: async (_args, ctx) => {
-					await agent.manage(ctx);
-					return null;
-				},
-			};
-		},
-		{ accepts: { 1: { state: { device: deviceAgentV1 } } } },
-	);
+	host.serve(RadiusDeviceAgent, (_params, self) => {
+		const access = self.registry(RadiusAccess);
+		const runtime = self.registry(ServerRuntime);
+		const read = self.writable<AgentRead>(READING);
+		const notes = self.writable<string[]>([]);
+		const manager = managerOf(process.env.PI_ROAM_APP_ID, process.env.PI_ROAM_APP_NAME);
+		const agent = new DeviceAgentControl({
+			cli: localCli(manager),
+			manager,
+			access,
+			api: self.get(RadiusApi, {}),
+			name: () => runtime.value.machine.hostname,
+			read,
+			notes,
+			settleMs: SETTLE_MS,
+			clock: epochNow,
+		});
+		const state = self.derive([read, notes, access], ([last, kept, now]) => stateOf(last, kept, now, manager));
+		self.onLive(async (ctx) => {
+			await agent.read(ctx);
+		});
+		// Its first reading on since the start: the update rule (a failure is reported, never retried before a restart).
+		self.on(state, async ({ value }, ctx) => {
+			if (value.kind !== "on") return;
+			// An agent just started reaches the relay within seconds: read until it says how that went, so the row does not
+			// show "Connecting…" until the next sync pass.
+			if (value.relay === "connecting" || value.relay === "unknown") void agent.settle(ctx);
+			await agent.upgradeOnce(ctx);
+		});
+		return {
+			device: state,
+			server: self.derive([read], ([last]) => serverOf(last)),
+			read: (_args, ctx) => agent.read(ctx),
+			enable: async (_args, ctx) => {
+				await agent.enable(ctx);
+				return null;
+			},
+			disable: async (_args, ctx) => {
+				await agent.disable(ctx);
+				return null;
+			},
+			replace: async (_args, ctx) => {
+				await agent.replace(ctx);
+				return null;
+			},
+			manage: async (_args, ctx) => {
+				await agent.manage(ctx);
+				return null;
+			},
+		};
+	});
 }
 
 const COMMAND: DeviceManager = { kind: "command" };
 
 /**
- * The manager of a server the app `appId` named `name` started (`PI_ROAM_APP_ID`, `PI_ROAM_APP_NAME`); no id: the
- * `pi-roam` command's.
+ * The manager of a server the app `appId` named `name` started (`PI_ROAM_APP_ID`, `PI_ROAM_APP_NAME`, else its bundle
+ * id); no id: the `pi-roam` command's.
  */
 function managerOf(appId: string | undefined, name: string | undefined): DeviceManager {
 	if (appId === undefined || appId === "") return COMMAND;
-	return { kind: "app", app: appId, name: name === undefined || name === "" ? null : name };
+	return { kind: "app", app: appId, name: name === undefined || name === "" ? appId : name };
 }
 
 /**
@@ -214,8 +196,8 @@ export class DeviceAgentControl {
 	#upgraded = false;
 	/** Whether `settle` reads already. */
 	#settling = false;
-	/** When a read first found the app's service not loaded (`undefined`: the last read found it loaded, or no app's). */
-	#unloadedSince: number | undefined;
+	/** Since when the app's service is unloaded, for which enrollment and manager (`undefined`: it isn't). */
+	#unloaded: { readonly since: number; readonly server: string | null; readonly managedBy: string | null } | undefined;
 
 	constructor(parts: DeviceAgentParts) {
 		this.#parts = parts;
@@ -240,13 +222,15 @@ export class DeviceAgentControl {
 	/**
 	 * Removes This device from Radius: the agent unregisters itself and goes; when it can't (offline, revoked), the Pi's
 	 * sign-in removes it at Radius and the agent goes keeping no registration. One Radius revoked (left installed when it
-	 * was installed by hand) only goes, Radius has no registration of it any more. Refused unless it is on or revoked.
+	 * was installed by hand) only goes, Radius has no registration of it any more. Refused unless it is on or revoked, and
+	 * for a revoked one another manager runs: its own server removes it.
 	 */
 	disable(context: Context): Promise<void> {
 		return this.#line.run(async () => {
 			const now = await this.#now(context);
 			if (now.kind === "off") return;
 			if (now.kind === "revoked") {
+				if (now.by.kind !== "hand") throw refusal(now);
 				await this.#cli().uninstall("keep", context);
 				this.#parts.notes.set([]);
 				return this.#look(context);
@@ -350,17 +334,22 @@ export class DeviceAgentControl {
 	}
 
 	/**
-	 * Reads the agent into `read`; one of the Pi's account Radius revoked that a Pi installed is uninstalled first,
-	 * keeping no registration (Radius has none any more), and reads off. Another account's is never touched: its Pi
-	 * cleans it up. A failure is kept as the read; a cancelled one rejects.
+	 * Reads the agent into `read`; one of the Pi's account Radius revoked that this server's manager runs is uninstalled
+	 * first, keeping no registration (Radius has none any more), and reads off. Another manager's or account's is never
+	 * touched: its own server cleans it up. A failure is kept as the read; a cancelled one rejects.
 	 */
 	async #look(context: Context): Promise<void> {
-		const { cli, read, notes, access } = this.#parts;
+		const { cli, read, notes, access, manager } = this.#parts;
 		if (cli === undefined) return read.set({ kind: "none" });
 		try {
 			let status = await cli.status(context);
 			const now = access.value;
-			if (now !== undefined && isOwn(status, now) && isRevoked(status) && isPiManaged(status.managedBy)) {
+			if (
+				now !== undefined &&
+				isOwn(status, now) &&
+				isRevoked(status) &&
+				status.managedBy === managedByOf(manager)
+			) {
 				await cli.uninstall("keep", context);
 				notes.set([]);
 				status = await cli.status(context);
@@ -379,12 +368,16 @@ export class DeviceAgentControl {
 	 */
 	#appOff(status: AgentStatus): boolean {
 		if (status.service?.kind !== "app" || status.service.state !== "not_installed") {
-			this.#unloadedSince = undefined;
+			this.#unloaded = undefined;
 			return false;
 		}
 		const now = this.#parts.clock();
-		this.#unloadedSince ??= now;
-		return now - this.#unloadedSince >= this.#parts.settleMs * SETTLE_READS;
+		const { serverId: server, managedBy } = status;
+		// A new enrollment or manager is loaded anew by the app: it gets its own time to connect.
+		if (this.#unloaded === undefined || this.#unloaded.server !== server || this.#unloaded.managedBy !== managedBy) {
+			this.#unloaded = { since: now, server, managedBy };
+		}
+		return now - this.#unloaded.since >= this.#parts.settleMs * SETTLE_READS;
 	}
 
 	/**
@@ -451,7 +444,7 @@ export function stateOf(
 	if (access === undefined) return SIGNED_OUT;
 	if (!status.enrolled) return OFF;
 	if (!isOwn(status, access)) return { kind: "other", gateway: status.gateway, name: status.name };
-	if (isRevoked(status)) return { kind: "revoked", managedBy: status.managedBy };
+	if (isRevoked(status)) return { kind: "revoked", managedBy: status.managedBy, by: byOf(status.managedBy) };
 	return {
 		kind: "on",
 		managedBy: status.managedBy,

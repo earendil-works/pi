@@ -14,7 +14,8 @@
 // never resumes. This device's own agent (a stand-in daemon) is never a Radius machine: its row says This device, and
 // a thing made of it before it was known goes; an owner adds This device to Radius through the Radius thing (an Admin
 // who is no owner is refused), the listing then marking it, and removes it again. On a server the macOS app started
-// (`PI_ROAM_APP_ID`) it is added as the app's, and an owner can hand it to the app.
+// (`PI_ROAM_APP_ID`) it is added as the app's, and an owner can hand it to the app; a holder of the Radius thing's
+// version 1 reads the agent as it was then.
 
 import assert from "node:assert/strict";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -32,7 +33,7 @@ import {
 	withAbortSignal,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { makeThing, ServerCommands, Things, thingIdFor } from "@earendil-works/pi-roam/v1/server";
+import { makeThing, OneThing, ServerCommands, Things, thingIdFor } from "@earendil-works/pi-roam/v1/server";
 import { ids, owner as machineOwner, person, thingsStore, within } from "@earendil-works/pi-roam/v1/testing";
 import { signInRadius } from "../../../test/radius-stand-in.ts";
 import { onlyBuiltIns } from "../../../test/support.ts";
@@ -40,7 +41,7 @@ import { kindE2E } from "../../../test/things/kind-e2e.ts";
 import { heldClosedOn, lockedOn } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
 import { RadiusAccess, type RadiusAccessValue } from "../contract.server.ts";
-import { type Listing, RadiusAccount, RadiusMachine, type RadiusMachineRow } from "../contract.ts";
+import { type Listing, RadiusAccount, RadiusAccountV1, RadiusMachine, type RadiusMachineRow } from "../contract.ts";
 import { Queue } from "../queue.ts";
 import { MachineSync, RadiusSync, type SyncParts } from "../sync.ts";
 import { NOT_ENROLLED, type PiEnvStandIn, piEnvStandIn } from "./pi-env-stand-in.ts";
@@ -775,8 +776,34 @@ describe("This device's own agent on a server an app started", { skip: NO_AGENT 
 		);
 		await w.managing((account, ctx) => account.manageDevice({}, ctx));
 		const installs = (await standIn.calls()).filter((call) => call.args[0] === "install");
-		assert.deepEqual(installs.at(-1), { args: ["install", ...MANAGED], stdin: "" }, "handed over, no code");
+		assert.deepEqual(
+			installs.at(-1),
+			{ args: ["install", ...MANAGED, "--take-over"], stdin: "" },
+			"taken over, no code",
+		);
 		assert.equal(w.radius.enrollments.length, 1, "no new code");
+	});
+
+	it("serves a holder of the Radius thing's version 1 the agent without its judgement", async () => {
+		const access = await w.signIn();
+		const studio = w.radius.add("studio");
+		await standIn.set({
+			...(await standIn.state()),
+			enrollAs: { serverId: studio, organizationId: access.organization, principalId: access.principal },
+		});
+		await w.managing((account, ctx) => account.setDevice({ on: true }, ctx));
+		const device = await w.t.host.root(
+			async (ctx) => {
+				const one = await ctx.get(OneThing, { kind: RadiusAccount.name });
+				const thing = await until(one.thing, (id) => id !== "", within("the Radius thing", ctx));
+				const v1 = withTicks(await ctx.get(RadiusAccountV1.contract, { workspace: w.pi, thing }), "manage");
+				return v1?.device.value;
+			},
+			context,
+			{ principal: w.owner },
+		);
+		assert.equal(device?.kind, "on");
+		assert.equal(device !== undefined && Object.hasOwn(device, "manager"), false);
 	});
 });
 

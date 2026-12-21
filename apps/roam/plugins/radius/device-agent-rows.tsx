@@ -1,10 +1,10 @@
-// This device's Radius agent (pi-env) as a switch: on adds this device to Radius, off removes it there, after a question
-// when the agent was installed by hand. Below it how the agent stands and the notes of its last install (Linux's
-// lingering), or why it can't be used; an agent installed by hand that Radius revoked offers its uninstall; an agent
-// of another account or Radius offers Replace, after a question. Nothing while it is unread or where the platform has
-// none. Drawn in Global → Radius's machines and on This device's Settings, read only for anyone but an owner
-// (`changes` none); one column, desktop and phone alike. Who manages it, a take-over and the app's background item
-// show as the server judged them (`AgentManager`).
+// This device's Radius agent (pi-env) as a switch: on adds this device to Radius, off removes it there, after a
+// question when the agent was installed by hand. Below it how the agent stands as the server judged it (who manages it,
+// a take-over, the app's background item: `AgentManager`) and the notes of its last install (Linux's lingering), or why
+// it can't be used; a revoked agent installed by hand offers its uninstall (another manager's says it removes it); an
+// agent of another account or Radius offers Replace, after a question. Nothing while it is unread or where the platform
+// has none. Drawn in Global → Radius's machines and on This device's Settings, read only for anyone but an owner
+// (`changes` none); one column, desktop and phone alike.
 
 import type { MessagesOf, Translator } from "@earendil-works/pi-roam/v1";
 import {
@@ -29,6 +29,9 @@ import { ProblemNotice } from "./problem-notice.tsx";
 /** An owner's changes to the agent, as the Radius thing and This device's Settings give them. */
 export type DeviceChanges = Pick<PlainAccess<typeof RadiusThisDevice>, "setDevice" | "replaceDevice" | "manageDevice"> &
 	Owned;
+
+/** Who manages an agent that isn't this server's (see `AgentManager`). */
+type ManagedBy = Extract<AgentManager, { kind: "other" }>["by"];
 
 /** macOS's System Settings at Login Items & Extensions. */
 const LOGIN_ITEMS = "x-apple.systempreferences:com.apple.LoginItems-Settings.extension";
@@ -72,7 +75,7 @@ export function DeviceAgentRows({
 						device.kind === "unavailable"
 							? t("deviceSignedOut")
 							: device.kind === "revoked"
-								? t("deviceRevoked")
+								? revokedWords(device.by, t)
 								: t("deviceHint")
 					}
 					disabled={switching.pending}
@@ -89,7 +92,7 @@ export function DeviceAgentRows({
 					<ActionRow
 						data={{ "data-radius-device-manage": "" }}
 						disabled={switching.pending}
-						label={handOver.name === null ? t("deviceManage") : t("deviceManageNamed", handOver.name)}
+						label={t("deviceManage", handOver.name)}
 						onChoose={() => void switching.run((ctx) => changes.manageDevice({}, ctx))}
 					/>
 				) : null}
@@ -100,7 +103,7 @@ export function DeviceAgentRows({
 						label={t("deviceLoginItemsOpen")}
 					/>
 				) : null}
-				{device.kind === "revoked" && changes !== undefined ? (
+				{device.kind === "revoked" && device.by.kind === "hand" && changes !== undefined ? (
 					<ActionRow
 						danger
 						data={{ "data-radius-device-uninstall": "" }}
@@ -129,7 +132,7 @@ export function DeviceAgentRows({
 			{handOver !== null && changes !== undefined ? <RowNote>{t("deviceManageHint")}</RowNote> : null}
 			{loginItemOff !== null ? (
 				<RowNote data={{ "data-radius-device-login-item-off": "" }}>
-					{loginItemOff.name === null ? t("deviceLoginItemOff") : t("deviceLoginItemOffNamed", loginItemOff.name)}
+					{t("deviceLoginItemOff", loginItemOff.name)}
 				</RowNote>
 			) : null}
 			{device.kind === "other" ? (
@@ -173,8 +176,20 @@ function stateLine(device: Extract<DeviceAgent, { kind: "on" }>, t: Words): stri
 	return parts.join(" · ");
 }
 
+/** A revoked agent `by` manages, in words: whether it is left as it is or its manager removes it. */
+function revokedWords(by: ManagedBy, t: Words): string {
+	switch (by.kind) {
+		case "hand":
+			return t("deviceRevoked");
+		case "command":
+			return t("deviceRevokedByCommand");
+		case "named":
+			return t("deviceRevokedBy", by.name);
+	}
+}
+
 /** Who manages an agent, in words. */
-function byWords(by: Extract<AgentManager, { kind: "other" }>["by"], t: Words): string {
+function byWords(by: ManagedBy, t: Words): string {
 	switch (by.kind) {
 		case "hand":
 			return t("deviceByHand");

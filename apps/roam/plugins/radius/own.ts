@@ -3,7 +3,6 @@
 
 import {
 	bool,
-	evolve,
 	listOf,
 	lit,
 	method,
@@ -19,15 +18,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { flowOf } from "@earendil-works/pi-roam/v1/auth";
 import type { ProviderTypeId } from "@earendil-works/pi-roam/v1/providers";
-import {
-	DeviceAgent,
-	DeviceAgentV1,
-	Listing,
-	RadiusAccount,
-	RadiusMachineId,
-	RadiusMachineRow,
-	RadiusServerId,
-} from "./contract.ts";
+import { DeviceAgent, Listing, RadiusAccount, RadiusMachineId, RadiusMachineRow, RadiusServerId } from "./contract.ts";
 import { radiusPlugin } from "./plugin.ts";
 
 /** The file namespace of machine `machine`'s environments (`FileSystem.id`): the same on the server and workers. */
@@ -56,24 +47,20 @@ export const RadiusMachines = radiusPlugin.remote("machines", {
 /**
  * This device's pi-env agent for This device's Settings: This device's thing (`machine`, `""` while it is made: the
  * part draws only on its Settings), how the agent stands (`device`), and the Radius thing's `setDevice` and
- * `replaceDevice` (`RadiusAccount`). Owners only.
+ * `replaceDevice` and `manageDevice` (`RadiusAccount`). Owners only.
  */
-const RadiusThisDeviceV1 = radiusPlugin.remote("this-device", {
-	version: 1,
+export const RadiusThisDevice = radiusPlugin.remote("this-device", {
+	version: 2,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
-	state: { machine: ThingId, device: DeviceAgentV1 },
+	state: { machine: ThingId, device: DeviceAgent },
 	methods: {
 		setDevice: method(obj({ on: bool() }), nul()),
 		replaceDevice: method(obj({}), nul()),
+		manageDevice: method(obj({}), nul()),
 	},
 });
-
-/** Version 2: `device` judged against this server's manager, and the Radius thing's `manageDevice`. */
-export const RadiusThisDevice = evolve(RadiusThisDeviceV1, (e) =>
-	e.state("device", DeviceAgent).addMethod("manageDevice", obj({}), nul()),
-);
 
 /** Where a worker reaches a machine: the server's relay socket and the machine's ticket on it. */
 export const RadiusTarget = obj({ socket: str(), ticket: str() });

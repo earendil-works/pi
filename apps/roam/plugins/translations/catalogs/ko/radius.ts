@@ -115,12 +115,9 @@ export const catalog = {
 		deviceByHand: "직접 설치됨",
 		deviceManagedBy: (manager: string) => `${manager}에서 관리됨`,
 		deviceManagedByCommand: "pi-roam 명령으로 관리됨",
-		deviceManage: "이 Pi의 앱에서 에이전트 실행",
-		deviceManageNamed: (app: string) => `${app}에서 에이전트 실행`,
-		deviceLoginItemOff:
-			"이 Pi 앱의 백그라운드 항목이 꺼져 있어 이 Mac에 연결할 수 없습니다. 시스템 설정 › 일반 › 로그인 항목 및 확장 프로그램에서 켜세요.",
-		deviceLoginItemOffNamed: (app: string) =>
-			`${app}의 백그라운드 항목이 꺼져 있어 이 Mac에 연결할 수 없습니다. 시스템 설정 › 일반 › 로그인 항목 및 확장 프로그램에서 켜세요.`,
+		deviceManage: (app: string) => `${app}에서 에이전트 실행`,
+		deviceLoginItemOff: (app: string) =>
+			`${app}의 백그라운드 항목이 꺼져 있어 이 기기에 연결할 수 없습니다. 시스템 설정 › 일반 › 로그인 항목 및 확장 프로그램에서 켜세요.`,
 		deviceLoginItemsOpen: "로그인 항목 및 확장 프로그램 열기",
 		deviceManageHint:
 			"그러면 에이전트가 이 Pi를 시작한 앱으로 실행됩니다. 시스템은 앱의 이름으로 접근 권한을 요청하고, 앱에 허용한 권한이 에이전트에도 적용됩니다. Radius 연결은 그대로 유지됩니다.",
@@ -140,6 +137,10 @@ export const catalog = {
 		deviceRemoveConfirm: "제거",
 		deviceRevoked:
 			"이 기기는 Radius에서 제거되었습니다. 직접 설치한 에이전트는 그대로 남아 있습니다. 기기를 다시 추가하려면 이 스위치를 켜고, 아니면 에이전트 설치를 제거하세요.",
+		deviceRevokedBy: (manager: string) =>
+			`이 기기는 Radius에서 제거되었습니다. 에이전트는 ${manager}에서 관리하며 다음에 실행될 때 제거됩니다. 기기를 다시 추가하려면 이 스위치를 켜세요.`,
+		deviceRevokedByCommand:
+			"이 기기는 Radius에서 제거되었습니다. 에이전트는 pi-roam 명령으로 관리되며 해당 Pi가 다음에 실행될 때 제거됩니다. 기기를 다시 추가하려면 이 스위치를 켜세요.",
 		deviceUninstall: "이 기기에서 에이전트 설치 제거",
 		deviceFailed:
 			"이 기기의 Radius 에이전트(pi-env)를 사용하지 못했습니다. 무엇이 잘못되었는지는 세부 정보에 있습니다.",

@@ -1,9 +1,9 @@
 // This device's Radius agent in Global → Radius's machines (`device-agent-rows.tsx`, `account-machines.tsx`) on page
 // stand-ins: off, the owner's switch adds it; on and installed by a Pi, its state and the install's notes show and the
 // switch removes it at once; another manager than this server's is named, an app's server offers to take it over, and
-// says when its background item is off (named, or "this Pi's app"); installed by hand, Off asks first, naming that, and removes it only once confirmed; an
-// agent of another account says which Radius and offers Replace, after a question; revoked says it was removed at
-// Radius and offers the uninstall of one installed by hand; none for the platform draws nothing; an Admin who is no
+// says when its background item is off; installed by hand, Off asks first, naming that, and removes it only once
+// confirmed; an agent of another account says which Radius and offers Replace, after a question; revoked says it was removed at
+// Radius and offers the uninstall of one installed by hand, another manager's saying it removes it; none for the platform draws nothing; an Admin who is no
 // owner reads the state and may change nothing. The listing's row of This device's agent says This device and offers
 // no Add to Pi.
 
@@ -103,18 +103,16 @@ describe("This device's agent in Global → Radius", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
-	it("says when this server's app has its background item off, linking to Login Items, the app named or not", async () => {
+	it("says when this server's app has its background item off, linking to Login Items", async () => {
 		page = await accountPage({ owner: true });
+		device.set(on({ kind: "loginItemOff", app: { name: "Pi Roam Dev" } }));
 		page.render(<AccountPart />);
-		for (const [name, words] of [
-			["Pi Roam Dev", "Pi Roam Dev's background item is off"],
-			[null, "The background item of this Pi's app is off"],
-		] as const) {
-			device.set(on({ kind: "loginItemOff", app: { name } }));
-			await waitFor(() =>
-				assert.ok(document.querySelector("[data-radius-device-login-item-off]")?.textContent?.startsWith(words)),
-			);
-		}
+		await waitFor(() =>
+			assert.match(
+				document.querySelector("[data-radius-device-login-item-off]")?.textContent ?? "",
+				/^Pi Roam Dev's background item is off, so this device can't be reached/,
+			),
+		);
 		assert.equal(
 			document.querySelector("[data-radius-device-login-items]")?.getAttribute("href"),
 			"x-apple.systempreferences:com.apple.LoginItems-Settings.extension",
@@ -175,7 +173,7 @@ describe("This device's agent in Global → Radius", () => {
 	it("holds both controls during uninstall and allows retry with the stored state after a refusal", async () => {
 		const gate = Promise.withResolvers<null>();
 		page = await accountPage({ owner: true, answers: () => gate.promise });
-		device.set({ kind: "revoked", managedBy: null });
+		device.set({ kind: "revoked", managedBy: null, by: { kind: "hand" } });
 		page.render(<AccountPart />);
 		assert.equal(await shown(), "revoked");
 		const uninstall = document.querySelector<HTMLButtonElement>("[data-radius-device-uninstall]")!;
@@ -208,13 +206,31 @@ describe("This device's agent in Global → Radius", () => {
 
 	it("says an agent installed by hand was removed at Radius, and uninstalls it on request", async () => {
 		page = await accountPage({ owner: true });
-		device.set({ kind: "revoked", managedBy: null });
+		device.set({ kind: "revoked", managedBy: null, by: { kind: "hand" } });
 		page.render(<AccountPart />);
 		assert.equal(await shown(), "revoked");
 		assert.match(document.querySelector("[data-radius-device]")?.textContent ?? "", /removed at Radius/);
 		assert.equal(readOnly(SWITCH), false, "it may be added again");
 		await page.user.click(document.querySelector<HTMLElement>("[data-radius-device-uninstall]")!);
 		await waitFor(() => assert.deepEqual(calls(page!), [{ method: "setDevice", args: { on: false } }]));
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("says another manager's revoked agent is its manager's to remove, offering no uninstall", async () => {
+		page = await accountPage({ owner: true });
+		page.render(<AccountPart />);
+		for (const [by, words] of [
+			[{ kind: "command" }, /managed by the pi-roam command, whose Pi removes it/],
+			[
+				{ kind: "named", name: "com.earendil.pi-roam.dev" },
+				/managed by com\.earendil\.pi-roam\.dev, which removes it/,
+			],
+		] as const) {
+			device.set({ kind: "revoked", managedBy: "pi-roam", by });
+			await waitFor(() => assert.match(document.querySelector("[data-radius-device]")?.textContent ?? "", words));
+			assert.ok(document.querySelector("[data-radius-device-uninstall]") === null, "no uninstall");
+			assert.equal(readOnly(SWITCH), false, "it may be added again");
+		}
 		assert.deepEqual(page.errors, []);
 	});
 

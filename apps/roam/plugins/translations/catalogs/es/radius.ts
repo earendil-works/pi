@@ -124,12 +124,9 @@ export const catalog = {
 		deviceByHand: "Instalado a mano",
 		deviceManagedBy: (manager: string) => `Gestionado por ${manager}`,
 		deviceManagedByCommand: "Gestionado por el comando pi-roam",
-		deviceManage: "Hacer que la app de este Pi ejecute el agente",
-		deviceManageNamed: (app: string) => `Hacer que ${app} ejecute el agente`,
-		deviceLoginItemOff:
-			"El ítem en segundo plano de la app de este Pi está desactivado, así que no se puede acceder a este Mac. Actívalo en Ajustes del Sistema › General › Ítems de inicio y extensiones.",
-		deviceLoginItemOffNamed: (app: string) =>
-			`El ítem en segundo plano de ${app} está desactivado, así que no se puede acceder a este Mac. Actívalo en Ajustes del Sistema › General › Ítems de inicio y extensiones.`,
+		deviceManage: (app: string) => `Hacer que ${app} ejecute el agente`,
+		deviceLoginItemOff: (app: string) =>
+			`El ítem en segundo plano de ${app} está desactivado, así que no se puede acceder a este dispositivo. Actívalo en Ajustes del Sistema › General › Ítems de inicio y extensiones.`,
 		deviceLoginItemsOpen: "Abrir Ítems de inicio y extensiones",
 		deviceManageHint:
 			"El agente se ejecuta entonces como la app que inició este Pi: el sistema pide acceso en nombre de la app, y lo que le permitiste a la app también vale para el agente. Su conexión con Radius sigue igual.",
@@ -149,6 +146,10 @@ export const catalog = {
 		deviceRemoveConfirm: "Quitar",
 		deviceRevoked:
 			"Este dispositivo se quitó de Radius. Su agente, instalado a mano, se queda como está. Activa esto para volver a añadir el dispositivo, o desinstala el agente.",
+		deviceRevokedBy: (manager: string) =>
+			`Este dispositivo se quitó de Radius. Su agente lo gestiona ${manager}, que lo quitará la próxima vez que se ejecute. Activa esto para volver a añadir el dispositivo.`,
+		deviceRevokedByCommand:
+			"Este dispositivo se quitó de Radius. Su agente lo gestiona el comando pi-roam, cuyo Pi lo quitará la próxima vez que se ejecute. Activa esto para volver a añadir el dispositivo.",
 		deviceUninstall: "Desinstalar el agente de este dispositivo",
 		deviceFailed: "No se pudo usar el agente de Radius (pi-env) de este dispositivo. Los detalles indican qué falló.",
 		deviceChanged:
