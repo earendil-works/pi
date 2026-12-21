@@ -54,7 +54,7 @@ server won't start because of one, list it in the Pi's `pi.json` (`~/.config/pi/
 "off": ["acme.broken"] } }`, read at the start and live after it (`pi-roam config` says what each entry did). A plugin
 in a repository of its own, outside the checkout, follows [writing-plugins.md](writing-plugins.md): `pi-roam plugin new`
 writes it and adds it as a source of the Pi, and against a checkout it depends on a local release (`npm run
-release:roam:local`, then `--p4 <release folder>`), never on the checkout's files. After a version bump, a pin change or
+release:roam:local`, then `--release <release folder>`), never on the checkout's files. After a version bump, a pin change or
 an edit of `docs/recipes/rc-counter`, `npm run examples:write` regenerates `examples/hello`, the scaffold's output
 (`test/plugin-scaffold.test.ts` fails while it differs).
 

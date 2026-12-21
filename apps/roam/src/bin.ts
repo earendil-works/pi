@@ -106,12 +106,12 @@ Commands:
              show, their problems, and what each file's owner did with each entry. check reads everything again and
              waits for the owners' reports; exit 1 on a problem, an entry not applied or held, or an owner not heard.
              Without a running server: pi.json in full, the other files' sources and syntax
-  plugin new <folder> --name <name> --description <text> [--title <text>] [--p4 <release folder>]
+  plugin new <folder> --name <name> --description <text> [--title <text>] [--release <release folder>]
              Make a plugin repository in a new folder (outside every plugin root): a starter counter kind with a view
              and its tests, plugin.json, README, CHANGELOG, the tsconfig and Biome config. With the Pi running it is
-             added as a plugin source and rolled out; else start the Pi, then pi-roam plugin install <folder>. --p4:
-             depend on a local release (npm run release:roam:local) instead of @earendil-works/pi-roam from npm; exit 1 when
-             it wasn't made, or its install failed
+             added as a plugin source and rolled out; else start the Pi, then pi-roam plugin install <folder>.
+             --release: depend on a local release (npm run release:roam:local) instead of @earendil-works/pi-roam from
+             npm; exit 1 when it wasn't made, or its install failed
   plugin check [<folder>] [--json]
              Check a plugin's repository (the working folder by default) as Pi Roam would load it: one line per
              finding, or the findings as JSON; exit 1 on an error
@@ -148,7 +148,7 @@ Options:
   --json        For paths, list, plugin check, plugin list, plugin check-updates and plugin sources: print JSON
   --only        For plugin off|on: switch the named plugins alone, none that needs them or that they need
   --yes         For plugin install: install without asking
-  --name <name>, --description <text>, --title <text>, --p4 <folder>
+  --name <name>, --description <text>, --title <text>, --release <folder>
                 For plugin new: the plugin's name (acme.reading-list), what it does, its title (default from the name),
                 a local release to depend on
   --from <path> For restore: a backup folder on this computer
@@ -242,7 +242,7 @@ type Flags = {
 	readonly name?: string;
 	readonly title?: string;
 	readonly description?: string;
-	readonly p4?: string;
+	readonly release?: string;
 };
 
 const { values, positionals } = commandLine();
@@ -268,7 +268,7 @@ function commandLine() {
 				name: { type: "string" },
 				title: { type: "string" },
 				description: { type: "string" },
-				p4: { type: "string" },
+				release: { type: "string" },
 				version: { type: "boolean" },
 				help: { type: "boolean" },
 			},
@@ -298,7 +298,7 @@ async function run([command = "start", ...rest]: readonly string[], flags: Flags
 	if (flags.json === true && !["paths", "list", "plugin", "config"].includes(command)) usage();
 	if (flags.only === true && command !== "plugin") usage();
 	if (flags.yes === true && command !== "plugin") usage();
-	const newFlags = [flags.name, flags.title, flags.description, flags.p4].some((flag) => flag !== undefined);
+	const newFlags = [flags.name, flags.title, flags.description, flags.release].some((flag) => flag !== undefined);
 	if (newFlags && command !== "plugin") usage();
 	const restores = command === "restore";
 	const restoreFlags = flags.from !== undefined || flags.radius === true || flags.device !== undefined;
@@ -853,16 +853,16 @@ function pluginVerb(name: string | undefined): PluginVerb | undefined {
 		case "new":
 			return {
 				args: { min: 1, max: 1 },
-				flags: ["name", "title", "description", "p4", "pi", "dir"],
+				flags: ["name", "title", "description", "release", "pi", "dir"],
 				run: async ([folder = ""], flags) => {
-					const { name, title, description, p4 } = flags;
+					const { name, title, description, release } = flags;
 					if (name === undefined || description === undefined) usage();
 					const args = {
 						folder,
 						name,
 						description,
 						...(title === undefined ? {} : { title }),
-						...(p4 === undefined ? {} : { p4 }),
+						...(release === undefined ? {} : { release }),
 					};
 					return pluginNewCommand(args, await newPi(flags), context);
 				},

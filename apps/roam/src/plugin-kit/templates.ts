@@ -9,7 +9,7 @@ import { NODE_ENGINE, TOOL_PINS } from "./pins.ts";
 /** The new plugin as its files name it: its manifest name, title and description, all checked before. */
 export type NewPluginNames = { readonly name: string; readonly title: string; readonly description: string };
 
-/** Which p4 the repository depends on: the published package, or a local release's tarballs (`--p4 <release>`). */
+/** Which p4 the repository depends on: the published package, or a local release's tarballs (`--release <release>`). */
 export type PiRoamSource =
 	| { readonly kind: "published"; readonly root: string; readonly version: string }
 	| {

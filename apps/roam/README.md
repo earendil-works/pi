@@ -22,7 +22,7 @@ pi-roam paths           where the Pi keeps its files (--json: as one JSON object
 pi-roam config [check]  its config files: each layer's sources, what they may show, problems and what each owner did
                         with each entry; check reads everything again and waits for the owners (exit 1 on a problem);
                         --json
-pi-roam plugin new      make a plugin repository in a new folder (--name, --description, [--title], [--p4 <release>]),
+pi-roam plugin new      make a plugin repository in a new folder (--name, --description, [--title], [--release <release>]),
                         outside every plugin root, and add it to the running Pi as a plugin source (no Pi running: made
                         here, then `pi-roam plugin install <folder>` after a start); the guide is
                         docs/writing-plugins.md

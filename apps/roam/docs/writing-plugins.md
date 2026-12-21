@@ -144,10 +144,10 @@ pin=$(node -p 'require("./apps/roam/package.json").dependencies["@earendil-works
 (cd /tmp && npm pack "@earendil-works/pi-env@$pin" && tar -xzf "earendil-works-pi-env-$pin.tgz")
 cp -a /tmp/package/bin/. packages/env/bin/
 npm run release:roam:local -- --out ~/pi-roam-release --skip-test
-~/pi-roam-release/pi-roam plugin new ~/code/reading-list --name acme.reading-list --description "…" --p4 ~/pi-roam-release
+~/pi-roam-release/pi-roam plugin new ~/code/reading-list --name acme.reading-list --description "…" --release ~/pi-roam-release
 ```
 
-`--p4 <release folder>` writes the release's tarballs as the dev dependency and its workspace packages as `overrides`,
+`--release <release folder>` writes the release's tarballs as the dev dependency and its workspace packages as `overrides`,
 so the plugin installs, checks and tests as after a publish. Never link `node_modules` to a checkout or extend a
 checkout's `tsconfig.json` by an absolute path: that works on one machine only and tests against sources nobody else
 has.

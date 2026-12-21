@@ -1,7 +1,7 @@
 // The bodies of the `pi-roam plugin` commands (`src/plugin-kit/commands.ts`): `check` prints one line per finding and
 // exits 1 on an error, 0 on warnings alone or none; `--json` prints the findings; a folder that isn't there exits 1.
 // `new` against a stand-in Pi: no Pi, made here; a Pi running, `plugin-new` asked with the checked request and its
-// lines printed; a reply lost after the request is "may have been made", never written here as well; `--p4` writes a
+// lines printed; a reply lost after the request is "may have been made", never written here as well; `--release` writes a
 // local release's tarballs; a folder as typed that names no new folder, a parent missing, a folder in a plugin root of
 // the selected Pi (made or not, no Pi data at all) refused before anything is asked or written. The real socket and
 // control plugin: `command.test.ts`.
@@ -187,7 +187,7 @@ describe("pi-roam plugin new", () => {
 		assert.deepEqual(await readdir(join(dir, "pi")), []);
 	});
 
-	it("--p4 writes a local release's tarball and its workspace packages' as they are, in this process", async (t) => {
+	it("--release writes a local release's tarball and its workspace packages' as they are, in this process", async (t) => {
 		const dir = await scratch(t);
 		const release = join(dir, "release");
 		const overrides = { "@earendil-works/chord": `file:${release}/tarballs/earendil-works-chord-1.12.0.tgz` };
@@ -199,7 +199,7 @@ describe("pi-roam plugin new", () => {
 		);
 		const { pi, asked } = standInPi(dir, [RUNNING]);
 		const run = await pluginNewCommand(
-			{ folder: "polls", name: "acme.polls", description: "P.", p4: release },
+			{ folder: "polls", name: "acme.polls", description: "P.", release },
 			pi,
 			context,
 		);
@@ -212,7 +212,7 @@ describe("pi-roam plugin new", () => {
 		assert.match(
 			(
 				await pluginNewCommand(
-					{ folder: "other", name: "acme.other", description: "P.", p4: release },
+					{ folder: "other", name: "acme.other", description: "P.", release },
 					pi,
 					context,
 				).catch((error: Error) => ({ output: error.message }))

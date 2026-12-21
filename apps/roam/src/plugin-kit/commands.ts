@@ -2,7 +2,7 @@
 // (`src/bin.ts`) calls with its arguments: what they print and their exit code, so the dispatch only writes them out.
 // `new` checks the folder as typed, makes it absolute, checks the target, then chooses how before anything is written:
 // through the running Pi (its control plugin's `plugin-new`: the scaffold and the install as the agents' tool runs
-// them), else in its own process (no Pi running, or `--p4`), saying how to install it.
+// them), else in its own process (no Pi running, or `--release`), saying how to install it.
 
 import { readFile, realpath } from "node:fs/promises";
 import { join, resolve } from "node:path";
@@ -65,8 +65,8 @@ export type NewCommandArgs = {
 	readonly name: string;
 	readonly description: string;
 	readonly title?: string;
-	/** `--p4 <release folder>`: depend on that local release's tarballs (`npm run release:roam:local`). */
-	readonly p4?: string;
+	/** `--release <release folder>`: depend on that local release's tarballs (`npm run release:roam:local`). */
+	readonly release?: string;
 };
 
 /** How `pi-roam plugin new` reaches the selected Pi and this machine. */
@@ -94,9 +94,9 @@ const NEW_MS = 30 * 60_000;
 const STATUS_MS = 5000;
 
 /**
- * `pi-roam plugin new <folder> --name <name> --description <text> [--title <text>] [--p4 <release>]`: the repository
+ * `pi-roam plugin new <folder> --name <name> --description <text> [--title <text>] [--release <release>]`: the repository
  * made and, through a running Pi, installed as a folder source (`made <folder>`, then the install's lines; exit 1 when
- * it failed); with no Pi running, or `--p4`, made here (`made <folder>` and how to install it). A reply lost after the
+ * it failed); with no Pi running, or `--release`, made here (`made <folder>` and how to install it). A reply lost after the
  * request was sent is never taken for no Pi: the folder may have been made, and nothing is asked or written again.
  */
 export async function pluginNewCommand(args: NewCommandArgs, pi: NewCommandPi, context: Context): Promise<CommandRun> {
@@ -121,7 +121,7 @@ export async function pluginNewCommand(args: NewCommandArgs, pi: NewCommandPi, c
 		(error: unknown) => (error instanceof Error ? error.message : String(error)),
 	);
 	if (refusal !== undefined) return failed(refusal);
-	if (args.p4 !== undefined) return offline(checked, await releaseSource(args.p4, pi), avoid, pi, context);
+	if (args.release !== undefined) return offline(checked, await releaseSource(args.release, pi), avoid, pi, context);
 	const running = pi.dataDir === undefined ? NOT_RUNNING : await pi.ask(pi.dataDir, { kind: "status" }, STATUS_MS);
 	if (running.kind === "none")
 		return offline(checked, { kind: "published", root: pi.root, version: pi.version }, avoid, pi, context);

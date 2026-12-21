@@ -134,10 +134,10 @@ The route to workers (`admitRoute`) lets the server in, never a worker, and a pe
   as JSON: an empty list would say every Pi is gone.
 - **`pi-roam stop`** asks `stop`; past `--wait` (10 s, `STOP_MS` in `src/bin.ts`) it kills the server, supervisor and
   workers still running.
-- **`pi-roam plugin new <folder> --name <name> --description <text> [--title <text>] [--p4 <release>]`** makes a plugin
+- **`pi-roam plugin new <folder> --name <name> --description <text> [--title <text>] [--release <release>]`** makes a plugin
   repository (`src/plugin-kit/`): the folder as typed checked, the target checked against every Pi's plugin roots, then,
   by the server's status, the running Pi's control plugin asked (`plugin-new`: `ServerRuntime.newPlugin`, then the
-  sources' add), or made in the command's process when none runs (`--p4`: always, against a local release's tarballs).
+  sources' add), or made in the command's process when none runs (`--release`: always, against a local release's tarballs).
   **`pi-roam plugin check [<folder>] [--json]`** checks a repository's files against the rules a Pi holds it to, no Pi
   asked (`checkPluginRepository`).
 - **`pi-roam restore [--from <folder> | --radius] [--device <id>]`** makes a new Pi from a backup through the Pi itself,

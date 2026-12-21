@@ -9462,12 +9462,12 @@ row per error), its Plugins page counts them on a plugin's row (its state stays 
 runs) and lists them on its page; the agents read them with `pi__control__plugins__errors` (section 6).
 
 **A plugin in its own repository** (the guide is `docs/writing-plugins.md`): `pi-roam plugin new <folder> --name <name>
---description <text> [--title <text>] [--p4 <release folder>]` writes the repository the agents'
+--description <text> [--title <text>] [--release <release folder>]` writes the repository the agents'
 `pi__control__plugins__new` writes (section 6, "The control plugin's tools"). It checks the folder as typed, makes it
 absolute and checks the target against the selected Pi's and every other Pi's plugin roots first; then, by the
 server's status, asks the running Pi (`plugin-new`: made, installed and rolled out, `made <folder>` and the install's
 lines, exit 1 when it failed; a reply lost after the request says the folder may have been made and writes nothing
-here), or makes it in its own process when none runs, saying to `pi-roam plugin install` it after a start; `--p4` always
+here), or makes it in its own process when none runs, saying to `pi-roam plugin install` it after a start; `--release` always
 makes it here against a local release's tarballs (its `install/package.json`: Pi Roam's spec and its workspace packages'
 as `overrides`), before Pi Roam is on npm; `pi-roam plugin check [<folder>] [--json]` reads a repository's files only
 and lists what breaks the rules (each plugin's manifest and its maker's name, the package's `type`, `exports`, peer

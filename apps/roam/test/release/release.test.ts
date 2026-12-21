@@ -12,7 +12,7 @@
 // installed API: type-checked, its own tests run on the installed `/v1/testing` (the plugin tier, end to end: the
 // installed server with its workers forked from the release's bundle, and its tool called from a script by an agent on
 // a faux model through `testHarness`), loaded from the Pi's user root, and asked over the data directory's socket; a
-// plugin made by the installed `pi-roam plugin new --p4 <release>`, installed from the release's tarballs, formatted,
+// plugin made by the installed `pi-roam plugin new --release <release>`, installed from the release's tarballs, formatted,
 // checked and tested as an author does after a publish, a test of it importing another package's contract from npm; a
 // third party's web facet (JSX, the page's host packages, `/v1/web`'s icons) type-checked against the install's
 // declarations alone, an icon outside the set refused; and, where the runner may write /etc/pi as root, a start refused
@@ -426,8 +426,8 @@ describe("the installed release", () => {
 
 	// Network: the repository's tools (TypeScript, Biome, jsdom, Testing Library) come from the registry, p4 and its
 	// workspace packages from the release's tarballs: `PI_ROAM_RELEASE` is `release:roam:local`'s `install/`, its folder the
-	// release `--p4` takes (the pieces' trial and the Mac app's smoke have neither, and skip it).
-	it("makes a plugin with the release's own `pi-roam plugin new --p4`, which installs, formats, checks and tests as after a publish", async (t) => {
+	// release `--release` takes (the pieces' trial and the Mac app's smoke have neither, and skip it).
+	it("makes a plugin with the release's own `pi-roam plugin new --release`, which installs, formats, checks and tests as after a publish", async (t) => {
 		const dir = join(root, "scaffolded");
 		await mkdir(dir);
 		const env = { ...(await homeEnv(t)), NODE_TEST_CONTEXT: undefined };
@@ -443,7 +443,7 @@ describe("the installed release", () => {
 				"acme.hello",
 				"--description",
 				"A starter.",
-				"--p4",
+				"--release",
 				release,
 			],
 			{ env, timeout: 60_000 },
