@@ -3,10 +3,13 @@ import { PI_AI_VERSION } from "./version.ts";
 
 /**
  * The `User-Agent` sent to providers:
- * - `"detailed"`: `pi/<version> (<platform>; <runtime>/<runtime version>; <arch>) <client>`, or
- *   `pi/<version> (browser) <client>` outside Node.js and Bun.
- * - `"short"`: `pi <client>`.
+ * - `"detailed"`: `pi/<version> (<platform>; <runtime>/<runtime version>; <arch>)`, or `pi/<version> (browser)`
+ *   outside Node.js and Bun.
+ * - `"short"`: `pi`.
  * - `{ custom }`: the given value.
+ *
+ * First-party requests (pi.dev and its subdomains, such as Radius) add `ClientIdentity.client` to the detailed and
+ * short forms.
  */
 export type UserAgentMode = "short" | "detailed" | { custom: string };
 
@@ -35,8 +38,10 @@ export interface ClientIdentity {
 	/** Version in the detailed `User-Agent`. Default: the pi-ai version. */
 	version?: string;
 	/**
-	 * Trailing product token appended to `"detailed"` and `"short"` `User-Agent` values: one token without spaces,
-	 * optionally with a version (`my-app`, `my-app/1.2`). An empty string appends none. Default: `"pi-ai"`.
+	 * Trailing product token of `"detailed"` and `"short"` `User-Agent` values in first-party requests (pi.dev and its
+	 * subdomains, such as Radius) and of `formatUserAgent()`: one token without spaces, optionally with a version
+	 * (`my-app`, `my-app/1.2`). Second- and third-party requests never carry it. An empty string appends none.
+	 * Default: `"pi-ai"`.
 	 */
 	client?: string;
 }
@@ -71,11 +76,6 @@ export function getClientVersion(identity?: ClientIdentity): string {
 	return identity?.version ?? PI_AI_VERSION;
 }
 
-/** The trailing client token in the `User-Agent`. */
-export function getClientName(identity?: ClientIdentity): string {
-	return identity?.client ?? DEFAULT_CLIENT;
-}
-
 function runtimeDescription(): string | undefined {
 	if (typeof process === "undefined") return undefined;
 	const versions = process.versions;
@@ -84,11 +84,14 @@ function runtimeDescription(): string | undefined {
 	return undefined;
 }
 
-/** The `User-Agent` value of an identity. */
+/** The `User-Agent` value of an identity, with its client token, for an app's own requests to pi.dev. */
 export function formatUserAgent(identity?: ClientIdentity): string {
+	return formatUserAgentWithClient(identity, identity?.client ?? DEFAULT_CLIENT);
+}
+
+function formatUserAgentWithClient(identity: ClientIdentity | undefined, client: string): string {
 	const mode = identity?.userAgent ?? "detailed";
 	if (typeof mode === "object") return mode.custom;
-	const client = getClientName(identity);
 	const suffix = client === "" ? "" : ` ${client}`;
 	if (mode === "short") return `pi${suffix}`;
 	const product = `pi/${getClientVersion(identity)}`;
@@ -100,6 +103,18 @@ export function formatUserAgent(identity?: ClientIdentity): string {
 function matchesHost(baseUrl: string, expectedHost: string): boolean {
 	try {
 		return new URL(baseUrl).hostname === expectedHost;
+	} catch {
+		return false;
+	}
+}
+
+const FIRST_PARTY_HOST = "pi.dev";
+
+/** Whether a request goes to pi's own services: pi.dev and its subdomains, such as Radius. */
+function isFirstParty(target: ClientIdentityTarget): boolean {
+	try {
+		const host = new URL(target.baseUrl).hostname;
+		return host === FIRST_PARTY_HOST || host.endsWith(`.${FIRST_PARTY_HOST}`);
 	} catch {
 		return false;
 	}
@@ -155,7 +170,10 @@ export function getOpenCodeSessionHeaders(
  * provider, and request headers, so configured headers override them and `null` request headers remove them.
  */
 export function getIdentityHeaders(target: ClientIdentityTarget, identity?: ClientIdentity): Record<string, string> {
-	return { "User-Agent": formatUserAgent(identity), ...getAttributionHeaders(target, identity) };
+	// Only pi's own services learn which app built on pi-ai sent a request; second and third parties get pi's version
+	// and platform alone.
+	const client = isFirstParty(target) ? (identity?.client ?? DEFAULT_CLIENT) : "";
+	return { "User-Agent": formatUserAgentWithClient(identity, client), ...getAttributionHeaders(target, identity) };
 }
 
 function isMutableModels(models: Models): models is MutableModels {

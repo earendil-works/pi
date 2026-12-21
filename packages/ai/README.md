@@ -447,9 +447,9 @@ const models = createModels({
 await models.completeSimple(model, context, { identity: { attribution: null } });
 ```
 
-- `userAgent`: `"detailed"` (default) sends `pi/<version> (<platform>; <runtime>; <arch>) <client>`, `"short"` sends `pi <client>`, and `{ custom: "..." }` sends the given value. On Bedrock the value is appended to the AWS SDK user agent.
+- `userAgent`: `"detailed"` (default) sends `pi/<version> (<platform>; <runtime>; <arch>)`, `"short"` sends `pi`, and `{ custom: "..." }` sends the given value. On Bedrock the value is appended to the AWS SDK user agent.
 - `version`: the version in the detailed `User-Agent`. Default: the pi-ai version.
-- `client`: trailing product token appended to `"detailed"` and `"short"` `User-Agent` values: one token without spaces, optionally with a version (`my-app`, `my-app/1.2`). An empty string appends none. Default: `"pi-ai"`.
+- `client`: trailing product token of `"detailed"` and `"short"` `User-Agent` values in first-party requests, to pi.dev and its subdomains (the model catalog, Radius): one token without spaces, optionally with a version (`my-app`, `my-app/1.2`). Second- and third-party requests (other providers) never carry it. `formatUserAgent()` appends it, for an app's own requests to pi.dev. An empty string appends none. Default: `"pi-ai"`.
 - `attribution`: provider attribution headers. Absent (default) or `null` sends none; `null` also turns off attribution from a merged identity. `{ name, url, categories? }` maps to each provider's headers:
   - OpenRouter: `HTTP-Referer: <url>` (the app's identity in OpenRouter's rankings, grouped by origin), `X-OpenRouter-Title: <name>`, and `X-OpenRouter-Categories` (comma-separated).
   - NVIDIA NIM: `X-BILLING-INVOKE-ORIGIN: <name>` with its first letter upper-cased.

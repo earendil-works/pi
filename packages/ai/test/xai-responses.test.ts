@@ -9,7 +9,7 @@ import type { Context, Model } from "../src/types.ts";
 import { formatUserAgent } from "../src/utils/identity.ts";
 import { normalizeContext } from "../src/utils/transcript.ts";
 
-const PI_USER_AGENT = formatUserAgent();
+const PI_USER_AGENT = formatUserAgent({ client: "" });
 
 type CapturedRequest = {
 	url: string;

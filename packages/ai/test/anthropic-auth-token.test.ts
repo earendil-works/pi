@@ -55,7 +55,7 @@ vi.mock("@anthropic-ai/sdk", () => {
 	return { default: FakeAnthropic };
 });
 
-const PI_USER_AGENT = formatUserAgent();
+const PI_USER_AGENT = formatUserAgent({ client: "" });
 const neverAbortedSignal = new AbortController().signal;
 
 const context = normalizeContext({

@@ -69,18 +69,10 @@ afterEach(() => {
 });
 
 describe("bedrock user agent", () => {
-	it("appends pi and the client token to the AWS SDK user agent", async () => {
-		expect(await customUserAgent()).toEqual([["pi", PI_AI_VERSION], ["pi-ai"]]);
-		expect(await customUserAgent({ version: "9.9.9", client: "pi-coding-agent" })).toEqual([
-			["pi", "9.9.9"],
-			["pi-coding-agent"],
-		]);
-		expect(await customUserAgent({ userAgent: "short", client: "pi-durable" })).toEqual([["pi"], ["pi-durable"]]);
-	});
-
-	it("appends no client token when the client is empty", async () => {
-		expect(await customUserAgent({ version: "9.9.9", client: "" })).toEqual([["pi", "9.9.9"]]);
-		expect(await customUserAgent({ userAgent: "short", client: "" })).toEqual([["pi"]]);
+	it("appends pi and its version to the AWS SDK user agent, never the client token", async () => {
+		expect(await customUserAgent()).toEqual([["pi", PI_AI_VERSION]]);
+		expect(await customUserAgent({ version: "9.9.9", client: "pi-coding-agent" })).toEqual([["pi", "9.9.9"]]);
+		expect(await customUserAgent({ userAgent: "short", client: "pi-durable" })).toEqual([["pi"]]);
 	});
 
 	it("passes a custom user agent unchanged", async () => {

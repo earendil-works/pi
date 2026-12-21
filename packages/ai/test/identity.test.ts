@@ -7,7 +7,6 @@ import {
 	type ClientIdentity,
 	formatUserAgent,
 	getAttributionHeaders,
-	getClientName,
 	getIdentityHeaders,
 	mergeClientIdentity,
 	PI_ATTRIBUTION,
@@ -88,8 +87,6 @@ describe("client identity", () => {
 		expect(formatUserAgent({ userAgent: "short", client: "" })).toBe("pi");
 		expect(formatUserAgent({ userAgent: { custom: "acme/1.0" } })).toBe("acme/1.0");
 		expect(formatUserAgent({ userAgent: { custom: "acme/1.0" }, client: "pi-coding-agent" })).toBe("acme/1.0");
-		expect(getClientName()).toBe("pi-ai");
-		expect(getClientName({ client: "pi-coding-agent" })).toBe("pi-coding-agent");
 	});
 
 	it("merges identities field by field", () => {
@@ -112,7 +109,19 @@ describe("client identity", () => {
 		const openRouter = target("openrouter", "https://openrouter.ai/api/v1");
 		expect(getAttributionHeaders(openRouter)).toEqual({});
 		expect(getAttributionHeaders(openRouter, { attribution: null })).toEqual({});
-		expect(getIdentityHeaders(openRouter)).toEqual({ "User-Agent": formatUserAgent() });
+		expect(getIdentityHeaders(openRouter)).toEqual({ "User-Agent": formatUserAgent({ client: "" }) });
+	});
+
+	it("adds the client token only to first-party requests: pi.dev and its subdomains", () => {
+		const userAgent = (baseUrl: string, identity?: ClientIdentity) =>
+			getIdentityHeaders(target("custom", baseUrl), { userAgent: "short", ...identity })["User-Agent"];
+		expect(userAgent("https://pi.dev/api")).toBe("pi pi-ai");
+		expect(userAgent("https://radius.pi.dev/v1", { client: "pi-coding-agent" })).toBe("pi pi-coding-agent");
+		expect(userAgent("https://radius.pi.dev/v1", { client: "" })).toBe("pi");
+		expect(userAgent("https://openrouter.ai/api/v1", { client: "pi-coding-agent" })).toBe("pi");
+		expect(userAgent("https://notpi.dev/v1", { client: "pi-coding-agent" })).toBe("pi");
+		expect(userAgent("https://pi.dev.example.com/v1", { client: "pi-coding-agent" })).toBe("pi");
+		expect(userAgent("not a url", { client: "pi-coding-agent" })).toBe("pi");
 	});
 
 	it("attributes OpenRouter requests", () => {
@@ -186,7 +195,7 @@ describe("client identity in requests", () => {
 		}).result();
 
 		const headers = capture.headers();
-		expect(headers.get("user-agent")).toBe("pi pi-ai");
+		expect(headers.get("user-agent")).toBe("pi");
 		expect(headers.get("x-openrouter-title")).toBe("model-title");
 		expect(headers.has("http-referer")).toBe(false);
 	});
@@ -206,7 +215,8 @@ describe("client identity in requests", () => {
 	});
 
 	it("merges request identity over the Models and wrapper identities", async () => {
-		const model = completionsModel("openrouter", "https://openrouter.ai/api/v1");
+		// The provider id selects OpenRouter attribution; the pi.dev host shows the client token.
+		const model = completionsModel("openrouter", "https://radius.pi.dev/v1");
 		const attribution = (name: string) => ({ name, url: "https://acme.example" });
 		const models = createModels({ identity: { attribution: attribution("models"), userAgent: "short" } });
 		models.setProvider(
