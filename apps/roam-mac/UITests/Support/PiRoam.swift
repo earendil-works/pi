@@ -150,7 +150,8 @@ final class PiRoam {
 	private static func node() throws -> String {
 		let node = ProcessInfo.processInfo.environment["PI_ROAM_NODE"] ?? "/opt/homebrew/bin/node"
 		guard FileManager.default.isExecutableFile(atPath: node) else {
-			throw Failure("no Node at \(node): set PI_ROAM_NODE (to xcodebuild: TEST_RUNNER_PI_ROAM_NODE in its environment)")
+			throw Failure(
+				"no Node at \(node): set PI_ROAM_NODE (to xcodebuild: TEST_RUNNER_PI_ROAM_NODE in its environment)")
 		}
 		return node
 	}

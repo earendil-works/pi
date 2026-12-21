@@ -103,7 +103,9 @@ final class PiRoamCommand {
 			guard await Self.exists(bin) else { throw PiRoamCommandError.noCheckout(checkout) }
 			let node = try await checkoutNode()
 			let flags = ["--conditions=source", "--disable-warning=ExperimentalWarning"]
-			return (node.url, flags + [bin.path(percentEncoded: false)], piRoamEnvironment(node.environment, home: home))
+			return (
+				node.url, flags + [bin.path(percentEncoded: false)], piRoamEnvironment(node.environment, home: home)
+			)
 		case .none:
 			throw PiRoamCommandError.noPiRoam
 		}

@@ -28,7 +28,8 @@ import Testing
 	/// computed apart from the app (`printf %s 'pi-roam:<that path>' | shasum -a 256`), as the Windows app pins its
 	/// profile's name (`apps/roam-windows/Pi.Core.Tests/PiProfileTests.cs`) and p2-mac derives its own (`dataStoreID`).
 	@Test func `A directory's store has the id its path gives, in every version of the app`() {
-		let directory = URL(filePath: "/Users/x/Library/Application Support/Pi/pis/default", directoryHint: .isDirectory)
+		let directory = URL(
+			filePath: "/Users/x/Library/Application Support/Pi/pis/default", directoryHint: .isDirectory)
 		#expect(piDataStoreID(for: directory) == UUID(uuidString: "F965C11E-06B6-66F2-79C9-54075F0BB37C"))
 	}
 
