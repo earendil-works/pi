@@ -123,79 +123,90 @@ final class Observers<Owner: AnyObject> {
 
 	/// Calls `action` with the owner for each `followed` notification: as its typed message, else by name.
 	private func observe(_ followed: Followed, _ action: @escaping @MainActor (Owner) -> Void) {
-		guard #available(macOS 27, *) else {
-			// macOS 26
-			switch followed {
-			case .window(let notification, let window):
-				let name: Notification.Name =
-					switch notification {
-					case .didMove: NSWindow.didMoveNotification
-					case .didResize: NSWindow.didResizeNotification
-					case .willClose: NSWindow.willCloseNotification
-					case .willEnterFullScreen: NSWindow.willEnterFullScreenNotification
-					case .didEnterFullScreen: NSWindow.didEnterFullScreenNotification
-					case .willExitFullScreen: NSWindow.willExitFullScreenNotification
-					case .didExitFullScreen: NSWindow.didExitFullScreenNotification
-					case .willBeginSheet: NSWindow.willBeginSheetNotification
-					case .didEndSheet: NSWindow.didEndSheetNotification
-					case .didBecomeKey: NSWindow.didBecomeKeyNotification
-					case .didMiniaturize: NSWindow.didMiniaturizeNotification
-					case .didDeminiaturize: NSWindow.didDeminiaturizeNotification
-					}
-				observe(name, object: window, action)
-			case .app(let notification):
-				let name: Notification.Name =
-					switch notification {
-					case .menuDidBeginTracking: NSMenu.didBeginTrackingNotification
-					case .menuDidEndTracking: NSMenu.didEndTrackingNotification
-					case .didBecomeActive: NSApplication.didBecomeActiveNotification
-					case .didResignActive: NSApplication.didResignActiveNotification
-					}
-				observe(name, object: nil, action)
+		// The typed messages need the macOS 27 SDK (Xcode 27, Swift 6.4): an older Xcode's build follows names only.
+		#if compiler(>=6.4)
+			guard #available(macOS 27, *) else {
+				observeByName(followed, action)
+				return
 			}
-			return
-		}
+			switch followed {
+			case .window(.didMove, let window): observeMessage(.didMove, of: window, action)
+			case .window(.didResize, let window): observeMessage(.didResize, of: window, action)
+			case .window(.willClose, let window): observeMessage(.willClose, of: window, action)
+			case .window(.willEnterFullScreen, let window): observeMessage(.willEnterFullScreen, of: window, action)
+			case .window(.didEnterFullScreen, let window): observeMessage(.didEnterFullScreen, of: window, action)
+			case .window(.willExitFullScreen, let window): observeMessage(.willExitFullScreen, of: window, action)
+			case .window(.didExitFullScreen, let window): observeMessage(.didExitFullScreen, of: window, action)
+			case .window(.willBeginSheet, let window): observeMessage(.willBeginSheet, of: window, action)
+			case .window(.didEndSheet, let window): observeMessage(.didEndSheet, of: window, action)
+			case .window(.didBecomeKey, let window): observeMessage(.didBecomeKey, of: window, action)
+			case .window(.didMiniaturize, let window): observeMessage(.didMiniaturize, of: window, action)
+			case .window(.didDeminiaturize, let window): observeMessage(.didDeminiaturize, of: window, action)
+			case .app(.menuDidBeginTracking): observeMessage(.didBeginTracking, of: NSMenu.self, action)
+			case .app(.menuDidEndTracking): observeMessage(.didEndTracking, of: NSMenu.self, action)
+			case .app(.didBecomeActive): observeMessage(.didBecomeActive, of: NSApplication.self, action)
+			case .app(.didResignActive): observeMessage(.didResignActive, of: NSApplication.self, action)
+			}
+		#else
+			observeByName(followed, action)
+		#endif
+	}
+
+	/// Calls `action` with the owner for each `followed` notification by its name (macOS 26).
+	private func observeByName(_ followed: Followed, _ action: @escaping @MainActor (Owner) -> Void) {
 		switch followed {
-		case .window(.didMove, let window): observeMessage(.didMove, of: window, action)
-		case .window(.didResize, let window): observeMessage(.didResize, of: window, action)
-		case .window(.willClose, let window): observeMessage(.willClose, of: window, action)
-		case .window(.willEnterFullScreen, let window): observeMessage(.willEnterFullScreen, of: window, action)
-		case .window(.didEnterFullScreen, let window): observeMessage(.didEnterFullScreen, of: window, action)
-		case .window(.willExitFullScreen, let window): observeMessage(.willExitFullScreen, of: window, action)
-		case .window(.didExitFullScreen, let window): observeMessage(.didExitFullScreen, of: window, action)
-		case .window(.willBeginSheet, let window): observeMessage(.willBeginSheet, of: window, action)
-		case .window(.didEndSheet, let window): observeMessage(.didEndSheet, of: window, action)
-		case .window(.didBecomeKey, let window): observeMessage(.didBecomeKey, of: window, action)
-		case .window(.didMiniaturize, let window): observeMessage(.didMiniaturize, of: window, action)
-		case .window(.didDeminiaturize, let window): observeMessage(.didDeminiaturize, of: window, action)
-		case .app(.menuDidBeginTracking): observeMessage(.didBeginTracking, of: NSMenu.self, action)
-		case .app(.menuDidEndTracking): observeMessage(.didEndTracking, of: NSMenu.self, action)
-		case .app(.didBecomeActive): observeMessage(.didBecomeActive, of: NSApplication.self, action)
-		case .app(.didResignActive): observeMessage(.didResignActive, of: NSApplication.self, action)
+		case .window(let notification, let window):
+			let name: Notification.Name =
+				switch notification {
+				case .didMove: NSWindow.didMoveNotification
+				case .didResize: NSWindow.didResizeNotification
+				case .willClose: NSWindow.willCloseNotification
+				case .willEnterFullScreen: NSWindow.willEnterFullScreenNotification
+				case .didEnterFullScreen: NSWindow.didEnterFullScreenNotification
+				case .willExitFullScreen: NSWindow.willExitFullScreenNotification
+				case .didExitFullScreen: NSWindow.didExitFullScreenNotification
+				case .willBeginSheet: NSWindow.willBeginSheetNotification
+				case .didEndSheet: NSWindow.didEndSheetNotification
+				case .didBecomeKey: NSWindow.didBecomeKeyNotification
+				case .didMiniaturize: NSWindow.didMiniaturizeNotification
+				case .didDeminiaturize: NSWindow.didDeminiaturizeNotification
+				}
+			observe(name, object: window, action)
+		case .app(let notification):
+			let name: Notification.Name =
+				switch notification {
+				case .menuDidBeginTracking: NSMenu.didBeginTrackingNotification
+				case .menuDidEndTracking: NSMenu.didEndTrackingNotification
+				case .didBecomeActive: NSApplication.didBecomeActiveNotification
+				case .didResignActive: NSApplication.didResignActiveNotification
+				}
+			observe(name, object: nil, action)
 		}
 	}
 
-	/// Calls `action` with the owner for each message `identifier` names that `subject` posts.
-	@available(macOS 27, *)  // macOS 26: redundant once it goes
-	private func observeMessage<Identifier: NotificationCenter.MessageIdentifier>(
-		_ identifier: Identifier, of subject: Identifier.MessageType.Subject,
-		_ action: @escaping @MainActor (Owner) -> Void
-	) where Identifier.MessageType: NotificationCenter.MainActorMessage, Identifier.MessageType.Subject: AnyObject {
-		messageTokens.append(
-			NotificationCenter.default.addObserver(of: subject, for: identifier) { [weak self] _ in
-				if let owner = self?.owner { action(owner) }
-			})
-	}
+	#if compiler(>=6.4)
+		/// Calls `action` with the owner for each message `identifier` names that `subject` posts.
+		@available(macOS 27, *)  // macOS 26: redundant once it goes
+		private func observeMessage<Identifier: NotificationCenter.MessageIdentifier>(
+			_ identifier: Identifier, of subject: Identifier.MessageType.Subject,
+			_ action: @escaping @MainActor (Owner) -> Void
+		) where Identifier.MessageType: NotificationCenter.MainActorMessage, Identifier.MessageType.Subject: AnyObject {
+			messageTokens.append(
+				NotificationCenter.default.addObserver(of: subject, for: identifier) { [weak self] _ in
+					if let owner = self?.owner { action(owner) }
+				})
+		}
 
-	/// Calls `action` with the owner for each message `identifier` names that any `subject` posts.
-	@available(macOS 27, *)  // macOS 26: redundant once it goes
-	private func observeMessage<Identifier: NotificationCenter.MessageIdentifier>(
-		_ identifier: Identifier, of subject: Identifier.MessageType.Subject.Type,
-		_ action: @escaping @MainActor (Owner) -> Void
-	) where Identifier.MessageType: NotificationCenter.MainActorMessage {
-		messageTokens.append(
-			NotificationCenter.default.addObserver(of: subject, for: identifier) { [weak self] _ in
-				if let owner = self?.owner { action(owner) }
-			})
-	}
+		/// Calls `action` with the owner for each message `identifier` names that any `subject` posts.
+		@available(macOS 27, *)  // macOS 26: redundant once it goes
+		private func observeMessage<Identifier: NotificationCenter.MessageIdentifier>(
+			_ identifier: Identifier, of subject: Identifier.MessageType.Subject.Type,
+			_ action: @escaping @MainActor (Owner) -> Void
+		) where Identifier.MessageType: NotificationCenter.MainActorMessage {
+			messageTokens.append(
+				NotificationCenter.default.addObserver(of: subject, for: identifier) { [weak self] _ in
+					if let owner = self?.owner { action(owner) }
+				})
+		}
+	#endif
 }
