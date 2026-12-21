@@ -24,7 +24,10 @@ export const catalog = {
 		detached: "HEAD détachée",
 		noBase: "Aucune branche de base trouvée",
 		allChanges: "Toutes les modifications",
-		uncommitted: "Modifications non commitées",
+		uncommitted: "Non commitées",
+		scope: "Modifications à afficher",
+		branchScope: "Branche",
+		allCommits: (count: number) => `Afficher les ${formatNumber(count)} commits`,
 		commits: (count: number) => (count <= 1 ? `${formatNumber(count)} commit` : `${formatNumber(count)} commits`),
 		stackCut: "Les commits plus anciens ne sont pas listés.",
 		pickHint:

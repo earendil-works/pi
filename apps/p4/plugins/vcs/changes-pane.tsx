@@ -1,9 +1,10 @@
 // The Changes pane, a side entry of a session view (`SessionParts`): the repository a conversation works in (the one its
 // piece names, picked above it; none: the view's own), as a pull request shows it. Its head says the branch and its base, with Refresh, the layout and Send (the reader's
-// drafts to the agent); under it two parts, each scrolling on its own: the navigator (the revisions, all changes, the
-// uncommitted ones, each commit since the base: a click shows one alone, Shift-click a span; then the range's files as
-// a tree, `file-tree.tsx`) and the diffs (every file's with its comments, or one picked file's in a long range or a new
-// folder). A wide pane puts them side by side; a narrow one folds the navigator into a bar over the diffs. The pane
+// drafts to the agent); while there are both uncommitted changes and commits, a switch under it picks what to show:
+// Uncommitted (the default: what the agent is working on) or Branch (everything since the base). Under it two parts,
+// each scrolling on its own: the navigator (for Branch all changes and the newest commits, the rest on a click: a click
+// shows one alone, Shift-click a span; then the range's files as a tree, `file-tree.tsx`) and the diffs (every file's
+// with its comments, or one picked file's in a long range or a new folder). A wide pane puts them side by side; a narrow one folds the navigator into a bar over the diffs. The pane
 // reads the repository as it opens, on Refresh and at each end of the agent's turn.
 
 import { Button, IconButton, SegmentedControl, Text, Tooltip } from "@earendil-works/elanor-react";
@@ -167,6 +168,11 @@ type Picked =
 
 const ALL: Picked = { kind: "all" };
 
+/** What the pane shows: the uncommitted changes alone, or the branch (all changes since the base, or picked commits). */
+type Scope = "uncommitted" | "branch";
+
+const SCOPES: readonly Scope[] = ["uncommitted", "branch"];
+
 /**
  * What the diffs side shows: every listed file's diff, scrolled to `jump` (a file picked in the list: `count` tells
  * one pick of it from the next), or one file's alone (a pick in a long list, or inside a new folder); each for the
@@ -209,6 +215,8 @@ function StackView({
 }) {
 	const { t } = useMessages(messages);
 	const [picked, setPicked] = useState<Picked>(ALL);
+	// The reader's pick of a scope; none: uncommitted while there is something uncommitted.
+	const [chosen, setChosen] = useState<Scope>();
 	const [layout, setLayout] = useState<Layout>("unified");
 	const [viewed, setViewed] = useState<ReadonlySet<string>>(EMPTY);
 	const [opened, setOpened] = useState<ReadonlyMap<string, boolean>>(NO_CHOICES);
@@ -217,7 +225,12 @@ function StackView({
 	// The navigator on a narrow pane: open or closed by the reader, else open while the diffs side lists no diffs.
 	const [navigating, setNavigating] = useState<boolean>();
 	const [slots] = useState(() => new LoadSlots(PATCHES_AT_ONCE));
-	const { from, to } = rangeOf(stack.revisions, picked) ?? {};
+	const working = stack.revisions[0]?.kind === "working" ? stack.revisions[0] : undefined;
+	const both = working !== undefined && stack.revisions.length > 1;
+	const uncommitted = working !== undefined && (chosen !== "branch" || !both);
+	const scope: Scope = uncommitted ? "uncommitted" : "branch";
+	const { from, to } =
+		(uncommitted ? { from: working.revision, to: working.revision } : rangeOf(stack.revisions, picked)) ?? {};
 	const range = useMemo(() => (from === undefined || to === undefined ? undefined : { from, to }), [from, to]);
 	// The comments of this repository, as threads by file.
 	const byFile = useMemo(() => threadsByFile(comments, stack), [comments, stack]);
@@ -268,6 +281,10 @@ function StackView({
 		},
 		[place, stale, many],
 	);
+	const onScope = (next: Scope) => {
+		setChosen(next);
+		setNavigating(undefined);
+	};
 	const pick = useCallback(
 		(revision: string, extend: boolean) =>
 			setPicked((now) =>
@@ -308,6 +325,7 @@ function StackView({
 				comments={comments}
 				stack={stack}
 			/>
+			{both ? <ScopeSwitch onScope={onScope} scope={scope} /> : null}
 			<div className={styles.split}>
 				<nav aria-label={t("files")} className={styles.navigator} data-open={navigatorOpen || undefined}>
 					<button
@@ -324,7 +342,15 @@ function StackView({
 						{shown?.kind === "one" ? <span className={styles.navigatorFile}>{shown.file.path}</span> : null}
 					</button>
 					<div className={styles.navigatorBody}>
-						<Revisions onAll={() => setPicked(ALL)} onPick={pick} picked={picked} range={range} stack={stack} />
+						{scope === "branch" ? (
+							<Revisions
+								onAll={() => setPicked(ALL)}
+								onPick={pick}
+								picked={picked}
+								range={range}
+								stack={stack}
+							/>
+						) : null}
 						{changed !== undefined ? (
 							<div className={styles.navigatorSummary}>
 								<Summary changed={changed} />
@@ -680,7 +706,35 @@ function Head({
 	);
 }
 
-/** The revisions to pick a range from: all changes, then each revision, newest first. */
+/** The switch between the uncommitted changes and the branch. */
+function ScopeSwitch({ scope, onScope }: { readonly scope: Scope; readonly onScope: (scope: Scope) => void }) {
+	const { t } = useMessages(messages);
+	return (
+		<SegmentedControl.Root<Scope>
+			aria-label={t("scope")}
+			className={styles.scope}
+			density="compact"
+			value={[scope]}
+			onValueChange={([next]) => {
+				if (next !== undefined) onScope(next);
+			}}
+		>
+			{SCOPES.map((each) => (
+				<SegmentedControl.Item data-vcs-scope={each} key={each} value={each}>
+					{each === "uncommitted" ? t("uncommitted") : t("branchScope")}
+				</SegmentedControl.Item>
+			))}
+		</SegmentedControl.Root>
+	);
+}
+
+/** How many commits the list shows before the reader asks for all of them. */
+const FOLDED_COMMITS = 5;
+
+/**
+ * The commits to pick a range from: all changes (with what is uncommitted), then each commit, newest first, the first
+ * `FOLDED_COMMITS` until the reader asks for all.
+ */
 function Revisions({
 	stack,
 	picked,
@@ -702,9 +756,11 @@ function Revisions({
 		const to = revisions.findIndex((revision) => revision.revision === range.to);
 		return new Set(revisions.slice(to, from + 1).map((revision) => revision.revision));
 	}, [revisions, range]);
-	const commits = revisions.filter((revision) => revision.kind === "commit").length;
+	const [unfolded, setUnfolded] = useState(false);
+	const commits = revisions.filter((revision) => revision.kind === "commit");
+	const listed = unfolded ? commits : commits.slice(0, FOLDED_COMMITS);
 	return (
-		<nav className={styles.revisions} aria-label={t("commits", commits)}>
+		<nav className={styles.revisions} aria-label={t("commits", commits.length)}>
 			<button
 				aria-pressed={picked.kind === "all"}
 				className={styles.revision}
@@ -714,9 +770,9 @@ function Revisions({
 				type="button"
 			>
 				<span className={styles.revisionTitle}>{t("allChanges")}</span>
-				<span className={styles.revisionMeta}>{t("commits", commits)}</span>
+				<span className={styles.revisionMeta}>{t("commits", commits.length)}</span>
 			</button>
-			{revisions.map((revision) => (
+			{listed.map((revision) => (
 				<RevisionRow
 					key={revision.revision}
 					onPick={onPick}
@@ -724,13 +780,24 @@ function Revisions({
 					revision={revision}
 				/>
 			))}
-			{stack.cut ? <Text className={styles.note}>{t("stackCut")}</Text> : null}
-			{revisions.length > 1 ? <Text className={styles.hint}>{t("pickHint")}</Text> : null}
+			{listed.length < commits.length ? (
+				<Button
+					className={styles.allCommits}
+					data-vcs-all-commits=""
+					density="compact"
+					hierarchy="tertiary"
+					onClick={() => setUnfolded(true)}
+				>
+					{t("allCommits", commits.length)}
+				</Button>
+			) : null}
+			{stack.cut && listed.length === commits.length ? <Text className={styles.note}>{t("stackCut")}</Text> : null}
+			{commits.length > 1 ? <Text className={styles.hint}>{t("pickHint")}</Text> : null}
 		</nav>
 	);
 }
 
-/** One revision to pick: the working copy, or a commit with its short id, title, author and age. */
+/** One commit to pick: its short id, title, author and age. */
 const RevisionRow = memo(function RevisionRow({
 	revision,
 	picked,
@@ -740,28 +807,20 @@ const RevisionRow = memo(function RevisionRow({
 	readonly picked: boolean;
 	readonly onPick: (revision: string, extend: boolean) => void;
 }) {
-	const { t } = useMessages(messages);
 	return (
 		<button
 			aria-pressed={picked}
 			className={styles.revision}
-			data-kind={revision.kind}
 			data-picked={picked || undefined}
 			data-vcs-revision={revision.revision}
 			onClick={(event) => onPick(revision.revision, event.shiftKey)}
 			type="button"
 		>
-			{revision.kind === "working" ? (
-				<span className={styles.revisionTitle}>{t("uncommitted")}</span>
-			) : (
-				<>
-					<code className={styles.sha}>{revision.short}</code>
-					<span className={styles.revisionTitle}>{revision.title}</span>
-					<span className={styles.revisionMeta}>
-						{revision.author} · <TimeAgo at={revision.at} />
-					</span>
-				</>
-			)}
+			<code className={styles.sha}>{revision.short}</code>
+			<span className={styles.revisionTitle}>{revision.title}</span>
+			<span className={styles.revisionMeta}>
+				{revision.author} · <TimeAgo at={revision.at} />
+			</span>
 		</button>
 	);
 });

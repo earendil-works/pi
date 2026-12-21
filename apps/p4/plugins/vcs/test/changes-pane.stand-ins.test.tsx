@@ -1,6 +1,8 @@
 // The Changes pane (`changes-pane.tsx`, `ChangesPane`) on page stand-ins: a repository with no revisions (a clean
 // working copy at its base) says nothing changed and asks for no files, rather than showing Loading for ever; one with
-// a commit asks for that range's files. The layout picker always keeps one view selected. A new folder is a node of
+// a commit asks for that range's files. With uncommitted changes and commits it opens on the uncommitted ones, the
+// branch's a switch away; the branch lists its newest commits, the rest on a click. The layout picker always keeps one
+// view selected. A new folder is a node of
 // the file tree alone, its files asked only when it opens, a file picked in it shown alone; a range of many files shows
 // no diffs until one is picked, and a file of many lines waits for a click to open its diff. A refresh reconciles
 // the picked file. Comment forms follow their lines and threads, never stale reads or the layout.
@@ -93,6 +95,9 @@ const COMMIT: Revision = {
 	author: "Anna",
 	at: 1 as EpochMs,
 };
+
+/** The working copy, while it has changes. */
+const WORKING: Revision = { revision: "working", kind: "working", short: "", title: "", author: "", at: 1 as EpochMs };
 
 /** A repository on `main` with `revisions`. */
 const stackOf = (revisions: readonly Revision[]): Stack => ({
@@ -237,6 +242,48 @@ describe("the range shown", () => {
 		assert.notEqual(asks.length, 0);
 		for (const ask of asks)
 			assert.deepEqual(ask.args, { at: where, range: { from: COMMIT.revision, to: COMMIT.revision } });
+		assert.deepEqual(page.errors, []);
+	});
+
+	/** The range of the last ask for files. */
+	const lastRange = () => page!.log.calls.filter((call) => call.method === "files").at(-1)?.args;
+
+	it("opens on the uncommitted changes of a branch with commits, and shows the branch on a switch", async () => {
+		page = await opened(stackOf([WORKING, OTHER, COMMIT]));
+		page.render(<ChangesPane {...PROPS} />);
+		await page.screen.findByRole("button", { name: "Uncommitted", pressed: true });
+		await waitFor(() => assert.deepEqual(lastRange(), { at: where, range: { from: "working", to: "working" } }));
+		assert.equal(document.querySelector("[data-vcs-revision]") === null, true);
+		await page.user.click(page.screen.getByRole("button", { name: "Branch" }));
+		await waitFor(() => assert.deepEqual(lastRange(), { at: where, range: { from: "c0ffee", to: "working" } }));
+		assert.deepEqual(
+			[...document.querySelectorAll("[data-vcs-revision]")].map((row) => row.getAttribute("data-vcs-revision")),
+			["abc123", "c0ffee"],
+		);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("has no switch without both uncommitted changes and commits", async () => {
+		page = await opened(stackOf([WORKING]));
+		page.render(<ChangesPane {...PROPS} />);
+		await waitFor(() => assert.deepEqual(lastRange(), { at: where, range: { from: "working", to: "working" } }));
+		assert.equal(document.querySelector("[data-vcs-scope]") === null, true);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("lists the newest commits and the rest on a click", async () => {
+		const commits = Array.from({ length: 7 }, (_, index) => ({
+			...COMMIT,
+			revision: `c${index}`,
+			short: `c${index}`,
+		}));
+		page = await opened(stackOf(commits));
+		page.render(<ChangesPane {...PROPS} />);
+		const rows = () => document.querySelectorAll("[data-vcs-revision]").length;
+		await waitFor(() => assert.equal(rows(), 5));
+		await page.user.click(page.screen.getByRole("button", { name: "Show all 7 commits" }));
+		assert.equal(rows(), 7);
+		assert.equal(document.querySelector("[data-vcs-all-commits]") === null, true);
 		assert.deepEqual(page.errors, []);
 	});
 });

@@ -24,7 +24,10 @@ export const catalog = {
 		detached: "デタッチ状態",
 		noBase: "ベースブランチが見つかりません",
 		allChanges: "すべての変更",
-		uncommitted: "未コミットの変更",
+		uncommitted: "未コミット",
+		scope: "表示する変更",
+		branchScope: "ブランチ",
+		allCommits: (count: number) => `${formatNumber(count)}件のコミットをすべて表示`,
 		commits: (count: number) => `${formatNumber(count)}件のコミット`,
 		stackCut: "古いコミットは一覧に表示されていません。",
 		pickHint:

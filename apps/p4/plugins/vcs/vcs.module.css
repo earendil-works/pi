@@ -168,6 +168,16 @@
 	margin-inline-start: auto;
 }
 
+/* The switch between uncommitted changes and the branch, over the navigator and the diffs. */
+.scope {
+	align-self: flex-start;
+}
+
+/* The commits past the newest few, on a click. */
+.allCommits {
+	align-self: flex-start;
+}
+
 /* The revisions: a list of rows, the picked ones filled. */
 .revisions {
 	display: flex;
@@ -195,10 +205,6 @@
 .revision[data-vcs-all] {
 	grid-template-columns: minmax(0, 1fr) auto;
 	grid-template-areas: "title meta";
-}
-
-.revision[data-kind="working"] {
-	grid-template-areas: "title title";
 }
 
 .revision:hover {
@@ -348,14 +354,14 @@
 }
 
 /* Compact review actions keep the button's focus ring and touch feedback. */
-:is(.allLines, .allFiles, .cancel) {
+:is(.allLines, .allFiles, .allCommits, .cancel) {
 	min-block-size: var(--semantic-dimension-size-small);
 	font: var(--semantic-typography-ui-secondary);
 	color: var(--semantic-color-text-secondary);
 }
 
 @media (hover: hover) {
-	:is(.allLines, .allFiles, .cancel):hover:not([data-disabled]) {
+	:is(.allLines, .allFiles, .allCommits, .cancel):hover:not([data-disabled]) {
 		color: var(--semantic-color-text-primary);
 		background: var(--semantic-color-background-fill-ghost-neutral-hover);
 	}
@@ -365,7 +371,7 @@
 	}
 }
 
-:is(.allLines, .allFiles, .cancel):active:not([data-disabled]) {
+:is(.allLines, .allFiles, .allCommits, .cancel):active:not([data-disabled]) {
 	color: var(--semantic-color-text-primary);
 	background: var(--semantic-color-background-fill-ghost-neutral-active);
 }
@@ -681,6 +687,7 @@
 	.filePath,
 	.chevron,
 	.allFiles,
+	.allCommits,
 	.cancel,
 	.viewed {
 		min-block-size: var(--semantic-dimension-size-x-large);
