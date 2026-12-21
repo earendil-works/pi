@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# Downloads the contents report (Package/contents.ps1, artifact <name>) of the newest signed nightly before this run
-# (ERNDL-1710): the newest run of pi-roam-windows-release.yml on main that succeeded, was started by the schedule or a
-# dispatch, started before this run (never this run; a re-run of an old run gets an older baseline), and whose artifact
-# has not expired. Prints that run's id; nothing when there is none (the first report, or none kept in 90 days). A
-# failed query fails the script.
+# Downloads the contents report (Package/contents.ps1, artifact <name>) of the newest signed build of a variant before
+# this run (ERNDL-1710): the newest run of pi-roam-windows-release.yml on main that succeeded, was started by the
+# schedule or a dispatch, started before this run (never this run; a re-run of an old run gets an older baseline), and
+# holds the artifact <name> unexpired. Each variant's report has a name of its own (Pi-contents-dev, Pi-contents-public:
+# pi-roam-windows-verify.yml), so a run of the other variant holds none and is passed over: a dev build is compared
+# with the newest dev build of either of its channels, nightly or test. Prints that run's id; nothing when there is none
+# (the first report, or none kept in 90 days). A failed query fails the script.
 # pi-roam-windows-ci.yml's runs ask too, for their diff; their test-signed reports are never a baseline.
 #
 #   GH_TOKEN=<token with actions: read> ci/previous-contents.sh <name> <folder>   (the folder must not exist)

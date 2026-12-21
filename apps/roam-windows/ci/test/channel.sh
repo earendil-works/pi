@@ -11,13 +11,13 @@
 sha="$(printf 'a%.0s' {1..40})"
 other="$(printf 'c%.0s' {1..40})"
 
-# What channel.sh says for $sha in run 200 on the stand-in's channel `pi-windows-dev/nightly` (stand_in_dl first),
+# What channel.sh says for $sha in run 200 on the stand-in's channel `pi-roam-windows-dev/nightly` (stand_in_dl first),
 # whose JSON is $1 answered with status $2, while GitHub gives $3 as the commit's committer time and $4 (none: a
 # failure) as its comparison with the channel's.
 state() {
-	mkdir -p "$scratch/dl/pi-windows-dev" "$scratch/bin"
-	printf '%s' "$1" >"$scratch/dl/pi-windows-dev/nightly"
-	echo "$2" >"$scratch/dl/pi-windows-dev/nightly.status"
+	mkdir -p "$scratch/dl/pi-roam-windows-dev" "$scratch/bin"
+	printf '%s' "$1" >"$scratch/dl/pi-roam-windows-dev/nightly"
+	echo "$2" >"$scratch/dl/pi-roam-windows-dev/nightly.status"
 	cat >"$scratch/bin/gh" <<-'STUB'
 		#!/bin/bash
 		case "$2" in
@@ -27,7 +27,7 @@ state() {
 	STUB
 	chmod +x "$scratch/bin/gh"
 	PATH="$scratch/bin:$PATH" GH_TOKEN=token GITHUB_REPOSITORY=earendil-works/pi GITHUB_RUN_ID=200 \
-		STUB_COMMITTED="$3" STUB_COMPARE="$4" ci/channel.sh "$dl/pi-windows-dev/nightly" "$sha"
+		STUB_COMMITTED="$3" STUB_COMPARE="$4" ci/channel.sh "$dl/pi-roam-windows-dev/nightly" "$sha"
 }
 
 # The channel's JSON: commit $1 at version $2, published by run $3.
@@ -38,8 +38,8 @@ says() { [[ "$1" == "$2"* ]] || fail "said: $1"$'\n'"expected: $2..."; }
 
 test_an_empty_channel_is_one_to_publish_to() {
 	stand_in_dl
-	says "$(state '{"error": "pi-windows-dev has no nightly build yet"}' 404 2026-12-10T03:14:59Z ahead)" \
-		"newer none: $dl/pi-windows-dev/nightly has no build yet; $sha is 2026.1210.314.0"
+	says "$(state '{"error": "pi-roam-windows-dev has no nightly build yet"}' 404 2026-12-10T03:14:59Z ahead)" \
+		"newer none: $dl/pi-roam-windows-dev/nightly has no build yet; $sha is 2026.1210.314.0"
 }
 
 test_a_channel_dl_does_not_know_fails() {

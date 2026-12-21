@@ -12,7 +12,9 @@
 # after the feed was published, the publish job's channel check (ci/channel.sh) finds this run's publish and fails, for
 # a person to look. ci/test/publish.sh runs it against a stand-in of dl on the loopback, over http.
 #
-#   ci/publish.sh <Pi_<version>.msixbundle> <Pi.appinstaller> <feed URL> <commit>
+# PI_VARIANT names the bundle's variant (ci/variant.sh; unset: dev), whose file name the bundle's must be.
+#
+#   ci/publish.sh <<file name>_<version>.msixbundle> <Pi.appinstaller> <feed URL> <commit>
 set -euo pipefail
 [ $# = 4 ] || {
 	echo "usage: publish.sh <bundle> <Pi.appinstaller> <feed URL> <commit>" >&2
@@ -29,8 +31,12 @@ sha="$4"
 [[ "$feed" =~ ^(https?://[^/]+)/.+/Pi\.appinstaller$ ]] || fail "$feed is no feed URL"
 audience="${BASH_REMATCH[1]}"
 [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || fail "$sha is no full commit SHA"
+# shellcheck source=ci/variant.sh
+source "$(dirname "$0")/variant.sh"
+load_variant
 name="$(basename "$bundle")"
-[[ "$name" =~ ^Pi_([0-9]+\.[0-9]+\.[0-9]+\.0)\.msixbundle$ ]] || fail "$name is no bundle of pack.ps1's"
+[[ "$name" =~ ^${file_name}_([0-9]+\.[0-9]+\.[0-9]+\.0)\.msixbundle$ ]] ||
+	fail "$name is no $variant bundle of pack.ps1's"
 version="${BASH_REMATCH[1]}"
 url="${feed%/*}/files/$name"
 # verify.ps1 checked the file's whole shape; this ties it to this bundle.
