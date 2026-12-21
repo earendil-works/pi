@@ -102,6 +102,14 @@ describe("tables", () => {
 		assert.equal(catalogOf(db, sql)?.indexes.archived_children, undefined);
 	});
 
+	it("adds the invites' index the reset added", async () => {
+		const sql = recordTable(db, THINGS, "pi.things.invites");
+		assert.deepEqual((await converted()).problems, []);
+		const index = db.prepare("SELECT sql FROM sqlite_master WHERE name = ?").get(`${sql}:by_used_expiry`)?.sql;
+		assert.equal(index, `CREATE INDEX "${sql}:by_used_expiry" ON "${sql}" ("used", "expiresAt", "invite")`);
+		assert.deepEqual(catalogOf(db, sql)?.indexes.by_used_expiry, ["used", "expiresAt", "invite"]);
+	});
+
 	it("drops markdown documents' versions and Pi Roam's leftovers; another plugin's table stays as it is", async () => {
 		recordTable(db, "pi.markdown-documents.store", "pi.markdown-documents.versions", [
 			{ document: "d", version: 1, markdown: "x", writtenAt: 1 },

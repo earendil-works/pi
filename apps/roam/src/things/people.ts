@@ -127,7 +127,7 @@ export const OwnerMark = thingsPlugin.table("owner", {
  * again at redemption, or an automated source, whose cleanup takes it), and for a one-use link redeemed by a new person
  * whose sign-in is not issued yet, that person (`redeemedBy`, `""`: none), and its secret (`secret`, `""` for a link
  * that kept none) so its Share holders can copy the link again (`Workspace.inviteLink`); redemption checks its hash.
- * Never in the World's cache: read by key only. By expiry (the sweep), by maker (a source's or a removed person's
+ * Never in the World's cache: read by key only. By expiry (the sweep), unused by expiry, by maker (a source's or a removed person's
  * cleanup), by workspace (a removed workspace's; Share's links list), by target (a removed thing's), by group (a
  * removed group's).
  */
@@ -152,6 +152,8 @@ export const Invites = thingsPlugin.table("invites", {
 	key: ["invite"],
 	indexes: {
 		by_expiry: ["expiresAt"],
+		// The unused links by expiry: a sweep of the expired links that no one used.
+		by_used_expiry: ["used", "expiresAt", "invite"],
 		by_maker: ["byKey"],
 		by_workspace: ["workspace"],
 		by_target: ["target"],

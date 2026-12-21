@@ -1731,7 +1731,7 @@ export const RESET: Manifest = {
 		"pi.things.invites": {
 			origin: "pi-roam",
 			version: 1,
-			fingerprint: "4f6e5c45f2e2f7ac",
+			fingerprint: "7b141069ce93c866",
 			columns: {
 				invite: {
 					type: "str",
@@ -1784,6 +1784,7 @@ export const RESET: Manifest = {
 			key: ["invite"],
 			indexes: {
 				by_expiry: ["expiresAt"],
+				by_used_expiry: ["used", "expiresAt", "invite"],
 				by_maker: ["byKey"],
 				by_workspace: ["workspace"],
 				by_target: ["target"],

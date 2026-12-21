@@ -262,6 +262,8 @@ function convertTable(db: DatabaseSync, plan: TablePlan, { target }: Manifests):
 	}
 	const gone = Object.keys(pre.indexes).filter((index) => reset.indexes[index] === undefined);
 	if (gone.length > 0) lines.push(`${to}: dropped index ${gone.join(", ")}`);
+	const added = Object.keys(reset.indexes).filter((index) => pre.indexes[index] === undefined);
+	if (added.length > 0) lines.push(`${to}: added index ${added.join(", ")}`);
 	db.prepare("DELETE FROM chord_tables WHERE name = ?").run(sql);
 	const record: Recorded = {
 		table: to,
