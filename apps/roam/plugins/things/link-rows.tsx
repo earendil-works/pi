@@ -69,6 +69,8 @@ export function LinkRows({
 				.sort((a, b) => a.expiresAt - b.expiresAt || a.invite.localeCompare(b.invite)),
 		[rows, thing, group],
 	);
+	// At the next expiry still ahead, rendered again: the link moves to the used ones, with no change of the list.
+	const now = useNowUntil(nextExpiry(shown));
 	// The link whose sheet is open, by its id (its row read live from the list).
 	const [open, setOpen] = useState<LinkRow["invite"] | undefined>(undefined);
 	// The link a row's Revoke asks about, by its id: the question goes once the link leaves the list.
@@ -84,8 +86,6 @@ export function LinkRows({
 	if (shown === undefined || shown.length === 0) return null;
 	const link = shown.find((row) => row.invite === open);
 	const revoked = shown.find((row) => row.invite === revoking);
-	// Read at each render: the list is asked again when a link expires.
-	const now = Date.now();
 	const opened = shown.filter((row) => isOpen(row, now));
 	const used = shown.filter((row) => !isOpen(row, now));
 	return (
@@ -124,6 +124,32 @@ export function LinkRows({
 			)}
 		</>
 	);
+}
+
+/** The soonest expiry still ahead among `links` (none: none ahead). */
+function nextExpiry(links: readonly LinkRow[] | undefined): number | undefined {
+	const now = Date.now();
+	let next: number | undefined;
+	for (const { expiresAt } of links ?? [])
+		if (expiresAt > now && (next === undefined || expiresAt < next)) next = expiresAt;
+	return next;
+}
+
+/**
+ * Now, read at each render and rendered again at `at` (an expiry): what depends on it (a link open or used, its address
+ * shown) follows with no change of the list, which tells nothing at a kept link's expiry.
+ */
+function useNowUntil(at: number | undefined): number {
+	const [, rendered] = useState(0);
+	useEffect(() => {
+		if (at === undefined) return;
+		const timer = setTimeout(
+			() => rendered((count) => count + 1),
+			Math.min(Math.max(0, at - Date.now()), 2 ** 31 - 1),
+		);
+		return () => clearTimeout(timer);
+	}, [at]);
+	return Date.now();
 }
 
 /** Whether `link` still lets people in at `now`: not expired, uses left (a closed one is kept for its revoke). */
@@ -264,6 +290,8 @@ function LinkSheetOf({
 	const name = useLinkName();
 	const held = useInviteLink(workspace, shown.invite);
 	const people = held.kind === "ready" ? held.rows : undefined;
+	// Its address goes at its expiry, also while shown: rendered again then.
+	const open = isOpen(shown, useNowUntil(shown.expiresAt));
 	return (
 		<RowSheet
 			data={{ "data-things-link-sheet": shown.invite }}
@@ -275,9 +303,7 @@ function LinkSheetOf({
 			{({ close }) => (
 				<>
 					<GoneCloses close={close} gone={gone} />
-					{share === undefined || !isOpen(shown, Date.now()) ? null : (
-						<ShowLink invite={shown.invite} share={share} />
-					)}
+					{share === undefined || !open ? null : <ShowLink invite={shown.invite} share={share} />}
 					<RowList>
 						<ValueRow
 							label={t("linkPointsTo")}

@@ -523,6 +523,25 @@ describe("revoking a link: the people it made", () => {
 		assert.ok(!w.rows("invites").some((row) => row.invite === twice.invite), "revoked: gone");
 	});
 
+	it("keeps a used-up link through a visit while its place is archived, so its revoke still takes its people", async () => {
+		const { ws, anna } = await family();
+		const once = await asManager(anna.principal, ws, (ref, ctx) => ref.invite!({ role: "viewer" }, ctx));
+		const link = linkOf(once.url);
+		const kim = await store.redeemInvite({ link, name: "Kim" }, context);
+		assert.ok(kim.kind === "made");
+		assert.equal((await store.spendInvite({ link, person: kim.person }, context)).kind, "spent");
+		await store.setArchived({ parent: pi, workspace: ws, archived: true }, context);
+		assert.deepEqual(await store.redeemInvite({ link, name: "Again" }, context), {
+			kind: "refused",
+			reason: "invalid",
+		});
+		await store.setArchived({ parent: pi, workspace: ws, archived: false }, context);
+		await asManager(anna.principal, ws, (ref, ctx) =>
+			ref.revokeInvite!({ invite: once.invite, removePeople: true }, ctx),
+		);
+		assert.ok(!w.rows("persons").some((row) => row.person === kim.person), "the revoke takes Kim");
+	});
+
 	it("refuses a session's agents its people for a link a newcomer still signs in with, in the commit; without them it ends it", async () => {
 		// The agents revoke without a sheet: only whom `InviteLink` showed them goes, never a newcomer mid-sign-in.
 		const { ws, anna } = await family();

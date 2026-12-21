@@ -195,13 +195,14 @@ export class InviteWrites {
 		// The row read at the write's turn (the body holds the store's line).
 		const row = await this.#valid(tx, link);
 		if (row === undefined) return REFUSED.invalid;
+		// Used up (kept, so a revoke still takes back what it gave): no link any more, as one never made; before
+		// anything else, so a visit into a workspace gone or archived never clears it either.
+		if (row.redeemedBy === "" && row.uses !== "unlimited" && row.used >= row.uses) return REFUSED.invalid;
 		if (!this.#tree.isLive(row.workspace)) {
 			tx.delete(this.#t.invites, { invite: row.invite });
 			return REFUSED.gone;
 		}
 		if (row.expiresAt <= epochNow()) return REFUSED.expired;
-		// Used up (kept, so a revoke still takes back what it gave): no link any more, as one never made.
-		if (row.redeemedBy === "" && row.uses !== "unlimited" && row.used >= row.uses) return REFUSED.invalid;
 		const opens = this.#opens(row);
 		if (opens === undefined) return REFUSED.gone;
 		// Marked with its new person until spent: that person again, while its maker may still bring people in.
