@@ -119,8 +119,8 @@
 /*
  * A narrow composer (its panel up to 40rem, as Elanor's footer switches: a phone's, a narrow pane's). The panel is the
  * figures' nearest container, Elanor's `composer`, which a CSS module can't name (its names are scoped to the file).
- * The figures stand 8px apart, the meter shorter and 6px from its figure; the context's size is left out after the
- * tokens used (its meter shows how full the window is; its name and its popover say the size), and the cache hit rate
+ * The figures stand 8px apart, the meter shorter; the context is its meter alone, the tokens used and the window's size
+ * left out (the meter shows how full the window is; its name and its popover say both), and the cache hit rate
  * goes (the context's popover shows the cache's detail then, `WhileHidden` in `figures.tsx`), so the model picker
  * and the figures fit one line on a phone.
  */
@@ -137,9 +137,16 @@
 		inline-size: var(--semantic-dimension-size-medium);
 	}
 
-	.size,
 	.figure[data-figure="cache"] {
 		display: none;
+	}
+
+	/* The tokens used stay in the line, hidden, no width, their gap taken back: the figure keeps its height, baseline. */
+	.figure[data-figure="context"] :is([data-figure-value], [data-figure-loading]) {
+		visibility: hidden;
+		inline-size: 0;
+		overflow: clip;
+		margin-inline-start: calc(-1 * var(--semantic-dimension-space-control-gap-medium));
 	}
 }
 
