@@ -62,7 +62,18 @@ describe("JsonRpcLineReader", () => {
 		const next = JSON.stringify({ jsonrpc: "2.0", id: 2, result: {} });
 		feed(reader, Buffer.from(`${"a".repeat(50)}`), 10);
 		feed(reader, Buffer.from(`${"a".repeat(50)}\n${next}\n`), 10);
-		expect(errors[0]).toBe("MCP stdio message exceeds 64 bytes");
+		expect(errors).toEqual(["MCP stdio message exceeds 64 bytes"]);
+		expect(messages).toEqual([{ jsonrpc: "2.0", id: 2, result: {} }]);
+	});
+
+	it("discards the tail of an oversized multi-chunk line even if it looks like valid JSON-RPC", () => {
+		const { reader, messages, errors } = startReader(64);
+		const tail = JSON.stringify({ jsonrpc: "2.0", id: 1, result: {} });
+		const next = JSON.stringify({ jsonrpc: "2.0", id: 2, result: {} });
+		reader.readStdout(Buffer.from(`{"padding":"${"a".repeat(80)}`));
+		reader.readStdout(Buffer.from(`${tail}\n${next}\n`));
+		reader.end();
+		expect(errors).toEqual(["MCP stdio message exceeds 64 bytes"]);
 		expect(messages).toEqual([{ jsonrpc: "2.0", id: 2, result: {} }]);
 	});
 
