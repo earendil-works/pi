@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- On Windows the daemon, `ssh` and `ssh-keygen` start without a console window: a Pi worker starting its pi-env daemon no longer opens a terminal window.
+
 ## [1.11.0] - 2026-12-21
 
 ### Breaking Changes
