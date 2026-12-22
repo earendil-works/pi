@@ -37,7 +37,7 @@ import {
 	PersonsRemoved,
 	type PersonsRemovedStep,
 } from "@earendil-works/pi-roam/v1/server";
-import { ActionId, AppAction, AppId, appGrantFields, ConnectedApp } from "./contract.ts";
+import { ActionId, APPS_MAX, AppAction, AppId, appGrantFields, ConnectedApp, IDLE_DAYS } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { roamMcpPlugin } from "./plugin.ts";
 
@@ -103,9 +103,8 @@ const Activity = roamMcpPlugin.table("activity", {
 	indexes: { by_person_sequence: ["person", "sequence", "action"] },
 });
 
-const APPS_MAX = 100;
 const ACTIONS_MAX = 200;
-const IDLE_MS = 400 * 24 * 60 * 60_000;
+const IDLE_MS = IDLE_DAYS * 24 * 60 * 60_000;
 const TOUCH_MS = 60_000;
 
 /** Serves the Pi's guest policy and every person's apps and activity. */
@@ -157,7 +156,9 @@ export function serveAppStore(host: FacetHost<PiRoamPrincipal>): void {
 						else active++;
 					}
 					if (active >= APPS_MAX)
-						throw invalid("args", "roam-mcp: too many connected apps", { message: messages.message("appLimit") });
+						throw invalid("args", "roam-mcp: too many connected apps", {
+							message: messages.message("appLimit", APPS_MAX),
+						});
 					// The lookup key doubles as the public id for attribution and revocation.
 					const app = newToken(12) as AppId;
 					const token = `pr_mcp_${app}${newToken()}`;

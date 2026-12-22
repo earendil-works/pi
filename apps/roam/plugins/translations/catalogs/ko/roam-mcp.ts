@@ -10,8 +10,8 @@ export const catalog = {
 	locale: "ko",
 	messages: {
 		connectedApps: "연결된 앱",
-		intro: () =>
-			`MCP 클라이언트가 나를 대신해 작업할 수 있도록 워크스페이스에 연결하세요. 클라이언트는 내 권한 범위 안에서만 작업할 수 있습니다. 토큰은 ${formatNumber(400)}일 동안 사용하지 않으면 만료됩니다.`,
+		intro: (days: number) =>
+			`MCP 클라이언트가 나를 대신해 작업할 수 있도록 워크스페이스에 연결하세요. 클라이언트는 내 권한 범위 안에서만 작업할 수 있습니다. 토큰은 ${formatNumber(days)}일 동안 사용하지 않으면 만료됩니다.`,
 		yourApps: "내 앱",
 		noApps: "아직 연결한 앱이 없습니다.",
 		connectApp: "앱 연결…",
@@ -21,8 +21,8 @@ export const catalog = {
 			"이 설정을 끄면 소유자만 앱을 연결할 수 있습니다. 게스트가 이미 연결한 앱은 이 설정을 다시 켤 때까지 일시 중지됩니다.",
 		paused:
 			"소유자가 게스트의 앱 연결을 차단했습니다. 연결된 앱은 일시 중지되었지만 접근 권한은 여전히 철회할 수 있습니다.",
-		appLimit: () =>
-			`다른 앱을 연결하려면 먼저 연결된 앱 하나의 접근 권한을 철회하세요. 앱은 최대 ${formatNumber(100)}개까지 연결할 수 있습니다.`,
+		appLimit: (limit: number) =>
+			`다른 앱을 연결하려면 먼저 연결된 앱 하나의 접근 권한을 철회하세요. 앱은 최대 ${formatNumber(limit)}개까지 연결할 수 있습니다.`,
 		connectTitle: "앱 연결",
 		appName: "앱 이름",
 		workspace: "워크스페이스",

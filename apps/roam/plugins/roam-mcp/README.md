@@ -46,7 +46,8 @@ copied data. Browser sign-out doesn't revoke apps.
 
 **Recent activity** keeps your latest 200 dispatched calls, even after revocation: app, tool, workspace, time and
 outcome, never arguments, results or credentials. An interrupted call may stay marked Started. Edits run as you;
-activity identifies the app, not who held its token. Discovery and unavailable tools aren't dispatched.
+activity identifies the app, not who held its token. Discovery, unavailable tools and invalid arguments don't create
+entries. A valid call that fails during execution (for example, an edit conflict) appears as Failed.
 
 Turning off guest access pauses existing guest apps but still lets guests review and revoke them. Disabling the
 plugin removes the endpoint and settings, not the grants or outbound connections. The plugin stores token hashes,

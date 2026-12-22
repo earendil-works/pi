@@ -19,7 +19,6 @@ import {
 	plugin,
 	type Role,
 	str,
-	type ThingId,
 	ThingsList,
 	untilAborted,
 	Workspace,
@@ -31,7 +30,7 @@ import { BY, editorIn } from "../../../test/things/kind-server.ts";
 import { Board, Guard, Guide, TestArea } from "../../../test/things/kinds.ts";
 import { type World, world } from "../../../test/things/world.ts";
 import { holdScope } from "../apps.ts";
-import { catalog, InvalidArguments } from "../catalog.ts";
+import { InvalidArguments, listTools, resolveTool, type Scope } from "../catalog.ts";
 import { expose } from "../contract.server.ts";
 import type { AppGrant } from "../contract.ts";
 
@@ -99,16 +98,13 @@ function setRole(workspace: WorkspaceId, role: Role, extras: string[] = []) {
 	return store.setRole({ workspace, party, role, extras, source: BY, by: BY }, context);
 }
 
-type Tools = (requested?: string, thing?: ThingId) => ReturnType<typeof catalog>;
-
-async function asApp<T>(grant: Partial<AppGrant>, run: (tools: Tools, ctx: Ctx) => Promise<T>) {
+async function asApp(grant: Partial<AppGrant>, run: (scope: Scope, ctx: Ctx) => Promise<void>) {
 	const kinds = (await w.host.registry(ThingKinds, context)).value;
 	const app: AppGrant = { label: "Reader", workspace, role: editor, readOnly: false, descendants: false, ...grant };
 	return w.host.root(
 		async (ctx) => {
 			const held = await holdScope(app, workspace, ctx);
-			const scope = { ...held, registry: { registrations, kinds } };
-			return run((requested, thing) => catalog(scope, ctx, requested, thing), ctx);
+			return run({ ...held, registry: { registrations, kinds } }, ctx);
 		},
 		context,
 		{ principal },
@@ -138,80 +134,76 @@ describe("the connected app's catalog", () => {
 			assert.throws(() => expose(kind, { methods: { [name]: declaration } }), /\$ref|bytes/);
 	});
 
-	it("dispatches an annotated null signature without args and reuses its wrapper schemas", async () => {
+	it("offers only read ticks and accepts an annotated no-argument read", async () => {
 		const thing = await makeBoard();
-		const first = await asApp({}, async (tools) => {
-			const entry = (await tools(read, thing)).get(read)!;
-			assert.deepEqual(await entry.call({ thing }), { value: "person" });
-			await assert.rejects(entry.call({ thing, args: null }), InvalidArguments);
-			return entry.tool;
-		});
-		const next = await asApp({ readOnly: true }, async (tools) => (await tools()).get(read)!.tool);
-		assert.equal(first.inputSchema, next.inputSchema);
-		assert.equal(first.outputSchema, next.outputSchema);
-	});
-
-	it("doesn't pass a person's extra plugin role through a lower cap, even to a plain member", async () => {
-		const thing = await store.make({ workspace, kind: Review.name, name: "Private", input: {}, by: BY }, context);
-		await setRole(workspace, editor, [Reviewer.name]);
-		await asApp({}, async (tools, ctx) => {
-			const review = await ctx.get(Review.contract, { workspace, thing });
-			assert.equal(review.name.value, "Private");
-			const entries = await tools();
-			assert.ok(!entries.has(agentTool(Review.name, "name")));
-			assert.deepEqual(await entries.get(ws("things"))!.call({}), { things: [] });
-		});
-	});
-
-	it("caps removal by placeAtLeast and creation by the people threshold, independently of member opt-ins", async () => {
-		await setRole(workspace, admin);
-		const thing = await store.make({ workspace, kind: Guard.name, name: "Guard", input: {}, by: BY }, context);
-		await makeBoard();
-		await asApp({}, async (tools) => {
-			const entries = await tools();
-			assert.ok(!entries.has(makeReview));
-			await assert.rejects(entries.get(ws("remove-thing"))!.call({ thing }), /unavailable/);
-			await assert.rejects(entries.get(ws("rename-thing"))!.call({ thing, name: "New" }), /unavailable/);
-		});
-		await asApp({ role: admin }, async (tools) => {
-			const entries = await tools();
-			assert.ok(!entries.has(agentTool(Board.name, "make")));
-			const make = entries.get(makeReview)!;
-			await assert.rejects(make.call({ name: "No", input: { invalid: true } }), InvalidArguments);
-			assert.deepEqual(await entries.get(ws("remove-thing"))!.call({ thing }), { ok: true });
-		});
-	});
-
-	it("rechecks locality after discovery, even for a thing still readable from above", async () => {
-		const thing = await makeBoard();
-		const other = await store.make({ workspace, kind: Guide.name, name: "Unlisted", input: {}, by: BY }, context);
-		await asApp({ readOnly: true }, async (tools) => {
-			const entries = await tools();
-			assert.deepEqual(await entries.get(ws("things"))!.call({}), {
+		await asApp({ readOnly: true }, async (scope, ctx) => {
+			const list = await resolveTool(scope, ws("things"), {}, ctx);
+			assert.deepEqual(await list?.run(), {
 				things: [{ thing, kind: Board.name, name: "Board", ticks: ["read"] }],
 			});
-			assert.deepEqual(await entries.get(read)!.call({ thing }), { value: "person" });
-			assert.ok(!entries.has(write));
+			const call = await resolveTool(scope, read, { thing }, ctx);
+			assert.deepEqual(await call?.run(), { value: "person" });
+			await assert.rejects(resolveTool(scope, read, { thing, args: null }, ctx), InvalidArguments);
 		});
-		await asApp({}, async (tools) => {
-			const entries = await tools();
-			await assert.rejects(entries.get(ws("remove-thing"))!.call({ thing: other }), /unavailable/);
+	});
+
+	it("excludes a plain member available to the person only through an extra plugin role", async () => {
+		const thing = await store.make({ workspace, kind: Review.name, name: "Private", input: {}, by: BY }, context);
+		await setRole(workspace, editor, [Reviewer.name]);
+		await asApp({}, async (scope, ctx) => {
+			const review = await ctx.get(Review.contract, { workspace, thing });
+			assert.equal(review.name.value, "Private");
+			const name = agentTool(Review.name, "name");
+			assert.equal(
+				await resolveTool(scope, name, { thing }, ctx),
+				undefined,
+				"the app cannot inherit a plugin role",
+			);
+			assert.ok(!(await listTools(scope, ctx)).some((tool) => tool.name === name));
+		});
+	});
+
+	it("applies the app's people threshold and each registration's opt-ins to creation and removal", async () => {
+		await setRole(workspace, admin);
+		const thing = await store.make({ workspace, kind: Guard.name, name: "Guard", input: {}, by: BY }, context);
+		const input = { name: "Review", input: {} };
+		await asApp({}, async (scope, ctx) => {
+			const tools = await listTools(scope, ctx);
+			assert.ok(!tools.some((tool) => tool.name === makeReview || tool.name === ws("remove-thing")));
+			assert.equal(await resolveTool(scope, makeReview, input, ctx), undefined);
+			assert.equal(await resolveTool(scope, ws("remove-thing"), { thing }, ctx), undefined);
+		});
+		await asApp({ role: admin }, async (scope, ctx) => {
+			assert.equal(await resolveTool(scope, agentTool(Board.name, "make"), input, ctx), undefined);
+			assert.equal(await resolveTool(scope, ws("rename-thing"), { thing, name: "No" }, ctx), undefined);
+			await assert.rejects(
+				resolveTool(scope, makeReview, { name: "No", input: { invalid: true } }, ctx),
+				InvalidArguments,
+			);
+			const remove = await resolveTool(scope, ws("remove-thing"), { thing }, ctx);
+			assert.deepEqual(await remove?.run(), { ok: true });
+		});
+	});
+
+	it("rechecks an already resolved target moved above the grant before dispatch", async () => {
+		const thing = await makeBoard();
+		await asApp({}, async (scope, ctx) => {
+			const readCall = await resolveTool(scope, read, { thing }, ctx);
+			const remove = await resolveTool(scope, ws("remove-thing"), { thing }, ctx);
+			assert.ok(readCall && remove);
 			await store.move({ workspace: store.pi, from: workspace, thing }, context);
-			for (const name of [read, write, ws("remove-thing")])
-				await assert.rejects(entries.get(name)!.call({ thing }), /unavailable/);
-			assert.deepEqual(await entries.get(ws("things"))!.call({}), { things: [] });
+			await assert.rejects(readCall.run(), /unavailable/);
+			await assert.rejects(remove.run(), /unavailable/);
+			assert.equal(await resolveTool(scope, read, { thing }, ctx), undefined);
 		});
 	});
 
 	it("refuses a still-writable board moved above the grant while the tool acquires its contract", async (t) => {
 		const thing = await makeBoard();
-		await asApp({}, async (tools, ctx) => {
+		await asApp({}, async (scope, ctx) => {
 			const get = ctx.get.bind(ctx);
-			const holds: string[] = [];
 			t.mock.method(ctx, "get", async (...args: Parameters<typeof get>) => {
-				assert.notEqual(args[0], ThingsList);
 				const held = await get(...args);
-				if (args[0] === Locate || args[0] === Board.contract) holds.push(args[0].name);
 				if (args[0] === Board.contract) {
 					await store.move({ workspace: store.pi, from: workspace, thing }, context);
 					assert.equal(held.state.value.kind, "live");
@@ -219,39 +211,39 @@ describe("the connected app's catalog", () => {
 				}
 				return held;
 			});
-			const entries = await tools(write, thing);
-			await assert.rejects(entries.get(write)!.call({ thing }), /unavailable/);
-			assert.deepEqual(holds, [Locate.name, Board.contract.name]);
+			const call = await resolveTool(scope, write, { thing }, ctx);
+			assert.ok(call);
+			await assert.rejects(call.run(), /unavailable/, "a live contract is not proof of a local placement");
 		});
 	});
 
-	it("renames and removes by id without enumerating other things", async (t) => {
+	it("uses a keyed lookup instead of enumerating the workspace, including on denial", async (t) => {
 		const thing = await makeBoard();
-		await asApp({}, async (tools, ctx) => {
-			const get = ctx.get.bind(ctx);
-			let lookups = 0;
-			t.mock.method(ctx, "get", (...args: Parameters<typeof get>) => {
-				assert.notEqual(args[0], ThingsList);
-				if (args[0] === Locate) lookups++;
-				return get(...args);
-			});
-			for (const [name, args] of [
+		const other = await store.make({ workspace, kind: Guide.name, name: "Unlisted", input: {}, by: BY }, context);
+		await asApp({}, async (scope, ctx) => {
+			const get = t.mock.method(ctx, "get");
+			assert.equal(await resolveTool(scope, ws("remove-thing"), { thing: other }, ctx), undefined);
+			for (const [name, input] of [
+				[read, { thing }],
 				[ws("rename-thing"), { thing, name: "New name" }],
 				[ws("remove-thing"), { thing }],
 			] as const) {
-				const entries = await tools(name, thing);
-				assert.deepEqual(await entries.get(name)!.call(args), { ok: true });
+				const call = await resolveTool(scope, name, input, ctx);
+				assert.ok(call);
+				await call.run();
 			}
-			// The missing id must not trigger a discovery pass either.
-			assert.equal((await tools(read, thing)).size, 0);
-			assert.equal(lookups, 3);
+			assert.equal(await resolveTool(scope, read, { thing }, ctx), undefined);
+			const held = get.mock.calls.map((call) => call.arguments[0]);
+			assert.ok(!held.includes(ThingsList), "a targeted call must not list the workspace");
+			assert.equal(held.filter((contract) => contract === Locate).length, 5);
+			const list = await resolveTool(scope, ws("things"), {}, ctx);
+			assert.deepEqual(await list?.run(), { things: [] }, "an unregistered thing stays hidden");
 		});
 	});
 
 	it("cuts off a pending state watch on loss of scope but not a rename", { timeout: 3000 }, async (t) => {
 		const thing = await makeBoard();
-		await asApp({}, async (tools, ctx) => {
-			const entries = await tools();
+		await asApp({}, async (scope, ctx) => {
 			const get = ctx.get.bind(ctx);
 			const board = await get(Board.contract, { workspace, thing });
 			const waiting = Promise.withResolvers<Context>();
@@ -263,8 +255,9 @@ describe("the connected app's catalog", () => {
 			t.mock.method(ctx, "get", async (...args: Parameters<typeof get>) =>
 				args[0] === Board.contract ? board : get(...args),
 			);
-			const read = entries.get(agentTool(Board.name, "title"))!.call({ thing });
-			const denied = assert.rejects(read, /unavailable/);
+			const call = await resolveTool(scope, agentTool(Board.name, "title"), { thing }, ctx);
+			assert.ok(call);
+			const denied = assert.rejects(call.run(), /unavailable/);
 			const pending = await waiting.promise;
 			await store.rename({ thing, name: "Still readable" }, context);
 			assert.equal(pending.abortSignal?.aborted, false);
@@ -282,9 +275,9 @@ describe("the connected app's catalog", () => {
 		const middle = { workspace: via, name: "Via" };
 		const last = { workspace: end, name: "Destination" };
 		const first = { ...root, kind: TestArea.name, role: editor, path: [root] };
-		await asApp({ descendants: true }, async (tools) => {
-			const list = (await tools()).get(ws("workspaces"))!;
-			assert.deepEqual(await list.call({}), {
+		await asApp({ descendants: true }, async (scope, ctx) => {
+			const list = async () => (await resolveTool(scope, ws("workspaces"), {}, ctx))?.run();
+			assert.deepEqual(await list(), {
 				workspaces: [
 					first,
 					{ ...middle, kind: TestArea.name, role: "viewer", path: [root, middle] },
@@ -292,7 +285,7 @@ describe("the connected app's catalog", () => {
 				],
 			});
 			await setRole(via, "none");
-			assert.deepEqual(await list.call({}), { workspaces: [first] });
+			assert.deepEqual(await list(), { workspaces: [first] });
 		});
 	});
 });

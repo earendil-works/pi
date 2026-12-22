@@ -1,10 +1,12 @@
 // HTTP and authentication live together. Only an app bearer on this plugin's POST route can act for its person.
 import {
+	type Ctx,
 	collectedByKey,
 	contribute,
 	defineFacet,
 	forbidden,
 	type PersonId,
+	type Reference,
 	reportError,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
@@ -18,9 +20,9 @@ import {
 } from "@earendil-works/pi-roam/v1/server";
 import { AppAccess, holdScope, serveConnectedApps } from "./apps.ts";
 import { builtins } from "./builtins.ts";
-import { catalog } from "./catalog.ts";
+import type { Call, Scope } from "./catalog.ts";
 import { McpThings } from "./contract.server.ts";
-import type { ConnectedApp } from "./contract.ts";
+import type { AppId, ConnectedApp } from "./contract.ts";
 import { roamMcpPlugin } from "./plugin.ts";
 import { respond } from "./protocol.ts";
 import { AppStore, serveAppStore } from "./store.ts";
@@ -54,6 +56,29 @@ export default defineFacet((host, self) => {
 			authorized.set(request, access);
 			return { kind: "person", ...person };
 		});
+
+		async function authorize(
+			app: ConnectedApp,
+			at: WorkspaceId,
+			permission: Reference<typeof AppAccess>,
+			ctx: Ctx,
+		): Promise<Scope> {
+			const held = await holdScope(app, at, ctx);
+			const registry = { registrations: registered.value, kinds: kinds.value };
+			const check = () => {
+				if (
+					permission.state.value.kind !== "live" ||
+					!permission.allowed.value ||
+					registry.registrations !== registered.value ||
+					registry.kinds !== kinds.value
+				)
+					throw forbidden("roam-mcp: authorization changed");
+				held.check();
+			};
+			const sources = [permission.state, permission.allowed, registered, kinds, ...held.sources];
+			return { ...held, registry, check, sources };
+		}
+
 		const post: HttpRoute = async (request, ctx) => {
 			const access = authorized.get(request);
 			if (!access || ctx.principal?.kind !== "person" || ctx.principal.person !== access.person)
@@ -69,39 +94,8 @@ export default defineFacet((host, self) => {
 			return respond(
 				request,
 				ctx,
-				async (requested, thing) => {
-					const held = await holdScope(app, at, ctx);
-					const registry = { registrations: registered.value, kinds: kinds.value };
-					const check = () => {
-						if (
-							permission.state.value.kind !== "live" ||
-							!permission.allowed.value ||
-							registry.registrations !== registered.value ||
-							registry.kinds !== kinds.value
-						)
-							throw forbidden("roam-mcp: authorization changed");
-						held.check();
-					};
-					const sources = [permission.state, permission.allowed, registered, kinds, ...held.sources];
-					return catalog({ ...held, registry, check, sources }, ctx, requested, thing);
-				},
-				async (entry, input) => {
-					// Record the app (not arguments or results) and recheck revocation in one transaction.
-					const action = await store.start({ ...who, workspace: at, tool: entry.tool.name }, ctx);
-					let outcome: "completed" | "failed" = "failed";
-					try {
-						const result = await entry.call(input);
-						outcome = "completed";
-						return result;
-					} finally {
-						// Don't tell the client to retry a successful mutation if the activity update fails.
-						try {
-							await store.finish({ action, outcome }, ctx);
-						} catch {
-							if (!ctx.abortSignal?.aborted) reportError("roam-mcp", "Could not finish app activity", ctx);
-						}
-					}
-				},
+				() => authorize(app, at, permission, ctx),
+				(call) => executeWithActivity(store, { ...who, workspace: at }, call, ctx),
 			);
 		};
 		const noStream: HttpRoute = async () => ({ kind: "error", status: 405, headers: { Allow: "POST" } });
@@ -123,4 +117,27 @@ function credential(request: HttpRequest) {
 	if (request.path !== (workspace === undefined ? path : roamMcpPlugin.route(`mcp/${encodeURIComponent(workspace)}`)))
 		return;
 	return /^Bearer (pr_mcp_[A-Za-z0-9_-]+)$/i.exec(request.headers.get("authorization") ?? "")?.[1];
+}
+
+// Recheck revocation and record the app (never its arguments or results) in one transaction before dispatch.
+async function executeWithActivity(
+	store: Reference<typeof AppStore>,
+	target: { person: PersonId; app: AppId; workspace: WorkspaceId },
+	call: Call,
+	ctx: Ctx,
+) {
+	const action = await store.start({ ...target, tool: call.name }, ctx);
+	let outcome: "completed" | "failed" = "failed";
+	try {
+		const result = await call.run();
+		outcome = "completed";
+		return result;
+	} finally {
+		// Don't tell the client to retry a successful mutation if the activity update fails.
+		try {
+			await store.finish({ action, outcome }, ctx);
+		} catch {
+			if (!ctx.abortSignal?.aborted) reportError("roam-mcp", "Could not finish app activity", ctx);
+		}
+	}
 }

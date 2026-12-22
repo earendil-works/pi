@@ -26,7 +26,7 @@ import {
 import { memo, useCallback, useRef } from "react";
 import { ConnectSheet, serverUrl } from "./connect-sheet.tsx";
 import styles from "./connected-apps.module.css";
-import { type AppAction, type AppId, type ConnectedApp, ConnectedApps } from "./contract.ts";
+import { type AppAction, type AppId, type ConnectedApp, ConnectedApps, IDLE_DAYS } from "./contract.ts";
 import { messages } from "./messages.ts";
 
 const READ = ["apps", "activity", "owner", "allowGuests"] as const;
@@ -73,7 +73,7 @@ function Section({ mine }: { readonly mine: Mine }) {
 	);
 	return (
 		<Stack align="stretch" className={styles.section} gap="xSmall">
-			<RowNote>{t(allowed ? "intro" : "paused")}</RowNote>
+			<RowNote>{allowed ? t("intro", IDLE_DAYS) : t("paused")}</RowNote>
 			{allowed && !secure && <RowNote>{t("direct")}</RowNote>}
 			<section>
 				<RowHeading>

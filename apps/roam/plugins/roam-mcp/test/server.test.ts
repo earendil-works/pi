@@ -13,6 +13,7 @@ import {
 	type Rung,
 	SIGN_OUT_PATH,
 	until,
+	Workspace,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { BoardKind } from "@earendil-works/pi-roam/v1/canvas";
@@ -27,15 +28,15 @@ import {
 	owner,
 	Place,
 	person,
+	refused,
 	TEST_PLACES,
 	type TestServer,
 	type TestThings,
 	testServer,
 	thingsStore,
+	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import { BY } from "../../../test/things/kind-server.ts";
-import { eventually } from "../../../test/until.ts";
-import { AppAccess, holdScope } from "../apps.ts";
 import { type AppGrant, ConnectedApps } from "../contract.ts";
 
 const ws = "pi__things__workspace__";
@@ -53,9 +54,11 @@ async function settings(me: PiRoamPrincipal) {
 	const page = await server.client(me, ctx);
 	return page.get(ConnectedApps, {}, ctx);
 }
+
 function grant(workspace: WorkspaceId, role: Rung = "viewer", options: Partial<AppGrant> = {}): AppGrant {
 	return { workspace, label: "Reader", role, readOnly: false, descendants: false, ...options };
 }
+
 function post(
 	token: string,
 	url = base,
@@ -104,14 +107,20 @@ async function connect(
 	assert.equal(result.serverInfo.name, "pi-roam");
 	return client;
 }
+
 async function names(client: McpClient) {
 	return (await client.listTools()).map((tool) => tool.name);
 }
+
 async function roleAt(workspace: WorkspaceId, role: Rung) {
 	const me = await person(server, { name: "Reader", in: [workspace], role }, ctx);
 	const party = { kind: "person", person: me.person } as const;
+	const page = await server.client(me, ctx);
+	const mine = await page.get(ConnectedApps, {}, ctx);
+	const { token } = await mine.connect(grant(workspace, role), ctx);
 	return {
-		token: (await (await settings(me)).connect(grant(workspace, role), ctx)).token,
+		page,
+		token,
 		grant: (role: Role) => store.setRole({ workspace, party, role, source: { kind: "manual" }, by: BY }, ctx),
 		party,
 	};
@@ -142,16 +151,7 @@ after(async () => {
 });
 
 describe("Roam MCP", () => {
-	it("refuses anonymous requests, Roam sign-ins and foreign origins", async () => {
-		for (const token of ["", "Bearer bad", `Bearer ${server.token(await owner(server, ctx))}`]) {
-			const rejected = await fetch(base, { method: "POST", headers: { authorization: token } });
-			assert.equal(rejected.status, 401);
-		}
-		const { token } = await controls.connect(grant(store.pi), ctx);
-		const rejected = await post(token, base, undefined, { origin: "https://other.example" });
-		assert.equal(rejected.status, 403);
-	});
-	it("an app is not a device sign-in, and an invited viewer can only connect with owner approval", async (t) => {
+	it("keeps app and sign-in credentials separate and enforces guest policy", async (t) => {
 		await controls.setAllowGuests({ allow: false }, ctx);
 		t.after(() => controls.setAllowGuests({ allow: true }, ctx));
 		const workspace = await place("Team");
@@ -170,22 +170,13 @@ describe("Roam MCP", () => {
 		assert.equal((await post(signIn)).status, 401);
 		const invited = (await store.persons(ctx)).find((row) => row.name === "MCP reader")!;
 		const mine = await settings({ kind: "person", person: invited.person, name: invited.name });
-		assert.equal(controls.owner.value, true);
-		assert.equal(mine.owner.value, false);
-		assert.equal(mine.allowGuests.value, false);
-		await assert.rejects(mine.setAllowGuests({ allow: true }, ctx));
-		await assert.rejects(mine.connect(grant(workspace), ctx));
+		await refused(mine.setAllowGuests({ allow: true }, ctx));
+		await refused(mine.connect(grant(workspace), ctx));
 		await controls.setAllowGuests({ allow: true }, ctx);
 		await until(mine.allowGuests, Boolean, ctx);
-		await assert.rejects(mine.connect(grant(workspace, "editor"), ctx));
-		await assert.rejects(mine.connect(grant(store.pi), ctx));
+		await refused(mine.connect(grant(workspace, "editor"), ctx));
+		await refused(mine.connect(grant(store.pi), ctx));
 		const { token } = await mine.connect(grant(workspace), ctx);
-		const client = await connect(t, token);
-		const { workspaces } = await call(client, `${ws}workspaces`);
-		assert.deepEqual(
-			(workspaces as { workspace: string }[]).map((row) => row.workspace),
-			[workspace],
-		);
 		assert.equal((await post(token, new URL(SIGN_OUT_PATH, base).href)).status, 401);
 		const headers = { authorization: `Bearer ${signIn}` };
 		const ended = await fetch(new URL(SIGN_OUT_PATH, base), { method: "POST", headers });
@@ -201,6 +192,7 @@ describe("Roam MCP", () => {
 		await controls.setAllowGuests({ allow: true }, ctx);
 		assert.equal((await post(token)).status, 401);
 	});
+
 	it("limits even the owner's apps to the chosen scope, including after a move", async (t) => {
 		const workspace = await place("Chosen");
 		const child = await place("Child", workspace);
@@ -209,10 +201,10 @@ describe("Roam MCP", () => {
 		const exact = await controls.connect(grant(workspace, "admin"), ctx);
 		assert.equal((await post(exact.token, `${base}/${child}`)).status, 403);
 		const root = await connect(t, exact.token);
-		const listed = await root.callTool(`${ws}workspaces`);
-		assert.ok(!JSON.stringify(listed).includes(child));
-		assert.ok(!JSON.stringify(listed).includes(store.pi));
-		assert.ok(!(await names(root)).includes(`${ws}make_workspace`));
+		const selected = { workspace, name: "Chosen" };
+		assert.deepEqual(await call(root, `${ws}workspaces`), {
+			workspaces: [{ ...selected, kind: Place.name, role: "admin", path: [selected] }],
+		});
 		const tree = await controls.connect(grant(workspace, "viewer", { descendants: true }), ctx);
 		const under = await connect(t, tree.token, child);
 		const read = () => call(under, `${doc}read`, { thing: note });
@@ -225,51 +217,60 @@ describe("Roam MCP", () => {
 		await assert.rejects(read(), /Workspace unavailable/);
 		await assert.rejects(under.listTools(), /Workspace unavailable/);
 	});
-	it("invalidates held rights during a pending call, even if the person stays an Editor at the target", async () => {
-		const workspace = await place("Delegation root");
-		const child = await place("Still shared", workspace);
-		const elsewhere = await place("Other root");
-		const principal = await person(
-			server,
-			{ name: "Editor", in: [workspace, child, elsewhere], role: "editor" },
-			ctx,
-		);
-		const mine = await settings(principal);
-		const scope = grant(workspace, "editor", { descendants: true });
-		await mine.connect(scope, ctx);
-		const {
-			rows: [{ app }],
-		} = await until(mine.apps, () => true, ctx);
-		const { person: who } = principal;
-		await server.host.root(
-			async (root) => {
-				const active = await root.get(AppAccess, { person: who, app });
-				assert.equal(active.allowed.value, true);
-				const held = await holdScope(scope, child, root);
-				held.check();
-				await store.setRole(
-					{ workspace, party: { kind: "person", person: who }, role: "viewer", source: BY, by: BY },
-					ctx,
+
+	it(
+		"withholds a pending read if the path, role ceiling or app changes during the call",
+		{ timeout: 15000 },
+		async (t) => {
+			const workspace = await place("Delegation root");
+			const child = await place("Still shared", workspace);
+			const elsewhere = await place("Other root");
+			const me = await person(server, { name: "Editor", in: [workspace, child, elsewhere], role: "editor" }, ctx);
+			const mine = await settings(me);
+			const { token } = await mine.connect(grant(workspace, "editor", { descendants: true }), ctx);
+			const reader = await connect(t, token, child);
+			const writer = await connect(t, (await controls.connect(grant(child, "admin"), ctx)).token);
+			const { thing } = await call(writer, `${counter}make`, { name: "Count", input: {} });
+			const waitFor = (minimum: number) => reader.callTool(`${counter}wait_for`, { thing, args: { minimum } });
+			assert.deepEqual((await waitFor(0)).structuredContent, { value: 0 });
+			// A second app releases the read only after the change. The person keeps Editor at the child throughout.
+			async function interrupt(minimum: number, change: () => Promise<unknown>) {
+				const pending = waitFor(minimum);
+				await until(
+					mine.activity,
+					({ rows }) => rows[0]?.outcome === "started",
+					within("pending read started", ctx),
 				);
-				assert.throws(held.check);
-				const reduced = await holdScope(scope, child, root);
-				assert.equal(reduced.grant.role, "viewer");
-				await store.moveWorkspace({ workspace: child, parent: workspace, to: elsewhere }, ctx);
-				assert.throws(reduced.check);
-				await mine.revoke({ app }, ctx);
-				assert.equal(active.allowed.value, false);
-			},
-			ctx,
-			{ principal },
-		);
-	});
+				await change();
+				await call(writer, `${counter}increment`, { thing });
+				const result = await pending;
+				assert.equal(result.isError, true, `pending read ${minimum} must not return data after access changes`);
+				assert.equal(result.structuredContent, undefined);
+			}
+			const party = { kind: "person", person: me.person } as const;
+			await interrupt(1, () => store.setRole({ workspace, party, role: "viewer", source: BY, by: BY }, ctx));
+			await assert.rejects(reader.callTool(`${counter}increment`, { thing }), /unavailable tool/);
+			await interrupt(2, () => store.moveWorkspace({ workspace: child, parent: workspace, to: elsewhere }, ctx));
+			await store.moveWorkspace({ workspace: child, parent: elsewhere, to: workspace }, ctx);
+			const {
+				rows: [app],
+			} = await until(mine.apps, ({ rows }) => rows.length === 1, ctx);
+			await interrupt(3, () => mine.revoke({ app: app.app }, ctx));
+		},
+	);
+
 	it("blocks Viewer-writable widget state in read-only apps and excludes agent-only source reads", async (t) => {
 		const workspace = await place("Widgets");
 		const writer = await connect(t, (await roleAt(workspace, "editor")).token);
 		const { thing } = await call(writer, `${widget}make`, { name: "Cart", input: { html: "<p>Cart</p>" } });
 		const locked = await controls.connect(grant(workspace, "admin", { readOnly: true }), ctx);
 		const reader = await connect(t, locked.token);
-		assert.ok((await reader.listTools()).every((tool) => tool.annotations?.readOnlyHint));
+		const readable = await reader.listTools();
+		assert.ok(readable.some((tool) => tool.name === `${widget}state`));
+		assert.ok(
+			readable.every((tool) => tool.annotations?.readOnlyHint === true),
+			"no writes in a read-only catalog",
+		);
 		const change = (client: McpClient) =>
 			client.callTool(`${widget}change_state`, { thing, args: { ops: [["s", ["items"], 3]] } });
 		await assert.rejects(change(reader), /unavailable tool/);
@@ -284,11 +285,12 @@ describe("Roam MCP", () => {
 			value: { revision: 1, value: { items: 3 } },
 		});
 	});
+
 	it("keeps apps and activity personal and revokes just the selected client", async (t) => {
 		const workspace = await place("Activity");
 		const me = await person(server, { name: "Author", in: [workspace], role: "editor" }, ctx);
 		const mine = await settings(me);
-		await assert.rejects(mine.connect(grant(workspace, "editor", { label: "  " }), ctx));
+		await refused(mine.connect(grant(workspace, "editor", { label: "  " }), ctx), "invalid");
 		const a = await mine.connect(grant(workspace, "editor", { label: "Editor" }), ctx);
 		const b = await mine.connect(grant(workspace, "viewer", { label: "Reviewer", readOnly: true }), ctx);
 		const first = await connect(t, a.token);
@@ -300,42 +302,63 @@ describe("Roam MCP", () => {
 		});
 		const read = () => call(second, `${doc}read`, { thing });
 		assert.deepEqual(await read(), { value: { markdown: "Sensitive content" } });
+		// Invalid input is rejected before dispatch. A valid edit that conflicts is a failed operation.
+		await assert.rejects(first.callTool(`${doc}write`, { thing, args: { markdown: 42 } }), /Invalid params/);
+		await assert.rejects(second.callTool(`${doc}write`, { thing, args: { markdown: "Denied" } }), /unavailable tool/);
 		const failed = await first.callTool(`${doc}edit`, {
 			thing,
 			args: { edits: [{ old: "Sensitive conflict", new: "!" }] },
 		});
 		assert.equal(failed.isError, true);
-		const apps = await until(mine.apps, () => true, ctx);
-		assert.equal(apps.rows.length, 2);
+		const apps = await until(mine.apps, ({ rows }) => rows.length === 2, ctx);
 		const editor = apps.rows.find((row) => row.label === "Editor")!;
+		const reviewer = apps.rows.find((row) => row.label === "Reviewer")!;
 		assert.ok(editor.lastUsedAt > 0);
+		// Check all public fields. A rejected write must not add an entry; no arguments, results or secrets.
 		const actions = await until(mine.activity, () => true, ctx);
+		const expected = (app: typeof editor, tool: string, outcome = "completed") => ({
+			app: app.app,
+			label: app.label,
+			workspace,
+			tool,
+			outcome,
+		});
 		assert.deepEqual(
-			actions.rows.map(({ tool, label, outcome }) => [tool, label, outcome]),
-			[
-				[`${doc}edit`, "Editor", "failed"],
-				[`${doc}read`, "Reviewer", "completed"],
-				[command, "Editor", "completed"],
-			],
+			actions.rows.map(({ action, at, ...details }) => details),
+			[expected(editor, `${doc}edit`, "failed"), expected(reviewer, `${doc}read`), expected(editor, command)],
+			"record only dispatched calls, attributed to the right app without their content",
 		);
-		const visible = JSON.stringify([apps, actions]);
-		for (const secret of ["hash", a.token, b.token, "Sensitive"]) assert.ok(!visible.includes(secret));
 		assert.ok(!(await until(controls.activity, () => true, ctx)).rows.some((row) => row.app === editor.app));
 		assert.ok(!(await until(controls.apps, () => true, ctx)).rows.some((row) => row.app === editor.app));
 		assert.equal(await mine.revoke({ app: editor.app }, ctx), true);
 		assert.equal((await post(a.token)).status, 401);
-		assert.equal((await post(b.token)).status, 200);
 		assert.deepEqual(await read(), { value: { markdown: "Sensitive content" } });
 		assert.equal((await until(mine.apps, () => true, ctx)).rows.length, 1);
 		assert.equal((await until(mine.activity, () => true, ctx)).rows.length, 4);
 	});
-	it("distinguishes side-effect-free methods from writes for noninteractive clients", async (t) => {
-		const workspace = await place("Tool hints");
+
+	it("uses live grants and marks only reads as side-effect-free", async (t) => {
+		const workspace = await place("Studio");
+		const thing = await store.make({ workspace, kind: BoardKind.name, name: "Board", input: {}, by: BY }, ctx);
 		await documentAt(workspace, "Plan", "Draft");
-		await store.make({ workspace, kind: BoardKind.name, name: "Sketch", input: {}, by: BY }, ctx);
-		const client = await connect(t, (await roleAt(workspace, "admin")).token, workspace);
+		const { token, grant } = await roleAt(workspace, "admin");
+		await grant("viewer");
+		const client = await connect(t, token, workspace);
 		const tools = await client.listTools();
-		const hints = new Map(tools.map((tool) => [tool.name, tool.annotations?.readOnlyHint]));
+		const items = tools.find((tool) => tool.name === `${board}items`);
+		assert.ok(items?.outputSchema);
+		assert.deepEqual(await call(client, `${board}items`, { thing }), { value: { rows: [], moreAfter: false } });
+		assert.ok(!tools.some((tool) => tool.name === `${board}draw`));
+		await grant("participant");
+		const participant = await names(client);
+		assert.ok(participant.includes(`${board}draw`));
+		assert.ok(!participant.includes(`${ws}rename_thing`));
+		await grant("editor");
+		const editor = await names(client);
+		assert.ok(editor.includes(`${ws}rename_thing`));
+		assert.ok(!editor.includes(`${board}clear`));
+		await grant("admin");
+		const hints = new Map((await client.listTools()).map((tool) => [tool.name, tool.annotations?.readOnlyHint]));
 		for (const name of [`${ws}things`, `${doc}name`, `${doc}read`, `${board}items`, `${board}read`])
 			assert.equal(hints.get(name), true, name);
 		for (const name of [
@@ -347,30 +370,6 @@ describe("Roam MCP", () => {
 			`${board}clear`,
 		])
 			assert.equal(hints.get(name), false, name);
-	});
-	it("uses the current grants on every list and call, even on an already connected client", async (t) => {
-		const workspace = await place("Studio");
-		const thing = await store.make({ workspace, kind: BoardKind.name, name: "Board", input: {}, by: BY }, ctx);
-		const { token, grant } = await roleAt(workspace, "admin");
-		await grant("viewer");
-		const client = await connect(t, token, workspace);
-		const tools = await client.listTools();
-		const items = tools.find((tool) => tool.name === `${board}items`);
-		assert.ok(items?.outputSchema);
-		assert.deepEqual(await call(client, `${board}items`, { thing }), {
-			value: { rows: [], moreAfter: false },
-		});
-		assert.ok(!tools.some((tool) => tool.name === `${board}draw`));
-		await grant("participant");
-		const participant = await names(client);
-		assert.ok(participant.includes(`${board}draw`));
-		assert.ok(!participant.includes(`${ws}rename_thing`));
-		await grant("editor");
-		const editor = await names(client);
-		assert.ok(editor.includes(`${ws}rename_thing`));
-		assert.ok(!editor.includes(`${board}clear`));
-		await grant("admin");
-		assert.ok((await names(client)).includes(`${board}clear`));
 		assert.deepEqual(await call(client, `${board}clear`, { thing }), { value: null });
 		await grant("viewer");
 		await assert.rejects(client.callTool(`${board}clear`, { thing }), /unavailable tool/);
@@ -381,6 +380,7 @@ describe("Roam MCP", () => {
 		await grant("viewer");
 		assert.ok((await names(client)).includes(`${board}items`));
 	});
+
 	it("does not borrow a write grant from another document and reads the latest committed text", async (t) => {
 		const workspace = await place("Notes");
 		const a = await documentAt(workspace, "Shared", "draft");
@@ -398,18 +398,11 @@ describe("Roam MCP", () => {
 		assert.ok((await names(client)).includes(`${doc}write`));
 		const updated = { value: { markdown: "updated on the page" } };
 		assert.deepEqual(await read(a), updated);
-		assert.deepEqual(await call(client, `${doc}read`, { thing: a }), updated);
 		await assert.rejects(client.callTool(`${doc}write`, { thing: a }), /Invalid params/);
 		await assert.rejects(write(b), /unavailable tool/);
 		assert.deepEqual(await read(b), { value: { markdown: "draft" } });
 		assert.deepEqual((await write(a)).structuredContent, { value: null });
 		assert.deepEqual(await open.readText!({}, ctx), { markdown: "final" });
-		assert.deepEqual(await read(a), { value: { markdown: "final" } });
-		await assert.rejects(client.callTool(`${doc}write`, { thing: a, args: { markdown: 42 } }), /Invalid params/);
-		assert.equal(
-			(await client.callTool(`${doc}edit`, { thing: a, args: { edits: [{ old: "draft", new: "wrong" }] } })).isError,
-			true,
-		);
 		assert.deepEqual(await read(a), { value: { markdown: "final" } });
 	});
 
@@ -417,69 +410,76 @@ describe("Roam MCP", () => {
 		const workspace = await place("Projects");
 		const { token } = await controls.connect(grant(workspace, "admin", { descendants: true }), ctx);
 		const client = await connect(t, token);
-		const tools = await names(client);
 		const input = { name: "Plan", input: { markdown: "First" } };
-		for (const name of [
-			"make_workspace",
-			"set_name",
-			"set_private",
-			"make_thing",
-			"archive_workspace",
-			"remove_workspace",
-		]) {
-			assert.ok(!tools.includes(ws + name));
-			await assert.rejects(client.callTool(ws + name, { kind: DocumentKind.name, ...input }), /unavailable tool/);
-		}
+		const workspaceTools = async () =>
+			(await names(client))
+				.filter((tool) => tool.startsWith(ws))
+				.map((tool) => tool.slice(ws.length))
+				.sort();
+		assert.deepEqual(await workspaceTools(), ["things", "workspaces"]);
+		await assert.rejects(
+			client.callTool(`${ws}make_thing`, { kind: DocumentKind.name, ...input }),
+			/unavailable tool/,
+		);
+		await assert.rejects(client.callTool(`${ws}set_name`, { name: "No" }), /unavailable tool/);
 		await assert.rejects(client.callTool("pi__mcp__server__make", input), /unavailable tool/);
 		const { thing } = await call(client, `${doc}make`, input);
 		await call(client, `${ws}rename_thing`, { thing, name: "New plan" });
 		assert.deepEqual(await call(client, `${doc}name`, { thing }), { value: "New plan" });
-		const { things } = await call(client, `${ws}things`);
-		assert.ok((things as { thing: string }[]).some((row) => row.thing === thing));
+		assert.deepEqual(await workspaceTools(), ["remove_thing", "rename_thing", "things", "workspaces"]);
 		await call(client, `${ws}remove_thing`, { thing });
 		await assert.rejects(client.callTool(`${doc}name`, { thing }), /unavailable tool/);
 	});
-	it("follows contributed state and withdraws tools while their plugin is off", async (t) => {
-		const client = await connect(t, (await roleAt(await place("Counter"), "editor")).token);
-		const { thing } = await call(client, `${counter}make`, { name: "Days", input: {} });
-		const read = () => call(client, `${counter}count`, { thing });
-		assert.deepEqual(await read(), { value: 0 });
-		await call(client, `${counter}increment`, { thing });
-		assert.deepEqual(await read(), { value: 1 });
-		await switchPlugin("roam-test-counter", false);
-		try {
-			assert.ok(!(await names(client)).some((name) => name.startsWith(counter)));
-			await assert.rejects(read(), /unavailable tool/);
-		} finally {
-			await switchPlugin("roam-test-counter", true);
-		}
-		assert.deepEqual(await read(), { value: 1 });
-	});
-	it("withdraws a registered maker and its existing things when device policy blocks their kind", async (t) => {
-		const client = await connect(t, (await roleAt(await place("Device policy"), "admin")).token);
-		const { thing } = await call(client, `${counter}make`, { name: "Restricted", input: {} });
-		const read = () => call(client, `${counter}count`, { thing });
-		assert.deepEqual(await read(), { value: 0 });
-		const policy = (kinds: object) => writeFile(join(admin, "pi.json"), JSON.stringify({ kinds }), { mode: 0o600 });
-		try {
-			await policy({ "roam-test-counter.counter": { make: "none" } });
-			await eventually(
-				() => names(client),
-				(tools) => !tools.some((tool) => tool.startsWith(counter)),
-			);
-			await assert.rejects(read(), /unavailable tool/);
-			await assert.rejects(client.callTool(`${counter}make`, { name: "Denied", input: {} }), /unavailable tool/);
-		} finally {
-			await policy({});
-		}
-		await eventually(
-			() => names(client),
-			(tools) => tools.includes(`${counter}count`),
-		);
-		assert.deepEqual(await read(), { value: 0 });
-	});
-	it("refuses URL parameters, unsupported transports and mismatched protocol headers", async () => {
-		const { token } = await roleAt(await place("Transport"), "viewer");
+
+	// Both withdrawal paths must hide new tools and reject previously discovered calls.
+	const counterKind = "roam-test-counter.counter";
+	const availability = {
+		plugin: (on: boolean) => switchPlugin("roam-test-counter", on),
+		"device policy": (on: boolean) => {
+			const kinds = on ? {} : { [counterKind]: { make: "none" } };
+			return writeFile(join(admin, "pi.json"), JSON.stringify({ kinds }), { mode: 0o600 });
+		},
+	};
+	for (const [source, enable] of Object.entries(availability)) {
+		it(`withdraws the counter and its maker via ${source}, then restores its current state`, async (t) => {
+			const workspace = await place(source);
+			const { token, page } = await roleAt(workspace, "editor");
+			const here = await page.get(Workspace, { workspace }, ctx);
+			t.after(() => here.release());
+			// Wait for Roam's own offer to change. Polling MCP would hide transient failures and repeat requests.
+			async function setAvailable(on: boolean) {
+				await enable(on);
+				await until(
+					here.makes!,
+					(kinds) => kinds.some((kind) => kind === counterKind) === on,
+					within(`${source}: counter available = ${on}`, ctx),
+				);
+			}
+			const client = await connect(t, token);
+			const make = () => call(client, `${counter}make`, { name: "Days", input: {} });
+			const { thing } = await make();
+			const read = () => call(client, `${counter}count`, { thing });
+			assert.deepEqual(await read(), { value: 0 });
+			await call(client, `${counter}increment`, { thing });
+			assert.deepEqual(await read(), { value: 1 });
+			try {
+				await setAvailable(false);
+				assert.ok(!(await names(client)).some((tool) => tool.startsWith(counter)));
+				await assert.rejects(read(), /unavailable tool/);
+				await assert.rejects(make(), /unavailable tool/);
+			} finally {
+				await setAvailable(true);
+			}
+			assert.ok((await names(client)).includes(`${counter}count`));
+			assert.deepEqual(await read(), { value: 1 });
+		});
+	}
+
+	it("requires an authenticated JSON POST with a trusted origin and supported protocol", async () => {
+		assert.equal((await fetch(base, { method: "POST" })).status, 401);
+		assert.equal((await post("pr_mcp_bad")).status, 401);
+		const { token } = await controls.connect(grant(store.pi), ctx);
+		assert.equal((await post(token, base, undefined, { origin: "https://other.example" })).status, 403);
 		const auth = { authorization: `Bearer ${token}` };
 		const get = await fetch(base, { headers: auth });
 		assert.equal(get.status, 405);
@@ -492,9 +492,8 @@ describe("Roam MCP", () => {
 		}
 	});
 
-	it("rejects missing metadata and unsupported revisions before dispatch", async (t) => {
+	it("does not dispatch malformed, unsupported or notification-only requests", async (t) => {
 		const { token } = await roleAt(await place("Malformed requests"), "editor");
-		const clientApp = await connect(t, token);
 		const send = async (method: string, params: unknown, extra?: Record<string, string>) => {
 			const response = await post(token, base, { jsonrpc: "2.0", id: 1, method, params }, extra);
 			const reply = (await response.json()) as { error?: { code: number } };
@@ -505,9 +504,9 @@ describe("Roam MCP", () => {
 			-32602,
 		);
 		const name = `${doc}make`;
-		const call = { name, arguments: { name: "Must not be created", input: {} } };
+		const params = { name, arguments: { name: "Must not be created", input: {} } };
 		const revision = "io.modelcontextprotocol/protocolVersion";
-		assert.equal(await send("tools/call", { ...call, _meta: { [revision]: "unknown" } }), -32022);
+		assert.equal(await send("tools/call", { ...params, _meta: { [revision]: "unknown" } }), -32022);
 		const headers = {
 			"mcp-protocol-version": STATELESS_PROTOCOL_VERSION,
 			"mcp-method": "tools/call",
@@ -515,35 +514,19 @@ describe("Roam MCP", () => {
 		};
 		const client = "io.modelcontextprotocol/clientInfo";
 		const capabilities = "io.modelcontextprotocol/clientCapabilities";
-		for (const data of [
-			{},
-			{ [client]: { name: "reader", version: "1" } },
-			{ [capabilities]: {}, [client]: { name: "reader" } },
+		const meta = { [revision]: STATELESS_PROTOCOL_VERSION };
+		for (const _meta of [
+			{ ...meta, [client]: { name: "reader", version: "1" } },
+			{ ...meta, [capabilities]: {}, [client]: { name: "reader" } },
 		]) {
-			assert.equal(
-				await send("tools/call", { ...call, _meta: { [revision]: STATELESS_PROTOCOL_VERSION, ...data } }, headers),
-				-32602,
-			);
+			assert.equal(await send("tools/call", { ...params, _meta }, headers), -32602);
 		}
-		assert.ok(!(await names(clientApp)).includes(`${doc}read`));
-	});
-	it("never dispatches a notification and refuses malformed calls", async (t) => {
-		const { token } = await roleAt(await place("Wire"), "editor");
-		const notification = await post(token, base, {
-			jsonrpc: "2.0",
-			method: "tools/call",
-			params: { name: `${doc}make`, arguments: { name: "Must not be created", input: {} } },
-		});
+		const notification = await post(token, base, { jsonrpc: "2.0", method: "tools/call", params });
 		assert.equal(notification.status, 202);
 		assert.equal(await notification.text(), "");
 		assert.deepEqual(await call(await connect(t, token), `${ws}things`), { things: [] });
 		assert.equal((await post(token, base, "{")).status, 400);
-		const unknown = await post(token, base, { jsonrpc: "2.0", id: 1, method: "unlisted" });
-		assert.deepEqual(await unknown.json(), {
-			jsonrpc: "2.0",
-			id: 1,
-			error: { code: -32601, message: "Method not found" },
-		});
+		assert.equal(await send("unlisted", {}), -32601);
 	});
 
 	it("keeps data across restart and withdraws the endpoint when switched off", async (t) => {
@@ -553,8 +536,6 @@ describe("Roam MCP", () => {
 		assert.deepEqual(server.errors, []);
 		server = await server.restart(ctx);
 		base = `http://127.0.0.1:${server.port}/x/pi.roam-mcp/mcp`;
-		store = await thingsStore(server.host, ctx);
-
 		const client = await connect(t, token, workspace);
 		assert.deepEqual(await call(client, `${doc}read`, { thing }), { value: { markdown: "Saved" } });
 		assert.ok(!(await names(client)).includes(`${doc}write`));

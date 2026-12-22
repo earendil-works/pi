@@ -10,8 +10,8 @@ export const catalog = {
 	locale: "es",
 	messages: {
 		connectedApps: "Apps conectadas",
-		intro: () =>
-			`Conecta un cliente MCP a un espacio de trabajo para que actúe en tu nombre. Nunca tendrá más permisos que tú. Los tokens caducan tras ${formatNumber(400)} días sin usarse.`,
+		intro: (days: number) =>
+			`Conecta un cliente MCP a un espacio de trabajo para que actúe en tu nombre. Nunca tendrá más permisos que tú. Los tokens caducan tras ${formatNumber(days)} días sin usarse.`,
 		yourApps: "Tus apps",
 		noApps: "No has conectado ninguna app.",
 		connectApp: "Conectar una app…",
@@ -21,8 +21,8 @@ export const catalog = {
 			"Si la opción está desactivada, solo los propietarios pueden conectar apps. Las apps que ya conectaron las personas invitadas quedan en pausa hasta que vuelvas a activar la opción.",
 		paused:
 			"Un propietario desactivó el acceso de las personas invitadas. Tus apps están en pausa, pero aún puedes revocar su acceso.",
-		appLimit: () =>
-			`Revoca el acceso de una app antes de conectar otra. Puedes tener hasta ${formatNumber(100)} apps conectadas.`,
+		appLimit: (limit: number) =>
+			`Revoca el acceso de una app antes de conectar otra. Puedes tener hasta ${formatNumber(limit)} apps conectadas.`,
 		connectTitle: "Conectar una app",
 		appName: "Nombre de la app",
 		workspace: "Espacio de trabajo",

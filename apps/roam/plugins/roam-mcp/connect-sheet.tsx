@@ -76,47 +76,48 @@ export function ConnectSheet({
 	);
 }
 
+const DEFAULTS = { role: viewer, readOnly: true, descendants: false } as const;
+
 function Grant({ connect, pending }: { readonly connect: (grant: AppGrant) => void; readonly pending: boolean }) {
 	const { t } = useMessages(messages);
 	const places = useRolePlaces(PI_WORKSPACE, {});
 	const [label, setLabel] = useState("");
-	const [workspace, setWorkspace] = useState<WorkspaceId>();
-	const [role, setRole] = useState<Rung>(viewer);
-	const [readOnly, setReadOnly] = useState(true);
-	const [descendants, setDescendants] = useState(false);
+	const [selection, select] = useState<Omit<AppGrant, "label">>();
 	const names = useNames();
+	const place =
+		places.kind === "ready" && selection
+			? places.rows.find((row) => row.workspace === selection.workspace)
+			: undefined;
+	const maximum = place?.role ?? viewer;
+	let grant = place && selection;
+	if (grant && !reaches(maximum, grant.role)) grant = { ...DEFAULTS, workspace: grant.workspace };
+	// Discard invalid choices, not just hide them until access returns. Never fall back to Global.
+	useLayoutEffect(() => {
+		if (selection !== grant) select(grant);
+	}, [selection, grant]);
+
 	if (places.kind === "loading") return null;
 	if (places.kind === "unavailable") return <NotAvailable />;
 	if (places.kind === "failed") return <ErrorLine text={places.error} />;
-
-	// Never silently choose a workspace, especially Global, if the one picked disappears.
-	const selected = places.rows.find((row) => row.workspace === workspace);
-	const maximum = selected?.role ?? viewer;
-	if (!reaches(maximum, role)) setRole(viewer);
-	const choose = (next: WorkspaceId | undefined) => {
-		if (next === workspace) return;
-		setWorkspace(next);
-		setRole(viewer);
-		setReadOnly(true);
-		setDescendants(false);
-	};
-	if (workspace && !selected) choose(undefined);
 	if (!places.rows.length) return <RowNote>{t("noWorkspaces")}</RowNote>;
+
+	const choose = (workspace: WorkspaceId) => {
+		if (workspace !== place?.workspace) select({ ...DEFAULTS, workspace });
+	};
 	const trigger = (
 		<Button data-mcp-workspaces="" disabled={pending} hierarchy="tertiary" iconEnd={<KeyboardArrowDownIcon />}>
-			<span className={styles.chosen}>
-				{selected ? names.place(selected.kind, selected.name) : t("chooseWorkspace")}
-			</span>
+			<span className={styles.chosen}>{place ? names.place(place.kind, place.name) : t("chooseWorkspace")}</span>
 		</Button>
 	);
 	const picker = (
 		<PickerShell title={t("workspace")} align="end" trigger={trigger}>
-			{(close) => <Places rows={places.rows} selected={workspace} choose={choose} close={close} />}
+			{(close) => <Places rows={places.rows} selected={place?.workspace} choose={choose} close={close} />}
 		</PickerShell>
 	);
+	const { role, readOnly, descendants } = grant ?? DEFAULTS;
 	const name = label.trim();
 	const submit = () => {
-		if (selected && name) connect({ label: name, workspace: selected.workspace, role, readOnly, descendants });
+		if (grant && name) connect({ ...grant, label: name });
 	};
 	return (
 		<Stack align="stretch" gap="medium">
@@ -138,10 +139,10 @@ function Grant({ connect, pending }: { readonly connect: (grant: AppGrant) => vo
 					}
 				/>
 				<ValueRow label={t("workspace")} control={picker} />
-				<PickRow
+				<PickRow<Rung>
 					data={{ "data-mcp-role": "" }}
 					label={t("role")}
-					onPick={setRole}
+					onPick={grant && ((role) => select({ ...grant, role }))}
 					options={RUNGS.filter((value) => reaches(maximum, value)).map((value) => ({ value, label: t(value) }))}
 					pending={pending}
 					presentation="dropdown"
@@ -151,7 +152,7 @@ function Grant({ connect, pending }: { readonly connect: (grant: AppGrant) => vo
 					data={{ "data-mcp-read-only": "" }}
 					checked={readOnly}
 					disabled={pending}
-					onChange={setReadOnly}
+					onChange={grant && ((readOnly) => select({ ...grant, readOnly }))}
 					label={t("readOnly")}
 					description={t("readOnlyHint")}
 				/>
@@ -159,14 +160,14 @@ function Grant({ connect, pending }: { readonly connect: (grant: AppGrant) => vo
 					data={{ "data-mcp-below": "" }}
 					checked={descendants}
 					disabled={pending}
-					onChange={setDescendants}
+					onChange={grant && ((descendants) => select({ ...grant, descendants }))}
 					label={t("descendants")}
 				/>
 			</RowList>
 			<Button
 				className={styles.submit}
 				data-mcp-grant=""
-				disabled={!selected || !name}
+				disabled={!grant || !name}
 				onClick={submit}
 				pending={pending}
 			>

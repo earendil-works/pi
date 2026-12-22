@@ -19,6 +19,12 @@ import { roamMcpPlugin } from "./plugin.ts";
 export type AppId = Brand<string, "pi.roam-mcp.app">;
 export const AppId = str<AppId>({ min: 1, max: 100 });
 
+/** Maximum active authorizations per person. */
+export const APPS_MAX = 100;
+
+/** Days without use before an app token expires. */
+export const IDLE_DAYS = 400;
+
 /** The limit on the name shown in personal settings and recent activity. */
 export const APP_NAME_MAX = 80;
 

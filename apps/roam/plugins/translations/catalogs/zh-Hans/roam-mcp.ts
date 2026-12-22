@@ -11,8 +11,8 @@ export const catalog = {
 	locale: "zh-Hans",
 	messages: {
 		connectedApps: "已连接的应用",
-		intro: () =>
-			`让 MCP 客户端以你的身份连接到工作区。客户端只能在你的权限范围内操作。Token 连续 ${formatNumber(400)} 天未使用就会过期。`,
+		intro: (days: number) =>
+			`让 MCP 客户端以你的身份连接到工作区。客户端只能在你的权限范围内操作。Token 连续 ${formatNumber(days)} 天未使用就会过期。`,
 		yourApps: "你的应用",
 		noApps: "你还没有连接任何应用。",
 		connectApp: "连接应用…",
@@ -20,7 +20,8 @@ export const catalog = {
 		allowGuests: "允许访客连接应用",
 		guestPolicy: "关闭后，只有所有者可以连接应用。访客已连接的应用将无法访问工作区，直到重新开启此设置。",
 		paused: "所有者已禁止访客连接应用。你的应用暂时无法访问工作区，但你仍可撤销其访问权限。",
-		appLimit: () => `请先撤销一个应用的访问权限，再连接其他应用。最多可连接 ${formatNumber(100)} 个应用。`,
+		appLimit: (limit: number) =>
+			`请先撤销一个应用的访问权限，再连接其他应用。最多可连接 ${formatNumber(limit)} 个应用。`,
 		connectTitle: "连接应用",
 		appName: "应用名称",
 		workspace: "工作区",

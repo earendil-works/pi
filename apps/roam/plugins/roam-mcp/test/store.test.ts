@@ -1,4 +1,5 @@
-// The credential store and its named query plans. Shared host: every case has its own people. A reload gets its own Pi.
+// The production AppStore on Chord and SQLite, without the HTTP layer (server.test.ts). Each case on the shared
+// host has its own people. A restart needs its own file; the cost case records SQLite's reads.
 
 import assert from "node:assert/strict";
 import { after, before, describe, it, type TestContext } from "node:test";
@@ -36,6 +37,7 @@ const grant = {
 	descendants: true,
 } as const;
 const target = { workspace: ids.workspace("child"), tool: "read" };
+const DAY = 24 * 60 * 60_000;
 
 let shared: World;
 let store: Reference<typeof AppStore>;
@@ -73,70 +75,91 @@ async function removePerson(w: World, person: PersonId) {
 }
 
 describe("an app credential", () => {
-	it("is not a device sign-in, needs its full secret and exposes no verifier", async (t) => {
+	it("only touches a verified app, on first use and at most once a minute, without exposing the verifier", async (t) => {
+		const createdAt = Date.now();
+		let now = createdAt;
+		t.mock.method(Date, "now", () => now);
 		const person = ids.person("reader");
 		const { token, row } = await issued(person);
-		assert.match(token, /^pr_mcp_[a-zA-Z0-9_-]+$/);
 		assert.equal(signInOf(token), undefined);
-		assert.deepEqual(row, { ...grant, app: row.app, createdAt: row.createdAt, lastUsedAt: NO_TIME });
-		const wrong = token.slice(0, -1) + (token.endsWith("A") ? "B" : "A");
-		for (const candidate of ["", row.app, `${row.app}.${token}`, wrong])
-			assert.equal(await store.authenticate({ token: candidate }, ctx), null);
-		let now = row.createdAt + 1000;
-		t.mock.method(Date, "now", () => now);
+		assert.deepEqual(row, { ...grant, app: row.app, createdAt, lastUsedAt: NO_TIME });
+
+		// A well-formed bearer with the right lookup key must not touch the app on a wrong secret.
+		const wrong = token.slice(0, -1) + (token.endsWith("A") ? "E" : "A");
+		assert.equal(await store.authenticate({ token: wrong }, ctx), null);
+		const key = { person, app: row.app };
+		assert.deepEqual((await store.apps.one.page(key, 1, ctx)).items, [row]);
+		now++;
 		const expected = { ...row, lastUsedAt: now };
 		assert.deepEqual(await store.authenticate({ token }, ctx), { person, app: expected });
-		now += 30_000;
+		now += 59_999;
+		assert.deepEqual((await store.authenticate({ token }, ctx))?.app, expected);
+		assert.deepEqual((await store.apps.one.page(key, 1, ctx)).items, [expected]);
+		now++;
 		await store.authenticate({ token }, ctx);
-		assert.deepEqual((await store.apps.ofPerson.page({ person }, 1, ctx)).items, [expected]);
-		now += 30_000;
-		assert.equal((await store.authenticate({ token }, ctx))?.app.lastUsedAt, now);
+		assert.equal((await store.apps.one.page(key, 1, ctx)).items[0]?.lastUsedAt, now);
 	});
 
-	it("allows at most 100 active apps per person, counting concurrent issues and freeing idle slots", async (t) => {
-		const person = ids.person("many");
-		const issue = () => store.issue({ person, ...grant }, ctx);
+	it("admits one contender for slot 100 and reclaims idle slots even when full", async (t) => {
 		let now = Date.now();
 		t.mock.method(Date, "now", () => now);
-		const tokens = await Promise.all(Array.from({ length: 99 }, issue));
-		const race = await Promise.allSettled([issue(), issue()]);
-		assert.equal(race.filter((r) => r.status === "fulfilled").length, 1);
-		await refused(issue(), "invalid", "appLimit");
+		const person = ids.person("many");
+		const issue = () => store.issue({ person, ...grant }, ctx);
+		const [used] = await Promise.all(Array.from({ length: 99 }, issue));
+		await refused(Promise.all([issue(), issue()]), "invalid", "appLimit");
+		assert.equal((await store.apps.ofPerson.page({ person }, 101, ctx)).items.length, 100);
 		await store.issue({ person: ids.person("another"), ...grant }, ctx);
-		const day = 24 * 60 * 60_000;
-		now += 399 * day;
-		assert.ok(await store.authenticate(tokens[0]!, ctx));
-		now += day;
-		assert.equal(await store.authenticate(tokens[1]!, ctx), null);
-		await issue();
-		assert.equal((await store.apps.ofPerson.page({ person }, 100, ctx)).items.length, 2);
-		now += 399 * day;
-		assert.equal(await store.authenticate(tokens[0]!, ctx), null);
+
+		now += 400 * DAY - 1;
+		const active = await store.authenticate(used, ctx);
+		assert.ok(active);
+		now++;
+		const replacement = await store.authenticate(await issue(), ctx);
+		assert.ok(replacement);
+		assert.deepEqual(await store.authenticate(used, ctx), active);
+		assert.deepEqual((await store.apps.ofPerson.page({ person }, 101, ctx)).items, [replacement.app, active.app]);
 	});
 
-	it("rechecks ownership and revocation when an authenticated call starts, keeping prior activity", async () => {
-		const person = ids.person("owner");
-		const { token, row, call } = await issued(person);
-		const other = ids.person("other");
-		assert.equal(await store.revoke({ person: other, app: row.app }, ctx), false);
-		await refused(store.start({ ...call, person: other }, ctx));
+	it("blocks a delayed start and removes the credential after 400 idle days since last use", async (t) => {
+		let now = Date.now();
+		t.mock.method(Date, "now", () => now);
+		const { token, call } = await issued(ids.person("idle"));
+		now += DAY;
 		assert.ok(await store.authenticate({ token }, ctx));
-		const action = await store.start(call, ctx);
-		assert.equal(await store.revoke({ person, app: row.app }, ctx), true);
+		now += 400 * DAY - 1;
+		await store.start(call, ctx);
+		now++;
 		await refused(store.start(call, ctx));
 		assert.equal(await store.authenticate({ token }, ctx), null);
+		assert.deepEqual((await store.apps.ofPerson.page({ person: call.person }, 1, ctx)).items, []);
+	});
+
+	it("rechecks the app at dispatch but still finishes an action started before revocation", async (t) => {
+		const person = ids.person("owner");
+		const { token, call } = await issued(person);
+		const other = ids.person("other");
+		assert.deepEqual((await store.apps.one.page({ person: other, app: call.app }, 1, ctx)).items, []);
+		await refused(store.start({ ...call, person: other }, ctx));
+		assert.ok(await store.authenticate({ token }, ctx));
+		const at = Date.now() + 1000;
+		let now = at;
+		t.mock.method(Date, "now", () => now);
+		const action = await store.start(call, ctx);
+		now++;
+		const revoke = () => store.revoke({ person, app: call.app }, ctx);
+		const [first, second] = await Promise.all([revoke(), revoke()]);
+		assert.notEqual(first, second, "only one revoke removed the grant");
+		await refused(store.start(call, ctx));
 		await store.finish({ action, outcome: "failed" }, ctx);
 		const { items } = await store.activity.ofPerson.page({ person }, 10, ctx);
-		assert.deepEqual(items, [
-			{ action, app: row.app, label: row.label, ...target, at: items[0]?.at, outcome: "failed" },
-		]);
+		assert.deepEqual(items, [{ action, app: call.app, label: grant.label, ...target, at, outcome: "failed" }]);
 		assert.deepEqual((await store.activity.ofPerson.page({ person: other }, 1, ctx)).items, []);
 	});
 
 	it("removes credentials and history with their person, even if a call finishes later", async () => {
 		const ada = (await person(shared, { name: "Ada" }, ctx)).person;
 		const a = await issued(ada);
-		const b = await issued(ids.person("Bo"));
+		const b = await issued((await owner(shared, ctx)).person);
 		const action = await store.start(a.call, ctx);
 		await store.start(b.call, ctx);
 		await removePerson(shared, ada);
@@ -151,50 +174,42 @@ describe("an app credential", () => {
 		assert.equal((await store.activity.ofPerson.page({ person: b.call.person }, 1, ctx)).items.length, 1);
 	});
 
-	it("cleans up people removed while disabled, including history after revocation, and keeps other grants", async (t) => {
+	it("keeps policy and activity across reload and restart, except for people removed while disabled", async (t) => {
 		const { w: first, apps } = await openApps(t);
-		const active = await issued((await person(first, { name: "Ada" }, ctx)).person, apps);
-		const revoked = await issued((await person(first, { name: "Bo" }, ctx)).person, apps);
-		const kept = await issued((await person(first, { name: "Cy" }, ctx)).person, apps);
-		for (const app of [active, revoked, kept]) await apps.start(app.call, ctx);
-		await apps.revoke({ app: revoked.row.app, person: revoked.call.person }, ctx);
-		await first.stop(ctx);
-		const off = await world(ctx, [], { at: first.path });
-		t.after(() => off.close(ctx));
-		await removePerson(off, active.call.person);
-		await removePerson(off, revoked.call.person);
-		await off.stop(ctx);
-		const { w: next, apps: loaded } = await openApps(t, first.path);
-		const history = (person: PersonId) => loaded.activity.ofPerson.page({ person }, 1, ctx);
-		await eventually(
-			() => history(revoked.call.person),
-			(page) => page.items.length === 0,
-		);
-		assert.equal(await loaded.authenticate({ token: active.token }, ctx), null);
-		assert.deepEqual((await history(active.call.person)).items, []);
-		assert.ok(await loaded.authenticate({ token: kept.token }, ctx));
-		assert.equal((await history(kept.call.person)).items.length, 1);
-		await until(next.host.references(People), (held) => held.length === 0, within("cleanup released People", ctx));
-		await next.stop(ctx);
-	});
-
-	it("keeps the opt-in, grant and action through reload and restart", async (t) => {
-		const { w: first, apps } = await openApps(t);
-		assert.equal(apps.allowGuests.value, false);
 		await apps.setAllowGuests({ allow: true }, ctx);
-		const { person } = await owner(first, ctx);
-		const { token, call } = await issued(person, apps);
-		assert.equal((await apps.authenticate({ token }, ctx))?.app.app, call.app);
-		const action = await apps.start(call, ctx);
+		// Neither table alone identifies everyone to clean up: an unused app and a revoked app's history.
+		const unused = await issued((await person(first, { name: "Ada" }, ctx)).person, apps);
+		const revoked = await issued((await person(first, { name: "Bo" }, ctx)).person, apps);
+		const interrupted = await apps.start(revoked.call, ctx);
+		assert.ok(await apps.revoke({ app: revoked.call.app, person: revoked.call.person }, ctx));
+		const kept = await issued((await person(first, { name: "Cy" }, ctx)).person, apps);
+		const action = await apps.start(kept.call, ctx);
 		await first.reload(plugin.name, ctx);
+		await until(apps.state, (state) => state.kind === "live", within("store live after reload", ctx));
 		assert.equal(apps.allowGuests.value, true);
+		const history = await apps.activity.ofPerson.page({ person: revoked.call.person }, 1, ctx);
+		assert.equal(history.items[0]?.action, interrupted);
 		await apps.finish({ action, outcome: "completed" }, ctx);
 		await first.stop(ctx);
 
+		const off = await world(ctx, [], { at: first.path });
+		t.after(() => off.close(ctx));
+		await removePerson(off, unused.call.person);
+		await removePerson(off, revoked.call.person);
+		await off.stop(ctx);
+
 		const { w: next, apps: loaded } = await openApps(t, first.path);
+		await eventually(
+			() => loaded.activity.ofPerson.page({ person: revoked.call.person }, 1, ctx),
+			(page) => page.items.length === 0,
+		);
+		await until(next.host.references(People), (held) => held.length === 0, within("cleanup released People", ctx));
+		assert.equal(await loaded.authenticate({ token: unused.token }, ctx), null);
 		assert.equal(loaded.allowGuests.value, true);
-		assert.equal((await loaded.authenticate({ token }, ctx))?.app.app, call.app);
-		assert.equal((await loaded.activity.ofPerson.page({ person }, 1, ctx)).items[0]?.outcome, "completed");
+		assert.equal((await loaded.authenticate({ token: kept.token }, ctx))?.app.app, kept.call.app);
+		const [saved] = (await loaded.activity.ofPerson.page({ person: kept.call.person }, 1, ctx)).items;
+		assert.equal(saved?.action, action);
+		assert.equal(saved.outcome, "completed");
 		await next.stop(ctx);
 	});
 });
@@ -219,14 +234,15 @@ describe("the app store's reads", () => {
 			const { token, call } = await issued(person, apps);
 			const saved = recording.unrecorded(`SELECT * FROM "${APPS}"`).get();
 			assert.ok(saved);
-			assert.equal(saved.hash, hashToken(token));
+			assert.ok(saved.hash === hashToken(token), "stored verifier matches the issued token's hash");
 			assert.ok(!Object.values(saved).includes(token));
 			await apps.issue({ ...grant, person }, ctx);
-			const plans = await recording.plansOf(async () => {
-				assert.equal((await apps.authenticate({ token }, ctx))?.app.app, call.app);
-			});
-			assert.equal(plans.length, 1);
-			assert.ok(plans[0]![0]?.startsWith(`SEARCH ${APPS} USING PRIMARY KEY `));
+			recording.runs.length = 0;
+			assert.equal(await apps.authenticate({ token: token.slice(0, -1) }, ctx), null);
+			assert.equal(recording.runs.length, 0, "malformed bearer never hits SQLite");
+			assert.equal((await apps.authenticate({ token }, ctx))?.app.app, call.app);
+			assert.equal(recording.runs.length, 1, "one physical read, not just one distinct statement");
+			assert.ok(recording.plan(recording.runs[0]!)[0]?.startsWith(`SEARCH ${APPS} USING PRIMARY KEY `));
 			const now = Date.now();
 			t.mock.method(Date, "now", () => now);
 			const start = () => apps.start(call, ctx);
@@ -242,18 +258,21 @@ describe("the app store's reads", () => {
 				[last, ...actions.slice(1).reverse()],
 			);
 			assert.ok(items.every((row) => row.outcome === "started"));
+			recording.runs.length = 0;
 			await assertPlans(recording, [
 				["apps.ofPerson", pages(apps.apps.ofPerson, { person }), `${APPS}:by_person_created`],
 				["apps.one", first(apps.apps.one, { person, app: call.app }), undefined],
 				["activity.ofPerson", pages(apps.activity.ofPerson, { person }), `${ACTIVITY}:by_person_sequence`],
 			]);
+			for (const read of recording.runs) assert.doesNotMatch(read, /\bhash\b/i, "no verifier in a list read");
 			// The restart pass skips both ranges (two apps, 200 actions) with one seek past each person.
 			recording.runs.length = 0;
 			await host.reload([RUNTIME, THINGS, { ...plugin, facet: { ...plugin.facet } }], ctx);
 			await eventually(
-				() => recording.runs.length >= 4 && host.references(People).value.length === 0,
-				(done) => done,
+				() => recording.runs.length,
+				(count) => count > 0,
 			);
+			await until(host.references(People), (held) => held.length === 0, within("reload released People", ctx));
 			assert.equal(recording.runs.length, 4);
 			for (const read of recording.runs) {
 				const [step, ...rest] = recording.plan(read);

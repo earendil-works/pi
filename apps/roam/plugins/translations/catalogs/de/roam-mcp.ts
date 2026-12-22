@@ -10,8 +10,8 @@ export const catalog = {
 	locale: "de",
 	messages: {
 		connectedApps: "Verbundene Apps",
-		intro: () =>
-			`Verbinde einen MCP-Client mit einem Arbeitsbereich, damit er dort in deinem Namen handeln kann. Er hat nie mehr Rechte als du. Token laufen ab, wenn sie ${formatNumber(400)} Tage lang nicht verwendet werden.`,
+		intro: (days: number) =>
+			`Verbinde einen MCP-Client mit einem Arbeitsbereich, damit er dort in deinem Namen handeln kann. Er hat nie mehr Rechte als du. Token laufen ab, wenn sie ${formatNumber(days)} Tage lang nicht verwendet werden.`,
 		yourApps: "Deine Apps",
 		noApps: "Du hast noch keine Apps verbunden.",
 		connectApp: "App verbinden…",
@@ -21,8 +21,8 @@ export const catalog = {
 			"Ist diese Option aus, können nur Eigentümer Apps verbinden. Bereits verbundene Apps von Gästen pausieren, bis du die Option wieder einschaltest.",
 		paused:
 			"Ein Eigentümer hat den Gastzugriff deaktiviert. Deine Apps sind pausiert, aber du kannst ihnen weiterhin den Zugriff entziehen.",
-		appLimit: () =>
-			`Entziehe einer App den Zugriff, bevor du eine weitere verbindest. Du kannst bis zu ${formatNumber(100)} Apps gleichzeitig verbinden.`,
+		appLimit: (limit: number) =>
+			`Entziehe einer App den Zugriff, bevor du eine weitere verbindest. Du kannst bis zu ${formatNumber(limit)} Apps gleichzeitig verbinden.`,
 		connectTitle: "App verbinden",
 		appName: "Name der App",
 		workspace: "Arbeitsbereich",

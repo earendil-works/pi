@@ -9,8 +9,8 @@ const WHEN: Intl.DateTimeFormatOptions = { dateStyle: "medium", timeStyle: "shor
 export const messages = roamMcpPlugin.messages({
 	en: {
 		connectedApps: "Connected apps",
-		intro: () =>
-			`Connect an MCP client to a workspace on your behalf. It can never do more than you can. Tokens expire after ${formatNumber(400)} days without use.`,
+		intro: (days: number) =>
+			`Connect an MCP client to a workspace on your behalf. It can never do more than you can. Tokens expire after ${formatNumber(days)} days without use.`,
 		yourApps: "Your apps",
 		noApps: "You haven't connected any apps.",
 		connectApp: "Connect an app…",
@@ -18,8 +18,8 @@ export const messages = roamMcpPlugin.messages({
 		allowGuests: "Let guests connect apps",
 		guestPolicy: "When off, only owners can connect apps. Guests' existing apps pause until you turn this back on.",
 		paused: "An owner has turned off guest access. Your apps are paused, but you can still revoke them.",
-		appLimit: () =>
-			`Revoke an app before connecting another. You can have up to ${formatNumber(100)} connected apps.`,
+		appLimit: (limit: number) =>
+			`Revoke an app before connecting another. You can have up to ${formatNumber(limit)} connected apps.`,
 		connectTitle: "Connect an app",
 		appName: "App name",
 		workspace: "Workspace",

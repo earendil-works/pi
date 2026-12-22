@@ -11,8 +11,8 @@ export const catalog = {
 	locale: "zh-Hant",
 	messages: {
 		connectedApps: "已連結的應用程式",
-		intro: () =>
-			`讓 MCP 用戶端以您的身分連線到工作區。用戶端只能在您的權限範圍內操作。Token 若連續 ${formatNumber(400)} 天未使用就會到期。`,
+		intro: (days: number) =>
+			`讓 MCP 用戶端以您的身分連線到工作區。用戶端只能在您的權限範圍內操作。Token 若連續 ${formatNumber(days)} 天未使用就會到期。`,
 		yourApps: "您的應用程式",
 		noApps: "您尚未連結任何應用程式。",
 		connectApp: "連結應用程式…",
@@ -20,7 +20,8 @@ export const catalog = {
 		allowGuests: "允許訪客連結應用程式",
 		guestPolicy: "關閉後，只有擁有者能連結應用程式。訪客已連結的應用程式將無法存取工作區，直到您重新開啟此設定。",
 		paused: "擁有者已關閉訪客連結應用程式的功能。您的應用程式暫時無法存取工作區，但您仍可撤銷其存取權。",
-		appLimit: () => `請先撤銷一個應用程式的存取權，再連結其他應用程式。最多可連結 ${formatNumber(100)} 個應用程式。`,
+		appLimit: (limit: number) =>
+			`請先撤銷一個應用程式的存取權，再連結其他應用程式。最多可連結 ${formatNumber(limit)} 個應用程式。`,
 		connectTitle: "連結應用程式",
 		appName: "應用程式名稱",
 		workspace: "工作區",

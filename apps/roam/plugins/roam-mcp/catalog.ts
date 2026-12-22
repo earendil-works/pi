@@ -36,153 +36,165 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import type { holdScope } from "./apps.ts";
 import type { Member, Registration } from "./contract.server.ts";
-import type { AppGrant } from "./contract.ts";
 import { makeSchema, Name, Target } from "./schemas.ts";
 
-/** The MCP description, with a hint derived from the same rule that limits read-only apps. */
-export type Tool = {
-	description: string;
+type Tool<I = unknown, O = unknown> = {
 	name: string;
-	inputSchema: Schema;
-	outputSchema: Schema;
+	description: string;
+	inputSchema: Schema<I>;
+	outputSchema: Schema<O>;
 	annotations: { readOnlyHint: boolean };
 };
 
-/** A tool and its checked dispatch, valid only in this request. */
-export type Entry = { tool: Tool; call: (input: JsonValue) => Promise<unknown> };
-
-type Registry = {
-	registrations: ReadonlyMap<string, TableItem<Registration>>;
-	kinds: ReadonlyMap<KindName, TableItem<KindInfo>>;
+/** One authorized request, with live checks for the app, path and plugin registrations. */
+export type Scope = Awaited<ReturnType<typeof holdScope>> & {
+	registry: {
+		registrations: ReadonlyMap<string, TableItem<Registration>>;
+		kinds: ReadonlyMap<KindName, TableItem<KindInfo>>;
+	};
 };
 
-type Delegation = Awaited<ReturnType<typeof holdScope>> & { registry: Registry };
-type Scope = Delegation & { editing: Reference<typeof Workspace> | undefined; direct?: Located };
-type Located = { thing: ThingId; location: Reference<typeof Locate> };
-type Add = ReturnType<typeof builder>["add"];
+/** Only validated calls reach activity tracking. The held target is checked again when run. */
+export type Call = { name: string; run: () => Promise<unknown> };
 
-const ws = (verb: string) => agentTool(Workspace.name, verb);
-const Empty = obj({});
-const Done = obj({ ok: bool() });
-const RenameThing = obj({ thing: ThingId, name: Name });
-const ListedWorkspaces = obj({ workspaces: arr(RolePlaceRow) });
-const ListedThings = obj({ things: arr(obj({ thing: ThingId, kind: KindName, name: str(), ticks: arr(str()) })) });
+/** An argument failure has no private details to put on the wire. */
+export class InvalidArguments extends Error {}
 
-/** `at` is canonical; `grant` is already capped along the live path from its root to `at`. */
-export async function catalog(delegation: Delegation, ctx: Ctx, requested?: string, thing?: ThingId) {
-	const { here, registry, grant, check } = delegation;
-	const { entries, add } = builder(grant, check, requested);
-	check();
-	// Rename and Move require Editor. Making a thing has its own threshold.
-	const editing = !grant.readOnly && reaches(grant.role, editor) ? here : undefined;
-	const scope: Scope = { ...delegation, editing };
-	const target = requested === undefined ? undefined : toolOfAgent(requested);
-	if (requested !== undefined && !target) return entries;
-
-	if (!target || target.name === Workspace.name) listings(scope, add, ctx);
-	if (!grant.readOnly && (!target || target.verb === "make")) creations(scope, add, ctx);
-
-	if (!target) {
-		thingTools(await localThings(scope, ctx), scope, add, ctx);
-	} else if (thing && target.verb !== "make") {
-		// A call holds only its target, even on denial. Never search for the same tool on a different thing.
-		const action = requested === ws("rename-thing") || requested === ws("remove-thing");
-		if (!action && !registry.registrations.has(target.name)) return entries;
-		try {
-			scope.direct = { thing, location: await locate(scope, thing, ctx) };
-		} catch (error) {
-			if (isChordError(error) && error.code === "forbidden") return entries;
-			throw error;
-		}
-		const local = currentThing(scope, scope.direct.location);
-		if (local) thingTools([local], scope, add, ctx);
-	}
-	check();
-	return entries;
+function tool<I, O>(
+	name: string,
+	description: string,
+	inputSchema: Schema<I>,
+	outputSchema: Schema<O>,
+	access: Member["access"] = "write",
+): Tool<I, O> {
+	return { name, description, inputSchema, outputSchema, annotations: { readOnlyHint: access === "read" } };
 }
 
-function listings(scope: Scope, add: Add, ctx: Ctx) {
-	add(
-		ws("workspaces"),
-		"List the workspaces available to this app here and below, with paths relative to here.",
-		Empty,
-		ListedWorkspaces,
-		async () => ({ workspaces: await workspaces(scope, ctx) }),
-		"read",
-	);
-	add(
-		ws("things"),
-		"List registered things living here and the ticks giving their tools to this app.",
-		Empty,
-		ListedThings,
-		async () => ({
+function memberTool(member: Member) {
+	return tool(member.tool, member.description, member.input, member.output, member.access);
+}
+
+const ws = (verb: string) => agentTool(Workspace.name, verb);
+const Workspaces = tool(
+	ws("workspaces"),
+	"List accessible workspaces here and below, with relative paths.",
+	obj({}),
+	obj({ workspaces: arr(RolePlaceRow) }),
+	"read",
+);
+const Things = tool(
+	ws("things"),
+	"List registered things living here and the ticks giving their tools to this app.",
+	obj({}),
+	obj({ things: arr(obj({ thing: ThingId, kind: KindName, name: str(), ticks: arr(str()) })) }),
+	"read",
+);
+const Done = obj({ ok: bool() });
+const Rename = tool(ws("rename-thing"), "Rename a thing living here.", obj({ thing: ThingId, name: Name }), Done);
+const Remove = tool(ws("remove-thing"), "Permanently delete a thing living here.", Target, Done);
+
+/** Discovery needs all the local things. A tool offered by several of them appears only once. */
+export async function listTools(scope: Scope, ctx: Ctx): Promise<Tool[]> {
+	scope.check();
+	const rows = await localThings(scope, ctx);
+	scope.check();
+	const tools: Tool[] = [Workspaces, Things];
+	for (const name of scope.here.makes?.value ?? []) {
+		const make = maker(scope, name);
+		if (make) tools.push(make.tool);
+	}
+	if (rows.some((row) => row.rename)) tools.push(Rename);
+	if (rows.some((row) => row.remove)) tools.push(Remove);
+	const seen = new Set<Member>();
+	for (const { members } of rows) {
+		for (const member of members) {
+			if (seen.has(member)) continue;
+			seen.add(member);
+			tools.push(memberTool(member));
+		}
+	}
+	return tools;
+}
+
+/** Bind the call to exactly its target. Never search for a different thing that offers the same tool. */
+export async function resolveTool(
+	scope: Scope,
+	name: string,
+	input: Record<string, JsonValue>,
+	ctx: Ctx,
+): Promise<Call | undefined> {
+	scope.check();
+	if (name === Workspaces.name)
+		return prepare(scope, Workspaces, input, async () => ({ workspaces: await workspaces(scope, ctx) }));
+	if (name === Things.name)
+		return prepare(scope, Things, input, async () => ({
 			things: (await localThings(scope, ctx)).map(({ row, ticks, members }) => ({
 				thing: row.thing,
 				kind: row.kind,
 				name: row.name,
 				ticks: ticks.filter((tick) => members.some((member) => member.givenBy.includes(tick))),
 			})),
-		}),
-		"read",
-	);
-}
+		}));
 
-function thingTools(rows: readonly LocalThing[], scope: Scope, add: Add, ctx: Ctx) {
-	const rename = withTicks(scope.editing, "rename");
-	if (rename && rows.some((r) => r.rename))
-		add(ws("rename-thing"), "Rename a thing living here.", RenameThing, Done, async (args) => {
-			if (!currentThing(scope, await locate(scope, args.thing, ctx))?.rename) throw unavailable();
+	if (name !== Rename.name && name !== Remove.name) {
+		const target = toolOfAgent(name);
+		if (!target) return;
+		const kind = scope.registry.registrations.get(target.name)?.value.kind.name;
+		if (!kind) return;
+		if (target.verb === "make") {
+			if (!scope.here.makes?.value.includes(kind)) return;
+			const creation = maker(scope, kind);
+			if (!creation) return;
+			return prepare(scope, creation.tool, input, (args) => {
+				if (!scope.here.makes?.value.includes(kind)) throw unavailable();
+				return creation.make.makeThing({ ...args, kind }, ctx);
+			});
+		}
+	}
+	if (typeof input.thing !== "string" || !input.thing) throw new InvalidArguments();
+	// Only the id is needed for Locate. prepare validates the full input against the selected tool.
+	const thing = input.thing as ThingId;
+	let location: Reference<typeof Locate>;
+	try {
+		location = await ctx.get(Locate, { ...NOT_ASKED, workspace: scope.at, under: scope.grant.workspace, thing });
+	} catch (error) {
+		if (isChordError(error) && error.code === "forbidden") return;
+		throw error;
+	}
+	const local = currentThing(scope, location);
+	if (!local) return;
+	if (name === Rename.name && local.rename)
+		return prepare(scope, Rename, input, async (args) => {
+			const rename = currentThing(scope, location)?.rename;
+			if (!rename) throw unavailable();
 			await rename.renameThing(args, ctx);
 			return { ok: true };
 		});
-	const move = withTicks(scope.editing, "move");
-	if (move && rows.some((r) => r.remove))
-		add(ws("remove-thing"), "Permanently delete a thing living here.", Target, Done, async (args) => {
-			if (!currentThing(scope, await locate(scope, args.thing, ctx))?.remove) throw unavailable();
+	if (name === Remove.name && local.remove)
+		return prepare(scope, Remove, input, async (args) => {
+			const move = currentThing(scope, location)?.remove;
+			if (!move) throw unavailable();
 			await move.removeThing(args, ctx);
 			return { ok: true };
 		});
-
-	// A member is listed once even if several things offer it. Calls still check their own target.
-	const seen = new Set<Member>();
-	for (const { members } of rows) {
-		for (const member of members) {
-			if (seen.has(member)) continue;
-			seen.add(member);
-			const { tool, description, input, output, access } = member;
-			add(tool, description, input, output, (args) => invoke(scope, member, args, ctx), access);
-		}
-	}
+	const member = local.members.find((m) => m.tool === name);
+	if (member) return prepare(scope, memberTool(member), input, (args) => invoke(scope, location, member, args, ctx));
 }
 
-// The schema used for discovery also checks both sides of each call. Writes are denied by default in read-only mode.
-function builder(grant: AppGrant, check: () => void, requested?: string) {
-	const entries = new Map<string, Entry>();
-	function add<S extends Schema, O extends Schema>(
-		name: string,
-		description: string,
-		inputSchema: S,
-		outputSchema: O,
-		run: (args: Static<S>) => Promise<Static<O>>,
-		access: Member["access"] = "write",
-	) {
-		if ((grant.readOnly && access !== "read") || (requested !== undefined && requested !== name)) return;
-		if (entries.has(name)) throw new Error("roam-mcp: duplicate tool");
-		entries.set(name, {
-			tool: { name, description, inputSchema, outputSchema, annotations: { readOnlyHint: access === "read" } },
-			call: async (input) => {
-				if (checkValue(inputSchema, input) !== undefined) throw new InvalidArguments();
-				// Handlers that await a hold also check synchronously after that await, before dispatch.
-				check();
-				// checkValue validates against the exact schema whose static type the handler expects.
-				const result = await run(input as Static<S>);
-				if (access === "read") check();
-				if (checkValue(outputSchema, result) !== undefined) throw new Error("roam-mcp: unexpected result");
-				return result;
-			},
-		});
-	}
-	return { entries, add };
+// Validate before recording a start. After that transaction the app or its live permissions may have changed.
+function prepare<I, O>(scope: Scope, tool: Tool<I, O>, input: JsonValue, run: (args: I) => Promise<O>): Call {
+	if (checkValue(tool.inputSchema, input) !== undefined) throw new InvalidArguments();
+	return {
+		name: tool.name,
+		run: async () => {
+			scope.check();
+			// checkValue validated this input against the schema whose static type the handler expects.
+			const result = await run(input as I);
+			if (tool.annotations.readOnlyHint) scope.check();
+			if (checkValue(tool.outputSchema, result) !== undefined) throw new Error("roam-mcp: unexpected result");
+			return result;
+		},
+	};
 }
 
 async function workspaces(scope: Scope, ctx: Ctx) {
@@ -212,7 +224,7 @@ async function workspaces(scope: Scope, ctx: Ctx) {
 }
 
 // Bind only the current contract. The kind's own registration, not an adapter's copy, decides rungs and placement.
-function registered(name: KindName, { registrations, kinds }: Registry) {
+function registered(name: KindName, { registrations, kinds }: Scope["registry"]) {
 	const selected = registrations.get(name)?.value;
 	const info = kinds.get(name)?.value;
 	if (!selected || !info) return;
@@ -221,28 +233,29 @@ function registered(name: KindName, { registrations, kinds }: Registry) {
 	return { selected, info };
 }
 
-// Workspace.makes is the live set for this person, including any device policy restrictions.
-function creations({ here, registry, grant }: Scope, add: Add, ctx: Ctx) {
+// The person's Workspace.makes includes device policy. Apply the app's additional ceiling here.
+function maker({ here, registry, grant }: Scope, name: KindName) {
+	if (grant.readOnly) return;
 	const make = withTicks(here, "make");
-	if (!make) return;
-	for (const name of here.makes?.value ?? []) {
-		const binding = registered(name, registry);
-		if (!binding?.selected.make) continue;
-		const { selected, info } = binding;
-		if (!info.make || info.make.for === "agents" || !reaches(grant.role, info.make.atLeast.people)) continue;
-		// The make input isn't part of the contract fingerprint. Use the live registration's schema.
-		add(
+	const binding = registered(name, registry);
+	if (!make || !binding?.selected.make) return;
+	const { selected, info } = binding;
+	if (!info.make || info.make.for === "agents" || !reaches(grant.role, info.make.atLeast.people)) return;
+	// The input isn't part of the contract fingerprint. Use the live kind's schema.
+	const input = info.input === selected.kind.info.input ? binding.selected.make : makeSchema(info.input);
+	return {
+		make,
+		tool: tool(
 			agentTool(name, "make"),
 			`Create a ${name} here. Refresh tools/list after creating the first one.`,
-			info.input === selected.kind.info.input ? binding.selected.make : makeSchema(info.input),
+			input,
 			Target,
-			(args) => make.makeThing({ ...args, kind: name }, ctx),
-		);
-	}
+		),
+	};
 }
 
 // Both sets are already closed over ticks giving other ticks. The app cap includes no plugin role extras.
-function project(row: ThingListRow, { registry, grant, editing }: Scope, granted?: ReadonlySet<string>) {
+function project(row: ThingListRow, { registry, grant, here }: Scope, granted?: ReadonlySet<string>) {
 	if (row.from !== null || row.hidden || !row.letIn || !row.available || row.blocked) return;
 	const binding = registered(row.kind, registry);
 	if (!binding) return;
@@ -256,14 +269,15 @@ function project(row: ThingListRow, { registry, grant, editing }: Scope, granted
 			(!grant.readOnly || member.access === "read") &&
 			(!member.givenBy.length || member.givenBy.some((tick) => ticks.includes(tick))),
 	);
-	const rename = editing?.granted.has("rename") && selected.rename;
+	const editing = !grant.readOnly && reaches(grant.role, editor) ? here : undefined;
+	const rename = selected.rename && withTicks(editing, "rename");
 	const remove =
-		editing?.granted.has("move") &&
 		selected.remove &&
 		row.places &&
 		!row.fixed &&
 		row.kept === null &&
-		(!info.placeAtLeast || reaches(grant.role, info.placeAtLeast.people));
+		(!info.placeAtLeast || reaches(grant.role, info.placeAtLeast.people)) &&
+		withTicks(editing, "move");
 	if (!members.length && !rename && !remove) return;
 	return { row, ticks, members, contract: selected.kind.contract, rename, remove };
 }
@@ -280,11 +294,6 @@ async function localThings(scope: Scope, ctx: Ctx) {
 	return things;
 }
 
-function locate(scope: Scope, thing: ThingId, ctx: Ctx) {
-	if (scope.direct?.thing === thing) return scope.direct.location;
-	return ctx.get(Locate, { ...NOT_ASKED, workspace: scope.at, under: scope.grant.workspace, thing });
-}
-
 // Synchronous with dispatch: an ended reference keeps its last value, and a thing moved up can still be readable.
 function currentThing(scope: Scope, location: Reference<typeof Locate>, granted?: ReadonlySet<string>) {
 	scope.check();
@@ -294,8 +303,13 @@ function currentThing(scope: Scope, location: Reference<typeof Locate>, granted?
 		return project(answer.row, scope, granted);
 }
 
-async function invoke(scope: Scope, member: Member, args: Static<Member["input"]>, ctx: Ctx) {
-	const location = await locate(scope, args.thing, ctx);
+async function invoke(
+	scope: Scope,
+	location: Reference<typeof Locate>,
+	member: Member,
+	args: Static<Member["input"]>,
+	ctx: Ctx,
+) {
 	const local = currentThing(scope, location);
 	if (!local?.members.includes(member)) throw unavailable();
 	const held = await ctx.get(local.contract, { workspace: scope.at, thing: args.thing });
@@ -320,9 +334,6 @@ async function invoke(scope: Scope, member: Member, args: Static<Member["input"]
 	if (member.access === "read") checkMember();
 	return { value };
 }
-
-/** An argument failure has no private details to put on the wire. */
-export class InvalidArguments extends Error {}
 
 function unavailable() {
 	return forbidden("roam-mcp: unavailable");

@@ -1,12 +1,5 @@
 // Streamable HTTP, one JSON response per request. No sessions, event stream or cached grants.
-import {
-	type Ctx,
-	isChordError,
-	type JsonValue,
-	PluginError,
-	reportError,
-	type ThingId,
-} from "@earendil-works/pi-roam/v1";
+import { type Ctx, isChordError, type JsonValue, PluginError, reportError } from "@earendil-works/pi-roam/v1";
 import {
 	HttpFailure,
 	type HttpRequest,
@@ -14,7 +7,7 @@ import {
 	isJsonValue,
 	STATELESS_PROTOCOL_VERSION,
 } from "@earendil-works/pi-roam/v1/server";
-import { type Entry, InvalidArguments } from "./catalog.ts";
+import { type Call, InvalidArguments, listTools, resolveTool, type Scope } from "./catalog.ts";
 
 const serverInfo = { name: "pi-roam", version: "0.1.0" };
 const capabilities = { tools: {} };
@@ -53,8 +46,8 @@ function unexpected(error: unknown, operation: string, ctx: Ctx) {
 export async function respond(
 	request: HttpRequest,
 	ctx: Ctx,
-	entries: (requested?: string, thing?: ThingId) => Promise<Map<string, Entry>>,
-	dispatch: (entry: Entry, args: JsonValue) => Promise<unknown>,
+	authorize: () => Promise<Scope>,
+	dispatch: (call: Call) => Promise<unknown>,
 ): Promise<HttpResponse> {
 	if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json")
 		return { kind: "error", status: 415 };
@@ -138,25 +131,22 @@ export async function respond(
 	}
 	if (method === "tools/list" && params.cursor !== undefined) return invalid();
 	const { name, arguments: args = {} } = params;
-	let entry: Entry | undefined;
+	let call: Call | undefined;
 	try {
-		if (method === "tools/list")
-			return success({ tools: Array.from((await entries()).values(), (entry) => entry.tool) });
+		if (method === "tools/list") return success({ tools: await listTools(await authorize(), ctx) });
 		if (typeof name !== "string" || !object(args)) return invalid();
-		// The entry still validates the complete input and checks the target again before dispatch.
-		const thing = typeof args.thing === "string" ? (args.thing as ThingId) : undefined;
-		entry = (await entries(name, thing)).get(name);
+		call = await resolveTool(await authorize(), name, args, ctx);
 	} catch (error) {
+		if (error instanceof InvalidArguments) return invalid();
 		unexpected(error, "tool discovery", ctx);
 		return failure(id, -32603, "Workspace unavailable");
 	}
-	if (!entry) return failure(id, -32602, "Unknown or unavailable tool");
+	if (!call) return failure(id, -32602, "Unknown or unavailable tool");
 	try {
-		const structuredContent = await dispatch(entry, args);
+		const structuredContent = await dispatch(call);
 		return success({ content: [{ type: "text", text: JSON.stringify(structuredContent) }], structuredContent });
 	} catch (error) {
-		if (error instanceof InvalidArguments) return invalid();
-		unexpected(error, entry.tool.name, ctx);
+		unexpected(error, call.name, ctx);
 		// Plugin errors may contain user data or internal paths. Never forward them to the client.
 		return success({
 			isError: true,
