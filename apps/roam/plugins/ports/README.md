@@ -67,7 +67,9 @@ can use. A closed forward shows **Closed** without links.
   Disable here: "nobody here and below sees port forwards, and agents here and below get no port forward tools".
 - One forward per port per machine; reopening a port keeps how it was first opened.
 - This device forwards only while the Pi is signed in to Radius and remote access is on (Global → Radius connection); otherwise
-  its forwards are still listed, closed or made private, but none opens. This Pi's own port is never forwarded, and
+  its forwards are still listed, closed or made private, but none opens. While remote access is off, an owner turns it
+  on right there (Radius's offer, `RemoteAccessOffer`); anyone else, and everyone while signed out, gets the link to
+  Global → Radius connection. This Pi's own port is never forwarded, and
   This device holds at most 50 forwards.
 - A forward's id is its carrier's (lowercase letters and digits, at most 24: Radius puts it in a DNS label). A public
   address needs no sign-in; the private one only lets the owner in.

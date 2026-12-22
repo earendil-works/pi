@@ -1,4 +1,6 @@
-// Port forwards in the coding app's Global and Session Settings, with the in-memory carrier alone opening ports.
+// Port forwards in the coding app's Global and Session Settings, with the in-memory carrier alone opening ports; and,
+// signed in to a stand-in Radius's sign-in side with remote access off, This device's forwards waiting for it, the
+// owner turning it on in place through Radius's offer (`RemoteAccessOffer`), after which This device forwards.
 
 import assert from "node:assert/strict";
 import { join } from "node:path";
@@ -12,6 +14,7 @@ import { BROWSER_SKIP, DESKTOP, ids, PHONE, SHOTS } from "@earendil-works/pi-roa
 import { codingWorld } from "../../../test/coding-world.ts";
 import { pathTo, press } from "../../../test/page-tools.ts";
 import { Box, type TestCarrier } from "../../../test/plugins/ports-carrier/contract.ts";
+import { signInRadius, startOAuthRadius } from "../../../test/radius-stand-in.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 import { PortsKind } from "../contract.ts";
 
@@ -61,11 +64,14 @@ describe("Port forwards in Settings", { skip: BROWSER_SKIP }, () => {
 					kind: "unavailable",
 					problem: { message: radius.message("forwardsRemoteOff"), details: "Remote access is off" },
 				});
-				await browser.settled(`[data-ports-machine="${box}"] [data-ports-setup]`);
+				// Remote access off: the owner gets Radius's offer, which links to Global → Radius while signed out.
+				await browser.settled(`[data-ports-machine="${box}"] [data-radius-remote-offer]`);
 				assert.equal(
-					await browser.evaluate("document.querySelectorAll('[data-ports-setup]').length"),
+					await browser.evaluate(
+						"document.querySelectorAll('[data-ports-setup], [data-radius-remote-offer]').length",
+					),
 					1,
-					"one setup link for both machines",
+					"one way to set up for both machines",
 				);
 				await snap("off");
 				await press(w, '[data-ports-forward="f1"]');
@@ -150,6 +156,47 @@ describe("Port forwards in Settings", { skip: BROWSER_SKIP }, () => {
 				assert.deepEqual(server.errors, []);
 			} finally {
 				await w.close();
+			}
+		});
+	}
+});
+
+describe("Port forwards with remote access off", { skip: BROWSER_SKIP }, () => {
+	for (const viewport of [DESKTOP, PHONE]) {
+		const look = viewport.phone ? "phone" : "desktop";
+		it(`the owner turns remote access on in place, and This device forwards (${look})`, async () => {
+			const radiusStandIn = await startOAuthRadius();
+			process.env.PI_ROAM_RADIUS_GATEWAY = radiusStandIn.gateway;
+			try {
+				const w = await codingWorld(viewport, "light", "owner");
+				try {
+					const { browser, server } = w.page;
+					const snap = (step: string) => browser.screenshot(join(SHOTS, `ports-remote-${step}-${look}.png`));
+					await signInRadius(server.host, context);
+					const things = await w.store((store, ctx) => store.placesIn(w.pi, ctx));
+					const ports = things.find(({ kind }) => kind === PortsKind.name)!.thing;
+					await w.page.open(pathTo([w.pi], "/-/~settings?app=pi.coding.app"));
+					await press(w, `[data-things-interface-group="${AgentTools.name}"]`);
+					await press(w, `[data-things-kind-item="${ports}"]`);
+					// Signed in to Radius with remote access off: This device can't forward, and Radius offers remote access.
+					await browser.settled('[data-ports-unavailable="forwardsRemoteOff"]');
+					await browser.settled("[data-radius-remote-on]");
+					assert.equal(await browser.evaluate("document.querySelector('[data-ports-setup]') === null"), true);
+					await snap("off");
+					await browser.click("[data-radius-remote-on]");
+					await browser.wait(
+						`document.querySelector('[data-ports-unavailable]') === null && document.querySelector('[data-ports-forward-port]') !== null`,
+					);
+					await browser.settled("[data-ports-forward-port]");
+					await snap("on");
+					assert.deepEqual(browser.errors, []);
+					assert.deepEqual(server.errors, []);
+				} finally {
+					await w.close();
+				}
+			} finally {
+				delete process.env.PI_ROAM_RADIUS_GATEWAY;
+				await radiusStandIn.close();
 			}
 		});
 	}

@@ -4,7 +4,8 @@
 // forwards a port (the open sheet's call), opens its row's sheet (its address with Open and Copy link), makes it public
 // (its public address shows) and closes it, each through its call; a machine whose kind carries no forwards isn't
 // shown; one that can't forward now says why and offers no Forward a port, the open sheet closed by Back; an Admin who
-// is no owner reads the forwards with nothing to press. In a browser on the real server (`web.test.ts`): the owner's
+// is no owner reads the forwards with nothing to press; with remote access off, the owner gets Radius's offer of it
+// (turning it on in place) instead of the link to Global → Radius. In a browser on the real server (`web.test.ts`): the owner's
 // forward at a phone's width through the test carrier, and a session's Settings listing what its agents opened
 // (ERNDL-1768).
 
@@ -20,7 +21,7 @@ import {
 	type Static,
 } from "@earendil-works/pi-roam/v1";
 import { Machine, type MachineId, MachineRow, Machines } from "@earendil-works/pi-roam/v1/environments";
-import { RadiusAccount, messages as radius } from "@earendil-works/pi-roam/v1/radius";
+import { RadiusAccount, RadiusMachineRow, messages as radius } from "@earendil-works/pi-roam/v1/radius";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { DESKTOP, ids, PHONE } from "@earendil-works/pi-roam/v1/testing";
 import {
@@ -223,6 +224,47 @@ function carrier() {
 	return { forwards, status, machines, served };
 }
 
+/** The Radius thing signed in with remote access off, for Radius's offer of it (Manage). */
+function signedInRadius(): readonly StandIn[] {
+	const machines = standInRows(
+		"radius-machines",
+		ordered(RadiusMachineRow, { key: ["server"], order: ["name", "server"] }),
+		[],
+	);
+	return [
+		machines,
+		standIn(RadiusAccount, ({ self, answer }) => ({
+			account: () =>
+				constant({
+					status: "signedIn" as const,
+					user: "olga@example.com",
+					organization: "Example",
+					gateway: "https://radius.example",
+				}),
+			sync: () => constant(true),
+			listing: () => constant({ kind: "listed" as const }),
+			machines: () => machines.list(self, "machines").value,
+			models: () => constant(true),
+			tools: () => constant(false),
+			remote: () => constant(false),
+			remoteStatus: () => constant({ status: "off" as const }),
+			remoteName: () => constant({ chosen: null, device: "studio" }),
+			device: () => constant({ kind: "off" as const }),
+			signIn: (args, ctx) => answer("signIn", args, ctx),
+			signOut: (args, ctx) => answer("signOut", args, ctx),
+			setSync: (args, ctx) => answer("setSync", args, ctx),
+			addMachine: (args, ctx) => answer("addMachine", args, ctx),
+			enroll: (args, ctx) => answer("enroll", args, ctx),
+			setModels: (args, ctx) => answer("setModels", args, ctx),
+			setTools: (args, ctx) => answer("setTools", args, ctx),
+			setRemote: (args, ctx) => answer("setRemote", args, ctx),
+			setRemoteName: (args, ctx) => answer("setRemoteName", args, ctx),
+			setDevice: (args, ctx) => answer("setDevice", args, ctx),
+			replaceDevice: (args, ctx) => answer("replaceDevice", args, ctx),
+		})),
+	];
+}
+
 /** The element `selector` finds, once there. */
 function present(selector: string): Promise<HTMLElement> {
 	return waitFor(() => {
@@ -253,7 +295,7 @@ describe("port forwards' Settings on stand-ins (desktop)", () => {
 
 	/** The part at Pi for `owner` (else an Admin who is no owner), the machines' forwards served by `served`. */
 	async function opened(
-		served: StandIn,
+		served: StandIn | readonly StandIn[],
 		owner: boolean,
 		answers?: StandInAnswers,
 		kind: typeof Pi.name | typeof SessionWorkspace.name = Pi.name,
@@ -272,7 +314,7 @@ describe("port forwards' Settings on stand-ins (desktop)", () => {
 					],
 				},
 				serve: [
-					served,
+					...[served].flat(),
 					standIn(PortsKind, ({ answer }) => ({
 						open: (args, ctx) => answer("open", args, ctx),
 						setPublic: (args, ctx) => answer("setPublic", args, ctx),
@@ -379,6 +421,22 @@ describe("port forwards' Settings on stand-ins (desktop)", () => {
 		await present('[data-ports-unavailable="forwardsFailed"]');
 		status.set({ kind: "ready" });
 		await absent("[data-ports-unavailable]");
+	});
+
+	it("gives the owner Radius's offer for remote access off instead of the link, turning it on in place", async () => {
+		const { status, served } = carrier();
+		const on = await opened([served, ...signedInRadius()], true, ({ method }) =>
+			method === "setRemote" ? null : undefined,
+		);
+		status.set({ kind: "unavailable", problem: { message: radius.message("forwardsRemoteOff"), details: "setup" } });
+		await present('[data-ports-unavailable="forwardsRemoteOff"]');
+		const turnOn = await present("[data-radius-remote-on]");
+		assert.ok(document.querySelector("[data-ports-setup]") === null, "no link beside the offer");
+		const from = on.log.calls.length;
+		await on.user.click(turnOn);
+		await waitFor(() => assert.equal(called(from).length, 1));
+		assert.deepEqual(called(from), [{ method: "setRemote", args: { on: true } }]);
+		assert.deepEqual(on.errors, []);
 	});
 
 	it("drops the session sheet on narrowing and keeps a pending write and refusal through folding Details", async () => {
