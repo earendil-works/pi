@@ -28,9 +28,11 @@ gives people and agents, who may turn it, and how `pi.json` may set and lock it.
 - **The organization's people and groups**, synced into Pi while signed in: each member a person with their Radius
   identity, so giving one a role shares the Pi with them through Radius.
 - **Where a link would work only on this device** (`PublicAddressParts`), for owners: under an invite link, the offer
-  to turn on remote access; in **Sign in another device**, while the Pi has no host name, its page in Radius (Open in
-  Radius) to open on the other device and sign in with Radius there (a one-time link can't go through the relay), or
-  the same offer while remote access isn't online.
+  of remote access; in **Sign in another device**, while the Pi has no host name, its page in Radius (Open in Radius)
+  to open on the other device and sign in with Radius there (a one-time link can't go through the relay), or the same
+  offer while remote access isn't online. Signed in with remote access off and no lock fixing its switch, the offer
+  turns it on in place (Turn on remote access), then says it connects; signed out, locked or offline, it links to
+  Global → Radius, which says why.
 - **Server commands** for `pi-roam` and the desktop apps, the owner's, over the data directory's socket:
   `radius-status`, `radius-login` (by device code; `{ "way": "browser" }` by the system browser), `radius-logout`, and
   `radius-pis` and `radius-open`, which list and open the owner's other Pis and the Pis shared with the owner through

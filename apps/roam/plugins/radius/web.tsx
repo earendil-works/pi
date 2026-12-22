@@ -1,6 +1,7 @@
 // The Radius plugin's web facet: the looks of the Radius connection, machines and models (Radius's symbol the icon of
 // the connection and the models), its symbol for other plugins (`RadiusMark`: the providers' marks of the built-in
-// `radius` type), its sign-in for another plugin's card (`RadiusSignIn`), its parts where a link works only on this
+// `radius` type), its sign-in for another plugin's card (`RadiusSignIn`), its offer of remote access for another
+// plugin's page (`RemoteAccessOffer`: the port forwards' setup), its parts where a link works only on this
 // device (`PublicAddressParts`: the invite sheet's offer of remote access, the Pi's Radius address in "Sign in another
 // device"), the Radius row of a person's own profile, and This device's Radius agent on This device's
 // Settings (`MachineSettingsParts`). Machines and models have no make form: the sync and the plugin make them.
@@ -13,7 +14,7 @@ import { PublicAddressParts } from "@earendil-works/pi-roam/v1/web/things";
 import { RadiusAccountSettings } from "./account-settings.tsx";
 import { RemoteDevicePart, RemoteOffer } from "./address-parts.tsx";
 import { RadiusAccount, RadiusMachine, RadiusModels } from "./contract.ts";
-import { RadiusMark, RadiusSignIn } from "./contract.web.ts";
+import { RadiusMark, RadiusSignIn, RemoteAccessOffer } from "./contract.web.ts";
 import { MACHINE_READ, RadiusMachineSettings, RadiusMachineStatus } from "./machine-settings.tsx";
 import { messages } from "./messages.ts";
 import { RadiusModelsSettings, RadiusModelsStatus, SETTINGS_READ, STATUS_READ } from "./models-settings.tsx";
@@ -48,7 +49,11 @@ export default defineFacet((_host, self) => {
 		settings: { component: RadiusModelsSettings, read: SETTINGS_READ },
 		status: { component: RadiusModelsStatus, read: STATUS_READ },
 	});
-	self.contribute(Components, [componentOf(RadiusMark, RadiusSymbol), componentOf(RadiusSignIn, RadiusSignInView)]);
+	self.contribute(Components, [
+		componentOf(RadiusMark, RadiusSymbol),
+		componentOf(RadiusSignIn, RadiusSignInView),
+		componentOf(RemoteAccessOffer, RemoteOffer),
+	]);
 	profileRow(self, { slot: "profile", part: radiusPlugin.id("profile"), component: RadiusProfileRow });
 	self.contribute(PublicAddressParts, [
 		{ slot: "invite", part: radiusPlugin.id("invite-offer"), order: 10, component: RemoteOffer },
