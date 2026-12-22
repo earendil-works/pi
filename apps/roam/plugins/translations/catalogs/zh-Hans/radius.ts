@@ -14,7 +14,7 @@ export const catalog = {
 		radiusMachine: "Radius 机器",
 		tickManage: "管理",
 		tickEdit: "编辑",
-		signedOutHint: "将此 Pi 登录 Radius，即可使用 Radius 的模型、工具、机器和远程访问。Radius 按用量向你的组织计费。",
+		signedOutHint: "将此 Pi 登录 Radius，即可免费连接机器并使用远程访问。你还可以开启付费模型和工具。",
 		signIn: "登录 Radius",
 		signingIn: "正在登录 Radius…",
 		signedInAs: "当前登录账号",

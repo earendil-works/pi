@@ -15,7 +15,7 @@ export const catalog = {
 		tickManage: "Verwalten",
 		tickEdit: "Bearbeiten",
 		signedOutHint:
-			"Melde dieses Pi bei Radius an, um Radius-Modelle, -Werkzeuge, -Rechner und den Fernzugriff zu nutzen. Radius stellt deiner Organisation die Nutzung in Rechnung.",
+			"Melde dieses Pi bei Radius an, um kostenlos Rechner zu verbinden und den Fernzugriff zu nutzen. Du kannst auch kostenpflichtige Modelle und Werkzeuge aktivieren.",
 		signIn: "Bei Radius anmelden",
 		signingIn: "Wird bei Radius angemeldet…",
 		signedInAs: "Angemeldet als",

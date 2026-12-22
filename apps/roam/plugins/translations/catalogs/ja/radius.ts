@@ -15,7 +15,7 @@ export const catalog = {
 		tickManage: "管理",
 		tickEdit: "編集",
 		signedOutHint:
-			"Radiusのモデル、ツール、マシン、リモートアクセスを使うには、このPiをRadiusにサインインしてください。利用料金はRadiusから組織に請求されます。",
+			"このPiでRadiusにサインインすると、マシンの接続とリモートアクセスを無料で利用できます。有料のモデルとツールも有効にできます。",
 		signIn: "Radiusにサインイン",
 		signingIn: "Radiusにサインインしています…",
 		signedInAs: "サインイン中のアカウント",

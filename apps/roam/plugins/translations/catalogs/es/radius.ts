@@ -15,7 +15,7 @@ export const catalog = {
 		tickManage: "Gestionar",
 		tickEdit: "Editar",
 		signedOutHint:
-			"Inicia sesión en Radius con este Pi para usar los modelos, las herramientas, los equipos y el acceso remoto de Radius. Radius factura el uso a tu organización.",
+			"Inicia sesión en Radius con este Pi para conectar equipos y usar el acceso remoto gratis. También puedes activar modelos y herramientas de pago.",
 		signIn: "Iniciar sesión en Radius",
 		signingIn: "Iniciando sesión en Radius…",
 		signedInAs: "Sesión iniciada como",

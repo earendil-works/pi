@@ -15,7 +15,7 @@ export const catalog = {
 		tickManage: "관리",
 		tickEdit: "편집",
 		signedOutHint:
-			"Radius 모델, 도구, 머신, 원격 액세스를 사용하려면 이 Pi를 Radius에 로그인하세요. 사용량은 Radius가 조직에 청구합니다.",
+			"이 Pi로 Radius에 로그인하면 머신 연결과 원격 액세스를 무료로 이용할 수 있습니다. 유료 모델과 도구도 켤 수 있습니다.",
 		signIn: "Radius에 로그인",
 		signingIn: "Radius에 로그인하는 중…",
 		signedInAs: "로그인 계정",

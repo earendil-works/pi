@@ -16,7 +16,7 @@ export const messages = radiusPlugin.messages({
 		tickManage: "Manage",
 		tickEdit: "Edit",
 		signedOutHint:
-			"Sign this Pi in to Radius to use Radius models, tools, machines and remote access. Radius bills your organization for usage.",
+			"Sign this Pi in to Radius to connect machines and use remote access for free. You can also enable paid models and tools.",
 		signIn: "Sign in to Radius",
 		signingIn: "Signing in to Radius…",
 		signedInAs: "Signed in as",
