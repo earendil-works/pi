@@ -5,6 +5,7 @@ import {
 	type FacetHost,
 	forbidden,
 	invalid,
+	type NativeWatchable,
 	PersonId,
 	type PiRoamPrincipal,
 	type Reference,
@@ -117,9 +118,12 @@ export async function holdScope(app: AppGrant, at: WorkspaceId, ctx: Ctx) {
 		throw forbidden("roam-mcp: out of scope");
 	}
 	const grant: AppGrant = { ...app, role: ceiling() };
+	const sources: NativeWatchable<unknown>[] = [...path.values()].flatMap((here) => [here.state, here.info]);
 	return {
+		at,
+		here: path.get(at)!, // Dispatch through the same live reference we check.
 		grant,
-		sources: [...path.values()].flatMap((here) => [here.state, here.info]),
+		sources,
 		check: () => {
 			if (ceiling() !== grant.role) throw forbidden("roam-mcp: access changed");
 		},

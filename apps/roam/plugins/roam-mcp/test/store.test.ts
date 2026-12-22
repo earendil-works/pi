@@ -1,7 +1,7 @@
 // The credential store and its named query plans. Shared host: every case has its own people. A reload gets its own Pi.
 
 import assert from "node:assert/strict";
-import { after, before, describe, it } from "node:test";
+import { after, before, describe, it, type TestContext } from "node:test";
 import { NodeSqliteDatabase } from "@earendil-works/chord/sqlite/node";
 import {
 	AllPeople,
@@ -15,10 +15,11 @@ import {
 	type Reference,
 	Server,
 	sqliteBackend,
+	until,
 } from "@earendil-works/pi-roam/v1";
 import { hashToken, People } from "@earendil-works/pi-roam/v1/server";
 import { signInOf } from "@earendil-works/pi-roam/v1/sign-in";
-import { ids, owner, person, refused } from "@earendil-works/pi-roam/v1/testing";
+import { ids, owner, person, refused, within } from "@earendil-works/pi-roam/v1/testing";
 import { assertPlans, first, pages, recorded } from "../../../test/things/plans.ts";
 import { RUNTIME, THINGS, type World, world } from "../../../test/things/world.ts";
 import { eventually } from "../../../test/until.ts";
@@ -48,6 +49,15 @@ after(async () => {
 	await shared?.close(ctx);
 	assert.deepEqual(shared.errors, []);
 });
+
+async function openApps(t: TestContext, at?: string) {
+	const w = await world(ctx, [plugin], { at });
+	t.after(async () => {
+		await w.close(ctx);
+		assert.deepEqual(w.errors, []);
+	});
+	return { w, apps: await w.host.get(AppStore, {}, ctx) };
+}
 
 async function issued(person: PersonId, apps = store) {
 	const { token } = await apps.issue({ person, ...grant }, ctx);
@@ -142,9 +152,7 @@ describe("an app credential", () => {
 	});
 
 	it("cleans up people removed while disabled, including history after revocation, and keeps other grants", async (t) => {
-		const first = await world(ctx, [plugin]);
-		t.after(() => first.close(ctx));
-		const apps = await first.host.get(AppStore, {}, ctx);
+		const { w: first, apps } = await openApps(t);
 		const active = await issued((await person(first, { name: "Ada" }, ctx)).person, apps);
 		const revoked = await issued((await person(first, { name: "Bo" }, ctx)).person, apps);
 		const kept = await issued((await person(first, { name: "Cy" }, ctx)).person, apps);
@@ -156,9 +164,7 @@ describe("an app credential", () => {
 		await removePerson(off, active.call.person);
 		await removePerson(off, revoked.call.person);
 		await off.stop(ctx);
-		const next = await world(ctx, [plugin], { at: first.path });
-		t.after(() => next.close(ctx));
-		const loaded = await next.host.get(AppStore, {}, ctx);
+		const { w: next, apps: loaded } = await openApps(t, first.path);
 		const history = (person: PersonId) => loaded.activity.ofPerson.page({ person }, 1, ctx);
 		await eventually(
 			() => history(revoked.call.person),
@@ -168,41 +174,28 @@ describe("an app credential", () => {
 		assert.deepEqual((await history(active.call.person)).items, []);
 		assert.ok(await loaded.authenticate({ token: kept.token }, ctx));
 		assert.equal((await history(kept.call.person)).items.length, 1);
-		await eventually(
-			() => next.host.references(People).value.length,
-			(held) => held === 0,
-		);
+		await until(next.host.references(People), (held) => held.length === 0, within("cleanup released People", ctx));
 		await next.stop(ctx);
-		assert.deepEqual(next.errors, []);
 	});
 
-	it("keeps the opt-in, grant and action through reload and restart", async () => {
-		const first = await world(ctx, [plugin]);
-		try {
-			const apps = await first.host.get(AppStore, {}, ctx);
-			assert.equal(apps.allowGuests.value, false);
-			await apps.setAllowGuests({ allow: true }, ctx);
-			const { person } = await owner(first, ctx);
-			const issued = await apps.issue({ person, ...grant }, ctx);
-			const found = await apps.authenticate(issued, ctx);
-			assert.ok(found);
-			const action = await apps.start({ person, app: found.app.app, ...target }, ctx);
-			await first.reload(plugin.name, ctx);
-			assert.equal(apps.allowGuests.value, true);
-			await apps.finish({ action, outcome: "completed" }, ctx);
-			await first.stop(ctx);
-			const next = await world(ctx, [plugin], { at: first.path });
-			try {
-				const loaded = await next.host.get(AppStore, {}, ctx);
-				assert.equal(loaded.allowGuests.value, true);
-				assert.equal((await loaded.authenticate(issued, ctx))?.app.app, found.app.app);
-				assert.equal((await loaded.activity.ofPerson.page({ person }, 1, ctx)).items[0]?.outcome, "completed");
-			} finally {
-				await next.close(ctx);
-			}
-		} finally {
-			await first.close(ctx);
-		}
+	it("keeps the opt-in, grant and action through reload and restart", async (t) => {
+		const { w: first, apps } = await openApps(t);
+		assert.equal(apps.allowGuests.value, false);
+		await apps.setAllowGuests({ allow: true }, ctx);
+		const { person } = await owner(first, ctx);
+		const { token, call } = await issued(person, apps);
+		assert.equal((await apps.authenticate({ token }, ctx))?.app.app, call.app);
+		const action = await apps.start(call, ctx);
+		await first.reload(plugin.name, ctx);
+		assert.equal(apps.allowGuests.value, true);
+		await apps.finish({ action, outcome: "completed" }, ctx);
+		await first.stop(ctx);
+
+		const { w: next, apps: loaded } = await openApps(t, first.path);
+		assert.equal(loaded.allowGuests.value, true);
+		assert.equal((await loaded.authenticate({ token }, ctx))?.app.app, call.app);
+		assert.equal((await loaded.activity.ofPerson.page({ person }, 1, ctx)).items[0]?.outcome, "completed");
+		await next.stop(ctx);
 	});
 });
 
@@ -223,18 +216,20 @@ describe("the app store's reads", () => {
 			await host.load([RUNTIME, THINGS, plugin], ctx);
 			const apps = await host.get(AppStore, {}, ctx);
 			const { person } = await owner({ host }, ctx);
-			const { token } = await apps.issue({ ...grant, person }, ctx);
-			const saved = recording.unrecorded(`SELECT * FROM "${APPS}"`).get()!;
+			const { token, call } = await issued(person, apps);
+			const saved = recording.unrecorded(`SELECT * FROM "${APPS}"`).get();
+			assert.ok(saved);
 			assert.equal(saved.hash, hashToken(token));
 			assert.ok(!Object.values(saved).includes(token));
-			const plans = await recording.plansOf(() => apps.authenticate({ token }, ctx));
+			await apps.issue({ ...grant, person }, ctx);
+			const plans = await recording.plansOf(async () => {
+				assert.equal((await apps.authenticate({ token }, ctx))?.app.app, call.app);
+			});
 			assert.equal(plans.length, 1);
 			assert.ok(plans[0]![0]?.startsWith(`SEARCH ${APPS} USING PRIMARY KEY `));
-			await apps.issue({ ...grant, person }, ctx);
-			const app = (await apps.authenticate({ token }, ctx))!.app.app;
 			const now = Date.now();
 			t.mock.method(Date, "now", () => now);
-			const start = () => apps.start({ person, app, ...target }, ctx);
+			const start = () => apps.start(call, ctx);
 			const actions = await Promise.all(Array.from({ length: 200 }, start));
 			recording.runs.length = 0;
 			const last = await start();
@@ -249,7 +244,7 @@ describe("the app store's reads", () => {
 			assert.ok(items.every((row) => row.outcome === "started"));
 			await assertPlans(recording, [
 				["apps.ofPerson", pages(apps.apps.ofPerson, { person }), `${APPS}:by_person_created`],
-				["apps.one", first(apps.apps.one, { person, app }), undefined],
+				["apps.one", first(apps.apps.one, { person, app: call.app }), undefined],
 				["activity.ofPerson", pages(apps.activity.ofPerson, { person }), `${ACTIVITY}:by_person_sequence`],
 			]);
 			// The restart pass skips both ranges (two apps, 200 actions) with one seek past each person.

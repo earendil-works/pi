@@ -3,7 +3,7 @@
 import { Button, CopyButton, Input, Stack } from "@earendil-works/elanor-react";
 import {
 	compareNames,
-	matchesWords,
+	matches,
 	PI_WORKSPACE,
 	type RolePlaceRow,
 	RUNGS,
@@ -12,6 +12,7 @@ import {
 	viewer,
 	type WorkspaceId,
 	withAbortSignal,
+	wordsOf,
 } from "@earendil-works/pi-roam/v1";
 import {
 	CheckIcon,
@@ -45,7 +46,7 @@ export function serverUrl(workspace: WorkspaceId): string {
 	return new URL(roamMcpPlugin.route(`mcp/${encodeURIComponent(workspace)}`), location.origin).href;
 }
 
-type Setup = { readonly label: string; readonly workspace: WorkspaceId; readonly token: string };
+type Setup = Pick<AppGrant, "label" | "workspace"> & { readonly token: string };
 
 /** The token lives in this sheet only. Leaving it, including Back, discards the result and any pending request. */
 export function ConnectSheet({
@@ -58,7 +59,7 @@ export function ConnectSheet({
 	const { t } = useMessages(messages);
 	const [setup, setSetup] = useState<Setup>();
 	const action = useAction(access);
-	const pending = useRef<AbortController | undefined>(undefined);
+	const pending = useRef<AbortController>(undefined);
 	useLayoutEffect(() => () => pending.current?.abort(), []);
 	const connect = (grant: AppGrant) =>
 		action.run(async (ctx) => {
@@ -75,45 +76,47 @@ export function ConnectSheet({
 	);
 }
 
-type GrantProps = { readonly connect: (grant: AppGrant) => void; readonly pending: boolean };
-
-function Grant(props: GrantProps) {
+function Grant({ connect, pending }: { readonly connect: (grant: AppGrant) => void; readonly pending: boolean }) {
 	const { t } = useMessages(messages);
 	const places = useRolePlaces(PI_WORKSPACE, {});
-	switch (places.kind) {
-		case "loading":
-			return null;
-		case "unavailable":
-			return <NotAvailable />;
-		case "failed":
-			return <ErrorLine text={places.error} />;
-		case "ready":
-			return places.rows.length ? <Form {...props} rows={places.rows} /> : <RowNote>{t("noWorkspaces")}</RowNote>;
-	}
-}
-
-function Form({ rows, pending, connect }: GrantProps & { readonly rows: readonly RolePlaceRow[] }) {
-	const { t } = useMessages(messages);
 	const [label, setLabel] = useState("");
 	const [workspace, setWorkspace] = useState<WorkspaceId>();
 	const [role, setRole] = useState<Rung>(viewer);
 	const [readOnly, setReadOnly] = useState(true);
 	const [descendants, setDescendants] = useState(false);
 	const names = useNames();
+	if (places.kind === "loading") return null;
+	if (places.kind === "unavailable") return <NotAvailable />;
+	if (places.kind === "failed") return <ErrorLine text={places.error} />;
+
 	// Never silently choose a workspace, especially Global, if the one picked disappears.
-	const selected = rows.find((row) => row.workspace === workspace);
+	const selected = places.rows.find((row) => row.workspace === workspace);
 	const maximum = selected?.role ?? viewer;
 	if (!reaches(maximum, role)) setRole(viewer);
-	const choose = (next: WorkspaceId) => {
+	const choose = (next: WorkspaceId | undefined) => {
 		if (next === workspace) return;
 		setWorkspace(next);
 		setRole(viewer);
 		setReadOnly(true);
 		setDescendants(false);
 	};
+	if (workspace && !selected) choose(undefined);
+	if (!places.rows.length) return <RowNote>{t("noWorkspaces")}</RowNote>;
+	const trigger = (
+		<Button data-mcp-workspaces="" disabled={pending} hierarchy="tertiary" iconEnd={<KeyboardArrowDownIcon />}>
+			<span className={styles.chosen}>
+				{selected ? names.place(selected.kind, selected.name) : t("chooseWorkspace")}
+			</span>
+		</Button>
+	);
+	const picker = (
+		<PickerShell title={t("workspace")} align="end" trigger={trigger}>
+			{(close) => <Places rows={places.rows} selected={workspace} choose={choose} close={close} />}
+		</PickerShell>
+	);
+	const name = label.trim();
 	const submit = () => {
-		if (selected && label.trim())
-			connect({ label: label.trim(), workspace: selected.workspace, role, readOnly, descendants });
+		if (selected && name) connect({ label: name, workspace: selected.workspace, role, readOnly, descendants });
 	};
 	return (
 		<Stack align="stretch" gap="medium">
@@ -134,38 +137,7 @@ function Form({ rows, pending, connect }: GrantProps & { readonly rows: readonly
 						/>
 					}
 				/>
-				<ValueRow
-					label={t("workspace")}
-					control={
-						<PickerShell
-							title={t("workspace")}
-							align="end"
-							trigger={
-								<Button
-									data-mcp-workspaces=""
-									disabled={pending}
-									hierarchy="tertiary"
-									iconEnd={<KeyboardArrowDownIcon />}
-								>
-									<span className={styles.chosen}>
-										{selected ? names.place(selected.kind, selected.name) : t("chooseWorkspace")}
-									</span>
-								</Button>
-							}
-						>
-							{(close) => (
-								<Places
-									rows={rows}
-									selected={selected}
-									choose={(next) => {
-										choose(next);
-										close();
-									}}
-								/>
-							)}
-						</PickerShell>
-					}
-				/>
+				<ValueRow label={t("workspace")} control={picker} />
 				<PickRow
 					data={{ "data-mcp-role": "" }}
 					label={t("role")}
@@ -194,7 +166,7 @@ function Form({ rows, pending, connect }: GrantProps & { readonly rows: readonly
 			<Button
 				className={styles.submit}
 				data-mcp-grant=""
-				disabled={!selected || !label.trim()}
+				disabled={!selected || !name}
 				onClick={submit}
 				pending={pending}
 			>
@@ -208,10 +180,12 @@ function Places({
 	rows,
 	selected,
 	choose,
+	close,
 }: {
 	readonly rows: readonly RolePlaceRow[];
-	readonly selected: RolePlaceRow | undefined;
+	readonly selected: WorkspaceId | undefined;
 	readonly choose: (workspace: WorkspaceId) => void;
+	readonly close: () => void;
 }) {
 	const { t } = useMessages(messages);
 	const [query, setQuery] = useState("");
@@ -231,7 +205,8 @@ function Places({
 				.sort(compareNames),
 		[rows, names],
 	);
-	const shown = options.filter((row) => matchesWords(`${row.above} ${row.name}`, query));
+	const words = wordsOf(query);
+	const shown = words.length ? options.filter((row) => matches(`${row.above} ${row.name}`, words)) : options;
 	return (
 		<Stack align="stretch" gap="small">
 			<SearchField placeholder={t("searchWorkspaces")} value={query} onChange={setQuery} />
@@ -244,8 +219,11 @@ function Places({
 						Icon={icon(row.kind)}
 						name={row.name}
 						description={row.above || undefined}
-						end={row.workspace === selected?.workspace ? <CheckIcon /> : t(row.role)}
-						onChoose={() => choose(row.workspace)}
+						end={row.workspace === selected ? <CheckIcon /> : t(row.role)}
+						onChoose={() => {
+							choose(row.workspace);
+							close();
+						}}
 					/>
 				))}
 			</RowList>
@@ -255,52 +233,40 @@ function Places({
 
 function Instructions({ setup, close }: { readonly setup: Setup; readonly close: () => void }) {
 	const { t } = useMessages(messages);
-	const url = serverUrl(setup.workspace);
 	// The Connect button has just left the sheet. Continue keyboard navigation at the first setup step.
 	const first = useRef<HTMLButtonElement>(null);
 	useLayoutEffect(() => first.current?.focus({ preventScroll: true }), []);
+	const fields = [
+		{ key: "url", label: t("serverUrl"), copy: t("copyUrl"), value: serverUrl(setup.workspace), ref: first },
+		{ key: "token", label: t("token"), copy: t("copyToken"), value: setup.token },
+	];
 	return (
 		<Stack align="stretch" gap="small">
 			<RowNote>{t("instructions")}</RowNote>
 			<RowNote>{t("direct")}</RowNote>
 			<RowList>
-				<ValueRow
-					label={t("serverUrl")}
-					description={
-						<code className={styles.code} data-mcp-url="">
-							{url}
-						</code>
-					}
-					control={
-						<CopyButton
-							ref={first}
-							aria-label={t("copyUrl")}
-							density="default"
-							copiedLabel={t("copied")}
-							errorLabel={t("copyFailed")}
-							data-mcp-copy-url=""
-							value={url}
-						/>
-					}
-				/>
-				<ValueRow
-					label={t("token")}
-					description={
-						<code className={styles.code} data-mcp-token="">
-							{setup.token}
-						</code>
-					}
-					control={
-						<CopyButton
-							aria-label={t("copyToken")}
-							density="default"
-							copiedLabel={t("copied")}
-							errorLabel={t("copyFailed")}
-							data-mcp-copy-token=""
-							value={() => setup.token}
-						/>
-					}
-				/>
+				{fields.map(({ key, label, copy, value, ref }) => (
+					<ValueRow
+						key={key}
+						label={label}
+						description={
+							<code className={styles.code} data-mcp-value={key}>
+								{value}
+							</code>
+						}
+						control={
+							<CopyButton
+								ref={ref}
+								aria-label={copy}
+								density="default"
+								copiedLabel={t("copied")}
+								errorLabel={t("copyFailed")}
+								data-mcp-copy={key}
+								value={() => value}
+							/>
+						}
+					/>
+				))}
 			</RowList>
 			<RowNote>{t("once")}</RowNote>
 			<Button className={styles.submit} data-mcp-done="" onClick={close}>

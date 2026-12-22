@@ -13,12 +13,20 @@
 .tag {
 	white-space: nowrap;
 	color: var(--semantic-color-text-secondary);
+}
+
+.tag,
+.code {
 	font: var(--semantic-typography-code-secondary);
 }
 
 .facts {
 	display: flex;
 	flex-direction: column;
+}
+
+.facts,
+.code {
 	overflow-wrap: anywhere;
 	-webkit-user-select: text;
 	user-select: text;
@@ -34,13 +42,6 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-}
-
-.code {
-	font: var(--semantic-typography-code-secondary);
-	overflow-wrap: anywhere;
-	-webkit-user-select: text;
-	user-select: text;
 }
 
 .submit.submit {

@@ -16,7 +16,6 @@ import {
 	NO_KIND,
 	NOT_ASKED,
 	obj,
-	oneOf,
 	type Reference,
 	RolePlaceRow,
 	RolePlaces,
@@ -26,18 +25,16 @@ import {
 	str,
 	type TableItem,
 	ThingId,
-	ThingKindsView,
 	type ThingListRow,
 	ThingsList,
 	toolOfAgent,
-	unknown,
 	until,
 	type Watchable,
 	Workspace,
-	WorkspaceId,
 	withAbortSignal,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
+import type { holdScope } from "./apps.ts";
 import type { Member, Registration } from "./contract.server.ts";
 import type { AppGrant } from "./contract.ts";
 import { makeSchema, Name, Target } from "./schemas.ts";
@@ -55,17 +52,11 @@ export type Tool = {
 export type Entry = { tool: Tool; call: (input: JsonValue) => Promise<unknown> };
 
 type Registry = {
-	registrations: ReadonlyMap<string, Registration>;
+	registrations: ReadonlyMap<string, TableItem<Registration>>;
 	kinds: ReadonlyMap<KindName, TableItem<KindInfo>>;
 };
 
-type Delegation = {
-	at: WorkspaceId;
-	registry: Registry;
-	grant: AppGrant;
-	check: () => void;
-	sources: readonly NativeWatchable<unknown>[];
-};
+type Delegation = Awaited<ReturnType<typeof holdScope>> & { registry: Registry };
 type Scope = Delegation & { editing: Reference<typeof Workspace> | undefined; direct?: Located };
 type Located = { thing: ThingId; location: Reference<typeof Locate> };
 type Add = ReturnType<typeof builder>["add"];
@@ -73,85 +64,50 @@ type Add = ReturnType<typeof builder>["add"];
 const ws = (verb: string) => agentTool(Workspace.name, verb);
 const Empty = obj({});
 const Done = obj({ ok: bool() });
-const SetName = obj({ name: Name });
 const RenameThing = obj({ thing: ThingId, name: Name });
-const CreatedWorkspace = obj({ workspace: WorkspaceId });
 const ListedWorkspaces = obj({ workspaces: arr(RolePlaceRow) });
 const ListedThings = obj({ things: arr(obj({ thing: ThingId, kind: KindName, name: str(), ticks: arr(str()) })) });
 
 /** `at` is canonical; `grant` is already capped along the live path from its root to `at`. */
-export async function catalog(
-	{ at, registry, grant, check, sources }: Delegation,
-	ctx: Ctx,
-	requested?: string,
-	thing?: ThingId,
-) {
-	const { entries, add } = builder(grant, checkHere, requested);
+export async function catalog(delegation: Delegation, ctx: Ctx, requested?: string, thing?: ThingId) {
+	const { here, registry, grant, check } = delegation;
+	const { entries, add } = builder(grant, check, requested);
+	check();
+	// Rename and Move require Editor. Making a thing has its own threshold.
+	const editing = !grant.readOnly && reaches(grant.role, editor) ? here : undefined;
+	const scope: Scope = { ...delegation, editing };
 	const target = requested === undefined ? undefined : toolOfAgent(requested);
 	if (requested !== undefined && !target) return entries;
-	const workspaceTool = target?.name === Workspace.name;
-	const selected = target && !workspaceTool ? registry.registrations.get(target.name) : undefined;
-	if (target && !workspaceTool && selected?.target !== "thing") return entries;
 
-	const here = await ctx.get(Workspace, { workspace: at });
-	function checkHere() {
-		check();
-		if (here.state.value.kind !== "live" || !here.info.value.present || here.info.value.workspace !== at)
-			throw unavailable();
-	}
-	checkHere();
-	// Workspace's Rename and Move require Editor. A make has its own threshold, independent of those ticks.
-	const editing = !grant.readOnly && reaches(grant.role, editor) ? here : undefined;
-	const scope: Scope = { at, registry, grant, editing, check: checkHere, sources };
-	if (!target || workspaceTool) listings(here, scope, add, ctx);
-	if (!grant.readOnly && (!target || target.verb === "make" || (workspaceTool && target.verb.startsWith("make-")))) {
-		await creations(here, scope, add, ctx);
-		checkHere();
-	}
-	if (!target || requested === ws("set-name")) {
-		const place = registry.registrations.get(here.info.value.kind);
-		const rename = withTicks(editing, "rename");
-		if (rename && place?.target === "workspace" && place.rename)
-			add(ws("set-name"), "Rename this workspace.", SetName, Done, (args) => changed(rename.setName(args, ctx)));
-	}
+	if (!target || target.name === Workspace.name) listings(scope, add, ctx);
+	if (!grant.readOnly && (!target || target.verb === "make")) creations(scope, add, ctx);
 
-	if (workspaceTool && requested !== ws("rename-thing") && requested !== ws("remove-thing")) return entries;
-	if (target?.verb === "make") return entries;
-
-	// Member, rename and removal calls need just one keyed hold. On denial, discover as usual: distinguish an
-	// unavailable tool from a bad target without revealing whether the target exists. Always recheck at dispatch.
-	let rows: LocalThing[] | undefined;
-	if (requested && thing) {
-		// Locate denies admission for a missing or hidden id. That says nothing about the workspace, or
-		// whether this method is available on another thing. Only the discovery fallback can answer that.
+	if (!target) {
+		thingTools(await localThings(scope, ctx), scope, add, ctx);
+	} else if (thing && target.verb !== "make") {
+		// A call holds only its target, even on denial. Never search for the same tool on a different thing.
+		const action = requested === ws("rename-thing") || requested === ws("remove-thing");
+		if (!action && !registry.registrations.has(target.name)) return entries;
 		try {
 			scope.direct = { thing, location: await locate(scope, thing, ctx) };
 		} catch (error) {
-			if (!isChordError(error) || error.code !== "forbidden") throw error;
+			if (isChordError(error) && error.code === "forbidden") return entries;
+			throw error;
 		}
-		const local = scope.direct && currentThing(scope, scope.direct.location);
-		if (
-			local &&
-			((requested === ws("rename-thing") && local.rename) ||
-				(requested === ws("remove-thing") && local.remove) ||
-				local.members.some((member) => member.tool === requested))
-		)
-			rows = [local];
+		const local = currentThing(scope, scope.direct.location);
+		if (local) thingTools([local], scope, add, ctx);
 	}
-	rows ??= await localThings(scope, selected?.target === "thing" ? selected.kind.name : NO_KIND, ctx);
-	checkHere();
-	if (!target || workspaceTool) thingActions(rows, scope, add, ctx);
-	if (!workspaceTool) memberTools(rows, scope, requested, add, ctx);
+	check();
 	return entries;
 }
 
-function listings(here: Reference<typeof Workspace>, scope: Scope, add: Add, ctx: Ctx) {
+function listings(scope: Scope, add: Add, ctx: Ctx) {
 	add(
 		ws("workspaces"),
 		"List the workspaces available to this app here and below, with paths relative to here.",
 		Empty,
 		ListedWorkspaces,
-		async () => ({ workspaces: await workspaces(here, scope, ctx) }),
+		async () => ({ workspaces: await workspaces(scope, ctx) }),
 		"read",
 	);
 	add(
@@ -159,24 +115,44 @@ function listings(here: Reference<typeof Workspace>, scope: Scope, add: Add, ctx
 		"List registered things living here and the ticks giving their tools to this app.",
 		Empty,
 		ListedThings,
-		async () => ({ things: (await localThings(scope, NO_KIND, ctx)).map(({ row }) => row) }),
+		async () => ({
+			things: (await localThings(scope, ctx)).map(({ row, ticks, members }) => ({
+				thing: row.thing,
+				kind: row.kind,
+				name: row.name,
+				ticks: ticks.filter((tick) => members.some((member) => member.givenBy.includes(tick))),
+			})),
+		}),
 		"read",
 	);
 }
 
-function thingActions(rows: readonly LocalThing[], scope: Scope, add: Add, ctx: Ctx) {
+function thingTools(rows: readonly LocalThing[], scope: Scope, add: Add, ctx: Ctx) {
 	const rename = withTicks(scope.editing, "rename");
 	if (rename && rows.some((r) => r.rename))
 		add(ws("rename-thing"), "Rename a thing living here.", RenameThing, Done, async (args) => {
 			if (!currentThing(scope, await locate(scope, args.thing, ctx))?.rename) throw unavailable();
-			return changed(rename.renameThing(args, ctx));
+			await rename.renameThing(args, ctx);
+			return { ok: true };
 		});
 	const move = withTicks(scope.editing, "move");
 	if (move && rows.some((r) => r.remove))
 		add(ws("remove-thing"), "Permanently delete a thing living here.", Target, Done, async (args) => {
 			if (!currentThing(scope, await locate(scope, args.thing, ctx))?.remove) throw unavailable();
-			return changed(move.removeThing(args, ctx));
+			await move.removeThing(args, ctx);
+			return { ok: true };
 		});
+
+	// A member is listed once even if several things offer it. Calls still check their own target.
+	const seen = new Set<Member>();
+	for (const { members } of rows) {
+		for (const member of members) {
+			if (seen.has(member)) continue;
+			seen.add(member);
+			const { tool, description, input, output, access } = member;
+			add(tool, description, input, output, (args) => invoke(scope, member, args, ctx), access);
+		}
+	}
 }
 
 // The schema used for discovery also checks both sides of each call. Writes are denied by default in read-only mode.
@@ -209,8 +185,8 @@ function builder(grant: AppGrant, check: () => void, requested?: string) {
 	return { entries, add };
 }
 
-async function workspaces(here: Reference<typeof Workspace>, scope: Scope, ctx: Ctx) {
-	const { at, grant } = scope;
+async function workspaces(scope: Scope, ctx: Ctx) {
+	const { at, here, grant } = scope;
 	if (!grant.descendants) {
 		const { workspace, name, kind } = here.info.value;
 		return [{ workspace, name, kind, role: grant.role, path: [{ workspace, name }] }];
@@ -237,76 +213,32 @@ async function workspaces(here: Reference<typeof Workspace>, scope: Scope, ctx: 
 
 // Bind only the current contract. The kind's own registration, not an adapter's copy, decides rungs and placement.
 function registered(name: KindName, { registrations, kinds }: Registry) {
-	const selected = registrations.get(name);
+	const selected = registrations.get(name)?.value;
 	const info = kinds.get(name)?.value;
-	if (selected?.target !== "thing" || !info) return;
+	if (!selected || !info) return;
 	const { version, fingerprint } = selected.kind.contract;
 	if (version !== info.contract.version || fingerprint !== info.contract.fingerprint) return;
 	return { selected, info };
 }
 
 // Workspace.makes is the live set for this person, including any device policy restrictions.
-async function creations(here: Reference<typeof Workspace>, { registry, grant }: Scope, add: Add, ctx: Ctx) {
+function creations({ here, registry, grant }: Scope, add: Add, ctx: Ctx) {
 	const make = withTicks(here, "make");
 	if (!make) return;
-	const children: KindName[] = [];
-	const things = new Map<KindName, ReturnType<typeof makeSchema>>();
-	let kinds: Reference<typeof ThingKindsView> | undefined;
 	for (const name of here.makes?.value ?? []) {
-		const selection = registry.registrations.get(name);
-		if (!selection?.make) continue;
-		if (selection.target === "workspace") {
-			if (!grant.descendants) continue;
-			kinds ??= await ctx.get(ThingKindsView, {});
-			if (kinds.state.value.kind !== "live") throw unavailable();
-			const child = kinds.workspaceKinds.value[name];
-			if (
-				child?.make &&
-				!child.agent &&
-				child.make.for !== "agents" &&
-				reaches(grant.role, child.make.atLeast.people)
-			)
-				children.push(name);
-			continue;
-		}
-		const info = registered(name, registry)?.info;
-		if (!info?.make || info.make.for === "agents" || !reaches(grant.role, info.make.atLeast.people)) continue;
-		// The make input isn't part of the contract fingerprint. A different live registration wins.
-		const schema = info.input === selection.kind.info.input ? selection.make : makeSchema(info.input);
-		things.set(name, schema);
+		const binding = registered(name, registry);
+		if (!binding?.selected.make) continue;
+		const { selected, info } = binding;
+		if (!info.make || info.make.for === "agents" || !reaches(grant.role, info.make.atLeast.people)) continue;
+		// The make input isn't part of the contract fingerprint. Use the live registration's schema.
 		add(
 			agentTool(name, "make"),
 			`Create a ${name} here. Refresh tools/list after creating the first one.`,
-			schema,
+			info.input === selected.kind.info.input ? binding.selected.make : makeSchema(info.input),
 			Target,
 			(args) => make.makeThing({ ...args, kind: name }, ctx),
 		);
 	}
-	if (children.length)
-		add(
-			ws("make-workspace"),
-			"Create a registered child workspace. Supply its kind's input object.",
-			obj({ kind: oneOf(...children), name: Name, input: unknown() }),
-			CreatedWorkspace,
-			(args) => make.makeWorkspace(args, ctx),
-		);
-	if (things.size)
-		add(
-			ws("make-thing"),
-			"Create a registered thing here. Prefer the kind's typed make tool.",
-			obj({ kind: oneOf<KindName[]>(...things.keys()), name: Name, input: unknown() }),
-			Target,
-			(args) => {
-				const { kind, ...input } = args;
-				if (checkValue(things.get(kind)!, input) !== undefined) throw new InvalidArguments();
-				return make.makeThing(args, ctx);
-			},
-		);
-}
-
-async function changed(action: Promise<null>) {
-	await action;
-	return { ok: true };
 }
 
 // Both sets are already closed over ticks giving other ticks. The app cap includes no plugin role extras.
@@ -333,24 +265,13 @@ function project(row: ThingListRow, { registry, grant, editing }: Scope, granted
 		row.kept === null &&
 		(!info.placeAtLeast || reaches(grant.role, info.placeAtLeast.people));
 	if (!members.length && !rename && !remove) return;
-	return {
-		row: {
-			thing: row.thing,
-			kind: row.kind,
-			name: row.name,
-			ticks: ticks.filter((tick) => members.some((member) => member.givenBy.includes(tick))),
-		},
-		members,
-		contract: selected.kind.contract,
-		rename,
-		remove,
-	};
+	return { row, ticks, members, contract: selected.kind.contract, rename, remove };
 }
 
 type LocalThing = NonNullable<ReturnType<typeof project>>;
 
-async function localThings(scope: Scope, kind: KindName, ctx: Ctx) {
-	const listed = await ctx.get(ThingsList, { workspace: scope.at, kind, from: "here" });
+async function localThings(scope: Scope, ctx: Ctx) {
+	const listed = await ctx.get(ThingsList, { workspace: scope.at, kind: NO_KIND, from: "here" });
 	const things: LocalThing[] = [];
 	for (const row of (await listSnapshot(listed, scope, ctx)).rows) {
 		const local = project(row, scope);
@@ -373,52 +294,31 @@ function currentThing(scope: Scope, location: Reference<typeof Locate>, granted?
 		return project(answer.row, scope, granted);
 }
 
-function memberTools(rows: readonly LocalThing[], scope: Scope, requested: string | undefined, add: Add, ctx: Ctx) {
-	// The union is for discovery only. A grant on A must never authorize the same method on B.
-	const allowed = new Map<Member, KindName>();
-	for (const { row, members } of rows)
-		for (const member of members) if (!requested || requested === member.tool) allowed.set(member, row.kind);
-	for (const [member, kind] of allowed) {
-		const state = member.kind === "state";
-		const fullName = `${kind}.${member.name}`;
-		const description = state ? `Read the latest ${fullName} state.` : `Call ${fullName} as the signed-in person.`;
-		add(
-			member.tool,
-			description,
-			member.input,
-			member.output,
-			async (args) => {
-				const location = await locate(scope, args.thing, ctx);
-				const local = currentThing(scope, location);
-				if (!local?.members.includes(member)) throw unavailable();
-				const held = await ctx.get(local.contract, { workspace: scope.at, thing: args.thing });
-				function checkMember() {
-					if (
-						held.state.value.kind !== "live" ||
-						!currentThing(scope, location, held.granted)?.members.includes(member)
-					)
-						throw unavailable();
-				}
-				checkMember();
-				// memberNames checked the section at registration. Chord omits a gated member on denial and
-				// checks access again at dispatch; the dynamic key loses the member type here.
-				const field: unknown = held[member.name];
-				if (field === undefined) throw unavailable();
-				let value: unknown;
-				if (state) {
-					const sources = [...scope.sources, location.state, location.located, held.state];
-					value = await snapshot(field as Watchable<unknown>, sources, checkMember, ctx);
-				} else {
-					const call = field as (...params: unknown[]) => Promise<unknown>;
-					const { args: params = {} } = args;
-					value = member.noArgs ? await call(ctx) : await call(params, ctx);
-				}
-				if (member.access === "read") checkMember();
-				return { value };
-			},
-			member.access,
-		);
+async function invoke(scope: Scope, member: Member, args: Static<Member["input"]>, ctx: Ctx) {
+	const location = await locate(scope, args.thing, ctx);
+	const local = currentThing(scope, location);
+	if (!local?.members.includes(member)) throw unavailable();
+	const held = await ctx.get(local.contract, { workspace: scope.at, thing: args.thing });
+	function checkMember() {
+		if (held.state.value.kind !== "live" || !currentThing(scope, location, held.granted)?.members.includes(member))
+			throw unavailable();
 	}
+	checkMember();
+	// memberNames checked the section at registration. Chord omits a gated member on denial and
+	// checks access again at dispatch; the dynamic key loses the member type here.
+	const field: unknown = held[member.name];
+	if (field === undefined) throw unavailable();
+	let value: unknown;
+	if (member.kind === "state") {
+		const sources = [...scope.sources, location.state, location.located, held.state];
+		value = await snapshot(field as Watchable<unknown>, sources, checkMember, ctx);
+	} else {
+		const call = field as (...params: unknown[]) => Promise<unknown>;
+		const { args: params = {} } = args;
+		value = member.noArgs ? await call(ctx) : await call(params, ctx);
+	}
+	if (member.access === "read") checkMember();
+	return { value };
 }
 
 /** An argument failure has no private details to put on the wire. */

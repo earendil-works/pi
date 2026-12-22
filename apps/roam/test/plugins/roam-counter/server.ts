@@ -1,7 +1,7 @@
 // The kind and its MCP contribution share the declarations. No MCP-specific implementation.
 import { defineFacet, editor, int, method, participant, viewer } from "@earendil-works/pi-roam/v1";
 import { thingServer } from "@earendil-works/pi-roam/v1/server";
-import { expose, exposeWorkspace, McpThings } from "@earendil-works/pi-roam/v1/server/roam-mcp";
+import { expose, McpThings } from "@earendil-works/pi-roam/v1/server/roam-mcp";
 import { counterPlugin } from "./plugin.ts";
 
 const labels = counterPlugin.messages({ en: { read: "Read", count: "Count" } });
@@ -17,10 +17,7 @@ const Counter = counterPlugin.thing("counter", {
 });
 const Count = counterPlugin.thingValue(Counter, "count", { version: 1, schema: int(), empty: 0 });
 export default defineFacet((host, self) => {
-	self.contribute(McpThings, [
-		expose(Counter, { ...members, make: true, rename: true, remove: true }),
-		exposeWorkspace("pi.test-places.place", { make: true, rename: true }),
-	]);
+	self.contribute(McpThings, [expose(Counter, { ...members, make: true, rename: true, remove: true })]);
 	thingServer(host, Counter, {
 		policy: { restrict: {} },
 		values: [Count],

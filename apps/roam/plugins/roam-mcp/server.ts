@@ -1,12 +1,10 @@
 // HTTP and authentication live together. Only an app bearer on this plugin's POST route can act for its person.
 import {
-	type Ctx,
 	collectedByKey,
 	contribute,
 	defineFacet,
 	forbidden,
 	type PersonId,
-	type Reference,
 	reportError,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
@@ -20,9 +18,9 @@ import {
 } from "@earendil-works/pi-roam/v1/server";
 import { AppAccess, holdScope, serveConnectedApps } from "./apps.ts";
 import { builtins } from "./builtins.ts";
-import { catalog, type Entry } from "./catalog.ts";
+import { catalog } from "./catalog.ts";
 import { McpThings } from "./contract.server.ts";
-import type { AppId, ConnectedApp } from "./contract.ts";
+import type { ConnectedApp } from "./contract.ts";
 import { roamMcpPlugin } from "./plugin.ts";
 import { respond } from "./protocol.ts";
 import { AppStore, serveAppStore } from "./store.ts";
@@ -35,10 +33,7 @@ export default defineFacet((host, self) => {
 	serveAppStore(host);
 	serveConnectedApps(host);
 	host.serve(McpThings, {
-		compose: (table, { report }) => {
-			const byKind = collectedByKey(table, (entry) => entry.kind.name, report);
-			return new Map([...byKind].map(([name, item]) => [name, item.value]));
-		},
+		compose: (table, { report }) => collectedByKey(table, (entry) => entry.kind.name, report),
 	});
 	self.contribute(McpThings, builtins);
 	contribute(host, roamMcpPlugin.id("http"), (scope) => {
@@ -71,27 +66,43 @@ export default defineFacet((host, self) => {
 			const who = { person, app: app.app };
 			const permission = await ctx.get(AppAccess, who);
 			if (!permission.allowed.value) return { kind: "error", status: 403 };
-			return respond(request, ctx, async (requested, thing) => {
-				const held = await holdScope(app, at, ctx);
-				const registry = { registrations: registered.value, kinds: kinds.value };
-				const check = () => {
-					if (
-						permission.state.value.kind !== "live" ||
-						!permission.allowed.value ||
-						registry.registrations !== registered.value ||
-						registry.kinds !== kinds.value
-					)
-						throw forbidden("roam-mcp: authorization changed");
-					held.check();
-				};
-				check();
-				const sources = [permission.state, permission.allowed, registered, kinds, ...held.sources];
-				const entries = await catalog({ at, registry, grant: held.grant, check, sources }, ctx, requested, thing);
-				check();
-				const entry = requested === undefined ? undefined : entries.get(requested);
-				if (entry) entries.set(entry.tool.name, attributed(entry, store, { ...who, workspace: at }, ctx));
-				return entries;
-			});
+			return respond(
+				request,
+				ctx,
+				async (requested, thing) => {
+					const held = await holdScope(app, at, ctx);
+					const registry = { registrations: registered.value, kinds: kinds.value };
+					const check = () => {
+						if (
+							permission.state.value.kind !== "live" ||
+							!permission.allowed.value ||
+							registry.registrations !== registered.value ||
+							registry.kinds !== kinds.value
+						)
+							throw forbidden("roam-mcp: authorization changed");
+						held.check();
+					};
+					const sources = [permission.state, permission.allowed, registered, kinds, ...held.sources];
+					return catalog({ ...held, registry, check, sources }, ctx, requested, thing);
+				},
+				async (entry, input) => {
+					// Record the app (not arguments or results) and recheck revocation in one transaction.
+					const action = await store.start({ ...who, workspace: at, tool: entry.tool.name }, ctx);
+					let outcome: "completed" | "failed" = "failed";
+					try {
+						const result = await entry.call(input);
+						outcome = "completed";
+						return result;
+					} finally {
+						// Don't tell the client to retry a successful mutation if the activity update fails.
+						try {
+							await store.finish({ action, outcome }, ctx);
+						} catch {
+							if (!ctx.abortSignal?.aborted) reportError("roam-mcp", "Could not finish app activity", ctx);
+						}
+					}
+				},
+			);
 		};
 		const noStream: HttpRoute = async () => ({ kind: "error", status: 405, headers: { Allow: "POST" } });
 		scope.contribute(Http, {
@@ -112,33 +123,4 @@ function credential(request: HttpRequest) {
 	if (request.path !== (workspace === undefined ? path : roamMcpPlugin.route(`mcp/${encodeURIComponent(workspace)}`)))
 		return;
 	return /^Bearer (pr_mcp_[A-Za-z0-9_-]+)$/i.exec(request.headers.get("authorization") ?? "")?.[1];
-}
-
-/** The store records the app, not just the person the normal method runs as. Never record arguments or results. */
-function attributed(
-	entry: Entry,
-	store: Reference<typeof AppStore>,
-	actor: { person: PersonId; app: AppId; workspace: WorkspaceId },
-	ctx: Ctx,
-): Entry {
-	return {
-		tool: entry.tool,
-		call: async (input) => {
-			// Re-check revocation in the same transaction that records the attempt, after reading the request and catalog.
-			const action = await store.start({ ...actor, tool: entry.tool.name }, ctx);
-			let outcome: "completed" | "failed" = "failed";
-			try {
-				const result = await entry.call(input);
-				outcome = "completed";
-				return result;
-			} finally {
-				// A failed audit update must not tell the client to retry a successful mutation. The attempt stays visible.
-				try {
-					await store.finish({ action, outcome }, ctx);
-				} catch {
-					if (!ctx.abortSignal?.aborted) reportError("roam-mcp", "Could not finish app activity", ctx);
-				}
-			}
-		},
-	};
 }

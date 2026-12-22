@@ -8,6 +8,7 @@ import {
 	memberNames,
 	obj,
 	type Schema,
+	type TableItem,
 	type ThingId,
 	ticksOf,
 } from "@earendil-works/pi-roam/v1";
@@ -21,14 +22,11 @@ type Current<C extends Contract> = NonNullable<C["~shape"]>["history"] extends r
 	? Last["members"]
 	: never;
 
-/** Opt in to each workspace action separately. A make exposes the whole input, including any hooks it triggers. */
-export type WorkspaceExposure = {
+/** Opt in only members safe to call on this one thing with the authority of the person. Events aren't snapshots. */
+export type Exposure<K extends AnyKind> = {
+	/** A make exposes the whole input, including any hooks it triggers. */
 	make?: boolean;
 	rename?: boolean;
-};
-
-/** Opt in only members safe to call on this one thing with the authority of the person. Events aren't snapshots. */
-export type Exposure<K extends AnyKind> = WorkspaceExposure & {
 	remove?: boolean;
 	state?: Partial<Current<K["contract"]>["state"]>;
 	methods?: Partial<Current<K["contract"]>["methods"]>;
@@ -41,33 +39,27 @@ export type Exposure<K extends AnyKind> = WorkspaceExposure & {
 export type Member = {
 	name: string;
 	tool: string;
+	description: string;
 	input: Schema<{ thing: ThingId; args?: unknown }>;
 	output: Schema<{ value: unknown }>;
 	// A plain member has no giving ticks. Others require at least one of these ticks.
 	givenBy: readonly string[];
 } & ({ kind: "state"; access: "read" } | { kind: "method"; noArgs: boolean; access: "read" | "write" });
 
-/** The opt-ins for one thing kind or workspace kind. All actions are off unless selected. */
-export type Registration =
-	| {
-			target: "thing";
-			kind: AnyKind;
-			members: readonly Member[];
-			make?: ReturnType<typeof makeSchema>;
-			rename?: boolean;
-			remove?: boolean;
-	  }
-	| ({ target: "workspace"; kind: { name: string } } & WorkspaceExposure);
+/** The opt-ins for one thing kind. All actions are off unless selected. */
+export type Registration = {
+	kind: AnyKind;
+	members: readonly Member[];
+	make?: ReturnType<typeof makeSchema>;
+	rename?: boolean;
+	remove?: boolean;
+};
 
 /** One contribution per server plugin, containing all the kinds it wants to publish. */
-export const McpThings = roamMcpPlugin.registry<readonly Registration[], ReadonlyMap<string, Registration>>("things", {
-	version: 1,
-});
-
-/** Allow a workspace kind's creation and/or rename. No cascading deletes, archive operations or sharing changes. */
-export function exposeWorkspace(name: string, { make, rename }: WorkspaceExposure): Registration {
-	return { target: "workspace", kind: { name }, make, rename };
-}
+export const McpThings = roamMcpPlugin.registry<readonly Registration[], ReadonlyMap<string, TableItem<Registration>>>(
+	"things",
+	{ version: 1 },
+);
 
 /** Turn the selected members of a thing contract into descriptions, never server-privileged handlers. */
 export function expose<K extends AnyKind>(kind: K, selected: Exposure<NoInfer<K>>): Registration {
@@ -83,7 +75,10 @@ export function expose<K extends AnyKind>(kind: K, selected: Exposure<NoInfer<K>
 			throw new Error(`roam-mcp: invalid or duplicate verb ${verb} on ${kind.name}`);
 		used.add(verb);
 		const givenBy = ticks.filter((t) => t.gives.includes(name)).map((t) => t.name);
-		return { name, tool, output: obj({ value: embedded(result) }), givenBy };
+		const fullName = `${kind.name}.${name}`;
+		const description =
+			section === "state" ? `Read the latest ${fullName} state.` : `Call ${fullName} as the signed-in person.`;
+		return { name, tool, description, output: obj({ value: embedded(result) }), givenBy };
 	}
 	const members: Member[] = [];
 	const states: Partial<Record<string, Schema | Followed>> = selected.state ?? {};
@@ -108,5 +103,5 @@ export function expose<K extends AnyKind>(kind: K, selected: Exposure<NoInfer<K>
 		});
 	}
 	const { make, rename, remove } = selected;
-	return { target: "thing", kind, members, make: make ? makeSchema(kind.info.input) : undefined, rename, remove };
+	return { kind, members, make: make ? makeSchema(kind.info.input) : undefined, rename, remove };
 }

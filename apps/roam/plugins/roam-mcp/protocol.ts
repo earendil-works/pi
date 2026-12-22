@@ -54,6 +54,7 @@ export async function respond(
 	request: HttpRequest,
 	ctx: Ctx,
 	entries: (requested?: string, thing?: ThingId) => Promise<Map<string, Entry>>,
+	dispatch: (entry: Entry, args: JsonValue) => Promise<unknown>,
 ): Promise<HttpResponse> {
 	if (request.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json")
 		return { kind: "error", status: 415 };
@@ -142,7 +143,7 @@ export async function respond(
 		if (method === "tools/list")
 			return success({ tools: Array.from((await entries()).values(), (entry) => entry.tool) });
 		if (typeof name !== "string" || !object(args)) return invalid();
-		// A keyed lookup hint only. The entry still validates the complete input and checks its own target.
+		// The entry still validates the complete input and checks the target again before dispatch.
 		const thing = typeof args.thing === "string" ? (args.thing as ThingId) : undefined;
 		entry = (await entries(name, thing)).get(name);
 	} catch (error) {
@@ -151,7 +152,7 @@ export async function respond(
 	}
 	if (!entry) return failure(id, -32602, "Unknown or unavailable tool");
 	try {
-		const structuredContent = await entry.call(args);
+		const structuredContent = await dispatch(entry, args);
 		return success({ content: [{ type: "text", text: JSON.stringify(structuredContent) }], structuredContent });
 	} catch (error) {
 		if (error instanceof InvalidArguments) return invalid();

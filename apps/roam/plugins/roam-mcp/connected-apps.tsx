@@ -18,11 +18,11 @@ import {
 	useAction,
 	useHeld,
 	useMessages,
+	useNames,
 	useSheet,
 	useTargetNames,
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
-import { usePlaceAt } from "@earendil-works/pi-roam/v1/web/kit";
 import { memo, useCallback, useRef } from "react";
 import { ConnectSheet, serverUrl } from "./connect-sheet.tsx";
 import styles from "./connected-apps.module.css";
@@ -38,16 +38,10 @@ type Access = PlainAccess<typeof ConnectedApps>;
 /** Your settings → Sign-ins and security → Connected apps. */
 export function ConnectedAppsSection() {
 	const hold = useHeld(ConnectedApps, {}, READ);
-	switch (hold.kind) {
-		case "loading":
-			return null;
-		case "unavailable":
-			return <NotAvailable />;
-		case "failed":
-			return <ErrorLine text={hold.error} />;
-		case "ready":
-			return <Section mine={hold.held} />;
-	}
+	if (hold.kind === "loading") return null;
+	if (hold.kind === "unavailable") return <NotAvailable />;
+	if (hold.kind === "failed") return <ErrorLine text={hold.error} />;
+	return <Section mine={hold.held} />;
 }
 
 function Section({ mine }: { readonly mine: Mine }) {
@@ -55,24 +49,25 @@ function Section({ mine }: { readonly mine: Mine }) {
 	const { apps, activity, owner, allowGuests } = mine.data;
 	const access = mine.plain;
 	// Follow renames for current places. If a workspace is gone, the app still names its original scope.
-	const placeAt = usePlaceAt();
-	const { workspaces } = useTargetNames({
+	const names = useNames();
+	const { workspaces, loading } = useTargetNames({
 		workspaces: [...apps.rows.map((row) => row.workspace), ...activity.rows.map((row) => row.workspace)],
 	});
-	const place = (workspace: WorkspaceId) => {
+	function place(workspace: WorkspaceId, fallback = "") {
 		const current = workspaces.get(workspace);
-		return current && placeAt(workspace, current.name);
-	};
+		if (current) return names.place(current.kind, current.name);
+		return loading ? "" : fallback;
+	}
 	const allowed = owner || allowGuests;
 	const secure = location.protocol === "https:" || isLoopback(new URL(location.href));
 	const heading = useRef<HTMLSpanElement>(null);
 	const revoke = useCallback(
-		async (row: ConnectedApp, ctx: Context) => {
-			await access.revoke({ app: row.app }, ctx);
+		async (app: AppId, name: string, ctx: Context) => {
+			await access.revoke({ app }, ctx);
 			// After removal the question has no trigger to return to. Back ends the question without moving focus.
 			if (ctx.abortSignal?.aborted || !heading.current) return;
 			heading.current.focus();
-			announce(t("revoked", `${row.label} ${publicTag(row.app)}`), heading.current);
+			announce(t("revoked", name), heading.current);
 		},
 		[access, t],
 	);
@@ -92,7 +87,7 @@ function Section({ mine }: { readonly mine: Mine }) {
 						<AppRow
 							key={row.app}
 							row={row}
-							place={place(row.workspace) ?? placeAt(row.workspace, row.workspaceName)}
+							place={place(row.workspace, row.workspaceName)}
 							revoke={revoke}
 							secure={secure}
 						/>
@@ -148,17 +143,14 @@ function AppLabel({ row }: { readonly row: ConnectedApp | AppAction }) {
 	);
 }
 
-const AppRow = memo(function AppRow({
-	row,
-	place,
-	revoke,
-	secure,
-}: {
+type AppRowProps = {
 	readonly row: ConnectedApp;
 	readonly place: string;
-	readonly revoke: (row: ConnectedApp, ctx: Context) => Promise<void>;
+	readonly revoke: (app: AppId, name: string, ctx: Context) => Promise<void>;
 	readonly secure: boolean;
-}) {
+};
+
+const AppRow = memo(function AppRow({ row, place, revoke, secure }: AppRowProps) {
 	const { t } = useMessages(messages);
 	const name = `${row.label} ${publicTag(row.app)}`;
 	const label = t("revokeApp", name);
@@ -168,7 +160,7 @@ const AppRow = memo(function AppRow({
 			label={<AppLabel row={row} />}
 			description={
 				<span className={styles.facts}>
-					<span>{row.descendants ? t("below", place) : place}</span>
+					{place && <span>{row.descendants ? t("below", place) : place}</span>}
 					<span>{t(row.readOnly ? "readLimit" : "roleLimit", t(row.role))}</span>
 					<span>{row.lastUsedAt === NO_TIME ? t("neverUsed") : t("lastUsed", row.lastUsedAt)}</span>
 				</span>
@@ -188,7 +180,7 @@ const AppRow = memo(function AppRow({
 						act={t("revoke")}
 						title={t("revokeTitle", name)}
 						text={t("revokeHint")}
-						onConfirm={(ctx) => revoke(row, ctx)}
+						onConfirm={(ctx) => revoke(row.app, name, ctx)}
 						trigger={
 							<IconButton aria-label={label} data-mcp-revoke={row.app} title={label} density="default">
 								<LogoutIcon />
@@ -223,13 +215,7 @@ function Policy({ access, allowGuests }: { readonly access: Access; readonly all
 }
 
 // Each record names the app at the time of the call, even if the person since revoked it.
-const ActivityRow = memo(function ActivityRow({
-	row,
-	place,
-}: {
-	readonly row: AppAction;
-	readonly place: string | undefined;
-}) {
+const ActivityRow = memo(function ActivityRow({ row, place }: { readonly row: AppAction; readonly place: string }) {
 	const { t } = useMessages(messages);
 	return (
 		<ValueRow
@@ -251,11 +237,7 @@ function More({ access, method }: { readonly access: Access; readonly method: "m
 	const paging = useAction(access);
 	return (
 		<>
-			<Button
-				hierarchy="tertiary"
-				disabled={paging.pending}
-				onClick={() => paging.run((ctx) => access[method](ctx))}
-			>
+			<Button hierarchy="tertiary" disabled={paging.pending} onClick={() => paging.run(access[method])}>
 				{t("loadMore")}
 			</Button>
 			<ErrorLine text={paging.error} />
