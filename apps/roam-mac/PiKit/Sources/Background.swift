@@ -177,7 +177,7 @@ extension Background.Actions {
 	}
 }
 
-/// `SMAppService.Status`, for the login item and This Mac's pi-env agent (PiEnv/AgentService.swift).
+/// `SMAppService.Status`, for the login item and the app's pi-env service (PiEnv/PiEnvService.swift).
 enum ServiceStatus: Equatable, Sendable {
 	case notRegistered
 	case enabled

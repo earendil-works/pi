@@ -9,7 +9,7 @@
 // has a feed (PiKit's Updater.swift). The pages' downloads go into one list for every window (PiKit's Downloads.swift).
 // A link opened in the app (a deep link of its URL scheme naming a Pi's id and a route, App/Info.plist) goes to the
 // delegate's link opener (PiKit's LinkOpener.swift), which opens its Pi's window, or nothing.
-// With `--pi-env-agent` the executable runs the app's agent mode instead (PiKit's AgentMode.swift).
+// With `--pi-env-agent` the executable becomes This Mac's pi-env instead (PiKit's PiEnvLauncher.swift).
 
 import AppKit
 import PiKit
@@ -18,7 +18,7 @@ import SwiftUI
 @main
 enum PiMain {
 	static func main() {
-		if CommandLine.arguments.contains(AgentMode.argument) { AgentMode.main() }
+		if CommandLine.arguments.contains(PiEnvLauncher.argument) { PiEnvLauncher.main() }
 		PiApp.main()
 	}
 }

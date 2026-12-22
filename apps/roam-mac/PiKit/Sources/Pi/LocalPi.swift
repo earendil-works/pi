@@ -10,11 +10,11 @@
 //   pruning are the updater's, ERNDL-1385), and meanwhile the login shell's environment (LoginEnvironment.swift: about
 //   a second, measured);
 // - `warm`: the copy's `node --version`;
-// - `start`: the copy's `pi-roam start` (`pi-roam --pi <name> start` for a named Pi) in that environment with the app's
-//   home folder as `HOME` (PiRoamCommand.swift's `piRoamEnvironment`), from the home folder, as a person's `pi-roam` starts it.
-//   With the app's identity while its agent's service is registered (PiEnv/AgentService.swift's
-//   `serverEnvironment`). Its standard output carries an owner link: never read. A failure shows Pi Roam's last line, and the log it names
-//   (`… see <path>`): the app hardcodes no path of the Pi's files;
+// - `start`: the copy's `pi-roam start` (`pi-roam --pi <name> start` for a named Pi) in that environment with the
+//   app's home folder as `HOME` (PiRoamCommand.swift's `piRoamEnvironment`), from the home folder, as a person's
+//   `pi-roam` starts it. With the app's identity only while its pi-env service is registered
+//   (PiEnv/PiEnvService.swift's `serverEnvironment`). Its standard output carries an owner link: never read. A failure
+//   shows Pi Roam's last line, and the log it names (`… see <path>`): the app hardcodes no path of the Pi's files;
 // - `stop`: the copy's `pi-roam [--pi <name>] stop`, bounded, in the app's own environment, when the person switches
 //   the Pi off or answers Stop to the question whether to keep the Pis running (LocalPis.swift); `stop()` returns once
 //   it ended, for the quit that waits for it.
@@ -40,7 +40,7 @@ final class LocalPi {
 	/// The runtime's copies, which the pi-roam that lists this Mac's Pis shares.
 	@ObservationIgnored private let copies: RuntimeCopies
 	@ObservationIgnored private let environment: @Sendable () async -> [String: String]
-	@ObservationIgnored private let serverEnvironment: @MainActor () -> [String: String]
+	@ObservationIgnored private let serverEnvironment: @MainActor ([String: String]) -> [String: String]
 	/// How long `pi-roam start` may take.
 	@ObservationIgnored private let startDeadline: Duration
 	/// The stop under way, if any: `stop()` waits for it.
@@ -65,7 +65,7 @@ final class LocalPi {
 		name: String = Pi.defaultName, dataDirectory: URL, payload: URL?, copies: RuntimeCopies,
 		startDeadline: Duration = LocalPi.defaultStartDeadline,
 		environment: @escaping @Sendable () async -> [String: String] = { await LoginEnvironment.read() },
-		serverEnvironment: @escaping @MainActor () -> [String: String] = { [:] }
+		serverEnvironment: @escaping @MainActor ([String: String]) -> [String: String] = { $0 }
 	) {
 		self.name = name
 		self.serverEnvironment = serverEnvironment
@@ -163,7 +163,7 @@ final class LocalPi {
 		case .start(let copy, let environment):
 			let arguments = Self.arguments(copy, name, "start")
 			let startDeadline = startDeadline
-			let environment = piRoamEnvironment(environment).merging(serverEnvironment()) { $1 }
+			let environment = serverEnvironment(piRoamEnvironment(environment))
 			Task {
 				let outcome: ChildOutcome
 				do {

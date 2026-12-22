@@ -6,7 +6,7 @@
 // where the move's alert can show: first the background's step, which at a launch by the login item (the app opening at
 // login, said by the launch's Apple event, `keyAELaunchedAsLogInItem`) closes the window SwiftUI opened and leaves the
 // Dock (Background.swift); then the move; then, unless the app moved and quits, the updater's start and the check of
-// This Mac's agent's service (AgentService.swift), only where the app stays unasked (a writable volume: from a
+// the app's pi-env service (PiEnvService.swift), only where the app stays unasked (a writable volume: from a
 // read-only one Sparkle cannot replace the app, yet a failed check counts as its last), the start of the Pis the person
 // left switched on (the default Pi, at login every one: LocalPis.swift) and the directory's first refresh (nothing
 // lists Pis before: from a disk image it would copy the runtime before the move). It gives the Dock its menu of Pis
@@ -54,7 +54,7 @@ public final class PiAppDelegate: NSObject, NSApplicationDelegate {
 	private var accountSource: (any PiSource)?
 	/// The menu bar item, made as the app finished launching.
 	private var menuBarItem: MenuBarItem?
-	private var agentService: AgentService?
+	private var piEnvService: PiEnvService?
 	/// Opens the Pis' pages the app's deep links name: each its Pi's window, or nothing.
 	private let linkOpener: LinkOpener
 
@@ -65,8 +65,8 @@ public final class PiAppDelegate: NSObject, NSApplicationDelegate {
 	public override convenience init() {
 		let copies = RuntimeCopies.forApp()
 		let payload = RuntimeCopies.payload(in: .main)
-		let agentService = AgentService.forApp(payload: payload, copies: copies, bundle: .main)
-		let localPis = LocalPis.forApp(payload: payload, copies: copies) { agentService?.serverEnvironment ?? [:] }
+		let piEnvService = PiEnvService.forApp(payload: payload, bundle: .main)
+		let localPis = LocalPis.forApp(payload: payload, copies: copies) { piEnvService?.serverEnvironment($0) ?? $0 }
 		let thisMac = ThisMacSource(roam: .forApp(payload: payload, copies: copies, bundle: .main))
 		let radius = RadiusSource(defaultPi: localPis.defaultPi.channel)
 		let opener = WindowOpener()
@@ -84,7 +84,7 @@ public final class PiAppDelegate: NSObject, NSApplicationDelegate {
 				channel: localPis.defaultPi.channel, confirmSignOut: SignOutAlert.confirm),
 			windowOpener: opener, windows: windows, linkOpener: linkOpener)
 		accountSource = radius
-		self.agentService = agentService
+		self.piEnvService = piEnvService
 	}
 
 	/// The delegate running the launch with `localPis`, `directory`, `appMove`, `updater`, `background`,
@@ -168,10 +168,10 @@ public final class PiAppDelegate: NSObject, NSApplicationDelegate {
 	}
 
 	/// The launch's steps for the app at `bundle`, on a read-only volume or not (`readOnly`), at login or not
-	/// (`login`): the move first, then, unless the app moved and quits, the updater's start and the agent's service's
+	/// (`login`): the move first, then, unless the app moved and quits, the updater's start and the pi-env service's
 	/// check where the app stays unasked, the starts of the Pis left switched on and the directory's first refresh.
 	func launch(_ bundle: URL, readOnly: Bool, login: Bool = false) {
-		appMove.atLaunch(bundle, readOnly: readOnly) { [localPis, directory, updater, agentService] stay in
+		appMove.atLaunch(bundle, readOnly: readOnly) { [localPis, directory, updater, piEnvService] stay in
 			let startPis = {
 				localPis.launched(login: login)
 				directory.launched()
@@ -181,9 +181,8 @@ public final class PiAppDelegate: NSObject, NSApplicationDelegate {
 				updater?.start()
 				Task {
 					// Before the Pis start: the servers get the app's identity only while its service is registered.
-					await agentService?.register()
+					await piEnvService?.register()
 					startPis()
-					await agentService?.repair()
 				}
 			case .declined, .failed:
 				// Still on the read-only volume.

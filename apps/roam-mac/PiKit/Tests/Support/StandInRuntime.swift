@@ -1,6 +1,6 @@
 // A payload the tests make (StandInRuntime), shared by the start's, the runtime copies', Pi Roam's and This Mac's
 // tests: its Node a stand-in script that records how it is run and acts as `node --version`, `pi-roam start` and
-// `pi-roam list --json`; its pi-env, if any, the test's script.
+// `pi-roam list --json`.
 
 import CryptoKit
 import Darwin
@@ -36,8 +36,7 @@ struct StandInRuntime {
 	/// The pi-roam command's path in a payload.
 	static let roam = "pi-roam/node_modules/@earendil-works/pi-roam/dist/pi-roam.js"
 
-	/// `piEnv` gives the payload's pi-env script for the fixture's folder.
-	init(differing: Bool = false, piEnv: ((URL) -> String)? = nil) throws {
+	init(differing: Bool = false) throws {
 		folder = URL(filePath: "/tmp", directoryHint: .isDirectory)
 			.appending(path: "local-pi-\(UUID().uuidString.prefix(8))", directoryHint: .isDirectory)
 		let node = """
@@ -62,12 +61,11 @@ struct StandInRuntime {
 			fi
 			echo "Pi Roam on x, port 1. Open http://127.0.0.1:1/_pi-roam/sign-in/owner/#secret"
 			"""
-		var files = [
+		let files = [
 			"build.json": #"{ "commit": "abc123", "committedAt": "2026-12-01T15:04:05Z", "node": "v26.13.1" }"#,
 			"node/bin/node": node,
 			Self.roam: "the command",
 		]
-		files[piEnvPath] = piEnv?(folder)
 		var manifest = ""
 		for path in files.keys.sorted() {
 			let data = Data(files[path]!.utf8)
@@ -78,9 +76,7 @@ struct StandInRuntime {
 			let hash = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
 			manifest += "\(hash) \(differing && path == "build.json" ? data.count + 1 : data.count) \(path)\n"
 		}
-		for path in ["node/bin/node", piEnvPath] where files[path] != nil {
-			try #require(chmod(payload.appending(path: path).path(percentEncoded: false), 0o755) == 0)
-		}
+		try #require(chmod(payload.appending(path: "node/bin/node").path(percentEncoded: false), 0o755) == 0)
 		try Data(manifest.utf8).write(to: payload.appending(path: "MANIFEST"))
 	}
 
@@ -89,12 +85,12 @@ struct StandInRuntime {
 	@MainActor func localPi(
 		_ dataDirectory: URL? = nil, payload: Bool = true, startDeadline: Duration = LocalPi.defaultStartDeadline,
 		environment: [String: String] = ["PATH": "/usr/bin:/bin", "PI_TEST_MARK": "login"],
-		serverEnvironment: [String: String] = [:]
+		serverEnvironment: @escaping @MainActor ([String: String]) -> [String: String] = { $0 }
 	) -> LocalPi {
 		LocalPi(
 			dataDirectory: dataDirectory ?? data, payload: payload ? self.payload : nil,
 			copies: RuntimeCopies(root: root),
-			startDeadline: startDeadline, environment: { environment }, serverEnvironment: { serverEnvironment })
+			startDeadline: startDeadline, environment: { environment }, serverEnvironment: serverEnvironment)
 	}
 
 	/// The starts of this fixture's Pis, from one copy of the runtime: the default Pi in this fixture's data directory
@@ -122,11 +118,12 @@ struct StandInRuntime {
 		((try? String(contentsOf: record, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
 	}
 
-	/// The `HOME` of each `pi-roam list` and `pi-roam start`, in order.
+	/// `$PI_ROAM_APP_ID $PI_ROAM_APP_NAME` of each `pi-roam list` and `pi-roam start`, in order.
 	var apps: [String] {
 		((try? String(contentsOf: appsRecord, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
 	}
 
+	/// The `HOME` of each `pi-roam list` and `pi-roam start`, in order.
 	var homes: [String] {
 		((try? String(contentsOf: homesRecord, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
 	}

@@ -202,7 +202,7 @@ test plan ("Starting the Pi", below):
   piece's daemon and the Node piece's esbuild; and `build.json`, which build this is.
 - `scripts/build-app.sh` makes the Release app of the variant `PI_VARIANT` names (dev by default, "Variants"), in
   derived data of that variant's own (`build/dd-<variant>`), without signing it and puts the payload in, and the
-  variant's LaunchAgent for This Mac's pi-env agent ("This Mac's agent", below). `PI_FEED_URL` and
+  variant's LaunchAgent for This Mac's pi-env ("This Mac's pi-env", below). `PI_FEED_URL` and
   `PI_SPARKLE_PUBLIC_KEY` in the environment, the update channel's appcast and EdDSA public key, go into its
   `Info.plist`: both, or neither for an app with no updater; one alone fails the build. Its `CFBundleVersion` is the
   commit's committer time in UTC to the minute (`202612100214`), which Sparkle orders builds by; its short version, the
@@ -894,42 +894,41 @@ The tests never register a login item: PiKit's run the table and the model on st
 (`-askToKeepPiRunning NO`, the arguments domain), and the one UI test that answers it answers Stop (a Debug build stops
 no Pi) and puts back the user defaults it wrote.
 
-## This Mac's agent
+## This Mac's pi-env
 
-This Mac's pi-env agent (`packages/env/docs/agent.md`) keeps the Mac reachable through Radius ("This device"). macOS's
-privacy system (TCC) attributes a process to the program launchd started for its chain. A LaunchAgent of the bare
-`pi-env` makes prompts say "pi-env", and what a person granted Pi Roam does not reach it. So the app's own LaunchAgent
-runs the app's executable, which execs the agent: TCC counts the agent and what it runs as the app (tested: its log
-names the app's bundle id and executable, and so do its prompts).
+This Mac's pi-env (`packages/env/docs/agent.md`; its long-running command is `pi-env agent`) keeps the Mac reachable
+through Radius ("This device"). macOS's privacy system (TCC) attributes a process to the program launchd started for
+its chain. A LaunchAgent of the bare `pi-env` makes prompts say "pi-env", and what a person granted Pi Roam does not
+reach it. So the app's own LaunchAgent runs the app's executable, which execs pi-env: TCC counts pi-env and what it runs
+as the app (tested: its log names the app's bundle id and executable, and so do its prompts).
 
 - **Managers.** pi-env records who manages the enrollment's service (`managedBy` in `agent.json`): none, `pi-roam` (a
   server started from the command line) or `app:<bundle id>`. Taking over another manager's enrollment is a person's
   click on This device's row. The servers the app starts get `PI_ROAM_APP_ID` and `PI_ROAM_APP_NAME` only while the
-  app's service is registered, so they enroll the Mac as the app's and name it.
+  app's service is registered (also while switched off in Login Items, so the row can say so), so they enroll the Mac
+  as the app's and name it; values inherited from the login shell never pass.
 - **The launch file**, `Contents/Library/LaunchAgents/<bundle id>.pi-env-agent.plist` (`scripts/launch-agent.sh`,
   written by `build-app.sh`, checked by `sign-app.sh`), runs the app's executable with `--pi-env-agent`. launchd
   restarts it only after a failed exit, and with its default `ThrottleInterval` (10 s between starts, which pi-env's
   `kickstart -k` after an install waits out too). Debug builds have none.
-- **The agent mode** (`PiEnv/AgentMode.swift`) runs no UI. It execs `<pi-env data>/bin/pi-env agent --managed-by
-  app:<bundle id>`: the installed binary, which pi-env's own updates replace, its data folder from the bundled pi-env's
-  `paths --json`. The agent exits 0 unless the enrollment is the app's, so launchd does not restart it.
-- **Always registered** (`PiEnv/AgentService.swift`, its rule in `PiEnv/AgentUpkeep.swift`): at launch, before the Pis
-  start and not from the disk image (it would register the image's copy), the app registers its LaunchAgent, enrolled
-  or not, so turning the agent on and taking it over work without the app running (`pi-env install` starts the loaded
-  job). It never unregisters it, and never registers over the person turning it off in System Settings (logged only).
-  Failures are logged (`pi-env` category), never fatal.
+- **The launcher** (`PiEnv/PiEnvLauncher.swift`) runs no UI. It asks the bundled pi-env's `status`, and only when the
+  enrollment is the app's it execs `<dataDir>/bin/pi-env agent --managed-by app:<bundle id>`: the installed binary,
+  which pi-env's own updates replace. Otherwise it exits 0, so launchd does not restart it.
+- **Registered at launch** (`PiEnv/PiEnvService.swift`): before the Pis start and not from the disk image (it would
+  register the image's copy), the app registers its LaunchAgent when it isn't registered, enrolled or not, so turning
+  pi-env on and taking it over work without the app running (`pi-env install` starts the loaded job). That is all: it
+  never unregisters it, never registers over the person turning it off in System Settings (logged), and repairs
+  nothing. Failures are logged (`pi-env` category).
 - **Login Items**: a link to `x-apple.systempreferences:` in the page (This device's row, while the app's background
   item is off) opens System Settings at that pane, never the browser (`PageNavigation.swift`).
-- **An older Pi Roam on the same Mac** runs an older pi-env's `install` as its update rule. That pi-env takes the
-  app's service for its own launchd one: it boots out the app's job and installs `dev.pi.env`, keeping `managedBy` the
-  app's, while macOS still says the app's service is registered. So after registering, the app reads `pi-env status`
-  once per launch: if the app's enrollment records another service, it runs `pi-env install --managed-by app:<bundle
-  id> --service-name <label>` (no `--take-over`: pi-env refuses if someone else took over meanwhile); if launchd has
-  not loaded the app's job, it registers it again. One replaced mid-session is repaired at the next launch.
 
-PiKit tests the rule, the upkeep over a stand-in pi-env and registration (no test registers a LaunchAgent) and the
-agent mode's command; the scripts' tests the launch file. TCC's attribution, the exec and launchd itself are not tested
-there (the exec was checked by hand with a Debug build: the agent kept the mode's pid).
+Limitation: an older Pi Roam on the same Mac runs an older pi-env's `install` as its update rule, which takes the app's
+service for a launchd one of its own: it boots out the app's job and installs `dev.pi.env`. pi-env then runs as itself,
+not as the app, until the app's enrollment is installed again with a pi-env of this version.
+
+PiKit tests the launcher's decision and the registration with the servers' identity (no test registers a LaunchAgent);
+the scripts' tests the launch file. TCC's attribution, the exec and launchd itself are not tested there (the exec was
+checked by hand with a Debug build: pi-env kept the launcher's pid).
 
 ## History: Back, Forward and Home
 
@@ -1079,7 +1078,7 @@ to an address of the Pi that answers a file to save (`Content-Disposition: attac
 - `PiKit/`: a Swift package with all the code, its strings and its unit tests, one target (`PiKit`, its files in
   `Sources/`) and its tests (`PiKitTests`, in `Tests/`). Its files are in one level of folders by area: `Window/` (the
   window, its chrome and full screen), `Page/` (the web page: bridge, navigation, sign-in), `Pi/` (which Pi, its runtime
-  copy, starting it, talking to it), `PiEnv/` (This Mac's pi-env agent, run as the app: "This Mac's agent") and
+  copy, starting it, talking to it), `PiEnv/` (This Mac's pi-env, run as the app: "This Mac's pi-env") and
   `Installation/` (the app's own copy: the move to Applications, the updates), with `PiAppDelegate.swift`, the loggers
   (`Logger+Pi.swift`) and what the app's parts observe (`Observers.swift`) at the root. The tests mirror the areas, plus
   `Support/` (helpers several test files share) and `Scripts/` (tests of `scripts/`). The files that need no UI
@@ -1088,14 +1087,14 @@ to an address of the Pi that answers a file to save (`Content-Disposition: attac
   `LocalPiState.swift`, `RadiusAccountSignInState.swift`, `BackgroundState.swift`, `LoginEnvironment.swift`, `Pi.swift`,
   `PiConnection.swift`, `PiDataStore.swift`, `PiDirectoryState.swift`, `Quarantine.swift`, `AppName.swift`,
   `RadiusCommands.swift`, `RadiusConnection.swift`, `DeepLink.swift`, `LinkFailure.swift`, `PiLookUp.swift`,
-  `Runtime.swift`, `AppLocation.swift`, `Relaunch.swift`, `UpdateMachine.swift`, `AgentMode.swift`, `AgentUpkeep.swift`,
-  `Logger+Pi.swift`) import no AppKit, WebKit, SwiftUI or Sparkle and stay nonisolated, a rule reviews hold. Two
-  import no UI either but are `@MainActor`, the window's actor: `PageModel.swift` (the window's table
-  run over a `PageView`: what the window does, testable without WebKit) and `SignInGroup.swift` (a Pi's windows signing
-  in); their run's tasks call back into them, which a nonisolated class could not. `PageHost.swift` is the WebKit side
-  of the page (the `WebPage`, its navigations mapped to `PageModel`'s events), and `PiWindowModel.swift` composes the
-  two and follows the window. The window's states (`WindowState.swift`) are ERNDL-1474's "The window's states" with
-  ERNDL-1185's recovery, shared with the Windows app and checked against the traces of
+  `Runtime.swift`, `AppLocation.swift`, `Relaunch.swift`, `UpdateMachine.swift`, `PiEnvLauncher.swift`,
+  `Logger+Pi.swift`) import no AppKit, WebKit, SwiftUI or Sparkle and stay nonisolated, a rule reviews hold. Two import
+  no UI either but are `@MainActor`, the window's actor: `PageModel.swift` (the window's table run over a `PageView`:
+  what the window does, testable without WebKit) and `SignInGroup.swift` (a Pi's windows signing in); their run's tasks
+  call back into them, which a nonisolated class could not. `PageHost.swift` is the WebKit side of the page (the
+  `WebPage`, its navigations mapped to `PageModel`'s events), and `PiWindowModel.swift` composes the two and follows the
+  window. The window's states (`WindowState.swift`) are ERNDL-1474's "The window's states" with ERNDL-1185's recovery,
+  shared with the Windows app and checked against the traces of
   `apps/roam/plugins/host-bridge/spec/reference-window.ts`; the bridge's wire format is
   `apps/roam/plugins/host-bridge/spec/schemas.ts`, and the unit tests load its conformance cases from
   `apps/roam/plugins/host-bridge/spec/fixture/`, run through `PageModel`. Each file says what it is for in its first

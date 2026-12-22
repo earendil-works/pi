@@ -46,9 +46,6 @@ struct RuntimeCopy: Sendable, Equatable {
 
 	/// The copy's pi-roam command, which the copy's Node runs.
 	var roam: URL { directory.appending(path: piRoamPath, directoryHint: .notDirectory) }
-
-	/// The copy's pi-env.
-	var piEnv: URL { directory.appending(path: piEnvPath, directoryHint: .notDirectory) }
 }
 
 /// Which build a payload is, as `scripts/payload.sh` writes it into its `build.json`.

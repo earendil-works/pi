@@ -54,7 +54,8 @@ public final class LocalPis {
 	/// The starts of the Pis where Pi Roam keeps them in the app's home folder, from the bundle's payload `payload`,
 	/// its copies `copies` (the ones This Mac's pi-roam shares).
 	static func forApp(
-		payload: URL?, copies: RuntimeCopies, serverEnvironment: @escaping @MainActor () -> [String: String]
+		payload: URL?, copies: RuntimeCopies,
+		serverEnvironment: @escaping @MainActor ([String: String]) -> [String: String]
 	) -> LocalPis {
 		LocalPis(defaults: .standard) { name in
 			LocalPi(

@@ -66,7 +66,9 @@ import Testing
 		defer { fixture.done() }
 		let pi = fixture.localPi(
 			environment: ["PATH": "/usr/bin:/bin", "PI_TEST_MARK": "login", "HOME": "/elsewhere"],
-			serverEnvironment: ["PI_ROAM_APP_ID": "com.earendil.pi-roam.dev", "PI_ROAM_APP_NAME": "Pi Roam Dev"])
+			serverEnvironment: {
+				$0.merging(["PI_ROAM_APP_ID": "com.earendil.pi-roam.dev", "PI_ROAM_APP_NAME": "Pi Roam Dev"]) { $1 }
+			})
 		pi.startAsked()
 		try await settled(pi)
 		#expect(pi.state == .started)
