@@ -332,7 +332,11 @@ export async function retryAssistantCall(
  */
 export function isRetryableAssistantError(message: AssistantMessage): boolean {
 	if (message.stopReason !== "error" || !message.errorMessage) return false;
-	const errorMessage = message.errorMessage;
+	return isRetryableErrorMessage(message.errorMessage);
+}
+
+/** Whether a provider error message looks like a transient failure that may succeed on retry. */
+export function isRetryableErrorMessage(errorMessage: string): boolean {
 	if (NON_RETRYABLE_PROVIDER_LIMIT_ERROR_PATTERN.test(errorMessage)) return false;
 	return RETRYABLE_PROVIDER_ERROR_PATTERN.test(errorMessage);
 }

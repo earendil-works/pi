@@ -439,6 +439,76 @@ describe("AgentSession compaction characterization", () => {
 		]);
 	});
 
+	it("does not retry a failed threshold compaction after each tool call", async () => {
+		const largeTool: AgentTool = {
+			name: "large_result",
+			label: "Large result",
+			description: "Returns enough content to cross the compaction threshold",
+			parameters: Type.Object({}),
+			execute: async () => ({
+				content: [{ type: "text", text: `large-tool-result:${"x".repeat(8000)}` }],
+				details: {},
+			}),
+		};
+		const harness = await createHarness({
+			models: [{ id: "faux-1", contextWindow: 2600, maxTokens: 100 }],
+			settings: { compaction: { enabled: true, reserveTokens: 400, keepRecentTokens: 1750 } },
+			tools: [largeTool],
+		});
+		harnesses.push(harness);
+		const originalStreamFn = harness.session.agent.streamFunction;
+		let summaryCalls = 0;
+		let summarySucceeds = false;
+		harness.session.agent.streamFunction = (model, context, options) => {
+			if (options?.cacheRetention !== "none") return originalStreamFn(model, context, options);
+			summaryCalls++;
+			const stream = createAssistantMessageEventStream();
+			queueMicrotask(() => {
+				const message: AssistantMessage = {
+					...fauxAssistantMessage(summarySucceeds ? "manual summary" : "", {
+						stopReason: summarySucceeds ? "stop" : "error",
+						errorMessage: summarySucceeds
+							? undefined
+							: '400: {"message":"mock summary rejected","type":"invalid_request_error"}',
+					}),
+					api: model.api,
+					provider: model.provider,
+					model: model.id,
+					usage: createUsage(10),
+				};
+				if (summarySucceeds) stream.push({ type: "done", reason: "stop", message });
+				else stream.push({ type: "error", reason: "error", error: message });
+				stream.end(message);
+			});
+			return stream;
+		};
+		harness.setResponses([
+			fauxAssistantMessage(`old-history:${"a".repeat(800)}`),
+			fauxAssistantMessage(`recent-history:${"b".repeat(800)}`),
+			fauxAssistantMessage(fauxToolCall("large_result", {}), { stopReason: "toolUse" }),
+			fauxAssistantMessage(fauxToolCall("large_result", {}), { stopReason: "toolUse" }),
+			fauxAssistantMessage(fauxToolCall("large_result", {}), { stopReason: "toolUse" }),
+			fauxAssistantMessage("finished"),
+		]);
+
+		await harness.session.prompt("seed old history");
+		await harness.session.prompt("seed recent history");
+		await harness.session.prompt("run the large tool");
+
+		const starts = harness.eventsOfType("compaction_start");
+		expect(starts.filter((event) => event.reason === "threshold")).toHaveLength(1);
+		expect(starts.filter((event) => event.reason === "overflow")).toHaveLength(1);
+		expect(summaryCalls).toBe(2);
+		expect(harness.eventsOfType("compaction_end").filter((event) => event.errorMessage)).toHaveLength(2);
+		expect(harness.session.getLastAssistantText()).toBe("finished");
+
+		summarySucceeds = true;
+		const beforeManual = summaryCalls;
+		await harness.session.compact();
+		expect(summaryCalls).toBeGreaterThan(beforeManual);
+		expect(harness.sessionManager.getEntries().filter((entry) => entry.type === "compaction")).toHaveLength(1);
+	});
+
 	it("compacts and resumes after a length stop below the desired output limit", async () => {
 		const harness = await createHarness({
 			models: [{ id: "faux-1", contextWindow: 1000, maxTokens: 100 }],
