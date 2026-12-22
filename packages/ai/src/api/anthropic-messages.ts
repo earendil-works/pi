@@ -771,7 +771,9 @@ export const stream: StreamFunction<"anthropic-messages", AnthropicOptions> = (
 					options?.headers,
 					options?.fetch,
 					copilotDynamicHeaders,
-					cacheSessionId,
+					// Affinity header is routing metadata, not a cache write; keep sending it
+					// under cacheRetention "none" (compaction/branch summaries).
+					options?.sessionId,
 					federation,
 					options?.identity,
 				);

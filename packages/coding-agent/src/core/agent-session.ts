@@ -3016,7 +3016,9 @@ export class AgentSession {
 			request.env,
 			this.settingsManager.getRetrySettings(),
 			this._summarizationRetryCallbacks({ source: "compaction", reason }),
-			undefined, // sessionId
+			// Summaries belong to this conversation, same as summarizeForBugReport():
+			// keep the session's routing id so session-affinity headers survive.
+			this.sessionId,
 		);
 	}
 

@@ -265,7 +265,6 @@ export const stream: StreamFunction<"openai-completions", OpenAICompletionsOptio
 				compat.supportsOpenAIGrammarTools,
 			);
 			const cacheRetention = resolveCacheRetention(options?.cacheRetention, options?.env);
-			const cacheSessionId = cacheRetention === "none" ? undefined : options?.sessionId;
 			const client = createClient(
 				model,
 				normalizedContext,
@@ -273,7 +272,10 @@ export const stream: StreamFunction<"openai-completions", OpenAICompletionsOptio
 				options?.headers,
 				options?.identity,
 				options?.fetch,
-				cacheSessionId,
+				// Session-affinity headers identify the conversation for routing and
+				// observability; they are not cache writes, so they must not be gated on
+				// cacheRetention (compaction/branch summaries run with "none").
+				options?.sessionId,
 				compat,
 			);
 			let params = buildParams(

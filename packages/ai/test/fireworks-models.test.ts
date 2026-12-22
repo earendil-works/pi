@@ -352,14 +352,15 @@ describe("Anthropic-compatible session affinity and tool compat", () => {
 		expect(request.headers["x-session-affinity"]).toBeUndefined();
 	});
 
-	it("omits x-session-affinity header when cacheRetention is none", async () => {
+	// Routing headers are not cache writes; they must survive cacheRetention "none" (#10022).
+	it("keeps x-session-affinity header when cacheRetention is none", async () => {
 		const model = createFireworksModel();
 		const request = await captureAnthropicRequest(model, createContext(), {
 			sessionId: "fireworks-session-2",
 			cacheRetention: "none",
 		});
 
-		expect(request.headers["x-session-affinity"]).toBeUndefined();
+		expect(request.headers["x-session-affinity"]).toBe("fireworks-session-2");
 	});
 
 	// Regression test for https://github.com/earendil-works/pi/issues/9102
@@ -372,13 +373,14 @@ describe("Anthropic-compatible session affinity and tool compat", () => {
 		expect(request.headers["x-session-affinity"]).toBeUndefined();
 	});
 
-	it("omits OpenRouter session headers when cacheRetention is none", async () => {
+	// #10022: x-session-id is OpenRouter's sticky-routing key and is not a cache write.
+	it("keeps OpenRouter session headers when cacheRetention is none", async () => {
 		const request = await captureAnthropicRequest(createOpenRouterModel(), createContext(), {
 			sessionId: "openrouter-session-2",
 			cacheRetention: "none",
 		});
 
-		expect(request.headers["x-session-id"]).toBeUndefined();
+		expect(request.headers["x-session-id"]).toBe("openrouter-session-2");
 		expect(request.headers["x-session-affinity"]).toBeUndefined();
 	});
 

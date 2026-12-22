@@ -327,16 +327,18 @@ describe("openai-completions prompt caching", () => {
 		expect(headers["x-session-id"]).toBeUndefined();
 	});
 
-	it("omits session-affinity headers when cacheRetention is none", async () => {
+	// Session-affinity headers are routing metadata, not cache writes, so they must
+	// survive cacheRetention "none" (compaction/branch summaries). See #10022.
+	it("keeps session-affinity headers when cacheRetention is none", async () => {
 		const model = createModel({
 			baseUrl: "https://proxy.example.com/v1",
 			compat: { sendSessionAffinityHeaders: true },
 		});
 		const { headers } = await captureRequest({ cacheRetention: "none", sessionId: "session-affinity" }, model);
 
-		expect(headers.session_id).toBeUndefined();
-		expect(headers["x-client-request-id"]).toBeUndefined();
-		expect(headers["x-session-affinity"]).toBeUndefined();
+		expect(headers.session_id).toBe("session-affinity");
+		expect(headers["x-client-request-id"]).toBe("session-affinity");
+		expect(headers["x-session-affinity"]).toBe("session-affinity");
 	});
 
 	it("lets explicit headers override generated session-affinity headers", async () => {
