@@ -71,21 +71,20 @@ const Skills = memo(function Skills({
 	heading,
 }: ListAt & { readonly switches: SkillsSwitches }) {
 	const { t } = useMessages(messages);
-	const hold = useHeld(SkillsList, { workspace, machine, folder }, FOUND);
+	const hold = useHeld(SkillsList, { workspace, machine, folder }, LOOKED);
 	if (hold.kind === "unavailable") return <Line line="denied" />;
 	if (hold.kind === "failed") return <Line line="failed" />;
 	if (hold.kind === "loading") return <Line line="reading" />;
-	const { status, skills: listed, skipped: left } = hold.held.data;
-	if (status === "reading") return <Line line="reading" />;
-	if (status === "failed") return <Line line="failed" />;
-	const { offered: kept, taken } = offered(listed.rows, switches);
+	const { looked } = hold.held.data;
+	if (looked.kind !== "found") return <Line line={looked.kind} />;
+	const { offered: kept, taken } = offered(looked.skills, switches);
 	// A name a mention can't take is no skill a person can name: left out, saying why.
 	const skills = kept.filter(({ name }) => isMentionable(name));
 	const skipped = [
 		...kept
 			.filter(({ name }) => !isMentionable(name))
 			.map(({ path, source }) => ({ path, source, why: t("skillNameUnusable") })),
-		...left.rows
+		...looked.skipped
 			.filter((file) => switches[file.source])
 			.map(({ path, source }) => ({ path, source, why: t("noDescription") })),
 		...taken.map(({ path, source, by }) => ({ path, source, why: t("nameTaken", by) })),
@@ -180,8 +179,8 @@ const SkippedRow = memo(function SkippedRow({
 	);
 });
 
-/** What `Skills` reads of the list: how the look stands, the skills and the files skipped. */
-const FOUND = ["status", "skills", "skipped"] as const;
+/** What `Skills` reads of the list: its look. */
+const LOOKED = ["looked"] as const;
 
 /** Each heading's text. */
 const HEADINGS = { session: "skillsSession", new: "skillsNew" } as const;

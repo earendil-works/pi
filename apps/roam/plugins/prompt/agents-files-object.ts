@@ -16,29 +16,26 @@ import { callerOfPrincipal, type ExecutionEnv } from "@earendil-works/pi-roam/v1
 import { MachineConnections } from "@earendil-works/pi-roam/v1/server/environments";
 import { inFolders } from "@earendil-works/pi-roam/v1/server/files";
 import { foundFiles, type Where, watchTargets } from "./agents-files-found.ts";
-import { AgentsFilesList, FileOrder, type FoundFiles } from "./agents-files-list.ts";
+import { AgentsFilesList, FoundFiles } from "./agents-files-list.ts";
 import { ListedFolder, ListedMachine, ListedPlace } from "./listed-location.ts";
 import {
 	admitByMachineRule,
 	followLocation,
 	LINGER_MS,
 	type Look,
-	type Looked,
 	listedPlace,
 	lookBound,
-	orderedRows,
 	READING,
-	statusOf,
 	watchOn,
 } from "./location-lists.ts";
-import { LookStatus } from "./look-status.ts";
+import { type Looked, lookedOf } from "./looked.ts";
 import { promptPlugin } from "./plugin.ts";
 
 /** The files at one location, found once for every holder (see the file's head). Server only. */
 export const AgentsFilesAt = promptPlugin.local("agents-files-at", {
-	version: 1,
+	version: 2,
 	params: { machine: ListedMachine, kind: KindName, folder: ListedFolder, place: ListedPlace },
-	members: { status: LookStatus, files: FileOrder },
+	members: { looked: lookedOf(FoundFiles) },
 });
 
 /** Serves `AgentsFilesList` and `AgentsFilesAt` on `host`; `server` reads the server's own machine. */
@@ -51,10 +48,8 @@ export function serveAgentsFilesList(host: FacetHost<PiRoamPrincipal>, server: E
 			const keep = self.registry(MachineConnections);
 			const look = filesLook(server, kind === ThisDevice.name);
 			self.onLive((ctx) => followLocation({ machine, kind, folder, bound, keep, shown }, look, ctx));
-			return {
-				status: self.derive([shown], ([looked]) => statusOf(looked)),
-				files: self.ordered(orderedRows(shown, FileOrder, (found) => found.files)),
-			};
+			// A writable is a native value: the member is its JSON derive.
+			return { looked: self.derive([shown], ([looked]) => looked) };
 		},
 		{ linger: LINGER_MS },
 	);
@@ -62,8 +57,7 @@ export function serveAgentsFilesList(host: FacetHost<PiRoamPrincipal>, server: E
 		AgentsFilesList,
 		({ workspace, machine, folder }, _principal, { kind, within }, self) => {
 			const at = self.get(AgentsFilesAt, { machine, kind, folder, place: listedPlace(within, workspace) });
-			// Read whole: a location has a few candidate files, every one shown.
-			return { status: at.status, files: self.list("files", at.files).value };
+			return { looked: at.looked };
 		},
 		{
 			admit: (params, principal, self) => {

@@ -120,14 +120,13 @@ const Files = memo(function Files({
 	heading,
 }: ListAt & { readonly switches: AgentsFilesSwitches }) {
 	const { t } = useMessages(messages);
-	const hold = useHeld(AgentsFilesList, { workspace, machine, folder }, FILES);
+	const hold = useHeld(AgentsFilesList, { workspace, machine, folder }, LOOKED);
 	if (hold.kind === "unavailable") return <Line line="denied" />;
 	if (hold.kind === "failed") return <Line line="failed" />;
 	if (hold.kind === "loading") return <Line line="reading" />;
-	const { status, files } = hold.held.data;
-	if (status === "reading") return <Line line="reading" />;
-	if (status === "failed") return <Line line="failed" />;
-	const paths = applied(files.rows, switches);
+	const { looked } = hold.held.data;
+	if (looked.kind !== "found") return <Line line={looked.kind} />;
+	const paths = applied(looked.files, switches);
 	if (paths.length === 0) return <Line line="none" />;
 	return (
 		<>
@@ -141,8 +140,8 @@ const Files = memo(function Files({
 	);
 });
 
-/** What `Files` reads of the list: how the look stands, and the files found. */
-const FILES = ["status", "files"] as const;
+/** What `Files` reads of the list: its look. */
+const LOOKED = ["looked"] as const;
 
 /** Each heading's text. */
 const HEADINGS = { session: "agentsFilesSession", new: "agentsFilesNew" } as const;

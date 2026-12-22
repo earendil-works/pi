@@ -23,13 +23,9 @@ import {
 	constant,
 	deny,
 	type FolderPath,
-	type FollowObserver,
 	type KindName,
 	type NativeWatchable,
-	type OrderedMember,
 	type PiRoamPrincipal,
-	type Schema,
-	sortedSplices,
 	type Watchable,
 	type WorkspaceId,
 	type Writable,
@@ -39,18 +35,12 @@ import { callerOfPrincipal, type ExecutionEnv, givesTo } from "@earendil-works/p
 import type { MachineHost, MachineKeep } from "@earendil-works/pi-roam/v1/server/environments";
 import { inFolders, PlaceFoldersOf, placeAccess } from "@earendil-works/pi-roam/v1/server/files";
 import { HOME_FOLDER, type LookWithin, NO_PLACE } from "./listed-location.ts";
-import type { LookStatus } from "./look-status.ts";
+import type { Looked } from "./looked.ts";
 import { promptPlugin } from "./plugin.ts";
 import type { WatchTarget } from "./project-context.ts";
 
 /** How long a location's object stays followed after its last holder: opened again soon, it is warm. */
 export const LINGER_MS = 60_000;
-
-/** A look's outcome: before the first look, the machine can't be reached now, or what it found. */
-export type Looked<F extends { readonly kind: "found" }> =
-	| { readonly kind: "reading" }
-	| { readonly kind: "failed" }
-	| F;
 
 /** How to look at one location on its machine's host, `folder` a full path there. */
 export type Look<F extends { readonly kind: "found" }> = {
@@ -175,7 +165,7 @@ export async function followLocation<F extends { readonly kind: "found" }>(
 				if (ctx.abortSignal?.aborted === true) throw error;
 				next = FAILED;
 			}
-			// The rows' lists keep unchanged rows (`orderedRows`), and an unchanged status sends nothing.
+			// A look finding what the last one did sends nothing: the lists' derives send only what changed in the value.
 			if (next !== last) at.shown.set(next);
 			last = next;
 			await awaitWithContext(wake.promise, ctx);
@@ -221,40 +211,6 @@ type Watched<F> = {
 /** Stops `watched`'s watchers. */
 async function stop(watched: Watched<unknown> | undefined): Promise<void> {
 	await Promise.all(watched?.stops.map((stopIt) => stopIt()) ?? []);
-}
-
-/** A look's status for a list's `status` member. */
-export function statusOf(looked: Looked<{ readonly kind: "found" }>): LookStatus {
-	return looked.kind;
-}
-
-/**
- * An ordered member's attach over `shown` (a list reads it only while followed): the rows `rowsOf` takes from a find,
- * each with its place in it (`position`: the order found, which decides a name clash), none before the first look or
- * while the machine can't be reached; then the splices of each new look (an unchanged row keeps its object, so a look
- * finding the same sends nothing).
- */
-export function orderedRows<F extends { readonly kind: "found" }, R extends object>(
-	shown: NativeWatchable<Looked<F>>,
-	order: OrderedMember<Schema<R & { readonly position: number }>>,
-	rowsOf: (found: F) => readonly R[],
-) {
-	type Row = R & { readonly position: number };
-	const rows = (looked: Looked<F>): Row[] =>
-		// `found` is `F`'s kind alone.
-		looked.kind === "found" ? rowsOf(looked as F).map((row, position) => ({ ...row, position })) : [];
-	return async (observer: FollowObserver<Row[]>, ctx: Context) => {
-		const watch = await shown.watch(ctx);
-		let last = rows(watch.value);
-		watch.start(async (call, context) => {
-			if (call.kind === "failed") return observer.advance(call, context);
-			const next = rows(call.value);
-			const ops = sortedSplices(last, next, order);
-			last = next;
-			if (ops.length > 0) observer.advance({ kind: "value", value: next, ops, retired: false }, context);
-		});
-		return { value: last, detach: () => void watch.stop() };
-	};
 }
 
 /** Watches `targets` on `fs`, calling `poke` at every report; its stop, none where `fs` can't watch them. */

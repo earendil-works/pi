@@ -5,20 +5,19 @@
 // Plugin-internal, data only: the server, the worker and the page import it.
 
 import {
+	arr,
 	bool,
-	int,
 	KindName,
-	listOf,
+	lit,
 	obj,
 	oneOf,
-	ordered,
 	Server,
 	type Static,
 	str,
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { ListedFolder, ListedMachine, LookWithin } from "./listed-location.ts";
-import { LookStatus } from "./look-status.ts";
+import { lookedOf } from "./looked.ts";
 import { promptPlugin } from "./plugin.ts";
 
 /** The switch a skill comes by (`SkillsSwitches`' names). */
@@ -27,55 +26,33 @@ export const SkillSource = oneOf("user", "project");
 /** The switch a skill comes by. */
 export type SkillSource = Static<typeof SkillSource>;
 
-/** A skill's fields (`Skill`'s; a list's rows add their place). */
-const SKILL_FIELDS = {
+/** A skill: its name and description (its `SKILL.md`'s frontmatter), its file's full path, its switch. */
+export const Skill = obj({
 	name: str(),
 	description: str(),
 	path: str(),
 	source: SkillSource,
 	/** `disable-model-invocation: true`: left out of the prompt's list, still offered by `@`. */
 	disableModelInvocation: bool(),
-};
-
-/** A skill: its name and description (its `SKILL.md`'s frontmatter), its file's full path, its switch. */
-export const Skill = obj(SKILL_FIELDS);
+});
 
 /** A skill (see `Skill`). */
 export type Skill = Static<typeof Skill>;
 
-/** A skipped file's fields (`Skipped`'s; a list's rows add their place). */
-const SKIPPED_FIELDS = { path: str(), source: SkillSource };
-
 /** A `SKILL.md` left out for having no description: its full path, its switch. */
-export const Skipped = obj(SKIPPED_FIELDS);
+export const Skipped = obj({ path: str(), source: SkillSource });
 
 /** A skill file left out (see `Skipped`). */
 export type Skipped = Static<typeof Skipped>;
 
-/** The skills found at a location: the skills in the order they were found (project ones first), the files skipped. */
-export type FoundSkills = {
-	readonly kind: "found";
-	readonly skills: readonly Skill[];
-	readonly skipped: readonly Skipped[];
-};
+/**
+ * The skills found at a location, in the order they were found (project ones first; the first of a name wins,
+ * `offered.ts`), and the files skipped, in theirs.
+ */
+export const FoundSkills = obj({ kind: lit("found"), skills: arr(Skill), skipped: arr(Skipped) });
 
-/** A skill as the list holds it: its place among those found (the first of a name wins, `offered.ts`) and the skill. */
-export const SkillRow = obj({ position: int(), ...SKILL_FIELDS });
-
-/** A skill as the list holds it (see `SkillRow`). */
-export type SkillRow = Static<typeof SkillRow>;
-
-/** A file skipped as the list holds it: its place among those found, and the file. */
-export const SkippedRow = obj({ position: int(), ...SKIPPED_FIELDS });
-
-/** A file skipped as the list holds it (see `SkippedRow`). */
-export type SkippedRow = Static<typeof SkippedRow>;
-
-/** The order a list's skills are found in. */
-export const SkillOrder = ordered(SkillRow, { key: ["source", "path"], order: ["position"] });
-
-/** The order a list's skipped files are found in. */
-export const SkippedOrder = ordered(SkippedRow, { key: ["source", "path"], order: ["position"] });
+/** The skills found at a location (see `FoundSkills`). */
+export type FoundSkills = Static<typeof FoundSkills>;
 
 /**
  * The skills at `machine`'s `folder` (`""`: the machine's home), for a person with Use on the machine at `workspace` (or
@@ -83,10 +60,11 @@ export const SkippedOrder = ordered(SkippedRow, { key: ["source", "path"], order
  * rule that refused.
  */
 export const SkillsList = promptPlugin.remote("skills-list", {
-	version: 1,
+	// 2: how the look stands and what it found are one value, `looked` (version 1's holders are refused).
+	version: 2,
 	params: { workspace: WorkspaceId, machine: ListedMachine, folder: ListedFolder },
 	hostAddress: () => Server(),
 	// The machine's kind, from the server's answer: which connector reaches it.
 	admission: obj({ kind: KindName, within: LookWithin }),
-	state: { status: LookStatus, skills: listOf(SkillRow), skipped: listOf(SkippedRow) },
+	state: { looked: lookedOf(FoundSkills) },
 });

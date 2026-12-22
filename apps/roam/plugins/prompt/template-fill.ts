@@ -66,11 +66,9 @@ async function templateAt(
 		if (isChordError(error, "forbidden")) return undefined;
 		throw error;
 	}
-	const status = await until(list.status, (value) => value !== "reading", ctx);
-	if (status !== "found") return undefined;
-	// A snapshot of the list, inside this call: a watch follows it until the value comes.
-	const templates = await until(list.templates, () => true, ctx);
-	const template = offeredTemplates(templates.rows, switches).find((one) => one.name === name);
+	const looked = await until(list.looked, ({ kind }) => kind !== "reading", ctx);
+	if (looked.kind !== "found") return undefined;
+	const template = offeredTemplates(looked.templates, switches).find((one) => one.name === name);
 	return template === undefined ? undefined : { path: template.path, env: tools.env };
 }
 

@@ -12,7 +12,7 @@ import { unpickable } from "./template-file.ts";
 import type { Template } from "./templates-list.ts";
 
 /** The skills of `skills` that `switches` offer and a mention can name (`isMentionable`), in the order found. */
-export function offeredSkills<S extends Skill>(skills: readonly S[], switches: Switches): readonly S[] {
+export function offeredSkills(skills: readonly Skill[], switches: Switches): readonly Skill[] {
 	return offered(skills, switches).offered.filter(({ name }) => isMentionable(name));
 }
 
@@ -31,7 +31,7 @@ export function matchingSkills(skills: readonly Skill[], query: string): readonl
 }
 
 /** The prompt templates of `templates` that `switches` offer and a person can pick (`unpickable`), in the order found. */
-export function offeredTemplates<T extends Template>(templates: readonly T[], switches: Switches): readonly T[] {
+export function offeredTemplates(templates: readonly Template[], switches: Switches): readonly Template[] {
 	return offered(templates, switches).offered.filter(({ name }) => unpickable(name) === undefined);
 }
 

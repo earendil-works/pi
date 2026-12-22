@@ -9,7 +9,8 @@
 // with no environment (Work withdrawn) gets only the server's file, the folder's watcher stopping, and its next request
 // with one watches and reads again; a read another caller joined finishes for it when the caller that started it
 // leaves; a read under way answers when its load closes; a request after the loads closed reads once and watches
-// nothing. The AGENTS.md sections over the loads (`projectContextSections`, keyed by the files' paths): a file created
+// nothing. Their readiness (#13494: a session's first request went out without its files): it waits for the harness
+// registry and takes the locations as they are now. The AGENTS.md sections over the loads (`projectContextSections`, keyed by the files' paths): a file created
 // in a middle folder adds its section, announced before any request (the load reads again on the watcher's report),
 // between its folders', and leaves the others as they were; two conversations in
 // different folders each get only their own files; a file removed from every location drops its section; a file on
@@ -35,6 +36,8 @@ import { collected, eventually } from "../../../test/until.ts";
 import type { AgentsFilesKind, AgentsFilesSwitches } from "../contract.ts";
 import { AgentsLoads } from "../loads.ts";
 import { projectContextSections } from "../project-context.ts";
+import { Box } from "./box.ts";
+import { harnessStandIn, type Locations, stillPending } from "./harness-stand-in.ts";
 
 const ON: AgentsFilesSwitches = { serverGlobal: true, machineGlobal: true, workingFolder: true };
 const MACHINE = ids.thing("this-device", Machine);
@@ -56,6 +59,14 @@ let withdrawn: boolean;
 /** Whether the machine is another one than the server's (its environments then have an id of their own). */
 let remote: boolean;
 let loads: AgentsLoads;
+/** `locations` as the open harness has them: read at each use. */
+const NOW = {
+	get value() {
+		return locations;
+	},
+};
+/** The open harness, its conversations working at `locations`. */
+let harnesses: Box<OpenHarness | undefined>;
 /** When set, a read of a location's file waits: `hit` once one waits, until `release`. */
 let gate: { readonly hit: PromiseWithResolvers<void>; readonly release: PromiseWithResolvers<void> } | undefined;
 
@@ -72,7 +83,8 @@ beforeEach(async () => {
 	remote = false;
 	gate = undefined;
 	loads = new AgentsLoads(counted(new NodeExecutionEnv({ cwd: "/" }), "server"));
-	loads.attach({ location: async (key: ConversationKey) => locations[key], env: envAt } as unknown as OpenHarness);
+	harnesses = new Box<OpenHarness | undefined>(harnessStandIn(NOW, envAt));
+	loads.attach(harnesses);
 });
 
 afterEach(async () => {
@@ -143,7 +155,7 @@ describe("the AGENTS.md loads", () => {
 	it("read nothing on a second request with nothing changed", async () => {
 		const work = await workIn("work", "Use npm.");
 		locations = { [ROOT_CONVERSATION]: work };
-		loads.sync(locations);
+		loads.sync();
 		assert.match((await request()) ?? "", /Use npm\./);
 		const before = readsOf(work);
 		assert.match((await request()) ?? "", /Use npm\./);
@@ -154,15 +166,13 @@ describe("the AGENTS.md loads", () => {
 		const work = await workIn("work", "Use npm.");
 		locations = { [ROOT_CONVERSATION]: work };
 		const refs: WeakRef<ExecutionEnv>[] = [];
-		loads.attach({
-			location: async () => work,
-			env: async () => {
-				const env = new NodeExecutionEnv({ cwd: work.folder });
-				refs.push(new WeakRef(env));
-				return env;
-			},
-		} as unknown as OpenHarness);
-		loads.sync(locations);
+		const env = async () => {
+			const env = new NodeExecutionEnv({ cwd: work.folder });
+			refs.push(new WeakRef(env));
+			return env;
+		};
+		harnesses.set(harnessStandIn(NOW, env));
+		loads.sync();
 		await loads.ready(context);
 		assert.ok(refs.length > 0);
 		assert.ok(await collected(refs), "the folder's watcher lets go of its environment");
@@ -173,7 +183,7 @@ describe("the AGENTS.md loads", () => {
 	it("read an edit at the first request after the watcher reported it", async () => {
 		const work = await workIn("work", "Use npm.");
 		locations = { [ROOT_CONVERSATION]: work };
-		loads.sync(locations);
+		loads.sync();
 		await request();
 		await writeFile(join(work.folder, "AGENTS.md"), "Use pnpm.");
 		await eventually(request, (text) => text?.includes("Use pnpm.") === true);
@@ -182,7 +192,7 @@ describe("the AGENTS.md loads", () => {
 	it("read a CLAUDE.md created after the first read at the next request", async () => {
 		const work = await workIn("work/webshop", "Use npm.");
 		locations = { [ROOT_CONVERSATION]: work };
-		loads.sync(locations);
+		loads.sync();
 		await request();
 		await writeFile(join(folder, "work", "CLAUDE.md"), "Run the tests.");
 		await eventually(request, (text) => text.includes("Run the tests."));
@@ -192,11 +202,11 @@ describe("the AGENTS.md loads", () => {
 		const old = await workIn("old", "Old rules.");
 		const moved = await workIn("moved", "New rules.");
 		locations = { [ROOT_CONVERSATION]: old };
-		loads.sync(locations);
+		loads.sync();
 		await request();
 		assert.equal(watching.get(old.folder), 1);
 		locations = { [ROOT_CONVERSATION]: moved };
-		loads.sync(locations);
+		loads.sync();
 		// Read before any request asks: warmed.
 		await eventually(
 			() => readsOf(moved),
@@ -213,7 +223,7 @@ describe("the AGENTS.md loads", () => {
 		const work = await workIn("work", "Main rules.");
 		const own = await workIn("sub", "Sub rules.");
 		locations = { [ROOT_CONVERSATION]: work, [SUB]: own };
-		loads.sync(locations);
+		loads.sync();
 		await eventually(
 			() => watching.get(own.folder),
 			(count) => count === 1,
@@ -221,7 +231,7 @@ describe("the AGENTS.md loads", () => {
 		assert.match((await request(conversationId(SUB))) ?? "", /Sub rules\./);
 		assert.equal(watching.get("server"), 1, "the server's global file watched once for both loads");
 		locations = { [ROOT_CONVERSATION]: work };
-		loads.sync(locations);
+		loads.sync();
 		await eventually(
 			() => watching.get(own.folder),
 			(count) => count === 0,
@@ -232,7 +242,7 @@ describe("the AGENTS.md loads", () => {
 		const work = await workIn("work", "Main rules.");
 		const own = await workIn("sub", "Sub rules.");
 		locations = { [ROOT_CONVERSATION]: work, [SUB]: own };
-		loads.sync(locations);
+		loads.sync();
 		await request();
 		await request(conversationId(SUB));
 		assert.equal(watching.get("server"), 1, "one watcher of the server's file");
@@ -250,7 +260,7 @@ describe("the AGENTS.md loads", () => {
 		cannotWatch = true;
 		const work = await workIn("work", "Use npm.");
 		locations = { [ROOT_CONVERSATION]: work };
-		loads.sync(locations);
+		loads.sync();
 		await request();
 		const before = readsOf(work);
 		await request();
@@ -260,7 +270,7 @@ describe("the AGENTS.md loads", () => {
 	it("stop every watcher and keep no load once closed", async () => {
 		const work = await workIn("work", "Use npm.");
 		locations = { [ROOT_CONVERSATION]: work };
-		loads.sync(locations);
+		loads.sync();
 		await request();
 		await loads.close();
 		assert.deepEqual(
@@ -280,7 +290,7 @@ describe("the AGENTS.md loads", () => {
 	it("give a request without an environment only the server's file, letting the folder go; bind again when it has one", async () => {
 		const work = await workIn("work", "Use npm.");
 		locations = { [ROOT_CONVERSATION]: work };
-		loads.sync(locations);
+		loads.sync();
 		await loads.ready(context);
 		assert.match(await request(), /Use npm\./);
 		// Work withdrawn: the conversation still works there, but the machine gives no environment.
@@ -299,7 +309,7 @@ describe("the AGENTS.md loads", () => {
 	it("finish a read another request joined when the request that started it leaves", async () => {
 		const work = await workIn("work", "Use npm.");
 		locations = { [ROOT_CONVERSATION]: work };
-		loads.sync(locations);
+		loads.sync();
 		await loads.ready(context);
 		// Other switches than the warming read's: the first request reads now, the second joins its read.
 		const switches = { ...ON, machineGlobal: false };
@@ -319,7 +329,7 @@ describe("the AGENTS.md loads", () => {
 		const work = await workIn("work", "Use npm.");
 		const moved = await workIn("moved", "Use yarn.");
 		locations = { [ROOT_CONVERSATION]: work };
-		loads.sync(locations);
+		loads.sync();
 		await loads.ready(context);
 		gate = { hit: Promise.withResolvers(), release: Promise.withResolvers() };
 		// Other switches than the warming read's: this request reads now, and waits in its read.
@@ -327,7 +337,7 @@ describe("the AGENTS.md loads", () => {
 		await gate.hit.promise;
 		// The conversation moves: the old folder's load closes while its read is under way.
 		locations = { [ROOT_CONVERSATION]: moved };
-		loads.sync(locations);
+		loads.sync();
 		gate.release.resolve();
 		const files = await started;
 		assert.match(files.map(({ tagged }) => tagged).join("\n"), /Use npm\./, "the read answered");
@@ -339,6 +349,74 @@ describe("the AGENTS.md loads", () => {
 		await loads.close();
 		assert.match(await request(), /Use npm\./);
 		assert.equal(watching.get(work.folder) ?? 0, 0, "no watcher started");
+	});
+});
+
+// #13494: the first request of a session went out without what its place gives.
+describe("the AGENTS.md loads' readiness (#13494)", () => {
+	it("waits for the harness registry", async () => {
+		const work = await workIn("work", "Use npm.");
+		locations = { [ROOT_CONVERSATION]: work };
+		const early = new AgentsLoads(counted(new NodeExecutionEnv({ cwd: "/" }), "server"));
+		try {
+			const ready = early.ready(context);
+			assert.ok(await stillPending(ready), "the registry waited for");
+			early.attach(harnesses);
+			await ready;
+			assert.ok(early.keys.includes(join(work.folder, "AGENTS.md")), "the registry waited for");
+		} finally {
+			await early.close();
+		}
+	});
+
+	it("reads the files of the locations as they are now, before a sync hears of them", async () => {
+		loads.sync();
+		await loads.ready(context);
+		assert.deepEqual(ownKeys(), [], "no location known yet");
+		const work = await workIn("work", "Use npm.");
+		locations = { [ROOT_CONVERSATION]: work };
+		await loads.ready(context);
+		assert.deepEqual(ownKeys(), [join(work.folder, "AGENTS.md")], "the current location's file");
+	});
+
+	it("opens nothing for a change heard late, once the locations changed again", async () => {
+		const [old, work] = [await workIn("old", "Old rules."), await workIn("work", "Use npm.")];
+		const now = new Box<Locations>({});
+		const asked = new Set<string>();
+		const env = async (location: Location) => {
+			asked.add(location.folder);
+			return envAt(location);
+		};
+		harnesses.set(harnessStandIn(now, env));
+		// The worker's follower, told of each change a turn after it.
+		const watch = await now.watch(context);
+		const told = Promise.withResolvers<void>();
+		let calls = 0;
+		watch.start(async () => {
+			loads.sync();
+			if (++calls === 2) told.resolve();
+		});
+		now.set({ [ROOT_CONVERSATION]: old });
+		now.set({ [ROOT_CONVERSATION]: work });
+		await loads.ready(context);
+		// A sync asks for a load's environment before it returns.
+		await told.promise;
+		assert.deepEqual([...asked], [work.folder], "the earlier location never opened");
+		assert.deepEqual(ownKeys(), [join(work.folder, "AGENTS.md")]);
+	});
+
+	it("closes every load once no harness is open", async () => {
+		const work = await workIn("work", "Use npm.");
+		locations = { [ROOT_CONVERSATION]: work };
+		loads.sync();
+		await loads.ready(context);
+		harnesses.set(undefined);
+		loads.sync();
+		assert.deepEqual(ownKeys(), []);
+		await eventually(
+			() => watching.get(work.folder),
+			(count) => count === 0,
+		);
 	});
 });
 
@@ -394,7 +472,7 @@ describe("the AGENTS.md sections over the loads", () => {
 		await workIn("work", "Use npm.");
 		const deep = await workIn("work/app/web", "Use pnpm.");
 		locations = { [ROOT_CONVERSATION]: deep };
-		loads.sync(locations);
+		loads.sync();
 		await loads.ready(context);
 		const before = await sectionsFor();
 		const [top, bottom] = [
@@ -419,7 +497,7 @@ describe("the AGENTS.md sections over the loads", () => {
 		const main = await workIn("work/main", "Main rules.");
 		const own = await workIn("work/sub", "Sub rules.");
 		locations = { [ROOT_CONVERSATION]: main, [SUB]: own };
-		loads.sync(locations);
+		loads.sync();
 		await loads.ready(context);
 		const [mains, subs] = [
 			fileSection("work/main/AGENTS.md", "Main rules."),
@@ -437,7 +515,7 @@ describe("the AGENTS.md sections over the loads", () => {
 		const main = await workIn("work/main", "Main rules.");
 		const own = await workIn("work/sub", "Sub rules.");
 		locations = { [ROOT_CONVERSATION]: main, [SUB]: own };
-		loads.sync(locations);
+		loads.sync();
 		await loads.ready(context);
 		const shared = join(folder, "work/AGENTS.md");
 		assert.ok(ownKeys().includes(shared));
@@ -463,7 +541,7 @@ describe("the AGENTS.md sections over the loads", () => {
 		const machine = { thing: MACHINE, implements: Machine.name, ref: { name: { value: "gpu" } } };
 		loads.attachHolding({ value: { things: new Map([[Machine.name, [machine]]]) } } as never);
 		locations = { [ROOT_CONVERSATION]: work };
-		loads.sync(locations);
+		loads.sync();
 		await loads.ready(context);
 		const global = join(folder, "home", ".config", "pi", "AGENTS.md");
 		assert.deepEqual(

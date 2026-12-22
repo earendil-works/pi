@@ -75,14 +75,13 @@ const Templates = memo(function Templates({
 	heading,
 }: ListAt & { readonly switches: TemplatesSwitches }) {
 	const { t } = useMessages(messages);
-	const hold = useHeld(TemplatesList, { workspace, machine, folder }, FOUND);
+	const hold = useHeld(TemplatesList, { workspace, machine, folder }, LOOKED);
 	if (hold.kind === "unavailable") return <Line line="denied" />;
 	if (hold.kind === "failed") return <Line line="failed" />;
 	if (hold.kind === "loading") return <Line line="reading" />;
-	const { status, templates: listed } = hold.held.data;
-	if (status === "reading") return <Line line="reading" />;
-	if (status === "failed") return <Line line="failed" />;
-	const { offered: kept, taken } = offered(listed.rows, switches);
+	const { looked } = hold.held.data;
+	if (looked.kind !== "found") return <Line line={looked.kind} />;
+	const { offered: kept, taken } = offered(looked.templates, switches);
 	// A name no person can pick (`/` can't type it, or the composer's own command takes it): left out, saying why.
 	const templates = kept.filter(({ name }) => unpickable(name) === undefined);
 	const skipped = [
@@ -169,8 +168,8 @@ const TemplateRow = memo(function TemplateRow({
 	return <TextRow data={{ "data-templates-template": name }} empty="" text={lines.join("\n")} whole />;
 });
 
-/** What `Templates` reads of the list: what was found. */
-const FOUND = ["status", "templates"] as const;
+/** What `Templates` reads of the list: its look. */
+const LOOKED = ["looked"] as const;
 
 /** Each heading's text. */
 const HEADINGS = { session: "templatesSession", new: "templatesNew" } as const;

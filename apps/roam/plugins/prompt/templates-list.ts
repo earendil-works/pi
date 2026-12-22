@@ -5,21 +5,9 @@
 // is not listed: it is read from its file when a send fills it in.
 // Plugin-internal, data only: the server, the worker and the page import it.
 
-import {
-	int,
-	KindName,
-	listOf,
-	obj,
-	oneOf,
-	opt,
-	ordered,
-	Server,
-	type Static,
-	str,
-	WorkspaceId,
-} from "@earendil-works/pi-roam/v1";
+import { arr, KindName, lit, obj, oneOf, opt, Server, type Static, str, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { ListedFolder, ListedMachine, LookWithin } from "./listed-location.ts";
-import { LookStatus } from "./look-status.ts";
+import { lookedOf } from "./looked.ts";
 import { promptPlugin } from "./plugin.ts";
 
 /** The switch a template comes by (`TemplatesSwitches`' names). */
@@ -28,37 +16,29 @@ export const TemplateSource = oneOf("user", "project");
 /** The switch a template comes by. */
 export type TemplateSource = Static<typeof TemplateSource>;
 
-/** A template's fields (`Template`'s; a list's rows add their place). */
-const TEMPLATE_FIELDS = {
+/**
+ * A prompt template: its name (its file's, less `.md`), its description, its argument hint (none when its file gives
+ * none), its file's full path, its switch.
+ */
+export const Template = obj({
 	name: str(),
 	description: str(),
 	argumentHint: opt(str()),
 	path: str(),
 	source: TemplateSource,
-};
-
-/**
- * A prompt template: its name (its file's, less `.md`), its description, its argument hint (none when its file gives
- * none), its file's full path, its switch.
- */
-export const Template = obj(TEMPLATE_FIELDS);
+});
 
 /** A prompt template (see `Template`). */
 export type Template = Static<typeof Template>;
 
-/** The prompt templates found at a location, in the order they were found (project ones first). */
-export type FoundTemplates = { readonly kind: "found"; readonly templates: readonly Template[] };
-
 /**
- * A template as the list holds it: its place among those found (the first of a name wins, `offered.ts`), the template.
+ * The prompt templates found at a location, in the order they were found (project ones first; the first of a name
+ * wins, `offered.ts`).
  */
-export const TemplateRow = obj({ position: int(), ...TEMPLATE_FIELDS });
+export const FoundTemplates = obj({ kind: lit("found"), templates: arr(Template) });
 
-/** A template as the list holds it (see `TemplateRow`). */
-export type TemplateRow = Static<typeof TemplateRow>;
-
-/** The order a list's templates are found in. */
-export const TemplateOrder = ordered(TemplateRow, { key: ["source", "path"], order: ["position"] });
+/** The prompt templates found at a location (see `FoundTemplates`). */
+export type FoundTemplates = Static<typeof FoundTemplates>;
 
 /**
  * The prompt templates at `machine`'s `folder` (`""`: the machine's home), for a person with Use on the machine at
@@ -66,10 +46,11 @@ export const TemplateOrder = ordered(TemplateRow, { key: ["source", "path"], ord
  * the words of the rule that refused.
  */
 export const TemplatesList = promptPlugin.remote("templates-list", {
-	version: 1,
+	// 2: how the look stands and what it found are one value, `looked` (version 1's holders are refused).
+	version: 2,
 	params: { workspace: WorkspaceId, machine: ListedMachine, folder: ListedFolder },
 	hostAddress: () => Server(),
 	// The machine's kind, from the server's answer: which connector reaches it.
 	admission: obj({ kind: KindName, within: LookWithin }),
-	state: { status: LookStatus, templates: listOf(TemplateRow) },
+	state: { looked: lookedOf(FoundTemplates) },
 });

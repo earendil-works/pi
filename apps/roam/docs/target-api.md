@@ -6881,9 +6881,9 @@ wait on a session's worker): the page holds the prompt plugin's `AgentsFilesList
 reaches on the machine at `workspace` (`placeAccess`: Use or Read; agents not), with the machine's kind and where its
 look may go (`within`: `place` for Read, which looks only at a placed folder inside the place's folders, never the
 home, and shows only the files found inside them: no parent folder's file, no global one) as its admission. It answers
-`status` (`reading`, `failed`: no rows, `found`) and `files`, a list of every file any switch could give,
-each with its place in prompt order, its full path, its switch and which candidates are one file (a folder reached
-twice: the machine's global folder again by the walk, or through a link); the page keeps those the shown thing's
+one value, `looked`: `{ kind: "reading" }`, `{ kind: "failed" }`, or `{ kind: "found", files }` with every file any
+switch could give in prompt order, each with its full path, its switch and which candidates are one file (a folder
+reached twice: the machine's global folder again by the walk, or through a link); the page keeps those the shown thing's
 switches turn on, then the first of each file, as the prompt reads them. Behind it one server-local object per location
 (`AgentsFilesAt { machine, kind, folder }`) serves every holder: it reaches the machine through the keeper
 (`MachineConnections`) and the server's own machine directly, watches the candidates (each of pi's five names in the
@@ -6918,17 +6918,19 @@ place a conversation works at now (`OpenHarness.locations`), as the session's ag
 is admitted by what the caller reaches on the machine at `workspace` (`placeAccess`: a person's Use or Read, a session's
 agents' Work), with the machine's kind and `within` as its admission; for Read the look is bound to the place's folders
 (a folder outside them, or one that is no placed one, looks as `failed`; skills outside them, machine-wide ones, are
-left out): `status` (`reading`, `failed`: no rows, `found`), `skills` a list of
-each skill (its place in the order found, name, description, full path, source `user` or `project`,
-`disableModelInvocation`) and `skipped` a list of each `SKILL.md` left out for having no description (place, path,
-source); a skill's change sends that row. Behind it one server-local `SkillsAt { machine, kind, folder }`
+left out). It answers one value, `looked`, so a look is never found without its contents: `{ kind: "reading" }`,
+`{ kind: "failed" }`, or `{ kind: "found", skills, skipped }`, each skill in the order found (name, description, full
+path, source `user` or `project`, `disableModelInvocation`) and each `SKILL.md` left out for having no description
+(path, source); a skill's change sends that skill's alone, a look finding the same nothing. Behind it one server-local
+`SkillsAt { machine, kind, folder }`
 per location serves every holder, as `AgentsFilesAt` does: the machine reached through the keeper, its skills folders
 watched whole (where the machine can) before a look, with each folder's `.git` from the working folder up (one made or
 removed moves the git root) and the targets of the links a look followed, a look again at each report (and at a
 keeper's change only when the location's machine was reached anew or its last look failed: another machine's status
 says nothing about this one), lingering a minute after its last holder; only an absence means nothing there; each look
-is counted (`pi.prompt.location-looks`). The part is ready once each
-place's list had its first look. At every place the skills' Settings part lists under the switches the skills an agent
+is counted (`pi.prompt.location-looks`). The part is ready once the list of each place the conversations
+work at then had its first look. At every place the skills' Settings part lists under the switches the
+skills an agent
 there gets, as the AGENTS.md files' part does (in a session its main conversation's agent, "Skills for this session";
 at a project or Global a new session's, "Skills for new sessions"; the same one-line states): one row per skill,
 its name, source, description and file (one the agent gets only when mentioned says so), then "Skipped skills" with each file left
@@ -6951,9 +6953,9 @@ non-empty line, cut to 60 characters with `...`, as pi) and `argument-hint`, rea
 (`frontmatter.ts`). Project ones come first; a name clash is settled after the switches, as for skills (the
 project's kept, the user's left out naming its file; with the project switch off the user's is offered). pi's `~/.pi/agent/prompts`, settings' paths and packages are not read. The list comes from the server
 as the skills' does: `TemplatesList { workspace, machine, folder }` (`pi.prompt.templates-list`, not in `/v1`), admitted
-as the skills' is: `status` as the skills' and `templates`
-a list of each template (its place, name, description, argument hint when given, full path, source), several of one
-name too; never a template's text, which is read from its file when a send fills it in. A name `/` can't type (a
+as the skills' is: `looked` as the skills', found with `templates`, each template in the order found (name,
+description, argument hint when given, full path, source), several of one name too; never a template's text, which is
+read from its file when a send fills it in. A name `/` can't type (a
 space in it, or none: `review all.md`) is never offered, nor one named `compact` (the composer's own `/compact`, which
 wins as pi's built-ins do), and Settings lists either under "Skipped templates" saying why.
 Behind it one server-local `TemplatesAt { machine, kind, folder }` per location, following it as `SkillsAt` does, the

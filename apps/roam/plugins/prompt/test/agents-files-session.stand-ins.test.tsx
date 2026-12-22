@@ -15,11 +15,10 @@ import { type PageStandIns, type StandInThing, standIn, standInValue } from "@ea
 import { useThing } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { AgentsFilesSettings, FILE_SWITCHES } from "../agents-files-form.tsx";
-import { AgentsFilesList, FileOrder, type FoundFiles } from "../agents-files-list.ts";
+import { AgentsFilesList, type FoundFiles } from "../agents-files-list.ts";
 import { AgentsFilesKind } from "../contract.ts";
 import { HOME_FOLDER } from "../listed-location.ts";
-import type { LookStatus } from "../look-status.ts";
-import { listsByFolder } from "./list-stand-ins.ts";
+import type { Looked } from "../looked.ts";
 import { MACHINE, PI, PROJECT, placeStandIns, readOnlyAt, SESSION, thingAtPi, WORK } from "./place-stand-ins.tsx";
 
 const files = ids.thing("agents-files", AgentsFilesKind);
@@ -61,7 +60,8 @@ describe("the AGENTS.md files a place's Settings list, at each place, on stand-i
 			readonly workingFolder?: boolean;
 			readonly global?: boolean;
 			readonly nearer?: boolean;
-			readonly status?: ReturnType<typeof standInValue<LookStatus>>;
+			/** What the list says instead of what is found at the folder asked. */
+			readonly looked?: ReturnType<typeof standInValue<Looked<FoundFiles>>>;
 			readonly beforeGlobal?: () => Promise<void>;
 		} = {},
 	) => {
@@ -76,7 +76,6 @@ describe("the AGENTS.md files a place's Settings list, at each place, on stand-i
 			if (folder !== WORK) throw new Error(`agents-files-session: no files asked at "${folder}"`);
 			return { kind: "found", files: [...global, { path: WORK_FILE, source: "workingFolder", same: 1 }] };
 		};
-		const lists = listsByFolder("files", FileOrder, [HOME_FOLDER, WORK], (folder) => foundAt(folder).files);
 		const nearer: StandInThing | undefined = options.nearer
 			? {
 					thing: ids.thing("project-files", AgentsFilesKind),
@@ -104,14 +103,12 @@ describe("the AGENTS.md files a place's Settings list, at each place, on stand-i
 							return null;
 						},
 					})),
-					...lists.served,
 					{
 						serve: (host) =>
 							host.serve(
 								AgentsFilesList,
 								({ folder }, _principal, _admitted, self) => ({
-									status: options.status?.watch(self) ?? constant("found" as const),
-									files: lists.at(folder).list(self, "files").value,
+									looked: options.looked?.watch(self) ?? constant(foundAt(folder)),
 								}),
 								{ admit: () => constant(allow({ kind: ThisDevice.name, within: "machine" })) },
 							),
@@ -156,14 +153,20 @@ describe("the AGENTS.md files a place's Settings list, at each place, on stand-i
 			.map((hold) => JSON.parse(hold.params));
 
 	it("shows the session heading only with results and keeps inherited choices visible through a failed read", async () => {
-		const status = standInValue<LookStatus>("reading");
-		const p = await open(SESSION, PHONE, { status });
+		const looked = standInValue<Looked<FoundFiles>>({ kind: "reading" });
+		const p = await open(SESSION, PHONE, { looked });
 		assert.equal(await line("reading", "initial read"), "Reading…");
 		assert.equal(p.screen.queryAllByRole("heading").length, 0);
-		status.set("found");
+		looked.set({
+			kind: "found",
+			files: [
+				{ path: GLOBAL, source: "serverGlobal", same: 0 },
+				{ path: WORK_FILE, source: "workingFolder", same: 1 },
+			],
+		});
 		await p.screen.findByRole("heading", { name: "Files for this session" });
 		assert.deepEqual(await listing(WORK_FILE), [GLOBAL, WORK_FILE]);
-		status.set("failed");
+		looked.set({ kind: "failed" });
 		assert.equal(await line("failed", "machine disconnected"), "The AGENTS.md files couldn't be read.");
 		assert.equal(p.screen.queryAllByRole("heading").length, 0);
 		assert.ok(!document.querySelector("[data-agents-files-files]"));

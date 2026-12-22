@@ -9,8 +9,9 @@ import { type ListedProps, LocatedSource, useListed, useReportListed, useSwitche
 import { TemplatesKind } from "./contract.ts";
 import { matchingTemplates, offeredTemplates } from "./found-search.ts";
 import { messages } from "./messages.ts";
+import type { Switches } from "./offered.ts";
 import { promptPlugin } from "./plugin.ts";
-import { TemplatesList } from "./templates-list.ts";
+import { type FoundTemplates, TemplatesList } from "./templates-list.ts";
 
 /** Contributes the `/` completion of prompt templates to the composer. */
 export function templateCompletion(self: FacetSelf): void {
@@ -31,17 +32,16 @@ function TemplateSource(props: TextSourceProps) {
 function ListedTemplates(props: ListedProps<TextItem>) {
 	const { scope, at } = props;
 	const { t } = useMessages(messages);
-	const hold = useHeld(
-		TemplatesList,
-		{ workspace: scope.workspace, machine: at.machine, folder: at.folder },
-		TEMPLATES,
-	);
-	const data = hold.kind === "ready" ? hold.held.data : undefined;
+	const hold = useHeld(TemplatesList, { workspace: scope.workspace, machine: at.machine, folder: at.folder }, LOOKED);
+	const looked = hold.kind === "ready" ? hold.held.data.looked : undefined;
 	const switches = useSwitchesInEffect(scope.workspace, TemplatesKind);
-	const listed = useListed(hold, data?.status, data?.templates.rows, switches, offeredTemplates, t("templatesFailed"));
+	const listed = useListed(hold, looked, switches, offeredOf, t("templatesFailed"));
 	useReportListed(props, listed, matchingTemplates);
 	return null;
 }
 
-/** What the source reads of the list: how the look stands, and the templates. */
-const TEMPLATES = ["status", "templates"] as const;
+/** The templates of a find that `switches` offer. */
+const offeredOf = ({ templates }: FoundTemplates, switches: Switches) => offeredTemplates(templates, switches);
+
+/** What the source reads of the list: its look. */
+const LOOKED = ["looked"] as const;

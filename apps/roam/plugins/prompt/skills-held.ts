@@ -8,7 +8,7 @@
 import {
 	awaitWithContext,
 	type Context,
-	followMembers,
+	type NativeWatchable,
 	type Reference,
 	until,
 	type WorkspaceId,
@@ -18,7 +18,7 @@ import type { ConversationKey, Location } from "@earendil-works/pi-roam/v1/harne
 import { hold } from "@earendil-works/pi-roam/v1/worker";
 import type { OpenHarness, SessionObjects } from "@earendil-works/pi-roam/v1/worker/harness";
 import { locationKey } from "./listed-location.ts";
-import { type SkillRow, SkillsList } from "./skills-list.ts";
+import { type Skill, SkillsList } from "./skills-list.ts";
 
 /** One held list, and the end of its hold (its child context's). */
 type Held = { readonly ref: Reference<typeof SkillsList>; readonly release: () => void };
@@ -26,27 +26,43 @@ type Held = { readonly ref: Reference<typeof SkillsList>; readonly release: () =
 /** Where the lists are held: the session's workspace, and the context that ends them. */
 type Holder = { readonly workspace: WorkspaceId; readonly context: Context };
 
+/** The registry of the open harness (`SessionHarness`): `undefined` while none is open. */
+type Harnesses = NativeWatchable<OpenHarness | undefined>;
+
 /** The worker's skills lists (see the file's head). */
 export class SkillsHeld {
-	#harness: OpenHarness | undefined;
-	/** The locations the conversations work at, by key. */
-	#wanted: ReadonlyMap<string, Location> = new Map();
+	/** Where the open harness is read (`attach`); let go of at `close`. */
+	#harnesses: Harnesses | undefined;
 	#holder: Holder | undefined;
 	readonly #held = new Map<string, Held>();
-	/** Settles once the locations were synced and a holder given: what is held is what the conversations want. */
-	readonly #synced = Promise.withResolvers<void>();
+	/** Settle once the harness registry was handed over and once a holder was given, for good. */
+	readonly #attached = Promise.withResolvers<void>();
 	readonly #holding = Promise.withResolvers<void>();
 
-	/** Takes `harness` (a reload's new one; `undefined`: none) for where each conversation works. */
-	attach(harness: OpenHarness | undefined): void {
-		this.#harness = harness;
+	/** Takes `harnesses` (the registry of the open harness), read for where each conversation works. */
+	attach(harnesses: Harnesses): void {
+		this.#harnesses = harnesses;
+		this.#attached.resolve();
 	}
 
-	/** Holds a list for each location of `locations` not held, lets go of those no conversation works at now. */
-	sync(locations: Readonly<Record<ConversationKey, Location>>): void {
-		this.#wanted = new Map(Object.values(locations).map((location) => [locationKey(location), location]));
-		this.#reconcile();
-		this.#synced.resolve();
+	/** Lets go of the harness (the object's end); the lists held end with their holder. */
+	close(): void {
+		this.#harnesses = undefined;
+	}
+
+	/**
+	 * Holds a list for each location the open harness's conversations work at now, lets go of the others (every one
+	 * while none is open). It reads the locations itself, so a late caller never brings back earlier ones.
+	 */
+	sync(): void {
+		const locations = Object.values(this.#harnesses?.value?.locations.value ?? {});
+		const wanted = new Set(locations.map((location) => locationKey(location)));
+		for (const [key, { release }] of this.#held) {
+			if (wanted.has(key)) continue;
+			release();
+			this.#held.delete(key);
+		}
+		for (const location of locations) this.#heldAt(location);
 	}
 
 	/**
@@ -67,22 +83,25 @@ export class SkillsHeld {
 			},
 			{ once: true },
 		);
-		this.#reconcile();
+		this.sync();
 		this.#holding.resolve();
 	}
 
 	/**
-	 * Resolves once the conversations' locations are known, the lists held, and each had its first look (or was
-	 * refused): the part's readiness, so the first request lists its skills; rejects when `context` ends.
+	 * Resolves once a holder is given and each list of the locations the open harness's conversations work at now had its
+	 * first look or was refused before it: the part's readiness, which the open harness asks for, so the first request
+	 * lists its skills; rejects when `context` ends (one refused while its first look runs is waited for until then).
 	 */
 	async ready(context: Context): Promise<void> {
-		await awaitWithContext(Promise.all([this.#synced.promise, this.#holding.promise]), context);
+		await awaitWithContext(Promise.all([this.#attached.promise, this.#holding.promise]), context);
+		// Now, not when the follower hears of the locations: that comes later than the settings that changed them.
+		this.sync();
 		await Promise.all([...this.#held.values()].map(({ ref }) => looked(ref, context)));
 	}
 
 	/** Where `conversation` works now; `undefined` while no harness is open or it works nowhere. */
 	location(conversation: ConversationKey, context: Context): Promise<Location | undefined> {
-		return this.#harness?.location(conversation, context) ?? Promise.resolve(undefined);
+		return this.#harnesses?.value?.location(conversation, context) ?? Promise.resolve(undefined);
 	}
 
 	/**
@@ -90,13 +109,13 @@ export class SkillsHeld {
 	 * holds lists (no effect) or the agents may not have it (no Work there), the machine can't be reached, or it went
 	 * away.
 	 */
-	async at(location: Location, context: Context): Promise<readonly SkillRow[] | undefined> {
+	async at(location: Location, context: Context): Promise<readonly Skill[] | undefined> {
 		const held = this.#heldAt(location);
 		if (held === undefined) return undefined;
 		const { ref } = held;
-		await looked(ref, context);
-		if (ref.state.value.kind !== "live" || ref.status.value !== "found") return undefined;
-		return (await until(ref.skills, () => true, context)).rows;
+		const look = await looked(ref, context);
+		// Read again: the list may have been let go of (a move) or refused after its look was found, before this goes on.
+		return ref.state.value.kind === "live" && look?.kind === "found" ? look.skills : undefined;
 	}
 
 	/** `location`'s list: held already, or held now when a holder is there. */
@@ -109,36 +128,22 @@ export class SkillsHeld {
 		return made;
 	}
 
-	/** Holds the wanted lists not held, while a holder is there; lets go of those not wanted. */
-	#reconcile(): void {
-		for (const [key, { release }] of this.#held) {
-			if (this.#wanted.has(key)) continue;
-			release();
-			this.#held.delete(key);
-		}
-		const holder = this.#holder;
-		if (holder === undefined) return;
-		for (const [key, location] of this.#wanted)
-			if (!this.#held.has(key)) this.#held.set(key, this.#holdNow(location, holder));
-	}
-
 	/**
-	 * `location`'s list, held as the session's agents, its skills followed, until it is let go or `holder`'s context
-	 * ends (a child context of it, ended at the let go).
+	 * `location`'s list, held as the session's agents until it is let go or `holder`'s context ends (a child context of
+	 * it, ended at the let go).
 	 */
 	#holdNow({ machine, folder }: Location, holder: Holder): Held {
 		const child = withCancel(holder.context);
 		const ref = hold(SkillsList, { workspace: holder.workspace, machine, folder }, child.context);
-		followMembers(ref, SKILLS);
 		return { ref, release: () => child.cancel() };
 	}
 }
 
-/** What a held list is followed for: its skills (a list reads only while followed). */
-const SKILLS = ["skills"];
-
-/** Resolves once `ref` had its first look, or isn't live (refused, ended); rejects when `context` ends. */
-async function looked(ref: Held["ref"], context: Context): Promise<void> {
+/**
+ * `ref`'s first look, once it had one; `undefined` when it was refused or ended before; rejects when `context` ends,
+ * also for one refused while its first look runs.
+ */
+async function looked(ref: Held["ref"], context: Context) {
 	const state = await until(ref.state, (value) => value.kind !== "loading", context);
-	if (state.kind === "live") await until(ref.status, (status) => status !== "reading", context);
+	return state.kind === "live" ? until(ref.looked, ({ kind }) => kind !== "reading", context) : undefined;
 }

@@ -6,14 +6,13 @@
 // nothing is denied; a session's agents with Work on the machine are let in.
 
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	type FolderPath,
-	followMembers,
 	type Host,
 	type PiRoamPrincipal,
 	type Reference,
@@ -25,6 +24,7 @@ import {
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { makeWorkspace, OneThing, Things } from "@earendil-works/pi-roam/v1/server";
+import { MachineConnections } from "@earendil-works/pi-roam/v1/server/environments";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { ids, owner, person, type TestServer, testServer, within } from "@earendil-works/pi-roam/v1/testing";
 import { BY } from "../../../test/things/kind-server.ts";
@@ -50,7 +50,7 @@ beforeEach(async () => {
 	const folder = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-skills-list-")));
 	const work = join(folder, "work");
 	await mkdir(work);
-	const t = await testServer({ plugins: [] }, context);
+	const t = await testServer({ plugins: [], recording: "recorded" }, context);
 	const { project, session, machine } = await t.host.root(async (ctx) => {
 		const things = await ctx.get(Things, {});
 		const pi = await things.pi({}, ctx);
@@ -109,23 +109,12 @@ function held(
 	return client.hold(SkillsList, { workspace: w!.project, machine: w!.machine, folder }, context);
 }
 
-/** Waits until the list is found and `done` takes it; what it found, its rows without their places. */
+/** Waits until the list is found and `done` takes it; what it found. */
 async function listed(ref: Reference<typeof SkillsList>, done: (found: FoundSkills) => boolean, what: string) {
 	await until(ref.state, (state) => state.kind === "live", within("the list live", context));
-	followMembers(ref, ["skills", "skipped"]);
-	const found = (): FoundSkills | undefined =>
-		ref.status.value !== "found"
-			? undefined
-			: {
-					kind: "found",
-					skills: ref.skills.value.rows.map(({ position: _, ...skill }) => skill),
-					skipped: ref.skipped.value.rows.map(({ position: _, ...file }) => file),
-				};
-	return eventually(() => {
-		const value = found();
-		if (value === undefined || !done(value)) throw new Error(`not yet: ${what}`);
-		return value;
-	});
+	const look = await until(ref.looked, (value) => value.kind === "found" && done(value), within(what, context));
+	assert.ok(look.kind === "found");
+	return look;
 }
 
 /** The names of what `found` lists. */
@@ -182,14 +171,91 @@ describe("the skills a location gives", () => {
 	});
 });
 
-/** Waits until `ref` is live, its look failed and its rows none: what a person with Read alone sees outside. */
+describe("the look of a location's skills, as one value", () => {
+	/** The counter of looks. */
+	const LOOKS = "pi.prompt.location-looks";
+
+	/** `ref`'s looks and the ops that made each, from its first one on. */
+	const looksOf = async (ref: Reference<typeof SkillsList>) => {
+		const watch = await ref.looked.watch(context);
+		const looks = [watch.value];
+		const ops: unknown[] = [];
+		watch.start(async (call) => {
+			if (call.kind !== "value") return;
+			looks.push(call.value);
+			ops.push(...call.ops);
+		});
+		return { looks, ops };
+	};
+
+	// #13494: the look was found before its skills had arrived. Held on the server, where each change is seen on its own:
+	// a link to a client mostly brings two together.
+	it("goes from reading to found with the skills in the same value", async (t) => {
+		await putSkill(w!.work, "review");
+		const params = { workspace: w!.session, machine: w!.machine, folder: ids.folder(w!.work) };
+		// The first look waits until the list is watched.
+		const keep = (await w!.t.host.registry(MachineConnections, context)).value;
+		const { env } = (await keep.reach(w!.machine, ThisDevice.name, context))!;
+		const canonicalPath = env.canonicalPath.bind(env);
+		const watched = Promise.withResolvers<void>();
+		t.mock.method(env, "canonicalPath", async (...args: Parameters<typeof canonicalPath>) => {
+			await watched.promise;
+			return canonicalPath(...args);
+		});
+		const looks = await w!.t.host.root(
+			async (ctx) => {
+				const ref = await ctx.get(SkillsList, params);
+				const { looks } = await looksOf(ref);
+				watched.resolve();
+				await listed(ref, () => true, "the first look");
+				return looks;
+			},
+			context,
+			{ principal: { kind: "worker", session: sessionOf(w!.session) } },
+		);
+		assert.equal(looks[0]!.kind, "reading", "watched before the first look ended");
+		const first = looks.find((look) => look.kind !== "reading");
+		assert.deepEqual(first?.kind === "found" ? names(first) : first, ["review"], "found with its skills");
+	});
+
+	it("sends nothing for a look that found the same, and one skill for one added", async () => {
+		const review = await putSkill(w!.work, "review");
+		await putSkill(w!.work, "ship");
+		const ref = held();
+		await listed(ref, (found) => found.skills.length === 2, "the first look");
+		const { ops } = await looksOf(ref);
+		// Files are moved in whole: no look meets one half written. `review` as it was, twice: looks run one after the
+		// other, so once the second began, one ended that found the same.
+		const text = await readFile(review, "utf8");
+		for (let time = 0; time < 2; time++) {
+			const before = w!.t.count(LOOKS);
+			const again = join(w!.folder, "SKILL.md");
+			await writeFile(again, text);
+			await rename(again, review);
+			await eventually(
+				() => w!.t.count(LOOKS),
+				(count) => count > before,
+			);
+		}
+		await putSkill(w!.folder, "lint");
+		await rename(join(w!.folder, ".pi/skills/lint"), join(w!.work, ".pi/skills/lint"));
+		const path = join(w!.work, ".pi/skills/lint/SKILL.md");
+		await listed(ref, (found) => found.skills.length === 3, "the skill added");
+		const lint = {
+			name: "lint",
+			description: "The lint skill.",
+			path,
+			source: "project",
+			disableModelInvocation: false,
+		};
+		assert.deepEqual(ops, [["p", ["skills"], 0, 0, [lint]]]);
+	});
+});
+
+/** Waits until `ref` is live, its look failed, which lists nothing: what a person with Read alone sees outside. */
 async function nothingFor(ref: Reference<typeof SkillsList>, what: string): Promise<void> {
 	await until(ref.state, (state) => state.kind === "live", within(`${what} live`, context));
-	followMembers(ref, ["skills"]);
-	await eventually(
-		() => (ref.status.value === "failed" ? ref.skills.value.rows.length : undefined),
-		(rows) => rows === 0,
-	);
+	await until(ref.looked, ({ kind }) => kind === "failed", within(`${what} failed`, context));
 }
 
 describe("who may see the skills a location gives", () => {
@@ -229,15 +295,11 @@ describe("who may see the skills a location gives", () => {
 					machine: w!.machine,
 					folder: w!.work as FolderPath,
 				});
-				followMembers(ref, ["skills"]);
-				return until(ref.skills, (value) => value.rows.length > 0, within("found", ctx));
+				return listed(ref, ({ skills }) => skills.length > 0, "the agents' list");
 			},
 			context,
 			{ principal: agents },
 		);
-		assert.deepEqual(
-			found.rows.map(({ name }) => name),
-			["review"],
-		);
+		assert.deepEqual(names(found), ["review"]);
 	});
 });

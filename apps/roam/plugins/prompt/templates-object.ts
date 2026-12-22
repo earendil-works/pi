@@ -11,24 +11,21 @@ import {
 	followLocation,
 	LINGER_MS,
 	type Look,
-	type Looked,
 	listedPlace,
 	lookBound,
-	orderedRows,
 	READING,
-	statusOf,
 	watchOn,
 } from "./location-lists.ts";
-import { LookStatus } from "./look-status.ts";
+import { type Looked, lookedOf } from "./looked.ts";
 import { promptPlugin } from "./plugin.ts";
 import { coversTemplates, type FoundTemplatesAt, foundTemplates, templatesWatchTargets } from "./templates-found.ts";
-import { TemplateOrder, TemplatesList } from "./templates-list.ts";
+import { FoundTemplates, TemplatesList } from "./templates-list.ts";
 
 /** The prompt templates at one location, found once for every holder (see the file's head). Server only. */
 export const TemplatesAt = promptPlugin.local("templates-at", {
-	version: 1,
+	version: 2,
 	params: { machine: ListedMachine, kind: KindName, folder: ListedFolder, place: ListedPlace },
-	members: { status: LookStatus, templates: TemplateOrder },
+	members: { looked: lookedOf(FoundTemplates) },
 });
 
 /** Serves `TemplatesList` and `TemplatesAt` on `host`. */
@@ -41,8 +38,10 @@ export function serveTemplatesList(host: FacetHost<PiRoamPrincipal>): void {
 			const keep = self.registry(MachineConnections);
 			self.onLive((ctx) => followLocation({ machine, kind, folder, bound, keep, shown }, TEMPLATES_LOOK, ctx));
 			return {
-				status: self.derive([shown], ([looked]) => statusOf(looked)),
-				templates: self.ordered(orderedRows(shown, TemplateOrder, (found) => found.templates)),
+				// Without what only the watchers need (`FoundTemplatesAt`'s links).
+				looked: self.derive([shown], ([looked]) =>
+					looked.kind === "found" ? { kind: "found", templates: looked.templates } : looked,
+				),
 			};
 		},
 		{ linger: LINGER_MS },
@@ -51,8 +50,7 @@ export function serveTemplatesList(host: FacetHost<PiRoamPrincipal>): void {
 		TemplatesList,
 		({ workspace, machine, folder }, _principal, { kind, within }, self) => {
 			const at = self.get(TemplatesAt, { machine, kind, folder, place: listedPlace(within, workspace) });
-			// Read whole: Settings shows every template and `/` searches them all.
-			return { status: at.status, templates: self.list("templates", at.templates).value };
+			return { looked: at.looked };
 		},
 		{ admit: (params, principal, self) => admitPartiesByMachineRule(params, principal, self, NOT_A_PARTY) },
 	);

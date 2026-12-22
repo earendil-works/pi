@@ -18,7 +18,7 @@ import {
 	withCancel,
 } from "@earendil-works/pi-roam/v1";
 import { Machine } from "@earendil-works/pi-roam/v1/environments";
-import { type ConversationKey, conversationKey, type Location } from "@earendil-works/pi-roam/v1/harness";
+import { conversationKey, type Location } from "@earendil-works/pi-roam/v1/harness";
 import type { ConversationId, ExecutionEnv } from "@earendil-works/pi-roam/v1/worker";
 import type { Holding, InterfaceHeld, OpenHarness } from "@earendil-works/pi-roam/v1/worker/harness";
 import type { AgentsFilesSwitches } from "./contract.ts";
@@ -32,7 +32,8 @@ type Watcher = Extract<Awaited<ReturnType<ExecutionEnv["watch"]>>, { ok: true }>
 export class AgentsLoads {
 	readonly #server: ExecutionEnv;
 	readonly #loads = new Map<string, Load>();
-	#harness: OpenHarness | undefined;
+	/** Where the open harness is read (`attach`); let go of at `close`. */
+	#harnesses: NativeWatchable<OpenHarness | undefined> | undefined;
 	/** What the agents hold: the machines' names, which key their files. */
 	#held: NativeWatchable<Holding | undefined | null> | undefined;
 	/** The files' keys of the reads outside a load (a conversation whose location is not known, or nowhere). */
@@ -42,8 +43,8 @@ export class AgentsLoads {
 	/** Every file's key the loads know, in prompt order (see the file's head). */
 	#keys: readonly string[] = [];
 	readonly #keysChanged = new Set<() => void>();
-	/** Settles at the first sync: the conversations' locations known once. */
-	readonly #synced = Promise.withResolvers<void>();
+	/** Settles once the harness registry was handed over, for good. */
+	readonly #attached = Promise.withResolvers<void>();
 	/** The server's global file watched once for every load: whether it watches, and its watcher. */
 	#serverWatch: Promise<boolean> | undefined;
 	readonly #serverWatching: Watching = { watchers: [], failed: false };
@@ -55,9 +56,10 @@ export class AgentsLoads {
 		this.#server = server;
 	}
 
-	/** Takes `harness` (a reload's new one; `undefined`: none) for the conversations' locations and environments. */
-	attach(harness: OpenHarness | undefined): void {
-		this.#harness = harness;
+	/** Takes `harnesses` (the registry of the open harness), for the conversations' locations and environments. */
+	attach(harnesses: NativeWatchable<OpenHarness | undefined>): void {
+		this.#harnesses = harnesses;
+		this.#attached.resolve();
 	}
 
 	/** Takes what the agents hold (`HeldThings`), for the names of the machines the loads read on. */
@@ -65,10 +67,14 @@ export class AgentsLoads {
 		this.#held = held;
 	}
 
-	/** Opens a load for each location of `locations` without one, closes those no conversation works at now. */
-	sync(locations: Readonly<Record<ConversationKey, Location>>): void {
+	/**
+	 * Opens a load for each location the open harness's conversations work at now without one, closes the others (every
+	 * one while none is open). It reads the locations itself, so a late caller never brings back earlier ones.
+	 */
+	sync(): void {
 		const wanted = new Map<string, Location>();
-		for (const location of Object.values(locations)) wanted.set(locationKey(location), location);
+		for (const location of Object.values(this.#harnesses?.value?.locations.value ?? {}))
+			wanted.set(locationKey(location), location);
 		for (const [key, load] of this.#loads) {
 			if (wanted.has(key)) continue;
 			this.#loads.delete(key);
@@ -77,16 +83,17 @@ export class AgentsLoads {
 		for (const [key, location] of wanted) if (!this.#loads.has(key)) this.#open(key, location);
 		// A location left takes the files only it had.
 		this.#learn();
-		this.#synced.resolve();
 	}
 
 	/**
-	 * Resolves once the conversations' locations were synced once and every load opened then read its files once (with
-	 * no load, the server's file read once outside one): the part's readiness, so the first request has a section for
-	 * each of its files; rejects when `context` ends.
+	 * Resolves once the load of each location the open harness's conversations work at now read its files once (with no
+	 * load, the server's file read once outside one): the part's readiness, which the open harness asks for, so the
+	 * first request has a section for each of its files; rejects when `context` ends.
 	 */
 	async ready(context: Context): Promise<void> {
-		await awaitWithContext(this.#synced.promise, context);
+		await awaitWithContext(this.#attached.promise, context);
+		// Now, not when the follower hears of the locations: that comes later than the settings that changed them.
+		this.sync();
 		// A load warmed before the parts gave its environment (the worker's start) warms again now that they have.
 		const warmed = [...this.#loads.values()].map((load) => load.warmedWithEnv());
 		if (this.#loads.size === 0) warmed.push(this.#warmOutside());
@@ -114,7 +121,7 @@ export class AgentsLoads {
 		switches: AgentsFilesSwitches,
 		context: Context,
 	): Promise<readonly ContextFile[]> {
-		const harness = this.#harness;
+		const harness = this.#harnesses?.value;
 		const location =
 			harness === undefined || conversation === undefined
 				? undefined
@@ -169,7 +176,7 @@ export class AgentsLoads {
 
 	/** Lets go of the harness and closes every load (the worker's end, the object's): their watchers stop. */
 	async close(): Promise<void> {
-		this.#harness = undefined;
+		this.#harnesses = undefined;
 		this.#closed = true;
 		this.#own.cancel(new Error("pi-roam prompt: the AGENTS.md loads closed"));
 		const loads = [...this.#loads.values()];
@@ -184,7 +191,7 @@ export class AgentsLoads {
 			this.#server,
 			this.#own.context,
 			(context) => this.#serverWatched(context),
-			async (context) => this.#harness?.env(location, context),
+			async (context) => this.#harnesses?.value?.env(location, context),
 			() => this.#machineName(location),
 			() => this.#learn(),
 		);

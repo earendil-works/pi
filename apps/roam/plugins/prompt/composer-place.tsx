@@ -8,7 +8,7 @@ import { useErrorText, useThing } from "@earendil-works/pi-roam/v1/web";
 import type { Found } from "@earendil-works/pi-roam/v1/web/mentions";
 import { type ComponentType, type ReactNode, useEffect, useMemo } from "react";
 import type { SkillsKind, TemplatesKind } from "./contract.ts";
-import type { LookStatus } from "./look-status.ts";
+import type { Looked } from "./looked.ts";
 import type { Switches } from "./offered.ts";
 import {
 	type PlaceLocation,
@@ -86,25 +86,24 @@ export type Listed<E> =
 	| { readonly kind: "ready"; readonly entries: readonly E[] };
 
 /**
- * What the list `hold` (its `status` and `rows` once ready) offers by `switches` (`offer` picks the entries, once per
- * list and switches): see `Listed`; a look that failed (the machine not reached) says `failed`'s words.
+ * What the list `hold` (its look `looked` once ready) offers by `switches` (`offer` picks the entries of a find, once
+ * per look and switches): see `Listed`; a look that failed (the machine not reached) says `failed`'s words.
  */
-export function useListed<R>(
+export function useListed<F extends { readonly kind: "found" }, E>(
 	hold: { readonly kind: "loading" | "unavailable" | "ready" } | { readonly kind: "failed"; readonly error: string },
-	status: LookStatus | undefined,
-	rows: readonly R[] | undefined,
+	looked: Looked<F> | undefined,
 	switches: SwitchesInEffect,
-	offer: (rows: readonly R[], switches: Switches) => readonly R[],
+	offer: (found: F, switches: Switches) => readonly E[],
 	failed: string,
-): Listed<R> {
-	return useMemo((): Listed<R> => {
+): Listed<E> {
+	return useMemo((): Listed<E> => {
 		if (hold.kind === "unavailable" || switches.kind === "none") return NOTHING;
 		if (hold.kind === "failed") return { kind: "failed", error: hold.error };
 		if (switches.kind === "failed") return switches;
-		if (status === "failed") return { kind: "failed", error: failed };
-		if (rows === undefined || status !== "found" || switches.kind === "loading") return WAITING;
-		return { kind: "ready", entries: offer(rows, switches.switches) };
-	}, [hold, status, rows, switches, offer, failed]);
+		if (looked?.kind === "failed") return { kind: "failed", error: failed };
+		if (looked === undefined || looked.kind === "reading" || switches.kind === "loading") return WAITING;
+		return { kind: "ready", entries: offer(looked, switches.switches) };
+	}, [hold, looked, switches, offer, failed]);
 }
 
 const NOTHING = { kind: "nothing" } as const;

@@ -11,25 +11,22 @@ import {
 	followLocation,
 	LINGER_MS,
 	type Look,
-	type Looked,
 	listedPlace,
 	lookBound,
-	orderedRows,
 	READING,
-	statusOf,
 	watchOn,
 } from "./location-lists.ts";
-import { LookStatus } from "./look-status.ts";
+import { type Looked, lookedOf } from "./looked.ts";
 import type { Where } from "./machine-paths.ts";
 import { promptPlugin } from "./plugin.ts";
 import { coversSkills, type FoundSkillsAt, foundSkills, skillsWatchTargets } from "./skills-found.ts";
-import { SkillOrder, SkillsList, SkippedOrder } from "./skills-list.ts";
+import { FoundSkills, SkillsList } from "./skills-list.ts";
 
 /** The skills at one location, found once for every holder (see the file's head). Server only. */
 export const SkillsAt = promptPlugin.local("skills-at", {
-	version: 1,
+	version: 2,
 	params: { machine: ListedMachine, kind: KindName, folder: ListedFolder, place: ListedPlace },
-	members: { status: LookStatus, skills: SkillOrder, skipped: SkippedOrder },
+	members: { looked: lookedOf(FoundSkills) },
 });
 
 /** Serves `SkillsList` and `SkillsAt` on `host`. */
@@ -42,9 +39,10 @@ export function serveSkillsList(host: FacetHost<PiRoamPrincipal>): void {
 			const keep = self.registry(MachineConnections);
 			self.onLive((ctx) => followLocation({ machine, kind, folder, bound, keep, shown }, SKILLS_LOOK, ctx));
 			return {
-				status: self.derive([shown], ([looked]) => statusOf(looked)),
-				skills: self.ordered(orderedRows(shown, SkillOrder, (found) => found.skills)),
-				skipped: self.ordered(orderedRows(shown, SkippedOrder, (found) => found.skipped)),
+				// Without what only the watchers need (`FoundSkillsAt`'s folders and links).
+				looked: self.derive([shown], ([looked]) =>
+					looked.kind === "found" ? { kind: "found", skills: looked.skills, skipped: looked.skipped } : looked,
+				),
 			};
 		},
 		{ linger: LINGER_MS },
@@ -53,12 +51,7 @@ export function serveSkillsList(host: FacetHost<PiRoamPrincipal>): void {
 		SkillsList,
 		({ workspace, machine, folder }, _principal, { kind, within }, self) => {
 			const at = self.get(SkillsAt, { machine, kind, folder, place: listedPlace(within, workspace) });
-			// Read whole: Settings shows every skill and a worker needs every name.
-			return {
-				status: at.status,
-				skills: self.list("skills", at.skills).value,
-				skipped: self.list("skipped", at.skipped).value,
-			};
+			return { looked: at.looked };
 		},
 		{
 			admit: (params, principal, self) => admitPartiesByMachineRule(params, principal, self, NOT_A_PARTY),

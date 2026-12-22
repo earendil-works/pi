@@ -16,7 +16,6 @@ import {
 	BACKGROUND_CONTEXT as context,
 	editor,
 	type FolderPath,
-	followMembers,
 	type Host,
 	type KindName,
 	type PiRoamPrincipal,
@@ -39,8 +38,7 @@ import {
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import { BY } from "../../../test/things/kind-server.ts";
-import { eventually } from "../../../test/until.ts";
-import { AgentsFilesList, type FileRow } from "../agents-files-list.ts";
+import { AgentsFilesList, type FoundFile } from "../agents-files-list.ts";
 import { HOME_FOLDER } from "../listed-location.ts";
 
 /** One case's world: the server, the project, This device, the owner and the folders. */
@@ -110,19 +108,20 @@ function held(
 /** Waits until the list is found and `done` takes its files; those files. */
 async function listed(ref: Reference<typeof AgentsFilesList>, done: (files: Listed) => boolean, what: string) {
 	await until(ref.state, (state) => state.kind === "live", within("the list live", context));
-	followMembers(ref, ["files"]);
-	return eventually(() => {
-		const files = ref.status.value === "found" ? filesOf(ref.files.value.rows) : undefined;
-		if (files === undefined || !done(files)) throw new Error(`not yet: ${what}`);
-		return files;
-	});
+	const look = await until(
+		ref.looked,
+		(value) => value.kind === "found" && done(filesOf(value.files)),
+		within(what, context),
+	);
+	assert.ok(look.kind === "found");
+	return filesOf(look.files);
 }
 
 /**
  * A found list's files in the case's folder as `[path, switch]`. The walk from `/` also finds a file in a folder above
  * it, outside the case (`~/AGENTS.md` when the temporary folder is under the home).
  */
-function filesOf(files: readonly FileRow[]): Listed {
+function filesOf(files: readonly FoundFile[]): Listed {
 	return files
 		.filter((file) => file.path.startsWith(`${w!.folder}${sep}`))
 		.map((file) => [file.path, file.source] as const);
@@ -138,14 +137,10 @@ function has(files: Listed, path: string): boolean {
 	return files.some(([listed]) => listed === path);
 }
 
-/** Waits until `ref` is live, its look failed and its files none: what a person with Read alone sees outside. */
+/** Waits until `ref` is live, its look failed, which lists nothing: what a person with Read alone sees outside. */
 async function nothingFor(ref: Reference<typeof AgentsFilesList>, what: string): Promise<void> {
 	await until(ref.state, (state) => state.kind === "live", within(`${what} live`, context));
-	followMembers(ref, ["files"]);
-	await eventually(
-		() => (ref.status.value === "failed" ? ref.files.value.rows.length : undefined),
-		(rows) => rows === 0,
-	);
+	await until(ref.looked, ({ kind }) => kind === "failed", within(`${what} failed`, context));
 }
 
 describe("the AGENTS.md files a location gives", () => {

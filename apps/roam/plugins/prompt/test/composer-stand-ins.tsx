@@ -22,9 +22,8 @@ import { Composer } from "@earendil-works/pi-roam/v1/web/transcript";
 import { mentionsStandIns, SESSION, SESSION_PLACE, TEAM } from "../../../test/mentions-stand-ins.ts";
 import { SkillsKind, TemplatesKind } from "../contract.ts";
 import { HOME_FOLDER } from "../listed-location.ts";
-import { type FoundSkills, SkillOrder, SkillsList, SkippedOrder } from "../skills-list.ts";
-import { type FoundTemplates, TemplateOrder, TemplatesList } from "../templates-list.ts";
-import { listsByFolder } from "./list-stand-ins.ts";
+import { type FoundSkills, SkillsList } from "../skills-list.ts";
+import { type FoundTemplates, TemplatesList } from "../templates-list.ts";
 
 /** This device, and the folder the session works in (and new sessions in Team start in). */
 export const DEVICE = ids.thing("m1", ThisDevice);
@@ -74,9 +73,6 @@ export type PromptComposer = {
 const NOTHING_TEMPLATES = (): FoundTemplates => ({ kind: "found", templates: [] });
 const NOTHING_SKILLS = (): FoundSkills => ({ kind: "found", skills: [], skipped: [] });
 
-/** A list's look found. */
-const FOUND = constant("found" as const);
-
 /** Opens the composer `at` at `viewport` over `world`; `opened` gets the page at once (the case's teardown). */
 export async function promptComposer(
 	viewport: Viewport,
@@ -95,11 +91,6 @@ export async function promptComposer(
 	const admit = { admit: () => constant(allow({ kind: ThisDevice.name, within: "machine" })) };
 	const templatesAt = world.templates ?? NOTHING_TEMPLATES;
 	const skillsAt = world.skills ?? NOTHING_SKILLS;
-	// The lists served at the two locations asked: `WORK` and This device's home.
-	const folders = [WORK, HOME_FOLDER];
-	const templates = listsByFolder("templates", TemplateOrder, folders, (folder) => templatesAt(folder).templates);
-	const skills = listsByFolder("skills", SkillOrder, folders, (folder) => skillsAt(folder).skills);
-	const skipped = listsByFolder("skipped", SkippedOrder, folders, (folder) => skillsAt(folder).skipped);
 	const teamDefaults = ids.thing("team-defaults", SessionDefaultsKind);
 	const page = await mentionsStandIns(
 		viewport,
@@ -138,28 +129,10 @@ export async function promptComposer(
 					project: () => switches.skills.project.watch(self),
 					set: (args, ctx) => answer("set", args, ctx),
 				})),
-				...templates.served,
-				...skills.served,
-				...skipped.served,
 				{
 					serve: (host) => {
-						host.serve(
-							TemplatesList,
-							({ folder }, _principal, _admitted, self) => ({
-								status: FOUND,
-								templates: templates.at(folder).list(self, "templates").value,
-							}),
-							admit,
-						);
-						host.serve(
-							SkillsList,
-							({ folder }, _principal, _admitted, self) => ({
-								status: FOUND,
-								skills: skills.at(folder).list(self, "skills").value,
-								skipped: skipped.at(folder).list(self, "skipped").value,
-							}),
-							admit,
-						);
+						host.serve(TemplatesList, ({ folder }) => ({ looked: constant(templatesAt(folder)) }), admit);
+						host.serve(SkillsList, ({ folder }) => ({ looked: constant(skillsAt(folder)) }), admit);
 					},
 				},
 				standIn(SessionDefaultsKind, ({ answer }) => ({

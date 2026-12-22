@@ -23,7 +23,7 @@ export type Where = {
 };
 
 /** The files at `at`, in prompt order (see the file's head); rejects when a machine can't answer. */
-export async function foundFiles(at: Where, context: Context): Promise<readonly FoundFile[]> {
+export async function foundFiles(at: Where, context: Context): Promise<FoundFile[]> {
 	const folders = await existing(await candidateFolders(at, context), context);
 	// One question per file: the first folder of each, its name then joined to the others' own paths.
 	const names = new Map<number, Promise<string | undefined>>();

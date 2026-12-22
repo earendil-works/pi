@@ -13,7 +13,6 @@
 // Prompt templates: an empty part, so that the agents hold its things (no section: only a person uses a template).
 
 import { compareNames, contribute, defineFacet, untilAborted, withTicks } from "@earendil-works/pi-roam/v1";
-import type { ConversationKey, Location } from "@earendil-works/pi-roam/v1/harness";
 import { NodeExecutionEnv, type PromptSection } from "@earendil-works/pi-roam/v1/worker";
 import {
 	type HeldThing,
@@ -66,30 +65,31 @@ export default defineFacet((host, self) => {
 		skillMentionWorker(part, skills, holding);
 		part.contribute(SlashRewrites, templateRewrite(holding));
 	});
-	/** Both followers of the conversations' locations take `locations`. */
-	const sync = (locations: Readonly<Record<ConversationKey, Location>>) => {
-		loads.sync(locations);
-		skills.sync(locations);
+	/** Both take where the conversations work now. */
+	const sync = () => {
+		loads.sync();
+		skills.sync();
 	};
 	contribute(host, promptPlugin.id("locations"), (part) => {
 		const harnesses = part.registry(SessionHarness);
 		// The machines the agents hold name the files read on them (a machine's thing is held to work on it).
 		loads.attachHolding(part.registry(HeldThings));
 		part.onLive(async (ctx) => {
+			// Live, so the registry can be read: before, it has no value while no plugin serves it.
+			loads.attach(harnesses);
+			skills.attach(harnesses);
 			let stop: (() => Promise<unknown>) | undefined;
 			// Each harness the worker opens (a reload's new one): its locations followed, the earlier one's let go.
 			const follow = async (open: OpenHarness | undefined) => {
 				await stop?.();
 				stop = undefined;
-				loads.attach(open);
-				skills.attach(open);
-				if (open === undefined) return sync({});
-				const watch = await open.locations.watch(ctx);
-				stop = () => watch.stop();
-				sync(watch.value);
-				watch.start(async (call) => {
-					if (call.kind === "value") sync(call.value);
-				});
+				if (open !== undefined) {
+					const watch = await open.locations.watch(ctx);
+					stop = () => watch.stop();
+					watch.start(async () => sync());
+				}
+				// With none open, every load and list goes.
+				sync();
 			};
 			const opened = await harnesses.watch(ctx);
 			try {
@@ -100,7 +100,7 @@ export default defineFacet((host, self) => {
 				await opened.stop();
 				await stop?.();
 				await loads.close();
-				skills.attach(undefined);
+				skills.close();
 			}
 		});
 	});

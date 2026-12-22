@@ -13,7 +13,6 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import {
 	BACKGROUND_CONTEXT as context,
 	type FolderPath,
-	followMembers,
 	type Host,
 	type PiRoamPrincipal,
 	type Reference,
@@ -28,7 +27,6 @@ import { makeWorkspace, OneThing, Things } from "@earendil-works/pi-roam/v1/serv
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { ids, owner, person, type TestServer, testServer, within } from "@earendil-works/pi-roam/v1/testing";
 import { BY } from "../../../test/things/kind-server.ts";
-import { eventually } from "../../../test/until.ts";
 import { HOME_FOLDER } from "../listed-location.ts";
 import { type FoundTemplates, TemplatesList } from "../templates-list.ts";
 
@@ -112,16 +110,9 @@ function held(
 /** Waits until the list is found and `done` takes it; what it found. */
 async function listed(ref: Reference<typeof TemplatesList>, done: (found: FoundTemplates) => boolean, what: string) {
 	await until(ref.state, (state) => state.kind === "live", within("the list live", context));
-	followMembers(ref, ["templates"]);
-	const found = (): FoundTemplates | undefined =>
-		ref.status.value !== "found"
-			? undefined
-			: { kind: "found", templates: ref.templates.value.rows.map(({ position: _, ...template }) => template) };
-	return eventually(() => {
-		const value = found();
-		if (value === undefined || !done(value)) throw new Error(`not yet: ${what}`);
-		return value;
-	});
+	const look = await until(ref.looked, (value) => value.kind === "found" && done(value), within(what, context));
+	assert.ok(look.kind === "found");
+	return look;
 }
 
 /** The names of what `found` lists. */
@@ -190,14 +181,10 @@ describe("the prompt templates a location gives", () => {
 	});
 });
 
-/** Waits until `ref` is live, its look failed and its rows none: what a person with Read alone sees outside. */
+/** Waits until `ref` is live, its look failed, which lists nothing: what a person with Read alone sees outside. */
 async function nothingFor(ref: Reference<typeof TemplatesList>, what: string): Promise<void> {
 	await until(ref.state, (state) => state.kind === "live", within(`${what} live`, context));
-	followMembers(ref, ["templates"]);
-	await eventually(
-		() => (ref.status.value === "failed" ? ref.templates.value.rows.length : undefined),
-		(rows) => rows === 0,
-	);
+	await until(ref.looked, ({ kind }) => kind === "failed", within(`${what} failed`, context));
 }
 
 describe("who may see the prompt templates a location gives", () => {
@@ -224,15 +211,11 @@ describe("who may see the prompt templates a location gives", () => {
 					machine: w!.machine,
 					folder: w!.work as FolderPath,
 				});
-				followMembers(ref, ["templates"]);
-				return until(ref.templates, (value) => value.rows.length > 0, within("found", ctx));
+				return listed(ref, ({ templates }) => templates.length > 0, "the agents' list");
 			},
 			context,
 			{ principal: agents },
 		);
-		assert.deepEqual(
-			found.rows.map(({ name }) => name),
-			["review"],
-		);
+		assert.deepEqual(names(found), ["review"]);
 	});
 });

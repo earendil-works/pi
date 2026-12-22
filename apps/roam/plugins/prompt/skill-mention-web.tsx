@@ -16,8 +16,9 @@ import {
 import { SkillsKind } from "./contract.ts";
 import { matchingSkills, offeredSkills } from "./found-search.ts";
 import { messages } from "./messages.ts";
+import type { Switches } from "./offered.ts";
 import { SkillMention, type SkillSubject } from "./skill-mention.ts";
-import { SkillsList } from "./skills-list.ts";
+import { type FoundSkills, SkillsList } from "./skills-list.ts";
 
 /** Registers the skill mention type's page side: its source. */
 export function skillMentionPage(self: FacetSelf): void {
@@ -39,13 +40,16 @@ function SkillSource(props: SourceProps<SkillSubject>) {
 function ListedSkills(props: ListedProps<SourceItem<SkillSubject>>) {
 	const { scope, at } = props;
 	const { t } = useMessages(messages);
-	const hold = useHeld(SkillsList, { workspace: scope.workspace, machine: at.machine, folder: at.folder }, SKILLS);
-	const data = hold.kind === "ready" ? hold.held.data : undefined;
+	const hold = useHeld(SkillsList, { workspace: scope.workspace, machine: at.machine, folder: at.folder }, LOOKED);
+	const looked = hold.kind === "ready" ? hold.held.data.looked : undefined;
 	const switches = useSwitchesInEffect(scope.workspace, SkillsKind);
-	const listed = useListed(hold, data?.status, data?.skills.rows, switches, offeredSkills, t("skillsFailed"));
+	const listed = useListed(hold, looked, switches, offeredOf, t("skillsFailed"));
 	useReportListed(props, listed, matchingSkills);
 	return null;
 }
 
-/** What the source reads of the list: how the look stands, and the skills. */
-const SKILLS = ["status", "skills"] as const;
+/** The skills of a find that `switches` offer. */
+const offeredOf = ({ skills }: FoundSkills, switches: Switches) => offeredSkills(skills, switches);
+
+/** What the source reads of the list: its look. */
+const LOOKED = ["looked"] as const;
