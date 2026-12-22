@@ -415,10 +415,11 @@ pub fn run(
     } else {
         Input::Null
     };
-    // The process runs from the spawn, so its run time counts from here, not from after the setup below.
-    let started = Instant::now();
     let (mut child, group) = sys::spawn(&program, &args, &launch, stdin)
         .map_err(|error| Failure::new("spawn_error", error.to_string()))?;
+    // The process runs once the spawn returns: its run time and the deadline count from here, not from after the setup
+    // below (writing the command to its stdin may wait for it to read), and not the work of the spawn itself.
+    let started = Instant::now();
     if let (Some(command), Some(stdin)) = (stdin_command, child.stdin.take()) {
         // Written whole before the command's output is read, as before; closing stdin ends the command's input.
         if let Ok(mut stdin) = sys::PipeWriter::new(stdin) {
@@ -426,7 +427,7 @@ pub fn run(
         }
     }
     let registered = register(groups, group);
-    let deadline = request.timeout.map(|timeout| Instant::now() + timeout);
+    let deadline = request.timeout.map(|timeout| started + timeout);
     let stop = Arc::new(AtomicBool::new(false));
     // Without a window, output is not coalesced; reading then waits for the link.
     let gate = if request.window.is_none() {

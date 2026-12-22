@@ -748,7 +748,7 @@ export class NodeExecutionEnv implements ExecutionEnv {
 		return await new Promise((resolvePromise) => {
 			let settled = false;
 			let timedOut = false;
-			// How long after spawn() the process exited, and the same as the deadline saw it (unset if it still ran then).
+			// How long after spawn() returned the process exited, and the same as the deadline saw it (unset if it still ran then).
 			let exitedAfterMs: number | undefined;
 			let exitedBeforeDeadlineAfterMs: number | undefined;
 			let callbackError: ExecutionError | undefined;
@@ -856,8 +856,7 @@ export class NodeExecutionEnv implements ExecutionEnv {
 				});
 			};
 
-			// The process runs from spawn(), so its run time counts from here, not from after the setup below.
-			const startedAt = performance.now();
+			let startedAt: number;
 			try {
 				child = spawn(program, args, {
 					cwd,
@@ -870,6 +869,9 @@ export class NodeExecutionEnv implements ExecutionEnv {
 					stdio: [stdinCommand === undefined ? "ignore" : "pipe", "pipe", "pipe"],
 					windowsHide: true,
 				});
+				// The process runs once spawn() returns: its run time and the deadline count from here, not from after the
+				// setup below, and not the work of spawn() itself.
+				startedAt = performance.now();
 				if (child.pid) this.activeChildPids.add(child.pid);
 				if (stdinCommand !== undefined) {
 					child.stdin?.on("error", () => {});
@@ -884,11 +886,14 @@ export class NodeExecutionEnv implements ExecutionEnv {
 			timeoutId =
 				timeoutMs === undefined
 					? undefined
-					: setTimeout(() => {
-							timedOut = true;
-							exitedBeforeDeadlineAfterMs = exitedAfterMs;
-							onAbort();
-						}, timeoutMs);
+					: setTimeout(
+							() => {
+								timedOut = true;
+								exitedBeforeDeadlineAfterMs = exitedAfterMs;
+								onAbort();
+							},
+							timeoutMs - (performance.now() - startedAt),
+						);
 			child.once("exit", () => {
 				exitedAfterMs = performance.now() - startedAt;
 			});
