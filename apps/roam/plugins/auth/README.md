@@ -41,7 +41,8 @@ The form shows where the plugin using it puts it. Nothing starts until you press
   back to Pi's tab either way.
 
 Failures read in plain words ("The code ran out before you signed in. Try again for a new code."); pi-ai's own
-English and a provider's raw answer never reach the page.
+English and a provider's raw answer never reach the page. One notice stays in pi-ai's English: Google's Unpaid Services
+terms, shown with their link while signing in to the Google AI Ultra plan.
 
 ## Rules
 - One sign-in per person at a time: starting another ends the unfinished one and drops a finished one's credential.

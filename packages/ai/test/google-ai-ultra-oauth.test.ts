@@ -48,11 +48,11 @@ describe("Google AI Ultra plan sign-in with a pasted URL", () => {
 		vi.stubGlobal("fetch", fetchMock);
 
 		await expect(loginWithPastedUrl((redirectUri) => `${redirectUri}?code=4%2F0Aabc`)).rejects.toThrow(
-			"Sign-in state mismatch",
+			"State mismatch",
 		);
 		await expect(
 			loginWithPastedUrl((redirectUri) => `${redirectUri}?code=4%2F0Aabc&state=someone-else`),
-		).rejects.toThrow("Sign-in state mismatch");
+		).rejects.toThrow("State mismatch");
 		expect(fetchMock).not.toHaveBeenCalled();
 	});
 
@@ -85,7 +85,7 @@ describe("Google AI Ultra plan sign-in notice", () => {
 				},
 				prompt: async () => "http://127.0.0.1/oauth2callback?state=other",
 			}),
-		).rejects.toThrow("Sign-in state mismatch");
+		).rejects.toThrow("State mismatch");
 		expect(events.slice(0, 2)).toEqual(["auth_url", "info"]);
 		expect(links).toEqual([
 			{ label: "Unpaid Services terms", url: "https://ai.google.dev/gemini-api/terms#unpaid-services" },
@@ -152,7 +152,7 @@ describe("Google AI Ultra plan token refresh", () => {
 		vi.stubGlobal("fetch", async () => tokenError(error, {}));
 
 		await expect(googleAiUltraOAuth.refresh(await credential(), signal)).rejects.toThrow(
-			"Run /login to sign in again.",
+			"Your Google AI Ultra plan sign-in is no longer valid. Please sign in again.",
 		);
 	});
 

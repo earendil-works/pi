@@ -1,6 +1,7 @@
 // pi-ai's login texts in the person's words, on the server, each said as one of Auth's messages (`Said`).
 // pi-ai keeps its English texts because the coding agent's terminal reads the same ones. A text no table lists is
-// another flow's own, written for the person, and goes as the flow said it.
+// another flow's own, written for the person, and goes as the flow said it; so does the Google AI Ultra plan's notice of
+// Google's Unpaid Services terms, which Google asks for at sign-in: its words stay pi-ai's.
 //
 // A pi-ai failure's text may carry what a provider's server answered (a token endpoint's body): for a flow whose
 // failures are pi-ai's, only what `publicText` keeps reaches a page, the part its entry matches or, for a failure no
@@ -82,6 +83,7 @@ export const QUESTIONS: readonly QuestionRule[] = [
 			"Complete login in your browser, or paste the final redirect URL here:",
 			"Complete sign-in in your browser, or paste the authorization code / redirect URL here:",
 			"Continue in your browser. If the browser is on another machine, paste the final address from its address bar here:",
+			"Continue with Google in your browser. If the browser is on another machine, paste the final URL from its address bar here:",
 		],
 		as: "pasteAddress",
 	},
@@ -119,7 +121,11 @@ export const NOTES: readonly NoteRule[] = [
 		as: "hidden",
 	},
 	{
-		said: ["Exchanging authorization code for tokens...", "Exchanging authorization code for an API key..."],
+		said: [
+			"Exchanging authorization code for tokens...",
+			"Exchanging authorization code for an API key...",
+			"Finishing sign-in...",
+		],
 		as: "finishing",
 	},
 	{
@@ -218,8 +224,8 @@ export const FAILURES: readonly FailureRule[] = [
 		retry: "same",
 	},
 	{ said: ["Login cancelled"], as: "cancelled", detail: "hidden", retry: "same" },
-	// OpenRouter's is the one built-in flow whose callback server runs a timer. A browser that can't come back (a phone
-	// reaching for this Pi's loopback address) may do with another way: the person picks.
+	// OpenRouter's is the one built-in flow whose callback server's timer ends before Auth's own deadline. A browser that
+	// can't come back (a phone reaching for this Pi's loopback address) may do with another way: the person picks.
 	{
 		said: ["OpenRouter sign-in timed out", "OpenRouter OAuth token exchange timed out"],
 		as: "slowAnswer",
@@ -240,9 +246,12 @@ export const FAILURES: readonly FailureRule[] = [
 		detail: "shown",
 		retry: "choose",
 	},
-	// Its text goes on to tell the coding agent's command to run.
+	// Meta's text goes on to tell the coding agent's command to run; Google's says the message again.
 	{
-		said: [/^Meta session expired \(status \d+\)\./],
+		said: [
+			/^Meta session expired \(status \d+\)\./,
+			"Google did not grant access to the Google AI Ultra plan. Try signing in again.",
+		],
 		as: "notAccepted",
 		detail: "hidden",
 		retry: "choose",
@@ -254,6 +263,7 @@ export const FAILURES: readonly FailureRule[] = [
 			/^OpenAI OAuth token request failed \(\d+\)/,
 			/^OpenRouter OAuth key exchange failed \(HTTP \d+\)/,
 			/^Radius OAuth token request failed(?=: |$)/,
+			/^Google sign-in failed: \d{3}(?= |$)/,
 			/^Meta API key mint failed with status \d+/,
 			/^OpenAI Codex device code request failed with status \d+/,
 			/^OpenAI Codex device auth failed with status \d+/,
@@ -278,7 +288,7 @@ export const FAILURES: readonly FailureRule[] = [
 		said: [
 			// The error's code (ChatGPT's), or the provider's own words up to the description the browser brought back.
 			/^ChatGPT authorization failed: [a-z_]+/,
-			/^(Anthropic|OpenAI|OpenRouter|Radius) authorization failed(?=: |$)/,
+			/^(Anthropic|OpenAI|OpenRouter|Radius|Google AI Ultra plan) authorization failed(?=: |$)/,
 		],
 		as: "refused",
 		detail: "shown",
@@ -314,6 +324,8 @@ export const FAILURES: readonly FailureRule[] = [
 			"OpenAI OAuth token response must be an object",
 			"OpenAI OAuth token response did not contain an ID token",
 			"OpenAI OAuth registration callback did not contain an issued client ID",
+			"Google sign-in returned no ID token",
+			"Google sign-in returned an ID token that failed validation",
 			"OpenRouter OAuth returned invalid JSON",
 			'OpenRouter OAuth response carries no "key"',
 		],

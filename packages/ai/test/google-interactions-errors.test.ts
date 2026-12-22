@@ -107,7 +107,7 @@ describe("classifyGoogleInteractionsError", () => {
 			},
 		]);
 		expect(classify(401, body).message).toBe(
-			"401 Request had invalid authentication credentials. Run /login to sign in again.",
+			"401 Request had invalid authentication credentials. Please sign in again.",
 		);
 	});
 
@@ -123,12 +123,12 @@ describe("classifyGoogleInteractionsError", () => {
 				},
 			]);
 		expect(classify(403, errorInfo("ACCESS_TOKEN_SCOPE_INSUFFICIENT")).message).toBe(
-			"403 Permission denied. Run /login to sign in again.",
+			"403 Permission denied. Please sign in again.",
 		);
 		expect(
 			classify(403, JSON.stringify({ error: { message: "Request had insufficient authentication scopes." } }))
 				.message,
-		).toBe("403 Request had insufficient authentication scopes. Run /login to sign in again.");
+		).toBe("403 Request had insufficient authentication scopes. Please sign in again.");
 		expect(classify(403, errorInfo("SERVICE_DISABLED")).message).toBe(
 			"403 Permission denied. The Google AI Ultra plan is currently unavailable in Pi.",
 		);

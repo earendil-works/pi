@@ -289,6 +289,7 @@ export const LOGOS: Readonly<Record<string, Logo>> = {
 	fireworks: FIREWORKS_AI,
 	"github-copilot": GITHUB_COPILOT,
 	google: GOOGLE,
+	"google-ai-ultra": GOOGLE,
 	"google-vertex": GOOGLE_VERTEX,
 	groq: GROQ,
 	huggingface: HUGGINGFACE,

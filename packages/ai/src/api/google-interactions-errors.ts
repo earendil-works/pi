@@ -33,7 +33,7 @@ type RateLimit =
 
 const UPGRADE_URL = "https://ai.dev/ultra";
 const GUIDE_URL = "https://ai.dev/connect";
-const SIGN_IN_AGAIN = "Run /login to sign in again.";
+const SIGN_IN_AGAIN = "Please sign in again.";
 // Google sends a short default Retry-After (such as 30 s) when it has no reset time; only longer values are a reset.
 const MIN_RESET_SECONDS = 300;
 

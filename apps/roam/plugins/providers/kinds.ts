@@ -1,6 +1,7 @@
 // pi-ai's built-in providers by id and name, with the labels of the ways each signs in, a kind declared for each.
 // A constant list, so the page, a session's worker and the server declare the kinds and list their sign-in flows
-// without loading pi-ai's providers and their model data. A test pins it to pi-ai's `builtinProviders()` both ways.
+// without loading pi-ai's providers and their model data. A test pins it both ways to pi-ai's `builtinProviders()` and
+// the Google AI Ultra plan's, which pi-ai leaves out of them (it needs the app's own Google client).
 
 import type { ProviderTypeId } from "./contract.ts";
 
@@ -17,7 +18,7 @@ export type BuiltInProvider = {
 	readonly deviceCode?: true;
 };
 
-/** pi-ai's built-in providers (see `BuiltInProvider`), in pi-ai's order. */
+/** pi-ai's built-in providers (see `BuiltInProvider`), in pi-ai's order, the Google AI Ultra plan's after Google's. */
 export const BUILT_IN_PROVIDERS = [
 	{ providerType: "amazon-bedrock", name: "Amazon Bedrock", apiKey: "AWS credentials or bearer token" },
 	{ providerType: "ant-ling", name: "Ant Ling", apiKey: "Ant Ling API key" },
@@ -42,6 +43,7 @@ export const BUILT_IN_PROVIDERS = [
 		deviceCode: true,
 	},
 	{ providerType: "google", name: "Google", apiKey: "Gemini API key" },
+	{ providerType: "google-ai-ultra", name: "Google AI Ultra plan", oauth: "Sign in with Google (AI Ultra)" },
 	{ providerType: "google-vertex", name: "Google Vertex AI", apiKey: "Google Cloud credentials" },
 	{ providerType: "groq", name: "Groq", apiKey: "Groq API key" },
 	{ providerType: "huggingface", name: "Hugging Face", apiKey: "Hugging Face token" },

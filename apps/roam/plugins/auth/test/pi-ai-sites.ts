@@ -961,6 +961,65 @@ export const SITES: readonly Site[] = [
 		with: [[`${A}openrouter.ts`, 'providerName: "OpenRouter",']],
 	},
 
+	// Google AI Ultra plan. Its notice of the Unpaid Services terms has no key: it goes as pi-ai says it.
+	{
+		file: `${A}google-ai-ultra.ts`,
+		source:
+			'"Continue with Google in your browser. If the browser is on another machine, paste the final URL from its address bar here:",',
+		said: "Continue with Google in your browser. If the browser is on another machine, paste the final URL from its address bar here:",
+		kind: "question",
+		key: "pasteAddress",
+	},
+	{
+		file: `${A}google-ai-ultra.ts`,
+		source: 'interaction.notify({ type: "progress", message: "Finishing sign-in..." });',
+		said: "Finishing sign-in...",
+		kind: "note",
+		key: "finishing",
+	},
+	{
+		file: `${A}google-ai-ultra.ts`,
+		source: 'throw describeTokenError("Google sign-in failed", status, body);',
+		said: "Google sign-in failed: 400 invalid_grant tok-SECRET",
+		kind: "failure",
+		key: "notCompleted",
+		with: [
+			[
+				`${A}google-ai-ultra.ts`,
+				'new Error(`${prefix}: ${status} ${body.error ?? ""} ${body.error_description ?? ""}`.trim())',
+			],
+		],
+	},
+	{
+		file: `${A}google-ai-ultra.ts`,
+		source: 'throw new Error("Google did not grant access to the Google AI Ultra plan. Try signing in again.");',
+		said: "Google did not grant access to the Google AI Ultra plan. Try signing in again.",
+		kind: "failure",
+		key: "notAccepted",
+	},
+	{
+		file: `${A}google-ai-ultra.ts`,
+		source: 'if (!idToken) throw new Error("Google sign-in returned no ID token");',
+		said: "Google sign-in returned no ID token",
+		kind: "failure",
+		key: "notUnderstood",
+	},
+	{
+		file: `${A}google-ai-ultra.ts`,
+		source: 'throw new Error("Google sign-in returned an ID token that failed validation");',
+		said: "Google sign-in returned an ID token that failed validation",
+		kind: "failure",
+		key: "notUnderstood",
+	},
+	{
+		file: `${A}callback-server.ts`,
+		source: "finish({ error: new Error(`${providerName} authorization failed: ${description}`) });",
+		said: "Google AI Ultra plan authorization failed: access_denied",
+		kind: "failure",
+		key: "refused",
+		with: [[`${A}google-ai-ultra.ts`, 'providerName: "Google AI Ultra plan",']],
+	},
+
 	// The shared device-code poller and callback server.
 	{
 		file: `${A}device-code.ts`,
@@ -1012,6 +1071,7 @@ export const FLOW_FILES: readonly string[] = [
 	"xai.ts",
 	"radius.ts",
 	"openrouter.ts",
+	"google-ai-ultra.ts",
 	"callback-server.ts",
 	"device-code.ts",
 ].map((file) => `${A}${file}`);
@@ -1085,6 +1145,7 @@ export const UNREACHED: readonly (readonly [file: string, source: string, why: s
 		"`Unknown ${options.name} sign-in method: ${loginMethod}`",
 		"the server answers a choice only with one of its options",
 	],
+	[`${A}google-ai-ultra.ts`, '"Failed to export DPoP key"', "WebCrypto exports every field of a key it made"],
 	[`${A}callback-server.ts`, '"OAuth callback server did not bind to TCP"', "a TCP listen always has a port"],
 	[`${A}callback-server.ts`, '"OAuth callback server closed"', "only once the flow is done with its callback server"],
 ];
@@ -1153,6 +1214,23 @@ export const DYNAMIC: readonly (readonly [file: string, made: string, why: strin
 		"throw error",
 		"a request's own failure (Node's `fetch failed`, a parser's), which the server says in general words",
 	],
+	[
+		`${A}google-ai-ultra.ts`,
+		'new Error(`${prefix}: ${status} ${body.error ?? ""} ${body.error_description ?? ""}`.trim())',
+		"`describeTokenError`'s text: the exchange's site above, or a refresh's, never a sign-in",
+	],
+	[
+		`${A}google-ai-ultra.ts`,
+		'throw describeTokenError("Google sign-in failed", status, body)',
+		"`describeTokenError`'s text, its site above",
+	],
+	[
+		`${A}google-ai-ultra.ts`,
+		'throw describeTokenError("Google token refresh failed", status, body)',
+		"a refresh, never a sign-in",
+	],
+	[`${A}google-ai-ultra.ts`, "new Error(SIGN_IN_AGAIN)", "a refresh, never a sign-in"],
+	[`${A}google-ai-ultra.ts`, "new Error(SIGN_IN_AGAIN)", "a refresh, never a sign-in"],
 	[
 		`${A}callback-server.ts`,
 		"new Error(String(error))",

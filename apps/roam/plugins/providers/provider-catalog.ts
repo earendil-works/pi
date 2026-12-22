@@ -127,7 +127,7 @@ export async function catalogModelsOf(
 	return value.kind === "listed" ? value.models.map(({ model }) => model as Model<Api>) : NO_MODELS;
 }
 
-/** Whether pi.dev keeps a catalog of `providerType`: pi-ai's built-in providers but Radius (its gateway lists them). */
+/** Whether pi.dev keeps a catalog of `providerType`: the built-in providers but Radius (its gateway lists them). */
 function hasPiDevCatalog(providerType: ProviderTypeId): boolean {
 	return providerType !== "radius" && BUILT_IN_PROVIDERS.some((provider) => provider.providerType === providerType);
 }

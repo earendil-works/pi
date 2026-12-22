@@ -11,7 +11,8 @@ configuration, and how `models.json` keeps providers from a file.
   plugin's and others' (the Radius plugin's `pi.radius.models`). A model provider shows its login (provider, how it
   signed in, whether it must sign in again), its account's models, when they were last refreshed, and its prompt cache
   settings.
-- **One kind per pi-ai built-in provider** (`pi.providers.<id>`: `pi.providers.anthropic`, `pi.providers.openai`, ...):
+- **One kind per pi-ai built-in provider, and one for the Google AI Ultra plan** (`pi.providers.<id>`:
+  `pi.providers.anthropic`, `pi.providers.openai`, `pi.providers.google-ai-ultra`, ...):
   made by a person at Editor of the place by signing in, with the sign-in methods the provider offers (OAuth, an API
   key, a device code). Agents can't make one: they ask a person. The maker is its Admin.
 - **Compatible endpoint** (kind `pi.providers.compatible`): a model provider for any server speaking one of

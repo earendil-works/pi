@@ -434,9 +434,9 @@ export function builtInModelProvider(providerType: string) {
 export type BuiltInModelProvider = ReturnType<typeof builtInModelProvider>;
 
 /**
- * One kind per pi-ai built-in provider, in `BUILT_IN_PROVIDERS`' order (pinned to pi-ai by a test), made at the first
- * call: every plugin importing this contract has its own copy of it, and 44 kinds are not made in a copy that never
- * asks for them (a worker's start pays each copy).
+ * One kind per provider of `BUILT_IN_PROVIDERS`, in its order (pinned to pi-ai by a test), made at the first call:
+ * every plugin importing this contract has its own copy of it, and its more than 40 kinds are not made in a copy that
+ * never asks for them (a worker's start pays each copy).
  */
 export function builtInModelProviders(): readonly BuiltInModelProvider[] {
 	allBuiltInKinds ??= BUILT_IN_PROVIDERS.map(({ providerType }) => builtInKindOf(providerType)!);
@@ -467,8 +467,8 @@ export const CompatibleKind = providersPlugin.thing("compatible", {
 });
 
 /**
- * The model provider kind of pi-ai's built-in provider `providerType` (its entry of `builtInModelProviders()`, named
- * `<plugin>.<providerType>`), made at its first ask; `undefined` for an id pi-ai has no built-in provider of.
+ * The model provider kind of built-in provider `providerType` (its entry of `builtInModelProviders()`, named
+ * `<plugin>.<providerType>`), made at its first ask; `undefined` for an id `BUILT_IN_PROVIDERS` doesn't list.
  */
 export function builtInKindOf(providerType: string): BuiltInModelProvider | undefined {
 	const made = builtInKinds.get(providerType);
