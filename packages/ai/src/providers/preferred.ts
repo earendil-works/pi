@@ -1,12 +1,7 @@
-/**
- * Preferred partner providers and the order provider lists show them in. Kept free of UI code so the list can move
- * to pi-ai once provider lists are offered there.
- */
-
-import { RADIUS_PROVIDER_ID } from "./radius.ts";
+// Display order for provider lists, independent of provider factories and model catalogs.
 
 /** Ids of the preferred partner providers, most preferred first. */
-export const PREFERRED_PROVIDER_IDS: readonly string[] = [RADIUS_PROVIDER_ID, "openrouter"];
+export const PREFERRED_PROVIDER_IDS: readonly string[] = ["radius", "openrouter"];
 
 /** Whether the provider is a preferred partner. */
 export function isPreferredProvider(providerId: string): boolean {

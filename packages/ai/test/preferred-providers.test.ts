@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compareProviders, isPreferredProvider, PREFERRED_PROVIDER_IDS } from "../src/core/preferred-providers.ts";
+import { compareProviders, isPreferredProvider, PREFERRED_PROVIDER_IDS } from "../src/providers/preferred.ts";
 
 describe("compareProviders", () => {
 	it("orders preferred partners first, in their order, then the rest by name", () => {

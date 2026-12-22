@@ -1,4 +1,5 @@
 import type { ApiKeyAuth, AuthCheck, OAuthAuth } from "@earendil-works/pi-ai";
+import { isPreferredProvider } from "@earendil-works/pi-ai/providers/preferred";
 import {
 	Container,
 	type Focusable,
@@ -10,7 +11,6 @@ import {
 	TruncatedText,
 	type TUI,
 } from "@earendil-works/pi-tui";
-import { isPreferredProvider } from "../../../core/preferred-providers.ts";
 import { theme } from "../theme/theme.ts";
 import { DynamicBorder } from "./dynamic-border.ts";
 import { getProviderBrandStyle, type ProviderBrandStyle, startBrandAnimation } from "./provider-brand.ts";
