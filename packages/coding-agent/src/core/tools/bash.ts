@@ -131,6 +131,8 @@ export function createLocalShellOperations(shellName: string, resolveShellConfig
 			const transport = shellConfig.commandTransport ?? "argv";
 			const commandFromStdin = transport === "stdin";
 			const shellEnv = env ?? getShellEnv();
+			// The shell runs from spawn(), so its run time counts from here, not from after the setup below.
+			const startedAt = performance.now();
 			const child = spawn(
 				shellConfig.shell,
 				transport === "argv" ? [...shellConfig.args, command] : shellConfig.args,
@@ -147,7 +149,6 @@ export function createLocalShellOperations(shellName: string, resolveShellConfig
 				child.stdin?.end(command);
 			}
 			if (child.pid) trackDetachedChildPid(child.pid);
-			const startedAt = performance.now();
 			let shellExitedAfterMs: number | undefined;
 			child.once("exit", () => {
 				shellExitedAfterMs = performance.now() - startedAt;
