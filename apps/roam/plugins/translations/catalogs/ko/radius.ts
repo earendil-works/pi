@@ -137,10 +137,8 @@ export const catalog = {
 		deviceRemoveConfirm: "제거",
 		deviceRevoked:
 			"이 기기는 Radius에서 제거되었습니다. 직접 설치한 에이전트는 그대로 남아 있습니다. 기기를 다시 추가하려면 이 스위치를 켜고, 아니면 에이전트 설치를 제거하세요.",
-		deviceRevokedBy: (manager: string) =>
-			`이 기기는 Radius에서 제거되었습니다. 에이전트는 ${manager}에서 관리하며 다음에 실행될 때 제거됩니다. 기기를 다시 추가하려면 이 스위치를 켜세요.`,
-		deviceRevokedByCommand:
-			"이 기기는 Radius에서 제거되었습니다. 에이전트는 pi-roam 명령으로 관리되며 해당 Pi가 다음에 실행될 때 제거됩니다. 기기를 다시 추가하려면 이 스위치를 켜세요.",
+		deviceManagedElsewhere:
+			"다른 Pi가 이 기기의 에이전트를 관리하므로 해당 Pi만 에이전트를 끄거나 제거할 수 있습니다.",
 		deviceUninstall: "이 기기에서 에이전트 설치 제거",
 		deviceFailed:
 			"이 기기의 Radius 에이전트(pi-env)를 사용하지 못했습니다. 무엇이 잘못되었는지는 세부 정보에 있습니다.",

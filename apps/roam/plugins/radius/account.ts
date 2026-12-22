@@ -155,8 +155,10 @@ function deviceAgentV1(device: DeviceAgent) {
 			const { manager: _, ...v1 } = device;
 			return v1;
 		}
-		case "revoked":
-			return { kind: device.kind, managedBy: device.managedBy };
+		case "revoked": {
+			const { removable: _, ...v1 } = device;
+			return v1;
+		}
 		default:
 			return device;
 	}

@@ -46,7 +46,7 @@ export const RadiusMachines = radiusPlugin.remote("machines", {
 
 /**
  * This device's pi-env agent for This device's Settings: This device's thing (`machine`, `""` while it is made: the
- * part draws only on its Settings), how the agent stands (`device`), and the Radius thing's `setDevice` and
+ * part draws only on its Settings), how the agent stands (`device`), and the Radius thing's `setDevice`,
  * `replaceDevice` and `manageDevice` (`RadiusAccount`). Owners only.
  */
 export const RadiusThisDevice = radiusPlugin.remote("this-device", {

@@ -2,12 +2,13 @@
 // organization and principal, adopted when installed by hand; another account's or gateway's; off; revoked; signed out;
 // none for the platform; a failed read, which keeps the server id known before); On enrolls with a fresh code of the
 // Pi's account (refused for another's agent); Off unregisters, and when that fails removes it with the Pi's sign-in and
-// uninstalls keeping no registration, and one Radius revoked only goes; Replace removes another's agent, then enrolls;
-// a revoked agent a Pi installed is uninstalled, one installed by hand is left, and so is another account's; who
-// manages an agent on is judged against this server's manager, the app's background item off only after the time an
-// agent gets to connect; an app's server takes over an agent another manager runs on request; once it reads on after the start, an agent of another
-// version is installed again, once; one connecting is read again until it says how that went; its commands never
-// overlap. The command line itself on a stand-in daemon: `agent-cli.test.ts`; the sync's use: `sync.test.ts`.
+// uninstalls keeping no registration, and one Radius revoked only goes, but never one another manager runs; Replace
+// removes another's agent, then enrolls; a revoked agent this server's manager runs is uninstalled, any other is left;
+// who manages an agent on is judged against this server's manager, the app's background item off only after an
+// enrollment and its manager had their time to connect; an app's server takes over an agent another manager runs on
+// request; once it reads on after the start, an agent of another version is installed again, once; one connecting is
+// read again until it says how that went; its commands never overlap. The command line itself on a stand-in daemon:
+// `agent-cli.test.ts`; the sync's use: `sync.test.ts`.
 
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
@@ -194,7 +195,7 @@ describe("how This device's agent stands", () => {
 		assert.deepEqual(off.state(), { kind: "off" });
 		const revoked = control(scripted({ ...ON, managedBy: null, relay: { relay: "revoked" } }), ACCESS);
 		await revoked.agent.read(context);
-		assert.deepEqual(revoked.state(), { kind: "revoked", managedBy: null, by: { kind: "hand" } });
+		assert.deepEqual(revoked.state(), { kind: "revoked", managedBy: null, removable: true });
 		const out = control(scripted(ON), SIGNED_OUT);
 		await out.agent.read(context);
 		assert.deepEqual(out.state(), { kind: "unavailable", why: "signedOut" });
@@ -267,6 +268,19 @@ describe("turning This device's agent off", () => {
 		assert.deepEqual(state(), { kind: "off" });
 	});
 
+	it("is refused for an agent another manager runs, on or revoked: that manager turns it off", async () => {
+		for (const [server, managedBy, relay] of [
+			[COMMAND, "app:com.earendil.pi-roam", "connected"],
+			[APP, "pi-roam", "connected"],
+			[COMMAND, "app:com.earendil.pi-roam", "revoked"],
+			[APP, "app:com.earendil.pi-roam.dev", "revoked"],
+		] as const) {
+			const other = scripted({ ...ON, managedBy, relay: { relay } });
+			await assert.rejects(control(other, ACCESS, server).agent.disable(context), /deviceChanged/);
+			assert.deepEqual(other.ran, ["status"], `${managedBy} ${relay}`);
+		}
+	});
+
 	it("uninstalls one Radius revoked keeping no registration, as Radius has none", async () => {
 		cli.now = { ...cli.now, relay: { relay: "revoked" } };
 		const { agent, asked, state } = control(cli, ACCESS);
@@ -298,31 +312,20 @@ describe("replacing another account's agent", () => {
 });
 
 describe("a revoked agent", () => {
-	it("is uninstalled keeping no registration when this server's manager runs it, and reads off", async () => {
-		for (const [server, managedBy] of [
-			[COMMAND, "pi-roam"],
-			[APP, "app:com.earendil.pi-roam"],
-		] as const) {
-			const cli = scripted({ ...ON, managedBy, relay: { relay: "revoked" } });
-			const { agent, state } = control(cli, ACCESS, server);
-			assert.equal(await agent.read(context), null);
-			assert.deepEqual(cli.ran, ["status", "uninstall keep", "status"], managedBy);
-			assert.deepEqual(state(), { kind: "off" });
-		}
-	});
-
-	it("is left as it is when another Pi's manager runs it, even on Off: that server cleans it up", async () => {
-		for (const [server, managedBy, by] of [
-			[COMMAND, "app:com.earendil.pi-roam", { kind: "named", name: "com.earendil.pi-roam" }],
-			[APP, "pi-roam", { kind: "command" }],
-			[APP, "app:com.earendil.pi-roam.dev", { kind: "named", name: "com.earendil.pi-roam.dev" }],
+	it("is uninstalled on reading only when this server's manager runs it, keeping no registration", async () => {
+		const left = (managedBy: string | null) => ({ kind: "revoked", managedBy, removable: managedBy === null });
+		for (const [server, managedBy, ran, judged] of [
+			[COMMAND, "pi-roam", ["status", "uninstall keep", "status"], { kind: "off" }],
+			[APP, "app:com.earendil.pi-roam", ["status", "uninstall keep", "status"], { kind: "off" }],
+			[COMMAND, "app:com.earendil.pi-roam", ["status"], left("app:com.earendil.pi-roam")],
+			[APP, "pi-roam", ["status"], left("pi-roam")],
+			[APP, null, ["status"], left(null)],
 		] as const) {
 			const cli = scripted({ ...ON, managedBy, relay: { relay: "revoked" } });
 			const { agent, state } = control(cli, ACCESS, server);
 			await agent.read(context);
-			assert.deepEqual(state(), { kind: "revoked", managedBy, by });
-			await assert.rejects(agent.disable(context), /deviceChanged/);
-			assert.deepEqual(cli.ran, ["status", "status"], managedBy);
+			assert.deepEqual(cli.ran, ran, `${server.kind} ${managedBy}`);
+			assert.deepEqual(state(), judged);
 		}
 	});
 
@@ -332,14 +335,6 @@ describe("a revoked agent", () => {
 		await agent.read(context);
 		assert.deepEqual(cli.ran, ["status"]);
 		assert.equal(state().kind, "other");
-	});
-
-	it("is left as it is when it was installed by hand", async () => {
-		const cli = scripted({ ...ON, managedBy: null, relay: { relay: "revoked" } });
-		const { agent, state } = control(cli, ACCESS);
-		await agent.read(context);
-		assert.deepEqual(cli.ran, ["status"]);
-		assert.equal(state().kind, "revoked");
 	});
 });
 
@@ -370,7 +365,7 @@ describe("who manages an agent on", () => {
 		}
 	});
 
-	it("says the app's background item is off only once the agent had its time to connect", async () => {
+	it("says the app's background item is off only once an enrollment and its manager had their time to connect", async () => {
 		const unloaded: AgentStatus = {
 			...ON,
 			managedBy: "app:com.earendil.pi-roam",
@@ -379,40 +374,24 @@ describe("who manages an agent on", () => {
 		const cli = scripted(unloaded);
 		// Reads 1 s apart: the 15 reads `settle` gives an agent to connect take 15 s.
 		const { agent, state, time } = control(cli, ACCESS, APP, 1_000);
-		const manager = async (at: number) => {
+		const THIS = { kind: "this" };
+		const OFF_ITEM = { kind: "loginItemOff", app: { name: "Pi Roam" } };
+		for (const [at, status, judged, why] of [
+			[0, unloaded, THIS, "unloaded"],
+			[14_999, unloaded, THIS, "still in its time"],
+			[15_000, unloaded, OFF_ITEM, "its time is up"],
+			[16_000, { ...unloaded, service: { kind: "app", state: "running" } }, THIS, "loaded"],
+			[17_000, unloaded, THIS, "unloaded again: its time starts over"],
+			[32_000, unloaded, OFF_ITEM, "its time is up again"],
+			[32_000, { ...unloaded, serverId: "00000000-0000-4000-8000-000000000002" }, THIS, "a new enrollment"],
+			[47_000, { ...unloaded, managedBy: "pi-roam" }, undefined, "another manager"],
+			[47_000, unloaded, THIS, "this app's again: a new manager"],
+		] as const) {
+			cli.now = status;
 			time.now = at;
 			await agent.read(context);
 			const now = state();
-			return now.kind === "on" ? now.manager : now.kind;
-		};
-		const THIS = { kind: "this" };
-		assert.deepEqual(await manager(0), THIS);
-		assert.deepEqual(await manager(14_999), THIS);
-		assert.deepEqual(await manager(15_000), { kind: "loginItemOff", app: { name: "Pi Roam" } });
-		cli.now = { ...unloaded, service: { kind: "app", state: "running" } };
-		assert.deepEqual(await manager(16_000), THIS);
-		cli.now = unloaded;
-		assert.deepEqual(await manager(17_000), THIS, "unloaded again: its time starts over");
-	});
-
-	it("gives a new enrollment or manager its own time to connect before saying the background item is off", async () => {
-		const unloaded: AgentStatus = {
-			...ON,
-			managedBy: "app:com.earendil.pi-roam",
-			service: { kind: "app", state: "not_installed" },
-		};
-		for (const changed of [
-			{ serverId: "00000000-0000-4000-8000-000000000002" },
-			{ managedBy: "pi-roam" },
-		] satisfies Partial<AgentStatus>[]) {
-			const cli = scripted({ ...unloaded, ...changed });
-			const { agent, state, time } = control(cli, ACCESS, APP, 1_000);
-			await agent.read(context);
-			cli.now = unloaded;
-			time.now = 15_000;
-			await agent.read(context);
-			const now = state();
-			assert.deepEqual(now.kind === "on" ? now.manager : now.kind, { kind: "this" }, Object.keys(changed)[0]);
+			if (judged !== undefined) assert.deepEqual(now.kind === "on" ? now.manager : now.kind, judged, why);
 		}
 	});
 });

@@ -135,10 +135,7 @@ export const catalog = {
 		deviceRemoveConfirm: "移除",
 		deviceRevoked:
 			"本设备已在 Radius 中被移除。其手动安装的代理程序保持不变。开启此项可重新添加本设备，或卸载该代理程序。",
-		deviceRevokedBy: (manager: string) =>
-			`本设备已在 Radius 中被移除。其代理程序由 ${manager} 管理，它会在下次运行时将其移除。开启此项可重新添加本设备。`,
-		deviceRevokedByCommand:
-			"本设备已在 Radius 中被移除。其代理程序由 pi-roam 命令管理，相应的 Pi 会在下次运行时将其移除。开启此项可重新添加本设备。",
+		deviceManagedElsewhere: "本设备的代理程序由另一个 Pi 管理，只有该 Pi 才能将其关闭或移除。",
 		deviceUninstall: "从本设备卸载代理程序",
 		deviceFailed: "无法使用本设备的 Radius 代理程序（pi-env）。详细信息中说明了出错原因。",
 		deviceChanged: "本设备的 Radius 代理程序在此期间已更改。请重新查看，然后再试一次。",

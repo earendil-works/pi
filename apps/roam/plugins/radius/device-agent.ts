@@ -88,12 +88,12 @@ const READING: AgentRead = { kind: "reading" };
 
 /** Serves `RadiusDeviceAgent` on `host`. */
 export function serveDeviceAgent(host: FacetHost<PiRoamPrincipal>): void {
+	const manager = managerOf(process.env.PI_ROAM_APP_ID, process.env.PI_ROAM_APP_NAME);
 	host.serve(RadiusDeviceAgent, (_params, self) => {
 		const access = self.registry(RadiusAccess);
 		const runtime = self.registry(ServerRuntime);
 		const read = self.writable<AgentRead>(READING);
 		const notes = self.writable<string[]>([]);
-		const manager = managerOf(process.env.PI_ROAM_APP_ID, process.env.PI_ROAM_APP_NAME);
 		const agent = new DeviceAgentControl({
 			cli: localCli(manager),
 			manager,
@@ -144,12 +144,15 @@ export function serveDeviceAgent(host: FacetHost<PiRoamPrincipal>): void {
 const COMMAND: DeviceManager = { kind: "command" };
 
 /**
- * The manager of a server the app `appId` named `name` started (`PI_ROAM_APP_ID`, `PI_ROAM_APP_NAME`, else its bundle
- * id); no id: the `pi-roam` command's.
+ * The manager of a server the app `appId` named `name` started (`PI_ROAM_APP_ID`, `PI_ROAM_APP_NAME`, both or neither);
+ * neither: the `pi-roam` command's.
  */
 function managerOf(appId: string | undefined, name: string | undefined): DeviceManager {
-	if (appId === undefined || appId === "") return COMMAND;
-	return { kind: "app", app: appId, name: name === undefined || name === "" ? appId : name };
+	if (appId === undefined && name === undefined) return COMMAND;
+	if (appId === undefined || appId === "" || name === undefined || name === "") {
+		throw new Error("radius: a server an app starts needs both PI_ROAM_APP_ID and PI_ROAM_APP_NAME");
+	}
+	return { kind: "app", app: appId, name };
 }
 
 /**
@@ -189,8 +192,6 @@ const SETTLE_READS = 15;
 export class DeviceAgentControl {
 	readonly #parts: DeviceAgentParts;
 	// Its commands, one at a time: a read waits for an install under way, so it sees what the install made.
-	// TODO: only within this server. Two Pis on one computer (the Mac app and a dev server, say) may run `pi-env install`
-	// or `uninstall` on the one agent at once, both at their start; pi-env should take a file lock around them.
 	readonly #line = new Queue();
 	/** Whether the update rule ran since the object started. */
 	#upgraded = false;
@@ -223,20 +224,22 @@ export class DeviceAgentControl {
 	 * Removes This device from Radius: the agent unregisters itself and goes; when it can't (offline, revoked), the Pi's
 	 * sign-in removes it at Radius and the agent goes keeping no registration. One Radius revoked (left installed when it
 	 * was installed by hand) only goes, Radius has no registration of it any more. Refused unless it is on or revoked, and
-	 * for a revoked one another manager runs: its own server removes it.
+	 * for one another manager runs: that manager turns it off.
 	 */
 	disable(context: Context): Promise<void> {
 		return this.#line.run(async () => {
 			const now = await this.#now(context);
 			if (now.kind === "off") return;
 			if (now.kind === "revoked") {
-				if (now.by.kind !== "hand") throw refusal(now);
+				if (!now.removable) throw refusal(now);
 				await this.#cli().uninstall("keep", context);
 				this.#parts.notes.set([]);
 				return this.#look(context);
 			}
 			const read = this.#parts.read.value;
-			if (now.kind !== "on" || read.kind !== "read" || read.status.serverId === null) throw refusal(now);
+			if (now.kind !== "on" || read.kind !== "read" || read.status.serverId === null || managedElsewhere(now)) {
+				throw refusal(now);
+			}
 			const server = read.status.serverId;
 			const cli = this.#cli();
 			try {
@@ -415,6 +418,11 @@ function serverOf(read: AgentRead): string | null {
 	}
 }
 
+/** Whether another manager than this server's runs agent `now` (on): installed by hand is none. */
+function managedElsewhere(now: Extract<DeviceAgent, { kind: "on" }>): boolean {
+	return now.manager.kind === "other" && now.manager.by.kind !== "hand";
+}
+
 /** Whether Radius revoked agent `status` (its relay says so). */
 function isRevoked(status: AgentStatus): boolean {
 	return status.enrolled && status.relay?.relay === "revoked";
@@ -444,7 +452,7 @@ export function stateOf(
 	if (access === undefined) return SIGNED_OUT;
 	if (!status.enrolled) return OFF;
 	if (!isOwn(status, access)) return { kind: "other", gateway: status.gateway, name: status.name };
-	if (isRevoked(status)) return { kind: "revoked", managedBy: status.managedBy, by: byOf(status.managedBy) };
+	if (isRevoked(status)) return { kind: "revoked", managedBy: status.managedBy, removable: status.managedBy === null };
 	return {
 		kind: "on",
 		managedBy: status.managedBy,

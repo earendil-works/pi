@@ -146,10 +146,8 @@ export const catalog = {
 		deviceRemoveConfirm: "削除",
 		deviceRevoked:
 			"このデバイスはRadius側で削除されました。手動でインストールされたエージェントはそのまま残っています。デバイスを再び追加するにはこのスイッチをオンにしてください。または、エージェントをアンインストールしてください。",
-		deviceRevokedBy: (manager: string) =>
-			`このデバイスはRadius側で削除されました。エージェントは${manager}が管理しており、次回の実行時に削除されます。デバイスを再び追加するにはこのスイッチをオンにしてください。`,
-		deviceRevokedByCommand:
-			"このデバイスはRadius側で削除されました。エージェントはpi-roamコマンドが管理しており、そのPiの次回の実行時に削除されます。デバイスを再び追加するにはこのスイッチをオンにしてください。",
+		deviceManagedElsewhere:
+			"このデバイスのエージェントは別のPiが管理しているため、オフにしたり削除したりできるのはそのPiだけです。",
 		deviceUninstall: "このデバイスからエージェントをアンインストール",
 		deviceFailed: "このデバイスのRadiusエージェント（pi-env）を使えませんでした。原因は詳細を参照してください。",
 		deviceChanged:

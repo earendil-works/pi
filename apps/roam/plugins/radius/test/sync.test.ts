@@ -742,6 +742,28 @@ describe("This device's own agent", { skip: NO_AGENT }, () => {
 	});
 });
 
+describe("the app that started the server", () => {
+	it("is a plain error at the start when only its id or only its name is given", async () => {
+		for (const [variable, value] of [
+			["PI_ROAM_APP_ID", "com.earendil.pi-roam.dev"],
+			["PI_ROAM_APP_NAME", "Pi Roam Dev"],
+		] as const) {
+			process.env[variable] = value;
+			const world = await radiusWorld({ leaveOut });
+			try {
+				assert.deepEqual(
+					world.t.errors.flatMap((error) => (error.kind === "plugin_failed" ? error.lines : [])),
+					['plugin "radius": radius: a server an app starts needs both PI_ROAM_APP_ID and PI_ROAM_APP_NAME'],
+					variable,
+				);
+			} finally {
+				await world.close();
+				delete process.env[variable];
+			}
+		}
+	});
+});
+
 describe("This device's own agent on a server an app started", { skip: NO_AGENT }, () => {
 	const APP = "com.earendil.pi-roam.dev";
 	const MANAGED = ["--managed-by", `app:${APP}`, "--service-name", `${APP}.pi-env-agent`];

@@ -1,9 +1,9 @@
 // This device's agent through the daemon's command line (`agent-cli.ts`), on a stand-in daemon (`pi-env-stand-in.ts`):
-// `status` is read and checked, a relay report of another enrollment left out; an enrolling install hands the code on
-// stdin only, with the gateway, the name and the server's manager (an app's with its service label), and answers its
-// notes; a hand-over is an install naming the manager with `--take-over` and no code; an upgrade is `install` alone;
-// each way to uninstall passes its flags; a command that fails rejects with pi-env's own words; an answer that isn't
-// JSON of the expected shape is a problem; `--version` gives the version alone.
+// `status` is read and checked; an enrolling install hands the code on stdin only, with the gateway, the name and the
+// server's manager (an app's with its service label), and answers its notes; a hand-over is an install naming the
+// manager with `--take-over` and no code; an upgrade is `install` alone; each way to uninstall passes its flags; a
+// command that fails rejects with pi-env's own words; an answer that isn't JSON of the expected shape is a problem;
+// `--version` gives the version alone.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -35,19 +35,6 @@ describe("the agent's command line", { skip: SKIP }, () => {
 		const status = await agentCli(daemonOf(standIn), COMMAND).status(context);
 		assert.equal(status.enrolled, false);
 		assert.equal(status.serverId, null);
-	});
-
-	it("leaves out a relay report of another enrollment than the current one", async () => {
-		const enrolled = { ...NOT_ENROLLED, enrolled: true, serverId: "00000000-0000-4000-8000-000000000002" };
-		const report = { relay: "revoked", pid: 1, updatedAt: "2026-12-18T10:00:00Z" };
-		for (const [serverId, kept] of [
-			["00000000-0000-4000-8000-000000000001", null],
-			["00000000-0000-4000-8000-000000000002", "revoked"],
-		] as const) {
-			await standIn.set({ ...(await standIn.state()), status: { ...enrolled, relay: { ...report, serverId } } });
-			const status = await agentCli(daemonOf(standIn), COMMAND).status(context);
-			assert.equal(status.relay?.relay ?? null, kept, serverId);
-		}
 	});
 
 	it("enrolls with the code on stdin only, the gateway, the name and the Pi's managedBy, answering the notes", async () => {

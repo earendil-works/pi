@@ -161,14 +161,18 @@ export const AgentRelay = oneOf("connecting", "connected", "retrying", "stopped"
 /** How This device's pi-env agent's link to Radius's relay stands (see `AgentRelay`). */
 export type AgentRelay = Static<typeof AgentRelay>;
 
-/** The states of `DeviceAgent` but `on` and `revoked`, and those two's fields in version 1. */
-const BEFORE_ON = [
+/** The states of `DeviceAgent` that show no agent (not read yet, unavailable, failed, off). */
+const NO_AGENT_STATES = [
 	obj({ kind: lit("reading") }),
 	obj({ kind: lit("unavailable"), why: oneOf("platform", "signedOut") }),
 	obj({ kind: lit("failed"), problem: Problem }),
 	obj({ kind: lit("off") }),
 ] as const;
+
+/** An agent of another account or gateway. */
 const OTHER = obj({ kind: lit("other"), gateway: union([str(), nul()]), name: union([str(), nul()]) });
+
+/** The fields of `on` and `revoked` in version 1. */
 const REVOKED_V1 = { kind: lit("revoked"), managedBy: union([str(), nul()]) };
 const ON_V1 = {
 	kind: lit("on"),
@@ -214,17 +218,17 @@ export type AgentManager = Static<typeof AgentManager>;
  * or `revoked` (of the Pi's account, and Radius revoked it: removed at Radius; left as it is when it was installed by
  * hand).
  */
-const DeviceAgentV1 = union([...BEFORE_ON, obj(ON_V1), OTHER, obj(REVOKED_V1)]);
+const DeviceAgentV1 = union([...NO_AGENT_STATES, obj(ON_V1), OTHER, obj(REVOKED_V1)]);
 
 /**
- * This device's pi-env agent (version 1 above), `on` also judged against this server's manager, `revoked` by who
- * manages it (`by`: another manager than this server's, whose own server removes it, or none, installed by hand).
+ * This device's pi-env agent (version 1 above), `on` also judged against this server's manager, `revoked` with whether
+ * this server may remove it (`removable`: installed by hand; another manager's server removes its own).
  */
 export const DeviceAgent = union([
-	...BEFORE_ON,
+	...NO_AGENT_STATES,
 	obj({ ...ON_V1, manager: AgentManager }),
 	OTHER,
-	obj({ ...REVOKED_V1, by: ManagedBy }),
+	obj({ ...REVOKED_V1, removable: bool() }),
 ]);
 
 /** This device's pi-env agent (see `DeviceAgent`). */

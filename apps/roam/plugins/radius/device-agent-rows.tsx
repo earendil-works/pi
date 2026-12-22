@@ -1,10 +1,10 @@
 // This device's Radius agent (pi-env) as a switch: on adds this device to Radius, off removes it there, after a
 // question when the agent was installed by hand. Below it how the agent stands as the server judged it (who manages it,
 // a take-over, the app's background item: `AgentManager`) and the notes of its last install (Linux's lingering), or why
-// it can't be used; a revoked agent installed by hand offers its uninstall (another manager's says it removes it); an
-// agent of another account or Radius offers Replace, after a question. Nothing while it is unread or where the platform
-// has none. Drawn in Global → Radius's machines and on This device's Settings, read only for anyone but an owner
-// (`changes` none); one column, desktop and phone alike.
+// it can't be used; a revoked agent installed by hand offers its uninstall; another manager's agent is that manager's
+// to turn off or remove; an agent of another account or Radius offers Replace, after a question. Nothing while it is
+// unread or where the platform has none. Drawn in Global → Radius's machines and on This device's Settings, read only
+// for anyone but an owner (`changes` none); one column, desktop and phone alike.
 
 import type { MessagesOf, Translator } from "@earendil-works/pi-roam/v1";
 import {
@@ -55,11 +55,13 @@ export function DeviceAgentRows({
 	const byHand = other?.by.kind === "hand";
 	const handOver = other?.handOver ?? null;
 	const loginItemOff = on && device.manager.kind === "loginItemOff" ? device.manager.app : null;
+	// Another manager's agent is that manager's to turn off and remove: the server refuses it here.
+	const elsewhere = (other !== undefined && !byHand) || (device.kind === "revoked" && !device.removable);
 	// A live update can withdraw the action while the question is open. Don't let an old answer act on a new agent.
 	const question = byHand ? "remove" : device.kind === "other" ? "replace" : undefined;
 	if (asking !== undefined && (changes === undefined || asking !== question)) setAsking(undefined);
 	if (!isShown(device)) return null;
-	const offerable = device.kind === "on" || device.kind === "off" || device.kind === "revoked";
+	const offerable = (device.kind === "on" && !elsewhere) || device.kind === "off" || device.kind === "revoked";
 	const set = (checked: boolean) => {
 		if (changes === undefined) return;
 		if (!checked && byHand) setAsking("remove");
@@ -74,9 +76,11 @@ export function DeviceAgentRows({
 					description={
 						device.kind === "unavailable"
 							? t("deviceSignedOut")
-							: device.kind === "revoked"
-								? revokedWords(device.by, t)
-								: t("deviceHint")
+							: elsewhere
+								? t("deviceManagedElsewhere")
+								: device.kind === "revoked"
+									? t("deviceRevoked")
+									: t("deviceHint")
 					}
 					disabled={switching.pending}
 					label={t("deviceSwitch")}
@@ -103,7 +107,7 @@ export function DeviceAgentRows({
 						label={t("deviceLoginItemsOpen")}
 					/>
 				) : null}
-				{device.kind === "revoked" && device.by.kind === "hand" && changes !== undefined ? (
+				{device.kind === "revoked" && device.removable && changes !== undefined ? (
 					<ActionRow
 						danger
 						data={{ "data-radius-device-uninstall": "" }}
@@ -174,18 +178,6 @@ function stateLine(device: Extract<DeviceAgent, { kind: "on" }>, t: Words): stri
 	if (device.manager.kind === "other") parts.push(byWords(device.manager.by, t));
 	if (device.version !== null) parts.push(t("deviceVersion", device.version));
 	return parts.join(" · ");
-}
-
-/** A revoked agent `by` manages, in words: whether it is left as it is or its manager removes it. */
-function revokedWords(by: ManagedBy, t: Words): string {
-	switch (by.kind) {
-		case "hand":
-			return t("deviceRevoked");
-		case "command":
-			return t("deviceRevokedByCommand");
-		case "named":
-			return t("deviceRevokedBy", by.name);
-	}
 }
 
 /** Who manages an agent, in words. */

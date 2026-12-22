@@ -136,10 +136,7 @@ export const catalog = {
 		deviceRemoveConfirm: "移除",
 		deviceRevoked:
 			"這部裝置已在 Radius 移除。其手動安裝的代理程式會維持原狀。開啟此開關即可重新新增這部裝置，或者解除安裝代理程式。",
-		deviceRevokedBy: (manager: string) =>
-			`這部裝置已在 Radius 移除。其代理程式由 ${manager} 管理，它會在下次執行時將其移除。開啟此開關即可重新新增這部裝置。`,
-		deviceRevokedByCommand:
-			"這部裝置已在 Radius 移除。其代理程式由 pi-roam 指令管理，相應的 Pi 會在下次執行時將其移除。開啟此開關即可重新新增這部裝置。",
+		deviceManagedElsewhere: "這部裝置的代理程式由另一個 Pi 管理，只有該 Pi 能將其關閉或移除。",
 		deviceUninstall: "從這部裝置解除安裝代理程式",
 		deviceFailed: "無法使用這部裝置的 Radius 代理程式（pi-env）。詳細資料會說明錯誤原因。",
 		deviceChanged: "這部裝置的 Radius 代理程式在此期間已變更。請重新查看後再試一次。",

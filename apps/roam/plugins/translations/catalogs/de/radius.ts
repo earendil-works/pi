@@ -144,10 +144,8 @@ export const catalog = {
 		deviceRemoveConfirm: "Entfernen",
 		deviceRevoked:
 			"Dieses Gerät wurde bei Radius entfernt. Sein von Hand installierter Agent bleibt, wie er ist. Schalte dies ein, um das Gerät wieder hinzuzufügen, oder deinstalliere den Agenten.",
-		deviceRevokedBy: (manager: string) =>
-			`Dieses Gerät wurde bei Radius entfernt. Sein Agent wird von ${manager} verwaltet, das ihn beim nächsten Start entfernt. Schalte dies ein, um das Gerät wieder hinzuzufügen.`,
-		deviceRevokedByCommand:
-			"Dieses Gerät wurde bei Radius entfernt. Sein Agent wird vom Befehl pi-roam verwaltet, dessen Pi ihn beim nächsten Start entfernt. Schalte dies ein, um das Gerät wieder hinzuzufügen.",
+		deviceManagedElsewhere:
+			"Ein anderes Pi verwaltet den Agenten dieses Geräts, daher kann nur dieses Pi ihn ausschalten oder entfernen.",
 		deviceUninstall: "Agenten von diesem Gerät deinstallieren",
 		deviceFailed:
 			"Der Radius-Agent (pi-env) dieses Geräts ließ sich nicht verwenden. Die Details zeigen, was schiefging.",

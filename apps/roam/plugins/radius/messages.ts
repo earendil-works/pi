@@ -142,10 +142,7 @@ export const messages = radiusPlugin.messages({
 		deviceRemoveConfirm: "Remove",
 		deviceRevoked:
 			"This device was removed at Radius. Its agent, installed by hand, is left as it is. Turn this on to add the device again, or uninstall the agent.",
-		deviceRevokedBy: (manager: string) =>
-			`This device was removed at Radius. Its agent is managed by ${manager}, which removes it when it next runs. Turn this on to add the device again.`,
-		deviceRevokedByCommand:
-			"This device was removed at Radius. Its agent is managed by the pi-roam command, whose Pi removes it when it next runs. Turn this on to add the device again.",
+		deviceManagedElsewhere: "Another Pi manages this device's agent, so only that Pi turns it off or removes it.",
 		deviceUninstall: "Uninstall the agent from this device",
 		deviceFailed: "Couldn't use this device's Radius agent (pi-env). The details say what went wrong.",
 		deviceChanged: "This device's Radius agent changed meanwhile. Look at it again, then try once more.",

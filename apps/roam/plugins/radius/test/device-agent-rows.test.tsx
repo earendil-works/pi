@@ -2,10 +2,10 @@
 // stand-ins: off, the owner's switch adds it; on and installed by a Pi, its state and the install's notes show and the
 // switch removes it at once; another manager than this server's is named, an app's server offers to take it over, and
 // says when its background item is off; installed by hand, Off asks first, naming that, and removes it only once
-// confirmed; an agent of another account says which Radius and offers Replace, after a question; revoked says it was removed at
-// Radius and offers the uninstall of one installed by hand, another manager's saying it removes it; none for the platform draws nothing; an Admin who is no
-// owner reads the state and may change nothing. The listing's row of This device's agent says This device and offers
-// no Add to Pi.
+// confirmed; an agent of another account says which Radius and offers Replace, after a question; revoked says it was
+// removed at Radius and offers the uninstall of one installed by hand; another manager's agent, on or revoked, is left
+// to it; none for the platform draws nothing; an Admin who is no owner reads the state and may change nothing. The
+// listing's row of This device's agent says This device and offers no Add to Pi.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -122,19 +122,6 @@ describe("This device's agent in Global → Radius", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
-	it("names another app running it, offers no hand-over on the command line's server, and removes it at once", async () => {
-		page = await accountPage({ owner: true });
-		device.set(on({ kind: "other", by: { kind: "named", name: "com.earendil.pi-roam.dev" }, handOver: null }));
-		page.render(<AccountPart />);
-		assert.equal(await shown(), "on");
-		assert.equal(line(), "Online · Managed by com.earendil.pi-roam.dev · pi-env 1.9.0");
-		assert.ok(document.querySelector("[data-radius-device-manage]") === null, "no hand-over");
-		await page.user.click(document.querySelector<HTMLElement>(SWITCH)!);
-		await waitFor(() => assert.deepEqual(calls(page!), [{ method: "setDevice", args: { on: false } }]));
-		assert.ok(document.querySelector("[data-radius-device-confirm]") === null, "no question");
-		assert.deepEqual(page.errors, []);
-	});
-
 	it("asks before removing an agent installed by hand, naming that", async () => {
 		page = await accountPage({ owner: true });
 		device.set(on(BY_HAND));
@@ -173,7 +160,7 @@ describe("This device's agent in Global → Radius", () => {
 	it("holds both controls during uninstall and allows retry with the stored state after a refusal", async () => {
 		const gate = Promise.withResolvers<null>();
 		page = await accountPage({ owner: true, answers: () => gate.promise });
-		device.set({ kind: "revoked", managedBy: null, by: { kind: "hand" } });
+		device.set({ kind: "revoked", managedBy: null, removable: true });
 		page.render(<AccountPart />);
 		assert.equal(await shown(), "revoked");
 		const uninstall = document.querySelector<HTMLButtonElement>("[data-radius-device-uninstall]")!;
@@ -206,7 +193,7 @@ describe("This device's agent in Global → Radius", () => {
 
 	it("says an agent installed by hand was removed at Radius, and uninstalls it on request", async () => {
 		page = await accountPage({ owner: true });
-		device.set({ kind: "revoked", managedBy: null, by: { kind: "hand" } });
+		device.set({ kind: "revoked", managedBy: null, removable: true });
 		page.render(<AccountPart />);
 		assert.equal(await shown(), "revoked");
 		assert.match(document.querySelector("[data-radius-device]")?.textContent ?? "", /removed at Radius/);
@@ -216,20 +203,26 @@ describe("This device's agent in Global → Radius", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
-	it("says another manager's revoked agent is its manager's to remove, offering no uninstall", async () => {
+	it("leaves another manager's agent to it: no Off, no uninstall, the manager named while on", async () => {
 		page = await accountPage({ owner: true });
 		page.render(<AccountPart />);
-		for (const [by, words] of [
-			[{ kind: "command" }, /managed by the pi-roam command, whose Pi removes it/],
+		const named = { kind: "named", name: "com.earendil.pi-roam.dev" } as const;
+		for (const [agent, switchable, managed] of [
 			[
-				{ kind: "named", name: "com.earendil.pi-roam.dev" },
-				/managed by com\.earendil\.pi-roam\.dev, which removes it/,
+				on({ kind: "other", by: named, handOver: null }),
+				false,
+				"Online · Managed by com.earendil.pi-roam.dev · pi-env 1.9.0",
 			],
+			[{ kind: "revoked", managedBy: "pi-roam", removable: false }, true, undefined],
 		] as const) {
-			device.set({ kind: "revoked", managedBy: "pi-roam", by });
-			await waitFor(() => assert.match(document.querySelector("[data-radius-device]")?.textContent ?? "", words));
+			device.set(agent);
+			await waitFor(() =>
+				assert.match(document.querySelector("[data-radius-device]")?.textContent ?? "", /Another Pi manages/),
+			);
+			assert.equal(line(), managed);
+			assert.equal(readOnly(SWITCH), !switchable, agent.kind);
 			assert.ok(document.querySelector("[data-radius-device-uninstall]") === null, "no uninstall");
-			assert.equal(readOnly(SWITCH), false, "it may be added again");
+			assert.ok(document.querySelector("[data-radius-device-manage]") === null, "no hand-over");
 		}
 		assert.deepEqual(page.errors, []);
 	});
