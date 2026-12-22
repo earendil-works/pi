@@ -5,7 +5,8 @@
 // `Files.info`, as the reader: without Use there no `Files` is held): the subject the machine answered (its spelling;
 // the label stays as written, a folder's with a slash at its end as a folder's mention is labelled, `folderLabel`: so
 // it opens the Files pane, a file's the File pane). A path naming nothing there (not there, not a folder on its way:
-// `namesNothing`) is searched for below where it was placed (`Files.search`, the composer's `@` search): the entries
+// `namesNothing`) is tried in each folder its answer names near it (`folders`, nearest first: the agent named a folder
+// once, then its files by name alone; the nearest one holding it wins), then searched for below where it was placed (`Files.search`, the composer's `@` search): the entries
 // ending in it at a separator, so a bare `install.md` finds `docs/install.md`; one is what it names, several a choice,
 // none a miss (a full path is not searched). Any other failure (the machine unreachable for a moment, Use gone, an I/O
 // failure, a lost link) rejects, so a passing failure never reads as a miss. Each ask goes through the reader's
@@ -15,7 +16,7 @@ import { type Context, checkValue, isFullPath, pathParts, type Reference } from 
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import type { Action } from "@earendil-works/pi-roam/v1/web";
 import type { PathCheck, PathReading } from "@earendil-works/pi-roam/v1/web/mentions";
-import type { Files } from "./contract.ts";
+import type { FileEntry, Files } from "./contract.ts";
 import { FileSubject } from "./file-mention.ts";
 import { filePath, folderLabel } from "./file-open.ts";
 import { namesNothing } from "./file-source.ts";
@@ -43,24 +44,15 @@ export function filePathReading(
 			if (checkValue(FileSubject, subject) !== undefined) return undefined;
 			return { subject, label: FOLDER_WRITTEN.test(path) ? folderLabel : asWritten };
 		},
-		check: async (path) => {
+		check: async (path, folders = []) => {
 			const full = placed(home, folder, path);
 			// Wire input: one no file mention can hold is never asked.
 			if (full === undefined || checkValue(FileSubject, { machine, path: full }) !== undefined) return NOT_SEARCHED;
 			const named = await runOf()(async (ctx) => {
 				const entry = await infoOf(files, full, ctx);
-				if (entry !== undefined) {
-					// The path the machine checked, as it spells it (`C:\Work\A.md` for a written `c:/work/a.md`): one file,
-					// one key.
-					const answered = { machine, path: entry.path };
-					// One no mention can carry (a short link's target past 4,096 characters) names nothing.
-					if (checkValue(FileSubject, answered) !== undefined) return NOT_SEARCHED;
-					return {
-						kind: "found" as const,
-						subject: answered,
-						label: entry.kind === "directory" ? folderLabel : asWritten,
-					};
-				}
+				if (entry !== undefined) return foundOf(machine, entry);
+				const near = await nearFolder(files, machine, home, folder, path, full, folders, ctx);
+				if (near !== undefined) return near;
 				const below = searchFolder(home, folder, path);
 				if (below === undefined) return NOT_SEARCHED;
 				return searched(files, machine, below.folder, below.relative, FOLDER_WRITTEN.test(path), ctx);
@@ -82,6 +74,46 @@ async function infoOf(files: Pick<Reference<typeof Files>, "info">, full: string
 		if (namesNothing(error)) return undefined;
 		throw error;
 	}
+}
+
+/**
+ * Relative `path` (placed at `full`, naming nothing there) in the nearest of `folders` holding it: each placed as a
+ * written path is, all asked at once (a press waits for one round trip, not one per folder); `undefined` where none
+ * does, for a full or `~/…` path (it names one place) and without folders.
+ */
+async function nearFolder(
+	files: Pick<Reference<typeof Files>, "info">,
+	machine: MachineId,
+	home: string,
+	folder: string | undefined,
+	path: string,
+	full: string,
+	folders: readonly string[],
+	ctx: Context,
+): Promise<PathCheck<FileSubject> | undefined> {
+	if (folders.length === 0 || isFullPath(path) || path.startsWith("~")) return undefined;
+	const tried = new Set([full]);
+	const candidates: string[] = [];
+	for (const written of folders) {
+		const base = placed(home, folder, written);
+		const each = base === undefined ? undefined : fullPath(path, base);
+		if (each === undefined || tried.has(each)) continue;
+		tried.add(each);
+		// Wire input: a folder from the answer's words no mention can hold is never asked.
+		if (checkValue(FileSubject, { machine, path: each }) === undefined) candidates.push(each);
+	}
+	const entries = await Promise.all(candidates.map((each) => infoOf(files, each, ctx)));
+	const entry = entries.find((each) => each !== undefined);
+	return entry === undefined ? undefined : foundOf(machine, entry);
+}
+
+/** What the machine answered for a path as the subject it names; nothing for one no mention can carry. */
+function foundOf(machine: MachineId, entry: FileEntry): PathCheck<FileSubject> {
+	// The path the machine checked, as it spells it (`C:\Work\A.md` for a written `c:/work/a.md`): one file, one key.
+	const answered = { machine, path: entry.path };
+	// One no mention can carry (a short link's target past 4,096 characters) names nothing.
+	if (checkValue(FileSubject, answered) !== undefined) return NOT_SEARCHED;
+	return { kind: "found", subject: answered, label: entry.kind === "directory" ? folderLabel : asWritten };
 }
 
 /**

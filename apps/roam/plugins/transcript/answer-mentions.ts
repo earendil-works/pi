@@ -3,7 +3,7 @@
 // themselves (and the mentions prompt section asks for), never guessing: a label after `@` only by that exact label,
 // a path only in a code span, by its form alone (`pathOf`): drawing one asks no machine.
 
-import { fileUrlPath, isFullPath, type PersonId } from "@earendil-works/pi-roam/v1";
+import { fileUrlPath, isFullPath, lastName, type PersonId } from "@earendil-works/pi-roam/v1";
 import { inputMentions } from "@earendil-works/pi-roam/v1/harness";
 import { type MentionTypeName, PartyMention } from "@earendil-works/pi-roam/v1/mentions";
 import type { TranscriptItem } from "@earendil-works/pi-roam/v1/web";
@@ -122,6 +122,42 @@ export function codeMention(
 	const path = pathOf(code);
 	return path === undefined ? undefined : { kind: "path", path, label: labelOf(code, path) };
 }
+
+/**
+ * The folders answer `text` names near its code span `code` (a relative path), nearest first, at most
+ * `FOLDERS_NEAR_MAX`: each path its other code spans write with a separator, a folder's itself, a file's its folder. A
+ * press tries the path in each where it names nothing where it was placed (the agent named a folder once, then its
+ * files by name alone: `/tmp/shots/`, then `a.png`); the cap bounds what one press asks the machine.
+ */
+export function foldersNear(text: string, code: string): readonly string[] {
+	const at = text.indexOf(`\`${code}\``);
+	const near: { readonly folder: string; readonly distance: number }[] = [];
+	for (const match of text.matchAll(CODE_SPAN)) {
+		const written = match[1]!;
+		if (written === code) continue;
+		const path = pathOf(written);
+		if (path === undefined) continue;
+		// A folder's written path is itself; a file's, up to its last name (none for a name alone).
+		const folder = FOLDER_WRITTEN.test(path) ? path : path.slice(0, path.length - lastName(path).length);
+		if (folder !== "") near.push({ folder, distance: Math.abs(match.index - at) });
+	}
+	near.sort((a, b) => a.distance - b.distance);
+	const folders: string[] = [];
+	for (const { folder } of near) {
+		if (folders.length === FOLDERS_NEAR_MAX) break;
+		if (!folders.includes(folder)) folders.push(folder);
+	}
+	return folders;
+}
+
+/** The most folders near a path one press tries it in: one round trip each to the machine, asked at once. */
+const FOLDERS_NEAR_MAX = 3;
+
+/** A path written as a folder's: a separator at its end. */
+const FOLDER_WRITTEN = /[\\/]$/;
+
+/** A code span on one line, its words captured. */
+const CODE_SPAN = /`([^`\n]+)`/g;
 
 /** A path's chip's label: as written, but a `file://` address as its path (the scheme says nothing to a reader). */
 export function labelOf(written: string, path: string): string {

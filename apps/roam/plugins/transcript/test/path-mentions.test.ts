@@ -9,7 +9,7 @@ import { describe, it } from "node:test";
 import type { JsonValue } from "@earendil-works/pi-roam/v1";
 import type { MentionTypeName } from "@earendil-works/pi-roam/v1/mentions";
 import type { PathCheck, PathReading } from "@earendil-works/pi-roam/v1/web/mentions";
-import { PathMentions } from "../path-mentions.ts";
+import { PathMentions, writtenPath } from "../path-mentions.ts";
 
 const FILE = "pi.files.file" as MentionTypeName;
 
@@ -20,16 +20,18 @@ const AS_WRITTEN = (written: string) => written;
 function reader() {
 	const asks: {
 		path: string;
+		folders: readonly string[] | undefined;
 		answer: (subject: JsonValue | undefined, label?: (written: string) => string) => void;
 		several: (paths: readonly string[]) => void;
 		fail: () => void;
 	}[] = [];
 	const reading: PathReading<JsonValue> = {
 		place: (path) => (path.startsWith("~") ? undefined : { subject: { path: `/w/${path}` }, label: AS_WRITTEN }),
-		check: (path) =>
+		check: (path, folders) =>
 			new Promise<PathCheck<JsonValue>>((answer, reject) =>
 				asks.push({
 					path,
+					folders,
 					answer: (subject, label = AS_WRITTEN) =>
 						answer(
 							subject === undefined
@@ -55,15 +57,15 @@ const settled = () => new Promise((resolve) => setImmediate(resolve));
 describe("a conversation's paths", () => {
 	it("are placed from their form once a reader is there, nothing asked", () => {
 		const paths = new PathMentions();
-		paths.follow("a.ts", () => {});
-		assert.equal(paths.shown("a.ts"), undefined, "no reader: no chip");
+		paths.follow(writtenPath("a.ts"), () => {});
+		assert.equal(paths.shown(writtenPath("a.ts")), undefined, "no reader: no chip");
 		const one = reader();
 		paths.setReader({ type: FILE, reading: one.reading });
-		assert.deepEqual(paths.shown("a.ts"), {
+		assert.deepEqual(paths.shown(writtenPath("a.ts")), {
 			kind: "placed",
 			found: { type: FILE, subject: { path: "/w/a.ts" }, label: AS_WRITTEN },
 		});
-		assert.equal(paths.shown("~anna/a.ts"), undefined, "a path the reader can't place");
+		assert.equal(paths.shown(writtenPath("~anna/a.ts")), undefined, "a path the reader can't place");
 		assert.equal(one.asks.length, 0, "drawing asks nothing");
 	});
 
@@ -72,36 +74,50 @@ describe("a conversation's paths", () => {
 		const one = reader();
 		paths.setReader({ type: FILE, reading: one.reading });
 		let told = 0;
-		paths.follow("src", () => told++);
-		const first = paths.check("src");
+		paths.follow(writtenPath("src"), () => told++);
+		const first = paths.check(writtenPath("src"));
 		one.asks[0]!.answer({ path: "/w/src" }, (written) => `${written}/`);
 		const found = await first;
 		assert.equal(found.kind === "found" && found.found.label("src"), "src/");
 		assert.equal(told, 1);
-		const shown = paths.shown("src");
+		const shown = paths.shown(writtenPath("src"));
 		assert.equal(shown?.kind, "checked");
 		assert.equal(shown?.kind === "checked" ? shown.found.label("src") : undefined, "src/");
-		await paths.check("src");
+		await paths.check(writtenPath("src"));
 		assert.equal(one.asks.length, 1, "checked: not asked again");
+	});
+
+	it("are checked with the folders their answer names near them, the same words near others another chip", async () => {
+		const paths = new PathMentions();
+		const one = reader();
+		paths.setReader({ type: FILE, reading: one.reading });
+		const near = writtenPath("a.png", ["/tmp/shots/"]);
+		const checked = paths.check(near);
+		assert.deepEqual(one.asks[0]!.folders, ["/tmp/shots/"], "the reader tries the path in them");
+		one.asks[0]!.answer({ path: "/tmp/shots/a.png" });
+		await checked;
+		assert.equal(paths.shown(near)?.kind, "checked");
+		assert.equal(paths.shown(writtenPath("a.png"))?.kind, "placed", "another answer's a.png: not checked");
+		assert.equal(paths.shown(writtenPath("a.png", ["/tmp/other/"]))?.kind, "placed");
 	});
 
 	it("answer several or none for the press alone: the chip stays placed, the next press asks again", async () => {
 		const paths = new PathMentions();
 		const one = reader();
 		paths.setReader({ type: FILE, reading: one.reading });
-		const none = paths.check("gone.txt");
+		const none = paths.check(writtenPath("gone.txt"));
 		one.asks[0]!.answer(undefined);
 		assert.deepEqual(await none, { kind: "none", searched: "/w", partial: false });
-		assert.equal(paths.shown("gone.txt")?.kind, "placed", "no strike-through: still a chip");
-		const several = paths.check("install.md");
+		assert.equal(paths.shown(writtenPath("gone.txt"))?.kind, "placed", "no strike-through: still a chip");
+		const several = paths.check(writtenPath("install.md"));
 		one.asks[1]!.several(["a/install.md", "b/install.md"]);
 		const answer = await several;
 		assert.deepEqual(answer.kind === "several" ? answer.found.map(({ shown, type }) => ({ shown, type })) : [], [
 			{ shown: "a/install.md", type: FILE },
 			{ shown: "b/install.md", type: FILE },
 		]);
-		assert.equal(paths.shown("install.md")?.kind, "placed");
-		void paths.check("gone.txt").catch(() => {});
+		assert.equal(paths.shown(writtenPath("install.md"))?.kind, "placed");
+		void paths.check(writtenPath("gone.txt")).catch(() => {});
 		assert.equal(one.asks.length, 3, "asked again");
 	});
 
@@ -109,22 +125,26 @@ describe("a conversation's paths", () => {
 		const paths = new PathMentions();
 		const one = reader();
 		paths.setReader({ type: FILE, reading: one.reading });
-		const checked = paths.check("a.ts");
+		const checked = paths.check(writtenPath("a.ts"));
 		paths.setReader({ type: FILE, reading: reader().reading });
 		one.asks[0]!.answer({ path: "/w/old/a.ts" });
 		assert.deepEqual(await checked, { kind: "none", searched: undefined, partial: false });
-		assert.equal(paths.shown("a.ts")?.kind, "placed", "the new reader's placing, not the old one's miss");
+		assert.equal(
+			paths.shown(writtenPath("a.ts"))?.kind,
+			"placed",
+			"the new reader's placing, not the old one's miss",
+		);
 	});
 
 	it("keep nothing of a failed check: the next check asks again", async () => {
 		const paths = new PathMentions();
 		const one = reader();
 		paths.setReader({ type: FILE, reading: one.reading });
-		const failed = paths.check("a.ts");
+		const failed = paths.check(writtenPath("a.ts"));
 		one.asks[0]!.fail();
 		await assert.rejects(failed);
-		assert.equal(paths.shown("a.ts")?.kind, "placed");
-		void paths.check("a.ts").catch(() => {});
+		assert.equal(paths.shown(writtenPath("a.ts"))?.kind, "placed");
+		void paths.check(writtenPath("a.ts")).catch(() => {});
 		await settled();
 		assert.equal(one.asks.length, 2);
 	});

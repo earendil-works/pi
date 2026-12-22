@@ -7236,7 +7236,9 @@ which path an answer wrote names one of its subjects.
 // PathReading<R>: { place(path): PathSubject<R> | undefined, check: PathRead<R> }   // path as written, without
 //                 `file://` or a line after it (`:12`, `#L12`); place: where it would be, from its form alone, asking
 //                 nothing (a chip draws from it); check: what it names now, asked when its chip is pressed
-// PathRead<R>:    (path) => Promise<PathCheck<R>>  // a rejection: asked again at the next press
+// PathRead<R>:    (path, folders?) => Promise<PathCheck<R>>  // a rejection: asked again at the next press;
+//                 folders: the folders the answer writing it names near it, nearest first (at most three), a
+//                 relative path naming nothing where it was placed tried in each before it is searched for
 // PathCheck<R>:   { kind: "found", subject, label } | { kind: "several", found: (PathSubject<R> & { shown })[],
 //                 partial } | { kind: "none", searched, partial }   // the path itself, else what a search below where
 //                 it was placed finds ending in it at a separator (one: found; several: a choice, `shown` below the
@@ -7376,7 +7378,9 @@ which path an answer wrote names one of its subjects.
   a popover at the chip, each opening its own, and none is said there ("Nothing named … in … or below"), the chip as it
   was, so the next press asks again; each chip follows its own path alone (`transcript/path-mentions.ts`). The files
   plugin's places a path where the conversation works (relative in its folder, `~/` in the machine's home) and checks
-  it with `Files.info` as the reader, then, naming nothing there, searches below that folder (`Files.search`, the
+  it with `Files.info` as the reader, then, naming nothing there, tries a relative one in the folders its answer names
+  near it (the nearest three, nearest first: `/tmp/shots/` written once, then `a.png`; asked at once, the nearest holding
+  it wins; the transcript keys such a chip by its path and those folders), then searches below that folder (`Files.search`, the
   composer's `@` search) for entries ending in it: a bare `install.md` finds `docs/install.md`; a full path is never
   searched. Everything else stays as
   written. The answer is Elanor's Markdown with GitHub's HTML (`githubTags`; a picture, in

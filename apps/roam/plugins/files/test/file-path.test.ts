@@ -1,10 +1,10 @@
 // A path an answer wrote as the file mention it names (`file-path.ts`), over a stand-in `Files`: placed from its form
 // alone, asking nothing (a folder's by its slash at its end); checked as the tools place it (full; relative in the
 // working folder, else home; `~/…` in home), a subject only once the machine answers; a path the machine says isn't
-// there searched for below where it was placed (whole names: one entry ending in it is what it names, several a choice
-// each shown below the folder, the search's partial kept; none a miss naming where it looked; a full path never
-// searched); any other failure rejects, a machine unreachable for a moment too (page audit
-// P3: it was a miss for good); a path no subject can hold is never asked; a subject is the path the machine answered,
+// there tried in the folders its answer names near it (all at once, the nearest holding it; never for a full or home
+// path), then searched for below where it was placed (whole names: one entry ending in it is what it names, several a
+// choice each shown below the folder, the search's partial kept; none a miss naming where it looked; a full path never
+// searched); any other failure rejects, a machine unreachable for a moment too (page audit P3: it was a miss for good); a path no subject can hold is never asked; a subject is the path the machine answered,
 // none for one no subject can hold. On a Windows machine the same by its rules: `~\…` in home, `\` or `/` between names.
 // Each ask goes through the reader's run, here one answering a refusal's message as its words. A folder's chip is
 // labelled as a folder's mention, a file's as written.
@@ -202,6 +202,38 @@ describe("a written path", () => {
 			"only whole names: install.mdx is no install.md",
 		);
 		assert.equal(found.kind === "several" && found.partial, true);
+	});
+
+	it("tries a path naming nothing in the folders its answer names near it, the nearest holding it, then searches", async () => {
+		const held = files(["/tmp/shots/a.png", "/home/anna/old/a.png", "/work/deep/b.png"]);
+		const read = filePathRead(held, MACHINE, "/work", HOME, RUN);
+		assert.deepEqual(subjectOf(await read("a.png", ["/tmp/shots/", "~/old/", "/nowhere/"])), {
+			machine: MACHINE,
+			path: "/tmp/shots/a.png",
+		});
+		assert.deepEqual(
+			held.asked,
+			["/work/a.png", "/tmp/shots/a.png", "/home/anna/old/a.png", "/nowhere/a.png"],
+			"the working folder first, then every folder at once",
+		);
+		assert.deepEqual(held.searched, [], "found near: no search");
+		assert.deepEqual(subjectOf(await read("a.png", ["/nowhere/", "~/old/"])), {
+			machine: MACHINE,
+			path: "/home/anna/old/a.png",
+		});
+		assert.deepEqual(subjectOf(await read("b.png", ["/tmp/shots/"])), {
+			machine: MACHINE,
+			path: "/work/deep/b.png",
+		});
+		assert.deepEqual(held.searched, ["/work b.png"], "in none of them: searched below the working folder");
+	});
+
+	it("tries no folders for a full or a home path: it names one place", async () => {
+		const held = files(["/tmp/shots/a.png"]);
+		const read = filePathRead(held, MACHINE, "/work", HOME, RUN);
+		assert.deepEqual(await read("/elsewhere/a.png", ["/tmp/shots/"]), NOT_SEARCHED);
+		assert.equal(subjectOf(await read("~/a.png", ["/tmp/shots/"])), undefined);
+		assert.deepEqual(held.asked, ["/elsewhere/a.png", "/home/anna/a.png"]);
 	});
 
 	it("never searches for a full path: it names one place", async () => {

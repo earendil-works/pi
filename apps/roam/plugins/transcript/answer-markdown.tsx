@@ -46,17 +46,23 @@ export function AnswerMarkdown({ text, writing = false }: { readonly text: strin
 	const urlTransform = useCallback<UrlTransform>((url, kind, address) => addressOf(url, kind, address, href), [href]);
 	return (
 		<div className={styles.markdown} data-transcript-markdown="">
-			<Markdown
-				allowedTags={ANSWER_TAGS}
-				breaks
-				components={COMPONENTS}
-				text={text}
-				urlTransform={urlTransform}
-				writing={writing}
-			/>
+			{/* While written, no text: every code span would draw again per delta for folders a press can wait for. */}
+			<AnswerText value={writing ? undefined : text}>
+				<Markdown
+					allowedTags={ANSWER_TAGS}
+					breaks
+					components={COMPONENTS}
+					text={text}
+					urlTransform={urlTransform}
+					writing={writing}
+				/>
+			</AnswerText>
 		</div>
 	);
 }
+
+// The answer's text once written, for the folders it names near a relative path (`foldersNear`).
+const AnswerText = createContext<string | undefined>(undefined);
 
 // A link's words keep mentions and paths literal: the link is what they name.
 const InLinkWords = createContext(false);
@@ -113,7 +119,8 @@ function AnswerCode({ code }: MarkdownInlineCodeProps) {
 	const mentions = use(KnownMentionsContext);
 	const reads = useAsWritten() ? undefined : mentions;
 	const labels = useSyncExternalStore(reads?.subscribe ?? NOT_FOLLOWED, () => reads?.labels() ?? NO_LABELS);
-	return reads === undefined ? <InlineCode>{code}</InlineCode> : codeOf(code, { where: reads.where, labels });
+	const text = use(AnswerText);
+	return reads === undefined ? <InlineCode>{code}</InlineCode> : codeOf(code, { where: reads.where, labels }, text);
 }
 
 // Highlight only after the block settles or the answer is committed. Highlighting complete lines in the

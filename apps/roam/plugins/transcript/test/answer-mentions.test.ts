@@ -4,8 +4,8 @@
 // as written but a `file://` address as its path; `pathOf`'s path shapes (a relative one naming a file by its extension
 // or a folder by its slash at its end), the `file://` scheme and a line after a path left out, code, addresses,
 // branches and packages refused; Windows' paths alike (a drive's full path, `~\…`, `\` between names, a drive's file
-// URL), a share and a `\` escape refused; the inputs' mentions read from the items, the same objects compared by
-// identity.
+// URL), a share and a `\` escape refused; the folders an answer names near a path, nearest first, at most three; the
+// inputs' mentions read from the items, the same objects compared by identity.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -15,6 +15,7 @@ import { ids } from "@earendil-works/pi-roam/v1/testing";
 import type { TranscriptItem } from "@earendil-works/pi-roam/v1/web";
 import {
 	codeMention,
+	foldersNear,
 	type Known,
 	type KnownLabels,
 	knownLabels,
@@ -235,5 +236,25 @@ describe("a path's shape", () => {
 			"@scope/pkg/index.ts",
 		])
 			assert.equal(pathOf(written), undefined, written);
+	});
+});
+
+describe("the folders near a path", () => {
+	it("are the folders the answer's other paths name, nearest first, a file's its folder", () => {
+		const text = [
+			"Screenshots, in `/tmp/shots/`. Notes in `~/notes/plan.md`.",
+			"| `a.png` | `b.png` |",
+			"Built by `scripts/shots.ts`.",
+		].join("\n");
+		assert.deepEqual(foldersNear(text, "a.png"), ["~/notes/", "scripts/", "/tmp/shots/"]);
+	});
+
+	it("are at most three, each once, a name alone naming none", () => {
+		const text = "`/a/` `/b/x.md` `/b/` `/c/` `/d/` `y.md` `z.png`";
+		assert.deepEqual(foldersNear(text, "z.png"), ["/d/", "/c/", "/b/"]);
+	});
+
+	it("are none without another path naming a folder", () => {
+		assert.deepEqual(foldersNear("See `a.png` and `b.png`, `npm test`.", "a.png"), []);
 	});
 });

@@ -3,9 +3,10 @@
 // row drawn alone) an answer's words stay as written.
 
 import { InlineCode } from "@earendil-works/elanor-react";
+import { isFullPath } from "@earendil-works/pi-roam/v1";
 import type { MentionWhere } from "@earendil-works/pi-roam/v1/mentions";
-import { createContext, type ReactNode, use } from "react";
-import { codeMention, type Known, type KnownLabels, type Run } from "./answer-mentions.ts";
+import { createContext, type ReactNode, use, useMemo } from "react";
+import { codeMention, foldersNear, type Known, type KnownLabels, type Run } from "./answer-mentions.ts";
 import type { PathChipProps } from "./contract.web.ts";
 import type { KnownMentions } from "./known-mentions.ts";
 import { MentionChipView } from "./mention-chip.tsx";
@@ -27,13 +28,25 @@ export function runView(run: Run, mentions: AnswerMentions): ReactNode {
 	}
 }
 
-/** Code span `code`: a known mention's chip, a path through its type, else the code as written. */
-export function codeOf(code: string, mentions: AnswerMentions): ReactNode {
+/**
+ * Code span `code` of answer `text` (none while it is written): a known mention's chip, a path through its type (a
+ * relative one with the folders the answer names near it), else the code as written.
+ */
+export function codeOf(code: string, mentions: AnswerMentions, text: string | undefined): ReactNode {
 	const written = <InlineCode>{code}</InlineCode>;
 	const found = codeMention(code, mentions.labels);
 	if (found === undefined) return written;
 	if (found.kind === "mention") return <KnownChip known={found.known} where={mentions.where} />;
-	return <PathChip path={found.path} label={found.label} written={written} where={mentions.where} />;
+	return (
+		<PathChip
+			code={code}
+			label={found.label}
+			path={found.path}
+			text={text}
+			where={mentions.where}
+			written={written}
+		/>
+	);
 }
 
 /** A known mention's chip in the transcript. */
@@ -53,9 +66,17 @@ export function PathChip(props: {
 	readonly label: string;
 	readonly written: ReactNode;
 	readonly where: MentionWhere;
+	/** The answer writing it (none: a path no answer wrote, or one still written) and its code span there. */
+	readonly text?: string;
+	readonly code?: string;
 }) {
-	const { path, label, written, where } = props;
-	const chip = usePathShown(path);
+	const { path, label, written, where, text, code = path } = props;
+	const relative = !isFullPath(path) && !path.startsWith("~");
+	const folders = useMemo(
+		() => (text === undefined || !relative ? undefined : foldersNear(text, code)),
+		[text, code, relative],
+	);
+	const chip = usePathShown(path, folders);
 	if (chip === undefined) return written;
 	const { found } = chip.shown;
 	return (

@@ -149,8 +149,8 @@ export type PathReaderProps<R extends JsonValue> = {
  * How a type reads the paths an answer wrote (as written, without a `file://` scheme or a line after it, `:12`, `#L12`:
  * full, from the home folder `~/…`, or relative to where the conversation works). `place`: where a path would be, from
  * its form alone, asking nothing (a chip draws from it; `undefined`: it can't be one of this type's). `check`: what it
- * names now, asked when its chip is pressed: the path itself, else what a search below where it was placed finds
- * ending in it (a bare `install.md` for `docs/install.md`).
+ * names now, asked when its chip is pressed: the path itself, else in a folder its answer names near it, else what a
+ * search below where it was placed finds ending in it (a bare `install.md` for `docs/install.md`).
  */
 export type PathReading<R extends JsonValue> = {
 	readonly place: (path: string) => PathSubject<R> | undefined;
@@ -159,8 +159,11 @@ export type PathReading<R extends JsonValue> = {
 
 /**
  * What path `path` names now (`PathCheck`); it rejects when it can't be asked now (asked again at the next press).
+ * `folders` (none: a call's path): the folders the answer writing it names near it, nearest first (as written: full, `~/…` or relative): a
+ * relative path naming nothing where it was placed is tried in each before it is searched for (the agent named a folder
+ * once, then its files by name alone).
  */
-export type PathRead<R extends JsonValue> = (path: string) => Promise<PathCheck<R>>;
+export type PathRead<R extends JsonValue> = (path: string, folders?: readonly string[]) => Promise<PathCheck<R>>;
 
 /**
  * What a press found a path names: one subject (`found`: the path itself, as the reader found it, or the one entry a

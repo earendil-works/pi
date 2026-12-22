@@ -78,7 +78,8 @@ the transcript about other folders those people can't open.
   shows full screen. Before a session exists, the start screen finds files where its session will work.
 - **Links in the transcript**: a path an answer writes in backticks is a chip, and a path at a line in a step's output
   a link, drawn from the path's form alone; a press asks the machine and opens the file (a folder's chip the Files
-  pane). A path naming nothing there is searched for below the session's folder: the one entry ending in it opens,
+  pane). A relative path naming nothing there is tried in the folders the answer names near it (`/tmp/shots/` written
+  once, then `a.png`), then searched for below the session's folder: the one entry ending in it opens,
   several are offered in a popover, none is said there and the chip or link stays. A diff's line numbers open the file
   at that line.
 
