@@ -9,8 +9,8 @@
 // the highlighted one (its path typed), Enter on "Use ~/code/" picking it and closing the menu (its entry traversed
 // back), the pill then naming the folder below the home ("~/code", no machine on This device), its full path its
 // description and, on a desktop, its tooltip; Browse… lists the subfolders of the folder shown; Backspace in the empty
-// field takes the base folder's chip away, then the machine's (the machines), then the page (the root page, the field
-// focused again), Escape closing the menu whole; a recent folder below the base shows by its relative path and picks at
+// field takes the base folder's chip away, then the machine's (the machines), then the page, closing the menu whole
+// (it opened on that page); a recent folder below the base shows by its relative path and picks at
 // a press, and so does Scratch folder ("a scratch folder"); the project's own folder, offered first in a group of its
 // own, picks it back ("Change folder" again); on a phone Back closes the menu, the address kept. Screenshots of each
 // state go to `SHOTS`. A desktop search keeps its rows in place but inert until the next search answers.
@@ -298,12 +298,10 @@ describe("the folder picker", { skip: BROWSER_SKIP }, () => {
 				await press(browser, BACKSPACE);
 				await is(page, CHIPS, "page:Change location");
 				await is(page, ROWS, "~/notes|This device");
+				// The menu opened on this page: up from it closes the menu whole, never the root page.
 				await press(browser, BACKSPACE);
-				await is(page, CHIPS, "");
-				await browser.wait(OPEN);
-				await browser.escape();
 				await browser.wait(CLOSED);
-				assert.equal((await browser.history()).index, before.index, "Escape closed the menu whole");
+				assert.equal((await browser.history()).index, before.index, "Backspace closed the menu whole");
 				await browser.click(PILL);
 				await browser.wait(OPEN);
 				await is(page, CHIPS, "page:Change location|own:This device|own:code");
