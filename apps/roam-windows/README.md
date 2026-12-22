@@ -259,7 +259,7 @@ manifest's `DisplayName` and the signer's CN; Start and Settings name the publis
   (`http://timestamp.acs.microsoft.com`, which takes a test certificate's signatures too): each `Pi.exe` before
   packing, then the bundle (ERNDL-1327). With a certificate in the user's store (`-Thumbprint`: the test certificates)
   or Earendil Inc.'s through Azure Artifact Signing (`-Metadata`, `-Dlib`: signtool's plugin from NuGet
-  `Microsoft.ArtifactSigning.Client`, which runs on .NET 10; CI's release job, below "CI").
+  `Microsoft.ArtifactSigning.Client`, which runs on .NET 10; CI's sign job, below "CI").
 - `Package/code.ps1`: every program (PE file, `pe.ps1`) in a publish folder or package but `Pi.exe` is Microsoft's,
   validly signed and timestamped (the Windows App SDK's and WebView2's: Microsoft Corporation and Microsoft Windows), so
   Earendil Inc. signs only its own `Pi.exe` and nothing unsigned ships; a new dependency's program fails it until looked
@@ -384,83 +384,110 @@ itself.
 
 ## CI
 
-Four workflows (ERNDL-1710), each job on a fresh runner, as the macOS app's. The channel picks the variant (section
-"Variants"), as the macOS app's release does:
+One workflow, `.github/workflows/pi-roam-windows-release.yml` (ERNDL-1710), tests, builds and checks the app for a
+commit, and on main signs and publishes it, each job on a fresh runner, as the macOS app's (its README, "CI"). Its
+header lists the jobs and what each does. The channel picks the variant (section "Variants"), as the macOS app's
+release does:
 
 | Channel | Variant | dl.earendil.com | GitHub environment (signs and publishes) |
 | --- | --- | --- | --- |
 | `nightly`, `test` | dev, Pi Roam Dev | `https://dl.earendil.com/pi-roam-windows-dev/<channel>/` | `pi-roam-windows-dev-release`, no reviewers |
-| `stable` | public, Pi Roam | `https://dl.earendil.com/pi-roam-windows/stable/` | `pi-roam-windows-release`, its required reviewers approve `release` and `publish` |
+| `stable` | public, Pi Roam | `https://dl.earendil.com/pi-roam-windows/stable/` | `pi-roam-windows-release`, its required reviewers approve `sign` and `publish` |
 
 Each variant's dl app and channels are `Package/variants.conf`'s (`PI_DL_APP_<variant>`, `PI_CHANNELS_<variant>`),
-which `pick`, `ci/sign-pack.ps1` and `ci/publish.sh` read; the workflow keeps each variant's environment
+which `plan`, `ci/sign-pack.ps1` and `ci/publish.sh` read; the workflow keeps each variant's environment
 (`DEV_ENVIRONMENT`, `PUBLIC_ENVIRONMENT`). dl.earendil.com takes each app's channels only from
-`pi-roam-windows-release.yml` on main in that variant's environment (earendil-pkg's `src/dl/config.ts`), so renaming
-either changes it there too. `test` tries a
-change to the publishing, or an update end to end, before `nightly`; no installed nightly follows it.
+`pi-roam-windows-release.yml` on main in that variant's environment (earendil-works/pkg's `src/dl/config.ts`), so
+renaming either changes it there too. `test` tries a change to the publishing, or an update end to end, before
+`nightly`; no installed nightly follows it.
 
-- `.github/workflows/pi-roam-windows-ci.yml` checks its run's own commit, without any key, environment or secret: the
-  publishing scripts linted and tested (`ci/test.sh`), `Pi.Core.Tests` and `dotnet format --verify-no-changes`, the
-  build, the bundle of the dev variant signed with a throwaway certificate of the test subject made in the run, and
-  verified. It publishes nothing (owner, 2026-12-11: a test-signed package is another app to Windows, which never
-  updates to a real one); its channel is `https://feed.invalid/pi-roam-windows-dev/unsigned/`, which never resolves.
-  Pull requests run it (the dry run of the release's steps); pushes to main are paused until the first runs are
-  reliable, so for now a dispatch on main makes its commit signable.
-- `.github/workflows/pi-roam-windows-build.yml` is the build both call (`workflow_call`) on a commit's SHA: win-x64 and
-  win-arm64 published with Native AOT on `windows-2025` (ARM64 cross-compiled), both folders as published, their debug
-  symbols (`.pdb`) among them, in one zip (`ci/publish-zip.ps1`). No key, no variant: one build serves both, packed as
-  either.
-- `.github/workflows/pi-roam-windows-verify.yml` is the check both call on a signed bundle of a variant: `verify.ps1`
-  (its identity and file name the variant's), the contents report and its diff against the variant's newest signed
-  build (on x64; the report is the artifact `Pi-contents-<variant>`, so a dev build is compared with the newest dev
-  build of either channel), and the package's tests on `windows-2025` (x64) and `windows-11-arm` (ARM64), less the one
-  that asserts an install without admin rights (GitHub's runners run as administrators, UAC off). A test-signed
-  bundle's certificate is trusted on its runners first.
-- `.github/workflows/pi-roam-windows-release.yml` signs and publishes, on main only (the nightly schedule, paused for
-  now, or a dispatch naming its `channel`, `nightly` by default): `pick`, the build, the bundle packed as the channel's
-  variant and signed as Earendil Inc. through Artifact Signing in the variant's environment (`ci/sign-pack.ps1`: each
-  `Pi.exe`, `pack.ps1`, the bundle), verified, and published to the channel from the same environment
-  (`ci/channel.sh`, `ci/publish.sh`), one publish per dl app and channel at a time. Signing and publishing run the
-  workflow revision's scripts, and sign a commit only when its `Package`, `ci` and `global.json` are that revision's.
-  It signs with Earendil Inc.'s certificate profile `earendil-public` (PublicTrust, ERNDL-1353) in the account
-  `earendilcodesigning`, as the profile's subject `CN=Earendil Inc, O=Earendil Inc, L=Wilmington, S=Delaware, C=US`:
-  the workflow's constants, which `ci/release-setup.sh azure` and `status` check against Azure's.
+The decisions behind the jobs:
+
+- A run builds one commit, by its SHA: the dispatch's `sha`, else the run's own (a pull request's merge commit, a
+  push's, main's head for the schedule); `plan` resolves it, with its version, and every job that builds or checks
+  takes it.
+- `plan` decides before anything is built whether the run publishes. It does when the run is main's schedule or a
+  dispatch on main naming a channel, main holds the commit (its tip or behind it), its `Package`, `ci` and
+  `global.json` are the workflow revision's (below), `ci.yml` passed for it (`ci.yml` runs on pushes to main and to
+  tags `v*.*.*`; `plan` waits up to 45 minutes for its result), and it is newer than the channel's build, by git's
+  history and its version (`ci/channel.sh`). `stable` publishes only the commit a dispatch names: a stable release is
+  always a commit someone chose. A red `ci.yml` means no build that night, and no older commit is signed in its place,
+  as the macOS app's.
+- `plan` fails the run (red) for a dispatch it cannot take: `stable` without `sha`, a commit main does not hold or
+  whose `Package`, `ci` or `global.json` differ from the workflow revision's, a commit with still no `ci.yml` run after
+  3 minutes (the wait for a dispatch right after a push), a channel this run published to already (a re-run: a person
+  looks at the channel first), or any publish not due in a re-run of a run asked to publish (below). A publish that is
+  merely not due publishes nothing and the run checks keyless instead, green: `ci.yml` failed for the commit or gave
+  no result in 45 minutes, or the commit is not newer than the channel's build. `plan` says why in a notice and in its
+  job's summary. A scheduled run that publishes nothing builds nothing (also when the commit has no `ci.yml` run).
+- Any other run is a keyless check: the same tests and build, the bundle of the dev variant signed with a throwaway
+  certificate of the test subject made in the run (`sign-test`), and verified. No environment, no secret. It publishes
+  nothing (owner, 2026-12-11: a test-signed package is another app to Windows, which never updates to a real one); its
+  channel is `https://feed.invalid/pi-roam-windows-dev/unsigned/`, which never resolves. Pull requests run it (the dry
+  run of the release's steps), and dispatches on other refs or with `channel=none`.
+- `sign` waits for the commit's scripts (`scripts`: shellcheck, shfmt, `ci/test.sh`) and tests (`test`: `Pi.Core.Tests`,
+  `dotnet format --verify-no-changes`): a commit whose checks failed is never signed. `sign-test` waits for the build
+  only, so a keyless run says what it built even when a test fails.
+- `channel-check`, after `scripts`, `test` and the build, asks the channel again (`ci/channel.sh`): `sign` and `symbols`
+  go on only while the commit is still newer than the channel's build, else the run fails before anything is signed or
+  kept.
+- `sign`, `sign-test`, `channel-check`, `symbols` and `publish` run the workflow revision's scripts
+  (`github.workflow_sha`), not the commit's, and sign a commit only when its `Package`, `ci` and `global.json` are that
+  revision's (checked by `plan` too, so a `stable` dispatch of such a commit fails before a reviewer is asked). `sign`
+  packs the bundle as the channel's variant and signs it as Earendil Inc. through Artifact Signing in the variant's
+  environment (`ci/sign-pack.ps1`: each `Pi.exe`, `pack.ps1`, the bundle), with Earendil Inc.'s certificate profile
+  `earendil-public` (PublicTrust, ERNDL-1353) in the account `earendilcodesigning`, as the profile's subject
+  `CN=Earendil Inc, O=Earendil Inc, L=Wilmington, S=Delaware, C=US`: the workflow's constants, which
+  `ci/release-setup.sh azure` and `status` check against Azure's.
+- `build`: win-x64 and win-arm64 published with Native AOT on `windows-2025` (ARM64 cross-compiled), both folders as
+  published, their debug symbols (`.pdb`) among them, in one zip (`ci/publish-zip.ps1`). No key, no variant: one build
+  serves both, packed as either.
+- `verify` checks the bundle of whichever signing job ran: `verify.ps1` (its identity and file name the variant's), the
+  contents report and its diff against the variant's newest signed build (on x64), and the package's tests on
+  `windows-2025` (x64) and `windows-11-arm` (ARM64), less the one that asserts an install without admin rights
+  (GitHub's runners run as administrators, UAC off). A test-signed bundle's certificate is trusted on its runners
+  first. A signed build's report is the artifact `Pi-contents-<variant>`, so a dev build is compared with the newest dev
+  build of either channel; a test-signed build's is `Pi-contents-test`, never a baseline.
+- `publish` asks `channel.sh` again under the channel's lock, then publishes from the variant's environment
+  (`ci/publish.sh`), one publish per dl app and channel at a time.
 
 **Debug symbols** (owner, 2026-12-21) never go into the app, but every signed build's are kept: a tester's crash dump
 becomes a full stack only with that very build's `.pdb` files, and a Native AOT build can't be made again byte for
-byte. The release's job `symbols` takes every `.pdb` of the build's zip, under `win-arm64/` and `win-x64/`, into the
-run's artifact `Pi-symbols-<version>` (the bundle's version), kept 90 days. It runs beside the signing and holds no key;
-publishing waits for it, so no build is published without its symbols. CI's test-signed builds keep none.
+byte. The job `symbols` takes every `.pdb` of the build's zip, under `win-arm64/` and `win-x64/`, into the run's
+artifact `Pi-symbols-<version>` (the bundle's version), kept 90 days. It runs beside the signing and holds no key;
+publishing waits for it, so no build is published without its symbols. Test-signed runs keep none.
 
-`pick` takes, for `nightly` and `test`, the newest commit that main holds (its tip or behind it), whose `ci.yml` run for
-a push to main succeeded and whose `pi-roam-windows-ci.yml` run for a push or a dispatch, from any branch, succeeded (a
-pull request's run does not count: it tests the merge commit); a dispatch's `sha` names the commit instead, which must
-meet the same. `stable` takes only the commit a dispatch names: a stable release is always a commit someone chose.
-Each query reads at most 100 runs: with a `sha`, that commit's runs; without one, `ci.yml`'s newest 100 successful push
-runs on main, and `pi-roam-windows-ci.yml`'s newest 100 successful push runs and its newest 100 successful dispatch
-runs, asked for apart so its pull-request runs never fill the page. Then only a commit newer than the channel's, by
-git's history and its version (`ci/channel.sh`), goes on: a night with nothing newer builds nothing, a dispatch of a
-commit not newer fails at once. `publish` asks `channel.sh` again under the channel's lock.
-
-With pushes and the nightly paused, a signed build of one commit is two dispatches: the release signs the commit the
-`pi-roam-windows-ci.yml` run tested, which main may have moved past by then. The commit's `ci.yml` run for its push to
-main must have passed too:
+Pushes and the nightly schedule are paused until the first runs are reliable; pull requests run it, and a dispatch:
 
 ```sh
-url=$(gh workflow run pi-roam-windows-ci.yml --ref main) && run=${url##*/} && [ -n "$run" ] &&
-  gh run watch "$run" --exit-status &&
-  sha=$(gh run view "$run" --json headSha -q .headSha) && [ -n "$sha" ] &&
-  gh workflow run pi-roam-windows-release.yml --ref main -f channel=nightly -f sha="$sha"
+gh workflow run pi-roam-windows-release.yml --ref main -f channel=nightly                 # main's head to nightly
+gh workflow run pi-roam-windows-release.yml --ref main -f channel=test -f sha=<commit>    # that commit to test
+gh workflow run pi-roam-windows-release.yml --ref main -f channel=stable -f sha=<commit>  # Pi Roam, reviewed
+gh workflow run pi-roam-windows-release.yml --ref main -f channel=none                    # main's head, keyless
+gh workflow run pi-roam-windows-release.yml --ref <branch>                                # that branch, keyless
 ```
 
-Each step stops the chain when it fails or finds nothing: a release dispatched without `sha` would pick a commit on its
-own. `gh workflow run` prints the run's URL only when GitHub returns the run; if it prints none, find your run in the
-repository's Actions tab (or `gh run list -w pi-roam-windows-ci.yml -e workflow_dispatch`), set `run` to its id, and
-continue from `gh run watch`. `-f channel=test` publishes to the test channel instead, `-f channel=stable` the public
-app (its environment's reviewers approve `release` and `publish` in the run's page). No channel is a dry run.
+Only main signs and publishes. `channel=test` is no dry run: it signs and publishes to the `test` channel;
+`channel=nightly` ships to the installed nightlies, `channel=stable` to the installed public apps (its environment's
+reviewers approve `sign` and `publish` in the run's page). When `plan` publishes nothing because `ci.yml` failed for
+the commit, make `ci.yml` green for it first; then re-run the run (all its jobs: `plan` decides again, and a run that
+was keyless may sign now) if it is the same commit, or start a new one. A re-run of failed jobs only takes the
+artifacts of the jobs that passed; every job that runs again replaces its artifacts (`overwrite`), and its takers
+check this attempt's SHA-256. A run that published is never re-run: dispatch anew. A re-run of it fails in `plan`,
+`channel-check` or `publish` (whichever runs again), for a person to look at the channel. `channel-check` needs every
+job `sign` and `symbols` need (`scripts`, `test`, `build`), so whenever one of them runs again it does too (a re-run
+takes a job's dependents along): it lets the run go on only while the commit is still newer than the channel's build,
+so a new build, never the same bytes with Native AOT, can't replace the symbols or the signed bundle of a `Pi.exe` a
+channel ships. It runs on Linux: under Git Bash on Windows, jq writes CRLF, which `channel.sh`'s checks would take as
+part of each value. Not covered: `sign` re-run alone after the run published signs the same build again and replaces
+the run's bundle artifact (`publish` still refuses); `symbols` re-run alone keeps the same build's symbols again. A
+re-run of a run asked to publish (attempt 2 on) publishes or fails red: `plan` never turns it keyless, as `sign-test`
+would replace the bundle an earlier attempt signed with a test-signed one. One that was keyless because `ci.yml` had
+not passed publishes once it has.
+Re-enabled, the schedule publishes main's head as the nightly, unattended: the dev environment has no reviewers.
 
 **Signing's setup** is `ci/release-setup.sh` (its header says who runs which part). No secret is involved: azure/login
-trades the release job's GitHub OIDC token for the token of one Entra app registration (`earendil-works/pi
+trades the sign job's GitHub OIDC token for the token of one Entra app registration (`earendil-works/pi
 pi-roam-windows`, both variants') through a federated credential per environment, for
 `repo:earendil-works/pi:environment:<environment>`, so each environment holds three IDs. An admin of the repository runs
 `ci/release-setup.sh environments`: both environments, deploying from main only, the public one with the admin among
@@ -500,10 +527,10 @@ gh api -X DELETE repos/earendil-works/pi/environments/pi-windows-release
 gh api -X DELETE repos/earendil-works/pi/environments/pi-windows-nightly-publish
 ```
 
-dl's `pi-windows-dev` is frozen in dl's config (earendil-pkg's `src/dl/config.ts`, `frozen: true`): it refuses every
-publish, whatever workflow or environment asks (GitHub makes an environment a workflow names anew, so removing
-`pi-windows-nightly-publish` alone would not stop one), and stays served as it is for the installed packages of before
-the variants (`Earendil.PiDev`), which read its feed and get no update to either variant.
+dl's `pi-windows-dev` is frozen in dl's config (earendil-works/pkg's `src/dl/config.ts`, `frozen: true`): it refuses
+every publish, whatever workflow or environment asks (GitHub makes an environment a workflow names anew, so removing
+`pi-windows-nightly-publish` alone would not stop one), and stays served as it is for the installed packages of
+before the variants (`Earendil.PiDev`), which read its feed and get no update to either variant.
 
 - `ci/publish-zip.ps1`: the publish folders, debug symbols included, between the build job and the jobs that sign them
   or keep their symbols, checked by SHA-256 and entry by entry before anything is written.
@@ -517,8 +544,8 @@ the variants (`Earendil.PiDev`), which read its feed and get no update to either
 - `ci/publish.sh`: the bundle, its name the variant's, then the channel's file, each request with an OIDC token of its
   own; then the channel and the served file checked. Before any request it refuses a channel not the variant's, and a
   channel's file not naming the variant's identity and the release's publisher (a test package's).
-- `ci/previous-contents.sh`: the variant's newest signed contents report (`pi-roam-windows-release.yml`'s), for the
-  diff.
+- `ci/previous-contents.sh`: the variant's newest signed contents report (of a run whose `publish` job ran its step
+  `Publish`), for the diff.
 - `ci/release-setup.sh`: the release's GitHub environments and Azure signing identity (above).
 - `ci/test.sh`: the tests of `Package/variant.sh` (as `ci/` reads it), `version.sh`, `channel.sh` and `publish.sh`,
   against a stand-in of dl (`ci/test/stand-in-dl.py`), and of `release-setup.sh`, against stand-ins of `gh` and `az`;

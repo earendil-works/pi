@@ -1,12 +1,16 @@
 #!/usr/bin/env bash
 # Downloads the contents report (Package/contents.ps1, artifact <name>) of the newest signed build of a variant before
 # this run (ERNDL-1710): the newest run of pi-roam-windows-release.yml on main that succeeded, was started by the
-# schedule or a dispatch, started before this run (never this run; a re-run of an old run gets an older baseline), and
-# holds the artifact <name> unexpired. Each variant's report has a name of its own (Pi-contents-dev, Pi-contents-public:
-# pi-roam-windows-verify.yml), so a run of the other variant holds none and is passed over: a dev build is compared
-# with the newest dev build of either of its channels, nightly or test. Prints that run's id; nothing when there is none
-# (the first report, or none kept in 90 days). A failed query fails the script.
-# pi-roam-windows-ci.yml's runs ask too, for their diff; their test-signed reports are never a baseline.
+# schedule or a dispatch, started before this run (never this run; a re-run of an old run gets an older baseline), whose
+# latest attempt's publish job ran its step Publish and succeeded, and that holds the artifact <name> unexpired. A run's
+# artifacts stay across its attempts: a re-run that checked keyless where its first attempt signed holds that attempt's
+# report, but its publish job was skipped; and a publish job that found the channel moved on succeeds with its step
+# Publish skipped. Neither published that build. Each variant's report has a name of its own
+# (Pi-contents-dev, Pi-contents-public: the workflow's verify job), so a run of the other variant holds none and is
+# passed over: a dev build is compared with the newest dev build of either of its channels, nightly or test. Prints that
+# run's id; nothing when there is none (the first report, or none kept in 90 days). A failed query fails the script.
+# The workflow's keyless runs ask too, for their diff; their test-signed reports are Pi-contents-test, never a
+# baseline, also from a keyless dispatch on main.
 #
 #   GH_TOKEN=<token with actions: read> ci/previous-contents.sh <name> <folder>   (the folder must not exist)
 #
@@ -50,6 +54,10 @@ runs="$(printf '%s\n%s\n' "$schedule" "$dispatch" | LC_ALL=C sort -r)"
 while read -r _ run; do
 	[ -n "$run" ] || continue
 	[[ "$run" =~ ^[0-9]+$ ]] || fail "not a run id: $run"
+	published="$(gh api "repos/$repository/actions/runs/$run/jobs?filter=latest&per_page=100" \
+		--jq '[.jobs[] | select(.name == "publish" and .conclusion == "success") | .steps[]
+			| select(.name == "Publish" and .conclusion == "success")] | length')"
+	[ "$published" != 0 ] || continue
 	found="$(gh api "repos/$repository/actions/runs/$run/artifacts?name=$name" \
 		--jq "[.artifacts[] | select(.name == \"$name\" and (.expired | not))] | length")"
 	[ "$found" != 0 ] || continue

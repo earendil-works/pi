@@ -472,7 +472,7 @@ TEST_NAMES="'$(variant_value NAME dev)', '$(variant_value NAME public)', 'Earend
 # The test certificate's subject, a stand-in for Earendil Inc.'s (the release's certificate profile, ERNDL-1327),
 # trusted in this VM only. Its CN is the real one's: App Installer names the publisher by the signer's CN, not by the
 # manifest's PublisherDisplayName (measured). Its O tells it apart: the subject is part of the package's identity, so a
-# test package never updates a real one, nor the other way. pi-roam-windows-ci.yml's TEST_PUBLISHER is the same.
+# test package never updates a real one, nor the other way. pi-roam-windows-release.yml's TEST_PUBLISHER is the same.
 TEST_SUBJECT='CN=Earendil Inc, O=Earendil Inc (test signing), C=US'
 
 # The VM's test certificate in the SSH user's store (the desktop user's: one account), made the first time (or once

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # How a commit stands to the Windows app's update channel on dl.earendil.com (ERNDL-1710), for
-# pi-roam-windows-release.yml's pick job, which decides whether a run signs and publishes, and its publish job, which
+# pi-roam-windows-release.yml's plan job, which decides whether a run signs and publishes, and its publish job, which
 # asks again once it holds the channel's lock (another run may have published meanwhile). As
 # apps/roam-mac/scripts/channel.sh, with MSIX's versions: a commit is newer when it is ahead of the channel's commit in
 # git's history and its version (ci/version.sh: its committer minute in UTC, YYYY.MMDD.HHMM.0) is higher too, as Windows
@@ -12,10 +12,10 @@
 #              before it publishes again
 #   older      anything else: the channel has this commit from another run, a newer commit, another line of history,
 #              or an equal version; or a later run published it, whose publish dl keeps over this run's (the newest
-#              run wins, earendil-pkg's README)
+#              run wins, earendil-works/pkg's README)
 #
 # Fails, saying why, when dl or GitHub answers what it should not, including dl's 404 for a channel it does not know:
-# only "<app> has no <channel> build yet" (earendil-pkg's src/dl/read.ts, `requireState`) means an empty channel.
+# only "<app> has no <channel> build yet" (earendil-works/pkg's src/dl/read.ts, `requireState`) means an empty channel.
 # Needs GH_TOKEN, GITHUB_REPOSITORY and GITHUB_RUN_ID (GitHub Actions sets the last two), gh, curl and jq.
 #
 #   ci/channel.sh <channel URL> <commit>

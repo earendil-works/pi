@@ -1,4 +1,4 @@
-# The publish folders between CI's build job and the jobs that use them (ERNDL-1710): one zip of <root>\win-x64 and
+# The publish folders between the workflow's build job and the jobs that use them (ERNDL-1710): one zip of <root>\win-x64 and
 # <root>\win-arm64 as published, their debug symbols (.pdb) among them: pack.ps1 leaves those out of the packages, and
 # pi-roam-windows-release.yml's symbols job keeps them. Uploaded and downloaded as it is (`archive: false`,
 # `skip-decompress`), so a job checks it before anything of it is written.

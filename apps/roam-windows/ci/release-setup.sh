@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Sets up what pi-roam-windows-release.yml signs and publishes with (ERNDL-1327, ERNDL-1710): its two GitHub
-# environments, one per variant (README, "Variants"), and the Azure identity their release jobs sign in as, allowed to
+# environments, one per variant (README, "Variants"), and the Azure identity their sign jobs sign in as, allowed to
 # sign with Earendil Inc.'s Artifact Signing certificate profile. The Windows counterpart of
 # apps/roam-mac/scripts/release-keys.sh, but nothing secret passes through it: azure/login trades the job's GitHub OIDC
 # token for the identity's token (a federated credential per environment), so each environment holds three IDs and no

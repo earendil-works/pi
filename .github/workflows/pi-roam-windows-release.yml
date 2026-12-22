@@ -1,45 +1,75 @@
-# Builds the Windows app of Pi Roam (apps/roam-windows) as one MSIX bundle for x64 and ARM64 (ERNDL-1387), signs it as
-# Earendil Inc. through Azure Artifact Signing (ERNDL-1327), checks it, and publishes it to its update channel on
-# dl.earendil.com, which installed apps update from through Windows (ERNDL-1388, ERNDL-1608). The plan and its
-# decisions: ERNDL-1710; the model is pi-roam-mac-release.yml (ERNDL-1089, ERNDL-1384).
+# Tests, builds and checks the Windows app of Pi Roam (apps/roam-windows) as one MSIX bundle for x64 and ARM64 for a
+# commit, and on main signs it as Earendil Inc. through Azure Artifact Signing and publishes it to its update channel on
+# dl.earendil.com, which installed apps update from through Windows. The model is pi-roam-mac-release.yml;
+# apps/roam-windows/README.md ("CI") says why it is built this way.
 #
-# The channel picks the app's variant (apps/roam-windows/README.md, "Variants"): nightly and test build Pi Roam Dev
-# (dl app pi-roam-windows-dev), stable builds Pi Roam (dl app pi-roam-windows). The nightly schedule (paused for now:
-# see `on:`) publishes to nightly; a dispatch on main to the channel it names, nightly by default. nightly and test
-# build the newest commit on main whose CI (ci.yml) and Windows CI (pi-roam-windows-ci.yml) passed, or the one a dispatch
-# names; stable only the one a dispatch names (`sha`). Either way both must have passed for it: a commit CI rejected is
-# never signed, and a signed build has passed Pi.Core's tests, `dotnet format --verify-no-changes` and the publishing
-# scripts' lint and tests, which this workflow does not run (it does run the package's tests, in verify, on the signed
-# bundle). It signs only a commit newer than the channel's (ci/channel.sh): a nightly with nothing newer builds nothing,
-# a dispatch of a commit not newer fails at once. It signs with Earendil Inc.'s certificate profile earendil-public
-# (ERNDL-1353), whose subject is every package's publisher.
+# A run builds one commit, by its SHA: the dispatch's `sha`, else the run's own (a pull request's merge commit, a
+# push's, main's head for the schedule). Every job that builds or checks takes that commit; the jobs that sign, publish
+# or keep the symbols check out this workflow's own revision instead (below). The channel picks the app's variant
+# (README, "Variants"): nightly and test build Pi Roam Dev (dl app pi-roam-windows-dev), stable builds Pi Roam (dl app
+# pi-roam-windows); a run that publishes nothing packs the dev variant.
 #
-# Each job runs on a fresh runner and gets only the environment it names:
-#   pick      the channel, its variant, dl app and environment, the commit the jobs build and check (still on main), its
-#             version (ci/version.sh, from GitHub's record of the commit), the channel's address and the publisher.
-#             symbols, release and publish check out this workflow's own revision instead (below).
-#   build     pi-roam-windows-build.yml: `dotnet publish` for win-x64 and win-arm64, both folders in one zip with its
-#             SHA-256. No key, no variant: one build serves both.
-#   symbols   the build's debug symbols: every .pdb of both folders, unpacked from the zip as checked
-#             (ci/publish-zip.ps1), kept as the artifact Pi-symbols-<version> for 90 days. No key. Beside release, so it
-#             never delays the signing; publish waits for it.
-#   release   in the variant's environment: azure/login through OIDC (no stored secret), the Artifact Signing dlib
-#             pinned by SHA-256, ci/sign-pack.ps1 (Pi.exe signed in each folder, every other program checked to be
-#             Microsoft's, packed as the variant with the channel's file, the bundle signed). It checks out this
-#             workflow's own revision and runs only Microsoft's tools and its scripts on what it unpacked: nothing of the
-#             picked commit or the app.
-#   verify    pi-roam-windows-verify.yml, signed, on x64 and ARM64: Package/verify.ps1 (signatures, the variant's
-#             identity, both architectures, the channel's file, sizes), the package's tests; on x64 only, the contents
-#             report and its diff against the variant's newest signed build. No key.
-#   publish   in the variant's environment, as release: dl takes a variant's channels only from this workflow on main in
-#             that environment (the OIDC token's claims; earendil-pkg's src/dl/config.ts). This workflow revision's
-#             scripts: the channel checked again under the channel's lock, then ci/publish.sh: the bundle, then
-#             Pi.appinstaller.
-# Between jobs the files travel as artifacts uploaded and downloaded as they are (`archive: false`,
-# `skip-decompress`), each checked by the SHA-256 its job printed before anything of it is used.
+# A run publishes only when it is main's schedule (paused for now: see `on:`) or a dispatch on main naming a channel,
+# main holds the commit, its Package, ci and global.json are this workflow revision's (below), ci.yml passed for it
+# (waited for), and it is newer than the channel's build (ci/channel.sh); stable publishes only the commit a dispatch
+# names (`sha`). Any other run is a keyless check: no environment, no secret, the bundle signed with a throwaway
+# certificate made in the run. plan fails the run (red) for a dispatch it cannot take: stable without `sha`, a commit
+# main does not hold or whose packaging differs, no ci.yml run of the commit after 3 minutes, a channel this run
+# published to already (a re-run: a person looks first), or any publish not due in a re-run (attempt 2 on) of a run
+# asked to publish (below). A publish that is merely not due, as ci.yml failed or gave no result in 45 minutes, or the
+# commit is not newer than the channel's, publishes nothing: plan says why in a notice and the job's summary, and the
+# run checks keyless instead (a scheduled one builds nothing). Either way the jobs are the same up to the signing:
+#   plan           the commit, its version (ci/version.sh, from GitHub's record of the commit, never from a build
+#                  runner), and whether the run publishes it: then the channel, variant, dl app, environment, the
+#                  channel's address and Earendil Inc.'s publisher; else the dev variant, the test publisher and a
+#                  channel that never resolves
+#   scripts        the publishing scripts and Package's shell scripts linted (shellcheck, shfmt), the publishing scripts
+#                  tested (ci/test.sh)
+#   test           Pi.Core's tests and `dotnet format --verify-no-changes`
+#   build          `dotnet publish` (Release, Native AOT) for win-x64 and win-arm64, both folders as published, their
+#                  debug symbols among them, in one zip (ci/publish-zip.ps1) with its SHA-256. No key, no variant: one
+#                  build serves both, packed as either.
+#   channel-check  when the run publishes, after scripts, test and build: the commit still newer than the channel's
+#                  build (ci/channel.sh), else the run fails before anything is signed or kept. No key.
+#   symbols        when the run publishes, after channel-check: every .pdb of the zip, kept as the artifact
+#                  Pi-symbols-<version> for 90 days. No key. Beside sign, so it never delays the signing; publish waits
+#                  for it.
+#   sign           when the run publishes, after scripts, test and channel-check, in the variant's environment:
+#                  azure/login through OIDC (no stored secret), the Artifact Signing dlib pinned by SHA-256,
+#                  ci/sign-pack.ps1 (Pi.exe signed in each folder, every other program checked to be Microsoft's, packed
+#                  as the variant with the channel's file, the bundle signed).
+#   sign-test      when the run does not publish, after build: sign's steps with a throwaway certificate of the test
+#                  subject made in the job (its key never leaves it) in place of Artifact Signing, packed as the dev
+#                  variant for a channel on feed.invalid. Uploads the certificate's public part too.
+#   verify         after either, on windows-2025 (x64) and windows-11-arm (ARM64): a test-signed bundle's certificate
+#                  trusted on the runner, Package/verify.ps1 (signatures, the variant's identity, both architectures,
+#                  the channel's file, sizes), the package's tests; on x64 only, the contents report and its diff
+#                  against the variant's newest signed build. No key.
+#   publish        after sign, verify and symbols, in the variant's environment: the channel checked again under the
+#                  channel's lock, then ci/publish.sh: the bundle, then Pi.appinstaller.
+# Between jobs the files travel as artifacts uploaded and downloaded as they are (`archive: false`, `skip-decompress`),
+# each checked by the SHA-256 its job printed before anything of it is used. Every upload overwrites an artifact of its
+# name (each names its artifact, the file's name for a file uploaded as it is): an artifact's name is taken once per
+# run, all attempts together, and a re-run's job uploads again, or signs where an earlier attempt test-signed, under
+# the same names. The SHA-256 its takers check is this attempt's. A run that published is never run again: plan,
+# channel-check and publish fail a re-run of it. channel-check needs every job sign and symbols need but plan, so it
+# runs again whenever one of them does (a re-run takes a job's dependents along, not its needs): a new build, never
+# the same bytes with Native AOT, cannot replace the symbols or the signed bundle of the Pi.exe a channel ships. Not
+# covered: sign re-run alone after the run published signs the same build again and replaces the run's bundle
+# artifact (publish still refuses); symbols re-run alone keeps the same build's symbols again. A re-run of a run asked
+# to publish publishes or fails: plan never turns it keyless, as sign-test would replace the bundle an earlier
+# attempt signed with a test-signed one.
 #
-# What this does not stop: whoever controls the build job (this commit's code, its NuGet packages, the runner image)
-# controls what the app does, and release signs that. sign-pack.ps1 and verify.ps1 check the package's shape (its
+# sign, sign-test, symbols and publish check out this workflow's own revision (github.workflow_sha), not the commit:
+# everything a job runs while it can sign or publish (the scripts, the restore of the SDK's tools, which MSBuild
+# evaluates) is what this file was reviewed with, and the commit's publish folders are only read and signed. They pack
+# this revision's manifest, logos and channel file template with this revision's scripts, so the commit's Package, ci
+# and global.json must be this revision's: an older commit is signed only when they are. plan checks it first, so a
+# stable dispatch of such a commit fails before a reviewer is asked; the signing jobs check it again. sign-test does
+# the same, so a keyless run is the dry run of the signed one.
+#
+# What this does not stop: whoever controls the build job (the commit's code, its NuGet packages, the runner image)
+# controls what the app does, and sign signs that. sign-pack.ps1 and verify.ps1 check the package's shape (its
 # identity, its programs' signers), not the app's code.
 #
 # The environments, one per variant, as the Mac's (DEV_ENVIRONMENT, PUBLIC_ENVIRONMENT below), each deploying from the
@@ -48,11 +78,12 @@
 # Signer on the profile) by someone with rights in the tenant; both with apps/roam-windows/ci/release-setup.sh, whose
 # header says who runs which part:
 #   pi-roam-windows-dev-release  Pi Roam Dev's (nightly, test): no reviewers, so a nightly runs unattended.
-#   pi-roam-windows-release      Pi Roam's (stable): its required reviewers approve release and publish.
+#   pi-roam-windows-release      Pi Roam's (stable): its required reviewers approve sign and publish.
 # Each holds the variables AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID: whom azure/login signs in as (the
 # same app in both). No secret. What is signed with (the account and the profile) and what verify accepts (the
-# publisher) are this file's, so changing an environment alone cannot change them; the token's `environment` claim is
-# what dl takes each channel by.
+# publisher) are this file's, so changing an environment alone cannot change them. dl takes a variant's channels only
+# from this file on main in that variant's environment (the OIDC token's claims; earendil-works/pkg's src/dl/config.ts
+# names this file and each environment): renaming either changes it there too.
 # Azure's federated credentials match the token's subject, which names the repository and the environment, not the
 # workflow: any workflow on main that names one of the environments can sign. Only this file names them; to bind the
 # signing to it alone, the repository's OIDC subject can include `job_workflow_ref` (a repository setting, which every
@@ -61,45 +92,58 @@
 name: pi-roam-windows-release
 
 on:
-  # Paused (owner, 2026-12-11, ERNDL-1710): no nightly until the first runs are reliable. Only a dispatch on main runs
-  # it. To re-enable, restore the schedule.
+  # Pull requests stay on (owner, 2026-12-11): a pull request's run is the dry run of the release's steps.
+  pull_request:
+    branches: [main]
+    paths:
+      ["apps/roam-windows/**", "apps/roam/plugins/host-bridge/spec/fixture/**", ".github/workflows/pi-roam-windows-release.yml"]
+  # Paused (owner, 2026-12-11): pushes and the nightly until the first runs are reliable; until then a dispatch on main
+  # checks or publishes main. To re-enable, restore them: the schedule publishes main's head as the nightly, unattended
+  # (the dev environment has no reviewers).
+  # push:
+  #   branches: [main]
+  #   paths:
+  #     ["apps/roam-windows/**", "apps/roam/plugins/host-bridge/spec/fixture/**", ".github/workflows/pi-roam-windows-release.yml"]
   # schedule:
   #   - cron: "0 4 * * *"
   workflow_dispatch:
     inputs:
       channel:
-        description: "The channel to publish to: nightly or test (Pi Roam Dev; test tries a publish first), stable (Pi Roam; needs sha)"
+        description: "The channel a run on main publishes to: nightly or test (Pi Roam Dev; test tries a publish first), stable (Pi Roam; needs sha), none (checks only, keyless)"
         required: true
         type: choice
-        options: [nightly, test, stable]
+        options: [nightly, test, stable, none]
         default: nightly
       sha:
-        description: "Full commit SHA to sign, on main and passed by CI and Windows CI (nightly and test: default the newest such commit; stable: required)"
+        description: "Full SHA of the commit to build (stable: required); empty: the run's own"
         required: false
         type: string
 
 permissions: {}
 
 concurrency:
-  # One run per ref and channel at a time (the channel names the dl app too), whatever started it, so a nightly and a
-  # dispatch never sign the same commit twice for one channel; a dispatch from another branch (which pick refuses)
-  # never takes main's waiting place. A signed run is never cut off halfway; a waiting one gives way to a newer one of
-  # the same group, which is harmless: nothing of it has started (GitHub keeps one waiting run per group).
-  group: pi-roam-windows-release-${{ github.ref }}-${{ inputs.channel || 'nightly' }}
-  cancel-in-progress: false
+  # One run per ref and channel at a time (the channel names the dl app too), so a nightly and a dispatch never sign the
+  # same commit twice for one channel; pull requests and pushes have groups of their own, so a keyless run never takes
+  # a publishing one's waiting place. A running run is never cut off, as a signed one must not stop halfway; a waiting
+  # one gives way to a newer one of the same group (GitHub keeps one waiting run per group). A pull request checks its
+  # newest commit only.
+  group: >-
+    pi-roam-windows-release-${{ github.ref }}-${{ (github.event_name == 'pull_request' || github.event_name == 'push')
+    && github.event_name || inputs.channel || 'nightly' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  # dl.earendil.com, which holds each variant's app (ERNDL-1608): each of its channels is a folder of it, its feed
+  # dl.earendil.com, which holds each variant's app: each of its channels is a folder of it, its feed
   # <channel>/Pi.appinstaller, its files <channel>/files/, and the channel itself answers its current build as JSON.
   DL: https://dl.earendil.com
   # Each variant's GitHub environment, which signs and publishes it (README, "CI"), as pi-roam-mac-release.yml keeps
   # them; its app on dl and its channels there are apps/roam-windows/Package/variants.conf's (PI_DL_APP, PI_CHANNELS).
-  # dl's config (earendil-pkg's src/dl/config.ts) names this file, each app and each environment, and
+  # dl's config (earendil-works/pkg's src/dl/config.ts) names this file, each app and each environment, and
   # ci/release-setup.sh reads the environments here: renaming one changes it there too.
   DEV_ENVIRONMENT: pi-roam-windows-dev-release
   PUBLIC_ENVIRONMENT: pi-roam-windows-release
-  # Earendil Inc.'s Artifact Signing account (its URI and name) and certificate profile (PublicTrust, ERNDL-1353), and
-  # the profile's certificate subject, which is every package's Publisher and part of its identity. They are Azure's:
+  # Earendil Inc.'s Artifact Signing account (its URI and name) and certificate profile (PublicTrust), and the profile's
+  # certificate subject, which is every package's Publisher and part of its identity. They are Azure's:
   # ci/release-setup.sh azure prints them and checks these against them (status too).
   RELEASE_PUBLISHER: "CN=Earendil Inc, O=Earendil Inc, L=Wilmington, S=Delaware, C=US"
   ARTIFACT_SIGNING_ENDPOINT: https://eus.codesigning.azure.net
@@ -109,51 +153,50 @@ env:
   # runner has), pinned by the package's SHA-256.
   ARTIFACT_SIGNING_CLIENT: 1.0.151
   ARTIFACT_SIGNING_CLIENT_SHA256: 35375a4bc4e1102da729fc3d8d9925f774c3baae6b8b7ff6398d948ca9ab0d8a
+  # sign-test's publisher, as tools/vm package's test certificate: App Installer names the publisher by the signer's CN,
+  # so it is RELEASE_PUBLISHER's; its O makes its packages another identity than the real ones (README, "The package").
+  # Its channel never resolves, so a test package finds no update.
+  TEST_PUBLISHER: "CN=Earendil Inc, O=Earendil Inc (test signing), C=US"
+  TEST_CHANNEL_URL: https://feed.invalid/pi-roam-windows-dev/unsigned/
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
   DOTNET_NOLOGO: "1"
 
 # Windows PowerShell 5.1, which the scripts are written for and run with in the development VM (tools/vm). Its `>>`
-# writes UTF-16: the steps write GitHub's files with `Add-Content -Encoding ASCII` (their values are ASCII).
+# writes UTF-16: the steps write GitHub's files with `Add-Content -Encoding ASCII` (their values are ASCII) or .NET's
+# UTF-8.
 defaults:
   run:
     shell: powershell
     working-directory: apps/roam-windows
 
 jobs:
-  # The channel (the dispatch's, else nightly) and with it the variant, its dl app and environment. The commit this run
-  # builds, by its SHA, which the jobs that build and check take (release and publish check out this workflow's
-  # revision): a branch name would build whatever the branch holds by then. It is the newest commit whose ci.yml run
-  # for a push to main and whose pi-roam-windows-ci.yml run both succeeded and that main holds now (its tip or behind
-  # it: a past push run does not say main still holds it, as after a reset), or the dispatch's input if both succeeded
-  # for it and main holds it; stable takes only a commit the dispatch names, so a stable release is always the commit
-  # someone chose. A Windows CI run of a push or a dispatch counts from any branch, as its `head_sha` fixes the tree and
-  # the workflow file it ran; a pull request's does not, as it tests the merge commit but reports the pull request's
-  # head. Then the channel: only a commit newer than the channel's goes on (ci/channel.sh).
-  # Also its version (ci/version.sh, from GitHub's record of the commit, never from a build runner), the channel's
-  # address (its folder, ending in /) and the publisher the build is packed for.
-  pick:
+  # The commit, by its SHA, which the jobs that build and check take: a branch name would build whatever the branch
+  # holds by then. Whether this run publishes it, and the values the signing and checking jobs take either way.
+  plan:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    # ci.yml takes about 10 minutes; its result is waited for up to 45.
+    timeout-minutes: 50
     permissions:
-      actions: read # ci.yml's and pi-roam-windows-ci.yml's runs
+      actions: read # ci.yml's runs of the commit
       contents: read # the scripts, the check that main holds the commit, and the comparison with the channel's commit
     defaults:
       run:
         shell: bash
         working-directory: .
     outputs:
-      build: ${{ steps.pick.outputs.build }}
-      sha: ${{ steps.pick.outputs.sha }}
-      version: ${{ steps.pick.outputs.version }}
-      channel: ${{ steps.pick.outputs.channel }}
-      variant: ${{ steps.pick.outputs.variant }}
-      dl-app: ${{ steps.pick.outputs.dl-app }}
-      environment: ${{ steps.pick.outputs.environment }}
-      channel-url: ${{ steps.pick.outputs.channel-url }}
-      publisher: ${{ steps.pick.outputs.publisher }}
+      build: ${{ steps.plan.outputs.build }}
+      publish: ${{ steps.plan.outputs.publish }}
+      sha: ${{ steps.plan.outputs.sha }}
+      version: ${{ steps.plan.outputs.version }}
+      channel: ${{ steps.plan.outputs.channel }}
+      variant: ${{ steps.plan.outputs.variant }}
+      dl-app: ${{ steps.plan.outputs.dl-app }}
+      environment: ${{ steps.plan.outputs.environment }}
+      channel-url: ${{ steps.plan.outputs.channel-url }}
+      publisher: ${{ steps.plan.outputs.publisher }}
     steps:
       # The workflow revision's scripts (version.sh, channel.sh) and variants (Package/variants.conf, read through
-      # Package/variant.sh), not the picked commit's.
+      # Package/variant.sh), not the commit's.
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -163,112 +206,316 @@ jobs:
             apps/roam-windows/Package
           persist-credentials: false
 
-      - name: Pick the commit
-        id: pick
+      # The variant follows the channel. A commit publishes only once main holds it and ci.yml passed for it; stable
+      # only the commit a dispatch names, so a stable release is always the commit someone chose.
+      - name: Decide whether this run publishes
+        id: plan
         env:
           GH_TOKEN: ${{ github.token }}
           EVENT: ${{ github.event_name }}
           INPUT_CHANNEL: ${{ inputs.channel }}
           INPUT_SHA: ${{ inputs.sha }}
         run: |
-          [ "$GITHUB_REF" = refs/heads/main ] || { echo "::error::A signed build runs on main only"; exit 1; }
+          sha="${INPUT_SHA:-$GITHUB_SHA}"
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Not a full commit SHA: $sha"; exit 1; }
           channel="${INPUT_CHANNEL:-nightly}"
           source apps/roam-windows/Package/variant.sh
-          variant="$(channel_variant "$channel")" || { echo "::error::No channel $channel"; exit 1; }
-          dl_app="$(variant_value DL_APP "$variant")"
-          [ "$channel" != stable ] || [ -n "$INPUT_SHA" ] ||
-            { echo "::error::stable publishes only the commit a dispatch names: run it with -f sha=<commit>"; exit 1; }
-          prefix="$(tr '[:lower:]' '[:upper:]' <<<"$variant")"
-          name="${prefix}_ENVIRONMENT" && environment="${!name}"
-          channel_url="$DL/$dl_app/$channel"
-          filter=""
-          if [ -n "$INPUT_SHA" ]; then
-            [[ "$INPUT_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Not a full commit SHA: $INPUT_SHA"; exit 1; }
-            filter="&head_sha=$INPUT_SHA"
-          fi
-          workflows="repos/$GITHUB_REPOSITORY/actions/workflows"
-          passed="$(gh api "$workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=100$filter" \
-            --jq '.workflow_runs[].head_sha')"
-          # Windows CI's runs asked for by event, so its pull-request runs (which do not count) never fill the page; one
-          # assignment each, so a failed query fails the step.
-          windows_ci="$workflows/pi-roam-windows-ci.yml/runs?status=success&per_page=100$filter"
-          pushed="$(gh api "$windows_ci&event=push" --jq '.workflow_runs[].head_sha')"
-          dispatched="$(gh api "$windows_ci&event=workflow_dispatch" --jq '.workflow_runs[].head_sha')"
-          # ci.yml's commits that pi-roam-windows-ci.yml passed too, newest first (ci.yml's order).
-          candidates="$(grep -Fxf <(printf '%s\n%s\n' "$pushed" "$dispatched") <<<"$passed" || true)"
-          # main as the branch, read once: in compare, a tag named `main` would win over a bare `main`, and every
-          # candidate is compared with the same main.
-          main="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
-          [[ "$main" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Not a commit SHA for main from GitHub: $main"; exit 1; }
-          # The newest that main still holds (after a reset of main, an older one); a named commit must be held.
-          sha=""
-          while read -r candidate; do
-            [ -n "$candidate" ] || continue
-            [[ "$candidate" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Not a commit SHA from GitHub: $candidate"; exit 1; }
-            # A comparison GitHub could not answer fails the run: it says nothing about main, and skipping the commit
-            # would sign an older one.
-            on_main="$(gh api "repos/$GITHUB_REPOSITORY/compare/$main...$candidate" --jq .status)"
-            case "$on_main" in
-              identical | behind) sha="$candidate" && break ;;
-              ahead | diverged) echo "::warning::$candidate passed CI and Windows CI, but main no longer holds it ($on_main against $main)" ;;
-              *) echo "::error::GitHub compares $candidate with main ($main) as ${on_main:-nothing}"; exit 1 ;;
-            esac
-          done <<<"$candidates"
-          [ -n "$sha" ] || {
-            echo "::error::No commit ${INPUT_SHA:-on main} whose CI and Windows CI (pi-roam-windows-ci.yml) succeeded and that main holds"
-            exit 1
-          }
-          version="$(apps/roam-windows/ci/version.sh "$sha")"
-          state="$(apps/roam-windows/ci/channel.sh "$channel_url" "$sha")"
-          build=true
-          # A re-run of a run that published already: a person looks first.
-          [[ "$state" != published\ * ]] || { echo "::error::$state: check the channel by hand"; exit 1; }
-          if [[ "$state" == newer\ * ]]; then
-            echo "::notice::Signing $sha, whose CI and Windows CI succeeded, as $variant for $dl_app's $channel: $state"
-          elif [ "$EVENT" = schedule ]; then
-            build=false
-            echo "::notice::Nothing to build: $state"
+          why=""
+          channel_url=""
+          if [ "$GITHUB_REF" != refs/heads/main ] || ! [[ "$EVENT" =~ ^(schedule|workflow_dispatch)$ ]]; then
+            why="only main's schedule and dispatch publish, not $GITHUB_REF's $EVENT"
+          elif [ "$channel" = none ]; then
+            why="the dispatch names no channel"
           else
-            echo "::error::Nothing to sign for $dl_app's $channel: $state"
+            variant="$(channel_variant "$channel")" || { echo "::error::No channel $channel"; exit 1; }
+            [ "$channel" != stable ] || [ -n "$INPUT_SHA" ] ||
+              { echo "::error::stable publishes only the commit a dispatch names: run it with -f sha=<commit>"; exit 1; }
+            dl_app="$(variant_value DL_APP "$variant")"
+            prefix="$(tr '[:lower:]' '[:upper:]' <<<"$variant")"
+            name="${prefix}_ENVIRONMENT" && environment="${!name}"
+            channel_url="$DL/$dl_app/$channel"
+            # main as the branch, read once: in compare, a tag named `main` would win over a bare `main`.
+            main="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)"
+            [[ "$main" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Not a commit SHA for main from GitHub: $main"; exit 1; }
+            on_main="$(gh api "repos/$GITHUB_REPOSITORY/compare/$main...$sha" --jq .status)"
+            case "$on_main" in
+              identical | behind) ;;
+              ahead | diverged) echo "::error::Main ($main) does not hold $sha ($on_main): only main's commits publish"; exit 1 ;;
+              *) echo "::error::GitHub compares $sha with main ($main) as ${on_main:-nothing}"; exit 1 ;;
+            esac
+            # As the signing jobs check it (header): before anything is waited for, and before a reviewer is asked.
+            if [ "$sha" != "$GITHUB_WORKFLOW_SHA" ]; then
+              git fetch --quiet --depth=1 origin "$sha"
+              git diff --quiet FETCH_HEAD HEAD -- apps/roam-windows/Package apps/roam-windows/ci apps/roam-windows/global.json ||
+                { echo "::error::apps/roam-windows/Package, ci or global.json of $sha differ from this workflow's ($GITHUB_WORKFLOW_SHA): publish a newer commit"; exit 1; }
+            fi
+            # ci.yml runs on pushes to main and to release tags: a commit of either may publish, once one of its runs
+            # passed. A dispatch right after a push may come before ci.yml's run exists: none is waited for 3 minutes.
+            runs="repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$sha&event=push&per_page=100"
+            deadline=$((SECONDS + 45 * 60))
+            none_deadline=$((SECONDS + 3 * 60))
+            while true; do
+              ci="$(gh api "$runs" --jq '[.workflow_runs[] | "\(.status) \(.conclusion)"]
+                | if any(. == "completed success") then "passed"
+                  elif length == 0 then "none"
+                  elif all(startswith("completed ")) then "failed \(.[0] | ltrimstr("completed "))"
+                  else "running" end')"
+              case "$ci" in
+                passed) break ;;
+                none)
+                  if [ "$SECONDS" -ge "$none_deadline" ]; then
+                    # The schedule publishes nothing that night; a person's dispatch is told why it can't.
+                    [ "$EVENT" = schedule ] && { why="ci.yml has no run for $sha"; break; }
+                    echo "::error::ci.yml has no run for $sha: it runs on pushes to main and to tags v*.*.*, and" \
+                      "only a commit it checked publishes"
+                    exit 1
+                  fi
+                  ;;
+                failed\ *)
+                  why="ci.yml did not pass for $sha (${ci#failed })"
+                  break
+                  ;;
+              esac
+              if [ "$SECONDS" -ge "$deadline" ]; then
+                why="ci.yml has no result for $sha after 45 minutes"
+                break
+              fi
+              sleep 30
+            done
+            if [ -z "$why" ]; then
+              state="$(apps/roam-windows/ci/channel.sh "$channel_url" "$sha")"
+              # A re-run of a run that published already: a person looks first.
+              [[ "$state" != published\ * ]] || { echo "::error::$state: check the channel by hand"; exit 1; }
+              [[ "$state" == newer\ * ]] || why="$sha is not newer than $channel's build: $state"
+            fi
+          fi
+          # A re-run of a run asked to publish never turns keyless: an earlier attempt may have signed, and sign-test
+          # would replace that bundle's artifacts with test-signed ones. One that was keyless because ci.yml had not
+          # passed publishes once it has.
+          if [ -n "$why" ] && [ -n "$channel_url" ] && [ "$GITHUB_RUN_ATTEMPT" -gt 1 ]; then
+            echo "::error::Publishing nothing: $why. A re-run of a run asked to publish publishes or fails: dispatch anew"
             exit 1
+          fi
+          version="$(apps/roam-windows/ci/version.sh "$sha")"
+          if [ -z "$why" ]; then
+            echo "::notice::Signing and publishing $sha ($version) as $variant to $dl_app's $channel"
+            {
+              echo "build=true"
+              echo "publish=true"
+              echo "variant=$variant"
+              echo "dl-app=$dl_app"
+              echo "environment=$environment"
+              echo "channel-url=$channel_url/"
+              echo "publisher=$RELEASE_PUBLISHER"
+            } >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Publishing nothing: $why"
+            build=true
+            instead="the run checks $sha keyless instead"
+            if [ "$EVENT" = schedule ]; then build=false && instead="the run builds nothing"; fi
+            # A run asked to publish that ends green without it says so where people look.
+            if [ -n "$channel_url" ]; then
+              printf '### Published nothing\n\n%s: %s.\n' "$why" "$instead" >> "$GITHUB_STEP_SUMMARY"
+            fi
+            {
+              echo "build=$build"
+              echo "publish=false"
+              echo "variant=dev"
+              echo "channel-url=$TEST_CHANNEL_URL"
+              echo "publisher=$TEST_PUBLISHER"
+            } >> "$GITHUB_OUTPUT"
           fi
           {
-            echo "build=$build"
             echo "sha=$sha"
             echo "version=$version"
             echo "channel=$channel"
-            echo "variant=$variant"
-            echo "dl-app=$dl_app"
-            echo "environment=$environment"
-            echo "channel-url=$channel_url/"
-            echo "publisher=$RELEASE_PUBLISHER"
           } >> "$GITHUB_OUTPUT"
 
-  build:
-    needs: pick
-    if: needs.pick.outputs.build == 'true'
-    uses: ./.github/workflows/pi-roam-windows-build.yml # zizmor: ignore[self-repository]
-    with:
-      sha: ${{ needs.pick.outputs.sha }}
-      retention-days: 30
+  scripts:
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
     permissions:
       contents: read
+    # A job's `defaults.run` replaces the workflow's whole: the folder again.
+    defaults:
+      run:
+        shell: bash
+        working-directory: apps/roam-windows
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          # Cone mode also checks out the files of apps/roam-windows itself: .editorconfig, .shellcheckrc. Package for
+          # its shell scripts, linted here, and the variants' values (Package/variants.conf), which Package/variant.sh
+          # reads for ci/; this workflow because ci/release-setup.sh reads its constants (cone mode brings
+          # .github/workflows' files along).
+          sparse-checkout: |
+            apps/roam-windows/ci
+            apps/roam-windows/Package
+            .github/workflows/pi-roam-windows-release.yml
+          persist-credentials: false
+
+      # The scripts as .shellcheckrc and .editorconfig say. Neither tool is on the runner image: the releases pinned
+      # here, each checked by its sha256, GitHub's digest of the release asset (`gh api
+      # repos/koalaman/shellcheck/releases/tags/v<version>`, and `repos/mvdan/sh/...` for shfmt: the asset's `digest`).
+      - name: Lint the scripts
+        env:
+          SHELLCHECK_VERSION: 0.12.0
+          SHELLCHECK_SHA256: 28827970d4166f58329182a0593f506ea54b40e34f18414ff43392baff9dc754
+          SHFMT_VERSION: 3.15.0
+          SHFMT_SHA256: f2492d84c0608cccadabf7b1f94f0b669352f17c5d19ecac5f1418b6835f5e41
+        run: |
+          bin="$RUNNER_TEMP/lint-bin"
+          mkdir -p "$bin"
+          shellcheck="shellcheck-v$SHELLCHECK_VERSION.linux.x86_64.tar.xz"
+          curl -fsSL --retry 3 --max-time 120 -o "$RUNNER_TEMP/$shellcheck" \
+            "https://github.com/koalaman/shellcheck/releases/download/v$SHELLCHECK_VERSION/$shellcheck"
+          echo "$SHELLCHECK_SHA256  $RUNNER_TEMP/$shellcheck" | sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/$shellcheck" -C "$RUNNER_TEMP"
+          mv "$RUNNER_TEMP/shellcheck-v$SHELLCHECK_VERSION/shellcheck" "$bin/shellcheck"
+          curl -fsSL --retry 3 --max-time 120 -o "$bin/shfmt" \
+            "https://github.com/mvdan/sh/releases/download/v$SHFMT_VERSION/shfmt_v${SHFMT_VERSION}_linux_amd64"
+          echo "$SHFMT_SHA256  $bin/shfmt" | sha256sum -c -
+          chmod +x "$bin/shfmt"
+          "$bin/shellcheck" ci/*.sh ci/test/*.sh Package/*.sh
+          "$bin/shfmt" -d ci Package
+
+      - name: The publishing scripts' tests
+        run: ci/test.sh
+
+  test:
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    runs-on: windows-2025
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          sparse-checkout: |
+            apps/roam-windows
+            apps/roam/plugins/host-bridge/spec/fixture
+          persist-credentials: false
+
+      - name: Pi.Core's tests
+        run: |
+          dotnet --version
+          dotnet test Pi.Core.Tests -v:minimal
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      # As `tools/vm format --check`: whitespace, code style and analyzer warnings, which the root check does not cover.
+      - name: Formatting
+        run: |
+          dotnet format Pi.slnx --verify-no-changes -v:minimal
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+  # The commit's code, unsigned and unpacked. No key, no environment, no secret: it runs the commit's code and publishes
+  # nothing. What the package is signed with, its variant, version, publisher and channel are the signing job's: one
+  # build serves both variants (the app tells its variant from its package's identity at runtime).
+  build:
+    needs: plan
+    if: needs.plan.outputs.build == 'true'
+    runs-on: windows-2025
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    outputs:
+      sha256: ${{ steps.zip.outputs.sha256 }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          sparse-checkout: |
+            apps/roam-windows
+            apps/roam/plugins/host-bridge/spec/fixture
+          persist-credentials: false
+
+      # ARM64 is cross-compiled: the image has MSVC's ARM64 tools, which Native AOT links with.
+      - name: Publish x64 and ARM64
+        run: |
+          foreach ($target in 'x64', 'ARM64') {
+            $rid = 'win-' + $target.ToLower()
+            dotnet publish Pi\Pi.csproj -c Release -r $rid "-p:Platform=$target" -o "$env:RUNNER_TEMP\publish\$rid" -v:minimal
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+
+      - name: Zip the publish folders
+        id: zip
+        run: |
+          New-Item -ItemType Directory "$env:RUNNER_TEMP\out" | Out-Null
+          $sha256 = ci\publish-zip.ps1 -Pack "$env:RUNNER_TEMP\publish" -Zip "$env:RUNNER_TEMP\out\Pi-publish.zip"
+          Add-Content -Encoding ASCII $env:GITHUB_OUTPUT "sha256=$sha256"
+
+      # `archive: false` names the artifact after the file and ignores `name`, but `overwrite` deletes the artifact
+      # `name` names (actions/upload-artifact#769): the file's name in both.
+      - name: Upload the publish folders
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Pi-publish.zip
+          path: ${{ runner.temp }}/out/Pi-publish.zip
+          archive: false
+          retention-days: ${{ needs.plan.outputs.publish == 'true' && 30 || 7 }}
+          overwrite: true
+          if-no-files-found: error
+
+  # The channel asked again, now that a build exists: a re-run of any job sign or symbols needs (alone, of failed jobs
+  # or of all) runs this job again before them. Only a commit still newer than the channel's build goes on: not when
+  # this run published already (a re-run: a person looks first), nor when another run has published the commit or a
+  # newer one since this run's plan, whose build this run's must not stand in for. On Linux: under Git Bash on Windows,
+  # jq writes CRLF, which channel.sh's checks would take as part of each value.
+  channel-check:
+    needs: [plan, scripts, test, build]
+    if: needs.plan.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    # channel.sh's reads of dl and GitHub, each tried again, can take minutes.
+    timeout-minutes: 10
+    permissions:
+      contents: read # the scripts, the commit's version and the comparison with the channel's commit
+    defaults:
+      run:
+        shell: bash
+        working-directory: apps/roam-windows
+    steps:
+      # As sign: this workflow revision's scripts.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          sparse-checkout: apps/roam-windows/ci
+          persist-credentials: false
+
+      - name: Check the channel
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHANNEL_URL: ${{ needs.plan.outputs.channel-url }}
+          SHA: ${{ needs.plan.outputs.sha }}
+        run: |
+          state="$(ci/channel.sh "${CHANNEL_URL%/}" "$SHA")"
+          [[ "$state" == newer\ * ]] || { echo "::error::$state: nothing is signed; check the channel by hand"; exit 1; }
 
   # Keeps the build's debug symbols (owner, 2026-12-21): they never go into the app, but a crash dump of this build
   # becomes a full stack only with this build's very .pdb files, and a Native AOT build cannot be made again byte for
   # byte. Every .pdb of the zip, under win-arm64\ and win-x64\ as published, in the artifact Pi-symbols-<version> for
-  # 90 days. They come from the build, not from what release signed: signing Pi.exe leaves its debug identity (the GUID
-  # and age a debugger matches a .pdb by) as it was. It runs beside release and holds no key; publish waits for it: a
+  # 90 days. They come from the build, not from what sign signed: signing Pi.exe leaves its debug identity (the GUID
+  # and age a debugger matches a .pdb by) as it was. It runs beside sign and holds no key; publish waits for it: a
   # failed upload fails the run before anything is published, since a published build without its symbols is what this
-  # job prevents.
+  # job prevents. A run that publishes nothing keeps none.
   symbols:
-    needs: [pick, build]
+    needs: [plan, build, channel-check]
+    if: needs.plan.outputs.publish == 'true'
     runs-on: windows-2025
     timeout-minutes: 15
     permissions:
       contents: read
     steps:
-      # As release: this workflow revision's script unpacks the zip.
+      # As sign: this workflow revision's script unpacks the zip.
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -279,17 +526,16 @@ jobs:
       - name: Download the publish folders
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: ${{ needs.build.outputs.artifact }}
+          name: Pi-publish.zip
           path: ${{ runner.temp }}/in
           skip-decompress: true
 
       # Each folder's Pi.pdb at least: Pi.exe's, which a crash dump of the app needs.
       - name: Take the symbols out
         env:
-          ZIP: ${{ needs.build.outputs.artifact }}
           SHA256: ${{ needs.build.outputs.sha256 }}
         run: |
-          ci\publish-zip.ps1 -Unpack "$env:RUNNER_TEMP\in\$env:ZIP" -Sha256 $env:SHA256 -Destination "$env:RUNNER_TEMP\publish"
+          ci\publish-zip.ps1 -Unpack "$env:RUNNER_TEMP\in\Pi-publish.zip" -Sha256 $env:SHA256 -Destination "$env:RUNNER_TEMP\publish"
           foreach ($runtime in 'win-arm64', 'win-x64') {
             $folder = "$env:RUNNER_TEMP\publish\$runtime"
             if (-not (Test-Path -LiteralPath "$folder\Pi.pdb")) { throw "the $runtime build has no Pi.pdb" }
@@ -304,19 +550,20 @@ jobs:
       - name: Upload the symbols
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: Pi-symbols-${{ needs.pick.outputs.version }}
+          name: Pi-symbols-${{ needs.plan.outputs.version }}
           path: ${{ runner.temp }}/symbols
           retention-days: 90
+          overwrite: true
           if-no-files-found: error
 
-  # Signs as Earendil Inc. (ERNDL-1327): pi-roam-windows-ci.yml's sign steps with Artifact Signing in place of the
-  # throwaway certificate, in the variant's environment (whose reviewers approve it for stable). Skipped with build when
-  # pick found nothing to build.
-  release:
-    needs: [pick, build]
+  # Signs as Earendil Inc., in the variant's environment (whose reviewers approve it for stable), once the commit's
+  # scripts and tests passed and channel-check found the commit still newer than the channel's build.
+  sign:
+    needs: [plan, scripts, test, build, channel-check]
+    if: needs.plan.outputs.publish == 'true'
     # x64: the dlib used is its bin\x64 build, for x64 signtool (Artifact Signing supports no Windows Arm runner).
     runs-on: windows-2025
-    environment: ${{ needs.pick.outputs.environment }}
+    environment: ${{ needs.plan.outputs.environment }}
     timeout-minutes: 30
     permissions:
       contents: read
@@ -326,9 +573,7 @@ jobs:
       bundle-sha256: ${{ steps.sign.outputs.bundle-sha256 }}
       installer-sha256: ${{ steps.sign.outputs.installer-sha256 }}
     steps:
-      # This workflow's own revision, not the picked commit: everything the job runs while it can sign (the scripts,
-      # the restore of the SDK's tools, which MSBuild evaluates) is what this file was reviewed with. Nothing of the
-      # picked commit runs here; its publish folders are only read and signed.
+      # This workflow's own revision, not the commit (header).
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -336,14 +581,12 @@ jobs:
           sparse-checkout: apps/roam-windows
           persist-credentials: false
 
-      # It packs this revision's manifest, logos and channel file template with this revision's scripts, which must be
-      # the same as the picked commit's: an older green commit is signed only when its Package, ci and global.json are
-      # this revision's.
-      - name: Check the picked commit's packaging
+      - name: Check the commit's packaging
         shell: bash
         env:
-          SHA: ${{ needs.pick.outputs.sha }}
+          SHA: ${{ needs.plan.outputs.sha }}
         run: |
+          [ "$SHA" = "$GITHUB_WORKFLOW_SHA" ] && exit 0
           git fetch --quiet --depth=1 origin "$SHA"
           git diff --quiet FETCH_HEAD HEAD -- Package ci global.json ||
             { echo "::error::apps/roam-windows/Package, ci or global.json of $SHA differ from this workflow's ($GITHUB_WORKFLOW_SHA): sign a newer commit"; exit 1; }
@@ -351,7 +594,7 @@ jobs:
       - name: Download the publish folders
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: ${{ needs.build.outputs.artifact }}
+          name: Pi-publish.zip
           path: ${{ runner.temp }}/in
           skip-decompress: true
 
@@ -392,61 +635,294 @@ jobs:
       - name: Sign and pack
         id: sign
         env:
-          ZIP: ${{ needs.build.outputs.artifact }}
           SHA256: ${{ needs.build.outputs.sha256 }}
-          VARIANT: ${{ needs.pick.outputs.variant }}
-          VERSION: ${{ needs.pick.outputs.version }}
-          CHANNEL_URL: ${{ needs.pick.outputs.channel-url }}
-          PUBLISHER: ${{ needs.pick.outputs.publisher }}
+          VARIANT: ${{ needs.plan.outputs.variant }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          CHANNEL_URL: ${{ needs.plan.outputs.channel-url }}
+          PUBLISHER: ${{ needs.plan.outputs.publisher }}
         run: |
-          ci\sign-pack.ps1 -Zip "$env:RUNNER_TEMP\in\$env:ZIP" -Sha256 $env:SHA256 -Variant $env:VARIANT `
+          ci\sign-pack.ps1 -Zip "$env:RUNNER_TEMP\in\Pi-publish.zip" -Sha256 $env:SHA256 -Variant $env:VARIANT `
             -Version $env:VERSION -Publisher $env:PUBLISHER -Channel $env:CHANNEL_URL -Out "$env:RUNNER_TEMP\out" -Outputs $env:GITHUB_OUTPUT `
             -Metadata "$env:RUNNER_TEMP\metadata.json" -Dlib "$env:RUNNER_TEMP\artifact-signing\bin\x64\Azure.CodeSigning.Dlib.dll"
 
+      # As the publish folders' upload: `name` the file's (actions/upload-artifact#769).
       - name: Upload the bundle
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
+          name: ${{ steps.sign.outputs.bundle }}
           path: ${{ runner.temp }}/out/${{ steps.sign.outputs.bundle }}
           archive: false
           retention-days: 30
+          overwrite: true
           if-no-files-found: error
 
       - name: Upload the channel's file
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
+          name: Pi.appinstaller
           path: ${{ runner.temp }}/out/Pi.appinstaller
           archive: false
           retention-days: 30
+          overwrite: true
           if-no-files-found: error
 
+  # sign's steps with a certificate made here and gone with the runner in place of Artifact Signing. Nothing it makes is
+  # published (owner, 2026-12-11: a test-signed package is another app to Windows and never updates to a real one).
+  sign-test:
+    needs: [plan, build]
+    if: needs.plan.outputs.publish != 'true'
+    runs-on: windows-2025
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      bundle: ${{ steps.sign.outputs.bundle }}
+      bundle-sha256: ${{ steps.sign.outputs.bundle-sha256 }}
+      installer-sha256: ${{ steps.sign.outputs.installer-sha256 }}
+      certificate-sha256: ${{ steps.sign.outputs.certificate-sha256 }}
+    steps:
+      # As sign.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.workflow_sha }}
+          sparse-checkout: apps/roam-windows
+          persist-credentials: false
+
+      - name: Check the commit's packaging
+        shell: bash
+        env:
+          SHA: ${{ needs.plan.outputs.sha }}
+        run: |
+          [ "$SHA" = "$GITHUB_WORKFLOW_SHA" ] && exit 0
+          git fetch --quiet --depth=1 origin "$SHA"
+          git diff --quiet FETCH_HEAD HEAD -- Package ci global.json ||
+            { echo "::error::apps/roam-windows/Package, ci or global.json of $SHA differ from this workflow's ($GITHUB_WORKFLOW_SHA): check a newer commit"; exit 1; }
+
+      - name: Download the publish folders
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Pi-publish.zip
+          path: ${{ runner.temp }}/in
+          skip-decompress: true
+
+      # As sign.
+      - name: Restore the SDK's tools
+        run: |
+          dotnet restore Pi\Pi.csproj -v:minimal
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Sign and pack
+        id: sign
+        env:
+          SHA256: ${{ needs.build.outputs.sha256 }}
+          VARIANT: ${{ needs.plan.outputs.variant }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          CHANNEL_URL: ${{ needs.plan.outputs.channel-url }}
+          PUBLISHER: ${{ needs.plan.outputs.publisher }}
+        run: |
+          # Code signing, not a CA (Microsoft's guide to a package signing certificate).
+          $certificate = New-SelfSignedCertificate -Type Custom -KeyUsage DigitalSignature -Subject $env:PUBLISHER `
+            -CertStoreLocation Cert:\CurrentUser\My -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
+          # Its public part, which verify trusts on its runners.
+          New-Item -ItemType Directory "$env:RUNNER_TEMP\cer" | Out-Null
+          $public = "$env:RUNNER_TEMP\cer\Pi-test-signing.cer"
+          Export-Certificate -Cert $certificate -FilePath $public | Out-Null
+          Add-Content -Encoding ASCII $env:GITHUB_OUTPUT "certificate-sha256=$((Get-FileHash -Algorithm SHA256 $public).Hash.ToLowerInvariant())"
+          ci\sign-pack.ps1 -Zip "$env:RUNNER_TEMP\in\Pi-publish.zip" -Sha256 $env:SHA256 -Variant $env:VARIANT `
+            -Version $env:VERSION -Publisher $env:PUBLISHER -Channel $env:CHANNEL_URL -Out "$env:RUNNER_TEMP\out" `
+            -Outputs $env:GITHUB_OUTPUT -Thumbprint $certificate.Thumbprint
+
+      # As the publish folders' upload: `name` the file's (actions/upload-artifact#769).
+      - name: Upload the bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.sign.outputs.bundle }}
+          path: ${{ runner.temp }}/out/${{ steps.sign.outputs.bundle }}
+          archive: false
+          retention-days: 7
+          overwrite: true
+          if-no-files-found: error
+
+      - name: Upload the channel's file
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Pi.appinstaller
+          path: ${{ runner.temp }}/out/Pi.appinstaller
+          archive: false
+          retention-days: 7
+          overwrite: true
+          if-no-files-found: error
+
+      - name: Upload the test certificate
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: Pi-test-signing.cer
+          path: ${{ runner.temp }}/cer/Pi-test-signing.cer
+          archive: false
+          retention-days: 7
+          overwrite: true
+          if-no-files-found: error
+
+  # The bundle of whichever signing job ran (the other is skipped), on both architectures, as installed.
   verify:
-    needs: [pick, release]
-    uses: ./.github/workflows/pi-roam-windows-verify.yml # zizmor: ignore[self-repository]
-    with:
-      sha: ${{ needs.pick.outputs.sha }}
-      variant: ${{ needs.pick.outputs.variant }}
-      version: ${{ needs.pick.outputs.version }}
-      channel-url: ${{ needs.pick.outputs.channel-url }}
-      publisher: ${{ needs.pick.outputs.publisher }}
-      bundle: ${{ needs.release.outputs.bundle }}
-      bundle-sha256: ${{ needs.release.outputs.bundle-sha256 }}
-      installer-sha256: ${{ needs.release.outputs.installer-sha256 }}
-      signed: true
+    needs: [plan, sign, sign-test]
+    if: ${{ !cancelled() && (needs.sign.result == 'success' || needs.sign-test.result == 'success') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2025
+            architecture: x64
+          - runner: windows-11-arm
+            architecture: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
     permissions:
       contents: read
       actions: read # the variant's newest signed contents report
+    env:
+      SIGNED: ${{ needs.plan.outputs.publish }}
+      VARIANT: ${{ needs.plan.outputs.variant }}
+      BUNDLE: ${{ needs.sign.outputs.bundle || needs.sign-test.outputs.bundle }}
+      BUNDLE_SHA256: ${{ needs.sign.outputs.bundle-sha256 || needs.sign-test.outputs.bundle-sha256 }}
+      INSTALLER_SHA256: ${{ needs.sign.outputs.installer-sha256 || needs.sign-test.outputs.installer-sha256 }}
+    steps:
+      # The commit's tests and scripts.
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          sparse-checkout: |
+            apps/roam-windows
+            apps/roam/plugins/host-bridge/spec/fixture
+          persist-credentials: false
 
-  # Publishes the verified bundle to its channel on dl.earendil.com (earendil-pkg's README, "dl.earendil.com: desktop
-  # apps"). It holds GitHub's OIDC token for dl (no stored upload token) and runs this workflow revision's scripts on
-  # the bundle release made (checked by its SHA-256), once symbols kept the build's debug symbols, in the variant's
-  # environment, as release (whose reviewers approve it for stable). One publish per dl app and channel at a time, never
-  # cut off: dl's guarantees assume it.
+      - name: Download the bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ env.BUNDLE }}
+          path: ${{ runner.temp }}/in
+          skip-decompress: true
+
+      - name: Download the channel's file
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Pi.appinstaller
+          path: ${{ runner.temp }}/in
+          skip-decompress: true
+
+      - name: Download the test certificate
+        if: needs.plan.outputs.publish != 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: Pi-test-signing.cer
+          path: ${{ runner.temp }}/in
+          skip-decompress: true
+
+      - name: Check the downloads
+        id: downloads
+        env:
+          CERTIFICATE_SHA256: ${{ needs.sign-test.outputs.certificate-sha256 }}
+        run: |
+          $expected = @{ $env:BUNDLE = $env:BUNDLE_SHA256; 'Pi.appinstaller' = $env:INSTALLER_SHA256 }
+          if ($env:SIGNED -ne 'true') { $expected['Pi-test-signing.cer'] = $env:CERTIFICATE_SHA256 }
+          foreach ($name in $expected.Keys) {
+            $actual = (Get-FileHash -Algorithm SHA256 "$env:RUNNER_TEMP\in\$name").Hash.ToLowerInvariant()
+            if ($actual -cne $expected[$name]) { throw "$name is $actual, not $($expected[$name])" }
+          }
+          # The test certificate, trusted on this runner only: as a root for signtool's and Authenticode's checks, and
+          # in Trusted People, where a tester's PC trusts a test package (Microsoft's MSIX signing guide).
+          if ($env:SIGNED -ne 'true') {
+            foreach ($store in 'Root', 'TrustedPeople') {
+              Import-Certificate -FilePath "$env:RUNNER_TEMP\in\Pi-test-signing.cer" -CertStoreLocation "Cert:\LocalMachine\$store" | Out-Null
+            }
+          }
+
+      # Package/sdk.ps1 takes the SDK's tools from the package Pi.csproj pins, found through its restore.
+      - name: Restore the SDK's tools
+        run: |
+          dotnet restore Pi\Pi.csproj -v:minimal
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Verify the bundle
+        env:
+          PUBLISHER: ${{ needs.plan.outputs.publisher }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          CHANNEL_URL: ${{ needs.plan.outputs.channel-url }}
+        run: |
+          Package\verify.ps1 -Bundle "$env:RUNNER_TEMP\in\$env:BUNDLE" -Installer "$env:RUNNER_TEMP\in\Pi.appinstaller" `
+            -Variant $env:VARIANT -Publisher $env:PUBLISHER -Version $env:VERSION -Channel $env:CHANNEL_URL
+
+      # What each package holds and its diff against the report of the variant's newest signed build, in the job's
+      # summary. Also after a failed check, so a failed run still says what it built. A signed build's report is
+      # Pi-contents-<variant>, kept 90 days: the variant's next build diffs against it (ci/previous-contents.sh), so
+      # each variant is compared with its own builds only. A test-signed build's is Pi-contents-test, which is never a
+      # baseline. A report that cannot be fetched leaves a warning and no diff.
+      - name: Get the variant's newest signed contents report
+        id: previous
+        if: ${{ !cancelled() && matrix.architecture == 'x64' && steps.downloads.outcome == 'success' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if run="$(ci/previous-contents.sh "Pi-contents-$VARIANT" "$RUNNER_TEMP/previous")"; then
+            echo "run=$run" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning title=Contents::the $VARIANT variant's newest signed contents report could not be fetched: no diff"
+          fi
+
+      - name: Report the contents
+        id: contents
+        if: ${{ !cancelled() && steps.previous.outcome == 'success' }}
+        env:
+          RUN: ${{ steps.previous.outputs.run }}
+        run: |
+          $options = @{}
+          if ($env:RUN) { $options.Previous = "$env:RUNNER_TEMP\previous" }
+          Package\contents.ps1 -Bundle "$env:RUNNER_TEMP\in\$env:BUNDLE" -Out "$env:RUNNER_TEMP\contents" @options
+          if ($env:RUN) { Add-Content "$env:RUNNER_TEMP\contents\diff.md" "Compared with the $env:VARIANT build of run $env:RUN." }
+          [IO.File]::AppendAllText($env:GITHUB_STEP_SUMMARY,
+            (Get-Content -Raw -Encoding UTF8 "$env:RUNNER_TEMP\contents\diff.md") +
+            (Get-Content -Raw -Encoding UTF8 "$env:RUNNER_TEMP\contents\summary.md"))
+
+      - name: Upload the contents report
+        if: ${{ !cancelled() && steps.contents.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ needs.plan.outputs.publish == 'true' && format('Pi-contents-{0}', needs.plan.outputs.variant) || 'Pi-contents-test' }}
+          path: ${{ runner.temp }}/contents
+          retention-days: ${{ needs.plan.outputs.publish == 'true' && 90 || 30 }}
+          overwrite: true
+          if-no-files-found: warn
+
+      # The package's tests (README, "Tests"), but those that need a limited token (category LimitedToken: the install
+      # without admin rights): the runner runs as an administrator with UAC off (GitHub's runner reference).
+      - name: The package's tests
+        env:
+          PI_FEED: ${{ needs.plan.outputs.channel-url }}
+        run: |
+          $env:PI_BUNDLE = "$env:RUNNER_TEMP\in\$env:BUNDLE"
+          dotnet test Pi.UITests -v:minimal --logger 'console;verbosity=normal' `
+            --filter 'TestCategory=Package&TestCategory!=LimitedToken'
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+  # Publishes the verified bundle to its channel on dl.earendil.com (earendil-works/pkg's README, "dl.earendil.com:
+  # desktop apps"). It holds GitHub's OIDC token for dl (no stored upload token) and runs this workflow revision's
+  # scripts on the bundle sign made (checked by its SHA-256), once symbols kept the build's debug symbols, in the
+  # variant's environment, as sign (whose reviewers approve it for stable). One publish per dl app and channel at a
+  # time, never cut off: dl's guarantees assume it.
   publish:
-    needs: [pick, release, verify, symbols]
+    needs: [plan, sign, verify, symbols]
+    # Each need named: verify ran after the skipped sign-test, and a job's implicit success() fails on a skipped job
+    # anywhere among its needs' needs.
+    if: >-
+      ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.publish == 'true'
+      && needs.sign.result == 'success' && needs.verify.result == 'success' && needs.symbols.result == 'success' }}
     runs-on: ubuntu-latest
-    environment: ${{ needs.pick.outputs.environment }}
+    environment: ${{ needs.plan.outputs.environment }}
     concurrency:
-      group: dl-${{ needs.pick.outputs.dl-app }}-${{ needs.pick.outputs.channel }}
+      group: dl-${{ needs.plan.outputs.dl-app }}-${{ needs.plan.outputs.channel }}
       cancel-in-progress: false
     timeout-minutes: 30
     permissions:
@@ -458,9 +934,9 @@ jobs:
         shell: bash
         working-directory: apps/roam-windows
     env:
-      PI_VARIANT: ${{ needs.pick.outputs.variant }}
+      PI_VARIANT: ${{ needs.plan.outputs.variant }}
     steps:
-      # As release: the scripts of this workflow's own revision, and the variants' names publish.sh checks the bundle's
+      # As sign: the scripts of this workflow's own revision, and the variants' names publish.sh checks the bundle's
       # against (Package/variants.conf).
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -471,14 +947,14 @@ jobs:
             apps/roam-windows/Package
           persist-credentials: false
 
-      # pick's answer is from before this job held the channel's lock: another run may have published since (this one
+      # plan's answer is from before this job held the channel's lock: another run may have published since (this one
       # then publishes nothing), or this is a re-run of this run after it published: that fails, for a person to look.
       - name: Check the channel again
         id: channel
         env:
           GH_TOKEN: ${{ github.token }}
-          CHANNEL_URL: ${{ needs.pick.outputs.channel-url }}
-          SHA: ${{ needs.pick.outputs.sha }}
+          CHANNEL_URL: ${{ needs.plan.outputs.channel-url }}
+          SHA: ${{ needs.plan.outputs.sha }}
         run: |
           state="$(ci/channel.sh "${CHANNEL_URL%/}" "$SHA")"
           case "$state" in
@@ -491,7 +967,7 @@ jobs:
         if: steps.channel.outputs.publish == 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: ${{ needs.release.outputs.bundle }}
+          name: ${{ needs.sign.outputs.bundle }}
           path: ${{ runner.temp }}/in
           skip-decompress: true
 
@@ -506,12 +982,12 @@ jobs:
       - name: Publish
         if: steps.channel.outputs.publish == 'true'
         env:
-          BUNDLE: ${{ needs.release.outputs.bundle }}
-          BUNDLE_SHA256: ${{ needs.release.outputs.bundle-sha256 }}
-          INSTALLER_SHA256: ${{ needs.release.outputs.installer-sha256 }}
-          CHANNEL_URL: ${{ needs.pick.outputs.channel-url }}
-          SHA: ${{ needs.pick.outputs.sha }}
-          PUBLISHER: ${{ needs.pick.outputs.publisher }}
+          BUNDLE: ${{ needs.sign.outputs.bundle }}
+          BUNDLE_SHA256: ${{ needs.sign.outputs.bundle-sha256 }}
+          INSTALLER_SHA256: ${{ needs.sign.outputs.installer-sha256 }}
+          CHANNEL_URL: ${{ needs.plan.outputs.channel-url }}
+          SHA: ${{ needs.plan.outputs.sha }}
+          PUBLISHER: ${{ needs.plan.outputs.publisher }}
         run: |
           printf '%s  %s\n' "$BUNDLE_SHA256" "$RUNNER_TEMP/in/$BUNDLE" "$INSTALLER_SHA256" "$RUNNER_TEMP/in/Pi.appinstaller" |
             sha256sum --check --strict -
