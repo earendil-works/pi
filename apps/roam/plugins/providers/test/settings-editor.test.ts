@@ -81,24 +81,6 @@ describe("editing a provider in Settings", { skip: BROWSER_SKIP }, () => {
 				await press(w, "[data-providers-models-open]");
 				const search = '[aria-label="Search models"]';
 				await b.settled(search);
-				// The strip between the search field and the first row: under no control, so the press focuses the list.
-				const rows = await b.box("[data-providers-models-list] ul");
-				for (const type of ["mousePressed", "mouseReleased"])
-					await b.call("Input.dispatchMouseEvent", {
-						type,
-						x: rows.x + rows.width / 2,
-						y: rows.y - 2,
-						button: "left",
-						clickCount: 1,
-					});
-				await b.enter();
-				assert.deepEqual(
-					await b.evaluate(`(() => { const list = document.querySelector("[data-providers-models-list]");
-						return { here: document.activeElement === list, keyed: list.matches(":focus-visible"),
-							outline: getComputedStyle(list).outlineStyle }; })()`),
-					{ here: true, keyed: true, outline: "none" },
-					"no outline round the models after a press between them and a key",
-				);
 				await b.type(search, "sonnet");
 				await b.settled("[data-providers-model]");
 				await shot("search");

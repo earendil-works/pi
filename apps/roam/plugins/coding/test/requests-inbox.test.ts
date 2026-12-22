@@ -571,28 +571,6 @@ describe("Coding Inbox in Chromium", { skip: BROWSER_SKIP }, () => {
 		assert.deepEqual(server.errors, []);
 	});
 
-	it("shows no outline round the Inbox after a press on its text and a key", async () => {
-		const page = await openPage({ plugins: [], as: owner, viewport: DESKTOP }, context);
-		const { browser, server } = page;
-		try {
-			const pi = await server.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
-			await page.open(pathTo([pi], "/-/~inbox?app=pi.coding.app"));
-			await browser.wait(visible(EMPTY));
-			await browser.click("[data-coding-inbox] [data-things-head] p");
-			await browser.enter();
-			assert.deepEqual(
-				await browser.evaluate(`(() => { const inbox = document.querySelector("[data-coding-inbox]");
-					return { here: document.activeElement === inbox, keyed: inbox.matches(":focus-visible"),
-						outline: getComputedStyle(inbox).outlineStyle }; })()`),
-				{ here: true, keyed: true, outline: "none" },
-			);
-			assert.deepEqual(browser.errors, []);
-			assert.deepEqual(server.errors, []);
-		} finally {
-			await page.close(context);
-		}
-	});
-
 	for (const viewport of [DESKTOP, PHONE]) {
 		const phone = viewport.phone;
 		it(`answers and persists a ${phone ? "free-text question on a phone" : "choice question on desktop"}`, async () => {

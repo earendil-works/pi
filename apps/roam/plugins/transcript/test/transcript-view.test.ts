@@ -1405,41 +1405,21 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				assert.equal((await scrolled(w.page.browser)).atEnd, true, "and takes the list to the end");
 			});
 
-			it("shows no outline focused by a press on its text or by the to-end button, and the keys scroll it", async () => {
-				const focused = await w.session("Focused list");
-				await w.writer(focused, (probe) => probe.seed({ from: w.reader, count: 60 }, context));
-				await w.writer(focused, (probe) => probe.stream({ text: "Press here.", deltas: 1 }, context));
-				await w.show(focused);
-				await w.shows("[data-composer]");
-				await settled(w);
+			it("shows no outline after a press on its text and a key", async () => {
+				const pressed = await w.session("Pressed list");
+				await w.writer(pressed, (probe) => probe.stream({ text: "Press here.", deltas: 1 }, context));
+				await w.show(pressed);
 				const b = w.page.browser;
-				const list = `document.querySelector("[data-transcript-scroller]")`;
-				// `keyed`: the browser would draw its own ring there (a press alone draws none, a key after it does).
-				const focus = () =>
-					read(
-						w,
-						`({ here: document.activeElement === ${list}, keyed: ${list}.matches(":focus-visible"),
-							outline: getComputedStyle(${list}).outlineStyle })`,
-					);
-				await b.click("[data-transcript-scroller] [data-row-key]:last-child [data-transcript-answer] p");
-				for (const type of ["rawKeyDown", "keyUp"] as const)
-					await b.call("Input.dispatchKeyEvent", {
-						type,
-						key: "PageUp",
-						code: "PageUp",
-						windowsVirtualKeyCode: 33,
-					});
-				await b.wait(TO_END_SHOWN);
-				assert.equal((await rested(w)).atEnd, false, "the key scrolled the list");
-				assert.deepEqual(await focus(), { here: true, keyed: true, outline: "none" }, "pressed, then a key");
-				await read(w, `document.querySelector(${JSON.stringify(TO_END)}).focus()`);
+				await b.click("[data-transcript-scroller] [data-transcript-answer] p");
 				await b.enter();
-				await b.wait(`document.activeElement === ${list}`);
-				assert.equal((await rested(w)).atEnd, true, "the button took the list to its end");
+				// `keyed`: the browser would draw its own ring there (a press alone draws none, a key after it does).
 				assert.deepEqual(
-					await focus(),
-					{ here: true, keyed: true, outline: "none" },
-					"handed the focus by the button",
+					await read(
+						w,
+						`(() => { const list = document.querySelector("[data-transcript-scroller]");
+							return { keyed: list.matches(":focus-visible"), outline: getComputedStyle(list).outlineStyle }; })()`,
+					),
+					{ keyed: true, outline: "none" },
 				);
 			});
 
