@@ -4,7 +4,16 @@
 // gateway).
 
 import { type ChildProcess, spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readFileSync,
+	realpathSync,
+	rmSync,
+	statSync,
+	writeFileSync,
+} from "node:fs";
 import { createServer, type IncomingMessage, type Server } from "node:http";
 import { type AddressInfo, createServer as createNetServer, type Socket } from "node:net";
 import { homedir, tmpdir } from "node:os";
@@ -35,9 +44,13 @@ function stateDir(): string {
 const AGENT_ENV = { ...process.env, PI_ENV_AGENT_TIME_SCALE: "0.1" };
 
 /** Run a setup command of the daemon; resolves with its output and exit code. */
-function cli(args: string[], input = ""): Promise<{ code: number; stdout: string; stderr: string }> {
+function cli(
+	args: string[],
+	input = "",
+	env: NodeJS.ProcessEnv = AGENT_ENV,
+): Promise<{ code: number; stdout: string; stderr: string }> {
 	return new Promise((done) => {
-		const child = spawn(daemon, args, { stdio: ["pipe", "pipe", "pipe"], env: AGENT_ENV });
+		const child = spawn(daemon, args, { stdio: ["pipe", "pipe", "pipe"], env });
 		let stdout = "";
 		let stderr = "";
 		child.stdout.on("data", (chunk: Buffer) => {
@@ -1140,11 +1153,26 @@ describe.skipIf(process.platform === "win32")("pi-env agent", () => {
 			expect(await exited).toBe(0);
 		}, 30_000);
 
+		it("starts the login shell with no signal blocked", async () => {
+			const marks = stateDir();
+			const shell = join(marks, "shell");
+			// Ends itself with SIGTERM unless the signal is blocked.
+			writeFileSync(shell, `#!/bin/sh\ntouch '${marks}/started'\nkill -TERM $$\ntouch '${marks}/survived'\n`, {
+				mode: 0o755,
+			});
+			const child = spawn(daemon, ["agent", "--state", stateDir()], {
+				stdio: "ignore",
+				env: { ...AGENT_ENV, SHELL: shell },
+			});
+			await new Promise((done) => child.on("exit", done));
+			expect(existsSync(join(marks, "started"))).toBe(true);
+			expect(existsSync(join(marks, "survived"))).toBe(false);
+		});
+
 		it.each(["stopped", "connected"])("never signals a process by a stale pid (relay %s)", async (relay) => {
 			const config = JSON.parse(readFileSync(join(dir, "agent.json"), "utf8"));
 			const other = stateDir();
-			const service =
-				process.platform === "darwin" ? { kind: "app", name: label } : { kind: "none", name: "pi-env" };
+			const service = { kind: "none", name: "pi-env" };
 			writeFileSync(join(other, "agent.json"), JSON.stringify({ ...config, service }));
 			// The agent ended without reporting it, and another program got its pid.
 			const bystander = spawn("sleep", ["30"], { stdio: "ignore" });
@@ -1158,6 +1186,77 @@ describe.skipIf(process.platform === "win32")("pi-env agent", () => {
 			expect(bystander.exitCode).toBeNull();
 			expect(alive(bystander.pid as number)).toBe(true);
 		});
+
+		it("runs with one enrollment when enrolled again while it starts", async () => {
+			const [first, second] = [await new FakeRelay().start(), await new FakeRelay().start()];
+			cleanups.push(
+				() => first.close(),
+				() => second.close(),
+			);
+			const at = stateDir();
+			expect((await cli(["enroll", "--gateway", first.url, "--code", first.code(), "--state", at])).code).toBe(0);
+			const marks = stateDir();
+			const shell = join(marks, "shell");
+			writeFileSync(
+				shell,
+				`#!/bin/sh\ntouch '${marks}/started'\nwhile [ ! -e '${marks}/release' ]; do sleep 0.05; done\n`,
+				{ mode: 0o755 },
+			);
+			const child = spawn(daemon, ["agent", "--state", at], {
+				stdio: "ignore",
+				env: { ...AGENT_ENV, SHELL: shell },
+			});
+			cleanups.push(() => child.kill("SIGKILL"));
+			await until(() => existsSync(join(marks, "started")), "the login shell");
+			const again = await cli(["enroll", "--gateway", second.url, "--code", second.code(), "--state", at]);
+			expect(again.code, again.stderr).toBe(0);
+			writeFileSync(join(marks, "release"), "");
+			await until(() => second.host, "the agent at the new enrollment's relay");
+			expect(first.connects).toEqual([]);
+		}, 30_000);
+
+		it.runIf(process.platform === "darwin")(
+			"stops an app's agent through its job only, never by pid",
+			async () => {
+				const relay = await new FakeRelay().start();
+				cleanups.push(() => relay.close());
+				const at = stateDir();
+				expect((await cli(["enroll", "--gateway", relay.url, "--code", relay.code(), "--state", at])).code).toBe(0);
+				const app = ["--managed-by", "app:com.example"];
+				expect((await cli(["install", "--state", at, ...app, "--take-over", "--service-name", label])).code).toBe(
+					0,
+				);
+				const connected = relay.waitForHost();
+				const running = startAgent(at, ...app);
+				await connected;
+				await until(
+					() => JSON.parse(readFileSync(join(at, "status.json"), "utf8")).relay === "connected",
+					"connected",
+				);
+				const result = await cli(["uninstall", "--state", at, "--keep-state", "--keep-registration"]);
+				expect(result.code, result.stderr).toBe(0);
+				expect(running.child.exitCode).toBeNull();
+			},
+			30_000,
+		);
+
+		it.runIf(process.platform === "darwin")(
+			"records the new manager before loading pi-env's own service",
+			async () => {
+				await install("--managed-by", "app:com.example", "--take-over", "--service-name", label);
+				const home = stateDir();
+				mkdirSync(join(home, "Library"));
+				// pi-env's own service can't be written.
+				writeFileSync(join(home, "Library", "LaunchAgents"), "");
+				const back = await cli(
+					["install", "--state", dir, "--managed-by", "pi-roam", "--take-over", "--service-name", `${label}.own`],
+					"",
+					{ ...AGENT_ENV, HOME: home },
+				);
+				expect(back.code).toBe(1);
+				expect(config().managedBy).toBe("pi-roam");
+			},
+		);
 
 		it("reports the relay only for the current enrollment", async () => {
 			const at = stateDir();

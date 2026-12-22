@@ -351,11 +351,19 @@ pub fn configure(
                     libc::signal(signal, libc::SIG_DFL);
                 }
             }
-            let mut mask: libc::sigset_t = std::mem::zeroed();
-            libc::sigemptyset(&mut mask);
-            libc::sigprocmask(libc::SIG_SETMASK, &mask, std::ptr::null_mut());
+            unblock_signals();
             Ok(())
         });
+    }
+}
+
+/// Unblock every signal of the calling thread; async-signal-safe, for `pre_exec`.
+pub fn unblock_signals() {
+    // SAFETY: a zeroed sigset_t initialized by sigemptyset, and a plain signal mask call.
+    unsafe {
+        let mut mask: libc::sigset_t = std::mem::zeroed();
+        libc::sigemptyset(&mut mask);
+        libc::sigprocmask(libc::SIG_SETMASK, &mask, std::ptr::null_mut());
     }
 }
 

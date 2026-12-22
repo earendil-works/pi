@@ -354,13 +354,13 @@ fn install(options: &Options) -> Result<(), String> {
     let previous = existing.as_ref().and_then(|config| config.service.clone());
     // Stopped before enrolling, so it cannot write its old grant over the new one, and before the binary is replaced
     // (on Windows a running binary cannot be).
-    let stopped = service::stop_agent(state, previous.as_ref());
+    let stopped = service::stop_agent(state, previous.as_ref())?;
     let mut config = match enroll(options) {
         Ok(config) => config,
         Err(error) => {
             // The machine keeps running as it was.
-            if let Some(record) = &previous {
-                service::restart(state, record);
+            if let Some(record) = previous.filter(service::is_own) {
+                let _ = service::install(state, Some(&record.name));
             }
             return Err(error);
         }
@@ -390,14 +390,13 @@ fn install(options: &Options) -> Result<(), String> {
             recorded(state, &mut config, installed)?
         }
         Setup::Own { name } => {
+            // The new manager first: when loading fails, an app's job no longer runs the agent.
+            state.write_agent(&config)?;
             let installed = service::install(state, Some(name))?;
             recorded(state, &mut config, installed)?
         }
         #[cfg(target_os = "macos")]
-        Setup::App { label } => {
-            let manager = existing.and_then(|config| config.managed_by);
-            install_app(state, &mut config, manager, previous.as_ref(), label)?
-        }
+        Setup::App { label } => install_app(state, &mut config, previous.as_ref(), label)?,
     };
     if let (Some(pid), service::NONE) = (stopped, installed.record.kind.as_str()) {
         installed.notes.insert(
@@ -428,39 +427,17 @@ fn recorded(
     Ok(installed)
 }
 
-/// Record the app's service and start it. When that fails, `agent.json` names the previous manager and service again,
-/// and that service runs again.
+/// Record the app's service and start it.
 #[cfg(target_os = "macos")]
 fn install_app(
     state: &State,
     config: &mut AgentConfig,
-    previous_manager: Option<String>,
     previous: Option<&state::ServiceRecord>,
     label: &str,
 ) -> Result<service::Installed, String> {
-    let restore = |config: &mut AgentConfig, error: String| {
-        config.managed_by = previous_manager.clone();
-        config.service = previous.cloned();
-        let _ = state.write_agent(config);
-        if let Some(record) = previous {
-            service::restart(state, record);
-        }
-        Err(error)
-    };
-    if let Some(own) =
-        previous.filter(|record| record.kind != service::NONE && record.kind != service::APP)
-    {
+    if let Some(own) = previous.filter(|record| service::is_own(record)) {
         // Else launchd would start a second agent from pi-env's own service.
-        let removed = service::uninstall(state, own);
-        if let Err(error) = removed {
-            return restore(config, error);
-        }
-        if service::status(state, own) != "not_installed" {
-            return restore(
-                config,
-                format!("could not unload pi-env's own service {}", own.name),
-            );
-        }
+        service::uninstall(state, own)?;
     }
     config.service = Some(state::ServiceRecord {
         kind: service::APP.into(),
@@ -468,10 +445,7 @@ fn install_app(
     });
     // Before the start: the agent exits unless agent.json names its manager.
     state.write_agent(config)?;
-    match service::start_app(label) {
-        Ok(installed) => Ok(installed),
-        Err(error) => restore(config, error),
-    }
+    service::start_app(label)
 }
 
 /// Whether `manager` is an app (`app:<id>`).
@@ -545,9 +519,7 @@ fn unchanged(options: &Options, setup: &Setup) -> Result<Option<AgentConfig>, St
     let same_service = config.service.as_ref().is_some_and(|record| {
         let same = match setup {
             Setup::Skipped => record.kind == service::NONE,
-            Setup::Own { name } => {
-                record.kind != service::NONE && record.kind != service::APP && record.name == *name
-            }
+            Setup::Own { name } => service::is_own(record) && record.name == *name,
             #[cfg(target_os = "macos")]
             Setup::App { label } => record.kind == service::APP && record.name == *label,
         };
@@ -733,7 +705,7 @@ fn uninstall(options: &Options) -> Result<(), String> {
     let config = state.agent()?;
     let record = config.as_ref().and_then(|config| config.service.clone());
     // Stopped first, so the agent cannot refresh the token while it is revoked.
-    service::stop_agent(state, record.as_ref());
+    service::stop_agent(state, record.as_ref())?;
     let unregistered = match unregister(options, config.as_ref()) {
         Ok(unregistered) => unregistered,
         Err(error) if options.force => {
@@ -744,8 +716,8 @@ fn uninstall(options: &Options) -> Result<(), String> {
         }
         Err(error) => {
             // The machine keeps running as it was.
-            if let Some(record) = &record {
-                service::restart(state, record);
+            if let Some(record) = record.filter(service::is_own) {
+                let _ = service::install(state, Some(&record.name));
             }
             return Err(format!(
                 "could not unregister this machine ({error}). Nothing was removed; \
@@ -811,18 +783,18 @@ fn run_agent(options: &Options) -> Result<(), String> {
             None => std::process::exit(0),
         });
     }
-    let config = state.agent()?;
-    if let Some(manager) = &options.managed_by
-        && let Some(why) = other_manager(manager, config.as_ref())
-    {
-        // A former manager's service may still run after a take-over; exit 0 so it isn't restarted.
-        log::open(state.state_dir.join("agent.log"));
-        log::line(&format!("not starting for {manager}: {why}"));
+    // Checked before the login shell, which may take seconds.
+    if declines(options, state.agent()?.as_ref()) {
         return Ok(());
     }
     // Before the agent's threads start: changing the environment is not thread-safe (the signal thread reads none).
     #[cfg(unix)]
     let login = login_env::adopt();
+    // Read after the login shell, with the credentials: an enrollment meanwhile replaced both.
+    let config = state.agent()?;
+    if declines(options, config.as_ref()) {
+        return Ok(());
+    }
     let config = config.ok_or("not enrolled: run pi-env install or pi-env enroll first")?;
     let credentials = state
         .credentials()?
@@ -857,6 +829,20 @@ fn run_agent(options: &Options) -> Result<(), String> {
         Err(error) => log::line(&format!("keeping the service environment: {error}")),
     }
     relay::run(agent)
+}
+
+/// Whether the agent doesn't run for its `--managed-by`; logs why. A former manager's service may still run after a
+/// take-over: it exits 0, so it isn't restarted.
+fn declines(options: &Options, config: Option<&AgentConfig>) -> bool {
+    let Some(manager) = &options.managed_by else {
+        return false;
+    };
+    let Some(why) = other_manager(manager, config) else {
+        return false;
+    };
+    log::open(options.state.state_dir.join("agent.log"));
+    log::line(&format!("not starting for {manager}: {why}"));
+    true
 }
 
 /// Why the agent doesn't run for `manager`, if it doesn't.

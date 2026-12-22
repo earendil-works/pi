@@ -35,7 +35,7 @@ or stay in `~/.pi/env` on a machine enrolled there ("Files" below).
   `pi-env` elsewhere), for several agents on one machine and for tests. `install` first stops the service and any
   agent running with this state (and waits for it to exit), so the agent cannot write its old grant over a new one;
   then it enrolls, replaces the binary and starts the service again. With `--no-service` a stopped agent stays stopped
-  (a note says so). If the enrollment fails, the previous service is started again.
+  (a note says so). If the enrollment fails, pi-env's own previous service is started again.
   - The binary: the installed one is replaced only when there is none, when `agent.json` records no `version`, or
     when the running binary's version is newer: the release's dotted numbers compared, then, of one release, a build
     of CI's (`1.10.0-build.202612181130`: `PI_ENV_BUILD` at build time, the commit's time in UTC to the minute; what
@@ -109,13 +109,13 @@ the agent as the app, and by rule 4 it runs only while the enrollment names the 
   Elsewhere than on macOS an app's manager is refused.
 - Start: `launchctl kickstart -k gui/<uid>/<label>` when the job is loaded; when it isn't, the agent starts once the
   app registers it. `kickstart` waits until the job's `ThrottleInterval` (10 s by default) since its last start has
-  passed. When the start fails, `agent.json` names the previous manager and service again, and that service runs.
-- Stop: `launchctl kill SIGTERM`, and the agent's pid when `status.json` reports it running and the process is
-  `pi-env`. The agent exits 0, which `KeepAlive` (`SuccessfulExit: false`) doesn't restart.
+  passed. A failed start fails the install.
+- Stop: `launchctl kill SIGTERM` alone, never the agent's pid; a failure other than a job that isn't loaded or running
+  fails the command. The agent exits 0, which `KeepAlive` (`SuccessfulExit: false`) doesn't restart.
 - `status` reads `launchctl print gui/<uid>/<label>` (`unknown` when that fails otherwise than for a job that isn't
   loaded); `uninstall` only stops it.
-- Changing the manager to an app's removes pi-env's own service (`bootout`, plist deleted) and fails when its job
-  stays loaded; changing it back installs pi-env's own again and leaves the app's job to the app.
+- Changing the manager to an app's removes pi-env's own service (`bootout`, plist deleted; a failed `bootout` fails
+  the install); changing it back installs pi-env's own again and leaves the app's job to the app.
 
 ## Enrollment
 

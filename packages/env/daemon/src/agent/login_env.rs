@@ -3,6 +3,7 @@
 //! therefore runs the login shell once at startup, `$SHELL -l -c 'env -0'`, and takes its environment as its own.
 
 use std::io::Read;
+use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
@@ -62,11 +63,21 @@ fn login_shell() -> String {
 /// The login shell's output, read until it ends, or until the shell exited and EXIT_GRACE passed, or TIMEOUT: a
 /// background job the login files started may hold stdout open forever.
 fn capture(shell: &str) -> Result<Vec<(String, String)>, String> {
-    let mut child = Command::new(shell)
+    let mut command = Command::new(shell);
+    command
         .args(["-l", "-c", &format!("printf '%s' {MARKER}; env -0")])
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
+        .stderr(Stdio::null());
+    // SAFETY: only an async-signal-safe call between fork and exec. The agent blocks its stop signals for the thread
+    // that waits on them; the shell would inherit that.
+    unsafe {
+        command.pre_exec(|| {
+            crate::sys::unblock_signals();
+            Ok(())
+        });
+    }
+    let mut child = command
         .spawn()
         .map_err(|error| format!("{shell}: {error}"))?;
     let mut stdout = child.stdout.take().unwrap();

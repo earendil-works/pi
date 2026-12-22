@@ -45,28 +45,20 @@ pub fn start_app(label: &str) -> Result<Installed, String> {
     platform::start_app(label)
 }
 
-/// Start the service again after a failed `install` or `uninstall` stopped it.
-pub fn restart(state: &State, record: &ServiceRecord) {
-    match record.kind.as_str() {
-        NONE => {}
-        #[cfg(target_os = "macos")]
-        APP => {
-            let _ = platform::start_app(&record.name);
-        }
-        _ => {
-            let _ = install(state, Some(&record.name));
-        }
-    }
+/// Whether `record` is a service pi-env installed itself.
+pub fn is_own(record: &ServiceRecord) -> bool {
+    record.kind != NONE && record.kind != APP
 }
 
 /// Stop the service, so its binary can be replaced; it is started again by `install`.
-pub fn stop(state: &State, record: &ServiceRecord) {
+pub fn stop(state: &State, record: &ServiceRecord) -> Result<(), String> {
     match record.kind.as_str() {
         NONE => stop_process(state),
         #[cfg(target_os = "macos")]
-        APP => platform::stop_app(record),
+        APP => return platform::stop_app(record),
         _ => platform::stop(state, record),
     }
+    Ok(())
 }
 
 /// Stop and remove the service; an app's is only stopped.
@@ -77,11 +69,7 @@ pub fn uninstall(state: &State, record: &ServiceRecord) -> Result<(), String> {
             Ok(())
         }
         #[cfg(target_os = "macos")]
-        APP => {
-            platform::stop_app(record);
-            stop_process(state);
-            Ok(())
-        }
+        APP => platform::stop_app(record),
         _ => platform::uninstall(state, record),
     }
 }
@@ -111,19 +99,20 @@ pub fn running_agent(state: &State) -> Option<u32> {
 
 /// Stop the service (if `record` names one) and any agent still running with this state, and wait up to 5 seconds
 /// for it to exit; returns the pid of the agent that ran.
-pub fn stop_agent(state: &State, record: Option<&ServiceRecord>) -> Option<u32> {
+pub fn stop_agent(state: &State, record: Option<&ServiceRecord>) -> Result<Option<u32>, String> {
     let running = running_agent(state);
     if let Some(record) = record {
-        stop(state, record);
+        stop(state, record)?;
     }
-    if running.is_some_and(alive) {
+    // An app's agent is its job's process: stopped through the job alone.
+    if running.is_some_and(alive) && record.is_none_or(|record| record.kind != APP) {
         stop_process(state);
     }
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     while running.is_some_and(alive) && std::time::Instant::now() < deadline {
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
-    running
+    Ok(running)
 }
 
 /// Instructions for `install --no-service`.
@@ -275,7 +264,7 @@ mod platform {
             kind: LAUNCHD.into(),
             name: label,
         };
-        bootout(&record.name);
+        let _ = bootout(&record.name);
         bootstrap(&plist)?;
         Ok(Installed {
             record,
@@ -285,11 +274,11 @@ mod platform {
     }
 
     pub fn stop(_state: &State, record: &ServiceRecord) {
-        bootout(&record.name);
+        let _ = bootout(&record.name);
     }
 
     pub fn uninstall(_state: &State, record: &ServiceRecord) -> Result<(), String> {
-        bootout(&record.name);
+        bootout(&record.name)?;
         match std::fs::remove_file(plist_path(&record.name)) {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.to_string()),
             _ => Ok(()),
@@ -310,17 +299,23 @@ mod platform {
 
     /// `launchctl print` of a job; `None` when the job isn't loaded.
     fn print(target: &str) -> Result<Option<String>, String> {
+        launchctl(&["print", target])
+    }
+
+    /// Run `launchctl`; its output, or `None` when the job isn't loaded in that domain.
+    fn launchctl(args: &[&str]) -> Result<Option<String>, String> {
         let output = Command::new("launchctl")
-            .args(["print", target])
+            .args(args)
             .stdin(Stdio::null())
             .output()
             .map_err(|error| format!("launchctl: {error}"))?;
         match output.status.code() {
             Some(0) => Ok(Some(String::from_utf8_lossy(&output.stdout).into_owned())),
-            // No such domain (no GUI session, as over SSH), no such job.
-            Some(112 | 113) => Ok(None),
+            // No such process, no such domain (no GUI session, as over SSH), no such job.
+            Some(3 | 112 | 113) => Ok(None),
             _ => Err(format!(
-                "launchctl print {target}: {}",
+                "launchctl {}: {}",
+                args.join(" "),
                 String::from_utf8_lossy(&output.stderr).trim()
             )),
         }
@@ -344,12 +339,9 @@ mod platform {
     }
 
     /// The agent exits 0, which the job's `KeepAlive` (`SuccessfulExit: false`) doesn't restart.
-    pub fn stop_app(record: &ServiceRecord) {
+    pub fn stop_app(record: &ServiceRecord) -> Result<(), String> {
         let [gui, _] = domains();
-        let _ = run(
-            "launchctl",
-            &["kill", "SIGTERM", &format!("{gui}/{}", record.name)],
-        );
+        launchctl(&["kill", "SIGTERM", &format!("{gui}/{}", record.name)]).map(|_| ())
     }
 
     fn plist_path(label: &str) -> PathBuf {
@@ -364,10 +356,11 @@ mod platform {
         [format!("gui/{uid}"), format!("user/{uid}")]
     }
 
-    fn bootout(label: &str) {
+    fn bootout(label: &str) -> Result<(), String> {
         for domain in domains() {
-            let _ = run("launchctl", &["bootout", &format!("{domain}/{label}")]);
+            launchctl(&["bootout", &format!("{domain}/{label}")])?;
         }
+        Ok(())
     }
 
     /// Load the agent into the GUI domain, else the user domain; a job just booted out may take a moment to go.
