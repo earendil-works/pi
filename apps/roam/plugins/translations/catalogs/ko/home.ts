@@ -51,6 +51,7 @@ export const catalog = {
 		continue: "계속",
 		radius: "Radius",
 		openAnywhere: "어디서든 이 Pi 열기",
+		openAnywhereHint: "Radius를 통해 어떤 브라우저에서든. 언제든지 끌 수 있습니다.",
 		backupsOfPi: "이 Pi의 백업",
 		on: "켜짐",
 		machines: "머신",

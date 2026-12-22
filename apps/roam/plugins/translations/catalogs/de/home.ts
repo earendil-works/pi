@@ -52,6 +52,7 @@ export const catalog = {
 		continue: "Weiter",
 		radius: "Radius",
 		openAnywhere: "Dieses Pi von überall öffnen",
+		openAnywhereHint: "Über Radius, aus jedem Browser. Du kannst es jederzeit ausschalten.",
 		backupsOfPi: "Sicherungen dieses Pi",
 		on: "An",
 		machines: "Rechner",

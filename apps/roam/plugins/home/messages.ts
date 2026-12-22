@@ -56,6 +56,7 @@ export const messages = homePlugin.messages({
 		continue: "Continue",
 		radius: "Radius",
 		openAnywhere: "Open this Pi from anywhere",
+		openAnywhereHint: "Through Radius, from any browser. You can turn it off any time.",
 		backupsOfPi: "Backups of this Pi",
 		on: "On",
 		machines: "Machines",

@@ -1,8 +1,8 @@
 // The act right after a provider connected in the first run (`ConnectedAct`), before Session defaults: Global's model
 // providers as rows in the order they came (the one just connected on top, any added since under it: its mark, its
-// name, how many models it offers); Add
-// more providers (All model providers' add sheet over the act, only for whoever may make one) and Continue on to
-// Session defaults.
+// name, how many models it offers); once the Pi is signed in to Radius, the ask to open this Pi from anywhere (its
+// remote access, `RemoteOffer`); Add more providers (All model providers' add sheet over the act, only for whoever may
+// make one) and Continue on to Session defaults.
 
 import { Button } from "@earendil-works/elanor-react";
 import type { ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
@@ -14,6 +14,7 @@ import { useMakesProviders } from "./defaults-act.tsx";
 import type { GlobalThing } from "./global-things.ts";
 import { messages } from "./messages.ts";
 import { ProviderList } from "./models-act.tsx";
+import { RemoteOffer } from "./radius-rows.tsx";
 import rows from "./value-rows.module.css";
 
 /** The act (see the file's head). */
@@ -37,6 +38,7 @@ export function ConnectedAct({
 			<div className={rows.rows} data-home-connected="">
 				<ProviderList pi={pi} providers={shown} />
 			</div>
+			<RemoteOffer pi={pi} />
 			<div className={styles.actions}>
 				{maker ? (
 					<Button data-home-add-providers="" hierarchy="secondary" onClick={() => setAdding(true)}>

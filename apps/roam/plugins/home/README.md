@@ -13,7 +13,9 @@ apps and the Pi's models, laid out as the first run left them. It is the Pi's de
 - **The first run**: one screen, the choice open from the start: the app tiles (Coding, Show me around), Coding
   asking, Global's things around an empty slot and the model provider choice beside them (Radius and OpenRouter first,
   then the common providers and All model providers); a signed-in provider's mark flies into the slot, Global's things
-  come in, and Connected lists Global's model providers (Add more providers, for whoever may make one, and Continue);
+  come in, and Connected lists Global's model providers (Add more providers, for whoever may make one, and Continue),
+  and once the Pi is signed in to Radius asks to open this Pi from anywhere (Radius's remote access, a switch, off:
+  a sign-in leaves it off, as it opens the Pi to the owner's Radius account);
   its Continue shows Session defaults, which takes the model new sessions start with (Continue, or the other tile's way
   beside it).
   The floor's last row may end short, Session defaults right under the slot, and shows Radius as its model provider only

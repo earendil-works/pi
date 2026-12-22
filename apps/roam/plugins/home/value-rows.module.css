@@ -1,6 +1,6 @@
 /* Home's value rows (radius-rows.tsx, models-act.tsx, provider-choice.tsx): a list under a rule, each at least 3rem,
- * its mark in a 1.75rem square, its detail below the title or a short status at the end. Only a button takes the
- * ghost fill: the whole row for navigation. */
+ * its mark in a 1.75rem square, its detail below the title or a short status or a switch at the end. Only a button
+ * takes the ghost fill: the whole row for navigation. */
 
 .rows {
 	display: flex;
@@ -44,6 +44,12 @@ button.row {
 
 button.row:enabled {
 	cursor: pointer;
+}
+
+/* A switch's row is its label (radius-rows.tsx): a press anywhere on it turns the switch. */
+label.row {
+	cursor: pointer;
+	-webkit-tap-highlight-color: transparent;
 }
 
 @media (hover: hover) {
