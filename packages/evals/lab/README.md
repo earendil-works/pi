@@ -67,6 +67,31 @@ Use made-up data (an org, a repository) so the answer cannot come from the model
 | `invoices` | the evals package's paged-invoices task among 42 servers plus `billing` |
 | `invoices-direct` | four accounts' paged invoices, with the billing tool offered directly and from scripts |
 | `checksums` | 16 files in `./dist` against a manifest only scripts reach; hashes through `bash`, offered directly |
+| `radius-web-search` | a SealQA question through Radius's `tools_webSearch_run` as served today |
+| `radius-web-search-flat` | the same with top-level arguments, nothing required |
+| `radius-web-search-proposed`, `-proposed-no-extract`, `-proposed-short-excerpts` | the same through a proposed contract and two ablations of it (`CONTRACTS` in `web-search/radius-web.ts`) |
+
+The web-search scenarios differ from the others on purpose:
+
+- Their questions are real web facts, since finding them is what they measure: 12 from SealQA
+  (`web-search/questions.json`; `vtllms/sealqa` on Hugging Face, Apache-2.0). Some golds date from 2025 and the web
+  has moved since.
+- Their fake Radius answers from Radius's search provider, Parallel, directly (live Search and Extract APIs,
+  `PARALLEL_API_KEY`), so runs cost Parallel credits as well as model tokens. Every variant builds the same kind
+  of search (objective, queries, mode `fast`, `max_results`); the variants differ in what the model is offered and in how
+  excerpts come back. The gateway's fetch policy and excerpt budgets are not modeled.
+- They keep `bash`, because today's search tool tells the model to `curl` result pages.
+
+`LAB_ITEM` picks the question; tag runs with it:
+
+```sh
+LAB_ITEM=sealhard-62 node lab.ts run radius-web-search --reps 4 --tag sealhard-62
+LAB_ITEM=sealhard-62 node lab.ts run radius-web-search-proposed --reps 4 --tag sealhard-62
+```
+
+The check compares the last line starting with `ANSWER:` with the gold: numbers by value (currency and grouping
+ignored), names by their words. It misses negations and paraphrases; read the answers (`show`), or use a judge, before
+trusting a difference. A run whose line shows `scripts=0` and no `calls` searched nothing and answered from memory.
 
 `direct` in a scenario offers fake tools to the model directly (exposure `direct`) as well as to scripts; `files` are
 written into the run's working directory. What the model reads about calling directly offered tools from scripts is
