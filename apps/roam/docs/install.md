@@ -164,10 +164,11 @@ the current one"; dl still takes both.
 ## dl.earendil.com
 
 dl (`src/dl/` in the earendil-pkg repository, its README's "Pi Roam manifests") registers `pi-roam` with the channels
-`nightly` and `stable`, published only by `pi-roam-mac-release.yml` on main from a job of the GitHub environment of
-the Mac app's variant of that channel, as that variant's own app is: `nightly` from `pi-roam-mac-dev-release`, the dev
-app's, `stable` from `pi-roam-mac-release`, the public app's, whose reviewers approve the job. A feed named `*.json` is a manifest,
-published through the path the XML feeds take (newest run wins, listed files never change). A publish is refused unless:
+`nightly` and `stable`, published only by `pi-roam-mac-release.yml` on main from a job of the GitHub environment of the
+Mac app's variant of that channel, as that variant's own app is: `nightly` from `pi-roam-mac-dev-release`, the dev
+app's, `stable` from `pi-roam-mac-release`, the public app's, whose reviewers approve the job together with the app's
+publish. A feed named `*.json` is a manifest, published through the path the XML feeds take (newest run wins, listed
+files never change). A publish is refused unless:
 
 - the body is UTF-8 JSON, one object; every object has exactly its keys, none twice (`JSON.parse` keeps the last of two,
   the installer's `grep` the first);
@@ -201,8 +202,8 @@ checks by its sha256 and its entries before it unpacks it (`apps/roam-mac/script
 assembles the app's runtime from the tar (`apps/roam-mac/scripts/payload.sh`: the Pi Roam piece, the darwin-arm64 Node
 piece and every pi-env piece, each checked against the manifest, the Pi Roam piece's links replaced by what they name);
 for the nightly and stable channels, when its `plan` job says the run publishes (main, `ci.yml` passed, newer than the
-channel's: `apps/roam-mac/scripts/channel.sh`'s rule) and the app's and the release scripts' tests passed too,
-`publish-cli` runs step 3.
+channel's: `apps/roam-mac/scripts/channel.sh`'s rule) and the app's and the release scripts' tests and the signed app's
+`verify` passed too, `publish-cli` runs step 3.
 
 1. `npm run pieces:roam:local -- --out <dir>` (`scripts/install-pieces.ts`) writes the pieces and the manifest into a
    folder laid out as the channel (`manifest.json`, `files/<file>`):
@@ -230,8 +231,10 @@ channel's: `apps/roam-mac/scripts/channel.sh`'s rule) and the app's and the rele
    token for dl, and checks that dl serves the manifest byte for byte. It is a job of its own in the environment of the
    channel's Mac app variant (`pi-roam-mac-dev-release` for `nightly`, `pi-roam-mac-release` for `stable`), as dl
    requires the token's `environment` claim, naming none of its secrets: an environment's secrets reach only a job that
-   names them, so the signing and Sparkle keys stay out of it. A failed signing or notarization of the app does not hold
-   back the pieces, nor the reverse.
+   names them, so the Sparkle key stays out of it (the signing keys are in another environment). It waits for the app's
+   `verify`, so on `stable` it waits for its approval together with the app's publish and one approval releases both
+   (until the command line has a workflow of its own): a failed signing, notarization or check of the app holds back the
+   pieces, a failed publish of one does not hold back the other.
 
 ## On disk
 

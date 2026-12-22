@@ -35,17 +35,20 @@
 #                   (smoke-app.sh), its contents report (contents.sh).
 #   verify-ad-hoc   when the run does not publish: the app signed ad hoc under the same policy, its Pi, the DMG packed.
 #   publish-app     after verify: the channel's next appcast and deltas (appcast.sh), uploaded to dl (publish-app.sh).
-#   publish-cli     nightly and stable (not test), after test-app, test-scripts and build-pi-roam: the pieces and their
-#                   manifest uploaded to the same channel of dl's pi-roam (publish-cli.sh). Neither publish waits for
-#                   the other.
+#   publish-cli     nightly and stable (not test), after test-app, test-scripts, build-pi-roam and verify: the pieces
+#                   and their manifest uploaded to the same channel of dl's pi-roam (publish-cli.sh). Neither publish
+#                   waits for the other.
 #
-# Keys: sign and publish-app run in the variant's environment (DEV_ENVIRONMENT, PUBLIC_ENVIRONMENT), which deploys from
-# main only, and only when plan says the run publishes; publish-cli runs in the variant's too. sign holds the
-# certificate and the notary key, publish-app the variant's Sparkle key and GitHub's OIDC token for dl, publish-cli only
-# that token (it names none of the environment's secrets, and dl takes each pi-roam channel only from its variant's
-# environment). No other job holds a key. dl takes each variant's channels only from this file on main in the variant's environment: dl's
-# config (earendil-pkg's src/dl/config.ts) names this file and each variant's environment, so renaming either changes
-# it there too. apps/roam-mac/scripts/release-keys.sh uploads the keys.
+# Keys: only sign, publish-app and publish-cli hold one, and only when plan says the run publishes; each runs in an
+# environment that deploys from main only. sign runs in the signing environment (SIGNING_ENVIRONMENT, no reviewers: a
+# signed build reaches no one until it is published), which holds the certificate and the notary key of both variants.
+# publish-app and publish-cli run in the variant's environment (DEV_ENVIRONMENT, PUBLIC_ENVIRONMENT, the public one
+# with required reviewers): publish-app holds the variant's Sparkle key and GitHub's OIDC token for dl, publish-cli only
+# that token (it names none of the environment's secrets). GitHub asks for an approval per job of a protected
+# environment, and approves every job waiting for that environment at once: both wait for verify, so a stable run asks
+# once, right before it publishes. dl takes each variant's channels, and each pi-roam channel, only from this file on
+# main in the variant's environment: dl's config (earendil-pkg's src/dl/config.ts) names this file and each variant's
+# environment, so renaming either changes it there too. apps/roam-mac/scripts/release-keys.sh uploads the keys.
 #
 # A run of any other ref builds, tests and checks the app the same way, signed ad hoc: `gh workflow run
 # pi-roam-mac-release.yml --ref <branch or tag>`. Pull requests and pushes can be added as triggers (`pull_request` and
@@ -99,10 +102,12 @@ env:
   # The command-line install's app on dl.earendil.com: the channels nightly and stable, each with its feed
   # <channel>/manifest.json and its files <channel>/files/ (apps/roam/docs/install.md).
   DL_ROAM: https://dl.earendil.com/pi-roam
+  # The GitHub environment of the certificate and the notary key, both variants', which sign runs in.
+  SIGNING_ENVIRONMENT: pi-roam-mac-signing
   # Each variant's app on dl (also its Sparkle key's keychain account, release-keys.sh), the GitHub environment of its
-  # keys, and the public half of its Sparkle key, which its apps trust (ERNDL-1383). A key not made yet is a
-  # placeholder, which fails plan for a run that would publish; new keys rotate in with one build that carries the new
-  # public key while still signed with the old one.
+  # Sparkle key, which its publishing jobs run in, and the public half of its Sparkle key, which its apps trust
+  # (ERNDL-1383). A key not made yet is a placeholder, which fails plan for a run that would publish; new keys rotate in
+  # with one build that carries the new public key while still signed with the old one.
   DEV_DL_APP: pi-roam-mac-dev
   DEV_ENVIRONMENT: pi-roam-mac-dev-release
   DEV_SPARKLE_PUBLIC_KEY: /rnLd1LHVu9oVlTPhqJVh6JFGEqmXDrceoiU2ZpAA6Y=
@@ -136,6 +141,7 @@ jobs:
       file: ${{ steps.plan.outputs.file }}
       dl-app: ${{ steps.plan.outputs.dl-app }}
       environment: ${{ steps.plan.outputs.environment }}
+      signing-environment: ${{ steps.plan.outputs.signing-environment }}
       channel-url: ${{ steps.plan.outputs.channel-url }}
       feed: ${{ steps.plan.outputs.feed }}
       public-key: ${{ steps.plan.outputs.public-key }}
@@ -257,6 +263,7 @@ jobs:
               echo "publish=true"
               echo "dl-app=$dl_app"
               echo "environment=$environment"
+              echo "signing-environment=$SIGNING_ENVIRONMENT"
               echo "channel-url=$channel_url"
               echo "feed=$channel_url/appcast.xml"
               echo "public-key=$public_key"
@@ -597,7 +604,8 @@ jobs:
     needs: [plan, test-app, test-scripts, build-app]
     if: needs.plan.outputs.publish == 'true'
     runs-on: xcode-27
-    environment: ${{ needs.plan.outputs.environment }}
+    # Through plan: a job's `environment` cannot read the workflow's `env`.
+    environment: ${{ needs.plan.outputs.signing-environment }}
     timeout-minutes: 45
     permissions:
       contents: read
@@ -907,13 +915,15 @@ jobs:
         run: ./scripts/publish-app.sh "$RUNNER_TEMP/appcast" "$FEED" "$SHA"
 
   publish-cli:
-    needs: [plan, test-app, test-scripts, build-pi-roam]
+    # verify, though the pieces are not the app: so on a stable run this job waits for its approval together with
+    # publish-app, and one approval releases both. Until the command line has a workflow of its own.
+    needs: [plan, test-app, test-scripts, build-pi-roam, verify]
     # dl's pi-roam has no test channel: a test run tries the app's publish only.
     if: >-
       needs.plan.outputs.publish == 'true' &&
       (needs.plan.outputs.channel == 'nightly' || needs.plan.outputs.channel == 'stable')
     runs-on: ubuntu-latest
-    # The variant's, as sign's: nightly's is the dev app's (DEV_ENVIRONMENT), stable's the public app's
+    # The variant's, as publish-app's: nightly's is the dev app's (DEV_ENVIRONMENT), stable's the public app's
     # (PUBLIC_ENVIRONMENT, with its reviewers), which dl takes each pi-roam channel from.
     environment: ${{ needs.plan.outputs.environment }}
     # As publish-app's.

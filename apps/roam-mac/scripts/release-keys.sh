@@ -1,48 +1,51 @@
 #!/bin/bash
-# Uploads the release's keys as secrets of a variant's GitHub environment (apps/roam-mac/README.md, "Variants"), which
-# pi-roam-mac-release.yml's `sign` and `publish-app` jobs run in for that variant: the Developer ID Application
-# certificate with its private key (codesign) and the App Store Connect API key (notarytool), the same in both
-# variants' environments, and the variant's own Sparkle key (the appcast and the DMG's update signature). Each key is
-# checked against what the workflow trusts before anything is uploaded: the certificate against its RELEASE_TEAM and
-# RELEASE_IDENTITY and Apple's Developer ID G2 intermediate, the Sparkle key against the variant's
-# <VARIANT>_SPARKLE_PUBLIC_KEY, the notary key by notarytool itself. The variant's environment, its app on dl (which
-# names its Sparkle key's keychain account) and its Sparkle public key are the workflow's <VARIANT>_ENVIRONMENT,
-# <VARIANT>_DL_APP and <VARIANT>_SPARKLE_PUBLIC_KEY.
+# Uploads the release's keys as secrets of pi-roam-mac-release.yml's GitHub environments (apps/roam-mac/README.md,
+# "CI"): the signing environment, which its `sign` job runs in, holds the Developer ID Application certificate with its
+# private key (codesign) and the App Store Connect API key (notarytool), once for both variants; each variant's
+# environment (apps/roam-mac/README.md, "Variants"), which its publishing jobs run in, holds its own Sparkle key (the
+# appcast and the DMG's update signature). Each key is checked against what the workflow trusts before anything is
+# uploaded: the certificate against its RELEASE_TEAM and RELEASE_IDENTITY and Apple's Developer ID G2 intermediate, the
+# Sparkle key against the variant's <VARIANT>_SPARKLE_PUBLIC_KEY, the notary key by notarytool itself. The environments
+# are the workflow's SIGNING_ENVIRONMENT and <VARIANT>_ENVIRONMENT; a variant's app on dl (<VARIANT>_DL_APP) names its
+# Sparkle key's keychain account.
 #
 # Run it yourself in a terminal, never through an agent: no key reaches stdout. Keys go from files and keychain items
 # straight into `gh secret set`, which encrypts them on this machine before the upload; the files it makes on the way
 # are in a private temporary folder, removed when it ends (the pending signing key alone waits in your home). Run it
 # from any folder: file arguments are read from where you are.
 #
-#   ./scripts/release-keys.sh <variant> <command>, the variant dev or public, the commands:
+#   ./scripts/release-keys.sh signing <command>, for the signing environment:
 #
-#   create-environment                    create the variant's GitHub environment (deployments from main only; the
-#                                         public one with you as a required reviewer)
-#   request-certificate                   make a signing key and its CSR, to upload to Apple (one for both variants)
-#   upload-certificate <file.cer>         check Apple's certificate for that key, upload both to the variant's
-#                                         environment
+#   create-environment                    create it (deployments from main only, no reviewers)
+#   request-certificate                   make a signing key and its CSR, to upload to Apple
+#   upload-certificate <file.cer>         check Apple's certificate for that key, upload both
 #   upload-keychain-certificate           upload the team's existing identity from your login keychain instead, as
 #                                         upload-certificate checks it (macOS asks you to allow the keychain's export,
 #                                         once for each private key in it)
 #   upload-notary-key <AuthKey_ID.p8> <issuer ID>
 #                                         check an App Store Connect API key with Apple, upload it
-#   make-sparkle-key                      make the variant's Sparkle key pair in your login keychain, upload its
-#                                         private key, print its public key (once, for a variant with no key yet)
-#   upload-sparkle-key                    upload the variant's Sparkle key in your login keychain (never makes one)
 #   status                                the environment's reviewers and branch policy, and which secrets are
 #                                         uploaded and when (never their values)
 #
-# upload-certificate and upload-notary-key run once per variant with the same files: the pending signing key stays
-# until the certificate went to both variants' environments. The first upload-certificate also imports the identity
-# into your login keychain (your backup, and local release signing through apps/roam-mac/.env) and warns unless local
-# signing then finds exactly that one identity; the second deletes the pending key.
+#   ./scripts/release-keys.sh <variant> <command>, the variant dev or public, for its environment:
+#
+#   create-environment                    create it (deployments from main only; the public one with you as a required
+#                                         reviewer)
+#   make-sparkle-key                      make the variant's Sparkle key pair in your login keychain, upload its
+#                                         private key, print its public key (once, for a variant with no key yet)
+#   upload-sparkle-key                    upload the variant's Sparkle key in your login keychain (never makes one)
+#   status                                as for signing
+#
+# A command of the other kind is refused, so no key goes to an environment that does not use it. upload-certificate
+# also imports the identity into your login keychain (your backup, and local release signing through
+# apps/roam-mac/.env), warns unless local signing then finds exactly that one identity, and deletes the pending key.
 #
 # Needs `gh`, signed in with admin rights on the repository; REPO names another repository (default earendil-works/pi).
 set -euo pipefail
 unset CDPATH
-usage="usage: release-keys.sh dev|public create-environment | request-certificate | upload-certificate <file.cer>
-       | upload-keychain-certificate | upload-notary-key <AuthKey_ID.p8> <issuer ID> | make-sparkle-key
-       | upload-sparkle-key | status"
+usage="usage: release-keys.sh signing create-environment | request-certificate | upload-certificate <file.cer>
+         | upload-keychain-certificate | upload-notary-key <AuthKey_ID.p8> <issuer ID> | status
+       release-keys.sh dev|public create-environment | make-sparkle-key | upload-sparkle-key | status"
 fail() {
 	echo "release-keys: $*" >&2
 	exit 1
@@ -54,7 +57,7 @@ app="$(cd "$(dirname "$0")/.." && pwd)"
 source "$app/scripts/signing-identity.sh"
 REPO="${REPO:-earendil-works/pi}"
 WORKFLOW="$(cd "$app/../.." && pwd)/.github/workflows/pi-roam-mac-release.yml"
-# Between request-certificate and the last upload-certificate the private key waits here, readable by you only.
+# Between request-certificate and upload-certificate the private key waits here, readable by you only.
 PENDING="$HOME/.pi-roam-certificate-request"
 GENERATE_KEYS="$app/PiKit/.build/artifacts/sparkle/Sparkle/bin/generate_keys"
 # macOS's LibreSSL: its pkcs12 writes the formats `security import` reads (below).
@@ -81,12 +84,13 @@ scratch() {
 	trap 'rm -rf "$work"' EXIT
 }
 
-# Creates the variant's environment, or sets it again, deploying from main only. The public variant's gets the
-# signed-in gh user as a required reviewer, beside those it has (added in GitHub's settings), self-review allowed so
-# one person can approve a run they started; the dev variant's has none, so its nightly runs unattended.
+# Creates the environment, or sets it again, deploying from main only. The public variant's gets the signed-in gh user
+# as a required reviewer, beside those it has (added in GitHub's settings), self-review allowed so one person can
+# approve a run they started; the dev variant's has none, so its nightly runs unattended, and the signing one none, as
+# a signed build reaches no one until a publishing job, which runs in the variant's, publishes it.
 create_environment() {
 	local branches protection="" reviewers me environments
-	if [ "$VARIANT" = public ]; then
+	if [ "$TARGET" = public ]; then
 		me="$(gh api user --jq .id)"
 		environments="$(gh api --paginate "repos/$REPO/environments" --jq '.environments[].name')"
 		reviewers="[]"
@@ -114,7 +118,7 @@ create_environment() {
 # $PENDING once both exist: a failed run leaves no key without its request.
 request_certificate() {
 	[ ! -e "$PENDING" ] ||
-		fail "$PENDING exists: a request is pending. Finish it with 'dev|public upload-certificate <file.cer>', or" \
+		fail "$PENDING exists: a request is pending. Finish it with 'signing upload-certificate <file.cer>', or" \
 			"delete it."
 	local name email request said
 	read -r -p "Your name (as on the Apple developer account): " name
@@ -132,9 +136,8 @@ request_certificate() {
 		Wrote $PENDING/request.csr (the private key stays next to it).
 		1. Open https://developer.apple.com/account/resources/certificates/add (as the team's Account Holder).
 		2. Choose "Developer ID Application", profile type "G2 Sub-CA", and upload request.csr.
-		3. Download the certificate, then upload it to both variants' environments:
-		   $0 dev upload-certificate ~/Downloads/developerID_application.cer
-		   $0 public upload-certificate ~/Downloads/developerID_application.cer
+		3. Download the certificate, then upload it:
+		   $0 signing upload-certificate ~/Downloads/developerID_application.cer
 	EOF
 }
 
@@ -166,31 +169,21 @@ upload_certificate() {
 	echo "Certificate: $identity"
 	password="$("$OPENSSL" rand -hex 24)"
 	upload_identity "$PENDING/key.pem" "" "$identity" "$password"
-
-	# Imported with the first variant's upload: a second import of the same identity fails.
-	if [ ! -e "$PENDING/uploaded-dev" ] && [ ! -e "$PENDING/uploaded-public" ]; then
-		security import "$work/identity.p12" -k "$HOME/Library/Keychains/login.keychain-db" -P "$password" \
-			-T /usr/bin/codesign >/dev/null
-		echo "  imported into your login keychain"
-		# The upload is done, so only a warning: local signing (.env) needs exactly one valid identity of the team and
-		# kind.
-		if ! said="$(DEVELOPMENT_TEAM="$team" CODE_SIGN_IDENTITY="$kind" signing_identity 2>&1)"; then
-			echo "warning: local release signing fails: ${said#signing-identity: }" >&2
-			echo "  If it found several: after a renewal the old certificate, still valid, is in your login keychain" \
-				"too; delete it in Keychain Access." >&2
-		fi
-	fi
-	touch "$PENDING/uploaded-$VARIANT"
-	if [ -e "$PENDING/uploaded-$OTHER" ]; then
-		rm -rf "$PENDING"
-		echo "  removed $PENDING"
-	else
-		echo "  $PENDING stays for the $OTHER variant: $0 $OTHER upload-certificate $cer"
+	security import "$work/identity.p12" -k "$HOME/Library/Keychains/login.keychain-db" -P "$password" \
+		-T /usr/bin/codesign >/dev/null
+	echo "  imported into your login keychain"
+	rm -rf "$PENDING"
+	echo "  removed $PENDING"
+	# The upload is done, so only a warning: local signing (.env) needs exactly one valid identity of the team and kind.
+	if ! said="$(DEVELOPMENT_TEAM="$team" CODE_SIGN_IDENTITY="$kind" signing_identity 2>&1)"; then
+		echo "warning: local release signing fails: ${said#signing-identity: }" >&2
+		echo "  If it found several: after a renewal the old certificate, still valid, is in your login keychain" \
+			"too; delete it in Keychain Access." >&2
 	fi
 }
 
 # Packs the key in file $1 (encrypted with passphrase $2, or "" for none) with $work/cert.pem and Apple's intermediate
-# ($work/ca.pem) into $work/identity.p12, named $3 and opened by password $4, and uploads both to the variant's
+# ($work/ca.pem) into $work/identity.p12, named $3 and opened by password $4, and uploads both to the signing
 # environment.
 upload_identity() {
 	# SHA1 and 3DES: `security import` rejects the newer algorithms OpenSSL 3 defaults to.
@@ -367,16 +360,27 @@ status() {
 }
 
 case "${1:-}" in
-	dev) OTHER=public ;;
-	public) OTHER=dev ;;
+	signing) ENVIRONMENT="$(workflow_setting SIGNING_ENVIRONMENT)" ;;
+	dev | public)
+		VARIANT="$1"
+		PREFIX="$(tr '[:lower:]' '[:upper:]' <<<"$VARIANT")"
+		ENVIRONMENT="$(workflow_setting "${PREFIX}_ENVIRONMENT")"
+		# The login keychain's account of the variant's Sparkle key: its app on dl.
+		SPARKLE_ACCOUNT="$(workflow_setting "${PREFIX}_DL_APP")"
+		;;
 	*) echo "$usage" >&2 && exit 1 ;;
 esac
-VARIANT="$1"
+TARGET="$1"
 shift
-PREFIX="$(tr '[:lower:]' '[:upper:]' <<<"$VARIANT")"
-ENVIRONMENT="$(workflow_setting "${PREFIX}_ENVIRONMENT")"
-# The login keychain's account of the variant's Sparkle key: its app on dl.
-SPARKLE_ACCOUNT="$(workflow_setting "${PREFIX}_DL_APP")"
+case "${1:-}" in
+	request-certificate | upload-certificate | upload-keychain-certificate | upload-notary-key)
+		[ "$TARGET" = signing ] ||
+			fail "the certificate and the notary key are the signing environment's, for both variants: $0 signing $1"
+		;;
+	make-sparkle-key | upload-sparkle-key)
+		[ "$TARGET" != signing ] || fail "a Sparkle key is its variant's environment's: $0 dev|public $1"
+		;;
+esac
 case "${1:-}:$#" in
 	create-environment:1) create_environment ;;
 	request-certificate:1) request_certificate ;;
