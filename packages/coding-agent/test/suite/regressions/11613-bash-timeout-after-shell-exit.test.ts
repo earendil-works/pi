@@ -31,9 +31,11 @@ describe.skipIf(process.platform === "win32")("issue #11613 bash timeout after t
 		const ticker = `"${process.execPath}" -e "setInterval(() => console.log('tick'), 20)"`;
 		const message = await runExpectingTimeout(`${ticker} & sleep 0.2; echo boom >&2; exit 3`, 1);
 		expect(message).toContain("boom");
-		expect(message).toMatch(
-			/Command timed out after 1 seconds\. The shell exited with code 3 after 0\.\d seconds, but background processes it started kept writing output until the timeout\.$/,
-		);
+		// A loaded runner may start the shell late, so its run time is only bounded below.
+		const afterSeconds = message.match(
+			/Command timed out after 1 seconds\. The shell exited with code 3 after ([\d.]+) seconds, but background processes it started kept writing output until the timeout\.$/,
+		)?.[1];
+		expect(Number(afterSeconds)).toBeGreaterThanOrEqual(0.2);
 	});
 
 	it("keeps the plain timeout message when the shell was still running at the deadline", async () => {

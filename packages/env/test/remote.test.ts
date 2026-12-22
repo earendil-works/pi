@@ -149,6 +149,20 @@ describe("RemoteExecutionEnv", () => {
 		expect(Date.now() - started).toBeLessThan(3000);
 	});
 
+	// #11613. Unix only, as for NodeExecutionEnv: the shell is `sh -c`, which Windows has as Git Bash at best.
+	it.skipIf(process.platform === "win32")(
+		"gives the exit code and run time of a command that exited before a timeout its background output reached",
+		async () => {
+			const { env } = environment();
+			const ticker = `"${process.execPath}" -e "setInterval(() => console.log('tick'), 20)"`;
+			const result = await env.exec(`${ticker} & sleep 0.2; exit 3`, { timeout: 1 }, context);
+			expect(result).toMatchObject({ ok: false, error: { code: "timeout", exited: { exitCode: 3 } } });
+			const afterMs = result.ok ? undefined : result.error.exited?.afterMs;
+			expect(afterMs).toBeGreaterThanOrEqual(200);
+			expect(afterMs).toBeLessThan(1000);
+		},
+	);
+
 	// #12704: Git Bash cuts quoted arguments after about 8 KB and splits unquoted ones at newlines.
 	it("runs shell commands in full that Git Bash would cut or split as an argument", async () => {
 		const { env } = environment();

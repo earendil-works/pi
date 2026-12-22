@@ -142,12 +142,14 @@ export function createLocalShellOperations(shellName: string, resolveShellConfig
 					windowsHide: true,
 				},
 			);
+			// The shell runs once spawn() returns: its run time and the deadline count from here, not from after the
+			// setup below, and not the work of spawn() itself.
+			const startedAt = performance.now();
 			if (commandFromStdin) {
 				child.stdin?.on("error", () => {});
 				child.stdin?.end(command);
 			}
 			if (child.pid) trackDetachedChildPid(child.pid);
-			const startedAt = performance.now();
 			let shellExitedAfterMs: number | undefined;
 			child.once("exit", () => {
 				shellExitedAfterMs = performance.now() - startedAt;
@@ -162,13 +164,16 @@ export function createLocalShellOperations(shellName: string, resolveShellConfig
 			try {
 				// Set timeout if provided.
 				if (timeoutMs !== undefined) {
-					timeoutHandle = setTimeout(() => {
-						timedOut = true;
-						exitedBeforeDeadlineAfterMs = shellExitedAfterMs;
-						// Also when the shell already exited: on Unix the group kill still reaches background
-						// processes holding the pipes. Windows cannot find them once the shell pid is gone.
-						if (child.pid) killProcessTree(child.pid);
-					}, timeoutMs);
+					timeoutHandle = setTimeout(
+						() => {
+							timedOut = true;
+							exitedBeforeDeadlineAfterMs = shellExitedAfterMs;
+							// Also when the shell already exited: on Unix the group kill still reaches background
+							// processes holding the pipes. Windows cannot find them once the shell pid is gone.
+							if (child.pid) killProcessTree(child.pid);
+						},
+						timeoutMs - (performance.now() - startedAt),
+					);
 				}
 				// Stream stdout and stderr.
 				child.stdout?.on("data", onData);

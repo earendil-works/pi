@@ -417,6 +417,9 @@ pub fn run(
     };
     let (mut child, group) = sys::spawn(&program, &args, &launch, stdin)
         .map_err(|error| Failure::new("spawn_error", error.to_string()))?;
+    // The process runs once the spawn returns: its run time and the deadline count from here, not from after the setup
+    // below (writing the command to its stdin may wait for it to read), and not the work of the spawn itself.
+    let started = Instant::now();
     if let (Some(command), Some(stdin)) = (stdin_command, child.stdin.take()) {
         // Written whole before the command's output is read, as before; closing stdin ends the command's input.
         if let Ok(mut stdin) = sys::PipeWriter::new(stdin) {
@@ -424,7 +427,7 @@ pub fn run(
         }
     }
     let registered = register(groups, group);
-    let deadline = request.timeout.map(|timeout| Instant::now() + timeout);
+    let deadline = request.timeout.map(|timeout| started + timeout);
     let stop = Arc::new(AtomicBool::new(false));
     // Without a window, output is not coalesced; reading then waits for the link.
     let gate = if request.window.is_none() {
@@ -486,6 +489,8 @@ pub fn run(
     };
     let mut ended = [false, false];
     let mut status: Option<Result<ExitStatus, String>> = None;
+    // When the process exited, if before a timeout or abort: then only what it left running held the pipes.
+    let mut exited_before_interruption: Option<Duration> = None;
     let mut idle_until: Option<Instant> = None;
     let mut timed_out = false;
     let mut aborted = false;
@@ -554,6 +559,9 @@ pub fn run(
             }
             Ok(Message::Eof(stream)) => ended[stream] = true,
             Ok(Message::Exit(exit)) => {
+                if !timed_out && !aborted {
+                    exited_before_interruption = Some(started.elapsed());
+                }
                 status = Some(Ok(exit));
                 idle_until = Some(Instant::now() + EXIT_STDIO_GRACE);
             }
@@ -586,15 +594,23 @@ pub fn run(
         deliver(pending);
     }
     let spill_path = spill.as_ref().and_then(|spill| spill.path.clone());
-    let with_spill = |failure: Failure| match &spill_path {
-        Some(path) => failure.extra(json!({ "spillPath": path })),
-        None => failure,
+    // A timeout or abort carries the spill file and, when the process had exited before it, its exit code and run time.
+    let interrupted = |code: &str| {
+        let mut extra = json!({});
+        if let Some(path) = &spill_path {
+            extra["spillPath"] = json!(path);
+        }
+        if let (Some(after), Some(Ok(status))) = (exited_before_interruption, &status) {
+            extra["exitCode"] = json!(sys::exit_code(*status));
+            extra["exitedAfterMs"] = json!(after.as_millis() as u64);
+        }
+        Failure::new(code, code).extra(extra)
     };
     if timed_out {
-        return Err(with_spill(Failure::new("timeout", "timeout")));
+        return Err(interrupted("timeout"));
     }
     if aborted {
-        return Err(with_spill(Failure::new("aborted", "aborted")));
+        return Err(interrupted("aborted"));
     }
     if let Some(error) = spill.as_ref().and_then(|spill| spill.failed.clone()) {
         return Err(Failure::new(
@@ -675,6 +691,40 @@ mod tests {
         let (result, stdout) = exec(argv, &sys::tmpdir(), None, &Control::default());
         assert_eq!(result.unwrap()["exitCode"], 3);
         assert_eq!(stdout.trim(), "out");
+    }
+
+    // pi #11613: a timeout after the process exited, while what it left running kept writing, keeps its exit code.
+    #[cfg(unix)]
+    #[test]
+    fn a_timeout_after_the_process_exited_reports_its_exit_code_and_run_time() {
+        let script = "(while :; do echo tick; sleep 0.02; done) & sleep 0.2; exit 3";
+        let timeout = Some(Duration::from_secs(1));
+        let (result, _) = exec(
+            &["sh", "-c", script],
+            &sys::tmpdir(),
+            timeout,
+            &Control::default(),
+        );
+        let failure = result.unwrap_err().to_json();
+        assert_eq!(failure["code"], "timeout");
+        assert_eq!(failure["exitCode"], 3);
+        let after = failure["exitedAfterMs"].as_u64().unwrap();
+        assert!((200..1000).contains(&after), "exited after {after} ms");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_timeout_while_the_process_runs_reports_no_exit() {
+        let timeout = Some(Duration::from_millis(200));
+        let (result, _) = exec(
+            &["sleep", "5"],
+            &sys::tmpdir(),
+            timeout,
+            &Control::default(),
+        );
+        let failure = result.unwrap_err().to_json();
+        assert_eq!(failure["code"], "timeout");
+        assert!(failure.get("exitCode").is_none());
     }
 
     /// Start a program that runs for half a minute, in its group.

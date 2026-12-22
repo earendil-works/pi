@@ -1,5 +1,6 @@
 import type { Context } from "@earendil-works/chord/context";
 import { bool, num, obj, opt, type Static, str } from "@earendil-works/pi-schema";
+import type { ExecutionError } from "../env/index.ts";
 import { defineTool } from "../harness/define.ts";
 import type { ToolExecutionApi, ToolExecutionResult, ToolRegistration } from "../harness/types.ts";
 import { DEFAULT_MAX_BYTES, DEFAULT_MAX_LINES, formatLimit } from "../truncate.ts";
@@ -150,7 +151,7 @@ async function runCommand(
 	}
 	if (!result.ok) {
 		if (result.error.code === "aborted" && context.abortSignal?.aborted) throw result.error;
-		if (result.error.code === "timeout") throw new Error(`Command timed out after ${timeout} seconds`);
+		if (result.error.code === "timeout") throw new Error(timeoutMessage(timeout, result.error.exited));
 		if (result.error.code === "aborted") throw new Error("Command aborted");
 		throw result.error;
 	}
@@ -165,6 +166,17 @@ async function runCommand(
 	if (exitCode === 0) return { structuredOutput };
 	const exited = { severity: "error", code: "exit_code", message: `Command exited with code ${exitCode}` } as const;
 	return { structuredOutput, isError: true, diagnostics: [exited] };
+}
+
+/**
+ * A timeout's message. When the shell had exited before the deadline, it gives the shell's exit code, so a command that
+ * finished and failed is not taken for a slow one: only background processes kept writing to its output (pi #11613).
+ */
+function timeoutMessage(timeout: number | undefined, exited: ExecutionError["exited"]): string {
+	const timedOut = `Command timed out after ${timeout} seconds`;
+	if (exited === undefined) return timedOut;
+	const afterSeconds = Math.round(exited.afterMs / 100) / 10;
+	return `${timedOut}. The shell exited with code ${exited.exitCode} after ${afterSeconds} seconds, but background processes it started kept writing output until the timeout.`;
 }
 
 /**
