@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, withTicks } from "@earendil-works/pi-roam/v1";
-import { refused } from "@earendil-works/pi-roam/v1/testing";
+import { ids, refused } from "@earendil-works/pi-roam/v1/testing";
 import { kindServerOn } from "../../../test/things/kind-server.ts";
 import { type ModelSwitch, type ModelToolsId, ModelToolsKind } from "../contract.ts";
 import modelToolsServer, { ModelToolsStore } from "../server.ts";
@@ -33,9 +33,12 @@ async function stored(n: World, thing: ModelToolsId): Promise<readonly ModelSwit
 }
 
 let n: World;
+/** Where the tests make their own model tools: Pi has the seeded ones, one per place. */
+let s1: Awaited<ReturnType<World["workspace"]>>;
 
 beforeEach(async () => {
 	n = await world();
+	s1 = await n.workspace(ids.session("s1"));
 });
 
 afterEach(async () => {
@@ -44,14 +47,14 @@ afterEach(async () => {
 
 describe("the model tools on the server", () => {
 	it("stores a made one's switches come from its input, in the kind's order, `manage` last, each once", async () => {
-		const made = await n.thingIn(n.pi, "Tools", { disabled: ["manage", "images", "classifiers", "images"] });
+		const made = await n.thingIn(s1, "Tools", { disabled: ["manage", "images", "classifiers", "images"] });
 		assert.deepEqual(await stored(n, made), ["classifiers", "images", "manage"]);
 	});
 
 	it("flips one switch in its commit for an Editor, the rest as stored; a Viewer reads them and can't switch", async () => {
-		const tools = await n.thingIn(n.pi, "Tools", { disabled: [] });
+		const tools = await n.thingIn(s1, "Tools", { disabled: [] });
 		const kim = await n.person("Kim");
-		const answers = await n.holding(kim, n.pi, tools, (ref, ctx) => {
+		const answers = await n.holding(kim, s1, tools, (ref, ctx) => {
 			const edit = withTicks(ref, "edit")!;
 			return Promise.all([
 				edit.switchTool({ tool: "images", on: false }, ctx),
@@ -64,17 +67,17 @@ describe("the model tools on the server", () => {
 		);
 		const leo = await n.person("Leo");
 		await n.role(n.pi, n.pi, { kind: "person", person: leo.person }, "viewer");
-		await n.holding(leo, n.pi, tools, async (ref) => {
+		await n.holding(leo, s1, tools, async (ref) => {
 			assert.deepEqual(withTicks(ref, "read")?.disabled.value, ["classifiers", "images"]);
 			assert.equal(withTicks(ref, "edit"), undefined);
 		});
 	});
 
 	it("refuses a switch the kind doesn't know", async () => {
-		const tools = await n.thingIn(n.pi, "Tools", { disabled: [] });
+		const tools = await n.thingIn(s1, "Tools", { disabled: [] });
 		const kim = await n.person("Kim");
 		await refused(
-			n.holding(kim, n.pi, tools, (ref, ctx) =>
+			n.holding(kim, s1, tools, (ref, ctx) =>
 				withTicks(ref, "edit")!.switchTool({ tool: "transcribe" as never, on: false }, ctx),
 			),
 			"invalid",
@@ -83,7 +86,7 @@ describe("the model tools on the server", () => {
 	});
 
 	it("removes the row with its thing", async () => {
-		const tools = await n.thingIn(n.pi, "Tools", { disabled: ["images"] });
+		const tools = await n.thingIn(s1, "Tools", { disabled: ["images"] });
 		const store = await n.host.get(ModelToolsStore, {}, context);
 		await store.remove({ modelTools: tools }, context);
 		assert.equal(await stored(n, tools), undefined);
