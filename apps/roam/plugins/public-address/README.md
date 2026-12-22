@@ -8,7 +8,10 @@ The plugin seeds one **Public address** at Pi. Its Settings list the host names:
 Admin of Pi adds, changes and removes them (a person in Settings, an agent with `pi__public_address__address__configure`;
 a session's own agents only read them, `__config`). A change applies from the next request on. Changing or removing
 the name the page is open on asks first: the page stops working. It says nothing about TLS, DNS or the forwarding:
-those are the proxy's.
+those are the proxy's. A proxy on another machine or outside a container needs the Pi listening beyond loopback
+(`pi-roam --host 0.0.0.0`); before any host name is listed, `pi-roam --public-host <name>` admits one for that server,
+so the first sign-in works through the proxy (Pi Roam's `README.md`, also for the clear-text hop from the proxy). Its
+name shows among the names other plugins allow, and removing it here doesn't end it: a `pi-roam restart` does.
 
 The first host name is the Pi's public address (`PublicAddresses`' `host` address, as https): invite links and copied
 addresses (Copy link) open there, also from a page on localhost, unless a relay's address ranks first (Radius's,

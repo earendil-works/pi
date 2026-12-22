@@ -11,7 +11,8 @@ Safari 26.2, Firefox 147 or newer), and says so in one without it.
 pi-roam                 start the Pi's server in the background unless it runs; print its port (and, with a sign-in
                         plugin, an owner link)
 pi-roam server          run the server in the foreground
-pi-roam status          whether it runs: its port, pid, data directory, version, start time and session workers
+pi-roam status          whether it runs: its port, where it listens, pid, data directory, version, start time and
+                        session workers
 pi-roam stop            stop it; returns once it is gone (after --wait seconds, at least 1, it kills it and the workers
                         it names)
 pi-roam restart         stop, then start in the background
@@ -76,6 +77,27 @@ through a short link to the data directory, in the user's temporary folder on ma
 (without it such a data directory is refused). A Pi listens on `pi.json`'s `port` when it names one; else every Pi but
 the default takes a free port at its first start and keeps it in its data directory (`port.json`). `--port <n>` names
 the port for one start.
+
+By default a Pi listens on 127.0.0.1 alone. For a reverse proxy on another machine or outside a container, `--host 0.0.0.0` (one
+start) or `pi.json`'s `"host": "0.0.0.0"` listens on every IPv4 interface, loopback included (no IPv6 listener yet).
+The admission is the same either way: a request on another address is admitted only for a host name the Pi allows
+(Public address's, `--public-host`), never as local, so `localhost` and an IP address you didn't list are refused.
+What that means for the setup:
+
+- Pi treats those requests as https and can't tell whether TLS was used: the proxy terminates TLS and passes the
+  browser's `Host` with its port, and WebSocket upgrades (`/chord`). Caddy does both as is; nginx needs
+  `proxy_set_header Host $http_host`, `proxy_http_version 1.1` and the `Upgrade` and `Connection` headers.
+- The hop from the proxy to Pi is clear text, sign-in tokens included: keep it on a private network or a tunnel
+  (WireGuard, SSH), never across one others can read.
+- A host name is no secret and no access control: anyone who reaches the port skips the proxy and whatever it checks
+  (a login, a client certificate, a rate limit). Firewall the port to the proxy.
+
+`--public-host <name>` admits one more host name, so the first sign-in works through the proxy before any is listed:
+the start prints the owner link at `https://<name>` too. It lasts as long as the server, through the supervisor's
+restarts, until `pi-roam stop` or `pi-roam restart`; Public address's Settings show it among the other allowed names,
+and removing it there doesn't end it. Add it under Public address to keep it across starts. A start that asks a running
+Pi for a `--host` or `--public-host` it doesn't have is refused: restart it with them. `pi-roam status` says where it
+listens.
 
 **Config files** (`pi.json`, and the files plugins declare: `mcp.json`, `models.json`, `keybindings.json`) are read
 from the Pi's config folder and from the machine's device policy: `/etc/pi/<file>` then `/etc/pi/<stem>.d/*.json` on
