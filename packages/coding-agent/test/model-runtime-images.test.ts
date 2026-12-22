@@ -219,7 +219,7 @@ describe("ModelRuntime image generation", () => {
 
 		const unconfigured = await runtime.generateImages(model, context);
 		expect(unconfigured.stopReason).toBe("error");
-		expect(unconfigured.errorMessage).toContain("not configured");
+		expect(unconfigured.errorMessage).toContain("No credentials or API key found for provider: pixels");
 		expect(calls).toEqual([]);
 
 		const controller = new AbortController();

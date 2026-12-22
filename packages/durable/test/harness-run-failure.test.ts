@@ -1,6 +1,13 @@
 // `pi.live.runFailure`: why the newest run ended without an answer, as state a renderer shows (#11327).
 
-import { type FauxResponseStep, fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-ai";
+import {
+	createProvider,
+	type FauxResponseStep,
+	fauxAssistantMessage,
+	fauxText,
+	fauxToolCall,
+	type MutableModels,
+} from "@earendil-works/pi-ai";
 import {
 	type AfterFailedRun,
 	type Conversation,
@@ -58,6 +65,48 @@ describe("pi.live.runFailure", () => {
 		expect((await live(harness, root)).runFailure).toBeUndefined();
 		expect((await next.wait(context)).status).toBe("done");
 		expect(await live(harness, root)).toEqual({});
+		await harness.close(context);
+	});
+
+	it("names missing credentials when the provider has no auth", async () => {
+		const setup = chatSetup();
+		(setup.models as MutableModels).setProvider(
+			createProvider({
+				id: "unconfigured",
+				auth: { apiKey: { name: "Missing", resolve: async () => undefined } },
+				models: [
+					{
+						id: "model",
+						name: "Model",
+						api: "test-api",
+						provider: "unconfigured",
+						baseUrl: "https://example.invalid",
+						reasoning: false,
+						input: ["text"],
+						cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+						contextWindow: 1000,
+						maxTokens: 100,
+					},
+				],
+				api: {
+					stream: () => {
+						throw new Error("unexpected stream");
+					},
+					streamSimple: () => {
+						throw new Error("unexpected stream");
+					},
+				},
+			}),
+		);
+		const { harness, root } = await openChat(new MemoryStorage(), setup);
+		await root.configure({ model: { provider: "unconfigured", modelId: "model" } }, context);
+		const submission = await root.submit({ type: "input", content: "hi" }, context);
+		const settled = await submission.wait(context);
+		expect(settled).toMatchObject({
+			status: "unanswered",
+			reason: "model_error",
+			detail: "No credentials or API key found for provider: unconfigured",
+		});
 		await harness.close(context);
 	});
 

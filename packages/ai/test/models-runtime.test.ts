@@ -1389,6 +1389,14 @@ describe("Models runtime", () => {
 		expect(result.errorMessage).toContain("Unknown provider: ghost");
 	});
 
+	it("names missing credentials when a provider has no auth", async () => {
+		const models = createModels();
+		models.setProvider(testProvider({ id: "p1", auth: { apiKey: envKeyAuth(undefined) } }));
+		const result = await models.completeSimple(testModel("p1", "model-a"), context);
+		expect(result.stopReason).toBe("error");
+		expect(result.errorMessage).toBe("No credentials or API key found for provider: p1");
+	});
+
 	it("streams through the provider", async () => {
 		const models = createModels();
 		models.setProvider(testProvider({ id: "p1" }));

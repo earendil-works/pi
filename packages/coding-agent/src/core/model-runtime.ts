@@ -721,7 +721,7 @@ export class ModelRuntime implements Models {
 			env: options?.env,
 			signal: options?.signal,
 		});
-		if (!resolution) throw new ModelsError("auth", `Provider is not configured: ${model.provider}`);
+		if (!resolution) throw new ModelsError("auth", `No credentials or API key found for provider: ${model.provider}`);
 
 		const { transformHeaders, ...rawProviderOptions } = options ?? {};
 		const providerOptions = rawProviderOptions as Omit<TOptions, "transformHeaders"> & ProviderRequestOptions<TModel>;

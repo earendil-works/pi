@@ -73,7 +73,7 @@ describe("ModelRuntime classifiers", () => {
 
 		const unconfigured = await runtime.classify(jev, context);
 		expect(unconfigured.stopReason).toBe("error");
-		expect(unconfigured.errorMessage).toContain("not configured");
+		expect(unconfigured.errorMessage).toContain("No credentials or API key found for provider: typesafe");
 
 		await runtime.setRuntimeApiKey("typesafe", "sk-typesafe");
 		expect(await runtime.getAvailableOfType("classifier", "typesafe")).toEqual([jev]);

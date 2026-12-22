@@ -936,7 +936,7 @@ class ModelsImpl implements MutableModels {
 			signal: options?.signal,
 		});
 		if (!resolution) {
-			throw new ModelsError("auth", `Provider is not configured: ${model.provider}`);
+			throw new ModelsError("auth", `No credentials or API key found for provider: ${model.provider}`);
 		}
 		const auth = resolution.auth;
 
