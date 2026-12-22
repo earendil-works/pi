@@ -23,8 +23,8 @@ their own entries and tool cards.
   through `Components`. Given a session, conversation and entry, it calls `children(href)` so the caller can
   draw its own link. Coding supplies the default used by Search and the Inbox.
 - **Commands**: Stop run, Compact context…, Detail level…, and the composer's keys Send message (Enter), Queue message
-  (Alt+Enter), Send to Pi in chat mode, to people otherwise (Mod+Enter), Turn chat mode on or off (Mod+Shift+Enter)
-  and Stop the agent (Escape).
+  (Alt+Enter), Send to Pi when chat mode is on, to people when it's off (Mod+Enter), Turn chat mode on or off
+  (Mod+Shift+Enter) and Stop the agent (Escape).
 
 ## For people
 
@@ -42,8 +42,8 @@ their own entries and tool cards.
 - **Writing.** "Message Pi…": Send (Enter) steers a working agent, taken at its next step; Queue (Alt+Enter, or Send's
   menu by right click or long press) waits until its run ended.
 - **Chat mode**, each person's own, in a session's main conversation: the switch right after Attach (or
-  Mod+Shift+Enter). While on, messages go to the people here ("Message the people here… @Pi asks Pi") and show with
-  "Chat" below them; mentioning @Pi, Mod+Enter or Send's menu's Send to Pi sends one to Pi, which then also reads what
+  Mod+Shift+Enter). While on, messages go to the people here ("Message the people here, or mention @Pi…") and show
+  with "Chat" below them; mentioning @Pi, Mod+Enter or Send's menu's Send to Pi sends one to Pi, which then also reads what
   was said since it last heard. Off, Mod+Enter or Send to people sends one to the people. It starts on when someone
   else is in the session the first time you open it on a device, off when you are alone, and only you change it. Your queued messages have Edit and Cancel. `@` names
   people, things and files; `/` offers prompt templates and `/compact`. The draft is kept per device across page
@@ -69,8 +69,8 @@ their own entries and tool cards.
   compaction asked by hand at a time per conversation ("A compaction is already running"); "Nothing to compact yet"
   when there is nothing to cut.
 - Only its sender takes a queued message back; a message the run already took stays.
-- An archived subagent's composer says "Sending restores this subagent" to a reader who may archive; a send restores
-  it first.
+- An archived subagent's composer says "This subagent is archived. Sending a message restores it." to a reader who may
+  archive; a send restores it first.
 - A send carries at most 100 mentions.
 - What shows a session marks it read (its view, the coding app's frame); the transcript only reports what showed.
 - A pick and a send go out at once, unordered: a send right after a model pick may go to the previous model.

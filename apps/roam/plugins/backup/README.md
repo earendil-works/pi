@@ -28,20 +28,20 @@ up, where, how a restore works and who may manage it.
   it off; backups are coming soon, so while off the switch is read only, "Coming soon: backups can't be turned on
   yet." under it (backups already on stay on until turned off; the config files may still turn them on); **Where
   backups go** chooses a folder with the folder picker, **Back up to your Radius account** (refused while the Pi isn't
-  signed in to Radius), or **Clear**; a refusal shows under the row ("The folder ... is not
-  there now (a drive or share not connected?)", "Pi may not write in ...", "A backup may not go inside Pi's own data
-  folder."). Under the backup's name, how this Pi's own data stands ("Not backed up yet", "Uploading", "Backed up",
-  ...). Once a target is chosen, how many sessions are Backed up, Retrying, Paused and Stopped, each count opening its
-  sessions with their state, why and since when.
-  Another folder or machine is a new backup: every session is uploaded there whole. A field a config file locks is read
-  only, with the lock's words.
+  signed in to Radius), or **Clear**; a refusal shows under the row ("Can't find the folder .... Check that its drive
+  or network share is connected.", "Pi isn't allowed to write to .... Choose another folder.", "Choose a folder
+  outside Pi's own data folder."). Under the backup's name, how this Pi's own data stands ("Not backed up yet",
+  "Uploading", "Backed up", ...). Once a target is chosen, how many sessions are Backed up, Retrying, Paused and
+  Stopped, each count opening its sessions with their state, why and since when.
+  Choosing another folder or machine starts a new backup, and every session is uploaded to it in full. A field a config
+  file locks is read only, with the lock's words.
 - **Recovery key**: while backups are on, the owner sees a note to save it, with the secrets plugin's row showing it. A
   backup never holds the vault's key: restoring the logins needs the recovery key.
 - **Restore a Pi** (Home, on a new Pi only, the owner's): "Restore a Pi from its backup" with **A folder** (on one of
   the Pi's machines; **Add a machine** for a folder on a machine not added yet) or **Your Radius account** (once the
-  Pi is signed in to Radius). "Whose backup?": the old Pi's recovery key (optional: without it, you sign in to each
-  login again), then one outlined button per backup, newest first. Each shows the machine above the time of its last
-  backup and the session count. **Show** and **Hide** change only the key's visibility. **Back** returns to the source
+  Pi is signed in to Radius). "Which Pi do you want to restore?": the old Pi's recovery key (optional: without it,
+  you sign in to each login again), then one outlined button per backup, newest first. Each shows the machine above
+  the time of its last backup and the session count. **Show** and **Hide** change only the key's visibility. **Back** returns to the source
   picker even if no backups were found. Pressing a backup restores it. Pi shows how many sessions are in, offers
   **Cancel** while it pulls, and reloads the page once the restored Pi runs.
 
@@ -71,7 +71,7 @@ up, where, how a restore works and who may manage it.
 - **Only a new Pi is restored** (no session anywhere, archived ones too): a restore replaces the Pi whole. Only a
   supervised server restores (`pi-roam start`; a foreground `pi-roam server` would only stop at the restart). One
   restore at a time. Nothing runs during it: the Pi takes no change until its restart or its end. Cancel, a reload of
-  the backup plugin or the process ending stop it before it is staged, nothing changed ("this Pi is still new"); once
+  the backup plugin or the process ending stop it before it is staged, nothing changed (the Pi is still new); once
   its mark is being written nothing stops it. A restore that failed after marking the restored Pi and couldn't remove
   the mark is stuck: the Pi takes no changes, and its next start may become the restored Pi. Changes made elsewhere
   during a restore, outside the things layer (a preference, a sign-out), are not kept.

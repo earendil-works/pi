@@ -2,7 +2,7 @@
 
 import { formatNumber, formatTime, type MessagesOf, type Translation } from "@earendil-works/pi-roam/v1";
 import type { messages } from "@earendil-works/pi-roam/v1/commands";
-import { afterHan, beforeHan } from "./spacing.ts";
+import { afterHan, beforeHan, spaced } from "./spacing.ts";
 
 const RESULT_FORMATS = {
 	time: { hour: "2-digit", minute: "2-digit", hourCycle: "h23" },
@@ -52,21 +52,22 @@ export const catalog = {
 		editorResetCommand: (command: string) => `重設 ${command} 的快速鍵`,
 		editorAdd: "新增按鍵",
 		editorNewKey: "新按鍵",
-		editorRecordHint: "在鍵盤上按下按鍵，或輸入按鍵名稱（escape、mod+k s）。按 Escape 可取消。",
+		editorRecordHint: "按下按鍵，或輸入按鍵名稱（mod+k s、escape）。按下 Escape 鍵會取消。",
 		editorNotAKey: (reason: string) => `不是有效的按鍵：${reason}`,
 		editorAddShort: "新增",
 		editorCancel: "取消",
 		editorSave: "儲存",
-		editorPiProblem: (reason: string) => `此處已略過此 Pi 的 keybindings.json：${reason}`,
-		editorPolicyProblem: (reason: string) => `此處已略過裝置原則的 keybindings.json：${reason}`,
+		editorPiProblem: (reason: string) => `已略過此 Pi 的 keybindings.json：${reason}`,
+		editorPolicyProblem: (reason: string) => `已略過裝置原則的 keybindings.json：${reason}`,
 		editorYourProblem: (reason: string) => `已略過您的變更：${reason}`,
 		editorFileHeld: (path: string, problems: string) =>
 			`無法讀取 ${path}：${problems}。目前沿用其最後一次有效的按鍵設定。`,
 		editorFileUnread: (path: string, problems: string) => `無法讀取 ${path}：${problems}。`,
 		editorFileKept: (path: string) => `${path} 中有無法使用的變更；目前沿用其最後一次有效的按鍵設定。`,
-		editorPiSkipped: (path: string, command: string, reason: string) => `${path} 略過了 ${command}：${reason}`,
-		editorUnknown: "沒有外掛程式宣告此指令",
-		editorUnknownGroup: "未由任何外掛程式宣告",
+		editorPiSkipped: (path: string, command: string, reason: string) =>
+			`已略過 ${path} 中${spaced(command)}的快速鍵：${reason}`,
+		editorUnknown: "沒有外掛程式提供此指令",
+		editorUnknownGroup: "未由任何外掛程式提供",
 		editorOnly: (title: string) => `僅顯示${afterHan(title)}`,
 		editorShowAll: "顯示所有指令",
 		editorNoMatch: "沒有相符的指令。",
@@ -77,16 +78,16 @@ export const catalog = {
 		editorCopy: "複製為 JSON",
 		editorUnreadable: (reason: string) => `這不是按鍵清單：${reason}`,
 		editorImportTitle: "匯入鍵盤快速鍵",
-		editorImportNothing: "不會有任何變更。",
+		editorImportNothing: "此次匯入不會變更任何內容。",
 		editorReplace: "取代",
 		editorBackToDefaults: "恢復為預設值",
 		editorAdds: (keys: string) => `新增 ${keys}`,
 		editorRemoves: (keys: string) => `移除 ${keys}`,
 		editorWithArgs: (value: string) => `→ ${value}`,
 		editorArgs: "值",
-		editorArgsNone: "無：由指令詢問",
-		editorArgsJson: "按鍵傳給指令的值，以 JSON 表示",
-		editorArgsJsonOptional: "按鍵傳給指令的值，以 JSON 表示；留空表示無",
+		editorArgsNone: "無（由指令詢問）",
+		editorArgsJson: "按鍵傳給指令的 JSON 值。",
+		editorArgsJsonOptional: "按鍵傳給指令的 JSON 值。留空表示無。",
 		editorArgsNeeded: "此指令需要一個值",
 		editorArgsRefused: (reason: string) => `此指令不接受此值：${reason}`,
 		editorShowAllKeys: (count: number) => `顯示全部 ${formatNumber(count)} 個按鍵`,

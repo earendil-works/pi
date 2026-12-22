@@ -29,7 +29,7 @@ also gives the page its theme, language and text size.
 - **Preferences**: Theme (`pi.chrome.theme`) and Language (`pi.chrome.language`); the page's language follows the
   latter.
 - **Commands** (in the command menu): Theme, Language, Open your settings, Home, Sign out, Switch app…, Bigger text
-  (`mod+=`), Smaller text (`mod+-`), Actual text size (`mod+0`); for an owner Plugins, Apply plugin changes and Restart
+  (`mod+=`), Smaller text (`mod+-`), Reset text size (`mod+0`); for an owner Plugins, Apply plugin changes and Restart
   server.
 
 ## For people
@@ -46,7 +46,7 @@ also gives the page its theme, language and text size.
   - **Sign-ins**: every browser and device signed in as you, when each was last used; Sign out of any of them.
   - **Sign out** of this browser. Not offered in the desktop apps or the Radius shell, which keep the page signed in.
 - **Switch app**: the command menu's Switch app… or the corner button's menu moves the place shown into another app.
-- **Text size**: Bigger text, Smaller text and Actual text size scale the page as a zoom does, kept per device.
+- **Text size**: Bigger text, Smaller text and Reset text size scale the page as a zoom does, kept per device.
 - **Plugins** (owners): open them from the title bar's status link, This Pi → Plugins in Pi's Settings, the command menu or the
   corner button. The link with a left chevron names the page above: Home, Plugins or the plugin itself.
   - The link shows the first that applies: plugins failed, Device policy has a problem, Restart needed, plugins changed,

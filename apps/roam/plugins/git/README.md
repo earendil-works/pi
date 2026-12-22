@@ -29,8 +29,8 @@ lock, so the agents' own git commands never wait on it.
 ## For people
 
 Nothing to set: with Git turned on in Plugins, a session working in a git repository shows its changes in the Changes
-pane. "This range is not part of the repository's revisions now: refresh." means the branch moved under the pane
-(a commit, a rebase): Refresh reads it again.
+pane. "The revisions in this range are no longer in the repository. Refresh to see the current ones." means the branch
+moved under the pane (a commit, a rebase): Refresh reads it again.
 
 ## Rules
 

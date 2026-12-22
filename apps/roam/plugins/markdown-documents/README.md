@@ -56,7 +56,7 @@ before the send. The text may have changed since: read it before editing. Treat 
 - **Comment**: select text in the rendered document, write what you say, **Add**. Comments not sent yet are listed
   above the text, their words highlighted, and kept on this device across a reload. **Send** delivers them to the main
   agent of the session the document lives in; **Clear all** drops them. A comment whose text was deleted meanwhile says
-  "Its text was deleted." and is sent without a quote.
+  "This text was deleted from the document." and is sent without a quote.
 - In the transcript your comments show as your message: the document's chip, each quote and what you said.
 
 ## Rules
@@ -67,10 +67,10 @@ before the send. The text may have changed since: read it before editing. Treat 
 | Write | Participant | Read, and edit the text (typing, `edit`, `write`) |
 
 - A document is at most 2 MiB: an agent's edit or write, or a make's first text, that would leave it larger is refused
-  before anything is written ("The document would be larger than 2 MiB."); a person's typing is bounded the same.
+  before anything is written ("The document would be larger than 2 MiB. Shorten it and try again."); a person's typing is bounded the same.
 - Sending comments needs Send on the session's agents (Participant there), checked by the server, so Send shows for
-  every reader. Refused for a document living in no session (or seen there from above): "Comments go to the agent of
-  the session a document is in: this one is in none." A send carries 1 to 50 comments of at most 4,000 characters each;
+  every reader. Refused for a document living in no session (or seen there from above): "This document isn't in a
+  session, so there's no agent to send comments to." A send carries 1 to 50 comments of at most 4,000 characters each;
   a retried send is placed once.
 - The server reads each quote from the text itself at the send, so a comment can't put words in the document's mouth.
 

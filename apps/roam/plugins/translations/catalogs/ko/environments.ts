@@ -19,6 +19,6 @@ export const catalog = {
 		folderMissing: (path: string) => `이 머신에 ${path} 폴더가 없습니다.`,
 		notAFolder: (path: string) => `${path}은(는) 폴더가 아니라 파일입니다.`,
 		folderUnreadable: (path: string, why: string) => `${path} 폴더를 읽을 수 없습니다: ${why}`,
-		scratchUnmade: (path: string, why: string) => `임시 폴더 ${path}을(를) 만들 수 없습니다: ${why}`,
+		scratchUnmade: (path: string, why: string) => `임시 폴더 ${path}을(를) 만들지 못했습니다: ${why}`,
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

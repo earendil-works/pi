@@ -2,7 +2,7 @@
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "pi.context",
 	"title": "Context tools",
-	"description": "The agents' tools over their own context: search and read their conversation's earlier messages, and hand off to a fresh context.",
+	"description": "The agents' tools for their own context: search and read their conversation's earlier messages, and hand off to a fresh context.",
 	"icon": "history",
 	"requires": ["pi.search"]
 }

@@ -91,7 +91,7 @@ for (const [form, viewport] of [
 				await w.page.browser.wait(`document.querySelectorAll("[data-things-share-row]").length === 7`);
 				assert.equal(
 					await why(w, partyKey({ kind: "agent", session: ids.session(chat) })),
-					"Editor, set here by the system, as this place's own agents",
+					"Editor, set here by Pi for this session's agents",
 				);
 				assert.deepEqual(w.page.browser.errors, []);
 			} finally {

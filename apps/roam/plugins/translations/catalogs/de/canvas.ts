@@ -14,11 +14,11 @@ export const catalog = {
 		fullItems: (max: number) =>
 			`Dieses Board ist voll: Es fasst höchstens ${formatNumber(max)} Elemente. Radiere einige aus, um mehr hinzuzufügen.`,
 		fullPoints: (max: number) =>
-			`Dieses Board fasst keine weiteren Stiftstriche: Seine Striche haben zusammen höchstens ${formatNumber(max)} Punkte. Radiere einige Striche aus, um mehr zu zeichnen.`,
+			`Dieses Board fasst keine weiteren Stiftstriche (höchstens ${formatNumber(max)} Punkte insgesamt). Radiere einige Striche aus, um mehr zu zeichnen.`,
 		fullText: (max: number) =>
-			`Dieses Board fasst keinen weiteren Text: Seine Texte haben zusammen höchstens ${formatNumber(max)} Zeichen. Kürze oder entferne zuerst einige Texte.`,
-		textTooLong: (max: number) => `Ein Text fasst höchstens ${formatNumber(max)} Zeichen.`,
-		notText: "Nur der Wortlaut eines Textes lässt sich ändern.",
+			`Dieses Board fasst keinen weiteren Text (höchstens ${formatNumber(max)} Zeichen insgesamt). Kürze zuerst etwas Text oder radiere ihn aus.`,
+		textTooLong: (max: number) => `Text kann höchstens ${formatNumber(max)} Zeichen haben.`,
+		notText: "Nur bei Textelementen lässt sich der Text ändern.",
 		view: "Board",
 		board: "Board",
 		tools: "Werkzeuge",
@@ -73,12 +73,11 @@ export const catalog = {
 		itemMade: "Erstellt",
 		cardMadeSomething: "Etwas erstellt",
 		clearTitle: "Dieses Board leeren?",
-		clearText: "Alle Elemente darauf werden für alle gelöscht.",
+		clearText: "Damit werden alle Elemente auf dem Board entfernt, für alle.",
 		clearAct: "Leeren",
-		empty: "Zeichne mit dem Stift oder schreibe einen Text.",
+		empty: "Zeichne mit dem Stift oder füge Text hinzu.",
 		viewOnly: "Du kannst dieses Board ansehen, aber nicht darauf zeichnen.",
-		noSession:
-			"Eine Auswahl auf einem Board geht an den Agenten der Sitzung, in der das Board liegt: Dieses liegt in keiner.",
+		noSession: "Dieses Board liegt in keiner Sitzung, daher gibt es keinen Agenten, an den die Auswahl gehen kann.",
 		mayNotSend: "Du darfst dem Agenten dieser Sitzung keine Nachrichten senden.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

@@ -2,7 +2,7 @@
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "pi.auth",
 	"title": "Sign-in methods",
-	"description": "Sign-in flows with external services: attempts and their forms, and browser returns caught on Pi's own callback.",
+	"description": "Signing in to outside services such as model providers, MCP servers and Radius: the sign-in form, and the browser's return to Pi.",
 	"icon": "key",
 	"requires": ["pi.secrets"]
 }

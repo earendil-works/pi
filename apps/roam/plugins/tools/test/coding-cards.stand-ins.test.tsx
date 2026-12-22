@@ -144,7 +144,7 @@ for (const viewport of [PHONE, DESKTOP]) {
 			const all = document.body.textContent ?? "";
 			assert.ok(!all.includes("<harness>") && !all.includes("[error]"), "no diagnostics block anywhere");
 			const [read, edit, bash] = [0, 1, 2].map(shown);
-			assert.match(read!.button, /^Read secrets\.jsonNo such file: server\/secrets\.json/, "the read's words");
+			assert.match(read!.button, /^Read secrets\.jsonserver\/secrets\.json doesn't exist\./, "the read's words");
 			// A failure without a card's word says Failed, as a step row does.
 			assert.equal(read!.end, ", Failed,  · 12ms", "Failed, and its time");
 			assert.deepEqual(read!.labels, ["Error"], "the read's error alone");

@@ -9,10 +9,10 @@ export const catalog = {
 	locale: "zh-Hant",
 	messages: {
 		kindTitle: "子 Agent",
-		hiddenLine: "此處已停用：此處及下層的 Agent 不會啟動子 Agent（已傳送的訊息仍會送達）。",
-		tickRead: "查看哪些開關已開啟",
+		hiddenLine: "此處已停用：此處及下層的 Agent 無法啟動子 Agent。已傳送的訊息仍會送達。",
+		tickRead: "查看子 Agent 是否已開啟",
 		tickUse: "啟動子 Agent 並向其傳送訊息",
-		tickEdit: "開啟或關閉開關",
+		tickEdit: "開啟或關閉子 Agent",
 		toolsNote: "Agent 會將任務的部分工作委派給子 Agent，並接收其報告。",
 		switchLabel: "啟動子 Agent 並向其傳送訊息",
 		listTitle: "子 Agent",

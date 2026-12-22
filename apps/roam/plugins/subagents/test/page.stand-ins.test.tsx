@@ -116,7 +116,9 @@ describe("subagents on the page, on stand-ins", () => {
 			const composer = `[data-subagents-pane="${reviewer}"]`;
 			await waitFor(() =>
 				assert.ok(
-					text(`${composer} [data-composer-state]`).includes("Sending restores this subagent"),
+					text(`${composer} [data-composer-state]`).includes(
+						"This subagent is archived. Sending a message restores it.",
+					),
 					"a send restores it",
 				),
 			);

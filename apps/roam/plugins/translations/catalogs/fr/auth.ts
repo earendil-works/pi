@@ -55,7 +55,7 @@ export const catalog = {
 		codeRanOut: "Le code a expiré avant votre connexion. Réessayez pour obtenir un nouveau code.",
 		clockDrift: (provider: string) =>
 			`Le code a expiré avant que ${provider} ne confirme votre connexion. Vérifiez l’horloge de ce Pi, puis réessayez de vous connecter.`,
-		declined: (provider: string) => `La connexion à ${provider} a été refusée. Réessayez de vous connecter.`,
+		declined: (provider: string) => `La connexion a été refusée sur ${provider}. Réessayez de vous connecter.`,
 		cancelled: "La connexion a été annulée.",
 		slowAnswer: (provider: string) => `${provider} a mis trop de temps à répondre. Réessayez de vous connecter.`,
 		noCodeSignIn: (provider: string) =>
@@ -69,9 +69,8 @@ export const catalog = {
 			`${provider} a répondu d’une manière que Pi ne comprend pas. Réessayez plus tard.`,
 		unreachable: (provider: string) =>
 			`Pi n’a pas pu joindre ${provider}. Vérifiez la connexion réseau de ce Pi, puis réessayez.`,
-		expired: "La connexion a pris trop de temps.",
+		expired: "La connexion a pris trop de temps. Réessayez de vous connecter.",
 		stopped: "La connexion a été interrompue. Réessayez de vous connecter.",
-		noAttempt:
-			"Cette tentative de connexion ne vous appartient pas, a déjà été utilisée ou a expiré. Réessayez de vous connecter.",
+		noAttempt: "Cette tentative de connexion n’est plus valide. Réessayez de vous connecter.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

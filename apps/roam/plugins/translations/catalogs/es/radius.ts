@@ -24,7 +24,7 @@ export const catalog = {
 		otherAccount: "La cuenta de Radius cambió. Vuelve a iniciar sesión.",
 		apiKey: "Inicia sesión con tu navegador o con un código; aquí no se puede usar una clave de API.",
 		signInEnded: "Ese inicio de sesión ya se usó o terminó. Vuelve a iniciar sesión.",
-		otherGateway: "Radius cambió para este Pi. Vuelve a iniciar sesión.",
+		otherGateway: "Este Pi ahora usa otra pasarela de Radius. Vuelve a iniciar sesión.",
 		signOut: "Cerrar sesión en Radius",
 		signOutTitle: "¿Cerrar la sesión de este Pi en Radius?",
 		signOutHint:
@@ -63,7 +63,7 @@ export const catalog = {
 		ownerOnlyModels: "Solo un propietario de este Pi puede activar o desactivar los modelos de Radius.",
 		modelsTitle: "Modelos",
 		modelsSignedIn: "Sesión iniciada a través de Global → Conexión con Radius",
-		modelsSignedOut: "Falta iniciar sesión en Global → Conexión con Radius",
+		modelsSignedOut: "Sesión no iniciada. Inicia sesión en Global → Conexión con Radius",
 		modelsSignIn:
 			"Los modelos de Radius usan el inicio de sesión de este Pi: inicia sesión en Global → Conexión con Radius.",
 		modelsOff: "Los modelos de Radius están desactivados para este Pi.",
@@ -92,7 +92,7 @@ export const catalog = {
 		addToPi: "Añadir a Pi",
 		addMachine: "Añadir un equipo",
 		addHint:
-			"Ejecuta uno de estos comandos en el equipo que quieres añadir. Instala el agente de Radius (pi-env), que conecta el equipo con Radius. Después aparece aquí entre tus equipos, y en Pi automáticamente mientras el interruptor esté activado.",
+			"Ejecuta uno de estos comandos en el equipo que quieres añadir. Instala el agente de Radius (pi-env), que conecta el equipo con Radius. Después aparece aquí entre tus equipos, y en Pi automáticamente mientras «Mostrar mis equipos de Radius en Pi» esté activado.",
 		asking: "Pidiendo un código a Radius…",
 		expires: (at: string) => `El código sirve una sola vez, hasta el ${formatTime(at, MOMENT)}.`,
 		shell: "macOS y Linux",
@@ -112,8 +112,8 @@ export const catalog = {
 			"Radius olvida el equipo y desconecta su agente. Ningún Pi accede a él hasta que se vuelva a añadir. Si la sincronización de equipos está activada, Pi también lo quita aquí.",
 		removeConfirm: "Quitar",
 		removed: "Quitado de Radius.",
-		notListed: "Este equipo ya no es uno de los tuyos en Radius.",
-		isThisDevice: "Este equipo es este dispositivo. Está en Pi como Este dispositivo.",
+		notListed: "Este equipo ya no está en tu cuenta de Radius.",
+		isThisDevice: "Este equipo es en el que se ejecuta este Pi. Ya está en Pi como Este dispositivo.",
 		thisDevice: "Este dispositivo",
 		deviceSwitch: "Añadir este dispositivo a Radius",
 		deviceHint:
@@ -124,9 +124,9 @@ export const catalog = {
 		deviceByHand: "Instalado a mano",
 		deviceVersion: (version: string) => `pi-env ${version}`,
 		deviceOther: (gateway: string) =>
-			`El agente de Radius de este dispositivo está conectado a otra cuenta de Radius o a otro Radius (${gateway}). Reemplázalo para usar la cuenta de este Pi.`,
+			`El agente de Radius de este dispositivo está conectado a otra cuenta de Radius o a otra pasarela de Radius (${gateway}). Reemplázalo para usar la cuenta de este Pi.`,
 		deviceOtherNamed: (name: string, gateway: string) =>
-			`El agente de Radius de este dispositivo está conectado como «${name}» a otra cuenta de Radius o a otro Radius (${gateway}). Reemplázalo para usar la cuenta de este Pi.`,
+			`El agente de Radius de este dispositivo está conectado como «${name}» a otra cuenta de Radius o a otra pasarela de Radius (${gateway}). Reemplázalo para usar la cuenta de este Pi.`,
 		deviceReplace: "Reemplazarlo con la cuenta de este Pi",
 		deviceReplaceTitle: "¿Reemplazar el agente de Radius de este dispositivo?",
 		deviceReplaceHint:
@@ -148,10 +148,10 @@ export const catalog = {
 		staleTarget: "Esta conexión con el equipo ya no es válida. Vuelve a pedir el equipo.",
 		machineOffline:
 			"El equipo no está conectado a Radius. Está apagado o en reposo, o su agente pi-env no se está ejecutando. Inícialo y vuelve a intentarlo.",
-		machineRemoved: "El equipo se quitó de Radius. Vuelve a registrarlo o elimínalo en Pi.",
+		machineRemoved: "El equipo se quitó de Radius. Vuelve a añadirlo a Radius o elimínalo en Pi.",
 		connectFailed: "No se pudo conectar con el equipo a través de Radius. Los detalles indican qué falló.",
 		remote: "Acceso remoto",
-		remoteSwitch: "Acceso remoto",
+		remoteSwitch: "Permitir el acceso remoto",
 		remoteHint:
 			"Abre este Pi a través de Radius desde cualquier navegador. Las personas con quienes lo compartes también pueden conectarse.",
 		statusLabel: "Estado",
@@ -169,9 +169,10 @@ export const catalog = {
 		remoteFailed: "Radius rechazó este Pi. Los detalles indican qué respondió.",
 		remoteNotEnabled:
 			"Radius aún no ha activado el acceso remoto para esta cuenta. Pregunta a quien administra tu Radius. Mientras tanto, este Pi sigue intentándolo.",
-		remoteTaken: "Otra copia de este Pi está en línea en Radius. Este Pi se conecta cuando la otra se desconecte.",
-		remoteRateLimited: "Este Pi intentó contactar con Radius demasiadas veces. Lo vuelve a intentar en un minuto.",
-		remoteLost: "Este Pi perdió la conexión con Radius. Lo vuelve a intentar.",
+		remoteTaken:
+			"Otra copia de este Pi está en línea en Radius. Este Pi se conectará cuando esa copia se desconecte.",
+		remoteRateLimited: "Este Pi intentó contactar con Radius demasiadas veces. Se volverá a intentar en un minuto.",
+		remoteLost: "Este Pi perdió la conexión con Radius. Reconectando…",
 		remoteSignIn: "Radius",
 		forwardsSignedOut:
 			"Este Pi no ha iniciado sesión en Radius, así que no puede reenviar puertos. Un propietario puede iniciarla en Global → Conexión con Radius.",
@@ -180,7 +181,7 @@ export const catalog = {
 		noForward: "Este reenvío de puerto ya no existe.",
 		tooManyForwards: (count: number) =>
 			`Este dispositivo ya tiene ${formatNumber(count)} reenvíos de puerto. Cierra uno primero.`,
-		ownPort: (port: number) => `El puerto ${port} pertenece a este Pi. Nunca se reenvía.`,
+		ownPort: (port: number) => `El puerto ${port} lo usa este Pi y no se puede reenviar.`,
 		forwardsFailed: "No se pudo acceder a los reenvíos de puerto del equipo. Los detalles indican qué falló.",
 		machineNoForwards:
 			"El agente de Radius (pi-env) de este equipo es demasiado antiguo para reenviar puertos. Actualízalo en el equipo.",

@@ -694,7 +694,7 @@ describe("All lines", () => {
 		);
 		test.mock.method(window, "IntersectionObserver", VisibleSection);
 		page.render(<ChangesPane {...PROPS} />);
-		await page.screen.findByText("No change of the text (mode or name only).");
+		await page.screen.findByText("The text didn't change, only the mode or name.");
 		await page.user.click(page.screen.getByRole("button", { name: "Collapse" }));
 		assert.ok(page.screen.queryByRole("button", { name: "All lines in a.txt" }) === null);
 		await page.user.click(page.screen.getByRole("button", { name: "Expand" }));
@@ -721,7 +721,7 @@ describe("All lines", () => {
 		const toggle = await page.screen.findByRole("button", { name: "All lines in a.txt", pressed: false });
 		await waitFor(() => assert.ok(document.querySelector('[data-vcs-line="new:2"]')));
 		await page.user.click(toggle);
-		await page.screen.findByText("This diff is too large to show whole: it ends here.");
+		await page.screen.findByText("This diff is too large to show in full. It ends here.");
 		assert.ok(document.querySelector('[data-vcs-line="new:1"]'));
 		await page.user.click(document.querySelector('[data-vcs-line="new:2"]')!);
 		await page.user.type(page.screen.getByRole("textbox", { name: "Your comment" }), "draft");

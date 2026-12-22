@@ -9,16 +9,16 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.agent-to-agent": {
 			title: "에이전트 간 통신",
 			description:
-				"세션의 메인 에이전트가 에이전트 네트워크에 있는 다른 세션의 에이전트에게 메시지를 보내고, 질문하고, 중지시키며, 자신에게 메시지를 보낸 에이전트에게 답장합니다.",
+				"세션의 메인 에이전트가 에이전트 네트워크에 있는 다른 세션의 에이전트에게 메시지를 보내고, 질문하고, 중지하며, 메시지를 보낸 에이전트에게 답장할 수 있게 합니다.",
 		},
 		"pi.auth": {
 			title: "로그인 방법",
 			description:
-				"외부 서비스와의 로그인 과정: 로그인 시도와 그 양식, 그리고 Pi 자체 콜백으로 돌아오는 브라우저 요청 처리.",
+				"모델 제공자, MCP 서버, Radius 같은 외부 서비스 로그인: 로그인 양식과 브라우저에서 Pi로 돌아오는 과정.",
 		},
 		"pi.backup": {
 			title: "백업",
-			description: "백업 대상, 업로드와 복원, 그리고 복원 시 복원된 Pi에 그대로 옮겨 오는 항목.",
+			description: "이 Pi의 세션과 데이터를 Pi의 머신에 있는 폴더나 Radius에 백업하고, 백업에서 새 Pi를 복원합니다.",
 		},
 		"pi.canvas": {
 			title: "캔버스",
@@ -26,7 +26,7 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.chrome": {
 			title: "페이지 프레임",
-			description: "페이지의 프레임: 앱 전환기와 타일, 플러그인 페이지, 사용자 설정, 모양과 언어.",
+			description: "앱 전환기와 타일, 플러그인 페이지, 그리고 모양과 언어 같은 각 사용자의 설정.",
 		},
 		"pi.coding": {
 			title: "코딩",
@@ -38,7 +38,8 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.control": {
 			title: "플러그인",
-			description: "소유자를 위한 플러그인 보기: 사용자와 에이전트를 위한 플러그인 상태, 적용, 다시 시작.",
+			description:
+				"소유자와 에이전트가 각 플러그인의 상태를 보고, npm, Git, 폴더에서 플러그인을 추가하고, 변경 사항을 적용하고, Pi를 다시 시작할 수 있게 합니다.",
 		},
 		"pi.context": {
 			title: "컨텍스트 도구",
@@ -48,7 +49,7 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.debug": {
 			title: "세션 정보",
 			description:
-				"세션 정보: 세션을 디버깅하기 위한 보기로, 세션의 대화, 최종 프롬프트와 도구, 각 실행의 추적, Durable 태스크와 문서, 저장 위치를 보여 줍니다.",
+				"세션을 디버깅하기 위한 보기로, 세션의 대화, 최종 프롬프트와 도구, 각 실행의 추적, Durable 태스크와 문서, 저장 위치를 보여 줍니다.",
 		},
 		"pi.docs": {
 			title: "Pi Roam 문서",
@@ -57,7 +58,8 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.environments": {
 			title: "머신",
-			description: "머신 인터페이스, 이 기기와 머신 규칙, 머신 연결, 그리고 머신에서 보내는 HTTP 요청.",
+			description:
+				"세션이 작업하는 머신(이 기기 포함): 머신을 사용할 수 있는 대상, 머신 연결, 그리고 머신에서 보내는 HTTP 요청.",
 		},
 		"pi.files": {
 			title: "파일",
@@ -65,12 +67,12 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.harness": {
 			title: "에이전트 하네스",
-			description: "세션 워커에서 실행되는 에이전트 런타임: 종류별 도구와 구성 요소, 그리고 에이전트의 항목 도구.",
+			description:
+				"세션의 에이전트를 실행하고 도구를 제공합니다. 각 종류가 추가하는 도구와 항목 및 위치를 다루는 도구입니다.",
 		},
 		"pi.home": {
 			title: "홈",
-			description:
-				"홈 앱: Pi Roam 소개, 새 Pi의 첫 실행(전역의 항목 옆에서 모델 제공자 선택), 그리고 다시 찾았을 때의 홈(앱, 전역의 항목, 모델).",
+			description: "홈 앱: 새 Pi에서는 Pi Roam 소개와 모델 제공자 선택, 그 뒤에는 앱, 전역의 항목, 모델.",
 		},
 		"pi.host-bridge": {
 			title: "데스크톱 앱 브리지",
@@ -87,7 +89,7 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.markdown-documents": {
 			title: "Markdown 문서",
 			description:
-				"에이전트와 사용자가 작성하는 Markdown 문서로, 모든 버전이 보관되며 댓글은 세션의 에이전트에게 전달됩니다.",
+				"에이전트와 사용자가 함께 실시간으로 편집하는 Markdown 문서로, 댓글은 세션의 에이전트에게 전달됩니다.",
 		},
 		"pi.mcp": {
 			title: "MCP 서버",
@@ -105,15 +107,16 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.onboarding": {
 			title: "내 Pi 만들기",
 			description:
-				"소유자를 위해 내 실제 Pi를 둘러보는 투어: 전역의 항목, 세션과 에이전트, 에이전트가 만드는 것, 그리고 휴대폰에서 여는 Pi. 홈이나 코딩의 새 세션에서 둘러보기를 눌러 시작합니다.",
+				"소유자를 위해 내 Pi를 안내하는 투어: 전역의 항목, 세션과 에이전트, 에이전트가 만드는 것, 그리고 휴대폰에서 여는 Pi. 홈의 타일에서 시작하거나 코딩의 새 세션에서 '둘러보기'를 눌러 시작하세요.",
 		},
 		"pi.ports": {
 			title: "포트 포워딩",
-			description: "포트 포워딩: 머신의 포트에서 실행 중인 프로그램에 비공개 또는 공개된 자체 주소로 접속합니다.",
+			description: "머신의 포트에서 대기 중인 프로그램에 비공개 또는 공개 전용 주소를 부여합니다.",
 		},
 		"pi.preferences": {
 			title: "환경설정",
-			description: "버전이 관리되는 개인 값과 그 컨트롤, 그리고 플러그인이 사용자 설정에 추가하는 섹션.",
+			description:
+				"테마와 언어 같은 각 사용자의 설정으로, 로그인하는 모든 브라우저에 그대로 적용됩니다. 플러그인이 설정을 더 추가할 수 있습니다.",
 		},
 		"pi.prompt": {
 			title: "프롬프트",
@@ -121,7 +124,8 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.providers": {
 			title: "모델 제공자",
-			description: "모델 제공자 인터페이스와 그 종류, 그리고 로그인 정보의 출처.",
+			description:
+				"구독이나 API 키로 Pi를 제공자의 모델에 로그인하거나, 원하는 주소의 호환 엔드포인트에 연결합니다.",
 		},
 		"pi.public-address": {
 			title: "공개 주소",
@@ -161,12 +165,13 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.subagents": {
 			title: "하위 에이전트",
-			description: "세션의 에이전트가 시작하는 하위 에이전트, 대화 기록에 표시되는 카드, 하위 에이전트로 전환하기.",
+			description:
+				"세션의 에이전트가 시작하는 하위 에이전트: 대화 기록에 표시되는 카드와 하위 에이전트의 대화로 전환하기.",
 		},
 		"pi.git": {
 			title: "Git",
 			description:
-				"버전 관리 리뷰를 위한 Git 저장소: 기본 브랜치에서 갈라진 이후 브랜치의 커밋, 커밋되지 않은 변경 사항, 그리고 그 차이.",
+				"변경 사항 창을 위해 Git 저장소를 읽습니다: 기본 브랜치에서 갈라진 이후 브랜치의 커밋, 커밋되지 않은 변경 사항, 그리고 그 차이.",
 		},
 		"pi.terminals": {
 			title: "터미널",
@@ -174,7 +179,7 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.things": {
 			title: "워크스페이스",
-			description: "항목 계층의 페이지: 설정, 공유, 추가·초대·관리·이동 대화상자, 사용자와 그룹.",
+			description: "워크스페이스와 항목의 설정 및 공유, 추가·초대·관리·이동 대화상자, 그리고 사용자와 그룹.",
 		},
 		"pi.tools": {
 			title: "코딩 도구",
@@ -187,7 +192,7 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.vcs": {
 			title: "버전 관리",
 			description:
-				"세션의 변경 사항을 리뷰로 보여 줍니다: 기본 브랜치부터 작업 사본까지의 스택, 차이, 사용자와 에이전트 사이의 댓글. 백엔드(git)는 다른 플러그인이 제공합니다.",
+				"세션의 변경 사항을 리뷰로 보여 줍니다: 기본 브랜치부터 작업 사본까지의 스택, 차이, 사용자와 에이전트 사이의 댓글. Git 같은 백엔드는 다른 플러그인이 제공합니다.",
 		},
 		"pi.translations": {
 			title: "번역",

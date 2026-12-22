@@ -10,7 +10,7 @@ export const messages = modelToolsPlugin.messages({
 		hiddenLine: "Disabled here: agents here and below get no model tools.",
 		tickRead: "See which tools are on",
 		tickUse: "Use the tools switched on",
-		tickEdit: "Switch tools on and off",
+		tickEdit: "Turn tools on or off",
 		toolsNote: "Agents use the image and classifier models available from your model providers.",
 		toolClassifiers: "Classify text and images",
 		toolClassifiersLine: "Returns a label, a score or a yes-or-no answer.",

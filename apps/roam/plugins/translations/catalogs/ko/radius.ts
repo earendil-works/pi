@@ -24,7 +24,7 @@ export const catalog = {
 		otherAccount: "Radius 계정이 바뀌었습니다. 다시 로그인하세요.",
 		apiKey: "브라우저나 코드로 로그인하세요. 여기서는 API 키를 사용할 수 없습니다.",
 		signInEnded: "이미 사용되었거나 만료된 로그인입니다. 다시 로그인하세요.",
-		otherGateway: "이 Pi의 Radius가 바뀌었습니다. 다시 로그인하세요.",
+		otherGateway: "이 Pi가 이제 다른 Radius 게이트웨이를 사용합니다. 다시 로그인하세요.",
 		signOut: "Radius에서 로그아웃",
 		signOutTitle: "이 Pi를 Radius에서 로그아웃할까요?",
 		signOutHint:
@@ -60,7 +60,7 @@ export const catalog = {
 		ownerOnlyModels: "이 Pi의 소유자만 Radius 모델을 켜거나 끌 수 있습니다.",
 		modelsTitle: "모델",
 		modelsSignedIn: "전역 → Radius 연결로 로그인됨",
-		modelsSignedOut: "전역 → Radius 연결에서 로그인 필요",
+		modelsSignedOut: "로그인 안 됨. 전역 → Radius 연결에서 로그인하세요",
 		modelsSignIn: "Radius 모델은 이 Pi의 로그인을 사용합니다. 전역 → Radius 연결에서 로그인하세요.",
 		modelsOff: "이 Pi에서는 Radius 모델이 꺼져 있습니다.",
 		accountPolicyApplying: "이 Pi의 Radius 계정에 기기 정책을 적용하는 중입니다. 잠시 후 다시 시도하세요.",
@@ -84,7 +84,7 @@ export const catalog = {
 		addToPi: "Pi에 추가",
 		addMachine: "머신 추가",
 		addHint:
-			"추가할 머신에서 다음 명령 중 하나를 실행하세요. 머신을 Radius에 연결하는 Radius 에이전트(pi-env)가 설치됩니다. 그러면 머신이 여기 내 머신 목록에 표시되고, 스위치가 켜져 있는 동안에는 Pi에도 자동으로 표시됩니다.",
+			"추가할 머신에서 다음 명령 중 하나를 실행하세요. 머신을 Radius에 연결하는 Radius 에이전트(pi-env)가 설치됩니다. 그러면 머신이 여기 내 머신 목록에 표시되고, '내 Radius 머신을 Pi에 표시'가 켜져 있는 동안에는 Pi에도 자동으로 표시됩니다.",
 		asking: "Radius에서 코드를 받는 중…",
 		expires: (at: string) => `이 코드는 ${formatTime(at, MOMENT)}까지 한 번만 사용할 수 있습니다.`,
 		shell: "macOS 및 Linux",
@@ -104,8 +104,8 @@ export const catalog = {
 			"Radius가 이 머신을 잊고 에이전트의 연결을 끊습니다. 다시 추가할 때까지 어떤 Pi도 이 머신에 연결할 수 없습니다. 머신 동기화가 켜져 있으면 Pi에서도 제거됩니다.",
 		removeConfirm: "제거",
 		removed: "Radius에서 제거했습니다.",
-		notListed: "이 머신은 지금 Radius의 내 머신에 속하지 않습니다.",
-		isThisDevice: "이 머신은 이 기기입니다. Pi에는 '이 기기'로 표시됩니다.",
+		notListed: "이 머신은 더 이상 내 Radius 계정에 없습니다.",
+		isThisDevice: "이 머신은 이 Pi가 실행되는 머신입니다. 이미 Pi에 이 기기로 표시되어 있습니다.",
 		thisDevice: "이 기기",
 		deviceSwitch: "이 기기를 Radius에 추가",
 		deviceHint:
@@ -115,9 +115,9 @@ export const catalog = {
 		deviceByHand: "직접 설치됨",
 		deviceVersion: (version: string) => `pi-env ${version}`,
 		deviceOther: (gateway: string) =>
-			`이 기기의 Radius 에이전트는 다른 Radius 계정 또는 다른 Radius(${gateway})에 연결되어 있습니다. 이 Pi의 계정을 사용하려면 교체하세요.`,
+			`이 기기의 Radius 에이전트는 다른 Radius 계정 또는 다른 Radius 게이트웨이(${gateway})에 연결되어 있습니다. 이 Pi의 계정을 사용하려면 교체하세요.`,
 		deviceOtherNamed: (name: string, gateway: string) =>
-			`이 기기의 Radius 에이전트는 '${name}'(으)로 다른 Radius 계정 또는 다른 Radius(${gateway})에 연결되어 있습니다. 이 Pi의 계정을 사용하려면 교체하세요.`,
+			`이 기기의 Radius 에이전트는 '${name}'(으)로 다른 Radius 계정 또는 다른 Radius 게이트웨이(${gateway})에 연결되어 있습니다. 이 Pi의 계정을 사용하려면 교체하세요.`,
 		deviceReplace: "이 Pi의 계정으로 교체",
 		deviceReplaceTitle: "이 기기의 Radius 에이전트를 교체할까요?",
 		deviceReplaceHint:
@@ -139,10 +139,10 @@ export const catalog = {
 		staleTarget: "이 머신 연결은 더 이상 유효하지 않습니다. 머신을 다시 요청하세요.",
 		machineOffline:
 			"머신이 Radius에 연결되어 있지 않습니다. 머신이 꺼져 있거나 절전 상태이거나, pi-env 에이전트가 실행 중이 아닙니다. 머신을 켠 뒤 다시 시도하세요.",
-		machineRemoved: "머신이 Radius에서 제거되었습니다. 다시 등록하거나 Pi에서 삭제하세요.",
+		machineRemoved: "머신이 Radius에서 제거되었습니다. Radius에 다시 추가하거나 Pi에서 삭제하세요.",
 		connectFailed: "Radius를 통해 머신에 연결하지 못했습니다. 무엇이 잘못되었는지는 세부 정보에 있습니다.",
 		remote: "원격 액세스",
-		remoteSwitch: "원격 액세스",
+		remoteSwitch: "원격 액세스 허용",
 		remoteHint: "어느 브라우저에서든 Radius를 통해 이 Pi를 엽니다. 공유한 사용자도 연결할 수 있습니다.",
 		statusLabel: "상태",
 		remoteOff: "꺼짐",
@@ -161,7 +161,7 @@ export const catalog = {
 			"Radius가 아직 이 계정의 원격 액세스를 켜지 않았습니다. Radius 관리자에게 문의하세요. 그사이 이 Pi는 계속 시도합니다.",
 		remoteTaken: "이 Pi의 다른 사본이 Radius에 온라인 상태입니다. 그 사본의 연결이 끊기면 이 Pi가 온라인이 됩니다.",
 		remoteRateLimited: "이 Pi가 Radius에 너무 자주 연결을 시도했습니다. 1분 뒤에 다시 시도합니다.",
-		remoteLost: "이 Pi와 Radius의 연결이 끊어졌습니다. 다시 시도합니다.",
+		remoteLost: "이 Pi와 Radius의 연결이 끊어졌습니다. 다시 연결하는 중…",
 		remoteSignIn: "Radius",
 		forwardsSignedOut:
 			"이 Pi는 Radius에 로그인되어 있지 않아 포트를 포워딩할 수 없습니다. 소유자가 전역 → Radius 연결에서 로그인할 수 있습니다.",
@@ -170,7 +170,7 @@ export const catalog = {
 		noForward: "이 포트 포워딩은 더 이상 없습니다.",
 		tooManyForwards: (count: number) =>
 			`이 기기에는 이미 포트 포워딩이 ${formatNumber(count)}개 있습니다. 먼저 하나를 닫으세요.`,
-		ownPort: (port: number) => `포트 ${port}은(는) 이 Pi가 직접 사용하는 포트이므로 포워딩되지 않습니다.`,
+		ownPort: (port: number) => `포트 ${port}은(는) 이 Pi가 직접 사용하므로 포워딩할 수 없습니다.`,
 		forwardsFailed: "머신의 포트 포워딩에 연결하지 못했습니다. 무엇이 잘못되었는지는 세부 정보에 있습니다.",
 		machineNoForwards:
 			"이 머신의 Radius 에이전트(pi-env)는 포트를 포워딩하기에 너무 오래되었습니다. 머신에서 업데이트하세요.",

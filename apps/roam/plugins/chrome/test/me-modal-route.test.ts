@@ -141,7 +141,7 @@ describe("the person's own modal route", { skip: BROWSER_SKIP }, () => {
 						await page.browser.wait(visible(`[data-sign-in-ask="${phone.signIn}"]`));
 						assert.match(
 							(await page.browser.evaluate<string>(QUESTION)) ?? "",
-							/Sign out Chrome · Android\?.*Last used.*It has to sign in again\..*Cancel.*Sign out/,
+							/Sign out Chrome · Android\?.*Last used.*That browser or device will have to sign in again\..*Cancel.*Sign out/,
 						);
 						await page.browser.click(`[data-sign-in-ask="${phone.signIn}"] [data-things-confirm-go]`);
 						await page.browser.wait(`document.querySelectorAll("[data-sign-in]").length === 4`);

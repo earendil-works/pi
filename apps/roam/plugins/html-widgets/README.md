@@ -97,7 +97,7 @@ In the widget's script:
   person's sign-in, which is what the sandbox keeps a widget from. Without Source, a mentioned widget's HTML is not
   given to the agents.
 - Whoever may write a widget runs code in every frame of it anyway, so `run` needs Write alone.
-- A version is at most 2 MiB ("The widget would be larger than 2 MiB."); the state at most 1 MiB, checked on what a
+- A version is at most 2 MiB ("The widget would be larger than 2 MiB. Shorten its HTML and try again."); the state at most 1 MiB, checked on what a
   change's own commit makes, and an op whose path leads to nothing refuses the whole change.
 - Errors are kept for the newest version only: each text once, the first 20, with who reported them; a new version
   clears them.

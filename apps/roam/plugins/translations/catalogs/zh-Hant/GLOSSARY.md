@@ -69,7 +69,7 @@ change. The README's "Translating" says how the work goes.
 | role | 角色 | |
 | Viewer / Participant / Editor / Admin | 檢視者 / 參與者 / 編輯者 / 管理員 | |
 | None (no role) | 無 | |
-| Kept out (a role of none that keeps someone out) | 無存取權 | not 已排除 (reads as an issue resolved) |
+| No access (a role of none that keeps someone out) | 無存取權 | not 已排除 (reads as an issue resolved) |
 | tick (one right) | 權限 | |
 | Read / Write / Use / Edit (ticks) | 讀取 / 寫入 / 使用 / 編輯 | |
 | Make / Move / Rename / Share (ticks) | 建立 / 移動 / 重新命名 / 共用 | |

@@ -127,7 +127,7 @@ describe("Add plugin", () => {
 			assert.ok(
 				document
 					.querySelector("[data-chrome-add-plugin-sheet]")
-					?.textContent?.includes("Not running everywhere yet: a build failed. Apply tries again."),
+					?.textContent?.includes("Not running everywhere yet: a build failed. Apply to try again."),
 			),
 		);
 	});

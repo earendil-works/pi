@@ -66,8 +66,8 @@ export const catalog = {
 		templatesSession: "Plantillas de esta sesión",
 		templatesNew: "Plantillas para las sesiones nuevas",
 		templatesSkipped: "Plantillas omitidas",
-		templateNameUnusable: "Su nombre no se puede escribir después de / (contiene un espacio o está vacío).",
-		templateNameCommand: (name: string) => `/${name} es un comando propio del cuadro de mensaje.`,
+		templateNameUnusable: "Su nombre contiene un espacio o está vacío, así que no se puede escribir después de /.",
+		templateNameCommand: (name: string) => `/${name} ya es un comando integrado.`,
 		argumentHint: (hint: string) => `Argumentos: ${hint}`,
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

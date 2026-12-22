@@ -39,7 +39,8 @@ export class StoreUploads {
 	#running: { readonly target: BackupTargetId; readonly uploader: BackupUploader } | undefined;
 	/**
 	 * Whether a status went out (an uploader's, or a pause): turned off, a store that said where it stood says `off`
-	 * (else its last word, "no place chosen", would stand after the owner chose one with backup off).
+	 * (else its last word, "Paused until you choose where backups go", would stand after the owner chose one with backup
+	 * off).
 	 */
 	#reported = false;
 	/**

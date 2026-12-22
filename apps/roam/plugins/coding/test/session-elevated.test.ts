@@ -43,7 +43,7 @@ for (const { name, viewport, phone } of LOOKS) {
 				await browser.wait(`document.querySelector("[data-coding-elevated]")?.dataset.codingElevated === "2"`);
 				assert.equal(
 					await browser.evaluate(`document.querySelector("[data-coding-elevated]").getAttribute("aria-label")`),
-					"The agents are Admin at 2 places",
+					"The agents are Admin in 2 places",
 				);
 				await browser.settled("[data-coding-session]");
 				await browser.screenshot(join(SHOTS, `elevated-dock-${name}.png`));
@@ -83,7 +83,7 @@ for (const { name, viewport, phone } of LOOKS) {
 				await browser.wait(`${mark}?.dataset.codingAccessElevated === "1"`);
 				assert.equal(
 					await browser.evaluate(`${mark}.getAttribute("aria-label")`),
-					"The agents are Admin at 1 place · Private",
+					"The agents are Admin in 1 place · Private",
 				);
 				await browser.settled("[data-coding-row]");
 				await browser.screenshot(join(SHOTS, `elevated-rail-${name}.png`));

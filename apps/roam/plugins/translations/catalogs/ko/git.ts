@@ -8,6 +8,6 @@ export const catalog = {
 	locale: "ko",
 	messages: {
 		failed: (words: string) => `Git 실패: ${words}`,
-		badRevision: "이 범위는 이제 저장소의 리비전에 속하지 않습니다. 새로 고침하세요.",
+		badRevision: "이 범위의 리비전이 더 이상 저장소에 없습니다. 새로 고침하여 현재 리비전을 확인하세요.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

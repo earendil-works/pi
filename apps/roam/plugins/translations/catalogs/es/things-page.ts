@@ -107,7 +107,7 @@ export const catalog = {
 		thisPi: "Este Pi",
 		ownersOnly: "solo propietarios",
 		noneFoundHere: "No hay coincidencias.",
-		topFixed: "El nivel superior de este Pi: no se puede mover ni archivar.",
+		topFixed: "Global no se puede mover ni archivar.",
 		fixedLine: "Parte de este espacio de trabajo: no se puede quitar ni mover.",
 		keptPi: (file: string) =>
 			`Establecido en el archivo ${file} de este Pi. Edita el archivo para cambiarlo o quitarlo.`,
@@ -174,10 +174,10 @@ export const catalog = {
 		roleEditor: "Editor",
 		roleAdmin: "Administrador",
 		inviteTitle: "Invitar a",
-		inviteNoteLabel: "Nombre",
+		inviteNoteLabel: "Para quién",
 		inviteNotePlaceholder: "Leo",
 		inviteNoteLine:
-			"El nombre del enlace para los administradores de aquí. Un enlace de un solo uso también se lo sugiere como nombre a la persona invitada.",
+			"Los administradores de aquí ven el enlace con este nombre. Un enlace de un solo uso también se lo sugiere como nombre a la persona nueva.",
 		inviteOptions: "Opciones",
 		inviteOptionsLine: (uses: string, valid: string) => `${uses} · válido durante ${valid}`,
 		inviteOptionsGroup: (line: string, group: string) => `${line} · al grupo ${group}`,
@@ -187,10 +187,10 @@ export const catalog = {
 		usesOne: "Un uso",
 		expiresIn: "Válido durante",
 		days: (count: number) => (count === 1 ? "1 día" : `${formatNumber(count)} días`),
-		inviteGroup: "También a un grupo",
+		inviteGroup: "Añadir también a un grupo",
 		groupNone: "Ninguno",
 		createLink: "Crear enlace",
-		inviteLinkAgain: "Su fila en «Compartir por enlace» lo vuelve a mostrar.",
+		inviteLinkAgain: "Puedes volver a mostrar este enlace desde su fila en «Compartir por enlace».",
 		inviteLinkLocal:
 			"Este enlace solo funciona en este dispositivo: este Pi no tiene una dirección a la que otros puedan acceder.",
 		inviteLink: "El enlace de invitación",
@@ -203,7 +203,7 @@ export const catalog = {
 		copyInviteLink: "Copiar enlace de invitación…",
 		inviteAs: "Copiar un enlace que invita como",
 		inviteDefaults: "usos ilimitados, válido 1 día",
-		inviteDefaultsAdmin: "una persona, válido 1 día",
+		inviteDefaultsAdmin: "un uso, válido 1 día",
 		shareOf: (name: string) => `Compartir ${name}`,
 		peopleWithAccess: "Personas con acceso",
 		shareByLink: "Compartir por enlace",
@@ -233,7 +233,7 @@ export const catalog = {
 		pickerAgentScope: "El acceso se aplica al agente principal y a los subagentes de esta sesión.",
 		clearRecipientSearch: "Borrar la búsqueda de destinatarios",
 		addAgentPrivate:
-			"Pi marca esta sesión como Privada para limitar quién puede usar el nuevo acceso de los agentes. Solo los administradores conservan el acceso heredado.",
+			"Esta sesión pasa a ser Privada, así que menos personas pueden usar el nuevo acceso de los agentes. Los roles heredados dejan de aplicarse aquí, salvo el de administrador.",
 		inviteLinkOpen: "Enlace de invitación",
 		useInheritedFrom: (role: string, place: string) => `Usar el heredado (${role} desde ${place})`,
 		useInheritedAbove: (role: string) => `Usar el heredado (${role})`,
@@ -258,17 +258,17 @@ export const catalog = {
 		takeBackElevation: "Retirar permisos de administrador",
 		byAgent: "un agente",
 		byRemoved: "una persona que ya no está",
-		bySystemOwner: "el sistema, como propietario",
-		bySystemMaker: "el sistema, como creador",
-		bySystemOwnAgents: "el sistema, como agentes propios de este lugar",
+		bySystemOwner: "Pi para un propietario",
+		bySystemMaker: "Pi para su creador",
+		bySystemOwnAgents: "Pi para los agentes de esta sesión",
 		byPlugin: (name: string) => `el complemento ${name}`,
 		privateLabel: "Privado",
-		privateHint: "Los roles heredados no llegan hasta aquí; los administradores heredados mantienen el acceso.",
-		privateTitle: "¿Hacer privado este lugar?",
+		privateHint: "Los roles heredados dejan de aplicarse aquí, salvo el de administrador.",
+		privateTitle: "¿Hacer Privado este lugar?",
 		privateLeaving: "Pierden el acceso:",
 		privateNobody: "Nadie pierde el acceso.",
 		privateAdmins: "Los administradores heredados mantienen el acceso.",
-		privateGo: "Hacer privado",
+		privateGo: "Hacer Privado",
 		openLinks: "Enlaces de invitación activos",
 		usedLinks: "Enlaces de invitación usados",
 		linkThisPlace: "este lugar",
@@ -284,8 +284,7 @@ export const catalog = {
 		linkJoins: "Añade al grupo",
 		linkCame: "Se unieron con él",
 		linkShow: "Mostrar enlace",
-		linkNotKept:
-			"Este enlace se creó antes de que los enlaces se guardaran para volver a mostrarlos. Crea uno nuevo para compartirlo otra vez.",
+		linkNotKept: "Este enlace es demasiado antiguo para volver a mostrarlo. Crea uno nuevo para compartirlo.",
 		revoke: "Revocar",
 		revokeOpen: "Revocar…",
 		revokeLink: (name: string) => `Revocar «${name}»…`,
@@ -296,11 +295,11 @@ export const catalog = {
 				? "Revocar también el acceso de 1 persona"
 				: `Revocar también el acceso de ${formatNumber(count)} personas`,
 		revokePeopleLine: (names: readonly string[]) =>
-			`Solo se retira a ${LIST.format(names)} lo que añadió este enlace: cualquier otro rol se mantiene.`,
+			`${LIST.format(names)} solo ${names.length === 1 ? "perderá" : "perderán"} el rol que les dio este enlace. Sus otros roles se mantienen.`,
 		revokePeopleGroupLine: (names: readonly string[], group: string) =>
-			`Solo se retira a ${LIST.format(names)} lo que añadió este enlace (su rol, la pertenencia a ${group}): todo lo demás se mantiene.`,
+			`${LIST.format(names)} solo ${names.length === 1 ? "perderá" : "perderán"} lo que les dio este enlace: su rol y la pertenencia a ${group}. Todo lo demás se mantiene.`,
 		revokeGoesLine: (names: readonly string[]) =>
-			`${LIST.format(names)} solo ${names.length === 1 ? "entró" : "entraron"} con este enlace, así que ${names.length === 1 ? "sale" : "salen"} de este Pi y se cierran sus sesiones.`,
+			`${LIST.format(names)} solo ${names.length === 1 ? "entró" : "entraron"} con este enlace, así que también ${names.length === 1 ? "saldrá" : "saldrán"} de este Pi y se cerrarán sus sesiones.`,
 		open: "Abrir",
 		hideHere: "Desactivar aquí",
 		kindLivesIn: (kind: string, place: string) => `${kind} · está en ${place}`,
@@ -308,7 +307,7 @@ export const catalog = {
 		deleteTitle: (name: string) => `¿Eliminar «${name}»?`,
 		deleteOpen: "Eliminar…",
 		deletePlaceText:
-			"Se elimina con todo lo que contiene: los lugares inferiores y todos los elementos que hay en ellos, incluidos los que no puedes ver. No se puede deshacer.",
+			"También se elimina todo lo que contiene: los lugares inferiores y todos los elementos que hay en ellos, incluidos los que no puedes ver. No se puede deshacer.",
 		deleteNote: "Eliminar lo quita para todos, en todas partes.",
 		hideNote: (place: string) =>
 			`Desactivar aquí lo desactiva en este lugar y en los inferiores; sigue estando en ${place}.`,
@@ -323,7 +322,7 @@ export const catalog = {
 		removeThingNote: (name: string) =>
 			`Quita el rol en este elemento; ${name} conserva lo que tenga en otros lugares.`,
 		notHereNote: (name: string, place: string, from: string) =>
-			`${name} pierde el acceso a ${place} y conserva el acceso a ${from}.`,
+			`${name} pierde el acceso a ${place}, pero conserva el acceso a ${from}.`,
 		ownerNote: "Los propietarios tienen acceso a todos los lugares.",
 		allGroups: "Todos los grupos",
 		loadingGroups: "Cargando grupos…",
@@ -367,8 +366,7 @@ export const catalog = {
 		managedRosterPerson: (provider: string) =>
 			`Se gestiona en ${provider}. Cambia allí la pertenencia a la organización.`,
 		managedRosterGroup: (provider: string) => `Se gestiona en ${provider}. Cambia allí este grupo y sus miembros.`,
-		ownerNotManaged:
-			"A los propietarios no se les puede quitar ni cerrar la sesión. Quítales primero el rol de propietario.",
+		ownerNotManaged: "Para quitar a un propietario o cerrar su sesión, quítale primero el rol de propietario.",
 		makeOwner: "Hacer propietario",
 		makeOwnerTitle: (name: string) => `¿Hacer propietario a ${name}?`,
 		makeOwnerText: (name: string) =>
@@ -379,20 +377,20 @@ export const catalog = {
 		removeOwnerText: (name: string) =>
 			`${name} pierde los poderes de propietario y el rol Administrador en Global que los acompaña. Sus roles en los lugares se mantienen.`,
 		removeOwnerAct: "Quitar como propietario",
-		machineOwnerLine: "El propietario de este equipo: siempre es propietario.",
+		machineOwnerLine: "Como propietario de este equipo, no se le puede quitar el rol de propietario.",
 		removeFromGroup: (group: string) => `Quitar de ${group}`,
 		removeMemberNote: (name: string, group: string) =>
 			`Quita a ${name} de ${group}; conserva lo que tenga en otros lugares.`,
 		removeMemberKeptNote: (name: string, group: string) =>
 			`Quita la pertenencia añadida a mano; ${name} sigue en ${group} por otra vía.`,
-		memberNoPage: "Su página se abre desde un lugar que compartas con esta persona.",
+		memberNoPage: "Puedes abrir su página desde un lugar al que esta persona también tenga acceso.",
 		usedIn: "Se usa en",
 		roleInPlace: (place: string) => `Rol en ${place}`,
 		noRole: "Sin rol",
 		groupName: "Grupo",
 		groupManagedBy: (place: string) => `Grupo · gestionado por ${place}`,
 		groupNote: (place: string) =>
-			`Los administradores de ${place} añaden y quitan a sus miembros. Dale un rol aquí o únete a él con un enlace de invitación.`,
+			`Los administradores de ${place} añaden y quitan a sus miembros. Dale un rol al grupo aquí o añade personas con un enlace de invitación.`,
 		roleHere: "Rol aquí",
 		openGroup: "Abrir el grupo",
 		noShareHere: "No puedes cambiar roles allí.",
@@ -445,16 +443,16 @@ export const catalog = {
 		moveHere: (name: string) => `Mover a ${name}`,
 		moveUp: "Subir",
 		moveConfirm: "Mover",
-		moveNothingLost: "Lo que se hereda aquí y quién está aquí se mantienen igual.",
-		moveLostThings: (names: readonly string[]) => `Dejarán de llegar aquí: ${LIST.format(names)}`,
+		moveNothingLost: "Los elementos heredados y las personas con acceso se mantienen igual.",
+		moveLostThings: (names: readonly string[]) => `Dejarán de heredarse: ${LIST.format(names)}`,
 		moveUnseenThings: (count: number) =>
 			count === 1 ? "1 elemento más que no puedes ver" : `${formatNumber(count)} elementos más que no puedes ver`,
 		moveLostPeople: (names: readonly string[]) => `Ya no estarán aquí: ${LIST.format(names)}`,
 		moveUnseenPeople: (count: number) => (count === 1 ? "1 persona más" : `${formatNumber(count)} personas más`),
 		moveGroupUses: (count: number) =>
 			count === 1
-				? "Se quita 1 uso de un grupo que no se puede usar allí"
-				: `Se quitan ${formatNumber(count)} usos de grupos que no se pueden usar allí`,
+				? "Se quitará 1 rol o enlace de invitación de un grupo que no está disponible allí"
+				: `Se quitarán ${formatNumber(count)} roles o enlaces de invitación de grupos que no están disponibles allí`,
 		moveChoices: (count: number, what: string, thing: string) =>
 			`${what}: ${count === 1 ? "1 de aquí usa" : `${formatNumber(count)} de aquí usan`} ${thing}`,
 		moveUnseenThing: "un elemento que no puedes ver",

@@ -50,7 +50,7 @@ describe("a person's comments in the transcript", () => {
 			],
 		});
 		assert.equal(shown.mention, "@Q3 plan", "outside a transcript");
-		assert.deepEqual(shown.rows, ["ShipWhen?", "Its text was deleted.Why first?"]);
+		assert.deepEqual(shown.rows, ["ShipWhen?", "This text was deleted from the document.Why first?"]);
 		assert.deepEqual(page!.errors, []);
 	});
 

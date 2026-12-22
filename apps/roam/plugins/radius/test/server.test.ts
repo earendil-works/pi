@@ -616,7 +616,7 @@ describe("the commands' sign-in", () => {
 		assert.equal(`${back.origin}${back.pathname}`, callback);
 		const page = await fetch(back);
 		assert.equal(page.status, 200);
-		assert.match(await page.text(), /Pi received the reply/);
+		assert.match(await page.text(), /Pi received your sign-in/);
 
 		await eventually(
 			async () => (await run("radius-status")).status,

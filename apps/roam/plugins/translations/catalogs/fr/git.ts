@@ -8,6 +8,7 @@ export const catalog = {
 	locale: "fr",
 	messages: {
 		failed: (words: string) => `Échec de Git : ${words}`,
-		badRevision: "Cette plage ne fait plus partie des révisions du dépôt : actualisez.",
+		badRevision:
+			"Les révisions de cette plage ne sont plus dans le dépôt. Actualisez pour voir les révisions actuelles.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

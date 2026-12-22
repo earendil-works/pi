@@ -21,7 +21,7 @@ export const catalog = {
 		saveRecoveryKey:
 			"Bewahre deinen Wiederherstellungsschlüssel sicher auf; du brauchst ihn, um deine Anmeldungen wiederherzustellen.",
 		newPlace:
-			"Ein anderer Ordner oder Rechner ist eine neue Sicherung: Jede Sitzung wird vollständig dorthin hochgeladen.",
+			"Wählst du einen anderen Ordner oder Rechner, beginnt eine neue Sicherung, und jede Sitzung wird vollständig dorthin hochgeladen.",
 		chooseTarget: "Auswählen",
 		otherTarget: (type: string) => `Ein Ziel vom Typ ${type}`,
 		clear: "Entfernen",
@@ -39,17 +39,17 @@ export const catalog = {
 		uploading: "Wird hochgeladen",
 		retryingWhy: (error: string) => `Erneuter Versuch: ${error}`,
 		pausedOff: "Pausiert: Sicherung ist ausgeschaltet",
-		pausedNoTarget: "Pausiert: kein Speicherort ausgewählt",
+		pausedNoTarget: "Pausiert, bis du einen Speicherort für Sicherungen wählst",
 		since: (at: number) => `Seit ${formatTime(at, WHEN)}`,
 		more: "Weitere Sitzungen",
 		aSession: "Eine Sitzung",
 		noSession: "Diese Sitzung existiert nicht mehr.",
 		targetSuperseded: "Inzwischen wurde ein neuer Speicherort für Sicherungen ausgewählt.",
-		policyWaitsForTarget: "Wartet auf ein gültiges Ziel.",
+		policyWaitsForTarget: "Die Sicherung bleibt aus, bis ihr Ziel gültig ist.",
 		policyNameOrganization:
-			"Nenne die Organisation: Ein Radius-Ziel in einer Datei muss angeben, wessen Konto es ist.",
+			"Gib beim Radius-Ziel die Organisation an. In einer Datei muss es sagen, in wessen Konto gesichert wird.",
 		policyMachineByKey: 'Gib den Rechner des Ordners per Schlüssel an: { "thing": "<kind>:<key>" }.',
-		policyTargetFailed: "Das Ziel ließ sich nicht öffnen.",
+		policyTargetFailed: "Das Sicherungsziel ließ sich nicht öffnen.",
 		folder: "Ein Ordner",
 		radius: "Dein Radius-Konto",
 		useRadius: "In deinem Radius-Konto sichern",
@@ -58,14 +58,14 @@ export const catalog = {
 		restoreWhy: "Ein Pi aus seiner Sicherung wiederherstellen",
 		restoreFolder: "Ein Ordner",
 		restoreOnMachine:
-			"Ein Sicherungsordner liegt auf einem der Rechner dieses Pi. Liegt er auf einem Rechner, den du übersprungen hast, füge diesen zuerst hinzu.",
+			"Wähle den Sicherungsordner auf einem der Rechner dieses Pi. Fehlt sein Rechner in der Liste, füge ihn zuerst hinzu.",
 		restoreOnlyThisDevice:
 			"Nur dieses Gerät ist verbunden. Liegt die Sicherung auf einem anderen Computer, füge ihn zuerst mit „Rechner hinzufügen“ hinzu.",
 		restoreMachineReady: "Bereit",
 		restoreMachineUnavailable: "Nicht verfügbar",
 		restoreAddMachine: "Rechner hinzufügen",
-		restoreWhose: "Wessen Sicherung?",
-		restoreNone: "Dort liegt keine Sicherung eines Pi.",
+		restoreWhose: "Welches Pi möchtest du wiederherstellen?",
+		restoreNone: "Im gewählten Ordner oder Konto liegt keine Sicherung eines Pi.",
 		restoreDetails: (at: number | null, days: number, sessions: number) =>
 			`${
 				at === null
@@ -79,45 +79,44 @@ export const catalog = {
 		restoreUnnamed: "Ein Pi",
 		restoreKey: "Wiederherstellungsschlüssel",
 		restoreKeyNote:
-			"Optional: Mit dem Wiederherstellungsschlüssel des alten Pi bleiben seine Anmeldungen erhalten. Ohne ihn meldest du dich überall erneut an.",
+			"Optional. Gib den Wiederherstellungsschlüssel des alten Pi ein, damit seine Anmeldungen erhalten bleiben. Ohne ihn meldest du dich bei jedem Dienst erneut an.",
 		restoreKeyShow: "Anzeigen",
 		restoreKeyHide: "Ausblenden",
 		restoreKeyWrong:
-			"Dieser Schlüssel öffnet die Anmeldungen dieser Sicherung nicht. Nichts hat sich geändert: Dieses Pi ist noch neu.",
+			"Dieser Wiederherstellungsschlüssel öffnet die Anmeldungen dieser Sicherung nicht. Prüfe ihn oder lass das Feld leer, um ohne sie wiederherzustellen. Nichts hat sich geändert.",
 		restoreBack: "Zurück",
 		restoreDone: "Dein Pi wird wiederhergestellt… Diese Seite wird neu geladen, sobald es bereit ist.",
-		radiusSignedOut: "Dieses Pi ist derzeit nicht bei Radius angemeldet.",
+		radiusSignedOut: "Dieses Pi ist nicht bei Radius angemeldet. Melde dich unter Global → Radius-Verbindung an.",
 		radiusOtherOrganization:
-			"Dieses Pi ist bei einer anderen Radius-Organisation angemeldet als der, in der seine Sicherungen liegen.",
-		noTargetType: (type: string) => `Hier gibt es kein Sicherungsziel vom Typ ${type}.`,
+			"Dieses Pi ist bei einer anderen Radius-Organisation angemeldet als der, in der seine Sicherungen liegen. Melde dich unter Global → Radius-Verbindung bei dieser Organisation an.",
+		noTargetType: (type: string) => `Dieses Pi hat kein Sicherungsziel vom Typ ${type}.`,
 		badTargetSettings: (reason: string) => `Diese Einstellungen passen nicht zum Sicherungsziel: ${reason}`,
-		machineUnavailable: "Der Rechner dieses Ordners ist momentan nicht erreichbar.",
+		machineUnavailable: "Der Rechner dieses Ordners ist nicht erreichbar. Prüfe, ob er online ist.",
 		folderMissing: (path: string) =>
-			`Der Ordner ${path} ist derzeit nicht vorhanden (Laufwerk oder Freigabe nicht verbunden?).`,
+			`Der Ordner ${path} wurde nicht gefunden. Prüfe, ob sein Laufwerk oder seine Netzwerkfreigabe verbunden ist.`,
 		notAFolder: (path: string) => `${path} ist kein Ordner.`,
-		noAccess: (path: string) => `Pi darf nicht in ${path} schreiben.`,
+		noAccess: (path: string) => `Pi darf nicht in ${path} schreiben. Wähle einen anderen Ordner.`,
 		notAbsolute: (path: string) =>
-			`${path} ist kein vollständiger Pfad: Er muss an der Wurzel des Dateisystems des Rechners beginnen.`,
-		insidePiData: "Eine Sicherung darf nicht im eigenen Datenordner von Pi liegen.",
+			`${path} ist kein vollständiger Pfad. Gib einen ein, der mit / beginnt (unter Windows mit einem Laufwerk, etwa C:\\).`,
+		insidePiData: "Wähle einen Ordner außerhalb des eigenen Datenordners von Pi.",
 		noTarget: "Wähle zuerst einen Speicherort für Sicherungen.",
-		notNewPi: "Dieses Pi ist nicht neu: Eine Wiederherstellung würde seine Daten ersetzen.",
+		notNewPi: "Dieses Pi hat schon Sitzungen. Eine Sicherung lässt sich nur in ein neues Pi wiederherstellen.",
 		noBackupThere: (device: string) => `Hier liegt keine Sicherung von ${device}.`,
 		restoring: "Eine Wiederherstellung läuft bereits.",
 		uploadFailed: "Das Hochladen ist fehlgeschlagen.",
 		stoppedDiverged:
-			"Ein anderes Pi hat diese Sitzung zuerst fortgesetzt: Der Verlauf der Sicherung ist nicht der dieser Sitzung.",
-		stoppedBehind: "Dieser Sitzung fehlen Änderungen, die ihre Sicherung schon enthält.",
+			"Ein anderes Pi hat diese Sitzung zuerst geändert, daher passt ihre Sicherung nicht mehr zu dieser Sitzung.",
+		stoppedBehind: "Die Sicherung enthält Änderungen, die dieser Sitzung fehlen.",
 		stoppedRefused: "Das Sicherungsziel hat ein Hochladen abgelehnt.",
 		invalidTarget: "Das Sicherungsziel kann erst wieder verwendet werden, wenn du es änderst.",
-		catchUpFailed:
-			"Diese Sitzung konnte 7 Tage lang nicht gesichert werden. Wenn du sie öffnest, wird es erneut versucht.",
-		restoreCancelled: "Die Wiederherstellung wurde abgebrochen. Nichts hat sich geändert: Dieses Pi ist noch neu.",
-		restoreFailed: "Die Wiederherstellung ist fehlgeschlagen. Nichts hat sich geändert: Dieses Pi ist noch neu.",
-		restoreStaged: "Die Wiederherstellung ist fertig: Pi startet damit neu.",
+		catchUpFailed: "Diese Sitzung konnte 7 Tage lang nicht gesichert werden. Öffne sie, um es erneut zu versuchen.",
+		restoreCancelled: "Die Wiederherstellung wurde abgebrochen. Nichts hat sich geändert.",
+		restoreFailed: "Die Wiederherstellung ist fehlgeschlagen. Nichts hat sich geändert. Versuche es erneut.",
+		restoreStaged: "Die Wiederherstellung ist fertig. Pi wird neu gestartet…",
 		restoreReloaded:
-			"Die Wiederherstellung wurde beendet: Das Sicherungs-Plugin wurde neu geladen. Nichts hat sich geändert: Dieses Pi ist noch neu.",
+			"Die Wiederherstellung wurde beendet, weil das Sicherungs-Plugin neu geladen wurde. Nichts hat sich geändert. Versuche es erneut.",
 		restoreStuck:
-			"Die Wiederherstellung ist nach dem Markieren des wiederhergestellten Pi fehlgeschlagen, und die Markierung ließ sich nicht entfernen. Pi nimmt jetzt keine Änderungen an, und beim nächsten Start kann es zum wiederhergestellten Pi werden.",
+			"Die Wiederherstellung ist mittendrin fehlgeschlagen und ließ sich nicht rückgängig machen. Pi nimmt bis zum Neustart keine Änderungen an und startet danach möglicherweise als das wiederhergestellte Pi.",
 		restorePulling: (done: number, total: number) =>
 			total === 0
 				? "Dein Pi wird wiederhergestellt…"
@@ -126,6 +125,6 @@ export const catalog = {
 			"Änderungen, die während der Wiederherstellung anderswo gemacht werden, bleiben nicht erhalten.",
 		restoreCancel: "Abbrechen",
 		notSupervised:
-			"Nach der Wiederherstellung würde nichts dieses Pi neu starten: Es läuft im Vordergrund (pi-roam server). Starte es mit pi-roam start und starte dann die Wiederherstellung.",
+			"Pi läuft im Vordergrund (pi-roam server), daher würde es nach der Wiederherstellung nichts neu starten. Starte es mit pi-roam start und starte dann die Wiederherstellung.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

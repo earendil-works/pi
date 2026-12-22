@@ -24,7 +24,7 @@ export const catalog = {
 		otherAccount: "Radiusのアカウントが変わりました。もう一度サインインしてください。",
 		apiKey: "ブラウザーまたはコードでサインインしてください。ここではAPIキーは使えません。",
 		signInEnded: "このサインインはすでに使用済みか、期限が切れています。もう一度サインインしてください。",
-		otherGateway: "このPiのRadiusが変わりました。もう一度サインインしてください。",
+		otherGateway: "このPiは別のRadiusゲートウェイを使うようになりました。もう一度サインインしてください。",
 		signOut: "Radiusからサインアウト",
 		signOutTitle: "このPiをRadiusからサインアウトしますか？",
 		signOutHint:
@@ -63,7 +63,7 @@ export const catalog = {
 		ownerOnlyModels: "Radiusのモデルをオンまたはオフにできるのは、このPiのオーナーだけです。",
 		modelsTitle: "モデル",
 		modelsSignedIn: "「グローバル → Radius接続」でサインイン済み",
-		modelsSignedOut: "「グローバル → Radius接続」でサインインが必要",
+		modelsSignedOut: "未サインイン。「グローバル → Radius接続」でサインインしてください",
 		modelsSignIn:
 			"RadiusのモデルはこのPiのサインインを使います。「グローバル → Radius接続」でサインインしてください。",
 		modelsOff: "このPiではRadiusのモデルがオフになっています。",
@@ -92,7 +92,7 @@ export const catalog = {
 		addToPi: "Piに追加",
 		addMachine: "マシンを追加",
 		addHint:
-			"追加したいマシンで、次のいずれかのコマンドを実行してください。マシンをRadiusに接続するRadiusエージェント（pi-env）がインストールされます。その後、マシンはここの一覧に表示され、スイッチがオンの間は自動でPiにも表示されます。",
+			"追加したいマシンで、次のいずれかのコマンドを実行してください。マシンをRadiusに接続するRadiusエージェント（pi-env）がインストールされます。その後、マシンはここの一覧に表示され、「自分のRadiusマシンをPiに表示」がオンの間は自動でPiにも表示されます。",
 		asking: "Radiusにコードを要求しています…",
 		expires: (at: string) => `このコードは${formatTime(at, MOMENT)}まで、1回だけ使えます。`,
 		shell: "macOSとLinux",
@@ -112,8 +112,8 @@ export const catalog = {
 			"Radiusはこのマシンの登録を消し、そのエージェントを切断します。再び追加するまで、どのPiからも接続できません。マシンの同期がオンの場合は、Piからも削除されます。",
 		removeConfirm: "削除",
 		removed: "Radiusから削除しました。",
-		notListed: "このマシンは現在、Radius上の自分のマシンではありません。",
-		isThisDevice: "このマシンはこのデバイスです。Piでは「このデバイス」として表示されます。",
+		notListed: "このマシンは、もうRadiusアカウントにありません。",
+		isThisDevice: "このマシンは、このPiが動作しているマシンです。すでにPiに「このデバイス」として表示されています。",
 		thisDevice: "このデバイス",
 		deviceSwitch: "このデバイスをRadiusに追加",
 		deviceHint:
@@ -124,9 +124,9 @@ export const catalog = {
 		deviceByHand: "手動でインストール済み",
 		deviceVersion: (version: string) => `pi-env ${version}`,
 		deviceOther: (gateway: string) =>
-			`このデバイスのRadiusエージェントは、別のRadiusアカウントまたは別のRadius（${gateway}）に接続されています。このPiのアカウントを使うには置き換えてください。`,
+			`このデバイスのRadiusエージェントは、別のRadiusアカウントまたは別のRadiusゲートウェイ（${gateway}）に接続されています。このPiのアカウントを使うには置き換えてください。`,
 		deviceOtherNamed: (name: string, gateway: string) =>
-			`このデバイスのRadiusエージェントは、「${name}」として別のRadiusアカウントまたは別のRadius（${gateway}）に接続されています。このPiのアカウントを使うには置き換えてください。`,
+			`このデバイスのRadiusエージェントは、「${name}」として別のRadiusアカウントまたは別のRadiusゲートウェイ（${gateway}）に接続されています。このPiのアカウントを使うには置き換えてください。`,
 		deviceReplace: "このPiのアカウントで置き換える",
 		deviceReplaceTitle: "このデバイスのRadiusエージェントを置き換えますか？",
 		deviceReplaceHint:
@@ -148,10 +148,10 @@ export const catalog = {
 		staleTarget: "このマシンへの接続はもう有効ではありません。マシンをもう一度要求してください。",
 		machineOffline:
 			"マシンがRadiusに接続されていません。電源が切れているかスリープ中か、pi-envエージェントが動いていません。マシンを起動してから、もう一度お試しください。",
-		machineRemoved: "マシンはRadiusから削除されました。もう一度登録するか、Piで削除してください。",
+		machineRemoved: "マシンはRadiusから削除されました。もう一度Radiusに追加するか、Piで削除してください。",
 		connectFailed: "Radius経由でマシンに接続できませんでした。原因は詳細を参照してください。",
 		remote: "リモートアクセス",
-		remoteSwitch: "リモートアクセス",
+		remoteSwitch: "リモートアクセスを許可",
 		remoteHint: "Radius経由で、どのブラウザーからでもこのPiを開けます。共有相手のユーザーも接続できます。",
 		statusLabel: "状態",
 		remoteOff: "オフ",
@@ -169,9 +169,9 @@ export const catalog = {
 		remoteNotEnabled:
 			"Radiusはこのアカウントのリモートアクセスをまだ有効にしていません。Radiusの管理者に問い合わせてください。このPiはその間も再試行を続けます。",
 		remoteTaken:
-			"このPiの別のコピーがRadiusでオンラインになっています。そのコピーがオフラインになると、このPiがオンラインになります。",
+			"このPiの別のコピーがRadiusでオンラインになっています。そのコピーの接続が切れると、このPiがオンラインになります。",
 		remoteRateLimited: "このPiはRadiusへの接続を試みる回数が多すぎました。1分後に再試行します。",
-		remoteLost: "このPiとRadiusの接続が切れました。再試行します。",
+		remoteLost: "このPiとRadiusの接続が切れました。再接続中…",
 		remoteSignIn: "Radius",
 		forwardsSignedOut:
 			"このPiはRadiusにサインインしていないため、ポートを転送できません。オーナーが「グローバル → Radius接続」でサインインしてください。",
@@ -180,7 +180,7 @@ export const catalog = {
 		noForward: "このポート転送はもうありません。",
 		tooManyForwards: (count: number) =>
 			`このデバイスにはすでに${formatNumber(count)}件のポート転送があります。先にどれかを閉じてください。`,
-		ownPort: (port: number) => `ポート${port}はこのPi自身のポートです。転送されることはありません。`,
+		ownPort: (port: number) => `ポート${port}はこのPi自身が使っているため、転送できません。`,
 		forwardsFailed: "マシンのポート転送に接続できませんでした。原因は詳細を参照してください。",
 		machineNoForwards:
 			"このマシンのRadiusエージェント（pi-env）は古いため、ポートを転送できません。マシン上で更新してください。",

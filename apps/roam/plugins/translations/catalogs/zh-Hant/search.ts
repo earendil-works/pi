@@ -1,6 +1,6 @@
 // Traditional Chinese catalog for pi.search.
 
-import type { MessagesOf, Translation } from "@earendil-works/pi-roam/v1";
+import { formatNumber, type MessagesOf, type Translation } from "@earendil-works/pi-roam/v1";
 import type { messages } from "@earendil-works/pi-roam/v1/search";
 
 export const catalog = {
@@ -14,7 +14,7 @@ export const catalog = {
 		messageTooLong: (limit: number) => `最多輸入 ${limit} 個字元。`,
 		searching: "搜尋中…",
 		messageSearchEmpty: "沒有符合的訊息。",
-		searchMatches: (count: number) => (count === 1 ? "1 個結果" : `顯示 ${count} 個結果`),
+		searchMatches: (count: number) => (count === 1 ? "1 個結果" : `顯示 ${formatNumber(count)} 個結果`),
 		searchUnavailable: "目前無法使用訊息搜尋。",
 		searchRetry: "重試",
 		sessionName: "工作階段",

@@ -153,7 +153,7 @@ function Wired(
 	const name = known?.name ?? undefined;
 	const picker = useRef<ModelPickerHandle>(null);
 	// Above the field, one state: an archived subagent's note first (a send restores it before anything answers), then
-	// the models refused or failed, then why no model answers, with Choose model for a reader who can change the choice
+	// the models refused or failed, then why no model answers, with Choose a model for a reader who can change the choice
 	// while some model is offered (none offered: nothing to choose). Each keyed by its words, so new words are a new
 	// notice, announced when live.
 	const restores = restore?.kind === "archived";

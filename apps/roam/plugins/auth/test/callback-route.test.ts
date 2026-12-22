@@ -136,10 +136,7 @@ describe("the callback", () => {
 	it("hands the matching return to its attempt once, with a static page", async () => {
 		const answer = await back(redirect, `state=${state}&code=the-code`);
 		assert.equal(answer.status, 200);
-		assert.match(
-			answer.body,
-			/<p>Pi received the reply\. You can close this tab and go back to Pi to finish signing in\.<\/p>/,
-		);
+		assert.match(answer.body, /<p>Pi received your sign-in\. Close this tab and go back to Pi to finish\.<\/p>/);
 		assert.doesNotMatch(answer.body, /the-code|<a |<script|<link|url\(|@import/);
 		// pi-ai's OAuth page with Pi's logo: one inline stylesheet (the system font, light and dark), and the CSP allows
 		// only it, by its hash.

@@ -23,7 +23,7 @@ export const messages = filesPlugin.messages({
 		/** The folder's region, where files dropped are uploaded. */
 		folder: "Folder",
 		/** The question before an upload replaces a file of its name. */
-		replaceShort: "Already there",
+		replaceShort: "A file with this name already exists.",
 		replaceYes: "Replace",
 		replaceFile: (name: string) => `Replace ${name}`,
 		/** An upload under way: how much of it went, in bytes. */
@@ -33,7 +33,7 @@ export const messages = filesPlugin.messages({
 		uploadProgress: (name: string) => `Uploading ${name}`,
 		cancelUpload: (name: string) => `Cancel the upload of ${name}`,
 		dismissUpload: (name: string) => `Dismiss the upload of ${name}`,
-		retryUpload: (name: string) => `Try the upload of ${name} again`,
+		retryUpload: (name: string) => `Retry uploading ${name}`,
 		uploadHere: "Upload here…",
 		folderMenu: (name: string) => `More for ${name}`,
 		parentFolders: "Parent folders",
@@ -57,7 +57,7 @@ export const messages = filesPlugin.messages({
 		attachDenied: (name: string) => `${name} didn't upload: you may not upload to this machine.`,
 		attachLost: (name: string) => `${name} didn't upload: the connection was lost.`,
 		attachAnswered: (name: string, status: number) => `${name} didn't upload: the machine answered ${status}.`,
-		tooLarge: "This file can't be shown here.",
+		tooLarge: "This file is too large to show here.",
 		/** A picture whose bytes didn't come. */
 		imageFailed: "This picture can't be shown.",
 		/** A picture's press, opening it full screen; the full screen's buttons. */
@@ -70,7 +70,7 @@ export const messages = filesPlugin.messages({
 		/** A sound or video its element can't play. */
 		mediaFailed: "This file can't be played here.",
 		/** A PDF in a browser without a viewer of its own for PDFs in a page (Chrome on Android). */
-		noPdfViewer: "This browser can't show PDFs here. Download it to read it.",
+		noPdfViewer: "This browser can't show PDFs here. Download the file to read it.",
 		/** The viewers' names, each a choice of the File pane's viewers menu when a file has several. */
 		viewerText: "Source",
 		viewerMarkdown: "Rendered",
@@ -118,8 +118,8 @@ export const messages = filesPlugin.messages({
 		/** A pressed link to a path naming no file (`file-links.tsx`): several files end in it, or none. */
 		linkChoose: "Which file?",
 		linkNotFound: (path: string, folder: string) => `No file named ${path} in ${folder} or below.`,
-		linkNotThere: (path: string) => `${path} isn't there.`,
-		linkPartial: "The folder is large: the search may have missed some.",
+		linkNotThere: (path: string) => `${path} doesn't exist.`,
+		linkPartial: "This folder is large, so the search may have missed some files.",
 		/** A file mention's chip: the place of a file uploaded from the browser. */
 		uploadPlace: "Upload",
 		/** A file mention's chip, composing: the agent can't read the file. */

@@ -1,5 +1,5 @@
 // The text size's commands (`text-size.tsx`) on page stand-ins (`chrome-stand-ins.tsx`), off a Mac (Ctrl): Bigger
-// text, Smaller text and Actual text size run from their default keys with nothing focused and with the focus on the bar,
+// text, Smaller text and Reset text size run from their default keys with nothing focused and with the focus on the bar,
 // Shift and the numpad's keys too, each a step through the sizes and kept for the device; a held key goes on (the
 // commands repeat); a key the person removed and added (`KeyRules`) follows their change; an app keeping the reader in
 // (the chrome hidden) leaves the keys to the browser. The handlers live in the chrome's page hold: no listener of its
@@ -100,7 +100,7 @@ describe("the text size's commands", () => {
 		press(null, { ...MINUS, repeat: true });
 		assert.deepEqual(size(), ["110%", "1.1"]);
 		press(null, { ...ZERO, repeat: true });
-		assert.deepEqual(size(), ["110%", "1.1"], "Actual text size doesn't repeat: a held Ctrl+0 runs it once");
+		assert.deepEqual(size(), ["110%", "1.1"], "Reset text size doesn't repeat: a held Ctrl+0 runs it once");
 	});
 
 	it("follows the person's change of its keys", async () => {

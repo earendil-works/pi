@@ -419,7 +419,7 @@ describe("the model picker on the picker page", () => {
 		const goneNone = text('[data-picker="gone-none"]');
 		assert.ok(goneNone.includes("gone") && goneNone.includes("Not available here"), goneNone);
 		await p.user.click(at('[data-picker="gone-none"] [data-providers-model-trigger]'));
-		await waitFor(() => assert.ok(text(MODELS).includes("No models here"), "the list says there are none"));
+		await waitFor(() => assert.ok(text(MODELS).includes("No models available"), "the list says there are none"));
 		await p.user.keyboard("{Escape}");
 		await gone(MODELS);
 		// Nothing chosen, read-only: says so; one to choose with asks, with no level to set.

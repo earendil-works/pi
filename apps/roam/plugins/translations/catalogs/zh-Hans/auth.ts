@@ -51,7 +51,7 @@ export const catalog = {
 		codeRanOut: "验证码在你登录之前已过期。请重试以获取新的验证码。",
 		clockDrift: (provider: string) =>
 			`验证码在 ${provider} 确认你已登录之前已过期。请检查此 Pi 的时钟，然后重新登录。`,
-		declined: (provider: string) => `登录 ${provider} 被拒绝。请重新登录。`,
+		declined: (provider: string) => `登录在 ${provider} 处被拒绝。请重新登录。`,
 		cancelled: "登录已取消。",
 		slowAnswer: (provider: string) => `${provider} 响应时间过长。请重新登录。`,
 		noCodeSignIn: (provider: string) => `${provider} 不支持在此使用验证码登录。请改用浏览器登录。`,
@@ -61,8 +61,8 @@ export const catalog = {
 		refused: (provider: string) => `${provider} 拒绝了你的登录。`,
 		notUnderstood: (provider: string) => `${provider} 返回了 Pi 无法理解的响应。请稍后重试。`,
 		unreachable: (provider: string) => `Pi 无法连接到 ${provider}。请检查此 Pi 的网络连接，然后重试。`,
-		expired: "登录耗时过长。",
+		expired: "登录耗时过长。请重新登录。",
 		stopped: "登录被中断。请重新登录。",
-		noAttempt: "该登录尝试不属于你、已被使用或已过期。请重新登录。",
+		noAttempt: "此登录尝试已失效。请重新登录。",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

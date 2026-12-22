@@ -18,7 +18,7 @@ export const catalog = {
 		coding: "Programación",
 		ready: "Listo",
 		mapLabel: "Tu Pi: sus apps y los elementos de Global",
-		slotLabel: "Un proveedor de modelos: el elemento que estás añadiendo",
+		slotLabel: "El proveedor de modelos que estás añadiendo",
 		addingProvider: "Estás añadiendo un elemento: un proveedor de modelos.",
 		othersLine: (names: readonly string[]) => `Global ya contiene otros, como ${LIST.format(names)}.`,
 		showInGlobal: (name: string) => `${name}: mostrarlo en Global`,
@@ -31,7 +31,8 @@ export const catalog = {
 		pickProvider: "Elige un proveedor de modelos",
 		signInRadius: "Iniciar sesión en Radius",
 		signInOpenRouter: "Iniciar sesión con OpenRouter",
-		radiusWhy: "Amplía tu Pi con más capacidades, control y eficiencia.",
+		radiusWhy:
+			"Usa modelos a través de Radius, abre este Pi desde cualquier lugar y trabaja en él con otras personas.",
 		radiusPoints: "Inferencia, Roaming, Multijugador.",
 		pointInference: "Inferencia",
 		pointRoaming: "Roaming",

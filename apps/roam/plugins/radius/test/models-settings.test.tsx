@@ -196,7 +196,7 @@ describe("Radius's models' Settings face", () => {
 		await page.screen.findByText("Signed in through Global → Radius connection");
 		info.set({ ...SIGNED_IN, status: "signInAgain" });
 		rows.set([]);
-		await page.screen.findByText("Global → Radius connection needs a sign-in");
+		await page.screen.findByText("Not signed in. Sign in under Global → Radius connection");
 		assert.deepEqual(page.errors, []);
 	});
 
@@ -258,7 +258,7 @@ describe("when Radius's models were last refreshed", () => {
 		await page.screen.findByText("Refresh models");
 		info.set({ ...SIGNED_IN, status: "signInAgain" });
 		refreshedAt.set({ kind: "none" });
-		await page.screen.findByText("Global → Radius connection needs a sign-in");
+		await page.screen.findByText("Not signed in. Sign in under Global → Radius connection");
 		await waitFor(() => assert.ok(page.screen.queryByText("Models last refreshed") === null, "no time"));
 		assert.ok(page.screen.queryByText("Refresh models") === null, "no Refresh models");
 		assert.deepEqual(page.errors, []);

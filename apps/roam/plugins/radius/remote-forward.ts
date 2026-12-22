@@ -52,18 +52,18 @@ export type ForwardRoute =
 export const VISITORS = { ws: 8, http: 32 } as const;
 
 /** What an unknown forward answers. */
-const UNKNOWN = { kind: "answer", status: 404, text: "This port forward does not exist (any more).\n" } as const;
+const UNKNOWN = { kind: "answer", status: 404, text: "This port forward doesn't exist or was closed.\n" } as const;
 
 const FOREIGN = {
 	kind: "answer",
 	status: 403,
-	text: "This page may not send requests to this port forward.\n",
+	text: "This page isn't allowed to send requests to this port forward.\n",
 } as const;
 
 const BUSY = {
 	kind: "answer",
 	status: 503,
-	text: "This port forward has too many visitors right now; try again later.\n",
+	text: "This port forward has too many visitors right now. Try again later.\n",
 } as const;
 
 /** Where the forward channel `ask` describes goes (see the file's head). */

@@ -96,7 +96,7 @@ it("renders committed replies and neutral request status even with the ask refus
 	assert.ok(answer.querySelector("em") === null);
 	await world.page.screen.findByText("Question declined");
 	await world.page.screen.findByText("Request resolved");
-	assert.equal(world.page.screen.getAllByText("Question reply").length, 2, "readable and malformed reply labels");
+	assert.equal(world.page.screen.getAllByText("Reply to a question").length, 2, "readable and malformed reply labels");
 	assert.equal(world.page.screen.getAllByText("Agent sent a request").length, 2, "refused and malformed asks");
 	assert.equal(document.querySelectorAll('[data-transcript-entry="pi.things.reply"]').length, 3);
 	assert.doesNotMatch(document.body.textContent!, /serverOnly|only-on-disk/);

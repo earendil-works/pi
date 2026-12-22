@@ -12,31 +12,31 @@ const CASES = [
 		code: "item-missing",
 		text: "Secret value is missing",
 		message: messages.message("itemMissing"),
-		personText: "The saved value is no longer available.",
+		personText: "The saved secret is no longer available.",
 	},
 	{
 		code: "item-unreadable",
 		text: "Secret value is unreadable",
 		message: messages.message("itemUnreadable"),
-		personText: "The saved value can no longer be read.",
+		personText: "The saved secret can no longer be read.",
 	},
 	{
 		code: "key-missing",
 		text: "Secret vault key is missing",
 		message: messages.message("keyMissing"),
-		personText: "The saved value can no longer be unlocked.",
+		personText: "The saved secret can no longer be unlocked.",
 	},
 	{
 		code: "access-denied",
 		text: "Secret access denied",
 		message: messages.message("accessDenied"),
-		personText: "You don't have access to this saved value.",
+		personText: "You don't have access to this saved secret.",
 	},
 	{
 		code: "vault-failed",
 		text: "Secret vault failed",
 		message: messages.message("vaultFailed"),
-		personText: "The saved value couldn't be accessed. Try again.",
+		personText: "Couldn't access the saved secret. Try again.",
 	},
 ] as const;
 

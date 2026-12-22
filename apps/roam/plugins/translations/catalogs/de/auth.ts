@@ -57,7 +57,7 @@ export const catalog = {
 			"Der Code ist abgelaufen, bevor du dich angemeldet hast. Versuche es erneut, um einen neuen Code zu bekommen.",
 		clockDrift: (provider: string) =>
 			`Der Code ist abgelaufen, bevor ${provider} bestätigt hat, dass du dich angemeldet hast. Prüfe die Uhr dieses Pi und melde dich dann erneut an.`,
-		declined: (provider: string) => `Anmelden bei ${provider} wurde abgelehnt. Melde dich erneut an.`,
+		declined: (provider: string) => `Die Anmeldung wurde bei ${provider} abgelehnt. Melde dich erneut an.`,
 		cancelled: "Anmelden wurde abgebrochen.",
 		slowAnswer: (provider: string) => `${provider} hat zu lange nicht geantwortet. Melde dich erneut an.`,
 		noCodeSignIn: (provider: string) =>
@@ -71,9 +71,8 @@ export const catalog = {
 			`${provider} hat eine Antwort gegeben, die Pi nicht versteht. Versuche es später erneut.`,
 		unreachable: (provider: string) =>
 			`Pi konnte ${provider} nicht erreichen. Prüfe die Verbindung dieses Pi und versuche es dann erneut.`,
-		expired: "Anmelden hat zu lange gedauert.",
+		expired: "Anmelden hat zu lange gedauert. Melde dich erneut an.",
 		stopped: "Anmelden wurde unterbrochen. Melde dich erneut an.",
-		noAttempt:
-			"Dieser Versuch, dich anzumelden, gehört dir nicht, wurde bereits verwendet oder ist abgelaufen. Melde dich erneut an.",
+		noAttempt: "Dieser Anmeldeversuch ist nicht mehr gültig. Melde dich erneut an.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

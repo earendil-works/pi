@@ -2,7 +2,7 @@
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "pi.providers",
 	"title": "Model providers",
-	"description": "The model provider interface and its kinds, and where a login comes from.",
+	"description": "Signs Pi in to a provider's models with a subscription or an API key, or connects it to a compatible endpoint at any address.",
 	"icon": "key",
 	"requires": ["pi.secrets", "pi.auth"]
 }

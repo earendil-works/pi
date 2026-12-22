@@ -71,8 +71,8 @@ export const catalog = {
 		showLastLines: (count: number) =>
 			count <= 1 ? "Afficher la dernière ligne" : `Afficher les ${formatNumber(count)} dernières lignes`,
 		fullOutput: (path: string) => `La sortie complète se trouve dans ${path}`,
-		noSuchFile: (path: string) => `Fichier introuvable : ${path}`,
-		noPermission: (path: string) => `Permission refusée : ${path}`,
-		isFolder: (path: string) => `Un dossier, pas un fichier : ${path}`,
+		noSuchFile: (path: string) => `${path} n’existe pas.`,
+		noPermission: (path: string) => `L’accès à ${path} a été refusé.`,
+		isFolder: (path: string) => `${path} est un dossier, pas un fichier.`,
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

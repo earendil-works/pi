@@ -8,6 +8,7 @@ export const catalog = {
 	locale: "de",
 	messages: {
 		failed: (words: string) => `Git ist fehlgeschlagen: ${words}`,
-		badRevision: "Diese Auswahl gehört nicht mehr zu den Revisionen des Repositorys: Aktualisiere die Ansicht.",
+		badRevision:
+			"Die Revisionen dieser Auswahl sind nicht mehr im Repository. Aktualisiere, um die aktuellen zu sehen.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

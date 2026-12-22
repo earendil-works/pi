@@ -158,7 +158,7 @@ for (const viewport of [PHONE, DESKTOP]) {
 			);
 			const add = await present("[data-coding-add]");
 			await present("[data-coding-add] [data-coding-add-unopened]");
-			assert.equal(add.getAttribute("aria-label"), "Add a view, things here not open");
+			assert.equal(add.getAttribute("aria-label"), "Add a view (some things here aren't open)");
 			await page.user.click(add);
 			await page.user.click(await present(`[data-coding-add-thing='${plan}']`));
 			const pane = `thing:${plan}`;

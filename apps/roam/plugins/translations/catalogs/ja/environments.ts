@@ -19,6 +19,6 @@ export const catalog = {
 		folderMissing: (path: string) => `このマシンにフォルダー${path}はありません。`,
 		notAFolder: (path: string) => `${path}はフォルダーではなくファイルです。`,
 		folderUnreadable: (path: string, why: string) => `フォルダー${path}を読み取れません：${why}`,
-		scratchUnmade: (path: string, why: string) => `作業用フォルダー${path}を作成できません：${why}`,
+		scratchUnmade: (path: string, why: string) => `作業用フォルダー${path}を作成できませんでした：${why}`,
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

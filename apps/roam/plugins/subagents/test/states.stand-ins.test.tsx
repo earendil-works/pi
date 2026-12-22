@@ -55,7 +55,7 @@ describe("a subagent's states on the page, on stand-ins", () => {
 			await waitFor(() =>
 				assert.ok(
 					text(`[data-subagents-pane="${reviewer}"] [data-composer-state]`).includes(
-						"Sending restores this subagent",
+						"This subagent is archived. Sending a message restores it.",
 					),
 					"a send restores it",
 				),

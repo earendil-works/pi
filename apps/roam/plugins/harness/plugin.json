@@ -2,6 +2,6 @@
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "pi.harness",
 	"title": "Agent harness",
-	"description": "The agent's runtime on a session's worker: the kinds' tools and parts, and the agents' things tools.",
+	"description": "Runs a session's agents and gives them their tools: the ones each kind adds, and those for working with things and places.",
 	"icon": "smart_toy"
 }

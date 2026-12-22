@@ -40,7 +40,7 @@ describe("a rail row's access mark", () => {
 			return found;
 		});
 		assert.equal(mark.dataset.codingAccessElevated, "2", "two elevations");
-		assert.equal(mark.getAttribute("aria-label"), "The agents are Admin at 2 places · Private", "its label");
+		assert.equal(mark.getAttribute("aria-label"), "The agents are Admin in 2 places · Private", "its label");
 		assert.equal(mark.querySelectorAll("svg").length, 2, "a bolt and a lock");
 		assert.deepEqual(page.errors, []);
 	});

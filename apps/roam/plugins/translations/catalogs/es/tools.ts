@@ -72,8 +72,8 @@ export const catalog = {
 		showFirstLines: (count: number) => `Mostrar las primeras ${formatNumber(count)} líneas`,
 		showLastLines: (count: number) => `Mostrar las últimas ${formatNumber(count)} líneas`,
 		fullOutput: (path: string) => `La salida completa está en ${path}`,
-		noSuchFile: (path: string) => `No existe el archivo: ${path}`,
-		noPermission: (path: string) => `Sin permiso: ${path}`,
-		isFolder: (path: string) => `Una carpeta, no un archivo: ${path}`,
+		noSuchFile: (path: string) => `${path} no existe.`,
+		noPermission: (path: string) => `Se denegó el acceso a ${path}.`,
+		isFolder: (path: string) => `${path} es una carpeta, no un archivo.`,
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

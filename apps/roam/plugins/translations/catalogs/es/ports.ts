@@ -57,7 +57,7 @@ export const catalog = {
 		copyFailed: "No se pudo copiar. Vuelve a intentarlo o cópialo a mano.",
 		closeForward: "Cerrar el reenvío",
 		forward: "Reenviar",
-		badPort: "Un puerto es un número del 1 al 65535.",
+		badPort: "Introduce un número de puerto del 1 al 65535.",
 		cardForwarding: (port: string) => `Reenviando el puerto ${port}`,
 		cardForwarded: (port: string) => `Se reenvió el puerto ${port}`,
 		cardForwardingNothing: "Reenviando un puerto",
@@ -76,8 +76,8 @@ export const catalog = {
 		forwardClosed: "Cerrado",
 		noCarrier: "Este equipo no puede reenviar puertos.",
 		ownerOnly:
-			"Solo un propietario puede abrir, cambiar y cerrar reenvíos de puerto: se publican con la cuenta del propietario.",
-		notLetIn: "No puedes ver aquí los reenvíos de puerto de este equipo.",
-		noMachine: "Esta conversación no trabaja en ningún equipo, así que no tiene puertos que reenviar.",
+			"Solo un propietario puede abrir, cambiar y cerrar reenvíos de puerto, porque funcionan con la cuenta del propietario.",
+		notLetIn: "No tienes acceso aquí a los reenvíos de puerto de este equipo.",
+		noMachine: "Esta conversación no trabaja en ningún equipo, así que no hay puertos que reenviar.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

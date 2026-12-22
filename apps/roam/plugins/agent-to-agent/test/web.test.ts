@@ -52,7 +52,7 @@ describe("the agent to agent page", { skip: BROWSER_SKIP }, () => {
 				await w.shows("[data-a2a-network]");
 				assert.match(
 					await browser.text("[data-a2a-network]"),
-					/People here can message, read the answers of and stop the other sessions in the agent network of Global through its agent\./,
+					/People here can use this session's agent to message the other sessions in the agent network of Global, read their answers and stop their work\./,
 				);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(w.page.server.errors, []);

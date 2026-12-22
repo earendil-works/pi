@@ -2,6 +2,6 @@
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "pi.tools",
 	"title": "Coding tools",
-	"description": "The coding tools read, write, edit and bash, and their cards in the transcript.",
+	"description": "The read, write, edit and bash coding tools, and their cards in the transcript.",
 	"icon": "terminal"
 }

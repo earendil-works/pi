@@ -511,7 +511,7 @@ left to keep them by.
   the providers' words), or none chosen while some is offered ("No model is chosen", the transcript's); with Choose
   model (it opens the footer's picker) for a reader with Configure while some model is offered, which on a touch screen
   takes the focus out of the text first (the keyboard goes down, the footer and its picker come back), the picker
-  opening as a tap opens it, its search not focused. So is an archived subagent's "Sending restores this subagent" to a
+  opening as a tap opens it, its search not focused. So is an archived subagent's "This subagent is archived. Sending a message restores it." to a
   reader with Archive (whose send calls `archiveAgent` first; without Archive, no composer there), and the models' hold
   refused or failed, its words. At the footer's end the machine icon, when shown, sits immediately before the
   conversation's figures (`ConversationFigures`, `figures.tsx`). The figures are always there, in tertiary text with
@@ -699,7 +699,7 @@ choice, not the session's: two people may be in different modes at once.
   switches it: Anna talking to Pi alone stays in direct mode when Ben joins, and Ben starts in chat mode. A subagent's
   composer has none.
 - **The composer**: a switch right after Attach (pressed while on), Mod+Shift+Enter (`pi.transcript.chat-mode`) in the
-  field; while on, the field says "Message the people here… @Pi asks Pi". Send and Enter go as the mode says; Send
+  field; while on, the field says "Message the people here, or mention @Pi…". Send and Enter go as the mode says; Send
   other (Mod+Enter, `pi.transcript.send-other`) and Send's menu ("Send to Pi", "Send to people") the other way. The
   composer's `send(parts, how, ctx)` gets `how: SendHow`, `{ whenBusy, to }`.
 - **The send** (`AgentConversation.submit`'s `to`, `SendTo`; left out: `agent`): `people` writes a chat message, a

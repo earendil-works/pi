@@ -35,7 +35,7 @@ export const messages = authPlugin.messages({
 		enterpriseAddress: "Your GitHub Enterprise address. Leave it empty for github.com.",
 		pasteProviderCode: (provider: string) => `Sign in there, then paste the code ${provider} shows.`,
 		pasteAddress: "If your browser ends on a page that doesn't open, copy its address and paste it here.",
-		finishing: "Finishing signing in…",
+		finishing: "Finishing sign-in…",
 		waitingForYou: "Waiting for you to sign in…",
 		enablingModels: "Turning on your models…",
 		enablingAccess: (provider: string) => `Turning on API access at ${provider}…`,
@@ -55,10 +55,10 @@ export const messages = authPlugin.messages({
 			`Another attempt to sign in to ${provider} is still waiting on this Pi. Finish or cancel it, then try again.`,
 		notEnterprise:
 			"That isn't a GitHub Enterprise address. Try again with an address like company.ghe.com, or leave it empty.",
-		codeRanOut: "The code ran out before you signed in. Try again for a new code.",
+		codeRanOut: "The code expired before you signed in. Try again for a new code.",
 		clockDrift: (provider: string) =>
-			`The code ran out before ${provider} confirmed you signed in. Check this Pi's clock, then try signing in again.`,
-		declined: (provider: string) => `Signing in to ${provider} was declined. Try signing in again.`,
+			`The code expired before ${provider} confirmed you signed in. Check this Pi's clock, then try signing in again.`,
+		declined: (provider: string) => `The sign-in was declined at ${provider}. Try signing in again.`,
 		cancelled: "Signing in was canceled.",
 		slowAnswer: (provider: string) => `${provider} took too long to answer. Try signing in again.`,
 		noCodeSignIn: (provider: string) =>
@@ -70,8 +70,8 @@ export const messages = authPlugin.messages({
 		refused: (provider: string) => `${provider} refused to sign you in.`,
 		notUnderstood: (provider: string) => `${provider} answered in a way Pi doesn't understand. Try again later.`,
 		unreachable: (provider: string) => `Pi couldn't reach ${provider}. Check this Pi's connection, then try again.`,
-		expired: "Signing in took too long.",
+		expired: "Signing in took too long. Try signing in again.",
 		stopped: "Signing in was interrupted. Try signing in again.",
-		noAttempt: "That attempt to sign in isn't yours, was used, or ran out. Try signing in again.",
+		noAttempt: "This sign-in attempt is no longer valid. Try signing in again.",
 	},
 });

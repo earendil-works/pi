@@ -32,7 +32,7 @@ describe("a subagent's states on the page", { skip: BROWSER_SKIP }, () => {
 				const pane = `[data-subagents-pane="${reviewer}"]`;
 				const inPane = (selector: string) => `document.querySelector(${JSON.stringify(`${pane} ${selector}`)})`;
 				await browser.wait(
-					`${inPane("[data-composer-state]")}?.textContent.includes("Sending restores this subagent")`,
+					`${inPane("[data-composer-state]")}?.textContent.includes("This subagent is archived. Sending a message restores it.")`,
 				);
 				// Its model and thinking are shown, never the pickers' loading skeletons.
 				await browser.wait(

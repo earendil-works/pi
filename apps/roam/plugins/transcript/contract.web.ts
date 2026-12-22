@@ -54,7 +54,7 @@ export { type ModelSetter, useModelChoice } from "./model-choice.ts";
  * (its model message's) whenever a newer answer than the last reported has been on screen with the page visible. With
  * `onQuote`, each answer has a Quote action that hands its Markdown to the host (which quotes it into its composer
  * through `ComposerHandle.quote`, in the press's handler). With `onPickModel`, a run that ended for want of a model
- * (its model not available any more, or none chosen) offers Pick a model, which calls it (the host opens its
+ * (its model not available any more, or none chosen) offers Choose a model, which calls it (the host opens its
  * composer's model picker, `SessionComposerHandle.pickModel`); nothing switches the model by itself.
  */
 export type TranscriptProps = {

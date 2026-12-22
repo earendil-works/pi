@@ -65,8 +65,8 @@ export const catalog = {
 		templatesSession: "此会话的模板",
 		templatesNew: "新会话的模板",
 		templatesSkipped: "已跳过的模板",
-		templateNameUnusable: "名称无法在 / 后输入（包含空格或为空）。",
-		templateNameCommand: (name: string) => `/${name} 是输入框自带的命令。`,
+		templateNameUnusable: "名称包含空格或为空，因此无法在 / 后输入。",
+		templateNameCommand: (name: string) => `/${name} 已是内置命令。`,
 		argumentHint: (hint: string) => `参数：${hint}`,
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

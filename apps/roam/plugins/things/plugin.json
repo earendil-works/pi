@@ -2,7 +2,7 @@
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "pi.things",
 	"title": "Workspaces",
-	"description": "The things layer's pages: Settings, Share, the add, invite, manage and move dialogs, people and groups.",
+	"description": "Settings and sharing for workspaces and things, the dialogs to add, invite, manage and move, and people and groups.",
 	"icon": "folder",
 	"requires": ["pi.sign-in", "pi.chrome"]
 }

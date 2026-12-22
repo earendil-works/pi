@@ -7,8 +7,8 @@
 // mention; an answer's Quote quotes it into the composer; Stop takes Send's place only for a holder with Stop, only
 // while the field is empty, and Escape stops a run; the model picker in the footer sets the main conversation's model
 // for a holder of Configure, a refused pick says why beside it, and a narrow composer leaves the model's provider out,
-// shortens the thinking level ("med") and cuts the model's name before the level, and no model to answer (none offered, none chosen, with Choose model
-// opening the picker, or the choice no longer offered) is said above the field, Choose model focusing the list's search
+// shortens the thinking level ("med") and cuts the model's name before the level, and no model to answer (none offered, none chosen, with Choose a model
+// opening the picker, or the choice no longer offered) is said above the field, Choose a model focusing the list's search
 // on a desktop and on a phone taking the keyboard down and leaving the search unfocused; the reader's own queued
 // messages taken back (Cancel drops one, Edit puts one back in the composer, the rest of the queue runs, its
 // follow-ups joined in one turn; queued after the keyboard went down, as Send's menu takes the focus); no composer for a reader without Send (Kim, a guest: Read
@@ -763,7 +763,7 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				// No provider offers a model and nothing is chosen: a warning without a × above the field, and the
 				// footer's picker asks to choose one (its list the way to add a model provider).
 				await w.world.shows(state);
-				assert.match(await b.text(state), /^No models here: .*Messages get no answer until one does\.$/);
+				assert.match(await b.text(state), /^No models available\. .*Until one is added, messages get no answer\.$/);
 				assert.equal(await b.evaluate(`document.querySelector("${state} button") === null`), true, "no ×");
 				assert.equal(
 					await b.evaluate(
@@ -785,9 +785,9 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 					context,
 				);
 				try {
-					// A model offered and none chosen (Max's spec): "No model is chosen" (its Choose model: the next case).
+					// A model offered and none chosen (Max's spec): "No model chosen" (its Choose a model: the next case).
 					await b.wait(
-						`document.querySelector(${JSON.stringify(state)})?.textContent.startsWith("No model is chosen") === true`,
+						`document.querySelector(${JSON.stringify(state)})?.textContent.startsWith("No model chosen") === true`,
 					);
 					// A model offered and chosen: nothing to say.
 					await choose({ provider, model: ids.model("faux-1"), thinking: "medium" });
@@ -798,14 +798,14 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				}
 				// Its provider gone: the choice shows as it is, unmarked, and the notice says why no answer comes.
 				await w.world.shows(state);
-				assert.match(await b.text(state), /^faux-1 isn't offered here any more: messages get no answer/);
+				assert.match(await b.text(state), /^faux-1 is no longer available\. Messages get no answer/);
 				const footer = await b.text("[data-composer-footer]");
 				assert.ok(footer.includes("faux-1") && !footer.includes("Not available"), footer);
 			});
 
-			// Choose model opens the picker from code, where Base UI has no press to tell it a tap opened it: on a phone the
+			// Choose a model opens the picker from code, where Base UI has no press to tell it a tap opened it: on a phone the
 			// search took the focus and raised the keyboard again over the list.
-			it("Choose model opens the footer's list: its search focused on a desktop; on a phone the keyboard goes down and the list's search stays unfocused", async () => {
+			it("Choose a model opens the footer's list: its search focused on a desktop; on a phone the keyboard goes down and the list's search stays unfocused", async () => {
 				const b = w.world.page.browser;
 				const state = "[data-composer] [data-composer-state]";
 				const list = "[data-providers-models]";
@@ -824,7 +824,7 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				);
 				try {
 					await b.wait(
-						`document.querySelector(${JSON.stringify(state)})?.textContent.startsWith("No model is chosen") === true`,
+						`document.querySelector(${JSON.stringify(state)})?.textContent.startsWith("No model chosen") === true`,
 					);
 					const action = `${state} [data-composer-state-action]`;
 					if (look.viewport.phone) {

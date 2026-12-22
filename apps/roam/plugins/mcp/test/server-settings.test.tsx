@@ -357,7 +357,10 @@ describe("an MCP server's Settings with Edit", () => {
 		await shown("[data-mcp-reconnect]");
 		page.behavior.setTicks(account, []);
 		await waitFor(() => assert.ok(document.querySelector("[data-mcp-account]") === null));
-		assert.equal((await shown("[data-mcp-source]")).textContent, "Address and sign-in: this Pi's Radius account");
+		assert.equal(
+			(await shown("[data-mcp-source]")).textContent,
+			"Address and sign-in come from this Pi's Radius account.",
+		);
 		await shown("[data-mcp-tools-open]");
 		assert.deepEqual(page.errors, []);
 	});

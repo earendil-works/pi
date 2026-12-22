@@ -35,7 +35,7 @@ describe("chat in the main composer", { skip: BROWSER_SKIP }, () => {
 			assert.equal(await browser.evaluate(PLACEHOLDER), "Message Pi…");
 			await w.store((s, ctx) => s.unsetRole({ workspace, thing, party }, ctx));
 			await browser.wait(`${MODE} === "on"`);
-			assert.equal(await browser.evaluate(PLACEHOLDER), "Message the people here… @Pi asks Pi");
+			assert.equal(await browser.evaluate(PLACEHOLDER), "Message the people here, or mention @Pi…");
 			await w.store((s, ctx) => s.unsetRole({ workspace: w.p3, party }, ctx));
 			await browser.wait(`${MODE} === undefined`);
 			noErrors(w);

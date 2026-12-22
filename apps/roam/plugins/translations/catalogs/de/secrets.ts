@@ -7,14 +7,14 @@ export const catalog = {
 	namespace: "pi.secrets",
 	locale: "de",
 	messages: {
-		itemMissing: "Der gespeicherte Wert ist nicht mehr verfügbar.",
-		itemUnreadable: "Der gespeicherte Wert kann nicht mehr gelesen werden.",
-		keyMissing: "Der gespeicherte Wert kann nicht mehr entschlüsselt werden.",
-		accessDenied: "Du hast keinen Zugriff auf diesen gespeicherten Wert.",
-		vaultFailed: "Auf den gespeicherten Wert konnte nicht zugegriffen werden. Versuche es erneut.",
+		itemMissing: "Die gespeicherten Zugangsdaten sind nicht mehr verfügbar.",
+		itemUnreadable: "Die gespeicherten Zugangsdaten können nicht mehr gelesen werden.",
+		keyMissing: "Die gespeicherten Zugangsdaten können nicht mehr entschlüsselt werden.",
+		accessDenied: "Du hast keinen Zugriff auf diese gespeicherten Zugangsdaten.",
+		vaultFailed: "Auf die gespeicherten Zugangsdaten konnte nicht zugegriffen werden. Versuche es erneut.",
 		recoveryKeyWrong: "Dieser Schlüssel öffnet die Anmeldungen dieser Sicherung nicht.",
 		noRecoveryKey:
-			"Die Anmeldungen dieses Pi liegen in einem Tresor mit eigenem Schlüssel: Es gibt keinen Wiederherstellungsschlüssel zum Anzeigen.",
+			"Die Anmeldungen dieses Pi liegen in einem Tresor mit eigenem Schlüssel, daher gibt es keinen Wiederherstellungsschlüssel zum Anzeigen.",
 		recoveryKey: "Wiederherstellungsschlüssel",
 		recoveryKeyShow: "Anzeigen",
 		recoveryKeyWhy:
@@ -55,9 +55,9 @@ export const catalog = {
 		rotate: "Schlüssel erneuern",
 		resumeMigration: "Wechsel fortsetzen",
 		cancelMigration: "Wechsel abbrechen",
-		migrationPreparing: "Ein Tresorwechsel wartet auf das Umschalten. Setze ihn hier fort oder brich ihn ab.",
+		migrationPreparing: "Ein Tresorwechsel wurde nicht abgeschlossen. Setze ihn fort oder brich ihn ab.",
 		migrationTransferring:
-			"Ein Tresorwechsel hat vor dem Abschluss zum neuen Tresor umgeschaltet. Setze ihn fort, um die übrigen Zugangsdaten neu zu verschlüsseln.",
+			"Ein Tresorwechsel wurde nach dem Umschalten zum neuen Tresor unterbrochen. Setze ihn fort, um die übrigen Zugangsdaten neu zu verschlüsseln.",
 		migrationWorking: "Schlüsselspeicher wird aktualisiert…",
 		migrationFailed:
 			"Der Tresorwechsel konnte nicht abgeschlossen werden. Prüfe den aktuellen Tresor und versuche es erneut.",

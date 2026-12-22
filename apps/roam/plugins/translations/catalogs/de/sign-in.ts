@@ -14,18 +14,19 @@ export const catalog = {
 		invite: "Einladungslink",
 		link: "Anmeldelink",
 		signingIn: "Wird angemeldet…",
-		linkUsed: "Dieser Link ist aufgebraucht oder abgelaufen.",
+		linkUsed: "Dieser Link wurde schon verwendet oder ist abgelaufen. Hol dir einen neuen, um dich anzumelden.",
 		stillSignedIn: (name: string) => `Du bist bereits als ${name} angemeldet.`,
 		nextTime: (address: string) => `Öffne Pi beim nächsten Mal unter ${address}: Dieser Browser bleibt angemeldet.`,
 		continueToPi: "Weiter zu Pi",
 		yourName: "Dein Name",
-		yourNameHint: "Der Name, den andere hier sehen.",
+		yourNameHint: "Andere hier sehen diesen Namen.",
 		join: "Beitreten",
-		refusedInvalid: "Dieser Link ist aufgebraucht oder kein gültiger Einladungslink.",
+		refusedInvalid:
+			"Dieser Link wurde schon verwendet oder ist kein gültiger Einladungslink. Frag die Person, die ihn gesendet hat, nach einem neuen.",
 		refusedExpired: "Dieser Link ist abgelaufen. Frag die Person, die ihn gesendet hat, nach einem neuen.",
 		refusedGone: "Der Ort, zu dem dieser Link führt, existiert nicht mehr.",
 		refusedInviter:
-			"Die Person, die diesen Link erstellt hat, darf hier niemanden mehr einladen. Frag dort jemanden nach einem neuen Link.",
+			"Die Person, die diesen Link erstellt hat, darf hier niemanden mehr einladen. Frag jemand anderen nach einem neuen Link.",
 		refusedGroupGone:
 			"Die Gruppe, der du über diesen Link beitreten würdest, existiert nicht mehr. Frag die Person, die ihn gesendet hat, nach einem neuen Link.",
 		linkFailed: "Etwas ist schiefgelaufen. Lade die Seite neu, um es erneut zu versuchen.",
@@ -38,7 +39,7 @@ export const catalog = {
 		deviceLinkHint:
 			"Ein einmaliger Link meldet einen weiteren Browser oder ein weiteres Gerät als dich an. Öffne ihn dort oder scanne seinen QR-Code.",
 		deviceLinkHere:
-			"Ein einmaliger Link meldet einen weiteren Browser als dich an, nur auf diesem Gerät: Dieses Pi hat keinen Hostnamen, den andere Geräte erreichen können.",
+			"Ein einmaliger Link meldet einen weiteren Browser auf diesem Gerät als dich an. Andere Geräte können ihn nicht öffnen, weil dieses Pi keinen Hostnamen hat, den sie erreichen.",
 		newDeviceLink: "Neuen Link erstellen",
 		deviceLinkOpen: (until: number) =>
 			`Öffne diesen Link vor ${formatTime(until, UNTIL)} auf dem anderen Gerät. Er funktioniert nur einmal; ein neuer Link ersetzt ihn.`,
@@ -49,6 +50,6 @@ export const catalog = {
 		deviceLinkExpired: "Der Link ist abgelaufen. Erstelle einen neuen.",
 		copy: "Kopieren",
 		linkNoAddress:
-			"Ein Anmeldelink braucht die eigene Adresse dieses Pi, aber diese Seite wird über ein Relay geladen. Gib dem Pi eine öffentliche Adresse oder erstelle den Link dort, wo Pi läuft.",
+			"Diese Seite erreicht Pi über ein Relay, und ein Anmeldelink braucht die eigene Adresse dieses Pi. Füge unter Global → Öffentliche Adresse einen Hostnamen hinzu oder erstelle den Link auf dem Computer, auf dem Pi läuft.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

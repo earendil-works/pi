@@ -111,7 +111,7 @@ export async function holdFrames(browser: Browser, when = "true"): Promise<void>
 
 /** What the chrome says when signing out failed, and when the server refused to end the sign-in. */
 export const SIGN_OUT_FAILED = "Signing out didn't work. Check the connection and try again.";
-export const SIGN_OUT_REFUSED = "This browser can't be signed out here: another sign-in provider signed it in.";
+export const SIGN_OUT_REFUSED = "Another sign-in provider signed in this browser. Sign out through that provider.";
 
 /** The chrome's failure line's text, `null` while there is none. */
 export const ERROR_TEXT = `(document.querySelector("[data-error-line]")?.textContent ?? null)`;

@@ -78,7 +78,7 @@ effect, the agents don't get these three tools, and a call of one is refused.
   name filter past eight, and the archived ones in a fold at the end, each with Restore. A press opens its tab.
 - **A subagent's tab**, beside the conversation: its transcript over its own composer ("Message reviewer…") with its
   model picker, so you watch it work and write to it. Stopping it is its composer's Stop. An archived one's composer
-  says "Sending restores this subagent". Opened also by a report's sender line, a spawn's card in the transcript,
+  says "This subagent is archived. Sending a message restores it.". Opened also by a report's sender line, a spawn's card in the transcript,
   and the command menu's Open subagent…. The card's Open icon names the transcript it opens. Until the conversation
   is known the card shows the name without an Open icon.
 - A place's Settings has the Subagents thing: its switch and Agents pick their own tools (Edit: people at Editor),

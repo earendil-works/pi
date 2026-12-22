@@ -25,7 +25,7 @@ export const catalog = {
 		signInSystem: "このマシンのSSH設定",
 		password: "パスワード",
 		passwordSaved: "パスワードを保存しました。",
-		passwordEntered: "パスワードを入力しました。保存すると保持されます。",
+		passwordEntered: "パスワードを入力しました。保存するとPiが保管します。",
 		passwordHint: "Piの保管庫に保持され、再表示されることはありません。",
 		replacePassword: "パスワードを置き換え",
 		publicKey: "公開鍵",
@@ -41,9 +41,9 @@ export const catalog = {
 		keyFacts: (type: string, fingerprint: string) => `${type} · ${fingerprint}`,
 		identityFile: "IDファイル",
 		identityFileHint:
-			"このマシン上の秘密鍵ファイルです。空欄の場合は、sshの既定値、ssh-agent、~/.ssh/configを使用します。",
+			"このマシン上の秘密鍵ファイルです。sshの既定値、ssh-agent、~/.ssh/configを使う場合は空欄のままにしてください。",
 		hostKey: "ホスト鍵",
-		noHostKeyYet: "信頼済みのホスト鍵はまだありません。「接続をテスト」で確認を求められます。",
+		noHostKeyYet: "信頼済みのホスト鍵はまだありません。接続をテストすると、ホストの鍵を確認して信頼できます。",
 		checkAgain: "再確認",
 		status: "状態",
 		ready: "準備完了",
@@ -62,8 +62,9 @@ export const catalog = {
 		milliseconds: (ms: string) => `${ms} ms`,
 		trust: "この鍵を信頼",
 		trustNew: "新しい鍵を信頼",
-		keyNew: "初めての接続です。信頼する前に、このフィンガープリントをホスト側のものと照合してください：",
-		keyKnown: "Piにとっては初めての接続です。~/.ssh/known_hostsの内容と一致しています：",
+		keyNew:
+			"Piはこのホストにまだ接続したことがありません。信頼する前に、このフィンガープリントをホスト側のものと照合してください：",
+		keyKnown: "Piはこのホストにまだ接続したことがありませんが、この鍵は~/.ssh/known_hostsの内容と一致しています：",
 		keyTrusted: "信頼済みの鍵と一致しています。",
 		keyChanged: (trusted: string, presented: string) =>
 			`ホスト鍵が変更されました。Piが信頼しているのは${trusted}ですが、ホストは現在${presented}を提示しています。攻撃の可能性があります。変更の理由がわかっている場合にのみ、新しい鍵を信頼してください。`,
@@ -73,17 +74,16 @@ export const catalog = {
 		saveAnyway: "このまま保存",
 		saveAnywayHint: "テストに合格しませんでした。現在オフラインのホストを追加するには、このまま保存してください。",
 		installAtTest:
-			"Piの鍵は、接続のテスト時にパスワードを使ってインストールされます。保存する前にテストするか、インストールをオフにしてください。",
+			"Piは接続のテスト時に、パスワードを使って自分の鍵をインストールします。保存する前にテストするか、「パスワードで鍵をインストール」をオフにしてください。",
 		draftUnavailable: "ここでは「接続をテスト」を利用できません。",
 		nameFrom: (user: string, host: string) => `${user}@${host}`,
 		scanAgain: "ホストが変更されました。保存する前に接続をテストし、ホストの鍵を信頼してください。",
 		noMake: "ここでSSHホストを追加する権限がありません。",
 		noEdit: "このSSHホストを変更する権限がありません。",
 		systemOwnerOnly: "このマシンのSSH設定を使用できるのはオーナーだけです。別のサインイン方法を選択してください。",
-		noPasswordHere:
-			"このサーバーではパスワードでサインインできません（WindowsのOpenSSHはマスター接続を保持しません）。",
+		noPasswordHere: "WindowsではPiはパスワードでサインインできません。別のサインイン方法を選択してください。",
 		notAgent: "このマシンに接続できるのは、このマシンで作業しているセッションのエージェントだけです。",
-		staleHandle: "このシークレットはもうありません（使用済みか、待機時間が長すぎました）。もう一度入力してください。",
+		staleHandle: "このパスワードまたは鍵はもう使用できません。もう一度入力してください。",
 		badKey: "Piが使用できる秘密鍵ではないか、パスフレーズが間違っています。",
 		noSuchHost: "ホストが見つかりません。ホスト名を確認してください。",
 		refused:
@@ -91,30 +91,29 @@ export const catalog = {
 		timedOut:
 			"ホストから時間内に応答がありませんでした。ホストが起動していて、このマシンから到達できるか確認してください。",
 		unreachable: "このマシンからホストに到達できません。ネットワークとホスト名を確認してください。",
-		throughProxy: "プロキシ経由で到達しました。サインインによって確認済みです。",
+		throughProxy: "プロキシ経由で到達します。接続はサインイン時に確認されます。",
 		hostKeyUnknown: "ホストの鍵はまだ信頼されていません。接続をテストして鍵を信頼してください。",
 		hostKeyChanged:
 			"信頼した後にホストの鍵が変更されました。接続をテストし、変更の理由がわかっている場合にのみ、新しい鍵を信頼してください。",
 		signInRefused: (methods: string) =>
 			`ホストへのサインインに失敗しました。ユーザーと、パスワードまたは鍵を確認してください。ホストが対応している方式：${methods}。`,
-		noDaemon: (system: string) =>
-			`このホストのシステム（${system}）ではPiを実行できません。このPiにはそのシステム用のpi-envデーモンがありません。`,
+		noDaemon: (system: string) => `このホストのシステム（${system}）ではPiを実行できません。`,
 		noAgent:
 			"このマシンではssh-agentを利用できませんが、鍵を使うには必要です。OpenSSHのssh-agentをインストールするか、パスワードでサインインしてください。",
 		connectFailed: "ホストに接続できませんでした。sshが報告した内容は詳細で確認できます。",
-		backgrounded: "sshが接続を維持せずにバックグラウンドに移行しました。もう一度テストしてください。",
+		backgrounded: "sshが接続を維持しませんでした。もう一度テストしてください。",
 		needsJump:
-			"このマシンのSSH設定では、踏み台ホストまたはプロキシを経由してホストに到達します。これを使用できるのはオーナーだけで、このマシンのSSH設定でサインインする必要があります。",
-		credentialsAgain:
-			"ホスト、ポート、ホスト鍵を変更すると、パスワードまたは鍵をもう一度入力する必要があります。変更と一緒に入力してください。",
+			"このホストには踏み台ホストまたはプロキシを経由して到達します。接続できるのはオーナーだけで、「このマシンのSSH設定」でサインインする必要があります。",
+		credentialsAgain: "ホスト、ポート、またはホスト鍵を変更しました。パスワードまたは鍵をもう一度入力してください。",
 		savedElsewhere:
-			"保存済みのパスワードまたは鍵は、保存済みのホストとポートでのみテストされます。新しいアドレスは新しいパスワードまたは鍵とともに保存するか、テスト用にパスワードまたは鍵を入力してください。",
-		tooManyStaged: "待機中のシークレットが多すぎます。先に作成または保存するか、数分待ってください。",
+			"保存済みのパスワードまたは鍵は、保存済みのホスト、ポート、ホスト鍵でのみ使用されます。この変更をテストするには、もう一度入力してください。",
+		tooManyStaged: "保存待ちのパスワードと鍵が多すぎます。先に保存するか、数分後にもう一度試してください。",
 		refusedBefore:
 			"この方法でのホストへのサインインは以前に失敗しています。パスワード、鍵、アドレスのいずれかが変更されるまで、Piは再試行しません。",
 		details: "詳細",
-		duplicateKeyType: "同じ種類の信頼済みの鍵が2つあります。ホストが現在提示している鍵を信頼してください。",
+		duplicateKeyType:
+			"Piはこのホストについて、同じ種類の鍵を2つ信頼しています。接続をテストし、ホストが現在提示している鍵を信頼してください。",
 		testTimedOut: "テストに時間がかかりすぎたため停止しました。もう一度テストしてください。",
-		notOnWindows: "SSHホストはWindowsではまだ利用できません。Windows版Pi Roamは開発中です（ERNDL-1059）。",
+		notOnWindows: "SSHホストはWindowsではまだ利用できません。",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

@@ -14,11 +14,11 @@ export const catalog = {
 		fullItems: (max: number) =>
 			`このボードはいっぱいです。要素は最大${formatNumber(max)}個までです。さらに追加するには、いくつかの要素を消去してください。`,
 		fullPoints: (max: number) =>
-			`このボードにはこれ以上ペンの線を描けません。線の点は合計で最大${formatNumber(max)}個までです。さらに描くには、いくつかの線を消去してください。`,
+			`このボードにはこれ以上ペンの線を描けません（点は合計で最大${formatNumber(max)}個）。さらに描くには、いくつかの線を消去してください。`,
 		fullText: (max: number) =>
-			`このボードにはこれ以上テキストを追加できません。テキストは合計で最大${formatNumber(max)}文字までです。先にいくつかのテキストを短くするか消去してください。`,
+			`このボードにはこれ以上テキストを追加できません（合計で最大${formatNumber(max)}文字）。先にテキストを短くするか消去してください。`,
 		textTooLong: (max: number) => `テキストは最大${formatNumber(max)}文字までです。`,
-		notText: "変更できるのはテキストの文字だけです。",
+		notText: "テキストを変更できるのはテキスト要素だけです。",
 		view: "ボード",
 		board: "ボード",
 		tools: "ツール",
@@ -75,10 +75,9 @@ export const catalog = {
 		clearTitle: "このボードを消去しますか？",
 		clearText: "ボード上のすべての要素が、全員の画面から消去されます。",
 		clearAct: "消去",
-		empty: "ペンで描くか、テキストを書いてください。",
+		empty: "ペンで描くか、テキストを追加してください。",
 		viewOnly: "このボードは閲覧できますが、描画はできません。",
-		noSession:
-			"ボードの選択範囲は、ボードがあるセッションのエージェントに送られます。このボードはどのセッションにもありません。",
+		noSession: "このボードはどのセッションにもないため、選択範囲を送るエージェントがありません。",
 		mayNotSend: "このセッションのエージェントにメッセージを送信する権限がありません。",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

@@ -128,7 +128,7 @@ describe("MoveDialog", { skip: BROWSER_SKIP }, () => {
 			await w.shows("[data-things-move-report]");
 			const text = await w.page.browser.text("[data-things-move-report]");
 			for (const line of [
-				"Stops coming here: Notes of A",
+				"No longer inherited: Notes of A",
 				"No longer here: Bob",
 				"Probe choice: 2 here use Notes of A",
 				"Archived places below aren't counted.",

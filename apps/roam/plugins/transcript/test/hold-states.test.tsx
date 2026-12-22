@@ -1,5 +1,5 @@
 // The parts that hold a conversation's feed (`conversation-hold.ts`: the transcript, the steps view) on page stand-ins:
-// a hold that failed says why (the hold's words), never "You can't read this conversation." nor "Press a run…" (a stand-in
+// a hold that failed says why (the hold's words), never "You can't read this conversation." nor "Select one of the agent's runs…" (a stand-in
 // page's session host serves no feed unless the test does: its hold fails); a hold refused with words says those words
 // (the feed served on the session's host, denying). The session's composer: over a feed it may send to, the session's
 // agent thing refused or failed says so where the composer goes (no composer drawn without a word); a reader without
@@ -103,7 +103,7 @@ describe("a conversation's hold that failed", () => {
 		const models = new ConversationModels(FRAMES);
 		page.render(<StepsView session={sessionOf(session)} conversation={conversation} route={SPOT} models={models} />);
 		await waitFor(() => assert.ok(document.querySelector("[data-transcript-failed] [data-error-line]") !== null));
-		assert.ok(!document.body.textContent?.includes("Press a run"));
+		assert.ok(!document.body.textContent?.includes("Select one of the agent's runs"));
 	});
 });
 
@@ -159,7 +159,7 @@ describe("a conversation's hold refused with words", () => {
 		await waitFor(() =>
 			assert.equal(
 				document.querySelector("[data-transcript-denied]")?.textContent,
-				"You can't send to this conversation here.",
+				"You can't send messages to this conversation.",
 			),
 		);
 	});
@@ -237,7 +237,7 @@ describe("the session's composer: Send on the feed, the agent thing held", () =>
 		await waitFor(() =>
 			assert.equal(
 				document.querySelector("[data-error-line]")?.textContent,
-				"You can't send to this conversation here.",
+				"You can't send messages to this conversation.",
 			),
 		);
 	});

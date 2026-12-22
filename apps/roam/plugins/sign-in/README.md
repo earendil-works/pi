@@ -40,7 +40,7 @@ lets a new person join. A person sees and ends their own sign-ins; the owners en
   a page that came through Radius none is made. The other ways: an owner whose Pi has
   remote access sees its page in Radius, to open on the other device and sign in with Radius there (or a link to
   turning remote access on), and whoever may change Public address sees how to add a host name.
-- **Joining by invite**: open the link someone sent; give **Your name** ("The name the others here see.") and press
+- **Joining by invite**: open the link someone sent; give **Your name** ("Others here see this name.") and press
   **Join**. Refused links say why: used up, expired, the place gone, the inviter no longer able to invite, the group
   gone.
 - **Your settings** → **Sign-ins and security** → **Sign-ins**: **This browser** first, then **Other sign-ins**, each

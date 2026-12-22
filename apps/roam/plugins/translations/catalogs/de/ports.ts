@@ -57,7 +57,7 @@ export const catalog = {
 		copyFailed: "Kopieren fehlgeschlagen. Versuche es erneut oder kopiere den Link von Hand.",
 		closeForward: "Weiterleitung schließen",
 		forward: "Weiterleiten",
-		badPort: "Ein Port ist eine Zahl von 1 bis 65535.",
+		badPort: "Gib eine Portnummer von 1 bis 65535 ein.",
 		cardForwarding: (port: string) => `Port ${port} wird weitergeleitet`,
 		cardForwarded: (port: string) => `Port ${port} weitergeleitet`,
 		cardForwardingNothing: "Port wird weitergeleitet",
@@ -76,8 +76,8 @@ export const catalog = {
 		forwardClosed: "Geschlossen",
 		noCarrier: "Dieser Rechner kann keine Ports weiterleiten.",
 		ownerOnly:
-			"Nur ein Eigentümer kann Portweiterleitungen öffnen, ändern und schließen: Die Weiterleitungen laufen über sein Konto.",
-		notLetIn: "Du darfst die Portweiterleitungen dieses Rechners hier nicht sehen.",
-		noMachine: "Diese Unterhaltung arbeitet auf keinem Rechner und hat daher keine Ports zum Weiterleiten.",
+			"Nur ein Eigentümer kann Portweiterleitungen öffnen, ändern und schließen, weil sie über das Konto des Eigentümers laufen.",
+		notLetIn: "Du hast hier keinen Zugriff auf die Portweiterleitungen dieses Rechners.",
+		noMachine: "Diese Unterhaltung arbeitet auf keinem Rechner, daher gibt es keine Ports zum Weiterleiten.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

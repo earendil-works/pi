@@ -11,7 +11,7 @@ it("has a text for every key, and a second catalog renders in its place", () => 
 		policyLocked: [["machineFile", "projectFile"]],
 		policyChanged: [["deny"], ["/etc/pi/pi.d/50-ports.json"]],
 		refusedAlso: plugins,
-		refusals: [["No plugin is named polls.", "This switches Notes too."]],
+		refusals: [["No plugin is named polls.", "This would also turn Notes on or off."]],
 		alsoOffRow: plugins,
 		alsoOnRow: plugins,
 		alsoFrom: plugins,

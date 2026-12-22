@@ -66,8 +66,8 @@ export const catalog = {
 		templatesSession: "Modèles pour cette session",
 		templatesNew: "Modèles pour les nouvelles sessions",
 		templatesSkipped: "Modèles ignorés",
-		templateNameUnusable: "Son nom ne peut pas être tapé après / (il contient un espace ou il est vide).",
-		templateNameCommand: (name: string) => `/${name} est une commande propre à la zone de saisie.`,
+		templateNameUnusable: "Son nom contient un espace ou est vide : il ne peut donc pas être tapé après /.",
+		templateNameCommand: (name: string) => `/${name} est déjà une commande intégrée.`,
 		argumentHint: (hint: string) => `Arguments : ${hint}`,
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

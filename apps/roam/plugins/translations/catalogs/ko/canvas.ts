@@ -14,11 +14,11 @@ export const catalog = {
 		fullItems: (max: number) =>
 			`이 보드가 가득 찼습니다. 요소는 최대 ${formatNumber(max)}개까지 담을 수 있습니다. 더 추가하려면 요소를 몇 개 지우세요.`,
 		fullPoints: (max: number) =>
-			`이 보드에는 펜 획을 더 담을 수 없습니다. 모든 획의 점은 합쳐서 최대 ${formatNumber(max)}개입니다. 더 그리려면 획을 몇 개 지우세요.`,
+			`이 보드에는 펜 획을 더 담을 수 없습니다(점 합계 최대 ${formatNumber(max)}개). 더 그리려면 획을 몇 개 지우세요.`,
 		fullText: (max: number) =>
-			`이 보드에는 텍스트를 더 담을 수 없습니다. 모든 텍스트는 합쳐서 최대 ${formatNumber(max)}자입니다. 먼저 텍스트를 줄이거나 지우세요.`,
-		textTooLong: (max: number) => `텍스트 하나는 최대 ${formatNumber(max)}자까지 담을 수 있습니다.`,
-		notText: "텍스트의 글자만 변경할 수 있습니다.",
+			`이 보드에는 텍스트를 더 담을 수 없습니다(합계 최대 ${formatNumber(max)}자). 먼저 텍스트를 줄이거나 지우세요.`,
+		textTooLong: (max: number) => `텍스트는 최대 ${formatNumber(max)}자까지 쓸 수 있습니다.`,
+		notText: "텍스트 요소만 텍스트를 변경할 수 있습니다.",
 		view: "보드",
 		board: "보드",
 		tools: "도구",
@@ -75,10 +75,9 @@ export const catalog = {
 		clearTitle: "이 보드를 비울까요?",
 		clearText: "보드의 모든 요소가 모든 사용자에게서 사라집니다.",
 		clearAct: "비우기",
-		empty: "펜으로 그리거나 텍스트를 쓰세요.",
+		empty: "펜으로 그리거나 텍스트를 추가하세요.",
 		viewOnly: "이 보드를 볼 수는 있지만 그릴 수는 없습니다.",
-		noSession:
-			"보드에서 선택한 내용은 보드가 속한 세션의 에이전트에게 갑니다. 이 보드는 어떤 세션에도 속하지 않습니다.",
+		noSession: "이 보드는 어떤 세션에도 속하지 않아 선택한 내용을 보낼 에이전트가 없습니다.",
 		mayNotSend: "이 세션의 에이전트에게 메시지를 보낼 권한이 없습니다.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

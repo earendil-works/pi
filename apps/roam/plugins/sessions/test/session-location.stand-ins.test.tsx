@@ -478,7 +478,7 @@ describe("where a session runs, in the picker's frame", () => {
 		page.render(<SessionLocationView look="icon" session={sessionOf(session)} />);
 		const icon = await waitFor(() => {
 			const found = document.querySelector<HTMLElement>("[data-sessions-where]");
-			assert.equal(found?.getAttribute("aria-label"), "Where it runs");
+			assert.equal(found?.getAttribute("aria-label"), "Where it works");
 			return found!;
 		});
 		await page.user.hover(icon);

@@ -43,10 +43,10 @@ export const messages = transcriptPlugin.messages({
 	en: {
 		sessionView: "Conversation",
 		denied: "You can't read this conversation.",
-		missing: "This conversation isn't here.",
+		missing: "This conversation doesn't exist or was deleted.",
 		messageUnavailable: "This message is unavailable.",
 		/** Where the composer goes when the session's agent thing isn't there for the reader (no reason given). */
-		composerUnavailable: "You can't send to this conversation here.",
+		composerUnavailable: "You can't send messages to this conversation.",
 		loading: "Loading…",
 		loadingConversation: "Loading the conversation…",
 		earlier: "Earlier messages",
@@ -80,9 +80,9 @@ export const messages = transcriptPlugin.messages({
 		cancelCompaction: "Cancel",
 		cancelCompactionLabel: "Cancel compaction",
 		stopped: "Stopped",
-		answerFailed: "The answer failed",
+		answerFailed: "The answer ended with an error",
 		runFailed: "The run ended without an answer",
-		pickModel: "Pick a model",
+		pickModel: "Choose a model",
 		/**
 		 * A run's summary's part for a tool without its own: its name and count ("Used web_fetch 3 times"); `place`: the
 		 * first of the parts, or a later one ("…, used web_fetch").
@@ -124,18 +124,18 @@ export const messages = transcriptPlugin.messages({
 		elevationDropped: "Agent gave up Admin",
 		elevationDropping: "Giving up Admin",
 		elevationEndedPlain: "The agent's Admin ended",
-		elevationExpired: (place: string) => `The agent's Admin at ${place} ended: its time ran out`,
+		elevationExpired: (place: string) => `The agent's Admin at ${place} expired`,
 		elevationTakenBack: (place: string) => `The agent's Admin at ${place} was taken back`,
 		elevationTakenBackBy: (place: string, by: string) => `${by} took back the agent's Admin at ${place}`,
-		elevationRemoved: (place: string) => `The agent's Admin at ${place} ended: the place was deleted`,
-		thingRequested: "Agent asked for a thing",
-		thingRequesting: "Asking for a thing",
-		questionReply: "Question reply",
+		elevationRemoved: (place: string) => `The agent's Admin ended because ${place} was deleted`,
+		thingRequested: "Agent asked for a new thing",
+		thingRequesting: "Asking for a new thing",
+		questionReply: "Reply to a question",
 		questionResolved: "Question answered",
 		questionDeclined: "Question declined",
 		questionExpired: "Question expired",
 		questionClosed: "Question closed",
-		requestReply: "Request update",
+		requestReply: "Request updated",
 		requestStatusResolved: "Request resolved",
 		requestStatusDeclined: "Declined",
 		requestStatusExpired: "Expired",
@@ -155,7 +155,7 @@ export const messages = transcriptPlugin.messages({
 		output: "Output",
 		/** The steps view: its title, what it says without a run, a step's sections. */
 		stepsTitle: "Steps",
-		stepsEmpty: "Press a run of the agent's work in the transcript to see its steps.",
+		stepsEmpty: "Select one of the agent's runs in the conversation to see its steps.",
 		/** A run the steps view's address names that the loaded entries don't hold: further back, or not there. */
 		runFurther: "This run is further back in the conversation.",
 		loadEarlier: "Load earlier messages",
@@ -164,7 +164,7 @@ export const messages = transcriptPlugin.messages({
 		error: "Error",
 		images: (count: number): string => (count === 1 ? "Image" : "Images"),
 		noOutput: "No output.",
-		outputNotKept: "This call's output isn't kept after it ends.",
+		outputNotKept: "Output isn't kept after this step ends.",
 		runningNow: "Running…",
 		copy: "Copy",
 		/** The detail level in the person's own modal route: its group, its title, what it means and each level's name. */
@@ -177,7 +177,7 @@ export const messages = transcriptPlugin.messages({
 		placeholder: "Message Pi…",
 		placeholderTo: (name: string) => `Message ${name}…`,
 		// The composer's field in chat mode: its messages go to the people here.
-		placeholderChat: "Message the people here… @Pi asks Pi",
+		placeholderChat: "Message the people here, or mention @Pi…",
 		// Chat mode's switch beside Attach (`chat-toggle.tsx`): its name, and its tooltip on and off.
 		chatMode: "Chat mode",
 		chatModeOn: "Chat mode on: messages go to the people here. Mention @Pi to ask Pi.",
@@ -185,11 +185,11 @@ export const messages = transcriptPlugin.messages({
 		// Below a chat message in the transcript: said to the people here, not to Pi.
 		chatMessage: "Chat",
 		// Above the composer's field while some model is offered here and none is chosen.
-		noModelChosen: "No model is chosen",
+		noModelChosen: "No model chosen",
 		// The action of the notice above the composer while no model answers: it opens the model picker.
-		chooseModel: "Choose model",
+		chooseModel: "Choose a model",
 		// Above an archived subagent's composer: a send brings it back.
-		restoresSubagent: "Sending restores this subagent",
+		restoresSubagent: "This subagent is archived. Sending a message restores it.",
 		send: "Send",
 		// Send's menu: how the message reaches an agent that is working (at its next step, or once its run ended).
 		steer: "Steer",
@@ -201,7 +201,7 @@ export const messages = transcriptPlugin.messages({
 		/** The composer's keys as the keys editor lists them (`composer-keys.ts`). */
 		sendCommand: "Send message",
 		queueCommand: "Queue message",
-		sendOtherCommand: "Send to Pi in chat mode, to people otherwise",
+		sendOtherCommand: "Send to Pi when chat mode is on, to people when it's off",
 		chatModeCommand: "Turn chat mode on or off",
 		stopCommand: "Stop the agent",
 		// The command menu's commands (`menu-commands.tsx`).
@@ -255,14 +255,14 @@ export const messages = transcriptPlugin.messages({
 		sendingOnce: (files: number) =>
 			files === 1 ? "Sending once the file has uploaded" : `Sending once ${formatNumber(files)} files have uploaded`,
 		/** Why a send's files didn't upload where it went: nothing there takes files (said alone, as a sentence). */
-		attachNothing: "Nothing here takes files.",
+		attachNothing: "Files can't be attached here.",
 		/**
 		 * A new session's first message on its way, in its transcript (`handed-sends.tsx`): its files uploading, then sent;
 		 * and why it came back unsent.
 		 */
 		handedUploading: "Uploading files…",
 		handedSending: "Sending…",
-		handedNotSent: "The session was made, but this message couldn't be sent to it.",
+		handedNotSent: "The session was created, but the message couldn't be sent. Send it again.",
 		/**
 		 * A failed upload (its notice, its chip's tooltip) whose attaching plugin gave a text from elsewhere, not a
 		 * message of its own (`UploadFailure`): `why`, a sentence or words, follows as a sentence of its own.
@@ -276,12 +276,12 @@ export const messages = transcriptPlugin.messages({
 		 * another part attaches now).
 		 */
 		uploadGone: (name: string) =>
-			`${name} didn't upload: where it was uploading is no longer available here. Attach it again.`,
+			`${name} didn't upload because its destination is no longer available. Attach it again.`,
 		/** A send holding uploads the code before a reload of the plugin started, still under way: it didn't go. */
 		uploadStranded: (names: readonly string[]) =>
 			names.length === 1
-				? `Not sent: ${names[0]} started uploading before an update. Send once it has landed, or remove it.`
-				: `Not sent: ${LIST.format(names)} started uploading before an update. Send once they have landed, or remove them.`,
+				? `Not sent: ${names[0]} started uploading before an update. Send again once it has uploaded, or remove it.`
+				: `Not sent: ${LIST.format(names)} started uploading before an update. Send again once they have uploaded, or remove them.`,
 		/** A send holding files the code before a reload of the plugin held: this code never had them. */
 		uploadUnheld: (names: readonly string[]) =>
 			names.length === 1
@@ -293,8 +293,8 @@ export const messages = transcriptPlugin.messages({
 			)}.`,
 		dropFiles: "Drop files to attach",
 		dropMentions: "Drop to mention",
-		modelRefused: (name: string, reason: string) => `${name} wasn't chosen: ${reason}`,
-		levelRefused: (level: string, reason: string) => `Thinking level ${level} wasn't set: ${reason}`,
+		modelRefused: (name: string, reason: string) => `Couldn't switch to ${name}: ${reason}`,
+		levelRefused: (level: string, reason: string) => `Couldn't set thinking level ${level}: ${reason}`,
 		/**
 		 * When a message was sent (`message-time.ts`): the time today, Yesterday, the weekday, the day, each with the
 		 * time.
@@ -326,9 +326,9 @@ export const messages = transcriptPlugin.messages({
 		/** An answer's path a press found naming nothing: its tooltip. */
 		/** A path's chip pressed: several entries end in it, or none. */
 		pathChoose: "Which one?",
-		pathNotFound: (path: string, folder: string) => `Nothing named ${path} in ${folder} or below.`,
-		pathNotThere: (path: string) => `${path} isn't there.`,
-		pathPartial: "The folder is large: the search may have missed some.",
+		pathNotFound: (path: string, folder: string) => `Nothing named ${path} in ${folder} or its subfolders.`,
+		pathNotThere: (path: string) => `Couldn't find ${path}.`,
+		pathPartial: "The folder is large, so the search may have missed some matches.",
 		/** A thing's item card (`ThingItem`): its button, and its words for a reader not let in on it. */
 		itemOpen: (name: string) => `Open ${name}`,
 		itemNotAvailable: "Not available",
@@ -340,7 +340,7 @@ export const messages = transcriptPlugin.messages({
 		/** The reader's own queued message: back into the composer, or dropped; and when it was no longer queued. */
 		editQueued: "Edit",
 		cancelQueued: "Cancel",
-		queuedGone: "That message was no longer queued.",
+		queuedGone: "That message is no longer queued.",
 		/** The figures below the composer: how full the context is, its size after the tokens used ("9.3K/128K"). */
 		contextSize: (size: number | null) => `/${size === null ? "–" : formatNumber(size, TOKENS)}`,
 		/** The context figure's name for assistive technology. */
@@ -363,7 +363,7 @@ export const messages = transcriptPlugin.messages({
 		cacheName: "Cache hit rate",
 		cacheTitle: "Cache hit rate, last request",
 		cacheRead: "From the cache",
-		cacheWritten: "Written to it",
+		cacheWritten: "Written to the cache",
 		cacheMissed: "Not cached",
 		cacheConversation: "This conversation",
 		share: (share: number) => formatNumber(share, PERCENT),

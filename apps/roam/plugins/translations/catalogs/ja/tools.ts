@@ -62,8 +62,8 @@ export const catalog = {
 		showFirstLines: (count: number) => `最初の${formatNumber(count)}行を表示`,
 		showLastLines: (count: number) => `最後の${formatNumber(count)}行を表示`,
 		fullOutput: (path: string) => `出力全体は${path}にあります`,
-		noSuchFile: (path: string) => `ファイルが見つかりません：${path}`,
-		noPermission: (path: string) => `権限がありません：${path}`,
-		isFolder: (path: string) => `ファイルではなくフォルダーです：${path}`,
+		noSuchFile: (path: string) => `${path}は存在しません。`,
+		noPermission: (path: string) => `${path}へのアクセスが拒否されました。`,
+		isFolder: (path: string) => `${path}はファイルではなくフォルダーです。`,
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

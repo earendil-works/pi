@@ -11,10 +11,10 @@ export const catalog = {
 	messages: {
 		kindTitle: "Sous-agents",
 		hiddenLine:
-			"Désactivé ici : les agents d’ici et en dessous ne démarrent aucun sous-agent (les messages déjà envoyés arrivent quand même).",
-		tickRead: "Voir quelles options sont activées",
+			"Désactivé ici : les agents d’ici et en dessous ne peuvent pas démarrer de sous-agents. Les messages déjà envoyés arrivent quand même.",
+		tickRead: "Voir si les sous-agents sont activés",
 		tickUse: "Démarrer des sous-agents et leur écrire",
-		tickEdit: "Activer et désactiver les options",
+		tickEdit: "Activer ou désactiver les sous-agents",
 		toolsNote: "Les agents délèguent des parties d’une tâche à des sous-agents et reçoivent leurs rapports.",
 		switchLabel: "Démarrer des sous-agents et leur écrire",
 		listTitle: "Sous-agents",
