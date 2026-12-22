@@ -449,7 +449,8 @@ Elanor `IconButton` (secondary, "Scroll to the end"), always mounted so it fades
 (`[data-transcript-to-end][data-shown]` while it shows, out of the tab order while hidden). It shows while the reader
 scrolled away from the end; a press glides to the end (`list/glide.ts`: from at most one height before it, in
 `movement.scroll`'s time, at once under reduced motion), keeps the focus where it was, and the button stays for a press
-and a release once there.
+and a release once there. A press on the rows, or the button fading out while it has the focus, focuses the
+scroller, so the scrolling keys scroll it; it is no control and shows no outline.
 Every row drawn is plain DOM, laid out by the browser; no row is placed by hand, and no height is estimated. A row is
 laid out whole as it is drawn; from the next frame on (`data-seen`) it is skipped while off screen
 (`content-visibility: auto`) at the height the browser remembered from that layout (`contain-intrinsic-block-size: auto

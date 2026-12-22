@@ -1,5 +1,11 @@
 /* Inbox adds tabs and request metadata to the shared page and row styles. */
 
+/* Focused by a press beside its controls, or by script once the row to return to or the History tab is gone: it is no
+ * control. */
+.page:focus {
+	outline: none;
+}
+
 .waiting {
 	display: inline-flex;
 	align-items: center;

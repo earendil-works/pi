@@ -146,7 +146,13 @@ export function InboxView({
 		);
 	return (
 		<SplitScreen detail={detail}>
-			<section className={shell.hosted} data-coding-inbox="" aria-label={title} ref={page} tabIndex={-1}>
+			<section
+				className={`${shell.hosted} ${styles.page}`}
+				data-coding-inbox=""
+				aria-label={title}
+				ref={page}
+				tabIndex={-1}
+			>
 				<TitledPage Icon={InboxIcon} title={title} subtitle={t("inboxSubtitle")}>
 					{content}
 				</TitledPage>
