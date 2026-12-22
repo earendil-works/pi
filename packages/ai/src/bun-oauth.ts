@@ -3,6 +3,7 @@ import { githubCopilotOAuth } from "./auth/oauth/github-copilot.ts";
 import { createGoogleAiUltraOAuth } from "./auth/oauth/google-ai-ultra.ts";
 import { kimiCodingOAuth } from "./auth/oauth/kimi-coding.ts";
 import { registerBundledOAuthFlowLoaders } from "./auth/oauth/load.ts";
+import { matildaOAuth } from "./auth/oauth/matilda.ts";
 import { metaOAuth } from "./auth/oauth/meta.ts";
 import { openaiChatGPTOAuth } from "./auth/oauth/openai-chatgpt.ts";
 import { openaiCodexOAuth } from "./auth/oauth/openai-codex.ts";
@@ -20,6 +21,7 @@ export function registerBunOAuthFlows(): void {
 		googleAiUltra: createGoogleAiUltraOAuth,
 		openrouter: () => openRouterOAuth,
 		kimiCoding: () => kimiCodingOAuth,
+		matilda: () => matildaOAuth,
 		meta: () => metaOAuth,
 		xai: () => xaiOAuth,
 		radius: createRadiusOAuth,

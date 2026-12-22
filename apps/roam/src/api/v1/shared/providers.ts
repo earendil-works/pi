@@ -133,6 +133,7 @@ const BUILT_IN: Readonly<Record<string, () => Promise<Provider>>> = {
 	groq: async () => (await import("@earendil-works/pi-ai/providers/groq")).groqProvider(),
 	huggingface: async () => (await import("@earendil-works/pi-ai/providers/huggingface")).huggingfaceProvider(),
 	"kimi-coding": async () => (await import("@earendil-works/pi-ai/providers/kimi-coding")).kimiCodingProvider(),
+	matilda: async () => (await import("@earendil-works/pi-ai/providers/matilda")).matildaProvider(),
 	meta: async () => (await import("@earendil-works/pi-ai/providers/meta")).metaProvider(),
 	minimax: async () => (await import("@earendil-works/pi-ai/providers/minimax")).minimaxProvider(),
 	"minimax-cn": async () => (await import("@earendil-works/pi-ai/providers/minimax-cn")).minimaxCnProvider(),

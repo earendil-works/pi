@@ -54,6 +54,7 @@ export const BUILT_IN_PROVIDERS = [
 		apiKey: "Kimi API key",
 		deviceCode: true,
 	},
+	{ providerType: "matilda", name: "Matilda", oauth: "Matilda", apiKey: "Matilda API key" },
 	{ providerType: "meta", name: "Meta", oauth: "Sign in with Meta", apiKey: "Meta Model API key", deviceCode: true },
 	{ providerType: "minimax", name: "MiniMax", apiKey: "MiniMax API key" },
 	{ providerType: "minimax-cn", name: "MiniMax CN", apiKey: "MiniMax CN API key" },

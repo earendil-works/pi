@@ -127,6 +127,7 @@ export type KnownProvider =
 	| "opencode-go"
 	| "kimi-coding"
 	| "meta"
+	| "matilda"
 	| "cloudflare-workers-ai"
 	| "cloudflare-ai-gateway"
 	| "qwen-token-plan"

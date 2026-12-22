@@ -18,6 +18,7 @@ import { googleVertexProvider } from "./google-vertex.ts";
 import { groqProvider } from "./groq.ts";
 import { huggingfaceProvider } from "./huggingface.ts";
 import { kimiCodingProvider } from "./kimi-coding.ts";
+import { matildaProvider } from "./matilda.ts";
 import { metaProvider } from "./meta.ts";
 import { minimaxProvider } from "./minimax.ts";
 import { minimaxCnProvider } from "./minimax-cn.ts";
@@ -46,7 +47,7 @@ import { xiaomiTokenPlanSgpProvider } from "./xiaomi-token-plan-sgp.ts";
 import { zaiProvider } from "./zai.ts";
 import { zaiCodingCnProvider } from "./zai-coding-cn.ts";
 
-export { googleAiUltraProvider, radiusProvider };
+export { googleAiUltraProvider, matildaProvider, radiusProvider };
 export { getBuiltinModelDataGeneratedAt } from "./model-data-generated-at.ts";
 
 /** Providers present in the generated catalog. `KnownProvider` additionally
@@ -150,6 +151,7 @@ export function builtinProviders(): Provider[] {
 		groqProvider(),
 		huggingfaceProvider(),
 		kimiCodingProvider(),
+		matildaProvider(),
 		metaProvider(),
 		minimaxProvider(),
 		minimaxCnProvider(),

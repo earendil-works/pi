@@ -25,6 +25,7 @@ type OAuthFlowLoaders = {
 	openrouter: () => OAuthAuth | Promise<OAuthAuth>;
 	kimiCoding: () => OAuthAuth | Promise<OAuthAuth>;
 	meta: () => OAuthAuth | Promise<OAuthAuth>;
+	matilda: () => OAuthAuth | Promise<OAuthAuth>;
 	xai: () => OAuthAuth | Promise<OAuthAuth>;
 	radius: (options: RadiusOAuthOptions) => OAuthAuth | Promise<OAuthAuth>;
 };
@@ -73,6 +74,11 @@ export const loadOpenRouterOAuth = async (): Promise<OAuthAuth> => {
 export const loadKimiCodingOAuth = async (): Promise<OAuthAuth> => {
 	if (bundledLoaders) return bundledLoaders.kimiCoding();
 	return ((await importOAuthModule("./kimi-coding.ts")) as { kimiCodingOAuth: OAuthAuth }).kimiCodingOAuth;
+};
+
+export const loadMatildaOAuth = async (): Promise<OAuthAuth> => {
+	if (bundledLoaders) return bundledLoaders.matilda();
+	return ((await importOAuthModule("./matilda.ts")) as { matildaOAuth: OAuthAuth }).matildaOAuth;
 };
 
 export const loadMetaOAuth = async (): Promise<OAuthAuth> => {

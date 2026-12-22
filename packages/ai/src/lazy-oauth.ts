@@ -19,6 +19,7 @@ export function registerLazyOAuthFlows(): void {
 		openrouter: async () => (await import("./auth/oauth/openrouter.ts")).openRouterOAuth,
 		kimiCoding: async () => (await import("./auth/oauth/kimi-coding.ts")).kimiCodingOAuth,
 		meta: async () => (await import("./auth/oauth/meta.ts")).metaOAuth,
+		matilda: async () => (await import("./auth/oauth/matilda.ts")).matildaOAuth,
 		xai: async () => (await import("./auth/oauth/xai.ts")).xaiOAuth,
 		radius: async (options) => (await import("./auth/oauth/radius.ts")).createRadiusOAuth(options),
 	});

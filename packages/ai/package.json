@@ -86,6 +86,7 @@
 		"@earendil-works/pi-schema": "1.11.0",
 		"@earendil-works/pi-telemetry": "1.11.0",
 		"@google/genai": "3.6.1",
+		"@maincode-ai/matilda-client-sdk": "1.0.0",
 		"@smithy/node-http-handler": "4.12.1",
 		"http-proxy-agent": "9.1.0",
 		"https-proxy-agent": "9.1.0",
