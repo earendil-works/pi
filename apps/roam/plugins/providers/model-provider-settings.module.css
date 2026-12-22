@@ -14,6 +14,11 @@
 	border-block-start: 0;
 }
 
+/* Focused by a press between its parts, or by script once the row that opened a sheet is gone: it is no control. */
+.models:focus {
+	outline: none;
+}
+
 .error {
 	color: var(--semantic-color-text-negative);
 }

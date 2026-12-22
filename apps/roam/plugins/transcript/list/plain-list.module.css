@@ -27,6 +27,11 @@
 	overflow-anchor: auto;
 }
 
+/* Focused by a press on its rows or by the to-end button, for the keyboard's scrolling: the list is no control. */
+.scroller:focus {
+	outline: none;
+}
+
 /*
  * The rows in the conversation's column (its width and keylines: `../column.module.css`), starting the fade's height
  * lower, so the start of the conversation is clear of it.

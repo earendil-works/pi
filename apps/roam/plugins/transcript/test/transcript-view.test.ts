@@ -1405,6 +1405,24 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				assert.equal((await scrolled(w.page.browser)).atEnd, true, "and takes the list to the end");
 			});
 
+			it("shows no outline after a press on its text and a key", async () => {
+				const pressed = await w.session("Pressed list");
+				await w.writer(pressed, (probe) => probe.stream({ text: "Press here.", deltas: 1 }, context));
+				await w.show(pressed);
+				const b = w.page.browser;
+				await b.click("[data-transcript-scroller] [data-transcript-answer] p");
+				await b.enter();
+				// `keyed`: the browser would draw its own ring there (a press alone draws none, a key after it does).
+				assert.deepEqual(
+					await read(
+						w,
+						`(() => { const list = document.querySelector("[data-transcript-scroller]");
+							return { keyed: list.matches(":focus-visible"), outline: getComputedStyle(list).outlineStyle }; })()`,
+					),
+					{ keyed: true, outline: "none" },
+				);
+			});
+
 			it("a step's thinking streaming after tool calls: the list is as tall as its rows, and no to-end button at the end", async () => {
 				const steps = await w.session("Steps");
 				await w.show(steps);

@@ -30,6 +30,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { RouteChoice } from "./config-sheets.tsx";
 import { COMPATIBLE_APIS, type ModelId, type ModelInfo, type ModelView, type ProviderConfigView } from "./contract.ts";
 import { messages } from "./messages.ts";
+import styles from "./model-provider-settings.module.css";
 import { modelSearch } from "./search.ts";
 
 /** From how many models on the list offers a search field. */
@@ -128,7 +129,7 @@ export function ConfiguredModelsRow({
 				data={{ "data-providers-models-hide": "" }}
 				onChoose={() => setExpanded(false)}
 			/>
-			<li ref={list} tabIndex={-1} data-providers-models-list="">
+			<li className={styles.models} ref={list} tabIndex={-1} data-providers-models-list="">
 				<ModelList
 					models={models}
 					providerName={providerName}
