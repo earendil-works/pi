@@ -457,13 +457,7 @@ export class StandInModel {
 						name,
 						leaf,
 						// The stand-ins seed no role rows a place gives itself: never Private, shared with nobody.
-						presence: {
-							kind: "present",
-							...place.facts,
-							access: NO_ACCESS,
-							kinds: kindsLetIn(place.things),
-							marks: this.#marksOf(child),
-						},
+						presence: { kind: "present", ...place.facts, access: NO_ACCESS, marks: this.#marksOf(child) },
 					},
 				];
 			}),
@@ -1111,7 +1105,6 @@ export class StandInModel {
 			name: shown.name,
 			parent: shown.parent,
 			...shown.facts,
-			kinds: place === undefined ? [] : kindsLetIn(place.things),
 			marks: this.#marksOf(row),
 			g: "",
 			m1: false,
@@ -1309,13 +1302,3 @@ function keyBetween(low: string, high: string | undefined): string {
 
 /** A stand-in place's own access: not Private, no role set there (`RowAccess`). */
 const NO_ACCESS = { private: false, count: 0, elevated: 0 } as const;
-
-/**
- * The kinds of `things` (a place's, as seeded) a child row shows (`ChildPresence`'s `kinds`): those the person is let
- * in on (ticks on them), fixed ones left out; sorted, each once.
- */
-function kindsLetIn(things: readonly StandInThing[]): KindName[] {
-	const kinds = new Set<KindName>();
-	for (const thing of things) if (thing.fixed !== true && (thing.ticks?.length ?? 0) > 0) kinds.add(thing.kind);
-	return [...kinds].sort();
-}

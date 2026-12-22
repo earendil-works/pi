@@ -106,6 +106,5 @@ function sessionRow(child: ChildRow, path: readonly WorkspaceId[]): RailRow {
 		path: [...path, child.workspace],
 		presence: child.presence,
 		access: child.presence.kind === "present" ? child.presence.access : undefined,
-		kinds: child.presence.kind === "present" ? child.presence.kinds : undefined,
 	};
 }

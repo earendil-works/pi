@@ -106,11 +106,6 @@ export type WorldReads = {
 	holdsWorkspaces(kind: KindName): boolean;
 	/** Line `line`'s own access as viewer `state` is shown it in a children list (`RowAccess`). */
 	ownAccess(state: ViewerState, line: WorkspaceLine): RowAccess;
-	/**
-	 * The kinds of the things living right in line `line` that viewer `state` is let in on, fixed ones left out: sorted,
-	 * each once (`ChildPresence`'s `kinds`).
-	 */
-	kindsHere(state: ViewerState, line: WorkspaceLine): KindName[];
 	/** Now, by the World's clock (`expiries.ts`): what a view's time windows are measured against. */
 	now(): EpochMs;
 	/** Sets when `view`'s row `candidate` is due to be evaluated again as its time window ends (`undefined`: never). */
@@ -965,7 +960,6 @@ export class View {
 			attention: row.attention as Attention,
 			// A summary in its shape is the stored JSON (or its kind's migration of it), checked at its write.
 			summary: this.summaryOf(row) as SelectionRow["summary"],
-			kinds: thing ? NO_KINDS : this.#w.kindsHere(this.state, ref),
 			marks,
 		};
 	}
@@ -992,7 +986,6 @@ export class View {
 				// A summary in its shape is the stored JSON (or its kind's migration of it), checked at its write.
 				summary: this.summaryOf(line) as RowSummary,
 				access: this.#w.ownAccess(this.state, line),
-				kinds: this.#w.kindsHere(this.state, line),
 				marks: this.#marksOn(workspace),
 			},
 		};
@@ -1011,9 +1004,6 @@ export class View {
 		return marks;
 	}
 }
-
-/** A thing's row holds no things (`SelectionRow`'s `kinds`). */
-const NO_KINDS: KindName[] = [];
 
 /** An inert child's presence: one value. */
 const INERT: ChildRow["presence"] = { kind: "inert" };

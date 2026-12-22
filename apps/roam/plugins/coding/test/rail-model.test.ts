@@ -320,26 +320,6 @@ describe("the rail model's things", () => {
 		assert.equal(on.model.holdsOwn(session), false, "a session row holds nothing of its own");
 	});
 
-	it("a session folds only where it holds what the switch shows: a content kind with content, any kind with all", () => {
-		const content = stateOf("content");
-		const at = (state: ReturnType<typeof stateOf>, workspace: WorkspaceId) =>
-			rowAt(state.model, state.fixture.levels, RAIL.project, workspace);
-		assert.equal(content.model.folds(at(content, RAIL.fixDeploy)), true, "a document lives there");
-		assert.equal(content.model.look(at(content, RAIL.fixDeploy)).lead, "disclosure");
-		assert.equal(content.model.folds(at(content, RAIL.rateLimit)), false, "nothing lives there");
-		assert.equal(content.model.look(at(content, RAIL.rateLimit)).lead, "none");
-		// Configuration alone (session defaults made in the session): no fold with content, one with all.
-		const configured = { ...at(content, RAIL.rateLimit), kinds: [KINDS.defaults] };
-		assert.equal(content.model.folds(configured), false);
-		const all = stateOf("things");
-		assert.equal(all.model.folds(configured), true);
-		assert.equal(all.model.folds(at(all, RAIL.rateLimit)), false, "nothing lives there");
-		// A row that doesn't say what it holds folds with neither: what it holds decides, a Pinned row's as a tree row's.
-		const unsaid = { ...at(content, RAIL.fixDeploy), kinds: undefined };
-		assert.equal(all.model.folds(unsaid), false);
-		assert.equal(content.model.folds(unsaid), false);
-	});
-
 	it("a session's things: those living there but its fixed parts, opening in the session's area", () => {
 		const { model } = stateOf("things");
 		const path = [RAIL.pi, RAIL.project, RAIL.fixDeploy];
@@ -679,13 +659,12 @@ describe("the rail model's menus", () => {
 			path: [RAIL.pi],
 			presence: { kind: "present", touchedAt: 0 as never, attention: "none", summary: null, marks: {} },
 			access: undefined,
-			kinds: undefined,
 		};
 		assert.deepEqual(model.menus.levelsOf(root), { own: RAIL.pi, parent: undefined, sessions: undefined });
 		assert.deepEqual(menuOf(model, fixture.levels, root), ["pi.coding.new", "pi.coding.settings"]);
 	});
 
-	it("things: Open settings, Rename, Move, Share, Remove living here; Hide from above, an override kind's too; Show on a hidden one", () => {
+	it("things: Open settings, Rename, Move, Remove living here; Hide from above, an override kind's too; Show on a hidden one", () => {
 		const { fixture, model } = stateOf("things");
 		const things = readyThings(model, fixture, RAIL.project);
 		const [defaults, plan] = rowsIn(things.here);
@@ -695,7 +674,6 @@ describe("the rail model's menus", () => {
 		assert.deepEqual(menuOf(model, fixture.levels, plan!), [
 			"pi.coding.rename",
 			"pi.coding.move",
-			"pi.coding.share",
 			"pi.coding.settings",
 			"pi.coding.remove",
 		]);
@@ -713,11 +691,7 @@ describe("the rail model's menus", () => {
 		const things = readyThings(model, fixture, RAIL.project);
 		const [plan] = rowsIn(things.here);
 		const [anthropic] = rowsIn(things.above);
-		assert.deepEqual(menuOf(model, fixture.levels, plan!), [
-			"pi.coding.rename",
-			"pi.coding.share",
-			"pi.coding.settings",
-		]);
+		assert.deepEqual(menuOf(model, fixture.levels, plan!), ["pi.coding.rename", "pi.coding.settings"]);
 		assert.deepEqual(menuOf(model, fixture.levels, anthropic!), ["pi.coding.settings"]);
 	});
 
@@ -729,24 +703,11 @@ describe("the rail model's menus", () => {
 	});
 
 	// The security review before the release: a move changes who gets a thing, so only who may share it moves it.
-	it("a thing the reader may not share is never moved or shared, still removed", () => {
+	it("a thing the reader may not share is never moved, still removed", () => {
 		const { fixture, model } = stateOf("unsharedRow");
 		const things = readyThings(model, fixture, RAIL.project);
 		const items = menuOf(model, fixture.levels, rowsIn(things.here)[0]!);
 		assert.ok(Array.isArray(items) && !items.includes("pi.coding.move") && items.includes("pi.coding.remove"));
-		assert.ok(!items.includes("pi.coding.share"));
-	});
-
-	it("a thing's Share opens the share dialog on the thing, at its level", () => {
-		const { fixture, model } = stateOf("things");
-		const [, plan] = rowsIn(readyThings(model, fixture, RAIL.project).here);
-		const menu = menuAt(model, fixture.levels, plan!);
-		const share = menu.kind === "ready" ? itemIn(menu, "pi.coding.share") : undefined;
-		assert.deepEqual(share?.kind === "dialog" ? share.dialog : share, {
-			kind: "share",
-			workspace: RAIL.project,
-			thing: RAIL.plan,
-		});
 	});
 
 	it("a thing kept from a config file is never moved or removed, still renamed", () => {
@@ -758,7 +719,7 @@ describe("the rail model's menus", () => {
 		]);
 	});
 
-	it("a level's content apart: things living there of a content kind", () => {
+	it("a level's content apart: things living there of a kind with a view of its own", () => {
 		const { fixture, model } = stateOf("content");
 		const things = readyThings(model, fixture, RAIL.project);
 		assert.deepEqual(

@@ -35,7 +35,7 @@ import {
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
-import { isConfiguration, ThingPages } from "@earendil-works/pi-roam/v1/web/kit";
+import { ThingPages } from "@earendil-works/pi-roam/v1/web/kit";
 import { MentionTypes } from "@earendil-works/pi-roam/v1/web/mentions";
 import {
 	createContext,
@@ -114,7 +114,7 @@ export type ShownPins = ReadonlySet<WorkspaceId> | undefined;
 /** What Pinned draws of a Selection row (not the list's sort keys). */
 export type PinnedRow = Pick<
 	SelectionRow<WorkspaceId>,
-	"row" | "kind" | "name" | "parent" | "touchedAt" | "attention" | "summary" | "kinds" | "marks"
+	"row" | "kind" | "name" | "parent" | "touchedAt" | "attention" | "summary" | "marks"
 >;
 
 /** The built-in sections' own reads on the level source, not part of a plugin's LevelSource. */
@@ -232,7 +232,7 @@ export function useRailModel(
 	const iconOf = useKindIcon();
 	const thingPages = useRegistry(ThingPages);
 	// One function while the registry stays: the model keeps a level's things on it.
-	const isContent = useCallback((kind: KindName) => !isConfiguration(thingPages?.get(kind)?.value), [thingPages]);
+	const hasViews = useCallback((kind: KindName) => (thingPages?.get(kind)?.value.views.length ?? 0) > 0, [thingPages]);
 	const names = useNames();
 	const appTitle = useMessageText();
 	const links = useLinks();
@@ -276,7 +276,7 @@ export function useRailModel(
 				mentionTypes,
 				thingName: names.thing,
 				kindTitle: names.kind,
-				isContent,
+				hasViews,
 				appTitle,
 				switches,
 				state,
@@ -296,7 +296,7 @@ export function useRailModel(
 			apps,
 			mentionTypes,
 			names,
-			isContent,
+			hasViews,
 			appTitle,
 			switches,
 			state,

@@ -64,7 +64,7 @@ import {
 } from "./access-rules.ts";
 import type { ArchivedRead, ArchivedSource } from "./archived-lists.ts";
 import type { Caches, PartyRowLine, PlaceLine, SwitchLine, ThingLine, WorkspaceLine } from "./caches.ts";
-import { type Asker, SERVER } from "./callers.ts";
+import type { Asker } from "./callers.ts";
 import type { Judged } from "./contract.server.ts";
 import { asThing, asWorkspace, type Caller, callerKeyOf, partyKey, partyOf, sessionOf } from "./contract.ts";
 import { personOf } from "./entries.ts";
@@ -566,7 +566,6 @@ export class World {
 				c,
 				seesLine: (state, line) => this.#seesLine(state, line),
 				ownerSeesThing: (state, row, workspace) => this.#ownerSeesThing(state, row, workspace),
-				kindsHere: (state, line) => this.#kindsHere(state, line),
 				summaries,
 				clock,
 				// Only a registered leaf kind is a leaf: a workspace of a kind no plugin registers shows what is in it.
@@ -1292,16 +1291,7 @@ export class World {
 		if (!this.#watches.empty) this.#askWatched(lines, roles, places, pending);
 		this.#askTargetNames({ lines, roles, places, things, switches }, pending);
 		const marks = commit.changes(c.marks);
-		this.views.apply({
-			lines,
-			things,
-			places,
-			roles,
-			marks,
-			groups,
-			persons: pending.persons,
-			judged: pending.judged,
-		});
+		this.views.apply({ lines, things, places, roles, marks, groups, persons: pending.persons });
 		// The ticks recorded for a kind no plugin registers now (its record's commit landing after its plugin went):
 		// what its things are answered by changed, as a kinds change does.
 		const kinds = this.#kinds();
@@ -2757,28 +2747,6 @@ export class World {
 		return this.#kinds().tableOf(row.kind).rungs.people[admin].size > 0;
 	}
 
-	/**
-	 * The kinds of the things living right in `line` (its places, index `here`: a workspace's few) that viewer `state`
-	 * is let in on there as a list has them (`listedThingAnswer`: a kind no plugin registers stays, a thing device policy
-	 * holds back goes), fixed ones left out: sorted, each once; none in one shared array.
-	 */
-	#kindsHere(state: ViewerState, line: WorkspaceLine): KindName[] {
-		const places = this.c.places.index("here").get(line.workspace);
-		if (places.size === 0) return NO_KINDS;
-		const { viewer } = state;
-		const who = viewer.kind === "server" ? this.rules.who(SERVER) : this.#viewerWho(state, viewer);
-		const kinds = new Set<KindName>();
-		for (const { thing, kind } of places.values()) {
-			if (kinds.has(kind)) continue;
-			const row = this.c.things.get({ thing });
-			if (row === undefined || row.fixed) continue;
-			// Living here: available here as its own place gives it (`accessHere`), no depth to read.
-			const given = { kind, at: line.workspace };
-			if (this.rules.listedThingAnswer(line.workspace, thing, given, NO_DEPTHS, who) !== undefined) kinds.add(kind);
-		}
-		return kinds.size === 0 ? NO_KINDS : [...kinds].sort();
-	}
-
 	/** The workspace kinds and thing kinds `rows` selects now: those named, an interface's, or every registered one. */
 	#kindsOf(rows: ViewSpec["rows"]): { readonly lines: ReadonlySet<KindName>; readonly things: ReadonlySet<KindName> } {
 		const lines = new Set<KindName>();
@@ -2872,9 +2840,6 @@ const NO_DEPTHS: ReadonlyMap<WorkspaceId, number> = new Map();
 
 /** No things to answer anew. */
 const NO_THINGS: readonly ThingId[] = [];
-
-/** No kinds living in a workspace (`ChildPresence`'s `kinds`). */
-const NO_KINDS: KindName[] = [];
 
 /** Whether a re-answer asks a view's own answer (the workspace's, with its `makes`) again too, or keeps it. */
 type OwnAnswer = "again" | "kept";

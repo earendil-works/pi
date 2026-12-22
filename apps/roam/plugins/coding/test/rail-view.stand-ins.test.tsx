@@ -20,7 +20,6 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, Locate, MyMarks, PublicBase, SelectionList } from "@earendil-works/pi-roam/v1";
-import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
 import { mentionPart, WorkspaceMention } from "@earendil-works/pi-roam/v1/mentions";
 import { SessionMention, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { DESKTOP, ids, PHONE, Place, type Viewport } from "@earendil-works/pi-roam/v1/testing";
@@ -662,36 +661,6 @@ describe("the rail's Pinned section", () => {
 		assert.equal((await present(fold)).getAttribute("aria-expanded"), "false", "Pinned opens no level of its path");
 		await page.user.click(await present("[data-coding-pinned] [data-coding-more]"));
 		await present("[data-coding-menu-sheet] [data-coding-action='pi.coding.unpin']");
-		assert.deepEqual(page.errors, []);
-	});
-
-	it("folds a pinned session by what it holds, as a tree row: a document with content shown, nothing else (desktop)", async () => {
-		const notes = {
-			thing: ids.thing("notes", DocumentKind),
-			kind: DocumentKind.name,
-			name: "Notes",
-			ticks: ["read"],
-		};
-		page = await codingStandIns(
-			{
-				address: at([PI]),
-				viewport: DESKTOP,
-				builtIns: ["markdown-documents"],
-				thingsInDeployFix: [notes],
-			},
-			context,
-		);
-		page.behavior.setMark(DEPLOY_FIX, Pinned.name, true);
-		page.behavior.setMark(LOOSE, Pinned.name, true);
-		page.behavior.setRows(PinnedSessions, PI, [DEPLOY_FIX, LOOSE]);
-		await present(`[data-coding-pinned] [data-coding-row='${LOOSE}']`);
-		// Content shown (the switch's first value): Deploy fix holds a document, Loose ends only its agent.
-		await page.user.click(await present(`[data-coding-pinned] [data-coding-fold='${DEPLOY_FIX}']`));
-		await present(`[data-coding-pinned] [data-coding-thing='${notes.thing}']`);
-		assert.ok(
-			document.querySelector(`[data-coding-pinned] [data-coding-fold='${LOOSE}']`) === null,
-			"a pinned session holding nothing shown has no fold",
-		);
 		assert.deepEqual(page.errors, []);
 	});
 

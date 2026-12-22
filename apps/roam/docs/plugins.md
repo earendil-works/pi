@@ -615,14 +615,6 @@ Stored data starts at version 1 with Pi Roam's first release. From then on every
 column, a document, a kind's ticks or input) bumps its version, with a migration and a test that opens the old store;
 nothing is edited in place. How: [data.md](data.md).
 
-A contract's version (Chord: every change, additive ones too, bumps it) matters only where a holder can carry an older
-copy. The base's contracts (`/v1`, `/v1/server`, `/v1/worker`, `/v1/web`: host packages, `src/app.ts` `KINDS`) are
-never copied into a plugin: the server, its workers, its pages and every plugin take them from the one install, so they
-change together at an update or a restart, and a change to them keeps its version (Mario, 2026-12-21: `ChildRow`'s
-`kinds`). Its one break is at build time: a plugin's code or tests building such a value by hand miss the new field. A
-built-in plugin's contract (`/v1/<plugin>`) and a published plugin's are bundled as copies into the plugins importing
-them: a change bumps the version, with `evolve` and `accepts` for the holders still at the old one.
-
 ## 7. The shared rules
 
 **Data**

@@ -135,9 +135,8 @@ its own still gives `title` and `icon` (`views: []`, `plugins/tools/web.tsx`), s
 `thingPage(self, Kind)` registers it without them, as content (`thingPage` in `src/things/thing-page.ts`). A
 configuration kind says so: `configuration: true` (coding tools, instructions, a model provider: what shapes how the
 places below work, against content people open, a document; left out, content). It decides, never the views, that the
-kind gets no Share of its own (shared through its place), that a session's "+ New" folds it, and that the coding
-rail's content state leaves it out (content shows there at the top of its place, and gives its place's row a fold;
-`isConfiguration`, target-api.md §5). A Settings part's and a status line's `read` names members every reader of the part has (a part never
+kind gets no Share of its own (shared through its place) and that a session's "+ New" folds it (`isConfiguration`,
+target-api.md §5). A Settings part's and a status line's `read` names members every reader of the part has (a part never
 shows "Not available" on a Settings face, it draws nothing there). Where the order ends at Settings: [apps.md](apps.md).
 
 **A view whose state lives only in the page** (an HTML widget's frame: what the person typed in it, what its script

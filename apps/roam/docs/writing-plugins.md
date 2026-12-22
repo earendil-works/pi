@@ -67,9 +67,8 @@ Pi Roam's folder, the scaffold's output, checked and tested on every change of P
 ## 4. Grow it
 
 - Configuration or content: a kind whose things shape a place (settings, a service, credentials, machines) says
-  `configuration: true` in its `thingPage`, so Settings and "+ New" show it with the configuration, it is shared
-  through its place, and the coding rail shows it only with all things on; one whose things people make and work in
-  (the starter's counter) leaves it out, and shows in the rail's content too. `pi:plugins` §2
+  `configuration: true` in its `thingPage`, so Settings and "+ New" show it with the configuration and it is shared
+  through its place; one whose things people make and work in (the starter's counter) leaves it out. `pi:plugins` §2
   "A kind", "Configuration or content".
 - An agent tool for your kind: recipe "I want an agent tool for my kind"; `pi:harness` (`docs/harness.md`).
 - A view, its address, the phone and the desktop: recipe "I want a view for my kind, and its piece of the address";

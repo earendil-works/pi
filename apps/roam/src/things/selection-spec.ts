@@ -264,8 +264,7 @@ export function sortRefusal(sort: readonly Sort[]): string | undefined {
 
 /**
  * A row as a Selection shows it, for any kind: the one row shape (`row`: a line's workspace id or a thing's; its kind,
- * name, facts, summary (`null`: none, or not migrated yet), the kinds living there (`kinds`: a workspace's, as its
- * children row has them, `ChildPresence`; none for a thing) and every mark the viewer has on it, by name), where it is
+ * name, facts, summary (`null`: none, or not migrated yet) and every mark the viewer has on it, by name), where it is
  * (`parent`: a workspace's parent, the workspace a thing lives in), and its place in the order
  * (`SelectionRowOrder`): `g` its group (its kind, or where it is: the folded names down to it of the workspaces its
  * viewer is present in, an id for one they aren't, so no hidden name leaves the server; `""` ungrouped), each of the
@@ -281,7 +280,6 @@ export const SelectionRow = obj({
 	touchedAt: EpochMs,
 	attention: oneOf(...ATTENTION),
 	summary: RowSummary,
-	kinds: arr(KindName),
 	marks: RowMarks,
 	g: str(),
 	m1: bool(),

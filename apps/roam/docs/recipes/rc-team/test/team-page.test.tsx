@@ -125,7 +125,6 @@ describe("a team row's line", () => {
 			path: [pi, team],
 			presence: { kind: "inert" },
 			access: undefined,
-			kinds: undefined,
 		} as const;
 		const on = await opened(<Line row={row} />, () => undefined);
 		await on.screen.findByText("On the way");

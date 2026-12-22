@@ -108,8 +108,6 @@ export type ViewsCommit = {
 	readonly groups: readonly CachedChange<GroupLine>[];
 	/** The persons whose row or group memberships changed. */
 	readonly persons: ReadonlySet<PersonId>;
-	/** The things whose row changed in what judges it (what it runs, its keeper): who is let in on them may differ. */
-	readonly judged: ReadonlySet<ThingId>;
 };
 
 /** The open views of one World. */
@@ -190,10 +188,6 @@ export class Views implements WorldReads {
 			.index("byParty")
 			.get(partyKey({ kind: "agent", session: sessionOf(line.workspace) })).size;
 		return { private: line.private, count, elevated };
-	}
-
-	kindsHere(state: ViewerState, line: WorkspaceLine): KindName[] {
-		return this.#w.kindsHere(state, line);
 	}
 
 	now(): EpochMs {
@@ -673,7 +667,6 @@ export class Views implements WorldReads {
 			const line = this.c.workspaces.get({ workspace: asWorkspace(row.at) });
 			const at = line?.workspace ?? placeOf(asThing(row.at));
 			if (at !== undefined) this.#at(at, row.partyKey, touch, rebuild);
-			// A row on a thing reaches its place's row through `#at` (who is let in on it there: `kindsHere`).
 			if (line !== undefined) this.#ownAccessOf(line, touch);
 			// An agents' row, an elevation perhaps: their session's row counts its elevations (`ownAccess`).
 			const party = partyOf(row.partyKey);
@@ -690,17 +683,9 @@ export class Views implements WorldReads {
 				if (line !== undefined) this.#ownAccessOf(line, touch);
 			}
 		}
-		// A thing judged otherwise (what it runs, its keeper): who is let in on it there may differ.
-		for (const thing of b.judged) {
-			const place = this.c.places.get({ thing });
-			if (place !== undefined) this.#kindsAt(place.workspace, touch);
-		}
-		// A thing placed, gone or moved: its row in the views covering where it lived and where it lives, and the rows
-		// of those workspaces in the children lists above them (what lives there, `kindsHere`); moved, the paths of the
-		// parties with a row on it lead to its new place.
+		// A thing placed, gone or moved: its row in the views covering where it lived and where it lives; moved, the
+		// paths of the parties with a row on it lead to its new place.
 		for (const { before, after } of b.places.values()) {
-			if (before !== undefined) this.#kindsAt(before.workspace, touch);
-			if (after !== undefined && after.workspace !== before?.workspace) this.#kindsAt(after.workspace, touch);
 			if (before !== undefined) thingAt(before.thing, before.workspace, before.kind);
 			if (after === undefined || after.workspace === before?.workspace) continue;
 			thingAt(after.thing, after.workspace, after.kind);
@@ -743,8 +728,6 @@ export class Views implements WorldReads {
 			const place = this.c.places.get({ thing });
 			const path = place === undefined ? undefined : this.c.workspaces.get({ workspace: place.workspace })?.pathText;
 			if (row !== undefined && path !== undefined) this.#thingAt(thing, path, row.kind, touch);
-			// Who is let in on it there may differ: the kinds its place's row shows (`kindsHere`).
-			if (place !== undefined) this.#kindsAt(place.workspace, touch);
 		}
 		this.#expiries.batch(() => {
 			for (const view of touched) view.settle(NO_CHANGES);
@@ -1001,20 +984,6 @@ export class Views implements WorldReads {
 				if (view.selects("line", line.kind)) touch(view, { table: "line", workspace: line.workspace });
 			}
 		}
-	}
-
-	/**
-	 * Workspace `workspace`'s row in every view that can hold it (the children list right above it, a Selection over
-	 * it): the kinds of the things living there it shows (`kindsHere`) may have changed. A row projected as before sends
-	 * nothing (its list's window diffs it).
-	 */
-	#kindsAt(workspace: WorkspaceId, touch: (view: View, candidate: Candidate) => void): void {
-		this.#lineKey.workspace = workspace;
-		const line = this.c.workspaces.get(this.#lineKey);
-		if (line === undefined) return;
-		this.#ancestors(line.pathText, false, (view) => {
-			if (view.selects("line", line.kind)) touch(view, { table: "line", workspace });
-		});
 	}
 
 	/** Forgets every viewer's place keys at and below the workspace with path text `pathText` (index `under`). */

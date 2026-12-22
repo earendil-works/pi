@@ -44,7 +44,7 @@ import { SESSION_SETTINGS_DESTINATION } from "./session-settings-route.ts";
 
 /**
  * Which things the rail shows (its foot's switch, stored per person on this device: `rail-switches.ts`): none, a
- * level's content alone (things of a content kind, `RailInputs.isContent`, at the top of the level), or all of them, each
+ * level's content alone (things of a kind with a view of its own, at the top of the level), or all of them, each
  * level's other things after its places and each session's own when it is opened.
  */
 export type RailThings = "none" | "content" | "all";
@@ -200,10 +200,10 @@ export type RailInputs = {
 	/** A kind's title as the reader sees it (a thing's kind, where its name alone doesn't tell it from another's). */
 	readonly kindTitle: (kind: KindName) => string;
 	/**
-	 * Whether a thing kind is content, what people open and work in (its `thingPage` not `configuration`,
-	 * `isConfiguration`): its things living at a level show at the top of it, things on or off.
+	 * Whether a thing kind has a view of its own (its `thingPage`'s views; none: it opens in its Settings face, as
+	 * configuration does): its things living at a level show at the top of it, things on or off.
 	 */
-	readonly isContent: (kind: KindName) => boolean;
+	readonly hasViews: (kind: KindName) => boolean;
 	/** An app's title in the reader's language (the menu's "Open in <App>"). */
 	readonly appTitle: (title: MessageData) => string;
 	readonly switches: RailSwitches;
@@ -254,10 +254,7 @@ export type RailModel = {
 		grouping: KindGrouping | undefined,
 	): LevelThings;
 	toggle(workspace: WorkspaceId, open: boolean): void;
-	/**
-	 * Whether a row has a fold: a present place, and a present session holding what the things switch shows (its things,
-	 * `sessionFolds`).
-	 */
+	/** Whether a row has a fold: a present place, and with things on a present session (its things). */
 	folds(row: RailRow): boolean;
 	/** Whether a row's own workspace is held while it shows (a present place: its "+" and its Opens with). */
 	holdsOwn(row: RailRow): boolean;
@@ -359,8 +356,8 @@ export type LevelModel = {
 };
 
 /**
- * A level's things: its content living here (`content`, by name: things of a content kind, a document, a board, a
- * widget, shown at the top of the level, things on or off), its other things living here, then those from above that
+ * A level's things: its content living here (`content`, by name: things of a kind with a view of its own, a document,
+ * a board, shown at the top of the level, things on or off), its other things living here, then those from above that
  * apply there (of an `override` kind only the one in effect), each in groups by kind (a group with one row draws the
  * row, one with more a line folding them like a place's), how many come from above; the hidden ones a Hide holder sees,
  * apart, by name.
@@ -495,7 +492,7 @@ export function railModelOf(inputs: RailInputs): RailModel {
 		sessionThings: (workspace, path, listed, grouping) =>
 			thingsOf(workspace, path, listed, grouping, "session", inputs),
 		toggle: act.toggle,
-		folds: (row) => holdsOwn(row) || sessionFolds(row, shown, inputs.isContent),
+		folds: (row) => holdsOwn(row) || (shown === "all" && isPresentSession(row)),
 		holdsOwn,
 		look: (row) => lookOf(row, shown, inputs),
 		linkOf: (row) => linkOf(row, inputs.links),
@@ -529,21 +526,9 @@ function holdsOwn(row: RailRow): boolean {
 	return row.kind === "workspace" && row.presence.kind === "present" && row.workspaceKind !== SessionWorkspace.name;
 }
 
-/**
- * Whether a present session's row folds over its things: it holds what the switch shows (its row's `kinds`, a children
- * list's or Pinned's Selection's alike), with content alone a content kind, with all of them any kind.
- */
-function sessionFolds(row: RailRow, things: RailThings, isContent: RailInputs["isContent"]): boolean {
-	if (row.kind !== "workspace" || row.presence.kind !== "present" || row.workspaceKind !== SessionWorkspace.name)
-		return false;
-	switch (things) {
-		case "none":
-			return false;
-		case "content":
-			return row.kinds?.some(isContent) === true;
-		case "all":
-			return (row.kinds?.length ?? 0) > 0;
-	}
+/** A present session's row: with things on it folds over its things. */
+function isPresentSession(row: RailRow): boolean {
+	return row.kind === "workspace" && row.presence.kind === "present" && row.workspaceKind === SessionWorkspace.name;
 }
 
 /** The target a row names. */
@@ -629,7 +614,6 @@ function childRowOf(child: ChildRow, path: readonly WorkspaceId[]): RailRow {
 		path: [...path, child.workspace],
 		presence: child.presence,
 		access: child.presence.kind === "present" ? child.presence.access : undefined,
-		kinds: child.presence.kind === "present" ? child.presence.kinds : undefined,
 	};
 	childRows.set(child, row);
 	return row;
@@ -658,7 +642,7 @@ function thingsOf(
 	listed: WholeHold<ManagedRow>,
 	grouping: KindGrouping | undefined,
 	level: LevelOf,
-	{ thingName, kindTitle: titleOf, isContent }: Pick<RailInputs, "thingName" | "kindTitle" | "isContent">,
+	{ thingName, kindTitle: titleOf, hasViews }: Pick<RailInputs, "thingName" | "kindTitle" | "hasViews">,
 ): LevelThings {
 	if (listed.kind === "loading" || grouping === undefined) return LOADING;
 	if (listed.kind === "failed") return { kind: "failed", error: listed.error };
@@ -668,7 +652,7 @@ function thingsOf(
 		kept.grouping === grouping &&
 		kept.thingName === thingName &&
 		kept.kindTitle === titleOf &&
-		kept.isContent === isContent &&
+		kept.hasViews === hasViews &&
 		kept.path === path &&
 		kept.level === level
 	)
@@ -716,9 +700,9 @@ function thingsOf(
 	const above = shown.filter(({ row }) => row.from !== null && !row.hidden).map(rowOf);
 	const things: LevelThings = {
 		kind: "ready",
-		content: shown.filter(({ row }) => row.from === null && isContent(row.kind)).map(rowOf),
+		content: shown.filter(({ row }) => row.from === null && hasViews(row.kind)).map(rowOf),
 		here: groupRows(
-			shown.filter(({ row }) => row.from === null && !isContent(row.kind)).map(rowOf),
+			shown.filter(({ row }) => row.from === null && !hasViews(row.kind)).map(rowOf),
 			thingKindOf,
 			grouping,
 		),
@@ -726,7 +710,7 @@ function thingsOf(
 		aboveCount: above.length,
 		hidden: shown.filter(({ row }) => row.hidden).map(rowOf),
 	};
-	levelThings.set(listed, { grouping, thingName, kindTitle: titleOf, isContent, path, level, things });
+	levelThings.set(listed, { grouping, thingName, kindTitle: titleOf, hasViews, path, level, things });
 	return things;
 }
 
@@ -791,7 +775,7 @@ const levelThings = new WeakMap<
 		readonly grouping: KindGrouping;
 		readonly thingName: RailInputs["thingName"];
 		readonly kindTitle: RailInputs["kindTitle"];
-		readonly isContent: RailInputs["isContent"];
+		readonly hasViews: RailInputs["hasViews"];
 		readonly path: readonly WorkspaceId[];
 		readonly level: LevelOf;
 		readonly things: LevelThings;
@@ -808,14 +792,14 @@ const thingRows = new WeakMap<ManagedRow, { readonly thingName: RailInputs["thin
 
 const LOADING = { kind: "loading" } as const;
 
-/** The row's look (see `RowLook`), `things` deciding whether a session folds (`sessionFolds`). */
+/** The row's look (see `RowLook`), `things` deciding whether a session folds (all of them shown). */
 function lookOf(row: RailRow, things: RailThings, inputs: RailInputs): RowLook {
 	const kind = row.kind === "workspace" ? row.workspaceKind : row.thingKind;
 	const entry = inputs.rows.get(kind);
 	return {
 		lead: holdsOwn(row)
 			? "fold"
-			: sessionFolds(row, things, inputs.isContent)
+			: things === "all" && isPresentSession(row)
 				? "disclosure"
 				: entry?.mark === undefined
 					? "icon"
@@ -1065,19 +1049,6 @@ function thingItems(row: ThingRow, own: LevelFacts, inputs: MenuInputs): BaseIte
 				danger: false,
 				kind: "run",
 				run: (ctx) => hide.hideThing({ thing: row.thing, shown: row.hidden }, ctx),
-			},
-		});
-	// Share on the thing itself: who may share it as seen from here (`shares`, the rule `setRole` and `invite` check).
-	if (row.shares)
-		items.push({
-			order: SLOT.share,
-			item: {
-				id: "pi.coding.share",
-				title: m("share"),
-				icon: "share",
-				danger: false,
-				kind: "dialog",
-				dialog: { kind: "share", workspace: row.workspace, thing: row.thing },
 			},
 		});
 	const removes = here && move !== undefined && !row.fixed && !row.kept && row.places;

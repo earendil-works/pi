@@ -58,17 +58,16 @@ return workspace;
   **Pinned** lists your pinned sessions by most recent activity. The tree follows, with each
   place's sessions newest first, then its places by name. The root's **Archive** lists archived places and
   sessions with Restore and Delete.
-- **Content first**: a place's content (things of a kind its page doesn't register as configuration: a document, a
-  board, a widget) shows at its top, above the sessions, unless the things switch shows none; configuration
-  (instructions, session defaults, model providers) only with all things shown.
+- **Content first**: a place's things with a view of their own (a document, a board, a widget) show at its top,
+  above the sessions, unless the things switch shows none; configuration (instructions, session defaults) only with
+  all things shown.
 - **A row's menu** (right click or ⋯; on a phone ⋯): Pin or Unpin, Open in <app>, New in <place>…, Rename, Move…,
-  Share… (a place, or a thing you may share), Disable here or Enable here (a thing from above), plugins' items, Settings, then apart Archive and
+  Share…, Disable here or Enable here (a thing from above), plugins' items, Settings, then apart Archive and
   Delete…. Each only where your role allows it.
 - **The rail's foot** has the Pi mark on the left, a link to Home, with Collapse beside it on desktop.
-  Inbox opens the Inbox; Things turns through none, content (the first value) and
-  all (each level's things); Settings opens or closes Global settings. A session gets a fold only where it holds what
-  the switch shows (with content, a document, board or widget; with all, anything but its agent), and opens to list
-  those things, each opening in the session's area.
+  Inbox opens the Inbox; Things turns through none, content (things with a view of their own, the first value) and
+  all (each level's things, and a session folds open to list its own, each opening in the session's area); Settings
+  opens or closes Global settings.
   The collapsed sidebar shows New and Search at its top and stacks Inbox, Settings and Expand above the mark.
   The sidebar's width and collapse are kept per person on the device.
 - **The start screen** ("What do you want to do?"): its Where says where the session is made and works: "Work without
