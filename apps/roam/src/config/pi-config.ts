@@ -28,9 +28,18 @@ export const FileMatcher = union([
 /** A device policy matcher (see the schema); its meaning checked by `adminProblems` on every observation. */
 export type FileMatcher = Static<typeof FileMatcher>;
 
+/** The addresses a Pi's server may listen on: loopback alone (the default), or every IPv4 interface. */
+export const LISTEN_HOSTS = ["127.0.0.1", "0.0.0.0"] as const;
+
+/** One of `LISTEN_HOSTS`. */
+export type ListenHost = (typeof LISTEN_HOSTS)[number];
+
+/** Where a running server listens: `pi.config` reports `/host` and `/port` against it. */
+export type Listening = { readonly host: ListenHost; readonly port: number };
+
 /**
- * The Pi's own `pi.json`: its port, its plugins section (sources to install, plugins turned off and on, update checks)
- * and its kinds' values and locks; `open`: each object takes undeclared keys too.
+ * The Pi's own `pi.json`: its port and listen address, its plugins section (sources to install, plugins turned off and
+ * on, update checks) and its kinds' values and locks; `open`: each object takes undeclared keys too.
  */
 function piConfigOf(open: boolean) {
 	const plugins = obj(
@@ -38,7 +47,15 @@ function piConfigOf(open: boolean) {
 		{ open },
 	);
 	const kind = obj({ value: opt(map(unknown())), lock: opt(bool()) }, { open });
-	return obj({ port: opt(int({ min: 1, max: 65535 })), plugins: opt(plugins), kinds: opt(map(kind)) }, { open });
+	return obj(
+		{
+			port: opt(int({ min: 1, max: 65535 })),
+			host: opt(oneOf(...LISTEN_HOSTS)),
+			plugins: opt(plugins),
+			kinds: opt(map(kind)),
+		},
+		{ open },
+	);
 }
 
 /**
@@ -99,6 +116,7 @@ export type AdminPiConfig = Static<typeof AdminPiConfig>;
 /** What `pi-roam config` shows of `pi.json`; open parts (a kind's `value`, matchers) only as set. */
 const PI_DISPLAY: ConfigDisplay = {
 	"/port": "value",
+	"/host": "value",
 	"/plugins/on": "value",
 	"/plugins/off": "value",
 	"/plugins/updateChecks": "value",
@@ -144,6 +162,7 @@ export const PLUGIN_POLICY_REPORTER = "pi.plugin-policy";
 /** Hints the device policy's unknown keys get, by pointer: what the Pi's own file sets instead. */
 export const ADMIN_HINTS: Readonly<Record<string, string>> = {
 	"/port": "the port is per Pi: set it in the Pi's pi.json",
+	"/host": "the listen address is per Pi: set it in the Pi's pi.json",
 	"/plugins/on": "use required (always loads); only the Pi's own pi.json has on and off",
 	"/plugins/off": "use deny (never loads); only the Pi's own pi.json has on and off",
 	"/plugins/updateChecks": "updateChecks is the Pi's own setting, in its pi.json",
@@ -177,7 +196,7 @@ export const PiConfigFile: ConfigFileDef<PiConfig, AdminPiConfig> = declaredFile
 
 /** The keys the base owns in the Pi's file (`pi.json`'s top level, its plugins section, a kind's entry). */
 const PI_KEYS = {
-	top: new Set(["port", "plugins", "kinds"]),
+	top: new Set(["port", "host", "plugins", "kinds"]),
 	plugins: new Set(["sources", "off", "on", "updateChecks"]),
 	kind: new Set(["value", "lock"]),
 };
@@ -312,13 +331,14 @@ async function checkedMatcher(
 }
 
 /**
- * The base's report of `pi.json` for state `state`: each key the Pi's file may not set (`dropped`), and the port, which
- * applies at the next start when it differs from the port the server listens on (`running`; none offline).
+ * The base's report of `pi.json` for state `state`: each key the Pi's file may not set (`dropped`), and the port and
+ * listen address, each applying at the next start when it differs from where the server listens (`running`; none
+ * offline).
  */
 export function piConfigReport(
 	state: ConfigState<PiConfig, AdminPiConfig>,
 	dropped: readonly { readonly at: string; readonly text: string }[],
-	running: number | undefined,
+	running: Listening | undefined,
 ): ConfigEntryReport[] {
 	const entries: ConfigEntryReport[] = dropped.map(({ at, text }) => ({
 		at,
@@ -327,25 +347,33 @@ export function piConfigReport(
 		text,
 	}));
 	const pi = state.layers.pi;
-	const port = pi.kind === "read" ? pi.value.port : pi.kind === "unreadable" ? pi.held?.value.port : undefined;
-	if (port === undefined) return entries;
-	const effective = shownValue(port, PORT)!;
-	if (running === undefined || running === port) {
-		entries.push({ at: "/port", layer: "pi", status: "applied", effective, text: "the port" });
-	} else {
-		entries.push({
-			at: "/port",
-			layer: "pi",
-			status: "next-start",
-			effective,
-			running: shownValue(running, PORT)!,
-			text: "the port, at the next start",
-		});
-	}
+	const value = pi.kind === "read" ? pi.value : pi.kind === "unreadable" ? pi.held?.value : undefined;
+	if (value?.port !== undefined) entries.push(listenEntry("/port", "the port", value.port, running?.port, PORT));
+	if (value?.host !== undefined)
+		entries.push(listenEntry("/host", "the listen address", value.host, running?.host, HOST));
 	return entries;
 }
 
+/**
+ * `pi.json`'s entry at `at` (`text`) set to `value`: applied when the server listens with it or does not run (`running`
+ * undefined), else at the next start.
+ */
+function listenEntry(
+	at: string,
+	text: string,
+	value: number | string,
+	running: number | string | undefined,
+	schema: typeof PORT | typeof HOST,
+): ConfigEntryReport {
+	const effective = shownValue(value, schema)!;
+	if (running === undefined || running === value) return { at, layer: "pi", status: "applied", effective, text };
+	const now = shownValue(running, schema)!;
+	return { at, layer: "pi", status: "next-start", effective, running: now, text: `${text}, at the next start` };
+}
+
 const PORT = int({ min: 0, max: 65535 });
+
+const HOST = oneOf(...LISTEN_HOSTS);
 
 /**
  * Each reporter's part of `pi.json`, one owner per pointer (an owner of a pointer owns everything below it), judged on
@@ -367,8 +395,8 @@ const PARTS: Readonly<Record<string, (layer: ConfigEntryReport["layer"], segment
 };
 
 /**
- * Whether `entry` lies in `reporter`'s part of `pi.json`. `pi.config` (the base) owns `/port`, `/radius` and every key
- * the schemas drop: what no other reporter's part holds.
+ * Whether `entry` lies in `reporter`'s part of `pi.json`. `pi.config` (the base) owns `/port`, `/host`, `/radius` and
+ * every key the schemas drop: what no other reporter's part holds.
  */
 export function reporterOwns(reporter: string, entry: ConfigEntryReport): boolean {
 	return ownsPointer(reporter, entry.layer, segmentsOf(entry.at));

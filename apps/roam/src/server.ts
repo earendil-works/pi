@@ -106,7 +106,7 @@ import { BaseRecords, type Bases, INSTALLED_BASES } from "./base-code.ts";
 import { baseRoutes } from "./base-routes.ts";
 import { ConfigFiles, configCandidates } from "./config/config-file.ts";
 import type { OpenedConfig } from "./config/config-reader.ts";
-import { PiConfigFile } from "./config/pi-config.ts";
+import { type ListenHost, type Listening, PiConfigFile } from "./config/pi-config.ts";
 import { CurrentWorkers } from "./current-workers.ts";
 import { aboutExcluded, excludedNames } from "./excluded-names.ts";
 import {
@@ -190,8 +190,19 @@ export type ServerOptions = {
 	 * failed start, closes it).
 	 */
 	readonly config: OpenedConfig;
-	/** Where it listens: `127.0.0.1` and this port (0: a free one). */
+	/** The port it listens on (0: a free one). */
 	readonly port: number;
+	/**
+	 * The address it listens on: `127.0.0.1` (the default) or `0.0.0.0` (every IPv4 interface, loopback included, so the
+	 * owner link and the relays' loopback requests still reach it). Admission is the same either way: a request on
+	 * another interface is admitted only for an allowed host name (`Http`'s `hosts`), never as local.
+	 */
+	readonly host?: ListenHost;
+	/**
+	 * Host names admitted for this server's life besides the plugins' (the start's `--public-host`): lowercase, as a
+	 * browser sends them in `Host`. They are no public address: invite links don't open there.
+	 */
+	readonly publicHosts?: readonly string[];
 	/** Keeps the port it listens on (a picked one), before its status says it runs. */
 	readonly keepPort?: (port: number) => Promise<void>;
 	/** How a session's worker process starts. */
@@ -282,6 +293,7 @@ export type ServerError =
 export type RunningServer = {
 	readonly dataDir: string;
 	readonly port: number;
+	readonly host: ListenHost;
 	readonly runtime: ServerRuntime;
 	/** The runner the base uses: the one runner with the plugins' wraps composed over it. */
 	readonly runner: UsedRunner;
@@ -440,7 +452,10 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		startStep("opening the store");
 		const store = await openPrivateStore(storeFile, context);
 		closers.push((ctx) => store.close(ctx));
-		const listen = { host: "127.0.0.1", port: options.port };
+		const listen: Listening = {
+			host: options.host ?? "127.0.0.1",
+			port: options.port,
+		};
 		// Chord retries a listen that failed; a start does not wait for a port: its first failure ends the start.
 		const unheard = Promise.withResolvers<never>();
 		unheard.promise.catch(() => {});
@@ -770,6 +785,9 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 			{ name: "pi.page-errors", facet: pageErrorsFacet(pageErrors) },
 			{ name: "pi.things", facet: thingsServerFacet },
 			{ name: "pi.signed-in", facet: SIGNED_IN },
+			...(options.publicHosts === undefined || options.publicHosts.length === 0
+				? []
+				: [{ name: "pi.start-hosts", facet: startHostsFacet(options.publicHosts) }]),
 			...(options.facets ?? []),
 		];
 		startStep("building and reading the plugins");
@@ -869,19 +887,29 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		startStep("listening");
 		listening = await Promise.race([http.listening(context), unheard.promise]);
 		await options.keepPort?.(listening.port);
-		reader.listening(listening.port);
+		reader.listening({ host: listen.host, port: listening.port });
 		// Pages go out once nothing of the start can fail: one served earlier would be a failed start's.
 		pageHeadScripts.resolve(head);
 		starting = false;
 		answering.status = {
 			kind: "running",
 			port: listening.port,
+			host: listen.host,
+			publicHosts: options.publicHosts ?? [],
 			version: options.version,
 			startedAt: epochNow(),
 			failedStarts: options.failedStarts,
 		};
 		answering.host = host;
-		return { dataDir, port: listening.port, runtime, runner: used, plugins: plugins.state, close };
+		return {
+			dataDir,
+			port: listening.port,
+			host: listen.host,
+			runtime,
+			runner: used,
+			plugins: plugins.state,
+			close,
+		};
 	} catch (error) {
 		// A page waiting for the plugins' scripts ends with the start.
 		pageHeadScripts.reject(error);
@@ -1047,6 +1075,8 @@ type Answering = {
 		| {
 				readonly kind: "running";
 				readonly port: number;
+				readonly host: ListenHost;
+				readonly publicHosts: readonly string[];
 				readonly version: string;
 				readonly startedAt: EpochMs;
 				readonly failedStarts: readonly FailedStart[];
@@ -1108,6 +1138,11 @@ export const SIGNED_IN: Facet<PiRoamPrincipal> = defineFacet<PiRoamPrincipal>((_
 		routes: baseRoutes({ [`GET ${SIGNED_IN_PATH}`]: { handler: async () => ({ kind: "json", value: null }) } }),
 	}),
 );
+
+/** Admits `hosts` (the start's `--public-host`) as the public address plugin's host names are, for the server's life. */
+function startHostsFacet(hosts: readonly string[]): Facet<PiRoamPrincipal> {
+	return defineFacet<PiRoamPrincipal>((_host, self) => self.contribute(Http, { hosts }));
+}
 
 /**
  * The base's facet: it serves `ServerRuntime` (the process values), `PluginStateStore` (the plugins' switches and

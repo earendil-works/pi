@@ -29,6 +29,8 @@ import { type Context, withAbortSignal } from "@earendil-works/chord/context";
 import type { JsonValue } from "@earendil-works/chord/json";
 import { processLock } from "@earendil-works/chord/workers/child";
 import type { EpochMs } from "./api/v1/shared/ids.ts";
+// A type only, its two values checked by name below: the config's modules import this one.
+import type { ListenHost } from "./config/pi-config.ts";
 import { type FailedStart, isFailedStarts } from "./files.ts";
 import { dropKey, isNonce, isProof, listenPipe, newKey, newNonce, pipeOf, proofOf, readKey } from "./local-pipe.ts";
 
@@ -63,6 +65,10 @@ export type ServerStatus =
 			readonly pid: number;
 			readonly workers: readonly number[];
 			readonly port: number;
+			/** The address it listens on: `0.0.0.0` reaches it on every IPv4 interface. */
+			readonly host: ListenHost;
+			/** The host names its start admitted (`--public-host`), besides the plugins'. */
+			readonly publicHosts: readonly string[];
 			readonly version: string;
 			/** When it listened. */
 			readonly startedAt: EpochMs;
@@ -197,21 +203,24 @@ export const ASK_MS = 5000;
 
 /**
  * Asks the server on `dataDir`; an answer of a shape Pi Roam does not know rejects. A running server of an earlier
- * build answers its status without the fields added since (`applying`, `failedStarts`, `failing`): it runs all the
- * same, read as waiting on no apply, with no failed start and nothing failing.
+ * build answers its status without the fields added since (`applying`, `failedStarts`, `failing`, `host`,
+ * `publicHosts`): it runs all the same, read as waiting on no apply, with no failed start and nothing failing, on
+ * loopback with no host name of its start's.
  */
 export async function askServer(dataDir: string, request: ServerRequest, ms: number): Promise<Reply<ServerAnswer>> {
 	const reply = await known(serverSocket(dataDir), request, ms, isServerAnswer);
 	if (reply.kind !== "answered") return reply;
 	const { answer } = reply;
 	if (answer.kind !== "running") return { kind: "answered", answer };
-	const { applying = null, failedStarts = [], failing = [] } = answer;
-	return { kind: "answered", answer: { ...answer, applying, failedStarts, failing } };
+	const { applying = null, failedStarts = [], failing = [], host = "127.0.0.1", publicHosts = [] } = answer;
+	return { kind: "answered", answer: { ...answer, applying, failedStarts, failing, host, publicHosts } };
 }
 
 /** A running server's status as servers of earlier builds answer it too: without the fields added since. */
-type AnsweredRunning = Omit<Running, "applying" | "failedStarts" | "failing"> &
-	Partial<Pick<Running, "applying" | "failedStarts" | "failing">>;
+type AnsweredRunning = Omit<Running, AddedFields> & Partial<Pick<Running, AddedFields>>;
+
+/** The fields of a running server's status added since the first build. */
+type AddedFields = "applying" | "failedStarts" | "failing" | "host" | "publicHosts";
 
 /** A running server's status. */
 type Running = Extract<ServerStatus, { readonly kind: "running" }>;
@@ -687,6 +696,10 @@ function isServerAnswer(value: unknown): value is AnsweredServer {
 				(answer.port as number) <= 65535 &&
 				typeof answer.version === "string" &&
 				typeof answer.startedAt === "number" &&
+				(answer.host === undefined || answer.host === "127.0.0.1" || answer.host === "0.0.0.0") &&
+				(answer.publicHosts === undefined ||
+					(Array.isArray(answer.publicHosts) &&
+						answer.publicHosts.every((name: unknown) => typeof name === "string"))) &&
 				(answer.failedStarts === undefined || isFailedStarts(answer.failedStarts)) &&
 				(answer.failing === undefined ||
 					(Array.isArray(answer.failing) && answer.failing.every((name: unknown) => typeof name === "string")))

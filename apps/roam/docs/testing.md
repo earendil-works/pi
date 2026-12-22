@@ -99,8 +99,8 @@ file except for slow cases and grouped stand-ins. What it does:
     (`OLDPWD`, `PWD`);
   - a launched copy's supervisor, by its whole command line as `src/bin.ts` `startedOn` launches it: Node, its flags,
     `src/supervisor.ts` (`dist/supervisor.js`), a data and a state folder under the run's folder, then the same
-    install's `src/bin.ts` (or `dist/pi-roam.js`) with `server` and maybe `--port <n>`; the only evidence on macOS
-    (`ps`, no environments);
+    install's `src/bin.ts` (or `dist/pi-roam.js`) with `server` and maybe `--port <n>`, `--host <address>` and
+    `--public-host <name>`, in that order; the only evidence on macOS (`ps`, no environments);
   - the descendants of those (a supervisor's server and workers), reached only through processes that still have
     the start the scan saw.
 

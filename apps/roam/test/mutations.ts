@@ -3677,6 +3677,38 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["test/start-failures.test.ts"],
 		fails: "a required facet gone refuses the start",
 	},
+	{
+		rule: "the server listens on the start's host",
+		file: "src/server.ts",
+		find: 'host: options.host ?? "127.0.0.1",',
+		replace: 'host: "127.0.0.1",',
+		tests: ["test/server-listen-host.test.ts"],
+		fails: "it listens on every interface",
+	},
+	{
+		rule: "the start's host names are admitted",
+		file: "src/server.ts",
+		find: "(_host, self) => self.contribute(Http, { hosts }));",
+		replace: "() => {});",
+		tests: ["test/server-listen-host.test.ts"],
+		fails: "the start's host name is admitted",
+	},
+	{
+		rule: "a start refuses a running server listening elsewhere than asked",
+		file: "src/bin.ts",
+		find: "if (listen.host !== undefined && listen.host !== running.host)",
+		replace: "if (false)",
+		tests: ["test/command.test.ts"],
+		fails: "a start asking for another --host is refused",
+	},
+	{
+		rule: "--public-host refuses a loopback name",
+		file: "src/bin.ts",
+		find: 'return loopback || name === "0.0.0.0" ? undefined : host;',
+		replace: "return host;",
+		tests: ["test/command.test.ts"],
+		fails: "localhost: no host name a proxy forwards",
+	},
 ];
 
 await mutate(MUTATIONS);

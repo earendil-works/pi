@@ -44,6 +44,7 @@ import type { ConfigFormat } from "./formats.ts";
 import { lookedFolders, observe } from "./observation.ts";
 import {
 	type AdminPiConfig,
+	type Listening,
 	ownsPointer,
 	PI_CONFIG_REPORTER,
 	type PiConfig,
@@ -265,8 +266,8 @@ export class ConfigReader implements ServerConfig {
 	#detach: (() => void) | undefined;
 	/** The problem every state carries once watching stopped (one array: compared by identity). */
 	#watching: readonly ConfigProblem[] = [];
-	/** The port the server listens on, once it does (`pi.config`'s report of `/port`). */
-	#running: number | undefined;
+	/** Where the server listens, once it does (`pi.config`'s report of `/port` and `/host`). */
+	#running: Listening | undefined;
 	#closed = false;
 	/** Called when the declarations change (a winner came, changed or went): `check`'s waits. */
 	readonly #declarationsChanged = new Set<() => void>();
@@ -367,9 +368,9 @@ export class ConfigReader implements ServerConfig {
 		return this.#places.admin;
 	}
 
-	/** The port the server listens on: `pi.config` reports `/port` against it from now on. */
-	listening(port: number): void {
-		this.#running = port;
+	/** Where the server listens: `pi.config` reports `/port` and `/host` against it from now on. */
+	listening(address: Listening): void {
+		this.#running = address;
 		this.#reportPiConfig(this.#base);
 	}
 

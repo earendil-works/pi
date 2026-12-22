@@ -12,6 +12,18 @@
       "minimum": 1,
       "maximum": 65535
     },
+    "host": {
+      "anyOf": [
+        {
+          "type": "string",
+          "const": "127.0.0.1"
+        },
+        {
+          "type": "string",
+          "const": "0.0.0.0"
+        }
+      ]
+    },
     "plugins": {
       "type": "object",
       "properties": {

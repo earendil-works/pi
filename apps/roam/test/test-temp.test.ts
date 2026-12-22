@@ -552,14 +552,18 @@ describe("which processes a run's end takes", () => {
 				[917, { args: [...copy.slice(0, -1), "status"] }],
 				[918, { args: release }],
 				[919, { args: [...release.slice(0, 4), join(sep, "other", "dist", "pi-roam.js"), "server"] }],
+				[920, { args: [...release, "--host", "0.0.0.0", "--public-host", "pi.example.com:8443"] }],
+				[921, { args: [...release.slice(0, 6), "--public-host", "pi.example.com", "--host", "0.0.0.0"] }],
+				[922, { args: [...release, "--host", "192.168.1.5"] }],
+				[923, { args: [...release, "--other", "x"] }],
 			]),
 		);
 		assert.deepEqual(endRun(run, { table: processes, graceMs: 0 }), []);
 		assert.deepEqual(
 			processes.sent.map(([pid]) => pid).sort(),
-			[905, 907, 908, 909, 912, 918],
+			[905, 907, 908, 909, 912, 918, 920],
 			"a mention (args, OLDPWD/PWD, a longer folder's name, another job mark), a terminal, a copy of another " +
-				"folder, a command shaped otherwise: none",
+				"folder, a command shaped otherwise (flags out of order, a value or a flag the start never hands): none",
 		);
 		assert.equal(existsSync(run), false);
 	});

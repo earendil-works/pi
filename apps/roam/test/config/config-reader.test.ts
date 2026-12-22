@@ -176,12 +176,14 @@ describe("the start's read of pi.json", () => {
 		await assert.rejects(openConfig(strict, context), /not owned by root|may write it/);
 	});
 
-	it("refuses a Radius pin, and the port and plugins in device policy, with hints", async (t) => {
+	it("refuses a Radius pin, and the port, the listen address and plugins in device policy, with hints", async (t) => {
 		const { places: at, admin } = await places(t);
 		await writeFile(join(admin, "pi.json"), '{ "radius": { "org": "x" } }');
 		await assert.rejects(openConfig(at, context), /the Radius pin isn't supported yet: remove `radius` from/);
 		await writeFile(join(admin, "pi.json"), '{ "port": 1 }');
 		await assert.rejects(openConfig(at, context), /\/port: unknown key: the port is per Pi/);
+		await writeFile(join(admin, "pi.json"), '{ "host": "0.0.0.0" }');
+		await assert.rejects(openConfig(at, context), /\/host: unknown key: the listen address is per Pi/);
 		await writeFile(join(admin, "pi.json"), '{ "plugins": { "off": ["pi.ssh"] } }');
 		await assert.rejects(openConfig(at, context), /\/plugins\/off: unknown key: use deny \(never loads\)/);
 	});

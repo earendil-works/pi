@@ -15,6 +15,8 @@ describe("an apply that gave no answer", () => {
 			pid: 1,
 			workers: [],
 			port: 1,
+			host: "127.0.0.1",
+			publicHosts: [],
 			version: "test",
 			startedAt: epochOf(0),
 			applying: { on: "rollout: workers", since: epochOf(SINCE) },

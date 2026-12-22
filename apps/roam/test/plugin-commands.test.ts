@@ -94,6 +94,8 @@ const RUNNING: Reply<ServerAnswer> = {
 		pid: 1,
 		workers: [],
 		port: 1,
+		host: "127.0.0.1",
+		publicHosts: [],
 		version: "1.12.0",
 		startedAt: 0 as never,
 		applying: null,
