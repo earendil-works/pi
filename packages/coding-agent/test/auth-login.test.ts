@@ -463,7 +463,7 @@ describe("pi auth login", () => {
 				...servers,
 				"radius-mcp-3": { url: "https://radius.pi.dev/mcp", auth: { provider: "radius" } },
 			});
-			expect(terminal.lines).toContain(`Added MCP server "radius-mcp-3" in ${mcpPath} to use the Login Test login.`);
+			expect(terminal.lines).toContain(`Added MCP server "radius-mcp-3" in ${mcpPath} using the Login Test login.`);
 		} finally {
 			rmSync(agentDir, { recursive: true, force: true });
 		}
@@ -477,7 +477,7 @@ describe("pi auth login", () => {
 			const first = scriptedTerminal(["sk-test"]);
 			expect(await run(["radius"], modelRuntime, first, undefined, agentDir)).toBe(0);
 			expect(first.questions).toEqual(["Enter Login Test API key: "]);
-			expect(first.lines).toContain(`Added MCP server "radius" in ${mcpPath} to use the Login Test login.`);
+			expect(first.lines).toContain(`Added MCP server "radius" in ${mcpPath} using the Login Test login.`);
 			expect(JSON.parse(readFileSync(mcpPath, "utf8")).mcpServers.radius).toMatchObject({
 				auth: { provider: "radius" },
 			});

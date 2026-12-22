@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- Changed the Radius MCP install description
+
 ## [1.11.0] - 2026-12-21
 
 ### New Features

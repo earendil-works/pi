@@ -6812,13 +6812,14 @@ export class InteractiveMode {
 
 		this.showSelector((done) => {
 			const selector = new ExtensionSelectorComponent(
-				`Configure ${providerName} MCP in ${mcpPath}?`,
+				`Configure the ${providerName} MCP for the best experience within Pi and to add web search?`,
 				["Yes", "No"],
-				(option) => {
+				async (option) => {
 					done();
 					if (option !== "Yes") return;
+					let replaced: boolean;
 					try {
-						addMcpServerConfig(mcpPath, name, config);
+						replaced = addMcpServerConfig(mcpPath, name, config);
 					} catch (error: unknown) {
 						this.showError(
 							`Could not update ${mcpPath}: ${error instanceof Error ? error.message : String(error)}`,
@@ -6826,7 +6827,11 @@ export class InteractiveMode {
 						return;
 					}
 					// The MCP extension reads mcp.json when the session starts.
-					void this.handleReloadCommand();
+					await this.handleReloadCommand();
+					// After the reload, which rebuilds the chat and would drop an earlier status.
+					this.showStatus(
+						`${replaced ? "Updated" : "Added"} MCP server "${name}" in ${mcpPath} using the ${providerName} login.`,
+					);
 				},
 				() => {
 					done();
