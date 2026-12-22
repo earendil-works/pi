@@ -3,7 +3,8 @@
 // own key) sends nothing, Shift+Enter adds a line; Escape stops only with nothing written. With Anna's changes (Send on
 // Ctrl+Enter in place of Enter, Stop on Ctrl+. in place of Escape) Enter adds a line and Ctrl+Enter sends, Escape stops
 // nothing and Ctrl+. stops. With chat mode, Enter sends as the mode says, Ctrl+Enter the other way and Ctrl+Shift+Enter
-// switches the mode; the switch beside Attach shows it. The page's own sends in a browser: `composer.test.ts`.
+// switches the mode; the switch beside Attach shows it. The key that ends an input method's composition neither sends
+// nor stops. The page's own sends in a browser: `composer.test.ts`.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -12,7 +13,7 @@ import type { SendPart, SendTo, WhenBusy } from "@earendil-works/pi-roam/v1/sess
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { insertText, type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
 import { KeyRules } from "@earendil-works/pi-roam/v1/web/kit";
-import { waitFor } from "@testing-library/dom";
+import { fireEvent, waitFor } from "@testing-library/dom";
 import { useMemo, useState } from "react";
 import { onPlatform } from "../../../test/platform.ts";
 import { MessageComposer } from "../composer.tsx";
@@ -132,6 +133,30 @@ describe("the composer's keys", () => {
 		await waitFor(() => assert.equal(seen.stops, 1));
 	});
 
+	// #13470: WebKit can deliver the key that ends a composition with `isComposing` false and `keyCode` 229.
+	it("the key ending an input method's composition neither sends nor stops; the next press does", async () => {
+		const seen = await opened(false);
+		insertText(field(), "apple");
+		await waitFor(() => assert.equal(field().textContent, "apple"));
+		for (const held of [{}, { altKey: true }, { ctrlKey: true }])
+			assert.ok(
+				fireEvent.keyDown(field(), { key: "Enter", code: "Enter", keyCode: 229, ...held }),
+				`left to the input method: ${JSON.stringify(held)}`,
+			);
+		assert.equal(seen.sent.length, 0, "Enter confirmed the text only");
+		await page!.user.keyboard("{Enter}");
+		await waitFor(() => assert.equal(seen.sent.length, 1));
+		assert.deepEqual(seen.sent, [[["apple"], "steer"]]);
+		await waitFor(() => assert.equal(field().textContent, ""));
+		assert.ok(
+			fireEvent.keyDown(field(), { key: "Escape", code: "Escape", keyCode: 229 }),
+			"Escape left to the input method",
+		);
+		assert.equal(seen.stops, 0, "Escape cancelled the composition only");
+		await page!.user.keyboard("{Escape}");
+		await waitFor(() => assert.equal(seen.stops, 1));
+	});
+
 	it("without chat mode: every send goes to the agent, and there is no switch", async () => {
 		const seen = await opened(false);
 		await write("one", "{Enter}");
@@ -143,7 +168,13 @@ describe("the composer's keys", () => {
 		const seen = await opened(false, true);
 		const mode = () => document.querySelector("[data-composer-chat-mode]")?.getAttribute("data-composer-chat-mode");
 		assert.equal(mode(), "on");
-		await write("hi all", "{Enter}");
+		insertText(field(), "hi all");
+		for (const shiftKey of [false, true])
+			assert.ok(
+				fireEvent.keyDown(field(), { key: "Enter", code: "Enter", keyCode: 229, ctrlKey: true, shiftKey }),
+				"chat mode's keys left to the input method",
+			);
+		await page!.user.keyboard("{Enter}");
 		await waitFor(() => assert.deepEqual(seen.to, ["people"]));
 		await write("Pi, sum it up", "{Control>}{Enter}{/Control}");
 		await waitFor(() => assert.deepEqual(seen.to, ["people", "agent"]));

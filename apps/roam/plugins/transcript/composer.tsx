@@ -237,9 +237,10 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 	const onPromptKey = useCallback(
 		(event: KeyboardEvent<HTMLDivElement>) => {
 			const native = event.nativeEvent;
-			// An input method's keys are its own, and an open list at the caret takes Enter first.
-			if (native.isComposing || event.defaultPrevented || event.currentTarget.hasAttribute("data-popup-open"))
-				return;
+			// An input method's keys are its own (229: WebKit can deliver the one that ends a composition with `isComposing`
+			// false), and an open list at the caret takes Enter first.
+			if (native.isComposing || native.keyCode === 229 || event.defaultPrevented) return;
+			if (event.currentTarget.hasAttribute("data-popup-open")) return;
 			const chat = latest.current.props.chat;
 			const queue = isQueue(native);
 			// Send and Queue first: a person who moved Send onto Send other's key sends with it.
@@ -585,7 +586,8 @@ function StoppingPanel({
 				if (!event.currentTarget.contains(event.relatedTarget)) onFocus();
 			}}
 			onKeyDown={(event) => {
-				if (!isStop(event.nativeEvent) || event.nativeEvent.isComposing || event.defaultPrevented) return;
+				const { isComposing, keyCode } = event.nativeEvent;
+				if (!isStop(event.nativeEvent) || isComposing || keyCode === 229 || event.defaultPrevented) return;
 				if (stop === undefined || !empty) return;
 				event.preventDefault();
 				stop();
