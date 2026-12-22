@@ -14,11 +14,11 @@ export const catalog = {
 		fullItems: (max: number) =>
 			`Ce tableau est plein : il contient au plus ${formatNumber(max)} éléments. Effacez-en quelques-uns pour en ajouter d’autres.`,
 		fullPoints: (max: number) =>
-			`Ce tableau ne peut plus recevoir de traits de stylo : ses traits comptent au plus ${formatNumber(max)} points au total. Effacez quelques traits pour dessiner davantage.`,
+			`Ce tableau ne peut plus recevoir de traits de stylo (${formatNumber(max)} points au plus au total). Effacez quelques traits pour dessiner davantage.`,
 		fullText: (max: number) =>
-			`Ce tableau ne peut plus recevoir de texte : ses textes comptent au plus ${formatNumber(max)} caractères au total. Raccourcissez ou effacez d’abord quelques textes.`,
-		textTooLong: (max: number) => `Un texte contient au plus ${formatNumber(max)} caractères.`,
-		notText: "Seuls les mots d’un texte peuvent être modifiés.",
+			`Ce tableau ne peut plus recevoir de texte (${formatNumber(max)} caractères au plus au total). Raccourcissez ou effacez d’abord du texte.`,
+		textTooLong: (max: number) => `Un texte peut contenir au plus ${formatNumber(max)} caractères.`,
+		notText: "Seul le texte des éléments de texte peut être modifié.",
 		view: "Tableau",
 		board: "Tableau",
 		tools: "Outils",
@@ -74,12 +74,11 @@ export const catalog = {
 		itemMade: "Créé",
 		cardMadeSomething: "Élément créé",
 		clearTitle: "Vider ce tableau ?",
-		clearText: "Tous ses éléments disparaissent, pour tout le monde.",
+		clearText: "Cela retire tous les éléments du tableau, pour tout le monde.",
 		clearAct: "Vider",
-		empty: "Dessinez avec le stylo ou écrivez un texte.",
+		empty: "Dessinez avec le stylo ou ajoutez du texte.",
 		viewOnly: "Vous pouvez consulter ce tableau, mais pas dessiner dessus.",
-		noSession:
-			"La sélection d’un tableau va à l’agent de la session où se trouve le tableau : celui-ci n’est dans aucune.",
+		noSession: "Ce tableau n’est dans aucune session, il n’y a donc aucun agent à qui envoyer la sélection.",
 		mayNotSend: "Vous ne pouvez pas envoyer de messages à l’agent de cette session.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

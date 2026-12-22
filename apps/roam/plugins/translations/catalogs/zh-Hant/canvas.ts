@@ -14,11 +14,11 @@ export const catalog = {
 		tickWipe: "清除白板",
 		fullItems: (max: number) => `此白板已滿：最多只能容納 ${formatNumber(max)} 個元素。請先擦除部分元素再新增。`,
 		fullPoints: (max: number) =>
-			`此白板無法再容納更多筆跡：所有筆跡合計最多 ${formatNumber(max)} 個點。請先擦除部分筆跡再繼續繪圖。`,
+			`此白板無法再容納更多筆跡（合計最多 ${formatNumber(max)} 個點）。請先擦除部分筆跡再繼續繪圖。`,
 		fullText: (max: number) =>
-			`此白板無法再容納更多文字：所有文字合計最多 ${formatNumber(max)} 個字元。請先縮短或擦除部分文字。`,
-		textTooLong: (max: number) => `一段文字最多 ${formatNumber(max)} 個字元。`,
-		notText: "只有文字的內容可以變更。",
+			`此白板無法再容納更多文字（合計最多 ${formatNumber(max)} 個字元）。請先縮短或擦除部分文字。`,
+		textTooLong: (max: number) => `文字最多 ${formatNumber(max)} 個字元。`,
+		notText: "只有文字元素的文字可以變更。",
 		view: "白板",
 		board: "白板",
 		tools: "工具",
@@ -75,9 +75,9 @@ export const catalog = {
 		clearTitle: "要清除此白板嗎？",
 		clearText: "將為所有人清除白板上的每個元素。",
 		clearAct: "清除",
-		empty: "用畫筆繪圖，或輸入文字。",
+		empty: "用畫筆繪圖，或新增文字。",
 		viewOnly: "您可以查看此白板，但無法在上面繪圖。",
-		noSession: "白板的選取內容會傳送給白板所在工作階段的 Agent：此白板不在任何工作階段中。",
+		noSession: "此白板不在任何工作階段中，因此沒有可接收選取內容的 Agent。",
 		mayNotSend: "您沒有權限傳送訊息給此工作階段的 Agent。",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

@@ -19,7 +19,7 @@ export const messages = backupPlugin.messages({
 		enabledSoon: "Coming soon: backups can't be turned on yet.",
 		where: "Where backups go",
 		saveRecoveryKey: "Save your recovery key somewhere safe; you'll need it to restore your logins.",
-		newPlace: "Another folder or machine is a new backup: every session is uploaded there whole.",
+		newPlace: "Choosing another folder or machine starts a new backup, and every session is uploaded to it in full.",
 		chooseTarget: "Choose",
 		otherTarget: (type: string) => `A target of type ${type}`,
 		clear: "Clear",
@@ -42,7 +42,7 @@ export const messages = backupPlugin.messages({
 		// A session's or this Pi's state (one text for either subject).
 		retryingWhy: (error: string) => `Retrying: ${error}`,
 		pausedOff: "Paused: backup is off",
-		pausedNoTarget: "Paused: no place chosen",
+		pausedNoTarget: "Paused until you choose where backups go",
 		since: (at: number) => `Since ${formatTime(at, WHEN)}`,
 		more: "More sessions",
 		aSession: "A session",
@@ -50,9 +50,10 @@ export const messages = backupPlugin.messages({
 		// A pick of where backups go that a newer one overtook (the newer one is saved).
 		targetSuperseded: "A newer choice of where backups go was saved.",
 		// A backup value from the config files not pushed (`backup-policy.ts`), value-free.
-		policyWaitsForTarget: "Waits for a valid target.",
-		policyNameOrganization: "Name the organization: a Radius target in a file must say whose account it is.",
-		policyTargetFailed: "The target didn't open.",
+		policyWaitsForTarget: "Backup stays off until its target is valid.",
+		policyNameOrganization:
+			"Add the organization to the Radius target. In a file, it must say whose account to back up to.",
+		policyTargetFailed: "Couldn't open the backup target.",
 		policyMachineByKey: 'Name the folder\'s machine by key: { "thing": "<kind>:<key>" }.',
 		folder: "A folder",
 		radius: "Your Radius account",
@@ -62,14 +63,14 @@ export const messages = backupPlugin.messages({
 		restoreWhy: "Restore a Pi from its backup",
 		restoreFolder: "A folder",
 		restoreOnMachine:
-			"A backup folder is on one of this Pi's machines. If it's on a machine you skipped, add that machine first.",
+			"Choose the backup folder on one of this Pi's machines. If its machine isn't listed, add it first.",
 		restoreOnlyThisDevice:
 			"Only this device is connected. If the backup is on another computer, add it first with Add a machine.",
 		restoreMachineReady: "Ready",
 		restoreMachineUnavailable: "Unavailable",
 		restoreAddMachine: "Add a machine",
-		restoreWhose: "Whose backup?",
-		restoreNone: "There is no Pi's backup there.",
+		restoreWhose: "Which Pi do you want to restore?",
+		restoreNone: "The folder or account you chose holds no Pi backups.",
 		/** Below the machine: when it last backed up (`days` before today, in the reader's zone) and its sessions. */
 		restoreDetails: (at: number | null, days: number, sessions: number) =>
 			`${
@@ -83,38 +84,43 @@ export const messages = backupPlugin.messages({
 			} · ${sessions === 1 ? "1 session" : `${formatNumber(sessions)} sessions`}`,
 		restoreUnnamed: "A Pi",
 		restoreKey: "Recovery key",
-		restoreKeyNote: "Optional: the old Pi's recovery key keeps its logins. Without it, you sign in to each again.",
+		restoreKeyNote:
+			"Optional. Enter the old Pi's recovery key to keep its logins. Without it, you sign in to each service again.",
 		restoreKeyShow: "Show",
 		restoreKeyHide: "Hide",
-		restoreKeyWrong: "That key doesn't open this backup's logins. Nothing changed: this Pi is still new.",
+		restoreKeyWrong:
+			"That recovery key doesn't open this backup's logins. Check it, or leave it empty to restore without them. Nothing changed.",
 		restoreBack: "Back",
 		restoreDone: "Restoring your Pi… This page reloads once it's ready.",
-		radiusSignedOut: "This Pi isn't signed in to Radius now.",
-		radiusOtherOrganization: "This Pi is signed in to another Radius organization than the one its backups are in.",
-		noTargetType: (type: string) => `There is no backup target of type ${type} here.`,
+		radiusSignedOut: "This Pi isn't signed in to Radius. Sign in under Global → Radius connection.",
+		radiusOtherOrganization:
+			"This Pi is signed in to a different Radius organization from the one its backups are in. Sign in to that organization under Global → Radius connection.",
+		noTargetType: (type: string) => `This Pi has no backup target of type ${type}.`,
 		badTargetSettings: (reason: string) => `These settings don't fit the backup target: ${reason}`,
-		machineUnavailable: "The machine of this folder isn't reachable now.",
-		folderMissing: (path: string) => `The folder ${path} isn't there now (a drive or share not connected?).`,
+		machineUnavailable: "Can't reach the machine this folder is on. Check that it's online.",
+		folderMissing: (path: string) =>
+			`Can't find the folder ${path}. Check that its drive or network share is connected.`,
 		notAFolder: (path: string) => `${path} isn't a folder.`,
-		noAccess: (path: string) => `Pi may not write in ${path}.`,
-		notAbsolute: (path: string) => `${path} isn't a full path: start it at the top of the machine's file system.`,
-		insidePiData: "A backup may not go inside Pi's own data folder.",
+		noAccess: (path: string) => `Pi isn't allowed to write to ${path}. Choose another folder.`,
+		notAbsolute: (path: string) =>
+			`${path} isn't a full path. Enter one starting with / (or a drive, such as C:\\, on Windows).`,
+		insidePiData: "Choose a folder outside Pi's own data folder.",
 		noTarget: "Choose where backups go first.",
-		notNewPi: "This Pi isn't new: a restore would replace what is in it.",
+		notNewPi: "This Pi already has sessions. A backup can be restored only into a new Pi.",
 		noBackupThere: (device: string) => `There is no backup of ${device} here.`,
 		restoring: "A restore is already under way.",
 		uploadFailed: "The upload failed.",
-		stoppedDiverged: "Another Pi continued this session first: the backup's history isn't this session's.",
-		stoppedBehind: "This session lost changes its backup already holds.",
+		stoppedDiverged: "Another Pi changed this session first, so its backup no longer matches this session.",
+		stoppedBehind: "The backup has changes this session no longer has.",
 		stoppedRefused: "The backup target refused an upload.",
 		invalidTarget: "The backup target can't be used until you change it.",
-		catchUpFailed: "This session couldn't be backed up for 7 days. Opening it tries again.",
-		restoreCancelled: "The restore was canceled. Nothing changed: this Pi is still new.",
-		restoreFailed: "The restore failed. Nothing changed: this Pi is still new.",
-		restoreStaged: "The restore is done: Pi restarts into it.",
-		restoreReloaded: "The restore stopped: the backup plugin was reloaded. Nothing changed: this Pi is still new.",
+		catchUpFailed: "This session couldn't be backed up for 7 days. Open it to try again.",
+		restoreCancelled: "The restore was canceled. Nothing changed.",
+		restoreFailed: "The restore failed. Nothing changed. Try again.",
+		restoreStaged: "The restore is done. Pi is restarting…",
+		restoreReloaded: "The restore stopped because the backup plugin was reloaded. Nothing changed. Try again.",
 		restoreStuck:
-			"The restore failed after marking the restored Pi, and the mark couldn't be removed. Pi takes no changes now, and its next start may become the restored Pi.",
+			"The restore failed partway and couldn't be undone. Pi takes no changes until it restarts, and it may start again as the restored Pi.",
 		restorePulling: (done: number, total: number) =>
 			total === 0
 				? "Restoring your Pi…"
@@ -122,7 +128,7 @@ export const messages = backupPlugin.messages({
 		restoreElsewhere: "Changes made elsewhere during the restore aren't kept.",
 		restoreCancel: "Cancel",
 		notSupervised:
-			"Nothing would start this Pi again after the restore: it runs in the foreground (pi-roam server). Start it with pi-roam start, then restore.",
+			"Pi runs in the foreground (pi-roam server), so nothing would start it again after the restore. Start it with pi-roam start, then restore.",
 	},
 });
 

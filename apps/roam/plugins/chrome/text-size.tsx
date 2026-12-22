@@ -1,7 +1,7 @@
 // The page's text size: three commands of the chrome, handled in its page hold (the page-level scope, so they work
 // in every app that shows the chrome: target §21, "Commands and keys"). Bigger text and Smaller text (Cmd + and Cmd −,
 // Ctrl off a Mac, with or without Shift; the numpad's + and − are the same keys; held, they go on) make the page's text
-// and everything sized in rem bigger or smaller, as a browser's zoom does, and Actual text size (Cmd 0) brings it back.
+// and everything sized in rem bigger or smaller, as a browser's zoom does, and Reset text size (Cmd 0) brings it back.
 // It scales the root font size, not the page's zoom, so CSS pixels stay the viewport's (the Mac app's safe areas are
 // measured in them). The keys are the person's to change (the commands plugin's preference); the size is kept per
 // device, in `localStorage`: a phone and a desktop want different sizes.
@@ -71,7 +71,7 @@ export const TextSmaller: Command = {
 	repeats: true,
 };
 
-/** Actual text size: back to the page's own. */
+/** Reset text size: back to the page's own. */
 export const TextReset: Command = {
 	id: chromePlugin.id("text-reset"),
 	title: messages.message("textReset"),

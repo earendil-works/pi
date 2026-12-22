@@ -9,30 +9,26 @@ export const catalog = {
 	messages: {
 		kindTitle: "D’agent à agent",
 		tickRead: "Voir quels outils d’agent à agent sont activés",
-		tickUse: "Écrire aux agents des autres sessions, lire leurs réponses et les arrêter",
+		tickUse: "Écrire aux agents des autres sessions, lire leurs réponses et arrêter leur travail",
 		tickEdit: "Activer et désactiver les outils d’agent à agent",
 		toolsNote:
-			"L’agent d’une session écrit aux agents des autres sessions de son réseau d’agents, lit leurs réponses et les " +
-			"arrête : les sessions situées sous l’emplacement à partir duquel ce paramètre s’applique. Les autres n’écrivent " +
-			"à une session que là où elle le permet.",
+			"L’agent d’une session peut écrire aux agents des autres sessions de son réseau d’agents, lire leurs réponses et arrêter leur travail. Le réseau d’agents regroupe les sessions situées sous l’emplacement à partir duquel ce paramètre s’applique. Chaque session choisit quelles sessions peuvent lui écrire.",
 		hiddenLine:
-			"Désactivé ici : les agents d’ici et en dessous n’écrivent à aucune autre session, et aucune ne leur écrit.",
+			"Désactivé ici : les agents d’ici et en dessous ne peuvent écrire à aucune autre session, et aucune session ne peut leur écrire.",
 		toolSend: "Écrire aux autres sessions",
 		toolSendLine: "Chaque message permet à la session de répondre une fois.",
 		toolAnswer: "Lire les réponses des autres sessions",
 		toolStop: "Arrêter le travail des autres sessions",
-		toolList: "Lister les sessions auxquelles il peut écrire",
+		toolList: "Lister les sessions auxquelles écrire",
 		inbox: "Messages des autres sessions",
 		inboxOpen: "De n’importe quelle session de son réseau d’agents",
 		inboxReplies: "Uniquement les réponses à ses propres messages",
-		inboxDefault: "Sa valeur par défaut",
-		inboxDefaultPrivate: "Sa valeur par défaut en mode Privé : uniquement les réponses",
+		inboxDefault: "Valeur par défaut",
+		inboxDefaultPrivate: "Valeur par défaut pour une session privée",
 		shareSession: (place: string) =>
-			`Les personnes présentes peuvent, par l’intermédiaire de l’agent de ${place}, écrire aux autres sessions du réseau d’agents ` +
-			"de cette session, lire leurs réponses et les arrêter.",
+			`Les personnes présentes peuvent utiliser l’agent de cette session pour écrire aux autres sessions du réseau d’agents de ${place}, lire leurs réponses et arrêter leur travail.`,
 		sharePlace: (place: string) =>
-			"Les personnes présentes peuvent, par l’intermédiaire des agents des sessions d’ici, écrire aux autres sessions " +
-			`du réseau d’agents de ${place}, lire leurs réponses et les arrêter.`,
+			`Les personnes présentes peuvent utiliser les agents des sessions d’ici pour écrire aux autres sessions du réseau d’agents de ${place}, lire leurs réponses et arrêter leur travail.`,
 		cardSent: "Message envoyé à une autre session",
 		cardSending: "Envoi d’un message à une autre session",
 		cardAnswers: "Réponses d’une autre session lues",

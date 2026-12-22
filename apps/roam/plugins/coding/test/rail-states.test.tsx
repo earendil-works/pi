@@ -190,7 +190,7 @@ describe("the rail's levels", () => {
 		await waitFor(() =>
 			assert.equal(
 				document.querySelector("[data-coding-menu] [data-coding-note]")?.textContent,
-				"Fixed: it comes with this place",
+				"Comes with this place, so it can't be deleted or moved",
 			),
 		);
 		// The note labels the group of items it explains, as Elanor's group labels do.

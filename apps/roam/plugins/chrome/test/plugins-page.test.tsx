@@ -596,7 +596,7 @@ describe("the owner's Plugins page", () => {
 		await waitFor(() =>
 			assert.equal(
 				document.querySelector('[data-chrome-plugin-check-refused="moved"]')?.textContent,
-				"This plugin moved to another folder since it was applied: Apply delivers both.",
+				"This plugin moved to another folder since it was last applied. Use Apply instead.",
 			),
 		);
 		assert.ok(document.querySelector("[data-chrome-plugin-check-apply]") !== null, "Apply offered");
@@ -834,7 +834,7 @@ describe("the owner's Plugins page", () => {
 		await waitFor(() =>
 			assert.equal(
 				document.querySelector("[data-chrome-plugins-own-folder]")?.textContent,
-				"Your plugin folders (pi-roam paths: plugins) aren't loaded: set by device policy (/etc/pi/pi.json)",
+				"Your plugin folders (pi-roam paths: plugins) aren't loaded because device policy turns them off (/etc/pi/pi.json)",
 			),
 		);
 		policy.set(NO_POLICY);
@@ -1155,7 +1155,9 @@ describe("the owner's Plugins page", () => {
 			const page = await open();
 			await page.user.click(await switchOf("search"));
 			await waitFor(async () =>
-				assert.ok((await rowOf("search")).textContent?.includes("acme.folders can't be switched: not installed.")),
+				assert.ok(
+					(await rowOf("search")).textContent?.includes("acme.folders can't be turned on or off: not installed."),
+				),
 			);
 			assert.equal((await switchOf("search")).getAttribute("aria-checked"), "false", "the guess dropped");
 			assert.deepEqual(page.errors, []);

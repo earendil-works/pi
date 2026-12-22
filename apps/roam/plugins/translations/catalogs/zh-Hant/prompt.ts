@@ -65,8 +65,8 @@ export const catalog = {
 		templatesSession: "此工作階段的範本",
 		templatesNew: "新工作階段的範本",
 		templatesSkipped: "已略過的範本",
-		templateNameUnusable: "名稱無法在 / 之後輸入（含有空格，或名稱為空）。",
-		templateNameCommand: (name: string) => `/${beforeHan(name)}是輸入框本身的指令。`,
+		templateNameUnusable: "名稱含有空格或為空，因此無法在 / 之後輸入。",
+		templateNameCommand: (name: string) => `/${beforeHan(name)}已是內建指令。`,
 		argumentHint: (hint: string) => `引數：${hint}`,
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

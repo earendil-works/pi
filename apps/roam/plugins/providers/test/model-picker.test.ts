@@ -267,7 +267,7 @@ describe("the model picker", { skip: BROWSER_SKIP }, () => {
 					assert.ok(goneNone.includes("gone") && goneNone.includes("Not available here"), goneNone);
 					await browser.click(`[data-picker="gone-none"] [data-providers-model-trigger]`);
 					await browser.wait(
-						`document.querySelector("[data-providers-models]")?.textContent.includes("No models here") === true`,
+						`document.querySelector("[data-providers-models]")?.textContent.includes("No models available") === true`,
 					);
 					await browser.escape();
 					await browser.wait(`document.querySelector("[data-providers-models]") === null`);

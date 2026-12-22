@@ -113,7 +113,7 @@ describe("a group with no role, for others", { skip: BROWSER_SKIP }, () => {
 			await press({ page }, `[data-things-member="${leo}"]`);
 			const sheet = `document.querySelector('[data-things-member-sheet="${leo}"]')`;
 			await page.browser.wait(
-				`${sheet}?.textContent.includes("Their page opens from a place you share with them.")`,
+				`${sheet}?.textContent.includes("You can open their page from a place you both have access to.")`,
 			);
 			assert.equal(
 				await page.browser.evaluate(

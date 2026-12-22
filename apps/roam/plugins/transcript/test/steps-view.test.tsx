@@ -2,7 +2,7 @@
 // run's start and end render none of them (each step a memo, a settled call's status its result's), and a step
 // appended to a going run renders that step alone. While a run goes on its newest running call is open until the reader
 // opens or closes a step. A run the loaded entries don't hold is further back, with Load earlier and Retry on failure,
-// never "Press a run…".
+// never "Select one of the agent's runs…".
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -248,7 +248,7 @@ describe("the steps view's run", () => {
 				</TranscriptContext>,
 			);
 			await page.screen.findByText("This run is further back in the conversation.");
-			assert.ok(!document.body.textContent?.includes("Press a run"));
+			assert.ok(!document.body.textContent?.includes("Select one of the agent's runs"));
 			const load = page.screen.getByRole("button", { name: "Load earlier messages" });
 			assert.ok(load.querySelector("svg") !== null);
 			await page.user.click(load);

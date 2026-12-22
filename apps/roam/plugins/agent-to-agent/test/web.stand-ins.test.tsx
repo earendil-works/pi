@@ -193,7 +193,7 @@ describe("the kind's Settings part", () => {
 		p.render(<ThingPart part="Settings" readOnly thing={network} workspace={deploy} />);
 		await p.screen.findByText("Messages from other sessions");
 		assert.match(text(), /From any session of its agent network/);
-		assert.match(text(), /Its default/);
+		assert.match(text(), /Default/);
 		await p.user.click(p.screen.getByText("Messages from other sessions"));
 		await p.user.click(await p.screen.findByRole("menuitemradio", { name: "Only replies to its own messages" }));
 		await waitFor(() =>
@@ -211,7 +211,7 @@ describe("the kind's Settings part", () => {
 	it("names Private's default, read only without Edit", async () => {
 		const p = await open({ inbox: { inbox: "replies", set: false, private: true }, admits: "read" });
 		p.render(<ThingPart part="Settings" readOnly thing={network} workspace={deploy} />);
-		await p.screen.findByText("Its default while Private: only replies");
+		await p.screen.findByText("Default for a Private session");
 		assert.match(text(), /Only replies to its own messages/);
 		assert.ok(p.screen.queryByRole("button", { name: /Messages from other sessions/ }) === null, "no pick");
 		assert.deepEqual(p.errors, []);
@@ -236,10 +236,10 @@ describe("the note on Share", () => {
 			</>,
 		);
 		await p.screen.findByText(
-			"People here can message, read the answers of and stop the other sessions in the agent network of Global through its agent.",
+			"People here can use this session's agent to message the other sessions in the agent network of Global, read their answers and stop their work.",
 		);
 		await p.screen.findByText(
-			"People here can message, read the answers of and stop the other sessions in the agent network of Global through the agents of the sessions here.",
+			"People here can use the agents of the sessions here to message the other sessions in the agent network of Global, read their answers and stop their work.",
 		);
 		assert.deepEqual(p.errors, []);
 	});

@@ -21,7 +21,7 @@ export const catalog = {
 		saveRecoveryKey:
 			"Conservez votre clé de récupération en lieu sûr ; vous en aurez besoin pour restaurer vos identifiants.",
 		newPlace:
-			"Un autre dossier ou une autre machine constitue une nouvelle sauvegarde : chaque session y est envoyée en entier.",
+			"Choisir un autre dossier ou une autre machine démarre une nouvelle sauvegarde, et chaque session y est envoyée en entier.",
 		chooseTarget: "Choisir",
 		otherTarget: (type: string) => `Une cible de type ${type}`,
 		clear: "Effacer",
@@ -39,17 +39,17 @@ export const catalog = {
 		uploading: "Envoi en cours",
 		retryingWhy: (error: string) => `Nouvelle tentative : ${error}`,
 		pausedOff: "En pause : la sauvegarde est désactivée",
-		pausedNoTarget: "En pause : aucun emplacement choisi",
+		pausedNoTarget: "En pause jusqu’à ce que vous choisissiez l’emplacement des sauvegardes",
 		since: (at: number) => `Depuis le ${formatTime(at, WHEN)}`,
 		more: "Charger plus de sessions",
 		aSession: "Une session",
 		noSession: "Cette session n’existe plus.",
 		targetSuperseded: "Un choix plus récent de l’emplacement des sauvegardes a été enregistré.",
-		policyWaitsForTarget: "En attente d’une cible valide.",
+		policyWaitsForTarget: "La sauvegarde reste désactivée tant que sa cible n’est pas valide.",
 		policyNameOrganization:
-			"Indiquez l’organisation : une cible Radius dans un fichier doit préciser à qui appartient le compte.",
+			"Ajoutez l’organisation à la cible Radius. Dans un fichier, elle doit préciser vers quel compte sauvegarder.",
 		policyMachineByKey: 'Désignez la machine du dossier par sa clé : { "thing": "<kind>:<key>" }.',
-		policyTargetFailed: "La cible ne s’est pas ouverte.",
+		policyTargetFailed: "Impossible d’ouvrir la cible de sauvegarde.",
 		folder: "Un dossier",
 		radius: "Votre compte Radius",
 		useRadius: "Sauvegarder dans votre compte Radius",
@@ -58,14 +58,14 @@ export const catalog = {
 		restoreWhy: "Restaurer un Pi à partir de sa sauvegarde",
 		restoreFolder: "Un dossier",
 		restoreOnMachine:
-			"Un dossier de sauvegarde se trouve sur l’une des machines de ce Pi. S’il se trouve sur une machine que vous avez ignorée, ajoutez d’abord cette machine.",
+			"Choisissez le dossier de sauvegarde sur l’une des machines de ce Pi. Si sa machine n’est pas dans la liste, ajoutez-la d’abord.",
 		restoreOnlyThisDevice:
 			"Seul cet appareil est connecté. Si la sauvegarde se trouve sur un autre ordinateur, ajoutez-le d’abord avec « Ajouter une machine ».",
 		restoreMachineReady: "Prête",
 		restoreMachineUnavailable: "Indisponible",
 		restoreAddMachine: "Ajouter une machine",
-		restoreWhose: "La sauvegarde de quel Pi ?",
-		restoreNone: "Il n’y a aucune sauvegarde de Pi à cet endroit.",
+		restoreWhose: "Quel Pi voulez-vous restaurer ?",
+		restoreNone: "Le dossier ou le compte choisi ne contient aucune sauvegarde de Pi.",
 		restoreDetails: (at: number | null, days: number, sessions: number) =>
 			`${
 				at === null
@@ -79,45 +79,44 @@ export const catalog = {
 		restoreUnnamed: "Un Pi",
 		restoreKey: "Clé de récupération",
 		restoreKeyNote:
-			"Facultatif : la clé de récupération de l’ancien Pi conserve ses identifiants. Sans elle, vous vous reconnectez à chaque compte.",
+			"Facultatif. Saisissez la clé de récupération de l’ancien Pi pour conserver ses identifiants. Sans elle, vous vous reconnectez à chaque service.",
 		restoreKeyShow: "Afficher",
 		restoreKeyHide: "Masquer",
 		restoreKeyWrong:
-			"Cette clé n’ouvre pas les identifiants de cette sauvegarde. Rien n’a changé : ce Pi est toujours neuf.",
+			"Cette clé de récupération n’ouvre pas les identifiants de cette sauvegarde. Vérifiez-la, ou laissez le champ vide pour restaurer sans eux. Rien n’a changé.",
 		restoreBack: "Retour",
 		restoreDone: "Restauration de votre Pi… Cette page se recharge dès qu’il est prêt.",
-		radiusSignedOut: "Ce Pi n’est pas connecté à Radius pour le moment.",
+		radiusSignedOut: "Ce Pi n’est pas connecté à Radius. Connectez-vous dans Global → Connexion Radius.",
 		radiusOtherOrganization:
-			"Ce Pi est connecté à une autre organisation Radius que celle qui contient ses sauvegardes.",
-		noTargetType: (type: string) => `Il n’y a pas de cible de sauvegarde de type ${type} ici.`,
+			"Ce Pi est connecté à une autre organisation Radius que celle qui contient ses sauvegardes. Connectez-vous à cette organisation dans Global → Connexion Radius.",
+		noTargetType: (type: string) => `Ce Pi n’a pas de cible de sauvegarde de type ${type}.`,
 		badTargetSettings: (reason: string) => `Ces paramètres ne conviennent pas à la cible de sauvegarde : ${reason}`,
-		machineUnavailable: "La machine de ce dossier est injoignable pour le moment.",
+		machineUnavailable: "La machine de ce dossier est injoignable. Vérifiez qu’elle est en ligne.",
 		folderMissing: (path: string) =>
-			`Le dossier ${path} est introuvable pour le moment (un disque ou un partage non connecté ?).`,
+			`Le dossier ${path} est introuvable. Vérifiez que son disque ou son partage réseau est connecté.`,
 		notAFolder: (path: string) => `${path} n’est pas un dossier.`,
-		noAccess: (path: string) => `Pi n’est pas autorisé à écrire dans ${path}.`,
+		noAccess: (path: string) => `Pi n’est pas autorisé à écrire dans ${path}. Choisissez un autre dossier.`,
 		notAbsolute: (path: string) =>
-			`${path} n’est pas un chemin complet : commencez à la racine du système de fichiers de la machine.`,
-		insidePiData: "Une sauvegarde ne peut pas se trouver dans le dossier de données de Pi.",
+			`${path} n’est pas un chemin complet. Saisissez-en un qui commence par / (ou par un lecteur, comme C:\\, sous Windows).`,
+		insidePiData: "Choisissez un dossier en dehors du dossier de données de Pi.",
 		noTarget: "Choisissez d’abord l’emplacement des sauvegardes.",
-		notNewPi: "Ce Pi n’est pas neuf : une restauration remplacerait son contenu.",
+		notNewPi: "Ce Pi a déjà des sessions. Une sauvegarde ne peut être restaurée que dans un Pi neuf.",
 		noBackupThere: (device: string) => `Il n’y a aucune sauvegarde de ${device} ici.`,
 		restoring: "Une restauration est déjà en cours.",
 		uploadFailed: "L’envoi a échoué.",
 		stoppedDiverged:
-			"Un autre Pi a poursuivi cette session en premier : l’historique de la sauvegarde n’est pas celui de cette session.",
-		stoppedBehind: "Cette session a perdu des modifications que sa sauvegarde contient déjà.",
+			"Un autre Pi a modifié cette session en premier, si bien que sa sauvegarde ne correspond plus à cette session.",
+		stoppedBehind: "La sauvegarde contient des modifications que cette session n’a plus.",
 		stoppedRefused: "La cible de sauvegarde a refusé un envoi.",
 		invalidTarget: "La cible de sauvegarde est inutilisable tant que vous ne la modifiez pas.",
-		catchUpFailed:
-			"Cette session n’a pas pu être sauvegardée pendant 7 jours. L’ouvrir déclenche une nouvelle tentative.",
-		restoreCancelled: "La restauration a été annulée. Rien n’a changé : ce Pi est toujours neuf.",
-		restoreFailed: "La restauration a échoué. Rien n’a changé : ce Pi est toujours neuf.",
-		restoreStaged: "La restauration est terminée : Pi redémarre avec les données restaurées.",
+		catchUpFailed: "Cette session n’a pas pu être sauvegardée pendant 7 jours. Ouvrez-la pour réessayer.",
+		restoreCancelled: "La restauration a été annulée. Rien n’a changé.",
+		restoreFailed: "La restauration a échoué. Rien n’a changé. Réessayez.",
+		restoreStaged: "La restauration est terminée. Pi redémarre…",
 		restoreReloaded:
-			"La restauration s’est arrêtée : le plugin de sauvegarde a été rechargé. Rien n’a changé : ce Pi est toujours neuf.",
+			"La restauration s’est arrêtée, car le plugin de sauvegarde a été rechargé. Rien n’a changé. Réessayez.",
 		restoreStuck:
-			"La restauration a échoué après le marquage du Pi restauré, et la marque n’a pas pu être retirée. Pi n’accepte plus aucune modification pour le moment, et son prochain démarrage pourrait en faire le Pi restauré.",
+			"La restauration a échoué en cours de route et n’a pas pu être annulée. Pi n’accepte aucune modification jusqu’à son redémarrage, et il pourrait redémarrer en tant que Pi restauré.",
 		restorePulling: (done: number, total: number) =>
 			total === 0
 				? "Restauration de votre Pi…"
@@ -125,6 +124,6 @@ export const catalog = {
 		restoreElsewhere: "Les modifications faites ailleurs pendant la restauration ne sont pas conservées.",
 		restoreCancel: "Annuler",
 		notSupervised:
-			"Rien ne redémarrerait ce Pi après la restauration : il s’exécute au premier plan (pi-roam server). Démarrez-le avec pi-roam start, puis lancez la restauration.",
+			"Pi s’exécute au premier plan (pi-roam server), donc rien ne le redémarrerait après la restauration. Démarrez-le avec pi-roam start, puis lancez la restauration.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

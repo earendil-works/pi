@@ -16,8 +16,8 @@ export const messages = vcsPlugin.messages({
 		title: "Changes",
 		loading: "Loading…",
 		refresh: "Refresh",
-		nowhere: "This conversation works in no folder, so it has no changes to show.",
-		noRepository: (folder: string) => `${folder} is in no repository this Pi can read.`,
+		nowhere: "This conversation has no working folder, so there are no changes to show.",
+		noRepository: (folder: string) => `${folder} isn't in a repository this Pi can read.`,
 		noBackend: "No version control plugin is turned on: turn on Git in Plugins.",
 		/** The comparison target beside the branch: feature → main. */
 		branchBase: (base: string) => `→ ${base}`,
@@ -32,10 +32,10 @@ export const messages = vcsPlugin.messages({
 		allCommits: (count: number) => `Show all ${count} commits`,
 		commits: (count: number) => (count === 1 ? "1 commit" : `${count} commits`),
 		stackCut: "Older commits aren't listed.",
-		pickHint: "Click a revision to see it alone, Shift-click another to see a span.",
+		pickHint: "Click a revision to see it alone, or Shift-click another to see a range.",
 		/** The summary line over the files. */
 		filesChanged: (count: number) => (count === 1 ? "1 file changed" : `${count} files changed`),
-		filesCut: "More files changed than are listed.",
+		filesCut: "Not every changed file is listed.",
 		/** The navigator's name, and a folder's count of changed files in the file list. */
 		files: "Files",
 		treeNumber: (value: number) => formatNumber(value, SHORT),
@@ -43,7 +43,7 @@ export const messages = vcsPlugin.messages({
 		removedLines: (n: number) => `Removed: ${formatNumber(n)}`,
 		fileCount: (count: number) => (count === 1 ? "1 file" : `${formatNumber(count)} files`),
 		manyFiles: "Many files changed: pick one in the file list to see its diff.",
-		foldersInList: "New folders of many files are in the file list: pick a file there to see its diff.",
+		foldersInList: "Some new folders hold many files. Pick a file in the file list to see its diff.",
 		allFiles: "All files",
 		/** A patch too large to draw unasked, by its size in KB. */
 		largeDiff: (size: number) => `This diff is large (${formatNumber(size)} KB).`,
@@ -58,9 +58,9 @@ export const messages = vcsPlugin.messages({
 		expand: "Expand",
 		viewed: "Viewed",
 		binary: "Binary file: no text to show.",
-		patchCut: "This diff is too large to show whole: it ends here.",
+		patchCut: "This diff is too large to show in full. It ends here.",
 		renamedFrom: (path: string) => `Renamed from ${path}`,
-		noTextChange: "No change of the text (mode or name only).",
+		noTextChange: "The text didn't change, only the mode or name.",
 		/** The status letters of the file list. */
 		statusAdded: "Added",
 		statusModified: "Modified",

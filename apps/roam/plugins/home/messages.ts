@@ -20,7 +20,7 @@ export const messages = homePlugin.messages({
 		coding: "Coding",
 		ready: "Ready",
 		mapLabel: "Your Pi: its apps, and the things in Global",
-		slotLabel: "A model provider: the thing you're adding",
+		slotLabel: "The model provider you're adding",
 		addingProvider: "You're adding a thing: a model provider.",
 		// The things Global already holds, by name, in this language's list: the code puts a button at each name.
 		othersLine: (names: readonly string[]) => `Global already holds others, like ${LIST.format(names)}.`,
@@ -34,7 +34,7 @@ export const messages = homePlugin.messages({
 		pickProvider: "Pick a model provider",
 		signInRadius: "Sign in to Radius",
 		signInOpenRouter: "Sign in with OpenRouter",
-		radiusWhy: "Extend your Pi with further capabilities, control and efficiency.",
+		radiusWhy: "Use models through Radius, open this Pi from anywhere and work in it with others.",
 		radiusPoints: "Inference, Roaming, Multiplayer.",
 		pointInference: "Inference",
 		pointRoaming: "Roaming",

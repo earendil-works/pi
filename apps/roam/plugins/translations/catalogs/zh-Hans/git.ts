@@ -8,6 +8,6 @@ export const catalog = {
 	locale: "zh-Hans",
 	messages: {
 		failed: (words: string) => `Git 执行失败：${words}`,
-		badRevision: "此范围已不属于仓库当前的修订：请刷新。",
+		badRevision: "此范围中的修订已不在仓库中。请刷新以查看当前的修订。",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

@@ -105,7 +105,7 @@ describe("Forward a port", () => {
 		const { on, opens } = await opened(Promise.resolve());
 		await on.user.type(await portField(), "99999{Enter}");
 		await waitFor(() =>
-			assert.ok(document.querySelector("[data-ports-open-sheet]")?.textContent?.includes("A port is a number")),
+			assert.ok(document.querySelector("[data-ports-open-sheet]")?.textContent?.includes("Enter a port number")),
 		);
 		assert.equal(opens(), 0);
 	});

@@ -38,9 +38,9 @@ the other sessions' agents' messages queued there.
   agent network, or only replies to its own messages, its default named (only replies while Private); people at Editor
   of the session set it.
 - **Share**: on a session's or a place's Share, and in an invite link's sheet, where an Agent to agent thing is in
-  effect with messaging, reading answers or stopping on: "People here can message, read the answers of and stop the
-  other sessions in the agent network of <place> through its agent" (a place's: "through the agents of the sessions
-  here"), the place its thing lives at. Giving someone access to a session gives them its agent's power.
+  effect with messaging, reading answers or stopping on: "People here can use this session's agent to message the
+  other sessions in the agent network of <place>, read their answers and stop their work" (a place's: "the agents of
+  the sessions here"), the place its thing lives at. Giving someone access to a session gives them its agent's power.
 - **The transcript**: an agent's message under its sender line (another session's agent, by its session's name), and
   the tools' steps in plain words.
 

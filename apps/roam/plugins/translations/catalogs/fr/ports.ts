@@ -57,7 +57,7 @@ export const catalog = {
 		copyFailed: "Impossible de copier. Réessayez ou copiez manuellement.",
 		closeForward: "Fermer la redirection",
 		forward: "Rediriger",
-		badPort: "Un port est un nombre de 1 à 65535.",
+		badPort: "Saisissez un numéro de port entre 1 et 65535.",
 		cardForwarding: (port: string) => `Redirection du port ${port}`,
 		cardForwarded: (port: string) => `Port ${port} redirigé`,
 		cardForwardingNothing: "Redirection d’un port",
@@ -74,8 +74,8 @@ export const catalog = {
 		forwardClosed: "Fermée",
 		noCarrier: "Cette machine ne peut pas rediriger de ports.",
 		ownerOnly:
-			"Seul un propriétaire ouvre, modifie et ferme les redirections de port : elles passent par le compte du propriétaire.",
-		notLetIn: "Vous ne pouvez pas voir ici les redirections de port de cette machine.",
-		noMachine: "Cette conversation ne travaille sur aucune machine : elle n’a donc aucun port à rediriger.",
+			"Seul un propriétaire peut ouvrir, modifier et fermer les redirections de port, car elles passent par le compte du propriétaire.",
+		notLetIn: "Vous n’avez pas accès ici aux redirections de port de cette machine.",
+		noMachine: "Cette conversation ne travaille sur aucune machine, il n’y a donc aucun port à rediriger.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

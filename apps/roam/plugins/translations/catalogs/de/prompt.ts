@@ -67,8 +67,9 @@ export const catalog = {
 		templatesSession: "Vorlagen für diese Sitzung",
 		templatesNew: "Vorlagen für neue Sitzungen",
 		templatesSkipped: "Übersprungene Vorlagen",
-		templateNameUnusable: "Der Name lässt sich nicht nach / eingeben (er enthält ein Leerzeichen oder ist leer).",
-		templateNameCommand: (name: string) => `/${name} ist ein eigener Befehl des Eingabefelds.`,
+		templateNameUnusable:
+			"Der Name enthält ein Leerzeichen oder ist leer, daher lässt er sich nicht nach / eingeben.",
+		templateNameCommand: (name: string) => `/${name} ist bereits ein eingebauter Befehl.`,
 		argumentHint: (hint: string) => `Argumente: ${hint}`,
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

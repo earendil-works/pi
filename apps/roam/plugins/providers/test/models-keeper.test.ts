@@ -88,7 +88,7 @@ describe("a layer's entries", () => {
 			assert.equal(entry.reason.includes("SENTINEL"), false, "value-free");
 		}
 		const ollama = entries.get("ollama");
-		assert.equal(ollama?.kind === "refused" ? ollama.reason : "", "Lists no models.");
+		assert.equal(ollama?.kind === "refused" ? ollama.reason : "", 'List at least one model under "models".');
 		assert.equal(kept(entries.get("a/b~c")).entry.thingKind, CompatibleKind.name);
 		assert.equal(pointerOf("a/b~c"), "/providers/a~1b~0c", "its pointer escaped");
 	});
@@ -103,7 +103,7 @@ describe("a layer's entries", () => {
 		const entry = entries.get("anthropic");
 		assert.equal(
 			entry?.kind === "entry" ? entry.note : undefined,
-			"OAuth sign-ins are made in the app: oauth isn't applied.",
+			'"oauth" is ignored. Sign in with OAuth in the app instead.',
 		);
 		assert.deepEqual(updated, [{ baseUrl: "https://proxy.example" }]);
 	});

@@ -66,8 +66,8 @@ export const catalog = {
 		templatesSession: "このセッションのテンプレート",
 		templatesNew: "新しいセッションのテンプレート",
 		templatesSkipped: "スキップされたテンプレート",
-		templateNameUnusable: "名前を/の後に入力できません（スペースを含むか、空です）。",
-		templateNameCommand: (name: string) => `/${name}は入力欄の組み込みコマンドです。`,
+		templateNameUnusable: "名前にスペースが含まれているか空のため、/の後に入力できません。",
+		templateNameCommand: (name: string) => `/${name}はすでに組み込みコマンドです。`,
 		argumentHint: (hint: string) => `引数：${hint}`,
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

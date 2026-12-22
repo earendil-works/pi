@@ -120,7 +120,7 @@ describe("the session's elevations in its dock", () => {
 	it("lists them in a popover on a desktop, by place, Take back where the reader shares, and Take back all", async () => {
 		await open(DESKTOP, ROWS);
 		const button = await present("[data-coding-elevated='3']");
-		assert.equal(button.getAttribute("aria-label"), "The agents are Admin at 3 places");
+		assert.equal(button.getAttribute("aria-label"), "The agents are Admin in 3 places");
 		button.click();
 		await present("[data-coding-elevated-popup]");
 		const rows = [...document.querySelectorAll("[data-coding-elevated-row]")].map((row) => row.textContent);

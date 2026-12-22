@@ -8,32 +8,29 @@ export const messages = agentToAgentPlugin.messages({
 	en: {
 		kindTitle: "Agent to agent",
 		tickRead: "See which agent to agent tools are on",
-		tickUse: "Message, read the answers of and stop other sessions' agents",
+		tickUse: "Message other sessions' agents, read their answers and stop their work",
 		tickEdit: "Switch agent to agent tools on and off",
 		// Its Settings part (`switchesPage`): the note, what hiding it means, a row per switch.
 		toolsNote:
-			"A session's agent messages, reads the answers of and stops the other sessions' agents of its agent network: the " +
-			"sessions below the place this applies from. Others write to a session only where it lets them.",
-		hiddenLine: "Disabled here: agents here and below message no other session, and none messages them.",
+			"A session's agent can message the agents of other sessions in its agent network, read their answers and stop their work. The agent network is the sessions below the place this applies from. Each session chooses which sessions may write to it.",
+		hiddenLine: "Disabled here: agents here and below can't message other sessions, and no session can message them.",
 		toolSend: "Message other sessions",
 		toolSendLine: "Each message lets the session answer once.",
 		toolAnswer: "Read other sessions' answers",
 		toolStop: "Stop other sessions' work",
-		toolList: "List the sessions it may message",
+		toolList: "List the sessions to message",
 		// A session's inbox, on the thing's Settings when it is a session's.
 		inbox: "Messages from other sessions",
 		inboxOpen: "From any session of its agent network",
 		inboxReplies: "Only replies to its own messages",
-		inboxDefault: "Its default",
-		inboxDefaultPrivate: "Its default while Private: only replies",
+		inboxDefault: "Default",
+		inboxDefaultPrivate: "Default for a Private session",
 		// The note on Share where people here could talk to the sessions of an agent network through its agents, the
 		// network named by the place its thing lives at.
 		shareSession: (place: string) =>
-			"People here can message, read the answers of and stop the other sessions in the agent network of " +
-			`${place} through its agent.`,
+			`People here can use this session's agent to message the other sessions in the agent network of ${place}, read their answers and stop their work.`,
 		sharePlace: (place: string) =>
-			"People here can message, read the answers of and stop the other sessions in the agent network of " +
-			`${place} through the agents of the sessions here.`,
+			`People here can use the agents of the sessions here to message the other sessions in the agent network of ${place}, read their answers and stop their work.`,
 		// The tools' steps in a script.
 		cardSent: "Messaged another session",
 		cardSending: "Messaging another session",

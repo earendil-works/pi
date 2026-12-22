@@ -9,12 +9,11 @@ export const catalog = {
 	messages: {
 		kindTitle: "Agent 间通信",
 		tickRead: "查看哪些 Agent 间通信工具已开启",
-		tickUse: "向其他会话的 Agent 发送消息、读取其回答并停止它们",
+		tickUse: "向其他会话的 Agent 发送消息、读取其回答并停止其工作",
 		tickEdit: "开启或关闭 Agent 间通信工具",
 		toolsNote:
-			"会话的 Agent 可以向其 Agent 网络（此设置生效位置下级的会话）中其他会话的 Agent 发送消息、读取其回答并停止它们。" +
-			"只有在某个会话允许时，其他会话才能向其发送消息。",
-		hiddenLine: "此处已停用：此处及下级的 Agent 不会向其他会话发送消息，也不会收到其他会话的消息。",
+			"会话的 Agent 可以向其 Agent 网络中其他会话的 Agent 发送消息、读取其回答并停止其工作。Agent 网络是指此设置生效位置下级的会话。每个会话可以选择哪些会话能向其发送消息。",
+		hiddenLine: "此处已停用：此处及下级的 Agent 无法向其他会话发送消息，其他会话也无法向它们发送消息。",
 		toolSend: "向其他会话发送消息",
 		toolSendLine: "每条消息允许对方会话回复一次。",
 		toolAnswer: "读取其他会话的回答",
@@ -24,11 +23,11 @@ export const catalog = {
 		inboxOpen: "来自其 Agent 网络中的任意会话",
 		inboxReplies: "仅限对其自身消息的回复",
 		inboxDefault: "默认设置",
-		inboxDefaultPrivate: "默认设置（私有时：仅限回复）",
+		inboxDefaultPrivate: "私有会话的默认设置",
 		shareSession: (place: string) =>
-			`此处的用户可以通过其 Agent，向“${place}”的 Agent 网络中的其他会话发送消息、读取其回答并停止它们。`,
+			`此处的用户可以使用此会话的 Agent，向“${place}”的 Agent 网络中的其他会话发送消息、读取其回答并停止其工作。`,
 		sharePlace: (place: string) =>
-			`此处的用户可以通过此处会话的 Agent，向“${place}”的 Agent 网络中的其他会话发送消息、读取其回答并停止它们。`,
+			`此处的用户可以使用此处各会话的 Agent，向“${place}”的 Agent 网络中的其他会话发送消息、读取其回答并停止其工作。`,
 		cardSent: "已向另一个会话发送消息",
 		cardSending: "正在向另一个会话发送消息",
 		cardAnswers: "已读取另一个会话的回答",

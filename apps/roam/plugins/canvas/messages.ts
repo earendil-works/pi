@@ -8,17 +8,17 @@ import { canvasPlugin } from "./plugin.ts";
 export const messages = canvasPlugin.messages({
 	en: {
 		kindTitle: "Board",
-		tickRead: "Look",
+		tickRead: "View",
 		tickDraw: "Draw",
 		tickWipe: "Clear the board",
 		fullItems: (max: number) =>
 			`This board is full: it holds ${formatNumber(max)} items at most. Erase some items to add more.`,
 		fullPoints: (max: number) =>
-			`This board holds no more pencil strokes: its strokes have ${formatNumber(max)} points at most together. Erase some strokes to draw more.`,
+			`This board can't hold more pencil strokes (at most ${formatNumber(max)} points in all). Erase some strokes to draw more.`,
 		fullText: (max: number) =>
-			`This board holds no more text: its texts have ${formatNumber(max)} characters at most together. Shorten or erase some texts first.`,
-		textTooLong: (max: number) => `A text holds ${formatNumber(max)} characters at most.`,
-		notText: "Only a text's words can be changed.",
+			`This board can't hold more text (at most ${formatNumber(max)} characters in all). Shorten or erase some text first.`,
+		textTooLong: (max: number) => `Text can have at most ${formatNumber(max)} characters.`,
+		notText: "Only text items can have their text changed.",
 		view: "Board",
 		board: "Board",
 		tools: "Tools",
@@ -75,11 +75,11 @@ export const messages = canvasPlugin.messages({
 		itemMade: "Made",
 		cardMadeSomething: "Made something",
 		clearTitle: "Clear this board?",
-		clearText: "Every item on it goes, for everyone.",
+		clearText: "This removes every item on the board, for everyone.",
 		clearAct: "Clear",
-		empty: "Draw with the pen, or write a text.",
+		empty: "Draw with the pen or add text.",
 		viewOnly: "You can look at this board, not draw on it.",
-		noSession: "A board's selection goes to the agent of the session the board is in: this one is in none.",
+		noSession: "This board isn't in a session, so there's no agent to send the selection to.",
 		mayNotSend: "You may not send messages to this session's agent.",
 	},
 });

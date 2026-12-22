@@ -51,14 +51,14 @@ one request's authorization.
   keys. A migration never deletes old keys.
 - **Restore needs the file vault:** "Finish any vault change and switch this Pi to File vault before restoring a
   backup."
-- **A vault with its own key has no recovery key** (a Keychain vault, or a plugin's): "This Pi's logins are kept in a
-  vault with its own key: there is no recovery key to show."
+- **A vault with its own key has no recovery key** (a Keychain vault, or a plugin's): "This Pi's logins are in a vault
+  that keeps its own key, so there's no recovery key to show."
 - **The recovery key** is the file vault's 32 key bytes in Crockford base32, groups of four joined by `-`; as typed,
   separators, spaces and case are ignored, I and L read as 1, O as 0.
 - **The key file** is protected by the system: on Linux and macOS its folder is the server user's with mode 0700 and
   the file 0600 or 0400, anything else refused. Keychain access goes through macOS's `security` helper at each load;
   Pi keeps no key cache.
-- **A value that can't be read** (its key missing, its item gone) fails closed with a plain error ("The saved value can
+- **A value that can't be read** (its key missing, its item gone) fails closed with a plain error ("The saved secret can
   no longer be unlocked."); its thing asks to sign in again.
 
 Planned: on Windows the built-in key vault works with its key unencrypted, protected only by the profile's access list

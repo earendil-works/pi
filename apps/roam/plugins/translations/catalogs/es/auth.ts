@@ -68,8 +68,8 @@ export const catalog = {
 			`${provider} respondió de una forma que Pi no entiende. Vuelve a intentarlo más tarde.`,
 		unreachable: (provider: string) =>
 			`Pi no pudo conectar con ${provider}. Comprueba la conexión de este Pi y vuelve a intentarlo.`,
-		expired: "El inicio de sesión tardó demasiado.",
+		expired: "El inicio de sesión tardó demasiado. Vuelve a iniciar sesión.",
 		stopped: "Se interrumpió el inicio de sesión. Vuelve a iniciar sesión.",
-		noAttempt: "Ese intento de iniciar sesión no es tuyo, ya se usó o caducó. Vuelve a iniciar sesión.",
+		noAttempt: "Este intento de iniciar sesión ya no es válido. Vuelve a iniciar sesión.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

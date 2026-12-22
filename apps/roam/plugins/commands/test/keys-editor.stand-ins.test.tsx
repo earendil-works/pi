@@ -235,7 +235,7 @@ describe("the keys editor", () => {
 			[Clear.id, Find.id, Slot.id, NewTerminal.id, Save.id],
 			"the plugin's commands, by title",
 		);
-		assert.deepEqual(groups().at(-1), ["Not declared by any plugin", ["acme.gone.cmd"]], "an unknown entry last");
+		assert.deepEqual(groups().at(-1), ["Not provided by any plugin", ["acme.gone.cmd"]], "an unknown entry last");
 	});
 
 	it("tells an owner a file that can't be read, and whether its last good keys apply", async () => {
@@ -281,7 +281,7 @@ describe("the keys editor", () => {
 		await waitFor(() =>
 			assert.equal(
 				found("[data-keys-editor] [data-error-line]").textContent,
-				"/pi/keybindings.json skips Save all: no key",
+				"The keys for Save all in /pi/keybindings.json are skipped: no key",
 			),
 		);
 	});

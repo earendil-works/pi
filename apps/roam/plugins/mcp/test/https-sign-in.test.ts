@@ -374,10 +374,7 @@ describe("managed MCP HTTPS sign-in", () => {
 				await w.fake.close();
 				const answer = await callback(w, back);
 				assert.equal(answer.status, 200);
-				assert.match(
-					answer.body,
-					/Pi received the reply\. You can close this tab and go back to Pi to finish signing in\./,
-				);
+				assert.match(answer.body, /Pi received your sign-in\. Close this tab and go back to Pi to finish\./);
 				assert.doesNotMatch(answer.body, /Signed in/);
 				const ended = await until(
 					sign.attempt,

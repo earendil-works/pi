@@ -79,15 +79,15 @@ prompt section: nothing comes back on its own.
 - **Send to agent**: a note (optional) sent with what the view shows to the main agent of the session the board lives
   in; a refusal says why under the note.
 - Selecting, moving, shapes and connectors are not the people's: a board is a sketch, and the agent draws boxes and
-  arrows. With only Look, you see who is here and pan ("You can look at this board, not draw on it.").
+  arrows. With only View, you see who is here and pan ("You can look at this board, not draw on it.").
 
 ## Rules
 
 | Tick (people read) | Name | Rung | Gives |
 | --- | --- | --- | --- |
-| Look | `read` | Viewer | the items, who is here, cursors and strokes in progress, send |
-| Draw | `draw` | Participant | Look, and add, change, erase and restore items |
-| Clear the board | `wipe` | Admin, people only | Look, and clear every item |
+| View | `read` | Viewer | the items, who is here, cursors and strokes in progress, send |
+| Draw | `draw` | Participant | View, and add, change, erase and restore items |
+| Clear the board | `wipe` | Admin, people only | View, and clear every item |
 
 - A board holds at most 5,000 items, 200,000 pencil points (a stroke 2,000) and 500,000 characters of text (a text
   2,000); an add past any of them is refused whole, saying which ("This board is full: ...").

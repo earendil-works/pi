@@ -65,8 +65,8 @@ export const catalog = {
 		templatesSession: "이 세션의 템플릿",
 		templatesNew: "새 세션의 템플릿",
 		templatesSkipped: "건너뛴 템플릿",
-		templateNameUnusable: "이름을 / 뒤에 입력할 수 없습니다(공백이 있거나 비어 있음).",
-		templateNameCommand: (name: string) => `/${name}은(는) 입력창의 기본 명령입니다.`,
+		templateNameUnusable: "이름에 공백이 있거나 비어 있어 / 뒤에 입력할 수 없습니다.",
+		templateNameCommand: (name: string) => `/${name}은(는) 이미 기본 제공 명령입니다.`,
 		argumentHint: (hint: string) => `인수: ${hint}`,
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

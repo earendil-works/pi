@@ -60,8 +60,8 @@ export const catalog = {
 		showFirstLines: (count: number) => `처음 ${formatNumber(count)}줄 보기`,
 		showLastLines: (count: number) => `마지막 ${formatNumber(count)}줄 보기`,
 		fullOutput: (path: string) => `전체 출력은 ${path}에 있습니다`,
-		noSuchFile: (path: string) => `파일 없음: ${path}`,
-		noPermission: (path: string) => `권한 없음: ${path}`,
-		isFolder: (path: string) => `파일이 아닌 폴더: ${path}`,
+		noSuchFile: (path: string) => `${path}이(가) 없습니다.`,
+		noPermission: (path: string) => `${path}에 대한 접근이 거부되었습니다.`,
+		isFolder: (path: string) => `${path}은(는) 파일이 아닌 폴더입니다.`,
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

@@ -37,13 +37,14 @@ export const messages = sessionsPlugin.messages({
 		compactionFailed: (error: string) => `Compact context: ${error}`,
 		compactionRunning: "A compaction is already running.",
 		modelNotOffered: "This model isn't offered to this session.",
-		modelNotOfferedHere: "This couldn't be made: its model isn't offered here any more. Choose another.",
-		scratchNoMachine: "That machine isn't here, so no scratch folder can be made on it.",
-		workEnded: "This session's work ended: it was archived or removed.",
+		modelNotOfferedHere:
+			"Couldn't start the session because its model isn't offered here any more. Choose another model.",
+		scratchNoMachine: "That machine isn't available here, so a scratch folder can't be made on it.",
+		workEnded: "This session's work ended because it was archived or deleted.",
 		noRecent: "Only a person has recent folders.",
 		// The first-login ask (`first-login.tsx`).
 		noModelYet: "Sign in with ChatGPT, Claude, Copilot or an API key to start a session.",
-		noModelMember: "No model yet. An owner of this Pi signs in to a provider.",
+		noModelMember: "No model yet. Ask an owner of this Pi to sign in to a model provider.",
 		signIn: "Sign in",
 		defaultsNote: "New sessions inherit these defaults. Existing sessions keep their settings.",
 		folderRow: "Folder",
@@ -72,7 +73,7 @@ export const messages = sessionsPlugin.messages({
 		scratchHint: "New per session",
 		scratchNote: "A new empty folder, made for each session",
 		// Where a session runs (`session-location.tsx`).
-		whereItRuns: "Where it runs",
+		whereItRuns: "Where it works",
 		// The agents' edit of their session's card (`web.tsx`): a move, or the settings it changes.
 		cardMoving: (folder: string) => `Moving to ${folder}`,
 		cardMoved: (folder: string) => `Moved to ${folder}`,
@@ -110,7 +111,7 @@ export const messages = sessionsPlugin.messages({
 		deleteNamed: (name: string) => `Delete “${name}”…`,
 		deleteTitle: (name: string) => `Delete “${name}”?`,
 		deleteText:
-			"It goes with everything in it: the places and sessions below, and every thing living there, including ones you can't see. This can't be undone.",
+			"Everything in it is deleted too: every place and session inside it and all their things, including ones you can't see. This can't be undone.",
 		deleteAct: "Delete",
 		archivedHeading: "Archived",
 		nothingArchived: "Nothing archived.",
@@ -128,7 +129,7 @@ export const messages = sessionsPlugin.messages({
 		defaultThinking: "Set default thinking level…",
 		defaultLocation: "Change default location…",
 		defaultForNew: "Default for new sessions here",
-		defaultsWhere: "Set the defaults of",
+		defaultsWhere: "Where to set the defaults",
 		/** A failure's words as they came, the heading of a page that couldn't list. */
 		errorText: (text: string) => `${text}`,
 		// A side pane's choice of the conversation it shows (`conversation-picker.tsx`): its name for screen readers, and

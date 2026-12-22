@@ -9,15 +9,15 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.agent-to-agent": {
 			title: "Agent 间通信",
 			description:
-				"会话的主 Agent 向其网络中其他会话的 Agent 发送消息、提问或让其停止，并回复向它发来消息的 Agent。",
+				"让会话的主 Agent 向其 Agent 网络中其他会话的 Agent 发送消息、提问或将其停止，并回复给它发过消息的 Agent。",
 		},
 		"pi.auth": {
 			title: "登录方式",
-			description: "与外部服务的登录流程：登录尝试及其表单，以及在 Pi 自己的回调网址上接收的浏览器跳转。",
+			description: "登录模型提供商、MCP 服务器和 Radius 等外部服务：登录表单，以及从浏览器返回 Pi。",
 		},
 		"pi.backup": {
 			title: "备份",
-			description: "备份目标、上传和恢复，以及恢复时在恢复后的 Pi 上额外保留的内容。",
+			description: "将此 Pi 的会话和数据备份到其某台机器上的文件夹或 Radius，并可从备份恢复新的 Pi。",
 		},
 		"pi.canvas": {
 			title: "画布",
@@ -25,7 +25,7 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.chrome": {
 			title: "页面框架",
-			description: "页面的框架：应用切换器和应用磁贴、插件页面、用户的设置、外观和语言。",
+			description: "应用切换器和应用磁贴、插件页面，以及每位用户自己的设置，例如外观和语言。",
 		},
 		"pi.coding": {
 			title: "编程",
@@ -37,7 +37,7 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.control": {
 			title: "插件",
-			description: "所有者的插件视图：插件状态、应用和重启，供用户和 Agent 使用。",
+			description: "让所有者和 Agent 查看每个插件的状态，从 npm、Git 或文件夹添加插件，应用更改并重启 Pi。",
 		},
 		"pi.context": {
 			title: "上下文工具",
@@ -46,7 +46,7 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.debug": {
 			title: "会话信息",
 			description:
-				"会话信息：用于调试会话的视图，包括会话的对话、解析后的提示词和工具、每次运行的跟踪记录、其 Durable 任务和文档，以及会话的存储位置。",
+				"用于调试会话的视图：会话的对话、解析后的提示词和工具、每次运行的跟踪记录、其 Durable 任务和文档，以及会话的存储位置。",
 		},
 		"pi.docs": {
 			title: "文档",
@@ -54,7 +54,7 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.environments": {
 			title: "机器",
-			description: "机器接口、本设备和机器规则、机器连接，以及从机器发出的 HTTP 请求。",
+			description: "会话工作所在的机器（包括本设备）：谁可以使用机器、机器连接，以及从机器发出的 HTTP 请求。",
 		},
 		"pi.files": {
 			title: "文件",
@@ -62,12 +62,11 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.harness": {
 			title: "Agent 运行环境",
-			description: "Agent 在会话工作进程中的运行时：各类型的工具和部件，以及 Agent 操作条目的工具。",
+			description: "运行会话的 Agent 并为其提供工具：各类型添加的工具，以及处理条目和位置的工具。",
 		},
 		"pi.home": {
 			title: "主页",
-			description:
-				"主页应用：Pi Roam 简介、新 Pi 的首次运行（在全局的条目旁选择模型提供商），以及之后的主页（应用、全局的条目、模型）。",
+			description: "主页应用：在新 Pi 上播放 Pi Roam 简介并选择模型提供商；之后显示应用、全局的条目和模型。",
 		},
 		"pi.host-bridge": {
 			title: "桌面应用桥接",
@@ -83,7 +82,7 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.markdown-documents": {
 			title: "Markdown 文档",
-			description: "Agent 和用户编写的 Markdown 文档，保留每个版本，评论会发送给会话的 Agent。",
+			description: "Agent 和用户实时协作编辑的 Markdown 文档，评论会发送给会话的 Agent。",
 		},
 		"pi.mcp": {
 			title: "MCP 服务器",
@@ -100,15 +99,15 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.onboarding": {
 			title: "打造你的 Pi",
 			description:
-				"面向所有者的真实 Pi 导览：全局的条目、会话及其 Agent、它能创建的内容，以及手机上的 Pi。“带我看看”可从主页或编程中的新会话打开导览。",
+				"面向所有者的 Pi 导览：全局的条目、会话及其 Agent、Agent 创建的内容，以及手机上的 Pi。可从主页上的导览磁贴开始，或在编程的新会话中通过“带我看看”开始。",
 		},
 		"pi.ports": {
 			title: "端口转发",
-			description: "端口转发：通过专属网址访问机器某个端口上的程序，可设为私有或公开。",
+			description: "为在机器某个端口上监听的程序提供专属网址，可设为私有或公开。",
 		},
 		"pi.preferences": {
 			title: "偏好设置",
-			description: "带版本的个人设置值、其控件，以及插件添加到用户设置中的部分。",
+			description: "每位用户自己的设置，例如主题和语言，会跟随用户到其登录的每个浏览器。插件可以添加更多设置。",
 		},
 		"pi.prompt": {
 			title: "提示词",
@@ -116,7 +115,7 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.providers": {
 			title: "模型提供商",
-			description: "模型提供商接口及其类型，以及登录凭据的来源。",
+			description: "使用订阅或 API 密钥将 Pi 登录到提供商的模型，或将其连接到任意网址上的兼容端点。",
 		},
 		"pi.public-address": {
 			title: "公开网址",
@@ -153,11 +152,11 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.subagents": {
 			title: "子 Agent",
-			description: "会话的 Agent 启动的子 Agent、它们在对话记录中的卡片，以及切换到某个子 Agent。",
+			description: "会话的 Agent 启动的子 Agent：它们在对话记录中的卡片，以及切换到某个子 Agent 的对话。",
 		},
 		"pi.git": {
 			title: "Git",
-			description: "用于版本控制评审的 Git 仓库：分支自离开默认分支以来的提交、未提交的更改，以及它们的差异。",
+			description: "为“更改”窗格读取 Git 仓库：分支自离开默认分支以来的提交、未提交的更改，以及它们的差异。",
 		},
 		"pi.terminals": {
 			title: "终端",
@@ -165,7 +164,7 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.things": {
 			title: "工作区",
-			description: "条目层的页面：设置、共享、添加、邀请、管理和移动对话框，以及用户和群组。",
+			description: "工作区和条目的设置与共享，添加、邀请、管理和移动对话框，以及用户和群组。",
 		},
 		"pi.tools": {
 			title: "编程工具",
@@ -178,7 +177,7 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.vcs": {
 			title: "版本控制",
 			description:
-				"以评审形式呈现会话的更改：从基础分支到工作副本的提交栈、差异，以及用户与 Agent 之间的评审意见。后端（Git）由其他插件提供。",
+				"以评审形式呈现会话的更改：从基础分支到工作副本的提交栈、差异，以及用户与 Agent 之间的评审意见。Git 等后端由其他插件提供。",
 		},
 		"pi.translations": {
 			title: "翻译",

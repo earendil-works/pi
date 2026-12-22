@@ -190,10 +190,7 @@ describe("Share on stand-ins (desktop)", () => {
 		await page!.user.keyboard("{Escape}");
 		await reads(kimKey, "Participant");
 		assert.equal(await why(kimKey), "Participant, set here by Anna");
-		assert.equal(
-			await why(shareRow(ozzy, "Ozzy", "admin", PI).partyKey),
-			"Admin, set at Global by the system, as an owner",
-		);
+		assert.equal(await why(shareRow(ozzy, "Ozzy", "admin", PI).partyKey), "Admin, set at Global by Pi for an owner");
 		assert.equal(
 			await why(shareRow(ben, "Ben", "viewer", null).partyKey),
 			"Viewer, set here through an invite link from Anna",
@@ -201,7 +198,7 @@ describe("Share on stand-ins (desktop)", () => {
 		await page!.close(context);
 		page = undefined;
 		await opened("share", { w: lab }, { tree: labbed });
-		assert.equal(await why(kimKey), "Admin, set here by the system, as its maker");
+		assert.equal(await why(kimKey), "Admin, set here by Pi for whoever made it");
 	});
 
 	it("adds a person, a group and a session's agents with the rung picked; a role on one thing", async () => {

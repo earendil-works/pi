@@ -20,7 +20,7 @@ export const catalog = {
 		where: "バックアップ先",
 		saveRecoveryKey: "回復キーを安全な場所に保管してください。ログイン情報を復元するときに必要です。",
 		newPlace:
-			"別のフォルダーやマシンは新しいバックアップになります。すべてのセッションがそこへ丸ごとアップロードされます。",
+			"別のフォルダーやマシンを選ぶと新しいバックアップが始まり、すべてのセッションが丸ごとアップロードされます。",
 		chooseTarget: "選択",
 		otherTarget: (type: string) => `${type}タイプのバックアップ先`,
 		clear: "クリア",
@@ -38,15 +38,15 @@ export const catalog = {
 		uploading: "アップロード中",
 		retryingWhy: (error: string) => `再試行中：${error}`,
 		pausedOff: "一時停止中：バックアップがオフです",
-		pausedNoTarget: "一時停止中：バックアップ先が選ばれていません",
+		pausedNoTarget: "バックアップ先を選ぶまで一時停止中",
 		since: (at: number) => `${formatTime(at, WHEN)}から`,
 		more: "セッションをさらに表示",
 		aSession: "セッション",
 		noSession: "このセッションはもう存在しません。",
 		targetSuperseded: "より新しいバックアップ先の選択が保存されました。",
-		policyWaitsForTarget: "有効なバックアップ先を待っています。",
+		policyWaitsForTarget: "バックアップ先が有効になるまで、バックアップはオフのままです。",
 		policyNameOrganization:
-			"組織を指定してください。ファイルで指定するRadiusのバックアップ先には、どのアカウントのものかを記載する必要があります。",
+			"Radiusのバックアップ先に組織を追加してください。ファイルでは、どのアカウントにバックアップするかを指定する必要があります。",
 		policyTargetFailed: "バックアップ先を開けませんでした。",
 		policyMachineByKey: 'フォルダーのマシンをキーで指定してください：{ "thing": "<kind>:<key>" }。',
 		folder: "フォルダー",
@@ -57,14 +57,14 @@ export const catalog = {
 		restoreWhy: "バックアップからPiを復元",
 		restoreFolder: "フォルダー",
 		restoreOnMachine:
-			"バックアップフォルダーは、このPiのいずれかのマシン上にあります。スキップしたマシン上にある場合は、先にそのマシンを追加してください。",
+			"このPiのいずれかのマシンにあるバックアップフォルダーを選択してください。そのマシンが一覧にない場合は、先に追加してください。",
 		restoreOnlyThisDevice:
 			"接続されているのはこのデバイスだけです。バックアップが別のコンピューターにある場合は、先に「マシンを追加」で追加してください。",
 		restoreMachineReady: "準備完了",
 		restoreMachineUnavailable: "利用不可",
 		restoreAddMachine: "マシンを追加",
-		restoreWhose: "どのPiのバックアップですか？",
-		restoreNone: "そこにはPiのバックアップがありません。",
+		restoreWhose: "どのPiを復元しますか？",
+		restoreNone: "選択したフォルダーまたはアカウントにはPiのバックアップがありません。",
 		restoreDetails: (at: number | null, days: number, sessions: number) =>
 			`${
 				at === null
@@ -78,43 +78,43 @@ export const catalog = {
 		restoreUnnamed: "Pi",
 		restoreKey: "回復キー",
 		restoreKeyNote:
-			"任意：元のPiの回復キーがあれば、ログイン情報が引き継がれます。ない場合は、それぞれにもう一度サインインする必要があります。",
+			"任意。元のPiの回復キーを入力すると、ログイン情報が引き継がれます。入力しない場合は、各サービスにもう一度サインインします。",
 		restoreKeyShow: "表示",
 		restoreKeyHide: "非表示",
 		restoreKeyWrong:
-			"このキーではこのバックアップのログイン情報を開けません。何も変更されていません。このPiは新しいままです。",
+			"この回復キーではこのバックアップのログイン情報を開けません。キーを確認するか、空欄のままにしてログイン情報なしで復元してください。何も変更されていません。",
 		restoreBack: "戻る",
 		restoreDone: "Piを復元しています… 準備ができるとこのページが再読み込みされます。",
-		radiusSignedOut: "このPiは現在Radiusにサインインしていません。",
-		radiusOtherOrganization: "このPiは、バックアップがあるRadius組織とは別の組織にサインインしています。",
-		noTargetType: (type: string) => `ここには${type}タイプのバックアップ先がありません。`,
+		radiusSignedOut: "このPiはRadiusにサインインしていません。「グローバル → Radius接続」でサインインしてください。",
+		radiusOtherOrganization:
+			"このPiは、バックアップがあるRadius組織とは別の組織にサインインしています。「グローバル → Radius接続」でその組織にサインインしてください。",
+		noTargetType: (type: string) => `このPiには${type}タイプのバックアップ先がありません。`,
 		badTargetSettings: (reason: string) => `この設定はバックアップ先に合いません：${reason}`,
-		machineUnavailable: "このフォルダーのマシンに現在接続できません。",
+		machineUnavailable: "このフォルダーがあるマシンに接続できません。マシンがオンラインか確認してください。",
 		folderMissing: (path: string) =>
-			`フォルダー${path}が現在見つかりません（ドライブや共有フォルダーが接続されていない可能性があります）。`,
+			`フォルダー${path}が見つかりません。ドライブやネットワーク共有が接続されているか確認してください。`,
 		notAFolder: (path: string) => `${path}はフォルダーではありません。`,
-		noAccess: (path: string) => `Piには${path}への書き込み権限がありません。`,
+		noAccess: (path: string) => `Piには${path}への書き込み権限がありません。別のフォルダーを選択してください。`,
 		notAbsolute: (path: string) =>
-			`${path}は完全なパスではありません。マシンのファイルシステムの最上位から指定してください。`,
-		insidePiData: "Pi自身のデータフォルダーの中にはバックアップできません。",
+			`${path}は完全なパスではありません。/で始まるパス（WindowsではC:\\などのドライブから）を入力してください。`,
+		insidePiData: "Pi自身のデータフォルダーの外にあるフォルダーを選択してください。",
 		noTarget: "先にバックアップ先を選択してください。",
-		notNewPi: "このPiは新しくありません。復元すると中にあるものが置き換えられます。",
+		notNewPi: "このPiにはすでにセッションがあります。バックアップは新しいPiにのみ復元できます。",
 		noBackupThere: (device: string) => `ここには${device}のバックアップがありません。`,
 		restoring: "すでに復元が進行中です。",
 		uploadFailed: "アップロードに失敗しました。",
-		stoppedDiverged:
-			"別のPiがこのセッションを先に続行しました。バックアップの履歴はこのセッションのものではありません。",
-		stoppedBehind: "このセッションは、バックアップにすでにある変更を失いました。",
+		stoppedDiverged: "別のPiがこのセッションを先に変更したため、バックアップがこのセッションと一致しなくなりました。",
+		stoppedBehind: "バックアップには、このセッションにはもうない変更が含まれています。",
 		stoppedRefused: "バックアップ先がアップロードを拒否しました。",
 		invalidTarget: "このバックアップ先は、変更するまで使えません。",
-		catchUpFailed: "このセッションは7日間バックアップできませんでした。開くと再試行します。",
-		restoreCancelled: "復元はキャンセルされました。何も変更されていません。このPiは新しいままです。",
-		restoreFailed: "復元に失敗しました。何も変更されていません。このPiは新しいままです。",
-		restoreStaged: "復元が完了しました。Piは復元された状態で再起動します。",
+		catchUpFailed: "このセッションは7日間バックアップできませんでした。再試行するにはセッションを開いてください。",
+		restoreCancelled: "復元はキャンセルされました。何も変更されていません。",
+		restoreFailed: "復元に失敗しました。何も変更されていません。もう一度お試しください。",
+		restoreStaged: "復元が完了しました。Piを再起動しています…",
 		restoreReloaded:
-			"バックアッププラグインが再読み込みされたため、復元が停止しました。何も変更されていません。このPiは新しいままです。",
+			"バックアッププラグインが再読み込みされたため、復元が停止しました。何も変更されていません。もう一度お試しください。",
 		restoreStuck:
-			"復元したPiに印を付けた後で復元に失敗し、その印を削除できませんでした。Piは現在変更を受け付けず、次回の起動で復元されたPiになる可能性があります。",
+			"復元が途中で失敗し、元に戻せませんでした。Piは再起動するまで変更を受け付けず、再起動後は復元されたPiとして起動する可能性があります。",
 		restorePulling: (done: number, total: number) =>
 			total === 0
 				? "Piを復元しています…"
@@ -122,6 +122,6 @@ export const catalog = {
 		restoreElsewhere: "復元中にほかの場所で行われた変更は保持されません。",
 		restoreCancel: "キャンセル",
 		notSupervised:
-			"このPiはフォアグラウンド（pi-roam server）で動作しているため、復元後に再起動する仕組みがありません。pi-roam startで起動してから復元してください。",
+			"Piはフォアグラウンド（pi-roam server）で動作しているため、復元後に再起動する仕組みがありません。pi-roam startで起動してから復元してください。",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

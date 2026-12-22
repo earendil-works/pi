@@ -11,7 +11,7 @@ export const messages = toolsPlugin.messages({
 		hiddenLine: "Disabled here: agents here and below get no coding tools.",
 		tickRead: "See which tools are on and their limits",
 		tickUse: "Use the tools switched on",
-		tickEdit: "Switch tools and change their limits",
+		tickEdit: "Turn tools on or off and change their limits",
 		toolsNote: "Agents read, write and edit files and run commands on the machine their session works on.",
 		toolRead: "Read files",
 		toolWrite: "Write files",
@@ -76,8 +76,8 @@ export const messages = toolsPlugin.messages({
 		showLastLines: (count: number) => `Show the last ${count} lines`,
 		fullOutput: (path: string) => `The whole output is in ${path}`,
 		// A file tool that failed, with the path it named.
-		noSuchFile: (path: string) => `No such file: ${path}`,
-		noPermission: (path: string) => `No permission: ${path}`,
-		isFolder: (path: string) => `A folder, not a file: ${path}`,
+		noSuchFile: (path: string) => `${path} doesn't exist.`,
+		noPermission: (path: string) => `Access to ${path} was denied.`,
+		isFolder: (path: string) => `${path} is a folder, not a file.`,
 	},
 });

@@ -153,7 +153,7 @@ describe("the prompt templates a place's Settings list, at each place, on stand-
 		]);
 		assert.deepEqual(await rowLines(`[data-templates-skipped="${COMPACT}"]`), [
 			`Project templates · ${COMPACT}`,
-			"/compact is the composer's own command.",
+			"/compact is already a built-in command.",
 		]);
 		assert.deepEqual(
 			[...document.querySelectorAll<HTMLElement>("[data-templates-template]")].map(

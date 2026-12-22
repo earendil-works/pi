@@ -661,7 +661,7 @@ describe("the person's own modal route's sign-ins, Sign out and close on a deskt
 		assert.equal(signOut.getAttribute("aria-label"), "Sign out of this browser");
 		const question = await asks("s1");
 		assert.equal(question.querySelector("h2")?.textContent, "Sign out of this browser?");
-		assert.equal(question.querySelector("p")?.textContent, "This browser has to sign in again.");
+		assert.equal(question.querySelector("p")?.textContent, "You'll have to sign in again in this browser.");
 		await signsOutOnce(question.querySelector<HTMLElement>("[data-things-confirm-go]")!);
 		assert.ok(question.querySelector("[data-error-line]") !== null, "its failure said in the question");
 	});
@@ -731,7 +731,10 @@ describe("the person's own sign-ins in their modal route", () => {
 		const page = await opened(at("sign-ins"));
 		const question = await asks("s2");
 		assert.equal(question.querySelector("h2")?.textContent, "Sign out Safari · iPhone?");
-		assert.match(question.querySelector("p")?.textContent ?? "", /^Last used \S.*\. It has to sign in again\.$/);
+		assert.match(
+			question.querySelector("p")?.textContent ?? "",
+			/^Last used \S.*\. That browser or device will have to sign in again\.$/,
+		);
 		assert.equal(question.querySelector("[data-things-confirm-go]")?.textContent, "Sign out");
 		await waitFor(() =>
 			assert.ok(document.activeElement?.hasAttribute("data-things-confirm-cancel") === true, "Cancel focused"),

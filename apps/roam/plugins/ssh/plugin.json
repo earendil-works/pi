@@ -2,7 +2,7 @@
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "pi.ssh",
 	"title": "SSH hosts",
-	"description": "SSH hosts as machines: their connections, keys and the owners' ssh aliases.",
+	"description": "SSH hosts as machines: their connections, keys and the owners' SSH aliases.",
 	"icon": "terminal",
 	"requires": ["pi.secrets"]
 }

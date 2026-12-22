@@ -77,7 +77,7 @@ describe("an open invite link", () => {
 		await page.user.click(document.querySelector("[data-things-link-revoke]")!);
 		await waitFor(() => assert.ok(shows("[data-things-revoke]")));
 		const asked = () => document.querySelector("[data-things-revoke]")?.textContent ?? "";
-		await waitFor(() => assert.ok(asked().includes("only what this link added"), asked()));
+		await waitFor(() => assert.ok(asked().includes("will lose only the role this link gave"), asked()));
 		await page.user.click(document.querySelector("[data-things-revoke-people]")!);
 		await waitFor(() => assert.ok(!asked().includes("Leo lose"), `no consequence once unchecked: ${asked()}`));
 		assert.deepEqual(page.errors, []);

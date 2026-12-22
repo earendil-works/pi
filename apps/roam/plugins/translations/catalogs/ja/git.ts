@@ -8,6 +8,6 @@ export const catalog = {
 	locale: "ja",
 	messages: {
 		failed: (words: string) => `Gitの実行に失敗しました：${words}`,
-		badRevision: "この範囲は現在リポジトリのリビジョンに含まれていません。再読み込みしてください。",
+		badRevision: "この範囲のリビジョンはリポジトリにもうありません。再読み込みして最新の状態を表示してください。",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

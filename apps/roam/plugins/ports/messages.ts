@@ -63,7 +63,7 @@ export const messages = portsPlugin.messages({
 		copyFailed: "Couldn't copy. Try again or copy manually.",
 		closeForward: "Close the forward",
 		forward: "Forward",
-		badPort: "A port is a number from 1 to 65535.",
+		badPort: "Enter a port number from 1 to 65535.",
 		// The agents' tools' cards: a call's line while it runs and after, with the port it names (a number); a call
 		// whose arguments name none has words of its own.
 		cardForwarding: (port: string) => `Forwarding port ${port}`,
@@ -84,8 +84,8 @@ export const messages = portsPlugin.messages({
 		forwardClosed: "Closed",
 		// Refusals.
 		noCarrier: "This machine can't forward ports.",
-		ownerOnly: "Only an owner opens, changes and closes port forwards: they go out under the owner's account.",
-		notLetIn: "You may not see the port forwards of this machine here.",
-		noMachine: "This conversation works on no machine, so it has no ports to forward.",
+		ownerOnly: "Only an owner can open, change and close port forwards, because they run under the owner's account.",
+		notLetIn: "You don't have access to this machine's port forwards here.",
+		noMachine: "This conversation doesn't work on a machine, so there are no ports to forward.",
 	},
 });

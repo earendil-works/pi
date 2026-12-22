@@ -19,7 +19,7 @@ export function compatibleFlow(): CredentialFlow {
 		// Its one failure is the person's own cancel: nothing of a provider's to keep out.
 		failures: "own",
 		run: async (interaction) => {
-			const key = await interaction.prompt({ type: "secret", message: "API key (a local server takes any key)" });
+			const key = await interaction.prompt({ type: "secret", message: "API key" });
 			// pi-ai's API key credential, JSON.
 			const credential: JsonValue = { type: "api_key", key };
 			return credential;

@@ -11,7 +11,7 @@ export const messages = contextPlugin.messages({
 		hiddenLine: "Disabled here: agents here and below get no context tools.",
 		tickRead: "See which context tools are on",
 		tickUse: "Use the context tools switched on",
-		tickEdit: "Switch context tools and change their values",
+		tickEdit: "Turn context tools on or off and change their values",
 		toolsNote:
 			"Agents can search and read earlier messages in their own conversation, even after compaction or a handoff.",
 		toolSearch: "Search earlier messages",

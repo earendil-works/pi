@@ -301,7 +301,7 @@ describe("signing in", () => {
 		assert.ok(attempt.status === "ended");
 		assert.deepEqual(attempt.failure.said, {
 			kind: "theirs",
-			text: "Signing in needs the server's address to start with https://.",
+			text: "To sign in, change the server's address to start with https://.",
 		});
 	});
 
@@ -334,7 +334,7 @@ describe("signing in", () => {
 		assert.ok(attempt.status === "ended");
 		assert.deepEqual(attempt.failure.said, {
 			kind: "theirs",
-			text: "The server changed, or device policy held it back, while you were signing in. Sign in again.",
+			text: "Signing in stopped because the server changed or device policy blocked it. Sign in again.",
 		});
 		assert.equal((await stored(server)).token, "", "signed in nowhere");
 	});

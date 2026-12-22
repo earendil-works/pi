@@ -2,6 +2,6 @@
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "pi.control",
 	"title": "Plugins",
-	"description": "The owner's view of plugins: their state, Apply and restart, for people and agents.",
+	"description": "Lets owners and agents see each plugin's state, add plugins from npm, Git or a folder, apply changes and restart Pi.",
 	"icon": "shapes"
 }

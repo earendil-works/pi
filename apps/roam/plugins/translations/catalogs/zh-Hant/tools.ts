@@ -60,8 +60,8 @@ export const catalog = {
 		showFirstLines: (count: number) => `顯示前 ${count} 行`,
 		showLastLines: (count: number) => `顯示最後 ${count} 行`,
 		fullOutput: (path: string) => `完整輸出位於 ${path}`,
-		noSuchFile: (path: string) => `找不到檔案：${path}`,
-		noPermission: (path: string) => `沒有權限：${path}`,
-		isFolder: (path: string) => `這是資料夾，不是檔案：${path}`,
+		noSuchFile: (path: string) => `${path} 不存在。`,
+		noPermission: (path: string) => `存取 ${path} 遭到拒絕。`,
+		isFolder: (path: string) => `${path} 是資料夾，不是檔案。`,
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

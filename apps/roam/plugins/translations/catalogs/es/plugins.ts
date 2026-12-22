@@ -9,17 +9,17 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.agent-to-agent": {
 			title: "De agente a agente",
 			description:
-				"El agente principal de una sesión envía mensajes y preguntas a los agentes de otras sesiones de su red, los detiene y responde a quienes le escribieron.",
+				"Permite al agente principal de una sesión enviar mensajes a los agentes de otras sesiones de su red de agentes, hacerles preguntas y detenerlos, y responder a quienes le escribieron.",
 		},
 		"pi.auth": {
 			title: "Métodos de inicio de sesión",
 			description:
-				"Flujos de inicio de sesión con servicios externos: los intentos y sus formularios, y los regresos del navegador recibidos en la dirección de retorno propia de Pi.",
+				"El inicio de sesión en servicios externos, como proveedores de modelos, servidores MCP y Radius: el formulario de inicio de sesión y la vuelta del navegador a Pi.",
 		},
 		"pi.backup": {
 			title: "Copia de seguridad",
 			description:
-				"Destinos de copia de seguridad, subidas y restauración, y lo que una restauración conserva sobre el Pi restaurado.",
+				"Hace copias de seguridad de las sesiones y los datos de este Pi en una carpeta de uno de sus equipos o en Radius, y restaura un Pi nuevo a partir de una copia de seguridad.",
 		},
 		"pi.canvas": {
 			title: "Lienzo",
@@ -29,7 +29,7 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.chrome": {
 			title: "Marco de la página",
 			description:
-				"El marco de la página: el selector y los mosaicos de apps, la página Complementos, los ajustes de cada persona, la apariencia y el idioma.",
+				"El selector y los mosaicos de apps, la página Complementos y los ajustes propios de cada persona, como la apariencia y el idioma.",
 		},
 		"pi.coding": {
 			title: "Programación",
@@ -43,17 +43,17 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.context": {
 			title: "Herramientas de contexto",
 			description:
-				"Las herramientas de los agentes sobre su propio contexto: buscar y leer los mensajes anteriores de su conversación y traspasar a un contexto nuevo.",
+				"Las herramientas de los agentes para su propio contexto: buscar y leer los mensajes anteriores de su conversación y traspasar a un contexto nuevo.",
 		},
 		"pi.control": {
 			title: "Complementos",
 			description:
-				"La vista de complementos del propietario: su estado, Aplicar y reiniciar, para personas y agentes.",
+				"Permite a los propietarios y a los agentes ver el estado de cada complemento, añadir complementos desde npm, Git o una carpeta, aplicar los cambios y reiniciar Pi.",
 		},
 		"pi.debug": {
 			title: "Información de la sesión",
 			description:
-				"Información de la sesión: una vista de depuración de una sesión, sus conversaciones, el prompt y las herramientas resueltos, un registro de cada ejecución, sus tareas y documentos de Durable, y dónde se guarda.",
+				"Una vista de depuración de una sesión: sus conversaciones, el prompt y las herramientas resueltos, un registro de cada ejecución, sus tareas y documentos de Durable, y dónde se guarda.",
 		},
 		"pi.docs": {
 			title: "Documentación",
@@ -63,7 +63,7 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.environments": {
 			title: "Equipos",
 			description:
-				"La interfaz de equipos, Este dispositivo y la regla de equipos, las conexiones a equipos y las solicitudes HTTP enviadas desde un equipo.",
+				"Los equipos en los que trabajan las sesiones, entre ellos Este dispositivo: quién puede usar un equipo, sus conexiones y las solicitudes HTTP enviadas desde él.",
 		},
 		"pi.files": {
 			title: "Archivos",
@@ -73,17 +73,17 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.git": {
 			title: "Git",
 			description:
-				"Repositorios Git para revisiones de control de versiones: los commits de una rama desde que se separó de la rama predeterminada, los cambios sin confirmar y sus diferencias.",
+				"Lee repositorios Git para el panel «Cambios»: los commits de una rama desde que se separó de la rama predeterminada, los cambios sin confirmar y sus diferencias.",
 		},
 		"pi.harness": {
 			title: "Entorno del agente",
 			description:
-				"El entorno de ejecución del agente en el worker de una sesión: las herramientas y partes de los tipos, y las herramientas de elementos de los agentes.",
+				"Ejecuta los agentes de una sesión y les da sus herramientas: las que añade cada tipo y las que sirven para trabajar con elementos y lugares.",
 		},
 		"pi.home": {
 			title: "Inicio",
 			description:
-				"La app de inicio: la introducción a Pi Roam, el primer arranque de un Pi nuevo (un proveedor de modelos elegido junto a los elementos de Global) y el Inicio habitual (apps, elementos de Global, modelos).",
+				"La app Inicio: en un Pi nuevo, la introducción a Pi Roam y la elección de un proveedor de modelos; después, las apps, los elementos de Global y los modelos.",
 		},
 		"pi.host-bridge": {
 			title: "Puente con la app de escritorio",
@@ -101,7 +101,7 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.markdown-documents": {
 			title: "Documentos Markdown",
 			description:
-				"Documentos Markdown que escriben agentes y personas, con todas sus versiones guardadas y comentarios enviados al agente de la sesión.",
+				"Documentos Markdown que agentes y personas editan juntos en directo, con comentarios enviados al agente de la sesión.",
 		},
 		"pi.mcp": {
 			title: "Servidores MCP",
@@ -116,22 +116,21 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.model-tools": {
 			title: "Herramientas de modelos",
 			description:
-				"Las herramientas de generación de imágenes y de clasificación de los agentes, sobre los modelos que ofrecen sus proveedores de modelos.",
+				"Las herramientas de generación de imágenes y de clasificación de los agentes, que usan los modelos que ofrecen sus proveedores de modelos.",
 		},
 		"pi.onboarding": {
 			title: "Construye tu Pi",
 			description:
-				"Un recorrido por tu Pi real para sus propietarios: los elementos de Global, una sesión y su agente, lo que crea y tu Pi en tu teléfono. «Hacer un recorrido» lo abre desde Inicio o desde una sesión nueva en Programación.",
+				"Un recorrido guiado por tu Pi para sus propietarios: los elementos de Global, una sesión y su agente, lo que crea el agente y tu Pi en tu teléfono. Empiézalo desde su mosaico en Inicio o con «Hacer un recorrido» en una sesión nueva de Programación.",
 		},
 		"pi.ports": {
 			title: "Reenvíos de puerto",
-			description:
-				"Reenvíos de puerto: un programa en un puerto de un equipo accesible en una dirección propia, privada o pública.",
+			description: "Da a un programa que escucha en un puerto de un equipo su propia dirección, privada o pública.",
 		},
 		"pi.preferences": {
 			title: "Preferencias",
 			description:
-				"Valores personales con versiones, sus controles y las secciones que los complementos añaden a los ajustes de cada persona.",
+				"Los ajustes propios de cada persona, como el tema y el idioma, que la acompañan en cada navegador donde inicia sesión. Los complementos pueden añadir más.",
 		},
 		"pi.prompt": {
 			title: "Prompt",
@@ -140,7 +139,8 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.providers": {
 			title: "Proveedores de modelos",
-			description: "La interfaz de proveedores de modelos y sus tipos, y de dónde vienen las credenciales.",
+			description:
+				"Inicia sesión con Pi en los modelos de un proveedor mediante una suscripción o una clave de API, o lo conecta a un endpoint compatible en cualquier dirección.",
 		},
 		"pi.public-address": {
 			title: "Dirección pública",
@@ -181,12 +181,12 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.ssh": {
 			title: "Hosts SSH",
-			description: "Hosts SSH como equipos: sus conexiones, claves y los alias ssh de los propietarios.",
+			description: "Hosts SSH como equipos: sus conexiones, claves y los alias SSH de los propietarios.",
 		},
 		"pi.subagents": {
 			title: "Subagentes",
 			description:
-				"Subagentes que inicia el agente de una sesión, sus tarjetas en la transcripción y el cambio a uno de ellos.",
+				"Subagentes que inicia el agente de una sesión: sus tarjetas en la transcripción y el cambio a la conversación de un subagente.",
 		},
 		"pi.terminals": {
 			title: "Terminales",
@@ -196,7 +196,7 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.things": {
 			title: "Espacios de trabajo",
 			description:
-				"Las páginas de la capa de elementos: Ajustes, Compartir, los diálogos de añadir, invitar, gestionar y mover, personas y grupos.",
+				"Los ajustes y el uso compartido de espacios de trabajo y elementos, los diálogos para añadir, invitar, gestionar y mover, y las personas y los grupos.",
 		},
 		"pi.tools": {
 			title: "Herramientas de programación",
@@ -210,7 +210,7 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.vcs": {
 			title: "Control de versiones",
 			description:
-				"Los cambios de una sesión como revisión: la pila desde la rama base hasta la copia de trabajo, las diferencias y los comentarios entre personas y el agente. Los backends (Git) vienen de otros complementos.",
+				"Los cambios de una sesión como revisión: la pila desde la rama base hasta la copia de trabajo, las diferencias y los comentarios entre personas y el agente. Los backends como Git vienen de otros complementos.",
 		},
 		"pi.translations": {
 			title: "Traducciones",

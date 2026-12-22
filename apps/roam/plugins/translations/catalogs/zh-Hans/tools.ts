@@ -59,8 +59,8 @@ export const catalog = {
 		showFirstLines: (count: number) => `显示前 ${formatNumber(count)} 行`,
 		showLastLines: (count: number) => `显示最后 ${formatNumber(count)} 行`,
 		fullOutput: (path: string) => `完整输出位于 ${path}`,
-		noSuchFile: (path: string) => `文件不存在：${path}`,
-		noPermission: (path: string) => `没有权限：${path}`,
-		isFolder: (path: string) => `这是文件夹，不是文件：${path}`,
+		noSuchFile: (path: string) => `${path} 不存在。`,
+		noPermission: (path: string) => `访问 ${path} 被拒绝。`,
+		isFolder: (path: string) => `${path} 是文件夹，不是文件。`,
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

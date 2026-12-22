@@ -40,7 +40,7 @@ export const messages = terminalsPlugin.messages({
 		empty: "No terminals in this session",
 		/** The desktop's list with no terminal in it. */
 		noTerminals: "No terminals",
-		nowhere: "This session works nowhere, so no terminal can open here.",
+		nowhere: "This session doesn't work on any machine.",
 		kill: (number: number) => `Kill terminal ${number}`,
 		remove: (number: number) => `Remove terminal ${number}`,
 		/** The question before killing a terminal whose shell runs a job. */
@@ -50,7 +50,7 @@ export const messages = terminalsPlugin.messages({
 		killUnknown: "A program might be running in this terminal. Killing the terminal ends it.",
 		killAct: "Kill",
 		/** A kill the machine didn't carry out: the program may still run. */
-		killRefused: "The machine didn't end the program; it may still run. Try again.",
+		killRefused: "The machine didn't stop the program; it may still be running. Try again.",
 		/** The footer's state of an ended terminal. */
 		exited: (code: number) => `Exited with code ${code}`,
 		exitedUnknown: "Exited",
@@ -64,7 +64,7 @@ export const messages = terminalsPlugin.messages({
 		watching: "Watching only",
 		watchingWhy: "Only people who can edit this session type in its terminals.",
 		/** A machine's terminals in its Settings. */
-		noKept: "No terminal of this Pi runs on this machine.",
+		noKept: "No terminals of this Pi are running on this machine.",
 		keptInSessions: "Terminals in sessions",
 		keptLost: "Terminals not in a session",
 		keptUnnamed: "A terminal",
@@ -75,8 +75,9 @@ export const messages = terminalsPlugin.messages({
 		keptSince: (time: string) => `since ${time}`,
 		killKept: (name: string) => `Kill ${name}`,
 		killKeptTitle: (name: string) => `Kill ${name}?`,
-		killKeptText: "Its program ends.",
-		killKeptSession: (session: string) => `Its program ends, and it leaves ${session}.`,
+		killKeptText: "The program running in this terminal stops.",
+		killKeptSession: (session: string) =>
+			`The program running in this terminal stops, and the terminal leaves ${session}.`,
 		connecting: "Connecting…",
 		/** The footer, once the terminal can't be shown here (the view says why). */
 		cantShow: "Can't be shown here.",
@@ -109,21 +110,21 @@ export const messages = terminalsPlugin.messages({
 		cardOpen: (title: string) => `Open ${title}`,
 		/** The server's refusals. */
 		restarting: "Terminals are restarting. Try again in a moment.",
-		noKeptTerminals: "This machine can't keep terminals: it needs a newer pi-env daemon.",
+		noKeptTerminals: "This machine can't keep terminals. Install or update its pi-env daemon.",
 		/** A folder to open at that its machine can't place. */
 		folderMissing: (path: string) => `There is no folder ${path} on this machine.`,
 		notAFolder: (path: string) => `${path} is a file, not a folder.`,
 		folderUnreadable: (path: string, why: string) => `The folder ${path} can't be read: ${why}`,
 		noTerminal: "This terminal no longer exists.",
-		noSignIn: "Terminals open only in a signed-in browser.",
+		noSignIn: "Open terminals in a browser where you're signed in.",
 		notPresent: "You aren't in this session.",
 		tooManyTerminals: (limit: number) => `The agents have ${limit} terminals running here already: close one first.`,
-		notWorkedOn: "No conversation of this session works on that machine.",
+		notWorkedOn: "This session doesn't work on that machine.",
 		windowEnded: "The program in this terminal has ended.",
-		unknownKey: (key: string) => `${key} is no key name.`,
-		badPattern: "The pattern is no regular expression.",
+		unknownKey: (key: string) => `${key} isn't a known key name.`,
+		badPattern: "The pattern isn't a valid regular expression.",
 		noWindow: (name: string) => `There is no terminal ${name} in this session.`,
-		interrupted: "A restart cut this call off: what it did is unknown.",
+		interrupted: "A restart interrupted this call, so it may or may not have taken effect.",
 		// Its tools kind's title in Settings (`switchesPage`).
 		toolsTitle: "Terminal tools",
 		// Its tools kind's Settings (`switchesPage`): the note, what hiding it means, a row per switch.

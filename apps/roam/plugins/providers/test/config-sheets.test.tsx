@@ -507,7 +507,7 @@ describe("the status line", () => {
 		p.render(<Provider thing={proxy} />);
 		await p.screen.findByText(/Signed in/);
 		problem.set({ in: "key", kind: "missing", variables: ["ANTHROPIC_KEY"] });
-		await p.screen.findByText("Its key reads $ANTHROPIC_KEY, which isn't set in the login shell.");
+		await p.screen.findByText("The key uses $ANTHROPIC_KEY, which isn't set in the login shell.");
 		assert.deepEqual(p.errors, []);
 	});
 });
@@ -657,7 +657,7 @@ describe("a model's sheet", () => {
 		p.render(<Provider thing={proxy} />);
 		await p.user.click(await shown("[data-providers-models-open]"));
 		await p.user.click(await shown('[data-providers-model="mine"]'));
-		await p.screen.findByText("Added here: not in the provider's catalog.");
+		await p.screen.findByText("Added by hand, not from the provider's catalog.");
 		await p.user.click(await shown("[data-providers-model-remove]"));
 		assert.deepEqual(callsOf("setModel"), []);
 		await p.user.click(await shown("[data-things-confirm-go]"));

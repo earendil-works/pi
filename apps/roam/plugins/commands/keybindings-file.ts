@@ -3,7 +3,7 @@
 // change as the person's preference holds them (`add`, `remove`). Each entry is checked on its own: one that isn't a
 // change, or holds a key that doesn't parse, is skipped with why (in fixed words: which list and place, never the key's
 // text), the others kept. Command ids aren't checked: commands are declared on the page only, so a mistyped id is the
-// editor's to show ("No plugin declares this command").
+// editor's to show ("No plugin provides this command").
 
 import { checkValue, parseKey } from "@earendil-works/pi-roam/v1";
 import { type StoredChange, StoredChangeSchema, type StoredChanges } from "./own.ts";

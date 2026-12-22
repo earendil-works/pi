@@ -14,19 +14,20 @@ export const catalog = {
 		invite: "Enlace de invitación",
 		link: "Enlace de inicio de sesión",
 		signingIn: "Iniciando sesión…",
-		linkUsed: "Este enlace ya se usó o caducó.",
+		linkUsed: "Este enlace ya se usó o caducó. Consigue uno nuevo para iniciar sesión.",
 		stillSignedIn: (name: string) => `Ya tienes la sesión iniciada como ${name}.`,
 		nextTime: (address: string) =>
 			`La próxima vez, abre Pi en ${address}: este navegador mantiene la sesión iniciada.`,
 		continueToPi: "Ir a Pi",
 		yourName: "Tu nombre",
-		yourNameHint: "El nombre que ven las demás personas aquí.",
+		yourNameHint: "Las demás personas de aquí verán este nombre.",
 		join: "Unirse",
-		refusedInvalid: "Este enlace ya se usó o no es un enlace de invitación válido.",
+		refusedInvalid:
+			"Este enlace ya se usó o no es un enlace de invitación válido. Pide uno nuevo a quien te lo envió.",
 		refusedExpired: "Este enlace caducó. Pide uno nuevo a quien te lo envió.",
 		refusedGone: "El lugar al que lleva este enlace ya no existe.",
 		refusedInviter:
-			"Quien creó este enlace ya no puede invitar a personas aquí. Pide un enlace nuevo a alguien de allí.",
+			"Quien creó este enlace ya no puede invitar a personas aquí. Pide un enlace nuevo a otra persona.",
 		refusedGroupGone: "El grupo al que te añade este enlace ya no existe. Pide un enlace nuevo a quien te lo envió.",
 		linkFailed: "Algo salió mal. Recarga la página para volver a intentarlo.",
 		ownerNotSignedOut: "Aquí no se puede cerrar la sesión de los propietarios.",
@@ -37,7 +38,7 @@ export const catalog = {
 		deviceLinkHint:
 			"Un enlace de un solo uso inicia tu sesión en un navegador o dispositivo más. Ábrelo allí o escanea su código QR.",
 		deviceLinkHere:
-			"Un enlace de un solo uso inicia tu sesión en un navegador más, solo en este dispositivo: este Pi no tiene ningún nombre de host al que lleguen otros dispositivos.",
+			"Un enlace de un solo uso inicia tu sesión en un navegador más de este dispositivo. Otros dispositivos no pueden abrirlo, porque este Pi no tiene ningún nombre de host con el que puedan conectarse.",
 		newDeviceLink: "Crear un enlace nuevo",
 		deviceLinkOpen: (until: number) =>
 			`Abre este enlace en el otro dispositivo antes de las ${formatTime(until, UNTIL)}. Funciona una vez; un enlace nuevo lo reemplaza.`,
@@ -48,6 +49,6 @@ export const catalog = {
 		deviceLinkExpired: "El enlace caducó. Crea uno nuevo.",
 		copy: "Copiar",
 		linkNoAddress:
-			"Un enlace de inicio de sesión necesita la dirección propia de este Pi, y esta página llega a través de un servidor intermediario. Dale al Pi una dirección pública o crea el enlace donde se ejecuta Pi.",
+			"Esta página llega a Pi a través de un servidor intermediario, y un enlace de inicio de sesión necesita la dirección propia de este Pi. Añade un nombre de host en Global → Dirección pública o crea el enlace en el equipo donde se ejecuta Pi.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

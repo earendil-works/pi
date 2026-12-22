@@ -9,17 +9,17 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.agent-to-agent": {
 			title: "Agent zu Agent",
 			description:
-				"Der Hauptagent einer Sitzung schreibt den Agenten anderer Sitzungen seines Agentennetzes, stellt ihnen Fragen, stoppt sie und antwortet denen, die ihm geschrieben haben.",
+				"Lässt den Hauptagenten einer Sitzung den Agenten anderer Sitzungen seines Agentennetzes schreiben, ihnen Fragen stellen, sie stoppen und denen antworten, die ihm geschrieben haben.",
 		},
 		"pi.auth": {
 			title: "Anmeldemethoden",
 			description:
-				"Anmeldeabläufe mit externen Diensten: Versuche und ihre Formulare sowie Rückleitungen aus dem Browser, die Pis eigener Callback entgegennimmt.",
+				"Die Anmeldung bei externen Diensten wie Modellanbietern, MCP-Servern und Radius: das Anmeldeformular und die Rückkehr aus dem Browser zu Pi.",
 		},
 		"pi.backup": {
 			title: "Sicherung",
 			description:
-				"Sicherungsziele, Hochladen und Wiederherstellung sowie das, was eine Wiederherstellung zusätzlich zum wiederhergestellten Pi übernimmt.",
+				"Sichert die Sitzungen und Daten dieses Pi in einen Ordner auf einem seiner Rechner oder bei Radius und stellt ein neues Pi aus einer Sicherung wieder her.",
 		},
 		"pi.canvas": {
 			title: "Board",
@@ -29,7 +29,7 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.chrome": {
 			title: "Seitenrahmen",
 			description:
-				"Der Rahmen der Seite: der App-Wechsler und die Kacheln, die Plugins-Seite, die Einstellungen der Person, Darstellung und Sprache.",
+				"Der App-Wechsler und die Kacheln, die Plugins-Seite und die eigenen Einstellungen jeder Person, etwa Darstellung und Sprache.",
 		},
 		"pi.coding": {
 			title: "Programmieren",
@@ -42,17 +42,17 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.control": {
 			title: "Plugins",
 			description:
-				"Die Sicht des Eigentümers auf die Plugins: ihr Status, Anwenden und Neustart, für Personen und Agenten.",
+				"Lässt Eigentümer und Agenten den Status jedes Plugins sehen, Plugins aus npm, Git oder einem Ordner hinzufügen, Änderungen anwenden und Pi neu starten.",
 		},
 		"pi.context": {
 			title: "Kontextwerkzeuge",
 			description:
-				"Die Werkzeuge der Agenten über ihren eigenen Kontext: frühere Nachrichten ihrer Unterhaltung durchsuchen und lesen und an einen neuen Kontext übergeben.",
+				"Die Werkzeuge der Agenten für ihren eigenen Kontext: frühere Nachrichten ihrer Unterhaltung durchsuchen und lesen und an einen neuen Kontext übergeben.",
 		},
 		"pi.debug": {
 			title: "Sitzungsinfo",
 			description:
-				"Sitzungsinfo: ein Einblick zur Fehlersuche in eine Sitzung, ihre Unterhaltungen, den aufgelösten Prompt und die Werkzeuge, eine Aufzeichnung jedes Laufs, ihre Durable-Tasks und Dokumente und wo sie gespeichert ist.",
+				"Ein Einblick zur Fehlersuche in eine Sitzung: ihre Unterhaltungen, der aufgelöste Prompt und die Werkzeuge, eine Aufzeichnung jedes Laufs, ihre Durable-Tasks und Dokumente und wo sie gespeichert ist.",
 		},
 		"pi.docs": {
 			title: "Dokumentation",
@@ -62,7 +62,7 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.environments": {
 			title: "Rechner",
 			description:
-				"Die Rechnerschnittstelle, Dieses Gerät und die Rechnerregel, die Rechnerverbindungen und HTTP-Anfragen von einem Rechner aus.",
+				"Die Rechner, auf denen Sitzungen arbeiten, darunter Dieses Gerät: wer einen Rechner verwenden darf, seine Verbindungen und HTTP-Anfragen, die von ihm aus gesendet werden.",
 		},
 		"pi.files": {
 			title: "Dateien",
@@ -72,12 +72,12 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.harness": {
 			title: "Agenten-Laufzeit",
 			description:
-				"Die Laufzeit des Agenten im Worker einer Sitzung: die Werkzeuge und Teile der Arten sowie die Werkzeuge der Agenten für Dinge.",
+				"Führt die Agenten einer Sitzung aus und gibt ihnen ihre Werkzeuge: die, die jede Art hinzufügt, und die für die Arbeit mit Dingen und Orten.",
 		},
 		"pi.home": {
 			title: "Startseite",
 			description:
-				"Die Startseiten-App: die Einführung in Pi Roam, der erste Start eines neuen Pi (ein Modellanbieter, gewählt neben den Dingen in Global) und die Startseite danach (Apps, die Dinge in Global, Modelle).",
+				"Die Startseiten-App: auf einem neuen Pi die Einführung in Pi Roam und die Wahl eines Modellanbieters; danach die Apps, die Dinge in Global und die Modelle.",
 		},
 		"pi.host-bridge": {
 			title: "Desktop-App-Brücke",
@@ -95,7 +95,7 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.markdown-documents": {
 			title: "Markdown-Dokumente",
 			description:
-				"Markdown-Dokumente, die Agenten und Personen schreiben, mit allen Versionen aufbewahrt, mit Kommentaren, die an den Agenten der Sitzung gehen.",
+				"Markdown-Dokumente, die Agenten und Personen gemeinsam live bearbeiten, mit Kommentaren, die an den Agenten der Sitzung gehen.",
 		},
 		"pi.mcp": {
 			title: "MCP-Server",
@@ -110,22 +110,22 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.model-tools": {
 			title: "Modellwerkzeuge",
 			description:
-				"Die Werkzeuge der Agenten zum Erzeugen von Bildern und zum Klassifizieren, über die Modelle, die ihre Modellanbieter anbieten.",
+				"Die Werkzeuge der Agenten zum Erzeugen von Bildern und zum Klassifizieren, mit den Modellen, die ihre Modellanbieter anbieten.",
 		},
 		"pi.onboarding": {
 			title: "Bau dein Pi",
 			description:
-				"Eine Tour durch dein echtes Pi für seine Eigentümer: die Dinge in Global, eine Sitzung und ihr Agent, was er erstellt, und dein Pi auf deinem Handy. „Tour starten“ öffnet sie von der Startseite oder aus einer neuen Sitzung in Programmieren.",
+				"Eine Tour durch dein Pi für seine Eigentümer: die Dinge in Global, eine Sitzung und ihr Agent, was der Agent erstellt, und dein Pi auf deinem Handy. Starte sie über ihre Kachel auf der Startseite oder mit „Tour starten“ in einer neuen Sitzung in Programmieren.",
 		},
 		"pi.ports": {
 			title: "Portweiterleitungen",
 			description:
-				"Portweiterleitungen: ein Programm an einem Port eines Rechners, erreichbar unter einer eigenen Adresse, privat oder öffentlich.",
+				"Gibt einem Programm, das an einem Port eines Rechners lauscht, eine eigene Adresse, privat oder öffentlich.",
 		},
 		"pi.preferences": {
 			title: "Präferenzen",
 			description:
-				"Versionierte persönliche Werte, ihre Bedienelemente und die Abschnitte, die Plugins den Einstellungen einer Person hinzufügen.",
+				"Die eigenen Einstellungen jeder Person, etwa Farbschema und Sprache, die ihr in jeden Browser folgen, in dem sie sich anmeldet. Plugins können weitere hinzufügen.",
 		},
 		"pi.prompt": {
 			title: "Prompt",
@@ -134,7 +134,8 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.providers": {
 			title: "Modellanbieter",
-			description: "Die Modellanbieter-Schnittstelle und ihre Arten und woher eine Anmeldung kommt.",
+			description:
+				"Meldet Pi mit einem Abo oder einem API-Schlüssel bei den Modellen eines Anbieters an oder verbindet es mit einem kompatiblen Endpunkt unter einer beliebigen Adresse.",
 		},
 		"pi.public-address": {
 			title: "Öffentliche Adresse",
@@ -176,12 +177,12 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.subagents": {
 			title: "Subagenten",
 			description:
-				"Subagenten, die der Agent einer Sitzung startet, ihre Karten in der Unterhaltung und der Wechsel zu einem.",
+				"Subagenten, die der Agent einer Sitzung startet: ihre Karten in der Unterhaltung und der Wechsel zur Unterhaltung eines Subagenten.",
 		},
 		"pi.git": {
 			title: "Git",
 			description:
-				"Git-Repositorys für Reviews der Versionsverwaltung: die Commits eines Branches, seit er den Standard-Branch verlassen hat, die nicht committeten Änderungen und ihre Diffs.",
+				"Liest Git-Repositorys für den Bereich „Änderungen“: die Commits eines Branches, seit er den Standard-Branch verlassen hat, die nicht committeten Änderungen und ihre Diffs.",
 		},
 		"pi.terminals": {
 			title: "Terminals",
@@ -191,7 +192,7 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.things": {
 			title: "Arbeitsbereiche",
 			description:
-				"Die Seiten der Dinge-Schicht: Einstellungen, Teilen, die Dialoge zum Hinzufügen, Einladen, Verwalten und Verschieben, Personen und Gruppen.",
+				"Einstellungen und Teilen für Arbeitsbereiche und Dinge, die Dialoge zum Hinzufügen, Einladen, Verwalten und Verschieben sowie Personen und Gruppen.",
 		},
 		"pi.tools": {
 			title: "Coding-Werkzeuge",
@@ -205,7 +206,7 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.vcs": {
 			title: "Versionsverwaltung",
 			description:
-				"Die Änderungen einer Sitzung als Review: der Stapel vom Basis-Branch bis zur Arbeitskopie, Diffs und Kommentare zwischen Personen und dem Agenten. Backends (Git) kommen aus anderen Plugins.",
+				"Die Änderungen einer Sitzung als Review: der Stapel vom Basis-Branch bis zur Arbeitskopie, Diffs und Kommentare zwischen Personen und dem Agenten. Backends wie Git kommen aus anderen Plugins.",
 		},
 		"pi.translations": {
 			title: "Übersetzungen",

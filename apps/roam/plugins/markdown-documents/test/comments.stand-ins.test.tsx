@@ -138,7 +138,7 @@ describe("a comment", () => {
 		await waitFor(() =>
 			assert.match(
 				document.querySelector("[data-markdown-documents-draft-deleted]")?.textContent ?? "",
-				/Its text was deleted\./,
+				/This text was deleted from the document\./,
 			),
 		);
 		await send(v);
@@ -452,7 +452,7 @@ describe("a comment", () => {
 		await waitFor(() =>
 			assert.match(
 				document.querySelector("[data-markdown-documents-comment-form] [data-error-line]")?.textContent ?? "",
-				/can't be added now/,
+				/can't be added/,
 			),
 		);
 		assert.equal(

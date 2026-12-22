@@ -14,11 +14,11 @@ export const catalog = {
 		fullItems: (max: number) =>
 			`Este tablero está lleno: admite como máximo ${formatNumber(max)} elementos. Borra algunos para añadir más.`,
 		fullPoints: (max: number) =>
-			`Este tablero no admite más trazos de lápiz: entre todos, sus trazos tienen como máximo ${formatNumber(max)} puntos. Borra algunos trazos para dibujar más.`,
+			`Este tablero no admite más trazos de lápiz (como máximo ${formatNumber(max)} puntos en total). Borra algunos trazos para dibujar más.`,
 		fullText: (max: number) =>
-			`Este tablero no admite más texto: entre todos, sus textos tienen como máximo ${formatNumber(max)} caracteres. Acorta o borra algunos textos primero.`,
-		textTooLong: (max: number) => `Un texto admite como máximo ${formatNumber(max)} caracteres.`,
-		notText: "Solo se pueden cambiar las palabras de un texto.",
+			`Este tablero no admite más texto (como máximo ${formatNumber(max)} caracteres en total). Acorta o borra algo de texto primero.`,
+		textTooLong: (max: number) => `El texto puede tener como máximo ${formatNumber(max)} caracteres.`,
+		notText: "Solo se puede cambiar el texto de los elementos de texto.",
 		view: "Tablero",
 		board: "Tablero",
 		tools: "Herramientas",
@@ -74,12 +74,11 @@ export const catalog = {
 		itemMade: "Creado",
 		cardMadeSomething: "Se creó algo",
 		clearTitle: "¿Vaciar este tablero?",
-		clearText: "Se borran todos sus elementos, para todo el mundo.",
+		clearText: "Esto borra todos los elementos del tablero, para todo el mundo.",
 		clearAct: "Vaciar",
-		empty: "Dibuja con el lápiz o escribe un texto.",
+		empty: "Dibuja con el lápiz o añade texto.",
 		viewOnly: "Puedes ver este tablero, pero no dibujar en él.",
-		noSession:
-			"La selección de un tablero va al agente de la sesión en la que está el tablero: este no está en ninguna.",
+		noSession: "Este tablero no está en ninguna sesión, así que no hay ningún agente al que enviar la selección.",
 		mayNotSend: "No puedes enviar mensajes al agente de esta sesión.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

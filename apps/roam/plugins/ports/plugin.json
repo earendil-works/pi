@@ -2,6 +2,6 @@
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "pi.ports",
 	"title": "Port forwards",
-	"description": "Port forwards: a program on a port of a machine reached at an address of its own, private or public.",
+	"description": "Gives a program listening on a machine's port its own address, private or public.",
 	"icon": "lan"
 }

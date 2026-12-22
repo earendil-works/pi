@@ -24,7 +24,7 @@ export const catalog = {
 		otherAccount: "Le compte Radius a changé. Reconnectez-vous.",
 		apiKey: "Connectez-vous avec votre navigateur ou un code ; une clé d’API ne peut pas être utilisée ici.",
 		signInEnded: "Cette connexion a déjà été utilisée ou a expiré. Reconnectez-vous.",
-		otherGateway: "Radius a changé pour ce Pi. Reconnectez-vous.",
+		otherGateway: "Ce Pi utilise désormais une autre passerelle Radius. Reconnectez-vous.",
 		signOut: "Se déconnecter de Radius",
 		signOutTitle: "Déconnecter ce Pi de Radius ?",
 		signOutHint:
@@ -55,14 +55,14 @@ export const catalog = {
 		machines: "Vos machines dans Radius",
 		syncSwitch: "Afficher mes machines Radius dans Pi",
 		syncHint:
-			"Chaque machine apparaît d’elle-même dans Pi et disparaît quand elle quitte Radius. Une machine que vous supprimez dans Pi n’y revient pas tant que vous ne l’ajoutez pas de nouveau ici.",
+			"Chaque machine apparaît automatiquement dans Pi et disparaît quand elle quitte Radius. Une machine que vous supprimez dans Pi n’y revient pas tant que vous ne l’ajoutez pas de nouveau ici.",
 		modelsAndTools: "Modèles et outils",
 		modelsSwitch: "Ajouter les modèles Radius à Pi",
 		modelsHint: "Ajoute un fournisseur de modèles qui utilise la connexion Radius de ce Pi.",
 		ownerOnlyModels: "Seul un propriétaire de ce Pi peut activer ou désactiver les modèles Radius.",
 		modelsTitle: "Modèles",
 		modelsSignedIn: "Connecté via Global → Connexion Radius",
-		modelsSignedOut: "Connexion requise dans Global → Connexion Radius",
+		modelsSignedOut: "Non connecté. Connectez-vous dans Global → Connexion Radius",
 		modelsSignIn:
 			"Les modèles Radius utilisent la connexion de ce Pi : connectez-vous dans Global → Connexion Radius.",
 		modelsOff: "Les modèles de Radius sont désactivés pour ce Pi.",
@@ -90,7 +90,7 @@ export const catalog = {
 		addToPi: "Ajouter à Pi",
 		addMachine: "Ajouter une machine",
 		addHint:
-			"Exécutez l’une de ces commandes sur la machine à ajouter. Elle installe l’agent Radius (pi-env), qui connecte la machine à Radius. La machine apparaît ensuite ici parmi vos machines, et d’elle-même dans Pi tant que l’option est activée.",
+			"Exécutez l’une de ces commandes sur la machine à ajouter. Elle installe l’agent Radius (pi-env), qui connecte la machine à Radius. La machine apparaît ensuite ici parmi vos machines, et automatiquement dans Pi tant que « Afficher mes machines Radius dans Pi » est activé.",
 		asking: "Demande d’un code à Radius…",
 		expires: (at: string) => `Le code ne fonctionne qu’une fois, jusqu’au ${formatTime(at, MOMENT)}.`,
 		shell: "macOS et Linux",
@@ -110,8 +110,9 @@ export const catalog = {
 			"Radius oublie la machine et déconnecte son agent. Aucun Pi ne peut l’atteindre tant qu’elle n’est pas ajoutée de nouveau. Si la synchronisation des machines est activée, Pi la retire aussi ici.",
 		removeConfirm: "Retirer",
 		removed: "Retirée de Radius.",
-		notListed: "Cette machine ne fait plus partie de vos machines dans Radius.",
-		isThisDevice: "Cette machine est cet appareil. Elle figure dans Pi sous le nom « Cet appareil ».",
+		notListed: "Cette machine n’est plus dans votre compte Radius.",
+		isThisDevice:
+			"Cette machine est celle sur laquelle ce Pi s’exécute. Elle figure déjà dans Pi sous le nom « Cet appareil ».",
 		thisDevice: "Cet appareil",
 		deviceSwitch: "Ajouter cet appareil à Radius",
 		deviceHint:
@@ -121,9 +122,9 @@ export const catalog = {
 		deviceByHand: "Installé manuellement",
 		deviceVersion: (version: string) => `pi-env ${version}`,
 		deviceOther: (gateway: string) =>
-			`L’agent Radius de cet appareil est connecté à un autre compte Radius ou à un autre Radius (${gateway}). Remplacez-le pour utiliser le compte de ce Pi.`,
+			`L’agent Radius de cet appareil est connecté à un autre compte Radius ou à une autre passerelle Radius (${gateway}). Remplacez-le pour utiliser le compte de ce Pi.`,
 		deviceOtherNamed: (name: string, gateway: string) =>
-			`L’agent Radius de cet appareil est connecté sous le nom « ${name} » à un autre compte Radius ou à un autre Radius (${gateway}). Remplacez-le pour utiliser le compte de ce Pi.`,
+			`L’agent Radius de cet appareil est connecté sous le nom « ${name} » à un autre compte Radius ou à une autre passerelle Radius (${gateway}). Remplacez-le pour utiliser le compte de ce Pi.`,
 		deviceReplace: "Le remplacer par le compte de ce Pi",
 		deviceReplaceTitle: "Remplacer l’agent Radius de cet appareil ?",
 		deviceReplaceHint:
@@ -145,11 +146,11 @@ export const catalog = {
 		staleTarget: "Cette connexion à la machine n’est plus valide. Demandez de nouveau la machine.",
 		machineOffline:
 			"La machine n’est pas connectée à Radius. Elle est éteinte ou en veille, ou son agent pi-env ne s’exécute pas. Démarrez-la, puis réessayez.",
-		machineRemoved: "La machine a été retirée de Radius. Inscrivez-la de nouveau, ou supprimez-la dans Pi.",
+		machineRemoved: "La machine a été retirée de Radius. Ajoutez-la de nouveau à Radius, ou supprimez-la dans Pi.",
 		connectFailed:
 			"Impossible de se connecter à la machine via Radius. Les détails indiquent ce qui s’est mal passé.",
 		remote: "Accès à distance",
-		remoteSwitch: "Accès à distance",
+		remoteSwitch: "Autoriser l’accès à distance",
 		remoteHint:
 			"Ouvrez ce Pi via Radius depuis n’importe quel navigateur. Les personnes avec qui vous le partagez peuvent aussi se connecter.",
 		statusLabel: "État",
@@ -167,9 +168,10 @@ export const catalog = {
 		remoteFailed: "Radius a refusé ce Pi. Les détails indiquent sa réponse.",
 		remoteNotEnabled:
 			"Radius n’a pas encore activé l’accès à distance pour ce compte. Demandez à votre administrateur Radius. Ce Pi continue d’essayer entre-temps.",
-		remoteTaken: "Une autre copie de ce Pi est en ligne dans Radius. Ce Pi se connecte dès qu’elle se déconnecte.",
-		remoteRateLimited: "Ce Pi a tenté de joindre Radius trop souvent. Il réessaie dans une minute.",
-		remoteLost: "Ce Pi a perdu sa connexion à Radius. Il réessaie.",
+		remoteTaken:
+			"Une autre copie de ce Pi est en ligne dans Radius. Ce Pi se connectera quand cette copie se déconnectera.",
+		remoteRateLimited: "Ce Pi a tenté de joindre Radius trop souvent. Nouvelle tentative dans une minute.",
+		remoteLost: "Ce Pi a perdu sa connexion à Radius. Reconnexion…",
 		remoteSignIn: "Radius",
 		forwardsSignedOut:
 			"Ce Pi n’est pas connecté à Radius et ne peut donc pas rediriger de ports. Un propriétaire le connecte dans Global → Connexion Radius.",
@@ -178,7 +180,7 @@ export const catalog = {
 		noForward: "Cette redirection de port n’existe plus.",
 		tooManyForwards: (count: number) =>
 			`Cet appareil a déjà ${formatNumber(count)} redirections de port. Fermez-en une d’abord.`,
-		ownPort: (port: number) => `Le port ${port} appartient à ce Pi. Il n’est jamais redirigé.`,
+		ownPort: (port: number) => `Le port ${port} est utilisé par ce Pi lui-même et ne peut pas être redirigé.`,
 		forwardsFailed:
 			"Impossible d’atteindre les redirections de port de la machine. Les détails indiquent ce qui s’est mal passé.",
 		machineNoForwards:

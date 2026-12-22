@@ -41,9 +41,9 @@ export const catalog = {
 	messages: {
 		sessionView: "Conversation",
 		denied: "Vous ne pouvez pas lire cette conversation.",
-		missing: "Cette conversation est introuvable ici.",
+		missing: "Cette conversation n’existe pas ou a été supprimée.",
 		messageUnavailable: "Ce message n’est pas disponible.",
-		composerUnavailable: "Vous ne pouvez pas écrire dans cette conversation ici.",
+		composerUnavailable: "Vous ne pouvez pas envoyer de messages dans cette conversation.",
 		loading: "Chargement…",
 		loadingConversation: "Chargement de la conversation…",
 		earlier: "Messages précédents",
@@ -73,7 +73,7 @@ export const catalog = {
 		cancelCompaction: "Annuler",
 		cancelCompactionLabel: "Annuler le compactage",
 		stopped: "Arrêté",
-		answerFailed: "La réponse a échoué",
+		answerFailed: "La réponse s’est terminée par une erreur",
 		runFailed: "L’exécution s’est terminée sans réponse",
 		pickModel: "Choisir un modèle",
 		used: (tool: string, count: number, place: "first" | "later") =>
@@ -107,21 +107,20 @@ export const catalog = {
 		elevationDropped: "Droits d’administrateur rendus par l’agent",
 		elevationDropping: "Abandon des droits d’administrateur",
 		elevationEndedPlain: "Les droits d’administrateur de l’agent ont pris fin",
-		elevationExpired: (place: string) =>
-			`Les droits d’administrateur de l’agent dans ${place} ont pris fin : le délai a expiré`,
+		elevationExpired: (place: string) => `Les droits d’administrateur de l’agent dans ${place} ont expiré`,
 		elevationTakenBack: (place: string) => `Les droits d’administrateur de l’agent dans ${place} ont été retirés`,
 		elevationTakenBackBy: (place: string, by: string) =>
 			`${by} a retiré les droits d’administrateur de l’agent dans ${place}`,
 		elevationRemoved: (place: string) =>
-			`Les droits d’administrateur de l’agent dans ${place} ont pris fin : l’emplacement a été supprimé`,
-		thingRequested: "Élément demandé par l’agent",
-		thingRequesting: "Demande d’un élément",
+			`Les droits d’administrateur de l’agent ont pris fin, car ${place} a été supprimé`,
+		thingRequested: "Nouvel élément demandé par l’agent",
+		thingRequesting: "Demande d’un nouvel élément",
 		questionReply: "Réponse à une question",
 		questionResolved: "Question résolue",
 		questionDeclined: "Question refusée",
 		questionExpired: "Question expirée",
 		questionClosed: "Question fermée",
-		requestReply: "Mise à jour de la demande",
+		requestReply: "Demande mise à jour",
 		requestStatusResolved: "Demande résolue",
 		requestStatusDeclined: "Refusée",
 		requestStatusExpired: "Expirée",
@@ -140,7 +139,7 @@ export const catalog = {
 		script: "Script",
 		output: "Sortie",
 		stepsTitle: "Étapes",
-		stepsEmpty: "Sélectionnez une exécution de l’agent dans la transcription pour en voir les étapes.",
+		stepsEmpty: "Sélectionnez une exécution de l’agent dans la conversation pour en voir les étapes.",
 		runFurther: "Cette exécution se trouve plus haut dans la conversation.",
 		loadEarlier: "Charger les messages précédents",
 		runGone: "Cette exécution n’est pas dans cette conversation.",
@@ -148,7 +147,7 @@ export const catalog = {
 		error: "Erreur",
 		images: (count: number) => (count <= 1 ? "Image" : "Images"),
 		noOutput: "Aucune sortie.",
-		outputNotKept: "La sortie de cet appel n’est pas conservée une fois qu’il est terminé.",
+		outputNotKept: "La sortie n’est pas conservée une fois cette étape terminée.",
 		runningNow: "En cours…",
 		copy: "Copier",
 		detailGroup: "Transcription",
@@ -165,14 +164,14 @@ export const catalog = {
 		message: "Message",
 		placeholder: "Écrire à Pi…",
 		placeholderTo: (name: string) => `Écrire à ${name}…`,
-		placeholderChat: "Écrire aux personnes présentes… @Pi pour demander à Pi",
+		placeholderChat: "Écrire aux personnes présentes ou mentionner @Pi…",
 		chatMode: "Mode chat",
 		chatModeOn: "Mode chat activé : les messages vont aux personnes présentes. Mentionnez @Pi pour demander à Pi.",
 		chatModeOff: "Mode chat désactivé : les messages vont à Pi.",
 		chatMessage: "Chat",
 		noModelChosen: "Aucun modèle choisi",
 		chooseModel: "Choisir un modèle",
-		restoresSubagent: "L’envoi restaure ce sous-agent",
+		restoresSubagent: "Ce sous-agent est archivé. L’envoi d’un message le restaure.",
 		send: "Envoyer",
 		steer: "Orienter",
 		queue: "Mettre en file d’attente",
@@ -181,7 +180,7 @@ export const catalog = {
 		stop: "Arrêter",
 		sendCommand: "Envoyer le message",
 		queueCommand: "Mettre le message en file d’attente",
-		sendOtherCommand: "Envoyer à Pi en mode chat, sinon aux personnes",
+		sendOtherCommand: "Envoyer à Pi quand le mode chat est activé, aux personnes quand il est désactivé",
 		chatModeCommand: "Activer ou désactiver le mode chat",
 		stopCommand: "Arrêter l’agent",
 		stopRun: "Arrêter l’exécution",
@@ -227,19 +226,19 @@ export const catalog = {
 			files <= 1
 				? "Envoi dès que le fichier sera importé"
 				: `Envoi dès que les ${formatNumber(files)} fichiers seront importés`,
-		attachNothing: "Rien ici n’accepte de fichiers.",
+		attachNothing: "Impossible de joindre des fichiers ici.",
 		handedUploading: "Import des fichiers…",
 		handedSending: "Envoi…",
-		handedNotSent: "La session a été créée, mais ce message n’a pas pu lui être envoyé.",
+		handedNotSent: "La session a été créée, mais le message n’a pas pu être envoyé. Renvoyez-le.",
 		didntUpload: (name: string, why: string) => `${name} n’a pas été importé. ${sentence(why)}`,
 		uploadsFailed: (sentences: readonly string[]) => sentences.join(" "),
 		retry: "Réessayer",
 		uploadGone: (name: string) =>
-			`${name} n’a pas été importé : l’endroit où il était importé n’est plus disponible ici. Joignez-le à nouveau.`,
+			`${name} n’a pas été importé, car sa destination n’est plus disponible. Joignez-le à nouveau.`,
 		uploadStranded: (names: readonly string[]) =>
 			names.length === 1
-				? `Non envoyé : l’import de ${names[0]} a commencé avant une mise à jour. Envoyez une fois le fichier arrivé, ou retirez-le.`
-				: `Non envoyé : l’import de ${LIST.format(names)} a commencé avant une mise à jour. Envoyez une fois les fichiers arrivés, ou retirez-les.`,
+				? `Non envoyé : l’import de ${names[0]} a commencé avant une mise à jour. Renvoyez une fois le fichier importé, ou retirez-le.`
+				: `Non envoyé : l’import de ${LIST.format(names)} a commencé avant une mise à jour. Renvoyez une fois les fichiers importés, ou retirez-les.`,
 		uploadUnheld: (names: readonly string[]) =>
 			names.length === 1
 				? `Non envoyé : ${names[0]} a été joint avant une mise à jour. Joignez-le à nouveau, ou retirez-le.`
@@ -248,9 +247,9 @@ export const catalog = {
 			`${names.length === 1 ? "1 fichier n’a pas été joint" : `${formatNumber(names.length)} fichiers n’ont pas été joints`} : ${LIST.format(names.map((name) => `${name} dépasse ${limit}`))}.`,
 		dropFiles: "Déposez des fichiers pour les joindre",
 		dropMentions: "Déposez pour mentionner",
-		modelRefused: (name: string, reason: string) => `${name} n’a pas été choisi : ${reason}`,
+		modelRefused: (name: string, reason: string) => `Impossible de passer à ${name} : ${reason}`,
 		levelRefused: (level: string, reason: string) =>
-			`Le niveau de réflexion ${level} n’a pas été appliqué : ${reason}`,
+			`Impossible d’appliquer le niveau de réflexion ${level} : ${reason}`,
 		sentToday: (at: number) => formatTime(at, CLOCK),
 		sentYesterday: (at: number) => `Hier à ${formatTime(at, CLOCK)}`,
 		sentThisWeek: (at: number) => `${formatTime(at, WEEKDAY)} à ${formatTime(at, CLOCK)}`,
@@ -273,9 +272,10 @@ export const catalog = {
 		pictureDownload: "Télécharger",
 		pictureOpen: "Ouvrir dans un onglet",
 		pathChoose: "Lequel ?",
-		pathNotFound: (path: string, folder: string) => `Rien ne s’appelle ${path} dans ${folder} ni en dessous.`,
-		pathNotThere: (path: string) => `${path} n’existe pas à cet endroit.`,
-		pathPartial: "Le dossier est volumineux : la recherche n’a peut-être pas tout trouvé.",
+		pathNotFound: (path: string, folder: string) =>
+			`Rien ne s’appelle ${path} dans ${folder} ni dans ses sous-dossiers.`,
+		pathNotThere: (path: string) => `${path} est introuvable.`,
+		pathPartial: "Le dossier étant volumineux, la recherche a peut-être manqué certains résultats.",
 		itemOpen: (name: string) => `Ouvrir ${name}`,
 		itemNotAvailable: "Non disponible",
 		pictureClose: "Fermer",
@@ -285,7 +285,7 @@ export const catalog = {
 		queuedFollowUp: "En file d’attente (suite)",
 		editQueued: "Modifier",
 		cancelQueued: "Annuler",
-		queuedGone: "Ce message n’était plus en file d’attente.",
+		queuedGone: "Ce message n’est plus en file d’attente.",
 		contextSize: (size: number | null) => `/${size === null ? "–" : formatNumber(size, TOKENS)}`,
 		contextFigureName: (used: number, size: number | null) =>
 			size === null

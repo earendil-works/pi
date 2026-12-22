@@ -11,10 +11,10 @@ export const catalog = {
 	messages: {
 		kindTitle: "Subagentes",
 		hiddenLine:
-			"Desactivado aquí: los agentes de aquí y de los lugares inferiores no inician subagentes (los mensajes ya enviados siguen llegando).",
-		tickRead: "Ver qué interruptores están activados",
+			"Desactivado aquí: los agentes de aquí y de los lugares inferiores no pueden iniciar subagentes. Los mensajes ya enviados siguen llegando.",
+		tickRead: "Ver si los subagentes están activados",
 		tickUse: "Iniciar subagentes y enviarles mensajes",
-		tickEdit: "Activar y desactivar los interruptores",
+		tickEdit: "Activar o desactivar los subagentes",
 		toolsNote: "Los agentes delegan partes de una tarea en subagentes y reciben sus informes.",
 		switchLabel: "Iniciar subagentes y enviarles mensajes",
 		listTitle: "Subagentes",

@@ -359,7 +359,7 @@ function redacted(text: string, secrets: Secrets): string {
 
 /** An error's text withheld: it could quote a configured value too short to take out of it. */
 const WITHHELD_TEXT =
-	"The provider refused the request. Its answer isn't shown: it could quote a configured key or header.";
+	"The provider refused the request. Its error message is hidden because it might contain a configured key or header.";
 
 /** The options a request's auth sets: its key, headers and provider settings (of a chat, image or classifier request). */
 type AuthOptions = Pick<StreamOptions, "apiKey" | "headers" | "env" | "signal">;

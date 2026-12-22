@@ -41,7 +41,8 @@ page of older entries.
 ## Rules
 - The pane needs Configure on the session's agent thing (Editor of the session): the prompt holds the agents'
   instructions and files read where they work, more than a reader of the transcript sees. Without it the pane says
-  "Session Info needs Editor on this session: it shows the agents' prompt and all the session stores."
+  "You need Editor on this session to open Session info, as it shows the agents' prompt and all of the session's
+  stores."
 - Holding the pane starts the session's worker, as opening the session does, and keeps it running while the pane is
   open.
 - It only reads: nothing in the pane changes the session.

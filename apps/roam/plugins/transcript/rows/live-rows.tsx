@@ -147,8 +147,8 @@ function OwnQueued(props: {
 const NO_MENTIONS: readonly SentMention[] = [];
 
 /**
- * The newest run that ended without an answer, with its reason; one that ended for want of a model offers Pick a model
- * where the transcript can open the composer's picker (`pickModel`). Nothing switches the model by itself.
+ * The newest run that ended without an answer, with its reason; one that ended for want of a model offers Choose a
+ * model where the transcript can open the composer's picker (`pickModel`). Nothing switches the model by itself.
  */
 export function RunFailedRow() {
 	const { t } = useMessages(messages);

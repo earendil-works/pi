@@ -14,8 +14,8 @@ export const messages = codingPlugin.messages({
 		app: "Coding",
 		project: "Project",
 		projectView: "Project",
-		noMachine: "There is no machine to work on here: pick one.",
-		pick: "Pick a project or a session",
+		noMachine: "There's no machine to work on. Choose one first.",
+		pick: "Choose a project or a session",
 		whatToDo: "What do you want to do?",
 		/**
 		 * The start screen's sentence, one per shape, its pickers where its values stand (`start-where.tsx` cuts the text
@@ -42,7 +42,7 @@ export const messages = codingPlugin.messages({
 		projectFolder: (name: string) => `${name}'s folder`,
 		/** The sentence's ×: back to no project and the location its Defaults give. */
 		resetWhere: "Start over with no project",
-		whereTitle: "Where the session is made",
+		whereTitle: "Where to start the session",
 		/** The command menu's chip over Where's page. */
 		changeProject: "Change project",
 		/** A failure's own words, as a menu group's title. */
@@ -70,7 +70,7 @@ export const messages = codingPlugin.messages({
 		notAvailable: "Not available",
 		name: "Name",
 		folder: "Folder",
-		chooseFolder: "Choose its folder.",
+		chooseFolder: "Choose a folder for the project.",
 		chooseFolderShort: "Choose",
 		model: "Model",
 		make: "Make",
@@ -133,12 +133,12 @@ export const messages = codingPlugin.messages({
 		// An open place with nothing to show, where its rows would start.
 		nothingHere: "Nothing here yet.",
 		// An open session with no things of its own, where its things would start.
-		noThings: "No things",
+		noThings: "No things yet.",
 		// An open place whose sessions all show in the Pinned section, in its rows' place.
 		inPinned: (count: number) => (count === 1 ? "1 session in Pinned" : `${count} sessions in Pinned`),
 		restore: "Restore",
 		// An archived row's click, for assistive technology.
-		restoreAndOpen: "Restores and opens it",
+		restoreAndOpen: "Restore and open",
 		archivedIn: (place: string) => `in ${place}`,
 		deleteArchived: (name: string) => `Delete ${name}`,
 		// The rail's things (things on): a level's group's name below the root, for assistive technology (the root's
@@ -146,8 +146,8 @@ export const messages = codingPlugin.messages({
 		things: "Things",
 		disabled: "Disabled",
 		loadingThings: "Loading…",
-		thingsFailed: "The things here couldn't be loaded.",
-		fixed: "Fixed: it comes with this place",
+		thingsFailed: "Couldn't load the things here.",
+		fixed: "Comes with this place, so it can't be deleted or moved",
 		opensIn: (app: string) => `Opens in ${app}`,
 		openIn: (app: string) => `Open in ${app}`,
 		expand: (name: string) => `Show what is in ${name}`,
@@ -192,8 +192,8 @@ export const messages = codingPlugin.messages({
 		cancel: "Cancel",
 		removeTitle: (name: string) => `Delete “${name}”?`,
 		removeWorkspace:
-			"It goes with everything in it: the places and sessions below, and every thing living there, including ones you can't see. This can't be undone.",
-		removeThing: "It goes for everyone, everywhere it shows. This can't be undone.",
+			"This deletes everything in it for everyone: the places and sessions below and all their things, including ones you can't see. This can't be undone.",
+		removeThing: "It's deleted for everyone, everywhere it appears. This can't be undone.",
 		notAllowed: "You can't do that here any more.",
 		// The dialogs and the rail's folds.
 		close: "Close",
@@ -208,7 +208,7 @@ export const messages = codingPlugin.messages({
 		unseen: "New",
 		// The "+" adding a view to a session's area (`add-view.tsx`); its label while it offers things not open (its dot).
 		addView: "Add a view",
-		addViewUnopened: "Add a view, things here not open",
+		addViewUnopened: "Add a view (some things here aren't open)",
 		// Things · N in a session's header (`session-things.tsx`).
 		sessionThings: (count: number) => `Things · ${count}`,
 		sessionThingsTitle: "This session's things",
@@ -229,8 +229,8 @@ export const messages = codingPlugin.messages({
 		hereShare: "Share",
 		// The session's elevations in its dock (`session-elevated.tsx`) and the rail's mark (`rail-access.tsx`).
 		elevatedCount: (count: number) =>
-			count === 1 ? "The agents are Admin at 1 place" : `The agents are Admin at ${formatNumber(count)} places`,
-		elevatedTitle: "Agents' Admin",
+			count === 1 ? "The agents are Admin in 1 place" : `The agents are Admin in ${formatNumber(count)} places`,
+		elevatedTitle: "Where the agents are Admin",
 		elevatedAt: (place: string) => place || "A place you can't see",
 		/**
 		 * Under an elevation's place, one per shape: who gave it (`by`, where the reader may know) and until when (a time,

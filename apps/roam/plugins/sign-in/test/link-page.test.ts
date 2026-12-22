@@ -93,8 +93,8 @@ const stillSignedIn = (refusal: string, name: string) =>
 	`document.getElementById("address").getAttribute("href") === "/" && ` +
 	`document.getElementById("who").textContent === ${JSON.stringify(name)} && ${drawn("#open")}`;
 
-const USED_UP = "This link is used up or expired.";
-const INVALID = "This link is used up or isn't a valid invite link.";
+const USED_UP = "This link was already used or has expired. Get a new one to sign in.";
+const INVALID = "This link was already used or isn't a valid invite link. Ask whoever sent it for a new one.";
 
 /** Whether the page shows `refusal` and nothing of a sign-in. */
 const refusedOnly = (refusal: string) =>
@@ -250,7 +250,7 @@ describe("an invite link's page", { skip: BROWSER_SKIP }, () => {
 			await browser.open(`http://127.0.0.1:${server.port}/_pi-roam/signed-in`);
 			await browser.open(`http://127.0.0.1:${server.port}${INVITE_PATH}#${gone}`);
 			await browser.wait(
-				`document.getElementById("status")?.textContent === "The place this link leads to is gone."`,
+				`document.getElementById("status")?.textContent === "The place this link leads to no longer exists."`,
 			);
 			assert.deepEqual(browser.errors, []);
 		});

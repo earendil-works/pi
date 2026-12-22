@@ -9,7 +9,7 @@ export const messages = controlPlugin.messages({
 		noWork:
 			"Applying, restarting, switching plugins and changing plugin sources need Work on This device for this session's agents.",
 		notStartable: (problems: string) =>
-			`Not restarted: the server would not start on the checkout as it is; it keeps running. ${problems}`,
+			`Not restarted: the server wouldn't start on the checkout as it is, so it keeps running. ${problems}`,
 		policyRefuses: (problems: string) =>
 			`Not restarted: the device policy has a problem the start would refuse, so it keeps running.\n${problems}`,
 		cardApplying: "Applying plugin changes",

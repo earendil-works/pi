@@ -112,13 +112,13 @@ export function mcpSignInFlow(returns: () => OAuthReturnHandler | undefined): Cr
 }
 
 /** Why a sign-in stopped while it ran: its server changed, or device policy held it back. */
-const STOPPED = "The server changed, or device policy held it back, while you were signing in. Sign in again.";
+const STOPPED = "Signing in stopped because the server changed or device policy blocked it. Sign in again.";
 
 /** Why a sign-in doesn't start for a server judged `block`: being changed, or held back by device policy. */
 function blockedSignIn(block: Block): string {
 	return block.reason === "checking"
 		? "The server is being changed. Sign in again in a moment."
-		: "Device policy doesn't let this server be reached now.";
+		: "Device policy blocks this server now.";
 }
 
 /**
@@ -142,7 +142,7 @@ export function mcpFilesSignInFlow(
 			const files = thing as McpFilesId;
 			const target = given as FileTarget;
 			if (!secure(new URL(target.url))) {
-				throw new Refusal("Signing in needs the server's address to start with https://.");
+				throw new Refusal("To sign in, change the server's address to start with https://.");
 			}
 			const credentials = await ctx.get(McpFileCredentials, {});
 			const challenge = await credentials.challenge({ files, key: targetKey(target) }, ctx);
@@ -171,9 +171,10 @@ function httpsReturn(method: string, browserOrigin: string | undefined, returns:
 /** The address of HTTP MCP server `server`: refused for a program, and for clear text off this machine. */
 async function addressOf(server: McpServerId, ctx: Ctx<PiRoamPrincipal>): Promise<string> {
 	const stored = await (await ctx.get(McpStore, {})).servers.get(server, ctx);
-	if (stored?.transport?.kind !== "http") throw new Refusal("Only an MCP server with a web address signs in.");
+	if (stored?.transport?.kind !== "http")
+		throw new Refusal("Pi can only sign in to an MCP server with a web address.");
 	const { url } = stored.transport;
-	if (!secure(new URL(url))) throw new Refusal("Signing in needs the server's address to start with https://.");
+	if (!secure(new URL(url))) throw new Refusal("To sign in, change the server's address to start with https://.");
 	return url;
 }
 
@@ -205,7 +206,7 @@ function keptChallengeOf({ resourceMetadataUrl, scope, error }: Static<typeof Ke
 
 /** What the address step says if the browser returns to Pi (HTTPS), or can only open loopback on Pi's own machine. */
 const RETURN_TO_PI =
-	"After signing in, switch back to Pi’s Settings. If the return page doesn't open, copy its address.";
+	"After signing in, go back to Pi's Settings. If your browser then shows a page that can't be opened, copy that page's address.";
 const RETURN_TO_LOCAL =
 	"Sign in on the server's page. If your browser then shows a page that can't be opened, copy that page's address.";
 
@@ -250,14 +251,14 @@ async function signIn(
 						promptForRedirectUrl: prompt,
 						signal: interaction.signal,
 					}));
-			interaction.notify({ type: "progress", message: "Finishing signing in…" });
+			interaction.notify({ type: "progress", message: "Finishing sign-in…" });
 			await completeMcpSignIn({ ...options, authorization: start, response });
 		}
 	} finally {
 		if ("callback" in target) await target.callback.close();
 	}
 	const state = await store.load();
-	if (state?.tokens === undefined) throw new Refusal("Signing in to the server gave Pi no tokens.");
+	if (state?.tokens === undefined) throw new Refusal("The server didn't finish the sign-in. Try again.");
 	return state;
 }
 
@@ -270,7 +271,10 @@ async function waitForHttps(
 	prompt: (signal: AbortSignal) => Promise<string>,
 ) {
 	if (signal.aborted) throw new McpSignInCancelledError();
-	if (returns === undefined) throw new Refusal("Pi’s browser return is unavailable. Try a local return address.");
+	if (returns === undefined)
+		throw new Refusal(
+			"Pi can't receive the sign-in from your browser here. Choose “Use a local return address instead”.",
+		);
 	const browser = returns.expect(authorization, signal);
 	const answered = new AbortController();
 	try {
@@ -285,7 +289,9 @@ async function waitForHttps(
 				returns.receive({ origin: pastedUrl.origin, path: pastedUrl.pathname, query: pastedUrl.searchParams }) ===
 					"invalid"
 			) {
-				throw new Refusal("Paste the whole return address your browser ended on this time.");
+				throw new Refusal(
+					"That address doesn't match this sign-in. Paste the whole address your browser ended on.",
+				);
 			}
 			return browser.response;
 		});
@@ -312,11 +318,11 @@ class Refusal extends Error {}
  */
 function failureOf(error: unknown, https: boolean): Error {
 	if (error instanceof McpSignInCancelledError || error instanceof Refusal) return error;
-	if (error instanceof OAuthError) return new Error(`Signing in to the server failed (${error.code}).`);
+	if (error instanceof OAuthError) return new Error(`Signing in to the server failed (${error.code}). Try again.`);
 	return new Error(
 		https
 			? "Pi couldn't finish signing in to the server. You can try again using a local return address instead."
-			: "Pi couldn't finish signing in to the server. A pasted address must be the whole address your browser ended on.",
+			: "Pi couldn't finish signing in to the server. If you pasted an address, paste the whole address your browser ended on.",
 	);
 }
 

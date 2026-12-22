@@ -47,11 +47,11 @@ for (const [form, viewport] of [["phone", PHONE]] as const) {
 				await choose(w, kimKey, "participant");
 				await reads(w, kimKey, "Participant");
 				assert.equal(await why(w, kimKey), "Participant, set here by Anna");
-				assert.equal(await why(w, partyKey(person(owner))), "Admin, set at Global by the system, as an owner");
+				assert.equal(await why(w, partyKey(person(owner))), "Admin, set at Global by Pi for an owner");
 				assert.equal(await why(w, partyKey(person(ben))), "Viewer, set here through an invite link from Anna");
 				await w.probe("share", { w: lab });
 				await holder(w);
-				assert.equal(await why(w, kimKey), "Admin, set here by the system, as its maker");
+				assert.equal(await why(w, kimKey), "Admin, set here by Pi for whoever made it");
 				assert.deepEqual(w.page.browser.errors, []);
 			} finally {
 				await w.close();

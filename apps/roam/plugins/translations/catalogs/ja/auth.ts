@@ -56,7 +56,7 @@ export const catalog = {
 		codeRanOut: "サインインする前にコードの有効期限が切れました。もう一度試して、新しいコードを取得してください。",
 		clockDrift: (provider: string) =>
 			`${provider}がサインインを確認する前にコードの有効期限が切れました。このPiの時計を確認してから、もう一度サインインしてください。`,
-		declined: (provider: string) => `${provider}へのサインインが拒否されました。もう一度サインインしてください。`,
+		declined: (provider: string) => `${provider}でサインインが拒否されました。もう一度サインインしてください。`,
 		cancelled: "サインインはキャンセルされました。",
 		slowAnswer: (provider: string) => `${provider}の応答に時間がかかりすぎました。もう一度サインインしてください。`,
 		noCodeSignIn: (provider: string) =>
@@ -71,9 +71,8 @@ export const catalog = {
 			`${provider}からの応答をPiが理解できませんでした。しばらくしてから、もう一度お試しください。`,
 		unreachable: (provider: string) =>
 			`Piが${provider}に接続できませんでした。このPiの接続を確認してから、もう一度お試しください。`,
-		expired: "サインインに時間がかかりすぎました。",
+		expired: "サインインに時間がかかりすぎました。もう一度サインインしてください。",
 		stopped: "サインインが中断されました。もう一度サインインしてください。",
-		noAttempt:
-			"そのサインインの試行は、自分のものではないか、使用済みか、有効期限が切れています。もう一度サインインしてください。",
+		noAttempt: "このサインインの試行は無効になりました。もう一度サインインしてください。",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

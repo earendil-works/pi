@@ -5,13 +5,13 @@ import { secretsPlugin } from "./plugin.ts";
 /** Person-facing Secrets texts: errors by stable error meaning, then the recovery key's. */
 export const messages = secretsPlugin.messages({
 	en: {
-		itemMissing: "The saved value is no longer available.",
-		itemUnreadable: "The saved value can no longer be read.",
-		keyMissing: "The saved value can no longer be unlocked.",
-		accessDenied: "You don't have access to this saved value.",
-		vaultFailed: "The saved value couldn't be accessed. Try again.",
+		itemMissing: "The saved secret is no longer available.",
+		itemUnreadable: "The saved secret can no longer be read.",
+		keyMissing: "The saved secret can no longer be unlocked.",
+		accessDenied: "You don't have access to this saved secret.",
+		vaultFailed: "Couldn't access the saved secret. Try again.",
 		recoveryKeyWrong: "That key doesn't open this backup's logins.",
-		noRecoveryKey: "This Pi's logins are kept in a vault with its own key: there is no recovery key to show.",
+		noRecoveryKey: "This Pi's logins are in a vault that keeps its own key, so there's no recovery key to show.",
 		recoveryKey: "Recovery key",
 		recoveryKeyShow: "Show",
 		recoveryKeyWhy:
@@ -26,7 +26,7 @@ export const messages = secretsPlugin.messages({
 		settings: "Settings",
 		openThingSettings: (name: string) => `Open settings for ${name}`,
 		noSecrets: "No saved secrets yet",
-		noSecretsDetail: "Credentials appear here when a plugin saves them.",
+		noSecretsDetail: "Secrets appear here when a plugin saves them.",
 		inventoryLoading: "Loading saved secrets…",
 		inventoryFailed: "Saved secrets couldn't be listed.",
 		currentVault: "Current vault",
@@ -50,9 +50,9 @@ export const messages = secretsPlugin.messages({
 		rotate: "Rotate key",
 		resumeMigration: "Resume migration",
 		cancelMigration: "Cancel migration",
-		migrationPreparing: "A vault change is waiting to switch. Resume it or cancel it here.",
+		migrationPreparing: "A vault change didn't finish. Resume or cancel it.",
 		migrationTransferring:
-			"A vault change switched to the new vault before finishing. Resume it to re-encrypt the remaining secrets.",
+			"A vault change stopped after switching to the new vault. Resume it to re-encrypt the remaining secrets.",
 		migrationWorking: "Updating key storage…",
 		migrationFailed: "The vault change couldn't be completed. Review the current vault and try again.",
 		migrationComplete: "Migration complete",

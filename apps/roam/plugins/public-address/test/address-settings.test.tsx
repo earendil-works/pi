@@ -141,7 +141,7 @@ describe("the public address's Settings", () => {
 			return found;
 		});
 		await on.user.type(field, "not a host{Enter}");
-		await on.screen.findByText(/Not a host name/);
+		await on.screen.findByText(/Enter a host name of letters/);
 		assert.deepEqual(changes, []);
 		await on.user.clear(field);
 		await on.user.type(field, "https://B.Example/path{Enter}");
@@ -188,7 +188,7 @@ describe("the public address's Settings", () => {
 	it("warns about losing the current page and cancels without a write", async () => {
 		const { on, changes } = await opened();
 		await on.user.click(on.screen.getByRole("button", { name: `Change ${window.location.host}` }));
-		await on.screen.findByText(/page stops working once it changes/);
+		await on.screen.findByText(/stops working once the name changes/);
 		await on.user.click(on.screen.getByRole("button", { name: "Cancel" }));
 		await waitFor(() => assert.ok(document.querySelector("[data-public-address-change]") === null));
 		assert.deepEqual(changes, []);
@@ -218,10 +218,10 @@ describe("the public address's Settings", () => {
 		assert.ok(save.hasAttribute("data-disabled"));
 		await on.user.clear(field);
 		await on.user.type(field, "not a name{Enter}");
-		await on.screen.findByText(/Not a host name/);
+		await on.screen.findByText(/Enter a host name of letters/);
 		await on.user.clear(field);
 		await on.user.type(field, `${window.location.host}{Enter}`);
-		await on.screen.findByText("Already in the list.");
+		await on.screen.findByText("This host name is already in the list.");
 		assert.deepEqual(changes, []);
 		await on.user.clear(field);
 		await on.user.type(field, "https://B.example/x{Enter}");
@@ -253,7 +253,7 @@ describe("the public address's Settings", () => {
 
 	it("offers a reader too to sign in another device, a link at the page's origin", async () => {
 		const { on } = await opened(["read"]);
-		await on.screen.findByText("Sign in from another device");
+		await on.screen.findByText("Other devices");
 		await on.user.click(await on.screen.findByRole("button", { name: "Sign in another browser on this device" }));
 		await waitFor(() =>
 			assert.equal(

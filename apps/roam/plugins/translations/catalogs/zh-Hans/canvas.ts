@@ -14,11 +14,11 @@ export const catalog = {
 		tickWipe: "清空白板",
 		fullItems: (max: number) => `此白板已满：最多可容纳 ${formatNumber(max)} 个元素。请擦除一些元素后再添加。`,
 		fullPoints: (max: number) =>
-			`此白板无法再容纳更多笔画：所有笔画合计最多 ${formatNumber(max)} 个点。请擦除一些笔画后再绘制。`,
+			`此白板无法再容纳更多笔画（合计最多 ${formatNumber(max)} 个点）。请擦除一些笔画后再绘制。`,
 		fullText: (max: number) =>
-			`此白板无法再容纳更多文本：所有文本合计最多 ${formatNumber(max)} 个字符。请先缩短或擦除一些文本。`,
-		textTooLong: (max: number) => `一段文本最多 ${formatNumber(max)} 个字符。`,
-		notText: "只能更改文本的文字内容。",
+			`此白板无法再容纳更多文本（合计最多 ${formatNumber(max)} 个字符）。请先缩短或擦除一些文本。`,
+		textTooLong: (max: number) => `文本最多 ${formatNumber(max)} 个字符。`,
+		notText: "只有文本元素的文本可以更改。",
 		view: "白板",
 		board: "白板",
 		tools: "工具",
@@ -75,9 +75,9 @@ export const catalog = {
 		clearTitle: "清空此白板？",
 		clearText: "白板上的所有元素都将被删除，对所有人生效。",
 		clearAct: "清空",
-		empty: "用画笔绘制，或写一段文本。",
+		empty: "用画笔绘制，或添加文本。",
 		viewOnly: "你可以查看此白板，但不能在上面绘制。",
-		noSession: "白板上的选区会发送给白板所在会话的 Agent：此白板不在任何会话中。",
+		noSession: "此白板不在任何会话中，因此没有可接收选区的 Agent。",
 		mayNotSend: "你没有向此会话的 Agent 发送消息的权限。",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

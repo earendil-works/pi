@@ -7,7 +7,7 @@ import { harnessPlugin } from "./plugin.ts";
 /** The harness plugin's texts, by key. */
 export const messages = harnessPlugin.messages({
 	en: {
-		workEnded: "This session's work ended: it was archived or removed.",
+		workEnded: "This session was archived or deleted, so its work ended.",
 		// The heading a place's Settings groups every kind giving the agents tools under.
 		agentTools: "Agent tools",
 		// A tool switches kind's ticks and Settings (`toolSwitches`, `switchesPage`).
@@ -48,7 +48,7 @@ export const messages = harnessPlugin.messages({
 		placesShowThings: "Turn Inherit things on or off",
 		placesShowThingsLine: "Only where they are Admin.",
 		placesRoles: "See who has a role",
-		placesCandidates: "Find whom to give a role",
+		placesCandidates: "Find who to give a role to",
 		placesSetRole: "Give roles",
 		placesSetRoleLine:
 			"Only where they are Admin. Giving another session's agents a role elsewhere makes that session Private.",
@@ -56,11 +56,11 @@ export const messages = harnessPlugin.messages({
 		placesUnsetRole: "Set roles back to inherited",
 		placesSetPrivate: "Make places Private",
 		placesPreviewPrivate: "Preview Private",
-		placesPreviewPrivateLine: "Changes nothing.",
+		placesPreviewPrivateLine: "Shows the effects without changing anything.",
 		placesInvite: "Make invite links",
 		placesInviteLine: "Whoever opens one gets the role it gives.",
 		placesPreviewInvite: "Preview an invite",
-		placesPreviewInviteLine: "Changes nothing.",
+		placesPreviewInviteLine: "Shows the effects without changing anything.",
 		placesInvites: "List invite links",
 		placesInviteLink: "Show an invite link again",
 		placesRevokeInvite: "Revoke invite links",
@@ -69,12 +69,13 @@ export const messages = harnessPlugin.messages({
 		placesMakeGroup: "Make groups",
 		placesRenameGroup: "Rename groups",
 		placesRemoveGroup: "Delete groups",
-		placesRemoveGroupLine: "For good: their roles go, their members stay.",
+		placesRemoveGroupLine:
+			"This can't be undone. The roles given to the groups are removed; their members keep their own roles.",
 		placesAddMember: "Add group members",
 		placesRemoveMember: "Remove group members",
 		placesAsk: "Ask people questions",
 		placesAskElevation: "Ask for Admin",
-		placesAskElevationLine: "Nothing changes until an Admin approves, for as long as they choose.",
+		placesAskElevationLine: "Nothing changes until an Admin approves. The Admin chooses how long it lasts.",
 		placesDropElevation: "Give up Admin",
 		placesRequest: "Ask people to make a thing",
 		placesRequestSchema: "Check request fields",
@@ -85,10 +86,11 @@ export const messages = harnessPlugin.messages({
 		codemodeHidden: "Disabled here: agents here and below get no code mode.",
 		tickCodemodeRead: "See whether code mode is on",
 		tickCodemodeUse: "Use code mode when it is on",
-		tickCodemodeEdit: "Switch code mode and change its budget",
+		tickCodemodeEdit: "Turn code mode on or off and change its output limit",
 		codemodeNote: "Agents write scripts to use several tools in one step and return only the results they need.",
 		codemodeSwitch: "Use tools in scripts",
-		codemodeSwitchLine: "Most tools require code mode. Turn it off to keep only tools agents can call directly.",
+		codemodeSwitchLine:
+			"Most tools can only be used in scripts. When this is off, agents keep only the tools they call directly.",
 		codemodeBudget: "Default output limit",
 		codemodeBudgetLine: "Agents can request a different limit for each script.",
 		tokens: (count: number) => `${formatNumber(count)} tokens`,
@@ -135,10 +137,10 @@ export const messages = harnessPlugin.messages({
 		cardTookPluginRole: (role: string) => `Took the plugin role ${role}`,
 		cardTookAPluginRole: "Took a plugin role",
 		cardMadePrivate: "Made a place Private",
-		cardOpenedPlace: "Opened a place",
-		cardChangingPrivate: "Changing Private",
+		cardOpenedPlace: "Made a place no longer Private",
+		cardChangingPrivate: "Changing privacy",
 		cardChangedPrivate: (count: number, place: "first" | "later") =>
-			`${place === "first" ? "Changed" : "changed"} Private${count === 1 ? "" : ` ${formatNumber(count)} times`}`,
+			`${place === "first" ? "Changed" : "changed"} privacy${count === 1 ? "" : ` ${formatNumber(count)} times`}`,
 		cardMadeInvite: "Made an invite link",
 		cardMadeNamedInvite: (name: string) => `Made the invite link “${name}”`,
 		cardMakingInvite: "Making an invite link",

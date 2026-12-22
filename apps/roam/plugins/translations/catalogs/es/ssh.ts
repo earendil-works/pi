@@ -25,7 +25,7 @@ export const catalog = {
 		signInSystem: "Configuración SSH de este equipo",
 		password: "Contraseña",
 		passwordSaved: "Contraseña guardada.",
-		passwordEntered: "Contraseña introducida: se conservará al guardar.",
+		passwordEntered: "Contraseña introducida. Pi la almacena al guardar.",
 		passwordHint: "Se guarda en el almacén de Pi; no se vuelve a mostrar.",
 		replacePassword: "Reemplazar contraseña",
 		publicKey: "Clave pública",
@@ -41,9 +41,10 @@ export const catalog = {
 		keyFacts: (type: string, fingerprint: string) => `${type} · ${fingerprint}`,
 		identityFile: "Archivo de identidad",
 		identityFileHint:
-			"Un archivo de clave privada en este equipo; vacío: los valores predeterminados de ssh, el agente y ~/.ssh/config.",
+			"Un archivo de clave privada en este equipo. Déjalo vacío para usar los valores predeterminados de ssh, ssh-agent y ~/.ssh/config.",
 		hostKey: "Clave del host",
-		noHostKeyYet: "Aún no hay ninguna clave del host de confianza: «Probar conexión» la solicita.",
+		noHostKeyYet:
+			"Aún no hay ninguna clave del host de confianza. Prueba la conexión para ver la clave del host y confiar en ella.",
 		checkAgain: "Volver a comprobar",
 		status: "Estado",
 		ready: "Listo",
@@ -62,8 +63,9 @@ export const catalog = {
 		milliseconds: (ms: string) => `${ms} ms`,
 		trust: "Confiar en esta clave",
 		trustNew: "Confiar en la nueva clave",
-		keyNew: "Primer contacto. Compara esta huella digital con la del propio host antes de confiar en ella:",
-		keyKnown: "Primer contacto para Pi; coincide con tu ~/.ssh/known_hosts:",
+		keyNew:
+			"Pi no se ha conectado antes a este host. Compara esta huella digital con la del propio host antes de confiar en ella:",
+		keyKnown: "Pi no se ha conectado antes a este host, pero la clave coincide con tu ~/.ssh/known_hosts:",
 		keyTrusted: "Coincide con la clave de confianza.",
 		keyChanged: (trusted: string, presented: string) =>
 			`La clave del host cambió: Pi confía en ${trusted} y ahora el host presenta ${presented}. Podría ser un ataque; confía en la nueva clave solo si sabes por qué cambió.`,
@@ -73,7 +75,7 @@ export const catalog = {
 		saveAnyway: "Guardar de todos modos",
 		saveAnywayHint: "La prueba no salió bien. Guarda de todos modos para añadir un host que ahora está desconectado.",
 		installAtTest:
-			"La clave de Pi se instala con la contraseña al probar la conexión: pruébala antes de guardar o desactiva la instalación.",
+			"Pi instala su clave con la contraseña al probar la conexión. Prueba antes de guardar o desactiva «Instalarla con la contraseña».",
 		draftUnavailable: "«Probar conexión» no está disponible para ti aquí.",
 		nameFrom: (user: string, host: string) => `${user}@${host}`,
 		scanAgain: "El host cambió: prueba la conexión y confía en su clave antes de guardar.",
@@ -81,10 +83,9 @@ export const catalog = {
 		noEdit: "No puedes cambiar este host SSH.",
 		systemOwnerOnly:
 			"Solo un propietario puede usar la configuración SSH de este equipo; elige otra forma de iniciar sesión.",
-		noPasswordHere:
-			"Este servidor no puede iniciar sesión con contraseña (el OpenSSH de Windows no mantiene conexiones maestras).",
+		noPasswordHere: "Pi no puede iniciar sesión con contraseña en Windows. Elige otra forma de iniciar sesión.",
 		notAgent: "Solo el agente de una sesión que trabaje en este equipo puede conectarse a él.",
-		staleHandle: "Este secreto ya no está disponible (ya se usó o caducó). Vuelve a introducirlo.",
+		staleHandle: "Esta contraseña o clave ya no está disponible. Vuelve a introducirla.",
 		badKey: "No es una clave privada que Pi pueda usar, o la frase de contraseña es incorrecta.",
 		noSuchHost: "Ese host no existe: comprueba el nombre de host.",
 		refused:
@@ -92,31 +93,31 @@ export const catalog = {
 		timedOut:
 			"El host no respondió a tiempo: comprueba que esté encendido y que se pueda acceder a él desde este equipo.",
 		unreachable: "No se puede acceder al host desde este equipo: comprueba la red y el nombre de host.",
-		throughProxy: "Accesible a través de un proxy: se comprueba al iniciar sesión.",
+		throughProxy: "Accesible a través de un proxy. El inicio de sesión comprueba la conexión.",
 		hostKeyUnknown: "La clave del host aún no es de confianza: prueba la conexión y confía en ella.",
 		hostKeyChanged:
 			"La clave del host cambió desde que se confió en ella: prueba la conexión y confía en la nueva clave solo si sabes por qué cambió.",
 		signInRefused: (methods: string) =>
 			`No se pudo iniciar sesión en el host: comprueba el usuario y la contraseña o la clave. El host ofrece: ${methods}.`,
-		noDaemon: (system: string) =>
-			`Pi no puede ejecutarse en el sistema de este host (${system}): este Pi no tiene un daemon pi-env para él.`,
+		noDaemon: (system: string) => `Pi no puede ejecutarse en el sistema de este host (${system}).`,
 		noAgent:
 			"ssh-agent no está disponible en este equipo y una clave lo necesita: instala el ssh-agent de OpenSSH o inicia sesión con una contraseña.",
-		connectFailed: "No se pudo conectar con el host: los detalles muestran lo que informó ssh.",
-		backgrounded: "ssh pasó a segundo plano en lugar de mantener la conexión: vuelve a probar.",
+		connectFailed: "No se pudo conectar con el host. Los detalles muestran lo que informó ssh.",
+		backgrounded: "ssh no mantuvo la conexión abierta. Vuelve a probar.",
 		needsJump:
-			"La configuración SSH de este equipo se conecta al host a través de un host de salto o un proxy: solo un propietario puede usarlo, iniciando sesión con la configuración SSH de este equipo.",
+			"Este host se alcanza a través de un host de salto o un proxy. Solo un propietario puede conectarse a él, iniciando sesión con «Configuración SSH de este equipo».",
 		credentialsAgain:
-			"Un nuevo host, puerto o clave del host requiere de nuevo la contraseña o la clave: introdúcela junto con el cambio.",
+			"Cambiaste el host, el puerto o la clave del host. Vuelve a introducir la contraseña o la clave.",
 		savedElsewhere:
-			"La contraseña o la clave guardada solo se prueba en el host y el puerto guardados: guarda la nueva dirección con una nueva contraseña o clave, o introduce una para probar.",
-		tooManyStaged: "Hay demasiados secretos en espera: crea o guarda primero, o espera unos minutos.",
+			"La contraseña o la clave guardada solo se usa con el host, el puerto y la clave del host guardados. Vuelve a introducirla para probar este cambio.",
+		tooManyStaged:
+			"Hay demasiadas contraseñas y claves esperando a guardarse. Guarda primero o vuelve a intentarlo en unos minutos.",
 		refusedBefore:
 			"El inicio de sesión en el host de esta forma ya falló antes: Pi no lo volverá a intentar hasta que cambien la contraseña, la clave o la dirección.",
 		details: "Detalles",
-		duplicateKeyType: "Dos claves de confianza del mismo tipo: confía en las claves que presenta ahora el host.",
+		duplicateKeyType:
+			"Pi confía en dos claves del mismo tipo para este host. Prueba la conexión y confía en las claves que presenta ahora el host.",
 		testTimedOut: "La prueba tardó demasiado y se detuvo: vuelve a probar.",
-		notOnWindows:
-			"Los hosts SSH aún no están disponibles en Windows: Pi Roam para Windows está en desarrollo (ERNDL-1059).",
+		notOnWindows: "Los hosts SSH aún no están disponibles en Windows.",
 	} satisfies Partial<MessagesOf<typeof messages>>,
 } satisfies Translation;

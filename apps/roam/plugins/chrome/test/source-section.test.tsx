@@ -78,7 +78,7 @@ describe("the Plugins page's plugin sources", () => {
 			"npm:@acme/polls",
 			"1.2.0",
 			"Added here",
-			"follows its source",
+			"Follows its source",
 			"Also from this source: acme.stats",
 			"Update available: 1.3.0",
 		])
@@ -136,7 +136,7 @@ describe("the Plugins page's plugin sources", () => {
 		await page.user.click(await found('[data-chrome-source-act="remove"]'));
 		const confirm = await found('[data-chrome-source-remove-confirm="npm:@acme/polls"]');
 		assert.ok(confirm.textContent?.includes("Remove npm:@acme/polls?"));
-		assert.ok(confirm.textContent?.includes("Its plugins stop (acme.polls and acme.stats); their data stays."));
+		assert.ok(confirm.textContent?.includes("Its plugins (acme.polls and acme.stats) stop. Their data is kept."));
 		await page.user.click(await found("[data-things-confirm-go]"));
 		await waitFor(() =>
 			assert.deepEqual(stand.calls.at(-1), { method: "removeSource", args: { source: "npm:@acme/polls" } }),
@@ -160,7 +160,7 @@ describe("the Plugins page's plugin sources", () => {
 		]);
 		const section = await sectionOf("npm-acmepolls-aaaaaaaaaaaaa/polls");
 		await waitFor(() => assert.ok(section.textContent?.includes(`Listed in ${file} · also added here`)));
-		assert.ok(section.textContent?.includes("pinned"));
+		assert.ok(section.textContent?.includes("Pinned"));
 		assert.ok(document.querySelector('[data-chrome-source-act="remove"]') === null, "the file's to edit");
 		stand.sources.set([
 			sourceRow("npm:@acme/polls", ["acme.polls", "acme.stats"], {
@@ -225,7 +225,7 @@ describe("the Plugins page's plugin sources", () => {
 			assert.ok(
 				document
 					.querySelector("[data-chrome-source-whats-new]")
-					?.textContent?.includes("Earlier versions aren't marked in its changelog."),
+					?.textContent?.includes("The changelog has no entry for the earlier version, so all of it is shown."),
 			),
 		);
 		assert.deepEqual(page.errors, []);

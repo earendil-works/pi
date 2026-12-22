@@ -180,7 +180,7 @@ const CODING_CALLS: readonly Listed[] = [
 ];
 
 /** What isn't kept of a call over without its output. */
-const NOT_KEPT = "This call's output isn't kept after it ends.";
+const NOT_KEPT = "Output isn't kept after this step ends.";
 
 describe("code mode's step in the steps view", () => {
 	for (const viewport of [DESKTOP, PHONE]) {

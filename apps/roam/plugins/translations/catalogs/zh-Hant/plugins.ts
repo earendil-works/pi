@@ -9,15 +9,15 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.agent-to-agent": {
 			title: "Agent 間通訊",
 			description:
-				"工作階段的主 Agent 可傳訊息給其 Agent 網路中其他工作階段的 Agent、向它們提問及停止它們，並回覆傳訊息給它的 Agent。",
+				"讓工作階段的主 Agent 傳訊息給其 Agent 網路中其他工作階段的 Agent、向它們提問或將其停止，並回覆傳訊息給它的 Agent。",
 		},
 		"pi.auth": {
 			title: "登入方式",
-			description: "與外部服務的登入流程：登入嘗試及其表單，以及 Pi 自己的回呼網址所接收的瀏覽器導回。",
+			description: "登入模型供應商、MCP 伺服器和 Radius 等外部服務：登入表單，以及從瀏覽器返回 Pi。",
 		},
 		"pi.backup": {
 			title: "備份",
-			description: "備份目標、上傳與還原，以及還原時會沿用到還原後 Pi 上的內容。",
+			description: "將此 Pi 的工作階段和資料備份到它某台機器上的資料夾或 Radius，並可從備份還原新的 Pi。",
 		},
 		"pi.canvas": {
 			title: "畫布",
@@ -25,7 +25,7 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.chrome": {
 			title: "頁面框架",
-			description: "頁面的框架：應用程式切換器與圖塊、外掛程式頁面、使用者的設定、外觀與語言。",
+			description: "應用程式切換器與圖塊、外掛程式頁面，以及每位使用者自己的設定，例如外觀與語言。",
 		},
 		"pi.coding": {
 			title: "程式設計",
@@ -37,7 +37,8 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.control": {
 			title: "外掛程式",
-			description: "擁有者的外掛程式檢視：外掛程式的狀態、套用與重新啟動，供使用者和 Agent 使用。",
+			description:
+				"讓擁有者和 Agent 查看每個外掛程式的狀態、從 npm、Git 或資料夾新增外掛程式、套用變更並重新啟動 Pi。",
 		},
 		"pi.context": {
 			title: "Context 工具",
@@ -46,7 +47,7 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.debug": {
 			title: "工作階段資訊",
 			description:
-				"工作階段資訊：用於除錯的工作階段檢視，包含其對話、解析後的提示詞與工具、每次執行的追蹤、其 Durable 任務與文件，以及其儲存位置。",
+				"用於除錯的工作階段檢視：其對話、解析後的提示詞與工具、每次執行的追蹤、其 Durable 任務與文件，以及其儲存位置。",
 		},
 		"pi.docs": {
 			title: "說明文件",
@@ -54,7 +55,7 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.environments": {
 			title: "機器",
-			description: "機器介面、這部裝置與機器規則、機器連線，以及從機器發出的 HTTP 請求。",
+			description: "工作階段運作所在的機器（包括這部裝置）：誰可以使用機器、機器連線，以及從機器發出的 HTTP 請求。",
 		},
 		"pi.files": {
 			title: "檔案",
@@ -62,12 +63,11 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.harness": {
 			title: "Agent 框架",
-			description: "Agent 在工作階段背景工作程序上的執行環境：各類型的工具與元件，以及 Agent 的項目工具。",
+			description: "執行工作階段的 Agent 並為其提供工具：各類型新增的工具，以及處理項目和位置的工具。",
 		},
 		"pi.home": {
 			title: "首頁",
-			description:
-				"首頁應用程式：Pi Roam 簡介、新 Pi 的首次執行（在全域的項目旁選擇模型供應商），以及再次造訪時的首頁（應用程式、全域的項目、模型）。",
+			description: "首頁應用程式：在新 Pi 上播放 Pi Roam 簡介並選擇模型供應商；之後顯示應用程式、全域的項目和模型。",
 		},
 		"pi.host-bridge": {
 			title: "桌面應用程式橋接",
@@ -83,7 +83,7 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.markdown-documents": {
 			title: "Markdown 文件",
-			description: "Agent 和使用者撰寫的 Markdown 文件，保留每個版本，並可將意見傳送給工作階段的 Agent。",
+			description: "Agent 和使用者即時共同編輯的 Markdown 文件，並可將意見傳送給工作階段的 Agent。",
 		},
 		"pi.mcp": {
 			title: "MCP 伺服器",
@@ -100,15 +100,16 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.onboarding": {
 			title: "打造您的 Pi",
 			description:
-				"為擁有者導覽您實際的 Pi：全域的項目、工作階段及其 Agent、它能做出什麼，以及手機上的 Pi。可從「首頁」或「程式設計」中的新工作階段，透過「帶我看看」開啟。",
+				"為擁有者導覽您的 Pi：全域的項目、工作階段及其 Agent、Agent 能做出什麼，以及手機上的 Pi。可從「首頁」上的導覽圖塊開始，或在「程式設計」的新工作階段中透過「帶我看看」開始。",
 		},
 		"pi.ports": {
 			title: "連接埠轉送",
-			description: "連接埠轉送：讓機器某個連接埠上的程式擁有專屬網址，可設為私人或公開。",
+			description: "讓在機器某個連接埠上監聽的程式擁有專屬網址，可設為私人或公開。",
 		},
 		"pi.preferences": {
 			title: "偏好設定",
-			description: "具版本的個人設定值、其控制項，以及外掛程式在使用者設定中新增的區段。",
+			description:
+				"每位使用者自己的設定，例如佈景主題和語言，會跟著使用者到其登入的每個瀏覽器。外掛程式可以新增更多設定。",
 		},
 		"pi.prompt": {
 			title: "提示詞",
@@ -116,7 +117,7 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.providers": {
 			title: "模型供應商",
-			description: "模型供應商介面及其類型，以及登入資訊的來源。",
+			description: "使用訂閱或 API 金鑰讓 Pi 登入供應商的模型，或將其連線到任意網址上的相容端點。",
 		},
 		"pi.public-address": {
 			title: "公開網址",
@@ -152,15 +153,15 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.ssh": {
 			title: "SSH 主機",
-			description: "作為機器的 SSH 主機：其連線、金鑰，以及擁有者的 ssh 別名。",
+			description: "作為機器的 SSH 主機：其連線、金鑰，以及擁有者的 SSH 別名。",
 		},
 		"pi.subagents": {
 			title: "子 Agent",
-			description: "工作階段的 Agent 啟動的子 Agent、它們在對話紀錄中的卡片，以及切換至子 Agent。",
+			description: "工作階段的 Agent 啟動的子 Agent：它們在對話紀錄中的卡片，以及切換至子 Agent 的對話。",
 		},
 		"pi.git": {
 			title: "Git",
-			description: "用於版本控制審查的 Git 存放庫：分支自離開預設分支以來的提交、未提交的變更，以及它們的差異。",
+			description: "為「變更」窗格讀取 Git 存放庫：分支自離開預設分支以來的提交、未提交的變更，以及它們的差異。",
 		},
 		"pi.terminals": {
 			title: "終端機",
@@ -168,7 +169,7 @@ export const pluginTexts: PluginTextsEntry = {
 		},
 		"pi.things": {
 			title: "工作區",
-			description: "項目層的頁面：設定、共用，新增、邀請、管理與移動的對話方塊，以及使用者與群組。",
+			description: "工作區與項目的設定和共用，新增、邀請、管理與移動的對話方塊，以及使用者與群組。",
 		},
 		"pi.tools": {
 			title: "程式設計工具",
@@ -181,7 +182,7 @@ export const pluginTexts: PluginTextsEntry = {
 		"pi.vcs": {
 			title: "版本控制",
 			description:
-				"以審查形式呈現工作階段的變更：從基礎分支到工作副本的堆疊、差異，以及使用者與 Agent 之間的意見。後端（Git）由其他外掛程式提供。",
+				"以審查形式呈現工作階段的變更：從基礎分支到工作副本的堆疊、差異，以及使用者與 Agent 之間的意見。Git 等後端由其他外掛程式提供。",
 		},
 		"pi.translations": {
 			title: "翻譯",

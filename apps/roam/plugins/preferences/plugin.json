@@ -2,6 +2,6 @@
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "pi.preferences",
 	"title": "Preferences",
-	"description": "Versioned personal values, their controls, and the sections plugins add to a person's settings.",
+	"description": "Each person's own settings, such as theme and language, which follow them to every browser they sign in on. Plugins can add more.",
 	"icon": "settings"
 }
