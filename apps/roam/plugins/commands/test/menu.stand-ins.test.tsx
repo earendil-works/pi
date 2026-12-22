@@ -6,7 +6,7 @@
 // }` answer keeps the menu open on that page, titled in the field by the row picked, a page's choice going deeper,
 // Backspace in the empty field back up and from the bottom to the root page, a chip's press back to below it; a control
 // opens the menu on a titled page (`useOpenCommandMenu`), whose own chip Backspace takes away first and whose continues
-// set the query and keep the menu open; a page's own chips go in the order their callers are drawn, a press on one
+// set the query and keep the menu open, Backspace on its page's chip closing the menu (nothing below it); a page's own chips go in the order their callers are drawn, a press on one
 // taking it and those after it away, the last first; a handler's page from a key opens the menu on it, untitled; mod+K
 // pressed again, Escape and Back close it whole; a view that draws its handlers after the menu opened fills its rows
 // in; a typed query ranks the commands by their best score of title and search terms, a title's match before a term's,
@@ -637,7 +637,7 @@ describe("the command menu", () => {
 		assert.deepEqual(ran, []);
 	});
 
-	it("opens on a control's titled page; its own chip goes first, its continues keep the menu open", async () => {
+	it("opens on a control's titled page; its own chip goes first, its continues keep the menu open, up from it closes", async () => {
 		const at = await opened();
 		await at.user.click(document.querySelector<HTMLElement>("[data-opener]")!);
 		await row("Go on");
@@ -650,9 +650,7 @@ describe("the command menu", () => {
 		await row("Unscoped");
 		assert.deepEqual(chips(), ["page:Pick a thing"], "the page's own chip went first");
 		await at.user.keyboard("{Backspace}");
-		await row("Ask");
-		assert.deepEqual(chips(), [], "up from the bottom page: the root page");
-		await at.user.keyboard("{Escape}");
+		// The menu opened on this page: nothing below it, so up from it closes the menu, never the root page.
 		await waitFor(menuGone);
 		await at.user.click(document.querySelector<HTMLElement>("[data-opener]")!);
 		await at.user.click(await row("Both"));

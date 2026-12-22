@@ -30,7 +30,6 @@ export const catalog = {
 		errorText: (text: string) => `${text}`,
 		noProject: "프로젝트 없음",
 		newProject: "새 프로젝트…",
-		chooseAFolder: "폴더 선택…",
 		sessionName: "세션",
 		cantStartHere: "여기서는 세션을 시작할 수 없습니다.",
 		cantStartTitle: "여기서는 세션을 시작할 수 없습니다",

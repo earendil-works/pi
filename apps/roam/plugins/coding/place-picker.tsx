@@ -2,9 +2,12 @@
 // words instead) and opens the command menu on the place page, as the folder pill opens the location page: the places
 // at and below the rail's root where the person may make a session, Global named "No project" there, the chosen one
 // checked, found by the menu's words; then "New project…" where the person may make a project at the root (its make
-// form in the add sheet once the menu closed, the project made chosen at once); then, for a holder that lets the person
-// pick a folder without a project, "Choose a folder…", going on to the location page (Backspace back up). The places
-// are held only while the page shows. Read only while the commands plugin is off (no menu to open): the words alone.
+// form in the add sheet once the menu closed, the project made chosen at once). For a holder that lets the person pick
+// a folder without a project, the chosen project is a chip in the field, and taking it away (Backspace in the empty
+// field) means no project: the page becomes the location page at the root, a "No project" chip in the field, as "No
+// project" picked does; taking that chip away lists the places again, no chip. A project is a folder to people, so
+// removing it asks for the folder at once; a scratch folder is the location page's first row there. The places are
+// held only while the page shows. Read only while the commands plugin is off (no menu to open): the words alone.
 
 import { Button } from "@earendil-works/elanor-react";
 import { type KindName, mayMake, Pi, type WorkspaceId } from "@earendil-works/pi-roam/v1";
@@ -14,7 +17,6 @@ import {
 	AddIcon,
 	AddThing,
 	CheckIcon,
-	FolderIcon,
 	KeyboardArrowDownIcon,
 	useKindIcon,
 	useMessages,
@@ -26,6 +28,8 @@ import {
 import {
 	CommandGroup,
 	CommandItem,
+	useCommandMenuChip,
+	useCommandMenuInput,
 	useCommandMenuQuery,
 	useOpenCommandMenu,
 } from "@earendil-works/pi-roam/v1/web/commands";
@@ -40,8 +44,8 @@ const INFO = ["info"] as const;
 
 /**
  * The picker (see the file's head): `value` the chosen place, `root` the top of the list; `label` the trigger's words in
- * the place's stead (none: its icon and name); `folder` given, the page ends with "Choose a folder…", its location page
- * over that choice.
+ * the place's stead (none: its icon and name); `folder` given, no project is a folder picked on the location page over
+ * that choice.
  */
 export function PlacePicker({
 	root,
@@ -142,9 +146,15 @@ type Place = {
 const MAKES = ["makes"] as const;
 
 /**
+ * What the place page shows: the places with the chosen project as a chip (`current`), the places with no chip once
+ * a chip was taken away (`choosing`), or the location page for no project (`folder`).
+ */
+type Shown = { readonly kind: "current" } | { readonly kind: "choosing" } | { readonly kind: "folder" };
+
+/**
  * The place page (see the file's head): the places at and below `root` matching the menu's words, `value` checked, a
- * pick handed to `onPick`; "New project…" calling `onNewProject` where the person may make one at the root; "Choose a
- * folder…" with `folder`.
+ * pick handed to `onPick`; "New project…" calling `onNewProject` where the person may make one at the root; with
+ * `folder`, no project goes on to its location page.
  */
 function PlacePage({
 	root,
@@ -165,6 +175,25 @@ function PlacePage({
 	const newProject = top.kind === "ready" && mayMake(top.held.data.makes, Project);
 	const iconOf = useKindIcon();
 	const query = useCommandMenuQuery();
+	const input = useCommandMenuInput();
+	const [shown, setShown] = useState<Shown>(CURRENT);
+	const toFolder = () => {
+		setShown(FOLDER);
+		input.setQuery("");
+	};
+	// The chosen project, a chip only where no project means a folder: at Global there is no project to take away.
+	const chosen =
+		folder === undefined || places.kind !== "ready"
+			? undefined
+			: places.rows.find((place) => place.workspace === value && place.kind !== Pi.name);
+	useCommandMenuChip(
+		shown.kind === "folder"
+			? { label: t("noProject"), onRemove: () => setShown(CHOOSING) }
+			: shown.kind === "current" && chosen !== undefined
+				? { label: chosen.name, onRemove: toFolder }
+				: undefined,
+	);
+	if (shown.kind === "folder" && folder !== undefined) return <LocationPage {...folder} />;
 	switch (places.kind) {
 		case "loading":
 			return null;
@@ -174,37 +203,47 @@ function PlacePage({
 			return <CommandGroup title={messages.message("errorText", places.error)}>{null}</CommandGroup>;
 	}
 	// Those the words match, best first, else in the list's order (the root first, the rest by path and name).
-	const shown = places.rows
+	const matching = places.rows
 		.map((place) => ({ place, score: rankLabel(query, place.text) }))
 		.filter(({ score }) => score > 0)
 		.sort((a, b) => b.score - a.score)
 		.map(({ place }) => place);
 	const makeTitle = t("newProject");
-	const folderTitle = t("chooseAFolder");
 	return (
 		<CommandGroup title={messages.message("whereTitle")}>
-			{shown.map((place) => (
-				<CommandItem
-					hint={place.hint}
-					icon={place.workspace === value ? CheckIcon : iconOf(place.kind)}
-					key={place.workspace}
-					onPick={() => onPick(place.workspace)}
-					title={place.name}
-				/>
-			))}
+			{matching.map((place) => {
+				const icon = place.workspace === value ? CheckIcon : iconOf(place.kind);
+				// No project with a folder to pick goes on to the location page; else it is Global, picked.
+				return place.kind === Pi.name && folder !== undefined ? (
+					<CommandItem
+						hint={place.hint}
+						icon={icon}
+						key={place.workspace}
+						onContinue={toFolder}
+						title={place.name}
+					/>
+				) : (
+					<CommandItem
+						hint={place.hint}
+						icon={icon}
+						key={place.workspace}
+						onPick={() => onPick(place.workspace)}
+						title={place.name}
+					/>
+				);
+			})}
 			{newProject && rankLabel(query, makeTitle) > 0 ? (
 				<CommandItem icon={AddIcon} onPick={onNewProject} title={makeTitle} />
 			) : null}
-			{folder === undefined || rankLabel(query, folderTitle) === 0 ? null : (
-				<CommandItem
-					icon={FolderIcon}
-					onPick={() => ({ page: <LocationPage {...folder} /> })}
-					title={folderTitle}
-				/>
-			)}
 		</CommandGroup>
 	);
 }
+
+const CURRENT: Shown = { kind: "current" };
+
+const CHOOSING: Shown = { kind: "choosing" };
+
+const FOLDER: Shown = { kind: "folder" };
 
 /** What `makes` asks the places of: where a session may be made. */
 const MAKES_SESSION = { makes: SessionWorkspace } as const;

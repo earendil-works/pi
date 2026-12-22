@@ -11,8 +11,8 @@
 // reads the query with `useCommandMenuQuery`, sets it with `useCommandMenuInput` (a continue: a folder's path to list
 // its subfolders) and adds chips of its own with `useCommandMenuChip`. The field starts with a chip per page of the
 // stack (its title, the row picked to open it), then the top page's own chips; Backspace in the empty field takes the
-// last chip away (the page's last own, else the page: up one), a chip's press takes it and those after it away, and
-// Tab on a row that goes on (`onContinue`) runs that. Escape and Back close the menu whole (one sheet).
+// last chip away (the page's last own, else the page: up one, closing a menu opened on that page), a chip's press
+// takes it and those after it away, and Tab on a row that goes on (`onContinue`) runs that. Escape and Back close the menu whole (one sheet).
 // Each command's ⋯ offers "Change keys…" to open Keyboard shortcuts on that command (`openKeysFor`).
 
 import { Autocomplete } from "@base-ui/react/autocomplete";
@@ -88,7 +88,7 @@ export type CommandMenuViewProps = {
 	readonly focused: Element | null;
 	readonly stack: readonly MenuEntry[];
 	readonly pick: MenuPick["pick"];
-	/** Keeps the stack's first `depth` pages, the root page for none: a chip taken away. */
+	/** Keeps the stack's first `depth` pages, the root page for none (the menu closed if it opened on a page). */
 	readonly back: (depth: number) => void;
 	/** Closes the menu whole. */
 	readonly close: () => void;

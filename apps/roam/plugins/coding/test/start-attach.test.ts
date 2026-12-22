@@ -173,6 +173,8 @@ describe("files attached on the start screen", { skip: BROWSER_SKIP }, () => {
 			await browser.click("[data-coding-where]");
 			await browser.settled(commandRow("No project"));
 			await browser.click(commandRow("No project"));
+			await browser.settled(commandRow("Scratch folder"));
+			await browser.click(commandRow("Scratch folder"));
 			// No project, a scratch folder: Where's trigger says "without a project", no pill of its own.
 			await browser.wait(`${q(`[data-coding-where="${w.pi}"] [data-coding-start-scratch]`)} !== null`);
 			await browser.settled(FIELD);

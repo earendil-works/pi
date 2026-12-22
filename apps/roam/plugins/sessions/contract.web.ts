@@ -228,8 +228,8 @@ export type LocationPageProps = {
 
 /**
  * The command menu's location page over the start screen's location choice (`location-page.tsx`), for a control that
- * opens the menu on it itself (`useOpenCommandMenu`): the start screen's Where list, whose "Choose a folder…" stands
- * where no folder pill shows. The same page `LocationPicker`'s press and Change location… open; a pick hands the choice
+ * opens the menu on it itself (`useOpenCommandMenu`): the start screen's Where list, which goes on to it for no
+ * project. The same page `LocationPicker`'s press and Change location… open; a pick hands the choice
  * to `onChange` and closes the menu.
  */
 export const LocationPage = sessionsWeb.component<LocationPageProps>("location-page");

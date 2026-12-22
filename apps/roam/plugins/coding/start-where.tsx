@@ -5,10 +5,10 @@
 // (or another place): "Work on <place>", and while it works in the place's own default folder a quiet "Change folder"
 // beside it (the default its tooltip); once another folder is picked, "Work on <place> in <folder>", the folder a
 // pill of its own. The location page opened from either (and Change location… in the command menu) offers the
-// place's own folder first, the way back to it. Where's pill opens its place page, which offers "Choose a folder…" in every state: a folder instead
-// of a project, at Global. A × follows once either differs from where the screen starts over (the rail's root, the
-// location its Defaults give), putting both back, as "No project" on Where's page does. Each shape is one message with
-// the pills as its slots (`/v1/web`'s `slot`), so each language orders its words around them.
+// place's own folder first, the way back to it. Where's pill opens its place page, where taking the project's chip away
+// (or "No project") goes on to the location page: a folder instead of a project, at Global. A × follows once either
+// differs from where the screen starts over (the rail's root, the location its Defaults give), putting both back. Each
+// shape is one message with the pills as its slots (`/v1/web`'s `slot`), so each language orders its words around them.
 
 import { Button, IconButton, Tooltip } from "@earendil-works/elanor-react";
 import { Pi, type WorkspaceId } from "@earendil-works/pi-roam/v1";
@@ -93,7 +93,7 @@ export function StartWhere({
 				<CloseIcon />
 			</IconButton>
 		);
-	// Where's page offers a folder instead of a project, at the rail's root, while the location can be picked.
+	// Where's page goes on to a folder instead of a project, at the rail's root, while the location can be picked.
 	const folder =
 		location === undefined ? undefined : { workspace: root, value: location.value, onChange: picks.onFolder };
 	const info = held.kind === "ready" ? held.held.data.info : undefined;

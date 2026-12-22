@@ -7,8 +7,8 @@
 // (`useOpenCommandMenu`), each opening the menu on that page, or, open, showing it on top. A pick closes the menu's
 // sheet and, once that close landed, gives the focus back to where it was and runs it (`runCommand`, the base's one
 // invocation boundary: a throw is a failure too), so what the handler opens or writes stays; an answer with `page`
-// opens the menu again on that page above the one picked from, titled by the row picked, so Backspace goes back up. A
-// command that failed, from a key or a pick, shows as a notice (`failure-notices.tsx`).
+// opens the menu again on that page above the one picked from, titled by the row picked, so Backspace goes back up; up
+// from a page the menu opened on closes it. A command that failed, from a key or a pick, shows as a notice (`failure-notices.tsx`).
 
 import { type CommandResult, useCommand, useSheet } from "@earendil-works/pi-roam/v1/web";
 import { runCommand } from "@earendil-works/pi-roam/v1/web/kit";
@@ -107,12 +107,16 @@ export function MenuHold({ channel }: { readonly channel: MenuChannel }) {
 			failed: fail,
 		});
 	}, [picked, menu, show, fail]);
+	// A menu opened on a page (a control's, a key's handler's) has nothing below that page: going up from it closes the
+	// menu, never landing on the root page's commands, which the person never asked for.
 	const back = useCallback(
-		(depth: number) =>
+		(depth: number) => {
+			if (depth === 0 && menu?.stack[0]?.kind === "page") return sheet.close();
 			setMenu((open) =>
 				open === undefined ? open : { ...open, stack: depth === 0 ? [ROOT] : open.stack.slice(0, depth) },
-			),
-		[],
+			);
+		},
+		[menu, sheet],
 	);
 	const close = useCallback(() => sheet.close(), [sheet]);
 	return (

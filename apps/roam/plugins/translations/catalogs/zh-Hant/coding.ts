@@ -31,7 +31,6 @@ export const catalog = {
 		errorText: (text: string) => `${text}`,
 		noProject: "無專案",
 		newProject: "新增專案…",
-		chooseAFolder: "選擇資料夾…",
 		sessionName: "工作階段",
 		cantStartHere: "無法在此開始工作階段。",
 		cantStartTitle: "您無法在此開始工作階段",

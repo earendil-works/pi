@@ -1,13 +1,14 @@
 // The start screen's Where (`place-picker.tsx`) in a browser, at both widths: its trigger opens the command menu on the
 // place page (Global named "No project", the projects, New project…), a pick naming the place, Where's × putting no
-// project back; with no project the trigger says "without a project" while the session gets a scratch folder, and the
-// page ends with Choose a folder…, going on to the location page: a pick shows in the trigger as the folder's words,
-// the × puts the scratch folder back. Its list, search and pick on page stand-ins: `place-picker.stand-ins.test.tsx`.
+// project back; with no project the trigger says "without a project" while the session gets a scratch folder. At a
+// project its chip in the menu's field, taken away, goes on to the location page ("No project" its chip), as the No
+// project row does: a folder picked shows in the trigger as the folder's words, the × puts the scratch folder back; the
+// scratch folder picked there is no project as the screen starts. Its list, search and pick on page stand-ins: `place-picker.stand-ins.test.tsx`.
 // Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BROWSER_SKIP, DESKTOP, PHONE } from "@earendil-works/pi-roam/v1/testing";
+import { BROWSER_SKIP, type Browser, DESKTOP, PHONE } from "@earendil-works/pi-roam/v1/testing";
 import { codingWorld } from "../../../test/coding-world.ts";
 import { commandRow, menuClosed } from "../../../test/page-tools.ts";
 
@@ -41,24 +42,55 @@ describe("the start screen's Where", { skip: BROWSER_SKIP }, () => {
 			}
 		});
 
-		it(`picks a folder with no project through Choose a folder…, the × putting the scratch folder back (${form})`, async () => {
+		it(`takes the project's chip away for a folder with no project, the × putting the scratch folder back (${form})`, async () => {
 			const w = await codingWorld(viewport);
 			try {
 				const { browser } = w.page;
 				await w.page.open(w.at([w.pi]));
 				await browser.wait(`${scratchAt(w.pi)}?.textContent === "without a project"`);
-				assert.equal(await browser.evaluate<boolean>(`${q(RESET)} === null`), true, "no × at the start");
+				await pickProject(browser, "p3");
+				await browser.wait(`${q(`[data-coding-where="${w.p3}"]`)}?.textContent === "p3"`);
 				await browser.click("[data-coding-where]");
-				await browser.settled(commandRow("Choose a folder…"));
-				await browser.click(commandRow("Choose a folder…"));
+				// The project is the field's own chip; taking it away is no project: the location page at once.
+				await browser.wait(`${q(OWN_CHIP)}?.textContent === "p3"`);
+				await browser.settled(OWN_CHIP);
+				await browser.click(OWN_CHIP);
 				const home = commandRow("Home");
 				await browser.wait(`${q(home)}?.textContent.startsWith("Home/") === true`);
+				assert.equal(
+					await browser.evaluate<string>(`${q(OWN_CHIP)}.textContent`),
+					"No project",
+					"the chip says so",
+				);
 				await browser.settled(home);
 				await browser.click(home);
 				await menuClosed(browser);
-				// Still no project: the folder is Where's words, and the × shows.
+				// No project: the folder is Where's words, and the × shows.
 				await browser.wait(`${wordsAt(w.pi)}?.textContent === "~" && ${q(RESET)} !== null`);
 				await browser.click(RESET);
+				await browser.wait(`${scratchAt(w.pi)}?.textContent === "without a project" && ${q(RESET)} === null`);
+				assert.deepEqual(browser.errors, []);
+				assert.deepEqual(w.page.server.errors, []);
+			} finally {
+				await w.close();
+			}
+		});
+
+		it(`goes on from No project to the location page, its scratch folder first (${form})`, async () => {
+			const w = await codingWorld(viewport);
+			try {
+				const { browser } = w.page;
+				await w.page.open(w.at([w.pi]));
+				await browser.wait(`${scratchAt(w.pi)}?.textContent === "without a project"`);
+				await pickProject(browser, "p3");
+				await browser.wait(`${q(`[data-coding-where="${w.p3}"]`)}?.textContent === "p3"`);
+				await browser.click("[data-coding-where]");
+				await browser.settled(commandRow("No project"));
+				await browser.click(commandRow("No project"));
+				await browser.settled(commandRow("Scratch folder"));
+				await browser.click(commandRow("Scratch folder"));
+				await menuClosed(browser);
+				// No project in a scratch folder: where the screen starts over, so no ×.
 				await browser.wait(`${scratchAt(w.pi)}?.textContent === "without a project" && ${q(RESET)} === null`);
 				assert.deepEqual(browser.errors, []);
 				assert.deepEqual(w.page.server.errors, []);
@@ -71,6 +103,17 @@ describe("the start screen's Where", { skip: BROWSER_SKIP }, () => {
 
 /** The sentence's ×. */
 const RESET = "[data-coding-start-reset]";
+
+/** The command menu field's own chip: the place page's project, or its "No project". */
+const OWN_CHIP = '[data-command-menu] [data-command-chip="own"]';
+
+/** Opens Where's place page and picks `title`. */
+async function pickProject(browser: Browser, title: string): Promise<void> {
+	await browser.click("[data-coding-where]");
+	await browser.settled(commandRow(title));
+	await browser.click(commandRow(title));
+	await menuClosed(browser);
+}
 
 /** `selector`'s element, in the page. */
 function q(selector: string): string {

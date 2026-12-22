@@ -8267,8 +8267,9 @@ screen starts over (the rail's root, its Defaults' location) and puts both back.
 on its place page, as the folder pill opens the location page: Global as "No project", the places at and below the
 rail's root where the person may make a session, found by the menu's words, then New project… where the person may
 make one at the rail's root (the add sheet's project form there once the menu closed; the project made is Where at
-once); with no project it ends with Choose a folder…, going on to the location page (`LocationPage`, the sessions
-plugin's), a folder without a project. Files
+once). Where a folder can be picked, the chosen project is a chip in the menu's field: taking it away (Backspace in the
+empty field), or picking "No project", goes on to the location page (`LocationPage`, the sessions plugin's) at the
+rail's root, a "No project" chip in the field, its scratch folder first: a folder without a project. Files
 attach there before the first send (ERNDL-1810: Attach, a paste, a drop on the field or anywhere on the block) as
 pending chips, nothing uploaded while Where and the location may still change. The send makes the session where they
 say then and hands the message over to it (the composer's `HandOver`, section 18), and the session opens at once, while

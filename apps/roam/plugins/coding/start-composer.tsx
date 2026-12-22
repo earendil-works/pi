@@ -37,6 +37,7 @@ import {
 	type WorkspaceId,
 	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
+import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import {
 	type LocationChoice,
@@ -53,6 +54,7 @@ import {
 	useLinks,
 	useMessages,
 	useRolePlaces,
+	useThings,
 	useWatch,
 	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
@@ -137,6 +139,9 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 	const models = offered.kind === "ready" ? offered.rows : undefined;
 	const nearest = useNearestDefaults(where);
 	const defaults = nearest.kind === "ready" ? nearest.defaults : undefined;
+	// This device implements the machine interface: its thing's id is a machine's (a `null` location's machine).
+	const devices = useThings(where, DEVICE);
+	const device = devices.kind === "ready" ? (devices.rows[0]?.thing as MachineId | undefined) : undefined;
 	// Untouched, the model shows the nearest readable Defaults' one, else the first one the nearest provider offers, and
 	// that is what the make sends.
 	const [model, setModel] = useState<ModelChoice | null | undefined>(undefined);
@@ -210,7 +215,7 @@ function StartComposerAt({ place, onStarted }: StartComposerProps) {
 	const sentenceLocation: StartLocation | undefined =
 		shownLocation === undefined
 			? undefined
-			: location === undefined || sameChoice(location, defaults?.location ?? null)
+			: location === undefined || sameChoice(location, defaults?.location ?? null, device)
 				? { kind: "default", value: shownLocation }
 				: { kind: "picked", value: shownLocation, preset: defaults?.location ?? null };
 	// A place picked starts at its default location; a folder instead of a project is one at the rail's root.
@@ -358,12 +363,26 @@ function firstPlace(rows: readonly RolePlaceRow[], root: WorkspaceId): Workspace
 	return first?.workspace;
 }
 
-/** Whether location choices `a` and `b` are the same (`null`: a scratch folder on This device), field by field. */
-function sameChoice(a: LocationChoiceOrNull, b: LocationChoiceOrNull): boolean {
-	if (a === null || b === null) return a === b;
-	if (a.kind === "scratch") return b.kind === "scratch" && a.machine === b.machine;
-	return b.kind === "folder" && a.location.machine === b.location.machine && a.location.folder === b.location.folder;
+/**
+ * Whether location choices `a` and `b` are the same, field by field: `null` is a scratch folder on This device
+ * (`device`, unknown while it loads), so a scratch folder picked there is the same as it.
+ */
+function sameChoice(a: LocationChoiceOrNull, b: LocationChoiceOrNull, device: MachineId | undefined): boolean {
+	if (a?.kind === "folder" && b?.kind === "folder")
+		return a.location.machine === b.location.machine && a.location.folder === b.location.folder;
+	if (a === b) return true;
+	const on = scratchOn(a, device);
+	return on !== undefined && on === scratchOn(b, device);
 }
+
+/** The machine `choice`'s scratch folder is made on (`null`: `device`); none for a folder. */
+function scratchOn(choice: LocationChoiceOrNull, device: MachineId | undefined): MachineId | undefined {
+	if (choice === null) return device;
+	return choice.kind === "scratch" ? choice.machine : undefined;
+}
+
+/** What the start composer asks the place's things: This device's row. */
+const DEVICE = { kind: ThisDevice } as const;
 
 /** The screen's life, one controller per mount: aborted once it closes (see `send`). */
 function useScreen(): RefObject<AbortController> {
