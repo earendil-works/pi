@@ -165,12 +165,13 @@ function pipe(from: WebSocket, to: WebSocket, first: readonly [Buffer, boolean][
 /**
  * Closes `socket` with `code` as one it may send, and `reason`; a socket still connecting is dropped. A paused socket
  * (the loopback before pairing, a direction held back) is resumed first: else it never reads the answer to its close
- * and `ws` holds it until its close timer (30 s).
+ * and `ws` holds it until its close timer (30 s). A closing socket is left to `ws`: one whose handshake failed has no
+ * socket to resume (`ws`'s `resume` throws), and one the peer closes is resumed by `ws` itself.
  */
 function closeWith(socket: WebSocket | undefined, code: number, reason: Buffer | string): void {
-	if (socket === undefined || socket.readyState === WebSocket.CLOSED) return;
+	if (socket === undefined) return;
 	if (socket.readyState === WebSocket.CONNECTING) socket.terminate();
-	else {
+	else if (socket.readyState === WebSocket.OPEN) {
 		socket.resume();
 		socket.close(sendable(code), reason);
 	}
