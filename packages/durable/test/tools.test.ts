@@ -198,6 +198,18 @@ class TimeoutOutputExecutionEnv extends NodeExecutionEnv {
 	}
 }
 
+/** Times out every command as an environment does whose shell exited with code 3 after 0.24 s. */
+class ExitedBeforeTimeoutEnv extends NodeExecutionEnv {
+	override async exec(
+		_command: string | readonly string[],
+		options: ShellExecOptions | undefined,
+	): Promise<Result<ShellExecResult, ExecutionError>> {
+		const error = new ExecutionError("timeout", `timeout:${options?.timeout}`);
+		error.exited = { exitCode: 3, afterMs: 240 };
+		return err(error);
+	}
+}
+
 describe("durable tools", () => {
 	it("fail with an ordinary error when no environment is configured", async () => {
 		await expect(run(createReadTool(), { path: "x" }, undefined)).rejects.toThrow("No execution environment");
@@ -726,6 +738,15 @@ describe("durable tools", () => {
 			expect(failed.streamed.join("")).toBe("failed");
 			const slow = await runFailing(tool, { command: "sleep 2", timeout: 0.01 }, env);
 			expect(slow.error.message).toBe("Command timed out after 0.01 seconds");
+		});
+
+		// Regression test for https://github.com/earendil-works/pi/issues/11613
+		it("gives the shell's exit code on a timeout that hit after the shell exited", async () => {
+			const env = new ExitedBeforeTimeoutEnv({ cwd: createTempDir() });
+			const failed = await runFailing(createBashTool(), { command: "anything", timeout: 1 }, env);
+			expect(failed.error.message).toBe(
+				"Command timed out after 1 seconds. The shell exited with code 3 after 0.2 seconds, but background processes it started kept writing output until the timeout.",
+			);
 		});
 
 		it("reports the spill of a command that times out", async () => {

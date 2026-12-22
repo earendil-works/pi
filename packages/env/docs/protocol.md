@@ -165,7 +165,8 @@ payload. With `window { maxBytes, maxLines, minIntervalMs, bytesPerSecond }`, ou
 caller's commits, at most one output frame per command is unsent, and output followed by more than the window is
 replaced by `skipped { bytes, newlines, endsWithNewline }` on the next event, which carries all output after it
 (`ShellOutputInfo.skipped`). The result is `{ exitCode, spillPath? }`; failures are errors with codes `timeout` or
-`aborted` (carrying `spillPath`), `shell_unavailable`, `spawn_error`, or `unknown` (spill failure).
+`aborted` (carrying `spillPath`, and `exitCode` and `exitedAfterMs` when the process had exited before, so only what it
+left running still wrote to its pipes), `shell_unavailable`, `spawn_error`, or `unknown` (spill failure).
 
 `watch { targets, mode?, pollIntervalMs?, maxDirectories? }` runs Durable's `NodeFileWatcher` in the daemon. `targets`
 are `{ path, recursive, exclude: { hidden, names } }`. Once coverage is established, an event `{ kind: "ready", mode }`

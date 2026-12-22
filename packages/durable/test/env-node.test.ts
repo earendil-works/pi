@@ -877,8 +877,26 @@ describe("NodeExecutionEnv shell", () => {
 		const env = new NodeExecutionEnv({ cwd: root });
 		const result = await env.exec("sleep 5", { timeout: 0.01 }, BACKGROUND_CONTEXT);
 		expect(result.ok).toBe(false);
-		if (!result.ok) expect(result.error).toMatchObject({ code: "timeout" });
+		if (!result.ok) {
+			expect(result.error).toMatchObject({ code: "timeout" });
+			expect(result.error.exited).toBeUndefined();
+		}
 	});
+
+	// Regression test for https://github.com/earendil-works/pi/issues/11613. Unix only: on Windows the timeout cannot
+	// kill what the shell left running once the shell is gone, so the call would wait until its output pauses.
+	it.skipIf(process.platform === "win32")(
+		"gives the exit code and run time of a process that exited before a timeout its background output reached",
+		async () => {
+			const env = new NodeExecutionEnv({ cwd: createTempDir() });
+			const ticker = `"${process.execPath}" -e "setInterval(() => console.log('tick'), 20)"`;
+			const result = await env.exec(`${ticker} & sleep 0.2; exit 3`, { timeout: 1 }, BACKGROUND_CONTEXT);
+			expect(result).toMatchObject({ ok: false, error: { code: "timeout", exited: { exitCode: 3 } } });
+			const afterMs = result.ok ? undefined : result.error.exited?.afterMs;
+			expect(afterMs).toBeGreaterThanOrEqual(200);
+			expect(afterMs).toBeLessThan(1000);
+		},
+	);
 
 	it("rejects invalid timeouts before spawning", async () => {
 		const root = createTempDir();

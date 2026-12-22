@@ -76,7 +76,7 @@ env conformance suite and `test/differential.test.ts` check each rule below.
 - What a command leaves running in the background (`server &`, `start /b server`) keeps running once the command
   settled, also after the connection ends, as under Node.
 - After the process exits, output is still collected until both pipes end, or 100 ms pass without output; the timeout
-  still applies meanwhile. The pipes are closed when the command settles, even if a descendant keeps them open.
+  still applies meanwhile. A timeout then carries the process's exit code and run time (`ExecutionError.exited`). The pipes are closed when the command settles, even if a descendant keeps them open.
 - An abort settles as `aborted`; `cleanup()` kills without aborting, so the command settles with exit code 137
   (`SIGKILL`; 1 on Windows).
 - A process killed by a signal reports `128 + signal`.

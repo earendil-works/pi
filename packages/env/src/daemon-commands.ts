@@ -185,6 +185,11 @@ export class DaemonCommands {
 							? new ExecutionError(error.code, error.message)
 							: new ExecutionError("unknown", error.message);
 			if (typeof error.fields.spillPath === "string") failure.spillPath = error.fields.spillPath;
+			// This call's own timer may have cancelled the command first, which the daemon then reports as `aborted`.
+			const { exitCode, exitedAfterMs } = error.fields;
+			if (failure.code === "timeout" && typeof exitCode === "number" && typeof exitedAfterMs === "number") {
+				failure.exited = { exitCode, afterMs: exitedAfterMs };
+			}
 			return err(failure);
 		} finally {
 			settled = true;

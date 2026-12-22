@@ -66,6 +66,11 @@ export class ExecutionError extends Error {
 	public code: ExecutionErrorCode;
 	/** Spill file of a command that timed out or was aborted after its output crossed the spill thresholds. */
 	public spillPath?: string;
+	/**
+	 * On a timeout, set when the command's own process had exited before the deadline: the call was only still waiting
+	 * for output from processes it left running, which kept writing to its stdout or stderr. `afterMs` counts from the start.
+	 */
+	public exited?: { exitCode: number; afterMs: number };
 
 	constructor(code: ExecutionErrorCode, message: string, cause?: Error) {
 		super(message, cause === undefined ? undefined : { cause });
