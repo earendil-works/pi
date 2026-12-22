@@ -15,7 +15,7 @@ import { ModelRuntime } from "../src/core/model-runtime.ts";
 import { createAgentSession } from "../src/core/sdk.ts";
 import { SessionManager } from "../src/core/session-manager.ts";
 import { getBranchSelection, type ModelRouteRequest, type VirtualModelDefinition } from "../src/core/virtual-models.ts";
-import { createTestResourceLoader } from "./utilities.ts";
+import { createTestExtensionsResult, createTestResourceLoader } from "./utilities.ts";
 
 async function createRuntime(requests: ModelRouteRequest[] = []) {
 	const runtime = await ModelRuntime.create({
@@ -314,6 +314,44 @@ describe("createAgentSession with virtual models", () => {
 
 		expect(modelFallbackMessage).toBeUndefined();
 		expect(session.model).toMatchObject({ provider: "late", id: "auto" });
+	});
+
+	it("restores the previous virtual model when a session that re-registered it is disposed", async () => {
+		const { runtime, definition } = await createRuntime();
+		const open = async () => {
+			const extensionsResult = await createTestExtensionsResult([
+				(pi) => {
+					pi.registerVirtualModel({
+						...definition,
+						route: (_request, ctx) => ({
+							model: ctx.modelRegistry.find("faux", "large")!,
+							thinkingLevel: "high",
+						}),
+					});
+				},
+			]);
+			const { session } = await createAgentSession({
+				cwd: tempDir,
+				agentDir: tempDir,
+				modelRuntime: runtime,
+				sessionManager: SessionManager.inMemory(tempDir),
+				resourceLoader: createTestResourceLoader({ extensionsResult }),
+			});
+			return session;
+		};
+		const parent = await open();
+		const child = await open();
+		const virtual = runtime.getModel("router", "auto")!;
+
+		child.dispose();
+		await expect(runtime.resolveModel(virtual, [], { reason: "user", thinkingLevel: "low" })).resolves.toMatchObject({
+			model: { provider: "faux", id: "large" },
+		});
+
+		parent.dispose();
+		await expect(runtime.resolveModel(virtual, [], { reason: "user", thinkingLevel: "low" })).resolves.toMatchObject({
+			model: { provider: "faux", id: "small" },
+		});
 	});
 
 	it("falls back to the physical model when the virtual model is not registered", async () => {

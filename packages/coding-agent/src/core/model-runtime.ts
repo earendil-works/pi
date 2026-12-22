@@ -98,6 +98,7 @@ import {
 interface RegisteredVirtualModel {
 	model: Model<Api>;
 	route: VirtualModelDefinition["route"];
+	owner: object | undefined;
 }
 
 interface ModelRuntimeSnapshot {
@@ -179,8 +180,8 @@ export class ModelRuntime implements Models {
 	private readonly builtins = new Map<string, Provider>();
 	private readonly nativeExtensionProviders = new Map<string, Provider>();
 	private readonly extensionProviders = new Map<string, ProviderConfigInput>();
-	/** Virtual models by provider id, then model id. */
-	private readonly virtualModels = new Map<string, Map<string, RegisteredVirtualModel>>();
+	/** Virtual model registrations by provider id, then model id, oldest first. The last one is active. */
+	private readonly virtualModels = new Map<string, Map<string, RegisteredVirtualModel[]>>();
 	private readonly compositionErrors = new Map<string, string>();
 	private readonly modelsPath: string | undefined;
 	private readonly modelNetworkEnabled: boolean;
@@ -304,7 +305,9 @@ export class ModelRuntime implements Models {
 	/** Returns the provider without virtual models, or undefined when only virtual models define it. */
 	private recomposeProvider(providerId: string): Provider | undefined {
 		const provider = this.composeProvider(providerId);
-		const virtualModels = [...(this.virtualModels.get(providerId)?.values() ?? [])].map((entry) => entry.model);
+		const virtualModels = [...(this.virtualModels.get(providerId)?.values() ?? [])]
+			.map((registrations) => registrations.at(-1)?.model)
+			.filter((model): model is Model<Api> => model !== undefined);
 		if (virtualModels.length > 0) this.models.setProvider(withVirtualModels(providerId, provider, virtualModels));
 		else if (provider) this.models.setProvider(provider);
 		else this.models.deleteProvider(providerId);
@@ -1039,17 +1042,27 @@ export class ModelRuntime implements Models {
 	/**
 	 * Register a virtual model under `definition.provider`, which may also list physical models or
 	 * several virtual models. Re-registering the same provider and id replaces the virtual model.
-	 * Throws when the id belongs to a physical model of that provider.
+	 * A registration with an `owner` stacks over earlier registrations; releasing the owner restores
+	 * the previous one. Throws when the id belongs to a physical model of that provider.
 	 */
-	registerVirtualModel(definition: VirtualModelDefinition): void {
+	registerVirtualModel(definition: VirtualModelDefinition, owner?: object): void {
 		const { provider: providerId, id } = definition;
 		if (!providerId.trim() || !id.trim()) throw new Error("Virtual model provider and id must not be empty.");
 		const existing = this.models.getModel(providerId, id);
 		if (existing && !isVirtualModel(existing)) {
 			throw new Error(`Virtual model ${providerId}/${id} conflicts with a physical model.`);
 		}
-		const models = this.virtualModels.get(providerId) ?? new Map<string, RegisteredVirtualModel>();
-		models.set(id, { model: createVirtualModel(definition), route: (request) => definition.route(request) });
+		const models = this.virtualModels.get(providerId) ?? new Map<string, RegisteredVirtualModel[]>();
+		const registrations = models.get(id) ?? [];
+		const registration: RegisteredVirtualModel = {
+			model: createVirtualModel(definition),
+			route: (request) => definition.route(request),
+			owner,
+		};
+		const active = registrations.at(-1);
+		if (active && active.owner === owner) registrations[registrations.length - 1] = registration;
+		else registrations.push(registration);
+		models.set(id, registrations);
 		this.virtualModels.set(providerId, models);
 		if (!this.recomposeProvider(providerId) && !this.snapshot.configuredProviders.has(providerId)) {
 			// A provider of only virtual models needs no credentials. Mark it configured now: session
@@ -1062,11 +1075,43 @@ export class ModelRuntime implements Models {
 		void this.refresh({ allowNetwork: false });
 	}
 
-	unregisterVirtualModel(providerId: string, id: string): void {
+	/**
+	 * Remove a virtual model registration. With an `owner`, removes that owner's registration and
+	 * restores the previous one; without one, removes the active registration.
+	 */
+	unregisterVirtualModel(providerId: string, id: string, owner?: object): void {
 		const models = this.virtualModels.get(providerId);
-		if (!models?.delete(id)) return;
+		const registrations = models?.get(id);
+		if (!models || !registrations) return;
+		const index =
+			owner === undefined ? registrations.length - 1 : registrations.findLastIndex((entry) => entry.owner === owner);
+		if (index < 0) return;
+		registrations.splice(index, 1);
+		if (registrations.length === 0) models.delete(id);
 		if (models.size === 0) this.virtualModels.delete(providerId);
 		this.recomposeProvider(providerId);
+		this.updateModelSnapshot();
+		void this.refresh({ allowNetwork: false });
+	}
+
+	/** Remove every virtual model registration owned by `owner`, restoring earlier registrations. */
+	releaseVirtualModels(owner: object): void {
+		const providers = new Set<string>();
+		for (const [providerId, models] of this.virtualModels) {
+			let changed = false;
+			for (const [id, registrations] of models) {
+				const remaining = registrations.filter((entry) => entry.owner !== owner);
+				if (remaining.length === registrations.length) continue;
+				changed = true;
+				if (remaining.length === 0) models.delete(id);
+				else models.set(id, remaining);
+			}
+			if (!changed) continue;
+			providers.add(providerId);
+			if (models.size === 0) this.virtualModels.delete(providerId);
+		}
+		if (providers.size === 0) return;
+		for (const providerId of providers) this.recomposeProvider(providerId);
 		this.updateModelSnapshot();
 		void this.refresh({ allowNetwork: false });
 	}
@@ -1092,7 +1137,7 @@ export class ModelRuntime implements Models {
 		},
 	): Promise<ModelRoute> {
 		const name = `Virtual model ${model.provider}/${model.id}`;
-		const virtual = this.virtualModels.get(model.provider)?.get(model.id);
+		const virtual = this.virtualModels.get(model.provider)?.get(model.id)?.at(-1);
 		if (!virtual) throw new Error(`${name} is not registered.`);
 		const { failed, ...request } = options;
 		const latest = findLatestResponse(messages);

@@ -91,6 +91,7 @@ import {
 	type ExtensionErrorListener,
 	type ExtensionMode,
 	ExtensionRunner,
+	type ExtensionRuntime,
 	type ExtensionUIContext,
 	type InputSource,
 	type MessageEndEvent,
@@ -526,6 +527,7 @@ export class AgentSession {
 	private _extensionsBound = false;
 
 	private _modelRuntime: ModelRuntime;
+	private _extensionRuntime: ExtensionRuntime;
 	private _cacheWarmer?: Pick<CacheWarmer, "cancel" | "status" | "onAgentSettled" | "onModeChanged" | "onWarmed">;
 
 	// Tool registry for extension getTools/setTools
@@ -548,6 +550,7 @@ export class AgentSession {
 		this.settingsManager = config.settingsManager;
 		this._scopedModels = config.scopedModels ?? [];
 		this._resourceLoader = config.resourceLoader;
+		this._extensionRuntime = config.resourceLoader.getExtensions().runtime;
 		this._customTools = config.customTools ?? [];
 		this._cwd = config.cwd;
 		this._modelRuntime = config.modelRuntime;
@@ -1543,6 +1546,7 @@ export class AgentSession {
 		this._extensionRunner.invalidate(
 			"This extension ctx is stale after session replacement or reload. Do not use a captured pi or command ctx after ctx.newSession(), ctx.fork(), ctx.switchSession(), or ctx.reload(). For newSession, fork, and switchSession, move post-replacement work into withSession and use the ctx passed to withSession. For reload, do not use the old ctx after await ctx.reload().",
 		);
+		this._modelRuntime.releaseVirtualModels(this._extensionRuntime);
 		this._disconnectFromAgent();
 		this._eventListeners = [];
 		if (this._cacheWarmer) {
@@ -3761,11 +3765,11 @@ export class AgentSession {
 					this._refreshCurrentModelFromRegistry();
 				},
 				registerVirtualModel: (definition) => {
-					this._modelRuntime.registerVirtualModel(definition);
+					this._modelRuntime.registerVirtualModel(definition, this._extensionRuntime);
 					this._refreshCurrentModelFromRegistry();
 				},
 				unregisterVirtualModel: (provider, id) => {
-					this._modelRuntime.unregisterVirtualModel(provider, id);
+					this._modelRuntime.unregisterVirtualModel(provider, id, this._extensionRuntime);
 					this._refreshCurrentModelFromRegistry();
 				},
 			},
@@ -3908,6 +3912,7 @@ export class AgentSession {
 		);
 
 		const extensionsResult = this._resourceLoader.getExtensions();
+		this._extensionRuntime = extensionsResult.runtime;
 		if (options.flagValues) {
 			for (const [name, value] of options.flagValues) {
 				extensionsResult.runtime.flagValues.set(name, value);
@@ -3946,6 +3951,7 @@ export class AgentSession {
 		}
 
 		const oldRunner = this._extensionRunner;
+		const oldRuntime = this._extensionRuntime;
 		const previousFlagValues = oldRunner.getFlagValues();
 		await emitSessionShutdownEvent(oldRunner, { type: "session_shutdown", reason: "reload" });
 		oldRunner.invalidate();
@@ -3972,6 +3978,7 @@ export class AgentSession {
 			flagValues: previousFlagValues,
 			includeAllExtensionTools: true,
 		});
+		if (oldRuntime !== this._extensionRuntime) this._modelRuntime.releaseVirtualModels(oldRuntime);
 
 		if (this._extensionsBound) {
 			await options?.beforeSessionStart?.();

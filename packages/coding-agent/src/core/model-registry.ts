@@ -222,12 +222,12 @@ export class ModelRegistry {
 		this.runtime.unregisterProvider(providerName);
 	}
 
-	registerVirtualModel(definition: VirtualModelDefinition): void {
-		this.runtime.registerVirtualModel(definition);
+	registerVirtualModel(definition: VirtualModelDefinition, owner?: object): void {
+		this.runtime.registerVirtualModel(definition, owner);
 	}
 
-	unregisterVirtualModel(providerName: string, id: string): void {
-		this.runtime.unregisterVirtualModel(providerName, id);
+	unregisterVirtualModel(providerName: string, id: string, owner?: object): void {
+		this.runtime.unregisterVirtualModel(providerName, id, owner);
 	}
 
 	getRegisteredProviderConfig(providerName: string): ProviderConfigInput | undefined {
