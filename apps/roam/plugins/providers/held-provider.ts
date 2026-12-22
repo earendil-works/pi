@@ -19,6 +19,9 @@
 // A request asks for the thing's prompt cache retention unless it asked for its own (a compaction's none), so the
 // setting rules and pi-ai's `PI_CACHE_RETENTION` fallback never applies in a session; each request is told to `sent`
 // for cache warming, a bound one with where it went.
+// A request goes out at a level its model has: pi-ai's `clampThinkingLevel` at dispatch, on the definition it is sent
+// with (not all of pi-ai's request code clamps), no level counting as off. A cache refresh comes through here too: its
+// saved level is clamped again, against the definition of then. The level saved is never changed.
 //
 // Image generation and classification (`generateImages`, `classify`) take the same way for a model of those types the
 // session fetched for a call (`ProviderSource.definition` has it then): refused for one not fetched, bound as a chat
@@ -40,6 +43,7 @@ import {
 	type AssistantMessageEventStream,
 	type ClassifierApi,
 	type ClassifierModel,
+	clampThinkingLevel,
 	type ImageApi,
 	type ImageModel,
 	isModelType,
@@ -276,9 +280,10 @@ export function heldProvider(held: InterfaceHeld<typeof ModelProvider>, source: 
 		streamSimple: (model, context, options) => {
 			const asked = retained(options);
 			const binding: RequestBinding | undefined = bound ? {} : undefined;
-			const stream = later(model, asked, binding, (code, sent, sentOptions) =>
-				code.streamSimple(sent, context, sentOptions),
-			);
+			const stream = later(model, asked, binding, (code, sent, sentOptions) => {
+				const level = clampThinkingLevel(sent, asked.reasoning ?? "off");
+				return code.streamSimple(sent, context, { ...sentOptions, reasoning: level === "off" ? undefined : level });
+			});
 			source.sent(stream, { provider: thing, model, messages: context.messages, options: asked, binding });
 			return stream;
 		},

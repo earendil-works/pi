@@ -377,7 +377,8 @@ function allowlistOf(own: Own): ToolsAllowlist | null | undefined {
 
 /**
  * Durable's agent change for `choice`: its model by name (the model provider's id is its provider's) and its thinking
- * level as chosen (pi-ai clamps a level to the model at each request, `streamSimple`).
+ * level as chosen (a held provider clamps it to the model as it sends a request: `held-provider.ts`, the providers
+ * plugin's).
  */
 function changeOf(choice: ModelChoice): AgentChange {
 	return { model: { provider: choice.provider, modelId: choice.model }, thinkingLevel: choice.thinking };

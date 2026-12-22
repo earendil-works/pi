@@ -334,6 +334,30 @@ describe("the catalog", () => {
 		});
 	});
 
+	// #13464
+	it("lists a model's thinking levels from its map, leaving out a model whose map is malformed", async () => {
+		const deepseek = { off: null, minimal: null, low: "low", medium: null, high: "high", xhigh: null, max: "max" };
+		const malformed = ["text", null, 3, [], { high: 3 }, { off: { effort: "none" } }];
+		stand.answer = () =>
+			catalog([
+				{ ...remoteModel("claude-sparse"), thinkingLevelMap: deepseek },
+				{ ...remoteModel("claude-plain"), reasoning: false },
+				...malformed.map((map, n) => ({ ...remoteModel(`claude-malformed-${n}`), thinkingLevelMap: map })),
+			]);
+		await holdingCatalog(async (ref) => {
+			await hasModel(ref, "claude-sparse");
+			const now = ref.models.value;
+			const levelsOf = (id: string) =>
+				now.kind === "listed" ? now.models.find(({ info }) => info.model === id)?.info.thinkingLevels : undefined;
+			assert.deepEqual(levelsOf("claude-sparse"), ["low", "high", "max"]);
+			assert.deepEqual(levelsOf("claude-plain"), ["off"], "no reasoning");
+			assert.deepEqual(
+				idsOf(ref).filter((id) => id.startsWith("claude-malformed")),
+				[],
+			);
+		});
+	});
+
 	it("leaves out a model of the saved file that Pi Roam can't use", async () => {
 		await save({ ...fresh(), models: [remoteModel("claude-saved"), { id: "claude-broken" }, "no model"] });
 		await holdingCatalog(async (ref) => {

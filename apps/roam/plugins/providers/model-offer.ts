@@ -13,9 +13,14 @@ export type OfferedModel = { readonly providerLabel: string; readonly model: Mod
  */
 export type ModelOffer = "offered" | "gone" | "none";
 
-/** The model `choice` names among `models`, with its provider's name; `undefined`: not offered there. */
-export function offeredModel(models: readonly ProviderRows[], choice: ModelChoice): OfferedModel | undefined {
-	const row = models.find(({ provider }) => provider === choice.provider);
+/**
+ * The model `choice` names among `models`, with its provider's name; `undefined`: not offered there, or they load still.
+ */
+export function offeredModel(
+	models: readonly ProviderRows[] | undefined,
+	choice: ModelChoice,
+): OfferedModel | undefined {
+	const row = models?.find(({ provider }) => provider === choice.provider);
 	const model = row?.models.find((info) => info.model === choice.model);
 	return row === undefined || model === undefined ? undefined : { providerLabel: row.name, model };
 }

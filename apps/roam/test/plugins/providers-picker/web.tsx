@@ -9,8 +9,8 @@
 
 import { Button, Fieldset } from "@earendil-works/elanor-react";
 import { defineFacet, type SessionId, Translations, type WorkspaceId } from "@earendil-works/pi-roam/v1";
-import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
-import type { ModelId, ProviderId } from "@earendil-works/pi-roam/v1/providers";
+import { type ModelChoice, THINKING_LEVELS } from "@earendil-works/pi-roam/v1/harness";
+import type { ModelId, ModelInfo, ProviderId } from "@earendil-works/pi-roam/v1/providers";
 import { appView, FolderIcon, RowList, SheetFrame, useSheet } from "@earendil-works/pi-roam/v1/web";
 import { ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { useRef, useState } from "react";
@@ -24,23 +24,29 @@ const providerId = (id: string) => id as ProviderId;
 /** A fixed model's id: the test plugin's own, made here. */
 const modelId = (id: string) => id as ModelId;
 
+/** A fixed model `id`, named `name`. */
+const model = (id: string, name: string, reasoning: boolean, contextWindow: number): ModelInfo => ({
+	model: modelId(id),
+	name,
+	reasoning,
+	thinkingLevels: reasoning ? [...THINKING_LEVELS] : ["off"],
+	contextWindow,
+	cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+});
+
 /** Two model providers' rows, nearest last: Anthropic's two models (one reasoning), then the nearer OpenAI's one. */
-const COST = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 const ROWS = [
 	{
 		provider: providerId("a"),
 		name: "Anthropic",
 		providerName: "Anthropic",
-		models: [
-			{ model: modelId("haiku"), name: "Claude Haiku", reasoning: false, contextWindow: 200_000, cost: COST },
-			{ model: modelId("sonnet"), name: "Claude Sonnet", reasoning: true, contextWindow: 1_000_000, cost: COST },
-		],
+		models: [model("haiku", "Claude Haiku", false, 200_000), model("sonnet", "Claude Sonnet", true, 1_000_000)],
 	},
 	{
 		provider: providerId("b"),
 		name: "OpenAI",
 		providerName: "OpenAI",
-		models: [{ model: modelId("gpt"), name: "GPT", reasoning: false, contextWindow: 128_000, cost: COST }],
+		models: [model("gpt", "GPT", false, 128_000)],
 	},
 ];
 

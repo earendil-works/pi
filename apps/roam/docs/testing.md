@@ -608,7 +608,17 @@ function opened(viewport: Viewport, ticks: StandInPlace["ticks"] = undefined): P
   polling the document, a wait would answer the next case's page and run the ended case's code on there, failing that
   case too. Inside `waitFor` as everywhere, assert on text, counts and `=== null`, never with an element as an operand
   ("Footguns", "An element in a comparing assertion"): `waitFor` polls, so a check that fails once before it passes runs
-  that failure too.
+  that failure too. Wait for the thing to happen, then assert its value outside the wait: a wrong value inside `waitFor`
+  fails only at the 120 s case timeout. The exception is a value that rightly passes through others first (loading, then
+  the rows): wait for the value itself.
+
+  ```tsx
+  // slow: a wrong pick fails after 120 s
+  await waitFor(() => assert.deepEqual(picks, [{ ...value, thinking: "max" }]));
+  // fast: a wrong pick fails at once
+  await waitFor(() => assert.equal(picks.length, 1));
+  assert.deepEqual(picks, [{ ...value, thinking: "max" }]);
+  ```
 - **The identity rule's shape** (page.md, "Identity"): render the component, bump it with nothing changed, the
   hook's answer is the same object (`Object.is`); change the source (`behavior.setFacts`, `setTicks`), the answer is a
   new one. The base runs every exported hook's fixture this way on stand-ins: `test/hook-identity-stand-ins.test.tsx`.

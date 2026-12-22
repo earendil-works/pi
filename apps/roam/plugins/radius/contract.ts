@@ -330,7 +330,7 @@ export const RadiusMachineId = str<RadiusMachineId>();
  */
 export const RadiusModels = radiusPlugin.thing("models", {
 	implements: ModelProvider,
-	version: 1,
+	version: 2,
 	ticks: {},
 	input: obj({}),
 });

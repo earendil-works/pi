@@ -32,6 +32,8 @@ import { ModelProviderModels } from "./own.ts";
 
 /** The model a new session uses while Session defaults name none: the first offered, at the medium level. */
 export { firstOffered } from "./first-offered.ts";
+/** A model choice as a text names it: its model's name and the thinking level it runs at. */
+export { shownChoice } from "./thinking-levels.ts";
 
 /** The plugin's names on the page: its component tokens. */
 const providersWeb = plugin("pi.providers");
@@ -90,7 +92,9 @@ export type ModelPickerHandle = {
 /**
  * The model picker (`model-picker.tsx`): the model and its thinking level, each a trigger naming itself and opening a
  * list, the models searched and grouped by model provider. In a form, a group named "Model", which a caller captions
- * and never makes a field's one control; in a toolbar (`"ghost"`), the toolbar's own parts (see `variant`).
+ * and never makes a field's one control; in a toolbar (`"ghost"`), the toolbar's own parts (see `variant`). It offers the
+ * thinking levels the chosen model runs at (every one for a model not offered) and shows the one the choice runs at,
+ * which may not be the choice's own: a model picked keeps the choice's level, only a level picked changes it.
  */
 export const ModelPicker = providersWeb.component<ModelPickerProps>("model-picker");
 
@@ -164,9 +168,10 @@ export type ThinkingChoicesProps = {
 };
 
 /**
- * The thinking levels as a command menu page's choices (a `CommandGroup` of `CommandItem`s, filtered by the menu's
- * query), the choice's level checked; while the choice's model doesn't reason, or there is no choice, a group saying so
- * and no choice.
+ * The thinking levels the choice's model runs at (every one while the models load, and for a model not offered) as a
+ * command menu page's choices (a `CommandGroup` of `CommandItem`s, filtered by the menu's query), the one the choice
+ * runs at checked, as `ModelPicker` shows it; while the choice's model doesn't reason, or there is no choice, a group
+ * saying so and no choice.
  */
 export const ThinkingChoices = providersWeb.component<ThinkingChoicesProps>("thinking-choices");
 

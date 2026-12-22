@@ -18,6 +18,7 @@ function rows(provider: string, ...models: string[]): ProviderRows {
 			model: model as never,
 			name: model,
 			reasoning: false,
+			thinkingLevels: ["off"],
 			contextWindow: 1000,
 			cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
 		})),

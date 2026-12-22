@@ -3,9 +3,20 @@
 // login's catalog from its provider (OpenRouter's per-key list, a Radius gateway's) before it is stored. How many
 // models were left out is logged, never which: the rest of the catalog stays usable.
 
-import { arr, checkValue, num, obj, opt, type Static, str, unknown } from "@earendil-works/pi-roam/v1";
+import {
+	arr,
+	bool,
+	checkValue,
+	num,
+	obj,
+	openObject,
+	opt,
+	type Static,
+	str,
+	ThinkingLevelMapSchema,
+	unknown,
+} from "@earendil-works/pi-roam/v1";
 import type { AnyModel, ModelType } from "@earendil-works/pi-roam/v1/server";
-import { ModelInfo } from "./contract.ts";
 
 /** The model types this pi-ai reads: pi.dev answers the typed catalog for them, the chat-only one without. */
 export const CATALOG_MODEL_TYPES: readonly ModelType[] = ["chat", "image", "classifier"];
@@ -44,6 +55,15 @@ export function usableModels(entries: readonly unknown[], source: string): AnyMo
 	return models;
 }
 
+const CatalogChatModel = openObject({
+	id: str(),
+	name: str(),
+	reasoning: bool(),
+	thinkingLevelMap: opt(ThinkingLevelMapSchema),
+	contextWindow: num(),
+	cost: openObject({ input: num(), output: num(), cacheRead: num(), cacheWrite: num() }),
+});
+
 /** `entry` as a model when Pi Roam can use it (see the file's head). */
 function usableModel(entry: unknown): AnyModel | undefined {
 	if (typeof entry !== "object" || entry === null) return undefined;
@@ -53,25 +73,8 @@ function usableModel(entry: unknown): AnyModel | undefined {
 	const { type } = fields;
 	const read =
 		type === undefined || type === "chat"
-			? checkValue(ModelInfo, summaryOf(fields)) === undefined
+			? checkValue(CatalogChatModel, fields) === undefined
 			: typeof type === "string" && CATALOG_MODEL_TYPES.includes(type as ModelType);
-	// Its summary checked: the rest of pi-ai's definition is the worker's to read.
+	// What its summary is made of checked: the rest of pi-ai's definition is the worker's to read.
 	return read ? (entry as AnyModel) : undefined;
-}
-
-/** What `ModelInfo` holds of a chat model, picked from its fields (the check refuses fields it doesn't name). */
-function summaryOf(fields: Readonly<Record<string, unknown>>): unknown {
-	const { id, name, reasoning, contextWindow, cost } = fields;
-	// A JSON object, as the model's.
-	const rates = typeof cost === "object" && cost !== null ? (cost as Readonly<Record<string, unknown>>) : undefined;
-	return {
-		model: id,
-		name,
-		reasoning,
-		contextWindow,
-		cost:
-			rates === undefined
-				? cost
-				: { input: rates.input, output: rates.output, cacheRead: rates.cacheRead, cacheWrite: rates.cacheWrite },
-	};
 }

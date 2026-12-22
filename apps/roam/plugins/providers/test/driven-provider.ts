@@ -58,6 +58,7 @@ export function drivenProvider(mode: DrivenMode): DrivenProvider {
 		model: own.model("m"),
 		name: "M",
 		reasoning: false,
+		thinkingLevels: ["off"],
 		contextWindow: 1,
 		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
 	};

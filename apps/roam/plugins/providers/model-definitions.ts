@@ -2,16 +2,18 @@
 // model's) and plain JSON, for any kind using pi-ai's.
 
 import type { Api, JsonValue, Model } from "@earendil-works/pi-roam/v1";
-import type { AnyModel, ModelTypeMap } from "@earendil-works/pi-roam/v1/server";
+import { type AnyModel, getSupportedThinkingLevels, type ModelTypeMap } from "@earendil-works/pi-roam/v1/server";
 import type { ModelId, ModelInfo, TypedModelInfo } from "./contract.ts";
 
 /** `model` (pi-ai's definition) as pickers and the Settings part show it. */
-export function modelInfo({ id, name, reasoning, contextWindow, cost }: Model<Api>): ModelInfo {
+export function modelInfo(model: Model<Api>): ModelInfo {
+	const { id, name, reasoning, contextWindow, cost } = model;
 	return {
 		// pi-ai's model id, a model of its provider's: the id is made here.
 		model: id as ModelId,
 		name,
 		reasoning,
+		thinkingLevels: getSupportedThinkingLevels(model),
 		contextWindow,
 		cost: { input: cost.input, output: cost.output, cacheRead: cost.cacheRead, cacheWrite: cost.cacheWrite },
 	};

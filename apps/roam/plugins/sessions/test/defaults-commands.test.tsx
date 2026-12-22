@@ -15,17 +15,11 @@
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context, ordered } from "@earendil-works/pi-roam/v1";
+import { constant, BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
-import { ListedProvider, ModelProvider, SessionModels } from "@earendil-works/pi-roam/v1/providers";
+import { type ModelInfo, ModelProvider, type ProviderRows } from "@earendil-works/pi-roam/v1/providers";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
-import {
-	type PageStandIns,
-	pageStandIns,
-	type StandIn,
-	standIn,
-	standInRows,
-} from "@earendil-works/pi-roam/v1/testing/page";
+import { type PageStandIns, pageStandIns, standIn } from "@earendil-works/pi-roam/v1/testing/page";
 import { CommandScope, componentOf } from "@earendil-works/pi-roam/v1/web";
 import { CommandItem } from "@earendil-works/pi-roam/v1/web/commands";
 import {
@@ -43,6 +37,7 @@ import {
 	menuRows as rows,
 } from "../../../test/command-menu-rows.ts";
 import { onPlatform } from "../../../test/platform.ts";
+import { sessionModelsStandIn } from "../../../test/session-models-stand-in.ts";
 import { FIRST_DEFAULTS, SessionDefaultsKind } from "../contract.ts";
 import { MakeDefaultCommand, PlaceDefaultsCommands } from "../contract.web.ts";
 
@@ -53,28 +48,6 @@ const DEFAULTS = ids.thing("defaults", SessionDefaultsKind);
 const provider = ids.thing("anthropic", ModelProvider);
 const SONNET: ModelChoice = { provider, model: ids.model("sonnet"), thinking: "high" };
 const HAIKU: ModelChoice = { provider, model: ids.model("haiku"), thinking: "low" };
-
-/** The models a new session's agents get at Pi: none listed (the choices are a stand-in's). */
-const MODELS: StandIn = (() => {
-	const listed = standInRows("listed", ordered(ListedProvider, { key: ["provider"], order: ["at"] }), []);
-	return {
-		serve: (host) => {
-			listed.serve(host);
-			host.serve(
-				SessionModels,
-				(_params, _principal, _admitted, self) => ({
-					complete: constant(true),
-					providers: constant([]),
-					listed: listed.list(self, "listed").value,
-					definition: async () => null,
-					list: async () => [],
-					typed: async () => [],
-				}),
-				{ admit: () => constant(allow({})) },
-			);
-		},
-	};
-})();
 
 /** The model choices' stand-in: one choice, Sonnet, checked by its title while it is the value. */
 function OneChoice({ value, onPick }: ModelChoicesProps) {
@@ -93,12 +66,15 @@ function OneLevel({ value, onPick }: ThinkingChoicesProps) {
 	);
 }
 
-/** A holder showing `value` at Pi, with Pi's defaults' commands, in a command scope of its own with a button to focus. */
-function Holder({ value }: { readonly value: ModelChoice | null }) {
+/**
+ * A holder showing `value` at Pi (its models `models`: loading by default), with Pi's defaults' commands, in a command
+ * scope of its own with a button to focus.
+ */
+function Holder({ value, models }: { readonly value: ModelChoice | null; readonly models?: readonly ProviderRows[] }) {
 	return (
 		<CommandScope>
 			<button data-holder="" type="button" />
-			<MakeDefaultCommand models={undefined} value={value} workspace={PI} />
+			<MakeDefaultCommand models={models} value={value} workspace={PI} />
 			<PlaceDefaultsCommands place={PI} />
 		</CommandScope>
 	);
@@ -118,7 +94,8 @@ function opened(ticks: readonly string[] = ["read", "edit"]): Promise<PageStandI
 			components: [componentOf(ModelChoices, OneChoice), componentOf(ThinkingChoices, OneLevel)],
 			serve: [
 				piKeysStandIn(),
-				MODELS,
+				// None listed: the choices are a stand-in's.
+				sessionModelsStandIn([]),
 				standIn(SessionDefaultsKind, ({ answer }) => ({
 					defaults: () => constant({ ...FIRST_DEFAULTS, model: HAIKU }),
 					setFields: (args, ctx) => answer("setFields", args, ctx),
@@ -171,7 +148,8 @@ async function openedAtProject(
 			components: [componentOf(ModelChoices, OneChoice), componentOf(ThinkingChoices, OneLevel)],
 			serve: [
 				piKeysStandIn(),
-				MODELS,
+				// None listed: the choices are a stand-in's.
+				sessionModelsStandIn([]),
 				standIn(SessionDefaultsKind, ({ answer }) => ({
 					defaults: () => constant(AT_PI),
 					setFields: (args, ctx) => answer("setFields", args, ctx),
@@ -276,6 +254,28 @@ describe("the commands on the session defaults", () => {
 		await pick(page, "sonnet · high");
 		await waitFor(menuClosed);
 		await waitFor(() => assert.deepEqual(written(page!), [{ thing: DEFAULTS, args: { model: SONNET } }]));
+	});
+
+	it("Set current model as default names the level the model runs at, and writes the choice's own", async () => {
+		page = await opened();
+		// #13464: a model without medium runs it at high.
+		const value: ModelChoice = { ...SONNET, thinking: "medium" };
+		const sonnet: ModelInfo = {
+			model: SONNET.model,
+			name: "Sonnet",
+			reasoning: true,
+			thinkingLevels: ["low", "high", "max"],
+			contextWindow: 1000,
+			cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+		};
+		const models = [{ provider, name: "Anthropic", providerName: "Anthropic", models: [sonnet] }];
+		page.render(<Holder models={models} value={value} />);
+		await openMenu(page, "Set current model as default");
+		await pick(page, "Set current model as default");
+		await pick(page, "Sonnet · high");
+		await waitFor(menuClosed);
+		await waitFor(() => assert.equal(written(page!).length, 1));
+		assert.deepEqual(written(page), [{ thing: DEFAULTS, args: { model: value } }]);
 	});
 
 	it("offers none of them where the reader may write no defaults", async () => {

@@ -396,7 +396,7 @@ export type ProviderCatalogModels = Static<typeof ProviderCatalogModels>;
  * only (`provider-catalog.ts`).
  */
 export const ProviderCatalog = providersPlugin.local("provider-catalog", {
-	version: 1,
+	version: 2,
 	params: { providerType: ProviderTypeId },
 	members: {
 		models: ProviderCatalogModels,
@@ -421,7 +421,7 @@ export const ProviderCatalog = providersPlugin.local("provider-catalog", {
  * provider's catalog is.
  */
 export const ModelProviderAccount = providersPlugin.local("model-provider-account", {
-	version: 1,
+	version: 2,
 	params: { provider: ProviderId, providerType: ProviderTypeId },
 	members: {
 		rows: ModelRows,
@@ -504,7 +504,7 @@ export const ListedOrder = ordered(ListedProvider, { key: ["provider"], order: [
  */
 export const SessionModelSet = providersPlugin.local("session-model-set", {
 	// Keyed by a workspace and which agents there; the set one member, the listed providers an ordered member.
-	version: 1,
+	version: 2,
 	params: { workspace: WorkspaceId, agents: oneOf("own", "new") },
 	members: { set: ProviderSet, listed: ListedOrder },
 });

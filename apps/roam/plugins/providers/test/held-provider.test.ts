@@ -272,6 +272,85 @@ describe("a bound request (the providers plugin's own kinds)", () => {
 	});
 });
 
+// #13464: what the picker shows is what goes out. pi-ai's request code doesn't clamp every level itself.
+describe("a request's thinking level, as its payload says it", () => {
+	const common = {
+		provider: "P",
+		baseUrl: "http://127.0.0.1:1/v1",
+		reasoning: true,
+		input: ["text" as const],
+		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+		contextWindow: 200_000,
+		maxTokens: 64_000,
+	};
+	/** Claude Opus 4.6: max, no xhigh. */
+	const OPUS: Model<Api> = {
+		...common,
+		id: "claude-opus-4-6",
+		name: "Claude Opus 4.6",
+		api: "anthropic-messages",
+		thinkingLevelMap: { max: "max" },
+		compat: { forceAdaptiveThinking: true },
+	};
+	/** DeepSeek V4.1 Flash on OpenCode Go: low, high and max. */
+	const DEEPSEEK: Model<Api> = {
+		...common,
+		id: "deepseek-v4.1-flash",
+		name: "DeepSeek V4.1 Flash",
+		api: "openai-completions",
+		thinkingLevelMap: { off: null, minimal: null, low: "low", medium: null, high: "high", xhigh: null, max: "max" },
+		compat: { thinkingFormat: "deepseek" },
+	};
+	const PLAIN: Model<Api> = { ...DEEPSEEK, id: "plain", reasoning: false, thinkingLevelMap: undefined };
+
+	/** The effort in the payload of a request of `model` asked at `reasoning`, of a kind bound to its definition or a plain one. */
+	const effortOf = async (model: Model<Api>, reasoning: SimpleStreamOptions["reasoning"], kind: "bound" | "plain") => {
+		const payloads: { reasoning_effort?: string; output_config?: { effort?: string } }[] = [];
+		const h = {
+			...held({ apiKey: "k" }),
+			kind: kind === "bound" ? "pi.providers.compatible" : "test.recording",
+		} as InterfaceHeld<typeof ModelProvider>;
+		const provider = heldProvider(h, {
+			...modelsSource(() => [model]),
+			...(kind === "bound"
+				? { definition: () => ({ kind: "bound" as const, model, revision: "r1", headers: undefined }) }
+				: {}),
+			code: async () => compatibleProvider(new CompatibleStreams()),
+			sent: unheard,
+			dispatchable: () => true,
+		});
+		const models = createModels();
+		models.setProvider(provider);
+		const options: SimpleStreamOptions = {
+			...(reasoning === undefined ? {} : { reasoning }),
+			maxRetries: 0,
+			onPayload: (payload) => {
+				payloads.push(payload as (typeof payloads)[number]);
+				return undefined;
+			},
+			fetch: async () => Response.json({ error: { message: "not sent" } }, { status: 400 }),
+		};
+		await models.completeSimple(model, { messages: HI }, options);
+		assert.equal(payloads.length, 1, "one payload");
+		assert.equal(options.reasoning, reasoning, "the caller's options as given");
+		return payloads[0]!.reasoning_effort ?? payloads[0]!.output_config?.effort;
+	};
+
+	for (const [name, model, asked, sent] of [
+		["Opus 4.6 at xhigh sends max", OPUS, "xhigh", "max"],
+		["Opus 4.6 at high, which it has, sends high", OPUS, "high", "high"],
+		["Opus 4.6 at off, which it has, sends none", OPUS, undefined, undefined],
+		["DeepSeek at off, which it lacks, sends low", DEEPSEEK, undefined, "low"],
+		["DeepSeek at medium sends high", DEEPSEEK, "medium", "high"],
+		["DeepSeek at max, which it has, sends max", DEEPSEEK, "max", "max"],
+		["a model that doesn't reason sends none", PLAIN, "high", undefined],
+	] as const)
+		it(name, async () => {
+			assert.equal(await effortOf(model, asked, "bound"), sent, "the level a bound request sent");
+			assert.equal(await effortOf(model, asked, "plain"), sent, "the level another plugin's kind's sent");
+		});
+});
+
 describe("a bound request's errors", () => {
 	// A reviewer's reproduction: a transport validating headers, and a server echoing one, quote its value.
 	for (const api of COMPATIBLE_APIS) {

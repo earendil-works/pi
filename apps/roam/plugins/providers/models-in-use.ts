@@ -591,6 +591,8 @@ function sameRows(a: readonly ModelInfo[], b: readonly ModelInfo[]): boolean {
 				one.model === other.model &&
 				one.name === other.name &&
 				one.reasoning === other.reasoning &&
+				one.thinkingLevels.length === other.thinkingLevels.length &&
+				one.thinkingLevels.every((level, i) => level === other.thinkingLevels[i]) &&
 				one.contextWindow === other.contextWindow &&
 				one.cost.input === other.cost.input &&
 				one.cost.output === other.cost.output &&

@@ -5,7 +5,7 @@
 import { constant, defineFacet, invalid } from "@earendil-works/pi-roam/v1";
 import { DEFAULT_PROMPT_CACHE, type ModelsRefreshedAt } from "@earendil-works/pi-roam/v1/providers";
 import { thingServer } from "@earendil-works/pi-roam/v1/server";
-import { ModelDefinitions, ModelRows, modelRows } from "@earendil-works/pi-roam/v1/server/providers";
+import { ModelDefinitions, ModelRows, modelInfo, modelRows } from "@earendil-works/pi-roam/v1/server/providers";
 import { PROBE_MODEL, PROBE_PROVIDER, ProbeProvider } from "./contract.ts";
 import { transcriptProbePlugin } from "./plugin.ts";
 
@@ -17,15 +17,7 @@ const ProbeModelRows = transcriptProbePlugin.local("model-rows", {
 });
 
 /** Its model as the list shows it. */
-const INFOS = [
-	{
-		model: PROBE_MODEL.id,
-		name: PROBE_MODEL.name,
-		reasoning: PROBE_MODEL.reasoning,
-		contextWindow: PROBE_MODEL.contextWindow,
-		cost: PROBE_MODEL.cost,
-	},
-];
+const INFOS = [modelInfo(PROBE_MODEL)];
 
 export default defineFacet((host, self) => {
 	host.serve(ProbeModelRows, (_params, object) => ({ rows: modelRows(object, constant(INFOS)) }));

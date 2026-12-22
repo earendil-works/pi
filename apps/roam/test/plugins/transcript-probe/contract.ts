@@ -28,7 +28,7 @@ import { transcriptProbePlugin } from "./plugin.ts";
  */
 export const ProbeProvider = transcriptProbePlugin.thing("provider", {
 	implements: ModelProvider,
-	version: 1,
+	version: 2,
 	make: { atLeast: editor, for: "people" },
 	ticks: {},
 	input: obj({}),
@@ -46,7 +46,7 @@ export const PROBE_MODEL = {
 	provider: PROBE_PROVIDER,
 	baseUrl: "http://localhost:0",
 	reasoning: false,
-	input: ["text"],
+	input: ["text" as const],
 	cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
 	contextWindow: 128_000,
 	maxTokens: 16_384,

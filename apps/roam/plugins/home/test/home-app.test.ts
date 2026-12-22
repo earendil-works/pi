@@ -561,10 +561,9 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 				await browser.wait(STILL);
 				assert.equal(await browser.evaluate<string>(boxes(shared)), connected, "nothing shared moves");
 				await browser.wait(arrived);
+				// The saved level is medium; faux-1 doesn't reason, so it runs at off.
 				// Counts and the whole model summary belong under their labels, even on a wide panel.
-				await browser.wait(
-					'document.querySelector("[data-home-defaults-row] [id]")?.textContent.includes("medium")',
-				);
+				await browser.wait('document.querySelector("[data-home-defaults-row] [id]")?.textContent.includes("off")');
 				assert.ok(
 					await browser.evaluate(`(() => {
 						const provider = document.querySelector("[data-home-provider]");
@@ -573,7 +572,7 @@ describe("the home app", { skip: BROWSER_SKIP }, () => {
 						const summary = document.getElementById(defaults.getAttribute("aria-describedby"));
 						return [count, summary].every(detail => detail.offsetTop > detail.parentElement.offsetTop &&
 							detail.clientWidth >= detail.scrollWidth && detail.clientHeight >= detail.scrollHeight) &&
-							summary.textContent === "faux-1 · medium";
+							summary.textContent === "faux-1 · off";
 					})()`),
 					"the provider details fit under their labels",
 				);

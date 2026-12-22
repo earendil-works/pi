@@ -42,8 +42,9 @@ export function modelsTool(inUse: ModelsInUse) {
 		name: agentTool(ModelProvider.name, "models"),
 		description:
 			"The models this session's agents may use, with each one's provider and id. Grouped by model provider: each " +
-			"provider's id (`provider`), its name (`name`) and `providerName`, and its models (`model`, `name`, `reasoning`, `contextWindow`, " +
-			"`cost` per million tokens). `query` filters by provider and model name, each word a prefix.",
+			"provider's id (`provider`), its name (`name`) and `providerName`, and its models (`model`, `name`, `reasoning`, " +
+			"`thinkingLevels` it runs at, `contextWindow`, `cost` per million tokens). `query` filters by provider and " +
+			"model name, each word a prefix.",
 		parameters: obj({ query: opt(str({ max: 200 })) }),
 		structuredOutputSchema: arr(ProviderRows),
 		replay: "safe",

@@ -30,8 +30,8 @@ configuration, and how `models.json` keeps providers from a file.
 
 - `models({ query? })`: the models this session's agents may use, grouped by model provider: each provider's id
   (`provider`), its name there (`name`) and `providerName`, and its models (`model`, `name`, `reasoning`,
-  `contextWindow`, `cost` per million tokens). `query` filters by provider and model name, each word a prefix. Image
-  and classifier models are never here (the model tools plugin's `models` lists them).
+  `thinkingLevels` it runs at, `contextWindow`, `cost` per million tokens). `query` filters by provider and model name,
+  each word a prefix. Image and classifier models are never here (the model tools plugin's `models` lists them).
 - `config({ provider, model? })`: a provider's configuration, pi's `models.json` entry less its key: its connection
   (`baseUrl`, `api`, `compat`, `authHeader`), headers (a plain one's value; an owner's variable or command, never its
   text), custom models, per-model overrides and `revision`; with `model`, that model's effective and catalog values.
@@ -70,8 +70,10 @@ await tools.pi__sessions__session__configure({ model: { provider, model: models[
   skip letters (`snnt` for Sonnet), combine terms (`anthropic/snnt`) or type a version without punctuation (`gpt52`
   for GPT-5.2). For `openrouter/opus46`, the picker looks for `opus` together before the version digits, so Opus 4.6
   ranks above Sonnet 4.6. Enter picks the first result. The command menu's "Change model…" uses the same search.
-  Pick a thinking level beside the model or with "Thinking level…". A narrow composer (a phone's) shortens the chosen
-  level beside the model: "min" for minimal, "med" for medium.
+  Pick a thinking level beside the model or with "Thinking level…": both list the levels the model has. When it lacks
+  the level you chose before, they show the one it uses instead (the next higher, else its highest); your choice is
+  kept for the next model that has it. A narrow composer (a phone's) shortens the level shown beside the model: "min"
+  for minimal, "med" for medium.
 - **Mentioning a model:** `@` in a message lists the models and thinking levels ("switch to @Claude Opus 4.5 with
   @thinking high"); a model's chip opens its provider's Settings. A mention switches nothing: the agent does when asked.
 

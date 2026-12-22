@@ -51,6 +51,7 @@ import { CacheWarming } from "../cache-warming.ts";
 import {
 	builtInModelProviders,
 	type ModelId,
+	type ModelInfo,
 	ModelProvider,
 	NO_CONFIG,
 	type ProviderId,
@@ -373,10 +374,11 @@ const P = ids.thing("P", ModelProvider);
  * each definition answered by `define` (the model in use: `m`); held by an effect context the case may end.
  */
 function transitions(define: (model: string) => Promise<unknown>, rows: readonly string[] = ["m"]) {
-	const info = (id: string, name = id) => ({
+	const info = (id: string, name = id, levels: ModelInfo["thinkingLevels"] = ["off"]) => ({
 		model: own.model(id),
 		name,
 		reasoning: false,
+		thinkingLevels: levels,
 		contextWindow: 1,
 		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
 	});
@@ -415,7 +417,10 @@ function transitions(define: (model: string) => Promise<unknown>, rows: readonly
 	/** New rows offering `next`, each named `<id> <edition>` (another edition: rows that changed though the ids didn't). */
 	const offer = (next: readonly string[], edition = "") =>
 		offered.set({ rows: next.map((id) => info(id, `${id} ${edition}`.trim())), moreAfter: false });
-	return { inUse, providers, offer, objects, holding, effect, ids };
+	/** New rows offering `m` alone, at `levels`. */
+	const offerAt = (levels: ModelInfo["thinkingLevels"]) =>
+		offered.set({ rows: [info("m", "m", levels)], moreAfter: false });
+	return { inUse, providers, offer, offerAt, objects, holding, effect, ids };
 }
 
 /** A model's definition as the server answers it. */
@@ -597,6 +602,31 @@ describe("the models in use across changes (Astra's transitions, Opus's probe)",
 			await t.offer(["m"]);
 			await turn();
 			assert.equal(calls, 1);
+		} finally {
+			t.effect.cancel();
+		}
+	});
+
+	// #13464
+	it("fetches again for rows that differ in a model's thinking levels alone", async () => {
+		let calls = 0;
+		const t = transitions(async (id) => {
+			calls++;
+			return defined(id);
+		});
+		try {
+			await turn();
+			// Another level at the same count, one more, one fewer, then the same again.
+			for (const [levels, fetched] of [
+				[["low"], 2],
+				[["low", "high"], 3],
+				[["low"], 4],
+				[["low"], 4],
+			] as const) {
+				await t.offerAt([...levels]);
+				await turn();
+				assert.equal(calls, fetched, levels.join(", "));
+			}
 		} finally {
 			t.effect.cancel();
 		}

@@ -14,7 +14,7 @@ import {
 	Text,
 } from "@earendil-works/elanor-react";
 import { map, num, type WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { type ModelChoice, THINKING_LEVELS } from "@earendil-works/pi-roam/v1/harness";
+import type { ModelChoice, ThinkingLevel } from "@earendil-works/pi-roam/v1/harness";
 import {
 	AddThing,
 	CheckIcon,
@@ -47,10 +47,8 @@ import { groupedModels, type ListedModel, listedProviders, type ModelGroup, rank
 import { modelOffer, type OfferedModel, offeredModel } from "./model-offer.ts";
 import styles from "./model-picker.module.css";
 import { useReturnFocus } from "./return-focus.ts";
+import { levelRunAt, levelsShown, offeredLevels } from "./thinking-levels.ts";
 import { providersWeb } from "./web-plugin.ts";
-
-/** A thinking level (the harness's). */
-type ThinkingLevel = ModelChoice["thinking"];
 
 /** The level a model picked starts with when the choice had none (the menu's Change model… too). */
 export const DEFAULT_LEVEL: ThinkingLevel = "medium";
@@ -91,7 +89,7 @@ export function ModelPickerView({
 				</span>
 				{value !== null && levelsShown(chosen) ? (
 					<span className={`${partClass("thinking", variant)} ${styles.text}`} data-providers-picker="read">
-						<LevelText level={value.thinking} />
+						<LevelText level={levelRunAt(value.thinking, chosen)} />
 					</span>
 				) : null}
 			</Group>
@@ -111,7 +109,7 @@ export function ModelPickerView({
 				variant={variant}
 			/>
 			{value !== null && levelsShown(chosen) ? (
-				<PickLevel onChange={onChange} returnFocus={returnFocus} value={value} variant={variant} />
+				<PickLevel chosen={chosen} onChange={onChange} returnFocus={returnFocus} value={value} variant={variant} />
 			) : null}
 		</Group>
 	);
@@ -143,7 +141,7 @@ function Rows({
 					label={t("model")}
 					value={<ModelLabel chosen={chosen} none={t("noModel")} value={value} variant="rows" />}
 				/>
-				{level ? <ValueRow label={t("thinking")} value={value.thinking} /> : null}
+				{level ? <ValueRow label={t("thinking")} value={levelRunAt(value.thinking, chosen)} /> : null}
 			</>
 		);
 	return (
@@ -151,7 +149,9 @@ function Rows({
 			<EditableModel chosen={chosen} models={models} onChange={onChange} onNone={onNone} value={value} />
 			{level ? (
 				<ValueRow
-					control={<PickLevel onChange={onChange} returnFocus={undefined} value={value} variant="rows" />}
+					control={
+						<PickLevel chosen={chosen} onChange={onChange} returnFocus={undefined} value={value} variant="rows" />
+					}
 					label={t("thinking")}
 				/>
 			) : null}
@@ -375,11 +375,6 @@ function LevelText({ level }: { readonly level: ThinkingLevel }) {
 			<span className={styles.levelShort}>{short}</span>
 		</>
 	);
-}
-
-/** Whether a choice has a thinking level to show: its model reasons, or is not offered (nothing says it doesn't). */
-export function levelsShown(chosen: OfferedModel | undefined): boolean {
-	return chosen === undefined || chosen.model.reasoning;
 }
 
 /**
@@ -723,14 +718,18 @@ const ModelRow = memo(function ModelRow({ model }: { readonly model: ListedModel
 });
 
 /**
- * The thinking level's trigger and list, a popover at both widths; the level there is, picked again, changes nothing.
+ * The thinking level's trigger and list, a popover at both widths: the levels the chosen model runs at, the one the
+ * choice runs at shown and checked (`levelRunAt`; the choice keeps its own). The level shown, picked again, changes
+ * nothing.
  */
 function PickLevel({
+	chosen,
 	value,
 	onChange,
 	returnFocus,
 	variant,
 }: {
+	readonly chosen: OfferedModel | undefined;
 	readonly value: ModelChoice;
 	readonly onChange: (choice: ModelChoice) => void;
 	readonly returnFocus: (() => void) | undefined;
@@ -739,16 +738,17 @@ function PickLevel({
 	const { t } = useMessages(messages);
 	const popup = usePopup();
 	const focus = useReturnFocus(returnFocus);
+	const shown = levelRunAt(value.thinking, chosen);
 	return (
 		<Dropdown.Root
-			value={value.thinking}
+			value={shown}
 			open={popup.open}
 			onOpenChange={(open, details) => {
 				popup.onOpenChange(open);
 				if (!open) focus.closed(details.reason);
 			}}
 			onValueChange={(next) => {
-				if (next === null || next === value.thinking) return;
+				if (next === null || next === shown) return;
 				onChange({ ...value, thinking: next });
 				focus.picked(t("pickedLevel", next));
 			}}
@@ -766,7 +766,7 @@ function PickLevel({
 				<Dropdown.Positioner>
 					<Dropdown.Popup data-providers-levels="" finalFocus={focus.finalFocus} ref={focus.popup}>
 						<Dropdown.List>
-							{THINKING_LEVELS.map((level) => (
+							{offeredLevels(chosen).map((level) => (
 								<Dropdown.Item data-providers-level={level} key={level} value={level}>
 									<Dropdown.ItemText>{level}</Dropdown.ItemText>
 									<Dropdown.ItemIndicator data-providers-check="" />

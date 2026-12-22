@@ -1,7 +1,7 @@
 // The model choice's mention types on the session's worker (target §6, "Mentions"): what the model reads of them.
 // A model is readable only while the session's model providers offer it to its agents now; otherwise it is refused
 // `NOT_OFFERED`, the mention is unavailable saying why: its ids (the provider and the model) and no names. A thinking level is always
-// readable: it names no thing, and the harness clamps it to the model it is used with.
+// readable: it names no thing, and a request is clamped to its model as it is sent (`held-provider.ts`).
 
 import {
 	type Context,

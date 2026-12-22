@@ -13,6 +13,7 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import type { AttemptId } from "@earendil-works/pi-roam/v1/auth";
+import { THINKING_LEVELS } from "@earendil-works/pi-roam/v1/harness";
 import {
 	DEFAULT_PROMPT_CACHE,
 	type ModelId,
@@ -67,6 +68,10 @@ export function modelProviderCases(name: string, setup: (t: TestContext) => Prom
 			assert.equal(new Set(models).size, models.length, `models named once: ${models.join(", ")}`);
 			const sorted = list.rows.toSorted((a, b) => ModelRows.compare(a, b)).map(({ model }) => model);
 			assert.deepEqual(models, sorted, "listed by name, then id");
+			for (const { model, thinkingLevels } of list.rows) {
+				const ordered = THINKING_LEVELS.filter((level) => thinkingLevels.includes(level));
+				assert.deepEqual(thinkingLevels, ordered, `${model}'s thinking levels, each once, in order`);
+			}
 		});
 
 		it("gives the agents one request's auth (Use), and a person none", async (t) => {

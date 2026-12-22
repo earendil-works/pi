@@ -38,7 +38,7 @@ import {
 	useCommandMenuInput,
 	useCommandMenuQuery,
 } from "@earendil-works/pi-roam/v1/web/commands";
-import { ModelChoices, ThinkingChoices, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
+import { ModelChoices, shownChoice, ThinkingChoices, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { useMemo, useState } from "react";
 import { SessionDefaultsKind } from "./contract.ts";
 import type { MakeDefaultCommandProps } from "./contract.web.ts";
@@ -90,18 +90,15 @@ type Write = NonNullable<Defaults["write"]>;
 /** `MakeDefaultCommand`'s implementation: the handler while the holder shows a choice and the reader may write it. */
 export function MakeDefaultCommandView({ workspace, value, models }: MakeDefaultCommandProps) {
 	const { write } = useDefaults(workspace, workspace);
-	// The model's name as the models list it, else its id (one no longer offered).
-	const row =
-		value === null || value === undefined ? undefined : models?.find((each) => each.provider === value.provider);
-	const name =
-		value?.model === undefined
-			? undefined
-			: (row?.models.find((each) => each.model === value.model)?.name ?? value.model);
 	useCommand(
 		MakeDefault,
 		write === undefined || value === null || value === undefined
 			? undefined
-			: () => ({ page: <MakeDefaultPage label={`${name} · ${value.thinking}`} model={value} write={write} /> }),
+			: () => {
+					// Named with the level it runs at; the pick writes the choice with its own.
+					const { name, thinking } = shownChoice(models, value);
+					return { page: <MakeDefaultPage label={`${name} · ${thinking}`} model={value} write={write} /> };
+				},
 	);
 	return null;
 }

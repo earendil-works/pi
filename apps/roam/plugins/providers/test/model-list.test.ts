@@ -3,14 +3,15 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { ModelProvider, type ProviderId, type ProviderRows } from "../contract.ts";
+import { type ModelInfo, ModelProvider, type ProviderId, type ProviderRows } from "../contract.ts";
 import { groupedModels, listedProviders, rankedModels } from "../model-list.ts";
 
 const COST = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
-const model = (id: string, name: string) => ({
+const model = (id: string, name: string): ModelInfo => ({
 	model: ids.model(id),
 	name,
 	reasoning: false,
+	thinkingLevels: ["off"],
 	contextWindow: 1,
 	cost: COST,
 });

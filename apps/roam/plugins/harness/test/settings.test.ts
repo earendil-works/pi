@@ -119,7 +119,7 @@ describe("a new conversation", () => {
 		const t = await opened(settingsOf(CHOICE));
 		t.compose();
 		const made = await t.durable.createConversation({ ownership: { kind: "ownerless" } }, context);
-		// pi-ai clamps the level to the model at each request: written as chosen.
+		// The held provider clamps the level to the model as it sends a request: written as chosen.
 		assert.deepEqual(await t.agent(made.id), {
 			model: { provider: "provider-1", modelId: "m1" },
 			thinking: "high",

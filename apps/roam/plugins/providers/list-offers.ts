@@ -1,5 +1,5 @@
 // Whether a model provider list (`SessionModels`, held by the caller as the server) offers a model (target §14).
-// The choice's thinking level is not checked: the harness clamps it at use.
+// The choice's thinking level is not checked: the held provider clamps it as it sends a request.
 
 import { type Ctx, type PiRoamPrincipal, type Reference, until } from "@earendil-works/pi-roam/v1";
 import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";

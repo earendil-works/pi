@@ -14,7 +14,7 @@ export const fauxPlugin = plugin("pi.test-model-provider");
  */
 export const FauxModelProvider = fauxPlugin.thing("faux", {
 	implements: ModelProvider,
-	version: 1,
+	version: 2,
 	make: { atLeast: editor, for: "people" },
 	ticks: {},
 	input: obj({ script: opt(arr(str({ max: 10_000 }))) }),
@@ -32,7 +32,7 @@ export const FAUX_MODELS = ["faux-1", "faux-thinking"].map((id) => ({
 	provider: FAUX_PROVIDER,
 	baseUrl: "http://localhost:0",
 	reasoning: id === "faux-thinking",
-	input: ["text", "image"],
+	input: ["text" as const, "image" as const],
 	cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
 	contextWindow: 128_000,
 	maxTokens: 16_384,

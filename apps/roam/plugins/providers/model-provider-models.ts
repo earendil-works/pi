@@ -1,9 +1,10 @@
 // One model provider's models on the server (`ModelProviderModels`, target §14), shared by every session and page.
 // Its rows are the thing's own `models` list read as the server through the interface, at the version a session's
 // worker holds (`ModelProvider`), so any kind implementing it lists its models the same way, and a kind too old for
-// the worker to run is refused here (`interface_version`, reported once) and lists none. The list is followed only
-// while read, each change told as splices, so an unchanged model sends nothing. While the thing is removed or its place
-// archived it lists no models (and keeps the provider's last name and refresh), no failure.
+// the worker to run is refused here (`interface_version`, reported once) and lists none. Rows without thinking
+// levels get them here (`withLevels`). The list is followed only while read, each change told as splices, so an
+// unchanged model sends nothing. While the thing is removed or its place archived it lists no models (and keeps the
+// provider's last name and refresh), no failure.
 //
 // For this plugin's own kinds it also follows the thing's account's `defined` (which composition its definitions are,
 // held as the server, its kind read once: a thing's kind never changes), so a worker fetches the models in use again
@@ -38,6 +39,7 @@ import {
 	type Watchable,
 	withCancel,
 } from "@earendil-works/pi-roam/v1";
+import { THINKING_LEVELS } from "@earendil-works/pi-roam/v1/harness";
 import { ServerRuntime, Things, thingAs } from "@earendil-works/pi-roam/v1/server";
 import { type ModelInfo, ModelProvider, type ModelProviderInfo, ModelsRefreshedAt, ProviderId } from "./contract.ts";
 import { ModelRows } from "./model-rows.ts";
@@ -53,7 +55,7 @@ import { providersPlugin } from "./plugin.ts";
  * member (`rows`) the remote object lists.
  */
 export const ProviderModelRows = providersPlugin.local("provider-model-rows", {
-	version: 1,
+	version: 2,
 	params: { provider: ProviderId },
 	members: { providerName: str(), refreshedAt: ModelsRefreshedAt, defined: str(), rows: ModelRows },
 });
@@ -202,7 +204,7 @@ export function serveModelProviderModels(host: FacetHost<PiRoamPrincipal>): void
 					void watch.closed.then((end) =>
 						lifetime.abortSignal?.aborted === true ? undefined : observer.end(end),
 					);
-					let before = watch.value.rows;
+					let before = watch.value.rows.map(withLevels);
 					let failed = false;
 					watch.start(async (call, context) => {
 						// A thing removed or archived is denied to the server's hold (`forbidden`): no models are given then,
@@ -213,7 +215,7 @@ export function serveModelProviderModels(host: FacetHost<PiRoamPrincipal>): void
 							return observer.advance(call, context);
 						}
 						// A fresh array: `sortedSplices` puts the unchanged rows' objects back into it.
-						const after = call.kind === "failed" ? NO_MODELS : call.value.rows.slice();
+						const after = call.kind === "failed" ? NO_MODELS : call.value.rows.map(withLevels);
 						// After a failure the next value is told whole, also when it is the same: a failed member waits for a
 						// value.
 						const ops = failed ? [["r", after] as const] : sortedSplices(before, after, ModelRows);
@@ -268,4 +270,18 @@ export function admitSignedIn(
 	_self: AdmitSelf,
 ): Watchable<Admission<object>> {
 	return constant(ADMITTED);
+}
+
+/** A model's row as listed, perhaps without its thinking levels. */
+type ListedRow = Omit<ModelInfo, "thinkingLevels"> & Partial<Pick<ModelInfo, "thinkingLevels">>;
+
+/**
+ * `row` with its thinking levels: a provider plugin written before `ModelInfo` had them runs on this Pi all the same
+ * (built against its contracts, no type check), its rows without. Then every level while the model reasons (nothing says
+ * which it lacks; a request is clamped as it is sent), `off` alone when it doesn't.
+ */
+function withLevels(row: ListedRow): ModelInfo {
+	// The row itself, an unchanged model's object kept; TypeScript doesn't narrow a row by its field.
+	if (row.thinkingLevels !== undefined) return row as ModelInfo;
+	return { ...row, thinkingLevels: row.reasoning ? [...THINKING_LEVELS] : ["off"] };
 }

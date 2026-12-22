@@ -3,16 +3,15 @@
 // with Configure, the start screen), whose handlers sit in the holder's command scope, so of several composers on a
 // page the one around the focus wins. Each answers a page in the menu: the models as the picker lists them
 // (`ModelChoices`: grouped by provider, the one in use first, then the providers the person chose from last on this
-// device; ranked as its search while the query has words), or the thinking levels (`ThinkingChoices`), only while the
-// model reasons; the current one checked, a pick going to the holder's `onChange` (the composer's shows at once and
-// says a refusal above its field, as the picker's pick). A page draws inside the menu, outside the holder's tree, from
-// the node its handler answered: it reads the holder's choice through a store of the holder's own (`Live`), so it
-// follows the models loading and a pick made meanwhile. Cmd+K lists Change model… among the first at an equal match
-// (`priority` 1, as New session), and finds Thinking level… by "Change model thinking" too, so "model" lists it beside
-// the model's other commands. No default keys.
+// device; ranked as its search while the query has words), or the thinking levels (`ThinkingChoices`: those the model
+// runs at), only while the model reasons; the current one checked, a pick going to the holder's `onChange` (the
+// composer's shows at once and says a refusal above its field, as the picker's pick). A page draws inside the menu,
+// outside the holder's tree, from the node its handler answered: it reads the holder's choice through a store of the
+// holder's own (`Live`), so it follows the models loading and a pick made meanwhile. Cmd+K lists Change model… among
+// the first at an equal match (`priority` 1, as New session), and finds Thinking level… by "Change model thinking" too,
+// so "model" lists it beside the model's other commands. No default keys.
 
 import type { FacetSelf } from "@earendil-works/pi-roam/v1";
-import { THINKING_LEVELS } from "@earendil-works/pi-roam/v1/harness";
 import { rankLabel } from "@earendil-works/pi-roam/v1/mentions";
 import {
 	AutoAwesomeIcon,
@@ -30,8 +29,9 @@ import type { ModelChoicesProps, ModelCommandsProps, ThinkingChoicesProps } from
 import { messages } from "./messages.ts";
 import { groupedModels, type ListedModel, listedProviders, rankedModels } from "./model-list.ts";
 import { modelOffer, offeredModel } from "./model-offer.ts";
-import { DEFAULT_LEVEL, levelsShown, RecentProviders, recentOf } from "./model-picker.tsx";
+import { DEFAULT_LEVEL, RecentProviders, recentOf } from "./model-picker.tsx";
 import { providersPlugin } from "./plugin.ts";
+import { levelRunAt, levelsShown, offeredLevels } from "./thinking-levels.ts";
 
 /** Change model…: a page of the models. */
 export const ChangeModel: Command = {
@@ -58,7 +58,7 @@ export function modelCommands(self: FacetSelf): void {
 /** `ModelCommands`' implementation: the handlers of a holder's choice (see the file's head). */
 export function ModelCommandsView({ models, value, onChange }: ModelCommandsProps) {
 	const live = useLive(useMemo<ModelCommandsProps>(() => ({ models, value, onChange }), [models, value, onChange]));
-	const chosen = models === undefined || value === null ? undefined : offeredModel(models, value);
+	const chosen = value === null ? undefined : offeredModel(models, value);
 	useCommand(ChangeModel, () => ({ page: <ModelsPage live={live} /> }));
 	useCommand(
 		ThinkingLevel,
@@ -111,25 +111,31 @@ function LevelsPage({ live }: { readonly live: Live<ModelCommandsProps> }) {
 	return <ThinkingChoicesView models={models} onPick={onChange} value={value} />;
 }
 
-/** `ThinkingChoices`' implementation: the levels matching the query, the current one checked (see the token). */
+/**
+ * `ThinkingChoices`' implementation: the model's levels matching the query, the one the choice runs at checked (see the
+ * token).
+ */
 export function ThinkingChoicesView({ models, value, onPick }: ThinkingChoicesProps) {
 	const query = useCommandMenuQuery();
 	if (value === null) return <CommandGroup title={messages.message("noModelChosen")}>{null}</CommandGroup>;
-	if (!levelsShown(models === undefined ? undefined : offeredModel(models, value)))
-		return <CommandGroup title={messages.message("noThinkingLevels")}>{null}</CommandGroup>;
+	const chosen = offeredModel(models, value);
+	if (!levelsShown(chosen)) return <CommandGroup title={messages.message("noThinkingLevels")}>{null}</CommandGroup>;
+	const shown = levelRunAt(value.thinking, chosen);
 	return (
 		<CommandGroup title={messages.message("thinkingLevel")}>
-			{THINKING_LEVELS.filter((level) => rankLabel(query, level) > 0).map((level) => (
-				<CommandItem
-					icon={level === value.thinking ? CheckIcon : undefined}
-					key={level}
-					onPick={() => {
-						// The level chosen already, picked again, changes nothing.
-						if (level !== value.thinking) return onPick({ ...value, thinking: level });
-					}}
-					title={level}
-				/>
-			))}
+			{offeredLevels(chosen)
+				.filter((level) => rankLabel(query, level) > 0)
+				.map((level) => (
+					<CommandItem
+						icon={level === shown ? CheckIcon : undefined}
+						key={level}
+						onPick={() => {
+							// The level shown, picked again, changes nothing.
+							if (level !== shown) return onPick({ ...value, thinking: level });
+						}}
+						title={level}
+					/>
+				))}
 		</CommandGroup>
 	);
 }

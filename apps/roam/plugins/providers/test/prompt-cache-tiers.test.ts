@@ -44,6 +44,7 @@ const info = (id: string): ModelInfo => ({
 	model: own.model(id),
 	name: id,
 	reasoning: false,
+	thinkingLevels: ["off"],
 	contextWindow: 1,
 	cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
 });

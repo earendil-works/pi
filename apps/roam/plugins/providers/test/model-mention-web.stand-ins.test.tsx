@@ -7,65 +7,38 @@
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context, ordered } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { THINKING_LEVELS } from "@earendil-works/pi-roam/v1/harness";
 import type { SendPart } from "@earendil-works/pi-roam/v1/sessions";
 import { DESKTOP, PHONE, type Viewport } from "@earendil-works/pi-roam/v1/testing";
-import { insertText, type PageStandIns, type StandIn, standInRows } from "@earendil-works/pi-roam/v1/testing/page";
+import { insertText, type PageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
 import { Composer, type ComposerProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { waitFor } from "@testing-library/dom";
 import { DRAFT, mentionsStandIns, WHERE } from "../../../test/mentions-stand-ins.ts";
 import { PlanMention } from "../../../test/plugins/mention-probe/contract.ts";
-import { ListedProvider, type ModelId, ModelInfo, type ProviderId, SessionModels } from "../contract.ts";
+import { sessionModelsStandIn } from "../../../test/session-models-stand-in.ts";
+import type { ModelId, ProviderId } from "../contract.ts";
 import { ModelMention, ThinkingMention } from "../model-mention.ts";
-import { ModelProviderModels } from "../own.ts";
 
 /** The session's one model provider and its one model. */
 const FAUX = "faux" as ProviderId;
-const MODELS = standInRows("faux-models", ordered(ModelInfo, { key: ["model"], order: ["name", "model"] }), [
+const SESSION_MODELS = sessionModelsStandIn([
 	{
-		model: "faux-1" as ModelId,
-		name: "faux-1",
-		reasoning: true,
-		contextWindow: 1000,
-		cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+		provider: FAUX,
+		name: "Faux",
+		providerName: "Faux",
+		models: [
+			{
+				model: "faux-1" as ModelId,
+				name: "faux-1",
+				reasoning: true,
+				thinkingLevels: [...THINKING_LEVELS],
+				contextWindow: 1000,
+				cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+			},
+		],
 	},
 ]);
-
-/** The listed provider: Faux, named so. */
-const LISTED = standInRows("listed", ordered(ListedProvider, { key: ["provider"], order: ["at"] }), [
-	{ provider: FAUX, name: "Faux", at: 0 },
-]);
-
-/** The session's models: Faux's. */
-const SESSION_MODELS: StandIn = {
-	serve: (host, calls) => {
-		MODELS.serve(host);
-		LISTED.serve(host);
-		host.serve(
-			SessionModels,
-			(params, _principal, _admitted, self) => ({
-				providers: constant([FAUX]),
-				listed: LISTED.list(self, "listed").value,
-				complete: constant(true),
-				definition: (args, ctx) =>
-					calls.answer({ contract: SessionModels.name, params, method: "definition", args }, ctx),
-				list: (args, ctx) => calls.answer({ contract: SessionModels.name, params, method: "list", args }, ctx),
-				typed: (args, ctx) => calls.answer({ contract: SessionModels.name, params, method: "typed", args }, ctx),
-			}),
-			{ admit: () => constant(allow({})) },
-		);
-		host.serve(
-			ModelProviderModels,
-			(_params, _principal, _admitted, self) => ({
-				providerName: constant("Faux"),
-				refreshedAt: constant({ kind: "none" as const }),
-				defined: constant(""),
-				models: MODELS.list(self, "models").value,
-			}),
-			{ admit: () => constant(allow({})) },
-		);
-	},
-};
 
 /** How the composer's `check` answers: the secret plan unavailable, every other mention readable. */
 const answering: NonNullable<ComposerProps["check"]> = async (mentions) =>

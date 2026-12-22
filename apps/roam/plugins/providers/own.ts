@@ -49,7 +49,7 @@ export type { BuiltInModelProvider };
  * secret or names a workspace or a thing.
  */
 export const ModelProviderModels = providersPlugin.remote("model-provider-models", {
-	version: 1,
+	version: 2,
 	params: { provider: ProviderId },
 	hostAddress: () => Server(),
 	admission: obj({}),

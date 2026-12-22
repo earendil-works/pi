@@ -4,20 +4,22 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { ModelProvider } from "../contract.ts";
+import { type ModelInfo, ModelProvider } from "../contract.ts";
 import { filtered, modelSearch } from "../search.ts";
 import { own } from "./own-ids.ts";
 
+/** Model `id`, named `name`. */
+const model = (id: string, name: string): ModelInfo => ({
+	model: own.model(id),
+	name,
+	reasoning: false,
+	thinkingLevels: ["off"],
+	contextWindow: 1,
+	cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+});
+
 describe("search", () => {
 	it("keeps the models each of whose words prefixes a word of the provider's or the model's name", () => {
-		const cost = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
-		const model = (id: string, name: string) => ({
-			model: own.model(id),
-			name,
-			reasoning: false,
-			contextWindow: 1,
-			cost,
-		});
 		const rows = [
 			{
 				provider: ids.thing("a", ModelProvider),
@@ -50,16 +52,12 @@ describe("search", () => {
 	});
 
 	it("folds as the things layer folds names: marks and compatibility forms", () => {
-		const cost = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 		const rows = [
 			{
 				provider: ids.thing("m", ModelProvider),
 				name: "Mistral",
 				providerName: "Mistral",
-				models: [
-					{ model: own.model("pixtral"), name: "Pixtral Élan", reasoning: false, contextWindow: 1, cost },
-					{ model: own.model("tuned"), name: "ﬁne tuned", reasoning: false, contextWindow: 1, cost },
-				],
+				models: [model("pixtral", "Pixtral Élan"), model("tuned", "ﬁne tuned")],
 			},
 		];
 		assert.deepEqual(

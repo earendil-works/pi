@@ -10,7 +10,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, defineFacet, plugin, Translations } from "@earendil-works/pi-roam/v1";
-import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
+import { type ModelChoice, THINKING_LEVELS } from "@earendil-works/pi-roam/v1/harness";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
 import { type Command, CommandScope, command, useCommand } from "@earendil-works/pi-roam/v1/web";
@@ -26,9 +26,13 @@ const model = (name: string, reasoning = false): ModelInfo => ({
 	model: name.toLowerCase().replaceAll(" ", "-") as ModelId,
 	name,
 	reasoning,
+	thinkingLevels: reasoning ? [...THINKING_LEVELS] : ["off"],
 	contextWindow: 1000,
 	cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
 });
+
+/** A model with DeepSeek V4.1 Flash's levels on OpenCode Go (#13464): neither off, minimal, medium nor xhigh. */
+const SPARSE: ModelInfo = { ...model("DeepSeek Flash", true), thinkingLevels: ["low", "high", "max"] };
 
 /** Two providers, OpenAI's listed first (nearest last: the list's order). */
 const ROWS: readonly ProviderRows[] = [
@@ -47,12 +51,24 @@ const HAIKU: ModelChoice = { provider: anthropic, model: "claude-haiku" as Model
 /** What each holder was handed, by its name. */
 const picked: { readonly holder: string; readonly choice: ModelChoice }[] = [];
 
-/** A holder of a model choice in a command scope of its own, with a button to focus. */
-function Holder({ name, value }: { readonly name: string; readonly value: ModelChoice | null }) {
+/** A holder of a model choice among `models` in a command scope of its own, with a button to focus. */
+function Holder({
+	name,
+	value,
+	models = ROWS,
+}: {
+	readonly name: string;
+	readonly value: ModelChoice | null;
+	readonly models?: readonly ProviderRows[] | undefined;
+}) {
 	return (
 		<CommandScope>
 			<button data-holder={name} type="button" />
-			<ModelCommands models={ROWS} onChange={(choice) => void picked.push({ holder: name, choice })} value={value} />
+			<ModelCommands
+				models={models}
+				onChange={(choice) => void picked.push({ holder: name, choice })}
+				value={value}
+			/>
 		</CommandScope>
 	);
 }
@@ -199,6 +215,39 @@ describe("the model commands", () => {
 		await pick(page, "high");
 		await waitFor(menuClosed);
 		assert.deepEqual(picked, [{ holder: "a", choice: { ...SONNET, thinking: "high" } }]);
+	});
+
+	// #13464
+	it("offer only the levels the model runs at, the one it uses checked: picked again, it writes nothing", async () => {
+		page = await opened();
+		const value: ModelChoice = { provider: openai, model: SPARSE.model, thinking: "medium" };
+		page.render(<Holder models={[{ ...ROWS[0]!, models: [SPARSE] }]} name="a" value={value} />);
+		await openMenu(page, "a");
+		await pick(page, "Thinking level…");
+		await waitFor(() => assert.ok(rows().includes("high"), "the levels"));
+		assert.deepEqual(rows(), ["low", "high", "max"]);
+		assert.deepEqual(checked(), ["high"], "medium runs at high");
+		await pick(page, "high");
+		await waitFor(menuClosed);
+		assert.deepEqual(picked, [], "the level shown, picked again");
+		await openMenu(page, "a");
+		await pick(page, "Thinking level…");
+		await waitFor(() => assert.ok(rows().includes("high"), "the levels"));
+		assert.deepEqual(rows(), ["low", "high", "max"]);
+		await pick(page, "low");
+		await waitFor(menuClosed);
+		assert.deepEqual(picked, [{ holder: "a", choice: { ...value, thinking: "low" } }]);
+	});
+
+	// #13464
+	it("offer every level for a model not offered, the choice's own checked", async () => {
+		page = await opened();
+		page.render(<Holder name="a" value={{ provider: openai, model: SPARSE.model, thinking: "medium" }} />);
+		await openMenu(page, "a");
+		await pick(page, "Thinking level…");
+		await waitFor(() => assert.ok(rows().includes("high"), "the levels"));
+		assert.deepEqual(rows(), [...THINKING_LEVELS]);
+		assert.deepEqual(checked(), ["medium"]);
 	});
 
 	it('list Change model… first for "model", and Thinking level… by its search term', async () => {

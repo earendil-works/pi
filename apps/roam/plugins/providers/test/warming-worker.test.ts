@@ -8,6 +8,7 @@ import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, type SessionId, sessionOf, until } from "@earendil-works/pi-roam/v1";
+import { THINKING_LEVELS } from "@earendil-works/pi-roam/v1/harness";
 import { SessionModels } from "@earendil-works/pi-roam/v1/providers";
 import { makeThing, makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
@@ -86,6 +87,12 @@ describe("warming on a session's worker", () => {
 		try {
 			await until(models.complete, (complete) => complete, within("the session's models", context));
 			assert.deepEqual(models.providers.value, [r.cached]);
+			// #13464: the probe's rows must stay without `thinkingLevels`, as an older plugin's: filled in here.
+			const listed = (await models.list!({}, context)).flatMap((row) => row.models);
+			assert.deepEqual(
+				listed.map(({ thinkingLevels }) => thinkingLevels),
+				[["off"], [...THINKING_LEVELS]],
+			);
 		} finally {
 			models.release();
 		}

@@ -8,6 +8,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { allow, constant, BACKGROUND_CONTEXT as context, deny, ordered } from "@earendil-works/pi-roam/v1";
+import { THINKING_LEVELS } from "@earendil-works/pi-roam/v1/harness";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns, type StandIn, standInRows } from "@earendil-works/pi-roam/v1/testing/page";
 import { PageView, usePageView } from "@earendil-works/pi-roam/v1/web";
@@ -22,8 +23,22 @@ const pi = ids.workspace("pi");
 const FAUX = "faux" as ProviderId;
 const COST = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
 const MODELS = standInRows("faux-models", ordered(ModelInfo, { key: ["model"], order: ["name", "model"] }), [
-	{ model: "faux-1" as ModelId, name: "faux-1", reasoning: false, contextWindow: 1000, cost: COST },
-	{ model: "faux-thinking" as ModelId, name: "faux-thinking", reasoning: true, contextWindow: 1000, cost: COST },
+	{
+		model: "faux-1" as ModelId,
+		name: "faux-1",
+		reasoning: false,
+		thinkingLevels: ["off"],
+		contextWindow: 1000,
+		cost: COST,
+	},
+	{
+		model: "faux-thinking" as ModelId,
+		name: "faux-thinking",
+		reasoning: true,
+		thinkingLevels: [...THINKING_LEVELS],
+		contextWindow: 1000,
+		cost: COST,
+	},
 ]);
 
 /** The listed provider: Faux, named so. */

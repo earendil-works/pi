@@ -11,6 +11,7 @@ const model = (name: string): ModelInfo => ({
 	model: name as ModelId,
 	name,
 	reasoning: false,
+	thinkingLevels: ["off"],
 	contextWindow: 1000,
 	cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
 });

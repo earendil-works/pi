@@ -12,7 +12,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { allow, constant, BACKGROUND_CONTEXT as context, ordered, plugin } from "@earendil-works/pi-roam/v1";
-import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
+import { type ModelChoice, THINKING_LEVELS } from "@earendil-works/pi-roam/v1/harness";
 import { DESKTOP, ids, PHONE } from "@earendil-works/pi-roam/v1/testing";
 import {
 	type PageStandIns,
@@ -39,6 +39,7 @@ const model = (name: string): ModelInfo => ({
 	model: name as ModelId,
 	name,
 	reasoning: false,
+	thinkingLevels: ["off"],
 	contextWindow: 1000,
 	cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
 });
@@ -143,7 +144,10 @@ describe("the model picker's rows", () => {
 		const p = await pageStandIns({ builtIns: ["things"], viewport: PHONE }, context);
 		page = p;
 
-		const models = [{ ...model("first"), reasoning: true }, model("other")];
+		const models: ModelInfo[] = [
+			{ ...model("first"), reasoning: true, thinkingLevels: [...THINKING_LEVELS] },
+			model("other"),
+		];
 		const providers = [{ provider: alpha, name: "Personal", providerName: "Test", models }];
 		const value: ModelChoice = { provider: alpha, model: models[0]!.model, thinking: "high" };
 		const picks: (ModelChoice | null)[] = [];
@@ -255,6 +259,81 @@ describe("the model picker's rows", () => {
 		await waitFor(() => assert.notEqual(page!.rendered("ModelPickerView").length, 0));
 		assert.equal(handle.current, first, "the same handle");
 		assert.deepEqual(page.errors, []);
+	});
+});
+
+// #13464: a model with DeepSeek V4.1 Flash's levels on OpenCode Go.
+describe("the picker's thinking levels", () => {
+	const sparse: ModelInfo = { ...model("flash"), reasoning: true, thinkingLevels: ["low", "high", "max"] };
+	const rows = [{ provider: alpha, name: "Test", providerName: "Test", models: [sparse] }];
+	const onSparse: ModelChoice = { provider: alpha, model: sparse.model, thinking: "medium" };
+	const TRIGGER = "[data-providers-thinking]";
+	/** The open list's levels, and the one checked. */
+	const levels = () =>
+		[...document.querySelectorAll<HTMLElement>("[data-providers-levels][data-open] [data-providers-level]")].map(
+			(row) => row.dataset.providersLevel,
+		);
+	const checked = () => document.querySelector<HTMLElement>('[data-providers-level][aria-selected="true"]');
+	let page: PageStandIns | undefined;
+	afterEach(() => page?.close(context));
+
+	/** A picker holding its choice, `onSparse` first; every change it reports is in the answer. */
+	const picker = async (variant: "field" | "ghost" | "rows") => {
+		page = await pageStandIns({ builtIns: ["things"], viewport: DESKTOP }, context);
+		const picks: ModelChoice[] = [];
+		function Held() {
+			const [value, setValue] = useState(onSparse);
+			const change = (next: ModelChoice) => {
+				picks.push(next);
+				setValue(next);
+			};
+			return <ModelPickerView models={rows} onChange={change} value={value} variant={variant} />;
+		}
+		page.render(
+			<RowList>
+				<Held />
+			</RowList>,
+		);
+		await drawn(TRIGGER);
+		return { user: page.user, picks };
+	};
+
+	for (const variant of ["field", "ghost", "rows"] as const)
+		it(`are the model's own, the one it runs at shown and checked, and showing it writes nothing (${variant})`, async () => {
+			const { user, picks } = await picker(variant);
+			assert.equal(text(TRIGGER), "high", "medium runs at high");
+			await user.click(at(TRIGGER));
+			await waitFor(() => assert.notEqual(levels().length, 0));
+			assert.deepEqual(levels(), ["low", "high", "max"]);
+			assert.equal(checked()?.dataset.providersLevel, "high");
+			await user.click(at(OPEN_HIGH));
+			await waitFor(() => assert.equal(at(TRIGGER).getAttribute("aria-expanded"), "false"));
+			assert.deepEqual(picks, [], "neither shown nor picked again");
+			await user.click(at(TRIGGER));
+			await waitFor(() => assert.notEqual(levels().length, 0));
+			assert.deepEqual(levels(), ["low", "high", "max"]);
+			await user.click(at('[data-providers-levels][data-open] [data-providers-level="max"]'));
+			await waitFor(() => assert.equal(picks.length, 1));
+			assert.deepEqual(picks, [{ ...onSparse, thinking: "max" }]);
+		});
+
+	it("show the level it runs at read-only too, as text and as a row", async () => {
+		page = await pageStandIns({ builtIns: ["things"], viewport: DESKTOP }, context);
+		page.render(
+			<div>
+				<div data-read="text">
+					<ModelPickerView models={rows} value={onSparse} />
+				</div>
+				<div data-read="row">
+					<RowList>
+						<ModelPickerView models={rows} value={onSparse} variant="rows" />
+					</RowList>
+				</div>
+			</div>,
+		);
+		await waitFor(() => assert.notEqual(text('[data-read="text"]'), ""));
+		assert.match(text('[data-read="text"]'), /high$/);
+		assert.match(text('[data-read="row"]'), /high$/);
 	});
 });
 

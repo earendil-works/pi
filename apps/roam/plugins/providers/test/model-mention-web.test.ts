@@ -29,6 +29,7 @@ const info = (model: string, name: string): ModelInfo => ({
 	model: ids.model(model),
 	name,
 	reasoning: false,
+	thinkingLevels: ["off"],
 	contextWindow: 200_000,
 	cost: COST,
 });

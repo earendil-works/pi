@@ -28,6 +28,7 @@ import {
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { AttemptId } from "@earendil-works/pi-roam/v1/auth";
+import { ThinkingLevel } from "@earendil-works/pi-roam/v1/harness";
 import { BUILT_IN_PROVIDERS } from "./kinds.ts";
 import { messages } from "./messages.ts";
 import { providersPlugin } from "./plugin.ts";
@@ -138,11 +139,15 @@ export const ModelCost = obj({ input: num(), output: num(), cacheRead: num(), ca
 
 /**
  * A model's summary, as pickers, `models__list` and the Settings part show it (one model's definition: `definition`).
+ * `thinkingLevels`: the levels it runs at, in `THINKING_LEVELS`' order (pi-ai's `getSupportedThinkingLevels`; `off`
+ * alone for a model that doesn't reason). A choice of another level runs at the nearest of them, the next higher one
+ * first.
  */
 export const ModelInfo = obj({
 	model: ModelId,
 	name: str(),
 	reasoning: bool(),
+	thinkingLevels: arr(ThinkingLevel),
 	contextWindow: num(),
 	cost: ModelCost,
 });
@@ -248,10 +253,10 @@ export type PromptCacheChange = Static<typeof PromptCacheChange>;
  * revision of its definition (`model`, `revision`, both or neither): a kind whose definitions depend on a configuration
  * (the providers plugin's) answers only for the model and revision a request was built from (another revision:
  * `pi.providers.stale`; a configured provider asked with neither: `pi.providers.needs-model`); a kind without one
- * ignores them.
+ * ignores them. Version 2 added `ModelInfo`'s `thinkingLevels`.
  */
 export const ModelProvider = providersPlugin.interface("model-provider", {
-	version: 1,
+	version: 2,
 	// Plain, all: everyone let in sees them.
 	state: {
 		info: ModelProviderInfo,
@@ -420,7 +425,7 @@ const CONFIG_TICKS = {
 export function builtInModelProvider(providerType: string) {
 	return providersPlugin.thing(providerType, {
 		implements: ModelProvider,
-		version: 1,
+		version: 2,
 		// A person signs in; an agent asks.
 		make: { atLeast: editor, for: "people" },
 		state: { source: LoginSourceInfo, problem: RequestProblem, ...CONFIG_STATE },
@@ -455,7 +460,7 @@ let allBuiltInKinds: readonly BuiltInModelProvider[] | undefined;
  */
 export const CompatibleKind = providersPlugin.thing("compatible", {
 	implements: ModelProvider,
-	version: 1,
+	version: 2,
 	make: { atLeast: editor, for: "people" },
 	state: { source: LoginSourceInfo, problem: RequestProblem, ...CONFIG_STATE },
 	methods: CONFIG_METHODS,
@@ -550,7 +555,7 @@ export type ListedProvider = Static<typeof ListedProvider>;
 export const SessionModels = providersPlugin.remote("session-models", {
 	// Keyed by a workspace and which agents there, `NewSessionModels` merged in; the providers with their names one
 	// list (`listed`).
-	version: 1,
+	version: 2,
 	params: { workspace: WorkspaceId, agents: oneOf("own", "new") },
 	hostAddress: () => Server(),
 	admission: obj({}),

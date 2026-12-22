@@ -6,7 +6,7 @@
 import type { ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { ModelProvider, type ProviderRows } from "@earendil-works/pi-roam/v1/providers";
 import { AddThing, ChevronRightIcon, KeyIcon, SettingsIcon, useMessages } from "@earendil-works/pi-roam/v1/web";
-import { firstOffered, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
+import { firstOffered, shownChoice, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { useId, useState } from "react";
 import { useChosenModel, useMakesProviders } from "./defaults-act.tsx";
 import type { GlobalThing } from "./global-things.ts";
@@ -118,7 +118,10 @@ export function ProviderList({
 	));
 }
 
-/** The model Session defaults give a new session (the first offered while none is chosen), with its name. */
+/**
+ * The model Session defaults give a new session (the first offered while none is chosen), with its name and the
+ * thinking level it runs at.
+ */
 function useDefaultsModel(
 	pi: WorkspaceId,
 	defaults: GlobalThing | undefined,
@@ -126,9 +129,5 @@ function useDefaultsModel(
 ): { readonly name: string; readonly thinking: string } | undefined {
 	const chosen = useChosenModel(pi, defaults);
 	const value = chosen === undefined ? undefined : (chosen ?? firstOffered(models));
-	if (value === undefined || value === null) return undefined;
-	const name = models
-		?.find((row) => row.provider === value.provider)
-		?.models.find((info) => info.model === value.model)?.name;
-	return { name: name ?? value.model, thinking: value.thinking };
+	return value === undefined || value === null ? undefined : shownChoice(models, value);
 }

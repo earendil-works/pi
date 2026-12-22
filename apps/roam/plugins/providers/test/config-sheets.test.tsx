@@ -24,6 +24,7 @@ import {
 	type Watchable,
 } from "@earendil-works/pi-roam/v1";
 import type { AttemptId } from "@earendil-works/pi-roam/v1/auth";
+import { THINKING_LEVELS } from "@earendil-works/pi-roam/v1/harness";
 import { DESKTOP, ids } from "@earendil-works/pi-roam/v1/testing";
 import {
 	type PageStandIns,
@@ -278,6 +279,7 @@ const summary = (model: string, name: string): ModelInfo => ({
 	model: own.model(model),
 	name,
 	reasoning: true,
+	thinkingLevels: [...THINKING_LEVELS],
 	contextWindow: 1000,
 	cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
 });

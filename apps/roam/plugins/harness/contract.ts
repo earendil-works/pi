@@ -104,6 +104,9 @@ export const THINKING_LEVELS = ["off", "minimal", "low", "medium", "high", "xhig
 /** How hard the model thinks (Durable's levels). */
 export const ThinkingLevel = oneOf(...THINKING_LEVELS);
 
+/** How hard the model thinks (see `ThinkingLevel`). */
+export type ThinkingLevel = Static<typeof ThinkingLevel>;
+
 /**
  * A model choice's fields (`ModelChoice`'s), bounds included: what another form of a choice builds on (a config file
  * naming the provider by key keeps the provider's bound beside it).

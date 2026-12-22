@@ -1,7 +1,8 @@
 // The cached provider probe (the providers plugin's worker tests): a model provider kind with faux models answering
 // what the thing's script says (the test model provider's scripts: `callAnswer`), "ok" without one, its models with
 // prompt cache tiers and prices at which warming pays off, so a session's worker warms them: `cached-1` (entries of
-// 12 s: a refresh every 2 s) and `cached-slow` (5 minutes). The worker's probe lists the requests its models got.
+// 12 s: a refresh every 2 s) and `cached-slow` (5 minutes; it reasons). The worker's probe lists the requests its
+// models got.
 
 import { arr, editor, int, method, obj, opt, Session, SessionId, type Static, str } from "@earendil-works/pi-roam/v1";
 import { type ModelId, ModelProvider, type ProviderTypeId } from "@earendil-works/pi-roam/v1/providers";
@@ -10,7 +11,7 @@ import { cachedProviderPlugin } from "./plugin.ts";
 /** A model provider kind implementing `ModelProvider`. */
 export const CachedProvider = cachedProviderPlugin.thing("cached", {
 	implements: ModelProvider,
-	version: 1,
+	version: 2,
 	make: { atLeast: editor, for: "people" },
 	ticks: {},
 	input: obj({ script: opt(arr(str({ max: 10_000 }))) }),
@@ -20,14 +21,14 @@ export const CachedProvider = cachedProviderPlugin.thing("cached", {
 export const CACHED_PROVIDER = "cached" as ProviderTypeId;
 
 /** Its models' definitions (pi-ai's `Model`, plain JSON), by prompt cache lifetime (seconds, the short tier). */
-const cached = (id: string, short: number) => ({
+const cached = (id: string, short: number, reasoning: boolean) => ({
 	// Its models' ids, made here.
 	id: id as ModelId,
 	name: id,
 	api: "faux",
 	provider: CACHED_PROVIDER,
 	baseUrl: "http://localhost:0",
-	reasoning: false,
+	reasoning,
 	input: ["text"],
 	cost: { input: 80_000, output: 1000, cacheRead: 1000, cacheWrite: 100_000 },
 	contextWindow: 128_000,
@@ -36,7 +37,7 @@ const cached = (id: string, short: number) => ({
 });
 
 /** Its models: prices per million tokens high enough that refreshing even a short prompt's entry pays off. */
-export const CACHED_MODELS = [cached("cached-1", 12), cached("cached-slow", 300)];
+export const CACHED_MODELS = [cached("cached-1", 12, false), cached("cached-slow", 300, true)];
 
 /** The model a turn of a test uses unless it names another: entries of 12 s. */
 export const CACHED_MODEL = CACHED_MODELS[0]!;

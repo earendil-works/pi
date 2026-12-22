@@ -18,7 +18,13 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { DEFAULT_PROMPT_CACHE, type ModelsRefreshedAt, PromptCache } from "@earendil-works/pi-roam/v1/providers";
 import { thingServer } from "@earendil-works/pi-roam/v1/server";
-import { ModelDefinitions, ModelRows, modelRows, setPromptCache } from "@earendil-works/pi-roam/v1/server/providers";
+import {
+	ModelDefinitions,
+	ModelRows,
+	modelInfo,
+	modelRows,
+	setPromptCache,
+} from "@earendil-works/pi-roam/v1/server/providers";
 import {
 	FAUX_MODELS,
 	FAUX_PROVIDER,
@@ -66,13 +72,7 @@ const TYPED = FAUX_TYPED_MODELS.map((model) => ({
 }));
 
 /** The models as `models` lists them. */
-const INFOS = FAUX_MODELS.map(({ id, name, reasoning, contextWindow, cost }) => ({
-	model: id,
-	name,
-	reasoning,
-	contextWindow,
-	cost,
-}));
+const INFOS = FAUX_MODELS.map(modelInfo);
 
 export default defineFacet((host, self) => {
 	host.serve(FauxModelRows, (_params, object) => ({ rows: modelRows(object, constant(INFOS)) }));
