@@ -474,8 +474,11 @@ stands on the side that doesn't change (`list/edges.ts`): on its end (`flex-dire
 position 0 at the end and negative above) while nothing grows there, so rows coming or changing above the reader (an
 earlier page, rows drawn again, a message folding) move nothing, with no write, also during a flick; on its top while a
 run goes on (`growing`), so an answer growing below the reader moves nothing, rows above then drawn only at rest. It
-turns at rest, with one write, and what still moves the reader is put back at rest with one write (`list/keep-row.ts`). Back draws from 10 rows above the row the chrome asks for to the end,
-each laid out whole as it is drawn, before the frame paints. A row is marked seen two frames after it mounts (the
+turns at rest, with one write, and what still moves the reader is put back at rest with one write (`list/keep-row.ts`).
+WebKit keeps no row for rows drawn while its own scroll runs (its anchoring does not hold for a change made in the
+scroll event's task, and in its column-reverse a wheel's smooth scroll goes on by what grew above), so there rows
+above are drawn only once the reader's scroll rests; earlier pages are still asked for meanwhile. Back draws from 10
+rows above the row the chrome asks for to the end, each laid out whole as it is drawn, before the frame paints. A row is marked seen two frames after it mounts (the
 browser remembers a height only from a frame it laid out), and not in a pane hidden from its start until it shows. A
 seen row is skipped only where the browser anchors and widens a row's clip (`overflow-clip-margin`, not in Safari):
 skipping contains its paint, on screen too, so it is the containing block of a `position: fixed` inside it and clips

@@ -26,6 +26,11 @@
 // message folding, move nothing, with no write, also during a flick), on its top while a run goes on (an answer growing
 // below the reader moves nothing; rows above are drawn only at rest then). It turns at rest, with one write. What still
 // moves the reader is put back at rest by a small fallback (`keep-row.ts`), with one write.
+//
+// WebKit (Safari, a WKWebView, every browser on iOS) keeps no row for rows drawn while its own scroll runs: its
+// anchoring does not hold for a change made in the scroll event's task, and in its column-reverse a wheel's smooth
+// scroll goes on by what grew above. There rows drawn above wait for the reader's scroll to rest (`check`), where the
+// browser's anchoring, or the scroller standing on its end, keeps them.
 
 import { IconButton } from "@earendil-works/elanor-react";
 import { ArrowDownwardIcon } from "@earendil-works/pi-roam/v1/web";
@@ -48,6 +53,12 @@ import { RowsAbove } from "./rows-above.ts";
  * while its scroll moves: iOS stops the fling, macOS draws it for a frame and goes on from where it was).
  */
 const ANCHORS = typeof CSS === "undefined" || CSS.supports("overflow-anchor", "auto");
+
+/** Whether the engine is WebKit (Safari, a WKWebView, every browser on iOS; not Chrome, Edge or Opera, which say WebKit too). */
+const WEBKIT =
+	typeof navigator !== "undefined" &&
+	/AppleWebKit/.test(navigator.userAgent) &&
+	!/Chrome\/|Chromium\/|Edg\/|OPR\//.test(navigator.userAgent);
 
 /** Rows drawn as a conversation opens at its end, and what stays drawn back at the end and at rest. */
 export const KEEP_ROWS = 30;
@@ -331,8 +342,15 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 				else if (room < view && !above) asks();
 				return;
 			}
-			// Standing on its top, rows drawn above would move the reader while they scroll: they wait for rest.
-			if (top >= EARLIER_WITHIN * view || (s.fallback && !reversed(element) && gestured())) return;
+			if (top >= EARLIER_WITHIN * view) return;
+			// Rows drawn above wait for rest where drawing them while the reader's scroll runs would move the reader:
+			// standing on its top (a run going on), and in WebKit (the file's head). An earlier page is asked for meanwhile.
+			if (gestured() && (WEBKIT || (s.fallback && !reversed(element)))) {
+				if (above) {
+					if (s.from - STEP_ROWS <= AHEAD_ROWS && latest.current.earlier) asks();
+				} else asks();
+				return;
+			}
 			// Chromium keeps no row at the first pixel: a step down first. A scroller standing on its end needs none.
 			if (top < 1 && !s.fallback) {
 				// At the first pixel a flick has ended (it ran into the top): only a finger still down holds the step back.

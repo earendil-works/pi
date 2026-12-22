@@ -1199,6 +1199,53 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				assert.equal(await read(w, TO_END_SHOWN), true, "away from the end");
 			});
 
+			// WebKit's scroll anchoring does not hold for rows drawn during its own scroll (a change made in the scroll event's
+			// task), and in its column-reverse a wheel's smooth scroll goes on by what grew above: there the list draws rows
+			// above only once the reader's scroll rests. The engine is named by the User-Agent; here a Safari one is given to
+			// the page, and a wheel turn across the threshold draws nothing until it settles.
+			it("on WebKit, rows drawn above wait for the reader's scroll to rest", async () => {
+				const webkit = await beforeLoad(
+					w.page.browser,
+					`Object.defineProperty(Navigator.prototype, "userAgent", { get: () => "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.6 Safari/605.1.15", configurable: true });`,
+				);
+				try {
+					const long = await w.session("WebKit rows above");
+					await w.writer(long, (probe) => probe.seed({ from: w.reader, count: 600 }, context));
+					await w.show(long);
+					await w.shows("[data-composer]");
+					await rested(w);
+					// A little above three viewports below the drawn rows' top: the next wheel turn crosses into them.
+					const view = await read<number>(w, `document.querySelector("[data-transcript-scroller]").clientHeight`);
+					await read(
+						w,
+						`(() => { const s = document.querySelector("[data-transcript-scroller]"); s.scrollTop = 3 * ${view} + 200; return true; })()`,
+					);
+					const before = await rested(w);
+					assert.equal(before.atEnd, false, "away from the end");
+					const first = before.rows.find((row) => row.top + row.height > 0)!;
+					await wheel(w.page.browser, -400);
+					await w.page.browser.wait(
+						`document.querySelector("[data-transcript-scroller]").scrollTop < ${before.top}`,
+					);
+					const during = await scrolled(w.page.browser);
+					assert.equal(during.rows.length, before.rows.length, "no row drawn above while the wheel's scroll runs");
+					const moved = during.rows.find((row) => row.key === first.key);
+					assert.ok(moved !== undefined, "the reader's row still drawn after the turn");
+					await rest(w.page.browser);
+					await w.page.browser.wait(
+						`document.querySelectorAll("[data-transcript-scroller] [data-row-key]").length > ${before.rows.length}`,
+					);
+					const after = await rested(w);
+					const kept = after.rows.find((row) => row.key === first.key);
+					assert.ok(
+						kept !== undefined && Math.abs(kept.top - moved.top) <= 1,
+						`the reader's row kept its place as rows were drawn above (${moved.top} px, then ${kept?.top ?? "not drawn"})`,
+					);
+				} finally {
+					await w.page.browser.call("Page.removeScriptToEvaluateOnNewDocument", { identifier: webkit });
+				}
+			});
+
 			// Opus, step 4 review (must 1): any scroll of the reader's short of the end left it, a scroll down too, and the
 			// end held back under the gesture grew away from small momentum steps: the list stopped following.
 			it("a wheel turned down short of an end that grows meanwhile keeps following it", async () => {
