@@ -73,6 +73,23 @@ describe("the rail", () => {
 		assert.deepEqual(page.errors, []);
 	});
 
+	it("names a row whole in its link's tooltip only while its name is clipped (desktop)", async () => {
+		page = await codingStandIns({ address: at([PI]), viewport: DESKTOP }, context);
+		const link = await present(`[data-coding-row='${LOOSE}']`);
+		const name = link.querySelector<HTMLElement>("[data-coding-row-name]")!;
+		// The stand-in page has no layout: the name's widths are given.
+		let room = 100;
+		Object.defineProperty(name, "scrollWidth", { get: () => 200 });
+		Object.defineProperty(name, "clientWidth", { get: () => room });
+		await page.user.hover(link);
+		assert.equal(link.title, name.textContent);
+		await page.user.unhover(link);
+		room = 200;
+		await page.user.hover(link);
+		assert.equal(link.hasAttribute("title"), false);
+		assert.deepEqual(page.errors, []);
+	});
+
 	it("drags a place's row as its workspace mention, a session's as its session mention, with the row's address (desktop)", async () => {
 		page = await codingStandIns({ address: at([PI]), viewport: DESKTOP, builtIns: ["sessions"] }, context);
 		const dragged = async (selector: string) => {

@@ -16,7 +16,16 @@ import {
 	usePreHold,
 } from "@earendil-works/pi-roam/v1/web";
 import { dragMentions } from "@earendil-works/pi-roam/v1/web/mentions";
-import { type ComponentType, type DragEvent, memo, type ReactNode, useCallback, useMemo, useRef } from "react";
+import {
+	type ComponentType,
+	type DragEvent,
+	type MouseEvent,
+	memo,
+	type ReactNode,
+	useCallback,
+	useMemo,
+	useRef,
+} from "react";
 import type { RailRow } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import styles from "./rail.module.css";
@@ -147,6 +156,7 @@ const RowLine = memo(function RowLine({
 					className={styles.link}
 					href={href}
 					onDragStart={mention === undefined ? undefined : (event) => dragRow(event, row, mention, address(href))}
+					onMouseEnter={(event) => titleClipped(event, row.name)}
 					// The primary button's or a touch's press: the click that follows opens the row.
 					onPointerDown={(event) => {
 						events.onPointerDown?.(event);
@@ -169,6 +179,16 @@ const RowLine = memo(function RowLine({
 		</RowActions>
 	);
 });
+
+/**
+ * Gives a hovered row's link its full `name` as its tooltip while the row ends it in an ellipsis. On the link, as its
+ * click area covers the name; measured on each hover, as the rail's width and the row's end change the name's room.
+ */
+function titleClipped({ currentTarget: link }: MouseEvent<HTMLAnchorElement>, name: string): void {
+	const shown = link.querySelector("[data-coding-row-name]");
+	if (shown !== null && shown.scrollWidth > shown.clientWidth) link.title = name;
+	else link.removeAttribute("title");
+}
 
 /** Icons with an open form, drawn while their row is open. */
 const OPEN_FORMS: ReadonlyMap<ComponentType, ComponentType> = new Map([[FolderIcon, FolderOpenIcon]]);

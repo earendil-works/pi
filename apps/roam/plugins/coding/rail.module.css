@@ -620,7 +620,7 @@
 	min-inline-size: 0;
 }
 
-/* One line, ending in an ellipsis when longer than its room; the row's menu and Settings name it whole. */
+/* One line, ending in an ellipsis when longer than its room; the row's tooltip, its menu and Settings name it whole. */
 .name {
 	display: block;
 	min-inline-size: 0;
