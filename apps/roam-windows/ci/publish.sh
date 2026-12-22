@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Publishes a verified bundle and its channel's App Installer file to dl.earendil.com (ERNDL-1710, ERNDL-1608;
-# earendil-pkg's README, "dl.earendil.com: desktop apps"), as pi-roam-windows-release.yml's publish job runs it: the
-# bundle first (`PUT <channel>/files/<bundle>?sha=<commit>` with its sha256, which dl checks while storing), then the
-# file (`PUT <feed URL>?sha=<commit>`), which dl checks (its own Uri the feed's, the MainBundle an uploaded file of the
-# channel) and which moves the channel. Every request carries a GitHub Actions OIDC token of its own for dl's origin as
-# audience (tokens last minutes), so it runs in a job with `id-token: write` only; an answer of 5xx, or none, is tried
-# again with a new one. Then it checks that the channel now has this commit at the bundle's version (another run's newer
-# publish fails it), and that dl serves the file byte for byte.
+# earendil-works/pkg's README, "dl.earendil.com: desktop apps"), as pi-roam-windows-release.yml's publish job runs it:
+# the bundle first (`PUT <channel>/files/<bundle>?sha=<commit>` with its sha256, which dl checks while storing), then
+# the file (`PUT <feed URL>?sha=<commit>`), which dl checks (its own Uri the feed's, the MainBundle an uploaded file of
+# the channel) and which moves the channel. Every request carries a GitHub Actions OIDC token of its own for dl's origin
+# as audience (tokens last minutes), so it runs in a job with `id-token: write` only; an answer of 5xx, or none, is
+# tried again with a new one. Then it checks that the channel now has this commit at the bundle's version (another run's
+# newer publish fails it), and that dl serves the file byte for byte.
 #
 # A failure before the feed leaves the channel as it was: a file no feed lists yet is replaced by a re-run. In a re-run
 # after the feed was published, the publish job's channel check (ci/channel.sh) finds this run's publish and fails, for
