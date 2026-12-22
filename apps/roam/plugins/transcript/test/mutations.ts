@@ -275,10 +275,18 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "an input method's Escape is its own",
 		file: `${T}/composer.tsx`,
-		find: "|| event.nativeEvent.isComposing || event.defaultPrevented",
-		replace: "|| event.defaultPrevented",
+		find: "|| isComposing || keyCode === 229 || event.defaultPrevented",
+		replace: "|| keyCode === 229 || event.defaultPrevented",
 		tests: [`${T}/test/composer.test.ts`],
 		fails: "an input method's Escape stops nothing",
+	},
+	{
+		rule: "the press that ends an input method's composition is its own",
+		file: `${T}/composer.tsx`,
+		find: "native.isComposing || native.keyCode === 229",
+		replace: "native.isComposing",
+		tests: [`${T}/test/composer-keys.test.tsx`],
+		fails: "left to the input method",
 	},
 	{
 		rule: "Escape stops only while nothing is written",
