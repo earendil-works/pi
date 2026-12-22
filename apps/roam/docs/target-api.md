@@ -9444,7 +9444,8 @@ server's status, asks the running Pi (`plugin-new`: made, installed and rolled o
 lines, exit 1 when it failed; a reply lost after the request says the folder may have been made and writes nothing
 here), or makes it in its own process when none runs, saying to `pi-roam plugin install` it after a start; `--release` always
 makes it here against a local release's tarballs (its `install/package.json`: Pi Roam's spec and its workspace packages'
-as `overrides`), before Pi Roam is on npm; `pi-roam plugin check [<folder>] [--json]` reads a repository's files only
+as `overrides`), to test against a checkout's unreleased changes; without it the dev dependency is the published
+version the running Pi Roam has; `pi-roam plugin check [<folder>] [--json]` reads a repository's files only
 and lists what breaks the rules (each plugin's manifest and its maker's name, the package's `type`, `exports`, peer
 range and dependencies, the README's title), exit 1 on an error (built: `checkPluginRepository`,
 `src/plugin-kit/check.ts`, behind the command's `pi-roam plugin <verb>` dispatch, `pluginCommand` in `src/bin.ts`). The

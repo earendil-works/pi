@@ -136,10 +136,12 @@ the Pi's own root `~/.config/pi/server/<name>/plugins/` or the family root `~/.c
 machine loads it; the Pi's own copy of a name wins) is loaded by Apply, which delivers every pending edit, not only
 yours.
 
-## 10. Before Pi Roam is on npm, and against a checkout
+## 10. Against a checkout
 
-Until `@earendil-works/pi-roam` is published, `npm install` can't resolve it. Make a local release from a checkout and
-scaffold with it; the release's own command writes its version and tarballs:
+`@earendil-works/pi-roam` is on npm: the scaffold pins the running Pi Roam's version as the dev dependency, and
+`npm install` resolves it from the registry. To test a plugin against a checkout's unreleased changes instead, make a
+local release from the checkout and scaffold with it (or point an existing plugin's `file:` paths at its tarballs);
+the release's own command writes its version and tarballs:
 
 ```sh
 # once, in the checkout: every system's pi-env daemon in packages/env/bin/, from the published pi-env at the version
@@ -152,7 +154,9 @@ npm run release:roam:local -- --out ~/pi-roam-release --skip-test
 ```
 
 `--release <release folder>` writes the release's tarballs as the dev dependency and its workspace packages as `overrides`,
-so the plugin installs, checks and tests as after a publish. Never link `node_modules` to a checkout or extend a
+so the plugin installs, checks and tests as after a publish. Before you share the plugin, go back to the published
+version (`npm install --save-dev --save-exact @earendil-works/pi-roam@<version>`, the `overrides` removed): `file:`
+paths work on your machine only. Never link `node_modules` to a checkout or extend a
 checkout's `tsconfig.json` by an absolute path: that works on one machine only and tests against sources nobody else
 has.
 
