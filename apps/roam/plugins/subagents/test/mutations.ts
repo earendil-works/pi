@@ -85,7 +85,7 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "subagents: a spawn never submits on a model the worker lacks once ready",
 		file: `${S}/tool.ts`,
-		find: "if (model !== undefined && model !== null && api.models.getModel(model.provider, model.model) === undefined) {",
+		find: "if (named !== undefined && api.models.getModel(named.provider, named.model) === undefined) {",
 		replace: "if (false) {",
 		tests: WORKER,
 		fails: "no subagent on a model this worker lacks",
@@ -131,12 +131,12 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "one round: the run ended after it",
 	},
 	{
-		rule: "subagents: a model cleared inherits the owner's again",
+		rule: "subagents: a row with a null model takes the owner's",
 		file: "plugins/harness/settings.ts",
 		find: "const inherited = own.model === null ? await ownerModel(tx, id) : undefined;",
 		replace: "const inherited = undefined;",
-		tests: WORKER,
-		fails: "the caller's model again",
+		tests: ["plugins/harness/test/settings.test.ts"],
+		fails: "the owner's model for a null row",
 	},
 	{
 		rule: "subagents: a report never removes a registered subagent or the main conversation",

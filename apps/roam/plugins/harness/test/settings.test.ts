@@ -241,6 +241,18 @@ describe("a conversation's own choice", () => {
 		assert.equal((await t.agent(child)).model?.modelId, "m2");
 	});
 
+	it("is its owner's agent's model while its entry's is null", async () => {
+		const t = await opened(settingsOf(null));
+		t.compose();
+		const root = await t.durable.root(context);
+		const child = await subagentOf(t.durable);
+		await root.configure({ model: { provider: "provider-1", modelId: "m2" }, thinkingLevel: "low" }, context);
+		t.state.settings = settingsOf(null, new Map([[conversationKey(child), { model: null }]]));
+		await t.settings.follow(context);
+		const { model, thinking } = await t.agent(child);
+		assert.deepEqual([model?.modelId, thinking], ["m2", "low"], "the owner's model for a null row");
+	});
+
 	it("returns a conversation to the run settings when its own compaction is cleared (null); an absent one leaves it", async () => {
 		// Opus's S1 (review round 4): a compaction once set stayed for good. The row clears it with an explicit `null`.
 		const t = await opened(settingsOf(null));

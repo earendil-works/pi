@@ -160,7 +160,7 @@ export function carrier(sources: SubagentSources) {
 					context,
 				)) as KnownSettings;
 				await sources.harness.value!.ready(context);
-				// Never on another model than the one asked for: a model this worker lacks (a restart in between) sends nothing.
+				// Never on another model than its row names: a model this worker lacks (a restart in between) sends nothing.
 				const model = settings.conversations.get(key)?.model;
 				if (
 					model !== undefined &&

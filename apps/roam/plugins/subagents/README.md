@@ -31,14 +31,16 @@ send, answer and list:
 
 - `spawn({ name, task, context?, model?, location?, tools?, wait? | once?, schema? })`: starts a subagent working on
   `task` at once. `context: "fresh"` (default) starts with the task alone, `"fork"` from your conversation as it was
-  before this turn. `model` and `location` (`{ folder, machine? }`) left out: yours. `tools`: an allowlist of direct
-  tools, `codemode` and whole code-mode namespaces; left out: all of yours; `[]`: none but code mode with send, answer and list.
+  before this turn. `model` and `location` (`{ folder, machine? }`) left out: yours (the model as it is now). `tools`:
+  an allowlist of direct tools, `codemode` and whole code-mode namespaces; left out: all of yours; `[]`: none but code
+  mode with send, answer and list.
   Answers its name and exactly the tools it got.
 - `send({ to, message, wait? })`: a message to a subagent, or `to: "main"`; it reaches the receiver at its next step,
   also mid-turn. The main agent's send restores an archived subagent.
 - `answer({ name })`: its latest answer now, never waiting:
   `{ state: working | idle | failed | stopped, text?, result? }`.
-- `update({ name, model?, location?, tools? })`: changes its model, location or tools; `null` goes back to yours.
+- `update({ name, model?, location?, tools? })`: changes its model, location or tools; `null` goes back to yours
+  (the model as it is now).
 - `stop({ name, archive? })`: stops its work; `archive` also puts it away.
 - `list({ archived? })`: the subagents, and for the main agent the tools it may give.
 

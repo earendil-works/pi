@@ -190,7 +190,7 @@ export const AgentStore = sessionsPlugin.local("store", {
 		remove: method(obj({ agentThing: AgentThingId })),
 		/**
 		 * Sets the session's default model (no `conversation`) or a conversation's own; the main conversation's (the row's
-		 * `main`) sets the default too, in one transaction.
+		 * `main`) sets the default too, in one transaction. A subagent's `null` copies main's model, as `addAgent` does.
 		 */
 		setModel: method(obj({ agentThing: AgentThingId, conversation: opt(ConversationKey), model: ModelChoiceOrNull })),
 		/**
@@ -210,7 +210,8 @@ export const AgentStore = sessionsPlugin.local("store", {
 		setMain: method(obj({ agentThing: AgentThingId, conversation: ConversationKey })),
 		/**
 		 * Registers a subagent spawned on the worker: its row of choices with its name (refused when the name is taken in
-		 * the session, or the conversation is registered already) and the first choices it was given.
+		 * the session, or the conversation is registered already) and the first choices it was given; no model given
+		 * (left out or `null`): main's as it is now, copied.
 		 */
 		addAgent: method(obj({ agentThing: AgentThingId, agent: AddAgent })),
 		/** Sets a subagent's tools allowlist (`null`: everything again). */
@@ -448,8 +449,9 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						// row's `main` in this transaction, as a move of it is.
 						if (conversation === undefined || conversation === row.main)
 							tx.update(agents, { agentThing }, { model, provider: providerOf(model) });
-						if (conversation !== undefined)
-							await choose(tx, row, conversation, { model: { kind: "set", value: model } });
+						if (conversation === undefined) return;
+						const reset = model === null && (await tx.get(settings, { agentThing, conversation }))?.name;
+						await choose(tx, row, conversation, { model: { kind: "set", value: reset ? row.model : model } });
 					},
 					ctx,
 				),
@@ -490,7 +492,9 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				onRow(
 					agentThing,
 					async (tx, row) => {
-						const { conversation, name, forkedAt, model, location, tools, reply } = agent;
+						const { conversation, name, forkedAt, location, tools, reply } = agent;
+						// None given: main's as it is now. Assumes main is the spawner.
+						const model = agent.model ?? row.model ?? undefined;
 						// The main conversation's row has this name (`Conversations`' `subagent` is read from it).
 						if (name === MAIN_NAME)
 							throw invalid("args", `sessions: a subagent can't be named ${MAIN_NAME}`, {

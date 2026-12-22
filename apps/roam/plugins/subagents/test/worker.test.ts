@@ -31,7 +31,7 @@ import {
 	type InputAuthor,
 	inputAuthor,
 } from "@earendil-works/pi-roam/v1/harness";
-import type { AgentKind, ConversationInfo } from "@earendil-works/pi-roam/v1/sessions";
+import { type AgentKind, ChatEntry, type ConversationInfo } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	ids,
 	owner,
@@ -929,7 +929,7 @@ describe("stopping a run that took a steer", () => {
 });
 
 describe("configuring", () => {
-	it("a model cleared (null) inherits the caller's again", async () => {
+	it("a model cleared (null) takes the caller's as it is now", async () => {
 		const chosen = (await onA((a, ctx) => until(a.model, () => true, ctx)))!;
 		routed([
 			[
@@ -952,7 +952,7 @@ describe("configuring", () => {
 		assert.equal(await agent(), "faux-thinking");
 		await h.ask("reset the thinker", context);
 		await open.ready(context);
-		assert.equal(await agent(), chosen.model, "the caller's model again");
+		assert.equal(await agent(), chosen.model, "the caller's model");
 	});
 });
 
@@ -1070,6 +1070,29 @@ describe("forking", () => {
 		assert.ok(text.includes("heron"), "the earlier turn is in its context");
 		assert.ok(!text.includes("fork a checker"), "the spawning turn is not");
 		await carriersDone();
+	});
+
+	it("runs on main's model also where main had none at the fork point (people's chat before the first pick)", async () => {
+		const harness = await h.harness(context);
+		const main = (await harness.durable.conversation(ROOT_CONVERSATION_ID, context))!;
+		const { model, thinkingLevel } = await main.agent(context);
+		// The fork point: a chat message, written while main has no model.
+		await main.configure({ model: null }, context);
+		await main.submit({ type: "write", entry: { kind: ChatEntry.kind, data: {} } }, context);
+		await main.configure({ model, thinkingLevel }, context);
+		routed([
+			[/fork an early one/, () => subagent("spawn", { name: "early", task: "Start early", context: "fork" })],
+			[/Start early/, say("Started.")],
+			[/Started\./, say("Noted.")],
+		]);
+		await h.ask("fork an early one", context);
+		await carriersDone();
+		const early = (await registry()).get("early")!;
+		assert.deepEqual(
+			(await reportsOf(early)).map(({ said }) => said),
+			["Started."],
+			"it answered, on main's model",
+		);
 	});
 });
 

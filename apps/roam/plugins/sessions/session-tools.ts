@@ -217,7 +217,7 @@ async function settingsOf(
 	};
 }
 
-/** What `configure` answers: the settings as written, and when they apply. */
+/** What `configure` answers: the settings after the writes, as `config` answers them, and when they apply. */
 const Edited = obj({ ...SETTINGS, note: str() });
 
 /** What `configure` answers (see `Edited`). */
@@ -235,7 +235,8 @@ function editSession(here: SessionObjects["here"], agent: SessionObjects["agent"
 			"exactly one machine here has (left out: the one you work on; needs Work there). `location: null`: as a " +
 			"subagent you work where the agent that spawned you works again; as the main agent the session and your " +
 			"conversation then work nowhere (no folder: file tools and commands cannot run), and so do new conversations " +
-			"and subagents without a location of their own. `model` takes a model's " +
+			"and subagents without a location of their own. `model: null` as a subagent: the main agent's as it is now. " +
+			"`model` takes a model's " +
 			`\`provider\` and \`model\` (a mentioned model's, \`<mention type="pi__providers__model" …>\`, or a row of ` +
 			`${agentTool(ModelProvider.name, "models")}) with a \`thinking\` level; \`thinking\` alone changes only ` +
 			"the level of the model you run on now (a mentioned level's `level`); a model that thinks less uses its " +
@@ -247,7 +248,7 @@ function editSession(here: SessionObjects["here"], agent: SessionObjects["agent"
 			"conversation's and its default (needs Configure there, Editor; a `location`'s machine one of that session's, " +
 			"needing Work for you and its agents; `thinking` alone changes the level of its model), its name and " +
 			"`opensWith` need Rename there, `shared` Share; they apply from its next request or tool call. Answers the " +
-			`settings as written and \`note\`: from when; ${MODEL_AND_LOCATION}.`,
+			`settings as \`config\` does and \`note\`: from when; ${MODEL_AND_LOCATION}.`,
 		parameters: obj({
 			session: opt(WorkspaceId),
 			name: opt(str({ min: 1, max: 200 })),
@@ -371,7 +372,7 @@ type Edit = {
 	readonly opensWith?: ViewId | null | undefined;
 };
 
-/** What `applyEdit` wrote: the settings as written, and where the conversation works now when it moved somewhere. */
+/** What `applyEdit` answers: the settings after the writes, and where the conversation works when it moved somewhere. */
 type Written = {
 	readonly settings: SessionSettings;
 	readonly movedTo: { readonly folder: string; readonly machine: string } | undefined;
@@ -380,7 +381,7 @@ type Written = {
 /**
  * Writes `configure` on session `here` and its agent thing `agent` for conversation `conversation` (the main one also writes
  * the session's model and location), each field through the method that owns it, once every tick it needs is granted
- * now (`which` names the session in a refusal); answers the settings as written and where it works when it moved.
+ * now (`which` names the session in a refusal); answers the settings read again and where it works when it moved.
  */
 async function applyEdit(
 	here: Reference<typeof Workspace>,
@@ -424,13 +425,7 @@ async function applyEdit(
 		await rename.setOpensWith({ opensWith: opensWith === null ? null : { kind: "view", view: opensWith } }, ctx);
 	if (share !== undefined && shared !== undefined) await share.setPrivate({ private: !shared }, ctx);
 	return {
-		settings: {
-			name: name ?? before.name,
-			model: model === undefined ? before.model : model,
-			location: moved === undefined ? before.location : moved,
-			shared: shared ?? before.shared,
-			opensWith: opensWith === undefined ? before.opensWith : opensWith,
-		},
+		settings: await settingsOf(here, agent, conversation, main, ctx),
 		movedTo:
 			to === undefined || moved === undefined || moved === null
 				? undefined

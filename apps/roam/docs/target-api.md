@@ -4069,7 +4069,7 @@ update and stop are the main agent's (`scope: "main"`):
 tools.pi__subagents__tools__spawn({ name, task, context: "fresh" | "fork", model, location: { machine, folder }, tools, wait | once, schema })   // main only
 tools.pi__subagents__tools__send({ to: "reviewer" | "main", message, wait })   // main → subagent (restores an archived one); a steer
 tools.pi__subagents__tools__answer({ name })   // now, never waiting: { state: working | idle | failed | stopped, text?, result? }
-tools.pi__subagents__tools__update({ name, model, location, tools })             // main only; null: inherited again
+tools.pi__subagents__tools__update({ name, model, location, tools })             // main only; null: yours again
 tools.pi__subagents__tools__stop({ name, archive })                               // main only; no report of its own stop
 tools.pi__subagents__tools__list({ archived })       // { agents, tools }: tools the main agent may give, one line each
 ```
@@ -4082,8 +4082,9 @@ tools.pi__subagents__tools__list({ archived })       // { agents, tools }: tools
   it; a script's waiting spawn leaves it to the carrier). A model the session's model providers don't offer is refused
   by `addAgent` (at `update`, by `setModel`): "model … is not offered to session …". One they offer that the session
   hasn't used yet needs nothing more: once A's row names it, the worker fetches its definition, as for any model its
-  settings name, and readiness waits for it. A subagent never runs on another model than the one asked for: a model
-  still missing on the worker once it is ready (a kind without request code there) is never submitted; the spawn
+  settings name, and readiness waits for it. A spawn never runs on another model than its row names (after a
+  later choice the worker can't load yet, the subagent stays on its previous model until it loads): a model still
+  missing on the worker once it is ready (a kind without request code there) is never submitted; the spawn
   answers "It never ran: … the task was not sent." and the carrier reports it, as after a restart. A spawn cut off
   before A's row leaves an anchor no row
   names: the worker ends it, its carrier with it, when the harness opens. Names are unique among the subagents not
@@ -4143,8 +4144,13 @@ tools.pi__subagents__tools__list({ archived })       // { agents, tools }: tools
   passed (whatever else that round called: an `afterTools` hook's task ends it) and the call resolves with
   `{ result }`; a run without it is asked once more. Without `schema` there is no `reply` and no second ask: the
   answer is its final text.
-- **Settings:** `update({ model: null })` drops the subagent's own model: it takes its owner conversation's model
-  again, as at its spawn.
+- **Model:** a subagent's row names a real model, and it changes only when someone changes that subagent's: a switch
+  nobody asked for costs a prompt cache miss, and a worker loads only the models rows name. So A copies main's model as
+  it is then (the session row's, which every pick for main writes) into the subagent's row, in the write itself:
+  at `addAgent` without a model (left out or `null`; a fork too, whatever main ran on at the fork point), and at
+  `setModel` with `null` (`update({ model: null })`, the subagent's own `configure({ model: null })`). While main has no
+  model there is none to copy: a `null` row takes its owner's agent's. `location: null` is no copy: the subagent works
+  where its owner does.
 - **Archive** stops a subagent's work as a person's Stop does (`stopConversation` on the worker, when a run is under
   way), then withdraws what stays queued, kept inputs too (`emptyQueue`: nobody places a put-away conversation's
   queue; queued writes stay); Durable's Stop of the main conversation never reaches a subagent (the background anchor
@@ -4304,7 +4310,7 @@ What the session does with it:
   model the calling conversation runs on now (Durable's `agent()`, which follows A's row once the worker applied it), as
   the composer's picker writes the whole choice from A's row and its pick in flight; of two changes at once the last
   commit wins, so the tool asks for model and level in one call. `model` takes a model mention's `provider` and `model`
-  with a level, `thinking` a level. It answers the settings as written and `note`, when they apply: a model and a
+  with a level, `thinking` a level. It answers the settings as `config` does and `note`, when they apply: a model and a
   location from the conversation's next tool call or request, later calls of the same script too (a move "You work in
   <folder> on <machine> from your next tool call or request."); an agent's move records no recent folder (a person's does). `config` and `configure` give
   `model` and `location` as the calling conversation's own, else the main conversation's, else the session's. No

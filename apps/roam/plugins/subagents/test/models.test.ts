@@ -1,7 +1,8 @@
 // A subagent's model on a real server and worker (target §9, "Subagents"): a spawn on a model the session's model
 // providers offer but the session never used runs it at the first try (A's row names it, so the worker fetches its
 // definition, and the spawn submits once ready); a model they don't offer is refused by A, nothing registered; after a
-// restart the new worker defines a subagent's own model again from A's row, and the subagent answers on it.
+// restart the new worker defines a subagent's own model again from A's row, and the subagent answers on it; one spawned
+// without a model stays on main's model at its spawn once main moved on and the worker restarted.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -9,6 +10,7 @@ import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
 	idOf,
+	type JsonObject,
 	type PiRoamPrincipal,
 	type SessionId,
 	sessionOf,
@@ -17,7 +19,7 @@ import {
 	uuidv7,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
+import type { ConversationKey, ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import type { ProviderId } from "@earendil-works/pi-roam/v1/providers";
 import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { AgentConversation, AgentKind, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
@@ -33,7 +35,7 @@ import {
 	thingsStore,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
-import type { ConversationView, EntryRecord } from "@earendil-works/pi-roam/v1/web";
+import type { ConversationView, EntryRecord, LiveState } from "@earendil-works/pi-roam/v1/web";
 
 let t: TestServer;
 let owner: PagePerson;
@@ -103,7 +105,10 @@ function subagent(session: SessionId, name: string): Promise<ConversationKey> {
 	});
 }
 
-/** Conversation `conversation`'s entries once `done` holds for them (its live window: a few entries here). */
+/**
+ * Conversation `conversation`'s entries once `done` holds for them (its live window: a few entries here); fails as soon
+ * as its run failed instead (no entry says so, and nothing more would come).
+ */
 function entriesOnce(
 	session: SessionId,
 	conversation: ConversationKey | undefined,
@@ -116,7 +121,11 @@ function entriesOnce(
 		const read = withTicks(await ctx.get(AgentConversation, { session, conversation: key }), "read")!;
 		// The feed's view is Durable's shape, sent as `unknown()`: typed here as Durable's.
 		const entries = (view: unknown) => ((view as ConversationView | null)?.entries ?? []) as readonly EntryRecord[];
-		return entries(await until(read.view, (view) => done(entries(view)), within(what, ctx)));
+		const failure = (view: unknown) =>
+			((view as ConversationView | null)?.docs["pi.live"] as Readonly<LiveState> | undefined)?.runFailure;
+		const view = await until(read.view, (now) => done(entries(now)) || failure(now) !== undefined, within(what, ctx));
+		assert.equal(failure(view)?.reason, undefined, `${what}: its run failed`);
+		return entries(view);
 	});
 }
 
@@ -132,8 +141,21 @@ function answers(entries: readonly EntryRecord[]): { model: string; text: string
 
 /** The spawn the main agent's script calls: subagent `name` on `other`'s `model`. */
 function spawnOn(name: string, other: ProviderId, model: string): string {
-	const args = { name, task: "Review the diff", model: { provider: other, model, thinking: "off" } };
+	return spawnWith({ name, task: "Review the diff", model: { provider: other, model, thinking: "off" } });
+}
+
+/** A spawn with `args`, as the main agent's script calls it. */
+function spawnWith(args: JsonObject): string {
 	return callAnswer("codemode", { code: `return await tools.pi__subagents__tools__spawn(${JSON.stringify(args)});` });
+}
+
+/** Switches `session`'s main conversation to `model`, as the owner. */
+async function switchMain(session: SessionId, model: ModelChoice): Promise<void> {
+	await asOwner(async (ctx) => {
+		const agent = await agentOf(session, ctx);
+		const conversation = (await until(agent.main, (key) => key !== null, within("A's main", ctx)))!;
+		await withTicks(agent, "configure")!.setModel({ conversation, model }, ctx);
+	});
 }
 
 describe("a subagent's model", () => {
@@ -193,6 +215,27 @@ describe("a subagent's model", () => {
 			answers(said).at(-1),
 			{ model: "faux-thinking", text: "Reviewed again." },
 			"on its own model after the restart",
+		);
+	});
+
+	// https://github.com/earendil-works/pi/issues/13510
+	it("left out is main's at the spawn, kept once main runs on another and the worker restarted", async () => {
+		// The subagent makes the spawn's call too (its script is main's), refused.
+		const { session, other } = await sessionWith(
+			() => [spawnWith({ name: "reviewer", task: "Review the diff" }), "Answered."],
+			["On the other model."],
+		);
+		await send(session, "spawn a reviewer");
+		const reviewer = await subagent(session, "reviewer");
+		await entriesOnce(session, reviewer, (all) => answers(all).length > 0, "the reviewer's first answer");
+		await switchMain(session, { provider: other, model: ids.model("faux-thinking"), thinking: "off" });
+		t = await t.restart(context);
+		await send(session, "Look again.", reviewer);
+		const said = await entriesOnce(session, reviewer, (all) => answers(all).length > 1, "its next answer");
+		assert.deepEqual(
+			answers(said).map(({ model }) => model),
+			["faux-1", "faux-1"],
+			"on main's model at the spawn, before and after",
 		);
 	});
 });

@@ -472,14 +472,18 @@ const standing = <T>(value: T) => ({
 /**
  * `edit` on stand-ins: the session's objects as held (its workspace granted `here`, its agent thing granted
  * `configure`, their writes recorded in `written`; the worker's settings naming `main` the main conversation) and a call from conversation
- * `conversationId` whose agent runs `running` now, a task owning it when `owned` (a subagent's). Only what the tool
- * reads of them is given.
+ * `conversationId` whose agent runs `running` now, a task owning it when `owned` (a subagent's), `rows` the
+ * conversations' own choices. Only what the tool reads of them is given.
  */
 function stubbedEdit(
 	conversationId: number,
 	running: { readonly model?: object; readonly thinkingLevel: string },
 	here: readonly string[] = ["rename"],
-	{ owned = conversationId !== 1, main = ROOT_CONVERSATION }: { owned?: boolean; main?: ConversationKey } = {},
+	{
+		owned = conversationId !== 1,
+		main = ROOT_CONVERSATION,
+		rows = [],
+	}: { owned?: boolean; main?: ConversationKey; rows?: readonly object[] } = {},
 ) {
 	const written: unknown[] = [];
 	const record = (method: string) => async (args: unknown) => {
@@ -497,7 +501,7 @@ function stubbedEdit(
 		granted: new Set(["read", "configure"]),
 		model: { value: null },
 		location: { value: null },
-		settings: standing({ rows: [] }),
+		settings: standing({ rows }),
 		setModel: record("setModel"),
 		moveLocation: record("moveLocation"),
 	};
@@ -555,6 +559,16 @@ describe("editing the session on stand-ins", () => {
 			"a subagent is refused another session",
 		);
 		assert.equal(edit.written.length, 1, "nothing more written");
+	});
+
+	it("answers a model reset (null) as the server wrote it, a level beside it ignored", async () => {
+		const filled = { provider: "p2", model: "m2", thinking: "low" };
+		const edit = stubbedEdit(3, running, ["rename"], { rows: [{ conversation: THIRD, model: filled }] });
+		const { structuredOutput } = (await edit.run({ model: null, thinking: "high" })) as {
+			structuredOutput?: { model?: unknown };
+		};
+		assert.deepEqual(edit.written, [["setModel", { conversation: THIRD, model: null }]], "the server fills it in");
+		assert.deepEqual(structuredOutput?.model, filled, "the model the server wrote");
 	});
 
 	it("writes the whole choice at each of two edits at once", async () => {

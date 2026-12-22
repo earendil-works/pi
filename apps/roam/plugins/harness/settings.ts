@@ -198,7 +198,7 @@ export class ConversationSettings {
 		const changes: (readonly [ConversationId, AgentChange])[] = [];
 		for (const [key, own] of entries) {
 			const id = conversationId(key);
-			// A subagent's model cleared (`null`): it inherits its owner's again, as at its spawn.
+			// A subagent's row naming no model (`null`: main had none to copy): its owner's.
 			const inherited = own.model === null ? await ownerModel(tx, id) : undefined;
 			const change = this.#wanted(key, own, from, inherited);
 			// A conversation gone (a creation rolled back) takes nothing.

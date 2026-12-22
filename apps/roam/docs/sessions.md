@@ -135,11 +135,11 @@ own session").
 
 A subagent is a row of A's: its choices row (`pi.sessions.settings`: `name`, unique among the session's subagents not
 archived (`addAgent` and a restore through `archiveAgent` refuse a name one of those holds), `forkedAt`, `reply`,
-`tools`, beside model and location: the session's registry, which the worker follows in `SessionSettings` and the
-reporter follows) written by `addAgent` (the agents' tick Spawn) at the spawn, and its conversations row (`subagent`
-and `forked`, written with it; `archived`, written by `archiveAgent` alone): A's own lists of its subagents
-(`subagents`, `archivedSubagents`) read those rows by `subagent` and `archived`, so no page joins them with the
-registry, and the worker follows the archived ones' keys through `OwnAgent.archived`. A report updates a listed conversation's observed columns, never `archived`, and never removes the
+`tools`, beside model (main's, copied, where none was given: target §9, "Subagents") and location: the session's
+registry, which the worker follows in `SessionSettings` and the reporter follows) written by `addAgent` (the agents'
+tick Spawn) at the spawn, and its conversations row (`subagent` and `forked`, written with it; `archived`, written by
+`archiveAgent` alone): A's own lists of its subagents (`subagents`, `archivedSubagents`) read those rows by `subagent`
+and `archived`, so no page joins them with the registry, and the worker follows the archived ones' keys through `OwnAgent.archived`. A report updates a listed conversation's observed columns, never `archived`, and never removes the
 main conversation's row or a registered subagent's (a whole report built before a registration or a move of main
 included); the reporter sends nothing before the worker's settings are known. `setMain` refuses a subagent. The tools (behind code mode) and their
 tasks are the subagents plugin's (target §9, "Subagents"), and so is their page: the summary chip and its list (`SubagentsBar`,

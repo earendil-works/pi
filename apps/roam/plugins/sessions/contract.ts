@@ -221,8 +221,9 @@ export type StartLocation = Static<typeof StartLocation>;
 
 /**
  * A subagent the main agent spawned (its conversation, made on the worker), registered on A in one write with its first
- * choices: its name (unique in the session), the main conversation's entry a fork reads up to, its model, location and
- * tools (each left out: inherited), and a one-shot subagent's reply schema.
+ * choices: its name (unique in the session), the main conversation's entry a fork reads up to, its model (left out or
+ * `null`: main's as it is now, copied), location and tools (each left out: inherited), and a one-shot subagent's reply
+ * schema.
  */
 const ADD_AGENT = {
 	conversation: ConversationKey,
@@ -291,6 +292,7 @@ export const AgentKind = sessionsPlugin.thing("agent", {
 	methods: {
 		/**
 		 * Chooses a conversation's model, or the session's default for new top-level conversations (no `conversation`).
+		 * `null` clears it; a subagent's takes main's as it is now, copied.
 		 */
 		setModel: method(obj({ conversation: opt(ConversationKey), model: ModelChoiceOrNull })),
 		/**

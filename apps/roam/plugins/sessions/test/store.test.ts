@@ -583,6 +583,54 @@ describe("choices", () => {
 		assert.deepEqual((await row(agent))?.model, model("main"), "a subagent's model is its own");
 	});
 
+	// https://github.com/earendil-works/pi/issues/13510
+	it("name a subagent's model always: main's as it is then where none is given, copied; main's own null clears", async () => {
+		const session = await s.session("Robot");
+		const agent = await s.agentOf(session);
+		const model = (id: string) => ({
+			provider: ids.thing(`p-${id}`, ModelProvider),
+			model: ids.model(id),
+			thinking: "high" as const,
+		});
+		const [left, nulled, own, early] = ["2", "3", "4", "5"].map((key) => ids.conversation(key));
+		const modelsOf = async () =>
+			new Map(
+				(await s.store.settings.ofAgentThing.page({ agentThing: agent }, 10, context)).items.map((each) => [
+					each.conversation,
+					each.model,
+				]),
+			);
+		const setModel = (conversation: ConversationKey, to: ReturnType<typeof model> | null) =>
+			s.store.setModel({ agentThing: agent, conversation, model: to }, context);
+		const add = (conversation: ConversationKey, more: { model?: ReturnType<typeof model> | null }) =>
+			s.store.addAgent(
+				{ agentThing: agent, agent: { conversation, name: `sub ${conversation}`, ...more } },
+				context,
+			);
+		await setModel(ROOT_CONVERSATION, null);
+		await add(early!, {});
+		assert.equal((await modelsOf()).get(early!), undefined, "main has none: none named");
+		await setModel(ROOT_CONVERSATION, model("a"));
+		await add(left!, {});
+		await add(nulled!, { model: null });
+		await add(own!, { model: model("own") });
+		await setModel(ROOT_CONVERSATION, model("b"));
+		let models = await modelsOf();
+		assert.deepEqual(
+			[left, nulled, own].map((key) => models.get(key!)),
+			[model("a"), model("a"), model("own")],
+			"main's model, named at the registration",
+		);
+		await setModel(own!, null);
+		await setModel(ROOT_CONVERSATION, null);
+		models = await modelsOf();
+		assert.deepEqual(models.get(own!), model("b"), "main's model, copied at the reset");
+		assert.equal(models.get(ROOT_CONVERSATION), null, "main's own is cleared");
+		assert.equal((await row(agent))?.model, null, "and the session's");
+		await setModel(own!, null);
+		assert.equal((await modelsOf()).get(own!), null, "main has none: cleared");
+	});
+
 	it("drop a conversation's move with null: it follows its owner again", async () => {
 		const session = await s.session("Robot");
 		const agent = await s.agentOf(session);
@@ -777,8 +825,8 @@ describe("the things a choice names", () => {
 		);
 		// A dropped move and a cleared model name nothing.
 		await s.store.moveLocation({ agentThing: A1, conversation: sub, location: null }, context);
-		await s.store.setModel({ agentThing: A1, conversation: sub, model: null }, context);
 		await s.store.setModel({ agentThing: A1, model: null }, context);
+		await s.store.setModel({ agentThing: A1, conversation: sub, model: null }, context);
 		assert.deepEqual(await naming(["m1", "p1", "p2"]), []);
 		assert.deepEqual(await naming(["m2"]), ["a s1 location m2"]);
 	});
