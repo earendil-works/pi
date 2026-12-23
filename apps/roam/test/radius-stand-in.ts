@@ -18,12 +18,9 @@ import { FileVaultKind } from "@earendil-works/pi-roam/v1/secrets";
 import { OneThing, ServerCommands } from "@earendil-works/pi-roam/v1/server";
 import { RadiusAccess, type RadiusAccessValue } from "@earendil-works/pi-roam/v1/server/radius";
 import { within } from "@earendil-works/pi-roam/v1/testing";
+import { ORGANIZATION, ORGANIZATION_NAME, PRINCIPAL, USER } from "./radius-names.ts";
 
-/** The principal, the organization and the person a stand-in sign-in is (unless a case changes them). */
-export const PRINCIPAL = "principal-1";
-export const ORGANIZATION = "org-1";
-export const ORGANIZATION_NAME = "Acme";
-export const USER = "ann@example.com";
+export { ORGANIZATION, ORGANIZATION_NAME, PRINCIPAL, USER };
 
 /** The stand-in's sign-in side: its state (change it freely) and what it saw. */
 export type StandInOAuth = {
@@ -278,7 +275,11 @@ export async function startOAuthRadius(): Promise<StandInRadius> {
 			body += chunk.toString("utf8");
 		});
 		request.on("end", () => {
-			if (!oauth.handle(request, body, response)) send(response, 404, { error: "not_found" });
+			if (oauth.handle(request, body, response)) return;
+			// Its MCP server asks whoever isn't signed in to sign in; no other service is here.
+			const asks = request.url === "/mcp" && request.headers.authorization === undefined;
+			if (asks) send(response, 401, { error: "unauthorized" });
+			else send(response, 404, { error: "not_found" });
 		});
 	});
 	await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));

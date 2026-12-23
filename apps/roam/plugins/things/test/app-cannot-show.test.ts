@@ -2,7 +2,7 @@
 // app, whose `roam-test-app.app` shows only targets below one of its kind's places, at a phone's width: "<App> can't show
 // <place>." with the place's name, Open with its default (a 48 px target) replacing the address with the target's own
 // view (`["replaceState"]`, so Back skips the screen that couldn't show it). The rest on page stand-ins
-// (`app-cannot-show.stand-ins.test.tsx`): the desktop's run, the other apps as tiles, the app's start. Skipped without
+// (`app-cannot-show.component.test.tsx`): the desktop's run, the other apps as tiles, the app's start. Skipped without
 // `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";

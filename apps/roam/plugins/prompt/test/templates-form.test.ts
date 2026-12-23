@@ -4,7 +4,7 @@
 // file whose name a project template has listed as left out, naming that template's file, and offered once the
 // project switch is off; as the real server finds them, the session working on This device in a folder of the case's
 // own, the user's templates in This device's home. The desktop's runs and the project's and Global's lists are
-// `templates-form.stand-ins.test.tsx`'s (ERNDL-1768). Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// `templates-form.component.test.tsx`'s (ERNDL-1768). Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -178,7 +178,7 @@ function noErrors(w: TemplatesWorld): void {
 
 describe("the prompt templates a place's Settings list", { skip: BROWSER_SKIP }, () => {
 	// The phone's runs, as the real server finds the files: the desktop's and the other places' are
-	// `templates-form.stand-ins.test.tsx`'s (ERNDL-1768).
+	// `templates-form.component.test.tsx`'s (ERNDL-1768).
 	for (const [form, viewport] of [["phone", PHONE]] as const) {
 		it(`lists the session's templates under the switches: name, description, argument hint, file; then those left out (${form})`, async () => {
 			const w = await templatesWorld(viewport);

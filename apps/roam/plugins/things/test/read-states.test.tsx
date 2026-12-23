@@ -2,31 +2,23 @@
 // that failed or was refused says so in words where its data shows, while it is asked for (a refusal without words as
 // the neutral "Not available"), never as empty or as still loading: Share's "Use inherited" on an open party sheet
 // (`PartyInherited`), an open link's people (`InviteLink`), a person's roles (`PersonRoles`), the invite sheet's
-// agents' machines (`InviteAgents`) and Private's question (`PrivatePreview`). On page stand-ins; a sibling
+// agents' machines (`InviteAgents`) and Private's question (`PrivatePreview`). In a page; a sibling
 // hold of the same object confirms its state before a case looks at what the component drew.
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
-import {
-	constant,
-	BACKGROUND_CONTEXT as context,
-	deny,
-	type EpochMs,
-	InviteAgents,
-	type LinkRow,
-	MovePreview,
-	PartyInherited,
-	partyKey,
-	type ShareRow,
-	thingsMessages,
-} from "@earendil-works/pi-roam/v1";
+import { describe, it } from "node:test";
+import { InviteAgents, type LinkRow, PartyInherited, partyKey } from "@earendil-works/pi-roam/v1";
+import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import { ids, Place } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, type PageStandInsOptions, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
 import { useHeld } from "@earendil-works/pi-roam/v1/web";
-import { useInviteLink, usePersonRoles } from "@earendil-works/pi-roam/v1/web/kit";
+import { useInviteLink, useInviteLinks, usePersonRoles } from "@earendil-works/pi-roam/v1/web/kit";
 import { waitFor } from "@testing-library/dom";
 import { useState } from "react";
+import { homeFolder } from "../../../test/component-world.node.ts";
+import { switchOff } from "../../../test/things/config.node.ts";
+import { absent, BY, present, worldPage } from "../../../test/world-page.tsx";
+import { HoldError } from "../hold-error.tsx";
 import { Invite } from "../invite-dialog.tsx";
 import { LinkSheet } from "../link-rows.tsx";
 import { MoveDialog } from "../move-dialog.tsx";
@@ -35,98 +27,25 @@ import { PrivateSwitch } from "../private-switch.tsx";
 import { RecipientPicker, START_RECIPIENT_BROWSE } from "../recipient-picker.tsx";
 import { ShareRows } from "../share-rows.tsx";
 import { useShareTicks } from "../share-ticks.ts";
+import { personParty } from "./share-steps.tsx";
 
-const pi = ids.workspace("pi");
-const team = ids.workspace("team");
-const leo = ids.person("leo");
-const LEO = { kind: "person", person: leo } as const;
-
-/** Leo, Editor by his own row at Team. */
-const ROW: ShareRow = {
-	partyKey: partyKey(LEO),
-	party: LEO,
-	name: "Leo",
-	unnamed: false,
-	role: "editor",
-	extras: [],
-	from: null,
-	by: { kind: "system", as: "maker" },
-	set: "editor",
-	rowHere: true,
-	opens: true,
-	extrasHere: [],
-	owner: false,
-	elevation: null,
-};
-
-/** An open link of Team's that brought someone in. */
-const LINK: LinkRow = {
-	invite: "invite-1" as LinkRow["invite"],
-	note: "for Leo",
-	role: "editor",
-	target: null,
-	uses: "unlimited",
-	used: 1,
-	group: null,
-	expiresAt: (Date.now() + 100_000) as EpochMs,
-	by: { kind: "system", as: "owner" },
-};
-
-/** Pi with Team below it, where the reader has Share, Leo's row and the link. */
-const TREE: PageStandInsOptions["tree"] = {
-	workspace: pi,
-	kind: ids.kind("pi.things.pi"),
-	name: "Root",
-	children: [{ workspace: team, kind: Place.name, name: "Team", ticks: ["share"], people: [ROW], invites: [LINK] }],
-};
-
-/**
- * A stand-in serving `Type` refused, with `words` (a message of the things plugin's: `notGiven` by default) or none.
- */
-function refused(
-	Type: typeof InviteAgents | typeof MovePreview,
-	words: boolean,
-	key: Parameters<typeof thingsMessages.message>[0] = "notGiven",
-) {
-	const denial = words ? deny("things: not given", thingsMessages.message(key)) : deny("things: not given");
-	return {
-		serve: (host: Parameters<NonNullable<PageStandInsOptions["serve"]>[number]["serve"]>[0]) =>
-			host.serve(
-				Type,
-				() => {
-					throw new Error("never served: refused at admission");
-				},
-				{ admit: () => constant(denial) },
-			),
-	};
+/** The page of an Admin of Team, or its Editor (no Share), where Leo is an Editor by his own row. */
+async function open(as: "admin" | "editor" = "admin") {
+	const { page, leo } = await worldPage({ as, builtIns: ["things"] }, async ({ someone }) => ({
+		leo: await someone("Leo", "editor"),
+	}));
+	return { page, team: page.team, leo, key: partyKey(personParty(leo)) };
 }
 
 /** The text of what `selector` matches, or "" when nothing does. */
 const textOf = (selector: string) => document.querySelector(selector)?.textContent ?? "";
 
-/** Waits until `selector` matches something. */
-const drawn = (selector: string) => waitFor(() => assert.ok(document.querySelector(selector), selector));
-
 describe("the things plugin's reads, refused or failed", () => {
-	let page: PageStandIns | undefined;
-
-	afterEach(async () => {
-		await page?.close(context);
-		page = undefined;
-	});
-
-	const open = async (more: Partial<PageStandInsOptions> = {}) => {
-		page = await pageStandIns({ tree: TREE, builtIns: ["things"], ...more }, context);
-		return page;
-	};
-
 	it("say on an open party sheet that Use inherited's read failed", async () => {
-		const page = await open();
-		page.behavior.failHolds(PartyInherited, "Could not read inheritance.");
+		const { page, team, key } = await open();
+		page.calls.refuseHolds(PartyInherited, "Could not read inheritance.");
 		function Sibling() {
-			const held = useHeld(PartyInherited, { workspace: team, thing: "" as never, party: ROW.partyKey }, [
-				"inherited",
-			]);
+			const held = useHeld(PartyInherited, { workspace: team, thing: "" as never, party: key }, ["inherited"]);
 			return <p data-sibling={held.kind} />;
 		}
 		page.render(
@@ -135,10 +54,9 @@ describe("the things plugin's reads, refused or failed", () => {
 				<Sibling />
 			</>,
 		);
-		await drawn('[data-sibling="failed"]');
-		await drawn("[data-things-share-row]");
-		await page.user.click(document.querySelector("[data-things-share-row]")!);
-		await drawn("[data-things-party-role]");
+		await present('[data-sibling="failed"]');
+		await page.user.click(await present(`[data-things-share-row="${key}"]`));
+		await present("[data-things-party-role]");
 		await waitFor(() =>
 			assert.ok(
 				textOf("[data-things-party-sheet]").includes("Could not read inheritance."),
@@ -148,31 +66,40 @@ describe("the things plugin's reads, refused or failed", () => {
 	});
 
 	it("say on an open link's sheet why its people are not available", async () => {
-		const page = await open();
+		const { page, team } = await open();
+		await page.things.createInvite({ workspace: team, role: "editor", uses: "unlimited", note: "for Leo", by: BY });
+		/** The link's sheet, over its row as the list last gave it: it stays open as the list is no more to be read. */
 		function Sheet() {
-			const held = useInviteLink(team, LINK.invite);
+			const links = useInviteLinks(team);
+			const [link, setLink] = useState<LinkRow | undefined>(undefined);
+			if (link === undefined && links.kind === "ready" && links.rows[0] !== undefined) setLink(links.rows[0]);
+			return link === undefined ? null : <Opened link={link} />;
+		}
+		function Opened({ link }: { readonly link: LinkRow }) {
+			const held = useInviteLink(team, link.invite);
 			return (
 				<>
 					<p data-sibling={held.kind} />
-					<LinkSheet gone={false} link={LINK} onClose={() => {}} share={undefined} workspace={team} />
+					<LinkSheet gone={false} link={link} onClose={() => {}} share={undefined} workspace={team} />
 				</>
 			);
 		}
 		page.render(<Sheet />);
-		await drawn('[data-sibling="ready"]');
-		await drawn("[data-things-link-sheet]");
-		page.behavior.setTicks(team, []);
-		await drawn('[data-sibling="unavailable"]');
+		await present('[data-sibling="ready"]');
+		await present("[data-things-link-sheet]");
+		assert.equal(textOf("[data-things-link-sheet] [data-error-line]"), "");
+		await page.setRole("participant");
+		await present('[data-sibling="unavailable"]');
 		await waitFor(() =>
 			assert.ok(
-				document.querySelector("[data-things-link-sheet] [data-error-line]"),
+				!absent("[data-things-link-sheet] [data-error-line]"),
 				"the link sheet says its people are not available",
 			),
 		);
 	});
 
 	it("say why a person's roles are not available", async () => {
-		const page = await open();
+		const { page, leo } = await open();
 		function Roles() {
 			const held = usePersonRoles(leo);
 			return (
@@ -184,91 +111,73 @@ describe("the things plugin's reads, refused or failed", () => {
 				</>
 			);
 		}
+		// Every person's roles are the owners' to read.
 		page.render(<Roles />);
-		await drawn('[data-sibling="unavailable"]');
-		await waitFor(() => assert.ok(document.querySelector("[data-error-line]"), "a person's roles refused, in words"));
+		await present('[data-sibling="unavailable"]');
+		await waitFor(() => assert.ok(!absent("[data-error-line]"), "a person's roles refused, in words"));
 	});
 
 	it("say on the invite sheet that the agents' read was refused", async () => {
-		const page = await open({ serve: [refused(InviteAgents, true)] });
-		function Sheet() {
-			const held = useHeld(InviteAgents, { workspace: team, agentsOn: Machine.name }, ["agents"]);
-			return (
-				<>
-					<p data-sibling={held.kind} />
-					<Invite onClose={() => {}} workspace={team} />
-				</>
-			);
-		}
-		page.render(<Sheet />);
-		await drawn('[data-sibling="unavailable"]');
+		const { page, team } = await open();
+		page.calls.refuseHolds(InviteAgents, "The agents can't be read.");
+		page.render(<Invite onClose={() => {}} workspace={team} />);
 		await waitFor(() =>
-			assert.equal(
-				document.querySelectorAll("[data-things-invite-machines] [data-error-line]").length,
-				1,
+			assert.deepEqual(
+				Array.from(
+					document.querySelectorAll("[data-things-invite-machines] [data-error-line]"),
+					(line) => line.textContent,
+				),
+				["The agents can't be read."],
 				"the agents' read refused, in words",
 			),
 		);
 	});
 
-	it("say Not available on the invite sheet for the agents' read refused without words", async () => {
-		const page = await open({ serve: [refused(InviteAgents, false)] });
-		function Sheet() {
+	// The sheet asks for the agents' machines for a Share holder only, whom the server never refuses them; so what it
+	// draws of a refusal (`HoldError`) is drawn over the server's own refusal of a reader without Share.
+	it("say the server's own words for the agents' read refused to a reader without Share", async () => {
+		const { page, team } = await open("editor");
+		function Line() {
 			const held = useHeld(InviteAgents, { workspace: team, agentsOn: Machine.name }, ["agents"]);
 			return (
 				<>
 					<p data-sibling={held.kind} />
-					<Invite onClose={() => {}} workspace={team} />
+					<HoldError hold={held} />
 				</>
 			);
 		}
-		page.render(<Sheet />);
-		await drawn('[data-sibling="unavailable"]');
+		page.render(<Line />);
+		await present('[data-sibling="unavailable"]');
+		assert.equal(textOf("[data-error-line]"), "You have no access to this here.");
+	});
+
+	// Every refusal of the things layer has words: one without is drawn from the state alone.
+	it("say Not available on the invite sheet for the agents' read refused without words", async () => {
+		const { page } = await open();
+		page.render(<HoldError hold={{ kind: "unavailable", why: undefined }} />);
 		await waitFor(() =>
-			assert.ok(
-				textOf("[data-things-invite-machines]").includes("Not available"),
-				"the agents' read refused without words, worded",
-			),
+			assert.equal(textOf("[data-error-line]"), "Not available", "the agents' read refused without words, worded"),
 		);
 	});
 
 	// M2b recheck (Astra must 3): Up reaches a level of a kind no plugin registers now; the move's preview there is
 	// refused in words (the server's admission), which the dialog shows under a disabled Move.
 	it("say in the move dialog why a destination reached by Up takes nothing", async () => {
-		const up = ids.workspace("up");
-		const moved = ids.workspace("moved");
-		const page = await open({
-			tree: {
-				workspace: pi,
-				kind: ids.kind("pi.things.pi"),
-				name: "Root",
-				children: [
-					{
-						workspace: up,
-						kind: ids.kind("test.gone-kind"),
-						name: "Uninstalled",
-						ticks: ["move"],
-						children: [
-							{
-								workspace: team,
-								kind: Place.name,
-								name: "Team",
-								ticks: ["move"],
-								children: [{ workspace: moved, kind: Place.name, name: "S", ticks: ["move"] }],
-							},
-						],
-					},
-				],
+		const { page, up, from, moved } = await worldPage(
+			{ as: "owner", builtIns: ["things"] },
+			async ({ pi, place }) => {
+				const up = await place("Uninstalled", pi, Project, { folder: await homeFolder("uninstalled") });
+				const from = await place("From", up);
+				const moved = await place("S", from);
+				await switchOff(ids.plugin("pi.coding"));
+				return { up, from, moved };
 			},
-			serve: [refused(MovePreview, true, "leafHoldsNoWorkspaces")],
-		});
-		page.render(
-			<MoveDialog kind={Place.name} moving="workspace" onClose={() => {}} parent={team} workspace={moved} />,
 		);
-		await drawn("[data-things-move-up]");
-		await page.user.click(document.querySelector("[data-things-move-up]")!);
-		await drawn(`[data-things-move-here="${up}"]`);
-		await page.user.click(document.querySelector(`[data-things-move-here="${up}"]`)!);
+		page.render(
+			<MoveDialog kind={Place.name} moving="workspace" onClose={() => {}} parent={from} workspace={moved} />,
+		);
+		await page.user.click(await present("[data-things-move-up]"));
+		await page.user.click(await present(`[data-things-move-here="${up}"]`));
 		await waitFor(() =>
 			assert.ok(
 				textOf("[data-things-move]").includes("This holds no workspaces."),
@@ -276,7 +185,7 @@ describe("the things plugin's reads, refused or failed", () => {
 			),
 		);
 		assert.equal(
-			(document.querySelector("[data-things-move-confirm]") as HTMLButtonElement).disabled,
+			document.querySelector<HTMLButtonElement>("[data-things-move-confirm]")?.disabled,
 			true,
 			"Move stays disabled",
 		);
@@ -284,10 +193,8 @@ describe("the things plugin's reads, refused or failed", () => {
 
 	// M2b recheck (Astra should 2): a recipient source that cannot be read reports its error in the picker.
 	it("shows the agent read error in its tab and keeps People available", async () => {
-		const page = await open({
-			people: [{ person: leo, name: "Leo", owner: false, machineOwner: false, roleCount: 1, firstRole: null }],
-		});
-		page.behavior.failHolds({ name: "pi.things.agents-picker" }, "Could not read agents.");
+		const { page, team, key } = await open();
+		page.calls.refuseHolds({ name: "pi.things.agents-picker" }, "Could not read agents.");
 		function Picker() {
 			const [browse, setBrowse] = useState(START_RECIPIENT_BROWSE);
 			return (
@@ -302,8 +209,10 @@ describe("the things plugin's reads, refused or failed", () => {
 			);
 		}
 		page.render(<Picker />);
-		await drawn(`[data-things-pick="${ROW.partyKey}"]`);
-		await page.user.click(document.querySelector('[data-things-recipient-tab="agents"]')!);
+		await present(`[data-things-pick="${key}"]`);
+		await page.user.click(await present('[data-things-recipient-tab="agents"]'));
+		// A search over every session: the read asked for with the tabs still there.
+		await page.user.type(await present("[data-things-picker-query]"), "Deploy");
 		await waitFor(() =>
 			assert.equal(
 				textOf('[data-things-picker="recipients"] [data-error-line]'),
@@ -311,21 +220,20 @@ describe("the things plugin's reads, refused or failed", () => {
 				"the agents read failed, in words",
 			),
 		);
-		await page.user.click(document.querySelector('[data-things-recipient-tab="people"]')!);
-		await drawn(`[data-things-pick="${ROW.partyKey}"]`);
+		await page.user.click(await present('[data-things-recipient-tab="people"]'));
+		await present(`[data-things-pick="${key}"]`);
 	});
 
 	it("say on Private's question that who would stop coming in could not be read", async () => {
-		const page = await open();
+		const { page, team } = await open();
 		// `PrivatePreview` by its name: no `/v1` export (its hook is the kit's).
-		page.behavior.failHolds({ name: "pi.things.private-preview" }, "Could not ask.");
+		page.calls.refuseHolds({ name: "pi.things.private-preview" }, "Could not ask.");
 		function Switch() {
 			const share = useShareTicks(team, true);
 			return share === undefined ? null : <PrivateSwitch share={share} workspace={team} />;
 		}
 		page.render(<Switch />);
-		await drawn("[data-things-private]");
-		await page.user.click(document.querySelector("[data-things-private]")!);
+		await page.user.click(await present("[data-things-private]"));
 		await waitFor(() =>
 			assert.ok(document.body.textContent?.includes("Could not ask."), "Private's question failed, in words"),
 		);

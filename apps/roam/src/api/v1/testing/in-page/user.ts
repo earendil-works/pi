@@ -94,23 +94,41 @@ function middleOf(element: Element): Point {
 
 async function click(element: Element, button: MouseButton = "left"): Promise<void> {
 	await mouse.move(await aimed(element));
-	let landed: { readonly on: EventTarget | undefined; readonly there: boolean } | undefined;
 	// First of all listeners: where the press goes, before anything it does draws another in the element's place.
+	const pressed = landing("pointerdown", element);
+	const released = landing("pointerup", element);
+	let before: Point;
+	try {
+		before = middleOf(element);
+		await mouse.down(button);
+		await mouse.up();
+	} finally {
+		pressed.end();
+		released.end();
+	}
+	pressed.check("press");
+	// One that slid away under the button gets no click. A press that takes its element away (a menu closing, a drag)
+	// is released elsewhere rightly.
+	const now = middleOf(element);
+	if (element.isConnected && (now.x !== before.x || now.y !== before.y)) released.check("release");
+}
+
+/** Where the next `type` lands, noted before the page hears of it; `check` throws unless `element` got it. */
+function landing(type: "pointerdown" | "pointerup", element: Element) {
+	let landed: { readonly on: EventTarget | undefined; readonly there: boolean } | undefined;
 	const note = (event: Event) => {
 		const path = event.composedPath();
 		landed ??= { on: path[0], there: path.includes(element) };
 	};
-	window.addEventListener("pointerdown", note, { capture: true });
-	try {
-		await mouse.down(button);
-		await mouse.up();
-	} finally {
-		window.removeEventListener("pointerdown", note, { capture: true });
-	}
-	if (landed?.there !== true) {
-		const on = landed?.on instanceof Element ? tagOf(landed.on) : "nothing";
-		throw new Error(`the press meant for ${tagOf(element)} landed on ${on}`);
-	}
+	window.addEventListener(type, note, { capture: true });
+	return {
+		end: () => window.removeEventListener(type, note, { capture: true }),
+		check: (what: string) => {
+			if (landed?.there === true) return;
+			const on = landed?.on instanceof Element ? tagOf(landed.on) : "nothing";
+			throw new Error(`the ${what} meant for ${tagOf(element)} landed on ${on}`);
+		},
+	};
 }
 
 /**

@@ -100,7 +100,7 @@ describe("a workspace's Settings face's rows", { skip: BROWSER_SKIP }, () => {
 			}
 		});
 
-		// The desktop's run; the phone's is on page stand-ins (`settings-rows.component.test.tsx`).
+		// The desktop's run; the phone's is a component test (`settings-rows.component.test.tsx`).
 		it(
 			`only the nearest override shows, with its source until overridden locally (${form})`,
 			{ skip: viewport.phone === true },

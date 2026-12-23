@@ -4,7 +4,7 @@
 // roam-test: plugins test/plugins/test-app
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { BACKGROUND_CONTEXT as context, FilePolicy, until } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, FilePolicy, until, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
 import { AgentsFilesKind } from "@earendil-works/pi-roam/v1/prompt";
 import { DESKTOP, PHONE } from "@earendil-works/pi-roam/v1/testing";
@@ -12,6 +12,7 @@ import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/te
 import { useHeld, useWorkspace } from "@earendil-works/pi-roam/v1/web";
 import { Theme } from "@earendil-works/pi-roam/v1/web/chrome";
 import { waitFor } from "@testing-library/dom";
+import { memo, useEffect } from "react";
 import {
 	ask,
 	askLater,
@@ -265,6 +266,8 @@ it("green holds a key, and presses the keypad's and a shifted one", async () => 
 	field.value = "";
 	await page.user.keyboard("{Shift>}ab[Minus]1{/Shift}c");
 	assert.equal(field.value, "AB_!c");
+	await page.user.keyboard("é🚀");
+	assert.equal(field.value, "AB_!cé🚀");
 	await assert.rejects(page.user.keyboard("{Nowhere}"), /no key \{Nowhere\}/);
 });
 
@@ -342,4 +345,104 @@ it("red by a press that lands elsewhere", async () => {
 	} finally {
 		button.remove();
 	}
+});
+it("green says a release that lands elsewhere, the button gone from under the mouse; not one its press took away", async () => {
+	const page = await componentPage({ builtIns: [] });
+	const button = document.body.appendChild(document.createElement("button"));
+	button.style.cssText = "position: fixed; inset: 0 auto auto 0";
+	const slides = () => button.style.setProperty("translate", "500px 300px");
+	window.addEventListener("pointerdown", slides, { once: true });
+	await assert.rejects(page.user.click(button), /the release meant for <button.* landed on/);
+	window.addEventListener("pointerdown", () => button.remove(), { once: true });
+	await page.user.click(button);
+});
+
+/** A place's name once its hold is ready, else how it stands; and how many places are below it. */
+function PlaceShown({ workspace }: { readonly workspace: WorkspaceId }) {
+	const held = useWorkspace(workspace, INFO);
+	return <p data-place={workspace}>{held.kind === "ready" ? held.held.data.info.name : held.kind}</p>;
+}
+function Below({ workspace }: { readonly workspace: WorkspaceId }) {
+	const held = useWorkspace(workspace, CHILDREN);
+	return <p data-below="">{held.kind === "ready" ? held.held.data.children.rows.length : held.kind}</p>;
+}
+const INFO = ["info"] as const;
+const CHILDREN = ["children"] as const;
+const shownAt = (workspace: WorkspaceId) => document.querySelector(`[data-place="${workspace}"]`)?.textContent;
+
+it("green records a hold with its contract and params, and a follow of its id when a reader of more joins it", async () => {
+	const page = await componentPage({ builtIns: [] });
+	const { frames, team } = page;
+	const holds = () => frames.holds().filter(({ params }) => params.includes(team));
+	page.render(<PlaceShown workspace={team} />);
+	await waitFor(() => assert.equal(shownAt(team), "Team"));
+	assert.deepEqual(
+		holds().map(({ contract }) => contract),
+		["pi.things.workspace"],
+	);
+	const id = holds()[0]?.id;
+	page.render(
+		<>
+			<PlaceShown workspace={team} />
+			<Below workspace={team} />
+		</>,
+	);
+	await waitFor(() => assert.equal(document.querySelector("[data-below]")?.textContent, "0"));
+	assert.ok(
+		frames.sent().some((frame) => frame.kind === "follow" && frame.id === id),
+		"a follow of the place's hold",
+	);
+	assert.equal(holds().length, 1, "no second hold");
+});
+
+it("green holds back every frame from the first naming the gate's text on, and sends them in order, some or all", async () => {
+	const page = await componentPage({ as: "owner", builtIns: [] });
+	const { frames, team, pi } = page;
+	frames.gate(team);
+	page.render(
+		<>
+			<PlaceShown workspace={team} />
+			<PlaceShown workspace={pi} />
+		</>,
+	);
+	const held = () => frames.held().filter((frame) => frame.kind === "hold").length;
+	await waitFor(() => assert.ok(held() >= 1));
+	const [first] = frames.held();
+	assert.ok(first?.kind === "hold" && first.params.includes(team), "the place's hold held back");
+	assert.ok(!frames.holds().some(({ params }) => params.includes(team)), "not sent while held");
+	assert.deepEqual([shownAt(team), shownAt(pi)], ["loading", "loading"]);
+	const count = frames.held().length;
+	frames.release(1);
+	assert.equal(frames.held().length, count - 1, "one sent, the rest still held");
+	frames.release();
+	await waitFor(() => assert.deepEqual([shownAt(team), shownAt(pi)], ["Team", "Root"]));
+	assert.deepEqual(frames.held(), [], "nothing held once released");
+});
+
+it("green counts a render once under StrictMode, a memo's under its key, also around another with a comparison", async () => {
+	const page = await componentPage({ builtIns: [] });
+	const steps: string[] = [];
+	function Leaky() {
+		steps.push("render");
+		useEffect(() => {
+			steps.push("effect");
+			return () => void steps.push("cleanup");
+		}, []);
+		return <p>leaky</p>;
+	}
+	page.render(<Leaky />);
+	await waitFor(() => assert.equal(steps.join(" "), "render render effect cleanup effect"));
+	assert.deepEqual(page.rendered("Leaky"), [null], "one commit, one render counted");
+	const own = () => true;
+	const Compared = memo(function Compared() {
+		return <p>compared</p>;
+	}, own);
+	const Around = memo(
+		memo(function Around() {
+			return <p>around</p>;
+		}, own),
+	);
+	page.render([<Compared key="c" />, <Around key="a" />]);
+	await page.screen.findByText("around");
+	assert.deepEqual([page.rendered("Compared"), page.rendered("Around")], [["c"], ["a"]]);
 });

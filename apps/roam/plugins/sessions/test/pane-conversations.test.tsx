@@ -1,53 +1,42 @@
-// The conversations a side pane can show (`pane-conversations.ts`) and their picker (`conversation-picker.tsx`) on page
-// stand-ins: the main conversation first, then each subagent not archived, newest first, by name; an archived one
+// The conversations a side pane can show (`pane-conversations.ts`) and their picker (`conversation-picker.tsx`) in a page:
+// the main conversation first, then each subagent not archived, newest first, by name; an archived one
 // leaves the list and a new one joins it; a report changing only the subagents' runs answers the same list. The picker
 // draws nothing while the main conversation is alone, else the conversation shown, and a pick reaches its holder.
 
+// roam-test: plugins test/plugins/transcript-answer
+
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, defineFacet, sessionOf, Translations } from "@earendil-works/pi-roam/v1";
+import { describe, it } from "node:test";
+import {
+	BACKGROUND_CONTEXT as context,
+	defineFacet,
+	type SessionId,
+	sessionOf,
+	Translations,
+} from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
-import { AgentKind, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { ids, ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing";
+import type { ComponentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { Components, componentOf } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
-import { type AgentLists, agentOf, agentsStandIn, reportedRow } from "../../../test/agent-stand-in.ts";
+import { written } from "../../../test/coding-page.tsx";
+import { asAgent } from "../../../test/component-world.node.ts";
+import { worldPage } from "../../../test/world-page.tsx";
 import { ConversationPicker } from "../contract.web.ts";
 import { ConversationPickerView } from "../conversation-picker.tsx";
 import { messages } from "../messages.ts";
 import { type PaneConversations, usePaneConversations } from "../pane-conversations.ts";
+import { useSessionAgent } from "../session-agent.ts";
 
-const pi = ids.workspace("pi");
-const place = ids.workspace("session");
-const session = sessionOf(place);
-const FIX = ids.conversation("2");
-const DOCS = ids.conversation("3");
-
-/** The session's agent thing, fresh for each page. */
-let lists: AgentLists;
+let session: SessionId;
 
 /** A page on the session, its A with its main conversation alone. */
-function opened(): Promise<PageStandIns> {
-	const agents = agentsStandIn([session]);
-	lists = agents.lists(session);
-	return pageStandIns(
+async function opened(): Promise<ComponentPage> {
+	answers = [];
+	const { page, made } = await worldPage(
 		{
 			builtIns: ["things"],
-			tree: {
-				workspace: pi,
-				kind: ids.kind("pi.things.pi"),
-				name: "Root",
-				children: [
-					{
-						workspace: place,
-						kind: SessionWorkspace.name,
-						name: "Session",
-						things: [{ thing: agentOf(session), kind: AgentKind.name, name: "Agents", ticks: ["read"] }],
-					},
-				],
-			},
-			serve: [...agents.standIns],
 			facets: [
 				{
 					name: "picker",
@@ -58,19 +47,44 @@ function opened(): Promise<PageStandIns> {
 				},
 			],
 		},
-		context,
+		async ({ place, team }) => ({ made: sessionOf(await place("Session", team, SessionWorkspace)) }),
+	);
+	session = made;
+	return page;
+}
+
+/** Registers two conversations from the session's worker, `docs` the newer. */
+async function twoSubagents(page: ComponentPage) {
+	const writer = await written(page, session);
+	const fix = await writer.branch({}, context);
+	await asAgent(session, "addAgent", { conversation: fix, name: "fix-login" });
+	const docs = await writer.branch({}, context);
+	await asAgent(session, "addAgent", { conversation: docs, name: "docs" });
+	// Ties go by the conversation's key, not the order they were made in.
+	await writer.answer({ conversation: fix, text: "Fixed", at: 2 }, context);
+	await writer.answer({ conversation: docs, text: "Documented", at: 3 }, context);
+	return { writer, fix, docs };
+}
+
+const SUBAGENTS = ["subagents"] as const;
+
+/** The worker's reports, beside the hook. Until they come a tie can put the rows in the opposite order. */
+function Reports() {
+	const hold = useSessionAgent(session, SUBAGENTS);
+	if (hold.kind !== "ready") return null;
+	const rows = hold.held.data.subagents.rows;
+	return (
+		<output data-reports="">
+			{rows.map((row) => `${row.name} ${row.lastActivityAt} ${row.run.kind}`).join(", ")}
+		</output>
 	);
 }
 
-/** Subagents `fix-login` (`FIX`) and `docs` (`DOCS`) registered and reported, `docs` the newer. */
-function twoSubagents(fixRun: "idle" | "busy" = "idle") {
-	lists.register(FIX, "fix-login");
-	lists.register(DOCS, "docs");
-	lists.report([
-		reportedRow(ROOT_CONVERSATION, "main", 1),
-		{ ...reportedRow(FIX, "fix-login", 2), run: fixRun === "busy" ? { kind: "busy" } : { kind: "idle" } },
-		reportedRow(DOCS, "docs", 3),
-	]);
+/** Both reports reached the page, the newer answer first. */
+function reported(run: "idle" | "busy") {
+	return waitFor(() =>
+		assert.equal(document.querySelector("[data-reports]")?.textContent, `docs 3 idle, fix-login 2 ${run}`),
+	);
 }
 
 /** Each answer the hook gave, in order. */
@@ -94,46 +108,45 @@ function Listed() {
 const said = () => document.querySelector("[data-listed]")?.textContent ?? "";
 
 describe("the conversations a pane can show", () => {
-	let page: PageStandIns | undefined;
-	afterEach(async () => {
-		await page?.close(context);
-		page = undefined;
-	});
-
 	it("lists the main conversation, then each subagent not archived, newest first", async () => {
-		page = await opened();
-		answers = [];
-		page.render(<Listed />);
+		const page = await opened();
+		page.render(
+			<>
+				<Listed />
+				<Reports />
+			</>,
+		);
 		await waitFor(() => assert.equal(said(), "main 1"));
-		twoSubagents();
-		await waitFor(() => assert.equal(said(), "main 1, docs 3, fix-login 2"));
-		lists.archive(FIX);
-		await waitFor(() => assert.equal(said(), "main 1, docs 3", "an archived subagent leaves the list"));
-		assert.deepEqual(page.errors, []);
+		const { fix, docs } = await twoSubagents(page);
+		await reported("idle");
+		await waitFor(() => assert.equal(said(), `main 1, docs ${docs}, fix-login ${fix}`));
+		await asAgent(session, "archiveAgent", { conversation: fix, archived: true });
+		await waitFor(() => assert.equal(said(), `main 1, docs ${docs}`, "an archived subagent leaves the list"));
 	});
 
 	it("answers the same list while a report changes only the subagents' runs", async () => {
-		page = await opened();
-		answers = [];
-		twoSubagents();
-		page.render(<Listed />);
-		await waitFor(() => assert.equal(said(), "main 1, docs 3, fix-login 2"));
+		const page = await opened();
+		const { fix, docs, writer } = await twoSubagents(page);
+		page.render(
+			<>
+				<Listed />
+				<Reports />
+			</>,
+		);
+		await reported("idle");
+		await waitFor(() => assert.equal(said(), `main 1, docs ${docs}, fix-login ${fix}`));
+		await page.loaded();
 		const before = answers.at(-1);
 		const drawn = answers.length;
-		twoSubagents("busy");
+		await writer.run({ conversation: fix, running: true }, context);
+		await reported("busy");
 		await waitFor(() => assert.ok(answers.length > drawn, "the report reached the hook"));
-		assert.equal(answers.at(-1), before, "the same answer");
-		assert.deepEqual(page.errors, []);
+		await page.loaded();
+		for (const answer of answers.slice(drawn)) assert.equal(answer, before, "the same answer");
 	});
 });
 
 describe("the conversation picker", () => {
-	let page: PageStandIns | undefined;
-	afterEach(async () => {
-		await page?.close(context);
-		page = undefined;
-	});
-
 	/** Each conversation picked. */
 	let picked: ConversationKey[];
 
@@ -143,8 +156,7 @@ describe("the conversation picker", () => {
 	}
 
 	it("draws nothing while the main conversation is alone", async () => {
-		page = await opened();
-		answers = [];
+		const page = await opened();
 		page.render(
 			<>
 				<Listed />
@@ -152,25 +164,31 @@ describe("the conversation picker", () => {
 			</>,
 		);
 		await waitFor(() => assert.equal(said(), "main 1"));
+		await page.loaded();
 		assert.ok(document.querySelector("[data-pane-conversation]") === null);
-		assert.deepEqual(page.errors, []);
 	});
 
 	it("shows the conversation shown, and a pick reaches its holder", async () => {
-		page = await opened();
+		const page = await opened();
 		picked = [];
-		twoSubagents();
-		page.render(<Picker value={ROOT_CONVERSATION} />);
+		const { fix } = await twoSubagents(page);
+		page.render(
+			<>
+				<Picker value={ROOT_CONVERSATION} />
+				<Reports />
+			</>,
+		);
+		await reported("idle");
 		await waitFor(() =>
 			assert.equal(document.querySelector("[data-pane-conversation]")?.textContent, "Main conversation"),
 		);
+		await page.loaded();
 		await page.user.click(document.querySelector<HTMLElement>("[data-pane-conversation]")!);
 		// Base UI's select keeps its popup in the document while closed, taking no pointer: an item is picked once the
 		// popup is open (`data-open`).
-		const item = `[data-open] [data-pane-conversation-item="${FIX}"]`;
+		const item = `[data-open] [data-pane-conversation-item="${fix}"]`;
 		await waitFor(() => assert.ok(document.querySelector(item) !== null));
 		await page.user.click(document.querySelector<HTMLElement>(item)!);
-		await waitFor(() => assert.deepEqual(picked, [FIX]));
-		assert.deepEqual(page.errors, []);
+		await waitFor(() => assert.deepEqual(picked, [fix]));
 	});
 });
