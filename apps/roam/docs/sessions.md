@@ -431,8 +431,8 @@ out), is written in letter by letter by Elanor's `TextReveal` (`written-in.tsx`)
 rendered and never renders, so a token still renders only the component showing its text. Each text's handle is kept
 by its key for the shown conversation (`reveals.ts`, `Reveals`: `answerKey`, `thoughtId`), so a row drawn again goes
 on where it was; texts there as the transcript opened (`openedTexts`) start from what shows, and history has no
-handle: it shows at once. An answer's foot fades in after the last letter appears. With reduced motion, it appears
-immediately after the last letter.
+handle: it shows at once. An answer's foot fades in after the last letter appears. With reduced motion, text appears
+as it arrives and the foot appears without a fade once the answer is complete.
 The list holds no room at its end: a row that gets shorter brings the rows below it up. A running
 line's thought keeps its room while the run goes on (it only grows, within its own few lines:
 `rows/activity-row.tsx`, `onlyGrows`), so a shorter thought after a longer one moves nothing below; the room goes with
