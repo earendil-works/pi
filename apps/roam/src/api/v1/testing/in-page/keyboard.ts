@@ -1,7 +1,7 @@
 // The keyboard of a component test's page: `page.user.keyboard`'s text, in user-event's notation, as the key events a US
 // keyboard gives. `a` presses a key; `{Enter}` one by its name, `[Period]` by its code; `{Shift>}` holds it down,
 // `{/Shift}` lets it go; `{a>3}` holds it until it repeated twice (three presses, the later ones repeats), `{a>3/}` lets
-// it go then; `{{` and `[[` are the characters.
+// it go then; `{{` and `[[` are the characters. A key held stays down for what comes after, presses of the mouse too.
 
 import type { Browser } from "../browser.ts";
 
@@ -19,33 +19,52 @@ type Stroke = { readonly key: Key; readonly times: number; readonly release: boo
 
 const MODIFIERS: Readonly<Record<string, number>> = { Alt: 1, Control: 2, Meta: 4, Shift: 8 };
 
-/** Types `keys` on `browser`'s page. */
-export async function typeKeys(browser: Browser, keys: string): Promise<void> {
-	let modifiers = 0;
+/** The keys held down on a page now, by what each is. */
+export type HeldKeys = Map<string, Key>;
+
+/** The modifiers among `held`, as DevTools takes them with any event. */
+export function modifiersOf(held: HeldKeys): number {
+	return [...held.keys()].reduce((all, key) => all | (MODIFIERS[key] ?? 0), 0);
+}
+
+/** Lets go of every key `held`. */
+export async function letGo(browser: Browser, held: HeldKeys): Promise<void> {
+	for (const [name, { text: _text, ...bare }] of held) {
+		held.delete(name);
+		await browser.call("Input.dispatchKeyEvent", { type: "keyUp", ...bare, modifiers: modifiersOf(held) });
+	}
+}
+
+/** Types `keys` on `browser`'s page, over the keys `held` there, which it changes. */
+export async function typeKeys(browser: Browser, keys: string, held: HeldKeys): Promise<void> {
 	for (const { key, times, release } of strokesOf(keys)) {
 		// Shift held: what a US keyboard makes of the key.
-		const { text, ...bare } = modifiers & 8 ? shiftedOf(key) : key;
-		const modifier = MODIFIERS[key.key] ?? 0;
+		const { text, ...bare } = modifiersOf(held) & 8 ? shiftedOf(key) : key;
 		for (let press = 0; press < times; press++) {
-			modifiers |= modifier;
+			held.set(key.key, key);
+			const modifiers = modifiersOf(held);
 			// Ctrl, Alt or Meta held: the key is a command's and writes nothing.
 			const typed = modifiers & ~8 || text === undefined ? {} : { text };
 			const event = { type: "keyDown", ...bare, ...typed, autoRepeat: press > 0, modifiers };
 			await browser.call("Input.dispatchKeyEvent", event);
 		}
 		if (!release) continue;
-		modifiers &= ~modifier;
-		await browser.call("Input.dispatchKeyEvent", { type: "keyUp", ...bare, modifiers });
+		held.delete(key.key);
+		await browser.call("Input.dispatchKeyEvent", { type: "keyUp", ...bare, modifiers: modifiersOf(held) });
 	}
 }
 
-/** Types `text` a character at a time, each as a key press: braces and brackets are characters here. */
-export async function typeText(browser: Browser, text: string): Promise<void> {
+/**
+ * Types `text` a character at a time, each as a key press, over the keys `held`: braces and brackets are characters here.
+ */
+export async function typeText(browser: Browser, text: string, held: HeldKeys): Promise<void> {
+	const modifiers = modifiersOf(held);
+	const writes = (modifiers & ~8) === 0;
 	for (const character of text) {
 		const key = keyOf(character);
 		const { text: _text, ...bare } = key;
-		await browser.call("Input.dispatchKeyEvent", { type: "keyDown", ...key });
-		await browser.call("Input.dispatchKeyEvent", { type: "keyUp", ...bare });
+		await browser.call("Input.dispatchKeyEvent", { type: "keyDown", ...(writes ? key : bare), modifiers });
+		await browser.call("Input.dispatchKeyEvent", { type: "keyUp", ...bare, modifiers });
 	}
 }
 

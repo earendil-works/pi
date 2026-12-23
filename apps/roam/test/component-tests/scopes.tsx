@@ -511,3 +511,29 @@ it("green holds back what the server answered, not what was asked: it is done me
 	await assert.rejects(second, /the link went/);
 	assert.equal(await nameNow(), "Lost");
 });
+
+it("green keeps a key held over a click, a hover and what is typed, until it is let go", async () => {
+	const page = await componentPage({ builtIns: [] });
+	const field = document.body.appendChild(document.createElement("input"));
+	const heard: string[] = [];
+	for (const type of ["click", "keydown"] as const)
+		field.addEventListener(type, (event) => {
+			const { shiftKey, ctrlKey } = event as MouseEvent & KeyboardEvent;
+			heard.push(`${type}${shiftKey ? " shift" : ""}${ctrlKey ? " ctrl" : ""}`);
+		});
+	await page.user.keyboard("{Shift>}");
+	await page.user.click(field);
+	await page.user.keyboard("a{Control>}b{/Control}{/Shift}c");
+	await page.user.click(field);
+	const { value } = field;
+	field.remove();
+	assert.deepEqual(heard, [
+		"click shift",
+		"keydown shift",
+		"keydown shift ctrl",
+		"keydown shift ctrl",
+		"keydown",
+		"click",
+	]);
+	assert.equal(value, "Ac");
+});
