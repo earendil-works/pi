@@ -39,8 +39,7 @@ import {
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
 import { fauxAssistantMessage, fauxText, fauxToolCall } from "@earendil-works/pi-roam/v1/worker";
-import { startOf } from "../../../scripts/test-temp.ts";
-import { harnessBuiltIns } from "../../../test/support.ts";
+import { harnessBuiltIns, runningProcess } from "../../../test/support.ts";
 import { eventually } from "../../../test/until.ts";
 import { McpServerKind } from "../contract.ts";
 import { McpFileStatus, type PlaceStatus } from "../file-status.ts";
@@ -133,16 +132,7 @@ async function machineFile(servers: Record<string, object>): Promise<void> {
 
 /** The process ids of the fake servers still running. */
 async function alive(): Promise<number[]> {
-	return (await readdir(pids)).map(Number).filter((pid) => {
-		// The daemon kills the program on shutdown, but signal 0 still finds a zombie until the OS reaps it.
-		if (process.platform !== "win32") return startOf(pid) !== undefined;
-		try {
-			process.kill(pid, 0);
-			return true;
-		} catch {
-			return false;
-		}
-	});
+	return (await readdir(pids)).map(Number).filter(runningProcess);
 }
 
 /** Waits until `count` fake servers run, and answers their ids. */

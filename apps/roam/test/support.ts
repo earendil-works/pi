@@ -33,6 +33,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { callerKey } from "@earendil-works/pi-roam/v1/server";
 import { ids, type ServerError, type TestServerOptions } from "@earendil-works/pi-roam/v1/testing";
+import { startOf as liveStart } from "../scripts/test-temp.ts";
 import { FACET_CACHE } from "../src/api/v1/testing/facet-cache.ts";
 import { HOST_EXPORTS } from "../src/api/v1/testing/host-exports.ts";
 import { builtInRoot, MEMO, omittedNames } from "../src/api/v1/testing/test-server.ts";
@@ -242,6 +243,11 @@ export function alive(pid: number): boolean {
 	} catch {
 		return false;
 	}
+}
+
+/** Whether `pid` is still running: on POSIX, signal 0 also finds a zombie until its parent reaps it. */
+export function runningProcess(pid: number): boolean {
+	return process.platform === "win32" ? alive(pid) : liveStart(pid) !== undefined;
 }
 
 /** A `pi-roam server` launched in the foreground: its pid and port, once it printed them. */
