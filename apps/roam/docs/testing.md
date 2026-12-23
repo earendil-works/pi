@@ -548,7 +548,8 @@ once it was told" passes with the rule broken: give the case an observer that ne
 - An edit and an apply: `plugins/backup/test/e2e.test.ts`.
 - Components: `plugins/things/test/make-sheet.component.test.tsx` (held and refused calls, a role changed live),
   `plugins/coding/test/back-stack.component.test.tsx` (the history),
-  `plugins/coding/test/session-things.component.test.tsx` (a session with a conversation).
+  `plugins/coding/test/session-things.component.test.tsx` (a session with a conversation),
+  `plugins/markdown-documents/test/comments.component.test.tsx` (a shared text others edit, calls held and refused).
 - Full pages: `plugins/chrome/test/history-moves.test.ts`, `plugins/sessions/test/web.test.ts`.
 - A plugin in its own repository: `examples/hello`.
 

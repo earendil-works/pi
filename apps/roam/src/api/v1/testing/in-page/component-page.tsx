@@ -47,13 +47,13 @@ import { heldStoreOf } from "../../web/held-store.ts";
 import { RemountAtApplies } from "../../web/remount.ts";
 import { startPageHistory, targetPath } from "../../web/route.ts";
 import type { Viewport } from "../browser.ts";
-import { recordedLink, type StandInFrames } from "../page/frames.ts";
-import { listen, type Renders } from "../page/renders.ts";
 import type { TestThings } from "../things-store.ts";
 import { callNode } from "./node-bridge.ts";
 import { callsOf, type PageCalls } from "./page-calls.ts";
+import { type PageFrames, recordedLink } from "./page-frames.ts";
 import { expectReports, lineOf, onCaseEnd, ownPlugins, reportCrash, reports } from "./page-tests.ts";
 import { setWaitsUp } from "./page-waits.ts";
+import { listen, type Renders } from "./renders.ts";
 import { type User, user } from "./user.ts";
 
 setWaitsUp();
@@ -107,7 +107,7 @@ export type ComponentPage = CaseWorld & {
 	readonly moves: readonly Move[];
 	/** The calls the page makes on the server's objects, and the next one held back or refused (it has to come). */
 	readonly calls: PageCalls;
-	readonly frames: StandInFrames;
+	readonly frames: PageFrames;
 	readonly errors: readonly unknown[];
 	rendered(name: string): readonly (string | null)[];
 	setViewport(viewport: Viewport): Promise<void>;

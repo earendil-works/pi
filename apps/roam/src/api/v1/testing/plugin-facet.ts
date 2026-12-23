@@ -46,7 +46,7 @@ export async function pluginFacet(
 
 /**
  * The facet of `kind` of the plugin in `dir`, as `pluginFacet` builds it, evaluated with `modules`, the API modules and
- * host packages that kind's process has: a page stand-in's web facets (`/v1/testing/page`) with the page's.
+ * host packages that kind's process has: a component test's web facets with the page's.
  */
 export async function builtFacet(
 	dir: string,

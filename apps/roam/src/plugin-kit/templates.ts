@@ -88,19 +88,17 @@ export function derivedTitle(name: string): string {
 	return words[0]!.toUpperCase() + words.slice(1);
 }
 
-/** The recipe's names, each replaced at once (a new name may hold an old one): the plugin's, its maker's, its facet's. */
+/** The recipe's names, each replaced at once (a new name may hold an old one): the plugin's and its maker's. */
 function renamed(text: string, name: string, maker: string): string {
 	const replacements: Readonly<Record<string, string>> = {
 		"acme.counter": name,
 		counterPlugin: maker,
-		// The page test's stand-in facet name: the manifest name, never the folder's (which may hold any character).
-		'name: "rc-counter"': `name: ${JSON.stringify(name)}`,
 	};
 	return text.replace(RECIPE_NAMES, (found) => replacements[found]!);
 }
 
 /** The recipe's names `renamed` replaces. */
-const RECIPE_NAMES = /acme\.counter|counterPlugin|name: "rc-counter"/g;
+const RECIPE_NAMES = /acme\.counter|counterPlugin/g;
 
 /** `README.md`: the title, the description, and the commands that build and test it. */
 function readme({ title, description }: NewPluginNames): string {
@@ -118,6 +116,9 @@ function readme({ title, description }: NewPluginNames): string {
 		"npm test",
 		"npm run test:page",
 		"```",
+		"",
+		"`npm run test:page` runs the view in a page of a real browser: it needs Chrome or Chromium (`CHROMIUM_BIN` names one it",
+		"doesn't find by itself).",
 		"",
 	].join("\n");
 }
@@ -194,7 +195,7 @@ const SCRIPTS = {
 	check: "tsc -p . && biome check --error-on-warnings . && pi-roam plugin check .",
 	test: 'node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 "test/*.test.ts"',
 	"test:page":
-		'node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/page --test --test-timeout=120000 --test-force-exit "test/*.test.tsx"',
+		'node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 --test-force-exit "test/*.test.tsx"',
 };
 
 /**

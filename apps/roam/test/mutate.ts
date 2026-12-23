@@ -6,15 +6,15 @@
 // go side by side. A mutation naming what its check must print (`fails`) is caught only when the check fails there. It
 // prints one line per mutation (`caught`, `SURVIVED`, or `ELSEWHERE` for a check that failed without printing it, where
 // it was applied) and exits non-zero if any was not caught (2 when a check fails unmutated, when a mutation's `fails`
-// text is in its check's passing output, or when a rule's `find` is not in its file exactly once: checked first, before
-// any copy, and alone with `--check`; `test/mutation-paths.test.ts` runs that).
+// text is in its check's passing output, or when a rule's `find` is not in its file exactly once or a test it
+// names is no file: checked first, before any copy, and alone with `--check`; `test/mutation-paths.test.ts` runs that).
 
 import { spawn } from "node:child_process";
+import { existsSync } from "node:fs";
 import { cp, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTestTemp } from "../scripts/test-temp.ts";
-import { isComponentTest } from "../src/api/v1/testing/component-file.ts";
 import { copyApp } from "./copied.ts";
 
 /** One rule undone: in `file` (under `apps/roam`), `find` (once, exactly) becomes `replace`; `tests` must catch it. */
@@ -42,15 +42,15 @@ export async function mutate(all: readonly Mutation[]): Promise<void> {
 	for (const rule of named)
 		if (!all.some((mutation) => mutation.rule === rule)) throw new Error(`mutations: no rule ${rule}`);
 	const mutations = named.length === 0 ? all : all.filter((mutation) => named.includes(mutation.rule));
-	// A rule whose code moved can't be undone: told before a copy is made, and alone with `--check`.
-	const stale = await staleFinds(mutations);
+	// A rule whose code or test moved can't be judged: told before a copy is made, and alone with `--check`.
+	const stale = await staleRules(mutations);
 	for (const line of stale) console.log(line);
 	if (stale.length > 0) {
 		process.exitCode = 2;
 		return;
 	}
 	if (process.argv.includes("--check")) {
-		console.log(`finds: each of ${mutations.length} found once in its file`);
+		console.log(`rules: each of ${mutations.length} found once in its file, its tests there`);
 		return;
 	}
 	// Both copyApp's tmpdir() and every check spawned in the copy use this run's folder.
@@ -76,10 +76,15 @@ export async function mutate(all: readonly Mutation[]): Promise<void> {
 /** This checkout's `apps/roam`, where a rule's `file` is. */
 const APP = fileURLToPath(new URL("..", import.meta.url));
 
-/** A line for each of `mutations` whose `find` its file in this checkout holds other than once (a stale rule). */
-async function staleFinds(mutations: readonly Mutation[]): Promise<string[]> {
+/**
+ * A line for each of `mutations` that is stale in this checkout: a test that is no file, a `find` its file holds other than
+ * once.
+ */
+async function staleRules(mutations: readonly Mutation[]): Promise<string[]> {
 	const stale: string[] = [];
 	for (const mutation of mutations) {
+		for (const test of mutation.tests)
+			if (!existsSync(join(APP, test))) stale.push(`NO SUCH TEST ${mutation.rule}: ${test}`);
 		const source = await readFile(join(APP, mutation.file), "utf8");
 		const count = source.split(mutation.find).length - 1;
 		if (count !== 1) stale.push(`STALE FIND ${mutation.rule} (${mutation.file}): found ${count} times`);
@@ -120,11 +125,10 @@ async function typeCheck(app: string, tests: readonly string[]): Promise<Outcome
  * out at two minutes, so the file goes on and its failures print before the check's kill at five.
  */
 async function runTests(app: string, tests: readonly string[]): Promise<Outcome> {
-	// A component test (docs/testing.md) runs in a page by the hook an author loads; a stand-in with its DOM loaded first.
-	const component = (test: string) => isComponentTest(join(app, test));
+	// A component test (docs/testing.md) runs in a page by the hook an author loads.
+	const component = (test: string) => test.endsWith(".tsx");
 	const kinds = [
-		{ hook: undefined, tests: tests.filter((test) => !test.endsWith(".tsx")) },
-		{ hook: "page", tests: tests.filter((test) => test.endsWith(".tsx") && !component(test)) },
+		{ hook: undefined, tests: tests.filter((test) => !component(test)) },
 		{ hook: "register", tests: tests.filter(component) },
 	];
 	const outcomes: Outcome[] = [];

@@ -1162,7 +1162,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/things/request-card.tsx",
 		find: 'view?.youAnswered ? "answered" : undefined',
 		replace: 'view?.youAnswered || view?.outcome ? "answered" : undefined',
-		tests: [`${C}/test/requests-inbox.stand-ins.test.tsx`],
+		tests: [`${C}/test/requests-cards.test.tsx`],
 		fails: "another person's reply leaves the request sheet open",
 	},
 	{
@@ -1170,7 +1170,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/things/request-actions.tsx",
 		find: "if (!form.canAnswer && !form.refreshing) return null;",
 		replace: "if (!form.canAnswer) return null;",
-		tests: [`${C}/test/requests-inbox.stand-ins.test.tsx`],
+		tests: [`${C}/test/requests-make.test.tsx`],
 		fails: "the kind's own form stays mounted during the reread",
 	},
 	{

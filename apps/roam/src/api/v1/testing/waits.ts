@@ -8,13 +8,13 @@ import { CaseWaits, isTestFile } from "./case-waits.ts";
 
 /**
  * A wait a case began: what names it, and what ends it once the case timed out; `withCase`, one that ends at any end of
- * its case (Testing Library's on page stand-ins: one still under way would poll the next case's page).
+ * its case (`pending`'s: one still under way would act on the next case's page).
  */
 type Begun = { readonly what: () => string; readonly end: AbortController; readonly withCase?: boolean };
 
 /**
- * The waits each running case began, in order: `within`'s and `eventually`'s alike, settled or not; Testing Library's
- * on page stand-ins only while pending (`testing/page/waits.ts`: one that answered or failed leaves).
+ * The waits each running case began, in order: `within`'s and `eventually`'s alike, settled or not;
+ * `pending`'s only while under way (one that answered or failed leaves).
  */
 const begun = new CaseWaits<Begun>();
 
@@ -78,11 +78,6 @@ export function pending(what: () => string): { readonly signal: AbortSignal; set
 	const wait = { what, end, withCase: true };
 	waits?.add(wait);
 	return { signal: end.signal, settle: () => void waits?.delete(wait) };
-}
-
-/** The current case's key (its waits), to note something once per case; `undefined` outside a case's body. */
-export function currentCase(): object | undefined {
-	return begun.current();
 }
 
 /**

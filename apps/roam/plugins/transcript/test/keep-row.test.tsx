@@ -1,5 +1,5 @@
 // The list's fallback where the browser has no scroll anchoring (`list/keep-row.ts`), in a page laid out by
-// hand (jsdom has no layout): rows stacked at their heights, moved by the scroll position. The rule: the reader's first
+// hand, so that each height is the case's: rows stacked at their heights, moved by the scroll position. The rule: the reader's first
 // visible rows (never the top edge) are read at rest, and once rows above them came or changed, one scroll position
 // puts the first of them still drawn back where it was.
 

@@ -118,7 +118,7 @@ function useTaglineFit(lockup: RefObject<HTMLSpanElement | null>, text: string):
 		};
 		fit();
 		let live = true;
-		// Older WebViews and jsdom lack the CSS Font Loading API. The initial fit and resizes still work without it.
+		// Older WebViews lack the CSS Font Loading API. The initial fit and resizes still work without it.
 		void document.fonts?.ready.then(() => live && fit());
 		const observer = new ResizeObserver(fit);
 		observer.observe(box);

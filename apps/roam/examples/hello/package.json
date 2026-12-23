@@ -20,15 +20,13 @@
 		"@earendil-works/pi-roam": "1.11.0",
 		"@biomejs/biome": "2.3.5",
 		"@testing-library/dom": "10.4.2",
-		"@testing-library/user-event": "14.6.14",
 		"@types/node": "22.19.19",
-		"jsdom": "31.0.1",
 		"typescript": "7.1.1-rc"
 	},
 	"scripts": {
 		"format": "biome check --write .",
 		"check": "tsc -p . && biome check --error-on-warnings . && pi-roam plugin check .",
 		"test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 \"test/*.test.ts\"",
-		"test:page": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/page --test --test-timeout=120000 --test-force-exit \"test/*.test.tsx\""
+		"test:page": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 --test-force-exit \"test/*.test.tsx\""
 	}
 }

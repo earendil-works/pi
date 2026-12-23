@@ -1,4 +1,4 @@
-// The list of what sources report (`reported-list.ts`) on a page stand-in, drawn by a probe as rows: what the composer
+// The list of what sources report (`reported-list.ts`) in a page, drawn by a probe as rows: what the composer
 // and Go to can't show with their own sources. A group shows what was found for the query before its stale items,
 // which take only the room left; a source made anew with its key and component keeps what it told, while another
 // component under its key starts with nothing, what the one before reported leaving at once; a source rendered again

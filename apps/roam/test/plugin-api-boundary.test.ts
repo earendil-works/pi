@@ -1,6 +1,5 @@
-// The test entry points are no facet's (`PLUGIN_API` in `src/install.ts`): their registers install process-wide hooks
-// (`/v1/testing/register` a type-stripping load hook, `/v1/testing/page` jsdom's window and a `.tsx` hook), so a facet
-// importing one is refused at its build, as Chord refuses an API module no kind hosts, never bundled into a server,
+// The test entry points are no facet's (`PLUGIN_API` in `src/install.ts`; `/v1/testing/register` installs a load hook for
+// the whole process, `/v1/testing/component` opens a test's page), so a facet importing one is refused at its build, as Chord refuses an API module no kind hosts, never bundled into a server,
 // worker or page.
 
 import assert from "node:assert/strict";
@@ -21,7 +20,7 @@ const FACETS = [
 ] as const;
 
 describe("the test entry points in a plugin's facet", () => {
-	for (const entry of ["testing/register", "testing/page"]) {
+	for (const entry of ["testing/register", "testing/component"]) {
 		it(`a facet importing @earendil-works/pi-roam/v1/${entry} is refused at its build, on every host`, async (t) => {
 			const root = await mkdtemp(join(tmpdir(), "pi-roam-boundary-"));
 			t.after(() => rm(root, { recursive: true, force: true }));

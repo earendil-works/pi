@@ -4,7 +4,14 @@
 // roam-test: plugins test/plugins/test-app
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { BACKGROUND_CONTEXT as context, FilePolicy, until, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import {
+	BACKGROUND_CONTEXT as context,
+	FilePolicy,
+	until,
+	Workspace,
+	type WorkspaceId,
+	withTicks,
+} from "@earendil-works/pi-roam/v1";
 import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
 import { AgentsFilesKind } from "@earendil-works/pi-roam/v1/prompt";
 import { DESKTOP, PHONE } from "@earendil-works/pi-roam/v1/testing";
@@ -480,4 +487,53 @@ it("green takes the browser's note of a size changed while sizes were told for n
 	observer.observe(sized);
 	assert.match(await noted, /^ResizeObserver loop/);
 	observer.disconnect();
+});
+
+it("green holds back what the server answered, not what was asked: it is done meanwhile, also where the answer is lost", async () => {
+	const page = await componentPage({ as: "admin", builtIns: [] });
+	const held = withTicks(await page.host.get(Workspace, { workspace: page.team }, context), "rename");
+	assert.ok(held !== undefined);
+	const nameNow = async () => (await page.things.workspace(page.team))?.name;
+	const late = page.calls.holdAnswer(Workspace, "setName");
+	let answered = false;
+	const first = held.setName({ name: "Late" }, context).then(() => {
+		answered = true;
+	});
+	assert.deepEqual((await late.made).args, [{ name: "Late" }]);
+	await late.answered;
+	assert.deepEqual([await nameNow(), answered], ["Late", false], "done, its answer on the way");
+	late.release();
+	await first;
+	const lost = page.calls.holdAnswer(Workspace, "setName");
+	const second = held.setName({ name: "Lost" }, context);
+	await lost.answered;
+	lost.refuse(new Error("the link went"));
+	await assert.rejects(second, /the link went/);
+	assert.equal(await nameNow(), "Lost");
+});
+
+it("green keeps a key held over a click, a hover and what is typed, until it is let go", async () => {
+	const page = await componentPage({ builtIns: [] });
+	const field = document.body.appendChild(document.createElement("input"));
+	const heard: string[] = [];
+	for (const type of ["click", "keydown"] as const)
+		field.addEventListener(type, (event) => {
+			const { shiftKey, ctrlKey } = event as MouseEvent & KeyboardEvent;
+			heard.push(`${type}${shiftKey ? " shift" : ""}${ctrlKey ? " ctrl" : ""}`);
+		});
+	await page.user.keyboard("{Shift>}");
+	await page.user.click(field);
+	await page.user.keyboard("a{Control>}b{/Control}{/Shift}c");
+	await page.user.click(field);
+	const { value } = field;
+	field.remove();
+	assert.deepEqual(heard, [
+		"click shift",
+		"keydown shift",
+		"keydown shift ctrl",
+		"keydown shift ctrl",
+		"keydown",
+		"click",
+	]);
+	assert.equal(value, "Ac");
 });

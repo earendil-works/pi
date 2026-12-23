@@ -1,6 +1,6 @@
 // The test runner's plan (`scripts/test-plan.ts`): the concurrency a machine gets, longest first, the slow cases in a
-// lane of their own, the stand-ins and the component tests packed into groups; and the runner's facet build cache (`scripts/test.ts`): a folder made for the run and removed
-// at its end, also when a job fails, its log can't be written or its process can't start; one the caller names kept.
+// lane of their own, the component tests packed into groups; and the runner's facet build cache (`scripts/test.ts`): a
+// folder made for the run and removed at its end, also when a job fails, its log can't be written or its process can't start; one the caller names kept.
 // Name filters and Node arguments work on either side of a file. A job's complete report survives force exit, even
 // with a large report and a leaked interval.
 
@@ -28,7 +28,6 @@ import {
 	concurrencyFor,
 	estimated,
 	fileJobs,
-	groupJobs,
 	hasSlowCases,
 	isHeavy,
 	partsIn,
@@ -63,10 +62,10 @@ describe("the files a whole run takes", () => {
 
 describe("the concurrency", () => {
 	it("takes half the CPUs for test files, a third for browser files, bounded by memory", () => {
-		assert.deepEqual(concurrencyFor(24, 64 * GIB), { files: 12, browser: 8, heavy: 2, groups: 6 });
-		assert.deepEqual(concurrencyFor(8, 16 * GIB), { files: 4, browser: 2, heavy: 1, groups: 2 });
-		assert.deepEqual(concurrencyFor(32, 8 * GIB), { files: 5, browser: 3, heavy: 2, groups: 6 });
-		assert.deepEqual(concurrencyFor(1, 1 * GIB), { files: 1, browser: 1, heavy: 1, groups: 1 });
+		assert.deepEqual(concurrencyFor(24, 64 * GIB), { files: 12, browser: 8, heavy: 2 });
+		assert.deepEqual(concurrencyFor(8, 16 * GIB), { files: 4, browser: 2, heavy: 1 });
+		assert.deepEqual(concurrencyFor(32, 8 * GIB), { files: 5, browser: 3, heavy: 2 });
+		assert.deepEqual(concurrencyFor(1, 1 * GIB), { files: 1, browser: 1, heavy: 1 });
 	});
 });
 
@@ -78,7 +77,7 @@ const secondsIn =
 
 describe("a job's share of the machine", () => {
 	it("lets as many of a kind run at once as its count says, and browser files beside others", () => {
-		const machine = { files: 12, browser: 8, heavy: 2, groups: 6 };
+		const machine = { files: 12, browser: 8, heavy: 2 };
 		const [plain] = fileJobs(["a.test.ts"], () => 1);
 		assert.equal(shareOf(plain!, machine), 1 / 12);
 		assert.equal(shareOf({ ...plain!, browser: true }, machine), 1 / 8);
@@ -145,7 +144,7 @@ describe("the component tests' jobs", () => {
 			`import "${api}";`,
 		])
 			assert.equal(importsPage(line), true, line);
-		assert.equal(importsPage('import { pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";'), false);
+		assert.equal(importsPage('import { ids } from "@earendil-works/pi-roam/v1/testing";'), false);
 	});
 
 	it("are of a file whose helper under a test folder opens the page, never of one whose subject would", async () => {
@@ -175,7 +174,7 @@ describe("the component tests' jobs", () => {
 		const order = [...jobs].sort((a, b) => (a.name < b.name ? -1 : 1)).flatMap((job) => job.files);
 		assert.deepEqual([...order].sort(), files);
 		assert.deepEqual(order.map(plugins), [...Array(5).fill(""), ...Array(4).fill("test/plugins/other")]);
-		assert.ok(jobs.every((job) => job.browser === true && job.group === "components"));
+		assert.ok(jobs.every((job) => job.browser === true && job.components === true));
 	});
 
 	it("are one for a few files, one a file when asked, none for none", () => {
@@ -479,27 +478,5 @@ describe("the runner's report", () => {
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
 		}
-	});
-});
-
-describe("the stand-ins' groups", () => {
-	it("packs the files longest first into the lightest group, each one process", () => {
-		const seconds: Readonly<Record<string, number>> = {
-			"./a.test.tsx": 30,
-			"./b.test.tsx": 10,
-			"./c.test.tsx": 10,
-		};
-		const jobs = groupJobs(
-			["./a.test.tsx", "./b.test.tsx", "./c.test.tsx", "./d.test.tsx"],
-			(file) => seconds[file] ?? 5,
-			2,
-		);
-		assert.deepEqual(
-			jobs.map((job) => [job.files, job.group, job.seconds]),
-			[
-				[["./a.test.tsx"], "stand-ins", 30],
-				[["./b.test.tsx", "./c.test.tsx", "./d.test.tsx"], "stand-ins", 25],
-			],
-		);
 	});
 });

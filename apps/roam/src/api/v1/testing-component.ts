@@ -16,5 +16,5 @@ export {
 } from "./testing/in-page/component-page.tsx";
 export type { MouseButton, Point } from "./testing/in-page/input.ts";
 export type { HeldCall, PageCall, PageCalls } from "./testing/in-page/page-calls.ts";
+export type { PageFrames } from "./testing/in-page/page-frames.ts";
 export type { User } from "./testing/in-page/user.ts";
-export type { StandInFrames } from "./testing/page/frames.ts";

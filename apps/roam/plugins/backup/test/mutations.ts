@@ -13,7 +13,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${B}/restore-card.tsx`,
 		find: "\t\t\t\tif (asking.signal.aborted) return undefined;\n",
 		replace: "",
-		tests: [`${B}/test/restore-card.stand-ins.test.tsx`],
+		tests: [`${B}/test/restore-card.component.test.tsx`],
 		fails: "its refusal, dropped: no failure line",
 	},
 	{
@@ -21,7 +21,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${B}/restore-card.tsx`,
 		find: "\t\treturn () => asking.abort();\n",
 		replace: "",
-		tests: [`${B}/test/restore-card.stand-ins.test.tsx`],
+		tests: [`${B}/test/restore-card.component.test.tsx`],
 		fails: "the earlier read's answer, dropped",
 	},
 	{
@@ -218,7 +218,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${B}/restore-card.tsx`,
 		find: 'if (found.kind === "done" && latestLook.current === mine)',
 		replace: 'if (found.kind === "done")',
-		tests: [`${B}/test/restore-card.test.tsx`],
+		tests: [`${B}/test/restore-card.component.test.tsx`],
 		fails: "an overtaken look offers nothing",
 	},
 	{
@@ -226,7 +226,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${B}/restore-card.tsx`,
 		find: "const found = await looking.overlap(async (ctx) => {",
 		replace: "const found = await looking.run(async (ctx) => {",
-		tests: [`${B}/test/restore-card.test.tsx`],
+		tests: [`${B}/test/restore-card.component.test.tsx`],
 		fails: "the second look went with the first still out",
 	},
 	{

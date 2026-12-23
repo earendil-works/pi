@@ -5,8 +5,8 @@
 // and the chips' one tooltip says what a hovered chip names. In the composer, phone and desktop in both schemes, a
 // person's or an agent's chip, short (`pi`) or long, shows its whole label and fills its place in the field, no gap
 // after it, and still does once sent. On a desktop, as Chromium's accessibility tree names them, a sent person's chip
-// is named by its words, then what it is, and a thing's by its label and what it is. On page stand-ins
-// (`mention-chip.stand-ins.test.tsx`): the generic chip's name, what a person's chip is no part of the message's text,
+// is named by its words, then what it is, and a thing's by its label and what it is. In component tests
+// (`mention-chip.component.test.tsx`): the generic chip's name, what a person's chip is no part of the message's text,
 // and a mention typed after `> ` drawn as its chip in the quote (ERNDL-1768).
 
 import assert from "node:assert/strict";

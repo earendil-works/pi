@@ -3,7 +3,7 @@
 // heading's line marks skipped between lines but a number the reader sees mid-line kept; not found across a link's
 // address, where the comment covers its blocks whole; matches counted by where they start, overlapping ones too; which
 // match of them starts at a place and where it ends (`matchAt`: the highlight's), none where the words there changed. A selection in a drawn document:
-// `comments.stand-ins.test.tsx`.
+// `comments.component.test.tsx`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

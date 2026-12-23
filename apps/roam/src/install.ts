@@ -143,7 +143,7 @@ export const CHECKOUT = FILES.checkout;
  */
 export const PLUGIN_API_FILES: NonNullable<AppApi["files"]> = {
 	dir: REAL_ROOT,
-	modules: ["server", "worker", "web", "web/kit", "testing", "testing/page", "testing/register"],
+	modules: ["server", "worker", "web", "web/kit", "testing", "testing/component", "testing/register"],
 	conditions: ["source"],
 };
 

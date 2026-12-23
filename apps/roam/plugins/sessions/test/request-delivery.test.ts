@@ -62,8 +62,8 @@ import {
 	ThingRequest,
 } from "@earendil-works/pi-roam/v1/worker";
 import { HarnessSettings } from "@earendil-works/pi-roam/v1/worker/harness";
-import { conversationStandIn } from "../../../test/conversation-stand-in.ts";
 import { FAUX, harnessWorld, holdingOf, ModelProviderKind, PROVIDER, SETTINGS } from "../../../test/harness-world.ts";
+import { memoryConversations } from "../../../test/memory-conversations.ts";
 import { agentThingOf } from "../../../test/sessions-server.ts";
 import { eventually } from "../../../test/until.ts";
 import { AgentConversation, AgentKind, SessionWorkspace } from "../contract.ts";
@@ -72,7 +72,6 @@ import { placeRequestDelivery, serveRequestDeliveries } from "../request-deliver
 import { stopConversation } from "../stop.ts";
 import { AgentStore } from "../store.ts";
 
-const SESSION = ids.session("asking-session");
 const REQUEST = "question-1" as RequestId;
 const TOOL_CALL = "the-exact-tool-call";
 const CARD = "pi.things.request";
@@ -181,7 +180,7 @@ it("a legacy Question card waits for readiness and refuses a newly archived conv
 
 it("places a wake as a signal to its task, no entry: gone for a task that isn't there or an id out of range", async (test) => {
 	const context = withAbortSignal(test.signal, background);
-	const fixture = await conversationStandIn(SESSION, context);
+	const fixture = await memoryConversations(context);
 	test.after(() => fixture.close(background));
 	const worker = open(fixture.harness);
 	const main = await worker.durable.root(context);
@@ -208,7 +207,7 @@ it(
 	{ timeout: 10_000 },
 	async (test) => {
 		const context = withAbortSignal(test.signal, background);
-		const fixture = await conversationStandIn(SESSION, context);
+		const fixture = await memoryConversations(context);
 		test.after(() => fixture.close(background));
 		const worker = open(fixture.harness);
 		const main = await worker.durable.root(context);

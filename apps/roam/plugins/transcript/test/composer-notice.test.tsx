@@ -1,5 +1,5 @@
-// The placing view's header and its notice in the composer (`composer.tsx`, `ComposerProps.header` and `notice`) on
-// page stand-ins: its header above the field first, before the composer's own notices; the notice read by its words,
+// The placing view's header and its notice in the composer (`composer.tsx`, `ComposerProps.header` and `notice`) in
+// a page: its header above the field first, before the composer's own notices; the notice read by its words,
 // so a placing view that renders again with new objects of the same words (each piece of a streaming answer) and the
 // same header renders not the composer's root; new words show; the notice's × calls the newest `onClose`.
 

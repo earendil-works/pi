@@ -15,9 +15,9 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { RecordedWindow, turn } from "../src/api/v1/testing/page/recorded-window.ts";
 import { historyOf, PageHistory, type Replacement } from "../src/api/v1/web/page-history.ts";
 import { pageOf } from "../src/api/v1/web/route.ts";
+import { RecordedWindow, turn } from "./recorded-window.ts";
 import { collected } from "./until.ts";
 
 const plain = () => ({});

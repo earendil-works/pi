@@ -1,8 +1,7 @@
 // The answer writer's writes (`TranscriptAnswer`'s methods), over any Durable harness: a finished answer, a run's step, a
 // finished tool call, an input by an author (with its mentions), a run started or ended, a branch, a script calling `open` step by step, or
 // a script's call whose output streams and goes as it ends (or that waits), as Durable writes them (its entries, and
-// its live slots in `pi.live`). The writer's worker facet writes through the session's open harness; page stand-ins'
-// conversations (`test/conversation-stand-in.ts`) through a Durable harness of their own, in memory. Test code: no
+// its live slots in `pi.live`). The writer's worker facet writes through the session's open harness. Test code: no
 // plugin's files.
 
 import type { Harness } from "@earendil-works/pi-durable";
@@ -91,11 +90,19 @@ export function answerWrites(
 			);
 			return null;
 		},
-		run: async ({ conversation, running }, ctx) => {
+		run: async ({ conversation, running, turns = 1 }, ctx) => {
 			await (await durable(ctx)).commit(async (tx) => {
 				const live = await tx.doc(LiveDoc, conversationId(conversation));
-				if (running) live.run = { taskId: 1 as never, inputs: [], turns: 1 };
+				if (running) live.run = { taskId: 1 as never, inputs: [], turns };
 				else delete live.run;
+			}, ctx);
+			return null;
+		},
+		failed: async ({ conversation, detail }, ctx) => {
+			await (await durable(ctx)).commit(async (tx) => {
+				const live = await tx.doc(LiveDoc, conversationId(conversation));
+				delete live.run;
+				live.runFailure = { taskId: 1 as never, inputs: [], reason: "model_error", detail };
 			}, ctx);
 			return null;
 		},

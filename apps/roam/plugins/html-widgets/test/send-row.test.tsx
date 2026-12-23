@@ -1,6 +1,5 @@
 // A widget's send in the transcript (`send-row.tsx`) in a page: the widget named by its mention (its words outside a
-// transcript, where no chip opens anything), the version its frame showed, and the value laid out as JSON. Run with `node --conditions=source --import @earendil-works/pi-roam/v1/testing/page --test
-// plugins/html-widgets/test/send-row.test.tsx`.
+// transcript, where no chip opens anything), the version its frame showed, and the value laid out as JSON.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

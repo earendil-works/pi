@@ -226,8 +226,8 @@ export class HeldStore {
 	}
 
 	/**
-	 * Releases every lingering reference now, its linger's timer with it: the page they would come back to is gone (a
-	 * page stand-in closing, `/v1/testing/page`) or its plugins were applied (each move of the host's reloads).
+	 * Releases every lingering reference now, its linger's timer with it: the page's plugins were applied (each
+	 * move of the host's reloads), and what they would come back to is gone.
 	 * References in use stay with their users.
 	 */
 	drain(): void {

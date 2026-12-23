@@ -1,6 +1,5 @@
-// The device a page stand-in says it runs on (`navigator.platform`, which `mod` follows: Cmd on Apple's devices, Ctrl
-// elsewhere), for the tests of one suite. Called inside a `describe`: stand-in files share a process (testing.md, "The
-// page, stand-ins"), so a hook at a file's top level, or a platform never put back, would reach the next file's tests.
+// The device a component test's page says it runs on (`navigator.platform`, which `mod` follows: Cmd on Apple's devices,
+// Ctrl elsewhere), for the tests of the suite it is called in.
 
 import { afterEach, beforeEach } from "node:test";
 

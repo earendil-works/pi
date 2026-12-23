@@ -1,6 +1,6 @@
 // An answer's mentions drawn (`answer-chips.tsx`) in a browser, phone and desktop, a world per case
 // (`mentions-world.ts`): two chips in one line of a tight list's item stand on that line (Prose's flow spacing spares
-// no button). On page stand-ins (`answer-chips.stand-ins.test.tsx`): a person's chip, words naming nobody, a code
+// no button). In component tests (`answer-chips.component.test.tsx`): a person's chip, words naming nobody, a code
 // span's chip from the input's mention, the block still being written (ERNDL-1768).
 // Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 

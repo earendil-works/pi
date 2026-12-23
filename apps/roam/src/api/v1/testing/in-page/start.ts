@@ -1,6 +1,6 @@
 // The start of a component test's page: what the test process calls (`stage.ts`), after React's render hook.
 
-import { installRenderHook } from "../page/renders.ts";
+import { installRenderHook } from "./renders.ts";
 
 installRenderHook();
 
