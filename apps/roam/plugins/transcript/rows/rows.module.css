@@ -246,8 +246,8 @@
 	padding-block-start: calc((var(--semantic-dimension-size-large) - 1lh) / 2);
 }
 
-/* Arriving while its line was on screen, it fades in over a copy of the line fading out (`Handover`). */
-.alone[data-handover] > :not(.handover) {
+/* The answer fades in over a copy of its waiting line fading out (`Handover`). Its foot has its own fade. */
+.alone[data-handover] > :not(.handover, .answerFoot) {
 	animation: arrive var(--semantic-transition-fade-content-duration)
 		var(--semantic-transition-fade-content-timing-function) backwards;
 }
@@ -276,7 +276,7 @@
 /*
  * Below a finished answer, tight under its last line, at every width: Copy and Quote, small and dimmed until a pointer,
  * a press or the focus is on one, the first icon starting where the text does, then the time; every two the same room
- * apart (icon to icon, the last icon to the time). After an answer written in, it fades in once the last letter shows
+ * apart (icon to icon, the last icon to the time). After an answer written in, it appears once the last letter shows
  * (`data-arrived`). A queued message's Edit and Cancel under its bubble (user-row.tsx) look the same.
  */
 .answerFoot,
@@ -308,9 +308,11 @@
 	gap: calc(var(--action-gap) + (var(--semantic-dimension-size-small) - var(--semantic-dimension-size-icon)) / 2);
 }
 
-.answerFoot[data-arrived] {
-	animation: arrive var(--semantic-transition-fade-content-duration)
-		var(--semantic-transition-fade-content-timing-function) backwards;
+@media (prefers-reduced-motion: no-preference) {
+	.answerFoot[data-arrived] {
+		animation: arrive var(--semantic-transition-fade-content-duration)
+			var(--semantic-transition-fade-content-timing-function) backwards;
+	}
 }
 
 /* Elanor's own sizes and margins of a footer's actions (a queued message's) give way to these. */

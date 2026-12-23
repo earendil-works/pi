@@ -1530,34 +1530,44 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				assert.deepEqual(await attributeValues(w.page, "data-revealing"), [], "nothing written in on opening");
 			});
 
-			it("writes nothing in while the text streams under reduced motion, then shows it whole", async () => {
+			it("shows the footer without a fade when an answer replaces the waiting line under reduced motion", async () => {
 				const reduced = await w.session("Reduced");
 				await w.show(reduced);
 				await w.page.browser.call("Emulation.setEmulatedMedia", {
 					features: [{ name: "prefers-reduced-motion", value: "reduce" }],
 				});
 				try {
-					await w.writer(reduced, (probe) => probe.say({ from: w.reader, text: "answer slowly" }, context));
-					await w.writer(reduced, (probe) =>
-						probe.stream({ text: "Half of the answer, still streaming.", deltas: 1, commit: false }, context),
-					);
+					await w.writer(reduced, async (probe) => {
+						await probe.say({ from: w.reader, text: "answer slowly" }, context);
+						await probe.busy({ on: true }, context);
+					});
+					await w.shows("[data-transcript-working]");
+					const startedAt = ids.epochMs(Date.now());
+					const text = "Half of the answer, still streaming.";
+					await w.writer(reduced, (probe) => probe.stream({ text, startedAt, deltas: 1, commit: false }, context));
 					await w.page.browser.wait(
 						`document.querySelector("[data-transcript-answer] [data-revealing]") !== null`,
 					);
-					await frames(w.page.browser, 10);
 					// The whole text is hidden while it streams: one range from its start to its end.
 					assert.equal(
 						await read(
 							w,
 							`(() => { const [range] = CSS.highlights.get("elanor-reveal-hidden") ?? []; return range?.toString(); })()`,
 						),
-						"Half of the answer, still streaming.",
+						text,
 					);
 					await w.writer(reduced, (probe) =>
-						probe.stream({ text: "Half of the answer, still streaming. Now whole.", deltas: 1 }, context),
+						probe.stream({ text: `${text} Now whole.`, startedAt, deltas: 1 }, context),
 					);
 					await w.page.browser.wait(`document.querySelector("[data-revealing]") === null`);
 					await w.shows('[data-transcript-answer="final"] button');
+					const foot = `document.querySelector("[data-transcript-answer-foot][data-arrived]")`;
+					assert.ok(
+						await read(w, `${foot}.closest("[data-handover]") !== null`),
+						"the answer replaced the waiting line",
+					);
+					assert.equal(await read(w, `getComputedStyle(${foot}).animationName`), "none", "no footer fade");
+					assert.ok(await read(w, `${foot}.checkVisibility({ visibilityProperty: true, opacityProperty: true })`));
 				} finally {
 					await w.page.browser.call("Emulation.setEmulatedMedia", { features: [] });
 				}
