@@ -376,6 +376,7 @@ export class Stage {
 		},
 		mouse: (type: MouseEventType, at: Point, button: MouseButton | "none") =>
 			input(this.#browser).mouse(type, at, button),
+		wheel: (at: Point, deltaX: number, deltaY: number) => input(this.#browser).wheel(at, deltaX, deltaY),
 		keys: (keys: string) => input(this.#browser).keys(keys),
 		text: (text: string) => input(this.#browser).text(text),
 	};
