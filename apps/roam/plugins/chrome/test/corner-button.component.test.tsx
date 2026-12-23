@@ -14,17 +14,11 @@ import { DESKTOP, PHONE } from "@earendil-works/pi-roam/v1/testing";
 import { type ComponentPage, closePage } from "@earendil-works/pi-roam/v1/testing/component";
 import { waitFor } from "@testing-library/dom";
 import { CardKind } from "../../../test/plugins/chrome-kinds/contract.ts";
-import { chromePage, type Tree } from "./chrome-world.tsx";
+import { at, chromePage, press, type Tree } from "./chrome-world.tsx";
 
 /** Waits until something matches `selector` (`message` names the wait). */
 const drawn = (selector: string, message = selector) =>
 	waitFor(() => assert.ok(document.querySelector(selector) !== null, message));
-
-/** Clicks what `selector` matches, once drawn. */
-async function press(page: ComponentPage, selector: string): Promise<void> {
-	await drawn(selector);
-	await page.user.click(document.querySelector<HTMLElement>(selector)!);
-}
 
 /** Every app of the test world with the second plugin, in plugin order. */
 const EVERY = "roam-test-app.global roam-test-app.app roam-test-app.nested roam-test-home.launcher";
@@ -33,10 +27,6 @@ const EVERY = "roam-test-app.global roam-test-app.app roam-test-app.nested roam-
 const entries = () => [
 	...document.querySelectorAll<HTMLElement>(":is([data-corner-popup], [data-apps-sheet]) [data-switcher-app]"),
 ];
-
-/** Waits until the page is at `url`. */
-const at = (_page: ComponentPage, url: string) =>
-	waitFor(() => assert.equal(location.pathname + location.search, url, `at ${url}`));
 
 let page: ComponentPage | undefined;
 let tree: Tree;
@@ -110,7 +100,7 @@ describe("the corner button on stand-ins", () => {
 		assert.deepEqual(page.frames.holds().slice(held), [], "opening the menu holds nothing");
 		// The nested app at C, which A opens with the test app: the pick shows C in it.
 		await press(page, '[data-corner-popup] [data-switcher-app="roam-test-app.nested"]');
-		await at(page, `/w/${tree.PI}/${tree.A}/${tree.C}?app=roam-test-app.nested`);
+		await at(`/w/${tree.PI}/${tree.A}/${tree.C}?app=roam-test-app.nested`);
 		await waitFor(() =>
 			assert.equal(document.querySelector<HTMLElement>('[data-app="roam-test-app.nested"]')?.dataset.root, ""),
 		);
@@ -132,7 +122,7 @@ describe("the corner button on stand-ins", () => {
 		assert.ok(document.querySelector("[data-top-bar]") === null, "no bar");
 		await press(page, "[data-corner-button]");
 		await press(page, '[data-corner-popup] [data-switcher-app="roam-test-app.global"]');
-		await at(page, `/w/${tree.PI}/${tree.A}/t/${tree.card}?app=roam-test-app.global`);
+		await at(`/w/${tree.PI}/${tree.A}/t/${tree.card}?app=roam-test-app.global`);
 		await drawn("[data-top-bar]", "the bar back");
 	});
 
@@ -145,6 +135,6 @@ describe("the corner button on stand-ins", () => {
 		await drawn("[data-apps-sheet] [data-account-me]", "the apps sheet with the person's own modal route");
 		history.back();
 		await waitFor(() => assert.ok(document.querySelector("[data-apps-sheet]") === null, "the sheet closed"));
-		await at(page, `/w/${tree.PI}/${tree.A}?view=roam-test-app.whole`);
+		await at(`/w/${tree.PI}/${tree.A}?view=roam-test-app.whole`);
 	});
 });

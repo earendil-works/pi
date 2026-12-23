@@ -1,7 +1,7 @@
 // The title bar's items (`title-bar-items.tsx`, `title-bar.tsx`) in a browser, with the test app's `roam-test-app.filled`
 // filling the bar: the Pi mark to Home starts the row, the screen's items after it, the chrome's end items (the
 // account) at its end, at both widths. The items' rules (tree order, a content change staying in its item, a screen's
-// items going with it, none of a hosted view) are `title-bar-items.stand-ins.test.tsx`'s (ERNDL-1768); the fold,
+// items going with it, none of a hosted view) are `title-bar-items.component.test.tsx`'s (ERNDL-1768); the fold,
 // `title-bar-fold.test.ts`. Where the bar sits in an app's window: `frame.test.ts`. Skipped without
 // `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
