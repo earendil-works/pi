@@ -239,7 +239,7 @@ export function serveAccess(host: FacetHost<PiRoamPrincipal>): void {
 		const runs = self.document(Runs);
 		const problems = self.document(Problems);
 		const agent = self.open(
-			async () => new Agent(agentPaths(serverRuntime.value.dataDir)),
+			async () => new Agent(await agentPaths(serverRuntime.value.dataDir)),
 			(opened) => opened.close(),
 		);
 		const runtime = self.open(
