@@ -27,7 +27,7 @@ open(sys.argv[1], "w").write("\n".join(lines) + "\nexport {};\n")
 print(f"{len(lines)} imported names")
 PY
 
-echo "{ \"extends\": \"./tsconfig.json\", \"include\": [\"$FILE\", \"src/api/v1/web/css.d.ts\"] }" >"$CONFIG"
+echo "{ \"extends\": \"./tsconfig.json\", \"include\": [\"$FILE\", \"src/api/v1/web/css.d.ts\", \"src/api/v1/testing/in-page/built-ins.d.ts\"] }" >"$CONFIG"
 if output=$(npx tsc -p "$CONFIG" 2>&1); then
 	echo "doc imports: no misses"
 	exit 0
