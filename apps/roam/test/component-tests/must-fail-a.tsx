@@ -164,6 +164,20 @@ describe("what a case leaves under way", () => {
 	it("red by a call made as it ends", () => {
 		void scheduler.postTask(() => late("after its end"), { priority: "user-blocking" });
 	});
+	it("red by a call the test process hasn't heard of yet", () => {
+		// A page's calls and its report travel apart: this one never arrives, as one overtaken by the report.
+		globalThis.__piCall = () => {};
+		void scheduler.postTask(() => late("overtaken"), { priority: "user-blocking" });
+	});
+	it("red by a call made after its report", () => {
+		// The harness's last look at the page: by then the report is made.
+		const { __piTests: harness } = globalThis as unknown as { readonly __piTests: { leftBehind(): unknown } };
+		const { leftBehind } = harness;
+		harness.leftBehind = () => {
+			void late("after its report");
+			return leftBehind();
+		};
+	});
 	it("green with a timer cleared", () => {
 		clearTimeout(setTimeout(() => {}, 1000));
 	});

@@ -172,6 +172,9 @@ export async function runCase(place: CasePlace): Promise<RunReport> {
 	const running = [...timers.values()].map((at) => at.stack ?? "");
 	// A rejection nothing handled is told in a task after the one it happened in.
 	for (let turns = 0; turns < 2; turns++) await new Promise((resolve) => setTimeout(resolve, 0));
+	// Nor may what a task did meanwhile: the page alone knows for certain, as its calls and its report travel apart.
+	steps.nothingLeft("the case");
+	reported = true;
 	const told = expected ? reports.filter(isAssertion) : reports;
 	if (told.length > 0) steps.fail(new Error(`the page reported:\n${told.map(lineOf).join("\n")}`));
 	return { place: found.place, ended, failure: steps.failure ?? null, timers: running };
@@ -235,9 +238,25 @@ export type UnderWay = { at(): string; last?(): Promise<string> };
 /** Those of the case: what it leaves as it ends, what one that hangs prints. */
 export const underWay = new Set<UnderWay>();
 
+/** Whether the case's report is made: what its code begins from then on is never run, and fails it (`leftBehind`). */
+let reported = false;
+/** Where the first wait or call after the report was begun; a press calls once it is aimed. */
+let begunLate: string | undefined;
+
+/** The failure of a case whose code went on after its report, asked for before its document goes. */
+export function leftBehind(): CaseFailure | null {
+	if (begunLate === undefined) return null;
+	const message = `the case's code went on after its end, and began something (await it):\n${begunLate}`;
+	return { name: "Error", message, stack: begunLate };
+}
+
 /** `run`'s promise, under way until it settles, named by `what` it waits for and where it was begun. */
 export async function waited<T>(what: string, run: () => Promise<T>, last?: () => Promise<string>): Promise<T> {
 	const { stack = what } = new Error(what);
+	if (reported) {
+		begunLate ??= stack;
+		return new Promise(() => {});
+	}
 	const wait: UnderWay = { at: () => stack, ...(last === undefined ? {} : { last }) };
 	underWay.add(wait);
 	try {

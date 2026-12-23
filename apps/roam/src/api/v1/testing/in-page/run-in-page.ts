@@ -173,6 +173,8 @@ async function run(
 		const report = await Promise.race([stage.run(place), late]);
 		if (report === "late") throw sources.hung(timeout, await stage.stuck());
 		settle(report, place, sources);
+		const left = await stage.leftBehind();
+		if (left !== null) throw sources.error(left);
 		await stage.endCase();
 	} catch (error) {
 		stage.spent ??= "its case failed";
