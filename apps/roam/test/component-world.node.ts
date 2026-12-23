@@ -1,13 +1,16 @@
 // What component tests do in the test process: they import it and call it from the page, with plain data both ways.
 
+import { writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import {
 	BACKGROUND_CONTEXT as context,
 	type PersonId,
 	type SessionId,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
+
 import { testModelProvider } from "@earendil-works/pi-roam/v1/testing";
-import { caseServer } from "../src/api/v1/testing/in-page/case-server.ts";
+import { caseServer, policyFolder } from "../src/api/v1/testing/in-page/case-server.ts";
 import { homeFolder as folderOf } from "./home-folder.ts";
 import { asAgents } from "./sessions-server.ts";
 
@@ -33,4 +36,12 @@ export async function asAgent(session: SessionId, method: string, args: object):
 			(agent as unknown as Record<string, (args: object, ctx: unknown) => Promise<unknown>>)[method]!(args, ctx),
 		context,
 	);
+}
+
+/**
+ * Writes `file` of the device policy (`pi.json`, `mcp.json`), as the machine's administrator does; in force once the
+ * server read it, which the page shows. The case's server is its alone then.
+ */
+export async function devicePolicy(file: string, content: object): Promise<void> {
+	await writeFile(join(policyFolder(), file), JSON.stringify(content), { mode: 0o600 });
 }

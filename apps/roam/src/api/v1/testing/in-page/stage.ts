@@ -5,6 +5,9 @@
 // (`baseline.ts`), as `openPage`'s kept servers do (`kept-servers.ts`): one that leaves something, fails or hangs is its
 // last, and the next gets a new stage.
 
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { inspect } from "node:util";
 import { BACKGROUND_CONTEXT as context, contribute, defineFacet } from "@earendil-works/pi-roam/v1";
@@ -63,6 +66,8 @@ export class Stage {
 	#cases = 0;
 	/** Which stage of the process it is: a case's own modules are loaded for it alone. */
 	readonly #id = ++stages;
+	/** The folder the server reads a device policy from: empty, so none, until a case writes one. */
+	readonly #admin: string;
 	/** Why it serves one case only, whatever that does. */
 	readonly #alone: string | undefined;
 	/** Why it serves no other case. */
@@ -73,6 +78,7 @@ export class Stage {
 		baseline: Baseline,
 		page: StagePage,
 		things: TestThings,
+		admin: string,
 		alone: string | undefined,
 	) {
 		this.#server = server;
@@ -81,6 +87,7 @@ export class Stage {
 		this.#browser = page.browser;
 		this.#calls = page.calls;
 		this.#things = things;
+		this.#admin = admin;
 		this.#alone = alone;
 	}
 
@@ -91,8 +98,15 @@ export class Stage {
 	static async open(bundle: Bundle, { plugins, ownServer }: StageServer, page?: StagePage): Promise<Stage> {
 		const closers: (() => unknown)[] = page === undefined ? [] : [() => closed(page)];
 		try {
+			const admin = await mkdtemp(join(tmpdir(), "pi-roam-policy-"));
+			closers.push(() => rm(admin, { recursive: true, force: true }));
 			const server = await testServer(
-				{ plugins: [TEST_PLACES, ...plugins], facets: [{ name: "pi.test-in-page", facet: documentOf(bundle) }] },
+				{
+					plugins: [TEST_PLACES, ...plugins],
+					facets: [{ name: "pi.test-in-page", facet: documentOf(bundle) }],
+					// Windows has no folder of the kind.
+					...(process.platform === "win32" ? {} : { admin: { folder: admin } }),
+				},
 				context,
 			);
 			closers.push(() => server.close(context));
@@ -112,6 +126,7 @@ export class Stage {
 				baseline,
 				on,
 				things,
+				admin,
 				ownServer ?? (SERVERS_ALONE ? "none is kept" : keepsState(plugins)),
 			);
 			await stage.#start();
@@ -255,7 +270,16 @@ export class Stage {
 	}
 
 	async #closeServer(): Promise<void> {
-		await this.#baseline.close().finally(() => this.#server.close(context));
+		await this.#baseline
+			.close()
+			.finally(() => this.#server.close(context))
+			.finally(() => rm(this.#admin, { recursive: true, force: true }));
+	}
+
+	/** Asked for, it is written: what the server took from it outlives the files. */
+	#policyFolder(): string {
+		this.spent ??= "its case has a device policy";
+		return this.#admin;
 	}
 
 	async #colorScheme(scheme: "light" | "dark"): Promise<void> {
@@ -277,7 +301,12 @@ export class Stage {
 		asking.answering += 1;
 		try {
 			// As the case's: whatever the call goes on to do is that case's.
-			answer = [true, await inCase(asking.lease, () => this.#answers[kind]!(...args))];
+			answer = [
+				true,
+				await inCase({ lease: asking.lease, policyFolder: () => this.#policyFolder() }, () =>
+					this.#answers[kind]!(...args),
+				),
+			];
 		} catch (error) {
 			answer = [false, { ...(error as object), message: (error as Error).message }];
 		} finally {

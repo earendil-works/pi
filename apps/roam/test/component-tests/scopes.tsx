@@ -4,14 +4,26 @@
 // roam-test: plugins test/plugins/test-app
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, FilePolicy, until } from "@earendil-works/pi-roam/v1";
 import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
+import { AgentsFilesKind } from "@earendil-works/pi-roam/v1/prompt";
 import { DESKTOP, PHONE } from "@earendil-works/pi-roam/v1/testing";
-import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
+import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { useHeld, useWorkspace } from "@earendil-works/pi-roam/v1/web";
 import { Theme } from "@earendil-works/pi-roam/v1/web/chrome";
 import { waitFor } from "@testing-library/dom";
-import { ask, askLater, leaveFiles, leaveWork, port, serverError, take, takeToken, useTaken } from "./late.node.ts";
+import {
+	ask,
+	askLater,
+	leaveFiles,
+	leaveWork,
+	lockKind,
+	port,
+	serverError,
+	take,
+	takeToken,
+	useTaken,
+} from "./late.node.ts";
 
 /** A hold that reads nothing. */
 const NONE = [] as const;
@@ -251,6 +263,26 @@ it("green holds a key, and presses the keypad's and a shifted one", async () => 
 	await page.user.keyboard("{Control>}{Shift>}+{/Shift}{/Control}");
 	assert.ok(pressed.includes("ctrl++ Equal"), pressed.join(", "));
 	await assert.rejects(page.user.keyboard("{Nowhere}"), /no key \{Nowhere\}/);
+});
+
+/** What the server's config files say of the AGENTS.md files: who locks them. */
+async function lockedBy(page: ComponentPage, wanted: string): Promise<void> {
+	const policy = await page.host.get(FilePolicy, {}, context);
+	const of = (kinds: readonly { readonly kind: string; readonly lock: { readonly by: string } | null }[]) =>
+		kinds.find(({ kind }) => kind === AgentsFilesKind.name)?.lock?.by;
+	await until(policy.kinds, (kinds) => of(kinds) === wanted, context);
+	policy.release();
+}
+it("green has a device policy", async () => {
+	const page = await componentPage({ builtIns: [] });
+	await lockKind(AgentsFilesKind.name, { serverGlobal: false });
+	await lockedBy(page, "admin");
+});
+it("green has none of the case before", async () => {
+	const page = await componentPage({ builtIns: [] });
+	const policy = await page.host.get(FilePolicy, {}, context);
+	assert.deepEqual(policy.kinds.value, []);
+	policy.release();
 });
 
 it("green presses what slides in where it comes to rest", async () => {
