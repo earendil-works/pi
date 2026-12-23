@@ -95,8 +95,11 @@ export async function leaseServer(options: PageServerOptions, context: Context):
 	}
 }
 
-/** Even a server used once can share the checkout's worker bytecode. Link only on a fresh page server, not a restart. */
-async function fresh(options: PageServerOptions, context: Context): Promise<TestServer> {
+/**
+ * A new server with `options`, its workers sharing the run's compiled code: also one used once can. Linked only on a
+ * fresh one, never at a restart.
+ */
+export async function fresh(options: TestServerOptions, context: Context): Promise<TestServer> {
 	const server = await testServer(options, context);
 	if (INSTALLED || options.bases === "recorded" || !checkoutPlugins(options)) return server;
 	try {
