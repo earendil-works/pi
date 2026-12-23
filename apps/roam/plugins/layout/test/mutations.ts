@@ -49,6 +49,22 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "the header's scope is its pane's",
 	},
 	{
+		rule: "a pane's header is a mount of its own: no header's state reaches the next pane's",
+		file: `${L}/pane-splits.tsx`,
+		find: "data-pane-header={active.pane} key={active.pane}",
+		replace: "data-pane-header={active.pane}",
+		tests: [`${L}/test/pane-headers.test.tsx`],
+		fails: "not p1's text",
+	},
+	{
+		rule: "a pane its host keeps mounted keeps its mount while another shows",
+		file: `${L}/pane-splits.tsx`,
+		find: "tab !== shown && panes.get(tab)?.keepMounted === true",
+		replace: 'tab !== shown && tab === "" && panes.get(tab)?.keepMounted === true',
+		tests: [`${L}/test/pane-kept.test.tsx`],
+		fails: "k's content is the same mount",
+	},
+	{
 		rule: "ERNDL-1254 polish: the pane grid is chips on a phone, splits on a desktop, by the viewport",
 		file: `${L}/pane-layout.tsx`,
 		find: "const narrow = useNarrowViewport();",

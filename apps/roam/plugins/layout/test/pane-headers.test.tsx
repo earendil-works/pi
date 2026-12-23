@@ -1,13 +1,12 @@
-// A pane's header (`PaneLayout`, `pane-splits.tsx`) on page stand-ins with the layout's real page facet on a desktop:
+// A pane's header (`PaneLayout`, `pane-splits.tsx`) in a page of its own with the layout's real page facet on a desktop:
 // one group, two panes each with a header holding state of its own (a filter's text); showing the other pane shows its
 // own header, empty, never the first one's text (page audit round 2, files-layout P8: the headers sat unkeyed in one
 // place, so the second pane's took the first one's state).
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { DESKTOP } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { type ComponentPage, closePage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import {
 	applyPaneEdit,
 	type PaneId,
@@ -54,11 +53,11 @@ function Host() {
 }
 
 describe("a pane's header", () => {
-	let page: PageStandIns | undefined;
-	afterEach(() => page?.close(context));
+	let page: ComponentPage | undefined;
+	afterEach(() => closePage());
 
 	it("is the shown pane's own: another pane's header starts afresh", async () => {
-		page = await pageStandIns({ builtIns: ["layout"], viewport: DESKTOP }, context);
+		page = await componentPage({ builtIns: ["layout"], viewport: DESKTOP });
 		page.render(<Host />);
 		const filter = await waitFor(() => {
 			const element = document.querySelector<HTMLInputElement>("[data-filter='p1']");

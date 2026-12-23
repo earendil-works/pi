@@ -1,5 +1,5 @@
-// How the pane layout tells its host the person chose another pane (`PaneLayoutProps.onFocus`, `PaneFocus`), on page
-// stand-ins with the layout's real page facet on a desktop, two panes side by side: a press in another pane's body or
+// How the pane layout tells its host the person chose another pane (`PaneLayoutProps.onFocus`, `PaneFocus`), in a page of
+// its own with the layout's real page facet on a desktop, two panes side by side: a press in another pane's body or
 // header focuses it by press (the host moves the focus in place), a press on another pane's tab by tab (a step, and no
 // press before it: the band is the tabs' own), and a press in the focused pane calls nothing. A press on a control in
 // another pane (a button, a link, a file tree's row: `role="treeitem"`) calls nothing: it is that control's act alone;
@@ -10,9 +10,8 @@
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { DESKTOP } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { type ComponentPage, closePage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import {
 	applyPaneEdit,
 	type PaneFocus,
@@ -101,11 +100,11 @@ async function drawn(selector: string): Promise<Element> {
 }
 
 describe("a pane's focus by press and by tab", () => {
-	let page: PageStandIns | undefined;
-	afterEach(() => page?.close(context));
+	let page: ComponentPage | undefined;
+	afterEach(() => closePage());
 
 	it("focuses by press in another pane's body or header, by tab on its tab; a press in the focused pane calls nothing", async () => {
-		page = await pageStandIns({ builtIns: ["layout"], viewport: DESKTOP }, context);
+		page = await componentPage({ builtIns: ["layout"], viewport: DESKTOP });
 		const calls: [PaneId, PaneFocus["by"]][] = [];
 		page.render(<Host calls={calls} />);
 		await page.user.click(await drawn("[data-content='p2']"));
@@ -127,7 +126,7 @@ describe("a pane's focus by press and by tab", () => {
 		["a checkbox", "[data-check]"],
 	] as const)
 		it(`focuses nothing by a press on ${what} in another pane: it is that control's act alone`, async () => {
-			page = await pageStandIns({ builtIns: ["layout"], viewport: DESKTOP }, context);
+			page = await componentPage({ builtIns: ["layout"], viewport: DESKTOP });
 			const calls: [PaneId, PaneFocus["by"]][] = [];
 			page.render(<Host calls={calls} />);
 			await page.user.click(await drawn(selector));
@@ -138,12 +137,12 @@ describe("a pane's focus by press and by tab", () => {
 		});
 
 	it("focuses nothing by a middle or a right press in another pane", async () => {
-		page = await pageStandIns({ builtIns: ["layout"], viewport: DESKTOP }, context);
+		page = await componentPage({ builtIns: ["layout"], viewport: DESKTOP });
 		const calls: [PaneId, PaneFocus["by"]][] = [];
 		page.render(<Host calls={calls} />);
 		const content = await drawn("[data-content='p2']");
-		await page.user.pointer({ keys: "[MouseMiddle]", target: content });
-		await page.user.pointer({ keys: "[MouseRight]", target: content });
+		await page.user.click(content, "middle");
+		await page.user.click(content, "right");
 		// p2's tab then focuses it by tab: neither press focused it.
 		await page.user.click(await drawn("[data-pane-tab='p2'] [role='tab']"));
 		assert.deepEqual(calls, [["p2", "tab"]], "only the primary button presses");
@@ -151,7 +150,7 @@ describe("a pane's focus by press and by tab", () => {
 	});
 
 	it("focuses by press for a press in a field in another pane", async () => {
-		page = await pageStandIns({ builtIns: ["layout"], viewport: DESKTOP }, context);
+		page = await componentPage({ builtIns: ["layout"], viewport: DESKTOP });
 		const calls: [PaneId, PaneFocus["by"]][] = [];
 		page.render(<Host calls={calls} />);
 		await page.user.click(await drawn("[data-field]"));
@@ -162,7 +161,7 @@ describe("a pane's focus by press and by tab", () => {
 	// Astra, ERNDL-1734 round 1: the press focused the tree's active pane, which the host gave no `Pane`. A group none of
 	// whose panes the host gives is not drawn at all now; one whose active pane it doesn't give shows its first given tab.
 	it("draws no group the host gives no pane of, and shows a group's first given tab where its active one isn't", async () => {
-		page = await pageStandIns({ builtIns: ["layout"], viewport: DESKTOP }, context);
+		page = await componentPage({ builtIns: ["layout"], viewport: DESKTOP });
 		const calls: PaneId[] = [];
 		const p1 = "p1" as PaneId;
 		const tree = parsePaneTree({ kind: "group", paneGroup: "g1", tabs: ["missing", "p1"], active: "missing" })!;
@@ -197,7 +196,7 @@ describe("a pane's focus by press and by tab", () => {
 	// Astra, ERNDL-1734 round 1 recheck: the press is inside the outer pane, which the host gives, so it focuses that
 	// one; the nested layout, which draws no group (it gives no pane), calls nothing.
 	it("focuses the outer pane by a press in a nested layout that draws no group", async () => {
-		page = await pageStandIns({ builtIns: ["layout"], viewport: DESKTOP }, context);
+		page = await componentPage({ builtIns: ["layout"], viewport: DESKTOP });
 		const calls: PaneId[] = [];
 		const p1 = "p1" as PaneId;
 		const blank = parsePaneTree({ kind: "group", paneGroup: "blank", tabs: ["missing"], active: "missing" })!;

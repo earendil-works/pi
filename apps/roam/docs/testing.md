@@ -639,7 +639,7 @@ The Chromium is `CHROMIUM_BIN`, else one on the `PATH`, else the newest one Play
 - **`page.user` is the browser's own input:** a press waits until its element is visible, enabled, on top and still, and
   fails if it landed on something else; `click(element, "middle")` presses another button. A drag is made by hand:
   `mouse.move(element)`, `mouse.down()`, `mouse.move({ x, y })`, `mouse.up()`. Boxes are real, so take points from
-  `getBoundingClientRect()`; fake none.
+  `getBoundingClientRect()`; fake none. What shows under the pointer only is hovered first: `hover(element)`.
 - **What fails a case besides its assertions:** an error its page or its server reports, at any time until it ends
   (`expectErrors` says why a case causes some; an assertion never counts as expected); a wait, a press or a call into the
   test process still under way as its body or its last hook ends; a timer or a frame the test file's own code asked for
