@@ -423,7 +423,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/api/v1/web/route.ts",
 		find: 'page.addEventListener("pointerdown", pressed, true);',
 		replace: "",
-		tests: ["plugins/transcript/test/composer.stand-ins.test.tsx"],
+		tests: ["plugins/transcript/test/composer.component.test.tsx"],
 		fails: "the focus stayed where the reader moved it",
 	},
 	{

@@ -18,7 +18,7 @@ import { type Mutation, mutate } from "../../../test/mutate.ts";
 const T = "plugins/transcript";
 const PAGE = [`${T}/test/transcript-view.test.ts`];
 const TRANSCRIPT_COMPONENT = [`${T}/test/transcript-view.component.test.tsx`];
-const COMPOSER_STAND_INS = [`${T}/test/composer.stand-ins.test.tsx`];
+const COMPOSER_COMPONENT = [`${T}/test/composer.component.test.tsx`];
 
 /** The mutations, one per rule. */
 const MUTATIONS: readonly Mutation[] = [
@@ -205,7 +205,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/draft.ts`,
 		find: "restored.splice(at === -1 ? restored.length : at, 0, { send, message });",
 		replace: "restored.splice(0, 0, { send, message });",
-		tests: COMPOSER_STAND_INS,
+		tests: COMPOSER_COMPONENT,
 		fails: "third unsent",
 	},
 	{
@@ -213,7 +213,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/session-composer.tsx`,
 		find: 'if (hold.kind !== "ready" || restore === undefined) return null;',
 		replace: "if (restore === undefined) return null;",
-		tests: COMPOSER_STAND_INS,
+		tests: COMPOSER_COMPONENT,
 		fails: "no composer while it loads",
 	},
 	{
@@ -221,7 +221,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/draft.ts`,
 		find: "const at = restored.findIndex((each) => each.send > send);",
 		replace: "const at = -1;",
-		tests: COMPOSER_STAND_INS,
+		tests: COMPOSER_COMPONENT,
 		fails: "the refusals back in the order sent",
 	},
 	{
@@ -229,7 +229,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/draft.ts`,
 		find: "const after = afterLines(draft.value, draft.restored);",
 		replace: "const after = draft.restored.length === 0 ? draft.value : undefined;",
-		tests: COMPOSER_STAND_INS,
+		tests: COMPOSER_COMPONENT,
 		fails: "an edit kept the refusals in the order sent",
 	},
 	{
@@ -237,7 +237,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/draft.ts`,
 		find: "for (let index = 0; index < segment.length; index++) if (!word(segment.charAt(index))) return undefined;",
 		replace: "for (const char of segment) if (!word(char)) return undefined;",
-		tests: COMPOSER_STAND_INS,
+		tests: COMPOSER_COMPONENT,
 		fails: "an emoji kept the refusals in the order sent",
 	},
 	{
@@ -245,7 +245,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/draft.ts`,
 		find: "const restored = after === undefined ? [] : [...draft.restored];",
 		replace: "const restored = [...draft.restored];",
-		tests: COMPOSER_STAND_INS,
+		tests: COMPOSER_COMPONENT,
 		fails: "an edited refused send became the person's text",
 	},
 	{
@@ -293,7 +293,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/composer.tsx`,
 		find: "if (stop === undefined || !empty) return;",
 		replace: "if (stop === undefined) return;",
-		tests: COMPOSER_STAND_INS,
+		tests: COMPOSER_COMPONENT,
 		fails: "Escape stops nothing",
 	},
 	{

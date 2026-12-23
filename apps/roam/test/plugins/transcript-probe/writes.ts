@@ -237,8 +237,7 @@ export function probeWrites(durable: (context: Context) => Promise<Harness>, now
 		},
 		queue: async ({ text, from }, ctx) => {
 			const root = await (await durable(ctx)).root(ctx);
-			await root.submit({ ...inputDraft(from, text, []), whenBusy: "followUp" }, ctx);
-			return null;
+			return (await root.submit({ ...inputDraft(from, text, []), whenBusy: "followUp" }, ctx)).id;
 		},
 		compaction: async ({ step, task }, ctx) => {
 			await (await durable(ctx)).commit(async (tx) => {
