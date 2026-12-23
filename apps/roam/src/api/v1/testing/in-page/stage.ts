@@ -61,6 +61,7 @@ export class Stage {
 	readonly #page: StagePage;
 	readonly #browser: Browser;
 	readonly #calls: PageSession;
+	readonly #input: ReturnType<typeof input>;
 	readonly #things: TestThings;
 	#viewport: Viewport = DESKTOP;
 	#scheme: "light" | "dark" = "light";
@@ -95,6 +96,7 @@ export class Stage {
 		this.#page = page;
 		this.#browser = page.browser;
 		this.#calls = page.calls;
+		this.#input = input(page.browser);
 		this.#things = things;
 		this.#admin = admin;
 		this.#setup = setup;
@@ -238,6 +240,8 @@ export class Stage {
 		// Keys and presses still going out would reach the next document of the tab.
 		if ((this.#case?.answering ?? 0) > 0)
 			throw new Error("the case ended with a call to its page or to the test process still going on: await it");
+		const [held] = this.#input.held();
+		if (held !== undefined) throw new Error(`the case ended with the ${held} key held: let it go ("{/${held}}")`);
 		await this.empty();
 		const others = await this.#browser.others();
 		if (others.length > 0) this.spent ??= `its browser still has ${others.join(", ")}`;
@@ -284,11 +288,12 @@ export class Stage {
 	}
 
 	/**
-	 * Leaves the document in the tab, and gives the tab back what it had before one: its size, its colours, no name, no
-	 * mouse on it, an origin that stores nothing (a cookie is the host's, so of every test server).
+	 * Leaves the document in the tab, and gives the tab back what it had before one: its size, its colours, no name, no key
+	 * held, no mouse on it, an origin that stores nothing (a cookie is the host's, so of every test server).
 	 */
 	async empty(): Promise<void> {
 		const origin = `http://127.0.0.1:${this.#server.port}`;
+		await this.#input.letGo();
 		await this.#browser.open(`${origin}${BLANK}`);
 		await this.#browser.evaluate('window.name = ""');
 		await this.#browser.call("Storage.clearDataForOrigin", { origin, storageTypes: STORED });
@@ -380,10 +385,10 @@ export class Stage {
 			for (let turn = 0; turn < 2; turn++) await this.#browser.call("HeapProfiler.collectGarbage");
 		},
 		mouse: (type: MouseEventType, at: Point, button: MouseButton | "none", count: number) =>
-			input(this.#browser).mouse(type, at, button, count),
-		wheel: (at: Point, deltaX: number, deltaY: number) => input(this.#browser).wheel(at, deltaX, deltaY),
-		keys: (keys: string) => input(this.#browser).keys(keys),
-		text: (text: string) => input(this.#browser).text(text),
+			this.#input.mouse(type, at, button, count),
+		wheel: (at: Point, deltaX: number, deltaY: number) => this.#input.wheel(at, deltaX, deltaY),
+		keys: (keys: string) => this.#input.keys(keys),
+		text: (text: string) => this.#input.text(text),
 	};
 
 	async #show(viewport: Viewport): Promise<void> {

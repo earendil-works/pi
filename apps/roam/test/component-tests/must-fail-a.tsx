@@ -189,11 +189,23 @@ describe("what a case leaves under way", () => {
 		await page.user.mouse.move({ x: 10, y: 10 });
 		await page.user.mouse.down();
 	});
-	it("green with it released", async () => {
+	it("green with the mouse released", async () => {
 		const page = await componentPage({ builtIns: [] });
 		await page.user.mouse.move({ x: 10, y: 10 });
 		await page.user.mouse.down("right");
 		await page.user.mouse.up();
+	});
+	it("red with a key held", async () => {
+		const page = await componentPage({ builtIns: [] });
+		await page.user.keyboard("{Shift>}");
+	});
+	it("green after a case that left a key held", async () => {
+		const page = await componentPage({ builtIns: [] });
+		const pressed = new Promise<boolean>((resolve) =>
+			document.addEventListener("click", ({ shiftKey }) => resolve(shiftKey), { once: true }),
+		);
+		await page.user.click(document.documentElement);
+		assert.equal(await pressed, false);
 	});
 	it("red by a call to the test process", async () => {
 		await componentPage({ builtIns: [] });
