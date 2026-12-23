@@ -3,8 +3,9 @@
 
 import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
 import type { ComponentPage, ComponentPageOptions } from "@earendil-works/pi-roam/v1/testing/component";
-import { navigate, useRegistry } from "@earendil-works/pi-roam/v1/web";
+import { navigate, useRegistry, useWatch, useWorkspace } from "@earendil-works/pi-roam/v1/web";
 import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
+import type { ReactNode } from "react";
 import probeWeb from "../../../test/plugins/things-probe/web.tsx";
 import { type Tree, worldPage } from "../../../test/world-page.tsx";
 
@@ -17,6 +18,8 @@ export type Shown = {
 	readonly params?: Readonly<Record<string, string>>;
 	/** The text whose first frame is held back, with every frame after it, from the page's first draw (`page.frames`). */
 	readonly gate?: string;
+	/** Drawn beside the probe, in the same renders (`Makes`). */
+	readonly beside?: ReactNode;
 };
 
 /**
@@ -38,9 +41,14 @@ export async function thingsPage<T extends Shown>(
 			return { shown, address: addressOf(shown, at.team) };
 		},
 	);
-	const { gate } = made.shown;
+	const { gate, beside } = made.shown;
 	if (gate !== undefined) page.frames.gate(gate);
-	page.render(<ProbeRoot />);
+	page.render(
+		<>
+			<ProbeRoot />
+			{beside}
+		</>,
+	);
 	if (gate === undefined) await page.loaded();
 	return {
 		...made.shown,
@@ -56,6 +64,18 @@ export async function thingsPage<T extends Shown>(
 function addressOf({ probe, w, params }: Shown, team: WorkspaceId): string {
 	return `/w/${w ?? team}?${new URLSearchParams({ probe, w: w ?? team, ...params })}`;
 }
+
+/**
+ * The kinds `workspace` offers the reader to make, in `data-makes`, read as the add sheet reads them: once it says a kind
+ * is gone, the sheet has drawn without it too.
+ */
+export function Makes({ workspace }: { readonly workspace: WorkspaceId }) {
+	const held = useWorkspace(workspace, NOTHING_READ);
+	const makes = useWatch(held.kind === "ready" ? held.held.can.present?.makes : undefined);
+	return <span data-makes={makes?.join(" ")} hidden />;
+}
+
+const NOTHING_READ = [] as const;
 
 /** The page's root, as the page draws it. */
 function ProbeRoot() {
