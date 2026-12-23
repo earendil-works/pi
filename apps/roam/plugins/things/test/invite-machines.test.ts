@@ -1,6 +1,6 @@
 // The invite sheet of a session (`invite-dialog.tsx`, target §10, §18; roles brief §7) in a browser, on the real store,
 // at a phone's width: it says the machines the session's own agents work on, apart from what the newcomer may use, those
-// they have a tick on only (the World's answer, `InviteAgents`), held once whatever the link. On page stand-ins
+// they have a tick on only (the World's answer, `InviteAgents`), held once whatever the link. In a component test
 // (`invite-machines.component.test.tsx`): the desktop's run, the agents' machines the case's. A file of its own beside
 // `invite-sheet.test.ts`. Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 import assert from "node:assert/strict";

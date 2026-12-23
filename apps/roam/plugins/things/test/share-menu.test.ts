@@ -4,7 +4,7 @@
 // only with a row here: `share-menu.component.test.tsx`); for an owner reader Make owner and Remove as owner on a
 // person's sheet, the row turning Owner (owners first) and back, live, and nothing held for it on their own row; for
 // an owner reader Remove from this Pi last on a person's sheet, the person leaving the Pi. The
-// Role's writes at a phone's width (the desktop's on page stand-ins).
+// Role's writes at a phone's width (the desktop's in a component test).
 // Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";

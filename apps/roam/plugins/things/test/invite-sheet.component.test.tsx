@@ -6,8 +6,8 @@
 // (`PublicAddressParts`)); Share by link there with no links; the open links' rows and sheets with
 // their facts and people, Show link answering the link again (or why not), Revoke asked to remove them too or to leave
 // them. At the desktop's width. The whole app's page (`invite-sheet.test.ts`): the phone's runs, a link's note on a
-// loopback address, and a name typed at once as the sheet opens (ERNDL-1768). On page stand-ins still
-// (`invite-sheet.stand-ins.test.tsx`): the link of a page on no loopback address.
+// loopback address, and a name typed at once as the sheet opens (ERNDL-1768). The link of a page at a host name:
+// `invite-host.test.ts`.
 // roam-test: plugins test/plugins/relay-address
 
 import assert from "node:assert/strict";
