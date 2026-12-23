@@ -6,7 +6,7 @@
 // press; none for a reader inert at Pi; the things switch before ⚙, turning none, content, all, named by what a press
 // does, its press the switch's one call and no history step. In the whole app and redesigned:
 // `rail-foot.stand-ins.test.tsx`; the phone's real drawer: `rail-foot.test.ts`; the real collapse control:
-// `app-frame.stand-ins.test.tsx`.
+// `app-frame.component.test.tsx`.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";

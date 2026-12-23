@@ -3297,7 +3297,7 @@ const OPEN: readonly Mutation[] = [
 		file: "plugins/coding/shown-things.ts",
 		find: "side.open(value.thing, { focus: false })",
 		replace: "side.open(value.thing)",
-		tests: ["plugins/coding/test/open-area.stand-ins.test.tsx"],
+		tests: ["plugins/coding/test/open-area.component.test.tsx"],
 	},
 	{
 		rule: "ERNDL-1314: a running script's calls are told though the transcript never saw them run",
@@ -7948,8 +7948,8 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/things/thing-settings.tsx",
 		find: "\t\t\t<EditWhereItLives\n\t\t\t\tfrom={row.from}\n",
 		replace: "\t\t\t<EditWhereItLives\n\t\t\t\tkey={String(hide === undefined)}\n\t\t\t\tfrom={row.from}\n",
-		tests: ["plugins/coding/test/back-stack.stand-ins.test.tsx"],
-		fails: "the link's click landed",
+		tests: ["plugins/coding/test/back-stack.component.test.tsx"],
+		fails: "the link keeps its element",
 	},
 	{
 		rule: "a route over an erased shape (a registration's, or one of two shapes) sends no value",
