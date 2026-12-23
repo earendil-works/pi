@@ -18,7 +18,7 @@ import {
 	useRef,
 } from "react";
 import type { SettingsDetailSheet } from "./contract.web.ts";
-import { BottomDrawer } from "./row-sheet.tsx";
+import { BottomDrawer, DrawerKeyboard } from "./row-sheet.tsx";
 import styles from "./sheet-frame.module.css";
 
 /** The icon or Back button before this frame's title. Nested pickers keep their own titles. */
@@ -155,7 +155,7 @@ export function FramedSheet({
 	if (narrow)
 		return (
 			<Drawer.Root open onOpenChange={dismissed}>
-				<Drawer.VirtualKeyboardProvider>
+				<DrawerKeyboard>
 					<Drawer.Portal>
 						<Drawer.Backdrop />
 						<Drawer.Viewport className={styles.viewport}>
@@ -169,7 +169,7 @@ export function FramedSheet({
 							</Drawer.Popup>
 						</Drawer.Viewport>
 					</Drawer.Portal>
-				</Drawer.VirtualKeyboardProvider>
+				</DrawerKeyboard>
 			</Drawer.Root>
 		);
 	return (

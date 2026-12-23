@@ -4,8 +4,8 @@
 // fingerprints, never trusted silently; a new key stops the run for the person's Trust.
 //
 // The run never rejects: any failure ends it as a failed step. `signal` ends it early (its deadline, a newer test, the
-// server's end): what it started (a known-hosts file, an agent, a master, ssh processes) lives in a folder of its own
-// and is stopped and gone, awaited, at its end.
+// server's end): what it started (a known-hosts file, an agent, ssh processes) lives in a folder of its own, a
+// password's master beside it (its socket path must stay short), and is stopped and gone, awaited, at its end.
 
 import { execFile, spawn } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -28,7 +28,7 @@ import { Agent } from "./agent.ts";
 import type { AskpassBroker } from "./askpass.ts";
 import type { SshAddress, SshHostId } from "./contract.ts";
 import { fingerprintOf } from "./fingerprint.ts";
-import { type Master, PASSWORD_ASKS, startMaster } from "./master.ts";
+import { type Master, masterSocket, PASSWORD_ASKS, startMaster } from "./master.ts";
 import { messages } from "./messages.ts";
 import type { StepFacts, TestRun } from "./own.ts";
 import { problemOf } from "./problems.ts";
@@ -58,7 +58,10 @@ export type TestPlan = {
 	readonly install: { readonly publicKey: string; readonly password: Buffer } | undefined;
 };
 
-/** What a test uses on the server: the askpass broker, a private folder, and the daemons Pi Roam finds. */
+/**
+ * What a test uses on the server: the askpass broker, a private folder (the runtime's: a socket folder for paths of
+ * `SOCKET_BYTES`, `runtime.ts`), and the daemons Pi Roam finds.
+ */
 export type TestTools = {
 	readonly broker: AskpassBroker;
 	readonly dir: string;
@@ -359,13 +362,13 @@ async function signIn(
 		if (plan.install !== undefined) {
 			const install = { ...target, configFile: join(home, "install-route") };
 			await writeRoute(install.configFile, plan.address, "password");
-			const master = await passwordMaster(install, plan.install.password, home, tools, cleanups);
+			const master = await passwordMaster(install, plan.install.password, tools, cleanups);
 			await sshRun({ ...install, controlPath: master.controlPath }, installCommand(plan.install.publicKey), signal);
 			await master.close();
 		}
 		switch (way.kind) {
 			case "password": {
-				const master = await passwordMaster(target, way.password, home, tools, cleanups);
+				const master = await passwordMaster(target, way.password, tools, cleanups);
 				return { kind: "passed", target: { ...target, controlPath: master.controlPath } };
 			}
 			case "key": {
@@ -400,27 +403,24 @@ async function signIn(
 	}
 }
 
-/** A master connection signed in to `target` with `password`, its socket in `home`, ended with the run. */
+/**
+ * A master connection signed in to `target` with `password`, ended with the run. Its socket is in the tools' folder, as
+ * the runtime's masters are, not one folder deeper in the run's: its path would not fit (`runtime.ts` `SOCKET_BYTES`).
+ */
 async function passwordMaster(
 	target: PiEnvTarget,
 	password: Buffer,
-	home: string,
 	tools: TestTools,
 	cleanups: (() => Promise<void>)[],
 ): Promise<Master> {
 	const grant = tools.broker.grant(password, PASSWORD_ASKS);
 	try {
-		const master = await startMaster(
-			target,
-			join(home, `m-${randomBytes(3).toString("hex")}`),
-			grant.env,
-			async (child) => {
-				// Owned by the run from its spawn: its end stops it.
-				cleanups.push(async () => {
-					child.kill();
-				});
-			},
-		);
+		const master = await startMaster(target, masterSocket(tools.dir), grant.env, async (child) => {
+			// Owned by the run from its spawn: its end stops it.
+			cleanups.push(async () => {
+				child.kill();
+			});
+		});
 		cleanups.push(() => master.close());
 		return master;
 	} finally {

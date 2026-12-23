@@ -35,8 +35,10 @@ function Settings({
 	const hold = useThing(RadiusMachine, workspace, box, MACHINE_READ);
 	if (hold.kind !== "ready") return null;
 	const props = { held: hold.held, readOnly, kept: null, route: NO_ROUTE, thing: box, workspace };
+	const { use, edit } = hold.held.can;
 	return (
 		<>
+			<output data-test-may={[use && "use", edit && "edit"].filter(Boolean).join(" ")} />
 			<RadiusMachineStatus {...props} />
 			<RadiusMachineSettings {...props} />
 		</>
@@ -54,8 +56,9 @@ const asked = (page: ComponentPage) => page.calls.log.filter(({ contract }) => c
 
 describe("a Radius machine's state at Radius", () => {
 	/**
-	 * The part for the owner (or a Participant of Pi: `participant`), the machine made in Pi by the sync, which is off
-	 * since: a machine gone from Radius keeps its thing. Read only from a place below (`readOnly`).
+	 * The part for the owner, the machine made in Pi by the sync, which is off since: a machine gone from Radius keeps its
+	 * thing. Read only from a place below (`readOnly`); for a Participant of Pi, from their team, whose Editor they are
+	 * (`participant`): they may use the machine there, and not edit it.
 	 */
 	async function opened({
 		readOnly = false,
@@ -64,21 +67,24 @@ describe("a Radius machine's state at Radius", () => {
 		readonly readOnly?: boolean;
 		readonly participant?: boolean;
 	} = {}): Promise<ComponentPage> {
-		const { page, box } = await worldPage(
+		const { page, box, from } = await worldPage(
 			{
 				as: participant ? "outsider" : "owner",
 				builtIns: ["things", "preferences", "environments", "auth", "radius"],
 			},
-			async ({ pi, role, things }) => {
-				if (participant) await role(pi, "participant");
+			async ({ pi, team, role, things }) => {
+				if (participant) {
+					await role(pi, "participant");
+					await role(team, "editor");
+				}
 				await signedIn();
 				await radiusLists([BOX]);
 				const account = (await things.placesIn(pi)).find(({ kind }) => kind === RadiusAccount.name)!.thing;
 				await ownerElsewhere({ workspace: pi, thing: account as never }, "setSync", { on: false });
-				return { box: await machineInPi(BOX.serverId) };
+				return { box: await machineInPi(BOX.serverId), from: participant ? team : pi };
 			},
 		);
-		page.render(<Settings box={box} readOnly={readOnly} workspace={page.pi} />);
+		page.render(<Settings box={box} readOnly={readOnly} workspace={from} />);
 		await present("[data-radius-machine-status]");
 		return page;
 	}
@@ -113,7 +119,7 @@ describe("a Radius machine's state at Radius", () => {
 		await atRadius("online");
 		await radiusAnswers({ listingDown: true });
 		await synced();
-		await present("[data-radius-problem]");
+		await present('[data-radius-problem="radiusFailed"]');
 		await waitFor(() => assert.ok(document.querySelector("[data-radius-at]") === null, "no state claimed"));
 		await page.user.click(await present("[data-radius-problem] button"));
 		await page.screen.findByText(/500/);
@@ -130,6 +136,7 @@ describe("a Radius machine's state at Radius", () => {
 
 	it("shows Anna as a Participant, with Use only, the status line and no part", async () => {
 		const page = await opened({ participant: true });
+		assert.equal((await present("[data-test-may]")).dataset.testMay, "use");
 		assert.equal((await present("[data-radius-machine-status]")).textContent, "Ready", "the status line");
 		await page.loaded();
 		assert.ok(document.querySelector("[data-radius-settings]") === null, "no part");

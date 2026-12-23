@@ -44,7 +44,8 @@ async function opened(
 function StatusRead({ workspace, thing }: AccountAt) {
 	const hold = useThing(RadiusAccount, workspace, thing, []);
 	const status = useWatch(hold.kind === "ready" ? hold.held.can.manage?.remoteStatus : undefined);
-	return status === undefined ? null : <output data-test-status={status.status} />;
+	if (status === undefined) return null;
+	return <output data-test-status={status.status} data-test-url={status.status === "online" ? status.url : null} />;
 }
 
 /** Once the status read is `status`, and what follows from it drawn. */
@@ -78,7 +79,9 @@ async function linksInBoth({ thing }: AccountAt, why: string): Promise<void> {
 async function pageShown(page: ComponentPage): Promise<void> {
 	await page.screen.findByText(messages("remoteDeviceOpen"));
 	const field = await page.screen.findByRole("textbox", { name: messages("remoteAddressLabel") });
-	assert.match((field as HTMLInputElement).value, new RegExp(`^${SHELL}/pi/${ORGANIZATION}/[0-9a-f-]{36}$`));
+	const url = (await present("[data-test-status='online']")).dataset.testUrl ?? "";
+	assert.ok(url.startsWith(`${SHELL}/pi/${ORGANIZATION}/`), url);
+	assert.equal((field as HTMLInputElement).value, url, "the Pi's own page");
 }
 
 describe("the Radius parts where a link works only on this device", () => {

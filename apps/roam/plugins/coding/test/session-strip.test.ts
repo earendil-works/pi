@@ -7,8 +7,8 @@
 // tab, and a frame sharing the screen with a second frame can still close its tab. A plugin's drawer of the views at
 // the screen's end (`test/plugins/coding-tabs-replaced`, `useDrawerSwipe`) opens by a swipe toward the start across the
 // session's area, through its sheet, so Back closes it; the rail's swipe the other way still opens the rail. Steps and
-// history on stand-ins:
-// `session-strip.stand-ins.test.tsx` (ERNDL-1768). Shots at 400 px, with 1, 3 and 8 open views. Skipped without
+// history in a component page:
+// `session-strip.component.test.tsx` (ERNDL-1768). Shots at 400 px, with 1, 3 and 8 open views. Skipped without
 // `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";

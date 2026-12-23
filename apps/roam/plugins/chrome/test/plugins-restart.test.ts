@@ -1,7 +1,8 @@
 // The Plugins page's Restart (`plugins-page.tsx`, `pi.control.plugins`' `restart()`) end to end: a copy of Pi Roam
 // (`test/copied.ts`) whose base files a case edits, its owner signed in in a browser through the owner link, the
 // chrome's Plugins app open. Under `pi-roam server` (no supervisor: a restart would only stop it) an edited base file
-// is named in the "Restart needed" row before any apply, and no Restart is offered. Under `pi-roam start` (its
+// is named in the "Restart needed" row before any apply, and no Restart is offered; What changed says which file, alone,
+// beside a change of the device policy, and beside what an Apply would take. Under `pi-roam start` (its
 // supervisor) the row has Restart, which asks first in the one confirm; confirmed, the server answers and restarts (a
 // new server pid), and the page comes back on the new base: reloaded (the page's base changed), the row gone. Phone
 // (400 px) and desktop (1300 px), with screenshots of the row and the confirm. Skipped without `PI_ROAM_BROWSER_TESTS=1` and
@@ -9,7 +10,7 @@
 // roam-test: heavy (launches a copy of Pi Roam or applies with builds: a few at once, scripts/test-plan.ts)
 
 import assert from "node:assert/strict";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
@@ -48,13 +49,28 @@ const present = (selector: string) => `document.querySelector(${JSON.stringify(s
 
 let copy: CopiedApp;
 
+/** Where the copy reads the machine's device policy: a folder of the test's, in the place of the system's. */
+let policy: string;
+
 before(async () => {
 	copy = await copyApp();
+	policy = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-plugins-policy-")));
+	const places = join(copy.app, "src/config/places.ts");
+	const own = `{ kind: "system", folder: ${JSON.stringify(policy)}, store: { kind: "none" }, rules: piOwners(process.getuid!(), process.getgid!()) }`;
+	const source = await readFile(places, "utf8");
+	const asked = "admin: AdminPlaces = adminPlacesOn(process.platform)";
+	assert.ok(source.includes(asked), "the default place of the device policy");
+	await writeFile(places, source.replace(asked, `admin: AdminPlaces = ${own}`));
 });
 
 after(async () => {
 	await copy.remove();
+	await rm(policy, { recursive: true, force: true });
 });
+
+/** A plugin of the owner's own, and a server facet that does nothing. */
+const NOTE = JSON.stringify({ name: "acme.note", version: "1.0.0", title: "Note", description: "Notes" });
+const NOTHING = 'import { defineFacet } from "@earendil-works/pi-roam/v1";\nexport default defineFacet(() => {});\n';
 
 /** Cases on the copy, one after another: each edits its base and puts it back. */
 let cases = 0;
@@ -101,6 +117,10 @@ async function ownersPage(
 describe("the Plugins page's Restart", { skip: BROWSER_SKIP }, () => {
 	it("names an edited base file under `pi-roam server` and offers no Restart there", BUILDS, async (t) => {
 		const dataDir = await dataDirOf();
+		const note = join(dataDir, "plugins", "note");
+		await mkdir(note);
+		await writeFile(join(note, "plugin.json"), NOTE);
+		await writeFile(join(note, "server.ts"), NOTHING);
 		const server = await launch(copy.command, dataDir, await homeEnv(t));
 		// The foreground server stops by its handle, then its data goes.
 		t.after(async () => {
@@ -125,6 +145,34 @@ describe("the Plugins page's Restart", { skip: BROWSER_SKIP }, () => {
 			await browser.evaluate(present("[data-chrome-plugins-restart-go]")),
 			false,
 			"no Restart without a supervisor",
+		);
+		// What changed says which file, alone, then beside a changed device policy.
+		const sheet = "[data-chrome-plugins-restart-sheet]";
+		const said = () =>
+			browser.evaluate<string>(`document.querySelector(${JSON.stringify(sheet)})?.textContent ?? ""`);
+		await browser.click("[data-chrome-plugins-restart-row]");
+		await browser.wait(present(sheet));
+		const alone = await said();
+		assert.ok(alone.includes(PAGE_BASE), alone);
+		assert.ok(!alone.includes("Device policy changed"), alone);
+		await writeFile(join(policy, "pi.json"), JSON.stringify({ plugins: { deny: ["acme.note"] } }), { mode: 0o600 });
+		t.after(() => rm(join(policy, "pi.json"), { force: true }));
+		await browser.wait(present("[data-chrome-plugins-policy-changed]"));
+		const both = await said();
+		assert.ok(both.includes(PAGE_BASE), both);
+		assert.ok(both.includes(`Device policy changed: deny (${join(policy, "pi.json")})`), both);
+		// And beside what an Apply would take.
+		assert.equal(await browser.evaluate(present("[data-chrome-plugins-change]")), false, "nothing to apply yet");
+		await writeFile(join(note, "server.ts"), `${NOTHING}// edited\n`);
+		await browser.wait(present('[data-chrome-plugins-change="note"]'));
+		assert.equal(
+			await browser.evaluate(`document.querySelector('[data-chrome-plugins-change="note"]').textContent`),
+			"Notefiles changed",
+		);
+		assert.ok((await said()).includes(PAGE_BASE), "the restart's file, in the same sheet");
+		assert.equal(
+			await browser.evaluate(`document.querySelector("[data-chrome-plugins-apply]").textContent`),
+			"Apply 1 change",
 		);
 		assert.deepEqual(browser.errors, []);
 	});

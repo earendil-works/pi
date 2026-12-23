@@ -119,7 +119,10 @@ The route to workers (`admitRoute`) lets the server in, never a worker, and a pe
   (`getconf DARWIN_USER_TEMP_DIR`), in `$XDG_RUNTIME_DIR` elsewhere. The socket file stays in the data directory and
   stays the lock; the link holds no state, and each use makes it again when it is missing or leads elsewhere
   (`shortLink`). Its folder is private to the user, as the data directory is. The Mac app connects to the long path
-  itself (an oversized `sockaddr_un`).
+  itself (an oversized `sockaddr_un`). The plugins' sockets in the temporary folder follow the same rule: `<tmpdir>/<name>`
+  when the plugin's longest socket path fits there, else on macOS the same name in the user's temporary folder (a Nix
+  shell's `TMPDIR` is long), each plugin with a copy of it (`socketFolder`); `packages/env/docs/paths.md`, "Short paths
+  for sockets", lists them.
 - **`pi-roam list`** lists the Pis of this machine (`pis()`: the folders with a Pi's name in the Pis' data folder) that
   started once (their data folder holds `server/`) or whose sockets something holds, by name: state, port, data directory. Its states
   (`PiState`, `stateOf`) are `running`, `starting`, `stopped`, `notAnswering`, `supervisorNotAnswering`, `unproven` and

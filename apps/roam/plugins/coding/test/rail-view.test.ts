@@ -17,7 +17,7 @@
 // on its line restoring it and opening it, its list kept across navigation; a session's row starting with its name and ending with its time, then its mark (an idle one's
 // box empty), the marks and the times in columns, ⋯ in the time's place on hover, the mark staying; a click on a mark
 // that has no tooltip (any but a failed one's) opening the row.
-// The rest is page stand-ins' (`rail-view.stand-ins.test.tsx`, `rail-states.test.tsx`, ERNDL-1768).
+// The rest in component tests (`rail-view.component.test.tsx`, `rail-rename.test.tsx`, `rail-pinned.test.tsx`, `rail-states.test.tsx`, ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { join } from "node:path";

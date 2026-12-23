@@ -1,7 +1,7 @@
 // Code mode's step in the steps view of the coding app's session area (`script-detail.tsx`), opened, what only a
 // browser shows: each call on one line, measured, at both widths; a failed call's word in sight beside a long name; a
 // successful call of a failed script in its own icon's colour. What the step draws and opens to (the count, each call's
-// words and end, its opened parts, the script's output) is on page stand-ins: `plugins/coding/test/script-detail.test.tsx`
+// words and end, its opened parts, the script's output) is in a component test: `plugins/coding/test/script-detail.test.tsx`
 // (ERNDL-1768).
 
 import assert from "node:assert/strict";
