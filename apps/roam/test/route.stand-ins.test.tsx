@@ -19,8 +19,8 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
 import { navigate, redirect, type Sheet, useScreenId, useSheet } from "@earendil-works/pi-roam/v1/web";
-import { type Route, useRoute } from "@earendil-works/pi-roam/v1/web/kit";
-import { waitFor } from "@testing-library/dom";
+import { mayTakeFocus, type Route, useRoute } from "@earendil-works/pi-roam/v1/web/kit";
+import { fireEvent, waitFor } from "@testing-library/dom";
 import { useEffect } from "react";
 import { closeModalRoute, modalRoutePath, replaceAddress, replaceModalRoute } from "../src/api/v1/web/route.ts";
 
@@ -75,6 +75,44 @@ async function opened(address = PAGE): Promise<{ readonly page: PageStandIns; re
 
 /** The current entry's state. */
 const state = () => history.state as Record<string, unknown>;
+
+describe("taking the focus on arrival", () => {
+	it("yields to a press until the next screen or target, not a correction or a modal route", async () => {
+		const { page } = await opened("/at/w/pi?from=x-test.app");
+		assert.equal(mayTakeFocus(), true, "cold arrival");
+		const root = document.body.appendChild(document.createElement("main"));
+		root.tabIndex = -1;
+		root.setAttribute("data-command-scope", "main");
+		const blank = root.appendChild(document.createElement("p"));
+		const button = root.appendChild(document.createElement("button"));
+		fireEvent.pointerDown(blank);
+		root.focus();
+		fireEvent.keyDown(root, { key: "a" });
+		assert.equal(mayTakeFocus(), true, "nothing pressed but the page itself");
+		fireEvent.pointerDown(button.appendChild(document.createElement("span")));
+		assert.equal(mayTakeFocus(), false, "the reader pressed while it loaded");
+		redirect(PAGE);
+		assert.equal(mayTakeFocus(), false, "resolving the same target keeps the press");
+		navigate(over());
+		page.back();
+		assert.equal(mayTakeFocus(), false, "still the same screen after closing a modal route");
+		navigate("/w/pi/-/tab?app=x-test.app");
+		fireEvent.keyUp(document.body);
+		fireEvent.click(document.body);
+		fireEvent.wheel(document.body);
+		assert.equal(mayTakeFocus(), true, "a step on the same target, the press that made it finished");
+		button.focus();
+		assert.equal(mayTakeFocus(), true, "a page-made focus move");
+		fireEvent.keyDown(button, { key: "Escape" });
+		assert.equal(mayTakeFocus(), false, "a key after arrival keeps the focus with the reader");
+		redirect("/w/pi/other?app=x-test.app");
+		assert.equal(mayTakeFocus(), true, "another target in place");
+		button.blur();
+		fireEvent.keyDown(document.body, { key: "Tab" });
+		button.focus();
+		assert.equal(mayTakeFocus(), false, "Tab reached a control");
+	});
+});
 
 describe("opening a modal route", () => {
 	it("is a step that keeps the page's screen and renders nothing reading the page's part", async () => {
