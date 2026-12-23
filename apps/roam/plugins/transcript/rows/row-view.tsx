@@ -4,7 +4,7 @@
 
 import { memo } from "react";
 import type { AnyRow } from "../rows.ts";
-import { ActivityRow, NO_STEPS } from "./activity-row.tsx";
+import { NO_STEPS } from "./activity-row.tsx";
 import { AnswerRow } from "./answer-row.tsx";
 import { CallRow } from "./call-row.tsx";
 import { EdgeRow, GapRow } from "./edge-row.tsx";
@@ -14,6 +14,7 @@ import { FailedRow, QueuedRow, RunFailedRow } from "./live-rows.tsx";
 import { MarkerRow } from "./marker-row.tsx";
 import { LiveNestedRow, NestedRow } from "./nested-row.tsx";
 import { ResultsRow } from "./results-row.tsx";
+import { RunRow } from "./run-row.tsx";
 import { StepRow } from "./step-row.tsx";
 import { ThoughtRow } from "./thought-row.tsx";
 import { UserRow } from "./user-row.tsx";
@@ -37,13 +38,9 @@ export const RowView = memo(function RowView({
 		case "streaming":
 			return <AnswerRow row={row} />;
 		case "activity":
-			return (
-				<ActivityRow line={row.key} steps={row.steps} state={row.state} after={false} answeredAt={row.answeredAt} />
-			);
+			return <RunRow line={row.key} steps={row.steps} state={row.state} after={false} answeredAt={row.answeredAt} />;
 		case "working":
-			return (
-				<ActivityRow line={row.key} steps={NO_STEPS} state={row.state} after={row.after} answeredAt={undefined} />
-			);
+			return <RunRow line={row.key} steps={NO_STEPS} state={row.state} after={row.after} answeredAt={undefined} />;
 		case "call":
 			return <CallRow call={row.call} />;
 		case "step":

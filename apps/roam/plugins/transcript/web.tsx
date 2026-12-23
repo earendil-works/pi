@@ -37,6 +37,7 @@ import {
 	EntryRenderers,
 	MessageMention,
 	PathChip,
+	RunLine,
 	SenderLine,
 	SessionCommands,
 	SessionComposer,
@@ -68,6 +69,7 @@ import { MessageSenderLine } from "./message-sender.tsx";
 import { messages } from "./messages.ts";
 import { requestEntries } from "./request-entries.tsx";
 import { AnswerFootImpl } from "./rows/answer-foot.tsx";
+import { BuiltInRunLine } from "./rows/run-row.tsx";
 import { WorkingMarkView } from "./rows/working-mark.tsx";
 import { ScriptDetail } from "./script-detail.tsx";
 import { SessionCommandsView } from "./session-commands.tsx";
@@ -102,6 +104,7 @@ export default defineFacet((host, self) => {
 		componentOf(TranscriptColumn, InColumn),
 		componentOf(TranscriptDock, TranscriptDockView),
 		componentOf(SenderLine, MessageSenderLine),
+		componentOf(RunLine, BuiltInRunLine),
 		componentOf(WorkingMark, WorkingMarkView),
 		componentOf(AttachDrop, AttachDropZone),
 		componentOf(SessionCommands, SessionCommandsView),

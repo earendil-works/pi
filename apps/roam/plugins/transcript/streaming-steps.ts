@@ -41,7 +41,7 @@ export function useStreamingSteps(
  * `answer`'s steps: its thinking (one thought, streaming while its last part is thinking) before its text, its calls on
  * the side of its text `after` names (before it when it has none yet).
  */
-function streamingStepsOf(
+export function streamingStepsOf(
 	answer: LiveSlices["answer"],
 	after: boolean,
 	committedAt: ReadonlySet<number>,
