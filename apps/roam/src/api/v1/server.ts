@@ -173,6 +173,7 @@ export {
 	McpSignInCancelledError,
 	type OAuthChallenge,
 	OAuthError,
+	OAuthRegistrationUnsupportedError,
 	parseWwwAuthenticate,
 	startMcpSignIn,
 	waitForLoopbackSignIn,

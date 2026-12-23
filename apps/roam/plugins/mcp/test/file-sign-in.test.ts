@@ -235,6 +235,19 @@ describe("a file server's sign-in", () => {
 		assert.equal((await bound()).length, 1);
 	});
 
+	it("where the service registers no client, says to add the server in Settings: a file names no app", async () => {
+		await fake.close();
+		fake = await oauthMcp({ app: { clientId: "app-1", redirect: "http://127.0.0.1/callback" } });
+		const attempt = await signInAs(await k.person("Ann"));
+		assert.ok(attempt.status === "ended");
+		assert.deepEqual(attempt.failure.said, {
+			kind: "theirs",
+			text:
+				"This service only signs in apps registered beforehand. An mcp.json file here can't name one: add the " +
+				"server in Settings (New, MCP server), with Sign-in app set to Your own app.",
+		});
+	});
+
 	it("answers its access token, and after a 401 a refreshed one, refreshed through the box's fetch", async () => {
 		const ann = await k.person("Ann");
 		await signedIn(ann);

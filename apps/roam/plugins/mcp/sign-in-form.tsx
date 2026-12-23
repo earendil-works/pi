@@ -1,7 +1,8 @@
 // The form of the agents' sign-in ask (`McpSignInRequest`), in the asking conversation's card and the Inbox's sheet
 // alike: the server held as the person where the agents reached it, only while the person may answer (a settled
 // request's card holds no live server, so no connection), its Sign in row in place while it asks for a sign-in
-// (`asksSignIn`, as its Settings decide). A sign-in here answers the request once the server connects. A server already
+// (`asksSignIn`, as its Settings decide), or the way to its Settings while its service still needs the person's own app
+// (`services.ts`). A sign-in here answers the request once the server connects. A server already
 // connected (signed in from its Settings, or reached somewhere that needs none) offers Done. One the person may not
 // sign in to (no Edit there, no web address, a sign-in source's) says so, leaving Decline. A reply that fails says so
 // above the buttons. The request grants nothing: the sign-in goes through the server's own Edit, admitted as for its
@@ -14,15 +15,19 @@ import {
 	type Access,
 	ErrorLine,
 	type RequestFormProps,
+	RowList,
+	useLinks,
 	useMessages,
 	useTargetNames,
 	useThing,
 	useWatch,
+	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { type McpServerId, McpServerKind, type McpStatus } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { asksSignIn, MCP_FLOW } from "./own.ts";
+import { asksSignIn, MCP_FLOW, needsApp } from "./own.ts";
+import { serviceOf } from "./services.ts";
 import type { McpSignInRequest } from "./sign-in-request.ts";
 import { SignInRow } from "./sign-in-row.tsx";
 
@@ -105,8 +110,26 @@ function SignInStep({
 		setKept(undefined);
 		if (connected && canAnswer && !pending) void answer({});
 	}, [kept, url, status, refreshing, canAnswer, pending, answer]);
+	const links = useLinks();
 	if (status === undefined || transport === undefined || source === undefined) return null;
 	if (url === undefined) return <Unavailable form={form} />;
+	const service = serviceOf(url);
+	// No sign-in can work before the person's own app is named: its Settings walk through that.
+	if (service !== undefined && transport !== null && needsApp(transport)) {
+		const settings = { kind: "thing", workspace: form.input.workspace, thing: server } as const;
+		return (
+			<Replies form={form}>
+				<Text data-mcp-setup-needed="">{t("setupNeeded", service.name)}</Text>
+				<RowList>
+					<ValueRow
+						data={{ "data-mcp-setup-open": "" }}
+						href={links.href(settings, { kind: "settings" })}
+						label={t("setupOpen")}
+					/>
+				</RowList>
+			</Replies>
+		);
+	}
 	if (status.kind === "connected") {
 		return (
 			<Replies
@@ -130,7 +153,16 @@ function SignInStep({
 	}
 	return (
 		<Replies form={form}>
-			<SignInRow finish={finish} flow={MCP_FLOW} name={name} of={edit} signIn="ask" start={start} thing={server} />
+			<SignInRow
+				finish={finish}
+				flow={MCP_FLOW}
+				name={name}
+				of={edit}
+				ownApp={transport?.kind === "http" && transport.oauth !== undefined}
+				signIn="ask"
+				start={start}
+				thing={server}
+			/>
 		</Replies>
 	);
 }

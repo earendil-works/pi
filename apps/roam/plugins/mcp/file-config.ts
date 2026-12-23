@@ -1,13 +1,15 @@
-// Checks the `mcp.json` files a session's worker reads: the machine's (`~/.config/pi/mcp.json`) and the project's. Both are
-// untrusted (whoever can write the machine's files wrote them, and the agents can edit them), so they may only reach
-// what the agents already reach from where they work: stdio servers, run with the machine's own environment, and
-// servers by URL, whose requests leave from the location's machine and whose sign-in is the MCP files thing's, by the
-// entry's name and its URL (`serverKey`). Refused: credentials, also in an address (a file does not choose where a
-// credential goes; an address's own are never repeated), placement, and `${NAME}` except as an environment value naming
-// its own variable (left out: the program inherits it), since Pi expands no variables.
+// Checks the `mcp.json` files a session's worker reads: the machine's (`~/.config/pi/mcp.json`) and the project's.
+// Both are untrusted (whoever can write the machine's files wrote them, and the agents can edit them), so they may
+// only reach what the agents already reach from where they work: stdio servers, run with the machine's own
+// environment, and servers by URL, whose requests leave from the location's machine and whose sign-in is the MCP files
+// thing's, by the entry's name and its URL (`serverKey`). Refused: credentials, also in an address (a file does not
+// choose where a credential goes; an address's own are never repeated), an OAuth client (`oauth`: whoever wrote the
+// file would choose the app a person gives access to their account; a server in Settings, or this Pi's own mcp.json,
+// names one), placement, and `${NAME}` except as an environment value naming its own variable (left out: the program
+// inherits it), since Pi expands no variables.
 //
-// The project's file may turn a server of the machine's file on or off; it never redefines one. Two servers whose names
-// would give the same tool names (`a-b`, `a_b`) are refused after the first. Reasons never quote a value
+// The project's file may turn a server of the machine's file on or off; it never redefines one. Two servers whose
+// names would give the same tool names (`a-b`, `a_b`) are refused after the first. Reasons never quote a value
 // (`file-entries.ts`). Pure: the worker's loads read the files, this checks their text.
 
 import {
@@ -178,10 +180,14 @@ function entriesOf(
 /** Why a file names no credential. */
 const CREDENTIALS = "a file doesn't choose where a credential goes; sign in from the mcp.json settings instead";
 
+/** Why a file names no OAuth client. */
+const OAUTH_CLIENT =
+	"a file here doesn't choose the app a person signs in with; add the server in Settings (New, MCP server) instead";
+
 /** Fields a file may not set, and why. */
 const REFUSED_FIELDS: readonly (readonly [string, string])[] = [
 	["auth", CREDENTIALS],
-	["oauth", CREDENTIALS],
+	["oauth", OAUTH_CLIENT],
 	["headers", CREDENTIALS],
 	["runOn", "a server of an mcp.json file runs where the agents work"],
 	["shared", "a server of an mcp.json file runs for its session alone"],

@@ -45,6 +45,7 @@ import {
 import { McpAlias, McpServerId, McpServerKind, type McpStatus, McpTransport, McpTransportInput } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { asksSignIn, firstConnect } from "./own.ts";
+import { SERVICES } from "./services.ts";
 import { McpSignInRequest } from "./sign-in-request.ts";
 
 /** Where a server's id comes from, as the tools' descriptions say it. */
@@ -57,10 +58,18 @@ const CHECK_CONNECTION =
 
 /** How a transport is written, as the tools' descriptions say it. */
 const TRANSPORT_NOTE =
-	'`transport` is `{ kind: "http", url }` (Streamable HTTP at an http or https address) or `{ kind: "stdio", ' +
+	'`transport` is `{ kind: "http", url, oauth? }` (Streamable HTTP at an http or https address; `oauth: { clientId, ' +
+	"callbackPort? }` only for a service that needs an app registered beforehand, with the return address " +
+	'`http://127.0.0.1:<callbackPort>/callback`; left out, Pi identifies itself) or `{ kind: "stdio", ' +
 	"command, args, folder? }` (a program Pi's server starts on This device, `folder` a full path, its home folder " +
-	"without one; needs Work on This device). Never put a secret in it: a server that needs a sign-in asks for one " +
-	`(status \`signIn\`), and a person signs in after ${agentTool(McpServerKind.name, "ask-sign-in")}.`;
+	"without one; needs Work on This device). Never put a secret in it: a person enters an app's client secret in the " +
+	"server's Settings. A server that needs a sign-in asks for one (status `signIn`); a person signs in after " +
+	`${agentTool(McpServerKind.name, "ask-sign-in")}. ` +
+	SERVICES.map(
+		({ name, url }) =>
+			`${name} is \`${url}\`: without \`oauth\` its Settings walk a person through creating the app; Pi asks it ` +
+			"only for permission to read.",
+	).join(" ");
 
 /** The server's id, described for the model. */
 const Server = described(McpServerId, `The MCP server: ${SERVER_FROM}.`);
@@ -164,8 +173,9 @@ function configure() {
 	return defineTool({
 		name: "configure",
 		description:
-			`Changes an MCP server you may configure (${SERVER_FROM}; Admin): \`transport\` (a new ` +
-			'address drops its sign-in) and `alias` (its tools\' prefix; `""` uses its name), each only when given. ' +
+			`Changes an MCP server you may configure (${SERVER_FROM}; Admin): \`transport\` (whole: another address or ` +
+			"client ID, also `oauth` left out, drops its sign-in and its app's client secret) and " +
+			'`alias` (its tools\' prefix; `""` uses its name), each only when given. ' +
 			`${TRANSPORT_NOTE} A server kept from an mcp.json file (its address is the file's) or signed in through a ` +
 			"sign-in source (`sourced`) refuses `transport`; its alias still changes. Answers `{}`.",
 		parameters: obj({ server: Server, transport: opt(McpTransportInput), alias: opt(McpAlias) }),

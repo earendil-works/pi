@@ -9,7 +9,9 @@
 //
 // With a sign-in source, requests carry its token, fresh at each one; signed out there, the server waits for that
 // sign-in to change. A sign-in of its own refreshes its access token when it runs out (the rotated tokens written back
-// to Secrets); a 401 that no refresh satisfies waits for a sign-in (or `reconnect`).
+// to Secrets), as the same client that signed in: Pi, or the person's own with its secret as set now; a 401 that no
+// refresh satisfies waits for a sign-in (or `reconnect`). An authorization server's words never leave this file: they
+// may repeat what a refresh sent (`shownError`).
 //
 // An attempt that ends closes its client and waits for a connect still under way, so a program never outlives its
 // attempt. Status and tools live in memory: a restart lists them again.
@@ -59,6 +61,7 @@ import {
 	McpSessionExpiredError,
 	McpTimeoutError,
 	type OAuthChallenge,
+	OAuthError,
 	parseWwwAuthenticate,
 	policyRefusal,
 	runBlock,
@@ -70,14 +73,16 @@ import {
 	type ThingRuns,
 } from "@earendil-works/pi-roam/v1/server";
 import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
+import { type ClientSettings, clientSettings } from "./client-settings.ts";
 import { type McpSignInSource, McpSignInSources } from "./contract.server.ts";
 import { McpServerId, McpServerKind, McpStatus, McpTool, McpToolCall } from "./contract.ts";
 import { PI_CLIENT, SecretOAuthStore } from "./credential.ts";
 import { FIRST_PAUSE_MS, followTools, type ListedTool, type Listing, owned, pauseAfter } from "./mcp-session.ts";
 import { messages } from "./messages.ts";
-import { changed, runsOfTransport, sameTransport, statusProblem } from "./own.ts";
+import { changed, clientIdOf, runsOfTransport, sameTransport, statusProblem } from "./own.ts";
 import { mcpPlugin } from "./plugin.ts";
 import { closedProblem, type McpErrors, problemOf } from "./problems.ts";
+import { serviceOf } from "./services.ts";
 import { McpSignIns } from "./sign-ins.ts";
 import { McpStore, type StoredServer } from "./store.ts";
 
@@ -244,6 +249,8 @@ class Attempts {
 	#transport: Stored | undefined = undefined;
 	/** The sign-in followed: its Secrets token (`""`: none). */
 	#token = "";
+	/** The secret of the person's own client followed: its Secrets token (`""`: none). */
+	#clientSecretToken = "";
 	/** The sign-in source followed (`""`: none). */
 	#source = "";
 	/**
@@ -264,14 +271,16 @@ class Attempts {
 	}
 
 	/**
-	 * Follows the server's stored data: another transport empties the tools and starts over, another sign-in starts
-	 * over (the transport compared field by field: a write of the sign-in alone leaves it the same).
+	 * Follows the server's stored data: another transport empties the tools and starts over, another sign-in or client's
+	 * secret starts over (the transport compared field by field: a write of the sign-in alone leaves it the same).
 	 */
-	follow({ transport, token, source }: StoredServer): void {
+	follow({ transport, token, source, clientSecretToken }: StoredServer): void {
 		const first = this.#transport === undefined;
 		const moved = first || !sameStored(this.#transport ?? null, transport);
-		if (!moved && token === this.#token && source === this.#source) return;
+		if (!moved && token === this.#token && source === this.#source && clientSecretToken === this.#clientSecretToken)
+			return;
 		this.#source = source;
+		this.#clientSecretToken = clientSecretToken;
 		this.#transport = transport;
 		if (token !== this.#token) this.#credential = undefined;
 		this.#token = token;
@@ -350,7 +359,7 @@ class Attempts {
 		} catch (error) {
 			// A JSON-RPC error is the call's own; anything else may be the connection's.
 			if (!(error instanceof McpError)) live.check();
-			throw error;
+			throw shownError(error);
 		}
 	}
 
@@ -391,7 +400,11 @@ class Attempts {
 		let lasted = 0;
 		let outcome: Outcome;
 		try {
-			opened = this.#open(transport, context);
+			const settings = await this.#client(transport, context);
+			// Ended while the secret was read: what is followed now (another sign-in) never goes to this attempt's
+			// address.
+			context.abortSignal?.throwIfAborted();
+			opened = this.#open(transport, settings, context);
 			client = new McpClient(CLIENT);
 			this.#admit(captured);
 			connecting = owned(client.connect(opened.transport));
@@ -421,13 +434,16 @@ class Attempts {
 		if (outcome.kind === "failed" && outcome.error instanceof McpAuthRequiredError) {
 			this.#challenge = parseWwwAuthenticate(outcome.error.wwwAuthenticate);
 		}
-		if (outcome.kind === "failed" && asksSignIn(outcome.error)) {
+		const refusal = outcome.kind === "failed" ? refusalOf(outcome.error, transport) : undefined;
+		if (outcome.kind === "failed" && (refusal !== undefined || asksSignIn(outcome.error))) {
 			if (await this.#moved(transport, context)) return FIRST_PAUSE_MS;
+			// A client refused keeps its sign-in: the right secret connects again (its change ends this wait), no retry
+			// would.
 			const message =
 				this.#source !== ""
 					? (source?.signedOut ?? messages.message("sourceGoneProblem"))
-					: messages.message(this.#token === "" ? "signInNeeded" : "signInAgainNeeded");
-			status.set({ kind: "signIn", problem: { message, details: wordsOf(outcome.error) } });
+					: messages.message(refusal ?? (this.#token === "" ? "signInNeeded" : "signInAgainNeeded"));
+			status.set({ kind: "signIn", problem: { message, details: wordsOf(shownError(outcome.error)) } });
 			// A source's sign-in changing ends the wait (its watch above); a sign-in of the server's own, a restart.
 			await untilAborted(context);
 			return FIRST_PAUSE_MS;
@@ -435,7 +451,7 @@ class Attempts {
 		const stderr = opened?.stderr() ?? "";
 		const problem =
 			outcome.kind === "failed"
-				? problemOf(outcome.error, transport.kind, stderr, SERVER_ERRORS)
+				? problemOf(shownError(outcome.error), transport.kind, stderr, SERVER_ERRORS)
 				: closedProblem(stderr);
 		status.set({ kind: "failed", problem });
 		// Ended early (`reconnect`, a new transport, the object's end): the next attempt starts at once.
@@ -489,12 +505,19 @@ class Attempts {
 		return this.#source === "" ? undefined : this.#parts.sources.value.get(this.#source);
 	}
 
+	/** The client a refresh of `transport`'s sign-in uses, the one that signed in (none to read without a sign-in). */
+	async #client(transport: NonNullable<Stored>, context: Context): Promise<ClientSettings> {
+		if (this.#token === "" || this.#source !== "") return {};
+		const { secrets, server } = this.#parts;
+		return clientSettings(secrets, server, { transport, clientSecretToken: this.#clientSecretToken }, context);
+	}
+
 	/**
-	 * A transport for one connect to `transport`: over HTTP, with the sign-in's tokens when there is one (its store
-	 * writing Secrets under a context of its own: a refresh the attempt's end interrupts still saves, and the attempt
-	 * waits for it); a program started in its folder, else in This device's home.
+	 * A transport for one connect to `transport`: over HTTP, with the sign-in's tokens when there is one, refreshed as
+	 * `client` (its store writing Secrets under a context of its own: a refresh the attempt's end interrupts still
+	 * saves, and the attempt waits for it); a program started in its folder, else in This device's home.
 	 */
-	#open(transport: NonNullable<Stored>, context: Context): Opened {
+	#open(transport: NonNullable<Stored>, client: ClientSettings, context: Context): Opened {
 		switch (transport.kind) {
 			case "http": {
 				const { url } = transport;
@@ -519,7 +542,7 @@ class Attempts {
 				const authProvider = createMcpAuthProvider({
 					serverUrl: url,
 					store: this.#credential,
-					settings: () => ({}),
+					settings: () => client,
 					...PI_CLIENT,
 					onChallenge: (challenge) => {
 						this.#challenge = challenge;
@@ -552,6 +575,39 @@ function sameStored(a: Stored, b: Stored): boolean {
 /** Whether `error` says the server asks for a sign-in: HTTP 401 without one, or one no refresh renews. */
 function asksSignIn(error: unknown): boolean {
 	return error instanceof McpAuthRequiredError || error instanceof McpOAuthAuthorizationRequiredError;
+}
+
+/**
+ * Why no retry helps after `error`, a refresh of the sign-in at `transport` refused: the message to say, the person's
+ * own client being wrong (its ID or secret) or the sign-in being over; `undefined`: neither, a failure to try again. By
+ * OAuth's codes and the service's own (`services.ts`).
+ */
+function refusalOf(error: unknown, transport: NonNullable<Stored>): "clientRefused" | "signInAgainNeeded" | undefined {
+	if (!(error instanceof OAuthError) || transport.kind !== "http") return undefined;
+	const { code } = error;
+	const refusals: { readonly client: readonly string[]; readonly passing: readonly string[] } =
+		serviceOf(transport.url)?.refusals ?? NO_REFUSALS;
+	if (PASSING.has(code) || refusals.passing.includes(code)) return undefined;
+	const client = CLIENT_REFUSED.has(code) || refusals.client.includes(code);
+	return client && clientIdOf(transport) !== "" ? "clientRefused" : "signInAgainNeeded";
+}
+
+/** No codes beside OAuth's. */
+const NO_REFUSALS = { client: [], passing: [] };
+
+/** OAuth's codes for a client refused (RFC 6749 section 5.2). */
+const CLIENT_REFUSED: ReadonlySet<string> = new Set(["invalid_client", "unauthorized_client"]);
+
+/** Codes of a server that may answer otherwise the next time. */
+const PASSING: ReadonlySet<string> = new Set(["server_error", "temporarily_unavailable", "slow_down"]);
+
+/**
+ * `error` as a problem's details and a failed call may show it (to every reader, the agents too): an authorization
+ * server's refusal by its code only, as its words may echo what a refresh sent (the refresh token, the client's
+ * secret).
+ */
+function shownError(error: unknown): unknown {
+	return error instanceof OAuthError ? new Error(`the sign-in's refresh was refused (${error.code})`) : error;
 }
 
 /** `error`'s own words. */

@@ -21,6 +21,7 @@ import { machineAnswer, machineAvailable, placedLocation } from "@earendil-works
 import type { McpTransport, McpTransportInput } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { mcpPlugin } from "./plugin.ts";
+import { wrongProtocol } from "./services.ts";
 
 /**
  * This Pi's `mcp.json` (pi's format, plain JSON): `mcpServers` maps each name to a raw entry, which the plugin checks one
@@ -45,7 +46,8 @@ export const McpFile = defineConfigFile({
 });
 
 /**
- * `transport` as stored: refused when an HTTP one's address doesn't parse (the schema checks its shape only), and for
+ * `transport` as stored: refused when an HTTP one's address doesn't parse (the schema checks its shape only) or is a
+ * service's (`services.ts`) in clear text, and for
  * `caller` a stdio one in `workspace` unless the machine rule lets them use This device there (server code always
  * may); a stdio one's folder placed on This device (`placedLocation`: its spelling there, refused when missing), the
  * placement waiting under `context` (`ctx` by default).
@@ -58,7 +60,12 @@ export async function placedTransport(
 	context: Context = ctx,
 ): Promise<McpTransport> {
 	if (transport.kind === "http") {
-		if (URL.canParse(transport.url)) return transport;
+		if (URL.canParse(transport.url)) {
+			if (!wrongProtocol(transport.url)) return transport;
+			throw invalid("args", "mcp: this service answers over HTTPS alone", {
+				message: messages.message("needsHttps"),
+			});
+		}
 		throw invalid("args", "mcp: the server's address is no web address", { message: messages.message("missingUrl") });
 	}
 	const device = (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value;

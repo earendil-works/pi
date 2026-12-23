@@ -420,6 +420,7 @@ describe("the entry points", () => {
 			"NodeExecutionEnv",
 			"OAUTH_PAGE_STYLE",
 			"OAuthError",
+			"OAuthRegistrationUnsupportedError",
 			"OneThing",
 			"OwnerAccess",
 			"PI_ROAM_CODE",

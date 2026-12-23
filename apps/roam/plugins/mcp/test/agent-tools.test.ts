@@ -1,11 +1,12 @@
 // The MCP server kind's tools for the agents (`agent-tools.ts`), run by a real session's agents on a faux model
-// (`testHarness`, the mcp plugin's worker facet), against fake MCP servers over HTTP. A session's own agents (Editor of
-// their session) make none, refused with the fix; at Admin they make one, read its status and tools, and use its tools
-// in its namespace; `configure` sets its alias (its namespace follows) and moves it to another address; a server that
-// asks for a sign-in is asked of a person with `ask_sign_in` (a request of `McpSignInRequest` in the session, naming
-// the server and where the agents reached it: the session for one coming down from Pi, settled by a person's answer),
-// refused for one that doesn't ask. `read` waits for the first connect of a server the agents hold nowhere (one made
-// at a place off the session's path), which connects only while a call holds it.
+// (`testHarness`, the mcp plugin's worker facet), against fake MCP servers over HTTP. A session's own agents (Editor
+// of their session) make none, refused with the fix; at Admin they make one, read its status and tools, and use its
+// tools in its namespace; `configure` sets its alias (its namespace follows) and moves it to another address; a server
+// that names the person's own OAuth client by its ID and never its secret; one that asks for a sign-in is asked of a
+// person with `ask_sign_in` (a request of `McpSignInRequest` in the session, naming the server and where the agents
+// reached it: the session for one coming down from Pi, settled by a person's answer), refused for one that doesn't
+// ask. `read` waits for the first connect of a server the agents hold nowhere (one made at a place off the session's
+// path), which connects only while a call holds it.
 
 import assert from "node:assert/strict";
 import { after, before, beforeEach, describe, it } from "node:test";
@@ -132,6 +133,24 @@ describe("making", () => {
 			(value) => value.error === undefined,
 		);
 		assert.deepEqual(echoed, { result: { content: [{ type: "text", text: "made" }] } });
+	});
+
+	it("names a person's own client by its ID, and hands over, sets and reads no secret of it", async () => {
+		await store.setRole({ workspace: h.workspace, party: agents(), role: "admin", source: by, by }, context);
+		const transport = { kind: "http", url: http.url, oauth: { clientId: "app-1", callbackPort: 3118 } };
+		const code = (args: object) => `return await tools.pi__mcp__server__make(${JSON.stringify(args)});`;
+		const made = await script(code({ name: "Own", transport }));
+		assert.equal(typeof made.server, "string", JSON.stringify(made));
+		const read = await readUntil(made.server as string, (value) => value.status === "connected");
+		assert.deepEqual(read.transport, transport);
+		assert.ok(!JSON.stringify(read).toLowerCase().includes("secret"), "not even whether one is set");
+		for (const args of [
+			{ name: "Bad", transport, clientSecret: "x" },
+			{ name: "Bad", transport: { ...transport, oauth: { clientId: "app-1", clientSecret: "x" } } },
+		])
+			assert.notEqual((await script(code(args))).error, undefined, "a make takes no secret");
+		const tools = await script("return { api: String(await api('pi__mcp__server')) };");
+		assert.doesNotMatch(String(tools.api), /clientSecret/, "no tool takes one");
 	});
 });
 

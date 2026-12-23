@@ -222,7 +222,8 @@ or contributor built against the old one is never bound.
 Write rows with the old definition, close the store, open it with the new code, and read them back. Here the notes
 plugin's version 2 adds `pinned` (`evolveTable(RowsV1, (t) => t.add("pinned", bool({ default: false })))`); the notes
 plugin had this test (it is gone, taken over by Markdown documents); one like it type-checks and passes against
-today's API (Pi Roam's own definitions start at version 1 at the first release, so none of its stores has one yet):
+today's API (Pi Roam's own first one: the MCP servers' document at version 2, `plugins/mcp/test/store.test.ts`, "reads
+what version 1 wrote"):
 
 ```ts
 // test/store.test.ts: version 1 writes through an object of the store's own name, so the table is the same one
