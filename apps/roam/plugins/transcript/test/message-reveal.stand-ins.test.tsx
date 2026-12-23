@@ -24,9 +24,6 @@ function scroller() {
 	});
 }
 
-/** Each row's height in `laidOut`. */
-const ROW = 100;
-
 /** jsdom's own `getBoundingClientRect`, put back after each test (`laidOut` replaces it for the rows). */
 const UNLAID = HTMLElement.prototype.getBoundingClientRect;
 afterEach(() => {
@@ -34,17 +31,17 @@ afterEach(() => {
 });
 
 /**
- * Lays `element` (the scroller) out as a browser would, which jsdom doesn't: its rows each `ROW` px high, one below the
+ * Lays `element` (the scroller) out as a browser would, which jsdom doesn't: its rows each `height` px high, one below the
  * other from its content's top, moved by its scroll position. Returns where a row's top lies in the content.
  */
-function laidOut(element: HTMLElement): (row: Element) => number {
+function laidOut(element: HTMLElement, height = 100): (row: Element) => number {
 	const rows = () => [...element.querySelectorAll("[data-selectable] > [data-row-key]")];
-	const top = (row: Element) => rows().indexOf(row) * ROW;
-	Object.defineProperty(element, "scrollHeight", { configurable: true, get: () => rows().length * ROW });
+	const top = (row: Element) => rows().indexOf(row) * height;
+	Object.defineProperty(element, "scrollHeight", { configurable: true, get: () => rows().length * height });
 	HTMLElement.prototype.getBoundingClientRect = function (this: HTMLElement) {
 		if (this === element) return DOMRect.fromRect({ y: 0, width: this.clientWidth, height: this.clientHeight });
 		if (this.parentElement?.parentElement !== element) return UNLAID.call(this);
-		return DOMRect.fromRect({ y: top(this) - element.scrollTop, width: element.clientWidth, height: ROW });
+		return DOMRect.fromRect({ y: top(this) - element.scrollTop, width: element.clientWidth, height });
 	};
 	return top;
 }
@@ -336,18 +333,20 @@ for (const input of ["a wheel", "a key"] as const)
 			}
 			w.page.render(<AddressedTranscript />);
 			const element = await scroller();
-			laidOut(element);
+			// Even the short live tail must overflow the 800px viewport. PageUp moves up from its end, not past it
+			// (jsdom accepts an impossible scrollTop, which the list would pin back to the end at rest).
+			laidOut(element, 2000);
 			navigate("/-/message");
 			await w.page.screen.findByText("Finding message…");
+			await waitFor(() => assert.ok(element.scrollTop > 900));
 			if (input === "a wheel") fireEvent.wheel(element, { deltaY: -120 });
 			else fireEvent.keyDown(element, { key: "PageUp" });
 			// 900 px into the rows.
 			element.scrollTop = 900;
 			fireEvent.scroll(element);
 			pending.resolve();
-			await waitFor(() => assert.ok(document.querySelector(`[data-reveal-entry="${target}"]`)));
-			// A reveal would steer in the next frames: the message takes no position.
-			for (let i = 0; i < 3; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+			// Once the list has laid the message out, an uninterrupted reveal would have steered to it.
+			await waitFor(() => assert.ok(element.querySelector(`[data-reveal-entry="${target}"][data-seen]`)));
 			assert.equal(element.scrollTop, 900, "where the reader scrolled it");
 		} finally {
 			pending.resolve();

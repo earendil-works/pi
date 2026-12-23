@@ -67,6 +67,8 @@ describe("mentions", { skip: BROWSER_SKIP }, () => {
 				await w.show();
 				await browser.type("[data-message]", "@zz");
 				await browser.wait(`window.probeSearches?.zz !== undefined`);
+				// The search can start before Elanor shows the popup and gives it the prompt's keys.
+				await w.world.shows("[data-message][data-popup-open]");
 				await browser.escape();
 				await browser.wait(`window.probeSearches.zz.aborted === true`);
 				assert.equal(await w.world.gone("[data-suggestions]"), true);
