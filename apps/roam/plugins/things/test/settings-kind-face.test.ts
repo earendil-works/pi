@@ -1,7 +1,7 @@
 // A place's Settings face hosted (`workspace-settings.tsx`, target §20 "A place's Settings") in a browser, on the real
 // store, for the owner: Inherit things switched off leaves out the rows from above (the World's rule), and on again
-// brings them back. What a face shows by its kind and its host, Inherit things' place in it and the way up: on page
-// stand-ins (`settings-kind-face.stand-ins.test.tsx`, ERNDL-1768). Skipped without `PI_ROAM_BROWSER_TESTS=1` and
+// brings them back. What a face shows by its kind and its host, Inherit things' place in it and the way up: in
+// a component test (`settings-kind-face.component.test.tsx`, ERNDL-1768). Skipped without `PI_ROAM_BROWSER_TESTS=1` and
 // `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
