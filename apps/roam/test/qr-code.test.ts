@@ -1,12 +1,12 @@
-// The invite link's QR code (`qr-code.ts`): the smallest version the text's bytes fit, at each edge where the version
-// grows (version 1's 14 bytes, the length field widening at version 10, two-byte characters, version 40's 2331 bytes),
-// a text too long refused; the fixed patterns a reader finds first (three finders, the timing lines, the dark module,
-// two equal copies of the format naming level M) at the smallest, a middle and the largest version; and one short link
-// pinned module by module, a code macOS's own QR reader (CoreImage) decodes back to that link.
+// A link's QR code (`src/api/v1/shared/qr-code.ts`): the smallest version the text's bytes fit, at each edge where the
+// version grows (version 1's 14 bytes, the length field widening at version 10, two-byte characters, version 40's 2331
+// bytes), a text too long refused; the fixed patterns a reader finds first (three finders, the timing lines, the dark
+// module, two equal copies of the format naming level M) at the smallest, a middle and the largest version; and one
+// short link pinned module by module, a code macOS's own QR reader (CoreImage) decodes back to that link.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { qrCode } from "../qr-code.ts";
+import { qrCode } from "../src/api/v1/shared/qr-code.ts";
 
 /** A code's modules as rows of `#` (dark) and `.` (light). */
 function picture(modules: readonly boolean[][]): string[] {

@@ -2,8 +2,8 @@
 // a dark code on a light ground), in its quiet zone of 4 modules; `label` names it for a screen reader. The invite
 // sheet shows its link with it.
 
+import { qrCode } from "@earendil-works/pi-roam/v1/web/kit";
 import { useMemo } from "react";
-import { qrCode } from "./qr-code.ts";
 import styles from "./qr-image.module.css";
 
 /** `QrCode`'s implementation (see the file's head). */

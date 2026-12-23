@@ -1,6 +1,7 @@
-// A QR code for a text (ISO/IEC 18004), so a phone can scan an invite link: byte mode, error correction level M (a
-// fifth of the code may be damaged), the smallest of the 40 versions the text fits, and the mask with the least
-// penalty. No library: the steps follow Nayuki's reference generator (https://www.nayuki.io/page/qr-code-generator-library).
+// A QR code for a text (ISO/IEC 18004), so a phone can scan a link (an invite's, a sign-in's, the Pi's address): byte
+// mode, error correction level M (a fifth of the code may be damaged), the smallest of the 40 versions the text fits,
+// and the mask with the least penalty. No library: the steps follow Nayuki's reference generator
+// (https://www.nayuki.io/page/qr-code-generator-library).
 
 /** The code's modules, row by row, `true` for dark; without the quiet zone (4 light modules) around it. */
 export function qrCode({ text }: { readonly text: string }): boolean[][] {

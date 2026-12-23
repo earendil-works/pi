@@ -115,6 +115,8 @@ export { type Move, type MoveRead, useMove, useMoveRead } from "../../things/use
 export { useOpensWith } from "../../things/use-opens-with.ts";
 export { useOpenThing } from "../../things/use-view-order.ts";
 export { useDrawingApp } from "../../things/view-host.ts";
+// The QR code of a link: the things plugin draws it on the page, the base in a terminal (`src/terminal-qr.ts`).
+export { qrCode } from "./shared/qr-code.ts";
 export {
 	CommandScopeMark,
 	CommandScopeProvider,
