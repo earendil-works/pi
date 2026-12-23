@@ -185,7 +185,14 @@ const pagePool =
 		? fileJobs(pageFiles, secondsOf)
 		: groupJobs(pageFiles, secondsOf, concurrency.groups);
 const each = values.ungrouped || values.serial ? 0 : Number(values["component-seconds"]);
-const componentPool = componentJobs(browserTests ? selectComponentFiles() : componentFiles, secondsOf, pluginsOf, each);
+if (!Number.isFinite(each) || each < 0 || values["component-seconds"].trim() === "") {
+	console.error(
+		`Pi Roam tests: --component-seconds takes seconds (0: a file each), not ${values["component-seconds"]}`,
+	);
+	process.exit(2);
+}
+const componentRun = browserTests ? selectComponentFiles() : componentFiles;
+const componentPool = componentJobs(componentRun, secondsOf, pluginsOf, each);
 const pool = longestFirst([
 	...componentPool,
 	...fileJobs(browserTests ? files : [...files, ...browserFiles], secondsOf, slow, heavyTests),
@@ -197,6 +204,18 @@ const pool = longestFirst([
 	...fileJobs(browserRun, secondsOf, slow, heavyTests).map((job) => ({ ...job, browser: true as const })),
 	...pagePool,
 ]);
+// Whatever a plan does with them, each file is in a job, or the run says so: one it left out would pass unseen.
+const planned = new Set([...pool, ...slowPool].flatMap((job) => job.files));
+const unplanned = fileNames([...files, ...browserFiles, ...pageFiles, ...componentRun]).filter(
+	(file) => !planned.has(file),
+);
+if (
+	unplanned.length > 0 ||
+	(positionals.length > 0 && values.shard === undefined && !values.changed && planned.size === 0)
+) {
+	console.error(`Pi Roam tests: no job runs ${unplanned.length > 0 ? unplanned.join(", ") : positionals.join(", ")}`);
+	process.exit(2);
+}
 /** How many jobs a file runs as when it is more than one (its slow cases and the rest): recorded once all passed. */
 const partCounts = new Map<string, number>();
 for (const job of [...pool, ...slowPool]) {

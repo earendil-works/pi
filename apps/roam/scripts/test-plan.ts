@@ -218,28 +218,29 @@ export function componentJobs(
 		.sort((a, b) => (a.plugins === b.plugins ? compare(a.file, b.file) : compare(a.plugins, b.plugins)));
 	const whole = ordered.reduce((sum, { seconds }) => sum + seconds, 0);
 	const share = most === 0 ? 0 : whole / Math.ceil(whole / most);
-	const groups: { files: string[]; seconds: number }[] = [];
+	const groups: { readonly files: string[]; seconds: number }[] = [];
 	let before = 0;
+	let last = -1;
 	for (const { file, seconds } of ordered) {
 		// By where its middle falls in the whole: the groups come out about as long as each other.
-		const at = share === 0 ? groups.length : Math.floor((before + seconds / 2) / share);
-		groups[at] ??= { files: [], seconds: 0 };
-		groups[at].files.push(file);
-		groups[at].seconds += seconds;
+		const at = share === 0 ? last + 1 : Math.floor((before + seconds / 2) / share);
+		if (at !== last) groups.push({ files: [], seconds: 0 });
+		const group = groups.at(-1)!;
+		group.files.push(file);
+		group.seconds += seconds;
 		before += seconds;
+		last = at;
 	}
 	return longestFirst(
-		groups
-			.filter((group) => group !== undefined)
-			.map((group, i) => ({
-				name: `components-${i + 1}`,
-				files: group.files,
-				args: [],
-				group: "components" as const,
-				seconds: group.seconds,
-				heavy: false,
-				browser: true as const,
-			})),
+		groups.map((group, i) => ({
+			name: `components-${i + 1}`,
+			files: group.files,
+			args: [],
+			group: "components" as const,
+			seconds: group.seconds,
+			heavy: false,
+			browser: true as const,
+		})),
 	);
 }
 

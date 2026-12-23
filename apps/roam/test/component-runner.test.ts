@@ -44,6 +44,14 @@ describe("the runner on component tests", () => {
 		assert.match(output, /ℹ pass 0\nℹ fail 0/);
 	});
 
+	it("refuses a group's seconds that are none, running nothing", async (t) => {
+		for (const bad of ["bad", "-1", "Infinity", "''"]) {
+			const { code, output } = await run(`npm test -- ${ONE} --component-seconds=${bad}`, {}, t.signal);
+			assert.equal(code, 1, output);
+			assert.match(output, /--component-seconds takes seconds/);
+		}
+	});
+
 	it("runs them in one process and records each one's seconds", { skip: BROWSER_SKIP }, async (t) => {
 		const timings = join(folder, "timings.json");
 		const { code, output } = await run(`npm test -- ${ONE} ${TWO} --record --timings ${timings}`, {}, t.signal);

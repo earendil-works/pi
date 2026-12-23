@@ -143,13 +143,15 @@ class Closers {
 }
 
 let open: { close(): Promise<void> } | undefined;
+let opened = false;
 
 /**
- * The case's page; the one before it closed (each case has one). It closes as the case ends, and what it reported fails
- * the case, unless `expectErrors` says why it does.
+ * The case's page: one a case, as what its document reports, and whether that is expected, is that page's. It closes as
+ * the case ends, and what it reported fails the case, unless `expectErrors` says why it does.
  */
 export async function componentPage(options: ComponentPageOptions = {}): Promise<ComponentPage> {
-	await closePage();
+	if (opened) throw new Error("componentPage: a case has one page: make another case, or render() something else");
+	opened = true;
 	if (options.expectErrors !== undefined) expectReports();
 	const closers = new Closers();
 	open = {

@@ -178,6 +178,11 @@ describe("what a case leaves under way", () => {
 		console.error("expected");
 		void Promise.resolve().then(() => assert.fail("no expected error"));
 	});
+	it("red by a second page, whatever either expects", async () => {
+		await componentPage({ builtIns: [] });
+		await closePage();
+		await componentPage({ builtIns: [], expectErrors: "the second's alone" });
+	});
 	it("green with an error it expects", async () => {
 		await componentPage({ builtIns: [], expectErrors: "this case's" });
 		console.error("expected");

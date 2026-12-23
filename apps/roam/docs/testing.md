@@ -642,6 +642,10 @@ The Chromium is `CHROMIUM_BIN`, else one on the `PATH`, else the newest one Play
   fails if it landed on something else; `click(element, "middle")` presses another button. A drag is made by hand:
   `mouse.move(element)`, `mouse.down()`, `mouse.move({ x, y })`, `mouse.up()`. Boxes are real, so take points from
   `getBoundingClientRect()`; fake none. What shows under the pointer only is hovered first: `hover(element)`.
+- **Assert around the act:** where it needs a step before it (a hover, a scroll), assert after that step that what the act
+  is about is as it was; check that something is absent only after something that shows the render is done; in a drag,
+  assert before the release that nothing was handed over yet.
+- **One page a case:** a second `componentPage()` is refused.
 - **What fails a case besides its assertions:** an error its page or its server reports, at any time until it ends
   (`expectErrors` says why a case causes some; an assertion never counts as expected); a wait, a press or a call into the
   test process still under way as its body or its last hook ends; a timer or a frame the test file's own code asked for

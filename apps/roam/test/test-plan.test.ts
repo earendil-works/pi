@@ -165,6 +165,15 @@ describe("the component tests' jobs", () => {
 		);
 	});
 
+	it("hold every file, whatever the seconds: tiny budgets, a file of no time, one longer than its share", () => {
+		const uneven = (file: string) => [0, 0, 500, 1, 0, 90, 2, 0, 30][files.indexOf(file)]!;
+		for (const most of [0, 1e-9, 1, 60, 1e9])
+			for (const seconds of [uneven, () => 0, () => 7]) {
+				const jobs = componentJobs(files, seconds, plugins, most);
+				assert.deepEqual(jobs.flatMap((job) => job.files).sort(), files, `${most}`);
+			}
+	});
+
 	it("say each file's seconds in their log, the process's start shared", () => {
 		const log = [
 			"▶ plugins/a/test/a.test.tsx",
