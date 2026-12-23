@@ -1,4 +1,5 @@
-// Deploy fix at its main conversation in Chromium, its real worker writing the messages the browser cases put there (page-world.ts).
+// Deploy fix at its main conversation in Chromium: codingPage opens it, the transcript-answer writer puts the
+// messages there through its real worker.
 
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey, InputAuthor } from "@earendil-works/pi-roam/v1/harness";
