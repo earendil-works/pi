@@ -36,7 +36,7 @@ import { setReportSink } from "../api/v1/shared/report-sink.ts";
 import { CodeTokenizerContext } from "../api/v1/web/code-colors.ts";
 import { PageCommandScope } from "../api/v1/web/command-scope.ts";
 import { RemountAtApplies } from "../api/v1/web/remount.ts";
-import { startPageHistory } from "../api/v1/web/route.ts";
+import { resetFocusOnRemount, startPageHistory } from "../api/v1/web/route.ts";
 import {
 	forgetSignIn,
 	HEAD_SIGNED_OUT,
@@ -206,10 +206,12 @@ function start(token: string): void {
 			reports.started(started);
 			quiet.started(started);
 			host.resolve(started);
-			// An apply's end on this page (its revision settled after applying): its errors' keys start over.
+			// An apply's end on this page: its errors' keys and focus start over before the new root mounts.
 			const reloads = reloadState(started);
 			reloads.subscribe(() => {
-				if (!reloads.read().applying) ERRORS.scriptsChanged();
+				if (reloads.read().applying) return;
+				ERRORS.scriptsChanged();
+				resetFocusOnRemount();
 			});
 			show(
 				<HostProvider host={started}>

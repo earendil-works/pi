@@ -3,7 +3,7 @@
 // that ended. In a session of the coding app (Deploy fix, 20 questions answered, the transcript scrolled up, a draft in
 // the composer): the page is drawn anew (the composer is another node), the transcript, the rail and the composer drawn
 // in every frame of the apply (no loading between: the held references are taken again in the remount's commit), the
-// draft back, the row at the transcript's top back at its offset; after a second apply the first generation is gone,
+// draft and focus back, the row at the transcript's top back at its offset; after a second apply generation 0 is gone,
 // though the plugin's attacher reports to the composer, which without the remount keeps it for the page's life. On a
 // tall workspace view: the main area's position back after the apply, its rows drawn in every frame. Each generation's
 // script carries a token in its scope held by a weak reference (`window.remountTokens`). Skipped without
@@ -167,6 +167,11 @@ describe("the page mounted anew at a plugin apply's end", { skip: BROWSER_SKIP }
 				await browser.evaluate(`document.querySelector("${FIELD}").textContent.includes("half a thought")`),
 				true,
 				"the draft back",
+			);
+			assert.equal(
+				await browser.evaluate(`document.activeElement === document.querySelector("${FIELD}")`),
+				true,
+				"the new composer takes focus after the apply",
 			);
 			await apply(w.page, 2);
 			await browser.wait(`document.querySelector("${COMPOSER} ${FIELD}") !== null`);
