@@ -23,12 +23,10 @@ export {
 export {
 	McpOAuthAuthorizationRequiredError,
 	McpRefreshLockBusyError,
-	OAuthClientRejectedError,
 	OAuthError,
 	OAuthInsecureEndpointError,
 	OAuthIssuerMismatchError,
 	OAuthRegistrationError,
-	OAuthRegistrationUnsupportedError,
 } from "./errors.ts";
 export {
 	type AddClientAuthentication,

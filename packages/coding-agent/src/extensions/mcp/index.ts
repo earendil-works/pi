@@ -927,9 +927,6 @@ export function createMcpExtension(options: McpExtensionOptions = {}): Extension
 				if (state === "failed" || state === "disconnected" || state === "connected" || state === "needs-auth") {
 					items.push({ value: "reconnect", label: "Reconnect" });
 				}
-				// A configured client the server rejected fails the connection; signing in again may be the way out.
-				if (state === "failed" && connection?.oauthUrl)
-					items.push({ value: "signin", label: "Sign in", description: "opens the browser" });
 				if (state === "connected" && connection?.oauthUrl) {
 					items.push({ value: "signout", label: "Sign out", description: "deletes the stored credentials" });
 				}

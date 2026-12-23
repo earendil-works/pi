@@ -34,11 +34,8 @@ const PI_DOCUMENTS: McpClientMetadataDocuments = {
 /** How Pi names itself as an OAuth client, the same at a sign-in and at a refresh. */
 export const PI_CLIENT = { clientName: "Pi", clientMetadataDocuments: PI_DOCUMENTS } as const;
 
-/**
- * A finished sign-in's credential: the address it signed in at, the person's own client ID it signed in with (`""`: as
- * Pi) and pi-mcp's OAuth state there.
- */
-export type McpCredential = { readonly url: string; readonly clientId: string; readonly state: McpOAuthState };
+/** A finished sign-in's credential: the address it signed in at and pi-mcp's OAuth state there. */
+export type McpCredential = { readonly url: string; readonly state: McpOAuthState };
 
 /**
  * What a file server's sign-in is for, as the MCP files thing's `startSignIn` named it (`CredentialFlow.run`'s

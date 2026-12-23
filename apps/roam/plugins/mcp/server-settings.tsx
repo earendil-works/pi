@@ -1,11 +1,9 @@
-// MCP server Settings: status, tools, connection actions and configuration (`configuration-editor.tsx`); on top, for a
-// service that takes only the person's own app, the walkthrough to its sign-in (`service-setup.tsx`), as the fields
-// stand. A config file fixes the transport but leaves the own app's secret, the alias, sign-in and Reconnect available.
-// A managed server instead uses its source's address and sign-in, with a link to Radius Settings when the reader can
-// open it.
+// MCP server Settings: status, tools, connection actions and configuration. One Save writes the alias and transport.
+// A config file fixes the transport but leaves the alias, sign-in and Reconnect available. A managed server instead
+// uses its source's address and sign-in, with a link to Radius Settings when the reader can open it.
 
-import { Chip, CodeSnippet, CopyButton, Notice, Stack, Text } from "@earendil-works/elanor-react";
-import { type Context, PI_WORKSPACE, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { Button, Chip, CodeSnippet, CopyButton, Form, Notice, Stack, Text } from "@earendil-works/elanor-react";
+import { type Context, type KeptFrom, PI_WORKSPACE, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import type { AttemptId } from "@earendil-works/pi-roam/v1/auth";
 import { RadiusAccount, messages as radiusMessages } from "@earendil-works/pi-roam/v1/radius";
 import {
@@ -13,6 +11,7 @@ import {
 	type Action,
 	ActionRow,
 	ErrorLine,
+	InputRow,
 	LogoutIcon,
 	PlugConnectIcon,
 	RefreshIcon,
@@ -31,17 +30,14 @@ import {
 	useWorkspace,
 	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
-import { memo, useCallback, useId, useState } from "react";
-import { ConfigurationEditor } from "./configuration-editor.tsx";
-import type { McpServerId, McpServerKind, McpStatus, McpTool, McpTransport, McpTransportInput } from "./contract.ts";
+import { memo, useCallback, useMemo, useState } from "react";
+import type { McpServerId, McpServerKind, McpStatus, McpTool, McpTransport } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { asksSignIn, MCP_FLOW, needsApp, sameApp, sameTransport, statusProblem } from "./own.ts";
+import { asksSignIn, MCP_FLOW, sameTransport, statusProblem } from "./own.ts";
 import styles from "./server-settings.module.css";
-import { ServiceSetup, ServiceSignIn, type SetupEnd, type SetupSave } from "./service-setup.tsx";
-import { serviceOf } from "./services.ts";
 import { type SignInAsk, SignInRow } from "./sign-in-row.tsx";
-import { checkedTransport, draftOf, nameOf, serviceOfDraft, type TransportDraft } from "./transport-draft.ts";
-import { TransportRows } from "./transport-fields.tsx";
+import { checkedTransport, draftOf, nameOf } from "./transport-draft.ts";
+import { TransportFields, TransportRows } from "./transport-fields.tsx";
 
 /** The status line under the server's name: see the file's head. */
 export function McpServerStatus({ held }: ThingSettingsProps<typeof McpServerKind>) {
@@ -92,57 +88,15 @@ export function McpServerSettings({ thing, held, readOnly, kept }: ThingSettings
 	const editing = held.can.edit;
 	const transport = useWatch(editing?.transport);
 	const signedIn = useWatch(editing?.signedIn);
-	const secretSet = useWatch(editing?.clientSecretSet) === true;
 	const edit = readOnly ? undefined : editing;
 	const connection = useAction(edit);
 	const saving = useAction(edit);
-	// The transport typed and not saved yet (`undefined`: none, the saved one is followed).
-	const [edited, setEdited] = useState<TransportDraft>();
-	const form = useId();
-	// Whether the whole walkthrough shows, and what the person's own last save wrote (see `needed` below).
-	const [walking, setWalking] = useState(false);
-	const [ownSave, setOwnSave] = useState<McpTransportInput>();
 	if (status === undefined || tools === undefined || alias === undefined) return null;
 	const configuration = source === null ? (transport ?? null) : null;
 	const signIn: SignInAsk =
-		configuration?.kind !== "http" || needsApp(configuration)
-			? "none"
-			: asksSignIn(status)
-				? "ask"
-				: signedIn === true
-					? "again"
-					: "none";
-	const draft = configuration === null ? undefined : (edited ?? draftOf(configuration));
-	const service = edit === undefined || draft === undefined ? undefined : serviceOfDraft(draft);
-	// The whole walkthrough shows where the saved server is no such service's yet, or names no app; then it stays
-	// until the person's own save (`ownSave`, what it wrote) or a connection, so nothing moves under her as others save.
-	const needed =
-		service !== undefined &&
-		configuration !== null &&
-		(configuration.kind !== "http" || serviceOf(configuration.url) !== service || needsApp(configuration));
-	const ended =
-		status.kind === "connected" ||
-		(ownSave !== undefined && configuration !== null && sameApp(ownSave, configuration));
-	if (needed !== walking && (needed || ended)) setWalking(needed);
-	const whole = service !== undefined && (needed || (kept === null && walking && !ended));
-	const end =
-		service === undefined || configuration === null || draft === undefined
-			? undefined
-			: endOf(configuration, draft, status, whole, { form, pending: saving.pending });
-	const clientIdAbove = whole && kept === null;
+		configuration?.kind !== "http" ? "none" : asksSignIn(status) ? "ask" : signedIn === true ? "again" : "none";
 	return (
 		<Stack align="stretch" data-mcp-settings gap="small">
-			{service === undefined || end === undefined || draft === undefined ? null : !whole ? (
-				<ServiceSignIn end={end} service={service} />
-			) : kept !== null ? (
-				<ServiceSetup end={{ kind: "file", kept }} service={service} />
-			) : (
-				<ServiceSetup
-					clientId={{ value: draft.clientId, onChange: (clientId) => setEdited({ ...draft, clientId }) }}
-					end={end}
-					service={service}
-				/>
-			)}
 			<RowList>
 				<ValueRow
 					data={{ "data-mcp-tools-open": "" }}
@@ -165,7 +119,6 @@ export function McpServerSettings({ thing, held, readOnly, kept }: ThingSettings
 					action={connection}
 					disabled={saving.pending}
 					edit={edit}
-					signedIn={configuration?.kind === "http" && signedIn === true}
 					signIn={signIn}
 					thing={thing}
 					transport={configuration}
@@ -176,16 +129,7 @@ export function McpServerSettings({ thing, held, readOnly, kept }: ThingSettings
 					<RowHeading>{t("configuration")}</RowHeading>
 					{edit === undefined ? (
 						<>
-							<TransportRows
-								secret={
-									<ValueRow
-										data={{ "data-mcp-client-secret": "" }}
-										label={t("clientSecret")}
-										value={t(secretSet ? "clientSecretSet" : "clientSecretNotSet")}
-									/>
-								}
-								transport={configuration}
-							/>
+							<TransportRows transport={configuration} />
 							<RowList>
 								<ValueRow
 									data={{ "data-mcp-alias": "" }}
@@ -200,13 +144,7 @@ export function McpServerSettings({ thing, held, readOnly, kept }: ThingSettings
 							alias={alias}
 							disabled={connection.pending}
 							edit={edit}
-							clientIdAbove={clientIdAbove}
-							edited={edited}
-							form={form}
 							kept={kept}
-							onEdit={setEdited}
-							onSaved={setOwnSave}
-							secretSet={secretSet}
 							transport={configuration}
 						/>
 					)}
@@ -224,27 +162,6 @@ export function McpServerSettings({ thing, held, readOnly, kept }: ThingSettings
 			) : null}
 		</Stack>
 	);
-}
-
-/**
- * What is left to a service's sign-in, for a server saved as `saved` with its fields as `draft` and its connection as
- * `status` (`undefined`: nothing). While the walkthrough shows `whole`, it always ends in something.
- */
-function endOf(
-	saved: McpTransport,
-	draft: TransportDraft,
-	status: McpStatus,
-	whole: boolean,
-	form: Pick<SetupSave, "form" | "pending">,
-): Extract<SetupEnd, { readonly kind: "save" | "signIn" }> | undefined {
-	const checked = checkedTransport(draft);
-	const same = checked.kind === "ready" && sameTransport(checked.transport, saved);
-	const signIn = whole || asksSignIn(status);
-	if (same || (checked.kind === "missing" && !whole)) return signIn ? { kind: "signIn" } : undefined;
-	// Another port alone asks nobody to sign in.
-	return signIn || (checked.kind === "ready" && !sameApp(checked.transport, saved))
-		? { kind: "save", ...form, disabled: checked.kind === "missing" }
-		: undefined;
 }
 
 /** A shared server can be visible outside Global. Only list accounts for readers present there. */
@@ -308,12 +225,98 @@ export function ConnectionNotice({ status }: { readonly status: McpStatus }) {
 /** The server as Edit gives it. */
 type Edit = Access<typeof McpServerKind.contract, "edit">;
 
-/** Actions on the saved connection, shown alongside its status; `signedIn`: a sign-in is kept, whatever the status. */
+/**
+ * The transport (read only for one `kept` from a file) and alias share one save action.
+ */
+function ConfigurationEditor({
+	action,
+	disabled,
+	edit,
+	transport,
+	alias,
+	kept,
+}: {
+	readonly action: Action;
+	readonly disabled: boolean;
+	readonly edit: Edit;
+	readonly transport: McpTransport;
+	readonly alias: string;
+	readonly kept: KeptFrom | null;
+}) {
+	const { t } = useMessages(messages);
+	// Follow the saved transport while there is no draft.
+	const [editedTransport, setEditedTransport] = useState<ReturnType<typeof draftOf>>();
+	const [editedAlias, setEditedAlias] = useState<string>();
+	const [showTransportError, setShowTransportError] = useState(false);
+	const saved = useMemo(() => draftOf(transport), [transport]);
+	const draft = editedTransport ?? saved;
+	const checked = useMemo(() => checkedTransport(draft), [draft]);
+	const nextAlias = editedAlias?.trim();
+	const aliasChanged = nextAlias !== undefined && nextAlias !== alias;
+	const transportChanged =
+		kept === null &&
+		editedTransport !== undefined &&
+		(checked.kind === "missing" || !sameTransport(checked.transport, transport));
+	const changed = aliasChanged || transportChanged;
+	const save = async () => {
+		if (!changed || disabled || action.pending) return;
+		if (transportChanged && checked.kind === "missing") {
+			setShowTransportError(true);
+			return;
+		}
+		setShowTransportError(false);
+		await action.run(async (ctx) => {
+			// Changing the transport can reconnect the server. Write the alias first and clear each draft only on success.
+			if (aliasChanged) {
+				await edit.setAlias({ alias: nextAlias }, ctx);
+				setEditedAlias((now) => (now === editedAlias ? undefined : now));
+			}
+			if (transportChanged && checked.kind === "ready") {
+				await edit.setTransport({ transport: checked.transport }, ctx);
+				setEditedTransport((now) => (now === editedTransport ? undefined : now));
+			}
+		});
+	};
+	return (
+		<Form aria-label={t("configuration")} onFormSubmit={() => void save()}>
+			<Stack align="stretch" gap="small">
+				{kept === null ? (
+					<>
+						<TransportFields onChange={setEditedTransport} value={draft} />
+						<ErrorLine text={showTransportError && checked.kind === "missing" ? t(checked.key) : undefined} />
+					</>
+				) : (
+					// Read only: the Settings face's kept line says where it is set.
+					<div data-mcp-kept={kept.layer}>
+						<TransportRows transport={transport} />
+					</div>
+				)}
+				<RowList>
+					<InputRow
+						data={{ "data-mcp-alias": "" }}
+						label={t("alias")}
+						onChange={setEditedAlias}
+						placeholder={t("aliasPlaceholder")}
+						value={editedAlias ?? alias}
+					/>
+				</RowList>
+				<RowNote>{t("aliasLine")}</RowNote>
+				<ErrorLine text={action.error} />
+				<Stack align="end">
+					<Button data-mcp-save disabled={!changed || disabled} pending={action.pending} type="submit">
+						{t("save")}
+					</Button>
+				</Stack>
+			</Stack>
+		</Form>
+	);
+}
+
+/** Actions on the saved connection, shown alongside its status. */
 function ConnectionActions({
 	action,
 	disabled,
 	edit,
-	signedIn,
 	signIn,
 	thing,
 	transport,
@@ -321,7 +324,6 @@ function ConnectionActions({
 	readonly action: Action;
 	readonly disabled: boolean;
 	readonly edit: Edit;
-	readonly signedIn: boolean;
 	readonly signIn: SignInAsk;
 	readonly thing: McpServerId;
 	readonly transport: McpTransport | null;
@@ -333,7 +335,7 @@ function ConnectionActions({
 				<SignIn edit={edit} signIn={signIn} thing={thing} transport={transport} />
 			)}
 			<RowList>
-				{signedIn ? (
+				{signIn === "again" ? (
 					<ActionRow
 						data={{ "data-mcp-sign-out": "" }}
 						disabled={disabled || action.pending}
@@ -375,7 +377,6 @@ function SignIn({
 			flow={MCP_FLOW}
 			name={nameOf(transport)}
 			of={edit}
-			ownApp={transport.oauth !== undefined}
 			signIn={signIn}
 			start={start}
 			thing={thing}

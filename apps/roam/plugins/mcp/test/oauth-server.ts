@@ -1,14 +1,11 @@
 // The fake MCP server over HTTP that asks for a sign-in (`fake-tools.ts` says what it answers), with its own OAuth
 // authorization server at the same origin, on a port of 127.0.0.1: protected resource and authorization server
-// metadata, dynamic client registration, an authorization that redirects at once (no person at a page), exact redirect
-// URI and PKCE checks, and rotating refresh tokens (each used once). `/mcp` answers only a request carrying an access
-// token it issued and has not let run out (`expire`), else 401 with its resource metadata's address. `refuseRefresh`
-// answers every refresh with `invalid_grant`, as a revoked grant, or another code. With `metadataAt` its resource
+// metadata, dynamic client registration, an authorization that redirects at once (no person at a page), exact
+// redirect URI and PKCE checks, and rotating refresh tokens (each used once). `/mcp` answers only a request carrying
+// an access token it issued and has not let run out (`expire`), else 401 with its resource metadata's address.
+// `refuseRefresh` answers every refresh with `invalid_grant`, as a revoked grant. With `metadataAt` its resource
 // metadata is only at that path, which its 401 names (`resource_metadata`). `rejectHttpsRegistration` models a
-// provider that requires a loopback return. With `app` it registers no client dynamically (Slack's way): only that
-// app, registered beforehand with its return address, signs in, authenticating with its secret if it has one at every
-// token request (`tokenRequests` says who asked); `leakRefresh` answers a refresh with an error echoing what it was
-// sent. `browse` follows the authorization address up to the redirect.
+// provider that requires a loopback return. `browse` follows the authorization address up to the redirect.
 
 import { createHash } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
@@ -25,68 +22,19 @@ export type OAuthMcp = {
 	refreshes(): number;
 	/** The access tokens it issued run out: the next request is refused. */
 	expire(): void;
-	/** Every refresh is refused from now, with `code` (`codes.refresh` unless given) and HTTP `status` (400). */
-	refuseRefresh(code?: string, status?: number): void;
-	/** Refreshes are granted again. */
-	allowRefresh(): void;
-	/** Every refresh is refused from now with a description repeating the request's secrets. */
-	leakRefresh(): void;
-	/** The token requests received, in order: their grant, and the client ID and secret (`""`: none) they came with. */
-	tokenRequests(): readonly TokenRequest[];
-	/** The redirect URIs of the authorizations asked, in order. */
-	redirects(): readonly string[];
-	/** The scopes of the authorizations asked, in order (`""`: none named). */
-	scopes(): readonly string[];
-	/** The app's secret is `secret` from now. */
-	rotateSecret(secret: string): void;
+	/** Every refresh is refused from now. */
+	refuseRefresh(): void;
 	close(): Promise<void>;
 };
 
-/** A token request as the server got it (see `OAuthMcp.tokenRequests`). */
-export type TokenRequest = { readonly grant: string; readonly client: string; readonly secret: string };
-
-/**
- * An app registered beforehand: its client ID, secret and return address (one without a port takes any port, without a
- * path any).
- */
-export type RegisteredApp = { readonly clientId: string; readonly secret?: string; readonly redirect: string };
-
 /** Starts the fake server. */
 export async function oauthMcp(
-	options: {
-		readonly metadataAt?: string;
-		readonly rejectHttpsRegistration?: true;
-		readonly app?: RegisteredApp;
-		/** How clients authenticate at its token endpoint, as advertised (Slack: `client_secret_post` alone). */
-		readonly authMethods?: readonly string[];
-		/** Its codes for a refused client and a refused refresh (OAuth's unless given). */
-		readonly codes?: { readonly client: string; readonly refresh: string };
-		/** The scopes its resource metadata lists (`supported`) and its 401 asks for (`challenged`). */
-		readonly scopes?: { readonly supported: readonly string[]; readonly challenged: string };
-	} = {},
+	options: { readonly metadataAt?: string; readonly rejectHttpsRegistration?: true } = {},
 ): Promise<OAuthMcp> {
-	const { app } = options;
-	let appSecret = app?.secret;
-	let leaking = false;
-	const tokenRequests: TokenRequest[] = [];
-	const redirects: string[] = [];
-	const scopes: string[] = [];
-	/** Whether client `client` registered return address `redirect`. */
-	const registered = (client: string, redirect: string): boolean => {
-		if (app === undefined) return clients.get(client)?.has(redirect) === true;
-		if (client !== app.clientId) return false;
-		const asked = new URL(redirect);
-		const saved = new URL(app.redirect);
-		if (saved.port === "") asked.port = "";
-		// Without a path either, any (Slack's rule).
-		if (saved.pathname === "/") asked.pathname = "/";
-		return asked.href === saved.href;
-	};
 	const metadataPath = options.metadataAt ?? "/.well-known/oauth-protected-resource/mcp";
 	const state: FakeState = { tools: FIRST_TOOLS };
 	const access = new Set<string>();
-	/** The refresh tokens, each the client's it was issued to. */
-	const refresh = new Map<string, string>();
+	const refresh = new Set<string>();
 	const clients = new Map<string, ReadonlySet<string>>();
 	const codes = new Map<string, { client: string; redirect: string; challenge: string }>();
 	let registrationRequests = 0;
@@ -94,42 +42,31 @@ export async function oauthMcp(
 	let exchanges = 0;
 	let refreshes = 0;
 	let issued = 0;
-	let refusing: { readonly code: string; readonly status: number } | undefined;
+	let refusing = false;
 	let origin = "";
-	const issue = (client: string) => {
+	const issue = () => {
 		issued++;
 		access.add(`access-${issued}`);
-		refresh.set(`refresh-${issued}`, client);
-		return {
-			access_token: `access-${issued}`,
-			refresh_token: `refresh-${issued}`,
-			token_type: "Bearer",
-		};
+		refresh.add(`refresh-${issued}`);
+		return { access_token: `access-${issued}`, refresh_token: `refresh-${issued}`, token_type: "Bearer" };
 	};
 	const answer = async (request: IncomingMessage, response: ServerResponse) => {
 		const url = new URL(request.url ?? "/", origin);
 		switch (url.pathname) {
 			case metadataPath:
-				return json(response, 200, {
-					resource: `${origin}/mcp`,
-					authorization_servers: [origin],
-					...(options.scopes === undefined ? {} : { scopes_supported: options.scopes.supported }),
-				});
+				return json(response, 200, { resource: `${origin}/mcp`, authorization_servers: [origin] });
 			case "/.well-known/oauth-authorization-server":
 				return json(response, 200, {
 					issuer: origin,
 					authorization_endpoint: `${origin}/authorize`,
 					token_endpoint: `${origin}/token`,
-					...(app === undefined ? { registration_endpoint: `${origin}/register` } : {}),
+					registration_endpoint: `${origin}/register`,
 					response_types_supported: ["code"],
 					code_challenge_methods_supported: ["S256"],
-					token_endpoint_auth_methods_supported: options.authMethods ?? [
-						app?.secret === undefined ? "none" : "client_secret_basic",
-					],
+					token_endpoint_auth_methods_supported: ["none"],
 				});
 			case "/register": {
 				registrationRequests++;
-				if (app !== undefined) return json(response, 403, { error: "access_denied" });
 				const metadata = JSON.parse(await body(request)) as Record<string, unknown>;
 				const redirects = metadata.redirect_uris;
 				if (
@@ -149,9 +86,7 @@ export async function oauthMcp(
 				const redirect = url.searchParams.get("redirect_uri") ?? "";
 				const challenge = url.searchParams.get("code_challenge") ?? "";
 				const back = URL.parse(redirect);
-				redirects.push(redirect);
-				scopes.push(url.searchParams.get("scope") ?? "");
-				if (back === null || !registered(client, redirect)) {
+				if (back === null || !clients.get(client)?.has(redirect)) {
 					return json(response, 400, { error: "invalid_redirect_uri" });
 				}
 				if (challenge === "" || url.searchParams.get("code_challenge_method") !== "S256") {
@@ -166,14 +101,6 @@ export async function oauthMcp(
 			}
 			case "/token": {
 				const params = new URLSearchParams(await body(request));
-				const basic = /^Basic (.+)$/.exec(request.headers.authorization ?? "")?.[1];
-				const [client = "", secret = ""] =
-					basic === undefined
-						? [params.get("client_id") ?? "", params.get("client_secret") ?? ""]
-						: Buffer.from(basic, "base64").toString("utf8").split(":");
-				tokenRequests.push({ grant: params.get("grant_type") ?? "", client, secret });
-				if (app !== undefined && (client !== app.clientId || secret !== (appSecret ?? "")))
-					return json(response, 401, { error: options.codes?.client ?? "invalid_client" });
 				if (params.get("grant_type") === "authorization_code") {
 					exchanges++;
 					const code = params.get("code") ?? "";
@@ -183,28 +110,20 @@ export async function oauthMcp(
 						.digest("base64url");
 					if (
 						grant === undefined ||
-						grant.client !== client ||
+						grant.client !== params.get("client_id") ||
 						grant.redirect !== params.get("redirect_uri") ||
 						grant.challenge !== verifier
 					) {
 						return json(response, 400, { error: "invalid_grant" });
 					}
 					codes.delete(code);
-					return json(response, 200, issue(client));
+					return json(response, 200, issue());
 				}
-				const token = params.get("refresh_token") ?? "";
-				if (leaking)
-					return json(response, 400, {
-						error: "invalid_request",
-						error_description: `got ${secret} and ${token}`,
-					});
-				if (refusing !== undefined || refresh.get(token) !== client)
-					return json(response, refusing?.status ?? 400, {
-						error: refusing?.code ?? options.codes?.refresh ?? "invalid_grant",
-					});
-				refresh.delete(token);
+				if (refusing || !refresh.delete(params.get("refresh_token") ?? "")) {
+					return json(response, 400, { error: "invalid_grant" });
+				}
 				refreshes++;
-				return json(response, 200, issue(client));
+				return json(response, 200, issue());
 			}
 			case "/mcp":
 				return mcp(request, response);
@@ -216,8 +135,7 @@ export async function oauthMcp(
 		const bearer = request.headers.authorization?.replace(/^Bearer /, "") ?? "";
 		if (!access.has(bearer)) {
 			const metadata = `${origin}${metadataPath}`;
-			const scope = options.scopes === undefined ? "" : `, scope="${options.scopes.challenged}"`;
-			response.writeHead(401, { "www-authenticate": `Bearer resource_metadata="${metadata}"${scope}` }).end();
+			response.writeHead(401, { "www-authenticate": `Bearer resource_metadata="${metadata}"` }).end();
 			return;
 		}
 		if (request.method !== "POST") {
@@ -238,20 +156,8 @@ export async function oauthMcp(
 		exchanges: () => exchanges,
 		refreshes: () => refreshes,
 		expire: () => access.clear(),
-		refuseRefresh: (code = options.codes?.refresh ?? "invalid_grant", status = 400) => {
-			refusing = { code, status };
-		},
-		allowRefresh: () => {
-			refusing = undefined;
-		},
-		leakRefresh: () => {
-			leaking = true;
-		},
-		tokenRequests: () => tokenRequests,
-		redirects: () => redirects,
-		scopes: () => scopes,
-		rotateSecret: (secret) => {
-			appSecret = secret;
+		refuseRefresh: () => {
+			refusing = true;
 		},
 		close: () =>
 			new Promise<void>((resolve) => {

@@ -1,12 +1,11 @@
-// Managed MCP OAuth on Pi Roam's real server: an Editor's page on an admitted HTTPS origin starts it over its link
-// (the origin Chord admitted the link from, never the page's input) and the browser returns to Auth's callback there,
-// a navigation without credentials; a page on this machine's HTTP address signs in through a loopback listener. Bad
+// Managed MCP OAuth on Pi Roam's real server: an Editor's page on an admitted HTTPS origin starts it over its link (the
+// origin Chord admitted the link from, never the page's input) and the browser returns to Auth's callback there, a
+// navigation without credentials; a page on this machine's HTTP address signs in through a loopback listener. Bad
 // returns don't spend the attempt, and neither replay nor a callback after cancellation or reload is accepted. Agents
 // can call a tool after adoption and refresh; if the provider refuses HTTPS redirect registration, the explicit
-// loopback-and-paste option still works. A server with the person's own client returns to the loopback address
-// registered with its app from an HTTPS page too, finished there by the paste. Each case makes its own session, MCP
-// thing, provider and people. They share one Pi except for the reload case, which edits its own copies of MCP and
-// Auth. No Radius: the MCP server uses its own sign-in, without another plugin contributing a sign-in source.
+// loopback-and-paste option still works. Each case makes its own session, MCP thing, provider and people. They share
+// one Pi except for the reload case, which edits its own copies of MCP and Auth. No Radius: the MCP server uses
+// its own sign-in, without another plugin contributing a sign-in source.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
@@ -34,7 +33,7 @@ import { owner, person, type TestServer, testServer, within } from "@earendil-wo
 import { onlyBuiltIns } from "../../../test/support.ts";
 import { kindE2E } from "../../../test/things/kind-e2e.ts";
 import { eventually } from "../../../test/until.ts";
-import { type McpOAuthClient, McpServerKind } from "../contract.ts";
+import { McpServerKind } from "../contract.ts";
 import { OAUTH, OAUTH_LOOPBACK } from "../own.ts";
 import { browse, oauthMcp } from "./oauth-server.ts";
 
@@ -83,12 +82,7 @@ after(async () => {
 });
 
 /** Creates a session holding a managed MCP server and an Editor. Its pages close with the case. */
-async function setup(
-	test: TestContext,
-	provider: Parameters<typeof oauthMcp>[0] = {},
-	pi = shared,
-	oauth?: McpOAuthClient,
-) {
+async function setup(test: TestContext, provider: Parameters<typeof oauthMcp>[0] = {}, pi = shared) {
 	const pages: Host<PiRoamPrincipal>[] = [];
 	const fake = await oauthMcp(provider);
 	test.after(async () => {
@@ -121,7 +115,7 @@ async function setup(
 			{
 				workspace,
 				name: "Fake",
-				input: { transport: { kind: "http", url: fake.url, ...(oauth === undefined ? {} : { oauth }) } },
+				input: { transport: { kind: "http", url: fake.url } },
 				by,
 			},
 			ctx,
@@ -262,27 +256,6 @@ describe("managed MCP HTTPS sign-in", () => {
 				const { redirect: https, attempt } = await authorize(w, sign, await startHttps(w), ctx);
 				assert.equal(https, `${ORIGIN}${CALLBACK}`);
 				await sign.cancel({ attempt }, ctx);
-			},
-			context,
-			{ principal: w.editor },
-		);
-	});
-
-	it("returns to the own app's loopback address from an HTTPS page too, finished by the paste", async (test) => {
-		const redirect = "http://127.0.0.1/callback";
-		const w = await setup(test, { app: { clientId: "app-1", redirect } }, shared, { clientId: "app-1" });
-		await w.pi.host.root(
-			async (ctx) => {
-				const { edit, sign } = await editing(w, ctx);
-				const id = await startHttps(w);
-				const { back, redirect: asked, prompt } = await authorize(w, sign, id, ctx);
-				const local = new URL(asked);
-				assert.deepEqual([local.protocol, local.hostname, local.pathname], ["http:", "127.0.0.1", "/callback"]);
-				await sign.answer({ prompt, value: back.href }, ctx);
-				await finished(sign, id, ctx);
-				await edit.signIn({ attempt: id }, ctx);
-				await until(edit.status, (status) => status.kind === "connected", within("connected", ctx));
-				await echo(w, "own app");
 			},
 			context,
 			{ principal: w.editor },

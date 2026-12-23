@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { StreamableHttpTransport } from "@earendil-works/pi-mcp";
 import {
 	type McpOAuthServerStore,
 	type McpOAuthSettings,
@@ -18,7 +17,6 @@ import {
 	type McpSignInPrompt,
 	signInMcpServer,
 } from "../src/extensions/mcp/oauth.ts";
-import { McpServerConnection } from "../src/extensions/mcp/runtime.ts";
 import { startOAuthMcpServer } from "./suite/mcp-oauth-server.ts";
 
 describe("MCP OAuth refresh", () => {
@@ -141,57 +139,6 @@ describe("MCP OAuth refresh", () => {
 		await provider.settled();
 		expect((await store.load())?.tokens?.access_token).toBe("access-2");
 		await refresh;
-	});
-});
-
-describe("MCP OAuth refresh with a configured client", () => {
-	it("fails once with a clear message on a wrong secret, and connects with the right one without a new sign-in", async () => {
-		const server = await startOAuthMcpServer({ clientSecret: "old" });
-		const lockDir = mkdtempSync(join(tmpdir(), "pi-mcp-refresh-"));
-		const credentials = new McpOAuthCredentialStore(new InMemoryAuthStorageBackend(), lockDir);
-		const connect = (secret: string) =>
-			new McpServerConnection({
-				entry: {
-					name: "test",
-					config: { url: server.url, oauth: { clientId: "own", clientSecret: secret } },
-					source: "test",
-				},
-				cwd: process.cwd(),
-				createTransport: (_entry, _cwd, authProvider) =>
-					new StreamableHttpTransport({ url: server.url, authProvider }),
-				credentials,
-				onTools: () => {},
-			});
-		try {
-			await signInMcpServer({
-				serverUrl: server.url,
-				store: credentials.forServer("test", server.url),
-				settings: { clientId: "own", clientSecret: "old" },
-				prompt: {
-					showAuthorizationUrl: (url) => void fetch(url),
-					promptForRedirectUrl: (signal) =>
-						new Promise((resolve) => signal.addEventListener("abort", () => resolve(undefined), { once: true })),
-				},
-			});
-			server.setClientSecret("new");
-			server.expireAccessTokens();
-			const wrong = connect("old");
-			await expect(wrong.getClient()).rejects.toThrow(
-				/failed to connect: The authorization server rejected the configured OAuth client \(invalid_client\); check its client ID and secret, or sign in again/,
-			);
-			expect(wrong.state).toBe("failed");
-			expect(server.tokenRequests).toHaveLength(2);
-			await wrong.close();
-
-			const right = connect("new");
-			await right.getClient();
-			expect(right.state).toBe("connected");
-			expect(server.authorizations).toHaveLength(1);
-			await right.close();
-		} finally {
-			await server.close();
-			rmSync(lockDir, { recursive: true, force: true });
-		}
 	});
 });
 

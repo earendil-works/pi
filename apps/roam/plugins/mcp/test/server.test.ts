@@ -457,13 +457,11 @@ describe("who may", () => {
 		assert.deepEqual(await k.granted(leo, here, server), ["alias", "read", "source", "status", "tools"]);
 		assert.deepEqual(await k.granted(ann, here, server), [
 			"alias",
-			"clientSecretSet",
 			"configure",
 			"edit",
 			"read",
 			"reconnect",
 			"setAlias",
-			"setClientSecret",
 			"setTransport",
 			"signIn",
 			"signOut",

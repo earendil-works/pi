@@ -1,17 +1,15 @@
 // This Pi's and its administrator's mcp.json kept as MCP server things (`pi-file.ts`), on a test server reading real
 // files (its data directory is the Pi's config folder; a device policy folder of the test's own): an HTTP entry is a
 // kept server in Pi, its document written at the make; a changed address keeps the id and signs out, the same address
-// keeps the sign-in (across an unrelated edit, a rename and a layer change); removed it goes, added again it comes
-// back under the same id; an admin entry wins over the Pi's of the same name and, removed, hands the id to the Pi's;
-// the wire can't change a kept server's address (`keptField`); a folder relative on This device and a name longer than
-// a key are refused; under `make: "listed"` the administrator's entries are declared and kept; a policy refusal names
-// its source; a stdio folder is placed once, the make committing what the keeper placed; a file that can't be read
-// holds its servers; a policy change cancels a placement under way; an entry device policy refused is made once the
-// policy for MCP servers relaxes, with no edit of the file; under device policy an edit of another entry leaves a
-// server's connection and sign-in as they are (nothing marked, no new connect); what `pi-roam config` shows of a
-// refused entry quotes none of its values. An entry's `oauth` makes its server with the person's own client: signed in
-// to without a secret or with the one a person entered for it (an unrelated edit keeps both, another client ID drops
-// both); a secret in the file is refused, saying where to enter it, its value nowhere.
+// keeps the sign-in (across an unrelated edit, a rename and a layer change); removed it goes, added again it comes back
+// under the same id; an admin entry wins over the Pi's of the same name and, removed, hands the id to the Pi's; the wire
+// can't change a kept server's address (`keptField`); a folder relative on This device and a name longer than a key are
+// refused; under `make: "listed"` the administrator's entries are declared and kept; a policy refusal names its source;
+// a stdio folder is placed once, the make committing what the keeper placed; a file that can't be read holds its
+// servers; a policy change cancels a placement under way; an entry device policy refused is made once
+// the policy for MCP servers relaxes, with no edit of the file; under device policy an edit of another entry leaves a
+// server's connection and sign-in as they are (nothing marked, no new connect); what `pi-roam config` shows of a refused entry quotes
+// none of its values.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, symlink, unlink, writeFile } from "node:fs/promises";
@@ -19,7 +17,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
-	type Ctx,
 	configReportLines,
 	BACKGROUND_CONTEXT as context,
 	isChordError,
@@ -38,16 +35,13 @@ import {
 	Things,
 	thingIdFor,
 } from "@earendil-works/pi-roam/v1/server";
-import { CredentialSignIns } from "@earendil-works/pi-roam/v1/server/auth";
-import { owner, type TestServer, testServer, within } from "@earendil-works/pi-roam/v1/testing";
+import { type TestServer, testServer, within } from "@earendil-works/pi-roam/v1/testing";
 import { eventually } from "../../../test/until.ts";
 import { McpConnection } from "../connection.ts";
 import { type McpServerId, McpServerKind } from "../contract.ts";
 import { mcpPlugin } from "../plugin.ts";
 import { McpStore } from "../store.ts";
 import { httpMcp } from "./http-server.ts";
-import { type OAuthMcp, oauthMcp } from "./oauth-server.ts";
-import { returning } from "./sign-in-world.ts";
 
 let server: TestServer;
 let admin: string;
@@ -129,10 +123,7 @@ describe("this Pi's mcp.json", () => {
 		await checked();
 		const thing = idOf("linear");
 		const store = await server.host.get(McpStore, {}, context);
-		await store.setToken(
-			{ server: thing as never, token: "t1", url: "https://a.example/mcp", clientId: "" },
-			context,
-		);
+		await store.setToken({ server: thing as never, token: "t1", url: "https://a.example/mcp" }, context);
 		// An unrelated edit (another server added): the sign-in stays.
 		await write({ linear: { url: "https://a.example/mcp" }, other: { url: "https://o.example/mcp" } });
 		await checked();
@@ -150,7 +141,7 @@ describe("this Pi's mcp.json", () => {
 		await checked();
 		const thing = idOf("same");
 		const store = await server.host.get(McpStore, {}, context);
-		assert.equal(await store.setToken({ server: thing as never, token: "t1", url, clientId: "" }, context), true);
+		assert.equal(await store.setToken({ server: thing as never, token: "t1", url }, context), true);
 		const things = await server.host.get(Things, {}, context);
 		await things.rename({ thing, name: "Same, renamed" }, context);
 		await write({ same: { url } }, "admin");
@@ -168,7 +159,7 @@ describe("this Pi's mcp.json", () => {
 		await checked();
 		const thing = idOf("tool");
 		const store = await server.host.get(McpStore, {}, context);
-		assert.equal(await store.setToken({ server: thing as never, token: "t1", url, clientId: "" }, context), true);
+		assert.equal(await store.setToken({ server: thing as never, token: "t1", url }, context), true);
 		await write({ tool: { command: "tool", cwd: relative } });
 		const report = await checked();
 		const after = await stored(thing);
@@ -213,7 +204,7 @@ describe("this Pi's mcp.json", () => {
 			const [two, three] = [idOf("two") as McpServerId, idOf("three") as McpServerId];
 			const store = await server.host.get(McpStore, {}, context);
 			// Three signed in (a token of the store's own: no connection of it opened here).
-			assert.equal(await store.setToken({ server: three, token: "t3", url: c.url, clientId: "" }, context), true);
+			assert.equal(await store.setToken({ server: three, token: "t3", url: c.url }, context), true);
 			const connection = await server.host.get(McpConnection, { server: two }, context);
 			await until(connection.tools, (tools) => tools.length > 0, within("two connected", context));
 			const connects = b.connects();
@@ -476,110 +467,5 @@ describe("this Pi's mcp.json", () => {
 		);
 		assert.equal(key, "keptField");
 		assert.deepEqual((await stored(thing))?.transport, { kind: "http", url: "https://a.example/mcp" });
-	});
-});
-
-describe("an entry with the person's own client", () => {
-	/** The return address of an app that takes any port. */
-	const redirect = "http://127.0.0.1/callback";
-
-	/** Runs `fn` with the machine's owner's Edit of the kept server `name`. */
-	async function asOwner<T>(
-		name: string,
-		fn: (edit: NonNullable<Awaited<ReturnType<typeof editOf>>>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
-	): Promise<T> {
-		return server.host.root(async (ctx) => fn((await editOf(name, ctx))!, ctx), context, {
-			principal: await owner(server, context),
-		});
-	}
-
-	/** The Edit of the kept server `name`, as `ctx`'s caller. */
-	const editOf = async (name: string, ctx: Ctx<PiRoamPrincipal>) =>
-		// The keeper made a thing of the MCP server kind.
-		withTicks(await ctx.get(McpServerKind.contract, { workspace: pi, thing: idOf(name) as McpServerId }), "edit");
-
-	/** Signs the owner in at the kept server `name`, the browser returning to Pi's machine; answers once connected. */
-	const signIn = (name: string) =>
-		asOwner(name, async (edit, ctx) => {
-			await until(edit.status, ({ kind }) => kind === "signIn", within("the sign-in asked", ctx));
-			const { person } = await owner(server, context);
-			const sign = await ctx.get(CredentialSignIns, { person });
-			const attempt = await edit.startSignIn({ method: "oauth" }, ctx);
-			const asking = await until(
-				sign.attempt,
-				(each) =>
-					each?.attempt === attempt &&
-					(each.status === "ended" || (each.status === "working" && each.prompt !== null)),
-				within("the address to open", ctx),
-			);
-			assert.ok(asking?.status === "working", JSON.stringify(asking));
-			const opened = asking.notices.find((notice) => notice.type === "auth_url");
-			assert.ok(opened?.type === "auth_url");
-			await returning(opened.url);
-			await until(sign.attempt, (each) => each?.status === "done", within("signed in", ctx));
-			await edit.signIn({ attempt }, ctx);
-			await until(edit.status, ({ kind }) => kind === "connected", within("connected", ctx));
-		});
-
-	/** Runs `fn` against a fake server only app `app-1` (with `secret`) signs in to. */
-	async function withApp(secret: string | undefined, fn: (fake: OAuthMcp) => Promise<void>): Promise<void> {
-		const fake = await oauthMcp({
-			app: { clientId: "app-1", redirect, ...(secret === undefined ? {} : { secret }) },
-		});
-		try {
-			await fn(fake);
-		} finally {
-			await fake.close();
-		}
-	}
-
-	it("makes the server with it, signed in to without a secret", () =>
-		withApp(undefined, async (fake) => {
-			await write({ slack: { url: fake.url, oauth: { clientId: "app-1" } } });
-			assert.equal(recordOf(await checked(), "slack")?.status, "applied");
-			assert.deepEqual((await stored(idOf("slack")))?.transport, {
-				kind: "http",
-				url: fake.url,
-				oauth: { clientId: "app-1" },
-			});
-			await signIn("slack");
-			assert.deepEqual(fake.tokenRequests(), [{ grant: "authorization_code", client: "app-1", secret: "" }]);
-		}));
-
-	it("takes its secret from a person in Settings; an unrelated edit keeps it and the sign-in, another client ID neither", () =>
-		withApp("m4rk-secret", async (fake) => {
-			const slack = { url: fake.url, oauth: { clientId: "app-1" } };
-			await write({ slack });
-			await checked();
-			await asOwner("slack", (edit, ctx) =>
-				edit.setClientSecret({ url: fake.url, clientId: "app-1", secret: "m4rk-secret" }, ctx),
-			);
-			await signIn("slack");
-			assert.equal(fake.tokenRequests()[0]?.secret, "m4rk-secret");
-			const kept = await stored(idOf("slack"));
-			await write({ slack, other: { url: "https://o.example/mcp" } });
-			await checked();
-			const after = await stored(idOf("slack"));
-			assert.deepEqual([after?.token, after?.clientSecretToken], [kept?.token, kept?.clientSecretToken]);
-			assert.notEqual(after?.clientSecretToken, "");
-			await write({ slack: { ...slack, oauth: { clientId: "app-2" } } });
-			const report = await checked();
-			assert.equal(recordOf(report, "slack")?.status, "applied");
-			const moved = await stored(idOf("slack"));
-			assert.deepEqual([moved?.token, moved?.clientSecretToken], ["", ""], "both were the old client's");
-			assert.doesNotMatch(JSON.stringify(report), /m4rk/);
-		}));
-
-	it("refuses a secret in the file, saying where to enter it, its value nowhere", async () => {
-		await write({
-			slack: { url: "https://s.example/mcp", oauth: { clientId: "app-1", clientSecret: "m4rk-secret" } },
-		});
-		const report = await checked();
-		const record = recordOf(report, "slack");
-		assert.equal(record?.status, "not-applied");
-		assert.match(record!.text, /enter it in the server's Settings/);
-		assert.equal(await keptOf(idOf("slack")), null, "no server made");
-		assert.doesNotMatch(JSON.stringify(report), /m4rk/);
-		assert.doesNotMatch(configReportLines([report]).join("\n"), /m4rk/);
 	});
 });

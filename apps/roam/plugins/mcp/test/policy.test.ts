@@ -101,7 +101,7 @@ describe("a live transport change (`setTransport`)", () => {
 	it("writes nothing for the same transport, the keeper's at any generation included", async () => {
 		const thing = await serverAt(A);
 		const s = await store();
-		assert.equal(await s.setToken({ server: thing, token: "t1", url: A.url, clientId: "" }, context), true);
+		assert.equal(await s.setToken({ server: thing, token: "t1", url: A.url }, context), true);
 		const before = await s.servers.get(thing, context);
 		const keeper = { kind: "keeper", keeper: mcpPlugin.name, file: "mcp.json", generation: 999 } as const;
 		assert.equal(await s.setTransport({ server: thing, transport: A, writer: keeper }, context), "unchanged");
@@ -111,7 +111,7 @@ describe("a live transport change (`setTransport`)", () => {
 	it("refuses the keeper's change decided from a file's state no longer current: the old address keeps its sign-in", async () => {
 		const thing = await serverAt(A);
 		const s = await store();
-		await s.setToken({ server: thing, token: "t1", url: A.url, clientId: "" }, context);
+		await s.setToken({ server: thing, token: "t1", url: A.url }, context);
 		const keeper = { kind: "keeper", keeper: mcpPlugin.name, file: "mcp.json", generation: 999 } as const;
 		await assert.rejects(
 			s.setTransport({ server: thing, transport: B, writer: keeper }, context),
@@ -138,7 +138,7 @@ describe("a live transport change (`setTransport`)", () => {
 		const s = await store();
 		const pending = ids.thing("pending", McpServerKind) as McpServerId;
 		// The document a make writes before its thing's row commits.
-		await s.make({ server: pending, transport: A, source: "", clientSecretToken: "" }, context);
+		await s.make({ server: pending, transport: A, source: "" }, context);
 		assert.equal(
 			await s.setTransport({ server: pending, transport: B, writer: CALLER }, context),
 			"gone",
@@ -232,7 +232,7 @@ describe("device policy", () => {
 		const thing = await serverAt(A);
 		await allow([B.url]);
 		await assert.rejects(
-			(await store()).setToken({ server: thing, token: "t1", url: A.url, clientId: "" }, context),
+			(await store()).setToken({ server: thing, token: "t1", url: A.url }, context),
 			{ code: "forbidden" },
 			"refused where the policy holds it back",
 		);

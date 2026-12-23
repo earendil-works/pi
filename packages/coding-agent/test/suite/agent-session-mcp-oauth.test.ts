@@ -4,19 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fauxAssistantMessage, fauxToolCall } from "@earendil-works/pi-ai";
 import type { ToolResultMessage } from "@earendil-works/pi-ai/compat";
-import { setKeybindings, type TUI } from "@earendil-works/pi-tui";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { InMemoryAuthStorageBackend } from "../../src/core/auth-storage.ts";
-import type { ExtensionUIContext } from "../../src/core/extensions/index.ts";
 import { emitSessionShutdownEvent } from "../../src/core/extensions/runner.ts";
-import { KeybindingsManager } from "../../src/core/keybindings.ts";
 import { runMcpCommand } from "../../src/extensions/mcp/cli.ts";
 import type { McpOAuthConfig, McpServerEntry } from "../../src/extensions/mcp/config.ts";
 import { createMcpExtension } from "../../src/extensions/mcp/index.ts";
 import { McpOAuthCredentialStore } from "../../src/extensions/mcp/oauth.ts";
-import type { McpManagerView } from "../../src/extensions/mcp/ui.ts";
-import { initTheme, theme } from "../../src/modes/interactive/theme/theme.ts";
-import { stripAnsi } from "../../src/utils/ansi.ts";
 import { createHarness, createTestUiContext, getMessageText, type Harness } from "./harness.ts";
 import { startOAuthMcpServer } from "./mcp-oauth-server.ts";
 
@@ -27,10 +21,8 @@ describe("AgentSession MCP OAuth", () => {
 		while (cleanups.length > 0) await cleanups.pop()?.();
 	});
 
-	async function setup(browser: "follow" | "paste", oauth?: McpOAuthConfig, manager?: (view: McpManagerView) => void) {
-		const server = await startOAuthMcpServer(
-			oauth?.clientSecret === undefined ? {} : { clientSecret: oauth.clientSecret },
-		);
+	async function setup(browser: "follow" | "paste", oauth?: McpOAuthConfig) {
+		const server = await startOAuthMcpServer();
 		cleanups.push(server.close);
 		const backend = new InMemoryAuthStorageBackend();
 		const entry: McpServerEntry = {
@@ -64,16 +56,8 @@ describe("AgentSession MCP OAuth", () => {
 		});
 		cleanups.push(() => harness.cleanup());
 		await harness.session.bindExtensions({
-			...(manager ? { mode: "tui" as const } : {}),
 			uiContext: createTestUiContext({
 				notify: (message) => notifications.push(message),
-				// `/mcp` in the terminal UI draws its manager: handed to the case, which presses its keys.
-				custom: <T>(factory: Parameters<ExtensionUIContext["custom"]>[0]) =>
-					new Promise<T>((resolve) => {
-						const tui = { requestRender: () => {} } as unknown as TUI;
-						const done = (result: unknown) => resolve(result as T);
-						manager?.(factory(tui, theme, new KeybindingsManager(), done) as McpManagerView);
-					}),
 				// The paste prompt waits until sign-in completes unless the user pastes the redirect URL.
 				input: (_title, _placeholder, opts) =>
 					browser === "paste"
@@ -134,75 +118,6 @@ describe("AgentSession MCP OAuth", () => {
 		const result = await callWhoami(harness);
 		expect(result.isError).toBe(true);
 		expect(getMessageText(result)).toBe('MCP server "issues" requires sign-in. Run /mcp to sign in.');
-	});
-
-	/** A session whose server takes only the client `own` with `secret`, and its `/mcp` manager as its keys drive it. */
-	async function managed() {
-		initTheme("dark");
-		setKeybindings(new KeybindingsManager());
-		let view: McpManagerView | undefined;
-		const { harness, server } = await setup("follow", { clientId: "own", clientSecret: "secret" }, (opened) => {
-			view = opened;
-		});
-		const screen = () => stripAnsi(view?.render(100).join("\n") ?? "");
-		const shows = (text: string) => vi.waitFor(() => expect(screen().replace(/\s+/g, " ")).toContain(text));
-		/** Moves to the item `label` and picks it. */
-		const pick = async (label: string) => {
-			await shows(label);
-			const selected = new RegExp(`^\\s*→\\s+${label}`, "m");
-			for (let step = 0; step < 10 && !selected.test(screen()); step++) view?.handleInput("\x1b[B");
-			expect(screen()).toMatch(selected);
-			view?.handleInput("\r");
-		};
-		/** Opens the server's screen with `/mcp`, runs `fn` there, and closes the manager. */
-		const inManager = async (fn: () => Promise<void>) => {
-			const manager = harness.session.prompt("/mcp");
-			await pick("issues");
-			await fn();
-			view?.handleInput("\x1b");
-			await vi.waitFor(() => expect(screen()).not.toContain("State:"));
-			view?.handleInput("\x1b");
-			await manager;
-		};
-		return { harness, server, shows, pick, inManager };
-	}
-
-	it("offers a sign-in in /mcp once the server rejects the configured client, and connects with it", async () => {
-		const { server, shows, pick, inManager } = await managed();
-		await inManager(async () => {
-			await pick("Sign in");
-			await shows("State: connected");
-			server.setClientSecret("rotated");
-			server.expireAccessTokens();
-			await pick("Reconnect");
-			await shows("check its client ID and secret, or sign in again");
-			server.setClientSecret("secret");
-			await pick("Sign in");
-			await shows("State: connected");
-		});
-		// The refresh the sign-in tries first served it: the tokens had been kept.
-		expect(server.authorizations).toHaveLength(1);
-	});
-
-	it("offers it too when a tool call meets the rejection, with the same message", async () => {
-		const { harness, server, shows, pick, inManager } = await managed();
-		await inManager(async () => {
-			await pick("Sign in");
-			await shows("State: connected");
-		});
-		server.setClientSecret("rotated");
-		server.expireAccessTokens();
-		const refused = await callWhoami(harness);
-		expect(refused.isError).toBe(true);
-		expect(getMessageText(refused)).toContain("check its client ID and secret, or sign in again");
-		server.setClientSecret("secret");
-		await inManager(async () => {
-			await shows("State: failed");
-			await shows("check its client ID and secret, or sign in again");
-			await pick("Sign in");
-			await shows("State: connected");
-		});
-		expect(getMessageText(await callWhoami(harness))).toBe("token access-2");
 	});
 
 	it("accepts a pasted redirect URL when the browser cannot reach the callback", async () => {

@@ -25,52 +25,8 @@ export const catalog = {
 		stdioLine:
 			"Piはこのデバイス上で、Piを実行しているアカウントとしてプログラムを起動し、その入出力を通じて通信します。",
 		missingUrl: "サーバーのアドレス（http://またはhttps://）を入力してください。",
-		needsHttps: "このサービスはhttps://のアドレスでのみ応答します。",
 		missingCommand: "サーバーを起動するコマンドを入力してください。",
 		badFolder: "フォルダーは/で始まる完全なパスで指定してください（WindowsではC:\\などのドライブから）。",
-		signInApp: "サインイン用アプリ",
-		signInAppAutomatic: "自動",
-		signInAppOwn: "自分のアプリ",
-		clientId: "クライアントID",
-		clientIdPlaceholder: "サービスのアプリページに記載",
-		clientSecret: "クライアントシークレット",
-		clientSecretOptional: "任意",
-		clientSecretSet: "設定済み",
-		clientSecretNotSet: "未設定",
-		clientSecretRemove: "削除",
-		returnPort: "戻り先ポート",
-		returnPortPlaceholder: "任意の空きポート",
-		returnAddress: (address: string) => `この戻り先アドレスをアプリに追加してください：${address}`,
-		returnAddressAnyPort: (address: string) =>
-			`この戻り先アドレスをアプリに追加してください：${address}。Piはサインインのたびに空きポートを付け加えます。サービスが完全に一致するアドレスしか受け付けない場合は、戻り先ポートを設定してください。`,
-		returnAddressCopy: "戻り先アドレスをコピー",
-		missingClientId: "アプリのクライアントIDを入力してください。",
-		badReturnPort: "戻り先ポートは1から65535までの数字です。",
-		badClientSecret: "クライアントシークレットに空白は使えません。",
-		staleClientSecret: "入力されたクライアントシークレットはPiに残っていません。もう一度入力してください。",
-		clientChanged:
-			"その間にサーバーのアドレスまたはクライアントIDが変更されました。確認してから、クライアントシークレットをもう一度入力してください。",
-		setupTitle: (service: string) => `${service}を設定`,
-		setupMake: "「作成」を押し、サーバーの設定を開いてください。",
-		setupSave: "まず「保存」を押してください。",
-		setupSignInTitle: (service: string) => `${service}にサインイン`,
-		setupFile: (file: string) => `クライアントIDを入れて、このPiの${file}にあるサーバーの項目に追加してください：`,
-		setupFileAdmin: (file: string) =>
-			`クライアントIDを入れて、このマシンの管理者の${file}にあるサーバーの項目に追加してください：`,
-		setupCopyLines: "行をコピー",
-		setupCopyLink: "リンクをコピー",
-		setupNeeded: (service: string) => `${service}には先にアプリの設定が必要です。サーバーの設定で行えます。`,
-		setupOpen: "設定を開く",
-		slackCreate: "Slackアプリを作成",
-		slackWhy:
-			"PiがSlackに入れるのは、あなたのSlackワークスペースで作成したアプリからだけです。アプリは1つあれば全員が使えます。同僚がすでに作成している場合は、そのクライアントIDを聞き、手順1は飛ばしてください。",
-		slackCreateStep:
-			"入力済みのアプリをSlackで開き、Slackワークスペースを選んで「Create」を押してください。ほかの人に頼むこともできます。リンクを送り、アプリのクライアントIDを返してもらってください。",
-		slackClientIdStep: "アプリの「Basic Information」ページでClient IDをコピーしてください。シークレットは不要です。",
-		slackSignInStep:
-			"アプリを作成したSlackワークスペースでサインインしてください。Slackが許可を求めます。Slackワークスペースでアプリの承認が必要な場合は、先に管理者がアプリを承認します。",
-		slackAccess:
-			"PiがSlackに求めるのは読み取りの許可だけです。このサーバーを使うエージェントの持ち主は全員、プライベートチャンネルやダイレクトメッセージを含め、あなたとしてSlackを読みます。",
 		save: "保存",
 		alias: "エイリアス",
 		aliasPlaceholder: "名前と同じ",
@@ -99,8 +55,6 @@ export const catalog = {
 		connectFailed: "Piはサーバーに接続できませんでした。",
 		signInNeeded: "サーバーがサインインを求めています。",
 		signInAgainNeeded: "サーバーに再度サインインする必要があります。",
-		clientRefused:
-			"サービスがこのサーバーのクライアントIDまたはクライアントシークレットを拒否しました。正しいものを入力するか、もう一度サインインしてください。",
 		signInBrowser: "ブラウザーでサインイン",
 		signInLoopback: "代わりにローカルの戻り先アドレスを使用",
 		signInAction: "サインイン",
@@ -112,8 +66,7 @@ export const catalog = {
 		signInRequestUnavailable: "ここではこのサーバーにサインインできません。",
 		signInRequestFailed: "回答を送信できませんでした。もう一度お試しください。",
 		movingToSource: "サインインの移動先のアドレスに移動しています。",
-		addressChanged:
-			"サインイン中にサーバーのアドレスまたはサインイン用アプリが変更されました。もう一度サインインしてください。",
+		addressChanged: "サインイン中にサーバーのアドレスが変更されました。もう一度サインインしてください。",
 		stdioNeedsDevice: "このデバイスでプログラムを実行できるのは、このデバイスを使用できるユーザーだけです。",
 		notConnected: "サーバーは接続されていません。",
 		sourceFixed:

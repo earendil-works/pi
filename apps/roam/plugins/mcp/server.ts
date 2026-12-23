@@ -1,7 +1,7 @@
-// The mcp plugin on the server: the MCP server and MCP files kinds, the sign-in flows and sources, the client secrets
-// staged for makes, the agents' sign-in request, the file servers' status, and the file servers' sign-ins by URL
-// (`file-credentials.ts`). The MCP files kind checks no caller: the things layer admits every one. The plugin's one
-// MCP files thing in Pi is fixed; nearer ones people make can go.
+// The mcp plugin on the server: the MCP server and MCP files kinds, the sign-in flows and sources, the agents' sign-in
+// request, the file servers' status, and the file servers' sign-ins by URL (`file-credentials.ts`). The MCP files kind
+// checks no caller: the things layer admits every one. The plugin's one MCP files thing in Pi is fixed; nearer ones
+// people make can go.
 
 import { contribute, defineFacet, keyedEntries } from "@earendil-works/pi-roam/v1";
 import { ConfigFiles, serveRequestTypes } from "@earendil-works/pi-roam/v1/server";
@@ -21,7 +21,6 @@ import { serveSettingsKeys } from "./settings-keys.ts";
 import { mcpFilesSignInFlow, mcpSignInFlow } from "./sign-in-flow.ts";
 import { McpSignInRequest } from "./sign-in-request.ts";
 import { serveSignIns } from "./sign-ins.ts";
-import { serveStagedSecrets } from "./staged-secrets.ts";
 import { serveStore } from "./store.ts";
 
 export default defineFacet((host, self) => {
@@ -43,7 +42,6 @@ export default defineFacet((host, self) => {
 	serveStore(host);
 	serveSignIns(host);
 	serveConnection(host);
-	serveStagedSecrets(host);
 	serveMcpServer(host);
 	serveMcpPiFile(host);
 	contribute(host, mcpPlugin.id("oauth-sign-in"), (self) => {

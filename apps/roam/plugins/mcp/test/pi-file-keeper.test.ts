@@ -193,7 +193,7 @@ describe("this Pi's mcp.json, kept", () => {
 		await reported(g1, "web", (status) => status === "applied");
 		const thing = idOf("web");
 		const store = await k.host.get(McpStore, {}, context);
-		assert.equal(await store.setToken({ server: thing as never, token: "t1", url: A, clientId: "" }, context), true);
+		assert.equal(await store.setToken({ server: thing as never, token: "t1", url: A }, context), true);
 		let g3: number | undefined;
 		let checks = 0;
 		// The second fence check of B's generation is `McpStore.setTransport`'s, at its commit (the first is the pass's

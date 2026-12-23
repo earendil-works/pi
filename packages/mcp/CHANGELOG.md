@@ -2,17 +2,6 @@
 
 ## [Unreleased]
 
-### Added
-
-- `OAuthClientRejectedError`, an `OAuthError` for a pre-registered client the authorization server rejects, and `OAuthRegistrationUnsupportedError` for one that registers no clients dynamically
-
-### Fixed
-
-- A refresh the authorization server rejects with `invalid_client` or `unauthorized_client` no longer deletes the tokens of a pre-registered client (`clientId` in the settings): it fails with `OAuthClientRejectedError`, and the tokens refresh again once the settings are right. Clients registered dynamically are still dropped with their tokens
-- `createMcpAuthProvider()` no longer sends a request with the old token when the authorization server refuses to refresh one about to expire: the request fails with the refusal, instead of asking for the same refresh again after the 401
-- A refresh or code exchange answered with HTTP 429 or 5xx fails with `OAuthError` code `temporarily_unavailable`, whatever code its body names, and the tokens stay. A 5xx at a refresh no longer asks for a sign-in, and one naming `invalid_client` no longer drops the client
-- `startMcpSignIn()` goes to the browser step when the authorization server refuses the refresh before it, instead of failing
-
 ## [1.11.0] - 2026-12-21
 
 ### Added

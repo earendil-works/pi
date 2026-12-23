@@ -11,40 +11,237 @@
 // after an interrupted selection keeps the committed token and removes its predecessor.
 
 import assert from "node:assert/strict";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, until, withCancel, withTicks } from "@earendil-works/pi-roam/v1";
-import { Things } from "@earendil-works/pi-roam/v1/server";
+import { fileURLToPath } from "node:url";
+import {
+	BACKGROUND_CONTEXT as context,
+	defineFacet,
+	isChordError,
+	type PiRoamPrincipal,
+	type PluginFacet,
+	until,
+	withCancel,
+	withTicks,
+} from "@earendil-works/pi-roam/v1";
+import type { Attempt, AttemptId } from "@earendil-works/pi-roam/v1/auth";
+import { FileVaultKind } from "@earendil-works/pi-roam/v1/secrets";
+import { OneThing, ServerRuntime, ThingRecords, Things } from "@earendil-works/pi-roam/v1/server";
 import { CredentialSignIns } from "@earendil-works/pi-roam/v1/server/auth";
-import { within } from "@earendil-works/pi-roam/v1/testing";
+import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
+import {
+	builtInPlugin,
+	ids,
+	type KindServer,
+	kindServer,
+	pluginFacet,
+	serveConfigFiles,
+	standInConfig,
+	within,
+} from "@earendil-works/pi-roam/v1/testing";
+import type { Person } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
-import type { McpServerId } from "../contract.ts";
+import { type McpServerId, McpServerKind, type McpStatus, type McpTransport } from "../contract.ts";
 import { KeyedLine } from "../keyed-line.ts";
 import type { MCP_FLOW } from "../own.ts";
 import { mcpPlugin } from "../plugin.ts";
+import mcpServer from "../server.ts";
 import { McpSignIns } from "../sign-ins.ts";
 import { McpStore } from "../store.ts";
 import { browse, type OAuthMcp, oauthMcp } from "./oauth-server.ts";
-import { is, problemKey, refusal, returning, type SignInWorld, signInWorld } from "./sign-in-world.ts";
 
-let w: SignInWorld;
-let k: SignInWorld["k"];
+/** The secrets plugin's records' owner on the things store: its name. */
+const SECRETS_OWNER = ids.plugin("pi.secrets");
+
+const ROOT = fileURLToPath(new URL("../", import.meta.url));
+
+let k: KindServer<typeof McpServerKind>;
+let dir: string;
 let fake: OAuthMcp;
 
 beforeEach(async () => {
-	w = await signInWorld();
-	({ k, fake } = w);
+	dir = await realpath(await mkdtemp(join(tmpdir(), "pi-roam-mcp-sign-in-")));
+	const runtime: PluginFacet<PiRoamPrincipal> = {
+		name: "pi.server",
+		facet: defineFacet((host) => {
+			// This Pi's mcp.json, absent (`standInConfig`): `McpStore` fences its keeper's writes by it.
+			serveConfigFiles(host);
+			host.serve(ServerRuntime, {
+				// The things plugin reads the machine, Secrets the data directory, the connection the home.
+				compose: () =>
+					({
+						machine: { user: "ann", hostname: "test" },
+						config: standInConfig(),
+						dataDir: dir,
+						stateDir: dir,
+						home: dir,
+						// Read when used: server code holding a thing holds it through this host's root.
+						get host() {
+							return k.host;
+						},
+					}) as unknown as ServerRuntime,
+			});
+		}),
+	};
+	k = await kindServer({ name: mcpPlugin.name, root: ROOT, server: mcpServer }, McpServerKind, context, [
+		runtime,
+		await pluginFacet(builtInPlugin("secrets"), "server", context),
+		await pluginFacet(builtInPlugin("environments"), "server", context),
+		// The sign-ins and their flows.
+		await pluginFacet(builtInPlugin("auth"), "server", context),
+	]);
+	const vault = await k.host.get(OneThing, { kind: FileVaultKind.name }, context);
+	await until(vault.thing, (thing) => thing !== "", within("the file vault", context));
+	vault.release();
+	fake = await oauthMcp();
 });
 
-afterEach(() => w.close());
+afterEach(async () => {
+	try {
+		await k.close();
+	} finally {
+		await fake.close();
+		await rm(dir, { recursive: true, force: true });
+	}
+});
 
-/** The world's own (`sign-in-world.ts`), read at each call: every case has a new one. */
-const makeAs: SignInWorld["makeAs"] = (...args) => w.makeAs(...args);
-const signInAs: SignInWorld["signInAs"] = (...args) => w.signInAs(...args);
-const signedIn: SignInWorld["signedIn"] = (...args) => w.signedIn(...args);
-const stored: SignInWorld["stored"] = (...args) => w.stored(...args);
-const inSecrets: SignInWorld["inSecrets"] = (...args) => w.inSecrets(...args);
-const bound: SignInWorld["bound"] = (...args) => w.bound(...args);
+/** Makes an MCP server named "Fake" reached through `transport` (the fake's address by default), as `person`. */
+function makeAs(person: Person, transport: McpTransport = { kind: "http", url: fake.url }): Promise<McpServerId> {
+	// The make made a thing of the MCP server kind.
+	return k.things.make(
+		{
+			kind: McpServerKind.name,
+			name: "Fake",
+			workspace: k.pi,
+			input: { transport },
+			by: { kind: "person", person: person.person },
+		},
+		context,
+	) as Promise<McpServerId>;
+}
+
+/** Whether `status` is `kind`. */
+const is =
+	(kind: McpStatus["kind"]) =>
+	(status: McpStatus): boolean =>
+		status.kind === kind;
+
+/** The message key of the problem `status` holds. */
+function problemKey(status: McpStatus): string | undefined {
+	return status.kind === "connected" ? undefined : status.problem?.message.key;
+}
+
+/**
+ * How `person`'s sign-in at `server` ended up: started through the server (Edit), once its status settled (its first
+ * connect over, a 401's challenge seen); `complete` finishes it once the address to open shows.
+ */
+async function signInAs(
+	person: Person,
+	server: McpServerId,
+	complete: (authorization: string, attempt: Attempt) => Promise<void>,
+): Promise<Attempt> {
+	const sign = await k.host.get(CredentialSignIns, { person: person.person }, context);
+	try {
+		await k.holding(person, k.pi, server, async (ref, ctx) => {
+			const edit = withTicks(ref, "edit")!;
+			await until(edit.status, (status) => status.kind !== "connecting", within("the first connect", ctx));
+			await edit.startSignIn({ method: "oauth" }, ctx);
+		});
+		const asking = await until(
+			sign.attempt,
+			(attempt) => attempt?.status === "ended" || (attempt?.status === "working" && attempt.prompt !== null),
+			within("the address to open", context),
+		);
+		if (asking?.status === "working") {
+			const opened = asking.notices.find((notice) => notice.type === "auth_url");
+			assert.ok(opened?.type === "auth_url", "the address to open shows before the question");
+			await complete(opened.url, asking);
+		}
+		const ended = await until(
+			sign.attempt,
+			(attempt) => attempt?.status === "done" || attempt?.status === "ended",
+			within("the sign-in's end", context),
+		);
+		assert.ok(ended !== null);
+		return ended;
+	} finally {
+		sign.release();
+	}
+}
+
+/** The browser returns to Pi's loopback address (the browser on Pi's machine). */
+async function returning(authorization: string): Promise<void> {
+	await fetch(await browse(authorization));
+}
+
+/** Server `server`'s stored sign-in token (`""`: none) and its OAuth state in Secrets (`undefined`: none). */
+async function stored(server: McpServerId) {
+	const store = await k.host.get(McpStore, {}, context);
+	const secrets = await k.host.get(Secrets, {}, context);
+	try {
+		const token = (await store.servers.get(server, context))?.token ?? "";
+		const state =
+			token === ""
+				? undefined
+				: await withSecret(
+						secrets,
+						{ thing: server, token },
+						(bytes) => JSON.parse(new TextDecoder().decode(bytes)) as { tokens?: { refresh_token?: string } },
+						context,
+					);
+		return { token, state };
+	} finally {
+		store.release();
+		secrets.release();
+	}
+}
+
+/** Whether Secrets still has `token` of `server`. */
+async function inSecrets(server: McpServerId, token: string): Promise<boolean> {
+	const secrets = await k.host.get(Secrets, {}, context);
+	try {
+		return await secrets.get({ thing: server, token }, context).then(
+			() => true,
+			() => false,
+		);
+	} finally {
+		secrets.release();
+	}
+}
+
+/** The Secrets tokens bound to `server`. */
+async function bound(server: McpServerId): Promise<string[]> {
+	const records = await k.host.get(ThingRecords, {}, context);
+	try {
+		return (await records.records.ofThing.page({ owner: SECRETS_OWNER, thing: server }, 50, context)).items.map(
+			({ token }) => token,
+		);
+	} finally {
+		records.release();
+	}
+}
+
+/** The message key `promise` was refused with. */
+async function refusal(promise: Promise<unknown>): Promise<string> {
+	try {
+		await promise;
+		return "admitted";
+	} catch (error) {
+		if (!isChordError(error)) throw error;
+		// The refusal's details are the plugin's own: `{ message }`.
+		return (error.details as { message?: { key?: string } } | undefined)?.message?.key ?? error.code;
+	}
+}
+
+/** Signs `person` in at `server` while held, the browser returning: the finished attempt. */
+async function signedIn(person: Person, server: McpServerId): Promise<AttemptId> {
+	const attempt = await signInAs(person, server, returning);
+	assert.equal(attempt.status, "done");
+	return attempt.attempt;
+}
 
 describe("signing in", () => {
 	it("a server answering 401 waits for a sign-in; the browser's return signs in, and the connection sends the token", async () => {

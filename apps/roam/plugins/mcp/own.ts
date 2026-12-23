@@ -10,35 +10,23 @@ import {
 	deny,
 	invalid,
 	isLoopback,
-	method,
 	type NativeWatchable,
 	obj,
 	opt,
 	type PersonId,
 	type PiRoamPrincipal,
 	type Problem,
-	Server,
 	type SessionId,
 	type Static,
 	str,
 	until,
 	type Watchable,
-	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { flowOf } from "@earendil-works/pi-roam/v1/auth";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import type { ThingRuns } from "@earendil-works/pi-roam/v1/server";
-import {
-	McpClientSecret,
-	type McpServerKey,
-	McpServerKind,
-	type McpStatus,
-	McpTransport,
-	type McpTransportInput,
-} from "./contract.ts";
+import { type McpServerKey, McpServerKind, type McpStatus, McpTransport, type McpTransportInput } from "./contract.ts";
 import { McpFilesKind } from "./files-kind.ts";
-import { mcpPlugin } from "./plugin.ts";
-import { serviceOf } from "./services.ts";
 
 /** The problem `status` holds: none while connected, or while connecting the first time. */
 export function statusProblem(status: McpStatus): Problem | null {
@@ -81,12 +69,7 @@ export type McpPrepared = Static<typeof McpPrepared>;
 export function sameTransport(a: McpTransportInput, b: McpTransportInput): boolean {
 	switch (a.kind) {
 		case "http":
-			return (
-				b.kind === "http" &&
-				a.url === b.url &&
-				clientIdOf(a) === clientIdOf(b) &&
-				a.oauth?.callbackPort === b.oauth?.callbackPort
-			);
+			return b.kind === "http" && a.url === b.url;
 		case "stdio":
 			return (
 				b.kind === "stdio" &&
@@ -97,40 +80,6 @@ export function sameTransport(a: McpTransportInput, b: McpTransportInput): boole
 			);
 	}
 }
-
-/** Whether `transport` is a service that signs in only an app registered beforehand (`services.ts`), and names none. */
-export function needsApp(transport: McpTransportInput): boolean {
-	return transport.kind === "http" && transport.oauth === undefined && serviceOf(transport.url) !== undefined;
-}
-
-/** The person's own client ID `transport` signs in with (`""`: none, Pi identifies itself; or a program). */
-export function clientIdOf(transport: McpTransportInput): string {
-	return transport.kind === "http" ? (transport.oauth?.clientId ?? "") : "";
-}
-
-/**
- * Whether what was given for `a` (its sign-in, its own client's secret) still stands for `b`: an HTTP server at the
- * same address with the same client ID. Another return port changes neither.
- */
-export function sameApp(a: McpTransportInput, b: McpTransportInput): boolean {
-	return a.kind === "http" && b.kind === "http" && a.url === b.url && clientIdOf(a) === clientIdOf(b);
-}
-
-/**
- * Where a person's page stages the client secret typed in a make form in `workspace`, for a make's input to name it by
- * a one-time handle (a make's input is never a secret): for a person who may make MCP servers there. `stage` keeps
- * `secret` in the server's memory a while, for that person's make alone, replacing the one the same `form` (an id the
- * form made) staged before; it answers the handle.
- */
-export const McpSecretStaging = mcpPlugin.remote("secret-staging", {
-	version: 1,
-	params: { workspace: WorkspaceId },
-	hostAddress: () => Server(),
-	admission: obj({}),
-	methods: {
-		stage: method(obj({ form: str({ min: 1, max: 100 }), secret: McpClientSecret }), str()),
-	},
-});
 
 /** The MCP server's sign-in flow's name (`CredentialFlows`, `sign-in-flow.ts`): the kind's. */
 export const MCP_FLOW = flowOf(McpServerKind);

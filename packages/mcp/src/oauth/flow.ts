@@ -14,12 +14,10 @@ import {
 } from "./discovery.ts";
 import {
 	McpOAuthAuthorizationRequiredError,
-	OAuthClientRejectedError,
 	OAuthError,
 	OAuthInsecureEndpointError,
 	OAuthIssuerMismatchError,
 	OAuthRegistrationError,
-	OAuthRegistrationUnsupportedError,
 } from "./errors.ts";
 import {
 	type AuthorizationServerMetadata,
@@ -58,11 +56,6 @@ export interface OAuthClientProvider {
 	clientMetadataDocument?(metadata: AuthorizationServerMetadata | undefined): OAuthClientMetadataDocument | undefined;
 	state?(): string | Promise<string>;
 	clientInformation(): OAuthClientInformationMixed | undefined | Promise<OAuthClientInformationMixed | undefined>;
-	/**
-	 * Whether `clientInformation` is a client the application configured (pre-registered), not one this flow stored. A
-	 * server rejecting it means the configuration is wrong: what is stored stays, for once it is corrected.
-	 */
-	readonly preRegisteredClient?: boolean;
 	saveClientInformation?(information: OAuthClientInformationMixed): void | Promise<void>;
 	tokens(): OAuthTokens | undefined | Promise<OAuthTokens | undefined>;
 	saveTokens(tokens: OAuthTokens): void | Promise<void>;
@@ -251,20 +244,14 @@ async function tokenRequest(
 	try {
 		value = JSON.parse(text);
 	} catch {}
-	const failure =
-		isObject(value) && typeof value.error === "string"
-			? new OAuthError(
-					value.error,
-					typeof value.error_description === "string" ? value.error_description : value.error,
-					typeof value.error_uri === "string" ? value.error_uri : undefined,
-				)
-			: undefined;
-	// Too many requests, or a server in trouble: it may answer otherwise the next time, whatever code its body names.
-	if (response.status === 429 || response.status >= 500) {
-		throw new OAuthError("temporarily_unavailable", `HTTP ${response.status}: ${failure?.message ?? text}`);
+	// Servers may report OAuth errors with any status, so check the body before the status.
+	if (isObject(value) && typeof value.error === "string") {
+		throw new OAuthError(
+			value.error,
+			typeof value.error_description === "string" ? value.error_description : value.error,
+			typeof value.error_uri === "string" ? value.error_uri : undefined,
+		);
 	}
-	// Servers may report OAuth errors with any other status, so check the body before the status.
-	if (failure !== undefined) throw failure;
 	if (!response.ok) throw new OAuthError("server_error", `HTTP ${response.status}: ${text}`);
 	return parseOAuthTokens(value);
 }
@@ -280,7 +267,8 @@ export async function registerClient(
 	},
 ): Promise<OAuthClientInformationFull> {
 	const endpoint = options.metadata?.registration_endpoint;
-	if (options.metadata && !endpoint) throw new OAuthRegistrationUnsupportedError();
+	if (options.metadata && !endpoint)
+		throw new Error("Authorization server does not support dynamic client registration");
 	const response = await (options.fetch ?? globalThis.fetch)(
 		new URL(endpoint ?? new URL("/register", authorizationServerUrl)),
 		{
@@ -483,7 +471,6 @@ export async function authorizeMcp(provider: OAuthClientProvider, options: OAuth
 		return await runFlow(provider, options, use);
 	} catch (error) {
 		if (error instanceof OAuthError && ["invalid_client", "unauthorized_client"].includes(error.code)) {
-			if (provider.preRegisteredClient) throw new OAuthClientRejectedError(error.code, error.errorUri);
 			// A refresh keeps a pending authorization's `state` and verifier: they are the user's sign-in. A client
 			// stored meanwhile (by a sign-in that completed) is not the one the server rejected, so it stays.
 			if (options.refreshOnly) {

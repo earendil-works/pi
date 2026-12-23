@@ -1,12 +1,12 @@
 // The MCP servers' sign-ins on the server (`McpSignIns`): the store's one writer, so the Secrets each server's sign-in
 // is kept in follow what the store selects. A kept sign-in's credential is put into Secrets, then selected only while
-// the server is still at the address, and has the client ID, it signed in with (refused, it goes again); the secret of
-// a person's own client is kept the same way. A replaced one (another address or client ID, a sign-in again or out,
-// another secret) is retired, then leaves Secrets and the store's list as best it can (a failure is reported; the next
-// write, or the next activation, tries again). Before it goes live, every secret of a server the store no longer
-// selects is removed, an interrupted sign-in's included. A server signed in through a sign-in source is made only by
-// the source's plugin, at the source's address; any other is made with its transport (`make`: a person's in Settings,
-// the keeper's of this Pi's mcp.json). Server code of this plugin only: the server kind checks who may.
+// the server is still at the address it signed in at (refused, it goes again). A replaced token (another address,
+// a sign-in again or out) is retired, then leaves Secrets and the store's list as best it can
+// (a failure is reported; the next write, or the next activation, tries again). Before it goes live, every secret of a
+// server the store no longer selects is removed, an interrupted sign-in's included. A server signed in through a
+// sign-in source is made only by the source's plugin, at the source's address; any other is made with its transport
+// (`make`: a person's in Settings, the keeper's of this Pi's mcp.json). Server code of this plugin only: the server kind
+// checks who may.
 
 import {
 	type Context,
@@ -18,7 +18,6 @@ import {
 	type MessageData,
 	map,
 	method,
-	nul,
 	obj,
 	opt,
 	PersonId,
@@ -27,7 +26,6 @@ import {
 	Problem,
 	reportError,
 	str,
-	union,
 	until,
 	withCancel,
 } from "@earendil-works/pi-roam/v1";
@@ -44,7 +42,7 @@ import {
 import { saveSignInCredential } from "@earendil-works/pi-roam/v1/server/auth";
 import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
 import { type McpSignInSource, McpSignInSources } from "./contract.server.ts";
-import { McpAlias, McpClientSecret, McpServerId, McpServerKind, McpTransport } from "./contract.ts";
+import { McpAlias, McpServerId, McpServerKind, McpTransport } from "./contract.ts";
 import type { McpCredential } from "./credential.ts";
 import { messages } from "./messages.ts";
 import { changed, MCP_FLOW } from "./own.ts";
@@ -53,17 +51,14 @@ import { McpStore, McpWriter, SetTransportResult } from "./store.ts";
 
 /** The MCP servers' sign-ins and transports, as written (see the file's head). */
 export const McpSignIns = mcpPlugin.local("sign-ins", {
-	version: 2,
+	version: 1,
 	params: {},
 	members: {
+		/** Makes MCP server `server` reach `transport`, with no sign-in source: its document written. */
+		make: method(obj({ server: McpServerId, transport: McpTransport })),
 		/**
-		 * Makes MCP server `server` reach `transport`, with no sign-in source, its own client's secret `clientSecret`
-		 * kept in Secrets: its document written.
-		 */
-		make: method(obj({ server: McpServerId, transport: McpTransport, clientSecret: opt(McpClientSecret) })),
-		/**
-		 * Changes live MCP server `server`'s transport, written by `writer` (another address or client ID drops its
-		 * sign-in and its client's secret; see `McpStore.setTransport`): answers what it did.
+		 * Changes live MCP server `server`'s transport, written by `writer` (another address drops its sign-in; see
+		 * `McpStore.setTransport`): answers what it did.
 		 */
 		setTransport: method(
 			obj({ server: McpServerId, transport: McpTransport, writer: McpWriter, life: opt(str()) }),
@@ -92,17 +87,9 @@ export const McpSignIns = mcpPlugin.local("sign-ins", {
 		/** Drops deleted MCP server `server`'s data, telling its source (if it has one) it is gone. Safe to repeat. */
 		deleted: method(obj({ server: McpServerId })),
 		/**
-		 * Adopts `person`'s finished sign-in for `server` and selects it only while the server is still at its address
-		 * with its client ID.
+		 * Adopts `person`'s finished sign-in for `server` and selects it only while the server is still at its address.
 		 */
 		keep: method(obj({ server: McpServerId, person: PersonId, attempt: AttemptId })),
-		/**
-		 * Keeps `secret` (`null`: none any more) as the secret of MCP server `server`'s own client: refused unless the
-		 * server still has the address `url` and the client ID `clientId` it was entered for.
-		 */
-		setClientSecret: method(
-			obj({ server: McpServerId, url: str(), clientId: str({ min: 1 }), secret: union([McpClientSecret, nul()]) }),
-		),
 		/** Drops MCP server `server`'s sign-in. Safe to repeat. */
 		drop: method(obj({ server: McpServerId })),
 	},
@@ -120,12 +107,11 @@ export function serveSignIns(host: FacetHost<PiRoamPrincipal>): void {
 		const refusedMoves = self.writable<Readonly<Record<string, Problem>>>({});
 		self.open(
 			async (ctx) => {
-				// Every secret of a server but those it keeps goes (one a sign-in cancelled meanwhile put too).
+				// Every secret of a server but the one it keeps goes (one a sign-in cancelled meanwhile put too).
 				for (const server of await store.ids({}, ctx)) {
-					// The store's tokens, `""` where the server keeps no sign-in or no client's secret.
-					const stored = await store.servers.get(server, ctx);
-					const tokens = [stored?.token ?? "", stored?.clientSecretToken ?? ""].filter((token) => token !== "");
-					await secrets.keepOnly({ thing: server, tokens }, ctx);
+					// The store's token, `""` while the server keeps no sign-in: then none is kept.
+					const token = (await store.servers.get(server, ctx))?.token ?? "";
+					await secrets.keepOnly({ thing: server, tokens: token === "" ? [] : [token] }, ctx);
 				}
 			},
 			() => {},
@@ -141,44 +127,6 @@ export function serveSignIns(host: FacetHost<PiRoamPrincipal>): void {
 				// The write stands; the next write or activation removes them.
 				reportError(`mcp: retired secrets of ${server} stay for now`, error, ctx);
 			}
-		};
-		/** Puts client secret `secret` of `server` into Secrets: its token. */
-		const putClientSecret = async (server: McpServerId, secret: string, ctx: Ctx<PiRoamPrincipal>) => {
-			const value = new TextEncoder().encode(secret);
-			try {
-				return await secrets.put({ thing: server, value }, ctx);
-			} finally {
-				value.fill(0);
-			}
-		};
-		/**
-		 * Selects through `select` what was put into Secrets for `server` under `token` (`""`: nothing was); not selected
-		 * (it answers false: the server changed meanwhile, refused with `key`) or refused, it goes again.
-		 */
-		const selectOrRemove = async (
-			server: McpServerId,
-			token: string,
-			select: () => Promise<boolean>,
-			key: "addressChanged" | "clientChanged",
-			ctx: Ctx<PiRoamPrincipal>,
-		) => {
-			// Delete only on a definite refusal (another address, or device policy holding the server back). If the call
-			// was interrupted after committing, the next activation reads which token was selected before cleaning up.
-			const discard = async () => {
-				if (token !== "") await secrets.remove({ thing: server, token }, ctx).catch(() => undefined);
-			};
-			let selected: boolean;
-			try {
-				selected = await select();
-			} catch (error) {
-				if (isChordError(error, "forbidden")) await discard();
-				throw error;
-			}
-			if (selected) return;
-			await discard();
-			throw invalid("args", `mcp: ${server}'s address or client ID changed meanwhile`, {
-				message: messages.message(key),
-			});
 		};
 		/**
 		 * Moves `server` to its source's address now, bound to the document read (`life`): a device policy refusal
@@ -315,10 +263,8 @@ export function serveSignIns(host: FacetHost<PiRoamPrincipal>): void {
 			follow("all");
 		});
 		return {
-			make: async ({ server, transport, clientSecret }, ctx) => {
-				// A make that doesn't stand retires what it put with its thing.
-				const token = clientSecret === undefined ? "" : await putClientSecret(server, clientSecret, ctx);
-				await store.make({ server, transport, source: "", clientSecretToken: token }, ctx);
+			make: async ({ server, transport }, ctx) => {
+				await store.make({ server, transport, source: "" }, ctx);
 				return null;
 			},
 			setTransport: async (args, ctx) => {
@@ -331,25 +277,31 @@ export function serveSignIns(host: FacetHost<PiRoamPrincipal>): void {
 				return null;
 			},
 			keep: async ({ server, person, attempt }, ctx) => {
-				const { token, metadata: app } = await saveSignInCredential(
+				const { token, metadata: url } = await saveSignInCredential(
 					{ person, attempt, flow: MCP_FLOW, thing: server, binding: "thing" },
 					(credential) => {
-						// Only the matched MCP flow can supply this value. The address and client ID gate selection, not
-						// storage.
-						const { url, clientId, state } = credential as McpCredential;
-						return { value: state, metadata: { url, clientId } };
+						// Only the matched MCP flow can supply this value. The address gates selection, not storage.
+						const { url, state } = credential as McpCredential;
+						return { value: state, metadata: url };
 					},
 					ctx,
 				);
-				const select = () => store.setToken({ server, token, ...app }, ctx);
-				await selectOrRemove(server, token, select, "addressChanged", ctx);
-				await cleanUp(server, ctx);
-				return null;
-			},
-			setClientSecret: async ({ server, url, clientId, secret }, ctx) => {
-				const token = secret === null ? "" : await putClientSecret(server, secret, ctx);
-				const select = () => store.setClientSecret({ server, clientSecretToken: token, url, clientId }, ctx);
-				await selectOrRemove(server, token, select, "clientChanged", ctx);
+				// Delete only on a definite refusal (another address, or device policy holding the server back). If the call
+				// was interrupted after committing, the next activation reads which token was selected before cleaning up.
+				let selected: boolean;
+				try {
+					selected = await store.setToken({ server, token, url }, ctx);
+				} catch (error) {
+					if (isChordError(error, "forbidden"))
+						await secrets.remove({ thing: server, token }, ctx).catch(() => undefined);
+					throw error;
+				}
+				if (!selected) {
+					await secrets.remove({ thing: server, token }, ctx).catch(() => undefined);
+					throw invalid("args", `mcp: ${server}'s address changed during the sign-in`, {
+						message: messages.message("addressChanged"),
+					});
+				}
 				await cleanUp(server, ctx);
 				return null;
 			},
@@ -361,7 +313,7 @@ export function serveSignIns(host: FacetHost<PiRoamPrincipal>): void {
 						message: messages.message("sourceFixed"),
 					});
 				}
-				await store.make({ server, transport, source, clientSecretToken: "" }, ctx);
+				await store.make({ server, transport, source }, ctx);
 				return null;
 			},
 			// Asked by a connection finding its server not at its source's address: followed in this object's routine,
