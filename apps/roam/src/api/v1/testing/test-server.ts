@@ -378,8 +378,8 @@ export type TestServerOptions = {
 	/** A copy of the built-in plugins that the test edits and applies; Pi Roam's own by default. */
 	readonly builtIn?: string;
 	/**
-	 * A checkout records its bases by default. For applies that only exercise plugins, "installed" skips recording
-	 * and comparing base files, as in a release. A release always skips it. A restart keeps this choice.
+	 * By default ("installed"), skip recording and comparing base files, as in a release. In a checkout, ask for
+	 * "recorded" to test a base comparison or a restart needed. A restart keeps this choice.
 	 */
 	readonly bases?: "recorded" | "installed";
 	/**
@@ -473,7 +473,7 @@ export type TestServer = {
 	count(name: string): number;
 	/**
 	 * Builds the changed plugins and rolls them out through the base's one apply path, as `pi-roam apply` does: the
-	 * rollout, the base files that need a restart, whether every base was compared, and the apply's record.
+	 * rollout and the apply's record. Reading `comparison` or `restartNeeded` on either requires recorded bases.
 	 */
 	apply(context: Context): Promise<ApplyResult>;
 	/**
@@ -534,6 +534,16 @@ process.once("exit", () => {
 	process.exitCode = 1;
 });
 
+/** A plugin-only apply must not pass a base assertion by comparing nothing. Guard the test's answer, not the server's record. */
+function pluginApply(result: ApplyResult): ApplyResult {
+	const skipped = () => {
+		throw new Error('testServer: no base files compared; use bases: "recorded" in a checkout');
+	};
+	const fields = { comparison: { get: skipped }, restartNeeded: { get: skipped } };
+	const record = Object.defineProperties({ ...result.record }, fields);
+	return Object.defineProperties({ ...result, record }, fields);
+}
+
 /** `testServer` in the temporary root `owned` (a restart's), else a new one. */
 async function startTestServer(
 	options: TestServerOptions,
@@ -582,6 +592,7 @@ async function startTestServer(
 				throw error;
 			},
 		);
+		const recorded = !INSTALLED && options.bases === "recorded";
 		const server = await startServer(
 			{
 				// The Pi's own plugin root is `inOneDirectory`'s (`userRoot`), then the shared one when given: one stack.
@@ -598,10 +609,7 @@ async function startTestServer(
 				tested: [tested],
 				omitted,
 				// This process loaded the server's code: its module is the start script whose graph is recorded.
-				bases:
-					INSTALLED || options.bases === "installed"
-						? { kind: "installed" }
-						: { kind: "recorded", bootstrap: SERVER_MODULE },
+				bases: recorded ? { kind: "recorded", bootstrap: SERVER_MODULE } : { kind: "installed" },
 				port: 0,
 				// The Pi Roam this process runs: what a plugin's Pi Roam peer range is judged against, and what `new`
 				// writes.
@@ -687,7 +695,10 @@ async function startTestServer(
 					.filter((metric) => metric.name === name)
 					.reduce((sum, metric) => sum + metric.value, 0);
 			},
-			apply: (ctx) => server.runtime.apply(ctx),
+			apply: async (ctx) => {
+				const result = await server.runtime.apply(ctx);
+				return recorded ? result : pluginApply(result);
+			},
 			restart: async (ctx) => {
 				await stop(ctx);
 				const next = await startTestServer({ ...options, dataDir }, root, ctx);

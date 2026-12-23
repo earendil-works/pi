@@ -398,12 +398,14 @@ builds cached. With just the built-ins a case needs, a start can take 65 ms.
   const e = await kindE2E(["radius"], context, [], { leaveOut, bases: "installed" });
   ```
 
-- **Plugin-only apply:** `bases: "installed"` skips recording and comparing base files (first apply about 0.7 s
-  instead of 2.2 s). Watching, builds and rollout still run; a restart keeps the choice. Keep the checkout's default
-  `"recorded"` for a base comparison or "restart needed". With installed bases, `await pageHtml(t.port)` before
+- **Plugin-only apply:** `testServer` and `kindE2E` default to `bases: "installed"`. They skip recording and
+  comparing base files; watching plugins, builds and rollout still run. A restart keeps the choice. For a base
+  comparison or "restart needed", pass `bases: "recorded"` in a checkout (`test/server.test.ts`). Without it,
+  reading `comparison` or `restartNeeded` on `testServer.apply`'s answer or its `record` throws: the test would
+  pass on a comparison of no files. With installed bases, `await pageHtml(t.port)` before
   editing a web-only plugin: holding the owner's Plugins view won't build it, and only a built script can be marked
   changed (`plugins/control/test/plugins-e2e.test.ts`). For startup or extra core facets `starting` (`test/support.ts`)
-  takes the same options last: `starting(t, facets, plugins, builtIn, 0, { leaveOut, bases: "installed" })`.
+  takes the same options last but records by default: `starting(t, facets, plugins, builtIn, 0, { leaveOut, bases: "installed" })`.
 - **Wait on the effect** (rules 2 and 3). `await e.reload("radius")` writes the edit and applies it once. Apply
   checks the saved files even if the filesystem drops the notification. Only wait for a dirty mark when testing
   the watcher itself. Answer held calls so close needn't wait for them to drain. Wake a sync (`syncNow`)
