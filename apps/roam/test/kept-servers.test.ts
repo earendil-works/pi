@@ -1,6 +1,6 @@
 // A page test's kept server (`src/api/v1/testing/kept-servers.ts`) reaches the next case as a new one would: everything
-// a case makes or changes there is gone (workspaces, sessions, things, persons, groups, roles, invites, marks, the
-// default app, what Pi opens with, its name, This device's files), and everything its page leaves in the browser context
+// a case makes or changes there is gone (workspaces, sessions, things, persons, an owner among them, groups, roles, invites, marks,
+// the default app, what Pi opens with, its name, its Session defaults, This device's files), and everything its page leaves in the browser context
 // (storage, cookies, databases, caches, the service worker, permissions, history, what the page emulates). A server
 // that can't be proved so is closed instead: a row nothing takes back (a preference), an owner's plugin, a file, a
 // database, table or folder made since, an apply, a token given out, plugins of a case's own or keeping state, a case
@@ -18,11 +18,20 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, describe, it } from "node:test";
-import { type Context, BACKGROUND_CONTEXT as context, type ViewId } from "@earendil-works/pi-roam/v1";
+import {
+	type Context,
+	type Ctx,
+	BACKGROUND_CONTEXT as context,
+	idOf,
+	type PiRoamPrincipal,
+	type Reference,
+	type ViewId,
+	withTicks,
+} from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
 import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
-import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { FIRST_DEFAULTS, SessionDefaultsKind, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	BROWSER_SKIP,
 	DESKTOP,
@@ -80,6 +89,21 @@ async function everything(store: TestThings, ctx: Context) {
 	};
 }
 
+/** Runs `fn` with Pi's Session defaults held as `on`'s person, an owner. */
+async function withDefaults<T>(
+	on: OpenedPage,
+	fn: (defaults: Reference<typeof SessionDefaultsKind.contract>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
+): Promise<T> {
+	const { host } = on.server;
+	const { pi, placesIn } = await thingsStore(host, context);
+	const [thing] = (await placesIn(pi, context)).flatMap((place) => idOf(SessionDefaultsKind, place) ?? []);
+	return host.root(
+		async (ctx) => fn(await ctx.get(SessionDefaultsKind.contract, { workspace: pi, thing: thing! }), ctx),
+		context,
+		{ principal: on.as },
+	);
+}
+
 describe("a page test's kept server", { skip: BROWSER_SKIP }, () => {
 	it("has nothing of what the case before made or changed on the server", async () => {
 		const first = await opened();
@@ -103,6 +127,8 @@ describe("a page test's kept server", { skip: BROWSER_SKIP }, () => {
 			await before.make({ ...made, kind: DocumentKind.name, workspace: session, name: "Inside" }, ctx);
 			const thing = await before.make({ ...made, kind: DocumentKind.name, workspace: pi, name: "Plan" }, ctx);
 			const person = await before.createPerson({ name: "Leo", madeBy: BY }, ctx);
+			const owner = await before.createPerson({ name: "Mia", madeBy: BY }, ctx);
+			await before.setOwner({ person: owner, owner: true }, ctx);
 			const group = await before.makeGroup({ name: "Friends", managedBy: { kind: "people" } }, ctx);
 			for (const party of [
 				{ kind: "person", person },
@@ -119,6 +145,9 @@ describe("a page test's kept server", { skip: BROWSER_SKIP }, () => {
 			await before.setDefaultApp({ app: "pi.home.app" as ViewId }, ctx);
 			await before.renamePerson({ person: first.as.person, name: "Another" }, ctx);
 			assert.notDeepEqual(await everything(before, ctx), was, "the case changed it");
+			await withDefaults(first, (defaults, on) => withTicks(defaults, "edit")!.setFields({ shared: false }, on));
+			// What forgetting the last SSH host's key leaves.
+			await writeFile(join(first.server.dataDir, "ssh", "known_hosts"), "");
 			await first.open(`/at/w/${session}?app=pi.coding.app`);
 			await first.browser.wait(`document.querySelector("[data-composer]") !== null`);
 		}, context);
@@ -132,6 +161,10 @@ describe("a page test's kept server", { skip: BROWSER_SKIP }, () => {
 		assert.deepEqual(second.as, first.as, "the owner, by the name they had");
 		assert.deepEqual(await second.server.workers(context), {}, "no session's worker");
 		assert.deepEqual(await readdir(second.server.home), [], "an empty home");
+		assert.deepEqual(
+			await withDefaults(second, async (defaults) => withTicks(defaults, "read")!.defaults.value),
+			FIRST_DEFAULTS,
+		);
 		await second.open("/");
 		await drawn(second);
 		assert.deepEqual(second.browser.errors, []);
@@ -265,6 +298,8 @@ describe("a page test's kept server", { skip: BROWSER_SKIP }, () => {
 			store.close();
 			return Promise.resolve();
 		},
+		"leaves an SSH host's key": ({ server }) =>
+			writeFile(join(server.dataDir, "ssh", "known_hosts"), "box ssh-ed25519 AAAA"),
 		"makes a folder in the Pi's data": ({ server }) => mkdir(join(server.dataDir, "late")),
 		"writes the Pi's config": ({ server }) => writeFile(join(server.dataDir, "pi.json"), "{}"),
 		applies: ({ server }) => server.apply(context),
