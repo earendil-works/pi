@@ -623,7 +623,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${S}/defaults-form.tsx`,
 		find: "shown: error === undefined ? shown : saved",
 		replace: "shown",
-		tests: [`${S}/test/defaults-form.stand-ins.test.tsx`],
+		tests: [`${S}/test/defaults-form.component.test.tsx`],
 		fails: "a failed model rolls back independently",
 	},
 	{
@@ -631,7 +631,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${S}/defaults-form.tsx`,
 		find: "if (previous !== undefined) await previous;",
 		replace: "",
-		tests: [`${S}/test/defaults-form.stand-ins.test.tsx`],
+		tests: [`${S}/test/defaults-form.component.test.tsx`],
 		fails: "scratch waits for placement",
 	},
 	{
@@ -639,7 +639,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${S}/defaults-form.tsx`,
 		find: "model: model.shown,",
 		replace: "model: value.model,",
-		tests: [`${S}/test/defaults-form.stand-ins.test.tsx`],
+		tests: [`${S}/test/defaults-form.component.test.tsx`],
 		fails: "beta high",
 	},
 	{
@@ -647,7 +647,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${S}/defaults-form.tsx`,
 		find: "if (last.current !== write) return;",
 		replace: "",
-		tests: [`${S}/test/defaults-form.stand-ins.test.tsx`],
+		tests: [`${S}/test/defaults-form.component.test.tsx`],
 		fails: "the earlier refusal stays gone",
 	},
 	{
@@ -655,7 +655,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${S}/defaults-form.tsx`,
 		find: "sharingPending={sharing.pending}",
 		replace: "sharingPending={sharing.pending || model.shown !== value.model}",
-		tests: [`${S}/test/defaults-form.stand-ins.test.tsx`],
+		tests: [`${S}/test/defaults-form.component.test.tsx`],
 		fails: "only a sharing save blocks sharing",
 	},
 	{
@@ -663,7 +663,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${S}/defaults-form.tsx`,
 		find: "...prefill?.defaults,",
 		replace: "",
-		tests: [`${S}/test/defaults-form.stand-ins.test.tsx`],
+		tests: [`${S}/test/defaults-form.component.test.tsx`],
 		fails: "the sharing suggestion is visible",
 	},
 	{
@@ -1061,7 +1061,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${S}/defaults-form.tsx`,
 		find: "const write = action.overlap(async (ctx) => {",
 		replace: "const write = action.run(async (ctx) => {",
-		tests: [`${S}/test/defaults-form.stand-ins.test.tsx`],
+		tests: [`${S}/test/defaults-form.component.test.tsx`],
 		fails: "the second pick went with the first still out",
 	},
 	{
