@@ -329,7 +329,7 @@ describe("the coding app's commands", () => {
 
 	describe("Open Inbox", () => {
 		it("opens the Inbox in the main area, and isn't offered while it shows", async () => {
-			const { page } = await opened(inSession);
+			const { page } = await opened(inP3);
 			await openMenu(page, "Open Inbox");
 			await pickRow(page, "Open Inbox");
 			await waitFor(menuClosed);

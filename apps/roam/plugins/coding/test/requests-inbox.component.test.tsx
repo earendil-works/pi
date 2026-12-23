@@ -14,7 +14,7 @@ import type { ComponentPage } from "@earendil-works/pi-roam/v1/testing/component
 import { Components, componentOf } from "@earendil-works/pi-roam/v1/web";
 import { TranscriptEntryLink } from "@earendil-works/pi-roam/v1/web/transcript";
 import { fireEvent, waitFor, within } from "@testing-library/dom";
-import type { CodingTree } from "../../../test/coding-page.tsx";
+import { at, type CodingTree } from "../../../test/coding-page.tsx";
 import codingSide from "../../../test/plugins/coding-side/web.tsx";
 import { Formless, Vote } from "../../../test/plugins/request-types/contract.ts";
 import requestTypes from "../../../test/plugins/request-types/web.tsx";
@@ -44,6 +44,10 @@ import {
 	waiting,
 } from "./inbox-page.tsx";
 import { pieceAt } from "./rail-page.tsx";
+
+/** `inboxPage` at p3, for a case the session isn't in: one shown would start its worker. */
+const atPlace: typeof inboxPage = (options, tree) =>
+	inboxPage(options, async (world) => ({ address: at([world.pi, world.p3]), ...(await tree(world)) }));
 
 /** How often the page called the Inbox's `method`, with what. */
 const reads = (page: ComponentPage, method: "count" | "page" | "actionablePage") =>
@@ -189,7 +193,7 @@ describe("the Inbox's reads", () => {
 describe("an Inbox row", () => {
 	it("leads with the session or the most specific place, names a person or a plugin that asks, not the default agent", async () => {
 		const sessionName = "Investigate the deployment timeout regressions";
-		const { page, agents, person, plugin } = await inboxPage({}, async ({ pi, place, session, someone }) => {
+		const { page, agents, person, plugin } = await atPlace({}, async ({ pi, place, session, someone }) => {
 			const studio = await place("Studio", pi);
 			const trip = await place("Trip planning", studio);
 			const investigate = await session(sessionName, studio);
@@ -247,7 +251,7 @@ describe("an Inbox row", () => {
 	});
 
 	it("of a type the page has no form for is readable, and can't be answered here", async () => {
-		const { page, request } = await inboxPage({}, async ({ p3 }) => ({
+		const { page, request } = await atPlace({}, async ({ p3 }) => ({
 			request: await asked({ workspace: p3, type: Formless.name, input: { about: "Generic summary" } }),
 		}));
 		await openInbox(page);
@@ -267,7 +271,7 @@ describe("Decline in an Inbox row's menu", () => {
 	}
 
 	it("writes nothing while Undo shows, and Undo gives the row and its focus back", async () => {
-		const { page, request } = await inboxPage({}, async ({ p3 }) => ({ request: await question(p3) }));
+		const { page, request } = await atPlace({}, async ({ p3 }) => ({ request: await question(p3) }));
 		await openInbox(page);
 		await decline(page, request);
 		const undo = await page.screen.findByRole("button", { name: "Undo" });
@@ -421,7 +425,7 @@ describe("a session's link in the Inbox", () => {
 describe("an answer from the Inbox", () => {
 	for (const choices of [false, true])
 		it(`is sent once and exactly, as ${choices ? "the choice" : "the text"} given; its row leaves for History`, async () => {
-			const { page, request } = await inboxPage({}, async ({ p3 }) => ({
+			const { page, request } = await atPlace({}, async ({ p3 }) => ({
 				request: await question(p3, QUESTION, choices ? ["Yes", "  Exact choice  "] : undefined),
 			}));
 			await openInbox(page);
@@ -454,7 +458,7 @@ describe("an answer from the Inbox", () => {
 		});
 
 	it("to a vote others still answer leaves the Inbox too, with nothing settled", async () => {
-		const { page, request } = await inboxPage({ facets: FORMS }, async (world) => {
+		const { page, request } = await atPlace({ facets: FORMS }, async (world) => {
 			const ben = await admin(world, "Ben");
 			const ask = { type: Vote.name, input: { about: "Move the meeting" }, to: [world.person, ben] };
 			return { request: await asked({ workspace: world.p3, ...ask }) };
@@ -469,7 +473,7 @@ describe("an answer from the Inbox", () => {
 	});
 
 	it("that fails keeps the draft to correct; a reread on its way waits, and says nothing over another request", async () => {
-		const { page, p3, first, second } = await inboxPage({}, async ({ p3 }) => ({
+		const { page, p3, first, second } = await atPlace({}, async ({ p3 }) => ({
 			second: await question(p3, "Second question"),
 			first: await question(p3),
 		}));
@@ -530,7 +534,7 @@ describe("an answer from the Inbox", () => {
 
 describe("an open request", () => {
 	it("is the only one read, says when it can't be, is retried, and offers no answer once the reader may give none", async () => {
-		const { page, atlas, request, role } = await inboxPage({ role: "editor" }, async (world) => {
+		const { page, atlas, request, role } = await atPlace({ role: "editor" }, async (world) => {
 			const { pi, place, role } = world;
 			const atlas = await place("Atlas", pi);
 			await question(atlas, "Another?");
@@ -701,7 +705,7 @@ describe("an open request", () => {
 	});
 
 	it("past its deadline by the device's clock is checked once with the server, which decides", async () => {
-		const { page, request } = await inboxPage({ viewport: PHONE }, async ({ p3 }) => {
+		const { page, request } = await atPlace({ viewport: PHONE }, async ({ p3 }) => {
 			const ask = { type: Question.name, input: { question: QUESTION }, lasts: 60_000 };
 			const request = await asked({ workspace: p3, ...ask });
 			return {
