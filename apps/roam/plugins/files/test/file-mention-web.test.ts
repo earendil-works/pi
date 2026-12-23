@@ -7,7 +7,7 @@
 // `file://` address in the text) is a file's chip once the machine has the file, and opens it in the File pane; a path
 // naming nothing stays as written. A folder's chip, sent, opens the Files pane at the folder (phone); on the start
 // screen at Global, a workspace's chip adds the workspace, so its folder's files and the models a new session there
-// gets are listed too. On page stand-ins (`file-mention-web.stand-ins.test.tsx`, ERNDL-1768): one search for a burst
+// gets are listed too. In component tests (`file-mention-web.component.test.tsx`, ERNDL-1768): one search for a burst
 // of typing, the desktop's picks and sends, `@` on the start screen, and a folder's chip adding its folder as a scope.
 // Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
@@ -201,11 +201,11 @@ async function buttonNames(page: OpenedPage): Promise<readonly (string | undefin
 	return tree.nodes.filter((node) => node.role?.value === "button").map((node) => node.name?.value);
 }
 
-/** The phone's look: the runs whose desktop twin moved to page stand-ins. */
+/** The phone's look: the runs whose desktop twin moved to component tests. */
 const PHONE_LOOK = LOOKS[1]!;
 
 describe("a file mention", { skip: BROWSER_SKIP }, () => {
-	// The phone's run: the desktop's pick and send moved to page stand-ins (`file-mention-web.stand-ins.test.tsx`).
+	// The phone's run: the desktop's pick and send moved to component tests (`file-mention-web.component.test.tsx`).
 	for (const look of [PHONE_LOOK])
 		it(`is picked from the folder's files, sent as a chip, and opens the file in the File pane (${look.name})`, async () => {
 			const w = await mentionWorld(look.viewport);
@@ -423,7 +423,7 @@ describe("the `@` list's place", { skip: BROWSER_SKIP }, () => {
 });
 
 describe("a folder's chip", { skip: BROWSER_SKIP }, () => {
-	// The phone's run: the desktop's pick and send moved to page stand-ins (`file-mention-web.stand-ins.test.tsx`).
+	// The phone's run: the desktop's pick and send moved to component tests (`file-mention-web.component.test.tsx`).
 	for (const look of [PHONE_LOOK])
 		it(`sent, opens the Files pane at the folder, not the File pane (${look.name})`, async () => {
 			const w = await mentionWorld(look.viewport);
