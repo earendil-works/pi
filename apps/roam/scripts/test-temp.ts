@@ -28,6 +28,7 @@
 
 import { spawnSync } from "node:child_process";
 import {
+	chmodSync,
 	lstatSync,
 	mkdirSync,
 	mkdtempSync,
@@ -196,8 +197,27 @@ export function endRun(
 		);
 		return left;
 	}
-	rmSync(folder, { recursive: true, force: true });
+	removed(folder);
 	return left;
+}
+
+/**
+ * Removes `folder`, also where a test that was killed left folders in it read-only: every other run's start removes it
+ * too and would stop there.
+ */
+function removed(folder: string): void {
+	try {
+		rmSync(folder, { recursive: true, force: true });
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code !== "EACCES") throw error;
+		const writable = (dir: string): void => {
+			chmodSync(dir, 0o700);
+			for (const entry of readdirSync(dir, { withFileTypes: true }))
+				if (entry.isDirectory()) writable(join(dir, entry.name));
+		};
+		writable(folder);
+		rmSync(folder, { recursive: true, force: true });
+	}
 }
 
 /**
