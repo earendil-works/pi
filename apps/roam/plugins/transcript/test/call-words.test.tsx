@@ -1,12 +1,12 @@
-// A call's words (`call-words.tsx`, `CallWords`) on page stand-ins: a verb given its object as a parameter places it
+// A call's words (`call-words.tsx`, `CallWords`) in a page: a verb given its object as a parameter places it
 // as the reader's language does, the object styled where it stands (code for a command, words in `bdi` else), never at
 // another occurrence of its words; a verb not given it is followed by it; the extra after them.
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, defineFacet, plugin, Translations } from "@earendil-works/pi-roam/v1";
+import { describe, it } from "node:test";
+import { defineFacet, plugin, Translations } from "@earendil-works/pi-roam/v1";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { waitFor } from "@testing-library/dom";
 import { CallWords } from "../call-words.tsx";
 import type { CardCall, Label } from "../contract.web.ts";
@@ -42,15 +42,11 @@ const CALL: CardCall = {
 };
 
 describe("a call's words", () => {
-	let page: PageStandIns | undefined;
-	afterEach(async () => {
-		await page?.close(context);
-		page = undefined;
-	});
+	let page: ComponentPage | undefined;
 
 	/** `label`'s words drawn in `language`: the element holding them, once they show. */
 	async function drawn(label: Label, language = "en"): Promise<HTMLElement> {
-		page = await pageStandIns({ language, facets: [{ name: "roam-words-probe", facet: TEXTS }] }, context);
+		page = await componentPage({ builtIns: [], language, facets: [{ name: "roam-words-probe", facet: TEXTS }] });
 		page.render(
 			<p data-words="">
 				<CallWords card={{ describe: () => label }} call={CALL} />
@@ -66,15 +62,13 @@ describe("a call's words", () => {
 
 	it("places the object where the verb's language puts it, in the code typeface for a command", async () => {
 		const label: Label = { kind: "command", verb: messages.message("ran", "npm test"), object: "npm test" };
-		const english = await drawn(label);
-		assert.equal(english.textContent, "Ran npm test");
-		assert.equal(english.querySelector("code")?.textContent, "npm test");
-		assert.equal(english.lastElementChild?.tagName, "CODE", "the object last");
-		await page?.close(context);
-		page = undefined;
-		const japanese = await drawn(label, "ja");
-		assert.equal(japanese.textContent, "npm test を実行");
-		assert.equal(japanese.firstElementChild?.tagName, "CODE", "the object first");
+		const words = await drawn(label);
+		assert.equal(words.textContent, "Ran npm test");
+		assert.equal(words.querySelector("code")?.textContent, "npm test");
+		assert.equal(words.lastElementChild?.tagName, "CODE", "the object last");
+		page?.setLanguage("ja");
+		await waitFor(() => assert.equal(words.textContent, "npm test を実行"));
+		assert.equal(words.firstElementChild?.tagName, "CODE", "the object first");
 	});
 
 	it("styles the object's parameter, not the same words elsewhere in the verb", async () => {

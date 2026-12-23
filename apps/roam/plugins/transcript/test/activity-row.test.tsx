@@ -1,13 +1,12 @@
-// A run's line (`rows/activity-row.tsx`, `ActivityRow`) on page stand-ins, counting renders: while the answer streams
+// A run's line (`rows/activity-row.tsx`, `ActivityRow`) in a page, counting renders: while the answer streams
 // the arguments of 20 calls, a token of one call's arguments renders that call's words alone, never its 19 siblings';
 // a going run of 30 done steps renders only the step that joins it, and only it again when its result comes; the steps
 // view showing another run renders only the lines of the run it left and the run it shows.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import type { EntryRecord } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { useState } from "react";
@@ -100,26 +99,22 @@ describe("a run's line", () => {
 			session: ids.session("session"),
 			conversation: ids.conversation("1"),
 		} as unknown as TranscriptShared;
-		const page = await pageStandIns({}, context);
-		try {
-			page.render(
-				<TranscriptContext value={shared}>
-					<ActivityRow line="activity" steps={NO_STEPS} state="going" after={false} answeredAt={undefined} />
-					<LastPath />
-				</TranscriptContext>,
-			);
-			await waitFor(() => assert.equal(document.querySelector("[data-last]")?.textContent, "file19"));
-			page.rendered("StreamingCallWords");
-			page.rendered("CallWords");
-			live.set(docs(PARTS.map((part, at) => (at === 19 ? { ...part, arguments: { path: "file19-more" } } : part))));
-			flush();
-			await waitFor(() => assert.equal(document.querySelector("[data-last]")?.textContent, "file19-more"));
-			assert.equal(page.rendered("StreamingCallWords").length, 1, "the one call's words");
-			assert.ok(page.rendered("CallWords").length <= 1, "no sibling's words");
-			assert.deepEqual(page.errors, []);
-		} finally {
-			await page.close(context);
-		}
+		const page = await componentPage({ builtIns: [] });
+		page.render(
+			<TranscriptContext value={shared}>
+				<ActivityRow line="activity" steps={NO_STEPS} state="going" after={false} answeredAt={undefined} />
+				<LastPath />
+			</TranscriptContext>,
+		);
+		await waitFor(() => assert.equal(document.querySelector("[data-last]")?.textContent, "file19"));
+		page.rendered("StreamingCallWords");
+		page.rendered("CallWords");
+		live.set(docs(PARTS.map((part, at) => (at === 19 ? { ...part, arguments: { path: "file19-more" } } : part))));
+		flush();
+		await waitFor(() => assert.equal(document.querySelector("[data-last]")?.textContent, "file19-more"));
+		assert.equal(page.rendered("StreamingCallWords").length, 1, "the one call's words");
+		assert.ok(page.rendered("CallWords").length <= 1, "no sibling's words");
+		assert.deepEqual(page.errors, []);
 	});
 
 	it("a step joining a going run renders that step's words alone, and again alone when its result comes", async () => {
@@ -134,27 +129,23 @@ describe("a run's line", () => {
 			shown: { watch: () => () => {} },
 			waiting: { show: () => () => {} },
 		} as unknown as TranscriptShared;
-		const page = await pageStandIns({}, context);
+		const page = await componentPage({ builtIns: [] });
 		const thirty = Array.from({ length: 30 }, (_, at) => callStep(at, true));
 		const view = (steps: readonly Step[]) => (
 			<TranscriptContext value={shared}>
 				<ActivityRow line="act" steps={steps} state="going" after={false} answeredAt={undefined} />
 			</TranscriptContext>
 		);
-		try {
-			page.render(view(thirty));
-			await waitFor(() => assert.ok(document.querySelector("[data-transcript-activity]") !== null));
-			page.rendered("CallParts");
-			const running = callStep(30, false);
-			page.render(view([...thirty, running]));
-			await waitFor(() => assert.equal(document.querySelectorAll("[data-transcript-activity] code").length, 31));
-			assert.equal(page.rendered("CallParts").length, 1, "the joining step's words alone");
-			page.render(view([...thirty, callStep(30, true)]));
-			await waitFor(() => assert.equal(page.rendered("CallParts").length, 1));
-			assert.deepEqual(page.errors, []);
-		} finally {
-			await page.close(context);
-		}
+		page.render(view(thirty));
+		await waitFor(() => assert.ok(document.querySelector("[data-transcript-activity]") !== null));
+		page.rendered("CallParts");
+		const running = callStep(30, false);
+		page.render(view([...thirty, running]));
+		await waitFor(() => assert.equal(document.querySelectorAll("[data-transcript-activity] code").length, 31));
+		assert.equal(page.rendered("CallParts").length, 1, "the joining step's words alone");
+		page.render(view([...thirty, callStep(30, true)]));
+		await waitFor(() => assert.equal(page.rendered("CallParts").length, 1));
+		assert.deepEqual(page.errors, []);
 	});
 
 	it("the steps view showing another run renders only the lines of the run it left and the run it shows", async () => {
@@ -164,7 +155,7 @@ describe("a run's line", () => {
 		const session = ids.session("session");
 		const conversation = ids.conversation("1");
 		const shared = { model: { live }, session, conversation } as unknown as TranscriptShared;
-		const page = await pageStandIns({}, context);
+		const page = await componentPage({ builtIns: [] });
 		/** A steps view showing run `call0`, then `call1` once pressed; and which of the two show as marked. */
 		function Showing() {
 			const [run, setRun] = useState("call0");
@@ -173,34 +164,30 @@ describe("a run's line", () => {
 			const next = useRunShown(session, conversation, "call1");
 			return <button type="button" data-marked={`${first} ${next}`} onClick={() => setRun("call1")} />;
 		}
-		try {
-			page.render(
-				<SessionSideProvider value={AREA}>
-					<TranscriptContext value={shared}>
-						{[0, 1, 2].map((at) => (
-							<ActivityRow
-								key={at}
-								line={`act${at}`}
-								steps={[callStep(at, true)]}
-								state="settled"
-								after={false}
-								answeredAt={undefined}
-							/>
-						))}
-						<Showing />
-					</TranscriptContext>
-				</SessionSideProvider>,
-			);
-			await waitFor(() => assert.equal(document.querySelectorAll("[data-transcript-activity]").length, 3));
-			await waitFor(() => assert.ok(document.querySelector('[data-marked="true false"]') !== null));
-			page.rendered("ActivityRow");
-			await page.user.click(document.querySelector("[data-marked]")!);
-			await waitFor(() => assert.ok(document.querySelector('[data-marked="false true"]') !== null));
-			assert.deepEqual([...page.rendered("ActivityRow")].sort(), ["0", "1"], "the line left and the line shown");
-			assert.deepEqual(page.errors, []);
-		} finally {
-			await page.close(context);
-		}
+		page.render(
+			<SessionSideProvider value={AREA}>
+				<TranscriptContext value={shared}>
+					{[0, 1, 2].map((at) => (
+						<ActivityRow
+							key={at}
+							line={`act${at}`}
+							steps={[callStep(at, true)]}
+							state="settled"
+							after={false}
+							answeredAt={undefined}
+						/>
+					))}
+					<Showing />
+				</TranscriptContext>
+			</SessionSideProvider>,
+		);
+		await waitFor(() => assert.equal(document.querySelectorAll("[data-transcript-activity]").length, 3));
+		await waitFor(() => assert.ok(document.querySelector('[data-marked="true false"]') !== null));
+		page.rendered("ActivityRow");
+		await page.user.click(document.querySelector("[data-marked]")!);
+		await waitFor(() => assert.ok(document.querySelector('[data-marked="false true"]') !== null));
+		assert.deepEqual([...page.rendered("ActivityRow")].sort(), ["0", "1"], "the line left and the line shown");
+		assert.deepEqual(page.errors, []);
 	});
 });
 

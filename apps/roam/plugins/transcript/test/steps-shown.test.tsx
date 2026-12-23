@@ -1,4 +1,4 @@
-// The runs a session's steps views show (`steps-shown.ts`) on page stand-ins: each view keeps its own entry, so closing
+// The runs a session's steps views show (`steps-shown.ts`) in a page: each view keeps its own entry, so closing
 // one leaves the other's run marked (one marker per session made closing A clear B's), and a view's unmount takes its
 // entry away also when a plugin reload swaps its component for the new code's (no entry of an old view stays behind).
 // A line reads only its own area's views (`SessionSide.area`): two areas of one session showing different runs each
@@ -6,10 +6,9 @@
 // slot, so one area's change renders not the other area's view.
 
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { beforeEach, describe, it } from "node:test";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { waitFor } from "@testing-library/dom";
 import { memo, type ReactNode, useMemo } from "react";
 import { type SessionSide, SessionSideProvider } from "../contract.web.ts";
@@ -53,11 +52,10 @@ function Area({ area, children }: { readonly area: string; readonly children: Re
 }
 
 describe("the runs the steps views show", () => {
-	let page: PageStandIns;
+	let page: ComponentPage;
 	beforeEach(async () => {
-		page = await pageStandIns({}, context);
+		page = await componentPage({ builtIns: [] });
 	});
-	afterEach(() => page.close(context));
 
 	it("closing one view of a session leaves the other's run marked", async () => {
 		page.render(

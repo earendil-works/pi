@@ -1,13 +1,13 @@
-// A gap's row (`rows/edge-row.tsx`, `GapRow`) on page stand-ins, drawn from the model's items as the transcript draws
+// A gap's row (`rows/edge-row.tsx`, `GapRow`) in a page, drawn from the model's items as the transcript draws
 // them (`sharedRows`): one run of missing entries is one row with one Retry; a row's effect that runs after a value or a
 // page replaced its gap asks for nothing (Durable would load the gap it became, past that one's Retry), so the failure
 // is the current gap's alone, told and reported once.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type SessionId } from "@earendil-works/pi-roam/v1";
+import type { SessionId } from "@earendil-works/pi-roam/v1";
 import type { EntriesPage } from "@earendil-works/pi-roam/v1/sessions";
-import { pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { waitFor } from "@testing-library/dom";
 import { useLayoutEffect, useSyncExternalStore } from "react";
 import { actionOverlap } from "../../../test/action-overlap.ts";
@@ -34,7 +34,7 @@ const value = (before: number | undefined, ...ids: number[]) => ({
 	docs: {},
 });
 
-const settle = () => new Promise((resolve) => setImmediate(resolve));
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 /** Entries `from` to `to`. */
 const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
@@ -79,18 +79,13 @@ function GapRows({ model, advance }: { readonly model: ConversationModel; readon
 	return rows.flatMap((row) => (row.kind === "gap" ? [<GapRow key={row.key} gap={row.gap} />] : []));
 }
 
-/** How many lines reported a gap's failure, of those `console.error` wrote. */
-function gapReports(reports: {
-	readonly mock: { readonly calls: readonly { readonly arguments: unknown[] }[] };
-}): number {
-	return reports.mock.calls.filter((call) => String(call.arguments[0]).includes("a gap's entries")).length;
-}
+/** How many of the page's reports are of a gap's failure. */
+const gapReports = (page: ComponentPage) =>
+	page.errors.filter((error) => String(error).includes("a gap's entries")).length;
 
 describe("a gap's row", () => {
 	it("one run of missing entries is one row: one request, one Retry", async (t) => {
-		const reports = t.mock.method(console, "error", () => {});
-		const page = await pageStandIns({}, context);
-		t.after(() => page.close(context));
+		const page = await componentPage({ builtIns: [], expectErrors: "the gap's entries can't be read" });
 		const { model, calls, stop, push } = await followed();
 		t.after(stop);
 		// Two empty values, each past the newest entry.
@@ -106,13 +101,11 @@ describe("a gap's row", () => {
 		await settle();
 		assert.equal(document.querySelectorAll("[data-transcript-retry]").length, 1, "one Retry");
 		assert.equal(calls.length, 1, "one request");
-		assert.equal(gapReports(reports), 1, "one report");
+		assert.equal(gapReports(page), 1, "one report");
 	});
 
 	it("asks nothing for a gap a value replaced between its render and its effects", async (t) => {
-		const reports = t.mock.method(console, "error", () => {});
-		const page = await pageStandIns({}, context);
-		t.after(() => page.close(context));
+		const page = await componentPage({ builtIns: [], expectErrors: "the gap's entries can't be read" });
 		const { model, calls, stop, push } = await followed();
 		t.after(stop);
 		push(value(202, 203));
@@ -135,14 +128,12 @@ describe("a gap's row", () => {
 		await settle();
 		assert.equal(model.gapFailed(stale), false, "no failure for the gap no longer shown");
 		assert.equal(calls.length, 1, "one request, the current gap's");
-		assert.equal(gapReports(reports), 1, "one report");
+		assert.equal(gapReports(page), 1, "one report");
 		assert.equal(document.querySelectorAll("[data-transcript-retry]").length, 1, "one Retry");
 	});
 
 	it("asks nothing for a gap a page replaced between its render and its effects", async (t) => {
-		const reports = t.mock.method(console, "error", () => {});
-		const page = await pageStandIns({}, context);
-		t.after(() => page.close(context));
+		const page = await componentPage({ builtIns: [], expectErrors: "the gap's entries can't be read" });
 		const first = Promise.withResolvers<EntriesPage>();
 		const { model, calls, stop, push } = await followed((call) =>
 			call === 1 ? first.promise : Promise.reject(new Error("offline")),
@@ -170,7 +161,7 @@ describe("a gap's row", () => {
 		await settle();
 		assert.equal(model.gapFailed(stale), false, "no failure for the gap no longer shown");
 		assert.equal(calls.length, 2, "the first page, then one request for the gap it became");
-		assert.equal(gapReports(reports), 1, "one report");
+		assert.equal(gapReports(page), 1, "one report");
 		assert.equal(document.querySelectorAll("[data-transcript-retry]").length, 1, "one Retry");
 	});
 });

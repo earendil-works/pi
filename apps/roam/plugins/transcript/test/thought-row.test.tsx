@@ -1,11 +1,11 @@
-// An answer's thinking as a row of its own (`rows/thought-row.tsx`) on page stand-ins, drawn by `RowView`: the row it
+// An answer's thinking as a row of its own (`rows/thought-row.tsx`) in a page, drawn by `RowView`: the row it
 // reports shown (`ShownTracker.watch`) is the element on the page, also after the reader's detail level opened it (3 to
 // 4), never the one that level replaced.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type EpochMs } from "@earendil-works/pi-roam/v1";
-import { pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import type { EpochMs } from "@earendil-works/pi-roam/v1";
+import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import type { EntryRecord } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { RowView } from "../rows/row-view.tsx";
@@ -36,25 +36,21 @@ describe("a thought row", () => {
 			},
 		};
 		const shared = { shown } as unknown as TranscriptShared;
-		const page = await pageStandIns({}, context);
-		try {
-			const draw = (open: boolean) => (
-				<TranscriptContext value={shared}>
-					<RowView row={row(open)} />
-				</TranscriptContext>
-			);
-			page.render(draw(false));
-			await waitFor(() => assert.equal(watched.length, 1));
-			const before = watched[0];
-			page.render(draw(true));
-			// The row opened: a new element (Base UI's open panel), whichever component made it.
-			await waitFor(() =>
-				assert.ok(document.querySelector("[data-transcript-thought-row]") !== null && !before?.isConnected),
-			);
-			assert.equal(watched.length, 1, "one element watched");
-			assert.ok(watched[0]?.isConnected === true, "the one on the page");
-		} finally {
-			await page.close(context);
-		}
+		const page = await componentPage({ builtIns: [] });
+		const draw = (open: boolean) => (
+			<TranscriptContext value={shared}>
+				<RowView row={row(open)} />
+			</TranscriptContext>
+		);
+		page.render(draw(false));
+		await waitFor(() => assert.equal(watched.length, 1));
+		const before = watched[0];
+		page.render(draw(true));
+		// The row opened: a new element (Base UI's open panel), whichever component made it.
+		await waitFor(() =>
+			assert.ok(document.querySelector("[data-transcript-thought-row]") !== null && !before?.isConnected),
+		);
+		assert.equal(watched.length, 1, "one element watched");
+		assert.ok(watched[0]?.isConnected === true, "the one on the page");
 	});
 });

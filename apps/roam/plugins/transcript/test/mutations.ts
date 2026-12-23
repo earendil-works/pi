@@ -714,7 +714,7 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "return written;",
 		tests: [`${T}/test/results-row.test.tsx`],
 		// No chip ever comes: the case waits for it until its timeout.
-		fails: "test timed out",
+		fails: "expected: 3",
 	},
 	{
 		rule: "a failed call's error is never colored as its output's language",
@@ -777,7 +777,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/model-choice.ts`,
 		find: "const { overlap } = useAction();",
 		replace: "const { run: overlap } = useAction();",
-		tests: [`${T}/test/model-choice.stand-ins.test.tsx`],
+		tests: [`${T}/test/model-choice.component.test.tsx`],
 		fails: "the second pick went with the first still out",
 	},
 	{
@@ -794,7 +794,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "slot.read().some((each) => each.area === area && each.conversation === conversation && each.run === run)",
 		replace: "slot.read().some((each) => each.conversation === conversation && each.run === run)",
 		tests: [`${T}/test/steps-shown.test.tsx`],
-		fails: 'marks("a"), "true false"',
+		fails: 'expected: "true false"',
 	},
 	{
 		rule: "ERNDL-1789: a steps view sets its entry without following the slot",

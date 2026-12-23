@@ -1,14 +1,13 @@
-// The model choice's picks (`model-choice.ts`, `useModelChoice`, its calls through `useAction`'s `overlap`) on page
-// stand-ins: a second pick while the first one's call is still out goes at once, and the latest pick shows. What a pick
+// The model choice's picks (`model-choice.ts`, `useModelChoice`, its calls through `useAction`'s `overlap`) in a
+// page: a second pick while the first one's call is still out goes at once, and the latest pick shows. What a pick
 // shows over the saved choice: `model-choice.test.ts`; the picker in the page: `composer.test.ts`.
 
 import assert from "node:assert/strict";
-import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { beforeEach, describe, it } from "node:test";
 import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { waitFor } from "@testing-library/dom";
 import { type ShownModelChoice, useModelChoice } from "../model-choice.ts";
 
@@ -37,16 +36,10 @@ function Picker() {
 }
 
 describe("the model choice's picks", () => {
-	let page: PageStandIns;
+	let page: ComponentPage;
 
 	beforeEach(async () => {
-		page = await pageStandIns({}, context);
-	});
-
-	afterEach(async () => {
-		picks.length = 0;
-		shown = undefined;
-		await page.close(context);
+		page = await componentPage({ builtIns: [] });
 	});
 
 	// ERNDL-1793: picks overlap (`overlap`), never busy: the latest wins, as before.
