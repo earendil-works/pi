@@ -79,6 +79,13 @@ export const messages = chromePlugin.messages({
 		restartWhat:
 			"It stops and starts again at once with the changed files. Running sessions pause and go on; open pages reload.",
 		restartFileCount: (count: number) => (count === 1 ? "1 file" : `${count} files`),
+		// Installs only a restart loads: a `chord.external` package installed at another version than the server loaded.
+		restartInstallsWhy: (count: number) =>
+			count === 1
+				? "Restart needed: 1 plugin's dependencies installed"
+				: `Restart needed: ${formatNumber(count)} plugins' dependencies installed`,
+		restartInstallCount: (count: number) => (count === 1 ? "1 plugin" : `${formatNumber(count)} plugins`),
+		restartInstalls: "Dependencies installed that only a restart loads (a native module Node keeps loaded):",
 		// What changed (the Plugins page's sheet): what an Apply would take, each plugin and why; what a restart loads.
 		whatChanged: "What changed",
 		toApplyHeading: "To apply",
@@ -107,6 +114,7 @@ export const messages = chromePlugin.messages({
 		stateFailedChanged: "failed · changed since",
 		stateChanged: "changed",
 		stateInstall: "to install",
+		stateInstallRestart: "restart needed",
 		stateRunning: "running",
 		stateRefused: "refused",
 		stateRefusedRunning: "refused · still running",
@@ -121,6 +129,7 @@ export const messages = chromePlugin.messages({
 		lineFailed: "Failed",
 		lineChanged: "Changed",
 		lineInstall: "Needs install",
+		lineInstallRestart: "Dependencies installed: restart to load them",
 		lineOffPending: "Off · not removed everywhere yet",
 		lineOnPending: "On · not running everywhere yet",
 		needs: (count: number) => (count === 1 ? "Needs 1 plugin" : `Needs ${count} plugins`),
@@ -241,8 +250,7 @@ export const messages = chromePlugin.messages({
 		sourceRefused: (why: string) => `Not allowed by device policy: ${why}`,
 		sourceNeedsPiRoam: (range: string, runs: string) => `Needs Pi Roam ${range}, runs on ${runs}`,
 		sourceDepsChanged: (folder: string) => `Dependencies changed: run npm install in ${folder}, then Apply`,
-		sourceDepsChangedRestart: (folder: string) =>
-			`Dependencies changed: run npm install in ${folder}, then restart this Pi`,
+		sourceDepsChangedRestart: (folder: string) => `Dependencies installed in ${folder}: restart this Pi to load them`,
 		upToDate: "Up to date",
 		updateAvailable: (version: string) => `Update available: ${version}`,
 		updateBlocked: (version: string, needs: string) => `${version} needs Pi Roam ${needs}`,
@@ -271,6 +279,7 @@ export const messages = chromePlugin.messages({
 		hostReloaded: "reloaded",
 		hostStopped: "stopped",
 		hostFailed: "failed",
+		buildFailedNoHost: (plugin: string) => `${plugin} · failed to build (no host ran it)`,
 		applyFailedShort: "Failed",
 		changesShort: (count: number) => (count === 1 ? "1 change" : `${count} changes`),
 		connecting: "Connecting…",

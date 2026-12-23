@@ -29,7 +29,7 @@ const MUTATIONS: readonly Mutation[] = [
 		rule: "a shadowed folder never borrows the state of its winner of the same Chord name",
 		file: `${C}/plugin-states.ts`,
 		find: 'return { kind: "shadowed", by: row.verdict.by };',
-		replace: "return stateIn(row.plugin, lookups.install, lookups.dirty, lookups.failing);",
+		replace: "return stateIn(row.plugin, lookups);",
 		tests: [`${C}/test/plugin-states.test.ts`],
 		fails: "a shadowed folder's own state",
 	},
@@ -52,15 +52,15 @@ const MUTATIONS: readonly Mutation[] = [
 	{
 		rule: "the chip: changed base files need a restart",
 		file: `plugins/control/plugin-states.ts`,
-		find: 'if (marks.base.length > 0 || policy.change.kind === "changed") return STATUS_RESTART;',
-		replace: 'if (policy.change.kind === "changed") return STATUS_RESTART;',
+		find: 'if (marks.base.length > 0 || marks.restart.length > 0 || policy.change.kind === "changed") return STATUS_RESTART;',
+		replace: 'if (marks.restart.length > 0 || policy.change.kind === "changed") return STATUS_RESTART;',
 		tests: [`plugins/control/test/plugin-states.test.ts`],
 	},
 	{
 		rule: "the chip: a change of the device policy over plugins needs a restart",
 		file: `plugins/control/plugin-states.ts`,
-		find: 'if (marks.base.length > 0 || policy.change.kind === "changed") return STATUS_RESTART;',
-		replace: "if (marks.base.length > 0) return STATUS_RESTART;",
+		find: 'if (marks.base.length > 0 || marks.restart.length > 0 || policy.change.kind === "changed") return STATUS_RESTART;',
+		replace: "if (marks.base.length > 0 || marks.restart.length > 0) return STATUS_RESTART;",
 		tests: [`plugins/control/test/plugin-states.test.ts`],
 	},
 	{
@@ -71,11 +71,25 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`plugins/control/test/plugin-states.test.ts`],
 	},
 	{
+		rule: "the chip: an install only a restart loads needs a restart",
+		file: `plugins/control/plugin-states.ts`,
+		find: 'if (marks.base.length > 0 || marks.restart.length > 0 || policy.change.kind === "changed") return STATUS_RESTART;',
+		replace: 'if (marks.base.length > 0 || policy.change.kind === "changed") return STATUS_RESTART;',
+		tests: [`plugins/control/test/plugin-states.test.ts`],
+	},
+	{
+		rule: "an install only a restart loads is no change for Apply",
+		file: `plugins/control/plugin-states.ts`,
+		find: 'for (const plugin of marks.install) if (!restart.has(plugin)) folder(plugin, "install");',
+		replace: 'for (const plugin of marks.install) folder(plugin, "install");',
+		tests: [`plugins/control/test/plugin-states.test.ts`],
+	},
+	{
 		rule: "the chip: a plugin changed and needing install counts once",
 		file: `plugins/control/plugin-states.ts`,
-		find: 'for (const plugin of marks.install) folder(plugin, "install");',
+		find: 'for (const plugin of marks.install) if (!restart.has(plugin)) folder(plugin, "install");',
 		replace:
-			'for (const plugin of marks.install) changes.set("install:" + plugin, { kind: "plugin", plugin, name: null, why: ["install"] });',
+			'for (const plugin of marks.install) if (!restart.has(plugin)) changes.set("install:" + plugin, { kind: "plugin", plugin, name: null, why: ["install"] });',
 		tests: [`plugins/control/test/plugin-states.test.ts`],
 	},
 	{

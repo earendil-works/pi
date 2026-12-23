@@ -105,6 +105,8 @@ function chordApply(
 		ran,
 		/** How many comparisons were asked so far. */
 		compares: 0,
+		/** How many times installs were accepted (the apply path's `acceptInstalls`). */
+		accepts: 0,
 		changedBaseNow: async () => {
 			const call = chord.compares++;
 			await more.compared?.(call);
@@ -182,6 +184,9 @@ function applying(
 			failures,
 			pageErrors,
 			prepare: async () => {},
+			acceptInstalls: async () => {
+				chord.accepts += 1;
+			},
 			delivered: () => {},
 			onWaiting: (waiting) => told.push(waiting.on),
 		},
@@ -381,6 +386,7 @@ describe("the one apply path", () => {
 				failures,
 				pageErrors,
 				prepare: async () => {},
+				acceptInstalls: async () => {},
 				delivered: () => {},
 				onWaiting: () => {},
 			},
@@ -408,6 +414,7 @@ describe("the one apply path", () => {
 				failures,
 				pageErrors,
 				prepare: async () => {},
+				acceptInstalls: async () => {},
 				delivered: () => {},
 				onWaiting: () => {},
 			},
@@ -440,6 +447,7 @@ describe("the one apply path", () => {
 				failures,
 				pageErrors,
 				prepare: async () => {},
+				acceptInstalls: async () => {},
 				delivered: () => {},
 				onWaiting: () => {},
 			},
@@ -485,6 +493,7 @@ describe("the one apply path", () => {
 				failures,
 				pageErrors,
 				prepare: async () => {},
+				acceptInstalls: async () => {},
 				delivered: () => {},
 				onWaiting: () => {},
 			},
@@ -587,6 +596,7 @@ describe("the one apply path", () => {
 				failures,
 				pageErrors,
 				prepare: async () => {},
+				acceptInstalls: async () => {},
 				delivered: () => {},
 				onWaiting: () => {},
 			},
@@ -713,6 +723,7 @@ describe("the one apply path", () => {
 					failures,
 					pageErrors,
 					prepare: async () => {},
+					acceptInstalls: async () => {},
 					delivered: () => {},
 					onWaiting: () => {},
 				},
@@ -786,6 +797,7 @@ describe("the one apply path", () => {
 					failures,
 					pageErrors,
 					prepare: async () => {},
+					acceptInstalls: async () => {},
 					delivered: () => {},
 					onWaiting: () => {},
 				},
@@ -848,5 +860,18 @@ describe("a targeted apply", () => {
 		);
 		const full = await path.apply(context);
 		assert.equal(full.record.scope, undefined);
+	});
+
+	it("accepts installs only in Apply: a targeted apply publishes nothing outside its scope", async () => {
+		const chord = chordApply(Promise.resolve());
+		const path = applying(chord);
+		await path.applyOnly(
+			{ kind: "recheck", plugins: [ids.plugin("acme.polls")] },
+			(name) => name === "polls",
+			context,
+		);
+		assert.equal(chord.accepts, 0);
+		await path.apply(context);
+		assert.equal(chord.accepts, 1);
 	});
 });

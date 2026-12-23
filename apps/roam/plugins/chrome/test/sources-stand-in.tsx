@@ -114,7 +114,7 @@ export function sourceRow(label: string, plugins: readonly string[], fields: Par
 }
 
 /** The marks with nothing changed. */
-const NO_MARKS: PluginMarks = { dirty: [], install: [], set: true, base: [] };
+const NO_MARKS: PluginMarks = { dirty: [], install: [], restart: [], set: true, base: [] };
 
 /** The stand-in: its lists and values the case sets, the calls it recorded, the answers it gives. */
 export function sourcesStandIn() {

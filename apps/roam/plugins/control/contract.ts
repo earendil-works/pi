@@ -58,14 +58,16 @@ export { messages } from "./messages.ts";
 
 /** `PluginState`'s members, which `PluginEntryState` ends with. */
 const PLUGIN_STATES = [
-	obj({ kind: lit("needs_install") }),
+	obj({ kind: lit("needs_install"), next: oneOf("apply", "restart") }),
 	obj({ kind: lit("failed"), changedSince: bool() }),
 	obj({ kind: lit("changed") }),
 	obj({ kind: lit("loaded") }),
 ] as const;
 
 /**
- * A plugin's state on the owner's Plugins page, the first that applies: needs install; failed now on a running host
+ * A plugin's state on the owner's Plugins page, the first that applies: needs install (`next`: what takes it, Apply
+ * once its author ran `npm install`, or a restart for a `chord.external` package installed at another version than
+ * this server loaded, `PluginMarks.restart`); failed now on a running host
  * (`changedSince` when it is also changed since: a failed build Chord keeps dirty is never shown as merely changed);
  * changed; loaded.
  */
@@ -273,8 +275,8 @@ export type SourceListing = Static<typeof SourceListing>;
  * but not on disk yet (`pending`: a link that failed to change, a change Windows makes at the next start); its last
  * attempt failed; its folder gone; refused by device policy; its copy asking for another Pi Roam version
  * (`needs_pi_roam`: the range it asks for, and the version that runs); a folder source whose dependencies changed (run
- * npm install there, then Apply, which accepts that install; `next: "restart"` for a plugin listing `chord.external`
- * packages, which only a restart loads anew).
+ * npm install there, then Apply, which accepts that install once npm's lockfile shows it; `next: "restart"` once an
+ * Apply found a `chord.external` package there installed at another version than the server loaded).
  */
 export const SourceState = union([
 	obj({ kind: lit("ready") }),
@@ -497,14 +499,16 @@ export const ControlPlugins = controlPlugin.remote("plugins", {
 });
 
 /**
- * Whether an apply's record failed somewhere: it stopped, a host failed, or a plugin failed on one (a host that stopped
- * during it, a session's worker ending, did not fail).
+ * Whether an apply's record failed somewhere: it stopped, a host failed, a plugin failed on one (a host that stopped
+ * during it, a session's worker ending, did not fail), or a build failed that no host ran.
  */
 export function recordFailed(record: ApplyRecord): boolean {
 	return (
 		record.stopped !== null ||
-		record.steps.some(({ hosts }) =>
-			hosts.some((host) => host.kind === "failed" || (host.kind === "reloaded" && host.failed.length > 0)),
+		record.steps.some(
+			({ hosts, unreported = [] }) =>
+				unreported.length > 0 ||
+				hosts.some((host) => host.kind === "failed" || (host.kind === "reloaded" && host.failed.length > 0)),
 		)
 	);
 }

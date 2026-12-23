@@ -24,7 +24,7 @@ function stateWord(state: PluginEntryState, t: ChromeWords): string {
 		case "changed":
 			return t("stateChanged");
 		case "needs_install":
-			return t("stateInstall");
+			return state.next === "apply" ? t("stateInstall") : t("stateInstallRestart");
 		case "loaded":
 			return t("stateRunning");
 		case "refused":

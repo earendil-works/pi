@@ -181,7 +181,7 @@ const NO_DETAILS: PluginDetails = {
 const NO_POLICY: PluginsPolicy = { ownFolder: { on: true, origin: null }, change: { kind: "same" } };
 
 /** The marks with one plugin changed and no base file. */
-const MARKS: PluginMarks = { dirty: [ids.pluginPath("p200")], install: [], set: true, base: [] };
+const MARKS: PluginMarks = { dirty: [ids.pluginPath("p200")], install: [], restart: [], set: true, base: [] };
 
 describe("the owner's Plugins page", () => {
 	let page: PageStandIns | undefined;

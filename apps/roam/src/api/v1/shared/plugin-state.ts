@@ -75,13 +75,16 @@ export type ApplyScope = Static<typeof ApplyScope>;
 /**
  * One settled apply, as the base's one apply path records it (the Apply button, `pi-roam apply`, an agent's shell
  * alike): its number (rising across restarts), when it settled, each step's hosts (the server, each worker, the page's
- * publish), the step that stopped it, the base files that need a restart, whether every base was compared, and what it
- * rolled out when it was targeted (`scope`; absent: Apply, every pending edit; a record from before scopes reads so).
+ * publish) and `unreported`, the plugins whose build for the step's kinds failed that no host of it reported (no host
+ * ran to load them: the `workers` step while no session's worker runs; absent when none, so a failure shows once, on
+ * the host that reported it), the step that stopped it, the base files that need a restart, whether every base was
+ * compared, and what it rolled out when it was targeted (`scope`; absent: Apply, every pending edit; a record from
+ * before scopes reads so).
  */
 export const ApplyRecord = obj({
 	seq: int(),
 	appliedAt: EpochMs,
-	steps: arr(obj({ name: str(), hosts: arr(AppliedHost) })),
+	steps: arr(obj({ name: str(), hosts: arr(AppliedHost), unreported: opt(arr(FailedPlugin)) })),
 	stopped: union([nul(), obj({ step: str(), lines: arr(str()) })]),
 	restartNeeded: arr(str()),
 	comparison: BaseComparison,
@@ -228,8 +231,18 @@ export const ProblemRow = obj({ path: str(), root: str(), error: str() });
 /** A path discovery reported (see `ProblemRow`). */
 export type ProblemRow = Static<typeof ProblemRow>;
 
-/** The plugins' marks: to rebuild, to install, whether to discover again, the base files that differ from what runs. */
-export const PluginMarks = obj({ dirty: arr(PluginPath), install: arr(PluginPath), set: bool(), base: arr(str()) });
+/**
+ * The plugins' marks: to rebuild, to install, whether to discover again, the base files that differ from what runs, and
+ * `restart`: the plugins among `install` whose install only a restart loads (the last Apply found a `chord.external`
+ * package at their install top installed at another version than this server loaded, so it left them marked).
+ */
+export const PluginMarks = obj({
+	dirty: arr(PluginPath),
+	install: arr(PluginPath),
+	restart: arr(PluginPath),
+	set: bool(),
+	base: arr(str()),
+});
 
 /** The plugins' marks (see `PluginMarks`). */
 export type PluginMarks = Static<typeof PluginMarks>;

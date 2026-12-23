@@ -9,9 +9,9 @@
 // row under the finger: failed first, then by title, whatever its switch. A plugin whose page code people's pages hit
 // errors in says how many on its row's line (its state stays: it runs); its view lists them.
 // The top of the page is Apply's and Restart's: while there is something to apply or restart, rows saying so open What
-// changed (the plugins an Apply would take and why, read from the server as it opens; the base files and the device
-// policy's change a restart loads), the last apply's row after them (alone while nothing is pending), Apply and
-// Restart below them.
+// changed (the plugins an Apply would take and why, read from the server as it opens; the base files, the plugins whose
+// install only a restart loads and the device policy's change a restart loads), the last apply's row after them (alone
+// while nothing is pending), Apply and Restart below them.
 // The Restart button shows only where a supervisor runs the server (`pi-roam start`): a foreground `pi-roam server`
 // only stops on a restart. After a restart the page comes back on the new base: Chord reloads a page whose base
 // changed. Anyone but an owner is told it is not available: the object admits only an owner, so nobody else holds it.
@@ -139,16 +139,19 @@ function PluginsList() {
 	}
 }
 
-/** The server's status in the page's words: the chip's, a restart naming its base files (else the policy's change). */
-function statusText(status: PluginsStatus, base: readonly string[], t: ChromeWords): string {
+/**
+ * The server's status in the page's words: the chip's, a restart naming its base files (else the installs only it
+ * loads, else the policy's change).
+ */
+function statusText(status: PluginsStatus, marks: PluginMarks, t: ChromeWords): string {
 	switch (status.kind) {
 		case "failed":
 			return t("pluginsFailed", status.count);
 		case "policy":
 			return t("policyProblem");
 		case "restart":
-			// Base files changed, else the device policy over plugins did.
-			return restartWhy(base, t);
+			// Base files changed, else an install only a restart loads, else the device policy over plugins did.
+			return restartWhy(marks, t);
 		case "changed":
 			return t("changesToApply", status.count);
 		case "updates":
@@ -226,8 +229,8 @@ function Plugins({ held }: { readonly held: Held<typeof ControlPlugins, typeof P
 	// The device policy over plugins: a change applies at the next start; a problem makes the next start refuse, so no
 	// restart is offered while it stands.
 	const { change } = policy;
-	const restartNeeded = marks.base.length > 0 || change.kind === "changed";
-	const said = statusText(status, marks.base, t);
+	const restartNeeded = marks.base.length > 0 || marks.restart.length > 0 || change.kind === "changed";
+	const said = statusText(status, marks, t);
 	const pluginless = sources.rows.filter((source) => source.plugins.length === 0);
 	const updatable = sources.rows.filter((source) => source.update?.result.kind === "available").length;
 	// A plugin's title by its declared name (a proposal's names), its name where no loaded row has it.
@@ -512,10 +515,11 @@ type ChangeTitles = {
 
 /**
  * The top of the page while there is something to apply or restart (see the file's head): "Restart needed" while there
- * is a reason (base files changed, the device policy over plugins changed) and "What changed" while an Apply would take
- * something, each opening the one What changed sheet; Apply, and Restart while one is offered (`restart`: a supervisor
- * runs the server and the next start wouldn't refuse). Each part is mounted only while it applies, so a sheet or a
- * confirm whose reason went goes with its history entry, and a Restart withdrawn and offered again asks afresh.
+ * is a reason (base files changed, an install only a restart loads, the device policy over plugins changed) and "What
+ * changed" while an Apply would take something, each opening the one What changed sheet; Apply, and Restart while one
+ * is offered (`restart`: a supervisor runs the server and the next start wouldn't refuse). Each part is mounted only
+ * while it applies, so a sheet or a confirm whose reason went goes with its history entry, and a Restart withdrawn and
+ * offered again asks afresh.
  */
 function Pending({
 	held,
@@ -546,7 +550,13 @@ function Pending({
 						Icon={WarningIcon}
 						label={t("restartNeeded")}
 						onChoose={open}
-						value={marks.base.length > 0 ? t("restartFileCount", marks.base.length) : t("restartPolicy")}
+						value={
+							marks.base.length > 0
+								? t("restartFileCount", marks.base.length)
+								: marks.restart.length > 0
+									? t("restartInstallCount", marks.restart.length)
+									: t("restartPolicy")
+						}
 					/>
 				) : null}
 				{toApply === 0 ? null : (
@@ -585,6 +595,12 @@ function Pending({
 										<Text>{t("restartFiles")}</Text>
 										<Lines lines={marks.base} />
 									</>
+								)}
+								{marks.restart.length === 0 ? null : (
+									<Stack data-chrome-plugins-restart-installs="" gap="xxSmall">
+										<Text>{t("restartInstalls")}</Text>
+										<Lines lines={marks.restart.map((plugin) => titles.plugin(plugin) ?? plugin)} />
+									</Stack>
 								)}
 								{change.kind === "changed" ? (
 									<Text data-chrome-plugins-policy-changed="">
@@ -817,11 +833,14 @@ function PluginRow({
 	);
 }
 
-/** Why a restart is needed: the first base file changed (its folder and name) and how many more, else the policy. */
-function restartWhy(files: readonly string[], t: ChromeWords): string {
-	const [first] = files;
-	if (first === undefined) return t("restartPolicyWhy");
-	return t("restartWhy", first.split("/").slice(-2).join("/"), files.length - 1);
+/**
+ * Why a restart is needed: the first base file changed (its folder and name) and how many more, else how many plugins'
+ * installs only a restart loads, else the policy.
+ */
+function restartWhy(marks: PluginMarks, t: ChromeWords): string {
+	const [first] = marks.base;
+	if (first !== undefined) return t("restartWhy", first.split("/").slice(-2).join("/"), marks.base.length - 1);
+	return marks.restart.length > 0 ? t("restartInstallsWhy", marks.restart.length) : t("restartPolicyWhy");
 }
 
 /** The last apply as recorded: each step's hosts and their outcome, the step that stopped it, what needs a restart. */
@@ -852,6 +871,12 @@ function LastApply({ record }: { readonly record: ApplyRecord }) {
 							) : host.kind === "failed" ? (
 								<Lines lines={host.lines} />
 							) : null}
+						</Stack>
+					))}
+					{(step.unreported ?? []).map(({ plugin, lines }) => (
+						<Stack data-chrome-plugins-unreported={plugin} gap="xxSmall" key={plugin}>
+							<Text>{t("buildFailedNoHost", plugin)}</Text>
+							<Lines lines={lines} />
 						</Stack>
 					))}
 				</Stack>

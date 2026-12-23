@@ -16,6 +16,7 @@ describe("an idle plugins view", () => {
 		assert.deepEqual((await view.marks(recording(), context))?.value, {
 			dirty: [],
 			install: [],
+			restart: [],
 			set: false,
 			base: [],
 		});

@@ -143,6 +143,8 @@ function stateText(state: PluginEntryState): string | undefined {
 		case "refused":
 		case "refused_running":
 			return `${STATE_WORDS[state.kind]}: ${state.reason}`;
+		case "needs_install":
+			return state.next === "apply" ? STATE_WORDS.needs_install : "dependencies installed: restart to load them";
 		case "off":
 		case "loaded":
 			return undefined;

@@ -122,7 +122,7 @@ function rowOf(plugin: string): PluginRow {
  */
 function base(supervised = false, check: StartCheck = { kind: "ready" }) {
 	const values = {
-		marks: new FollowedValue<PluginMarks>({ dirty: [], install: [], set: false, base: [] }),
+		marks: new FollowedValue<PluginMarks>({ dirty: [], install: [], restart: [], set: false, base: [] }),
 		discovery: new FollowedValue<DiscoveryRows>({ plugins: [rowOf("a")], problems: [] }),
 		applied: new FollowedValue<AppliedIdentity>({ kinds: {} }),
 		owed: new FollowedValue<OwedState>({ plugins: {}, repositories: [] }),
@@ -274,7 +274,13 @@ describe("pi.control.plugins", () => {
 						switch: { kind: "free", on: true, from: "default" },
 					},
 				]);
-				b.values.marks.set({ dirty: [ids.pluginPath("a")], install: [], set: false, base: ["/p4/src/app.ts"] });
+				b.values.marks.set({
+					dirty: [ids.pluginPath("a")],
+					install: [],
+					restart: [],
+					set: false,
+					base: ["/p4/src/app.ts"],
+				});
 				await until(ref.marks, (marks) => marks.dirty.includes(ids.pluginPath("a")), within("the marks", ctx));
 				assert.deepEqual(ref.marks.value.base, ["/p4/src/app.ts"]);
 				await until(ref.status, (status) => status.kind === "restart", within("restart needed", ctx));

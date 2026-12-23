@@ -221,7 +221,7 @@ export function lineOf(
 		case "changed":
 			return t("lineChanged");
 		case "needs_install":
-			return t("lineInstall");
+			return state.next === "apply" ? t("lineInstall") : t("lineInstallRestart");
 		case "off_pending":
 			return t("lineOffPending");
 		case "on_pending":

@@ -52,7 +52,15 @@ export function applyAnswer(record: ApplyRecord, restartBy: string, named: Named
 	return {
 		...record,
 		lines: [
-			...record.steps.flatMap(({ name, hosts }) => hosts.flatMap((host) => linesOf(name, host, named))),
+			...record.steps.flatMap(({ name, hosts, unreported = [] }) => [
+				...hosts.flatMap((host) => linesOf(name, host, named)),
+				...(unreported.length === 0
+					? []
+					: [
+							`${name}  failed to build (no host ran it): ${unreported.map(({ plugin }) => named(plugin)).join(", ")}`,
+							...unreported.flatMap(({ lines }) => indented(lines)),
+						]),
+			]),
 			...(stopped === null ? [] : [`stopped at its ${stopped.step} step`, ...indented(stopped.lines)]),
 			...(restartNeeded.length === 0
 				? []
@@ -373,7 +381,7 @@ function rowState(row: SourceRow): string {
 		case "deps_changed":
 			return state.next === "apply"
 				? "dependencies changed: run npm install in its folder, then Apply"
-				: "dependencies changed: run npm install in its folder, then restart this Pi (it lists chord.external packages)";
+				: "dependencies installed: restart this Pi (a chord.external package changed its version, which Node keeps loaded)";
 		case "ready":
 			break;
 	}

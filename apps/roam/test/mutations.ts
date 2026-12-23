@@ -3709,6 +3709,41 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["test/command.test.ts"],
 		fails: "localhost: no host name a proxy forwards",
 	},
+	{
+		rule: "Apply accepts installs; a targeted apply never",
+		file: "src/applying.ts",
+		find: "if (scope === undefined) {",
+		replace: "{",
+		tests: ["test/applying.test.ts"],
+	},
+	{
+		rule: "an install npm's lockfile doesn't show is not accepted",
+		file: "src/accepted-installs.ts",
+		find: "if (!sameDependencies(manifest.value, (packages as Record<string, unknown>)[key])) return false;",
+		replace: "",
+		tests: ["test/accepted-installs.test.ts"],
+	},
+	{
+		rule: "an external package at another version than Node loaded keeps its top for a restart",
+		file: "src/accepted-installs.ts",
+		find: "if (!(await this.#externalChanged(sharers))) return true;",
+		replace: "return true;",
+		tests: ["test/accepted-installs.test.ts"],
+	},
+	{
+		rule: "an external package listed since the last discovery was bundled: no restart",
+		file: "src/accepted-installs.ts",
+		find: "if (first !== undefined && (await first) !== (await installedVersion(pkg.dir, name))) return true;",
+		replace: "if ((await first) !== (await installedVersion(pkg.dir, name))) return true;",
+		tests: ["test/accepted-installs.test.ts"],
+	},
+	{
+		rule: "a failed build no host ran shows on the Apply's record",
+		file: "src/applying.ts",
+		find: "return unreported.length === 0 ? { name, hosts: recorded } : { name, hosts: recorded, unreported };",
+		replace: "return { name, hosts: recorded };",
+		tests: ["test/plugin-sources/accepted-installs.test.ts"],
+	},
 ];
 
 await mutate(MUTATIONS);

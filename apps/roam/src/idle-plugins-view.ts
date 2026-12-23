@@ -26,7 +26,7 @@ export function idlePluginsView(failures: PluginFailures): ServerRuntime["plugin
 		applied,
 	);
 	return {
-		marks: new FollowedValue<PluginMarks>({ dirty: [], install: [], set: false, base: [] }).attach,
+		marks: new FollowedValue<PluginMarks>({ dirty: [], install: [], restart: [], set: false, base: [] }).attach,
 		discovery: new FollowedValue<DiscoveryRows>({ plugins: [], problems: [] }).attach,
 		rows: () => rows,
 		applied: new FollowedValue<AppliedIdentity>(applied).attach,

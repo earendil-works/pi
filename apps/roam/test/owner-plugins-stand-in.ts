@@ -77,7 +77,7 @@ export function ownerPluginsStandIn(
 						problems: problems.list(self, "problems").value,
 						failing: failing.list(self, "failing").value,
 						pageErrors: pageErrors.list(self, "page-errors").value,
-						marks: constant({ dirty: [], install: [], set: true, base: [] }),
+						marks: constant({ dirty: [], install: [], restart: [], set: true, base: [] }),
 						toApply: constant(0),
 						lastApply: constant(null),
 						supervised: constant(false),

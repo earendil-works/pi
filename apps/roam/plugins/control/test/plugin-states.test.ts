@@ -39,6 +39,7 @@ const RUNNING: HostFailures[] = [
 const marks = (fields: Partial<PluginMarks>): PluginMarks => ({
 	dirty: [],
 	install: [],
+	restart: [],
 	set: false,
 	base: [],
 	...fields,
@@ -67,7 +68,12 @@ describe("a plugin's state", () => {
 
 	it("needs install first, also when it fails and is dirty", () => {
 		const both = marks({ install: [ids.pluginPath("a")], dirty: [ids.pluginPath("a")] });
-		assert.deepEqual(stateOf("a", both), { kind: "needs_install" });
+		assert.deepEqual(stateOf("a", both), { kind: "needs_install", next: "apply" });
+	});
+
+	it("needs install by a restart when its install is one only a restart loads", () => {
+		const restart = marks({ install: [ids.pluginPath("a")], restart: [ids.pluginPath("a")] });
+		assert.deepEqual(stateOf("a", restart), { kind: "needs_install", next: "restart" });
 	});
 
 	it("is failed, changed since when it is also dirty (a failed build Chord keeps dirty)", () => {
@@ -81,7 +87,7 @@ describe("a plugin's state", () => {
 	});
 });
 
-const MARKS: PluginMarks = { dirty: [], install: [], set: false, base: [] };
+const MARKS: PluginMarks = { dirty: [], install: [], restart: [], set: false, base: [] };
 
 const CLEAN: readonly HostFailures[] = [
 	{ host: { kind: "server" }, failed: [] },
@@ -143,6 +149,15 @@ describe("the chip's status", () => {
 		assert.deepEqual(status({ ...MARKS, dirty: [ids.pluginPath("a")], base: ["src/server.ts"] }, CLEAN, POLICY, 0), {
 			kind: "restart",
 		});
+	});
+
+	it("says a restart is needed for an install only a restart loads, which an Apply doesn't count", () => {
+		const restart = { ...MARKS, install: [ids.pluginPath("a"), ids.pluginPath("b")], restart: [ids.pluginPath("a")] };
+		assert.deepEqual(status(restart, CLEAN, POLICY, 0), { kind: "restart" });
+		assert.deepEqual(
+			applyChangesOf([], restart, NO_DEBT).map((change) => (change.kind === "plugin" ? change.plugin : change.kind)),
+			[ids.pluginPath("b")],
+		);
 	});
 
 	it("says the apply failed while a running host has a failing plugin, over a restart needed and changes", () => {

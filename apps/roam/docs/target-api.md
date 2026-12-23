@@ -1841,7 +1841,8 @@ if (applied.kind === "applied" && applied.record.restartNeeded.length > 0)
   "applied", plugins, record }`: the plugins it added, changed or removed on some host (sorted; none when nothing
   changed; each `name (path)`, its manifest's name beside the Chord name the record keeps, from the rows after the apply
   or, for one it removed, before it) and the apply's record (`ApplyRecord`: each step's hosts with what failed there and Chord's
-  `file:line:column: text` lines, the step that stopped it, `restartNeeded` with the changed base files, whether every
+  `file:line:column: text` lines, a step's `unreported` builds that failed where no host ran them (a worker facet while
+  no session's worker runs), the step that stopped it, `restartNeeded` with the changed base files, whether every
   base was compared; the page's step publishes the new web scripts and runs none, so it lists the web facets that failed
   to load in the owner's pages, reported by them and not published anew since; while a file of the page's base changed
   it publishes nothing and fails "base code changed: restart first", then those files). Its text is "Applied: 1 plugin
@@ -9351,8 +9352,11 @@ delivers them; `shadowed`, `gone`). Above the
 list (the page's top is theirs), Apply while there is something to apply, with "What changed" opening a sheet that
 reads `changes()` then (each change `toApply` counts: a plugin folder, a plugin owed by name, a published repository
 with no folder yet, each with why: files changed, dependencies to install (Apply takes the author's own `npm install`
-in the folder as done, but for `chord.external` packages, which a restart loads), turning on or off, a new version installed;
-read again while open as the count, marks or rows change), and "Restart needed" with the files while base code changed
+in the folder as done once npm's lockfile lists that `package.json`'s dependencies, none there at once; never a
+targeted apply), turning on or off, a new version installed;
+read again while open as the count, marks or rows change), and "Restart needed" with the files while base code changed,
+and with the plugins whose install only a restart loads (`marks.restart`: a `chord.external` package installed at
+another version than the server loaded; their state `needs_install` with `next: "restart"`, left out of `toApply`)
 (the same sheet, its restart part; section 2;
 the marks show what the last apply compared, so a code edit after a comment-only edit of a file shows there once
 applied; while a file of the page's base is among them, an apply publishes no page scripts: its page step fails "base
@@ -9387,7 +9391,7 @@ switch still owes it, else needs install, failed, changed, loaded) and its switc
 next) and `problems` (followed only while followed: the page's hold names both, the chip neither, so it never gets
 them); one plugin's `details(key)` (its warnings, `requires`, who requires it, its folder), `file(key, file)` (its
 README, CHANGELOG or a topic, read now through the base's reader) and `topics(key, after)` (500 at a time); `marks`
-(`dirty`, `install`, `set`, and `base`, the changed base files; the base starts recording its bases when the owner first
+(`dirty`, `install`, `restart` (those of `install` only a restart loads), `set`, and `base`, the changed base files; the base starts recording its bases when the owner first
 holds it, so a base edit is named before any apply), `failing` (each plugin failing now on each running host, with its
 lines, from the base's `failures`: an entry for every host that runs, by a tagged identity (`RunningHost`: the server,
 the page once its first set is published or an owner's page reported a plugin failing to load, or a session's worker, so

@@ -67,7 +67,7 @@ async function opened(at?: string): Promise<World> {
 			change: base.change,
 			discovery: discovery.attach,
 			// What the chip reads besides the sources: nothing changed, failed or restricted.
-			marks: new FollowedValue<PluginMarks>({ dirty: [], install: [], set: false, base: [] }).attach,
+			marks: new FollowedValue<PluginMarks>({ dirty: [], install: [], restart: [], set: false, base: [] }).attach,
 			failures: new FollowedValue<HostFailures[]>([]).attach,
 			policy: new FollowedValue<PluginsPolicy>({ ownFolder: { on: true, origin: null }, change: { kind: "same" } })
 				.attach,

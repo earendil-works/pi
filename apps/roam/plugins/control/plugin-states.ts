@@ -6,7 +6,8 @@
 // change still owes its removal, off when that switch is off, on but not running everywhere yet while a change still
 // owes its start or a published repository it belongs to (by its Chord name's prefix) is still owed.
 // Otherwise a plugin fails now only while a running host reports it (a host that stopped reports nothing); failed wins
-// over changed. "Restart needed" means base files changed: only a restart loads them.
+// over changed. "Restart needed" means base files changed, or an install only a restart loads (a `chord.external`
+// package installed at another version than this server loaded: the marks' `restart`), which an Apply doesn't take.
 
 import {
 	type HostFailures,
@@ -85,6 +86,7 @@ export function entryRows(rows: readonly PluginRow[], inputs: EntryInputs): Plug
 type Lookups = {
 	readonly dirty: ReadonlySet<string>;
 	readonly install: ReadonlySet<string>;
+	readonly restart: ReadonlySet<string>;
 	readonly failing: ReadonlySet<PluginPath>;
 	readonly recorded: ReadonlySet<string>;
 	readonly switches: ReadonlyMap<PluginName, PluginSwitch>;
@@ -99,6 +101,7 @@ function lookupsOf(inputs: EntryInputs): Lookups {
 	return {
 		dirty: new Set(inputs.marks.dirty),
 		install: new Set(inputs.marks.install),
+		restart: new Set(inputs.marks.restart),
 		failing: failingPlugins(inputs.failures),
 		recorded,
 		switches: new Map(inputs.projection.map(({ plugin, switch: current }) => [plugin, current] as const)),
@@ -138,7 +141,7 @@ function stateOf(row: PluginRow, inputs: EntryInputs, lookups: Lookups): PluginE
 				(repository) => row.plugin === repository || row.plugin.startsWith(`${repository}/`),
 			);
 			if (owed === "on" || published) return ON_PENDING;
-			return stateIn(row.plugin, lookups.install, lookups.dirty, lookups.failing);
+			return stateIn(row.plugin, lookups);
 		}
 	}
 }
@@ -187,23 +190,20 @@ export function failingPlugins(failures: readonly HostFailures[]): ReadonlySet<P
 }
 
 /**
- * Plugin `plugin`'s state, the first that applies: needs install (`install`); failed (`failing`, from `failingPlugins`),
- * `changedSince` when it is also dirty; changed (`dirty`); loaded.
+ * Plugin `plugin`'s state over `lookups`, the first that applies: needs install (`install`; a restart takes it when
+ * `restart` has it, else an Apply); failed (`failing`, from `failingPlugins`), `changedSince` when it is also dirty;
+ * changed (`dirty`); loaded.
  */
-function stateIn(
-	plugin: PluginPath,
-	install: ReadonlySet<string>,
-	dirty: ReadonlySet<string>,
-	failing: ReadonlySet<PluginPath>,
-): PluginState {
-	if (install.has(plugin)) return NEEDS_INSTALL;
+function stateIn(plugin: PluginPath, { install, restart, dirty, failing }: Lookups): PluginState {
+	if (install.has(plugin)) return restart.has(plugin) ? NEEDS_INSTALL_RESTART : NEEDS_INSTALL;
 	const changed = dirty.has(plugin);
 	if (failing.has(plugin)) return changed ? FAILED_CHANGED : FAILED;
 	return changed ? CHANGED : LOADED;
 }
 
 // One object per state, so a row whose state stays keeps its value.
-const NEEDS_INSTALL: PluginState = { kind: "needs_install" };
+const NEEDS_INSTALL: PluginState = { kind: "needs_install", next: "apply" };
+const NEEDS_INSTALL_RESTART: PluginState = { kind: "needs_install", next: "restart" };
 const FAILED: PluginState = { kind: "failed", changedSince: false };
 const FAILED_CHANGED: PluginState = { kind: "failed", changedSince: true };
 const CHANGED: PluginState = { kind: "changed" };
@@ -230,7 +230,7 @@ function compare(a: string, b: string): number {
 /**
  * What the chip says over the marks, each running host's failures, the device policy, what an Apply would take now
  * (`toApply`) and how many plugin sources have an update (see the file's head): a problem in the device policy over
- * plugins before a restart, and a change of it needs one.
+ * plugins before a restart; base files changed, an install only a restart loads, and a change of the policy need one.
  */
 export function pluginsStatus(
 	failures: readonly HostFailures[],
@@ -242,7 +242,7 @@ export function pluginsStatus(
 	const failed = failingPlugins(failures).size;
 	if (failed > 0) return { kind: "failed", count: failed };
 	if (policy.change.kind === "invalid") return STATUS_POLICY;
-	if (marks.base.length > 0 || policy.change.kind === "changed") return STATUS_RESTART;
+	if (marks.base.length > 0 || marks.restart.length > 0 || policy.change.kind === "changed") return STATUS_RESTART;
 	if (toApply > 0) return { kind: "changed", count: toApply };
 	return updates > 0 ? { kind: "updates", count: updates } : STATUS_NONE;
 }
@@ -253,8 +253,8 @@ export function toApplyOf(rows: readonly PluginRow[], marks: PluginMarks, owed: 
 }
 
 /**
- * The changes an Apply would take now, over every row: each plugin changed or needing install (its Chord name, by the
- * marks: a failed build Chord keeps changed among them), each plugin a committed change still owes (its row's Chord
+ * The changes an Apply would take now, over every row: each plugin changed or needing an install an Apply takes (its
+ * Chord name, by the marks: a failed build Chord keeps changed among them; an install only a restart loads is none), each plugin a committed change still owes (its row's Chord
  * name; by its name when no row shows it), and each owed repository (its rows' Chord names; the repository itself when
  * no row is under it: a source published and never installed). Each counted once, with every reason it has.
  */
@@ -276,7 +276,8 @@ export function applyChangesOf(rows: readonly PluginRow[], marks: PluginMarks, o
 	const folder = (plugin: PluginPath, why: ApplyWhy) =>
 		add(plugin, { kind: "plugin", plugin, name: nameOf.get(plugin) ?? null, why: [why] }, why);
 	for (const plugin of marks.dirty) folder(plugin, "files");
-	for (const plugin of marks.install) folder(plugin, "install");
+	const restart = new Set(marks.restart);
+	for (const plugin of marks.install) if (!restart.has(plugin)) folder(plugin, "install");
 	for (const [name, on] of Object.entries(owed.plugins)) {
 		const row = byName.get(name);
 		if (row !== undefined) folder(row.plugin, on);
