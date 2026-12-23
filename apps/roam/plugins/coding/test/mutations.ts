@@ -660,7 +660,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/area-moves.ts`,
 		find: "const to = narrow ? (closed.grid.recent[0] ?? TRANSCRIPT) : closed.focus;",
 		replace: "const to = narrow ? TRANSCRIPT : closed.focus;",
-		tests: [`${C}/test/back-stack.stand-ins.test.tsx`],
+		tests: [`${C}/test/back-stack.component.test.tsx`],
 		fails: "the plan again, not Chat",
 	},
 	{
@@ -955,7 +955,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/session-things.tsx`,
 		find: 'if (target.kind === "thing" && side !== undefined) side.open(target.thing);',
 		replace: 'if (target.kind === "thing" && side !== undefined) return;',
-		tests: [`${C}/test/open-area.stand-ins.test.tsx`],
+		tests: [`${C}/test/open-area.component.test.tsx`],
 		fails: "opened in the placed frame",
 	},
 	{
