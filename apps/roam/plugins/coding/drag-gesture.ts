@@ -61,10 +61,26 @@ export function trackDrags<C>(gesture: DragGesture<C>): { readonly stop: () => v
 	let candidate: { id: number; x: number; y: number; context: C } | undefined;
 	let drag: { id: number; from: number; samples: { at: number; t: number }[]; context: C } | undefined;
 
-	const cancel = () => {
-		const current = drag;
+	// A touch stays on its first target even if a render removes it (the transcript replacing its loading
+	// rows). Its moves and release then stop reaching the window. Listen on the target too, for this touch.
+	let target: Element | undefined;
+	const detached = (event: Event) => {
+		if (target?.isConnected) return;
+		// Element's event map doesn't name touch events. These listeners receive only the three below.
+		if (event.type === "touchmove") move(event as TouchEvent);
+		else end(event as TouchEvent);
+	};
+	const forget = () => {
+		target?.removeEventListener("touchmove", detached, true);
+		target?.removeEventListener("touchend", detached, true);
+		target?.removeEventListener("touchcancel", detached, true);
+		target = undefined;
 		candidate = undefined;
 		drag = undefined;
+	};
+	const cancel = () => {
+		const current = drag;
+		forget();
 		if (current !== undefined) gesture.end(current.context, undefined);
 	};
 	const start = (event: TouchEvent) => {
@@ -76,7 +92,12 @@ export function trackDrags<C>(gesture: DragGesture<C>): { readonly stop: () => v
 		const touch = event.changedTouches[0];
 		if (touch === undefined || !(event.target instanceof Element)) return;
 		const context = gesture.begin(event.target, touch);
-		if (context !== undefined) candidate = { id: touch.identifier, x: touch.clientX, y: touch.clientY, context };
+		if (context === undefined) return;
+		candidate = { id: touch.identifier, x: touch.clientX, y: touch.clientY, context };
+		target = event.target;
+		target.addEventListener("touchmove", detached, blocking);
+		target.addEventListener("touchend", detached, passive);
+		target.addEventListener("touchcancel", detached, passive);
 	};
 	const move = (event: TouchEvent) => {
 		const id = (drag ?? candidate)?.id;
@@ -95,10 +116,10 @@ export function trackDrags<C>(gesture: DragGesture<C>): { readonly stop: () => v
 		const dx = touch.clientX - current.x;
 		const dy = touch.clientY - current.y;
 		if (Math.hypot(dx, dy) < DECIDE) return;
-		candidate = undefined;
 		const [primary, cross] = gesture.axis === "x" ? [dx, dy] : [dy, dx];
-		if (Math.abs(cross) > Math.abs(primary) * Math.tan((MAX_ANGLE * Math.PI) / 180)) return;
-		if (!gesture.take(current.context, primary, event.cancelable)) return;
+		if (Math.abs(cross) > Math.abs(primary) * Math.tan((MAX_ANGLE * Math.PI) / 180)) return forget();
+		if (!gesture.take(current.context, primary, event.cancelable)) return forget();
+		candidate = undefined;
 		if (event.cancelable) event.preventDefault();
 		event.stopPropagation();
 		// Measured from here, so nothing jumps by the decision's distance.
@@ -110,8 +131,7 @@ export function trackDrags<C>(gesture: DragGesture<C>): { readonly stop: () => v
 		const id = (drag ?? candidate)?.id;
 		if (![...event.changedTouches].some((touch) => touch.identifier === id)) return;
 		const current = drag;
-		candidate = undefined;
-		drag = undefined;
+		forget();
 		if (current === undefined) return;
 		if (event.type === "touchcancel") return gesture.end(current.context, undefined);
 		const recent = current.samples.filter((sample) => event.timeStamp - sample.t <= VELOCITY_WINDOW);
@@ -135,6 +155,7 @@ export function trackDrags<C>(gesture: DragGesture<C>): { readonly stop: () => v
 	document.addEventListener("visibilitychange", hide);
 	return {
 		stop: () => {
+			forget();
 			window.removeEventListener("touchstart", start, passive);
 			window.removeEventListener("touchmove", move, blocking);
 			window.removeEventListener("touchend", end, passive);

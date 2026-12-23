@@ -15,7 +15,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { describe, it } from "node:test";
 import type { ThingId } from "@earendil-works/pi-roam/v1";
-import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { AgentConversation, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { BROWSER_SKIP, PHONE, SHOTS } from "@earendil-works/pi-roam/v1/testing";
 import {
 	address,
@@ -28,7 +28,7 @@ import {
 	writeCall,
 } from "../../../test/coding-area.ts";
 import { type CodingWorld, codingWorld } from "../../../test/coding-world.ts";
-import { at, pathTo, press } from "../../../test/page-tools.ts";
+import { at, gatedFrames, pathTo, press, recordFrames, releaseFrames } from "../../../test/page-tools.ts";
 import { BY } from "../../../test/things/kind-server.ts";
 
 /** Wait for the sheet itself to finish sliding in: its items can be hit before they reach their final positions. */
@@ -265,7 +265,12 @@ describe("a plugin's drawer of a session's views on a phone", { skip: BROWSER_SK
 		const w = await codingWorld(PHONE, "light", "owner", ["test/plugins/coding-tabs-replaced"]);
 		try {
 			const { browser } = w.page;
+			await recordFrames(w.page);
+			await browser.call("Page.addScriptToEvaluateOnNewDocument", {
+				source: `window.gate.match = ${JSON.stringify(AgentConversation.name)}`,
+			});
 			await w.page.open(w.at([w.pi, w.p3, w.deployFix]));
+			await gatedFrames(w.page);
 			await browser.wait(`document.querySelector("[data-test-tabs]") !== null`);
 			const area = await browser.box("[data-coding-area]");
 			const y = area.y + area.height / 3;
@@ -276,8 +281,26 @@ describe("a plugin's drawer of a session's views on a phone", { skip: BROWSER_SK
 			await browser.wait(`document.querySelector("[data-test-tabs-drawer='closed']") !== null`);
 			// The drawer's backdrop takes touches until it has faded out: swipe once the area is under the finger again.
 			await browser.wait(`document.elementFromPoint(${area.x + 80}, ${y})?.closest("[data-coding-area]") != null`);
-			await browser.swipe(area.x + 80, y, area.x + area.width - 40, y);
-			await browser.wait(`document.querySelector("[data-coding-drawer]") !== null`);
+			// The conversation arrives under the finger. The remaining moves and release still go to the
+			// loading row the transcript replaced: they no longer reach the window.
+			await browser.evaluate(
+				`window.addEventListener("touchstart", e => window.touched = e.target, { once: true })`,
+			);
+			const touch = (type: string, step: number) =>
+				browser.call("Input.dispatchTouchEvent", {
+					type,
+					touchPoints: [{ x: area.x + 80 + ((area.width - 120) * step) / 10, y }],
+				});
+			await touch("touchStart", 0);
+			await touch("touchMove", 1);
+			await releaseFrames(w.page);
+			await browser.wait(`document.querySelector("[data-transcript-scroller]") !== null`);
+			assert.equal(await browser.evaluate("window.touched?.isConnected"), false, "the touch target was replaced");
+			for (let step = 2; step <= 10; step++) await touch("touchMove", step);
+			await browser.call("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+			await browser.wait(
+				`document.querySelector("[data-coding-drawer]") !== null && history.state?.roamSheet !== undefined`,
+			);
 			assert.equal(
 				await browser.evaluate(`document.querySelector("[data-test-tabs-drawer]")?.dataset.testTabsDrawer`),
 				"closed",
