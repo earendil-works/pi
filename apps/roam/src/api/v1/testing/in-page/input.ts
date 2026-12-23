@@ -50,6 +50,8 @@ function keyOf(character: string): Key {
 /** `[Period]`, a key by its code in user-event's notation, as the character it writes (a US keyboard's). */
 function byCharacter(keys: string): string {
 	return keys.replace(/\[(\w+)\]/g, (_whole, code: string) => {
+		// A key that writes nothing is named by its code already.
+		if (NAMED[code] !== undefined) return `{${code}}`;
 		const character = /^(?:Key|Digit)(.)$/.exec(code)?.[1]?.toLowerCase() ?? CHARACTERS[code];
 		if (character === undefined) throw new Error(`keyboard: no key [${code}]`);
 		return character;
