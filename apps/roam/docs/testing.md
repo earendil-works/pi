@@ -636,11 +636,15 @@ The Chromium is `CHROMIUM_BIN`, else one on the `PATH`, else the newest one Play
   files that ask for others get another server. A plugin outside the checkout, yours, counts as one that keeps state in
   the server's memory if it has a server facet, and each case then has a new server (about 1.5 CPU-seconds): say
   `// roam-test: keeps no state` in its `server.ts` when it keeps none.
+- **`page.user` is the browser's own input:** a press waits until its element is visible, enabled, on top and still, and
+  fails if it landed on something else; `click(element, "middle")` presses another button. A drag is made by hand:
+  `mouse.move(element)`, `mouse.down()`, `mouse.move({ x, y })`, `mouse.up()`. Boxes are real, so take points from
+  `getBoundingClientRect()`; fake none.
 - **What fails a case besides its assertions:** an error its page or its server reports, at any time until it ends
   (`expectErrors` says why a case causes some; an assertion never counts as expected); a wait, a press or a call into the
   test process still under way as its body or its last hook ends; a timer or a frame the test file's own code asked for
   and left; a call it held or
-  refused (`page.calls`) that the page never made; a press that landed on something else. A failure in a hook names the
+  refused (`page.calls`) that the page never made; a press that landed on something else; a mouse button still held. A failure in a hook names the
   hook.
 - **A limit counts the case's own code:** `{ timeout }`, or two minutes, starts once its page is open. A case over it says
   what it waits for, what its page reported and shows.

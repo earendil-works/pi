@@ -1,15 +1,16 @@
 // A person's input on a component test's page: the browser's own events, sent by the test process over DevTools
 // (`Input.dispatch…`), so focus, hit tests, default actions and touch are the browser's.
 
+import type { MouseButton, MouseEventType, Point } from "./input.ts";
 import { callNode } from "./node-bridge.ts";
-import { underWay } from "./page-tests.ts";
+import { onCaseEnd, underWay } from "./page-tests.ts";
 
 export type User = {
 	/**
 	 * Clicks `element` at its centre, once it is visible, enabled, on top (scrolled into view) and still. Rejects if the
-	 * press landed on something else after all: the page moved it in between.
+	 * press landed on something else after all: the page moved it in between. The left button, unless `button` says other.
 	 */
-	click(element: Element): Promise<void>;
+	click(element: Element, button?: MouseButton): Promise<void>;
 	hover(element: Element): Promise<void>;
 	/** Clicks `element`, then types `text` a key at a time. */
 	type(element: Element, text: string): Promise<void>;
@@ -18,12 +19,21 @@ export type User = {
 	/** Empties a field. */
 	clear(element: Element): Promise<void>;
 	tab(): Promise<void>;
+	/** The mouse by hand, for a drag: a press held over moves. A case that ends with it held fails. */
+	readonly mouse: {
+		/** Moves it to a point of the page, or to an element's middle. */
+		move(to: Element | Point): Promise<void>;
+		/** Presses `button` (the left one) where the mouse is, and holds it. */
+		down(button?: MouseButton): Promise<void>;
+		/** Releases what is held, where the mouse is. */
+		up(): Promise<void>;
+	};
 };
 
 /** The person at the page. */
 export const user: User = {
 	click,
-	hover: async (element) => callNode("mouse", "move", await aimed(element)),
+	hover: async (element) => mouse.move(await aimed(element)),
 	type: async (element, text) => {
 		await click(element);
 		await callNode("text", text);
@@ -35,10 +45,45 @@ export const user: User = {
 		await callNode("keys", "{Backspace}");
 	},
 	tab: () => callNode("keys", "{Tab}"),
+	get mouse() {
+		return mouse;
+	},
 };
 
-async function click(element: Element): Promise<void> {
-	const at = await aimed(element);
+/** Where the mouse is, and its button held. */
+let at: Point = { x: -1, y: -1 };
+let held: MouseButton | undefined;
+const send = (type: MouseEventType, button: MouseButton | "none") => callNode<void>("mouse", type, at, button);
+
+const mouse: User["mouse"] = {
+	move: async (to) => {
+		at = to instanceof Element ? middleOf(to) : to;
+		await send("mouseMoved", held ?? "none");
+	},
+	down: async (button = "left") => {
+		if (held !== undefined) throw new Error(`mouse.down: the ${held} button is held already`);
+		held = button;
+		await send("mousePressed", button);
+	},
+	up: async () => {
+		if (held === undefined) throw new Error("mouse.up: no button is held");
+		const button = held;
+		held = undefined;
+		await send("mouseReleased", button);
+	},
+};
+onCaseEnd(() => {
+	if (held !== undefined)
+		throw new Error(`the case ended with the mouse's ${held} button held: release it (mouse.up())`);
+});
+
+function middleOf(element: Element): Point {
+	const box = element.getBoundingClientRect();
+	return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+}
+
+async function click(element: Element, button: MouseButton = "left"): Promise<void> {
+	await mouse.move(await aimed(element));
 	let landed: { readonly on: EventTarget | undefined; readonly there: boolean } | undefined;
 	// First of all listeners: where the press goes, before anything it does draws another in the element's place.
 	const note = (event: Event) => {
@@ -47,7 +92,8 @@ async function click(element: Element): Promise<void> {
 	};
 	window.addEventListener("pointerdown", note, { capture: true });
 	try {
-		await callNode("mouse", "click", at);
+		await mouse.down(button);
+		await mouse.up();
 	} finally {
 		window.removeEventListener("pointerdown", note, { capture: true });
 	}
@@ -61,17 +107,17 @@ async function click(element: Element): Promise<void> {
  * `element`'s centre once a press there reaches it. One that left the page fails at once: the page drew another in its
  * place, which the test asks for again. A press that never reaches it is named by a case that hangs.
  */
-async function aimed(element: Element): Promise<{ readonly x: number; readonly y: number }> {
+async function aimed(element: Element): Promise<Point> {
 	const stack = new Error("a press").stack ?? "";
 	let why = "";
-	const waiting = () => `${stack}\n  waits: ${why}`;
+	const waiting = { at: () => stack, last: async () => why };
 	underWay.add(waiting);
 	try {
 		for (let last = ""; ; ) {
 			if (!element.isConnected) throw new Error("the element left the page before the press: ask for it again");
 			element.scrollIntoView({ block: "nearest", inline: "nearest" });
 			const box = element.getBoundingClientRect();
-			const [x, y] = [box.left + box.width / 2, box.top + box.height / 2];
+			const { x, y } = middleOf(element);
 			const hit = document.elementFromPoint(x, y);
 			const now = `${x},${y}`;
 			if ((element as HTMLButtonElement).disabled) why = "it is disabled";

@@ -32,7 +32,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { navigate, PageView, usePageView, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { PageHolds } from "@earendil-works/pi-roam/v1/web/kit";
-import { type BoundFunctions, configure, getQueriesForElement, type queries } from "@testing-library/dom";
+import { type BoundFunctions, getQueriesForElement, type queries } from "@testing-library/dom";
 import { type ReactNode, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { callerKey, LINK_PROTOCOL, SERVER, TOKEN_PROTOCOL } from "../../../../app.ts";
@@ -50,11 +50,11 @@ import { listen, type Renders } from "../page/renders.ts";
 import type { TestThings } from "../things-store.ts";
 import { callNode } from "./node-bridge.ts";
 import { callsOf, type PageCalls } from "./page-calls.ts";
-import { expectReports, lineOf, onCaseEnd, ownPlugins, reports, waited } from "./page-tests.ts";
+import { expectReports, lineOf, onCaseEnd, ownPlugins, reportCrash, reports } from "./page-tests.ts";
+import { setWaitsUp } from "./page-waits.ts";
 import { type User, user } from "./user.ts";
 
-// No deadline of its own: the case's timeout is the guard, and a case that hangs names its waits.
-configure({ asyncUtilTimeout: 2_147_483_647, asyncWrapper: (run) => waited("a wait", run) });
+setWaitsUp();
 
 export type Move = { readonly kind: "push" | "replace" | "traverse"; readonly to: string };
 
@@ -228,7 +228,11 @@ async function started(options: ComponentPageOptions, closers: Closers): Promise
 	const container = document.createElement("div");
 	container.id = "root";
 	document.body.append(container);
-	const root = createRoot(container, { onUncaughtError: report, onCaughtError: report, onRecoverableError: report });
+	const root = createRoot(container, {
+		onUncaughtError: reportCrash,
+		onCaughtError: reportCrash,
+		onRecoverableError: report,
+	});
 	closers.add(() => {
 		root.unmount();
 		heldStoreOf(host).drain();

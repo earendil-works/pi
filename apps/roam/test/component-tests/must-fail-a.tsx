@@ -43,7 +43,7 @@ describe("a suite", () => {
 	it("green has its hooks on a new server", () => assert.deepEqual([cases, around], [1, 1]));
 	it("red on a new server", () => assert.fail("on a new server"));
 
-	it("red hangs", { timeout: 1000 }, () => new Promise(() => {}));
+	it("red hangs", { timeout: 300 }, () => new Promise(() => {}));
 	it("red after one that hung", () => assert.fail("after a hang"));
 	it("green after one that hung", () => assert.deepEqual([cases, around], [1, 1]));
 
@@ -149,6 +149,17 @@ describe("what a case leaves under way", () => {
 		const page = await componentPage({ builtIns: [] });
 		void page.user.click(document.body);
 	});
+	it("red with the mouse held", async () => {
+		const page = await componentPage({ builtIns: [] });
+		await page.user.mouse.move({ x: 10, y: 10 });
+		await page.user.mouse.down();
+	});
+	it("green with it released", async () => {
+		const page = await componentPage({ builtIns: [] });
+		await page.user.mouse.move({ x: 10, y: 10 });
+		await page.user.mouse.down("right");
+		await page.user.mouse.up();
+	});
 	it("red by a call to the test process", async () => {
 		await componentPage({ builtIns: [] });
 		void late("never waited for");
@@ -196,8 +207,8 @@ describe("a call refused or held", () => {
 });
 
 describe("a limit of its own", () => {
-	it("green within it", { timeout: 1000 }, async () => {
-		await new Promise((resolve) => setTimeout(resolve, 700));
+	it("green within it, past its half", { timeout: 1500 }, async () => {
+		await new Promise((resolve) => setTimeout(resolve, 800));
 	});
 	it("red over it", { timeout: 300 }, async () => {
 		await new Promise((resolve) => setTimeout(resolve, 700));

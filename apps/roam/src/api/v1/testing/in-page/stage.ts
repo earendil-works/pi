@@ -22,7 +22,7 @@ import { type TestServer, testServer } from "../test-server.ts";
 import { type TestThings, thingsStore } from "../things-store.ts";
 import type { Bundle, BundledFile } from "./bundle.ts";
 import { inCase } from "./case-server.ts";
-import { input } from "./input.ts";
+import { input, type MouseButton, type MouseEventType, type Point } from "./input.ts";
 import type { CasePlace, ListedTest, RunReport, stuck } from "./page-tests.ts";
 
 /** Where the page's document is, on the test server's origin. */
@@ -38,7 +38,7 @@ export type StagePage = { readonly browser: Browser; readonly calls: PageSession
 export type StageServer = { readonly plugins: readonly string[]; readonly ownServer: string | undefined };
 
 /** What a page answers of a case that hangs. */
-export type Stuck = ReturnType<typeof stuck>;
+export type Stuck = Awaited<ReturnType<typeof stuck>>;
 
 /** How long a page may take to say where its case hangs. */
 const SAYS_MS = 5_000;
@@ -293,8 +293,8 @@ export class Stage {
 			return functions[name]!(...args);
 		},
 		viewport: (viewport: Viewport) => this.#show(viewport),
-		mouse: (action: "click" | "move", at: { readonly x: number; readonly y: number }) =>
-			input(this.#browser).mouse(action, at),
+		mouse: (type: MouseEventType, at: Point, button: MouseButton | "none") =>
+			input(this.#browser).mouse(type, at, button),
 		keys: (keys: string) => input(this.#browser).keys(keys),
 		text: (text: string) => input(this.#browser).text(text),
 	};

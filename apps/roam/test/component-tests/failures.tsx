@@ -34,7 +34,7 @@ describe("a component test", () => {
 			throw new Error("no such row");
 		};
 		page.render(<Crashing />);
-		await waitFor(() => assert.ok(page.errors.length > 0));
+		await waitFor(() => assert.ok(document.querySelector("[data-never]") !== null));
 	});
 
 	it("fails to start", async () => {
@@ -55,10 +55,12 @@ describe("a component test", () => {
 		assert.equal((await page.things.children(page.pi)).length, 1, "its own Team alone");
 	});
 
-	it("hangs", async () => {
+	it("hangs", { timeout: 2000 }, async () => {
 		const page = await componentPage({ builtIns: [] });
 		page.render(<Greeting />);
-		await waitFor(() => assert.ok(document.querySelector("[data-never]") !== null));
+		await waitFor(() =>
+			assert.deepEqual([document.querySelector("[data-greeting]")?.textContent], ["Goodbye"], "the other greeting"),
+		);
 	});
 
 	it("runs after one that hung", async () => {

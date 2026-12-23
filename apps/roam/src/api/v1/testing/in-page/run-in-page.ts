@@ -233,8 +233,8 @@ class Sources {
 		if (stuck === undefined)
 			return new Error(`the case took over ${timeout} ms, and its page doesn't answer: a loop?`);
 		const { waits, errors, text } = stuck;
-		const where = waits.map((wait) =>
-			[...this.#frames(wait).slice(0, 3), ...wait.split("\n").filter((line) => line.startsWith("  waits:"))].join(
+		const where = waits.map(({ at, last }) =>
+			[...this.#frames(at).slice(0, 3), ...(last === undefined ? [] : [`  found last: ${this.#mapped(last)}`])].join(
 				"\n",
 			),
 		);

@@ -84,7 +84,7 @@ export async function askLater(): Promise<void> {
 	setTimeout(() => {
 		going.resolve();
 		void said.promise.then((what) => console.log(`left behind: ${what}`));
-	}, 1500);
+	}, 500);
 }
 
 /** Reports an error on the server, as its own code does one in the background. */

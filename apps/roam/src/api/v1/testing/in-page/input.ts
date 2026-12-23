@@ -43,18 +43,25 @@ function keyOf(character: string): Key {
 	return { key: character, code, windowsVirtualKeyCode: upper.charCodeAt(0), text: character };
 }
 
+export type Point = { readonly x: number; readonly y: number };
+export type MouseButton = "left" | "middle" | "right";
+export type MouseEventType = "mouseMoved" | "mousePressed" | "mouseReleased";
+
+/** The buttons as the browser counts those held. */
+const BUTTONS = { none: 0, left: 1, right: 2, middle: 4 } as const;
+
 export function input(browser: Browser) {
 	return {
-		mouse: async (action: "click" | "move", { x, y }: { x: number; y: number }): Promise<void> => {
-			for (const type of action === "click" ? ["mouseMoved", "mousePressed", "mouseReleased"] : ["mouseMoved"])
-				await browser.call("Input.dispatchMouseEvent", {
-					type,
-					x,
-					y,
-					...(type === "mouseMoved"
-						? {}
-						: { button: "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: 1 }),
-				});
+		/** One event of the mouse at a point: a move with `button` pressed or none, a press or a release of it. */
+		mouse: async (type: MouseEventType, { x, y }: Point, button: MouseButton | "none"): Promise<void> => {
+			await browser.call("Input.dispatchMouseEvent", {
+				type,
+				x,
+				y,
+				button,
+				buttons: type === "mouseReleased" ? 0 : BUTTONS[button],
+				clickCount: type === "mouseMoved" ? 0 : 1,
+			});
 		},
 		/** Types `text` a character at a time, each as a key press (braces are characters here). */
 		text: async (text: string): Promise<void> => {

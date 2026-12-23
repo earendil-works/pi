@@ -136,7 +136,7 @@ export async function runCase(place: CasePlace): Promise<RunReport> {
 			await body(context);
 			ended = true;
 		});
-		for (const left of underWay) steps.fail(new Error(`the case ended while it still waited (await it):\n${left()}`));
+		steps.nothingLeft("the case's body");
 	}
 	for (const each of [...around].reverse())
 		for (const hook of each.afterEach) await steps.run(() => hook(context), `afterEach of ${nameOf(each)}`);
@@ -168,19 +168,31 @@ export function onCaseEnd(end: () => unknown): void {
 	ends.push(end);
 }
 
-/** The waits and calls under way, each as text: what a case leaves as it ends, what one that hangs prints. */
-export const underWay = new Set<() => string>();
+/** A wait, a press or a call under way: where it was begun, and what it found last, where it can say. */
+export type UnderWay = { at(): string; last?(): Promise<string> };
+/** Those of the case: what it leaves as it ends, what one that hangs prints. */
+export const underWay = new Set<UnderWay>();
 
 /** `run`'s promise, under way until it settles, named by `what` it waits for and where it was begun. */
-export async function waited<T>(what: string, run: () => Promise<T>): Promise<T> {
-	const at = new Error(what);
-	const wait = () => at.stack ?? what;
+export async function waited<T>(what: string, run: () => Promise<T>, last?: () => Promise<string>): Promise<T> {
+	const { stack = what } = new Error(what);
+	const wait: UnderWay = { at: () => stack, ...(last === undefined ? {} : { last }) };
 	underWay.add(wait);
 	try {
 		return await run();
 	} finally {
 		underWay.delete(wait);
 	}
+}
+
+/** Rejects once a view crashed: nothing a wait could find gets drawn then. */
+const crash = Promise.withResolvers<never>();
+export const crashed: Promise<never> = crash.promise;
+crashed.catch(() => {});
+/** React reported `error`, uncaught or caught by a boundary: the case's waits fail at once, unless it expects errors. */
+export function reportCrash(error: unknown): void {
+	reports.push(error);
+	if (!expected) crash.reject(new Error("a view crashed, so this wait fails at once", { cause: error }));
 }
 
 /**
@@ -263,7 +275,7 @@ class Steps {
 	/** Fails for a wait, a press or a call still under way as `what` ended. */
 	nothingLeft(what: string): void {
 		for (const left of underWay)
-			this.fail(new Error(`${what} ended while something it began still waited (await it):\n${left()}`));
+			this.fail(new Error(`${what} ended while something it began still waited (await it):\n${left.at()}`));
 	}
 	fail(error: unknown, where?: string): void {
 		if (this.failure !== undefined) return;
@@ -272,17 +284,26 @@ class Steps {
 	}
 }
 
-/** What the running case still waits for, what its page reported and shows. */
-export function stuck(): {
-	readonly waits: readonly string[];
+/** What the running case still waits for, each with what it found last (which ends it), what its page reported and shows. */
+export async function stuck(): Promise<{
+	readonly waits: readonly { readonly at: string; readonly last?: string }[];
 	readonly errors: readonly string[];
 	readonly text: string;
-} {
-	return {
-		waits: [...underWay].map((wait) => wait()),
-		errors: reports.map(lineOf),
-		text: document.body.innerText.slice(0, 500),
-	};
+}> {
+	const [errors, text] = [reports.map(lineOf), document.body.innerText.slice(0, 500)];
+	const waits = [...underWay].map(async ({ at, last }) => ({
+		at: at(),
+		...(last === undefined ? {} : { last: await last() }),
+	}));
+	return { waits: await Promise.all(waits), errors, text };
+}
+
+/** What `error` says, an assertion's operands with it, without the document Testing Library prints behind a message. */
+export function saidBy(error: unknown): string {
+	const { message, operands } = failureOf(error);
+	const said = message.split("\n\nIgnored nodes:")[0]!;
+	if (operands === undefined) return said;
+	return `${said}\nactual: ${described(operands.actual)}\nexpected: ${described(operands.expected)}`;
 }
 
 /** A reported error as text. */

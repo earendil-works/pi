@@ -21,7 +21,7 @@ it("green leaves work in the test process", async () => {
 it("green has its own of the module and server", async () => {
 	assert.equal(await ask(), "nothing");
 	// Until the work of the case before asked.
-	await new Promise((resolve) => setTimeout(resolve, 2000));
+	await new Promise((resolve) => setTimeout(resolve, 900));
 });
 
 it("green takes its server and its host", async () => {
