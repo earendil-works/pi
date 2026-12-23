@@ -8,14 +8,16 @@
 import type { Harness } from "@earendil-works/pi-durable";
 import {
 	AssistantEntry,
+	CompactionEntry,
 	type Context,
 	epochOf,
 	type Implementation,
 	type JsonObject,
+	ResetEntry,
 	ToolResultEntry,
 	UserEntry,
 } from "@earendil-works/pi-roam/v1";
-import { type InputAuthor, inputDraft } from "@earendil-works/pi-roam/v1/harness";
+import { conversationKey, type InputAuthor, inputDraft } from "@earendil-works/pi-roam/v1/harness";
 import { ChatEntry } from "@earendil-works/pi-roam/v1/sessions";
 import { LiveDoc, ROOT_CONVERSATION_ID, type Tx } from "@earendil-works/pi-roam/v1/worker";
 import { ProbeNote, type TranscriptProbe } from "./contract.ts";
@@ -32,6 +34,31 @@ export type ProbeWrites = Omit<Implementation<typeof TranscriptProbe>, "letAnswe
  */
 export function probeWrites(durable: (context: Context) => Promise<Harness>, now: () => number): ProbeWrites {
 	return {
+		markers: async ({ entries }, ctx) =>
+			(await durable(ctx)).commit(async (tx) => {
+				const ids = [];
+				for (const { kind, text } of entries) {
+					const timestamp = now();
+					const entry =
+						kind === "reset"
+							? await tx.appendEntry(ResetEntry, MAIN, {
+									head: "self",
+									...(text === undefined ? {} : { model: [{ role: "user", timestamp, content: text }] }),
+								})
+							: await tx.appendEntry(CompactionEntry, MAIN, {
+									data: { reason: kind },
+									model: [
+										{ role: "user", timestamp, content: kind === "manual" ? [{ type: "text", text }] : text },
+									],
+								});
+					ids.push(entry.id);
+				}
+				return ids;
+			}, ctx),
+		fork: async ({ at }, ctx) => {
+			const root = await (await durable(ctx)).root(ctx);
+			return conversationKey((await root.fork(at, { ownership: { kind: "ownerless" } }, ctx)).id);
+		},
 		seed: async ({ count, images = 0, callsPerTurn = 2, from }, ctx) => {
 			const harness = await durable(ctx);
 			const shot = images > 0 ? png(200_000) : "";

@@ -3,12 +3,14 @@
 // compaction, a stop, a chat message), so a page test drives the real feed, rows and list without a model; and an entry kind of its
 // own, drawn by its renderer.
 
+import type { EntryId } from "@earendil-works/pi-durable";
 import {
 	arr,
 	bool,
 	EpochMs,
 	editor,
 	int,
+	lit,
 	method,
 	obj,
 	oneOf,
@@ -17,8 +19,9 @@ import {
 	Session,
 	SessionId,
 	str,
+	union,
 } from "@earendil-works/pi-roam/v1";
-import { InputAuthor } from "@earendil-works/pi-roam/v1/harness";
+import { ConversationKey, InputAuthor } from "@earendil-works/pi-roam/v1/harness";
 import { type ModelId, ModelProvider, type ProviderTypeId } from "@earendil-works/pi-roam/v1/providers";
 import { transcriptProbePlugin } from "./plugin.ts";
 
@@ -94,6 +97,9 @@ export const RefusedWorker = transcriptProbePlugin.remote(
 	{ linger: false },
 );
 
+/** An id from the worker's committed entries. */
+const EntryNumber = int<EntryId>({ min: 1 });
+
 /** The probe's object on a session's worker (anyone may hold it: a test's). */
 export const TranscriptProbe = transcriptProbePlugin.remote("writer", {
 	version: 1,
@@ -102,6 +108,20 @@ export const TranscriptProbe = transcriptProbePlugin.remote("writer", {
 	admission: obj({}),
 	methods: {
 		seed: method(Seed),
+		/** Writes context markers in order, and returns their committed entry ids in that order. */
+		markers: method(
+			obj({
+				entries: arr(
+					union([
+						obj({ kind: lit("reset"), text: opt(str()) }),
+						obj({ kind: oneOf("manual", "overflow"), text: str() }),
+					]),
+				),
+			}),
+			arr(EntryNumber),
+		),
+		/** A child conversation with the root's prefix up to and including `at`. */
+		fork: method(obj({ at: EntryNumber }), ConversationKey),
 		stream: method(Stream),
 		/** Sets or clears a run going on (`pi.live.run`). */
 		busy: method(obj({ on: bool() })),
