@@ -1120,8 +1120,8 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "if (refused !== undefined)",
 		replace: "if (false)",
 		// The case ends in its timeout, naming the wait for the refusal.
-		tests: [`${S}/test/session-location.stand-ins.test.tsx`],
-		fails: "[data-command-menu] [data-error-line]",
+		tests: [`${S}/test/session-location.component.test.tsx`],
+		fails: "the page shows the refusal",
 	},
 	{
 		rule: "Global's defaults thing is held by Pi's id, never by \"\"",
