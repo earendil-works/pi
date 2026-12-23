@@ -1,8 +1,9 @@
-// The subagents' command (`conversation-commands.tsx`) on a page with two sessions (`agents-page.ts`), each placing `ConversationCommands` inside
-// its own conversation opener and command scope: Open subagent… lists the session's subagents (a working one saying
-// so), ranked by the query, and a pick opens it through the opener of the view around the focus; with the focus in a
-// view whose session has no subagents it isn't offered for the other one's. The platform is Windows here, so `mod` is
-// Ctrl.
+// The subagents' command (`conversation-commands.tsx`) on a page with two sessions (`agents-page.ts`), each placing
+// `ConversationCommands` inside its own conversation opener and command scope: Open subagent… lists the session's
+// subagents (a working one saying so), ranked by the query, and a pick opens it through the opener of the view
+// around the focus; with the focus in a view whose session has no subagents it isn't offered for the other one's.
+// The platform is Windows here, so `mod` is Ctrl.
+
 // roam-test: plugins test/plugins/transcript-answer
 
 import assert from "node:assert/strict";

@@ -1,61 +1,33 @@
-// The subagents on the page (target §9 "Subagents"; ERNDL-1428) on page stand-ins (`subagents-stand-ins.tsx`): in the
-// coding app's frame the summary above the composer (one subagent at rest by its name alone), a report in the main
-// transcript, a message under its sender line, its words as Markdown, and a subagent opening only in its tab beside the
-// main transcript, one history step: from a row of the summary's list (the tab named by it, its transcript, the main
-// agent's message to it as written, its composer naming it), a report's sender, archived too (its composer saying a send
-// restores it), and a call's result, the conversation it resolved, though a later subagent took its name. The session's
-// own view shows the report but opens no subagent: no summary, its sender not a button. In a browser (`page.test.ts`):
-// the summary's padding and its list's groups, the popover's closes, 40 subagents scrolling, a report cut at about four
-// lines, a spawn rendering no row again, the read marks (ERNDL-1768).
+// The subagents on the page (target §9 "Subagents"; ERNDL-1428) in Chromium (`subagents-page.ts`): in the coding
+// app's frame the summary above the composer (one subagent at rest by its name alone), a report in the main
+// transcript, a message under its sender line, its words as Markdown, and a subagent opening only in its tab beside
+// the main transcript, one history step: from a row of the summary's list (the tab named by it, its transcript, the
+// main agent's message to it as written, its composer naming it), a report's sender, archived too (its composer
+// saying a send restores it), and a call's result, the conversation it resolved, though a later subagent took its
+// name. The session's own view shows the report but opens no subagent: no summary, its sender not a button. In a
+// browser (`page.test.ts`): the summary's padding and its list's groups, the popover's closes, 40 subagents
+// scrolling, a report cut at about four lines, a spawn rendering no row again, the read marks (ERNDL-1768).
+
+// roam-test: plugins test/plugins/transcript-answer test/plugins/transcript-probe
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
+import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { DESKTOP, PHONE, type Viewport } from "@earendil-works/pi-roam/v1/testing";
 import { waitFor } from "@testing-library/dom";
+import { TranscriptProbe } from "../../../test/plugins/transcript-probe/contract.ts";
+import { present } from "../../../test/world-page.tsx";
 import { type SubagentAction, subagentTool } from "../names.ts";
-import { HOSTS, type Host, type SubagentsWorld, subagentsStandIns } from "./subagents-stand-ins.tsx";
-
-let w: SubagentsWorld | undefined;
-
-afterEach(async () => {
-	const opened = w;
-	w = undefined;
-	if (opened === undefined) return;
-	try {
-		assert.deepEqual(opened.page.errors, []);
-	} finally {
-		await opened.close(context);
-	}
-});
-
-/** The element `selector` finds, once there. */
-function present(selector: string): Promise<HTMLElement> {
-	return waitFor(() => {
-		const found = document.querySelector<HTMLElement>(selector);
-		assert.ok(found !== null, `${selector} there`);
-		return found;
-	});
-}
+import { HOSTS, opened } from "./subagents-page.ts";
 
 /** The text of what `selector` finds ("" for nothing). */
 const text = (selector: string) => document.querySelector(selector)?.textContent ?? "";
 
-/** The world at `host`'s main conversation, at `viewport`, its composer drawn. */
-async function opened(host: Host, viewport: Viewport): Promise<SubagentsWorld> {
-	w = await subagentsStandIns({ address: host.address(""), viewport }, context);
-	await present(`${host.root} [data-composer]`);
-	return w;
-}
-
-/** The page's own history steps since `from` (an index into `log.moves`): their kinds. */
-const movesSince = (from: number) => w!.page.log.moves.slice(from).map(({ kind }) => kind);
-
-describe("subagents on the page, on stand-ins", () => {
+describe("subagents on the page", () => {
 	for (const host of HOSTS)
 		it(`shows a report under its sender line; the summary only where a subagent opens (${host.name}, phone)`, async () => {
-			const { subagent } = await opened(host, PHONE);
+			const { page, subagent } = await opened(host, PHONE);
 			const reviewer = await subagent("reviewer");
 			// The report: a message under its sender line, its words as Markdown.
 			const output = await present(`${host.root} [data-transcript-agent-output]`);
@@ -71,6 +43,7 @@ describe("subagents on the page, on stand-ins", () => {
 				"its words as Markdown",
 			);
 			if (!host.area) {
+				await page.loaded();
 				// The session's own view opens no subagent: no summary, the sender a name, no button.
 				assert.ok(document.querySelector(`${host.root} [data-subagents-bar]`) === null, "no summary");
 				assert.ok(
@@ -92,22 +65,27 @@ describe("subagents on the page, on stand-ins", () => {
 
 	for (const viewport of [DESKTOP, PHONE] as const satisfies readonly Viewport[])
 		it(`a report's sender opens its subagent's tab, archived too (the coding app's frame, ${viewport.phone ? "phone" : "desktop"})`, async () => {
-			const host = HOSTS[1]!;
-			const { page, subagent, agent } = await opened(host, viewport);
+			const host = HOSTS[1];
+			const { page, subagent, archive } = await opened(host, viewport);
 			const reviewer = await subagent("reviewer");
 			const sender = `${host.root} [data-transcript-sender-open="${reviewer}"]`;
 			const opened_ = () =>
-				waitFor(() => assert.ok(page.history.url.includes(`/-/~side/pi.subagents.pane/${reviewer}`), "at its tab"));
-			const moves = page.log.moves.length;
-			const index = page.history.index;
+				waitFor(() => assert.ok(location.href.includes(`/-/~side/pi.subagents.pane/${reviewer}`), "at its tab"));
+			const moves = page.moves.length;
+			const index = navigation.currentEntry!.index;
 			await page.user.click(await present(sender));
 			await opened_();
-			assert.deepEqual(movesSince(moves), ["push"], "one step");
-			assert.equal(page.history.index, index + 1, "one entry on");
-			page.back();
-			await waitFor(() => assert.ok(!page.history.url.includes("~side/"), "back on the transcript"));
+			assert.deepEqual(
+				page.moves.slice(moves).map(({ kind }) => kind),
+				["push"],
+				"one step",
+			);
+			assert.equal(navigation.currentEntry!.index, index + 1, "one entry on");
+			history.back();
+			await waitFor(() => assert.ok(!location.href.includes("~side/"), "back on the transcript"));
 			// Archived: it opens all the same, its composer saying a send restores it.
-			agent.archive(reviewer);
+			await present(`${host.root} [data-subagents-summary]`);
+			await archive(reviewer);
 			await waitFor(() =>
 				assert.ok(document.querySelector(`${host.root} [data-subagents-summary]`) === null, "no summary"),
 			);
@@ -123,15 +101,15 @@ describe("subagents on the page, on stand-ins", () => {
 		});
 
 	it("a call's result opens the conversation it resolved in a tab, though a later subagent took its name: a spawn's, a send's (the coding app's frame)", async () => {
-		const host = HOSTS[1]!;
-		const { page, conversations, subagent, agent } = await opened(host, DESKTOP);
+		const host = HOSTS[1];
+		const { page, writes, subagent, archive } = await opened(host, DESKTOP);
 		const first = await subagent("helper");
 		/**
 		 * A call of subagent tool `action`, its result keeping the conversation it resolved in its details, as the tool
 		 * answers it (a call entry of its own: the transcript draws it with the tool's card as it draws a script's call).
 		 */
 		const call = (action: SubagentAction, args: Record<string, string>, conversation: ConversationKey) =>
-			conversations.writes.call(
+			writes.call(
 				{
 					tool: subagentTool(action),
 					what: "",
@@ -143,7 +121,7 @@ describe("subagents on the page, on stand-ins", () => {
 			);
 		await call("spawn", { name: "helper", task: "Check the logs" }, first);
 		await call("send", { to: "helper", message: "Check the config too" }, first);
-		agent.archive(first);
+		await archive(first);
 		const second = await subagent("helper");
 		await call("spawn", { name: "helper", task: "Check the logs again" }, second);
 		// Each spawn is a row of its own, its card the subagent it started, opening the conversation the call resolved; the
@@ -162,23 +140,24 @@ describe("subagents on the page, on stand-ins", () => {
 			await page.user.click(row.querySelector<HTMLElement>('[data-subagent-card-open="helper"]') ?? row);
 			await waitFor(() =>
 				assert.ok(
-					page.history.url.includes(`~side/pi.subagents.pane/${conversation}`),
+					location.href.includes(`~side/pi.subagents.pane/${conversation}`),
 					`the call's tab, ${conversation}`,
 				),
 			);
-			page.back();
-			await waitFor(() => assert.ok(!page.history.url.includes("~side/"), "back on the transcript"));
+			history.back();
+			await waitFor(() => assert.ok(!location.href.includes("~side/"), "back on the transcript"));
 		}
 	});
 });
 
-describe("a script's subagent calls, on stand-ins", () => {
+describe("a script's subagent calls", () => {
 	// A settled script keeps none of its calls' details: their chips find the subagent by its name.
 	it("a script's spawn chip opens the subagent that has its name, in a tab (the coding app's frame)", async () => {
-		const host = HOSTS[1]!;
-		const { page, conversations, subagent } = await opened(host, DESKTOP);
+		const host = HOSTS[1];
+		const { page, writes, deployFix, subagent } = await opened(host, DESKTOP);
 		const counter = await subagent("counter");
-		await conversations.probe.script(
+		const probe = await page.host.get(TranscriptProbe, { session: deployFix }, context);
+		await probe.script(
 			{
 				code: 'await tools.pi__subagents__tools__spawn({ name: "counter", task: "Count" });',
 				calls: [{ name: subagentTool("spawn"), args: '{"name":"counter","task":"Count"}', status: "ok" }],
@@ -186,37 +165,45 @@ describe("a script's subagent calls, on stand-ins", () => {
 			context,
 		);
 		// A script's spawn is a row of its own right after the script's.
-		await conversations.writes.answer({ text: "Started counter." }, context);
+		await writes.answer({ text: "Started counter." }, context);
 		const chip = await present(`${host.root} [data-subagent-card-open="counter"]`);
 		await page.user.click(chip);
 		await waitFor(() =>
-			assert.ok(page.history.url.includes(`/-/~side/pi.subagents.pane/${counter}`), "its tab, found by its name"),
+			assert.ok(location.href.includes(`/-/~side/pi.subagents.pane/${counter}`), "its tab, found by its name"),
 		);
 	});
 });
 
-describe("a subagent's tab in the coding app's frame, on stand-ins", () => {
+describe("a subagent's tab in the coding app's frame", () => {
 	for (const viewport of [DESKTOP, PHONE] as const satisfies readonly Viewport[])
 		it(`a row of the summary's list opens it in a tab beside the main transcript, named by it (${viewport.phone ? "phone" : "desktop"})`, async () => {
-			const host = HOSTS[1]!;
-			w = await subagentsStandIns({ address: host.address(""), viewport }, context);
-			const { page, subagent } = w;
-			await present(`${host.root} [data-composer]`);
+			const host = HOSTS[1];
+			const { page, subagent } = await opened(host, viewport);
 			const reviewer = await subagent("reviewer");
-			const moves = page.log.moves.length;
+			const moves = page.moves.length;
 			await page.user.click(await present(`${host.root} [data-subagents-summary]`));
 			await page.user.click(await present(`[data-subagents-list] [data-subagents-row="reviewer"] button`));
 			// Its tab, at its address in the main conversation's area: one step, the main conversation not left.
 			await waitFor(() =>
-				assert.ok(page.history.url.includes(`/-/~side/pi.subagents.pane/${reviewer}`), "at its tab's address"),
+				assert.ok(location.href.includes(`/-/~side/pi.subagents.pane/${reviewer}`), "at its tab's address"),
 			);
-			assert.deepEqual(movesSince(moves), ["push"], "one step");
+			assert.deepEqual(
+				page.moves.slice(moves).map(({ kind }) => kind),
+				["push"],
+				"one step",
+			);
 			// Its transcript and its composer in the tab, the tab named by it.
 			await waitFor(() =>
 				assert.ok(
 					text(`[data-subagents-pane="${reviewer}"] [data-transcript]`).includes("Found 3 issues in auth.ts."),
 					"its transcript",
 				),
+			);
+			const pane = `[data-subagents-pane="${reviewer}"]`;
+			assert.ok(
+				text(`${pane} [data-transcript]`).includes("Review the diff in auth.ts") &&
+					document.querySelector(`${pane} [data-transcript-agent-output]`) === null,
+				"its instructions, as written",
 			);
 			await waitFor(() =>
 				assert.ok(

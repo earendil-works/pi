@@ -1,8 +1,8 @@
 // What a subagent's row and tab say in its states (target §9 "Subagents"; ERNDL-1428) in a browser: with every
 // subagent archived there is no summary, and its tab's composer shows its model (no loading skeleton) and says a send
 // restores it; one its worker never reported is among the running ones of the summary's list, with no time; the main
-// agent's instructions stay plain (not agent output) in its tab after main moved. On page stand-ins (`states.stand-ins.test.tsx`, ERNDL-1768): the phone's run of main
-// moved, and both runs of every subagent archived but its model (the providers' model lists aren't served there).
+// agent's instructions stay plain (not agent output) in its tab after main moved. In a component test (`states.component.test.tsx`, ERNDL-1768): the phone's run of main
+// moved, and both runs of every subagent archived but its model.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -14,7 +14,7 @@ import { asAgents } from "../../../test/sessions-server.ts";
 import { ANSWER, archive, crowd, HOSTS, shown, subagent } from "./page-world.ts";
 
 describe("a subagent's states on the page", { skip: BROWSER_SKIP }, () => {
-	// One run, for its model shown: the rest of both runs is on page stand-ins.
+	// One run, for its model shown: the rest of both runs is in the component test.
 	for (const viewport of [DESKTOP] as const)
 		it(`with every subagent archived there is no summary; its tab's composer says a send restores it (${viewport.phone ? "phone" : "desktop"})`, async () => {
 			const w = await codingWorld(viewport, "light", "owner", [ANSWER]);
@@ -82,7 +82,7 @@ describe("a subagent's states on the page", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
-	// The phone's run is on page stand-ins.
+	// The phone's run is in the component test.
 	for (const viewport of [DESKTOP] as const)
 		it(`the main agent's instructions stay as written once main moved (${viewport.phone ? "phone" : "desktop"})`, async () => {
 			const w = await codingWorld(viewport, "light", "owner", [ANSWER]);

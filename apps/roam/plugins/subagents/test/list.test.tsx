@@ -1,6 +1,7 @@
-// The subagents' list (`agent-list.tsx`, `agents.ts`) in a page with the session's real agents: a row's Archive and Archive all wait while one
-// is under way; Archive all archives every done one; the groups (failed first, its reason); a row's press opens its
-// subagent; a name filter typed stays shown while it filters.
+// The subagents' list (`agent-list.tsx`, `agents.ts`) in a page with the session's real agents: a row's Archive and
+// Archive all wait while one is under way; Archive all archives every done one; the groups (failed first, its
+// reason); a row's press opens its subagent; a name filter typed stays shown while it filters.
+
 // roam-test: plugins test/plugins/transcript-answer
 
 import assert from "node:assert/strict";
@@ -69,6 +70,7 @@ describe("the subagents' list", () => {
 				["failed:agent-1", "running:agent-2", "done:agent-4,agent-3"],
 			),
 		);
+		// The row currently shows the reason code, not the detail ("Rate limited") the worker reports beside it.
 		assert.ok(text('[data-subagents-row="agent-1"]').includes("model_error"), "its reason");
 		const first = page.calls.hold(AgentKind, "archiveAgent");
 		await page.user.click(await present("[data-subagents-archive-done]"));

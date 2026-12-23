@@ -1,7 +1,8 @@
-// The subagents' list rows and summary (`agent-list.tsx`, `subagents-bar.tsx`) in a page, with 20 subagents:
-// one subagent starting renders its row alone, and the summary once, as a count changed; another step of its run
-// renders the summary not; the main conversation's activity renders no subagent's row, nor the summary (the summary
-// reads A's subagents list alone); the summary rests only once no subagent ran for a moment.
+// The subagents' list rows and summary (`agent-list.tsx`, `subagents-bar.tsx`) in a page, with 20 subagents: one
+// subagent starting renders its row alone, and the summary once, as a count changed; another step of its run renders
+// the summary not; the main conversation's activity renders no subagent's row, nor the summary (the summary reads
+// A's subagents list alone); the summary rests only once no subagent ran for a moment.
+
 // roam-test: plugins test/plugins/transcript-answer
 
 import assert from "node:assert/strict";
@@ -82,7 +83,8 @@ describe("the subagents' rows and summary", () => {
 		const { writer, first } = await opened();
 		assert.equal(summary()!.textContent, "Subagents20", "at rest, how many there are");
 		const run = (running: boolean) => writer.run({ conversation: first, running }, context);
-		// Hold just the settling timer. A steer before it fires must cancel it; the final stop gets a new one.
+		// Hold just the 1500 ms settling timer (`SETTLE_MS` in subagents-bar.tsx).
+		// A steer before it fires must cancel it; the final stop gets a new one.
 		const { setTimeout: start, clearTimeout: stop } = window;
 		const timers = new Map<number, () => void>();
 		t.mock.method(window, "setTimeout", (callback: () => void, ms?: number, ...args: unknown[]) => {
