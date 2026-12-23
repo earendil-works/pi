@@ -12,7 +12,7 @@ import {
 	type WorkspaceKindView,
 	wordsOf,
 } from "@earendil-works/pi-roam/v1";
-import { overrideStateOf } from "@earendil-works/pi-roam/v1/web";
+import { type InterfaceSortKey, overrideStateOf } from "@earendil-works/pi-roam/v1/web";
 
 /**
  * One kind offered: a thing kind or a workspace kind (`makes`, as the server's kinds view says: what the make calls), its
@@ -32,7 +32,7 @@ export type Offer = {
 
 /**
  * A row of More's things: one kind, or an interface implemented by more than one offered kind (`title`: its heading),
- * whose kinds (by title) a second step lists.
+ * whose kinds a second step lists.
  */
 export type ThingChoice =
 	| { readonly kind: "offer"; readonly offer: Offer }
@@ -101,7 +101,7 @@ const NO_ACTIONS = { move: false, hide: false };
  * What the sheet shows for `query`: the offers `recommended` names, in its order, then More: the places, then the
  * things, then the configuration kinds `folded` names (see the file's head), each part by title; `interfaceTitle` names
  * an interface's row (its heading), and without it (a sheet narrowed to one kind or interface) every kind is its own
- * row.
+ * row. A narrowed list uses its interface's `sortKey` before the title.
  */
 export function offersOf(
 	offers: readonly Offer[],
@@ -109,13 +109,10 @@ export function offersOf(
 	folded: ReadonlySet<KindName>,
 	query: string,
 	interfaceTitle: ((name: KindName) => string) | undefined,
+	sortKey?: InterfaceSortKey,
 ): Offered {
 	const words = wordsOf(query);
-	// Each title folded once, not per comparison.
-	const sorted = offers
-		.map((offer) => ({ offer, key: foldName(offer.title) }))
-		.sort((a, b) => compare(a.key, b.key))
-		.map(({ offer }) => offer);
+	const sorted = orderedOffers(offers, sortKey);
 	const matching = sorted.filter((offer) => matches(offer.title, words));
 	const byKind = new Map(matching.map((offer) => [offer.kind, offer]));
 	// What Recommended shows, More leaves out: each kind shows once.
@@ -138,7 +135,9 @@ export function offersOf(
 	for (const offer of shown)
 		if (offer.makes === "thing" && (words.length > 0 || !grouped(offer)))
 			things.push({ choice: { kind: "offer", offer }, key: foldName(offer.title) });
-	const choices = things.sort((a, b) => compare(a.key, b.key)).map(({ choice }) => choice);
+	// Only a grouped list needs to merge interface headings into the title order.
+	if (interfaceTitle !== undefined) things.sort((a, b) => compare(a.key, b.key));
+	const choices = things.map(({ choice }) => choice);
 	// A search shows every match in Things: a folded kind found by name is not out of the way.
 	const folding = words.length === 0 && folded.size > 0;
 	return {
@@ -153,18 +152,33 @@ export function offersOf(
 const NO_CHOICES: readonly ThingChoice[] = [];
 
 /**
- * The kinds an interface's step lists: the offered thing kinds implementing `name` that `recommended` doesn't show, by
- * title (as `offersOf` counts them for the interface's row, read again from the offers as they are now).
+ * The kinds an interface's step lists: the offered thing kinds implementing `name` that `recommended` doesn't show,
+ * read again from the offers as they are now.
  */
 export function interfaceOffers(
 	offers: readonly Offer[],
 	recommended: readonly KindName[],
 	name: KindName,
+	sortKey?: InterfaceSortKey,
 ): readonly Offer[] {
+	return orderedOffers(
+		offers.filter(
+			(offer) => offer.makes === "thing" && offer.implements === name && !recommended.includes(offer.kind),
+		),
+		sortKey,
+	);
+}
+
+/** Compute the owner's key and fold the title once per offer, not per comparison. */
+function orderedOffers(offers: readonly Offer[], sortKey: InterfaceSortKey | undefined): readonly Offer[] {
 	return offers
-		.filter((offer) => offer.makes === "thing" && offer.implements === name && !recommended.includes(offer.kind))
-		.map((offer) => ({ offer, key: foldName(offer.title) }))
-		.sort((a, b) => compare(a.key, b.key))
+		.map((offer) => {
+			const raw = sortKey?.(offer) ?? 0;
+			// NaN keys sort to the end so the comparator stays transitive across all numbers.
+			const rank = Number.isNaN(raw) ? Number.POSITIVE_INFINITY : raw;
+			return { offer, rank, title: foldName(offer.title) };
+		})
+		.sort((a, b) => (a.rank === b.rank ? compare(a.title, b.title) : a.rank - b.rank))
 		.map(({ offer }) => offer);
 }
 

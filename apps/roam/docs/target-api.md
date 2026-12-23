@@ -2542,7 +2542,10 @@ contract, checked in the types and again at runtime, in the declaration and in e
   all applied, a plugin's second for one interface reported. A kind keeps one part per kind. When a kind goes away its
   things leave every part's list.
 - **Page:** the group's heading in the add dialog comes only from the owner, `interfaceHeading(self, Machine, { title,
-  icon, face? })` (another plugin's is left out; `headingOf` picks the owner's by `ThingKindsView.interfaces`); its
+  icon, sortKey?, face? })` (another plugin's is left out; `headingOf` picks the owner's by `ThingKindsView.interfaces`).
+  In the group's step or a sheet narrowed to that interface, `sortKey?: (offer: InterfaceOffer) => number` orders the
+  offered kinds by increasing key, ties by title. Without it the order is by title. It does not change Recommended
+  or the all-kinds search. Its
   `face` (`ThingFace`, section 5) is the Settings face of every kind implementing the interface that declares none
   (machines and model providers: `{ share: false }`, configuration shared through its place; a plugin's own provider or
   machine kind inherits it). The same heading groups the interface's kinds on a place's Settings face and the coding
