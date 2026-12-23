@@ -30,6 +30,12 @@ export type PageCalls = {
 	hold(Type: { readonly name: string }, method: string): HeldCall;
 	/** Fails the page's next call of `method` on an object of `Type` with `error`. */
 	refuse(Type: { readonly name: string }, method: string, error: unknown): void;
+	/**
+	 * Refuses each new hold of an object of `Type` from now on, saying `words`; `null`: no more. A reference the page
+	 * holds, or keeps for a moment after its last use, stays: refuse before the page first holds one. A person's lost
+	 * right is `page.setRole`'s, not this.
+	 */
+	refuseHolds(Type: { readonly name: string }, words: string | null): void;
 };
 
 type Waiting = {
@@ -52,6 +58,7 @@ export function callsOf(host: Host<PiRoamPrincipal>): {
 } {
 	const log: PageCall[] = [];
 	const holding = new Map<Reference<Contract>, string>();
+	const refusing = new Map<string, string>();
 	const calling = new Map<PageCall, Promise<unknown>>();
 	/** `made`'s answer, kept while it is to come. */
 	const answering = (made: PageCall, answer: unknown): unknown => {
@@ -93,6 +100,8 @@ export function callsOf(host: Host<PiRoamPrincipal>): {
 	const get = host.get.bind(host);
 	Object.assign(host, {
 		hold: (...args: Parameters<typeof hold>) => {
+			const words = refusing.get(args[0].name);
+			if (words !== undefined) throw new RefusedHold(words);
 			const reference = hold(...args) as Reference<Contract>;
 			holding.set(reference, args[0].name);
 			return watched(args[0], args[1], reference);
@@ -119,6 +128,10 @@ export function callsOf(host: Host<PiRoamPrincipal>): {
 				return { made: made.promise, release: () => go.resolve(), refuse: (error) => go.reject(error) };
 			},
 			refuse: (Type, method, error) => next("refuse", Type, method).go.reject(error),
+			refuseHolds: (Type, words) => {
+				if (words === null) refusing.delete(Type.name);
+				else refusing.set(Type.name, words);
+			},
 		},
 		unanswered: () => {
 			const loading: string[] = [];
@@ -136,6 +149,16 @@ export function callsOf(host: Host<PiRoamPrincipal>): {
 		},
 	};
 }
+
+/** What a hold the case refused throws: the page's own report of it is no error of the page. */
+class RefusedHold extends Error {
+	constructor(words: string) {
+		super(words);
+		this.name = REFUSED_HOLD;
+	}
+}
+/** Its name, no page code's error has it. */
+export const REFUSED_HOLD = "TestRefusedHold";
 
 /** A reference's own functions, no methods of its object. */
 const LIFECYCLE = new Set(["release", "retry"]);
