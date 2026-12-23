@@ -195,6 +195,8 @@ describe("the public address's Settings", () => {
 		// The Pi has host names, this page's among them: the link opens on another device too.
 		await page.user.click(await page.screen.findByRole("button", { name: "Sign in another device" }));
 		const url = ((await present("[data-device-link-url]")) as HTMLInputElement).value;
-		assert.ok(url.startsWith(`${location.origin}/_pi-roam/sign-in/link`), url);
+		const link = new URL(url);
+		assert.equal(`${link.origin}${link.pathname}`, `${location.origin}/_pi-roam/sign-in/link/`);
+		assert.match(link.hash, /^#p\..+$/, "its secret in the hash");
 	});
 });
