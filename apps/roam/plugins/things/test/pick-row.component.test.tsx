@@ -124,6 +124,8 @@ describe("a pick row with a dropdown", () => {
 		await page.user.keyboard("{Enter}");
 		assert.deepEqual(picks, ["long"]);
 		await waitFor(() => assert.ok(document.activeElement === trigger));
+		// A letter on the closed trigger is matched against the hidden options, which come back a moment after the focus.
+		await present('[data-pick-option="long"]');
 		await page.user.keyboard("l");
 		assert.deepEqual(picks, ["long", "long"]);
 	});
