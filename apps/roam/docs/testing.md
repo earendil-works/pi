@@ -13,11 +13,13 @@ This page says first which kind of test to write and how to write it well and fa
 
 | Kind | File | What runs | A case costs, in CPU-seconds |
 | --- | --- | --- | --- |
-| **Pure** | `x.test.ts` | your function | next to nothing; its file about 1, to start Node |
-| **Server** | `x.test.ts` with `kindServer`, `testPlugin` or `testServer` | server code on a real database, no browser | 0.02 to 0.05 on a server the file's cases share; the start of a whole server 0.5 to 1.5 |
-| **Agent** | `x.test.ts` with `testHarness` | a session's worker with a scripted model | 0.2 |
-| **Component** | `x.test.tsx` with `componentPage` | your component in a real Chromium, on a real server | 0.15 to 0.3; about 0.8 with the whole coding app around it. Its process costs about 20, which the files of about two minutes share |
-| **Full page** | `x.test.ts` with `openPage` | the whole app, loaded as a person loads it | 2 to 3 |
+| **Pure** | `x.test.ts` | your function | next to nothing; its file 0.6, to start Node |
+| **Server** | `x.test.ts` with `kindServer`, `testPlugin` or `testServer` | server code on a real database, no browser | 0.15 with `kindServer`, 0.7 with `testServer` |
+| **Agent** | `x.test.ts` with `testHarness` | a session's worker with a scripted model | 0.6 |
+| **Component** | `x.test.tsx` with `componentPage` | your component in a real Chromium, on a real server | 1.5; one that opens a session about 1 more, for its worker |
+| **Full page** | `x.test.ts` with `openPage` | the whole app, loaded as a person loads it | 4, often up to 6 |
+
+The costs are what whole files took by their number of cases, every process counted, Chromium too (December 2026).
 
 Take the first that fits:
 
@@ -69,7 +71,9 @@ It fails when the rule is broken, and only then.
   keep their server").
 - **Know what ends a kept server:** an apply, a restart, a stop, a handed-out token, a changed device policy, a failed
   case, plugins of the case's own. The next case then waits for a new one. So keep these to the cases about them.
-- **One set of plugins per file.** Each other set starts another server.
+- **One set of plugins per file.** Each other set starts another server: about 1.2 CPU-seconds, with its first page.
+- **Open no session and no app the rule doesn't need.** A page that shows a session starts its worker, also where the
+  test looks only at the list beside it. Open a place instead, or draw the component by itself.
 - **Name the built-in plugins you need:** `leaveOut: onlyBuiltIns("files")` on a server, `builtIns: ["things"]` in a
   component's page. Every one is loaded otherwise: a server with a few starts in 65 ms, with all in 500.
 - **No server, worker or copy of a plugin of your own without the reason in the file's head.** A copied plugin is built
@@ -354,7 +358,7 @@ Prefer a refusal the server gives by itself, and its own words, to `refuse`.
 - **React keeps its last render:** before `page.collectGarbage()`, draw something else.
 - **A file that needs code only Node has can't be bundled** and fails under its own name: move that code into a
   `.node.ts`.
-- **A plugin outside the checkout** (yours, in a repository of its own) gets a new server for each case, about 1.5
+- **A plugin outside the checkout** (yours, in a repository of its own) gets a new server for each case, about 1.2
   CPU-seconds, if it has a server part: Pi Roam can't know what its memory keeps. `// roam-test: keeps no state` in its
   `server.ts` says that it keeps nothing.
 
