@@ -43,6 +43,10 @@
 			</array>
 		</dict>
 	</array>
+	<!-- This app runs `pi-env agent` when started with `--pi-env-agent` (PiKit's PiEnvAgent.swift): `pi-env install`
+	     starts the agent through it only then. -->
+	<key>PiEnvAgent</key>
+	<true/>
 	<!-- The checkout a Debug build runs Pi Roam from, to list this Mac's Pis (Config/App.xcconfig's PI_CHECKOUT); empty
 	     in a Release build. -->
 	<key>PiCheckout</key>

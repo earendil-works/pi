@@ -117,6 +117,7 @@ return await api("mcp__radius"); // what Radius's tools are and how to call them
     question.
   - **Updates at the start:** once the agent reads on after the server started (a Pi update starts it anew), an agent
     whose version differs from this Pi's pi-env is installed again; pi-env keeps a newer installed binary.
+    So is one launchd can't start, as after the Mac app it starts through was moved or deleted.
   - **Removed at Radius:** an agent of this Pi's account that a Pi installed is uninstalled and shows off; one
     installed by hand is left, the row says it was removed at Radius and offers its uninstall. Another account's agent
     is never touched.

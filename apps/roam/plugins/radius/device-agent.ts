@@ -249,7 +249,8 @@ export class DeviceAgentControl {
 
 	/**
 	 * The update rule, once per object: the agent, on, is installed again from this daemon when its version differs
-	 * (pi-env keeps a newer installed binary). A failure is reported.
+	 * (pi-env keeps a newer installed binary), or when launchd can't start it: the Mac app it starts through was moved
+	 * or deleted, which an install finds again or does without. A failure is reported.
 	 */
 	async upgradeOnce(context: Context): Promise<void> {
 		if (this.#upgraded) return;
@@ -260,7 +261,10 @@ export class DeviceAgentControl {
 				const read = this.#parts.read.value;
 				if (now.kind !== "on" || read.kind !== "read") return;
 				const cli = this.#cli();
-				if (read.status.version === (await cli.version(context))) return;
+				// launchd keeps the agent running: stopped, it failed to start. Elsewhere a person may have stopped it.
+				const service = read.status.service;
+				const broken = service?.kind === "launchd" && service.state === "stopped";
+				if (!broken && read.status.version === (await cli.version(context))) return;
 				this.#parts.notes.set((await cli.upgrade(context)).notes);
 				await this.#look(context);
 			})
