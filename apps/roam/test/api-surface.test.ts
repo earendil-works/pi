@@ -352,6 +352,7 @@ describe("Pi Roam's public API", () => {
 		assert.deepEqual(loose.sort(), [
 			"index.ts",
 			"server.ts",
+			"testing-component.ts",
 			"testing-page.ts",
 			"testing-register.ts",
 			"testing.ts",
