@@ -195,9 +195,11 @@
 		}
 	},
 	"devDependencies": {
+		"@types/jsdom": "30.0.0",
 		"@types/react": "19.2.14",
 		"@types/react-dom": "19.2.3",
 		"@types/ws": "8.18.2",
+		"jsdom": "31.0.1",
 		"miniflare": "5.20261208.1",
 		"react": "19.3.0",
 		"react-dom": "19.3.0",
