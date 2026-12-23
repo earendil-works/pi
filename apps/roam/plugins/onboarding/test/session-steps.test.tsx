@@ -16,7 +16,7 @@ import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { WidgetKind } from "@earendil-works/pi-roam/v1/html-widgets";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing";
-import { componentOf, Invite } from "@earendil-works/pi-roam/v1/web";
+import { componentOf, Invite, useThings } from "@earendil-works/pi-roam/v1/web";
 import { SessionHere } from "@earendil-works/pi-roam/v1/web/coding";
 import { ThingSquare, type ThingSquareProps } from "@earendil-works/pi-roam/v1/web/home";
 import {
@@ -378,9 +378,22 @@ describe("the session steps", () => {
 	});
 
 	describe("the session's frame", () => {
+		/** A session already held, Global's list still on its way until the case releases it. */
+		async function sessionFirst(at: Awaited<ReturnType<typeof opened>>, step: TourStep) {
+			function SessionFirst() {
+				const listed = useThings(at.session);
+				return listed.kind === "ready" ? <InBox facts={factsOf(live(at))} pi={at.pi} step={step} /> : null;
+			}
+			at.page.frames.gate('"from":"here"');
+			at.page.render(<SessionFirst />);
+			await present("[data-tour-session-frame]");
+			await waitFor(() => assert.ok(at.page.frames.held().length > 0, "Global's things asked for"));
+		}
+
 		it("lets Global's copies flow in one after another on the session step, no agent yet", async () => {
 			const at = await opened();
-			at.page.render(<InBox facts={factsOf(live(at))} pi={at.pi} step="session" />);
+			await sessionFirst(at, "session");
+			at.page.frames.release();
 			await waitFor(() => assert.deepEqual(squares(), COPIES));
 			assert.deepEqual(
 				each("light"),
@@ -438,7 +451,10 @@ describe("the session steps", () => {
 				input: { html: "<p>12:00</p>" },
 				by: BY,
 			});
-			at.page.render(<InBox facts={factsOf(live(at))} pi={at.pi} step="anywhere" />);
+			await sessionFirst(at, "anywhere");
+			await waitFor(() => assert.deepEqual(squares(), ["Clock", "Agent"]));
+			assert.deepEqual(each("light"), ["lit", "lit"], "the session's own things don't wait for Global");
+			at.page.frames.release();
 			await waitFor(() => assert.deepEqual(squares(), [...COPIES, "Clock", "Agent"]));
 			assert.ok(document.querySelector("[data-morph]") === null, "no morph name off the agent step");
 			assert.equal(document.querySelector<HTMLElement>('[data-square="Clock"]')?.dataset.caption, "Clock · App");

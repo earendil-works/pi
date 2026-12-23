@@ -51,11 +51,12 @@ function SessionFrame({ map, session }: { readonly map: MapProps; readonly sessi
 			rows === undefined ? undefined : sessionSquares(box, rows, { agent: agentHere, widget: widgetHere }, iconOf),
 		[box, rows, agentHere, widgetHere, iconOf],
 	);
-	const { arrived, arrive } = useGlobalStage();
+	const { global, arrived, arrive } = useGlobalStage();
 	// Read once: the frame's first showing this visit rises in, a later one stands in place.
 	const [settled] = useState(() => arrived.has(`session:${session}`));
 	useEffect(() => arrive(`session:${session}`), [arrive, session]);
-	const lightOf = useArrivals(squares, step === "session" && !settled);
+	// The session can answer before Global. Don't remember the still-empty box as the first set of copies.
+	const lightOf = useArrivals(global.kind === "ready" ? squares : undefined, step === "session" && !settled);
 	const square = (each: SessionSquare) => (
 		<ThingSquare
 			active={activeIn(step, each)}
@@ -164,7 +165,8 @@ function useArrivals(squares: readonly SessionSquare[] | undefined, stagger: boo
 	useEffect(() => {
 		if (first === undefined && firstNow !== undefined) setFirst(firstNow);
 	}, [first, firstNow]);
-	return (thing) => firstNow?.get(thing) ?? ARRIVING;
+	// On a later step the session's own squares can show before Global's list arrives.
+	return (thing) => (firstNow === undefined ? LIT : (firstNow.get(thing) ?? ARRIVING));
 }
 
 const LIT: SquareLight = { kind: "lit" };
