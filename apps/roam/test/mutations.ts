@@ -463,7 +463,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/api/v1/web/route.ts",
 		find: 'return url === here && keyOf(state) !== "" ? undefined : { url, state: keyed(state) };',
 		replace: "return { url, state: keyed(state) };",
-		tests: ["test/page-stand-ins.test.tsx"],
+		tests: ["test/page-moves.test.tsx"],
 		fails: "the correction written once",
 	},
 	{
@@ -471,7 +471,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/api/v1/web/sheet.ts",
 		find: "\t\tsheets.keep(owner);\n",
 		replace: "",
-		tests: ["test/page-stand-ins.test.tsx"],
+		tests: ["test/page-moves.test.tsx"],
 		fails: "the replay ended nothing",
 	},
 	{
@@ -479,7 +479,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/api/v1/web/sheet.ts",
 		find: "\t\t\tif (live.current) sheets.leave(owner);\n\t\t\telse sheets.release(owner);",
 		replace: "\t\t\tsheets.release(owner);",
-		tests: ["test/page-stand-ins.test.tsx"],
+		tests: ["test/page-moves.test.tsx"],
 		fails: "the replay ended nothing",
 	},
 	{

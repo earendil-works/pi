@@ -5196,8 +5196,8 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/things/lists-page.ts",
 		find: "}, [search, connected, query]);",
 		replace: "}, [search, connected]);",
-		tests: ["test/stand-in-people.test.tsx"],
-		fails: "Crew,Anna,Leo | Crew | Bravo",
+		tests: ["test/page-moves.test.tsx"],
+		fails: "the first picker's own query",
 	},
 	{
 		rule: "a child row says whether it holds no workspaces (page audit)",
