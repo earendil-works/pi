@@ -1,6 +1,6 @@
 // The chrome's history moves in a browser, made when asked (target §21 "Back, reload, links"). Each flow makes exactly
 // its calls, and no entry is left behind it (at the desktop's width a menu's pick, one push then a resolve in place,
-// and an open menu closing at Back: `history-moves.stand-ins.test.tsx`, ERNDL-1768): at the phone's the account's link
+// and an open menu closing at Back: `history-moves.component.test.tsx`, ERNDL-1768): at the phone's the account's link
 // is one push (the person's own modal route over the page shown); a sheet's open is one push, its close one traversal
 // back, and a pick from it replaces the sheet's entry with the new page (the apps sheet's app, arriving and then
 // resolved in place, and its own modal route). End to end at both widths: from Home or a whole-page view, the account's

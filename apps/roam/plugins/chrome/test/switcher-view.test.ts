@@ -1,7 +1,7 @@
 // A place shown in another app (`?app=`), in a browser, on a desktop and on a phone: a reload keeps the view (the
 // address names it); an old `?pick=` address names nothing, so the page resolves the place's own app in place (no
 // step). An entry showing the place in another app and lasting until a move reaches a workspace opening with another
-// app, Back and Forward stepping through each, is `switcher-view.stand-ins.test.tsx`'s (ERNDL-1768). Skipped without
+// app, Back and Forward stepping through each, is `switcher-view.component.test.tsx`'s (ERNDL-1768). Skipped without
 // `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";

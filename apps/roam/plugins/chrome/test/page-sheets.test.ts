@@ -2,7 +2,7 @@
 // person's own modal route) taking the sheet's entry for the new page (no sheet entry left behind), Back closing it
 // first; once its close resolves (the history back on its base entry), nothing of it is shown or hit-testable, light
 // and dark; a new-tab click on an entry the browser's with the sheet left open (its entries' links and Pi held by the
-// frame: `page-sheets.stand-ins.test.tsx`, ERNDL-1768). In an app (ERNDL-1209) the sheet, a `SheetFrame` drawer, keeps
+// frame: `page-sheets.component.test.tsx`, ERNDL-1768). In an app (ERNDL-1209) the sheet, a `SheetFrame` drawer, keeps
 // out of the top inset and the titlebar area. Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
