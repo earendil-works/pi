@@ -280,11 +280,16 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 	for (const look of LOOKS) {
 		describe(`${look.name}, ${look.scheme}`, () => {
 			let w: SessionWorld;
+			// Only readers share Deploy fix. A write would change the last answer another case selects.
 			let deploy: SessionId;
+			async function seeded(name: string): Promise<SessionId> {
+				const session = await w.session(name);
+				await w.writer(session, (probe) => probe.seed({ from: w.reader, count: 120 }, context));
+				return session;
+			}
 			before(async () => {
 				w = await sessionWorld(look);
-				deploy = await w.session("Deploy fix");
-				await w.writer(deploy, (probe) => probe.seed({ from: w.reader, count: 120 }, context));
+				deploy = await seeded("Deploy fix");
 			});
 			afterEach(() => w.releaseWriters());
 			after(async () => {
@@ -859,8 +864,9 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 			// entry arrives, while an answer streams; and the new entry renders its own row and those newly drawn, no
 			// other.
 			it("stays at the end on every painted frame (opening, a new entry, streaming); a new entry renders only its row", async () => {
+				const session = await seeded("Painted");
 				const id = await beforeLoad(w.page.browser, PAINTED_GAPS);
-				await showCounting(w, deploy);
+				await showCounting(w, session);
 				await settled(w);
 				assert.deepEqual(await shortFrames(w), [], "opening: frames short of the end (px)");
 				const before = new Set((await scrolled(w.page.browser)).rows.map((row) => row.key));
@@ -874,7 +880,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				await w.page.browser.call("Input.dispatchMouseEvent", { type: "mouseMoved", ...field });
 				await frames(w.page.browser, 2);
 				await read(w, "(window.rowRenders = {}, window.rowUpdates = {}, window.paintedGaps = [])");
-				await w.writer(deploy, (probe) => probe.say({ from: w.reader, text: "one new entry" }, context));
+				await w.writer(session, (probe) => probe.say({ from: w.reader, text: "one new entry" }, context));
 				await w.page.browser.wait(`document.body.textContent.includes("one new entry")`);
 				await frames(w.page.browser, 10);
 				assert.deepEqual(await shortFrames(w), [], "a new entry: frames short of the end (px)");
@@ -899,10 +905,9 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					`for (const key of Object.keys(localStorage)) if (key.includes(":pi.transcript.draft:")) localStorage.removeItem(key)`,
 				);
 				await read(w, "(window.paintedGaps = [], window.paintedHeights = [])");
-				// Its own text: the cases after it wait for LONG's last paragraph. The deltas come a few frames apart, so
-				// the answer grows in frames of its own (unpaced, they land in one or two).
+				// Deltas a few frames apart, so the answer grows in frames of its own (unpaced, one or two).
 				const painted = LONG.replaceAll("Paragraph", "Painted paragraph");
-				await w.writer(deploy, (probe) => probe.stream({ text: painted, deltas: 30, every: 50 }, context));
+				await w.writer(session, (probe) => probe.stream({ text: painted, deltas: 30, every: 50 }, context));
 				await w.page.browser.wait(`document.body.textContent.includes("Painted paragraph 23")`);
 				await frames(w.page.browser, 10);
 				const heights = await read<number[]>(w, "window.paintedHeights");
@@ -1041,9 +1046,10 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 			});
 
 			it("follows the end; scrolled away it stays; the to-end button glides it back; a shorter row brings the end down", async () => {
+				const session = await seeded("Follow");
 				const id = await beforeLoad(w.page.browser, PAINTED_GAPS);
-				await w.show(deploy);
-				await w.writer(deploy, (probe) => probe.stream({ text: LONG, deltas: 20 }, context));
+				await w.show(session);
+				await w.writer(session, (probe) => probe.stream({ text: LONG, deltas: 20 }, context));
 				await w.page.browser.wait(`document.body.textContent.includes("Paragraph 23")`);
 				await frames(w.page.browser);
 				assert.equal((await scrolled(w.page.browser)).atEnd, true, "followed the streamed answer");
@@ -1063,7 +1069,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				);
 				await w.page.browser.screenshot(`${SHOTS}/transcript-to-end-${look.name}-${look.scheme}.png`);
 				const reading = away.rows.find((row) => row.top + row.height > 0)!;
-				await w.writer(deploy, (probe) => probe.say({ from: w.reader, text: "one more" }, context));
+				await w.writer(session, (probe) => probe.say({ from: w.reader, text: "one more" }, context));
 				await w.page.browser.wait(`document.body.textContent.includes("one more")`);
 				await frames(w.page.browser);
 				const still = (await scrolled(w.page.browser)).rows.find((row) => row.key === reading.key);
@@ -1085,12 +1091,12 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					"out of the tab order once hidden",
 				);
 				// While the agent writes, a row replaced by a shorter one brings the end down: no blank below the rows.
-				await w.writer(deploy, (probe) =>
+				await w.writer(session, (probe) =>
 					probe.stream({ text: `${LONG}\n\nHeld long.`, deltas: 4, commit: false }, context),
 				);
 				await w.page.browser.wait(`document.body.textContent.includes("Held long.")`);
 				await frames(w.page.browser);
-				await w.writer(deploy, (probe) => probe.stream({ text: "Short now.", deltas: 1, commit: false }, context));
+				await w.writer(session, (probe) => probe.stream({ text: "Short now.", deltas: 1, commit: false }, context));
 				await w.page.browser.wait(`!document.body.textContent.includes("Held long.")`);
 				await frames(w.page.browser);
 				const short = await scrolled(w.page.browser);
@@ -1098,7 +1104,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				// While the answer grows again, no painted frame moves the rows down (the end follows it).
 				await read(w, "(window.paintedGaps = [], window.paintedHeights = [], window.paintedTops = [])");
 				const filling = `Short now.\n\n${LONG.replaceAll("Paragraph", "Filling paragraph").split("\n\n").slice(0, 10).join("\n\n")}`;
-				await w.writer(deploy, (probe) =>
+				await w.writer(session, (probe) =>
 					probe.stream({ text: filling, deltas: 20, every: 50, commit: false }, context),
 				);
 				await w.page.browser.wait(`document.body.textContent.includes("Filling paragraph 9")`);
@@ -1106,7 +1112,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				const tops = await read<number[]>(w, "window.paintedTops");
 				const down = tops.flatMap((top, i) => (i > 0 && top < tops[i - 1]! - 1 ? [tops[i - 1]! - top] : []));
 				assert.deepEqual(down, [], "the answer grows: frames moving the rows down (px)");
-				await w.writer(deploy, (probe) => probe.busy({ on: false }, context));
+				await w.writer(session, (probe) => probe.busy({ on: false }, context));
 				await w.page.browser.call("Page.removeScriptToEvaluateOnNewDocument", { identifier: id });
 			});
 
@@ -1714,8 +1720,10 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					`(() => { const rows = document.querySelectorAll("[data-transcript-scroller] [data-row-key]"); const row = rows[20]; getSelection().selectAllChildren(row); return row.dataset.rowKey; })()`,
 				);
 				await backToTheEnd(w.page.browser);
-				await rest(w.page.browser);
-				await frames(w.page.browser, 3);
+				// The scroll can settle before the trim. Check the selection only once the rows above it went.
+				await w.page.browser.wait(
+					`document.querySelectorAll('[data-transcript-scroller] [data-row-key]').length < ${all}`,
+				);
 				assert.equal(
 					await read(w, `document.querySelector('[data-row-key="${held}"]') !== null`),
 					true,
@@ -2089,9 +2097,10 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 			// height): shown again, a conversation's rows lay out at their own heights at once; drawn while hidden, a row is
 			// marked seen only once the transcript shows (laid out then), never at a height of nothing.
 			it("a conversation shown again lays out at its rows' own heights; a row drawn while hidden is seen once shown", async () => {
+				const session = await seeded("Hidden");
 				const other = await w.session("Other");
 				await w.writer(other, (probe) => probe.seed({ from: w.reader, count: 40 }, context));
-				await w.show(deploy, other);
+				await w.show(session, other);
 				await frames(w.page.browser, 3);
 				const first = await scrolled(w.page.browser);
 				await w.page.browser.click("[data-probe-switch]");
@@ -2112,7 +2121,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				);
 				await w.page.browser.click("[data-probe-hide]");
 				await frames(w.page.browser, 2);
-				await w.writer(deploy, (probe) => probe.stream({ text: LONG, deltas: 10 }, context));
+				await w.writer(session, (probe) => probe.stream({ text: LONG, deltas: 10 }, context));
 				await frames(w.page.browser, 3);
 				const unseen = `document.querySelectorAll("[data-transcript-scroller] [data-row-key]:not([data-seen])").length`;
 				assert.ok((await read<number>(w, unseen)) > 0, "a row drawn while hidden is not marked seen");
