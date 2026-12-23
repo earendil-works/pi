@@ -10,6 +10,7 @@
 // cases run in parallel: each has its own home, so nothing but the machine is shared. Slow cases wait out the
 // supervisor's 1 s (then 2 s) after a crash or failed start, the sockets' 10 s take guard or 5 s unanswered ask, a
 // stop's 1 s --wait, or SQLite's 5 s busy wait.
+// roam-test: parts 6 (70 cases, a Pi or more launched in most)
 // roam-test: heavy (launches a copy of Pi Roam or applies with builds: a few at once, scripts/test-plan.ts)
 
 import assert from "node:assert/strict";
@@ -34,7 +35,7 @@ import { createServer, type Socket } from "node:net";
 import { availableParallelism } from "node:os";
 import { basename, dirname, join, relative } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { describe, it, type TestContext } from "node:test";
+import { describe, it as each, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
@@ -84,7 +85,10 @@ import {
 	temporaryHome,
 	written,
 } from "./support.ts";
+import { inParts } from "./test-part.ts";
 import { eventually } from "./until.ts";
+
+const it = inParts(each);
 
 const run = promisify(execFile);
 

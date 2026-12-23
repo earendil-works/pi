@@ -164,18 +164,14 @@ export function fileJobs(
 	);
 }
 
-/** The slow lane's jobs: each file's slow cases, one process per file. */
-export function slowJobs(files: readonly string[], secondsOf: (file: string) => number): Job[] {
+/** The slow lane's jobs: the slow cases of each file, or part of one (`unitsOf`), one process each. */
+export function slowJobs(units: readonly string[], secondsOf: (file: string) => number): Job[] {
 	return longestFirst(
-		files.map((file) => ({
-			name: `${file}.slow`,
-			files: [file],
-			partOf: file,
-			args: [`--test-name-pattern=${SLOW}`],
+		units.map((unit) => {
+			const [job] = fileJobs([unit], secondsOf);
 			// Its file's seconds count its slow cases too: started first, a slow lane never ends a run late.
-			seconds: secondsOf(file),
-			heavy: false,
-		})),
+			return { ...job!, name: `${job!.name}.slow`, partOf: job!.files[0]!, args: [`--test-name-pattern=${SLOW}`] };
+		}),
 	);
 }
 
