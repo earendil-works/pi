@@ -21,7 +21,7 @@ import type { ComponentPage } from "@earendil-works/pi-roam/v1/testing/component
 import { componentOf, useThing } from "@earendil-works/pi-roam/v1/web";
 import { LocationPicker, type LocationPickerProps } from "@earendil-works/pi-roam/v1/web/sessions";
 import { waitFor } from "@testing-library/dom";
-import { devicePolicy } from "../../../test/component-world.node.ts";
+import { devicePolicy, homeFolder } from "../../../test/component-world.node.ts";
 import { radiusSignedIn } from "../../../test/radius-case.node.ts";
 import { type Tree, worldPage } from "../../../test/world-page.tsx";
 import { BackupSettings, SETTINGS_READ } from "../backup-settings.tsx";
@@ -392,22 +392,32 @@ describe("the backup thing's Settings part read only", () => {
 	});
 });
 
-/** A folder picker that picks `/a`, then `/b`, on its two buttons. */
-function TwoFolders(props: LocationPickerProps) {
-	// Where backups go is a folder: the picker takes no choice there.
-	const onChange = props.takes === "choice" ? undefined : props.onChange;
-	const machine = "this-device" as MachineId;
-	return ["a", "b"].map((name) => (
-		<button key={name} onClick={() => onChange?.({ machine, folder: `/${name}` as FolderPath })} type="button">
-			{name}
-		</button>
-	));
-}
-
 // ERNDL-1793: a pick while the one before is out goes too (`overlap`): the latest wins, as before.
 describe("where backups go", () => {
 	it("takes a second folder picked while the first one's call is out: both go, the latest last", async () => {
-		const of = await opened({ picker: TwoFolders }, async () => ({}));
+		/** A folder picker that picks `folders`' two, on a button each, and says where backups go now. */
+		let folders: readonly { readonly machine: MachineId; readonly folder: FolderPath }[] = [];
+		function TwoFolders(props: LocationPickerProps) {
+			// Where backups go is a folder: the picker takes no choice there.
+			if (props.takes === "choice") return null;
+			return (
+				<>
+					<span data-goes-to="">{props.value?.folder}</span>
+					{["a", "b"].map((name, at) => (
+						<button key={name} onClick={() => props.onChange?.(folders[at]!)} type="button">
+							{name}
+						</button>
+					))}
+				</>
+			);
+		}
+		const of = await opened({ picker: TwoFolders }, async ({ machine }) => {
+			folders = [
+				{ machine, folder: (await homeFolder("a")) as FolderPath },
+				{ machine, folder: (await homeFolder("b")) as FolderPath },
+			];
+			return {};
+		});
 		const { page } = of;
 		page.render(<Part editing of={of} />);
 		const first = page.calls.hold(BackupKind, "setTarget");
@@ -416,13 +426,17 @@ describe("where backups go", () => {
 		await first.made;
 		await page.user.click(page.screen.getByRole("button", { name: "b" }));
 		await waitFor(() => assert.equal(asked(page).length, 2, "the second pick went with the first still out"));
-		const settings = (path: string) => ({ type: "folder", settings: { machine: "this-device", path } });
 		assert.deepEqual(
 			asked(page).map(({ args }) => args),
-			[settings("/a"), settings("/b")],
+			folders.map(({ machine, folder }) => ({ type: "folder", settings: { machine, path: folder } })),
 			"in order",
 		);
 		first.release();
 		second.release();
+		await page.loaded();
+		await waitFor(() =>
+			assert.equal(document.querySelector("[data-goes-to]")?.textContent, folders[1]!.folder, "the latest wins"),
+		);
+		assert.ok(page.screen.queryByRole("alert") === null, "an overtaken pick's refusal is no one's to read");
 	});
 });
