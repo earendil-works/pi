@@ -303,7 +303,7 @@ describe("a page test's kept server", { skip: BROWSER_SKIP }, () => {
 	it("serves no case with plugins of its own, plugins keeping state, or a reason for its own server", async () => {
 		for (const options of [
 			{ ownServer: "this case's" },
-			{ plugins: ["test/plugins/ports-carrier"] },
+			{ plugins: ["test/plugins/place-source"] },
 			{ plugins: [await ownPlugin()] },
 		]) {
 			const first = await opened(options);
