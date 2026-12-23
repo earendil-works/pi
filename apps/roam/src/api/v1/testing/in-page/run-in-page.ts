@@ -26,6 +26,8 @@ export async function runInPage(files: readonly string[]): Promise<void> {
 	let stage: Stage | undefined;
 	/** What the stage's server was opened with. */
 	let opened = "";
+	/** The case it served last, for the log. */
+	let served = "none yet";
 	/** The stage for a case of `file`, a new one where the last can't be: a file has the plugins it asks for, no more. */
 	const next = async (file: string): Promise<Stage> => {
 		const wanted = serverOf(file);
@@ -35,7 +37,8 @@ export async function runInPage(files: readonly string[]): Promise<void> {
 		if (stage?.spent !== undefined) {
 			const last = stage;
 			stage = undefined;
-			if (process.env.PI_ROAM_KEPT_SERVERS === "log") console.error(`component tests: a new server: ${last.spent}`);
+			if (process.env.PI_ROAM_KEPT_SERVERS === "log")
+				console.error(`component tests: a new server after ${served}: ${last.spent}`);
 			page = await last.replaced();
 		}
 		stage ??= await Stage.open(bundle, wanted, page);
@@ -46,10 +49,11 @@ export async function runInPage(files: readonly string[]): Promise<void> {
 	// and its end stops what waits in its name.
 	let asked: Promise<unknown> = Promise.resolve();
 	const asProcess = AsyncLocalStorage.snapshot();
-	const staged = (file: string): Promise<Stage> => {
+	const staged = (file: string, title: string): Promise<Stage> => {
 		const mine = asProcess(() =>
 			asked.then(async () => {
 				const ready = await next(file);
+				served = `${relative(process.cwd(), file)} > ${title}`;
 				try {
 					await ready.openCase(bundle.files.get(file)!);
 				} catch (error) {
@@ -89,7 +93,9 @@ export async function runInPage(files: readonly string[]): Promise<void> {
 			console.error(`${relative(process.cwd(), file)} did not load: ${tests.stack}`);
 			process.exitCode = 1;
 		} else
-			describe(relative(process.cwd(), file), () => register(tests, { file, staged: () => staged(file), sources }));
+			describe(relative(process.cwd(), file), () =>
+				register(tests, { file, staged: (title) => staged(file, title), sources }),
+			);
 }
 
 /**
@@ -126,7 +132,7 @@ async function bundledApart(
 }
 
 /** What a case runs with: its file, a stage with that's document open, the sources its failures are in. */
-type Run = { readonly file: string; readonly staged: () => Promise<Stage>; readonly sources: Sources };
+type Run = { readonly file: string; readonly staged: (title: string) => Promise<Stage>; readonly sources: Sources };
 
 /** Registers `tests` (a suite) and what is in it. */
 function register(tests: ListedTest, on: Run): void {
@@ -152,7 +158,7 @@ async function run(
 	{ timeout, signal }: { readonly timeout: number; readonly signal: AbortSignal },
 	{ file, staged, sources }: Run,
 ): Promise<void> {
-	const stage = await staged();
+	const stage = await staged(place.titles.at(-1)!);
 	// Given up while its page opened: the case never ran there, and the next one has the server.
 	signal.throwIfAborted();
 	const givenUp = () => {

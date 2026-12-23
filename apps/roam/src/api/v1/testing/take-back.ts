@@ -5,9 +5,7 @@
 import type { Context } from "@earendil-works/chord/context";
 import type {
 	GroupId,
-	Host,
 	PersonId,
-	PiRoamPrincipal,
 	Reference,
 	SignInId,
 	ThingId,
@@ -15,22 +13,28 @@ import type {
 	ViewId,
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
+import { withTicks } from "@earendil-works/pi-roam/v1";
 import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
+import { type SessionDefaultsId, SessionDefaultsKind } from "@earendil-works/pi-roam/v1/sessions";
 import { ThingMarks, ThingsStore } from "../../../things/contract.server.ts";
 import type { Item, Party, Source } from "../../../things/contract.ts";
 import type { Role } from "../../../things/rungs.ts";
 import { opensWithOf } from "../../../things/tables.ts";
+import { owner } from "./identities.ts";
 import type { Row, ServerRows } from "./server-rows.ts";
+import type { TestServer } from "./test-server.ts";
 
 type Store = Reference<typeof ThingsStore>;
 
-/** Removes what `rows` has beyond the baseline on `host`'s server and sets back what differs, as far as it knows how. */
-export function takeBack(host: Host<PiRoamPrincipal>, rows: ServerRows, context: Context): Promise<void> {
+/** Removes what `rows` has beyond the baseline on `server` and sets back what differs, as far as it knows how. */
+export async function takeBack(server: TestServer, rows: ServerRows, context: Context): Promise<void> {
+	const { host } = server;
 	const signIns = rows.has("pi.sign-in.sign-ins");
 	return host.root(async (ctx) => {
 		const store = await ctx.get(ThingsStore, {});
 		const pi = await store.pi({}, ctx);
 		if (signIns) await endSignIns(await ctx.get(SignIns, {}), rows, ctx);
+		await setBackDefaults(server, pi, rows, context);
 		// What is of something the case made goes with it, in commits of its own after the removal's.
 		const gone = new Set(
 			[made(rows, "pi.things.workspaces", "workspace"), made(rows, "pi.things.things", "thing")].flatMap((found) =>
@@ -50,6 +54,24 @@ export function takeBack(host: Host<PiRoamPrincipal>, rows: ServerRows, context:
 			await store.setMark({ person, workspace: pi, row: of, mark, value: declared.fallback }, ctx);
 		}
 	}, context);
+}
+
+/** Sets back the Session defaults that stay, Pi's own, as its owner does. */
+async function setBackDefaults(server: TestServer, pi: WorkspaceId, rows: ServerRows, context: Context): Promise<void> {
+	const table = "pi.sessions.defaults";
+	const changed = rows.has(table) ? rows.lost(table) : [];
+	if (changed.length === 0) return;
+	await server.host.root(
+		async (ctx) => {
+			for (const row of changed) {
+				const thing = text<SessionDefaultsId>(row, "sessionDefaults");
+				const held = await ctx.get(SessionDefaultsKind.contract, { workspace: pi, thing });
+				await withTicks(held, "edit")?.setFields(json(row, "defaults"), ctx);
+			}
+		},
+		context,
+		{ principal: await owner(server, context) },
+	);
 }
 
 /** Ends the sign-ins the case made: its page's, a client's of the sign-in plugin. */
@@ -72,8 +94,12 @@ async function removeMade(store: Store, pi: WorkspaceId, rows: ServerRows, ctx: 
 	}
 	for (const row of made(rows, "pi.things.groups", "group"))
 		await store.removeGroup({ workspace: pi, group: text<GroupId>(row, "group") }, ctx);
-	for (const row of made(rows, "pi.things.persons", "person"))
-		await store.removePerson({ person: text<PersonId>(row, "person") }, ctx);
+	for (const row of made(rows, "pi.things.persons", "person")) {
+		const person = text<PersonId>(row, "person");
+		// An owner is no one's to remove.
+		await store.setOwner({ person, owner: false }, ctx);
+		await store.removePerson({ person }, ctx);
+	}
 }
 
 /** Sets back Pi's own line and the install's default app, and the names of the things and persons that stay. */

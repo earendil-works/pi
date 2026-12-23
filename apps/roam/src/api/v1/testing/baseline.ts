@@ -50,7 +50,7 @@ export class Baseline {
 
 	/** Removes what a case made on the server and sets back what it changed, as far as it knows how. */
 	async takeBack(context: Context): Promise<void> {
-		await takeBack(this.#server.host, this.#rows, context);
+		await takeBack(this.#server, this.#rows, context);
 		// This device's home is empty at the baseline.
 		for (const name of await readdir(this.#server.home))
 			await rm(join(this.#server.home, name), { recursive: true, force: true });
@@ -61,7 +61,26 @@ export class Baseline {
 		const until = performance.now() + SETTLES_MS;
 		while ((await this.#settling()) && performance.now() < until)
 			await new Promise((resolve) => setTimeout(resolve, 5));
-		return this.#left();
+		await this.#removeEmptyHosts();
+		let left = await this.#left();
+		// Some of it goes a moment after its owner (a session's terminals, once their programs ended): looked at again
+		// while it gets less.
+		for (let before = left.length + 1; left.length > 0 && left.length < before && performance.now() < until; ) {
+			before = left.length;
+			await quiet(this.#server.dataDir);
+			left = await this.#left();
+		}
+		return left;
+	}
+
+	/**
+	 * Removes ssh's known hosts where nothing is in them: forgetting the last host's key, as its removal does, leaves the
+	 * file. One with a key in it stays, and counts as left.
+	 */
+	async #removeEmptyHosts(): Promise<void> {
+		const path = join(this.#server.dataDir, "ssh", "known_hosts");
+		const file = await stat(path).catch(() => undefined);
+		if (file?.size === 0) await rm(path);
 	}
 
 	/** Lets go of the copies. */
