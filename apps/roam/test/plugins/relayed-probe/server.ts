@@ -5,6 +5,7 @@
 // `joining` (a user joining) of `PROVIDER`.
 // Its sign-in route is `/_pi-roam/sign-in/probe/`; a page signed out through it leaves to `LEAVE`. The joining
 // identities it was told were redeemed for (`joined`) are listed at `JOINED_PATH`, in order.
+// roam-test: keeps state (who joined; `src/api/v1/testing/kept-servers.ts`)
 
 import { contribute, defineFacet } from "@earendil-works/pi-roam/v1";
 import { Http } from "@earendil-works/pi-roam/v1/server";

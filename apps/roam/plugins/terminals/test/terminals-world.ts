@@ -111,6 +111,7 @@ export async function terminalsWorld(viewport: Viewport, options: WorldOptions =
 		{
 			plugins: [TEST_MODEL_PROVIDER],
 			...(copy === undefined ? {} : { shipped: [copy], leaveOut: ["terminals"] }),
+			ownServer: "its terminals outlive the server, and the case closes them once it stopped",
 			viewport,
 			as: async (server, ctx) => {
 				const anna = await server.host.root(async (rctx) => {

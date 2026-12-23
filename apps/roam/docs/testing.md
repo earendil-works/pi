@@ -412,6 +412,10 @@ builds cached. With just the built-ins a case needs, a start can take 65 ms.
   const e = await kindE2E(["radius"], context, [], { leaveOut, bases: "installed" });
   ```
 
+- **A page's server records no bases:** `openPage` starts its server with `bases: "installed"`: an owner's page holds
+  `ControlPlugins`, which on a server recording its bases scans the server's and the worker's whole source graphs (about
+  10 CPU-seconds per case, in the background). A case about an edited base file ("Restart needed") passes `bases:
+  "recorded"`.
 - **Plugin-only apply:** `testServer` and `kindE2E` default to `bases: "installed"`. They skip recording and
   comparing base files; watching plugins, builds and rollout still run. A restart keeps the choice. For a base
   comparison or "restart needed", pass `bases: "recorded"` in a checkout (`test/server.test.ts`). Without it,

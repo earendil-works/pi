@@ -44,6 +44,7 @@ import { WebSocket } from "ws";
 import { callerKey, KINDS, type PiRoamPrincipal, SERVER, workerPrincipal } from "../../../app.ts";
 import { type ConfigReader, openConfig } from "../../../config/config-reader.ts";
 import { configPlaces, NO_ADMIN } from "../../../config/places.ts";
+import { aboutExcluded } from "../../../excluded-names.ts";
 import { inOneDirectory, type PiDirs, serverLog } from "../../../files.ts";
 import { idlePluginsView } from "../../../idle-plugins-view.ts";
 import { CHECKOUT, INSTALLED, PLUGIN_API, PLUGIN_API_FILES, PLUGINS, ROOT, version, WORKER } from "../../../install.ts";
@@ -644,6 +645,9 @@ async function startTestServer(
 				onError: (error) => {
 					if (error.kind === "apply_waiting") waiting.push(error.error);
 					else if (error.kind === "page_error") pageErrors.push(error.error);
+					// What waits for a plugin the test left out is expected, as for one switched off (the server's reporter
+					// drops those): Chord says it once a server lived five seconds, however long the case.
+					else if (error.kind === "host" && aboutExcluded(error.error, omitted)) return;
 					else errors.push(error);
 				},
 			},
