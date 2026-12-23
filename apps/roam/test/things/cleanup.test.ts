@@ -45,17 +45,24 @@ describe("the cleanup of a source", () => {
 	// Astra 9, step 2 round 1: the rows a link wrote were found only through the link's own row, gone once it was spent.
 	it("takes the rows its links wrote, the links spent or expired too, and the persons they made", async () => {
 		const redeemed = async (uses: number, name: string) => {
-			const { link } = await store.createInvite({ workspace: pi, role: "viewer", uses, by: directory }, context);
+			const { link, invite } = await store.createInvite(
+				{ workspace: pi, role: "viewer", uses, by: directory },
+				context,
+			);
 			const made = await store.redeemInvite({ link, name }, context);
 			assert.ok(made.kind === "made");
-			return { link, person: made.person };
+			return { link, invite, person: made.person };
 		};
-		// A one-use link spent by its newcomer: the link's row is gone, the row it wrote stands.
+		// A one-use link spent by its newcomer: the link's row is kept, used up and unmarked; the row it wrote stands.
 		const first = await redeemed(1, "Spent");
 		const spent = first.person;
-		assert.equal((await store.spendInvite(first, context)).kind, "spent");
+		assert.equal((await store.spendInvite({ link: first.link, person: spent }, context)).kind, "spent");
 		const { person: open } = await redeemed(3, "Open");
-		assert.equal(w.rows("invites").length, 1, "the spent link is gone");
+		assert.partialDeepStrictEqual(
+			w.rows("invites").filter(({ invite }) => invite === first.invite),
+			[{ used: 1, redeemedBy: "" }],
+			"the spent link is kept, used up and unmarked",
+		);
 		const rowsOf = () =>
 			w
 				.rows("roles")
@@ -64,6 +71,7 @@ describe("the cleanup of a source", () => {
 		assert.equal(rowsOf().length, 2);
 		await store.deleteEverythingFrom({ source: directory }, context);
 		assert.deepEqual(rowsOf(), []);
+		assert.deepEqual(w.rows("invites"), [], "the links, the spent one too");
 		assert.ok(!w.rows("persons").some(({ person }) => person === spent || person === open), "the persons they made");
 	});
 
@@ -75,7 +83,11 @@ describe("the cleanup of a source", () => {
 			context,
 		);
 		assert.equal((await store.redeemInvite({ link, person: kim }, context)).kind, "joined");
-		assert.equal(w.rows("invites").length, 0, "a signed-in redemption uses the link up");
+		assert.partialDeepStrictEqual(
+			w.rows("invites"),
+			[{ used: 1, redeemedBy: "" }],
+			"a signed-in redemption uses the link up; it is kept, unmarked",
+		);
 		const kims = () => [
 			w.rows("roles").filter(({ partyKey }) => String(partyKey) === `person/${kim}`).length,
 			w.rows("group-members").filter(({ person }) => person === kim).length,
