@@ -342,19 +342,25 @@ describe("a place opening with another app in the rail", () => {
 });
 
 describe("a level's sessions", () => {
-	/** Six sessions in Pi, newest first, all of them newer than Loose ends. */
-	const six = async ({ session, things }: CodingTree): Promise<readonly SessionId[]> => {
+	/**
+	 * Six sessions in Pi, newest first, all of them newer than Loose ends. The second as it was made: a case opens it, and
+	 * its worker then says when it was last active, which is that; another time would move the rows under a press.
+	 */
+	const six = async ({ session, things, loose }: CodingTree): Promise<readonly SessionId[]> => {
 		const newer: SessionId[] = [];
 		const now = Date.now();
+		const touched = (row: SessionId, minutesAgo: number) =>
+			things.setFacts({
+				row,
+				kind: SessionWorkspace.name,
+				touchedAt: ids.epochMs(now - minutesAgo * 60_000),
+			});
 		for (let n = 1; n <= 6; n++) {
 			const made = await session(`S${n}`);
-			await things.setFacts({
-				row: made,
-				kind: SessionWorkspace.name,
-				touchedAt: ids.epochMs(now + (10 - n) * 60_000),
-			});
+			if (n !== 2) await touched(made, n - 2);
 			newer.push(made);
 		}
+		await touched(loose, 7);
 		return newer;
 	};
 
