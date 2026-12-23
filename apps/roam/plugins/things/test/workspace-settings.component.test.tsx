@@ -204,9 +204,13 @@ async function press(page: ComponentPage, selector: string): Promise<void> {
 	await page.user.click(await present(selector));
 }
 
-/** Presses the mouse in the middle of what `selector` matches, whatever takes it there. */
+/** Presses the mouse in the middle of the row `selector` matches, also while it is disabled: nothing else is there. */
 async function pressAgain(page: ComponentPage, selector: string): Promise<void> {
-	await page.user.mouse.move(await present(selector));
+	const row = await present(selector);
+	await page.user.mouse.move(row);
+	const { left, top, width, height } = row.getBoundingClientRect();
+	const under = document.elementFromPoint(left + width / 2, top + height / 2);
+	assert.ok(under !== null && row.contains(under), `the press is on ${selector}`);
 	await page.user.mouse.down();
 	await page.user.mouse.up();
 }
@@ -258,6 +262,13 @@ describe("a place's Archive, a row's Hide here", () => {
 			plan: await thing(DocumentKind, "Plan", pi),
 		}));
 
+	/** Whether Team is archived. */
+	const archived = async (page: ComponentPage) => {
+		const team = await page.things.workspace(page.team);
+		assert.ok(team !== undefined, "Team is there still");
+		return team.archivedAt !== 0;
+	};
+
 	/** The calls of `method` the page made. */
 	const calls = (page: ComponentPage, method: string) => page.calls.log.filter((call) => call.method === method);
 
@@ -270,10 +281,15 @@ describe("a place's Archive, a row's Hide here", () => {
 		await press(page, "[data-things-archive]");
 		await archive.made;
 		await pressAgain(page, "[data-things-archive]");
-		archive.release();
-		await waitFor(async () => assert.notEqual((await page.things.workspace(page.team))?.archivedAt, 0, "archived"));
-		await page.loaded();
+		// Refused: the row takes a press again.
+		archive.refuse(new Error("not now"));
+		await present("[data-things-archive]:not([disabled])");
 		assert.equal(calls(page, "archiveWorkspace").length, 1);
+		// Archived: the place is no more to be archived, its face gone with it.
+		await press(page, "[data-things-archive]");
+		await gone("[data-things-archive]");
+		assert.equal(calls(page, "archiveWorkspace").length, 2);
+		assert.ok(await archived(page), "archived");
 	});
 
 	// Astra, ERNDL-1793 round 2: Archive ran the parent's method under the child's action, so leaving Settings with it out
@@ -297,7 +313,7 @@ describe("a place's Archive, a row's Hide here", () => {
 		};
 		archive.release();
 		assert.deepEqual(after, { parent: "live", team: undefined }, "the parent kept, the child let go");
-		await waitFor(async () => assert.notEqual((await page.things.workspace(page.team))?.archivedAt, 0, "archived"));
+		await waitFor(async () => assert.ok(await archived(page), "archived"));
 	});
 
 	it("Hide here takes one press while its call is out", async () => {

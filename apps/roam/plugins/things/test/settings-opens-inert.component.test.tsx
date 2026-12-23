@@ -9,7 +9,6 @@ import { describe, it } from "node:test";
 import { ids, PHONE } from "@earendil-works/pi-roam/v1/testing";
 import { navigate, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
-import { waitFor } from "@testing-library/dom";
 import testApp from "../../../test/plugins/test-app/web.tsx";
 import { absent, present, worldPage } from "../../../test/world-page.tsx";
 
@@ -40,8 +39,10 @@ describe("an app an inert row's Opens with names", () => {
 			},
 		);
 		page.render(<Root />);
+		await present("[data-app]");
+		await page.loaded();
 		const app = await present("[data-app]");
-		await waitFor(() => assert.equal(app.dataset.app, "roam-test-app.global", "its app"));
+		assert.equal(app.dataset.app, "roam-test-app.global", "its app");
 		assert.equal(app.dataset.root, page.team, "rooted at the inert row");
 		assert.ok(absent("[data-things-not-available]"), "C is available to her");
 		navigate(`/w/${page.pi}/${page.team}`);

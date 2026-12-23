@@ -23,6 +23,10 @@ export function input(browser: Browser) {
 				clickCount: type === "mouseMoved" ? 0 : 1,
 			});
 		},
+		/** Turns the wheel at a point: down, or to the right, for positive pixels. */
+		wheel: async ({ x, y }: Point, deltaX: number, deltaY: number): Promise<void> => {
+			await browser.call("Input.dispatchMouseEvent", { type: "mouseWheel", x, y, deltaX, deltaY });
+		},
 		text: (text: string): Promise<void> => typeText(browser, text),
 		keys: (keys: string): Promise<void> => typeKeys(browser, keys),
 	};
