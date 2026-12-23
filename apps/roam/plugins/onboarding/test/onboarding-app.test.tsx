@@ -13,6 +13,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import type { ComponentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { componentOf, homePath, PageView, usePageView } from "@earendil-works/pi-roam/v1/web";
 import { TitleBarItem } from "@earendil-works/pi-roam/v1/web/chrome";
@@ -325,9 +326,15 @@ describe("the onboarding app's shell", () => {
 		await present("[data-tour-phone]");
 		await page.user.keyboard("{Escape}");
 		await page.user.click(await page.screen.findByRole("button", { name: "Leave" }));
+		// Where it goes, by the move it made: this page has no coding app, so the page host puts the session's own view in
+		// that address's place as soon as it has the session.
+		const coding = { kind: "push", to: `/at/w/${session}?app=${CodingApp}` };
 		await waitFor(() => {
 			assert.ok(asked(page, before).includes("finish"), "finished");
-			assert.match(location.href, new RegExp(`${session}.*coding`));
+			assert.deepEqual(
+				page.moves.filter(({ to }) => to.includes(CodingApp)),
+				[coding],
+			);
 		});
 	});
 
