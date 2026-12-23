@@ -5,12 +5,13 @@
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { allow, constant, BACKGROUND_CONTEXT as context, type PersonId } from "@earendil-works/pi-roam/v1";
+import { allow, constant, BACKGROUND_CONTEXT as context, Me, type PersonId } from "@earendil-works/pi-roam/v1";
 import { type PresentPerson, SessionPresence } from "@earendil-works/pi-roam/v1/sessions";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
 import { useHeld } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
+import { useEffect } from "react";
 import { DecideChatMode, useChatMode } from "../chat-mode.tsx";
 
 const pi = ids.workspace("pi");
@@ -43,8 +44,8 @@ function Probe({ person }: { readonly person: PersonId }) {
 	);
 }
 
-/** Opens the probe for Anna with `here` present; answers how to change who is here. */
-async function opened(here: Here): Promise<(next: Here) => void> {
+/** Makes a page for Anna with `here` present; answers how to change who is here. */
+async function setup(here: Here): Promise<(next: Here) => void> {
 	let change = (_next: Here) => {};
 	page = await pageStandIns(
 		{
@@ -71,8 +72,13 @@ async function opened(here: Here): Promise<(next: Here) => void> {
 		},
 		context,
 	);
-	page.render(<Probe person={anna} />);
 	return (next) => change(next);
+}
+
+async function opened(here: Here): Promise<(next: Here) => void> {
+	const change = await setup(here);
+	page!.render(<Probe person={anna} />);
+	return change;
 }
 
 /** What the probe reads of the presence. */
@@ -99,6 +105,39 @@ describe("a reader's chat mode", () => {
 		} finally {
 			await done.close(context);
 		}
+	});
+
+	it("keeps the saved choice when presence is counted before the slot knows its reader", async () => {
+		await setup({ count: 1, first: [ANNA] });
+		const key = `pi.page-slot:${anna}:pi.transcript.chat-mode:${anna}:${session}`;
+		window.localStorage.setItem(key, JSON.stringify({ version: 1, lastUse: 1, value: "chat" }));
+		// The frame holds presence before the composer decides the mode. Let only that hold answer first.
+		function Present() {
+			const presence = useHeld(SessionPresence, { session }, ["count", "first"]);
+			return presence.kind === "ready" ? (
+				<p data-count={presence.held.data.count}>{presence.held.data.first.length}</p>
+			) : null;
+		}
+		page!.render(<Present />);
+		await counted(1);
+		page!.frames.gate(Me.name);
+		// The parent's effect runs after DecideChatMode's, even if React delayed the effects after the hold.
+		let mounted = false;
+		function Mounted() {
+			useEffect(() => {
+				mounted = true;
+			}, []);
+			return <Probe person={anna} />;
+		}
+		page!.render(<Mounted />);
+		await waitFor(() =>
+			assert.ok(mounted && page!.frames.held().some((f) => f.kind === "hold" && f.contract === Me.name)),
+		);
+		page!.frames.release();
+		const record = () => JSON.parse(window.localStorage.getItem(key)!);
+		await waitFor(() => assert.ok(record().lastUse > 1));
+		assert.equal(record().value, "chat", "deciding the default didn't overwrite the person's choice");
+		await shows("on");
 	});
 
 	it("starts off for a reader alone, and stays off when someone joins", async () => {

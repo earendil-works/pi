@@ -9,9 +9,9 @@
 import { map, obj, type SessionId } from "@earendil-works/pi-roam/v1";
 import { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
-import { usePageSlot } from "@earendil-works/pi-roam/v1/web";
+import { slotOf, useHost, usePageSlot } from "@earendil-works/pi-roam/v1/web";
 import { usePaneConversations } from "@earendil-works/pi-roam/v1/web/sessions";
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { FilePath } from "./contract.ts";
 import type { FilesSpot } from "./spot.ts";
 import { filesWeb } from "./web-plugin.ts";
@@ -36,19 +36,24 @@ export type SpotMemory = {
 /** Session `session`'s spots on this device (see the file's head): one object while they stay. */
 export function useSpotMemory(session: SessionId): SpotMemory {
 	const [spots, setSpots] = usePageSlot(SessionSpots, session);
+	// Both pruning and keeping the address's spot run on mount. Even writing back an unchanged empty map
+	// before the slot knows the person would erase every other conversation's last folder.
+	const slot = slotOf(useHost(), SessionSpots, session);
+	const ready = useSyncExternalStore(slot.subscribe, slot.ready);
 	const offered = usePaneConversations(session);
 	const listed = offered.kind === "ready" ? offered.conversations : undefined;
 	// A list read answers ready only once A's subagents are in: a session's list still loading drops nothing.
 	useEffect(() => {
-		if (listed === undefined) return;
+		if (!ready || listed === undefined) return;
 		setSpots((before) => {
 			const kept = Object.keys(before).filter((key) => listed.some((row) => row.conversation === key));
 			if (kept.length === Object.keys(before).length) return before;
 			return Object.fromEntries(kept.map((key) => [key, before[key]!]));
 		});
-	}, [listed, setSpots]);
+	}, [ready, listed, setSpots]);
 	const keep = useCallback(
-		(conversation: ConversationKey, spot: FilesSpot | undefined) =>
+		(conversation: ConversationKey, spot: FilesSpot | undefined) => {
+			if (!ready) return;
 			setSpots((before) => {
 				const kept = Object.hasOwn(before, conversation) ? before[conversation] : undefined;
 				if (spot === undefined) {
@@ -58,8 +63,9 @@ export function useSpotMemory(session: SessionId): SpotMemory {
 				}
 				if (kept !== undefined && kept.machine === spot.machine && kept.path === spot.path) return before;
 				return { ...before, [conversation]: spot };
-			}),
-		[setSpots],
+			});
+		},
+		[ready, setSpots],
 	);
 	return useMemo(
 		() => ({

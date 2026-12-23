@@ -505,7 +505,20 @@ slotOf(host, DocumentEditing, document).set(false); // the same outside React: r
   that stays outside slots (below). A value you copy out once (a snapshot taken as a list opens, the model picker's
   recent providers) is `initial` if taken that early; read it again at the next use rather than keeping the first copy.
   A `set` before then reads back at once and wins over the stored record; it answers `true`, meaning queued, not saved,
-  with no later answer (`false` at once where storage is known absent): a caller that must know waits for `Me`.
+  with no later answer (`false` at once where storage is known absent): a caller that must know waits for the slot's
+  `ready`.
+- Before an effect sets a stored slot, wait for the **slot** to know the person (even `useMe` can answer a tick
+  earlier), or the effect can overwrite the saved value with `initial`; a person's deliberate choice needn't wait.
+
+  ```ts
+  const mode = slotOf(useHost(), ChatModes, part);
+  const ready = useSyncExternalStore(mode.subscribe, mode.ready);
+  useEffect(() => { if (ready) mode.set(before => before ?? suggested); }, [ready, mode, suggested]);
+  ```
+
+  `ready()` is true at once for a plain slot, and for a stored slot once `Me` has answered the slot, even for an
+  agent (no record) or when the value stays `initial`. A read then takes the record into account. If the screen
+  waits for this, show a failed `Me` (`useHeld(Me, {}, ["me"])`) rather than leaving a loading screen up.
 - A stored slot holds JSON (`StoredSlotValue`, and the compiler refuses `stored` for a slot whose whole type isn't
   one): `null` says absence, since a record can't hold `undefined`
   (`pageSlot<number | null>("width", { initial: null, stored: { version: 1, schema: nullable(num()) } })`).

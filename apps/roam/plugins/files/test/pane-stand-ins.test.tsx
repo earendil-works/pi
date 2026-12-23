@@ -10,7 +10,7 @@
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { constant, BACKGROUND_CONTEXT as context, ordered, sessionOf } from "@earendil-works/pi-roam/v1";
+import { constant, BACKGROUND_CONTEXT as context, Me, ordered, sessionOf } from "@earendil-works/pi-roam/v1";
 import { Machine, type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import {
 	AgentKind,
@@ -22,9 +22,10 @@ import {
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns, standIn, standInRows } from "@earendil-works/pi-roam/v1/testing/page";
 import type { ViewRoute } from "@earendil-works/pi-roam/v1/web";
+import { usePaneConversations } from "@earendil-works/pi-roam/v1/web/sessions";
 import { type SessionSide, SessionSideProvider, type SideOpenOptions } from "@earendil-works/pi-roam/v1/web/transcript";
 import { waitFor } from "@testing-library/dom";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { FILES_PAGE, Files, type FilesReach } from "../contract.ts";
 import { FilePane, FilesPane } from "../contract.web.ts";
 import { FilePaneView } from "../file-pane.tsx";
@@ -342,6 +343,40 @@ describe("the Files pane on stand-ins", () => {
 				"the refusal in words",
 			),
 		);
+		assert.deepEqual(page.errors, []);
+	});
+
+	it("keeps the other conversations' folders when the list and the address precede Me", async () => {
+		await open("at", { subagent: true });
+		const key = `pi.page-slot:${ids.person("anna")}:pi.files.conversation-spots:${session}`;
+		const spot = { machine, path: "/" };
+		window.localStorage.setItem(key, JSON.stringify({ version: 1, lastUse: 1, value: { [sub]: spot } }));
+		function List() {
+			const list = usePaneConversations(session);
+			return list.kind === "ready" ? <p>{list.conversations.length} conversations</p> : null;
+		}
+		page.render(<List />);
+		await page.screen.findByText("2 conversations");
+		page.frames.gate(Me.name);
+		// The parent's effect runs after the Files pane's effects have followed its address and list.
+		let mounted = false;
+		function Mounted() {
+			useEffect(() => {
+				mounted = true;
+			}, []);
+			return <Frame start={{ part: "pane", view: { spot: { machine, path: DIR } } }} />;
+		}
+		page.render(<Mounted />);
+		await waitFor(() =>
+			assert.ok(mounted && page.frames.held().some((f) => f.kind === "hold" && f.contract === Me.name)),
+		);
+		page.frames.release();
+		await showing(DIR);
+		const spots = () => JSON.parse(window.localStorage.getItem(key)!).value;
+		await waitFor(() => assert.deepEqual(spots()[main], { machine, path: DIR }));
+		assert.deepEqual(spots()[sub], spot);
+		await pick(sub);
+		await showing("/", "the folder kept for the subagent");
 		assert.deepEqual(page.errors, []);
 	});
 

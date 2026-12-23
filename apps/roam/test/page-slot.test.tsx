@@ -43,7 +43,7 @@ import { waitFor } from "@testing-library/dom";
 import { type ReactNode, useEffect, useState } from "react";
 import { heldStoreOf, paramsKey } from "../src/api/v1/web/held-store.ts";
 import { type SlotStorageArea, Slots } from "../src/api/v1/web/page-slot.ts";
-import { Me } from "../src/things/me.ts";
+import { Me, type MeValue } from "../src/things/me.ts";
 import { collected } from "./until.ts";
 
 const pi = ids.workspace("pi");
@@ -534,6 +534,44 @@ describe("page slots while the person is unknown", () => {
 		other.release();
 	});
 
+	it("let an effect wait for the record before setting, even when the value stays initial", async () => {
+		const { page, good, other } = await failedMe(hosts);
+		const storage = fullStorage(10);
+		storage.setItem(record(anna, Stored.name, "r"), JSON.stringify({ version: 2, lastUse: 1, value: 5 }));
+		const slots = new Slots(page, storage, () => 2);
+		assert.ok(slots.handle(Count, "").ready(), "a plain slot never waits");
+		const stored = slots.handle(Stored, "r");
+		const empty = slots.handle(Stored, "new");
+		const queued = slots.handle(Stored, "set");
+		queued.set(9);
+		const told: number[] = [];
+		for (const part of [stored, empty, queued]) {
+			assert.equal(part.ready(), false);
+			part.subscribe(() => {
+				if (part.ready()) told.push(part.read());
+			});
+		}
+		good.set(true);
+		await waitFor(() => assert.deepEqual(told, [5, 0, 9]));
+		stored.set((before) => before + 1);
+		assert.equal(JSON.parse(storage.getItem(record(anna, Stored.name, "r"))!).value, 6);
+		other.release();
+	});
+
+	it("become ready when Me answers with an agent, with no record to read", async () => {
+		const { page, good, other } = await failedMe(hosts, { kind: "agent", session: ids.session("deploy") });
+		const slots = new Slots(page, fullStorage(10), () => 2);
+		const part = slots.handle(Stored, "r");
+		const told: boolean[] = [];
+		part.subscribe(() => told.push(part.ready()));
+		assert.equal(part.ready(), false);
+		good.set(true);
+		await waitFor(() => assert.deepEqual(told, [true]));
+		assert.ok(slots.handle(Stored, "another").ready());
+		assert.equal(part.set(1), false, "page state alone");
+		other.release();
+	});
+
 	it("tell a mounted reader once the person is known, which reads the record met meanwhile", async () => {
 		const { page, good, other } = await failedMe(hosts);
 		const storage = fullStorage(10);
@@ -873,17 +911,20 @@ describe("page slots while the person is unknown", () => {
 });
 
 /**
- * A page host as Anna on a server whose `Me` failed after another holder (`other`) saw Anna: the person is unknown to
+ * A page host on a server whose `Me` failed after another holder (`other`) saw `answer`: the person is unknown to
  * slots following it until `good` is set again; the hosts closed through `hosts`.
  */
-async function failedMe(hosts: Host<PiRoamPrincipal>[]): Promise<{
+async function failedMe(
+	hosts: Host<PiRoamPrincipal>[],
+	answer: MeValue = { kind: "person", person: anna, name: "Anna", owner: false },
+): Promise<{
 	readonly page: Host<PiRoamPrincipal>;
 	readonly good: Writable<boolean>;
 	readonly other: { release(): void };
 	readonly errors: readonly unknown[];
 }> {
 	const anne: PiRoamPrincipal = { kind: "person", person: anna, name: "Anna" };
-	// The server's Me: Anna while `good` holds, a failure otherwise.
+	// The server's Me: `answer` while `good` holds, a failure otherwise.
 	let good: Writable<boolean> | undefined;
 	const errors: unknown[] = [];
 	const onError = (error: unknown) => void errors.push(error);
@@ -903,7 +944,7 @@ async function failedMe(hosts: Host<PiRoamPrincipal>[]): Promise<{
 						return {
 							me: self.derive([good], ([now]) => {
 								if (!now) throw new Error("Me failed");
-								return { kind: "person", person: anna, name: "Anna", owner: false } as const;
+								return answer;
 							}),
 						};
 					}),
