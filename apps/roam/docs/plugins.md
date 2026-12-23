@@ -196,8 +196,10 @@ acme-tools/                          apps/roam/plugins/      (the root is one re
   `import { PollsKind } from "@acme/polls/contract"`): the contract is copied into your plugin, and the polls plugin
   must be installed in the Pi too for anything to serve it. Never a path into another plugin's folder or the base's
   `src/`: `test/api-surface.test.ts` refuses it for the built-ins.
-- **Tests** import `/v1*`, `/v1/testing` and their own plugin's files; built-in plugins' tests also the shared helpers
-  under `apps/roam/test/`: [testing.md](testing.md), "What runs where".
+- **Tests** are in `test/`: `<name>.test.ts` for server code, workers and pure functions, `<name>.test.tsx` for a component,
+  which runs in a real Chromium on a real server. Which one a rule needs, and what makes it good and fast:
+  [testing.md](testing.md), "Which test". They import `/v1*`, `/v1/testing`, `/v1/testing/component` and their own plugin's
+  files; built-in plugins' tests also the shared helpers under `apps/roam/test/` ("What runs where: the tiers").
 - **Built-in or under test:** a folder in `apps/roam/plugins/` is built-in, loaded by every Pi and test server; a plugin
   elsewhere is loaded with `testServer({ plugins: [dir] })` (`dir` a repository: its plugins load from a root of their
   own). A built-in folder passed there is refused as a duplicate.
