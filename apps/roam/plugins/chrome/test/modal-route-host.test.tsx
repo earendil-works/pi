@@ -1,26 +1,27 @@
-// The page's modal route host (`modal-route-host.tsx`, target §21 "Modal routes") over the chrome's frame on page
-// stand-ins (`chrome-stand-ins.tsx`), with modal routes of the case's own: the modal route the address names draws at
+// The page's modal route host (`modal-route-host.tsx`, target §21 "Modal routes") over the chrome's frame in a
+// page (`chrome-world.tsx`), with modal routes of the case's own: the modal route the address names draws at
 // its piece, over the page's app, and opening or closing it renders nothing of the page under it; any change of its
 // piece (`route.go` too) is made in place, the modal route mounted on, one Back closing it; a link inside it to another
 // page is a step, Back opening it again; an id no plugin registers, and a value naming none, show a dismissible "Not
 // available"; a modal route that throws, also its piece's parse, shows its failure in a frame its close button closes,
 // and the page under it goes on; another piece tries again.
+// roam-test: plugins test/plugins/test-app test/plugins/test-home test/plugins/chrome-kinds
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
+import { describe, it } from "node:test";
 import {
-	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	type PiRoamPrincipal,
 	type PluginFacet,
 	plugin,
+	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import type { PageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
 import { navigate, type RouteShape, useLinks } from "@earendil-works/pi-roam/v1/web";
 import { type ModalRouteProps, modalRouteView } from "@earendil-works/pi-roam/v1/web/kit";
 import { waitFor } from "@testing-library/dom";
 import { useEffect } from "react";
-import { A, C, chromeStandIns, O, PI } from "./chrome-stand-ins.tsx";
+import { gone, present } from "../../../test/world-page.tsx";
+import { chromePage, here, type Tree } from "./chrome-world.tsx";
 
 /**
  * The case's modal routes: a probe at its piece, one that throws, and the probe over a piece whose parse throws for
@@ -49,6 +50,9 @@ const THROWING_WORD: RouteShape<string | undefined> = {
 /** How many times a probe mounted. */
 let mounts = 0;
 
+/** The place the probe links to: the case's `O`, once its page is open. */
+let other: WorkspaceId | undefined;
+
 /** The probe: its piece, a step of its piece, a link to another place, its close. */
 function Probe({ route, close }: ModalRouteProps<string | undefined>) {
 	const links = useLinks();
@@ -60,7 +64,10 @@ function Probe({ route, close }: ModalRouteProps<string | undefined>) {
 			<button data-probe-go="" onClick={() => route.go("next")} type="button">
 				next
 			</button>
-			<a data-probe-link="" href={links.href({ kind: "workspace", workspace: O })}>
+			<a
+				data-probe-link=""
+				href={other === undefined ? undefined : links.href({ kind: "workspace", workspace: other })}
+			>
 				other
 			</a>
 			<button data-probe-close="" onClick={close} type="button">
@@ -84,124 +91,99 @@ const modalRoutes: PluginFacet<PiRoamPrincipal> = {
 	}),
 };
 
-/** The test app's page of `C`. */
-const APP_PAGE = `/w/${PI}/${A}/${C}?app=roam-test-app.app`;
-
-/** Waits until something matches `selector`. */
-const drawn = (selector: string) =>
-	waitFor(() => assert.ok(document.querySelector(selector) !== null, `${selector} drawn`));
-
-/** Waits until nothing matches `selector`. */
-const gone = (selector: string) =>
-	waitFor(() => assert.ok(document.querySelector(selector) === null, `${selector} gone`));
-
-let page: PageStandIns | undefined;
-
-afterEach(async () => {
-	const done = page;
-	page = undefined;
-	if (done === undefined) return;
-	try {
-		assert.deepEqual(done.errors, []);
-	} finally {
-		await done.close(context);
-	}
-});
-
-/** The chrome's page at `address`, the case's modal routes registered, its app drawn. */
-async function opened(address: string): Promise<PageStandIns> {
-	page = await chromeStandIns({ address, facets: [modalRoutes] }, context);
-	await drawn("[data-app] [data-items]");
-	return page;
+/**
+ * The chrome's page of `C` in the test app, with modal route `modalRoute` open over it where one is given, the case's
+ * modal routes registered, all it asked for there; and that page's address.
+ */
+async function opened(modalRoute?: string, expectErrors?: string) {
+	const app = ({ PI, A, C }: Tree) => `/w/${PI}/${A}/${C}?app=roam-test-app.app`;
+	const { page, tree } = await chromePage({
+		address: (tree) => (modalRoute === undefined ? app(tree) : `${app(tree)}&modal=${modalRoute}`),
+		facets: [modalRoutes],
+		...(expectErrors === undefined ? {} : { expectErrors }),
+	});
+	other = tree.O;
+	await present("[data-app] [data-items]");
+	await page.loaded();
+	return { page, app: app(tree) };
 }
-
-/** The page of `C` with the probe open at `piece`. */
-const probing = (piece: string) => `${APP_PAGE}&modal=${PROBE}/${piece}`;
 
 describe("the modal route host", () => {
 	it("draws the modal route at its piece over the page, which renders nothing as it opens and closes", async () => {
-		const page = await opened(APP_PAGE);
-		for (const name of ["KindApp", "AppProbe", "Items"]) page.rendered(name);
+		const { page, app } = await opened();
+		for (const name of ["KindApp", "AppProbe", "Items"])
+			assert.notDeepEqual(page.rendered(name), [], `${name} rendered as the page opened`);
 		// Opened by its address, as a link to it does.
-		navigate(probing("one"));
-		await drawn("[data-probe='one']");
+		navigate(`${app}&modal=${PROBE}/one`);
+		await present("[data-probe='one']");
 		assert.ok(document.querySelector("[data-app] [data-items]") !== null, "the page under it");
 		await page.user.click(document.querySelector<HTMLElement>("[data-probe-close]")!);
 		await gone("[data-probe]");
-		assert.equal(page.history.url, APP_PAGE, "back to the page under it");
+		assert.equal(here(), app, "back to the page under it");
 		for (const name of ["KindApp", "AppProbe", "Items"])
 			assert.deepEqual(page.rendered(name), [], `${name} rendered nothing`);
 	});
 
 	// Review round 2 (A.3): one history entry per modal route.
 	it("makes any change of its piece in place, a step asked too, the modal route mounted on; one Back closes it", async () => {
-		const page = await opened(APP_PAGE);
-		navigate(probing("one"));
-		await drawn("[data-probe='one']");
-		const [before, mounted] = [page.log.moves.length, mounts];
+		const { page, app } = await opened();
+		navigate(`${app}&modal=${PROBE}/one`);
+		await present("[data-probe='one']");
+		const [before, mounted] = [page.moves.length, mounts];
 		await page.user.click(document.querySelector<HTMLElement>("[data-probe-go]")!);
-		await drawn("[data-probe='next']");
-		assert.deepEqual(page.log.moves.slice(before), [{ kind: "replace", to: probing("next") }]);
+		await present("[data-probe='next']");
+		assert.deepEqual(page.moves.slice(before), [{ kind: "replace", to: `${app}&modal=${PROBE}/next` }]);
 		assert.equal(mounts, mounted, "not mounted again");
-		page.back();
+		history.back();
 		await gone("[data-probe]");
-		assert.equal(page.history.url, APP_PAGE);
+		assert.equal(here(), app);
 	});
 
 	it("follows a link inside it as a step to that page, Back opening it again", async () => {
-		const page = await opened(probing("one"));
-		await page.user.click(await waitFor(() => document.querySelector<HTMLElement>("[data-probe-link]")!));
+		const { page } = await opened(`${PROBE}/one`);
+		const index = navigation.currentEntry!.index;
+		await page.user.click(await present("[data-probe-link]"));
 		await gone("[data-probe]");
-		await waitFor(() => assert.equal(page.history.index, 1, "a step"));
-		assert.ok(!page.history.url.includes("modal="), "the page it went to has none");
-		page.back();
-		await drawn("[data-probe='one']");
+		await waitFor(() => assert.equal(navigation.currentEntry!.index, index + 1, "a step"));
+		assert.ok(!here().includes("modal="), "the page it went to has none");
+		history.back();
+		await present("[data-probe='one']");
 	});
 
 	it("shows a dismissible Not available for an id no plugin registers, and for a value naming none", async () => {
+		const { page, app } = await opened("x-modal-route-probe.none");
 		for (const modalRoute of ["x-modal-route-probe.none", "Not~One"]) {
-			const page = await opened(`${APP_PAGE}&modal=${modalRoute}`);
-			await drawn("[data-modal-route-unavailable]");
+			if (here() === app) navigate(`${app}&modal=${modalRoute}`);
+			assert.equal(here(), `${app}&modal=${modalRoute}`);
+			await present("[data-modal-route-unavailable]");
 			await page.user.click(document.querySelector<HTMLElement>("[data-sheet-close]")!);
 			await gone("[data-modal-route-unavailable]");
-			assert.equal(page.history.url, APP_PAGE, modalRoute);
-			await page.close(context);
-			assert.deepEqual(page.errors, []);
+			assert.equal(here(), app, modalRoute);
 		}
-		page = undefined;
 	});
 
 	it("shows a modal route's failure in a frame its close button closes, the page under it going on", async () => {
-		const page = await chromeStandIns(
-			{ address: `${APP_PAGE}&modal=${THROWS}`, facets: [modalRoutes], expectErrors: "the modal route throws" },
-			context,
-		);
-		await drawn("[data-sheet-frame] [data-view-error]");
-		await drawn("[data-app] [data-items]");
+		const { page, app } = await opened(THROWS, "the modal route throws");
+		await present("[data-sheet-frame] [data-view-error]");
+		await present("[data-app] [data-items]");
 		await page.user.click(document.querySelector<HTMLElement>("[data-sheet-close]")!);
 		await gone("[data-view-error]");
-		assert.equal(page.history.url, APP_PAGE);
+		assert.equal(here(), app);
 		// The failure was reported, as any view's: the case's own errors are those, and nothing else.
 		assert.ok(page.errors.length > 0 && page.errors.every((error) => String(error).includes("modal route")));
-		await page.close(context);
 	});
 
 	// Review round 2 (A.6): a piece's parse ran outside the modal route's boundary.
 	it("keeps its piece's parse in its boundary: its failure in the frame, the page going on; another piece tries again", async () => {
-		const at = (piece: string) => `${APP_PAGE}&modal=${PARSE_THROWS}/${piece}`;
-		const page = await chromeStandIns(
-			{ address: at("bad"), facets: [modalRoutes], expectErrors: "the bad piece's parse throws" },
-			context,
-		);
-		await drawn("[data-sheet-frame] [data-view-error]");
-		await drawn("[data-app] [data-items]");
-		navigate(at("good"));
-		await drawn("[data-probe='good']");
+		const { page, app } = await opened(`${PARSE_THROWS}/bad`, "the bad piece's parse throws");
+		await present("[data-sheet-frame] [data-view-error]");
+		await present("[data-app] [data-items]");
+		navigate(`${app}&modal=${PARSE_THROWS}/good`);
+		await present("[data-probe='good']");
 		assert.ok(document.querySelector("[data-view-error]") === null, "drawn again");
 		// The failure and its report, as any view's: nothing else.
 		assert.ok(
 			page.errors.length > 0 && page.errors.every((error) => String(error).includes("the piece's parse threw")),
 		);
-		await page.close(context);
 	});
 });
