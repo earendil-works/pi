@@ -10,12 +10,11 @@
 //   pruning are the updater's, ERNDL-1385), and meanwhile the login shell's environment (LoginEnvironment.swift: about
 //   a second, measured);
 // - `warm`: the copy's `node --version`;
-// - `start`: the copy's `pi-roam start` (`pi-roam --pi <name> start` for a named Pi) in that environment with the app's
-//   home folder as `HOME` (PiRoamCommand.swift's `piRoamEnvironment`), from the home folder, as a person's `pi-roam` starts it.
-//   Its standard output carries an owner link: never read. A failure shows Pi Roam's last line, and the log it names
-//   (`… see <path>`): the app hardcodes no path of the Pi's files;
+// - `start`: the copy's `pi-roam [--pi <name>] start`, bounded, in that environment with the app's home folder as
+//   `HOME`, from there (PiRoamCommand.swift's `piRoamEnvironment`). Its output carries an owner link: never read. A
+//   failure shows Pi Roam's last line and the log it names: the app hardcodes no path of the Pi's files;
 // - `stop`: the copy's `pi-roam [--pi <name>] stop`, bounded, in the app's own environment, when the person switches
-//   the Pi off or answers Stop to the question whether to keep the Pis running (LocalPis.swift); `stop()` returns once
+//   the Pi off or answers Stop when asked whether to keep the Pis running (LocalPis.swift); `stop()` returns once
 //   it ended, for the quit that waits for it.
 // Each step's failure of the app's own is logged with its details; the cover says it in its words.
 

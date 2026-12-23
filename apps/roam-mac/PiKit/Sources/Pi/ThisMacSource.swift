@@ -4,9 +4,9 @@
 // take (`Pi.isPiName`: the name goes into the cover's command) is left out and logged; a bad answer, or a run that
 // failed, keeps the Pis before in the listing `failed` and is logged.
 //
-// The default Pi is always listed, first: the app starts it, and no other. Its data directory is the one the app's
-// start asks (`Pi.ID.presumedRoute`, LocalPi.swift), whatever Pi Roam says, so its windows and its start reach the same
-// Pi; its state is as Pi Roam lists it, else `unknown`.
+// The default Pi is always listed, first: the app starts it at launch (LocalPis.swift). Its data directory is the one
+// the app's start asks (`Pi.ID.presumedRoute`, LocalPi.swift), whatever Pi Roam says, so its windows and its start
+// reach the same Pi; its state is as Pi Roam lists it, else `unknown`.
 //
 // Each Pi says the Radius server id it registered as (`radiusServer`), so the directory makes one Pi of it and the Pi
 // the Radius account lists as its own with that id, This Mac's (PiDirectory.swift). This source finds it, as it alone
@@ -40,7 +40,6 @@ final class ThisMacSource: PiSource {
 	/// The names owners gave the running Pis at Radius, by their data directories' paths.
 	@ObservationIgnored private var radiusNames: [String: String] = [:]
 
-	/// How long `pi-roam list` may take.
 	@ObservationIgnored private let deadline: Duration
 
 	/// How long `pi-roam list` may take by default: it asks each Pi's sockets, at most a few seconds each when one does
@@ -48,7 +47,7 @@ final class ThisMacSource: PiSource {
 	static let deadline = Duration.seconds(10)
 
 	/// This Mac's Pis as `pi-roam` lists them, the default Pi in the home folder `home` (the app's) always among them,
-	/// their Radius server ids kept in `defaults`; `pi-roam list` at most `deadline`.
+	/// their Radius server ids kept in `defaults`.
 	init(
 		roam: PiRoamCommand, home: URL = .homeDirectory, defaults: UserDefaults = .standard,
 		deadline: Duration = ThisMacSource.deadline

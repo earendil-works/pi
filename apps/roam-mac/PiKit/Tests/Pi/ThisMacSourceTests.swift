@@ -1,15 +1,6 @@
-// This Mac's Pis (ThisMacSource.swift). `pi-roam list --json`'s answer read as wire input: version 1 only, every state
-// Pi Roam gives by its code, one it has no code for (the text's words too) as unknown, a Pi without a name Pi Roam
-// takes or an absolute data directory (one with a NUL too) left out, an answer that is no JSON object or lacks its Pis
-// refused. The source, on a payload the test makes (Support/StandInRuntime.swift) whose Node acts as `pi-roam list
-// --json`: loading until its first answer; the default Pi always first, in the data directory the app's start asks, its
-// state as listed, else unknown; the other Pis as listed, a name once; a failed run and a bad answer keep the Pis
-// before in a failed listing, a good answer after loads; no pi-roam fails it with the default Pi listed. Each Pi's
-// Radius server id: a running Pi's as it says it (`radius-status`, a stand-in Pi, TestPi.swift), kept per data
-// directory in the user defaults for it once stopped; one that says it has none forgotten, one that could not say
-// keeping what was kept. A running Pi named by the name its owner gave it at Radius, from the same answer: its local
-// name once it says it has none, kept while it could not say, its local name once it stopped and after. And the real
-// Pi Roam of this checkout, on a temporary home.
+// This Mac's Pis (ThisMacSource.swift). The source runs on a payload the test makes (Support/StandInRuntime.swift),
+// whose Node acts as `pi-roam list --json`; a running Pi answers `radius-status` as a stand-in Pi (TestPi.swift). The
+// real Pi Roam of this checkout lists the Pis of a temporary home once (ThisMacSourceRealPiRoamTests).
 
 import Darwin
 import Foundation
@@ -269,12 +260,9 @@ import Testing
 /// The real Pi Roam of this checkout, from source with `PI_ROAM_NODE`, else the login shell's Node, on a temporary
 /// home: a Pi that started once and stopped (its data folder holds `server/`, as Pi Roam lists it), one running, and a
 /// folder of one never started (left out).
-///
-/// One test at a time, each run of pi-roam given `deadline`: a pi-roam from source on a loaded CI runner (Node's start,
-/// its TypeScript stripped as it loads) outlasts the app's 10 s (CI saw `list` time out while another test of this
-/// suite ran).
-@Suite(.serialized, .timeLimit(.minutes(3))) @MainActor struct ThisMacSourceRealPiRoamTests {
-	/// How long each run of pi-roam may take here: the app's runtime copy is built, this one runs from source.
+@Suite(.timeLimit(.minutes(3))) @MainActor struct ThisMacSourceRealPiRoamTests {
+	/// The list's deadline: a pi-roam from source (its TypeScript stripped as it loads) on a loaded CI runner outlasts
+	/// the app's 10 s.
 	private static let deadline = Duration.seconds(60)
 
 	/// The environment Pi Roam runs in, with the folder of `PI_ROAM_NODE` first on its `PATH` when that is set.
