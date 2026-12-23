@@ -256,13 +256,21 @@ export interface Plugins {
 		context: Context,
 	): Promise<AppliedChanges>;
 	/**
-	 * Installs chosen plugin `name`'s dependencies at its package's install top (`installDependencies`): what every
-	 * plugin sharing that top installs from (an excluded one too) counts as installed as the discovery before it read it
-	 * (an edit made while it ran still asks again; a plugin found at another directory since keeps its own record). The
-	 * chosen plugins installing at that top when it ends are dirty, as is every running facet that bundled a package
-	 * from it; an excluded sharer gets the credit, no mark.
+	 * Installs chosen plugin `name`'s dependencies at its package's install top (`installDependencies`), then counts them
+	 * as `installed` does: what every plugin sharing that top installs from (an excluded one too) counts as installed as
+	 * the discovery before it read it (an edit made while it ran still asks again; a plugin found at another directory
+	 * since keeps its own record). The chosen plugins installing at that top when it ends are dirty, as is every running
+	 * facet that bundled a package from it; an excluded sharer gets the credit, no mark.
 	 */
 	installDependencies(name: string, context: Context): Promise<void>;
+	/**
+	 * `installDependencies` without the npm call: the dependencies at chosen plugin `name`'s install top count as
+	 * installed (someone else ran the install: an author's own `npm install` in their folder), with the same credit and
+	 * dirty marks, so the next apply builds them from `node_modules` as it is now. A name the discovery no longer
+	 * chooses has no mark: nothing happens. A `chord.external` package a facet loaded stays in Node's module cache: only
+	 * a new process loads its new version.
+	 */
+	installed(name: string, context: Context): Promise<void>;
 	/**
 	 * Adds a running base artifact's record (a base bundle's `inputs`, beside `base`): `base` names each of its files
 	 * that differs from the bytes it read or is gone; each is compared once a scan saw it (settles then).
@@ -657,13 +665,28 @@ class PluginsComponent implements Plugins {
 		const discovery = await this.#discover(context);
 		const plugin = discovery.plugins.find((each) => each.name === name);
 		if (plugin === undefined) throw new Error(`plugins.installDependencies: no plugin "${name}"`);
-		// Its sharers as this discovery read them, excluded ones too: a later discovery's bytes were not installed.
-		const sharers = nameHolders(discovery).filter((each) => each.package?.top === plugin.package?.top);
 		await installDependencies(plugin, context, this.#options.install);
+		await this.#installedFrom(discovery, plugin, context);
+	}
+
+	async installed(name: string, context: Context): Promise<void> {
+		const discovery = await this.#discover(context);
+		const plugin = discovery.plugins.find((each) => each.name === name);
+		if (plugin !== undefined) await this.#installedFrom(discovery, plugin, context);
+	}
+
+	/**
+	 * Counts `plugin`'s install top as installed for every plugin sharing it as `discovery` read them (excluded ones too:
+	 * a later discovery's bytes were not installed), then verifies.
+	 */
+	async #installedFrom(discovery: PluginsDiscovery, plugin: Plugin, context: Context): Promise<void> {
 		const top = plugin.package?.top;
 		if (top === undefined) return;
 		// Committed before anything the caller may stop waiting for: the install happened.
-		this.#watcher.installed(top, sharers);
+		this.#watcher.installed(
+			top,
+			nameHolders(discovery).filter((each) => each.package?.top === top),
+		);
 		// Then the package files are read again whatever their stamps: an edit made while the install ran asks again,
 		// the bytes it installed do not.
 		await this.#watcher.verify(context);

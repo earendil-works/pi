@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- `plugins.installed(name, ctx)` (`@earendil-works/chord/plugins`): `installDependencies` without the npm call. An app accepts an install someone else ran at a plugin's install top (an author's own `npm install` in their folder, which Chord can't see: nothing under `node_modules` is watched): the install mark of every plugin sharing that top clears, and those plugins and every running facet that bundled a package from it are dirty, so the next apply builds them from `node_modules` as it is. A name the discovery no longer chooses changes nothing. `installDependencies` is now npm, then the same.
+
 ## [1.11.0] - 2026-12-21
 
 ### Breaking Changes

@@ -51,8 +51,11 @@ plugins/acme-suite/           several plugins, one package.json
 - **Dependencies:** a plugin's are those of the nearest `package.json` at or above its facet files inside its
   repository: the repository's, or its own folder's in npm workspaces (the workspace top lists it in `workspaces`). They
   are installed once per such `package.json` (at the workspace top for a workspace, `workspaces` matched as npm does),
-  so plugins sharing one share one install; an edit of it (or of the workspace top's) asks for the install. `"chord": {
-  "external": ["better-sqlite3"] }` keeps named packages external in Node facets (native addons). A plugin without a
+  so plugins sharing one share one install; an edit of it (or of the workspace top's) asks for the install. The app
+  runs it (`plugins.installDependencies(name, ctx)`), or you run `npm install` there yourself and the app accepts it
+  (`plugins.installed(name, ctx)`): the next apply rebuilds the plugins sharing it from `node_modules` as it is then.
+  `"chord": { "external": ["better-sqlite3"] }` keeps named packages external in Node facets (native addons); Node
+  keeps the version it loaded first, so a new version of one runs only in a new process. A plugin without a
   `package.json` above it has no dependencies.
 - **Files of the root outside any plugin** (a repository's `shared/`) are plain files: a plugin that imports one gets a
   copy, rebuilt when it changes. A repository linked into the root from elsewhere counts as the root's.

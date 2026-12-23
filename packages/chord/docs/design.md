@@ -4130,7 +4130,10 @@ Order: the server, then every running worker by the same rules, then the clients
   sharing a `package.json` share one install. What is installed for a plugin is its package's hash (its bytes, with its
   install top's when that is another file): every discovery compares it, so other bytes (a first `package.json` too) ask
   for an install without an event, and an install counts the bytes its own discovery read, a later edit asking again; an
-  install rebuilds every facet whose build bundled a package from that top. esbuild is an optional peer dependency.
+  install rebuilds every facet whose build bundled a package from that top. `installed(name)` is the same without npm:
+  an app accepts an install someone else ran at that top (an author's own `npm install` in their folder, which nothing
+  under `node_modules` being watched can show), and the next apply rebuilds from `node_modules` as it is; a
+  `chord.external` package a facet loaded stays in Node's module cache until a new process. esbuild is an optional peer dependency.
   A new repository comes from git (a shallow fetch of a ref) or npm (the packed package, its scripts not run,
   extracted): `installPlugin` stages it in a hidden folder of the root, checks it as discovery sees it, renames it into
   place and installs its dependencies; `fetchPlugin(source, dir, ctx, { npmCommand, maxUnpackedBytes })` is its fetch
@@ -4221,6 +4224,7 @@ Order: the server, then every running worker by the same rules, then the clients
     followed component by component, a linked directory's too. An install counts what its discovery read as installed at
     once, whatever its caller does next, then verifies: an edit made while it ran asks again; it dirties the plugins
     installing at its top then (not a copy that won the name meanwhile) and those whose running code bundled from it.
+    `installed` (an install the app accepts, made outside Chord) counts and dirties the same way.
     **`set`** (discover again) is latched: raised when an entry comes or goes where discovery looks (outside every
     plugin: anything under a root or a repository linked into one from outside it, limited with `only` to the selected
     folders and the entries and manifests on the way to them; a plugin's folder or its `src/`, a facet file at its top
