@@ -259,7 +259,7 @@ describe("the process's Chromium", { skip: BROWSER_SKIP }, () => {
 			try {
 				await page.open(`${origin}/`);
 				// Without the emulation the page is a background tab now: no focus, hidden.
-				await page.call("Target.createTarget", { url: "about:blank", browserContextId: page.context });
+				await page.callBrowser("Target.createTarget", { url: "about:blank", browserContextId: page.context });
 				await page.click("#field");
 				assert.deepEqual(
 					await page.evaluate("[document.hasFocus(), document.activeElement.id, document.visibilityState]"),
@@ -278,7 +278,7 @@ describe("the process's Chromium", { skip: BROWSER_SKIP }, () => {
 		const b = await Browser.start();
 		try {
 			await assert.rejects(
-				b.call("Target.createTarget", { url: "about:blank", browserContextId: context }),
+				b.callBrowser("Target.createTarget", { url: "about:blank", browserContextId: context }),
 				/Failed to find browser context/,
 			);
 			assert.equal(await b.evaluate("1 + 1"), 2);

@@ -257,6 +257,15 @@ describe("closing", () => {
 
 	it("closes a shell at its prompt at once", async () => {
 		const terminal = await open();
+		// A shell still reading its profile runs programs of its own (`locale`): busy until its prompt is out.
+		const owner = await signedIn(w, w.owner);
+		const { url } = await as(w, owner, (terminals, ctx) => terminals.attach({ terminal }, ctx));
+		const page = await attachTo(w, url);
+		await eventually(
+			() => page.text(),
+			(text) => text.includes("$ "),
+		);
+		page.socket.close();
 		assert.deepEqual(await as(w, w.owner, (terminals, ctx) => terminals.close({ terminal }, ctx)), {
 			kind: "closed",
 		});
