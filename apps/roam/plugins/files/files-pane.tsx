@@ -343,11 +343,13 @@ function Browser({
 			if (entry.kind === "directory") return onFolder(entry.path);
 			if (entry.kind === "file") return openFile(entry.path, tab);
 			// A link leads where it resolves; one that doesn't (dangling, refused) opens, and the File pane says why.
+			// Back to Chat can leave the tree visible, at the same path.
+			const from = window.navigation.currentEntry?.key;
 			const lookup = new AbortController();
 			latest.current = lookup;
 			void overlap((ctx) => files.info({ path: entry.path }, withAbortSignal(lookup.signal, ctx))).then(
 				(resolved) => {
-					if (lookup.signal.aborted) return;
+					if (lookup.signal.aborted || window.navigation.currentEntry?.key !== from) return;
 					if (resolved.kind === "done" && resolved.value.kind === "directory") onFolder(resolved.value.path);
 					else openFile(resolved.kind === "done" ? resolved.value.path : entry.path, tab);
 				},
