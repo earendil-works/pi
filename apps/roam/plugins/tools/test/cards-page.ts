@@ -1,7 +1,7 @@
 // The coding tools' cards' page tests' calls: the calls each case writes (failing ones, a picture's read, commands, an
 // edit and a write), as Durable writes them, through the steps view's helpers (`test/steps-page.ts`).
 
-import { type Diagnostic, png, type Written } from "../../../test/steps-page.ts";
+import type { Diagnostic, Written } from "../../../test/steps.ts";
 
 /** Durable's error for a missing file, as the local environment throws it. */
 export function noSuchFile(path: string): Diagnostic {
@@ -66,18 +66,6 @@ export const FAILING: readonly Written[] = [
 		durationMs: 240,
 	},
 ];
-
-/** A read of a picture: the image, and Durable's note on it. */
-export function imageRead(): Written {
-	return {
-		tool: "read",
-		args: { path: "public/logo.png" },
-		result: "",
-		image: png(192, 128),
-		diagnostics: [{ severity: "info", code: "image", message: "Read image file [image/png]." }],
-		durationMs: 20,
-	};
-}
 
 /**
  * A failing build's command (its output's 38 lines), a listing whose 400 lines were spilled to a file, and an upload that

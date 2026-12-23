@@ -5,7 +5,7 @@
 // acts. At both widths: Make owner and Remove as owner, each through its question naming the person, live, none on one's
 // own row, the machine's owner's a line saying they stay one, the question gone with the reader's flag; This Pi's group
 // coming and going live on the open page of a person made an owner; a person's role rows hold no place, a role's
-// question holds its own. On page stand-ins (`pi-overviews.component.test.tsx`): the desktop's runs of the phone's
+// question holds its own. in a component test (`pi-overviews.component.test.tsx`): the desktop's runs of the phone's
 // cases. Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

@@ -145,11 +145,12 @@ describe("a place's things fold by kind in place", () => {
 	});
 
 	it("gives a row not let in on a ⋯ only where its sheet holds an action, live with the ticks", async () => {
-		// An Admin of Pi, let in on none of these: Team's lamp, Pi's beacon, and Pi's fixed helpers, which only agents are.
+		// An Editor of Team and of Pi (no Admin: a None row shuts none out), let in on none of these: Team's lamp, Pi's
+		// beacon, and Pi's fixed helpers, which only agents are.
 		const { page, unread } = await worldPage(
-			{ as: "admin", builtIns: ["things"] },
+			{ as: "editor", builtIns: ["things"] },
 			async ({ pi, team, things, thing, role }) => {
-				await role(pi, "admin");
+				await role(pi, "editor");
 				const lamp = await thing(TagKind, "Lamp");
 				await role(team, "none", { thing: lamp });
 				const beacon = await thing(DocumentKind, "Beacon", pi);
@@ -158,31 +159,36 @@ describe("a place's things fold by kind in place", () => {
 				return { unread: { lamp, beacon, helpers } };
 			},
 		);
-		const { lamp, helpers } = unread;
+		const { lamp, beacon, helpers } = unread;
 		/** Which of them have a ⋯. */
 		const acts = () => Object.entries(unread).flatMap(([name, id]) => (mores().includes(id) ? [name] : []));
-		// At Pi, whose Share holder sees them, the helpers are fixed: nothing to do with them.
+		page.render(<Here from="all" workspace={page.team} />);
+		await present(`[data-things-row="${beacon}"]`);
+		await page.loaded();
+		assert.deepEqual(acts(), ["lamp", "beacon", "helpers"], "Delete here, Hide from above");
+		for (const [id, action] of [
+			[lamp, "delete"],
+			[beacon, "hide"],
+		] as const) {
+			await page.user.click(await present(`[data-things-row-more="${id}"]`));
+			await present(`[data-things-row-${action}="${id}"]`);
+			assert.ok(absent("[data-things-row-rename]"), "not let in: no Rename");
+			await page.user.click(await present("[data-sheet-close]"));
+			await gone("[data-things-thing-sheet]");
+		}
+		const inPi = async (role: "participant" | "admin") => {
+			const party = { kind: "person", person: page.person } as const;
+			await page.things.setRole({ workspace: page.pi, party, role, source: BY, by: BY });
+		};
+		await inPi("participant");
+		await page.setRole("participant");
+		await waitFor(() => assert.deepEqual(acts(), [], "no Move, no Hide: no action, no ⋯"));
+		// At Pi, where who shares them sees them, the helpers are fixed: nothing to do with them.
+		await inPi("admin");
 		page.render(<Here workspace={page.pi} />);
 		await present(`[data-things-row="${helpers}"]`);
 		await page.loaded();
-		assert.deepEqual(acts(), ["beacon"], "Delete here, no ⋯ over an empty sheet");
-		page.render(<Here from="all" workspace={page.team} />);
-		await present(`[data-things-row="${lamp}"]`);
-		await page.loaded();
-		assert.deepEqual(acts(), ["lamp", "beacon", "helpers"], "Delete here, Hide from above");
-		await page.user.click(await present(`[data-things-row-more="${lamp}"]`));
-		await present(`[data-things-row-delete="${lamp}"]`);
-		await page.user.click(await present("[data-sheet-close]"));
-		await gone("[data-things-thing-sheet]");
-		await page.things.setRole({
-			workspace: page.pi,
-			party: { kind: "person", person: page.person },
-			role: "participant",
-			source: BY,
-			by: BY,
-		});
-		await page.setRole("participant");
-		await waitFor(() => assert.deepEqual(acts(), [], "no Move, no Hide: no action, no ⋯"));
+		assert.ok(!mores().includes(helpers), "no ⋯ over an empty sheet");
 	});
 
 	it("gives each thing's row its ⋯ with tap: open, inside a fold too", async () => {
