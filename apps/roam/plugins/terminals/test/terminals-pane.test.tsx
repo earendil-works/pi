@@ -11,7 +11,7 @@
 
 import assert from "node:assert/strict";
 import { beforeEach, describe, it, type TestContext } from "node:test";
-import type { SessionId } from "@earendil-works/pi-roam/v1";
+import { NO_TIME, type SessionId } from "@earendil-works/pi-roam/v1";
 import { DESKTOP, PHONE, type Viewport } from "@earendil-works/pi-roam/v1/testing";
 import { useHeld, type ViewRoute } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
@@ -124,6 +124,12 @@ describe("the Terminals pane's renders", () => {
 		const [t1, t2] = terminals as [TerminalId, TerminalId];
 		const counting = renderCommits(PARTS);
 		t.after(() => counting.stop());
+		// The shells' prompts are told before the pane first sees the terminals: one told after is new output of the other,
+		// which marks its row before anything is counted.
+		page.render(<Screens session={session} />);
+		await waitFor(() =>
+			assert.ok(given.at(-1)?.length === 2 && given.at(-1)!.every((row) => row.outputAt !== NO_TIME)),
+		);
 		page.render(
 			<>
 				{pane(session, t1)}
