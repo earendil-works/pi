@@ -200,6 +200,8 @@ function Terminal({ name }: { readonly name: string }) {
 			data-terminal={name}
 			onKeyDown={(event) => {
 				if (takes(event.nativeEvent)) return;
+				// Held alone it types nothing (`keyboard-input.ts` of the terminals plugin).
+				if (["Alt", "Control", "Meta", "Shift"].includes(event.key)) return;
 				event.preventDefault();
 				seen.typed.push(`${name}:${event.key}`);
 			}}
