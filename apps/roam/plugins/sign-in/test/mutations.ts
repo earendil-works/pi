@@ -133,8 +133,8 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${S}/link-page.ts`,
 		find: '"let shell; let sequence = 0; let shown = false;",',
 		replace: '"let shell; let sequence = 0; let shown = true;",',
-		tests: [`${S}/test/link-page-framed.test.ts`],
-		fails: "says no ready while a browser signed in redeems",
+		tests: ["plugins/host-bridge/test/link-page-framed.test.ts"],
+		fails: "+   'frame ready'",
 	},
 ];
 

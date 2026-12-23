@@ -14,6 +14,7 @@ import { after, afterEach, before, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type Problem, withAbortSignal } from "@earendil-works/pi-roam/v1";
 import { Connection } from "@earendil-works/pi-roam/v1/server";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
+import { longTemp } from "../../../test/long-temp.ts";
 import { eventually } from "../../../test/until.ts";
 import { openChannel } from "../channel.ts";
 import type { RadiusAccessValue } from "../contract.server.ts";
@@ -180,7 +181,7 @@ describe("the server's relay", { skip: DAEMON_SKIP }, () => {
 	});
 
 	it("listens under a TMPDIR too long for its socket, in the per-user temporary folder (macOS)", async () => {
-		const long = await mkdtemp(join(tmpdir(), `pi-roam-radius-long-${"x".repeat(80)}-`));
+		const long = await longTemp("/pi-radius-0123abcd/relay.sock");
 		const usual = process.env.TMPDIR;
 		process.env.TMPDIR = long;
 		const machine = ids.thing("box", RadiusMachine) as RadiusMachineId;
@@ -192,6 +193,7 @@ describe("the server's relay", { skip: DAEMON_SKIP }, () => {
 			});
 			if (process.platform !== "darwin") {
 				assert.ok(relay.socket.startsWith(long), "TMPDIR stays elsewhere");
+				assert.ok(Buffer.byteLength(relay.socket) > 103, "too long for macOS");
 				return;
 			}
 			assert.ok(!relay.socket.startsWith(long), "not in the too long TMPDIR");

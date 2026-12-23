@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { isChordError } from "@earendil-works/pi-roam/v1";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
+import { longTemp } from "../../../test/long-temp.ts";
 import { SshHost } from "../contract.ts";
 import { masterSocket } from "../master.ts";
 import { writeRoute } from "../route.ts";
@@ -83,7 +84,7 @@ describe("a password host's master", { skip: SSHD_SKIP }, () => {
 
 describe("the runtime's folder", { skip: process.platform === "win32" }, () => {
 	it("binds a master's socket with ssh's suffix, also under a TMPDIR too long for it (macOS)", async () => {
-		const long = await mkdtemp(join(tmpdir(), `pi-roam-ssh-long-${"x".repeat(60)}-`));
+		const long = await longTemp("/pi-ssh-0123abcd/askpass.sock");
 		const usual = process.env.TMPDIR;
 		process.env.TMPDIR = long;
 		let started: HostRuntime | undefined;
@@ -92,6 +93,7 @@ describe("the runtime's folder", { skip: process.platform === "win32" }, () => {
 			started = await HostRuntime.start(join(long, "data"));
 			if (process.platform !== "darwin") {
 				assert.ok(started.dir.startsWith(long), "TMPDIR stays elsewhere");
+				assert.ok(Buffer.byteLength(join(started.dir, "askpass.sock")) > 103, "too long for macOS");
 				return;
 			}
 			assert.ok(!started.dir.startsWith(long), "not in the too long TMPDIR");
