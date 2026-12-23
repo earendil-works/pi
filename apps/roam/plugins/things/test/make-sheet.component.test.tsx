@@ -17,7 +17,7 @@ import type { ComponentPage } from "@earendil-works/pi-roam/v1/testing/component
 import { waitFor } from "@testing-library/dom";
 import { PLACES_PAGE } from "../../../test/places-page.ts";
 import { press } from "./share-steps.tsx";
-import { present, thingsPage } from "./things-page.tsx";
+import { Makes, present, thingsPage } from "./things-page.tsx";
 
 /** The probe `probe` with `params` at Team, whose Editor may make places, documents and session defaults there. */
 async function opened(
@@ -33,7 +33,7 @@ async function opened(
 			facets: [PLACES_PAGE],
 			builtIns: ["sessions", "transcript", "mentions", "preferences"],
 		},
-		async () => ({ probe, params }),
+		async ({ team }) => ({ probe, params, beside: <Makes workspace={team} /> }),
 	);
 	return page;
 }
@@ -88,7 +88,7 @@ for (const viewport of [DESKTOP, PHONE]) {
 			assert.ok(go.matches(":disabled"), "the second kind waits for the first make");
 			assert.equal(makes(page).length, 1, "one make call");
 			make.release();
-			await waitFor(() => assert.notEqual(document.querySelector("[data-added]:not(:empty)"), null));
+			await waitFor(() => assert.ok(document.querySelector("[data-added]:not(:empty)") !== null));
 			assert.equal(makes(page).length, 1, "and none after it");
 		});
 
@@ -120,6 +120,8 @@ for (const viewport of [DESKTOP, PHONE]) {
 			const field = await present("[data-things-make-name]");
 			await page.user.clear(field);
 			make.refuse(REFUSED);
+			await page.loaded();
+			assert.equal(makes(page).length, 1, "a blank name is not submitted");
 			await page.user.type(field, "Ideas");
 			await present("[data-things-make-go]:not([disabled])");
 			assert.equal(makes(page).length, 1, "the draft is not submitted");
@@ -178,6 +180,12 @@ describe("the add sheet's held makes (phone)", () => {
 		const draft = nameShown();
 		// Another page makes Team's Defaults first: the override kind leaves `makes`.
 		await page.make(SessionDefaultsKind, { name: "Defaults", input: { defaults: FIRST_DEFAULTS } });
+		await waitFor(() => {
+			const makes = document.querySelector<HTMLElement>("[data-makes]")?.dataset.makes?.split(" ") ?? [];
+			assert.ok(makes.includes(DocumentKind.name) && !makes.includes(SessionDefaultsKind.name), "left makes");
+		});
+		await present(`[data-things-make-step="${SessionDefaultsKind.name}"]`);
+		assert.equal(nameShown(), draft, "the open form and its draft kept");
 		await press(page, "[data-things-add-thing] [data-things-make-go]:not([disabled])");
 		await present(`[data-things-make-step="${SessionDefaultsKind.name}"] [data-error-line]`);
 		assert.equal(makes(page).length, 1, "asked, and refused by the server");

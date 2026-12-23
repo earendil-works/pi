@@ -379,8 +379,8 @@ export class Stage {
 		garbage: async () => {
 			for (let turn = 0; turn < 2; turn++) await this.#browser.call("HeapProfiler.collectGarbage");
 		},
-		mouse: (type: MouseEventType, at: Point, button: MouseButton | "none") =>
-			input(this.#browser).mouse(type, at, button),
+		mouse: (type: MouseEventType, at: Point, button: MouseButton | "none", count: number) =>
+			input(this.#browser).mouse(type, at, button, count),
 		wheel: (at: Point, deltaX: number, deltaY: number) => input(this.#browser).wheel(at, deltaX, deltaY),
 		keys: (keys: string) => input(this.#browser).keys(keys),
 		text: (text: string) => input(this.#browser).text(text),

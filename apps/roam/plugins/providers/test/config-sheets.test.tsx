@@ -532,7 +532,7 @@ describe("Edit as JSON over a change made meanwhile", () => {
 		const revision = await revisionOf(provider);
 		await fill(page, "[data-providers-json]", "{}");
 		await configured(provider, { connection: { baseUrl: "https://replacement.example" } });
-		await waitFor(() => assert.notEqual(document.querySelector("[data-providers-address]"), null));
+		await waitFor(() => assert.ok(document.querySelector("[data-providers-address]") !== null));
 		await shown('[data-providers-address="https://replacement.example"]');
 		await press(page, "[data-providers-json-save]");
 		await waitFor(() => assert.deepEqual(callsOf(page, "replaceConfig"), [{ config: {}, revision }]));

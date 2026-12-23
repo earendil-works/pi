@@ -12,15 +12,23 @@ const BUTTONS = { none: 0, left: 1, right: 2, middle: 4 } as const;
 
 export function input(browser: Browser) {
 	return {
-		/** One event of the mouse at a point: a move with `button` pressed or none, a press or a release of it. */
-		mouse: async (type: MouseEventType, { x, y }: Point, button: MouseButton | "none"): Promise<void> => {
+		/**
+		 * One event of the mouse at a point: a move with `button` pressed or none, a press or a release of it, a double
+		 * click's second with `count` 2.
+		 */
+		mouse: async (
+			type: MouseEventType,
+			{ x, y }: Point,
+			button: MouseButton | "none",
+			count: number,
+		): Promise<void> => {
 			await browser.call("Input.dispatchMouseEvent", {
 				type,
 				x,
 				y,
 				button,
 				buttons: type === "mouseReleased" ? 0 : BUTTONS[button],
-				clickCount: type === "mouseMoved" ? 0 : 1,
+				clickCount: type === "mouseMoved" ? 0 : count,
 			});
 		},
 		/** Turns the wheel at a point: down, or to the right, for positive pixels. */

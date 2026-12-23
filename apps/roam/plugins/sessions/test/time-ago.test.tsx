@@ -50,7 +50,7 @@ describe("how long ago", () => {
 		await page.loaded();
 		page.render(null);
 		await page.loaded();
-		assert.equal(page.screen.queryByTestId("just"), null);
+		assert.ok(page.screen.queryByTestId("just") === null);
 		const later = Date.now() + 2 * 60 * 60_000;
 		t.mock.method(Date, "now", () => later);
 		page.render(<FirstFrame />);
