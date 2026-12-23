@@ -2,7 +2,7 @@
 // width, This device, seeded fixed in Pi by the plugin, shows in Pi's Settings (its Here rows) with its title and icon;
 // its own Settings face has no Share (a machine is shared through its place: the machines' interface face) and its 🔒
 // line under the head; `useMachines` answers the machines the person is let in on where they are present, by name,
-// nothing where they are not. The desktop's run of This device, on page stand-ins: `web.stand-ins.test.tsx`. Skipped
+// nothing where they are not. The desktop's run of This device, in a page of the component alone: `web.component.test.tsx`. Skipped
 // without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
