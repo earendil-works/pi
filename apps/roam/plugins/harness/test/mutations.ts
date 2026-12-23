@@ -24,7 +24,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${H}/tool-switches-page.tsx`,
 		find: "change: blocked ? undefined : (name, on)",
 		replace: "change: (name, on)",
-		tests: ["plugins/docs/test/web.stand-ins.test.tsx"],
+		tests: ["plugins/docs/test/web.test.tsx"],
 		fails: "the submitted choices stay fixed",
 	},
 	{
