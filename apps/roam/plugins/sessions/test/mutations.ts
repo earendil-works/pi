@@ -616,7 +616,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${S}/first-login.tsx`,
 		find: "const reached = models !== undefined && models.providers.length > 0;",
 		replace: "const reached = models !== undefined && models.providers.length >= 0;",
-		tests: ["plugins/coding/test/coding-app.stand-ins.test.tsx"],
+		tests: ["plugins/coding/test/coding-app.component.test.tsx"],
 	},
 	{
 		rule: "a refused model rolls back during folder placement",
