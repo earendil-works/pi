@@ -1,4 +1,4 @@
-// The address's two parts on page stand-ins (`src/api/v1/web/route.ts`, target §21 "Modal routes"), as the page's
+// The address's two parts in a page (`src/api/v1/web/route.ts`, target §21 "Modal routes"), as the page's
 // history owner moves them: opening a modal route is a step that keeps the page's screen (its key) and renders nothing
 // reading the page's part; from an open sheet it takes the sheet's entry and copies no sheet's marker, so the sheet
 // closes. A modal route is one entry: a step to the same page under the same modal route (another piece) is made in
@@ -14,15 +14,15 @@
 // `plugins/chrome/test/me-modal-route.test.ts`.
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { describe, it } from "node:test";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { navigate, redirect, type Sheet, useScreenId, useSheet } from "@earendil-works/pi-roam/v1/web";
 import { mayTakeFocus, type Route, useRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { fireEvent, waitFor } from "@testing-library/dom";
 import { useEffect } from "react";
 import { closeModalRoute, modalRoutePath, replaceAddress, replaceModalRoute } from "../src/api/v1/web/route.ts";
+import { back, entries, forward, here } from "./world-page.tsx";
 
 /** The modal route the cases open. */
 const MODAL_ROUTE = ids.modalRoute("x-test.modal-route");
@@ -45,22 +45,9 @@ function PageReader({ kept }: { readonly kept: (sheet: Sheet) => void }) {
 	return sheet.isOpen("s") ? <p data-sheet="">open</p> : null;
 }
 
-let page: PageStandIns | undefined;
-
-afterEach(async () => {
-	const done = page;
-	page = undefined;
-	if (done === undefined) return;
-	try {
-		assert.deepEqual(done.errors, []);
-	} finally {
-		await done.close(context);
-	}
-});
-
 /** A page at `address` drawing the reader; its sheets. */
-async function opened(address = PAGE): Promise<{ readonly page: PageStandIns; readonly sheet: () => Sheet }> {
-	page = await pageStandIns({ address }, context);
+async function opened(address = PAGE): Promise<{ readonly page: ComponentPage; readonly sheet: () => Sheet }> {
+	const page = await componentPage({ builtIns: [], address });
 	const got: { sheet?: Sheet } = {};
 	page.render(
 		<PageReader
@@ -78,7 +65,7 @@ const state = () => history.state as Record<string, unknown>;
 
 describe("taking the focus on arrival", () => {
 	it("yields to a press until the next screen or target, not a correction or a modal route", async () => {
-		const { page } = await opened("/at/w/pi?from=x-test.app");
+		await opened("/at/w/pi?from=x-test.app");
 		assert.equal(mayTakeFocus(), true, "cold arrival");
 		const root = document.body.appendChild(document.createElement("main"));
 		root.tabIndex = -1;
@@ -94,7 +81,7 @@ describe("taking the focus on arrival", () => {
 		redirect(PAGE);
 		assert.equal(mayTakeFocus(), false, "resolving the same target keeps the press");
 		navigate(over());
-		page.back();
+		await back();
 		assert.equal(mayTakeFocus(), false, "still the same screen after closing a modal route");
 		navigate("/w/pi/-/tab?app=x-test.app");
 		fireEvent.keyUp(document.body);
@@ -119,10 +106,10 @@ describe("opening a modal route", () => {
 		const { page } = await opened();
 		const [route, screen] = [drew.route, drew.screen];
 		page.rendered("PageReader");
-		const before = page.log.moves.length;
+		const before = page.moves.length;
 		navigate(over(["sign-ins"]));
-		assert.deepEqual(page.log.moves.slice(before), [{ kind: "push", to: over(["sign-ins"]) }]);
-		assert.deepEqual(page.history.urls(), [PAGE, over(["sign-ins"])]);
+		assert.deepEqual(page.moves.slice(before), [{ kind: "push", to: over(["sign-ins"]) }]);
+		assert.deepEqual(entries(), [PAGE, over(["sign-ins"])]);
 		assert.equal(state().roamEntry, screen, "the page's key kept");
 		assert.deepEqual(page.rendered("PageReader"), [], "nothing reading the page's part rendered");
 		assert.ok(drew.route === route && drew.screen === screen, "the same route and screen");
@@ -134,13 +121,13 @@ describe("opening a modal route", () => {
 		sheet().open("s");
 		await waitFor(() => assert.ok(document.querySelector("[data-sheet]") !== null, "the sheet open"));
 		assert.ok("roamSheet" in state(), "the sheet's entry");
-		const before = page.log.moves.length;
+		const before = page.moves.length;
 		navigate(over());
-		assert.deepEqual(page.log.moves.slice(before), [{ kind: "replace", to: over() }]);
+		assert.deepEqual(page.moves.slice(before), [{ kind: "replace", to: over() }]);
 		assert.deepEqual(state(), { roamEntry: screen }, "the key alone");
 		await waitFor(() => assert.ok(document.querySelector("[data-sheet]") === null, "the sheet closed"));
-		page.back();
-		assert.equal(page.history.url, PAGE, "Back: the page under it");
+		await back();
+		assert.equal(here(), PAGE, "Back: the page under it");
 	});
 });
 
@@ -150,32 +137,32 @@ describe("inside a modal route: one entry", () => {
 		const { page } = await opened();
 		const screen = drew.screen;
 		navigate(over());
-		const before = page.log.moves.length;
+		const before = page.moves.length;
 		navigate(over(["sign-ins"]));
 		navigate(over(["profile"]));
-		assert.deepEqual(page.log.moves.slice(before), [
+		assert.deepEqual(page.moves.slice(before), [
 			{ kind: "replace", to: over(["sign-ins"]) },
 			{ kind: "replace", to: over(["profile"]) },
 		]);
-		assert.deepEqual([page.history.urls(), state().roamEntry], [[PAGE, over(["profile"])], screen]);
-		page.back();
-		assert.equal(page.history.url, PAGE, "one Back closes it");
-		page.forward();
-		assert.equal(page.history.url, over(["profile"]), "Forward opens it at its last piece");
+		assert.deepEqual([entries(), state().roamEntry], [[PAGE, over(["profile"])], screen]);
+		await back();
+		assert.equal(here(), PAGE, "one Back closes it");
+		await forward();
+		assert.equal(here(), over(["profile"]), "Forward opens it at its last piece");
 	});
 
 	it("a step to the same page under another modal route is a step", async () => {
-		const { page } = await opened();
+		await opened();
 		navigate(over());
 		navigate(modalRoutePath(PAGE, ids.modalRoute("x-test.other")));
-		assert.deepEqual(page.history.urls(), [PAGE, over(), `${PAGE}&modal=x-test.other`]);
+		assert.deepEqual(entries(), [PAGE, over(), `${PAGE}&modal=x-test.other`]);
 	});
 
 	it("its own replace changes its piece over the page's part as the entry has it", async () => {
-		const { page } = await opened(over());
+		await opened(over());
 		redirect("/w/pi?view=x-test.view");
 		replaceModalRoute(MODAL_ROUTE, ["sign-ins"]);
-		assert.deepEqual(page.history.urls(), ["/w/pi?view=x-test.view&modal=x-test.modal-route/sign-ins"]);
+		assert.deepEqual(entries(), ["/w/pi?view=x-test.view&modal=x-test.modal-route/sign-ins"]);
 	});
 
 	it("its own replace after a Close writes nothing, also one asked while the Close is on its way", async () => {
@@ -183,18 +170,18 @@ describe("inside a modal route: one entry", () => {
 		navigate(over());
 		closeModalRoute();
 		replaceModalRoute(MODAL_ROUTE, ["sign-ins"]);
-		await waitFor(() => assert.equal(page.history.index, 0, "back"));
-		const before = page.log.moves.length;
+		await waitFor(() => assert.equal(navigation.currentEntry!.index, 0, "back"));
+		const before = page.moves.length;
 		replaceModalRoute(MODAL_ROUTE, ["profile"]);
-		assert.deepEqual(page.log.moves.slice(before), [], "nothing written after it");
-		assert.deepEqual(page.history.urls(), [PAGE, over()], "nothing written on its way either");
+		assert.deepEqual(page.moves.slice(before), [], "nothing written after it");
+		assert.deepEqual(entries(), [PAGE, over()], "nothing written on its way either");
 	});
 
 	it("another modal route's replace writes nothing", async () => {
 		const { page } = await opened(over());
-		const before = page.log.moves.length;
+		const before = page.moves.length;
 		replaceModalRoute(ids.modalRoute("x-test.other"), ["a"]);
-		assert.deepEqual([page.log.moves.slice(before), page.history.url], [[], over()]);
+		assert.deepEqual([page.moves.slice(before), here()], [[], over()]);
 	});
 });
 
@@ -202,79 +189,75 @@ describe("closing a modal route", () => {
 	it("goes back to the page below it, so Forward opens it again", async () => {
 		const { page } = await opened();
 		navigate(over());
-		const before = page.log.moves.length;
+		const before = page.moves.length;
 		closeModalRoute();
-		await waitFor(() => assert.equal(page.history.index, 0, "back"));
-		assert.deepEqual(page.log.moves.slice(before), [{ kind: "traverse", to: PAGE }], "nothing written");
-		page.forward();
-		assert.equal(page.history.url, over(), "Forward opens it again");
+		await waitFor(() => assert.equal(navigation.currentEntry!.index, 0, "back"));
+		assert.deepEqual(page.moves.slice(before), [{ kind: "traverse", to: PAGE }], "nothing written");
+		await forward();
+		assert.equal(here(), over(), "Forward opens it again");
 	});
 
 	it("in place where the page came with it (a cold link), keeping its key, never leaving the site", async () => {
 		const { page } = await opened(over(["sign-ins"]));
 		const screen = drew.screen;
-		const before = page.log.moves.length;
+		const before = page.moves.length;
 		closeModalRoute();
-		assert.deepEqual(page.log.moves.slice(before), [{ kind: "replace", to: PAGE }]);
-		assert.deepEqual([page.history.urls(), state()], [[PAGE], { roamEntry: screen }]);
+		assert.deepEqual(page.moves.slice(before), [{ kind: "replace", to: PAGE }]);
+		assert.deepEqual([entries(), state()], [[PAGE], { roamEntry: screen }]);
 	});
 
 	// Review round 2 (A, lower priority): from a sheet over the modal route, Close replaced the sheet's entry, Back
 	// reopening it.
 	it("closes the sheets over it first, so Back never opens it again", async () => {
-		const { page, sheet } = await opened();
+		const { sheet } = await opened();
 		navigate(over());
 		sheet().open("s");
 		await waitFor(() => assert.ok(document.querySelector("[data-sheet]") !== null, "the sheet open"));
 		navigate(PAGE);
-		await waitFor(() => assert.equal(page.history.index, 0, "back to the page under it"));
+		await waitFor(() => assert.equal(navigation.currentEntry!.index, 0, "back to the page under it"));
 		await waitFor(() => assert.ok(document.querySelector("[data-sheet]") === null, "the sheet closed"));
-		assert.equal(page.history.urls()[1], over(), "Forward: the modal route, the sheet's entry after it");
+		assert.equal(entries()[1], over(), "Forward: the modal route, the sheet's entry after it");
 	});
 
 	it("is what a step to the page under it does", async () => {
 		const { page } = await opened();
 		navigate(over());
-		const before = page.log.moves.length;
+		const before = page.moves.length;
 		navigate(PAGE);
-		await waitFor(() => assert.equal(page.history.index, 0, "back"));
-		assert.deepEqual(page.log.moves.slice(before), [{ kind: "traverse", to: PAGE }], "no entry pushed");
+		await waitFor(() => assert.equal(navigation.currentEntry!.index, 0, "back"));
+		assert.deepEqual(page.moves.slice(before), [{ kind: "traverse", to: PAGE }], "no entry pushed");
 	});
 });
 
 describe("the page's own moves under a modal route", () => {
 	it("a step to another page drops it, unless the address names one", async () => {
-		const { page } = await opened(over());
+		await opened(over());
 		const screen = drew.screen;
 		navigate("/w/pi/a?app=x-test.app");
-		assert.equal(page.history.url, "/w/pi/a?app=x-test.app", "dropped");
+		assert.equal(here(), "/w/pi/a?app=x-test.app", "dropped");
 		assert.notEqual(state().roamEntry, screen, "another screen");
 		navigate(modalRoutePath("/w/pi/b", MODAL_ROUTE));
-		assert.equal(page.history.url, "/w/pi/b?modal=x-test.modal-route", "named, kept");
+		assert.equal(here(), "/w/pi/b?modal=x-test.modal-route", "named, kept");
 	});
 
 	it("a correction keeps it, written last, and the key", async () => {
-		const { page } = await opened(over(["sign-ins"]));
+		await opened(over(["sign-ins"]));
 		const screen = drew.screen;
 		redirect("/w/pi?view=x-test.view");
 		assert.deepEqual(
-			[page.history.urls(), state().roamEntry],
+			[entries(), state().roamEntry],
 			[["/w/pi?view=x-test.view&modal=x-test.modal-route/sign-ins"], screen],
 			"the modal route kept, last, and the key",
 		);
 	});
 
 	it("a correction asked while a Close is on its way brings none back", async () => {
-		const { page } = await opened();
+		await opened();
 		navigate(over());
 		closeModalRoute();
 		redirect("/w/pi?view=x-test.view");
-		await waitFor(() => assert.equal(page.history.index, 0, "back"));
-		assert.deepEqual(
-			page.history.urls(),
-			["/w/pi?view=x-test.view", over()],
-			"corrected without it; Forward keeps it",
-		);
+		await waitFor(() => assert.equal(navigation.currentEntry!.index, 0, "back"));
+		assert.deepEqual(entries(), ["/w/pi?view=x-test.view", over()], "corrected without it; Forward keeps it");
 	});
 });
 
@@ -284,18 +267,18 @@ describe("a host's replace (replaceAddress)", () => {
 	it("writes the page without the modal route as given: it closes in place, the key kept", async () => {
 		const { page } = await opened(over(["sign-ins"]));
 		const screen = drew.screen;
-		const before = page.log.moves.length;
+		const before = page.moves.length;
 		replaceAddress(PAGE);
-		assert.deepEqual(page.log.moves.slice(before), [{ kind: "replace", to: PAGE }]);
-		assert.deepEqual([page.history.urls(), state().roamEntry], [[PAGE], screen]);
+		assert.deepEqual(page.moves.slice(before), [{ kind: "replace", to: PAGE }]);
+		assert.deepEqual([entries(), state().roamEntry], [[PAGE], screen]);
 	});
 
 	it("writes a modal route as given, last, and writes also where the page is", async () => {
 		const { page } = await opened();
-		const before = page.log.moves.length;
+		const before = page.moves.length;
 		replaceAddress("/w/pi?modal=x-test.modal-route/a&app=x-test.app");
 		replaceAddress(over(["a"]));
-		assert.deepEqual(page.log.moves.slice(before), [
+		assert.deepEqual(page.moves.slice(before), [
 			{ kind: "replace", to: over(["a"]) },
 			{ kind: "replace", to: over(["a"]) },
 		]);
@@ -304,9 +287,8 @@ describe("a host's replace (replaceAddress)", () => {
 
 describe("an address typed with the modal route before the page's query", () => {
 	it("is written with the modal route last at the page's start, no step", async () => {
-		const { page } = await opened("/w/pi?modal=x-test.modal-route/a&app=x-test.app");
-		assert.deepEqual(page.log.moves, [{ kind: "replace", to: over(["a"]) }]);
-		assert.deepEqual(page.history.urls(), [over(["a"])]);
+		await opened("/w/pi?modal=x-test.modal-route/a&app=x-test.app");
+		assert.deepEqual(entries(), [over(["a"])]);
 	});
 });
 
@@ -319,33 +301,33 @@ describe("a step to the arrival address the page is at", () => {
 		const { page } = await opened(ARRIVAL);
 		assert.equal(drew.route?.kind, "at");
 		const screen = drew.screen;
-		const before = page.log.moves.length;
+		const before = page.moves.length;
 		navigate(ARRIVAL);
-		assert.deepEqual(page.log.moves.slice(before), [{ kind: "replace", to: ARRIVAL }]);
-		assert.deepEqual(page.history.urls(), [ARRIVAL], "no entry pushed");
+		assert.deepEqual(page.moves.slice(before), [{ kind: "replace", to: ARRIVAL }]);
+		assert.deepEqual(entries(), [ARRIVAL], "no entry pushed");
 		await waitFor(() => assert.notEqual(drew.screen, screen, "a new screen"));
 	});
 
 	it("from under an open sheet closes it, then renews the entry under it", async () => {
-		const { page, sheet } = await opened(ARRIVAL);
+		const { sheet } = await opened(ARRIVAL);
 		const screen = drew.screen;
 		sheet().open("s");
 		await waitFor(() => assert.ok(document.querySelector("[data-sheet]") !== null, "the sheet open"));
 		navigate(ARRIVAL);
 		await waitFor(() => assert.ok(document.querySelector("[data-sheet]") === null, "the sheet closed"));
 		await waitFor(() => assert.notEqual(drew.screen, screen, "a new screen"));
-		assert.equal(page.history.index, 0, "on the entry under the sheet");
-		assert.equal(page.history.url, ARRIVAL);
+		assert.equal(navigation.currentEntry!.index, 0, "on the entry under the sheet");
+		assert.equal(here(), ARRIVAL);
 	});
 
 	it("a full address the page is at, from under an open sheet, only closes it", async () => {
-		const { page, sheet } = await opened();
+		const { sheet } = await opened();
 		const screen = drew.screen;
 		sheet().open("s");
 		await waitFor(() => assert.ok(document.querySelector("[data-sheet]") !== null, "the sheet open"));
 		navigate(PAGE);
 		await waitFor(() => assert.ok(document.querySelector("[data-sheet]") === null, "the sheet closed"));
-		await waitFor(() => assert.equal(page.history.index, 0, "back on the page's entry"));
+		await waitFor(() => assert.equal(navigation.currentEntry!.index, 0, "back on the page's entry"));
 		assert.equal(drew.screen, screen, "the same screen");
 	});
 });

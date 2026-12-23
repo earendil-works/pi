@@ -415,7 +415,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/api/v1/web/route.ts",
 		find: 'page.addEventListener("keydown", pressed, true);',
 		replace: "",
-		tests: ["test/route.stand-ins.test.tsx"],
+		tests: ["test/route.component.test.tsx"],
 		fails: "a key after arrival keeps the focus with the reader",
 	},
 	{
@@ -431,7 +431,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/api/v1/web/route.ts",
 		find: "correction(withModalRoute(to.page, to.modalRoute ?? addressParts(here).modalRoute), here, state),",
 		replace: "correction(withModalRoute(to.page, to.modalRoute), here, state),",
-		tests: ["test/route.stand-ins.test.tsx"],
+		tests: ["test/route.component.test.tsx"],
 		fails: "the modal route kept, last, and the key",
 	},
 	{
@@ -439,7 +439,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/api/v1/web/route.ts",
 		find: 'const kept = now.page === to.page && now.modalRoute !== to.modalRoute ? keyOf(state) : "";',
 		replace: 'const kept = "";',
-		tests: ["test/route.stand-ins.test.tsx"],
+		tests: ["test/route.component.test.tsx"],
 		fails: "the page's key kept",
 	},
 	{
