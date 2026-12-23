@@ -73,6 +73,12 @@ export function settledArea(page: OpenedPage): Promise<void> {
 	return page.browser.settled("[data-coding-area]");
 }
 
+/** The shares of the area's splits, in document order, as the grid writes them. */
+export const SHARES = `[...document.querySelectorAll("[data-coding-area] [data-share]")].map((cell) => cell.dataset.share)`;
+
+/** The area's shares as one text, to tell a resize. */
+export const SHARES_TEXT = `${SHARES}.join(" ")`;
+
 /** The number of groups in the session's area (a desktop's panes). */
 export function groups(page: OpenedPage): Promise<number> {
 	return page.browser.evaluate(`document.querySelectorAll("[data-coding-area] [data-pane-group]").length`);
@@ -111,7 +117,7 @@ export function gone(page: OpenedPage, selector: string): Promise<void> {
 /** The coding world at `viewport` with the side entries, its page recording history, open at Deploy fix's `piece`. */
 export async function areaWorld(
 	viewport: Viewport,
-	piece: readonly string[] = [],
+	piece: (w: CodingWorld) => readonly string[] | Promise<readonly string[]> = () => [],
 	options: { readonly plugins?: readonly string[]; readonly scheme?: "light" | "dark" } = {},
 ): Promise<{ readonly w: CodingWorld; readonly deployFix: readonly WorkspaceId[] }> {
 	// Every built-in, the files plugin among them: the session's header holds its Files (where the session works), and
@@ -124,7 +130,7 @@ export async function areaWorld(
 	const deployFix = [w.pi, w.p3, w.deployFix];
 	await opened(w, async () => {
 		await recordHistory(w.page);
-		await w.page.open(address(deployFix, piece));
+		await w.page.open(address(deployFix, await piece(w)));
 		await w.page.browser.wait(`document.querySelector("[data-coding-add]") !== null`);
 	});
 	return { w, deployFix };
@@ -132,7 +138,7 @@ export async function areaWorld(
 
 /**
  * The coding world at `viewport` with a side entry of the owner's single-file plugin (`GONE_PLUGIN`, at `file`),
- * its page recording history, open at Deploy fix.
+ * its page recording history, open at the entry in Deploy fix.
  */
 export async function goneWorld(
 	viewport: Viewport,
@@ -145,7 +151,7 @@ export async function goneWorld(
 		await writeFile(file, GONE_PLUGIN);
 		await w.page.server.apply(context);
 		await recordHistory(w.page);
-		await w.page.open(address(deployFix));
+		await w.page.open(address(deployFix, ["~side", GONE]));
 		await w.page.browser.wait(`document.querySelector("[data-coding-add]") !== null`);
 	});
 	return { w, deployFix, file };

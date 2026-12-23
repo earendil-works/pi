@@ -149,7 +149,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${L}/pane-splits.tsx`,
 		find: "? { flexGrow: split.sizes[index]! / room }",
 		replace: "? { flexGrow: split.sizes[index]! }",
-		tests: ["plugins/coding/test/session-area.test.ts"],
+		tests: ["plugins/coding/test/session-area-gone.test.ts"],
 		fails: "Chat fills the area",
 	},
 	{
