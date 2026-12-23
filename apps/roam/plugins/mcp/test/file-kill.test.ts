@@ -16,6 +16,7 @@ import { createInterface } from "node:readline";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { piEnvDaemons } from "@earendil-works/pi-roam/v1/worker";
+import { alive as processAlive } from "../../../test/program.ts";
 import { eventually } from "../../../test/until.ts";
 
 /** The fake server as a program, and the stand-in worker. */
@@ -78,14 +79,7 @@ async function killHard(host: ChildProcess): Promise<void> {
 
 /** The process ids of the server's processes started so far that still run. */
 async function alive(): Promise<number[]> {
-	return (await readdir(pids)).map(Number).filter((pid) => {
-		try {
-			process.kill(pid, 0);
-			return true;
-		} catch {
-			return false;
-		}
-	});
+	return (await readdir(pids)).map(Number).filter(processAlive);
 }
 
 describe("a worker killed hard", { skip: process.platform === "win32" }, () => {

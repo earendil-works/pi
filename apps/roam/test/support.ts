@@ -53,6 +53,9 @@ import { MAX_SOCKET_PATH_BYTES, shortLink, supervisorSocket } from "../src/local
 import { NO_PLUGIN_POLICY } from "../src/plugin-policy.ts";
 import { SERVER_MODULE, type ServerEnd, type ServerOptions, startServer } from "../src/server.ts";
 import { ProbeAgents } from "./plugins/probe/contract.ts";
+import { alive } from "./program.ts";
+
+export { alive };
 
 /**
  * A new temporary home (a real path) named `prefix…`, where a Pi's data directory leaves its sockets room without a
@@ -233,16 +236,6 @@ export function shut(
 		async (ctx) => (await ctx.get(ProbeAgents, {})).shut({ session, callerKey: callerKey(principal) }, ctx),
 		context,
 	);
-}
-
-/** Whether process `pid` lives. */
-export function alive(pid: number): boolean {
-	try {
-		process.kill(pid, 0);
-		return true;
-	} catch {
-		return false;
-	}
 }
 
 /** Whether `pid` is still running: on POSIX, signal 0 also finds a zombie until its parent reaps it. */

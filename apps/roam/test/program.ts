@@ -1,8 +1,34 @@
-// A program's round trip for the machine kinds' tests: a shell that prints its folder, reads a line from stdin and
-// answers it with a variable it was given, so one run shows where it ran, that stdin and stdout are piped both ways,
-// that the variables reached it, and its exit code.
+// Test programs: publishing and checking the pid of a command that should still be running, and a machine program's
+// round trip (folder, stdin, stdout, environment and exit code).
 
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import type { MachineProcess, MachineProcessOptions } from "@earendil-works/pi-roam/v1/worker/environments";
+import { eventually } from "./until.ts";
+
+/** Shell code to publish the shell's pid in `path`. A reader must never see the empty file between open and write. */
+export function publishPid(path: string): string {
+	const file = path.replaceAll("'", "'\\''");
+	return `echo $$ > '${file}.tmp' && mv '${file}.tmp' '${file}'`;
+}
+
+/** Waits for the shell to publish its pid and checks it is running before the case asks it to stop. */
+export async function startedPid(path: string): Promise<number> {
+	const pid = Number(await eventually(() => readFile(path, "utf8")));
+	assert.ok(alive(pid), `process ${pid} stopped before the test stopped it`);
+	return pid;
+}
+
+/** Whether process `pid` lives. Signal 0 with pid 0 would find the test's own group, even after the program exited. */
+export function alive(pid: number): boolean {
+	assert.ok(Number.isInteger(pid) && pid > 0, `expected a positive integer pid, got ${pid}`);
+	try {
+		process.kill(pid, 0);
+		return true;
+	} catch {
+		return false;
+	}
+}
 
 /** What the program printed (its folder, then `hi there`) and its exit code. */
 export type Talked = { readonly output: string; readonly code: number };

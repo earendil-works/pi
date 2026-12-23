@@ -43,6 +43,7 @@ import {
 	piEnvDaemons,
 } from "@earendil-works/pi-roam/v1/worker";
 import type { OpenHarness } from "@earendil-works/pi-roam/v1/worker/harness";
+import { alive as processAlive } from "../../../test/program.ts";
 import { type ThisDevicePrograms, thisDevicePrograms } from "../../../test/this-device.ts";
 import { collected, eventually } from "../../../test/until.ts";
 import type { FileServerRun } from "../file-server.ts";
@@ -191,14 +192,7 @@ async function started(): Promise<number[]> {
 
 /** The process ids of the fake servers still running. */
 async function alive(): Promise<number[]> {
-	return (await started()).filter((pid) => {
-		try {
-			process.kill(pid, 0);
-			return true;
-		} catch {
-			return false;
-		}
-	});
+	return (await started()).filter(processAlive);
 }
 
 /** Waits until `count` fake servers run, and answers their ids. */
