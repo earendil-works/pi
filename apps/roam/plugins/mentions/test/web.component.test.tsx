@@ -1,4 +1,4 @@
-// Mentions in the composer on page stand-ins (`mentions-stand-ins.ts`: Anna in the session "Deploy fix" in Team, Leo
+// Mentions in the composer in a page of its own (`mentions-page.tsx`: Anna in the session "Deploy fix" in Team, Leo
 // beside her, a card in Team, the mention probes): a picked mention goes out as its part, a hand-typed `@Leo` as words;
 // the composer marks a mention the agent can't read once the check answered, and a check that goes clears the marks; a
 // restored draft is checked again when its `check` comes or changes, with no focus or edit; at most `MENTIONS_MAX`
@@ -16,19 +16,19 @@
 // left the list and comes back joins below the ones shown. Enter on the list (it waits on a stale list and picks the
 // answer's first item) is the browser's. In a browser (`web.test.ts`): the sent message's chips in
 // the transcript and what they open, one desktop run each of the cases the real editor's picks and edits need, Escape
-// on the list (the list takes keys only while its anchor is in view, which jsdom, laying nothing out, never says), and
-// a page facet reloaded with the composer open.
+// on the list, and a page facet reloaded with the composer open.
+// roam-test: plugins test/plugins/mention-probe test/plugins/mention-kind
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { describe, it } from "node:test";
+import type { PersonId } from "@earendil-works/pi-roam/v1";
 import type { SendPart } from "@earendil-works/pi-roam/v1/sessions";
 import { DESKTOP, PHONE, type Viewport } from "@earendil-works/pi-roam/v1/testing";
-import { insertText, type PageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import type { ComponentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { Composer, type ComposerProps } from "@earendil-works/pi-roam/v1/web/transcript";
 import { waitFor } from "@testing-library/dom";
 import { useState } from "react";
-import { DRAFT, LEO, mentionsStandIns, storedDraft, WHERE } from "../../../test/mentions-stand-ins.ts";
+import { field, mentionsPage, pick, write as type } from "../../../test/mentions-page.tsx";
 import { PlanMention } from "../../../test/plugins/mention-probe/contract.ts";
 import { MENTIONS_MAX, PartyMention } from "../contract.ts";
 
@@ -36,7 +36,7 @@ import { MENTIONS_MAX, PartyMention } from "../contract.ts";
 type Sent = { readonly parts: readonly SendPart[]; readonly answer: (refused: boolean) => void };
 
 /** The case's page, and every send the composer made, in order. */
-type Opened = { readonly page: PageStandIns; readonly sent: Sent[] };
+type Opened = { readonly page: ComponentPage; readonly sent: Sent[]; readonly leo: PersonId };
 
 /** How the composer's `check` answers: the secret plan unavailable, every other mention readable. */
 const answering: NonNullable<ComposerProps["check"]> = async (mentions) =>
@@ -50,19 +50,6 @@ function stuck(asked: { count: number }): NonNullable<ComposerProps["check"]> {
 	};
 }
 
-let opened: Opened | undefined;
-
-afterEach(async () => {
-	const page = opened?.page;
-	opened = undefined;
-	if (page === undefined) return;
-	try {
-		assert.deepEqual(page.errors, []);
-	} finally {
-		await page.close(context);
-	}
-});
-
 /**
  * Opens the session's composer at `viewport`, its draft stored as `draft` when given (drawn before the check comes,
  * unless the composer drops it: `dropped`), its sends kept in `sent` and answered by the test, checked by `check`
@@ -72,13 +59,8 @@ async function open(
 	viewport: Viewport,
 	options: { readonly draft?: unknown; readonly dropped?: true; readonly check?: ComposerProps["check"] } = {},
 ): Promise<Opened & { readonly setCheck: (check: ComposerProps["check"]) => void }> {
-	const page = await mentionsStandIns(viewport, context, {
-		storage: options.draft === undefined ? {} : storedDraft(DRAFT, options.draft),
-	});
+	const { page, where, draft, leo } = await mentionsPage({ viewport, stored: options.draft });
 	const sent: Sent[] = [];
-	// Given to the teardown at once, before anything that may fail (a first render throwing, a wait timing out): the page
-	// and its recorders are closed whatever happens next.
-	opened = { page, sent };
 	const set: { check?: (check: ComposerProps["check"]) => void } = {};
 	// The check comes after the composer drew its draft, as a session's composer gets it once the session's worker is
 	// held (`session-composer.tsx`): the draft's chips are asked about when it comes, not as they are drawn.
@@ -87,8 +69,8 @@ async function open(
 		set.check = (next) => setCheck({ check: next });
 		return (
 			<Composer
-				where={WHERE}
-				draft={DRAFT}
+				where={where}
+				draft={draft}
 				check={check.check}
 				send={(parts) =>
 					new Promise((resolve, reject) =>
@@ -103,26 +85,7 @@ async function open(
 	if (options.draft !== undefined && options.dropped === undefined)
 		await waitFor(() => assert.notEqual(field().textContent, "", "the draft drawn"));
 	set.check?.("check" in options ? options.check : answering);
-	return { page, sent, setCheck: (check) => set.check?.(check) };
-}
-
-/** The composer's field. */
-const field = () => document.querySelector<HTMLElement>("[data-message]")!;
-
-/**
- * Writes `text` into the field at its caret in one input (focusing it first if it isn't), as the browser cases'
- * `type` and `Input.insertText` do: no key events, so no list answers a prefix of it on the way.
- */
-async function type(page: PageStandIns, text: string): Promise<void> {
-	if (document.activeElement !== field()) await page.user.click(field());
-	insertText(field(), text);
-}
-
-/** Picks suggestion `label` once the list answers the current query. */
-async function pick(page: PageStandIns, label: string): Promise<void> {
-	const item = `[data-suggestions]:not([data-stale]) [data-suggestion=${JSON.stringify(label)}]`;
-	await waitFor(() => assert.ok(document.querySelector(item) !== null, `${label} offered`));
-	await page.user.click(document.querySelector<HTMLElement>(item)!);
+	return { page, sent, leo, setCheck: (check) => set.check?.(check) };
 }
 
 /** Waits until `selector` matches. */
@@ -181,7 +144,7 @@ const sentParts = (sent: readonly Sent[]) =>
 // The runs the browser keeps (`web.test.ts`): one desktop run each; the phone's move here.
 describe("a picked mention and the field's edits (phone)", () => {
 	it("a picked mention is sent as its part; words that read @Leo typed by hand stay words", async () => {
-		const { page, sent } = await open(PHONE);
+		const { page, sent, leo } = await open(PHONE);
 		await type(page, "ask @Le");
 		await pick(page, "Leo");
 		await type(page, "now");
@@ -192,7 +155,7 @@ describe("a picked mention and the field's edits (phone)", () => {
 		await page.user.click(document.querySelector<HTMLElement>("[data-composer-send]")!);
 		await waitFor(() => assert.equal(sent.length, 2));
 		assert.deepEqual(sentParts(sent), [
-			["ask ", { type: PartyMention.name, label: "Leo", subject: { kind: "person", person: LEO } }, " now"],
+			["ask ", { type: PartyMention.name, label: "Leo", subject: { kind: "person", person: leo } }, " now"],
 			["@Leo by hand"],
 		]);
 	});
@@ -247,14 +210,14 @@ describe("a picked mention and the field's edits (phone)", () => {
 	});
 
 	it("a refused send comes back with its chips", async () => {
-		const { page, sent } = await open(PHONE);
+		const { page, sent, leo } = await open(PHONE);
 		await type(page, "@Le");
 		await pick(page, "Leo");
 		await type(page, "look");
 		await page.user.click(document.querySelector<HTMLElement>("[data-composer-send]")!);
 		await waitFor(() => assert.equal(sent.length, 1));
 		assert.deepEqual(sentParts(sent), [
-			[{ type: PartyMention.name, label: "Leo", subject: { kind: "person", person: LEO } }, " look"],
+			[{ type: PartyMention.name, label: "Leo", subject: { kind: "person", person: leo } }, " look"],
 		]);
 		await waitFor(() =>
 			assert.ok(document.querySelector('[data-message] [data-mention-type="pi.mentions.party"]') === null),
