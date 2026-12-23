@@ -133,8 +133,8 @@ export type WorkerRuntime = {
 	 */
 	readonly images: ImageProcessor;
 	/**
-	 * Where code mode's scripts run: `worker`, the entry each script's worker thread starts from (the release's
-	 * `codemode-worker.js`, bundled beside the worker's own; `undefined` from source: pi-codemode's own worker file).
+	 * Where code mode's scripts run: `worker`, the entry each script's worker thread starts from (`undefined`:
+	 * pi-codemode's own worker file).
 	 */
 	readonly codemode: { readonly worker: URL | undefined };
 	/**

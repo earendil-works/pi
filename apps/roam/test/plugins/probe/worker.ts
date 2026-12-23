@@ -92,7 +92,8 @@ export default defineFacet((host) => {
 			compileCache: async () => {
 				const print = 'process.stdout.write(process.env.NODE_COMPILE_CACHE ?? "")';
 				const { stdout } = await promisify(execFile)(process.execPath, ["-e", print]);
-				return { worker: getCompileCacheDir() ?? "", command: stdout };
+				const scripts = decodeURIComponent(runtime.value.codemode.worker?.href ?? "");
+				return { worker: getCompileCacheDir() ?? "", command: stdout, scripts };
 			},
 			lateLoads: async () => ({
 				oauth: await oauthAsks(await loadProvider("anthropic")),

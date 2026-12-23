@@ -4,8 +4,8 @@
 // host, then its store (which settles the queued commits), and exits non-zero when a close failed or took over 3 s.
 // Its reporter drops what concerns the plugins excluded on purpose (`aboutExcluded`), as the runner last told them.
 
-import { flushCompileCache } from "node:module";
-import { join } from "node:path";
+import { flushCompileCache, getCompileCacheDir } from "node:module";
+import { dirname, join } from "node:path";
 import {
 	createHost,
 	defineFacet,
@@ -184,10 +184,23 @@ function runWorker(): void {
 }
 
 /**
- * The entry of code mode's script threads: in the release the bundle beside this one (`codemode-worker.ts`); from
- * source pi-codemode's own worker file (`undefined`), which it finds next to its module.
+ * The entry of code mode's script threads: `codemode-worker.ts`, in the release the bundle beside this one, its code
+ * from the compile cache in `folder`, if any (a script takes about 20 ms with it, 40 without). A thread finds the cache
+ * by itself through `NODE_COMPILE_CACHE` alone, which the worker took out of its environment, so it starts from a line
+ * that turns it on and only then loads the entry. JavaScript, since the cache isn't on yet for it: Node would strip a
+ * file's types anew in each thread.
  */
-const CODEMODE_WORKER = import.meta.url.endsWith(".ts") ? undefined : new URL("./codemode-worker.js", import.meta.url);
+export function codemodeWorker(folder: string | undefined): URL {
+	const entry = new URL(
+		import.meta.url.endsWith(".ts") ? "./codemode-worker.ts" : "./codemode-worker.js",
+		import.meta.url,
+	);
+	if (folder === undefined) return entry;
+	const code = `import { enableCompileCache } from "node:module";
+enableCompileCache(${JSON.stringify(folder)});
+await import(${JSON.stringify(entry.href)});`;
+	return new URL(`data:text/javascript,${encodeURIComponent(code)}`);
+}
 
 /**
  * Opens the session's store (its lock is held) and host, connected to the server over `parent`; `close` is what
@@ -220,6 +233,8 @@ async function open(
 	// Defined: the worker runs with `--expose-gc` (`WORKER_V8_FLAGS`).
 	const gc = globalThis.gc!;
 	const images = await createNodePiImages({ worker: false, onDropped: () => gc() });
+	// Node keeps each of its versions a folder in the one it was given.
+	const cache = getCompileCacheDir();
 	return workerRuntime({
 		session: message.session,
 		host,
@@ -227,7 +242,7 @@ async function open(
 		dir: message.dir,
 		idleMs: message.idleMs,
 		images,
-		codemode: { worker: CODEMODE_WORKER },
+		codemode: { worker: codemodeWorker(cache === undefined ? undefined : dirname(cache)) },
 		close,
 	});
 }

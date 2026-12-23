@@ -14,12 +14,10 @@
 
 import assert from "node:assert/strict";
 import diagnostics from "node:diagnostics_channel";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { getCompileCacheDir } from "node:module";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { afterEach, describe, it } from "node:test";
-import { pathToFileURL } from "node:url";
 import type { Worker } from "node:worker_threads";
 import { defineSignal, MemoryStorage, type Storage } from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
@@ -800,36 +798,3 @@ function waitForHarness(w: HarnessWorld, before: OpenHarness): Promise<OpenHarne
 		(after) => after !== before,
 	);
 }
-
-describe("a script's thread", () => {
-	it("compiles from the worker's cache, though nothing else the worker starts is told of it", async (t) => {
-		// As in a worker, which took the variable out of its environment.
-		const folder = process.env.NODE_COMPILE_CACHE;
-		assert.ok(
-			folder !== undefined && getCompileCacheDir() !== undefined,
-			"the test runner gives this process a cache",
-		);
-		delete process.env.NODE_COMPILE_CACHE;
-		const dir = await mkdtemp(join(tmpdir(), "pi-roam-script-cache-"));
-		t.after(async () => {
-			process.env.NODE_COMPILE_CACHE = folder;
-			await rm(dir, { recursive: true, force: true });
-		});
-		// The thread's entry, which first says where its compiled code is.
-		const said = join(dir, "said");
-		const entry = join(dir, "entry.mjs");
-		await writeFile(
-			entry,
-			`import { writeFileSync } from "node:fs";
-import { getCompileCacheDir } from "node:module";
-writeFileSync(${JSON.stringify(said)}, getCompileCacheDir() ?? "no cache");
-await import(${JSON.stringify(import.meta.resolve("@earendil-works/pi-codemode/worker"))});
-`,
-		);
-		const result = await workerSandbox({ worker: pathToFileURL(entry) }).execute("return 1 + 1");
-		assert.deepEqual(result.ok && result.value, 2);
-		// The folder of a V8 with the thread's flags, which a test before may have changed, in the same one.
-		assert.equal(dirname(await readFile(said, "utf8")), folder, "the thread uses the worker's cache");
-		assert.equal(process.env.NODE_COMPILE_CACHE, undefined, "nothing of it is left in the environment");
-	});
-});
