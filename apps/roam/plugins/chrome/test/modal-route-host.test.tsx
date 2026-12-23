@@ -119,6 +119,8 @@ describe("the modal route host", () => {
 		assert.ok(document.querySelector("[data-app] [data-items]") !== null, "the page under it");
 		await page.user.click(document.querySelector<HTMLElement>("[data-probe-close]")!);
 		await gone("[data-probe]");
+		// Effects may still commit after what the DOM shows.
+		await page.loaded();
 		assert.equal(here(), app, "back to the page under it");
 		for (const name of ["KindApp", "AppProbe", "Items"])
 			assert.deepEqual(page.rendered(name), [], `${name} rendered nothing`);

@@ -2972,7 +2972,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/html-widgets/widget-frame.tsx",
 		find: 'if (answer.kind === "failed") return <ErrorLine text={answer.error} />;',
 		replace: 'if (answer.kind === "failed") return null;',
-		tests: ["plugins/html-widgets/test/widget-view.stand-ins.test.tsx"],
+		tests: ["plugins/html-widgets/test/widget-view.component.test.tsx"],
 		fails: "the refusal's words",
 	},
 	{
@@ -2980,7 +2980,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/html-widgets/widget-frame.tsx",
 		find: "const answer = loaded?.request === request ? loaded.answer : undefined;",
 		replace: "const answer = loaded?.answer;",
-		tests: ["plugins/html-widgets/test/widget-view.stand-ins.test.tsx"],
+		tests: ["plugins/html-widgets/test/widget-view.component.test.tsx"],
 		fails: "no frame of version 1 under version 2's label",
 	},
 	{

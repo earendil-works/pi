@@ -2,8 +2,7 @@
 // component tests look for.
 
 import { BACKGROUND_CONTEXT as context, epochOf, type SessionId } from "@earendil-works/pi-roam/v1";
-import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { caseServer } from "../../../test/case-server.ts";
+import { caseServer, ids } from "@earendil-works/pi-roam/v1/testing";
 import { SearchIndex } from "../own.server.ts";
 
 /** Indexes `messages` of `session`'s conversation `conversation`, a person's, undated, by their entries in order. */

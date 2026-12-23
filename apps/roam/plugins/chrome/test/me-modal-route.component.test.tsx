@@ -33,6 +33,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
 	bool,
+	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	PAGE_SIGN_IN_STORAGE,
 	Person,
@@ -42,6 +43,7 @@ import {
 	SIGN_OUT_PATH,
 	type SignInId,
 	Translations,
+	until,
 } from "@earendil-works/pi-roam/v1";
 import { MySignIns } from "@earendil-works/pi-roam/v1/sign-in";
 import { DESKTOP, PHONE, type Viewport } from "@earendil-works/pi-roam/v1/testing";
@@ -594,10 +596,18 @@ describe("the person's own sign-ins in their modal route", () => {
 
 	it("lists this browser first under its heading, then the others in the server's order, each one's facts in its row", async () => {
 		const {
+			page,
 			own,
 			others: [unnamed, safari],
 		} = await opened(at("sign-ins"), { others: [UNNAMED, SAFARI] });
 		await present(rowOf(unnamed!));
+		// The server lists the latest used first: this browser, signed in before the others, is its last.
+		const mine = await page.host.get(MySignIns, {}, context);
+		const { rows } = await until(mine.list, ({ rows }) => rows.length === 3, context);
+		assert.deepEqual(
+			rows.map(({ signIn }) => signIn),
+			[safari, unnamed, own],
+		);
 		assert.deepEqual(signInGroups(), [
 			["here", "This browser", [own]],
 			["others", "Other sign-ins", [safari!, unnamed!]],
