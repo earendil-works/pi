@@ -84,17 +84,20 @@ const SHOWN: Readonly<Record<string, readonly [what: string, printed: readonly R
 			/left behind: caseServer: the case "green leaves work in the test process" has ended/,
 			/left on (\d+)[\s\S]*left on (?!\1)\d+/,
 			/taken (\d+)[\s\S]*next \1\b/,
-			/a new server: it gave out a token/,
-			/a new server: its case's code was still at work on it/,
-			/a new server: its case has a device policy/,
+			/a new server after \S+ > green gives a token out: it gave out a token/,
+			/a new server after \S+ > green leaves work on the server: its case's code was still at work on it/,
+			/a new server after \S+ > green has a device policy: its case has a device policy/,
 		],
 	],
 	"misreported.tsx": ["is no pass where its page answers for another case, or for none", [/the page ran .* for /]],
 	"given-up.tsx": ["counts a limit from its page being open", [/took over 400 ms: it hangs in/]],
-	"stateful.tsx": ["is of a server of its own where its plugin keeps state", [/a new server: base-probe keeps state/]],
+	"stateful.tsx": [
+		"is of a server of its own where its plugin keeps state",
+		[/a new server after .*: base-probe keeps state/],
+	],
 	"own-server.tsx": [
 		"is of a server of its own where its file asks for one",
-		[/own server (\d+)[\s\S]*a new server: what a first start does[\s\S]*own server (?!\1)\d+/],
+		[/own server (\d+)[\s\S]*a new server after .*: what a first start does[\s\S]*own server (?!\1)\d+/],
 	],
 	"set-up-kept.tsx": [
 		"has what its server was set up with, put back after each case",
@@ -214,8 +217,11 @@ describe("a component test's failures", { skip: BROWSER_SKIP }, () => {
 		assert.match(hung, /the case took over 2000 ms: it hangs in\s+at .*failures\.tsx:61:/);
 		assert.match(hung, /found last: the other greeting\s+actual: \["Hello"\]\s+expected: \["Goodbye"\]/);
 		assert.match(hung, /and shows: Hello/);
-		assert.match(report, /a new server: its case failed/);
-		assert.match(report, /a new server: it still has pi\.preferences\.store/);
+		assert.match(report, /a new server after \S+ > fails an assertion: its case failed/);
+		assert.match(
+			report,
+			/a new server after \S+ > leaves a row nothing takes back: it still has pi\.preferences\.store/,
+		);
 		assert.match(report, /printed by the page/);
 	});
 });
