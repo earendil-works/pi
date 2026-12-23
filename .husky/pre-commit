@@ -3,6 +3,16 @@
 # Get list of staged files before running check
 STAGED_FILES=$(git diff --cached --name-only)
 
+# The staged files with unstaged changes on top (partly staged), each with its working copy's hash: the check formats
+# files in place, and only a file staged whole may be staged again whole (several sessions share one checkout, and a
+# partly staged file's other hunks are someone else's).
+PARTIAL=""
+for file in $STAGED_FILES; do
+  if [ -f "$file" ] && ! git diff --quiet -- "$file"; then
+    PARTIAL="$PARTIAL $file:$(git hash-object "$file")"
+  fi
+done
+
 node scripts/check-lockfile-commit.mjs
 if [ $? -ne 0 ]; then
   exit 1
@@ -16,11 +26,24 @@ if [ $? -ne 0 ]; then
   exit 1
 fi
 
-# Restage files that were previously staged and may have been modified by formatting
+# Restage the files staged whole that formatting may have changed; a partly staged one the check changed stops the commit
+FAILED=""
 for file in $STAGED_FILES; do
-  if [ -f "$file" ]; then
-    git add "$file"
+  [ -f "$file" ] || continue
+  case " $PARTIAL " in
+    *" $file:"*) ;;
+    *) git add "$file" ;;
+  esac
+done
+for entry in $PARTIAL; do
+  file=${entry%:*}
+  if [ "$(git hash-object "$file")" != "${entry##*:}" ]; then
+    echo "❌ The check reformatted $file, which is only partly staged: stage its formatting yourself (git add -p $file) and commit again."
+    FAILED=1
   fi
 done
+if [ -n "$FAILED" ]; then
+  exit 1
+fi
 
 echo "✅ All pre-commit checks passed!"
