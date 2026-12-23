@@ -8,7 +8,7 @@
 // mounted, so a root that stops rendering while open leaves no overlay behind. A popup no wrapper draws (Elanor's own
 // menu) is an overlay while open. Browser only.
 
-import { useLayoutEffect, useMemo, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useState } from "react";
 import { type Overlay, openOverlay, scopesOf } from "./scope-walk.ts";
 
 /** The key of a popup's link to its overlay on its answer. */
@@ -20,7 +20,8 @@ export const POPUP_LINK: unique symbol = Symbol("pi.popup-link");
  */
 export type Popup = {
 	readonly open: boolean;
-	readonly onOpenChange: (open: boolean) => void;
+	/** Pass the root's event details along: Base UI may deliver the press a frame later, after Back. */
+	readonly onOpenChange: (open: boolean, details?: { readonly event: Event }) => void;
 	readonly [POPUP_LINK]?: PopupLink;
 };
 
@@ -38,16 +39,26 @@ export type PopupLink = {
 
 /** A menu's open state, spread on its root: the menu closes when the page traverses (Back, Forward). */
 export function usePopup(): Popup {
-	const [open, setOpen] = useState(false);
+	const scopes = scopesOf(window);
+	const [entry, setEntry] = useState<number>();
+	const open = entry === scopes.traversed;
 	const [link] = useState(newLink);
+	const onOpenChange = useCallback<Popup["onOpenChange"]>(
+		(next, details) => {
+			if (next && details && details.event.timeStamp < scopes.traversed) return;
+			setEntry(next ? scopes.traversed : undefined);
+		},
+		[scopes],
+	);
 	// With the commit that draws it, not in an effect after it: a Back in between would leave the popup open.
 	useLayoutEffect(() => {
 		if (!open) return;
 		// Every traversal fires `popstate` (WebKit's Back in a cross-origin frame fires nothing else).
-		const popped = () => setOpen(false);
+		const popped = () => setEntry(undefined);
+		if (entry !== scopes.traversed) return popped(); // Traversed between render and commit.
 		window.addEventListener("popstate", popped);
 		return () => window.removeEventListener("popstate", popped);
-	}, [open]);
+	}, [open, entry, scopes]);
 	useLayoutEffect(() => {
 		link.open = open;
 		synced(link);
@@ -56,7 +67,7 @@ export function usePopup(): Popup {
 			synced(link);
 		};
 	}, [open, link]);
-	return useMemo(() => ({ open, onOpenChange: setOpen, [POPUP_LINK]: link }), [open, link]);
+	return useMemo(() => ({ open, onOpenChange, [POPUP_LINK]: link }), [open, onOpenChange, link]);
 }
 
 /** A closed popup's link. */

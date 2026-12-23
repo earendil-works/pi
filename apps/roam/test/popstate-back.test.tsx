@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
-import { navigate, type Sheet, usePopup, useSheet } from "@earendil-works/pi-roam/v1/web";
+import { navigate, Popover, type Sheet, usePopup, useSheet } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { useEffect } from "react";
 import { useAddress } from "../src/api/v1/web/route.ts";
@@ -90,6 +90,45 @@ describe("Back told by popstate alone (page audit round 2, host bridge P1)", () 
 			page.back("popstate");
 			page.forward();
 			assert.equal(got.sheet!.isOpen("s"), false, "no stack after the Forward");
+		} finally {
+			await page.close(context);
+		}
+	});
+
+	it("doesn't tell even the caller's own callback of a press delivered after Back", async () => {
+		const page = await pageStandIns({}, context);
+		try {
+			const changes: boolean[] = [];
+			page.render(
+				<Popover.Root popup={{ open: false, onOpenChange: (open) => changes.push(open) }}>
+					<Popover.Trigger data-trigger>open</Popover.Trigger>
+				</Popover.Root>,
+			);
+			navigate("/w/pi/other");
+			const press = new window.MouseEvent("click", { bubbles: true });
+			await waitFor(() => assert.ok(document.querySelector("[data-trigger]")));
+			const trigger = document.querySelector<HTMLButtonElement>("[data-trigger]")!;
+			// jsdom stamps events in whole milliseconds. Back must be strictly later.
+			await waitFor(() => assert.ok(new window.Event("popstate").timeStamp > press.timeStamp));
+			page.back("popstate");
+			trigger.dispatchEvent(press);
+			assert.deepEqual(changes, [], "the old press");
+			trigger.click();
+			assert.deepEqual(changes, [true], "a fresh press");
+		} finally {
+			await page.close(context);
+		}
+	});
+
+	it("cancels a menu asked for before Back but not drawn yet", async () => {
+		const { page, got } = await probe();
+		try {
+			navigate("/w/pi/other");
+			await waitFor(() => assert.equal(shown("address"), "/w/pi/other"));
+			got.openMenu!();
+			page.back("popstate");
+			await waitFor(() => assert.equal(shown("address"), "/"));
+			assert.equal(shown("menu"), null, "no menu on the entry Back landed on");
 		} finally {
 			await page.close(context);
 		}

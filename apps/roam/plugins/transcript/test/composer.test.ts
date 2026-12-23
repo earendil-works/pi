@@ -838,7 +838,7 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 					} else {
 						await b.click(action);
 					}
-					await w.world.shows(list);
+					await w.world.shows(`${list}[data-open]`);
 					await b.wait(`document.querySelector(${JSON.stringify(list)}).contains(document.activeElement)`);
 					assert.equal(
 						await b.evaluate(`document.activeElement.closest("input, textarea, [contenteditable]") !== null`),
@@ -1121,7 +1121,23 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				const b = w.world.page.browser;
 				await b.wait(`document.querySelector("[data-composer-footer] [data-providers-model-trigger]") !== null`);
 				try {
-					await b.click("[data-composer-footer] [data-providers-model-trigger]");
+					const trigger = "[data-composer-footer] [data-providers-model-trigger]";
+					await b.click(trigger);
+					// Hold the next frame from the pick: the list is still mounted for its exit when the person
+					// presses again. Base UI opens it on that frame, which can come after Back.
+					await w.world.shows("[data-providers-models][data-open]");
+					await b.evaluate(`window.addEventListener("pointerdown", () => {
+						const request = window.requestAnimationFrame, cancel = window.cancelAnimationFrame;
+						const held = new Map();
+						let id = 0;
+						window.requestAnimationFrame = (fn) => { held.set(--id, fn); return id; };
+						window.cancelAnimationFrame = (id) => { if (!held.delete(id)) cancel(id); };
+						window.addEventListener("popstate", () => {
+							window.requestAnimationFrame = request;
+							window.cancelAnimationFrame = cancel;
+							for (const fn of held.values()) request(fn);
+						}, { once: true });
+					}, { capture: true, once: true })`);
 					await b.click('[data-providers-models] [data-providers-model="faux-1"]');
 					await b.wait(
 						`document.querySelector("[data-composer-footer] [data-providers-model-trigger]").textContent.includes("faux-1")`,
@@ -1133,8 +1149,24 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 					);
 					assert.equal(focused, !look.viewport.phone, "the focus after a pick");
 					await b.evaluate(`history.pushState(null, "", "#elsewhere")`);
-					await b.click("[data-composer-footer] [data-providers-model-trigger]");
-					await w.world.shows("[data-providers-models]");
+					await b.click(trigger);
+					assert.equal(
+						await b.evaluate(`document.querySelector("[data-providers-models][data-closed]") !== null`),
+						true,
+					);
+					await b.back();
+					await b.wait(`location.hash === ""`);
+					await frames(b, 2);
+					assert.equal(
+						await b.evaluate(`document.querySelector('${trigger}').getAttribute("aria-expanded")`),
+						"false",
+						"no late open after Back",
+					);
+					await b.wait(`document.querySelector("[data-providers-models]") === null`);
+					// A fresh press after Back opens the list. Only the open list counts, not one still closing.
+					await b.evaluate(`history.pushState(null, "", "#elsewhere")`);
+					await b.click(trigger);
+					await w.world.shows("[data-providers-models][data-open]");
 					await b.back();
 					// The popover closes as the page goes back.
 					await b.wait(`location.hash === ""`);
