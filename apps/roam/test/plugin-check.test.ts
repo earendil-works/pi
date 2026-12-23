@@ -26,6 +26,9 @@ function plugin(name = "acme.polls", title = "Polls"): Record<string, string> {
 		"package.json": JSON.stringify({
 			name: "acme-polls",
 			version: "1.0.0",
+			description: "Polls and votes.",
+			keywords: ["pi-roam-plugin"],
+			license: "MIT",
 			type: "module",
 			exports: { "./contract": "./contract.ts" },
 			peerDependencies: { "@earendil-works/pi-roam": "^1.12.0" },
@@ -138,6 +141,35 @@ describe("pi-roam plugin check", () => {
 			assert.equal(found.length, 1, found.join("\n"));
 			assert.match(found[0]!, finding);
 		}
+	});
+
+	it("the metadata npm finds and shows: the pi-roam-plugin keyword, a license, the manifest's description", async (t) => {
+		assert.deepEqual(
+			await check(
+				t,
+				withPackage(plugin(), (pkg) => delete pkg.keywords),
+			),
+			['warning package.json: keywords has no "pi-roam-plugin": npm\'s search finds Pi Roam plugins by it'],
+		);
+		const otherKeywords = withPackage(plugin(), (pkg) => {
+			pkg.keywords = ["polls"];
+		});
+		assert.deepEqual(await check(t, otherKeywords), [
+			'warning package.json: keywords has no "pi-roam-plugin": npm\'s search finds Pi Roam plugins by it',
+		]);
+		assert.deepEqual(
+			await check(
+				t,
+				withPackage(plugin(), (pkg) => delete pkg.license),
+			),
+			['warning package.json: no "license": npm shows it, and nobody may reuse the code without one ("MIT")'],
+		);
+		const otherDescription = withPackage(plugin(), (pkg) => {
+			pkg.description = "Votes.";
+		});
+		assert.deepEqual(await check(t, otherDescription), [
+			"warning package.json: description is not plugin.json's: make them one (npm shows package.json's)",
+		]);
 	});
 
 	it("exports: a target naming no file, an own file exposed through a pattern, an unexported contract, one it can't resolve", async (t) => {

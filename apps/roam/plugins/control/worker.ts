@@ -501,7 +501,9 @@ function newTool(session: SessionId) {
 		name: NEW_TOOL,
 		description:
 			"Creates a new Pi Roam plugin in a new folder on the server's machine and installs it as a plugin source: " +
-			"plugin.json, a starter counter kind with a view and two tests, README, CHANGELOG, tsconfig and Biome config. " +
+			"plugin.json, a starter counter kind with a view and two tests, README, CHANGELOG, tsconfig and Biome config, " +
+			"and package.json with the npm metadata people find it by (description, keyword pi-roam-plugin, license MIT; " +
+			"add repository once it has a remote, never make one up). " +
 			'Read the guide first: pi__docs__tools__read({ doc: "pi:writing-plugins" }) (or the file docs/writing-plugins.md in ' +
 			"Pi Roam's folder). Then in a shell there: npm install --ignore-scripts, npm run format, npm run check, npm test, " +
 			"npm run test:page. " +

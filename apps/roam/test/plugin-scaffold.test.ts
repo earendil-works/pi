@@ -135,12 +135,16 @@ describe("the files", () => {
 		assert.match(nested.get("test/counter-view.test.tsx")!, /name: "acme\.counter\.rc-counter", facet/);
 	});
 
-	it("package.json: peer ^version, dev dependency exact, the tool pins; a release's tarballs and overrides as they are", async () => {
+	it("package.json: the manifest's description, the pi-roam-plugin keyword, MIT; peer ^version, dev dependency exact, the tool pins; a release's tarballs and overrides as they are", async () => {
 		const texts = await recipe();
 		const published = JSON.parse(
 			repositoryFiles({ name: "acme.reading-list", title: "R", description: "D" }, ROAM, texts).get("package.json")!,
 		);
 		assert.equal(published.name, "acme-reading-list");
+		assert.equal(published.description, "D");
+		assert.deepEqual(published.keywords, ["pi-roam-plugin"]);
+		assert.equal(published.license, "MIT");
+		assert.equal(published.repository, undefined);
 		assert.equal(published.type, "module");
 		assert.deepEqual(published.peerDependencies, { "@earendil-works/pi-roam": "^1.12.0" });
 		assert.equal(published.devDependencies["@earendil-works/pi-roam"], "1.12.0");

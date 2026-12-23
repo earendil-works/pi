@@ -15,7 +15,8 @@ source; with no Pi running the command makes it and says to `pi-roam plugin inst
 
 ```text
 reading-list/
-  package.json      type module; @earendil-works/pi-roam as peer (^ the running version) and dev dependency; the scripts
+  package.json      description, keyword pi-roam-plugin, MIT; type module; @earendil-works/pi-roam as peer (^ the
+                    running version) and dev dependency; the scripts
   plugin.json       name, version 0.1.0, title, description: the manifest (pi:plugins §1 "The manifest")
   plugin.ts         export const readingListPlugin = plugin("acme.reading-list"): the maker of every name
   messages.ts       the texts people read, in English and German
@@ -125,6 +126,13 @@ store: `pi:data` (`docs/data.md`) and the recipe "I want to change a kind after 
 - The manifest's `version` equals `package.json`'s; `CHANGELOG.md` gets a `## [<version>]` heading per release (the
   Plugins page shows the newer entries as "What's new").
 - Change the npm `name` (a scope, `@acme/reading-list`) before the first publish: it plays no role in Pi Roam.
+- The metadata people find the plugin by, which `new` fills in and `pi-roam plugin check` warns about: `description`
+  (the manifest's), `keywords` with `pi-roam-plugin` (npm's search finds every Pi Roam plugin by
+  `keywords:pi-roam-plugin`) and a `license` (MIT, yours to change). Add `"repository"` (`"github:acme/reading-list"`)
+  once the repository has a remote: `new` can't know it, and the check never asks for it. Leave out `"private": true`:
+  npm refuses to publish such a package.
+- On GitHub, give the repository the topic `pi-roam-plugin` (`gh repo edit --add-topic pi-roam-plugin`): GitHub's
+  search finds plugins by `topic:pi-roam-plugin`. A topic is the repository's setting, not a file's.
 - Elsewhere: `pi-roam plugin install npm:<name>`, or **Add plugin** on the Plugins page. A pinned source
   (`npm:<name>@1.2.0`, a git tag or commit) pins your package only: its dependencies install by their ranges at each
   install (no lockfile goes with it), so pin those exactly where a newer one must not come in.

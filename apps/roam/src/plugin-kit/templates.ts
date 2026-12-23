@@ -64,7 +64,7 @@ export function repositoryFiles(
 		["README.md", readme(names)],
 		["biome.json", '{ "root": true, "extends": ["@earendil-works/pi-roam/biome.plugin.json"] }\n'],
 		["messages.ts", messages(maker)],
-		["package.json", packageJson(names.name, roam)],
+		["package.json", packageJson(names, roam)],
 		["plugin.json", manifest(names)],
 		["plugin.ts", pluginTs(names.name, maker)],
 		["tsconfig.json", TSCONFIG],
@@ -198,14 +198,26 @@ const SCRIPTS = {
 };
 
 /**
- * `package.json`: the plugin's name with `.` as `-` (the author scopes it before publishing), its contract exported,
- * `@earendil-works/pi-roam` a peer (`^` its version: `/v1` changes only by a `/v2`) and an exact dev dependency (a
- * release's tarball with its workspace packages as `overrides`), the tools Pi Roam is checked with.
+ * The npm keyword (and GitHub topic) that marks a package as a Pi Roam plugin: npm's search finds every one by
+ * `keywords:pi-roam-plugin`, GitHub's by `topic:pi-roam-plugin`. Its own, never the coding agent's `pi-package`: that
+ * gallery would offer a Roam plugin to the coding agent, which can't load it.
  */
-function packageJson(name: string, roam: PiRoamSource): string {
+export const PI_ROAM_KEYWORD = "pi-roam-plugin";
+
+/**
+ * `package.json`: the plugin's name with `.` as `-` (the author scopes it before publishing), the manifest's
+ * description, the keyword npm finds it by and a license (MIT, the author's to change), its contract exported,
+ * `@earendil-works/pi-roam` a peer (`^` its version: `/v1` changes only by a `/v2`) and an exact dev dependency (a
+ * release's tarball with its workspace packages as `overrides`), the tools Pi Roam is checked with. No `repository`:
+ * the new folder has no remote yet (step 8 of writing-plugins.md says to add it).
+ */
+function packageJson({ name, description }: NewPluginNames, roam: PiRoamSource): string {
 	const fields = {
 		name: name.replaceAll(".", "-"),
 		version: "0.1.0",
+		description,
+		keywords: [PI_ROAM_KEYWORD],
+		license: "MIT",
 		type: "module",
 		exports: { "./contract": "./contract.ts" },
 		engines: { node: NODE_ENGINE },

@@ -1,6 +1,11 @@
 {
 	"name": "acme-hello",
 	"version": "0.1.0",
+	"description": "A starter plugin: a counter with a view.",
+	"keywords": [
+		"pi-roam-plugin"
+	],
+	"license": "MIT",
 	"type": "module",
 	"exports": {
 		"./contract": "./contract.ts"
