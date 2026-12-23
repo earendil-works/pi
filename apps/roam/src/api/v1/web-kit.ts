@@ -171,7 +171,15 @@ export {
 } from "./web/key-events.ts";
 export { useModalRouteHref } from "./web/links.ts";
 export type { Pending } from "./web/pending-key.ts";
-export { type AppChoice, closeModalRoute, openModalRoute, pageOf, type Route, useRoute } from "./web/route.ts";
+export {
+	type AppChoice,
+	closeModalRoute,
+	mayTakeFocus,
+	openModalRoute,
+	pageOf,
+	type Route,
+	useRoute,
+} from "./web/route.ts";
 export {
 	commandsAt,
 	type HandledCommand,

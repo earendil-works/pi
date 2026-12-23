@@ -403,6 +403,22 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "a memo keyed on useSheet reads its sheet open",
 	},
 	{
+		rule: "a key after arrival keeps the focus with the reader",
+		file: "src/api/v1/web/route.ts",
+		find: 'page.addEventListener("keydown", pressed, true);',
+		replace: "",
+		tests: ["test/route.stand-ins.test.tsx"],
+		fails: "a key after arrival keeps the focus with the reader",
+	},
+	{
+		rule: "a press before the composer arrives keeps the focus with the reader",
+		file: "src/api/v1/web/route.ts",
+		find: 'page.addEventListener("pointerdown", pressed, true);',
+		replace: "",
+		tests: ["plugins/transcript/test/composer.stand-ins.test.tsx"],
+		fails: "the focus stayed where the reader moved it",
+	},
+	{
 		rule: "a correction of the page keeps the modal route as the entry has it",
 		file: "src/api/v1/web/route.ts",
 		find: "correction(withModalRoute(to.page, to.modalRoute ?? addressParts(here).modalRoute), here, state),",
