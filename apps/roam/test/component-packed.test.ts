@@ -13,7 +13,7 @@ import { BROWSER_SKIP } from "@earendil-works/pi-roam/v1/testing";
 import { REPOSITORY } from "../scripts/build-release.ts";
 import { packed } from "./packed.ts";
 
-const COUNTER = join(import.meta.dirname, "in-page-prototype", "counter");
+const COUNTER = join(import.meta.dirname, "component-tests", "counter");
 
 /** Builds a release and runs a process with a server: a minute alone, more under a suite's load. */
 describe("a component test in an author's plugin", { skip: BROWSER_SKIP, timeout: 900_000 }, () => {

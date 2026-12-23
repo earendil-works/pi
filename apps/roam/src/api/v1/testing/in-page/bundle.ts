@@ -117,6 +117,8 @@ async function bundled(
 		tsconfigRaw: "{}",
 		conditions: INSTALLED ? ["module"] : ["source", "module"],
 		sourcemap: "linked",
+		// Places are looked up, the sources are here.
+		sourcesContent: false,
 		keepNames: true,
 		// React's development build: StrictMode replays each mount, and what React warns of is one of the page's errors.
 		define: { "process.env.NODE_ENV": '"development"', "process.env": "{}" },

@@ -2,8 +2,8 @@
 
 import { BACKGROUND_CONTEXT as context, type PersonId, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { testModelProvider } from "@earendil-works/pi-roam/v1/testing";
-import { caseServer } from "../../src/api/v1/testing/in-page/case-server.ts";
-import { homeFolder as folderOf } from "../home-folder.ts";
+import { caseServer } from "../src/api/v1/testing/in-page/case-server.ts";
+import { homeFolder as folderOf } from "./home-folder.ts";
 
 /** A real folder `name` in This device's home. */
 export async function homeFolder(name: string): Promise<string> {

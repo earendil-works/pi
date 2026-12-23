@@ -87,9 +87,16 @@ file except for slow cases and grouped stand-ins. What it does:
   `// roam-test: parts <n>` in a line of its own and makes its cases of `inThisPart(items)` (`test/test-part.ts`): it runs
   as n jobs, side by side or on other shards. No single file may be a run's floor: split one that takes over about two
   minutes (first ask what it does twice).
-- **The page stand-ins grouped:** the `*.test.tsx` files are packed into a few groups, each one process
+- **The page stand-ins grouped:** the other `*.test.tsx` files are packed into a few groups, each one process
   (`scripts/stand-in-group.ts`, a suite per file), so jsdom, React and the register's compiles load once per group instead of once per file
   (the stand-ins took 151 CPU-seconds instead of 569). `--ungrouped` runs each in its own process.
+- **Component tests grouped:** the `*.test.tsx` files that import `/v1/testing/component` ("Component tests in a
+  browser") are browser files: skipped without browser tests asked for, counted against the browser limit. Those with the
+  same test plugins share a process (`scripts/component-group.ts`), so the bundle, the Chromium and the server start
+  once. A process costs about 20 CPU-seconds and 10 s before its first case, a case 0.25 and 0.4 s: 25 files with 175
+  cases took 43 CPU-seconds and 74 s in one process, 83 and 33 in three, 131 and 25 in five. So a group runs for about
+  two minutes (`--component-seconds`), by the files' recorded seconds. A failure names its file and the command that runs
+  its case alone. `--ungrouped` runs each file in its own process.
 - **One build of each facet a run:** every job shares the run's facet build cache (`PI_ROAM_FACET_CACHE`, read by
   `src/api/v1/testing/facet-cache.ts`; Chord's decision "A facet build cache for test harnesses"), a new folder made
   for the run and removed when the runner exits, however it ends (one the caller set is used as it is and kept). A

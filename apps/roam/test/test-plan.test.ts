@@ -1,5 +1,5 @@
 // The test runner's plan (`scripts/test-plan.ts`): the concurrency a machine gets, longest first, the slow cases in a
-// lane of their own, the stand-ins packed into groups; and the runner's facet build cache (`scripts/test.ts`): a folder made for the run and removed
+// lane of their own, the stand-ins and the component tests packed into groups; and the runner's facet build cache (`scripts/test.ts`): a folder made for the run and removed
 // at its end, also when a job fails, its log can't be written or its process can't start; one the caller names kept.
 // Name filters and Node arguments work on either side of a file. A job's complete report survives force exit, even
 // with a large report and a leaked interval.
@@ -22,6 +22,8 @@ import { describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 import {
+	componentJobs,
+	componentSeconds,
 	concurrencyFor,
 	estimated,
 	fileJobs,
@@ -36,6 +38,7 @@ import {
 	TEST_FILES,
 	unitsOf,
 } from "../scripts/test-plan.ts";
+import { isComponentTest } from "../src/api/v1/testing/component-file.ts";
 import { inThisPart } from "./test-part.ts";
 
 const GIB = 1024 ** 3;
@@ -84,8 +87,9 @@ describe("a job's share of the machine", () => {
 describe("a file's estimated seconds", () => {
 	it("grow with its cases, more for browser cases", () => {
 		const source = 'it("a", f);\ntest("b", f);\nit.skip("c", f);\nawait visit("d");';
-		assert.equal(estimated(source, false), 2 + 3 * 0.5);
-		assert.equal(estimated(source, true), 2 + 3 * 4);
+		assert.equal(estimated(source, "plain"), 2 + 3 * 0.5);
+		assert.equal(estimated(source, "browser"), 2 + 3 * 4);
+		assert.equal(estimated(source, "component"), 3 * 0.5);
 	});
 });
 
@@ -125,6 +129,59 @@ describe("the files' jobs", () => {
 			true,
 		);
 		assert.equal(isHeavy("// What it tests.\nconst note = '// roam-test: heavy';"), false);
+	});
+});
+
+describe("the component tests' jobs", () => {
+	const files = Array.from({ length: 9 }, (_, i) => `plugins/p${i}/test/a.test.tsx`);
+	const plugins = (file: string) => (Number(/p(\d)/.exec(file)![1]) % 2 === 0 ? "" : "test/plugins/other");
+
+	it("are of the files that import the component tests' API, whatever the quotes", () => {
+		const api = "@earendil-works/pi-roam/v1/testing/component";
+		for (const line of [
+			`import { componentPage } from "${api}";`,
+			`import { componentPage } from '${api}'`,
+			`import "${api}";`,
+		])
+			assert.equal(isComponentTest(line), true, line);
+		assert.equal(isComponentTest('import { pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";'), false);
+	});
+
+	it("hold every file once, those of the same plugins side by side, each job about as long as another", () => {
+		const jobs = componentJobs(files, () => 30, plugins, 100);
+		assert.deepEqual(jobs.map((job) => job.files.length).sort(), [3, 3, 3]);
+		const order = [...jobs].sort((a, b) => (a.name < b.name ? -1 : 1)).flatMap((job) => job.files);
+		assert.deepEqual([...order].sort(), files);
+		assert.deepEqual(order.map(plugins), [...Array(5).fill(""), ...Array(4).fill("test/plugins/other")]);
+		assert.ok(jobs.every((job) => job.browser === true && job.group === "components"));
+	});
+
+	it("are one for a few files, one a file when asked, none for none", () => {
+		assert.equal(componentJobs(files, () => 3, plugins).length, 1);
+		assert.equal(componentJobs(files, () => 3, plugins, 0).length, 9);
+		assert.deepEqual(
+			componentJobs([], () => 3, plugins),
+			[],
+		);
+	});
+
+	it("say each file's seconds in their log, the process's start shared", () => {
+		const log = [
+			"▶ plugins/a/test/a.test.tsx",
+			"  ✔ a case (900ms)",
+			"✔ plugins/a/test/a.test.tsx (1000ms)",
+			"✖ plugins/b/test/b.test.tsx (3000ms)",
+			"ℹ duration_ms 10000",
+			"✖ failing tests:",
+			"✖ plugins/b/test/b.test.tsx (3000ms)",
+		].join("\n");
+		assert.deepEqual(
+			[...componentSeconds(log)],
+			[
+				["plugins/a/test/a.test.tsx", 4],
+				["plugins/b/test/b.test.tsx", 6],
+			],
+		);
 	});
 });
 
@@ -382,8 +439,8 @@ describe("the stand-ins' groups", () => {
 		assert.deepEqual(
 			jobs.map((job) => [job.files, job.group, job.seconds]),
 			[
-				[["./a.test.tsx"], true, 30],
-				[["./b.test.tsx", "./c.test.tsx", "./d.test.tsx"], true, 25],
+				[["./a.test.tsx"], "stand-ins", 30],
+				[["./b.test.tsx", "./c.test.tsx", "./d.test.tsx"], "stand-ins", 25],
 			],
 		);
 	});

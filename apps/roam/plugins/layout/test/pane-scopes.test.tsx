@@ -7,9 +7,9 @@
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, defineFacet } from "@earendil-works/pi-roam/v1";
+import { defineFacet } from "@earendil-works/pi-roam/v1";
 import { DESKTOP, PHONE } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { type ComponentPage, closePage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { type Command, command, plugin, useCommand, useComponent } from "@earendil-works/pi-roam/v1/web";
 import {
 	CommandScopeProvider,
@@ -136,12 +136,12 @@ function handledFrom(selector: string): readonly string[] {
 }
 
 describe("the panes' command scopes", () => {
-	let page: PageStandIns | undefined;
-	afterEach(() => page?.close(context));
+	let page: ComponentPage | undefined;
+	afterEach(() => closePage());
 
 	for (const viewport of [DESKTOP, PHONE])
 		it(`makes each pane's content a scope named by its pane (${viewport.phone ? "phone" : "desktop"})`, async () => {
-			page = await pageStandIns({ builtIns: ["layout"], viewport }, context);
+			page = await componentPage({ builtIns: ["layout"], viewport });
 			page.render(<Panes />);
 			await waitFor(() =>
 				assert.deepEqual([...handledFrom('[data-pane-content="p2"]')].sort(), [
@@ -154,7 +154,7 @@ describe("the panes' command scopes", () => {
 		});
 
 	it("starts a press on a pane's body itself (a press on a hosted view's plain text focused it) at its view", async () => {
-		page = await pageStandIns({ builtIns: ["layout"], viewport: DESKTOP }, context);
+		page = await componentPage({ builtIns: ["layout"], viewport: DESKTOP });
 		page.render(<Panes content={(pane) => <HostedContent pane={pane} />} />);
 		const body = '[data-pane-body][data-pane="p1"]';
 		// Once p1's view and its handlers are mounted (read from inside the view).
@@ -174,7 +174,7 @@ describe("the panes' command scopes", () => {
 
 	for (const viewport of [DESKTOP, PHONE])
 		it(`makes a pane's header its pane's scope: its handler acts on its own pane (${viewport.phone ? "phone" : "desktop"})`, async () => {
-			page = await pageStandIns({ builtIns: ["layout"], viewport }, context);
+			page = await componentPage({ builtIns: ["layout"], viewport });
 			page.render(<Panes />);
 			ran.length = 0;
 			// The phone shows the focused pane alone, p2.
@@ -199,10 +199,11 @@ describe("the panes' command scopes", () => {
 
 	for (const viewport of [DESKTOP, PHONE])
 		it(`runs the host's focused pane's command for a press with nothing focused (${viewport.phone ? "phone" : "desktop"})`, async () => {
-			page = await pageStandIns(
-				{ builtIns: ["layout"], viewport, facets: [{ name: "declaring", facet: declaring }] },
-				context,
-			);
+			page = await componentPage({
+				builtIns: ["layout"],
+				viewport,
+				facets: [{ name: "declaring", facet: declaring }],
+			});
 			for (const focused of ["p1", "p2"]) {
 				page.render(
 					<Main>

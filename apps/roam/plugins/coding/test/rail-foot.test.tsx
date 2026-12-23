@@ -1,12 +1,12 @@
-// The rail's foot (`rail-foot.tsx`) on page stand-ins, with the chrome's real page facet and the coding app drawing the
+// The rail's foot (`rail-foot.tsx`) in a page of its own, with the chrome's page facet and the coding app drawing the
 // address (so ⚙ opens Settings in it, as the page's view host does): no account (the chrome's title bar has it); the
-// Pi mark, a link to Home, then Collapse, the things switch and ⚙ (the collapsed sidebar's: ⚙
-// over the control, no switch), the drawer's with no control; ⚙ for a reader present at Pi, opening Pi's Settings face in
-// the app in one push, from an open sheet (the phone's drawer) a replace of the sheet's entry, pressed while open,
-// closing on the next press; none for a reader inert at Pi; the things switch before ⚙, turning none, content, all,
-// named by what a press does, its press the switch's one call and no history step; a redesign replacing `RailFootView`
-// with `replaces`, its own controls driving the sidebar, the drawer and the things switch. The phone's real drawer:
-// `rail-foot.test.ts`, in a browser; the real collapse control: `app-frame.stand-ins.test.tsx`.
+// Pi mark, a link to Home, then Collapse, the things switch and ⚙ (the collapsed sidebar's: ⚙ over the control, no
+// switch), the drawer's with no control; ⚙ for a reader present at Pi, opening Pi's Settings face in the app in one
+// push, from an open sheet (the phone's drawer) a replace of the sheet's entry, pressed while open, closing on the next
+// press; none for a reader inert at Pi; the things switch before ⚙, turning none, content, all, named by what a press
+// does, its press the switch's one call and no history step. In the whole app and redesigned:
+// `rail-foot.stand-ins.test.tsx`; the phone's real drawer: `rail-foot.test.ts`; the real collapse control:
+// `app-frame.stand-ins.test.tsx`.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
@@ -18,7 +18,7 @@ import { redirect, useSheet } from "@earendil-works/pi-roam/v1/web";
 import { useRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { waitFor } from "@testing-library/dom";
 import { useState } from "react";
-import { homeFolder } from "../../../test/in-page-prototype/world.node.ts";
+import { homeFolder } from "../../../test/component-world.node.ts";
 import { codingRoute, SETTINGS as SETTINGS_ROUTE } from "../app-route.ts";
 import { CodingApp, Project } from "../contract.ts";
 import { RailFoot, type RailFootProps } from "../rail-foot.tsx";

@@ -7,9 +7,9 @@ import { ids, type Viewport } from "@earendil-works/pi-roam/v1/testing";
 import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
-import chromeKinds from "../plugins/chrome-kinds/web.tsx";
-import testApp from "../plugins/test-app/web.tsx";
-import testHome from "../plugins/test-home/web.tsx";
+import chromeKinds from "../../../test/plugins/chrome-kinds/web.tsx";
+import testApp from "../../../test/plugins/test-app/web.tsx";
+import testHome from "../../../test/plugins/test-home/web.tsx";
 
 const PLUGINS = { "test-home": testHome, "chrome-kinds": chromeKinds } as const;
 const BY = { kind: "plugin", plugin: "test.maker" } as never;

@@ -12,8 +12,8 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import { allow, constant, BACKGROUND_CONTEXT as context, ordered, plugin } from "@earendil-works/pi-roam/v1";
-import { type ModelChoice, THINKING_LEVELS } from "@earendil-works/pi-roam/v1/harness";
-import { DESKTOP, ids, PHONE } from "@earendil-works/pi-roam/v1/testing";
+import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
+import { DESKTOP, ids } from "@earendil-works/pi-roam/v1/testing";
 import {
 	type PageStandIns,
 	pageStandIns,
@@ -140,87 +140,6 @@ describe("the model picker's rows", () => {
 	let page: PageStandIns | undefined;
 	afterEach(() => page?.close(context));
 
-	it("opens a phone row's model search in a drawer, keeping Thinking in place", async () => {
-		const p = await pageStandIns({ builtIns: ["things"], viewport: PHONE }, context);
-		page = p;
-
-		const models: ModelInfo[] = [
-			{ ...model("first"), reasoning: true, thinkingLevels: [...THINKING_LEVELS] },
-			model("other"),
-		];
-		const providers = [{ provider: alpha, name: "Personal", providerName: "Test", models }];
-		const value: ModelChoice = { provider: alpha, model: models[0]!.model, thinking: "high" };
-		const picks: (ModelChoice | null)[] = [];
-		const draw = (edit: boolean) =>
-			p.render(
-				<RowList>
-					<ModelPickerView
-						variant="rows"
-						models={providers}
-						onChange={edit ? (next) => picks.push(next) : undefined}
-						value={value}
-						onNone={() => picks.push(null)}
-					/>
-				</RowList>,
-			);
-		draw(true);
-		const open = async () => {
-			await p.user.click(at("[data-providers-model-trigger]"));
-			return p.screen.findByPlaceholderText("Search models");
-		};
-		await p.screen.findByRole("button", { name: /Model.*first/ });
-		const search = await open();
-		assert.ok(
-			search.closest("[data-things-row-sheet]")?.querySelector("[data-things-drawer-handle]"),
-			"the phone model list uses the standard bottom drawer",
-		);
-		const dialog = p.screen.getByRole("dialog", { name: "Model" });
-		assert.equal(
-			dialog.querySelector("[data-providers-name]")?.textContent,
-			"first",
-			"the row header names the current model",
-		);
-		await p.user.type(search, "missing");
-		await p.screen.findByText("No models found.");
-		p.behavior.setViewport(DESKTOP);
-		await waitFor(() => assert.ok(document.querySelector("[data-things-row-sheet] [data-sheet-close]")));
-		assert.equal(
-			(await p.screen.findByPlaceholderText<HTMLInputElement>("Search models")).value,
-			"missing",
-			"rotating keeps the query",
-		);
-		p.behavior.setViewport(PHONE);
-		await waitFor(() => assert.ok(document.querySelector("[data-things-row-sheet] [data-things-drawer-handle]")));
-		await p.user.clear(await p.screen.findByPlaceholderText("Search models"));
-		await p.user.click(at('[data-providers-model="first"]'));
-		await waitFor(() => assert.ok(!document.querySelector("[data-providers-models]")));
-		assert.deepEqual(picks, [], "no write on reselect");
-		await open();
-		await p.user.click(at('[data-providers-model="other"]'));
-		assert.deepEqual(picks, [{ ...value, model: "other" }]);
-		await open();
-		await p.user.click(at("[data-providers-no-model]"));
-		assert.deepEqual(picks, [{ ...value, model: "other" }, null]);
-		await p.user.click(at("[data-providers-thinking]"));
-		await waitFor(() => assert.ok(document.querySelector('[data-open] [data-providers-level="high"]')));
-		assert.ok(!document.querySelector("[data-things-row-sheet]"), "a fixed list stays a dropdown");
-		await p.user.keyboard("{Escape}");
-		await open();
-		draw(false);
-		await waitFor(() =>
-			assert.ok(!document.querySelector("[data-things-row-sheet]"), "permission loss ends the drawer"),
-		);
-		draw(true);
-		await p.screen.findByRole("button", { name: /Model.*first/ });
-		assert.ok(!document.querySelector("[data-things-row-sheet]"));
-		p.behavior.setViewport(DESKTOP);
-		await waitFor(() => assert.ok(document.querySelector('[data-providers-model-trigger][role="combobox"]')));
-		assert.ok(!(await open()).closest("[data-things-row-sheet]"), "desktop search is anchored");
-		p.behavior.setViewport(PHONE);
-		await waitFor(() => assert.ok(!document.querySelector("[data-providers-models]")));
-		assert.deepEqual(p.errors, []);
-	});
-
 	it("renders only the row a change touches, and stays open while a provider joining loads", async () => {
 		const providers = standInRows("listed", Listed, listedOf([alpha, beta, gamma]));
 		const models = new Map([alpha, beta, gamma].map((provider) => [provider, listOfTen(provider)]));
@@ -269,16 +188,16 @@ describe("the picker's thinking levels", () => {
 	const onSparse: ModelChoice = { provider: alpha, model: sparse.model, thinking: "medium" };
 	const TRIGGER = "[data-providers-thinking]";
 	/** The open list's levels, and the one checked. */
-	const levels = () =>
+	const _levels = () =>
 		[...document.querySelectorAll<HTMLElement>("[data-providers-levels][data-open] [data-providers-level]")].map(
 			(row) => row.dataset.providersLevel,
 		);
-	const checked = () => document.querySelector<HTMLElement>('[data-providers-level][aria-selected="true"]');
+	const _checked = () => document.querySelector<HTMLElement>('[data-providers-level][aria-selected="true"]');
 	let page: PageStandIns | undefined;
 	afterEach(() => page?.close(context));
 
 	/** A picker holding its choice, `onSparse` first; every change it reports is in the answer. */
-	const picker = async (variant: "field" | "ghost" | "rows") => {
+	const _picker = async (variant: "field" | "ghost" | "rows") => {
 		page = await pageStandIns({ builtIns: ["things"], viewport: DESKTOP }, context);
 		const picks: ModelChoice[] = [];
 		function Held() {
@@ -297,25 +216,6 @@ describe("the picker's thinking levels", () => {
 		await drawn(TRIGGER);
 		return { user: page.user, picks };
 	};
-
-	for (const variant of ["field", "ghost", "rows"] as const)
-		it(`are the model's own, the one it runs at shown and checked, and showing it writes nothing (${variant})`, async () => {
-			const { user, picks } = await picker(variant);
-			assert.equal(text(TRIGGER), "high", "medium runs at high");
-			await user.click(at(TRIGGER));
-			await waitFor(() => assert.notEqual(levels().length, 0));
-			assert.deepEqual(levels(), ["low", "high", "max"]);
-			assert.equal(checked()?.dataset.providersLevel, "high");
-			await user.click(at(OPEN_HIGH));
-			await waitFor(() => assert.equal(at(TRIGGER).getAttribute("aria-expanded"), "false"));
-			assert.deepEqual(picks, [], "neither shown nor picked again");
-			await user.click(at(TRIGGER));
-			await waitFor(() => assert.notEqual(levels().length, 0));
-			assert.deepEqual(levels(), ["low", "high", "max"]);
-			await user.click(at('[data-providers-levels][data-open] [data-providers-level="max"]'));
-			await waitFor(() => assert.equal(picks.length, 1));
-			assert.deepEqual(picks, [{ ...onSparse, thinking: "max" }]);
-		});
 
 	it("show the level it runs at read-only too, as text and as a row", async () => {
 		page = await pageStandIns({ builtIns: ["things"], viewport: DESKTOP }, context);

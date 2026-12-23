@@ -12,12 +12,13 @@ import { readFileSync } from "node:fs";
 import { registerHooks, stripTypeScriptTypes } from "node:module";
 import { extname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isComponentTest } from "./testing/component-file.ts";
 
 registerHooks({
 	load: (url, context, next) => {
 		if (!url.startsWith("file:")) return next(url, context);
 		const path = fileURLToPath(url);
-		if (path.endsWith(".tsx") && COMPONENT.test(readFileSync(path, "utf8"))) {
+		if (path.endsWith(".tsx") && isComponentTest(readFileSync(path, "utf8"))) {
 			const source = `import { runInPage } from ${JSON.stringify(RUN_IN_PAGE)};\nawait runInPage([${JSON.stringify(path)}]);\n`;
 			return { format: "module", source, shortCircuit: true };
 		}
@@ -30,8 +31,6 @@ registerHooks({
 	},
 });
 
-/** What makes a test file a component test. */
-const COMPONENT = /(?:from|import) "@earendil-works\/pi-roam\/v1\/testing\/component"/;
 /** The runner beside this module, as source or compiled. */
 const RUN_IN_PAGE = new URL(`./testing/in-page/run-in-page${extname(fileURLToPath(import.meta.url))}`, import.meta.url)
 	.href;

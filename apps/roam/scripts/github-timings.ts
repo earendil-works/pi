@@ -10,7 +10,7 @@
 import { existsSync, globSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { FileTiming } from "./test-plan.ts";
+import { componentSeconds, type FileTiming } from "./test-plan.ts";
 
 const ROAM = fileURLToPath(new URL("..", import.meta.url));
 
@@ -26,6 +26,11 @@ for (const log of globSync("**/*.log", { cwd: folder })) {
 	const file = basename(log, ".log")
 		.replace(/(\.test\.ts)\.(slow|\d+-of-\d+)$/, "$1")
 		.replaceAll("__", "/");
+	if (/^components-\d+$/.test(file)) {
+		for (const [each, its] of componentSeconds(readFileSync(join(folder, log), "utf8")))
+			if (existsSync(join(ROAM, each))) seconds.set(each, (seconds.get(each) ?? 0) + its);
+		continue;
+	}
 	if (!file.endsWith(".test.ts") || !existsSync(join(ROAM, file))) continue;
 	const ran = /^ℹ duration_ms ([\d.]+)$/m.exec(readFileSync(join(folder, log), "utf8"))?.[1];
 	if (ran !== undefined) seconds.set(file, (seconds.get(file) ?? 0) + Number(ran) / 1000);

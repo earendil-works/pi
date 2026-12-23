@@ -1,4 +1,4 @@
-// The corner button (`corner-button.tsx`) and its apps (`switcher.ts`) on page stand-ins (`chrome-stand-ins.tsx`, a
+// The corner button (`corner-button.tsx`) and its apps (`switcher.ts`) in a page of its own (`chrome-world.tsx`, a
 // second plugin's app listed after the test app's three; the browser's `corner-button.test.ts`, ERNDL-1768): over a
 // whole-page view it stands alone, no bar, a secondary button (it showed no background over a view's content), its
 // menu Home, the apps and the person's own modal route, Home going home where the bar is back; its apps every listed
@@ -13,7 +13,7 @@ import { afterEach, describe, it } from "node:test";
 import { DESKTOP, PHONE } from "@earendil-works/pi-roam/v1/testing";
 import { type ComponentPage, closePage } from "@earendil-works/pi-roam/v1/testing/component";
 import { waitFor } from "@testing-library/dom";
-import { CardKind } from "../plugins/chrome-kinds/contract.ts";
+import { CardKind } from "../../../test/plugins/chrome-kinds/contract.ts";
 import { chromePage, type Tree } from "./chrome-world.tsx";
 
 /** Waits until something matches `selector` (`message` names the wait). */

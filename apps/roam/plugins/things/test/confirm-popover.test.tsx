@@ -8,8 +8,8 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { Tooltip } from "@earendil-works/elanor-react";
-import { type Context, BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import type { Context } from "@earendil-works/pi-roam/v1";
+import { type ComponentPage, closePage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { navigate } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
 import type { ComponentProps } from "react";
@@ -72,13 +72,13 @@ const find = (selector: string) => document.querySelector<HTMLElement>(selector)
 const asking = () => find("[data-asked]") !== null;
 
 describe("ConfirmPopover", () => {
-	let page: PageStandIns;
+	let page: ComponentPage;
 
 	beforeEach(async () => {
 		ran = 0;
 		after = undefined;
 		answer = () => {};
-		page = await pageStandIns({ builtIns: ["things"] }, context);
+		page = await componentPage({ builtIns: ["things"] });
 		// A step to go Back from.
 		navigate("/?row=1");
 		page.render(<Row />);
@@ -89,7 +89,7 @@ describe("ConfirmPopover", () => {
 		try {
 			assert.deepEqual(page.errors, []);
 		} finally {
-			await page.close(context);
+			await closePage();
 		}
 	});
 
@@ -150,7 +150,7 @@ describe("ConfirmPopover", () => {
 
 	it("closes at Back, the act never run", async () => {
 		await open();
-		page.back();
+		history.back();
 		await waitFor(() => assert.ok(!asking(), "closed"));
 		assert.equal(ran, 0);
 	});
@@ -171,7 +171,7 @@ describe("ConfirmPopover", () => {
 		await open();
 		await page.user.click(find("[data-things-confirm-go]")!);
 		await waitFor(() => assert.equal(ran, 1));
-		page.back();
+		history.back();
 		await waitFor(() => assert.ok(!asking(), "closed"));
 		answer();
 		await waitFor(() => assert.equal(after, true, "the act sees its question ended"));

@@ -83,11 +83,12 @@ export async function runInPage(files: readonly string[]): Promise<void> {
 			// Whatever names the run picked: none of the file's cases could be among them.
 			console.error(`${relative(process.cwd(), file)} did not load: ${tests.stack}`);
 			process.exitCode = 1;
-		} else describe(relative(process.cwd(), file), () => register(tests, { staged: () => staged(file), sources }));
+		} else
+			describe(relative(process.cwd(), file), () => register(tests, { file, staged: () => staged(file), sources }));
 }
 
-/** What a case runs with: a stage with its file's document open, the sources its failures are in. */
-type Run = { readonly staged: () => Promise<Stage>; readonly sources: Sources };
+/** What a case runs with: its file, a stage with that's document open, the sources its failures are in. */
+type Run = { readonly file: string; readonly staged: () => Promise<Stage>; readonly sources: Sources };
 
 /** Registers `tests` (a suite) and what is in it. */
 function register(tests: ListedTest, on: Run): void {
@@ -111,7 +112,7 @@ function register(tests: ListedTest, on: Run): void {
 async function run(
 	place: CasePlace,
 	{ timeout, signal }: { readonly timeout: number; readonly signal: AbortSignal },
-	{ staged, sources }: Run,
+	{ file, staged, sources }: Run,
 ): Promise<void> {
 	const stage = await staged();
 	// Given up while its page opened: the case never ran there, and the next one has the server.
@@ -131,11 +132,28 @@ async function run(
 		await stage.endCase();
 	} catch (error) {
 		stage.spent ??= "its case failed";
-		throw error;
+		throw alone(error as Error, file, place);
 	} finally {
 		clearTimeout(timer);
 		signal.removeEventListener("abort", givenUp);
 	}
+}
+
+/**
+ * `error` of the case at `place` with its file, its titles and the command that runs it alone: files share a process, and
+ * what `node:test` prints of a case is its own title.
+ */
+function alone(error: Error, file: string, { titles }: CasePlace): Error {
+	const path = relative(process.cwd(), file);
+	const quoted = (text: string) => `'${text.replaceAll("'", "'\\''")}'`;
+	const pattern = quoted(`${titles.join(" ").replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&")}$`);
+	const command =
+		process.env.PI_ROAM_TEST_JOB === undefined
+			? `node --import @earendil-works/pi-roam/v1/testing/register --test --test-name-pattern=${pattern} ${path}`
+			: `npm test -- ${path} --name ${pattern}`;
+	// The command not last: Node prints an error's properties right behind its stack.
+	error.stack = `${error.stack}\n    alone: ${command}\n    ${path}: ${titles.join(" > ")}`;
+	return error;
 }
 
 /**

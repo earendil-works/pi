@@ -9,6 +9,8 @@
 // - Page stand-ins grouped: the `*.test.tsx` files are packed into groups, each one process
 //   (`stand-in-group.ts`: a suite per file), so their module graph (jsdom, React, the register's compiles) loads once per group instead
 //   of once per file (measured 2026-12-14: 569 CPU-s to 151 for the 157 files).
+// - Component tests in groups too (`componentJobs`): the `*.test.tsx` files that run in a page, so that their bundle, their
+//   Chromium and their server start once for several (`component-group.ts`); they count as browser files.
 // - Heavy files (a line `// roam-test: heavy` in the file: end-to-end files that launch a copy of Pi Roam or apply with
 //   builds) run at most a few at once inside their pool.
 // - Files in parts (a line `// roam-test: parts <n>`): a file of many long cases alike runs as n jobs, each making the
@@ -32,8 +34,8 @@ export const TEST_FILES = [
 	"plugins/*/test/*.test.ts",
 ] as const;
 
-/** The page stand-ins' files a whole run takes (globs relative to apps/roam). */
-export const STAND_IN_FILES = ["test/*.test.tsx", "test/things/*.test.tsx", "plugins/*/test/*.test.tsx"] as const;
+/** The page stand-ins' and the component tests' files a whole run takes (globs relative to apps/roam). */
+export const PAGE_FILES = ["test/*.test.tsx", "test/things/*.test.tsx", "plugins/*/test/*.test.tsx"] as const;
 
 /** One process of a run: what it runs, its extra arguments, its estimated seconds and whether it counts as heavy. */
 export type Job = {
@@ -43,8 +45,8 @@ export type Job = {
 	readonly files: readonly string[];
 	/** The file whose slow cases, or whose other cases, it runs (its result is the file's with the other job's). */
 	readonly partOf?: string;
-	/** Whether its files run in one process, each in a suite of its own (`stand-in-group.ts`). */
-	readonly group?: true;
+	/** What runs its files in one process, each in a suite of its own: `stand-in-group.ts`, `component-group.ts`. */
+	readonly group?: "stand-ins" | "components";
 	/** The part of its file it runs, `<i>/<n>` (a file in parts). */
 	readonly part?: string;
 	/** Arguments before the files: the slow cases' name or skip pattern. */
@@ -91,9 +93,10 @@ export function shareOf(job: Job, { files, browser }: Concurrency): number {
  * A test file's seconds guessed from its `source`: a few for its process, then its cases, a browser case the most (it
  * loads a page). Only the order and the shards lean on it, so a rough guess does; a recorded timing replaces it.
  */
-export function estimated(source: string, browser: boolean): number {
+export function estimated(source: string, kind: "plain" | "browser" | "component"): number {
 	const cases = source.match(/\b(?:it|test)(?:\.\w+)?\(/g)?.length ?? 0;
-	return 2 + cases * (browser ? 4 : 0.5);
+	// A component file shares its process's start with its group.
+	return kind === "component" ? cases * 0.5 : 2 + cases * (kind === "browser" ? 4 : 0.5);
 }
 
 /**
@@ -187,11 +190,71 @@ export function groupJobs(files: readonly string[], secondsOf: (file: string) =>
 			name: `group-${i + 1}`,
 			files: bin.items,
 			args: [],
-			group: true as const,
+			group: "stand-ins" as const,
 			seconds: bin.seconds,
 			heavy: false,
 		})),
 	);
+}
+
+/**
+ * How long a process of component tests runs at most, about, in seconds: its start costs 20 CPU-seconds and 10 s whatever
+ * it runs, a case 0.25 and 0.4 (testing.md, "Component tests grouped"), and no job may be a run's floor.
+ */
+export const COMPONENT_SECONDS = 120;
+
+/**
+ * The jobs running component test files `files`, about `most` seconds each: those whose server has the same plugins
+ * (`pluginsOf`) together, as each change of plugins costs a server. One a file with `most` 0.
+ */
+export function componentJobs(
+	files: readonly string[],
+	secondsOf: (file: string) => number,
+	pluginsOf: (file: string) => string,
+	most: number = COMPONENT_SECONDS,
+): Job[] {
+	const ordered = files
+		.map((file) => ({ file, plugins: pluginsOf(file), seconds: secondsOf(file) }))
+		.sort((a, b) => (a.plugins === b.plugins ? compare(a.file, b.file) : compare(a.plugins, b.plugins)));
+	const whole = ordered.reduce((sum, { seconds }) => sum + seconds, 0);
+	const share = most === 0 ? 0 : whole / Math.ceil(whole / most);
+	const groups: { files: string[]; seconds: number }[] = [];
+	let before = 0;
+	for (const { file, seconds } of ordered) {
+		// By where its middle falls in the whole: the groups come out about as long as each other.
+		const at = share === 0 ? groups.length : Math.floor((before + seconds / 2) / share);
+		groups[at] ??= { files: [], seconds: 0 };
+		groups[at].files.push(file);
+		groups[at].seconds += seconds;
+		before += seconds;
+	}
+	return longestFirst(
+		groups
+			.filter((group) => group !== undefined)
+			.map((group, i) => ({
+				name: `components-${i + 1}`,
+				files: group.files,
+				args: [],
+				group: "components" as const,
+				seconds: group.seconds,
+				heavy: false,
+				browser: true as const,
+			})),
+	);
+}
+
+const compare = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/**
+ * The seconds of each component file a job ran, from its `log` as the spec reporter writes it (a suite a file, at the
+ * margin), its process's start shared among them.
+ */
+export function componentSeconds(log: string): ReadonlyMap<string, number> {
+	const suites = [...log.split("failing tests:")[0]!.matchAll(/^[✔✖] (\S+\.test\.tsx) \(([\d.]+)ms\)$/gm)];
+	const each = suites.map(([, file, ms]) => [file!, Number(ms) / 1000] as const);
+	const whole = Number(/^ℹ duration_ms ([\d.]+)$/m.exec(log)?.[1] ?? 0) / 1000;
+	const start = Math.max(0, whole - each.reduce((sum, [, seconds]) => sum + seconds, 0)) / Math.max(1, each.length);
+	return new Map(each.map(([file, seconds]) => [file, seconds + start]));
 }
 
 /** `items` packed into `count` bins, each item into the lightest bin, the longest items first. */
