@@ -7,9 +7,9 @@
 
 # Stand-ins on $scratch/bin: `xcrun notarytool` answers each `wait` and `info` with the next line of
 # $scratch/waits and $scratch/infos (the last one again once they run out): `ok` or a network error for a wait, a
-# status or `fail` for info. `sleep` records its argument and sleeps 0.1 s.
+# status or `fail` for info; and lib.sh's `sleep`.
 stand_ins() {
-	mkdir -p "$scratch/bin"
+	stand_in_sleep
 	printf '%s\n' "$1" | tr ' ' '\n' >"$scratch/waits"
 	printf '%s\n' "$2" | tr '_' ' ' | tr ',' '\n' >"$scratch/infos"
 	cat >"$scratch/bin/xcrun" <<-STANDIN
@@ -37,12 +37,7 @@ stand_ins() {
 			*) exit 2 ;;
 		esac
 	STANDIN
-	cat >"$scratch/bin/sleep" <<-STANDIN
-		#!/bin/bash
-		echo "\$1" >>"$scratch/slept"
-		/bin/sleep 0.1
-	STANDIN
-	chmod +x "$scratch/bin/"*
+	chmod +x "$scratch/bin/xcrun"
 	: >"$scratch/zip"
 }
 
