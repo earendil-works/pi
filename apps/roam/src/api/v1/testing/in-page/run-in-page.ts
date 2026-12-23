@@ -10,7 +10,7 @@ import { SourceMap } from "node:module";
 import { dirname, join, relative, resolve } from "node:path";
 import { after, describe, it } from "node:test";
 import { PLUGINS } from "../../../../install.ts";
-import { type Bundle, bundleOf } from "./bundle.ts";
+import { type Bundle, bundleOf, faultOf } from "./bundle.ts";
 import type { CaseFailure, CasePlace, ListedTest, RunReport } from "./page-tests.ts";
 import { Stage, type StagePage, type StageServer, type Stuck } from "./stage.ts";
 
@@ -100,18 +100,29 @@ async function bundledApart(
 	files: readonly string[],
 ): Promise<{ readonly bundle: Bundle; readonly unbundled: ReadonlyMap<string, Error> }> {
 	const bundled = (some: readonly string[]) => bundleOf(new Map(some.map((file) => [file, pluginOf(file)])));
-	const unbundled = new Map<string, Error>();
-	const [whole] = await Promise.allSettled([bundled(files)]);
-	if (whole.status === "fulfilled") return { bundle: whole.value, unbundled };
-	for (const file of files)
+	const alone = async (file: string) => {
 		try {
 			await (await bundled([file])).close();
+			return undefined;
 		} catch (error) {
-			unbundled.set(file, error as Error);
+			return error as Error;
 		}
-	// Each alone bundles: what fails is the whole's.
-	if (unbundled.size === 0) throw whole.reason;
-	return { bundle: await bundled(files.filter((file) => !unbundled.has(file))), unbundled };
+	};
+	const unbundled = new Map<string, Error>();
+	const rest = () => files.filter((file) => !unbundled.has(file));
+	// The cheap look says which files to build alone: that build has the say. What a file takes of a package shows only
+	// with its packages, so each is built then.
+	const looked = async (file: string) => ((await faultOf(file)) === undefined ? undefined : alone(file));
+	for (const fault of [looked, alone])
+		try {
+			return { bundle: await bundled(rest()), unbundled };
+		} catch {
+			for (const file of rest()) {
+				const found = await fault(file);
+				if (found !== undefined) unbundled.set(file, found);
+			}
+		}
+	return { bundle: await bundled(rest()), unbundled };
 }
 
 /** What a case runs with: its file, a stage with that's document open, the sources its failures are in. */

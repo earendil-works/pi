@@ -658,6 +658,7 @@ The Chromium is `CHROMIUM_BIN`, else one on the `PATH`, else the newest one Play
 - **`node:assert` is Node's own:** its source, as the running Node holds it, runs in the page. Two different objects of
   the browser's own (elements, events, blobs) are refused as "not supported in the page": compare what you mean of them.
   A Node that doesn't give its source fails the run at its start.
+- **A file that can't be bundled** (it reaches code only Node has) fails under its own name; the others of its process run.
 - **Code in the test process:** a file `<name>.node.ts` runs there, loaded anew for each case; the page calls the
   `async function`s it exports, with plain data both ways. `caseServer()` there is the case's server, as `page.server` is
   in a page test.

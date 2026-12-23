@@ -7,7 +7,27 @@
 import { WARNING_LINE } from "../warning-line.ts";
 import { described, isJson } from "./described.ts";
 
+/**
+ * What a page has of `node:test`'s mocks: `method`, over a function or a class, its calls recorded; put back as the case
+ * ends, or by `restore`, `restoreAll`.
+ */
+export type Mocks = {
+	/** `object`'s `name` replaced by `implementation`, a class where it is made with `new`; without one, itself recorded. */
+	method(object: object, name: string, implementation?: Implementation): Mocked;
+	restoreAll(): void;
+};
+/** A method, or a class, whose arguments the caller types. */
+type Implementation = ((...args: never[]) => unknown) | (new (...args: never[]) => unknown);
+type Mocked = ((...args: unknown[]) => unknown) & {
+	readonly mock: {
+		readonly calls: readonly MockedCall[];
+		callCount(): number;
+		restore(): void;
+	};
+};
+type MockedCall = { readonly arguments: readonly unknown[]; readonly this: unknown };
 export type CaseContext = {
+	readonly mock: Mocks;
 	readonly name: string;
 	after(fn: (context?: CaseContext) => unknown): void;
 	readonly signal: AbortSignal;
@@ -118,7 +138,9 @@ export async function runCase(place: CasePlace): Promise<RunReport> {
 	const around = suitesOf(suite);
 	const ending = new AbortController();
 	const afters: (() => unknown)[] = [];
+	const mocks = mocking();
 	const context: CaseContext = {
+		mock: mocks,
 		name: place.titles.at(-1)!,
 		after: (fn) => {
 			takesNoCallback("after", fn, 1);
@@ -143,6 +165,7 @@ export async function runCase(place: CasePlace): Promise<RunReport> {
 	// In their order, one added by another too, as Node runs them.
 	for (const fn of afters) await steps.run(fn, "the case's after()");
 	ending.abort();
+	mocks.restoreAll();
 	for (const end of ends) await steps.run(end);
 	steps.nothingLeft("the case's last hook");
 	const running = [...timers.values()].map((at) => at.stack ?? "");
@@ -155,6 +178,44 @@ export async function runCase(place: CasePlace): Promise<RunReport> {
 
 function nameOf({ place }: Suite): string {
 	return place.titles.length === 0 ? "the file" : `"${place.titles.at(-1)}"`;
+}
+
+/** A case's mocks, none made yet. */
+function mocking(): Mocks {
+	const restores: (() => void)[] = [];
+	return {
+		method: (object, name, implementation) => {
+			const own = Object.getOwnPropertyDescriptor(object, name);
+			const original: unknown = Reflect.get(object, name);
+			if (typeof original !== "function") throw new TypeError(`${name} is no method, so it can't be mocked`);
+			const runs = implementation ?? original;
+			const calls: MockedCall[] = [];
+			// As Node's: the original's name, length and own properties, what it does replaced.
+			const mocked = new Proxy(original, {
+				apply: (_original, self, args: unknown[]) => {
+					calls.push({ arguments: args, this: self });
+					return Reflect.apply(runs, self, args);
+				},
+				construct: (_original, args: unknown[], target) => {
+					calls.push({ arguments: args, this: undefined });
+					return Reflect.construct(runs, args, target === mocked ? runs : target) as object;
+				},
+				get: (target, property, receiver) =>
+					property === "mock" ? mock : (Reflect.get(target, property, receiver) as unknown),
+			}) as Mocked;
+			const restore = () => {
+				if (own === undefined) Reflect.deleteProperty(object, name);
+				else Object.defineProperty(object, name, own);
+			};
+			const mock = { calls, callCount: () => calls.length, restore };
+			Object.defineProperty(object, name, { value: mocked, configurable: true, writable: true });
+			restores.push(restore);
+			return mocked;
+		},
+		restoreAll: () => {
+			for (const restore of restores.splice(0).reverse()) restore();
+		},
+	};
 }
 
 /** `suite` and the suites around it, the outermost first. */

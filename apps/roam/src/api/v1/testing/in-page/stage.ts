@@ -55,8 +55,11 @@ export class Stage {
 	readonly #things: TestThings;
 	#viewport: Viewport = DESKTOP;
 	#scheme: "light" | "dark" = "light";
-	/** The case running now, or the last one: whether it runs, whether it passed, its lease of the server. */
-	#case: { running: boolean; passed: boolean; readonly lease: ServerLease } | undefined;
+	/**
+	 * The case running now, or the last one: whether it runs, how many calls of its page this process still answers, and
+	 * its lease of the server; `over` once it passed and nothing of it is left at work.
+	 */
+	#case: { running: boolean; answering: number; over: boolean; readonly lease: ServerLease } | undefined;
 	#cases = 0;
 	/** Which stage of the process it is: a case's own modules are loaded for it alone. */
 	readonly #id = ++stages;
@@ -155,7 +158,12 @@ export class Stage {
 	/** Runs the case at `place` in its document (`openCase`). */
 	async run(place: CasePlace): Promise<RunReport> {
 		this.#cases += 1;
-		const running = { running: true, passed: false, lease: new ServerLease(this.#server, place.titles.at(-1)!) };
+		const running = {
+			running: true,
+			answering: 0,
+			over: false,
+			lease: new ServerLease(this.#server, place.titles.at(-1)!),
+		};
 		this.#case = running;
 		try {
 			return await this.#browser.evaluate<RunReport>(`__piTests.runCase(${JSON.stringify(place)})`);
@@ -179,12 +187,17 @@ export class Stage {
 	}
 
 	/**
-	 * Ends a case that ran to its end: its document goes, then what it left on the server and what its page's origin
-	 * stores; where something stays, the stage is spent. Rejects with what the server reported meanwhile: the case's
-	 * failure.
+	 * Ends a case that ran to its end and passed so far: its document goes, then what it left on the server and what its
+	 * page's origin stores; where something stays, the stage is spent. Rejects, the case's failure, where one of its calls
+	 * still goes on, or with what the server reported meanwhile.
 	 */
 	async endCase(): Promise<void> {
+		// Keys and presses still going out would reach the next document of the tab.
+		if ((this.#case?.answering ?? 0) > 0)
+			throw new Error("the case ended with a call to its page or to the test process still going on: await it");
 		await this.empty();
+		const others = await this.#browser.others();
+		if (others.length > 0) this.spent ??= `its browser still has ${others.join(", ")}`;
 		await this.#case?.lease.closeClients(context);
 		this.spent ??= this.#alone ?? this.#case?.lease.spent;
 		if (this.spent === undefined)
@@ -200,7 +213,8 @@ export class Stage {
 			throw new Error(
 				`the server reported while the case ran:\n${[...errors.map((error) => inspect(error)), ...pageErrors].join("\n")}`,
 			);
-		if (this.#case !== undefined) this.#case.passed = true;
+		// A tab it left could still write to the origin's storage: the whole browser context goes with it.
+		if (this.#case !== undefined) this.#case.over = others.length === 0;
 	}
 
 	/** Closes the server and its browser page. */
@@ -209,11 +223,11 @@ export class Stage {
 	}
 
 	/**
-	 * Closes the server for the next stage; its browser page, emptied, for that one, after a case that passed: any other
-	 * may still send it keys and presses.
+	 * Closes the server for the next stage; its browser page, emptied, for that one, where the last case is over: any
+	 * other may still send it keys and presses.
 	 */
 	async replaced(): Promise<StagePage | undefined> {
-		if (this.#case?.passed === false) {
+		if (this.#case?.over === false) {
 			await this.close();
 			return undefined;
 		}
@@ -260,11 +274,14 @@ export class Stage {
 		// Its case ended, and its document goes: nobody waits for an answer.
 		if (asking?.running !== true) return;
 		let answer: readonly [ok: boolean, value: unknown];
+		asking.answering += 1;
 		try {
 			// As the case's: whatever the call goes on to do is that case's.
 			answer = [true, await inCase(asking.lease, () => this.#answers[kind]!(...args))];
 		} catch (error) {
 			answer = [false, { ...(error as object), message: (error as Error).message }];
+		} finally {
+			asking.answering -= 1;
 		}
 		// It ended meanwhile: the call that has this number now is another document's.
 		if (!asking.running) return;

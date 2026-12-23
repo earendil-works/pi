@@ -139,6 +139,39 @@ async function bundled(
 	};
 }
 
+/**
+ * Why test file `file` can't be in a bundle; `undefined`: nothing in it or what it imports by a relative path says so. The
+ * packages are left out, which are every file's and most of a bundle's work.
+ */
+export async function faultOf(file: string): Promise<Error | undefined> {
+	const packagesApart: Plugin = {
+		name: "pi-roam-packages-apart",
+		setup: (builder) =>
+			// Node's own modules are looked up: those the page has none of are the fault.
+			builder.onResolve({ filter: /^[^./]/ }, ({ path }) =>
+				/^(node:|pi-roam-)/.test(path) ? undefined : { path, external: true },
+			),
+	};
+	try {
+		await build({
+			entryPoints: [resolve(file)],
+			outdir: tmpdir(),
+			bundle: true,
+			write: false,
+			format: "esm",
+			platform: "browser",
+			jsx: "automatic",
+			tsconfigRaw: "{}",
+			loader: { ".css": "empty" },
+			plugins: [packagesApart, inPage([])],
+			logLevel: "silent",
+		});
+		return undefined;
+	} catch (error) {
+		return error as Error;
+	}
+}
+
 /** The packages a page gives its plugins, and the one a component test queries it with (`component-page.tsx` sets it up). */
 const HOSTED = new RegExp(`^(${[...KINDS.web.hostPackages, "@testing-library/dom"].join("|")})$`);
 /** Marks a resolution as this plugin's own: esbuild's answers it. */

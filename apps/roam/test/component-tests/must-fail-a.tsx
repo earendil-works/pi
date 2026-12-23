@@ -129,6 +129,37 @@ describe("what a case leaves under way", () => {
 		await new Promise((resolve) => setTimeout(resolve, 200));
 		assert.equal(field.value, "");
 	});
+	it("red hangs with keys going out", { timeout: 1300 }, async () => {
+		const page = await componentPage({ builtIns: [] });
+		await page.user.keyboard("x".repeat(24_000));
+	});
+	it("green after a hang gets none of them", async () => {
+		const field = document.body.appendChild(document.createElement("input"));
+		field.focus();
+		await new Promise((resolve) => setTimeout(resolve, 200));
+		assert.equal(field.value, "");
+	});
+	it("green leaves a tab open", async () => {
+		const page = await componentPage({ builtIns: [] });
+		const open = document.body.appendChild(document.createElement("button"));
+		open.textContent = "Open";
+		let tab: Window | null = null;
+		open.onclick = () => {
+			tab = window.open("about:blank", "tab");
+		};
+		await page.user.click(open);
+		(tab as unknown as { eval(code: string): void }).eval(
+			"window.addEventListener('storage', ({ key }) => { if (key === 'said') localStorage.setItem('heard', '') })",
+		);
+	});
+	it("green hears nothing of that tab", async () => {
+		localStorage.setItem("said", "");
+		await new Promise((resolve) => setTimeout(resolve, 150));
+		assert.equal(localStorage.getItem("heard"), null);
+	});
+	it("red by a call made as it ends", () => {
+		void scheduler.postTask(() => late("after its end"), { priority: "user-blocking" });
+	});
 	it("green with a timer cleared", () => {
 		clearTimeout(setTimeout(() => {}, 1000));
 	});

@@ -19,6 +19,7 @@ import { CSPProvider } from "@earendil-works/elanor-react";
 import {
 	type AnyKind,
 	BACKGROUND_CONTEXT,
+	defineFacet,
 	type Host,
 	type IdOf,
 	type PersonId,
@@ -31,7 +32,7 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import { navigate, PageView, usePageView, useRegistry } from "@earendil-works/pi-roam/v1/web";
-import { PageHolds } from "@earendil-works/pi-roam/v1/web/kit";
+import { type ComponentEntry, PageHolds } from "@earendil-works/pi-roam/v1/web/kit";
 import { type BoundFunctions, getQueriesForElement, type queries } from "@testing-library/dom";
 import { type ReactNode, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -41,6 +42,7 @@ import { pageEngines } from "../../../../web/engines.ts";
 import { pageFacet } from "../../../../web/page-facet.ts";
 import { CodeTokenizerContext } from "../../web/code-colors.ts";
 import { PageCommandScope } from "../../web/command-scope.ts";
+import { Components } from "../../web/component-tokens.ts";
 import { heldStoreOf } from "../../web/held-store.ts";
 import { RemountAtApplies } from "../../web/remount.ts";
 import { startPageHistory, targetPath } from "../../web/route.ts";
@@ -79,6 +81,8 @@ export type ComponentPageOptions = {
 	readonly builtIns?: readonly string[];
 	/** The test's own page facets. */
 	readonly facets?: readonly PluginFacet<PiRoamPrincipal>[];
+	/** Components in the place of tokens, as a plugin contributes them (`componentOf(Token, Own)`). */
+	readonly components?: readonly ComponentEntry[];
 	/** Why the case makes the page report errors on purpose: without it, one fails the case as its page closes. */
 	readonly expectErrors?: string;
 };
@@ -222,6 +226,10 @@ async function started(options: ComponentPageOptions, closers: Closers): Promise
 			...builtIns,
 			...own,
 			...(options.facets ?? []),
+			{
+				name: "pi.testing.components",
+				facet: defineFacet((_host, self) => self.contribute(Components, options.components ?? [])),
+			},
 		],
 		BACKGROUND_CONTEXT,
 	);
