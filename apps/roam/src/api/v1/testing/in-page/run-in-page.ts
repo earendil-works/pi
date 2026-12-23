@@ -233,6 +233,7 @@ function serverOf(file: string): StageServer {
 	return {
 		plugins: [...new Set([...pluginOf(file), ...named])],
 		ownServer: /^\/\/ roam-test: own server \((.+)\)$/m.exec(source)?.[1],
+		setup: /^\/\/ roam-test: server (\S+)$/m.exec(source)?.[1],
 	};
 }
 
