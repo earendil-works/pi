@@ -94,6 +94,8 @@ async function opened(
 		readonly phone?: true;
 		readonly ticks?: readonly ConversationTick[];
 		readonly again?: { readonly conversations: ConversationStandIn; readonly storage: Record<string, string> };
+		/** What the reader does on the page before its conversation shows. */
+		readonly before?: () => void;
 	} = {},
 ): Promise<TranscriptWorld> {
 	w = await transcriptWorld(
@@ -114,6 +116,7 @@ async function opened(
 		},
 		context,
 	);
+	options.before?.();
 	w.show();
 	return w;
 }
@@ -577,6 +580,28 @@ describe("the composer on page stand-ins", () => {
 		await w!.page.user.click(queued("edit me")!.querySelector<HTMLElement>('[data-transcript-action="edit"]')!);
 		await waitFor(() => assert.equal(calls("withdraw").length, 2, "Edit takes it back"));
 		await waitFor(() => assert.ok(field().includes("edit me"), "Edit puts it back in the composer"));
+		assert.deepEqual(w!.page.errors, []);
+	});
+
+	it("coming, takes the focus, but not from text the reader selected meanwhile", async () => {
+		await opened("");
+		const message = await present("[data-composer] [data-message]");
+		await waitFor(() => assert.ok(message.contains(document.activeElement), "the field has the focus"));
+		await w!.close(context);
+		// The composer comes once the agent thing and the feed are held, a moment after the page: selecting an answer's
+		// words right away lost the selection to the field.
+		await opened("", {
+			before: () => {
+				const words = document.body.appendChild(document.createElement("p"));
+				words.textContent = "An answer's words";
+				getSelection()!.selectAllChildren(words);
+			},
+		});
+		const later = await present("[data-composer] [data-message]");
+		// The field takes the focus in its first effects: a person's next move comes after them.
+		await w!.page.user.hover(later);
+		assert.equal(String(getSelection()), "An answer's words");
+		assert.ok(!later.contains(document.activeElement), "the focus stays where it was");
 		assert.deepEqual(w!.page.errors, []);
 	});
 
