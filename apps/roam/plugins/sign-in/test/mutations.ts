@@ -128,6 +128,14 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${S}/test/relayed.test.ts`],
 		fails: "the sign-in made as its admission ended stands",
 	},
+	{
+		rule: "the invite page in the shell says ready only once it shows something",
+		file: `${S}/link-page.ts`,
+		find: '"let shell; let sequence = 0; let shown = false;",',
+		replace: '"let shell; let sequence = 0; let shown = true;",',
+		tests: [`${S}/test/link-page-framed.test.ts`],
+		fails: "says no ready while a browser signed in redeems",
+	},
 ];
 
 await mutate(MUTATIONS);
