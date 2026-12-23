@@ -403,6 +403,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "a memo keyed on useSheet reads its sheet open",
 	},
 	{
+		rule: "a page remount starts focus over",
+		file: "src/web/page.tsx",
+		find: "resetFocusOnRemount();",
+		replace: "",
+		tests: ["test/page-remount.test.ts"],
+		fails: "the new composer takes focus after the apply",
+	},
+	{
 		rule: "a key after arrival keeps the focus with the reader",
 		file: "src/api/v1/web/route.ts",
 		find: 'page.addEventListener("keydown", pressed, true);',
