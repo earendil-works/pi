@@ -326,7 +326,7 @@ describe("the Terminals pane across a restart and an apply", { skip: BROWSER_SKI
 			const terminal = await shownLive(w);
 			await typeLine(w, "echo before-$((6*7))");
 			await screenShows(w, "before-42");
-			await countAttachOpens(w);
+			await countAttachOpens(w.page.browser);
 			// Every facet reloads: the pane's title is a text of the plugin's catalog.
 			await w.apply("messages.ts", (text) => text.replace('title: "Terminals"', 'title: "Shells"'));
 			await w.page.browser.wait(
@@ -664,11 +664,15 @@ describe("two people at one terminal", { skip: BROWSER_SKIP }, () => {
 			await ben.open(`${page.origin}${address(w.path, piece(terminal))}`);
 			await liveIn(ben, terminal);
 			// A server-only edit: the attach sockets close and the pages attach again, their views as they were.
-			await countAttachOpens(w);
+			await countAttachOpens(page.browser);
+			await countAttachOpens(ben);
 			// The facet's own file: an export there stays in its build (one in a file it imports would be dropped).
 			await w.apply("server.ts", (text) => `${text}\nexport const RELOADED = 1;\n`);
 			await page.browser.wait("window.attachOpened >= 1");
 			await showing(w, terminal);
+			// Ben reconnects independently: his keys go nowhere until his new socket's snapshot is in.
+			await ben.wait("window.attachOpened >= 1");
+			await liveIn(ben, terminal);
 			await typeIn(ben, "echo ben-$((6*7))");
 			await ben.wait(`document.querySelector("[data-terminals-fit]") === null && ${SCALE} === 1`);
 			const small = await ben.evaluate<number>(ROWS);

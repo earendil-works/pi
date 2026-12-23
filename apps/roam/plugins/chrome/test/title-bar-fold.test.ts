@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, type Browser, DESKTOP, PHONE } from "@earendil-works/pi-roam/v1/testing";
 import { shownCount } from "../title-bar-fold.ts";
-import { chromePage } from "./chrome-page.ts";
+import { chromePage, PAINTED } from "./chrome-page.ts";
 
 describe("how many items show in a room", () => {
 	it("shows all that fit, with no ⋯", () => {
@@ -102,6 +102,9 @@ describe("the title bar's fold", { skip: BROWSER_SKIP }, () => {
 					await page.open(BAR);
 					await browser.wait(shown("[data-title-bar] [data-bar-item='a']"));
 					await browser.wait(shown("[data-title-bar-more]"));
+					// The account can arrive after ⋯. Give the fold's ResizeObserver its new share of the row.
+					await browser.wait(shown("[data-title-bar] [data-account]"));
+					await browser.evaluate(PAINTED);
 					const before = await laid(browser);
 					assertFolded(before, DECLARED, "at first");
 					assert.ok(before.hidden.includes("f"), "the deepest, last declared, folded");
