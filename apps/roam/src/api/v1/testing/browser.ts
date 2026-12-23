@@ -65,8 +65,11 @@ export const IDLE = `new Promise((done) => {
 /** A page expression: two frames, then an idle callback. */
 export const PAINTED_AND_IDLE = `${PAINTED}.then(() => ${IDLE})`;
 
+/** A case's timeout report adds the page's state to the first wait on that page. */
+type Report = (what: string, tools: DevTools) => Promise<string>;
+
 /** A browser wait under way: what describes it once its case timed out, and what ends it then. */
-type Wait = { readonly describe: () => Promise<string>; readonly end: AbortController };
+type Wait = { readonly describe: (report: Report) => Promise<string>; readonly end: AbortController };
 
 /** The browser waits under way in each running case (each leaves its case's set when it settles). */
 const waits = new CaseWaits<Wait>();
@@ -108,10 +111,15 @@ if (underTest) {
  * after its wait.
  */
 async function describeStopped(name: string, stopped: readonly Wait[]): Promise<void> {
-	const unanswered = new Promise<string>((resolve) =>
-		setTimeout(() => resolve("  (the page did not answer)"), 10_000).unref(),
-	);
-	const described = await Promise.all(stopped.map(({ describe }) => Promise.race([describe(), unanswered])));
+	const seen = new Set<DevTools>();
+	const report: Report = async (what, tools) => {
+		const line = `  ${what}`;
+		// A poll may also have a DevTools call in flight. Diagnose their page just once.
+		if (tools.pageState === undefined || seen.has(tools)) return line;
+		seen.add(tools);
+		return `${line} ${await tools.pageState()}`;
+	};
+	const described = await Promise.all(stopped.map(({ describe }) => describe(report)));
 	for (const { end } of stopped) end.abort(new Error("the case ended"));
 	console.error(`${name}: stopped waiting in the browser for:\n${described.join("\n")}`);
 }
@@ -155,6 +163,8 @@ export class Browser {
 	readonly #origins = new Set<string>();
 	/** Set once `renewed` gave its context to another page: that page closes it. */
 	#handedOn = false;
+	/** A dialog or crash, from the events the socket already hears: even a timeout report may get no answer then. */
+	#blocked: string | undefined;
 	#loads = 0;
 	#touch = false;
 	/** The window's own bars around the page, measured at the start: `size` adds them to the viewport. */
@@ -176,6 +186,7 @@ export class Browser {
 		this.context = context;
 		this.target = target;
 		this.#devtools = devtools;
+		devtools.pageState = () => this.#pageState();
 		devtools.onEvent((message) => this.#received(message));
 	}
 
@@ -386,12 +397,40 @@ export class Browser {
 
 	/** `wait`'s promise, a wait for `what` that a case that timed out names with what the page showed then. */
 	#waiting<T>(what: string, wait: (signal: AbortSignal) => Promise<T>): Promise<T> {
-		return waiting(async () => {
-			const at = await this.evaluate<string>("location.pathname").catch(() => "?");
+		return waiting((report) => report(what, this.#devtools), wait);
+	}
+
+	/** Keep each answer even if the next step hangs: a tab behind another can answer but never paint. */
+	async #pageState(): Promise<string> {
+		const limit = new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), 10_000).unref());
+		// The browser's socket knows the page and its popups even when the page itself cannot answer.
+		const targets = Promise.race([this.#chromium.targetsOf(this.context).catch(() => undefined), limit]);
+		const at =
+			this.#devtools.open && this.#blocked === undefined
+				? await Promise.race([this.evaluate<string>("location.pathname").catch(() => undefined), limit])
+				: undefined;
+		const details: string[] = [];
+		if (at === undefined) {
+			details.push(this.#blocked ?? (this.#devtools.open ? "the page did not answer" : "DevTools socket closed"));
+		} else {
 			const shot = join(SHOTS, `failure-${process.pid}-${Date.now()}.png`);
-			await this.screenshot(shot).catch(() => {});
-			return `  ${what} (at ${at}, screenshot ${shot})\n  console:\n${this.console.join("\n")}`;
-		}, wait);
+			const image = await Promise.race([
+				this.screenshot(shot).then(
+					() => shot,
+					() => "failed",
+				),
+				limit,
+			]);
+			details.push(`at ${at}`, `screenshot ${image ?? "did not answer"}`);
+		}
+		for (const target of (await targets) ?? []) {
+			if (target.type !== "page") continue;
+			// A sign-in tab's query and fragment can include the provider's return data.
+			const address = target.url.split(/[?#]/, 1)[0];
+			if (target.targetId !== this.target) details.push(`another tab open: ${address}`);
+			else if (at === undefined) details.unshift(`at ${address}`);
+		}
+		return `(${details.join(", ")})\n  console:\n${this.console.join("\n")}`;
 	}
 
 	/** The text of the first element `selector` matches (`""` when none). */
@@ -537,6 +576,10 @@ export class Browser {
 
 	/** A DevTools event of the page. */
 	#received(message: Message): void {
+		if (message.method === "Page.javascriptDialogOpening") this.#blocked = `paused by ${message.params?.type} dialog`;
+		if (message.method === "Page.javascriptDialogClosed" || message.method === "Inspector.targetReloadedAfterCrash")
+			this.#blocked = undefined;
+		if (message.method === "Inspector.targetCrashed") this.#blocked = "renderer crashed";
 		if (message.method === "Page.frameNavigated" && message.params?.frame !== undefined)
 			this.#origins.add(new URL(message.params.frame.url).origin);
 		if (message.method === "Page.lifecycleEvent" && message.params?.name === "DOMContentLoaded") {
@@ -592,6 +635,8 @@ export async function pageSession(browser: Browser): Promise<PageSession> {
  * waiting.
  */
 class DevTools {
+	/** On a page's main socket: what the page showed when the case stopped in one of its waits. */
+	pageState: (() => Promise<string>) | undefined;
 	readonly #socket: WebSocket;
 	readonly #pending = new Map<number, { resolve(value: unknown): void; reject(error: Error): void }>();
 	#next = 0;
@@ -656,7 +701,7 @@ class DevTools {
 		if (!this.open) return Promise.reject(new Error(`Browser: ${method}: the DevTools socket closed`));
 		const id = ++this.#next;
 		return waiting(
-			async () => `  the DevTools call ${method}`,
+			(report) => report(`the DevTools call ${method}`, this),
 			(signal) =>
 				new Promise((resolve, reject) => {
 					signal.addEventListener(
@@ -969,7 +1014,7 @@ function argText(arg: ConsoleArg): string {
  * `wait`'s promise, under way among its case's waits until it settles (a wait begun in a hook is no case's):
  * `describe` says what it waits for; the signal it gets aborts when the case timed out meanwhile.
  */
-async function waiting<T>(describe: () => Promise<string>, wait: (signal: AbortSignal) => Promise<T>): Promise<T> {
+async function waiting<T>(describe: Wait["describe"], wait: (signal: AbortSignal) => Promise<T>): Promise<T> {
 	const underWay: Wait = { describe, end: new AbortController() };
 	const ofCase = waits.current();
 	ofCase?.add(underWay);
