@@ -742,7 +742,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/transcript/suggestions.tsx",
 		find: '{done ? (error ?? t("nothingFound")) : t("searching")}',
 		replace: '{done ? t("nothingFound") : t("searching")}',
-		tests: ["plugins/mentions/test/web.stand-ins.test.tsx"],
+		tests: ["plugins/mentions/test/web.component.test.tsx"],
 		fails: "the refusal's words, not Nothing found",
 	},
 	{

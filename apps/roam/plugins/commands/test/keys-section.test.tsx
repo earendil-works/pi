@@ -1,37 +1,20 @@
-// The keys editor's section of the person's settings (`keys-section.tsx`) on page stand-ins, over the chrome's frame
+// The keys editor's section of the person's settings (`keys-section.tsx`) in a page of its own, over the chrome's frame
 // with the commands plugin's page facet as it is here, off a Mac (Ctrl): Keyboard shortcuts is listed under "Your
 // preferences" after Preferences and opened by its address (`?modal=pi.chrome.me/keys`), the editor in its pane; the
 // command menu's "Change keys…" on a command opens the section there showing that command alone (the menu closed
 // first, then one step), and Show all shows every command in place.
+// roam-test: plugins test/plugins/keys-tools
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, defineFacet, plugin, Translations } from "@earendil-works/pi-roam/v1";
-import { DESKTOP, ids } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
-import { type Command, command, useCommand, useRegistry } from "@earendil-works/pi-roam/v1/web";
+import { describe, it } from "node:test";
+import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
+import { useCommand, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
 import { waitFor } from "@testing-library/dom";
-import { openMenu, piKeysStandIn } from "../../../test/command-menu-rows.ts";
+import { openMenu } from "../../../test/command-menu.ts";
 import { onPlatform } from "../../../test/platform.ts";
-import { infoOf, pluginInfoStandIn } from "../../../test/plugin-info-stand-in.ts";
-import commandsWeb from "../web.tsx";
-
-/** The test plugin's maker and its texts. */
-const tools = plugin("acme.tools");
-const toolMessages = tools.messages({ en: { terminal: "New terminal" } });
-
-const NewTerminal: Command = {
-	id: tools.id("terminal"),
-	title: toolMessages.message("terminal"),
-	keys: ["mod+shift+t"],
-};
-
-/** The test plugin: its command, handled on every page (`Handler`), and its title. */
-const toolsWeb = defineFacet((_host, self) => {
-	command(self, NewTerminal);
-	self.contribute(Translations, toolMessages.translations);
-});
+import keysTools, { NewTerminal } from "../../../test/plugins/keys-tools/web.tsx";
+import { here, present } from "../../../test/world-page.tsx";
 
 /** New terminal's handler, page-wide, so the command menu offers it. */
 function Handler() {
@@ -53,36 +36,15 @@ function Root() {
 /** The person's settings at `piece`, over home. */
 const at = (piece: string) => `/?modal=pi.chrome.me/${piece}`;
 
-let page: PageStandIns | undefined;
-
 /** Anna's page at `address`, the chrome's frame drawn. */
-async function opened(address: string): Promise<PageStandIns> {
-	page = await pageStandIns(
-		{
-			as: { person: ids.person("anna"), name: "Anna" },
-			tree: { workspace: ids.workspace("pi"), kind: ids.kind("pi.things.pi"), name: "Pi" },
-			serve: [piKeysStandIn(), pluginInfoStandIn([infoOf(tools.name, "Acme tools")])],
-			builtIns: ["chrome", "things", "layout", "preferences"],
-			facets: [
-				{ name: "commands", facet: commandsWeb },
-				{ name: "acme", facet: toolsWeb },
-			],
-			address,
-			viewport: DESKTOP,
-		},
-		context,
-	);
+async function opened(address: string) {
+	const page = await componentPage({
+		builtIns: ["chrome", "things", "layout", "preferences", "commands"],
+		facets: [{ name: "keys-tools", facet: keysTools }],
+		address,
+	});
 	page.render(<Root />);
 	return page;
-}
-
-/** The element `selector` finds, once there. */
-function present(selector: string): Promise<HTMLElement> {
-	return waitFor(() => {
-		const found = document.querySelector<HTMLElement>(selector);
-		assert.ok(found !== null, `${selector} there`);
-		return found;
-	});
 }
 
 /** The commands the editor lists, in order. */
@@ -93,17 +55,6 @@ const listed = () =>
 
 describe("the keys editor's section", () => {
 	onPlatform("Win32");
-	afterEach(async () => {
-		const done = page;
-		page = undefined;
-		if (done === undefined) return;
-		try {
-			assert.deepEqual(done.errors, []);
-		} finally {
-			await done.close(context);
-		}
-	});
-
 	it("is listed under Your preferences after Preferences, and its address opens it with the editor", async () => {
 		await opened(at("keys"));
 		await present(`[data-me-shown="keys"] [data-keys-editor] [data-key-command="${NewTerminal.id}"]`);
@@ -121,13 +72,16 @@ describe("the keys editor's section", () => {
 
 	it("opens from the command menu's Change keys… on that command alone; Show all shows every one in place", async () => {
 		const open = await opened("/");
+		await present("[data-account]");
+		// Every command there is: one that comes late moves the menu's rows.
+		await open.loaded();
 		await openMenu(open, "New terminal");
 		await open.user.click(await present(`[data-command-more="${NewTerminal.id}"]`));
-		const before = open.log.moves.length;
+		const before = open.moves.length;
 		await open.user.click(await present("[data-command-change-keys]"));
-		await waitFor(() => assert.equal(open.history.url, at(`keys/${NewTerminal.id}`)));
+		await waitFor(() => assert.equal(here(), at(`keys/${NewTerminal.id}`)));
 		assert.deepEqual(
-			open.log.moves.slice(before),
+			open.moves.slice(before),
 			[
 				{ kind: "traverse", to: "/" },
 				{ kind: "push", to: at(`keys/${NewTerminal.id}`) },
@@ -143,10 +97,10 @@ describe("the keys editor's section", () => {
 			infos().map(({ params }) => params),
 			[JSON.stringify({ name: NewTerminal.id.slice(0, NewTerminal.id.lastIndexOf(".")) })],
 		);
-		const shown = open.log.moves.length;
+		const shown = open.moves.length;
 		await open.user.click(await present("[data-keys-show-all]"));
-		await waitFor(() => assert.equal(open.history.url, at("keys")));
-		assert.deepEqual(open.log.moves.slice(shown), [{ kind: "replace", to: at("keys") }], "in place");
+		await waitFor(() => assert.equal(here(), at("keys")));
+		assert.deepEqual(open.moves.slice(shown), [{ kind: "replace", to: at("keys") }], "in place");
 		await waitFor(() => assert.ok(listed().length > 1, listed().join()));
 	});
 });

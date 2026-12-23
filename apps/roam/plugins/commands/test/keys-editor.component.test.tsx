@@ -1,6 +1,6 @@
 // The keys editor (`keys-editor.tsx`, `command-list.tsx`, `command-keys.tsx`, `key-recorder.tsx`, `keys-json.tsx`,
-// `editor-rows.ts`) on page stand-ins, off a Mac (Ctrl), a test plugin's commands declared and the Pi's file's change
-// contributed as `KeyRules` would: what the person changed is summed up above the commands (nothing when nothing is);
+// `editor-rows.ts`) in a page of its own, off a Mac (Ctrl), a test plugin's commands declared, the Pi's and the device
+// policy's `keybindings.json` written where a case shows them: what the person changed is summed up above the commands (nothing when nothing is);
 // every command is listed under its plugin's title, by title, with its keys, their args and where each comes from
 // unless a default (From this Pi, Yours), the keys past three folded, a key also on another command says so, and a person's entry for a command no plugin declares has a
 // row of its own in a group last; an owner is told how the Pi's file stands (broken, entries skipped); the search
@@ -9,71 +9,28 @@
 // Escape cancels and a key typed by name is added; × on yours takes it out of `add`, × on a default or the Pi's puts it
 // in `remove`, Restore and Reset undo; the tools' menu's Edit as JSON checks before it saves; Import shows what changes
 // before Replace; for one command alone it shows that one, Show all asking for every one; on a phone a tap opens a
-// command's sheet. Its section in the person's settings, and the menu's "Change keys…": `keys-section.stand-ins.test.tsx`.
+// command's sheet. Its section in the person's settings, and the menu's "Change keys…": `keys-section.test.tsx`.
+// roam-test: plugins test/plugins/keys-tools
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
-import {
-	allow,
-	constant,
-	BACKGROUND_CONTEXT as context,
-	defineFacet,
-	type FacetSelf,
-	int,
-	opt,
-	plugin,
-	type Schema,
-	Translations,
-} from "@earendil-works/pi-roam/v1";
+import { describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
-import { DESKTOP, ids, PHONE, type Viewport } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns, type StandIn } from "@earendil-works/pi-roam/v1/testing/page";
-import { type Command, command, useCommand } from "@earendil-works/pi-roam/v1/web";
-import { KeyRules } from "@earendil-works/pi-roam/v1/web/kit";
+import { DESKTOP, PHONE, type Viewport } from "@earendil-works/pi-roam/v1/testing";
+import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
+import { useCommand } from "@earendil-works/pi-roam/v1/web";
 import { fireEvent, waitFor } from "@testing-library/dom";
 import { useState } from "react";
+import { devicePolicy } from "../../../test/component-world.node.ts";
 import { onPlatform } from "../../../test/platform.ts";
-import { infoOf, pluginInfoStandIn } from "../../../test/plugin-info-stand-in.ts";
+import keysTools, { Clear, Find, NewTerminal, Save, Slot } from "../../../test/plugins/keys-tools/web.tsx";
+import { present } from "../../../test/world-page.tsx";
 import { KeysEditor } from "../keys-editor.tsx";
-import { Keys, type KeysLayerStatus, PiKeysFile, type StoredChanges } from "../own.ts";
-
-/** The test plugin's maker and its texts. */
-const tools = plugin("acme.tools");
-const toolMessages = tools.messages({
-	en: { terminal: "New terminal", clear: "Clear screen", find: "Find", save: "Save all", slot: "Go to slot" },
-});
-
-const NewTerminal: Command = {
-	id: tools.id("terminal"),
-	title: toolMessages.message("terminal"),
-	keys: ["mod+shift+t"],
-};
-// Written `ctrl`, where New terminal's is `mod`: off a Mac one press, so one key for the conflicts and the search.
-const Clear: Command = { id: tools.id("clear"), title: toolMessages.message("clear"), keys: ["ctrl+shift+t"] };
-const Find: Command = { id: tools.id("find"), title: toolMessages.message("find") };
-const Save: Command = { id: tools.id("save"), title: toolMessages.message("save") };
-// Its args a slot, 1 to 5, or none (it asks), as Go to tab's: five keys, each handing its number.
-const Slot: Command<number | undefined> = {
-	id: tools.id("slot"),
-	title: toolMessages.message("slot"),
-	args: opt(int({ min: 1, max: 5 })) as unknown as Schema<number | undefined>,
-	keys: Array.from({ length: 5 }, (_, at) => ({ key: `mod+${at + 1}`, args: at + 1 })),
-};
+import { Keys, type StoredChanges } from "../own.ts";
+import { piKeys, piKeysUnreadable } from "./keys-editor.node.ts";
 
 /** What New terminal's handler ran. */
 const ran: string[] = [];
-
-/** The test plugin: its commands, its title, the Pi's file giving Find Ctrl+F and the device policy's Save all Ctrl+S. */
-const toolsWeb = defineFacet((_host, self: FacetSelf) => {
-	for (const each of [NewTerminal, Clear, Find, Save]) command(self, each);
-	command(self, Slot);
-	self.contribute(KeyRules, {
-		admin: new Map([[Save.id, { add: ["mod+s"] }]]),
-		pi: new Map([[Find.id, { add: ["mod+f"] }]]),
-		person: new Map(),
-	});
-	self.contribute(Translations, toolMessages.translations);
-});
 
 /** New terminal's handler, page-wide: a press of its key outside the editor's field runs it. */
 function Handler() {
@@ -114,36 +71,38 @@ class Slow extends File {
 	}
 }
 
-let page: PageStandIns | undefined;
+/** The calls the case's own seeding made, before what the editor writes. */
+let seeded = 0;
 
-/** The files as their owners see them: the Pi's layer standing as `pi`, the device policy's as `admin`. */
-function piFile(pi: KeysLayerStatus, admin: KeysLayerStatus = { kind: "absent" }): StandIn {
-	return {
-		serve: (host) =>
-			host.serve(PiKeysFile, () => ({ layers: constant({ admin, pi }) }), { admit: () => constant(allow({})) }),
-	};
-}
-
+/** Anna's page, the owner's, with the person's changes `entries` stored: every command's keys, or `only`'s alone. */
 async function opened(
 	entries: StoredChanges = {},
-	viewport: Viewport = DESKTOP,
-	serve: readonly StandIn[] = [],
-	only?: string,
-): Promise<PageStandIns> {
-	page = await pageStandIns(
-		{
-			// The tools plugin titled by its manifest, as everyone sees it.
-			serve: [pluginInfoStandIn([infoOf(tools.name, "Acme tools")]), ...serve],
-			as: { person: ids.person("anna"), name: "Anna", owner: true },
-			builtIns: ["things", "preferences"],
-			facets: [{ name: "acme-tools", facet: toolsWeb }],
-			preferences: [[Keys, entries]],
-			viewport,
-		},
-		context,
-	);
+	{ viewport = DESKTOP, only }: { readonly viewport?: Viewport; readonly only?: string } = {},
+): Promise<ComponentPage> {
+	const page = await componentPage({
+		as: "owner",
+		builtIns: ["things", "preferences", "commands"],
+		facets: [{ name: "keys-tools", facet: keysTools }],
+		viewport,
+	});
+	if (Object.keys(entries).length > 0) {
+		await (await page.host.get(MyPreferences, { key: Keys.name }, context)).set(
+			{ version: 1, value: entries },
+			context,
+		);
+	}
+	seeded = page.calls.log.length;
 	page.render(<Page only={only} />);
 	return page;
+}
+
+/** The Pi's file gives Find Ctrl+F, the device policy's Save all Ctrl+S; answers the Pi's path. Both read. */
+async function files(): Promise<string> {
+	await devicePolicy("keybindings.json", { [Save.id]: { add: ["mod+s"] } });
+	const path = await piKeys(JSON.stringify({ [Find.id]: { add: ["mod+f"] } }));
+	await waitFor(() => assert.ok(rowOf(Find.id).includes("From this Pi"), rowOf(Find.id)));
+	await waitFor(() => assert.ok(rowOf(Save.id).includes("From device policy"), rowOf(Save.id)));
+	return path;
 }
 
 /** Waits until the editor lists its commands. */
@@ -152,9 +111,18 @@ async function listsCommands(): Promise<void> {
 }
 
 /** Opens the tools' menu and picks the item `selector` names, once the menu is open. */
-async function tool(open: PageStandIns, selector: string): Promise<void> {
+async function tool(open: ComponentPage, selector: string): Promise<void> {
 	await open.user.click(found("[data-keys-tools]"));
 	await open.user.click(await waitFor(() => found(`[data-keys-tools-popup] ${selector}`)));
+}
+
+/** Picks `file` for the import, as the browser's file chooser does. */
+function pickFile(file: File): void {
+	const picked = new DataTransfer();
+	picked.items.add(file);
+	const input = found("[data-keys-file]") as HTMLInputElement;
+	input.files = picked.files;
+	fireEvent.change(input);
 }
 
 /** The plugins' headings over their commands, in order, each with its commands. */
@@ -184,41 +152,32 @@ function listed(): readonly string[] {
 }
 
 /** The values written to the person's entries, in order. */
-function written(open: PageStandIns): readonly unknown[] {
-	return open.log.calls
+function written(open: ComponentPage): readonly unknown[] {
+	return open.calls.log
+		.slice(seeded)
 		.filter((call) => call.contract === MyPreferences.name && call.method === "set")
-		.map((call) => (call.args as { readonly value: unknown }).value);
+		.map((call) => (call.args[0] as { readonly value: unknown }).value);
 }
 
 describe("the keys editor", () => {
 	onPlatform("Win32");
-	afterEach(async () => {
-		const done = page;
-		page = undefined;
-		ran.length = 0;
-		showAll.length = 0;
-		if (done === undefined) return;
-		try {
-			assert.deepEqual(done.errors, []);
-		} finally {
-			await done.close(context);
-		}
-	});
 
 	it("sums up the person's changes above the commands, and says nothing when nothing changed", async () => {
-		await opened({ [NewTerminal.id]: { add: ["mod+t"] }, "acme.gone.cmd": { add: ["mod+g"] } });
+		const open = await opened({ [NewTerminal.id]: { add: ["mod+t"] }, "acme.gone.cmd": { add: ["mod+g"] } });
 		await waitFor(() => assert.equal(found("[data-keys-summary]").textContent, "2 commands changed by you"));
-		assert.deepEqual(page!.errors, []);
-		await page!.close(context);
-		page = undefined;
-		await opened();
-		await waitFor(() => found(`[data-key-command="${Save.id}"]`));
+		// Each put back: nothing changed any more.
+		await open.user.click(await present(`[data-key-reset="${NewTerminal.id}"]`));
+		await open.user.click(await present('[data-key-reset="acme.gone.cmd"]'));
+		await waitFor(() => assert.deepEqual(written(open).at(-1), {}));
+		await open.loaded();
+		found(`[data-key-command="${Save.id}"]`);
 		assert.ok(document.querySelector("[data-keys-summary]") === null, "nothing changed, nothing said");
 	});
 
 	it("lists every command under its plugin's title, by title, with its keys and where each comes from", async () => {
 		await opened({ [NewTerminal.id]: { add: ["mod+t"] }, "acme.gone.cmd": { add: ["mod+g"] } });
 		await listsCommands();
+		await files();
 		await waitFor(() => assert.ok(rowOf(NewTerminal.id).includes("Ctrl+TYours")));
 		assert.equal(
 			rowOf(NewTerminal.id),
@@ -239,49 +198,43 @@ describe("the keys editor", () => {
 	});
 
 	it("tells an owner a file that can't be read, and whether its last good keys apply", async () => {
-		const unreadable: KeysLayerStatus = {
-			kind: "unreadable",
-			paths: ["/pi/keybindings.json"],
-			problems: ["not valid JSON at line 1, column 2"],
-			held: true,
-		};
-		await opened({}, DESKTOP, [piFile(unreadable)]);
+		await opened();
 		await listsCommands();
+		const path = await files();
+		await piKeysUnreadable();
 		await waitFor(() =>
 			assert.equal(
 				found("[data-keys-editor] [data-error-line]").textContent,
-				"/pi/keybindings.json can't be read: not valid JSON at line 1, column 2. Its last good keys are in effect.",
+				`${path} can't be read: not a regular file. Its last good keys are in effect.`,
 			),
 		);
+		assert.ok(rowOf(Find.id).includes("From this Pi"), "they are");
 	});
 
 	// Astra, code review: a bad edit after a good file (kept, nothing skipped) showed nothing at all.
 	it("tells an owner a file whose newest edit can't be used, its last good keys in effect", async () => {
-		const pi: KeysLayerStatus = { kind: "read", paths: ["/pi/keybindings.json"], kept: true, skipped: {} };
-		await opened({}, DESKTOP, [piFile(pi)]);
+		await opened();
 		await listsCommands();
+		const path = await files();
+		await piKeys("[]");
 		await waitFor(() =>
 			assert.equal(
 				found("[data-keys-editor] [data-error-line]").textContent,
-				"/pi/keybindings.json has an edit that can't be used; its last good keys are in effect.",
+				`${path} has an edit that can't be used; its last good keys are in effect.`,
 			),
 		);
+		assert.ok(rowOf(Find.id).includes("From this Pi"), "they are");
 	});
 
 	it("tells an owner the entries a file skips, the device policy's too", async () => {
-		const pi: KeysLayerStatus = {
-			kind: "read",
-			paths: ["/pi/keybindings.json"],
-			kept: false,
-			skipped: { [Save.id]: "no key" },
-		};
-		const admin: KeysLayerStatus = { kind: "read", paths: ["/etc/pi/keybindings.json"], kept: false, skipped: {} };
-		await opened({}, DESKTOP, [piFile(pi, admin)]);
+		await opened();
 		await listsCommands();
+		await files();
+		const path = await piKeys(JSON.stringify({ [Save.id]: { add: ["mod+nope"] } }));
 		await waitFor(() =>
 			assert.equal(
 				found("[data-keys-editor] [data-error-line]").textContent,
-				"/pi/keybindings.json skips Save all: no key",
+				`${path} skips Save all: add, key 1: not a key`,
 			),
 		);
 	});
@@ -298,7 +251,7 @@ describe("the keys editor", () => {
 		await waitFor(() => assert.equal(field.value, "mod+shift+t"));
 		assert.deepEqual(
 			listed()
-				.filter((id) => id.startsWith("acme.tools."))
+				.filter((id) => id.startsWith("roam-test-keys-tools."))
 				.sort(),
 			[Clear.id, NewTerminal.id].sort(),
 		);
@@ -379,21 +332,27 @@ describe("the keys editor", () => {
 	});
 
 	it("takes out the person's own key, removes a default and one from this Pi, restores and resets", async () => {
+		// Each change drawn as stored before the next press: a row that grows or shrinks moves those below it.
 		const open = await opened({ [NewTerminal.id]: { add: ["mod+t"] } });
 		await listsCommands();
+		await files();
 		await open.user.click(
 			await waitFor(() => found(`[data-key-command="${NewTerminal.id}"] [data-key-remove="mod+t"]`)),
 		);
 		await waitFor(() => assert.deepEqual(written(open).at(-1), {}));
+		await open.loaded();
 		await open.user.click(
 			await waitFor(() => found(`[data-key-command="${NewTerminal.id}"] [data-key-remove="mod+shift+t"]`)),
 		);
 		await waitFor(() => assert.deepEqual(written(open).at(-1), { [NewTerminal.id]: { remove: ["mod+shift+t"] } }));
 		await waitFor(() => assert.ok(rowOf(NewTerminal.id).includes("Removed: Ctrl+Shift+T")));
+		await open.loaded();
 		await open.user.click(open.screen.getByRole("button", { name: "Restore Ctrl+Shift+T" }));
 		await waitFor(() => assert.deepEqual(written(open).at(-1), {}));
+		await open.loaded();
 		await open.user.click(await waitFor(() => found(`[data-key-command="${Find.id}"] [data-key-remove="mod+f"]`)));
 		await waitFor(() => assert.deepEqual(written(open).at(-1), { [Find.id]: { remove: ["mod+f"] } }));
+		await open.loaded();
 		await open.user.click(await open.screen.findByRole("button", { name: "Reset shortcuts for Find" }));
 		await waitFor(() => assert.deepEqual(written(open).at(-1), {}));
 	});
@@ -401,6 +360,7 @@ describe("the keys editor", () => {
 	it("keeps both of two quick changes: the second waits for the first and builds on it", async () => {
 		const open = await opened();
 		await listsCommands();
+		await files();
 		// The first write's frame held: the second change is asked while it is out.
 		open.frames.gate("remove");
 		await open.user.click(
@@ -419,19 +379,19 @@ describe("the keys editor", () => {
 	});
 
 	it("says a file that can't be read, and shows only the latest file picked", async () => {
-		const open = await opened();
+		await opened();
 		await listsCommands();
-		await open.user.upload(found("[data-keys-file]") as HTMLInputElement, new Unreadable([""], "broken.json"));
+		pickFile(new Unreadable([""], "broken.json"));
 		await waitFor(() =>
 			assert.equal(
 				found("[data-keys-editor] [data-keys-file] + [data-error-line]").textContent,
 				"That isn't a list of keys: unreadable",
 			),
 		);
-		const slow = new Slow(['{ "acme.tools.find": { "remove": ["mod+f"] } }'], "slow.json");
-		await open.user.upload(found("[data-keys-file]") as HTMLInputElement, slow);
-		const quick = new File(['{ "acme.tools.save": { "add": ["mod+s"] } }'], "quick.json");
-		await open.user.upload(found("[data-keys-file]") as HTMLInputElement, quick);
+		const slow = new Slow([`{ "${Find.id}": { "remove": ["mod+f"] } }`], "slow.json");
+		pickFile(slow);
+		const quick = new File([`{ "${Save.id}": { "add": ["mod+s"] } }`], "quick.json");
+		pickFile(quick);
 		await waitFor(() => found("[data-keys-import-sheet]"));
 		slow.finish();
 		await waitFor(() =>
@@ -443,13 +403,13 @@ describe("the keys editor", () => {
 	});
 
 	it("shows a change of a key's args alone in the import's preview", async () => {
-		const open = await opened({ [Save.id]: { add: [{ key: "mod+s", args: { all: true } }] } });
+		await opened({ [Save.id]: { add: [{ key: "mod+s", args: { all: true } }] } });
 		await listsCommands();
 		const file = new File(
-			['{ "acme.tools.save": { "add": [{ "key": "mod+s", "args": { "all": false } }] } }'],
+			[`{ "${Save.id}": { "add": [{ "key": "mod+s", "args": { "all": false } }] } }`],
 			"keys.json",
 		);
-		await open.user.upload(found("[data-keys-file]") as HTMLInputElement, file);
+		pickFile(file);
 		await waitFor(() =>
 			assert.deepEqual(
 				Array.from(document.querySelectorAll("[data-keys-import-change]"), (row) => row.textContent),
@@ -464,18 +424,18 @@ describe("the keys editor", () => {
 		await tool(open, "[data-keys-json]");
 		const text = (await waitFor(() => found("[data-keys-json-text]"))) as HTMLTextAreaElement;
 		assert.ok(text.value.includes('"mod+t"'), text.value);
-		fireEvent.change(text, { target: { value: '{ "acme.tools.save": { "add": ["mod+nope"] } }' } });
+		fireEvent.change(text, { target: { value: `{ "${Save.id}": { "add": ["mod+nope"] } }` } });
 		await open.user.click(found("[data-keys-json-save]"));
 		await waitFor(() => assert.ok(document.querySelector("[data-keys-json-sheet] [data-error-line]") !== null));
 		assert.deepEqual(written(open), [], "nothing saved");
-		fireEvent.change(text, { target: { value: '{ "acme.tools.save": { "add": ["mod+s"] } }' } });
+		fireEvent.change(text, { target: { value: `{ "${Save.id}": { "add": ["mod+s"] } }` } });
 		await open.user.click(found("[data-keys-json-save]"));
 		await waitFor(() => assert.deepEqual(written(open), [{ [Save.id]: { add: ["mod+s"] } }]));
 		await waitFor(() => assert.ok(document.querySelector("[data-keys-json-sheet]") === null, "closed once saved"));
-		const file = new File(['{ "acme.tools.find": { "remove": ["mod+f"] } }'], "keys.json", {
+		const file = new File([`{ "${Find.id}": { "remove": ["mod+f"] } }`], "keys.json", {
 			type: "application/json",
 		});
-		await open.user.upload(found("[data-keys-file]") as HTMLInputElement, file);
+		pickFile(file);
 		await waitFor(() =>
 			assert.deepEqual(
 				Array.from(document.querySelectorAll("[data-keys-import-change]"), (row) => row.textContent),
@@ -488,7 +448,7 @@ describe("the keys editor", () => {
 	});
 
 	it("shows one command alone, Show all asking for every one", async () => {
-		const open = await opened({}, DESKTOP, [], Save.id);
+		const open = await opened({}, { only: Save.id });
 		await waitFor(() => assert.deepEqual(listed(), [Save.id]));
 		assert.equal(found("[data-keys-only]").textContent, "Showing Save allShow all commands");
 		assert.ok(document.querySelector("[data-keys-search]") === null, "no search while one shows");
@@ -497,7 +457,7 @@ describe("the keys editor", () => {
 	});
 
 	it("is rows on a phone, a tap opening the command's sheet with its keys", async () => {
-		const open = await opened({}, PHONE);
+		const open = await opened({}, { viewport: PHONE });
 		await listsCommands();
 		await open.user.click(found(`[data-keys-list] [data-key-open="${NewTerminal.id}"]`));
 		const sheet = await waitFor(() => found(`[data-key-sheet="${NewTerminal.id}"]`));

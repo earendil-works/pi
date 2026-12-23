@@ -5,12 +5,13 @@
 // an access token it issued and has not let run out (`expire`), else 401 with its resource metadata's address.
 // `refuseRefresh` answers every refresh with `invalid_grant`, as a revoked grant. With `metadataAt` its resource
 // metadata is only at that path, which its 401 names (`resource_metadata`). `rejectHttpsRegistration` models a
-// provider that requires a loopback return. `browse` follows the authorization address up to the redirect.
+// provider that requires a loopback return. Signed in or not (`open`), it can refuse with a status (`fail`), hold back
+// what it is asked (`stall`), or list other tools (`list`). `browse` follows the authorization address up to the redirect.
 
 import { createHash } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { type FakeState, FIRST_TOOLS, respond } from "./fake-tools.ts";
+import { type FakeState, type FakeTool, FIRST_TOOLS, respond } from "./fake-tools.ts";
 
 /** A running fake server: its address, what it saw, how it answers, its end. */
 export type OAuthMcp = {
@@ -24,6 +25,14 @@ export type OAuthMcp = {
 	expire(): void;
 	/** Every refresh is refused from now. */
 	refuseRefresh(): void;
+	/** Whether `/mcp` answers without a sign-in too from now on. */
+	open(on: boolean): void;
+	/** Every request let in is refused with `status` from now on; 0: answered again. */
+	fail(status: number): void;
+	/** Every request let in waits until the answer is called. */
+	stall(): () => void;
+	/** The tools it lists from now on. */
+	list(tools: readonly FakeTool[]): void;
 	close(): Promise<void>;
 };
 
@@ -43,6 +52,9 @@ export async function oauthMcp(
 	let refreshes = 0;
 	let issued = 0;
 	let refusing = false;
+	let openToAll = false;
+	let failing = 0;
+	let stalled: Promise<void> | undefined;
 	let origin = "";
 	const issue = () => {
 		issued++;
@@ -133,13 +145,18 @@ export async function oauthMcp(
 	};
 	const mcp = async (request: IncomingMessage, response: ServerResponse) => {
 		const bearer = request.headers.authorization?.replace(/^Bearer /, "") ?? "";
-		if (!access.has(bearer)) {
+		if (!openToAll && !access.has(bearer)) {
 			const metadata = `${origin}${metadataPath}`;
 			response.writeHead(401, { "www-authenticate": `Bearer resource_metadata="${metadata}"` }).end();
 			return;
 		}
 		if (request.method !== "POST") {
 			response.writeHead(405).end();
+			return;
+		}
+		await stalled;
+		if (failing !== 0) {
+			response.writeHead(failing).end();
 			return;
 		}
 		const { reply } = respond(JSON.parse(await body(request)), state);
@@ -158,6 +175,23 @@ export async function oauthMcp(
 		expire: () => access.clear(),
 		refuseRefresh: () => {
 			refusing = true;
+		},
+		open: (on) => {
+			openToAll = on;
+		},
+		fail: (status) => {
+			failing = status;
+		},
+		stall: () => {
+			const held = Promise.withResolvers<void>();
+			stalled = held.promise;
+			return () => {
+				stalled = undefined;
+				held.resolve();
+			};
+		},
+		list: (tools) => {
+			state.tools = tools;
 		},
 		close: () =>
 			new Promise<void>((resolve) => {
