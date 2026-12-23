@@ -80,7 +80,16 @@ describe("taking the focus on arrival", () => {
 	it("yields to a press until the next screen or target, not a correction or a modal route", async () => {
 		const { page } = await opened("/at/w/pi?from=x-test.app");
 		assert.equal(mayTakeFocus(), true, "cold arrival");
-		fireEvent.pointerDown(document.body);
+		const root = document.body.appendChild(document.createElement("main"));
+		root.tabIndex = -1;
+		root.setAttribute("data-command-scope", "main");
+		const blank = root.appendChild(document.createElement("p"));
+		const button = root.appendChild(document.createElement("button"));
+		fireEvent.pointerDown(blank);
+		root.focus();
+		fireEvent.keyDown(root, { key: "a" });
+		assert.equal(mayTakeFocus(), true, "nothing pressed but the page itself");
+		fireEvent.pointerDown(button.appendChild(document.createElement("span")));
 		assert.equal(mayTakeFocus(), false, "the reader pressed while it loaded");
 		redirect(PAGE);
 		assert.equal(mayTakeFocus(), false, "resolving the same target keeps the press");
@@ -92,10 +101,16 @@ describe("taking the focus on arrival", () => {
 		fireEvent.click(document.body);
 		fireEvent.wheel(document.body);
 		assert.equal(mayTakeFocus(), true, "a step on the same target, the press that made it finished");
-		fireEvent.keyDown(document.body, { key: "Escape" });
+		button.focus();
+		assert.equal(mayTakeFocus(), true, "a page-made focus move");
+		fireEvent.keyDown(button, { key: "Escape" });
 		assert.equal(mayTakeFocus(), false, "a key after arrival keeps the focus with the reader");
 		redirect("/w/pi/other?app=x-test.app");
 		assert.equal(mayTakeFocus(), true, "another target in place");
+		button.blur();
+		fireEvent.keyDown(document.body, { key: "Tab" });
+		button.focus();
+		assert.equal(mayTakeFocus(), false, "Tab reached a control");
 	});
 });
 

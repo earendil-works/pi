@@ -511,18 +511,42 @@ export function useScreenId(): string {
 const pressedSinceArrival = new WeakSet<Window>();
 
 /**
- * Whether a view arriving late may take the focus, asked at the handoff itself. The first pointer or key down
- * after navigation gives the focus to the person. A click or key up finishing the press that navigated doesn't,
- * nor does the page moving the focus itself. A selection (also one made without a press) always stays the reader's.
+ * Whether a view arriving late may take the focus, asked at the handoff itself. A pointer or key down reaching
+ * a control gives the focus to the person. Not typing into empty space before the field arrived, but Tab from
+ * there to a control counts. A click or key up finishing the press that navigated doesn't count, nor does the
+ * page moving the focus itself. A selection (also one made without a press) always stays the reader's.
  */
 export function mayTakeFocus(): boolean {
 	return !pressedSinceArrival.has(window) && getSelection()?.isCollapsed !== false;
 }
 
+/** A press inside a control counts too. The page and pane bodies take focus for scrolling, not as controls. */
+const CONTROLS = [
+	"a[href]",
+	"button",
+	"input",
+	"select",
+	"textarea",
+	"summary",
+	'[contenteditable]:not([contenteditable="false"])',
+	'[tabindex]:not([tabindex="-1"])',
+	'[role="menu"]',
+	'[role="menuitem"]',
+	'[role="button"]',
+].join(", ");
+
 /** For the page facet: follow the presses since the last move to a new screen or another target in place. */
 export function followFocus(): () => void {
 	const page = window;
-	const pressed = () => pressedSinceArrival.add(page);
+	const pressed = (event: Event) => {
+		if (pressedSinceArrival.has(page)) return;
+		// The DOM can send either event to the document itself. Tab moves focus even from an empty page.
+		if (
+			(event instanceof KeyboardEvent && event.key === "Tab") ||
+			(event.target instanceof Element && event.target.closest(CONTROLS) !== null)
+		)
+			pressedSinceArrival.add(page);
+	};
 	page.addEventListener("pointerdown", pressed, true);
 	page.addEventListener("keydown", pressed, true);
 	let screen = currentEntry();
