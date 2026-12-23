@@ -7,6 +7,10 @@ nothing stored is edited in place. Chord refuses a store whose recorded version 
 object fails `broken`, its data unread. For the things store that stops the Pi, as dropping a column from the records
 table (`things.records`) in place at version 1 would.
 
+A version bump is reviewed by a person with an impact assessment on existing plugins and data, and we aim for few of
+them: prefer a change that needs none (a new table, an optional column, a new value), since every migration is a risk
+of breaking someone's data ([process.md](process.md), "Who decides").
+
 ## What is stored, and what versions it
 
 | Stored | Its version | A change is |

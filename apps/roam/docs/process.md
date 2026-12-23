@@ -18,6 +18,15 @@ The everyday loop, a Pi running from your checkout that its own agent edits, is 
 | the API as [target-api.md](target-api.md) states it (`/v1*`), names and words ([names.md](names.md)) | Mario |
 | Chord (`packages/chord`) and Durable (`packages/durable`) | Mario's yes before anything is built, also for a bug fix |
 
+**What plugins import is reviewed by a person.** Every change to an exported API (`/v1*`, a plugin's contract files,
+Chord's and Durable's exports) and every contract or stored version bump is reviewed by a person, at least briefly,
+with an impact assessment on existing plugins: which ones use it (the built-ins, the published ones), what breaks for
+them, what they would have to change. Additive is usually fine (a new export, member or method that nothing has to
+use). A bump is fine when the old version keeps being served through an adapter (`accepts`, target-api §7) or the old
+store opens through a migration ([data.md](data.md)), so nothing built on it breaks. Going forward we should need few
+adapters and migrations: each one is a risk of breaking someone's plugin or data, so prefer additive changes and shapes
+that can grow that way. The impact assessment goes into the question to the reviewer ("whom it hits", below).
+
 A question for Mario is short and has code: the problem in a sentence or two, code that shows it, the change as code,
 whom it hits and what it costs, a recommendation. Work that depends on the answer waits. A decision that changes the
 target goes into `target-api.md` when it is taken, the part not built yet marked "(planned)" with its Linear issue;
