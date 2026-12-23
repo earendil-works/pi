@@ -884,7 +884,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1893: a restart refuses packages installed at other versions than the lockfile's",
-		file: "src/start-check.ts",
+		file: "src/npm-lock.ts",
 		find: "INSTALLED_FIELDS.some((field) => entry[field] !== has[field])",
 		replace: "false",
 		tests: ["test/start-check.test.ts"],
@@ -892,7 +892,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1893: a package optional on another system is no install problem",
-		file: "src/start-check.ts",
+		file: "src/npm-lock.ts",
 		find: "entry.optional !== true",
 		replace: "true",
 		tests: ["test/start-check.test.ts"],
@@ -900,7 +900,7 @@ const MUTATIONS: readonly Mutation[] = [
 	},
 	{
 		rule: "ERNDL-1893: a restart refuses packages installed that the lockfile no longer names",
-		file: "src/start-check.ts",
+		file: "src/npm-lock.ts",
 		find: "for (const path of installed.keys()) if (!wanted.has(path)) differing.push(path);",
 		replace: "",
 		tests: ["test/start-check.test.ts"],

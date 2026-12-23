@@ -2,17 +2,19 @@
 // lane of their own, the component tests packed into groups; and the runner's facet build cache (`scripts/test.ts`): a
 // folder made for the run and removed at its end, also when a job fails, its log can't be written or its process can't start; one the caller names kept.
 // Name filters and Node arguments work on either side of a file. A job's complete report survives force exit, even
-// with a large report and a leaked interval.
+// with a large report and a leaked interval. A run over other packages than package-lock.json's ends before it starts.
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
+	cpSync,
 	existsSync,
 	globSync,
 	mkdirSync,
 	mkdtempSync,
 	readdirSync,
 	readFileSync,
+	realpathSync,
 	rmSync,
 	writeFileSync,
 } from "node:fs";
@@ -436,6 +438,46 @@ describe("the runner's options", () => {
 			}
 		} finally {
 			rmSync(dir, { recursive: true, force: true });
+		}
+	});
+});
+
+describe("the runner's look at the installed packages", () => {
+	it("ends the run before anything runs when they differ from package-lock.json, saying so in one line", () => {
+		const root = realpathSync(mkdtempSync(join(tmpdir(), "pi-roam-test-installed-")));
+		try {
+			// The runner in a checkout of its own, whose packages it can't load: the look comes first.
+			const roam = join(root, "apps", "roam");
+			mkdirSync(roam, { recursive: true });
+			for (const part of ["package.json", "scripts", "src"])
+				cpSync(join(ROAM, part), join(roam, part), { recursive: true });
+			writeFileSync(join(roam, "any.test.ts"), 'throw new Error("it ran");');
+			const lock = (version: string) => JSON.stringify({ packages: { "node_modules/a": { version } } });
+			writeFileSync(join(root, "package-lock.json"), lock("2.0.0"));
+			mkdirSync(join(root, "node_modules"));
+			const run = () =>
+				spawnSync(process.execPath, [join(roam, "scripts", "test.ts"), "any.test.ts"], {
+					cwd: roam,
+					env: { ...process.env, NODE_TEST_CONTEXT: undefined, NODE_OPTIONS: undefined },
+					encoding: "utf8",
+					timeout: 60_000,
+				});
+			const fix = `run \`npm ci --ignore-scripts\` in ${root}\n`;
+			const none = run();
+			assert.equal(none.status, 1, none.stderr);
+			assert.equal(
+				none.stderr,
+				`Pi Roam tests: nothing installed in ${root} (no node_modules/.package-lock.json): ${fix}`,
+			);
+			writeFileSync(join(root, "node_modules", ".package-lock.json"), lock("1.0.0"));
+			const behind = run();
+			assert.equal(behind.status, 1, behind.stderr);
+			assert.equal(behind.stderr, `Pi Roam tests: the installed packages differ from package-lock.json (a): ${fix}`);
+			assert.equal(behind.stdout, "");
+			writeFileSync(join(root, "node_modules", ".package-lock.json"), lock("2.0.0"));
+			assert.match(run().stdout, /^✖ any\.test\.ts/m, "as listed: the run goes on");
+		} finally {
+			rmSync(root, { recursive: true, force: true });
 		}
 	});
 });

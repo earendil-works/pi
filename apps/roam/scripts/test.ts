@@ -72,6 +72,7 @@ import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs, stripVTControlCharacters } from "node:util";
 import { chromiumPath } from "../src/api/v1/testing/chromium-path.ts";
+import { installedProblems } from "../src/npm-lock.ts";
 import { browserSelection, changedFiles } from "./test-changes.ts";
 import {
 	COMPONENT_FILES,
@@ -103,6 +104,13 @@ const TIMINGS = join(ROAM, "test", "timings.json");
 /** A test file as it was named, from apps/roam. */
 function fullPath(file: string): string {
 	return resolve(ROAM, file);
+}
+
+// Tests over other packages than package-lock.json's fail one by one, late, and say something else.
+const [notInstalled] = (await installedProblems(join(ROAM, "..", ".."))).problems;
+if (notInstalled !== undefined) {
+	console.error(`Pi Roam tests: ${notInstalled}`);
+	process.exit(1);
 }
 
 // Node's on-disk compile cache for the test processes (session workers have their own, below): a test

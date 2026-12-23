@@ -499,7 +499,7 @@ made since asks again, never credited by a later sharer). **The rule:**
   `dependencies`, `devDependencies`, `optionalDependencies` and `peerDependencies` are those its `package-lock.json`
   entry lists (`packages[""]` for the top, a workspace by its own path; a name in both `dependencies` and
   `optionalDependencies` counts as optional alone, as npm locks it), and `package-lock.json` is what npm installed
-  (start-check's comparison, `notInstalled`, with `node_modules/.package-lock.json`, which npm writes at the end of
+  (`src/npm-lock.ts`'s comparison, `notInstalled`, with `node_modules/.package-lock.json`, which npm writes at the end of
   every install; missing while the lockfile lists packages: refused). So an Apply before `npm install`, also after a
   pull that brought `package.json` and `package-lock.json` together, keeps the mark, and the Apply after it ships it.
   No `package-lock.json` (another package manager): accepted. A lockfile without packages is accepted only as npm 6's
