@@ -10,6 +10,9 @@ Safari 26.2, Firefox 147 or newer), and says so in one without it.
 ```text
 pi-roam                 start the Pi's server in the background unless it runs; print its port (and, with a sign-in
                         plugin, an owner link)
+pi-roam login           get into the Pi, started unless it runs: sign it in to Radius, which opens it from any browser
+                        (--radius), or a fresh owner link for this machine (--link); asks which
+pi-roam logout          sign the running Pi out of Radius
 pi-roam server          run the server in the foreground
 pi-roam status          whether it runs: its port, where it listens, pid, data directory, version, start time and
                         session workers

@@ -9,7 +9,7 @@ export const messages = defineMessages("pi.page", {
 	en: {
 		signedOut: "Signed out",
 		signInHere: "Open a sign-in link to use Pi here.",
-		ownerLink: "On the computer Pi runs on, the pi-roam command prints the owner's sign-in link.",
+		ownerLink: "On the computer Pi runs on, the command pi-roam login makes a new sign-in link.",
 		tooOld: "This browser is too old for Pi Roam",
 		updateBrowser: "Open Pi Roam in a current Chrome, Safari or Firefox, or update this browser.",
 		noRoot: "Pi's page couldn't load its frame",

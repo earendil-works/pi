@@ -6,11 +6,16 @@
 // meanwhile wins. One at a time: a new start, a sign-out, a sign-in on the page and the object's end each end the one
 // under way; once the object ended, nothing of it is written. What pi-ai's flow throws may carry the gateway's answer:
 // none of it is shown or logged, only a fixed message and its kind.
+// A sign-in started with `remote` also turns remote access on once it signed the Pi in, here and not in the command
+// that asked: a person who approved it and closed their terminal still gets a Pi they can open.
+// A command that follows its sign-in gives it an id and reads how that one ended (`CommandAttempt`), never the account:
+// the account from before stays signed in while a new sign-in waits, and when it fails or another takes its place.
 
 import {
 	type AuthEvent,
 	type AuthPrompt,
 	BACKGROUND_CONTEXT,
+	bool,
 	type Context,
 	EpochMs,
 	epochNow,
@@ -20,6 +25,7 @@ import {
 	NO_TIME,
 	nul,
 	obj,
+	oneOf,
 	type PersonId,
 	Problem,
 	reportError,
@@ -36,11 +42,12 @@ import { isRadiusError, nameOf, problemOf } from "./problems.ts";
 
 /**
  * The commands' sign-in: none (why the last one failed, `null`: it didn't, or none ran), its device code, entered at
- * `uri` before `expiresAt` (`NO_TIME`: Radius named no lifetime), or Radius's address the browser opens (`url`).
+ * `uri` before `expiresAt` (`NO_TIME`: Radius named no lifetime; `link`: `uri` with the code filled in, `null` when
+ * Radius named none), or Radius's address the browser opens (`url`).
  */
 export const CommandSignInState = union([
 	obj({ kind: lit("none"), problem: union([Problem, nul()]) }),
-	obj({ kind: lit("code"), code: str(), uri: str(), expiresAt: EpochMs }),
+	obj({ kind: lit("code"), code: str(), uri: str(), link: union([str(), nul()]), expiresAt: EpochMs }),
 	obj({ kind: lit("browser"), url: str() }),
 ]);
 
@@ -54,6 +61,29 @@ export const CommandWay = union([lit("code"), lit("browser")]);
 export type CommandWay = Static<typeof CommandWay>;
 
 /**
+ * A commands' sign-in to start: its way, whether it turns remote access on once it signed the Pi in, and the id its
+ * command follows it by (`null`: none does).
+ */
+export const CommandStart = obj({ way: CommandWay, remote: bool(), attempt: union([str(), nul()]) });
+
+/** A commands' sign-in to start (see `CommandStart`). */
+export type CommandStart = Static<typeof CommandStart>;
+
+/**
+ * The last sign-in started with an id: `waiting` from its start until it signed the Pi in (`done`; `reason`: why
+ * remote access stayed off, when it was asked for), its code ran out (`expired`) or it failed (`reason`: the plugin's
+ * own words where it has some). In English, for a terminal. `null`: none, or another sign-in or a sign-out took its
+ * place, or the plugin started anew.
+ */
+export const CommandAttempt = union([
+	obj({ id: str(), outcome: oneOf("waiting", "done", "expired", "failed"), reason: union([str(), nul()]) }),
+	nul(),
+]);
+
+/** The last sign-in started with an id (see `CommandAttempt`). */
+export type CommandAttempt = Static<typeof CommandAttempt>;
+
+/**
  * What a sign-in finished with: pi-ai's credential (the device code's flow, run here), or the owner's finished attempt
  * (the browser's, run by Auth).
  */
@@ -62,16 +92,19 @@ export type CommandFinished =
 	| { readonly kind: "attempt"; readonly person: PersonId; readonly attempt: AttemptId };
 
 /**
- * What the sign-in works with: its state, the object's own context once live (its end stops the sign-in), running the
- * Pi's Radius sign-in its way with an interaction under that context (the browser's tells only its step and ends with
- * its signal), a new choice's claim, and signing the Pi in with what it finished with as that claim allows.
+ * What the sign-in works with: its state and its attempt's, the object's own context once live (its end stops the
+ * sign-in), running the Pi's Radius sign-in its way with an interaction under that context (the browser's tells only its
+ * step and ends with its signal), a new choice's claim, signing the Pi in with what it finished with as that claim allows, and turning
+ * remote access on while that claim's sign-in is the Pi's.
  */
 type CommandSignInParts = {
 	readonly state: Writable<CommandSignInState>;
+	readonly attempt: Writable<CommandAttempt>;
 	readonly live: Promise<Context>;
 	readonly run: (interaction: CredentialInteraction, way: CommandWay, context: Context) => Promise<CommandFinished>;
 	readonly begin: () => Claim;
 	readonly signIn: (finished: CommandFinished, claim: Claim, context: Context) => Promise<void>;
+	readonly turnOnRemote: (claim: Claim, context: Context) => Promise<void>;
 };
 
 /** No sign-in under way, and nothing to say. */
@@ -83,23 +116,32 @@ const DEVICE_CODE = "device-code";
 /** What a failure of the sign-in that is no problem of the plugin's says. */
 const FAILED = messages.message("radiusFailed");
 
+/** How close to its code's end a failed sign-in counts as run out: Radius may refuse the last poll as expired. */
+const EXPIRY_SLACK_MS = 5000;
+
 /** The commands' sign-in: see the file's head. */
 export class CommandSignIn {
 	readonly state: Writable<CommandSignInState>;
+	readonly attempt: Writable<CommandAttempt>;
 	readonly #parts: CommandSignInParts;
 	#running: AbortController | undefined;
 
 	constructor(parts: CommandSignInParts) {
 		this.state = parts.state;
+		this.attempt = parts.attempt;
 		this.#parts = parts;
 	}
 
 	/**
-	 * Starts a sign-in `way`, ending the one under way; answers once its code or Radius's address shows, or why it didn't
-	 * start.
+	 * Starts a sign-in as `start` says, ending the one under way; answers once its code or Radius's address shows, or why
+	 * it didn't start.
 	 */
-	async start(way: CommandWay, context: Context): Promise<void> {
+	async start({ way, remote, attempt }: CommandStart, context: Context): Promise<void> {
 		this.stop();
+		const tell = (outcome: Outcome, reason: string | null) => {
+			if (attempt !== null) this.attempt.set({ id: attempt, outcome, reason });
+		};
+		tell("waiting", null);
 		const controller = new AbortController();
 		this.#running = controller;
 		const claim = this.#parts.begin();
@@ -120,41 +162,84 @@ export class CommandSignIn {
 			if (shown === undefined) throw new Error("radius: the Radius sign-in showed no device code or address");
 			if (!current()) return;
 			this.state.set(shown);
-			void this.#finish(finished, claim, current);
+			void this.#finish(finished, { claim, remote, shown, tell, current });
 		} catch (error) {
 			if (!current()) return;
 			this.#running = undefined;
 			controller.abort();
 			this.state.set(failed(error));
+			tell("failed", ownWords(error));
 			reportError("radius: a sign-in did not start", nameOf(error), context);
 		}
 	}
 
-	/** Ends the sign-in under way, if any (a sign-out). */
+	/** Ends the sign-in under way, if any, and forgets the last one (a sign-out, another start, a page's sign-in). */
 	stop(): void {
 		this.#running?.abort();
 		this.#running = undefined;
 		this.state.set(NONE);
+		this.attempt.set(null);
 	}
 
 	/**
-	 * Waits for the owner's approval and signs the Pi in with what it gave as `claim` allows, while it is `current`
-	 * (the one under way, not ended).
+	 * Waits for the owner's approval and signs the Pi in with what it gave as its claim allows, while it is the one under
+	 * way, then turns remote access on when it was asked to. It shows as under way until both are done.
 	 */
-	async #finish(finished: Promise<CommandFinished>, claim: Claim, current: () => boolean): Promise<void> {
+	async #finish(finished: Promise<CommandFinished>, { claim, remote, shown, tell, current }: Running): Promise<void> {
+		let waiting = true;
 		try {
 			const approved = await finished;
+			waiting = false;
 			if (!current()) return;
 			// The caller's call ended when the code showed: the sign-in is the object's own.
 			await this.#parts.signIn(approved, claim, BACKGROUND_CONTEXT);
-			if (current()) this.stop();
+			const refused = remote && current() ? await this.#turnOnRemote(claim) : null;
+			if (!current()) return;
+			this.#running = undefined;
+			this.state.set(NONE);
+			tell("done", refused);
 		} catch (error) {
 			if (!current()) return;
 			this.#running = undefined;
 			this.state.set(failed(error));
+			tell(waiting && ranOut(shown) ? "expired" : "failed", ownWords(error));
 			reportError("radius: a sign-in did not finish", nameOf(error), BACKGROUND_CONTEXT);
 		}
 	}
+
+	/** Turns remote access on for `claim`'s sign-in, which stands also when that is refused (a lock's): why, else `null`. */
+	async #turnOnRemote(claim: Claim): Promise<string | null> {
+		try {
+			await this.#parts.turnOnRemote(claim, BACKGROUND_CONTEXT);
+			return null;
+		} catch (error) {
+			reportError("radius: remote access did not turn on after the sign-in", error, BACKGROUND_CONTEXT);
+			return error instanceof Error ? error.message : String(error);
+		}
+	}
+}
+
+/** How an attempt stands. */
+type Outcome = NonNullable<CommandAttempt>["outcome"];
+
+/** A sign-in under way: its claim, whether it turns remote access on, what it shows, and whether it is still the one. */
+type Running = {
+	readonly claim: Claim;
+	readonly remote: boolean;
+	readonly shown: CommandSignInState;
+	/** Says how its attempt stands. */
+	readonly tell: (outcome: Outcome, reason: string | null) => void;
+	readonly current: () => boolean;
+};
+
+/** Whether the device code `shown` has run out, or is about to. */
+function ranOut(shown: CommandSignInState): boolean {
+	return shown.kind === "code" && shown.expiresAt !== NO_TIME && epochNow() >= shown.expiresAt - EXPIRY_SLACK_MS;
+}
+
+/** The plugin's own words for `error`, in English; `null` for another's, which may carry the gateway's answer. */
+function ownWords(error: unknown): string | null {
+	return isRadiusError(error) ? messages.render(problemOf(error, FAILED).message) : null;
 }
 
 /** What a failed sign-in shows: the plugin's own problem as it is (fixed words), anything else as the fixed failure. */
@@ -171,7 +256,13 @@ function stepOf(event: AuthEvent): CommandSignInState | undefined {
 				event.expiresInSeconds === undefined
 					? NO_TIME
 					: epochPlus(epochNow(), Math.round(event.expiresInSeconds * 1000));
-			return { kind: "code", code: event.userCode, uri: event.verificationUri, expiresAt };
+			return {
+				kind: "code",
+				code: event.userCode,
+				uri: event.verificationUri,
+				link: event.verificationUriComplete ?? null,
+				expiresAt,
+			};
 		}
 		case "auth_url":
 			return { kind: "browser", url: event.url };

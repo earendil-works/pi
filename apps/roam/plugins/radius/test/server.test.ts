@@ -641,8 +641,15 @@ describe("the commands' sign-in", () => {
 		assert.equal(radius.oauth.contexts(), 1, "one identity check");
 	});
 
-	it("refuses arguments other than none or the browser way, starting nothing", async () => {
-		const wrong: readonly JsonValue[] = [null, {}, "browser", { way: "code" }, { way: "browser", also: 1 }];
+	it("refuses arguments other than none, the browser way or a device code's under an id, starting nothing", async () => {
+		const wrong: readonly JsonValue[] = [
+			null,
+			{},
+			"browser",
+			{ way: "code" },
+			{ way: "browser", also: 1 },
+			{ remote: true },
+		];
 		for (const args of wrong) {
 			await refused(run("radius-login", args), "invalid");
 		}
@@ -756,18 +763,27 @@ describe("a reload of the Radius plugin", () => {
 	});
 });
 
-/** A sign-in command's `answer` without what it names beside the sign-in (`commands.test.ts` checks those). */
+/**
+ * A sign-in command's `answer` without what it names beside the sign-in (`commands.test.ts` and `remote.test.ts` check
+ * those).
+ */
 function signInOf(answer: unknown): { status: string; way?: string; code?: string; url?: string; problem?: unknown } {
 	const {
 		server: _server,
 		name: _name,
 		settings: _settings,
+		signedIn: _signedIn,
+		attempt: _attempt,
+		remote: _remote,
 		...signIn
 	} = answer as {
 		status: string;
 		server: unknown;
 		name: unknown;
 		settings: unknown;
+		signedIn: unknown;
+		attempt: unknown;
+		remote: unknown;
 	};
 	return signIn;
 }

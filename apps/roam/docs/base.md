@@ -21,7 +21,8 @@ after 1, 2, 4, 8 and 16 s, then it gives up), the
 | `src/` | What |
 | --- | --- |
 | `start-check.ts` | whether a restart would start: a checkout's lockfile installed, the built files its bases load not older than their sources, its server's and workers' entries loading (`ServerRuntime.startCheck`) |
-| `bin.ts`, `supervisor.ts` | the command (`start`, `server`, `status`, `stop`, `restart`, `apply`, `list`, `paths`, `config`, `restore`) |
+| `bin.ts`, `supervisor.ts` | the command (`start`, `server`, `status`, `stop`, `restart`, `apply`, `list`, `paths`, `config`, `login`, `logout`, `restore`) |
+| `login-command.ts`, `terminal-menu.ts`, `terminal-qr.ts` | `pi-roam login` and `logout` over the plugins' commands; a choice by arrow keys and a QR code on a terminal |
 | `stall-watch.ts` | `pi-roam server`'s watch on its own event loop: a check 5 s late or more is logged |
 | `renamed-env.ts` | the environment variables people set, by their names before the rename to Pi Roam (`P4_RADIUS_GATEWAY`, ...): no longer read; each one set gives a warning line at `pi-roam server`'s start naming the `PI_ROAM_*` variable that took its place, its value never read |
 | `local-socket.ts`, `local-pipe.ts` | `server.sock`, `supervisor.sock`: each a lock and the command's channel; the short link a socket path too long is bound and connected through (`socketAddress`, `shortLink`); on Windows each a named pipe whose holder proves itself (`local-pipe.ts`) |
@@ -144,6 +145,16 @@ The route to workers (`admitRoute`) lets the server in, never a worker, and a pe
 - **`pi-roam migrate [--dry-run]`** converts a stopped Pi's data from the last build before the first release's reset
   to version 1 (main at `4b44326bab`): a checked copy swapped in, the old data kept as `<data>.pre-reset-<time>`
   (`src/migrate/`, [migrate.md](migrate.md)). A start refuses a Pi still in that build's shape and names the command.
+- **`pi-roam login [--radius | --link]`** gets a person into the Pi, started unless it runs (`src/login-command.ts`). It
+  asks how on a terminal (`src/terminal-menu.ts`, the installer's keys) unless a flag says; a Pi signed in to Radius asks
+  whether to keep that account (the Pi's address, as a QR code too) or to sign in again. Without a terminal a flag is
+  needed, except for a Pi signed in already, which keeps its account. `--link` makes a fresh owner link (`owner-link`) and
+  asks nothing about Radius. `--radius` signs in through the Radius plugin's `radius-login`, remote access included: the
+  device code is printed with its address and, on a terminal wide enough, as a QR code (`src/terminal-qr.ts`), a new one
+  when it runs out; then the Pi's address at Radius once it is online. The command gives each sign-in an id and follows
+  that one alone: the account from before stays signed in meanwhile, so the account never says how the new one went. A
+  server older than the command is told by its answer, and the command says to restart it.
+- **`pi-roam logout`** signs the running Pi out of Radius (`radius-logout`); a stopped Pi is not started for it.
 - **`pi-roam restore [--from <folder> | --radius] [--device <id>]`** makes a new Pi from a backup through the Pi itself,
   as its page does: it starts the new Pi (or uses the one running), asks where the backup is unless `--from` (a folder
   on this computer) or `--radius` says it (a folder on this computer; the owner's Radius account: the Radius plugin's

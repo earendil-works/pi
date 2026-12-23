@@ -531,6 +531,24 @@ describe("the pi-roam command", { concurrency }, () => {
 		assert.match(after.out, /not running/);
 	});
 
+	it("gets into a Pi with `pi-roam login`: starts it, a fresh link each time, a flag wanted without a terminal", async (t) => {
+		const { roam } = await homeOf(t);
+		const link = /^Open (http:\/\/127\.0\.0\.1:\d+\/_pi-roam\/sign-in\/owner\/#\S+)$/m;
+		const stopped = await roam("logout");
+		assert.deepEqual([stopped.code, /not running/.test(stopped.out)], [1, true], "logout starts no Pi");
+		const first = await roam("login", "--link", "--port", "0");
+		assert.equal(first.code, 0, first.out);
+		const second = await roam("login", "--link");
+		assert.equal(second.code, 0, second.out);
+		assert.ok(link.exec(first.out)?.[1] !== undefined, first.out);
+		assert.notEqual(link.exec(second.out)?.[1], link.exec(first.out)?.[1]);
+		const unsaid = await roam("login");
+		assert.deepEqual([unsaid.code, /add --radius/.test(unsaid.out)], [1, true], unsaid.out);
+		assert.equal((await roam("logout")).out, "Not signed in to Radius.\n");
+		assert.equal((await roam("login", "--link", "--radius")).code, 2, "one way");
+		assert.equal((await roam("status", "--link")).code, 2, "--link is login's only");
+	});
+
 	it("keeps a named Pi's port across starts, lists the Pis and restarts one", async (t) => {
 		const { home, roam } = await homeOf(t);
 		const started = await roam("--pi", "two");
@@ -1125,6 +1143,8 @@ export default defineFacet((host) => {
 		// The owner link's token, posted as its page at the host name does: a sign-in through the proxy.
 		const token = new URL(`https://pi.example.com${line[2]}`).hash.slice(1);
 		assert.equal(await ownerPost(address, port, "pi.example.com", token), "200", "the owner link signs in there");
+		const login = await roam("login", "--link", "--public-host", "pi.example.com");
+		assert.match(login.out, /^or through the proxy: https:\/\/pi\.example\.com\/\S+#\S+$/m, "a later link there too");
 		// Asked otherwise than it runs: refused with the way to change it, the server as it was.
 		const local = await roam("--host", "127.0.0.1");
 		const refusal = /runs already on 0\.0\.0\.0, not --host 127\.0\.0\.1: pi-roam restart with them/;

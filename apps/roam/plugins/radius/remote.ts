@@ -31,10 +31,12 @@ import {
 	type Context,
 	contribute,
 	type FacetHost,
+	invalid,
 	mapShared,
 	method,
 	nul,
 	obj,
+	opt,
 	type PiRoamPrincipal,
 	type Problem,
 	reportError,
@@ -84,7 +86,8 @@ import { ReportedAccess } from "./reported-access.ts";
 /**
  * Remote access: whether it is `on`, how it stands (`status`), the server id this Pi last registered as (`server`,
  * `null` before its first link; kept when the switch goes off, as Radius keeps listing the Pi for a while), the Pi's
- * name at Radius (`name`), `setOn` and `setName` (each answered once stored; the link follows).
+ * name at Radius (`name`), `setOn` (with `account`: for that account alone, refused once the Pi is signed in to another) and
+ * `setName` (each answered once stored; the link follows).
  */
 export const RadiusRemote = radiusPlugin.local("remote", {
 	version: 1,
@@ -94,7 +97,7 @@ export const RadiusRemote = radiusPlugin.local("remote", {
 		status: RemoteStatus,
 		server: union([RadiusServerId, nul()]),
 		name: RemoteName,
-		setOn: method(obj({ on: bool() })),
+		setOn: method(obj({ on: bool(), account: opt(obj({ principal: str(), organization: str() })) })),
 		setName: method(obj({ name: union([str(), nul()]) })),
 	},
 });
@@ -366,13 +369,17 @@ export function serveRemote(host: FacetHost<PiRoamPrincipal>): void {
 			status: self.derive([status], ([now]) => now),
 			server: self.derive([remote], ([{ registration }]) => registration?.server ?? null),
 			name,
-			setOn: async ({ on: next }, ctx) => {
+			setOn: async ({ on: next, account }, ctx) => {
 				await self.tx(async (tx) => {
 					const draft = await tx.draft(remote);
 					const from = draft.on;
 					draft.on = next;
 					// Refused at the commit while device policy's lock keeps the switch as it is.
-					tx.check(() => lock("remote", from, next, ctx));
+					tx.check(() => {
+						lock("remote", from, next, ctx);
+						if (account !== undefined && !sameAccount(access.value, account))
+							throw invalid("args", "radius: the Pi's Radius account changed meanwhile");
+					});
 				}, ctx);
 				return null;
 			},
@@ -416,6 +423,14 @@ async function putName(access: RadiusAccessValue, server: string, name: string, 
 	const response = await radiusRequest(access.gateway, bearer, "PUT", path, context, { name });
 	await response.body?.cancel();
 	if (!response.ok) throw radiusError(messages.message("radiusFailed"), `Radius answered ${response.status}`);
+}
+
+/** Whether `access` is `account`'s. */
+function sameAccount(
+	access: RadiusAccessValue | undefined,
+	account: { readonly principal: string; readonly organization: string },
+): boolean {
+	return access?.principal === account.principal && access.organization === account.organization;
 }
 
 /** Whether `registration` is the one of `owner`: the same gateway, organization and principal. */

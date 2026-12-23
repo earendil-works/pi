@@ -44,7 +44,14 @@ import {
 } from "@earendil-works/pi-roam/v1/server/auth";
 import { piAiFlow } from "@earendil-works/pi-roam/v1/server/providers";
 import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
-import { type CommandFinished, CommandSignIn, CommandSignInState, CommandWay } from "./command-sign-in.ts";
+import {
+	CommandAttempt,
+	type CommandFinished,
+	CommandSignIn,
+	CommandSignInState,
+	CommandStart,
+} from "./command-sign-in.ts";
+import { RadiusAccess } from "./contract.server.ts";
 import { AccountState, RadiusAccount } from "./contract.ts";
 import { RadiusCredential } from "./credential.ts";
 import { identityOf, memberNameOf } from "./identity.ts";
@@ -54,6 +61,7 @@ import { radiusPlugin } from "./plugin.ts";
 import { nameOf, radiusError } from "./problems.ts";
 import { Queue } from "./queue.ts";
 import { loadRadius } from "./radius-provider.ts";
+import { RadiusRemote } from "./remote.ts";
 
 /** Each sign-in gets a fresh id. A consumer of an older sign-in never gets the new one's bearer. */
 const Access = obj({ signIn: str(), gateway: str(), principal: str(), organization: str() });
@@ -90,10 +98,11 @@ export const RadiusAccountSignIn = radiusPlugin.local("account-sign-in", {
 		account: AccountState,
 		access: union([Access, nul()]),
 		commandSignIn: CommandSignInState,
+		commandAttempt: CommandAttempt,
 		signIn: method(obj({ person: PersonId, attempt: AttemptId })),
 		signOut: method(obj({})),
-		/** Starts the commands' sign-in `way`, ending the one under way. */
-		startCommandSignIn: method(obj({ way: CommandWay })),
+		/** Starts the commands' sign-in as `CommandStart` says, ending the one under way. */
+		startCommandSignIn: method(CommandStart),
 		token: method(obj({ signIn: str() }), str()),
 		/** The current sign-in with its credential; `null` signed out, asked to sign in again, or unreadable here. */
 		carried: method(obj({}), union([CarriedSignIn, nul()])),
@@ -191,6 +200,7 @@ export function serveAccountSignIn(host: FacetHost<PiRoamPrincipal>): void {
 			};
 			const command = new CommandSignIn({
 				state: self.writable<CommandSignInState>({ kind: "none", problem: null }),
+				attempt: self.writable<CommandAttempt>(null),
 				live: live.promise,
 				// Its scope lasts as long as the flow; the object's end aborts the interaction's signal.
 				run: (interaction, way, context) =>
@@ -213,6 +223,17 @@ export function serveAccountSignIn(host: FacetHost<PiRoamPrincipal>): void {
 						if (!flow.holds(claim)) return;
 						const attempt = await signIns.hold({ flow: LOGIN_FLOW, credential: finished.credential }, ctx);
 						await flow.signIn(person, attempt, claim, ctx);
+					}, context),
+				turnOnRemote: (claim, context) =>
+					runtime.value.host.root(async (ctx) => {
+						const { state } = kept.value;
+						if (!flow.holds(claim) || state.kind !== "signedIn") return;
+						const { principal, organization } = state.identity;
+						// The switch is checked against the access everyone uses, which follows this sign-in in a moment.
+						const access = await runtime.value.host.registry(RadiusAccess, ctx);
+						await until(access, (now) => now?.principal === principal || !flow.holds(claim), ctx);
+						const remote = await ctx.get(RadiusRemote, {});
+						if (flow.holds(claim)) await remote.setOn({ on: true, account: { principal, organization } }, ctx);
 					}, context),
 			});
 			// If a stop split credential selection from recording the verified identity, trust neither half.
@@ -298,6 +319,7 @@ export function serveAccountSignIn(host: FacetHost<PiRoamPrincipal>): void {
 					flow.accessOf(state, current?.signIn),
 				),
 				commandSignIn: self.derive([command.state], ([now]) => now),
+				commandAttempt: self.derive([command.attempt], ([now]) => now),
 				signIn: async ({ person, attempt }, ctx) => {
 					await awaitWithContext(
 						once(person, attempt, () => handOver(person, attempt)),
@@ -310,8 +332,8 @@ export function serveAccountSignIn(host: FacetHost<PiRoamPrincipal>): void {
 					await flow.signOut(ctx);
 					return null;
 				},
-				startCommandSignIn: async ({ way }, ctx) => {
-					await command.start(way, ctx);
+				startCommandSignIn: async (start, ctx) => {
+					await command.start(start, ctx);
 					return null;
 				},
 				token: ({ signIn }, ctx) => flow.token(signIn, ctx),

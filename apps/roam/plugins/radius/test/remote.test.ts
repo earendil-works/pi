@@ -12,7 +12,10 @@
 // way); a failed report is logged and repaired by the next change. Nothing of the report is followed while remote
 // access is off. The Pi's name at Radius is the device's until an owner names it (one line, within Radius's bound):
 // a connect carries it, a rename while online is sent at once without a reconnect, one Radius refused is logged and
-// goes with the next connect; `radius-status` names the one an owner gave, none while the device's stands.
+// goes with the next connect; `radius-status` names the one an owner gave, none while the device's stands. The commands'
+// sign-in turns remote access on when asked to, once approved and not before, shown as under way until it is on; a lock
+// that keeps it off leaves the sign-in standing. `pi-roam login`'s own steps run over the plugin: a sign-in that another
+// one or a sign-out replaced, or that was denied, never reads as the account from before.
 
 import assert from "node:assert/strict";
 import { mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
@@ -23,6 +26,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	INVITE_PATH,
 	isChordError,
+	type JsonValue,
 	type PersonId,
 	PublicBase,
 	until,
@@ -32,12 +36,14 @@ import {
 import { RolePersons, ServerCommands, Things } from "@earendil-works/pi-roam/v1/server";
 import { SignInFlow } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { ids, owner, person, thingsStore, within } from "@earendil-works/pi-roam/v1/testing";
-import { ORGANIZATION, signInRadius } from "../../../test/radius-stand-in.ts";
+import { signInOver } from "../../../test/login-over.ts";
+import { ORGANIZATION, signInRadius, USER_CODE } from "../../../test/radius-stand-in.ts";
 import { onlyBuiltIns } from "../../../test/support.ts";
 import { kindE2E } from "../../../test/things/kind-e2e.ts";
 import { heldClosedOn, lockedAnewOn, lockedOn, lockRegistration } from "../../../test/things/kind-server.ts";
 import { eventually } from "../../../test/until.ts";
 import { RadiusAccount } from "../contract.ts";
+import { RadiusRemote } from "../remote.ts";
 import { rosterProvider } from "../remote-identities.ts";
 import { type FakeRelay, JOIN_URL, OWNER, SHELL, startRelay } from "./fake-relay.ts";
 import { RADIUS_BUILT_INS } from "./radius-world.ts";
@@ -111,6 +117,21 @@ describe("the registration's switch under device policy", () => {
 		await rm(admin, { recursive: true, force: true });
 	});
 
+	it("stays off when a sign-in asks for it against a lock, the sign-in standing", async () => {
+		await writeFile(
+			join(admin, "pi.json"),
+			JSON.stringify({ kinds: { [RadiusAccount.name]: { value: { remote: false }, lock: true } } }),
+			{ mode: 0o600 },
+		);
+		await lockedOn(w.t.host, RadiusAccount.name, "in force");
+		await run("radius-logout");
+		await run("radius-login", { attempt: "a", remote: true });
+		const done = await ended("a");
+		assert.deepEqual([done.status, done.attempt?.outcome, done.remote.on], ["signedIn", "done", false]);
+		assert.match(done.attempt?.reason ?? "", /locked/);
+		await assert.rejects(run("radius-remote", { on: true }), "and says so to who asks");
+	});
+
 	it("closes the link while a lock on the account is held closed, and connects again once it is in force", async () => {
 		await w.online();
 		const lock = (value: object) =>
@@ -126,6 +147,167 @@ describe("the registration's switch under device policy", () => {
 		await lockedOn(w.t.host, RadiusAccount.name, "in force");
 		await w.relay.connected();
 		await w.statusUntil((now) => now.status === "online", "online once in force");
+	});
+});
+
+/** What the cases read of a sign-in command's answer. */
+type Answer = {
+	readonly status: string;
+	readonly link?: string;
+	readonly signedIn: { readonly signIn: string } | null;
+	readonly attempt: { readonly id: string; readonly outcome: string; readonly reason: string | null } | null;
+	readonly remote: { readonly on: boolean; readonly status: { readonly status: string; readonly url?: string } };
+};
+
+/** Runs the owner's command `name` with `args` on the world's server: its answer. */
+async function run(name: string, args?: JsonValue): Promise<Answer> {
+	return (await (await w.t.host.registry(ServerCommands, context)).value.get(name)!.run(context, args)) as Answer;
+}
+
+/** The answer once the sign-in started as `attempt` waits no more. */
+function ended(attempt: string): Promise<Answer> {
+	return eventually(
+		() => run("radius-status"),
+		(now) => now.attempt?.id === attempt && now.attempt.outcome !== "waiting",
+	);
+}
+
+describe("remote access through the commands", () => {
+	eachCase();
+
+	it("turns on with a sign-in that asked for it, once approved, and names the Pi's page in Radius", async () => {
+		await run("radius-logout");
+		w.relay.oauth.approveAtOnce = false;
+		const started = await run("radius-login", { attempt: "a", remote: true });
+		assert.equal(started.status, "signingIn");
+		assert.equal(started.link, `${w.relay.gateway}/device?code=${USER_CODE}`);
+		assert.deepEqual([started.attempt?.outcome, started.signedIn, started.remote.on], ["waiting", null, false]);
+		w.relay.oauth.approve();
+		const done = await ended("a");
+		assert.deepEqual([done.attempt?.outcome, done.status, done.remote.on], ["done", "signedIn", true]);
+		const online = await eventually(
+			() => run("radius-status"),
+			(now) => now.remote.status.status === "online",
+		);
+		assert.equal(online.remote.status.url?.startsWith(`${SHELL}/pi/`), true);
+	});
+
+	it("moves to the new account's address with a sign-in again, and keeps the account when that one fails", async () => {
+		await w.online();
+		const first = await run("radius-status");
+		w.relay.oauth.failDevice = "no";
+		const failed = await run("radius-login", { attempt: "a", remote: true });
+		assert.deepEqual([failed.attempt?.outcome, failed.signedIn], ["failed", first.signedIn]);
+		w.relay.oauth.failDevice = undefined;
+		w.relay.oauth.organization = "org-2";
+		await run("radius-login", { attempt: "b", remote: true });
+		const again = await ended("b");
+		assert.equal(again.attempt?.outcome, "done");
+		assert.notEqual(again.signedIn?.signIn, first.signedIn?.signIn);
+		assert.notEqual(again.remote.status.url, first.remote.status.url, "never the address from before");
+	});
+
+	it("stays off with a sign-in that didn't ask, until radius-remote turns it on; refuses other arguments", async () => {
+		await run("radius-logout");
+		await signInRadius(w.t.host, context);
+		assert.equal((await run("radius-status")).remote.on, false);
+		const wrong: readonly (JsonValue | undefined)[] = [undefined, {}, { on: "yes" }];
+		for (const args of wrong) await assert.rejects(run("radius-remote", args));
+		assert.equal((await run("radius-remote", { on: true })).remote.on, true);
+		assert.equal((await run("radius-remote", { on: false })).remote.on, false);
+	});
+
+	it("turns on for the sign-in the arguments name alone", async () => {
+		const { signedIn } = await run("radius-status");
+		assert.notEqual(signedIn, null);
+		await assert.rejects(run("radius-remote", { on: true, signIn: "another" }), { code: "invalid" });
+		assert.equal((await run("radius-status")).remote.on, false);
+		assert.equal((await run("radius-remote", { on: true, signIn: signedIn!.signIn })).remote.on, true);
+	});
+});
+
+describe("pi-roam login over the plugin", () => {
+	eachCase();
+
+	/** A sign-in again as the command does it, `during` run while it waits for an approval that doesn't come. */
+	const signInAgain = (during: () => Promise<unknown>, say?: (line: string) => void) => {
+		w.relay.oauth.approveAtOnce = false;
+		return signInOver(run, during, say);
+	};
+
+	it("never takes the account from before for a sign-in replaced, signed out of or lost in a restart", async () => {
+		await w.online();
+		for (const during of [
+			() => run("radius-login", { attempt: "other", remote: false }),
+			() => run("radius-login", { way: "browser" }),
+			async () => {
+				w.t = await w.t.restart(context);
+			},
+			() => run("radius-logout"),
+		])
+			await assert.rejects(signInAgain(during), /ended before it was approved/);
+	});
+
+	it("shows a new code once one ran out, and signs in with that one", async () => {
+		const said: string[] = [];
+		w.relay.oauth.deviceExpiresIn = 1;
+		await signInAgain(
+			async () => {
+				w.relay.oauth.deviceExpiresIn = 600;
+				w.relay.oauth.approveAtOnce = true;
+			},
+			(line) => said.push(line),
+		);
+		assert.equal(said.filter((line) => line.startsWith("Code: ")).length, 2);
+	});
+
+	it("renews no sign-in but the last one, once its code ran out", async () => {
+		w.relay.oauth.approveAtOnce = false;
+		await run("radius-login", { attempt: "newer", remote: false });
+		for (const renews of ["older", "newer"]) {
+			const { attempt } = await run("radius-login", { attempt: "late", remote: true, renews });
+			assert.deepEqual([attempt?.id, attempt?.outcome], ["newer", "waiting"]);
+		}
+	});
+
+	it("turns remote access on for the account it was asked for alone, checked as the switch is written", async () => {
+		await assert.rejects(
+			w.t.host.root(
+				async (ctx) =>
+					(await ctx.get(RadiusRemote, {})).setOn(
+						{ on: true, account: { principal: "someone-else", organization: ORGANIZATION } },
+						ctx,
+					),
+				context,
+			),
+			{ code: "invalid" },
+		);
+		assert.equal((await run("radius-status")).remote.on, false);
+	});
+
+	it("reads a denied sign-in as failed, the account from before standing", async () => {
+		await w.online();
+		const before = (await run("radius-status")).signedIn;
+		await assert.rejects(
+			signInAgain(async () => w.relay.oauth.deny()),
+			/did not finish: it was denied/,
+		);
+		assert.deepEqual((await run("radius-status")).signedIn, before);
+	});
+
+	it("ends a sign-in still asking Radius for its code with a sign-out", async () => {
+		await run("radius-logout");
+		const held = Promise.withResolvers<void>();
+		w.relay.oauth.holdDevice = held.promise;
+		const starting = run("radius-login", { attempt: "a", remote: true });
+		await eventually(
+			() => run("radius-status"),
+			(now) => now.attempt?.outcome === "waiting",
+		);
+		await run("radius-logout");
+		held.resolve();
+		const answer = await starting;
+		assert.deepEqual([answer.status, answer.attempt], ["signedOut", null]);
 	});
 });
 

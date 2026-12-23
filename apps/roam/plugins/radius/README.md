@@ -34,7 +34,8 @@ gives people and agents, who may turn it, and how `pi.json` may set and lock it.
   turns it on in place (Turn on remote access), then says it connects; signed out, locked or offline, it links to
   Global → Radius, which says why.
 - **Server commands** for `pi-roam` and the desktop apps, the owner's, over the data directory's socket:
-  `radius-status`, `radius-login` (by device code; `{ "way": "browser" }` by the system browser), `radius-logout`, and
+  `radius-status`, `radius-login` (by device code; `{ "attempt", "remote" }` under an id to follow it by, turning remote access on too once approved;
+  `{ "way": "browser" }` by the system browser), `radius-logout`, `radius-remote` (`{ "on" }`, with `"signIn"` for that sign-in alone), and
   `radius-pis` and `radius-open`, which list and open the owner's other Pis and the Pis shared with the owner through
   this Pi's sign-in (the bearer never leaves the Pi).
 - **Which Pi a Radius server id names**, for the desktop apps' `pi-look-up` (the host bridge's command, asked for a
@@ -77,6 +78,12 @@ return await api("mcp__radius"); // what Radius's tools are and how to call them
 - Other Admins, and anyone seeing the settings from below, read the same without the controls.
 - **Radius models' Settings:** its models, "Models last refreshed" with "Refresh models" (Manage), its prompt cache settings,
   and "Open Global → Radius" instead of a sign-in.
+
+- **From a terminal on the Pi's machine:** `pi-roam login --radius` signs the Pi in by a code, shown as a QR code too,
+  turns remote access on and prints the Pi's address at Radius; run again, it asks whether to keep the account (the
+  address, as a QR code too) or sign in again. The server finishes an approved sign-in and turns remote access on by
+  itself, also when the command was stopped meanwhile. It needs only the data directory's socket, so it works over SSH
+  and in a container. `pi-roam logout` signs the Pi out of Radius.
 
 ## Rules
 

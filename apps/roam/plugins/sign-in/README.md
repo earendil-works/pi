@@ -29,7 +29,8 @@ lets a new person join. A person sees and ends their own sign-ins; the owners en
   makes name `/_pi-roam/`. The old prefix goes once neither asks there (`apps/roam/docs/install.md`, "Open").
 
 ## For people
-- **The first sign-in**: run `pi-roam` on the machine; open the owner link it prints in a browser there. A used or
+- **The first sign-in**: run `pi-roam` on the machine; open the owner link it prints in a browser there.
+  `pi-roam login` gets in at any time, as often as needed: through Radius from any browser, or by a fresh link. A used or
   expired link in a browser still signed in says "You're already signed in as <name>." and offers **Continue to Pi**.
 - **Another device**: open **Your settings** → **Sign-ins and security** → **Sign in another device** (it makes a link
   as it opens), or press **Sign in another device** in This Pi's Public address. Open the link it shows on the other device (Copy it, or scan its QR code) before
@@ -75,6 +76,7 @@ lets a new person join. A person sees and ends their own sign-ins; the owners en
   route lets in the owner and a person with a role here, and tells anyone else whom to ask for access.
 
 ## Configuration
+- `pi-roam login --link` prints a fresh owner link (`--radius`: through Radius, the Radius plugin's README).
 - `pi-roam` and `pi-roam start` print the server's port and a fresh owner link; `pi-roam restore` prints the restored
   owner's link.
 - `pi-roam --pi <name>` and `pi-roam --dir <path>` choose the Pi whose link is printed.

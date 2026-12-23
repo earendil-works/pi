@@ -32,6 +32,8 @@ const KNOWN: ReadonlySet<string> = new Set([
 	"src/migrate/prereset.ts",
 	"src/migrate/reset.ts",
 	"src/renamed-env.ts",
+	// `pi-roam login`: asks the Radius plugin's commands by name over the socket, as `restore` does.
+	"src/login-command.ts",
 	"src/web/page.css",
 ]);
 

@@ -126,7 +126,8 @@ The page's English texts (every plugin's `messages.ts` and the base's catalog) f
 - **A way through the page** is the path the page shows, with →, from the place: "An owner signs it in under Global →
   Radius connection", never "Settings → Radius".
 - **Sign in** is the verb, **sign-in** the noun, also for Radius and providers: "your sign-in ended", never "your
-  session ended" (a session is a workspace) and never log in.
+  session ended" (a session is a workspace) and never log in. This doesn't apply to the names of CLI commands
+  (`pi-roam login`, `pi-roam logout`); what they print still says sign in.
 - **Not user**: a person, or what the text means ("anyone on this machine", "Home folder skills" for `~/.config/pi`);
   "user" stays only for a host's account (SSH's User) and a model's message role.
 - **Punctuation and spelling**: straight apostrophes; a name quoted in a sentence takes curly quotes (Delete “Notes”?),
