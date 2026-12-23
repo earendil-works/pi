@@ -79,7 +79,9 @@ file except for slow cases and grouped stand-ins. What it does:
   file it read holds the bytes it read; a copy of a plugin builds every time, and so does a test plugin a test server
   loads (it finds them through a root of links it makes per server); `pluginFacet` and `testPlugin` take a test plugin
   from the cache. Its contract is the build memo's: a test never edits the checkout. A file run outside the runner builds its own
-  facets.
+  facets. As on a running Pi, the builds check Node imports against the names of the modules the server and worker
+  loaded (`SERVER_MODULES`, `WORKER_MODULES`), without bundling those modules to read their names. The page resolves
+  packages differently: Chord reads the page's names with browser conditions.
 - **A temporary folder of the run's own:** every process the runner starts gets `TMPDIR` (and `TEMP`, `TMP`) set to a
   new folder under the user's cache folder (`~/.cache/pi-roam-tests/`, `~/Library/Caches/pi-roam-tests/`,
   `%LOCALAPPDATA%\pi-roam-tests\`), removed when the runner exits; a run killed hard leaves it for the next run's start
