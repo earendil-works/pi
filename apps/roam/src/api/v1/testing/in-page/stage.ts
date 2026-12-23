@@ -16,12 +16,12 @@ import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { Baseline } from "../baseline.ts";
 import { Browser, DESKTOP, type PageSession, pageSession, type Viewport } from "../browser.ts";
 import { owner } from "../identities.ts";
-import { keepsState, SERVERS_ALONE } from "../kept-servers.ts";
+import { fresh, keepsState, SERVERS_ALONE } from "../kept-servers.ts";
 import { BY } from "../kind-server.ts";
 import { Place } from "../places/contract.ts";
 import { ServerLease } from "../server-lease.ts";
 import { TEST_PLACES } from "../test-places.ts";
-import { type TestServer, testServer } from "../test-server.ts";
+import type { TestServer } from "../test-server.ts";
 import { type TestThings, thingsStore } from "../things-store.ts";
 import type { Bundle, BundledFile } from "./bundle.ts";
 import { inCase } from "./case-server.ts";
@@ -123,7 +123,7 @@ export class Stage {
 				throw new Error(`${named} gives a device policy, and Windows has no folder of the kind`);
 			for (const [file, content] of policy)
 				await writeFile(join(admin, file), JSON.stringify(content), { mode: 0o600 });
-			const server = await testServer(
+			const server = await fresh(
 				{
 					...setup.options,
 					plugins: [TEST_PLACES, ...plugins, ...(setup.options?.plugins ?? [])],
