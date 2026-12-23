@@ -1,11 +1,10 @@
 // What the coding app's component tests do and read in its page (`test/coding-page.tsx`), as a person does: the rail's
 // drawer on a phone, a pick from the session area's "+" menu; the address of a path of places, and where in the history
-// the page is; and Pi's coding tools, the thing every server has there.
+// the page is; and a thing its place always has.
 
-import { idOf, type ThingId, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { type AnyKind, idOf, type ThingId, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import type { Viewport } from "@earendil-works/pi-roam/v1/testing";
 import type { ComponentPage } from "@earendil-works/pi-roam/v1/testing/component";
-import { CodingToolsKind } from "@earendil-works/pi-roam/v1/tools";
 import { present, type Tree } from "../../../test/world-page.tsx";
 
 /** The address of `path`, Pi down to its workspace, `rest` after it (a thing, a piece, a query). */
@@ -43,11 +42,11 @@ export async function addView(page: ComponentPage, part: string, add = "[data-co
 	await press(page, `[data-coding-add-menu] [data-coding-add-item='${part}']`);
 }
 
-/** Pi's coding tools, a thing living in Pi that every place below uses. */
-export async function piTools(things: Tree["things"], pi: WorkspaceId): Promise<ThingId> {
-	for (const place of await things.placesIn(pi)) {
-		const tools = idOf(CodingToolsKind, place);
-		if (tools !== undefined) return tools;
+/** The `Kind` thing every `workspace` like it has: Pi's coding tools, a project's Session defaults. */
+export async function ownThing(things: Tree["things"], Kind: AnyKind, workspace: WorkspaceId): Promise<ThingId> {
+	for (const place of await things.placesIn(workspace)) {
+		const found = idOf(Kind, place);
+		if (found !== undefined) return found;
 	}
-	throw new Error("Pi has no coding tools");
+	throw new Error(`no ${Kind.name} there`);
 }

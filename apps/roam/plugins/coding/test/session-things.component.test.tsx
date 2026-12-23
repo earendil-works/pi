@@ -60,9 +60,10 @@ describe("Things · N", () => {
 		// The session's fixed part is its agent thing; the crew's a badge.
 		for (const place of [deployFix, crew]) {
 			page.render(<Things key={place} session={sessionOf(place)} />);
-			await waitFor(() => assert.equal(document.querySelector("[data-coding-things]")?.textContent, "Things · 1"));
+			const button = () => page.screen.queryByRole("button")?.textContent;
+			await waitFor(() => assert.equal(button(), "Things · 1"));
 			await page.loaded();
-			assert.equal(document.querySelector("[data-coding-things]")?.textContent, "Things · 1");
+			assert.equal(button(), "Things · 1");
 			assert.deepEqual(listings(place), ["here"], "the listing of what lives there, nothing from above");
 			page.render(null);
 			await gone("[data-coding-things]");
@@ -214,12 +215,15 @@ for (const viewport of [PHONE, DESKTOP]) {
 				const row = await present(item(first));
 				if (viewport.phone) assert.ok(page.screen.getByRole("dialog", { name: "Add" }).contains(row));
 				assert.ok(page.screen.queryByText("Things here") === null);
-				assert.deepEqual(
-					[...document.querySelectorAll<HTMLElement>("[data-coding-add-thing]")].map(
-						(row) => row.dataset.codingAddThing,
+				// The two were made one after the other: the second may still be on its way.
+				await waitFor(() =>
+					assert.deepEqual(
+						[...document.querySelectorAll<HTMLElement>("[data-coding-add-thing]")].map(
+							(row) => row.dataset.codingAddThing,
+						),
+						[first, ...rest],
+						"only unopened things in session order",
 					),
-					[first, ...rest],
-					"only unopened things in session order",
 				);
 			}
 			async function pick(thing: string) {

@@ -1,5 +1,5 @@
-// The coding app's command menu commands (`commands.tsx`, `pane-commands.tsx`) on page stand-ins
-// (`coding-stand-ins.tsx`, the commands plugin loaded): New session opens the app's start screen with its Where preset
+// The coding app's command menu commands (`commands.tsx`, `pane-commands.tsx`) in a page
+// (`test/coding-page.tsx`): New session opens the app's start screen with its Where preset
 // to the place shown (in a session, the place it is in), and outside the app the app's own start at home; New project…
 // opens the add sheet on a project's make form at the rail's root, offered only where the reader may make one there;
 // New Thing… opens the add sheet at the place shown (in a session, the place it is in), offered only where the reader
@@ -9,107 +9,99 @@
 // while collapsed, each as the collapse control; on a phone Show sidebar opens the drawer once the menu closed; Hide
 // things, Show content and Show all things each while the rail's things switch is elsewhere, as the foot's switch; Open inbox
 // opens the Inbox in the main area, and isn't offered while it shows; Close side panel closes the view beside the
-// transcript (`test/plugins/coding-side`'s entry), and isn't offered once none is open. The platform is Windows here,
+// transcript (`test/plugins/coding-side`'s entry), and isn't offered once none is open. The browser's platform is no Apple's,
 // so `mod` is Ctrl.
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, MyMarks, Workspace } from "@earendil-works/pi-roam/v1";
-import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { describe, it } from "node:test";
+import { MyMarks, type SessionId, Workspace, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { DESKTOP, PHONE } from "@earendil-works/pi-roam/v1/testing";
-import type { PageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import type { ComponentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { waitFor } from "@testing-library/dom";
-import { at, codingStandIns, DEPLOY_FIX, LOOSE, P3, PI, sessionModels } from "../../../test/coding-stand-ins.tsx";
-import { menuClosed, menuRows, openMenu, pickRow, piKeysStandIn } from "../../../test/command-menu-rows.ts";
-import { pathTo } from "../../../test/page-tools.ts";
-import { onPlatform } from "../../../test/platform.ts";
+import { at, type CodingPlaces, type CodingTree, codingPage } from "../../../test/coding-page.tsx";
+import { menuClosed, menuRows, openMenu, pickRow } from "../../../test/command-menu.ts";
 import codingFrameProbe from "../../../test/plugins/coding-frame-probe/web.tsx";
 import codingSide from "../../../test/plugins/coding-side/web.tsx";
+import { BY, gone, here, present } from "../../../test/world-page.tsx";
 import { CodingApp } from "../contract.ts";
-import { Pinned, PinnedSessions } from "../pins.ts";
+import { Pinned } from "../pins.ts";
+import { pathTo } from "./app-page.ts";
 
 const NOTES = "roam-test-coding-side.notes";
 
-/** The coding app's page at `address` with the commands plugin (and the sessions plugin's pages) loaded, once drawn. */
+/**
+ * The coding app's page (the sessions plugin's pages loaded too) at the address `address` makes of the world's places,
+ * once drawn; `rows` makes the case's own first.
+ */
 async function opened(
-	address: string,
-	more: Partial<Parameters<typeof codingStandIns>[0]> = {},
-): Promise<PageStandIns> {
-	const opening = await codingStandIns(
-		{
-			address,
-			builtIns: ["commands", "sessions"],
-			...more,
-			serve: [piKeysStandIn(), sessionModels(), ...(more.serve ?? [])],
-		},
-		context,
-	);
+	address: (at: CodingPlaces) => string,
+	options: Parameters<typeof codingPage>[0] = {},
+	rows: (at: CodingTree) => Promise<void> = async () => {},
+) {
+	const made = await codingPage({ builtIns: ["sessions"], ...options }, async (world) => {
+		await rows(world);
+		return { address: address(world) };
+	});
 	// The app's frame drawn (at home outside the app, the chrome's): a key pressed before then is the page's alone.
-	await waitFor(() => assert.ok(document.querySelector("[data-coding-app], [data-frame]") !== null, "drawn"));
-	return opening;
+	await present("[data-coding-app], [data-frame]");
+	await made.page.loaded();
+	return made;
 }
+
+/** Where a case opens: p3's screen, Deploy fix, Pi's start screen. */
+const inP3 = ({ pi, p3 }: CodingPlaces) => at([pi, p3]);
+const inSession = ({ pi, p3, deployFix }: CodingPlaces) => at([pi, p3, deployFix]);
+const inPi = ({ pi }: CodingPlaces) => at([pi]);
 
 /** The collapse control's state: whether the sidebar shows. */
 const expanded = () => document.querySelector("[data-coding-rail-collapse]")?.getAttribute("aria-expanded");
 
 describe("the coding app's commands", () => {
-	let page: PageStandIns | undefined;
-	onPlatform("Win32");
-	afterEach(async () => {
-		const done = page;
-		page = undefined;
-		try {
-			assert.deepEqual(done?.errors, []);
-		} finally {
-			await done?.close(context);
-		}
-	});
-
 	describe("New session", () => {
 		it("opens the app's start screen at the place shown", async () => {
-			page = await opened(at([PI, P3]));
+			const { page, p3 } = await opened(inP3);
 			await openMenu(page, "New session");
 			await pickRow(page, "New session");
 			await waitFor(menuClosed);
-			await waitFor(() =>
-				assert.ok(page!.history.url.endsWith(`/${P3}/-/~new/${P3}?app=${CodingApp}`), page!.history.url),
-			);
+			await waitFor(() => assert.ok(here().endsWith(`/${p3}/-/~new/${p3}?app=${CodingApp}`), here()));
 		});
 
 		it("opens it at the session's place in a session", async () => {
-			page = await opened(at([PI, P3, DEPLOY_FIX]));
+			const { page, p3 } = await opened(inSession);
 			await openMenu(page, "New session");
 			await pickRow(page, "New session");
-			await waitFor(() => assert.ok(page!.history.url.includes(`/-/~new/${P3}?`), page!.history.url));
+			await waitFor(() => assert.ok(here().includes(`/-/~new/${p3}?`), here()));
 		});
 
 		it("opens the app's own start at home outside the app", async () => {
 			// Pi's Settings face, a page the chrome draws with no app.
-			page = await opened(pathTo([PI], "/settings"));
+			const { page } = await opened(({ pi }) => pathTo([pi], "/settings"));
 			await openMenu(page, "New session");
 			await pickRow(page, "New session");
-			await waitFor(() => assert.equal(page!.history.url, `/?app=${CodingApp}`));
+			await waitFor(() => assert.equal(here(), `/?app=${CodingApp}`));
 		});
 	});
 
 	describe("New project…", () => {
 		it("opens the add sheet on a project's make form at the rail's root, from a session too", async () => {
-			page = await opened(at([PI, P3, DEPLOY_FIX]));
+			const { page, pi } = await opened(inSession);
 			await openMenu(page, "New project…");
 			await pickRow(page, "New project…");
 			await waitFor(menuClosed);
 			await waitFor(() =>
 				assert.ok(
-					document.querySelector(`[data-things-add-thing='${PI}'] [data-coding-project-make]`) !== null,
+					document.querySelector(`[data-things-add-thing='${pi}'] [data-coding-project-make]`) !== null,
 					"the project's make form at Pi",
 				),
 			);
 		});
 
 		it("isn't offered where the reader may make no project at the rail's root", async () => {
-			page = await opened(at([PI, P3]), { piMakes: [SessionWorkspace.name] });
-			// The rail's + New reads the same hold of the root's makes: drawn, the command's handler has decided.
-			await waitFor(() => assert.ok(document.querySelector("[data-coding-new]") !== null, "+ New"));
+			const { page } = await opened(inP3, { as: "outsider" }, async ({ pi, p3, role }) => {
+				// A Viewer of Pi, an Editor of p3.
+				await role(pi, "viewer");
+				await role(p3, "editor");
+			});
 			await openMenu(page, "New session");
 			assert.ok(!menuRows().includes("New project…"), menuRows().join(", "));
 		});
@@ -117,33 +109,36 @@ describe("the coding app's commands", () => {
 
 	describe("New thing…", () => {
 		it("opens the add sheet at the place shown", async () => {
-			page = await opened(at([PI, P3]));
+			const { page, p3 } = await opened(inP3);
 			await openMenu(page, "New thing…");
 			await pickRow(page, "New thing…");
 			await waitFor(menuClosed);
 			await waitFor(() =>
-				assert.ok(document.querySelector(`[data-things-add-thing='${P3}']`) !== null, "the add sheet at p3"),
+				assert.ok(document.querySelector(`[data-things-add-thing='${p3}']`) !== null, "the add sheet at p3"),
 			);
 		});
 
 		it("opens it at the session's place in a session", async () => {
-			page = await opened(at([PI, P3, DEPLOY_FIX]));
+			const { page, p3 } = await opened(inSession);
 			await openMenu(page, "New thing…");
 			await pickRow(page, "New thing…");
 			await waitFor(() =>
-				assert.ok(document.querySelector(`[data-things-add-thing='${P3}']`) !== null, "the add sheet at p3"),
+				assert.ok(document.querySelector(`[data-things-add-thing='${p3}']`) !== null, "the add sheet at p3"),
 			);
 		});
 
 		it("isn't offered once the reader may make nothing there", async () => {
-			page = await opened(at([PI]));
+			const { page, pi } = await opened(inPi, { as: "outsider" }, ({ pi, role }) => role(pi, "editor"));
 			await openMenu(page, "New thing…");
 			await page.user.keyboard("{Escape}");
-			page.behavior.setMakes(PI, []);
+			await waitFor(menuClosed);
+			const party = { kind: "person", person: page.person } as const;
+			await page.things.setRole({ workspace: pi, party, role: "viewer", source: BY, by: BY });
 			await waitFor(async () => {
-				await openMenu(page!, "New session");
+				await openMenu(page);
 				const rows = menuRows();
-				await page!.user.keyboard("{Escape}");
+				await page.user.keyboard("{Escape}");
+				await waitFor(menuClosed);
 				assert.ok(!rows.includes("New thing…"), rows.join(", "));
 			});
 		});
@@ -155,24 +150,28 @@ describe("the coding app's commands", () => {
 			return menuRows().filter((title) => title === "Pin session" || title === "Unpin session");
 		}
 
+		/** Pins `session`, as the reader does on another page. */
+		const marked = (page: ComponentPage, session: SessionId) =>
+			page.things.setMark({ workspace: session, row: session, mark: Pinned.name, person: page.person, value: true });
+
 		it("sets the shown session's mark once per pick and follows it before Pinned lists the row (phone)", async () => {
-			page = await opened(at([PI, P3, DEPLOY_FIX]), { viewport: PHONE });
+			const { page, p3, deployFix } = await opened(inSession, { viewport: PHONE });
 			const writes = () =>
-				page!.log.calls.flatMap(({ contract, method, args }) =>
+				page.calls.log.flatMap(({ contract, method, args }) =>
 					contract === MyMarks.name && method === "set" ? [args] : [],
 				);
-			const pin = { workspace: DEPLOY_FIX, row: DEPLOY_FIX, mark: Pinned.name, value: true };
+			const pin = { workspace: deployFix, row: deployFix, mark: Pinned.name, value: true };
 			await openMenu(page, "Pin session");
 			assert.deepEqual(offered(), ["Pin session"]);
 			await pickRow(page, "Pin session");
 			await waitFor(menuClosed);
-			await waitFor(() => assert.deepEqual(writes(), [pin]));
+			await waitFor(() => assert.deepEqual(writes(), [[pin]]));
 			await openMenu(page);
 			await waitFor(() => assert.ok(offered().length > 0));
 			assert.deepEqual(offered(), ["Unpin session"]);
 			await pickRow(page, "Unpin session");
 			await waitFor(menuClosed);
-			await waitFor(() => assert.deepEqual(writes(), [pin, { ...pin, value: false }]));
+			await waitFor(() => assert.deepEqual(writes(), [[pin], [{ ...pin, value: false }]]));
 			const holds = page.frames.holds();
 			assert.equal(
 				holds.filter(({ contract }) => contract === MyMarks.name).length,
@@ -180,7 +179,7 @@ describe("the coding app's commands", () => {
 				"shares the read mark's hold",
 			);
 			assert.equal(
-				holds.filter(({ contract, params }) => contract === Workspace.name && JSON.parse(params).workspace === P3)
+				holds.filter(({ contract, params }) => contract === Workspace.name && JSON.parse(params).workspace === p3)
 					.length,
 				1,
 				"shares the parent's hold",
@@ -188,25 +187,20 @@ describe("the coding app's commands", () => {
 		});
 
 		it("follows a change of the session's mark behind a folded project", async () => {
-			page = await opened(at([PI, P3, DEPLOY_FIX]), { viewport: DESKTOP });
-			const fold = await waitFor(() => {
-				const button = document.querySelector<HTMLElement>(`[data-coding-fold='${P3}'][aria-expanded=true]`);
-				assert.ok(button !== null, "the project is open");
-				return button;
-			});
+			const { page, p3, deployFix, loose } = await opened(inSession, { viewport: DESKTOP });
+			const fold = await present(`[data-coding-fold='${p3}'][aria-expanded=true]`);
 			await page.user.click(fold);
 			await waitFor(() => assert.equal(fold.getAttribute("aria-expanded"), "false"));
 			await openMenu(page, "Pin session");
-			page.behavior.setMark(DEPLOY_FIX, Pinned.name, true);
-			// Wait for a later change: Pinned shows another session, not the one whose mark just changed.
-			page.behavior.setMark(LOOSE, Pinned.name, true);
-			page.behavior.setRows(PinnedSessions, PI, [LOOSE]);
-			await waitFor(() => assert.ok(document.querySelector(`[data-coding-pinned-item='${LOOSE}']`) !== null));
+			await marked(page, deployFix);
+			// Wait for a later change: Pinned shows another session, marked after it.
+			await marked(page, loose);
+			await present(`[data-coding-pinned-item='${loose}']`);
 			assert.deepEqual(offered(), ["Unpin session"], "Unpin follows the mark behind a fold");
 		});
 
 		it("offers Pin with the sidebar collapsed", async () => {
-			page = await opened(at([PI, P3, DEPLOY_FIX]), { viewport: DESKTOP });
+			const { page } = await opened(inSession, { viewport: DESKTOP });
 			await openMenu(page, "Hide sidebar");
 			await pickRow(page, "Hide sidebar");
 			await waitFor(() => assert.equal(expanded(), "false"));
@@ -215,28 +209,29 @@ describe("the coding app's commands", () => {
 		});
 
 		it("withdraws both when the rail's root refuses Pinned", async () => {
-			page = await opened(at([PI, P3, DEPLOY_FIX]));
-			// The reader stays present at the session and its parent when Global becomes inert.
-			page.behavior.setTicks(P3, ["rename"]);
-			page.behavior.setMark(DEPLOY_FIX, Pinned.name, true);
-			page.behavior.setRows(PinnedSessions, PI, [DEPLOY_FIX]);
-			await waitFor(() => assert.ok(document.querySelector(`[data-coding-pinned-item='${DEPLOY_FIX}']`) !== null));
+			const { page, pi, deployFix } = await opened(inSession, { as: "outsider" }, async ({ pi, p3, role }) => {
+				await role(pi, "viewer");
+				await role(p3, "editor");
+			});
+			await marked(page, deployFix);
+			await present(`[data-coding-pinned-item='${deployFix}']`);
 			await openMenu(page);
 			await waitFor(() => assert.ok(offered().length > 0));
 			assert.deepEqual(offered(), ["Unpin session"]);
-			page.behavior.setTicks(PI, "inert");
+			// The reader stays present at the session and its parent when Global becomes inert.
+			await page.things.unsetRole({ workspace: pi, party: { kind: "person", person: page.person } });
 			await waitFor(() => assert.deepEqual(offered(), []));
 			assert.ok(menuRows().includes("Rename session"), "the session still has its commands");
 		});
 
 		it("offers neither on a project screen", async () => {
-			page = await opened(at([PI, P3]));
+			const { page } = await opened(inP3);
 			await openMenu(page, "Rename project…");
 			assert.deepEqual(offered(), []);
 		});
 
 		it("offers neither in a frame another app places", async () => {
-			page = await opened(pathTo([PI, P3], "?app=roam-coding-frame-probe.app"), {
+			const { page } = await opened(({ pi, p3 }) => pathTo([pi, p3], "?app=roam-coding-frame-probe.app"), {
 				facets: [{ name: "coding-frame-probe", facet: codingFrameProbe }],
 			});
 			await openMenu(page, "Rename session");
@@ -246,16 +241,14 @@ describe("the coding app's commands", () => {
 
 	describe("Open settings", () => {
 		it("opens the shown place's Settings face in the app", async () => {
-			page = await opened(at([PI, P3]));
+			const { page, p3 } = await opened(inP3);
 			await openMenu(page, "Open settings");
 			await pickRow(page, "Open settings");
-			await waitFor(() =>
-				assert.ok(page!.history.url.endsWith(`/${P3}/-/~settings?app=${CodingApp}`), page!.history.url),
-			);
+			await waitFor(() => assert.ok(here().endsWith(`/${p3}/-/~settings?app=${CodingApp}`), here()));
 		});
 
 		it("is unavailable for a session", async () => {
-			page = await opened(at([PI, P3, DEPLOY_FIX]));
+			const { page } = await opened(inSession);
 			await openMenu(page, "Pin session");
 			assert.ok(!menuRows().includes("Open settings"));
 		});
@@ -263,11 +256,11 @@ describe("the coding app's commands", () => {
 
 	describe("the project commands", () => {
 		it("rename the project shown to the query typed", async () => {
-			page = await opened(at([PI, P3]), { answers: ({ method }) => (method === "setName" ? null : undefined) });
+			const { page, p3 } = await opened(inP3);
 			// The focus in the project's screen (its composer's field): its view's commands are on the walk from there.
 			const field = await waitFor(() => {
 				const found = document.querySelector<HTMLElement>(
-					`[data-coding-project="${P3}"] [contenteditable], [data-coding-project="${P3}"] textarea`,
+					`[data-coding-project="${p3}"] [contenteditable], [data-coding-project="${p3}"] textarea`,
 				);
 				assert.ok(found !== null, "the project's field");
 				return found;
@@ -280,10 +273,10 @@ describe("the coding app's commands", () => {
 			await waitFor(menuClosed);
 			await waitFor(() =>
 				assert.deepEqual(
-					page!.log.calls.flatMap(({ method, params, args }) =>
-						method === "setName" ? [{ at: params.workspace, args }] : [],
+					page.calls.log.flatMap(({ method, params, args }) =>
+						method === "setName" ? [{ at: (params as { readonly workspace: WorkspaceId }).workspace, args }] : [],
 					),
-					[{ at: P3, args: { name: "p4" } }],
+					[{ at: p3, args: [{ name: "p4" }] }],
 				),
 			);
 		});
@@ -291,7 +284,7 @@ describe("the coding app's commands", () => {
 
 	describe("the sidebar's commands", () => {
 		it("hide the desktop's sidebar while it shows, and show it again while hidden", async () => {
-			page = await opened(at([PI]), { viewport: DESKTOP });
+			const { page } = await opened(inPi, { viewport: DESKTOP });
 			await waitFor(() => assert.equal(expanded(), "true"));
 			await openMenu(page, "Hide sidebar");
 			assert.ok(!menuRows().includes("Show sidebar"), menuRows().join(", "));
@@ -299,12 +292,13 @@ describe("the coding app's commands", () => {
 			await waitFor(() => assert.equal(expanded(), "false"));
 			await waitFor(menuClosed);
 			await openMenu(page, "Show sidebar");
+			assert.ok(!menuRows().includes("Hide sidebar"), menuRows().join(", "));
 			await pickRow(page, "Show sidebar");
 			await waitFor(() => assert.equal(expanded(), "true"));
 		});
 
 		it("open the phone's drawer once the menu closed", async () => {
-			page = await opened(at([PI]), { viewport: PHONE });
+			const { page } = await opened(inPi, { viewport: PHONE });
 			await openMenu(page, "Show sidebar");
 			await pickRow(page, "Show sidebar");
 			await waitFor(() => assert.ok(document.querySelector("[data-coding-drawer]") !== null, "the drawer open"));
@@ -314,7 +308,7 @@ describe("the coding app's commands", () => {
 
 	describe("the things commands", () => {
 		it("turn the rail's things switch to each state but the one it is in", async () => {
-			page = await opened(at([PI]), { viewport: DESKTOP });
+			const { page } = await opened(inPi, { viewport: DESKTOP });
 			const switched = () =>
 				document.querySelector("[data-coding-things-switch]")?.getAttribute("data-coding-things-switch");
 			await waitFor(() => assert.equal(switched(), "content"));
@@ -335,11 +329,11 @@ describe("the coding app's commands", () => {
 
 	describe("Open Inbox", () => {
 		it("opens the Inbox in the main area, and isn't offered while it shows", async () => {
-			page = await opened(at([PI, P3, DEPLOY_FIX]));
+			const { page } = await opened(inSession);
 			await openMenu(page, "Open Inbox");
 			await pickRow(page, "Open Inbox");
 			await waitFor(menuClosed);
-			await waitFor(() => assert.ok(page!.history.url.includes("/-/~inbox?"), page!.history.url));
+			await waitFor(() => assert.ok(here().includes("/-/~inbox?"), here()));
 			// The rail's Inbox button pressed: the frame drew the Inbox, its command's handler decided again.
 			await waitFor(() =>
 				assert.ok(document.querySelector("[data-coding-inbox-entry][aria-pressed='true']") !== null, "pressed"),
@@ -351,18 +345,16 @@ describe("the coding app's commands", () => {
 
 	describe("Close side panel", () => {
 		it("closes the view beside the transcript, and isn't offered once none is open", async () => {
-			page = await opened(pathTo([PI, P3, DEPLOY_FIX], `/-/~side/${NOTES}?app=pi.coding.app`), {
-				viewport: DESKTOP,
-				facets: [{ name: "coding-side", facet: codingSide }],
-			});
-			await waitFor(() => assert.ok(document.querySelector("[data-side-entry='notes']") !== null, "the view"));
+			const { page } = await opened(
+				({ pi, p3, deployFix }) => pathTo([pi, p3, deployFix], `/-/~side/${NOTES}?app=pi.coding.app`),
+				{ viewport: DESKTOP, facets: [{ name: "coding-side", facet: codingSide }] },
+			);
+			await present("[data-side-entry='notes']");
 			await openMenu(page, "Close side panel");
 			await pickRow(page, "Close side panel");
-			await waitFor(() => assert.ok(!page!.history.url.includes("~side"), page!.history.url));
+			await waitFor(() => assert.ok(!here().includes("~side"), here()));
 			await waitFor(menuClosed);
-			await waitFor(() =>
-				assert.ok(document.querySelector("[data-side-entry='notes']") === null, "the view closed"),
-			);
+			await gone("[data-side-entry='notes']");
 			await openMenu(page, "New session");
 			assert.ok(!menuRows().includes("Close side panel"), menuRows().join(", "));
 		});

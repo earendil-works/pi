@@ -9,14 +9,14 @@
 // (whose `makes` offers no session kind though its Make is there), say at once why no session starts there, with no
 // composer (the screen's other cases: `coding-app.test.ts`, "the start screen where the reader's role makes no
 // session"); the session opens at once, the message shown in it on its way, and still goes when the person left it,
-// nothing given back; a host moving the token to another place starts it afresh. The handover on page stand-ins:
-// `start-handover.stand-ins.test.tsx`.
+// nothing given back; a host moving the token to another place starts it afresh. The handover's component cases:
+// `start-handover.component.test.tsx`.
 // Its composer stands where a session's does, on a wide and a narrow desktop and a phone (the field's frame, its text
 // and the footer's), the first-login card on the field's edges; on a desktop the field's middle about 40% down the
 // screen, on a phone the block at the top, the question still as the block grows. A hosted start has the same column
 // and no divider under the shared title row.
-// Placed by another app through its token, the session handed to its `onStarted`: page stand-ins
-// (`start-composer.stand-ins.test.tsx`, ERNDL-1768). Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// Placed by another app through its token, the session handed to its `onStarted`: the component cases
+// (`start-composer.component.test.tsx`, ERNDL-1768). Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

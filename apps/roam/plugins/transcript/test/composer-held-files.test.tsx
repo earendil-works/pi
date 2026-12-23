@@ -4,7 +4,7 @@
 // the host handed it over puts the message back with its files held again; handed over, the message has left the field
 // for good, its files on their way (the wait said above the field until they go over into the session); a send handed
 // over after the page's hold of the handed sends ended comes back, said. Where a handed send goes on (its session's
-// transcript, its files uploading there, a failure back into that session's composer): `coding/test/start-handover.stand-ins.test.tsx`.
+// transcript, its files uploading there, a failure back into that session's composer): `coding/test/start-handover.component.test.tsx`.
 // A removed chip's file goes: `uploads.test.tsx`. The real start screen: `coding/test/start-attach.test.ts`.
 
 import assert from "node:assert/strict";
