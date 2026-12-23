@@ -4405,7 +4405,9 @@ What the session does with it:
   follows Durable's view once (`self.follow(harness, ...)` across the harnesses the worker opens), however many people
   read it, and maps it once to images as references (`ImageReference`: the type, where its bytes are, `ImageRef`, and
   its size; `image(ref)` answers the bytes) and with each input's mentions' expansion blocks emptied in place (section
-  6, "Mentions"); a key of no conversation of S answers `view: null` and refuses the methods. `compact({ instructions? })` (`Compact`: what the summary should keep, at most `SAID_MAX` characters) starts
+  6, "Mentions"), and each system message without its text, saying its characters (`emptied`; Session
+  Info shows the text, with Configure); a key of no conversation of S answers `view: null` and refuses the methods.
+  `compact({ instructions? })` (`Compact`: what the summary should keep, at most `SAID_MAX` characters) starts
   Durable's manual compaction of the conversation once the harness is ready, as a send waits, and answers once
   it ended, as pi's `/compact` does (refused "Nothing to compact yet" when there was nothing to cut, and with the error
   when its summary failed; one asked by hand at a time per conversation, a second meanwhile refused): the conversation keeps

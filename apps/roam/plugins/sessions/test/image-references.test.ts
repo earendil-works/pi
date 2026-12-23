@@ -3,7 +3,8 @@
 // context edits are left out; a view keeps its documents' object unless a queued input has an image; an image's bytes
 // come back from its part, and a part that is no image is refused; an input's mentions' expansions go out emptied in
 // their places (committed and queued), each saying what it held (a text's characters, an image) for the page's context
-// estimate, the said text and a user image keeping theirs.
+// estimate, the said text and a user image keeping theirs; a system message goes out without its text, saying its
+// characters, its tools as they are.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
@@ -148,6 +149,32 @@ describe("the queue and unchanged views", () => {
 		broken = false;
 		const healed = map(view(entries, { "pi.live": {} })) as unknown as { entries: object[] };
 		assert.equal(healed.entries.length, 2);
+	});
+});
+
+describe("system messages", () => {
+	it("go out without content and sections, saying the characters the model reads; the tools stay", () => {
+		const toolsAdded = [{ name: "read", description: "Reads", parameters: {} }];
+		const sections = { rules: "<rules>\nbe kind\n</rules>", gone: null, where: "here" };
+		const system = (content: unknown) => ({
+			id: 5,
+			conversationId: 1,
+			kind: "pi.system",
+			model: [{ role: "system", content, sections, toolsAdded, timestamp: 5 }],
+		});
+		const shown = (content: unknown) =>
+			(shownEntry(system(content) as unknown as EntryRecord) as unknown as { model: object[] }).model;
+		const chars = `${sections.rules}\n\nhere`.length;
+		assert.deepEqual(shown(""), [
+			{ role: "system", content: "", toolsAdded, timestamp: 5, emptied: { type: "text", chars } },
+		]);
+		const blocks = [
+			{ type: "text", text: "a" },
+			{ type: "text", text: "b" },
+		];
+		assert.deepEqual(shown(blocks), [
+			{ role: "system", content: "", toolsAdded, timestamp: 5, emptied: { type: "text", chars: 5 + chars } },
+		]);
 	});
 });
 

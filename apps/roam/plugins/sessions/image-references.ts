@@ -3,7 +3,9 @@
 // a commit costs one identity comparison per unchanged entry, and a view whose entries or queue didn't change reuses
 // their last mapping whole. What is never drawn stays off the feed: context edits are left out, a queued write goes as
 // its id and mode, and mentions' expansions (up to 200 KB per input) go as empty blocks that keep their place
-// (`saidParts` reads by position) and say what they held, so the page's context estimate counts what the model got.
+// (`saidParts` reads by position) and say what they held, so the page's context estimate counts what the model got. A
+// system message goes without its text, saying what it held the same way: the prompt holds the agent's instructions and
+// files read where it works, more than a reader of the transcript sees (Session Info shows it to who has Configure).
 
 import { invalid, type JsonValue, mapShared } from "@earendil-works/pi-roam/v1";
 import { inputMentions } from "@earendil-works/pi-roam/v1/harness";
@@ -71,14 +73,14 @@ function shownInbox(inbox: Inbox): Inbox {
 }
 
 /**
- * `entry` with its images as references, its mentions' expansions emptied and no context edits: `entry` itself when it
- * has none of them.
+ * `entry` with its images as references, its mentions' expansions and system messages emptied and no context edits:
+ * `entry` itself when it has none of them.
  */
 export function shownEntry(entry: EntryRecord): JsonValue {
 	const emptied = expansions(entry);
-	const model = emptied === 0 ? entry.model : withoutExpansions(entry.model, emptied);
+	const model = withoutPrompts(emptied === 0 ? entry.model : withoutExpansions(entry.model, emptied));
 	const images = model?.some((message) => hasImage(message.content as Content)) === true;
-	if (!images && emptied === 0 && entry.edits === undefined) return entry as unknown as JsonValue;
+	if (!images && model === entry.model && entry.edits === undefined) return entry as unknown as JsonValue;
 	const { edits: _edits, ...kept } = entry;
 	const shown = !images
 		? { ...kept, model }
@@ -125,6 +127,19 @@ function emptied(part: { readonly type: string }): Emptied {
 			? ({ type: "image" } as const)
 			: ({ type: "text", chars: (part as { readonly text?: string }).text?.length ?? 0 } as const);
 	return { type: "text", text: "", emptied: held };
+}
+
+/** `model` with each system message's text gone, its characters said (see `Emptied`): `model` itself when it has none. */
+function withoutPrompts(model: EntryRecord["model"]): EntryRecord["model"] {
+	if (!model?.some((message) => message.role === "system")) return model;
+	return model.map((message) => {
+		if (message.role !== "system") return message;
+		const { content, sections, ...kept } = message;
+		const base = typeof content === "string" ? content : content.map((block) => block.text).join("\n");
+		// The text as the model reads it (pi-ai's `getSystemMessageText`), for its length.
+		const chars = [base, ...Object.values(sections ?? {})].filter(Boolean).join("\n\n").length;
+		return { ...kept, content: "", emptied: { type: "text", chars } };
+	});
 }
 
 /** `model` (an input's: its user message first) with the last `blocks` blocks of its message emptied. */

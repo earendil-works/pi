@@ -659,7 +659,8 @@ export const COMPACT_COMMAND = "compact";
 /**
  * One agent conversation of a session (the main one or a subagent's), on the session's worker, as the people let in on
  * the session's agent thing reach it: Durable's conversation view (`null` until it arrived, and for a key that is no
- * conversation of the session) with images as references, earlier pages and an image's bytes (Read), `submit` (Send:
+ * conversation of the session) with images as references and system messages without their text, earlier pages and an
+ * image's bytes (Read), `submit` (Send:
  * every message, a turn, a steering message, a queued follow-up, a chat message to the people: `to`), `withdraw` (Send: a queued message taken back, only
  * by its sender), `returned` and `take` (Send: the caller's queued messages Stops withdrew, live, each taken back
  * into a draft once, on any device), `abort` (Stop), `compact` (Configure: the earlier context summarized now, the

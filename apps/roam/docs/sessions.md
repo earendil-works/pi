@@ -305,7 +305,8 @@ been permanently removed in the meantime, stop the server and remove the old ind
 
 **`AgentConversation { session, conversation }`** (`pi.sessions.agent-conversation`) on the worker,
 served by the sessions plugin and drawn by the transcript plugin: `view` (Durable's conversation view, images as
-references, mentions' expansions emptied), `entries(query)` (earlier pages, at most 100), `image(ref)` (bytes),
+references, mentions' expansions emptied, system messages without their text, which Session Info shows with Configure),
+`entries(query)` (earlier pages, at most 100, the same way), `image(ref)` (bytes),
 `submit({ parts, whenBusy, to?, requestId })` (words and mentions; `whenBusy`, how it reaches the agent while it works:
 `steer`, at its next step, or `followUp`, once the run ended; `to`, chat mode's `people` or the default `agent`:
 "Chat mode" below), `withdraw({ item })` (takes back a queued input, by its item id in
@@ -533,10 +534,10 @@ left to keep them by.
   Elanor `Popover` with the figure in detail (a bar of its parts, a row per part). The context's and the cache's are
   derived on the page from committed state only (`conversation-figures.ts`), so they render once per commit, never per
   token: the context's size as Durable's `estimateContext` measures it (the newest answer's `usage` after the newest
-  compaction, plus pi-ai's estimate of what came after it, counted on the page, a mention's emptied expansion as the
-  size it held; "–" while that answer is further back than the loaded entries: the size waits for the reader's earlier
-  pages, never counts the loaded part as all of it), the cache split from the newest answer's `usage` (also across a
-  compaction), the conversation's rate from its ledger `docs["pi.usage"]` (Durable's `UsageState`), summed once per
+  compaction, plus pi-ai's estimate of what came after it, counted on the page, a mention's emptied expansion and the
+  emptied system prompt as the size they held; "–" while that answer is further back than the loaded entries: the size
+  waits for the reader's earlier pages, never counts the loaded part as all of it), the cache split from the newest
+  answer's `usage` (also across a compaction), the conversation's rate from its ledger `docs["pi.usage"]` (Durable's `UsageState`), summed once per
   ledger. The cost is the session's, from its worker: `SessionSpend` (the sessions plugin's, `sessions/spend.ts`)
   serves each conversation the settings name with its spend by kind and its newest answer that sent a prompt (by entry
   id: Durable's ids rise across the session), read off the views the reporter already observes (one observer per

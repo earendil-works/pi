@@ -2,7 +2,7 @@
 // all empty; the context is the newest measured request plus estimates of what came after it (pi-ai's 3.5 characters a
 // token), an answer Durable leaves out of the context measures nothing, a head marker (a compaction) ends the walk with
 // its own messages and the entries it keeps estimated, an earlier page or a gap before a measure leaves it unknown, a mention's
-// expansion the feed emptied counts as what it held; the newest request is found across a compaction and its usage
+// expansion or a system prompt the feed emptied counts as what it held; the newest request is found across a compaction and its usage
 // gives the cache hit rate; the ledger's buckets sum to the conversation's prompts; the session's conversations sum to
 // what it spent, its newest answer the newest of theirs, and the agents list main first, then the costliest. The page's copies of
 // Durable's and pi-ai's measures give the originals' numbers for the same transcripts (Durable's `estimateContext`, which
@@ -124,6 +124,14 @@ describe("the context's size", () => {
 		]);
 		const items = [answer(usage(1000, 0, 0)), input];
 		assert.equal(transcriptFigures(items).context, 1000 + Math.ceil((7 + 35_000 + 4800) / 3.5));
+	});
+
+	it("counts a system message the feed emptied as what it held, and one with its text by its text", () => {
+		id = 0;
+		const emptied = { role: "system", content: "", emptied: { type: "text", chars: 700 }, timestamp: 1 };
+		assert.equal(transcriptFigures([entry("pi.system", [emptied])]).context, 200);
+		const whole = { role: "system", content: "", sections: { rules: text(700) }, timestamp: 1 };
+		assert.equal(transcriptFigures([entry("pi.system", [whole])]).context, 200);
 	});
 
 	it("counts a thinking block, a tool call's name and arguments, and an image as 4,800 characters", () => {

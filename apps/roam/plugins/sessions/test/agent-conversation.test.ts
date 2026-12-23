@@ -2,7 +2,8 @@
 // caller's answer on the session's agent thing, the real `SessionAccess` of the sessions plugin on a test server the
 // worker links to (Read gives the view, earlier pages and images; Send the submit, with Read; Stop the abort and a
 // compaction's cancel, with Read; Configure Read; a withholding cuts a held feed live; an archived session admits
-// nobody); one Durable observation per conversation however many people read it, and a reload of the harness plugin
+// nobody); nobody gets the system prompt, whatever their role, in the view or a page, of the main conversation or a
+// later one, and the model's context keeps it; one Durable observation per conversation however many people read it, and a reload of the harness plugin
 // while it is followed fails nothing; conversations by key (the main one, a later one, a key of none); images as
 // references in the view and in pages, their bytes through `image`; a send recorded with its person as the author
 // (ERNDL-1485), a request id each sender's own, the session's own worker and the server refused; to a working agent a
@@ -190,6 +191,55 @@ describe("admission by the agent thing's ticks", () => {
 		assert.ok((await grantedTo(ann))?.includes("view"));
 		await s.n.things.setArchived({ parent: s.n.pi, workspace: session, archived: true }, context);
 		assert.equal(await grantedTo(ann), undefined);
+	});
+});
+
+describe("the system prompt", () => {
+	it("nobody gets the system prompt: not in the view, live or as it opens, nor in a page; the model's context has it", async () => {
+		const harness = await w.harness(context);
+		const child = await harness.durable.createConversation({ ownership: { kind: "ownerless" } }, context);
+		const say = (id: typeof child.id, words: string) =>
+			harness.durable.commit(
+				(tx) =>
+					tx.appendEntry(SystemEntry, id, {
+						model: [{ role: "system", content: words, sections: { files: words }, timestamp: 1 }],
+					}),
+				context,
+			);
+		const ann = await s.n.person("Ann");
+		const person = { kind: "person", person: ann.person } as const;
+		for (const id of [ROOT_CONVERSATION_ID, child.id]) {
+			await say(id, "SECRET at first");
+			for (const role of ["viewer", "participant", "editor", "admin"] as const) {
+				await s.n.role(session, agent, person, role);
+				await w.host.root(
+					async (ctx) => {
+						const at = { session, conversation: conversationKey(id) };
+						const feed = withTicks(await ctx.get(AgentConversation, at, { readyTimeout: 2000 }), "read");
+						assert.ok(feed !== undefined, "granted Read");
+						const opened = (await until(
+							feed.view,
+							(view) => view !== null,
+							within("the view", ctx),
+						)) as ConversationView;
+						const count = opened.entries.length;
+						await say(id, "SECRET changed");
+						const live = await until(
+							feed.view,
+							(view) => (view as ConversationView).entries.length > count,
+							within("the change", ctx),
+						);
+						const page = await feed.entries({ limit: 100 }, ctx);
+						assert.equal(page.items.length, count + 1, "every entry is there");
+						assert.ok(!JSON.stringify([opened, live, page]).includes("SECRET"), `${role} gets no prompt`);
+					},
+					context,
+					{ principal: ann },
+				);
+			}
+			const { messages } = await (await harness.durable.conversation(id, context))!.context(context);
+			assert.ok(JSON.stringify(messages).includes("SECRET changed"), "the model's context has it");
+		}
 	});
 });
 

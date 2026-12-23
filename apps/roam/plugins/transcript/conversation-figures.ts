@@ -2,10 +2,11 @@
 // and the session's cost from what its worker serves (`SessionSpend`). Committed state only: a streamed token changes
 // none of it, so the figures change once per commit, never per token.
 //
-// The context's size is Durable's measure. A mention's expansion, which the feed empties, counts as the size it says
-// it held. A walk that reaches an earlier page or a gap before a measure or a head marker knows no size (it waits until
-// the reader loads further back), never the part held as if it were all. Context edits (Durable's `edits`, which the
-// feed leaves out) are not counted: they replace an earlier entry's messages only in the model's context, rarely.
+// The context's size is Durable's measure. A mention's expansion and the system prompt, which the feed empties, count as
+// the size they say they held. A walk that reaches an earlier page or a gap before a measure or a head marker knows no
+// size (it waits until the reader loads further back), never the part held as if it were all. Context edits (Durable's
+// `edits`, which the feed leaves out) are not counted: they replace an earlier entry's messages only in the model's
+// context, rarely.
 //
 // These are copies, as neither Durable nor pi-ai loads on the page, and they can drift from their originals:
 // - `contextOf` mirrors `estimateContext` (packages/durable/src/harness/compaction.ts), and `contributed` its
@@ -148,7 +149,9 @@ function messageTokens(message: Message): number {
 	switch (message.role) {
 		case "system":
 			return (
-				tokensOf(systemText(message).length) + toolsTokens(message.toolsAdded) + toolsTokens(message.toolsRemoved)
+				tokensOf(heldChars(message) ?? systemText(message).length) +
+				toolsTokens(message.toolsAdded) +
+				toolsTokens(message.toolsRemoved)
 			);
 		case "user":
 		case "toolResult":
@@ -207,8 +210,8 @@ function contentChars(content: string | readonly { readonly type: string; readon
 }
 
 /**
- * What a text block the feed emptied held (the sessions plugin's `Emptied`, `image-references.ts`): a text's characters,
- * an image as `IMAGE_CHARS`; `undefined` for a block it didn't empty. Read off the wire, so checked.
+ * What a text block or a system message the feed emptied held (the sessions plugin's `Emptied`, `image-references.ts`):
+ * a text's characters, an image as `IMAGE_CHARS`; `undefined` for one it didn't empty. Read off the wire, so checked.
  */
 function heldChars(block: object): number | undefined {
 	const held = (block as { readonly emptied?: unknown }).emptied;
