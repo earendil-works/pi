@@ -5,7 +5,7 @@ name: Pi Roam tests
 on:
   workflow_dispatch:
   push:
-    branches: [mario/test-speed]
+    branches: [main, mario/test-speed]
 
 permissions:
   contents: read
