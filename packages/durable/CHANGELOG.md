@@ -9,6 +9,7 @@
 ### Fixed
 
 - Fixed the `bash` and `powershell` tools reporting only "Command timed out after N seconds" for a command whose shell had exited before the timeout, while a background process it started kept writing to its output: the message now adds the shell's exit code and run time, as the coding agent's `bash` tool does, so a command that finished and failed is not taken for a slow one ([#11613](https://github.com/earendil-works/pi/issues/11613))
+- Compaction summary requests set no `maxTokens`: they were capped at `0.8 * reserveTokens` (13,107 tokens by default), thinking included, so at `high` or `max` thinking the summary stopped at the limit, compaction failed with "Summarization hit the token limit; the summary is incomplete", and every later message of the conversation failed the same way. The provider now sizes the output from the model's limit and the request's context, as for a turn, and as the coding agent does since [#11036](https://github.com/earendil-works/pi/pull/11036); `reserveTokens` only decides when compaction starts. `SummaryRequest` has no `maxTokens` field ([#13546](https://github.com/earendil-works/pi/issues/13546))
 
 ## [1.11.0] - 2026-12-21
 

@@ -13,6 +13,7 @@
 ### Fixed
 
 - On Windows the daemon, `ssh` and `ssh-keygen` start without a console window: a Pi worker starting its pi-env daemon no longer opens a terminal window.
+- On macOS, kept terminals open under a `TMPDIR` too long for their socket paths (a Nix shell's): the runtime folder is then in the per-user temporary folder, where daemons with the default `TMPDIR` find them too ([#13550](https://github.com/earendil-works/pi/issues/13550)).
 
 ## [1.11.0] - 2026-12-21
 

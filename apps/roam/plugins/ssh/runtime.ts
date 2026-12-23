@@ -1,24 +1,33 @@
 // What the server keeps running for its SSH hosts, for one life of the hosts' writer (`SshAccess`).
-// The private folder is short, in the temporary folder (Unix socket paths take about 100 bytes, and ssh adds a suffix
-// while it makes one), and derived from the data directory, so the next server finds and replaces it. Each master's pid
-// is in `<dataDir>/ssh/masters/<host>` from its spawn on, so a server starting after a crash stops the masters the
-// crashed one left. A master is made again, before anyone connects, when its host's revision changed or it exited; a
+// The private folder is a socket folder (`socketFolder`: Unix socket paths take about 100 bytes, and ssh adds a suffix
+// while it makes one), derived from the data directory, so the next server finds and replaces it. Test connection
+// works in it too (`tester.ts`): no socket path below it is longer than `SOCKET_BYTES`. Each master's pid is in
+// `<dataDir>/ssh/masters/<host>` from its spawn on, so a server starting after a crash stops the masters the crashed
+// one left. A master is made again, before anyone connects, when its host's revision changed or it exited; a
 // sign-in the host refused waits for a new revision.
 //
 // Not on Windows yet (the askpass broker is a Unix socket with a shell script, and Windows' OpenSSH has no master
 // connections): the start refuses there for good (`broken`: nothing retries it).
 
-import { createHash, randomBytes } from "node:crypto";
+import { createHash } from "node:crypto";
 import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { broken, invalid } from "@earendil-works/pi-roam/v1";
 import type { SshTarget as PiEnvTarget } from "@earendil-works/pi-roam/v1/server";
 import { AskpassBroker } from "./askpass.ts";
 import type { SshHostId } from "./contract.ts";
-import { type Master, MasterError, PASSWORD_ASKS, startMaster } from "./master.ts";
+import { type Master, MasterError, masterSocket, PASSWORD_ASKS, startMaster } from "./master.ts";
 import { messages } from "./messages.ts";
+import { socketFolder } from "./socket-folder.ts";
 import { readPid, stopStale } from "./stale.ts";
+
+/**
+ * The most bytes a socket path takes below the runtime's folder: a master's (`masterSocket`), `/m-<8 hex>`, and the
+ * 17-byte suffix (`.` and 16 characters) ssh adds while it binds. Test connection's other sockets take fewer: its
+ * agents' `/t-<8 hex>/a/agent.sock` (24), a pasted key's check `/k-<8 hex>/agent.sock` (22), the broker's
+ * `/askpass.sock` (13).
+ */
+export const SOCKET_BYTES = 11 + 17;
 
 /** A kept master: the connection, and the host revision it was made for. */
 type Kept = { readonly master: Master; readonly revision: number };
@@ -54,10 +63,10 @@ export class HostRuntime {
 		const pids = join(dataDir, "ssh", "masters");
 		await mkdir(pids, { recursive: true, mode: 0o700 });
 		for (const name of await readdir(pids)) await stopStale(join(pids, name), "ssh");
-		// Short names (`roam-sshr-`, not `pi-roam-sshr-`, and a master's `m-<8 hex>`): a master's socket path is the
-		// temporary folder's plus 47 bytes here (ssh's 17-byte suffix while it makes it included), and macOS binds 103 at
-		// most, also under the test runner's temporary folder, 50 bytes and more under `~/Library/Caches/`.
-		const dir = join(tmpdir(), `roam-sshr-${createHash("sha256").update(dataDir).digest("hex").slice(0, 8)}`);
+		const dir = await socketFolder(
+			`pi-ssh-${createHash("sha256").update(dataDir).digest("hex").slice(0, 8)}`,
+			SOCKET_BYTES,
+		);
 		await rm(dir, { recursive: true, force: true });
 		// Not recursive: made new, private, by this process (one left in its place fails the start).
 		await mkdir(dir, { mode: 0o700 });
@@ -92,10 +101,7 @@ export class HostRuntime {
 		const pidFile = join(this.#pids, machine);
 		let master: Master;
 		try {
-			// A fresh socket path for each master: never one a master of another revision used (8 hex digits: the path's
-			// bytes are few, see `start`).
-			const socket = join(this.dir, `m-${randomBytes(4).toString("hex")}`);
-			master = await startMaster(target, socket, grant.env, (child) =>
+			master = await startMaster(target, masterSocket(this.dir), grant.env, (child) =>
 				writeFile(pidFile, `${child.pid}\n`, { mode: 0o600 }),
 			);
 		} catch (error) {

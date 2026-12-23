@@ -1,15 +1,17 @@
 // The server's relay for every channel to a Radius machine: the owner's Radius bearer never leaves the server, so each
 // pi-env connection to a machine (the server's own and each worker's) runs through one local socket of the server's,
-// in a short private folder (Unix socket paths take about 100 bytes). A refusal answers only `error <message key>`:
-// its words stay on the server. A ticket is random, one per holder of a machine; revoking it, or closing a holder's or
-// a machine's channels, ends its connections at once, those still opening included. The socket is no boundary between
-// processes of the server's OS user (as with the SSH hosts' sockets).
+// in a short private folder (`socketFolder`: Unix socket paths take about 100 bytes). A refusal answers only
+// `error <message key>`: its words stay on the server. A ticket is random, one per holder of a machine; revoking it, or
+// closing a holder's or a machine's channels, ends its connections at once, those still opening included. The socket
+// is no boundary between processes of the server's OS user (as with the SSH hosts' sockets).
 
+import { execFile } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { mkdir, rm } from "node:fs/promises";
 import { createServer, type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { promisify } from "node:util";
 import type { Transport, TransportEvents } from "@earendil-works/pi-roam/v1/server";
 import type { RadiusMachineId } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -51,12 +53,12 @@ export class Relay<T extends Ticketed> {
 
 	/** Starts the relay of the Pi whose data directory is `dataDir`, opening channels with `open`. */
 	static async start<T extends Ticketed>(dataDir: string, open: OpenChannel<T>): Promise<Relay<T>> {
-		const name = `pi-roam-radius-${createHash("sha256").update(dataDir).digest("hex").slice(0, 8)}`;
+		const name = `pi-radius-${createHash("sha256").update(dataDir).digest("hex").slice(0, 8)}`;
 		let dir: string | undefined;
 		let socket: string;
 		if (process.platform === "win32") socket = `\\\\.\\pipe\\${name}-${randomBytes(8).toString("hex")}`;
 		else {
-			dir = join(tmpdir(), name);
+			dir = await socketFolder(name, "/relay.sock".length);
 			// Made new, private, by this process: what a crashed server left there goes first.
 			await rm(dir, { recursive: true, force: true });
 			await mkdir(dir, { mode: 0o700 });
@@ -182,4 +184,24 @@ export class Relay<T extends Ticketed> {
 			return undefined;
 		}
 	}
+}
+
+/** The longest socket path macOS binds, in bytes; elsewhere the folder never moves. */
+const MAX_DARWIN_SOCKET_PATH_BYTES = 103;
+
+/**
+ * The folder `name` for sockets whose paths below it take at most `longest` more bytes: `<tmpdir()>/<name>` when such a
+ * path fits; on macOS, where `TMPDIR` may name a long folder (a Nix shell's), else `<DARWIN_USER_TEMP_DIR>/<name>`,
+ * short and private to the user whatever the environment says (`packages/env/docs/paths.md`, "Short paths for
+ * sockets"; the SSH plugin's `socket-folder.ts` is the same rule). Elsewhere the first, also when too long.
+ */
+async function socketFolder(name: string, longest: number): Promise<string> {
+	const usual = join(tmpdir(), name);
+	if (process.platform !== "darwin" || Buffer.byteLength(usual) + longest <= MAX_DARWIN_SOCKET_PATH_BYTES)
+		return usual;
+	const { stdout } = await promisify(execFile)("/usr/bin/getconf", ["DARWIN_USER_TEMP_DIR"], { encoding: "utf8" });
+	const said = stdout.trim();
+	// A trust boundary: another program's output.
+	if (!said.startsWith("/")) throw new Error(`radius: getconf DARWIN_USER_TEMP_DIR said "${said}"`);
+	return join(said, name);
 }

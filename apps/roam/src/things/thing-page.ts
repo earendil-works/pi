@@ -10,6 +10,7 @@ import type {
 	KindName,
 	MessageData,
 	ParamsOf,
+	PluginName,
 	TableItem,
 	ThingId,
 	ViewId,
@@ -559,12 +560,25 @@ function ownView(view: WorkspaceKindView<Read<typeof Workspace>, unknown>): OwnV
 	return { kind: "own", entry: workspaceEntry(view, undefined) };
 }
 
+/** One kind offered under an interface in the add dialog, passed to `InterfaceHeading.sortKey`. */
+export type InterfaceOffer = {
+	readonly kind: KindName;
+	readonly plugin: PluginName;
+	readonly title: string;
+	readonly overriding: boolean;
+};
+
+/** Key ordering an interface's offered kinds: lower numbers first, ties broken alphabetically by title. */
+export type InterfaceSortKey = (offer: InterfaceOffer) => number;
+
 /**
  * An interface group's heading in the add dialog: its title and icon (the owner's alone counts, `interfaceHeading`),
  * and the Settings face of the kinds implementing it where a kind declares none of its own (`face`).
  */
 export type InterfaceHeading = {
 	readonly interface: InterfaceIdentity;
+	/** Order within this interface's add list: lower keys first, then by title. Without a key, by title alone. */
+	readonly sortKey?: InterfaceSortKey;
 	readonly title: MessageData;
 	readonly icon: ComponentType;
 	readonly face?: ThingFace;
@@ -584,11 +598,9 @@ export const InterfaceHeadings = thingsPlugin.registry<
 export function interfaceHeading(
 	self: FacetSelf,
 	Interface: ThingInterface,
-	{ title, icon, face }: { readonly title: MessageData; readonly icon: ComponentType; readonly face?: ThingFace },
+	heading: Omit<InterfaceHeading, "interface">,
 ): void {
-	collect(self, InterfaceHeadings, [
-		{ interface: Interface.identity, title, icon, ...(face === undefined ? {} : { face }) },
-	]);
+	collect(self, InterfaceHeadings, [{ ...heading, interface: Interface.identity }]);
 }
 
 /**

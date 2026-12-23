@@ -53,21 +53,64 @@ export function inviteLinkPage(path: string, nonce: string): string {
 	const stylesheets = PAGE_STYLESHEETS.map((href) => `${path}${href.slice(1)}`);
 	return page(nonce, stylesheets, body, [
 		...prelude(path),
+		...HELD_BRIDGE,
 		"const form = document.getElementById('join');",
 		"const name = document.getElementById('name');",
 		`const done = (answer) => { if (answer?.token) localStorage.setItem(${STORAGE}, answer.token);`,
-		"  if (answer?.open) { location.replace(answer.open); return; }",
+		"  if (answer?.open) { leave(answer.open); return; }",
 		"  if (answer?.ask) { status.hidden = true; form.hidden = false; name.value = answer.ask.note; name.focus();",
-		"    form.querySelector('button').disabled = false; return; }",
+		"    form.querySelector('button').disabled = false; show(); return; }",
 		`  const refusals = ${JSON.stringify(refusals())};`,
 		"  form.hidden = true; status.hidden = false;",
-		`  status.textContent = refusals[answer?.refused] ?? ${JSON.stringify(messages("linkFailed"))}; still(answer); };`,
+		`  status.textContent = refusals[answer?.refused] ?? ${JSON.stringify(messages("linkFailed"))}; still(answer); show(); };`,
 		"form.addEventListener('submit', (event) => { event.preventDefault();",
 		"  const typed = name.value.trim(); if (typed === '') return;",
 		"  form.querySelector('button').disabled = true; post({ token, name: typed }).then(done); });",
 		"post({ token }).then(done);",
 	]);
 }
+
+/**
+ * The invite page's side of the host bridge (the host-bridge plugin's `spec/README.md`), framed transport only, so the
+ * Radius shell keeps the page covered while it only redeems the link.
+ *
+ * Problem: the shell frames a link's Pi at this page (`/pi/link/<handle>/…`), which redeems the link and moves on to
+ * the place it opens. The shell shows a page that says no `hello` at its frame's `load`: "Signing in…" on a bare
+ * canvas, until the next page's `hello` covers the frame again. After a redemption with a Radius account, the next page
+ * is the relay's "Open this Pi from Radius" page (the account's access counts only under the join prefix), shown
+ * until the shell has loaded the Pi's own page in its place. Each looks like a flash of another page between two
+ * loading screens.
+ *
+ * The page says `hello` at once, so the shell covers it from the start, and `ready` only once it has something for the
+ * person (the name form, a refusal, a failure): the paint rule's two frames after that and after the host's `hello`.
+ * A redemption that opens a place says `bye` first, so the frame stays covered through every page on the way, the
+ * place's own page uncovering it with its `ready`. A shell that never answers changes nothing: the page then reads as
+ * before. Plain script, as the rest of the page (no bundle runs before a sign-in): it reads only a host `hello`'s and
+ * `values`' numbers, takes no values (the page is centred, clear of the shell's controls) and names no capability.
+ * The first host `hello` pins the shell's origin, as the plugin's framed transport does; no app shows this page, so
+ * there is no app transport. Defines `show()` and `leave(address)`.
+ */
+const HELD_BRIDGE: readonly string[] = [
+	"const host = (() => { if (parent === window) return undefined;",
+	"  try { void parent.location.href; return undefined; } catch { return parent; } })();",
+	"let shell; let sequence = 0; let shown = false;",
+	"const tell = (message) => host.postMessage({ channel: 'pi-host', message: { ...message, version: 1 } }, shell);",
+	"const ready = () => { if (!shown || shell === undefined) return;",
+	"  requestAnimationFrame(() => requestAnimationFrame(() => tell({ kind: 'ready', sequence }))); };",
+	"if (host) {",
+	"  addEventListener('message', (event) => { const data = event.data;",
+	"    if (event.source !== host || (shell !== undefined && event.origin !== shell)) return;",
+	// A trust boundary: whatever the parent posted. Only the envelope, in this version, with a host's number.
+	"    if (typeof data !== 'object' || data === null || data.channel !== 'pi-host' || Object.keys(data).length !== 2) return;",
+	"    const message = data.message;",
+	"    if (message?.version !== 1 || !Number.isSafeInteger(message.sequence) || message.sequence < 1) return;",
+	"    if (message.kind === 'hello') { shell = event.origin; sequence = Math.max(sequence, message.sequence); ready(); }",
+	"    else if (message.kind === 'values' && shell !== undefined) sequence = Math.max(sequence, message.sequence); });",
+	"  host.postMessage({ channel: 'pi-host', message: { kind: 'hello', version: 1, appearance: 'system' } }, '*');",
+	"}",
+	"const show = () => { shown = true; ready(); };",
+	"const leave = (address) => { if (shell !== undefined) tell({ kind: 'bye' }); location.replace(address); };",
+];
 
 /** Each refusal's words on an invite link's page, by its reason. */
 function refusals(): { readonly [R in RefusalReason]: string } {

@@ -1,26 +1,27 @@
 // Pi's private `ssh-agent`, the one place a key Pi made is usable from.
 // It is tied to the server: its pid is kept in `<dataDir>/ssh/agent.pid`, so a server starting after a crash stops
-// the agent the crashed one left (an agent alive keeps signing). Its socket lives in the temporary folder, not the data
-// directory, because a Unix socket's path is short (about 100 bytes, less on macOS); the folder is derived from the
-// data directory, so the next server finds and replaces it. A key leaves it only confirmed: a removal is checked
+// the agent the crashed one left (an agent alive keeps signing). Its socket lives in a socket folder (`socketFolder`),
+// not the data directory, because a Unix socket's path is short (about 100 bytes, less on macOS); the folder is derived
+// from the data directory, so the next server finds and replaces it. A key leaves it only confirmed: a removal is checked
 // against the agent's list, and one that can't be confirmed stops the agent, every key with it.
 
 import { type ChildProcess, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { mkdir, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { AskpassEnv } from "./askpass.ts";
 import type { SshHostId } from "./contract.ts";
+import { socketFolder } from "./socket-folder.ts";
 import { readPid, stopStale } from "./stale.ts";
 
 /** Where an agent of the Pi at a data directory keeps its pid and its socket. */
 export type AgentPaths = { readonly pidFile: string; readonly dir: string; readonly socket: string };
 
 /** The agent's paths for the Pi whose data directory is `dataDir`: the same for every server of that Pi. */
-export function agentPaths(dataDir: string): AgentPaths {
-	const dir = join(tmpdir(), `pi-roam-ssh-${createHash("sha256").update(dataDir).digest("hex").slice(0, 16)}`);
+export async function agentPaths(dataDir: string): Promise<AgentPaths> {
+	const name = `pi-ssh-agent-${createHash("sha256").update(dataDir).digest("hex").slice(0, 16)}`;
+	const dir = await socketFolder(name, "/agent.sock".length);
 	return { pidFile: join(dataDir, "ssh", "agent.pid"), dir, socket: join(dir, "agent.sock") };
 }
 
