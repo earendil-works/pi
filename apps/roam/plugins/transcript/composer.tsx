@@ -29,6 +29,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { MentionTypes, pastedMentionParts } from "@earendil-works/pi-roam/v1/web/mentions";
 import {
+	type CompositionEvent,
 	type KeyboardEvent,
 	memo,
 	type ReactNode,
@@ -91,6 +92,32 @@ const ALL_SLOTS: readonly ComposerPart["slot"][] = ["controls", "footer", "below
 /** Where no `attach` part is (the slot dropped): no part attaches. */
 const NOWHERE: AttachPartNow = () => undefined;
 
+/**
+ * The composer's input method: whether it composes now, and the `timeStamp` of its last `compositionend`. WebKit can
+ * deliver the key that ends a composition after `compositionend`, with `isComposing` false and possibly without
+ * keyCode 229: a key whose own `timeStamp` is within `INPUT_METHOD_END_MS` of the end, in either order (Safari can
+ * timestamp the keydown before the compositionend), is that key too. `timeStamp` is when the browser dispatched the
+ * event, not when this handler ran.
+ */
+const INPUT_METHOD_END_MS = 50;
+
+/** The composer's input method state (`inputMethodKey` reads it). */
+type InputMethodState = { composing: boolean; endedAt: number | undefined };
+
+/**
+ * Whether `event` is the input method's own: a composing key, keyCode 229, or a key pressed right after `input`'s
+ * composition ended (`INPUT_METHOD_END_MS`). The key is then left to the input method and the browser's editor.
+ */
+function inputMethodKey(event: KeyboardEvent<HTMLDivElement>["nativeEvent"], input: InputMethodState): boolean {
+	if (event.isComposing || event.keyCode === 229 || input.composing) return true;
+	return (
+		input.endedAt !== undefined &&
+		input.endedAt > 0 &&
+		event.timeStamp > 0 &&
+		Math.abs(event.timeStamp - input.endedAt) < INPUT_METHOD_END_MS
+	);
+}
+
 /** The composer, rendered once the person is known: the draft is theirs. */
 export function MessageComposer(props: ComposerProps) {
 	const me = useMe();
@@ -137,6 +164,21 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 	// How a send goes while Send's menu or a key submits it (`sendAs`); else a press of Send steers, to whom chat mode
 	// says.
 	const picked = useRef<{ readonly whenBusy: WhenBusy; readonly to: SendTo | undefined } | undefined>(undefined);
+	// The field's input method: the keys that compose or end a composition are its own, never the composer's.
+	const inputMethod = useRef<InputMethodState>({ composing: false, endedAt: undefined });
+	const onCompositionStart = useCallback(() => {
+		inputMethod.current.composing = true;
+		inputMethod.current.endedAt = undefined;
+	}, []);
+	const onCompositionEnd = useCallback((event: CompositionEvent<HTMLDivElement>) => {
+		inputMethod.current.composing = false;
+		inputMethod.current.endedAt = event.nativeEvent.timeStamp;
+	}, []);
+	// A composition dropped without its `compositionend` (the field lost the focus) must not keep every key its own.
+	const onBlur = useCallback(() => {
+		inputMethod.current.composing = false;
+		inputMethod.current.endedAt = undefined;
+	}, []);
 	const onSubmit = useCallback(
 		(value: Message, details: ComposerSubmitDetails) => {
 			// A shortcut or form can submit even with Send disabled. Don't clear or queue this draft.
@@ -237,9 +279,8 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 	const onPromptKey = useCallback(
 		(event: KeyboardEvent<HTMLDivElement>) => {
 			const native = event.nativeEvent;
-			// An input method's keys are its own (229: WebKit can deliver the one that ends a composition with `isComposing`
-			// false), and an open list at the caret takes Enter first.
-			if (native.isComposing || native.keyCode === 229 || event.defaultPrevented) return;
+			// An input method's keys are its own (`inputMethodKey`), and an open list at the caret takes Enter first.
+			if (inputMethodKey(native, inputMethod.current) || event.defaultPrevented) return;
 			if (event.currentTarget.hasAttribute("data-popup-open")) return;
 			const chat = latest.current.props.chat;
 			const queue = isQueue(native);
@@ -355,6 +396,9 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 				<Composer.Prompt
 					aria-label={t("message")}
 					data-message=""
+					onBlur={onBlur}
+					onCompositionEnd={onCompositionEnd}
+					onCompositionStart={onCompositionStart}
 					onKeyDown={onPromptKey}
 					placeholder={placeholder ?? t("placeholder")}
 				/>
@@ -379,7 +423,22 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 				</Composer.Controls>
 			</Composer.InputGroup>
 		),
-		[t, stoppable, stop, where, controls, placeholder, attachable, menu, onPromptKey, chatOn, chatToggle],
+		[
+			t,
+			stoppable,
+			stop,
+			where,
+			controls,
+			placeholder,
+			attachable,
+			menu,
+			onBlur,
+			onCompositionEnd,
+			onCompositionStart,
+			onPromptKey,
+			chatOn,
+			chatToggle,
+		],
 	);
 	// The completions look in the composer's place and in the places the draft's chips add.
 	const { location } = props;
@@ -405,7 +464,12 @@ function PersonComposer(props: ComposerProps & { readonly person: PersonId }) {
 	const content = useMemo(
 		() => (
 			<>
-				<StoppingPanel keyboardUp={keyboardUp} stop={stoppable ? stop : undefined} onFocus={marks.recheck}>
+				<StoppingPanel
+					inputMethod={inputMethod}
+					keyboardUp={keyboardUp}
+					stop={stoppable ? stop : undefined}
+					onFocus={marks.recheck}
+				>
 					{/* A press on a notice's ×, Retry or action keeps the focus in the text: a phone's keyboard stays up, and
 					    nothing moves under the tap. */}
 					<Composer.Header className={styles.notices} onMouseDown={keepFocusOnControls}>
@@ -565,12 +629,15 @@ const DraftRoot = memo(function DraftRoot(props: {
 function StoppingPanel({
 	stop,
 	keyboardUp,
+	inputMethod,
 	onFocus,
 	children,
 }: {
 	readonly stop: (() => void) | undefined;
 	/** Whether an on-screen keyboard takes room from the page: `data-keyboard-up`, read with the field's focus by CSS. */
 	readonly keyboardUp: boolean;
+	/** The field's input method state (`inputMethodKey` reads it). */
+	readonly inputMethod: RefObject<InputMethodState>;
 	readonly onFocus: () => void;
 	readonly children: ReactNode;
 }) {
@@ -586,9 +653,8 @@ function StoppingPanel({
 				if (!event.currentTarget.contains(event.relatedTarget)) onFocus();
 			}}
 			onKeyDown={(event) => {
-				const { isComposing, keyCode } = event.nativeEvent;
-				if (!isStop(event.nativeEvent) || isComposing || keyCode === 229 || event.defaultPrevented) return;
-				if (stop === undefined || !empty) return;
+				if (!isStop(event.nativeEvent) || inputMethodKey(event.nativeEvent, inputMethod.current)) return;
+				if (event.defaultPrevented || stop === undefined || !empty) return;
 				event.preventDefault();
 				stop();
 			}}

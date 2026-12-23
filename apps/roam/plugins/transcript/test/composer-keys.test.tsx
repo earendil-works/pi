@@ -157,6 +157,41 @@ describe("the composer's keys", () => {
 		await waitFor(() => assert.equal(seen.stops, 1));
 	});
 
+	// #13470, #13518: WebKit sends the key ending a composition after `compositionend`, with `isComposing` false,
+	// and some engines report it without keyCode 229. A key within 50ms of the end is the composition's too.
+	it("a composing key or one right after compositionEnd neither sends nor stops, without keyCode 229", async () => {
+		const seen = await opened(false);
+		insertText(field(), "apple");
+		await waitFor(() => assert.equal(field().textContent, "apple"));
+		fireEvent.compositionStart(field());
+		assert.ok(fireEvent.keyDown(field(), { key: "Enter", code: "Enter" }), "a composing Enter is the input method's");
+		fireEvent.compositionEnd(field());
+		assert.ok(
+			fireEvent.keyDown(field(), { key: "Enter", code: "Enter" }),
+			"the Enter right after compositionEnd is the input method's too",
+		);
+		assert.equal(seen.sent.length, 0, "the Enter confirmed the text only");
+		await new Promise((resolve) => setTimeout(resolve, 60));
+		await page!.user.keyboard("{Enter}");
+		await waitFor(() => assert.equal(seen.sent.length, 1));
+		assert.deepEqual(seen.sent, [[["apple"], "steer"]]);
+		await waitFor(() => assert.equal(field().textContent, ""));
+		fireEvent.compositionStart(field());
+		assert.ok(
+			fireEvent.keyDown(field(), { key: "Escape", code: "Escape" }),
+			"a composing Escape is the input method's",
+		);
+		fireEvent.compositionEnd(field());
+		assert.ok(
+			fireEvent.keyDown(field(), { key: "Escape", code: "Escape" }),
+			"the Escape right after compositionEnd is the input method's too",
+		);
+		assert.equal(seen.stops, 0, "Escape cancelled the composition only");
+		await new Promise((resolve) => setTimeout(resolve, 60));
+		await page!.user.keyboard("{Escape}");
+		await waitFor(() => assert.equal(seen.stops, 1));
+	});
+
 	it("without chat mode: every send goes to the agent, and there is no switch", async () => {
 		const seen = await opened(false);
 		await write("one", "{Enter}");
