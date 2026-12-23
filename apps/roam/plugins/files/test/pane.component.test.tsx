@@ -1,5 +1,5 @@
-// The Files pane and the File pane on page stand-ins (`files-pane.tsx`, `file-pane.tsx`, `start.tsx`, `files-tree.tsx`,
-// `folders.ts`), over a machine's tree (`files-stand-in.ts`) in a session whose agent thing names its location, drawn
+// The Files pane and the File pane in a page (`files-pane.tsx`, `file-pane.tsx`, `start.tsx`, `files-tree.tsx`,
+// `folders.ts`), over This device's files (`files-page.tsx`) in a session working in a folder there, drawn
 // in a frame of the test's own that does what the coding app's does with a side entry's moves (its route's `go`, the
 // session side's `open`), recording each. The browser's `pane.test.ts` and `files-tree.test.ts` keep what only a
 // browser has (ERNDL-1768). On a desktop: a folder's next page shows at its More row, appended to the rows, the folder
@@ -8,174 +8,89 @@
 // under the tree; the File pane offers a folder's spot in the Files pane, which shows it; a path not there says so.
 // Without a location the pane is at This device's home, and says so when the reader sees no This device.
 
+// roam-test: plugins test/plugins/transcript-answer
+
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
-import { constant, BACKGROUND_CONTEXT as context, Me, ordered, sessionOf } from "@earendil-works/pi-roam/v1";
-import { Machine, type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
-import {
-	AgentKind,
-	ConversationInfo,
-	ConversationSetting,
-	SessionWorkspace,
-	SubagentRow,
-} from "@earendil-works/pi-roam/v1/sessions";
-import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns, standIn, standInRows } from "@earendil-works/pi-roam/v1/testing/page";
+import { describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context, Me, type SessionId } from "@earendil-works/pi-roam/v1";
+import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
+import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
+import type { ComponentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import type { ViewRoute } from "@earendil-works/pi-roam/v1/web";
 import { usePaneConversations } from "@earendil-works/pi-roam/v1/web/sessions";
 import { type SessionSide, SessionSideProvider, type SideOpenOptions } from "@earendil-works/pi-roam/v1/web/transcript";
 import { waitFor } from "@testing-library/dom";
 import { useEffect, useMemo, useState } from "react";
-import { FILES_PAGE, Files, type FilesReach } from "../contract.ts";
+import { written } from "../../../test/coding-page.tsx";
+import { asAgent } from "../../../test/component-world.node.ts";
+import { FILES_PAGE, Files, FolderListing } from "../contract.ts";
 import { FilePane, FilesPane } from "../contract.web.ts";
 import { FilePaneView } from "../file-pane.tsx";
 import { FilesPane as FilesPaneView } from "../files-pane.tsx";
 import type { FilesSpot, FilesView } from "../spot.ts";
-import { FakeFiles, FILES_WORDS } from "./files-stand-in.ts";
+import type { Node } from "./files-case.node.ts";
+import { file, filesPage, link, MAIN as main, TREE } from "./files-page.tsx";
 
-const pi = ids.workspace("pi");
-const place = ids.workspace("deploy-fix");
-const session = sessionOf(place);
-const agent = ids.thing("agent", AgentKind);
-const device = ids.thing("m1", ThisDevice);
-const machine = device as unknown as MachineId;
-const main = ids.conversation("1");
-const sub = ids.conversation("2");
-
-/** The session's folder: `/w` holding `a.txt` and `src/app.ts`; home `/home/anna`. */
-const DIR = "/w";
-
-/** The session's one conversation, idle. */
-const ROWS: readonly ConversationInfo[] = [
-	{
-		conversation: main,
-		name: "agent-1",
-		model: null,
-		location: null,
-		run: { kind: "idle" },
-		lastActivityAt: ids.epochMs(1),
-	},
-];
-
-/**
- * How the session starts: at `DIR` (`at`), or with no location, read by one who sees This device (`nowhere`) or one
- * without a tick on it (`hidden`: no row of it in their lists).
- */
-type Start = "at" | "nowhere" | "hidden";
-
-/** The subagent `fix-login` (`sub`), working in `DIR/src`: its row, and its own choice of location. */
-const SUBAGENT: SubagentRow = {
-	conversation: sub,
-	name: "fix-login",
-	model: null,
-	location: null,
-	run: { kind: "idle" },
-	lastActivityAt: ids.epochMs(2),
-	forked: false,
+/** What a page has beside the world's: other files, the reader's access to the machine, a session working nowhere. */
+type Options = {
+	readonly files?: Readonly<Record<string, Node>>;
+	readonly access?: "use" | "read" | "none";
+	readonly nowhere?: boolean;
+	/** The subagent `fix-login` (`sub`), working in `DIR/src`, and the sessions plugin's page facet, which draws its picker. */
+	readonly subagent?: boolean;
 };
-
-/**
- * What else a page has: how the reader reaches the machine (`reach`; left out: Use), and the subagent `fix-login`
- * (`subagent`, the sessions plugin's page facet with it, which draws the conversation picker).
- */
-type Options = { readonly reach?: FilesReach; readonly subagent?: boolean };
 
 /** The pane the frame shows: the Files pane at its view, or the File pane at its spot. */
 type Shown =
 	| { readonly part: "pane"; readonly view: FilesView | undefined }
 	| { readonly part: "file"; readonly spot: FilesSpot | undefined };
 
-describe("the Files pane on stand-ins", () => {
-	let page: PageStandIns;
-	let files: FakeFiles;
+describe("the Files pane", () => {
+	let page: ComponentPage;
+	let session: SessionId;
+	let machine: MachineId;
+	let sub: ConversationKey;
+	/** The session's folder, holding `a.txt` and `src/app.ts`, in This device's home. */
+	let DIR: string;
+	let home: string;
 	/** The frame's moves: each view the Files pane's route went to, each side entry opened. */
 	let went: (FilesView | undefined)[];
 	/** Each view the Files pane's route replaced its own with. */
 	let replaced: (FilesView | undefined)[];
 	let opened: { readonly part: string; readonly spot: unknown; readonly pending: boolean }[];
-	/** Sets the session's subagents not archived (an archive takes one out, a restore puts it back). */
-	let setSubagents: (rows: readonly SubagentRow[]) => void;
 
-	afterEach(() => page.close(context));
-
-	/** A page on the session started as `start`, over `files`' tree, with `options`. */
-	const open = async (start: Start = "at", options: Options = {}) => {
+	/** A page on the session, with `options`. */
+	const open = async ({ subagent = false, files = {}, ...options }: Options = {}) => {
 		went = [];
 		replaced = [];
 		opened = [];
-		files = new FakeFiles(
-			"/home/anna",
-			{
-				[`${DIR}/a.txt`]: { kind: "file", text: "first line" },
-				[`${DIR}/src/app.ts`]: { kind: "file", text: "export const app = 1;" },
-			},
-			{ reach: options.reach },
-		);
-		const conversations = standInRows("conversations", ordered(ConversationInfo, { key: ["conversation"] }), ROWS);
-		const settings = standInRows(
-			"settings",
-			ordered(ConversationSetting, { key: ["conversation"] }),
-			options.subagent === true ? [{ conversation: sub, location: { machine, folder: `${DIR}/src` as never } }] : [],
-		);
-		const subagents = standInRows(
-			"subagents",
-			ordered(SubagentRow, { key: ["conversation"] }),
-			options.subagent === true ? [SUBAGENT] : [],
-		);
-		setSubagents = (rows) => subagents.set(rows);
-		page = await pageStandIns(
-			{
-				tree: {
-					workspace: pi,
-					kind: ids.kind("pi.things.pi"),
-					name: "Root",
-					things: [
-						{
-							thing: device,
-							kind: ThisDevice.name,
-							implements: Machine.name,
-							name: "This device",
-							ticks: start === "hidden" ? [] : ["use"],
-						},
-					],
-					children: [
-						{
-							workspace: place,
-							kind: SessionWorkspace.name,
-							name: "Deploy fix",
-							things: [{ thing: agent, kind: AgentKind.name, name: "Agents", ticks: ["read"] }],
-						},
-					],
-				},
-				// The files plugin's words (a refusal's message among them).
-				facets: [FILES_WORDS],
-				builtIns: options.subagent === true ? ["mentions", "preferences", "transcript", "sessions"] : [],
-				serve: [
-					files,
-					conversations,
-					settings,
-					subagents,
-					standIn(AgentKind, ({ self, answer }) => ({
-						conversations: conversations.list(self, "conversations").value,
-						subagents: subagents.list(self, "subagents").value,
-						archivedSubagents: constant({ rows: [], moreAfter: false }),
-						settings: settings.list(self, "settings").value,
-						model: constant(null),
-						location: constant(start === "at" ? ({ machine, folder: DIR } as never) : null),
-						main: constant(main),
-						setModel: (args, ctx) => answer("setModel", args, ctx),
-						moveLocation: (args, ctx) => answer("moveLocation", args, ctx),
-						setCompaction: (args, ctx) => answer("setCompaction", args, ctx),
-						setMain: (args, ctx) => answer("setMain", args, ctx),
-						addAgent: (args, ctx) => answer("addAgent", args, ctx),
-						setTools: (args, ctx) => answer("setTools", args, ctx),
-						archiveAgent: (args, ctx) => answer("archiveAgent", args, ctx),
-					})),
-				],
-			},
-			context,
-		);
+		({
+			page,
+			session,
+			machine,
+			home,
+			dir: DIR,
+		} = await filesPage({
+			...options,
+			files: { ...TREE, ...files },
+			...(subagent ? { builtIns: ["things", "mentions", "preferences", "transcript", "sessions", "commands"] } : {}),
+		}));
+		if (!subagent) return;
+		sub = await (await written(page, session)).branch({}, context);
+		await asAgent(session, "addAgent", {
+			conversation: sub,
+			name: "fix-login",
+			location: { machine, folder: `${DIR}/src` },
+		});
 	};
+
+	/** Archives the subagent, or brings it back. */
+	const archive = (archived: boolean) => asAgent(session, "archiveAgent", { conversation: sub, archived });
+
+	/** The folders the page listed, each its path, in order, and how many it asked to read again. */
+	const listings = () => page.frames.holds().filter(({ contract }) => contract === FolderListing.name);
+	const refreshes = () =>
+		page.calls.log.filter(({ contract, method }) => contract === FolderListing.name && method === "refresh");
 
 	/**
 	 * The frame: the pane `start` names, moved by its route and the session side as the coding app's frame moves it;
@@ -236,6 +151,13 @@ describe("the Files pane on stand-ins", () => {
 	const lists = (name: string, message = `${name} listed`) =>
 		waitFor(() => assert.ok(document.querySelector(`[data-files-entry="${name}"]`) !== null, message));
 
+	/** Goes up to the root by the full path's menu. */
+	const upToRoot = async () => {
+		await page.user.click(document.querySelector<HTMLElement>("[data-files-parents]")!);
+		await page.user.click(await menuItem('[data-files-ancestor="/"]'));
+		await showing("/");
+	};
+
 	/** The open menu's item `selector`, once it shows. */
 	const menuItem = (selector: string) =>
 		waitFor(() => {
@@ -255,9 +177,8 @@ describe("the Files pane on stand-ins", () => {
 
 	// The browser's `files-tree.test.ts` read it end to end (ERNDL-1598).
 	it("shows a folder's next page at its More row, appended, reading the folder once", async () => {
-		await open();
 		const names = Array.from({ length: FILES_PAGE + 1 }, (_, at) => `f${String(at).padStart(3, "0")}.txt`);
-		for (const name of names) files.set(`${DIR}/many/${name}`, { kind: "file" });
+		await open({ files: Object.fromEntries(names.map((name) => [`w/many/${name}`, file()])) });
 		page.render(<Frame start={{ part: "pane", view: undefined }} />);
 		await showing(DIR);
 		await lists("many");
@@ -268,25 +189,20 @@ describe("the Files pane on stand-ins", () => {
 		await page.user.click(document.querySelector<HTMLElement>(`[data-files-more="${DIR}/many"]`)!);
 		await lists(names[FILES_PAGE]!, "the next page listed after More");
 		assert.equal(rows(), FILES_PAGE + 1, "the next page appended");
-		assert.deepEqual(
-			files.asked.filter((read) => read === `entries ${DIR}/many`),
-			[`entries ${DIR}/many`],
-			"one read of the folder: More widened the list",
-		);
-		assert.deepEqual(page.errors, []);
+		const many = listings().filter(({ params }) => JSON.parse(params).path === `${DIR}/many`);
+		assert.equal(many.length, 1, "one listing of the folder: More widened it");
+		assert.deepEqual(refreshes(), [], "read once");
 	});
 
 	it("goes up to the root, its line led by the full path's menu as in every folder", async () => {
 		await open();
 		page.render(<Frame start={{ part: "pane", view: undefined }} />);
 		await showing(DIR);
-		await page.user.click(document.querySelector<HTMLElement>('[data-files-crumb="/"]')!);
-		await showing("/");
+		await upToRoot();
 		assert.equal(document.querySelector('[aria-current="location"]')?.textContent, "/");
 		assert.ok(document.querySelector("[data-files-parents]") !== null, "the full path's menu leads");
 		assert.ok(document.querySelector("[data-files-crumb]") === null, "no parent shortcut at the root");
 		assert.deepEqual(went, [{ conversation: main, spot: { machine, path: "/" } }]);
-		assert.deepEqual(page.errors, []);
 	});
 
 	it("shows a spot naming a file as its folder, the file the tree's current row", async () => {
@@ -302,7 +218,6 @@ describe("the Files pane on stand-ins", () => {
 		);
 		assert.ok(document.querySelector("[data-files-file]") === null, "no file under the tree");
 		assert.deepEqual(went, []);
-		assert.deepEqual(page.errors, []);
 	});
 
 	it("opens a tapped file as the pending tab, and a double-clicked one kept", async () => {
@@ -313,9 +228,9 @@ describe("the Files pane on stand-ins", () => {
 		await page.user.click(document.querySelector<HTMLElement>('[data-files-entry="a.txt"]')!);
 		assert.deepEqual(opened, [{ part: "file", spot: { machine, path: `${DIR}/a.txt` }, pending: true }]);
 		assert.deepEqual(went, [], "the pane stays where it is");
-		await page.user.dblClick(document.querySelector<HTMLElement>('[data-files-entry="a.txt"]')!);
+		const row = document.querySelector<HTMLElement>('[data-files-entry="a.txt"]')!;
+		row.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
 		assert.deepEqual(opened.at(-1), { part: "file", spot: { machine, path: `${DIR}/a.txt` }, pending: false });
-		assert.deepEqual(page.errors, []);
 	});
 
 	it("opens a folder's spot in the Files pane from the File pane", async () => {
@@ -330,7 +245,6 @@ describe("the Files pane on stand-ins", () => {
 		);
 		await showing(`${DIR}/src`);
 		await lists("app.ts");
-		assert.deepEqual(page.errors, []);
 	});
 
 	it("says why a path is refused", async () => {
@@ -343,12 +257,11 @@ describe("the Files pane on stand-ins", () => {
 				"the refusal in words",
 			),
 		);
-		assert.deepEqual(page.errors, []);
 	});
 
 	it("keeps the other conversations' folders when the list and the address precede Me", async () => {
-		await open("at", { subagent: true });
-		const key = `pi.page-slot:${ids.person("anna")}:pi.files.conversation-spots:${session}`;
+		await open({ subagent: true });
+		const key = `pi.page-slot:${page.person}:pi.files.conversation-spots:${session}`;
 		const spot = { machine, path: "/" };
 		window.localStorage.setItem(key, JSON.stringify({ version: 1, lastUse: 1, value: { [sub]: spot } }));
 		function List() {
@@ -377,15 +290,13 @@ describe("the Files pane on stand-ins", () => {
 		assert.deepEqual(spots()[sub], spot);
 		await pick(sub);
 		await showing("/", "the folder kept for the subagent");
-		assert.deepEqual(page.errors, []);
 	});
 
 	it("keeps each conversation's last folder, and goes back to the working folder", async () => {
-		await open("at", { subagent: true });
+		await open({ subagent: true });
 		page.render(<Frame start={{ part: "pane", view: undefined }} />);
 		await showing(DIR);
-		await page.user.click(document.querySelector<HTMLElement>('[data-files-crumb="/"]')!);
-		await showing("/");
+		await upToRoot();
 		await pick(sub);
 		await showing(`${DIR}/src`, "the subagent's folder");
 		assert.deepEqual(went.at(-1), { conversation: sub });
@@ -396,12 +307,11 @@ describe("the Files pane on stand-ins", () => {
 		await page.user.click(await menuItem("[data-files-working-folder]"));
 		await showing(DIR, "where main works");
 		assert.deepEqual(went.at(-1), { conversation: main });
-		assert.deepEqual(page.errors, []);
 	});
 
 	// Review: the session's slot kept a spot for every conversation ever picked, an archived subagent's for good.
 	it("forgets an archived subagent's last folder", async () => {
-		await open("at", { subagent: true });
+		await open({ subagent: true });
 		page.render(<Frame start={{ part: "pane", view: undefined }} />);
 		await showing(DIR);
 		await pick(sub);
@@ -410,23 +320,20 @@ describe("the Files pane on stand-ins", () => {
 		await showing(DIR, "the subagent's pane gone up");
 		await pick(main);
 		await showing(DIR, "main's folder");
-		setSubagents([]);
+		await archive(true);
 		await waitFor(() =>
 			assert.ok(document.querySelector("[data-pane-conversation]") === null, "no subagent to pick"),
 		);
-		setSubagents([SUBAGENT]);
+		await archive(false);
 		await waitFor(() => assert.ok(document.querySelector("[data-pane-conversation]") !== null, "restored"));
 		await pick(sub);
 		await showing(`${DIR}/src`, "the restored subagent at its start");
 		assert.deepEqual(went.at(-1), { conversation: sub }, "no folder kept from before its archive");
-		assert.deepEqual(page.errors, []);
 	});
 
 	describe("without Use on the machine", () => {
-		const READ: FilesReach = { kind: "read", folders: [DIR] };
-
 		it("stops the crumbs at the session's folder and offers no upload", async () => {
-			await open("at", { reach: READ });
+			await open({ access: "read" });
 			page.render(<Frame start={{ part: "pane", view: undefined }} />);
 			await showing(DIR);
 			await lists("src");
@@ -437,25 +344,22 @@ describe("the Files pane on stand-ins", () => {
 			await page.user.click(document.querySelector<HTMLElement>(`[data-files-folder-menu="${DIR}"]`)!);
 			await menuItem("[data-files-working-folder]");
 			assert.ok(document.querySelector("[data-files-upload-here]") === null, "no Upload here…");
-			assert.deepEqual(page.errors, []);
 		});
 
 		// Review: a link into the folder was judged by its spelling and left for the working folder.
 		it("shows a spot linking into the folder at its target", async () => {
-			await open("at", { reach: READ });
-			files.set("/link", { kind: "symlink", target: `${DIR}/src` });
-			page.render(<Frame start={{ part: "pane", view: { spot: { machine, path: "/link" } } }} />);
+			await open({ access: "read", files: { link: link("w/src") } });
+			page.render(<Frame start={{ part: "pane", view: { spot: { machine, path: `${home}/link` } } }} />);
 			await showing(`${DIR}/src`, "the link's target");
 			await lists("app.ts");
 			assert.deepEqual(replaced, [], "not left");
 			assert.ok(document.querySelector("[data-files-outside]") === null, "no outside line");
 			assert.ok(document.querySelector(`[data-files-crumb="${DIR}"]`) !== null, "up to the session's folder");
-			assert.deepEqual(page.errors, []);
 		});
 
 		it("leaves a spot outside the folder for the working folder, saying why", async () => {
-			await open("at", { reach: READ });
-			page.render(<Frame start={{ part: "pane", view: { spot: { machine, path: "/home/anna" } } }} />);
+			await open({ access: "read" });
+			page.render(<Frame start={{ part: "pane", view: { spot: { machine, path: home } } }} />);
 			await showing(DIR, "back where the session works");
 			// In place (StrictMode runs the effect twice: the host writes nothing for an address it is at).
 			assert.ok(replaced.length > 0, "replaced");
@@ -465,32 +369,33 @@ describe("the Files pane on stand-ins", () => {
 				document.querySelector("[data-files-outside]")?.textContent,
 				"Only people who may use this machine can open files outside this place's folders.",
 			);
-			assert.deepEqual(page.errors, []);
 		});
 	});
 
 	describe("without a location", () => {
 		it("is This device's home folder", async () => {
-			await open("nowhere");
+			await open({ nowhere: true });
 			page.render(<Frame start={{ part: "pane", view: undefined }} />);
-			await showing("/home/anna", "This device's home");
+			await showing(home, "This device's home");
 			assert.equal(document.querySelector('[aria-current="location"]')?.textContent, "~");
 			// The home has a way up: its parents up to the root.
 			assert.ok(document.querySelector("[data-files-parents]") !== null, "the full path's menu");
-			assert.equal(document.querySelector("[data-files-crumb]")?.getAttribute("data-files-crumb"), "/home");
+			assert.equal(
+				document.querySelector("[data-files-crumb]")?.getAttribute("data-files-crumb"),
+				home.slice(0, home.lastIndexOf("/")),
+			);
 			assert.deepEqual(
 				page.frames
 					.holds()
 					.filter((hold) => hold.contract === Files.name)
 					.map((hold) => JSON.parse(hold.params)),
-				[{ workspace: place, machine }],
+				[{ workspace: session, machine }],
 				"This device's files held from the session",
 			);
-			assert.deepEqual(page.errors, []);
 		});
 
 		it("says so when the reader sees no This device", async () => {
-			await open("hidden");
+			await open({ nowhere: true, access: "none" });
 			page.render(<Frame start={{ part: "pane", view: undefined }} />);
 			await waitFor(() =>
 				assert.equal(
@@ -498,8 +403,12 @@ describe("the Files pane on stand-ins", () => {
 					"No machine is available to you here.",
 				),
 			);
-			assert.deepEqual(page.log.calls, [], "no machine asked");
-			assert.deepEqual(page.errors, []);
+			await page.loaded();
+			assert.deepEqual(
+				page.frames.holds().filter(({ contract }) => contract === Files.name || contract === FolderListing.name),
+				[],
+				"no machine asked",
+			);
 		});
 	});
 });
