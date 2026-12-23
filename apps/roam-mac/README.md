@@ -409,7 +409,9 @@ refused, and the file keeps its name.
 `scripts/release-keys.sh` uploads those keys, each checked first: `signing <command>` the certificate and the notary
 key to the signing environment, once for both variants, `dev|public <command>` a variant's Sparkle key to its
 environment. A certificate or notary command for a variant and a Sparkle command for `signing` are refused, so no key
-lands in an environment whose jobs do not use it.
+lands in an environment whose jobs do not use it. No key goes to an environment that does not deploy from the branch
+`main` only (the public one with a required reviewer) either: GitHub creates an environment a job names unprotected,
+and its secrets would then reach a run of any branch.
 
 - `signing`, the certificate, one of two ways. The identity CI signs with (Earendil Works GmbH's, `6R72WLY85S`) is
   already in the login keychain of whoever signs locally: `upload-keychain-certificate` uploads it, checked as below
@@ -419,7 +421,9 @@ lands in an environment whose jobs do not use it.
   <file.cer>` checks Apple's certificate against that key, the workflow's team and kind, and Apple's Developer ID G2
   intermediate (its chain to the Apple roots macOS trusts), uploads both, imports them into the login keychain (the
   backup, and local release signing through `.env`), warns unless local signing then finds exactly that one identity
-  (after a renewal the old certificate is there too: delete it) and deletes the pending key.
+  (after a renewal the old certificate is there too: delete it) and deletes the pending key. An identity in the login
+  keychain already (an earlier upload of it) is not imported again; a failed import only warns, and keeps the pending
+  key, then the only copy of the private key outside GitHub.
 - `signing upload-notary-key <AuthKey_ID.p8> <issuer ID>` uploads an App Store Connect API key once notarytool accepted
   it.
 - `dev|public make-sparkle-key` makes the variant's Sparkle key pair in the login keychain (its account the variant's
@@ -427,10 +431,11 @@ lands in an environment whose jobs do not use it.
   private key goes into a password manager. It refuses while the account has a key or the workflow trusts one.
 - `dev|public upload-sparkle-key` uploads the variant's Sparkle key in the login keychain, only when its public key is
   the workflow's. It never makes one: a new key would stop the installed apps' updates.
-- `create-environment` creates the environment with deployments from main only; the public variant's also gets the
-  signed-in `gh` user as its required reviewer (self-review allowed, so one person can approve their own run), the dev
-  and the signing one none. More reviewers are added in GitHub: the repository's Settings › Environments ›
-  `pi-roam-mac-release` › Required reviewers. `status` lists which secrets are uploaded and when, never their values,
+- `create-environment` creates or sets the environment to deploy from the branch policy `main` only, keeping the
+  reviewers it has; the public variant's also gets the signed-in `gh` user as its required reviewer (self-review
+  allowed, so one person can approve their own run). Another branch or tag policy (a tag named `main` too) fails, to be
+  removed in the repository's Settings › Environments. More reviewers are added there too: `pi-roam-mac-release` ›
+  Required reviewers. `status` lists which secrets are uploaded and when, never their values,
   and the environment's protection rules: its reviewers and its branch policy.
 
 The signing environment, set up once:
