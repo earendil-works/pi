@@ -3,8 +3,8 @@
 // no transcript (no worker starts), and a session's report draws again only its own row's line, its level re-sorting it
 // to the top; the phone's drawer closed keeps the rail mounted, hidden and out of the focus's way, and reopened sends
 // nothing and shows an expanded level at once; a report re-sorts no other expanded level, things shown or not; a folded
-// level's children are no longer sent. The expansions and the holds per row and level are page stand-ins'
-// (`rail-data.stand-ins.test.tsx`, ERNDL-1768).
+// level's children are no longer sent. The expansions and the holds per row and level in component tests
+// (`rail-data.component.test.tsx`, ERNDL-1768).
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

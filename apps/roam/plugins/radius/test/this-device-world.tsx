@@ -2,7 +2,7 @@
 // This device's Settings or another machine's, for the Pi's owner or an Admin of Pi who is none, marked once the agent's
 // object answered (or refused) the page.
 
-import type { ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { type ThingId, ThingsList, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import type { ComponentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { useHeld } from "@earendil-works/pi-roam/v1/web";
@@ -32,10 +32,18 @@ export type DeviceOptions = {
 	readonly machine?: MachineId;
 	/** What the case has to be so before the page opens: signed in, the agent's state. */
 	readonly before?: () => Promise<void>;
+	/** Pi's list of its things stays out until the case releases it (`page.frames.release()`); listed by default. */
+	readonly listed?: boolean;
 };
 
 /** The parts of a machine's Settings, drawn, the agent's object heard. */
-export async function deviceParts({ owner = true, readOnly = false, machine, before }: DeviceOptions = {}): Promise<{
+export async function deviceParts({
+	owner = true,
+	readOnly = false,
+	machine,
+	before,
+	listed = true,
+}: DeviceOptions = {}): Promise<{
 	readonly page: ComponentPage;
 	readonly pi: WorkspaceId;
 	readonly account: ThingId;
@@ -58,6 +66,7 @@ export async function deviceParts({ owner = true, readOnly = false, machine, bef
 			return { account, device: of(ThisDevice) as unknown as MachineId };
 		},
 	);
+	if (!listed) page.frames.gate(ThingsList.name);
 	page.render(
 		<>
 			<MachineSettingsExtras machine={machine ?? device} readOnly={readOnly} workspace={page.pi} />
@@ -65,6 +74,6 @@ export async function deviceParts({ owner = true, readOnly = false, machine, bef
 		</>,
 	);
 	await present("[data-answered]");
-	await page.loaded();
+	if (listed) await page.loaded();
 	return { page, pi: page.pi, account };
 }

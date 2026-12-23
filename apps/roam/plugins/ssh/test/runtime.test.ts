@@ -2,18 +2,22 @@
 // one a test sends: a password host's sign-in the host refused is not tried again at the same revision (a password
 // tried on every connection could lock the account), only after the sign-in or the address changed (a new revision).
 // On Windows (that case runs there only) the runtime refuses to start, for good, in the words every Windows refusal
-// of Pi Roam shares.
+// of Pi Roam shares. Its folder keeps every socket path below it short enough to bind, also under a `TMPDIR` too long
+// for them (a Nix shell's): on macOS it is then in the per-user temporary folder.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:net";
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { isChordError } from "@earendil-works/pi-roam/v1";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
+import { longTemp } from "../../../test/long-temp.ts";
 import { SshHost } from "../contract.ts";
+import { masterSocket } from "../master.ts";
 import { writeRoute } from "../route.ts";
-import { HostRuntime } from "../runtime.ts";
+import { HostRuntime, SOCKET_BYTES } from "../runtime.ts";
 import { SSHD_SKIP, type Sshd, startSshd } from "./sshd.ts";
 
 const BOX = ids.thing("box", SshHost);
@@ -75,6 +79,39 @@ describe("a password host's master", { skip: SSHD_SKIP }, () => {
 		assert.equal(sshd.connections(), tried, "no new connection to the host");
 		assert.match(await refusal(runtime.master(BOX, 2, to, wrong)), /Permission denied/, "a new revision tries again");
 		assert.equal(sshd.connections(), tried + 1);
+	});
+});
+
+describe("the runtime's folder", { skip: process.platform === "win32" }, () => {
+	it("binds a master's socket with ssh's suffix, also under a TMPDIR too long for it (macOS)", async () => {
+		const long = await longTemp("/pi-ssh-0123abcd/askpass.sock");
+		const usual = process.env.TMPDIR;
+		process.env.TMPDIR = long;
+		let started: HostRuntime | undefined;
+		try {
+			await mkdir(join(long, "data"), { mode: 0o700 });
+			started = await HostRuntime.start(join(long, "data"));
+			if (process.platform !== "darwin") {
+				assert.ok(started.dir.startsWith(long), "TMPDIR stays elsewhere");
+				assert.ok(Buffer.byteLength(join(started.dir, "askpass.sock")) > 103, "too long for macOS");
+				return;
+			}
+			assert.ok(!started.dir.startsWith(long), "not in the too long TMPDIR");
+			// What ssh binds while it makes a master's socket: the path and a 17-byte suffix (`SOCKET_BYTES`).
+			const path = `${masterSocket(started.dir)}.${"a".repeat(16)}`;
+			assert.ok(Buffer.byteLength(path) <= Buffer.byteLength(started.dir) + SOCKET_BYTES);
+			const server = createServer();
+			await new Promise<void>((resolve, reject) => {
+				server.once("error", reject);
+				server.listen(path, resolve);
+			});
+			await new Promise((resolve) => server.close(resolve));
+		} finally {
+			if (usual === undefined) delete process.env.TMPDIR;
+			else process.env.TMPDIR = usual;
+			await started?.close();
+			await rm(long, { recursive: true, force: true });
+		}
 	});
 });
 

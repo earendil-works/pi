@@ -55,7 +55,7 @@ async function opened(
 const sh = () => document.querySelector('[data-radius-install="sh"]')?.textContent ?? "";
 
 /** Waits until the sheet shows the command of the `n`th code Radius gave. */
-const showsCode = (n: number) => waitFor(() => assert.ok(sh().endsWith(`-- code-${n}`), sh()));
+const showsCode = (n: number) => waitFor(() => assert.ok(sh().endsWith(`-- code-${n}`), `shows code-${n}: "${sh()}"`));
 
 /** Opens "Add a machine". */
 async function openSheet(page: ComponentPage): Promise<void> {
@@ -129,8 +129,8 @@ describe("Add a machine", () => {
 		first.refuse(new Error("first opening failed"));
 		await noAskOut();
 		await page.loaded();
+		assert.ok(!document.body.textContent?.includes("first opening failed"), "a closed opening's refusal shows");
 		await showsCode(1);
-		assert.ok(!document.body.textContent?.includes("first opening failed"), "no earlier opening's refusal");
 	});
 
 	it("says why when Radius refuses a code, and New code asks again", async () => {

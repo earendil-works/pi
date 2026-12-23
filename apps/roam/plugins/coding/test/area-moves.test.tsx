@@ -1,4 +1,4 @@
-// The moves of a session's area (`area-moves.ts`) on page stand-ins, over a route of the test's own: a view the address
+// The moves of a session's area (`area-moves.ts`) in a page, over a route of the test's own: a view the address
 // focuses that the stored area lacks is written into it, and a view shown as the area mounts (`seen`, its passive
 // effect) composes with that write (page audit round 2, coding D6: the frame's write of the address's area ran after
 // the view's `seen` and put the view's unseen mark back); a move inside a view of a side entry with a tab per piece
@@ -9,10 +9,9 @@
 // view shown before it, not Chat, in place.
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { describe, it } from "node:test";
 import { DESKTOP, PHONE } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { type SidePartToken, useHostedRoute } from "@earendil-works/pi-roam/v1/web";
 import { groupOf, groupsOf, type PaneId } from "@earendil-works/pi-roam/v1/web/layout";
 import type { SessionPart, SessionSide } from "@earendil-works/pi-roam/v1/web/transcript";
@@ -23,13 +22,6 @@ import { type AreaGrid, FRESH_AREA, openView, paneOfView, TRANSCRIPT } from "../
 import { type AreaActions, useAreaMoves } from "../area-moves.ts";
 import { messages } from "../messages.ts";
 import type { SidePart } from "../session-parts.ts";
-
-let page: PageStandIns | undefined;
-
-afterEach(async () => {
-	await page?.close(context);
-	page = undefined;
-});
 
 /** A side entry named `part`, placed `placement` the first time, with `tabs` (left out: one). */
 function entry(part: string, placement: SidePart["placement"], tabs: SidePart["tabs"] = "one"): SidePart {
@@ -90,18 +82,18 @@ describe("the area's moves", () => {
 		const start = openView(FRESH_AREA, X, { focus: false, focusedGroup: undefined });
 		assert.deepEqual(start.unseen, [paneOfView(X)]);
 		stored = start;
-		page = await pageStandIns({ viewport: DESKTOP }, context);
+		const page = await componentPage({ builtIns: [], viewport: DESKTOP });
 		page.render(<Area start={start} />);
 		await waitFor(() => assert.ok(stored.views[paneOfView(Y)] !== undefined, "Y written into the stored area"));
-		// The mount's effects and the renders they cause are done after two macrotask turns.
-		for (let turn = 0; turn < 2; turn++) await new Promise((settle) => setImmediate(settle));
+		// The mount's effects and the renders they cause are done two frames later.
+		await page.loaded();
 		assert.deepEqual(stored.unseen, [], "X seen, its mark not written back");
 		assert.ok(stored.views[paneOfView(Y)] !== undefined, "Y kept");
 	});
 
 	it("focuses another piece's tab for a move inside a side entry with a tab per piece, the first staying open", async () => {
 		stored = FRESH_AREA;
-		page = await pageStandIns({ viewport: DESKTOP }, context);
+		const page = await componentPage({ builtIns: [], viewport: DESKTOP });
 		let act: AreaActions | undefined;
 		let address: readonly string[] = [];
 		function AreaAt() {
@@ -130,7 +122,7 @@ describe("the area's moves", () => {
 
 	it("opens the pending tab in a step, the next pending one in its place in place, and keeps it", async () => {
 		stored = FRESH_AREA;
-		page = await pageStandIns({ viewport: DESKTOP }, context);
+		const page = await componentPage({ builtIns: [], viewport: DESKTOP });
 		let act: AreaActions | undefined;
 		let side: SessionSide | undefined;
 		let focused = "";
@@ -180,7 +172,7 @@ describe("the area's moves", () => {
 
 	it("adds an entry picked from a group's + menu placed from that group in a step, else where its placement says", async () => {
 		stored = FRESH_AREA;
-		page = await pageStandIns({ viewport: DESKTOP }, context);
+		const page = await componentPage({ builtIns: [], viewport: DESKTOP });
 		let act: AreaActions | undefined;
 		let focused = "";
 		const moved: { readonly piece: readonly string[]; readonly how: "push" | "replace" }[] = [];
@@ -224,7 +216,7 @@ describe("the area's moves", () => {
 
 	it("shows the view shown before on a phone when the shown view closes, in place", async () => {
 		stored = FRESH_AREA;
-		page = await pageStandIns({ viewport: PHONE }, context);
+		const page = await componentPage({ builtIns: [], viewport: PHONE });
 		let act: AreaActions | undefined;
 		let side: SessionSide | undefined;
 		let focused = "";

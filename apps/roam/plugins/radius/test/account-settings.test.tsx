@@ -53,9 +53,12 @@ describe("Global → Radius under a lock from the config files", () => {
 		const { page, at } = await accountPage({ owner: true, signIn: signedIn, locked: { models: true } });
 		page.render(<AccountPart {...at} />);
 		assert.equal((await present("[data-radius-locked]")).textContent, "Set by device policy");
-		assert.deepEqual(
-			["[data-radius-models]", "[data-radius-tools]", "[data-radius-sync]", "[data-radius-remote]"].map(readOnly),
-			[true, false, false, false],
+		await page.loaded();
+		await waitFor(() =>
+			assert.deepEqual(
+				["[data-radius-models]", "[data-radius-tools]", "[data-radius-sync]", "[data-radius-remote]"].map(readOnly),
+				[true, false, false, false],
+			),
 		);
 	});
 });

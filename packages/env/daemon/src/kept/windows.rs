@@ -13,7 +13,7 @@ use std::fs;
 use std::io::{self, Read, Write};
 use std::os::windows::fs::MetadataExt;
 use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use windows_sys::Win32::Foundation::{
@@ -428,6 +428,12 @@ fn pipe_name(folder: &Path, id: &str) -> String {
 
 /// Nothing to remove: the pipe goes with the holder.
 pub fn remove_address(_folder: &Path, _id: &str) {}
+
+/// The temporary folder the runtime folder is in: `TEMP`'s, the user's own; a pipe's name is no path, so its length
+/// never matters.
+pub fn temp_folder(_longest: usize) -> PathBuf {
+    PathBuf::from(sys::tmpdir())
+}
 
 /// Nothing to check: a pipe's name may have up to 256 characters, and these have about 70.
 pub fn check_address(_folder: &Path, _id: &str) -> Result<(), Failure> {

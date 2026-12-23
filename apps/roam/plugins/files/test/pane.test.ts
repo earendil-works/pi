@@ -20,7 +20,7 @@
 // composer's field go in as their chips, the drop zone saying "Drop to mention", and so does an answer's file chip, its
 // path the text for other targets; in an app that takes files (the host bridge's `fileDrag`), a dragged file's row
 // offers the file and answers its single-use address, a folder's none, and the drag the app carries over the page and
-// drops on the field goes in as its chip. On page stand-ins (`pane-stand-ins.test.tsx`, ERNDL-1768): a spot naming a
+// drops on the field goes in as its chip. In component tests (`pane.component.test.tsx`, ERNDL-1768): a spot naming a
 // file shows its folder, a folder in the File pane opens in the Files pane, a refused path says so, and without a
 // location the pane starts at This device's home or says no machine is there; the tree's More too. A drop on a folder's
 // row and Retry are `files-tree.test.ts`'s; "Upload here…" on a phone `files-rows.test.ts`'s. Screenshots go to

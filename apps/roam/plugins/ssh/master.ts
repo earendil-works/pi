@@ -6,7 +6,9 @@
 // sockets take about 100 bytes. Windows' OpenSSH has no master connections: a password host is refused there.
 
 import { type ChildProcess, spawn } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { type SshTarget as PiEnvTarget, sshArguments } from "@earendil-works/pi-roam/v1/server";
 import type { AskpassEnv } from "./askpass.ts";
 
@@ -66,6 +68,14 @@ export type Master = {
 	readonly exited: Promise<void>;
 	close(): Promise<void>;
 };
+
+/**
+ * A fresh socket path for a master in the folder `dir`: never one a master of another revision used. Its name is short
+ * (`runtime.ts` `SOCKET_BYTES`): ssh binds it with a suffix, and Unix socket paths take about 100 bytes.
+ */
+export function masterSocket(dir: string): string {
+	return join(dir, `m-${randomBytes(4).toString("hex")}`);
+}
 
 /** Whether this server's ssh can keep master connections. */
 export function mastersSupported(): boolean {

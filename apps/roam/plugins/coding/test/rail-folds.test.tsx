@@ -1,32 +1,16 @@
-// The rail's folds (`rail-folds.ts`) in the coding app on page stand-ins (`coding-stand-ins.tsx`), across a page load
-// (a new page on the old one's storage): a level the person opened or folded comes back as they left it, a level only
+// The rail's folds (`rail-folds.ts`) in the coding app on its server (`codingPage`), across a page load (one case says what the
+// storage holds, the next starts from that): a level the person opened or folded comes back as they left it, a level only
 // the address's path opened does not; the root's Archive and a group of things come back open.
+// roam-test: plugins src/api/v1/testing/faux-model-provider
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
-import { DESKTOP, ids } from "@earendil-works/pi-roam/v1/testing";
-import type { PageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
-import { CodingToolsKind } from "@earendil-works/pi-roam/v1/tools";
+import { describe, it } from "node:test";
+import type { PersonId, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { waitFor } from "@testing-library/dom";
-import { at, codingStandIns, DEPLOY_FIX, LOOSE, P3, PI } from "../../../test/coding-stand-ins.tsx";
-import { storageNow } from "../../../test/slot-pages.tsx";
-
-let page: PageStandIns | undefined;
-
-afterEach(async () => {
-	await page?.close(context);
-	page = undefined;
-});
-
-/** The element `selector` finds, once there. */
-function present(selector: string): Promise<HTMLElement> {
-	return waitFor(() => {
-		const found = document.querySelector<HTMLElement>(selector);
-		assert.ok(found !== null, `${selector} there`);
-		return found;
-	});
-}
+import { at, type CodingTree, codingPage } from "../../../test/coding-page.tsx";
+import { modelProvider } from "../../../test/component-world.node.ts";
+import { storageNow } from "../../../test/stored-slots.tsx";
+import { absent, present } from "../../../test/world-page.tsx";
 
 /** Whether the fold `selector` finds says it is expanded. */
 const expanded = (selector: string) => document.querySelector(selector)?.getAttribute("aria-expanded");
@@ -34,73 +18,107 @@ const expanded = (selector: string) => document.querySelector(selector)?.getAttr
 /** Level `id`'s fold. */
 const levelFold = (id: string) => `[data-coding-fold='${id}']`;
 
-/** Anna's records of the rail's slot `slot`, as the base names them (`codingStandIns` opens the page as her). */
-const recordsOf = (slot: string) =>
-	Object.keys(storageNow()).filter((key) => key.startsWith(`pi.page-slot:${ids.person("anna")}:pi.coding.${slot}:`));
-
-/** Two coding tools things in Pi: one group of things in the rail with things on. */
-const TWO_TOOLS = [
-	{ thing: ids.thing("tools", CodingToolsKind), kind: CodingToolsKind.name, name: "Tools", ticks: ["read"] },
-	{ thing: ids.thing("tools-2", CodingToolsKind), kind: CodingToolsKind.name, name: "More tools", ticks: ["read"] },
-] as const;
-
-/** The coding app at `path` on a desktop, on `storage` (a page loaded again: the last one's). */
-function opened(path: Parameters<typeof at>[0], storage: Readonly<Record<string, string>> = {}): Promise<PageStandIns> {
-	return codingStandIns({ address: at(path), viewport: DESKTOP, storage, thingsInPi: TWO_TOOLS }, context);
+/** The records of `person`'s slot `slot` of the rail in the storage: each fold's key, and whether it is open. */
+function recordsOf(person: PersonId, slot: string): Readonly<Record<string, unknown>> {
+	const prefix = `pi.page-slot:${person}:pi.coding.${slot}:`;
+	return Object.fromEntries(
+		Object.entries(storageNow())
+			.filter(([key]) => key.startsWith(prefix))
+			.map(([key, record]) => [key.slice(prefix.length), JSON.parse(record).value]),
+	);
 }
 
-/** The page loaded again at `path`: a new page on what the one open now left in storage. */
-async function loadedAgain(path: Parameters<typeof at>[0]): Promise<PageStandIns> {
-	const kept = storageNow();
-	await page!.close(context);
-	page = undefined;
-	return opened(path, kept);
+/** Puts `person`'s record of the fold `key` in the storage, as a page before this one left it. */
+function stored(person: PersonId, slot: string, key: string, open: boolean): void {
+	const record = { version: 1, lastUse: 1, value: open };
+	localStorage.setItem(`pi.page-slot:${person}:pi.coding.${slot}:${key}`, JSON.stringify(record));
 }
+
+/** The coding app at the path `path` answers, the storage as `path` left it. */
+const opened = (path: (tree: CodingTree) => readonly WorkspaceId[]) =>
+	codingPage({}, (tree) => ({ address: at(path(tree)), person: tree.person }));
 
 describe("the rail's levels across a page load", () => {
-	it("opens a level the person opened, not one the path opened (desktop)", async () => {
-		page = await opened([PI, P3, DEPLOY_FIX]);
-		await waitFor(() => assert.equal(expanded(levelFold(P3)), "true"));
-		await page.user.click(await present(`[data-coding-row='${LOOSE}']`));
-		await present(`[data-coding-session='${LOOSE}']`);
-		assert.deepEqual(recordsOf("rail-level"), [], "a level the path opened is not stored");
-		page = await loadedAgain([PI, LOOSE]);
-		await present(`[data-coding-session='${LOOSE}']`);
-		await waitFor(() => assert.equal(expanded(levelFold(P3)), "false"));
-		await page.user.click(await present(levelFold(P3)));
-		await waitFor(() => assert.equal(recordsOf("rail-level").length, 1));
-		page = await loadedAgain([PI, LOOSE]);
-		await waitFor(() => assert.equal(expanded(levelFold(P3)), "true"));
-		await present(`[data-coding-row='${DEPLOY_FIX}']`);
-		assert.deepEqual(page.errors, []);
+	it("store nothing of a level the path opened, and one the person opened as open", async () => {
+		const { page, pi, p3, loose, person } = await opened(({ pi, p3, deployFix }) => [pi, p3, deployFix]);
+		await waitFor(() => assert.equal(expanded(levelFold(p3)), "true"));
+		await page.user.click(await present(`[data-coding-row='${loose}']`));
+		await present(`[data-coding-session='${loose}']`);
+		await page.loaded();
+		assert.deepEqual(recordsOf(person, "rail-level"), {}, "a level the path opened is not stored");
+		await page.user.click(await present(levelFold(p3)));
+		await waitFor(() => assert.deepEqual(recordsOf(person, "rail-level"), { [`${pi}:${p3}`]: false }));
+		await page.user.click(await present(levelFold(p3)));
+		await waitFor(() => assert.deepEqual(recordsOf(person, "rail-level"), { [`${pi}:${p3}`]: true }));
 	});
 
-	it("keeps a level the person folded folded, also where the path reaches it (desktop)", async () => {
-		page = await opened([PI, P3, DEPLOY_FIX]);
-		await waitFor(() => assert.equal(expanded(levelFold(P3)), "true"));
-		await page.user.click(await present(levelFold(P3)));
-		await waitFor(() => assert.equal(recordsOf("rail-level").length, 1));
-		page = await loadedAgain([PI, P3, DEPLOY_FIX]);
-		await present(`[data-coding-session='${DEPLOY_FIX}']`);
-		await waitFor(() => assert.equal(expanded(levelFold(P3)), "false"));
-		assert.ok(document.querySelector(`[data-coding-row='${DEPLOY_FIX}']`) === null, "p3's rows folded away");
-		assert.deepEqual(page.errors, []);
+	it("open one the person opened, not one nothing is stored of", async () => {
+		const { p3, deployFix } = await opened(({ pi, p3, loose, person }) => {
+			stored(person, "rail-level", `${pi}:${p3}`, true);
+			return [pi, loose];
+		});
+		await waitFor(() => assert.equal(expanded(levelFold(p3)), "true"));
+		await present(`[data-coding-row='${deployFix}']`);
+	});
+
+	it("leave folded one nothing is stored of, off the path", async () => {
+		const { page, p3, loose } = await opened(({ pi, loose }) => [pi, loose]);
+		await present(`[data-coding-session='${loose}']`);
+		await present(levelFold(p3));
+		await page.loaded();
+		assert.equal(expanded(levelFold(p3)), "false");
+	});
+
+	it("keep one the person folded folded, also where the path reaches it", async () => {
+		const { page, p3, deployFix } = await opened(({ pi, p3, deployFix, person }) => {
+			stored(person, "rail-level", `${pi}:${p3}`, false);
+			return [pi, p3, deployFix];
+		});
+		await present(`[data-coding-session='${deployFix}']`);
+		await present(levelFold(p3));
+		await page.loaded();
+		assert.equal(expanded(levelFold(p3)), "false");
+		assert.ok(absent(`[data-coding-row='${deployFix}']`), "p3's rows folded away");
 	});
 });
 
 describe("the rail's other folds across a page load", () => {
-	it("opens the root's Archive and a group of things the person opened (desktop)", async () => {
-		page = await opened([PI]);
+	const group = "[data-coding-things-group]";
+	/** The storage's keys of the root's Archive and of Pi's group of model providers. */
+	const keys = (pi: WorkspaceId) => [`${pi}:archive`, `${pi}:${pi}:group:here:pi.test-model-provider.faux`] as const;
+	/** Two things of one kind in Pi: a group of its own in the rail. */
+	const twoProviders = async ({ pi, person }: CodingTree) => {
+		for (const name of ["one", "two"]) await modelProvider(pi, person, name);
+	};
+
+	it("store the root's Archive and a group of things the person opened", async () => {
+		const { page, person, pi } = await codingPage({}, async (tree) => {
+			await twoProviders(tree);
+			return { address: at([tree.pi]), person: tree.person };
+		});
+		await present("[data-coding-things-switch]");
+		// The foot is as wide as what is in it: the Inbox\'s count moves the switch.
+		await page.loaded();
 		await page.user.click(await present("[data-coding-rail-foot] [data-coding-things-switch]"));
-		const group = "[data-coding-things-group]";
 		await page.user.click(await present(group));
 		await waitFor(() => assert.equal(expanded(group), "true"));
 		await page.user.click(await present("[data-coding-archive-fold]"));
 		await present("[data-coding-archive='open']");
-		await waitFor(() => assert.equal(recordsOf("rail-fold").length, 2));
-		page = await loadedAgain([PI]);
+		const [archive, providers] = keys(pi);
+		await waitFor(() => assert.deepEqual(recordsOf(person, "rail-fold"), { [archive]: true, [providers]: true }));
+	});
+
+	it("open both again", async () => {
+		const { page } = await codingPage({}, async (tree) => {
+			await twoProviders(tree);
+			for (const key of keys(tree.pi)) stored(tree.person, "rail-fold", key, true);
+			return { address: at([tree.pi]) };
+		});
 		await present("[data-coding-archive='open']");
+		await present("[data-coding-things-switch]");
+		// The foot is as wide as what is in it: the Inbox\'s count moves the switch.
+		await page.loaded();
+		await page.user.click(await present("[data-coding-rail-foot] [data-coding-things-switch]"));
 		await waitFor(() => assert.equal(expanded(group), "true"));
-		assert.deepEqual(page.errors, []);
 	});
 });
