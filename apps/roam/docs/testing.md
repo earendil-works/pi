@@ -646,6 +646,9 @@ The Chromium is `CHROMIUM_BIN`, else one on the `PATH`, else the newest one Play
 - **Assert around the act:** where it needs a step before it (a hover, a scroll), assert after that step that what the act
   is about is as it was; check that something is absent only after something that shows the render is done; in a drag,
   assert before the release that nothing was handed over yet.
+- **A real server answers in parts:** `await page.loaded()` waits until every object the page holds and every call it made
+  has answered, and what they draw asks for no more. Wait so before saying what the page doesn't show, and before a press
+  on what a part still to come would move.
 - **One page a case:** a second `componentPage()` is refused.
 - **What fails a case besides its assertions:** an error its page or its server reports, at any time until it ends
   (`expectErrors` says why a case causes some; an assertion never counts as expected); a wait, a press or a call into the

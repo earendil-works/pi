@@ -4,8 +4,11 @@
 // roam-test: plugins test/plugins/test-app
 import assert from "node:assert/strict";
 import { it } from "node:test";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
 import { DESKTOP, PHONE } from "@earendil-works/pi-roam/v1/testing";
 import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
+import { Theme } from "@earendil-works/pi-roam/v1/web/chrome";
 import { waitFor } from "@testing-library/dom";
 import { ask, askLater, leaveFiles, leaveWork, port, serverError, take, takeToken, useTaken } from "./late.node.ts";
 
@@ -182,6 +185,30 @@ it("green presses keys by their code, and says a code it doesn't know", async ()
 	]);
 	assert.equal(field.value, "a1.");
 	await assert.rejects(page.user.keyboard("[Nowhere]"), /no key \[Nowhere\]/);
+});
+
+it("green has all its page asked for once loaded, what an answer asks for too", async () => {
+	const page = await componentPage({ builtIns: ["preferences"] });
+	const theme = await page.host.get(MyPreferences, { key: Theme.name }, context);
+	const [first, second] = [page.calls.hold(MyPreferences, "set"), page.calls.hold(MyPreferences, "set")];
+	const answered: string[] = [];
+	const set = (value: string) => theme.set({ version: Theme.version, value }, context);
+	void set("dark").then(() => {
+		answered.push("first");
+		void set("light").then(() => answered.push("second"));
+	});
+	const loaded = page.loaded().then(() => answered.push("loaded"));
+	await first.made;
+	await new Promise((resolve) => setTimeout(resolve, 100));
+	assert.deepEqual(answered, []);
+	first.release();
+	await second.made;
+	await new Promise((resolve) => setTimeout(resolve, 100));
+	assert.deepEqual(answered, ["first"]);
+	second.release();
+	await loaded;
+	assert.deepEqual(answered, ["first", "second", "loaded"]);
+	theme.release();
 });
 
 it("green presses what slides in where it comes to rest", async () => {
