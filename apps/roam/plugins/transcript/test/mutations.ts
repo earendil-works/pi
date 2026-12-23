@@ -647,7 +647,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/answer-markdown.tsx`,
 		find: "if (url?.origin !== location.origin) return address;",
 		replace: "return address;",
-		tests: [`${T}/test/markdown.stand-ins.test.tsx`],
+		tests: [`${T}/test/markdown.test.tsx`],
 		fails: "an own link under the link base",
 	},
 	{
