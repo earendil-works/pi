@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "roam-test-request-types",
+	"version": "0.0.0",
+	"title": "Request types",
+	"description": "A test plugin of Pi Roam's suite: request types with each shape of answer, asked by a test."
+}

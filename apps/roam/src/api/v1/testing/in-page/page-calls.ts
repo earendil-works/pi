@@ -16,9 +16,9 @@ export type PageCall = {
 /** A method's next call held back: `made` once the page made it; then it goes on, or fails. */
 export type HeldCall = {
 	readonly made: Promise<PageCall>;
-	/** Lets it go to the server. */
+	/** Lets it go: to the server, or its answer to the page. */
 	release(): void;
-	/** Fails it with `error`: it never reaches the server. */
+	/** Fails it with `error`: where the call was held, it never reaches the server. */
 	refuse(error: unknown): void;
 };
 
@@ -28,6 +28,11 @@ export type PageCalls = {
 	readonly log: readonly PageCall[];
 	/** Holds back the page's next call of `method` on an object of `Type`. */
 	hold(Type: { readonly name: string }, method: string): HeldCall;
+	/**
+	 * Holds back what the server answers to the page's next call of `method` on an object of `Type`: an answer that comes
+	 * late, true as the call was made. `refuse` loses it: the server did what was asked.
+	 */
+	holdAnswer(Type: { readonly name: string }, method: string): HeldCall & { readonly answered: Promise<unknown> };
 	/** Fails the page's next call of `method` on an object of `Type` with `error`. */
 	refuse(Type: { readonly name: string }, method: string, error: unknown): void;
 	/**
@@ -41,9 +46,11 @@ export type PageCalls = {
 type Waiting = {
 	/** Contract and method. */
 	readonly key: string;
-	readonly how: "hold" | "refuse";
+	readonly how: "hold" | "holdAnswer" | "refuse";
 	readonly made: PromiseWithResolvers<PageCall>;
 	readonly go: PromiseWithResolvers<void>;
+	/** What the server answered, where its answer is what is held. */
+	readonly answered: PromiseWithResolvers<unknown>;
 };
 
 /**
@@ -88,9 +95,13 @@ export function callsOf(host: Host<PiRoamPrincipal>): {
 					if (at === -1) return answering(made, (value as (...args: unknown[]) => unknown).apply(target, all));
 					const [held] = waiting.splice(at, 1) as [Waiting];
 					held.made.resolve(made);
+					const ask = () => (value as (...args: unknown[]) => unknown).apply(target, all);
+					if (held.how !== "holdAnswer") return answering(made, held.go.promise.then(ask));
+					const answer = Promise.resolve(ask());
+					held.answered.resolve(answer);
 					return answering(
 						made,
-						held.go.promise.then(() => (value as (...args: unknown[]) => unknown).apply(target, all)),
+						held.go.promise.then(() => answer),
 					);
 				};
 				wrapped.set(member, { real: value, call });
@@ -116,18 +127,26 @@ export function callsOf(host: Host<PiRoamPrincipal>): {
 			how,
 			made: Promise.withResolvers<PageCall>(),
 			go: Promise.withResolvers<void>(),
+			answered: Promise.withResolvers<unknown>(),
 		};
-		// Refused before the page calls: the call it fails is who handles that.
+		// Refused before the page calls: the call it fails is who handles that, as the page an answer that is a failure.
 		held.go.promise.catch(() => {});
+		held.answered.promise.catch(() => {});
 		waiting.push(held);
 		return held;
 	};
+	const handle = ({ made, go }: Waiting): HeldCall => ({
+		made: made.promise,
+		release: () => go.resolve(),
+		refuse: (error) => go.reject(error),
+	});
 	return {
 		calls: {
 			log,
-			hold: (Type, method) => {
-				const { made, go } = next("hold", Type, method);
-				return { made: made.promise, release: () => go.resolve(), refuse: (error) => go.reject(error) };
+			hold: (Type, method) => handle(next("hold", Type, method)),
+			holdAnswer: (Type, method) => {
+				const held = next("holdAnswer", Type, method);
+				return { ...handle(held), answered: held.answered.promise };
 			},
 			refuse: (Type, method, error) => next("refuse", Type, method).go.reject(error),
 			refuseHolds: (Type, words) => {

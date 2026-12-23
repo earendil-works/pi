@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
-// The things layer's modules import `/v1`, which imports them back: `/v1` first (testing.md, "Helpers").
+// The things layer's modules import `/v1`, which imports them back: `/v1` first (testing.md, "Ids and keys").
 import "@earendil-works/pi-roam/v1";
 import { ChangeSet, type Text } from "@codemirror/state";
 import { BATCH_TEXT_MAX, type CursorIds, TextClient } from "../../src/things/text-client.ts";

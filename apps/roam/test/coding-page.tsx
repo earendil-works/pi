@@ -56,9 +56,12 @@ export const at = (path: readonly WorkspaceId[]): string => `/w/${path.join("/")
 /**
  * The coding app's page, drawn, at the address `tree` answers once it made the case's own rows (`address`); what else it
  * answers comes back beside the page and the world's ids. `conversations`: the transcript and the composer are the
- * transcript plugin's own. `refused`: the holds that fail from the page's first render on. As someone else than the owner (`as: "outsider"`), give them their roles in `tree`.
+ * transcript plugin's own. `refused`: the holds that fail from the page's first render on;
+ * `prepare`: what else to set on the page before it (`page.calls`, its clock). As someone else than the owner (`as: "outsider"`), give them their roles in `tree`.
  */
-export async function codingPage<T extends { readonly address: string; readonly refused?: readonly Refusal[] }>(
+export async function codingPage<
+	T extends { readonly address: string; readonly refused?: readonly Refusal[]; prepare?(page: ComponentPage): void },
+>(
 	{
 		conversations = false,
 		builtIns = [],
@@ -92,6 +95,7 @@ export async function codingPage<T extends { readonly address: string; readonly 
 		},
 	);
 	for (const [Type, words] of made.refused ?? []) page.calls.refuseHolds(Type, words);
+	made.prepare?.(page);
 	page.render(<Root />);
 	return { ...(made as T & CodingPlaces), page };
 }

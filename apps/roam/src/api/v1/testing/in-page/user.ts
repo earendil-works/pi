@@ -17,7 +17,8 @@ export type User = {
 	/** Clicks `element`, then types `text` a key at a time. */
 	type(element: Element, text: string): Promise<void>;
 	/** Presses keys: characters, and named ones in braces (`{Escape}`, `{Control>}k{/Control}`), or by code in brackets
-	 * (`[Period]`), as user-event writes them. */
+	 * (`[Period]`), as user-event writes them. One held (`{Shift>}`) stays down over the acts after it, a click with Shift,
+	 * until it is let go (`{/Shift}`); a case that ends with one held fails. */
 	keyboard(keys: string): Promise<void>;
 	/** Empties a field. */
 	clear(element: Element): Promise<void>;

@@ -26,7 +26,7 @@ import { type Mutation, mutate } from "../../../test/mutate.ts";
 const C = "plugins/coding";
 const PROJECT = [`${C}/test/project.test.ts`];
 const APP = [`${C}/test/coding-app.test.ts`];
-const APP_STAND_INS = [`${C}/test/coding-app.stand-ins.test.tsx`];
+const APP_COMPONENT = [`${C}/test/coding-app.component.test.tsx`];
 const FRAME = [`${C}/test/session-frame.test.ts`];
 const FRAME_STAND_INS = [`${C}/test/session-frame.component.test.tsx`];
 const AREA_GRID = [`${C}/test/area-grid.test.ts`];
@@ -99,7 +99,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/coding-app.tsx`,
 		find: "if (session !== undefined) return <RoutedSessionFrame",
 		replace: "if (false) return <RoutedSessionFrame",
-		tests: APP_STAND_INS,
+		tests: APP_COMPONENT,
 	},
 	{
 		rule: "a project focus draws the project kind's own view",
@@ -128,8 +128,8 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/start-composer.tsx`,
 		find: 'if (makes === undefined || nearest.kind === "loading" || offered.kind === "loading") return WAITING;',
 		replace: 'if (makes === undefined || offered.kind === "loading") return WAITING;',
-		tests: [`${C}/test/start-composer.stand-ins.test.tsx`],
-		fails: "the send took the message",
+		tests: [`${C}/test/start-composer.component.test.tsx`],
+		fails: "no session made before the place's Defaults answered",
 	},
 	// No rule for an app kept only at the address it drew (`page-view.ts`'s `drawsAt`): a target gone while shown takes
 	// the page up at once, so another app at that address is never seen kept (an archived focus goes up: the rule above).
@@ -205,14 +205,14 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/coding-app.tsx`,
 		find: "<Settings manage={codingManage(overview)} target={overview} />",
 		replace: "null",
-		tests: APP_STAND_INS,
+		tests: APP_COMPONENT,
 	},
 	{
 		rule: "the coding app's Settings face draws its own head with its way up",
 		file: `${C}/coding-app.tsx`,
 		find: "<Settings manage={codingManage(overview)} target={overview} />",
 		replace: '<Settings manage={codingManage(overview)} target={overview} titled="host" />',
-		tests: APP_STAND_INS,
+		tests: APP_COMPONENT,
 		fails: "the face's own head names the session",
 	},
 	{
@@ -245,7 +245,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/app-frame.tsx`,
 		find: 'data-coding-rail-open=""',
 		replace: 'data-coding-rail-gone=""',
-		tests: APP_STAND_INS,
+		tests: APP_COMPONENT,
 		fails: "☰ leads the phone's bar",
 	},
 	{
@@ -790,7 +790,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/coding-app.tsx`,
 		find: "const railRoot = root ?? path[0]?.workspace ?? piId;",
 		replace: "const railRoot = root ?? path[0]?.workspace;",
-		tests: APP_STAND_INS,
+		tests: APP_COMPONENT,
 	},
 	{
 		rule: "4b a session folds only with all things shown: its own things",
@@ -978,7 +978,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/transcript/session-composer.tsx",
 		find: "await handedOut(host, session, conversation, ctx);",
 		replace: "",
-		tests: [`${C}/test/start-handover.stand-ins.test.tsx`],
+		tests: [`${C}/test/start-handover.component.test.tsx`],
 		fails: "the second waits",
 	},
 	{
@@ -1162,7 +1162,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/things/request-card.tsx",
 		find: 'view?.youAnswered ? "answered" : undefined',
 		replace: 'view?.youAnswered || view?.outcome ? "answered" : undefined',
-		tests: [`${C}/test/requests-inbox.stand-ins.test.tsx`],
+		tests: [`${C}/test/requests-cards.test.tsx`],
 		fails: "another person's reply leaves the request sheet open",
 	},
 	{
@@ -1170,7 +1170,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/things/request-actions.tsx",
 		find: "if (!form.canAnswer && !form.refreshing) return null;",
 		replace: "if (!form.canAnswer) return null;",
-		tests: [`${C}/test/requests-inbox.stand-ins.test.tsx`],
+		tests: [`${C}/test/requests-make.test.tsx`],
 		fails: "the kind's own form stays mounted during the reread",
 	},
 	{
@@ -1178,7 +1178,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/commands.tsx`,
 		find: 'row?.presence.kind === "present" ? isPinned(row) : undefined',
 		replace: `row?.presence.kind === "present" ? document.querySelector('[data-coding-pinned-item="' + session + '"]') !== null : undefined`,
-		tests: [`${C}/test/commands.stand-ins.test.tsx`],
+		tests: [`${C}/test/commands.component.test.tsx`],
 		fails: "Unpin follows the mark behind a fold",
 	},
 	{

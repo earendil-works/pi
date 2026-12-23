@@ -5,7 +5,7 @@
 // to the transcript); its report in the main transcript a message under its sender line, its words as Markdown cut at
 // about four lines, no word widening a phone's column; the main agent's message to it plain in its tab, as written; its
 // composer names it; a spawn renders no row of the main transcript again; a call's result opens the conversation it
-// resolved; only the main conversation's answers mark the session read. On page stand-ins (`page.stand-ins.test.tsx`,
+// resolved; only the main conversation's answers mark the session read. In a component test (`page.component.test.tsx`,
 // ERNDL-1768): the phone's runs, a report's sender opening its subagent, the session's own view opening none. What a
 // subagent's row and tab say in its states: `states.test.ts`.
 
@@ -72,7 +72,7 @@ function scripted(action: SubagentAction, args: Record<string, string | boolean>
 }
 
 describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
-	// The phone's runs are on page stand-ins (`page.stand-ins.test.tsx`), as is a report's sender opening its subagent.
+	// The phone's runs are in the component test (`page.component.test.tsx`), as is a report's sender opening its subagent.
 	it("lists them, opens one in its tab and back, shows their reports (the coding app's frame, desktop)", async () => {
 		const w = await codingWorld(DESKTOP, "light", "owner", [ANSWER]);
 		try {
@@ -448,7 +448,7 @@ describe("subagents on the page", { skip: BROWSER_SKIP }, () => {
 				}
 			});
 
-	// A run of the model making the calls; the stand-ins' run (`page.stand-ins.test.tsx`) seeds them.
+	// A run of the model making the calls; the component run (`page.component.test.tsx`) seeds them.
 	for (const host of [HOSTS[1]!])
 		it(`a spawn's card opens the conversation it resolved, though a later subagent took its name (${host.name})`, async () => {
 			const w = await codingWorld(DESKTOP, "light", "owner", [ANSWER]);
