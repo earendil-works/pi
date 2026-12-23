@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { Locate, sessionOf, type ThingId, ThingPlace, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { sessionOf, type ThingId, ThingPlace, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
@@ -16,6 +16,7 @@ import { ids } from "@earendil-works/pi-roam/v1/testing";
 import type { ComponentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import type { ToolCall } from "@earendil-works/pi-roam/v1/web/transcript";
 import { homeFolder } from "../../../test/component-world.node.ts";
+import { refuseLocateAt } from "../../../test/refused-locate.ts";
 import { present, worldPage } from "../../../test/world-page.tsx";
 import { OPEN_CARD } from "../open-card.tsx";
 import { OPEN_TOOL } from "../open-shown.ts";
@@ -106,7 +107,7 @@ describe("the open card", () => {
 	// Astra, milestone 3: a failure at home fell through to the session as though refused.
 	for (const [what, fail] of [
 		["its place's hold", ({ page }: World) => page.calls.refuseHolds(ThingPlace, "test hold down")],
-		["its home's Locate", ({ page, project }: World) => failLocateAt(page, project)],
+		["its home's Locate", ({ page, project }: World) => refuseLocateAt(page, project, "test hold down")],
 	] as const) {
 		it(`says ${what} failing in its words, never the session's card`, async () => {
 			const world = await opened("let in");
@@ -118,23 +119,3 @@ describe("the open card", () => {
 		});
 	}
 });
-
-/** The name of what `refuseHolds` throws: the page's own report of it fails no case, any other does. */
-const REFUSED_HOLD = "TestRefusedHold";
-
-/**
- * Fails `page`'s holds of `Locate` at `workspace` only ("test hold down"). `page.calls.refuseHolds` refuses
- * a contract everywhere; this case needs the session's `Locate` to stay open, so that falling through to the session
- * (the rule broken) answers its row, not failed.
- */
-function failLocateAt(page: ComponentPage, workspace: WorkspaceId): void {
-	const hold = page.host.hold.bind(page.host);
-	Object.assign(page.host, {
-		hold: (...args: Parameters<typeof hold>) => {
-			const params = args[1] as { readonly workspace?: string };
-			if (args[0].name === Locate.name && params.workspace === workspace)
-				throw Object.assign(new Error("test hold down"), { name: REFUSED_HOLD });
-			return hold(...args);
-		},
-	});
-}
