@@ -13,6 +13,7 @@ import { BACKGROUND_CONTEXT as context, type PluginPath } from "@earendil-works/
 import { ControlPlugins } from "@earendil-works/pi-roam/v1/control";
 import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { caseServer, owner } from "@earendil-works/pi-roam/v1/testing";
+import { pageBuilt } from "../../../test/component-world.node.ts";
 import { publishedFrame, reportPageError } from "../../../test/page-errors-report.ts";
 import { refusePageSteps } from "../../../test/page-step-refused.ts";
 import { gitRepository, listing, plugin, staged, write } from "../../../test/plugin-sources/sources-server.ts";
@@ -36,8 +37,9 @@ export async function rootFileMoved(from: string, to: string): Promise<void> {
 	await fs.rename(join(pluginsRoot(), from), join(pluginsRoot(), to));
 }
 
-/** Applies the changes there are, as the owner's Apply does. */
+/** Applies the changes there are, as the owner's Apply does, their page open. */
 export async function applied(): Promise<void> {
+	await pageBuilt();
 	await caseServer().apply(context);
 }
 
@@ -47,6 +49,7 @@ export async function applied(): Promise<void> {
  * rebuild): on a busy machine, the harness's own test places. An apply settles it.
  */
 export async function nothingToApply(): Promise<void> {
+	await pageBuilt();
 	const server = caseServer();
 	if (server.plugins.value.dirty.length > 0) await server.apply(context);
 	if (server.plugins.value.dirty.length > 0)
@@ -77,6 +80,7 @@ export async function pageErrors(
 	folder: string,
 	places: readonly string[],
 ): Promise<{ readonly lines: readonly number[]; readonly by: string }> {
+	await pageBuilt();
 	const server = caseServer();
 	const who = await owner(server, context);
 	for (const place of places) {

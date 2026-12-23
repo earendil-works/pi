@@ -60,7 +60,7 @@ export async function bundleOf(paths: readonly string[]): Promise<Bundle> {
 		const parts = [...files].map(([file, own]) => {
 			const links = ["/tokens.css", ...styles(file)].map((href) => `<link rel="stylesheet" href="${href}">`);
 			const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Component tests</title>${links.join("")}</head><body><script type="module" crossorigin src="${origin}/${start}"></script></body></html>`;
+<title>Component tests</title>${NO_ICON}${links.join("")}</head><body><script type="module" crossorigin src="${origin}/${start}"></script></body></html>`;
 			return [file, { url: `${origin}/${modules.get(file)}`, own, html }] as const;
 		});
 		return { folder, origin, files: new Map(parts), close };
@@ -88,6 +88,12 @@ export function pluginOf(file: string): readonly string[] {
 	}
 	return [];
 }
+
+/**
+ * An icon that is no request: a browser asks for `/favicon.ico` where a document names none, and a server answers that
+ * path with its page, whose build no component test needs (a quarter of a CPU-second for each new server).
+ */
+export const NO_ICON = '<link rel="icon" href="data:,">';
 
 const MIME: Readonly<Record<string, string>> = {
 	".js": "text/javascript",

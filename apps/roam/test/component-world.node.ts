@@ -46,6 +46,16 @@ export async function devicePolicy(file: string, content: object): Promise<void>
 	await writeFile(join(policyFolder(), file), JSON.stringify(content), { mode: 0o600 });
 }
 
+/**
+ * Has the server build and publish its page, as it did for whoever has it open: a component test's document is no page
+ * of the server's. For what reads the published scripts, and before an Apply: one that builds the page's part of a
+ * plugin for the first time can leave the plugin marked changed (Chord's `running-records.ts`).
+ */
+export async function pageBuilt(): Promise<void> {
+	const { status } = await fetch(`http://127.0.0.1:${caseServer().port}/`);
+	if (status !== 200) throw new Error(`the server's page answers ${status}`);
+}
+
 /** The kinds of the failures the server reported so far, taken: a case that makes it fail on purpose names them. */
 export async function takeErrors(): Promise<readonly string[]> {
 	const reported = (caseServer() as unknown as { readonly errors: TestServer["errors"][number][] }).errors.splice(0);

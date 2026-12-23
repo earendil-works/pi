@@ -3,7 +3,7 @@
 import { writeFile } from "node:fs/promises";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { caseServer } from "@earendil-works/pi-roam/v1/testing";
-import { devicePolicy } from "../../../test/component-world.node.ts";
+import { devicePolicy, pageBuilt } from "../../../test/component-world.node.ts";
 import { pluginFile } from "../../../test/support.ts";
 
 /** A web facet that adds nothing. */
@@ -13,6 +13,7 @@ const WEB = 'import { defineFacet } from "@earendil-works/pi-roam/v1";\nexport d
 export async function loadPlugin(name: string): Promise<void> {
 	await devicePolicy("pi.json", {});
 	await writeFile(await pluginFile(caseServer().userRoot, name, "web.tsx"), WEB);
+	await pageBuilt();
 	await caseServer().apply(context);
 }
 
