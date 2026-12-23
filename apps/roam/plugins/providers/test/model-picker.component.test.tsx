@@ -517,9 +517,15 @@ describe("the providers chosen on this device", () => {
 	/** `person`'s record of the providers chosen, as the base names it. */
 	const recordOf = (person: PersonId) => `pi.page-slot:${person}:pi.providers.recent-providers:`;
 
-	/** What it holds once `provider` alone was chosen, at `at`: what the first case finds there and the second starts from. */
-	const chosen = (provider: ProviderId, at: number) =>
-		JSON.stringify({ version: 1, lastUse: at, value: { [provider]: at } });
+	/**
+	 * What it holds once `provider` alone was chosen, at `at`, written at `lastUse`: what the first case finds there and
+	 * the second starts from.
+	 */
+	const chosen = (provider: ProviderId, at: number, lastUse = at) => ({
+		version: 1,
+		lastUse,
+		value: { [provider]: at } as Record<ProviderId, number>,
+	});
 
 	/** A page over a provider in Pi, one in Team and one in a place there, its storage seeded with `storage`. */
 	async function opened(storage: (person: PersonId, providers: readonly ProviderId[]) => Record<string, string>) {
@@ -588,9 +594,11 @@ describe("the providers chosen on this device", () => {
 		await page.user.click(await drawn(`[data-providers-group="${alpha}"] [data-providers-model="faux-1"]`));
 		const record = recordOf(page.person);
 		await waitFor(() => assert.ok(localStorage.getItem(record) !== null));
-		const { lastUse } = JSON.parse(localStorage.getItem(record)!) as { readonly lastUse: number };
-		assert.ok(lastUse >= before, "at the pick");
-		assert.equal(localStorage.getItem(record), chosen(alpha, lastUse), "what a page load starts from");
+		// The pick's own time, then the record's: two reads of the clock, so they may differ.
+		const { version, lastUse, value } = JSON.parse(localStorage.getItem(record)!) as ReturnType<typeof chosen>;
+		const at = value[alpha]!;
+		assert.ok(before <= at && at <= lastUse, "at the pick");
+		assert.deepEqual({ version, lastUse, value }, chosen(alpha, at, lastUse), "what a page load starts from");
 		// The record gone: what the remount's list shows comes from page state; no model is chosen in it.
 		localStorage.removeItem(record);
 		const second = createRef<ModelPickerHandle>();
@@ -601,7 +609,7 @@ describe("the providers chosen on this device", () => {
 
 	it("come first the next time the list opens: after a page load", async () => {
 		const { page, inner, alpha, beta, gamma } = await opened((person, [alpha]) => ({
-			[recordOf(person)]: chosen(alpha!, Date.now()),
+			[recordOf(person)]: JSON.stringify(chosen(alpha!, Date.now())),
 		}));
 		const handle = createRef<ModelPickerHandle>();
 		page.render(<Mounted handle={handle} mount={3} workspace={inner} />);
