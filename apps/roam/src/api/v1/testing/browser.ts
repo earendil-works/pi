@@ -220,6 +220,14 @@ export class Browser {
 	}
 
 	/**
+	 * One DevTools command to the browser itself, its answer: what names a browser context (`browserContextId`), which
+	 * Chromium takes from no page (since 161).
+	 */
+	callBrowser(method: string, params: object = {}): Promise<unknown> {
+		return this.#chromium.devtools.call(method, params);
+	}
+
+	/**
 	 * Sizes the page as `viewport` (a phone with touch emulated), in a window whose page area is at least the viewport:
 	 * the emulated viewport alone leaves the window at headless Chromium's 780x580, and a wheel turn outside the
 	 * window's real page area reaches the page as an event but scrolls nothing.

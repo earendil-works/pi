@@ -21,6 +21,7 @@
 			"@earendil-works/pi-roam/v1/web": ["./src/api/v1/web.ts"],
 			"@earendil-works/pi-roam/v1/web/kit": ["./src/api/v1/web-kit.ts"],
 			"@earendil-works/pi-roam/v1/testing": ["./src/api/v1/testing.ts"],
+			"@earendil-works/pi-roam/v1/testing/component": ["./src/api/v1/testing-component.ts"],
 			"@earendil-works/pi-roam/v1/testing/page": ["./src/api/v1/testing-page.ts"],
 			"@earendil-works/pi-roam/v1/testing/register": ["./src/api/v1/testing-register.ts"],
 			"@earendil-works/pi-roam/v1/server/*": ["./plugins/*/contract.server.ts"],
