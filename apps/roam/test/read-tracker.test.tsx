@@ -2,29 +2,28 @@
 // - The tracker alone: a ready answer's wrapper keeps the shared values, `can` and `plain` (the same objects), is the
 //   same while the answer is and new when it changes, also when it moves in the list (a front entry dropped); the array
 //   keeps its identity while each answer does; a wrapper's reference is the shared `Held`'s (`useAction`).
-// - On page stand-ins, a component holding Pi's workspace reading `info`:
+// - In a page, a component holding Pi's workspace reading `info`:
 //   - never using it is reported once its component unmounts, once per component and member however many instances,
 //     named by its call site;
 //   - using it in render, in an effect, in a handler, or in a child given `held` or `held.data` is no warning;
 //   - a hold never ready, and a remount in one commit (`StrictMode`) before a handler uses it, are none;
 //   - `useHeldEach` pools its holds' uses;
-//   - a page hold (`pageHold`) reading what it never uses is none, while a component beside it reading the same is;
-//   - without `allowWarnings` a warning is an error and the stand-ins' close throws on it.
+//   - a page hold (`pageHold`) reading what it never uses is none, while a component beside it reading the same is.
 // In a browser (the page hiding, the driver's record): `read-tracker-page.test.ts`.
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
-import { type Contract, BACKGROUND_CONTEXT as context, defineFacet, Workspace } from "@earendil-works/pi-roam/v1";
-import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { describe, it } from "node:test";
+import { type Contract, defineFacet, Workspace, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { type ComponentPage, closePage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { type Hold, pageHold, useHeld, useHeldEach, useWorkspace } from "@earendil-works/pi-roam/v1/web";
 import { fireEvent, waitFor } from "@testing-library/dom";
 import { type ReactNode, StrictMode, useEffect, useState } from "react";
 import { heldOf, RESOURCE } from "../src/api/v1/web/access.ts";
 import { namedHolder, ReadTracker } from "../src/api/v1/web/read-tracker.ts";
 
-const pi = ids.workspace("pi");
-const team = ids.workspace("team");
+/** The case's places. */
+let pi: WorkspaceId;
+let team: WorkspaceId;
 
 /** What the probes read: Pi's info. */
 const INFO = ["info"] as const;
@@ -99,7 +98,7 @@ function NeverReady() {
 
 /** Holds Pi and Team reading `info`, uses Team's alone. */
 function Each() {
-	const holds = useHeldEach(Workspace, EACH, INFO);
+	const holds = useHeldEach(Workspace, [{ workspace: pi }, { workspace: team }], INFO);
 	const second = holds[1];
 	return (
 		<p data-probe={holds.every((hold) => hold.kind === "ready") ? "ready" : "loading"}>
@@ -108,13 +107,11 @@ function Each() {
 	);
 }
 
-const EACH = [{ workspace: pi }, { workspace: team }];
-
 /** Every answer `Moving` got last. */
 let moving: readonly Hold<typeof Workspace, typeof INFO>[] = [];
 
 /** Holds `places` reading `info`, shows their names. */
-function Moving({ places }: { readonly places: readonly (typeof pi)[] }) {
+function Moving({ places }: { readonly places: readonly WorkspaceId[] }) {
 	moving = useHeldEach(
 		Workspace,
 		places.map((workspace) => ({ workspace })),
@@ -142,22 +139,20 @@ function UnusedHold() {
 /** A plugin registering `UnusedHold`. */
 const HOLDING = { name: "holding", facet: defineFacet((_host, self) => pageHold(self, UnusedHold)) };
 
-/** A page stand-in with Pi and Team below it, warnings kept apart unless `strict`. */
-function opened(strict = false, facets: readonly (typeof HOLDING)[] = []): Promise<PageStandIns> {
-	return pageStandIns(
-		{
-			facets,
-			tree: {
-				workspace: pi,
-				kind: ids.kind("pi.things.pi"),
-				name: "Root",
-				children: [{ workspace: team, kind: ids.kind("pi.test-places.place"), name: "Team" }],
-			},
-			...(strict ? {} : { allowWarnings: "the probes read what they never use on purpose" }),
-		},
-		context,
-	);
+/** The owner's page with Team below Pi; what the probes read and never use is reported on purpose. */
+async function opened(facets: readonly (typeof HOLDING)[] = []): Promise<ComponentPage> {
+	const page = await componentPage({
+		as: "owner",
+		builtIns: [],
+		facets,
+		expectErrors: "the probes read what they never use on purpose",
+	});
+	({ pi, team } = page);
+	return page;
 }
+
+/** What the page warned of so far. */
+const warnings = (page: ComponentPage) => page.errors.map(String);
 
 /** Waits until every probe shows a ready hold. */
 async function ready(): Promise<void> {
@@ -171,7 +166,7 @@ async function ready(): Promise<void> {
 const sentinel = { unmounted: false };
 
 /** Renders `node` beside a sentinel whose cleanup marks when the page's passive cleanups ran. */
-function render(page: PageStandIns, node: ReactNode): void {
+function render(page: ComponentPage, node: ReactNode): void {
 	sentinel.unmounted = false;
 	page.render(
 		<>
@@ -181,7 +176,7 @@ function render(page: PageStandIns, node: ReactNode): void {
 	);
 }
 
-/** Marks its unmount; mounted again (StrictMode's replayed mount, every page stand-in's), it is mounted. */
+/** Marks its unmount; mounted again (StrictMode's replayed mount, every page's), it is mounted. */
 function Sentinel() {
 	useEffect(() => {
 		sentinel.unmounted = false;
@@ -193,7 +188,7 @@ function Sentinel() {
 }
 
 /** Unmounts what the page shows and lets the unmount's checks run (each a microtask after its cleanup). */
-async function unmounted(page: PageStandIns): Promise<void> {
+async function unmounted(page: ComponentPage): Promise<void> {
 	page.render(null);
 	await waitFor(() => assert.ok(sentinel.unmounted));
 	await Promise.resolve();
@@ -239,28 +234,24 @@ describe("a hook call's tracker", () => {
 
 	it("keeps a retained hold's identity when an entry before it goes (useHeldEach), beside a second reader", async () => {
 		const page = await opened();
-		try {
-			// A second reader of Team's `info`, mounted with the list and subscribed before it: its `Held` is the one the
-			// read set's readers share, yet the list keeps its own.
-			page.render(
-				<>
-					<TeamReader />
-					<Moving places={[pi, team]} />
-				</>,
-			);
-			await waitFor(() => assert.equal(document.querySelector('[data-probe="moving"]')?.textContent, "Root,Team"));
-			const before = moving;
-			page.render(
-				<>
-					<TeamReader />
-					<Moving places={[team]} />
-				</>,
-			);
-			await waitFor(() => assert.equal(moving.length, 1));
-			assert.equal(moving[0], before[1], "Team's state, grant and data did not change");
-		} finally {
-			await page.close(context);
-		}
+		// A second reader of Team's `info`, mounted with the list and subscribed before it: its `Held` is the one the
+		// read set's readers share, yet the list keeps its own.
+		page.render(
+			<>
+				<TeamReader />
+				<Moving places={[pi, team]} />
+			</>,
+		);
+		await waitFor(() => assert.equal(document.querySelector('[data-probe="moving"]')?.textContent, "Root,Team"));
+		const before = moving;
+		page.render(
+			<>
+				<TeamReader />
+				<Moving places={[team]} />
+			</>,
+		);
+		await waitFor(() => assert.equal(moving.length, 1));
+		assert.equal(moving[0], before[1], "Team's state, grant and data did not change");
 	});
 
 	it("carries the shared Held's Resource on its wrapper (what useAction owns its calls by)", () => {
@@ -299,15 +290,8 @@ describe("a hook call's tracker", () => {
 });
 
 describe("a member read and never used", () => {
-	let page: PageStandIns | undefined;
-
-	afterEach(async () => {
-		await page?.close(context);
-		page = undefined;
-	});
-
 	it("is reported when its component unmounts, once per component and member, by its call site", async () => {
-		page = await opened();
+		const page = await opened();
 		render(
 			page,
 			<>
@@ -316,10 +300,10 @@ describe("a member read and never used", () => {
 			</>,
 		);
 		await ready();
-		assert.deepEqual(page.warnings, [], "nothing while mounted");
+		assert.deepEqual(warnings(page), [], "nothing while mounted");
 		await unmounted(page);
-		assert.equal(page.warnings.length, 1, "one warning for the member never used");
-		assert.match(page.warnings[0]!, unused("Unused"));
+		assert.equal(warnings(page).length, 1, "one warning for the member never used");
+		assert.match(warnings(page)[0]!, unused("Unused"));
 	});
 
 	for (const [use, Probe] of [
@@ -329,16 +313,16 @@ describe("a member read and never used", () => {
 		["in a child given held.data", () => <InChild data={true} />],
 	] as const) {
 		it(`is none when used ${use}`, async () => {
-			page = await opened();
+			const page = await opened();
 			render(page, <Probe />);
 			await ready();
 			await unmounted(page);
-			assert.deepEqual(page.warnings, [], "no warning for a member used");
+			assert.deepEqual(warnings(page), [], "no warning for a member used");
 		});
 	}
 
 	it("is none when used in a handler, also after a remount in one commit (StrictMode)", async () => {
-		page = await opened();
+		const page = await opened();
 		render(
 			page,
 			<StrictMode>
@@ -349,42 +333,31 @@ describe("a member read and never used", () => {
 		fireEvent.click(document.querySelector("[data-probe]")!);
 		await waitFor(() => assert.equal((document.querySelector("[data-probe]") as HTMLElement).dataset.name, "Root"));
 		await unmounted(page);
-		assert.deepEqual(page.warnings, [], "no warning for a member a handler used after a remount");
+		assert.deepEqual(warnings(page), [], "no warning for a member a handler used after a remount");
 	});
 
 	it("is none for a hold never ready", async () => {
-		page = await opened();
+		const page = await opened();
 		render(page, <NeverReady />);
 		await waitFor(() => assert.ok(document.querySelector('[data-probe="loading"]') !== null));
 		await unmounted(page);
-		assert.deepEqual(page.warnings, []);
+		assert.deepEqual(warnings(page), []);
 	});
 
 	it("pools the uses of useHeldEach's holds", async () => {
-		page = await opened();
+		const page = await opened();
 		render(page, <Each />);
 		await ready();
 		await unmounted(page);
-		assert.deepEqual(page.warnings, []);
+		assert.deepEqual(warnings(page), []);
 	});
 
 	it("is none for a page hold, and reported for a component beside it reading the same", async () => {
-		const holding = await opened(false, [HOLDING]);
+		const holding = await opened([HOLDING]);
 		render(holding, <Unused />);
 		await waitFor(() => assert.equal(document.querySelectorAll('[data-probe="ready"]').length, 2));
-		await holding.close(context);
-		assert.equal(holding.warnings.length, 1, "the component's alone");
-		assert.match(holding.warnings[0]!, unused("Unused"));
-	});
-
-	it("is an error without allowWarnings, and the close throws on it", async () => {
-		const strict = await opened(true);
-		render(strict, <Unused />);
-		await ready();
-		await unmounted(strict);
-		assert.match(String(strict.errors[0]), unused("Unused"));
-		await assert.rejects(strict.close(context), (error: AggregateError) =>
-			error.errors.some((failed) => /the page warned/.test(String(failed))),
-		);
+		await closePage();
+		assert.equal(warnings(holding).length, 1, "the component's alone");
+		assert.match(warnings(holding)[0]!, unused("Unused"));
 	});
 });

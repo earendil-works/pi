@@ -1,0 +1,125 @@
+// Tool page registrations: inherited values and Make show the same switches in the same groups, with different controls.
+
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { type AnyKind, BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { PluginToolsKind } from "@earendil-works/pi-roam/v1/control";
+import { PlacesToolsKind } from "@earendil-works/pi-roam/v1/harness";
+import { TerminalToolsKind } from "@earendil-works/pi-roam/v1/terminals";
+import { PHONE } from "@earendil-works/pi-roam/v1/testing";
+import { ReviewToolsKind } from "@earendil-works/pi-roam/v1/vcs";
+import { AddThing, ThingPart } from "@earendil-works/pi-roam/v1/web";
+import { waitFor } from "@testing-library/dom";
+import { worldPage } from "./world-page.tsx";
+
+async function checkPage(
+	kind: AnyKind,
+	plugins: readonly string[],
+	expected: readonly (readonly [string, readonly string[]])[],
+	help: string,
+) {
+	const { page: p, thing } = await worldPage(
+		{ as: "owner", builtIns: ["things", "preferences", "transcript", "harness", ...plugins], viewport: PHONE },
+		async ({ pi, things }) => {
+			// Each Pi is made with them.
+			const { thing } = (await things.placesIn(pi)).find((each) => each.kind === kind.name)!;
+			return { thing };
+		},
+	);
+	// Only the management switch is off. Neither reading nor staging a choice may write.
+	const tools = await p.host.get(kind.contract, { workspace: p.pi, thing }, context);
+	await (tools as unknown as { switchTool(args: object, ctx: unknown): Promise<unknown> }).switchTool(
+		{ tool: "manage", on: false },
+		context,
+	);
+	tools.release();
+	const written = p.calls.log.length;
+	p.render(<ThingPart part="Settings" readOnly thing={thing} workspace={p.pi} />);
+	await checkRows("switch");
+	p.render(
+		<AddThing
+			workspace={p.team}
+			start={{ kind: kind.name, overrides: thing }}
+			onAdded={() => {}}
+			onClose={() => {}}
+		/>,
+	);
+	await checkRows("checkbox");
+	assert.deepEqual(
+		p.calls.log.slice(written).filter(({ method }) => method === "switchTool"),
+		[],
+	);
+
+	async function checkRows(role: "switch" | "checkbox") {
+		await waitFor(() => assert.ok(document.querySelector(`[data-switch="manage"][role="${role}"][data-unchecked]`)));
+		const groups = Array.from(document.querySelectorAll("[data-switches]"), (list) => {
+			const heading = list.previousElementSibling;
+			const rows = Array.from(list.querySelectorAll<HTMLElement>("[data-switch]"), (row) => {
+				assert.equal(row.getAttribute("role"), role);
+				assert.equal(row.hasAttribute("data-disabled"), role === "switch");
+				if (row.dataset.switch === "request_schema")
+					assert.equal(row.closest("label")?.textContent, "Check request fields");
+				return row.dataset.switch;
+			});
+			return [heading?.matches("h3") ? heading.textContent : "", rows];
+		});
+		assert.deepEqual(groups, expected);
+		assert.ok(document.body.textContent?.includes(help), help);
+	}
+}
+
+describe("agent tools in Settings and Override here", () => {
+	it("separates finding, changing and requesting places and things", () =>
+		checkPage(
+			PlacesToolsKind,
+			[],
+			[
+				["Find and show", ["things", "workspaces", "open"]],
+				[
+					"Organize",
+					["rename", "remove", "archive", "restore", "archived", "move", "preview_move", "hide", "show_things"],
+				],
+				[
+					"Roles and privacy",
+					["roles", "candidates", "set_role", "set_role_extra", "unset_role", "set_private", "preview_private"],
+				],
+				["Invite links", ["invite", "preview_invite", "invites", "invite_link", "revoke_invite"]],
+				[
+					"Groups",
+					["groups", "group", "make_group", "rename_group", "remove_group", "add_member", "remove_member"],
+				],
+				[
+					"Questions and requests",
+					["ask", "ask_elevation", "drop_elevation", "request", "request_schema", "requests", "withdraw"],
+				],
+				["Tool selection", ["manage"]],
+			],
+			"Deleted places and things can't be restored.",
+		));
+	it("keeps the scope of review comments next to the review switches", () =>
+		checkPage(
+			ReviewToolsKind,
+			["vcs"],
+			[["", ["comments", "comment", "reply", "resolve", "manage"]]],
+			"Your draft comments stay private until you send them.",
+		));
+	it("separates server controls, installed plugins and sources and states the access required", () =>
+		checkPage(
+			PluginToolsKind,
+			["control"],
+			[
+				["Server and diagnostics", ["apply", "restart", "config", "errors"]],
+				["Installed plugins", ["list", "switch"]],
+				["Sources and updates", ["sources", "check_updates", "install", "remove", "update", "retry", "new"]],
+				["Tool selection", ["manage"]],
+			],
+			"These tools require Work access on This device.",
+		));
+	it("keeps the effect of closing a terminal visible with the terminal switches", () =>
+		checkPage(
+			TerminalToolsKind,
+			["terminals", "commands", "environments"],
+			[["", ["open", "send", "read", "capture", "list", "close", "manage"]]],
+			"Stops running programs, including ones you started.",
+		));
+});

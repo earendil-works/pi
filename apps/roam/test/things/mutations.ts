@@ -4535,7 +4535,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/things/rows.tsx",
 		find: 'if (popup.open && details.reason !== "item-press") return;',
 		replace: "",
-		tests: ["plugins/context/test/switches.stand-ins.test.tsx"],
+		tests: ["plugins/context/test/switches.component.test.tsx"],
 		fails: "reconciling options never writes a preset",
 	},
 	{

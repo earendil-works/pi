@@ -21,7 +21,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/api/v1/web/scope-walk.ts",
 		find: 'return scope.kind === "page" && scopes.pageOff > 0;',
 		replace: "return false;",
-		tests: ["test/key-dispatch.stand-ins.test.tsx"],
+		tests: ["test/key-dispatch.component.test.tsx"],
 		fails: "no page-level command runs while switched off",
 	},
 	{
@@ -29,7 +29,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/api/v1/web/scope-walk.ts",
 		find: "if (topmost === undefined || (topmost.scope !== undefined && isInside(start, topmost.scope))) return start;",
 		replace: "return start;",
-		tests: ["test/key-dispatch.stand-ins.test.tsx"],
+		tests: ["test/key-dispatch.component.test.tsx"],
 		fails: "the view under the popup gets nothing",
 	},
 	{
@@ -37,7 +37,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/api/v1/web/key-dispatch.ts",
 		find: "if (pending === undefined && isPlainPress(event) && isTextField(focused)) return LEFT_FIELD;",
 		replace: "",
-		tests: ["test/key-dispatch.stand-ins.test.tsx"],
+		tests: ["test/key-dispatch.component.test.tsx"],
 		fails: "the first step leaves them alone",
 	},
 	{
@@ -45,7 +45,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/api/v1/web/key-dispatch.ts",
 		find: "if (walk.chords.length > 0) {",
 		replace: "if (walk.chords.length < 0) {",
-		tests: ["test/key-dispatch.stand-ins.test.tsx"],
+		tests: ["test/key-dispatch.component.test.tsx"],
 		fails: "the one-step key of the same press doesn't run",
 	},
 	{
@@ -53,7 +53,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/api/v1/web/key-dispatch.ts",
 		find: 'if (scope === kept || (step === "second" && found !== undefined)) break;',
 		replace: 'if (step === "second" && found !== undefined) break;',
-		tests: ["test/key-dispatch.stand-ins.test.tsx"],
+		tests: ["test/key-dispatch.component.test.tsx"],
 		fails: "the terminal keeps Ctrl+R",
 	},
 	{
@@ -61,7 +61,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/api/v1/web/key-dispatch.ts",
 		find: "return !event.shiftKey && (LETTER_PLACE.test(event.code) || CONTROL_PLACES.has(event.code));",
 		replace: "return LETTER_PLACE.test(event.code) || CONTROL_PLACES.has(event.code);",
-		tests: ["test/key-dispatch.stand-ins.test.tsx"],
+		tests: ["test/key-dispatch.component.test.tsx"],
 		fails: "Ctrl+Shift+K in a terminal opens the menu",
 	},
 	{
@@ -69,7 +69,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/api/v1/web/key-dispatch.ts",
 		find: "if (CONTROL_CHARACTERS.has(event.key)) return true;",
 		replace: "",
-		tests: ["test/key-dispatch.stand-ins.test.tsx"],
+		tests: ["test/key-dispatch.component.test.tsx"],
 		fails: "the terminal keeps Ctrl+_",
 	},
 	{
@@ -77,7 +77,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/api/v1/web/key-dispatch.ts",
 		find: "if (pending === undefined && isPlainPress(event) && isTextField(focused)) return LEFT_FIELD;",
 		replace: "if (isPlainPress(event) && isTextField(focused)) return LEFT_FIELD;",
-		tests: ["test/key-dispatch.stand-ins.test.tsx"],
+		tests: ["test/key-dispatch.component.test.tsx"],
 		fails: "the terminal leaves the second step to the command",
 	},
 	{
@@ -85,7 +85,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/api/v1/web/key-dispatch.ts",
 		find: 'if (pending !== undefined && event.key === "Escape") return CANCELLED;',
 		replace: "",
-		tests: ["test/key-dispatch.stand-ins.test.tsx"],
+		tests: ["test/key-dispatch.component.test.tsx"],
 		fails: "Escape cancels the first step before any key ending in it",
 	},
 	{
@@ -93,7 +93,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/api/v1/web/key-dispatch.ts",
 		find: "const refusal = argsRefusal(bound, input.commands);",
 		replace: "const refusal = chord ? undefined : argsRefusal(bound, input.commands);",
-		tests: ["test/key-dispatch.stand-ins.test.tsx"],
+		tests: ["test/key-dispatch.component.test.tsx"],
 		fails: "the one-step key runs past the refused two-step one",
 	},
 	{
@@ -101,8 +101,8 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/api/v1/web/key-dispatch.ts",
 		find: 'window.addEventListener("focusout", cancel, true);',
 		replace: "",
-		tests: ["test/key-dispatch.stand-ins.test.tsx"],
-		fails: "a focus change ends the first step, also one to the body",
+		tests: ["test/key-dispatch.component.test.tsx"],
+		fails: "the hint gone after the blur",
 	},
 	{
 		rule: "a handler held from before its unmount runs nothing",
@@ -149,7 +149,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/api/v1/web/key-dispatch.ts",
 		find: 'if (typeof result !== "object" || result === null || !("page" in result)) return;',
 		replace: "if (result === undefined) return;",
-		tests: ["test/key-dispatch.stand-ins.test.tsx"],
+		tests: ["test/key-dispatch.component.test.tsx"],
 		fails: "a value that is no page opens no menu",
 	},
 	{
@@ -157,7 +157,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/api/v1/web/key-dispatch.ts",
 		find: "if (words !== undefined) menu?.failed(command, words);",
 		replace: "",
-		tests: ["test/key-dispatch.stand-ins.test.tsx"],
+		tests: ["test/key-dispatch.component.test.tsx"],
 		fails: "the failure shown",
 	},
 	{
@@ -165,7 +165,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/api/v1/web/key-dispatch.ts",
 		find: "\t\t\t\tmenu?.failed(command, error);",
 		replace: "",
-		tests: ["test/key-dispatch.stand-ins.test.tsx"],
+		tests: ["test/key-dispatch.component.test.tsx"],
 		fails: "the failure shown",
 	},
 	{
@@ -173,7 +173,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/api/v1/web/key-dispatch.ts",
 		find: "\t\tmenu?.failed(command, error);\n\t\treturn;",
 		replace: "\t\tthrow error;",
-		tests: ["test/key-dispatch.stand-ins.test.tsx"],
+		tests: ["test/key-dispatch.component.test.tsx"],
 		fails: "the throw told to the menu",
 	},
 	{
@@ -415,7 +415,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/api/v1/web/route.ts",
 		find: 'page.addEventListener("keydown", pressed, true);',
 		replace: "",
-		tests: ["test/route.stand-ins.test.tsx"],
+		tests: ["test/route.component.test.tsx"],
 		fails: "a key after arrival keeps the focus with the reader",
 	},
 	{
@@ -431,7 +431,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/api/v1/web/route.ts",
 		find: "correction(withModalRoute(to.page, to.modalRoute ?? addressParts(here).modalRoute), here, state),",
 		replace: "correction(withModalRoute(to.page, to.modalRoute), here, state),",
-		tests: ["test/route.stand-ins.test.tsx"],
+		tests: ["test/route.component.test.tsx"],
 		fails: "the modal route kept, last, and the key",
 	},
 	{
@@ -439,7 +439,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/api/v1/web/route.ts",
 		find: 'const kept = now.page === to.page && now.modalRoute !== to.modalRoute ? keyOf(state) : "";',
 		replace: 'const kept = "";',
-		tests: ["test/route.stand-ins.test.tsx"],
+		tests: ["test/route.component.test.tsx"],
 		fails: "the page's key kept",
 	},
 	{

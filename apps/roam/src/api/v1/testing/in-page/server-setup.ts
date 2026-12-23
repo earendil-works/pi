@@ -1,5 +1,5 @@
 // What a component test file's servers start with beside its plugins, where its head names a module saying so:
-// `// roam-test: server test/radius-service.ts`. The module's `server()` runs in the test process before each start.
+// `// roam-test: server test/gateway.ts`. The module's `server()` runs in the test process before each start.
 
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";

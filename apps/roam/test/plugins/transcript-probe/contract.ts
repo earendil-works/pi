@@ -13,6 +13,7 @@ import {
 	obj,
 	oneOf,
 	opt,
+	Server,
 	Session,
 	SessionId,
 	str,
@@ -80,6 +81,18 @@ export const Stream = obj({
 	startedAt: opt(EpochMs),
 	every: opt(int({ min: 1 })),
 });
+
+/** While held, the runner refuses this session's worker: the route denies its holds with the runner's words. */
+export const RefusedWorker = transcriptProbePlugin.remote(
+	"refused-worker",
+	{
+		version: 1,
+		params: { session: SessionId },
+		hostAddress: () => Server(),
+		state: {},
+	},
+	{ linger: false },
+);
 
 /** The probe's object on a session's worker (anyone may hold it: a test's). */
 export const TranscriptProbe = transcriptProbePlugin.remote("writer", {
