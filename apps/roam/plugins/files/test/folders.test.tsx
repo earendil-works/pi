@@ -4,7 +4,7 @@
 // rows; a history step keeps the listings (the pane's own screen); and a file's or a folder's row drags as its mention.
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
+import { describe, it } from "node:test";
 import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { mentionPart } from "@earendil-works/pi-roam/v1/mentions";
@@ -18,7 +18,7 @@ import { FileMention } from "../file-mention.ts";
 import { FilesTree } from "../files-tree.tsx";
 import { PaneScreen, useListings } from "../folders.ts";
 import type { Upload, UploadState, Uploads } from "../uploads.ts";
-import { lock, type Node } from "./files-case.node.ts";
+import { machineTree, type Node, remove } from "./files-case.node.ts";
 import { file, filesPage, folder } from "./files-page.tsx";
 
 /** Whose files a tree shows: a machine as a place reaches it. */
@@ -96,25 +96,17 @@ describe("the Files pane's tree", () => {
 	const readAgain = () =>
 		page.calls.log.filter(({ contract, method }) => contract === FolderListing.name && method === "refresh").length;
 
-	/** Whether a case locked the root: unlocked after it, or nothing could empty the home. */
-	let locked = false;
-	afterEach(async () => {
-		if (locked) await lock("r", false);
-		locked = false;
-	});
-
 	// Page audit (C2, and round 2's M1: a failed read shows failed, never empty, and its Retry reads it again).
 	it("keeps a failed listing until its Retry, asking nothing on its own; the Retry shows its rows", async () => {
-		await open({ "a.txt": file() });
-		locked = true;
-		await lock("r", true);
+		await open({});
+		await remove("r");
 		page.render(<Tree expanded={[]} of={of} root={root} uploads={uploadsOf([], new Map())} />);
-		const failed = await page.screen.findByText(/permission denied/);
+		const failed = await page.screen.findByText(/This file or folder isn't here\./);
 		await page.loaded();
 		assert.equal(listings().length, 1);
 		assert.equal(readAgain(), 0, "nothing asked on its own");
 		assert.ok(page.screen.queryByText("This folder is empty.") === null, "never said empty");
-		await lock("r", false);
+		await machineTree({ "r/a.txt": file() });
 		await page.user.click(failed);
 		await page.screen.findByText("a.txt");
 		await page.loaded();

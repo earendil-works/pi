@@ -12,14 +12,14 @@
 // opens at the machine's home.
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
+import { describe, it } from "node:test";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { DESKTOP, PHONE, type Viewport } from "@earendil-works/pi-roam/v1/testing";
 import type { ComponentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { waitFor } from "@testing-library/dom";
 import { Files, FolderListing, FILES_PAGE as PAGE } from "../contract.ts";
 import { FilePickerSheet, FolderPickerSheet } from "../picker.tsx";
-import { lock, machineTree, type Node } from "./files-case.node.ts";
+import { machineTree, type Node, remove } from "./files-case.node.ts";
 import { file, filesPage, folder, link } from "./files-page.tsx";
 
 /** The crumbs' folder, and the folder picker's Use row's words (none: no Use row). */
@@ -147,13 +147,6 @@ const TREE = {
 };
 
 describe("the pickers over a machine's tree", () => {
-	/** Whether a case locked a folder: unlocked after it, or nothing could empty the home. */
-	let locked = false;
-	afterEach(async () => {
-		if (locked) await lock("r/locked", false);
-		locked = false;
-	});
-
 	/** Path `path` of the home folder. */
 	const R = (path = "") => `${home}/r${path}`;
 
@@ -224,20 +217,19 @@ describe("the pickers over a machine's tree", () => {
 
 	for (const viewport of [DESKTOP, PHONE]) {
 		it(`a folder that can't be listed says why, and Retry lists it once it can be (${viewport.phone ? "phone" : "desktop"})`, async () => {
-			await open({ ...TREE, "r/locked": folder }, { viewport });
-			locked = true;
-			await lock("r/locked", true);
+			await open({ ...TREE, "r/gone": folder }, { viewport });
 			page.render(picker("folder", R()));
 			await at(R());
-			await enter("locked");
+			await remove("r/gone");
+			await enter("gone");
 			await waitFor(() => assert.ok(document.querySelector("[data-files-failed] [role=alert]") !== null));
 			assert.match(
 				document.querySelector("[data-files-failed] [role=alert]")?.textContent ?? "",
-				/permission denied/,
+				/This file or folder isn't here\./,
 			);
-			await lock("r/locked", false);
+			await machineTree({ "r/gone": folder });
 			await page.user.click(document.querySelector<HTMLElement>("[data-files-retry]")!);
-			await at(R("/locked"), "the folder listed after Retry");
+			await at(R("/gone"), "the folder listed after Retry");
 			await lists([]);
 		});
 	}
@@ -305,10 +297,10 @@ describe("the pickers over a machine's tree", () => {
 		await enter("link-to-notes");
 		await waitFor(() => assert.ok(page.frames.held().length > 0, "the link's info held back"));
 		page.render(null);
+		await waitFor(() => assert.ok(document.querySelector("[data-files-picker]") === null, "the picker closed"));
 		page.frames.release();
-		// A listing asked after it is answered after it: once it shows, the late answer has come.
-		page.render(picker("file", R()));
-		await at(R());
+		// The late answer among what the page asked.
+		await page.loaded();
 		assert.deepEqual(picked, [], "a late answer picks nothing");
 	});
 
@@ -321,14 +313,12 @@ describe("the pickers over a machine's tree", () => {
 		await enter("link-to-webshop");
 		await waitFor(() => assert.ok(page.frames.held().length > 0, "the link's info held back"));
 		await page.user.click(document.querySelector<HTMLElement>(`[data-files-crumb="${home}"]`)!);
+		await waitFor(() => assert.equal(crumbs(), home, "the link's place left"));
 		page.frames.release();
-		// The home's listing, asked after the link's info, is answered after it: once a place shows, the late answer has come.
-		await waitFor(() => assert.ok(document.querySelector("[data-files-picker-at] [data-files-rows]") !== null));
-		assert.equal(
-			document.querySelector<HTMLElement>("[data-files-picker-at]")?.dataset.filesPickerAt,
-			home,
-			"a late link answer goes nowhere",
-		);
+		// The late answer among what the page asked.
+		await page.loaded();
+		assert.equal(crumbs(), home, "a late link answer goes nowhere");
+		await at(home);
 	});
 
 	it("the path line goes to the folders above", async () => {

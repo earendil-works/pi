@@ -1103,8 +1103,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "const make = (path: string) => placeThen((calls, ctx) => calls.makeFolder({ path }, ctx));",
 		replace: "const make = use;",
 		tests: [`${S}/test/change-location.test.tsx`],
-		// The stand-in machine refuses to place a folder not there: the pick hands nothing over.
-		fails: 'folderOn(device, "/home/this/co")',
+		fails: "made by the machine",
 	},
 	{
 		rule: "a typed path gets Create only where its machine says it isn't there",
@@ -1112,7 +1111,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "({ missing }) => missing.length,",
 		replace: "() => 1,",
 		tests: [`${S}/test/change-location.test.tsx`],
-		fails: '["Use ~/code", "~/code"]',
+		fails: "Use for the typed path there",
 	},
 	{
 		rule: "the location page shows the machine's refusal, never an empty list",

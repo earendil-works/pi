@@ -1,7 +1,7 @@
 // The files a component test finds on This device, in the case's own home folder: written before or while its page shows
 // them, as anything on the machine does.
 
-import { chmod, mkdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
+import { mkdir, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { caseServer } from "@earendil-works/pi-roam/v1/testing";
 
@@ -21,11 +21,6 @@ export async function machineTree(nodes: Readonly<Record<string, Node>>): Promis
 		if (node.kind === "link") await symlink(join(home, node.to), at);
 	}
 	return home;
-}
-
-/** Makes folder `path` of the home folder unreadable (`locked`), or readable again. */
-export async function lock(path: string, locked: boolean): Promise<void> {
-	await chmod(join(await realpath(caseServer().home), path), locked ? 0o000 : 0o755);
 }
 
 /** Takes `path` of the home folder away. */

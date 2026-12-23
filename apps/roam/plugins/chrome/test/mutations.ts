@@ -1753,7 +1753,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "return holdsName(row) ? words(manifest) : manifest;",
 		replace: "return words(manifest);",
 		tests: ["plugins/chrome/test/plugins-page.test.tsx"],
-		fails: "polls titled Polls copy",
+		fails: "polls says My copy",
 	},
 ];
 

@@ -33,7 +33,7 @@ export async function reportPageErrors(
 	await client.root(async (ctx) => (await ctx.get(PageErrors, {})).report(report, ctx), context);
 }
 
-/** Reports one uncaught error of `message` at `frame`, hit `count` times, as `who`'s page `page` does. */
+/** Reports one uncaught error of `message` at `frame`, a component's, hit `count` times, as `who`'s page `page` does. */
 export async function reportPageError(
 	server: TestServer,
 	who: PagePerson,
@@ -51,7 +51,7 @@ export async function reportPageError(
 	context: Context,
 ): Promise<void> {
 	const client = await server.client(who, context);
-	const errors = [{ kind: "uncaught" as const, message, frames: [frame], components: [], count }];
+	const errors = [{ kind: "uncaught" as const, message, frames: [frame], components: [frame], count }];
 	await client.root(
 		async (ctx) => (await ctx.get(PageErrors, {})).report({ page, errors, counts: [], dropped: 0 }, ctx),
 		context,
@@ -60,7 +60,8 @@ export async function reportPageError(
 
 /**
  * A frame in plugin `plugin`'s web script as the server publishes it now (its own file), at the first place its text
- * holds `needle`, as a browser names it (its URL, line and column from 1).
+ * holds `needle`, as a browser names it (its URL, line and column from 1): the function there by its published name,
+ * where it is one written `function … { … needle`.
  */
 export async function publishedFrame(
 	server: TestServer,
@@ -81,5 +82,6 @@ export async function publishedFrame(
 	const at = text.indexOf(needle);
 	if (at < 0) throw new Error(`${plugin}'s published script holds no ${JSON.stringify(needle)}`);
 	const before = text.slice(0, at).split("\n");
-	return { fn: "", url, line: before.length, column: before.at(-1)!.length + 1 };
+	const fn = /\bfunction\s+([\w$]+)\([^()]*\)\s*\{[^{}]*$/.exec(before.at(-1)!)?.[1] ?? "";
+	return { fn, url, line: before.length, column: before.at(-1)!.length + 1 };
 }

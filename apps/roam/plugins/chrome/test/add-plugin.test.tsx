@@ -102,10 +102,17 @@ describe("Add plugin", () => {
 		const page = await opened();
 		await lookUp(page, source);
 		await page.user.click(await present('[data-chrome-add-plugin-turn-on="acme.off"]'));
-		page.calls.refuse(ControlPlugins, "install", new Error("not in this test"));
 		await page.user.click(await present("[data-chrome-add-plugin-install]"));
-		await waitFor(() => assert.equal(callsOf(page, "install").length, 1));
-		assert.deepEqual((callsOf(page, "install")[0]!.args as { turnOn: readonly string[] }).turnOn, []);
+		// Installed by the preview's ticket: the server takes no other.
+		await gone("[data-chrome-add-plugin-sheet]");
+		const installs = callsOf(page, "install").map(({ args }) => args as { readonly turnOn: readonly string[] });
+		assert.deepEqual(
+			installs.map(({ turnOn }) => turnOn),
+			[[]],
+		);
+		await present('[data-chrome-plugin^="git-quiz-"]');
+		await page.loaded();
+		assert.equal((await present('[data-chrome-plugin="off"]')).dataset.chromePluginState, "off", "left off");
 	});
 
 	it("says a refused install's why in the sheet", async () => {

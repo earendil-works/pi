@@ -23,7 +23,24 @@ import { waitFor } from "@testing-library/dom";
 import { back, gone, here, present } from "../../../test/world-page.tsx";
 import { type PluginsRoute, pluginsPath, pluginsRoute } from "../plugins-route.ts";
 import { callsOf, folderOf, LIST, pluginNamed, pluginsApp, viewAt } from "./plugins-app.tsx";
-import { applied, installedRepository, ownCopy, pageErrors, rootFiles } from "./plugins-case.node.ts";
+import {
+	applied,
+	dependencyUpdated,
+	installedRepository,
+	nativeSource,
+	nothingToApply,
+	ownCopy,
+	pageErrors,
+	pagesKeep,
+	pagesTake,
+	pairSource,
+	repository,
+	rootFileMoved,
+	rootFiles,
+	sourceAdded,
+	unbuiltRepository,
+} from "./plugins-case.node.ts";
+import { manifest } from "./plugins-root-files.ts";
 import { piJson } from "./policy-page.component.node.ts";
 
 /** Plugin `folder`'s switch (its row carries the switch's hooks), or its row's link where it has none, once drawn. */
@@ -163,7 +180,8 @@ describe("the owner's Plugins page", () => {
 	});
 
 	it("counts a plugin's page errors on its row, its state loaded, and lists them on its view, the newest first", async () => {
-		await pageErrors("polls", ["first", "second"]);
+		// And one of no plugin, which none of this counts.
+		const { lines, by } = await pageErrors("polls", ["first", "second"]);
 		const page = await pluginsApp();
 		await present('[data-chrome-plugin="polls"][data-chrome-plugin-page-errors="2"]');
 		assert.equal((await hookOf("polls")).dataset.chromePluginState, "loaded", "it runs");
@@ -177,10 +195,12 @@ describe("the owner's Plugins page", () => {
 			said.map((each) => /TypeError: broken (\w+)/.exec(each)?.[1]),
 			["second", "first"],
 		);
-		assert.match(said[0]!, /web\.tsx:\d+:\d+/);
-		assert.ok(said[0]!.includes("3 times in 2 pages"), said[0]);
-		assert.match(said[0]!, /From .+ \(owner\)/);
-		assert.match(said[0]!, /at .*polls\/web\.tsx:\d+:\d+/);
+		const [newest] = said;
+		// The place in its stack, and its head: the component, the same place, how often.
+		const at = /at Row \(polls\/web\.tsx:(\d+:\d+)\)/.exec(newest!)?.[1];
+		assert.equal(at?.split(":")[0], String(lines[1]), newest);
+		assert.ok(newest!.startsWith(`Row · web.tsx:${at}3 times in 2 pages`), newest);
+		assert.ok(newest!.includes(`From ${by} (owner)`), newest);
 	});
 
 	// Mario: "‹ Home" took a person who came from a session to Home. Back goes where they came from, and the frame's
@@ -203,19 +223,34 @@ describe("the owner's Plugins page", () => {
 		const page = await pluginsApp();
 		await hookOf("polls");
 		await page.loaded();
-		assert.equal(applyOffered(), undefined, "no Apply");
+		await nothingToApply();
+		await waitFor(() => assert.equal(applyOffered(), undefined, "no Apply"));
 		await rootFiles({ "polls/server.ts": EDITED, "folders/server.ts": EDITED });
 		await waitFor(() => assert.equal(applyOffered(), "Apply 2 changes"));
 		await applied();
 		await waitFor(() => assert.equal(applyOffered(), undefined, "no Apply"));
 	});
 
-	it("shows What changed on demand: each change an Apply would take and why, read again as it changes", async () => {
+	/** What the open What changed says an Apply would take: each change's key and its row's words. */
+	const changes = () =>
+		[...document.querySelectorAll<HTMLElement>("[data-chrome-plugins-change]")].map((each) => [
+			each.dataset.chromePluginsChange,
+			each.textContent,
+		]);
+
+	it("shows What changed on demand: each change an Apply would take and why, read again as it changes, and what a restart loads", async () => {
+		const native = await nativeSource();
+		const pair = await pairSource();
 		const page = await pluginsApp();
 		await hookOf("polls");
-		await rootFiles({ "polls/server.ts": EDITED });
+		await page.loaded();
+		await nothingToApply();
+		const unbuilt = await unbuiltRepository();
+		await dependencyUpdated(native);
+		await dependencyUpdated(pair, { "one/server.ts": EDITED });
 		const row = await present("[data-chrome-plugins-changes-row]");
-		await waitFor(() => assert.ok(row.textContent?.includes("1 change"), row.textContent ?? ""));
+		const count = () => document.querySelector("[data-chrome-plugins-changes-row]")?.textContent;
+		await waitFor(() => assert.equal(count(), "What changed3 changes"));
 		// The top is Apply's and Restart's: above the groups.
 		assert.ok(
 			(await present("[data-chrome-plugins-apply]")).compareDocumentPosition(
@@ -225,26 +260,72 @@ describe("the owner's Plugins page", () => {
 		assert.deepEqual(callsOf(page, "changes"), [], "read only on demand");
 		await page.loaded();
 		await page.user.click(row);
-		const said = () =>
-			[...document.querySelectorAll<HTMLElement>("[data-chrome-plugins-change]")].map((each) => [
-				each.dataset.chromePluginsChange,
-				each.textContent,
-			]);
-		await waitFor(() => assert.deepEqual(said(), [["polls", "Pollsfiles changed"]]));
-		// Another change: read again.
-		await rootFiles({ "folders/server.ts": EDITED });
+		const owed = [
+			[`${pair}/one`, "ana.onefiles changed · dependencies to install"],
+			[unbuilt, "acme.unbuiltfiles changed · new version installed"],
+			[`${pair}/two`, "ana.twodependencies to install"],
+		];
+		await waitFor(() => assert.deepEqual(changes(), owed));
+		// What a restart loads, in the same sheet, with an Apply's beside it.
+		assert.ok((await present("[data-chrome-plugins-restart-sheet]")).textContent?.includes("ana.native"));
+		assert.equal(applyOffered(), "Apply 3 changes");
+		await rootFiles({ "polls/words.ts": "export const words = [];\n" });
 		await waitFor(() =>
-			assert.deepEqual(said(), [
-				["folders", "Foldersfiles changed"],
-				["polls", "Pollsfiles changed"],
-			]),
+			assert.ok(changes().some(([key, words]) => key === "polls" && words === "Pollsfiles changed")),
 		);
+		// The same count, another change, by one move: read again.
+		await page.loaded();
+		const counts = new Set<string | null | undefined>();
+		const watching = new MutationObserver(() => counts.add(count()));
+		watching.observe(document.body, { subtree: true, childList: true, characterData: true });
+		await rootFileMoved("polls/words.ts", "folders/words.ts");
+		const byKey = (rows: readonly (readonly (string | null | undefined)[])[]) =>
+			rows.toSorted(([a], [b]) => (a! < b! ? -1 : 1));
+		await waitFor(() =>
+			assert.deepEqual(byKey(changes()), byKey([...owed, ["folders", "Foldersfiles changed"]]), "Polls' gone"),
+		);
+		watching.disconnect();
+		assert.deepEqual([...counts], ["What changed4 changes"], "the count never moved");
 		await back();
 		await gone("[data-chrome-plugins-changes-sheet]");
 	});
 
+	it("says in What changed what earlier changes still owe: a plugin to turn on, one to turn off, one gone since, a source", async () => {
+		const page = await pluginsApp();
+		await hookOf("polls");
+		await page.loaded();
+		await nothingToApply();
+		// One that doesn't build can't turn on; the open pages keep Polls' page code.
+		await rootFiles({ "off/server.ts": "nothing that builds ((" });
+		await pagesKeep();
+		await piJson(JSON.stringify({ plugins: { on: ["acme.off"], off: ["acme.polls"] } }));
+		await waitFor(() => assert.equal(applyOffered(), "Apply 2 changes"));
+		await page.loaded();
+		await page.user.click(await present("[data-chrome-plugins-changes-row]"));
+		const said = (key: string) => changes().find(([change]) => change === key)?.[1] ?? "";
+		await waitFor(() => assert.match(said("off"), /^Off.*turning on$/));
+		await waitFor(() => assert.match(said("polls"), /^Polls.*turning off$/));
+		await pagesTake();
+		// The one to turn on is gone: what is added now waits with it, no plugin of it known yet.
+		await rootFiles({ off: null });
+		const source = await repository({ "plugin.json": manifest("quiz"), "server.ts": "SERVER" });
+		await sourceAdded(source);
+		await waitFor(() =>
+			assert.ok(
+				changes().some(
+					([key, words]) => key?.startsWith("repository:") && words === `${source}new version installed`,
+				),
+				JSON.stringify(changes()),
+			),
+		);
+		await applied();
+		await waitFor(() => assert.deepEqual(changes(), [["name:acme.off", "acme.offturning on"]]));
+	});
+
 	it("says the server's status", async () => {
 		const page = await pluginsApp();
+		await page.loaded();
+		await nothingToApply();
 		await statusSays("No changes pending");
 		await rootFiles({ "polls/server.ts": "nothing that builds ((", "folders/server.ts": "nor this ((" });
 		await applied();

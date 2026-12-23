@@ -1,6 +1,6 @@
-// Code mode's step in the steps view of the coding app's session area (`plugins/transcript/script-detail.tsx`) on page
-// stand-ins (`coding-stand-ins.tsx`), on calls written into Deploy fix's conversation as Durable would
-// (`test/conversation-stand-in.ts`): the calls' count and failures, each call a step by its own tool's card (the coding
+// Code mode's step in the steps view of the coding app's session area (`plugins/transcript/script-detail.tsx`) in a
+// page (`test/coding-page.tsx`), on calls written into Deploy fix's real conversation as Durable would
+// (`test/plugins/transcript-answer`): the calls' count and failures, each call a step by its own tool's card (the coding
 // tools', `test/plugins/coding-side`'s) or the generic words for a tool without one, a failed one marked with its word
 // (a command's exit code mode kept), a stopped one's word not a failure, each with its time; opening to its description,
 // input and error, or as the calls of the run open (a write's content, an edit's changes, a command's terminal), saying
@@ -9,16 +9,20 @@
 // without code mode's header. One line per call measured at both widths, a failed call's word in sight beside a long
 // name and the icons' colours stay in the browser: `plugins/transcript/test/script-detail.test.ts` (ERNDL-1768).
 
+// roam-test: plugins test/plugins/transcript-answer
+
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, sessionOf } from "@earendil-works/pi-roam/v1";
+import { describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context, type ThingId } from "@earendil-works/pi-roam/v1";
 import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
-import { DESKTOP, ids, PHONE } from "@earendil-works/pi-roam/v1/testing";
-import type { PageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { DESKTOP, PHONE, type Viewport } from "@earendil-works/pi-roam/v1/testing";
+import type { ComponentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { waitFor } from "@testing-library/dom";
-import { at, codingStandIns, DEPLOY_FIX, P3, PI, sessionModels } from "../../../test/coding-stand-ins.tsx";
-import { type ConversationStandIn, conversationStandIn } from "../../../test/conversation-stand-in.ts";
+import { at, codingPage, written } from "../../../test/coding-page.tsx";
 import codingSide from "../../../test/plugins/coding-side/web.tsx";
+import { present } from "../../../test/world-page.tsx";
+import { press } from "./app-page.ts";
+import { stepsStand } from "./steps-stand.ts";
 
 /** A script's nested call as code mode's result lists it: its tool, its arguments' text, how it ended, its time. */
 type Listed = {
@@ -29,52 +33,30 @@ type Listed = {
 	readonly durationMs?: number;
 };
 
-let page: PageStandIns | undefined;
-let conversations: ConversationStandIn | undefined;
-
-afterEach(async () => {
-	// The harness closes also when the page's close throws (its errors), after the page.
-	const previous = conversations;
-	conversations = undefined;
-	try {
-		await page?.close(context);
-	} finally {
-		page = undefined;
-		await previous?.close(context);
-	}
-});
-
+let page: ComponentPage;
+let writes: Awaited<ReturnType<typeof written>>;
 /** Plan, a note in Deploy fix the reader may read: what the agent's `open` shows. */
-const plan = ids.thing("plan", DocumentKind);
+let plan: ThingId;
 
 /** Deploy fix's page at `viewport`, its conversation written into, the steps' cards drawn. */
-async function deployFix(viewport: typeof DESKTOP = DESKTOP): Promise<PageStandIns> {
-	conversations = await conversationStandIn(sessionOf(DEPLOY_FIX), context);
-	page = await codingStandIns(
+async function deployFix(viewport: Viewport = DESKTOP): Promise<void> {
+	const made = await codingPage(
 		{
-			address: at([PI, P3, DEPLOY_FIX]),
 			viewport,
-			conversations: [conversations],
-			serve: [sessionModels()],
+			conversations: true,
 			// The coding tools' cards (the tools plugin's), the agents' `open` card (the harness plugin's), and the test
 			// cards' `side_open`.
 			builtIns: ["tools", "harness"],
 			facets: [{ name: "coding-side", facet: codingSide }],
-			thingsInDeployFix: [{ thing: plan, kind: DocumentKind.name, name: "Plan", ticks: ["read"] }],
 		},
-		context,
+		async ({ pi, p3, deployFix, thing }) => ({
+			plan: await thing(DocumentKind, "Plan", deployFix),
+			address: at([pi, p3, deployFix]),
+		}),
 	);
+	({ page, plan } = made);
 	await present("[data-transcript]");
-	return page;
-}
-
-/** The element `selector` finds, once there. */
-function present(selector: string): Promise<HTMLElement> {
-	return waitFor(() => {
-		const found = document.querySelector<HTMLElement>(selector);
-		assert.ok(found !== null, `${selector} there`);
-		return found;
-	});
+	writes = await written(page, made.deployFix);
 }
 
 /** Writes a code mode call running `code`, its result `output` listing `calls`, ended as `ended` says. */
@@ -85,7 +67,7 @@ function script(
 	ended: "completed" | "failed" = "completed",
 ): Promise<null> {
 	const details = { calls: calls.map((call, index) => ({ id: index + 1, ...call })) };
-	return conversations!.writes.call(
+	return writes.call(
 		{
 			tool: "codemode",
 			what: "",
@@ -103,10 +85,11 @@ const STEP = '[data-transcript-steps] [data-transcript-step="codemode"]';
 
 /** Opens the script's step in the steps view from its run's line, its detail drawn (a running one is open already). */
 async function openScript(): Promise<void> {
-	await page!.user.click(await present("[data-transcript-activity]"));
+	await press(page, "[data-transcript-activity]");
 	const step = await present(STEP);
-	if (!step.hasAttribute("data-open")) await page!.user.click(await present(`${STEP} button`));
+	if (!step.hasAttribute("data-open")) await press(page, `${STEP} button`);
 	await present(`${STEP} [data-transcript-script]`);
+	await stepsStand();
 }
 
 /** The script's call `index` (0-based). */
@@ -123,7 +106,8 @@ async function opened(index: number, shows: string): Promise<string> {
 
 /** Opens the script's call `index` and answers its opened text once it shows `shows`. */
 async function openCall(index: number, shows: string): Promise<string> {
-	await page!.user.click(await present(`${item(index)} button`));
+	await press(page, `${item(index)} button`);
+	await stepsStand();
 	return opened(index, shows);
 }
 
@@ -197,7 +181,6 @@ describe("code mode's step in the steps view", () => {
 			// How a call failed and how long it took (code mode lists a call's time), the hidden commas included.
 			assert.deepEqual(shown.ends, [", 4ms", ", Failed", "", ""]);
 			assert.equal(document.querySelector<HTMLElement>(item(1))?.dataset.status, "failed", "the failed call marked");
-			assert.deepEqual(page!.errors, []);
 		});
 	}
 
@@ -210,30 +193,27 @@ describe("code mode's step in the steps view", () => {
 		assert.ok(failed.includes("ENOENT: no such file or directory, open 'server/secrets.json'"), failed);
 		// read's card has no input (its path is its description): the path, then that its output went as it ended.
 		assert.equal(await openCall(0, "server/config.json"), `server/config.json${NOT_KEPT}`);
-		assert.deepEqual(page!.errors, []);
 	});
 
 	// Astra, round 1: Durable drops a call's streamed output as the call ends, while its script goes on.
 	it("a read over while its script runs says its output isn't kept, never that it had none", async () => {
 		await deployFix();
 		const read = (step: "start" | "end") =>
-			conversations!.writes.nested({ call: "probe", tool: "read", args: READ_X, step }, context);
+			writes.nested({ call: "probe", tool: "read", args: READ_X, step }, context);
 		await read("start");
 		await openScript();
 		await openCall(0, "streamed bytes");
 		await read("end");
 		await waitFor(() => assert.equal(document.querySelector<HTMLElement>(item(0))?.dataset.status, "done"));
 		assert.equal(await opened(0, "x.txt"), `x.txt${NOT_KEPT}`);
-		assert.deepEqual(page!.errors, []);
 	});
 
 	// Astra, merge recheck: a waiting call was told its output had gone.
 	it("a waiting call of a running script says it waits, not that its output is gone", async () => {
 		await deployFix();
-		await conversations!.writes.nested({ call: "probe", tool: "read", args: READ_X, step: "wait" }, context);
+		await writes.nested({ call: "probe", tool: "read", args: READ_X, step: "wait" }, context);
 		await openScript();
 		assert.equal(await openCall(0, "x.txt"), "x.txtWaiting", "a waiting call says it waits");
-		assert.deepEqual(page!.errors, []);
 	});
 
 	// Astra, merge recheck: a script's write, edit and command opened to their path alone, and a command's exit was
@@ -254,34 +234,28 @@ describe("code mode's step in the steps view", () => {
 		assert.ok(edit.includes("17") && edit.includes("42"), `an edit's changes: ${edit}`);
 		const command = await openCall(2, "exit 42");
 		assert.ok(command.includes("Command exited with code 42"), `its error: ${command}`);
-		assert.deepEqual(page!.errors, []);
 	});
 
 	// Astra, merge recheck: a waiting call drawn by its card's part said no "Waiting".
 	it("a waiting script command shows its terminal and that it waits", async () => {
 		await deployFix();
-		await conversations!.writes.nested(
-			{ call: "probe", tool: "bash", args: '{"command":"pwd"}', step: "wait" },
-			context,
-		);
+		await writes.nested({ call: "probe", tool: "bash", args: '{"command":"pwd"}', step: "wait" }, context);
 		await openScript();
 		const command = await openCall(0, "pwd");
 		assert.ok(command.endsWith("Waiting"), `a waiting call says it waits: ${command}`);
-		assert.deepEqual(page!.errors, []);
 	});
 
 	// Opus, merge recheck: a script's call drawn by its card's own part (`CallDetail`) was followed by the not-kept note.
 	it("a script's call drawn by its card's own part says nothing after it", async () => {
 		await deployFix();
-		const to = { kind: "person", person: ids.person("anna"), name: "Anna" } as const;
+		const to = { kind: "person", person: page.person, name: page.name } as const;
 		for (const step of ["start", "settle"] as const)
-			await conversations!.writes.shown({ call: "s1", things: [plan], to, step }, context);
+			await writes.shown({ call: "s1", things: [plan], to, step }, context);
 		await openScript();
-		await page!.user.click(await present(`${item(0)} button`));
+		await press(page, `${item(0)} button`);
 		await present(`${item(0)} [role="region"] [data-things-shown]`);
 		const text = document.querySelector(`${item(0)} [role="region"]`)?.textContent ?? "";
 		assert.ok(!text.includes("isn't kept"), `nothing after a card's own part: ${text}`);
-		assert.deepEqual(page!.errors, []);
 	});
 
 	// Astra, merge recheck: a step drawn by its card's part (the script's own, here a restart's error) was followed by
@@ -289,7 +263,7 @@ describe("code mode's step in the steps view", () => {
 	it("a script a restart cut shows its error once, nothing after it", async () => {
 		await deployFix();
 		const cut = [{ severity: "error", code: "interrupted", message: "A restart cut the call." }];
-		await conversations!.writes.call(
+		await writes.call(
 			{
 				tool: "codemode",
 				what: "",
@@ -305,7 +279,6 @@ describe("code mode's step in the steps view", () => {
 		await waitFor(() => assert.ok(document.querySelector(region)?.textContent?.includes("A restart cut the call.")));
 		const text = document.querySelector(region)?.textContent ?? "";
 		assert.ok(text.endsWith("OutputA restart cut the call."), `its error, nothing after it: ${text}`);
-		assert.deepEqual(page!.errors, []);
 	});
 
 	it("shows the script's output below its source, without code mode's header", async () => {
@@ -321,6 +294,5 @@ describe("code mode's step in the steps view", () => {
 		const text = document.querySelector(`${STEP} [data-transcript-script]`)?.parentElement?.textContent ?? "";
 		assert.ok(text.includes("done"), "the script's output shows below its source");
 		assert.ok(!text.includes("Script completed") && !text.includes("Wall time"), text);
-		assert.deepEqual(page!.errors, []);
 	});
 });
