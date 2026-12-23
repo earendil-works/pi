@@ -197,6 +197,8 @@ export type SourcesBinding = {
 	plugins(): readonly { readonly name: string; readonly dir: string }[];
 	/** Chord's marks, followed: the Chord names whose dependencies are marked for install among them. */
 	readonly marks: FollowAttach<PluginMarks>;
+	/** Whether marked plugin `name`'s install runs only after a restart (`chord.external` packages at its top). */
+	needsRestart(name: string): boolean;
 	/** The last judged discovery's candidates: what a publication's candidate check starts from. */
 	candidates(): readonly CandidateRead[];
 	/** The required set over a projected discovery: the candidate check's other half. */
@@ -875,6 +877,7 @@ export class SourcesBase implements PluginSources {
 			failed: this.#failed,
 			needsPiRoam: this.#needsPiRoam,
 			installMarks: this.#installMarks,
+			needsRestart: (name: string) => this.#binding?.needsRestart(name) ?? false,
 			home: this.#options.home,
 		};
 		const sources = listedSources(this.#list, facts);

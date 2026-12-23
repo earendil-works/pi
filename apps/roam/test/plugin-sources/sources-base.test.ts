@@ -95,6 +95,7 @@ async function standIn(made: StandInOptions = {}, given?: TestServer) {
 			candidates: () => [],
 			required: () => [],
 			marks: async () => undefined,
+			needsRestart: () => false,
 		},
 		context,
 	);

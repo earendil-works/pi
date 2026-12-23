@@ -229,6 +229,8 @@ export const catalog = {
 		sourceRefused: (why: string) => `Von der Geräterichtlinie nicht erlaubt: ${why}`,
 		sourceNeedsPiRoam: (range: string, runs: string) => `Braucht Pi Roam ${range}, hier läuft ${runs}`,
 		sourceDepsChanged: (folder: string) =>
+			`Abhängigkeiten geändert: npm install in ${folder} ausführen, dann Anwenden`,
+		sourceDepsChangedRestart: (folder: string) =>
 			`Abhängigkeiten geändert: npm install in ${folder} ausführen, dann dieses Pi neu starten`,
 		upToDate: "Aktuell",
 		updateAvailable: (version: string) => `Update verfügbar: ${version}`,

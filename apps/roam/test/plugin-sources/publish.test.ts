@@ -737,9 +737,26 @@ describe("reports and marks", () => {
 		);
 	});
 
-	it("a folder source whose dependencies changed is listed so once Chord marks it, with no change of the source", async () => {
+	it("a folder source whose dependencies changed is listed so once Chord marks it, and an Apply accepts the author's install", async () => {
 		const folder = await temp();
-		await write(folder, { ...plugin("ana.deps"), "package.json": "{}" });
+		const ran = join(await temp(), "ran");
+		/** The package `left-pad` at `version` as npm would install it, its function answering that version. */
+		const leftPad = (version: string) => ({
+			"node_modules/left-pad/package.json": JSON.stringify({ name: "left-pad", version, main: "index.js" }),
+			"node_modules/left-pad/index.js": `module.exports = () => ${JSON.stringify(version)};\n`,
+		});
+		await write(folder, {
+			...plugin("ana.deps"),
+			"package.json": JSON.stringify({ dependencies: { "left-pad": "1.0.0" } }),
+			...leftPad("1.0.0"),
+			// The facet writes what its dependency answers where the test reads it (outside the folder: no edit of it).
+			"server.ts": [
+				'import { writeFileSync } from "node:fs";',
+				'import { defineFacet } from "@earendil-works/pi-roam/v1";',
+				'import leftPad from "left-pad";',
+				`export default defineFacet(() => writeFileSync(${JSON.stringify(ran)}, leftPad()));`,
+			].join("\n"),
+		});
 		const { server, sources } = await serve();
 		const first = staged(await sources.stage(folder, undefined, context));
 		await sources.submit([{ kind: "add", staged: first, turnOn: [] }], context);
@@ -747,10 +764,16 @@ describe("reports and marks", () => {
 		t = await server.restart(context);
 		const restarted = await sourcesOf(t);
 		await listing(restarted);
+		assert.equal(await readFile(ran, "utf8"), "1.0.0");
 		await writeFile(join(folder, "package.json"), JSON.stringify({ dependencies: { "left-pad": "1.3.0" } }));
-		await t.apply(context);
 		const [row] = (await listing(restarted, (list) => list.sources[0]?.state.kind === "deps_changed")).sources;
-		assert.equal(row?.state.kind, "deps_changed");
+		assert.deepEqual(row?.state, { kind: "deps_changed", next: "apply" });
+		// The author's own `npm install`, which nothing watches: the Apply takes it as done and builds from it.
+		await write(folder, leftPad("1.3.0"));
+		await t.apply(context);
+		assert.equal(await readFile(ran, "utf8"), "1.3.0");
+		const [applied] = (await listing(restarted, (list) => list.sources[0]?.state.kind === "ready")).sources;
+		assert.deepEqual(applied?.state, { kind: "ready" });
 	});
 });
 

@@ -273,7 +273,8 @@ export type SourceListing = Static<typeof SourceListing>;
  * but not on disk yet (`pending`: a link that failed to change, a change Windows makes at the next start); its last
  * attempt failed; its folder gone; refused by device policy; its copy asking for another Pi Roam version
  * (`needs_pi_roam`: the range it asks for, and the version that runs); a folder source whose dependencies changed (run
- * npm install there, then restart).
+ * npm install there, then Apply, which accepts that install; `next: "restart"` for a plugin listing `chord.external`
+ * packages, which only a restart loads anew).
  */
 export const SourceState = union([
 	obj({ kind: lit("ready") }),
@@ -283,7 +284,7 @@ export const SourceState = union([
 	obj({ kind: lit("missing") }),
 	obj({ kind: lit("refused"), why: str() }),
 	obj({ kind: lit("needs_pi_roam"), range: str(), runs: str() }),
-	obj({ kind: lit("deps_changed") }),
+	obj({ kind: lit("deps_changed"), next: oneOf("apply", "restart") }),
 ]);
 
 /** How a plugin source stands (see `SourceState`). */

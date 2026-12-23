@@ -370,7 +370,7 @@ export function sourceStateText(state: SourceState, label: string, t: ChromeWord
 		case "needs_pi_roam":
 			return t("sourceNeedsPiRoam", state.range, state.runs);
 		case "deps_changed":
-			return t("sourceDepsChanged", label);
+			return state.next === "apply" ? t("sourceDepsChanged", label) : t("sourceDepsChangedRestart", label);
 	}
 }
 

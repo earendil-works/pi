@@ -219,7 +219,8 @@ export const catalog = {
 		sourceMissing: "폴더가 없음",
 		sourceRefused: (why: string) => `기기 정책에서 허용하지 않음: ${why}`,
 		sourceNeedsPiRoam: (range: string, runs: string) => `Pi Roam ${range} 필요, 현재 ${runs}`,
-		sourceDepsChanged: (folder: string) =>
+		sourceDepsChanged: (folder: string) => `종속성 변경됨: ${folder}에서 npm install을 실행한 뒤 적용하세요`,
+		sourceDepsChangedRestart: (folder: string) =>
 			`종속성 변경됨: ${folder}에서 npm install을 실행한 뒤 이 Pi를 다시 시작하세요`,
 		upToDate: "최신 상태",
 		updateAvailable: (version: string) => `업데이트 있음: ${version}`,

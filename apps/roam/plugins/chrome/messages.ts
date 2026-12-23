@@ -240,7 +240,9 @@ export const messages = chromePlugin.messages({
 		sourceMissing: "Its folder is missing",
 		sourceRefused: (why: string) => `Not allowed by device policy: ${why}`,
 		sourceNeedsPiRoam: (range: string, runs: string) => `Needs Pi Roam ${range}, runs on ${runs}`,
-		sourceDepsChanged: (folder: string) => `Dependencies changed: run npm install in ${folder}, then restart this Pi`,
+		sourceDepsChanged: (folder: string) => `Dependencies changed: run npm install in ${folder}, then Apply`,
+		sourceDepsChangedRestart: (folder: string) =>
+			`Dependencies changed: run npm install in ${folder}, then restart this Pi`,
 		upToDate: "Up to date",
 		updateAvailable: (version: string) => `Update available: ${version}`,
 		updateBlocked: (version: string, needs: string) => `${version} needs Pi Roam ${needs}`,

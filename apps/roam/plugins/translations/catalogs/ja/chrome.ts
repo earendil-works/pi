@@ -223,6 +223,8 @@ export const catalog = {
 		sourceRefused: (why: string) => `デバイスポリシーで許可されていません：${why}`,
 		sourceNeedsPiRoam: (range: string, runs: string) => `Pi Roam ${range}が必要（実行中：${runs}）`,
 		sourceDepsChanged: (folder: string) =>
+			`依存関係が変更されました：${folder}でnpm installを実行してから、適用してください`,
+		sourceDepsChangedRestart: (folder: string) =>
 			`依存関係が変更されました：${folder}でnpm installを実行してから、このPiを再起動してください`,
 		upToDate: "最新",
 		updateAvailable: (version: string) => `更新あり：${version}`,

@@ -240,6 +240,8 @@ export const catalog = {
 		sourceRefused: (why: string) => `Non autorisé par la stratégie de l’appareil : ${why}`,
 		sourceNeedsPiRoam: (range: string, runs: string) => `Requiert Pi Roam ${range}, version en cours : ${runs}`,
 		sourceDepsChanged: (folder: string) =>
+			`Dépendances modifiées : exécutez npm install dans ${folder}, puis Appliquer`,
+		sourceDepsChangedRestart: (folder: string) =>
 			`Dépendances modifiées : exécutez npm install dans ${folder}, puis redémarrez ce Pi`,
 		upToDate: "À jour",
 		updateAvailable: (version: string) => `Mise à jour disponible : ${version}`,

@@ -232,6 +232,8 @@ export const catalog = {
 		sourceNeedsPiRoam: (range: string, runs: string) =>
 			`Necesita Pi Roam ${range}; la versión en ejecución es ${runs}`,
 		sourceDepsChanged: (folder: string) =>
+			`Dependencias modificadas: ejecuta npm install en ${folder} y después Aplicar`,
+		sourceDepsChangedRestart: (folder: string) =>
 			`Dependencias modificadas: ejecuta npm install en ${folder} y después reinicia este Pi`,
 		upToDate: "Actualizado",
 		updateAvailable: (version: string) => `Actualización disponible: ${version}`,

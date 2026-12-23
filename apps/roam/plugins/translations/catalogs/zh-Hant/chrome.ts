@@ -219,7 +219,8 @@ export const catalog = {
 		sourceMissing: "找不到它的資料夾",
 		sourceRefused: (why: string) => `裝置原則不允許：${why}`,
 		sourceNeedsPiRoam: (range: string, runs: string) => `需要 Pi Roam ${range}，目前為 ${runs}`,
-		sourceDepsChanged: (folder: string) =>
+		sourceDepsChanged: (folder: string) => `相依套件已變更：請在${spaced(folder)}中執行 npm install，然後套用`,
+		sourceDepsChangedRestart: (folder: string) =>
 			`相依套件已變更：請在${spaced(folder)}中執行 npm install，然後重新啟動此 Pi`,
 		upToDate: "已是最新版本",
 		updateAvailable: (version: string) => `有可用的更新：${version}`,

@@ -66,10 +66,12 @@ export type ApplyingOptions = {
 	/** The errors pages hit: a plugin the page's step publishes anew loses its own (`PageErrorsStore.published`). */
 	readonly pageErrors: Pick<PageErrorsStore, "published">;
 	/**
-	 * What runs before each apply builds: the config files read again (`ConfigReader.reconcile`: what watching can't
-	 * see, a `chmod`, shows here) and the owner's plugin roots judged again; a rejection stops the apply with its reason.
+	 * What runs before each apply builds, for the plugins whose Chord names `taken` takes (every one, or a targeted
+	 * apply's): the config files read again (`ConfigReader.reconcile`: what watching can't see, a `chmod`, shows here),
+	 * the owner's plugin roots judged again, the installs of `taken`'s folder plugins accepted (`acceptInstalls`); a
+	 * rejection stops the apply with its reason.
 	 */
-	prepare(context: Context): Promise<void>;
+	prepare(taken: (name: string) => boolean, context: Context): Promise<void>;
 	/**
 	 * Told once per rollout what it delivered, each step read from what it shipped, the one reading of its outcome: the
 	 * applied record takes it.
@@ -105,6 +107,9 @@ export type ApplyWaiting = { readonly on: string; readonly since: EpochMs };
  */
 export const PAGE_BASE_CHANGED = "base code changed: restart first";
 
+/** What a full apply takes: every plugin. */
+const EVERY_PLUGIN = (): boolean => true;
+
 /** How often an apply in flight tells what it waits on. */
 const TELL_MS = 60_000;
 
@@ -135,7 +140,12 @@ export class Applying {
 	 * for it with a context of its own waits through `PluginChanges`, the one caller.
 	 */
 	apply(requester: Context): Promise<AppliedRollout> {
-		return this.#run(undefined, (steps, context) => this.#options.plugins.apply(steps, context), requester);
+		return this.#run(
+			undefined,
+			EVERY_PLUGIN,
+			(steps, context) => this.#options.plugins.apply(steps, context),
+			requester,
+		);
 	}
 
 	/**
@@ -146,15 +156,20 @@ export class Applying {
 	applyOnly(scope: ApplyScope, taken: (name: string) => boolean, requester: Context): Promise<AppliedRollout> {
 		return this.#run(
 			scope,
+			taken,
 			(steps, context) =>
 				this.#options.plugins.applyOnly(taken, steps, withContextValue(TARGETED_APPLY, taken, context)),
 			requester,
 		);
 	}
 
-	/** One apply (`apply`'s doc), its rollout through `roll`, recorded with `scope` when it is targeted. */
+	/**
+	 * One apply (`apply`'s doc) of the plugins `taken` takes, its rollout through `roll`, recorded with `scope` when it is
+	 * targeted.
+	 */
 	async #run(
 		scope: ApplyScope | undefined,
+		taken: (name: string) => boolean,
 		roll: (steps: readonly RolloutStep[], context: Context) => Promise<AppliedChanges>,
 		requester: Context,
 	): Promise<AppliedRollout> {
@@ -169,8 +184,8 @@ export class Applying {
 			clearInterval(telling);
 			this.#waiting = undefined;
 		};
-		waits("reading the config files");
-		await this.#options.prepare(requester).catch((error: unknown) => {
+		waits("reading the config files, accepting installs");
+		await this.#options.prepare(taken, requester).catch((error: unknown) => {
 			done();
 			throw error;
 		});

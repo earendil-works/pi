@@ -346,6 +346,10 @@ export class ObservedPlugins implements Plugins {
 		return this.#seenAfter(this.#inner.installDependencies(name, context));
 	}
 
+	installed(name: string, context: Context): Promise<void> {
+		return this.#seenAfter(this.#inner.installed(name, context));
+	}
+
 	/**
 	 * Chord's record of a base; its code is hashed beside it, never waited for: once it is, the marks compare again (its
 	 * files count as changed meanwhile).

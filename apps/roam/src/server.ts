@@ -88,6 +88,7 @@ import {
 } from "@earendil-works/pi-roam/v1/server";
 import * as v1worker from "@earendil-works/pi-roam/v1/worker";
 import type { TelemetryContext } from "@earendil-works/pi-telemetry";
+import { acceptInstalls, needsRestart } from "./accepted-installs.ts";
 import { mintedFolder } from "./api/v1/shared/ids.ts";
 import {
 	callerKey,
@@ -671,9 +672,10 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				records,
 				failures,
 				pageErrors,
-				prepare: async (ctx) => {
+				prepare: async (taken, ctx) => {
 					await reader.reconcile(ctx);
 					await checkPluginRoots(ownRoots);
+					await acceptInstalls(plugins, taken, ctx);
 				},
 				delivered: (delivery) => plugins.applied.delivered(delivery, Object.keys(KINDS), plugins.rolledNames()),
 				onWaiting: ({ on, since }) =>
@@ -829,6 +831,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 					return verdict.kind === "refused" ? verdict.error.problems : [];
 				},
 				marks: plugins.marks,
+				needsRestart: (name) => needsRestart(plugins.discovery, name),
 				rows: () => plugins.rows(),
 			},
 			context,

@@ -371,7 +371,9 @@ function rowState(row: SourceRow): string {
 		case "needs_pi_roam":
 			return `needs Pi Roam ${state.range} (this is ${state.runs})`;
 		case "deps_changed":
-			return "dependencies changed: run npm install in its folder, then restart this Pi";
+			return state.next === "apply"
+				? "dependencies changed: run npm install in its folder, then Apply"
+				: "dependencies changed: run npm install in its folder, then restart this Pi (it lists chord.external packages)";
 		case "ready":
 			break;
 	}
