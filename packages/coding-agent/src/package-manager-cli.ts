@@ -38,6 +38,7 @@ import { DefaultPackageManager, isOfflineModeEnabled } from "./core/package-mana
 import { type AppMode, resolveProjectTrusted } from "./core/project-trust.ts";
 import { DefaultResourceLoader, formatPackageInstallWarning, isBuiltinExtension } from "./core/resource-loader.ts";
 import { SettingsManager } from "./core/settings-manager.ts";
+import { applySettingsTimeouts, getTimeoutMs } from "./core/timeouts.ts";
 import { hasTrustRequiringProjectResources, ProjectTrustStore } from "./core/trust-manager.ts";
 import { spawnProcess, spawnProcessSync, waitForChildProcess } from "./utils/child-process.ts";
 import { canonicalizePath, getCwdRelativePath } from "./utils/paths.ts";
@@ -634,8 +635,10 @@ function updateTargetIncludesExtensions(target: UpdateTarget): boolean {
 }
 
 async function refreshModelCatalogs(agentDir: string): Promise<void> {
+	const settingsManager = SettingsManager.create(process.cwd(), agentDir, { projectTrusted: false });
+	applySettingsTimeouts(settingsManager);
 	const controller = new AbortController();
-	const timeout = setTimeout(() => controller.abort(), 15_000);
+	const timeout = setTimeout(() => controller.abort(), getTimeoutMs("modelOperationMs"));
 	try {
 		const modelRuntime = await ModelRuntime.create({
 			authPath: join(agentDir, "auth.json"),
@@ -933,6 +936,7 @@ async function createCommandSettingsManager(options: {
 	if (options.useSavedProjectTrustOnly) {
 		const savedProjectTrusted = trustStore.get(options.cwd) === true;
 		settingsManager.setProjectTrusted(options.projectTrustOverride ?? savedProjectTrusted);
+		applySettingsTimeouts(settingsManager);
 		return { settingsManager, projectTrustWarnings };
 	}
 
@@ -965,6 +969,7 @@ async function createCommandSettingsManager(options: {
 		onExtensionError: (message) => projectTrustWarnings.push(message),
 	});
 	settingsManager.setProjectTrusted(projectTrusted);
+	applySettingsTimeouts(settingsManager);
 	return { settingsManager, projectTrustWarnings };
 }
 

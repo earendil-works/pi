@@ -14,6 +14,7 @@ import { minimatch } from "minimatch";
 import { isValidThinkingLevel } from "../cli/args.ts";
 import { DEFAULT_THINKING_LEVEL } from "./defaults.ts";
 import type { ModelRuntime } from "./model-runtime.ts";
+import { createTimeoutSignal } from "./timeouts.ts";
 
 /** Default chat model IDs for providers with built-in chat models. */
 export const defaultModelPerProvider: Partial<Record<KnownProvider, string>> = {
@@ -605,7 +606,7 @@ export async function findInitialModel(options: {
 		const name = pending.get(id);
 		if (name === undefined || signal?.aborted) return;
 		pending.delete(id);
-		signal ??= AbortSignal.timeout(5000);
+		signal ??= createTimeoutSignal("modelCatalogDiscoveryMs");
 		const { aborted, errors } = await modelRuntime.refresh({ providers: [id], signal });
 		if (aborted) warnings.push(`The ${name} model catalog refresh timed out.`);
 		else if (errors.has(id)) warnings.push(`Could not refresh the ${name} model catalog.`);

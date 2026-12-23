@@ -4,12 +4,11 @@
 import type { RefreshModelsContext } from "../models.ts";
 import type { AnyModel } from "../types.ts";
 import { isModelType } from "../utils/model-operations.ts";
+import { timeoutSignal } from "../utils/timeouts.ts";
 import { type OpenRouterModel, openRouterCost } from "./openrouter-api.ts";
 
 /** OpenRouter's API address, the provider's default. */
 export const OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";
-
-const OPENROUTER_USER_MODELS_TIMEOUT_MS = 15_000;
 
 /** What `personalizeOpenRouterCatalog` reads of a refresh: the key, the provider's address and the refresh's signal. */
 export type PersonalizeContext = Pick<RefreshModelsContext, "credential" | "baseUrl" | "signal">;
@@ -30,7 +29,7 @@ export async function personalizeOpenRouterCatalog(
 	if (!key) return catalog;
 	const response = await fetch(`${(context.baseUrl ?? OPENROUTER_BASE_URL).replace(/\/+$/, "")}/models/user`, {
 		headers: { accept: "application/json", authorization: `Bearer ${key}` },
-		signal: AbortSignal.any([context.signal, AbortSignal.timeout(OPENROUTER_USER_MODELS_TIMEOUT_MS)]),
+		signal: timeoutSignal("openrouterModelsMs", context.signal),
 	});
 	if (response.status === 401 || response.status === 403 || response.status === 404) return catalog;
 	if (!response.ok) throw new Error(`OpenRouter model list request failed: ${response.status}`);

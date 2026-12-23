@@ -5,6 +5,7 @@ import { CredentialSynchronizationError, type ModelRuntime } from "../core/model
 import { findMatchingProviders } from "../core/provider-matching.ts";
 import { RADIUS_PROVIDER_ID } from "../core/radius.ts";
 import { planRadiusMcpServer } from "../core/radius-mcp.ts";
+import { createTimeoutSignal } from "../core/timeouts.ts";
 import { addMcpServerConfig } from "../extensions/mcp/config.ts";
 import { displayUrl, webUrl } from "../utils/web-url.ts";
 
@@ -235,7 +236,7 @@ async function refreshProviderCatalog(
 	try {
 		const result = await modelRuntime.refresh({
 			providers: [provider.id],
-			signal: AbortSignal.any([signal, AbortSignal.timeout(15_000)]),
+			signal: createTimeoutSignal("modelOperationMs", signal),
 		});
 		if (signal.aborted) {
 			cancelled();

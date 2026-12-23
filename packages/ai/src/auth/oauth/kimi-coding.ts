@@ -8,15 +8,14 @@
 
 import { getProviderEnvValue } from "../../utils/provider-env.ts";
 import { sleep } from "../../utils/sleep.ts";
+import { getAiTimeoutMs, timeoutSignal } from "../../utils/timeouts.ts";
 import type { OAuthAuth, OAuthCredential, ProviderAuthInteraction } from "../types.ts";
 import { pollOAuthDeviceCodeFlow } from "./device-code.ts";
 import { trustedHttpUrl } from "./trusted-url.ts";
 
 const CLIENT_ID = "17e5f671-d194-4dfb-9706-5516cb48c098";
 const DEFAULT_OAUTH_HOST = "https://auth.kimi.com";
-const DEVICE_CODE_TIMEOUT_SECONDS = 15 * 60;
 const DEFAULT_POLL_INTERVAL_SECONDS = 5;
-const REQUEST_TIMEOUT_MS = 30 * 1000;
 const REFRESH_MAX_RETRIES = 3;
 
 type DeviceAuthorization = {
@@ -40,7 +39,11 @@ function getOauthHost(): string {
 }
 
 function requestSignal(signal: AbortSignal): AbortSignal {
-	return AbortSignal.any([AbortSignal.timeout(REQUEST_TIMEOUT_MS), signal]);
+	return timeoutSignal("oauthRequestMs", signal);
+}
+
+function deviceCodeTimeoutSeconds(): number {
+	return Math.max(1, Math.ceil(getAiTimeoutMs("oauthDeviceCodeMs") / 1000));
 }
 
 function formUrlEncode(fields: Record<string, string>): string {
@@ -95,7 +98,7 @@ async function startDeviceAuthorization(oauthHost: string, signal: AbortSignal):
 		expiresInSeconds:
 			typeof expiresIn === "number" && Number.isFinite(expiresIn) && expiresIn > 0
 				? expiresIn
-				: DEVICE_CODE_TIMEOUT_SECONDS,
+				: deviceCodeTimeoutSeconds(),
 	};
 }
 

@@ -5,6 +5,7 @@
 
 import { execSync, spawnSync } from "child_process";
 import { getShellConfig, SHELL_COMMAND_ENV_VAR } from "../utils/shell.ts";
+import { getTimeoutMs } from "./timeouts.ts";
 
 // Cache for shell command results (persists for process lifetime)
 const commandResultCache = new Map<string, string | undefined>();
@@ -159,7 +160,7 @@ function executeWithConfiguredShell(command: string): { executed: boolean; value
 			encoding: "utf-8",
 			env: transport === "env" ? { ...process.env, [SHELL_COMMAND_ENV_VAR]: command } : undefined,
 			input: commandFromStdin ? command : undefined,
-			timeout: 10000,
+			timeout: getTimeoutMs("credentialCommandMs"),
 			stdio: [commandFromStdin ? "pipe" : "ignore", "pipe", "ignore"],
 			shell: false,
 			windowsHide: true,
@@ -188,7 +189,7 @@ function executeWithDefaultShell(command: string): string | undefined {
 	try {
 		const output = execSync(command, {
 			encoding: "utf-8",
-			timeout: 10000,
+			timeout: getTimeoutMs("credentialCommandMs"),
 			stdio: ["ignore", "pipe", "ignore"],
 		});
 		return output.trim() || undefined;

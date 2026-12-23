@@ -1,4 +1,5 @@
 import { SseDecoder } from "@earendil-works/pi-ai/utils/sse";
+import { createTimeoutSignal } from "../../core/timeouts.ts";
 
 export type LlamaModelStatus = "unloaded" | "loading" | "loaded" | "downloading" | "sleeping";
 
@@ -202,8 +203,7 @@ export class LlamaClient {
 		const headers = new Headers(init.headers);
 		if (init.body !== undefined) headers.set("Content-Type", "application/json");
 		if (this.apiKey) headers.set("Authorization", `Bearer ${this.apiKey}`);
-		const timeout = AbortSignal.timeout(15_000);
-		const signal = init.signal ? AbortSignal.any([init.signal, timeout]) : timeout;
+		const signal = createTimeoutSignal("llamaRequestMs", init.signal ?? undefined);
 		const response = await this.fetchServer(path, { ...init, headers, signal });
 		let payload: unknown;
 		try {

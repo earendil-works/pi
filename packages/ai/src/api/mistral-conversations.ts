@@ -23,6 +23,7 @@ import { sanitizeSurrogates } from "../utils/sanitize-unicode.ts";
 import { SseDecoder } from "../utils/sse.ts";
 import { ToolCallArgumentsStream } from "../utils/streaming-json.ts";
 import { getSystemMessageText, renderSystemMessageUpdate } from "../utils/text.ts";
+import { getAiTimeoutMs } from "../utils/timeouts.ts";
 import { getCurrentTools, resolveTranscript } from "../utils/transcript.ts";
 import { getJsonSchemaToolParameters, resolveJsonSchemaStrictSampling } from "./constrained-sampling.ts";
 import { buildBaseOptions } from "./simple-options.ts";
@@ -300,7 +301,7 @@ async function requestMistralStream(
 	const headers = buildMistralHeaders(model, apiKey, options);
 	// The timeout covers only the wait for response headers. Long streams (e.g. extended thinking)
 	// must not be cut off by a fixed deadline; body stalls are left to the HTTP client idle timeout.
-	const timeoutMs = options?.timeoutMs ?? 60_000;
+	const timeoutMs = options?.timeoutMs ?? getAiTimeoutMs("mistralResponseHeadersMs");
 	const headerTimeoutSignal = AbortSignal.timeout(timeoutMs);
 	const combinedSignal = combineAbortSignals([options?.signal, headerTimeoutSignal]);
 	let response: Response;

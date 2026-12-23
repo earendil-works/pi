@@ -6,10 +6,8 @@ import { join } from "path";
 import { Readable } from "stream";
 import { pipeline } from "stream/promises";
 import { getBinDir, VERSION } from "../config.ts";
+import { getTimeoutMs } from "../core/timeouts.ts";
 import { fetchWithRetry } from "./management-http.ts";
-
-const NETWORK_TIMEOUT_MS = 10_000;
-const DOWNLOAD_TIMEOUT_MS = 120_000;
 
 function isOfflineModeEnabled(): boolean {
 	const value = process.env.PI_OFFLINE;
@@ -104,7 +102,7 @@ export async function getLatestVersion(repo: string): Promise<string> {
 			headers: { "User-Agent": formatUserAgent({ userAgent: "detailed", version: VERSION, client: "" }) },
 			redirect: "manual",
 		},
-		{ timeoutMs: NETWORK_TIMEOUT_MS },
+		{ timeoutMs: getTimeoutMs("networkMs") },
 	);
 
 	// Only the status and headers matter here. Discard the body so the
@@ -129,7 +127,7 @@ export async function getLatestVersion(repo: string): Promise<string> {
 
 // Download a file from URL
 async function downloadFile(url: string, dest: string): Promise<void> {
-	const response = await fetchWithRetry(url, undefined, { timeoutMs: DOWNLOAD_TIMEOUT_MS });
+	const response = await fetchWithRetry(url, undefined, { timeoutMs: getTimeoutMs("downloadMs") });
 
 	if (!response.ok) {
 		throw new Error(`Download failed with HTTP ${response.status}: ${url}`);

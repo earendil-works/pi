@@ -1,4 +1,5 @@
 import type { ExtensionAPI, ExtensionCommandContext } from "../../core/extensions/types.ts";
+import { createTimeoutSignal } from "../../core/timeouts.ts";
 import { formatBytes, LlamaClient, type LlamaModelInfo, normalizeLlamaServerUrl } from "./client.ts";
 import { findHuggingFaceToken, HuggingFaceClient } from "./huggingface.ts";
 import { llamaModelIsLoaded } from "./model-kind.ts";
@@ -45,7 +46,7 @@ export default function llamaExtension(pi: ExtensionAPI): void {
 		client: LlamaClient,
 		catalog?: LlamaModelInfo[],
 	): Promise<LlamaModelInfo[]> => {
-		const signal = AbortSignal.timeout(15_000);
+		const signal = createTimeoutSignal("llamaRequestMs");
 		const current = catalog ?? (await client.list({ signal }));
 		provider.setCatalog(current, client.serverUrl);
 		const result = await ctx.modelRegistry.refresh({

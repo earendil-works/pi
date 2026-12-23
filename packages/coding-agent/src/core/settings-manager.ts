@@ -26,6 +26,7 @@ import type {
 	TuiMode,
 	WarningSettings,
 } from "./settings-schema.ts";
+import { parseTimeoutSettings, type TimeoutName } from "./timeouts.ts";
 
 export type {
 	BranchSummarySettings,
@@ -987,6 +988,10 @@ export class SettingsManager {
 
 	getWebSocketConnectTimeoutMs(): number | undefined {
 		return parseTimeoutSetting(this.settings.websocketConnectTimeoutMs, "websocketConnectTimeoutMs");
+	}
+
+	getTimeoutSettings(): Partial<Record<TimeoutName, number>> {
+		return parseTimeoutSettings(this.settings.timeouts);
 	}
 
 	getHideThinkingBlock(): boolean {

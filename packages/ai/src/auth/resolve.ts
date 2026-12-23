@@ -1,5 +1,5 @@
 import type { ProviderEnv } from "../types.ts";
-import { operationSignal, raceWithAbortSignal } from "../utils/abort.ts";
+import { operationSignal, raceWithAbortSignal, timeoutSignal } from "../utils/abort.ts";
 import { ModelsError } from "../utils/models-error.ts";
 
 export { ModelsError, type ModelsErrorCode } from "../utils/models-error.ts";
@@ -100,7 +100,6 @@ function overlayEnvAuthContext(base: AuthContext, env: ProviderEnv): AuthContext
 }
 
 const DEFAULT_OAUTH_MINIMUM_VALIDITY_MS = 5 * 60 * 1000;
-const DEFAULT_OAUTH_REFRESH_TIMEOUT_MS = 15_000;
 
 /**
  * Refresh a stored OAuth credential under the credential-store lock and persist
@@ -137,7 +136,7 @@ export async function refreshStoredOAuthCredential(
 				if (current?.type !== "oauth") return undefined; // logged out meanwhile
 				if (!needsRefresh(current)) return undefined; // another process/request refreshed
 				try {
-					return await oauth.refresh(current, AbortSignal.timeout(DEFAULT_OAUTH_REFRESH_TIMEOUT_MS));
+					return await oauth.refresh(current, timeoutSignal("oauthRefreshMs"));
 				} catch (error) {
 					throw new ModelsError("oauth", `OAuth refresh failed for ${providerId}`, { cause: error });
 				}

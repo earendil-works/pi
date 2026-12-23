@@ -1,4 +1,4 @@
-const STDOUT_FLUSH_TIMEOUT_MS = 1000;
+import { getTimeoutMs } from "../core/timeouts.ts";
 
 /**
  * Wait until stdout has written everything queued before this call, for at most one second.
@@ -15,7 +15,7 @@ export function flushStdout(): Promise<void> {
 			if (!error) process.stdout.off("error", finish);
 			resolve();
 		};
-		const timer = setTimeout(finish, STDOUT_FLUSH_TIMEOUT_MS);
+		const timer = setTimeout(finish, getTimeoutMs("stdoutFlushMs"));
 		process.stdout.on("error", finish);
 		process.stdout.write("", finish);
 	});

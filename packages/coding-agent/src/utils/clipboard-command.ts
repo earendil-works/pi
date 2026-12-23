@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { getTimeoutMs } from "../core/timeouts.ts";
 
 /** Undefined means the command failed; an empty buffer is a successful result. */
 export function runClipboardCommand(
@@ -34,7 +35,7 @@ export function runClipboardCommand(
 			child.stdin?.destroy();
 			finish(undefined);
 		};
-		const timer = setTimeout(abort, options?.timeoutMs ?? 3000);
+		const timer = setTimeout(abort, options?.timeoutMs ?? getTimeoutMs("clipboardCommandMs"));
 		child.on("error", () => finish(undefined));
 		child.on("close", (code) => {
 			if (!settled) finish(code === 0 ? Buffer.concat(chunks, length) : undefined);

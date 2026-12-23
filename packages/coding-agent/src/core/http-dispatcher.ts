@@ -1,9 +1,9 @@
 import { EventEmitter } from "node:events";
 import * as undici from "undici";
+import { getTimeoutMs } from "./timeouts.ts";
 
 export const DEFAULT_HTTP_IDLE_TIMEOUT_MS = 300_000;
 // Node's 250ms default can terminate valid connection attempts on high-latency routes.
-const DEFAULT_AUTO_SELECT_FAMILY_ATTEMPT_TIMEOUT_MS = 2_000;
 
 export const HTTP_IDLE_TIMEOUT_CHOICES = [
 	{ label: "30 sec", timeoutMs: 30_000 },
@@ -90,7 +90,7 @@ export function configureHttpDispatcher(timeoutMs: number = DEFAULT_HTTP_IDLE_TI
 			proxyTunnel: true,
 			bodyTimeout: normalizedTimeoutMs,
 			connect: {
-				autoSelectFamilyAttemptTimeout: DEFAULT_AUTO_SELECT_FAMILY_ATTEMPT_TIMEOUT_MS,
+				autoSelectFamilyAttemptTimeout: getTimeoutMs("httpFamilyAttemptMs"),
 			},
 			headersTimeout: normalizedTimeoutMs,
 			clientFactory: createUndiciClient,

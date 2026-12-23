@@ -3,6 +3,7 @@ import { unlinkSync, writeFileSync } from "node:fs";
 import { platform, tmpdir } from "node:os";
 import { join } from "node:path";
 import { getNativeClipboard } from "@earendil-works/pi-tui";
+import { getTimeoutMs } from "../core/timeouts.ts";
 import { runClipboardCommand } from "./clipboard-command.ts";
 import { isWSL } from "./wsl.ts";
 
@@ -35,13 +36,15 @@ async function copyViaWindowsClipboard(text: string): Promise<boolean> {
 	const tmpFile = join(tmpdir(), `pi-wsl-clip-${randomUUID()}.txt`);
 	try {
 		writeFileSync(tmpFile, text, { encoding: "utf8", mode: 0o600 });
-		const winPath = (await runClipboardCommand("wslpath", ["-w", tmpFile], { timeoutMs: 1000 }))
+		const winPath = (
+			await runClipboardCommand("wslpath", ["-w", tmpFile], { timeoutMs: getTimeoutMs("clipboardListMs") })
+		)
 			?.toString("utf8")
 			.trim();
 		if (!winPath) return false;
 		const script = `Set-Clipboard -Value ([System.IO.File]::ReadAllText('${winPath.replaceAll("'", "''")}', [System.Text.Encoding]::UTF8))`;
 		const result = await runClipboardCommand("powershell.exe", ["-NoProfile", "-Command", script], {
-			timeoutMs: 5000,
+			timeoutMs: getTimeoutMs("clipboardIoMs"),
 		});
 		return result !== undefined;
 	} catch {
@@ -67,7 +70,7 @@ export async function readClipboardText(): Promise<string | null> {
 		}
 	}
 	for (const [command, args] of commands) {
-		const bytes = await runClipboardCommand(command, args, { timeoutMs: 5000 });
+		const bytes = await runClipboardCommand(command, args, { timeoutMs: getTimeoutMs("clipboardIoMs") });
 		if (bytes !== undefined) return bytes.toString("utf8") || null;
 	}
 	try {
@@ -112,7 +115,10 @@ export async function copyToClipboard(text: string): Promise<void> {
 			}
 		}
 		for (const [command, args] of commands) {
-			if ((await runClipboardCommand(command, args, { input: text, timeoutMs: 5000 })) !== undefined) {
+			if (
+				(await runClipboardCommand(command, args, { input: text, timeoutMs: getTimeoutMs("clipboardIoMs") })) !==
+				undefined
+			) {
 				copied = true;
 				break;
 			}

@@ -4,6 +4,7 @@
 
 ### Added
 
+- Added configurable timeout overrides for OAuth requests, callbacks, refresh, device-code expiry, OpenRouter models, Mistral response headers, and Codex WebSocket connects through `PI_TIMEOUT_*` environment variables and `configureTimeoutOverrides()` / `getAiTimeoutMs()` in `@earendil-works/pi-ai/utils/timeouts`
 - Added `@earendil-works/pi-ai/providers/preferred` with `PREFERRED_PROVIDER_IDS`, `isPreferredProvider()` and `compareProviders()` to show preferred providers first, then the rest by name, without loading the model catalog.
 - Added optional `verificationUriComplete` to the `device_code` login event (`AuthEvent`): the verification address with the code filled in, for a link or a QR code. The Radius login sets it
 

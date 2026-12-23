@@ -7,9 +7,9 @@ import { spawn } from "node:child_process";
 import { constants as osConstants } from "node:os";
 import { StringDecoder } from "node:string_decoder";
 import { waitForChildProcess } from "../utils/child-process.ts";
+import { getTimeoutMs } from "./timeouts.ts";
 
 const DEFAULT_EXEC_MAX_BUFFER = Math.min(256 * 1024 * 1024, bufferConstants.MAX_STRING_LENGTH);
-const FORCE_KILL_DELAY_MS = 5000;
 
 /**
  * Options for executing shell commands.
@@ -84,7 +84,7 @@ export async function execCommand(
 			if (proc.exitCode === null && proc.signalCode === null) {
 				proc.kill("SIGKILL");
 			}
-		}, FORCE_KILL_DELAY_MS);
+		}, getTimeoutMs("execForceKillMs"));
 	};
 
 	if (options?.signal) {

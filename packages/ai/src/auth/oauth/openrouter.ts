@@ -12,14 +12,13 @@
  */
 
 import { getProviderEnvValue } from "../../utils/provider-env.ts";
+import { getAiTimeoutMs } from "../../utils/timeouts.ts";
 import type { OAuthAuth, OAuthCredential, ProviderAuthInteraction } from "../types.ts";
 import { startOAuthCallbackServer, waitForCallbackOrManualInput } from "./callback-server.ts";
 import { generatePKCE } from "./pkce.ts";
 
 const AUTHORIZE_URL = "https://openrouter.ai/auth";
 const TOKEN_URL = "https://openrouter.ai/api/v1/auth/keys";
-const LOGIN_TIMEOUT_MS = 5 * 60 * 1000;
-const TOKEN_EXCHANGE_TIMEOUT_MS = 30_000;
 
 function getCallbackHost(): string {
 	return getProviderEnvValue("PI_OAUTH_CALLBACK_HOST") || "127.0.0.1";
@@ -66,7 +65,7 @@ async function exchangeAuthorizationCode(
 	signal.addEventListener("abort", onAbort, { once: true });
 	const timeout = setTimeout(
 		() => controller.abort(new Error("OpenRouter OAuth token exchange timed out")),
-		TOKEN_EXCHANGE_TIMEOUT_MS,
+		getAiTimeoutMs("oauthRequestMs"),
 	);
 
 	let response: Response;
@@ -120,7 +119,7 @@ async function loginOpenRouter(interaction: ProviderAuthInteraction): Promise<OA
 		path: `/oauth/callback/${crypto.randomUUID()}`,
 		complete: (code) => exchangeAuthorizationCode(code, verifier, interaction.signal),
 		signal: interaction.signal,
-		timeoutMs: LOGIN_TIMEOUT_MS,
+		timeoutMs: getAiTimeoutMs("oauthOpenRouterCallbackMs"),
 	});
 
 	try {

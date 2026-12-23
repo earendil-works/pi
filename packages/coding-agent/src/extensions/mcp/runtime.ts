@@ -40,6 +40,7 @@ import {
 } from "@earendil-works/pi-mcp/oauth";
 import { VERSION } from "../../config.ts";
 import { resolveConfigValueOrThrow, resolveHeadersOrThrow } from "../../core/resolve-config-value.ts";
+import { getTimeoutMs } from "../../core/timeouts.ts";
 import { sliceTail } from "../../core/tools/truncate.ts";
 import type { McpServerEntry } from "./config.ts";
 import type { McpServerLog } from "./log.ts";
@@ -51,7 +52,6 @@ export { McpSignInCancelledError } from "@earendil-works/pi-mcp/oauth";
 export { McpServerLog } from "./log.ts";
 export { McpOAuthCredentialStore, signInMcpServer } from "./oauth.ts";
 
-const DEFAULT_TIMEOUT_SECONDS = 60;
 const STDERR_TAIL_CHARS = 2_000;
 /** Delays between attempts to connect to an HTTP server that failed with a transient error. */
 const CONNECT_RETRY_DELAYS_MS = [250, 1_000];
@@ -65,7 +65,6 @@ const LISTEN_RETRY_DELAYS_MS = [1_000, 5_000, 30_000];
  * Bounds `server/discover` of a stdio server started again after it rejected `initialize`. It already
  * answered once; a legacy server that ignores the request must not hold up the error.
  */
-const RESTART_CONNECT_TIMEOUT_MS = 10_000;
 
 /**
  * `disconnected`: the connection dropped (for example the stdio server exited); the next call
@@ -225,7 +224,7 @@ export class McpServerConnection implements McpToolCaller, McpResourceServer {
 	}
 
 	get timeoutMs(): number {
-		return (this.entry.config.timeout ?? DEFAULT_TIMEOUT_SECONDS) * 1000;
+		return this.entry.config.timeout !== undefined ? this.entry.config.timeout * 1000 : getTimeoutMs("mcpRequestMs");
 	}
 
 	/** Server URL when the server authenticates with OAuth. */
@@ -365,7 +364,7 @@ export class McpServerConnection implements McpToolCaller, McpResourceServer {
 		for (let attempt = 0; ; ) {
 			this.stderrTail = undefined;
 			try {
-				return await this.connectOnce(protocol, rejected ? RESTART_CONNECT_TIMEOUT_MS : undefined);
+				return await this.connectOnce(protocol, rejected ? getTimeoutMs("mcpRestartConnectMs") : undefined);
 			} catch (error) {
 				// A stdio server that only speaks the stateless revision may exit after rejecting `initialize`
 				// (rmcp servers do), or refuse it on that process; start it once more with that revision.

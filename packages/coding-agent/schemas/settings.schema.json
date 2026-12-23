@@ -723,6 +723,291 @@
       ],
       "description": "WebSocket connect or open handshake timeout in milliseconds; 0 or \"disabled\" disables it."
     },
+    "timeouts": {
+      "type": "object",
+      "properties": {
+        "oauthRequestMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "Timeout in milliseconds for OAuth token and device-flow HTTP requests.",
+          "default": 30000
+        },
+        "oauthCopilotRequestMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "Timeout in milliseconds for GitHub Copilot OAuth requests and retry budgets.",
+          "default": 5000
+        },
+        "oauthDeviceCodeMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "How long a device-code sign-in stays valid, in milliseconds.",
+          "default": 900000
+        },
+        "oauthGoogleCallbackMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "How long the Google AI Ultra browser sign-in waits for its callback, in milliseconds.",
+          "default": 600000
+        },
+        "oauthOpenRouterCallbackMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "How long the OpenRouter browser sign-in waits for its callback, in milliseconds.",
+          "default": 300000
+        },
+        "oauthRefreshMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "Timeout in milliseconds for refreshing an OAuth credential.",
+          "default": 15000
+        },
+        "openrouterModelsMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "Timeout in milliseconds for the OpenRouter user-model list request.",
+          "default": 15000
+        },
+        "mistralResponseHeadersMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "Fallback timeout in milliseconds for Mistral response headers when no request timeout is set.",
+          "default": 60000
+        },
+        "codexWebsocketConnectMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "Default OpenAI Codex WebSocket connect timeout in milliseconds.",
+          "default": 15000
+        },
+        "credentialCommandMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "Timeout in milliseconds for `!command` values in auth.json and provider config.",
+          "default": 10000
+        },
+        "modelOperationMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "Timeout in milliseconds for model runtime creation, credential resolution, and model catalog refreshes.",
+          "default": 15000
+        },
+        "modelCatalogDiscoveryMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "Timeout in milliseconds for discovering a provider's model catalog during model resolution.",
+          "default": 5000
+        },
+        "remoteCatalogAttemptMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "Timeout in milliseconds for one pi.dev model catalog request attempt.",
+          "default": 4000
+        },
+        "httpFamilyAttemptMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "Per-address connection attempt timeout in milliseconds for happy-eyeballs selection.",
+          "default": 2000
+        },
+        "networkMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "Timeout in milliseconds for package-manager commands, tool metadata requests, and the version check.",
+          "default": 10000
+        },
+        "downloadMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "Timeout in milliseconds for downloading external tool binaries.",
+          "default": 120000
+        },
+        "mcpLoginMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "Default timeout in milliseconds for `pi mcp login`.",
+          "default": 300000
+        },
+        "mcpRequestMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "Default timeout in milliseconds for MCP requests when a server sets no timeout.",
+          "default": 60000
+        },
+        "mcpRestartConnectMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "Timeout in milliseconds for reconnecting to an MCP server after a restart.",
+          "default": 10000
+        },
+        "mcpStartupWaitMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "How long in milliseconds the first prompt waits for MCP servers with direct tools.",
+          "default": 10000
+        },
+        "mcpOauthLockStaleMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "Age in milliseconds after which an MCP OAuth refresh lock is treated as stale.",
+          "default": 20000
+        },
+        "mcpOauthLockWaitMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "How long in milliseconds to wait for another process's MCP OAuth refresh lock.",
+          "default": 25000
+        },
+        "llamaRequestMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "Timeout in milliseconds for llama.cpp and Hugging Face requests.",
+          "default": 15000
+        },
+        "terminalQueryMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "Timeout in milliseconds for terminal color queries.",
+          "default": 100
+        },
+        "terminalLostExitMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "How long in milliseconds session cleanup may run after the terminal is lost.",
+          "default": 5000
+        },
+        "inputDrainMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "How long in milliseconds Pi drains pending terminal input before exiting.",
+          "default": 1000
+        },
+        "tmuxProbeMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "Timeout in milliseconds for probing tmux keyboard options.",
+          "default": 2000
+        },
+        "stdoutFlushMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "Timeout in milliseconds for flushing stdout before exit.",
+          "default": 1000
+        },
+        "clipboardCommandMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "Default timeout in milliseconds for clipboard helper commands.",
+          "default": 3000
+        },
+        "clipboardListMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "Timeout in milliseconds for listing clipboard formats.",
+          "default": 1000
+        },
+        "clipboardIoMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "Timeout in milliseconds for reading or writing the clipboard.",
+          "default": 5000
+        },
+        "shellProbeMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "Timeout in milliseconds for shell and executable probes.",
+          "default": 5000
+        },
+        "processKillWaitMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "Timeout in milliseconds for the Windows taskkill helper.",
+          "default": 2000
+        },
+        "codemodeWorkerWaitMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "How long a codemode script waits for a free worker, in milliseconds.",
+          "default": 60000
+        },
+        "codemodePendingWaitMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "How long a codemode call waits for a pending tool namespace, in milliseconds.",
+          "default": 60000
+        },
+        "execForceKillMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "Delay in milliseconds before SIGKILL after a terminated child does not exit.",
+          "default": 5000
+        },
+        "childStdioGraceMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "Idle grace period in milliseconds for child stdout/stderr pipes after exit.",
+          "default": 100
+        },
+        "rpcStopWaitMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "How long RPC client shutdown waits before killing the process, in milliseconds.",
+          "default": 1000
+        },
+        "rpcRequestMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "Timeout in milliseconds for an RPC response.",
+          "default": 30000
+        },
+        "rpcWaitMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647,
+          "description": "Default timeout in milliseconds for RPC client waits and event collection.",
+          "default": 60000
+        }
+      }
+    },
     "tuiMode": {
       "anyOf": [
         {

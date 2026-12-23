@@ -2,6 +2,7 @@ import { accessSync, constants } from "node:fs";
 import { delimiter, join, win32 } from "node:path";
 import { spawn, spawnSync } from "child_process";
 import { getBinDir } from "../config.ts";
+import { getTimeoutMs } from "../core/timeouts.ts";
 
 export interface ShellConfig {
 	shell: string;
@@ -73,7 +74,7 @@ function findExecutableOnPath(executable: string): string | null {
 		try {
 			const result = spawnSync("where", [executable], {
 				encoding: "utf-8",
-				timeout: 5000,
+				timeout: getTimeoutMs("shellProbeMs"),
 				windowsHide: true,
 			});
 			if (result.status === 0 && result.stdout) {
@@ -90,7 +91,7 @@ function findExecutableOnPath(executable: string): string | null {
 
 	// Unix: Use 'which' and trust its output (handles Termux and special filesystems)
 	try {
-		const result = spawnSync("which", [executable], { encoding: "utf-8", timeout: 5000 });
+		const result = spawnSync("which", [executable], { encoding: "utf-8", timeout: getTimeoutMs("shellProbeMs") });
 		if (result.status === 0 && result.stdout) {
 			const firstMatch = result.stdout.trim().split(/\r?\n/)[0];
 			if (firstMatch) {
@@ -117,7 +118,11 @@ const GIT_FOR_WINDOWS_SHELL_SUFFIX = win32.join("usr", "bin", "sh.exe");
 function findGitBashOfGitOnPath(): string | null {
 	const git = findExecutableOnPath("git.exe");
 	if (!git) return null;
-	const result = spawnSync(git, ["var", "GIT_SHELL_PATH"], { encoding: "utf-8", timeout: 5000, windowsHide: true });
+	const result = spawnSync(git, ["var", "GIT_SHELL_PATH"], {
+		encoding: "utf-8",
+		timeout: getTimeoutMs("shellProbeMs"),
+		windowsHide: true,
+	});
 	if (result.status !== 0) return null;
 	const gitShell = win32.normalize(result.stdout.trim());
 	if (!gitShell.toLowerCase().endsWith(`\\${GIT_FOR_WINDOWS_SHELL_SUFFIX}`)) return null;
@@ -290,7 +295,7 @@ export function killTrackedDetachedChildren(): void {
 		const pidArgs = [...trackedDetachedChildPids].flatMap((pid) => ["/PID", String(pid)]);
 		spawnSync(getTaskkillPath(), ["/F", "/T", ...pidArgs], {
 			stdio: "ignore",
-			timeout: 2000,
+			timeout: getTimeoutMs("processKillWaitMs"),
 			windowsHide: true,
 		});
 	} else {

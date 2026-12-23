@@ -4,6 +4,7 @@
 
 import { GITHUB_COPILOT_MODELS } from "../../providers/github-copilot.models.ts";
 import { sleep } from "../../utils/sleep.ts";
+import { getAiTimeoutMs, timeoutSignal } from "../../utils/timeouts.ts";
 import type { OAuthAuth, OAuthCredential, ProviderAuthInteraction } from "../types.ts";
 import { pollOAuthDeviceCodeFlow } from "./device-code.ts";
 import { trustedHttpUrl } from "./trusted-url.ts";
@@ -153,7 +154,7 @@ async function fetchWithRateLimitRetry(
 	for (let retry = 0; ; retry++) {
 		const response = await fetch(url, {
 			...init,
-			signal: AbortSignal.any([requestSignal, AbortSignal.timeout(5000)]),
+			signal: timeoutSignal("oauthCopilotRequestMs", requestSignal),
 		});
 		if (response.status !== 429 || retry === retryPolicy.maxRetries) return response;
 
@@ -397,7 +398,7 @@ async function enableGitHubCopilotModel(
 				body: JSON.stringify({ state: "enabled" }),
 			},
 			signal,
-			{ maxRetries: 2, maxElapsedMs: 5000 },
+			{ maxRetries: 2, maxElapsedMs: getAiTimeoutMs("oauthCopilotRequestMs") },
 		);
 	} catch (error) {
 		if (signal.aborted) throw error;
@@ -467,7 +468,7 @@ async function loginGitHubCopilot(interaction: ProviderAuthInteraction): Promise
 		interaction.signal,
 		{
 			maxRetries: 2,
-			maxElapsedMs: 5000,
+			maxElapsedMs: getAiTimeoutMs("oauthCopilotRequestMs"),
 		},
 	);
 	let enabledModelIds: string[] = [];

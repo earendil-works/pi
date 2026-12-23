@@ -34,11 +34,8 @@ import lockfile from "proper-lockfile";
 import { APP_NAME, getAgentDir } from "../../config.ts";
 import { type AuthStorageBackend, FileAuthStorageBackend } from "../../core/auth-storage.ts";
 import { isClientMetadataDocumentCallback } from "../../core/mcp-servers.ts";
+import { getTimeoutMs } from "../../core/timeouts.ts";
 
-/** A refresh lock that its holder stopped renewing (the process was killed) is taken over after this. */
-const REFRESH_LOCK_STALE_MS = 20_000;
-/** How long to wait for another process's refresh: longer than a stale lock lives. */
-const REFRESH_LOCK_WAIT_MS = 25_000;
 const REFRESH_LOCK_RETRY_MS = 100;
 
 type StoredStates = Record<string, McpOAuthState>;
@@ -105,9 +102,9 @@ export class McpOAuthCredentialStore {
 		const release = await lockfile
 			.lock(join(this.lockDir, `mcp-auth-refresh-${hash}`), {
 				realpath: false,
-				stale: REFRESH_LOCK_STALE_MS,
+				stale: getTimeoutMs("mcpOauthLockStaleMs"),
 				retries: {
-					retries: REFRESH_LOCK_WAIT_MS / REFRESH_LOCK_RETRY_MS,
+					retries: Math.max(1, Math.floor(getTimeoutMs("mcpOauthLockWaitMs") / REFRESH_LOCK_RETRY_MS)),
 					factor: 1,
 					minTimeout: REFRESH_LOCK_RETRY_MS,
 					maxTimeout: REFRESH_LOCK_RETRY_MS,

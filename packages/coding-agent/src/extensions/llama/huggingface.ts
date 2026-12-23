@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { createTimeoutSignal } from "../../core/timeouts.ts";
 
 const DEFAULT_HUGGING_FACE_URL = "https://huggingface.co";
 const QUANTIZATION_PATTERN =
@@ -72,10 +73,9 @@ export class HuggingFaceClient {
 	private async request(path: string, signal?: AbortSignal): Promise<unknown> {
 		const headers = new Headers();
 		if (this.token) headers.set("Authorization", `Bearer ${this.token}`);
-		const timeout = AbortSignal.timeout(15_000);
 		const response = await fetch(`${this.baseUrl}${path}`, {
 			headers,
-			signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+			signal: createTimeoutSignal("llamaRequestMs", signal),
 		});
 		let payload: unknown;
 		try {

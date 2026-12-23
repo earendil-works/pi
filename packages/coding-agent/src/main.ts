@@ -64,6 +64,7 @@ import {
 import { assertValidSessionId, SessionManager } from "./core/session-manager.ts";
 import { collectSettingsDiagnostics, deduplicateDiagnostics } from "./core/settings-diagnostics.ts";
 import { SettingsManager } from "./core/settings-manager.ts";
+import { applySettingsTimeouts, createTimeoutSignal, getTimeoutMs } from "./core/timeouts.ts";
 import { printTimings, resetTimings, time } from "./core/timings.ts";
 import { hasTrustRequiringProjectResources, ProjectTrustStore } from "./core/trust-manager.ts";
 import { builtInExtensions } from "./extensions/index.ts";
@@ -133,8 +134,12 @@ async function runAuthLoginCommand(args: string[]): Promise<number> {
 	const agentDir = getAgentDir();
 	const settingsManager = SettingsManager.create(cwd, agentDir, { projectTrusted: false });
 	applyHttpProxySettings(settingsManager.getGlobalSettings().httpProxy);
+	applySettingsTimeouts(settingsManager);
 	configureHttpDispatcher(settingsManager.getHttpIdleTimeoutMs());
-	const modelRuntime = await ModelRuntime.create({ allowModelNetwork: false, signal: AbortSignal.timeout(15_000) });
+	const modelRuntime = await ModelRuntime.create({
+		allowModelNetwork: false,
+		signal: createTimeoutSignal("modelOperationMs"),
+	});
 
 	const controller = new AbortController();
 	const interrupt = () => controller.abort();
@@ -154,7 +159,9 @@ async function runAuthLoginCommand(args: string[]): Promise<number> {
 }
 
 async function runAuthLogoutCommand(args: string[]): Promise<number> {
-	const signal = AbortSignal.timeout(15_000);
+	const settingsManager = SettingsManager.create(process.cwd(), getAgentDir(), { projectTrusted: false });
+	applySettingsTimeouts(settingsManager);
+	const signal = createTimeoutSignal("modelOperationMs");
 	const modelRuntime = await ModelRuntime.create({ allowModelNetwork: false, signal });
 	return runAuthLogout(args, {
 		modelRuntime,
@@ -202,7 +209,9 @@ async function runAuthCommand(args: string[]): Promise<boolean> {
 			throw new AuthCommandError(parsed.diagnostics.map((diagnostic) => diagnostic.message).join("\n"));
 		}
 		if (command.kind !== "check") {
-			const signal = AbortSignal.timeout(15_000);
+			const settingsManager = SettingsManager.create(process.cwd(), getAgentDir(), { projectTrusted: false });
+			applySettingsTimeouts(settingsManager);
+			const signal = createTimeoutSignal("modelOperationMs");
 			const modelRuntime = await ModelRuntime.create({ allowModelNetwork: false, signal });
 			const credential = await resolveCredentialForPrint(
 				parsed,
@@ -726,6 +735,7 @@ export async function main(cliArgs: string[], options?: MainOptions) {
 
 	const startupSettingsManager = SettingsManager.create(cwd, agentDir);
 	const startupSettingsDiagnostics = collectSettingsDiagnostics(startupSettingsManager);
+	applySettingsTimeouts(startupSettingsManager);
 
 	// Experimental first-time setup: analytics opt-in.
 	// Runs before any runtime services are created so the chosen settings apply everywhere.
@@ -824,11 +834,12 @@ export async function main(cliArgs: string[], options?: MainOptions) {
 			? false
 			: (cachedProjectTrust ?? parsed.projectTrustOverride ?? trustStore.get(cwd) ?? !hasTrustRequiringResources);
 		const runtimeSettingsManager = SettingsManager.create(cwd, agentDir, { projectTrusted });
+		applySettingsTimeouts(runtimeSettingsManager);
 		const services = await createAgentSessionServices({
 			cwd,
 			agentDir,
 			settingsManager: runtimeSettingsManager,
-			modelRuntimeSignal: AbortSignal.timeout(15_000),
+			modelRuntimeSignal: createTimeoutSignal("modelOperationMs"),
 			extensionFlagValues: parsed.unknownFlags,
 			resourceLoaderReloadOptions: shouldResolveProjectTrust
 				? {
@@ -891,7 +902,7 @@ export async function main(cliArgs: string[], options?: MainOptions) {
 		const { scopedModels, diagnostics: modelScopeDiagnostics } =
 			modelPatterns && modelPatterns.length > 0
 				? await resolveModelScopeWithDiagnostics(modelPatterns, modelRuntime, {
-						signal: AbortSignal.timeout(15_000),
+						signal: createTimeoutSignal("modelOperationMs"),
 					})
 				: { scopedModels: [], diagnostics: [] };
 		// Returned as diagnostics instead of printed: this factory runs again on /new, /resume and /fork,
@@ -937,7 +948,7 @@ export async function main(cliArgs: string[], options?: MainOptions) {
 				printHelp(flags);
 			} else {
 				const pattern = typeof parsed.listModels === "string" ? parsed.listModels : undefined;
-				await listModels(modelRuntime, pattern, AbortSignal.timeout(15_000));
+				await listModels(modelRuntime, pattern, createTimeoutSignal("modelOperationMs"));
 			}
 			process.exit(0);
 		}
@@ -1034,7 +1045,7 @@ export async function main(cliArgs: string[], options?: MainOptions) {
 	// RPC refreshes catalogs here in the background; interactive mode starts its refresh after TUI initialization.
 	if (!offlineMode && appMode === "rpc") {
 		const controller = new AbortController();
-		const timeout = setTimeout(() => controller.abort(), 15_000);
+		const timeout = setTimeout(() => controller.abort(), getTimeoutMs("modelOperationMs"));
 		void modelRuntime
 			.refresh({ signal: controller.signal })
 			.catch(() => {})

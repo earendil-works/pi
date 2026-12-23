@@ -139,6 +139,66 @@ See [Themes](themes.md) and [Terminal Setup](terminal-setup.md) for format and p
 
 Keep `retry.provider.maxRetries` at `0` unless provider-level retries are required. Provider retries can delay Pi from handling quota and usage-limit errors itself.
 
+## Timeouts
+
+<a id="timeouts"></a>
+
+The `timeouts` object sets per-operation timeouts in milliseconds. Values must be positive integers and are clamped to Node's maximum timer delay (`2147483647`). For each key, `PI_TIMEOUT_<NAME>` (the key in upper snake case, for example `PI_TIMEOUT_CREDENTIAL_COMMAND_MS`) takes precedence over `settings.json`, which takes precedence over the default. Invalid environment values are ignored; invalid settings values are reported when Pi loads them. The top-level `httpIdleTimeoutMs` and `websocketConnectTimeoutMs` settings keep their own validation and defaults.
+
+| Setting | Environment variable | Default (ms) | Description |
+|---|---|---|---|
+| `timeouts.oauthRequestMs` | `PI_TIMEOUT_OAUTH_REQUEST_MS` | `30000` | OAuth token and device-flow HTTP requests. |
+| `timeouts.oauthCopilotRequestMs` | `PI_TIMEOUT_OAUTH_COPILOT_REQUEST_MS` | `5000` | GitHub Copilot OAuth requests and retry budgets. |
+| `timeouts.oauthDeviceCodeMs` | `PI_TIMEOUT_OAUTH_DEVICE_CODE_MS` | `900000` | How long a device-code sign-in stays valid. |
+| `timeouts.oauthGoogleCallbackMs` | `PI_TIMEOUT_OAUTH_GOOGLE_CALLBACK_MS` | `600000` | How long the Google AI Ultra browser sign-in waits for its callback. |
+| `timeouts.oauthOpenRouterCallbackMs` | `PI_TIMEOUT_OAUTH_OPEN_ROUTER_CALLBACK_MS` | `300000` | How long the OpenRouter browser sign-in waits for its callback. |
+| `timeouts.oauthRefreshMs` | `PI_TIMEOUT_OAUTH_REFRESH_MS` | `15000` | Refreshing an OAuth credential. |
+| `timeouts.openrouterModelsMs` | `PI_TIMEOUT_OPENROUTER_MODELS_MS` | `15000` | The OpenRouter user-model list request. |
+| `timeouts.mistralResponseHeadersMs` | `PI_TIMEOUT_MISTRAL_RESPONSE_HEADERS_MS` | `60000` | Fallback Mistral response-header timeout when no request timeout is set. |
+| `timeouts.codexWebsocketConnectMs` | `PI_TIMEOUT_CODEX_WEBSOCKET_CONNECT_MS` | `15000` | Default OpenAI Codex WebSocket connect timeout. |
+| `timeouts.credentialCommandMs` | `PI_TIMEOUT_CREDENTIAL_COMMAND_MS` | `10000` | `!command` values in `auth.json` and provider config. |
+| `timeouts.modelOperationMs` | `PI_TIMEOUT_MODEL_OPERATION_MS` | `15000` | Model runtime creation, credential resolution, and model catalog refreshes. |
+| `timeouts.modelCatalogDiscoveryMs` | `PI_TIMEOUT_MODEL_CATALOG_DISCOVERY_MS` | `5000` | Discovering a provider's catalog during model resolution. |
+| `timeouts.remoteCatalogAttemptMs` | `PI_TIMEOUT_REMOTE_CATALOG_ATTEMPT_MS` | `4000` | One pi.dev model catalog request attempt. |
+| `timeouts.httpFamilyAttemptMs` | `PI_TIMEOUT_HTTP_FAMILY_ATTEMPT_MS` | `2000` | Per-address connection attempt for happy-eyeballs selection. |
+| `timeouts.networkMs` | `PI_TIMEOUT_NETWORK_MS` | `10000` | Package-manager commands, tool metadata requests, and the version check. |
+| `timeouts.downloadMs` | `PI_TIMEOUT_DOWNLOAD_MS` | `120000` | Downloads of external tool binaries. |
+| `timeouts.mcpLoginMs` | `PI_TIMEOUT_MCP_LOGIN_MS` | `300000` | Default `pi mcp login` timeout. |
+| `timeouts.mcpRequestMs` | `PI_TIMEOUT_MCP_REQUEST_MS` | `60000` | MCP requests when a server sets no timeout. |
+| `timeouts.mcpRestartConnectMs` | `PI_TIMEOUT_MCP_RESTART_CONNECT_MS` | `10000` | Reconnecting to an MCP server after a restart. |
+| `timeouts.mcpStartupWaitMs` | `PI_TIMEOUT_MCP_STARTUP_WAIT_MS` | `10000` | How long the first prompt waits for MCP servers with direct tools. |
+| `timeouts.mcpOauthLockStaleMs` | `PI_TIMEOUT_MCP_OAUTH_LOCK_STALE_MS` | `20000` | Age after which an MCP OAuth refresh lock is stale. |
+| `timeouts.mcpOauthLockWaitMs` | `PI_TIMEOUT_MCP_OAUTH_LOCK_WAIT_MS` | `25000` | How long to wait for another process's MCP OAuth refresh lock. |
+| `timeouts.llamaRequestMs` | `PI_TIMEOUT_LLAMA_REQUEST_MS` | `15000` | llama.cpp and Hugging Face requests. |
+| `timeouts.terminalQueryMs` | `PI_TIMEOUT_TERMINAL_QUERY_MS` | `100` | Terminal color queries. |
+| `timeouts.terminalLostExitMs` | `PI_TIMEOUT_TERMINAL_LOST_EXIT_MS` | `5000` | How long session cleanup may run after the terminal is lost. |
+| `timeouts.inputDrainMs` | `PI_TIMEOUT_INPUT_DRAIN_MS` | `1000` | How long Pi drains pending terminal input before exiting. |
+| `timeouts.tmuxProbeMs` | `PI_TIMEOUT_TMUX_PROBE_MS` | `2000` | Probing tmux keyboard options. |
+| `timeouts.stdoutFlushMs` | `PI_TIMEOUT_STDOUT_FLUSH_MS` | `1000` | Flushing stdout before exit. |
+| `timeouts.clipboardCommandMs` | `PI_TIMEOUT_CLIPBOARD_COMMAND_MS` | `3000` | Default clipboard helper commands. |
+| `timeouts.clipboardListMs` | `PI_TIMEOUT_CLIPBOARD_LIST_MS` | `1000` | Listing clipboard formats. |
+| `timeouts.clipboardIoMs` | `PI_TIMEOUT_CLIPBOARD_IO_MS` | `5000` | Reading or writing the clipboard. |
+| `timeouts.shellProbeMs` | `PI_TIMEOUT_SHELL_PROBE_MS` | `5000` | Shell and executable probes. |
+| `timeouts.processKillWaitMs` | `PI_TIMEOUT_PROCESS_KILL_WAIT_MS` | `2000` | The Windows taskkill helper. |
+| `timeouts.codemodeWorkerWaitMs` | `PI_TIMEOUT_CODEMODE_WORKER_WAIT_MS` | `60000` | How long a codemode script waits for a free worker. |
+| `timeouts.codemodePendingWaitMs` | `PI_TIMEOUT_CODEMODE_PENDING_WAIT_MS` | `60000` | How long a codemode call waits for a pending tool namespace. |
+| `timeouts.execForceKillMs` | `PI_TIMEOUT_EXEC_FORCE_KILL_MS` | `5000` | Delay before SIGKILL after a terminated child does not exit. |
+| `timeouts.childStdioGraceMs` | `PI_TIMEOUT_CHILD_STDIO_GRACE_MS` | `100` | Idle grace period for child stdout/stderr pipes after exit. |
+| `timeouts.rpcStopWaitMs` | `PI_TIMEOUT_RPC_STOP_WAIT_MS` | `1000` | How long RPC client shutdown waits before killing the process. |
+| `timeouts.rpcRequestMs` | `PI_TIMEOUT_RPC_REQUEST_MS` | `30000` | Timeout for an RPC response. |
+| `timeouts.rpcWaitMs` | `PI_TIMEOUT_RPC_WAIT_MS` | `60000` | Default timeout for RPC client waits and event collection. |
+
+For example, to give slow credential commands more time on startup:
+
+```json
+{
+  "timeouts": {
+    "credentialCommandMs": 60000,
+    "modelOperationMs": 60000
+  }
+}
+```
+
 ## Shell
 
 | Setting | Type | Default | Description |

@@ -13,6 +13,7 @@
  * user must sign in again.
  */
 
+import { timeoutSignal } from "../../utils/timeouts.ts";
 import type { OAuthAuth, OAuthCredential, ProviderAuthInteraction } from "../types.ts";
 import { pollOAuthDeviceCodeFlow } from "./device-code.ts";
 import { trustedHttpUrl } from "./trusted-url.ts";
@@ -24,7 +25,6 @@ const DEVICE_AUTHORIZATION_URL = `${AUTH_HOST}/oidc/device/authorization/`;
 const DEVICE_TOKEN_URL = `${AUTH_HOST}/oidc/device/token/`;
 const API_KEY_MINT_URL = "https://api.meta.ai/muse-code/key";
 const API_KEY_LIFETIME_MS = 24 * 60 * 60 * 1000;
-const REQUEST_TIMEOUT_MS = 30 * 1000;
 
 type DeviceAuthorization = {
 	deviceCode: string;
@@ -35,7 +35,7 @@ type DeviceAuthorization = {
 };
 
 function requestSignal(signal: AbortSignal): AbortSignal {
-	return AbortSignal.any([AbortSignal.timeout(REQUEST_TIMEOUT_MS), signal]);
+	return timeoutSignal("oauthRequestMs", signal);
 }
 
 async function readJson(response: Response): Promise<Record<string, unknown> | null> {

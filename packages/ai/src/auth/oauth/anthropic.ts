@@ -6,6 +6,7 @@
  */
 
 import { getProviderEnvValue } from "../../utils/provider-env.ts";
+import { timeoutSignal } from "../../utils/timeouts.ts";
 import type { OAuthAuth, OAuthCredential, ProviderAuthInteraction } from "../types.ts";
 import { startOAuthCallbackServer, waitForCallbackOrManualInput } from "./callback-server.ts";
 import { generatePKCE } from "./pkce.ts";
@@ -81,7 +82,7 @@ async function postJson(url: string, body: Record<string, string | number>, sign
 			Accept: "application/json",
 		},
 		body: JSON.stringify(body),
-		signal: AbortSignal.any([signal, AbortSignal.timeout(30_000)]),
+		signal: timeoutSignal("oauthRequestMs", signal),
 	});
 
 	const responseBody = await response.text();

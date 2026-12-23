@@ -4,6 +4,7 @@ import { readFileSync, unlinkSync } from "fs";
 import { tmpdir } from "os";
 import { join } from "path";
 
+import { getTimeoutMs } from "../core/timeouts.ts";
 import { runClipboardCommand } from "./clipboard-command.ts";
 import { detectSupportedImageMimeType } from "./mime.ts";
 import { loadPhoton } from "./photon.ts";
@@ -15,9 +16,6 @@ export type ClipboardImage = {
 };
 
 const SUPPORTED_IMAGE_MIME_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"] as const;
-
-const DEFAULT_LIST_TIMEOUT_MS = 1000;
-const DEFAULT_POWERSHELL_TIMEOUT_MS = 5000;
 
 export function isWaylandSession(env: NodeJS.ProcessEnv = process.env): boolean {
 	return Boolean(env.WAYLAND_DISPLAY) || env.XDG_SESSION_TYPE === "wayland";
@@ -89,7 +87,7 @@ async function convertToPng(bytes: Uint8Array): Promise<Uint8Array | null> {
 // Undefined means the backend failed; null means it has no image. An empty
 // Wayland clipboard must not fall through to stale X11 clipboard contents.
 async function readClipboardImageViaWlPaste(): Promise<ClipboardImage | null | undefined> {
-	const list = await runClipboardCommand("wl-paste", ["--list-types"], { timeoutMs: DEFAULT_LIST_TIMEOUT_MS });
+	const list = await runClipboardCommand("wl-paste", ["--list-types"], { timeoutMs: getTimeoutMs("clipboardListMs") });
 	if (list === undefined) return undefined;
 
 	const types = list
@@ -120,7 +118,7 @@ async function readClipboardImageViaPowerShell(): Promise<ClipboardImage | null>
 
 	try {
 		const winPathResult = await runClipboardCommand("wslpath", ["-w", tmpFile], {
-			timeoutMs: DEFAULT_LIST_TIMEOUT_MS,
+			timeoutMs: getTimeoutMs("clipboardListMs"),
 		});
 		if (winPathResult === undefined) {
 			return null;
@@ -141,7 +139,7 @@ async function readClipboardImageViaPowerShell(): Promise<ClipboardImage | null>
 		].join("; ");
 
 		const result = await runClipboardCommand("powershell.exe", ["-NoProfile", "-Command", psScript], {
-			timeoutMs: DEFAULT_POWERSHELL_TIMEOUT_MS,
+			timeoutMs: getTimeoutMs("clipboardIoMs"),
 		});
 		if (result === undefined) {
 			return null;
@@ -171,7 +169,7 @@ async function readClipboardImageViaPowerShell(): Promise<ClipboardImage | null>
 
 async function readClipboardImageViaXclip(): Promise<ClipboardImage | null | undefined> {
 	const targets = await runClipboardCommand("xclip", ["-selection", "clipboard", "-t", "TARGETS", "-o"], {
-		timeoutMs: DEFAULT_LIST_TIMEOUT_MS,
+		timeoutMs: getTimeoutMs("clipboardListMs"),
 	});
 
 	if (targets === undefined) return undefined;

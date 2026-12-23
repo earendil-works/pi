@@ -1,6 +1,7 @@
 import { type Static, type TSchemaOptions, Type } from "typebox";
 import { ModelThinkingLevelSchema } from "./pi-ai-schemas.ts";
 import { SETTINGS_DEFAULTS } from "./settings-defaults.ts";
+import { MAX_TIMEOUT_MS, TIMEOUT_DEFAULTS, TIMEOUT_DESCRIPTIONS } from "./timeouts.ts";
 
 function nonNegativeSafeInteger(options: { default?: number } = {}) {
 	return Type.Integer({ minimum: 0, maximum: Number.MAX_SAFE_INTEGER, ...options });
@@ -8,6 +9,17 @@ function nonNegativeSafeInteger(options: { default?: number } = {}) {
 
 function timeoutSetting(options?: TSchemaOptions) {
 	return Type.Union([Type.Number({ minimum: 0 }), Type.Literal("disabled")], options);
+}
+
+function positiveTimeoutSetting(key: keyof typeof TIMEOUT_DEFAULTS) {
+	return Type.Optional(
+		Type.Integer({
+			minimum: 1,
+			maximum: MAX_TIMEOUT_MS,
+			description: TIMEOUT_DESCRIPTIONS[key],
+			default: TIMEOUT_DEFAULTS[key],
+		}),
+	);
 }
 
 const CompactionModelOverrideSchema = Type.Object({
@@ -231,6 +243,49 @@ const SkillsInputSchema = Type.Union(
 	{ description: "Local skill file paths or directories." },
 );
 
+const TimeoutSettingsSchema = Type.Object({
+	oauthRequestMs: positiveTimeoutSetting("oauthRequestMs"),
+	oauthCopilotRequestMs: positiveTimeoutSetting("oauthCopilotRequestMs"),
+	oauthDeviceCodeMs: positiveTimeoutSetting("oauthDeviceCodeMs"),
+	oauthGoogleCallbackMs: positiveTimeoutSetting("oauthGoogleCallbackMs"),
+	oauthOpenRouterCallbackMs: positiveTimeoutSetting("oauthOpenRouterCallbackMs"),
+	oauthRefreshMs: positiveTimeoutSetting("oauthRefreshMs"),
+	openrouterModelsMs: positiveTimeoutSetting("openrouterModelsMs"),
+	mistralResponseHeadersMs: positiveTimeoutSetting("mistralResponseHeadersMs"),
+	codexWebsocketConnectMs: positiveTimeoutSetting("codexWebsocketConnectMs"),
+	credentialCommandMs: positiveTimeoutSetting("credentialCommandMs"),
+	modelOperationMs: positiveTimeoutSetting("modelOperationMs"),
+	modelCatalogDiscoveryMs: positiveTimeoutSetting("modelCatalogDiscoveryMs"),
+	remoteCatalogAttemptMs: positiveTimeoutSetting("remoteCatalogAttemptMs"),
+	httpFamilyAttemptMs: positiveTimeoutSetting("httpFamilyAttemptMs"),
+	networkMs: positiveTimeoutSetting("networkMs"),
+	downloadMs: positiveTimeoutSetting("downloadMs"),
+	mcpLoginMs: positiveTimeoutSetting("mcpLoginMs"),
+	mcpRequestMs: positiveTimeoutSetting("mcpRequestMs"),
+	mcpRestartConnectMs: positiveTimeoutSetting("mcpRestartConnectMs"),
+	mcpStartupWaitMs: positiveTimeoutSetting("mcpStartupWaitMs"),
+	mcpOauthLockStaleMs: positiveTimeoutSetting("mcpOauthLockStaleMs"),
+	mcpOauthLockWaitMs: positiveTimeoutSetting("mcpOauthLockWaitMs"),
+	llamaRequestMs: positiveTimeoutSetting("llamaRequestMs"),
+	terminalQueryMs: positiveTimeoutSetting("terminalQueryMs"),
+	terminalLostExitMs: positiveTimeoutSetting("terminalLostExitMs"),
+	inputDrainMs: positiveTimeoutSetting("inputDrainMs"),
+	tmuxProbeMs: positiveTimeoutSetting("tmuxProbeMs"),
+	stdoutFlushMs: positiveTimeoutSetting("stdoutFlushMs"),
+	clipboardCommandMs: positiveTimeoutSetting("clipboardCommandMs"),
+	clipboardListMs: positiveTimeoutSetting("clipboardListMs"),
+	clipboardIoMs: positiveTimeoutSetting("clipboardIoMs"),
+	shellProbeMs: positiveTimeoutSetting("shellProbeMs"),
+	processKillWaitMs: positiveTimeoutSetting("processKillWaitMs"),
+	codemodeWorkerWaitMs: positiveTimeoutSetting("codemodeWorkerWaitMs"),
+	codemodePendingWaitMs: positiveTimeoutSetting("codemodePendingWaitMs"),
+	execForceKillMs: positiveTimeoutSetting("execForceKillMs"),
+	childStdioGraceMs: positiveTimeoutSetting("childStdioGraceMs"),
+	rpcStopWaitMs: positiveTimeoutSetting("rpcStopWaitMs"),
+	rpcRequestMs: positiveTimeoutSetting("rpcRequestMs"),
+	rpcWaitMs: positiveTimeoutSetting("rpcWaitMs"),
+});
+
 export const SettingsSchema = Type.Object(
 	{
 		$schema: Type.Optional(Type.String({ description: "JSON Schema reference." })),
@@ -443,6 +498,7 @@ export const SettingsSchema = Type.Object(
 				description: 'WebSocket connect or open handshake timeout in milliseconds; 0 or "disabled" disables it.',
 			}),
 		),
+		timeouts: Type.Optional(TimeoutSettingsSchema),
 		tuiMode: Type.Optional(
 			Type.Union([Type.Literal("regular"), Type.Literal("fullscreen")], {
 				default: SETTINGS_DEFAULTS.tuiMode,
@@ -498,6 +554,7 @@ export interface CompactionSettings extends Static<typeof CompactionSettingsSche
 export interface BranchSummarySettings extends Static<typeof BranchSummarySettingsSchema> {}
 export interface ProviderRetrySettings extends Static<typeof ProviderRetrySettingsSchema> {}
 export interface RetrySettings extends Omit<Static<typeof RetrySettingsSchema>, "maxDelayMs"> {}
+export interface TimeoutSettings extends Static<typeof TimeoutSettingsSchema> {}
 export interface TerminalSettings extends Static<typeof TerminalSettingsSchema> {}
 export interface ImageSettings extends Static<typeof ImageSettingsSchema> {}
 export interface ThinkingBudgetsSettings extends Static<typeof ThinkingBudgetsSettingsSchema> {}

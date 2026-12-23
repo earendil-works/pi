@@ -11,6 +11,7 @@ import chalk from "chalk";
 import { APP_NAME, CONFIG_DIR_NAME } from "../../config.ts";
 import { validateMcpServerConfig } from "../../core/mcp-servers.ts";
 import { ModelRuntime } from "../../core/model-runtime.ts";
+import { getTimeoutMs } from "../../core/timeouts.ts";
 import { ProjectTrustStore } from "../../core/trust-manager.ts";
 import { openBrowser } from "../../utils/open-browser.ts";
 import { questionTerminal } from "../../utils/terminal-question.ts";
@@ -76,8 +77,6 @@ Other options:
   --timeout <seconds>     Time limit for the whole sign-in (default: 300)`;
 
 const HELP_HINT = chalk.dim(`Use "${APP_NAME} mcp --help" for usage.`);
-
-const DEFAULT_LOGIN_TIMEOUT_SECONDS = 300;
 
 export interface McpCommandOptions {
 	cwd: string;
@@ -300,7 +299,7 @@ export async function runMcpCommand(args: string[], options: McpCommandOptions):
 				log(removed ? `Signed out of MCP server "${name}".` : `No stored credentials for MCP server "${name}".`);
 				return 0;
 			}
-			const timeout = Number(parsed.values.get("timeout") ?? DEFAULT_LOGIN_TIMEOUT_SECONDS);
+			const timeout = Number(parsed.values.get("timeout") ?? Math.ceil(getTimeoutMs("mcpLoginMs") / 1000));
 			if (!Number.isFinite(timeout) || timeout <= 0) {
 				error("--timeout must be a positive number of seconds.");
 				return 1;

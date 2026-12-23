@@ -12,6 +12,7 @@ import {
 	type TuiMouseEventResult,
 	visibleWidth,
 } from "@earendil-works/pi-tui";
+import { getTimeoutMs } from "../../../core/timeouts.ts";
 import { theme } from "../theme/theme.ts";
 import { ARMIN_HEIGHT, ARMIN_WIDTH, isArminPixel } from "./armin.ts";
 import { RADIUS_RAINBOW, type RadiusColors, radiusCaptions, radiusFrame } from "./easter-egg-radius.ts";
@@ -1132,7 +1133,7 @@ export async function playEasterEgg3d(tui: TUI, screen: readonly string[], egg: 
 	if (playing) return;
 	playing = true;
 	// Fading needs the terminal's actual default colors; the theme only knows its own.
-	const reported = await tui.queryTerminalColors({ timeoutMs: 100 });
+	const reported = await tui.queryTerminalColors({ timeoutMs: getTimeoutMs("terminalQueryMs") });
 	const dark = theme.appearance === "dark";
 	const toRgbTuple = (rgb: { r: number; g: number; b: number } | undefined, fallback: Rgb): Rgb =>
 		rgb ? [rgb.r, rgb.g, rgb.b] : fallback;

@@ -48,6 +48,7 @@ import type {
 	ToolNamespace,
 } from "../../core/extensions/types.ts";
 import type { ModelRegistry } from "../../core/model-registry.ts";
+import { getTimeoutMs } from "../../core/timeouts.ts";
 import { sliceHead } from "../../core/tools/truncate.ts";
 import { openBrowser } from "../../utils/open-browser.ts";
 import { CODEMODE_TOOL_NAME } from "../codemode/tool.ts";
@@ -99,8 +100,6 @@ export interface McpExtensionOptions {
 	 */
 	startupWaitMs?: number;
 }
-
-const DEFAULT_STARTUP_WAIT_MS = 10_000;
 
 const RESOURCE_TOOL_NAMES: ReadonlySet<string> = new Set([
 	LIST_MCP_RESOURCES_TOOL,
@@ -328,7 +327,7 @@ export function createMcpExtension(options: McpExtensionOptions = {}): Extension
 		let pending: Promise<unknown> | undefined;
 		/** Whether a prompt already waited for the startup connections since the session started. */
 		let waitedForStartup = false;
-		const startupWaitMs = options.startupWaitMs ?? DEFAULT_STARTUP_WAIT_MS;
+		const startupWaitMs = options.startupWaitMs ?? getTimeoutMs("mcpStartupWaitMs");
 		/** Working directory of the session, for stdio servers. */
 		let sessionCwd = process.cwd();
 		let credentials = options.credentials;

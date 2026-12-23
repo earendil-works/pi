@@ -1,9 +1,9 @@
 import { compare, valid } from "semver";
+import { getTimeoutMs } from "../core/timeouts.ts";
 import { fetchWithRetry } from "./management-http.ts";
 import { getPiUserAgent } from "./pi-user-agent.ts";
 
 const LATEST_VERSION_URL = "https://pi.dev/api/latest-version";
-const DEFAULT_VERSION_CHECK_TIMEOUT_MS = 10000;
 
 export interface LatestPiRelease {
 	version: string;
@@ -64,7 +64,7 @@ export async function getLatestPiRelease(
 		},
 		{
 			maxRetries: options.retry ? 2 : 0,
-			timeoutMs: options.timeoutMs ?? DEFAULT_VERSION_CHECK_TIMEOUT_MS,
+			timeoutMs: options.timeoutMs ?? getTimeoutMs("networkMs"),
 		},
 	);
 	if (!response.ok) return undefined;

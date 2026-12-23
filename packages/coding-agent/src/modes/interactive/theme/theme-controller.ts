@@ -1,5 +1,6 @@
 import type { RgbColor, TerminalColors, TUI } from "@earendil-works/pi-tui";
 import type { SettingsManager } from "../../../core/settings-manager.ts";
+import { getTimeoutMs } from "../../../core/timeouts.ts";
 import {
 	getTerminalTheme,
 	initTheme,
@@ -22,7 +23,6 @@ type ThemeResult = { success: boolean; error?: string };
  * the trailing DA1 request right after the color replies, so this only matters for terminals that
  * answer neither. Replies arriving later still apply.
  */
-const TERMINAL_QUERY_TIMEOUT_MS = 100;
 
 /**
  * Query the terminal's colors and pass them to `apply` when the query completes or times out, and again
@@ -31,7 +31,7 @@ const TERMINAL_QUERY_TIMEOUT_MS = 100;
 export function requestTerminalColors(ui: TUI, apply: (colors: TerminalColors) => void): Promise<void> {
 	let query: Promise<TerminalColors>;
 	try {
-		query = ui.queryTerminalColors({ timeoutMs: TERMINAL_QUERY_TIMEOUT_MS, onLateReply: apply });
+		query = ui.queryTerminalColors({ timeoutMs: getTimeoutMs("terminalQueryMs"), onLateReply: apply });
 	} catch {
 		// Treat a failed query like a terminal that does not report colors.
 		query = Promise.resolve({});

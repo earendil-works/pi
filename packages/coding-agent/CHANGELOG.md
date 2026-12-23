@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Added
+
+- Added the `timeouts` settings object and matching `PI_TIMEOUT_*` environment variables for per-operation timeouts, including startup model and credential resolution (`credentialCommandMs`, `modelOperationMs`), OAuth, model catalogs, MCP, llama.cpp, and helper commands. Defaults preserve the previous values; environment variables take precedence over `settings.json`. See [Timeouts](docs/settings.md#timeouts)
+
 ### Changed
 
 - Changed the Radius MCP install description

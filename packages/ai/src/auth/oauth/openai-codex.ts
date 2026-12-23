@@ -14,6 +14,7 @@ if (typeof process !== "undefined" && (process.versions?.node || process.version
 }
 
 import { getProviderEnvValue } from "../../utils/provider-env.ts";
+import { getAiTimeoutMs } from "../../utils/timeouts.ts";
 import type { LoginOptions, OAuthAuth, OAuthCredential, ProviderAuthInteraction } from "../types.ts";
 import { startOAuthCallbackServer, waitForCallbackOrManualInput } from "./callback-server.ts";
 import { pollOAuthDeviceCodeFlow } from "./device-code.ts";
@@ -28,7 +29,9 @@ const DEVICE_USER_CODE_URL = `${AUTH_BASE_URL}/api/accounts/deviceauth/usercode`
 const DEVICE_TOKEN_URL = `${AUTH_BASE_URL}/api/accounts/deviceauth/token`;
 const DEVICE_VERIFICATION_URI = `${AUTH_BASE_URL}/codex/device`;
 const DEVICE_REDIRECT_URI = `${AUTH_BASE_URL}/deviceauth/callback`;
-const DEVICE_CODE_TIMEOUT_SECONDS = 15 * 60;
+function deviceCodeTimeoutSeconds(): number {
+	return Math.max(1, Math.ceil(getAiTimeoutMs("oauthDeviceCodeMs") / 1000));
+}
 const OPENAI_CODEX_BROWSER_LOGIN_METHOD = "browser";
 const OPENAI_CODEX_DEVICE_CODE_LOGIN_METHOD = "device_code";
 const SCOPE = "openid profile email offline_access";
@@ -231,7 +234,7 @@ async function startOpenAICodexDeviceAuth(signal: AbortSignal): Promise<DeviceAu
 async function pollOpenAICodexDeviceAuth(device: DeviceAuthInfo, signal: AbortSignal): Promise<DeviceTokenSuccess> {
 	return pollOAuthDeviceCodeFlow<DeviceTokenSuccess>({
 		intervalSeconds: device.intervalSeconds,
-		expiresInSeconds: DEVICE_CODE_TIMEOUT_SECONDS,
+		expiresInSeconds: deviceCodeTimeoutSeconds(),
 		signal,
 		poll: async () => {
 			const response = await fetchWithLoginCancellation(DEVICE_TOKEN_URL, {
@@ -345,7 +348,7 @@ async function loginOpenAICodexDeviceCode(interaction: ProviderAuthInteraction):
 		userCode: device.userCode,
 		verificationUri: DEVICE_VERIFICATION_URI,
 		intervalSeconds: device.intervalSeconds,
-		expiresInSeconds: DEVICE_CODE_TIMEOUT_SECONDS,
+		expiresInSeconds: deviceCodeTimeoutSeconds(),
 	});
 	const code = await pollOpenAICodexDeviceAuth(device, interaction.signal);
 	return exchangeAuthorizationCodeForCredentials(

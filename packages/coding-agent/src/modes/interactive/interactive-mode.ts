@@ -132,6 +132,7 @@ import {
 import type { FullscreenExitOutput, TuiMode } from "../../core/settings-manager.ts";
 import { BUILTIN_SLASH_COMMANDS } from "../../core/slash-commands.ts";
 import { getSourcePackageKey, type SourceInfo } from "../../core/source-info.ts";
+import { createTimeoutSignal, getTimeoutMs } from "../../core/timeouts.ts";
 import { withBuiltInRenderers } from "../../core/tools/renderers/index.ts";
 import type { TruncationResult } from "../../core/tools/truncate.ts";
 import { hasTrustRequiringProjectResources, ProjectTrustStore } from "../../core/trust-manager.ts";
@@ -326,10 +327,6 @@ function isDeadTerminalError(error: unknown): boolean {
 	const code = (error as NodeJS.ErrnoException).code;
 	return code !== undefined && DEAD_TERMINAL_ERROR_CODES.has(code);
 }
-
-// How long session cleanup may run after the terminal is lost. Nobody is left to press Ctrl+C or
-// close the window, so a hung session_shutdown handler must not keep a headless pi alive (#4144).
-const TERMINAL_LOST_EXIT_TIMEOUT_MS = 5000;
 
 export function formatCrashExtensionHint(extensionMatches: readonly string[] | undefined): string | undefined {
 	const matches = Array.isArray(extensionMatches)
@@ -1319,7 +1316,7 @@ export class InteractiveMode {
 
 		if (!process.env.PI_OFFLINE) {
 			const controller = new AbortController();
-			const timeout = setTimeout(() => controller.abort(), 15_000);
+			const timeout = setTimeout(() => controller.abort(), getTimeoutMs("modelOperationMs"));
 			void refreshModelCatalogs(this.session.modelRuntime, controller.signal)
 				.then(() => this.updateAvailableProviderCount())
 				.catch(() => {})
@@ -1455,7 +1452,7 @@ export class InteractiveMode {
 				const timer = setTimeout(() => {
 					proc.kill();
 					resolve(undefined);
-				}, 2000);
+				}, getTimeoutMs("tmuxProbeMs"));
 
 				proc.stdout?.on("data", (data) => {
 					stdout += data.toString();
@@ -4638,7 +4635,7 @@ export class InteractiveMode {
 			// handleTerminalLost's timeout, and the restore writes fail harmlessly.
 			await this.runtimeHost.dispose();
 			this.themeController.disableAutoSync();
-			await this.ui.terminal.drainInput(1000);
+			await this.ui.terminal.drainInput(getTimeoutMs("inputDrainMs"));
 			this.stop();
 			await flushStdout();
 			killTrackedDetachedChildren();
@@ -4651,7 +4648,7 @@ export class InteractiveMode {
 		// Drain any in-flight Kitty key release events before stopping.
 		// This prevents escape sequences from leaking to the parent shell over slow SSH.
 		this.themeController.disableAutoSync();
-		await this.ui.terminal.drainInput(1000);
+		await this.ui.terminal.drainInput(getTimeoutMs("inputDrainMs"));
 		// The user ended pi, so the terminal must not bring it back. Signal shutdowns above keep the command.
 		this.programResume?.clear();
 
@@ -4691,7 +4688,7 @@ export class InteractiveMode {
 			killTrackedDetachedChildren();
 			process.exit(129);
 		};
-		setTimeout(exit, TERMINAL_LOST_EXIT_TIMEOUT_MS);
+		setTimeout(exit, getTimeoutMs("terminalLostExitMs"));
 		if (this.isShuttingDown) return;
 		this.isShuttingDown = true;
 		this.recordCrash("terminal_lost", error);
@@ -5606,7 +5603,7 @@ export class InteractiveMode {
 		const timeout = setTimeout(() => {
 			timedOut = true;
 			controller.abort();
-		}, 15_000);
+		}, getTimeoutMs("modelOperationMs"));
 		try {
 			const result = await refreshModelCatalogs(this.session.modelRuntime, controller.signal);
 			if (result.aborted && timedOut) {
@@ -5801,7 +5798,7 @@ export class InteractiveMode {
 			const timeout = setTimeout(() => {
 				timedOut = true;
 				controller.abort();
-			}, 15_000);
+			}, getTimeoutMs("modelOperationMs"));
 			const selector = new ScopedModelsSelectorComponent(
 				{
 					allModels: availableModels,
@@ -6227,7 +6224,7 @@ export class InteractiveMode {
 	}
 
 	private async getLogoutProviderOptions(): Promise<AuthSelectorProvider[]> {
-		return (await this.session.modelRuntime.listCredentials({ signal: AbortSignal.timeout(15_000) }))
+		return (await this.session.modelRuntime.listCredentials({ signal: createTimeoutSignal("modelOperationMs") }))
 			.map(({ providerId, type }): AuthSelectorProvider => {
 				const provider = this.session.modelRuntime.getProvider(providerId);
 				return {
@@ -6431,7 +6428,7 @@ export class InteractiveMode {
 
 					try {
 						await this.session.modelRuntime.logout(providerOption.id, {
-							signal: AbortSignal.timeout(15_000),
+							signal: createTimeoutSignal("modelOperationMs"),
 						});
 						await this.updateAvailableProviderCount();
 						const message =
@@ -6554,7 +6551,7 @@ export class InteractiveMode {
 		}
 
 		const controller = new AbortController();
-		const timeout = setTimeout(() => controller.abort(), 15_000);
+		const timeout = setTimeout(() => controller.abort(), getTimeoutMs("modelOperationMs"));
 		void session.modelRuntime
 			.refresh({ providers: [providerId], signal: controller.signal })
 			.then(async (result) => {

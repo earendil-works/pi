@@ -1344,6 +1344,10 @@ const response = await models.complete(openRouterModel, context, {
 
 Callbacks are awaited in stream order, so slow callbacks delay stream consumption and thrown errors fail the request. SDK-backed adapters can expose only fields retained by their SDK.
 
+## Timeouts
+
+Built-in request timeouts can be overridden for each operation with a `PI_TIMEOUT_<NAME>` environment variable, normalized from the timeout name to upper snake case. For example, `PI_TIMEOUT_OAUTH_REFRESH_MS` changes the OAuth refresh timeout (default `15000`) and `PI_TIMEOUT_CODEX_WEBSOCKET_CONNECT_MS` changes the Codex WebSocket connect timeout (default `15000`). Hosts can also pass overrides to `configureTimeoutOverrides()` from `@earendil-works/pi-ai/utils/timeouts`; an environment variable takes precedence over a host override. Defaults are exported as `AI_TIMEOUT_DEFAULTS`. See [Timeouts](https://pi.dev/docs/settings#timeouts) in Pi's settings reference for the full list and precedence.
+
 ## Custom Providers
 
 ### createProvider()

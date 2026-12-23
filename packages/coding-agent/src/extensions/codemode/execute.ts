@@ -36,6 +36,7 @@ import {
 import { getCodemodeWorkerSpecifier, getQuickJSWasmPath } from "../../config.ts";
 import type { ExtensionToolContext, PendingNamespace, ToolNamespace } from "../../core/extensions/types.ts";
 import type { SessionEntry } from "../../core/session-manager.ts";
+import { getTimeoutMs } from "../../core/timeouts.ts";
 import { formatSize, sliceHead, sliceTail } from "../../core/tools/truncate.ts";
 import { combineUsage } from "../../core/usage-totals.ts";
 import { raceWithAbortSignal } from "../../utils/abort.ts";
@@ -71,11 +72,6 @@ function maxCodemodeWorkers(): number {
 	const value = Number(process.env.PI_CODEMODE_MAX_WORKERS);
 	return Number.isInteger(value) && value > 0 ? value : DEFAULT_MAX_CODEMODE_WORKERS;
 }
-/**
- * How long a script waits for a free worker before failing. Bounds the wait when every worker is
- * held by a script that waits on another script, for example an in-process subagent that uses codemode.
- */
-const CODEMODE_WORKER_WAIT_MS = 60_000;
 let activeCodemodeWorkers = 0;
 /** Scripts waiting for a worker, in arrival order. */
 const codemodeWorkerWaiters: (() => void)[] = [];
@@ -603,8 +599,9 @@ export async function executeCodemode(
 
 	// The wait for a worker counts toward the script's deadline.
 	const deadline = sourceOptions.timeoutMs ?? Number.POSITIVE_INFINITY;
+	const workerWaitMs = getTimeoutMs("codemodeWorkerWaitMs");
 	const waitStartedAt = performance.now();
-	const admission = await reserveCodemodeWorker(signal, Math.min(deadline, CODEMODE_WORKER_WAIT_MS));
+	const admission = await reserveCodemodeWorker(signal, Math.min(deadline, workerWaitMs));
 	const waitedMs = performance.now() - waitStartedAt;
 	if (admission !== "reserved") {
 		const waited = ((performance.now() - startedAt) / 1000).toFixed(1);
@@ -612,9 +609,9 @@ export async function executeCodemode(
 		const error =
 			admission === "aborted"
 				? `Script aborted: ${reason instanceof Error ? reason.message : "Execution aborted"}`
-				: deadline <= CODEMODE_WORKER_WAIT_MS
+				: deadline <= workerWaitMs
 					? `Script timed out: Execution timed out after ${deadline} ms while waiting for a free codemode worker`
-					: `No codemode worker became free within ${CODEMODE_WORKER_WAIT_MS / 1000} seconds. All ${maxCodemodeWorkers()} workers, shared by every session in this process, are held by other scripts. Retry after they finish.`;
+					: `No codemode worker became free within ${workerWaitMs / 1000} seconds. All ${maxCodemodeWorkers()} workers, shared by every session in this process, are held by other scripts. Retry after they finish.`;
 		return {
 			content: [
 				{ type: "text", text: `Script failed\nWall time ${waited} seconds\nOutput:\n` },
@@ -727,9 +724,6 @@ interface NestedRows {
 	fail(row: NestedRow, error: unknown, signal: AbortSignal): void;
 }
 
-/** How long a call, or a lookup, waits for a pending namespace's tools. */
-const PENDING_WAIT_MS = 60_000;
-
 /** Tools a missing tool's error lists of its namespace. */
 const MISSING_TOOL_LIST = 10;
 
@@ -814,14 +808,14 @@ function createPendingCalls(
 	};
 }
 
-/** Waits until each of `entries` stopped being pending, `PENDING_WAIT_MS` at most. Rejects when `signal` aborts. */
+/** Waits until each of `entries` stopped being pending, up to `codemodePendingWaitMs`. Rejects when `signal` aborts. */
 async function waitForPending(entries: readonly PendingNamespace[], signal: AbortSignal): Promise<void> {
 	if (entries.length === 0) return;
 	let timer: NodeJS.Timeout | undefined;
 	const capped = Promise.race([
 		Promise.allSettled(entries.map((entry) => entry.ready)),
 		new Promise<void>((resolve) => {
-			timer = setTimeout(resolve, PENDING_WAIT_MS);
+			timer = setTimeout(resolve, getTimeoutMs("codemodePendingWaitMs"));
 		}),
 	]);
 	try {

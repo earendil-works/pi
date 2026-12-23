@@ -55,8 +55,7 @@ import { isStdoutTakenOver } from "./output-guard.ts";
 import { type PiManifest, readPiManifest } from "./pi-manifest.ts";
 import type { PackageSource, SettingsManager } from "./settings-manager.ts";
 import { BUILTIN_PATH_PREFIX, getResourcePathKey } from "./source-info.ts";
-
-const NETWORK_TIMEOUT_MS = 10000;
+import { getTimeoutMs } from "./timeouts.ts";
 
 /** End of a captured command's output kept for its error message. */
 const CAPTURED_OUTPUT_TAIL_CHARS = 8000;
@@ -1324,7 +1323,7 @@ export class DefaultPackageManager implements PackageManager {
 		try {
 			const head = await this.runCommandCapture("git", ["rev-parse", "HEAD"], {
 				cwd: targetDir,
-				timeoutMs: NETWORK_TIMEOUT_MS,
+				timeoutMs: getTimeoutMs("networkMs"),
 			});
 			return head.trim() || undefined;
 		} catch {
@@ -1758,7 +1757,7 @@ export class DefaultPackageManager implements PackageManager {
 		const stdout = await this.runCommandCapture(
 			npmCommand.command,
 			[...npmCommand.args, "view", packageSpec, "version", "--json"],
-			{ cwd: this.cwd, timeoutMs: NETWORK_TIMEOUT_MS },
+			{ cwd: this.cwd, timeoutMs: getTimeoutMs("networkMs") },
 		);
 		const raw = stdout.trim();
 		if (!raw) throw new Error("Empty response from npm view");
@@ -1782,7 +1781,7 @@ export class DefaultPackageManager implements PackageManager {
 		try {
 			const localHead = await this.runCommandCapture("git", ["rev-parse", "HEAD"], {
 				cwd: installedPath,
-				timeoutMs: NETWORK_TIMEOUT_MS,
+				timeoutMs: getTimeoutMs("networkMs"),
 			});
 			const remoteHead = await this.getRemoteGitHead(installedPath);
 			return localHead.trim() !== remoteHead.trim();
@@ -1815,7 +1814,7 @@ export class DefaultPackageManager implements PackageManager {
 		try {
 			const upstream = await this.runCommandCapture("git", ["rev-parse", "--abbrev-ref", "@{upstream}"], {
 				cwd: installedPath,
-				timeoutMs: NETWORK_TIMEOUT_MS,
+				timeoutMs: getTimeoutMs("networkMs"),
 			});
 			const trimmedUpstream = upstream.trim();
 			if (!trimmedUpstream.startsWith("origin/")) {
@@ -1827,7 +1826,7 @@ export class DefaultPackageManager implements PackageManager {
 			}
 			const head = await this.runCommandCapture("git", ["rev-parse", "@{upstream}"], {
 				cwd: installedPath,
-				timeoutMs: NETWORK_TIMEOUT_MS,
+				timeoutMs: getTimeoutMs("networkMs"),
 			});
 			return {
 				ref: "@{upstream}",
@@ -1844,11 +1843,11 @@ export class DefaultPackageManager implements PackageManager {
 			await this.runCommand("git", ["remote", "set-head", "origin", "-a"], { cwd: installedPath }).catch(() => {});
 			const head = await this.runCommandCapture("git", ["rev-parse", "origin/HEAD"], {
 				cwd: installedPath,
-				timeoutMs: NETWORK_TIMEOUT_MS,
+				timeoutMs: getTimeoutMs("networkMs"),
 			});
 			const originHeadRef = await this.runCommandCapture("git", ["symbolic-ref", "refs/remotes/origin/HEAD"], {
 				cwd: installedPath,
-				timeoutMs: NETWORK_TIMEOUT_MS,
+				timeoutMs: getTimeoutMs("networkMs"),
 			}).catch(() => "");
 			const branch = originHeadRef.trim().replace(/^refs\/remotes\/origin\//, "");
 			if (branch) {
@@ -1876,7 +1875,7 @@ export class DefaultPackageManager implements PackageManager {
 		try {
 			const upstream = await this.runCommandCapture("git", ["rev-parse", "--abbrev-ref", "@{upstream}"], {
 				cwd: installedPath,
-				timeoutMs: NETWORK_TIMEOUT_MS,
+				timeoutMs: getTimeoutMs("networkMs"),
 			});
 			const trimmed = upstream.trim();
 			if (!trimmed.startsWith("origin/")) {
@@ -1892,7 +1891,7 @@ export class DefaultPackageManager implements PackageManager {
 	private runGitRemoteCommand(installedPath: string, args: string[]): Promise<string> {
 		return this.runCommandCapture("git", args, {
 			cwd: installedPath,
-			timeoutMs: NETWORK_TIMEOUT_MS,
+			timeoutMs: getTimeoutMs("networkMs"),
 		});
 	}
 
@@ -2219,12 +2218,12 @@ export class DefaultPackageManager implements PackageManager {
 
 		const localHead = await this.runCommandCapture("git", ["rev-parse", "HEAD"], {
 			cwd: targetDir,
-			timeoutMs: NETWORK_TIMEOUT_MS,
+			timeoutMs: getTimeoutMs("networkMs"),
 		});
 		const commitRef = `${ref}^{commit}`;
 		const targetHead = await this.runCommandCapture("git", ["rev-parse", commitRef], {
 			cwd: targetDir,
-			timeoutMs: NETWORK_TIMEOUT_MS,
+			timeoutMs: getTimeoutMs("networkMs"),
 		});
 		const markerPath = this.getGitUpdateMarkerPath(targetDir);
 		if (localHead.trim() === targetHead.trim()) {
@@ -2251,7 +2250,7 @@ export class DefaultPackageManager implements PackageManager {
 			if (source.ref && /^[0-9a-f]{7,64}$/i.test(source.ref)) {
 				const head = await this.runCommandCapture("git", ["rev-parse", "HEAD"], {
 					cwd: installedPath,
-					timeoutMs: NETWORK_TIMEOUT_MS,
+					timeoutMs: getTimeoutMs("networkMs"),
 				});
 				if (head.trim().toLowerCase().startsWith(source.ref.toLowerCase())) {
 					return;
