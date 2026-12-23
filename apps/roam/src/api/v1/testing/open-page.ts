@@ -37,6 +37,12 @@ export type OpenPageOptions = {
 	readonly allowWarnings?: string;
 	/** How long a session's worker idles before it stops itself, as `testServer` takes it. */
 	readonly idleMs?: number;
+	/**
+	 * Whether the server records its base files, as `testServer` takes it: "installed" (not) by default here, since an
+	 * owner's page has its server scan the server's and the worker's whole source graphs (about 10 CPU-seconds in the
+	 * background of the case). "recorded" is for a case about an edited base file ("Restart needed").
+	 */
+	readonly bases?: "recorded" | "installed";
 };
 
 /** A started page test: its server, its browser, a way to open one of the server's paths, and the close of both. */
@@ -61,6 +67,7 @@ export async function openPage(options: OpenPageOptions, context: Context): Prom
 			shipped: options.shipped,
 			leaveOut: options.leaveOut,
 			builtIn: options.builtIn,
+			bases: options.bases ?? "installed",
 			...(options.idleMs === undefined ? {} : { idleMs: options.idleMs }),
 		},
 		context,
