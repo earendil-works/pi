@@ -63,7 +63,7 @@ jobs:
           SHARD: ${{ matrix.shard }}/12
         run: |
           export CHROMIUM_BIN="$(command -v google-chrome)"
-          time npm test -- --shard "$SHARD" --logs "$RUNNER_TEMP/logs" --concurrency 4 --browser-concurrency 2
+          time npm test -- --shard "$SHARD" --timings test/timings.github.json --logs "$RUNNER_TEMP/logs" --concurrency 4 --browser-concurrency 2
 
       - name: Upload the logs
         if: always()

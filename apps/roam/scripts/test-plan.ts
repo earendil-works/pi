@@ -6,11 +6,13 @@
 // - One pool: a job takes its share of the machine (`shareOf`: a browser file more than another), so browser files
 //   start with the rest and no kind of file waits for another's last one.
 // - Shards (`shardOf`): a run split over several machines, each file in one shard, the shards about as long.
-// - Page stand-ins grouped: the `*.test.tsx` files are packed into groups, each one process with
-//   `--test-isolation=none`, so their module graph (jsdom, React, the register's compiles) loads once per group instead
+// - Page stand-ins grouped: the `*.test.tsx` files are packed into groups, each one process
+//   (`stand-in-group.ts`: a suite per file), so their module graph (jsdom, React, the register's compiles) loads once per group instead
 //   of once per file (measured 2026-12-14: 569 CPU-s to 151 for the 157 files).
 // - Heavy files (a line `// roam-test: heavy` in the file: end-to-end files that launch a copy of Pi Roam or apply with
 //   builds) run at most a few at once inside their pool.
+// - Files in parts (a line `// roam-test: parts <n>`): a file of many long cases alike runs as n jobs, each making the
+//   cases of its part (`test/test-part.ts`), so no single file is a run's floor.
 // - Slow cases (a title ending in " (slow)": a case that waits out a real product bound, testing.md rule 3) run in a
 //   lane of their own that starts with the run, one job per file (`--test-name-pattern`), beside the pools; the rest of
 //   their file skips them (`--test-skip-pattern`). Their waits are idle time, so they never lengthen the run.
@@ -41,7 +43,11 @@ export type Job = {
 	readonly files: readonly string[];
 	/** The file whose slow cases, or whose other cases, it runs (its result is the file's with the other job's). */
 	readonly partOf?: string;
-	/** Arguments before the files: the slow cases' name or skip pattern, `--test-isolation=none`. */
+	/** Whether its files run in one process, each in a suite of its own (`stand-in-group.ts`). */
+	readonly group?: true;
+	/** The part of its file it runs, `<i>/<n>` (a file in parts). */
+	readonly part?: string;
+	/** Arguments before the files: the slow cases' name or skip pattern. */
 	readonly args: readonly string[];
 	readonly seconds: number;
 	readonly heavy: boolean;
@@ -114,13 +120,23 @@ export function isHeavy(source: string): boolean {
 	return /^\/\/ roam-test: heavy\b/m.test(source);
 }
 
+/** How many jobs a test file's `source` asks for: a line `// roam-test: parts <n>`, else 1. */
+export function partsIn(source: string): number {
+	return Number(/^\/\/ roam-test: parts (\d+)\b/m.exec(source)?.[1] ?? 1);
+}
+
+/** A file, or one part of it, as the shards and the jobs name it: `<file>` or `<file> <i>/<n>`. */
+export function unitsOf(file: string, parts: number): string[] {
+	return parts === 1 ? [file] : Array.from({ length: parts }, (_, i) => `${file} ${i + 1}/${parts}`);
+}
+
 /** Whether a test file's `source` has a slow case: a title, a string literal, ending in "(slow)". */
 export function hasSlowCases(source: string): boolean {
 	return /\(slow\)["'`]/.test(source);
 }
 
 /**
- * The jobs running `files` one process each, longest first; a file of `slow` without its slow cases, which `slowJobs`
+ * The jobs running `files` (or parts of files, `unitsOf`) one process each, longest first; a file of `slow` without its slow cases, which `slowJobs`
  * runs; a file of `heavy` counts against the pool's heavy bound.
  */
 export function fileJobs(
@@ -130,13 +146,18 @@ export function fileJobs(
 	heavy: ReadonlySet<string> = new Set(),
 ): Job[] {
 	return longestFirst(
-		files.map((file) => ({
-			name: file,
-			files: [file],
-			...(slow.has(file) ? { partOf: file, args: [`--test-skip-pattern=${SLOW}`] } : { args: [] }),
-			seconds: secondsOf(file),
-			heavy: heavy.has(file),
-		})),
+		files.map((unit) => {
+			const [file, part] = unit.split(" ") as [string, string?];
+			return {
+				name: part === undefined ? file : `${file}.${part.replace("/", "-of-")}`,
+				files: [file],
+				...(slow.has(file) || part !== undefined ? { partOf: file } : {}),
+				...(part === undefined ? {} : { part }),
+				args: slow.has(file) ? [`--test-skip-pattern=${SLOW}`] : [],
+				seconds: secondsOf(unit),
+				heavy: heavy.has(file),
+			};
+		}),
 	);
 }
 
@@ -165,7 +186,8 @@ export function groupJobs(files: readonly string[], secondsOf: (file: string) =>
 		bins.map((bin, i) => ({
 			name: `group-${i + 1}`,
 			files: bin.items,
-			args: ["--test", "--test-isolation=none"],
+			args: [],
+			group: true as const,
 			seconds: bin.seconds,
 			heavy: false,
 		})),

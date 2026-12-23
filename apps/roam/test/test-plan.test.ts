@@ -28,12 +28,15 @@ import {
 	groupJobs,
 	hasSlowCases,
 	isHeavy,
+	partsIn,
 	SLOW,
 	shardOf,
 	shareOf,
 	slowJobs,
 	TEST_FILES,
+	unitsOf,
 } from "../scripts/test-plan.ts";
+import { inThisPart } from "./test-part.ts";
 
 const GIB = 1024 ** 3;
 
@@ -122,6 +125,44 @@ describe("the files' jobs", () => {
 			true,
 		);
 		assert.equal(isHeavy("// What it tests.\nconst note = '// roam-test: heavy';"), false);
+	});
+});
+
+describe("a file in parts", () => {
+	it("runs as a job per part, each its share of the file's seconds; a shard may hold some of them", () => {
+		const parts = partsIn("// What it tests.\n// roam-test: parts 3 (a case per plugin)\nimport x from 'y';");
+		assert.equal(parts, 3);
+		assert.equal(partsIn("const note = '// roam-test: parts 3';"), 1);
+		assert.deepEqual(unitsOf("a.test.ts", 1), ["a.test.ts"]);
+		const units = unitsOf("long.test.ts", parts);
+		assert.deepEqual(
+			fileJobs(units, () => 20).map((job) => [job.name, job.files, job.part, job.partOf]),
+			[1, 2, 3].map((part) => [`long.test.ts.${part}-of-3`, ["long.test.ts"], `${part}/3`, "long.test.ts"]),
+		);
+		assert.deepEqual(
+			[1, 2, 3].map((index) => shardOf(units, () => 20, index, 3).length),
+			[1, 1, 1],
+		);
+	});
+
+	it("makes each case in exactly one part, every case without one", () => {
+		const items = ["a", "b", "c", "d", "e"];
+		const before = process.env.PI_ROAM_TEST_PART;
+		try {
+			delete process.env.PI_ROAM_TEST_PART;
+			assert.deepEqual(inThisPart(items), items);
+			const parts = [1, 2].map((part) => {
+				process.env.PI_ROAM_TEST_PART = `${part}/2`;
+				return inThisPart(items);
+			});
+			assert.deepEqual(parts, [
+				["a", "c", "e"],
+				["b", "d"],
+			]);
+		} finally {
+			if (before === undefined) delete process.env.PI_ROAM_TEST_PART;
+			else process.env.PI_ROAM_TEST_PART = before;
+		}
 	});
 });
 
@@ -327,7 +368,7 @@ describe("the runner's report", () => {
 });
 
 describe("the stand-ins' groups", () => {
-	it("packs the files longest first into the lightest group, each one process without isolation", () => {
+	it("packs the files longest first into the lightest group, each one process", () => {
 		const seconds: Readonly<Record<string, number>> = {
 			"./a.test.tsx": 30,
 			"./b.test.tsx": 10,
@@ -339,10 +380,10 @@ describe("the stand-ins' groups", () => {
 			2,
 		);
 		assert.deepEqual(
-			jobs.map((job) => [job.files, job.args, job.seconds]),
+			jobs.map((job) => [job.files, job.group, job.seconds]),
 			[
-				[["./a.test.tsx"], ["--test", "--test-isolation=none"], 30],
-				[["./b.test.tsx", "./c.test.tsx", "./d.test.tsx"], ["--test", "--test-isolation=none"], 25],
+				[["./a.test.tsx"], true, 30],
+				[["./b.test.tsx", "./c.test.tsx", "./d.test.tsx"], true, 25],
 			],
 		);
 	});

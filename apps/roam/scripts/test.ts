@@ -75,12 +75,14 @@ import {
 	isHeavy,
 	type Job,
 	longestFirst,
+	partsIn,
 	STAND_IN_FILES,
 	shardOf,
 	shareOf,
 	slowJobs,
 	TEST_FILES,
 	type Timings,
+	unitsOf,
 } from "./test-plan.ts";
 import { endJobLeftovers, GRACE_MS, setTestTemp, signalGroup } from "./test-temp.ts";
 
@@ -123,9 +125,12 @@ if (values.record && values.name.length > 0) {
 /** What every test process gets before its job's own arguments: the caller's Node arguments and name patterns. */
 const CALLER_ARGS = [...values["node-arg"], ...values.name.map((name) => `--test-name-pattern=${name}`)];
 
+/** What runs a group of stand-ins in one process. */
+const GROUP = realpathSync(join(ROAM, "scripts", "stand-in-group.ts"));
+
 /**
- * Run a file directly: node:test runs it and the spec reporter in the same process. Only groups need `--test`,
- * with `--test-isolation=none`. Otherwise Node starts another process and sends its events over a pipe: force exit
+ * Run a file (or a group's entry) directly: node:test runs it and the spec reporter in the same process. With `--test`
+ * Node starts another process and sends its events over a pipe: force exit
  * can drop the last events before the reporter ever sees them, even with `--test-reporter-destination`.
  */
 const NODE_TEST = [
@@ -256,12 +261,19 @@ function readTimings(path: string): Timings {
 	}
 }
 
-/** A file's seconds as recorded, else estimated from its source. */
-function secondsOf(file: string): number {
+/** The seconds of a file, or of a part of one (`unitsOf`), as recorded, else estimated from its source. */
+function secondsOf(unit: string): number {
+	const [file, part] = unit.split(" ") as [string, string?];
+	if (part !== undefined) return secondsOf(file) / Number(part.split("/")[1]);
 	const recorded = timings[file]?.seconds;
 	if (recorded !== undefined) return recorded;
 	const source = readFileSync(join(ROAM, file), "utf8");
 	return estimated(source, process.env.PI_ROAM_BROWSER_TESTS === "1" && isBrowserFile(source));
+}
+
+/** The files `units` name, each once (a file in parts names several units). */
+function fileNames(units: readonly string[]): string[] {
+	return [...new Set(units.map((unit) => unit.split(" ")[0]!))];
 }
 
 /** Whether a test file's `source` has browser cases: it reads `BROWSER_SKIP` (or PI_ROAM_BROWSER_TESTS itself). */
@@ -312,18 +324,23 @@ function selectFiles(): {
 						: globSync([...STAND_IN_FILES], {
 								cwd: ROAM,
 							}).map((file) => `./${file}`)),
-				],
+				].flatMap((file) =>
+					// The serial run and a run of cases by name run each file whole.
+					values.serial || values.name.length > 0 || file.endsWith(".tsx")
+						? [file]
+						: unitsOf(file, partsIn(readFileSync(join(ROAM, file), "utf8"))),
+				),
 	);
 	const pageFiles = all.filter((file) => file.endsWith(".tsx"));
 	const ts = all.filter((file) => !file.endsWith(".tsx")).sort();
-	const source = new Map(ts.map((file) => [file, readFileSync(join(ROAM, file), "utf8")]));
+	const source = new Map(ts.map((unit) => [unit, readFileSync(join(ROAM, unit.split(" ")[0]!), "utf8")]));
 	const browser = (file: string): boolean => isBrowserFile(source.get(file) ?? "");
 	return {
 		files: ts.filter((file) => !browser(file)),
 		browserFiles: ts.filter(browser),
 		pageFiles: pageFiles.sort(),
-		slowFiles: ts.filter((file) => hasSlowCases(source.get(file) ?? "")),
-		heavyFiles: ts.filter((file) => isHeavy(source.get(file) ?? "")),
+		slowFiles: fileNames(ts.filter((unit) => hasSlowCases(source.get(unit) ?? ""))),
+		heavyFiles: fileNames(ts.filter((unit) => isHeavy(source.get(unit) ?? ""))),
 	};
 }
 
@@ -340,13 +357,14 @@ function selectBrowserFiles(): string[] {
 			return undefined;
 		}
 	};
-	const { files, allExceptLanes } = browserSelection(changedFiles(values.range), browserFiles, read);
-	console.log(`Pi Roam tests: ${files.size} of ${browserFiles.length} browser files:`);
+	const names = fileNames(browserFiles);
+	const { files, allExceptLanes } = browserSelection(changedFiles(values.range), names, read);
+	console.log(`Pi Roam tests: ${files.size} of ${names.length} browser files:`);
 	if (allExceptLanes !== undefined) console.log(`  all ordinary browser files: ${allExceptLanes}`);
 	for (const [file, why] of files) {
 		if (why !== allExceptLanes) console.log(`  ${file}: ${why}`);
 	}
-	return [...files.keys()];
+	return browserFiles.filter((unit) => files.has(unit.split(" ")[0]!));
 }
 
 /**
@@ -390,12 +408,16 @@ function runJob(job: Job, extra: readonly string[]): Promise<void> {
 		const marker = join(runTemp, `job-${++jobCount}`);
 		const env: NodeJS.ProcessEnv = { ...process.env, PI_ROAM_TEST_JOB: marker };
 		if (job.withoutBrowser) delete env.PI_ROAM_BROWSER_TESTS;
-		if (!job.args.includes("--test")) env.PI_ROAM_TEST_ENTRY = realpathSync(join(ROAM, job.files[0]));
+		const paths = job.files.map((file) => realpathSync(join(ROAM, file)));
+		if (job.group === true) env.PI_ROAM_TEST_GROUP = JSON.stringify(paths);
+		if (job.part !== undefined) env.PI_ROAM_TEST_PART = job.part;
+		const entry = job.group === true ? GROUP : paths[0]!;
+		env.PI_ROAM_TEST_ENTRY = entry;
 		// Node writes stdout and stderr synchronously to a regular file. A pipe can still have writes queued
 		// when --test-force-exit ends the process, losing the end of the report.
 		const log = logOf(job);
 		const fd = openSync(log, "w");
-		const child = spawn(process.execPath, [...NODE_TEST, ...CALLER_ARGS, ...extra, ...job.args, ...job.files], {
+		const child = spawn(process.execPath, [...NODE_TEST, ...CALLER_ARGS, ...extra, ...job.args, entry], {
 			cwd: ROAM,
 			env,
 			stdio: ["ignore", fd, fd],
@@ -476,6 +498,8 @@ function note(job: Job, seconds: number): void {
 		recorded[file] = { seconds: Math.round(seconds * 10) / 10 };
 		return;
 	}
+	// A shard has some of its parts only.
+	if (job.part !== undefined && values.shard !== undefined) return;
 	const done = [...(partSeconds.get(file) ?? []), seconds];
 	partSeconds.set(file, done);
 	if (done.length !== partCounts.get(file)) return;

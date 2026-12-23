@@ -45,6 +45,9 @@ file except for slow cases and grouped stand-ins. What it does:
   `npm run test:timings` records a run's into it.
 - **Shards:** `--shard <i>/<n>` runs the i-th of n parts of the files, each file in one part, the parts about as long:
   one run over n machines (GitHub's runners).
+- **On GitHub** (`.github/workflows/pi-roam-tests.yml`) the suite runs over 12 shards with browser tests, in the runners'
+  own Chrome. `test/timings.github.json` spreads the shards evenly; `scripts/github-timings.ts` rewrites it from a run's
+  logs when they drift apart (its head says how).
 - **The pi-env daemon** is put in place before the run where the checkout has none (a fresh worktree): a kept build of
   the same sources is copied, else cargo builds it. Without it about 20 files fail, some after minutes of waiting.
 - **Slow cases** (rule 3, "Slow cases": a title ending in ` (slow)`, a case that waits out a real product bound) run
@@ -75,8 +78,12 @@ file except for slow cases and grouped stand-ins. What it does:
   The change is `--range <a..b>`, else the merge base with origin/main to the working tree; the run prints which
   browser files it picked and why. A plugin's page also shows other plugins' code that no import names (the chrome,
   a kind's row in another app), so every landing is followed by one run of every file, browser files included.
-- **The page stand-ins grouped:** the `*.test.tsx` files are packed into a few groups, each one process with
-  `--test-isolation=none`, so jsdom, React and the register's compiles load once per group instead of once per file
+- **Files in parts:** a file of many long cases alike (a case per built-in plugin, `test/hot-swap-alone.test.ts`) says
+  `// roam-test: parts <n>` in a line of its own and makes its cases of `inThisPart(items)` (`test/test-part.ts`): it runs
+  as n jobs, side by side or on other shards. No single file may be a run's floor: split one that takes over about two
+  minutes (first ask what it does twice).
+- **The page stand-ins grouped:** the `*.test.tsx` files are packed into a few groups, each one process
+  (`scripts/stand-in-group.ts`, a suite per file), so jsdom, React and the register's compiles load once per group instead of once per file
   (the stand-ins took 151 CPU-seconds instead of 569). `--ungrouped` runs each in its own process.
 - **One build of each facet a run:** every job shares the run's facet build cache (`PI_ROAM_FACET_CACHE`, read by
   `src/api/v1/testing/facet-cache.ts`; Chord's decision "A facet build cache for test harnesses"), a new folder made
@@ -138,8 +145,8 @@ file except for slow cases and grouped stand-ins. What it does:
   the run, including through `restart`. It keeps V8 code by plugin, facet and source digest, never the evaluated
   plugin, its objects or its store. Every worker still uses its Pi's own `cacheDir/v8`. For tests of the cache itself
   (misses, eviction, permissions), pass a fresh `dataDir` so the server keeps its own too (`test/server-code.test.ts`).
-- **One process per job, including the reporter.** The runner starts a single file directly, a stand-in group with
-  `--test --test-isolation=none`. Both write synchronously to the job's log (`--logs <dir>`, by default a temporary
+- **One process per job, including the reporter.** The runner starts a single file directly, a stand-in group through
+  its entry (`scripts/stand-in-group.ts`). Both write synchronously to the job's log (`--logs <dir>`, by default a temporary
   folder). With Node's default process isolation, force exit can drop the last events on the pipe from the child
   before even the reporter sees them. The runner prints a line per job, the failed jobs' logs and the spec reporter's
   totals. Use `--name` to select cases, never `.only`: Node honours it in a file run directly.
@@ -148,19 +155,16 @@ file except for slow cases and grouped stand-ins. What it does:
   1800 s by default), also for a hang outside any case. At the limit the runner sends SIGTERM, then SIGKILL 10 s
   later if needed, to the job's process group (on Windows, just the job's process).
 
-**A grouped stand-in file** shares its process with the other files of its group, one file after another: their root
-hooks, module state and globals are one. So a stand-in file:
+**A grouped stand-in file** shares its process with the other files of its group, one file after another: their module
+state and globals are one. Its root-level hooks run for its own cases only (each file is a suite of its group). So a
+stand-in file:
 
-- registers its hooks inside its `describe`, or makes a root-level hook touch only its own file's state (a root
-  `afterEach` runs after every case of the group: `page?.close(context)` on the file's own `page` is fine, it is
-  `undefined` outside the file's cases);
 - leaves no state behind: no module-level value another file reads, no global (`window`, `document`, `globalThis`,
   `process.env`, a prototype) changed and not restored, no listener on `process`, no timer or interval running, no
   page left open (every case closes its page, as "Closing" says);
 - never counts on loading a module first (the register loads React DOM with the first window, for every file).
 
-A grouped case that times out prints the waits it began as one run alone does (the waits' hooks install in a
-`--test-isolation=none` process too, `case-waits.ts` `isTestFile`), and its waits end with it: none polls on into the
+A grouped case that times out prints the waits it began as one run alone does, and its waits end with it: none polls on into the
 next file's cases ("Waits", `test/timed-out.test.ts` "a grouped run of page stand-ins").
 
 **Other suites in a gate.** Chord's suite (on Node 24, and its node, surfaces and store tests again on Node 26) runs

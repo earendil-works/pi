@@ -544,7 +544,9 @@ function pluginApply(result: ApplyResult): ApplyResult {
 	const skipped = () => {
 		throw new Error('testServer: no base files compared; use bases: "recorded" in a checkout');
 	};
-	const fields = { comparison: { get: skipped }, restartNeeded: { get: skipped } };
+	// Not enumerable: copying the answer (`{ ...result, steps }`) reads neither.
+	const field = { get: skipped, enumerable: false };
+	const fields = { comparison: field, restartNeeded: field };
 	const record = Object.defineProperties({ ...result.record }, fields);
 	return Object.defineProperties({ ...result, record }, fields);
 }
