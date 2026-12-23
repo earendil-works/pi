@@ -1,6 +1,7 @@
 // The runner on component test files (`scripts/test.ts`, `scripts/component-group.ts`), each case a run of its own over
 // the two of `test/component-tests/run/`: they share a process, count as component files and are timed each; a failure
-// names its file and the command that runs that case alone, which does; `--name` picks among all of them; they run without
+// names its file and the command that runs that case alone, which does; `--name` picks among all of them; several
+// processes share one bundle, and a file that can't be bundled fails alone; they run without
 // browser tests asked for, and where the machine has no Chromium they are skipped, and the run ends saying what did not
 // run and how to get it.
 
@@ -103,6 +104,23 @@ describe("the runner on component tests", () => {
 		const recorded = JSON.parse(await readFile(timings, "utf8")) as Record<string, { readonly seconds: number }>;
 		assert.deepEqual(Object.keys(recorded).sort(), [ONE, TWO]);
 		assert.ok(Object.values(recorded).every(({ seconds }) => seconds > 0));
+	});
+
+	it("bundles them once for several processes, and leaves nothing running", { skip: BROWSER_SKIP }, async (t) => {
+		const { code, output } = await run(`npm test -- ${ONE} ${TWO} --ungrouped`, {}, t.signal);
+		assert.equal(code, 0, output);
+		assert.equal(output.match(/^✔ components-/gm)?.length, 2, output);
+		assert.match(output, /ℹ pass 3\nℹ fail 0/);
+		assert.doesNotMatch(output, /processes the run left/);
+	});
+
+	it("runs a file beside one that can't be bundled, which fails alone", { skip: BROWSER_SKIP }, async (t) => {
+		const broken = "test/component-tests/unbundled.tsx";
+		const { code, output } = await run(`npm test -- ${ONE} ${broken} --ungrouped`, {}, t.signal);
+		assert.equal(code, 1, output);
+		assert.equal(output.match(/^✔ components-/gm)?.length, 1, output);
+		assert.match(output, /unbundled\.tsx did not load: Error: Build failed/);
+		assert.match(output, /ℹ jobs failed 1/);
 	});
 
 	it("names a failure's file, and the command that runs it alone", { skip: BROWSER_SKIP }, async (t) => {

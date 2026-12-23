@@ -52,6 +52,7 @@
 // facets are built once a run.
 
 import { type ChildProcess, fork, spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import {
 	appendFileSync,
 	closeSync,
@@ -254,6 +255,7 @@ process.env.PI_ROAM_TEST_WORKER_CACHE = join(runTemp, "worker-cache");
 mkdirSync(process.env.PI_ROAM_TEST_WORKER_CACHE, { mode: 0o700 });
 
 /** The file with the bundle of the run's component files, for their jobs, which wait for it; none: each makes its own. */
+let bundleMaker: ChildProcess | undefined;
 const componentBundle = componentPool.length > 1 ? bundleComponents() : undefined;
 
 const totals = { tests: 0, pass: 0, fail: 0, cancelled: 0, todo: 0 };
@@ -267,6 +269,8 @@ await Promise.all([
 	runPool(slowPool, () => 1 / concurrency.files),
 	runPool(pool, (job) => (values.serial ? 1 : shareOf(job, concurrency))),
 ]);
+
+await endBundle();
 
 if (values.record) writeTimings(values.timings);
 for (const job of failed) {
@@ -482,7 +486,8 @@ function bundleComponents(): Promise<string | undefined> {
 		execArgv: ["--conditions=source", "--disable-warning=ExperimentalWarning"],
 		stdio: ["ignore", "ignore", "inherit", "ipc"],
 	});
-	// Neither holds the run open.
+	bundleMaker = maker;
+	// Neither it nor its channel holds the run open.
 	maker.unref();
 	maker.send(componentRun.map((file) => realpathSync(fullPath(file))));
 	return new Promise((resolve) => {
@@ -495,6 +500,17 @@ function bundleComponents(): Promise<string | undefined> {
 			resolve(path);
 		});
 	});
+}
+
+/** Ends the process that serves the bundle: what the run then still has running is a job's leftover. */
+async function endBundle(): Promise<void> {
+	await componentBundle;
+	// Never started, or gone already.
+	if (bundleMaker?.pid === undefined || bundleMaker.exitCode !== null || bundleMaker.signalCode !== null) return;
+	const ended = once(bundleMaker, "exit");
+	bundleMaker.ref();
+	if (bundleMaker.connected) bundleMaker.disconnect();
+	await ended;
 }
 
 /** Runs one job's process; counts its totals, records its timing when it passed, keeps it among the failed if not. */
