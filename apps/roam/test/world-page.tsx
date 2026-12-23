@@ -93,3 +93,9 @@ export async function gone(selector: string): Promise<void> {
 		if (!absent(selector)) throw new Error(`something is still ${selector}`);
 	});
 }
+
+/** Whether every value `refs` hold weakly is gone once the page's garbage was collected, given a few rounds. */
+export async function collected(page: ComponentPage, refs: readonly WeakRef<object>[]): Promise<boolean> {
+	for (let round = 0; round < 5 && refs.some((ref) => ref.deref() !== undefined); round++) await page.collectGarbage();
+	return refs.every((ref) => ref.deref() === undefined);
+}
