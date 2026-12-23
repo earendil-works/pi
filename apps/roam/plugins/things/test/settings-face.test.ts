@@ -4,8 +4,8 @@
 // there: Delete for a Move holder of a thing living here, the Hide switch for a Hide holder of one from above, no Share
 // without Share, never a kind's part or Rename; Share and Hide, never Delete, for a thing from above of an agents-only
 // override kind (Opus S2; hiding one hides its kind from above here); never Move (a thing its reader isn't let in on is
-// deleted, hidden or shared, never moved); no page says "no access" or "Not let in". The phone's runs, on the ticks
-// the seed gives, are on page stand-ins (`settings-face.stand-ins.test.tsx`, ERNDL-1768). Skipped without
+// deleted, hidden or shared, never moved); no page says "no access" or "Not let in". The phone's runs
+// are in a component test (`settings-face.component.test.tsx`, ERNDL-1768). Skipped without
 // `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -15,7 +15,7 @@ import { BROWSER_SKIP, DESKTOP, ids, pageWorld } from "@earendil-works/pi-roam/v
 import { press, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { marksNoAccess } from "./share-page.ts";
 
-// The desktop's runs; the phone's are on page stand-ins (`settings-face.stand-ins.test.tsx`).
+// The desktop's runs; the phone's are in a component test (`settings-face.component.test.tsx`).
 for (const [form, viewport] of [["desktop", DESKTOP]] as const) {
 	describe(`a managed thing's Settings face (${form})`, { skip: BROWSER_SKIP }, () => {
 		it("offers a Move holder exactly Delete on a thing living here", async () => {

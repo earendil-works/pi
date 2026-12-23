@@ -1,4 +1,4 @@
-// An answer's Markdown (`answer-markdown.tsx`) on page stand-ins (`transcript-stand-ins.tsx`: the probe's page, its
+// An answer's Markdown (`answer-markdown.tsx`) in Chromium (`transcript-page.tsx`: the probe's page, its
 // answer written through Durable; the answer paths probe's path reader beside it, `test/plugins/answer-paths`): every
 // part holding text reads the paths of its code spans (a heading, a paragraph and its emphasis, the inline tags, a
 // tight list's item, a table's cell, a quote), a path in prose, an unknown path and a link's words stay as written; a
@@ -8,16 +8,16 @@
 // Elanor's Markdown warns of nothing. In a browser (`answer-markdown.test.ts`): a wide table's words kept whole as it
 // scrolls under its fade, the answer's Copy giving its text as written, and a code block's scroll kept as it finishes.
 
+// roam-test: plugins test/plugins/transcript-probe
+
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
+import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { waitFor } from "@testing-library/dom";
 import { KnownPath } from "../../../test/plugins/answer-paths/contract.ts";
 import answerPaths from "../../../test/plugins/answer-paths/web.tsx";
-import { party, type TranscriptWorld, transcriptWorld } from "./transcript-stand-ins.tsx";
-
-const ANSWERS = ids.workspace("answers");
+import { transcriptPage } from "./transcript-page.tsx";
 
 /** The finished answer's path chips. */
 const PATHS = `[data-transcript-answer="final"] [data-mention-type="${KnownPath.name}"]`;
@@ -31,40 +31,25 @@ const NOTE = '[data-transcript-answer="note"]';
 /** The finished answer's people chips. */
 const PEOPLE = '[data-transcript-answer="final"] [data-mention-type="pi.mentions.party"]';
 
-let w: TranscriptWorld | undefined;
-
-afterEach(async () => {
-	const opened = w;
-	w = undefined;
-	if (opened === undefined) return;
-	try {
-		assert.deepEqual(opened.page.errors, []);
-	} finally {
-		await opened.close(context);
-	}
-});
-
-/** The session "Answers" with Mia Rose among its people, its answer `text` written, the probe's page drawn. */
-async function answered(text: string): Promise<void> {
-	await opened();
-	await probe().stream({ text, deltas: 1 }, context);
-	w!.show();
-	await waitFor(() => assert.ok(document.querySelector(FINAL) !== null, "answered"));
+/** The session "Answers" with Mia Rose among its people, the answer paths probe beside it. */
+async function opened() {
+	const world = await transcriptPage(
+		{ name: "Answers", facets: [{ name: "answer-paths", facet: answerPaths }] },
+		async ({ someone, role }, session) => {
+			await role(session, "editor", { person: await someone("Mia Rose") });
+			return {};
+		},
+	);
+	return { ...world, writer: await world.probe() };
 }
 
-/** The writes into "Answers". */
-const probe = () => w!.conversations.get(ANSWERS)!.probe;
-
-/** The probe's page on the session "Answers", Mia Rose among its people, the answer paths probe beside it. */
-async function opened(): Promise<void> {
-	w = await transcriptWorld(
-		{
-			sessions: [{ session: ANSWERS, name: "Answers", people: [party(ids.person("mia"), "Mia Rose")] }],
-			query: `?session=${ANSWERS}`,
-			facets: [{ name: "answer-paths", facet: answerPaths }],
-		},
-		context,
-	);
+/** Draws the probe's page once the answer `text` is written. */
+async function answered(text: string): Promise<void> {
+	const { writer, show, page } = await opened();
+	await writer.stream({ text, deltas: 1 }, context);
+	show();
+	await waitFor(() => assert.ok(document.querySelector(FINAL) !== null, "answered"));
+	await page.loaded();
 }
 
 /** Runs `act`, answering every line Elanor's Markdown warned meanwhile (`MarkdownRoot: …`, `MarkdownBlock: …`). */
@@ -107,7 +92,7 @@ const answerText = () => document.querySelector('[data-transcript-answer="final"
 const links = () =>
 	[...document.querySelectorAll(`${FINAL} a`)].map((a) => `${a.textContent} ${a.getAttribute("href") ?? ""}`);
 
-describe("an answer's Markdown on stand-ins", () => {
+describe("an answer's Markdown", () => {
 	it("reads the paths of code spans in every part holding text; prose, an unknown one, a link's words as written", async () => {
 		const code = (name: string) => `\`/known/${name}.md\``;
 		const parts = {
@@ -240,16 +225,16 @@ describe("an answer's Markdown on stand-ins", () => {
 			startedAt: ids.epochMs(777),
 		};
 		const warned = await markdownWarnings(async () => {
-			await opened();
-			w!.show();
-			await probe().stream({ ...answer, deltas: 4, commit: false }, context);
+			const { writer, show } = await opened();
+			show();
+			await writer.stream({ ...answer, deltas: 4, commit: false }, context);
 			await waitFor(() => assert.ok(document.querySelector(`${NOTE} details pre`) !== null, "the details' code"));
 			const article = document.querySelector(NOTE)!;
 			const details = article.querySelector("details")!;
 			const pre = article.querySelector("pre")!;
 			// The reader opens it while the answer is written.
 			details.open = true;
-			await probe().stream({ ...answer, deltas: 1 }, context);
+			await writer.stream({ ...answer, deltas: 1 }, context);
 			await waitFor(() => assert.ok(document.querySelector(FINAL) !== null, "finished"));
 			assert.ok(document.querySelector(FINAL) === article, "the same article");
 			assert.ok(article.querySelector("details") === details && details.open, "the same details, still open");
