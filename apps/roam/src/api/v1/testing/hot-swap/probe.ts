@@ -40,7 +40,7 @@ import { agentModel } from "../test-harness.ts";
 import { TEST_MODEL_PROVIDER, testModelProvider } from "../test-model-provider.ts";
 import type { TestServer } from "../test-server.ts";
 import { thingsStore } from "../things-store.ts";
-import { within } from "../waits.ts";
+import { pending, within } from "../waits.ts";
 import { DevToolsHeap, type PageFailure } from "./devtools-heap.ts";
 import {
 	copyBuiltIns,
@@ -160,6 +160,7 @@ export async function hotSwapRun(options: HotSwapRunOptions, context: Context): 
 		const setup = await prepare(options, ends, context);
 		const world = await openWorld(options, setup, ends, context);
 		await walk(options, setup, world, applies, context);
+		setup.state.phase = "report";
 		return await setup.state.report(options.lane);
 	} finally {
 		await endAll(ends.reverse());
@@ -261,6 +262,8 @@ async function openWorld(
 		context,
 	);
 	ends.push(() => page.close(context));
+	// A stopped DevTools Runtime.evaluate alone says neither which host check nor which tour it was.
+	ends.push(pending(() => `hot swap: ${state.phase}`).settle);
 	const world = made!;
 	const heap = await DevToolsHeap.open(page.browser);
 	ends.push(() => heap.close());
@@ -311,7 +314,9 @@ async function walk(
 	const { state, files } = setup;
 	const { page, heap } = world;
 	const tourOnce = async () => {
-		state.toured.push(...(await tour(world.tour, ++state.turns, (where) => state.sameDocument(page, where))));
+		state.turns++;
+		state.phase = `tour ${state.turns}`;
+		state.toured.push(...(await tour(world.tour, state.turns, (where) => state.sameDocument(page, where))));
 	};
 	await tourOnce();
 	await options.afterStep?.(page, "first load");
@@ -457,6 +462,8 @@ class ProbeRun {
 	#hosts: readonly HostProbe[] = [];
 	/** The session whose worker is read: the workers step's host of that name is the worker's. */
 	#session: string | undefined;
+	/** The phase under way, read only on a timeout. */
+	phase = "opening the page";
 	turns = 0;
 	readonly toured: string[] = [];
 	readonly retained: HotSwapRetained[] = [];
@@ -518,6 +525,7 @@ class ProbeRun {
 	async firstLoad(page: OpenedPage, heap: DevToolsHeap): Promise<void> {
 		const expected = new Map(this.#files.map((file) => [keyOf(file), 0]));
 		for (const host of this.#hosts) {
+			this.phase = `first load: ${host.name} generations`;
 			const wanted = this.#wanted(host);
 			let states = await host.peek();
 			while (host.kind === "web" && heap.heard === 0 && !wanted.every((file) => runs(states, file, 0))) {
@@ -536,7 +544,8 @@ class ProbeRun {
 			return this.#stop("first load", []);
 		}
 		for (const [key, gen] of expected) this.#current.set(key, gen);
-		await idle(page);
+		this.phase = "first load: baseline collection";
+		await idle(page, this.phase);
 		// The baseline proven too: every generation 0 still alive once garbage was collected.
 		for (const host of this.#hosts) await this.#alive("first load", host, await host.tokens());
 	}
@@ -553,6 +562,7 @@ class ProbeRun {
 		heap: DevToolsHeap,
 		context: Context,
 	): Promise<void> {
+		this.phase = step;
 		this.#step++;
 		const next = new Map<string, number>();
 		for (const file of files) next.set(keyOf(file), (this.#written.get(keyOf(file)) ?? 0) + 1);
@@ -596,10 +606,12 @@ class ProbeRun {
 		if (runnerReloaded && pid !== undefined)
 			await until(pid, (now) => now !== before, within("the new worker's pid", context));
 		for (const host of this.#hosts) {
+			this.phase = `${step}: ${host.name} adopting generations`;
 			const client = await this.#adopt(step, host, files, next, outcomes.get(host.name) ?? CLEAN, heap, heard);
 			this.#failed(step, host.name, client);
 		}
-		await idle(page);
+		this.phase = `${step}: applied`;
+		await idle(page, this.phase);
 		this.#appliedAt.set(this.#step, performance.now());
 	}
 
@@ -719,7 +731,8 @@ class ProbeRun {
 	 * walk for all of them.
 	 */
 	async check(step: string, page: OpenedPage): Promise<void> {
-		await idle(page);
+		this.phase = `${step}: collection`;
+		await idle(page, this.phase);
 		let readings = await this.#due(this.#hosts);
 		// Collection proves something only while what must live does: every expected generation alive after it.
 		for (const { host, states } of readings) await this.#alive(step, host, states);
@@ -729,12 +742,14 @@ class ProbeRun {
 			readings = (await this.#due(readings.map(({ host }) => host))).filter(({ due }) => due.length > 0);
 		}
 		if (readings.length > 0) {
-			await idle(page);
+			this.phase = `${step}: final collection`;
+			await idle(page, this.phase);
 			readings = await this.#due(readings.map(({ host }) => host));
 		}
 		const found: string[] = [];
 		for (const { host, due } of readings) {
 			if (due.length === 0) continue;
+			this.phase = `${step}: ${host.name} retaining paths`;
 			const paths = await this.#paths(host, due);
 			due.forEach((state, index) => {
 				const path = paths[index] ?? ["(no strong path)"];

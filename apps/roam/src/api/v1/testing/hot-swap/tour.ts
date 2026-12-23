@@ -7,6 +7,7 @@
 import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { HomeApp } from "@earendil-works/pi-roam/v1/home";
 import type { OpenedPage } from "../open-page.ts";
+import { pending } from "../waits.ts";
 import type { HotSwapMap } from "./plugin/web.tsx";
 
 /** One place the tour visits: its path (`/w/<pi>/…[/t/<thing> | /p/<person>]`), without query. */
@@ -35,7 +36,7 @@ export async function tour(world: TourWorld, turn: number, step: (where: string)
 	const toured: Toured = [];
 	const at = async (where: string) => {
 		toured.push(where);
-		await idle(page);
+		await idle(page, where);
 		await step(where);
 	};
 	const sessionPath = `/w/${world.session.join("/")}`;
@@ -148,10 +149,15 @@ export async function move(page: OpenedPage, address: string): Promise<void> {
 }
 
 /** Waits until the page is idle: two frames drawn, then an idle period (React's commits and effects ran). */
-export async function idle(page: OpenedPage): Promise<void> {
-	await page.browser.evaluate(
-		"new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => requestIdleCallback(() => done()))))",
-	);
+export async function idle(page: OpenedPage, where: string): Promise<void> {
+	const wait = pending(() => `page idle at ${where}: two frames and an idle callback`);
+	try {
+		await page.browser.evaluate(
+			"new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => requestIdleCallback(() => done()))))",
+		);
+	} finally {
+		wait.settle();
+	}
 }
 
 /** A page expression: whether `selector` matches. */
