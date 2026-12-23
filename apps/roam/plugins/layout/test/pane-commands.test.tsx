@@ -1,19 +1,19 @@
-// The pane layout's commands (`pane-commands.tsx`) and the focus a press gives a pane's body (`pane-splits.tsx`), on
-// page stand-ins with the layout's and the commands plugin's real page facets on a desktop: a row of g1 (p1, p2; p1
-// shown and focused) and g2 (p3, holding a selectable region), its host applying each edit to its tree and taking each
-// focus and close. A press on a pane's text focuses its body, one in a field keeps the field's; behind `mod+;`: an
-// arrow focuses the neighbouring group's pane (by press, the DOM's focus following), `\` splits the pane off to the
-// right, `w` closes it (and does nothing for one that can't close), `z` zooms its group (the other drawn out of sight) until
-// the focus moves to another group (the DOM's focus landing there once it shows), `]` and a digit show a tab of its group (by tab), shift and an arrow move it to the
-// neighbouring group. Select all (Ctrl+A) selects the focused pane's region alone, and leaves the key to the browser in
-// a pane without one and in a text field (its own text), also one the pane's content focused as it mounted. The prefix is taken inside a view that keeps its control keys too
-// (Ctrl+; types none). The platform is Windows here, so `mod` is Ctrl.
+// The pane layout's commands (`pane-commands.tsx`) and the focus a press gives a pane's body (`pane-splits.tsx`), in a
+// real page with the layout's and the commands plugin's page facets: a row of g1 (p1, p2; p1 shown and focused) and g2
+// (p3, holding a selectable region), its host applying each edit to its tree and taking each focus and close. A press on
+// a pane's text focuses its body, one in a field keeps the field's; behind `mod+;`: an arrow focuses the neighbouring
+// group's pane (by press, the DOM's focus following), `\` splits the pane off to the right, `w` closes it (and does
+// nothing for one that can't close), `z` zooms its group (the other drawn out of sight) until the focus moves to another
+// group (the DOM's focus landing there once it shows), `]` and a digit show a tab of its group (by tab), shift and an
+// arrow move it to the neighbouring group. Select all (Ctrl+A) selects the focused pane's region alone, and leaves the
+// key to the browser in a pane without one and in a text field (its own text), also one the pane's content focused as it
+// mounted. The prefix is taken inside a view that keeps its control keys too (Ctrl+; types none). The platform is Windows
+// here, so `mod` is Ctrl.
 
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { DESKTOP } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { CommandScope } from "@earendil-works/pi-roam/v1/web";
 import {
 	applyPaneEdit,
@@ -28,7 +28,6 @@ import {
 } from "@earendil-works/pi-roam/v1/web/layout";
 import { waitFor } from "@testing-library/dom";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { piKeysStandIn } from "../../../test/command-menu-rows.ts";
 
 const [P1, P2, P3] = ["p1", "p2", "p3"] as PaneId[];
 
@@ -46,6 +45,9 @@ const TREE: PaneNode = parsePaneTree({
 /** What a case reads of its host: its tree, its focus, and each focus change and close it was asked for. */
 type Seen = { tree: PaneNode; focused: PaneId; readonly focuses: [PaneId, PaneFocus["by"]][]; closed: PaneId[] };
 
+/** What a region opts in to: the page's own style selects no text. */
+const SELECTABLE = { userSelect: "text" } as const;
+
 /** The host: p1 and p2 closable, p3 not; p3 holds a selectable region and a field, p2 one it focuses as it mounts. */
 function Host({ seen }: { readonly seen: Seen }) {
 	const [tree, setTree] = useState<PaneNode>(TREE);
@@ -61,7 +63,7 @@ function Host({ seen }: { readonly seen: Seen }) {
 		content:
 			pane === P3 ? (
 				<div>
-					<p data-selectable="" data-text={pane}>
+					<p style={SELECTABLE} data-selectable="" data-text={pane}>
 						region of p3
 					</p>
 					<input data-field="" />
@@ -77,7 +79,7 @@ function Host({ seen }: { readonly seen: Seen }) {
 	}));
 	return (
 		<>
-			<p data-selectable="" data-outside="">
+			<p style={SELECTABLE} data-selectable="" data-outside="">
 				outside every pane
 			</p>
 			<PaneLayout
@@ -115,7 +117,7 @@ function FocusedOnMount({ pane }: { readonly pane: PaneId }) {
 	useEffect(() => field.current?.focus(), []);
 	return (
 		<div>
-			<p data-selectable="" data-text={pane}>
+			<p style={SELECTABLE} data-selectable="" data-text={pane}>
 				text of {pane}
 			</p>
 			<textarea data-mount-field="" ref={field} />
@@ -136,30 +138,23 @@ function drawn(selector: string): Promise<HTMLElement> {
 const focusedBody = () => document.activeElement?.closest("[data-pane-body]")?.getAttribute("data-pane");
 
 /** Presses the prefix, Ctrl+;, then `second` (user-event's key syntax). */
-const prefixed = (page: PageStandIns, second: string) => page.user.keyboard(`{Control>}[Semicolon]{/Control}${second}`);
+const prefixed = (page: ComponentPage, second: string) =>
+	page.user.keyboard(`{Control>}[Semicolon]{/Control}${second}`);
 
 describe("the pane commands", () => {
-	let page: PageStandIns | undefined;
+	let page: ComponentPage | undefined;
 	let seen: Seen;
 	beforeEach(() => {
 		Object.defineProperty(navigator, "platform", { value: "Win32", configurable: true });
 	});
-	afterEach(async () => {
-		const done = page;
-		page = undefined;
-		try {
-			assert.deepEqual(done?.errors, []);
-		} finally {
-			await done?.close(context);
-		}
-	});
+	afterEach(() => assert.deepEqual(page?.errors, []));
 
 	/** The page with the host drawn, the focus on p1's text (its body focused by the press). */
-	async function opened(): Promise<PageStandIns> {
-		const opening = await pageStandIns(
-			{ builtIns: ["commands", "preferences", "things", "layout"], viewport: DESKTOP, serve: [piKeysStandIn()] },
-			context,
-		);
+	async function opened(): Promise<ComponentPage> {
+		const opening = await componentPage({
+			builtIns: ["commands", "preferences", "things", "layout"],
+			viewport: DESKTOP,
+		});
 		seen = { tree: TREE, focused: P1, focuses: [], closed: [] };
 		opening.render(<Host seen={seen} />);
 		page = opening;

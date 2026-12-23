@@ -1,4 +1,4 @@
-// A group's band (`tab-bar.tsx`) on page stand-ins with the layout's real page facet on a desktop: one group of `p1`
+// A group's band (`tab-bar.tsx`) in a page with the layout's real page facet on a desktop: one group of `p1`
 // (with an icon) and `p2`, both closable, its host closing what `onClose` names. A tab draws its pane's icon before its
 // title, nothing for a pane without one. A tab's close menu (a right press on it) offers Close to the right where a
 // closable tab is to its right, and Close others closes the others through the host; a pane left alone has Close in its
@@ -10,10 +10,9 @@
 // a close, the drags (a replaced band's tab among them), the focus marks and the forms by the viewport (ERNDL-1768).
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { describe, it } from "node:test";
 import { DESKTOP, PHONE, type Viewport } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import {
 	groupOf,
 	type PaneGroupId,
@@ -22,7 +21,7 @@ import {
 	paneTree,
 	splitPane,
 } from "@earendil-works/pi-roam/v1/web/layout";
-import { fireEvent, waitFor } from "@testing-library/dom";
+import { waitFor } from "@testing-library/dom";
 import { useState } from "react";
 import layoutBandReplaced from "../../../test/plugins/layout-band-replaced/web.tsx";
 import layoutTabReplaced from "../../../test/plugins/layout-tab-replaced/web.tsx";
@@ -84,12 +83,11 @@ const item = (pane: PaneId, text: string) =>
 	);
 
 describe("a group's band", () => {
-	let page: PageStandIns | undefined;
-	afterEach(() => page?.close(context));
+	let page: ComponentPage | undefined;
 
 	/** The host drawn on a desktop; the closes it gets. */
 	async function opened(): Promise<PaneId[][]> {
-		page = await pageStandIns({ builtIns: ["layout"], viewport: DESKTOP }, context);
+		page = await componentPage({ builtIns: ["layout"], viewport: DESKTOP });
 		const closes: PaneId[][] = [];
 		page.render(<Host closes={closes} />);
 		await drawn("[data-pane-tab='p2']");
@@ -116,7 +114,7 @@ describe("a group's band", () => {
 
 	it("closes through the host: the close menu's Close others, and a middle press", async () => {
 		const closes = await opened();
-		fireEvent.contextMenu(await drawn("[data-pane-tab='p1']"));
+		await page!.user.click(await drawn("[data-pane-tab='p1']"), "right");
 		assert.deepEqual(await items(p1), ["Close", "Close others", "Close to the right", "Close all"]);
 		assert.equal(item(p1, "Close to the right")?.hasAttribute("data-disabled"), false, "p2, closable, to its right");
 		await page!.user.click(item(p1, "Close others")!);
@@ -125,14 +123,11 @@ describe("a group's band", () => {
 		await waitFor(() => assert.ok(document.querySelector("[data-pane-menu='p1'][data-open]") === null, "menu gone"));
 		// The pane left alone has its one tab, whose menu closes it only.
 		await drawn("[data-pane-solo='p1']");
-		fireEvent.contextMenu(await drawn("[data-pane-tab='p1']"));
+		await page!.user.click(await drawn("[data-pane-tab='p1']"), "right");
 		assert.deepEqual(await items(p1), ["Close"], "a lone pane's menu");
 		await page!.user.keyboard("{Escape}");
 		await waitFor(() => assert.ok(document.querySelector("[data-pane-menu='p1'][data-open]") === null, "closed"));
-		fireEvent(
-			document.querySelector("[data-pane-tab='p1'] button")!,
-			new MouseEvent("auxclick", { bubbles: true, button: 1 }),
-		);
+		await page!.user.click(document.querySelector("[data-pane-tab='p1'] button")!, "middle");
 		await waitFor(() => assert.deepEqual(closes, [[p2], [p1]], "a middle press closes its tab through the host"));
 		assert.deepEqual(page!.errors, []);
 	});
@@ -174,12 +169,11 @@ function Split() {
 }
 
 describe("a group's end", () => {
-	let page: PageStandIns | undefined;
-	afterEach(() => page?.close(context));
+	let page: ComponentPage | undefined;
 
 	/** The split host drawn at `viewport`. */
 	async function opened(viewport: Viewport): Promise<void> {
-		page = await pageStandIns({ builtIns: ["layout"], viewport }, context);
+		page = await componentPage({ builtIns: ["layout"], viewport });
 		page.render(<Split />);
 		await drawn("[data-content='p2']");
 	}
@@ -213,18 +207,14 @@ describe("a group's end", () => {
 });
 
 describe("a redesigned band", () => {
-	let page: PageStandIns | undefined;
-	afterEach(() => page?.close(context));
+	let page: ComponentPage | undefined;
 
 	it("draws a plugin's PaneTab, replaced with replaces, in the built-in band; its × closes through the host", async () => {
-		page = await pageStandIns(
-			{
-				builtIns: ["layout"],
-				viewport: DESKTOP,
-				facets: [{ name: "layout-tab-replaced", facet: layoutTabReplaced }],
-			},
-			context,
-		);
+		page = await componentPage({
+			builtIns: ["layout"],
+			viewport: DESKTOP,
+			facets: [{ name: "layout-tab-replaced", facet: layoutTabReplaced }],
+		});
 		const closes: PaneId[][] = [];
 		page.render(<Host closes={closes} />);
 		await drawn("[role='tablist'] [data-pane-tab='p2'][data-test-my-tab='']");
@@ -238,14 +228,11 @@ describe("a redesigned band", () => {
 	});
 
 	it("draws a plugin's PaneTabBar, replaced with replaces, marked as the layout's, the host's end in it", async () => {
-		page = await pageStandIns(
-			{
-				builtIns: ["layout"],
-				viewport: DESKTOP,
-				facets: [{ name: "layout-band-replaced", facet: layoutBandReplaced }],
-			},
-			context,
-		);
+		page = await componentPage({
+			builtIns: ["layout"],
+			viewport: DESKTOP,
+			facets: [{ name: "layout-band-replaced", facet: layoutBandReplaced }],
+		});
 		page.render(<Split />);
 		const band = await drawn("[data-pane-group] > [data-pane-tabs][data-test-my-band]");
 		assert.equal(document.querySelectorAll("[data-test-my-band]").length, 2, "one band a group");
