@@ -12,19 +12,20 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { defineRegistry, local } from "@earendil-works/chord";
 import { HostProvider, useRegistry } from "@earendil-works/chord/react";
-import { applying } from "@earendil-works/chord/surfaces";
 import {
 	BACKGROUND_CONTEXT as context,
 	createHost,
 	defineFacet,
 	type PiRoamPrincipal,
 } from "@earendil-works/pi-roam/v1";
+import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { waitFor } from "@testing-library/dom";
 import { type ComponentType, memo, useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { RemountAtApplies } from "../src/api/v1/web/remount.ts";
-import { collected } from "./until.ts";
+import { applying } from "./applying.ts";
+import { collected } from "./world-page.tsx";
 
 /** Another plugin's entries: the first contributed one is drawn. */
 const Parts = defineRegistry<ComponentType, ComponentType | undefined>("test.remount-parts", { version: 1 });
@@ -90,6 +91,7 @@ function Shell() {
 
 describe("a replaced generation a page component kept", () => {
 	it("is collected once the page mounted anew at the apply's end", async () => {
+		const page = await componentPage({ builtIns: [] });
 		const errors: unknown[] = [];
 		const host = createHost<PiRoamPrincipal>({ onError: (error) => void errors.push(error) });
 		// Only its weak reference kept here: the plugin's facet keeps the entry.
@@ -124,7 +126,7 @@ describe("a replaced generation a page component kept", () => {
 				await waitFor(() => assert.equal(container.textContent, String(n), "the memoized child mounted anew"));
 			}
 			assert.deepEqual(
-				await Promise.all(codes.map((code) => collected([code]))),
+				await Promise.all(codes.map((code) => collected(page, [code]))),
 				[true, true, false],
 				"generations 0 and 1 collected, 2 drawn",
 			);
@@ -137,6 +139,7 @@ describe("a replaced generation a page component kept", () => {
 	});
 
 	it("keeps a slow successor's older generation at most until the next reload", async () => {
+		const page = await componentPage({ builtIns: [] });
 		const errors: unknown[] = [];
 		const host = createHost<PiRoamPrincipal>({ onError: (error) => void errors.push(error) });
 		const container = document.createElement("div");
@@ -172,7 +175,7 @@ describe("a replaced generation a page component kept", () => {
 			assert.equal(container.textContent, "0", "the old contribution drawn at the remount");
 			// A second reload, also slow, ends while 1 still opens; then both go live.
 			const reloading = reload(2, second.promise);
-			await new Promise((resolve) => setImmediate(resolve));
+			await new Promise((resolve) => setTimeout(resolve));
 			first.resolve();
 			const two = await reloading;
 			second.resolve();
@@ -181,7 +184,7 @@ describe("a replaced generation a page component kept", () => {
 			const three = await reload(3);
 			await waitFor(() => assert.equal(container.textContent, "3"));
 			assert.deepEqual(
-				await Promise.all([zero, one, two].map((code) => collected([code]))),
+				await Promise.all([zero, one, two].map((code) => collected(page, [code]))),
 				[true, true, true],
 				"every older generation collected after the next reload",
 			);

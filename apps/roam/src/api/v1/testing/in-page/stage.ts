@@ -27,6 +27,7 @@ import type { Bundle, BundledFile } from "./bundle.ts";
 import { inCase } from "./case-server.ts";
 import { input, type MouseButton, type MouseEventType, type Point } from "./input.ts";
 import type { CasePlace, ListedTest, RunReport, stuck } from "./page-tests.ts";
+import { type Setup, setupOf } from "./server-setup.ts";
 
 /** Where the page's document is, on the test server's origin. */
 const PREFIX = "/_pi-roam/testing/";
@@ -38,7 +39,12 @@ const BLANK = `${PREFIX}blank`;
 export type StagePage = { readonly browser: Browser; readonly calls: PageSession };
 
 /** What a file's cases ask of their server: its test plugins, and why each has one for itself, if so. */
-export type StageServer = { readonly plugins: readonly string[]; readonly ownServer: string | undefined };
+export type StageServer = {
+	readonly plugins: readonly string[];
+	readonly ownServer: string | undefined;
+	/** The module that says what else it starts with (`server-setup.ts`). */
+	readonly setup: string | undefined;
+};
 
 /** What a page answers of a case that hangs. */
 export type Stuck = Awaited<ReturnType<typeof stuck>>;
@@ -68,6 +74,8 @@ export class Stage {
 	readonly #id = ++stages;
 	/** The folder the server reads a device policy from: empty, so none, until a case writes one. */
 	readonly #admin: string;
+	/** What it started with beside its plugins. */
+	readonly #setup: Setup;
 	/** Why it serves one case only, whatever that does. */
 	readonly #alone: string | undefined;
 	/** Why it serves no other case. */
@@ -79,6 +87,7 @@ export class Stage {
 		page: StagePage,
 		things: TestThings,
 		admin: string,
+		setup: Setup,
 		alone: string | undefined,
 	) {
 		this.#server = server;
@@ -88,6 +97,7 @@ export class Stage {
 		this.#calls = page.calls;
 		this.#things = things;
 		this.#admin = admin;
+		this.#setup = setup;
 		this.#alone = alone;
 	}
 
@@ -95,14 +105,21 @@ export class Stage {
 	 * A new server as `StageServer` says that serves the bundle's page, on the browser page `page` of a stage
 	 * before it or on a new one.
 	 */
-	static async open(bundle: Bundle, { plugins, ownServer }: StageServer, page?: StagePage): Promise<Stage> {
+	static async open(
+		bundle: Bundle,
+		{ plugins, ownServer, setup: named }: StageServer,
+		page?: StagePage,
+	): Promise<Stage> {
 		const closers: (() => unknown)[] = page === undefined ? [] : [() => closed(page)];
 		try {
 			const admin = await mkdtemp(join(tmpdir(), "pi-roam-policy-"));
 			closers.push(() => rm(admin, { recursive: true, force: true }));
+			const setup = await setupOf(named);
+			closers.push(() => setup.close());
 			const server = await testServer(
 				{
-					plugins: [TEST_PLACES, ...plugins],
+					...setup.options,
+					plugins: [TEST_PLACES, ...plugins, ...(setup.options?.plugins ?? [])],
 					facets: [{ name: "pi.test-in-page", facet: documentOf(bundle) }],
 					// Windows has no folder of the kind.
 					...(process.platform === "win32" ? {} : { admin: { folder: admin } }),
@@ -127,7 +144,13 @@ export class Stage {
 				on,
 				things,
 				admin,
-				ownServer ?? (SERVERS_ALONE ? "none is kept" : keepsState(plugins)),
+				setup,
+				ownServer ??
+					(SERVERS_ALONE
+						? "none is kept"
+						: setup.reset === undefined
+							? `${named} resets nothing`
+							: keepsState(plugins)),
 			);
 			await stage.#start();
 			return stage;
@@ -220,6 +243,7 @@ export class Stage {
 				await this.#baseline.takeBack(context);
 				const left = await this.#baseline.left();
 				if (left.length > 0) this.spent ??= `it still has ${left.join(", ")}`;
+				await this.#setup.reset?.();
 			} catch (error) {
 				this.spent ??= `taking back what the case left failed: ${String(error)}`;
 			}
@@ -273,6 +297,7 @@ export class Stage {
 		await this.#baseline
 			.close()
 			.finally(() => this.#server.close(context))
+			.finally(() => this.#setup.close())
 			.finally(() => rm(this.#admin, { recursive: true, force: true }));
 	}
 

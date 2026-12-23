@@ -2758,7 +2758,7 @@ const SHARE: readonly Mutation[] = [
 		file: "plugins/things/thing-settings.tsx",
 		find: 'const moves = row.letIn && row.shares && offers("move");',
 		replace: 'const moves = offers("move");',
-		tests: ["plugins/things/test/settings-face.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/settings-face.component.test.tsx"],
 		fails: "[data-things-move-open]",
 	},
 	{
@@ -2775,7 +2775,7 @@ const SHARE: readonly Mutation[] = [
 		file: "src/things/thing-page.ts",
 		find: "share: page?.face?.share ?? heading?.face?.share ?? !isConfiguration(page),",
 		replace: "share: page?.face?.share ?? heading?.face?.share ?? true,",
-		tests: ["plugins/things/test/settings-kind-face.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/settings-kind-face.component.test.tsx"],
 		fails: "configuration: shared through its place",
 	},
 	{
@@ -2783,7 +2783,7 @@ const SHARE: readonly Mutation[] = [
 		file: "plugins/things/opens-with-choice.tsx",
 		find: "if (thing) return views.length < 2 ? NO_CHOICES : views;",
 		replace: "if (thing) return views;",
-		tests: ["plugins/things/test/settings-kind-face.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/settings-kind-face.component.test.tsx"],
 		fails: "one view: nothing to choose",
 	},
 	{
@@ -2791,7 +2791,7 @@ const SHARE: readonly Mutation[] = [
 		file: "plugins/things/thing-settings.tsx",
 		find: "face.manage.includes(item) && manage.includes(item)",
 		replace: "face.manage.includes(item)",
-		tests: ["plugins/things/test/settings-kind-face.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/settings-kind-face.component.test.tsx"],
 		fails: "[data-things-manage]",
 	},
 	{
@@ -2799,7 +2799,7 @@ const SHARE: readonly Mutation[] = [
 		file: "src/things/use-move.ts",
 		find: "check: (destination) => destination.move && destination.workspace !== from,",
 		replace: "check: (destination) => destination.move,",
-		tests: ["plugins/things/test/settings-face.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/settings-face.component.test.tsx"],
 		fails: "[disabled]",
 	},
 ];
@@ -9292,7 +9292,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/things/thing-settings.tsx",
 		find: 'const moves = row.letIn && row.shares && offers("move");',
 		replace: 'const moves = row.letIn && offers("move");',
-		tests: ["plugins/things/test/settings-face.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/settings-face.component.test.tsx"],
 		fails: "no Move without Share's check",
 	},
 	{

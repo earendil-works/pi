@@ -2792,7 +2792,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: '\twindow.addEventListener("popstate", changed);\n\treturn () => {\n\t\tnavigation.removeEventListener("currententrychange", changed);',
 		replace: '\treturn () => {\n\t\tnavigation.removeEventListener("currententrychange", changed);',
 		tests: ["test/popstate-back.test.tsx"],
-		fails: 'assert.equal(shown("address"), "/")',
+		fails: "the address follows the Back",
 	},
 	{
 		rule: "a hosted route calls the host callback of a committed render only (page audit)",
@@ -2849,15 +2849,6 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "",
 		tests: ["test/page-stand-ins.test.tsx"],
 		fails: "the failure asked for is no error of the page",
-	},
-	{
-		rule: "page stand-ins: a traversal's popstate is told right after its entry change",
-		file: "src/api/v1/testing/page/page-stand-ins.ts",
-		find: '\trecorded.addEventListener("popstate", () => dom.window.dispatchEvent(new dom.window.PopStateEvent("popstate")));\n',
-		replace:
-			'\trecorded.addEventListener("popstate", () =>\n\t\tqueueMicrotask(() => dom.window.dispatchEvent(new dom.window.PopStateEvent("popstate"))),\n\t);\n',
-		tests: ["test/popstate-back.test.tsx"],
-		fails: "no stack after the Forward",
 	},
 	{
 		rule: "page stand-ins: the archive is paged as the real one, 50 first (ERNDL-1738)",
