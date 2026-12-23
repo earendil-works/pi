@@ -120,8 +120,9 @@ describe("the layout's edits", () => {
 		page = await componentPage({ builtIns: ["layout"], viewport: PHONE });
 		const seen: Seen = { edits: [], tree: TREE };
 		page.render(<Host seen={seen} />);
+		const chip = await drawn("[data-pane-chip='p3'] [role='tab']");
 		assert.equal(document.querySelectorAll("[data-pane-chip='h']").length, 0, "no chip of the hidden pane");
-		await page.user.click(await drawn("[data-pane-chip='p3'] [role='tab']"));
+		await page.user.click(chip);
 		await waitFor(() => assert.equal(groupOf(seen.tree, "p3" as PaneId)?.active, "p3"));
 		assert.deepEqual(seen.edits, [{ kind: "activate", pane: "p3" }]);
 		assert.deepEqual(panesOf(seen.tree), ["p1", "h", "p3", "p2"]);
@@ -141,6 +142,7 @@ describe("the layout's edits", () => {
 		await mouse.move(pointIn(divider.parentElement!, 0.7));
 		await page.user.keyboard("a");
 		await waitFor(() => assert.ok(panesOf(seen.tree).includes("p4" as PaneId), "p4 added"));
+		assert.equal(seen.edits.length, 0, "no edit before the release");
 		await mouse.up();
 		await waitFor(() => assert.equal(seen.edits.length, 1));
 		assert.equal(seen.edits[0]?.kind, "resize");
@@ -166,6 +168,8 @@ describe("the layout's edits", () => {
 		await mouse.move(dragged);
 		await mouse.down();
 		await mouse.move(pointIn(p3, 0.2));
+		await drawn("[data-pane-ghost]");
+		assert.equal(seen.edits.length, 0, "no edit before the release");
 		await mouse.up();
 		await waitFor(() => assert.equal(seen.edits.length, 1));
 		assert.deepEqual(

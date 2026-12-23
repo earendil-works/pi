@@ -148,14 +148,16 @@ describe("a pane kept mounted", () => {
 			page.render(<Host />);
 			await field("k");
 			await page.user.click(document.querySelector(tab("p"))!);
-			await field("p");
+			const other = await field("p");
 			assert.ok(document.querySelector("[data-pane-kept='k']") !== null, "k is kept, hidden");
-			// A tab not in use has its × only under the pointer.
+			// A tab not in use has its × only under the pointer, which shows no other pane.
 			if (viewport === DESKTOP) await page.user.hover(document.querySelector(tab("k"))!);
+			assert.ok(document.querySelector("[data-pane-kept='k']") !== null, "k is still kept, hidden");
+			assert.ok(other.isConnected && drawn(other), "p still shows");
 			await page.user.click(document.querySelector("[data-pane-close='k']")!);
 			await waitFor(() => assert.ok(document.querySelector("[data-text='k']") === null, "k is unmounted"));
 			assert.ok(document.querySelector("[data-pane-kept]") === null, "its element is gone");
-			assert.ok(drawn(await field("p")), "p still shows");
+			assert.ok(document.querySelector("[data-text='p']") === other && drawn(other), "p shows, the same mount");
 			assert.deepEqual(page.errors, []);
 		});
 	}
