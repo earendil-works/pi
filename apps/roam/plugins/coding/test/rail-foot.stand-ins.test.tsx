@@ -1,6 +1,6 @@
 // The rail's foot (`rail-foot.tsx`) in the whole coding app on page stand-ins (`coding-stand-ins.tsx`): from a session's
 // settings ⚙ goes to Global and closes back to the tab; a redesign replacing `RailFootView` with `replaces`, its own
-// controls driving the sidebar, the drawer and the things switch. The foot alone: `rail-foot.test.tsx`; the phone's real
+// controls driving the sidebar, the drawer and the things switch. The foot alone: `rail-foot.component.test.tsx`; the phone's real
 // drawer: `rail-foot.test.ts`, in a browser.
 
 import assert from "node:assert/strict";

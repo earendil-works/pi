@@ -432,7 +432,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/corner-button.tsx`,
 		find: 'render={<IconButton aria-label={t("menu")} hierarchy="secondary" />}',
 		replace: 'render={<IconButton aria-label={t("menu")} />}',
-		tests: [`${C}/test/corner-button.stand-ins.test.tsx`],
+		tests: [`${C}/test/corner-button.component.test.tsx`],
 	},
 	{
 		rule: "the page's holds are keyed by plugin and place",
@@ -635,7 +635,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/switcher.ts`,
 		find: "\t\tentries.push({ app, href: hrefOf(app.id) });",
 		replace: "\t\tentries.unshift({ app, href: hrefOf(app.id) });",
-		tests: [`${C}/test/corner-button.stand-ins.test.tsx`],
+		tests: [`${C}/test/corner-button.component.test.tsx`],
 		fails: "each listed app, in order",
 	},
 	{
@@ -643,7 +643,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/switcher.ts`,
 		find: 'links.href(target, { kind: "app", app })',
 		replace: "links.href(target)",
-		tests: [`${C}/test/corner-button.stand-ins.test.tsx`],
+		tests: [`${C}/test/corner-button.component.test.tsx`],
 		fails: "?app=roam-test-app.nested",
 	},
 	{
@@ -688,7 +688,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/corner-button.tsx`,
 		find: "{text(entry.app.title)}",
 		replace: "{entry.app.app}",
-		tests: [`${C}/test/corner-button.stand-ins.test.tsx`],
+		tests: [`${C}/test/corner-button.component.test.tsx`],
 		fails: "Global,App,Nested,Launcher",
 	},
 	{
@@ -1728,7 +1728,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/switcher.ts`,
 		find: "\t\tif (!app.listed) continue;\n",
 		replace: "",
-		tests: [`${C}/test/corner-button.stand-ins.test.tsx`],
+		tests: [`${C}/test/corner-button.component.test.tsx`],
 		fails: "each listed app, in order",
 	},
 	{

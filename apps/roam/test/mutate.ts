@@ -10,10 +10,12 @@
 // any copy, and alone with `--check`; `test/mutation-paths.test.ts` runs that).
 
 import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { cp, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTestTemp } from "../scripts/test-temp.ts";
+import { isComponentTest } from "../src/api/v1/testing/component-file.ts";
 import { copyApp } from "./copied.ts";
 
 /** One rule undone: in `file` (under `apps/roam`), `find` (once, exactly) becomes `replace`; `tests` must catch it. */
@@ -118,20 +120,29 @@ async function typeCheck(app: string, tests: readonly string[]): Promise<Outcome
  * Runs `tests` in `app` (the copy's `apps/roam`). A case a mutant hangs (a job that never ends, a wait never met) times
  * out at two minutes, so the file goes on and its failures print before the check's kill at five.
  */
-function runTests(app: string, tests: readonly string[]): Promise<Outcome> {
-	// Page stand-ins' tests (`.tsx`) run with their DOM loaded first, as `npm run test:page` runs them.
-	const page = tests.some((test) => test.endsWith(".tsx"))
-		? ["--import", "@earendil-works/pi-roam/v1/testing/page"]
-		: [];
-	return run(app, [
-		"--conditions=source",
-		"--disable-warning=ExperimentalWarning",
-		...page,
-		"--test",
-		"--test-timeout=120000",
-		"--test-reporter=spec",
-		...tests,
-	]);
+async function runTests(app: string, tests: readonly string[]): Promise<Outcome> {
+	// A component test (docs/testing.md) runs in a page by the hook an author loads; a stand-in with its DOM loaded first.
+	const component = (test: string) => test.endsWith(".tsx") && isComponentTest(readFileSync(join(app, test), "utf8"));
+	const kinds = [
+		{ hook: undefined, tests: tests.filter((test) => !test.endsWith(".tsx")) },
+		{ hook: "page", tests: tests.filter((test) => test.endsWith(".tsx") && !component(test)) },
+		{ hook: "register", tests: tests.filter(component) },
+	];
+	const outcomes: Outcome[] = [];
+	for (const { hook, tests: files } of kinds)
+		if (files.length > 0)
+			outcomes.push(
+				await run(app, [
+					"--conditions=source",
+					"--disable-warning=ExperimentalWarning",
+					...(hook === undefined ? [] : ["--import", `@earendil-works/pi-roam/v1/testing/${hook}`]),
+					"--test",
+					"--test-timeout=120000",
+					"--test-reporter=spec",
+					...files,
+				]),
+			);
+	return { passed: outcomes.every(({ passed }) => passed), output: outcomes.map(({ output }) => output).join("\n") };
 }
 
 /** The check of `mutation`: its tests run, or type-checked for a rule of the types. */

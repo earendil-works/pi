@@ -1,7 +1,7 @@
 // The corner button (`corner-button.tsx`) in a browser: over a whole-page view, the viewport widening with the apps
 // sheet open takes the sheet and its history entry with it; no view's own layers cover it (its menu and sheet, a
 // workspace's and a thing's whole-page view, the secondary button, its apps' order and a pick keeping the path:
-// `corner-button.stand-ins.test.tsx`, ERNDL-1768). Its menu's app entries are links to their destinations, a pick
+// `corner-button.component.test.tsx`, ERNDL-1768). Its menu's app entries are links to their destinations, a pick
 // going there on the page, a Ctrl or middle click on one the browser's; the coding app, a built-in app, opens at the
 // current place with its rail rooted at Pi, in a world that has it (the apps sheet's links: `page-sheets*.test.ts*`).
 // Its "Your settings" opens the person's own modal route over the view, where a failed Sign out shows under it (at the

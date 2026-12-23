@@ -514,13 +514,17 @@ describe("Pi Roam's public API", () => {
 		);
 	});
 
-	it("a page stand-in test sits beside no browser twin of its name: `x.stand-ins.test.tsx`, never `x.test.tsx` by `x.test.ts`", () => {
+	it("a component or stand-in test sits beside no `.ts` twin of its name: `x.component.test.tsx`, never `x.test.tsx` by `x.test.ts`", () => {
 		// TypeScript takes `x.test.ts` and `x.test.tsx` for one module and drops the second from the program, so a
-		// stand-in test beside its browser twin went unchecked.
+		// component test beside a browser test of its name went unchecked.
 		const tests = [...sources("src"), ...sources("plugins"), ...sources("test"), ...sources("docs/recipes")];
 		const all = new Set(tests);
 		const twins = tests.filter((file) => file.endsWith(".test.tsx") && all.has(file.replace(/\.tsx$/, ".ts")));
-		assert.deepEqual(twins, [], `name these \`<name>.stand-ins.test.tsx\`: ${twins.join(", ")}`);
+		assert.deepEqual(
+			twins,
+			[],
+			`name these \`<name>.component.test.tsx\` (a stand-in \`<name>.stand-ins.test.tsx\`): ${twins.join(", ")}`,
+		);
 	});
 
 	it("a plugin's page code names no BACKGROUND_CONTEXT: it calls through useAction, whose call gives the context", () => {

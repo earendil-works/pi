@@ -24,7 +24,7 @@ its server's start itself.
 | `npm test` | the whole suite through the runner (`scripts/test.ts`, "Running the suite" below), the stand-ins included; with `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`, its browser tests too. `npm test -- <files>` runs some files the same way |
 | `npm run test:timings` | the whole suite, then its timings written into `test/timings.json` (this checkout's own, gitignored) |
 | `PI_ROAM_BROWSER_TESTS=1 CHROMIUM_BIN=<chromium> npm test -- <file>` | a browser test (skipped without them); `CHROMIUM_BIN` is Chromium or a wrapper that exits only once its Chromium did (`test/browser.test.ts` checks it) |
-| `npm run test:page`; one file: `npm test -- ./<file>.test.tsx` | the page stand-ins' tests (`*.test.tsx`, below), grouped ("Running the suite"); `npm test` runs them beside the rest. A file's path starts with `./` (Node's runner reads a bare `.tsx` path as a pattern). One beside a browser test of its name is `<name>.stand-ins.test.tsx` (`test/api-surface.test.ts` refuses `x.test.tsx` beside `x.test.ts`); `npm run check` type-checks them all |
+| `npm run test:page`; one file: `npm test -- ./<file>.test.tsx` | the page stand-ins' tests (`*.test.tsx`, below), grouped ("Running the suite"); `npm test` runs them beside the rest. A file's path starts with `./` (Node's runner reads a bare `.tsx` path as a pattern). One beside a `.ts` test of its name is `<name>.stand-ins.test.tsx`, a component test `<name>.component.test.tsx` (`test/api-surface.test.ts` refuses `x.test.tsx` beside `x.test.ts`: TypeScript would check only one); `npm run check` type-checks them all |
 | a third party's plugin repository: `node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 "test/*.test.ts"`; its page tests with `--import @earendil-works/pi-roam/v1/testing/page` (which loads the register first) | Pi Roam installed as the repository's dev dependency, resolved as anyone who installs it gets it: no `--conditions=source`, so `/v1*` load from Pi Roam's `dist`. Node strips types from no file under `node_modules`, and plugins ship as source, so a test importing another plugin's contract from npm needs the register's hook: it strips the types of an ESM `.ts` (a `type: module` package) or `.mts` there; CommonJS TypeScript fails in Node's own loader, with or without it (`test/testing-register.test.ts`). A facet importing either register is refused at its build (`test/plugin-api-boundary.test.ts`) |
 | `npm run test:examples` | the example plugin's tests (`examples/hello`: `pi-roam plugin new`'s output, which `npm run examples:write` regenerates; `test/plugin-scaffold.test.ts` keeps it equal), the server tests with the register hook, the page tests with the page register |
 | `PI_ROAM_LOCAL_PI_ENV=1 npm test -- plugins/environments/test/*.test.ts` | a suite with This device wholly through pi-env's daemon |
@@ -622,6 +622,9 @@ it("counts", async () => {
 });
 ```
 
+**Its name:** `<name>.test.tsx`; beside a `<name>.test.ts`, `<name>.component.test.tsx`. TypeScript takes `x.test.ts` and
+`x.test.tsx` for one module and checks only the first (`test/api-surface.test.ts` refuses the pair).
+
 The Chromium is `CHROMIUM_BIN`, else one on the `PATH`, else the newest one Playwright downloaded.
 
 - **A page of its own for each case:** a case runs in a new document that loaded its file alone. Its module variables are
@@ -670,25 +673,18 @@ view at an address. What is faked is the server side and the browser:
 | the browser | jsdom, a window per page stand-in; a recorded history (`RecordedWindow`, a traversal's `popstate` after its entry change; `back("popstate")` tells Back by `popstate` alone, as WebKit tells a cross-origin frame) and `navigation` (its entries named as a browser names them: their addresses in full, an id each, `currententrychange` telling the entry left); the window's listening methods called bare (`addEventListener`); media queries from `viewport` (`PHONE`, `DESKTOP`) and `colorScheme`; `localStorage` seeded by `storage`; a size for the elements a test names (`sizes: [{ selector, height?, width? }]`: their `clientHeight` and `clientWidth`, so a virtual list's scroller draws its rows; size only, no layout: their content, their scroll and every other box stay jsdom's); no layout (`ResizeObserver` never calls back, an element's `scrollTo` moves nothing, a range's rects are empty, an element has no animations, an input event no target ranges: what Elanor's composer and Base UI call); no capture: an element's `setPointerCapture` is recorded as a browser records it (`hasPointerCapture` true for the one element holding that pointer until its release, another's capture, or the end of the dispatch of the pointer's `pointerup` or `pointercancel`, which every listener it reaches still sees, however its propagation went), but no event is redirected to it and no `gotpointercapture` or `lostpointercapture` fires (a capture's effect on where moves go is a browser case's); `AbortController` and `AbortSignal` stay Node's, and the DOM's `addEventListener` takes Node's signal (jsdom alone refuses it; a window's controller as the global would keep closed windows alive; a bridge per signal and window, ended when the window closes: `test/stand-in-window.test.tsx`); an asset imported by `?url` (a `.wasm`) is its `file:` URL, never fetched. A popup positioned by Floating UI reads its anchor as out of view (every rect is empty), so a list that takes keys only while its anchor shows (Elanor's composer suggestions: Escape, arrows, Enter and Tab) takes none: those keys are a browser case's |
 
 ```tsx
-// plugins/coding/test/rail-foot.stand-ins.test.tsx (excerpts)
-function opened(viewport: Viewport, ticks: StandInPlace["ticks"] = undefined): Promise<PageStandIns> {
-	return pageStandIns(
-		{
-			as: { person: ids.person("anna"), name: "Anna", owner: true },
-			tree: tree(ticks), // Pi (the reader's ticks there) > p3
-			builtIns: ["chrome", "coding", "preferences", "things"],
-			address: targetPath([pi], { kind: "workspace", workspace: pi }, APP), // `/v1/testing`'s
-			viewport,
-		},
-		context,
-	);
-}
-		page = await opened(DESKTOP);
-		page.render(<Foot />);
-		// …
-		await page.user.click(gear()!);
-		assert.deepEqual(page.log.moves.slice(before), [{ kind: "push", to: SETTINGS }], "Pi's Settings in one push");
-		await waitFor(() => assert.equal(gear()?.dataset.codingPiSettings, "on"));
+// plugins/providers/test/model-picker.stand-ins.test.tsx (excerpts)
+		page = await pageStandIns({ serve: [served(providers, models, loaded.promise)] }, context);
+		const handle = createRef<ModelPickerHandle>();
+		page.render(<Picker handle={handle} />);
+		await waitFor(() => assert.ok(handle.current !== null));
+		handle.current!.open();
+		await waitFor(() => assert.equal(shownRows(), 30));
+		page.rendered("ModelRow");
+		// Alpha's models told again, every one a new object, one model more.
+		models.get(alpha)!.set([...ten(alpha), model("p-a-new")]);
+		await waitFor(() => assert.equal(shownRows(), 31));
+		assert.deepEqual(page.rendered("ModelRow"), [`${alpha}\np-a-new`], "only the added model's row");
 ```
 
 - **Driving it:** `render(node)` (under React's StrictMode, always: every component renders twice and every mount is
@@ -1074,7 +1070,8 @@ await browser.click("[data-pane-close]");
   `plugins/markdown-documents/test/worker.test.ts` (scripts through `testHarness`); end to end with an edit and an apply
   `plugins/backup/test/e2e.test.ts` ("is kept through a reload of the plugin while the owner holds it").
 - A facet alone: `plugins/runner/test/worker.test.ts` (`testPlugin`, mocked timers).
-- Page stand-ins: `plugins/coding/test/rail-foot.stand-ins.test.tsx` (a built-in's real facets, history moves, a sheet),
+- Component tests: `plugins/coding/test/rail-foot.component.test.tsx` (a built-in's real facets, history moves, a sheet).
+- Page stand-ins:
   `plugins/markdown-documents/test/document-view.stand-ins.test.tsx` (a kind's stand-in over a shared text's owner, a
   stored edit mode),
   `plugins/sessions/test/session-mark.stand-ins.test.tsx` (a Selection and a level, a mark set live),

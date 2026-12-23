@@ -2,7 +2,7 @@
 // place; a view, the chrome's own pages and an app whose view failed inset, an app and a whole-page view
 // to the window's edges, at both widths (an unknown path the chrome's own, home without an app saying there is nothing
 // yet, the default app held once from the page's start, which pages are inset: `frame.stand-ins.test.tsx`,
-// ERNDL-1768; the page's holds across navigations: `corner-button.stand-ins.test.tsx`, `hold-boundary.test.ts`). The
+// ERNDL-1768; the page's holds across navigations: `corner-button.component.test.tsx`, `hold-boundary.test.ts`). The
 // page's view host is bound to the chrome's own pages too: at an unknown path, the person's own modal route opens over
 // it in place (no load), an open from there pushes the target's arrival address, Back returns to the unknown path with
 // the modal route while its read is out (the late answer moves nothing), and a refusal shows Not available at the
