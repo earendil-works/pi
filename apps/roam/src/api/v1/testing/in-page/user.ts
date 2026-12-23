@@ -28,6 +28,8 @@ export type User = {
 		down(button?: MouseButton): Promise<void>;
 		/** Releases what is held, where the mouse is. */
 		up(): Promise<void>;
+		/** Turns the wheel where the mouse is, down (or right) for positive pixels; what it scrolls moves a frame later. */
+		wheel(deltaY: number, deltaX?: number): Promise<void>;
 	};
 };
 
@@ -59,6 +61,8 @@ const send = (type: MouseEventType, button: MouseButton | "none") => callNode<vo
 const mouse: User["mouse"] = {
 	move: async (to) => {
 		at = to instanceof Element ? middleOf(to) : to;
+		if (to instanceof Element && (at.x < 0 || at.y < 0 || at.x >= innerWidth || at.y >= innerHeight))
+			throw new Error(`mouse.move: ${tagOf(to)} is not in view (its middle at ${at.x},${at.y}): scroll to it first`);
 		await send("mouseMoved", held ?? "none");
 	},
 	down: async (button = "left") => {
@@ -71,6 +75,11 @@ const mouse: User["mouse"] = {
 		const button = held;
 		held = undefined;
 		await send("mouseReleased", button);
+	},
+	wheel: async (deltaY, deltaX = 0) => {
+		// The compositor finds what scrolls there in the last frame it was given: the page's as it is now.
+		for (let frame = 0; frame < 2; frame++) await new Promise((resolve) => requestAnimationFrame(resolve));
+		await callNode("wheel", at, deltaX, deltaY);
 	},
 };
 onCaseEnd(() => {
