@@ -2,7 +2,7 @@
 // components probe's `group`, by the view order), on the real store, `Locate` and `Group`: Kids (owners manage it,
 // with a row at Team) with Leo in it shows its members, one row per person with every source, to the owner (with Add
 // member and Remove) and to anyone else present in Team, a guest too (no changes), one run each; its hold naming its
-// members with no follow of its own: `group-view.stand-ins.test.tsx`. Adding and removing members, the sheet's picks, a phone's targets
+// members with no follow of its own: `group-view.component.test.tsx`. Adding and removing members, the sheet's picks, a phone's targets
 // and the page's cost: `group-members.test.ts` (a file of its own, within the mutation check's limit per file).
 // Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
