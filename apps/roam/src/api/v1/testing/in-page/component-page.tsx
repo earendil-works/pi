@@ -111,6 +111,8 @@ export type ComponentPage = CaseWorld & {
 	readonly errors: readonly unknown[];
 	rendered(name: string): readonly (string | null)[];
 	setViewport(viewport: Viewport): Promise<void>;
+	/** Collects the page's garbage: after it, a `WeakRef` to what nothing holds is empty. React holds its last render. */
+	collectGarbage(): Promise<void>;
 	/** Changes the device's language, live. */
 	setLanguage(language: string): void;
 	/** Gives the page's person role `role` in Team, live: what they may do there from then on. */
@@ -294,6 +296,13 @@ async function started(options: ComponentPageOptions, closers: Closers): Promise
 			return keys;
 		},
 		setViewport: (viewport) => callNode("viewport", viewport),
+		collectGarbage: async () => {
+			// A frame drawn first: the browser holds what its last one read.
+			for (let turn = 0; turn < 2; turn++) {
+				await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+				await callNode("garbage");
+			}
+		},
 		setLanguage: (preferred) => language.setDevice([preferred]),
 		setRole: async (role) => {
 			const party = { kind: "person", person: world.person } as const;

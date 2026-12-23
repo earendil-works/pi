@@ -265,6 +265,21 @@ it("green holds a key, and presses the keypad's and a shifted one", async () => 
 	await assert.rejects(page.user.keyboard("{Nowhere}"), /no key \{Nowhere\}/);
 });
 
+it("green collects what nothing holds, and only that", async () => {
+	const page = await componentPage({ builtIns: [] });
+	const made = () => {
+		const [kept, gone] = [document.createElement("p"), document.createElement("p")];
+		return { kept, refs: [new WeakRef(kept), new WeakRef(gone)] };
+	};
+	const { kept, refs } = made();
+	await page.collectGarbage();
+	assert.deepEqual(
+		refs.map((ref) => ref.deref() !== undefined),
+		[true, false],
+	);
+	assert.equal(kept.tagName, "P");
+});
+
 /** What the server's config files say of the AGENTS.md files: who locks them. */
 async function lockedBy(page: ComponentPage, wanted: string): Promise<void> {
 	const policy = await page.host.get(FilePolicy, {}, context);

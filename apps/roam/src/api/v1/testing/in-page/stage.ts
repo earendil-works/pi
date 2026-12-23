@@ -345,6 +345,10 @@ export class Stage {
 			return functions[name]!(...args);
 		},
 		viewport: (viewport: Viewport) => this.#show(viewport),
+		// Twice: what the first one's finalizers let go of too.
+		garbage: async () => {
+			for (let turn = 0; turn < 2; turn++) await this.#browser.call("HeapProfiler.collectGarbage");
+		},
 		mouse: (type: MouseEventType, at: Point, button: MouseButton | "none") =>
 			input(this.#browser).mouse(type, at, button),
 		keys: (keys: string) => input(this.#browser).keys(keys),
