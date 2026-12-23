@@ -534,17 +534,21 @@ export function PlainList<R extends { readonly key: string }>(props: PlainListPr
 	 * remembers their height, and from then on skips them off screen at that height. Not while hidden: nothing is laid
 	 * out then (they are marked once it shows).
 	 */
-	const markSeen = useCallback(() => {
+	const markSeen = useCallback(function mark(): void {
 		const s = state.current;
 		if (s.hidden || s.seenFrame !== 0 || s.fresh.length === 0) return;
 		// Two frames on: the first frame after a commit can run before that frame's layout, and the browser remembers a
 		// height only from a frame it laid out. A list not laid out (in a pane hidden from its start) marks nothing.
 		s.seenFrame = requestAnimationFrame(() => {
+			// The rows this frame lays out. One mounted after it (an earlier page arriving as the first rows wait) waits its
+			// own two frames: skipped before it was laid out, it would take the placeholder's height, and the browser, keeping
+			// some row in place as those above shrink, would move the reader.
+			const laid = s.fresh.length;
 			s.seenFrame = requestAnimationFrame(() => {
 				s.seenFrame = 0;
 				if (s.hidden || (scroller.current?.clientHeight ?? 0) === 0) return;
-				for (const row of s.fresh) if (row.isConnected) row.dataset.seen = "";
-				s.fresh = [];
+				for (const row of s.fresh.splice(0, laid)) if (row.isConnected) row.dataset.seen = "";
+				mark();
 			});
 		});
 	}, []);
