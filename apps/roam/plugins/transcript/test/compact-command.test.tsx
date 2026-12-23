@@ -1,11 +1,13 @@
 // The composer's own `/compact [instructions]` (`compact-command.ts`): the said text is the command at its first
 // character, then whitespace and the instructions (trimmed; none left: none); a mention in them is its words; anything
-// else (a leading space, another name, `/compacted`) is a message.
+// else (a leading space, another name, `/compacted`) is a message. The command uses `chips.tsx`, so the cases
+// run in the page even though they need no DOM.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { PartyMention } from "@earendil-works/pi-roam/v1/mentions";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
+import "@earendil-works/pi-roam/v1/testing/component";
 import { compactAsked } from "../compact-command.ts";
 
 describe("which sends are /compact", () => {
