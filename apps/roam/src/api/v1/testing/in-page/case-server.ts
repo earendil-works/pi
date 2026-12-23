@@ -21,7 +21,7 @@ export function caseServer(): TestServer {
 }
 
 /**
- * The folder the case's server reads its device policy from (`/etc/pi` on a machine), empty at first: what a case writes
+ * The folder the case's server reads its device policy from (`/etc/pi` on a machine), with what its set-up gave (`ComponentServer.policy`): what a case writes
  * there is in force once the server read it, and the server is that case's alone.
  */
 export function policyFolder(): string {

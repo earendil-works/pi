@@ -1,4 +1,4 @@
-// The command menu (`menu-hold.tsx`, `menu.tsx`, `menu-parts.tsx`, `go-to.tsx`) on page stand-ins, with the commands
+// The command menu (`menu-hold.tsx`, `menu.tsx`, `menu-parts.tsx`, `go-to.tsx`) in a page of its own, with the commands
 // plugin's real page facet and a test plugin's commands handled in two panes and at the page level: mod+K opens it with
 // what the walk from the focus handles (the pane's own, then the page level's; the menu's own command and one that
 // needs args left out, one whose args may be left out kept), each with its keys; a pick closes the menu and, once that
@@ -15,13 +15,12 @@
 // still searches, disabled: Enter and a press on it open nothing; a command that failed (picked, from a key, or
 // throwing at once) shows as a notice its × or time closes; the key log logs a press once switched on from the menu,
 // and nothing of a key pressed in a password or one-time-code field. Keys inside the list (arrows, Enter) are the
-// browser test's (`menu.test.ts`). jsdom names no platform: `mod` is Ctrl here.
+// browser test's (`menu.test.ts`). The platform is Windows here, so `mod` is Ctrl.
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
+import { describe, it } from "node:test";
 import {
 	collectedByKey,
-	BACKGROUND_CONTEXT as context,
 	defineFacet,
 	int,
 	obj,
@@ -34,7 +33,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { defineMentionType, type MentionScope } from "@earendil-works/pi-roam/v1/mentions";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import {
 	type Command,
 	CommandScope,
@@ -54,7 +53,8 @@ import {
 } from "@earendil-works/pi-roam/v1/web/mentions";
 import { waitFor } from "@testing-library/dom";
 import { useEffect, useState } from "react";
-import { piKeysStandIn } from "../../../test/pi-keys-stand-in.ts";
+import { onPlatform } from "../../../test/platform.ts";
+import { present } from "../../../test/world-page.tsx";
 import {
 	CommandGroup,
 	CommandItem,
@@ -64,7 +64,6 @@ import {
 	useCommandMenuQuery,
 	useOpenCommandMenu,
 } from "../contract.web.ts";
-import commandsWeb from "../web.tsx";
 
 const acme = plugin("acme.tools");
 const acmeMessages = acme.messages({
@@ -344,43 +343,19 @@ function Everything() {
 	);
 }
 
-let page: PageStandIns | undefined;
+/** The page with the commands plugin and the test plugin, nothing drawn yet; `expectErrors`: why the case causes some. */
+const started = (expectErrors?: string): Promise<ComponentPage> =>
+	componentPage({
+		builtIns: ["things", "preferences", "commands"],
+		facets: [{ name: "acme", facet: acmeWeb }],
+		...(expectErrors === undefined ? {} : { expectErrors }),
+	});
 
-/** An error a case causes on purpose (a handler that throws, reported): left out of the page's errors. */
-let expectedError: RegExp | undefined;
-
-afterEach(async () => {
-	const expected = expectedError;
-	expectedError = undefined;
-	const errors = (page?.errors ?? []).filter((error) => expected === undefined || !expected.test(String(error)));
-	await page?.close(context);
-	page = undefined;
-	ran.length = 0;
-	sourced.length = 0;
-	reporters.length = 0;
-	assert.deepEqual(errors, [], "the page reported nothing");
-});
-
-/** The page with the commands plugin and the test plugin, nothing drawn yet. */
-async function started(): Promise<PageStandIns> {
-	page = await pageStandIns(
-		{
-			serve: [piKeysStandIn()],
-			builtIns: ["things", "preferences"],
-			facets: [
-				{ name: "commands", facet: commandsWeb },
-				{ name: "acme", facet: acmeWeb },
-			],
-		},
-		context,
-	);
-	return page;
-}
-
-async function opened(): Promise<PageStandIns> {
-	page = await started();
+async function opened(expectErrors?: string): Promise<ComponentPage> {
+	const page = await started(expectErrors);
 	page.render(<Everything />);
-	await waitFor(() => assert.ok(document.querySelector('[data-pane="b"]') !== null, "the panes drawn"));
+	await present('[data-pane="b"]');
+	await page.loaded();
 	return page;
 }
 
@@ -393,7 +368,7 @@ function rows(): readonly string[] {
 }
 
 /** Focuses `selector`'s element and opens the menu with its key, once the page's hold handles it. */
-async function openMenu(at: PageStandIns, selector: string): Promise<void> {
+async function openMenu(at: ComponentPage, selector: string): Promise<void> {
 	document.querySelector<HTMLElement>(selector)?.focus();
 	await waitFor(async () => {
 		if (document.querySelector("[data-command-menu]") === null) await at.user.keyboard("{Control>}k{/Control}");
@@ -435,6 +410,8 @@ function chipNamed(label: string): HTMLElement {
 const menuGone = () => assert.ok(document.querySelector("[data-command-menu]") === null, "the menu closed");
 
 describe("the command menu", () => {
+	onPlatform("Win32");
+
 	it("offers what the walk from the focus handles, the pane's first, each with its keys", async () => {
 		const at = await opened();
 		await openMenu(at, '[data-pane="b"]');
@@ -474,7 +451,7 @@ describe("the command menu", () => {
 		await at.user.keyboard("{Escape}");
 		await waitFor(menuGone);
 		document.querySelector<HTMLElement>('[data-pane="b"]')?.focus();
-		await at.user.click(document.querySelector<HTMLElement>("[data-command-menu-button]")!);
+		await at.user.click(await present("[data-command-menu-button]"));
 		await row("Only in pane B");
 		assert.deepEqual(rows(), commands);
 		await at.user.click(await row("Act"));
@@ -524,15 +501,15 @@ describe("the command menu", () => {
 
 	it("runs a pick once the menu's close landed: a sheet the handler opens stays open", async () => {
 		const at = await opened();
-		const before = at.history.index;
+		const before = navigation.currentEntry!.index;
 		await openMenu(at, '[data-pane="a"]');
 		await at.user.click(await row("Open a sheet"));
 		await waitFor(menuGone);
 		await waitFor(() => assert.ok(document.querySelector("[data-test-sheet]") !== null, "the handler's sheet open"));
-		assert.equal(at.history.index, before + 1, "the handler's sheet's entry, the menu's gone");
-		at.back();
+		assert.equal(navigation.currentEntry!.index, before + 1, "the handler's sheet's entry, the menu's gone");
+		history.back();
 		await waitFor(() => assert.ok(document.querySelector("[data-test-sheet]") === null, "Back closes it"));
-		assert.equal(at.history.index, before);
+		assert.equal(navigation.currentEntry!.index, before);
 	});
 
 	it("runs a pick once the menu's close landed: an address the handler writes in place stays", async () => {
@@ -540,7 +517,7 @@ describe("the command menu", () => {
 		await openMenu(at, '[data-pane="a"]');
 		await at.user.click(await row("Move away"));
 		await waitFor(menuGone);
-		await waitFor(() => assert.ok(at.history.url.endsWith("/-/moved"), at.history.url));
+		await waitFor(() => assert.ok(location.pathname.endsWith("/-/moved"), location.pathname));
 	});
 
 	it("fills in the commands of a view that draws after it opened", async () => {
@@ -577,14 +554,18 @@ describe("the command menu", () => {
 	});
 
 	it("shows a pick that throws as a failure, and the menu opens again after it", async () => {
-		const at = await opened();
 		// The throw is reported (the page's error), and shown.
-		expectedError = /the command "acme\.tools\.throws" failed/;
+		const at = await opened("a handler throws");
 		await openMenu(at, '[data-pane="a"]');
 		await at.user.click(await row("Throws"));
 		await waitFor(() => assert.ok(document.querySelector('[data-command-failure="acme.tools.throws"]') !== null));
 		await openMenu(at, '[data-pane="a"]');
 		assert.ok(rows().includes("ActCtrl+J"), "the menu still opens");
+		assert.ok(
+			at.errors.length > 0 &&
+				at.errors.every((error) => /the command "acme\.tools\.throws" failed/.test(String(error))),
+			"its report, and nothing else",
+		);
 	});
 
 	it("shows a key's failure the same way, and closes it on its own after a while", async () => {
@@ -602,7 +583,7 @@ describe("the command menu", () => {
 
 	it("keeps the menu open on a page a handler answered, titled; a choice goes deeper, Backspace back up", async () => {
 		const at = await opened();
-		const before = at.history.index;
+		const before = navigation.currentEntry!.index;
 		await openMenu(at, '[data-pane="a"]');
 		await at.user.click(await row("Ask"));
 		await row("Deeper");
@@ -616,9 +597,7 @@ describe("the command menu", () => {
 		await at.user.click(await row("Deeper"));
 		await row("Deepest");
 		assert.deepEqual(chips(), ["page:Ask", "page:Deeper"]);
-		assert.equal(at.history.index, before + 1, "one entry, whatever its pages");
-		// The field focused by hand: jsdom gives the reopened dialog's field no focus (the browser test's step).
-		await at.user.click(field());
+		assert.equal(navigation.currentEntry!.index, before + 1, "one entry, whatever its pages");
 		await at.user.keyboard("{Backspace}");
 		await row("Deeper");
 		assert.deepEqual(chips(), ["page:Ask"]);
@@ -633,13 +612,13 @@ describe("the command menu", () => {
 		await row("Ask");
 		await at.user.keyboard("{Escape}");
 		await waitFor(menuGone);
-		assert.equal(at.history.index, before);
+		assert.equal(navigation.currentEntry!.index, before);
 		assert.deepEqual(ran, []);
 	});
 
 	it("opens on a control's titled page; its own chip goes first, its continues keep the menu open, up from it closes", async () => {
 		const at = await opened();
-		await at.user.click(document.querySelector<HTMLElement>("[data-opener]")!);
+		await at.user.click(await present("[data-opener]"));
 		await row("Go on");
 		assert.deepEqual(chips(), ["page:Pick a thing", "own:Scope"]);
 		await at.user.click(await row("Go on"));
@@ -652,7 +631,7 @@ describe("the command menu", () => {
 		await at.user.keyboard("{Backspace}");
 		// The menu opened on this page: nothing below it, so up from it closes the menu, never the root page.
 		await waitFor(menuGone);
-		await at.user.click(document.querySelector<HTMLElement>("[data-opener]")!);
+		await at.user.click(await present("[data-opener]"));
 		await at.user.click(await row("Both"));
 		await waitFor(menuGone);
 		assert.deepEqual(ran, ["both"], "a choice with both: a pick runs onPick");
@@ -660,7 +639,7 @@ describe("the command menu", () => {
 
 	it("orders a page's own chips as their callers are drawn; a press takes those after it away first", async () => {
 		const at = await opened();
-		await at.user.click(document.querySelector<HTMLElement>("[data-two-chips]")!);
+		await at.user.click(await present("[data-two-chips]"));
 		await row("Show outer");
 		assert.deepEqual(chips(), ["page:Two", "own:Inner"]);
 		await at.user.click(await row("Show outer"));
@@ -691,18 +670,18 @@ describe("the command menu", () => {
 
 	it("closes whole on its key pressed again and on Back, as one history entry", async () => {
 		const at = await opened();
-		const before = at.history.index;
+		const before = navigation.currentEntry!.index;
 		await openMenu(at, '[data-pane="a"]');
-		assert.equal(at.history.index, before + 1);
+		assert.equal(navigation.currentEntry!.index, before + 1);
 		await at.user.keyboard("{Control>}k{/Control}");
 		await waitFor(menuGone);
-		assert.equal(at.history.index, before);
+		assert.equal(navigation.currentEntry!.index, before);
 		await openMenu(at, '[data-pane="a"]');
 		await at.user.click(await row("Ask"));
 		await row("Deeper");
-		at.back();
+		history.back();
 		await waitFor(menuGone);
-		assert.equal(at.history.index, before);
+		assert.equal(navigation.currentEntry!.index, before);
 	});
 
 	it("ranks a typed query by its best score, a title's match before a search term's, then by priority", async () => {
@@ -776,13 +755,13 @@ describe("the command menu", () => {
 		const stale = document.querySelector<HTMLElement>('[data-command-row="Docs"][data-disabled]');
 		assert.ok(stale !== null, "the earlier query's row stays, disabled");
 		assert.ok(document.querySelector("[data-command-empty]") === null, "no Searching… in its place");
-		const moves = at.log.moves.length;
+		const moves = at.moves.length;
 		// Enter goes to the highlighted row, which the stale one still is.
 		assert.ok(stale.hasAttribute("data-highlighted"), "the row keeps the highlight");
 		await at.user.keyboard("{Enter}");
 		await at.user.click(stale);
 		assert.ok(document.querySelector("[data-command-menu]") !== null, "the menu stays open");
-		assert.equal(at.log.moves.length, moves, "neither Enter nor a press opened it");
+		assert.equal(at.moves.length, moves, "neither Enter nor a press opened it");
 		reporters.at(-1)?.({
 			query: "dos",
 			items: [{ key: "docs", subject: { name: "docs" }, label: "Docs", score: 80 }],
@@ -793,36 +772,30 @@ describe("the command menu", () => {
 		);
 		await at.user.keyboard("{Enter}");
 		await waitFor(menuGone);
-		assert.deepEqual(at.log.moves.at(-1), { kind: "push", to: "/at/w/docs" }, "found for the query, Enter opens it");
+		assert.deepEqual(at.moves.at(-1), { kind: "push", to: "/at/w/docs" }, "found for the query, Enter opens it");
 	});
 
-	it("switches the key log on from the menu: a press then logs its line, a secret's key nothing of it", async () => {
+	it("switches the key log on from the menu: a press then logs its line, a secret's key nothing of it", async (t) => {
 		const at = await opened();
 		const lines: string[] = [];
-		const info = console.info;
-		console.info = (line: string) => void lines.push(line);
-		try {
-			await openMenu(at, '[data-pane="a"]');
-			await at.user.click(await row("Log key presses"));
-			await waitFor(menuGone);
-			document.querySelector<HTMLElement>('[data-pane="b"]')?.focus();
-			await at.user.keyboard("{Control>}j{/Control}");
-			await waitFor(() => assert.deepEqual(ran, ["act b"]));
-			assert.ok(
-				lines.some((line) => /^\[keys\] mod\+j: ran acme\.tools\.act in /.test(line)),
-				lines.join("\n"),
-			);
-			// A secret's keys: nothing of them, in a password field or one a browser fills with a one-time code.
-			for (const field of ["[data-secret]", "[data-code]"]) {
-				lines.length = 0;
-				document.querySelector<HTMLElement>(field)?.focus();
-				await at.user.keyboard("hunter2");
-				await waitFor(() => assert.equal(lines.length, 7, field));
-				assert.deepEqual(new Set(lines), new Set(["[keys] a key in a sensitive field"]), lines.join("\n"));
-			}
-		} finally {
-			console.info = info;
-			document.documentElement.removeAttribute("data-commands-log-keys");
+		t.mock.method(console, "info", (line: string) => void lines.push(line));
+		await openMenu(at, '[data-pane="a"]');
+		await at.user.click(await row("Log key presses"));
+		await waitFor(menuGone);
+		document.querySelector<HTMLElement>('[data-pane="b"]')?.focus();
+		await at.user.keyboard("{Control>}j{/Control}");
+		await waitFor(() => assert.deepEqual(ran, ["act b"]));
+		assert.ok(
+			lines.some((line) => /^\[keys\] mod\+j: ran acme\.tools\.act in /.test(line)),
+			lines.join("\n"),
+		);
+		// A secret's keys: nothing of them, in a password field or one a browser fills with a one-time code.
+		for (const field of ["[data-secret]", "[data-code]"]) {
+			lines.length = 0;
+			document.querySelector<HTMLElement>(field)?.focus();
+			await at.user.keyboard("hunter2");
+			await waitFor(() => assert.equal(lines.length, 7, field));
+			assert.deepEqual(new Set(lines), new Set(["[keys] a key in a sensitive field"]), lines.join("\n"));
 		}
 	});
 });

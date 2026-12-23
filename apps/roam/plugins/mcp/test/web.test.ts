@@ -4,7 +4,7 @@
 // tool), the tools in their sheet, the Address, Save and Reconnect, visible; a server that can't be
 // reached says so with its details (on a desktop); a server asking for a sign-in offers Sign in, Auth's sign-in form in
 // place, its press the row (one press starts it), which connects it once the address the browser returned to is pasted, then Sign in again and Sign out (on a
-// phone). Read only, an Editor's and a Viewer's view are page stand-ins' (`server-settings.test.tsx`, ERNDL-1768).
+// phone). Read only, an Editor's and a Viewer's view are `server-settings.test.tsx`'s (ERNDL-1768).
 // A server kept from this Pi's mcp.json shows its address read only with the file's line, no Delete or Move (both).
 // Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 

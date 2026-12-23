@@ -5,7 +5,7 @@
 // (`baseline.ts`), as `openPage`'s kept servers do (`kept-servers.ts`): one that leaves something, fails or hangs is its
 // last, and the next gets a new stage.
 
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -72,7 +72,7 @@ export class Stage {
 	#cases = 0;
 	/** Which stage of the process it is: a case's own modules are loaded for it alone. */
 	readonly #id = ++stages;
-	/** The folder the server reads a device policy from: empty, so none, until a case writes one. */
+	/** The folder the server reads a device policy from: its set-up's, if any, until a case writes one. */
 	readonly #admin: string;
 	/** What it started with beside its plugins. */
 	readonly #setup: Setup;
@@ -116,6 +116,11 @@ export class Stage {
 			closers.push(() => rm(admin, { recursive: true, force: true }));
 			const setup = await setupOf(named);
 			closers.push(() => setup.close());
+			const policy = Object.entries(setup.policy ?? {});
+			if (policy.length > 0 && process.platform === "win32")
+				throw new Error(`${named} gives a device policy, and Windows has no folder of the kind`);
+			for (const [file, content] of policy)
+				await writeFile(join(admin, file), JSON.stringify(content), { mode: 0o600 });
 			const server = await testServer(
 				{
 					...setup.options,
