@@ -15,10 +15,12 @@ export type Shown = {
 	readonly probe: string;
 	readonly w?: WorkspaceId;
 	readonly params?: Readonly<Record<string, string>>;
+	/** The text whose first frame is held back, with every frame after it, from the page's first draw (`page.frames`). */
+	readonly gate?: string;
 };
 
 /**
- * A page of `options` with the probe's page drawn and loaded, showing what `tree` answers once it made the case's rows;
+ * A page of `options` with the probe's page drawn and loaded (only drawn where a `gate` holds frames back), showing what `tree` answers once it made the case's rows;
  * what else `tree` answers comes back beside the page. `go` shows something else on the same page.
  */
 export async function thingsPage<T extends Shown>(
@@ -36,8 +38,10 @@ export async function thingsPage<T extends Shown>(
 			return { shown, address: addressOf(shown, at.team) };
 		},
 	);
+	const { gate } = made.shown;
+	if (gate !== undefined) page.frames.gate(gate);
 	page.render(<ProbeRoot />);
-	await page.loaded();
+	if (gate === undefined) await page.loaded();
 	return {
 		...made.shown,
 		page,

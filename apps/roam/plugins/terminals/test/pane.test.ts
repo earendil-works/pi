@@ -28,9 +28,11 @@ import assert from "node:assert/strict";
 import { mkdir, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { BROWSER_SKIP, type Browser, DESKTOP, PHONE, SHOTS } from "@earendil-works/pi-roam/v1/testing";
 import { address, moved, settledArea } from "../../../test/coding-area.ts";
-import { addView, at, historyMoves, pathTo } from "../../../test/page-tools.ts";
+import { addView, at, historyMoves, PAINTED, pathTo } from "../../../test/page-tools.ts";
 import { terminalPalette } from "../terminal-palette.ts";
 import { colorNumber } from "../terminal-theme.ts";
 import { keptOf } from "./kept-terminals.ts";
@@ -235,6 +237,41 @@ describe("the Terminals pane on a desktop", { skip: BROWSER_SKIP }, () => {
 		}
 	});
 
+	// A late composer took the terminal's focus between a click on its screen and typing: the command went to chat.
+	it("keeps the terminal's focus when the composer arrives", async () => {
+		const w = await terminalsWorld(DESKTOP);
+		const gate = Promise.withResolvers<void>();
+		try {
+			const { page } = w;
+			const { browser } = page;
+			// The composer needs the session's worker, the terminal doesn't.
+			const runtime = (await page.server.host.registry(ServerRuntime, context)).value;
+			const scripts = runtime.workerScripts;
+			runtime.workerScripts = async (ctx) => {
+				await gate.promise;
+				return scripts(ctx);
+			};
+			await page.open(address(w.path, piece()));
+			await browser.click("[data-terminals-new]");
+			await shownLive(w);
+			await browser.click("[data-terminal-screen]");
+			const focused = `document.activeElement?.matches("[data-terminal-input]") === true`;
+			await browser.wait(focused);
+			assert.equal(await browser.evaluate(`document.querySelector("[data-composer]") === null`), true);
+			gate.resolve();
+			await browser.wait(`document.querySelector("[data-composer] [contenteditable]") !== null`);
+			await browser.evaluate(PAINTED);
+			assert.equal(await browser.evaluate(focused), true, "the terminal kept the focus");
+			await browser.call("Input.insertText", { text: "echo terminal-$((6*7))" });
+			await browser.enter();
+			await screenShows(w, "terminal-42");
+			noErrors(w);
+		} finally {
+			gate.resolve();
+			await w.close();
+		}
+	});
+
 	it("kills an idle terminal at once, and asks before killing one running a job", async () => {
 		const w = await terminalsWorld(DESKTOP);
 		try {
@@ -289,7 +326,7 @@ describe("the Terminals pane across a restart and an apply", { skip: BROWSER_SKI
 			const terminal = await shownLive(w);
 			await typeLine(w, "echo before-$((6*7))");
 			await screenShows(w, "before-42");
-			await countAttachOpens(w);
+			await countAttachOpens(w.page.browser);
 			// Every facet reloads: the pane's title is a text of the plugin's catalog.
 			await w.apply("messages.ts", (text) => text.replace('title: "Terminals"', 'title: "Shells"'));
 			await w.page.browser.wait(
@@ -627,11 +664,15 @@ describe("two people at one terminal", { skip: BROWSER_SKIP }, () => {
 			await ben.open(`${page.origin}${address(w.path, piece(terminal))}`);
 			await liveIn(ben, terminal);
 			// A server-only edit: the attach sockets close and the pages attach again, their views as they were.
-			await countAttachOpens(w);
+			await countAttachOpens(page.browser);
+			await countAttachOpens(ben);
 			// The facet's own file: an export there stays in its build (one in a file it imports would be dropped).
 			await w.apply("server.ts", (text) => `${text}\nexport const RELOADED = 1;\n`);
 			await page.browser.wait("window.attachOpened >= 1");
 			await showing(w, terminal);
+			// Ben reconnects independently: his keys go nowhere until his new socket's snapshot is in.
+			await ben.wait("window.attachOpened >= 1");
+			await liveIn(ben, terminal);
 			await typeIn(ben, "echo ben-$((6*7))");
 			await ben.wait(`document.querySelector("[data-terminals-fit]") === null && ${SCALE} === 1`);
 			const small = await ben.evaluate<number>(ROWS);

@@ -17,7 +17,7 @@ import { type Mutation, mutate } from "../../../test/mutate.ts";
 
 const T = "plugins/transcript";
 const PAGE = [`${T}/test/transcript-view.test.ts`];
-const PAGE_STAND_INS = [`${T}/test/transcript-view.stand-ins.test.tsx`];
+const TRANSCRIPT_COMPONENT = [`${T}/test/transcript-view.component.test.tsx`];
 const COMPOSER_STAND_INS = [`${T}/test/composer.stand-ins.test.tsx`];
 
 /** The mutations, one per rule. */
@@ -391,7 +391,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/rows/user-row.tsx`,
 		find: 'if (!parts.some((part) => part.kind === "quote")) return',
 		replace: "if (true) return",
-		tests: PAGE_STAND_INS,
+		tests: TRANSCRIPT_COMPONENT,
 		fails: "the quote in plain text",
 	},
 	{
@@ -399,7 +399,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/transcript-view.tsx`,
 		find: 'role="progressbar"',
 		replace: 'role="status"',
-		tests: PAGE_STAND_INS,
+		tests: TRANSCRIPT_COMPONENT,
 		fails: "the skeleton: a progress bar of three questions and answers",
 	},
 	{
@@ -407,7 +407,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/rows/answer-row.tsx`,
 		find: 'data-transcript-answer={props.final ? "final" : "note"}',
 		replace: 'aria-roledescription="message"\n\t\t\tdata-transcript-answer={props.final ? "final" : "note"}',
-		tests: PAGE_STAND_INS,
+		tests: TRANSCRIPT_COMPONENT,
 		fails: "an answer is no Message",
 	},
 	{
@@ -471,7 +471,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/conversation-model.ts`,
 		find: '#state: ModelState = "waiting";',
 		replace: '#state: ModelState = "ready";',
-		tests: PAGE_STAND_INS,
+		tests: TRANSCRIPT_COMPONENT,
 	},
 	{
 		rule: "ERNDL-1485: the reader's own message is theirs, by the author's id",
@@ -494,7 +494,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/content.ts`,
 		find: "return { author, content: saidParts(content as Exclude<Content, string>, entry), mentions };",
 		replace: "return { author, content: content as Content, mentions };",
-		tests: PAGE_STAND_INS,
+		tests: TRANSCRIPT_COMPONENT,
 		fails: "each message by its sender, the sender block never shown",
 	},
 	{
@@ -510,7 +510,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/rows/user-row.tsx`,
 		find: "{own ? <Message.Status /> : null}",
 		replace: "<Message.Status />",
-		tests: PAGE_STAND_INS,
+		tests: TRANSCRIPT_COMPONENT,
 		fails: "nobody else's has it",
 	},
 	{
@@ -518,7 +518,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/rows/live-rows.tsx`,
 		find: "\treturn sameAuthor(saidOf(queued.entry, queued.content).author, inputAuthor(next.entry));",
 		replace: "\treturn true;",
-		tests: PAGE_STAND_INS,
+		tests: TRANSCRIPT_COMPONENT,
 		fails: "a note at the end of each sender's run",
 	},
 	{
@@ -534,7 +534,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/rows/entry-row.tsx`,
 		find: "sender={SOMEONE}",
 		replace: 'sender={{ kind: "reader" }}',
-		tests: PAGE_STAND_INS,
+		tests: TRANSCRIPT_COMPONENT,
 		fails: "each by a person the transcript does not know",
 	},
 	{
@@ -542,7 +542,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/rows/live-rows.tsx`,
 		find: "queued.entry !== undefined && author === undefined ? SOMEONE : ",
 		replace: "",
-		tests: PAGE_STAND_INS,
+		tests: TRANSCRIPT_COMPONENT,
 		fails: "each by a person the transcript does not know",
 	},
 	{
@@ -606,7 +606,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/rows/user-row.tsx`,
 		find: "where !== undefined && mentions.some((mention) => inQuote(mention, part.lines))",
 		replace: "false",
-		tests: [`${T}/test/mention-chip.stand-ins.test.tsx`],
+		tests: [`${T}/test/mention-chip.component.test.tsx`],
 		fails: "[data-transcript-quoted] [data-mention-type",
 	},
 	{
@@ -639,7 +639,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "const slots = props.slots ?? ALL_SLOTS;",
 		replace:
 			'const slots = props.slots ?? (props.where.session === undefined ? ["footer", "suggestions"] : ALL_SLOTS);',
-		tests: [`${T}/test/composer-buttons.stand-ins.test.tsx`],
+		tests: [`${T}/test/composer-buttons.component.test.tsx`],
 		fails: '[data-composer-field] [data-probe-button="voice"]',
 	},
 	{
@@ -647,7 +647,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/answer-markdown.tsx`,
 		find: "if (url?.origin !== location.origin) return address;",
 		replace: "return address;",
-		tests: [`${T}/test/markdown.stand-ins.test.tsx`],
+		tests: [`${T}/test/markdown.test.tsx`],
 		fails: "an own link under the link base",
 	},
 	{
@@ -672,7 +672,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/rows.ts`,
 		find: 'const key = afterKey("cmp", rows.at(-1)!.key);',
 		replace: 'const key = "m:" + String(entry.id);',
-		tests: PAGE_STAND_INS,
+		tests: TRANSCRIPT_COMPONENT,
 		fails: "the same element",
 	},
 	{
@@ -842,7 +842,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/session-view.tsx`,
 		find: "\tuseHeld(SessionPresence, { session }, NO_READ);\n",
 		replace: "",
-		tests: [`${T}/test/session-view.stand-ins.test.tsx`],
+		tests: [`${T}/test/session-view.component.test.tsx`],
 		fails: "the session's presence held by the view",
 	},
 	{

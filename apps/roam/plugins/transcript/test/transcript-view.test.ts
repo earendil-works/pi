@@ -210,14 +210,17 @@ const PAINTED_GAPS = `(() => {
 })()`;
 
 /**
- * Records, for each painted frame from now on, how far the rows in the viewport moved since the frame before (the
- * first row in both, relative to the scroller's top), in `window.paintedMoves`, and the frames with no row in the
- * viewport, in `window.paintedBlank`. Read right before the paint, as `PAINTED_GAPS` reads.
+ * From the first wheel turn, records in `window.paintedMoves` how far the rows in the viewport moved since the last
+ * frame (the first row in both, relative to the scroller's top), and in `window.paintedBlank` the frames with no row
+ * in the viewport. Read right before the paint, as `PAINTED_GAPS` reads.
  */
 const PAINTED_MOVES = `(() => {
 	window.paintedMoves = [];
 	window.paintedBlank = 0;
 	const s = document.querySelector("[data-transcript-scroller]");
+	// Until the first turn the list rightly follows the streaming answer. Keep the last frame to compare against.
+	window.wheelTop = undefined;
+	s.addEventListener("wheel", () => { window.wheelTop = s.scrollTop; }, { once: true, passive: true });
 	const probe = document.createElement("div");
 	probe.style.cssText = "position: fixed; left: 0; top: 0; height: 1px; width: 1px; pointer-events: none;";
 	document.body.append(probe);
@@ -229,8 +232,8 @@ const PAINTED_MOVES = `(() => {
 			const r = row.getBoundingClientRect();
 			if (r.bottom > box.top && r.top < box.bottom) now.set(row.dataset.rowKey, r.top - box.top);
 		}
-		if (now.size === 0) window.paintedBlank += 1;
-		if (last !== undefined) {
+		if (window.wheelTop !== undefined && now.size === 0) window.paintedBlank += 1;
+		if (window.wheelTop !== undefined && last !== undefined) {
 			const key = [...now.keys()].find((key) => last.has(key));
 			if (key !== undefined) window.paintedMoves.push(Math.round(now.get(key) - last.get(key)));
 		}
@@ -1350,12 +1353,12 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 							await read(w, PAINTED_MOVES);
 							const top = (): Promise<number> =>
 								read<number>(w, `document.querySelector("[data-transcript-scroller]").scrollTop`);
-							const before = await top();
 							// Slowly up past them, a small step a frame (a wheel: Chromium here scrolls no synthesized touch).
 							for (let i = 0; i < 40; i++) {
 								await wheel(w.page.browser, -15);
 								await frames(w.page.browser, 1);
 							}
+							const before = await read<number>(w, "window.wheelTop");
 							assert.ok(before - (await top()) >= 400, `the list scrolled up: ${before} to ${await top()}`);
 							await rested(w);
 							const scrolling = await read<number[]>(w, "window.paintedMoves");

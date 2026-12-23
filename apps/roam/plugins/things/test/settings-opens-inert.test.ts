@@ -1,5 +1,5 @@
 // An app an inert row's Opens with names (`opens-with-choice.tsx`; target §18, §21) in a browser, on the test app's
-// tree, on a desktop (the phone's on page stand-ins): it draws for a guest below the row, rooted there, while the row's own place is not available
+// tree, on a desktop (the phone's in a page, `settings-opens-inert.component.test.tsx`): it draws for a guest below the row, rooted there, while the row's own place is not available
 // to her. Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -9,7 +9,7 @@ import { BROWSER_SKIP, DESKTOP, ids } from "@earendil-works/pi-roam/v1/testing";
 import { paging } from "../../../test/test-app-page.ts";
 
 describe("an app an inert row's Opens with names", { skip: BROWSER_SKIP }, () => {
-	// The desktop's run; the phone's is on page stand-ins (`settings-opens-inert.stand-ins.test.tsx`, ERNDL-1768).
+	// The desktop's run; the phone's is a component test (`settings-opens-inert.component.test.tsx`, ERNDL-1768).
 	for (const viewport of [DESKTOP]) {
 		it(`an app named in an inert row's Opens with draws for a guest below it, rooted there (${viewport.phone ? "phone" : "desktop"})`, async () => {
 			await paging(

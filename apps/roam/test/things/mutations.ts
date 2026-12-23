@@ -176,8 +176,9 @@ const APPLIES_ONLY_BELOW: readonly Mutation[] = [
 		rule: "a thing's row on a place's Settings face opens the thing's Settings face",
 		file: "plugins/things/workspace-settings.tsx",
 		find: ': links.open({ kind: "thing", workspace, thing: row.thing }, SETTINGS);',
-		replace: ': row.letIn ? links.open({ kind: "thing", workspace, thing: row.thing }, SETTINGS) : setChosen(row);',
-		tests: ["plugins/things/test/workspace-settings.stand-ins.test.tsx"],
+		replace:
+			': row.letIn ? links.open({ kind: "thing", workspace, thing: row.thing }, SETTINGS) : setChosen(row.thing);',
+		tests: ["plugins/things/test/workspace-settings.component.test.tsx"],
 		fails: "to the lamp's Settings face",
 	},
 	{
@@ -185,8 +186,8 @@ const APPLIES_ONLY_BELOW: readonly Mutation[] = [
 		file: "plugins/things/workspace-settings.tsx",
 		find: '(!anchoredMenu && (tap === "open" || row.letIn)) || Object.values(actionsOf(row)).includes(true)',
 		replace: '(!anchoredMenu && (tap === "open" || row.letIn)) || row.fixed === false || actionsOf(row).hide',
-		tests: ["plugins/things/test/workspace-settings.stand-ins.test.tsx"],
-		fails: "no Move, no Hide: no action, no ⋯",
+		tests: ["plugins/things/test/settings-kept.test.tsx"],
+		fails: "something is still [data-things-workspace-settings] [data-things-row-more",
 	},
 	{
 		rule: "a thing's Rename row shows only while a renamable title of it shows in the scope around the face",
@@ -1646,7 +1647,7 @@ const OWNERS: readonly Mutation[] = [
 		file: "plugins/things/person-view.tsx",
 		find: "...(row.owner\n\t\t\t? [",
 		replace: "...(false\n\t\t\t? [",
-		tests: ["plugins/things/test/person-view.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/person-view.component.test.tsx"],
 		fails: '[data-things-person-mark="owner"]',
 	},
 ];
@@ -2758,7 +2759,7 @@ const SHARE: readonly Mutation[] = [
 		file: "plugins/things/thing-settings.tsx",
 		find: 'const moves = row.letIn && row.shares && offers("move");',
 		replace: 'const moves = offers("move");',
-		tests: ["plugins/things/test/settings-face.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/settings-face.component.test.tsx"],
 		fails: "[data-things-move-open]",
 	},
 	{
@@ -2775,7 +2776,7 @@ const SHARE: readonly Mutation[] = [
 		file: "src/things/thing-page.ts",
 		find: "share: page?.face?.share ?? heading?.face?.share ?? !isConfiguration(page),",
 		replace: "share: page?.face?.share ?? heading?.face?.share ?? true,",
-		tests: ["plugins/things/test/settings-kind-face.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/settings-kind-face.component.test.tsx"],
 		fails: "configuration: shared through its place",
 	},
 	{
@@ -2783,7 +2784,7 @@ const SHARE: readonly Mutation[] = [
 		file: "plugins/things/opens-with-choice.tsx",
 		find: "if (thing) return views.length < 2 ? NO_CHOICES : views;",
 		replace: "if (thing) return views;",
-		tests: ["plugins/things/test/settings-kind-face.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/settings-kind-face.component.test.tsx"],
 		fails: "one view: nothing to choose",
 	},
 	{
@@ -2791,7 +2792,7 @@ const SHARE: readonly Mutation[] = [
 		file: "plugins/things/thing-settings.tsx",
 		find: "face.manage.includes(item) && manage.includes(item)",
 		replace: "face.manage.includes(item)",
-		tests: ["plugins/things/test/settings-kind-face.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/settings-kind-face.component.test.tsx"],
 		fails: "[data-things-manage]",
 	},
 	{
@@ -2799,7 +2800,7 @@ const SHARE: readonly Mutation[] = [
 		file: "src/things/use-move.ts",
 		find: "check: (destination) => destination.move && destination.workspace !== from,",
 		replace: "check: (destination) => destination.move,",
-		tests: ["plugins/things/test/settings-face.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/settings-face.component.test.tsx"],
 		fails: "[disabled]",
 	},
 ];
@@ -3569,23 +3570,31 @@ const PEOPLE: readonly Mutation[] = [
 		file: "plugins/things/link-rows.tsx",
 		find: "{!remove || go.length === 0 ? null : (",
 		replace: "{true ? null : (",
-		tests: ["plugins/things/test/pi-overviews.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/pi-overviews.component.test.tsx"],
 		fails: "[data-things-revoke-goes]",
 	},
 	{
 		rule: "ERNDL-1607 an owner's sheet offers no removal",
 		file: "plugins/things/person-manage.tsx",
+		find: "if (row.owner || (row.roster !== undefined && !row.roster.hasDirectGrants)) return null;",
+		replace: "if (row.roster !== undefined && !row.roster.hasDirectGrants) return null;",
+		tests: ["plugins/things/test/pi-overviews.component.test.tsx"],
+		fails: "an owner is not removed",
+	},
+	{
+		rule: "an owner's sheet offers no End sign-ins",
+		file: "plugins/things/person-manage.tsx",
 		find: "const manage = row.owner ? undefined : people;",
 		replace: "const manage = people;",
-		tests: ["plugins/things/test/pi-overviews.stand-ins.test.tsx"],
-		fails: "an owner is not removed",
+		tests: ["plugins/things/test/pi-overviews.component.test.tsx"],
+		fails: "an owner's sign-ins are not ended",
 	},
 	{
 		rule: "ERNDL-1607 an owner's roles on their sheet remove nothing (no question to ask)",
 		file: "plugins/things/person-manage.tsx",
 		find: "onChoose={removable ? () => setAsking(true) : undefined}",
 		replace: "onChoose={() => setAsking(true)}",
-		tests: ["plugins/things/test/pi-overviews.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/pi-overviews.component.test.tsx"],
 		fails: "an owner's roles remove nothing",
 	},
 	{
@@ -4526,7 +4535,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/things/rows.tsx",
 		find: 'if (popup.open && details.reason !== "item-press") return;',
 		replace: "",
-		tests: ["plugins/context/test/switches.stand-ins.test.tsx"],
+		tests: ["plugins/context/test/switches.component.test.tsx"],
 		fails: "reconciling options never writes a preset",
 	},
 	{
@@ -6116,7 +6125,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/things/workspace-settings.tsx",
 		find: "archiving.run((ctx) => move.archiveWorkspace({ workspace, archived: true }, ctx))",
 		replace: "action.run((ctx) => move.archiveWorkspace({ workspace, archived: true }, ctx))",
-		tests: ["plugins/things/test/workspace-settings.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/workspace-settings.component.test.tsx"],
 		fails: "the parent kept, the child let go",
 	},
 	{
@@ -7840,7 +7849,7 @@ const MUTATIONS: readonly Mutation[] = [
 		// answer send a follow of their own.
 		find: "\t\t\t<GroupParts group={group} workspace={workspace} />\n",
 		replace: "\t\t\t{info === undefined ? null : <GroupParts group={group} workspace={workspace} />}\n",
-		tests: ["plugins/things/test/group-view.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/group-view.component.test.tsx"],
 		fails: "no follow of the group's members after their first answer",
 	},
 	{
@@ -7849,7 +7858,7 @@ const MUTATIONS: readonly Mutation[] = [
 		// The person page holds the person once for its name and details, with the details' read set.
 		find: "const hold = usePerson(useAdmitted(person), GROUPS);\n\tconst value = useMemo",
 		replace: 'const hold = usePerson(useAdmitted(person), ["info"] as const);\n\tconst value = useMemo',
-		tests: ["plugins/things/test/person-view.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/person-view.component.test.tsx"],
 		// On stand-ins the details read the groups the hold no longer names, before any follow could bring them.
 		fails: "Cannot read properties of undefined (reading 'rows')",
 	},
@@ -7860,7 +7869,7 @@ const MUTATIONS: readonly Mutation[] = [
 		// their own (the details' data stays whole, unlike the rule above).
 		find: "return shared?.person === person ? shared.hold : undefined;",
 		replace: "return undefined;",
-		tests: ["plugins/things/test/person-view.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/person-view.component.test.tsx"],
 		fails: "no follow of the person's groups after their first answer",
 	},
 	{
@@ -9292,7 +9301,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "plugins/things/thing-settings.tsx",
 		find: 'const moves = row.letIn && row.shares && offers("move");',
 		replace: 'const moves = row.letIn && offers("move");',
-		tests: ["plugins/things/test/settings-face.stand-ins.test.tsx"],
+		tests: ["plugins/things/test/settings-face.component.test.tsx"],
 		fails: "no Move without Share's check",
 	},
 	{

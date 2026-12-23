@@ -7,7 +7,7 @@
 // over this page; the probe's page draws no chrome, so only its address is checked); the page holds `Person` only for
 // the person themself or an owner; where a person comes from is named by the located path (no names hold), their groups'
 // managers in one names hold. An owner's page and its mark, a row from above, and the details' one `Person` hold naming
-// the groups: `person-view.stand-ins.test.tsx`. Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// the groups: `person-view.component.test.tsx`. Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

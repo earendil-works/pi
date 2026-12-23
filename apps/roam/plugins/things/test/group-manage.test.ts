@@ -4,7 +4,7 @@
 // deletes it; Invite link opens the invite sheet with the group and its role at the place chosen, and the link made
 // shows under it as an open link joining the group, revoked from its sheet; Delete asks first, then the place it was
 // seen from opens, the group gone with its role row and its members kept. Invite link waiting for the group's role at
-// the managing place, and an open invite sheet naming its group as it is renamed: `group-manage.stand-ins.test.tsx`.
+// the managing place, and an open invite sheet naming its group as it is renamed: `group-manage.component.test.tsx`.
 // Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
