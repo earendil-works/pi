@@ -78,6 +78,21 @@ describe("a case that timed out, its teardown failing", () => {
 	);
 });
 
+it("names the wait even when the page cannot answer and says what held it", { skip: BROWSER_SKIP }, async (t) => {
+	const { passed, output } = await run("renderer.ts", t.signal);
+	assert.equal(passed, false, output);
+	assert.match(
+		output,
+		/popup: stopped waiting in the browser for:\n {2}window.never \(at blank, screenshot .*, another tab open: about:blank\)/,
+		output,
+	);
+	assert.match(
+		output,
+		/modal: stopped waiting in the browser for:\n {2}the DevTools call Runtime.evaluate .*paused by alert/,
+		output,
+	);
+});
+
 describe("a page stand-in case that timed out", () => {
 	it("names the Testing Library waits it began by line and source (a helper's with its caller's), and its page's errors", async (t) => {
 		// Run as `npm run test:page` runs a file: forced to exit at its end.
