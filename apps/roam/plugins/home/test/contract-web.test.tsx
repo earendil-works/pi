@@ -1,4 +1,4 @@
-// Home's page contract (`contract.web.ts`) on page stand-ins, drawn through its tokens as another plugin (the tour)
+// Home's page contract (`contract.web.ts`) in a page, drawn through its tokens as another plugin (the tour)
 // draws them, with the components Home's web facet contributes (`HOME_COMPONENTS`): a group of squares holds Global's
 // things (one ringed, one muted with its reason), the slot, a provider's square with its mark, and a place's copies
 // (one inherited, one disabled there, their names saying so), a morph naming a square's face for a view transition; the act draws its head with the mini square and closes
@@ -8,11 +8,10 @@
 // away once unmounted.
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type KindName, type ThingId } from "@earendil-works/pi-roam/v1";
+import { describe, it, type TestContext } from "node:test";
+import type { KindName, ThingId } from "@earendil-works/pi-roam/v1";
 import { RadiusModels } from "@earendil-works/pi-roam/v1/radius";
-import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { AddIcon, SettingsIcon, useComponent } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
 import type { ReactNode } from "react";
@@ -30,7 +29,6 @@ import {
 } from "../contract.web.ts";
 import { landingBox } from "../flight.ts";
 import { HOME_COMPONENTS } from "../home-components.ts";
-import { animationsDoneAtOnce } from "./animations.ts";
 
 /** One of Global's things, in effect unless `why` says why not. */
 function thing(id: string, kind: string, name: string, why?: string): GlobalThing {
@@ -163,70 +161,41 @@ function Building({
 }
 
 /**
- * A canvas for jsdom (which has none) and a display's frames on a clock of their own, 50 ms apart: what the building
- * logo paints (its letters filled) and how many frames it asked for; `reduced` the reader's reduced motion.
+ * What the building logo paints from now on, and the display's frames on a clock of their own, 50 ms apart: its paints, the
+ * letters filled in them, how many frames it asked for; `reduced()` whether the reader wants less motion.
  */
-function canvasPage(reduced: boolean) {
-	const seen = { frames: 0, letters: 0 };
-	const ctx = {
-		fillStyle: "",
-		globalAlpha: 1,
-		clearRect: () => {},
-		fillRect: () => {},
-		save: () => {},
-		restore: () => {},
-		translate: () => {},
-		scale: () => {},
-		fill: () => {
-			seen.letters++;
+function watchCanvas(t: TestContext, reduced: () => boolean) {
+	const seen = { frames: 0, paints: 0, letters: 0 };
+	const painting = CanvasRenderingContext2D.prototype;
+	const { clearRect, fill } = painting;
+	t.mock.method(
+		painting,
+		"clearRect",
+		function (this: CanvasRenderingContext2D, ...box: Parameters<typeof clearRect>) {
+			seen.paints++;
+			clearRect.apply(this, box);
 		},
-	};
-	// SAFETY: the building logo's painting uses only these members of a 2D context.
-	HTMLCanvasElement.prototype.getContext = (() => ctx) as unknown as HTMLCanvasElement["getContext"];
-	const stubs = {
-		Path2D: class {},
-		ResizeObserver: class {
-			observe() {}
-			disconnect() {}
-		},
-		matchMedia: (query: string) => ({
-			matches: reduced && query.includes("reduce"),
-			addEventListener: () => {},
-			removeEventListener: () => {},
-		}),
-		requestAnimationFrame: (run: (now: number) => void) => {
-			seen.frames++;
-			const now = seen.frames * 50;
-			return setTimeout(() => run(now), 0);
-		},
-		cancelAnimationFrame: (frame: number) => clearTimeout(frame),
-	};
-	// The page's window, and the test's globals where they forward none of these (jsdom has no Path2D).
-	for (const [name, value] of Object.entries(stubs)) {
-		Object.assign(window, { [name]: value });
-		if (Reflect.get(globalThis, name) !== value)
-			Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
-	}
+	);
+	t.mock.method(painting, "fill", function (this: CanvasRenderingContext2D, letter: Path2D) {
+		seen.letters++;
+		fill.call(this, letter);
+	});
+	const { matchMedia } = window;
+	t.mock.method(window, "matchMedia", (query: string) =>
+		matchMedia.call(window, query.includes("prefers-reduced-motion") ? (reduced() ? "all" : "not all") : query),
+	);
+	t.mock.method(window, "requestAnimationFrame", (run: FrameRequestCallback) => {
+		const now = ++seen.frames * 50;
+		return setTimeout(() => run(now));
+	});
+	t.mock.method(window, "cancelAnimationFrame", (frame: number) => clearTimeout(frame));
 	return seen;
 }
 
 describe("Home's page contract", () => {
-	let page: PageStandIns | undefined;
-	afterEach(() => page?.close(context));
-
 	/** A page drawing `content` with Home's components. */
-	async function open(content: ReactNode): Promise<PageStandIns> {
-		page = await pageStandIns(
-			{
-				tree: { workspace: ids.workspace("pi"), kind: ids.kind("pi.things.pi"), name: "Pi" },
-				as: { person: ids.person("anna"), name: "Anna", owner: true },
-				components: HOME_COMPONENTS,
-			},
-			context,
-		);
-		animationsDoneAtOnce();
-		// jsdom has no font loading: the hero's tagline fit waits for the fonts once more.
-		Object.defineProperty(document, "fonts", { value: { ready: Promise.resolve() }, configurable: true });
+	async function open(content: ReactNode): Promise<ComponentPage> {
+		const page = await componentPage({ builtIns: [], as: "owner", components: HOME_COMPONENTS });
 		page.render(content);
 		return page;
 	}
@@ -298,34 +267,36 @@ describe("Home's page contract", () => {
 	});
 
 	it("flies a mark once into its slot after the beat, turns the slot, lands once, takes its copy away once unmounted", async () => {
-		await open(null);
+		const page = await open(null);
 		const source = document.createElement("span");
 		source.dataset.mark = "";
 		const slot = document.createElement("li");
+		source.style.cssText = "position: fixed; left: 700px; top: 120px; width: 32px; height: 32px";
+		slot.style.cssText = "position: fixed; left: 200px; top: 300px; width: 40px; height: 40px";
 		document.body.append(source, slot);
 		const count = { n: 0, receiving: 0 };
-		page?.render(<Flying count={count} slot={slot} source={source} />);
+		page.render(<Flying count={count} slot={slot} source={source} />);
 		assert.equal(source.style.visibility, "", "the card's mark stays for the beat");
-		await waitFor(() => assert.equal(count.n, 1, "landed"), { timeout: 3000 });
+		await waitFor(() => assert.equal(count.n, 1, "landed"));
 		await waitFor(() => assert.equal(count.receiving, 1, "the slot turned once"));
 		assert.equal(source.style.visibility, "hidden", "the source hidden as it left");
 		// One copy, also under StrictMode's replayed mount.
 		assert.equal(document.querySelectorAll("[data-mark]").length, 2, "the source and one copy");
-		page?.render(null);
+		page.render(null);
 		await waitFor(() => assert.equal(document.querySelectorAll("[data-mark]").length, 1, "the copy gone"));
 		assert.equal(count.n, 1, "landed once");
 	});
 
 	it("draws the act with its mini square and title, closing on Escape", async () => {
 		const closed = { count: 0 };
-		await open(<DefaultsAct onClose={() => closed.count++} />);
+		const page = await open(<DefaultsAct onClose={() => closed.count++} />);
 		await waitFor(() => assert.ok(document.querySelector("[data-act-panel]") !== null, "the act"));
 		assert.equal(document.querySelector("[data-act-panel] h2")?.textContent, "Session defaults");
 		assert.equal(document.querySelector("[data-act-panel] [data-mini]")?.getAttribute("data-mini"), "slot");
 		assert.equal(document.querySelector("[data-act-panel] [data-act-body]")?.textContent, "The rows");
 		// Its listener is on once the page's effects ran, some time after the act is drawn: Escape until it closes.
-		await waitFor(() => {
-			document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+		await waitFor(async () => {
+			await page.user.keyboard("{Escape}");
 			assert.ok(closed.count > 0, "closed");
 		});
 	});
@@ -339,37 +310,37 @@ describe("Home's page contract", () => {
 		assert.equal(document.querySelectorAll("[data-home-hero] [data-wordmark] path").length, 4);
 	});
 
-	it("shows the building logo built at once given built, or with reduced motion, calling onBuilt once", async () => {
+	it("shows the building logo built at once given built, or with reduced motion, calling onBuilt once", async (t) => {
+		const page = await open(null);
+		let less = false;
+		const seen = watchCanvas(t, () => less);
 		for (const [built, reduced] of [
 			[true, false],
 			[false, true],
 		] as const) {
+			less = reduced;
+			Object.assign(seen, { frames: 0, paints: 0, letters: 0 });
 			const count = { n: 0 };
-			await open(null);
-			const seen = canvasPage(reduced);
-			page?.render(<Building built={built} count={count} />);
+			page.render(<Building built={built} count={count} key={`${built}`} />);
 			await waitFor(() => assert.equal(count.n, 1, "built"));
 			assert.equal(document.querySelector("[data-home-building-logo]")?.getAttribute("role"), "img");
 			assert.equal(seen.frames, 0, "no frames played");
 			// Each paint the lockup whole, ROAM's four letters (React's development double run paints twice).
-			assert.ok(seen.letters > 0 && seen.letters % 4 === 0, `the lockup whole (${seen.letters})`);
-			await page?.close(context);
-			page = undefined;
+			assert.ok(seen.paints > 0 && seen.letters === 4 * seen.paints, `the lockup whole (${JSON.stringify(seen)})`);
 		}
 	});
 
-	it("plays the building logo once, pace times as slow, then calls onBuilt once", async () => {
+	it("plays the building logo once, pace times as slow, then calls onBuilt once", async (t) => {
+		const page = await open(null);
+		const seen = watchCanvas(t, () => false);
 		const frames: number[] = [];
 		for (const pace of [1, 2]) {
+			Object.assign(seen, { frames: 0, paints: 0, letters: 0 });
 			const count = { n: 0 };
-			await open(null);
-			const seen = canvasPage(false);
-			page?.render(<Building built={false} count={count} pace={pace} />);
-			await waitFor(() => assert.equal(count.n, 1, "built"), { timeout: 5000 });
+			page.render(<Building built={false} count={count} key={pace} pace={pace} />);
+			await waitFor(() => assert.equal(count.n, 1, "built"));
 			assert.ok(seen.letters > 0, "the lettering drawn at the end");
 			frames.push(seen.frames);
-			await page?.close(context);
-			page = undefined;
 		}
 		const [once = 0, twice = 0] = frames;
 		assert.ok(once > 50, `played over frames (${once})`);
