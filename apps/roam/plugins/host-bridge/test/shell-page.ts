@@ -1,6 +1,7 @@
 // The signed-in page framed by the Radius shell's stand-in, for the browser suites (`signed-in.test.ts`,
-// `route.test.ts`, `transport.test.ts`, `web.test.ts`): a parent of another origin that records what its frame posts
-// and answers as a test says, on the Pi of `test-pi.ts`, which lets that origin frame its pages.
+// `route.test.ts`, `transport.test.ts`, `web.test.ts`, `link-page-framed.test.ts`): a parent of another origin that
+// records what its frame posts and answers as a test says, on the Pi of `test-pi.ts`, which lets that origin frame its
+// pages.
 
 import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";

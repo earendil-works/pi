@@ -1,6 +1,6 @@
-// The invite page's side of the host bridge (`link-page.ts`, `HELD_BRIDGE`) in Chromium (only when asked:
-// `PI_ROAM_BROWSER_TESTS=1` with `CHROMIUM_BIN`), framed by the host-bridge plugin's stand-in for the Radius shell: the
-// page says `hello` at once and `ready` only once it shows something (a refusal, the name form), never while it only
+// The invite page's side of the host bridge (the sign-in plugin's `link-page.ts`, `HELD_BRIDGE`) in Chromium (only when
+// asked: `PI_ROAM_BROWSER_TESTS=1` with `CHROMIUM_BIN`), framed by the stand-in for the Radius shell (`shell-page.ts`):
+// the page says `hello` at once and `ready` only once it shows something (a refusal, the name form), never while it only
 // redeems; a redemption that opens a place says `bye` before the place's page says its own `hello`.
 
 import assert from "node:assert/strict";
@@ -13,8 +13,8 @@ import {
 	TEST_PLACES,
 	thingsStore,
 } from "@earendil-works/pi-roam/v1/testing";
-import { ShellPage } from "../../host-bridge/test/shell-page.ts";
-import { BUILDS, type TestPi, testPi } from "../../host-bridge/test/test-pi.ts";
+import { ShellPage } from "./shell-page.ts";
+import { BUILDS, type TestPi, testPi } from "./test-pi.ts";
 
 describe("an invite link's page in the Radius shell", { skip: BROWSER_SKIP }, () => {
 	let pi: TestPi;
