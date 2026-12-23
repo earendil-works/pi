@@ -4,10 +4,16 @@
 import { Drawer, IconButton } from "@earendil-works/elanor-react";
 import { ExpandLessIcon, ExpandMoreIcon, useMessages, useNarrowViewport } from "@earendil-works/pi-roam/v1/web";
 import { CommandScopeProvider, useDialog, useOverlayCommandScope } from "@earendil-works/pi-roam/v1/web/kit";
-import { type ReactElement, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, type ReactElement, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import styles from "./act.module.css";
 import { messages } from "./messages.ts";
 import { EASE_OUT, M, reducedMotion, rise } from "./motion.ts";
+
+/**
+ * The keyboard handling of a phone drawer with fields; none on Android (ERNDL-1987, until Base UI 1.10): the page resizes
+ * with the keyboard there, which the provider misses, so it refocused a held field and closed its Paste menu.
+ */
+const DrawerKeyboard = /Android/.test(navigator.userAgent) ? Fragment : Drawer.VirtualKeyboardProvider;
 
 /** The act's head: its mini square (the thing's look), its title and where the thing lives. */
 export type ActHead = { readonly mini: ReactNode; readonly title: string; readonly meta: string | undefined };
@@ -127,14 +133,14 @@ function HomeDrawer({ drawer, ...props }: ActProps & { readonly drawer: ActDrawe
 	return (
 		<Drawer.Root open={drawer.open} onOpenChange={drawer.onOpenChange}>
 			{drawer.trigger === undefined ? null : <Drawer.Trigger render={drawer.trigger} />}
-			<Drawer.VirtualKeyboardProvider>
+			<DrawerKeyboard>
 				<Drawer.Portal>
 					<Drawer.Backdrop data-act-backdrop="" />
 					<Drawer.Viewport className={styles.viewport}>
 						<ActPopup {...props} />
 					</Drawer.Viewport>
 				</Drawer.Portal>
-			</Drawer.VirtualKeyboardProvider>
+			</DrawerKeyboard>
 		</Drawer.Root>
 	);
 }
