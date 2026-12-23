@@ -1,6 +1,6 @@
 // A workspace's Settings face's rows (`workspace-settings.tsx`, target §20, the one rule for every row) in a page (`things-page.tsx`: the things probe), at a phone's width: of an override kind only the nearest one
 // shows, the one from above with its source until one living here overrides it, live. A kind's things past one as one
-// row folding open in place: `workspace-settings.stand-ins.test.tsx`. In a browser (`settings-rows.test.ts`): the rows'
+// row folding open in place: `workspace-settings.component.test.tsx`. In a browser (`settings-rows.test.ts`): the rows'
 // sheets on the real store, and the desktop's run of the override (ERNDL-1768).
 
 import assert from "node:assert/strict";
