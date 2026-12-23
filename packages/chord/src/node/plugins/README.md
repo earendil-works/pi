@@ -268,8 +268,9 @@ await plugins.applyOnly((name) => name === "ssh", [plugins.step("server", server
     the bytes that discovery read as installed for every plugin sharing the top at once, an excluded one too, then
     verifies: an edit while it ran still asks for an install; the chosen plugins installing at that top when it ends
     are latched dirty, not a copy that won a name meanwhile, as is every running facet whose build bundled a package
-    from that top), `installed(name, ctx)` (the same without npm: an install someone else ran at that top, such as an
-    author's own `npm install` in their folder, accepted; a name the discovery no longer chooses changes nothing),
+    from that top), `acceptInstall(accept, ctx)` (the same credit without npm: installs someone else ran, such as an
+    author's own `npm install` in their folder; one discovery, `accept` judging each install top a plugin of it asks an
+    install for, with all its sharers as read, excluded ones too; one verify after),
     `installPlugin(source, root, ctx)` (`root` one of the roots; marks `set`), `close()` (the watcher stops).
 - **The marks** (`watcher.ts`, `running-records.ts`, `base-records.ts`, on Chord's file watcher `../files/`; decision
   "One file watcher: changed is what differs from what runs"): computed by comparing disk with what runs, never latched

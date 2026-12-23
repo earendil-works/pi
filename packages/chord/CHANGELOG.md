@@ -4,7 +4,7 @@
 
 ### Added
 
-- `plugins.installed(name, ctx)` (`@earendil-works/chord/plugins`): `installDependencies` without the npm call. An app accepts an install someone else ran at a plugin's install top (an author's own `npm install` in their folder, which Chord can't see: nothing under `node_modules` is watched): the install mark of every plugin sharing that top clears, and those plugins and every running facet that bundled a package from it are dirty, so the next apply builds them from `node_modules` as it is. A name the discovery no longer chooses changes nothing. `installDependencies` is now npm, then the same.
+- `plugins.acceptInstall(accept, ctx)` (`@earendil-works/chord/plugins`, type `AcceptInstall`): an app accepts installs someone else ran (an author's own `npm install` in their folder, which Chord can't see: nothing under `node_modules` is watched). One discovery; for each install top a plugin of it (chosen or excluded) asks an install for, by the bytes that discovery read, `accept(top, sharers, ctx)` judges with every plugin sharing that top as it read them; each top it accepts is credited as `installDependencies` credits (the bytes read count as installed, its chosen sharers and every running facet that bundled from it dirty), then one verify, so the next apply builds them from `node_modules` as it is. New since 1.11.0: no released version has it or an earlier form of it.
 
 ## [1.11.0] - 2026-12-21
 

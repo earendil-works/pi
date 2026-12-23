@@ -2083,11 +2083,13 @@ describe("installs through the component", () => {
 	});
 });
 
-describe("installs made outside the component (installed)", () => {
-	/** An npm that fails: `installed` never runs it. */
+describe("installs made outside the component (acceptInstall)", () => {
+	/** An npm that fails: `acceptInstall` never runs it. */
 	const FAILING_NPM = { npmCommand: [process.execPath, "-e", "process.exit(1)", "--"] };
+	/** A judge accepting every install. */
+	const ACCEPT_ALL = async () => true;
 
-	it("clears the install mark of every plugin sharing the top and dirties them, running no npm", async () => {
+	it("credits every plugin sharing a top the judge accepts and dirties them, running no npm", async () => {
 		const root = await tempRoot();
 		const manifest = { chord: { plugins: ["polls", "stats"] } };
 		await writeFiles(join(root, "suite"), {
@@ -2112,9 +2114,53 @@ describe("installs made outside the component (installed)", () => {
 		await waitFor(() => expect(plugins.state.value).toMatchObject({ install: ["suite/polls", "suite/stats"] }));
 		// macOS FSEvents may deliver the edit again, later: during the discovery it would keep the mark.
 		await settleFileEvents();
-		await plugins.installed("suite/stats", context);
+		const asked: { top: string; sharers: string[] }[] = [];
+		await plugins.acceptInstall(async (top, sharers) => {
+			asked.push({ top, sharers: sharers.map(({ name }) => name) });
+			return true;
+		}, context);
+		expect(asked).toEqual([{ top: join(await realpath(root), "suite"), sharers: ["suite/polls", "suite/stats"] }]);
 		expect(plugins.state.value).toMatchObject({ install: [], dirty: ["suite/polls", "suite/stats"] });
 		expect(reported).toEqual([]);
+		plugins.close();
+	});
+
+	it("judges with every sharer, an excluded one too, and leaves a refused top marked", async () => {
+		const root = await tempRoot();
+		const manifest = { chord: { plugins: ["on", "off"] } };
+		await writeFiles(join(root, "suite"), {
+			"package.json": JSON.stringify(manifest),
+			"on/server.ts": "export default { setup: () => {} };",
+			"off/server.ts": "export default { setup: () => {} };",
+		});
+		await writeFiles(join(root, "other"), {
+			"package.json": "{}",
+			"server.ts": "export default { setup: () => {} };",
+		});
+		const exclude: PluginChoice = { kind: "exclude", reason: "off" };
+		const plugins = createPlugins(
+			{
+				roots: [root],
+				kinds: kindsOf(HOST_PACKAGES),
+				install: FAILING_NPM,
+				select: async () => new Map([["suite/off", exclude]]),
+				onError: () => {},
+			},
+			context,
+		);
+		await settleFileEvents();
+		await plugins.build([], context);
+		await writeFile(join(root, "suite", "package.json"), JSON.stringify({ ...manifest, dependencies: {} }));
+		await waitFor(() => expect(plugins.state.value).toMatchObject({ install: ["suite/on"] }));
+		await settleFileEvents();
+		const asked: string[][] = [];
+		await plugins.acceptInstall(async (_top, sharers) => {
+			asked.push(sharers.map(({ name }) => name).sort());
+			return false;
+		}, context);
+		// "other" asks no install: it is not judged.
+		expect(asked).toEqual([["suite/off", "suite/on"]]);
+		expect(plugins.state.value).toMatchObject({ install: ["suite/on"], dirty: [] });
 		plugins.close();
 	});
 
@@ -2141,7 +2187,8 @@ describe("installs made outside the component (installed)", () => {
 				built.kind === "script" ? `${plugin.name}: ${built.source}` : built.errors.join("; "),
 			);
 		expect((await sources()).filter((source) => source.includes("version_A"))).toHaveLength(2);
-		// The author's own install: nothing under node_modules is watched, so only `installed` makes it count.
+		// The author's own install: nothing under node_modules is watched, so only `acceptInstall` makes it count.
+		await writeFile(join(root, "producer", "package.json"), JSON.stringify({ dependencies: { format: "2" } }));
 		await writeFile(
 			join(root, "producer", "node_modules", "format", "index.js"),
 			'export const value = "version_B";',
@@ -2149,12 +2196,33 @@ describe("installs made outside the component (installed)", () => {
 		await settleFileEvents();
 		await plugins.apply([NO_PAGES], context);
 		expect((await sources()).filter((source) => source.includes("version_B"))).toHaveLength(0);
-		await plugins.installed("producer", context);
+		await plugins.acceptInstall(ACCEPT_ALL, context);
 		expect(plugins.state.value.dirty).toEqual(["consumer", "producer"]);
 		await plugins.apply([NO_PAGES], context);
 		expect((await sources()).filter((source) => source.includes("version_B"))).toHaveLength(2);
 		expect(plugins.state.value).toMatchObject({ install: [], dirty: [] });
 		plugins.close();
+	});
+
+	it("accepts an edit the watcher did not report yet: the discovery's bytes count", async () => {
+		await deaf(async () => {
+			const root = await realpath(await tempRoot());
+			const dir = await writePlugin(root, "a", { "web.ts": "export default 1;" }, { dependencies: {} });
+			const plugins = createPlugins(
+				{
+					roots: [root],
+					kinds: { web: { platform: "browser", hostPackages: [] } },
+					install: FAILING_NPM,
+					onError: () => {},
+				},
+				context,
+			);
+			await plugins.scripts("web", context);
+			writeFileSync(join(dir, "package.json"), JSON.stringify({ dependencies: {}, description: "first" }));
+			await plugins.acceptInstall(ACCEPT_ALL, context);
+			expect(plugins.state.value).toMatchObject({ install: [], dirty: ["a"] });
+			plugins.close();
+		});
 	});
 
 	it("keeps the mark of an edit made while its discovery ran: the bytes it read count, the next apply asks again", async () => {
@@ -2177,12 +2245,12 @@ describe("installs made outside the component (installed)", () => {
 				expect(plugins.state.value.install).toEqual(["a"]);
 			};
 			await edited("first");
-			await plugins.installed("a", context);
+			await plugins.acceptInstall(ACCEPT_ALL, context);
 			expect(plugins.state.value.install).toEqual([]);
 			await edited("second");
 			holdRead(join(dir, "package.json"));
 			try {
-				const accepting = plugins.installed("a", context);
+				const accepting = plugins.acceptInstall(ACCEPT_ALL, context);
 				await reads.reached.promise;
 				writeFileSync(join(dir, "package.json"), JSON.stringify({ dependencies: { x: "1" } }));
 				reads.resume.resolve();
@@ -2196,19 +2264,44 @@ describe("installs made outside the component (installed)", () => {
 		});
 	});
 
-	it("changes nothing for a name the discovery doesn't choose", async () => {
+	it("a second sharer does not accept a later edit of the same top", async () => {
 		const root = await tempRoot();
-		await writeFiles(root, {
-			"a/package.json": JSON.stringify({ dependencies: {} }),
-			"a/web.ts": "export default 1;",
+		const file = join(root, "suite", "package.json");
+		const manifest = (version: string) => JSON.stringify({ chord: { plugins: ["a", "b"] }, version });
+		await writeFiles(join(root, "suite"), {
+			"package.json": manifest("1"),
+			"a/server.ts": "export default { setup: () => {} };",
+			"b/server.ts": "export default { setup: () => {} };",
 		});
+		let discoveries = 0;
 		const plugins = createPlugins(
-			{ roots: [root], kinds: { web: { platform: "browser", hostPackages: [] } }, onError: () => {} },
+			{
+				roots: [root],
+				kinds: kindsOf(HOST_PACKAGES),
+				install: FAILING_NPM,
+				onError: () => {},
+				// The second discovery, acceptInstall's: an edit lands after it read the package.
+				select: async () => {
+					if (++discoveries === 2) await writeFile(file, manifest("3"));
+					return new Map();
+				},
+			},
 			context,
 		);
-		await plugins.scripts("web", context);
-		await plugins.installed("gone", context);
-		expect(plugins.state.value).toMatchObject({ install: [], dirty: [] });
+		await settleFileEvents();
+		await plugins.build([], context);
+		await writeFile(file, manifest("2"));
+		await waitFor(() => expect(plugins.state.value.install).toHaveLength(2));
+		let judged = 0;
+		await plugins.acceptInstall(async () => {
+			judged += 1;
+			return true;
+		}, context);
+		expect({ discoveries, judged, install: plugins.state.value.install }).toEqual({
+			discoveries: 2,
+			judged: 1,
+			install: ["suite/a", "suite/b"],
+		});
 		plugins.close();
 	});
 });

@@ -94,6 +94,14 @@ export class PackageRecords {
 	}
 
 	/**
+	 * Whether `plugin`'s package as discovery read it holds other bytes than are installed for it (the bytes an install
+	 * accepted now would count), whatever a scan read since.
+	 */
+	foundOtherwise(plugin: Plugin): boolean {
+		return plugin.package !== undefined && plugin.package.hash !== this.#installed.get(plugin.name)?.hash;
+	}
+
+	/**
 	 * Whether `plugin`'s package now holds other bytes than are installed for it (a first `package.json` of a plugin
 	 * known without one too: nothing is installed for it).
 	 */

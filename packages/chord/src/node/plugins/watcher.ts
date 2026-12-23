@@ -481,6 +481,14 @@ export class PluginWatcher extends Source {
 	}
 
 	/**
+	 * Whether `plugin` (of the last discovery, or excluded by it) asks for an install by the bytes that discovery read:
+	 * what an install accepted now would count as installed.
+	 */
+	asksInstallAsFound(plugin: Plugin): boolean {
+		return this.#packages.foundOtherwise(plugin);
+	}
+
+	/**
 	 * The dependencies at install top `top` were installed, reading the `package.json` files of `plugins` (those sharing
 	 * that top, as the discovery the install started from found them): each counts as installed as found (unless found
 	 * at another directory since). Latched: each plugin of the last discovery installing at that top (not one another

@@ -35,6 +35,7 @@ export {
 	type PluginSource,
 } from "./install.ts";
 export {
+	type AcceptInstall,
 	type AppliedChanges,
 	type Built,
 	createPlugins,

@@ -116,6 +116,12 @@ export type PluginsOptions = {
 	readonly onError: (error: PluginsError) => void;
 };
 
+/**
+ * Whether an app accepts the install at install top `top` as done (`Plugins.acceptInstall`), judged with `sharers`, the
+ * plugins installing there (excluded ones too) as one discovery read them.
+ */
+export type AcceptInstall = (top: string, sharers: readonly Plugin[], context: Context) => Promise<boolean>;
+
 /** One facet kind: Node or browser builds, and the host packages (by specifier) its builds keep external. */
 export type KindDefinition = { readonly platform: "node" | "browser"; readonly hostPackages: readonly string[] };
 
@@ -256,21 +262,23 @@ export interface Plugins {
 		context: Context,
 	): Promise<AppliedChanges>;
 	/**
-	 * Installs chosen plugin `name`'s dependencies at its package's install top (`installDependencies`), then counts them
-	 * as `installed` does: what every plugin sharing that top installs from (an excluded one too) counts as installed as
-	 * the discovery before it read it (an edit made while it ran still asks again; a plugin found at another directory
-	 * since keeps its own record). The chosen plugins installing at that top when it ends are dirty, as is every running
-	 * facet that bundled a package from it; an excluded sharer gets the credit, no mark.
+	 * Installs chosen plugin `name`'s dependencies at its package's install top (`installDependencies`), then credits
+	 * them: what every plugin sharing that top installs from (an excluded one too) counts as installed as the discovery
+	 * before it read it (an edit made while it ran still asks again; a plugin found at another directory since keeps its
+	 * own record). The chosen plugins installing at that top when it ends are dirty, as is every running facet that
+	 * bundled a package from it; an excluded sharer gets the credit, no mark.
 	 */
 	installDependencies(name: string, context: Context): Promise<void>;
 	/**
-	 * `installDependencies` without the npm call: the dependencies at chosen plugin `name`'s install top count as
-	 * installed (someone else ran the install: an author's own `npm install` in their folder), with the same credit and
-	 * dirty marks, so the next apply builds them from `node_modules` as it is now. A name the discovery no longer
-	 * chooses has no mark: nothing happens. A `chord.external` package a facet loaded stays in Node's module cache: only
-	 * a new process loads its new version.
+	 * Accepts installs someone else ran (an author's own `npm install` in their folder, which nothing under
+	 * `node_modules` being watched can show): one discovery, then for each install top a plugin of it (chosen or
+	 * excluded) asks an install for, by the bytes that discovery read, `accept` judges with every plugin sharing that top
+	 * as it read them; each top it accepts is credited as `installDependencies` credits (its sharers' bytes as read
+	 * count as installed, its chosen sharers and every running facet that bundled from it dirty), so the next apply
+	 * builds them from `node_modules` as it is then. One verify after: an edit made since that discovery asks again. A
+	 * `chord.external` package a facet loaded stays in Node's module cache: only a new process loads its new version.
 	 */
-	installed(name: string, context: Context): Promise<void>;
+	acceptInstall(accept: AcceptInstall, context: Context): Promise<void>;
 	/**
 	 * Adds a running base artifact's record (a base bundle's `inputs`, beside `base`): `base` names each of its files
 	 * that differs from the bytes it read or is gone; each is compared once a scan saw it (settles then).
@@ -666,30 +674,27 @@ class PluginsComponent implements Plugins {
 		const plugin = discovery.plugins.find((each) => each.name === name);
 		if (plugin === undefined) throw new Error(`plugins.installDependencies: no plugin "${name}"`);
 		await installDependencies(plugin, context, this.#options.install);
-		await this.#installedFrom(discovery, plugin, context);
-	}
-
-	async installed(name: string, context: Context): Promise<void> {
-		const discovery = await this.#discover(context);
-		const plugin = discovery.plugins.find((each) => each.name === name);
-		if (plugin !== undefined) await this.#installedFrom(discovery, plugin, context);
-	}
-
-	/**
-	 * Counts `plugin`'s install top as installed for every plugin sharing it as `discovery` read them (excluded ones too:
-	 * a later discovery's bytes were not installed), then verifies.
-	 */
-	async #installedFrom(discovery: PluginsDiscovery, plugin: Plugin, context: Context): Promise<void> {
 		const top = plugin.package?.top;
 		if (top === undefined) return;
-		// Committed before anything the caller may stop waiting for: the install happened.
-		this.#watcher.installed(
-			top,
-			nameHolders(discovery).filter((each) => each.package?.top === top),
-		);
-		// Then the package files are read again whatever their stamps: an edit made while the install ran asks again,
-		// the bytes it installed do not.
+		// Committed before anything the caller may stop waiting for: the install happened. Its sharers as this discovery
+		// read them, excluded ones too: a later discovery's bytes were not installed. Then the package files are read
+		// again whatever their stamps: an edit made while the install ran asks again, the bytes it installed do not.
+		this.#watcher.installed(top, sharersOf(discovery).get(top) ?? []);
 		await this.#watcher.verify(context);
+	}
+
+	async acceptInstall(accept: AcceptInstall, context: Context): Promise<void> {
+		const discovery = await this.#discover(context);
+		let credited = false;
+		for (const [top, sharers] of sharersOf(discovery)) {
+			if (!sharers.some((plugin) => this.#watcher.asksInstallAsFound(plugin))) continue;
+			if (!(await accept(top, sharers, context))) continue;
+			// Committed at once, as an install's credit: a caller going away after the judgement loses none of it.
+			this.#watcher.installed(top, sharers);
+			credited = true;
+		}
+		// An edit made since the discovery read the package files asks again (as after an install).
+		if (credited) await this.#watcher.verify(context);
 	}
 
 	async installPlugin(source: PluginSource, root: string, context: Context): Promise<readonly string[]> {
@@ -977,6 +982,19 @@ function taken(given: readonly PluginScript[], reports: readonly ReloadReport[])
 function loaded(scripts: readonly PluginScript[], failed: readonly PluginFailure[]): BuiltFacet[] {
 	const left = new Set(failed.map(({ plugin }) => plugin));
 	return scripts.flatMap(({ plugin, built }) => (left.has(plugin.name) ? [] : [built]));
+}
+
+/** The plugins of `discovery` holding names (chosen and excluded), by the install top of their package. */
+function sharersOf(discovery: PluginsDiscovery): Map<string, Plugin[]> {
+	const byTop = new Map<string, Plugin[]>();
+	for (const plugin of nameHolders(discovery)) {
+		const top = plugin.package?.top;
+		if (top === undefined) continue;
+		const sharers = byTop.get(top);
+		if (sharers === undefined) byTop.set(top, [plugin]);
+		else sharers.push(plugin);
+	}
+	return byTop;
 }
 
 /** The reports of the hosts that reloaded. */
