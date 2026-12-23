@@ -14,21 +14,22 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, afterEach, beforeEach, type TestContext } from "node:test";
 import { CaseWaits, isTestFile } from "./case-waits.ts";
+import { chromiumPath, NO_CHROMIUM } from "./chromium-path.ts";
 import { WARNING_LINE } from "./warning-line.ts";
 
 /**
- * The Chromium binary the tests use, or `undefined`: Chromium, or a wrapper that exits only once its Chromium did (it
+ * The Chromium binary the tests use (`chromium-path.ts`), or `undefined`: Chromium, or a wrapper that exits only once its Chromium did (it
  * passes a SIGTERM on and waits). A profile is removed once no process runs on it (`removeProfile`), which this machine
  * sees of a Chromium it runs, not of one in a VM: there the wrapper's exit is what says it ended.
  */
-export const CHROMIUM = process.env.CHROMIUM_BIN;
+export const CHROMIUM = chromiumPath();
 
 /** Why the browser tests are skipped, or `false` when they were asked for and have a Chromium. */
 export const BROWSER_SKIP: string | false =
 	process.env.PI_ROAM_BROWSER_TESTS !== "1"
 		? "browser tests run only when asked (PI_ROAM_BROWSER_TESTS=1)"
 		: CHROMIUM === undefined
-			? "no CHROMIUM_BIN"
+			? NO_CHROMIUM
 			: false;
 
 /** Where screenshots go: `PI_ROAM_SHOTS`, else `/tmp/pi-roam-shots/`. */
@@ -674,7 +675,7 @@ class Chromium {
 
 	/** Starts Chromium (`CHROMIUM`) on a profile of its own and attaches to the browser. */
 	static async start(): Promise<Chromium> {
-		if (CHROMIUM === undefined) throw new Error("Browser: no CHROMIUM_BIN");
+		if (CHROMIUM === undefined) throw new Error(`Browser: ${NO_CHROMIUM}`);
 		const profile = await mkdtemp(join(tmpdir(), "pi-roam-browser-"));
 		// The file's tests may have ended while the profile was made: no process starts that nothing would close.
 		if (fileEnd.signal.aborted) {

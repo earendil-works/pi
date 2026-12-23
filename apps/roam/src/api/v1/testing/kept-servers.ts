@@ -3,35 +3,28 @@
 // and a new context's first load (no script kept, none compiled) are most of what a page case cost, and hardly any case
 // changes more of a server than rows of its own.
 //
-// The proof: once the server started and its plugins seeded their things, its databases are copied (the baseline,
-// `server-rows.ts`). When its page closes, what the case made is removed and what it changed on Pi set back
-// (`take-back.ts`). Before the next case gets it, every table must hold the baseline's rows again, no session's worker
-// may run, and no error, file or changed plugin may be new. Else the server closes and the next case starts one: what
-// nothing takes back costs a start and never reaches another case. So does a server that a case applied on, restarted
-// or stopped, one whose case failed, and one whose plugins are a case's own copies. State only the server's memory has
-// is not seen: a test plugin whose server facet keeps some says so (`// roam-test: keeps state (<what>)` in its
-// `server.ts`, or `keeps state by thing (<what>)`, which goes with the case's things; `test/kept-servers.test.ts` holds
-// it to that), a case that leaves some otherwise asks for a server of its own (`openPage`'s `ownServer`).
+// The proof (`baseline.ts`): when its page closes, what the case made is removed and what it changed set back. Before the
+// next case gets it, every table must hold what it held right after the start, no session's worker may run, and no
+// error, file or changed plugin may be new. Else the server closes and the next case starts one: what nothing takes back
+// costs a start and never reaches another case. So does a server that a case applied on, restarted or stopped, one whose
+// case failed, and one whose plugins are a case's own copies. State only the server's memory has is not seen: a test
+// plugin whose server facet keeps some says so (`// roam-test: keeps state (<what>)` in its `server.ts`, or `keeps state
+// by thing (<what>)`, which goes with the case's things; `test/kept-servers.test.ts` holds it to that), a case that leaves
+// some otherwise asks for a server of its own (`openPage`'s `ownServer`).
 //
 // `PI_ROAM_KEPT_SERVERS=off` gives every page test a server of its own (is a failure a leak?); `log` prints for each
 // page which server it got and why one wasn't kept.
 
 import { AsyncLocalStorage } from "node:async_hooks";
 import { existsSync, readFileSync } from "node:fs";
-import { mkdtemp, readdir, rm, stat } from "node:fs/promises";
-import { tmpdir } from "node:os";
 import { basename, join, resolve, sep } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { after, afterEach, type TestContext } from "node:test";
-import { inspect } from "node:util";
 import { BACKGROUND_CONTEXT, type Context } from "@earendil-works/chord/context";
-import { type Host, type PiRoamPrincipal, until } from "@earendil-works/pi-roam/v1";
-import { OneThing, ThingKinds } from "@earendil-works/pi-roam/v1/server";
+import type { Host, PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { ROOT } from "../../../install.ts";
+import { Baseline } from "./baseline.ts";
 import { type Browser, renewed } from "./browser.ts";
 import { isTestFile } from "./case-waits.ts";
-import { ServerRows } from "./server-rows.ts";
-import { takeBack } from "./take-back.ts";
 import { type TestServer, type TestServerOptions, testServer } from "./test-server.ts";
 
 /** What a page test's server starts with: what decides whether a kept one serves it. */
@@ -57,9 +50,6 @@ const KEEPS = isTestFile() && process.env.PI_ROAM_KEPT_SERVERS !== "off";
 
 /** How many servers wait for a case at most: a file going back and forth between two sets of plugins keeps both. */
 const MOST = 2;
-
-/** How long what a case left may take to end (its sessions' workers, the removals' own jobs) before the server goes. */
-const SETTLES_MS = 5_000;
 
 /** Runs a function as no case's: in the async context this module was loaded in. */
 const outsideCases = AsyncLocalStorage.snapshot();
@@ -134,36 +124,22 @@ const KEEPS_STATE = /^\/\/ roam-test: keeps state \(/m;
 class KeptServer {
 	readonly key: string;
 	readonly #server: TestServer;
-	readonly #rows: ServerRows;
-	/** The files of its data directory and its home at the baseline. */
-	readonly #files: ReadonlySet<string>;
-	readonly #copies: string;
+	readonly #baseline: Baseline;
 	/** Why it can't serve another case: what the case did, or how it ended. */
 	#spent: string | undefined;
 	/** What the last case left being taken back, answering its browser context's next page. */
 	#next: Promise<Browser | undefined> = Promise.resolve(undefined);
 
-	private constructor(key: string, server: TestServer, rows: ServerRows, files: ReadonlySet<string>, copies: string) {
+	private constructor(key: string, server: TestServer, baseline: Baseline) {
 		this.key = key;
 		this.#server = server;
-		this.#rows = rows;
-		this.#files = files;
-		this.#copies = copies;
+		this.#baseline = baseline;
 		kept.add(this);
 	}
 
-	/** The new server `server`, its baseline taken once its plugins made what they seed. */
+	/** The new server `server`, its baseline taken. */
 	static async of(key: string, server: TestServer, context: Context): Promise<KeptServer> {
-		await seeded(server.host, context);
-		await quiet(server.dataDir);
-		const copies = await mkdtemp(join(tmpdir(), "pi-roam-baseline-"));
-		try {
-			const rows = await ServerRows.baseline(server.dataDir, copies);
-			return new KeptServer(key, server, rows, new Set(await filesOf(server)), copies);
-		} catch (error) {
-			await rm(copies, { recursive: true, force: true });
-			throw error;
-		}
+		return new KeptServer(key, server, await Baseline.of(server, context));
 	}
 
 	/** Its server for one case: what would leave another server than the baseline's marks it as spent. */
@@ -225,10 +201,7 @@ class KeptServer {
 		let page: Browser | undefined;
 		try {
 			page = await this.#next;
-			const until = performance.now() + SETTLES_MS;
-			while ((await this.#settling()) && performance.now() < until)
-				await new Promise((resolve) => setTimeout(resolve, 10));
-			const left = await this.#left();
+			const left = await this.#baseline.left();
 			if (left.length > 0) this.#spent ??= `it still has ${left.join(", ")}`;
 		} catch (error) {
 			this.#spent ??= `taking back what the case left failed: ${String(error)}`;
@@ -257,50 +230,20 @@ class KeptServer {
 			await page?.close();
 			await (await this.#next.catch(() => undefined))?.close();
 		} finally {
-			this.#rows.close();
-			await this.#server.close(context);
-			await rm(this.#copies, { recursive: true, force: true });
+			// The baseline reads the server's databases: it lets go of them before the close removes them.
+			await this.#baseline.close().finally(() => this.#server.close(context));
 		}
 	}
 
 	/** Takes back what the case left; answers `page`, the next case's (closed when it fails). */
 	async #takenBack(page: Browser | undefined, context: Context): Promise<Browser | undefined> {
 		try {
-			await takeBack(this.#server.host, this.#rows, context);
-			// This device's home is empty at the baseline.
-			for (const name of await readdir(this.#server.home))
-				await rm(join(this.#server.home, name), { recursive: true, force: true });
+			await this.#baseline.takeBack(context);
 			return page;
 		} catch (error) {
 			await page?.close();
 			throw error;
 		}
-	}
-
-	/** Whether what the last case left is still going: its sessions' workers, the jobs its removals started. */
-	async #settling(): Promise<boolean> {
-		const workers = Object.values(await this.#server.workers(BACKGROUND_CONTEXT));
-		// A removed session's worker is asked to stop: it has nothing left to keep, so it needn't be waited for.
-		for (const worker of workers) if (worker.status === "stopping") kill(worker.pid);
-		return workers.length > 0 || this.#rows.working();
-	}
-
-	/** What of the last case is still there, in words; empty once the server is as at its baseline. */
-	async #left(): Promise<readonly string[]> {
-		const { errors, pageErrors, plugins } = this.#server;
-		const { dirty, install, set, base } = plugins.value;
-		const workers = Object.values(await this.#server.workers(BACKGROUND_CONTEXT));
-		const files = await filesOf(this.#server);
-		return [
-			...this.#rows.differing(),
-			...(workers.length > 0 ? ["sessions' workers"] : []),
-			// Failures stay the case's: no later case starts with them, or reads them as its own.
-			...errors.map((error) => inspect(error)),
-			...pageErrors,
-			...(set || dirty.length + install.length + base.length > 0 ? ["changed plugins"] : []),
-			...files.filter((file) => !this.#files.has(file)),
-			...(files.length < this.#files.size ? ["files gone"] : []),
-		];
 	}
 }
 
@@ -322,73 +265,4 @@ if (KEEPS) {
 /** Prints `what` of a page test's server when asked (`PI_ROAM_KEPT_SERVERS=log`). */
 function note(what: string): void {
 	if (process.env.PI_ROAM_KEPT_SERVERS === "log") console.error(`openPage: ${what}`);
-}
-
-/** Waits until every kind that seeds a thing has it. */
-async function seeded(host: Host<PiRoamPrincipal>, context: Context): Promise<void> {
-	const { value: kinds } = await host.registry(ThingKinds, context);
-	for (const [kind, { value }] of kinds) {
-		if (value.seed === undefined) continue;
-		const ref = await host.get(OneThing, { kind }, context);
-		try {
-			await until(ref.thing, (thing) => thing !== "", context);
-		} finally {
-			ref.release();
-		}
-	}
-}
-
-/** How long the store must be written nothing to count as started: a start's passes follow one another at once. */
-const QUIET_MS = 30;
-
-/**
- * Waits until the plugins' passes at the server's start ended, as the store shows it: nothing written for a moment. One
- * that writes later leaves the baseline short, so the server is never found clean: a start more, no wrong answer.
- */
-async function quiet(dataDir: string): Promise<void> {
-	const db = new DatabaseSync(join(dataDir, "server", "store.sqlite"), { readOnly: true });
-	try {
-		const read = db.prepare("PRAGMA data_version");
-		const version = () => (read.get() as { readonly data_version: number }).data_version;
-		for (let last = version(), since = performance.now(); performance.now() - since < QUIET_MS; ) {
-			await new Promise((resolve) => setTimeout(resolve, 5));
-			const now = version();
-			if (now === last) continue;
-			last = now;
-			since = performance.now();
-		}
-	} finally {
-		db.close();
-	}
-}
-
-/**
- * The files of `server`'s data directory and its home, each with its size and time: a config file, a plugin of the
- * owner's, a session's folder. Not its databases (`ServerRows`), its sockets, its log and the caches of compiled code.
- */
-async function filesOf(server: TestServer): Promise<string[]> {
-	const skipped = [join("cache", "v8"), join("cache", "node"), "logs"].map((path) => join(server.dataDir, path));
-	const files: string[] = [];
-	for (const root of [server.dataDir, server.home])
-		for (const name of await readdir(root, { recursive: true })) {
-			const path = join(root, name);
-			if (DATABASE.test(path) || skipped.some((each) => path.startsWith(`${each}${sep}`))) continue;
-			// Gone since the listing: the next look says so.
-			const file = await stat(path).catch(() => undefined);
-			if (file === undefined || file.isDirectory() || file.isSocket()) continue;
-			files.push(`${path} (${file.size} bytes, ${file.mtimeMs})`);
-		}
-	return files;
-}
-
-/** A server's database, or a file SQLite keeps beside one. */
-const DATABASE = /[/\\]server[/\\][^/\\]+\.sqlite(-wal|-shm|-journal)?$/;
-
-/** Ends process group `pid` (a worker leads its own), if it still runs. */
-function kill(pid: number): void {
-	try {
-		process.kill(process.platform === "win32" ? pid : -pid, "SIGKILL");
-	} catch {
-		// It exited.
-	}
 }

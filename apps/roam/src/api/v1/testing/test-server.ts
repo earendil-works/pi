@@ -7,6 +7,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import {
 	type ChordStore,
 	createHost,
+	type Facet,
 	type Host,
 	memoryLinkPair,
 	type PluginFacet,
@@ -419,6 +420,8 @@ export type TestServerOptions = {
 	 * default.
 	 */
 	readonly sharedRoot?: string;
+	/** Core facets loaded beside the base's: a harness's own (a component test's page and its files). */
+	readonly facets?: readonly { readonly name: string; readonly facet: Facet<PiRoamPrincipal> }[];
 };
 
 /** A test's server: Pi Roam's real one, on its own data directory. */
@@ -633,6 +636,7 @@ async function startTestServer(
 				hostExports: HOST_EXPORTS,
 				facets: [
 					{ name: "pi.test-sign-in", facet: signIns.facet },
+					...(options.facets ?? []),
 					// A copy of the chrome among `shipped` serves it itself.
 					...(options.leaveOut?.includes("chrome") === true && !chromeShipped
 						? [{ name: "pi.test-locale-choice", facet: NO_LANGUAGE_PICK }]
