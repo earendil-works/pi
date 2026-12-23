@@ -86,6 +86,31 @@ pub fn tmpdir() -> String {
     path
 }
 
+/// macOS's per-user temporary folder (`confstr(_CS_DARWIN_USER_TEMP_DIR)`), private to the user and short whatever
+/// `TMPDIR` says; `None` when the system can't say it.
+#[cfg(target_os = "macos")]
+pub fn user_temp() -> Option<String> {
+    let mut buffer = vec![0u8; libc::PATH_MAX as usize];
+    // SAFETY: `buffer` is writable for its length, which confstr gets; it writes at most that, NUL included.
+    let length = unsafe {
+        libc::confstr(
+            libc::_CS_DARWIN_USER_TEMP_DIR,
+            buffer.as_mut_ptr().cast(),
+            buffer.len(),
+        )
+    };
+    // 0: no value; more than the buffer: cut short (no such folder path fits PATH_MAX).
+    if length == 0 || length > buffer.len() {
+        return None;
+    }
+    buffer.truncate(length - 1);
+    let mut path = String::from_utf8(buffer).ok()?;
+    if path.len() > 1 && path.ends_with('/') {
+        path.pop();
+    }
+    path.starts_with('/').then_some(path)
+}
+
 pub fn home() -> String {
     std::env::var("HOME").unwrap_or_default()
 }
