@@ -166,28 +166,17 @@
 		"ws": "8.23.2"
 	},
 	"peerDependencies": {
-		"@testing-library/dom": "^10.4.2",
-		"@testing-library/user-event": "^14.6.14",
-		"jsdom": "^31.0.1"
+		"@testing-library/dom": "^10.4.2"
 	},
 	"peerDependenciesMeta": {
 		"@testing-library/dom": {
-			"optional": true
-		},
-		"@testing-library/user-event": {
-			"optional": true
-		},
-		"jsdom": {
 			"optional": true
 		}
 	},
 	"devDependencies": {
 		"@earendil-works/pi-telemetry": "1.11.0",
 		"@testing-library/dom": "10.4.2",
-		"@testing-library/user-event": "14.6.14",
-		"@types/jsdom": "30.0.0",
 		"@types/semver": "7.7.1",
-		"jsdom": "31.0.1",
 		"rolldown": "1.2.14"
 	}
 }

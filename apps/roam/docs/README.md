@@ -24,7 +24,7 @@ Read your task's row in order and in full, "Lookup" only on need. Never read who
 `packages/`. Tokens are bytes / 3.5.
 
 **Core** (every task but server code): this README to "Lookup"; `process.md`; `developing.md`; `names.md` ("The
-words" on need); `plugins.md`; `testing.md` up to "Performance and benches", less the task's skips; about 37k.
+words" on need); `plugins.md`; `testing.md`, less the task's skips; about 39k.
 
 ## Tasks
 
@@ -135,7 +135,7 @@ source's line ranges, its "Don't copy" what not to copy; header history (issue k
 
 ### Server code that makes workspaces, things, people and sessions
 - **Docs:** this README to "Lookup", `process.md`, `developing.md`, `names.md`; `plugins.md` §1; `testing.md`
-  "Commands", "What runs where: the tiers", "Helpers", "The rules"; about 21k plus the recipes.
+  "Which test", "Commands", "What runs where: the tiers", "The rules"; about 21k plus the recipes.
 - **Recipes:** "I want to make a workspace and things in it from server code", "I want to give a person a role, invite,
   and remove them", "I want a role on one thing", "I want to make a session and send it an input", "I want to test
   against a real server, with a model".
