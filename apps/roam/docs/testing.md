@@ -439,9 +439,9 @@ builds cached. With just the built-ins a case needs, a start can take 65 ms.
 
 `openPage` (and every world on it: `pageWorld`, `codingWorld`, `paging`, `onPages`) takes a server and a browser context
 the case before used when that one loaded the same plugins, instead of starting both. A test does nothing for it: open
-the page in each case, make the case's own data, close it, as if the server were new. An own server and context cost
-about 5 CPU-seconds a case (its start, its page's scripts loaded and compiled for the first time), a kept one about 1
-(`plugins/commands/test/menu.test.ts`, 18 cases: 151 CPU-seconds, then 60).
+the page in each case, make the case's own data, close it, as if the server were new. A server's start and a new
+context's first load (the page's scripts fetched and compiled) were most of a case: `plugins/commands/test/menu.test.ts`
+(18 cases) went from 86 to 38 CPU-seconds, `plugins/files/test/pane.test.ts` (26) from 219 to 84.
 
 ```ts
 let page: OpenedPage | undefined;
@@ -453,7 +453,7 @@ it("…", async () => {
 	page = await openPage({ plugins: [], as: owner, viewport: PHONE }, context);
 ```
 
-What a case may count on (`src/api/v1/testing/kept-servers.ts`, `test/kept-servers.test.ts`):
+What a case may count on (`src/api/v1/testing/kept-servers.ts`, `baseline.ts`, `test/kept-servers.test.ts`):
 
 - **The server is as it was right after its start.** What the case made is removed as production removes it
   (workspaces, sessions with their workers, things, people, groups, links, roles, marks, sign-ins, clients), Pi's line
