@@ -8,14 +8,16 @@
 import type { Harness } from "@earendil-works/pi-durable";
 import {
 	AssistantEntry,
+	CompactionEntry,
 	type Context,
 	epochOf,
 	type Implementation,
 	type JsonObject,
+	ResetEntry,
 	ToolResultEntry,
 	UserEntry,
 } from "@earendil-works/pi-roam/v1";
-import { type InputAuthor, inputDraft } from "@earendil-works/pi-roam/v1/harness";
+import { conversationKey, type InputAuthor, inputDraft } from "@earendil-works/pi-roam/v1/harness";
 import { ChatEntry } from "@earendil-works/pi-roam/v1/sessions";
 import { LiveDoc, ROOT_CONVERSATION_ID, type Tx } from "@earendil-works/pi-roam/v1/worker";
 import { ProbeNote, type TranscriptProbe } from "./contract.ts";
@@ -32,6 +34,65 @@ export type ProbeWrites = Omit<Implementation<typeof TranscriptProbe>, "letAnswe
  */
 export function probeWrites(durable: (context: Context) => Promise<Harness>, now: () => number): ProbeWrites {
 	return {
+		queueReplies: async (_args, context) => {
+			const harness = await durable(context);
+			const root = await harness.root(context);
+			const { ask, reply, content, status } = requestEntries();
+			await root.submit({ type: "write", entry: ask }, context);
+			await harness.commit(async (tx) => {
+				const live = await tx.doc(LiveDoc, MAIN);
+				live.run = { taskId: 1 as never, inputs: [], turns: 0 };
+			}, context);
+			const queued = await root.submit({ type: "input", entry: reply, content, whenBusy: "steer" }, context);
+			const statusNotice = await root.submit({ type: "input", entry: status, content, whenBusy: "steer" }, context);
+			return { reply: queued.id, status: statusNotice.id };
+		},
+		placeReplies: async (queued, context) => {
+			const harness = await durable(context);
+			const root = await harness.root(context);
+			const { reference, ask, reply, content, status } = requestEntries();
+			await harness.abortSubmission(queued.reply, context, root.id);
+			await harness.abortSubmission(queued.status, context, root.id);
+			await harness.commit(async (tx) => {
+				await tx.appendEntry(root.id, { kind: ask.kind, data: { request: true, toolCall: "another-call" } });
+				await tx.appendEntry(root.id, {
+					...reply,
+					model: [{ role: "user", content, timestamp: 1 }],
+				});
+				await tx.appendEntry(root.id, { kind: reply.kind, data: { ...reference, status: "declined" } });
+				await tx.appendEntry(root.id, { ...status, model: [{ role: "user", content, timestamp: 2 }] });
+				await tx.appendEntry(root.id, {
+					kind: reply.kind,
+					data: { ...reference, status: "resolved", answer: { text: 10 } },
+				});
+			}, context);
+			return null;
+		},
+		markers: async ({ entries }, ctx) =>
+			(await durable(ctx)).commit(async (tx) => {
+				const ids = [];
+				for (const { kind, text } of entries) {
+					const timestamp = now();
+					const entry =
+						kind === "reset"
+							? await tx.appendEntry(ResetEntry, MAIN, {
+									head: "self",
+									...(text === undefined ? {} : { model: [{ role: "user", timestamp, content: text }] }),
+								})
+							: await tx.appendEntry(CompactionEntry, MAIN, {
+									data: { reason: kind },
+									model: [
+										{ role: "user", timestamp, content: kind === "manual" ? [{ type: "text", text }] : text },
+									],
+								});
+					ids.push(entry.id);
+				}
+				return ids;
+			}, ctx),
+		fork: async ({ at }, ctx) => {
+			const root = await (await durable(ctx)).root(ctx);
+			return conversationKey((await root.fork(at, { ownership: { kind: "ownerless" } }, ctx)).id);
+		},
 		seed: async ({ count, images = 0, callsPerTurn = 2, from }, ctx) => {
 			const harness = await durable(ctx);
 			const shot = images > 0 ? png(200_000) : "";
@@ -406,4 +467,17 @@ async function result(
 		],
 		data: { diagnostics: code === undefined ? [] : [{ severity: "error", code, message: code }] },
 	});
+}
+
+/** A request the server has no longer, with a follow-up reply and its status notice. */
+function requestEntries() {
+	const reference = { request: "request-only-on-disk", toolCall: "call-only-on-disk" };
+	const ask = { kind: "pi.things.request", data: reference };
+	const reply = {
+		kind: "pi.things.reply",
+		data: { ...reference, status: "resolved", answer: { text: "<em>Tuesday</em>" } },
+	};
+	const content = 'Question status update (JSON): {"serverOnly": "never display"}';
+	const status = { kind: "pi.things.request-status", data: { request: reference.request, status: "resolved" } };
+	return { reference, ask, reply, content, status };
 }
