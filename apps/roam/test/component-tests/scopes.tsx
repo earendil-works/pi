@@ -230,6 +230,29 @@ it("green refuses the page's holds while it says so, and no other", async () => 
 	await page.screen.findByText("ready ready");
 });
 
+it("green holds a key, and presses the keypad's and a shifted one", async () => {
+	const page = await componentPage({ builtIns: [] });
+	const pressed: string[] = [];
+	const heard = ({ type, key, code, repeat, location, ctrlKey }: KeyboardEvent) =>
+		pressed.push(
+			`${type === "keyup" ? "up " : ""}${ctrlKey ? "ctrl+" : ""}${key} ${code}${repeat ? " again" : ""}${location === 3 ? " keypad" : ""}`,
+		);
+	for (const type of ["keydown", "keyup"] as const) document.addEventListener(type, heard);
+	const field = document.body.appendChild(document.createElement("input"));
+	await page.user.click(field);
+	await page.user.keyboard("{a>3/}");
+	assert.deepEqual(pressed.splice(0), ["a KeyA", "a KeyA again", "a KeyA again", "up a KeyA"]);
+	await page.user.keyboard("{b>}{/b}[NumpadAdd]{{[[/?");
+	assert.deepEqual(
+		pressed.splice(0).filter((each) => !each.startsWith("up ")),
+		["b KeyB", "+ NumpadAdd keypad", "{ BracketLeft", "[ BracketLeft", "/ Slash", "? Slash"],
+	);
+	assert.equal(field.value, "aaab+{[/?");
+	await page.user.keyboard("{Control>}{Shift>}+{/Shift}{/Control}");
+	assert.ok(pressed.includes("ctrl++ Equal"), pressed.join(", "));
+	await assert.rejects(page.user.keyboard("{Nowhere}"), /no key \{Nowhere\}/);
+});
+
 it("green presses what slides in where it comes to rest", async () => {
 	const page = await componentPage({ builtIns: [] });
 	const button = document.body.appendChild(document.createElement("button"));
