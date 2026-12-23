@@ -1,0 +1,6 @@
+#include "Shared.xcconfig"
+
+PRODUCT_NAME = PiUITests
+PRODUCT_BUNDLE_IDENTIFIER = $(ROAM_BUNDLE_ID).uitests
+TEST_TARGET_NAME = Pi
+LD_RUNPATH_SEARCH_PATHS = @executable_path/Frameworks @loader_path/Frameworks

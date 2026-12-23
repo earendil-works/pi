@@ -1,0 +1,12 @@
+#include "Shared.xcconfig"
+
+PRODUCT_NAME = PiShare
+PRODUCT_BUNDLE_IDENTIFIER = $(ROAM_BUNDLE_ID).share
+INFOPLIST_KEY_CFBundleDisplayName = $(ROAM_DISPLAY_NAME)
+INFOPLIST_FILE = Extensions/Share/Info.plist
+CODE_SIGN_ENTITLEMENTS = Config/Extension.entitlements
+SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor
+SWIFT_EMIT_LOC_STRINGS = YES
+APPLICATION_EXTENSION_API_ONLY = YES
+SKIP_INSTALL = YES
+LD_RUNPATH_SEARCH_PATHS = @executable_path/Frameworks @executable_path/../../Frameworks

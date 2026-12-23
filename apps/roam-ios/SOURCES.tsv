@@ -1,0 +1,41 @@
+# The Mac app's files this app has copies of: the copy (from apps/roam-ios), the Mac's file (from apps/roam-mac), the last
+# Mac commit it was compared with, identical or adapted, and why adapted. Read and written by scripts/mac-changes.sh.
+Packages/RoamKit/Sources/PiCore/BridgeOutbox.swift	PiKit/Sources/Page/BridgeOutbox.swift	a5c7226935f13821f274bef7daab62f03fa87c3b	adapted	public for the other packages, with a public init
+Packages/RoamKit/Sources/PiCore/DeepLink.swift	PiKit/Sources/Window/DeepLink.swift	0d0d1aae8acbab539ca37c21d4b65b3fae8eca64	identical
+Packages/RoamKit/Sources/PiCore/HostBridgeWire.swift	PiKit/Sources/Page/HostBridgeWire.swift	a5c7226935f13821f274bef7daab62f03fa87c3b	adapted	public for the other packages, and Sendable said
+Packages/RoamKit/Sources/PiCore/LinkFailure.swift	PiKit/Sources/Window/LinkFailure.swift	a5c7226935f13821f274bef7daab62f03fa87c3b	adapted	only a refused link: the other cases are the local Pi's answers
+Packages/RoamKit/Sources/PiCore/Origin.swift	PiKit/Sources/Page/Origin.swift	a5c7226935f13821f274bef7daab62f03fa87c3b	adapted	public for the other packages, and Sendable said
+Packages/RoamKit/Sources/PiCore/PageModel.swift	PiKit/Sources/Window/PageModel.swift	0d0d1aae8acbab539ca37c21d4b65b3fae8eca64	adapted	public for the other packages; the request's timeout is PageSignIn's; how to read this app's log
+Packages/RoamKit/Sources/PiCore/PageRoute.swift	PiKit/Sources/Page/PageRoute.swift	3f5ab4750def27ff2a2f0a28451a4ade8b925bbf	adapted	public for the other packages
+Packages/RoamKit/Sources/PiCore/PageSignIn.swift	PiKit/Sources/Page/PageSignIn.swift	26b1a2262557eec6aeb51a2d91c384da24ace245	adapted	public for the other packages; its own timeout of 5 s, the Mac's is CommandChannel's
+Packages/RoamKit/Sources/PiCore/PiConnection.swift	PiKit/Sources/Pi/PiConnection.swift	a5c7226935f13821f274bef7daab62f03fa87c3b	adapted	only the protocol and its values: the command channel's and Radius's conformances are the Mac's
+Packages/RoamKit/Sources/PiCore/PointerAnswer.swift	PiKit/Sources/Page/PagePointer.swift	a5c7226935f13821f274bef7daab62f03fa87c3b	adapted	only PointerAnswer, which the page model names: a phone has no pointer in the title bar
+Packages/RoamKit/Sources/PiCore/SafeAreas.swift	PiKit/Sources/Window/SafeAreas.swift	a5c7226935f13821f274bef7daab62f03fa87c3b	adapted	public for the other packages
+Packages/RoamKit/Sources/PiCore/SignInGroup.swift	PiKit/Sources/Page/SignInGroup.swift	4f2e95903beddd8affa4e3d5407f977caa23c020	identical
+Packages/RoamKit/Sources/PiCore/WindowState.swift	PiKit/Sources/Window/WindowState.swift	26b1a2262557eec6aeb51a2d91c384da24ace245	adapted	public for the other packages, and Sendable said
+Packages/RoamKit/Tests/PiCoreTests/BridgeOutboxTests.swift	PiKit/Tests/Page/BridgeOutboxTests.swift	a5c7226935f13821f274bef7daab62f03fa87c3b	adapted	imports PiCore
+Packages/RoamKit/Tests/PiCoreTests/Checkout.swift	PiKit/Tests/Support/Checkout.swift	26b1a2262557eec6aeb51a2d91c384da24ace245	adapted	this app's place in the checkout
+Packages/RoamKit/Tests/PiCoreTests/ConformanceTests.swift	PiKit/Tests/Window/ConformanceTests.swift	a5c7226935f13821f274bef7daab62f03fa87c3b	adapted	imports PiCore; its lists are readable by ConformanceTests+Phone.swift
+Packages/RoamKit/Tests/PiCoreTests/DeepLinkTests.swift	PiKit/Tests/Window/DeepLinkTests.swift	0d0d1aae8acbab539ca37c21d4b65b3fae8eca64	adapted	imports PiCore
+Packages/RoamKit/Tests/PiCoreTests/Fixture.swift	PiKit/Tests/Support/Fixture.swift	26b1a2262557eec6aeb51a2d91c384da24ace245	identical
+Packages/RoamKit/Tests/PiCoreTests/HostBridgeWireTests.swift	PiKit/Tests/Page/HostBridgeWireTests.swift	a5c7226935f13821f274bef7daab62f03fa87c3b	adapted	imports PiCore
+Packages/RoamKit/Tests/PiCoreTests/ManualClock.swift	PiKit/Tests/Installation/ManualClock.swift	a5c7226935f13821f274bef7daab62f03fa87c3b	identical
+Packages/RoamKit/Tests/PiCoreTests/OriginTests.swift	PiKit/Tests/Page/OriginTests.swift	a5c7226935f13821f274bef7daab62f03fa87c3b	adapted	imports PiCore
+Packages/RoamKit/Tests/PiCoreTests/PageModelTests.swift	PiKit/Tests/Window/PageModelTests.swift	4f2e95903beddd8affa4e3d5407f977caa23c020	adapted	imports PiCore
+Packages/RoamKit/Tests/PiCoreTests/PageRouteTests.swift	PiKit/Tests/Page/PageRouteTests.swift	3f5ab4750def27ff2a2f0a28451a4ade8b925bbf	adapted	imports PiCore
+Packages/RoamKit/Tests/PiCoreTests/SafeAreasTests.swift	PiKit/Tests/Window/SafeAreasTests.swift	a5c7226935f13821f274bef7daab62f03fa87c3b	adapted	imports PiCore
+Packages/RoamKit/Tests/PiCoreTests/SignInGroupTests.swift	PiKit/Tests/Page/SignInGroupTests.swift	a5c7226935f13821f274bef7daab62f03fa87c3b	adapted	imports PiCore
+Packages/RoamKit/Tests/PiCoreTests/StandInConnection.swift	PiKit/Tests/Support/StandInConnection.swift	26b1a2262557eec6aeb51a2d91c384da24ace245	adapted	imports PiCore
+Packages/RoamKit/Tests/PiCoreTests/StandInPage.swift	PiKit/Tests/Support/StandInPage.swift	a5c7226935f13821f274bef7daab62f03fa87c3b	adapted	imports PiCore
+Packages/RoamKit/Tests/PiCoreTests/StandInView.swift	PiKit/Tests/Support/StandInView.swift	26b1a2262557eec6aeb51a2d91c384da24ace245	adapted	imports PiCore
+Packages/RoamKit/Tests/PiCoreTests/Until.swift	PiKit/Tests/Support/Until.swift	a5c7226935f13821f274bef7daab62f03fa87c3b	identical
+Packages/RoamKit/Tests/PiCoreTests/WindowStateTests+Search.swift	PiKit/Tests/Window/WindowStateTests+Search.swift	4f2e95903beddd8affa4e3d5407f977caa23c020	adapted	imports PiCore
+Packages/RoamKit/Tests/PiCoreTests/WindowStateTests.swift	PiKit/Tests/Window/WindowStateTests.swift	4f2e95903beddd8affa4e3d5407f977caa23c020	adapted	imports PiCore
+Packages/RoamKit/Tests/PiCoreTests/WindowUnderTest.swift	PiKit/Tests/Support/WindowUnderTest.swift	4f2e95903beddd8affa4e3d5407f977caa23c020	adapted	imports PiCore
+Packages/RoamKit/Sources/RemotePis/PiDataStore.swift	PiKit/Sources/Pi/PiDataStore.swift	26b1a2262557eec6aeb51a2d91c384da24ace245	adapted	a Radius Pi's identifier includes the account
+Packages/RoamKit/Sources/RemotePis/ViewCookie.swift	PiKit/Sources/Pi/ViewCookie.swift	a5c7226935f13821f274bef7daab62f03fa87c3b	adapted	WebData.swift holds the store; Wire refuses redirects
+Packages/RoamShell/Sources/Page/Downloads.swift	PiKit/Sources/Page/Downloads.swift	a5c7226935f13821f274bef7daab62f03fa87c3b	adapted	WKWebView, share sheet and preview; per-sign-in folder, no hidden names or paths
+Packages/RoamShell/Sources/Page/HostBridge.swift	PiKit/Sources/Page/HostBridge.swift	a5c7226935f13821f274bef7daab62f03fa87c3b	adapted	written for WKWebView, by the same rules; reads the phone's messages first
+Packages/RoamShell/Sources/Page/PageDialogs.swift	PiKit/Sources/Page/PageDialogs.swift	a5c7226935f13821f274bef7daab62f03fa87c3b	adapted	written for WKUIDelegate and UIKit, by the same rules
+Packages/RoamShell/Sources/Page/PageNavigation.swift	PiKit/Sources/Page/PageNavigation.swift	4f2e95903beddd8affa4e3d5407f977caa23c020	adapted	written for WKNavigationDelegate, by the same rules
+Packages/RoamShell/Sources/Resources/Assets.xcassets/pi.logo.symbolset/pi.logo.svg	PiKit/Sources/Resources/Assets.xcassets/pi.logo.symbolset/pi.logo.svg	a5c7226935f13821f274bef7daab62f03fa87c3b	identical

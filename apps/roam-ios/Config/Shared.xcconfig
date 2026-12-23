@@ -1,0 +1,42 @@
+// The project file holds no build setting. Each target uses its own file in this folder, which includes this one.
+
+// A playground id, not registered with Apple.
+ROAM_BUNDLE_ID = dev.com.earendil.pi-roam.playground-1
+ROAM_APP_GROUP = group.dev.com.earendil.pi-roam.playground-1
+ROAM_URL_SCHEME = pi-roam-ios-prototype
+ROAM_DISPLAY_NAME = Pi Roam Dev
+
+SDKROOT = iphoneos
+SUPPORTED_PLATFORMS = iphonesimulator
+// Pi Roam's page needs the Navigation API of WebKit 26.2.
+IPHONEOS_DEPLOYMENT_TARGET = 26.2
+TARGETED_DEVICE_FAMILY = 1,2
+ARCHS = arm64
+// The Swift settings of the Mac app (apps/roam-mac/Config/Shared.xcconfig).
+SWIFT_VERSION = 6.0
+SWIFT_APPROACHABLE_CONCURRENCY = YES
+SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES
+
+// An ad hoc signature runs in the Simulator only.
+CODE_SIGN_STYLE = Manual
+CODE_SIGN_IDENTITY = -
+DEVELOPMENT_TEAM =
+CODE_SIGNING_REQUIRED = YES
+CODE_SIGNING_ALLOWED = YES
+
+MARKETING_VERSION = 0.1
+CURRENT_PROJECT_VERSION = 1
+GENERATE_INFOPLIST_FILE = YES
+
+DEAD_CODE_STRIPPING = YES
+COPY_PHASE_STRIP = NO
+ENABLE_USER_SCRIPT_SANDBOXING = YES
+ALWAYS_SEARCH_USER_PATHS = NO
+
+ONLY_ACTIVE_ARCH[config=Debug] = YES
+SWIFT_OPTIMIZATION_LEVEL[config=Debug] = -Onone
+SWIFT_ACTIVE_COMPILATION_CONDITIONS[config=Debug] = DEBUG $(inherited)
+DEBUG_INFORMATION_FORMAT[config=Debug] = dwarf
+
+SWIFT_COMPILATION_MODE[config=Release] = wholemodule
+DEBUG_INFORMATION_FORMAT[config=Release] = dwarf-with-dsym

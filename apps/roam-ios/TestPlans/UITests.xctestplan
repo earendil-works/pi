@@ -1,0 +1,30 @@
+{
+  "configurations" : [
+    {
+      "id" : "B7C6D0A4-52E1-4E0B-9C3A-6F1D2A8E4075",
+      "name" : "Default",
+      "options" : {
+
+      }
+    }
+  ],
+  "defaultOptions" : {
+    "defaultTestExecutionTimeAllowance" : 300,
+    "diagnosticCollectionPolicy" : "Never",
+    "preferredScreenCaptureFormat" : "screenshots",
+    "testTimeoutsEnabled" : true,
+    "uiTestingScreenshotsLifetime" : "keepNever",
+    "userAttachmentLifetime" : "keepNever"
+  },
+  "testTargets" : [
+    {
+      "parallelizable" : false,
+      "target" : {
+        "containerPath" : "container:Pi.xcodeproj",
+        "identifier" : "47B88CFF869211766156AD7B",
+        "name" : "PiUITests"
+      }
+    }
+  ],
+  "version" : 1
+}

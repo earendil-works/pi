@@ -1,0 +1,157 @@
+// !$*UTF8*$!
+// Kept small: targets, folders and the local packages only. Every build setting is in Config/*.xcconfig, folders are
+// synchronized with the disk (adding a file changes nothing here), and the code is in the packages (Packages/).
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Project */
+		4E1ACDF947DA5306C6BF7732 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2720;
+				LastUpgradeCheck = 2720;
+			};
+			buildConfigurationList = AD0040EA131AD01434BBD052;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 94569B4DCBC1D13E86ED22FA;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				2CB3B4682F9645D99EF515A8 /* XCLocalSwiftPackageReference "RoamShell" */,
+				8392785C2C033B6979B4E81E /* XCLocalSwiftPackageReference "RoamKit" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = A60A2C6290EF986C25A49183 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				54ACF67FF8B603F23EF3CC0E /* Pi */,
+				51CC6636FEB72DA5ABC917BF /* PiShare */,
+				47B88CFF869211766156AD7B /* PiUITests */,
+			);
+		};
+		AD0040EA131AD01434BBD052 = {isa = XCConfigurationList; buildConfigurations = (8F3CB522A14599C73481BDFF, A39518864DBAE827A1662A1B); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		8F3CB522A14599C73481BDFF /* Debug */ = {isa = XCBuildConfiguration; buildSettings = {}; name = Debug; };
+		A39518864DBAE827A1662A1B /* Release */ = {isa = XCBuildConfiguration; buildSettings = {}; name = Release; };
+
+/* Groups and files */
+		94569B4DCBC1D13E86ED22FA = {isa = PBXGroup; children = (4C1037998D83826AB79ADA58, 5E26C3EB6619EEEF7F22522A, 093D8D7140725C24335430EF, 6D1C0F5A2B7E4983A6C5D210, C37A5E9184D24B0FB1E6A7F3, 33D5DD78D652612EC39479C6, D13694C78F341FEFF9F0D236, B643538B7A007F4AB804682E, A60A2C6290EF986C25A49183); sourceTree = "<group>"; };
+		// Info.plist is merged into the target's (INFOPLIST_FILE), not copied as a resource.
+		7658DA2C75D61DDBFFD1A6F3 = {isa = PBXFileSystemSynchronizedBuildFileExceptionSet; membershipExceptions = (Info.plist); target = 54ACF67FF8B603F23EF3CC0E /* Pi */; };
+		4C1037998D83826AB79ADA58 /* App */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (7658DA2C75D61DDBFFD1A6F3); path = App; sourceTree = "<group>"; };
+		// Info.plist is merged into the target's (INFOPLIST_FILE), not copied as a resource.
+		FFF1F35A1ACC2AB85F60926F = {isa = PBXFileSystemSynchronizedBuildFileExceptionSet; membershipExceptions = (Info.plist); target = 51CC6636FEB72DA5ABC917BF /* PiShare */; };
+		5E26C3EB6619EEEF7F22522A /* Extensions/Share */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (FFF1F35A1ACC2AB85F60926F); path = Extensions/Share; sourceTree = "<group>"; };
+		093D8D7140725C24335430EF /* UITests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = UITests; sourceTree = "<group>"; };
+		33D5DD78D652612EC39479C6 /* RoamShell */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = RoamShell; path = Packages/RoamShell; sourceTree = "<group>"; };
+		D13694C78F341FEFF9F0D236 /* RoamKit */ = {isa = PBXFileReference; lastKnownFileType = wrapper; name = RoamKit; path = Packages/RoamKit; sourceTree = "<group>"; };
+		B643538B7A007F4AB804682E /* Config */ = {isa = PBXGroup; children = (8BC2F5A82D7125E9189BE6F5, 2CFB243E3558453D808B0DCC, CCBFA96208287BEACEC7DA10, D5F52502BB28333CB0682149); path = Config; sourceTree = "<group>"; };
+		8BC2F5A82D7125E9189BE6F5 /* Shared.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Shared.xcconfig; sourceTree = "<group>"; };
+		2CFB243E3558453D808B0DCC /* App.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = App.xcconfig; sourceTree = "<group>"; };
+		CCBFA96208287BEACEC7DA10 /* Share.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Share.xcconfig; sourceTree = "<group>"; };
+		D5F52502BB28333CB0682149 /* UITests.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = UITests.xcconfig; sourceTree = "<group>"; };
+		A60A2C6290EF986C25A49183 /* Products */ = {isa = PBXGroup; children = (3EE8872993EAAF11569F2635, 270BAB7AD8400501A049626C, 932A8090B797DDDAB436353A); name = Products; sourceTree = "<group>"; };
+		3EE8872993EAAF11569F2635 /* Pi Roam Dev.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Pi Roam Dev.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		270BAB7AD8400501A049626C /* PiShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = "PiShare.appex"; sourceTree = BUILT_PRODUCTS_DIR; };
+		932A8090B797DDDAB436353A /* PiUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = "PiUITests.xctest"; sourceTree = BUILT_PRODUCTS_DIR; };
+
+		// The host bridge's page side as its fixture has it, which the UI tests' stand-in Pi serves (StandInPi.swift).
+		6D1C0F5A2B7E4983A6C5D210 /* stand-in.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; name = "stand-in.js"; path = "../roam/plugins/host-bridge/spec/fixture/stand-in.js"; sourceTree = "<group>"; };
+		C37A5E9184D24B0FB1E6A7F3 /* TestPlans */ = {isa = PBXGroup; children = (9E42B7D05C1A4F68830DE1BB /* UITests.xctestplan */); path = TestPlans; sourceTree = "<group>"; };
+		9E42B7D05C1A4F68830DE1BB /* UITests.xctestplan */ = {isa = PBXFileReference; lastKnownFileType = text; path = UITests.xctestplan; sourceTree = "<group>"; };
+
+/* Packages */
+		2CB3B4682F9645D99EF515A8 /* XCLocalSwiftPackageReference "RoamShell" */ = {isa = XCLocalSwiftPackageReference; relativePath = Packages/RoamShell; };
+		8392785C2C033B6979B4E81E /* XCLocalSwiftPackageReference "RoamKit" */ = {isa = XCLocalSwiftPackageReference; relativePath = Packages/RoamKit; };
+
+/* Pi */
+		3D945031FFFCFA6C6E1B6059 /* RoamShell */ = {isa = XCSwiftPackageProductDependency; package = 2CB3B4682F9645D99EF515A8; productName = RoamShell; };
+		DCE7E477B16E711FB2048290 /* RoamShell in Frameworks */ = {isa = PBXBuildFile; productRef = 3D945031FFFCFA6C6E1B6059 /* RoamShell */; };
+		3F44C0191BDD0AAC1AAFBEE1 /* RemotePis */ = {isa = XCSwiftPackageProductDependency; package = 8392785C2C033B6979B4E81E; productName = RemotePis; };
+		2A8D568652F76B946A728CBF /* RemotePis in Frameworks */ = {isa = PBXBuildFile; productRef = 3F44C0191BDD0AAC1AAFBEE1 /* RemotePis */; };
+		2AEC5B9A4BA18BB3B79D0502 /* PiCore */ = {isa = XCSwiftPackageProductDependency; package = 8392785C2C033B6979B4E81E; productName = PiCore; };
+		83431218ED0F3686644BAA1B /* PiCore in Frameworks */ = {isa = PBXBuildFile; productRef = 2AEC5B9A4BA18BB3B79D0502 /* PiCore */; };
+		A8CAE2554F33F6F4A37789F8 /* Sharing */ = {isa = XCSwiftPackageProductDependency; package = 8392785C2C033B6979B4E81E; productName = Sharing; };
+		9DB078C7767A324A2C2A9416 /* Sharing in Frameworks */ = {isa = PBXBuildFile; productRef = A8CAE2554F33F6F4A37789F8 /* Sharing */; };
+		BCF1282437173914995DE759 = {isa = PBXContainerItemProxy; containerPortal = 4E1ACDF947DA5306C6BF7732 /* Project object */; proxyType = 1; remoteGlobalIDString = 51CC6636FEB72DA5ABC917BF; remoteInfo = PiShare; };
+		ADD31831D5FF8B054B5D8DED = {isa = PBXTargetDependency; target = 51CC6636FEB72DA5ABC917BF /* PiShare */; targetProxy = BCF1282437173914995DE759; };
+		209CC0DE354DD76BCDA7A7CD = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		57501BEAEA1EA837EE598A8E = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (DCE7E477B16E711FB2048290, 2A8D568652F76B946A728CBF, 83431218ED0F3686644BAA1B, 9DB078C7767A324A2C2A9416); runOnlyForDeploymentPostprocessing = 0; };
+		BD261B88135BB37EC7F9DFC4 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		DCE23354F316A305A8DB8507 /* PiShare.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 270BAB7AD8400501A049626C /* PiShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		44D40546A64FBB6BF7D4D1BD /* Embed Foundation Extensions */ = {isa = PBXCopyFilesBuildPhase; buildActionMask = 2147483647; dstPath = ""; dstSubfolderSpec = 13; files = (DCE23354F316A305A8DB8507); name = "Embed Foundation Extensions"; runOnlyForDeploymentPostprocessing = 0; };
+		971AEA60891A107A961E23D2 = {isa = XCConfigurationList; buildConfigurations = (611043B34A2529F03FE6BE38, 38C6BD1FA969CC1DC560ADDE); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		611043B34A2529F03FE6BE38 /* Debug */ = {isa = XCBuildConfiguration; baseConfigurationReference = 2CFB243E3558453D808B0DCC /* App.xcconfig */; buildSettings = {}; name = Debug; };
+		38C6BD1FA969CC1DC560ADDE /* Release */ = {isa = XCBuildConfiguration; baseConfigurationReference = 2CFB243E3558453D808B0DCC /* App.xcconfig */; buildSettings = {}; name = Release; };
+		54ACF67FF8B603F23EF3CC0E /* Pi */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 971AEA60891A107A961E23D2;
+			buildPhases = (209CC0DE354DD76BCDA7A7CD, 57501BEAEA1EA837EE598A8E, BD261B88135BB37EC7F9DFC4, 44D40546A64FBB6BF7D4D1BD);
+			buildRules = ();
+			dependencies = (ADD31831D5FF8B054B5D8DED);
+			fileSystemSynchronizedGroups = (4C1037998D83826AB79ADA58 /* App */);
+			name = Pi;
+			packageProductDependencies = (3D945031FFFCFA6C6E1B6059, 3F44C0191BDD0AAC1AAFBEE1, 2AEC5B9A4BA18BB3B79D0502, A8CAE2554F33F6F4A37789F8);
+			productName = Pi;
+			productReference = 3EE8872993EAAF11569F2635 /* Pi Roam Dev.app */;
+			productType = "com.apple.product-type.application";
+		};
+
+/* PiShare */
+		B19DE7B83160C6D7AE711D53 /* Sharing */ = {isa = XCSwiftPackageProductDependency; package = 8392785C2C033B6979B4E81E; productName = Sharing; };
+		F5709CF386A52A8AD99E36D0 /* Sharing in Frameworks */ = {isa = PBXBuildFile; productRef = B19DE7B83160C6D7AE711D53 /* Sharing */; };
+		2FC44B5A28421B3A02C9C56F = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		EC94CCC14AEB17322E7A6935 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (F5709CF386A52A8AD99E36D0); runOnlyForDeploymentPostprocessing = 0; };
+		A64D287BBF850D66EB8F995A = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		0DAC887F8F3171849E59101A = {isa = XCConfigurationList; buildConfigurations = (723ED71F2FA57B44F8555160, D2ED69AD0841B2826400E142); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		723ED71F2FA57B44F8555160 /* Debug */ = {isa = XCBuildConfiguration; baseConfigurationReference = CCBFA96208287BEACEC7DA10 /* Share.xcconfig */; buildSettings = {}; name = Debug; };
+		D2ED69AD0841B2826400E142 /* Release */ = {isa = XCBuildConfiguration; baseConfigurationReference = CCBFA96208287BEACEC7DA10 /* Share.xcconfig */; buildSettings = {}; name = Release; };
+		51CC6636FEB72DA5ABC917BF /* PiShare */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 0DAC887F8F3171849E59101A;
+			buildPhases = (2FC44B5A28421B3A02C9C56F, EC94CCC14AEB17322E7A6935, A64D287BBF850D66EB8F995A);
+			buildRules = ();
+			dependencies = ();
+			fileSystemSynchronizedGroups = (5E26C3EB6619EEEF7F22522A /* Extensions/Share */);
+			name = PiShare;
+			packageProductDependencies = (B19DE7B83160C6D7AE711D53);
+			productName = PiShare;
+			productReference = 270BAB7AD8400501A049626C /* PiShare.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+
+/* PiUITests */
+		8F6E012FC370D5408005F654 = {isa = PBXContainerItemProxy; containerPortal = 4E1ACDF947DA5306C6BF7732 /* Project object */; proxyType = 1; remoteGlobalIDString = 54ACF67FF8B603F23EF3CC0E; remoteInfo = Pi; };
+		608FB82678BD64F68F2B75F3 = {isa = PBXTargetDependency; target = 54ACF67FF8B603F23EF3CC0E /* Pi */; targetProxy = 8F6E012FC370D5408005F654; };
+		24743FE7DDE760DF81797017 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		53CC14DB95B7501D0A6233DB = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+		F0B8D3617A924C5E9D21C846 /* stand-in.js in Resources */ = {isa = PBXBuildFile; fileRef = 6D1C0F5A2B7E4983A6C5D210 /* stand-in.js */; };
+		A38394F065208B6439790532 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (F0B8D3617A924C5E9D21C846); runOnlyForDeploymentPostprocessing = 0; };
+		DC8ECE9A12F0DD591DDED08C = {isa = XCConfigurationList; buildConfigurations = (6C6149B097EE5EDB0F3576E3, 3D44EE2F2BD4D978C245BE52); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
+		6C6149B097EE5EDB0F3576E3 /* Debug */ = {isa = XCBuildConfiguration; baseConfigurationReference = D5F52502BB28333CB0682149 /* UITests.xcconfig */; buildSettings = {}; name = Debug; };
+		3D44EE2F2BD4D978C245BE52 /* Release */ = {isa = XCBuildConfiguration; baseConfigurationReference = D5F52502BB28333CB0682149 /* UITests.xcconfig */; buildSettings = {}; name = Release; };
+		47B88CFF869211766156AD7B /* PiUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = DC8ECE9A12F0DD591DDED08C;
+			buildPhases = (24743FE7DDE760DF81797017, 53CC14DB95B7501D0A6233DB, A38394F065208B6439790532);
+			buildRules = ();
+			dependencies = (608FB82678BD64F68F2B75F3);
+			fileSystemSynchronizedGroups = (093D8D7140725C24335430EF /* UITests */);
+			name = PiUITests;
+			packageProductDependencies = ();
+			productName = PiUITests;
+			productReference = 932A8090B797DDDAB436353A /* PiUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+	};
+	rootObject = 4E1ACDF947DA5306C6BF7732 /* Project object */;
+}

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<!-- The Pi logo's monochrome mark (Elanor's logos package, packages/logos/sources/pi/mark-monochrome.svg) as a custom
+symbol for the window bar's Home (PageHistory.swift): its geometry unchanged, centred on the cap height as square.fill
+is, and scaled to 74.8 units (one grid unit 18.7), about square.fill's height, with margins of 4.675 units. The bar
+draws that 16 points tall at whole points, each cell 4 points, so the pixel mark stays sharp at 1x and 2x (measured;
+72 units drew it 15.4 points tall, every edge blurred). The same artwork in every variant: the mark has no weights. -->
+<svg version="1.1" xmlns="http://www.w3.org/2000/svg" width="3300" height="2200">
+ <g id="Notes">
+  <rect height="2200" id="artboard" style="fill:white;opacity:1" width="3300" x="0" y="0"/>
+  <text id="template-version" style="stroke:none;fill:black;font-family:sans-serif;font-size:13;text-anchor:end;" transform="matrix(1 0 0 1 3036 1933)">Template v.4.0</text>
+  <text id="descriptive-name" style="stroke:none;fill:black;font-family:sans-serif;font-size:13;text-anchor:end;" transform="matrix(1 0 0 1 3036 1969)">pi.logo</text>
+ </g>
+ <g id="Guides">
+  <line id="Baseline-S" style="fill:none;stroke:#27AAE1;opacity:1;stroke-width:0.5;" x1="263" x2="3036" y1="696" y2="696"/>
+  <line id="Capline-S" style="fill:none;stroke:#27AAE1;opacity:1;stroke-width:0.5;" x1="263" x2="3036" y1="625.541" y2="625.541"/>
+  <line id="Baseline-M" style="fill:none;stroke:#27AAE1;opacity:1;stroke-width:0.5;" x1="263" x2="3036" y1="1126" y2="1126"/>
+  <line id="Capline-M" style="fill:none;stroke:#27AAE1;opacity:1;stroke-width:0.5;" x1="263" x2="3036" y1="1055.54" y2="1055.54"/>
+  <line id="Baseline-L" style="fill:none;stroke:#27AAE1;opacity:1;stroke-width:0.5;" x1="263" x2="3036" y1="1556" y2="1556"/>
+  <line id="Capline-L" style="fill:none;stroke:#27AAE1;opacity:1;stroke-width:0.5;" x1="263" x2="3036" y1="1485.54" y2="1485.54"/>
+  <line id="left-margin-Ultralight-S" style="fill:none;stroke:#00AEEF;stroke-width:0.5;opacity:1.0;" x1="517.636" x2="517.636" y1="600.785" y2="720.121"/>
+  <line id="right-margin-Ultralight-S" style="fill:none;stroke:#00AEEF;stroke-width:0.5;opacity:1.0;" x1="601.786" x2="601.786" y1="600.785" y2="720.121"/>
+  <line id="left-margin-Regular-S" style="fill:none;stroke:#00AEEF;stroke-width:0.5;opacity:1.0;" x1="1407.765" x2="1407.765" y1="600.785" y2="720.121"/>
+  <line id="right-margin-Regular-S" style="fill:none;stroke:#00AEEF;stroke-width:0.5;opacity:1.0;" x1="1491.915" x2="1491.915" y1="600.785" y2="720.121"/>
+  <line id="left-margin-Black-S" style="fill:none;stroke:#00AEEF;stroke-width:0.5;opacity:1.0;" x1="2891.325" x2="2891.325" y1="600.785" y2="720.121"/>
+  <line id="right-margin-Black-S" style="fill:none;stroke:#00AEEF;stroke-width:0.5;opacity:1.0;" x1="2975.475" x2="2975.475" y1="600.785" y2="720.121"/>
+ </g>
+ <g id="Symbols">
+  <g id="Black-S" transform="matrix(1 0 0 1 2891.325 696)">
+   <path d="M60.775 -35.5H42.075V-54.2H23.375V-35.5H42.075V-16.8H23.375V1.9H4.675V-72.9H60.775V-35.5Z"/>
+   <path d="M79.475 1.9H60.775V-35.5H79.475V1.9Z"/>
+  </g>
+  <g id="Regular-S" transform="matrix(1 0 0 1 1407.765 696)">
+   <path d="M60.775 -35.5H42.075V-54.2H23.375V-35.5H42.075V-16.8H23.375V1.9H4.675V-72.9H60.775V-35.5Z"/>
+   <path d="M79.475 1.9H60.775V-35.5H79.475V1.9Z"/>
+  </g>
+  <g id="Ultralight-S" transform="matrix(1 0 0 1 517.636 696)">
+   <path d="M60.775 -35.5H42.075V-54.2H23.375V-35.5H42.075V-16.8H23.375V1.9H4.675V-72.9H60.775V-35.5Z"/>
+   <path d="M79.475 1.9H60.775V-35.5H79.475V1.9Z"/>
+  </g>
+ </g>
+</svg>
