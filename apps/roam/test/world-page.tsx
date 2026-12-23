@@ -1,5 +1,5 @@
 // A component test's world on its real server: places, things and the reader's roles made before the page opens
-// (`worldPage`), for what a page stand-in's `tree` was, and the waits for what a page draws. What each person may do is
+// (`worldPage`), and the waits for what a page draws. What each person may do is
 // the server's own answer: a role in a place, never a list of ticks.
 
 import type { AnyKind, KindName, PersonId, Rung, ThingId, WorkspaceId } from "@earendil-works/pi-roam/v1";

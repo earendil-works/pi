@@ -11,7 +11,7 @@
 // the plugin the open pane reconnects on a new attach socket to them. An ended terminal keeps its screen, its footer
 // says its exit code (and where it ran, the whole path as a tooltip), Start again here replaces it, × removes it. A
 // machine's Settings list its terminals, a session's name opening it in the app drawing the page, and kill one (at a
-// phone's width; the desktop's run on page stand-ins, `machine-terminals-part.component.test.tsx`). On a 375 px phone a
+// phone's width; the desktop's run in component tests, `machine-terminals-part.component.test.tsx`). On a 375 px phone a
 // switcher at the top instead of the list, the key row above the footer, full touch targets: Ctrl from the row and "c"
 // interrupt a job, the switcher's menu kills. The terminal's colours are the palette over the page's rendered text and
 // canvas, light and dark, as the theme switches (an `ls` in colour). Two people at one terminal: a Viewer of the
@@ -690,7 +690,7 @@ describe("two people at one terminal", { skip: BROWSER_SKIP }, () => {
 });
 
 describe("a machine's terminals in its Settings", { skip: BROWSER_SKIP }, () => {
-	// The desktop's run, on page stand-ins: `machine-terminals-part.component.test.tsx`.
+	// The desktop's run, in component tests: `machine-terminals-part.component.test.tsx`.
 	it("lists the session's terminal with its session, and kills it after asking (phone)", async () => {
 		const w = await terminalsWorld({ ...PHONE, width: 375 });
 		try {

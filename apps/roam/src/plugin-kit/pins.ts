@@ -4,14 +4,12 @@
 
 /**
  * The repository's dev dependencies beside `@earendil-works/pi-roam`: its formatter and linter, compiler, Node's types,
- * the page tests' DOM.
+ * and what the page tests find their elements with.
  */
 export const TOOL_PINS = {
 	"@biomejs/biome": "2.3.5",
 	"@testing-library/dom": "10.4.2",
-	"@testing-library/user-event": "14.6.14",
 	"@types/node": "22.19.19",
-	jsdom: "31.0.1",
 	typescript: "7.1.1-rc",
 } as const;
 

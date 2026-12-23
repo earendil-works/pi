@@ -213,8 +213,8 @@ switch (hold.kind) {
   effect or a handler, in a child given `held` or `held.data`), and at its component's unmount, or when the page
   hides, each member read and never got is reported once (`reportWarning`, `/v1`):
   `pi-roam: <component> reads "<member>" but never uses it: it re-renders on every change to it. Drop it from read.` The
-  component is named by its registration (a kind's view or Settings part) or by the hook's call site: in a page
-  stand-in the component's function and file; in the browser its minified name and its line and column in the
+  component is named by its registration (a kind's view or Settings part) or by the hook's call site: in a component
+  test the component's function and file; in a Pi's page its minified name and its line and column in the
   combined plugins file, which carries no source map (the code around that column names the plugin and the component;
   a base hook called from a plugin names the plugin's caller). Tests fail on it ([testing.md](testing.md)). A member a
   component uses in a branch it
@@ -444,7 +444,7 @@ function Row({ note, write }: { note: Note; write: Write }) {
 At the end of each client reload of plugin scripts (Chord's `reloadState`: the page's client applying a changed script
 set, its revision moving from applying to done; one whose setup fails too, and each of two in a row) the page's entry
 mounts its whole UI anew, at once: the root under the host is keyed by the reloads that ended (`RemountAtApplies`,
-`src/api/v1/web/remount.ts`; page stand-ins mount their content the same way). Nothing moves at a reload's start, nor
+`src/api/v1/web/remount.ts`; a component test's page mounts its content the same way). Nothing moves at a reload's start, nor
 for an apply that leaves the page's scripts as they were (a server-only edit, a failed build). Every component, memo,
 ref, effect and render closure made before the end goes with it, and so does whatever code of a replaced generation they
 kept (another plugin's component in a memoized prop, a first render's callback): the old generation is collected without
@@ -1307,10 +1307,10 @@ Every token, registry and hook by area: [ui-extension-points.md](ui-extension-po
 
 ## Browser tests
 
-[testing.md](testing.md) owns them: page stand-ins ("The page, stand-ins": a component's rows and changes, a grant
-change, the exact history moves of an act or a sheet, renders per row, a hook's identity, in milliseconds), and "UI
-tests" in a browser: both widths, visibility, the first wave from gated frames, the real history, and the A → B → A
-switch that catches state carried from one target to the next. Page stand-ins render under React's StrictMode, always:
+[testing.md](testing.md) owns them: component tests ("Component tests in a browser": a component's rows and changes, a
+grant change, the exact history moves of an act or a sheet, renders per row, a hook's identity), and "UI tests" of the
+whole page: both widths, the first wave from gated frames, a reload, and the A → B → A switch that catches state carried
+from one target to the next. Component tests render under React's StrictMode, always:
 a write during render, a side effect run twice and an effect that doesn't clean up fail there ("Footguns").
 
 ## Footguns
@@ -1319,7 +1319,7 @@ Six rules every page component keeps, each with its wrong and right code: a ref 
 through `useEffectEvent`; nothing is made, attached or mutated during render; calls go only through `useAction`
 ("Holds"); every switch over a hold or a list handles its four states ("Holds"); what shows is followed state or a
 list, never a method's answer fetched in an effect; code after an `await` checks that its opening is still current
-before it closes a sheet or navigates. Page stand-ins render under StrictMode, so a break of the first two shows there.
+before it closes a sheet or navigates. Component tests render under StrictMode, so a break of the first two shows there.
 
 **A ref written during render.** A render React throws away (StrictMode's second one, an interrupted transition)
 still wrote it, and a handler then reads a value from a render that never committed.

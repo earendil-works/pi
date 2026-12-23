@@ -46,7 +46,7 @@ const IDENTITY = "test/hook-identity.test.ts";
 
 /**
  * The page hooks' tests (ERNDL-1271, moved there from ERNDL-1244): in a browser, run with `PI_ROAM_BROWSER_TESTS=1`;
- * `action`'s on page stand-ins.
+ * `action`'s in component tests.
  */
 const HOOKS = {
 	page: "test/things/thing-page.test.ts",
@@ -2767,7 +2767,6 @@ const SHARE: readonly Mutation[] = [
 		file: "plugins/things/thing-settings.tsx",
 		find: "{face.share && (row.letIn || row.shares) ? <ShareRows",
 		replace: "{face.share ? <ShareRows",
-		// The stand-ins' ShareList answers a Share holder only: a bare row's parties are a browser's.
 		tests: ["plugins/things/test/settings-face.test.ts"],
 		fails: "[data-things-share]",
 	},
@@ -5446,14 +5445,6 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "byActivity: a kind's sessions in order",
 	},
 	{
-		rule: "the stand-in agents picker searches each workspace apart (page audit, M2b recheck)",
-		file: "src/api/v1/testing/page/people-objects.ts",
-		find: "const source = self.get(AgentRows, params);",
-		replace: 'const source = self.get(AgentRows, { ...params, workspace: "" as typeof params.workspace });',
-		tests: ["test/stand-in-people.test.tsx"],
-		fails: 'await shows("AlphaBravo");',
-	},
-	{
 		rule: "the agents picker says why its list is not available (page audit, M2b recheck)",
 		file: "plugins/things/recipient-picker.tsx",
 		find: "<HoldError hold={agents} />",
@@ -6078,7 +6069,7 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [HOOKS.texts],
 	},
 	{
-		// The hook's Node cases, on page stand-ins (`test/action.test.tsx`).
+		// The hook's Node cases, in component tests (`test/action.test.tsx`).
 		rule: "useAction stays pending while any of overlapping calls is out",
 		file: "src/api/v1/web/action.ts",
 		find: "{ seq, running: before.running - 1, error: error ?? before.error }",

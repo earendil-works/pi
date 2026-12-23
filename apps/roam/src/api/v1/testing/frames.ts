@@ -108,8 +108,8 @@ const FINGERPRINT = 8;
 
 /**
  * One frame read: a release's, a call's and a follow's id; a hold's id, its contract's name and its params as JSON,
- * read field by field (any byte of an id, a version or a fingerprint may look like text). Page stand-ins read their
- * link's frames with it too (`page/frames.ts`).
+ * read field by field (any byte of an id, a version or a fingerprint may look like text). A component test's page reads its
+ * link's frames with it too (`in-page/page-frames.ts`).
  */
 export function frameOf(bytes: Uint8Array): SentFrame {
 	const kind = (bytes[0] ?? 0) & KIND_BITS;

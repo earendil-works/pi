@@ -15,7 +15,6 @@ import { cp, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTestTemp } from "../scripts/test-temp.ts";
-import { isComponentTest } from "../src/api/v1/testing/component-file.ts";
 import { copyApp } from "./copied.ts";
 
 /** One rule undone: in `file` (under `apps/roam`), `find` (once, exactly) becomes `replace`; `tests` must catch it. */
@@ -126,11 +125,10 @@ async function typeCheck(app: string, tests: readonly string[]): Promise<Outcome
  * out at two minutes, so the file goes on and its failures print before the check's kill at five.
  */
 async function runTests(app: string, tests: readonly string[]): Promise<Outcome> {
-	// A component test (docs/testing.md) runs in a page by the hook an author loads; a stand-in with its DOM loaded first.
-	const component = (test: string) => isComponentTest(join(app, test));
+	// A component test (docs/testing.md) runs in a page by the hook an author loads.
+	const component = (test: string) => test.endsWith(".tsx");
 	const kinds = [
-		{ hook: undefined, tests: tests.filter((test) => !test.endsWith(".tsx")) },
-		{ hook: "page", tests: tests.filter((test) => test.endsWith(".tsx") && !component(test)) },
+		{ hook: undefined, tests: tests.filter((test) => !component(test)) },
 		{ hook: "register", tests: tests.filter(component) },
 	];
 	const outcomes: Outcome[] = [];

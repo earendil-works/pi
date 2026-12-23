@@ -10,7 +10,7 @@
 // the session's machine (`~/p3`, Deploy fix's folder): a read picture's file chip opens the picture full screen;
 // Open in tab takes it to the File pane (the viewer gone), whose picture opens full screen in turn, Back closing it; a
 // command's path at a line opens its file there, the line marked and in sight (one naming no file says so at the link). The
-// cards' words, blocks, toggles and marks at both widths are on page stand-ins (`coding-cards.component.test.tsx`,
+// cards' words, blocks, toggles and marks at both widths are in component tests (`coding-cards.component.test.tsx`,
 // ERNDL-1768). Shots
 // in `SHOTS` (`coding-cards-<case>-<width>`). Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
@@ -378,7 +378,7 @@ for (const viewport of [PHONE, DESKTOP]) {
 		);
 
 		// Astra should: trimming the output lost its empty lines and trailing spaces, and miscounted its lines.
-		// The phone's run; the desktop's is on page stand-ins.
+		// The phone's run; the desktop's is in component tests.
 		it(
 			"a command's output shows as written: its empty lines and trailing spaces counted and kept",
 			{ skip: !viewport.phone },

@@ -4,7 +4,7 @@
 // transcript above the composer. Each case at the phone's viewport (light) and the desktop's (dark), each world ending
 // with no error on the page or the server. What only a browser shows: scrolling and following the end, geometry, paint,
 // the reader's motion setting, the production build's renders and the real link's timing; the rows the components draw
-// from a conversation are on page stand-ins (`transcript-view.stand-ins.test.tsx`, ERNDL-1768).
+// from a conversation are in component tests (`transcript-view.component.test.tsx`, ERNDL-1768).
 // roam-test: parts 3 (48 cases in two looks)
 
 import assert from "node:assert/strict";
@@ -352,7 +352,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 			});
 
 			// Ramiz's 0aadb2233 and c6fedb0e8 (p3), ERNDL-1485: who sent a message is the input entry's author.
-			// One run: the phone's is on page stand-ins (`transcript-view.stand-ins.test.tsx`); here the names by the real
+			// One run: the phone's is in component tests (`transcript-view.component.test.tsx`); here the names by the real
 			// people list.
 			it(
 				"draws the reader's own message at the end side named You, anyone else's at the start under its sender line",
@@ -2205,8 +2205,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 
 			// Astra, round 1 (must 7, and its recheck): a result whose call isn't loaded drew nothing, then its tool's
 			// card with made-up arguments. It gets the generic words and no result of its tool's card until the call loads.
-			// One run: its card's result would draw among the run line's items, which a browser draws whole (page stand-ins
-			// draw only the one in front).
+			// One run: its card's result would draw among the run line's items, drawn whole.
 			it(
 				"a result whose call isn't loaded gets the generic words, never its tool's card's result",
 				{

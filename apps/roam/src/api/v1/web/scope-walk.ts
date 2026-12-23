@@ -64,8 +64,7 @@ export type PageScopes = {
 };
 
 /**
- * Each window's scopes, gone with its window. Per window, not per host: a page has one window and one host, and the
- * page stand-ins open a window per page, so nothing of one page's scopes reaches the next.
+ * Each window's scopes, gone with its window. Per window, not per host: a page has one of each.
  */
 const byWindow = new WeakMap<Window, PageScopes>();
 

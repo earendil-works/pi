@@ -7,7 +7,7 @@ import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/te
 import { waitFor } from "@testing-library/dom";
 import { MapWires } from "../wires.tsx";
 
-/** `element` answers `box` (a jsdom lays nothing out). */
+/** `element` answers `box`, whatever it is laid out as. */
 function at(element: Element, box: () => { left: number; top: number; width: number; height: number }): void {
 	Object.defineProperty(element, "getBoundingClientRect", {
 		value: () => {
@@ -22,7 +22,7 @@ describe("the ask's line", () => {
 
 	it("is set again from where the tile and the slot settled once their arrivals end", async () => {
 		page = await componentPage({ builtIns: [] });
-		// Reduced motion, so the line isn't drawn in (jsdom has no path lengths); it is set all the same.
+		// Reduced motion, so the line isn't drawn in; it is set all the same.
 		Object.defineProperty(window, "matchMedia", { value: () => ({ matches: true }), configurable: true });
 		// A rise is a transform: no resize tells the line.
 		Object.defineProperty(window, "ResizeObserver", {

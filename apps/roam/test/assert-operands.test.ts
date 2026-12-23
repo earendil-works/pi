@@ -134,8 +134,8 @@ const ELEMENT_CALL =
 
 /**
  * Properties holding an element. `body` and `target` are left out (as often a response's and an event's), and so are
- * the plain node links (`firstChild`, `lastChild`, `nextSibling`, `childNodes`): `test/insert-text.test.tsx` compares
- * bare jsdom text nodes by them, which React never rendered and which inspect small.
+ * the plain node links (`firstChild`, `lastChild`, `nextSibling`, `childNodes`): what they answer is
+ * mostly a text, which inspects small.
  */
 const ELEMENT_PROPERTY = new Set([
 	"activeElement",

@@ -1,5 +1,5 @@
-// The composer's keys as commands (`composer-keys.ts`, the field's and the panel's `onKeyDown` in `composer.tsx`) on
-// page stand-ins, off a Mac (`mod` is Ctrl): by default Enter sends (steering), Alt+Enter queues, Ctrl+Enter (Elanor's
+// The composer's keys as commands (`composer-keys.ts`, the field's and the panel's `onKeyDown` in `composer.tsx`) in
+// a page, off a Mac (`mod` is Ctrl): by default Enter sends (steering), Alt+Enter queues, Ctrl+Enter (Elanor's
 // own key) sends nothing, Shift+Enter adds a line; Escape stops only with nothing written. With Anna's changes (Send on
 // Ctrl+Enter in place of Enter, Stop on Ctrl+. in place of Escape) Enter adds a line and Ctrl+Enter sends, Escape stops
 // nothing and Ctrl+. stops. With chat mode, Enter sends as the mode says, Ctrl+Enter the other way and Ctrl+Shift+Enter

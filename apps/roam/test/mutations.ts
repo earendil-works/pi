@@ -3,9 +3,6 @@
 
 import { type Mutation, mutate } from "./mutate.ts";
 
-/** The page stand-ins' people lists' test (ERNDL-1738). */
-const PEOPLE = "test/stand-in-people.test.tsx";
-
 /** The mutations, one per rule the design names. */
 const MUTATIONS: readonly Mutation[] = [
 	{
@@ -2834,114 +2831,8 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: ["test/committed-callbacks.test.tsx"],
 		fails: "B closes with B's onClose",
 	},
-	{
-		rule: "page stand-ins: a hold the test fails answers failed with its words",
-		file: "src/api/v1/testing/page/page-stand-ins.ts",
-		find: "\t\t\tif (words !== undefined) throw new HoldFailure(words);\n",
-		replace: "",
-		tests: ["test/page-stand-ins.test.tsx"],
-		fails: 'findByText("failed: The kinds are down.")',
-	},
-	{
-		rule: "page stand-ins: a hold the test fails is no error of the page",
-		file: "src/api/v1/testing/page/page-stand-ins.ts",
-		find: '\t\tif (args.some((arg) => typeof arg === "string" && arg.includes(HOLD_FAILURE))) return;\n',
-		replace: "",
-		tests: ["test/page-stand-ins.test.tsx"],
-		fails: "the failure asked for is no error of the page",
-	},
-	{
-		rule: "page stand-ins: the archive is paged as the real one, 50 first (ERNDL-1738)",
-		file: "src/api/v1/testing/page/people-objects.ts",
-		find: "self.get(ArchivedRows, { workspace: params.workspace }).rows, { first: PAGE }",
-		replace: "self.get(ArchivedRows, { workspace: params.workspace }).rows",
-		tests: [PEOPLE],
-		fails: 'shows("50 Old 60 true")',
-	},
-	{
-		rule: "page stand-ins: a place's invite links and pickers are a Share holder's (ERNDL-1738)",
-		file: "src/api/v1/testing/page/people-objects.ts",
-		find: 'standing === "present" && ticks.includes("share")',
-		replace: 'standing === "present"',
-		tests: [PEOPLE],
-		fails: 'await shows("unavailable");',
-	},
-	{
-		rule: "page stand-ins: the owners' lists are an owner's (ERNDL-1738)",
-		file: "src/api/v1/testing/page/objects.ts",
-		find: "([me]) => (ownerOf(me) ? PRESENT : DENIED)",
-		replace: "() => PRESENT",
-		tests: [PEOPLE],
-		fails: 'shows("unavailable | unavailable | unavailable")',
-	},
-	{
-		rule: "page stand-ins: a person renames themself (ERNDL-1738)",
-		file: "src/api/v1/testing/page/people-objects.ts",
-		find: "? allow({ granted: RENAME })",
-		replace: "? allow({ granted: NO_RENAME })",
-		tests: [PEOPLE],
-		fails: 'shows("Anna no groups rename | Crew: Leo change")',
-	},
-	{
-		rule: "page stand-ins: a place's rung is the nearest own role row on its way (ERNDL-1738)",
-		file: "src/api/v1/testing/page/model.ts",
-		find: "place !== undefined; place = this.#parentOf(place))\n\t\t\tif (place.role !== undefined) return place.role;",
-		replace: "place !== undefined; place = undefined)\n\t\t\tif (place.role !== undefined) return place.role;",
-		tests: [PEOPLE],
-		fails: "Docs:editor:Root/Team/Docs",
-	},
-	{
-		rule: "page stand-ins: a Person only for a row of the Pi's people, the signed-in person's too (ERNDL-1738 review)",
-		file: "src/api/v1/testing/page/model.ts",
-		find: '\t\t\tif (this.person(person) === undefined) return "none";\n',
-		replace: "",
-		tests: [PEOPLE],
-		fails: 'shows("Anna | unavailable | unavailable")',
-	},
-	{
-		rule: "page stand-ins: the signed-in person is their row of the Pi's people, live (ERNDL-1738 review)",
-		file: "src/api/v1/testing/page/model.ts",
-		find: 'return { kind: "person", ...(row ?? this.#as) };',
-		replace: 'return { kind: "person", ...this.#as };',
-		tests: [PEOPLE],
-		fails: 'shows("Anna (owner) | Anna rename | Anna,Leo")',
-	},
-	{
-		rule: "page stand-ins: Share's lists and the pickers take PI_WORKSPACE as no place (ERNDL-1738 review)",
-		file: "src/api/v1/testing/page/objects.ts",
-		find: "workspace === PI_WORKSPACE ? constant(DENIED)",
-		replace: "false ? constant(DENIED)",
-		tests: [PEOPLE],
-		fails: 'shows("unavailable,unavailable,unavailable,unavailable | ready,ready")',
-	},
-	{
-		rule: "page stand-ins: a thing's parties are seen from a place on its path only (ERNDL-1738 review)",
-		file: "src/api/v1/testing/page/model.ts",
-		find: "\t\t\tif (found !== undefined) return found.people ?? [];\n\t\t}\n\t\treturn [];",
-		replace:
-			"\t\t\tif (found !== undefined) return found.people ?? [];\n\t\t}\n\t\treturn this.#thingAt(thing)?.thing.people ?? [];",
-		tests: [PEOPLE],
-		fails: 'shows("Anna | none")',
-	},
-	{
-		rule: "page stand-ins: a group's rename re-admits nobody (ERNDL-1738 recheck)",
-		file: "src/api/v1/testing/page/people-objects.ts",
-		find: 'return allow({ granted: ticks as "change"[], info: first });',
-		replace: 'return allow({ granted: ticks as "change"[], info });',
-		tests: [PEOPLE],
-		fails: "the rename answered",
-	},
 	// No rule for a group gone keeping the info it had (ERNDL-1738 recheck): its holders are denied in the same change,
 	// before anything reads the info, so no test sees the info told then.
-	{
-		rule: "page stand-ins: a pointer's capture ends once its up's dispatch is over (ERNDL-1738 review)",
-		file: "src/api/v1/testing/page/window.ts",
-		find: "\t\t\treturn dispatch.call(this, event);",
-		replace:
-			'\t\t\tif (event.type === "pointerup") captured.delete((event as PointerEvent).pointerId);\n\t\t\treturn dispatch.call(this, event);',
-		tests: ["test/stand-in-window.test.tsx"],
-		fails: "a later window listener sees the capture during the up",
-	},
 	{
 		rule: "onPages leaves the page before its checks, so a member read and never used fails the run (ERNDL-1768 base review 3)",
 		file: "test/page-tools.ts",
@@ -2949,23 +2840,6 @@ const MUTATIONS: readonly Mutation[] = [
 		replace: "",
 		tests: ["test/page-tools.test.ts"],
 		fails: "a member read and never used fails the run",
-	},
-	{
-		rule: "page stand-ins: Locate places a group as itself at its home only (ERNDL-1768 base review 3)",
-		file: "src/api/v1/testing/page/model.ts",
-		find: "return seed !== undefined && this.#homeOf(seed.info) === id",
-		replace: "return seed !== undefined",
-		tests: ["test/stand-in-people.test.tsx"],
-		fails: 'shows("people Leo | unavailable | group Crew | unavailable")',
-	},
-	{
-		rule: "page stand-ins: Locate takes its workspace as given, PI_WORKSPACE locating nothing (ERNDL-1768 base review 3)",
-		file: "src/api/v1/testing/page/model.ts",
-		find: "\t\tconst { thing, person, group, under } = target;\n\t\treturn this.#value(`located:",
-		replace:
-			"\t\tid = this.resolved(id);\n\t\tconst { thing, person, group, under } = target;\n\t\treturn this.#value(`located:",
-		tests: ["test/stand-in-people.test.tsx"],
-		fails: 'shows("group Admins | unavailable")',
 	},
 	{
 		rule: "ERNDL-1789: an HTML page's refused frame address shows its words in the frame's place",
