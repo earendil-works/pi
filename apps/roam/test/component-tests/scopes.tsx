@@ -1,16 +1,94 @@
 // What of a case reaches no other (`test/component-tests.test.ts`): work it left in the test process, what its origin
-// stores, files on the server; an error of the server while it ran is its failure.
-// And a press reaches what it is meant for, or fails its case.
+// stores, files on the server, its document; an error of the server while it ran is its failure. And a press reaches
+// what it is meant for, or fails its case.
+// roam-test: plugins test/plugins/test-app
 import assert from "node:assert/strict";
 import { it } from "node:test";
+import { DESKTOP, PHONE } from "@earendil-works/pi-roam/v1/testing";
 import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
-import { ask, leaveBehind, leaveFiles, port, serverError } from "./late.node.ts";
+import { ask, askLater, leaveFiles, leaveWork, port, serverError, take, takeToken, useTaken } from "./late.node.ts";
+
+/** What this file's own top level finds stored: nothing of the time it was listed, nor of another case. */
+const stored = localStorage.getItem("top level");
+localStorage.setItem("top level", "ran");
+const entries = navigation.entries().length;
+for (const which of ["first", "second"])
+	it(`green finds its page new at its top level (${which})`, () => assert.deepEqual([stored, entries], [null, 1]));
 
 it("green leaves work in the test process", async () => {
-	await leaveBehind();
+	await askLater();
 });
-it("green finds that work refused its server", async () => {
-	assert.equal(await ask(), 'caseServer: the case "green leaves work in the test process" has ended');
+it("green has its own of the module and server", async () => {
+	assert.equal(await ask(), "nothing");
+	// Until the work of the case before asked.
+	await new Promise((resolve) => setTimeout(resolve, 2000));
+});
+
+it("green takes its server and its host", async () => {
+	console.log(`taken ${await take()}`);
+});
+it("green has the same server, which refuses what the case before took", async () => {
+	console.log(`next ${await port()}`);
+	const ended = 'the case "green takes its server and its host" has ended';
+	assert.deepEqual(await useTaken(), [
+		`server.errors: ${ended}`,
+		`server.host: ${ended}`,
+		`server.apply: ${ended}`,
+		`server.host.root: ${ended}`,
+	]);
+});
+for (const which of ["first", "second", "third"]) {
+	/** A button where every case puts it. */
+	const button = () => {
+		const made = document.body.appendChild(document.createElement("button"));
+		made.style.cssText = "position: fixed; left: 230px; top: 270px; width: 40px; height: 40px";
+		return made;
+	};
+	it(`green leaves the mouse on a button (${which})`, async () => {
+		const page = await componentPage({ builtIns: [] });
+		const made = button();
+		await page.user.hover(made);
+		assert.ok(made.matches(":hover"));
+	});
+	it(`green has no mouse on its own (${which})`, async () => {
+		const made = button();
+		for (let frames = 0; frames < 3; frames++) await new Promise((resolve) => requestAnimationFrame(resolve));
+		assert.ok(!made.matches(":hover"));
+	});
+}
+
+it("green gives a token out", takeToken);
+it("green leaves work on the server", leaveWork);
+
+it("green shows a dark phone", async () => {
+	window.name = "changed";
+	await componentPage({ builtIns: [], viewport: PHONE, colorScheme: "dark" });
+	assert.ok(matchMedia("(prefers-color-scheme: dark)").matches && innerWidth === PHONE.width);
+});
+it("green starts light and wide", () => {
+	assert.deepEqual(
+		[innerWidth, matchMedia("(prefers-color-scheme: dark)").matches, window.name],
+		[DESKTOP.width, false, ""],
+	);
+});
+
+it("green changes the document", () => {
+	document.title = "changed";
+	document.body.append("changed");
+	document.documentElement.dataset.changed = "";
+	history.pushState(null, "", "/changed");
+	(window as unknown as { changed: boolean }).changed = true;
+	addEventListener("click", () => {
+		throw new Error("heard in another case");
+	});
+});
+it("green finds it new", async () => {
+	document.body.click();
+	const { changed } = window as unknown as { changed?: boolean };
+	assert.deepEqual([document.title, document.body.innerText, changed], ["Component tests", "", undefined]);
+	assert.equal(document.documentElement.dataset.changed, undefined);
+	await componentPage({ builtIns: [] });
+	assert.equal(navigation.entries().length, 1);
 });
 
 it("green leaves what an origin stores", async () => {
@@ -33,18 +111,21 @@ it("green leaves what an origin stores", async () => {
 it("green finds none of it", async () => {
 	await componentPage({ builtIns: [], address: "/inner/view" });
 	assert.deepEqual(
-		[document.cookie, await caches.keys(), localStorage.length, (await indexedDB.databases()).length],
+		[
+			document.cookie,
+			await caches.keys(),
+			Object.keys(localStorage).filter((key) => key !== "top level").length,
+			(await indexedDB.databases()).length,
+		],
 		["", [], 0, 0],
 	);
 });
 
-let left = 0;
 it("green leaves files on the server", async () => {
-	left = await leaveFiles();
-	sessionStorage.setItem("port", String(left));
+	console.log(`server ${await leaveFiles()}`);
 });
 it("green gets another server", async () => {
-	assert.notEqual(await port(), left);
+	console.log(`server ${await port()}`);
 });
 
 it("red by an error of the server", async () => {

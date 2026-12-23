@@ -87,7 +87,7 @@ describe("a component test's verdict", { skip: BROWSER_SKIP }, () => {
 		["in order", [], true],
 		["in another order", ["--test-randomize", "--test-random-seed=3"], true],
 		["in a third order", ["--test-randomize", "--test-random-seed=11"], true],
-		["by name", ["--test-name-pattern=red twin|on a new page|after one that hung|has its hooks|last"], false],
+		["by name", ["--test-name-pattern=red twin|on a new server|after one that hung|has its hooks|last"], false],
 	] as const)
 		it(
 			`is the case's own, wherever it stands: every red one red, every green one green (${how})`,
@@ -103,15 +103,39 @@ describe("a component test's verdict", { skip: BROWSER_SKIP }, () => {
 				if (all) assert.equal(ran.length, await titled(...FILES), output);
 				else assert.ok(ran.length >= 12, output);
 				assert.doesNotMatch(output, /runs though skipped/);
-				// Every page the suite ran in had its hooks, both of them.
-				const [up, down] = ["set up", "taken down"].map((what) => output.split(`the suite is ${what}`).length - 1);
-				assert.ok(up! > 1 && up === down, `set up ${up} times, taken down ${down}\n${output}`);
+				if (all) assert.match(output, /in beforeEach of "before": no set-up/);
 			},
 		);
 
-	for (const [what, file] of [
-		["is of that case alone: what one leaves reaches no other", "scopes.tsx"],
-		["is of that case alone: one given up as its file loads takes nothing from the next", "given-up.tsx"],
+	for (const [what, file, printed] of [
+		[
+			"is of that case alone: what one leaves reaches no other",
+			"scopes.tsx",
+			[
+				/left behind: caseServer: the case "green leaves work in the test process" has ended/,
+				/server (\d+)[\s\S]*server (?!\1)\d+/,
+				/taken (\d+)[\s\S]*next \1\b/,
+				/a new server: it gave out a token/,
+				/a new server: its case's code was still at work on it/,
+			],
+		],
+		["is no pass where its page answers for another case, or for none", "misreported.tsx", [/the page ran .* for /]],
+		["counts a limit from its page being open", "given-up.tsx", [/took over 1000 ms: it hangs in/]],
+		[
+			"is of a server of its own where its plugin keeps state",
+			"stateful.tsx",
+			[/a new server: base-probe keeps state/],
+		],
+		[
+			"is of a server of its own where its file asks for one",
+			"own-server.tsx",
+			[/server (\d+)[\s\S]*a new server: what a first start does[\s\S]*server (?!\1)\d+/],
+		],
+		[
+			"is Node's assert's, in the page itself too",
+			"assert-in-page.tsx",
+			[/actual: Map \{"a" => undefined\}\s+expected: Map \{"a" => -0\}/],
+		],
 	] as const)
 		it(what, BUILDS, async (t) => {
 			const output = await run(t.signal, file);
@@ -121,12 +145,22 @@ describe("a component test's verdict", { skip: BROWSER_SKIP }, () => {
 				[],
 				output,
 			);
-			assert.equal(ran.length, await titled(file), output);
+			assert.ok(ran.length >= (await titled(file)) && ran.length > 0, output);
+			for (const says of printed) assert.match(output, says);
 		});
 
-	it("is Node's assert's, in the page itself too", BUILDS, async (t) => {
-		const output = await run(t.signal, "assert-in-page.tsx");
-		assert.match(output, /ℹ pass 2\nℹ fail 0/, output);
+	it("is a failure of the file where it can't be one: once-only hooks, cases side by side", BUILDS, async (t) => {
+		assert.match(
+			await run(t.signal, "refused-before.tsx"),
+			/ℹ pass 0\nℹ fail 1[\s\S]*use beforeEach\(\)\s+at .*refused-before\.tsx:5:/,
+		);
+		// Also where the names picked leave its report out.
+		const picked = await run(t.signal, "refused-before.tsx", ["--test-name-pattern=none of these"]);
+		assert.match(picked, /did not load: Error: before\(\)[\s\S]*ℹ pass 0\nℹ fail 1/);
+		assert.match(
+			await run(t.signal, "refused-concurrent.tsx"),
+			/ℹ pass 0\nℹ fail 1[\s\S]*one at a time: no concurrency/,
+		);
 	});
 });
 
@@ -152,10 +186,11 @@ describe("a component test's failures", { skip: BROWSER_SKIP }, () => {
 		assert.match(failure("crashes a view"), /no such row[\s\S]*failures\.tsx:3\d:/);
 		assert.match(failure("fails to start"), /no address/);
 		const hung = failure("hangs");
-		assert.match(hung, /the case hangs in\s+at .*failures\.tsx:61:/);
+		assert.match(hung, /the case took over 8000 ms: it hangs in\s+at .*failures\.tsx:61:/);
 		assert.match(hung, /and shows: Hello/);
-		assert.match(output, /a new page: its case hung/);
-		assert.match(output, /a new page: it still has pi\.preferences\.store/);
+		assert.match(output, /a new server: its case failed/);
+		assert.match(output, /a new server: it still has pi\.preferences\.store/);
+		assert.match(report, /printed by the page/);
 	});
 });
 

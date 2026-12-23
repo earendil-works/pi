@@ -1,23 +1,22 @@
-// The server of the component case a test's own code in the test process (`<name>.node.ts`) runs for. The case is the
-// call's: code still running after its case ended is refused, and never finds the next case's server.
+// The server of the component case a test's own code in the test process (`<name>.node.ts`) runs for, on that case's lease
+// (`server-lease.ts`). The case is the call's: code still running after its case ended is refused, and never finds the
+// next case's server.
 
 import { AsyncLocalStorage } from "node:async_hooks";
+import type { ServerLease } from "../server-lease.ts";
 import type { TestServer } from "../test-server.ts";
 
-/** A case as its calls into the test process carry it. */
-export type CaseScope = { readonly name: string; readonly server: TestServer; ended: boolean };
+const LEASES = new AsyncLocalStorage<ServerLease>();
 
-const SCOPES = new AsyncLocalStorage<CaseScope>();
-
-/** Runs `call` as a call of the case `scope`. */
-export function inCase<T>(scope: CaseScope, call: () => Promise<T>): Promise<T> {
-	return SCOPES.run(scope, call);
+/** Runs `call` as a call of the case whose lease is `lease`. */
+export function inCase<T>(lease: ServerLease, call: () => Promise<T>): Promise<T> {
+	return LEASES.run(lease, call);
 }
 
 /** The server of the case whose page called this. */
 export function caseServer(): TestServer {
-	const scope = SCOPES.getStore();
-	if (scope === undefined) throw new Error("caseServer: no call of a component test's page");
-	if (scope.ended) throw new Error(`caseServer: the case "${scope.name}" has ended`);
-	return scope.server;
+	const lease = LEASES.getStore();
+	if (lease === undefined) throw new Error("caseServer: no call of a component test's page");
+	lease.check("caseServer");
+	return lease.server;
 }

@@ -1,12 +1,12 @@
-// A case given up while its file loads in a new page takes nothing of that from the cases after it
-// (`test/component-tests.test.ts`): the file loads for seconds here, the second case's limit ends in the middle.
+// A case's limit counts its own code alone (`test/component-tests.test.ts`): this file takes seconds to load, in each
+// case's page, and the limits are shorter.
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import "@earendil-works/pi-roam/v1/testing/component";
 
-await new Promise((resolve) => setTimeout(resolve, 4000));
+await new Promise((resolve) => setTimeout(resolve, 1500));
 
-it("red takes the page with it", () => assert.fail("the next case needs a new page"));
-it("red given up as its file loads", { timeout: 3500 }, () => new Promise(() => {}));
+it("red with a new server for the next", () => assert.fail("no more here"));
+it("green within its limit, its page opening for longer", { timeout: 1000 }, () => {});
+it("red over its limit", { timeout: 1000 }, () => new Promise(() => {}));
 it("green after it", () => {});
-it("red after it", () => assert.fail("after it"));

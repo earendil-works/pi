@@ -281,6 +281,25 @@ describe("a page test's kept server", { skip: BROWSER_SKIP }, () => {
 			assert.equal(await listens(first.server.port), false);
 		});
 
+	it("refuses what the case before kept of it, by that case's name", async () => {
+		const first = await opened();
+		const { server } = first;
+		const { host, port } = server;
+		const things = await thingsStore(host, context);
+		await first.close(context);
+		// The case's own teardown may still read it.
+		assert.deepEqual(server.errors, []);
+
+		const second = await opened();
+		assert.equal(second.server.port, port, "the same server");
+		const ended = /the case "refuses what the case before kept of it, by that case's name" has ended/;
+		assert.throws(() => server.errors, ended);
+		await assert.rejects(async () => server.apply(context), ended);
+		await assert.rejects(async () => host.root(async () => {}, context), ended);
+		await assert.rejects(things.persons(context));
+		assert.equal((await (await thingsStore(second.server.host, context)).persons(context)).length > 0, true);
+	});
+
 	it("serves no case with plugins of its own, plugins keeping state, or a reason for its own server", async () => {
 		for (const options of [
 			{ ownServer: "this case's" },

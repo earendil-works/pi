@@ -10,23 +10,25 @@
 // case failed, and one whose plugins are a case's own copies. State only the server's memory has is not seen: a test
 // plugin whose server facet keeps some says so (`// roam-test: keeps state (<what>)` in its `server.ts`, or `keeps state
 // by thing (<what>)`, which goes with the case's things; `test/kept-servers.test.ts` holds it to that), a case that leaves
-// some otherwise asks for a server of its own (`openPage`'s `ownServer`).
+// some otherwise asks for a server of its own (`openPage`'s `ownServer`). A case has the server on a lease
+// (`server-lease.ts`), so its code still running refuses once the next case has it. A component test's server is handed
+// from case to case by the same rule (`in-page/stage.ts`).
 //
 // `PI_ROAM_KEPT_SERVERS=off` gives every page test a server of its own (is a failure a leak?); `log` prints for each
 // page which server it got and why one wasn't kept.
 
 import { AsyncLocalStorage } from "node:async_hooks";
 import { existsSync, readFileSync } from "node:fs";
-import { basename, join } from "node:path";
+import { basename, join, resolve, sep } from "node:path";
 import { after, afterEach, type TestContext } from "node:test";
 import { BACKGROUND_CONTEXT, type Context } from "@earendil-works/chord/context";
-import type { Host, PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { inOneDirectory } from "../../../files.ts";
-import { INSTALLED } from "../../../install.ts";
+import { INSTALLED, ROOT } from "../../../install.ts";
 import { Baseline } from "./baseline.ts";
 import { type Browser, renewed } from "./browser.ts";
-import { isTestFile } from "./case-waits.ts";
+import { caseName, isTestFile } from "./case-waits.ts";
 import { checkoutPlugins } from "./checkout.ts";
+import { ServerLease } from "./server-lease.ts";
 import { type TestServer, type TestServerOptions, testServer } from "./test-server.ts";
 import { warmWorkers } from "./worker-cache.ts";
 
@@ -50,8 +52,11 @@ export type LeasedServer = {
 	release(page: Browser | undefined, context: Context): Promise<void>;
 };
 
+/** Whether the run asked for a server for each case. */
+export const SERVERS_ALONE = process.env.PI_ROAM_KEPT_SERVERS === "off";
+
 /** Whether cases share servers: only a test file's, whose end closes them. */
-const KEEPS = isTestFile() && process.env.PI_ROAM_KEPT_SERVERS !== "off";
+const KEEPS = isTestFile() && !SERVERS_ALONE;
 
 /** How many servers wait for a case at most: a file going back and forth between two sets of plugins keeps both. */
 const MOST = 2;
@@ -125,16 +130,29 @@ async function own(options: PageServerOptions, context: Context): Promise<Leased
  * `KEEPS_STATE`; a built-in's memory follows its rows).
  */
 function oneCaseOnly(options: PageServerOptions): string | undefined {
-	if (!checkoutPlugins(options)) return "its plugins are the case's";
-	const keeping = options.plugins?.find((dir) => {
-		const facet = join(dir, "server.ts");
-		return existsSync(facet) && KEEPS_STATE.test(readFileSync(facet, "utf8"));
-	});
+	return checkoutPlugins(options) ? keepsState(options.plugins ?? []) : "its plugins are the case's";
+}
+
+/**
+ * Which of the test plugins `dirs` may keep what a case did in its server's memory; none: a server of theirs serves the
+ * next case too. One of the checkout's says so in its `server.ts` (`test/kept-servers.test.ts` holds it to that); of
+ * another's with a server facet only its author knows, who says `// roam-test: keeps no state` there.
+ */
+export function keepsState(dirs: readonly string[]): string | undefined {
+	const keeping = dirs
+		.map((dir) => resolve(dir))
+		.find((dir) => {
+			const facet = ["server.ts", "server.js"].map((name) => join(dir, name)).find((path) => existsSync(path));
+			if (facet === undefined) return false;
+			const source = readFileSync(facet, "utf8");
+			return dir.startsWith(`${ROOT}${sep}`) ? KEEPS_STATE.test(source) : !KEEPS_NONE.test(source);
+		});
 	return keeping === undefined ? undefined : `${basename(keeping)} keeps state`;
 }
 
 /** The line of a test plugin's server facet that keeps what a case did in memory ("by thing" goes with the thing). */
 const KEEPS_STATE = /^\/\/ roam-test: keeps state \(/m;
+const KEEPS_NONE = /^\/\/ roam-test: keeps no state\b/m;
 
 /** A server the process keeps for the next page test, with the baseline it is held against. */
 class KeptServer {
@@ -143,6 +161,8 @@ class KeptServer {
 	readonly #baseline: Baseline;
 	/** Why it can't serve another case: what the case did, or how it ended. */
 	#spent: string | undefined;
+	/** The last case's. */
+	#lease: ServerLease | undefined;
 	/** What the last case left being taken back, answering its browser context's next page. */
 	#next: Promise<Browser | undefined> = Promise.resolve(undefined);
 
@@ -158,40 +178,22 @@ class KeptServer {
 		return new KeptServer(key, server, await Baseline.of(server, context));
 	}
 
-	/** Its server for one case: what would leave another server than the baseline's marks it as spent. */
+	/** Its server for one case (`ServerLease`), and for the case after that once `clean` says so. */
 	lease(page: Browser | undefined): LeasedServer {
 		const base = this.#server;
-		const clients: Host<PiRoamPrincipal>[] = [];
-		const spending =
-			<A extends unknown[], R>(why: string, call: (...args: A) => R) =>
-			(...args: A): R => {
-				this.#spent ??= why;
-				return call(...args);
-			};
+		const lease = new ServerLease(base, caseName());
+		this.#lease = lease;
 		return {
-			server: {
-				...base,
-				client: async (...args) => {
-					const client = await base.client(...args);
-					clients.push(client);
-					return client;
-				},
-				// It signs in whoever holds it until the server stops.
-				token: spending("it gave out a token", base.token),
-				apply: spending("it applied", base.apply),
-				restart: spending("it restarted", base.restart),
-				stop: spending("it was stopped", base.stop),
-				close: spending("it was closed", base.close),
-			},
+			server: lease.server,
 			page,
 			release: async (used, context) => {
 				try {
-					for (const client of clients.splice(0)) await client.close(context);
+					await lease.closeClients(context);
 				} catch (error) {
 					await this.close(used, context);
 					throw error;
 				}
-				if (used === undefined || this.#spent !== undefined) return this.close(used, context);
+				if (used === undefined || this.#why() !== undefined) return this.close(used, context);
 				// The page's own close is the case's, its failure too; the rest goes on beside what follows the case, outside
 				// it (its end would end its waits).
 				let next: Browser | undefined;
@@ -217,18 +219,24 @@ class KeptServer {
 		let page: Browser | undefined;
 		try {
 			page = await this.#next;
+			// The case's own hooks may read the server until here (its errors); the next case has it from here on.
+			this.#lease?.end();
 			const left = await this.#baseline.left();
 			if (left.length > 0) this.#spent ??= `it still has ${left.join(", ")}`;
 		} catch (error) {
 			this.#spent ??= `taking back what the case left failed: ${String(error)}`;
 		}
-		if (this.#spent !== undefined) {
+		if (this.#why() !== undefined) {
 			await this.close(undefined, BACKGROUND_CONTEXT);
 			return undefined;
 		}
 		// The case's from here on: its release takes it back.
 		this.#next = Promise.resolve(undefined);
 		return this.lease(page);
+	}
+
+	#why(): string | undefined {
+		return this.#spent ?? this.#lease?.spent;
 	}
 
 	/** Lets it serve no other case. */
@@ -238,7 +246,8 @@ class KeptServer {
 
 	/** Closes `page` (the case's) and the page made for the next case, if one was, then the server. */
 	async close(page: Browser | undefined, context: Context): Promise<void> {
-		if (this.#spent !== undefined) note(`a server is not kept: ${this.#spent}`);
+		const why = this.#why();
+		if (why !== undefined) note(`a server is not kept: ${why}`);
 		kept.delete(this);
 		const at = idle.indexOf(this);
 		if (at !== -1) idle.splice(at, 1);

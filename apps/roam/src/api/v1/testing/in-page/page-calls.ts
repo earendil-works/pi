@@ -22,7 +22,7 @@ export type HeldCall = {
 	refuse(error: unknown): void;
 };
 
-/** What the page called, and the calls held back (see the file's head). */
+/** What the page called, and the calls held back (see the file's head); one held or refused that never came fails the case. */
 export type PageCalls = {
 	/** Every call the page made, in order. */
 	readonly log: readonly PageCall[];
@@ -33,13 +33,18 @@ export type PageCalls = {
 };
 
 type Waiting = {
+	/** Contract and method. */
 	readonly key: string;
+	readonly how: "hold" | "refuse";
 	readonly made: PromiseWithResolvers<PageCall>;
 	readonly go: PromiseWithResolvers<void>;
 };
 
-/** Records and controls the calls of every reference `host` hands the page, from now on. */
-export function callsOf(host: Host<PiRoamPrincipal>): PageCalls {
+/**
+ * Records and controls the calls of every reference `host` hands the page, from now on; `checkUsed` throws for one held
+ * or refused that the page never made.
+ */
+export function callsOf(host: Host<PiRoamPrincipal>): { readonly calls: PageCalls; checkUsed(): void } {
 	const log: PageCall[] = [];
 	const waiting: Waiting[] = [];
 	const watched = (Type: { readonly name: string }, params: unknown, reference: object): object => {
@@ -72,22 +77,31 @@ export function callsOf(host: Host<PiRoamPrincipal>): PageCalls {
 		hold: (...args: Parameters<typeof hold>) => watched(args[0], args[1], hold(...args)),
 		get: async (...args: Parameters<typeof get>) => watched(args[0], args[1], await get(...args)),
 	});
-	const next = (Type: { readonly name: string }, method: string): Waiting => {
+	const next = (how: Waiting["how"], Type: { readonly name: string }, method: string): Waiting => {
 		const held = {
 			key: `${Type.name} ${method}`,
+			how,
 			made: Promise.withResolvers<PageCall>(),
 			go: Promise.withResolvers<void>(),
 		};
+		// Refused before the page calls: the call it fails is who handles that.
+		held.go.promise.catch(() => {});
 		waiting.push(held);
 		return held;
 	};
 	return {
-		log,
-		hold: (Type, method) => {
-			const { made, go } = next(Type, method);
-			return { made: made.promise, release: () => go.resolve(), refuse: (error) => go.reject(error) };
+		calls: {
+			log,
+			hold: (Type, method) => {
+				const { made, go } = next("hold", Type, method);
+				return { made: made.promise, release: () => go.resolve(), refuse: (error) => go.reject(error) };
+			},
+			refuse: (Type, method, error) => next("refuse", Type, method).go.reject(error),
 		},
-		refuse: (Type, method, error) => next(Type, method).go.reject(error),
+		checkUsed: () => {
+			const [never] = waiting;
+			if (never !== undefined) throw new Error(`calls.${never.how}: the page never called ${never.key}`);
+		},
 	};
 }
 
