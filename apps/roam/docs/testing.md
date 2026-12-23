@@ -1086,10 +1086,9 @@ await browser.click("[data-pane-close]");
   `plugins/markdown-documents/test/worker.test.ts` (scripts through `testHarness`); end to end with an edit and an apply
   `plugins/backup/test/e2e.test.ts` ("is kept through a reload of the plugin while the owner holds it").
 - A facet alone: `plugins/runner/test/worker.test.ts` (`testPlugin`, mocked timers).
-- Component tests: `plugins/coding/test/rail-foot.component.test.tsx` (a built-in's real facets, history moves, a sheet).
+- Component tests: `plugins/coding/test/rail-foot.component.test.tsx` (a built-in's real facets, history moves, a sheet),
+  `plugins/markdown-documents/test/comments.component.test.tsx` (a shared text others edit, calls held and refused).
 - Page stand-ins:
-  `plugins/markdown-documents/test/document-view.stand-ins.test.tsx` (a kind's stand-in over a shared text's owner, a
-  stored edit mode),
   `plugins/sessions/test/session-mark.stand-ins.test.tsx` (a Selection and a level, a mark set live),
   `docs/recipes/rc-counter/test/counter-view.test.tsx` (the page host drawing a kind's view at its address),
   `test/page-stand-ins.test.tsx` (every seed and setter).
