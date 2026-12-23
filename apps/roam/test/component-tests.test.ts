@@ -86,6 +86,7 @@ const SHOWN: Readonly<Record<string, readonly [what: string, printed: readonly R
 			/taken (\d+)[\s\S]*next \1\b/,
 			/a new server: it gave out a token/,
 			/a new server: its case's code was still at work on it/,
+			/a new server: its case has a device policy/,
 		],
 	],
 	"misreported.tsx": ["is no pass where its page answers for another case, or for none", [/the page ran .* for /]],
