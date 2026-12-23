@@ -113,6 +113,7 @@ describe("Radius OAuth", () => {
 						device_code: "device-code",
 						user_code: "ABCD-1234",
 						verification_uri: "https://radius-ui.example/pair",
+						verification_uri_complete: "https://radius-ui.example/pair?code=ABCD-1234",
 						expires_in: 600,
 						interval: 5,
 					});
@@ -146,6 +147,7 @@ describe("Radius OAuth", () => {
 				type: "device_code",
 				userCode: "ABCD-1234",
 				verificationUri: "https://radius-ui.example/pair",
+				verificationUriComplete: "https://radius-ui.example/pair?code=ABCD-1234",
 				intervalSeconds: 5,
 				expiresInSeconds: 600,
 			},

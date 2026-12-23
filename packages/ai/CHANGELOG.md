@@ -5,6 +5,7 @@
 ### Added
 
 - Added `@earendil-works/pi-ai/providers/preferred` with `PREFERRED_PROVIDER_IDS`, `isPreferredProvider()` and `compareProviders()` to show preferred providers first, then the rest by name, without loading the model catalog.
+- Added optional `verificationUriComplete` to the `device_code` login event (`AuthEvent`): the verification address with the code filled in, for a link or a QR code. The Radius login sets it
 
 ## [1.11.0] - 2026-12-21
 

@@ -150,6 +150,8 @@ export type AuthEvent =
 			type: "device_code";
 			userCode: string;
 			verificationUri: string;
+			/** `verificationUri` with the code filled in, for a link or a QR code, when the provider names one. */
+			verificationUriComplete?: string;
 			/** Offer best-effort browser opening on user confirmation. Defaults to true; clients may ignore it. */
 			openBrowserOnConfirm?: boolean;
 			/** Offer copying of userCode on user confirmation, replacing the clipboard. Defaults to true. */

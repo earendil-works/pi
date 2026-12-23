@@ -51,6 +51,7 @@ type DeviceAuthorizationResponse = {
 	device_code: string;
 	user_code: string;
 	verification_uri: string;
+	verification_uri_complete?: string;
 	expires_in: number;
 	interval?: number;
 };
@@ -264,10 +265,13 @@ async function requestDeviceAuthorization(
 		throw new Error("Untrusted verification_uri in Radius OAuth device authorization response");
 	}
 
+	const verificationUriComplete = trustedHttpUrl(data.verification_uri_complete);
+
 	return {
 		device_code: data.device_code,
 		user_code: data.user_code,
 		verification_uri: verificationUri,
+		...(verificationUriComplete === null ? {} : { verification_uri_complete: verificationUriComplete }),
 		expires_in: data.expires_in,
 		interval: data.interval,
 	};
@@ -283,6 +287,9 @@ async function loginWithDeviceCode(
 		type: "device_code",
 		userCode: device.user_code,
 		verificationUri: device.verification_uri,
+		...(device.verification_uri_complete === undefined
+			? {}
+			: { verificationUriComplete: device.verification_uri_complete }),
 		intervalSeconds: device.interval,
 		expiresInSeconds: device.expires_in,
 	});
