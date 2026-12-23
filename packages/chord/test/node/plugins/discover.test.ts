@@ -22,7 +22,7 @@ import {
 	type PluginRoot,
 	samePlugin,
 } from "../../../src/node/plugins/discover.ts";
-import { discoverPlugins } from "../../../src/node/plugins/index.ts";
+import { discoverPlugins, packageHashOf } from "../../../src/node/plugins/index.ts";
 import { KINDS, tempRoot, writeFiles, writePlugin } from "./support.ts";
 
 /** The calls that find no descriptor (EMFILE), as `"<call> <path>"`. */
@@ -167,6 +167,23 @@ describe("discovery: a repository of one plugin", () => {
 			["suite/loose", suite, suite, []],
 			["suite/packages/polls", join(suite, "packages", "polls"), suite, ["zod"]],
 			["suite/packages/stats", suite, suite, []],
+		]);
+	});
+
+	it("packageHashOf the bytes on disk is the package's hash: its own package.json, with its install top's beside", async () => {
+		const root = await tempRoot();
+		await writeFiles(join(root, "suite"), {
+			"package.json": JSON.stringify({ workspaces: ["polls"], chord: { plugins: ["polls", "loose"] } }),
+			"polls/package.json": JSON.stringify({ dependencies: { zod: "3.0.0" } }),
+			"polls/server.ts": "",
+			"loose/server.ts": "",
+		});
+		const { plugins } = await discoverPlugins([root], { kinds: KINDS }, context);
+		const suite = join(await realpath(root), "suite");
+		const bytes = (dir: string) => readFileSync(join(dir, "package.json"));
+		expect(plugins.map(({ package: own }) => own?.hash)).toEqual([
+			packageHashOf(bytes(suite), undefined),
+			packageHashOf(bytes(join(suite, "polls")), bytes(suite)),
 		]);
 	});
 });

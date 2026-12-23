@@ -14,6 +14,7 @@ import { createHost, defineFacet } from "../../../src/host/index.ts";
 import type { ChordHost } from "../../../src/host/internal.ts";
 import {
 	buildFacet,
+	buildFailure,
 	createPluginRuntime,
 	discoverPlugins,
 	PluginError,
@@ -60,12 +61,14 @@ describe("loading and reloading with complete sets", () => {
 		await plugin(root, "throws", "", 'throw new Error("at import");');
 		const runtime = createPluginRuntime();
 		const host = createHost({ onError: () => {} });
-		const report = await runtime.load(
-			host,
-			{ kind: "worker", core: [], scripts: await shipped(root), modules: HOST_PACKAGES },
-			context,
-		);
+		const scripts = await shipped(root);
+		const report = await runtime.load(host, { kind: "worker", core: [], scripts, modules: HOST_PACKAGES }, context);
 		expect(report.failed.map(({ plugin }) => plugin).sort()).toEqual(["broken", "throws"]);
+		// A failed build is reported with `buildFailure`'s message, which an app that never loads it shows too.
+		const broken = scripts.find(({ plugin }) => plugin.name === "broken")!.built;
+		expect(broken.kind === "failed" && buildFailure(broken).message).toBe(
+			(report.failed.find(({ plugin }) => plugin === "broken")?.error as Error).message,
+		);
 		expect(await label(host, "a")).toBe("a1");
 		await host.close(context);
 	});

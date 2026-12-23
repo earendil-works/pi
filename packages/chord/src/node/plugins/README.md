@@ -75,7 +75,8 @@ await plugins.applyOnly((name) => name === "ssh", [plugins.step("server", server
   (`pathOwners`: the watcher's maps, the copy rules). `mergeRootListings` merges the roots' listings (each with its
   root's stack), as the plugins component does with its own. Each `Plugin` records its `root`, its `repo`, whether that
   root is `required` and its `package` (`dir`, `top`, `dependencies`, `external`, and `hash`: of the bytes an install
-  reads, its own with its install top's when that is another `package.json`).
+  reads, its own with its install top's when that is another `package.json`; `packageHashOf(own, top)` hashes bytes an
+  app read the same way).
 - `buildFacet(plugin, kind, { hostPackages, platform, api?, plugins?, publicPath?, hostExports? }, ctx)`: one esbuild
   build from cold.
   Inlined: the plugin's own files, every other file of its root it imports by relative path (another plugin's, a
@@ -176,7 +177,8 @@ await plugins.applyOnly((name) => name === "ssh", [plugins.step("server", server
   Per host it keeps each plugin's loaded facet; `load(host, { kind, core, scripts, modules }, ctx)` evaluates the
   complete set `scripts` (`PluginScript`: `{ plugin, built }`, plain data) with `modules` (the host packages, this
   process's instances, kept for the host's reloads) and calls `host.load([...core, ...facets])`; a plugin whose build
-  or evaluation fails is left out, reported in the report's `failed` beside the host's own; when a required one is
+  or evaluation fails is left out, reported in the report's `failed` beside the host's own (a failed build as
+  `buildFailure(built)`, which an app shows for a build no host loaded); when a required one is
   among them (its shipped `Plugin.required`: the app's choice, else its root's), `load` rejects with a `PluginError`
   (`required`, `failed`) after the host's load settled.
   `reload(host, scripts, ctx)`, one after another per host, passes the complete set: core facets and unchanged plugins
@@ -270,7 +272,8 @@ await plugins.applyOnly((name) => name === "ssh", [plugins.step("server", server
     are latched dirty, not a copy that won a name meanwhile, as is every running facet whose build bundled a package
     from that top), `acceptInstall(accept, ctx)` (the same credit without npm: installs someone else ran, such as an
     author's own `npm install` in their folder; one discovery, `accept` judging each install top a plugin of it asks an
-    install for, with all its sharers as read, excluded ones too; one verify after),
+    install for, with all its sharers as read, excluded ones too; one verify after; the caller's abort or the close
+    ends it while a judge runs, no judge starting after it, the tops credited before it staying credited),
     `installPlugin(source, root, ctx)` (`root` one of the roots; marks `set`), `close()` (the watcher stops).
 - **The marks** (`watcher.ts`, `running-records.ts`, `base-records.ts`, on Chord's file watcher `../files/`; decision
   "One file watcher: changed is what differs from what runs"): computed by comparing disk with what runs, never latched

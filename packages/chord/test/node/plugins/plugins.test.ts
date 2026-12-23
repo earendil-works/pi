@@ -2304,6 +2304,48 @@ describe("installs made outside the component (acceptInstall)", () => {
 		});
 		plugins.close();
 	});
+
+	it("a caller's abort while judging one top never starts the next judge", async () => {
+		const root = await tempRoot();
+		const names = ["one", "two", "three"];
+		for (const name of names)
+			await writeFiles(join(root, name), { "package.json": "{}", "server.ts": "export default { setup() {} };" });
+		const plugins = createPlugins(
+			{ roots: [root], kinds: kindsOf(HOST_PACKAGES), install: FAILING_NPM, onError: () => {} },
+			context,
+		);
+		try {
+			await settleFileEvents();
+			await plugins.build([], context);
+			for (const name of names) await writeFile(join(root, name, "package.json"), '{"version":"2.0.0"}');
+			await waitFor(() => expect(plugins.state.value.install).toHaveLength(3));
+			await settleFileEvents();
+			const controller = new AbortController();
+			const second = Promise.withResolvers<void>();
+			const resume = Promise.withResolvers<boolean>();
+			const asked: string[] = [];
+			const accepting = plugins.acceptInstall(
+				async (_top, sharers) => {
+					asked.push(sharers[0]!.name);
+					if (asked.length === 1) return true;
+					second.resolve();
+					return resume.promise;
+				},
+				withAbortSignal(controller.signal, context),
+			);
+			await second.promise;
+			controller.abort(new Error("left"));
+			await expect(accepting).rejects.toThrow("left");
+			resume.resolve(true);
+			// The first top's credit was committed before the abort: it stays.
+			await waitFor(() =>
+				expect(plugins.state.value.install).toEqual(names.filter((name) => name !== asked[0]).sort()),
+			);
+			expect(asked).toHaveLength(2);
+		} finally {
+			plugins.close();
+		}
+	});
 });
 
 /** A rollout step for browser builds that ships nothing: an apply's pages. */
