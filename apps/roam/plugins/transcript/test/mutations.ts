@@ -639,7 +639,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "const slots = props.slots ?? ALL_SLOTS;",
 		replace:
 			'const slots = props.slots ?? (props.where.session === undefined ? ["footer", "suggestions"] : ALL_SLOTS);',
-		tests: [`${T}/test/composer-buttons.stand-ins.test.tsx`],
+		tests: [`${T}/test/composer-buttons.component.test.tsx`],
 		fails: '[data-composer-field] [data-probe-button="voice"]',
 	},
 	{
