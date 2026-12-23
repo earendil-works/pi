@@ -33,6 +33,31 @@ export async function reportPageErrors(
 	await client.root(async (ctx) => (await ctx.get(PageErrors, {})).report(report, ctx), context);
 }
 
+/** Reports one uncaught error of `message` at `frame`, hit `count` times, as `who`'s page `page` does. */
+export async function reportPageError(
+	server: TestServer,
+	who: PagePerson,
+	{
+		page,
+		message,
+		frame,
+		count,
+	}: {
+		readonly page: string;
+		readonly message: string;
+		readonly frame: PageFrame;
+		readonly count: number;
+	},
+	context: Context,
+): Promise<void> {
+	const client = await server.client(who, context);
+	const errors = [{ kind: "uncaught" as const, message, frames: [frame], components: [], count }];
+	await client.root(
+		async (ctx) => (await ctx.get(PageErrors, {})).report({ page, errors, counts: [], dropped: 0 }, ctx),
+		context,
+	);
+}
+
 /**
  * A frame in plugin `plugin`'s web script as the server publishes it now (its own file), at the first place its text
  * holds `needle`, as a browser names it (its URL, line and column from 1).

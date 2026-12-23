@@ -20,6 +20,7 @@ import {
 import {
 	type ComponentProps,
 	type ComponentType,
+	Fragment,
 	type KeyboardEvent,
 	type ReactNode,
 	type RefObject,
@@ -30,6 +31,12 @@ import {
 import { ErrorLine } from "./error-line.tsx";
 import { page } from "./page-messages.ts";
 import styles from "./row-sheet.module.css";
+
+/**
+ * The keyboard handling of a phone drawer with fields; none on Android (ERNDL-1987, until Base UI 1.10): the page resizes
+ * with the keyboard there, which the provider misses, so it refocused a held field and closed its Paste menu.
+ */
+export const DrawerKeyboard = /Android/.test(navigator.userAgent) ? Fragment : Drawer.VirtualKeyboardProvider;
 
 /** Test and probe hooks a sheet carries. */
 export type Data = Readonly<Record<`data-${string}`, string>>;
@@ -126,7 +133,7 @@ export function BottomDrawer({
 	}) {
 	return (
 		<Drawer.Root onOpenChange={onOpenChange} open>
-			<Drawer.VirtualKeyboardProvider>
+			<DrawerKeyboard>
 				<Drawer.Portal>
 					<Drawer.Backdrop />
 					<Drawer.Viewport className={styles.viewport}>
@@ -136,7 +143,7 @@ export function BottomDrawer({
 						</Drawer.Popup>
 					</Drawer.Viewport>
 				</Drawer.Portal>
-			</Drawer.VirtualKeyboardProvider>
+			</DrawerKeyboard>
 		</Drawer.Root>
 	);
 }

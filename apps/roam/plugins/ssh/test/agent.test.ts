@@ -24,7 +24,7 @@ let paths: AgentPaths;
 
 beforeEach(async () => {
 	dataDir = await mkdtemp(join(tmpdir(), "pi-roam-ssh-agent-"));
-	paths = agentPaths(dataDir);
+	paths = await agentPaths(dataDir);
 });
 
 afterEach(async () => {

@@ -33,12 +33,11 @@ type World = {
  * The page of a guest of the session alone (its Admin there: who may hide sees what is hidden), with no role in the
  * project; or of an Editor of the project (`let in`).
  */
-function opened(reader: "guest" | "let in", expectErrors?: string): Promise<World> {
+function opened(reader: "guest" | "let in"): Promise<World> {
 	return worldPage(
 		{
 			as: "outsider",
 			builtIns: ["things", "transcript", "preferences"],
-			...(expectErrors === undefined ? {} : { expectErrors }),
 		},
 		async ({ pi, place, thing, role, things }) => {
 			const project = await place("p3", pi, Project, { folder: await homeFolder("p3") });
@@ -105,16 +104,12 @@ describe("the open card", () => {
 	});
 
 	// Astra, milestone 3: a failure at home fell through to the session as though refused.
-	for (const [what, fail, expectErrors] of [
-		["its place's hold", ({ page }: World) => page.calls.refuseHolds(ThingPlace, "test hold down"), undefined],
-		[
-			"its home's Locate",
-			({ page, project }: World) => failLocateAt(page, project),
-			"a hold the test breaks is reported",
-		],
+	for (const [what, fail] of [
+		["its place's hold", ({ page }: World) => page.calls.refuseHolds(ThingPlace, "test hold down")],
+		["its home's Locate", ({ page, project }: World) => failLocateAt(page, project)],
 	] as const) {
 		it(`says ${what} failing in its words, never the session's card`, async () => {
-			const world = await opened("let in", expectErrors);
+			const world = await opened("let in");
 			fail(world);
 			world.page.render(<Result call={call(world, false)} inline={false} />);
 			assert.match((await present("[data-error-line]")).textContent ?? "", /test hold down/);
@@ -123,6 +118,9 @@ describe("the open card", () => {
 		});
 	}
 });
+
+/** The name of what `refuseHolds` throws: the page's own report of it fails no case, any other does. */
+const REFUSED_HOLD = "TestRefusedHold";
 
 /**
  * Fails `page`'s holds of `Locate` at `workspace` only ("test hold down"). `page.calls.refuseHolds` refuses
@@ -134,7 +132,8 @@ function failLocateAt(page: ComponentPage, workspace: WorkspaceId): void {
 	Object.assign(page.host, {
 		hold: (...args: Parameters<typeof hold>) => {
 			const params = args[1] as { readonly workspace?: string };
-			if (args[0].name === Locate.name && params.workspace === workspace) throw new Error("test hold down");
+			if (args[0].name === Locate.name && params.workspace === workspace)
+				throw Object.assign(new Error("test hold down"), { name: REFUSED_HOLD });
 			return hold(...args);
 		},
 	});

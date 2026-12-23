@@ -161,13 +161,44 @@ pub fn remove_address(folder: &Path, id: &str) {
     let _ = fs::remove_file(folder.join(format!("{id}.bind")));
 }
 
+/// The temporary folder the runtime folder is in, whose socket paths take at most `longest` more bytes: `TMPDIR`'s
+/// when they fit a socket address; on macOS, where `TMPDIR` may name a long folder (a Nix shell's), else the per-user
+/// temporary folder, short and private whatever the environment says. Pi Roam's own sockets follow the same rule
+/// (its plugins' `socketFolder`). Elsewhere `TMPDIR`'s also when too long: `check_address` then refuses naming the path.
+pub fn temp_folder(longest: usize) -> PathBuf {
+    fitting(PathBuf::from(crate::sys::tmpdir()), longest, short_temp)
+}
+
+/// `usual` when paths `longest` bytes below it fit a socket address, else `short()`'s folder (`usual` without one).
+fn fitting(usual: PathBuf, longest: usize, short: impl FnOnce() -> Option<PathBuf>) -> PathBuf {
+    if usual.as_os_str().len() + longest < address_limit() {
+        return usual;
+    }
+    short().unwrap_or(usual)
+}
+
+#[cfg(target_os = "macos")]
+fn short_temp() -> Option<PathBuf> {
+    crate::sys::user_temp().map(PathBuf::from)
+}
+
+#[cfg(not(target_os = "macos"))]
+fn short_temp() -> Option<PathBuf> {
+    None
+}
+
+/// The size of a socket address's path (`sun_path`), its terminating NUL included.
+fn address_limit() -> usize {
+    // SAFETY: an all-zero sockaddr_un is valid; only the size of its path field is read.
+    unsafe { std::mem::zeroed::<libc::sockaddr_un>() }
+        .sun_path
+        .len()
+}
+
 /// `ENAMETOOLONG` when the holder's socket path does not fit a socket address (`sun_path` with its terminating NUL).
 pub fn check_address(folder: &Path, id: &str) -> Result<(), Failure> {
     let path = socket(folder, id);
-    // SAFETY: an all-zero sockaddr_un is valid; only the size of its path field is read.
-    let limit = unsafe { std::mem::zeroed::<libc::sockaddr_un>() }
-        .sun_path
-        .len();
+    let limit = address_limit();
     if path.as_os_str().len() >= limit {
         let display = path.to_string_lossy();
         return Err(Failure::new(
@@ -263,4 +294,45 @@ fn peer_uid(stream: &UnixStream) -> io::Result<u32> {
         return Err(io::Error::last_os_error());
     }
     Ok(user)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_runtime_folder_stays_in_a_temporary_folder_whose_paths_fit() {
+        let short = || Some(PathBuf::from("/short"));
+        let usual = PathBuf::from("/var/folders/ab/cdefghijklmnopqrstuvwxyz0123/T");
+        assert_eq!(fitting(usual.clone(), 40, short), usual);
+        // A Nix shell's TMPDIR: the holders' paths would not fit, so they go to the short folder.
+        let long = PathBuf::from(format!("{}/nix-shell.AbCdEf", usual.display()));
+        let longest = address_limit() - long.as_os_str().len();
+        assert_eq!(
+            fitting(long.clone(), longest, short),
+            PathBuf::from("/short")
+        );
+        assert_eq!(
+            fitting(long.clone(), longest - 1, short),
+            long,
+            "one byte less fits"
+        );
+        assert_eq!(
+            fitting(long.clone(), longest, || None),
+            long,
+            "no short folder: the usual one"
+        );
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_per_user_temporary_folder_is_a_short_private_path() {
+        let folder = crate::sys::user_temp().expect("macOS says its per-user temporary folder");
+        assert!(
+            folder.starts_with('/') && !folder.ends_with('/'),
+            "{folder}"
+        );
+        let metadata = fs::metadata(&folder).unwrap();
+        assert!(is_private(&metadata), "{folder}");
+    }
 }

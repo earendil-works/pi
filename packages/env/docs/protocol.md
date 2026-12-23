@@ -257,18 +257,21 @@ nobody closed exits on its own 24 hours after the end (`ENDED_LIFETIME` in `hold
 ### Where holders live
 
 Each holder has a metadata file in a private runtime folder, `<tmpdir>/pi-env-<user>` (`tmpdir` as in `hello`), and is
-reached through a Unix socket beside it or, on Windows, a named pipe. On Unix `<user>` is the uid and the folder is
-created with mode 0700. It is not `XDG_RUNTIME_DIR`: systemd-logind removes that folder when the user's last
-session ends, as when the only SSH connection drops, and the next connection would not find the holders. The daemon
-refuses (`EACCES`) a runtime folder, or a scope folder in it, that is not a directory owned by the user or that the
-group or others may enter. Each scope has a folder named by the first 12 hex digits of its SHA-256 (short: macOS
-allows socket paths of 103 bytes and its `TMPDIR` takes about 49); the holder checks the scope itself, so a collision
-does not mix scopes. In it, `<id>.sock` is the socket and `<id>.json` the metadata:
-`{ holder, pid, scope, tag, cols, rows, startedAt, exitCode, end }` (`holder` is the holder's pid; `exitCode` and `end`
-are `null` while the program runs). A socket path too long for the system fails the `pty` request with `ENAMETOOLONG`.
-`ptyList` removes the files of holders that are gone (the socket is missing or refuses connections; a holder renames
-its socket into place only once it listens). A holder checks every 5 seconds that its socket and metadata are still in
-place and recreates the folders, the socket and the metadata if a cleaner of temporary files removed them.
+reached through a Unix socket beside it or, on Windows, a named pipe. On macOS, when the holders' socket paths would not
+fit below `tmpdir` (a long `TMPDIR`, such as a Nix shell's), the runtime folder is in the per-user temporary folder
+instead (`confstr(_CS_DARWIN_USER_TEMP_DIR)`, what `TMPDIR` names by default): daemons with different `TMPDIR`s, too
+long or the default, then find the same holders ([paths.md](paths.md), "Short paths for sockets"). On Unix `<user>` is
+the uid and the folder is created with mode 0700. It is not `XDG_RUNTIME_DIR`: systemd-logind removes that folder when
+the user's last session ends, as when the only SSH connection drops, and the next connection would not find the holders.
+The daemon refuses (`EACCES`) a runtime folder, or a scope folder in it, that is not a directory owned by the user or
+that the group or others may enter. Each scope has a folder named by the first 12 hex digits of its SHA-256 (short:
+macOS allows socket paths of 103 bytes and its `TMPDIR` takes about 49); the holder checks the scope itself, so a
+collision does not mix scopes. In it, `<id>.sock` is the socket and `<id>.json` the metadata: `{ holder, pid, scope,
+tag, cols, rows, startedAt, exitCode, end }` (`holder` is the holder's pid; `exitCode` and `end` are `null` while the
+program runs). A socket path too long for the system (elsewhere than macOS) fails the `pty` request with `ENAMETOOLONG`.
+`ptyList` removes the files of holders that are gone (the socket is missing or refuses connections; a holder renames its
+socket into place only once it listens). A holder checks every 5 seconds that its socket and metadata are still in place
+and recreates the folders, the socket and the metadata if a cleaner of temporary files removed them.
 
 The holder accepts connections only from processes of its own user (`SO_PEERCRED`, `getpeereid`).
 

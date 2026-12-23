@@ -1,9 +1,8 @@
 //! Where kept terminals live: the user's private runtime folder, a folder per scope in it, and each holder's metadata
 //! file there (and on Unix its socket, `unix.rs`); the folders are checked before use (`private_folder`).
 
-use super::{PRIVATE, create_folder, is_private, remove_address, user_tag};
+use super::{PRIVATE, create_folder, is_private, remove_address, temp_folder, user_tag};
 use crate::errors::Failure;
-use crate::sys;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -16,11 +15,16 @@ const ID_LENGTH: usize = 12;
 /// not mix scopes.
 const HASH_LENGTH: usize = 12;
 
-/// In the temporary folder (`TMPDIR`; on Windows `TEMP`, which is the user's own), never `XDG_RUNTIME_DIR`:
-/// systemd-logind removes that when the user's last session ends (an SSH connection dropping), and the next connection
-/// would not find the holders.
+/// The longest path a holder binds below the runtime folder: `/<scope hash>/<id>.bind` (its socket's `.sock` is as
+/// long).
+const LONGEST_BELOW: usize = 1 + HASH_LENGTH + 1 + ID_LENGTH + ".bind".len();
+
+/// In the temporary folder (`temp_folder`: `TMPDIR`, or on macOS the per-user one when that is too long; on Windows
+/// `TEMP`, which is the user's own), never `XDG_RUNTIME_DIR`: systemd-logind removes that when the user's last session
+/// ends (an SSH connection dropping), and the next connection would not find the holders.
 fn runtime_folder() -> PathBuf {
-    PathBuf::from(sys::tmpdir()).join(format!("pi-env-{}", user_tag()))
+    let name = format!("pi-env-{}", user_tag());
+    temp_folder(1 + name.len() + LONGEST_BELOW).join(name)
 }
 
 /// The path alone, for the holder's arguments. Check both folders before using them (`scope_folder`).
