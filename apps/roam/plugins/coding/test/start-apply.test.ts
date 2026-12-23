@@ -7,6 +7,7 @@
 // gone when the old code's try answers late (a progress, a failure), a send of words between or not, and its file is
 // let go once that try lands.
 // Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// roam-test: service worker (held files across a live update)
 
 import assert from "node:assert/strict";
 import { cp, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";

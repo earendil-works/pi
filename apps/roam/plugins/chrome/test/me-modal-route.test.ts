@@ -17,6 +17,7 @@
 // stand-ins (`me-modal-route.stand-ins.test.tsx`): the head, the groups and sections, the start, an old preference's
 // piece, the profile's and the preferences' rows, Sign out's one request. Skipped without `PI_ROAM_BROWSER_TESTS=1` and
 // `CHROMIUM_BIN`.
+// roam-test: service worker (signing another browser out)
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

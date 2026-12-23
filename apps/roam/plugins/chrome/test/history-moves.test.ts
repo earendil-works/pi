@@ -12,6 +12,7 @@
 // the sheet is drawn with no frame painted. A browser's back transition (Chrome on Android) may show an entry as it was
 // last painted, a menu or sheet in it; that is accepted, and it plays only on a phone (checked there by hand). Skipped
 // without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// roam-test: service worker (reload and restoration from the browser's back-forward cache)
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

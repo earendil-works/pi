@@ -1,5 +1,6 @@
 // A side entry's plugin goes while the session's area is open: Chat gets the space, the tab can be collected,
 // and the entry comes back in its group even across a resize. Each case applies changes on a server of its own.
+// roam-test: service worker (a plugin removed while its pane is open)
 
 import assert from "node:assert/strict";
 import { rm, writeFile } from "node:fs/promises";

@@ -3,6 +3,7 @@
 // command is gone) and on again; the row is a link apart from the switch, at least 48 px tall on a phone, opening the
 // plugin's view without switching it (Back: the list, the switch still on). Phone and desktop. Skipped without
 // `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// roam-test: service worker (switching off a plugin with its page open)
 
 import assert from "node:assert/strict";
 import { mkdir, writeFile } from "node:fs/promises";

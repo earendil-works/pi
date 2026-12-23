@@ -138,8 +138,35 @@ describe("a page test's kept server", { skip: BROWSER_SKIP }, () => {
 		assert.deepEqual(second.server.errors, []);
 	});
 
+	it("keeps contexts with and without the service worker apart", async () => {
+		const plain = await opened();
+		assert.equal(await plain.browser.evaluate(`"serviceWorker" in navigator`), false, "no service worker by default");
+		await plain.open("/");
+		await drawn(plain);
+		assert.equal(await plain.browser.evaluate(`"serviceWorker" in navigator`), false, "none on the page either");
+		const hint = /roam-test: service worker.*serviceWorker:/;
+		await assert.rejects(plain.browser.wait("navigator.serviceWorker.controller !== null"), hint);
+		await assert.rejects(plain.browser.evaluate("navigator.serviceWorker.ready"), hint);
+		assert.deepEqual(plain.browser.errors, []);
+		await plain.close(context);
+
+		const real = await opened({ serviceWorker: "a registration in a context of its own" });
+		assert.notEqual(real.browser.context, plain.browser.context);
+		await real.open("/");
+		await real.browser.wait("navigator.serviceWorker.controller !== null");
+		assert.deepEqual(real.browser.errors, []);
+		await real.close(context);
+
+		const again = await opened();
+		assert.equal(again.browser.context, plain.browser.context, "the context without a worker");
+		await again.open("/");
+		await drawn(again);
+		assert.equal(await again.browser.evaluate(`"serviceWorker" in navigator`), false, "still no service worker");
+		assert.deepEqual(again.browser.errors, []);
+	});
+
 	it("has a browser context storing nothing, granting nothing, its page a new one", async () => {
-		const first = await opened({ viewport: PHONE, colorScheme: "dark" });
+		const first = await opened({ viewport: PHONE, colorScheme: "dark", serviceWorker: "leave a registration" });
 		const { browser, origin, server } = first;
 		await browser.call("Page.addScriptToEvaluateOnNewDocument", { source: "window.leaked = true;" });
 		await first.open("/");
@@ -175,7 +202,7 @@ describe("a page test's kept server", { skip: BROWSER_SKIP }, () => {
 		assert.equal(await browser.evaluate(permission), "granted");
 		await first.close(context);
 
-		const second = await opened();
+		const second = await opened({ serviceWorker: "check that the registration is gone" });
 		assert.equal(second.server.port, server.port, "the same server");
 		assert.equal(second.browser.context, browserContext, "the same browser context");
 		assert.deepEqual(await cookies(second), []);

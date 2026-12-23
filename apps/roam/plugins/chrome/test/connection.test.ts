@@ -1,5 +1,6 @@
 // The connection to the server (`connection.tsx`) in Chromium. Only the desktop shows the status label, but the
 // accessibility tree gives it at both widths. Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// roam-test: service worker (the offline status with the server gone)
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

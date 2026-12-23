@@ -3,6 +3,7 @@
 // window's width, its UI type in Niphra Sans, the base's font file loaded (Pi Roam's override of the brand's serif UI
 // token, prose left in the serif). In a browser without the Navigation API (`too-old.tsx`) the page says so in its
 // messages and starts nothing. Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// roam-test: service worker (the signed-out page and its fonts)
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

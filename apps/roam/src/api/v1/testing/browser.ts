@@ -116,6 +116,26 @@ async function describeStopped(name: string, stopped: readonly Wait[]): Promise<
 	console.error(`${name}: stopped waiting in the browser for:\n${described.join("\n")}`);
 }
 
+/** Pages `openPage` gave no service worker, so a wait for one fails instead of hanging in `poll`. */
+const withoutWorker = new WeakSet<Browser>();
+
+/** The same hint for a direct read of the registration and for a wait (where `poll` retries a failed read). */
+function checkWorker(browser: Browser, expression: string): void {
+	if (withoutWorker.has(browser) && /\bnavigator\b/.test(expression) && /\bserviceWorker\b/.test(expression))
+		throw new Error(
+			'Browser: no service worker to wait for. Add // roam-test: service worker (<why>) to the file or pass serviceWorker: "<why>" to openPage.',
+		);
+}
+
+/** As in a web view without service workers: the page's own feature check skips registration on each load. */
+export async function withoutServiceWorker(browser: Browser): Promise<void> {
+	await browser.call("Page.addScriptToEvaluateOnNewDocument", {
+		source: "delete Navigator.prototype.serviceWorker",
+		runImmediately: true,
+	});
+	withoutWorker.add(browser);
+}
+
 /** `renewed`'s part inside `Browser`, whose fields it reads. */
 let renew: (browser: Browser, origin: string) => Promise<Browser | undefined>;
 
@@ -347,6 +367,7 @@ export class Browser {
 			readonly exceptionDetails?: { readonly exception?: { readonly description?: string } };
 		};
 		if (answer.exceptionDetails !== undefined) {
+			checkWorker(this, expression);
 			throw new Error(`Browser: ${answer.exceptionDetails.exception?.description ?? expression}`);
 		}
 		return answer.result.value;
@@ -357,6 +378,7 @@ export class Browser {
 	 * page's address, its console and a screenshot.
 	 */
 	async wait(expression: string): Promise<void> {
+		checkWorker(this, expression);
 		await this.#waiting(expression, (signal) =>
 			poll(() => this.evaluate<boolean>(`Boolean(${expression})`), Boolean, signal),
 		);

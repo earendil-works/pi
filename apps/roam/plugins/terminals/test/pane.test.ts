@@ -22,6 +22,7 @@
 // page whose socket reconnected takes nothing back from the person who typed since; the mouse merely moving over a page
 // takes no size, a press does. Screenshots, dark and light, go to `SHOTS`. Skipped without `PI_ROAM_BROWSER_TESTS=1` and
 // `CHROMIUM_BIN`.
+// roam-test: service worker (reconnecting a terminal after a restart or an update)
 
 import assert from "node:assert/strict";
 import { mkdir, symlink, writeFile } from "node:fs/promises";

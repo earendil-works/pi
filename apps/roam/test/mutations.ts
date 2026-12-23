@@ -1471,6 +1471,14 @@ const MUTATIONS: readonly Mutation[] = [
 		fails: "the tokens kept at the install",
 	},
 	{
+		rule: "a page test has no service worker by default",
+		file: "src/api/v1/testing/open-page.ts",
+		find: "if (!serviceWorker) await withoutServiceWorker(browser);",
+		replace: "",
+		tests: ["test/kept-servers.test.ts"],
+		fails: "no service worker by default",
+	},
+	{
 		rule: "ERNDL-1599: one visit starts offline with the page's colours",
 		file: "src/web/public/sw.js",
 		find: "Promise.allSettled([keepPage(response), keepStyles(response)])",

@@ -2,6 +2,7 @@
 // area where the frame it replaced left it, also for content wrapping with the width in a window narrower than the
 // page's least width. Apart from `entry-scroll.test.ts`: the apply builds the chrome in a copy of the built-in plugins
 // (`BUILDS`). Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// roam-test: service worker (scroll position across a chrome update)
 
 import assert from "node:assert/strict";
 import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";

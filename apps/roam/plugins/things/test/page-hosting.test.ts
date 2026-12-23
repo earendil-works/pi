@@ -10,6 +10,7 @@
 // both; a pick takes their entry; a reload and Forward never reopening one); person, group and thing targets render
 // from `Locate`'s row (the World), a revoke while shown taking the page up to their place, a bare row giving a Manage
 // ticks holder its Settings face and others nothing. Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// roam-test: service worker (a hosted view across a live update)
 
 import assert from "node:assert/strict";
 import { rm, writeFile } from "node:fs/promises";
