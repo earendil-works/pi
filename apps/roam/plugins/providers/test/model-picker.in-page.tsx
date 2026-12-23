@@ -13,10 +13,10 @@ import { closePage, componentPage } from "@earendil-works/pi-roam/v1/testing/com
 import { RowList } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { createRef, type RefObject, useState } from "react";
-import type { ModelId, ModelInfo, ProviderId } from "../../plugins/providers/contract.ts";
-import { type ModelPickerHandle, useSessionModels } from "../../plugins/providers/contract.web.ts";
-import { ModelPickerView } from "../../plugins/providers/model-picker.tsx";
-import { modelProvider } from "./world.node.ts";
+import { modelProvider } from "../../../test/in-page-prototype/world.node.ts";
+import type { ModelId, ModelInfo, ProviderId } from "../contract.ts";
+import { type ModelPickerHandle, useSessionModels } from "../contract.web.ts";
+import { ModelPickerView } from "../model-picker.tsx";
 
 const at = (selector: string) => {
 	const found = document.querySelector<HTMLElement>(selector);

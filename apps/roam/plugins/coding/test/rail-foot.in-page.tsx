@@ -18,11 +18,11 @@ import { redirect, useSheet } from "@earendil-works/pi-roam/v1/web";
 import { useRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { waitFor } from "@testing-library/dom";
 import { useState } from "react";
-import { codingRoute, SETTINGS as SETTINGS_ROUTE } from "../../plugins/coding/app-route.ts";
-import { CodingApp, Project } from "../../plugins/coding/contract.ts";
-import { RailFoot, type RailFootProps } from "../../plugins/coding/rail-foot.tsx";
-import type { RailThings } from "../../plugins/coding/rail-model.ts";
-import { homeFolder } from "./world.node.ts";
+import { homeFolder } from "../../../test/in-page-prototype/world.node.ts";
+import { codingRoute, SETTINGS as SETTINGS_ROUTE } from "../app-route.ts";
+import { CodingApp, Project } from "../contract.ts";
+import { RailFoot, type RailFootProps } from "../rail-foot.tsx";
+import type { RailThings } from "../rail-model.ts";
 
 /** Pi, the case's addresses at it. */
 let pi: WorkspaceId;

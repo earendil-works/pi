@@ -13,7 +13,7 @@ import { type ComponentPage, closePage, componentPage } from "@earendil-works/pi
 import { navigate } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
 import type { ComponentProps } from "react";
-import { ConfirmPopover } from "../../plugins/things/confirm-popover.tsx";
+import { ConfirmPopover } from "../confirm-popover.tsx";
 
 /** How many times the act ran. */
 let ran = 0;
