@@ -282,7 +282,12 @@ describe("the widget view's frame", () => {
 		const first = frameState().src;
 		await waitFor(async () => assert.ok(await echoed(frame.contentWindow!), "the widget listens"));
 		frame.contentWindow!.postMessage({ reload: true }, "*");
-		await waitFor(() => assert.notEqual(frameState().src, first, "a new address for the load again"));
+		await waitFor(() => {
+			const { src } = frameState();
+			assert.ok(src !== null && src !== first, "a new address for the load again");
+		});
+		// And it shows: the address used would show nothing.
+		await framed(1);
 	});
 
 	it("reports what a frame hit when the version shown changes before its batch went", async (t) => {
