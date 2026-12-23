@@ -7,7 +7,7 @@
 // from a conversation are on page stand-ins (`transcript-view.stand-ins.test.tsx`, ERNDL-1768).
 
 import assert from "node:assert/strict";
-import { after, before, describe, it } from "node:test";
+import { after, afterEach, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
 	BACKGROUND_CONTEXT as context,
@@ -86,6 +86,8 @@ type SessionWorld = PageWorld & {
 	session(name: string): Promise<SessionId>;
 	/** Runs `fn` with the probe of `session`'s worker. */
 	writer<T>(session: SessionId, fn: (probe: Reference<typeof TranscriptProbe>) => Promise<T>): Promise<T>;
+	/** Releases the case's remaining writers, also if it failed before opening the page. */
+	releaseWriters(): void;
 	/** Opens the probe's page on `session` (`other`: the session the switch shows). */
 	show(session: SessionId, other?: SessionId): Promise<void>;
 	/** The page's reader as an input's author: their messages are the reader's own. */
@@ -94,7 +96,9 @@ type SessionWorld = PageWorld & {
 
 async function sessionWorld(look: (typeof LOOKS)[number]): Promise<SessionWorld> {
 	const world = await pageWorld({ plugins: [PROBE], viewport: look.viewport, colorScheme: look.scheme });
-	for (const source of [COUNT_RENDERS, VISIBILITY]) await beforeLoad(world.page.browser, source);
+	// Keep each writer's worker until the page holds it: it can idle out while the document loads.
+	const writers = new Map<SessionId, Reference<typeof TranscriptProbe>>();
+	await beforeLoad(world.page.browser, VISIBILITY);
 	await world.recordFrames();
 	await recordAttribute(world.page, "data-transcript-edge");
 	return {
@@ -109,13 +113,35 @@ async function sessionWorld(look: (typeof LOOKS)[number]): Promise<SessionWorld>
 				),
 			),
 		reader: { kind: "person", person: world.page.as.person, name: world.page.as.name },
-		writer: (session, fn) =>
-			world.page.server.host.root(async (ctx) => fn(await ctx.get(TranscriptProbe, { session })), context),
+		writer: async (session, fn) => {
+			let probe = writers.get(session);
+			if (probe === undefined) {
+				probe = await world.page.server.host.get(TranscriptProbe, { session }, context);
+				writers.set(session, probe);
+			}
+			return fn(probe);
+		},
+		releaseWriters: () => {
+			for (const probe of writers.values()) probe.release();
+			writers.clear();
+		},
 		show: async (session, other) => {
 			await world.page.open(`/probe?session=${session}&other=${other ?? ""}`);
 			await world.shows("[data-transcript-scroller] [data-row-key]");
+			writers.get(session)?.release();
+			writers.delete(session);
 		},
 	};
+}
+
+/** Counts renders only on pages that check them: walking every fiber at each commit costs most on long lists. */
+async function showCounting(w: SessionWorld, session: SessionId): Promise<void> {
+	const identifier = await beforeLoad(w.page.browser, COUNT_RENDERS);
+	try {
+		await w.show(session);
+	} finally {
+		await w.page.browser.call("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+	}
 }
 
 /** Evaluates `expression` in the page. */
@@ -260,9 +286,11 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 				deploy = await w.session("Deploy fix");
 				await w.writer(deploy, (probe) => probe.seed({ from: w.reader, count: 120 }, context));
 			});
+			afterEach(() => w.releaseWriters());
 			after(async () => {
 				if (w === undefined) return;
 				try {
+					w.releaseWriters();
 					assert.deepEqual(w.page.browser.errors, []);
 					assert.deepEqual(w.page.server.errors, []);
 				} finally {
@@ -832,7 +860,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 			// other.
 			it("stays at the end on every painted frame (opening, a new entry, streaming); a new entry renders only its row", async () => {
 				const id = await beforeLoad(w.page.browser, PAINTED_GAPS);
-				await w.show(deploy);
+				await showCounting(w, deploy);
 				await settled(w);
 				assert.deepEqual(await shortFrames(w), [], "opening: frames short of the end (px)");
 				const before = new Set((await scrolled(w.page.browser)).rows.map((row) => row.key));
@@ -885,7 +913,14 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 			});
 
 			it("a streamed answer renders its own row once per frame at most, and no committed row", async () => {
-				await w.show(deploy);
+				// End with a committed answer. The seed ends in tool calls: without another case's answer,
+				// their activity line becomes the new run's and is supposed to render when the run starts.
+				const session = await w.session("Stream renders");
+				await w.writer(session, async (probe) => {
+					await probe.seed({ from: w.reader, count: 120 }, context);
+					await probe.stream({ text: "Build checked.", deltas: 1 }, context);
+				});
+				await showCounting(w, session);
 				// Settled first (measured, any earlier page in): what streaming renders is counted, not the opening's.
 				await settled(w);
 				const before = new Set((await scrolled(w.page.browser)).rows.map((row) => row.key));
@@ -893,7 +928,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 					w,
 					"(window.rowRenders = {}, window.rowUpdates = {}, window.rowMounts = {}, window.frameCount = 0)",
 				);
-				await w.writer(deploy, (probe) => probe.stream({ text: LONG, deltas: 500 }, context));
+				await w.writer(session, (probe) => probe.stream({ text: LONG, deltas: 500 }, context));
 				await w.page.browser.wait(`document.body.textContent.includes("Paragraph 23")`);
 				await frames(w.page.browser);
 				const { renders, updates, mounts, drawn } = await read<{
@@ -925,7 +960,7 @@ describe("the transcript on a page", { skip: BROWSER_SKIP }, () => {
 			// for a token; a streamed thought renders only its Detail below the line.
 			it("a run's line: a new step renders only the line, a streamed thought only its Detail", async () => {
 				const run = await w.session("Run");
-				await w.show(run);
+				await showCounting(w, run);
 				await w.writer(run, async (probe) => {
 					await probe.say({ from: w.reader, text: "look around" }, context);
 					await probe.call({ tool: "lookup", what: "pwd", result: "/home" }, context);
