@@ -6,6 +6,7 @@
 
 import type { WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { HomeApp } from "@earendil-works/pi-roam/v1/home";
+import { PAINTED_AND_IDLE } from "../browser.ts";
 import type { OpenedPage } from "../open-page.ts";
 import { pending } from "../waits.ts";
 import type { HotSwapMap } from "./plugin/web.tsx";
@@ -152,9 +153,7 @@ export async function move(page: OpenedPage, address: string): Promise<void> {
 export async function idle(page: OpenedPage, where: string): Promise<void> {
 	const wait = pending(() => `page idle at ${where}: two frames and an idle callback`);
 	try {
-		await page.browser.evaluate(
-			"new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => requestIdleCallback(() => done()))))",
-		);
+		await page.browser.evaluate(PAINTED_AND_IDLE);
 	} finally {
 		wait.settle();
 	}

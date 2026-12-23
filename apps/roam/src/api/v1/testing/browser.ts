@@ -44,6 +44,27 @@ export const PHONE: Viewport = { width: 390, height: 844, phone: true };
 /** The desktop's viewport. */
 export const DESKTOP: Viewport = { width: 1280, height: 900, phone: false };
 
+/** A page expression: the page has painted its next frame. */
+export const PAINTED = "new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))";
+
+/**
+ * A page expression: the next idle callback. Once frames stopped, Chromium withheld it for seconds to minutes
+ * on a quiet page. A timer and a posted message ran without it; the next frame delivered it. Keep asking for
+ * frames only until the callback runs.
+ */
+export const IDLE = `new Promise((done) => {
+	let frame;
+	const next = () => { frame = requestAnimationFrame(next); };
+	requestIdleCallback(() => {
+		cancelAnimationFrame(frame);
+		done();
+	});
+	next();
+})`;
+
+/** A page expression: two frames, then an idle callback. */
+export const PAINTED_AND_IDLE = `${PAINTED}.then(() => ${IDLE})`;
+
 /** A browser wait under way: what describes it once its case timed out, and what ends it then. */
 type Wait = { readonly describe: () => Promise<string>; readonly end: AbortController };
 

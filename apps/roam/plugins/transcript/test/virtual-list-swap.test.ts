@@ -12,6 +12,7 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { BROWSER_SKIP, DESKTOP } from "@earendil-works/pi-roam/v1/testing";
 import { address, noErrors } from "../../../test/coding-area.ts";
 import { codingWorld } from "../../../test/coding-world.ts";
+import { PAINTED_AND_IDLE } from "../../../test/page-tools.ts";
 import { pluginFile } from "../../../test/support.ts";
 
 /** The tool card, generation `GEN`: its token in `window.cardGenerations`, held weakly. */
@@ -23,10 +24,6 @@ export default defineFacet((_host, self) => {
 	toolCard(self, "swap_card", { hasResult: () => (token.generation === 0 ? "inline" : "after") });
 });
 `;
-
-/** Once the page drew and ran its effects (two frames, then idle). */
-const SETTLED =
-	"new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => requestIdleCallback(() => done(true)))))";
 
 /**
  * Scrolls the transcript (a real scroll: the content made taller first), holding back the frames asked for while its
@@ -74,7 +71,7 @@ describe("the transcript's scroll over applies of a plugin giving a tool card", 
 				await browser.wait(
 					`window.cardGenerations?.length === ${gen + 1} && document.querySelector("[data-transcript-scroller]") !== null`,
 				);
-				await browser.evaluate(SETTLED);
+				await browser.evaluate(PAINTED_AND_IDLE);
 				if (gen === 0)
 					assert.deepEqual(
 						await browser.evaluate(SCROLL_HOLDING_ITS_FRAME),
