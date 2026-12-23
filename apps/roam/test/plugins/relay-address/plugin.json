@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "roam-test-relay-address",
+	"version": "0.0.0",
+	"title": "Relay address",
+	"description": "A test plugin of Pi Roam's suite: a relay's public address."
+}

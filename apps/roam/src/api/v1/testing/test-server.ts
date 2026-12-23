@@ -58,6 +58,7 @@ import {
 	IDLE_MS,
 	SERVER_MODULE,
 	SERVER_MODULES,
+	type ServerEnd,
 	type ServerError,
 	serverCoreFacet,
 	startServer,
@@ -421,6 +422,11 @@ export type TestServerOptions = {
 	 * default.
 	 */
 	readonly sharedRoot?: string;
+	/**
+	 * As under a supervisor (`pi-roam start`): Restart is offered, and what the server asks its supervisor for is told
+	 * here, nothing ending. By default none runs it.
+	 */
+	readonly supervised?: (end: ServerEnd) => void;
 	/** Core facets loaded beside the base's: a harness's own (a component test's page and its files). */
 	readonly facets?: readonly { readonly name: string; readonly facet: Facet<PiRoamPrincipal> }[];
 };
@@ -653,8 +659,8 @@ async function startTestServer(
 						? [{ name: "pi.test-locale-choice", facet: NO_LANGUAGE_PICK }]
 						: []),
 				],
-				onStop: () => {},
-				supervised: false,
+				onStop: options.supervised ?? (() => {}),
+				supervised: options.supervised !== undefined,
 				failedStarts: [],
 				modelCatalogOrigin: options.modelCatalogOrigin ?? null,
 				onError: (error) => {

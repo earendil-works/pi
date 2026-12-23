@@ -1,4 +1,4 @@
-// A draft's uploads (`uploads.ts`) on page stand-ins: a send holding an upload chip whose upload this code doesn't run
+// A draft's uploads (`uploads.ts`) in a page: a send holding an upload chip whose upload this code doesn't run
 // (the code before a reload of the plugin started it: the slot keeps its state, the new code has no job for it) sends
 // nothing and says so, never the chip's name as the file. Held files (a composer outside a session) stay pending until a
 // send hands them over to another draft (`Deferred.handOver`, `adopt`); a file over `ATTACH_MAX` is left out; one whose
@@ -12,13 +12,11 @@
 // gives a part of that name; failed jobs keep no `Attach`, though it hung a listener on their tries' signals (GC).
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type Host } from "@earendil-works/pi-roam/v1";
-import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { describe, it } from "node:test";
+import type { Host } from "@earendil-works/pi-roam/v1";
+import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { plugin, type SlotValue, slotOf, useHost } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
-import { collected } from "../../../test/until.ts";
 import type { Message, UploadChip } from "../chips.tsx";
 import type { Attach, AttachReport } from "../contract.web.ts";
 import { type DraftStore, draftStoreOf, useDraftStore } from "../draft.ts";
@@ -34,12 +32,11 @@ import {
 } from "../uploads.ts";
 import { attachStandIn } from "./attach-stand-in.ts";
 
-const pi = ids.workspace("pi");
-const anna = ids.person("anna");
+let page: ComponentPage;
 
-/** The uploads' slot as the code before a reload declared it, and its part for Anna's draft `notes`. */
+/** The uploads' slot as the code before a reload declared it, and its part for the reader's draft `notes`. */
 const Uploads = plugin("pi.transcript").pageSlot<SlotValue>("uploads", { initial: undefined });
-const PART = `pi.transcript.uploads:${anna}:notes`;
+const part = () => `pi.transcript.uploads:${page.person}:notes`;
 
 /** The `attach` part the cases' uploads go through. */
 const FILES = { part: "files", plugin: "pi.files" } as const;
@@ -59,33 +56,21 @@ let uploads: DraftUploads | undefined;
 let store: DraftStore | undefined;
 let host: Host | undefined;
 
-/** Renders Anna's draft `notes`, keeping its store and uploads. */
+/** Renders the reader's draft `notes`, keeping its store and uploads. */
 function Probe() {
 	host = useHost();
-	store = useDraftStore(anna, "notes");
-	uploads = useDraftUploads(anna, "notes", store);
+	store = useDraftStore(page.person, "notes");
+	uploads = useDraftUploads(page.person, "notes", store);
 	return null;
 }
 
 describe("a draft's uploads", () => {
-	let page: PageStandIns | undefined;
-
-	afterEach(async () => {
-		await page?.close(context);
-		page = undefined;
-		uploads = undefined;
-		store = undefined;
-	});
-
 	// Page audit round 2 (transcript-a P7): a send after a reload took the chip with no job as landed: the filename
 	// went as plain text and the draft cleared.
 	it("sends nothing while a chip's upload is the code before a reload's, and says so", async () => {
-		page = await pageStandIns(
-			{ tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" }, as: { person: anna, name: "Anna" } },
-			context,
-		);
+		page = await componentPage({ as: "owner", builtIns: [] });
 		// What the code before the reload left: the chip uploading, its job gone with that code.
-		slotOf(page.host, Uploads, PART).set({
+		slotOf(page.host, Uploads, part()).set({
 			states: { [CHIP.id]: { kind: "uploading", name: "crash.log", sent: 10, size: 100 } },
 			leftOut: [],
 			failedDismissed: false,
@@ -101,12 +86,9 @@ describe("a draft's uploads", () => {
 		assert.equal(uploads!.notices().stranded?.length ?? 0, 0);
 	});
 
-	/** Opens Anna's draft `notes` on a fresh page. */
+	/** Opens the reader's draft `notes` on a fresh page. */
 	async function opened(): Promise<{ readonly uploads: DraftUploads; readonly store: DraftStore }> {
-		page = await pageStandIns(
-			{ tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" }, as: { person: anna, name: "Anna" } },
-			context,
-		);
+		page = await componentPage({ as: "owner", builtIns: [] });
 		page.render(<Probe />);
 		await waitFor(() => assert.ok(uploads !== undefined && store !== undefined));
 		return { uploads: uploads!, store: store! };
@@ -119,10 +101,10 @@ describe("a draft's uploads", () => {
 		return (sending as Extract<typeof sending, { kind: "deferred" }>).files;
 	}
 
-	/** The uploads of Anna's draft `target` on the case's page: where a send of held files is handed over. */
+	/** The uploads of the reader's draft `target` on the case's page: where a send of held files is handed over. */
 	function targetDraft(): { readonly uploads: DraftUploads; readonly store: DraftStore } {
-		const target = draftStoreOf(host!, anna, "target");
-		return { uploads: draftUploadsOf(host!, anna, "target", target), store: target };
+		const target = draftStoreOf(host!, page.person, "target");
+		return { uploads: draftUploadsOf(host!, page.person, "target", target), store: target };
 	}
 
 	it("holds files until a send, leaving out one over the limit; handed over, they upload where they went and land as their mentions", async () => {
@@ -204,11 +186,8 @@ describe("a draft's uploads", () => {
 	});
 
 	it("says at once, by its name, that a held chip the code before a reload had is to attach again; a send of it stops", async () => {
-		page = await pageStandIns(
-			{ tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" }, as: { person: anna, name: "Anna" } },
-			context,
-		);
-		slotOf(page.host, Uploads, PART).set({
+		page = await componentPage({ as: "owner", builtIns: [] });
+		slotOf(page.host, Uploads, part()).set({
 			states: { [CHIP.id]: { kind: "pending", name: "crash.log", size: 100 } },
 			leftOut: [],
 			failedDismissed: false,
@@ -225,11 +204,8 @@ describe("a draft's uploads", () => {
 	});
 
 	it("says a failed upload the code before a reload started is to attach again, with no Retry", async () => {
-		page = await pageStandIns(
-			{ tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" }, as: { person: anna, name: "Anna" } },
-			context,
-		);
-		slotOf(page.host, Uploads, PART).set({
+		page = await componentPage({ as: "owner", builtIns: [] });
+		slotOf(page.host, Uploads, part()).set({
 			states: { [CHIP.id]: { kind: "failed", name: "crash.log", why: "connection lost" } },
 			leftOut: [],
 			failedDismissed: false,
@@ -246,11 +222,8 @@ describe("a draft's uploads", () => {
 	});
 
 	it("hides, once its notice is closed, only the files it named: a later one is said, a send stopped says them all", async () => {
-		page = await pageStandIns(
-			{ tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" }, as: { person: anna, name: "Anna" } },
-			context,
-		);
-		const slot = slotOf(page.host, Uploads, PART);
+		page = await componentPage({ as: "owner", builtIns: [] });
+		const slot = slotOf(page.host, Uploads, part());
 		slot.set({
 			states: { [CHIP.id]: { kind: "pending", name: "crash.log", size: 100 } },
 			leftOut: [],
@@ -338,7 +311,11 @@ describe("a draft's uploads", () => {
 			return new WeakRef(attach);
 		});
 		await waitFor(() => assert.equal(uploads.notices().failed.length, 3));
-		assert.ok(await collected(used), "each Attach collected while its failed job stays, with no Retry");
+		await page.collectGarbage();
+		assert.ok(
+			used.every((ref) => ref.deref() === undefined),
+			"each Attach collected while its failed job stays, with no Retry",
+		);
 		assert.equal(uploads.notices().failed.length, 3, "the failures stay");
 	});
 
@@ -362,7 +339,8 @@ describe("a draft's uploads", () => {
 		uploads.notices();
 		const sent = new WeakRef(rest);
 		rest = undefined;
-		assert.ok(await collected([sent]), "the sent message is let go");
+		await page.collectGarbage();
+		assert.equal(sent.deref(), undefined, "the sent message is let go");
 		stopReading();
 		stop();
 	});

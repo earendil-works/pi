@@ -1,24 +1,17 @@
-// `useMessageText` and `useErrorText` (`src/things/texts.ts`) kept past a language change, on page stand-ins: a function
+// `useMessageText` and `useErrorText` (`src/things/texts.ts`) kept past a language change, in a page: a function
 // a component took at its mount renders the current language when called later, as a fresh one does, and keeps no
 // other; the language a plugin apply replaced (the host's reloads moving around the change) goes once the reader
 // settled (`useSettled`), so a retired generation's translations aren't kept by a captured function.
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
-import { applying } from "@earendil-works/chord/surfaces";
-import {
-	BACKGROUND_CONTEXT as context,
-	defineFacet,
-	hostLanguage,
-	type MessageData,
-	plugin,
-	Translations,
-} from "@earendil-works/pi-roam/v1";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { describe, it } from "node:test";
+import { defineFacet, hostLanguage, type MessageData, plugin, Translations } from "@earendil-works/pi-roam/v1";
+import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { useErrorText, useMessageText } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { useRef } from "react";
-import { collected } from "../until.ts";
+import { applying } from "../applying.ts";
+import { collected } from "../world-page.tsx";
 
 /** A plugin's catalogs: one word, in English and German. */
 const words = plugin("test.texts").messages({ en: { word: "one" }, de: { word: "eins" } });
@@ -47,29 +40,23 @@ function Kept() {
 const text = () => document.querySelector("[data-texts]")?.textContent;
 
 describe("a message function kept past a language change", () => {
-	let page: PageStandIns | undefined;
-	afterEach(() => page?.close(context));
-
 	it("renders the current language and, once the apply's reader settled, keeps the replaced one not", async () => {
-		page = await pageStandIns({ facets: [{ name: "texts", facet: catalogs }] }, context);
-		page.behavior.setLanguage("en");
+		const page = await componentPage({ builtIns: [], facets: [{ name: "texts", facet: catalogs }] });
 		page.render(<Kept />);
 		await waitFor(() => assert.equal(text(), "one|one|one|one"));
 		const english = new WeakRef(hostLanguage(page.host).read()!);
 		// The language changes inside a plugin apply, as a reload's new translations change it (the client's `applying`).
-		const shown = page;
-		await applying(shown.host, async () => {
-			shown.rendered("Kept");
-			shown.behavior.setLanguage("de");
+		await applying(page.host, async () => {
+			page.rendered("Kept");
+			page.setLanguage("de");
 			await waitFor(() => assert.equal(text(), "eins|eins|eins|eins", "the kept functions read the language now"));
 			// The reader settles: the change's render and two of its own, after which React keeps nothing of the English one.
 			const renders: unknown[] = [];
 			await waitFor(() => {
-				renders.push(...shown.rendered("Kept"));
+				renders.push(...page.rendered("Kept"));
 				assert.ok(renders.length >= 3, `${renders.length} renders`);
 			});
 		});
-		assert.ok(await collected([english]), "the replaced language collected");
-		assert.deepEqual(page.errors, []);
+		assert.ok(await collected(page, [english]), "the replaced language collected");
 	});
 });
