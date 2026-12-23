@@ -617,7 +617,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "inEffect.row !== null && inEffect.row.thing !== thing",
 		replace: "false",
 		tests: ["plugins/prompt/test/agents-files-session.component.test.tsx"],
-		fails: "the nearer setting's line",
+		fails: 'nothing is [data-agents-files-state="other"]',
 	},
 	{
 		rule: "a skill's row takes its fields: one skill changing draws its row alone",
