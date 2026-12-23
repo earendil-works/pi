@@ -15,6 +15,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { DESKTOP, ids, PHONE } from "@earendil-works/pi-roam/v1/testing";
+import { CodingToolsKind } from "@earendil-works/pi-roam/v1/tools";
 import { waitFor } from "@testing-library/dom";
 import { at, codingPage } from "../../../test/coding-page.tsx";
 import { CardKind } from "../../../test/plugins/chrome-kinds/contract.ts";
@@ -23,7 +24,7 @@ import codingSide from "../../../test/plugins/coding-side/web.tsx";
 import testApp from "../../../test/plugins/test-app/web.tsx";
 import { absent, BY, back, gone, here, present } from "../../../test/world-page.tsx";
 import { CodingApp } from "../contract.ts";
-import { addView, openRail, pathTo, piTools, press, step } from "./app-page.ts";
+import { addView, openRail, ownThing, pathTo, press, step } from "./app-page.ts";
 
 /** Waits for the address `url`. */
 const landed = (url: string, what?: string) => waitFor(() => assert.equal(here(), url, what));
@@ -99,7 +100,7 @@ for (const viewport of [DESKTOP, PHONE]) {
 
 		it(`a link to a thing's Settings from the app shows them in the app, in place (${form})`, async () => {
 			const { page, pi, tools } = await codingPage({ viewport }, async ({ pi, things }) => {
-				const tools = await piTools(things, pi);
+				const tools = await ownThing(things, CodingToolsKind, pi);
 				return { tools, address: `/at/w/${pi}/t/${tools}/settings?from=${CodingApp}` };
 			});
 			await landed(pathTo([pi], `/t/${tools}/-/~settings?app=${CodingApp}`));
@@ -113,7 +114,7 @@ for (const viewport of [DESKTOP, PHONE]) {
 				{ viewport, as: "outsider" },
 				async ({ pi, p3, things, role }) => {
 					await role(pi, "viewer");
-					const tools = await piTools(things, pi);
+					const tools = await ownThing(things, CodingToolsKind, pi);
 					return { tools, address: pathTo([pi, p3], `/t/${tools}/-/~settings?app=${CodingApp}`) };
 				},
 			);
