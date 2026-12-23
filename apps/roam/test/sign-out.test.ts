@@ -100,13 +100,14 @@ describe("signing the page out", { skip: BROWSER_SKIP }, () => {
 		await signedIn(async (page) => {
 			const [mine] = await left(page);
 			const other = await anotherTab(page);
+			// The mark goes with this document: the wait below holds until the page loaded again.
 			await page.browser.evaluate(
-				`localStorage.setItem(${JSON.stringify(SIGN_IN_STORAGE)}, ${JSON.stringify(other.token)})`,
+				`localStorage.setItem(${JSON.stringify(SIGN_IN_STORAGE)}, ${JSON.stringify(other.token)}); window.beforeSignOut = true`,
 			);
 			await signOut(page);
 			// The page loads again on the other tab's sign-in, which stays; the page's own ended.
 			await page.browser.wait(
-				`document.querySelector("[data-account]") !== null && ${TOKEN} === ${JSON.stringify(other.token)}`,
+				`window.beforeSignOut === undefined && document.querySelector("[data-account]") !== null && ${TOKEN} === ${JSON.stringify(other.token)}`,
 			);
 			assert.notEqual(mine, other.signIn);
 			assert.deepEqual(await left(page), [other.signIn]);
