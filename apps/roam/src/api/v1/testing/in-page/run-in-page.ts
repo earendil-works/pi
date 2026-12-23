@@ -21,7 +21,7 @@ const AROUND_MS = 120_000;
 
 /** Registers the cases of `files`, each run in a page of its own. */
 export async function runInPage(files: readonly string[]): Promise<void> {
-	const bundle = await bundleOf(new Map(files.map((file) => [file, pluginOf(file)])));
+	const { bundle, unbundled } = await bundledApart(files);
 	const sources = new Sources(bundle, files);
 	let stage: Stage | undefined;
 	/** What the stage's server was opened with. */
@@ -65,6 +65,11 @@ export async function runInPage(files: readonly string[]): Promise<void> {
 	// Every file listed first: `node:test` starts as soon as something is registered, and would end while the next loads.
 	const listed: (readonly [file: string, tests: ListedTest | Error])[] = [];
 	for (const file of files) {
+		const failed = unbundled.get(file);
+		if (failed !== undefined) {
+			listed.push([file, failed]);
+			continue;
+		}
 		// No case runs, so the server's plugins don't matter.
 		const on = stage ?? (await next(file));
 		listed.push([file, await on.openCase(bundle.files.get(file)!).catch((error: Error) => sources.loading(error))]);
@@ -85,6 +90,28 @@ export async function runInPage(files: readonly string[]): Promise<void> {
 			process.exitCode = 1;
 		} else
 			describe(relative(process.cwd(), file), () => register(tests, { file, staged: () => staged(file), sources }));
+}
+
+/**
+ * The bundle of `files` but those that can't be bundled (one importing code only Node has), with what each of these fails
+ * with: a file's fault is its own, not its group's.
+ */
+async function bundledApart(
+	files: readonly string[],
+): Promise<{ readonly bundle: Bundle; readonly unbundled: ReadonlyMap<string, Error> }> {
+	const bundled = (some: readonly string[]) => bundleOf(new Map(some.map((file) => [file, pluginOf(file)])));
+	const unbundled = new Map<string, Error>();
+	const [whole] = await Promise.allSettled([bundled(files)]);
+	if (whole.status === "fulfilled") return { bundle: whole.value, unbundled };
+	for (const file of files)
+		try {
+			await (await bundled([file])).close();
+		} catch (error) {
+			unbundled.set(file, error as Error);
+		}
+	// Each alone bundles: what fails is the whole's.
+	if (unbundled.size === 0) throw whole.reason;
+	return { bundle: await bundled(files.filter((file) => !unbundled.has(file))), unbundled };
 }
 
 /** What a case runs with: its file, a stage with that's document open, the sources its failures are in. */

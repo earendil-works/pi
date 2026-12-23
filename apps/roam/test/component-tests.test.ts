@@ -158,6 +158,10 @@ function refused(): void {
 				await run(t.signal, "refused-before.tsx"),
 				/ℹ pass 0\nℹ fail 1[\s\S]*use beforeEach\(\)\s+at .*refused-before\.tsx:5:/,
 			);
+			// One that can't be bundled fails under its own name, the others of its process run.
+			const apart = await run(t.signal, "run.ts", [], ["unbundled.tsx", "stateful.tsx"]);
+			assert.match(apart, /unbundled\.tsx did not load: [\s\S]*Could not resolve "node:fs"/);
+			assert.match(apart, /ℹ pass 2\nℹ fail 1/);
 			// Also where the names picked leave its report out.
 			const picked = await run(t.signal, "refused-before.tsx", ["--test-name-pattern=none of these"]);
 			assert.match(picked, /did not load: Error: before\(\)[\s\S]*ℹ pass 0\nℹ fail 1/);

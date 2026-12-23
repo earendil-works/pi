@@ -126,7 +126,7 @@ async function bundled(
 			[".woff2", ".woff", ".ttf", ".png", ".svg", ".wasm", ".webp"].map((extension) => [extension, "file" as const]),
 		),
 		plugins: [inPage(own)],
-		logLevel: "error",
+		logLevel: "silent",
 	});
 	const outputs = new Map(
 		Object.entries(metafile.outputs).flatMap(([output, { entryPoint }]) =>

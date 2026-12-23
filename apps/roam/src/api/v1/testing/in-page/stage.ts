@@ -127,6 +127,12 @@ export class Stage {
 		});
 		await this.#calls.call("Runtime.enable", {});
 		await this.#calls.call("Runtime.addBinding", { name: "__piCall" });
+		// The page may read the clipboard, as a person's paste may: a test looks at what a Copy put there.
+		await this.#browser.call("Browser.grantPermissions", {
+			origin: `http://127.0.0.1:${this.#server.port}`,
+			permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"],
+			browserContextId: this.#browser.context,
+		});
 		// A file a server shows inline carries a policy no script runs under.
 		await this.#browser.call("Page.setBypassCSP", { enabled: true });
 	}
