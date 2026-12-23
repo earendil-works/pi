@@ -1,6 +1,7 @@
 # shellcheck shell=bash
 # What the release scripts' tests share (scripts/test-scripts.sh sources it, from apps/roam-mac): a scratch folder that
-# goes with the test, an app holding Sparkle as the Release build embeds it, and expectations on a script's outcome.
+# goes with the test, an app holding Sparkle as the Release build embeds it, expectations on a script's outcome, and
+# stand-ins of `sleep` and of dl.
 
 scratch="$(mktemp -d "${TMPDIR:-/tmp}/pi-roam-mac-script-test.XXXXXX")"
 trap 'chmod -R u+rwx "$scratch" 2>/dev/null; rm -rf "$scratch"' EXIT
@@ -71,6 +72,18 @@ key="$(head -c 32 /dev/zero | tr '\0' '\7' | base64)"
 
 # Ad hoc, whatever this Mac's .env says (an empty variable wins over the file).
 export DEVELOPMENT_TEAM="" CODE_SIGN_IDENTITY=""
+
+# A stand-in `sleep` on $scratch/bin, for a script run with $scratch/bin first on PATH: it records its argument in
+# $scratch/slept, a line each, and sleeps 0.1 s.
+stand_in_sleep() {
+	mkdir -p "$scratch/bin"
+	cat >"$scratch/bin/sleep" <<-STANDIN
+		#!/bin/bash
+		echo "\$1" >>"$scratch/slept"
+		/bin/sleep 0.1
+	STANDIN
+	chmod +x "$scratch/bin/sleep"
+}
 
 # A stand-in of dl.earendil.com and GitHub's token endpoint serving $scratch/dl (scripts/test/stand-in-dl.py, which
 # ends with the test); its origin is then $dl.

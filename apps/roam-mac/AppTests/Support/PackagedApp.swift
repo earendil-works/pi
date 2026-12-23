@@ -6,17 +6,14 @@ import XCTest
 /// The packaged app (`build/Pi Roam Dev.app`, else the one `PI_APP` names) in a home of its own, and the Pi it starts
 /// there, which end with the test runner.
 ///
-/// The home is a short root `/private/tmp/pi-roam-app-XXXX`, as a socket's path has at most 103 bytes. The app is
-/// launched with `CFFIXED_USER_HOME` set to it, so its runtime copy, its WebKit data and its default Pi go there: every
-/// Pi Roam the app runs gets its home folder as `HOME`, so its `pi-roam start` starts the default Pi of the root, never
-/// the person's, its data, config, log and cache in the root (`<root>/Library/Application Support/Pi/pis/default`,
-/// `<root>/.config/pi/server/default`, `<root>/Library/Logs/Pi/pis/default`, `<root>/Library/Caches/Pi/pis/default`).
-/// Its config, written before the first launch, gives it a free port of its own: a default Pi keeps 8799 otherwise,
-/// which the person's own default Pi listens on. The root is `/tmp`'s real path because `proc_pidpath` gives a
-/// process's executable by its real path, which `server()` compares. The app names the root without `/private`
-/// (Foundation drops it from the home folder): what it runs from the copy (`pi-roam start`, `pi-roam list`, Node's
-/// first run) has `/tmp/…` as its first argument; what those start (the Pi's supervisor, server and workers, esbuild)
-/// and the test's own `pi-roam status` have `/private/tmp/…`.
+/// A temporary home and a free port, so the test can't start the person's Pi or take 8799, the port theirs listens on.
+/// The app launches with `CFFIXED_USER_HOME` set to the home (the root), so its runtime copy, its WebKit data and its
+/// default Pi go there: every Pi Roam the app runs gets the root as `HOME` and starts the root's default Pi, whose
+/// config, written before the first launch, names a free port. The root is short, `/private/tmp/pi-roam-app-XXXX`, as a
+/// socket's path has at most 103 bytes, and `/tmp`'s real path, as `proc_pidpath`, which `server()` compares, gives
+/// real paths. The app names it without `/private` (Foundation drops it): what it runs from the copy (`pi-roam start`,
+/// `pi-roam list`, Node's first run) has `/tmp/…` as its first argument; what those start (the Pi's supervisor, server
+/// and workers, esbuild) and the test's own `pi-roam status` have `/private/tmp/…`.
 ///
 /// A bash wrapper whose stdin the runner holds ends them: when the runner closes the pipe or ends in any way, SIGKILL
 /// included, the wrapper kills the root's own processes and removes the root. Those are the processes whose first

@@ -306,7 +306,7 @@ The app comes in two variants, side by side on one Mac, each defined once, in `C
 | Files (CI, dl) | `Pi-Roam-Dev.dmg`, `Pi-Roam-Dev-<version>.dmg` | `Pi-Roam.dmg`, `Pi-Roam-<version>.dmg` |
 | dl.earendil.com app and channels | `pi-roam-mac-dev`: `nightly`, `test` | `pi-roam-mac`: `stable` |
 | Command-line install's channel on dl (`pi-roam`) | `nightly` | `stable` |
-| GitHub environment | `pi-roam-mac-dev-release`, no reviewers | `pi-roam-mac-release`, its reviewers approve `sign`, `publish-app` and `publish-cli` |
+| GitHub environment (its Sparkle key) | `pi-roam-mac-dev-release`, no reviewers | `pi-roam-mac-release`, its reviewers approve `publish-app` and `publish-cli` together |
 | Sparkle key pair | its own | its own |
 
 Both variants run the same Pis, Pi Roam's own on this Mac, as `pi-roam` in Terminal does: by name (`pi-roam
@@ -334,9 +334,9 @@ Every local build is the dev variant: Xcode's, `make`'s, the tests'. A script bu
 `PI_VARIANT` names (`dev`, the default, or `public`), `xcodebuild` builds it with `PI_VARIANT=public`. The tests' targets
 are the dev app's (`com.earendil.pi-roam.dev.apptests`, `com.earendil.pi-roam.dev.uitests`). Both variants have Pi
 Roam's version (`apps/roam/package.json`) as their short version, and the commit's minute as `CFBundleVersion`. The
-workflow keeps each variant's dl app, environment and Sparkle public key (`DEV_*`, `PUBLIC_*`), which
-`scripts/release-keys.sh` reads too. p2's `Pi.app` (`com.earendil.pi`, installed as "Pi Classic") is another app to
-both.
+workflow keeps each variant's dl app, environment and Sparkle public key (`DEV_*`, `PUBLIC_*`), and the signing
+environment both share (`SIGNING_ENVIRONMENT`, `pi-roam-mac-signing`), which `scripts/release-keys.sh` reads too. p2's
+`Pi.app` (`com.earendil.pi`, installed as "Pi Classic") is another app to both.
 
 ## CI
 
@@ -365,10 +365,14 @@ and on main signs and publishes it. Its header lists the jobs and what each does
 - `verify` checks the DMG that ships and the app copied out of it: what it checks is what people install.
   `verify-ad-hoc` is a job of its own rather than a mode of `verify`, so each reads straight through and no job
   without keys waits for one with keys.
-- Neither publish waits for the other; each asks its channel again under that channel's lock (one publish per dl app and
-  channel at a time, never cut off, as dl's guarantees assume).
+- Neither publish waits for the other, but both wait for `verify`: GitHub asks for approval when a job of a protected
+  environment is about to start, and approves every job waiting for that environment at once, so a stable run asks
+  once, right before it publishes. `publish-cli` waits for the app's checks only for that, until the command line has a
+  workflow of its own. Each asks its channel again under that channel's lock (one publish per dl app and channel at a
+  time, never cut off, as dl's guarantees assume).
 - Timeouts are 20 minutes, a few times each job's usual time: `sign` and `publish-app` 45 (notarization's waits, the
-  deltas), `plan` 50 (it waits up to 45 for `ci.yml`).
+  deltas; each of `sign`'s two submissions waits at most 18 minutes, `NOTARIZE_WAIT_SECONDS`), `plan` 50 (it waits up
+  to 45 for `ci.yml`).
 
 A `nightly` or `stable` run that publishes puts the pieces on the same channel of dl's `pi-roam`, the command-line
 install's; a `test` dispatch publishes none of them (`pi-roam` has no `test` channel), and the tar stays an artifact
@@ -386,45 +390,64 @@ Only main signs and publishes. When `plan` publishes nothing because `ci.yml` fa
 green for it first (`gh run rerun <id> --failed` for a flaky test, a fix for a real failure); then rerun the run if it
 is the same commit, or start a new run if it is a newer one. `channel=test` is no dry run: it signs, notarizes and
 publishes to the `test` channel; `channel=nightly` ships to the installed nightlies, `channel=stable` to the installed
-public apps. Re-enabled, the schedule publishes main's head as the nightly, unattended: the dev environment has no
-reviewers.
+public apps. A `stable` run stops once, after `verify`: approve it on the run's page (Review deployments ›
+`pi-roam-mac-release`), which starts `publish-app` and `publish-cli` together. Re-enabled, the schedule publishes main's
+head as the nightly, unattended: the dev and the signing environment have no reviewers.
 
-Only `sign`, `publish-app` and `publish-cli` hold keys, and only when `plan` says the run publishes: `sign` and
-`publish-app` and `publish-cli` in the variant's environment, each deploying from main only. `sign`
-holds the certificate and the notary key, `publish-app` the variant's Sparkle key and GitHub's OIDC tokens for dl,
-`publish-cli` those tokens alone (dl requires the token's `environment` claim). They run only Apple's and Sparkle's
-tools and the checkout's scripts, nothing of the app; the scripts and the code they sign are one commit. The team and
-the kind of certificate are the workflow's (`RELEASE_TEAM`, `RELEASE_IDENTITY`), so changing an environment alone
-cannot change what is signed. dl.earendil.com takes a variant's channels only from a run of `pi-roam-mac-release.yml`
-on main in that variant's environment, and `pi-roam`'s `nightly` only from one in the dev variant's, its `stable` only
-from one in the public variant's (earendil-pkg's `src/dl/config.ts`): GitHub's token names the run's top-level workflow, so a publish reached from any other workflow is
+Only `sign`, `publish-app` and `publish-cli` hold keys, and only when `plan` says the run publishes, each in an
+environment deploying from main only. `sign` runs in the signing environment, `pi-roam-mac-signing`, which holds the
+certificate and the notary key of both variants and has no reviewers: a signed build stays a run artifact until it is
+published, and installed apps only get published builds (the job makes no deployment record either: `deployment:
+false`). `publish-app` and `publish-cli` run in the variant's environment, which holds its Sparkle key alone:
+`publish-app` holds that key and GitHub's OIDC tokens for dl, `publish-cli` those tokens alone (dl requires the token's
+`environment` claim). They run only Apple's and Sparkle's tools and the checkout's scripts, nothing of the app; the
+scripts and the code they sign are one commit. The team and the kind of certificate are the workflow's (`RELEASE_TEAM`,
+`RELEASE_IDENTITY`), so changing an environment alone cannot change what is signed. dl.earendil.com takes a variant's
+channels only from a run of `pi-roam-mac-release.yml` on main in that variant's environment, and `pi-roam`'s `nightly`
+only from one in the dev variant's, its `stable` only from one in the public variant's (earendil-pkg's
+`src/dl/config.ts`): GitHub's token names the run's top-level workflow, so a publish reached from any other workflow is
 refused, and the file keeps its name.
 
-`scripts/release-keys.sh dev|public <command>` uploads those keys as the variant's environment's secrets, each checked
-first:
+`scripts/release-keys.sh` uploads those keys, each checked first: `signing <command>` the certificate and the notary
+key to the signing environment, once for both variants, `dev|public <command>` a variant's Sparkle key to its
+environment. A certificate or notary command for a variant and a Sparkle command for `signing` are refused, so no key
+lands in an environment whose jobs do not use it. No key goes to an environment that does not deploy from the branch
+`main` only (the public one with a required reviewer) either: GitHub creates an environment a job names unprotected,
+and its secrets would then reach a run of any branch.
 
-- The certificate, one of two ways. The identity CI signs with (Earendil Works GmbH's, `6R72WLY85S`) is already in the
-  login keychain of whoever signs locally: `upload-keychain-certificate` uploads it to the variant's environment,
-  checked as below (exactly one valid identity of the workflow's team and kind, issued by Apple's Developer ID G2
-  intermediate), its key taken out of `security export`'s export of the keychain's identities, which macOS asks the
-  person to allow; run once per variant. A new certificate instead: `request-certificate` makes the signing key and a
-  CSR to upload to Apple, one for both variants; `upload-certificate <file.cer>` checks Apple's certificate against that
-  key, the workflow's team and kind, and Apple's Developer ID G2 intermediate (its chain to the Apple roots macOS
-  trusts), then uploads both. Run once per variant with the same file: the first also imports them into the login
-  keychain (the backup, and local release signing through `.env`) and warns unless local signing then finds exactly that
-  one identity (after a renewal the old certificate is there too: delete it); the second deletes the pending key.
-- `upload-notary-key <AuthKey_ID.p8> <issuer ID>` uploads an App Store Connect API key once notarytool accepted it,
-  once per variant.
-- `make-sparkle-key` makes the variant's Sparkle key pair in the login keychain (its account the variant's dl app),
-  uploads the private key and prints the public key, for the workflow's `<VARIANT>_SPARKLE_PUBLIC_KEY`; the private key
-  goes into a password manager. It refuses while the account has a key or the workflow trusts one.
-- `upload-sparkle-key` uploads the variant's Sparkle key in the login keychain, only when its public key is the
-  workflow's. It never makes one: a new key would stop the installed apps' updates.
-- `create-environment` creates the variant's environment with deployments from main only; the public variant's also
-  gets the signed-in `gh` user as its required reviewer (self-review allowed, so one person can approve their own
-  run). More reviewers are added in GitHub: the repository's Settings › Environments › `pi-roam-mac-release` ›
+- `signing`, the certificate, one of two ways. The identity CI signs with (Earendil Works GmbH's, `6R72WLY85S`) is
+  already in the login keychain of whoever signs locally: `upload-keychain-certificate` uploads it, checked as below
+  (exactly one valid identity of the workflow's team and kind, issued by Apple's Developer ID G2 intermediate), its key
+  taken out of `security export`'s export of the keychain's identities, which macOS asks the person to allow. A new
+  certificate instead: `request-certificate` makes the signing key and a CSR to upload to Apple; `upload-certificate
+  <file.cer>` checks Apple's certificate against that key, the workflow's team and kind, and Apple's Developer ID G2
+  intermediate (its chain to the Apple roots macOS trusts), uploads both, imports them into the login keychain (the
+  backup, and local release signing through `.env`), warns unless local signing then finds exactly that one identity
+  (after a renewal the old certificate is there too: delete it) and deletes the pending key. An identity in the login
+  keychain already (an earlier upload of it) is not imported again; a failed import only warns, and keeps the pending
+  key, then the only copy of the private key outside GitHub.
+- `signing upload-notary-key <AuthKey_ID.p8> <issuer ID>` uploads an App Store Connect API key once notarytool accepted
+  it.
+- `dev|public make-sparkle-key` makes the variant's Sparkle key pair in the login keychain (its account the variant's
+  dl app), uploads the private key and prints the public key, for the workflow's `<VARIANT>_SPARKLE_PUBLIC_KEY`; the
+  private key goes into a password manager. It refuses while the account has a key or the workflow trusts one.
+- `dev|public upload-sparkle-key` uploads the variant's Sparkle key in the login keychain, only when its public key is
+  the workflow's. It never makes one: a new key would stop the installed apps' updates.
+- `create-environment` creates or sets the environment to deploy from the branch policy `main` only, keeping the
+  reviewers it has; the public variant's also gets the signed-in `gh` user as its required reviewer (self-review
+  allowed, so one person can approve their own run). Another branch or tag policy (a tag named `main` too) fails, to be
+  removed in the repository's Settings › Environments. More reviewers are added there too: `pi-roam-mac-release` ›
   Required reviewers. `status` lists which secrets are uploaded and when, never their values, and the environment's
   protection rules: its reviewers and its branch policy.
+
+The signing environment, set up once, before a workflow that signs in it reaches main:
+
+```sh
+scripts/release-keys.sh signing create-environment
+scripts/release-keys.sh signing upload-keychain-certificate   # or request-certificate, then upload-certificate
+scripts/release-keys.sh signing upload-notary-key <AuthKey_ID.p8> <issuer ID>   # the .p8 from its backup
+scripts/release-keys.sh signing status
+```
 
 Until a variant's key pair is made, the workflow holds a placeholder for its public key, and `plan` fails a run that
 would publish that variant.
@@ -505,7 +528,8 @@ CI's publish-app job (ERNDL-1384) puts a verified DMG on its channel on dl.earen
 `pi-roam-mac-dev` has `nightly`, which installed nightlies follow, and `test`, to try a change to publishing, or an
 update end to end, first; the public app's `pi-roam-mac` has `stable`. A channel holds its feed
 (`<channel>/appcast.xml`) and its files (`<channel>/files/`), and answers its current build as JSON (`<channel>`). The
-job holds the variant's Sparkle key and its OIDC tokens for dl, nothing else, and runs:
+job starts in the variant's environment once `verify` passed (on `stable` once a reviewer approved it, together with
+`publish-cli`), holds the variant's Sparkle key and its OIDC tokens for dl, nothing else, and runs:
 
 - `scripts/sparkle-tools.sh`: Sparkle's command-line tools of the version the app embeds, from Sparkle's Swift package
   artifact checked against the sha256 in `scripts/pins/pins.env` (one version with `PiKit/Package.swift`);

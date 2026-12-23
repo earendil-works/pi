@@ -1,12 +1,12 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2154 # lib.sh's variables ($scratch, $dl): test-scripts.sh sources it first
 # scripts/publish-cli.sh (ERNDL-1827), against a stand-in of dl and of GitHub's token endpoint
-# (scripts/test/stand-in-dl.py): every piece the manifest names, then the manifest, each request with a token of its
-# own for dl's origin and the file's sha256; an answer of 503 is tried again with a new token; any other failure fails
-# at once and publishes no manifest; a manifest of another commit, of format 1 (its Pi Roam piece `pieces.p4`, a build
-# older than the piece's renaming) or of the format "2" (a string), or a piece missing or not as the manifest gives
-# it, fails before anything is uploaded; a channel another run moved fails it, and so does a manifest dl serves
-# otherwise than published.
+# (scripts/test/stand-in-dl.py): every piece the manifest names, then the manifest, stored as published, with tokens
+# for dl's origin; any other answer than 2xx or 5xx fails at once and publishes no manifest; a manifest of another
+# commit, of format 1 (its Pi Roam piece `pieces.p4`, a build older than the piece's renaming) or of the format "2" (a
+# string), or a piece missing or not as the manifest gives it, fails before anything is uploaded; a channel another run
+# moved fails it, and so does a manifest dl serves otherwise than published. The requests themselves (a token each, an
+# answer of 5xx tried again) are scripts/dl-request.sh's, which scripts/test/publish-app.sh tests.
 
 sha="$(printf 'a%.0s' {1..40})"
 build=202612100001
@@ -54,19 +54,16 @@ publish() {
 		scripts/publish-cli.sh "$scratch/out" "$dl/pi-roam/nightly/manifest.json" "$sha"
 }
 
-test_the_pieces_go_first_then_the_manifest_each_with_a_token_of_its_own_and_a_503_is_tried_again() {
+test_the_pieces_go_first_then_the_manifest_as_published_with_tokens_for_dl() {
 	local channel=/pi-roam/nightly
 	stand_in_dl
 	pieces_folder
-	echo "{\"${pieces[1]}\": [503]}" >"$scratch/dl/failures.json"
 	expect_success_saying "has $sha, build $build" publish
 	[ "$(sed -n 's/^PUT \([^ ]*\) .*/\1/p' "$scratch/dl/log")" = "$(printf '%s\n' "$channel/files/${pieces[0]}" \
-		"$channel/files/${pieces[1]}" "$channel/files/${pieces[1]}" "$channel/files/${pieces[2]}" \
-		"$channel/manifest.json")" ] || fail "PUTs: $(cat "$scratch/dl/log")"
-	# Each PUT with the token fetched right before it, each fetched for dl's origin.
-	[ "$(sed -n 's/^PUT .* Bearer //p' "$scratch/dl/log" | sort -u | wc -l | tr -d ' ')" = 5 ] ||
-		fail "tokens reused: $(cat "$scratch/dl/log")"
-	[ "$(grep -c "^token $dl\$" "$scratch/dl/log")" = 5 ] || fail "tokens: $(cat "$scratch/dl/log")"
+		"$channel/files/${pieces[1]}" "$channel/files/${pieces[2]}" "$channel/manifest.json")" ] ||
+		fail "PUTs: $(cat "$scratch/dl/log")"
+	# The audience this script takes from the manifest URL.
+	[ "$(sed -n 's/^token //p' "$scratch/dl/log" | sort -u)" = "$dl" ] || fail "tokens: $(cat "$scratch/dl/log")"
 	cmp -s "$scratch/dl/pi-roam/nightly/manifest.json" "$scratch/out/manifest.json" || fail "another manifest stored"
 }
 
@@ -85,17 +82,14 @@ test_a_manifest_of_another_commit_fails_before_any_upload() {
 	[ ! -e "$scratch/dl/log" ] || fail "requests: $(cat "$scratch/dl/log")"
 }
 
-test_a_manifest_of_format_1_fails_before_any_upload() {
+test_a_manifest_of_another_format_fails_before_any_upload() {
+	local format
 	stand_in_dl
-	pieces_folder "$sha" 1
-	expect_failure "is of format 1, not 2" publish
-	[ ! -e "$scratch/dl/log" ] || fail "requests: $(cat "$scratch/dl/log")"
-}
-
-test_a_manifest_whose_format_is_the_string_2_fails_before_any_upload() {
-	stand_in_dl
-	pieces_folder "$sha" '"2"'
-	expect_failure 'is of format "2", not 2' publish
+	# The string "2" first: format 1 renames the Pi Roam piece from then on.
+	for format in '"2"' 1; do
+		pieces_folder "$sha" "$format"
+		expect_failure "is of format $format, not 2" publish
+	done
 	[ ! -e "$scratch/dl/log" ] || fail "requests: $(cat "$scratch/dl/log")"
 }
 
