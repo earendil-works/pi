@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "roam-test-address-part",
+	"version": "0.0.0",
+	"title": "Address part",
+	"description": "A test plugin of Pi Roam's suite: address part."
+}
