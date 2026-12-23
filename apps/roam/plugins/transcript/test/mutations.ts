@@ -606,7 +606,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${T}/rows/user-row.tsx`,
 		find: "where !== undefined && mentions.some((mention) => inQuote(mention, part.lines))",
 		replace: "false",
-		tests: [`${T}/test/mention-chip.stand-ins.test.tsx`],
+		tests: [`${T}/test/mention-chip.component.test.tsx`],
 		fails: "[data-transcript-quoted] [data-mention-type",
 	},
 	{

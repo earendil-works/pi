@@ -1,12 +1,12 @@
 // The probe's server facet: its model provider kind served (signed in, its one model as a list over `ProbeModelRows`;
 // no data of its own; no live catalog, pi's prompt cache settings, fixed) and its model's definition
-// (`ModelDefinitions`).
+// (`ModelDefinitions`), and a worker refusal for as long as a case asks for it.
 
-import { constant, defineFacet, invalid } from "@earendil-works/pi-roam/v1";
+import { constant, contribute, defineFacet, invalid, thingsMessages } from "@earendil-works/pi-roam/v1";
 import { DEFAULT_PROMPT_CACHE, type ModelsRefreshedAt } from "@earendil-works/pi-roam/v1/providers";
-import { thingServer } from "@earendil-works/pi-roam/v1/server";
+import { thingServer, WorkerRefusals } from "@earendil-works/pi-roam/v1/server";
 import { ModelDefinitions, ModelRows, modelInfo, modelRows } from "@earendil-works/pi-roam/v1/server/providers";
-import { PROBE_MODEL, PROBE_PROVIDER, ProbeProvider } from "./contract.ts";
+import { PROBE_MODEL, PROBE_PROVIDER, ProbeProvider, RefusedWorker } from "./contract.ts";
 import { transcriptProbePlugin } from "./plugin.ts";
 
 /** The provider's one model as rows, for its `models` list. */
@@ -20,6 +20,18 @@ const ProbeModelRows = transcriptProbePlugin.local("model-rows", {
 const INFOS = [modelInfo(PROBE_MODEL)];
 
 export default defineFacet((host, self) => {
+	host.serve(RefusedWorker, () => ({}));
+	contribute(host, transcriptProbePlugin.id("refusals"), (object) => {
+		// The case's page closes: the last hold and the refusal go together, even on a kept server.
+		object.contribute(
+			WorkerRefusals,
+			object.derive([host.references(RefusedWorker)], ([holds]) =>
+				Object.fromEntries(
+					holds.map(({ params }) => [params.session, thingsMessages.message("restartToContinue")]),
+				),
+			),
+		);
+	});
 	host.serve(ProbeModelRows, (_params, object) => ({ rows: modelRows(object, constant(INFOS)) }));
 	thingServer(host, ProbeProvider, {
 		implement: ({ self: object }) => ({
