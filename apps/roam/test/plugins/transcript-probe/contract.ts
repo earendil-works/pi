@@ -3,7 +3,7 @@
 // compaction, a stop, a chat message), so a page test drives the real feed, rows and list without a model; and an entry kind of its
 // own, drawn by its renderer.
 
-import type { EntryId } from "@earendil-works/pi-durable";
+import type { EntryId, SubmissionId } from "@earendil-works/pi-durable";
 import {
 	arr,
 	bool,
@@ -100,6 +100,9 @@ export const RefusedWorker = transcriptProbePlugin.remote(
 /** An id from the worker's committed entries. */
 const EntryNumber = int<EntryId>({ min: 1 });
 
+/** The queued reply and status notice a test replaces by the committed entries. */
+const Replies = obj({ reply: int<SubmissionId>({ min: 1 }), status: int<SubmissionId>({ min: 1 }) });
+
 /** The probe's object on a session's worker (anyone may hold it: a test's). */
 export const TranscriptProbe = transcriptProbePlugin.remote("writer", {
 	version: 1,
@@ -108,6 +111,10 @@ export const TranscriptProbe = transcriptProbePlugin.remote("writer", {
 	admission: obj({}),
 	methods: {
 		seed: method(Seed),
+		/** Writes a purged request, starts a run and queues its reply and status notice. */
+		queueReplies: method(obj({}), Replies),
+		/** Replaces the queued reply and notice by committed ones, and writes malformed entries beside them. */
+		placeReplies: method(Replies),
 		/** Writes context markers in order, and returns their committed entry ids in that order. */
 		markers: method(
 			obj({
