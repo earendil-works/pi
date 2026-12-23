@@ -24,7 +24,7 @@ const seconds = new Map<string, number>();
 for (const log of globSync("**/*.log", { cwd: folder })) {
 	// A job's log is named after its file, `/` as `__`; a file's slow cases and its parts have logs of their own.
 	const file = basename(log, ".log")
-		.replace(/(\.test\.ts)\.(slow|\d+-of-\d+)$/, "$1")
+		.replace(/(\.test\.ts)(\.\d+-of-\d+)?(\.slow)?$/, "$1")
 		.replaceAll("__", "/");
 	if (/^components-\d+$/.test(file)) {
 		for (const [each, its] of componentSeconds(readFileSync(join(folder, log), "utf8")))

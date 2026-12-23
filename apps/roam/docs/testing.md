@@ -85,7 +85,8 @@ file except for slow cases and grouped stand-ins. What it does:
   a leak.
 - **Files in parts:** a file of many long cases alike (a case per built-in plugin, `test/hot-swap-alone.test.ts`) says
   `// roam-test: parts <n>` in a line of its own and makes its cases of `inThisPart(items)` (`test/test-part.ts`): it runs
-  as n jobs, side by side or on other shards. No single file may be a run's floor: split one that takes over about two
+  as n jobs, side by side or on other shards; one of many different cases takes `const it = inParts(each)` of `node:test`'s `it` instead
+  (`test/command.test.ts`). Its slow cases go in parts too. No single file may be a run's floor: split one that takes over about two
   minutes (first ask what it does twice).
 - **The page stand-ins grouped:** the other `*.test.tsx` files are packed into a few groups, each one process
   (`scripts/stand-in-group.ts`, a suite per file), so jsdom, React and the register's compiles load once per group instead of once per file

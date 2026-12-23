@@ -176,10 +176,11 @@ const { files, browserFiles, pageFiles, componentFiles, slowFiles, heavyFiles } 
 const heavyTests = new Set(heavyFiles);
 const browserTests = process.env.PI_ROAM_BROWSER_TESTS === "1" && process.env.CHROMIUM_BIN !== undefined;
 // The serial run and a run of cases by name run each file whole, its slow cases with the rest.
-const slow = new Set(values.serial || values.name.length > 0 ? [] : slowFiles);
+const slowUnits = values.serial || values.name.length > 0 ? [] : slowFiles;
+const slow = new Set(fileNames(slowUnits));
 const browserRun = browserTests ? selectBrowserFiles() : [];
 const leftOut = browserFiles.filter((file) => !browserRun.includes(file));
-const slowPool = slowJobs([...slow], secondsOf);
+const slowPool = slowJobs(slowUnits, secondsOf);
 const pagePool =
 	values.ungrouped || values.serial
 		? fileJobs(pageFiles, secondsOf)
@@ -395,7 +396,7 @@ function selectFiles(): {
 		browserFiles: ts.filter(browser),
 		pageFiles: pageFiles.sort(),
 		componentFiles: all.filter(component).sort(),
-		slowFiles: fileNames(ts.filter((unit) => hasSlowCases(source.get(unit) ?? ""))),
+		slowFiles: ts.filter((unit) => hasSlowCases(source.get(unit) ?? "")),
 		heavyFiles: fileNames(ts.filter((unit) => isHeavy(source.get(unit) ?? ""))),
 	};
 }

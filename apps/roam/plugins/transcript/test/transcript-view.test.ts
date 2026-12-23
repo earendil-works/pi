@@ -5,9 +5,10 @@
 // with no error on the page or the server. What only a browser shows: scrolling and following the end, geometry, paint,
 // the reader's motion setting, the production build's renders and the real link's timing; the rows the components draw
 // from a conversation are on page stand-ins (`transcript-view.stand-ins.test.tsx`, ERNDL-1768).
+// roam-test: parts 3 (48 cases in two looks)
 
 import assert from "node:assert/strict";
-import { after, afterEach, before, describe, it } from "node:test";
+import { after, afterEach, before, describe, it as each } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
 	BACKGROUND_CONTEXT as context,
@@ -30,6 +31,7 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import { attributeValues, gateFrames, recordAttribute, releaseFrames } from "../../../test/page-tools.ts";
 import { TranscriptProbe } from "../../../test/plugins/transcript-probe/contract.ts";
+import { inParts } from "../../../test/test-part.ts";
 import {
 	backToTheEnd,
 	beforeLoad,
@@ -46,6 +48,8 @@ import {
 	VISIBILITY,
 	wheel,
 } from "../../../test/transcript-page.ts";
+
+const it = inParts(each);
 
 const PROBE = fileURLToPath(new URL("../../../test/plugins/transcript-probe/", import.meta.url));
 

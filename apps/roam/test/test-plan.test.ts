@@ -39,7 +39,7 @@ import {
 	unitsOf,
 } from "../scripts/test-plan.ts";
 import { isComponentTest } from "../src/api/v1/testing/component-file.ts";
-import { inThisPart } from "./test-part.ts";
+import { inParts, inThisPart } from "./test-part.ts";
 
 const GIB = 1024 ** 3;
 
@@ -211,6 +211,24 @@ describe("a file in parts", () => {
 		);
 	});
 
+	it("runs the slow cases of each part apart, so that no case is in two jobs or none", () => {
+		const units = unitsOf("waits.test.ts", 2);
+		const slow = slowJobs(units, () => 10);
+		assert.deepEqual(
+			slow.map((job) => [job.name, job.part, job.args, job.partOf]),
+			[1, 2].map((part) => [
+				`waits.test.ts.${part}-of-2.slow`,
+				`${part}/2`,
+				[`--test-name-pattern=${SLOW}`],
+				"waits.test.ts",
+			]),
+		);
+		assert.deepEqual(
+			fileJobs(units, () => 10, new Set(["waits.test.ts"])).map((job) => [job.part, job.args]),
+			[1, 2].map((part) => [`${part}/2`, [`--test-skip-pattern=${SLOW}`]]),
+		);
+	});
+
 	it("makes each case in exactly one part, every case without one", () => {
 		const items = ["a", "b", "c", "d", "e"];
 		const before = process.env.PI_ROAM_TEST_PART;
@@ -225,6 +243,15 @@ describe("a file in parts", () => {
 				["a", "c", "e"],
 				["b", "d"],
 			]);
+			// The same of a file's `it`.
+			const made = [1, 2].map((part) => {
+				process.env.PI_ROAM_TEST_PART = `${part}/2`;
+				const names: string[] = [];
+				const it = inParts((name: string) => void names.push(name));
+				for (const item of items) it(item);
+				return names;
+			});
+			assert.deepEqual(made, parts);
 		} finally {
 			if (before === undefined) delete process.env.PI_ROAM_TEST_PART;
 			else process.env.PI_ROAM_TEST_PART = before;
