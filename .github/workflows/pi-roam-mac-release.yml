@@ -589,8 +589,8 @@ jobs:
     needs: [plan, test-app, test-scripts, build-app]
     if: needs.plan.outputs.publish == 'true'
     runs-on: xcode-27
-    # Its name through plan: a job's `environment` cannot read the workflow's `env`. No deployment record: signing
-    # publishes nothing; the environment's secrets and branch policy apply all the same.
+    # Its name through plan: a job's `environment` cannot read the workflow's `env`. No deployment record: a signed build
+    # stays a run artifact until it is published; the environment's secrets and branch policy apply all the same.
     environment:
       name: ${{ needs.plan.outputs.signing-environment }}
       deployment: false

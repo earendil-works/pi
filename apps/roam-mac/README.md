@@ -396,16 +396,17 @@ head as the nightly, unattended: the dev and the signing environment have no rev
 
 Only `sign`, `publish-app` and `publish-cli` hold keys, and only when `plan` says the run publishes, each in an
 environment deploying from main only. `sign` runs in the signing environment, `pi-roam-mac-signing`, which holds the
-certificate and the notary key of both variants and has no reviewers: a signed build reaches no one until it is
-published (nor does the job make a deployment record: `deployment: false`). `publish-app` and `publish-cli` run in the
-variant's environment, which holds its Sparkle key alone: `publish-app` holds that key and GitHub's OIDC tokens for dl,
-`publish-cli` those tokens alone (dl requires the token's `environment` claim). They run only Apple's and Sparkle's
-tools and the checkout's scripts, nothing of the app; the scripts and the code they sign are one commit. The team and
-the kind of certificate are the workflow's (`RELEASE_TEAM`, `RELEASE_IDENTITY`), so changing an environment alone cannot
-change what is signed. dl.earendil.com takes a variant's channels only from a run of `pi-roam-mac-release.yml` on main
-in that variant's environment, and `pi-roam`'s `nightly` only from one in the dev variant's, its `stable` only from one
-in the public variant's (earendil-pkg's `src/dl/config.ts`): GitHub's token names the run's top-level workflow, so a
-publish reached from any other workflow is refused, and the file keeps its name.
+certificate and the notary key of both variants and has no reviewers: a signed build stays a run artifact until it is
+published, and installed apps only get published builds (the job makes no deployment record either: `deployment:
+false`). `publish-app` and `publish-cli` run in the variant's environment, which holds its Sparkle key alone:
+`publish-app` holds that key and GitHub's OIDC tokens for dl, `publish-cli` those tokens alone (dl requires the token's
+`environment` claim). They run only Apple's and Sparkle's tools and the checkout's scripts, nothing of the app; the
+scripts and the code they sign are one commit. The team and the kind of certificate are the workflow's (`RELEASE_TEAM`,
+`RELEASE_IDENTITY`), so changing an environment alone cannot change what is signed. dl.earendil.com takes a variant's
+channels only from a run of `pi-roam-mac-release.yml` on main in that variant's environment, and `pi-roam`'s `nightly`
+only from one in the dev variant's, its `stable` only from one in the public variant's (earendil-pkg's
+`src/dl/config.ts`): GitHub's token names the run's top-level workflow, so a publish reached from any other workflow is
+refused, and the file keeps its name.
 
 `scripts/release-keys.sh` uploads those keys, each checked first: `signing <command>` the certificate and the notary
 key to the signing environment, once for both variants, `dev|public <command>` a variant's Sparkle key to its
