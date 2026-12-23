@@ -40,9 +40,13 @@ function started<T>(run: () => Promise<T>): Started<T> {
 	const { setTimeout: start } = window;
 	let deadline: (() => void) | undefined;
 	Object.assign(window, {
-		setTimeout: (callback: () => void, delay?: number) => {
-			if (delay === LONGEST) deadline ??= callback;
-			return start(callback, delay);
+		setTimeout: (callback: () => void, delay?: number, ...args: unknown[]) => {
+			if (delay === LONGEST) {
+				deadline = callback;
+				// The wait's own next: it checks at once, which runs the test's code.
+				Object.assign(window, { setTimeout: start });
+			}
+			return start(callback, delay, ...args);
 		},
 	});
 	let result: Promise<T>;

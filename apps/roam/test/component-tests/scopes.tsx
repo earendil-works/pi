@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { it } from "node:test";
 import { DESKTOP, PHONE } from "@earendil-works/pi-roam/v1/testing";
 import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
+import { waitFor } from "@testing-library/dom";
 import { ask, askLater, leaveFiles, leaveWork, port, serverError, take, takeToken, useTaken } from "./late.node.ts";
 
 /** What this file's own top level finds stored: nothing of the time it was listed, nor of another case. */
@@ -132,6 +133,15 @@ it("red by an error of the server", async () => {
 	await serverError();
 });
 it("green after it", () => {});
+
+it("green has its own timers in a wait's callback", async () => {
+	const own = window.setTimeout;
+	const answered = await waitFor(() => {
+		assert.equal(window.setTimeout, own);
+		return new Promise((resolve) => setTimeout(resolve, 0, "yes"));
+	});
+	assert.equal(answered, "yes");
+});
 
 it("green presses what slides in where it comes to rest", async () => {
 	const page = await componentPage({ builtIns: [] });
