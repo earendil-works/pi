@@ -75,6 +75,8 @@ export function callsOf(host: Host<PiRoamPrincipal>): {
 			get: (target, member) => {
 				const value: unknown = Reflect.get(target, member, target);
 				if (typeof value !== "function" || typeof member !== "string") return value;
+				// Given back: nothing of the harness keeps it, or what it told, from being collected.
+				if (member === "release") holding.delete(reference as Reference<Contract>);
 				if (LIFECYCLE.has(member)) return (value as (...args: unknown[]) => unknown).bind(target);
 				const known = wrapped.get(member);
 				// The same function while the reference has the same one: a component keeps it across renders.
