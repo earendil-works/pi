@@ -38,7 +38,7 @@ One rule, one test, of the cheapest kind that can prove it. Where a test proves 
 It fails when the rule is broken, and only then.
 
 - **Break the product line and see the test fail**, at the assertion you meant: a test that never failed may prove
-  nothing, and one that fails elsewhere passed the assertion meant for it too early.
+  nothing, and one that fails elsewhere passed the assertion meant for it too early. The words decide, not the red.
 - **Wait for the state itself**, never for a time or a number of frames: a loaded machine takes many times as long. Ask
   of each wait whether it would pass before the act too; then it waits for nothing.
 - **After an apply, wait until the page has the new code or data**, not until the apply answered: the page gets it
@@ -58,8 +58,9 @@ It fails when the rule is broken, and only then.
   never made: count the calls.
 - **One case, one rule, named after the rule.** The file's head says what the file proves and why it is the kind of test
   it is.
-- **Leave nothing behind**, also not when the run is killed: what a test starts belongs in the server's or the run's own
-  folder, which the next run clears.
+- **Leave nothing behind**, also not when the run is killed: what a test makes belongs in the server's or the run's own
+  folder, which the next run clears. A failure made on purpose is a mock in the process, undone as its server closes,
+  never a change on the disk (`undoneAtClose`, `plugins/chrome/test/plugins-root.ts`).
 
 ## A fast test
 
@@ -229,8 +230,10 @@ contract's importers. A plugin put into `server.userRoot` loads at the next `app
 use `ServerRuntime`'s `plugins.change` (`test/plugin-changes.test.ts`).
 
 **An apply in a test.** Finish writing the edit, call `apply(ctx)` once, and check each step's `failed`
-(`plugins/control/test/plugins-e2e.test.ts`). By default a test server doesn't compare the base's files; a test about
-"restart needed" passes `bases: "recorded"`.
+(`plugins/control/test/plugins-e2e.test.ts`). On a busy machine a plugin nobody edited can count as changed: a case that
+counts what an apply would take settles the server first (`nothingToApply`, `plugins/chrome/test/plugins-case.node.ts`).
+By default a test server doesn't compare the base's files; a test about "restart needed" passes `bases: "recorded"`. A
+real Restart checks the checkout's build, and refuses one older than the sources: `npm run build` first.
 
 **Ids and keys** come from their owner: `ids`, a key function (`partyKey({ kind: "person", person })`), a constant
 (`NO_TIME`). A text written by hand passes where the code never writes it. A test plugin's code can't use `/v1/testing`:
@@ -272,8 +275,8 @@ What the tests of a plugin cover, and how. Other files cite these by number.
     in the base, the things layer or the harness, and for a subtle one in a plugin. Beside your other work; it never
     holds up a commit.
     - A `Mutation` in the plugin's `test/mutations.ts`: `rule`, `file`, `find` (exactly once in the file) and `replace`,
-      the `tests` that have to fail, and `fails`, the words of the assertion meant. It runs in a copy of Pi Roam
-      (`test/mutate.ts`).
+      the `tests` that have to fail, and `fails`, the words of the assertion meant, never the case's title: a passing
+      case prints that too. It runs in a copy of Pi Roam (`test/mutate.ts`).
     - `caught` is right. `ELSEWHERE`: something failed, but not that assertion, which therefore passed on the broken
       rule. `SURVIVED`: the test doesn't prove the rule, or the changed line no longer decides anything: then the rule
       goes, or gets the line that does.
@@ -315,7 +318,9 @@ const { page, notes } = await worldPage({ as: "viewer" }, async ({ thing, place,
 ```
 
 A role decides what a person may do: there is no other way to say it. The ids are the server's; take them from what the
-makes answer. For someone who may not see a thing, take the role away; don't refuse the hold.
+makes answer. For someone who may not see a thing, take the role away; don't refuse the hold. A lost role ends every
+hold of a place at once, though, and one part's "Not available" can hide that another's is missing: only to prove each
+part's own line, refuse its hold alone.
 
 **The page.** `builtIns` names the built-in plugins whose page code loads (all by default), `facets` adds a test
 plugin's, `components` puts your own component in a token's place. `page.render(node)` draws, `page.render(null)`
@@ -324,12 +329,12 @@ unmounts.
 | What a case does | How |
 | --- | --- |
 | waits until the page has all it asked for, and has drawn it | `await page.loaded()`. Not with a call or a frame held back: it waits for those too |
-| presses, types, hovers, drags | `page.user`: `click` (also `"right"`, `"middle"`), `dblClick`, `type`, `keyboard` (`{Escape}`, `{Control>}k{/Control}`), `hover`, `mouse` by hand for a drag. `type` types literally |
+| presses, types, hovers, drags | `page.user`: `click` (also `"right"`, `"middle"`), `dblClick`, `type`, `keyboard` (`{Escape}`, `{Control>}k{/Control}`; `{Shift>}` alone holds the key over what follows, until `{/Shift}`), `hover`, `mouse` by hand for a drag. `type` writes its text as it is, `{Enter}` too; with Shift held it stays in small letters, where `keyboard` writes capitals |
 | reads what the page called | `page.calls.log` |
-| holds a call back, or its answer | `const call = page.calls.hold(Kind, "increment")`, then the press, `await call.made`, look, `call.release()` or `call.refuse(error)`; `holdAnswer` lets it reach the server and holds what comes back (`await call.answered`) |
+| holds a call back, or its answer | `const call = page.calls.hold(Kind, "increment")`, then the press, `await call.made`, look, `call.release()` or `call.refuse(error)`. It holds the next call only: where the page sends again, as for a text being typed, hold each one. `holdAnswer` lets it reach the server and holds what comes back (`await call.answered`) |
 | lets a call or a hold fail | `page.calls.refuse(Kind, "increment", error)`; `page.calls.refuseHolds(Kind, words)`, before the page first holds one |
 | holds back what the page sends | `page.frames.gate(text)`, `held()`, `release()`; `sent()` and `holds()` read it |
-| checks the history | `page.moves`, each `push`, `replace` or `traverse` with its address; `location`; `history.back()` lands later, so wait for the address |
+| checks the history | `page.moves`, each `push`, `replace` or `traverse` with its address; `location`; `history.back()` lands later, so wait for the address. An address the app corrects at once (to an app or a view `builtIns` lacks) is there only for a moment: assert the move |
 | counts renders | `page.rendered("Row")`: the keys of the rows rendered since it was last asked |
 | changes the device | `page.setViewport(PHONE)`, `page.setLanguage("de")` |
 | does something in the test's process | an `async function` exported by a file `<name>.node.ts`, plain data both ways; `caseServer()` there is the case's server |
@@ -343,7 +348,7 @@ Prefer a refusal the server gives by itself, and its own words, to `refuse`.
 - **A press** waits until its element is visible, enabled, on top and still, and fails if it landed on something else.
 - **These fail a case too:** an error the page or the server reports (`expectErrors: "<why>"` allows them); a wait, a
   press or a call still under way at its end; a timer the test left; a held or refused call that never came; a mouse
-  button still down.
+  button or a key still down.
 - **The test and the plugin's own page code share one module graph.** Unmounting your copy of a component ends nothing
   the app's copy still holds.
 - **React keeps its last render:** before `page.collectGarbage()`, draw something else.
@@ -550,6 +555,6 @@ once it was told" passes with the rule broken: give the case an observer that ne
 
 ## Where to read next
 
-[performance.md](https://github.com/earendil-works/pi/blob/main/apps/roam/docs/performance.md) has
-the benches, the profiles and the 55 MiB a worker may use. `npm run check` only type-checks the benches; a change about
-cost runs its bench against main. The testing code itself is in `src/api/v1/testing.ts` and `src/api/v1/testing/`.
+[performance.md](https://github.com/earendil-works/pi/blob/main/apps/roam/docs/performance.md) has the benches, the
+profiles and the 55 MiB a worker may use. `npm run check` only type-checks the benches; a change about cost runs its
+bench against main. The testing code itself is in `src/api/v1/testing.ts` and `src/api/v1/testing/`.
