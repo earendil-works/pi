@@ -516,8 +516,9 @@ const DraftRoot = memo(function DraftRoot(props: {
 	// biome-ignore lint/correctness/useExhaustiveDependencies: focused once, when the composer comes.
 	useEffect(() => {
 		// Never raise a touch keyboard unasked or interrupt a field (or a control still loading its action)
-		// the person focused while the conversation was opening.
+		// the person focused while the conversation was opening, nor drop what they selected in it.
 		if (props.touch || document.activeElement?.matches('input, textarea, [aria-busy="true"]')) return;
+		if (getSelection()?.isCollapsed === false) return;
 		actions.current?.focus({ at: "end" });
 	}, []);
 	// Around the root: Elanor renders the chips beside its children, inside its own contexts only.
