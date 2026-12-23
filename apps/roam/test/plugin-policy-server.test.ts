@@ -367,7 +367,15 @@ describe("the owner's plugin roots on a running server", () => {
 	 */
 	async function threeRoots(t: TestContext) {
 		const { temp, clean } = folders();
-		t.after(clean);
+		// Close before removing its roots: a live server can still write under dataDir/server during cleanup.
+		let running: Awaited<ReturnType<typeof testServer>> | undefined;
+		t.after(async () => {
+			try {
+				await running?.close(context);
+			} finally {
+				await clean();
+			}
+		});
 		const [dataDir, a, b, c] = [await temp(), await temp(), await temp(), await temp()];
 		const mine = join(dataDir, "plugins");
 		for (const [name, dir] of Object.entries({ a, b, c }))
@@ -379,7 +387,7 @@ describe("the owner's plugin roots on a running server", () => {
 		};
 		await pointAt(a);
 		const server = await testServer({ dataDir, leaveOut: onlyBuiltIns(), bases: "installed" }, context);
-		t.after(() => server.close(context));
+		running = server;
 		const runtime = (await server.host.registry(ServerRuntime, context)).value;
 		await listing(runtime.plugins.sources);
 		await pageHtml(server.port);
