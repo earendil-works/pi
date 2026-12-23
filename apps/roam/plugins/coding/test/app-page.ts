@@ -11,6 +11,10 @@ import { present, type Tree } from "../../../test/world-page.tsx";
 /** The address of `path`, Pi down to its workspace, `rest` after it (a thing, a piece, a query). */
 export const pathTo = (path: readonly string[], rest = ""): string => `/w/${path.join("/")}${rest}`;
 
+/** `address` with its piece `piece` (none: as it is). */
+export const pieceAt = (address: string, piece: readonly string[]): string =>
+	piece.length === 0 ? address : address.replace("?", `/-/${piece.join("/")}?`);
+
 /** The place of the page's entry in its history: one more with each step. */
 export const step = (): number => navigation.currentEntry!.index;
 
