@@ -9,8 +9,8 @@ import type { UploadFailure } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import { ATTACH_MAX, type DraftUploads } from "./uploads.ts";
 
-/** The limit as people read it. */
-const LIMIT = `${ATTACH_MAX / (1024 * 1024)} MB`;
+/** The limit as people read it; asked for as it is shown: `uploads.ts` and this file import each other. */
+const limit = () => `${ATTACH_MAX / (1024 * 1024)} MB`;
 
 const NONE: readonly string[] = [];
 
@@ -84,7 +84,7 @@ export function UploadNotices({
 					semantic="warning"
 				>
 					<Notice.Icon />
-					<Notice.Title>{t("leftOut", leftOut, LIMIT)}</Notice.Title>
+					<Notice.Title>{t("leftOut", leftOut, limit())}</Notice.Title>
 					<Notice.Close aria-label={t("close")} />
 				</Notice.Root>
 			)}
