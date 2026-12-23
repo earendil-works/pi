@@ -38,9 +38,7 @@ function foot(): string[] {
 
 describe("the coding app's sidebar", () => {
 	it("has Collapse as the first button when expanded and Expand below Inbox and Settings when compact (desktop)", async () => {
-		const { page } = await codingPage({ viewport: DESKTOP }, ({ pi, p3, deployFix }) => ({
-			address: at([pi, p3, deployFix]),
-		}));
+		const { page } = await codingPage({ viewport: DESKTOP }, ({ pi, p3 }) => ({ address: at([pi, p3]) }));
 		await present(`${FOOT} [data-coding-pi-settings]`);
 		await page.loaded();
 		assert.deepEqual(foot(), ["collapse", "inbox", "things", "⚙"]);
@@ -58,9 +56,7 @@ describe("the coding app's sidebar", () => {
 	});
 
 	it("moves no history as it collapses and opens: neither is a step (desktop)", async () => {
-		const { page } = await codingPage({ viewport: DESKTOP }, ({ pi, p3, deployFix }) => ({
-			address: at([pi, p3, deployFix]),
-		}));
+		const { page } = await codingPage({ viewport: DESKTOP }, ({ pi, p3 }) => ({ address: at([pi, p3]) }));
 		await present(RAIL);
 		await page.loaded();
 		const before = [here(), page.moves.length];
@@ -75,9 +71,7 @@ describe("the coding app's sidebar", () => {
 
 describe("the app's items in the title bar", () => {
 	it("holds no item of the app on a desktop, the owner's Plugins chip at its end while a plugin changed (desktop)", async () => {
-		const { page } = await codingPage({ viewport: DESKTOP }, ({ pi, p3, deployFix }) => ({
-			address: at([pi, p3, deployFix]),
-		}));
+		const { page } = await codingPage({ viewport: DESKTOP }, ({ pi, p3 }) => ({ address: at([pi, p3]) }));
 		await present(RAIL);
 		await present(`${BAR} [data-title-bar-slot="end"]`);
 		assert.deepEqual(
