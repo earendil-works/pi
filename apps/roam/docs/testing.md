@@ -242,6 +242,8 @@ directory, entry, platform, prefix and ordered resolution conditions. A new proc
 and the bytes of every recorded input before reuse. Simultaneous first builds can each publish a complete bundle;
 a missing, damaged or stale one means a fresh build. Never keep this folder across runs, including in CI.
 
+Guarded checkout servers also share successful browser host export lists in this folder by checkout path, Node and esbuild versions, platform, conditions and specifier. These lists have a checksum but no input hashes: keep the checkout and dependencies unchanged for the run. Copies, hot swaps and the host packages probe read their own names.
+
 The contract: a run never edits the checkout (a test edits a copy). For a fresh `testServer` with the checkout's
 own plugins and no recorded bases, Chord lists the built-in root once instead of watching it at every start.
 One guard per test job watches `plugins/` instead: a change fails the job straight away, naming the file. Rerun
