@@ -99,8 +99,10 @@ function NameRow({
 		if (saved.kind === "done") setDraft((now) => (now === draft ? undefined : now));
 	};
 	const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
-		// An input method's Enter confirms what is composed, never the name.
-		if (event.key === "Enter" && !event.nativeEvent.isComposing) void save();
+		const { isComposing, keyCode } = event.nativeEvent;
+		// An input method's Enter or Escape confirms or cancels what is composed, never the name.
+		if (isComposing || keyCode === 229) return;
+		if (event.key === "Enter") void save();
 		if (event.key !== "Escape" || draft === undefined) return;
 		// A name on its way can't be taken back: the field keeps it until the answer, and Escape stops here.
 		if (action.pending) {

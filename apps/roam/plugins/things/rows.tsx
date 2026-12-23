@@ -560,6 +560,8 @@ export function InputRow({
 					id={id}
 					onChange={(event) => onChange(event.currentTarget.value)}
 					onKeyDown={(event) => {
+						const { isComposing, keyCode } = event.nativeEvent;
+						if (isComposing || keyCode === 229) return;
 						if (event.key === "Enter") onSubmit?.();
 					}}
 					placeholder={placeholder}
@@ -714,7 +716,8 @@ export function SearchField({ placeholder, value, onChange, autoFocus = true, cl
 						)
 					}
 					onKeyDown={(event) => {
-						if (event.key !== "Escape" || value === "" || event.nativeEvent.isComposing) return;
+						const { isComposing, keyCode } = event.nativeEvent;
+						if (event.key !== "Escape" || value === "" || isComposing || keyCode === 229) return;
 						event.preventDefault();
 						event.stopPropagation();
 						clear();

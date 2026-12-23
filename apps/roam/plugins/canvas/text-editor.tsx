@@ -74,7 +74,8 @@ export function TextEditor(props: {
 				}}
 				onSelect={(event) => props.onCaret?.(fieldCaret(event.currentTarget))}
 				onKeyDown={(event) => {
-					if (event.key !== "Escape") return;
+					const { isComposing, keyCode } = event.nativeEvent;
+					if (event.key !== "Escape" || isComposing || keyCode === 229) return;
 					event.preventDefault();
 					commit();
 				}}

@@ -196,6 +196,8 @@ export function RowSheetView({ Icon, title, line, onClose, children, note, onRen
 										onBlur={save}
 										onChange={(event) => setEditing(event.currentTarget.value)}
 										onKeyDown={(event: KeyboardEvent<HTMLInputElement>) => {
+											const { isComposing, keyCode } = event.nativeEvent;
+											if (isComposing || keyCode === 229) return;
 											// Blur is the single save path: disabling a focused field can itself blur it.
 											if (event.key === "Enter") event.currentTarget.blur();
 											if (event.key !== "Escape") return;

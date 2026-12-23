@@ -777,6 +777,8 @@ export function NameInPlace({
 			onBlur={() => setBefore(undefined)}
 			onChange={(event) => onChange(event.currentTarget.value)}
 			onKeyDown={(event: KeyboardEvent) => {
+				const { isComposing, keyCode } = event.nativeEvent;
+				if (isComposing || keyCode === 229) return;
 				if (event.key === "Enter") setBefore(undefined);
 				if (event.key === "Escape") {
 					event.stopPropagation();
