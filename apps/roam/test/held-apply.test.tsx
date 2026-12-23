@@ -9,7 +9,6 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { defineRegistry, local } from "@earendil-works/chord";
 import { HostProvider, useRegistry } from "@earendil-works/chord/react";
-import { applying } from "@earendil-works/chord/surfaces";
 import {
 	BACKGROUND_CONTEXT as context,
 	createHost,
@@ -18,13 +17,15 @@ import {
 	plugin,
 	Server,
 } from "@earendil-works/pi-roam/v1";
+import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { useHeld } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { type ComponentType, useLayoutEffect, useState } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { heldStoreOf } from "../src/api/v1/web/held-store.ts";
-import { collected } from "./until.ts";
+import { applying } from "./applying.ts";
+import { collected } from "./world-page.tsx";
 
 const testNames = plugin("test");
 
@@ -151,24 +152,26 @@ async function applied(when: "before" | "during" | "after") {
 describe("a retired generation's reference across an apply", () => {
 	for (const when of ["before", "during"] as const)
 		it(`taken ${when} the apply, given back when the new part replaces the old: collected at once`, async () => {
+			const page = await componentPage({ builtIns: [] });
 			const { store, code, close } = await applied(when);
 			try {
 				assert.equal(store.lingering, 0);
-				assert.ok(await collected([code]), "the first generation's code collected");
+				assert.ok(await collected(page, [code]), "the first generation's code collected");
 			} finally {
 				await close();
 			}
 		});
 
 	it("taken by the old part still shown after the reload resolved: lingers, collected once the linger ends", async () => {
+		const page = await componentPage({ builtIns: [] });
 		const { store, code, close } = await applied("after");
 		try {
 			// Taken after the apply ended, it is a reader's like any: the linger keeps it (at most 30 s), nothing grows.
 			assert.equal(store.lingering, 1);
-			assert.equal(await collected([code]), false, "kept by the linger");
+			assert.equal(await collected(page, [code]), false, "kept by the linger");
 			// The linger's end releases it as a drain does.
 			store.drain();
-			assert.ok(await collected([code]), "the first generation's code collected");
+			assert.ok(await collected(page, [code]), "the first generation's code collected");
 		} finally {
 			await close();
 		}

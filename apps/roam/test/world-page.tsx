@@ -38,7 +38,7 @@ export type Tree = CaseWorld & {
  * The case's page, opened once `tree` has made its rows; what `tree` answers comes back beside it, and its `address`, if
  * it answers one, is where the page opens. Nothing is drawn yet: `page.render(…)`, then `await page.loaded()`.
  */
-export async function worldPage<T extends { readonly address?: string }>(
+export async function worldPage<T extends object>(
 	options: Omit<ComponentPageOptions, "address">,
 	tree: (at: Tree) => Promise<T>,
 ): Promise<T & { readonly page: ComponentPage }> {
@@ -47,7 +47,7 @@ export async function worldPage<T extends { readonly address?: string }>(
 		...options,
 		address: async (world, things) => {
 			made = await tree(treeOf(world, things));
-			return made.address ?? "/";
+			return (made as { readonly address?: string }).address ?? "/";
 		},
 	});
 	return { ...made!, page };
@@ -92,4 +92,10 @@ export async function gone(selector: string): Promise<void> {
 	await waitFor(() => {
 		if (!absent(selector)) throw new Error(`something is still ${selector}`);
 	});
+}
+
+/** Whether every value `refs` hold weakly is gone once the page's garbage was collected, given a few rounds. */
+export async function collected(page: ComponentPage, refs: readonly WeakRef<object>[]): Promise<boolean> {
+	for (let round = 0; round < 5 && refs.some((ref) => ref.deref() !== undefined); round++) await page.collectGarbage();
+	return refs.every((ref) => ref.deref() === undefined);
 }

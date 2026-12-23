@@ -398,8 +398,8 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/api/v1/web/popup.ts",
 		find: '\t\twindow.addEventListener("popstate", popped);\n',
 		replace: "",
-		tests: [`${C}/test/history-moves.stand-ins.test.tsx`, "test/popstate-back.test.tsx"],
-		fails: 'querySelector("[data-corner-popup]") === null',
+		tests: ["test/popstate-back.test.tsx"],
+		fails: "closed by the traversal's own event",
 	},
 	{
 		rule: "the bar shows no connection status while connected, on a desktop and a phone",
