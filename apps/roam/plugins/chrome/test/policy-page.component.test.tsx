@@ -225,12 +225,14 @@ describe("the owner's Policy page", () => {
 			);
 			await waitFor(() => assert.ok(document.querySelector("[data-chrome-policy]") === null, "the page gone"));
 			assert.ok(document.querySelector("[data-chrome-policy-row]") === null, "the row gone");
-			assert.ok(document.querySelector("[data-chrome-plugins-app]") !== null, "the Plugins app still drawn");
+			// No owner any more: the Plugins app itself says it isn't theirs.
+			await present("[data-things-not-available]");
+			assert.ok(document.querySelector("[data-chrome-plugins-app]") === null, "nor the app's frame");
 		});
 
 		it(`shows nothing to someone the reports refuse (${at})`, async () => {
 			const page = await opened({ owner: false, viewport });
-			await present("[data-chrome-plugins-app]");
+			await present("[data-things-not-available]");
 			await page.loaded();
 			assert.notEqual(document.querySelector("[data-policy-hold]")?.getAttribute("data-policy-hold"), "ready");
 			assert.ok(document.querySelector("[data-chrome-policy]") === null, "no page");

@@ -179,6 +179,9 @@ describe("the onboarding app's shell", () => {
 		await page.user.click(await present("[data-tour-next]"));
 		await shows("session");
 		await page.loaded();
+		// The same object throughout: it says the session step before it says this one again.
+		const mine = await page.host.get(Onboarding, {}, context);
+		await waitFor(() => assert.equal(mine.tracks.value[0]?.step, "session", "the server has the step reached"));
 		await page.user.click(await present("[data-tour-back]"));
 		await shows("places");
 		assert.deepEqual(page.moves.slice(moves), [
@@ -195,7 +198,6 @@ describe("the onboarding app's shell", () => {
 				],
 			),
 		);
-		const mine = await page.host.get(Onboarding, {}, context);
 		await waitFor(() => assert.equal(mine.tracks.value[0]?.step, "places", "the server has it"));
 	});
 
