@@ -12,7 +12,7 @@ import { waitFor } from "@testing-library/dom";
 import { devicePolicy } from "../../../test/component-world.node.ts";
 import { back, gone, present } from "../../../test/world-page.tsx";
 import { pluginsApp } from "./plugins-app.tsx";
-import { applied, dependencyUpdated, nativeSource, pairSource } from "./plugins-case.node.ts";
+import { applied, dependencyUpdated, nativeSource, nothingToApply, pairSource } from "./plugins-case.node.ts";
 
 /** A device policy a restart would bring in: it denies a plugin. */
 const DENIES = { plugins: { deny: ["acme.polls"] } };
@@ -21,13 +21,14 @@ const DENIES = { plugins: { deny: ["acme.polls"] } };
 const INVALID = { plugins: { required: ["pi.ssh"], deny: ["pi.ssh"] } };
 
 const GO = "[data-chrome-plugins-restart-go]";
+const NEEDED = "[data-chrome-plugins-restart-row]";
 const CONFIRM = "[data-chrome-plugins-restart-confirm]";
 const SHEET = "[data-chrome-plugins-restart-sheet]";
 
 /** Opens What changed's sheet from its "Restart needed" row: what it says a restart loads. */
 async function restartSheet(page: ComponentPage): Promise<string> {
 	await page.loaded();
-	await page.user.click(await present("[data-chrome-plugins-restart-row]"));
+	await page.user.click(await present(NEEDED));
 	return (await present(SHEET)).textContent ?? "";
 }
 
@@ -56,8 +57,12 @@ describe("the owner's Plugins page", () => {
 	});
 
 	it("says a problem in the device policy makes the next start refuse, and offers no Restart", async () => {
+		// A restart has something to load all along: it is the policy alone that takes Restart away.
+		const native = await nativeSource();
 		const page = await pluginsApp();
 		await present("[data-chrome-plugins-list]");
+		await dependencyUpdated(native);
+		await present(GO);
 		await devicePolicy("pi.json", INVALID);
 		assert.match(
 			(await present("[data-chrome-plugins-policy-problem]")).textContent ?? "",
@@ -66,13 +71,15 @@ describe("the owner's Plugins page", () => {
 		assert.equal(document.querySelector("[data-chrome-plugins-status]")?.textContent, "Device policy has a problem");
 		await page.loaded();
 		assert.ok(document.querySelector(GO) === null, "no Restart");
+		assert.ok(document.querySelector(NEEDED) !== null, "a restart is needed still");
 	});
 
 	// Astra, W1 review: the confirm stayed open, its Restart enabled, after the device policy turned invalid.
 	it("withdraws Restart's confirm once the next start would refuse, and asks afresh once it is fixed", async () => {
+		const native = await nativeSource();
 		const page = await pluginsApp();
 		await present("[data-chrome-plugins-list]");
-		await devicePolicy("pi.json", DENIES);
+		await dependencyUpdated(native);
 		await present(GO);
 		await page.loaded();
 		const at = navigation.currentEntry!.index;
@@ -83,7 +90,8 @@ describe("the owner's Plugins page", () => {
 		await gone(CONFIRM);
 		await waitFor(() => assert.equal(navigation.currentEntry!.index, at, "its history entry with it"));
 		assert.ok(document.querySelector(GO) === null, "no Restart");
-		await devicePolicy("pi.json", DENIES);
+		assert.ok(document.querySelector(NEEDED) !== null, "a restart is needed still");
+		await devicePolicy("pi.json", {});
 		await present(GO);
 		await page.loaded();
 		assert.ok(document.querySelector(CONFIRM) === null, "fixed, nothing asks by itself");
@@ -93,9 +101,11 @@ describe("the owner's Plugins page", () => {
 	it("closes What changed's sheet with its history entry once no reason is left", async () => {
 		const page = await pluginsApp();
 		await present("[data-chrome-plugins-list]");
+		await page.loaded();
 		// Nothing to apply: the restart's reason is the sheet's last.
+		await nothingToApply();
 		await devicePolicy("pi.json", DENIES);
-		await present("[data-chrome-plugins-restart-row]");
+		await present(NEEDED);
 		const at = navigation.currentEntry!.index;
 		await restartSheet(page);
 		await devicePolicy("pi.json", {});

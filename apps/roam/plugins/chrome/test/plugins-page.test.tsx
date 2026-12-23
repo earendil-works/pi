@@ -28,6 +28,7 @@ import {
 	dependencyUpdated,
 	installedRepository,
 	nativeSource,
+	nothingToApply,
 	ownCopy,
 	pageErrors,
 	pagesKeep,
@@ -222,7 +223,8 @@ describe("the owner's Plugins page", () => {
 		const page = await pluginsApp();
 		await hookOf("polls");
 		await page.loaded();
-		assert.equal(applyOffered(), undefined, "no Apply");
+		await nothingToApply();
+		await waitFor(() => assert.equal(applyOffered(), undefined, "no Apply"));
 		await rootFiles({ "polls/server.ts": EDITED, "folders/server.ts": EDITED });
 		await waitFor(() => assert.equal(applyOffered(), "Apply 2 changes"));
 		await applied();
@@ -239,9 +241,11 @@ describe("the owner's Plugins page", () => {
 	it("shows What changed on demand: each change an Apply would take and why, read again as it changes, and what a restart loads", async () => {
 		const native = await nativeSource();
 		const pair = await pairSource();
-		const unbuilt = await unbuiltRepository();
 		const page = await pluginsApp();
 		await hookOf("polls");
+		await page.loaded();
+		await nothingToApply();
+		const unbuilt = await unbuiltRepository();
 		await dependencyUpdated(native);
 		await dependencyUpdated(pair, { "one/server.ts": EDITED });
 		const row = await present("[data-chrome-plugins-changes-row]");
@@ -289,6 +293,8 @@ describe("the owner's Plugins page", () => {
 	it("says in What changed what earlier changes still owe: a plugin to turn on, one to turn off, one gone since, a source", async () => {
 		const page = await pluginsApp();
 		await hookOf("polls");
+		await page.loaded();
+		await nothingToApply();
 		// One that doesn't build can't turn on; the open pages keep Polls' page code.
 		await rootFiles({ "off/server.ts": "nothing that builds ((" });
 		await pagesKeep();
@@ -318,6 +324,8 @@ describe("the owner's Plugins page", () => {
 
 	it("says the server's status", async () => {
 		const page = await pluginsApp();
+		await page.loaded();
+		await nothingToApply();
 		await statusSays("No changes pending");
 		await rootFiles({ "polls/server.ts": "nothing that builds ((", "folders/server.ts": "nor this ((" });
 		await applied();
