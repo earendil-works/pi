@@ -8,9 +8,13 @@ import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
 import { DESKTOP, PHONE } from "@earendil-works/pi-roam/v1/testing";
 import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
+import { useHeld, useWorkspace } from "@earendil-works/pi-roam/v1/web";
 import { Theme } from "@earendil-works/pi-roam/v1/web/chrome";
 import { waitFor } from "@testing-library/dom";
 import { ask, askLater, leaveFiles, leaveWork, port, serverError, take, takeToken, useTaken } from "./late.node.ts";
+
+/** A hold that reads nothing. */
+const NONE = [] as const;
 
 /** What this file's own top level finds stored: nothing of the time it was listed, nor of another case. */
 const stored = localStorage.getItem("top level");
@@ -209,6 +213,21 @@ it("green has all its page asked for once loaded, what an answer asks for too", 
 	await loaded;
 	assert.deepEqual(answered, ["first", "second", "loaded"]);
 	theme.release();
+});
+
+it("green refuses the page's holds while it says so, and no other", async () => {
+	const page = await componentPage({ builtIns: ["preferences"] });
+	function Shown() {
+		const held = useHeld(MyPreferences, { key: Theme.name }, NONE);
+		const place = useWorkspace(page.team, NONE);
+		return <p>{`${held.kind === "failed" ? held.error : held.kind} ${place.kind}`}</p>;
+	}
+	page.calls.refuseHolds(MyPreferences, "The preferences are down.");
+	page.render(<Shown key="refused" />);
+	await page.screen.findByText("The preferences are down. ready");
+	page.calls.refuseHolds(MyPreferences, null);
+	page.render(<Shown key="held" />);
+	await page.screen.findByText("ready ready");
 });
 
 it("green presses what slides in where it comes to rest", async () => {

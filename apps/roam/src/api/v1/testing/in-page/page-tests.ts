@@ -6,6 +6,7 @@
 
 import { WARNING_LINE } from "../warning-line.ts";
 import { described, isJson } from "./described.ts";
+import { REFUSED_HOLD } from "./page-calls.ts";
 
 /**
  * What a page has of `node:test`'s mocks: `method`, over a function or a class, its calls recorded; put back as the case
@@ -306,6 +307,7 @@ export function expectReports(): void {
 
 const console_ = { error: console.error, warn: console.warn };
 console.error = (...args: unknown[]) => {
+	if (args.some((arg) => typeof arg === "string" && arg.includes(REFUSED_HOLD))) return;
 	reports.push(
 		args.length === 1 ? args[0] : args.map((arg) => (typeof arg === "object" ? lineOf(arg) : String(arg))).join(" "),
 	);
