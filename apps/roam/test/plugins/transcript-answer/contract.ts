@@ -56,10 +56,12 @@ export const TranscriptAnswer = transcriptAnswerPlugin.remote("writer", {
 			}),
 		),
 		/**
-		 * Starts (`running`) or ends a run of `conversation` with no work shown, as Durable's live state has one: the
-		 * worker reports the conversation busy, then idle.
+		 * Starts (`running`) or ends a run of `conversation` as Durable's live state has one: the worker reports the
+		 * conversation busy (after `turns` rounds, one unless given), then idle.
 		 */
-		run: method(obj({ conversation: ConversationKey, running: bool() })),
+		run: method(obj({ conversation: ConversationKey, running: bool(), turns: opt(int({ min: 0 })) })),
+		/** Leaves a model failure on `conversation`, with its error text, as Durable does. */
+		failed: method(obj({ conversation: ConversationKey, detail: str() })),
 		/**
 		 * Appends a run's step to the main conversation: a message saying `text` with a call of tool `tool`, in a commit
 		 * of its own, as a run commits it before the tool runs (no result follows).

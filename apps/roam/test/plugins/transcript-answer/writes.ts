@@ -91,11 +91,19 @@ export function answerWrites(
 			);
 			return null;
 		},
-		run: async ({ conversation, running }, ctx) => {
+		run: async ({ conversation, running, turns = 1 }, ctx) => {
 			await (await durable(ctx)).commit(async (tx) => {
 				const live = await tx.doc(LiveDoc, conversationId(conversation));
-				if (running) live.run = { taskId: 1 as never, inputs: [], turns: 1 };
+				if (running) live.run = { taskId: 1 as never, inputs: [], turns };
 				else delete live.run;
+			}, ctx);
+			return null;
+		},
+		failed: async ({ conversation, detail }, ctx) => {
+			await (await durable(ctx)).commit(async (tx) => {
+				const live = await tx.doc(LiveDoc, conversationId(conversation));
+				delete live.run;
+				live.runFailure = { taskId: 1 as never, inputs: [], reason: "model_error", detail };
 			}, ctx);
 			return null;
 		},
