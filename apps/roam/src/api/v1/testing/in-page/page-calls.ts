@@ -1,0 +1,95 @@
+// The calls a component test's page makes on its real server: each recorded as it is made, and any of them held back or
+// refused where it leaves the page, so a case sees a loading state or a failure of a server that has neither just now.
+// Everything not asked about goes to the server unchanged. Never a second implementation of a server object: a refusal
+// and a wait are all it can do.
+
+import type { Host, PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
+
+/** A call the page made. */
+export type PageCall = {
+	readonly contract: string;
+	readonly params: unknown;
+	readonly method: string;
+	readonly args: readonly unknown[];
+};
+
+/** A method's next call held back: `made` once the page made it; then it goes on, or fails. */
+export type HeldCall = {
+	readonly made: Promise<PageCall>;
+	/** Lets it go to the server. */
+	release(): void;
+	/** Fails it with `error`: it never reaches the server. */
+	refuse(error: unknown): void;
+};
+
+/** What the page called, and the calls held back (see the file's head). */
+export type PageCalls = {
+	/** Every call the page made, in order. */
+	readonly log: readonly PageCall[];
+	/** Holds back the page's next call of `method` on an object of `Type`. */
+	hold(Type: { readonly name: string }, method: string): HeldCall;
+	/** Fails the page's next call of `method` on an object of `Type` with `error`. */
+	refuse(Type: { readonly name: string }, method: string, error: unknown): void;
+};
+
+type Waiting = {
+	readonly key: string;
+	readonly made: PromiseWithResolvers<PageCall>;
+	readonly go: PromiseWithResolvers<void>;
+};
+
+/** Records and controls the calls of every reference `host` hands the page, from now on. */
+export function callsOf(host: Host<PiRoamPrincipal>): PageCalls {
+	const log: PageCall[] = [];
+	const waiting: Waiting[] = [];
+	const watched = (Type: { readonly name: string }, params: unknown, reference: object): object => {
+		const wrapped = new Map<string, { readonly real: unknown; readonly call: unknown }>();
+		return new Proxy(reference, {
+			get: (target, member) => {
+				const value: unknown = Reflect.get(target, member, target);
+				if (typeof value !== "function" || typeof member !== "string") return value;
+				if (LIFECYCLE.has(member)) return (value as (...args: unknown[]) => unknown).bind(target);
+				const known = wrapped.get(member);
+				// The same function while the reference has the same one: a component keeps it across renders.
+				if (known?.real === value) return known.call;
+				const call = (...all: unknown[]) => {
+					const made: PageCall = { contract: Type.name, params, method: member, args: all.slice(0, -1) };
+					log.push(made);
+					const at = waiting.findIndex(({ key }) => key === `${Type.name} ${member}`);
+					if (at === -1) return (value as (...args: unknown[]) => unknown).apply(target, all);
+					const [held] = waiting.splice(at, 1) as [Waiting];
+					held.made.resolve(made);
+					return held.go.promise.then(() => (value as (...args: unknown[]) => unknown).apply(target, all));
+				};
+				wrapped.set(member, { real: value, call });
+				return call;
+			},
+		});
+	};
+	const hold = host.hold.bind(host);
+	const get = host.get.bind(host);
+	Object.assign(host, {
+		hold: (...args: Parameters<typeof hold>) => watched(args[0], args[1], hold(...args)),
+		get: async (...args: Parameters<typeof get>) => watched(args[0], args[1], await get(...args)),
+	});
+	const next = (Type: { readonly name: string }, method: string): Waiting => {
+		const held = {
+			key: `${Type.name} ${method}`,
+			made: Promise.withResolvers<PageCall>(),
+			go: Promise.withResolvers<void>(),
+		};
+		waiting.push(held);
+		return held;
+	};
+	return {
+		log,
+		hold: (Type, method) => {
+			const { made, go } = next(Type, method);
+			return { made: made.promise, release: () => go.resolve(), refuse: (error) => go.reject(error) };
+		},
+		refuse: (Type, method, error) => next(Type, method).go.reject(error),
+	};
+}
+
+/** A reference's own functions, no methods of its object. */
+const LIFECYCLE = new Set(["release", "retry"]);

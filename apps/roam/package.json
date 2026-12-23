@@ -47,6 +47,11 @@
 			"types": "./dist/src/api/v1/testing-page.d.ts",
 			"import": "./dist/src/api/v1/testing-page.js"
 		},
+		"./v1/testing/component": {
+			"source": "./src/api/v1/testing-component.ts",
+			"types": "./dist/src/api/v1/testing-component.d.ts",
+			"import": "./dist/src/api/v1/testing-component.js"
+		},
 		"./v1/testing/register": {
 			"source": "./src/api/v1/testing-register.ts",
 			"types": "./dist/src/api/v1/testing-register.d.ts",
