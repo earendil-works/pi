@@ -176,6 +176,8 @@ export type ServerOptions = {
 	readonly shipped: readonly ShippedRoot[];
 	/** Whether the shipped roots are an installed release's: listed once, never watched (Chord infers nothing). */
 	readonly installed?: true;
+	/** A test job guards this built-in root against edits: list once, without changing its source selection policy. */
+	readonly fixedBuiltIns?: string;
 	/** A test server's own roots (`testServer({ plugins })`): required, the owner's. */
 	readonly tested?: readonly string[];
 	/**
@@ -569,7 +571,10 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 		const plugins = new ObservedPlugins(
 			createPlugins(
 				{
-					roots,
+					roots:
+						options.fixedBuiltIns === undefined
+							? roots
+							: roots.map((root) => (root.path === options.fixedBuiltIns ? { ...root, installed: true } : root)),
 					select: (found, ctx) => {
 						installs.seen(found.plugins);
 						return hook.select(found, ctx);

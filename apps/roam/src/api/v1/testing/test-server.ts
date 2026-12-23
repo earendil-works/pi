@@ -67,6 +67,7 @@ import { startCheck } from "../../../start-check.ts";
 // The processes' own maps: a worker facet gets a worker's modules (never the server's), as in a real worker.
 import thingsServer from "../../../things/server.ts";
 import { WORKER_MODULES, workerCoreFacet, workerRuntime } from "../../../worker.ts";
+import { fixedBuiltIns } from "./checkout.ts";
 import { FACET_CACHE } from "./facet-cache.ts";
 import { HOST_EXPORTS } from "./host-exports.ts";
 import { testSignIns } from "./identities.ts";
@@ -593,6 +594,7 @@ async function startTestServer(
 			await linkShipped(dir, shippedLinks);
 			if ((await manifestName(dir)) === CHROME) chromeShipped = true;
 		}
+		const fixed = fixedBuiltIns(options);
 		const plugins = await builtInRoot(builtIn, options.leaveOut, context);
 		const omitted = await omittedNames(builtIn, options.leaveOut ?? []);
 		const api = options.builtIn === undefined ? undefined : await copyApi(builtIn);
@@ -615,8 +617,9 @@ async function startTestServer(
 				config,
 				home,
 				policy,
-				// A release's own plugins are installed; a copy a test edits, or a checkout's, is source.
+				// Even when this job guards the checkout, a plugin added to shippedLinks must reach the next apply.
 				shipped: [plugins, { path: shippedLinks }],
+				...(fixed === undefined ? {} : { fixedBuiltIns: fixed }),
 				...(options.builtIn === undefined && INSTALLED ? { installed: true } : {}),
 				tested: [tested],
 				omitted,

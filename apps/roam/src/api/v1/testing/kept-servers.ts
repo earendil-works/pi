@@ -17,15 +17,16 @@
 
 import { AsyncLocalStorage } from "node:async_hooks";
 import { existsSync, readFileSync } from "node:fs";
-import { basename, join, resolve, sep } from "node:path";
+import { basename, join } from "node:path";
 import { after, afterEach, type TestContext } from "node:test";
 import { BACKGROUND_CONTEXT, type Context } from "@earendil-works/chord/context";
 import type { Host, PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { inOneDirectory } from "../../../files.ts";
-import { INSTALLED, ROOT } from "../../../install.ts";
+import { INSTALLED } from "../../../install.ts";
 import { Baseline } from "./baseline.ts";
 import { type Browser, renewed } from "./browser.ts";
 import { isTestFile } from "./case-waits.ts";
+import { checkoutPlugins } from "./checkout.ts";
 import { type TestServer, type TestServerOptions, testServer } from "./test-server.ts";
 import { warmWorkers } from "./worker-cache.ts";
 
@@ -128,13 +129,6 @@ function oneCaseOnly(options: PageServerOptions): string | undefined {
 		return existsSync(facet) && KEEPS_STATE.test(readFileSync(facet, "utf8"));
 	});
 	return keeping === undefined ? undefined : `${basename(keeping)} keeps state`;
-}
-
-/** The default built-ins and only test plugins from this checkout, no copies. */
-function checkoutPlugins({ plugins = [], shipped = [], builtIn }: PageServerOptions): boolean {
-	return (
-		builtIn === undefined && shipped.length === 0 && plugins.every((dir) => resolve(dir).startsWith(`${ROOT}${sep}`))
-	);
 }
 
 /** The line of a test plugin's server facet that keeps what a case did in memory ("by thing" goes with the thing). */

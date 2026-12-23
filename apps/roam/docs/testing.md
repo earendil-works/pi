@@ -242,8 +242,14 @@ directory, entry, platform, prefix and ordered resolution conditions. A new proc
 and the bytes of every recorded input before reuse. Simultaneous first builds can each publish a complete bundle;
 a missing, damaged or stale one means a fresh build. Never keep this folder across runs, including in CI.
 
-The contract: a run never edits the checkout (a test edits a copy). The harness checks it at each process's
-exit: a kept base's input outside
+The contract: a run never edits the checkout (a test edits a copy). For a fresh `testServer` with the checkout's
+own plugins and no recorded bases, Chord lists the built-in root once instead of watching it at every start.
+One guard per test job watches `plugins/` instead: a change fails the job straight away, naming the file. Rerun
+after the edit. A linked tree, a `builtIn` or `shipped` copy, a test plugin outside the checkout, `dataDir` or
+`bases: "recorded"` keeps the normal watches. Other roots, including the test's `shippedRoot` and `userRoot`,
+always stay live: a plugin added after startup can be applied.
+
+The harness also checks the page base at each process's exit: a kept base's input outside
 `node_modules` that changed or is gone fails the process, naming the files. So a developer's edit made during a run
 reaches the test processes started after it, and fails the test processes then running whose base read the file (at
 their exit, though their tests passed: their results may come from the old base); rerun those files. The check sees
@@ -421,7 +427,7 @@ builds cached. With just the built-ins a case needs, a start can take 65 ms.
   ```
 
 - **Plugin-only apply:** `testServer` and `kindE2E` default to `bases: "installed"`. They skip recording and
-  comparing base files; watching plugins, builds and rollout still run. A restart keeps the choice. For a base
+  comparing base files; watching editable plugins, builds and rollout still run. A restart keeps the choice. For a base
   comparison or "restart needed", pass `bases: "recorded"` in a checkout (`test/server.test.ts`). Without it,
   reading `comparison` or `restartNeeded` on `testServer.apply`'s answer or its `record` throws: the test would
   pass on a comparison of no files. With installed bases, `await pageHtml(t.port)` before
