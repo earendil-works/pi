@@ -1,18 +1,20 @@
 // Apply accepts the install (`src/accepted-installs.ts`), its judge over files on disk and a stand-in of Chord's
-// `acceptInstall` that asks it for each install top given: a top is accepted without a `package-lock.json`, or when the
-// lockfile's entry of each of its packages lists that `package.json`'s dependencies (each field; a workspace by its own
-// entry); a lockfile that can't be parsed is no evidence; a `chord.external` package installed at another version than
-// first seen keeps its top marked and its sharers are told as needing a restart, one at the same version or listed
-// since the last discovery (bundled until then) does not.
+// `acceptInstall` that asks it for each install top given, as a discovery read them: a top whose sharers (a switched-off
+// one too) list `chord.external` packages is never accepted and needs a restart; else it is accepted without a
+// `package-lock.json`, or when the bytes discovery read are on disk, each `package.json`'s dependency fields are its
+// lockfile entry's (a workspace by its own entry, a name in both `dependencies` and `optionalDependencies` optional
+// alone) and the lockfile is what npm installed (`node_modules/.package-lock.json`); a lockfile without packages counts
+// only as npm 6's; one that can't be parsed is no evidence. `restartOnly` names the plugins of a discovery whose top a
+// sharer lists `chord.external` at.
 
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { type Context, BACKGROUND_CONTEXT as context } from "@earendil-works/chord/context";
-import type { AcceptInstall, Plugin } from "@earendil-works/chord/plugins";
-import { AcceptedInstalls } from "../src/accepted-installs.ts";
+import { type AcceptInstall, type Plugin, packageHashOf } from "@earendil-works/chord/plugins";
+import { acceptInstalls, restartOnly } from "../src/accepted-installs.ts";
 
 let root: string;
 
@@ -33,8 +35,13 @@ async function write(dir: string, files: Readonly<Record<string, unknown>>): Pro
 	}
 }
 
-/** A discovered plugin `name` whose package is at `dir`, installing at `top`, listing `external` packages. */
-function found(name: string, dir: string, top: string, external: readonly string[] = []): Plugin {
+/**
+ * Plugin `name` as a discovery finds it now: its package at `dir`, installing at `top`, listing `external` packages,
+ * hashed from the `package.json` files on disk.
+ */
+async function found(name: string, dir: string, top: string, external: readonly string[] = []): Promise<Plugin> {
+	const bytes = (at: string) => readFile(join(at, "package.json"));
+	const hash = packageHashOf(await bytes(dir), top === dir ? undefined : await bytes(top));
 	return {
 		name,
 		dir,
@@ -43,38 +50,42 @@ function found(name: string, dir: string, top: string, external: readonly string
 		required: false,
 		layout: "directory",
 		facets: { server: join(dir, "server.ts") },
-		package: { dir, top, dependencies: [], external, hash: "h" },
+		package: { dir, top, dependencies: [], external, hash },
 	};
 }
+
+/** A one-package plugin `name` at `root/name`, as found now. */
+const single = (name: string, external: readonly string[] = []) =>
+	found(name, join(root, name), join(root, name), external);
 
 /**
- * Accepting installs over a stand-in of Chord's `acceptInstall` judging each of `tops` (its sharers): what it answered
- * per top, and the plugins told as needing a restart after each Apply.
+ * Accepts installs over a stand-in of Chord's `acceptInstall` judging each of `tops` (its sharers): what it answered per
+ * top, with what the acceptance says it left.
  */
-function accepting(tops: readonly (readonly Plugin[])[]) {
-	const verdicts: boolean[][] = [];
-	const restarts: string[][] = [];
+async function accepted(tops: readonly (readonly Plugin[])[]) {
+	const verdicts: boolean[] = [];
 	const plugins = {
 		acceptInstall: async (accept: AcceptInstall, ctx: Context) => {
-			const answered: boolean[] = [];
-			for (const sharers of tops) answered.push(await accept(sharers[0]!.package!.top, sharers, ctx));
-			verdicts.push(answered);
+			for (const sharers of tops) verdicts.push(await accept(sharers[0]!.package!.top, sharers, ctx));
 		},
 	};
-	const installs = new AcceptedInstalls();
-	const accept = async () => restarts.push([...(await installs.accept(plugins, context))].sort());
-	return { installs, accept, verdicts, restarts };
+	const left = await acceptInstalls(plugins, context);
+	return { verdicts, left };
 }
 
-/** A lockfile at a top: `packages` its entries by path. */
-const lock = (packages: Readonly<Record<string, unknown>>) => ({ lockfileVersion: 3, packages });
+/** npm's lockfile at a top (`packages` its entries by path), and what npm installed of it. */
+function installed(packages: Readonly<Record<string, unknown>>): Record<string, unknown> {
+	const hidden = Object.fromEntries(Object.entries(packages).filter(([path]) => path !== ""));
+	return {
+		"package-lock.json": { lockfileVersion: 3, packages },
+		"node_modules/.package-lock.json": { lockfileVersion: 3, packages: hidden },
+	};
+}
 
-describe("npm's lockfile as evidence", () => {
+describe("npm's lockfiles as evidence", () => {
 	it("accepts a top without a package-lock.json", async () => {
 		await write(root, { "a/package.json": { dependencies: { lib: "2" } } });
-		const { accept, verdicts } = accepting([[found("a", join(root, "a"), join(root, "a"))]]);
-		await accept();
-		assert.deepEqual(verdicts, [[true]]);
+		assert.deepEqual(await accepted([[await single("a")]]), { verdicts: [true], left: { waiting: [], restart: [] } });
 	});
 
 	it("accepts a package.json npm installed, each dependency field compared; refuses one it has not seen yet", async () => {
@@ -84,19 +95,20 @@ describe("npm's lockfile as evidence", () => {
 			optionalDependencies: { opt: "1" },
 			peerDependencies: { host: "^1" },
 		};
+		const lib = { "node_modules/lib": { version: "2.0.0" } };
 		await write(root, {
 			"a/package.json": manifest,
-			"a/package-lock.json": lock({ "": { name: "a", ...manifest } }),
+			...prefixed("a", installed({ "": { name: "a", ...manifest }, ...lib })),
 			"b/package.json": { ...manifest, devDependencies: { tool: "2" } },
-			"b/package-lock.json": lock({ "": manifest }),
+			...prefixed("b", installed({ "": manifest, ...lib })),
 			"c/package.json": { dependencies: { lib: "2", more: "1" } },
-			"c/package-lock.json": lock({ "": { dependencies: { lib: "2" } } }),
+			...prefixed("c", installed({ "": { dependencies: { lib: "2" } }, ...lib })),
 		});
-		const { accept, verdicts } = accepting(
-			["a", "b", "c"].map((name) => [found(name, join(root, name), join(root, name))]),
+		const { verdicts, left } = await accepted([[await single("a")], [await single("b")], [await single("c")]]);
+		assert.deepEqual(
+			{ verdicts, left },
+			{ verdicts: [true, false, false], left: { waiting: ["b", "c"], restart: [] } },
 		);
-		await accept();
-		assert.deepEqual(verdicts, [[true, false, false]]);
 	});
 
 	it("matches a workspace by its own entry in the top's lockfile, and the top by its root entry", async () => {
@@ -105,65 +117,121 @@ describe("npm's lockfile as evidence", () => {
 			"package.json": { workspaces: ["one"] },
 			"one/package.json": { dependencies: { lib: "2" } },
 		});
-		const sharers = [found("suite/one", join(top, "one"), top)];
-		const { accept, verdicts } = accepting([sharers]);
-		await write(top, { "package-lock.json": lock({ "": {}, one: { dependencies: { lib: "1" } } }) });
-		await accept();
-		await write(top, { "package-lock.json": lock({ "": {}, one: { dependencies: { lib: "2" } } }) });
-		await accept();
-		assert.deepEqual(verdicts, [[false], [true]]);
+		const sharers = [await found("suite/one", join(top, "one"), top)];
+		await write(top, installed({ "": {}, one: { dependencies: { lib: "1" } } }));
+		const before = await accepted([sharers]);
+		await write(top, installed({ "": {}, one: { dependencies: { lib: "2" } } }));
+		const after = await accepted([sharers]);
+		assert.deepEqual([before.verdicts, after.verdicts], [[false], [true]]);
+	});
+
+	it("a dependency listed in dependencies and optionalDependencies is accepted: npm locks it as optional alone", async () => {
+		// What npm 11 writes for such a package.json (checked with a real npm install).
+		await write(root, {
+			"a/package.json": { dependencies: { lib: "2" }, optionalDependencies: { lib: "2" } },
+			...prefixed(
+				"a",
+				installed({
+					"": { optionalDependencies: { lib: "2" } },
+					"node_modules/lib": { version: "2.0.0", optional: true },
+				}),
+			),
+		});
+		assert.deepEqual((await accepted([[await single("a")]])).verdicts, [true]);
+	});
+
+	it("a git pull bringing package.json and package-lock.json together is no install: npm's hidden lockfile differs", async () => {
+		await write(root, {
+			"a/package.json": { dependencies: { lib: "2" } },
+			...prefixed("a", installed({ "": { dependencies: { lib: "1" } }, "node_modules/lib": { version: "1.0.0" } })),
+		});
+		// The pull: package.json and package-lock.json at 2, node_modules as npm left it at 1.
+		await write(join(root, "a"), {
+			"package-lock.json": {
+				lockfileVersion: 3,
+				packages: { "": { dependencies: { lib: "2" } }, "node_modules/lib": { version: "2.0.0" } },
+			},
+		});
+		const pulled = await accepted([[await single("a")]]);
+		await write(
+			join(root, "a"),
+			installed({ "": { dependencies: { lib: "2" } }, "node_modules/lib": { version: "2.0.0" } }),
+		);
+		const ran = await accepted([[await single("a")]]);
+		assert.deepEqual([pulled.verdicts, ran.verdicts], [[false], [true]]);
+	});
+
+	it("refuses a lockfile listing packages without node_modules/.package-lock.json: nothing is installed", async () => {
+		await write(root, {
+			"a/package.json": { dependencies: { lib: "2" } },
+			"a/package-lock.json": {
+				lockfileVersion: 3,
+				packages: { "": { dependencies: { lib: "2" } }, "node_modules/lib": { version: "2.0.0" } },
+			},
+		});
+		assert.deepEqual((await accepted([[await single("a")]])).verdicts, [false]);
+	});
+
+	it("a lockfile without packages counts only as npm 6's: lockfileVersion 1 accepted, a modern one or null refused", async () => {
+		await write(root, {
+			"a/package.json": { dependencies: { lib: "2" } },
+			"a/package-lock.json": { lockfileVersion: 1, dependencies: { lib: { version: "2.0.0" } } },
+			"b/package.json": { dependencies: { lib: "2" } },
+			"b/package-lock.json": { lockfileVersion: 3 },
+			"c/package.json": { dependencies: { lib: "2" } },
+			"c/package-lock.json": "null",
+		});
+		const { verdicts } = await accepted([[await single("a")], [await single("b")], [await single("c")]]);
+		assert.deepEqual(verdicts, [true, false, false]);
 	});
 
 	it("takes a lockfile that can't be parsed (npm writing it) as no evidence", async () => {
 		await write(root, { "a/package.json": {}, "a/package-lock.json": '{"packages": {' });
-		const { accept, verdicts } = accepting([[found("a", join(root, "a"), join(root, "a"))]]);
-		await accept();
-		assert.deepEqual(verdicts, [[false]]);
+		assert.deepEqual((await accepted([[await single("a")]])).verdicts, [false]);
+	});
+
+	it("judges the bytes discovery read: a package.json written since is refused, whatever the lockfile says now", async () => {
+		await write(root, { "a/package.json": { dependencies: { lib: "2" } } });
+		const discovered = await single("a");
+		// A revert after the discovery read it: the lockfile matches what is on disk, not what was read.
+		await write(root, { "a/package.json": { dependencies: { lib: "1" } } });
+		await write(
+			join(root, "a"),
+			installed({ "": { dependencies: { lib: "1" } }, "node_modules/lib": { version: "1.0.0" } }),
+		);
+		assert.deepEqual((await accepted([[discovered]])).verdicts, [false]);
 	});
 });
 
-describe("chord.external: a restart only for another version than Node loaded", () => {
-	/** `lib` installed at `version` under `dir`'s `node_modules`. */
-	const lib = (version: string) => ({ "node_modules/lib/package.json": { name: "lib", version } });
-
-	it("accepts an external package at the version first seen; one installed at another keeps its top for a restart", async () => {
+describe("chord.external: never accepted, only a restart loads it", () => {
+	it("refuses a top any sharer lists chord.external at (a switched-off one too), whatever npm shows: a restart", async () => {
 		const top = join(root, "suite");
-		await write(top, { "package.json": {}, ...lib("1.0.0") });
-		// A switched-off sharer listing it counts too: switched on again, it would run the version Node loaded.
-		const sharers = [found("suite/off", top, top, ["lib"]), found("suite/plain", top, top)];
-		const { installs, accept, verdicts, restarts } = accepting([sharers]);
-		installs.seen(sharers);
-		await accept();
-		await write(top, lib("2.0.0"));
-		await accept();
-		await write(top, lib("1.0.0"));
-		await accept();
+		await write(top, {
+			"package.json": { dependencies: { lib: "1" } },
+			...installed({ "": { dependencies: { lib: "1" } }, "node_modules/lib": { version: "1.0.0" } }),
+		});
+		await write(root, { "plain/package.json": {} });
+		const suite = [await found("suite/off", top, top, ["lib"]), await found("suite/plain", top, top)];
+		const { verdicts, left } = await accepted([suite, [await single("plain")]]);
 		assert.deepEqual(
-			{ verdicts, restarts },
-			{ verdicts: [[true], [false], [true]], restarts: [[], ["suite/off", "suite/plain"], []] },
+			{ verdicts, left },
+			{ verdicts: [false, true], left: { waiting: [], restart: ["suite/off", "suite/plain"] } },
 		);
 	});
 
-	it("resolves an external package as Node does: the package's own node_modules, then the folders above it", async () => {
+	it("restartOnly names the chosen plugins whose install top a sharer lists chord.external at, an excluded one too", async () => {
 		const top = join(root, "suite");
-		await write(top, { "package.json": { workspaces: ["native"] }, "native/package.json": {}, ...lib("1.0.0") });
-		const sharers = [found("suite/native", join(top, "native"), top, ["lib"])];
-		const { installs, accept, verdicts } = accepting([sharers]);
-		installs.seen(sharers);
-		await write(join(top, "native"), lib("1.0.0"));
-		await accept();
-		assert.deepEqual(verdicts, [[true]], "the same version, now in the workspace's own node_modules");
-	});
-
-	it("accepts a package listed as external since the last discovery: it was bundled, Node never loaded it", async () => {
-		const top = join(root, "a");
-		await write(top, { "package.json": {}, ...lib("1.0.0") });
-		const before = [found("a", top, top)];
-		const after = [found("a", top, top, ["lib"])];
-		const { installs, accept, verdicts } = accepting([after]);
-		installs.seen(before);
-		await write(top, lib("2.0.0"));
-		await accept();
-		assert.deepEqual(verdicts, [[true]]);
+		await write(top, { "package.json": {} });
+		await write(root, { "plain/package.json": {}, "native/package.json": {} });
+		const discovery = {
+			plugins: [await found("suite/on", top, top), await single("plain"), await single("native", ["lib"])],
+			excluded: [{ plugin: await found("suite/off", top, top, ["lib"]), reason: "off" }],
+		};
+		assert.deepEqual([...restartOnly(discovery)].sort(), ["native", "suite/on"]);
 	});
 });
+
+/** `files` under folder `dir`. */
+function prefixed(dir: string, files: Readonly<Record<string, unknown>>): Record<string, unknown> {
+	return Object.fromEntries(Object.entries(files).map(([path, value]) => [`${dir}/${path}`, value]));
+}

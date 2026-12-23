@@ -275,8 +275,10 @@ export interface Plugins {
 	 * excluded) asks an install for, by the bytes that discovery read, `accept` judges with every plugin sharing that top
 	 * as it read them; each top it accepts is credited as `installDependencies` credits (its sharers' bytes as read
 	 * count as installed, its chosen sharers and every running facet that bundled from it dirty), so the next apply
-	 * builds them from `node_modules` as it is then. One verify after: an edit made since that discovery asks again. A
-	 * `chord.external` package a facet loaded stays in Node's module cache: only a new process loads its new version.
+	 * builds them from `node_modules` as it is then. One verify after: an edit made since that discovery asks again. The
+	 * caller's abort or the close rejects it at once, also while a judge runs: no judge starts after it, and the tops
+	 * credited before it stay credited. A `chord.external` package a facet loaded stays in Node's module cache: only a
+	 * new process loads its new version.
 	 */
 	acceptInstall(accept: AcceptInstall, context: Context): Promise<void>;
 	/**
@@ -684,11 +686,14 @@ class PluginsComponent implements Plugins {
 	}
 
 	async acceptInstall(accept: AcceptInstall, context: Context): Promise<void> {
+		// The caller's abort or the close ends the wait on a judge, as on the discovery: no judge starts after it.
+		const live = withAbortSignal(this.#own.context.abortSignal!, context);
 		const discovery = await this.#discover(context);
 		let credited = false;
 		for (const [top, sharers] of sharersOf(discovery)) {
 			if (!sharers.some((plugin) => this.#watcher.asksInstallAsFound(plugin))) continue;
-			if (!(await accept(top, sharers, context))) continue;
+			live.abortSignal?.throwIfAborted();
+			if (!(await awaitWithContext(accept(top, sharers, live), live))) continue;
 			// Committed at once, as an install's credit: a caller going away after the judgement loses none of it.
 			this.#watcher.installed(top, sharers);
 			credited = true;

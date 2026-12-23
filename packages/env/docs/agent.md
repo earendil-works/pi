@@ -248,6 +248,15 @@ the socket's lock.
 | Windows | scheduled task `<name>` at logon of the current user (`InteractiveToken`, no time limit, restart on failure every minute), created from UTF-16 task XML with `schtasks /Create /XML`, started with `schtasks /Run` | **unvalidated**: compiles (clippy for x86_64-pc-windows-msvc); a console window may show while the agent runs |
 | Android (Termux) | `~/.termux/boot/<name>` (needs the Termux:Boot app) and a start now, detached; no restart after a crash | **unvalidated**: compiles (clippy for aarch64-linux-android) |
 
+The Mac app's permissions (macOS): the privacy system counts a launchd job as the program launchd started, also after an
+exec. So when the Pi Roam app is installed, `install` makes the LaunchAgent start the app's executable, which execs
+the agent: `Pi Roam.app/Contents/MacOS/Pi Roam --pi-env-agent <data>/bin/pi-env agent`. Prompts then name Pi Roam, and
+what a person allowed it holds for the agent and what it runs. Nothing else differs: the same job, label and process.
+`install` looks for `Pi Roam.app`, then `Pi Roam Dev.app`, in `~/Applications`, then `/Applications`, and takes the
+first whose `Info.plist` has `PiEnvAgent` (an older app would open its window). It decides only when it writes the
+LaunchAgent: an app installed later is used from the next pi-env update or `install --force`, and once the app is
+deleted or moved, the agent doesn't start until `install` runs again, which a Pi Roam server does at its start.
+
 Login environment (POSIX): a service starts with a bare environment (launchd's PATH is `/usr/bin:/bin:/usr/sbin:/sbin`).
 At startup, before any other thread, the agent runs `$SHELL -l -c 'env -0'` (the shell from `SHELL`, else the password
 database, else `/bin/sh`; stdin from `/dev/null`) and takes that environment as its own, so commands see the PATH an

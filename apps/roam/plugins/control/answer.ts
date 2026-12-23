@@ -45,10 +45,11 @@ export const AS_RECORDED: Named = (plugin) => plugin;
 
 /**
  * `record` with its lines, a restart needed naming `restartBy` as what applies it (`pi-roam restart`, a tool's name),
- * each plugin as `named` names it.
+ * then the installs Apply left (one line for those waiting for `npm install`, one for those only a restart of Pi
+ * loads), each plugin as `named` names it.
  */
 export function applyAnswer(record: ApplyRecord, restartBy: string, named: Named = AS_RECORDED): ApplyAnswer {
-	const { comparison, restartNeeded, stopped } = record;
+	const { comparison, restartNeeded, stopped, installs } = record;
 	return {
 		...record,
 		lines: [
@@ -70,6 +71,12 @@ export function applyAnswer(record: ApplyRecord, restartBy: string, named: Named
 			...(comparison.kind === "compared"
 				? []
 				: comparison.failed.map(({ base, error }) => `base not compared: ${base}: ${error}`)),
+			...(installs === undefined || installs.waiting.length === 0
+				? []
+				: [`waiting for npm install: ${installs.waiting.map((plugin) => named(plugin)).join(", ")}`]),
+			...(installs === undefined || installs.restart.length === 0
+				? []
+				: [`needs a restart of Pi: ${installs.restart.map((plugin) => named(plugin)).join(", ")}`]),
 		],
 	};
 }
@@ -381,7 +388,7 @@ function rowState(row: SourceRow): string {
 		case "deps_changed":
 			return state.next === "apply"
 				? "dependencies changed: run npm install in its folder, then Apply"
-				: "dependencies installed: restart this Pi (a chord.external package changed its version, which Node keeps loaded)";
+				: "dependencies changed: run npm install in its folder, then restart this Pi (it lists chord.external packages, which Node keeps loaded)";
 		case "ready":
 			break;
 	}

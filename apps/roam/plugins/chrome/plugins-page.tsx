@@ -843,9 +843,13 @@ function restartWhy(marks: PluginMarks, t: ChromeWords): string {
 	return marks.restart.length > 0 ? t("restartInstallsWhy", marks.restart.length) : t("restartPolicyWhy");
 }
 
-/** The last apply as recorded: each step's hosts and their outcome, the step that stopped it, what needs a restart. */
+/**
+ * The last apply as recorded: each step's hosts and their outcome, the step that stopped it, what needs a restart, the
+ * installs it left.
+ */
 function LastApply({ record }: { readonly record: ApplyRecord }) {
 	const { t } = useMessages(messages);
+	const { waiting = [], restart = [] } = record.installs ?? {};
 	return (
 		<Stack data-chrome-plugins-last-apply-sheet={record.seq} gap="small">
 			{record.steps.map((step) => (
@@ -899,6 +903,12 @@ function LastApply({ record }: { readonly record: ApplyRecord }) {
 					<Lines lines={record.comparison.failed.map(({ base, error }) => `${base}: ${error}`)} />
 				</Stack>
 			) : null}
+			{waiting.length === 0 ? null : (
+				<Text data-chrome-plugins-installs-waiting="">{t("applyInstallsWaiting", waiting.join(", "))}</Text>
+			)}
+			{restart.length === 0 ? null : (
+				<Text data-chrome-plugins-installs-restart="">{t("applyInstallsRestart", restart.join(", "))}</Text>
+			)}
 		</Stack>
 	);
 }

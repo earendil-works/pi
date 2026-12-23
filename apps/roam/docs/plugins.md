@@ -152,8 +152,8 @@ acme-tools/                          apps/roam/plugins/      (the root is one re
   top's; installed once at the workspace top). A plugin with no `package.json` above it has none. The Plugins tab says
   "needs install" for every plugin using a `package.json` that changed; one install of it serves them all. Pi Roam
   never runs npm in your folder: run `npm install` there, then Apply, which takes that install as done once npm's
-  `package-lock.json` lists the same dependencies (none there: at once) and rebuilds them (a restart only for a
-  `chord.external` package installed at another version than the Pi loaded: Node keeps the one it loaded).
+  lockfiles show it and rebuilds them; a `package.json` whose install top lists `chord.external` packages needs a
+  restart of Pi instead ([base.md](https://github.com/earendil-works/pi/blob/main/apps/roam/docs/base.md) "Plugin sources" holds the rule).
 - **A plugin repository's `package.json`** lists `@earendil-works/pi-roam` as a peer and a dev dependency (types and tests;
   the running Pi's instance is the one the plugin gets), never in `dependencies`; nor React, React DOM, Elanor or
   the other host packages (target §2, "Host packages"). Its `name` plays no role in Pi Roam. Its `tsconfig.json` extends

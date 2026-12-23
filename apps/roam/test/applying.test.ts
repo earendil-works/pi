@@ -28,6 +28,7 @@ import {
 	type AppliedChanges,
 	type Built,
 	createPlugins,
+	type PluginScript,
 	type RolloutHost,
 	type RolloutStep,
 } from "@earendil-works/chord/plugins";
@@ -45,6 +46,7 @@ import {
 	WebScripts,
 } from "@earendil-works/pi-roam/v1";
 import { ids, within } from "@earendil-works/pi-roam/v1/testing";
+import type { InstallsLeft } from "../src/accepted-installs.ts";
 import { ApplyRecords } from "../src/apply-records.ts";
 import { Applying, PAGE_BASE_CHANGED } from "../src/applying.ts";
 import { BASE_RECORD_MS, BaseRecords, type BaseRecordsOptions, type Bases, INSTALLED_BASES } from "../src/base-code.ts";
@@ -87,6 +89,12 @@ const CHORD_NAMED = ["/p4/src/app.ts", "/p4/src/comment-only.ts"];
 /** What the fake rollout ships: nothing built, nothing removed. */
 const NOTHING_BUILT: Built = { facets: [], plugins: {}, removed: [] };
 
+/** No install left marked: what Apply's acceptance answers here but where a case says otherwise. */
+const NONE_LEFT: InstallsLeft = { waiting: [], restart: [] };
+
+/** What the counting acceptance leaves marked (`chordApply`'s `accepts`): the record keeps it. */
+const LEFT: InstallsLeft = { waiting: [ids.pluginPath("waits")], restart: [ids.pluginPath("native")] };
+
 /**
  * Chord's apply as far as the path relies on it: one rollout at a time in call order, its turn, then each step in
  * order, stopping at an aborted context, or
@@ -107,6 +115,8 @@ function chordApply(
 		compares: 0,
 		/** How many times installs were accepted (the apply path's `acceptInstalls`). */
 		accepts: 0,
+		/** Every kind has its set: no step makes a first one. */
+		current: (_kind: string): readonly PluginScript[] | undefined => [],
 		changedBaseNow: async () => {
 			const call = chord.compares++;
 			await more.compared?.(call);
@@ -186,6 +196,7 @@ function applying(
 			prepare: async () => {},
 			acceptInstalls: async () => {
 				chord.accepts += 1;
+				return LEFT;
 			},
 			delivered: () => {},
 			onWaiting: (waiting) => told.push(waiting.on),
@@ -386,7 +397,7 @@ describe("the one apply path", () => {
 				failures,
 				pageErrors,
 				prepare: async () => {},
-				acceptInstalls: async () => {},
+				acceptInstalls: async () => NONE_LEFT,
 				delivered: () => {},
 				onWaiting: () => {},
 			},
@@ -414,7 +425,7 @@ describe("the one apply path", () => {
 				failures,
 				pageErrors,
 				prepare: async () => {},
-				acceptInstalls: async () => {},
+				acceptInstalls: async () => NONE_LEFT,
 				delivered: () => {},
 				onWaiting: () => {},
 			},
@@ -447,7 +458,7 @@ describe("the one apply path", () => {
 				failures,
 				pageErrors,
 				prepare: async () => {},
-				acceptInstalls: async () => {},
+				acceptInstalls: async () => NONE_LEFT,
 				delivered: () => {},
 				onWaiting: () => {},
 			},
@@ -493,7 +504,7 @@ describe("the one apply path", () => {
 				failures,
 				pageErrors,
 				prepare: async () => {},
-				acceptInstalls: async () => {},
+				acceptInstalls: async () => NONE_LEFT,
 				delivered: () => {},
 				onWaiting: () => {},
 			},
@@ -596,7 +607,7 @@ describe("the one apply path", () => {
 				failures,
 				pageErrors,
 				prepare: async () => {},
-				acceptInstalls: async () => {},
+				acceptInstalls: async () => NONE_LEFT,
 				delivered: () => {},
 				onWaiting: () => {},
 			},
@@ -723,7 +734,7 @@ describe("the one apply path", () => {
 					failures,
 					pageErrors,
 					prepare: async () => {},
-					acceptInstalls: async () => {},
+					acceptInstalls: async () => NONE_LEFT,
 					delivered: () => {},
 					onWaiting: () => {},
 				},
@@ -797,7 +808,7 @@ describe("the one apply path", () => {
 					failures,
 					pageErrors,
 					prepare: async () => {},
-					acceptInstalls: async () => {},
+					acceptInstalls: async () => NONE_LEFT,
 					delivered: () => {},
 					onWaiting: () => {},
 				},
@@ -865,13 +876,15 @@ describe("a targeted apply", () => {
 	it("accepts installs only in Apply: a targeted apply publishes nothing outside its scope", async () => {
 		const chord = chordApply(Promise.resolve());
 		const path = applying(chord);
-		await path.applyOnly(
+		const targeted = await path.applyOnly(
 			{ kind: "recheck", plugins: [ids.plugin("acme.polls")] },
 			(name) => name === "polls",
 			context,
 		);
 		assert.equal(chord.accepts, 0);
-		await path.apply(context);
+		const full = await path.apply(context);
 		assert.equal(chord.accepts, 1);
+		assert.deepEqual(targeted.record.installs, undefined);
+		assert.deepEqual(full.record.installs, LEFT);
 	});
 });

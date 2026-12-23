@@ -78,8 +78,10 @@ export type ApplyScope = Static<typeof ApplyScope>;
  * publish) and `unreported`, the plugins whose build for the step's kinds failed that no host of it reported (no host
  * ran to load them: the `workers` step while no session's worker runs; absent when none, so a failure shows once, on
  * the host that reported it), the step that stopped it, the base files that need a restart, whether every base was
- * compared, and what it rolled out when it was targeted (`scope`; absent: Apply, every pending edit; a record from
- * before scopes reads so).
+ * compared, what it rolled out when it was targeted (`scope`; absent: Apply, every pending edit; a record from before
+ * scopes reads so), and the folder plugins' installs Apply left marked (`installs`, by Chord name: `waiting` for the
+ * author's `npm install`, which npm's lockfiles don't show yet; `restart`, which only a restart of Pi loads, their
+ * install top listing `chord.external` packages; absent for a targeted apply, which accepts no install).
  */
 export const ApplyRecord = obj({
 	seq: int(),
@@ -89,6 +91,7 @@ export const ApplyRecord = obj({
 	restartNeeded: arr(str()),
 	comparison: BaseComparison,
 	scope: opt(ApplyScope),
+	installs: opt(obj({ waiting: arr(PluginPath), restart: arr(PluginPath) })),
 });
 
 /** One settled apply (see `ApplyRecord`). */
@@ -233,8 +236,9 @@ export type ProblemRow = Static<typeof ProblemRow>;
 
 /**
  * The plugins' marks: to rebuild, to install, whether to discover again, the base files that differ from what runs, and
- * `restart`: the plugins among `install` whose install only a restart loads (the last Apply found a `chord.external`
- * package at their install top installed at another version than this server loaded, so it left them marked).
+ * `restart`: the plugins among `install` whose install only a restart loads (a plugin sharing their install top, a
+ * switched-off one too, lists `chord.external` packages, which Node keeps loaded: Apply never accepts that install),
+ * judged on the last discovery.
  */
 export const PluginMarks = obj({
 	dirty: arr(PluginPath),

@@ -4134,11 +4134,12 @@ Order: the server, then every running worker by the same rules, then the clients
   npm: an app accepts installs someone else ran (an author's own `npm install` in their folder, which nothing under
   `node_modules` being watched can show). One discovery; `accept(top, sharers)` judges each install top a plugin of it
   (chosen or excluded) asks an install for by the bytes it read, with every plugin sharing that top as it read them (an
-  app's evidence: npm's lockfile matching them, an external package's version); an accepted top is credited, then one
+  app's evidence: npm's lockfile matching them); an accepted top is credited, then one
   verify, and the next apply rebuilds from `node_modules` as it is. One discovery for all tops: a judgement and its
   credit see the same bytes, and an edit made after it is never credited by a later sharer. A `chord.external`
   package a facet loaded stays in Node's module cache until a new process (the app's judge decides whether that needs
-  a restart). Unreleased: new after 1.11.0. esbuild is an optional peer dependency.
+  a restart). The caller's abort or the close ends it at once, a judge running too: no judge starts after it, the tops
+  credited before it stay credited. esbuild is an optional peer dependency.
   A new repository comes from git (a shallow fetch of a ref) or npm (the packed package, its scripts not run,
   extracted): `installPlugin` stages it in a hidden folder of the root, checks it as discovery sees it, renames it into
   place and installs its dependencies; `fetchPlugin(source, dir, ctx, { npmCommand, maxUnpackedBytes })` is its fetch

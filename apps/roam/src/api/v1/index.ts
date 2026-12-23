@@ -491,6 +491,12 @@ export {
 	ModelPromptCacheSchema,
 	ThinkingLevelMapSchema,
 } from "@earendil-works/pi-ai/providers/model-schema";
+// pi-ai's preferred provider ordering (pure data and comparator: no provider or model catalog loads).
+export {
+	compareProviders,
+	isPreferredProvider,
+	PREFERRED_PROVIDER_IDS,
+} from "@earendil-works/pi-ai/providers/preferred";
 export { openObject } from "@earendil-works/pi-ai/providers/schema-builders";
 // Durable's typed entry kinds, for every host: a plugin declares its own in its contract (`plugin(...).entry<D>(name)`,
 // the transcript draws it with `entryRenderer`), and the built-in kinds are the transcript's own rows.

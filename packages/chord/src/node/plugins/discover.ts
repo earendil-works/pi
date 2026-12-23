@@ -1202,6 +1202,14 @@ export function packageHash(own: string, top: string | undefined): string {
 	return top === undefined ? own : contentHash(Buffer.from(`${own}:${top}`));
 }
 
+/**
+ * The `PluginPackage.hash` of a package whose `package.json` holds the bytes `own`, with `top` those of its install
+ * top's when that is another file: an app that reads the files compares its bytes with what discovery read.
+ */
+export function packageHashOf(own: Uint8Array, top: Uint8Array | undefined): string {
+	return packageHash(contentHash(own), top === undefined ? undefined : contentHash(top));
+}
+
 /** Why a plugin is none. */
 type ProblemOf = { readonly kind: "problem"; readonly error: string };
 

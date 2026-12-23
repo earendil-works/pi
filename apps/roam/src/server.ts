@@ -89,7 +89,7 @@ import {
 } from "@earendil-works/pi-roam/v1/server";
 import * as v1worker from "@earendil-works/pi-roam/v1/worker";
 import type { TelemetryContext } from "@earendil-works/pi-telemetry";
-import { AcceptedInstalls } from "./accepted-installs.ts";
+import { acceptInstalls } from "./accepted-installs.ts";
 import { mintedFolder } from "./api/v1/shared/ids.ts";
 import {
 	callerKey,
@@ -566,8 +566,6 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 				},
 			},
 		);
-		// The versions of the external packages each discovery's candidates found first: what accepting installs judges by.
-		const installs = new AcceptedInstalls();
 		const plugins = new ObservedPlugins(
 			createPlugins(
 				{
@@ -575,10 +573,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 						options.fixedBuiltIns === undefined
 							? roots
 							: roots.map((root) => (root.path === options.fixedBuiltIns ? { ...root, installed: true } : root)),
-					select: (found, ctx) => {
-						installs.seen(found.plugins);
-						return hook.select(found, ctx);
-					},
+					select: hook.select,
 					api: options.api ?? PLUGIN_API,
 					kinds: KINDS,
 					// Where the page surface serves the plugins' web assets (a `?url` import, a stylesheet's `url()`).
@@ -690,7 +685,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 					await reader.reconcile(ctx);
 					await checkPluginRoots(ownRoots);
 				},
-				acceptInstalls: async (ctx) => plugins.installsNeedRestart(await installs.accept(plugins, ctx)),
+				acceptInstalls: (ctx) => acceptInstalls(plugins, ctx),
 				delivered: (delivery) => plugins.applied.delivered(delivery, Object.keys(KINDS), plugins.rolledNames()),
 				onWaiting: ({ on, since }) =>
 					options.onError({

@@ -1,6 +1,7 @@
 // The control plugin's answer to `apply` (`answer.ts`): the apply's record as it is, and the lines `pi-roam apply`
 // prints from it: one per host (each failed plugin as the server names it, `name (path)`), each failure's lines
-// indented under its host, the step that stopped the apply, the base files that need a restart and a base not compared;
+// indented under its host, the step that stopped the apply, the base files that need a restart, a base not compared and
+// the installs Apply left;
 // and the restart tool's text, with the starts that died before the new server served; a plugin source answer's lines
 // and whether it failed (`sourceAnswer`: a refusal, a failure, a pending outcome, an owed rollout, a failing host or a
 // stopped step fail, and an install's requirement switch refused or owed; listed already doesn't, nor a host that
@@ -123,6 +124,23 @@ describe("the apply's answer", () => {
 			).lines.includes(
 				"restart needed: /p4/src/server.ts (pi__control__plugins__restart applies it once the checkout is installed and built)",
 			),
+		);
+	});
+
+	it("an Apply that leaves an install says so: one line for those waiting for npm install, one for a restart of Pi", () => {
+		const named = (plugin: string) => `acme.${plugin} (${plugin})`;
+		const left = (waiting: string[], restart: string[]) =>
+			applyAnswer(
+				recordWith({ installs: { waiting: waiting.map(ids.pluginPath), restart: restart.map(ids.pluginPath) } }),
+				"pi-roam restart",
+				named,
+			).lines;
+		assert.deepEqual(
+			[left(["one", "two"], ["native"]), left([], [])],
+			[
+				["waiting for npm install: acme.one (one), acme.two (two)", "needs a restart of Pi: acme.native (native)"],
+				[],
+			],
 		);
 	});
 });

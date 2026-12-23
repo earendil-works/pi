@@ -38,10 +38,12 @@ export type ParamsData = {
 export function readParams(declared: readonly [string, unknown][], path: string): ParamsData {
 	const fields = declared.map(([field, schema]) => {
 		const fieldPath = `${path}.${field}`;
-		const refused = new Error(`${fieldPath}: a param is a required str(), int(), bool() or oneOf(...) of strings`);
-		if (isOptional(schema)) throw refused;
+		// Made only to be thrown: a page declares hundreds of params, and an Error captures its stack.
+		const refused = () =>
+			new Error(`${fieldPath}: a param is a required str(), int(), bool() or oneOf(...) of strings`);
+		if (isOptional(schema)) throw refused();
 		const snapshot = snapshotSchema(schema, fieldPath);
-		if (!isParamSchema(snapshot.normal)) throw refused;
+		if (!isParamSchema(snapshot.normal)) throw refused();
 		return [field, snapshot] as const;
 	});
 	const schema = {

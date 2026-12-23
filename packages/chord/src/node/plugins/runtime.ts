@@ -172,10 +172,7 @@ function entryOf({ plugin, built }: PluginScript, modules: HostPackages, codeCac
  * or its evaluation threw.
  */
 function prepare(plugin: Plugin, built: BuiltFacet, modules: HostPackages, codeCache: CodeCache | undefined): Prepared {
-	if (built.kind === "failed") {
-		const message = `plugin "${plugin.name}": its ${built.facet} facet failed to build:\n${built.errors.join("\n")}`;
-		return { kind: "failed", error: new Error(message) };
-	}
+	if (built.kind === "failed") return { kind: "failed", error: buildFailure(built) };
 	try {
 		const facet = evaluateFacet(built, {
 			hostPackages: modules,
@@ -186,4 +183,9 @@ function prepare(plugin: Plugin, built: BuiltFacet, modules: HostPackages, codeC
 	} catch (error) {
 		return { kind: "failed", error };
 	}
+}
+
+/** The error a load reports for a facet whose build failed: the plugin, its facet, then each of the build's errors. */
+export function buildFailure(built: Extract<BuiltFacet, { readonly kind: "failed" }>): Error {
+	return new Error(`plugin "${built.plugin}": its ${built.facet} facet failed to build:\n${built.errors.join("\n")}`);
 }
