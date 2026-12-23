@@ -38,7 +38,17 @@ import {
 	usePluginInfo,
 	WorkspacePages,
 } from "@earendil-works/pi-roam/v1/web/kit";
-import { type ComponentType, type KeyboardEvent, type Ref, use, useEffect, useMemo, useRef, useState } from "react";
+import {
+	type ComponentType,
+	type KeyboardEvent,
+	type Ref,
+	use,
+	useCallback,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import { interfaceOffers, isFolded, type Offer, type Offered, offersOf, type ThingChoice } from "./add-offers.ts";
 import { ErrorLine } from "./error-line.tsx";
 import { useKindsData } from "./kinds-data.ts";
@@ -287,6 +297,18 @@ function Steps({
 	);
 }
 
+/** Only the interface owner supplies its heading and the order of its add list. */
+function useHeadingFor() {
+	const headings = useRegistry(InterfaceHeadings);
+	const interfaces = useKindsData(["interfaces"])?.interfaces;
+	const ready = headings !== undefined && interfaces !== undefined;
+	const headingFor = useCallback(
+		(name: KindName) => (headings === undefined ? undefined : headingOf(headings, name, interfaces?.[name]?.plugin)),
+		[headings, interfaces],
+	);
+	return { headingFor, ready };
+}
+
 /**
  * The list: the search, Recommended here, then More (Places, Things), then Configuration where the place folds it (open
  * with `unfolded`), filtered by the search's words. A sheet narrowed to one kind or interface lists only what was asked
@@ -322,13 +344,10 @@ function Choices({
 	const recommended = useRecommended(workspace, kind);
 	const folded = useFolded(workspace, kind, planned);
 	const icon = useKindIcon();
-	const headings = useRegistry(InterfaceHeadings);
-	const interfaces = useKindsData(["interfaces"])?.interfaces;
+	const { headingFor, ready: headingsReady } = useHeadingFor();
+	const sortKey = kind === undefined ? undefined : headingFor(kind.name)?.sortKey;
 	// The one plugin a narrowed sheet's kinds come from (see the function's head).
 	const shared = kind === undefined ? undefined : sharedPlugin(planned ?? []);
-	// An interface's heading, its owner's.
-	const headingFor = (name: KindName) =>
-		headings === undefined ? undefined : headingOf(headings, name, interfaces?.[name]?.plugin);
 	const titleOf = (name: KindName) => {
 		const heading = headingFor(name);
 		return heading === undefined ? name : text(heading.title);
@@ -336,7 +355,7 @@ function Choices({
 	// A sheet narrowed to one kind or interface groups nothing: its kinds are what was asked for.
 	const foldedHere = folded ?? NONE_FOLDED;
 	const interfaceTitle = kind === undefined ? titleOf : undefined;
-	const shown = offersOf(offers ?? [], recommended ?? [], foldedHere, query, interfaceTitle);
+	const shown = offersOf(offers ?? [], recommended ?? [], foldedHere, query, interfaceTitle, sortKey);
 	// Held once for the list, not per row: the plugins of the rows that name theirs (never a folded Configuration's),
 	// asked as soon as the offers are planned, so in the sheet's first wave.
 	const plugins = usePluginInfo(
@@ -344,9 +363,10 @@ function Choices({
 			? pluginsNamed(offersOf(planned ?? [], recommended ?? [], foldedHere, query, interfaceTitle), unfolded)
 			: [shared],
 	);
-	// Shown once all are known: Recommended, the fold or the shared plugin's heading appearing later would move the rows
-	// under a pointer.
+	// Shown once all are known: Recommended, the fold, the interface heading's sort key or the shared plugin's heading
+	// appearing later would move the rows under a pointer.
 	const known =
+		headingsReady &&
 		offers !== undefined &&
 		recommended !== undefined &&
 		folded !== undefined &&
@@ -473,9 +493,8 @@ function GroupRow({
 }
 
 /**
- * An interface's step: its heading, then its kinds by title, each naming its plugin where they come from more than one,
- * else each ending with a chevron (`sharedPlugin`): the kinds `offers` lists of it now that Recommended doesn't show, as the interface's row counted
- * them.
+ * An interface's step: its heading, then its kinds by the owner's key and title, less what Recommended shows.
+ * Each names its plugin where they come from more than one, else ends with a chevron (`sharedPlugin`).
  */
 function GroupStep({
 	workspace,
@@ -492,9 +511,11 @@ function GroupStep({
 }) {
 	const icon = useKindIcon();
 	const recommended = useRecommended(workspace, kind);
+	const { headingFor, ready: headingsReady } = useHeadingFor();
+	const sortKey = headingFor(group.name)?.sortKey;
 	const kinds = useMemo(
-		() => interfaceOffers(offers ?? [], recommended ?? [], group.name),
-		[offers, recommended, group.name],
+		() => interfaceOffers(offers ?? [], recommended ?? [], group.name, sortKey),
+		[offers, recommended, group.name, sortKey],
 	);
 	const shared = sharedPlugin(kinds);
 	// The plugins of the step's own rows, held once for it.
@@ -504,22 +525,24 @@ function GroupStep({
 	return (
 		<Stack align="stretch" data-things-interface-step={group.name} gap="medium">
 			<Heading level={4}>{group.title}</Heading>
-			<RowList>
-				{kinds.map((offer) => {
-					const plugin = plugins?.get(offer.plugin)?.title;
-					return (
-						<OfferRow
-							Icon={icon(offer.kind)}
-							key={offer.kind}
-							marked={false}
-							offer={offer}
-							onChoose={onChoose}
-							onward={shared !== undefined}
-							plugin={plugin}
-						/>
-					);
-				})}
-			</RowList>
+			{!headingsReady ? null : (
+				<RowList>
+					{kinds.map((offer) => {
+						const plugin = plugins?.get(offer.plugin)?.title;
+						return (
+							<OfferRow
+								Icon={icon(offer.kind)}
+								key={offer.kind}
+								marked={false}
+								offer={offer}
+								onChoose={onChoose}
+								onward={shared !== undefined}
+								plugin={plugin}
+							/>
+						);
+					})}
+				</RowList>
+			)}
 		</Stack>
 	);
 }

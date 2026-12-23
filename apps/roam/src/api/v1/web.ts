@@ -237,7 +237,7 @@ export { usePerson } from "../../things/people-page.ts";
 export { CheckRow } from "../../things/row-tokens.ts";
 // Other languages' titles and descriptions of plugins, which a translation plugin contributes.
 export { PluginTexts, type PluginTextsEntry } from "../../things/shown-plugins.ts";
-export type { InterfaceHeading } from "../../things/thing-page.ts";
+export type { InterfaceHeading, InterfaceOffer, InterfaceSortKey } from "../../things/thing-page.ts";
 export { type LockedFields, useFilePolicy, useLockedFields } from "../../things/use-file-policy.ts";
 export type { Access, Held, Owned, PlainAccess, Read, ReadData, ValueOf } from "./web/access.ts";
 export { type Action, type Result, useAction } from "./web/action.ts";
