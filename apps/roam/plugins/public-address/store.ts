@@ -2,10 +2,9 @@
 // (one public address in Pi, so one value), and their change. Server only; it checks no caller (the things layer
 // admits the thing's holders; the admission reads it as the server).
 
-import { type FacetHost, invalid, method, obj, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
+import { type FacetHost, hostNameOf, invalid, method, obj, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { HOSTS_MAX, Hosts, HostsChange } from "./contract.ts";
 import { messages } from "./messages.ts";
-import { hostOf } from "./own.ts";
 import { publicAddressPlugin } from "./plugin.ts";
 
 /** The stored host names: none until someone adds one. */
@@ -39,7 +38,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			change: async ({ add = [], remove = [] }, ctx) => {
 				// A trust boundary: the schema's pattern lets a port past 65535 or https's own `:443` through, names no
 				// browser sends in `Host`.
-				const named = add.find((each) => hostOf(each) !== each);
+				const named = add.find((each) => hostNameOf(each) !== each);
 				if (named !== undefined)
 					throw invalid("args", `public-address: ${JSON.stringify(named)} is no host name as a browser sends it`, {
 						message: messages.message("notHost"),

@@ -27,6 +27,7 @@ import type {
 	SwitchAnswer,
 } from "@earendil-works/pi-roam/v1/server";
 import { configSourceText } from "./api/v1/shared/config-layer.ts";
+import { hostNameOf } from "./api/v1/shared/host-name.ts";
 import { pluginNameProblem } from "./api/v1/shared/plugin.ts";
 import { modelCatalogOrigin } from "./api/v1/shared/providers.ts";
 import { ConfigReader, ConfigRefused, offlineReports, openConfig } from "./config/config-reader.ts";
@@ -283,9 +284,6 @@ type Flags = {
 /** Where a start listens, as its flags say: `--port`, `--host`, `--public-host`, each only when given. */
 type StartListen = { readonly port?: number; readonly host?: ListenHost; readonly publicHost?: string };
 
-/** A name as a browser sends it in `Host`, port included (`publicHostOf`; above the run, which reads it). */
-const HOST_NAME = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:[0-9]{1,5})?$/;
-
 const { values, positionals } = commandLine();
 if (values.help === true) console.log(USAGE);
 else if (values.version === true) console.log(version());
@@ -325,18 +323,15 @@ function commandLine() {
 }
 
 /**
- * `text` (`--public-host`) as a browser sends it in `Host`: lowercase, without a trailing dot or https's own `:443`
- * (`P4.example.com.:443` is `p4.example.com`); `undefined` when it is no host name with an optional port (a scheme,
- * a path, a query, a port past 65535) or names loopback or no address (`localhost`, `127.x.x.x`, `0.0.0.0`).
+ * `text` (`--public-host`) as a browser sends it in `Host`, by the public address's rule (`hostNameOf`:
+ * `Pi.Example.com:08443` is `pi.example.com:8443`); `undefined` when it names no host name, or names loopback or no
+ * address in any spelling (`localhost`, `127.1`, `0`): judged on that form, so every spelling the parser makes one is
+ * caught.
  */
 function publicHostOf(text: string): string | undefined {
-	const host = text
-		.toLowerCase()
-		.replace(/\.(?=:|$)/, "")
-		.replace(/:443$/, "");
-	if (!HOST_NAME.test(host)) return undefined;
-	const [name = "", port] = host.split(":");
-	if (port !== undefined && Number(port) > 65535) return undefined;
+	const host = hostNameOf(text);
+	if (host === undefined) return undefined;
+	const name = host.replace(/:\d+$/, "");
 	// Loopback is the local admission's own: a host name for it would admit requests no longer local.
 	const loopback = name === "localhost" || name.endsWith(".localhost") || /^127\.\d+\.\d+\.\d+$/.test(name);
 	return loopback || name === "0.0.0.0" ? undefined : host;

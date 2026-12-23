@@ -2,14 +2,13 @@
 // host names and those other plugins allow; `configure` adds and removes host names in the store's commit, so a
 // script's configures at once all hold, and answers the names as committed. Changing them is the agents' only at Admin
 // of Pi (the kind's rule: a name added exposes the Pi there), so a session's own agents read them. What an agent types
-// is made a host name first (`hostOf`), as the Settings field does. Nothing is held: each tool opens the thing for its
-// call.
+// is made a host name first (`hostNameOf`, `/v1`), as the Settings field does. Nothing is held: each tool opens the
+// thing for its call.
 
-import { agentTool, arr, defineFacet, invalid, obj, opt, str, Workspace } from "@earendil-works/pi-roam/v1";
+import { agentTool, arr, defineFacet, hostNameOf, invalid, obj, opt, str, Workspace } from "@earendil-works/pi-roam/v1";
 import { chord } from "@earendil-works/pi-roam/v1/worker";
 import { answered, defineTool, getThingWith, thingTools } from "@earendil-works/pi-roam/v1/worker/harness";
 import { Hosts, PublicAddressId, PublicAddressKind } from "./contract.ts";
-import { hostOf } from "./own.ts";
 
 export default defineFacet((_host, self) => {
 	thingTools(self, PublicAddressKind, {
@@ -66,7 +65,7 @@ function configure() {
 
 /** `typed` as a host name, else the refusal saying what one is. */
 function placed(typed: string): string {
-	const host = hostOf(typed);
+	const host = hostNameOf(typed);
 	if (host !== undefined) return host;
 	throw invalid(
 		"args",

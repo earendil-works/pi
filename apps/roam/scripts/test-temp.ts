@@ -39,6 +39,7 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { join, sep } from "node:path";
+import { hostNameOf } from "../src/api/v1/shared/host-name.ts";
 import { isListenHost } from "../src/listen-hosts.ts";
 
 const A_DAY_MS = 24 * 60 * 60 * 1000;
@@ -406,11 +407,14 @@ function launchedBy(seen: Seen, folder: string): boolean {
 	return isCopyOf(seen.args, under);
 }
 
-/** The flags `startedOn` hands a launched server, in its order, each with whether a value is one it may have. */
+/**
+ * The flags `startedOn` hands a launched server, in its order, each with whether a value is one it may have: the
+ * command's own rules (a `--public-host` as the command makes it, `hostNameOf`'s form).
+ */
 const SERVER_FLAGS: readonly (readonly [string, (value: string) => boolean])[] = [
 	["--port", (value) => /^\d+$/.test(value)],
 	["--host", isListenHost],
-	["--public-host", (value) => /^[a-z0-9.-]+(:\d+)?$/.test(value)],
+	["--public-host", (value) => hostNameOf(value) === value],
 ];
 
 /**

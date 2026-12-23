@@ -1111,16 +1111,31 @@ export default defineFacet((host) => {
 		assert.equal((await roam("--host", "192.168.1.5")).code, 2, "loopback or every interface, nothing between");
 		assert.equal((await roam("--host", "::")).code, 2);
 		assert.equal((await roam("status", "--public-host", "pi.example.com")).code, 2, "--public-host: a start's");
-		for (const name of [
-			"localhost",
-			"a.localhost:80",
-			"127.0.0.5",
-			"https://pi.example.com",
-			"pi.example.com/x",
-			"a@b",
-		])
+		for (const name of ["localhost", "a.localhost:80", "127.0.0.5", "a@b", "[::1]", "pi_example.com"])
 			assert.equal((await roam("--public-host", name)).code, 2, `${name}: no host name a proxy forwards`);
 		assert.equal((await roam("--public-host", "pi.example.com:99999")).code, 2, "a port past 65535");
+	});
+
+	it("refuses a --public-host naming loopback or no address in any spelling the URL parser makes one", async (t) => {
+		const { roam } = await homeOf(t);
+		for (const name of ["127.1", "2130706433", "0x7f.0.0.1", "0", "LOCALHOST.", "A.Localhost.:8443"])
+			assert.equal((await roam("--public-host", name)).code, 2, `${name}: loopback or no address`);
+	});
+
+	it("a start admits the browser host of its public URL", async (t) => {
+		const { roam } = await homeOf(t);
+		const started = await roam("--port", "0", "--public-host", "pi.example.com:08443");
+		assert.equal(started.code, 0, started.out);
+		const port = Number(/port (\d+)/.exec(started.out)?.[1]);
+		assert.match(started.out, /^or through the proxy: https:\/\/pi\.example\.com:8443\/\S+$/m, "the link at it");
+		assert.match((await roam("status")).out, /^\s+start's hosts\s+pi\.example\.com:8443$/m);
+		// What a browser at https://pi.example.com:08443/ sends: the port as the URL parser writes it.
+		const browser = { headers: { origin: "https://pi.example.com:8443" } };
+		assert.equal(
+			await statusAt("127.0.0.1", port, "pi.example.com:8443", browser),
+			"200",
+			"the browser's host admitted",
+		);
 	});
 
 	it("starts with --host and --public-host handed to its server: every interface, the host name admitted, the owner link there too, signing in through it", async (t) => {
