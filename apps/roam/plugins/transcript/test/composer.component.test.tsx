@@ -1,9 +1,9 @@
-// The composer on page stand-ins (`composer.tsx`, `session-composer.tsx`, `send-menu.tsx`, `draft.ts`; the probe's
-// page, `transcript-stand-ins.tsx`): Send steers and Send's menu sends either way, none with nothing written, nor where
+// The composer in Chromium (`composer.tsx`, `session-composer.tsx`, `send-menu.tsx`, `draft.ts`; the probe's
+// page, `transcript-page.tsx`): Send steers and Send's menu sends either way, none with nothing written, nor where
 // no session is (a touch screen's: no keys on its items); refused sends come back in the order sent, before what was
 // written since, also when answered out of order, and across an edit between them (an emoji keeping its place, an edit
-// of a refused send making it the person's text); a send the feed's schema refuses comes back with its reason; the
-// draft kept across a page load; `@` suggests the session's people and a pick is sent as @name; an answer's Quote
+// of a refused send making it the person's text); a send the feed's schema refuses comes back with its reason;
+// `@` suggests the session's people and a pick is sent as @name; an answer's Quote
 // quotes a short answer into the text, a long one as a chip; a placing view's fill replaces the draft, also one asked
 // before the field shows; Stop takes Send's place while the agent works and the field is empty, and Escape stops only
 // then (a space written is not empty); the reader's own queued messages taken back (Cancel, Edit putting it back in the
@@ -13,134 +13,112 @@
 // back), and without Configure is a message as typed, the list silent; a compaction's Cancel gives the focus back to
 // the field unless the reader moved it meanwhile, and a refused one says why above the field, the focus staying on
 // Cancel. Enter, Alt+Enter, an input method, the caret after a real press, the focus, the model picker and a real run
-// (an abort stopping it, the queue running on) stay in the browser: `composer.test.ts` (ERNDL-1768).
+// (an abort stopping it, the queue running on) and a draft across a reload stay in the full app: `composer.test.ts` (ERNDL-1768).
+
+// roam-test: plugins test/plugins/transcript-probe
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, sessionOf } from "@earendil-works/pi-roam/v1";
-import { AgentConversation, ConversationChoice } from "@earendil-works/pi-roam/v1/sessions";
+import { describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context, type SessionId, until, withTicks } from "@earendil-works/pi-roam/v1";
+import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
+import { AgentConversation, AgentKind, ConversationChoice } from "@earendil-works/pi-roam/v1/sessions";
 import { ids, PHONE, ROOT_CONVERSATION } from "@earendil-works/pi-roam/v1/testing";
-import { insertText, type StandInAnswers } from "@earendil-works/pi-roam/v1/testing/page";
 import { Menu, navigate, useHeld, useMe } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { useRef } from "react";
-import type { ConversationStandIn, ConversationTick } from "../../../test/conversation-stand-in.ts";
+import { asAgent } from "../../../test/component-world.node.ts";
 import { heldProbe } from "../../../test/held-probe.ts";
+import { ProbeProvider } from "../../../test/plugins/transcript-probe/contract.ts";
+import { gone, present } from "../../../test/world-page.tsx";
 import { SessionComposer, type SessionComposerHandle } from "../contract.web.ts";
-import { ANNA, party, READER, type TranscriptWorld, transcriptWorld } from "./transcript-stand-ins.tsx";
+import { transcriptPage } from "./transcript-page.tsx";
 
-const deploy = ids.workspace("deploy-fix");
-
-let w: TranscriptWorld | undefined;
-
-afterEach(async () => {
-	// A compaction a failed case left open goes first: the page's close waits on its call.
-	compaction?.resolve();
-	cancelling?.resolve();
-	await w?.close(context);
-	w = undefined;
-});
-
-/**
- * The answers of the page's calls: a message sent (`submit`), taken back (`withdraw`) or a run stopped (`abort`) taken;
- * every mention readable (`Mentions.check`).
- */
-const ANSWERS: StandInAnswers = ({ method, args }) => {
-	switch (method) {
-		case "check":
-			return (args as { mentions: unknown[] }).mentions.map(() => "readable");
-		case "take":
-			// Let through at once, unless a case holds this item's take.
-			return held.get((args as { item: number }).item)?.promise.then(() => null) ?? null;
-		case "compact":
-			// Answered at once, unless a case holds compactions open.
-			return compaction?.promise.then(() => null) ?? null;
-		case "cancelCompaction":
-			// Answered at once, unless a case holds the cancel or refuses it.
-			if (cancelRefused !== undefined) throw new Error(cancelRefused);
-			return cancelling?.promise.then(() => null) ?? null;
-		default:
-			return null;
-	}
-};
-
-/** The takes a case holds back, by item, until it resolves them. */
-const held = new Map<number, PromiseWithResolvers<void>>();
-
-/** The gate a case holds compactions open with, until it resolves it. */
-let compaction: PromiseWithResolvers<void> | undefined;
-
-/** The gate a case holds a compaction's cancel with, until it resolves it. */
-let cancelling: PromiseWithResolvers<void> | undefined;
-
-/** The words a case refuses a compaction's cancel with. */
-let cancelRefused: string | undefined;
-
-afterEach(() => {
-	held.clear();
-	compaction = undefined;
-	cancelling = undefined;
-	cancelRefused = undefined;
-});
-
-/**
- * The probe's page on Deploy fix at `query`, drawn: the reader's ticks on its conversations (`ticks`), Anna in its
- * people (the suggestions' list), its calls answered (`ANSWERS`); a page loaded again over `again`'s conversations and
- * storage.
- */
-async function opened(
-	query: string,
-	options: {
-		readonly phone?: true;
-		readonly ticks?: readonly ConversationTick[];
-		readonly again?: { readonly conversations: ConversationStandIn; readonly storage: Record<string, string> };
-		/** What the reader does on the page before its conversation shows. */
-		readonly before?: () => void;
-	} = {},
-): Promise<TranscriptWorld> {
-	w = await transcriptWorld(
-		{
-			sessions: [
-				{
-					session: deploy,
-					name: "Deploy fix",
-					people: [party(ANNA, "Anna")],
-					...(options.ticks === undefined ? {} : { ticks: options.ticks }),
-					...(options.again === undefined ? {} : { conversations: options.again.conversations }),
-				},
-			],
-			query: `?session=${deploy}${query}`,
-			answers: ANSWERS,
-			...(options.phone === undefined ? {} : { viewport: PHONE }),
-			...(options.again === undefined ? {} : { storage: options.again.storage }),
+/** Deploy fix with Anna in its people. A reader with Configure gets a model whose replies the case releases. */
+async function composer(options: { phone?: true; as?: "editor" | "participant" | "viewer" } = {}) {
+	const world = await transcriptPage(
+		{ name: "Deploy fix", as: options.as ?? "participant", ...(options.phone ? { viewport: PHONE } : {}) },
+		async ({ role, thing }, session) => {
+			await role(session, options.as ?? "participant");
+			if (options.as === "editor") {
+				const provider = await thing(ProbeProvider, "Probe models", session);
+				await asAgent(session, "setModel", {
+					model: { provider: ids.thing(provider, ModelProvider), model: ids.model("m1"), thinking: "off" },
+				});
+				await asAgent(session, "setCompaction", {
+					conversation: ROOT_CONVERSATION,
+					compaction: { keepRecentTokens: 1 },
+				});
+			}
+			return {};
 		},
-		context,
 	);
-	options.before?.();
+	return {
+		...world,
+		feed: async () =>
+			withTicks(
+				await world.page.host.get(
+					AgentConversation,
+					{ session: world.session, conversation: ROOT_CONVERSATION },
+					context,
+				),
+				"send",
+				"stop",
+			)!,
+		calls: (method: string): unknown[] =>
+			world.page.calls.log.filter((call) => call.method === method).map((call) => call.args[0]),
+		type: async (text: string) => {
+			const message = await present("[data-message]");
+			if (message.contains(document.activeElement)) await world.page.user.keyboard(text);
+			else await world.page.user.type(message, text);
+			await waitFor(() => assert.ok(field().includes(text), `the field holds ${text}`));
+		},
+		paste: async (text: string) => {
+			const message = await present("[data-message]");
+			if (!message.contains(document.activeElement)) await world.page.user.click(message);
+			const before = field();
+			await navigator.clipboard.writeText(text);
+			await world.page.user.keyboard("{Control>}v{/Control}");
+			await waitFor(() => assert.ok(field() === before + text, "the field holds the paste"));
+		},
+		send: async () => {
+			const button = await present("[data-composer-send]");
+			await waitFor(() => assert.equal((button as HTMLButtonElement).disabled, false, "Send takes a press"));
+			await world.page.user.click(button);
+		},
+	};
+}
+
+/** The probe's page, after the reader and the session's holds arrive. */
+async function opened(query: string, options?: Parameters<typeof composer>[0]) {
+	const w = await composer(options);
+	if (query !== "") history.replaceState(history.state, "", `/probe?session=${w.session}${query}`);
 	w.show();
+	await w.page.loaded();
 	return w;
 }
 
-/** The calls of `method` the page made so far, their arguments. */
-function calls(method: string): unknown[] {
-	return w!.page.log.calls.filter((call) => call.method === method).map((call) => call.args);
+/** Hold only the session's agent thing back: take the other holds first so their replies don't wait behind it. */
+async function waiting() {
+	const w = await composer();
+	w.page.render(<HeldMark session={w.session} />);
+	await present("[data-held-mark]");
+	await w.page.loaded();
+	// The list that finds the agent thing names its kind too. Only the hold of the thing names its id.
+	const agent = (await w.page.things.placesIn(w.session)).find((row) => row.kind === AgentKind.name)!;
+	w.page.frames.gate(agent.thing);
+	return {
+		...w,
+		blocked: () =>
+			waitFor(() =>
+				assert.ok(
+					w.page.frames.held().some((f) => f.kind === "hold" && f.contract === AgentKind.contract.name),
+					"the agent hold waiting",
+				),
+			),
+	};
 }
 
-/** The probe's writes into Deploy fix. */
-function probe() {
-	return w!.conversations.get(deploy)!.probe;
-}
-
-/** The element `selector` finds, once there. */
-function present(selector: string): Promise<HTMLElement> {
-	return waitFor(() => {
-		const found = document.querySelector<HTMLElement>(selector);
-		assert.ok(found !== null, `${selector} there`);
-		return found;
-	});
-}
-
-/** The composer's text, its paragraphs a line each (jsdom has no `innerText`). */
+/** The composer's text, a line for each of its paragraphs. */
 function field(): string {
 	const message = document.querySelector<HTMLElement>("[data-message]");
 	if (message === null) return "";
@@ -152,28 +130,13 @@ function field(): string {
 		.replaceAll("\u00a0", " ");
 }
 
-/** Writes `text` at the end of the composer's field (a click puts the caret there first). */
-async function type(text: string): Promise<void> {
-	const message = await present("[data-message]");
-	if (!message.contains(document.activeElement)) await w!.page.user.click(message);
-	insertText(message, text);
-	await waitFor(() => assert.ok(field().includes(text), `the field holds ${text}`));
-}
-
-/** Presses Send, once it takes a press. */
-async function send(): Promise<void> {
+/** The trigger has no box of its own. Right press over Send, even disabled (which `click` waits out). */
+async function rightClickSend(w: Awaited<ReturnType<typeof composer>>) {
 	const button = await present("[data-composer-send]");
-	await waitFor(() => assert.equal((button as HTMLButtonElement).disabled, false, "Send takes a press"));
-	await w!.page.user.click(button);
-}
-
-/**
- * A right click on Send: its menu's way in. Aimed at the menu's trigger around it, where a browser's lands too: a
- * disabled Send (nothing written) takes no pointer event of user-event's, so the click would prove nothing.
- */
-async function rightClickSend(): Promise<void> {
-	const button = await present("[data-composer-send]");
-	await w!.page.user.pointer({ keys: "[MouseRight]", target: button.parentElement! });
+	const { mouse } = w.page.user;
+	await mouse.move(button);
+	await mouse.down("right");
+	await mouse.up();
 }
 
 /** The controlled composer's send of `text` once made: how it went (`window.sentAs`). */
@@ -190,145 +153,132 @@ function out(text: string): Promise<unknown> {
 	return waitFor(() => assert.ok(window.answerSend?.[text] !== undefined, `${text} out`));
 }
 
-describe("the composer on page stand-ins", () => {
-	// The desktop's run, with Enter and Alt+Enter, stays in the browser.
+describe("the composer", () => {
+	// The desktop's run, with Enter and Alt+Enter, stays in the full app.
 	it("Send steers; Send's menu sends either way, none with nothing written, no keys on a touch screen (phone)", async () => {
-		await opened("&controlled=1", { phone: true });
-		await type("pressed");
-		await send();
+		const w = await opened("&controlled=1", { phone: true });
+		await w.type("pressed");
+		await w.send();
 		assert.equal(await sentAs("pressed"), "steer", "Send steers");
 		await waitFor(() => assert.equal(field().trim(), "", "the field emptied"));
-		await rightClickSend();
+		await rightClickSend(w);
 		await new Promise((frame) => requestAnimationFrame(frame));
 		assert.ok(document.querySelector("[data-composer-send-menu]") === null, "no menu with nothing written");
 		for (const [text, item] of [
 			["queued", "followUp"],
 			["steered", "steer"],
 		] as const) {
-			await type(text);
-			await rightClickSend();
-			const pick = await present(`[data-composer-send-menu] [data-composer-send-as="${item}"]`);
+			await w.type(text);
+			await rightClickSend(w);
+			const pick = await present(`[data-composer-send-menu][data-open] [data-composer-send-as="${item}"]`);
 			assert.equal(
 				document.querySelectorAll("[data-composer-send-menu] kbd kbd").length,
 				0,
 				"no keys on a touch screen's items",
 			);
-			await w!.page.user.click(pick);
+			await w.page.user.click(pick);
 			assert.equal(await sentAs(text), item, `the menu's ${item}`);
 			await waitFor(() =>
 				assert.ok(document.querySelector("[data-composer-send-menu]") === null, "the menu closed"),
 			);
 			await waitFor(() => assert.equal(field().trim(), "", "the field emptied"));
 		}
-		assert.deepEqual(w!.page.errors, []);
 	});
 
 	it("no Send menu where no session is: nothing works there to steer", async () => {
-		await opened("&controlled=1&noSession=1");
-		await type("first message");
-		await rightClickSend();
+		const w = await opened("&controlled=1&noSession=1");
+		await w.type("first message");
+		await rightClickSend(w);
 		// A menu opens in the event's own handling: a frame later it would be there.
 		await new Promise((frame) => requestAnimationFrame(frame));
 		assert.ok(document.querySelector("[data-composer-send-menu]") === null, "no menu where no session is");
-		assert.deepEqual(w!.page.errors, []);
 	});
 
 	// Astra, round 2 (must 3): two refused sends came back in the reverse order.
 	it("refused sends come back in the order they were sent, before what was written since", async () => {
-		await opened("&controlled=1");
+		const w = await opened("&controlled=1");
 		for (const text of ["first send", "second send"]) {
-			await type(text);
-			await send();
+			await w.type(text);
+			await w.send();
 			await out(text);
 		}
-		await type("third unsent");
+		await w.type("third unsent");
 		window.answerSend["first send"]!(true);
 		window.answerSend["second send"]!(true);
 		await waitFor(() =>
 			assert.match(field(), /first send\s+second send\s+third unsent/, "the refusals back in the order sent"),
 		);
-		assert.deepEqual(w!.page.errors, []);
 	});
 
 	// Astra, round 2 recheck (item 3): refusals answered out of order came back in the order they were answered.
 	it("refused sends come back in the order sent, also when answered out of order", async () => {
-		await opened("&controlled=1");
+		const w = await opened("&controlled=1");
 		for (const text of ["ONE", "TWO"]) {
-			await type(text);
-			await send();
+			await w.type(text);
+			await w.send();
 			await out(text);
 		}
-		await type("THREE");
+		await w.type("THREE");
 		window.answerSend.TWO!(true);
 		await waitFor(() => assert.ok(field().includes("TWO"), "TWO back"));
 		window.answerSend.ONE!(true);
 		await waitFor(() => assert.ok(field().includes("ONE"), "ONE back"));
 		assert.equal(field().trim(), "ONE\nTWO\nTHREE", "the refusals back in the order sent");
-		assert.deepEqual(w!.page.errors, []);
 	});
 
 	it("Stop while the agent works and the field is empty", async () => {
-		await opened("");
+		const w = await opened("");
 		await present("[data-composer] [data-message]");
-		await w!.conversations.get(deploy)!.probe.busy({ on: true }, context);
+		await (await w.probe()).busy({ on: true }, context);
 		// Working, the field empty: Stop in Send's place.
 		await present("[data-composer-stop]");
 		assert.ok(document.querySelector("[data-composer-send]") === null, "no Send while Stop shows");
-		await type("a steer");
+		await w.type("a steer");
 		await present("[data-composer-send]");
 		assert.ok(document.querySelector("[data-composer-stop]") === null, "Send while something is written");
-		assert.deepEqual(w!.page.errors, []);
 	});
 
-	// The desktop's run stays in the browser.
+	// The desktop's run stays in the full app.
 	it("a guest with Read alone reads and has no composer (phone)", async () => {
-		await opened("", { phone: true, ticks: ["read"] });
-		await w!.conversations.get(deploy)!.probe.say({ text: "for Kim to read" }, context);
+		const w = await opened("", { phone: true, as: "viewer" });
+		await (await w.probe()).say({ text: "for Kim to read" }, context);
 		await waitFor(() => assert.ok(document.body.textContent?.includes("for Kim to read"), "read"));
+		await w.page.loaded();
 		assert.ok(document.querySelector("[data-composer]") === null, "no composer");
-		assert.deepEqual(w!.page.errors, []);
 	});
 
-	// The desktop's run stays in the browser.
+	// The desktop's run stays in the full app.
 	it("a reader who may send writes and reads (phone)", async () => {
-		await opened("", { phone: true, ticks: ["read", "send"] });
-		await w!.conversations.get(deploy)!.probe.say({ from: READER, text: "for Leo to read" }, context);
+		// A Participant has Send and Stop together.
+		const w = await opened("", { phone: true, as: "participant" });
+		await (await w.probe()).say({ from: w.reader, text: "for Leo to read" }, context);
 		await waitFor(() => assert.ok(document.body.textContent?.includes("for Leo to read"), "read"));
 		await present("[data-composer] [data-message]");
-		assert.deepEqual(w!.page.errors, []);
 	});
 
 	// What the reader may do there (Configure, Archive) is the agent thing's: the field waits for it, the feed and the
 	// conversation's choice held already.
 	it("no composer while the session's agent thing loads; its field once it is held", async () => {
-		const opens = Promise.withResolvers<void>();
-		w = await transcriptWorld(
-			{
-				sessions: [{ session: deploy, name: "Deploy fix" }],
-				query: `?session=${deploy}`,
-				agentOpens: opens.promise,
-			},
-			context,
-		);
-		w.show(<HeldMark />);
+		const w = await waiting();
+		w.show(<HeldMark session={w.session} />);
+		await w.blocked();
 		// The holds the composer waits on besides A, and the transcript's tokens (the composer's among them) drawn.
 		await present("[data-held-mark]");
 		await present("[data-transcript-scroller]");
 		assert.ok(document.querySelector("[data-composer]") === null, "no composer while it loads");
-		opens.resolve();
+		w.page.frames.release();
 		await present("[data-composer] [data-message]");
-		assert.deepEqual(w.page.errors, []);
 	});
 
 	it("@ suggests the workspace's people and inserts a mention, sent as @name", async () => {
-		await opened("");
-		await type("ask ");
-		await type("@An");
-		await w!.page.user.click(await present('[data-suggestions] [data-suggestion="Anna"]'));
+		const w = await opened("");
+		await w.type("ask ");
+		await w.type("@An");
+		await w.page.user.click(await present('[data-suggestions] [data-suggestion="Anna"]'));
 		await present('[data-message] [data-chip-kind="mention"]');
-		await send();
-		await waitFor(() => assert.equal(calls("submit").length, 1, "one message sent"));
-		const [{ parts }] = calls("submit") as { parts: (string | { label: string })[] }[];
+		await w.send();
+		await waitFor(() => assert.equal(w.calls("submit").length, 1, "one message sent"));
+		const [{ parts }] = w.calls("submit") as { parts: (string | { label: string })[] }[];
 		assert.equal(
 			parts
 				.map((part) => (typeof part === "string" ? part : `@${part.label}`))
@@ -337,236 +287,214 @@ describe("the composer on page stand-ins", () => {
 			"ask @Anna",
 			"sent as @name",
 		);
-		assert.deepEqual(w!.page.errors, []);
 	});
 
 	it("/compact compacts for a reader with Configure, offered in the / list; its instructions go, nothing is sent", async () => {
-		await opened("", { ticks: ["read", "send", "stop", "configure"] });
-		await type("/comp");
-		await w!.page.user.click(await present('[data-suggestions] [data-suggestion="compact"]'));
+		const w = await opened("", { as: "editor" });
+		const writer = await w.probe();
+		await writer.seed({ count: 2, from: w.reader }, context);
+		await w.type("/comp");
+		await w.page.user.click(await present('[data-suggestions] [data-suggestion="compact"]'));
 		await waitFor(() => assert.equal(field().trim(), "/compact", "the command inserted"));
-		await type("keep the test names");
-		await send();
-		await waitFor(() => assert.deepEqual(calls("compact"), [{ instructions: "keep the test names" }]));
-		await type("/compact");
-		await send();
-		await waitFor(() => assert.deepEqual(calls("compact").at(-1), {}, "none typed: none"));
-		assert.deepEqual(calls("submit"), [], "nothing sent");
-		assert.deepEqual(w!.page.errors, []);
+		await w.type("keep the test names");
+		await w.send();
+		await waitFor(() => assert.deepEqual(w.calls("compact"), [{ instructions: "keep the test names" }]));
+		await writer.letAnswer(context);
+		await w.page.loaded();
+		await present("[data-transcript-marker=compacted]:not([data-active])");
+		await writer.seed({ count: 2, from: w.reader }, context);
+		await w.type("/compact");
+		await w.send();
+		await waitFor(() => assert.deepEqual(w.calls("compact").at(-1), {}, "none typed: none"));
+		await writer.letAnswer(context);
+		await w.page.loaded();
+		assert.deepEqual(w.calls("submit"), [], "nothing sent");
 	});
 
 	// ERNDL-1682: the compaction ran through the composer's action, which names no object: leaving the session let the
 	// feed go after its linger, which cut the call, and `/compact` came back with an error though it compacted.
 	it("keeps the feed held while /compact is out: leaving and the linger cut nothing, nothing comes back", async () => {
-		compaction = Promise.withResolvers<void>();
-		await opened("", { ticks: ["read", "send", "stop", "configure"] });
-		await type("/compact");
-		await send();
-		await waitFor(() => assert.equal(calls("compact").length, 1, "the compaction out"));
-		const page = heldProbe(w!.page.host);
-		w!.page.render(<p>away</p>);
+		const w = await opened("", { as: "editor" });
+		const writer = await w.probe();
+		await writer.seed({ count: 2, from: w.reader }, context);
+		await w.type("/compact");
+		await w.send();
+		await waitFor(() => assert.equal(w.calls("compact").length, 1, "the compaction out"));
+		await present("[data-transcript-marker=compacted][data-active]");
+		const page = heldProbe(w.page.host);
+		w.page.render(<p>away</p>);
+		await gone("[data-composer]");
 		await waitFor(() => assert.ok(page.lingering > 0, "the session's holds given back"));
 		page.drain();
 		// The page's eviction sends its releases by the next frame.
 		await new Promise((frame) => requestAnimationFrame(frame));
 		const feeds = new Set(
-			w!.page.frames
+			w.page.frames
 				.holds()
 				.filter(({ contract }) => contract === AgentConversation.name)
 				.map(({ id }) => id),
 		);
-		const released = w!.page.frames.sent().filter((frame) => frame.kind === "release" && feeds.has(frame.id));
+		const released = w.page.frames.sent().filter((frame) => frame.kind === "release" && feeds.has(frame.id));
 		assert.deepEqual(released, [], "the feed kept while its compaction is out");
-		compaction.resolve();
+		assert.equal(feeds.size, 1);
+		await writer.letAnswer(context);
+		await w.page.loaded();
 		await waitFor(() => assert.ok(page.lingering > 0, "the compaction answered: the feed given back"));
-		w!.show();
+		w.show();
 		await present("[data-composer] [data-message]");
+		await present("[data-transcript-marker=compacted]:not([data-active])");
+		await w.page.loaded();
 		assert.equal(field().trim(), "", "nothing put back");
 		assert.ok(document.querySelector('[data-composer] [data-notice="negative"]') === null, "no refusal");
-		assert.deepEqual(calls("submit"), [], "nothing sent");
-		assert.deepEqual(w!.page.errors, []);
+		assert.deepEqual(w.calls("submit"), [], "nothing sent");
 	});
 
 	it("/compact without Configure is a message as typed, and the / list doesn't offer it", async () => {
-		await opened("");
-		await type("/comp");
+		const w = await opened("");
+		// Two edits: key by key, Floating UI reports a ResizeObserver loop resizing the empty suggestions popup.
+		await w.paste("/comp");
 		// Its one source here (no prompt templates) answered, with nothing.
 		await waitFor(() =>
 			assert.ok(document.querySelector("[data-suggestions]")?.textContent?.includes("Nothing found"), "answered"),
 		);
 		assert.ok(document.querySelector('[data-suggestion="compact"]') === null, "not offered");
-		await type("act now");
-		await send();
-		await waitFor(() => assert.equal(calls("submit").length, 1, "sent"));
-		assert.deepEqual((calls("submit")[0] as { parts: unknown[] }).parts.join("").trim(), "/compact now");
-		assert.deepEqual(calls("compact"), []);
-		assert.deepEqual(w!.page.errors, []);
+		await w.paste("act now");
+		await gone("[data-suggestions]");
+		await w.send();
+		await waitFor(() => assert.equal(w.calls("submit").length, 1, "sent"));
+		assert.deepEqual((w.calls("submit")[0] as { parts: unknown[] }).parts.join("").trim(), "/compact now");
+		await w.page.loaded();
+		assert.deepEqual(w.calls("compact"), []);
 	});
 
 	it("an answer's Quote quotes it into the composer: a short one in the text, a long one as a chip", async () => {
-		await opened("");
-		await probe().stream({ text: "Short answer.", deltas: 1 }, context);
+		const w = await opened("");
+		const probe = await w.probe();
+		await probe.stream({ text: "Short answer.", deltas: 1 }, context);
 		// The composer comes once the reader and its feed's Send are known, which can be after the rows.
 		await present("[data-composer] [data-message]");
-		await w!.page.user.click(await present("[data-transcript-quote]"));
+		await w.page.user.click(await present("[data-transcript-quote]"));
 		await waitFor(() => assert.ok(field().includes("> Short answer."), "the short answer in the text"));
 		const long = Array.from({ length: 8 }, (_, i) => `Line ${i} of a long answer.`).join("\n\n");
-		await probe().stream({ text: long, deltas: 1 }, context);
+		await probe.stream({ text: long, deltas: 1 }, context);
 		await waitFor(() => assert.equal(document.querySelectorAll("[data-transcript-quote]").length, 2));
-		await w!.page.user.click([...document.querySelectorAll<HTMLElement>("[data-transcript-quote]")].at(-1)!);
+		await w.page.user.click([...document.querySelectorAll<HTMLElement>("[data-transcript-quote]")].at(-1)!);
 		await present('[data-message] [data-chip-kind="quote"]');
-		assert.deepEqual(w!.page.errors, []);
 	});
 
 	it("a placing view's fill replaces the whole draft with its text; an empty text empties it", async () => {
 		// Its own composer on the page (no session view): the handle is the placing view's.
-		w = await transcriptWorld(
-			{
-				sessions: [{ session: deploy, name: "Deploy fix", people: [party(ANNA, "Anna")] }],
-				query: "",
-				answers: ANSWERS,
-			},
-			context,
-		);
-		w.show(<Filler />);
-		await type("half a thought");
+		const w = await composer();
+		w.page.render(<Filler session={w.session} />);
+		await w.type("half a thought");
 		await w.page.user.click(await present("[data-fill='prompt']"));
 		await waitFor(() => assert.equal(field(), "What tools do you have?"));
 		await w.page.user.click(await present("[data-fill='empty']"));
 		await waitFor(() => assert.equal(field(), ""));
-		assert.deepEqual(w.page.errors, []);
 	});
 
 	it("a fill asked as the handle comes, before the field shows, is made once it shows", async () => {
-		w = await transcriptWorld(
-			{
-				sessions: [{ session: deploy, name: "Deploy fix", people: [party(ANNA, "Anna")] }],
-				query: "",
-				answers: ANSWERS,
-			},
-			context,
-		);
-		w.show(<FillOnArrival />);
+		const w = await composer();
+		w.page.render(<FillOnArrival session={w.session} />);
 		await present("[data-message]");
 		await waitFor(() => assert.equal(field(), "What tools do you have?"));
-		assert.deepEqual(w.page.errors, []);
 	});
 
-	// The desktop's run stays in the browser.
+	// The desktop's run stays in the full app.
 	it("a refused send comes back with its reason above the field and its text in it (phone)", async () => {
-		await opened("", { phone: true });
-		// Longer than a message may be (1,000,000 characters): the feed's schema refuses it.
-		await type("x".repeat(1_000_001));
-		await send();
-		await present('[data-composer] [data-notice="negative"]');
-		await waitFor(() => assert.ok(field().length >= 1_000_001, "the text came back"));
-		assert.deepEqual(w!.page.errors, []);
-	});
-
-	// The desktop's run stays in the browser.
-	it("keeps the draft across a page load (phone)", async () => {
-		await opened("", { phone: true });
-		await type("half a thought");
-		const conversations = w!.conversations.get(deploy)!;
-		const storage = Object.fromEntries(Object.entries(localStorage));
-		// The page loaded again: a new page on the same conversations, with what the last left in storage.
-		await w!.page.close(context);
-		w = undefined;
-		let again: TranscriptWorld | undefined;
-		try {
-			again = await opened("", { phone: true, again: { conversations, storage } });
-			await waitFor(() => assert.ok(field().includes("half a thought"), "the draft back"));
-			assert.deepEqual(again.page.errors, []);
-		} finally {
-			// The page loaded again first, then the conversations it was given (not its own to close).
-			w = undefined;
-			await again?.close(context);
-			await conversations.close(context);
-		}
+		const w = await opened("", { phone: true });
+		// A single long line stays text, not a chip. Over 1,000,000 characters, the feed's schema refuses it.
+		const text = "x".repeat(1_000_001);
+		await w.paste(text);
+		await w.send();
+		const notice = await present('[data-composer] [data-notice="negative"]');
+		assert.equal(notice.textContent, "args/parts/0: expected at most 1000000 characters");
+		await waitFor(() => assert.ok(field() === text, "the text came back"));
 	});
 
 	// Astra, review round 3: the Stop's record is written after the run ended, after the busy changes the composer
 	// asked on; it must still arrive.
 	it("puts the reader's own queued messages a Stop withdrew back into the draft, in queue order, each once", async () => {
-		await opened("");
+		const w = await opened("");
 		await present("[data-composer] [data-message]");
-		await probe().busy({ on: true }, context);
+		const probe = await w.probe();
+		const feed = await w.feed();
+		await probe.busy({ on: true }, context);
 		await present("[data-composer-stop]");
-		await probe().busy({ on: false }, context);
-		await waitFor(() => assert.ok(document.querySelector("[data-composer-stop]") === null, "the run ended"));
-		// The Stop's record lands last, with another person's message the reader never gets.
-		await w!.conversations.get(deploy)!.returns(
-			[
-				{ item: 7, person: ANNA, said: "use pnpm", mentions: [] },
-				{ item: 8, person: ids.person("leo"), said: "Leo's", mentions: [] },
-				{ item: 9, person: ANNA, said: "and run the tests", mentions: [] },
-			],
-			context,
-		);
+		const first = await probe.queue({ from: w.reader, text: "use pnpm" }, context);
+		await probe.queue({ from: { kind: "person", person: ids.person("leo"), name: "Leo" }, text: "Leo's" }, context);
+		const last = await probe.queue({ from: w.reader, text: "and run the tests" }, context);
+		await probe.busy({ on: false }, context);
+		await gone("[data-composer-stop]");
+		// Only now does Stop withdraw the queue and put the messages into the sender's returns.
+		await feed.abort(context);
 		await waitFor(() => assert.match(field(), /use pnpm[\s\S]*and run the tests/, "both, in the order queued"));
 		assert.ok(!field().includes("Leo's"), "never another's");
 		assert.deepEqual(
-			calls("take").map((args) => (args as { item: number }).item),
-			[7, 9],
+			w.calls("take").map((args) => (args as { item: number }).item),
+			[first, last],
 			"one take each",
 		);
-		assert.deepEqual(w!.page.errors, []);
 	});
 
 	// Astra, review round 3 recheck: takes were ordered within one change of the returns, not across them.
 	it("takes a message a later Stop withdrew after the ones before it, also while their take waits", async () => {
-		await opened("");
+		const w = await opened("");
 		await present("[data-composer] [data-message]");
-		const conversations = w!.conversations.get(deploy)!;
-		held.set(7, Promise.withResolvers<void>());
-		await conversations.returns(
-			[
-				{ item: 7, person: ANNA, said: "first", mentions: [] },
-				{ item: 9, person: ANNA, said: "second", mentions: [] },
-			],
-			context,
-		);
-		await waitFor(() => assert.equal(calls("take").length, 1, "7's take out"));
-		await conversations.returns([{ item: 11, person: ANNA, said: "third", mentions: [] }], context);
+		const probe = await w.probe();
+		const feed = await w.feed();
+		const held = w.page.calls.hold(AgentConversation, "take");
+		await probe.busy({ on: true }, context);
+		const first = await probe.queue({ from: w.reader, text: "first" }, context);
+		const second = await probe.queue({ from: w.reader, text: "second" }, context);
+		await feed.abort(context);
+		await held.made;
+		assert.equal(w.calls("take").length, 1, "the first take out");
+		await probe.busy({ on: true }, context);
+		const third = await probe.queue({ from: w.reader, text: "third" }, context);
+		await feed.abort(context);
+		await until(feed.returned, (items) => items.length === 3, context);
 		await new Promise((frame) => requestAnimationFrame(frame));
-		assert.equal(calls("take").length, 1, "nothing taken past 7 while its take waits");
-		held.get(7)!.resolve();
+		assert.equal(w.calls("take").length, 1, "nothing taken past the first while its take waits");
+		held.release();
 		await waitFor(() => assert.match(field(), /first[\s\S]*second[\s\S]*third/, "in the order queued"));
 		assert.deepEqual(
-			calls("take").map((args) => (args as { item: number }).item),
-			[7, 9, 11],
+			w.calls("take").map((args) => (args as { item: number }).item),
+			[first, second, third],
 		);
-		assert.deepEqual(w!.page.errors, []);
 	});
 
-	// The browser's run keeps an input method's Escape and the run the abort stops.
+	// The full app's run keeps an input method's Escape and the run the abort stops.
 	for (const draft of ["a draft", " "]) {
 		it(`Escape with a draft written stops nothing; with the field empty it stops the run (${JSON.stringify(draft)})`, async () => {
-			await opened("");
+			const w = await opened("");
 			await present("[data-composer] [data-message]");
-			await probe().busy({ on: true }, context);
+			await (await w.probe()).busy({ on: true }, context);
 			await present("[data-composer-stop]");
-			await w!.page.user.click(await present("[data-message]"));
-			await w!.page.user.keyboard("{Escape}");
-			await waitFor(() => assert.equal(calls("abort").length, 1, "the field empty: Escape stops"));
-			await type(draft);
+			await w.page.user.click(await present("[data-message]"));
+			const abort = w.page.calls.hold(AgentConversation, "abort");
+			await w.page.user.keyboard("{Escape}");
+			await waitFor(() => assert.equal(w.calls("abort").length, 1, "the field empty: Escape stops"));
+			await w.type(draft);
 			// Stop's rule is the field Elanor calls empty: a space shows Send.
 			await present("[data-composer-send]");
-			await w!.page.user.keyboard("{Escape}");
+			await w.page.user.keyboard("{Escape}");
 			await new Promise((frame) => requestAnimationFrame(frame));
-			assert.equal(calls("abort").length, 1, `a written draft (${JSON.stringify(draft)}): Escape stops nothing`);
-			assert.deepEqual(w!.page.errors, []);
+			assert.equal(w.calls("abort").length, 1, `a written draft (${JSON.stringify(draft)}): Escape stops nothing`);
+			abort.release();
+			await w.page.loaded();
 		});
 	}
 
 	// Mario (p4.mariozechner.at): a queued follow-up could not be taken back. The phone's run, and the queue running on
-	// after it, stay in the browser.
+	// after it, stay in the full app.
 	it("the reader's own queued messages: Cancel and Edit each put one back in the composer; none for another's", async () => {
-		await opened("");
+		const w = await opened("");
 		await present("[data-composer] [data-message]");
-		await probe().busy({ on: true }, context);
-		for (const text of ["drop me", "edit me"]) await probe().queue({ from: READER, text }, context);
-		await probe().queue({ from: { kind: "person", person: ids.person("leo"), name: "Leo" }, text: "Leo's" }, context);
+		const probe = await w.probe();
+		await probe.busy({ on: true }, context);
+		for (const text of ["drop me", "edit me"]) await probe.queue({ from: w.reader, text }, context);
+		await probe.queue({ from: { kind: "person", person: ids.person("leo"), name: "Leo" }, text: "Leo's" }, context);
 		const queued = (text: string) =>
 			[...document.querySelectorAll<HTMLElement>("[data-transcript-user][data-pending]")].find((row) =>
 				row.querySelector("p")?.textContent?.startsWith(text),
@@ -574,35 +502,33 @@ describe("the composer on page stand-ins", () => {
 		await waitFor(() => assert.ok(queued("Leo's") !== undefined, "Leo's queued"));
 		assert.ok(queued("Leo's")?.querySelector("[data-transcript-action]") === null, "no Edit or Cancel for another's");
 		await waitFor(() => assert.ok(queued("drop me")?.querySelector('[data-transcript-action="cancel"]'), "Cancel"));
-		await w!.page.user.click(queued("drop me")!.querySelector<HTMLElement>('[data-transcript-action="cancel"]')!);
-		await waitFor(() => assert.equal(calls("withdraw").length, 1, "Cancel takes it back"));
+		await w.page.user.click(queued("drop me")!.querySelector<HTMLElement>('[data-transcript-action="cancel"]')!);
+		await waitFor(() => assert.equal(w.calls("withdraw").length, 1, "Cancel takes it back"));
 		await waitFor(() => assert.ok(field().includes("drop me"), "Cancel puts it back in the composer"));
-		await w!.page.user.click(queued("edit me")!.querySelector<HTMLElement>('[data-transcript-action="edit"]')!);
-		await waitFor(() => assert.equal(calls("withdraw").length, 2, "Edit takes it back"));
+		await w.page.user.click(queued("edit me")!.querySelector<HTMLElement>('[data-transcript-action="edit"]')!);
+		await waitFor(() => assert.equal(w.calls("withdraw").length, 2, "Edit takes it back"));
 		await waitFor(() => assert.ok(field().includes("edit me"), "Edit puts it back in the composer"));
-		assert.deepEqual(w!.page.errors, []);
 	});
 
-	it("coming, takes the focus, but not from text the reader selected meanwhile", async () => {
+	it("coming, takes the focus on an untouched page", async () => {
 		await opened("");
 		const message = await present("[data-composer] [data-message]");
 		await waitFor(() => assert.ok(message.contains(document.activeElement), "the field has the focus"));
-		await w!.close(context);
-		// The composer comes once the agent thing and the feed are held, a moment after the page: selecting an answer's
-		// words right away lost the selection to the field.
-		await opened("", {
-			before: () => {
-				const words = document.body.appendChild(document.createElement("p"));
-				words.textContent = "An answer's words";
-				getSelection()!.selectAllChildren(words);
-			},
-		});
+	});
+
+	it("coming, takes the focus, but not from text the reader selected meanwhile", async () => {
+		const w = await composer();
+		const words = document.body.appendChild(document.createElement("p"));
+		words.style.userSelect = "text";
+		words.textContent = "An answer's words";
+		getSelection()!.selectAllChildren(words);
+		w.show();
 		const later = await present("[data-composer] [data-message]");
 		// The field takes the focus in its first effects: a person's next move comes after them.
-		await w!.page.user.hover(later);
+		await w.page.user.hover(later);
+		await w.page.loaded();
 		assert.equal(String(getSelection()), "An answer's words");
 		assert.ok(!later.contains(document.activeElement), "the focus stays where it was");
-		assert.deepEqual(w!.page.errors, []);
 	});
 
 	// The person can open a row's menu before the conversation arrives (Session Settings in the coding app).
@@ -616,18 +542,16 @@ describe("the composer on page stand-ins", () => {
 		"pressing empty space",
 	]) {
 		it(`the arriving composer's focus with the reader ${when}`, async () => {
-			const opens = Promise.withResolvers<void>();
-			w = await transcriptWorld(
-				{
-					sessions: [{ session: deploy, name: "Deploy fix" }],
-					query: `?session=${deploy}`,
-					agentOpens: opens.promise,
-				},
-				context,
-			);
+			const w = await waiting();
 			w.show(
-				<>
-					<button type="button" data-open-session onClick={() => navigate(`/probe?session=${deploy}&visit=2`)}>
+				<div style={{ position: "fixed", top: 0, left: 160, zIndex: 1 }}>
+					<div data-empty="" style={{ width: 50, height: 25 }} />
+					<button
+						type="button"
+						style={{ position: "fixed", left: 0, top: 0, zIndex: 1 }}
+						data-open-session
+						onClick={() => navigate(`/probe?session=${w.session}&visit=2`)}
+					>
 						Deploy fix
 					</button>
 					<button type="button" data-elsewhere>
@@ -643,60 +567,59 @@ describe("the composer on page stand-ins", () => {
 							</Menu.Positioner>
 						</Menu.Portal>
 					</Menu.Root>
-				</>,
+				</div>,
 			);
-			try {
-				const { user } = w.page;
-				const opener = await present("[data-open-session]");
-				await user.click(opener);
-				assert.ok(document.activeElement === opener, "on the control that navigated");
-				if (when === "typing early") {
-					opener.blur();
-					await user.keyboard("hel");
-				}
-				if (when === "pressing empty space") await user.click(document.body);
-				if (when === "on another control") await user.click(await present("[data-elsewhere]"));
-				if (when === "menu open" || when === "after Escape") {
-					const trigger = await present("[data-actions]");
-					await user.click(trigger);
-					const menu = await present("[data-actions-menu]");
-					await waitFor(() => assert.ok(menu.contains(document.activeElement), "in the menu"));
-					if (when === "after Escape") {
-						await user.keyboard("{Escape}");
-						await waitFor(() => assert.ok(document.activeElement === trigger, "Escape returned the focus"));
-					}
-				}
-				const before = document.activeElement;
-				assert.ok(document.querySelector("[data-composer]") === null, "still loading");
-				opens.resolve();
-				const field = await present("[data-composer] [data-message]");
-				await user.hover(field);
-				if (when === "on the opener" || when === "typing early" || when === "pressing empty space") {
-					assert.ok(field.contains(document.activeElement), "the page handed off the focus");
-					if (when === "typing early") {
-						await user.keyboard("lo");
-						assert.equal(field.textContent, "lo", "the rest was typed into the field");
-					}
-				} else assert.ok(document.activeElement === before, "the focus stayed where the reader moved it");
-				assert.deepEqual(w.page.errors, []);
-			} finally {
-				opens.resolve();
+			await w.blocked();
+			const { user } = w.page;
+			const opener = await present("[data-open-session]");
+			await user.click(opener);
+			assert.ok(document.activeElement === opener, "on the control that navigated");
+			if (when === "typing early") {
+				opener.blur();
+				await user.keyboard("hel");
 			}
+			if (when === "pressing empty space") await user.click(await present("[data-empty]"));
+			if (when === "on another control") await user.click(await present("[data-elsewhere]"));
+			if (when === "menu open" || when === "after Escape") {
+				const trigger = await present("[data-actions]");
+				await user.click(trigger);
+				const menu = await present("[data-actions-menu][data-open]");
+				await waitFor(() => assert.ok(menu.contains(document.activeElement), "in the menu"));
+				if (when === "after Escape") {
+					await user.keyboard("{Escape}");
+					await waitFor(() => assert.ok(document.activeElement === trigger, "Escape returned the focus"));
+				}
+			}
+			const before = document.activeElement;
+			assert.ok(document.querySelector("[data-composer]") === null, "still loading");
+			w.page.frames.release();
+			const field = await present("[data-composer] [data-message]");
+			// With the menu open its backdrop, not the field, receives the move.
+			await user.mouse.move(field);
+			await w.page.loaded();
+			if (when === "on the opener" || when === "typing early" || when === "pressing empty space") {
+				assert.ok(field.contains(document.activeElement), "the page handed off the focus");
+				if (when === "typing early") {
+					await user.keyboard("lo");
+					assert.equal(field.textContent, "lo", "the rest was typed into the field");
+				}
+			} else assert.ok(document.activeElement === before, "the focus stayed where the reader moved it");
 		});
 	}
 
 	it("a compaction's Cancel gives the focus back to the field, unless the reader moved it meanwhile", async () => {
-		await opened("");
+		const w = await opened("");
 		const message = await present("[data-composer] [data-message]");
-		await probe().compaction({ step: "start" }, context);
+		const probe = await w.probe();
+		await probe.compaction({ step: "start" }, context);
 		const cancel = await present("[data-transcript-cancel-compaction]");
-		await w!.page.user.click(cancel);
-		await waitFor(() => assert.equal(calls("cancelCompaction").length, 1));
+		await w.page.user.click(cancel);
+		await waitFor(() => assert.equal(w.calls("cancelCompaction").length, 1));
 		await waitFor(() => assert.ok(message.contains(document.activeElement), "the field has the focus"));
 		// The cancel held while the reader moves the focus to another control: it stays there.
-		cancelling = Promise.withResolvers<void>();
-		await w!.page.user.click(cancel);
-		await waitFor(() => assert.equal(calls("cancelCompaction").length, 2));
+		const cancelling = w.page.calls.hold(AgentConversation, "cancelCompaction");
+		await w.page.user.click(cancel);
+		await waitFor(() => assert.equal(w.calls("cancelCompaction").length, 2));
 		const elsewhere = [...document.querySelectorAll<HTMLElement>("[data-composer] button:not([disabled])")].find(
 			(button) => !message.contains(button),
 		);
@@ -704,10 +627,11 @@ describe("the composer on page stand-ins", () => {
 		elsewhere.focus();
 		// Compared with `ok`: a failed `equal` of two DOM nodes has node:assert inspect both, the whole document with them.
 		assert.ok(document.activeElement === elsewhere, "the other control has the focus");
-		cancelling.resolve();
+		cancelling.release();
+		await w.page.loaded();
 		// The held cancel settled on the page: a write made after its answer reaches the page on the same link after it,
 		// so once the compaction's end shows, the answer was taken.
-		await probe().compaction({ step: "end" }, context);
+		await probe.compaction({ step: "end" }, context);
 		await waitFor(() =>
 			assert.ok(
 				document.querySelector("[data-transcript-marker=compacted]")?.textContent?.includes("Context compacted"),
@@ -715,21 +639,19 @@ describe("the composer on page stand-ins", () => {
 			),
 		);
 		assert.ok(document.activeElement === elsewhere, "the focus stays where the reader moved it");
-		assert.deepEqual(w!.page.errors, []);
 	});
 
 	it("a refused Cancel of a compaction says why above the field, the focus staying on Cancel", async () => {
-		await opened("");
+		const w = await opened("");
 		await present("[data-composer] [data-message]");
-		await probe().compaction({ step: "start" }, context);
+		await (await w.probe()).compaction({ step: "start" }, context);
 		const cancel = await present("[data-transcript-cancel-compaction]");
-		cancelRefused = "The compaction is gone.";
-		await w!.page.user.click(cancel);
+		w.page.calls.refuse(AgentConversation, "cancelCompaction", new Error("The compaction is gone."));
+		await w.page.user.click(cancel);
 		const notice = await present('[data-composer] [data-notice="negative"]');
 		assert.ok(notice.textContent?.includes("The compaction is gone."), `the refusal said: ${notice.textContent}`);
 		assert.ok(document.activeElement === cancel, "the focus stays on Cancel");
-		assert.deepEqual(calls("cancelCompaction"), [{ task: 7 }]);
-		assert.deepEqual(w!.page.errors, []);
+		assert.deepEqual(w.calls("cancelCompaction"), [{ task: 7 }]);
 	});
 
 	/**
@@ -737,17 +659,17 @@ describe("the composer on page stand-ins", () => {
 	 * says and writes `typed` there, refuses TWO: the field's text then.
 	 */
 	async function refusalsAroundEdit(first: string, caret: () => void, typed: string, edited: string): Promise<string> {
-		await opened("&controlled=1", { phone: true });
+		const w = await opened("&controlled=1", { phone: true });
 		for (const text of [first, "TWO"]) {
-			await type(text);
-			await send();
+			await w.type(text);
+			await w.send();
 			await out(text);
 		}
-		await type("THREE");
+		await w.type("THREE");
 		window.answerSend[first]!(true);
 		await waitFor(() => assert.ok(field().includes(first), `${first} back`));
 		caret();
-		insertText(document.querySelector<HTMLElement>("[data-message]")!, typed);
+		await w.page.user.keyboard(typed);
 		await waitFor(() => assert.ok(field().includes(edited), `${edited} written`));
 		window.answerSend.TWO!(true);
 		await waitFor(() => assert.ok(field().includes("TWO"), "TWO back"));
@@ -766,14 +688,13 @@ describe("the composer on page stand-ins", () => {
 	}
 
 	// Astra, round 2 recheck 2 (item 4): an edit between two refusals put the second before the first. The desktop's runs
-	// of these three stay in the browser.
+	// of these three stay in the full app.
 	it("an edit between refusals keeps them in the order sent (phone)", async () => {
 		assert.equal(
 			await refusalsAroundEdit("ONE", atEnd, "!", "THREE!"),
 			"ONE\nTWO\nTHREE!",
 			"an edit kept the refusals in the order sent",
 		);
-		assert.deepEqual(w!.page.errors, []);
 	});
 
 	// Astra, round 2 recheck 3: an emoji in the first refused send lost its place (code points against UTF-16 units).
@@ -783,7 +704,6 @@ describe("the composer on page stand-ins", () => {
 			"ONE🚀\nTWO\nTHREE!",
 			"an emoji kept the refusals in the order sent",
 		);
-		assert.deepEqual(w!.page.errors, []);
 	});
 
 	// Opus, round 2 recheck 3: an edit of a refused send's own text makes it the person's; the next refusal goes before.
@@ -805,7 +725,6 @@ describe("the composer on page stand-ins", () => {
 			"TWO\nONEx\nTHREE",
 			"an edited refused send became the person's text",
 		);
-		assert.deepEqual(w!.page.errors, []);
 	});
 });
 
@@ -814,8 +733,7 @@ describe("the composer on page stand-ins", () => {
  * page): Deploy fix's main conversation's feed, its choice as the composer reads it, the reader. The commit drawing the
  * mark draws the composer as it stands with them.
  */
-function HeldMark() {
-	const session = sessionOf(deploy);
+function HeldMark({ session }: { session: SessionId }) {
 	const feed = useHeld(AgentConversation, { session, conversation: ROOT_CONVERSATION }, []);
 	const choice = useHeld(ConversationChoice, { session, conversation: ROOT_CONVERSATION }, CHOICE_READ);
 	const me = useMe();
@@ -825,11 +743,11 @@ function HeldMark() {
 }
 
 /** Deploy fix's main conversation's composer as a placing view holds it, with a press that fills it and one that empties it. */
-function Filler() {
+function Filler({ session }: { session: SessionId }) {
 	const composer = useRef<SessionComposerHandle>(null);
 	return (
 		<>
-			<SessionComposer conversation={ROOT_CONVERSATION} ref={composer} session={sessionOf(deploy)} />
+			<SessionComposer conversation={ROOT_CONVERSATION} ref={composer} session={session} />
 			<button data-fill="prompt" onClick={() => composer.current?.fill("What tools do you have?")} type="button">
 				Fill
 			</button>
@@ -841,12 +759,12 @@ function Filler() {
 }
 
 /** Deploy fix's main conversation's composer, filled the moment its handle comes (before its field shows). */
-function FillOnArrival() {
+function FillOnArrival({ session }: { session: SessionId }) {
 	return (
 		<SessionComposer
 			conversation={ROOT_CONVERSATION}
 			ref={(handle) => handle?.fill("What tools do you have?")}
-			session={sessionOf(deploy)}
+			session={session}
 		/>
 	);
 }

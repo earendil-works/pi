@@ -235,6 +235,8 @@ describe("the widget view's frame", () => {
 		show(page, widget, "newest");
 		await waitFor(() => assert.equal(calls(page, "report").length, 1));
 		assert.deepEqual(calls(page, "report"), [{ version: 1, errors: [{ kind: "uncaught", text: hit[0] }] }]);
+		// Its answer, before the page goes.
+		await page.loaded();
 	});
 });
 

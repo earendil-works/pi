@@ -3,7 +3,7 @@
 // not by letters merely in order; a switch off leaves its skills out; of a name both folders have, the user's while the
 // project switch is off. In a browser, in the coding app on a desktop, a project's session working in a folder of the
 // case's own holding a project skill: `@` in the session's composer lists it, a pick is a chip of the skill type, and
-// sent, the transcript shows it. The phone's pick and the start screen's list are `skill-mention-web.stand-ins.test.tsx`'s
+// sent, the transcript shows it. The phone's pick and the start screen's list are `skill-mention-web.component.test.tsx`'s
 // (ERNDL-1768). Browser cases skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
@@ -213,7 +213,7 @@ const LOOKS: readonly { readonly name: string; readonly viewport: Viewport }[] =
 	{ name: "phone", viewport: PHONE },
 ];
 
-// The desktop's run: the phone's pick and send and the start screen's list are `skill-mention-web.stand-ins.test.tsx`'s
+// The desktop's run: the phone's pick and send and the start screen's list are `skill-mention-web.component.test.tsx`'s
 // (ERNDL-1768).
 describe("a skill mention", { skip: BROWSER_SKIP }, () => {
 	for (const look of LOOKS.filter((each) => !each.viewport.phone)) {

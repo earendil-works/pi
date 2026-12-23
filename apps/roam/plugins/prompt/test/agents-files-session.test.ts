@@ -4,7 +4,7 @@
 // and wrapped in the row (a long one too), the row as wide as the list; as the real server finds them, the session
 // working on This device in a folder of the case's own, the server's machine's home in a short folder of its own. A
 // switch's files left out, no file at all, a nearer thing above, and the project's and Global's lists are
-// `agents-files-session.stand-ins.test.tsx`'s (ERNDL-1768). Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// `agents-files-session.component.test.tsx`'s (ERNDL-1768). Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";

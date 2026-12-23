@@ -7419,7 +7419,7 @@ which path an answer wrote names one of its subjects.
   the test; text goes in by `insertText(field, text)` at the caret a click put in the field (`page.user.click(field)`
   first), a whole chunk at once as a browser's input method writes it (`user.keyboard` types a key at a time, and a
   list answering a prefix makes a chip at the next space); a pick is a click on the item. Keys in the list (Escape,
-  arrows, Enter, Tab), IME and edits around chips are a browser case's (the stand-ins in `mentions/test/web.stand-ins.test.tsx`,
+  arrows, Enter, Tab), IME and edits around chips are a browser case's (the others in `mentions/test/web.component.test.tsx`,
   the browser cases in `web.test.ts`).
 
 ---

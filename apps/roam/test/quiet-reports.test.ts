@@ -1,4 +1,4 @@
-// The page's reporter's filter (`src/web/quiet-reports.ts`) over a stand-in `OffPlugins`: a report about an excluded
+// The page's reporter's filter (`src/web/quiet-reports.ts`) over an `OffPlugins` of the case's own, on two real hosts linked in memory: a report about an excluded
 // plugin's registry or type made before the names are known is held, then dropped once they come, one about another
 // plugin reported then; once known, each is judged at once; from the link's loss they are held again until the names
 // come anew; every other report goes on at once; a hold that ended reports what it held.
@@ -10,14 +10,21 @@ import {
 	ChordError,
 	constant,
 	BACKGROUND_CONTEXT as context,
+	createHost,
+	defineFacet,
+	type Host,
 	type HostError,
+	memoryLinkPair,
 	OffPlugins,
+	type PiRoamPrincipal,
 	type PluginName,
+	Server,
+	type Writable,
 } from "@earendil-works/pi-roam/v1";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns, type StandIn, standInValue } from "@earendil-works/pi-roam/v1/testing/page";
-import { waitFor } from "@testing-library/dom";
+import { callerKey } from "../src/app.ts";
 import { QuietReports } from "../src/web/quiet-reports.ts";
+import { eventually } from "./until.ts";
 
 /** A registry of `plugin` no plugin serves, reported. */
 const undeclared = (plugin: string): { readonly kind: "host"; readonly error: HostError } => ({
@@ -37,27 +44,53 @@ const unbound = (type: string): { readonly kind: "host"; readonly error: HostErr
 });
 
 describe("the page's reports about plugins turned off", () => {
-	let page: PageStandIns | undefined;
+	const hosts: Host<PiRoamPrincipal>[] = [];
 	afterEach(async () => {
-		await page?.close(context);
-		page = undefined;
+		for (const host of hosts.splice(0)) await host.close(context);
 	});
 
-	/** A page whose `OffPlugins` names `off` (settable), and the filter over it with what it reported. */
+	/** A page's host on a server whose `OffPlugins` names `off` (settable), and the filter over it with what it reported. */
 	async function started(off: readonly PluginName[]) {
-		const names = standInValue<PluginName[]>([...off]);
-		const served: StandIn = {
-			serve: (host) =>
-				host.serve(OffPlugins, (_params, _principal, _admitted, self) => ({ names: names.watch(self) }), {
-					admit: () => constant(allow({})),
-				}),
-		};
-		page = await pageStandIns({ builtIns: [], serve: [served] }, context);
+		const errors = (error: unknown) => assert.fail(String(error));
+		const server = createHost<PiRoamPrincipal>({
+			address: Server(),
+			principal: { kind: "server" },
+			principalKey: callerKey,
+			onError: errors,
+		});
+		const anna: PiRoamPrincipal = { kind: "person", person: ids.person("anna"), name: "Anna" };
+		const host = createHost<PiRoamPrincipal>({ principal: anna, principalKey: callerKey, onError: errors });
+		hosts.push(host, server);
+		let names!: Writable<PluginName[]>;
+		const facet = defineFacet((on) =>
+			on.serve(
+				OffPlugins,
+				(_params, _principal, _admitted, self) => {
+					names = self.writable([...off]);
+					return { names: self.derive([names], ([now]) => now) };
+				},
+				{ admit: () => constant(allow({})) },
+			),
+		);
+		await server.load([{ name: "test.off-plugins", facet }], context);
+		await host.load([], context);
+		const [up, down] = memoryLinkPair();
+		host.connect(up, { principal: { kind: "server" }, trusted: true }, context);
+		server.accept(down, { principal: anna, trusted: true }, context);
 		const reported: string[] = [];
 		const quiet = new QuietReports((error) =>
 			reported.push(error.kind === "host" ? `${error.error.kind} ${waitedOn(error.error)}` : error.kind),
 		);
-		return { names, quiet, reported, host: page.host };
+		return { set: (now: PluginName[]) => names.set(now), quiet, reported, host };
+	}
+
+	/** Waits until as many reports are in as `wanted` has, then compares them. */
+	async function reports(reported: readonly string[], wanted: readonly string[], why?: string): Promise<void> {
+		await eventually(
+			() => reported.length,
+			(count) => count >= wanted.length,
+		);
+		assert.deepEqual(reported, wanted, why);
 	}
 
 	it("holds a report until the names come, then drops one about a plugin turned off and reports the rest", async () => {
@@ -67,7 +100,11 @@ describe("the page's reports about plugins turned off", () => {
 		quiet.error({ kind: "update_failed", error: new Error("x") });
 		assert.deepEqual(reported, ["update_failed"], "every other report at once, the two held");
 		quiet.started(host);
-		await waitFor(() => assert.deepEqual(reported, ["update_failed", "registry_undeclared acme.polls.cards"]));
+		await reports(
+			reported,
+			["update_failed", "registry_undeclared acme.polls.cards"],
+			"the plugin's turned off dropped as the names came",
+		);
 		quiet.error(undeclared("acme.board"));
 		quiet.error(unbound("acme.board.Card"));
 		quiet.error(unbound("acme.polls.Vote"));
@@ -79,21 +116,19 @@ describe("the page's reports about plugins turned off", () => {
 	});
 
 	it("holds again from the link's loss until the names come anew", async () => {
-		const { names, quiet, reported, host } = await started([]);
+		const { set, quiet, reported, host } = await started([]);
 		quiet.started(host);
 		quiet.error(undeclared("acme.board"));
-		await waitFor(() => assert.deepEqual(reported, ["registry_undeclared acme.board.cards"]));
+		await reports(reported, ["registry_undeclared acme.board.cards"]);
 		quiet.connection("waiting");
 		quiet.error(undeclared("acme.board"));
 		quiet.error(undeclared("acme.polls"));
 		assert.equal(reported.length, 1, "held while the link is down");
-		names.set([ids.plugin("acme.board")]);
-		await waitFor(() =>
-			assert.deepEqual(
-				reported,
-				["registry_undeclared acme.board.cards", "registry_undeclared acme.polls.cards"],
-				"judged by the new names: the board's dropped, the polls' reported",
-			),
+		set([ids.plugin("acme.board")]);
+		await reports(
+			reported,
+			["registry_undeclared acme.board.cards", "registry_undeclared acme.polls.cards"],
+			"judged by the new names: the board's dropped, the polls' reported",
 		);
 	});
 });
