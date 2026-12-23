@@ -1,56 +1,35 @@
 // What moving a workspace to one destination would take, as the move dialog reads it (`useMoveRead`, target §8; page
 // audit round 2, base-things M3): the destination's `MovePreview` held and live, the move options' offers read once per
 // choice of a destination, ready only with both; a destination chosen again (A, B, A) shows nothing of its earlier
-// reading's offers, so Move is never enabled with options read for another choice. On page stand-ins: the preview
-// served by a `StandIn` of the test's own over a value it sets, the options by a page facet whose offers wait until the
-// test lets each go. Run with `node --import @earendil-works/pi-roam/v1/testing/page`.
+// reading's offers, so Move is never enabled with options read for another choice. In a page: a real place
+// and its real preview, the options by a page facet whose offers wait until the test lets each go.
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
-import {
-	allow,
-	constant,
-	BACKGROUND_CONTEXT as context,
-	defineFacet,
-	MovePreview,
-	type MoveReport,
-	type WorkspaceId,
-} from "@earendil-works/pi-roam/v1";
-import { ids, Place } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns, standInValue } from "@earendil-works/pi-roam/v1/testing/page";
+import { describe, it } from "node:test";
+import { defineFacet, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
+import { Place } from "@earendil-works/pi-roam/v1/testing";
 import { moveOption } from "@earendil-works/pi-roam/v1/web";
 import { useMoveRead } from "@earendil-works/pi-roam/v1/web/kit";
 import { waitFor } from "@testing-library/dom";
 import { useState } from "react";
+import { BY, worldPage } from "./world-page.tsx";
 
-let page: PageStandIns | undefined;
-
-afterEach(async () => {
-	await page?.close(context);
-	page = undefined;
-});
-
-const PARENT = ids.workspace("parent");
-const A = ids.workspace("a");
-const B = ids.workspace("b");
-
-/** The move read: Moved, a place right below Parent. */
-const MOVED = { moving: "workspace", parent: PARENT, workspace: ids.workspace("moved"), kind: Place.name } as const;
-
-/** A report taking nothing, but for `unseenThings` things the reader doesn't see. */
-const report = (unseenThings: number): MoveReport => ({
-	things: [],
-	unseenThings,
-	parties: [],
-	unseenParties: 0,
-	groupUses: { roles: 0, invites: 0 },
-	choices: [],
-	archivedLeftOut: false,
-});
+/** The owner's page with the option `facet`, on Parent (in Pi) > Moved, the place moved, and A and B to move it to. */
+async function opened(facet: ReturnType<typeof defineFacet>) {
+	const { page, ...at } = await worldPage(
+		{ as: "owner", builtIns: [], facets: [{ name: "move-options", facet }] },
+		async ({ pi, place }) => {
+			const parent = await place("Parent", pi);
+			return { parent, moved: await place("Moved", parent), a: await place("A", pi), b: await place("B", pi) };
+		},
+	);
+	const moved = { moving: "workspace", parent: at.parent, workspace: at.moved, kind: Place.name } as const;
+	return { page, ...at, moved };
+}
 
 describe("a move's read for one destination", () => {
 	it("waits for both the live report and the offers read for this choice; A, B, A shows nothing of A's first reading", async () => {
-		const shown = standInValue(report(0));
 		// Each offer asked, in order: its destination and the way to let it answer (its label key `<to>#<n>`).
 		const asked: { readonly to: WorkspaceId; readonly answer: () => void }[] = [];
 		const options = defineFacet((_host, self) =>
@@ -65,35 +44,20 @@ describe("a move's read for one destination", () => {
 				},
 			}),
 		);
-		page = await pageStandIns(
-			{
-				facets: [{ name: "move-options", facet: options }],
-				serve: [
-					{
-						serve: (host) =>
-							host.serve(
-								MovePreview,
-								(_params, _principal, _admitted, self) => ({ report: shown.watch(self) }),
-								{ admit: () => constant(allow({})) },
-							),
-					},
-				],
-			},
-			context,
-		);
+		const { page, parent, a, b, moved } = await opened(options);
 		function Probe() {
 			const [to, setTo] = useState<WorkspaceId>();
-			const read = useMoveRead(MOVED, to);
+			const read = useMoveRead(moved, to);
 			const text =
 				read.kind === "ready"
-					? `${read.report.unseenThings} ${read.offers.map(({ label }) => label.key).join()}`
+					? `${read.report.things.length} ${read.offers.map(({ label }) => label.key).join()}`
 					: read.kind;
 			return (
 				<>
-					<button onClick={() => setTo(A)} type="button">
+					<button onClick={() => setTo(a)} type="button">
 						A
 					</button>
-					<button onClick={() => setTo(B)} type="button">
+					<button onClick={() => setTo(b)} type="button">
 						B
 					</button>
 					<p data-read="">{text}</p>
@@ -102,28 +66,29 @@ describe("a move's read for one destination", () => {
 		}
 		page.render(<Probe />);
 		const text = () => document.querySelector("[data-read]")?.textContent;
-		const choose = async (to: string) => page!.user.click(await page!.screen.findByText(to));
+		const choose = async (to: string) => page.user.click(await page.screen.findByText(to));
 		await choose("A");
 		await waitFor(() => assert.equal(asked.length, 1));
 		assert.equal(text(), "loading", "A's offers not read yet");
 		asked[0]!.answer();
-		await waitFor(() => assert.equal(text(), `0 ${A}#1`));
+		await waitFor(() => assert.equal(text(), `0 ${a}#1`));
 		await choose("B");
 		await waitFor(() => assert.equal(asked.length, 2));
 		await choose("A");
 		await waitFor(() => assert.equal(asked.length, 3));
 		assert.equal(text(), "loading", "no earlier reading's offers once A is chosen again");
 		asked[2]!.answer();
-		await waitFor(() => assert.equal(text(), `0 ${A}#3`));
+		await waitFor(() => assert.equal(text(), `0 ${a}#3`));
 		// B's read, aborted by the choice of A, shows nothing when it answers (its answer settles in microtasks, before
 		// the report's next change crosses the link).
 		asked[1]!.answer();
 		// The report is live: a change while held shows with the same offers.
-		shown.set(report(2));
-		await waitFor(() => assert.equal(text(), `2 ${A}#3`, "the aborted read of B shows nothing"));
-		shown.set(report(3));
-		await waitFor(() => assert.equal(text(), `3 ${A}#3`, "the aborted read of B shows nothing"));
-		assert.deepEqual(page.errors, []);
+		const document_ = (name: string) =>
+			page.things.make({ kind: DocumentKind.name, workspace: parent, name, input: {}, by: BY });
+		await document_("One");
+		await waitFor(() => assert.equal(text(), `1 ${a}#3`, "the aborted read of B shows nothing"));
+		await document_("Two");
+		await waitFor(() => assert.equal(text(), `2 ${a}#3`, "the aborted read of B shows nothing"));
 	});
 
 	// M2b review (Astra should): a failed offer answered before the report was taken left the read member unused.
@@ -136,29 +101,14 @@ describe("a move's read for one destination", () => {
 				},
 			}),
 		);
-		page = await pageStandIns(
-			{
-				facets: [{ name: "move-options", facet: options }],
-				serve: [
-					{
-						serve: (host) =>
-							host.serve(MovePreview, () => ({ report: constant(report(0)) }), {
-								admit: () => constant(allow({})),
-							}),
-					},
-				],
-			},
-			context,
-		);
+		const { page, a, moved } = await opened(options);
 		function Probe() {
-			const read = useMoveRead(MOVED, A);
+			const read = useMoveRead(moved, a);
 			return <p data-read={read.kind}>{read.kind === "failed" ? read.error : ""}</p>;
 		}
 		page.render(<Probe />);
 		await waitFor(() => assert.ok(document.querySelector('[data-read="failed"]'), "the offers' failure"));
-		// The read member's use is checked as the hold is given back: a member read and never used fails the close.
-		const closing = page;
-		page = undefined;
-		await closing.close(context);
+		// The read member's use is checked as the hold is given back: a member read and never used fails the case then.
+		page.render(null);
 	});
 });

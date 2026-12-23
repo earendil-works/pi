@@ -265,6 +265,8 @@ it("green holds a key, and presses the keypad's and a shifted one", async () => 
 	field.value = "";
 	await page.user.keyboard("{Shift>}ab[Minus]1{/Shift}c");
 	assert.equal(field.value, "AB_!c");
+	await page.user.keyboard("é🚀");
+	assert.equal(field.value, "AB_!cé🚀");
 	await assert.rejects(page.user.keyboard("{Nowhere}"), /no key \{Nowhere\}/);
 });
 
@@ -342,4 +344,14 @@ it("red by a press that lands elsewhere", async () => {
 	} finally {
 		button.remove();
 	}
+});
+it("green says a release that lands elsewhere, the button gone from under the mouse; not one its press took away", async () => {
+	const page = await componentPage({ builtIns: [] });
+	const button = document.body.appendChild(document.createElement("button"));
+	button.style.cssText = "position: fixed; inset: 0 auto auto 0";
+	const slides = () => button.style.setProperty("translate", "500px 300px");
+	window.addEventListener("pointerdown", slides, { once: true });
+	await assert.rejects(page.user.click(button), /the release meant for <button.* landed on/);
+	window.addEventListener("pointerdown", () => button.remove(), { once: true });
+	await page.user.click(button);
 });

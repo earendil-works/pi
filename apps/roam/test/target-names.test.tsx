@@ -1,4 +1,4 @@
-// `useTargetNames` (`lists-page.ts`) on page stand-ins: workspaces and things by id, as the person may hold them (a
+// `useTargetNames` (`lists-page.ts`) in a page: workspaces and things by id, as the person may hold them (a
 // place they stand at, present or inert; a thing they are let in on, at its place; none for the rest; an id holding a
 // `,` none), held in chunks whose membership stays (`target-chunks.ts`, its own test: `test/things/target-chunks.test.ts`).
 // Make-before-break: a More onto a partial chunk (120 → 170) and an id leaving the middle hand their chunk over, no
@@ -9,26 +9,50 @@
 // chunks, so none of the old host's ids is asked there. The World's side: `test/things/target-names-view.test.ts`.
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
+import { beforeEach, describe, it } from "node:test";
 import { HostProvider } from "@earendil-works/chord/react";
-import { BACKGROUND_CONTEXT as context, TargetNames, type ThingId, type WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import {
+	allow,
+	constant,
+	BACKGROUND_CONTEXT as context,
+	createHost,
+	defineFacet,
+	type Host,
+	memoryLinkPair,
+	type PiRoamPrincipal,
+	plugin,
+	Server,
+	TargetNames,
+	type ThingId,
+	type WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
+import { DocumentKind } from "@earendil-works/pi-roam/v1/markdown-documents";
+import { ids, Place } from "@earendil-works/pi-roam/v1/testing";
+import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { type TargetNamesAnswer, useTargetNames } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
 import { Suspense, startTransition, use, useLayoutEffect } from "react";
 import { heldStoreOf, paramsKey } from "../src/api/v1/web/held-store.ts";
+import { callerKey } from "../src/app.ts";
+import { TargetThingOrder, TargetWorkspaceOrder } from "../src/things/target-names.ts";
+import { BY, worldPage } from "./world-page.tsx";
 
-const pi = ids.workspace("pi");
-const kind = ids.kind("test.area");
-
-/** `n` places right below Pi, `w0` to `w<n-1>` (named `W<n>`; `long`: ids of 37 characters), the person present in each. */
-const places = (n: number, long = false) =>
-	Array.from({ length: n }, (_, at) => ({
-		workspace: ids.workspace(long ? `w${at}`.padEnd(37, "-") : `w${at}`),
-		kind,
-		name: `W${at}`,
-	}));
+/** An Editor's page and `n` places in Team, `W0` to `W<n-1>`, in that order. */
+async function withPlaces(n: number, options: { readonly expectErrors?: string } = {}) {
+	const page = await componentPage({ builtIns: [], ...options });
+	const { team: workspace, things } = page;
+	const all: WorkspaceId[] = [];
+	// In order, some at once: a make is a write of its own.
+	for (let at = 0; at < n; at += 20)
+		all.push(
+			...(await Promise.all(
+				Array.from({ length: Math.min(20, n - at) }, (_, i) =>
+					things.makeWorkspace({ kind: Place.name, workspace, name: `W${at + i}`, input: {}, by: BY }),
+				),
+			)),
+		);
+	return { page, all };
+}
 
 /** Each render's inputs and answer. */
 let renders: { readonly workspaces: readonly WorkspaceId[]; readonly answer: TargetNamesAnswer }[] = [];
@@ -49,7 +73,7 @@ function Probe({
 const last = () => renders.at(-1)!.answer;
 
 /** Renders the probe over `workspaces` and waits until a render of them is in (then `ready` holds). */
-async function show(page: PageStandIns, workspaces: readonly WorkspaceId[], ready: () => boolean = () => true) {
+async function show(page: ComponentPage, workspaces: readonly WorkspaceId[], ready: () => boolean = () => true) {
 	page.render(<Probe things={[]} workspaces={workspaces} />);
 	await waitFor(() => {
 		assert.equal(renders.at(-1)?.workspaces, workspaces);
@@ -59,9 +83,9 @@ async function show(page: PageStandIns, workspaces: readonly WorkspaceId[], read
 
 /**
  * The page's takes of `TargetNames`, each chunk's workspaces text: the held store takes each through its host's `hold`,
- * so this counts the page's real takes (page stand-ins have no frame counter).
+ * so this counts the page's real takes.
  */
-function countedTakes(page: PageStandIns): string[] {
+function countedTakes(page: Pick<ComponentPage, "host">): string[] {
 	const taken: string[] = [];
 	const hold = page.host.hold.bind(page.host);
 	Object.assign(page.host, {
@@ -78,63 +102,39 @@ const mostAbsent = (from: number, names: readonly WorkspaceId[]) =>
 	Math.max(0, ...renders.slice(from).map(({ answer }) => names.filter((id) => !answer.workspaces.has(id)).length));
 
 describe("useTargetNames", () => {
-	let page: PageStandIns | undefined;
-	afterEach(async () => {
-		await page?.close(context);
+	beforeEach(() => {
 		renders = [];
 	});
 
 	it("names the places the person stands at and the things they are let in on, by id, none for the rest", async () => {
-		page = await pageStandIns(
-			{
-				tree: {
-					workspace: pi,
-					kind: ids.kind("pi.things.pi"),
-					name: "Pi",
-					ticks: "inert",
-					children: [
-						{ workspace: ids.workspace("mine"), kind, name: "Mine", ticks: [] },
-						{ workspace: ids.workspace("hidden"), kind, name: "Hidden", ticks: "none" },
-						{
-							workspace: ids.workspace("p"),
-							kind,
-							name: "P",
-							ticks: [],
-							things: [
-								{ thing: ids.thing("open"), kind: ids.kind("test.board"), name: "Open", ticks: ["read"] },
-								{ thing: ids.thing("closed"), kind: ids.kind("test.board"), name: "Closed" },
-							],
-						},
-					],
-				},
-			},
-			context,
-		);
+		// Pi is on the way to where the person stands, no more; Hidden is private; Open is a thing they are let in on.
+		const { page, ...at } = await worldPage({ builtIns: [] }, async ({ pi, team, things, thing, place, role }) => {
+			const hidden = await place("Hidden", pi);
+			await things.setPrivate({ workspace: hidden, private: true });
+			const [open, closed] = [await thing(DocumentKind, "Open"), await thing(DocumentKind, "Closed")];
+			await role(team, "none", { thing: closed });
+			return { pi, mine: await place("Mine"), hidden, p: team, open, closed };
+		});
 		// An id holding a `,` names nothing, and never the ids it would split into.
-		const workspaces = ["pi", "mine", "hidden", "missing", "mine,p"].map((id) => ids.workspace(id));
-		const things = ["open", "closed", "missing"].map((id) => ids.thing(id));
+		const workspaces = [at.pi, at.mine, at.hidden, ids.workspace("missing"), ids.workspace(`${at.mine},${at.p}`)];
+		const things = [at.open, at.closed, ids.thing("missing")];
 		page.render(<Probe things={things} workspaces={workspaces} />);
 		await waitFor(() => assert.equal(last().loading, false));
 		assert.deepEqual(
 			[...last().workspaces.values()]
 				.map(({ workspace, name, present }) => `${workspace}=${name}:${present}`)
 				.sort(),
-			["mine=Mine:true", "pi=Pi:false"],
+			[`${at.mine}=Mine:true`, `${at.pi}=Root:false`].sort(),
 		);
 		assert.deepEqual(
 			[...last().things.values()].map(({ thing, workspace, name }) => `${thing}=${name}@${workspace}`),
-			["open=Open@p"],
+			[`${at.open}=Open@${at.p}`],
 		);
-		assert.deepEqual(page.errors, []);
 	});
 
 	it("hands over a filled chunk on a More, 120 → 170: no old name absent at any render, the full chunks untouched", async () => {
-		page = await pageStandIns(
-			{ tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Pi", children: places(170) } },
-			context,
-		);
+		const { page, all } = await withPlaces(170);
 		const taken = countedTakes(page);
-		const all = places(170).map(({ workspace }) => workspace);
 		const old = all.slice(0, 120);
 		await show(page, old, () => last().workspaces.size === 120);
 		assert.equal(taken.length, 3);
@@ -146,39 +146,29 @@ describe("useTargetNames", () => {
 		for (const id of old.slice(0, 100))
 			assert.equal(last().workspaces.get(id), before.workspaces.get(id), `${id} kept`);
 		// The replaced chunk is given back once its successor answered: it lingers, unused.
-		await waitFor(() => assert.equal(heldStoreOf(page!.host).lingering, 1));
-		assert.deepEqual(page.errors, []);
+		await waitFor(() => assert.equal(heldStoreOf(page.host).lingering, 1));
 	});
 
 	it("hands over the chunk an id leaves: its other names never absent, the other chunks untouched", async () => {
-		page = await pageStandIns(
-			{ tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Pi", children: places(150) } },
-			context,
-		);
+		const { page, all } = await withPlaces(150);
 		const taken = countedTakes(page);
-		const all = places(150).map(({ workspace }) => workspace);
 		await show(page, all, () => last().workspaces.size === 150);
 		const before = last();
 		const from = renders.length;
-		const left = all.filter((id) => id !== ids.workspace("w60"));
-		await show(page, left, () => !last().loading && !last().workspaces.has(ids.workspace("w60")));
+		const left = all.filter((id) => id !== all[60]!);
+		await show(page, left, () => !last().loading && !last().workspaces.has(all[60]!));
 		assert.equal(mostAbsent(from, left), 0, "no other name absent while its chunk is handed over");
 		assert.equal(taken.length, 4, "one chunk rebuilt");
 		const changed = left.filter((id) => last().workspaces.get(id) !== before.workspaces.get(id));
 		assert.ok(
-			changed.every((id) => Number(id.slice(1)) >= 50 && Number(id.slice(1)) < 100),
+			changed.every((id) => all.indexOf(id) >= 50 && all.indexOf(id) < 100),
 			"only its chunk's rows anew",
 		);
-		assert.deepEqual(page.errors, []);
 	});
 
 	it("builds nothing for a reorder, answers the same object over a new array of the same ids, gives back every hold at the unmount", async () => {
-		page = await pageStandIns(
-			{ tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Pi", children: places(120) } },
-			context,
-		);
+		const { page, all } = await withPlaces(120);
 		const taken = countedTakes(page);
-		const all = places(120).map(({ workspace }) => workspace);
 		await show(page, all, () => last().workspaces.size === 120);
 		const before = last();
 		await show(page, [...all]);
@@ -187,10 +177,10 @@ describe("useTargetNames", () => {
 		assert.equal(last(), before, "the same answer over the ids reordered");
 		assert.equal(taken.length, 3, "nothing built");
 		// A rename: that row anew, the others kept.
-		page.behavior.rename(ids.workspace("w7"), "Seven");
-		await waitFor(() => assert.equal(last().workspaces.get(ids.workspace("w7"))?.name, "Seven"));
+		await page.things.renameWorkspace({ workspace: all[7]!, name: "Seven" });
+		await waitFor(() => assert.equal(last().workspaces.get(all[7]!)?.name, "Seven"));
 		const changed = all.filter((id) => last().workspaces.get(id) !== before.workspaces.get(id));
-		assert.deepEqual(changed, [ids.workspace("w7")]);
+		assert.deepEqual(changed, [all[7]!]);
 		// Unmounted, every chunk's hold is given back: each lingers, none in use; drained, none is left.
 		page.render(<p>gone</p>);
 		const store = heldStoreOf(page.host);
@@ -198,21 +188,13 @@ describe("useTargetNames", () => {
 		store.drain();
 		for (const text of taken)
 			assert.equal(store.peek(TargetNames, paramsKey({ workspaces: text, things: "" })), undefined);
-		assert.deepEqual(page.errors, []);
 	});
 
 	it("lets the replaced chunk go when its replacement is refused, and gives back every hold at the unmount", async () => {
-		// 48 ids of 37 characters fit a chunk's text, 49 don't: the filled chunk is refused by the params' check.
-		page = await pageStandIns(
-			{
-				tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Pi", children: places(49, true) },
-				allowWarnings: "the refused chunk is reported",
-			},
-			context,
-		);
-		const all = places(49, true).map(({ workspace }) => workspace);
+		const { page, all } = await withPlaces(49, { expectErrors: "the refused chunk is reported" });
 		await show(page, all.slice(0, 48), () => last().workspaces.size === 48);
 		const store = heldStoreOf(page.host);
+		page.calls.refuseHolds(TargetNames, "The names are down.");
 		await show(page, all, () => !last().loading);
 		// The old chunk went once its successor settled (refused): it lingers, and the refused one names nothing.
 		await waitFor(() => assert.equal(store.lingering, 1));
@@ -221,15 +203,10 @@ describe("useTargetNames", () => {
 		await waitFor(() => assert.equal(store.lingering, 1, "nothing in use: the refusal is no reference"));
 		store.drain();
 		assert.equal(store.lingering, 0);
-		assert.ok(page.errors.length > 0, "the refused hold is reported");
 	});
 });
 
 describe("useTargetNames, as committed", () => {
-	const all = places(200).map(({ workspace }) => workspace);
-	let page: PageStandIns | undefined;
-	afterEach(() => page?.close(context));
-
 	/** Each commit's inputs and answer (a layout effect per commit). */
 	let commits: { readonly workspaces: readonly WorkspaceId[]; readonly answer: TargetNamesAnswer }[] = [];
 
@@ -243,7 +220,7 @@ describe("useTargetNames, as committed", () => {
 	}
 
 	/** Renders `workspaces` and waits until a commit of them names them all. */
-	async function shown(on: PageStandIns, workspaces: readonly WorkspaceId[]) {
+	async function shown(on: ComponentPage, workspaces: readonly WorkspaceId[]) {
 		on.render(<Committed workspaces={workspaces} />);
 		await waitFor(() => {
 			const answer = commits.at(-1);
@@ -254,18 +231,19 @@ describe("useTargetNames, as committed", () => {
 	}
 
 	// A handover's release changes the holds, not what is shown: an effect keyed on the answer runs once per change.
-	const cases: readonly [string, readonly WorkspaceId[], readonly WorkspaceId[], number][] = [
-		["a fill, 120 → 170", all.slice(0, 120), all.slice(0, 170), 1],
-		["a removal from 200", all, all.filter((_, at) => at !== 63), 1],
-		["a dissolve, 200 → 80", all, all.filter((_, at) => at % 50 < 10 || at >= 150), 3],
+	const cases: readonly [string, (at: number) => boolean, (at: number) => boolean, number][] = [
+		["a fill, 120 → 170", (at) => at < 120, (at) => at < 170, 1],
+		["a removal from 200", () => true, (at) => at !== 63, 1],
+		["a dissolve, 200 → 80", () => true, (at) => at % 50 < 10 || at >= 150, 3],
 	];
-	for (const [what, before, after, released] of cases)
+	for (const [what, inBefore, inAfter, released] of cases)
 		it(`answers one object through ${what} and its release, every name shown throughout`, async () => {
 			commits = [];
-			page = await pageStandIns(
-				{ tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Pi", children: places(200) } },
-				context,
-			);
+			const { page, all } = await withPlaces(200);
+			const [before, after] = [inBefore, inAfter].map((shows) => all.filter((_, at) => shows(at))) as [
+				WorkspaceId[],
+				WorkspaceId[],
+			];
 			const store = heldStoreOf(page.host);
 			await shown(page, before);
 			commits = [];
@@ -282,18 +260,14 @@ describe("useTargetNames, as committed", () => {
 			);
 			const ready = new Set(commits.map(({ answer }) => answer).filter(({ loading }) => !loading));
 			assert.equal(ready.size, 1, "one ready answer through the handover and its release");
-			assert.deepEqual(page.errors, []);
 		});
 
 	// The chunks are derived during render and stored only once a commit shows them: a render React abandons leaves
 	// nothing of its ids behind (no hold of them taken, none kept retiring for the next commit).
 	it("takes no hold for the ids of a render React abandons", async () => {
-		page = await pageStandIns(
-			{ tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Pi", children: places(2) } },
-			context,
-		);
+		const { page, all } = await withPlaces(2);
 		const taken = countedTakes(page);
-		const [a, b] = [ids.workspace("w0"), ids.workspace("w1")];
+		const [a, b] = all as [WorkspaceId, WorkspaceId];
 		let rendered: readonly WorkspaceId[] = [];
 		/** Asks for `workspaces` beside a child that suspends while `gate` is unsettled. */
 		function Asking({
@@ -321,7 +295,7 @@ describe("useTargetNames, as committed", () => {
 			open = resolve;
 		});
 		// B rendered in a transition that suspends: React keeps A on screen and commits nothing of B.
-		startTransition(() => page!.render(<Asking gate={gate} workspaces={[b]} />));
+		startTransition(() => page.render(<Asking gate={gate} workspaces={[b]} />));
 		await waitFor(() => assert.equal(rendered[0], b, "B rendered"));
 		page.render(<Asking workspaces={[a]} />);
 		open();
@@ -329,48 +303,89 @@ describe("useTargetNames, as committed", () => {
 		await page.screen.findByText("W0");
 		assert.deepEqual(taken, [a], "only A's chunk held: B's render left nothing");
 		assert.equal(heldStoreOf(page.host).lingering, 0);
-		assert.deepEqual(page.errors, []);
 	});
 
 	it("starts from no chunks on another host: none of the old host's ids is asked there", async () => {
-		const only = (workspace: WorkspaceId) =>
-			pageStandIns(
-				{
-					tree: {
-						workspace: pi,
-						kind: ids.kind("pi.things.pi"),
-						name: "Pi",
-						children: [{ workspace, kind, name: workspace }],
-					},
-				},
-				context,
-			);
-		const [onA, onB] = [ids.workspace("only-on-a"), ids.workspace("only-on-b")];
-		page = await only(onA);
-		const other = await only(onB);
+		const page = await componentPage({ builtIns: [] });
+		const [onA, onB] = [page.team, ids.workspace("only-on-b")];
+		const other = await onlyOn(page, onB);
 		try {
 			const asked = countedTakes(other);
 			/** The probe under `host`'s page asking for `workspace`, its name shown. */
 			function Named({ workspace }: { readonly workspace: WorkspaceId }) {
 				return <p>{useTargetNames({ workspaces: [workspace] }).workspaces.get(workspace)?.name}</p>;
 			}
-			const render = async (host: PageStandIns, workspace: WorkspaceId) => {
-				page!.render(
-					<HostProvider host={host.host}>
+			const render = async (host: Host<PiRoamPrincipal>, workspace: WorkspaceId, name: string) => {
+				page.render(
+					<HostProvider host={host}>
 						<Named workspace={workspace} />
 					</HostProvider>,
 				);
-				await page!.screen.findByText(workspace);
+				await page.screen.findByText(name);
 			};
-			await render(page, onA);
-			await render(other, onB);
-			await waitFor(() => assert.equal(heldStoreOf(page!.host).lingering, 1, "A's hold given back on A"));
+			await render(page.host, onA, "Team");
+			await render(other.host, onB, onB);
+			await waitFor(() => assert.equal(heldStoreOf(page.host).lingering, 1, "A's hold given back on A"));
 			assert.deepEqual(asked, [onB], "B asked for B's id alone");
 		} finally {
-			await other.close(context);
+			await other.close();
 		}
 	});
 });
+
+/** Another page host in the page, on a server of its own that names `workspace` by its id. */
+async function onlyOn(
+	page: ComponentPage,
+	workspace: WorkspaceId,
+): Promise<{ readonly host: Host<PiRoamPrincipal>; close(): Promise<void> }> {
+	const onError = (error: unknown) => console.error(error);
+	const anna: PiRoamPrincipal = { kind: "person", person: page.person, name: page.name };
+	const server = createHost<PiRoamPrincipal>({
+		address: Server(),
+		principal: { kind: "server" },
+		principalKey: callerKey,
+		onError,
+	});
+	const row = { workspace, kind: Place.name, name: workspace, present: true };
+	const rows = plugin("test").local("target-names", {
+		version: 1,
+		params: {},
+		members: {
+			workspaces: TargetWorkspaceOrder,
+			things: TargetThingOrder,
+		},
+	});
+	const facet = defineFacet((host) => {
+		const of =
+			<T,>(value: T[]) =>
+			async () => ({ value, detach: () => {} });
+		host.serve(rows, (_params, self) => ({ workspaces: self.ordered(of([row])), things: self.ordered(of([])) }));
+		host.serve(
+			TargetNames,
+			(_params, _principal, _admitted, self) => {
+				const named = self.get(rows, {});
+				return {
+					workspaces: self.list("workspaces", named.workspaces).value,
+					things: self.list("things", named.things).value,
+				};
+			},
+			{ admit: () => constant(allow({})) },
+		);
+	});
+	await server.load([{ name: "test.names", facet }], context);
+	const host = createHost<PiRoamPrincipal>({ principal: anna, principalKey: callerKey, onError });
+	await host.load([], context);
+	const [up, down] = memoryLinkPair();
+	host.connect(up, { principal: { kind: "server" }, trusted: true }, context);
+	server.accept(down, { principal: anna, trusted: true }, context);
+	return {
+		host,
+		close: async () => {
+			await host.close(context);
+			await server.close(context);
+		},
+	};
+}
 
 /** Suspends while `gate` is unsettled (none: never). */
 function Gate({ gate }: { readonly gate?: Promise<void> }) {

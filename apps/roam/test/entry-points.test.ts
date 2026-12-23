@@ -995,6 +995,7 @@ describe("the entry points", () => {
 			"builtInPlugin",
 			"callAnswer",
 			"callsAnswer",
+			"caseServer",
 			"hotSwapProbe",
 			"ids",
 			"kindServer",

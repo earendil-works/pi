@@ -312,7 +312,7 @@ function PadScreen({ held }: ThingViewProps<typeof PadKind, []>) {
 - **A text kept elsewhere** (a file): `textServer`'s `source`, which loads, persists and brings in outside changes
   (target-api §4, "A text per thing").
 
-Test: the editor on page stand-ins with the owner's rules in the test (`test/text-editor.stand-ins.test.tsx`), two
+Test: the editor on page stand-ins with the owner's rules in the test (`test/text-editor.component.test.tsx`), two
 browsers typing at once (`test/text-editor.test.ts`), the server side through real holds
 (`test/things/thing-text.test.ts`). Read more: target-api §4, "A text per thing".
 
