@@ -91,9 +91,11 @@ describe("a session's area on a desktop", { skip: BROWSER_SKIP }, () => {
 			);
 			// Open, it is offered no more; the menu closes with Escape, moving nothing.
 			await press({ page }, "[data-coding-add]");
-			await page.browser.wait(`document.querySelector("[data-coding-add-menu] [data-coding-add-item]") !== null`);
+			// The previous + menu may still be mounted for its exit.
+			const items = "[data-coding-add-menu][data-open] [data-coding-add-item]";
+			await page.browser.wait(`document.querySelector("${items}") !== null`);
 			const offered = await page.browser.evaluate<readonly string[]>(
-				`[...document.querySelectorAll("[data-coding-add-menu] [data-coding-add-item]")].map((item) => item.dataset.codingAddItem)`,
+				`[...document.querySelectorAll("${items}")].map((item) => item.dataset.codingAddItem)`,
 			);
 			assert.ok(!offered.includes(NOTES), `not offered while open: ${JSON.stringify(offered)}`);
 			await page.browser.escape();
