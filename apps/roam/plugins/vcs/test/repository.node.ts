@@ -3,6 +3,7 @@
 
 import { execFileSync } from "node:child_process";
 import { mkdir, realpath, rm, writeFile } from "node:fs/promises";
+import { devNull } from "node:os";
 import { dirname, join } from "node:path";
 import { caseServer, ids } from "@earendil-works/pi-roam/v1/testing";
 
@@ -20,6 +21,7 @@ function git(...args: string[]) {
 			GIT_AUTHOR_EMAIL: "anna@example.com",
 			GIT_COMMITTER_NAME: "Anna",
 			GIT_COMMITTER_EMAIL: "anna@example.com",
+			GIT_CONFIG_GLOBAL: devNull,
 			GIT_CONFIG_NOSYSTEM: "1",
 		},
 	}).trim();
