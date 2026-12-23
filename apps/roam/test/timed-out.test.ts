@@ -20,6 +20,7 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { join } from "node:path";
 import { describe, it } from "node:test";
+import { fileURLToPath } from "node:url";
 import { BROWSER_SKIP } from "@earendil-works/pi-roam/v1/testing";
 
 /**
@@ -154,12 +155,7 @@ describe("a page stand-in whose view crashed", () => {
 
 describe("a grouped run of page stand-ins", () => {
 	it("names the waits of a case that timed out, and no wait of a case goes on into the next file", async (t) => {
-		const { passed, output } = await run(["grouped-first.tsx", "grouped-next.tsx"], t.signal, [
-			"--import",
-			"@earendil-works/pi-roam/v1/testing/page",
-			"--test-isolation=none",
-			"--test-force-exit",
-		]);
+		const { passed, output } = await runGroup(["grouped-first.tsx", "grouped-next.tsx"], t.signal);
 		assert.equal(passed, false, output);
 		assert.ok(
 			output.includes(
@@ -170,7 +166,46 @@ describe("a grouped run of page stand-ins", () => {
 		assert.match(output, /✔ C passes leaving a wait it didn't await/, output);
 		assert.match(output, /✔ draws what the first file's cases waited for, and none goes on/, output);
 	});
+
+	it("runs a file's root hooks for its own cases only", async (t) => {
+		const { passed, output } = await runGroup(["root-hooks-first.tsx", "root-hooks-next.tsx"], t.signal);
+		assert.equal(passed, true, output);
+		assert.match(output, /ℹ pass 4\n/, output);
+	});
 });
+
+/** Runs the fixtures `names` as the runner runs a group of stand-ins: one process, a suite per file. */
+function runGroup(
+	names: readonly string[],
+	signal: AbortSignal,
+): Promise<{ readonly passed: boolean; readonly output: string }> {
+	const entry = fileURLToPath(new URL("../scripts/stand-in-group.ts", import.meta.url));
+	const files = names.map((name) => join(import.meta.dirname, "timed-out", name));
+	return new Promise((resolve) => {
+		execFile(
+			process.execPath,
+			[
+				"--conditions=source",
+				"--disable-warning=ExperimentalWarning",
+				"--import",
+				"@earendil-works/pi-roam/v1/testing/page",
+				"--test-force-exit",
+				"--test-reporter=spec",
+				entry,
+			],
+			{
+				env: {
+					...process.env,
+					NODE_TEST_CONTEXT: undefined,
+					PI_ROAM_TEST_ENTRY: entry,
+					PI_ROAM_TEST_GROUP: JSON.stringify(files),
+				},
+				signal,
+			},
+			(error, stdout, stderr) => resolve({ passed: error === null, output: stdout + stderr }),
+		);
+	});
+}
 
 /** `text` matched as it is in a regular expression. */
 function escaped(text: string): string {

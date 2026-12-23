@@ -229,6 +229,8 @@ export type ServerOptions = {
 	 * builds every facet (Chord's decision "A facet build cache for test harnesses").
 	 */
 	readonly facetCache?: FacetCache;
+	/** The server facets' compiled code, shared by a test run. Without one, this Pi's own, as for its workers. */
+	readonly codeCache?: CodeCache;
 	/**
 	 * The host packages' names plugin builds check ES imports against (a test harness's, shared by its process's
 	 * servers); the server's own over `PLUGIN_HOSTS` when absent.
@@ -580,8 +582,7 @@ export async function startServer(options: ServerOptions, context: Context): Pro
 					// The API modules answer their names (bundling `/v1/server` to read them took about 260 ms, `/v1/worker` about
 					// 180 ms at the first worker start); `/v1/worker` is loaded for this alone (about 8 MB, once).
 					hostExports: options.hostExports ?? new HostExports(PLUGIN_HOSTS, NAMED_MODULES),
-					// The facets' compiled code, the workers' too (their start names this folder).
-					codeCache: new CodeCache(join(dirs.cache, "v8")),
+					codeCache: options.codeCache ?? new CodeCache(join(dirs.cache, "v8")),
 					onError: (error) => options.onError({ kind: "plugins", error }),
 				},
 				context,

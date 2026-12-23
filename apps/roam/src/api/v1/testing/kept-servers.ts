@@ -310,8 +310,8 @@ const kept = new Set<KeptServer>();
 if (KEEPS) {
 	// A failed case may have left code running that still writes: no other case gets a server it could reach.
 	afterEach((context) => {
-		// Node's own (`@types/node` lacks it).
-		if ((context as TestContext & { readonly passed: boolean }).passed) return;
+		// Node's own (`@types/node` lacks it): `null` for a case that passed or was skipped.
+		if ((context as TestContext & { readonly error: unknown }).error === null) return;
 		for (const each of kept) each.spend("its case failed");
 	});
 	after(async () => {

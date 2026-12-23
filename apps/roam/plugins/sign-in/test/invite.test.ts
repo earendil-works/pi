@@ -252,7 +252,11 @@ describe("redeeming through the provider", () => {
 		const principal = await (await w.host.get(SignIns, {}, context)).verify(body.token, context);
 		assert.ok(principal?.kind === "person");
 		assert.ok(putIn().includes(partyKey({ kind: "person", person: principal.person })));
-		assert.equal(w.rows("invites").length, 0, "spent");
+		assert.partialDeepStrictEqual(
+			w.rows("invites"),
+			[{ used: 1, redeemedBy: "" }],
+			"spent: kept, used up and unmarked",
+		);
 		assert.equal((await post(token, { name: "Leo" })).status, 403, "used up");
 	});
 
@@ -295,7 +299,11 @@ describe("redeeming through the provider", () => {
 		assert.equal(w.rows("persons").filter((row) => row.name === "Leo").length, 1);
 		const signIns = await w.host.get(SignIns, {}, context);
 		assert.equal((await signIns.rows.ofPersonByLastUse.page({ person }, 10, context)).items.length, 1);
-		assert.equal(w.rows("invites").length, 0);
+		assert.partialDeepStrictEqual(
+			w.rows("invites"),
+			[{ used: 1, redeemedBy: "" }],
+			"spent once: kept, used up and unmarked",
+		);
 	});
 
 	it("a retry once restarted after a failed sign-in signs the same person in: nothing was spent", async () => {
@@ -322,16 +330,22 @@ describe("redeeming through the provider", () => {
 		const answer = await post(token);
 		assert.equal(answer.status, 200);
 		assert.equal(w.rows("persons").filter((row) => row.name === "Leo").length, 1);
-		assert.equal(w.rows("invites").length, 0);
+		assert.partialDeepStrictEqual(
+			w.rows("invites"),
+			[{ used: 1, redeemedBy: "" }],
+			"spent: kept, used up and unmarked",
+		);
 	});
 
 	it("revokes a one-use completion's sign-in when its spend fails: no device is left signed in (Astra)", async () => {
 		const token = await link();
 		const database = new DatabaseSync(w.path);
 		try {
+			// The spend keeps the row and unmarks it with a put, an `INSERT OR REPLACE` no update trigger sees: the insert of
+			// the unmarked row fails, the redemption's (marking it) goes through.
 			database.exec(
-				`CREATE TRIGGER fail_spend BEFORE DELETE ON "pi.things.store:pi.things.invites"
-				BEGIN SELECT RAISE(ABORT, 'no spend'); END`,
+				`CREATE TRIGGER fail_spend BEFORE INSERT ON "pi.things.store:pi.things.invites"
+				WHEN NEW."redeemedBy" = '' BEGIN SELECT RAISE(ABORT, 'no spend'); END`,
 			);
 			assert.equal(
 				await post(token, { name: "Leo" }).then(
@@ -343,8 +357,12 @@ describe("redeeming through the provider", () => {
 		} finally {
 			database.close();
 		}
-		assert.equal(w.rows("invites").length, 1, "still marked: a retry signs the same person in");
 		const person = ids.person(String(w.rows("persons").find((row) => row.name === "Leo")!.person));
+		assert.partialDeepStrictEqual(
+			w.rows("invites"),
+			[{ redeemedBy: person }],
+			"still marked: a retry signs the same person in",
+		);
 		const signIns = await w.host.get(SignIns, {}, context);
 		assert.equal((await signIns.rows.ofPersonByLastUse.page({ person }, 10, context)).items.length, 0);
 	});

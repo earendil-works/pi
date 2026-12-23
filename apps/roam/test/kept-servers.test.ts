@@ -285,9 +285,9 @@ describe("a page test's kept server", { skip: BROWSER_SKIP }, () => {
 			),
 		);
 		const ports = [...stdout.matchAll(/port (\d+)/g)].map(([, port]) => port);
-		assert.equal(ports.length, 3, stdout);
-		assert.equal(ports[1], ports[0], "the case after one that passed gets its server");
-		assert.notEqual(ports[2], ports[1], "the case after one that failed does not");
+		assert.equal(ports.length, 4, stdout);
+		assert.deepEqual([ports[1], ports[2]], [ports[0], ports[0]], "the cases after one that passed get its server");
+		assert.notEqual(ports[3], ports[2], "the case after one that failed does not");
 	});
 });
 

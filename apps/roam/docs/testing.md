@@ -35,12 +35,21 @@ its server's start itself.
 `npm test` runs every test file of apps/roam (`scripts/test.ts`, its plan `scripts/test-plan.ts`), one process per
 file except for slow cases and grouped stand-ins. What it does:
 
-- **As many at once as the machine takes:** half the CPUs for the test files (a file's process uses about two at
-  its busiest: its server, workers and esbuild), a third for the browser files, bounded by memory (1.5 GiB a file, 2.5
-  GiB a browser file). More is slower: on 24 CPUs 12 at once ran fastest, 16 and 24 only made each file slower. Set
+- **As many at once as the machine takes, in one pool:** each job takes its share, a test file 1/n where n is half the
+  CPUs (a file's process uses about two at its busiest: its server, workers and esbuild), a browser file 1/m where m is a
+  third of them, both bounded by memory (1.5 GiB a file, 2.5 GiB a browser file). Browser files start with the rest, so
+  no kind of file waits for another's last one. More is slower: on 24 CPUs 12 at once ran fastest, 16 and 24 only made each file slower. Set
   them with `--concurrency`, `--browser-concurrency`, `--heavy-concurrency`, `--groups` or `PI_ROAM_TEST_CONCURRENCY`.
-- **Longest first**, by the seconds `test/timings.json` records for each file (a file it doesn't know first), so no long
-  file starts last. The file is each checkout's own (gitignored); `npm run test:timings` records a run's into it.
+- **Longest first**, by the seconds `test/timings.json` records for each file, else by an estimate from its source (its
+  cases, a browser case the most), so no long file starts last. The file is each checkout's own (gitignored);
+  `npm run test:timings` records a run's into it.
+- **Shards:** `--shard <i>/<n>` runs the i-th of n parts of the files, each file in one part, the parts about as long:
+  one run over n machines (GitHub's runners).
+- **On GitHub** (`.github/workflows/pi-roam-tests.yml`) the suite runs over 12 shards with browser tests, in the runners'
+  own Chrome. `test/timings.github.json` spreads the shards evenly; `scripts/github-timings.ts` rewrites it from a run's
+  logs when they drift apart (its head says how).
+- **The pi-env daemon** is put in place before the run where the checkout has none (a fresh worktree): a kept build of
+  the same sources is copied, else cargo builds it. Without it about 20 files fail, some after minutes of waiting.
 - **Slow cases** (rule 3, "Slow cases": a title ending in ` (slow)`, a case that waits out a real product bound) run
   beside the main pool from the start, one job per file (`<file>.slow`, `--test-name-pattern`); the rest of the
   file skips them (`--test-skip-pattern`). Both jobs run the file's hooks; the timings record their sum. With
@@ -49,8 +58,8 @@ file except for slow cases and grouped stand-ins. What it does:
   builds) run at most a few at once. `test/command.test.ts` also limits the command cases in each job to half the
   available CPUs (at least two cases): each starts its own processes, and too many simultaneous server builds run past
   the command's start limit.
-- **Browser files** (a file that reads `BROWSER_SKIP`) run in a pool of their own after the others when browser tests
-  are asked for; without, they run with the rest and their browser cases skip.
+- **Browser files** (a file that reads `BROWSER_SKIP`) take a larger share of the machine when browser tests are asked
+  for; without, their browser cases skip.
 - **A change's tests:** a change runs a minimal set of test files picked by hand, the gating tests at its landing,
   and the whole suite once after it landed, its reds fixed forward (process.md "Check"). `--changed` stays for a
   wider run when one is wanted.
@@ -69,8 +78,17 @@ file except for slow cases and grouped stand-ins. What it does:
   The change is `--range <a..b>`, else the merge base with origin/main to the working tree; the run prints which
   browser files it picked and why. A plugin's page also shows other plugins' code that no import names (the chrome,
   a kind's row in another app), so every landing is followed by one run of every file, browser files included.
-- **The page stand-ins grouped:** the `*.test.tsx` files are packed into a few groups, each one process with
-  `--test-isolation=none`, so jsdom, React and the register's compiles load once per group instead of once per file
+- **Another order** (`--shuffle <seed>`): every file's suites and cases run in an order made from the seed (the same
+  seed, the same order): it shows a case that counts on one before it, and state a case leaves for the next that only
+  the server's memory has ("Page tests keep their server"). A run that fails is repeated with its seed; with
+  `PI_ROAM_KEPT_SERVERS=off` beside it, every page case has a server of its own: red with kept servers, green without is
+  a leak.
+- **Files in parts:** a file of many long cases alike (a case per built-in plugin, `test/hot-swap-alone.test.ts`) says
+  `// roam-test: parts <n>` in a line of its own and makes its cases of `inThisPart(items)` (`test/test-part.ts`): it runs
+  as n jobs, side by side or on other shards. No single file may be a run's floor: split one that takes over about two
+  minutes (first ask what it does twice).
+- **The page stand-ins grouped:** the `*.test.tsx` files are packed into a few groups, each one process
+  (`scripts/stand-in-group.ts`, a suite per file), so jsdom, React and the register's compiles load once per group instead of once per file
   (the stand-ins took 151 CPU-seconds instead of 569). `--ungrouped` runs each in its own process.
 - **One build of each facet a run:** every job shares the run's facet build cache (`PI_ROAM_FACET_CACHE`, read by
   `src/api/v1/testing/facet-cache.ts`; Chord's decision "A facet build cache for test harnesses"), a new folder made
@@ -79,7 +97,9 @@ file except for slow cases and grouped stand-ins. What it does:
   file it read holds the bytes it read; a copy of a plugin builds every time, and so does a test plugin a test server
   loads (it finds them through a root of links it makes per server); `pluginFacet` and `testPlugin` take a test plugin
   from the cache. Its contract is the build memo's: a test never edits the checkout. A file run outside the runner builds its own
-  facets.
+  facets. As on a running Pi, the builds check Node imports against the names of the modules the server and worker
+  loaded (`SERVER_MODULES`, `WORKER_MODULES`), without bundling those modules to read their names. The page resolves
+  packages differently: Chord reads the page's names with browser conditions.
 - **A temporary folder of the run's own:** every process the runner starts gets `TMPDIR` (and `TEMP`, `TMP`) set to a
   new folder under the user's cache folder (`~/.cache/pi-roam-tests/`, `~/Library/Caches/pi-roam-tests/`,
   `%LOCALAPPDATA%\pi-roam-tests\`), removed when the runner exits; a run killed hard leaves it for the next run's start
@@ -126,8 +146,12 @@ file except for slow cases and grouped stand-ins. What it does:
   cache in this run's temporary folder (`PI_ROAM_TEST_WORKER_CACHE`). Outside the runner nothing is shared. The runner's
   tests (`plugins/runner/test/runner.test.ts`) do this for real and stand-in workers alike: each still forks, and the
   stand-in takes the real control messages from `test/worker-control.ts` without loading the server's whole API.
-- **One process per job, including the reporter.** The runner starts a single file directly, a stand-in group with
-  `--test --test-isolation=none`. Both write synchronously to the job's log (`--logs <dir>`, by default a temporary
+- **Compiled server facets.** In a checkout, `testServer` without a `dataDir` shares Chord's `CodeCache` across
+  the run, including through `restart`. It keeps V8 code by plugin, facet and source digest, never the evaluated
+  plugin, its objects or its store. Every worker still uses its Pi's own `cacheDir/v8`. For tests of the cache itself
+  (misses, eviction, permissions), pass a fresh `dataDir` so the server keeps its own too (`test/server-code.test.ts`).
+- **One process per job, including the reporter.** The runner starts a single file directly, a stand-in group through
+  its entry (`scripts/stand-in-group.ts`). Both write synchronously to the job's log (`--logs <dir>`, by default a temporary
   folder). With Node's default process isolation, force exit can drop the last events on the pipe from the child
   before even the reporter sees them. The runner prints a line per job, the failed jobs' logs and the spec reporter's
   totals. Use `--name` to select cases, never `.only`: Node honours it in a file run directly.
@@ -136,19 +160,16 @@ file except for slow cases and grouped stand-ins. What it does:
   1800 s by default), also for a hang outside any case. At the limit the runner sends SIGTERM, then SIGKILL 10 s
   later if needed, to the job's process group (on Windows, just the job's process).
 
-**A grouped stand-in file** shares its process with the other files of its group, one file after another: their root
-hooks, module state and globals are one. So a stand-in file:
+**A grouped stand-in file** shares its process with the other files of its group, one file after another: their module
+state and globals are one. Its root-level hooks run for its own cases only (each file is a suite of its group). So a
+stand-in file:
 
-- registers its hooks inside its `describe`, or makes a root-level hook touch only its own file's state (a root
-  `afterEach` runs after every case of the group: `page?.close(context)` on the file's own `page` is fine, it is
-  `undefined` outside the file's cases);
 - leaves no state behind: no module-level value another file reads, no global (`window`, `document`, `globalThis`,
   `process.env`, a prototype) changed and not restored, no listener on `process`, no timer or interval running, no
   page left open (every case closes its page, as "Closing" says);
 - never counts on loading a module first (the register loads React DOM with the first window, for every file).
 
-A grouped case that times out prints the waits it began as one run alone does (the waits' hooks install in a
-`--test-isolation=none` process too, `case-waits.ts` `isTestFile`), and its waits end with it: none polls on into the
+A grouped case that times out prints the waits it began as one run alone does, and its waits end with it: none polls on into the
 next file's cases ("Waits", `test/timed-out.test.ts` "a grouped run of page stand-ins").
 
 **Other suites in a gate.** Chord's suite (on Node 24, and its node, surfaces and store tests again on Node 26) runs
@@ -183,7 +204,7 @@ in [base.md](https://github.com/earendil-works/pi/blob/main/apps/roam/docs/base.
 | end to end | `testServer({ plugins, admin?, sharedRoot?, recording? }, ctx)` (`recording: "recorded"`: the server's telemetry in memory, a metric's sum read with `count(name)`, as `plugins/backup/test/e2e.test.ts` counts the catch-up's walks; none by default; `admin: { folder }`: a device policy folder of the test's own, trusted as the test's user's; none by default, the machine's `/etc/pi` never read; `sharedRoot`: a shared plugin root of the test's own, in one stack after the Pi's own `userRoot` as `pi-roam server` lays out the two owner roots, so a name both hold loads from the Pi's own: `plugins/docs/test/server.test.ts`); for a kind, `kindE2E(edited, ctx, plugins?, options?)` (`test/things/kind-e2e.ts`) | the real server in-process, real workers, `apply`, `restart`, `client`, `token`; This device's home (`home`) in the server's own temporary root; the server puts uploads and sessions' scratch folders under that home, ignoring the Windows profile's `LOCALAPPDATA` | `/v1/testing`; `kindE2E` built-in |
 | a kind implementing an interface | its contract's case set from `/v1/testing`, called with a setup: `machineConnectorCases(name, setup)` (a machine kind's connector, `Machine`), `modelProviderCases` (`ModelProvider`; `request` for a provider whose auth is per model), `vaultBackendCases` (a vault's key custody, `Vault`) | the cases every implementation must pass, as `describe`/`it` | `/v1/testing`; models `plugins/environments/test/machine-kit.test.ts`, `plugins/providers/test/model-provider-kit.test.ts`, `plugins/secrets/test/vault-kit.test.ts` |
 | the page, stand-ins | `pageStandIns({ tree, people, groups, selections, serve, kinds, workspaceKinds, filePolicy, publicBase, publicHost, builtIns, facets, components, address, viewport, sizes }, ctx)` (`*.test.tsx`) | the plugin's own components and every `/v1/web` hook in jsdom, on a real page host linked in memory to a stand-in server the test seeds and changes live: milliseconds a case ("The page, stand-ins" below) | `/v1/testing/page` |
-| the page | `openPage({ plugins, as, viewport, colorScheme }, ctx)` | a `testServer` plus headless Chromium, signed in through the real sign-in | `/v1/testing` |
+| the page | `openPage({ plugins, as, viewport, colorScheme }, ctx)` | a `testServer` plus headless Chromium, signed in through the real sign-in; both serve the file's next page test too, proved clean ("Page tests keep their server") | `/v1/testing` |
 
 Never pass a built-in's folder in `plugins` too: discovery refuses it as a duplicate
 (Chord's `src/node/plugins/discover.ts`).
@@ -211,10 +232,15 @@ copy's would reach no importer, and the first apply would build every plugin aga
 list counts as changed). A plugin left out with `leaveOut` doesn't run or ask for discovery, but its contract is still
 a file of the root: editing it or changing its directory's listing marks its importers.
 
-**The page base kept per test process**: in a checkout, the page base the first `testServer` of a test
-process builds serves every later one (Chord's `BuildMemo`), so a page test's server forks no base child and builds no
-base after the file's first; plugin facets use the run's facet cache. `starting` shares both caches.
-The contract: a test process never edits the checkout (a test edits a copy). The harness checks it at the process's
+**The page base kept per run**: the first `testServer` in a process keeps its page base for every later one
+(Chord's `BuildMemo`); plugin facets use the run's facet cache. `starting` shares both caches. For the checkout's
+browser entry without a custom tsconfig, the first build also serves other processes of the same run. The runner's
+private temporary folder (the parent of `PI_ROAM_TEST_JOB`) holds the bundle by Node and esbuild versions, working
+directory, entry, platform, prefix and ordered resolution conditions. A new process checks the bundle's checksum
+and the bytes of every recorded input before reuse. Simultaneous first builds can each publish a complete bundle;
+a missing, damaged or stale one means a fresh build. Never keep this folder across runs, including in CI.
+
+The contract: a run never edits the checkout (a test edits a copy). The harness checks it at each process's
 exit: a kept base's input outside
 `node_modules` that changed or is gone fails the process, naming the files. So a developer's edit made during a run
 reaches the test processes started after it, and fails the test processes then running whose base read the file (at
@@ -282,7 +308,8 @@ plugin's contract.
 
 1. **One case per rule, named after the rule.** The file header lists what it pins; one `describe` per
    mechanism; each case sets up what is its own in `beforeEach`, never in an earlier case. **One server per file**
-   when no case changes what the others share. The header says why sharing is safe ([Fast tests](#fast-tests)).
+   when no case changes what the others share. The header says why sharing is safe ([Fast tests](#fast-tests)). A page
+   test's cases share theirs without a word (`openPage`, "Page tests keep their server").
 2. **Wait on the effect.** Use `until` for a change made elsewhere, `eventually` only for what no watchable shows. No
    sleeps, no frame counts. The config reader's file system calls go through `ConfigIo` (`src/config/walk.ts`): a test
    gates a read or flips a file between a walk and a read there, and drives a publisher's settle with mocked timers
@@ -391,16 +418,14 @@ builds cached. With just the built-ins a case needs, a start can take 65 ms.
   const e = await kindE2E(["radius"], context, [], { leaveOut, bases: "installed" });
   ```
 
-- **A page's server records no bases:** `openPage` starts its server with `bases: "installed"`: an owner's page holds
-  `ControlPlugins`, which on a server recording its bases scans the server's and the worker's whole source graphs (about
-  10 CPU-seconds per case, in the background). A case about an edited base file ("Restart needed") passes `bases:
-  "recorded"`.
-- **Plugin-only apply:** `bases: "installed"` skips recording and comparing base files (first apply about 0.7 s
-  instead of 2.2 s). Watching, builds and rollout still run; a restart keeps the choice. Keep the checkout's default
-  `"recorded"` for a base comparison or "restart needed". With installed bases, `await pageHtml(t.port)` before
+- **Plugin-only apply:** `testServer` and `kindE2E` default to `bases: "installed"`. They skip recording and
+  comparing base files; watching plugins, builds and rollout still run. A restart keeps the choice. For a base
+  comparison or "restart needed", pass `bases: "recorded"` in a checkout (`test/server.test.ts`). Without it,
+  reading `comparison` or `restartNeeded` on `testServer.apply`'s answer or its `record` throws: the test would
+  pass on a comparison of no files. With installed bases, `await pageHtml(t.port)` before
   editing a web-only plugin: holding the owner's Plugins view won't build it, and only a built script can be marked
   changed (`plugins/control/test/plugins-e2e.test.ts`). For startup or extra core facets `starting` (`test/support.ts`)
-  takes the same options last: `starting(t, facets, plugins, builtIn, 0, { leaveOut, bases: "installed" })`.
+  takes the same options last but records by default: `starting(t, facets, plugins, builtIn, 0, { leaveOut, bases: "installed" })`.
 - **Wait on the effect** (rules 2 and 3). `await e.reload("radius")` writes the edit and applies it once. Apply
   checks the saved files even if the filesystem drops the notification. Only wait for a dirty mark when testing
   the watcher itself. Answer held calls so close needn't wait for them to drain. Wake a sync (`syncNow`)
@@ -409,6 +434,50 @@ builds cached. With just the built-ins a case needs, a start can take 65 ms.
   the machine the second pass makes and check it came no sooner. For a process use a test entry, not an environment
   switch: `test/quick-supervisor.ts` passes `supervise` 5 ms to count five retries. `test/command.test.ts` checks the
   real waits separately ("waits 1 s before starting a crashed server again, then 2 s after the next crash (slow)").
+
+### Page tests keep their server
+
+`openPage` (and every world on it: `pageWorld`, `codingWorld`, `paging`, `onPages`) takes a server and a browser context
+the case before used when that one loaded the same plugins, instead of starting both. A test does nothing for it: open
+the page in each case, make the case's own data, close it, as if the server were new. An own server and context cost
+about 5 CPU-seconds a case (its start, its page's scripts loaded and compiled for the first time), a kept one about 1
+(`plugins/commands/test/menu.test.ts`, 18 cases: 151 CPU-seconds, then 60).
+
+```ts
+let page: OpenedPage | undefined;
+afterEach(async () => {
+	await page?.close(context); // the page closes; the server is kept, what the case made is taken back
+	page = undefined;
+});
+it("…", async () => {
+	page = await openPage({ plugins: [], as: owner, viewport: PHONE }, context);
+```
+
+What a case may count on (`src/api/v1/testing/kept-servers.ts`, `test/kept-servers.test.ts`):
+
+- **The server is as it was right after its start.** What the case made is removed as production removes it
+  (workspaces, sessions with their workers, things, people, groups, links, roles, marks, sign-ins, clients), Pi's line
+  and the default app are set back, This device's home is emptied (`take-back.ts`). Then it is proved: every row of every
+  table equals a copy of the databases taken after the start (`server-rows.ts`), no session's worker runs, no file is
+  new or changed, no failure was reported, no plugin changed. One difference, and the server closes and the next case
+  starts one.
+- **The page is a new one**: a target of its own (no script added earlier, no emulation, no history, a log of its own) in
+  a context with no storage, cookie, database, cache, service worker or permission. Only Chromium's HTTP cache and
+  compiled code stay. A case that opened a second tab or showed another origin leaves no context to the next.
+- **A server serves no other case** after an apply, a restart, a stop, a token given out (`server.token`) or a failed
+  case; nor with plugins of the case's own (a copy, a folder outside the checkout). Nothing to declare.
+- **What only the server's memory has is not seen.** A test plugin whose `server.ts` keeps what a case did in memory
+  says so in a line after its head comment: `// roam-test: keeps state (<what>)`, and its servers serve one case;
+  `// roam-test: keeps state by thing (<what>)` when it goes with the case's things, and they are kept
+  (`test/kept-servers.test.ts` refuses a silent one). Any other case that leaves such state, or that is about a server's
+  start (its first page build, its first start's passes), says why it has its own: `openPage({ …, ownServer: "<why>" })`.
+- **Chromium's clipboard is the process's**: a case that reads it checks for text only it wrote.
+
+So a page test is fast when its cases load the same plugins (name one set for the file; each set starts a server) and
+apply, restart and edit plugins only where that is the case. Merge cases that differ by nothing but a step more on the same
+page; a run per width or role stays where its assertions differ ("One run per look that matters").
+`PI_ROAM_KEPT_SERVERS=log` prints for each page which server it got, and what made one unfit; `off` gives every case its
+own.
 
 **Measure through the runner.** It gives each run its own `TMPDIR` (a crowded `/tmp` made esbuild over ten times
 slower). From `apps/roam`, compare the same file alone before and after. The runner prints seconds per job; its log
@@ -691,16 +760,17 @@ direction and the phone's real drawer), at the one width its browser-only step n
   Assert on the plain values `evaluate` returns (text, counts, `=== null` computed in the page; "Footguns", "An
   element in a comparing assertion").
 - **The service worker is on** in every page test, as in production (`src/web/public/sw.js`, page.md "Installable and
-  offline"): each page's browser context and origin are its own, so no test meets another's worker. It keeps the page
+  offline"): no case meets another's worker (a kept browser context is cleared of it). It keeps the page
   and its code, never data; a page opened again while its server is down starts from it (`page.open` succeeds, the
   chrome says offline), not with the browser's error page. Its install fetches the page, its files and its stylesheets
   once more, and is over by the time it controls the page (`navigator.serviceWorker.controller !== null`): read its
   caches once then, no polling. Its context is off the record, so Chromium's installability check answers
   `in-incognito` and stops there (a normal profile answers none): assert the manifest and the icons yourself
   (`test/installable-page.test.ts`).
-- **One Chromium per test process**: each `Browser` (an `openPage`'s too) is a page in a browser context
-  and window of its own in the process's Chromium, so cookies, storage, cache and permissions are the page's alone, and
-  each page emulates focus. A desktop page starts with a mouse (`hover: hover`, `pointer: fine`), a phone with touch
+- **One Chromium per test process**: each `Browser` is a page in a browser context
+  and window of its own in the process's Chromium, so cookies, storage, cache and permissions are the page's alone (an
+  `openPage`'s may be a context the case before used, cleared: "Page tests keep their server"), and each page emulates
+  focus. A desktop page starts with a mouse (`hover: hover`, `pointer: fine`), a phone with touch
   (`hover: none`, `pointer: coarse`). For mouse hover after a phone use a new desktop page: `size(DESKTOP)` on the
   same page turns off touch but restores the machine's own pointer, which can be none in headless Chromium.
   The Chromium starts at the first page, again once it died, and closes when the file's tests

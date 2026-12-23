@@ -9,7 +9,7 @@ table (`things.records`) in place at version 1 would.
 
 A version bump is reviewed by a person with an impact assessment on existing plugins and data, and we aim for few of
 them: prefer a change that needs none (a new table, an optional column, a new value), since every migration is a risk
-of breaking someone's data ([process.md](process.md), "Who decides").
+of breaking someone's data (Pi Roam's process.md, "Who decides", a developers' doc not shipped with the package).
 
 ## What is stored, and what versions it
 

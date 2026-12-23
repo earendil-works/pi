@@ -1,4 +1,4 @@
-// testServer records a checkout's bases by default. Treating them as installed skips recording, even after a restart.
+// testServer skips recording a checkout's bases by default, even after a restart. No base assertions on a skipped comparison.
 
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -12,7 +12,7 @@ import { BaseRecords, INSTALLED_BASES } from "../src/base-code.ts";
 
 describe("testServer's bases", () => {
 	for (const choice of [undefined, "recorded", "installed"] as const) {
-		const bases = choice ?? "recorded";
+		const bases = choice ?? "installed";
 		it(`uses ${bases} bases ${choice === undefined ? "by default" : "when asked"}, also after a restart`, async (t) => {
 			// An empty built-in root: only the server's own runtime is needed to ask for a recording.
 			const builtIn = await mkdtemp(join(tmpdir(), "pi-roam-bases-"));
@@ -26,6 +26,15 @@ describe("testServer's bases", () => {
 				(await server.host.registry(ServerRuntime, context)).value.plugins.recordBases();
 				assert.equal(recorded.mock.callCount(), bases === "recorded" ? 2 : 0);
 				assert.equal(installed.mock.callCount(), bases === "installed" ? 2 : 0);
+				if (bases === "installed") {
+					const applied = await server.apply(context);
+					assert.equal(applied.stopped, undefined);
+					assert.equal(applied.record.stopped, null);
+					for (const answer of [applied, applied.record]) {
+						assert.throws(() => answer.comparison, /no base files compared; use bases: "recorded"/);
+						assert.throws(() => answer.restartNeeded, /no base files compared; use bases: "recorded"/);
+					}
+				}
 			} finally {
 				await server.close(context);
 			}

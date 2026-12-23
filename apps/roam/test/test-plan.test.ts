@@ -23,15 +23,20 @@ import { fileURLToPath } from "node:url";
 import { stripVTControlCharacters } from "node:util";
 import {
 	concurrencyFor,
+	estimated,
 	fileJobs,
 	groupJobs,
 	hasSlowCases,
 	isHeavy,
+	partsIn,
 	SLOW,
+	shardOf,
+	shareOf,
 	slowJobs,
 	TEST_FILES,
-	type Timings,
+	unitsOf,
 } from "../scripts/test-plan.ts";
+import { inThisPart } from "./test-part.ts";
 
 const GIB = 1024 ** 3;
 
@@ -61,24 +66,54 @@ describe("the concurrency", () => {
 	});
 });
 
-describe("the files' jobs", () => {
-	const timings: Timings = {
-		"short.test.ts": { seconds: 2 },
-		"heavy.test.ts": { seconds: 50 },
-	};
+/** The seconds of each file named in `seconds`, as the plan asks for them. */
+const secondsIn =
+	(seconds: Readonly<Record<string, number>>) =>
+	(file: string): number =>
+		seconds[file] ?? assert.fail(`no seconds for ${file}`);
 
-	it("runs an unknown file first, then the longest", () => {
+describe("a job's share of the machine", () => {
+	it("lets as many of a kind run at once as its count says, and browser files beside others", () => {
+		const machine = { files: 12, browser: 8, heavy: 2, groups: 6 };
+		const [plain] = fileJobs(["a.test.ts"], () => 1);
+		assert.equal(shareOf(plain!, machine), 1 / 12);
+		assert.equal(shareOf({ ...plain!, browser: true }, machine), 1 / 8);
+	});
+});
+
+describe("a file's estimated seconds", () => {
+	it("grow with its cases, more for browser cases", () => {
+		const source = 'it("a", f);\ntest("b", f);\nit.skip("c", f);\nawait visit("d");';
+		assert.equal(estimated(source, false), 2 + 3 * 0.5);
+		assert.equal(estimated(source, true), 2 + 3 * 4);
+	});
+});
+
+describe("the shards", () => {
+	it("hold every file once between them, as long as each other, whatever order the files come in", () => {
+		const seconds = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`f${i}.test.ts`, 1 + (i % 7)]));
+		const files = Object.keys(seconds);
+		const shards = [1, 2, 3].map((index) => shardOf(files, secondsIn(seconds), index, 3));
+		assert.deepEqual(shards.flat().sort(), [...files].sort());
+		const sums = shards.map((shard) => shard.reduce((sum, file) => sum + seconds[file]!, 0));
+		assert.ok(Math.max(...sums) - Math.min(...sums) <= 7, sums.join());
+		assert.deepEqual(shardOf(files.toReversed(), secondsIn(seconds), 2, 3), shards[1]);
+	});
+});
+
+describe("the files' jobs", () => {
+	it("runs the longest first", () => {
 		const jobs = fileJobs(
-			["short.test.ts", "new.test.ts", "heavy.test.ts"],
-			timings,
+			["short.test.ts", "middle.test.ts", "heavy.test.ts"],
+			secondsIn({ "short.test.ts": 2, "middle.test.ts": 9, "heavy.test.ts": 50 }),
 			new Set(),
 			new Set(["heavy.test.ts"]),
 		);
 		assert.deepEqual(
 			jobs.map((job) => [job.name, job.heavy]),
 			[
-				["new.test.ts", false],
 				["heavy.test.ts", true],
+				["middle.test.ts", false],
 				["short.test.ts", false],
 			],
 		);
@@ -93,10 +128,46 @@ describe("the files' jobs", () => {
 	});
 });
 
+describe("a file in parts", () => {
+	it("runs as a job per part, each its share of the file's seconds; a shard may hold some of them", () => {
+		const parts = partsIn("// What it tests.\n// roam-test: parts 3 (a case per plugin)\nimport x from 'y';");
+		assert.equal(parts, 3);
+		assert.equal(partsIn("const note = '// roam-test: parts 3';"), 1);
+		assert.deepEqual(unitsOf("a.test.ts", 1), ["a.test.ts"]);
+		const units = unitsOf("long.test.ts", parts);
+		assert.deepEqual(
+			fileJobs(units, () => 20).map((job) => [job.name, job.files, job.part, job.partOf]),
+			[1, 2, 3].map((part) => [`long.test.ts.${part}-of-3`, ["long.test.ts"], `${part}/3`, "long.test.ts"]),
+		);
+		assert.deepEqual(
+			[1, 2, 3].map((index) => shardOf(units, () => 20, index, 3).length),
+			[1, 1, 1],
+		);
+	});
+
+	it("makes each case in exactly one part, every case without one", () => {
+		const items = ["a", "b", "c", "d", "e"];
+		const before = process.env.PI_ROAM_TEST_PART;
+		try {
+			delete process.env.PI_ROAM_TEST_PART;
+			assert.deepEqual(inThisPart(items), items);
+			const parts = [1, 2].map((part) => {
+				process.env.PI_ROAM_TEST_PART = `${part}/2`;
+				return inThisPart(items);
+			});
+			assert.deepEqual(parts, [
+				["a", "c", "e"],
+				["b", "d"],
+			]);
+		} finally {
+			if (before === undefined) delete process.env.PI_ROAM_TEST_PART;
+			else process.env.PI_ROAM_TEST_PART = before;
+		}
+	});
+});
+
 describe("slow cases", () => {
-	const timings: Timings = {
-		"waits.test.ts": { seconds: 100 },
-	};
+	const seconds = secondsIn({ "waits.test.ts": 100 });
 
 	it("finds a title ending in (slow) in a file's source", () => {
 		assert.equal(hasSlowCases(`it("waits out the bound ${SLOW_SUFFIX}", async () => {});`), true);
@@ -107,11 +178,11 @@ describe("slow cases", () => {
 	it("run in a job of their own per file; the file's other job skips them; both count the file's seconds", () => {
 		const slow = new Set(["waits.test.ts"]);
 		assert.deepEqual(
-			slowJobs(["waits.test.ts"], timings).map((job) => [job.name, job.args, job.seconds, job.partOf]),
+			slowJobs(["waits.test.ts"], seconds).map((job) => [job.name, job.args, job.seconds, job.partOf]),
 			[["waits.test.ts.slow", [`--test-name-pattern=${SLOW}`], 100, "waits.test.ts"]],
 		);
 		assert.deepEqual(
-			fileJobs(["waits.test.ts"], timings, slow).map((job) => [job.name, job.args, job.seconds, job.partOf]),
+			fileJobs(["waits.test.ts"], seconds, slow).map((job) => [job.name, job.args, job.seconds, job.partOf]),
 			[["waits.test.ts", [`--test-skip-pattern=${SLOW}`], 100, "waits.test.ts"]],
 		);
 	});
@@ -297,18 +368,22 @@ describe("the runner's report", () => {
 });
 
 describe("the stand-ins' groups", () => {
-	it("packs the files longest first into the lightest group, each one process without isolation", () => {
-		const timings: Timings = {
-			"./a.test.tsx": { seconds: 30 },
-			"./b.test.tsx": { seconds: 10 },
-			"./c.test.tsx": { seconds: 10 },
+	it("packs the files longest first into the lightest group, each one process", () => {
+		const seconds: Readonly<Record<string, number>> = {
+			"./a.test.tsx": 30,
+			"./b.test.tsx": 10,
+			"./c.test.tsx": 10,
 		};
-		const jobs = groupJobs(["./a.test.tsx", "./b.test.tsx", "./c.test.tsx", "./d.test.tsx"], timings, 2);
+		const jobs = groupJobs(
+			["./a.test.tsx", "./b.test.tsx", "./c.test.tsx", "./d.test.tsx"],
+			(file) => seconds[file] ?? 5,
+			2,
+		);
 		assert.deepEqual(
-			jobs.map((job) => [job.files, job.args, job.seconds]),
+			jobs.map((job) => [job.files, job.group, job.seconds]),
 			[
-				[["./a.test.tsx"], ["--test", "--test-isolation=none"], 30],
-				[["./b.test.tsx", "./c.test.tsx", "./d.test.tsx"], ["--test", "--test-isolation=none"], 25],
+				[["./a.test.tsx"], true, 30],
+				[["./b.test.tsx", "./c.test.tsx", "./d.test.tsx"], true, 25],
 			],
 		);
 	});
