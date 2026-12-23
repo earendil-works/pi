@@ -3,7 +3,7 @@
 
 import { mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { hostname, tmpdir, userInfo } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import {
 	type ChordStore,
 	createHost,
@@ -23,7 +23,6 @@ import {
 	type PluginsState,
 	type TestedPlugin,
 } from "@earendil-works/chord/plugins";
-import { BuildMemo } from "@earendil-works/chord/surfaces";
 import { createNodePiImages } from "@earendil-works/pi-durable/images/pi-images/node";
 import type { ImageProcessor } from "@earendil-works/pi-durable/tools";
 import {
@@ -68,6 +67,7 @@ import { WORKER_MODULES, workerCoreFacet, workerRuntime } from "../../../worker.
 import { FACET_CACHE } from "./facet-cache.ts";
 import { HOST_EXPORTS } from "./host-exports.ts";
 import { testSignIns } from "./identities.ts";
+import { PageBuildMemo } from "./page-build.ts";
 import { testAdmin } from "./test-config.ts";
 import { TEST_MODEL_PROVIDER } from "./test-model-provider.ts";
 import { TEST_PLACES } from "./test-places.ts";
@@ -509,15 +509,17 @@ async function homeIn(root: string): Promise<FolderPath> {
 	return home;
 }
 
+const job = process.env.PI_ROAM_TEST_JOB;
+
 /**
- * The process's build memo (Chord's `BuildMemo`): the page base built by the process's first test server
- * serves every later one, for the life of the process. Its contract: a test process never edits the checkout (tests
+ * The process's build memo (Chord's `BuildMemo`): the page base the first server builds or reads from the run's
+ * temporary folder serves every later one. Its contract: a test process never edits the checkout (tests
  * edit copies). A developer's edit made during a run reaches the test processes started after it, and fails the ones
  * then running whose base read the file (at their exit, by the check below: their results may come from the old base);
  * rerun them. One per test process (the harness is never reloaded: module-level by design). None in a release: there
  * the page's sources lie under `node_modules`, which the exit check below does not read.
  */
-export const MEMO = INSTALLED ? undefined : new BuildMemo({ under: [resolve(ROOT, "..", "..")] });
+export const MEMO = INSTALLED ? undefined : new PageBuildMemo(job === undefined ? undefined : dirname(job));
 
 // The contract's tripwire: a kept base's recorded input outside node_modules that changed or is gone at the process's
 // exit fails it, naming the files (a test or a person edited a page source in the checkout). It checks those inputs

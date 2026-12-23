@@ -213,10 +213,15 @@ copy's would reach no importer, and the first apply would build every plugin aga
 list counts as changed). A plugin left out with `leaveOut` doesn't run or ask for discovery, but its contract is still
 a file of the root: editing it or changing its directory's listing marks its importers.
 
-**The page base kept per test process**: in a checkout, the page base the first `testServer` of a test
-process builds serves every later one (Chord's `BuildMemo`), so a page test's server forks no base child and builds no
-base after the file's first; plugin facets use the run's facet cache. `starting` shares both caches.
-The contract: a test process never edits the checkout (a test edits a copy). The harness checks it at the process's
+**The page base kept per run**: the first `testServer` in a process keeps its page base for every later one
+(Chord's `BuildMemo`); plugin facets use the run's facet cache. `starting` shares both caches. For the checkout's
+browser entry without a custom tsconfig, the first build also serves other processes of the same run. The runner's
+private temporary folder (the parent of `PI_ROAM_TEST_JOB`) holds the bundle by Node and esbuild versions, working
+directory, entry, platform, prefix and ordered resolution conditions. A new process checks the bundle's checksum
+and the bytes of every recorded input before reuse. Simultaneous first builds can each publish a complete bundle;
+a missing, damaged or stale one means a fresh build. Never keep this folder across runs, including in CI.
+
+The contract: a run never edits the checkout (a test edits a copy). The harness checks it at each process's
 exit: a kept base's input outside
 `node_modules` that changed or is gone fails the process, naming the files. So a developer's edit made during a run
 reaches the test processes started after it, and fails the test processes then running whose base read the file (at

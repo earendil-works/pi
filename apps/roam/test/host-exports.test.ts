@@ -4,9 +4,9 @@ import assert from "node:assert/strict";
 import childProcess from "node:child_process";
 import { describe, it } from "node:test";
 import { stop } from "esbuild";
-import { HOST_EXPORTS } from "../../src/api/v1/testing/host-exports.ts";
-import { SERVER_MODULES } from "../../src/server.ts";
-import { WORKER_MODULES } from "../../src/worker.ts";
+import { HOST_EXPORTS } from "../src/api/v1/testing/host-exports.ts";
+import { SERVER_MODULES } from "../src/server.ts";
+import { WORKER_MODULES } from "../src/worker.ts";
 
 describe("the test process's host packages", () => {
 	it("reads the server's and worker's names from their modules without starting esbuild", async (t) => {
