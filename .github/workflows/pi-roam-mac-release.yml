@@ -613,6 +613,8 @@ jobs:
       PI_VARIANT: ${{ needs.plan.outputs.variant }}
       APP: ${{ needs.plan.outputs.app }}
       FILE: ${{ needs.plan.outputs.file }}
+      # 18 minutes per submission, so both (the app's, the DMG's) fit the job's 45; Apple: most finish within 15.
+      NOTARIZE_WAIT_SECONDS: 1080
     outputs:
       dmg-sha256: ${{ steps.dmg.outputs.sha256 }}
     steps:
