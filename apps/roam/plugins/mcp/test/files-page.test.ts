@@ -9,7 +9,7 @@
 // file once. While the session's worker isn't running, the part says so and starts none; once the worker runs, the
 // servers show. The part open keeps no worker up: once nothing else holds it, the worker stops and the part says so;
 // both at the phone's and the desktop's widths. Opened from a project's Settings it shows only the note and the
-// switches: page stand-ins' (`files-settings.test.tsx`, ERNDL-1768). The session works on This device in a folder of
+// switches: `files-settings.test.tsx` (ERNDL-1768). The session works on This device in a folder of
 // the case's own, the machine's home in a short folder of its own with its `mcp.json`; its worker is started first
 // unless a case says otherwise. Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
