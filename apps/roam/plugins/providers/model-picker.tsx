@@ -495,7 +495,7 @@ function PickModel({
 						setAsTap(false);
 						opened();
 					}
-					popup.onOpenChange(open);
+					popup.onOpenChange(open, details);
 					if (!open) focus.closed(details.reason);
 				}}
 			>
@@ -744,7 +744,7 @@ function PickLevel({
 			value={shown}
 			open={popup.open}
 			onOpenChange={(open, details) => {
-				popup.onOpenChange(open);
+				popup.onOpenChange(open, details);
 				if (!open) focus.closed(details.reason);
 			}}
 			onValueChange={(next) => {

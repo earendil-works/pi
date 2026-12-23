@@ -29,6 +29,7 @@ import {
 } from "react";
 import { CommandScopeProvider, usePopupCommandScope } from "./command-scope.ts";
 import { drawnBy, POPUP_LINK, type Popup, type PopupLink, usePopup } from "./popup.ts";
+import { scopesOf } from "./scope-walk.ts";
 
 /**
  * A popup wrapper's root props: Elanor's but the open state, and the caller's `usePopup` answer where it keeps the open
@@ -70,7 +71,9 @@ function rootOf<P extends object>(Root: ComponentType<P>): ComponentType<PopupRo
 		const { onOpenChange } = popup;
 		const changed = useCallback(
 			(open: boolean, details: OpenChange) => {
-				if (open || !pressedReplaced(details)) onOpenChange(open);
+				// Check before telling even a caller's own callback (it may act on the open itself).
+				if (open ? details.event.timeStamp < scopesOf(window).traversed : pressedReplaced(details)) return;
+				onOpenChange(open, details);
 			},
 			[onOpenChange],
 		);
