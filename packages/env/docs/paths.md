@@ -90,12 +90,20 @@ lower case on every system (`pis`, `server`, `env`, `tools`, `uploads`, Windows'
 - On macOS everything but the settings, logs and caches is one tree, `~/Library/Application Support/Pi/`. Time
   Machine skips `~/Library/Logs` and `~/Library/Caches`.
 
-## Short links for long socket paths
+## Short paths for sockets
 
-A Pi's server and its supervisor are reached through socket files in its data folder (`server.sock`,
-`supervisor.sock`). A socket's path may be at most 103 bytes on macOS and 108 on Linux, and Application Support paths
-are long. When a socket path is longer, Pi Roam binds and connects through a short link: a symbolic link to the data
-folder, named by the first 16 hex digits of the SHA-256 of the data folder's real path, in a folder `pi` of
+A socket's path may be at most 103 bytes on macOS and 108 on Linux. Every socket follows one rule: it goes where it
+belongs when its path fits; when it doesn't, on macOS the per-user temporary folder takes its place (`getconf
+DARWIN_USER_TEMP_DIR`, `confstr(_CS_DARWIN_USER_TEMP_DIR)`: private to the user, short whatever `TMPDIR` says, emptied
+at boot, its daily cleanup never removes links). It is the folder `TMPDIR` names by default, so with the default
+nothing moves. Names below it are short: a folder per owner, a short socket name.
+
+### Short links for long socket paths
+
+A Pi's server and its supervisor are reached through socket files in its data folder (`server.sock`, `supervisor.sock`).
+A socket's path may be at most 103 bytes on macOS and 108 on Linux, and Application Support paths are long. When a
+socket path is longer, Pi Roam binds and connects through a short link: a symbolic link to the data folder, named by the
+first 16 hex digits of the SHA-256 of the data folder's real path, in a folder `pi` of
 
 - macOS: the per-user temporary folder (`getconf DARWIN_USER_TEMP_DIR`, private to the user, emptied at boot, its
   daily cleanup never removes links);
@@ -104,6 +112,17 @@ folder, named by the first 16 hex digits of the SHA-256 of the data folder's rea
 The socket file stays in the data folder and stays the lock; the link holds no state, and any process of the user
 remakes it. A program that can bind or connect with a longer address (the Mac app's `CommandChannel`) uses the socket
 path itself.
+
+### Sockets in the temporary folder
+
+A Pi's plugins keep the sockets of what runs for one life of the server in a folder of their own in the temporary folder
+(`socketFolder`, a copy in each plugin), named by the start of the SHA-256 of the data folder in hex (16 digits for the
+agent, else 8): `pi-ssh-<hash>` (the SSH hosts' masters, `m-<8 hex>`, and Test connection's sockets),
+`pi-ssh-agent-<hash>/agent.sock` (Pi's ssh agent), `pi-radius-<hash>/relay.sock` (the Radius relay). pi-env's kept
+terminals live in `pi-env-<user>` ([protocol.md](protocol.md), "Where holders live"). Each is in `TMPDIR` when its
+longest socket path fits there, else on macOS in the per-user temporary folder; elsewhere `TMPDIR` stays, and a too long
+path fails its bind naming the path (Linux's `TMPDIR` is short, and `XDG_RUNTIME_DIR` goes when the user's last session
+ends, with what still runs).
 
 ## Moving from the old layout
 

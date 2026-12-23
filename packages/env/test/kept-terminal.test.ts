@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -379,6 +380,39 @@ describe("kept terminals", () => {
 		await expect(closeTerminal(connection, "b", terminal.kept!)).rejects.toMatchObject({ code: "ENOENT" });
 	}, 20_000);
 
+	it.skipIf(process.platform !== "darwin")(
+		"live in the per-user temporary folder on macOS when TMPDIR is too long for their socket paths",
+		async () => {
+			// A Nix shell's TMPDIR, long enough that the holders' socket paths below it would not fit in 103 bytes.
+			const long = () => newPlace(mkdtempSync(`/tmp/pi-env-kept-${"x".repeat(50)}-`));
+			const place = long();
+			const scope = `long-${Date.now()}`;
+			const output = collector();
+			const terminal = await openTerminal(
+				connectTo(place),
+				keptOptions(place, scope, node("console.log('ready'); setInterval(() => {}, 100_000)"), output.onData),
+			);
+			await output.waitFor("ready");
+			expect(readdirSync(place.tmpdir)).toEqual([]);
+			const userTemp = execFileSync("/usr/bin/getconf", ["DARWIN_USER_TEMP_DIR"], { encoding: "utf8" }).trim();
+			const folder = join(userTemp, `pi-env-${process.getuid!()}`);
+			const sockets = readdirSync(folder).filter((scopeFolder) =>
+				existsSync(join(folder, scopeFolder, `${terminal.kept}.sock`)),
+			);
+			expect(sockets).toHaveLength(1);
+			// A daemon with another TMPDIR finds it, also one too long: both go to the same folder.
+			const other = long();
+			other.scopes.add(scope);
+			const elsewhere = connectTo(other);
+			expect((await listTerminals(elsewhere, scope)).map(({ id }) => id)).toEqual([terminal.kept]);
+			const replay = collector();
+			const attached = await attachTerminal(elsewhere, { scope, id: terminal.kept!, onData: replay.onData });
+			await replay.waitFor("ready");
+			attached.detach();
+		},
+		20_000,
+	);
+
 	it("drops a terminal whose holder was killed", async () => {
 		const place = newPlace();
 		const connection = connectTo(place);
@@ -458,6 +492,8 @@ describe("kept terminals", () => {
 				code: "EACCES",
 			});
 
+			// macOS goes to its per-user temporary folder instead (the case above).
+			if (process.platform === "darwin") return;
 			const long = newPlace(mkdtempSync("/tmp/pi-env-kept-"));
 			const deep = join(long.tmpdir, "d".repeat(100));
 			mkdirSync(deep);

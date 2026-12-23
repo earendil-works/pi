@@ -33,7 +33,8 @@ const AREA_GRID = [`${C}/test/area-grid.test.ts`];
 const AREA = [`${C}/test/session-area.test.ts`];
 const STRIP = [`${C}/test/session-strip.test.ts`];
 const STRIP_COMPONENT = [`${C}/test/session-strip.component.test.tsx`];
-const RAIL_STAND_INS = [`${C}/test/rail-view.stand-ins.test.tsx`];
+const PINNED = [`${C}/test/rail-pinned.test.tsx`];
+const RAIL = [`${C}/test/rail-view.component.test.tsx`];
 const MODEL = [`${C}/test/rail-model.test.ts`];
 /** Where a group's band begins to draw (`TabBar`'s return). */
 const BAND = '\tconst insert = <span className={styles.insert} data-pane-insert="" />;';
@@ -549,7 +550,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/rail-menu.tsx`,
 		find: "const own = menus.source.useFacts(state.held || checking ? levels.own : undefined);",
 		replace: "const own = menus.source.useFacts(undefined);",
-		tests: [`${C}/test/rail-view.stand-ins.test.tsx`],
+		tests: [`${C}/test/rail-view.component.test.tsx`],
 	},
 
 	{
@@ -565,7 +566,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "\t\t\t<SideNavigation.List>\n\t\t\t\t{things ? <ContentItems held={held} model={model} /> : null}\n\t\t\t\t{level.sessions.map(item)}\n\t\t\t\t{level.places.map(item)}\n\t\t\t</SideNavigation.List>\n\t\t\t{children}\n\t\t\t{things ? (\n\t\t\t\t<LevelFoot held={held} inPinned={inPinned} level={level} model={model} />\n\t\t\t) : held.present ? (\n\t\t\t\temptyNote(held, level, model, inPinned, 0)\n\t\t\t) : null}\n",
 		replace:
 			"\t\t\t{things ? (\n\t\t\t\t<LevelFoot held={held} inPinned={inPinned} level={level} model={model} />\n\t\t\t) : held.present ? (\n\t\t\t\temptyNote(held, level, model, inPinned, 0)\n\t\t\t) : null}\n\t\t\t<SideNavigation.List>\n\t\t\t\t{things ? <ContentItems held={held} model={model} /> : null}\n\t\t\t\t{level.sessions.map(item)}\n\t\t\t\t{level.places.map(item)}\n\t\t\t</SideNavigation.List>\n\t\t\t{children}\n",
-		tests: [`${C}/test/rail-view.stand-ins.test.tsx`],
+		tests: [`${C}/test/rail-view.component.test.tsx`],
 	},
 
 	{
@@ -643,7 +644,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/rail-row-view.tsx`,
 		find: "dragMentions(event.dataTransfer, { from: row.workspace, mentions: [mention] }, address);",
 		replace: "",
-		tests: [`${C}/test/rail-view.stand-ins.test.tsx`],
+		tests: [`${C}/test/rail-view.component.test.tsx`],
 	},
 
 	{
@@ -916,7 +917,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/rail-sections.tsx`,
 		find: '\tif (!model.folds(row) || opening === "folded") return null;\n',
 		replace: "\tif (!model.folds(row)) return null;\n",
-		tests: [`${C}/test/rail-data.stand-ins.test.tsx`],
+		tests: [`${C}/test/rail-data.component.test.tsx`],
 	},
 
 	{
@@ -931,7 +932,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/app-frame.tsx`,
 		find: "<Drawer.Portal keepMounted>",
 		replace: "<Drawer.Portal>",
-		tests: [`${C}/test/rail-view.stand-ins.test.tsx`],
+		tests: [`${C}/test/rail-view.component.test.tsx`],
 	},
 
 	{
@@ -1025,7 +1026,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/rail-data.tsx`,
 		find: "return useAnswer(marks, value);",
 		replace: 'return useAnswer(unpin && marks.kind === "ready" ? located : marks, value);',
-		tests: RAIL_STAND_INS,
+		tests: PINNED,
 		fails: "Locate failure does not replace Unpin",
 	},
 	{
@@ -1033,7 +1034,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/rail-pinned.tsx`,
 		find: "<ErrorLine text={pinned.error} />",
 		replace: '<ErrorLine text="Other" />',
-		tests: RAIL_STAND_INS,
+		tests: PINNED,
 		fails: "the failed list says why",
 	},
 	{
@@ -1041,7 +1042,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/rail-menu.tsx`,
 		find: "<ErrorLine text={marks.error} />",
 		replace: '<ErrorLine text="Other" />',
-		tests: RAIL_STAND_INS,
+		tests: PINNED,
 		fails: "failed marks say why in the menu",
 	},
 	{
@@ -1049,7 +1050,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/rail-data.tsx`,
 		find: "applies && use(CanPin)",
 		replace: "applies",
-		tests: RAIL_STAND_INS,
+		tests: PINNED,
 		fails: "no Pin at an inert root",
 	},
 	{
@@ -1057,7 +1058,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/rail-data.tsx`,
 		find: 'if (focus?.kind === "workspace" && inPinned(focus.workspace)) return;',
 		replace: "",
-		tests: RAIL_STAND_INS,
+		tests: PINNED,
 		fails: "Pinned opens no level of its path",
 	},
 	{
@@ -1081,7 +1082,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/rail-menu.tsx`,
 		find: "target = find(pinned, row.workspace);",
 		replace: "",
-		tests: RAIL_STAND_INS,
+		tests: PINNED,
 		fails: "Pin focuses the moved row",
 	},
 	{
@@ -1089,7 +1090,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/rail-menu.tsx`,
 		find: "i >= 0 && !target",
 		replace: "i === destination.path.length - 1",
-		tests: RAIL_STAND_INS,
+		tests: PINNED,
 		fails: "focus the nearest visible place",
 	},
 	{
@@ -1097,7 +1098,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/rail-menu.tsx`,
 		find: "find(places, destination.path[i])",
 		replace: "find(rail, destination.path[i])",
-		tests: RAIL_STAND_INS,
+		tests: RAIL,
 		fails: "Unpin skips the plugin's copy",
 	},
 	{
@@ -1121,7 +1122,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/rail-sections.tsx`,
 		find: "!pins.has(row.workspace)",
 		replace: "!new Set([...pins].slice(0, 50)).has(row.workspace)",
-		tests: RAIL_STAND_INS,
+		tests: PINNED,
 		fails: "only a listed pin leaves its level",
 	},
 	{
@@ -1129,7 +1130,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/rail-sections.tsx`,
 		find: "<EmptyNote inPinned={inPinned} />",
 		replace: "<EmptyNote inPinned={0} />",
-		tests: [`${C}/test/rail-view.stand-ins.test.tsx`],
+		tests: PINNED,
 		fails: "a level whose sessions all show in Pinned says so",
 	},
 	{
@@ -1153,8 +1154,8 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/rail-pinned.tsx`,
 		find: '\tif (pinned.kind === "ready" && pinned.rows.length === 0) return null;\n',
 		replace: "",
-		tests: [`${C}/test/rail-view.stand-ins.test.tsx`],
-		fails: "the Pinned section draws nothing without pins",
+		tests: PINNED,
+		fails: "nothing drawn without pins",
 	},
 	{
 		rule: "only the reader's reply closes the session request sheet",
@@ -1213,8 +1214,8 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${C}/rail-menu.tsx`,
 		find: "\t\tif (!offered) setDialog(undefined);\n",
 		replace: "",
-		tests: RAIL_STAND_INS,
-		fails: "the confirmation closed",
+		tests: RAIL,
+		fails: "something is still [data-coding-confirm]",
 	},
 ];
 

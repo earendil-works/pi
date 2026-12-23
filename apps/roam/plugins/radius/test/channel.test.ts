@@ -3,7 +3,8 @@
 // owner's bearer, then carries pi-env's protocol; an opening ended while its bearer came opens nothing; a refused upgrade says why from its own status (offline, removed, the
 // bearer refused), with the listing down; no Radius body reaches a problem (the bearer echoed in one stays out, and the
 // server's log has it redacted); a connection through the relay works with its ticket, an unknown or revoked ticket is
-// refused, revoking closes an open channel, and a refusal crosses the relay as its message key alone.
+// refused, revoking closes an open channel, and a refusal crosses the relay as its message key alone; under a TMPDIR too
+// long for its socket the relay listens in the per-user temporary folder (macOS).
 
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
@@ -13,6 +14,7 @@ import { after, afterEach, before, beforeEach, describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, type Problem, withAbortSignal } from "@earendil-works/pi-roam/v1";
 import { Connection } from "@earendil-works/pi-roam/v1/server";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
+import { longTemp } from "../../../test/long-temp.ts";
 import { eventually } from "../../../test/until.ts";
 import { openChannel } from "../channel.ts";
 import type { RadiusAccessValue } from "../contract.server.ts";
@@ -175,6 +177,35 @@ describe("the server's relay", { skip: DAEMON_SKIP }, () => {
 		} finally {
 			for (const connection of connections) connection.close();
 			await relay.end();
+		}
+	});
+
+	it("listens under a TMPDIR too long for its socket, in the per-user temporary folder (macOS)", async () => {
+		const long = await longTemp("/pi-radius-0123abcd/relay.sock");
+		const usual = process.env.TMPDIR;
+		process.env.TMPDIR = long;
+		const machine = ids.thing("box", RadiusMachine) as RadiusMachineId;
+		let relay: Relay<Ticketed> | undefined;
+		let connection: Connection | undefined;
+		try {
+			relay = await Relay.start<Ticketed>(join(dir, "long"), async () => {
+				throw radiusError(messages.message("machineOffline"), "offline");
+			});
+			if (process.platform !== "darwin") {
+				assert.ok(relay.socket.startsWith(long), "TMPDIR stays elsewhere");
+				assert.ok(Buffer.byteLength(relay.socket) > 103, "too long for macOS");
+				return;
+			}
+			assert.ok(!relay.socket.startsWith(long), "not in the too long TMPDIR");
+			const issued = relay.issue({ key: "agent", machine });
+			connection = new Connection({ transport: (token, events) => relayed(issued, token, events) });
+			await assert.rejects(connection.info(), /machineOffline/, "a connection reaches the relay");
+		} finally {
+			if (usual === undefined) delete process.env.TMPDIR;
+			else process.env.TMPDIR = usual;
+			connection?.close();
+			await relay?.end();
+			await rm(long, { recursive: true, force: true });
 		}
 	});
 

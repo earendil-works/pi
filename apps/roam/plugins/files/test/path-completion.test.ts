@@ -4,8 +4,8 @@
 // and Enter mentions it; a press on its row's arrow goes into it; a space typed after a step's text makes the folder
 // it names a chip (also named without its slash), which Backspace turns back into its text; a path typed out goes as
 // words after Escape; `@../` lists the folder above, a folder gone into with Tab and a file picked by Enter is
-// mentioned and sent (phone); a step shows 12 of a folder's entries on a desktop, 6 on a phone. On page stand-ins
-// (`path-completion.stand-ins.test.tsx`, ERNDL-1768): the folder a step lists first, a path sent as its mention, `@../` on a
+// mentioned and sent (phone); a step shows 12 of a folder's entries on a desktop, 6 on a phone. In component tests
+// (`path-completion.component.test.tsx`, ERNDL-1768): the folder a step lists first, a path sent as its mention, `@../` on a
 // desktop, `@/` and `@~/` descents, a folder named with a space, no agent for a path, one read for a burst.
 // Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
@@ -299,7 +299,7 @@ describe("the @ path completion", { skip: BROWSER_SKIP }, () => {
 		});
 	});
 
-	// The phone's run: the desktop's moved to page stand-ins (`path-completion.stand-ins.test.tsx`), going in by the row's arrow.
+	// The phone's run: the desktop's moved to component tests (`path-completion.component.test.tsx`), going in by the row's arrow.
 	it("@../ lists the folder above; a folder picked goes on inside it, a file picked is sent (phone)", async () => {
 		await inWorld(PHONE, async (w) => {
 			const { browser } = w.page;

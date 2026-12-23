@@ -647,7 +647,7 @@ describe("the workers' targets", () => {
 			["build.example", "anna", 2222, hostKeyAlias(box)],
 		);
 		assert.equal(await readFile(target.identityFile!, "utf8"), `${staged.publicKey}\n`, "the public key file");
-		assert.equal(target.identityAgent, agentPaths(dataDir).socket, "Pi's agent holds the key");
+		assert.equal(target.identityAgent, (await agentPaths(dataDir)).socket, "Pi's agent holds the key");
 		const hold = (principal: PiRoamPrincipal) =>
 			k.host.root(async (ctx) => (await ctx.get(SshTargets, { workspace, machine: box })).release(), context, {
 				principal,

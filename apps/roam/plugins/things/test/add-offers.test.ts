@@ -13,7 +13,16 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { KindName, KindView, ThingListRow, WorkspaceKindView } from "@earendil-works/pi-roam/v1";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { type Above, isFolded, type KindsRead, type Offer, offersFrom, offersOf } from "../add-offers.ts";
+import type { InterfaceOffer } from "@earendil-works/pi-roam/v1/web";
+import {
+	type Above,
+	interfaceOffers,
+	isFolded,
+	type KindsRead,
+	type Offer,
+	offersFrom,
+	offersOf,
+} from "../add-offers.ts";
 
 const offer = (kind: KindName, plugin: string, title: string, face = "", makes: Offer["makes"] = "thing"): Offer => ({
 	makes,
@@ -81,6 +90,43 @@ describe("the sheet's parts", () => {
 		assert.deepEqual(
 			offersOf(offers.slice(0, 3), [], NONE_FOLDED, "", undefined).things.map((choice) => choice.kind),
 			["offer", "offer", "offer"],
+		);
+	});
+
+	it("uses the same numeric key in a narrowed sheet and an interface step, breaking ties by title", () => {
+		const machines = offers.slice(0, 3);
+		const [ssh, device, cloud] = machines;
+		const calls: InterfaceOffer[] = [];
+		const sortKey = ({ kind, plugin, title, overriding }: InterfaceOffer) => {
+			calls.push({ kind, plugin, title, overriding });
+			return kind === device!.kind ? 2 : 10;
+		};
+		const shown = offersOf(machines, [], NONE_FOLDED, "", undefined, sortKey);
+		assert.deepEqual(
+			shown.things,
+			[device, cloud, ssh].map((offer) => ({ kind: "offer", offer })),
+		);
+		assert.deepEqual(
+			calls,
+			machines.map(({ kind, plugin, title, overriding }) => ({ kind, plugin, title, overriding })),
+		);
+		assert.deepEqual(interfaceOffers(offers, [], MACHINE, sortKey), [device, cloud, ssh]);
+		assert.deepEqual(interfaceOffers(offers, [device!.kind], MACHINE, sortKey), [cloud, ssh]);
+	});
+
+	it("sorts NaN keys to the end without disturbing finite keys", () => {
+		const a = offer(ids.kind("a.a"), "a", "Alpha");
+		const b = offer(ids.kind("b.b"), "b", "Beta");
+		const c = offer(ids.kind("c.c"), "c", "Gamma");
+		const ranks = new Map<KindName, number>([
+			[a.kind, 2],
+			[b.kind, Number.NaN],
+			[c.kind, 1],
+		]);
+		const shown = offersOf([a, b, c], [], NONE_FOLDED, "", undefined, ({ kind }) => ranks.get(kind) ?? 0);
+		assert.deepEqual(
+			shown.things,
+			[c, a, b].map((offer) => ({ kind: "offer", offer })),
 		);
 	});
 
