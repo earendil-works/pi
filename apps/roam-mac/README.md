@@ -371,7 +371,8 @@ and on main signs and publishes it. Its header lists the jobs and what each does
   workflow of its own. Each asks its channel again under that channel's lock (one publish per dl app and channel at a
   time, never cut off, as dl's guarantees assume).
 - Timeouts are 20 minutes, a few times each job's usual time: `sign` and `publish-app` 45 (notarization's waits, the
-  deltas), `plan` 50 (it waits up to 45 for `ci.yml`).
+  deltas; each of `sign`'s two submissions waits at most 18 minutes, `NOTARIZE_WAIT_SECONDS`), `plan` 50 (it waits up
+  to 45 for `ci.yml`).
 
 A `nightly` or `stable` run that publishes puts the pieces on the same channel of dl's `pi-roam`, the command-line
 install's; a `test` dispatch publishes none of them (`pi-roam` has no `test` channel), and the tar stays an artifact
@@ -396,15 +397,15 @@ head as the nightly, unattended: the dev and the signing environment have no rev
 Only `sign`, `publish-app` and `publish-cli` hold keys, and only when `plan` says the run publishes, each in an
 environment deploying from main only. `sign` runs in the signing environment, `pi-roam-mac-signing`, which holds the
 certificate and the notary key of both variants and has no reviewers: a signed build reaches no one until it is
-published. `publish-app` and `publish-cli` run in the variant's environment, which holds its Sparkle key alone:
-`publish-app` holds that key and GitHub's OIDC tokens for dl, `publish-cli` those tokens alone (dl requires the token's
-`environment` claim). They run only Apple's and Sparkle's tools and the checkout's scripts, nothing of the app; the
-scripts and the code they sign are one commit. The team and the kind of certificate are the workflow's (`RELEASE_TEAM`,
-`RELEASE_IDENTITY`), so changing an environment alone cannot change what is signed. dl.earendil.com takes a variant's
-channels only from a run of `pi-roam-mac-release.yml` on main in that variant's environment, and `pi-roam`'s `nightly`
-only from one in the dev variant's, its `stable` only from one in the public variant's (earendil-pkg's
-`src/dl/config.ts`): GitHub's token names the run's top-level workflow, so a publish reached from any other workflow is
-refused, and the file keeps its name.
+published (nor does the job make a deployment record: `deployment: false`). `publish-app` and `publish-cli` run in the
+variant's environment, which holds its Sparkle key alone: `publish-app` holds that key and GitHub's OIDC tokens for dl,
+`publish-cli` those tokens alone (dl requires the token's `environment` claim). They run only Apple's and Sparkle's
+tools and the checkout's scripts, nothing of the app; the scripts and the code they sign are one commit. The team and
+the kind of certificate are the workflow's (`RELEASE_TEAM`, `RELEASE_IDENTITY`), so changing an environment alone cannot
+change what is signed. dl.earendil.com takes a variant's channels only from a run of `pi-roam-mac-release.yml` on main
+in that variant's environment, and `pi-roam`'s `nightly` only from one in the dev variant's, its `stable` only from one
+in the public variant's (earendil-pkg's `src/dl/config.ts`): GitHub's token names the run's top-level workflow, so a
+publish reached from any other workflow is refused, and the file keeps its name.
 
 `scripts/release-keys.sh` uploads those keys, each checked first: `signing <command>` the certificate and the notary
 key to the signing environment, once for both variants, `dev|public <command>` a variant's Sparkle key to its
@@ -435,27 +436,16 @@ and its secrets would then reach a run of any branch.
   reviewers it has; the public variant's also gets the signed-in `gh` user as its required reviewer (self-review
   allowed, so one person can approve their own run). Another branch or tag policy (a tag named `main` too) fails, to be
   removed in the repository's Settings › Environments. More reviewers are added there too: `pi-roam-mac-release` ›
-  Required reviewers. `status` lists which secrets are uploaded and when, never their values,
-  and the environment's protection rules: its reviewers and its branch policy.
+  Required reviewers. `status` lists which secrets are uploaded and when, never their values, and the environment's
+  protection rules: its reviewers and its branch policy.
 
-The signing environment, set up once:
+The signing environment, set up once, before a workflow that signs in it reaches main:
 
 ```sh
 scripts/release-keys.sh signing create-environment
 scripts/release-keys.sh signing upload-keychain-certificate   # or request-certificate, then upload-certificate
 scripts/release-keys.sh signing upload-notary-key <AuthKey_ID.p8> <issuer ID>   # the .p8 from its backup
 scripts/release-keys.sh signing status
-```
-
-The certificate and notary secrets the variants' environments of earendil-works/pi still hold are then unused. Once a
-run of the workflow signed with the signing environment's and passed, delete them:
-
-```sh
-for env in pi-roam-mac-dev-release pi-roam-mac-release; do
-  for name in MACOS_CERTIFICATE_P12 MACOS_CERTIFICATE_PASSWORD APPLE_NOTARY_KEY APPLE_NOTARY_KEY_ID APPLE_NOTARY_ISSUER; do
-    gh secret delete "$name" --env "$env" --repo earendil-works/pi
-  done
-done
 ```
 
 Until a variant's key pair is made, the workflow holds a placeholder for its public key, and `plan` fails a run that
