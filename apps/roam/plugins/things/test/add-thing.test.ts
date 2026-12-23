@@ -10,7 +10,7 @@
 // In a session (its workspace kind folds configuration): Document and Board recommended, configuration kinds under
 // one folded row with its line, opened in place and kept open across a make step, the HTML widget in Things (a thing, as a
 // document is), a search showing a folded kind in Things marked "Configuration"; in Team nothing folded. Recommended,
-// Places and Things, the search kept across the steps and a refused make's form kept: `add-thing.stand-ins.test.tsx`.
+// Places and Things, the search kept across the steps and a refused make's form kept: `add-thing.component.test.tsx`.
 // Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";

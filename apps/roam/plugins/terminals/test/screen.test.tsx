@@ -1,4 +1,4 @@
-// A terminal's screen in the DOM (`screen.ts`) on the page stand-ins' window: a row reported changed is drawn again only
+// A terminal's screen in the DOM (`screen.ts`) in a page: a row reported changed is drawn again only
 // when its cells differ from what it shows (its boxes stay the same elements otherwise), a soft wrap is marked either
 // way, and a new cell width or an emptied screen draws every row again.
 

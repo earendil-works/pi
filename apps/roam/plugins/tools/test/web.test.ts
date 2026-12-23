@@ -1,6 +1,6 @@
 // The coding tools' page side (`switches.tsx`) in a browser on the real store: limit picks at both widths, the
 // switches and makes on a phone. The switches' rules, the read-only part and the desktop's makes are
-// `web.stand-ins.test.tsx`'s (ERNDL-1768). The Settings part: a switch flipped by an Editor of Pi switches the tool at once in
+// `web.component.test.tsx`'s (ERNDL-1768). The Settings part: a switch flipped by an Editor of Pi switches the tool at once in
 // the store, and only its tool (another person's flip of another switch meanwhile stays). The make form (Override here
 // at Team, of Pi's with bash off): it starts from Pi's switches, bash off, the rest on; write switched off too, Make:
 // the thing made has both off, also when the place went quiet while the sheet was open (the form keeps what it read);
@@ -76,7 +76,7 @@ describe("the coding tools' page side", { skip: BROWSER_SKIP }, () => {
 		});
 
 		// One run each, the phone's, of the switch and the concurrent flip on the real store: their rules and the
-		// read-only part are `web.stand-ins.test.tsx`'s (ERNDL-1768).
+		// read-only part are `web.component.test.tsx`'s (ERNDL-1768).
 		if (viewport.phone)
 			it(`an Editor of Pi switches bash off at once (${look})`, async () => {
 				const w = await pageWorld({ plugins: [THINGS_PROBE], viewport });

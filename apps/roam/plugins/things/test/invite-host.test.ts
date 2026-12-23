@@ -1,5 +1,6 @@
 // The invite sheet's made link (`LinkToCopy`, `invite-dialog.tsx`) on a page at a host name instead of a loopback address:
-// the relative link completed with that page's origin, with no note that it works only on this device. A full page, as a
+// the relative link completed with that page's origin, with no note that it works only on this device, nor a
+// plugin's part at `invite` (`PublicAddressParts`): both show on the same Pi's loopback address, looked at first. A full page, as a
 // component test's page is always at 127.0.0.1. The Pi answers a page at a host name through HTTPS alone, which something
 // before it ends (a proxy, a tunnel): here a TLS server in this process that passes each connection on. The name is
 // `pi.localhost`, which the browser takes to this machine itself. The note on a loopback address: `invite-sheet.test.ts`.
@@ -16,6 +17,9 @@ import { holder, makeLink, openInvite } from "./share-page.ts";
 
 /** A plugin that lets the server answer at the host name in `PI_ROAM_TEST_OTHER_HOST`. */
 const OTHER_HOST = fileURLToPath(new URL("../../../test/plugins/other-host", import.meta.url));
+
+/** A plugin with a part at `invite`. */
+const ADDRESS_PART = fileURLToPath(new URL("../../../test/plugins/address-part", import.meta.url));
 
 /** A certificate `pi.localhost` signed itself, and its key: this file's alone, trusted by nobody. */
 const CERTIFICATE = {
@@ -72,10 +76,17 @@ describe("the invite sheet on a page at a host name", { skip: BROWSER_SKIP }, ()
 		t.after(() => https.close());
 		process.env.PI_ROAM_TEST_OTHER_HOST = https.host;
 		t.after(() => delete process.env.PI_ROAM_TEST_OTHER_HOST);
-		const w = await pageWorld({ plugins: [THINGS_PROBE, OTHER_HOST], as: "admin", viewport: DESKTOP });
+		const w = await pageWorld({ plugins: [THINGS_PROBE, OTHER_HOST, ADDRESS_PART], as: "admin", viewport: DESKTOP });
 		try {
 			const { browser, server } = w.page;
 			port = server.port;
+			// On the loopback address the note and the offer are there.
+			await w.probe("share");
+			await holder(w);
+			await openInvite(w);
+			await makeLink(w);
+			await w.shows("[data-things-invite-local]");
+			await w.shows("[data-test-offer]");
 			const origin = `https://${https.host}`;
 			await browser.call("Security.setIgnoreCertificateErrors", { ignore: true });
 			// Storage is the origin's: the sign-in goes along to the name's.
@@ -86,10 +97,13 @@ describe("the invite sheet on a page at a host name", { skip: BROWSER_SKIP }, ()
 			await browser.open(`${origin}/w/${w.team}?probe=share&w=${w.team}`);
 			await holder(w);
 			await openInvite(w);
-			await makeLink(w);
+			const secret = await makeLink(w);
 			const url = await browser.evaluate<string>(`document.querySelector("[data-things-invite-url]").value`);
-			assert.ok(url.startsWith(`${origin}/_pi-roam/invite/#`), url);
+			assert.equal(url, `${origin}/_pi-roam/invite/#${secret}`);
 			assert.ok(await w.gone("[data-things-invite-local]"), "no note");
+			assert.ok(await w.gone("[data-test-offer]"), "no offer");
+			const redeemed = await w.store((store, ctx) => store.redeemInvite({ link: secret, name: "Kim" }, ctx));
+			assert.equal(redeemed.kind, "made", "the link the server made");
 			assert.deepEqual(browser.errors, []);
 		} finally {
 			await w.close();

@@ -2,7 +2,7 @@
 // combination of attention and read state (a run under way is working, whatever it answered before), for a Selection's
 // row and a level's child (its presence); a row without the read mark stored is never unread, nor one whose summary has
 // no answer yet; a failed row's reason (`reasonOf`) is its summary's text. `SessionMark` drawing them:
-// `session-mark.stand-ins.test.tsx` (page stand-ins), its look in a browser `session-mark.test.ts`.
+// `session-mark.component.test.tsx`, its look in a browser `session-mark.test.ts`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";

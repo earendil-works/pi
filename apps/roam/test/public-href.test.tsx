@@ -1,14 +1,16 @@
-// `usePublicHref` (`src/things/public-href.ts`) on page stand-ins: `undefined` until `PublicBase` answered, then a
+// `usePublicHref` (`src/things/public-href.ts`) in a page: `undefined` until `PublicBase` answered, then a
 // function making a link's `href` absolute: a path after the Pi's public base (a relay's page of the Pi keeps its own
 // path), at the page's own origin where the answer is `null`; an absolute `href` (a framing host's link base) as it is,
 // either way.
+// roam-test: plugins test/plugins/relay-address
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
+import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context, PublicBase } from "@earendil-works/pi-roam/v1";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { usePublicHref } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
+import { RelayAddress } from "./plugins/relay-address/contract.ts";
 
 /** A link of the page's own, and one a framing host's link base made absolute. */
 const PATH = "/at/w/child";
@@ -26,26 +28,18 @@ function shown(): string | null {
 }
 
 describe("usePublicHref", () => {
-	let page: PageStandIns | undefined;
-	afterEach(async () => {
-		const done = page;
-		page = undefined;
-		try {
-			assert.deepEqual(done?.errors, []);
-		} finally {
-			await done?.close(context);
-		}
-	});
-
 	it("answers nothing until the public base answered, then a path after that base", async () => {
 		// A relay's page of the Pi, under a path: the path goes after it, never in its place.
 		const origin = "https://relay.test/pi/example/server";
-		page = await pageStandIns({ publicBase: origin }, context);
+		const page = await componentPage({ builtIns: [] });
+		const relay = await page.host.get(RelayAddress, {}, context);
+		await relay.turn({ on: true, base: origin }, context);
+		relay.release();
 		page.frames.gate(PublicBase.name);
 		page.render(<Probe />);
 		await waitFor(() =>
 			assert.ok(
-				page!.frames.held().some((frame) => frame.kind === "hold" && frame.contract === PublicBase.name),
+				page.frames.held().some((frame) => frame.kind === "hold" && frame.contract === PublicBase.name),
 				"the public base's hold held back",
 			),
 		);
@@ -55,7 +49,7 @@ describe("usePublicHref", () => {
 	});
 
 	it("makes a path the page's own address where the Pi names no public base", async () => {
-		page = await pageStandIns({}, context);
+		const page = await componentPage({ builtIns: [] });
 		page.render(<Probe />);
 		await waitFor(() => assert.equal(shown(), `${location.origin}${PATH} ${FRAMED}`));
 	});

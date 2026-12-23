@@ -111,6 +111,18 @@ export const TranscriptProbe = transcriptProbePlugin.remote("writer", {
 	admission: obj({}),
 	methods: {
 		seed: method(Seed),
+		/** Old messages separated from the live tail by invisible entries. The addresses for the reveal cases. */
+		revealWindow: method(
+			obj({}),
+			obj({
+				first: EntryNumber,
+				second: EntryNumber,
+				ask: EntryNumber,
+				invisible: EntryNumber,
+				middle: EntryNumber,
+				tail: EntryNumber,
+			}),
+		),
 		/** Writes a purged request, starts a run and queues its reply and status notice. */
 		queueReplies: method(obj({}), Replies),
 		/** Replaces the queued reply and notice by committed ones, and writes malformed entries beside them. */
@@ -137,8 +149,8 @@ export const TranscriptProbe = transcriptProbePlugin.remote("writer", {
 		 * block first, as the harness places one), else Durable's own `pi.user`.
 		 */
 		say: method(obj({ text: str(), images: opt(int({ min: 1 })), from: opt(InputAuthor) })),
-		/** Submits `text` by `from` as a follow-up through Durable: queued while a run goes on (`busy`). */
-		queue: method(obj({ text: str(), from: InputAuthor })),
+		/** Submits `text` by `from` as a follow-up through Durable: queued while a run goes on (`busy`). Returns its item id. */
+		queue: method(obj({ text: str(), from: InputAuthor }), int<SubmissionId>({ min: 1 })),
 		/**
 		 * Another plugin's message saying `text`, of a kind nothing draws (`probe.foreign`): appended with its model
 		 * message, or `queued` as a follow-up input placed as that kind.

@@ -1,7 +1,7 @@
 // The coding tools' Settings part on a page (testing.md, "UI tests"): Pi's seeded coding tools opened at Team (no view:
 // their Settings face shows the part), one switch per tool, all on, read only for the owner (Admin from above): a thing
 // from above is read only here, Override here changes it here. One run, the owner's on a phone, on the real server;
-// every page person's is `web.stand-ins.test.tsx`'s (ERNDL-1768). Its own file, apart from `web.test.ts`'s cases, so the mutation
+// every page person's is `web.component.test.tsx`'s (ERNDL-1768). Its own file, apart from `web.test.ts`'s cases, so the mutation
 // check runs those within its limit per file. Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";

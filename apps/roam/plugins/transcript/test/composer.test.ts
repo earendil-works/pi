@@ -14,8 +14,8 @@
 // follow-ups joined in one turn; queued after the keyboard went down, as Send's menu takes the focus); no composer for a reader without Send (Kim, a guest: Read
 // only); Leo, given Send alone, writes and reads; `/compact` sent by a holder of Configure compacts the context, the
 // transcript's marker saying so while it runs and once done. What the composer decides without a browser's keys, input method,
-// focus or real run (the sends and the menu, the refusals' order, Stop and Escape's rule, mentions, Quote, the draft,
-// the queued messages' Cancel and Edit, who writes) is on page stand-ins (`composer.stand-ins.test.tsx`, ERNDL-1768),
+// focus or real run (the sends and the menu, the refusals' order, Stop and Escape's rule, mentions, Quote,
+// the queued messages' Cancel and Edit, who writes) is in a component test (`composer.component.test.tsx`, ERNDL-1768),
 // each case here then one run.
 
 import assert from "node:assert/strict";
@@ -386,7 +386,7 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				assert.equal(await w.world.gone(`[data-transcript-user]:nth-of-type(2)`), true);
 			});
 
-			// One run: the phone's is on page stand-ins (`composer.stand-ins.test.tsx`).
+			// One run: the phone's is in a component test (`composer.component.test.tsx`).
 			it(
 				"a refused send comes back with its reason above the field and its text in it",
 				{ skip: look.viewport.phone === true },
@@ -440,8 +440,8 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				});
 			}
 
-			// One run: the phone's is on page stand-ins (`composer.stand-ins.test.tsx`).
-			it("keeps the draft across a page load", { skip: look.viewport.phone === true }, async () => {
+			// Both looks need a new document with the last one's draft in storage.
+			it("keeps the draft across a page load", async () => {
 				await w.show();
 				await w.world.shows("[data-composer] [data-message]");
 				await w.world.page.browser.type("[data-message]", "half a thought");
@@ -466,7 +466,7 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				await w.world.page.browser.wait(`document.body.textContent.includes("pasted line 11")`);
 			});
 
-			// One run: the phone's is on page stand-ins (`composer.stand-ins.test.tsx`).
+			// One run: the phone's is in a component test (`composer.component.test.tsx`).
 			it(
 				"Escape stops a run (the probe's model answers only once its run is aborted)",
 				{ skip: look.viewport.phone === true },
@@ -536,7 +536,7 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 
 			// Mario (p4.mariozechner.at): a queued follow-up could not be taken back.
 			// One run, the phone's (Edit and Cancel under the bubble, Edit's focus, the queue running on): the desktop's on
-			// page stand-ins.
+			// the component page.
 			it(
 				"the reader's own queued messages: Cancel and Edit each put one back in the composer; the rest runs",
 				{ skip: look.viewport.phone !== true },
@@ -979,7 +979,7 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				}
 			});
 
-			// One run: the phone's is on page stand-ins (`composer.stand-ins.test.tsx`).
+			// One run: the phone's is in a component test (`composer.component.test.tsx`).
 			it(
 				"Send and Enter steer, Alt+Enter queues; Send's menu sends either way, none with nothing written",
 				{ skip: look.viewport.phone === true },
@@ -1061,7 +1061,7 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				getSelection().removeAllRanges(); getSelection().addRange(end); })()`;
 
 			// Astra, round 2 recheck 2 (item 4): an edit between two refusals put the second before the first.
-			// One run: the phone's is on page stand-ins (`composer.stand-ins.test.tsx`).
+			// One run: the phone's is in a component test (`composer.component.test.tsx`).
 			it(
 				"an edit between refusals keeps them in the order sent",
 				{ skip: look.viewport.phone === true },
@@ -1076,7 +1076,7 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 
 			// Astra, round 2 recheck 3: an emoji in the first refused send lost its place (code points against UTF-16
 			// units).
-			// One run: the phone's is on page stand-ins (`composer.stand-ins.test.tsx`).
+			// One run: the phone's is in a component test (`composer.component.test.tsx`).
 			it(
 				"a refused send with an emoji keeps its place across an edit",
 				{ skip: look.viewport.phone === true },
@@ -1091,7 +1091,7 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 
 			// Opus, round 2 recheck 3: an edit of a refused send's own text makes it the person's; the next refusal goes
 			// before.
-			// One run: the phone's is on page stand-ins (`composer.stand-ins.test.tsx`).
+			// One run: the phone's is in a component test (`composer.component.test.tsx`).
 			it(
 				"an edit of a refused send makes it the person's text: the next refusal goes before it, nothing twice",
 				{ skip: look.viewport.phone === true },
@@ -1190,7 +1190,7 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				await closing(leo?.world);
 			});
 
-			// One run: the phone's is on page stand-ins (`composer.stand-ins.test.tsx`).
+			// One run: the phone's is in a component test (`composer.component.test.tsx`).
 			it(
 				"Kim, a guest with Read only, reads and has no composer",
 				{ skip: look.viewport.phone === true },
@@ -1203,7 +1203,7 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				},
 			);
 
-			// One run: the phone's is on page stand-ins (`composer.stand-ins.test.tsx`).
+			// One run: the phone's is in a component test (`composer.component.test.tsx`).
 			it("Leo, a Participant, writes and reads", { skip: look.viewport.phone === true }, async () => {
 				leo = await composerWorld(look, "participant", "Leo");
 				await leo.writer((probe) => probe.say({ text: "for Leo to read" }, context));

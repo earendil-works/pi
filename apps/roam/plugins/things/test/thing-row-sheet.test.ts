@@ -1,5 +1,5 @@
 // A thing row's sheet (its ⋯'s) on a place's Settings face (`thing-row-sheet.tsx`, target §18, §20) for an `override`
-// kind's thing from above, in a browser on the real store, at a phone's width (the desktop's on page stand-ins:
+// kind's thing from above, in a browser on the real store, at a phone's width (the desktop's in a component test:
 // `thing-row-sheet.component.test.tsx`): its note says in the kind's words what Disable here means (AGENTS.md files:
 // none read here and below; things-decisions 235); Disable here moves it to Disabled here (1), its switch stored;
 // Enable brings it back; its own Settings face has Override here and the Hide switch. Override here only where `makes`

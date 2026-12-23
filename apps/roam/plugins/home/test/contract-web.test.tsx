@@ -14,7 +14,7 @@ import { RadiusModels } from "@earendil-works/pi-roam/v1/radius";
 import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { AddIcon, SettingsIcon, useComponent } from "@earendil-works/pi-roam/v1/web";
 import { waitFor } from "@testing-library/dom";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect } from "react";
 import {
 	Act,
 	BuildingLogo,
@@ -57,9 +57,13 @@ function Flying({
 }: {
 	readonly source: HTMLElement;
 	readonly slot: Element;
-	readonly count: { n: number; receiving: number };
+	readonly count: { n: number; receiving: number; begun: number };
 }) {
 	const Fly = useComponent(MarkFlight);
+	// After the flight's own effect: a component's effects run after those of the ones in it.
+	useEffect(() => {
+		count.begun++;
+	}, [count]);
 	if (Fly === undefined) return null;
 	return (
 		<Fly
@@ -119,9 +123,11 @@ function Captioned() {
 }
 
 /** The act about Session defaults, drawn through the tokens; `onClose` its close. */
-function DefaultsAct({ onClose }: { readonly onClose: () => void }) {
+function DefaultsAct({ onClose, onListening }: { readonly onClose: () => void; readonly onListening: () => void }) {
 	const Panel = useComponent(Act);
 	const Square = useComponent(Mini);
+	// After the act's own effects, its listener's among them.
+	useEffect(onListening, []);
 	if (Panel === undefined || Square === undefined) return null;
 	const mini = (
 		<Square kind="slot">
@@ -274,8 +280,9 @@ describe("Home's page contract", () => {
 		source.style.cssText = "position: fixed; left: 700px; top: 120px; width: 32px; height: 32px";
 		slot.style.cssText = "position: fixed; left: 200px; top: 300px; width: 40px; height: 40px";
 		document.body.append(source, slot);
-		const count = { n: 0, receiving: 0 };
+		const count = { n: 0, receiving: 0, begun: 0 };
 		page.render(<Flying count={count} slot={slot} source={source} />);
+		await waitFor(() => assert.ok(count.begun > 0, "the flight begun"));
 		assert.equal(source.style.visibility, "", "the card's mark stays for the beat");
 		await waitFor(() => assert.equal(count.n, 1, "landed"));
 		await waitFor(() => assert.equal(count.receiving, 1, "the slot turned once"));
@@ -288,17 +295,16 @@ describe("Home's page contract", () => {
 	});
 
 	it("draws the act with its mini square and title, closing on Escape", async () => {
-		const closed = { count: 0 };
-		const page = await open(<DefaultsAct onClose={() => closed.count++} />);
+		let closed = 0;
+		const listening = Promise.withResolvers<void>();
+		const page = await open(<DefaultsAct onClose={() => closed++} onListening={listening.resolve} />);
 		await waitFor(() => assert.ok(document.querySelector("[data-act-panel]") !== null, "the act"));
 		assert.equal(document.querySelector("[data-act-panel] h2")?.textContent, "Session defaults");
 		assert.equal(document.querySelector("[data-act-panel] [data-mini]")?.getAttribute("data-mini"), "slot");
 		assert.equal(document.querySelector("[data-act-panel] [data-act-body]")?.textContent, "The rows");
-		// Its listener is on once the page's effects ran, some time after the act is drawn: Escape until it closes.
-		await waitFor(async () => {
-			await page.user.keyboard("{Escape}");
-			assert.ok(closed.count > 0, "closed");
-		});
+		await listening.promise;
+		await page.user.keyboard("{Escape}");
+		assert.equal(closed, 1, "closed once");
 	});
 
 	it("draws the hero's lockup on the unit it is given", async () => {

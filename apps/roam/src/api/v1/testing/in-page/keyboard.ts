@@ -51,7 +51,9 @@ export async function typeText(browser: Browser, text: string): Promise<void> {
 
 /** What `keys` presses, in order. */
 export function strokesOf(keys: string): readonly Stroke[] {
-	const parts = keys.matchAll(/([{[])\1|\{(\/?)(.[^}>/]*)(?:>(\d*)(\/?))?\}|\[(\/?)(\w+)(?:>(\d*)(\/?))?\]|([\s\S])/g);
+	const parts = keys.matchAll(
+		/([{[])\1|\{(\/?)(.[^}>/]*)(?:>(\d*)(\/?))?\}|\[(\/?)(\w+)(?:>(\d*)(\/?))?\]|([\s\S])/gu,
+	);
 	return [...parts].map(([part, twice, , name, , , , code, , , character]) => {
 		if (twice !== undefined || character !== undefined) {
 			if (character === "{" || character === "[") throw new Error(`keyboard: ${part} opens no key in ${keys}`);

@@ -87,7 +87,7 @@ async function page(
 			sendOnHost: () => () => {},
 		},
 		"../api/v1/shared/report-sink.ts": { setReportSink: () => {} },
-		// No Chord host here to hold OffPlugins; quiet-reports.test.tsx covers that subscription.
+		// No Chord host here to hold OffPlugins; quiet-reports.test.ts covers that subscription.
 		"./quiet-reports.ts": {
 			QuietReports: class {
 				started() {}

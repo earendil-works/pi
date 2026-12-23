@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "roam-test-hook-contracts",
+	"version": "0.0.0",
+	"title": "Hook contracts",
+	"description": "A test plugin of Pi Roam's suite: hook contracts."
+}

@@ -396,11 +396,16 @@ const MUTATIONS: readonly Mutation[] = [
 		tests: [`${S}/test/status.test.ts`],
 	},
 	{
-		rule: "target §20: unread comes before working (ERNDL-1276)",
+		rule: "target §20: working comes before unread (ERNDL-1276)",
 		file: `${S}/status.ts`,
-		find: "const read = row.marks[ReadAt.name];",
-		replace: 'if (row.attention === "working") return "working";\n\tconst read = row.marks[ReadAt.name];',
+		find: 'if (row.attention === "working") return "working";',
+		replace: `if (row.attention === "working") {
+ const read = row.marks[ReadAt.name];
+ const answered = row.summary?.answeredAt;
+ return typeof read === "number" && typeof answered === "number" && read < answered ? "unread" : "working";
+}`,
 		tests: [`${S}/test/status.test.ts`],
+		fails: "working, read at 900",
 	},
 	{
 		rule: "target §20: the sessions plugin serves its read mark (ERNDL-1276)",
@@ -453,7 +458,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${S}/follow-folder.ts`,
 		find: 'if (withTicks(ref, "configure") === undefined) return undefined;',
 		replace: "",
-		tests: [`${S}/test/follow-folder.test.ts`],
+		tests: [`${S}/test/follow-folder.component.test.tsx`],
 		fails: "no folder offered without Configure",
 	},
 	{
@@ -477,7 +482,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${S}/follow-folder.ts`,
 		find: "return [own, main?.location ?? own];",
 		replace: "return [own, own];",
-		tests: [`${S}/test/follow-folder.stand-ins.test.tsx`],
+		tests: [`${S}/test/follow-folder.component.test.tsx`],
 		fails: "the folder is offered when the main conversation works elsewhere",
 	},
 	{
@@ -485,7 +490,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${S}/follow-folder.ts`,
 		find: "if (now === undefined || now.every((at) => at !== null && sameLocation(at, location))) return undefined;",
 		replace: "if (now === undefined) return undefined;",
-		tests: [`${S}/test/follow-folder.stand-ins.test.tsx`],
+		tests: [`${S}/test/follow-folder.component.test.tsx`],
 		fails: "nothing offered: the session and its main conversation work there",
 	},
 	{

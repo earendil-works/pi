@@ -14,6 +14,7 @@ import {
 	type Implementation,
 	type JsonObject,
 	ResetEntry,
+	SystemEntry,
 	ToolResultEntry,
 	UserEntry,
 } from "@earendil-works/pi-roam/v1";
@@ -68,6 +69,7 @@ export function probeWrites(durable: (context: Context) => Promise<Harness>, now
 			}, context);
 			return null;
 		},
+		revealWindow: async (_args, ctx) => revealWindow(await durable(ctx), ctx),
 		markers: async ({ entries }, ctx) =>
 			(await durable(ctx)).commit(async (tx) => {
 				const ids = [];
@@ -235,8 +237,7 @@ export function probeWrites(durable: (context: Context) => Promise<Harness>, now
 		},
 		queue: async ({ text, from }, ctx) => {
 			const root = await (await durable(ctx)).root(ctx);
-			await root.submit({ ...inputDraft(from, text, []), whenBusy: "followUp" }, ctx);
-			return null;
+			return (await root.submit({ ...inputDraft(from, text, []), whenBusy: "followUp" }, ctx)).id;
 		},
 		compaction: async ({ step, task }, ctx) => {
 			await (await durable(ctx)).commit(async (tx) => {
@@ -480,4 +481,37 @@ function requestEntries() {
 	const content = 'Question status update (JSON): {"serverOnly": "never display"}';
 	const status = { kind: "pi.things.request-status", data: { request: reference.request, status: "resolved" } };
 	return { reference, ask, reply, content, status };
+}
+
+/** A message, a note, a purged request, and two gaps of system entries around another message before the live tail. */
+async function revealWindow(harness: Harness, ctx: Context) {
+	const root = await harness.root(ctx);
+	const [first, second] = await harness.commit(async (tx) => {
+		const first = await tx.appendEntry(AssistantEntry, MAIN, { model: [answer("The outgoing answer.", 1)] });
+		const second = await tx.appendEntry(AssistantEntry, MAIN, {
+			model: [answer("The destination note.", Date.now(), [{ id: "step-1", name: "read", arguments: {} }])],
+		});
+		return [first.id, second.id] as const;
+	}, ctx);
+	await root.submit(
+		{
+			type: "write",
+			entry: { kind: "pi.things.request", data: { request: "purged-request", toolCall: "earlier-call" } },
+		},
+		ctx,
+	);
+	const ask = (await root.entries({ order: "descending" }, 1, undefined, ctx)).items[0]!.id;
+	return harness.commit(async (tx) => {
+		const blank = async (timestamp: number) =>
+			(await tx.appendEntry(SystemEntry, MAIN, { model: [{ role: "system", content: "", timestamp }] })).id;
+		await blank(3);
+		const invisible = await blank(4);
+		for (let i = 5; i < 250; i++) await blank(i);
+		const middle = await tx.appendEntry(AssistantEntry, MAIN, {
+			model: [answer("A committed message midway through the gap.", 250)],
+		});
+		for (let i = 251; i < 510; i++) await blank(i);
+		const tail = await tx.appendEntry(AssistantEntry, MAIN, { model: [answer("The live tail.", 1_000_000_000_000)] });
+		return { first, second, ask, invisible, middle: middle.id, tail: tail.id };
+	}, ctx);
 }

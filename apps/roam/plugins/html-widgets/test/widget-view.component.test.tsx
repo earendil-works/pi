@@ -25,6 +25,7 @@ import { WIDGET_READ, WidgetScreen } from "../widget-view.tsx";
 const HTML = `<!doctype html><html><body><p>Chart</p><script>
 addEventListener("message", ({ data }) => {
 	if (data.say) parent.postMessage(data.say, "*");
+	else if (data.echo) parent.postMessage({ heard: { echo: data.echo, state: pi.state.value !== undefined } }, "*");
 	else if (data.reload) location.reload();
 	else if (data.draw) setTimeout(() => drawChart());
 	else parent.postMessage({ heard: data }, "*");
@@ -36,7 +37,9 @@ type Heard = {
 	readonly kind?: string;
 	readonly id?: string;
 	readonly revision?: number;
+	/** The answer to an echo: all posted before it was heard; whether its `pi.state` has a value. */
 	readonly echo?: number;
+	readonly state?: boolean;
 	readonly from: MessageEventSource | null;
 };
 let heard: Heard[] = [];
@@ -105,38 +108,43 @@ function frameState() {
 	};
 }
 
-/** The frame of `version`, once its bridge listens and the view gave it the state. */
+/** The frame of `version`, once its widget listens and the view gave it the state. */
 async function framed(version: number): Promise<Window> {
 	const frame = (await present(`iframe[data-html-widgets-frame="${version}"]`)) as HTMLIFrameElement;
 	const inside = frame.contentWindow!;
-	await waitFor(() =>
-		assert.ok(
-			from(inside).some(({ kind }) => kind === "state"),
-			"the state once it listens",
-		),
-	);
+	// The state may come before the widget's own script listens: asked of its `pi.state`, until it answers.
+	await waitFor(async () => assert.ok((await echoed(inside)).state, "the state once it listens"));
 	return inside;
 }
 
-/** What frame `inside` heard. */
-const from = (inside: Window) => heard.filter((message) => message.from === inside);
+/** `inside`'s answer to an echo: everything posted into it before was heard. */
+let echoes = 0;
+async function echoed(inside: Window): Promise<Heard> {
+	const echo = ++echoes;
+	const answer = () => heard.find((message) => message.from === inside && message.echo === echo);
+	await waitFor(() => {
+		// A window still loading hears nothing: asked again.
+		if (answer() === undefined) inside.postMessage({ echo }, "*");
+		assert.ok(answer() !== undefined, "an echo");
+	});
+	return answer()!;
+}
 
 /** Has the widget in `inside` post `message` on the bridge's channel to the view. */
 const says = (inside: Window, message: Record<string, unknown>) =>
 	inside.postMessage({ say: { channel: BRIDGE_CHANNEL, ...message } }, "*");
 
-/** The changes answered and the states `inside` heard of from now on, in order, as `shown` once all posted so far came. */
+/** The changes answered, each with the revision that holds it, and the states `inside` heard of from now on, in order, as `shown` once all posted so far came. */
 function watching(inside: Window) {
 	const after = heard.length;
-	let echo = 0;
 	return async () => {
-		const mine = ++echo;
-		inside.postMessage({ echo: mine }, "*");
-		const since = () => heard.slice(after).filter((message) => message.from === inside);
-		await waitFor(() => assert.ok(since().some((message) => message.echo === mine)));
-		return since().flatMap(({ kind, id, revision }) =>
-			kind === "changed" ? [`changed ${id}`] : kind === "state" ? [`state ${revision}`] : [],
-		);
+		await echoed(inside);
+		return heard
+			.slice(after)
+			.filter((message) => message.from === inside)
+			.flatMap(({ kind, id, revision }) =>
+				kind === "changed" ? [`changed ${id} in ${revision}`] : kind === "state" ? [`state ${revision}`] : [],
+			);
 	};
 }
 
@@ -235,6 +243,8 @@ describe("the widget view's frame", () => {
 		show(page, widget, "newest");
 		await waitFor(() => assert.equal(calls(page, "report").length, 1));
 		assert.deepEqual(calls(page, "report"), [{ version: 1, errors: [{ kind: "uncaught", text: hit[0] }] }]);
+		// Its answer, before the page goes.
+		await page.loaded();
 	});
 });
 
@@ -253,7 +263,7 @@ describe("the widget's state in its frame", () => {
 		change.release();
 		await took(1);
 		await page.loaded();
-		assert.deepEqual(await shown(), ["changed 1", "state 1"]);
+		assert.deepEqual(await shown(), ["changed 1 in 1", "state 1"]);
 	});
 });
 
@@ -281,7 +291,7 @@ describe("the widget's state while its frame keeps changing", () => {
 		one.release();
 		await took(2);
 		await waitFor(async () =>
-			assert.deepEqual(await shown(), ["changed 1", "state 1"], "change 2 still out: the value goes"),
+			assert.deepEqual(await shown(), ["changed 1 in 2", "state 1"], "change 2 still out: the value goes"),
 		);
 		// Another value (revision 3) comes while change 2 is out, then change 3 goes out: it waits for change 2 alone.
 		assert.equal(await theirs(page, widget, 2), 3);
@@ -289,11 +299,20 @@ describe("the widget's state while its frame keeps changing", () => {
 		const three = await changing(3);
 		two.release();
 		await took(4);
-		await waitFor(async () => assert.deepEqual(await shown(), ["changed 1", "state 1", "changed 2", "state 3"]));
+		await waitFor(async () =>
+			assert.deepEqual(await shown(), ["changed 1 in 2", "state 1", "changed 2 in 4", "state 3"]),
+		);
 		three.release();
 		await took(5);
 		await waitFor(async () =>
-			assert.deepEqual(await shown(), ["changed 1", "state 1", "changed 2", "state 3", "changed 3", "state 5"]),
+			assert.deepEqual(await shown(), [
+				"changed 1 in 2",
+				"state 1",
+				"changed 2 in 4",
+				"state 3",
+				"changed 3 in 5",
+				"state 5",
+			]),
 		);
 	});
 });
@@ -349,22 +368,33 @@ describe("a frame's live value across frames", () => {
 	// Astra, review round 3 recheck: the kept value outlived its frame, and version 2's new frame sent version 1's cursor.
 	it("is the frame's own: a frame loaded for another version sends none of the one before", async () => {
 		const { page, widget } = await opened();
-		/** The versions of the frames whose `method` the page called, in order. */
+		/** The page's calls of `method` on its open frames, each its frame and its version. */
 		const frames = (method: string) =>
 			page.calls.log
 				.filter((call) => call.contract === WidgetFrame.name && call.method === method)
-				.map(({ params }) => (params as { readonly frame: string; readonly version: number }).version);
+				.map(({ params, args }) => {
+					const { frame, version } = params as { readonly frame: string; readonly version: number };
+					return { frame, version, args: args[0] };
+				});
 		show(page, widget, 1);
 		const inside = await framed(1);
-		await waitFor(() => assert.ok(frames("seen").includes(1), "version 1's frame reported"));
+		await waitFor(() => assert.ok(frames("seen").length > 0, "version 1's frame reported"));
+		const [first] = frames("seen");
+		assert.equal(first!.version, 1);
 		says(inside, { kind: "presence-set", json: '{"cursor":1}' });
-		await waitFor(() => assert.deepEqual(frames("present"), [1]));
-		assert.deepEqual(calls(page, "present"), [{ json: '{"cursor":1}' }]);
+		const sent = [{ frame: first!.frame, version: 1, args: { json: '{"cursor":1}' } }];
+		await waitFor(() => assert.equal(frames("present").length, 1));
+		assert.deepEqual(frames("present"), sent);
 		show(page, widget, "newest");
 		await framed(2);
-		await waitFor(() => assert.ok(frames("seen").includes(2), "version 2's frame reported"));
+		await waitFor(() =>
+			assert.ok(
+				frames("seen").some(({ frame, version }) => frame !== first!.frame && version === 2),
+				"version 2's frame reported",
+			),
+		);
 		await page.loaded();
-		assert.deepEqual(frames("present"), [1], "version 2's frame sent no value of version 1's");
+		assert.deepEqual(frames("present"), sent, "version 2's frame sent no value of version 1's");
 	});
 });
 

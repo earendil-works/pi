@@ -423,7 +423,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/api/v1/web/route.ts",
 		find: 'page.addEventListener("pointerdown", pressed, true);',
 		replace: "",
-		tests: ["plugins/transcript/test/composer.stand-ins.test.tsx"],
+		tests: ["plugins/transcript/test/composer.component.test.tsx"],
 		fails: "the focus stayed where the reader moved it",
 	},
 	{
@@ -463,7 +463,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/api/v1/web/route.ts",
 		find: 'return url === here && keyOf(state) !== "" ? undefined : { url, state: keyed(state) };',
 		replace: "return { url, state: keyed(state) };",
-		tests: ["test/page-stand-ins.test.tsx"],
+		tests: ["test/page-moves.test.tsx"],
 		fails: "the correction written once",
 	},
 	{
@@ -471,7 +471,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/api/v1/web/sheet.ts",
 		find: "\t\tsheets.keep(owner);\n",
 		replace: "",
-		tests: ["test/page-stand-ins.test.tsx"],
+		tests: ["test/page-moves.test.tsx"],
 		fails: "the replay ended nothing",
 	},
 	{
@@ -479,7 +479,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/api/v1/web/sheet.ts",
 		find: "\t\t\tif (live.current) sheets.leave(owner);\n\t\t\telse sheets.release(owner);",
 		replace: "\t\t\tsheets.release(owner);",
-		tests: ["test/page-stand-ins.test.tsx"],
+		tests: ["test/page-moves.test.tsx"],
 		fails: "the replay ended nothing",
 	},
 	{
@@ -3621,9 +3621,8 @@ const MUTATIONS: readonly Mutation[] = [
 		file: "src/web/quiet-reports.ts",
 		find: "else if (!aboutExcluded(error.error, this.#names)) this.#report(error);",
 		replace: "else this.#report(error);",
-		tests: ["test/quiet-reports.test.tsx"],
-		// The held report reaches the page: the case's wait for the names' judgement never ends (it prints the wait).
-		fails: 'assert.deepEqual(reported, ["update_failed", "registry_undeclared acme.polls.cards"])',
+		tests: ["test/quiet-reports.test.ts"],
+		fails: "the plugin's turned off dropped as the names came",
 	},
 	{
 		rule: "ERNDL-1842: printing a failure never throws, whatever was thrown",

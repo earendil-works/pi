@@ -5,14 +5,11 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
 import type { EpochMs } from "@earendil-works/pi-roam/v1";
-import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { waitFor } from "@testing-library/dom";
 import type { TerminalId } from "../contract.ts";
 import type { TerminalScreen } from "../own.ts";
 import { PaneScreensProvider, useTitles } from "../pane-screens.ts";
-
-const _pi = ids.workspace("pi");
 
 /** Terminal `terminal`'s screen with title `title`. */
 const screen = (terminal: string, title: string, output = 2000): TerminalScreen => ({
