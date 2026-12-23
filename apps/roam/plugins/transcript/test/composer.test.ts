@@ -76,6 +76,11 @@ async function composerWorld(look: (typeof LOOKS)[number], role: "participant" |
 		name,
 	});
 	await world.recordFrames();
+	return composerSession(world);
+}
+
+/** A session of its own for a case that checks the whole history or changes Configure or the model. */
+async function composerSession(world: PageWorld) {
 	const session = sessionOf(
 		await world.store((store, ctx) =>
 			store.makeWorkspace(
@@ -344,7 +349,8 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 			after(() => closing(w?.world));
 
 			it("Enter sends and empties the field; Shift+Enter adds a line; an input method's Enter never sends", async () => {
-				await w.show();
+				const own = await composerSession(w.world);
+				await own.show();
 				await w.world.shows("[data-composer] [data-message]");
 				await w.world.page.browser.type("[data-message]", "hello agent");
 				await w.world.page.browser.enter();
@@ -365,7 +371,7 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				);
 				assert.equal((await field(w.world)).trim(), "");
 				// A sent message lives only in the page: a page load never brings it back as a draft.
-				await w.reload();
+				await own.reload();
 				await w.world.shows("[data-composer] [data-message]");
 				assert.equal((await field(w.world)).trim(), "", "a sent message came back after a page load");
 				await w.world.page.browser.type("[data-message]", "first line");
@@ -703,35 +709,39 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 			});
 
 			it("the picker sets the main conversation's model for a holder of Configure; a refused pick says why", async () => {
+				const own = await composerSession(w.world);
 				const provider = await testModelProvider(
 					w.world.page.server,
 					{ workspace: w.world.team, by: w.world.page.as as Person },
 					context,
 				);
-				await w.show();
-				// Without Configure the picker shows the choice as plain text.
-				await w.world.shows('[data-composer-footer] [data-providers-picker="read"]');
-				await checkLocation(w.world, "[data-sessions-where]");
-				await w.configure();
-				await w.world.page.browser.wait(
-					`document.querySelector("[data-composer-footer] [data-providers-model-trigger]") !== null`,
-				);
-				await w.world.page.browser.click("[data-composer-footer] [data-providers-model-trigger]");
-				await w.world.page.browser.click('[data-providers-models] [data-providers-model="faux-1"]');
-				await w.world.page.browser.wait(
-					`document.querySelector("[data-composer-footer] [data-providers-model-trigger]")?.textContent.includes("faux-1")`,
-				);
-				await modelBecomes(w.world, w.session, { provider, model: ids.model("faux-1"), thinking: "medium" });
-				// Held on the wire until the provider is gone: the server refuses a model no longer offered; the pick
-				// showed at once, and the previous choice comes back with a notice above the field.
-				await gateFrames(w.world.page, '"faux-thinking"');
-				await w.world.page.browser.click("[data-composer-footer] [data-providers-model-trigger]");
-				await w.world.page.browser.click('[data-providers-models] [data-providers-model="faux-thinking"]');
-				await w.world.page.browser.wait(
-					`document.querySelector("[data-composer-footer] [data-providers-model-trigger]")?.textContent.includes("faux-thinking")`,
-				);
-				await gatedFrames(w.world.page);
-				await w.world.store((store, ctx) => store.remove({ workspace: w.world.team, thing: provider }, ctx));
+				try {
+					await own.show();
+					// Without Configure the picker shows the choice as plain text.
+					await w.world.shows('[data-composer-footer] [data-providers-picker="read"]');
+					await checkLocation(w.world, "[data-sessions-where]");
+					await own.configure();
+					await w.world.page.browser.wait(
+						`document.querySelector("[data-composer-footer] [data-providers-model-trigger]") !== null`,
+					);
+					await w.world.page.browser.click("[data-composer-footer] [data-providers-model-trigger]");
+					await w.world.page.browser.click('[data-providers-models] [data-providers-model="faux-1"]');
+					await w.world.page.browser.wait(
+						`document.querySelector("[data-composer-footer] [data-providers-model-trigger]")?.textContent.includes("faux-1")`,
+					);
+					await modelBecomes(w.world, own.session, { provider, model: ids.model("faux-1"), thinking: "medium" });
+					// Held on the wire until the provider is gone: the server refuses a model no longer offered; the pick
+					// showed at once, and the previous choice comes back with a notice above the field.
+					await gateFrames(w.world.page, '"faux-thinking"');
+					await w.world.page.browser.click("[data-composer-footer] [data-providers-model-trigger]");
+					await w.world.page.browser.click('[data-providers-models] [data-providers-model="faux-thinking"]');
+					await w.world.page.browser.wait(
+						`document.querySelector("[data-composer-footer] [data-providers-model-trigger]")?.textContent.includes("faux-thinking")`,
+					);
+					await gatedFrames(w.world.page);
+				} finally {
+					await w.world.store((store, ctx) => store.remove({ workspace: w.world.team, thing: provider }, ctx));
+				}
 				await releaseFrames(w.world.page);
 				await w.world.shows('[data-composer] [data-notice="negative"]');
 				assert.match(await w.world.page.browser.text('[data-composer] [data-notice="negative"]'), /faux-thinking/);
@@ -739,7 +749,7 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 				await w.world.page.browser.wait(
 					`document.querySelector("[data-composer-footer]")?.textContent.includes("faux-1") && !document.querySelector("[data-composer-footer]").textContent.includes("faux-thinking")`,
 				);
-				assert.deepEqual(await mainModel(w.world, w.session), {
+				assert.deepEqual(await mainModel(w.world, own.session), {
 					provider,
 					model: ids.model("faux-1"),
 					thinking: "medium",
@@ -747,19 +757,20 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 			});
 
 			it("no model to answer is said above the field: none offered here, none chosen, or the choice no longer offered", async () => {
+				const own = await composerSession(w.world);
 				const b = w.world.page.browser;
 				const state = "[data-composer] [data-composer-state]";
 				/** Sets the main conversation's own choice, as the session's agents choose it. */
 				const choose = (model: ModelChoice | null) =>
 					asAgents(
 						w.world.page.server.host,
-						w.session,
+						own.session,
 						(agent, ctx) => agent.setModel!({ conversation: ROOT_CONVERSATION, model }, ctx),
 						context,
 					);
-				await w.configure();
+				await own.configure();
 				await choose(null);
-				await w.show();
+				await own.show();
 				// No provider offers a model and nothing is chosen: a warning without a × above the field, and the
 				// footer's picker asks to choose one (its list the way to add a model provider).
 				await w.world.shows(state);
@@ -806,17 +817,18 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 			// Choose model opens the picker from code, where Base UI has no press to tell it a tap opened it: on a phone the
 			// search took the focus and raised the keyboard again over the list.
 			it("Choose model opens the footer's list: its search focused on a desktop; on a phone the keyboard goes down and the list's search stays unfocused", async () => {
+				const own = await composerSession(w.world);
 				const b = w.world.page.browser;
 				const state = "[data-composer] [data-composer-state]";
 				const list = "[data-providers-models]";
-				await w.configure();
+				await own.configure();
 				await asAgents(
 					w.world.page.server.host,
-					w.session,
+					own.session,
 					(agent, ctx) => agent.setModel!({ conversation: ROOT_CONVERSATION, model: null }, ctx),
 					context,
 				);
-				await w.show();
+				await own.show();
 				const provider = await testModelProvider(
 					w.world.page.server,
 					{ workspace: w.world.team, by: w.world.page.as },
@@ -858,19 +870,20 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 			// ERNDL-1545 round 1, Astra must 2: picking the chosen model again wrote it again, and a refusal named a
 			// thinking level.
 			it("the model shown, picked again, sends nothing", async () => {
+				const own = await composerSession(w.world);
 				const provider = await testModelProvider(
 					w.world.page.server,
 					{ workspace: w.world.team, by: w.world.page.as as Person },
 					context,
 				);
-				await w.configure();
-				await w.show();
+				await own.configure();
+				await own.show();
 				const b = w.world.page.browser;
 				const trigger = "[data-composer-footer] [data-providers-model-trigger]";
 				try {
 					await b.click(trigger);
 					await b.click('[data-providers-models] [data-providers-model="faux-thinking"]');
-					await modelBecomes(w.world, w.session, {
+					await modelBecomes(w.world, own.session, {
 						provider,
 						model: ids.model("faux-thinking"),
 						thinking: "medium",
@@ -892,7 +905,7 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 						"the reselected model sent no write before the level's",
 					);
 					await releaseFrames(w.world.page);
-					await modelBecomes(w.world, w.session, {
+					await modelBecomes(w.world, own.session, {
 						provider,
 						model: ids.model("faux-thinking"),
 						thinking: "high",
@@ -904,13 +917,14 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 			});
 
 			it("the footer's model shows its provider in brackets; a narrow composer leaves it out, shortens the level and cuts the name before the level", async () => {
+				const own = await composerSession(w.world);
 				const provider = await testModelProvider(
 					w.world.page.server,
 					{ workspace: w.world.team, by: w.world.page.as },
 					context,
 				);
-				await w.configure();
-				await w.show();
+				await own.configure();
+				await own.show();
 				const b = w.world.page.browser;
 				const trigger = "[data-composer-footer] [data-providers-model-trigger]";
 				const level = "[data-composer-footer] [data-providers-thinking]";
@@ -923,8 +937,7 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 					// The text as drawn: a provider left out by the stylesheet is not in it.
 					const label = await b.evaluate<string>(`document.querySelector(${JSON.stringify(trigger)}).innerText`);
 					assert.equal(label.includes("("), !look.viewport.phone, `the footer's model reads "${label}"`);
-					// A narrow composer shortens the thinking level; its list keeps the full names. Picked here: an earlier
-					// case may have left the model at another level.
+					// A narrow composer shortens the thinking level; its list keeps the full names.
 					await b.click(level);
 					await b.click('[data-providers-levels] [data-providers-level="medium"]');
 					await b.wait(`document.querySelector(${JSON.stringify(levelText)}).innerText.startsWith("med")`);
@@ -1111,13 +1124,14 @@ describe("the composer", { skip: BROWSER_SKIP }, () => {
 
 			// Astra, round 2 (must 6): an open model list stayed open over the entry Back landed on.
 			it("an open model list closes when the page goes Back; a pick gives the focus back to the text", async () => {
+				const own = await composerSession(w.world);
 				const provider = await testModelProvider(
 					w.world.page.server,
 					{ workspace: w.world.team, by: w.world.page.as as Person },
 					context,
 				);
-				await w.configure();
-				await w.show();
+				await own.configure();
+				await own.show();
 				const b = w.world.page.browser;
 				await b.wait(`document.querySelector("[data-composer-footer] [data-providers-model-trigger]") !== null`);
 				try {
