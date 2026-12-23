@@ -9,6 +9,11 @@ import type { TestServerOptions } from "../test-server.ts";
 export type ComponentServer = {
 	/** What the server starts with (`testServer`'s options): a supervisor, recorded bases, a shared plugin root. */
 	readonly options?: Omit<TestServerOptions, "facets" | "admin" | "dataDir">;
+	/**
+	 * The device policy it starts under, each file's content by its name (`pi.json`): what counts only at a start. One a
+	 * case writes while it runs is `policyFolder`'s.
+	 */
+	readonly policy?: Readonly<Record<string, object>>;
 	/** The environment while it runs: what a plugin reads as it starts, such as a service's address. */
 	readonly env?: Readonly<Record<string, string>>;
 	/** Puts back what a case did to it, so that the server serves the next case too; without it each case has its own. */
@@ -17,7 +22,7 @@ export type ComponentServer = {
 	close?(): Promise<void> | void;
 };
 
-/** A server's setup under way: its options, and its environment set until `close`. */
+/** A server's setup under way: its options and policy, and its environment set until `close`. */
 export type Setup = Omit<ComponentServer, "env" | "close"> & { close(): Promise<void> };
 
 /** The setup of the module at `path` (from the working directory) for one server; none without one. */
