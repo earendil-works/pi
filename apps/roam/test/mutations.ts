@@ -3622,8 +3622,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "else if (!aboutExcluded(error.error, this.#names)) this.#report(error);",
 		replace: "else this.#report(error);",
 		tests: ["test/quiet-reports.test.ts"],
-		// The held report reaches the page: the case's wait for the names' judgement never ends (it prints the wait).
-		fails: 'assert.deepEqual(reported, ["update_failed", "registry_undeclared acme.polls.cards"])',
+		fails: "the plugin's turned off dropped as the names came",
 	},
 	{
 		rule: "ERNDL-1842: printing a failure never throws, whatever was thrown",

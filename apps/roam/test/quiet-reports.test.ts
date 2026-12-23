@@ -100,7 +100,11 @@ describe("the page's reports about plugins turned off", () => {
 		quiet.error({ kind: "update_failed", error: new Error("x") });
 		assert.deepEqual(reported, ["update_failed"], "every other report at once, the two held");
 		quiet.started(host);
-		await reports(reported, ["update_failed", "registry_undeclared acme.polls.cards"]);
+		await reports(
+			reported,
+			["update_failed", "registry_undeclared acme.polls.cards"],
+			"the plugin's turned off dropped as the names came",
+		);
 		quiet.error(undeclared("acme.board"));
 		quiet.error(unbound("acme.board.Card"));
 		quiet.error(unbound("acme.polls.Vote"));
