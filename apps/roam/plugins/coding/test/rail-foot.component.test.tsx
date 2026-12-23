@@ -5,7 +5,7 @@
 // push, from an open sheet (the phone's drawer) a replace of the sheet's entry, pressed while open, closing on the next
 // press; none for a reader inert at Pi; the things switch before ⚙, turning none, content, all, named by what a press
 // does, its press the switch's one call and no history step. In the whole app and redesigned:
-// `rail-foot.stand-ins.test.tsx`; the phone's real drawer: `rail-foot.test.ts`; the real collapse control:
+// `rail-foot-app.test.tsx`; the phone's real drawer: `rail-foot.test.ts`; the real collapse control:
 // `app-frame.stand-ins.test.tsx`.
 
 import assert from "node:assert/strict";
