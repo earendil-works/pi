@@ -78,6 +78,11 @@ file except for slow cases and grouped stand-ins. What it does:
   The change is `--range <a..b>`, else the merge base with origin/main to the working tree; the run prints which
   browser files it picked and why. A plugin's page also shows other plugins' code that no import names (the chrome,
   a kind's row in another app), so every landing is followed by one run of every file, browser files included.
+- **Another order** (`--shuffle <seed>`): every file's suites and cases run in an order made from the seed (the same
+  seed, the same order): it shows a case that counts on one before it, and state a case leaves for the next that only
+  the server's memory has ("Page tests keep their server"). A run that fails is repeated with its seed; with
+  `PI_ROAM_KEPT_SERVERS=off` beside it, every page case has a server of its own: red with kept servers, green without is
+  a leak.
 - **Files in parts:** a file of many long cases alike (a case per built-in plugin, `test/hot-swap-alone.test.ts`) says
   `// roam-test: parts <n>` in a line of its own and makes its cases of `inThisPart(items)` (`test/test-part.ts`): it runs
   as n jobs, side by side or on other shards. No single file may be a run's floor: split one that takes over about two
@@ -199,7 +204,7 @@ in [base.md](https://github.com/earendil-works/pi/blob/main/apps/roam/docs/base.
 | end to end | `testServer({ plugins, admin?, sharedRoot?, recording? }, ctx)` (`recording: "recorded"`: the server's telemetry in memory, a metric's sum read with `count(name)`, as `plugins/backup/test/e2e.test.ts` counts the catch-up's walks; none by default; `admin: { folder }`: a device policy folder of the test's own, trusted as the test's user's; none by default, the machine's `/etc/pi` never read; `sharedRoot`: a shared plugin root of the test's own, in one stack after the Pi's own `userRoot` as `pi-roam server` lays out the two owner roots, so a name both hold loads from the Pi's own: `plugins/docs/test/server.test.ts`); for a kind, `kindE2E(edited, ctx, plugins?, options?)` (`test/things/kind-e2e.ts`) | the real server in-process, real workers, `apply`, `restart`, `client`, `token`; This device's home (`home`) in the server's own temporary root; the server puts uploads and sessions' scratch folders under that home, ignoring the Windows profile's `LOCALAPPDATA` | `/v1/testing`; `kindE2E` built-in |
 | a kind implementing an interface | its contract's case set from `/v1/testing`, called with a setup: `machineConnectorCases(name, setup)` (a machine kind's connector, `Machine`), `modelProviderCases` (`ModelProvider`; `request` for a provider whose auth is per model), `vaultBackendCases` (a vault's key custody, `Vault`) | the cases every implementation must pass, as `describe`/`it` | `/v1/testing`; models `plugins/environments/test/machine-kit.test.ts`, `plugins/providers/test/model-provider-kit.test.ts`, `plugins/secrets/test/vault-kit.test.ts` |
 | the page, stand-ins | `pageStandIns({ tree, people, groups, selections, serve, kinds, workspaceKinds, filePolicy, publicBase, publicHost, builtIns, facets, components, address, viewport, sizes }, ctx)` (`*.test.tsx`) | the plugin's own components and every `/v1/web` hook in jsdom, on a real page host linked in memory to a stand-in server the test seeds and changes live: milliseconds a case ("The page, stand-ins" below) | `/v1/testing/page` |
-| the page | `openPage({ plugins, as, viewport, colorScheme }, ctx)` | a `testServer` plus headless Chromium, signed in through the real sign-in | `/v1/testing` |
+| the page | `openPage({ plugins, as, viewport, colorScheme }, ctx)` | a `testServer` plus headless Chromium, signed in through the real sign-in; both serve the file's next page test too, proved clean ("Page tests keep their server") | `/v1/testing` |
 
 Never pass a built-in's folder in `plugins` too: discovery refuses it as a duplicate
 (Chord's `src/node/plugins/discover.ts`).
@@ -303,7 +308,8 @@ plugin's contract.
 
 1. **One case per rule, named after the rule.** The file header lists what it pins; one `describe` per
    mechanism; each case sets up what is its own in `beforeEach`, never in an earlier case. **One server per file**
-   when no case changes what the others share. The header says why sharing is safe ([Fast tests](#fast-tests)).
+   when no case changes what the others share. The header says why sharing is safe ([Fast tests](#fast-tests)). A page
+   test's cases share theirs without a word (`openPage`, "Page tests keep their server").
 2. **Wait on the effect.** Use `until` for a change made elsewhere, `eventually` only for what no watchable shows. No
    sleeps, no frame counts. The config reader's file system calls go through `ConfigIo` (`src/config/walk.ts`): a test
    gates a read or flips a file between a walk and a read there, and drives a publisher's settle with mocked timers
@@ -412,10 +418,6 @@ builds cached. With just the built-ins a case needs, a start can take 65 ms.
   const e = await kindE2E(["radius"], context, [], { leaveOut, bases: "installed" });
   ```
 
-- **A page's server records no bases:** `openPage` starts its server with `bases: "installed"`: an owner's page holds
-  `ControlPlugins`, which on a server recording its bases scans the server's and the worker's whole source graphs (about
-  10 CPU-seconds per case, in the background). A case about an edited base file ("Restart needed") passes `bases:
-  "recorded"`.
 - **Plugin-only apply:** `testServer` and `kindE2E` default to `bases: "installed"`. They skip recording and
   comparing base files; watching plugins, builds and rollout still run. A restart keeps the choice. For a base
   comparison or "restart needed", pass `bases: "recorded"` in a checkout (`test/server.test.ts`). Without it,
@@ -432,6 +434,50 @@ builds cached. With just the built-ins a case needs, a start can take 65 ms.
   the machine the second pass makes and check it came no sooner. For a process use a test entry, not an environment
   switch: `test/quick-supervisor.ts` passes `supervise` 5 ms to count five retries. `test/command.test.ts` checks the
   real waits separately ("waits 1 s before starting a crashed server again, then 2 s after the next crash (slow)").
+
+### Page tests keep their server
+
+`openPage` (and every world on it: `pageWorld`, `codingWorld`, `paging`, `onPages`) takes a server and a browser context
+the case before used when that one loaded the same plugins, instead of starting both. A test does nothing for it: open
+the page in each case, make the case's own data, close it, as if the server were new. An own server and context cost
+about 5 CPU-seconds a case (its start, its page's scripts loaded and compiled for the first time), a kept one about 1
+(`plugins/commands/test/menu.test.ts`, 18 cases: 151 CPU-seconds, then 60).
+
+```ts
+let page: OpenedPage | undefined;
+afterEach(async () => {
+	await page?.close(context); // the page closes; the server is kept, what the case made is taken back
+	page = undefined;
+});
+it("…", async () => {
+	page = await openPage({ plugins: [], as: owner, viewport: PHONE }, context);
+```
+
+What a case may count on (`src/api/v1/testing/kept-servers.ts`, `test/kept-servers.test.ts`):
+
+- **The server is as it was right after its start.** What the case made is removed as production removes it
+  (workspaces, sessions with their workers, things, people, groups, links, roles, marks, sign-ins, clients), Pi's line
+  and the default app are set back, This device's home is emptied (`take-back.ts`). Then it is proved: every row of every
+  table equals a copy of the databases taken after the start (`server-rows.ts`), no session's worker runs, no file is
+  new or changed, no failure was reported, no plugin changed. One difference, and the server closes and the next case
+  starts one.
+- **The page is a new one**: a target of its own (no script added earlier, no emulation, no history, a log of its own) in
+  a context with no storage, cookie, database, cache, service worker or permission. Only Chromium's HTTP cache and
+  compiled code stay. A case that opened a second tab or showed another origin leaves no context to the next.
+- **A server serves no other case** after an apply, a restart, a stop, a token given out (`server.token`) or a failed
+  case; nor with plugins of the case's own (a copy, a folder outside the checkout). Nothing to declare.
+- **What only the server's memory has is not seen.** A test plugin whose `server.ts` keeps what a case did in memory
+  says so in a line after its head comment: `// roam-test: keeps state (<what>)`, and its servers serve one case;
+  `// roam-test: keeps state by thing (<what>)` when it goes with the case's things, and they are kept
+  (`test/kept-servers.test.ts` refuses a silent one). Any other case that leaves such state, or that is about a server's
+  start (its first page build, its first start's passes), says why it has its own: `openPage({ …, ownServer: "<why>" })`.
+- **Chromium's clipboard is the process's**: a case that reads it checks for text only it wrote.
+
+So a page test is fast when its cases load the same plugins (name one set for the file; each set starts a server) and
+apply, restart and edit plugins only where that is the case. Merge cases that differ by nothing but a step more on the same
+page; a run per width or role stays where its assertions differ ("One run per look that matters").
+`PI_ROAM_KEPT_SERVERS=log` prints for each page which server it got, and what made one unfit; `off` gives every case its
+own.
 
 **Measure through the runner.** It gives each run its own `TMPDIR` (a crowded `/tmp` made esbuild over ten times
 slower). From `apps/roam`, compare the same file alone before and after. The runner prints seconds per job; its log
@@ -714,16 +760,17 @@ direction and the phone's real drawer), at the one width its browser-only step n
   Assert on the plain values `evaluate` returns (text, counts, `=== null` computed in the page; "Footguns", "An
   element in a comparing assertion").
 - **The service worker is on** in every page test, as in production (`src/web/public/sw.js`, page.md "Installable and
-  offline"): each page's browser context and origin are its own, so no test meets another's worker. It keeps the page
+  offline"): no case meets another's worker (a kept browser context is cleared of it). It keeps the page
   and its code, never data; a page opened again while its server is down starts from it (`page.open` succeeds, the
   chrome says offline), not with the browser's error page. Its install fetches the page, its files and its stylesheets
   once more, and is over by the time it controls the page (`navigator.serviceWorker.controller !== null`): read its
   caches once then, no polling. Its context is off the record, so Chromium's installability check answers
   `in-incognito` and stops there (a normal profile answers none): assert the manifest and the icons yourself
   (`test/installable-page.test.ts`).
-- **One Chromium per test process**: each `Browser` (an `openPage`'s too) is a page in a browser context
-  and window of its own in the process's Chromium, so cookies, storage, cache and permissions are the page's alone, and
-  each page emulates focus. A desktop page starts with a mouse (`hover: hover`, `pointer: fine`), a phone with touch
+- **One Chromium per test process**: each `Browser` is a page in a browser context
+  and window of its own in the process's Chromium, so cookies, storage, cache and permissions are the page's alone (an
+  `openPage`'s may be a context the case before used, cleared: "Page tests keep their server"), and each page emulates
+  focus. A desktop page starts with a mouse (`hover: hover`, `pointer: fine`), a phone with touch
   (`hover: none`, `pointer: coarse`). For mouse hover after a phone use a new desktop page: `size(DESKTOP)` on the
   same page turns off touch but restores the machine's own pointer, which can be none in headless Chromium.
   The Chromium starts at the first page, again once it died, and closes when the file's tests

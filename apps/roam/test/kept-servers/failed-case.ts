@@ -12,10 +12,12 @@ afterEach(() => page?.close(context));
 
 for (const [name, passes] of [
 	["passes", true],
+	["is skipped", "skipped"],
+	["passes too", true],
 	["fails", false],
 	["runs after it", true],
 ] as const)
-	it(name, async () => {
+	it(name, { skip: passes === "skipped" }, async () => {
 		page = await openPage({ plugins: [], as: owner, viewport: DESKTOP }, context);
 		console.log(`port ${page.server.port}`);
 		assert.ok(passes);

@@ -1,7 +1,7 @@
 // The transcript's list (`list/plain-list.tsx`) on page stand-ins: what only its life shows. A scroll places
 // the rows at once, queueing no frame, so a frame the browser holds back (a suspended frame queue) keeps nothing of the
 // list once it unmounted: not its props, nor what they close over (after an apply of plugins, the code of the
-// generation it was rendered by). Scrolling, geometry and paint stay in the browser: `transcript-view.test.ts`.
+// generation it was rendered by); and when a row counts as laid out (`data-seen`). Scrolling, geometry and paint stay in the browser: `transcript-view.test.ts`.
 
 import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
@@ -105,5 +105,59 @@ describe("the transcript's list", () => {
 		await waitFor(() => assert.ok(document.querySelector("[data-next]") !== null, "the next commit"));
 		document.querySelector("[data-next]")!.dispatchEvent(new window.MouseEvent("click", { bubbles: true }));
 		assert.ok(await collected([kept]), "nothing the props closed over kept");
+	});
+
+	// Skipped before it was laid out, a row takes the placeholder's height, and the browser moves the reader as the rows
+	// above them shrink (a reload into a gap of the conversation: `rail-search.test.ts`, "reload restores the visible
+	// committed row inside a manually loaded gap").
+	it("marks a row seen only once a frame laid it out, also one arriving while the first rows wait for theirs", async () => {
+		const standIns = await pageStandIns(
+			{
+				tree: { workspace: pi, kind: ids.kind("pi.things.pi"), name: "Root" },
+				as: { person: anna, name: "Anna" },
+				sizes: [{ selector: "[data-transcript-scroller]", height: 600 }],
+			},
+			context,
+		);
+		page = standIns;
+		const frames: FrameRequestCallback[] = [];
+		const request = window.requestAnimationFrame;
+		window.requestAnimationFrame = (callback) => frames.push(callback);
+		restore = () => {
+			window.requestAnimationFrame = request;
+		};
+		/** One frame: what was asked for before it. */
+		const frame = () => {
+			for (const callback of frames.splice(0)) callback(performance.now());
+		};
+		const list = (keys: readonly string[]) => (
+			<PlainList<Row>
+				rows={["edge", ...keys].map((key) => ({ key }))}
+				renderRow={({ key }) => <p data-row={key} />}
+				anchorOf={(row) => row.key}
+				anchorAliasOf={() => undefined}
+				restoreAnchor={() => false}
+				deferEarlier={false}
+				earlier={false}
+				growing={false}
+				onEarlier={() => {}}
+				toEndLabel="Scroll to the end"
+			/>
+		);
+		const seen = () =>
+			[...document.querySelectorAll("[data-seen] > [data-row]")].map((row) => row.getAttribute("data-row"));
+		const drawn = (key: string) =>
+			waitFor(() => assert.ok(document.querySelector(`[data-row="${key}"]`) !== null, `${key} drawn`));
+		standIns.render(list(["b", "c"]));
+		await drawn("c");
+		frame();
+		standIns.render(list(["b", "c", "d"]));
+		await drawn("d");
+		assert.deepEqual(seen(), []);
+		frame();
+		assert.deepEqual(seen(), ["edge", "b", "c"], "the first rows, not the one no frame laid out yet");
+		frame();
+		frame();
+		assert.deepEqual(seen(), ["edge", "b", "c", "d"]);
 	});
 });

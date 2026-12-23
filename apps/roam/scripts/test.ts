@@ -10,12 +10,14 @@
 //   node scripts/test.ts [files...] [--page | --no-page] [--ungrouped] [--serial] [--concurrency <n>]
 //     [--browser-concurrency <n>] [--heavy-concurrency <n>] [--groups <n>]
 //     [--shard <i>/<n>] [--file-timeout <seconds>] [--logs <dir>] [--timings <file>] [--record] [--changed [--range <a..b>]]
-//     [--name <pattern>]... [--node-arg <arg>]...
+//     [--name <pattern>]... [--shuffle <seed>] [--node-arg <arg>]...
 //
 // - files: only these (paths relative to apps/roam; a `.tsx` one is a stand-in file); default every test file.
 // - --name: only the cases whose name matches one of the patterns (Node's `--test-name-pattern`, a regular expression),
 //   each file whole in one process: Node runs a case matching any name pattern, so a slow lane's pattern would widen
 //   the selection. Not with --record: the files' times would be the chosen cases'.
+// - --shuffle: each file's suites and cases in an order made from the seed (a number, the same order for the same one):
+//   a case that counts on one before it fails, state one leaves for the next shows.
 // - --node-arg: an argument for Node in every test process, before the test's own (`--node-arg=--import=<hook>`,
 //   `--node-arg=--cpu-prof`); repeat it for several.
 // - --page: the stand-ins only (`npm run test:page`); --no-page: the `.test.ts` files only.
@@ -113,6 +115,7 @@ const { values, positionals } = parseArgs({
 		changed: { type: "boolean", default: false },
 		range: { type: "string" },
 		name: { type: "string", multiple: true, default: [] },
+		shuffle: { type: "string" },
 		"node-arg": { type: "string", multiple: true, default: [] },
 	},
 });
@@ -122,8 +125,12 @@ if (values.record && values.name.length > 0) {
 	process.exit(2);
 }
 
-/** What every test process gets before its job's own arguments: the caller's Node arguments and name patterns. */
-const CALLER_ARGS = [...values["node-arg"], ...values.name.map((name) => `--test-name-pattern=${name}`)];
+/** What every test process gets before its job's own arguments: the caller's Node arguments, name patterns, order. */
+const CALLER_ARGS = [
+	...values["node-arg"],
+	...values.name.map((name) => `--test-name-pattern=${name}`),
+	...(values.shuffle === undefined ? [] : ["--test-randomize", `--test-random-seed=${values.shuffle}`]),
+];
 
 /** What runs a group of stand-ins in one process. */
 const GROUP = realpathSync(join(ROAM, "scripts", "stand-in-group.ts"));
