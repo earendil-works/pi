@@ -197,6 +197,7 @@ describe("the public address's Settings", () => {
 		const url = ((await present("[data-device-link-url]")) as HTMLInputElement).value;
 		const link = new URL(url);
 		assert.equal(`${link.origin}${link.pathname}`, `${location.origin}/_pi-roam/sign-in/link/`);
-		assert.match(link.hash, /^#p\..+$/, "its secret in the hash");
+		assert.ok(link.hash.startsWith(`#${page.person}.`), `the person's: ${link.hash}`);
+		assert.ok(link.hash.length > `#${page.person}.`.length, "its secret after it");
 	});
 });
