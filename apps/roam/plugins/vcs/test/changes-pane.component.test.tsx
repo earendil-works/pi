@@ -90,9 +90,10 @@ describe("the range shown", () => {
 		waitFor(() => assert.equal(document.querySelector("[data-vcs-pane]")?.textContent?.includes(text), true));
 
 	it("says nothing changed for a stack with no revisions, asking for no files", async () => {
-		const { asks } = await opened();
+		const { page, asks } = await opened();
 
 		await notes(NOTHING);
+		await page.loaded();
 		assert.equal(document.body.textContent?.includes("Loading…"), false);
 		assert.deepEqual(asks("files"), []);
 	});
@@ -133,6 +134,7 @@ describe("the range shown", () => {
 
 		await page.screen.findByRole("button", { name: "Uncommitted", pressed: true });
 		await waitFor(() => assert.deepEqual(lastRange(), { at: where, range: { from: "working", to: "working" } }));
+		await page.loaded();
 		assert.ok(document.querySelector("[data-vcs-revision]") === null);
 		await page.user.click(page.screen.getByRole("button", { name: "Branch" }));
 		await waitFor(() => assert.deepEqual(lastRange(), { at: where, range: { from: older, to: "working" } }));
@@ -143,9 +145,10 @@ describe("the range shown", () => {
 	});
 
 	it("has no switch without both uncommitted changes and commits", async () => {
-		const { lastRange, where } = await opened({ working: { "a.txt": 1 } });
+		const { page, lastRange, where } = await opened({ working: { "a.txt": 1 } });
 
 		await waitFor(() => assert.deepEqual(lastRange(), { at: where, range: { from: "working", to: "working" } }));
+		await page.loaded();
 		assert.ok(document.querySelector("[data-vcs-scope]") === null);
 	});
 
