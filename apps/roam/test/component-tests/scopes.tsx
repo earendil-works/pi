@@ -265,6 +265,8 @@ it("green holds a key, and presses the keypad's and a shifted one", async () => 
 	field.value = "";
 	await page.user.keyboard("{Shift>}ab[Minus]1{/Shift}c");
 	assert.equal(field.value, "AB_!c");
+	await page.user.keyboard("é🚀");
+	assert.equal(field.value, "AB_!cé🚀");
 	await assert.rejects(page.user.keyboard("{Nowhere}"), /no key \{Nowhere\}/);
 });
 
