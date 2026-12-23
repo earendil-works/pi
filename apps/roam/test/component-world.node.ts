@@ -9,7 +9,7 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 
-import { testModelProvider } from "@earendil-works/pi-roam/v1/testing";
+import { type TestServer, testModelProvider } from "@earendil-works/pi-roam/v1/testing";
 import { caseServer, policyFolder } from "../src/api/v1/testing/in-page/case-server.ts";
 import { homeFolder as folderOf } from "./home-folder.ts";
 import { asAgents } from "./sessions-server.ts";
@@ -44,4 +44,10 @@ export async function asAgent(session: SessionId, method: string, args: object):
  */
 export async function devicePolicy(file: string, content: object): Promise<void> {
 	await writeFile(join(policyFolder(), file), JSON.stringify(content), { mode: 0o600 });
+}
+
+/** The kinds of the failures the server reported so far, taken: a case that makes it fail on purpose names them. */
+export async function takeErrors(): Promise<readonly string[]> {
+	const reported = (caseServer() as unknown as { readonly errors: TestServer["errors"][number][] }).errors.splice(0);
+	return reported.map((each) => (each.kind === "host" ? each.error.kind : each.kind));
 }

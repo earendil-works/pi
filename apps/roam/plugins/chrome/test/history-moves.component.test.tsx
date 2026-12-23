@@ -45,11 +45,15 @@ describe("the chrome's history moves", () => {
 		await at(`/w/${PI}/${A}?app=roam-test-app.global`);
 		seen = moved(page, seen, ["push", "replace"], "the corner's app");
 		history.back();
+		// There again before the press: one meant for the page left is refused as it lands.
+		await at(`/w/${PI}/${A}?view=roam-test-app.whole`);
 		await press(page, "[data-corner-button]");
 		await press(page, "[data-corner-popup] [data-switcher-home]");
 		await at("/?app=roam-test-app.global");
 		seen = moved(page, seen, ["push", "replace"], "the corner's Home");
 		history.back();
+		// There again before the press: one meant for the page left is refused as it lands.
+		await at(`/w/${PI}/${A}?view=roam-test-app.whole`);
 		await press(page, "[data-corner-button]");
 		await press(page, "[data-corner-popup] [data-account-me]");
 		await at(`/w/${PI}/${A}?view=roam-test-app.whole&modal=pi.chrome.me`);
@@ -67,7 +71,9 @@ describe("the chrome's history moves", () => {
 		history.pushState({ roamEntry: crypto.randomUUID() }, "", `/w/${PI}/${A}/${C}?view=roam-test-app.whole`);
 		await at(`/w/${PI}/${A}/${C}?view=roam-test-app.whole`);
 		await press(page, "[data-corner-button]");
-		await waitFor(() => assert.ok(document.querySelector("[data-corner-popup]") !== null, "the corner's menu open"));
+		await waitFor(() =>
+			assert.ok(document.querySelector("[data-corner-popup][data-open]") !== null, "the corner's menu open"),
+		);
 		history.back();
 		await at(`/w/${PI}/${A}?view=roam-test-app.whole`);
 		await waitFor(() => assert.ok(document.querySelector("[data-corner-popup]") === null, "the menu closed"));
