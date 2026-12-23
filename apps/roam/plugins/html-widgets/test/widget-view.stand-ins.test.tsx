@@ -15,13 +15,17 @@ import { allow, constant, BACKGROUND_CONTEXT as context } from "@earendil-works/
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
 import { fireEvent, waitFor } from "@testing-library/dom";
+import { useEffect } from "react";
 import { WidgetFrame, WidgetKind } from "../contract.ts";
 import { BRIDGE_CHANNEL } from "../own.ts";
 import { WidgetMake } from "../widget-make.tsx";
 import { WidgetScreen } from "../widget-view.tsx";
 
 let page: PageStandIns | undefined;
-afterEach(() => page?.close(context));
+afterEach(async () => {
+	taken = undefined;
+	await page?.close(context);
+});
 
 /** The widget's newest version: 2, no errors reported, its state `{}` at 0, nobody else there. */
 const DATA = {
@@ -50,6 +54,12 @@ type ReadStandIn = {
 	readonly changeState?: (args: { ops: unknown[] }) => Promise<{ revision: number }>;
 };
 
+/** The revision of the state whose effects the view ran last: only then has the frame's bridge taken it (`took`). */
+let taken: number | undefined;
+
+/** Resolves once the view took the state of `revision`: a change its frame sends from then on comes after it. */
+const took = (revision: number) => waitFor(() => assert.equal(taken, revision));
+
 /**
  * The view at `version`, over a held widget whose Read is `read` and whose state is `state` (the view's props as a host
  * gives them, cast once).
@@ -70,6 +80,10 @@ function View({
 		held: { data: { ...DATA, widgetState: state }, can: { read } },
 		route: { value: version, go: () => {}, replace: () => {} },
 	} as unknown as Parameters<typeof WidgetScreen>[0];
+	// After the frame's own: a component's effects run after those of the ones in it.
+	useEffect(() => {
+		taken = state.revision;
+	}, [state]);
 	return <WidgetScreen {...props} />;
 }
 
@@ -238,7 +252,7 @@ describe("the widget's state in its frame", () => {
 		fromFrame(frame, { kind: "change", id: "1", ops: [["p", ["list"], 0, 0, ["a"]]] });
 		// The value holding the change first, then the change's answer.
 		page.render(<View read={read} state={{ value: { list: ["a"] }, revision: 2 }} version={1} />);
-		await new Promise((frame) => requestAnimationFrame(frame));
+		await took(2);
 		assert.deepEqual(into, [], "held while the change is out");
 		answer.resolve({ revision: 2 });
 		await waitFor(() => assert.equal(into.length, 2));
@@ -294,7 +308,7 @@ describe("the widget's state while its frame keeps changing", () => {
 		fromFrame(frame, { kind: "change", id: "1", ops: [["s", ["n"], 1]] });
 		await waitFor(() => assert.equal(answers.length, 1));
 		page.render(<View read={read} state={{ value: { n: 0, theirs: 1 }, revision: 2 }} version={1} />);
-		await new Promise((frame) => requestAnimationFrame(frame));
+		await took(2);
 		fromFrame(frame, { kind: "change", id: "2", ops: [["s", ["n"], 2]] });
 		await waitFor(() => assert.equal(answers.length, 2));
 		assert.deepEqual(shown(), [], "held for change 1");
@@ -302,7 +316,7 @@ describe("the widget's state while its frame keeps changing", () => {
 		await waitFor(() => assert.deepEqual(shown(), ["changed 1", "state 2"], "change 2 still out: the value goes"));
 		// The value holding change 2 comes while change 3 goes out: it waits for change 2 alone.
 		page.render(<View read={read} state={{ value: { n: 2, theirs: 1 }, revision: 4 }} version={1} />);
-		await new Promise((frame) => requestAnimationFrame(frame));
+		await took(4);
 		fromFrame(frame, { kind: "change", id: "3", ops: [["s", ["n"], 3]] });
 		await waitFor(() => assert.equal(answers.length, 3));
 		answers[1]!.resolve({ revision: 4 });
