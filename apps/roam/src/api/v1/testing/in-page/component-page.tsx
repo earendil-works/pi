@@ -48,11 +48,10 @@ import type { Viewport } from "../browser.ts";
 import { recordedLink, type StandInFrames } from "../page/frames.ts";
 import { listen, type Renders } from "../page/renders.ts";
 import type { TestThings } from "../things-store.ts";
-import { WARNING_LINE } from "../warning-line.ts";
-import { callNode } from "./node-bridge.ts";
+import { type Caller, callerOf, pending } from "./node-bridge.ts";
 import { callsOf, type PageCalls } from "./page-calls.ts";
-import { lineOf, onCaseEnd, reportsOf, underWay } from "./page-tests.ts";
-import { type User, user } from "./user.ts";
+import { expectReports, lineOf, onCaseEnd, reports, runningCase, underWay } from "./page-tests.ts";
+import { type User, userOf } from "./user.ts";
 
 // No deadline of its own: the case's timeout is the guard, and a case that hangs names its waits.
 configure({
@@ -129,12 +128,15 @@ export type Remote<T> = {
 };
 type DropLast<A extends unknown[]> = A extends [...infer Rest, unknown] ? Rest : never;
 
-const THINGS = new Proxy({} as Remote<TestThings>, {
-	get:
-		(_target, method) =>
-		(...args: unknown[]) =>
-			callNode("things", String(method), ...args),
-});
+/** The server's things layer as `call` reaches it. */
+function thingsOf(call: Caller): Remote<TestThings> {
+	return new Proxy({} as Remote<TestThings>, {
+		get:
+			(_target, method) =>
+			(...args: unknown[]) =>
+				call("things", String(method), ...args),
+	});
+}
 
 /** What the case's page acquired, let go of in reverse, each also when one before it failed. */
 class Closers {
@@ -156,30 +158,25 @@ class Closers {
 
 let open: { close(): Promise<void> } | undefined;
 
-/** The case's page; the one before it closed (each case has one). */
+/**
+ * The case's page; the one before it closed (each case has one). It closes as the case ends, and what it reported fails
+ * the case, unless `expectErrors` says why it does.
+ */
 export async function componentPage(options: ComponentPageOptions = {}): Promise<ComponentPage> {
 	await closePage();
+	if (options.expectErrors !== undefined) expectReports();
 	const closers = new Closers();
-	const errors: unknown[] = [];
-	try {
-		const page = await started(options, errors, closers);
-		open = {
-			close: async () => {
-				const failed = await closers.close();
-				if (options.expectErrors === undefined) failed.unshift(...errors);
-				if (failed.length > 0) throw new Error(`the case's page reported:\n${failed.map(lineOf).join("\n")}`);
-			},
-		};
-		return page;
-	} catch (error) {
-		// The start's own failure is the case's; what closing it met is said beside it.
-		const failed = await closers.close();
-		if (failed.length > 0) console.error("componentPage: closing a page that failed to start:", ...failed);
-		throw error;
-	}
+	open = {
+		close: async () => {
+			const failed = await closers.close();
+			if (failed.length > 0)
+				throw new AggregateError(failed, `closing the case's page:\n${failed.map(lineOf).join("\n")}`);
+		},
+	};
+	return started(options, closers);
 }
 
-/** Closes the case's page, if one is open: fails where the page reported an error the case did not expect. */
+/** Closes the case's page, if one is open; one that failed to start too. */
 export async function closePage(): Promise<void> {
 	const last = open;
 	open = undefined;
@@ -191,17 +188,19 @@ const clean = pristine();
 onCaseEnd(async () => {
 	try {
 		await closePage();
+		if (pending() > 0) throw new Error("the case ended with a call to the test process under way: await it");
 	} finally {
 		clean();
 	}
 });
 
 /** The page `options` ask for, what it acquires let go of by `closers`. */
-async function started(options: ComponentPageOptions, errors: unknown[], closers: Closers): Promise<ComponentPage> {
-	const report = (error: unknown) => void errors.push(error);
-	reportsOf(errors);
-	closers.add(recorded(report));
-	const { token, ...world } = await callNode<CaseWorld & { readonly token: string }>("open", {
+async function started(options: ComponentPageOptions, closers: Closers): Promise<ComponentPage> {
+	const report = (error: unknown) => void reports.push(error);
+	const { call, end } = callerOf(runningCase());
+	closers.add(end);
+	const things = thingsOf(call);
+	const { token, ...world } = await call<CaseWorld & { readonly token: string }>("open", {
 		as: options.as ?? "editor",
 		viewport: options.viewport ?? null,
 		colorScheme: options.colorScheme ?? "light",
@@ -209,7 +208,7 @@ async function started(options: ComponentPageOptions, errors: unknown[], closers
 	const renders: Renders = new Map();
 	closers.add(listen(renders));
 	const address =
-		typeof options.address === "function" ? await options.address(world, THINGS) : (options.address ?? "/");
+		typeof options.address === "function" ? await options.address(world, things) : (options.address ?? "/");
 	// The page's one entry, as a tab opened there has it.
 	history.replaceState(null, "", address);
 	startPageHistory();
@@ -260,9 +259,9 @@ async function started(options: ComponentPageOptions, errors: unknown[], closers
 	return {
 		...world,
 		host,
-		things: THINGS,
+		things,
 		make: async (Kind, { name = "Thing", input = {} } = {}) =>
-			(await THINGS.make({ kind: Kind.name, workspace: world.team, name, input, by: BY })) as never,
+			(await things.make({ kind: Kind.name, workspace: world.team, name, input, by: BY })) as never,
 		show: (thing, view) => {
 			navigate(
 				targetPath(
@@ -275,25 +274,25 @@ async function started(options: ComponentPageOptions, errors: unknown[], closers
 		},
 		render: (node) => root.render(around(host, node)),
 		screen: getQueriesForElement(document.body),
-		user,
+		user: userOf(call),
 		moves,
 		calls,
 		frames,
-		errors,
+		errors: reports,
 		rendered: (name) => {
 			const keys = renders.get(name) ?? [];
 			renders.delete(name);
 			return keys;
 		},
-		setViewport: (viewport) => callNode("viewport", viewport),
+		setViewport: (viewport) => call("viewport", viewport),
 		setRole: async (role) => {
 			const party = { kind: "person", person: world.person } as const;
-			await THINGS.setRole({ workspace: world.team, party, role, source: BY, by: BY });
+			await things.setRole({ workspace: world.team, party, role, source: BY, by: BY });
 		},
 	};
 }
 
-/** The document as it is now: what puts it back so. */
+/** The document as it is now: what puts it back so (what its origin stores, the stage clears: `stage.ts`). */
 function pristine(): () => void {
 	const { title } = document;
 	const attributes = [document.documentElement, document.body].map(
@@ -308,9 +307,6 @@ function pristine(): () => void {
 			for (const [name, value] of before) element.setAttribute(name, value);
 		}
 		document.title = title;
-		// biome-ignore lint/suspicious/noDocumentCookie: the cookies a case's code set here, let go as it set them.
-		for (const cookie of document.cookie.split("; ")) document.cookie = `${cookie.split("=")[0]}=; max-age=0; path=/`;
-		localStorage.clear();
 		sessionStorage.clear();
 	};
 }
@@ -349,29 +345,6 @@ function around(host: Host<PiRoamPrincipal>, node: ReactNode): ReactNode {
 
 function Holds(): ReactNode {
 	return (useRegistry(PageHolds) ?? []).map(({ key, component: Hold }) => <Hold key={key} />);
-}
-
-/** Every `console.error` and warning line reported to `report` until the answered stop. */
-function recorded(report: (error: unknown) => void): () => void {
-	const { error, warn } = console;
-	console.error = (...args: unknown[]) => {
-		report(args.length === 1 ? args[0] : args.map(String).join(" "));
-		error(...args);
-	};
-	console.warn = (...args: unknown[]) => {
-		if (typeof args[0] === "string" && WARNING_LINE.test(args[0])) report(args[0]);
-		warn(...args);
-	};
-	const uncaught = (event: ErrorEvent) => report(event.error ?? event.message);
-	const rejected = (event: PromiseRejectionEvent) => report(event.reason);
-	addEventListener("error", uncaught);
-	addEventListener("unhandledrejection", rejected);
-	return () => {
-		console.error = error;
-		console.warn = warn;
-		removeEventListener("error", uncaught);
-		removeEventListener("unhandledrejection", rejected);
-	};
 }
 
 /** Records the page's own moves in `moves` until the answered stop. */

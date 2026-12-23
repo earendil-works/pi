@@ -1,6 +1,6 @@
-// The stand-in tests converted to component tests in a page so far (`test/in-page-prototype/` and, beside the code they test, `*.in-page.tsx`), run in one page: the
-// chrome's corner button, the panes' command scopes, the confirm popover, the rail's foot, the model picker. `FILES` runs
-// others in their place. Skipped without `PI_ROAM_BROWSER_TESTS=1`.
+// The stand-in tests converted to component tests so far (`test/in-page-prototype/` and, beside the code they test,
+// `*.in-page.tsx`), run in one page: the chrome's corner button, the panes' command scopes, the confirm popover, the
+// rail's foot, the model picker. `FILES` runs others in their place. Skipped without `PI_ROAM_BROWSER_TESTS=1`.
 
 import { join } from "node:path";
 import { BROWSER_SKIP } from "@earendil-works/pi-roam/v1/testing";

@@ -56,6 +56,14 @@ export function input(browser: Browser) {
 						: { button: "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: 1 }),
 				});
 		},
+		/** Types `text` a character at a time, each as a key press (braces are characters here). */
+		text: async (text: string): Promise<void> => {
+			for (const character of text) {
+				const { text: typed, ...key } = keyOf(character);
+				await browser.call("Input.dispatchKeyEvent", { type: "keyDown", ...key, text: typed });
+				await browser.call("Input.dispatchKeyEvent", { type: "keyUp", ...key });
+			}
+		},
 		keys: async (keys: string): Promise<void> => {
 			let modifiers = 0;
 			for (const [part, name] of keys.matchAll(/\{([^}]+)\}|[\s\S]/g)) {
