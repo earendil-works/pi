@@ -1,10 +1,10 @@
 // The providers plugin's web facet (target §5, §7).
 
-import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
+import { defineFacet, PREFERRED_PROVIDER_IDS, Translations } from "@earendil-works/pi-roam/v1";
 import { flowOf } from "@earendil-works/pi-roam/v1/auth";
 import { Components, componentOf, interfaceHeading, NeurologyIcon, thingPage } from "@earendil-works/pi-roam/v1/web";
 import { compatibleMake } from "./compatible-make.tsx";
-import { builtInModelProviders, CompatibleKind, ModelProvider } from "./contract.ts";
+import { builtInKindOf, builtInModelProviders, CompatibleKind, ModelProvider } from "./contract.ts";
 import {
 	ModelChoices,
 	ModelCommands,
@@ -33,10 +33,12 @@ import { ProviderMarkView, providerIcon } from "./provider-marks.tsx";
 import { signInMake } from "./sign-in-make.tsx";
 
 export default defineFacet((_host, self) => {
+	const preferred = new Map(PREFERRED_PROVIDER_IDS.map((id, rank) => [builtInKindOf(id)!.name, rank]));
 	// A login is configuration: shared through its place, never on its own (no Share on its face, no invite to it).
 	interfaceHeading(self, ModelProvider, {
 		title: messages.message("modelProvider"),
 		icon: NeurologyIcon,
+		sortKey: ({ kind }) => preferred.get(kind) ?? PREFERRED_PROVIDER_IDS.length,
 		face: { share: false },
 	});
 	for (const [at, Kind] of builtInModelProviders().entries()) {

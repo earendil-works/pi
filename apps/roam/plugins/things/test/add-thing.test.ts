@@ -15,6 +15,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { PREFERRED_PROVIDER_IDS } from "@earendil-works/pi-ai/providers/preferred";
 import { QUERY_MAX } from "@earendil-works/pi-roam/v1";
 import { AgentTools } from "@earendil-works/pi-roam/v1/harness";
 import { BROWSER_SKIP, ids, type PageWorld, PHONE, pageWorld } from "@earendil-works/pi-roam/v1/testing";
@@ -82,7 +83,10 @@ describe("the add dialog", { skip: BROWSER_SKIP }, () => {
 				await browser.click(row);
 				const step = `[data-things-interface-step="${PROVIDER}"]`;
 				await w.shows(`${step} [data-things-make="${ANTHROPIC}"]`);
-				assert.ok((await listed(w, step, "data-things-make")).length > 1);
+				assert.deepEqual(
+					(await listed(w, step, "data-things-make")).slice(0, FIRST_PROVIDERS.length),
+					FIRST_PROVIDERS,
+				);
 				// Its kinds all come from the providers plugin: no row names it.
 				assert.equal(await browser.text(`${step} [data-things-make="${ANTHROPIC}"]`), "Anthropic");
 				await browser.click(`${step} [data-things-make="${ANTHROPIC}"]`);
@@ -114,7 +118,10 @@ describe("the add dialog", { skip: BROWSER_SKIP }, () => {
 			await w.probe("add", { of: "providers" });
 			const anthropic = `[data-things-things] [data-things-make="${ANTHROPIC}"]`;
 			await w.shows(anthropic);
-			assert.ok((await listed(w, "[data-things-things]", "data-things-make")).length > 1);
+			assert.deepEqual(
+				(await listed(w, "[data-things-things]", "data-things-make")).slice(0, FIRST_PROVIDERS.length),
+				FIRST_PROVIDERS,
+			);
 			assert.equal(await browser.text("[data-things-things] h4"), "Model providers");
 			assert.equal(await browser.text(anthropic), "Anthropic");
 			assert.deepEqual(browser.errors, []);
@@ -190,6 +197,12 @@ const SESSION = "pi.sessions.session";
 const PLACE = "pi.test-places.place";
 const PROVIDER = "pi.providers.model-provider";
 const ANTHROPIC = "pi.providers.anthropic";
+const FIRST_PROVIDERS = [
+	...PREFERRED_PROVIDER_IDS.map((id) => `pi.providers.${id}`),
+	"pi.providers.amazon-bedrock",
+	"pi.providers.ant-ling",
+	ANTHROPIC,
+];
 const TOOLS = "pi.tools.coding";
 const AGENT_TOOLS = `[data-things-interface="${AgentTools.name}"]`;
 const BOARD = "pi.canvas.board";
