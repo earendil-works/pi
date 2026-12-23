@@ -4,6 +4,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import "@earendil-works/pi-roam/v1/testing/component";
 import { type KeySteps, parseKey } from "@earendil-works/pi-roam/v1";
 import { keyLabel } from "@earendil-works/pi-roam/v1/web/kit";
 import { renderToStaticMarkup } from "react-dom/server";

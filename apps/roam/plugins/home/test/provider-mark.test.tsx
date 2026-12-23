@@ -1,14 +1,13 @@
-// Home's provider marks (`provider-mark.tsx`) on page stand-ins: the providers plugin's `ProviderMark` for the provider
+// Home's provider marks (`provider-mark.tsx`) in a page: the providers plugin's `ProviderMark` for the provider
 // thing's kind where it is on the page, else the first letter of the provider's name; how Home sizes a kind's mark
 // (Radius's models provider and OpenRouter by their own sizes, any other kind alike).
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, type KindName } from "@earendil-works/pi-roam/v1";
+import { describe, it } from "node:test";
+import type { KindName } from "@earendil-works/pi-roam/v1";
 import { builtInKindOf } from "@earendil-works/pi-roam/v1/providers";
 import { RadiusModels } from "@earendil-works/pi-roam/v1/radius";
-import { ids } from "@earendil-works/pi-roam/v1/testing";
-import { type PageStandIns, pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { type ComponentPage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { componentOf } from "@earendil-works/pi-roam/v1/web";
 import { ProviderMark, type ProviderMarkProps } from "@earendil-works/pi-roam/v1/web/providers";
 import { waitFor } from "@testing-library/dom";
@@ -22,19 +21,16 @@ function StandInMark({ kind, name }: ProviderMarkProps) {
 const ANTHROPIC = builtInKindOf("anthropic")!.name;
 
 describe("home's provider marks", () => {
-	let page: PageStandIns | undefined;
-	afterEach(() => page?.close(context));
+	let page: ComponentPage | undefined;
 
 	/** A page with the providers plugin's mark (`withToken`) or without it. */
-	async function open(withToken: boolean): Promise<PageStandIns> {
-		page = await pageStandIns(
-			{
-				tree: { workspace: ids.workspace("pi"), kind: ids.kind("pi.things.pi"), name: "Pi" },
-				as: { person: ids.person("anna"), name: "Anna", owner: true },
-				components: withToken ? [componentOf(ProviderMark, StandInMark)] : [],
-			},
-			context,
-		);
+	async function open(withToken: boolean): Promise<ComponentPage> {
+		page = await componentPage({
+			builtIns: [],
+			as: "owner",
+
+			components: withToken ? [componentOf(ProviderMark, StandInMark)] : [],
+		});
 		return page;
 	}
 

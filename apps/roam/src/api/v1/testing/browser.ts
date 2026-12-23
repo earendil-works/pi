@@ -32,6 +32,9 @@ export const BROWSER_SKIP: string | false =
 			? NO_CHROMIUM
 			: false;
 
+/** How many times slower each page's CPU runs (`npm test -- <file> --slow-pages 6`): 1, as it is, unless asked. */
+const SLOWDOWN = Number(process.env.PI_ROAM_PAGE_SLOWDOWN ?? 1);
+
 /** Where screenshots go: `PI_ROAM_SHOTS`, else `/tmp/pi-roam-shots/`. */
 export const SHOTS = process.env.PI_ROAM_SHOTS ?? "/tmp/pi-roam-shots/";
 
@@ -260,6 +263,7 @@ export class Browser {
 		const browser = new Browser(chromium, browserContextId, targetId, devtools);
 		pageSockets.set(browser, page);
 		await browser.call("Page.enable");
+		if (SLOWDOWN > 1) await browser.call("Emulation.setCPUThrottlingRate", { rate: SLOWDOWN });
 		await browser.call("Runtime.enable");
 		await browser.call("Page.setLifecycleEventsEnabled", { enabled: true });
 		await browser.call("Emulation.setFocusEmulationEnabled", { enabled: true });

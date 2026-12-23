@@ -10,7 +10,6 @@
 // any copy, and alone with `--check`; `test/mutation-paths.test.ts` runs that).
 
 import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
 import { cp, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -122,7 +121,7 @@ async function typeCheck(app: string, tests: readonly string[]): Promise<Outcome
  */
 async function runTests(app: string, tests: readonly string[]): Promise<Outcome> {
 	// A component test (docs/testing.md) runs in a page by the hook an author loads; a stand-in with its DOM loaded first.
-	const component = (test: string) => test.endsWith(".tsx") && isComponentTest(readFileSync(join(app, test), "utf8"));
+	const component = (test: string) => isComponentTest(join(app, test));
 	const kinds = [
 		{ hook: undefined, tests: tests.filter((test) => !test.endsWith(".tsx")) },
 		{ hook: "page", tests: tests.filter((test) => test.endsWith(".tsx") && !component(test)) },

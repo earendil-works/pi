@@ -2784,7 +2784,7 @@ const MUTATIONS: readonly Mutation[] = [
 		find: "\t}, [blocks]);\n",
 		replace: "\t}, [blocks, onShown]);\n",
 		tests: ["test/code-colors.test.tsx"],
-		fails: "one observer, told once",
+		fails: "one observer kept, told once",
 	},
 	{
 		rule: "the page's address follows a Back told by popstate alone (page audit)",

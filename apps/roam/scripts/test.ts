@@ -2,15 +2,16 @@
 // in processes of their own, as many at once as the machine takes, planned by `test-plan.ts` from the recorded timings
 // (`test/timings.json`, else estimated from each file's source): longest first, the slow cases in a lane of
 // their own from the start, the page stand-ins and the component tests grouped a few files per process, the heavy
-// end-to-end files a few at once. One pool runs them all, each taking its share of the machine: with browser tests asked for
-// (PI_ROAM_BROWSER_TESTS=1 and CHROMIUM_BIN) a file that has them takes a larger one; without, its browser cases skip.
+// end-to-end files a few at once. One pool runs them all, each taking its share of the machine. The component tests run
+// wherever the machine has a Chromium (`chromium-path.ts`); the page tests' browser cases only when asked for as well
+// (PI_ROAM_BROWSER_TESTS=1), their files then taking a larger share. What did not run is said last, with how to run it.
 // Before a run the local pi-env daemon is put in place when it is missing (a build of the same sources is reused):
 // without it the files that need one would each fail, some only after minutes of waiting.
 //
 //   node scripts/test.ts [files...] [--page | --no-page] [--ungrouped] [--serial] [--concurrency <n>]
 //     [--browser-concurrency <n>] [--heavy-concurrency <n>] [--groups <n>] [--component-seconds <n>]
 //     [--shard <i>/<n>] [--file-timeout <seconds>] [--logs <dir>] [--timings <file>] [--record] [--changed [--range <a..b>]]
-//     [--name <pattern>]... [--shuffle <seed>] [--node-arg <arg>]...
+//     [--name <pattern>]... [--shuffle <seed>] [--node-arg <arg>]... [--slow-pages <n>]
 //
 // - files: only these (paths relative to apps/roam, or whole ones; a `.tsx` one is a component test where it imports
 //   `/v1/testing/component`, else a stand-in file); default every test file.
@@ -21,6 +22,8 @@
 //   a case that counts on one before it fails, state one leaves for the next shows.
 // - --node-arg: an argument for Node in every test process, before the test's own (`--node-arg=--import=<hook>`,
 //   `--node-arg=--cpu-prof`); repeat it for several.
+// - --slow-pages: every page's CPU slowed that many times (Chromium's own throttling), for page and component tests that
+//   hold only on a fast machine: `npm test -- <file> --slow-pages 6`.
 // - --page: the stand-ins only (`npm run test:page`); --no-page: every file but them.
 // - --component-seconds: how long a process of component files runs, about (default 120).
 // - --ungrouped: each stand-in or component file in a process of its own (it catches a file that leaves state behind for the next
@@ -67,6 +70,7 @@ import { availableParallelism, tmpdir, totalmem } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs, stripVTControlCharacters } from "node:util";
+import { chromiumPath } from "../src/api/v1/testing/chromium-path.ts";
 import { isComponentTest } from "../src/api/v1/testing/component-file.ts";
 import { browserSelection, changedFiles } from "./test-changes.ts";
 import {
@@ -129,12 +133,21 @@ const { values, positionals } = parseArgs({
 		name: { type: "string", multiple: true, default: [] },
 		shuffle: { type: "string" },
 		"node-arg": { type: "string", multiple: true, default: [] },
+		"slow-pages": { type: "string" },
 	},
 });
 
 if (values.record && values.name.length > 0) {
 	console.error("Pi Roam tests: --record times whole files, not the cases --name chooses");
 	process.exit(2);
+}
+
+if (values["slow-pages"] !== undefined) {
+	if (!(Number(values["slow-pages"]) >= 1)) {
+		console.error(`Pi Roam tests: --slow-pages takes how many times slower (6), not ${values["slow-pages"]}`);
+		process.exit(2);
+	}
+	process.env.PI_ROAM_PAGE_SLOWDOWN = values["slow-pages"];
 }
 
 /** What every test process gets before its job's own arguments: the caller's Node arguments, name patterns, order. */
@@ -174,7 +187,9 @@ mkdirSync(logs, { recursive: true });
 
 const { files, browserFiles, pageFiles, componentFiles, slowFiles, heavyFiles } = selectFiles();
 const heavyTests = new Set(heavyFiles);
-const browserTests = process.env.PI_ROAM_BROWSER_TESTS === "1" && process.env.CHROMIUM_BIN !== undefined;
+/** Whether the machine can run a page, and whether the page tests were asked for too: they take most of a full run. */
+const hasChromium = chromiumPath() !== undefined;
+const browserTests = hasChromium && process.env.PI_ROAM_BROWSER_TESTS === "1";
 // The serial run and a run of cases by name run each file whole, its slow cases with the rest.
 const slowUnits = values.serial || values.name.length > 0 ? [] : slowFiles;
 const slow = new Set(fileNames(slowUnits));
@@ -192,7 +207,7 @@ if (!Number.isFinite(each) || each < 0 || values["component-seconds"].trim() ===
 	);
 	process.exit(2);
 }
-const componentRun = browserTests ? selectComponentFiles() : componentFiles;
+const componentRun = hasChromium ? selectComponentFiles() : componentFiles;
 const componentPool = componentJobs(componentRun, secondsOf, pluginsOf, each);
 const pool = longestFirst([
 	...componentPool,
@@ -224,7 +239,7 @@ for (const job of [...pool, ...slowPool]) {
 }
 
 console.log(
-	`Pi Roam tests: ${files.length + browserFiles.length} files (${slow.size} with slow cases), ${componentFiles.length} component files${browserTests ? "" : " (skipped without browser tests)"}, ${pageFiles.length} stand-in files; ` +
+	`Pi Roam tests: ${files.length + browserFiles.length} files (${slow.size} with slow cases), ${componentFiles.length} component files, ${pageFiles.length} stand-in files; ` +
 		`${concurrency.files} at once (browser ${concurrency.browser}, heavy ${concurrency.heavy}, stand-in groups ` +
 		`${values.ungrouped || values.serial ? "none" : concurrency.groups}); logs in ${logs}`,
 );
@@ -278,8 +293,24 @@ for (const job of failed) {
 console.log("");
 for (const [name, value] of Object.entries(totals)) console.log(`ℹ ${name} ${value}`);
 console.log(`ℹ jobs failed ${failed.length}`);
+if (!browserTests) sayNotRun();
 // Let stdout drain: a failed job's log can be larger than the pipe to the caller.
 process.exitCode = failed.length === 0 ? 0 : 1;
+
+/** Says what a run without browser tests left out, and how to run it: a green run without them is not a whole one. */
+function sayNotRun(): void {
+	const cases = `the browser cases of ${browserFiles.length} files`;
+	const what = [
+		...(hasChromium || componentFiles.length === 0 ? [] : [`${componentFiles.length} component test files`]),
+		...(browserFiles.length === 0 ? [] : [cases]),
+	];
+	if (what.length === 0) return;
+	const how = hasChromium
+		? "ask for them with PI_ROAM_BROWSER_TESTS=1"
+		: "this machine has no Chrome or Chromium. Install one (`npx playwright install chromium`) or name its binary in " +
+			`CHROMIUM_BIN${browserFiles.length === 0 ? "" : ", and ask for the browser cases with PI_ROAM_BROWSER_TESTS=1"}`;
+	console.log(`\nPi Roam tests: NOT RUN: ${what.join(" and ")}: ${how}.`);
+}
 
 /**
  * Puts the local pi-env daemon in place when this checkout has none (a fresh worktree, a CI runner): a kept build of the
@@ -313,7 +344,7 @@ function secondsOf(unit: string): number {
 	const recorded = timings[file]?.seconds;
 	if (recorded !== undefined) return recorded;
 	const source = readFileSync(join(ROAM, file), "utf8");
-	if (isComponentTest(source)) return estimated(source, "component");
+	if (isComponentTest(join(ROAM, file))) return estimated(source, "component");
 	return estimated(source, process.env.PI_ROAM_BROWSER_TESTS === "1" && isBrowserFile(source) ? "browser" : "plain");
 }
 
@@ -365,7 +396,7 @@ function selectFiles(): {
 	slowFiles: string[];
 	heavyFiles: string[];
 } {
-	const component = (file: string) => file.endsWith(".tsx") && isComponentTest(readFileSync(fullPath(file), "utf8"));
+	const component = (file: string) => isComponentTest(fullPath(file));
 	// A stand-in file is named with its `./`, in the timings too.
 	const nameOf = (file: string) => {
 		const path = relative(ROAM, fullPath(file));

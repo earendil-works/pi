@@ -33,7 +33,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { navigate, PageView, usePageView, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { type ComponentEntry, PageHolds } from "@earendil-works/pi-roam/v1/web/kit";
-import { type BoundFunctions, getQueriesForElement, type queries } from "@testing-library/dom";
+import { type BoundFunctions, getQueriesForElement, type queries, waitFor } from "@testing-library/dom";
 import { type ReactNode, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { callerKey, LINK_PROTOCOL, SERVER, TOKEN_PROTOCOL } from "../../../../app.ts";
@@ -97,6 +97,11 @@ export type ComponentPage = CaseWorld & {
 	show(thing: ThingId, view?: ViewId): void;
 	/** Draws `node`. */
 	render(node: ReactNode): void;
+	/**
+	 * Waits until the page has all it asked the server for, and has drawn it. A real server answers in parts: wait so
+	 * before saying what the page doesn't show, and before a press on what a later part would move.
+	 */
+	loaded(): Promise<void>;
 	readonly screen: BoundFunctions<typeof queries>;
 	readonly user: User;
 	readonly moves: readonly Move[];
@@ -206,7 +211,7 @@ async function started(options: ComponentPageOptions, closers: Closers): Promise
 	]);
 	const { link, frames } = recordedLink(webSocketLink(socket));
 	host.connect(link, { principal: SERVER }, BACKGROUND_CONTEXT);
-	const { calls, checkUsed } = callsOf(host);
+	const { calls, unanswered, checkUsed } = callsOf(host);
 	closers.add(checkUsed);
 	const names = options.builtIns ?? Object.keys(builtInFacets);
 	const builtIns = await Promise.all(
@@ -269,6 +274,14 @@ async function started(options: ComponentPageOptions, closers: Closers): Promise
 			root.render(around(host, <Shown />));
 		},
 		render: (node) => root.render(around(host, node)),
+		loaded: async () => {
+			// What one answer draws may ask for more, by an effect after the frame that shows it.
+			for (let idle = 0; idle < 2; idle++) {
+				await waitFor(() => assertAnswered(unanswered()), { interval: 10 });
+				await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+				if (unanswered().length > 0) idle = -1;
+			}
+		},
 		screen: getQueriesForElement(document.body),
 		user,
 		moves,
@@ -287,6 +300,10 @@ async function started(options: ComponentPageOptions, closers: Closers): Promise
 			await things.setRole({ workspace: world.team, party, role, source: BY, by: BY });
 		},
 	};
+}
+
+function assertAnswered(left: readonly string[]): void {
+	if (left.length > 0) throw new Error(`the page still loads ${left.join(", ")}`);
 }
 
 /** What the server's writes for a case are by. */

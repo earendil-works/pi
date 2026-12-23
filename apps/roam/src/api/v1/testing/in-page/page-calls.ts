@@ -3,7 +3,7 @@
 // Everything not asked about goes to the server unchanged. Never a second implementation of a server object: a refusal
 // and a wait are all it can do.
 
-import type { Host, PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
+import type { Contract, Host, PiRoamPrincipal, Reference } from "@earendil-works/pi-roam/v1";
 
 /** A call the page made. */
 export type PageCall = {
@@ -42,10 +42,25 @@ type Waiting = {
 
 /**
  * Records and controls the calls of every reference `host` hands the page, from now on; `checkUsed` throws for one held
- * or refused that the page never made.
+ * or refused that the page never made. `unanswered`: the objects the page holds that are still loading, and the calls
+ * still to answer.
  */
-export function callsOf(host: Host<PiRoamPrincipal>): { readonly calls: PageCalls; checkUsed(): void } {
+export function callsOf(host: Host<PiRoamPrincipal>): {
+	readonly calls: PageCalls;
+	unanswered(): readonly string[];
+	checkUsed(): void;
+} {
 	const log: PageCall[] = [];
+	const holding = new Map<Reference<Contract>, string>();
+	const calling = new Map<PageCall, Promise<unknown>>();
+	/** `made`'s answer, kept while it is to come. */
+	const answering = (made: PageCall, answer: unknown): unknown => {
+		if (!(answer instanceof Promise)) return answer;
+		calling.set(made, answer);
+		const answered = () => void calling.delete(made);
+		answer.then(answered, answered);
+		return answer;
+	};
 	const waiting: Waiting[] = [];
 	const watched = (Type: { readonly name: string }, params: unknown, reference: object): object => {
 		const wrapped = new Map<string, { readonly real: unknown; readonly call: unknown }>();
@@ -61,10 +76,13 @@ export function callsOf(host: Host<PiRoamPrincipal>): { readonly calls: PageCall
 					const made: PageCall = { contract: Type.name, params, method: member, args: all.slice(0, -1) };
 					log.push(made);
 					const at = waiting.findIndex(({ key }) => key === `${Type.name} ${member}`);
-					if (at === -1) return (value as (...args: unknown[]) => unknown).apply(target, all);
+					if (at === -1) return answering(made, (value as (...args: unknown[]) => unknown).apply(target, all));
 					const [held] = waiting.splice(at, 1) as [Waiting];
 					held.made.resolve(made);
-					return held.go.promise.then(() => (value as (...args: unknown[]) => unknown).apply(target, all));
+					return answering(
+						made,
+						held.go.promise.then(() => (value as (...args: unknown[]) => unknown).apply(target, all)),
+					);
 				};
 				wrapped.set(member, { real: value, call });
 				return call;
@@ -74,7 +92,11 @@ export function callsOf(host: Host<PiRoamPrincipal>): { readonly calls: PageCall
 	const hold = host.hold.bind(host);
 	const get = host.get.bind(host);
 	Object.assign(host, {
-		hold: (...args: Parameters<typeof hold>) => watched(args[0], args[1], hold(...args)),
+		hold: (...args: Parameters<typeof hold>) => {
+			const reference = hold(...args) as Reference<Contract>;
+			holding.set(reference, args[0].name);
+			return watched(args[0], args[1], reference);
+		},
 		get: async (...args: Parameters<typeof get>) => watched(args[0], args[1], await get(...args)),
 	});
 	const next = (how: Waiting["how"], Type: { readonly name: string }, method: string): Waiting => {
@@ -97,6 +119,16 @@ export function callsOf(host: Host<PiRoamPrincipal>): { readonly calls: PageCall
 				return { made: made.promise, release: () => go.resolve(), refuse: (error) => go.reject(error) };
 			},
 			refuse: (Type, method, error) => next("refuse", Type, method).go.reject(error),
+		},
+		unanswered: () => {
+			const loading: string[] = [];
+			for (const [reference, name] of holding) {
+				const { kind } = reference.state.value;
+				if (kind === "loading") loading.push(name);
+				// Released, or refused: it answers no more.
+				else if (kind === "ended") holding.delete(reference);
+			}
+			return [...loading, ...[...calling.keys()].map(({ contract, method }) => `${contract} ${method}()`)];
 		},
 		checkUsed: () => {
 			const [never] = waiting;
