@@ -1,7 +1,7 @@
 // A person's input on a component test's page: the browser's own events, sent by the test process over DevTools
 // (`Input.dispatch…`), so focus, hit tests, default actions and touch are the browser's.
 
-import type { Caller } from "./node-bridge.ts";
+import { callNode } from "./node-bridge.ts";
 import { underWay } from "./page-tests.ts";
 
 export type User = {
@@ -20,42 +20,41 @@ export type User = {
 	tab(): Promise<void>;
 };
 
-/** A person on the page whose calls to the test process are `call`'s. */
-export function userOf(call: Caller): User {
-	const click = async (element: Element) => {
-		const at = await aimed(element);
-		let landed: { readonly on: EventTarget | undefined; readonly there: boolean } | undefined;
-		// First of all listeners: where the press goes, before anything it does draws another in the element's place.
-		const note = (event: Event) => {
-			const path = event.composedPath();
-			landed ??= { on: path[0], there: path.includes(element) };
-		};
-		window.addEventListener("pointerdown", note, { capture: true });
-		try {
-			await call<void>("mouse", "click", at);
-		} finally {
-			window.removeEventListener("pointerdown", note, { capture: true });
-		}
-		if (landed?.there !== true) {
-			const on = landed?.on instanceof Element ? tagOf(landed.on) : "nothing";
-			throw new Error(`the press meant for ${tagOf(element)} landed on ${on}`);
-		}
+/** The person at the page. */
+export const user: User = {
+	click,
+	hover: async (element) => callNode("mouse", "move", await aimed(element)),
+	type: async (element, text) => {
+		await click(element);
+		await callNode("text", text);
+	},
+	keyboard: (keys) => callNode("keys", keys),
+	clear: async (element) => {
+		(element as HTMLInputElement).focus();
+		(element as HTMLInputElement).select?.();
+		await callNode("keys", "{Backspace}");
+	},
+	tab: () => callNode("keys", "{Tab}"),
+};
+
+async function click(element: Element): Promise<void> {
+	const at = await aimed(element);
+	let landed: { readonly on: EventTarget | undefined; readonly there: boolean } | undefined;
+	// First of all listeners: where the press goes, before anything it does draws another in the element's place.
+	const note = (event: Event) => {
+		const path = event.composedPath();
+		landed ??= { on: path[0], there: path.includes(element) };
 	};
-	return {
-		click,
-		hover: async (element) => call("mouse", "move", await aimed(element)),
-		type: async (element, text) => {
-			await click(element);
-			await call("text", text);
-		},
-		keyboard: (keys) => call("keys", keys),
-		clear: async (element) => {
-			(element as HTMLInputElement).focus();
-			(element as HTMLInputElement).select?.();
-			await call("keys", "{Backspace}");
-		},
-		tab: () => call("keys", "{Tab}"),
-	};
+	window.addEventListener("pointerdown", note, { capture: true });
+	try {
+		await callNode("mouse", "click", at);
+	} finally {
+		window.removeEventListener("pointerdown", note, { capture: true });
+	}
+	if (landed?.there !== true) {
+		const on = landed?.on instanceof Element ? tagOf(landed.on) : "nothing";
+		throw new Error(`the press meant for ${tagOf(element)} landed on ${on}`);
+	}
 }
 
 /**

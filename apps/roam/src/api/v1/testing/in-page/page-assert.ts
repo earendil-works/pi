@@ -1,236 +1,216 @@
-// `node:assert/strict` in the page: the assertions the component tests use, for the operands it answers exactly as Node
-// does (`deepEqual`'s: `LOOKS_INTO`), and an error for any other, never a verdict. `test/page-assert.test.ts` holds it to
-// Node's own over a table and generated values, in the page itself too. A failure carries its operands as data, so
-// the test process prints Node's own difference (`run-in-page.ts`).
+// `node:assert` in the page: the running Node's own (`node-assert.ts` bundles its source with `assertOf`), so an assertion
+// says in the page what it says in a test of Node's. Here is what that source asks of Node: which kind a value is, a
+// comparison of bytes, its errors' codes. `test/page-assert.test.ts` holds it to Node's assert in both places.
+//
+// An element, an event or another object of the browser's own keeps nothing where a comparison looks, so two of them
+// would always be equal: they are refused ("not supported in the page"), the same one aside.
 
-export class AssertionError extends Error {
+import type assert from "node:assert";
+import { described } from "./described.ts";
+
+/** One of Node's modules as it ships: a function of what Node gives each. */
+export type NodeModule = (
+	exports: object,
+	require: (id: string) => unknown,
+	module: { exports: unknown },
+	process: object,
+	internalBinding: (name: string) => object,
+	primordials: object,
+) => void;
+
+/** What failed: the test process, where it prints, makes Node's own difference of its operands. */
+class AssertionError extends Error {
+	readonly code = "ERR_ASSERTION";
+	readonly generatedMessage: boolean;
 	readonly actual: unknown;
 	readonly expected: unknown;
 	readonly operator: string;
-	readonly code = "ERR_ASSERTION";
-	constructor(message: string, actual: unknown, expected: unknown, operator: string) {
-		super(message);
+	constructor(options: { message?: unknown; actual: unknown; expected: unknown; operator: string }) {
+		const { message, actual, expected, operator } = options;
+		super(message === undefined ? (SAYS[operator] ?? operator) : String(message));
 		this.name = "AssertionError";
+		this.generatedMessage = message === undefined;
 		this.actual = actual;
 		this.expected = expected;
 		this.operator = operator;
 	}
 }
 
-function fails(
-	message: string | Error | undefined,
-	words: string,
-	actual: unknown,
-	expected: unknown,
-	operator: string,
-): never {
-	if (message instanceof Error) throw message;
-	throw new AssertionError(message ?? words, actual, expected, operator);
-}
-
-type Message = string | Error;
-
-export function ok(value: unknown, message?: Message): asserts value {
-	if (!value) fails(message, "The expression evaluated to a falsy value", value, true, "==");
-}
-export function equal<T>(actual: unknown, expected: T, message?: Message): asserts actual is T {
-	if (!Object.is(actual, expected))
-		fails(message, "Expected values to be strictly equal", actual, expected, "strictEqual");
-}
-export function notEqual(actual: unknown, expected: unknown, message?: Message): void {
-	if (Object.is(actual, expected))
-		fails(message, "Expected a value strictly unequal", actual, expected, "notStrictEqual");
-}
-export function deepEqual<T>(actual: unknown, expected: T, message?: Message): asserts actual is T {
-	if (!same(actual, expected))
-		fails(message, "Expected values to be strictly deep-equal", actual, expected, "deepStrictEqual");
-}
-export function notDeepEqual(actual: unknown, expected: unknown, message?: Message): void {
-	if (same(actual, expected))
-		fails(message, "Expected a value not deep-equal", actual, expected, "notDeepStrictEqual");
-}
-export function match(text: string, pattern: RegExp, message?: Message): void {
-	if (typeof text !== "string" || !pattern.test(text))
-		fails(message, `The input did not match ${pattern}: ${text}`, text, String(pattern), "match");
-}
-export function doesNotMatch(text: string, pattern: RegExp, message?: Message): void {
-	if (typeof text !== "string" || pattern.test(text))
-		fails(message, `The input matched ${pattern}: ${text}`, text, String(pattern), "doesNotMatch");
-}
-export function fail(message?: Message): never {
-	fails(message, "Failed", undefined, undefined, "fail");
-}
-
-type Expected = RegExp | ((error: never) => unknown) | (new (...args: never[]) => unknown) | object;
-
-function expects(error: unknown, expected: Expected | undefined): void {
-	if (expected === undefined) return;
-	if (expected instanceof RegExp) {
-		match(String(error), expected);
-		return;
-	}
-	if (typeof expected === "function") {
-		// A class, or a check of the error: an arrow function has no `prototype`.
-		if (expected.prototype !== undefined && error instanceof (expected as new () => unknown)) return;
-		if (expected === Error || expected.prototype instanceof Error) throw error;
-		equal((expected as (error: unknown) => unknown)(error), true, "The error's check did not answer true");
-		return;
-	}
-	// An error stands for its name and message too, which are no properties of its own to list.
-	const keys = new Set([...Object.keys(expected), ...(expected instanceof Error ? ["name", "message"] : [])]);
-	if (keys.size === 0) fail("The expected error's object says nothing to check");
-	for (const key of keys) {
-		const value: unknown = (expected as Record<string, unknown>)[key];
-		if (typeof error !== "object" || error === null || !(key in error))
-			fails(undefined, `The error has no ${key}`, error, expected, "throws");
-		const its = (error as Record<string, unknown>)[key];
-		if (value instanceof RegExp && typeof its === "string") match(its, value);
-		else deepEqual(its, value);
-	}
-}
-export async function rejects(
-	what: Promise<unknown> | (() => Promise<unknown>),
-	expected?: Expected | string,
-): Promise<void> {
-	// A function that throws before it answers a promise rejects nothing: its error is the test's.
-	const promise = typeof what === "function" ? what() : what;
-	if (typeof (promise as { readonly then?: unknown } | undefined)?.then !== "function") fail("Expected a promise");
-	try {
-		await promise;
-	} catch (error) {
-		expects(error, typeof expected === "string" ? undefined : expected);
-		return;
-	}
-	fail("Missing expected rejection");
-}
-export function throws(what: () => unknown, expected?: Expected | string): void {
-	try {
-		what();
-	} catch (error) {
-		expects(error, typeof expected === "string" ? undefined : expected);
-		return;
-	}
-	fail("Missing expected exception");
-}
-
-/**
- * Whether `a` and `b` are strictly deep-equal, as Node's `deepStrictEqual` says: of one prototype, with the same own
- * enumerable properties (symbols too) and holes, and holding the same (`held`); circular ones alike. Two of one kind it
- * doesn't look into (an element, a class's object, a URL, a promise) are refused: neither answer would be known.
- */
-export function same(a: unknown, b: unknown, seen: Map<object, object> = new Map()): boolean {
-	if (Object.is(a, b)) return true;
-	if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) {
-		if (typeof a === "function" && typeof b === "function") throw unsupported(a);
-		return false;
-	}
-	if (!looksInto(a)) throw unsupported(a);
-	if (!looksInto(b)) throw unsupported(b);
-	if (Object.getPrototypeOf(a) !== Object.getPrototypeOf(b)) return false;
-	if (seen.get(a) === b) return true;
-	seen.set(a, b);
-	try {
-		return held(a, b, seen) && properties(a, b, seen);
-	} finally {
-		seen.delete(a);
-	}
-}
-
-/** The prototypes of what `same` looks into: plain data and what holds it. An error's class counts by `Error`. */
-const LOOKS_INTO: ReadonlySet<object | null> = new Set([
-	null,
-	...[Object, Array, Map, Set, Date, RegExp].map((made) => made.prototype as object),
-	...[Int8Array, Uint8Array, Uint8ClampedArray, Int16Array, Uint16Array, Int32Array, Uint32Array].map(
-		(made) => made.prototype as object,
-	),
-	...[Float32Array, Float64Array, BigInt64Array, BigUint64Array].map((made) => made.prototype as object),
-]);
-
-function looksInto(value: object): boolean {
-	return (
-		LOOKS_INTO.has(Object.getPrototypeOf(value) as object | null) ||
-		(value instanceof Error && !(value instanceof AggregateError))
-	);
-}
-
-function unsupported(value: object): TypeError {
-	const name = (value as { readonly constructor?: { readonly name?: string } }).constructor?.name ?? typeof value;
-	return new TypeError(
-		`deepEqual: a ${name} is not supported in the page: compare what you mean of it (its text, its value)`,
-	);
-}
-
-/** What `a` and `b`, of one prototype, hold beside their enumerable properties. */
-function held(a: object, b: object, seen: Map<object, object>): boolean {
-	if (Array.isArray(a)) return a.length === (b as unknown[]).length;
-	if (a instanceof Date) return Object.is(a.getTime(), (b as Date).getTime());
-	if (a instanceof RegExp) return String(a) === String(b) && a.lastIndex === (b as RegExp).lastIndex;
-	if (a instanceof Error) {
-		const other = b as Error;
-		// `cause` counts by whether it is there too: an error caused by `undefined` has one.
-		return (
-			a.name === other.name &&
-			a.message === other.message &&
-			"cause" in a === "cause" in other &&
-			same(a.cause, other.cause, seen)
-		);
-	}
-	// A typed array's elements are its properties.
-	if (ArrayBuffer.isView(a)) return a.byteLength === (b as ArrayBufferView).byteLength;
-	if (a instanceof Set) {
-		const left = [...(b as Set<unknown>)];
-		return a.size === left.length && [...a].every((value) => taken(left, (other) => same(value, other, seen)));
-	}
-	if (a instanceof Map) {
-		const left = [...(b as Map<unknown, unknown>)];
-		return (
-			a.size === left.length &&
-			[...a].every(([key, value]) => taken(left, ([other, its]) => same(key, other, seen) && same(value, its, seen)))
-		);
-	}
-	return true;
-}
-
-/** Takes the first of `left` that `fits` out of it; whether there was one. */
-function taken<T>(left: T[], fits: (each: T) => boolean): boolean {
-	const at = left.findIndex(fits);
-	if (at !== -1) left.splice(at, 1);
-	return at !== -1;
-}
-
-function properties(a: object, b: object, seen: Map<object, object>): boolean {
-	const keysOf = (value: object) =>
-		Reflect.ownKeys(value).filter((key) => Object.prototype.propertyIsEnumerable.call(value, key));
-	const keys = keysOf(a);
-	return (
-		keys.length === keysOf(b).length &&
-		keys.every(
-			(key) =>
-				Object.prototype.propertyIsEnumerable.call(b, key) && same(Reflect.get(a, key), Reflect.get(b, key), seen),
-		)
-	);
-}
-
-export {
-	equal as strictEqual,
-	notEqual as notStrictEqual,
-	deepEqual as deepStrictEqual,
-	notDeepEqual as notDeepStrictEqual,
+const SAYS: Readonly<Record<string, string>> = {
+	strictEqual: "Expected values to be strictly equal",
+	deepStrictEqual: "Expected values to be strictly deep-equal",
+	notStrictEqual: "Expected a value strictly unequal",
+	notDeepStrictEqual: "Expected a value not strictly deep-equal",
 };
-const assert = Object.assign((value: unknown, message?: Message): asserts value => ok(value, message), {
-	ok,
-	equal,
-	notEqual,
-	deepEqual,
-	notDeepEqual,
-	strictEqual: equal,
-	notStrictEqual: notEqual,
-	deepStrictEqual: deepEqual,
-	match,
-	doesNotMatch,
-	fail,
-	rejects,
-	throws,
-	AssertionError,
+
+/** Whether `read` answers for `value`: a built-in's own method or getter, which throws on anything else. */
+const answers =
+	(read: (this: never) => unknown) =>
+	(value: unknown): boolean => {
+		try {
+			read.call(value as never);
+			return true;
+		} catch {
+			return false;
+		}
+	};
+const getter = (of: object, name: string) =>
+	answers(Object.getOwnPropertyDescriptor(of, name)!.get as (this: never) => unknown);
+const boxed = (read: (this: never) => unknown) => {
+	const is = answers(read);
+	return (value: unknown) => typeof value === "object" && value !== null && is(value);
+};
+const KEY = {};
+const BOXED = {
+	isNumberObject: boxed(Number.prototype.valueOf),
+	isStringObject: boxed(String.prototype.valueOf),
+	isBooleanObject: boxed(Boolean.prototype.valueOf),
+	isBigIntObject: boxed(BigInt.prototype.valueOf),
+	isSymbolObject: boxed(Symbol.prototype.valueOf),
+};
+const isArrayBuffer = getter(ArrayBuffer.prototype, "byteLength");
+// Without its headers a page has no shared buffers, so no value is one.
+const isSharedArrayBuffer =
+	typeof SharedArrayBuffer === "undefined" ? () => false : getter(SharedArrayBuffer.prototype, "byteLength");
+const isRegExp = getter(RegExp.prototype, "global");
+
+/** Node's native modules, as far as its assert calls them. */
+const BINDINGS: Readonly<Record<string, object>> = {
+	types: {
+		...BOXED,
+		isBoxedPrimitive: (value: unknown) => Object.values(BOXED).some((is) => is(value)),
+		isMap: getter(Map.prototype, "size"),
+		isSet: getter(Set.prototype, "size"),
+		isWeakMap: answers(function (this: WeakMap<object, unknown>) {
+			WeakMap.prototype.has.call(this, KEY);
+		}),
+		isWeakSet: answers(function (this: WeakSet<object>) {
+			WeakSet.prototype.has.call(this, KEY);
+		}),
+		isDate: answers(Date.prototype.getTime),
+		isRegExp: (value: unknown) => value !== RegExp.prototype && isRegExp(value),
+		isNativeError: (value: unknown) => ErrorOf.isError(value),
+		isPromise: (value: unknown) => value instanceof Promise,
+		isArrayBuffer,
+		isSharedArrayBuffer,
+		isAnyArrayBuffer: (value: unknown) => isArrayBuffer(value) || isSharedArrayBuffer(value),
+	},
+	util: {
+		constants: { ONLY_ENUMERABLE: 2, SKIP_SYMBOLS: 16 },
+		getOwnNonIndexProperties: (value: object, filter: number) =>
+			Reflect.ownKeys(value).filter(
+				(key) =>
+					!isIndex(key) &&
+					((filter & 16) === 0 || typeof key === "string") &&
+					((filter & 2) === 0 || Object.prototype.propertyIsEnumerable.call(value, key)),
+			),
+	},
+	buffer: {
+		compare: (one: ArrayBufferView, other: ArrayBufferView) => {
+			const [a, b] = [bytesOf(one), bytesOf(other)];
+			const at = a.findIndex((byte, index) => byte !== b[index]);
+			return at === -1 || at >= b.length ? Math.sign(a.length - b.length) : Math.sign(a[at]! - b[at]!);
+		},
+	},
+};
+const ErrorOf = Error as unknown as { isError(value: unknown): boolean };
+const bytesOf = (view: ArrayBufferView) => new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
+const isIndex = (key: string | symbol) =>
+	typeof key === "string" && /^(0|[1-9]\d*)$/.test(key) && Number(key) < 2 ** 32 - 1;
+
+/** Node's `process` as its assert asks it: no OpenSSL, so no value is a key of its crypto. */
+const PROCESS = { versions: {} };
+
+/** Node's error classes by their code, made as they are asked for. */
+const codes = new Proxy({} as Record<string, new (...args: unknown[]) => TypeError>, {
+	get: (_target, code) =>
+		class extends TypeError {
+			readonly code = String(code);
+			constructor(...args: unknown[]) {
+				super(`${String(code)}: ${args.map((arg) => (typeof arg === "string" ? arg : described(arg))).join(", ")}`);
+			}
+		},
 });
-export default assert;
+
+/** Node's modules its assert requires that are not its source here. */
+const SHIMS: Readonly<Record<string, unknown>> = {
+	"internal/errors": { codes, isErrorStackTraceLimitWritable: () => false, hideStackFrames: (fn: unknown) => fn },
+	"internal/assert/assertion_error": AssertionError,
+	"internal/util/inspect": {
+		inspect: (value: unknown) => described(value),
+		format: (...args: unknown[]) => args.map((arg) => (typeof arg === "string" ? arg : described(arg))).join(" "),
+	},
+	"internal/errors/error_source": { getErrorSourceExpression: () => "The expression evaluated to a falsy value" },
+	"internal/util": {
+		isError: (value: unknown) => ErrorOf.isError(value) || value instanceof Error,
+		setOwnProperty: (target: object, key: string, value: unknown) =>
+			Object.defineProperty(target, key, { value, writable: true, enumerable: true, configurable: true }),
+	},
+	"internal/validators": {
+		validateFunction: (value: unknown, name: string) => {
+			if (typeof value !== "function") throw new codes.ERR_INVALID_ARG_TYPE!(name, "Function", value);
+		},
+		validateOneOf: () => {},
+	},
+	"internal/url": { isURL: (value: unknown) => value instanceof URL },
+	buffer: { Buffer: class Buffer {} },
+};
+
+/** The browser's own object `value` is, by its class's name; none for JavaScript's, a view of bytes, a URL. */
+function browserKind(value: object): string | undefined {
+	for (
+		let proto = Object.getPrototypeOf(value) as object | null;
+		proto !== null;
+		proto = Object.getPrototypeOf(proto)
+	) {
+		const tag = Object.getOwnPropertyDescriptor(proto, Symbol.toStringTag)?.value as unknown;
+		if (typeof tag !== "string" || JAVASCRIPTS.has(proto)) continue;
+		const made = (globalThis as unknown as Record<string, unknown>)[tag];
+		if (typeof made === "function" && made.prototype === proto && tag !== "URL") return tag;
+	}
+	return undefined;
+}
+const JAVASCRIPTS = new Set<object>(
+	[Map, Set, WeakMap, WeakSet, Promise, ArrayBuffer, DataView, Symbol, BigInt].map((made) => made.prototype),
+);
+
+/** Node's assert out of `sources`, by module. */
+export function assertOf(sources: Readonly<Record<string, NodeModule>>): typeof assert {
+	const primordials = {};
+	const loaded = new Map<string, { exports: unknown }>();
+	const load = (id: string): unknown => {
+		if (id in SHIMS) return SHIMS[id];
+		const known = loaded.get(id);
+		if (known !== undefined) return known.exports;
+		const source = sources[id];
+		if (source === undefined)
+			throw new Error(`node:assert in the page: this Node's needs ${id} too (node-assert.ts)`);
+		const module = { exports: {} };
+		loaded.set(id, module);
+		source(
+			module.exports,
+			load,
+			module,
+			PROCESS,
+			bindingOf,
+			id === "internal/util/comparisons" ? comparing : primordials,
+		);
+		return module.exports;
+	};
+	const bindingOf = (name: string) => BINDINGS[name] ?? {};
+	// The comparison asks this of each two objects of one class it looks into.
+	const comparing = Object.create(primordials, {
+		ObjectPrototypeToString: {
+			value: (value: object) => {
+				const kind = browserKind(value);
+				if (kind !== undefined)
+					throw new TypeError(
+						`deepEqual: a ${kind} is not supported in the page: compare what you mean of it (its text, its value)`,
+					);
+				return Object.prototype.toString.call(value);
+			},
+		},
+	}) as object;
+	sources["internal/per_context/primordials"]!({}, load, { exports: {} }, PROCESS, bindingOf, primordials);
+	return load("assert") as typeof assert;
+}

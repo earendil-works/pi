@@ -1,10 +1,11 @@
 // `node:test` in the page (the bundle's `node:test`, `bundle.ts`): a component test file's suites, cases and hooks,
 // registered as it loads. The test process registers the same tree with its own `node:test` (`run-in-page.ts`), which
-// decides what runs and in which order, and runs each case (with its `beforeEach` and `afterEach`) and each suite's
-// `before` and `after` here, named by its place: its titles from the outside in, and its number among those of the same
-// titles. Never by a count alone: another page of the file, or a page of other files, counts otherwise.
+// decides what runs and in which order, and has each case run in a new document that loaded its file alone: no other
+// case's code, timers or globals exist there. So nothing is set up once for several cases: `before` and `after` are
+// refused. A case is named by its place: its titles from the outside in, and its number among those of the same titles.
 
 import { WARNING_LINE } from "../warning-line.ts";
+import { described, isJson } from "./described.ts";
 
 export type CaseContext = { readonly name: string; after(fn: () => unknown): void; readonly signal: AbortSignal };
 type Body = (context: CaseContext) => unknown;
@@ -14,34 +15,26 @@ type Options = {
 	readonly timeout?: number;
 	readonly concurrency?: unknown;
 };
-type Hooks = {
-	readonly before: Body[];
-	readonly after: Body[];
-	readonly beforeEach: Body[];
-	readonly afterEach: Body[];
-};
-type Suite = Hooks & {
-	/** Whether its `before` hooks ran in this page. */
-	begun: boolean;
-	readonly place: Place;
+type Suite = {
+	readonly place: CasePlace;
 	readonly options: Options;
 	readonly parent: Suite | undefined;
 	readonly tests: ListedTest[];
+	readonly beforeEach: Body[];
+	readonly afterEach: Body[];
 };
-type Case = { readonly place: Place; readonly suite: Suite; readonly body: Body };
+type Case = { readonly place: CasePlace; readonly suite: Suite; readonly body: Body };
 
-/** Where a suite or case is in its file: its titles from the outside in, and which one of those it is. */
-export type Place = { readonly titles: readonly string[]; readonly nth: number };
+/** Where a suite or case is: its file's module, its titles from the outside in, and which one of those it is. */
+export type CasePlace = { readonly file: string; readonly titles: readonly string[]; readonly nth: number };
 
 /** A suite or case as the test process registers it. */
 export type ListedTest =
-	| { readonly kind: "case"; readonly place: Place; readonly options: Options }
+	| { readonly kind: "case"; readonly place: CasePlace; readonly options: Options }
 	| {
 			readonly kind: "suite";
-			readonly place: Place;
+			readonly place: CasePlace;
 			readonly options: Options;
-			readonly before: boolean;
-			readonly after: boolean;
 			readonly tests: readonly ListedTest[];
 	  };
 
@@ -50,170 +43,168 @@ export type CaseFailure = {
 	readonly name: string;
 	readonly message: string;
 	readonly stack: string;
-	/** An assertion's operands, where they are plain data: the test process prints their difference. */
+	/** An assertion's operands, where JSON holds them whole: the test process prints Node's difference of them. */
 	readonly operands?: { readonly actual: unknown; readonly expected: unknown; readonly operator: string };
 };
 
 /**
- * What a run answers: which case (or suite) it ran, whether that one's own code ran to its end, and what failed. The
- * test process takes nothing else for a pass.
+ * What a run answers: which case it ran (the place it registered under), whether that one's own code ran to its end, and
+ * what failed. The test process takes nothing else for a pass, and none with a timer of the test file's own (`timers`:
+ * where each still running was started; the source maps there tell whose it is).
  */
-export type RunReport = { readonly place: Place; readonly ended: boolean; readonly failure: CaseFailure | null };
-
-/** What a file registered, each suite and case by its place (`keyOf`). */
-type TestFile = {
-	readonly suites: Map<string, Suite>;
-	readonly cases: Map<string, Case>;
-	readonly counts: Map<string, number>;
+export type RunReport = {
+	readonly place: CasePlace;
+	readonly ended: boolean;
+	readonly failure: CaseFailure | null;
+	readonly timers: readonly string[];
 };
-const files = new Map<string, TestFile>();
-const newFile = (): TestFile => ({ suites: new Map(), cases: new Map(), counts: new Map() });
-let file = newFile();
-let current = newSuite("", {}, undefined);
-/** Whether a file is loading: only then its tests register. */
-let loading = false;
 
-function keyOf({ titles, nth }: Place): string {
-	return JSON.stringify([titles, nth]);
+const cases = new Map<string, Case>();
+/** How many suites and cases have the same titles so far. */
+const counts = new Map<string, number>();
+/** The suite registering now; none but while a file loads. */
+let current: Suite | undefined;
+
+function keyOf({ file, titles, nth }: CasePlace): string {
+	return JSON.stringify([file, titles, nth]);
 }
 
 /** The place of the next `kind` titled `name` in `parent`. */
-function placeIn(kind: "suite" | "case", name: string, parent: Suite | undefined): Place {
-	const titles = parent === undefined ? [] : [...parent.place.titles, name];
-	const same = JSON.stringify([kind, titles]);
-	const nth = file.counts.get(same) ?? 0;
-	file.counts.set(same, nth + 1);
-	return { titles, nth };
+function placeIn(kind: "suite" | "case", name: string, parent: Suite): CasePlace {
+	const { file } = parent.place;
+	const titles = [...parent.place.titles, name];
+	const same = JSON.stringify([kind, file, titles]);
+	const nth = counts.get(same) ?? 0;
+	counts.set(same, nth + 1);
+	return { file, titles, nth };
 }
 
-function newSuite(name: string, options: Options, parent: Suite | undefined): Suite {
-	const place = placeIn("suite", name, parent);
-	const suite: Suite = {
-		place,
-		options,
-		parent,
-		tests: [],
-		begun: false,
-		before: [],
-		after: [],
-		beforeEach: [],
-		afterEach: [],
-	};
-	file.suites.set(keyOf(place), suite);
-	return suite;
+function newSuite(place: CasePlace, options: Options, parent: Suite | undefined): Suite {
+	return { place, options, parent, tests: [], beforeEach: [], afterEach: [] };
 }
 
-/** Loads the file whose bundle is `url`; its tests, as one suite. */
-export async function loadFile(url: string): Promise<ListedTest> {
-	file = newFile();
-	files.set(url, file);
-	const all = newSuite("", {}, undefined);
+/** The folders of the plugin the loaded file is in: its page facets load with a case's page. */
+export let ownPlugins: readonly string[] = [];
+
+/** Loads the file whose module is `file`, in the plugin folders `own`; its tests, as one suite. */
+export async function loadFile(file: string, own: readonly string[]): Promise<ListedTest> {
+	ownPlugins = own;
+	const all = newSuite({ file, titles: [], nth: 0 }, {}, undefined);
 	current = all;
-	loading = true;
 	try {
-		await import(url);
+		await import(file);
 	} finally {
-		loading = false;
+		current = undefined;
 	}
 	return listed(all);
 }
 
-function listed({ place, options, before, after, tests }: Suite): ListedTest {
-	return { kind: "suite", place, options, before: before.length > 0, after: after.length > 0, tests };
-}
-
-/** The case running now, by its last title: what code of another is refused with. */
-let running: string | undefined;
-export function runningCase(): string {
-	return running ?? "no case";
+function listed({ place, options, tests }: Suite): ListedTest {
+	return { kind: "suite", place, options, tests };
 }
 
 /**
- * Runs the case at `place` of file `url` with its suites' `beforeEach` and `afterEach`. In a page opened since its suites
- * began (another case took the last one down), their `before` hooks run first, here again.
+ * Runs the case at `place` with its suites' `beforeEach` and `afterEach`. It fails with what it throws, with what it
+ * leaves under way as its body ends (`leaves`), and with whatever its page reported since the document opened.
  */
-export async function runCase(url: string, place: Place): Promise<RunReport> {
-	const found = files.get(url)?.cases.get(keyOf(place));
-	if (found === undefined) throw new Error(`the page has no case ${keyOf(place)} of ${url}`);
+export async function runCase(place: CasePlace): Promise<RunReport> {
+	const found = cases.get(keyOf(place));
+	if (found === undefined) throw new Error(`the page has no case ${keyOf(place)}`);
 	const { suite, body } = found;
-	const name = place.titles.at(-1)!;
 	const around = suitesOf(suite);
 	const ending = new AbortController();
 	const afters: (() => unknown)[] = [];
-	const context: CaseContext = { name, after: (fn) => void afters.push(fn), signal: ending.signal };
+	const context: CaseContext = {
+		name: place.titles.at(-1)!,
+		after: (fn) => void afters.push(fn),
+		signal: ending.signal,
+	};
 	const steps = new Steps();
 	let ended = false;
-	reports.length = 0;
-	expected = false;
-	running = name;
-	for (const each of around) await begin(each, steps);
 	for (const each of around)
-		for (const hook of each.beforeEach) if (steps.failure === undefined) await steps.run(() => hook(context));
-	if (steps.failure === undefined)
+		for (const hook of each.beforeEach)
+			if (steps.failure === undefined) await steps.run(() => hook(context), `beforeEach of ${nameOf(each)}`);
+	if (steps.failure === undefined) {
 		await steps.run(async () => {
 			await body(context);
 			ended = true;
 		});
-	for (const each of [...around].reverse()) for (const hook of each.afterEach) await steps.run(() => hook(context));
-	for (const fn of afters.reverse()) await steps.run(fn);
+		for (const left of underWay) steps.fail(new Error(`the case ended while it still waited (await it):\n${left()}`));
+	}
+	for (const each of [...around].reverse())
+		for (const hook of each.afterEach) await steps.run(() => hook(context), `afterEach of ${nameOf(each)}`);
+	for (const fn of afters.reverse()) await steps.run(fn, "the case's after()");
 	ending.abort();
-	// The case's page closes with it, whether or not the case says so.
-	await steps.run(ends);
-	// A rejection nothing handled is told in a task after the one it happened in: what the case left behind still counts.
+	for (const end of ends) await steps.run(end);
+	const running = [...timers.values()].map((at) => at.stack ?? "");
+	// A rejection nothing handled is told in a task after the one it happened in.
 	for (let turns = 0; turns < 2; turns++) await new Promise((resolve) => setTimeout(resolve, 0));
 	const told = expected ? reports.filter(isAssertion) : reports;
 	if (told.length > 0) steps.fail(new Error(`the page reported:\n${told.map(lineOf).join("\n")}`));
-	running = undefined;
-	return { place: found.place, ended, failure: steps.failure ?? null };
+	return { place: found.place, ended, failure: steps.failure ?? null, timers: running };
 }
 
-/** Runs the `kind` hooks of the suite at `place` of file `url`. */
-export async function runHooks(url: string, place: Place, kind: "before" | "after"): Promise<RunReport> {
-	const suite = files.get(url)?.suites.get(keyOf(place));
-	if (suite === undefined) throw new Error(`the page has no suite ${keyOf(place)} of ${url}`);
-	const steps = new Steps();
-	if (kind === "before") await begin(suite, steps);
-	else await end(suite, steps);
-	return { place: suite.place, ended: steps.failure === undefined, failure: steps.failure ?? null };
+function nameOf({ place }: Suite): string {
+	return place.titles.length === 0 ? "the file" : `"${place.titles.at(-1)}"`;
 }
 
-/** Runs suite `each`'s `before` hooks, once in a page. */
-async function begin(each: Suite, steps: Steps): Promise<void> {
-	if (each.begun) return;
-	each.begun = true;
-	for (const hook of each.before) await steps.run(() => hook(hookContext(each)));
+/** `suite` and the suites around it, the outermost first. */
+function suitesOf(suite: Suite): Suite[] {
+	return suite.parent === undefined ? [suite] : [...suitesOf(suite.parent), suite];
 }
 
-/** Runs suite `each`'s `after` hooks if it began in this page: one before it was ended as that closed (`endSuites`). */
-async function end(each: Suite, steps: Steps): Promise<void> {
-	if (!each.begun) return;
-	each.begun = false;
-	for (const hook of each.after) await steps.run(() => hook(hookContext(each)));
-}
-
-/** Runs the `after` hooks of every suite under way, the inner first: this page closes, and another begins them again. */
-export async function endSuites(): Promise<CaseFailure | null> {
-	const steps = new Steps();
-	for (const { suites } of files.values()) for (const suite of [...suites.values()].reverse()) await end(suite, steps);
-	return steps.failure ?? null;
-}
-
-/** What a suite's own hook gets. */
-function hookContext({ place }: Suite): CaseContext {
-	return { name: place.titles.at(-1) ?? "", after: () => {}, signal: new AbortController().signal };
-}
-
-/** What ends with every case (`onCaseEnd`): the page it opened. */
-let ends: () => unknown = () => {};
-/** `end` runs as each case ends. */
+const ends: (() => unknown)[] = [];
+/** `end` runs as the case ends, after its hooks; what it throws fails the case. */
 export function onCaseEnd(end: () => unknown): void {
-	ends = end;
+	ends.push(end);
+}
+
+/** The waits and calls under way, each as text: what a case leaves as it ends, what one that hangs prints. */
+export const underWay = new Set<() => string>();
+
+/** `run`'s promise, under way until it settles, named by `what` it waits for and where it was begun. */
+export async function waited<T>(what: string, run: () => Promise<T>): Promise<T> {
+	const at = new Error(what);
+	const wait = () => at.stack ?? what;
+	underWay.add(wait);
+	try {
+		return await run();
+	} finally {
+		underWay.delete(wait);
+	}
 }
 
 /**
- * What the page reported while the case ran, also outside its component page and after that closed: `console.error`s,
- * warnings of `reportWarning`, uncaught errors, unhandled rejections, and what the case's page adds. Any of it fails the
- * case, unless it expects errors (an assertion's always does).
+ * The timers started since this module loaded that are still to run, with where: a component's go as it unmounts; one of
+ * the test's own left at the end is work nobody waited for, and would go with the document unseen.
+ */
+const timers = new Map<number, Error>();
+for (const name of ["setTimeout", "setInterval"] as const) {
+	const start = window[name].bind(window) as (run: () => void, delay?: number) => number;
+	const timed = (run: (...args: unknown[]) => void, delay?: number, ...args: unknown[]): number => {
+		const timer = start(() => {
+			if (name === "setTimeout") timers.delete(timer);
+			run(...args);
+		}, delay);
+		timers.set(timer, new Error(name));
+		return timer;
+	};
+	Object.assign(window, { [name]: timed });
+}
+for (const name of ["clearTimeout", "clearInterval"] as const) {
+	const clear = window[name].bind(window);
+	Object.assign(window, {
+		[name]: (timer?: number) => {
+			if (timer !== undefined) timers.delete(timer);
+			clear(timer);
+		},
+	});
+}
+
+/**
+ * What the page reported since its document opened: `console.error`s, warnings of `reportWarning`, uncaught errors,
+ * unhandled rejections, and what the case's page adds. Any of it fails the case, unless it expects errors (an
+ * assertion's always does).
  */
 export const reports: unknown[] = [];
 let expected = false;
@@ -243,27 +234,22 @@ function isAssertion(error: unknown): boolean {
 /** Steps each run also after one before it failed, the first failure kept. */
 class Steps {
 	failure: CaseFailure | undefined;
-	async run(fn: () => unknown): Promise<void> {
+	/** Runs `fn`; its failure says `where` it was, in a hook. */
+	async run(fn: () => unknown, where?: string): Promise<void> {
 		try {
 			await fn();
 		} catch (error) {
-			this.fail(error);
+			this.fail(error, where);
 		}
 	}
-	fail(error: unknown): void {
-		this.failure ??= failureOf(error);
+	fail(error: unknown, where?: string): void {
+		if (this.failure !== undefined) return;
+		const failure = failureOf(error);
+		this.failure = where === undefined ? failure : { ...failure, message: `in ${where}: ${failure.message}` };
 	}
 }
 
-/** `suite` and the suites around it, the outermost first. */
-function suitesOf(suite: Suite): Suite[] {
-	return suite.parent === undefined ? [suite] : [...suitesOf(suite.parent), suite];
-}
-
-/** The waits under way: what a case that hangs prints. */
-export const underWay = new Set<() => string>();
-
-/** What the running case still waits for. */
+/** What the running case still waits for, what its page reported and shows. */
 export function stuck(): {
 	readonly waits: readonly string[];
 	readonly errors: readonly string[];
@@ -294,50 +280,72 @@ function failureOf(error: unknown): CaseFailure {
 	const { actual, expected, operator } = error as { actual?: unknown; expected?: unknown; operator?: string };
 	const failure = { name, message: cause === undefined ? message : `${message}\ncaused by ${lineOf(cause)}`, stack };
 	if (operator === undefined) return failure;
-	try {
-		return { ...failure, operands: structuredClone({ actual, expected, operator }) };
-	} catch {
-		return failure;
-	}
+	if (isJson(actual) && isJson(expected)) return { ...failure, operands: { actual, expected, operator } };
+	return { ...failure, message: `${failure.message}\nactual: ${described(actual)}\nexpected: ${described(expected)}` };
 }
 
-export function describe(name: string, optionsOrBody: Options | (() => void), maybe?: () => void): void {
-	const [options, body] = typeof optionsOrBody === "function" ? [{}, optionsOrBody] : [optionsOrBody, maybe];
-	registers("describe", body);
-	const outer = current;
-	current = newSuite(name, options, outer);
+/** The suite registering now, for `what` of a test file; its options `options` checked. */
+function registering(what: string, body: unknown, options: Options = {}): Suite {
+	if (current === undefined) throw new Error(`${what}: a test file registers its tests as it loads`);
+	if (typeof body !== "function") throw new Error(`${what}: no body`);
+	const { concurrency } = options;
+	if (concurrency !== undefined && concurrency !== false && concurrency !== 1)
+		throw new Error(`${what}: component tests run one at a time: no concurrency`);
+	return current;
+}
+
+type Register<B> = (name: string, optionsOrBody: Options | B, maybe?: B) => void;
+
+/** `register` as `node:test` has it, with its `skip` and `todo`. */
+function registrar<B extends (...args: never[]) => unknown>(
+	register: (name: string, options: Options, body: B) => void,
+) {
+	const withOptions =
+		(more: Options): Register<B> =>
+		(name, optionsOrBody, maybe) => {
+			const [options, body] = typeof optionsOrBody === "function" ? [{}, optionsOrBody] : [optionsOrBody, maybe];
+			register(name, { ...options, ...more }, body as B);
+		};
+	return Object.assign(withOptions({}), { skip: withOptions({ skip: true }), todo: withOptions({ todo: true }) });
+}
+
+export const describe = registrar<() => void>((name, options, body) => {
+	const outer = registering(`describe("${name}")`, body, options);
+	const suite = newSuite(placeIn("suite", name, outer), options, outer);
+	current = suite;
 	try {
 		// What an async body registers after its first wait would be in no suite, and never run.
 		if ((body() as unknown) !== undefined)
 			throw new Error(`describe("${name}"): its body answers something: no async suite runs in the page`);
 	} finally {
-		outer.tests.push(listed(current));
+		outer.tests.push(listed(suite));
 		current = outer;
 	}
-}
+});
 
-export function it(name: string, optionsOrBody: Options | Body, maybe?: Body): void {
-	const [options, body] = typeof optionsOrBody === "function" ? [{}, optionsOrBody] : [optionsOrBody, maybe];
-	registers("it", body);
+export const it = registrar<Body>((name, options, body) => {
+	const suite = registering(`it("${name}")`, body, options);
 	// `node:test` waits for the callback of a body with two parameters; the page has none to give.
 	if (body.length > 1) throw new Error(`it("${name}"): its body takes a callback: answer a promise`);
-	const place = placeIn("case", name, current);
-	current.tests.push({ kind: "case", place, options });
-	file.cases.set(keyOf(place), { place, suite: current, body });
-}
+	const place = placeIn("case", name, suite);
+	suite.tests.push({ kind: "case", place, options });
+	cases.set(keyOf(place), { place, suite, body });
+});
 
-/** Refuses what would register nothing: a test without a body, one made while a case runs. */
-function registers(what: string, body: unknown): asserts body is (...args: never[]) => unknown {
-	if (!loading) throw new Error(`${what}: a test file registers its tests as it loads`);
-	if (typeof body !== "function") throw new Error(`${what}: no body`);
+export function beforeEach(body: Body): void {
+	registering("beforeEach", body).beforeEach.push(body);
 }
-
-const hook = (kind: keyof Hooks) => (body: Body) => {
-	registers(kind, body);
-	current[kind].push(body);
-};
-export const before = hook("before");
-export const after = hook("after");
-export const beforeEach = hook("beforeEach");
-export const afterEach = hook("afterEach");
+export function afterEach(body: Body): void {
+	registering("afterEach", body).afterEach.push(body);
+}
+export function before(): never {
+	throw new Error(
+		"before(): each component case runs in a page of its own, so nothing set up once reaches it: use beforeEach()",
+	);
+}
+export function after(): never {
+	throw new Error(
+		"after(): each component case runs in a page of its own, which goes with all it holds: use afterEach()",
+	);
+}
 export { it as test, describe as suite };

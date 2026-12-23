@@ -110,15 +110,27 @@ function oneCaseOnly({ plugins = [], shipped = [], builtIn }: PageServerOptions)
 	const dirs = plugins.map((dir) => resolve(dir));
 	if (builtIn !== undefined || shipped.length > 0 || !dirs.every((dir) => dir.startsWith(`${ROOT}${sep}`)))
 		return "its plugins are the case's";
+	return keepsState(dirs);
+}
+
+/**
+ * Which of the test plugins `dirs` may keep what a case did in its server's memory; none: a server of theirs serves the
+ * next case too. One of the checkout's says so in its `server.ts` (`test/kept-servers.test.ts` holds it to that); of
+ * another's with a server facet only its author knows, who says `// roam-test: keeps no state` there.
+ */
+export function keepsState(dirs: readonly string[]): string | undefined {
 	const keeping = dirs.find((dir) => {
-		const facet = join(dir, "server.ts");
-		return existsSync(facet) && KEEPS_STATE.test(readFileSync(facet, "utf8"));
+		const facet = ["server.ts", "server.js"].map((name) => join(dir, name)).find((path) => existsSync(path));
+		if (facet === undefined) return false;
+		const source = readFileSync(facet, "utf8");
+		return dir.startsWith(`${ROOT}${sep}`) ? KEEPS_STATE.test(source) : !KEEPS_NONE.test(source);
 	});
 	return keeping === undefined ? undefined : `${basename(keeping)} keeps state`;
 }
 
 /** The line of a test plugin's server facet that keeps what a case did in memory ("by thing" goes with the thing). */
 const KEEPS_STATE = /^\/\/ roam-test: keeps state \(/m;
+const KEEPS_NONE = /^\/\/ roam-test: keeps no state\b/m;
 
 /** A server the process keeps for the next page test, with the baseline it is held against. */
 class KeptServer {

@@ -573,6 +573,54 @@ afterEach(() => n.close());
 - **The store alone** with a mocked clock (`plugins/sessions/test/store.test.ts`); messages with `checkCatalog`
   (`test/things/catalog.ts`).
 
+## Component tests in a browser
+
+A `.tsx` test file that imports `/v1/testing/component` runs in a page of a real Chromium on a real test server: its
+bodies, hooks and assertions run in the page itself, beside the component. From a plugin's folder:
+
+`node --import @earendil-works/pi-roam/v1/testing/register --test test/counter-view.tsx`
+
+```tsx
+import assert from "node:assert/strict";
+import { it } from "node:test";
+import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
+import { CounterKind, CounterView } from "../contract.ts";
+
+it("counts", async () => {
+	const page = await componentPage({ as: "participant" });
+	const counter = await page.make(CounterKind, { name: "Visits" });
+	page.show(counter, CounterView);
+	await page.user.click(await page.screen.findByRole("button", { name: "+1" }));
+	await page.screen.findByText("1");
+});
+```
+
+The Chromium is `CHROMIUM_BIN`, else one on the `PATH`, else the newest one Playwright downloaded.
+
+- **A page of its own for each case:** a case runs in a new document that loaded its file alone. Its module variables are
+  new, and nothing of another case is there: no code still running, no global, no listener. So nothing can be set up once
+  for several cases: `before()` and `after()` are refused as the file loads; use `beforeEach()` and `afterEach()`. A new
+  document costs about 0.1 CPU-seconds; a whole case 0.15, one with every built-in plugin's page code (the default;
+  `builtIns: []` loads none) 0.25.
+- **A server for several cases:** the server serves the next case once what the last one left is taken back and proved
+  gone ("Page tests keep their server"). A case has a server for itself, about 2 CPU-seconds, when it fails or hangs,
+  leaves something, or its own code took the server (`caseServer()` in a `.node.ts` file), and in a file whose plugins
+  keep what a case did in the server's memory. A plugin outside the checkout counts as one that does if it has a server
+  facet, unless its `server.ts` says `// roam-test: keeps no state`.
+- **What fails a case besides its assertions:** an error its page or its server reports, at any time until it ends
+  (`expectErrors` says why a case causes some; an assertion never counts as expected); a wait, a press or a call into the
+  test process still under way as its body ends; a timer the test file's own code started and left; a call it held or
+  refused (`page.calls`) that the page never made; a press that landed on something else. A failure in a hook names the
+  hook.
+- **A limit counts the case's own code:** `{ timeout }`, or two minutes, starts once its page is open. A case over it says
+  what it waits for, what its page reported and shows.
+- **`node:assert` is Node's own:** its source, as the running Node holds it, runs in the page. Two different objects of
+  the browser's own (elements, events, blobs) are refused as "not supported in the page": compare what you mean of them.
+  A Node that doesn't give its source fails the run at its start.
+- **Code in the test process:** a file `<name>.node.ts` runs there, loaded anew for each case; the page calls the
+  `async function`s it exports, with plain data both ways.
+- **`console.log`** in a test shows in the run's output.
+
 ## The page, stand-ins
 
 A plugin's page components and hooks, unchanged, on a page in jsdom with no server process and no browser

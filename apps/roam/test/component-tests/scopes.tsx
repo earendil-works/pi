@@ -1,16 +1,37 @@
 // What of a case reaches no other (`test/component-tests.test.ts`): work it left in the test process, what its origin
-// stores, files on the server; an error of the server while it ran is its failure.
-// And a press reaches what it is meant for, or fails its case.
+// stores, files on the server, its document; an error of the server while it ran is its failure. And a press reaches
+// what it is meant for, or fails its case.
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
-import { ask, leaveBehind, leaveFiles, port, serverError } from "./late.node.ts";
+import { ask, askLater, leaveFiles, port, serverError } from "./late.node.ts";
 
 it("green leaves work in the test process", async () => {
-	await leaveBehind();
+	await askLater();
 });
-it("green finds that work refused its server", async () => {
-	assert.equal(await ask(), 'caseServer: the case "green leaves work in the test process" has ended');
+it("green has its own of the module and server", async () => {
+	assert.equal(await ask(), "nothing");
+	// Until the work of the case before asked.
+	await new Promise((resolve) => setTimeout(resolve, 2000));
+});
+
+it("green changes the document", () => {
+	document.title = "changed";
+	document.body.append("changed");
+	document.documentElement.dataset.changed = "";
+	history.pushState(null, "", "/changed");
+	(window as unknown as { changed: boolean }).changed = true;
+	addEventListener("click", () => {
+		throw new Error("heard in another case");
+	});
+});
+it("green finds it new", async () => {
+	document.body.click();
+	const { changed } = window as unknown as { changed?: boolean };
+	assert.deepEqual([document.title, document.body.innerText, changed], ["Component tests", "", undefined]);
+	assert.equal(document.documentElement.dataset.changed, undefined);
+	await componentPage({ builtIns: [] });
+	assert.equal(navigation.entries().length, 1);
 });
 
 it("green leaves what an origin stores", async () => {
@@ -38,13 +59,11 @@ it("green finds none of it", async () => {
 	);
 });
 
-let left = 0;
 it("green leaves files on the server", async () => {
-	left = await leaveFiles();
-	sessionStorage.setItem("port", String(left));
+	console.log(`server ${await leaveFiles()}`);
 });
 it("green gets another server", async () => {
-	assert.notEqual(await port(), left);
+	console.log(`server ${await port()}`);
 });
 
 it("red by an error of the server", async () => {

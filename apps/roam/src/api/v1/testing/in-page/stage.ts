@@ -1,11 +1,10 @@
-// What a process's component tests run on: one server, one page in it with the test files' bundle, and the page's calls
-// answered (`Stage`). It serves case after case while each leaves the server as it was (`baseline.ts`) and answers; one
-// that hangs or leaves something is the stage's last: it closes with the page's code and its calls under way, and the
-// next case gets a new one.
+// What a process's component tests run on: one server, one browser page, and the page's calls answered (`Stage`). Each case
+// gets a new document of the bundle there (`openCase`), so nothing of another case's code is left in it; the browser
+// keeps the bundle's files and their compiled code (`bundle.ts`), also for the next server where its page still answers
+// (`replaced`). The server serves case after case while each leaves it as it was
+// (`baseline.ts`): one that leaves something, fails or hangs, or whose own code or plugin may keep hold of the server
+// (`case-server.ts`, `keepsState`), is its last, and the next gets a new stage.
 
-import { mkdtemp, readdir, readFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { extname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { inspect } from "node:util";
 import { BACKGROUND_CONTEXT as context, contribute, defineFacet } from "@earendil-works/pi-roam/v1";
@@ -14,101 +13,94 @@ import { SignIns } from "@earendil-works/pi-roam/v1/server/sign-in";
 import { Baseline } from "../baseline.ts";
 import { Browser, DESKTOP, type PageSession, pageSession, type Viewport } from "../browser.ts";
 import { owner } from "../identities.ts";
+import { keepsState } from "../kept-servers.ts";
 import { BY } from "../kind-server.ts";
 import { Place } from "../places/contract.ts";
 import { TEST_PLACES } from "../test-places.ts";
 import { type TestServer, testServer } from "../test-server.ts";
 import { type TestThings, thingsStore } from "../things-store.ts";
-import { bundled } from "./bundle.ts";
+import type { Bundle, BundledFile } from "./bundle.ts";
 import { type CaseScope, inCase } from "./case-server.ts";
 import { input } from "./input.ts";
-import type { CaseFailure, ListedTest, RunReport } from "./page-tests.ts";
+import type { CasePlace, ListedTest, RunReport, stuck } from "./page-tests.ts";
 
-/** Where the page and its files are, on the test server's origin. */
-export const PREFIX = "/_pi-roam/testing/";
+/** Where the page's document is, on the test server's origin. */
+const PREFIX = "/_pi-roam/testing/";
 
-const MIME: Readonly<Record<string, string>> = {
-	".js": "text/javascript",
-	".css": "text/css",
-	".map": "application/json",
-	".woff2": "font/woff2",
-	".wasm": "application/wasm",
-	".svg": "image/svg+xml",
-	".png": "image/png",
-};
+/** A document of the test server's origin with nothing in it, for between two cases. */
+const BLANK = `${PREFIX}blank`;
 
-/** The test files' bundle: its folder, each file's module by its address, the page that loads it. */
-export type Bundle = { readonly folder: string; readonly urls: ReadonlyMap<string, string>; readonly html: string };
+/** A browser page with nothing of a case in it, and the session its calls into this process come over. */
+export type StagePage = { readonly browser: Browser; readonly calls: PageSession };
 
-/** Bundles `files` and the plugins `own` they test into a folder of its own (`rm` it at the end). */
-export async function bundleOf(files: readonly string[], own: readonly string[]): Promise<Bundle> {
-	const folder = await mkdtemp(join(tmpdir(), "pi-roam-in-page-"));
-	const modules = await bundled(files, own, folder);
-	const urls = new Map([...modules].map(([file, name]) => [file, PREFIX + name]));
-	// A chunk's stylesheet is not loaded with it: the page links every one, beside the server's own.
-	const styles = (await readdir(folder)).filter((name) => name.endsWith(".css")).sort();
-	const links = ["/tokens.css", ...styles.map((name) => `${PREFIX}${name}`)].map(
-		(href) => `<link rel="stylesheet" href="${href}">`,
-	);
-	const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Component tests</title>${links.join("")}</head><body><script type="module" src="${PREFIX}start.js"></script></body></html>`;
-	return { folder, urls, html };
-}
+/** What a page answers of a case that hangs. */
+export type Stuck = ReturnType<typeof stuck>;
 
-/** How long a page's suites may take to end as another page takes its place. */
-const ENDS_MS = 5_000;
+/** How long a page may take to say where its case hangs. */
+const SAYS_MS = 5_000;
 
-/** One server and one page for case after case (see the file's head). */
+let stages = 0;
+
+/** One server and one browser page for case after case (see the file's head). */
 export class Stage {
 	readonly #server: TestServer;
 	readonly #baseline: Baseline;
+	readonly #page: StagePage;
 	readonly #browser: Browser;
 	readonly #calls: PageSession;
 	readonly #things: TestThings;
-	/** Each file's tests as the page has them, once loaded. */
-	readonly #loaded = new Map<string, Promise<ListedTest>>();
-	readonly #bundle: Bundle;
 	#viewport: Viewport = DESKTOP;
 	#scheme: "light" | "dark" = "light";
 	/** The case running now, or the last one. */
 	#case: CaseScope | undefined;
+	#cases = 0;
+	/** Which stage of the process it is: a case's own modules are loaded for it alone. */
+	readonly #id = ++stages;
+	/** Why it serves one case only, whatever that does. */
+	readonly #alone: string | undefined;
 	/** Why it serves no other case. */
 	spent: string | undefined;
 
 	private constructor(
 		server: TestServer,
 		baseline: Baseline,
-		browser: Browser,
-		calls: PageSession,
+		page: StagePage,
 		things: TestThings,
-		bundle: Bundle,
+		alone: string | undefined,
 	) {
 		this.#server = server;
 		this.#baseline = baseline;
-		this.#browser = browser;
-		this.#calls = calls;
+		this.#page = page;
+		this.#browser = page.browser;
+		this.#calls = page.calls;
 		this.#things = things;
-		this.#bundle = bundle;
+		this.#alone = alone;
 	}
 
-	/** A new server with the test plugins `plugins`, and the bundle's page on it. */
-	static async open(bundle: Bundle, plugins: readonly string[]): Promise<Stage> {
-		const closers: (() => unknown)[] = [];
+	/**
+	 * A new server with the test plugins `plugins` that serves the bundle's page, on the browser page `page` of a stage
+	 * before it or on a new one.
+	 */
+	static async open(bundle: Bundle, plugins: readonly string[], page?: StagePage): Promise<Stage> {
+		const closers: (() => unknown)[] = page === undefined ? [] : [() => closed(page)];
 		try {
 			const server = await testServer(
-				{ plugins: [TEST_PLACES, ...plugins], facets: [{ name: "pi.test-in-page", facet: filesOf(bundle) }] },
+				{ plugins: [TEST_PLACES, ...plugins], facets: [{ name: "pi.test-in-page", facet: documentOf(bundle) }] },
 				context,
 			);
 			closers.push(() => server.close(context));
 			const things = await thingsStore(server.host, context);
 			const baseline = await Baseline.of(server, context);
 			closers.push(() => baseline.close());
-			const browser = await Browser.start();
-			closers.push(() => browser.close());
-			await browser.size(DESKTOP);
-			const calls = await pageSession(browser);
-			closers.push(() => calls.close());
-			const stage = new Stage(server, baseline, browser, calls, things, bundle);
+			let on = page;
+			if (on === undefined) {
+				const browser = await Browser.start();
+				closers.push(() => browser.close());
+				await browser.size(DESKTOP);
+				on = { browser, calls: await pageSession(browser) };
+				closers.push(() => on?.calls.close());
+			}
+			const stage = new Stage(server, baseline, on, things, keepsState(plugins));
 			await stage.#start();
 			return stage;
 		} catch (error) {
@@ -118,88 +110,120 @@ export class Stage {
 	}
 
 	async #start(): Promise<void> {
-		this.#calls.onEvent((message) => {
-			if (message.method === "Runtime.bindingCalled")
-				void this.#answer((message.params as unknown as { readonly payload: string }).payload);
+		this.#calls.onEvent(({ method, params }) => {
+			if (method === "Runtime.bindingCalled")
+				void this.#answer((params as unknown as { readonly payload: string }).payload);
+			if (method === "Runtime.consoleAPICalled") printed(params as unknown as ConsoleCall);
 		});
 		await this.#calls.call("Runtime.enable", {});
 		await this.#calls.call("Runtime.addBinding", { name: "__piCall" });
 		// A file a server shows inline carries a policy no script runs under.
 		await this.#browser.call("Page.setBypassCSP", { enabled: true });
+	}
+
+	/** Opens a new document with `file` loaded, for one case; the file's tests. */
+	async openCase({ url, own }: BundledFile): Promise<ListedTest> {
+		await this.#open();
+		return this.#browser.evaluate<ListedTest>(`__piTests.loadFile(${JSON.stringify(url)}, ${JSON.stringify(own)})`);
+	}
+
+	async #open(): Promise<void> {
 		await this.#browser.open(`http://127.0.0.1:${this.#server.port}${PREFIX}`);
 		await this.#browser.wait("(globalThis.__piTests ?? globalThis.__piStartFailed) !== undefined");
 		const failed = await this.#browser.evaluate<string | null>("globalThis.__piStartFailed ?? null");
 		if (failed !== null) throw new Error(`the component tests' page didn't start:\n${failed}`);
 	}
 
-	/** File `file`'s tests, loaded in the page once. */
-	load(file: string): Promise<ListedTest> {
-		let loading = this.#loaded.get(file);
-		if (loading === undefined) {
-			loading = this.#browser.evaluate<ListedTest>(
-				`__piTests.loadFile(${JSON.stringify(this.#bundle.urls.get(file))})`,
-			);
-			this.#loaded.set(file, loading);
-		}
-		return loading;
-	}
-
-	/** Runs `expression` (a case, a suite's hooks), named `name`, in the page. */
-	async run<T = RunReport>(name: string, expression: string): Promise<T> {
-		const scope: CaseScope = { name, server: this.#server, ended: false };
+	/** Runs the case at `place` in its document (`openCase`). */
+	async run(place: CasePlace): Promise<RunReport> {
+		this.#cases += 1;
+		const scope: CaseScope = {
+			name: place.titles.at(-1)!,
+			server: this.#server,
+			ended: false,
+			tookServer: false,
+		};
 		this.#case = scope;
 		try {
-			return await this.#browser.evaluate<T>(expression);
+			return await this.#browser.evaluate<RunReport>(`__piTests.runCase(${JSON.stringify(place)})`);
 		} finally {
 			scope.ended = true;
 		}
 	}
 
-	/** Ends the suites under way in this page, before another takes its place; what failed. */
-	async endSuites(): Promise<CaseFailure | null> {
-		const late = Promise.withResolvers<CaseFailure>();
-		const message = `the after() hooks of the page's suites took over ${ENDS_MS} ms`;
-		const timer = setTimeout(() => late.resolve({ name: "Error", message, stack: "" }), ENDS_MS);
+	/** What the running case waits for, what its page reported and shows; `undefined` where the page doesn't answer. */
+	async stuck(): Promise<Stuck | undefined> {
+		let timer: NodeJS.Timeout | undefined;
+		const late = new Promise<undefined>((resolve) => {
+			timer = setTimeout(() => resolve(undefined), SAYS_MS);
+		});
 		try {
-			return await Promise.race([
-				this.run<CaseFailure | null>("the suites' end", "__piTests.endSuites()"),
-				late.promise,
-			]);
+			return await Promise.race([this.#browser.evaluate<Stuck>("__piTests.stuck()"), late]);
 		} finally {
 			clearTimeout(timer);
 		}
 	}
 
-	/** What the running case waits for, what its page reported and shows. */
-	stuck(): Promise<{ readonly waits: readonly string[]; readonly errors: readonly string[]; readonly text: string }> {
-		return this.#browser.evaluate("__piTests.stuck()");
-	}
-
 	/**
-	 * Takes back what the case left on the server and what its page's origin stores; one that leaves something is the
-	 * stage's last. Rejects with what the server reported while the case ran: the case's failure.
+	 * Ends a case that ran to its end: its document goes, then what it left on the server and what its page's origin
+	 * stores; where something stays, the stage is spent. Rejects with what the server reported meanwhile: the case's
+	 * failure.
 	 */
-	async clean(): Promise<void> {
+	async endCase(): Promise<void> {
+		await this.#browser.open(`http://127.0.0.1:${this.#server.port}${BLANK}`);
+		if (this.#case?.tookServer) this.spent ??= "its case's own code had the server";
+		this.spent ??= this.#alone;
+		if (this.spent === undefined)
+			try {
+				await this.#forgets();
+				await this.#baseline.takeBack(context);
+				const left = await this.#baseline.left();
+				if (left.length > 0) this.spent ??= `it still has ${left.join(", ")}`;
+			} catch (error) {
+				this.spent ??= `taking back what the case left failed: ${String(error)}`;
+			}
 		const { errors, pageErrors } = this.#server;
 		if (errors.length + pageErrors.length > 0)
 			throw new Error(
 				`the server reported while the case ran:\n${[...errors.map((error) => inspect(error)), ...pageErrors].join("\n")}`,
 			);
+	}
+
+	/** Closes the server and its browser page. */
+	async close(): Promise<void> {
+		await closed(this.#page).finally(() => this.#closeServer());
+	}
+
+	/** Closes the server for the next stage; its browser page, emptied, for that one, unless its last case still runs. */
+	async replaced(): Promise<StagePage | undefined> {
+		if (this.#case?.ended === false) {
+			await this.close();
+			return undefined;
+		}
 		try {
-			const origin = `http://127.0.0.1:${this.#server.port}`;
-			await this.#browser.call("Storage.clearDataForOrigin", { origin, storageTypes: "all" });
-			await this.#baseline.takeBack(context);
-			const left = await this.#baseline.left();
-			if (left.length > 0) this.spent ??= `it still has ${left.join(", ")}`;
-		} catch (error) {
-			this.spent ??= `taking back what the case left failed: ${String(error)}`;
+			await this.#browser.open(`http://127.0.0.1:${this.#server.port}${BLANK}`);
+			await this.#forgets();
+			await this.#show(DESKTOP);
+			await this.#colorScheme("light");
+			return this.#page;
+		} finally {
+			await this.#closeServer();
 		}
 	}
 
-	async close(): Promise<void> {
-		this.#calls.close();
-		await this.#browser.close();
+	async #closeServer(): Promise<void> {
 		await this.#baseline.close().finally(() => this.#server.close(context));
+	}
+
+	/** Clears what the page's origin stores; a cookie is the host's, so of every test server. */
+	async #forgets(): Promise<void> {
+		const origin = `http://127.0.0.1:${this.#server.port}`;
+		await this.#browser.call("Storage.clearDataForOrigin", { origin, storageTypes: STORED });
+	}
+
+	async #colorScheme(scheme: "light" | "dark"): Promise<void> {
+		if (scheme !== this.#scheme) await this.#browser.colorScheme(scheme);
+		this.#scheme = scheme;
 	}
 
 	/** Answers the page's call `payload` (`node-bridge.ts`). */
@@ -209,10 +233,13 @@ export class Stage {
 			readonly kind: string;
 			readonly args: never[];
 		};
+		const scope = this.#case;
+		// Its case ended, and its document goes: nobody waits for an answer.
+		if (scope === undefined || scope.ended) return;
 		let answer: readonly [ok: boolean, value: unknown];
 		try {
-			// As the case's whose page asks: whatever the call goes on to do is that case's.
-			answer = [true, await inCase(this.#case!, () => this.#answers[kind]!(...args))];
+			// As the case's: whatever the call goes on to do is that case's.
+			answer = [true, await inCase(scope, () => this.#answers[kind]!(...args))];
 		} catch (error) {
 			answer = [false, { ...(error as object), message: (error as Error).message }];
 		}
@@ -234,16 +261,16 @@ export class Stage {
 			readonly colorScheme: "light" | "dark";
 		}) => {
 			await this.#show(viewport ?? DESKTOP);
-			if (colorScheme !== this.#scheme) await this.#browser.colorScheme(colorScheme);
-			this.#scheme = colorScheme;
-			// The case starts at the tab's one entry: the cases before it left theirs, and Chromium keeps 50 at most.
+			await this.#colorScheme(colorScheme);
+			// The case starts at the tab's one entry: the documents before it left theirs, and Chromium keeps 50 at most.
 			await this.#browser.call("Page.resetNavigationHistory");
 			return this.#server.host.root((ctx) => this.#world(as, ctx), context);
 		},
 		things: (method: keyof TestThings, ...args: unknown[]) =>
 			(this.#things[method] as unknown as (...args: unknown[]) => Promise<unknown>)(...args, context),
 		module: async (file: string, name: string, ...args: unknown[]) => {
-			const functions = (await import(pathToFileURL(file).href)) as Readonly<
+			// Loaded anew for each case, as its page is: what it holds is that case's.
+			const functions = (await import(`${pathToFileURL(file).href}?case=${this.#id}-${this.#cases}`)) as Readonly<
 				Record<string, (...args: unknown[]) => Promise<unknown>>
 			>;
 			return functions[name]!(...args);
@@ -288,19 +315,37 @@ export class Stage {
 	}
 }
 
-/** Serves the page and the bundle's files. */
-function filesOf({ folder, html }: Bundle) {
+/** What of an origin the browser stores for its pages: all but the files it loaded and their compiled code. */
+const STORED = "cookies,file_systems,indexeddb,local_storage,websql,service_workers,cache_storage,shared_storage";
+
+/** A console call as DevTools sends it. */
+type ConsoleCall = {
+	readonly type: string;
+	readonly args: readonly { readonly value?: unknown; readonly description?: string; readonly type: string }[];
+};
+
+async function closed({ browser, calls }: StagePage): Promise<void> {
+	calls.close();
+	await browser.close();
+}
+
+/** Prints what a test wrote with `console.log` in the page; an error or a warning is the case's to report. */
+function printed({ type, args }: ConsoleCall): void {
+	if (type !== "log" && type !== "info" && type !== "debug") return;
+	console.log(...args.map((arg) => ("value" in arg ? arg.value : (arg.description ?? arg.type))));
+}
+
+/** Serves the page's document, and an empty one: each opened anew, never brought back as it was left. */
+function documentOf({ html }: Bundle) {
 	const handler = async (request: { readonly path: string }) => {
-		const name = request.path.slice(PREFIX.length);
-		const page = name === "";
-		const bytes = page ? new TextEncoder().encode(html) : new Uint8Array(await readFile(join(folder, name)));
+		const bytes = new TextEncoder().encode(request.path === BLANK ? "<!doctype html>" : html);
 		return {
 			kind: "bytes" as const,
-			mime: page ? "text/html" : (MIME[extname(name)] ?? "application/octet-stream"),
+			mime: "text/html",
 			size: bytes.length,
-			...(page ? { inline: true as const } : {}),
+			inline: true as const,
 			read: async (offset: number, length: number) => bytes.subarray(offset, offset + length),
-			headers: { "Cache-Control": "no-cache" },
+			headers: { "Cache-Control": "no-store" },
 		};
 	};
 	return defineFacet((host) =>

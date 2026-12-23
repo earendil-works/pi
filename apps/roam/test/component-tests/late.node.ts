@@ -26,10 +26,19 @@ export async function leaveBehind(): Promise<number> {
 	return caseServer().port;
 }
 
-/** Lets it ask; what it got. */
+/** Whether this case's own of this module has work left behind: another case's is not there. */
 export async function ask(): Promise<string> {
 	going.resolve();
-	return said.promise;
+	return Promise.race([said.promise, new Promise<string>((resolve) => setTimeout(() => resolve("nothing"), 100))]);
+}
+
+/** Lets the work left behind ask once this case ended, and prints what it got. */
+export async function askLater(): Promise<void> {
+	await leaveBehind();
+	setTimeout(() => {
+		going.resolve();
+		void said.promise.then((what) => console.log(`left behind: ${what}`));
+	}, 1500);
 }
 
 /** Reports an error on the server, as its own code does one in the background. */
@@ -47,9 +56,4 @@ export async function leaveFiles(): Promise<number> {
 
 export async function port(): Promise<number> {
 	return caseServer().port;
-}
-
-/** Says in the run's output that a suite's hook ran, as something it holds in the test process would be made and ended. */
-export async function says(what: string): Promise<void> {
-	console.error(what);
 }

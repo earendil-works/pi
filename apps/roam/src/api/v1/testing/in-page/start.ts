@@ -9,8 +9,8 @@ try {
 	await import("@earendil-works/pi-roam/v1");
 	await import("@earendil-works/pi-roam/v1/web");
 	await import("../../../../web/web-modules.ts");
-	const { endSuites, loadFile, runCase, runHooks, stuck } = await import("./page-tests.ts");
-	Object.assign(globalThis, { __piTests: { endSuites, loadFile, runCase, runHooks, stuck } });
+	const { loadFile, runCase, stuck } = await import("./page-tests.ts");
+	Object.assign(globalThis, { __piTests: { loadFile, runCase, stuck } });
 } catch (error) {
 	// The test process waits for one or the other.
 	Object.assign(globalThis, { __piStartFailed: error instanceof Error ? error.stack : String(error) });

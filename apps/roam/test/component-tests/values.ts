@@ -2,6 +2,8 @@
 // `assert-in-page.tsx`): a table of the edges, each beside every other, and generated values, each beside a copy with
 // nothing or one thing changed. The same pairs in the same order wherever they are made.
 
+import type strict from "node:assert/strict";
+
 const TAG = Symbol("tag");
 
 const circular = (name: string) => {
@@ -76,7 +78,71 @@ const TABLE: readonly (() => unknown)[] = [
 	() => new Float64Array([Number.NaN]),
 	() => circular("a"),
 	() => circular("b"),
+	// Cycles of one and of two, through objects and sets.
+	() => {
+		const outer: { self: object } = { self: {} };
+		Object.assign(outer.self, { self: outer });
+		return outer;
+	},
+	() => {
+		const outer: { self?: object } = {};
+		outer.self = outer;
+		return outer;
+	},
+	() => {
+		const outer = new Set<unknown>();
+		return outer.add(outer);
+	},
+	() => {
+		const outer = new Set<unknown>();
+		return outer.add(new Set([outer]));
+	},
+	// Properties no listing shows.
+	...["errors", "cause", "message", "name", "code", "stack"].flatMap((key) =>
+		[1, 2, undefined].flatMap((value) => [
+			() => Object.defineProperty(new Error("x"), key, { value }),
+			() => Object.defineProperty(new Error("x"), key, { value, enumerable: true }),
+		]),
+	),
+	() => Object.defineProperty([1], 0, { value: 3, enumerable: false }),
+	() => Object.defineProperty([1], 0, { value: 4, enumerable: false }),
+	() => Object.assign(new Uint8Array(), { extra: 1 }),
+	() => Object.assign(new Uint8Array(), { extra: 2 }),
+	// Two NaNs of other bytes.
+	() => new Float32Array(new Uint32Array([0x7fc00000]).buffer),
+	() => new Float32Array(new Uint32Array([0x7fc00001]).buffer),
+	() => new ArrayBuffer(1),
+	() => new ArrayBuffer(2),
+	() => new DataView(new ArrayBuffer(1)),
+	() => new DataView(new ArrayBuffer(2)),
+	() => new AggregateError([1]),
+	() => new AggregateError([2]),
+	() => new Number(1),
+	() => new Number(2),
+	() => new String("a"),
+	() => new Boolean(false),
+	() => Object(1n),
+	() => Object(TAG),
+	() => new URL("http://one.test"),
+	() => new URL("http://two.test"),
+	() => new Secret(1),
+	() => new Secret(2),
+	() => Promise.resolve(1),
+	() => new WeakMap(),
+	() => new WeakSet(),
+	() => () => 1,
 ];
+
+/** Something of its own no comparison reaches. */
+class Secret {
+	readonly #value: number;
+	constructor(value: number) {
+		this.#value = value;
+	}
+	get value(): number {
+		return this.#value;
+	}
+}
 
 /** Pairs of `count` generated values with their copies, and of the table's. */
 export function* pairs(count: number): Generator<readonly [unknown, unknown]> {
@@ -163,4 +229,88 @@ export function verdicts(
 		said += equal === different ? "?" : equal ? "1" : "0";
 	}
 	return said;
+}
+
+type Assert = typeof strict;
+
+const THROWN: readonly unknown[] = [
+	new Error("one"),
+	new TypeError("one"),
+	"one",
+	new Error("x", { cause: 1 }),
+	Object.assign(new Error("x"), { code: "E" }),
+	undefined,
+	{ message: "one" },
+	new Error(""),
+];
+
+/** What a test may expect of an error, the wrong ways too. */
+const EXPECTED: readonly unknown[] = [
+	undefined,
+	"one",
+	"other",
+	/one/,
+	/x/,
+	Error,
+	TypeError,
+	RangeError,
+	{},
+	{ message: "one" },
+	{ message: /on/ },
+	{ code: "E" },
+	{ code: "E", message: "x" },
+	{ message: "one", name: "Error" },
+	{ cause: 1 },
+	new Error("one"),
+	new Error("x", { cause: 1 }),
+	new Error("x", { cause: 2 }),
+	() => true,
+	() => false,
+	() => 1,
+	(error: unknown) => error instanceof TypeError,
+	Secret,
+	5,
+	null,
+];
+
+/** What every other assertion of `assert` says of a table of values: a line each, with how it ended. */
+export async function others(assert: Assert): Promise<readonly string[]> {
+	const lines: string[] = [];
+	const ended = async (name: string, run: () => unknown) => {
+		try {
+			await run();
+			lines.push(`${name}: passes`);
+		} catch (error) {
+			const { code, name: kind } = (error ?? {}) as { readonly code?: string; readonly name?: string };
+			lines.push(`${name}: ${code ?? kind ?? String(error)}`);
+		}
+	};
+	const untyped = assert as unknown as Record<string, (...args: unknown[]) => unknown>;
+	for (const [at, thrown] of THROWN.entries())
+		for (const [to, expected] of EXPECTED.entries()) {
+			const failing = () => {
+				throw thrown;
+			};
+			await ended(`throws ${at} ${to}`, () => untyped.throws!(failing, expected));
+			await ended(`doesNotThrow ${at} ${to}`, () => untyped.doesNotThrow!(() => {}, expected));
+			await ended(`rejects ${at} ${to}`, () => untyped.rejects!(async () => failing(), expected));
+			await ended(`rejects, thrown ${at} ${to}`, () => untyped.rejects!(failing, expected));
+			await ended(`rejects, a promise ${at} ${to}`, () => untyped.rejects!(Promise.reject(thrown), expected));
+		}
+	await ended("throws nothing", () => assert.throws(() => {}));
+	await ended("rejects nothing", () => assert.rejects(async () => {}));
+	await ended("rejects no promise", () => untyped.rejects!(() => 5));
+	for (const value of [0, "", null, Number.NaN, 1, "a", {}, new Error("a")])
+		for (const message of [undefined, "said", new Error("mine")]) {
+			const name = `${String(value)} ${String(message)}`;
+			await ended(`assert ${name}`, () => assert(value, message));
+			await ended(`ok ${name}`, () => assert.ok(value, message));
+			await ended(`equal ${name}`, () => assert.equal(value, Number.NaN, message));
+			await ended(`notEqual ${name}`, () => assert.notEqual(value, 1, message));
+			await ended(`match ${name}`, () => untyped.match!(value, /a/, message));
+			await ended(`doesNotMatch ${name}`, () => untyped.doesNotMatch!(value, /a/, message));
+			await ended(`ifError ${name}`, () => assert.ifError(value));
+			await ended(`fail ${name}`, () => assert.fail(message));
+		}
+	return lines;
 }

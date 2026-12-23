@@ -1,6 +1,6 @@
 // What a component test's failures look like (`test/component-tests.test.ts` runs this file and reads what it prints).
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
+import { describe, it } from "node:test";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { MyPreferences } from "@earendil-works/pi-roam/v1/preferences";
 import { componentPage } from "@earendil-works/pi-roam/v1/testing/component";
@@ -11,8 +11,8 @@ function Greeting() {
 	return <p data-greeting="">Hello</p>;
 }
 
-/** The document's marks a case left for the next, none. */
-const left = () => [document.title, document.cookie, localStorage.length, document.body.children.length];
+/** The document's marks a case left for the next. */
+const left = () => [document.title, document.cookie, localStorage.length];
 
 describe("a component test", () => {
 	it("fails an assertion", async () => {
@@ -51,7 +51,7 @@ describe("a component test", () => {
 
 	it("finds nothing of the case that failed to start", async () => {
 		const page = await componentPage({ builtIns: [] });
-		assert.deepEqual(left(), ["Component tests", "", 0, 2]);
+		assert.deepEqual(left(), ["Component tests", "", 0]);
 		assert.equal((await page.things.children(page.pi)).length, 1, "its own Team alone");
 	});
 
@@ -62,6 +62,7 @@ describe("a component test", () => {
 	});
 
 	it("runs after one that hung", async () => {
+		console.log("printed by the page", 1);
 		const page = await componentPage({ builtIns: [] });
 		page.render(<Greeting />);
 		await page.screen.findByText("Hello");
@@ -79,9 +80,5 @@ describe("a component test", () => {
 		const theme = await page.host.get(MyPreferences, { key: Theme.name }, context);
 		assert.notDeepEqual(theme.current.value.value, "dark");
 		theme.release();
-	});
-
-	afterEach(() => {
-		console.log("ended");
 	});
 });

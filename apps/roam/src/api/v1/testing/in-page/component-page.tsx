@@ -1,7 +1,7 @@
 // A component test's page (`componentPage`), in the browser: the page the test file runs in, with a page host of the
 // case's own linked to the real server as a person of the case's own, every page facet it names loaded as a Pi's page
-// loads them, and the component rendered under what the page's entry puts around it. The document stays for the next
-// case; the host, the React root, what storage keeps and the server's rows go.
+// loads them, and the component rendered under what the page's entry puts around it. The document is the case's alone
+// (`stage.ts`): what closes at its end does so for what it reports as it closes.
 
 import "../../../../web/page.css";
 import builtInFacets from "pi-roam-test:built-ins";
@@ -48,25 +48,13 @@ import type { Viewport } from "../browser.ts";
 import { recordedLink, type StandInFrames } from "../page/frames.ts";
 import { listen, type Renders } from "../page/renders.ts";
 import type { TestThings } from "../things-store.ts";
-import { type Caller, callerOf, pending } from "./node-bridge.ts";
+import { callNode } from "./node-bridge.ts";
 import { callsOf, type PageCalls } from "./page-calls.ts";
-import { expectReports, lineOf, onCaseEnd, reports, runningCase, underWay } from "./page-tests.ts";
-import { type User, userOf } from "./user.ts";
+import { expectReports, lineOf, onCaseEnd, ownPlugins, reports, waited } from "./page-tests.ts";
+import { type User, user } from "./user.ts";
 
 // No deadline of its own: the case's timeout is the guard, and a case that hangs names its waits.
-configure({
-	asyncUtilTimeout: 2_147_483_647,
-	asyncWrapper: async (run) => {
-		const { stack = "" } = new Error("wait");
-		const at = () => stack;
-		underWay.add(at);
-		try {
-			return await run();
-		} finally {
-			underWay.delete(at);
-		}
-	},
-});
+configure({ asyncUtilTimeout: 2_147_483_647, asyncWrapper: (run) => waited("a wait", run) });
 
 export type Move = { readonly kind: "push" | "replace" | "traverse"; readonly to: string };
 
@@ -106,7 +94,7 @@ export type ComponentPage = CaseWorld & {
 	readonly screen: BoundFunctions<typeof queries>;
 	readonly user: User;
 	readonly moves: readonly Move[];
-	/** The calls the page makes on the server's objects, and the next one held back or refused. */
+	/** The calls the page makes on the server's objects, and the next one held back or refused (it has to come). */
 	readonly calls: PageCalls;
 	readonly frames: StandInFrames;
 	readonly errors: readonly unknown[];
@@ -128,15 +116,13 @@ export type Remote<T> = {
 };
 type DropLast<A extends unknown[]> = A extends [...infer Rest, unknown] ? Rest : never;
 
-/** The server's things layer as `call` reaches it. */
-function thingsOf(call: Caller): Remote<TestThings> {
-	return new Proxy({} as Remote<TestThings>, {
-		get:
-			(_target, method) =>
-			(...args: unknown[]) =>
-				call("things", String(method), ...args),
-	});
-}
+/** The server's things layer, in the test process. */
+const things = new Proxy({} as Remote<TestThings>, {
+	get:
+		(_target, method) =>
+		(...args: unknown[]) =>
+			callNode("things", String(method), ...args),
+});
 
 /** What the case's page acquired, let go of in reverse, each also when one before it failed. */
 class Closers {
@@ -176,31 +162,19 @@ export async function componentPage(options: ComponentPageOptions = {}): Promise
 	return started(options, closers);
 }
 
-/** Closes the case's page, if one is open; one that failed to start too. */
+/** Closes the case's page, if one is open; one that failed to start too. Each case's closes at its end. */
 export async function closePage(): Promise<void> {
 	const last = open;
 	open = undefined;
 	await last?.close();
 }
 
-/** Puts the document back as it was when the test file loaded: what a case's page, or its own code, left on it. */
-const clean = pristine();
-onCaseEnd(async () => {
-	try {
-		await closePage();
-		if (pending() > 0) throw new Error("the case ended with a call to the test process under way: await it");
-	} finally {
-		clean();
-	}
-});
+onCaseEnd(closePage);
 
 /** The page `options` ask for, what it acquires let go of by `closers`. */
 async function started(options: ComponentPageOptions, closers: Closers): Promise<ComponentPage> {
 	const report = (error: unknown) => void reports.push(error);
-	const { call, end } = callerOf(runningCase());
-	closers.add(end);
-	const things = thingsOf(call);
-	const { token, ...world } = await call<CaseWorld & { readonly token: string }>("open", {
+	const { token, ...world } = await callNode<CaseWorld & { readonly token: string }>("open", {
 		as: options.as ?? "editor",
 		viewport: options.viewport ?? null,
 		colorScheme: options.colorScheme ?? "light",
@@ -222,14 +196,17 @@ async function started(options: ComponentPageOptions, closers: Closers): Promise
 	]);
 	const { link, frames } = recordedLink(webSocketLink(socket));
 	host.connect(link, { principal: SERVER }, BACKGROUND_CONTEXT);
-	const calls = callsOf(host);
+	const { calls, checkUsed } = callsOf(host);
+	closers.add(checkUsed);
 	const names = options.builtIns ?? Object.keys(builtInFacets);
 	const builtIns = await Promise.all(
 		names.map(async (name) => ({ name, facet: (await builtInFacets[name]!()).default })),
 	);
 	// The plugin the test is in, as its page has it.
 	const own = await Promise.all(
-		Object.entries(ownFacets).map(async ([name, load]) => ({ name, facet: (await load()).default })),
+		ownPlugins
+			.flatMap((folder) => ownFacets[folder] ?? [])
+			.map(async (load, at) => ({ name: `own-${at}`, facet: (await load()).default })),
 	);
 	const { failed } = await host.load(
 		[
@@ -255,6 +232,7 @@ async function started(options: ComponentPageOptions, closers: Closers): Promise
 	closers.add(() => {
 		root.unmount();
 		heldStoreOf(host).drain();
+		container.remove();
 	});
 	return {
 		...world,
@@ -274,7 +252,7 @@ async function started(options: ComponentPageOptions, closers: Closers): Promise
 		},
 		render: (node) => root.render(around(host, node)),
 		screen: getQueriesForElement(document.body),
-		user: userOf(call),
+		user,
 		moves,
 		calls,
 		frames,
@@ -284,30 +262,11 @@ async function started(options: ComponentPageOptions, closers: Closers): Promise
 			renders.delete(name);
 			return keys;
 		},
-		setViewport: (viewport) => call("viewport", viewport),
+		setViewport: (viewport) => callNode("viewport", viewport),
 		setRole: async (role) => {
 			const party = { kind: "person", person: world.person } as const;
 			await things.setRole({ workspace: world.team, party, role, source: BY, by: BY });
 		},
-	};
-}
-
-/** The document as it is now: what puts it back so (what its origin stores, the stage clears: `stage.ts`). */
-function pristine(): () => void {
-	const { title } = document;
-	const attributes = [document.documentElement, document.body].map(
-		(element) => [element, new Map([...element.attributes].map(({ name, value }) => [name, value]))] as const,
-	);
-	const nodes = new Set<Node>([...document.head.childNodes, ...document.body.childNodes]);
-	return () => {
-		for (const node of [...document.head.childNodes, ...document.body.childNodes])
-			if (!nodes.has(node)) node.remove();
-		for (const [element, before] of attributes) {
-			for (const { name } of [...element.attributes]) if (!before.has(name)) element.removeAttribute(name);
-			for (const [name, value] of before) element.setAttribute(name, value);
-		}
-		document.title = title;
-		sessionStorage.clear();
 	};
 }
 
