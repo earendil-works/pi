@@ -335,6 +335,22 @@ it("green presses what slides in where it comes to rest", async () => {
 	button.remove();
 	assert.deepEqual(pressed, ["finished"]);
 });
+it("green clicks twice in one place as a double click, its second press counted", async () => {
+	const page = await componentPage({ builtIns: [] });
+	const button = document.body.appendChild(document.createElement("button"));
+	const heard: string[] = [];
+	for (const type of ["mousedown", "click", "dblclick"] as const)
+		button.addEventListener(type, ({ detail }) => heard.push(`${type} ${detail}`));
+	await page.user.dblClick(button);
+	button.remove();
+	assert.deepEqual(heard, ["mousedown 1", "click 1", "mousedown 2", "click 2", "dblclick 2"]);
+});
+it("red by a double click whose second press lands elsewhere", async () => {
+	const page = await componentPage({ builtIns: [] });
+	const button = document.body.appendChild(document.createElement("button"));
+	button.addEventListener("click", () => button.remove(), { once: true });
+	await page.user.dblClick(button);
+});
 it("red by a press that lands elsewhere", async () => {
 	const page = await componentPage({ builtIns: [] });
 	const button = document.body.appendChild(document.createElement("button"));
@@ -445,4 +461,23 @@ it("green counts a render once under StrictMode, a memo's under its key, also ar
 	page.render([<Compared key="c" />, <Around key="a" />]);
 	await page.screen.findByText("around");
 	assert.deepEqual([page.rendered("Compared"), page.rendered("Around")], [["c"], ["a"]]);
+});
+
+it("green takes the browser's note of a size changed while sizes were told for no failure", async () => {
+	const page = await componentPage({ builtIns: [] });
+	page.render(<div data-sized="" style={{ width: 10, height: 10 }} />);
+	const sized = await waitFor(() => {
+		const found = document.querySelector<HTMLElement>("[data-sized]");
+		assert.ok(found !== null);
+		return found;
+	});
+	const noted = new Promise<string>((resolve) =>
+		window.addEventListener("error", ({ message }) => resolve(message), { once: true }),
+	);
+	const observer = new ResizeObserver(() => {
+		if (sized.offsetWidth < 13) sized.style.width = `${sized.offsetWidth + 1}px`;
+	});
+	observer.observe(sized);
+	assert.match(await noted, /^ResizeObserver loop/);
+	observer.disconnect();
 });

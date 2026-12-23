@@ -32,7 +32,7 @@ const MUTATIONS: readonly Mutation[] = [
 		file: `${H}/limit-row.tsx`,
 		find: "[...presets, value].sort((a, b) => a - b)",
 		replace: "[...presets, value]",
-		tests: [`${H}/test/codemode-settings.stand-ins.test.tsx`],
+		tests: [`${H}/test/codemode-settings.test.tsx`],
 		fails: "the custom budget stays in numerical order",
 	},
 	{

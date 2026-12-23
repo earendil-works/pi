@@ -1,197 +1,158 @@
-// This device's Radius agent in Global → Radius's machines (`device-agent-rows.tsx`, `account-machines.tsx`) on page
-// stand-ins: off, the owner's switch adds it; on and installed by a Pi, its state and the install's notes show and the
+// This device's Radius agent in Global → Radius's machines (`device-agent-rows.tsx`, `account-machines.tsx`) in a
+// page of its own on the real server, signed in to a stand-in Radius, the agent's commands a stand-in's
+// (`pi-env-stand-in.ts`): off, the owner's switch adds it; on and installed by a Pi, its state and the install's notes show and the
 // switch removes it at once; installed by hand, Off asks first, naming that, and removes it only once confirmed; an
 // agent of another account says which Radius and offers Replace, after a question; revoked says it was removed at
-// Radius and offers the uninstall of one installed by hand; none for the platform draws nothing; an Admin who is no
+// Radius and offers the uninstall of one installed by hand; an Admin who is no
 // owner reads the state and may change nothing. The listing's row of This device's agent says This device and offers
-// no Add to Pi.
+// no Add to Pi. None for the platform: `no-device-agent.test.tsx`.
+// roam-test: server plugins/radius/test/radius-fixture.ts
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
-import { type PageStandIns, standInRows } from "@earendil-works/pi-roam/v1/testing/page";
+import { describe, it } from "node:test";
 import { waitFor } from "@testing-library/dom";
-import type { DeviceAgent, RadiusMachineRow } from "../contract.ts";
-import { AccountPart, accountPage, device, Rows, readOnly } from "./account-stand-ins.tsx";
+import { gone, present } from "../../../test/world-page.tsx";
+import { RadiusAccount } from "../contract.ts";
+import { AccountPart, accountPage, callsOf, readOnly } from "./account-world.tsx";
+import type { StandInStatus } from "./pi-env-stand-in.ts";
+import { agentCalls, agentIs, radiusLists, signedIn } from "./radius-case.node.ts";
 
 /** The switch. */
 const SWITCH = "[data-radius-device-switch]";
 
-/** The agent on, installed by `managedBy`, with `notes`. */
-const on = (managedBy: string | null, notes: string[] = []): DeviceAgent => ({
-	kind: "on",
-	managedBy,
-	version: "1.9.0",
-	service: "running",
-	relay: "connected",
-	notes,
-});
+/** The agent's machine at Radius. */
+const STUDIO = { serverId: "00000000-0000-0000-0000-000000000001", name: "studio", status: "online" } as const;
 
-/** How the rows stand, once drawn. */
-function shown(): Promise<string | undefined> {
-	return waitFor(() => {
-		const rows = document.querySelector<HTMLElement>("[data-radius-device]");
-		assert.ok(rows !== null, "the agent's rows");
-		return rows.dataset.radiusDevice;
-	});
+/** Waits until the rows are drawn as `kind`. */
+const shows = (kind: string) => present(`[data-radius-device="${kind}"]`);
+
+/** The agent's status as an install of the Pi's account leaves it, `more` of its own. */
+const enrolled = (more: Partial<StandInStatus> = {}) => agentIs({ kind: "enrolled", server: STUDIO.serverId, more });
+
+/** Radius took its registration away, as the agent installed by hand says it. */
+const REVOKED: Partial<StandInStatus> = {
+	managedBy: null,
+	relay: { relay: "revoked", pid: 1, serverId: STUDIO.serverId, updatedAt: "2026-12-18T10:00:00Z" },
+};
+
+/** The page's part, the Pi signed in, the agent as `agent` left it. */
+async function opened(agent: () => Promise<void> = async () => {}, owner = true) {
+	const { page, at } = await accountPage({ owner, signIn: signedIn, before: agent });
+	page.render(<AccountPart {...at} />);
+	await present("[data-radius-device]");
+	await page.loaded();
+	return page;
 }
 
-/** The calls the page made. */
-const calls = (page: PageStandIns) => page.log.calls.map(({ method, args }) => ({ method, args }));
-
 describe("This device's agent in Global → Radius", () => {
-	let page: PageStandIns | undefined;
-	afterEach(() => page?.close(context));
-
 	it("lets the owner add this device to Radius", async () => {
-		page = await accountPage({
-			owner: true,
-			answers: (call) => {
-				if (call.method !== "setDevice") return undefined;
-				device.set(on("pi-roam", ["Lingering is off: run `loginctl enable-linger`."]));
-				return null;
-			},
-		});
-		page.render(<AccountPart />);
-		assert.equal(await shown(), "off");
-		await page.user.click(document.querySelector<HTMLElement>(SWITCH)!);
-		await waitFor(() =>
-			assert.equal(document.querySelector("[data-radius-device]")?.getAttribute("data-radius-device"), "on"),
+		const page = await opened(() =>
+			agentIs({
+				kind: "off",
+				state: {
+					notes: ["Lingering is off: run `loginctl enable-linger`."],
+					enrollAs: { serverId: STUDIO.serverId, organizationId: "org-1", principalId: "principal-1" },
+				},
+			}),
 		);
-		assert.equal(document.querySelector("[data-radius-device-relay]")?.textContent, "Online · pi-env 1.9.0");
-		assert.match(document.querySelector("[data-radius-device-note]")?.textContent ?? "", /enable-linger/);
-		assert.deepEqual(calls(page), [{ method: "setDevice", args: { on: true } }]);
-		assert.deepEqual(page.errors, []);
+		await shows("off");
+		await page.user.click(await present(SWITCH));
+		await shows("on");
+		assert.equal((await present("[data-radius-device-relay]")).textContent, "Online · pi-env 1.9.0");
+		assert.match((await present("[data-radius-device-note]")).textContent ?? "", /enable-linger/);
+		assert.deepEqual(callsOf(page), [{ method: "setDevice", args: { on: true } }]);
 	});
 
 	it("removes an agent a Pi installed at once", async () => {
-		page = await accountPage({ owner: true });
-		device.set(on("pi-roam"));
-		page.render(<AccountPart />);
-		assert.equal(await shown(), "on");
-		await page.user.click(document.querySelector<HTMLElement>(SWITCH)!);
-		await waitFor(() => assert.deepEqual(calls(page!), [{ method: "setDevice", args: { on: false } }]));
+		const page = await opened(enrolled);
+		await shows("on");
+		await page.user.click(await present(SWITCH));
+		await shows("off");
+		assert.deepEqual(callsOf(page), [{ method: "setDevice", args: { on: false } }]);
 		assert.ok(document.querySelector("[data-radius-device-confirm]") === null, "no question");
-		assert.deepEqual(page.errors, []);
 	});
 
 	it("asks before removing an agent installed by hand, naming that", async () => {
-		page = await accountPage({ owner: true });
-		device.set(on(null));
-		page.render(<AccountPart />);
-		assert.equal(await shown(), "on");
+		const page = await opened(() => enrolled({ managedBy: null }));
+		await shows("on");
 		assert.equal(
-			document.querySelector("[data-radius-device-relay]")?.textContent,
+			(await present("[data-radius-device-relay]")).textContent,
 			"Online · Installed by hand · pi-env 1.9.0",
 		);
-		await page.user.click(document.querySelector<HTMLElement>(SWITCH)!);
-		const sheet = await waitFor(() => {
-			const found = document.querySelector<HTMLElement>('[data-radius-device-confirm="remove"]');
-			assert.ok(found !== null, "the question");
-			return found;
-		});
+		await page.user.click(await present(SWITCH));
+		const sheet = await present('[data-radius-device-confirm="remove"]');
 		assert.match(sheet.textContent ?? "", /installed by hand/);
-		assert.deepEqual(calls(page), [], "nothing before the answer");
-		await page.user.click(sheet.querySelector<HTMLElement>("[data-things-confirm-go]")!);
-		await waitFor(() => assert.deepEqual(calls(page!), [{ method: "setDevice", args: { on: false } }]));
-		assert.deepEqual(page.errors, []);
+		assert.deepEqual(callsOf(page), [], "nothing before the answer");
+		await page.user.click(await present('[data-radius-device-confirm="remove"] [data-things-confirm-go]'));
+		await shows("off");
+		assert.deepEqual(callsOf(page), [{ method: "setDevice", args: { on: false } }]);
 	});
 
 	it("closes the question if a live update withdraws the action", async () => {
-		page = await accountPage({ owner: true });
-		device.set(on(null));
-		page.render(<AccountPart />);
-		assert.equal(await shown(), "on");
-		await page.user.click(document.querySelector<HTMLElement>(SWITCH)!);
-		await waitFor(() => assert.ok(document.querySelector('[data-radius-device-confirm="remove"]') !== null));
-		device.set(on("pi-roam"));
-		await waitFor(() => assert.ok(document.querySelector("[data-radius-device-confirm]") === null));
-		assert.deepEqual(calls(page), []);
-		assert.deepEqual(page.errors, []);
+		const page = await opened(() => enrolled({ managedBy: null }));
+		await shows("on");
+		await page.user.click(await present(SWITCH));
+		await present('[data-radius-device-confirm="remove"]');
+		await enrolled();
+		await gone("[data-radius-device-confirm]");
+		assert.deepEqual(callsOf(page), []);
 	});
 
 	it("holds both controls during uninstall and allows retry with the stored state after a refusal", async () => {
-		const gate = Promise.withResolvers<null>();
-		page = await accountPage({ owner: true, answers: () => gate.promise });
-		device.set({ kind: "revoked", managedBy: null });
-		page.render(<AccountPart />);
-		assert.equal(await shown(), "revoked");
-		const uninstall = document.querySelector<HTMLButtonElement>("[data-radius-device-uninstall]")!;
+		const page = await opened(() => enrolled(REVOKED));
+		await shows("revoked");
+		const uninstalling = page.calls.hold(RadiusAccount.contract, "setDevice");
+		const uninstall = (await present("[data-radius-device-uninstall]")) as HTMLButtonElement;
 		await page.user.click(uninstall);
 		await waitFor(() => assert.ok(uninstall.disabled && readOnly(SWITCH)));
-		gate.reject(new Error("Could not uninstall"));
+		uninstalling.refuse(new Error("Could not uninstall"));
 		await page.screen.findByText("Could not uninstall");
-		assert.equal(await shown(), "revoked");
+		await shows("revoked");
 		assert.ok(!uninstall.disabled && !readOnly(SWITCH));
-		assert.deepEqual(page.errors, []);
 	});
 
 	it("says which Radius another account's agent is connected to, and replaces it once confirmed", async () => {
-		page = await accountPage({ owner: true });
-		device.set({ kind: "other", gateway: "https://other.example", name: "studio" });
-		page.render(<AccountPart />);
-		assert.equal(await shown(), "other");
-		assert.match(document.querySelector("[data-radius-device-other]")?.textContent ?? "", /“studio”.*other\.example/);
+		const page = await opened(() => enrolled({ gateway: "https://other.example", name: "studio" }));
+		await shows("other");
+		assert.match((await present("[data-radius-device-other]")).textContent ?? "", /“studio”.*other\.example/);
 		assert.ok(readOnly(SWITCH), "no switch for another's agent");
-		await page.user.click(document.querySelector<HTMLElement>("[data-radius-device-replace]")!);
-		const sheet = await waitFor(() => {
-			const found = document.querySelector<HTMLElement>('[data-radius-device-confirm="replace"]');
-			assert.ok(found !== null, "the question");
-			return found;
-		});
-		await page.user.click(sheet.querySelector<HTMLElement>("[data-things-confirm-go]")!);
-		await waitFor(() => assert.deepEqual(calls(page!), [{ method: "replaceDevice", args: {} }]));
-		assert.deepEqual(page.errors, []);
+		await page.user.click(await present("[data-radius-device-replace]"));
+		const replacing = page.calls.hold(RadiusAccount.contract, "replaceDevice");
+		await page.user.click(await present('[data-radius-device-confirm="replace"] [data-things-confirm-go]'));
+		await replacing.made;
+		assert.deepEqual(callsOf(page), [{ method: "replaceDevice", args: {} }]);
+		replacing.release();
 	});
 
 	it("says an agent installed by hand was removed at Radius, and uninstalls it on request", async () => {
-		page = await accountPage({ owner: true });
-		device.set({ kind: "revoked", managedBy: null });
-		page.render(<AccountPart />);
-		assert.equal(await shown(), "revoked");
-		assert.match(document.querySelector("[data-radius-device]")?.textContent ?? "", /removed at Radius/);
+		const page = await opened(() => enrolled(REVOKED));
+		assert.match((await shows("revoked")).textContent ?? "", /removed at Radius/);
 		assert.equal(readOnly(SWITCH), false, "it may be added again");
-		await page.user.click(document.querySelector<HTMLElement>("[data-radius-device-uninstall]")!);
-		await waitFor(() => assert.deepEqual(calls(page!), [{ method: "setDevice", args: { on: false } }]));
-		assert.deepEqual(page.errors, []);
-	});
-
-	it("draws nothing where the platform has no agent", async () => {
-		page = await accountPage({ owner: true });
-		device.set({ kind: "unavailable", why: "platform" });
-		page.render(<AccountPart />);
-		await waitFor(() => assert.ok(document.querySelector("[data-radius-sync]") !== null, "the machines drawn"));
-		assert.ok(document.querySelector("[data-radius-device]") === null);
-		assert.deepEqual(page.errors, []);
+		await page.user.click(await present("[data-radius-device-uninstall]"));
+		await shows("off");
+		assert.deepEqual(callsOf(page), [{ method: "setDevice", args: { on: false } }]);
+		assert.deepEqual(
+			(await agentCalls()).filter(({ args }) => args[0] === "uninstall").map(({ args }) => args),
+			[["uninstall", "--keep-registration", "--force"]],
+		);
 	});
 
 	it("shows an Admin who is no owner the state, offering no change", async () => {
-		page = await accountPage({ owner: false });
-		device.set({ kind: "other", gateway: "https://other.example", name: null });
-		page.render(<AccountPart />);
-		assert.equal(await shown(), "other");
+		const page = await opened(() => enrolled({ gateway: "https://other.example", name: null }), false);
+		await shows("other");
+		await page.loaded();
 		assert.ok(readOnly(SWITCH));
 		assert.ok(document.querySelector("[data-radius-device-replace]") === null, "no Replace");
-		assert.deepEqual(page.errors, []);
 	});
 
 	it("lists This device's agent's machine as This device, with no Add to Pi", async () => {
-		const studio: RadiusMachineRow = {
-			server: "00000000-0000-0000-0000-000000000001",
-			name: "studio",
-			status: "online",
-			lastSeenAt: "2026-12-13T10:00:00Z",
-			inPi: "thisDevice",
-		};
-		page = await accountPage({ owner: true, machines: standInRows("machines", Rows, [studio]) });
-		page.render(<AccountPart />);
-		const row = await waitFor(() => {
-			const found = document.querySelector(`[data-radius-machine="${studio.server}"]`);
-			assert.ok(found !== null, "the row");
-			return found;
+		const page = await opened(async () => {
+			await enrolled();
+			await radiusLists([STUDIO]);
 		});
+		const row = await present(`[data-radius-machine="${STUDIO.serverId}"]`);
 		assert.match(row.querySelector('[data-radius-in-pi="thisDevice"]')?.textContent ?? "", /This device/);
+		await page.loaded();
 		assert.ok(row.querySelector("[data-radius-add]") === null, "no Add to Pi");
-		assert.deepEqual(page.errors, []);
 	});
 });

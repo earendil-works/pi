@@ -291,7 +291,7 @@ describe("an MCP server's Settings with Edit", () => {
 	it("shows the sign-in in place, no sheet, and takes it away when the server stops being reached over HTTP", async () => {
 		const { page, at } = await opened({ asks: true });
 		page.render(<Part {...at} />);
-		await present('[data-mcp-sign-in="ask"]');
+		await present('[data-mcp-sign-in="ask"] [data-providers-start]');
 		await page.loaded();
 		const before = page.moves.length;
 		await changed(at, { kind: "stdio", command: "server", args: [] });
@@ -341,7 +341,7 @@ describe("an MCP server kept from this Pi's mcp.json", () => {
 		assert.ok(document.querySelector("input[data-mcp-url]") === null, "no address field");
 		assert.equal((await saveOf(page)).disabled, true, "nothing to save");
 		await present("input[data-mcp-alias]");
-		await present('[data-mcp-sign-in="ask"]');
+		await present('[data-mcp-sign-in="ask"] [data-providers-start]');
 	});
 
 	it("seen from a place below (read only), it offers no sign-in", async () => {
