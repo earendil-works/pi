@@ -1,15 +1,16 @@
 // A group page's manager acts (`group-view.tsx`) in a browser, on the real store, at a phone's width and a desktop's:
-// the name renamed in place (Enter saves; an Editor of the place has no rename); a workspace-managed group's own Admin
-// (no owner) renames it, invites with its role there and deletes it; Invite link opens the invite sheet with the group
-// and its role at the place chosen, and the link made shows under it as an open link joining the group, revoked from
-// its sheet; Delete asks first, then the place it was seen from opens, the group gone with its role row and its members
-// kept. Invite link waiting for the group's role at the managing place, and an open invite sheet naming its group as it
-// is renamed: `group-manage.stand-ins.test.tsx`. Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
+// the name renamed in place (Enter saves, once though the field blurs as it is disabled for the save; an Editor of the
+// place has no rename); a workspace-managed group's own Admin (no owner) renames it, invites with its role there and
+// deletes it; Invite link opens the invite sheet with the group and its role at the place chosen, and the link made
+// shows under it as an open link joining the group, revoked from its sheet; Delete asks first, then the place it was
+// seen from opens, the group gone with its role row and its members kept. Invite link waiting for the group's role at
+// the managing place, and an open invite sheet naming its group as it is renamed: `group-manage.stand-ins.test.tsx`.
+// Skipped without `PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`.
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { BROWSER_SKIP, DESKTOP, PHONE, pageWorld } from "@earendil-works/pi-roam/v1/testing";
-import { press, THINGS_PROBE } from "../../../test/page-tools.ts";
+import { gatedFrames, gateFrames, PAINTED, press, releaseFrames, THINGS_PROBE } from "../../../test/page-tools.ts";
 import { withKids } from "./group-page.ts";
 
 for (const [look, viewport] of [
@@ -21,10 +22,17 @@ for (const [look, viewport] of [
 			const w = await pageWorld({ plugins: [THINGS_PROBE], as: "owner", viewport });
 			try {
 				const { kids } = await withKids(w);
+				await w.recordFrames();
 				await w.probe("group", { g: kids });
 				await press(w, "[data-things-group] [data-things-rename-open]");
 				await w.page.browser.type("[data-things-rename]", " club");
+				// Enter saves. Hold its answer until the disabled field has blurred: blur must not try to save again.
+				await gateFrames(w.page, "Kids club");
 				await w.page.browser.enter();
+				await gatedFrames(w.page);
+				await w.page.browser.evaluate(PAINTED);
+				assert.deepEqual(w.page.browser.errors, []);
+				await releaseFrames(w.page);
 				await w.page.browser.wait(
 					`document.querySelector("[data-things-group] [data-things-name]")?.textContent === "Kids club"`,
 				);
