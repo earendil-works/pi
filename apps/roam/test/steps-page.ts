@@ -4,29 +4,13 @@
 // small PNG for a picture a call returns.
 
 import { deflateSync } from "node:zlib";
-import { BACKGROUND_CONTEXT as context, type JsonObject, type JsonValue } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import type { OpenedPage } from "@earendil-works/pi-roam/v1/testing";
 import type { CodingWorld } from "./coding-world.ts";
 import { TranscriptAnswer } from "./plugins/transcript-answer/contract.ts";
+import { LINE, step, type Written } from "./steps.ts";
 
-/** A diagnostic as Durable records it. */
-export type Diagnostic = {
-	readonly severity: "info" | "warn" | "error";
-	readonly message: string;
-	readonly code?: string;
-};
-
-/** A finished call: its tool and arguments, its own output, and how it ended. */
-export type Written = {
-	readonly tool: string;
-	readonly args: JsonObject;
-	readonly result: string;
-	readonly isError?: true;
-	readonly details?: JsonValue;
-	readonly image?: string;
-	readonly diagnostics?: readonly Diagnostic[];
-	readonly durationMs?: number;
-};
+export { type Diagnostic, LINE, step, type Written } from "./steps.ts";
 
 /** Writes `calls` into Deploy fix's main conversation, then the turn's `answer`. */
 export function write(w: CodingWorld, calls: readonly Written[], answer: string): Promise<void> {
@@ -49,14 +33,6 @@ export function write(w: CodingWorld, calls: readonly Written[], answer: string)
 			);
 		await writer.answer({ text: answer }, ctx);
 	}, context);
-}
-
-/** The run's line (the last one). */
-export const LINE = "[data-transcript-activity]";
-
-/** Step `index` (0-based) of the steps view. */
-export function step(index: number): string {
-	return `[data-transcript-steps] [data-step]:nth-child(${index + 1})`;
 }
 
 /** Presses the run's line and waits until the steps view shows its `count` steps. */

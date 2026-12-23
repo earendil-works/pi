@@ -1,6 +1,6 @@
-// The coding tools' cards in the steps view of the coding app's session area on page stand-ins
-// (`test/coding-stand-ins.tsx`, the tools plugin's real page facet), at a phone's width and a desktop's, on calls written
-// into the session's conversation as Durable writes them (`test/conversation-stand-in.ts`, the calls of `cards-page.ts`):
+// The coding tools' cards in the steps view of the coding app's session area in a page (`test/coding-page.tsx`, the tools
+// plugin's real page facet), at a phone's width and a desktop's, on calls written into the session's conversation by its
+// own worker as Durable writes them (`test/plugins/transcript-answer`, the calls of `cards-page.ts`):
 // a failed call's step says what went wrong in the card's words, how it failed at the end of its title's line ("exit
 // 127", else "Failed"), and opens to its error without Durable's diagnostics block, nowhere on the page, its part
 // followed by nothing, each error marked as one; a read cut short says so in a quiet line; a command's step is one
@@ -11,60 +11,29 @@
 // browser (`coding-cards.test.ts`): the failure's word whole on the title's line, nothing scrolling sideways but code,
 // a diff's fills as wide as its widest line and the code's colors, a picture's read and its viewer, its Download
 // (ERNDL-1768).
+// roam-test: plugins test/plugins/transcript-answer
 
 import assert from "node:assert/strict";
-import { afterEach, describe, it } from "node:test";
-import { BACKGROUND_CONTEXT as context, sessionOf } from "@earendil-works/pi-roam/v1";
+import { describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { DESKTOP, PHONE } from "@earendil-works/pi-roam/v1/testing";
-import type { PageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import type { ComponentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import { waitFor } from "@testing-library/dom";
-import { codingStandIns, DEPLOY_FIX, P3, PI, sessionModels } from "../../../test/coding-stand-ins.tsx";
-import { type ConversationStandIn, conversationStandIn } from "../../../test/conversation-stand-in.ts";
-import { pathTo } from "../../../test/page-tools.ts";
-import { LINE, step, type Written } from "../../../test/steps-page.ts";
+import { at, codingPage, written as writerOf } from "../../../test/coding-page.tsx";
+import { LINE, step, type Written } from "../../../test/steps.ts";
+import { present } from "../../../test/world-page.tsx";
 import { BUILD_OUTPUT, CHANGES, COMMANDS, EDIT_DIFF, FAILING } from "./cards-page.ts";
 
-let page: PageStandIns | undefined;
-let conversations: ConversationStandIn | undefined;
-
-afterEach(async () => {
-	const previous = conversations;
-	conversations = undefined;
-	try {
-		if (page !== undefined) assert.deepEqual(page.errors, []);
-	} finally {
-		try {
-			await page?.close(context);
-		} finally {
-			page = undefined;
-			await previous?.close(context);
-		}
-	}
-});
-
-/** The element `selector` finds, once there. */
-function present(selector: string): Promise<HTMLElement> {
-	return waitFor(() => {
-		const found = document.querySelector<HTMLElement>(selector);
-		assert.ok(found !== null, `${selector} there`);
-		return found;
-	});
-}
+/** The case's page. */
+let page: ComponentPage;
 
 /** Deploy fix's page in the coding app at `viewport`, `calls` and the turn's `answer` written into it. */
-async function written(viewport: typeof PHONE, calls: readonly Written[], answer: string): Promise<PageStandIns> {
-	conversations = await conversationStandIn(sessionOf(DEPLOY_FIX), context);
-	page = await codingStandIns(
-		{
-			address: pathTo([PI, P3, DEPLOY_FIX], "?app=pi.coding.app"),
-			viewport,
-			conversations: [conversations],
-			serve: [sessionModels()],
-			builtIns: ["tools"],
-		},
-		context,
-	);
-	const { writes } = conversations;
+async function written(viewport: typeof PHONE, calls: readonly Written[], answer: string): Promise<void> {
+	const world = await codingPage({ conversations: true, viewport, builtIns: ["tools"] }, ({ pi, p3, deployFix }) => ({
+		address: at([pi, p3, deployFix]),
+	}));
+	page = world.page;
+	const writes = await writerOf(page, world.deployFix);
 	for (const call of calls)
 		await writes.call(
 			{
@@ -80,18 +49,20 @@ async function written(viewport: typeof PHONE, calls: readonly Written[], answer
 			context,
 		);
 	await writes.answer({ text: answer }, context);
-	return page;
 }
 
 /** Presses the run's line and waits until the steps view shows its `count` steps, then opens each. */
 async function openSteps(count: number): Promise<void> {
-	await page!.user.click(await present(LINE));
+	await page.user.click(await present(LINE));
 	await waitFor(() =>
 		assert.equal(document.querySelectorAll("[data-transcript-steps] [data-step]").length, count, `${count} steps`),
 	);
 	for (let index = 0; index < count; index++) {
-		await page!.user.click(await present(`${step(index)} button`));
+		await page.user.click(await present(`${step(index)} button`));
 		await present(`${step(index)}[data-open]`);
+		// Open for good: while its panel grows, the steps below it move under a press.
+		const steps = await present("[data-transcript-steps]");
+		await waitFor(() => assert.equal(steps.getAnimations({ subtree: true }).length, 0));
 	}
 }
 
@@ -126,7 +97,7 @@ function shown(index: number) {
 
 /** Opens step `index`'s whole output (its block's Show all), or shows its last lines again. */
 async function toggle(index: number): Promise<void> {
-	await page!.user.click(await present(`${step(index)} [data-tools-code] > button[aria-expanded]`));
+	await page.user.click(await present(`${step(index)} [data-tools-code] > button[aria-expanded]`));
 }
 
 /** The lines step `index`'s block draws. */
@@ -136,7 +107,7 @@ const codeLines = (index: number) =>
 for (const viewport of [PHONE, DESKTOP]) {
 	const form = viewport.phone ? "phone" : "desktop";
 
-	describe(`the coding tools' cards on stand-ins (${form})`, () => {
+	describe(`the coding tools' cards (${form})`, () => {
 		// The browser keeps the phone's run for the exit code whole at the end of the title's line.
 		it(`a failed step says what went wrong in its words and opens to its error, never Durable's diagnostics block (${form})`, async () => {
 			await written(viewport, FAILING, "Three things failed.");
@@ -282,7 +253,7 @@ for (const viewport of [PHONE, DESKTOP]) {
 }
 
 // The phone's run, the output as the page draws it, stays in the browser.
-describe("a command's output on stand-ins", () => {
+describe("a command's output", () => {
 	// Astra should: trimming the output lost its empty lines and trailing spaces, and miscounted its lines.
 	it("shows as written: its empty lines and trailing spaces counted and kept (desktop)", async () => {
 		const output = `${Array.from({ length: 10 }, (_, index) => `line ${index + 1}`).join("\n")}  \n\n\n`;
