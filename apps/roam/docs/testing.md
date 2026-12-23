@@ -171,7 +171,7 @@ A test edits a copy, never the checkout.
 | `// roam-test: parts <n>` | the file runs as `n` jobs; it makes its cases of `inThisPart(items)`, or takes `const it = inParts(each)` (`test/test-part.ts`) |
 | `// roam-test: heavy` | it launches copies of Pi Roam or applies with builds: only a few such files run at once |
 
-**On GitHub** the suite runs over 24 shards (`.github/workflows/pi-roam-tests.yml`). `scripts/github-timings.ts`
+**On GitHub** the suite runs over 32 shards (`.github/workflows/pi-roam-tests.yml`). `scripts/github-timings.ts`
 rewrites `test/timings.github.json` when their lengths drift apart.
 
 **Chord's suite** runs for a change to Chord, a workspace package it depends on, or the lockfile:
