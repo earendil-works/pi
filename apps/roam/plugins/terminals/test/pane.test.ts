@@ -27,9 +27,11 @@ import assert from "node:assert/strict";
 import { mkdir, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, it } from "node:test";
+import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
+import { ServerRuntime } from "@earendil-works/pi-roam/v1/server";
 import { BROWSER_SKIP, type Browser, DESKTOP, PHONE, SHOTS } from "@earendil-works/pi-roam/v1/testing";
 import { address, moved, settledArea } from "../../../test/coding-area.ts";
-import { addView, at, historyMoves, pathTo } from "../../../test/page-tools.ts";
+import { addView, at, historyMoves, PAINTED, pathTo } from "../../../test/page-tools.ts";
 import { terminalPalette } from "../terminal-palette.ts";
 import { colorNumber } from "../terminal-theme.ts";
 import { keptOf } from "./kept-terminals.ts";
@@ -230,6 +232,41 @@ describe("the Terminals pane on a desktop", { skip: BROWSER_SKIP }, () => {
 			await page.browser.wait(`document.activeElement?.matches("[data-terminal-input]") === true`);
 			noErrors(w);
 		} finally {
+			await w.close();
+		}
+	});
+
+	// A late composer took the terminal's focus between a click on its screen and typing: the command went to chat.
+	it("keeps the terminal's focus when the composer arrives", async () => {
+		const w = await terminalsWorld(DESKTOP);
+		const gate = Promise.withResolvers<void>();
+		try {
+			const { page } = w;
+			const { browser } = page;
+			// The composer needs the session's worker, the terminal doesn't.
+			const runtime = (await page.server.host.registry(ServerRuntime, context)).value;
+			const scripts = runtime.workerScripts;
+			runtime.workerScripts = async (ctx) => {
+				await gate.promise;
+				return scripts(ctx);
+			};
+			await page.open(address(w.path, piece()));
+			await browser.click("[data-terminals-new]");
+			await shownLive(w);
+			await browser.click("[data-terminal-screen]");
+			const focused = `document.activeElement?.matches("[data-terminal-input]") === true`;
+			await browser.wait(focused);
+			assert.equal(await browser.evaluate(`document.querySelector("[data-composer]") === null`), true);
+			gate.resolve();
+			await browser.wait(`document.querySelector("[data-composer] [contenteditable]") !== null`);
+			await browser.evaluate(PAINTED);
+			assert.equal(await browser.evaluate(focused), true, "the terminal kept the focus");
+			await browser.call("Input.insertText", { text: "echo terminal-$((6*7))" });
+			await browser.enter();
+			await screenShows(w, "terminal-42");
+			noErrors(w);
+		} finally {
+			gate.resolve();
 			await w.close();
 		}
 	});
