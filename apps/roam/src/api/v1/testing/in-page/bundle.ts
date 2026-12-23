@@ -1,15 +1,16 @@
 // Component test files bundled for the page: each a module of its own, everything they share (React, Elanor, `/v1/web`,
 // the built-ins' page facets) in chunks of their own. The process serves them at one address of its own, each named by
 // what is in it, so the browser keeps them, and their compiled code, for every document after the first (`stage.ts` opens
-// one a case), whichever test server that is on.
+// one a case), whichever test server that is on. The test runner makes one for all of its run's processes
+// (`scripts/component-bundle.ts`): most of a bundle's work is what every file shares.
 
 import nodeAssert from "node:assert";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { createServer, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
-import { basename, extname, join, resolve } from "node:path";
+import { basename, dirname, extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build, type Plugin } from "esbuild";
 import { KINDS } from "../../../../app.ts";
@@ -21,20 +22,30 @@ const page = (name: string) => ({
 	path: join(import.meta.dirname, `${name}${extname(import.meta.filename)}`),
 });
 
-/** A test file in the page: its module's address, the folders of the plugin it is in (its page facets load with it). */
-export type BundledFile = { readonly url: string; readonly own: readonly string[] };
+/**
+ * A test file in the page: its module's address, the folders of the plugin it is in (its page facets load with it), the
+ * document its cases start in.
+ */
+export type BundledFile = { readonly url: string; readonly own: readonly string[]; readonly html: string };
 
-/** The bundle, served for this process's pages: each test file's part by its path, the document that starts one. */
+/** A bundle as its maker hands it to another process: where it is and is served, each test file's part by its path. */
+export type HandedBundle = {
+	readonly folder: string;
+	readonly origin: string;
+	readonly files: readonly (readonly [file: string, part: BundledFile])[];
+};
+
+/** The bundle, served until `close`: each test file's part by its path. */
 export type Bundle = {
 	readonly folder: string;
 	readonly origin: string;
 	readonly files: ReadonlyMap<string, BundledFile>;
-	readonly html: string;
 	close(): Promise<void>;
 };
 
-/** Bundles the test files `files`, each with the folders of the plugins it is in, and serves the bundle until `close`. */
-export async function bundleOf(files: ReadonlyMap<string, readonly string[]>): Promise<Bundle> {
+/** Bundles the test files `paths`, each with the folders of the plugin it is in, and serves the bundle until `close`. */
+export async function bundleOf(paths: readonly string[]): Promise<Bundle> {
+	const files = new Map(paths.map((file) => [file, pluginOf(file)]));
 	const folder = await mkdtemp(join(tmpdir(), "pi-roam-in-page-"));
 	const server = createServer((request, response) => void answered(folder, request.url ?? "", response));
 	const close = async () => {
@@ -45,25 +56,37 @@ export async function bundleOf(files: ReadonlyMap<string, readonly string[]>): P
 	try {
 		await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
 		const origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
-		const { start, modules } = await bundled(
-			[...files.keys()],
-			[...new Set([...files.values()].flat())],
-			folder,
-			origin,
-		);
-		// A chunk's stylesheet is not loaded with it: the page links every one, beside the test server's own.
-		const styles = (await readdir(folder)).filter((name) => name.endsWith(".css")).sort();
-		const links = ["/tokens.css", ...styles.map((name) => `${origin}/${name}`)].map(
-			(href) => `<link rel="stylesheet" href="${href}">`,
-		);
-		const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+		const { start, modules, styles } = await bundled(files, folder, origin);
+		const parts = [...files].map(([file, own]) => {
+			const links = ["/tokens.css", ...styles(file)].map((href) => `<link rel="stylesheet" href="${href}">`);
+			const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Component tests</title>${links.join("")}</head><body><script type="module" crossorigin src="${origin}/${start}"></script></body></html>`;
-		const served = [...files].map(([file, own]) => [file, { url: `${origin}/${modules.get(file)}`, own }] as const);
-		return { folder, origin, files: new Map(served), html, close };
+			return [file, { url: `${origin}/${modules.get(file)}`, own, html }] as const;
+		});
+		return { folder, origin, files: new Map(parts), close };
 	} catch (error) {
 		await close();
 		throw error;
 	}
+}
+
+/** The bundle the test runner made for the run, if it made one with all of `files`: its maker serves and removes it. */
+export async function handedBundle(files: readonly string[]): Promise<Bundle | undefined> {
+	const path = process.env.PI_ROAM_COMPONENT_BUNDLE;
+	if (path === undefined) return undefined;
+	// Written by the runner of this same checkout.
+	const { files: parts, ...where } = JSON.parse(await readFile(path, "utf8")) as HandedBundle;
+	const bundle = { ...where, files: new Map(parts), close: async () => {} };
+	return files.every((file) => bundle.files.has(file)) ? bundle : undefined;
+}
+
+/** The folder of the plugin test file `file` is in, by its `plugin.json`; none for a built-in's (every server has it). */
+export function pluginOf(file: string): readonly string[] {
+	for (let folder = dirname(resolve(file)); folder !== dirname(folder); folder = dirname(folder)) {
+		if (dirname(folder) === PLUGINS) return [];
+		if (existsSync(join(folder, "plugin.json"))) return [folder];
+	}
+	return [];
 }
 
 const MIME: Readonly<Record<string, string>> = {
@@ -92,16 +115,22 @@ async function answered(folder: string, path: string, response: ServerResponse):
 	}
 }
 
-/** Bundles `files` into `out`, served at `origin`: the page's first module (`start.ts`), each file's by its path. */
+/**
+ * Bundles `files` into `out`, served at `origin`: the page's first module (`start.ts`), each file's by its path, and the
+ * addresses of the stylesheets a file's document links.
+ */
 async function bundled(
-	files: readonly string[],
-	own: readonly string[],
+	files: ReadonlyMap<string, readonly string[]>,
 	out: string,
 	origin: string,
-): Promise<{ readonly start: string; readonly modules: ReadonlyMap<string, string> }> {
+): Promise<{
+	readonly start: string;
+	readonly modules: ReadonlyMap<string, string>;
+	styles(file: string): readonly string[];
+}> {
 	const start = page("start").path;
 	const { metafile } = await build({
-		entryPoints: [start, ...files.map((file) => resolve(file))],
+		entryPoints: [start, ...[...files.keys()].map((file) => resolve(file))],
 		entryNames: "[name]-[hash]",
 		chunkNames: "[name]-[hash]",
 		assetNames: "[name]-[hash]",
@@ -125,17 +154,29 @@ async function bundled(
 		loader: Object.fromEntries(
 			[".woff2", ".woff", ".ttf", ".png", ".svg", ".wasm", ".webp"].map((extension) => [extension, "file" as const]),
 		),
-		plugins: [inPage(own)],
+		plugins: [inPage([...new Set([...files.values()].flat())])],
 		logLevel: "silent",
 	});
-	const outputs = new Map(
-		Object.entries(metafile.outputs).flatMap(([output, { entryPoint }]) =>
-			entryPoint === undefined || !output.endsWith(".js") ? [] : [[resolve(entryPoint), basename(output)] as const],
-		),
+	const entries = Object.entries(metafile.outputs).flatMap(([output, { entryPoint, cssBundle }]) =>
+		entryPoint === undefined || !output.endsWith(".js")
+			? []
+			: [{ entry: resolve(entryPoint), output: basename(output), css: cssBundle && basename(cssBundle) }],
 	);
+	const outputs = new Map(entries.map(({ entry, output }) => [entry, output]));
+	// Loading a module loads no stylesheet of it: a document links those of all it may load, which is the page, the
+	// facets and the file, but no other test file and no other tested plugin.
+	const tests = new Set([...files.keys()].map((file) => resolve(file)));
+	const tested = new Set([...files.values()].flat());
 	return {
 		start: outputs.get(start)!,
-		modules: new Map(files.map((file) => [file, outputs.get(resolve(file))!])),
+		modules: new Map([...files.keys()].map((file) => [file, outputs.get(resolve(file))!])),
+		styles: (file) => {
+			const own = files.get(file)!;
+			const linked = entries.filter(({ entry }) =>
+				tests.has(entry) ? entry === resolve(file) : !tested.has(dirname(entry)) || own.includes(dirname(entry)),
+			);
+			return [...new Set(linked.flatMap(({ css }) => css ?? []))].sort().map((name) => `${origin}/${name}`);
+		},
 	};
 }
 

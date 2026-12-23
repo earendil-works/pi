@@ -809,8 +809,10 @@ class Chromium {
 				"--no-zygote",
 				"--disable-gpu",
 				"--disable-dev-shm-usage",
-				// With RenderDocument, DevTools loses the old page's pagehide warnings as leave() opens about:blank.
-				"--disable-features=RenderDocument",
+				// With RenderDocument, DevTools loses the old page's pagehide warnings as leave() opens about:blank. With
+				// ScriptStreaming, a page on a new server's port parses all its scripts again on a thread of their own,
+				// though this process has them compiled.
+				"--disable-features=RenderDocument,ScriptStreaming",
 				"--hide-scrollbars",
 				// Google Chrome fetches updates of its parts in the background, over the network, and leaves the downloads
 				// in the temporary folder when it closes meanwhile.

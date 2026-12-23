@@ -51,7 +51,7 @@
 // runner exits, however it ends but a SIGKILL; one the caller named is used as it is and kept), so the checkout's plugin
 // facets are built once a run.
 
-import { type ChildProcess, spawn, spawnSync } from "node:child_process";
+import { type ChildProcess, fork, spawn, spawnSync } from "node:child_process";
 import {
 	appendFileSync,
 	closeSync,
@@ -154,7 +154,8 @@ const CALLER_ARGS = [
 	...(values.shuffle === undefined ? [] : ["--test-randomize", `--test-random-seed=${values.shuffle}`]),
 ];
 
-/** What runs a group of component files in one process. */
+/** What makes the one bundle of a run's component files, and what runs a group of them in one process. */
+const COMPONENT_BUNDLE = join(ROAM, "scripts", "component-bundle.ts");
 const COMPONENT_GROUP = realpathSync(join(ROAM, "scripts", "component-group.ts"));
 
 /**
@@ -251,6 +252,9 @@ const runTemp = setTestTemp(() => {
 // (`warmWorkers` in test/worker-cache.ts). A nested run, too, gets its own, removed with its temporary folder.
 process.env.PI_ROAM_TEST_WORKER_CACHE = join(runTemp, "worker-cache");
 mkdirSync(process.env.PI_ROAM_TEST_WORKER_CACHE, { mode: 0o700 });
+
+/** The file with the bundle of the run's component files, for their jobs, which wait for it; none: each makes its own. */
+const componentBundle = componentPool.length > 1 ? bundleComponents() : undefined;
 
 const totals = { tests: 0, pass: 0, fail: 0, cancelled: 0, todo: 0 };
 const failed: Job[] = [];
@@ -468,14 +472,44 @@ function runPool(jobs: readonly Job[], share: (job: Job) => number): Promise<voi
 	});
 }
 
+/**
+ * Bundles the component files of the run in a process that serves them until this one ends; the file saying where, for its
+ * jobs (`handedBundle`). None where they can't be bundled: each job then bundles its own.
+ */
+function bundleComponents(): Promise<string | undefined> {
+	const maker = fork(COMPONENT_BUNDLE, {
+		cwd: ROAM,
+		execArgv: ["--conditions=source", "--disable-warning=ExperimentalWarning"],
+		stdio: ["ignore", "ignore", "inherit", "ipc"],
+	});
+	// Neither holds the run open.
+	maker.unref();
+	maker.send(componentRun.map((file) => realpathSync(fullPath(file))));
+	return new Promise((resolve) => {
+		maker.once("disconnect", () => resolve(undefined));
+		maker.once("error", () => resolve(undefined));
+		maker.once("message", (bundle) => {
+			const path = join(runTemp, "component-bundle.json");
+			writeFileSync(path, JSON.stringify(bundle));
+			maker.channel?.unref();
+			resolve(path);
+		});
+	});
+}
+
 /** Runs one job's process; counts its totals, records its timing when it passed, keeps it among the failed if not. */
-function runJob(job: Job): Promise<void> {
+async function runJob(job: Job): Promise<void> {
+	const bundle = job.components ? await componentBundle : undefined;
 	return new Promise((resolve) => {
 		const start = performance.now();
 		// Marks everything the job starts, also what leaves its process group (Linux reads it back after a timeout): a
 		// name under the run's folder, unique among every run's jobs (no folder of that name is made).
 		const marker = join(runTemp, `job-${++jobCount}`);
-		const env: NodeJS.ProcessEnv = { ...process.env, PI_ROAM_TEST_JOB: marker };
+		const env: NodeJS.ProcessEnv = {
+			...process.env,
+			PI_ROAM_TEST_JOB: marker,
+			PI_ROAM_COMPONENT_BUNDLE: bundle,
+		};
 		if (job.withoutBrowser) delete env.PI_ROAM_BROWSER_TESTS;
 		const paths = job.files.map((file) => realpathSync(fullPath(file)));
 		if (job.components) env.PI_ROAM_TEST_GROUP = JSON.stringify(paths);

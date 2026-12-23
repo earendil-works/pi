@@ -5,12 +5,11 @@
 
 import { AssertionError } from "node:assert";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { existsSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { SourceMap } from "node:module";
-import { dirname, join, relative, resolve } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { after, describe, it } from "node:test";
-import { PLUGINS } from "../../../../install.ts";
-import { type Bundle, bundleOf, faultOf } from "./bundle.ts";
+import { type Bundle, bundleOf, faultOf, handedBundle, pluginOf } from "./bundle.ts";
 import type { CaseFailure, CasePlace, ListedTest, RunReport } from "./page-tests.ts";
 import { Stage, type StagePage, type StageServer, type Stuck } from "./stage.ts";
 
@@ -41,7 +40,7 @@ export async function runInPage(files: readonly string[]): Promise<void> {
 				console.error(`component tests: a new server after ${served}: ${last.spent}`);
 			page = await last.replaced();
 		}
-		stage ??= await Stage.open(bundle, wanted, page);
+		stage ??= await Stage.open(wanted, page);
 		opened = key;
 		return stage;
 	};
@@ -99,16 +98,17 @@ export async function runInPage(files: readonly string[]): Promise<void> {
 }
 
 /**
- * The bundle of `files` but those that can't be bundled (one importing code only Node has), with what each of these fails
+ * The bundle of `files`, the run's where it made one for them, but those that can't be bundled (one importing code only Node has), with what each of these fails
  * with: a file's fault is its own, not its group's.
  */
 async function bundledApart(
 	files: readonly string[],
 ): Promise<{ readonly bundle: Bundle; readonly unbundled: ReadonlyMap<string, Error> }> {
-	const bundled = (some: readonly string[]) => bundleOf(new Map(some.map((file) => [file, pluginOf(file)])));
+	const handed = await handedBundle(files);
+	if (handed !== undefined) return { bundle: handed, unbundled: new Map() };
 	const alone = async (file: string) => {
 		try {
-			await (await bundled([file])).close();
+			await (await bundleOf([file])).close();
 			return undefined;
 		} catch (error) {
 			return error as Error;
@@ -121,14 +121,14 @@ async function bundledApart(
 	const looked = async (file: string) => ((await faultOf(file)) === undefined ? undefined : alone(file));
 	for (const fault of [looked, alone])
 		try {
-			return { bundle: await bundled(rest()), unbundled };
+			return { bundle: await bundleOf(rest()), unbundled };
 		} catch {
 			for (const file of rest()) {
 				const found = await fault(file);
 				if (found !== undefined) unbundled.set(file, found);
 			}
 		}
-	return { bundle: await bundled(rest()), unbundled };
+	return { bundle: await bundleOf(rest()), unbundled };
 }
 
 /** What a case runs with: its file, a stage with that's document open, the sources its failures are in. */
@@ -218,15 +218,6 @@ function settle(report: RunReport | undefined, place: CasePlace, sources: Source
 			message: "the case ended with a timer or a frame of its own still to come: await it, or clear it",
 			stack: timer,
 		});
-}
-
-/** The folder of the plugin test file `file` is in, by its `plugin.json`; none for a built-in's (every server has it). */
-function pluginOf(file: string): readonly string[] {
-	for (let folder = dirname(resolve(file)); folder !== dirname(folder); folder = dirname(folder)) {
-		if (dirname(folder) === PLUGINS) return [];
-		if (existsSync(join(folder, "plugin.json"))) return [folder];
-	}
-	return [];
 }
 
 /**

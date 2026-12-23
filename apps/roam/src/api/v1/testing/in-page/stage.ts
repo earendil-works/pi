@@ -23,7 +23,7 @@ import { ServerLease } from "../server-lease.ts";
 import { TEST_PLACES } from "../test-places.ts";
 import type { TestServer } from "../test-server.ts";
 import { type TestThings, thingsStore } from "../things-store.ts";
-import type { Bundle, BundledFile } from "./bundle.ts";
+import type { BundledFile } from "./bundle.ts";
 import { inCase } from "./case-server.ts";
 import { input, type MouseButton, type MouseEventType, type Point } from "./input.ts";
 import type { CasePlace, ListedTest, RunReport, stuck } from "./page-tests.ts";
@@ -63,6 +63,8 @@ export class Stage {
 	readonly #calls: PageSession;
 	readonly #input: ReturnType<typeof input>;
 	readonly #things: TestThings;
+	/** The document its server serves: the running case's file's. */
+	readonly #document: { html: string };
 	#viewport: Viewport = DESKTOP;
 	#scheme: "light" | "dark" = "light";
 	/**
@@ -87,6 +89,7 @@ export class Stage {
 		baseline: Baseline,
 		page: StagePage,
 		things: TestThings,
+		document: { html: string },
 		admin: string,
 		setup: Setup,
 		alone: string | undefined,
@@ -98,20 +101,18 @@ export class Stage {
 		this.#calls = page.calls;
 		this.#input = input(page.browser);
 		this.#things = things;
+		this.#document = document;
 		this.#admin = admin;
 		this.#setup = setup;
 		this.#alone = alone;
 	}
 
 	/**
-	 * A new server as `StageServer` says that serves the bundle's page, on the browser page `page` of a stage
-	 * before it or on a new one.
+	 * A new server as `StageServer` says that serves the files' documents, on the browser page `page` of a stage before it
+	 * or on a new one.
 	 */
-	static async open(
-		bundle: Bundle,
-		{ plugins, ownServer, setup: named }: StageServer,
-		page?: StagePage,
-	): Promise<Stage> {
+	static async open({ plugins, ownServer, setup: named }: StageServer, page?: StagePage): Promise<Stage> {
+		const document = { html: "" };
 		const closers: (() => unknown)[] = page === undefined ? [] : [() => closed(page)];
 		try {
 			const admin = await mkdtemp(join(tmpdir(), "pi-roam-policy-"));
@@ -127,7 +128,7 @@ export class Stage {
 				{
 					...setup.options,
 					plugins: [TEST_PLACES, ...plugins, ...(setup.options?.plugins ?? [])],
-					facets: [{ name: "pi.test-in-page", facet: documentOf(bundle) }],
+					facets: [{ name: "pi.test-in-page", facet: documentOf(document) }],
 					// Windows has no folder of the kind.
 					...(process.platform === "win32" ? {} : { admin: { folder: admin } }),
 				},
@@ -150,6 +151,7 @@ export class Stage {
 				baseline,
 				on,
 				things,
+				document,
 				admin,
 				setup,
 				ownServer ??
@@ -185,8 +187,9 @@ export class Stage {
 		await this.#browser.call("Page.setBypassCSP", { enabled: true });
 	}
 
-	/** Opens a new document with `file` loaded, for one case; the file's tests. */
-	async openCase({ url, own }: BundledFile): Promise<ListedTest> {
+	/** Opens a new document with the file loaded, for one case; the file's tests. */
+	async openCase({ url, own, html }: BundledFile): Promise<ListedTest> {
+		this.#document.html = html;
 		await this.#open();
 		return this.#browser.evaluate<ListedTest>(`__piTests.loadFile(${JSON.stringify(url)}, ${JSON.stringify(own)})`);
 	}
@@ -444,10 +447,10 @@ function printed({ type, args }: ConsoleCall): void {
 	console.log(...args.map((arg) => ("value" in arg ? arg.value : (arg.description ?? arg.type))));
 }
 
-/** Serves the page's document, and an empty one: each opened anew, never brought back as it was left. */
-function documentOf({ html }: Bundle) {
+/** Serves `document` as it is at each request, and an empty one: opened anew, never brought back as it was left. */
+function documentOf(document: { readonly html: string }) {
 	const handler = async (request: { readonly path: string }) => {
-		const bytes = new TextEncoder().encode(request.path === BLANK ? "<!doctype html>" : html);
+		const bytes = new TextEncoder().encode(request.path === BLANK ? "<!doctype html>" : document.html);
 		return {
 			kind: "bytes" as const,
 			mime: "text/html",
