@@ -69,10 +69,10 @@ export const catalog = {
 			"停止後すぐに、変更されたファイルで起動し直します。実行中のセッションは一時停止してから再開し、開いているページは再読み込みされます。",
 		restartFileCount: (count: number) => `${formatNumber(count)}個のファイル`,
 		restartInstallsWhy: (count: number) =>
-			`再起動が必要：${formatNumber(count)}個のプラグインの依存関係がインストールされました`,
+			`再起動が必要：${formatNumber(count)}個のプラグインの依存関係が変更されました`,
 		restartInstallCount: (count: number) => `${formatNumber(count)}個のプラグイン`,
 		restartInstalls:
-			"再起動でのみ読み込まれる、インストール済みの依存関係（Node が読み込んだままにするネイティブモジュール）：",
+			"再起動でのみ読み込まれる依存関係（Node が読み込んだままにするパッケージ）：各フォルダーで npm install を実行してから再起動してください：",
 		whatChanged: "変更内容",
 		toApplyHeading: "適用対象",
 		whyFiles: "ファイルの変更",
@@ -113,7 +113,7 @@ export const catalog = {
 		lineFailed: "失敗",
 		lineChanged: "変更あり",
 		lineInstall: "インストールが必要",
-		lineInstallRestart: "依存関係をインストール済み：再起動で読み込まれます",
+		lineInstallRestart: "インストールが必要、その後に再起動",
 		lineOffPending: "オフ · まだ一部で停止していません",
 		lineOnPending: "オン · まだ一部で実行されていません",
 		needs: (count: number) => `${formatNumber(count)}個のプラグインが必要`,
@@ -232,7 +232,7 @@ export const catalog = {
 		sourceDepsChanged: (folder: string) =>
 			`依存関係が変更されました：${folder}でnpm installを実行してから、適用してください`,
 		sourceDepsChangedRestart: (folder: string) =>
-			`${folder}に依存関係をインストールしました：読み込むにはこのPiを再起動してください`,
+			`依存関係が変更されました：${folder}でnpm installを実行してから、このPiを再起動してください`,
 		upToDate: "最新",
 		updateAvailable: (version: string) => `更新あり：${version}`,
 		updateBlocked: (version: string, needs: string) => `${version}にはPi Roam ${needs}が必要`,
@@ -263,6 +263,8 @@ export const catalog = {
 		hostStopped: "停止",
 		hostFailed: "失敗",
 		buildFailedNoHost: (plugin: string) => `${plugin} · ビルドに失敗しました（実行したホストはありません）`,
+		applyInstallsWaiting: (plugins: string) => `npm install の実行待ち：${plugins}`,
+		applyInstallsRestart: (plugins: string) => `Pi の再起動が必要：${plugins}`,
 		applyFailedShort: "失敗",
 		changesShort: (count: number) => `${formatNumber(count)}件の変更`,
 		connecting: "接続中…",

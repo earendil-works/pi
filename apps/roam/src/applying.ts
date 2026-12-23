@@ -44,6 +44,7 @@ import {
 	type PluginPath,
 } from "@earendil-works/pi-roam/v1";
 import type { ApplyResult } from "@earendil-works/pi-roam/v1/server";
+import type { InstallsLeft } from "./accepted-installs.ts";
 import type { ApplyRecords } from "./apply-records.ts";
 import type { Bases } from "./base-code.ts";
 import { type Delivery, deliveryOf } from "./delivery.ts";
@@ -73,10 +74,10 @@ export type ApplyingOptions = {
 	prepare(context: Context): Promise<void>;
 	/**
 	 * What runs before Apply builds, after `prepare`, never before a targeted apply (it would publish what is outside its
-	 * scope): the installs the folder plugins' authors ran accepted (`AcceptedInstalls.accept`); a rejection stops the
-	 * apply with its reason.
+	 * scope): the installs the folder plugins' authors ran accepted (`acceptInstalls`), answering those it left, which
+	 * the record keeps; a rejection stops the apply with its reason.
 	 */
-	acceptInstalls(context: Context): Promise<void>;
+	acceptInstalls(context: Context): Promise<InstallsLeft>;
 	/**
 	 * Told once per rollout what it delivered, each step read from what it shipped, the one reading of its outcome: the
 	 * applied record takes it.
@@ -180,11 +181,12 @@ export class Applying {
 			this.#waiting = undefined;
 		};
 		waits("reading the config files");
+		let installs: InstallsLeft | undefined;
 		try {
 			await this.#options.prepare(requester);
 			if (scope === undefined) {
 				waits("accepting installs");
-				await this.#options.acceptInstalls(requester);
+				installs = await this.#options.acceptInstalls(requester);
 			}
 		} catch (error) {
 			done();
@@ -268,6 +270,7 @@ export class Applying {
 					recordedSteps(rolled, { shipped, kinds, web: web.name, loads }),
 					comparison,
 					scope,
+					installs,
 				);
 				return { ...applied, comparison, record, evidence };
 			} finally {
@@ -306,14 +309,15 @@ export class Applying {
 	}
 
 	/**
-	 * Records `applied` with its `steps` as the record keeps them, `comparison` (and `scope`, a targeted apply's) as the
-	 * next apply: its number, then the record and its file.
+	 * Records `applied` with its `steps` as the record keeps them, `comparison` (and `scope`, a targeted apply's, or the
+	 * `installs` Apply left) as the next apply: its number, then the record and its file.
 	 */
 	#record(
 		applied: AppliedChanges,
 		steps: ApplyRecord["steps"],
 		comparison: BaseComparison,
 		scope: ApplyScope | undefined,
+		installs: InstallsLeft | undefined,
 	): ApplyRecord {
 		const { records } = this.#options;
 		const record: ApplyRecord = {
@@ -327,6 +331,7 @@ export class Applying {
 			restartNeeded: [...applied.restartNeeded],
 			comparison,
 			...(scope === undefined ? {} : { scope }),
+			...(installs === undefined ? {} : { installs }),
 		};
 		records.record(record);
 		return record;

@@ -74,11 +74,11 @@ export const catalog = {
 		restartFileCount: (count: number) => (count === 1 ? "1 archivo" : `${formatNumber(count)} archivos`),
 		restartInstallsWhy: (count: number) =>
 			count === 1
-				? "Reinicio necesario: dependencias de 1 plugin instaladas"
-				: `Reinicio necesario: dependencias de ${formatNumber(count)} plugins instaladas`,
+				? "Reinicio necesario: dependencias de 1 plugin modificadas"
+				: `Reinicio necesario: dependencias de ${formatNumber(count)} plugins modificadas`,
 		restartInstallCount: (count: number) => (count === 1 ? "1 plugin" : `${formatNumber(count)} plugins`),
 		restartInstalls:
-			"Dependencias instaladas que solo un reinicio carga (un módulo nativo que Node mantiene cargado):",
+			"Dependencias que solo un reinicio carga (paquetes que Node mantiene cargados): ejecuta npm install en sus carpetas y después reinicia:",
 		whatChanged: "Cambios",
 		toApplyHeading: "Por aplicar",
 		whyFiles: "archivos modificados",
@@ -120,7 +120,7 @@ export const catalog = {
 		lineFailed: "Con errores",
 		lineChanged: "Modificado",
 		lineInstall: "Requiere instalación",
-		lineInstallRestart: "Dependencias instaladas: reinicia para cargarlas",
+		lineInstallRestart: "Requiere instalación y después un reinicio",
 		lineOffPending: "Desactivado · aún no se ha quitado en todas partes",
 		lineOnPending: "Activado · aún no se ejecuta en todas partes",
 		needs: (count: number) =>
@@ -243,7 +243,7 @@ export const catalog = {
 		sourceDepsChanged: (folder: string) =>
 			`Dependencias modificadas: ejecuta npm install en ${folder} y después Aplicar`,
 		sourceDepsChangedRestart: (folder: string) =>
-			`Dependencias instaladas en ${folder}: reinicia este Pi para cargarlas`,
+			`Dependencias modificadas: ejecuta npm install en ${folder} y después reinicia este Pi`,
 		upToDate: "Actualizado",
 		updateAvailable: (version: string) => `Actualización disponible: ${version}`,
 		updateBlocked: (version: string, needs: string) => `${version} necesita Pi Roam ${needs}`,
@@ -274,6 +274,8 @@ export const catalog = {
 		hostStopped: "detenido",
 		hostFailed: "con errores",
 		buildFailedNoHost: (plugin: string) => `${plugin} · error al compilar (ningún host lo ejecutó)`,
+		applyInstallsWaiting: (plugins: string) => `Esperando npm install: ${plugins}`,
+		applyInstallsRestart: (plugins: string) => `Requiere reiniciar Pi: ${plugins}`,
 		applyFailedShort: "Con errores",
 		changesShort: (count: number) => (count === 1 ? "1 cambio" : `${formatNumber(count)} cambios`),
 		connecting: "Conectando…",

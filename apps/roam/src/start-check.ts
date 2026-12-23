@@ -4,7 +4,9 @@
 //
 // - **Installed:** `package-lock.json`'s packages against what npm installed (`node_modules/.package-lock.json`, which
 //   every `npm ci` and `npm install` writes): each entry with the same version, source, integrity and link, none more
-//   or fewer, but for an optional package npm skips on this system (only in the lockfile).
+//   or fewer, but for an optional package npm skips on this system (only in the lockfile). The comparison
+//   (`notInstalled`, over `npmLockAt`'s reads) is also what Apply accepts a folder plugin's install by
+//   (`accepted-installs.ts`).
 // - **Built:** each file of a workspace package's `dist/` that a started process's base loads (Chord's scan of its
 //   static import graph, `nodeBaseInputs`) is not older than its source in the package's `src/`. Every package's
 //   build rewrites all of its outputs (`tsc -p`, pi-ai's model data copied), so an output older than its source is a
@@ -175,9 +177,6 @@ async function changedDuring(
 	return [`files changed while the check ran (${listed(named)}): try again once they are written`];
 }
 
-/** The lockfile entry's fields an install must match. */
-const INSTALLED_FIELDS = ["version", "resolved", "integrity", "link"] as const;
-
 /**
  * What differs between `root`'s `package-lock.json` and what npm installed, as one problem naming `npm ci`, and the
  * lockfiles it read.
@@ -187,19 +186,71 @@ async function installedProblems(
 	context: Context,
 ): Promise<{ readonly problems: readonly string[]; readonly read: readonly string[] }> {
 	const fix = `run \`npm ci --ignore-scripts\` in ${root}`;
-	const locks = {
-		wanted: join(root, "package-lock.json"),
-		installed: join(root, "node_modules", ".package-lock.json"),
-	};
-	const wanted = await lockedPackages(locks.wanted, context);
+	const locks = { wanted: join(root, "package-lock.json"), installed: installedLockPath(root) };
+	const wanted = await npmLockAt(locks.wanted, context);
 	if (wanted === undefined) return { problems: [`no package-lock.json in ${root}`], read: [] };
 	context.abortSignal?.throwIfAborted();
-	const installed = await lockedPackages(locks.installed, context);
+	const installed = await npmLockAt(locks.installed, context);
 	if (installed === undefined) {
 		const problem = `nothing installed in ${root} (no node_modules/.package-lock.json): ${fix}`;
 		return { problems: [problem], read: [locks.wanted] };
 	}
 	const read = [locks.wanted, locks.installed];
+	const differing = notInstalled(wanted.packages ?? new Map(), installed.packages ?? new Map());
+	if (differing.length === 0) return { problems: [], read };
+	const names = differing.map((path) => path.replace(/^.*node_modules\//, ""));
+	return { problems: [`the installed packages differ from package-lock.json (${listed(names)}): ${fix}`], read };
+}
+
+/** A lockfile npm wrote: its `lockfileVersion`, and its `packages` by path (`undefined` when it has none, as npm 6's). */
+export type NpmLock = {
+	readonly version: unknown;
+	readonly packages: ReadonlyMap<string, LockedPackage> | undefined;
+};
+
+/** A lockfile entry (a trust boundary: a file npm wrote): what an install matches, its dependency fields. */
+export type LockedPackage = Readonly<Record<string, unknown>>;
+
+/** Where npm records what it installed in `root` (every `npm ci` and `npm install` writes it): its hidden lockfile. */
+export function installedLockPath(root: string): string {
+	return join(root, "node_modules", ".package-lock.json");
+}
+
+/**
+ * npm's lockfile at `path`; `undefined` when there is none. Rejects when it can't be read or isn't JSON, and at
+ * `context`'s abort.
+ */
+export async function npmLockAt(path: string, context: Context): Promise<NpmLock | undefined> {
+	const read = context.abortSignal === undefined ? {} : { signal: context.abortSignal };
+	const text = await readFile(path, { encoding: "utf8", ...read }).catch((error: NodeJS.ErrnoException) => {
+		if (error.code === "ENOENT") return undefined;
+		throw error;
+	});
+	if (text === undefined) return undefined;
+	// A trust boundary: a file npm wrote (or anyone); a value that is no object has neither field.
+	const value = JSON.parse(text) as { readonly lockfileVersion?: unknown; readonly packages?: unknown } | null;
+	const packages = value?.packages;
+	return {
+		version: value?.lockfileVersion,
+		packages:
+			typeof packages === "object" && packages !== null
+				? new Map(Object.entries(packages as Readonly<Record<string, LockedPackage>>))
+				: undefined,
+	};
+}
+
+/** The lockfile entry's fields an install must match. */
+const INSTALLED_FIELDS = ["version", "resolved", "integrity", "link"] as const;
+
+/**
+ * The paths of the packages `wanted` (a `package-lock.json`'s) lists that npm did not install as listed there
+ * (`installed`, its hidden lockfile's): another version, source, integrity or link, or none but for an optional one
+ * npm skips on this system; and those installed that `wanted` doesn't list.
+ */
+export function notInstalled(
+	wanted: ReadonlyMap<string, LockedPackage>,
+	installed: ReadonlyMap<string, LockedPackage>,
+): string[] {
 	const differing: string[] = [];
 	for (const [path, entry] of wanted) {
 		if (path === "") continue;
@@ -208,25 +259,7 @@ async function installedProblems(
 			differing.push(path);
 	}
 	for (const path of installed.keys()) if (!wanted.has(path)) differing.push(path);
-	if (differing.length === 0) return { problems: [], read };
-	const names = differing.map((path) => path.replace(/^.*node_modules\//, ""));
-	return { problems: [`the installed packages differ from package-lock.json (${listed(names)}): ${fix}`], read };
-}
-
-/** A lockfile entry, as far as the check reads it. */
-type LockedPackage = Partial<Record<"optional" | (typeof INSTALLED_FIELDS)[number], unknown>>;
-
-/** The `packages` of npm's lockfile at `path`, by their path; `undefined` when there is none. */
-async function lockedPackages(path: string, context: Context): Promise<Map<string, LockedPackage> | undefined> {
-	const read = context.abortSignal === undefined ? {} : { signal: context.abortSignal };
-	const text = await readFile(path, { encoding: "utf8", ...read }).catch((error: NodeJS.ErrnoException) => {
-		if (error.code === "ENOENT") return undefined;
-		throw error;
-	});
-	if (text === undefined) return undefined;
-	// A trust boundary: a file npm wrote; a lockfile without packages has none.
-	const packages = (JSON.parse(text) as { readonly packages?: Readonly<Record<string, LockedPackage>> }).packages;
-	return new Map(Object.entries(packages ?? {}));
+	return differing;
 }
 
 /**

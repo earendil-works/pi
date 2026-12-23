@@ -62,12 +62,11 @@ breaks the rules of steps 1 and 8, each finding with its fix.
 Edit, then apply: `pi__control__plugins__apply({})`, or **Apply** on the Plugins page. A folder source is watched; an
 edit is pending until applied. Its dependencies are yours to install: Pi Roam never runs npm in your folder. After a
 change to `package.json` the row says to run `npm install` there, then Apply: Apply takes your install as done once
-npm's `package-lock.json` lists the dependencies your `package.json` does (an Apply before the install leaves it
-asked for; without a lockfile it takes it as done), and builds the plugin with `node_modules` as it is (a package you
-didn't install fails the build, naming it); no restart. Only Apply does this, not turning a plugin on or off or Check
-again. A restart remains only for a package listed in `chord.external` (a native module) that `npm install` moved to
-another version: Node keeps the version it loaded until the Pi restarts, and the row says so; one at the same version
-applies without one. Find the recipe for what you want by its heading in `pi:recipes` (`docs/recipes.md`),
+npm's lockfiles show it (an Apply before the install leaves it asked for, and says so) and builds the plugin with
+`node_modules` as it is (a package you didn't install fails the build, naming it); no restart. Only Apply does this, not
+turning a plugin on or off or Check again. With packages in `chord.external` (a native module) the install needs a
+restart of Pi instead: Node keeps what it loaded, and the row says so. The whole rule: Pi Roam's `docs/base.md`,
+"Plugin sources". Find the recipe for what you want by its heading in `pi:recipes` (`docs/recipes.md`),
 the shape and its rules in `pi:plugins` §1, names in `pi:names`. A whole plugin to compare against: `examples/hello` in
 Pi Roam's folder, the scaffold's output, checked and tested on every change of Pi Roam.
 
